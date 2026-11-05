@@ -1,0 +1,89 @@
+# Lenovo ThinkPad L480 — Proxmox VE `pve`
+
+> **Zakres:** główny host aplikacji i usług.  
+> **Adres hosta:** `192.168.51.10`  
+> **Panel PVE:** [`https://pve.home:8006`](https://pve.home:8006)  
+> **Wersja zaobserwowana:** Proxmox VE `9.2.21`; przed serwisem sprawdź stan bieżący.
+
+## Sprzęt i sieć
+
+Lenovo L480 ma wewnętrzny dysk SSD oraz dysk zewnętrzny Crucial X9 Pro USB. Do sieci podłączony jest zewnętrzny adapter USB 2,5 GbE; router to ASUS RT-AX89X. Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu i to, czy transfer przechodzi przez właściwy port routera.
+
+## Maszyny i aplikacje
+
+| ID | Typ | Nazwa | Zawartość / funkcja |
+|---:|---|---|---|
+| 100 | VM | `homeassistant` | Home Assistant |
+| 101 | CT | `docker` | Docker, Immich, Vaultwarden, Tailscale sidecar i inne aplikacje |
+| 102 | CT | `adguard` | AdGuard |
+
+Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102).
+
+CT 101 miał adres `192.168.51.12`. Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`.
+
+Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001). Adresy Home Assistant, AdGuard i dokładny endpoint Vaultwarden są zebrane w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
+
+## Crucial X9 Pro i dane Immicha
+
+| Ustawienie | Wartość |
+|---|---|
+| Montowanie dysku na hoście | `/mnt/crucial` |
+| Bind mount CT 101 | `mp0: /mnt/crucial,mp=/mnt/crucial` |
+| `UPLOAD_LOCATION` | `/mnt/crucial/immich` |
+| Rozmiar biblioteki zaobserwowany | około `837 GiB` |
+
+**Istotne przy backupie:** standardowy vzdump nie obejmuje danych bind mountu CT 101. Pliki Immicha są kopiowane oddzielnym zadaniem `proxmox-backup-client`. Nie usuwaj ani nie odmontowuj `/mnt/crucial` w ramach porządkowania dawnego backupu lokalnego.
+
+## Kopie zapasowe
+
+| Zadanie | Harmonogram | Cel | Retencja |
+|---|---:|---|---|
+| `vzdump` | Codziennie 02:00 | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
+| Backup plików Immicha | Codziennie 04:00 | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
+
+Ostatni potwierdzony `vzdump` z 2026-11-05 zakończył się `TASK OK` dla VM 100, CT 101 i CT 102. Ostatni potwierdzony backup Immicha z tego dnia przetworzył około `835,9 GiB`, przesłał `822,038 GiB`, ponownie wykorzystał `13,862 GiB` i trwał około 2 godz. 3 min. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
+
+## Automatyczne zasilanie hosta kopii
+
+Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255`, UDP `9`) i czeka na usługę PBS pod `192.168.51.14:8007`. Ostatni potwierdzony timer był ustawiony na `01:45`; zmiana na `01:55` nie została potwierdzona. Po zakończeniu backupu Immicha skrypt czeka na brak aktywnych procesów `vzdump`, a następnie używa ograniczonego klucza SSH do wyłączenia ASUS-a.
+
+| Plik / jednostka na Lenovo | Funkcja |
+|---|---|
+| `/usr/local/sbin/wake-pbs-for-backup` | WoL i oczekiwanie na port PBS |
+| `wake-pbs-for-backup.service` / `wake-pbs-for-backup.timer` | Wywołanie skryptu wybudzania |
+| `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, prune, oczekiwanie na `vzdump` i wyłączenie ASUS-a |
+| `immich-library-backup.service` / `immich-library-backup.timer` | Harmonogram oraz wykonanie backupu Immicha |
+| `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
+
+### Kolejność codziennych zadań
+
+```mermaid
+flowchart TD
+    A[Timer WoL na Lenovo] --> B[Wybudź ASUS i czekaj na PBS :8007]
+    B --> C[02:00 vzdump: VM 100 + CT 101 + CT 102]
+    C --> D[04:00 backup biblioteki Immich jako pxar]
+    D --> E[Prune: keep-last=7]
+    E --> F[Czekaj na zakończenie vzdump, maks. 2 h]
+    F --> G{Backup pxar, prune i oczekiwanie zakończone poprawnie?}
+    G -- tak --> H[Ograniczone SSH zleca poweroff ASUS-a]
+    G -- nie --> I[Usługa kończy się błędem; ASUS może pozostać włączony]
+```
+
+Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+
+**Uwaga:** skrypt Immicha czeka na koniec aktywnego procesu `vzdump`, lecz nie sprawdza, czy wcześniejszy backup `vzdump` zakończył się `TASK OK`. Wynik `vzdump` weryfikuj niezależnie w historii zadań PVE.
+
+Nie pokazuj ani nie zapisuj w dokumentacji zawartości pliku env, sekretów tokenu ani prywatnego klucza `/root/.ssh/pbs-poweroff-auto`.
+
+## Usunięty backup lokalny
+
+Użytkownik usunął zadanie `crucial-backup`, jego widoczne archiwa oraz wpis storage w PVE. Aktywnym celem backupu jest PBS `pbs-wd12`. Usunięcie tych wpisów nie zwalnia z obowiązku pozostawienia Cruciala zamontowanego dla Immicha.
+
+## Weryfikacja operacyjna
+
+1. Na Lenovo sprawdź timery `wake-pbs-for-backup.timer` i `immich-library-backup.timer` oraz ich faktyczne godziny.
+2. W historii zadań PVE potwierdź `TASK OK` dla VM 100 i CT 101/102.
+3. W PBS pod `192.168.51.14:8007` sprawdź snapshoty datastore `wd12`, w tym `host/immich-library-auto`.
+4. Przed traktowaniem kopii jako ochrony produkcyjnej wykonaj test odtwarzania.
+
+Gotowe notatki w GUI: [Centrum danych Lenovo](notatki-proxmox/lenovo-centrum-danych.md) i [węzeł Lenovo `pve`](notatki-proxmox/lenovo-wezel-pve.md).

@@ -1,0 +1,69 @@
+# Lenovo L480 — Centrum danych
+
+> **Gdzie wkleić:** Lenovo PVE `pve` (`192.168.51.10`) → **Centrum danych** → **Notatki**.  
+> **Rola:** główny host usług homelabu.
+
+## Panele i usługi
+
+| Urządzenie / usługa | Węzeł / ID | Adres / przejście |
+|---|---|---|
+| Lenovo PVE | `pve` | [https://pve.home:8006](https://pve.home:8006) |
+| Lenovo — adres hosta | `pve` | `192.168.51.10` |
+| Home Assistant | VM 100 | TODO: Uzupełnij adres usługi |
+| Docker / Immich / Vaultwarden | CT 101 | `192.168.51.12` |
+| Immich | CT 101 | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
+| Immich Power Tools | CT 101 | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
+| Vaultwarden | CT 101 / Tailscale | `100.85.228.12` (sidecar; port/adres końcowy TODO: Uzupełnij) |
+| AdGuard | CT 102 | TODO: Uzupełnij adres usługi |
+| ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
+| PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
+
+## Topologia hostów i kopii
+
+```text
+ LENOVO L480 — PVE pve — 192.168.51.10
+ ┌────────────────────────────────────────────────────┐
+ │ VM 100: Home Assistant     CT 102: AdGuard         │
+ │ CT 101: Docker                                      │
+ │   ├── Immich                                        │
+ │   └── Vaultwarden (Tailscale)                       │
+ └───────────────────────────┬────────────────────────┘
+                             │
+                  Crucial X9 Pro USB
+                  /mnt/crucial/immich
+                             │ osobny backup plikowy pxar
+                             ▼
+ ASUS N550JK — PVE pbs / PBS 192.168.51.14:8007
+                  datastore wd12 — WD USB 12 TB
+
+ VM/CT ── vzdump codziennie 02:00 ──> PBS wd12
+```
+
+## Sprzęt, magazyny i harmonogram
+
+| Element | Rola / ustawienie |
+|---|---|
+| Lenovo L480 | Główny PVE; USB Ethernet 2,5 GbE; router ASUS RT-AX89X |
+| Crucial X9 Pro USB | Aktywne dane Immicha pod `/mnt/crucial/immich`; nie jest celem backupu |
+| ASUS N550JK | Host kopii; Ethernet 1 Gb/s; WoL MAC `10:c3:7b:1b:fa:6a` |
+| WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |
+| WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 |
+| `vzdump` | Codziennie 02:00; VM 100, CT 101, CT 102; `keep-last=7` |
+| Backup biblioteki Immicha | Codziennie 04:00; `host/immich-library-auto`; `keep-last=7` |
+
+## Zasady operacyjne
+
+- Dane bind mountu Cruciala **nie wchodzą** do `vzdump` CT 101. Bibliotekę kopiuje osobny skrypt na Lenovo.
+- Stary magazyn i job `crucial-backup` oraz jego archiwa zostały usunięte 2026-11-05. Aktywny montaż `/mnt/crucial` nadal jest wymagany przez Immich.
+- Po wykonaniu backupu Immicha i prune Lenovo wysyła ASUS-owi ograniczone polecenie poweroff. Potwierdź `TASK OK` dla `vzdump` osobno w Historii zadań Lenovo — skrypt nie weryfikuje wyniku zakończonego zadania.
+- Nie przechowuj w notatkach haseł, sekretu tokenu PBS ani prywatnych kluczy SSH.
+
+## Szybkie przejścia do maszyn
+
+| Gość | Panel |
+|---|---|
+| VM 100 — Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
+| CT 101 — Docker | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
+| CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
+
+Więcej: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).

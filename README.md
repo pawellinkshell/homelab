@@ -1,1 +1,111 @@
-# homelab
+# Homelab — dokumentacja i indeks
+
+> **Stan dokumentacji:** 5 listopada 2026 r.  
+> Informacje zebrano z rozmowy, zrzutów ekranu i wyników poleceń. To nie jest bieżący odczyt hostów. Przed zmianą konfiguracji sprawdź jej aktualny stan w odpowiednim panelu lub konsoli.
+
+## Szybki indeks
+
+| Potrzebuję… | Otwórz |
+|---|---|
+| Zobaczyć architekturę, hosty i przepływ kopii | [Mapa homelabu](#mapa-homelabu) |
+| Skonfigurować lub serwisować Lenovo | [Lenovo L480 — PVE `pve`](docs/lenovo-pve.md) |
+| Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](docs/asus-pve-pbs.md) |
+| Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](docs/automation-inventory.md) |
+| Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
+| Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](docs/notatki-proxmox/lenovo-centrum-danych.md) |
+| Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](docs/notatki-proxmox/lenovo-wezel-pve.md) |
+| Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](docs/notatki-proxmox/asus-centrum-danych.md) |
+| Wkleić notatkę na węźle ASUS `pbs` | [ASUS — węzeł `pbs` / PBS](docs/notatki-proxmox/asus-wezel-pbs.md) |
+
+## Hosty w skrócie
+
+| Urządzenie | Węzeł PVE | Interfejs | Adres |
+|---|---|---|---|
+| Lenovo ThinkPad L480 | `pve` | Adres hosta | `192.168.51.10` |
+| Lenovo ThinkPad L480 | `pve` | Panel PVE | [`https://pve.home:8006`](https://pve.home:8006) |
+| ASUS N550JK | `pbs` | Panel PVE | `https://192.168.51.14:8006` |
+| ASUS N550JK | `pbs` | Panel PBS | `https://192.168.51.14:8007` |
+
+| Urządzenie | Rola |
+|---|---|
+| Lenovo ThinkPad L480 | Główny host aplikacji i usług domowych |
+| ASUS N550JK | Host kopii z PBS i dyskiem WD 12 TB |
+
+**Ważne nazewnictwo:** `pbs` jest nazwą węzła PVE ASUS-a. PBS oznacza osobną usługę Proxmox Backup Server. Z udostępnionych danych nie wynika jednoznacznie, czy PBS działa bezpośrednio na hoście PVE, czy jako gość.
+
+## Mapa homelabu
+
+```mermaid
+flowchart LR
+    subgraph L[Lenovo L480 — PVE pve — 192.168.51.10]
+        VM[VM 100 — Home Assistant]
+        CT[CT 101 — Docker\nImmich / Vaultwarden]
+        AD[CT 102 — AdGuard]
+        CR[(Crucial X9 Pro USB\n/mnt/crucial)]
+        IM[Immich\n/mnt/crucial/immich]
+        CR --> IM
+        CT --- IM
+    end
+    subgraph A[ASUS N550JK — PVE pbs — 192.168.51.14]
+        PBS[Proxmox Backup Server\nport 8007]
+        WD[(WD USB 12 TB\ndatastore wd12)]
+        PBS --- WD
+    end
+    VM -->|vzdump codziennie 02:00| PBS
+    CT -->|vzdump codziennie 02:00\nbez danych bind mount| PBS
+    AD -->|vzdump codziennie 02:00| PBS
+    IM -->|pxar codziennie 04:00| PBS
+    L -. WoL przed oknem kopii .-> A
+    L -. ograniczone SSH: wyłączenie po kopii Immicha i braku vzdump .-> A
+```
+
+Diagram odzwierciedla znane ustawienia z rozmowy; harmonogramy i topologię trzeba potwierdzić na żywo przed zmianami.
+
+### Kolejność nocnych kopii
+
+```text
+Lenovo pve --WoL--> ASUS pbs/PBS gotowy
+    |
+    +-- 02:00 vzdump VM 100, CT 101, CT 102 --> datastore wd12
+    |
+    +-- 04:00 Immich pxar --> prune keep-last=7
+                                |
+                                +--> czekaj na brak aktywnego vzdump
+                                      |
+                                      +--> ograniczone SSH: wyłącz ASUS-a
+```
+
+Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Skrypt Immicha czeka na koniec aktywnego `vzdump`, lecz nie sprawdza wyniku zakończonej kopii — `TASK OK` trzeba potwierdzić osobno.
+
+## Który dokument do czego
+
+### Dokumentacja operacyjna
+
+- [Lenovo PVE](docs/lenovo-pve.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
+- [ASUS PVE/PBS](docs/asus-pve-pbs.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
+- [Automatyzacje](docs/automation-inventory.md) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
+
+### Gotowe notatki Proxmox
+
+Każdy plik poniżej jest samodzielny. Otwórz go, skopiuj całą treść i wklej do właściwego pola **Notatki** w GUI Proxmox.
+
+| Docelowe miejsce | Plik Markdown |
+|---|---|
+| Lenovo PVE → Centrum danych → Notatki | [lenovo-centrum-danych.md](docs/notatki-proxmox/lenovo-centrum-danych.md) |
+| Lenovo PVE → węzeł `pve` → Notatki | [lenovo-wezel-pve.md](docs/notatki-proxmox/lenovo-wezel-pve.md) |
+| ASUS PVE → Centrum danych → Notatki | [asus-centrum-danych.md](docs/notatki-proxmox/asus-centrum-danych.md) |
+| ASUS PVE → węzeł `pbs` → Notatki | [asus-wezel-pbs.md](docs/notatki-proxmox/asus-wezel-pbs.md) |
+
+Notatki w GUI są krótszymi kartami orientacyjnymi. Pełne szczegóły, historię i listy kontrolne prowadź w dokumentach operacyjnych w tym katalogu.
+
+## Zasady bezpieczeństwa i utrzymania
+
+1. **Nie usuwaj `/mnt/crucial`.** Dysk Crucial jest nadal źródłem danych Immicha; usunięto jedynie jego dawną rolę lokalnego celu vzdump.
+2. **Nie odłączaj WD12 podczas operacji PBS.** Przed wyłączeniem ASUS-a sprawdź aktywne zadania, montowanie i stan datastore.
+3. **Chroń sekrety.** Nie zapisuj haseł, wartości tokenów PBS ani prywatnych kluczy SSH w notatkach, repozytorium ani logach.
+4. **Sprawdzaj stan przed działaniem.** Adresy, wersje, timery, nazwy urządzeń USB i ACL mogły się zmienić.
+5. **Testuj odtwarzanie.** Status `OK` kopii nie zastępuje kontrolowanego testu przywrócenia.
+
+## Podejście do IaC
+
+Repozytorium może być źródłem prawdy dla zatwierdzonych skryptów, jednostek systemd, konfiguracji bez sekretów oraz instrukcji. Ustawienia PVE/PBS zmieniane w GUI należy najpierw zinwentaryzować i porównać ze stanem na żywo. Dopiero potem warto wdrażać je Ansible; sekrety powinny trafić do zaszyfrowanego magazynu.

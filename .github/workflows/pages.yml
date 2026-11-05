@@ -1,0 +1,52 @@
+name: Build and publish homelab documentation
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v6
+      - name: Skonfiguruj Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+          cache: pip
+      - name: Zainstaluj MkDocs Material
+        run: pip install -r requirements.txt
+      - name: Zbuduj i sprawdź dokumentację
+        run: mkdocs build --strict
+      - name: Przekaż artefakt strony
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request' && vars.ENABLE_PAGES_DEPLOY == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Wdróż GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+

@@ -1,0 +1,92 @@
+# ASUS N550JK — Proxmox VE `pbs` i Proxmox Backup Server
+
+> **Zakres:** host magazynu kopii zapasowych.  
+> **Adres hosta:** `192.168.51.14`  
+> **Panel PVE:** `https://192.168.51.14:8006`  
+> **Panel PBS:** `https://192.168.51.14:8007`  
+> **Ważne:** `pbs` to nazwa węzła PVE. Dokładne miejsce instalacji usługi PBS (host czy gość) pozostaje nieustalone.
+
+## Sprzęt i wersje
+
+| Pole | Wartość zaobserwowana |
+|---|---|
+| Model | ASUS N550JK |
+| RAM / dysk systemowy | 16 GB / SSD 256 GB |
+| BIOS | `N550JK.210` |
+| Proxmox VE | `9.2.25` |
+| Jądro | `7.0.14-28-pve` |
+| Router | ASUS RT-AX89X |
+| Ethernet | Wbudowany port 1 Gb/s według właściciela |
+
+Szybkie przejścia: [panel ASUS PVE](https://192.168.51.14:8006/#v1:0:=node%2Fpbs) · [panel ASUS PBS](https://192.168.51.14:8007) · [panel Lenovo PVE](https://pve.home:8006/#v1:0:=node%2Fpve).
+
+Sprawdź wersje i topologię na żywo przed zmianą lub aktualizacją.
+
+## Dysk i datastore
+
+| Pole | Wartość zaobserwowana |
+|---|---|
+| Nośnik | WD USB 12 TB |
+| System plików | ext4 |
+| Datastore PBS | `wd12` |
+| Ścieżka | `/mnt/datastore/wd12` |
+| UUID | `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
+
+Na `wd12` trafiają backupy vzdump z Lenovo i osobny backup plików Immicha. UUID oraz ścieżkę potwierdź przed konserwacją; urządzenie USB może być ponownie wykryte pod inną nazwą. Nie odłączaj WD12 podczas zadań backupu, weryfikacji, prune ani garbage collection.
+
+## WoL i wyłączanie
+
+| Element | Konfiguracja |
+|---|---|
+| Interfejs | `nic0`, MAC `10:c3:7b:1b:fa:6a` |
+| Wake-on-LAN | Obsługiwany i ustawiony na `g` |
+| Jednostka startowa | `/etc/systemd/system/wol-nic0.service` |
+| Nadajnik | Lenovo PVE `pve`, `192.168.51.10` |
+| Adres broadcast | `192.168.51.255`, UDP `9` |
+
+WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. ASUS i WD12 są podłączone do tej samej listwy. Listwa musi pozostawiać zasilanie czuwania; po jej odcięciu WoL nie zadziała.
+
+Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host.
+
+### Przepływ pracy ASUS-a
+
+```mermaid
+flowchart TD
+    A[Lenovo wysyła WoL] --> B[ASUS startuje; wol-nic0 ustawia Wake-on g]
+    B --> C[WD12 montuje datastore wd12]
+    C --> D[Lenovo łączy się z PBS na porcie 8007]
+    D --> E[Przyjmuje vzdump i pxar Immicha]
+    E --> F{Backup Immicha i prune zakończone poprawnie?}
+    F -- tak --> G[Lenovo sprawdza brak aktywnego vzdump]
+    G --> H[Ograniczony SSH zleca poweroff ASUS-a]
+    F -- nie --> I[ASUS pozostaje dostępny; sprawdź logi i zadania]
+```
+
+ASUS jest odbiorcą WoL oraz hostem celu kopii. Wyłączenie powinno nastąpić dopiero po wykonaniu nocnych zadań przez Lenovo; sam rozruch ASUS-a nie uruchamia backupu.
+
+Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pełnej kopii za poprawną potwierdź `TASK OK` w historii zadań Lenovo PVE.
+
+## Backupy i dostęp
+
+| Dane | Źródło | Grupa / cel |
+|---|---|---|
+| VM 100, CT 101, CT 102 | Lenovo PVE `192.168.51.10` | Storage `pbs-wd12` → datastore `wd12`; codziennie 02:00, `keep-last=7` |
+| Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; codziennie 04:00, `keep-last=7` |
+
+Do wysyłania biblioteki używana jest tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve`; na `/datastore/wd12` pokazano rolę `DatastorePowerUser` z propagacją. Sekret tokenu przechowuj poza notatkami i repozytorium.
+
+Ostatni raportowy pomiar po backupie wskazywał około `876,91 GB` użycia z `11,30 TB`; to historyczny odczyt, nie aktualny stan dysku.
+
+## Bateria
+
+N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
+
+## Przed wyłączeniem lub serwisem
+
+1. Sprawdź aktywne zadania PBS i PVE.
+2. Potwierdź, że `wd12` jest zamontowany pod `/mnt/datastore/wd12` i jest dostępny.
+3. Sprawdź, czy Lenovo nie wykonuje backupu lub prune.
+4. Nie odcinaj zasilania listwy, jeśli oczekujesz późniejszego wybudzenia WoL.
+5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania.
+
+Pełny indeks automatyzacji znajduje się w [automation-inventory.md](automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](notatki-proxmox/asus-centrum-danych.md) i [węzeł ASUS `pbs`](notatki-proxmox/asus-wezel-pbs.md).

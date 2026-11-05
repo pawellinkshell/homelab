@@ -1,0 +1,87 @@
+# Lenovo ThinkPad L480 — węzeł `pve`
+
+> **Gdzie wkleić:** Lenovo PVE `pve` (`192.168.51.10`) → węzeł **pve** → **Notatki**.  
+> **Rola:** główny host usług homelabu.
+
+## Szybkie przejścia
+
+| Zasób | Link |
+|---|---|
+| Węzeł Lenovo PVE `pve` | [Otwórz panel PVE](https://pve.home:8006/#v1:0:=node%2Fpve) |
+| VM 100 — Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
+| CT 101 — Docker / Immich / Vaultwarden | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
+| CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
+| PBS na ASUS-ie | [Panel PBS](https://192.168.51.14:8007) |
+| Immich | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
+| Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
+
+## Host i maszyny
+
+| Element | Wartość |
+|---|---|
+| Sprzęt | Lenovo ThinkPad L480 |
+| Węzeł / adres hosta | `pve` / `192.168.51.10` |
+| Panel PVE | `https://pve.home:8006` |
+| PVE | `9.2.21` — ostatnia zaobserwowana wersja |
+| Sieć | USB Ethernet 2,5 GbE; router ASUS RT-AX89X |
+| VM 100 | Home Assistant; objęta `vzdump` |
+| CT 101 | Docker; Immich i Vaultwarden |
+| CT 102 | AdGuard; objęty `vzdump` |
+
+CT 101 ma adres `192.168.51.12`. Vaultwarden jest osiągany przez Tailscale; zaobserwowany adres sidecara to `100.85.228.12` (port/adres końcowy do potwierdzenia).
+
+## Crucial i Immich
+
+| Ustawienie | Wartość |
+|---|---|
+| Dysk | Crucial X9 Pro USB |
+| Montowanie na hoście | `/mnt/crucial` |
+| Bind mount CT 101 | `mp0: /mnt/crucial,mp=/mnt/crucial` |
+| `UPLOAD_LOCATION` Immicha | `/mnt/crucial/immich` |
+| Ostatni znany rozmiar | około 837 GiB |
+
+```text
+Lenovo L480 — PVE pve
+├── VM 100: Home Assistant
+├── CT 101: Docker
+│   ├── Immich
+│   └── Vaultwarden (Tailscale)
+└── CT 102: AdGuard
+        │
+        ├── vzdump VM/CT ───────────────────────┐
+        │                                        v
+        └── /mnt/crucial/immich ── pxar ──> ASUS PBS: wd12
+```
+
+**Ważne:** bind mount Cruciala nie jest częścią `vzdump` CT 101. Bibliotekę Immicha kopiuje osobny skrypt. Nie usuwać ani nie odmontowywać `/mnt/crucial` — to aktywne źródło danych Immicha.
+
+## Harmonogram i automatyzacja
+
+| Zadanie | Godzina | Cel | Retencja |
+|---|---:|---|---|
+| WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
+| `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
+| Backup biblioteki Immicha | Codziennie 04:00 | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
+
+| Plik | Funkcja |
+|---|---|
+| `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL i czeka na PBS `192.168.51.14:8007` |
+| `/etc/systemd/system/wake-pbs-for-backup.timer` | Timer WoL ASUS-a |
+| `/usr/local/sbin/immich-pbs-backup` | Backup pxar, prune, oczekiwanie na `vzdump`, wyłączenie ASUS-a |
+| `/etc/systemd/system/immich-library-backup.timer` | Timer backupu Immicha |
+| `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
+
+### Kolejność
+
+```text
+Lenovo PVE pve                         ASUS PVE pbs / PBS wd12
+      │                                           │
+01:45 ├──────────── WoL UDP 9 ──────────────────>│ start
+02:00 ├──────────── vzdump VM/CT ───────────────>│
+04:00 ├──────────── Immich pxar + prune ────────>│
+      └──── SSH poweroff po sukcesie ───────────>│ wyłączenie
+```
+
+**Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypt czeka na brak aktywnego `vzdump`, ale nie weryfikuje statusu już zakończonego zadania przed wyłączeniem ASUS-a.
+
+Szczegóły: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).
