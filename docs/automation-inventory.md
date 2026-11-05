@@ -28,7 +28,7 @@ sequenceDiagram
     L->>A: Sprawdza dostępność portu PBS 8007
     L->>D: 02:00 — vzdump VM 100, CT 101, CT 102
     L->>D: 04:00 — pxar biblioteki Immich
-    L->>L: Prune keep-last=7; czeka na zakończenie vzdump
+    L->>L: Prune keep-last=7, czeka na zakończenie vzdump
     L->>A: Ograniczone SSH: poweroff po sukcesie
 ```
 
@@ -38,21 +38,21 @@ sequenceDiagram
 flowchart TD
     A[01:45: timer WoL na Lenovo] --> B[Lenovo wysyła pakiet WoL do ASUS-a]
     B --> C{PBS odpowiada na 192.168.51.14:8007?}
-    C -- nie --> D[Powtarzaj WoL i sprawdzanie; maks. 15 minut]
+    C -- nie --> D[Powtarzaj WoL i sprawdzanie, maks. 15 minut]
     D --> C
     C -- tak --> E[02:00: vzdump VM 100, CT 101 i CT 102 do PBS wd12]
     E --> F[04:00: usługa Immich sprawdza montowanie i niepuste źródło]
     F --> G{Źródło poprawne?}
-    G -- nie --> H[Usługa kończy się błędem; automatyczne SSH poweroff nie następuje]
+    G -- nie --> H[Usługa kończy się błędem, automatyczne SSH poweroff nie następuje]
     G -- tak --> I[proxmox-backup-client wysyła pxar do host/immich-library-auto]
     I --> J{Backup zakończony?}
     J -- nie --> H
     J -- tak --> K[Prune grupy Immich: keep-last=7]
     K --> L{Prune zakończony?}
     L -- nie --> H
-    L -- tak --> M[Czekaj na brak aktywnych procesów vzdump; limit 2 godziny]
+    L -- tak --> M[Czekaj na brak aktywnych procesów vzdump, limit 2 godziny]
     M --> N{Proces vzdump zniknął w limicie?}
-    N -- nie --> O[Usługa zgłasza błąd; ASUS pozostaje włączony]
+    N -- nie --> O[Usługa zgłasza błąd, ASUS pozostaje włączony]
     N -- tak --> P[Ograniczone SSH z Lenovo zleca ASUS-owi poweroff]
 ```
 

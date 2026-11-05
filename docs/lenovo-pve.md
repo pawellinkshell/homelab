@@ -66,7 +66,7 @@ flowchart TD
     E --> F[Czekaj na zakończenie vzdump, maks. 2 h]
     F --> G{Backup pxar, prune i oczekiwanie zakończone poprawnie?}
     G -- tak --> H[Ograniczone SSH zleca poweroff ASUS-a]
-    G -- nie --> I[Usługa kończy się błędem; ASUS może pozostać włączony]
+    G -- nie --> I[Usługa kończy się błędem, ASUS może pozostać włączony]
 ```
 
 Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).

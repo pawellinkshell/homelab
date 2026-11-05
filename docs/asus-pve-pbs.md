@@ -52,14 +52,14 @@ Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl p
 
 ```mermaid
 flowchart TD
-    A[Lenovo wysyła WoL] --> B[ASUS startuje; wol-nic0 ustawia Wake-on g]
+    A[Lenovo wysyła WoL] --> B[ASUS startuje, wol-nic0 ustawia Wake-on g]
     B --> C[WD12 montuje datastore wd12]
     C --> D[Lenovo łączy się z PBS na porcie 8007]
     D --> E[Przyjmuje vzdump i pxar Immicha]
     E --> F{Backup Immicha i prune zakończone poprawnie?}
     F -- tak --> G[Lenovo sprawdza brak aktywnego vzdump]
     G --> H[Ograniczony SSH zleca poweroff ASUS-a]
-    F -- nie --> I[ASUS pozostaje dostępny; sprawdź logi i zadania]
+    F -- nie --> I[ASUS pozostaje dostępny, sprawdź logi i zadania]
 ```
 
 ASUS jest odbiorcą WoL oraz hostem celu kopii. Wyłączenie powinno nastąpić dopiero po wykonaniu nocnych zadań przez Lenovo; sam rozruch ASUS-a nie uruchamia backupu.
