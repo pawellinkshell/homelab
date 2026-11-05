@@ -16,6 +16,7 @@
 | Pole | Wartość |
 |---|---|
 | Model / BIOS | ASUS N550JK / `N550JK.210` |
+| CPU / RAM / dysk | i7-4700HQ / 16 GB / SSD Plextor 256 GB |
 | Węzeł PVE | `pbs` |
 | PVE / jądro | `9.2.25` / `7.0.14-28-pve` — ostatnie zaobserwowane wersje |
 | Panel PVE / PBS | `https://192.168.51.14:8006` / `https://192.168.51.14:8007` |
@@ -56,6 +57,7 @@ Na `wd12` trafiają backupy VM 100, CT 101 i CT 102 z Lenovo oraz archiwum plik�
 - Klucz SSH z Lenovo jest ograniczony do `/usr/bin/systemctl poweroff --no-block` dla połączeń z `192.168.51.10`. Nie używać go do zwykłego logowania — wyłącza ASUS-a.
 - WoL przetestowano również przy zamkniętej klapie. Nie zadziała, gdy listwa odetnie zasilanie czuwania.
 - Nie potwierdzono progu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
+- Bez podłączonego zasilacza ASUS nie wybudza się z WoL — nie odcinaj zasilacza gniazdkiem przed nocnym backupem.
 
 **Kontrola backupu:** Lenovo czeka na brak aktywnego `vzdump`, lecz nie sprawdza statusu zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 

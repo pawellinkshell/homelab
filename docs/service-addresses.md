@@ -1,6 +1,6 @@
 # Adresy, aliasy i szybkie linki do usług
 
-> **Stan:** 5 listopada 2026 r.  
+> **Stan:** 6 listopada 2026 r.  
 > Adresy pochodzą z rozmowy i udostępnionych zrzutów. Linki otwierają panele lub usługi w przeglądarce; zalogowanie nadal wymaga sesji użytkownika. Nie dopisuję niepotwierdzonych adresów ani aliasów — brakujące pola mają `TODO: Uzupełnij`.
 
 Przepływ nocnego backupu i kolejność działań: [diagram automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
@@ -25,11 +25,11 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Usługa | Host / identyfikator | Adres IP | Port | URL / alias klikalny | Stan |
 |---|---|---|---:|---|---|
 | Home Assistant | Lenovo PVE, VM 100 `homeassistant` | **TODO: Uzupełnij** | **TODO: Uzupełnij** | **TODO: Uzupełnij URL/alias** | Usługa istnieje; adres nie został podany |
-| Immich | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `2283` | [Otwórz Immich](http://192.168.51.12:2283) | Port opublikowany przez Docker; HTTP |
+| Immich | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `2283` | [Otwórz Immich](http://192.168.51.12:2283) · alias [`immich.home`](http://immich.home:2283) | Port opublikowany przez Docker; HTTP. Aplikacja na iPhonie używa aliasu |
 | Immich Power Tools | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `8001` | [Otwórz Immich Power Tools](http://192.168.51.12:8001) | Port opublikowany przez Docker; HTTP |
-| Vaultwarden | Lenovo PVE, CT 101 `docker` | Tailscale sidecar: `100.85.228.12` | **TODO: Uzupełnij** | **TODO: Uzupełnij URL, port i MagicDNS alias** | Adres sidecara znany; endpoint Vaultwarden nie został potwierdzony |
+| Vaultwarden | Lenovo PVE, CT 101 `docker`, `/opt/vaultwarden` | Tailscale sidecar: `100.85.228.12` | `443` (HTTPS) | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Dostępny wyłącznie przez Tailscale (MagicDNS); jeden użytkownik |
 | AdGuard | Lenovo PVE, CT 102 `adguard` | **TODO: Uzupełnij** | **TODO: Uzupełnij** | **TODO: Uzupełnij URL/alias** | Kontener działa; IP i port panelu nie zostały podane |
-| Proxmox VE — Lenovo | Host Lenovo, węzeł `pve` | `192.168.51.10` | `8006` | [https://pve.home:8006](https://pve.home:8006) | Potwierdzony panel i alias `pve.home` |
+| Proxmox VE — Lenovo | Host Lenovo, węzeł `pve` | `192.168.51.10` | `8006` | [https://pve.home:8006](https://pve.home:8006) | Potwierdzony panel i alias `pve.home`; logowanie `root@pam` z 2FA TOTP |
 | Proxmox VE — ASUS | Host ASUS, węzeł `pbs` | `192.168.51.14` | `8006` | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Potwierdzony panel; alias DNS **TODO: Uzupełnij** |
 | Proxmox Backup Server | ASUS, usługa PBS | `192.168.51.14` | `8007` | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Potwierdzony panel; alias DNS **TODO: Uzupełnij** |
 
@@ -43,21 +43,34 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
 | Datastore PBS `wd12` | ASUS PBS | `/mnt/datastore/wd12`; UUID `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` | [Panel PBS](https://192.168.51.14:8007) → wybierz datastore `wd12` |
 
+## Dostęp zdalny (Tailscale)
+
+| Element | Ustawienie |
+|---|---|
+| Subnet router | Tailscale na hoście Lenovo `pve` (`192.168.51.10`), ogłasza trasę `192.168.51.0/24` |
+| Flagi | `--ssh` (Tailscale SSH do hosta), `--accept-dns=false` (host nie przejmuje DNS z tailnetu) |
+| Tailnet | `tail5ef6d5.ts.net` |
+| Vaultwarden | Własny węzeł w tailnecie (sidecar w CT 101) — [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) |
+| iPhone | Tailscale z VPN On Demand (zawsze); Immich przez `http://immich.home:2283` także poza domem |
+| Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
+
+Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscale, sprawdź `tailscale status` na `pve` i czy trasa subnetu jest nadal zatwierdzona w konsoli administracyjnej Tailscale.
+
 ## Skróty do dokumentacji powiązanej z obiektami
 
 | Co chcę znaleźć | Dokumentacja |
 |---|---|
-| Adresy, aliasy i URL-e aplikacji | Ten dokument: [usługi homelabu](#usługi-homelabu) |
+| Adresy, aliasy i URL-e aplikacji | Ten dokument: [usługi homelabu](#uslugi-homelabu) |
 | VM/CT, dyski i dane Lenovo | [Lenovo PVE](lenovo-pve.md) |
 | Dysk WD12, PBS i WoL ASUS-a | [ASUS PVE/PBS](asus-pve-pbs.md) |
 | Timery, skrypty i zadania | [Spis automatyzacji](automation-inventory.md) |
-| Główna mapa dokumentacji | [README](../README.md) |
+| Główna mapa dokumentacji | [Panel homelabu](index.md) |
 
 ## Do uzupełnienia
 
 - [ ] IP, port, URL i alias Home Assistant.
 - [ ] IP, port, URL i alias panelu AdGuard.
-- [ ] Właściwy URL Vaultwarden, port i MagicDNS alias Tailscale.
+- [ ] Skąd rozwiązują się aliasy `*.home` (`pve.home`, `immich.home`) — AdGuard (CT 102), router czy split DNS w Tailscale? To decyduje, czy działają spoza domu.
 - [ ] Aliasy DNS dla ASUS PVE/PBS (jeśli istnieją).
 - [ ] IP i URL panelu routera ASUS RT-AX89X.
 - [ ] Potwierdź działanie bezpośrednich linków PVE po zalogowaniu; fragmenty URL zależą od nawigacji konkretnej wersji GUI.

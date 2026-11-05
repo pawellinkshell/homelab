@@ -68,6 +68,7 @@ WoL przetestowano również przy zamkniętej klapie. Wymaga zasilania czuwania; 
 - Sekret tokenu przechowuj tylko w pliku środowiskowym; nie wklejaj go do notatek.
 - Klucz SSH z Lenovo wymusza wyłącznie `systemctl poweroff --no-block`. Nie używaj go do interaktywnego logowania.
 - Nie potwierdzono limitu ładowania baterii ASUS-a; nie znaleziono `charge_control_end_threshold`.
+- Bez podłączonego zasilacza ASUS nie wybudza się z WoL — planowane gniazdko Aqara nie może odcinać zasilacza przed oknem kopii.
 - Lenovo oczekuje na brak aktywnego `vzdump`, ale nie sprawdza wyniku zakończonego zadania. Potwierdź `TASK OK` w historii Lenovo PVE.
 
 Więcej: [ASUS PVE/PBS](../asus-pve-pbs.md) · [spis automatyzacji](../automation-inventory.md).

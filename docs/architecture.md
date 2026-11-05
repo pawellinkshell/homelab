@@ -6,7 +6,7 @@
 flowchart TB
     ROUTER[ASUS RT-AX89X]
     CLIENT[Komputer użytkownika · Wi-Fi 6 / 5 GHz]
-    LEN[Lenovo ThinkPad L480\nPVE pve · 192.168.51.10\nEthernet 10 GbE do routera]
+    LEN[Lenovo ThinkPad L480\nPVE pve · 192.168.51.10\nUSB 2,5 GbE UGREEN do portu 10G routera]
     ASUS[ASUS N550JK\nPVE pbs · 192.168.51.14\nEthernet 1 GbE]
     CR[(Crucial X9 Pro USB · 2 TB)]
     WD[(WD USB · 12 TB)]
@@ -17,13 +17,27 @@ flowchart TB
     ASUS --- WD
 ```
 
+## Sieć domowa i dostęp zdalny
+
+| Element | Stan |
+|---|---|
+| Łącze ISP | 700/700 Mb/s |
+| Router | ASUS RT-AX89X; port 10G (RJ45) i SFP+ |
+| Wi-Fi | Wi-Fi 6; osobne sieci 2,4 GHz i 5 GHz (Smart Connect wyłączony). Telefony, laptopy, Chromecast na 5 GHz; IoT i starsze urządzenia na 2,4 GHz |
+| Okablowanie | Cat6 ekranowany w ścianach, ekranowane gniazda; kable schodzą się w skrzynce teletechnicznej obok routera |
+| Lenovo → router | Przejściówka USB 2,5 GbE (UGREEN) wpięta w port 10G routera — realny limit łącza to 2,5 Gb/s |
+| ASUS → router | Wbudowany Ethernet 1 Gb/s (Realtek) |
+| Dostęp spoza domu | Tailscale na hoście Lenovo `pve` jako subnet router dla `192.168.51.0/24` — szczegóły w [katalogu adresów](service-addresses.md#dostęp-zdalny-tailscale) |
+
+Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje [Plany i otwarte wątki](plans.md#sieć-multi-gig-i-szybki-dysk-sieciowy).
+
 ## Usługi na Lenovo
 
 | Zasób | Rola | Dane / adres |
 |---|---|---|
-| VM 100 | Home Assistant | adres aplikacji: [TODO](service-addresses.md#home-assistant) |
+| VM 100 | Home Assistant | adres aplikacji: [TODO](service-addresses.md#uslugi-homelabu) |
 | CT 101 | Docker, Immich, Vaultwarden | `192.168.51.12`; Immich `:2283`; Power Tools `:8001` |
-| CT 102 | AdGuard Home | adres aplikacji: [TODO](service-addresses.md#adguard-home) |
+| CT 102 | AdGuard Home | adres aplikacji: [TODO](service-addresses.md#uslugi-homelabu) |
 | Crucial X9 Pro | Dane Immicha | `/mnt/crucial/immich` · około 837 GiB w ostatnim pomiarze |
 
 ## Przepływ backupu
@@ -49,7 +63,7 @@ sequenceDiagram
 ```text
 Internet / sieć domowa
 └── Router ASUS RT-AX89X
-    ├── Lenovo L480 · PVE pve · 192.168.51.10 · 10 GbE
+    ├── Lenovo L480 · PVE pve · 192.168.51.10 · USB 2,5 GbE
     │   ├── VM 100 Home Assistant
     │   ├── CT 101 Docker: Immich + Vaultwarden
     │   ├── CT 102 AdGuard Home

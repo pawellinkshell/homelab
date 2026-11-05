@@ -7,7 +7,26 @@
 
 ## Sprzęt i sieć
 
-Lenovo L480 ma wewnętrzny dysk SSD oraz dysk zewnętrzny Crucial X9 Pro USB. Do sieci podłączony jest zewnętrzny adapter USB 2,5 GbE; router to ASUS RT-AX89X. Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu i to, czy transfer przechodzi przez właściwy port routera.
+| Pole | Wartość |
+|---|---|
+| Model | Lenovo ThinkPad L480 (laptop z poprzedniej pracy) |
+| CPU / RAM | Intel i7-8550U / 32 GB |
+| Dysk wewnętrzny | SSD 512 GB |
+| Dysk zewnętrzny | Crucial X9 Pro USB, 2 TB — dane Immicha |
+| Sieć | Przejściówka USB 2,5 GbE UGREEN wpięta w port 10G routera ASUS RT-AX89X |
+| Bateria | Ładowanie ograniczone do 60% (laptop pracuje stale na zasilaczu) |
+
+Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
+
+## Dostęp i bezpieczeństwo hosta
+
+| Element | Ustawienie |
+|---|---|
+| Logowanie do GUI | `root@pam` z 2FA (TOTP; kody w aplikacji Hasła na iPhonie) |
+| Panel | [`https://pve.home:8006`](https://pve.home:8006) lub `https://192.168.51.10:8006` |
+| Tailscale na hoście | Subnet router dla `192.168.51.0/24`, uruchomiony z `--ssh` i `--accept-dns=false`; pozwala wejść do całej sieci domowej spoza domu (np. z biura) |
+
+Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po reinstalacji hosta zatwierdź ją ponownie. Szczegóły dostępu: [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale).
 
 ## Maszyny i aplikacje
 
@@ -21,7 +40,26 @@ Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101
 
 CT 101 miał adres `192.168.51.12`. Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`.
 
-Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001). Adresy Home Assistant, AdGuard i dokładny endpoint Vaultwarden są zebrane w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
+### Stosy Docker Compose w CT 101
+
+| Katalog | Usługa | Dostęp | Uwagi |
+|---|---|---|---|
+| `/opt/immich` | Immich v3 | [http://192.168.51.12:2283](http://192.168.51.12:2283), alias `http://immich.home:2283` | Biblioteka w `/mnt/crucial/immich` (bind mount z hosta) |
+| `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha, bez klucza API w konfiguracji |
+| `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
+
+Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_default` — jeśli stos Immicha zmieni nazwę projektu, nazwa sieci też się zmieni.
+
+### Klienci Immicha
+
+- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale (VPN On Demand włączony na stałe).
+- Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
+
+### Home Assistant (VM 100)
+
+Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz [Plany](plans.md#home-assistant-i-aqara).
+
+Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
 
 ## Crucial X9 Pro i dane Immicha
 
