@@ -15,7 +15,7 @@
 | Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](docs/automation-inventory.md) |
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
 | Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](docs/service-addresses.md#dostęp-zdalny-tailscale) |
-| Sprawdzić plany i niedokończone wątki | [Plany i otwarte wątki](docs/plans.md) |
+| Sprawdzić plany, pomysły i zadania | [Linear — zespół Homelab](https://linear.app/pawel-linkshell-homelab/team/HOM/all) · [opis w docs](docs/plans.md) |
 | Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](docs/notatki-proxmox/lenovo-centrum-danych.md) |
 | Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](docs/notatki-proxmox/lenovo-wezel-pve.md) |
 | Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](docs/notatki-proxmox/asus-centrum-danych.md) |
@@ -88,7 +88,7 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 - [Lenovo PVE](docs/lenovo-pve.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
 - [ASUS PVE/PBS](docs/asus-pve-pbs.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
 - [Automatyzacje](docs/automation-inventory.md) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
-- [Plany i otwarte wątki](docs/plans.md) — co jest w toku, co zaplanowane i czego jeszcze nie rozstrzygnięto.
+- [Plany i otwarte wątki](docs/plans.md) — odnośniki do projektów w Linear, gdzie prowadzimy plany, pomysły i zadania.
 
 ### Gotowe notatki Proxmox
 
