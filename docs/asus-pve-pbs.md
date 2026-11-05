@@ -1,6 +1,6 @@
 # ASUS N550JK — Proxmox VE `pbs` i Proxmox Backup Server
 
-> **Zakres:** host magazynu kopii zapasowych.  
+> **Zakres:** host magazynu kopii zapasowych i maszyna do testów przywracania backupów z Lenovo.  
 > **Adres hosta:** `192.168.51.14`  
 > **Panel PVE:** `https://192.168.51.14:8006`  
 > **Panel PBS:** `https://192.168.51.14:8007`  
@@ -10,8 +10,10 @@
 
 | Pole | Wartość zaobserwowana |
 |---|---|
-| Model | ASUS N550JK |
-| RAM / dysk systemowy | 16 GB / SSD 256 GB |
+| Model | ASUS N550JK (kupiony w 2014) |
+| CPU / GPU | Intel i7-4700HQ / GTX 850M |
+| RAM / dysk systemowy | 16 GB / SSD Plextor 256 GB (system PVE i PBS) |
+| Serwis | Wymieniona bateria BIOS i bateria główna, pasta PTM na CPU i GPU, wyczyszczony; stary dysk Hitachi odłączony po odzyskaniu danych |
 | BIOS | `N550JK.210` |
 | Proxmox VE | `9.2.25` |
 | Jądro | `7.0.14-28-pve` |
@@ -80,6 +82,11 @@ Ostatni raportowy pomiar po backupie wskazywał około `876,91 GB` użycia z `11
 ## Bateria
 
 N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
+
+**Plan:** sterować zasilaczem ASUS-a listwą/gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%).
+
+!!! warning "Konflikt z WoL"
+    Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:45) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
 
 ## Przed wyłączeniem lub serwisem
 

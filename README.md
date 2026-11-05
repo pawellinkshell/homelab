@@ -1,6 +1,6 @@
 # Homelab — dokumentacja i indeks
 
-> **Stan dokumentacji:** 5 listopada 2026 r.  
+> **Stan dokumentacji:** 6 listopada 2026 r. (uzupełniono o wiedzę z wcześniejszych rozmów z Claude: sprzęt, ścieżki compose, Tailscale, plany).  
 > Informacje zebrano z rozmowy, zrzutów ekranu i wyników poleceń. To nie jest bieżący odczyt hostów. Przed zmianą konfiguracji sprawdź jej aktualny stan w odpowiednim panelu lub konsoli.
 
 > **Panel homelabu:** [Otwórz dashboard nawigacyjny](docs/index.md) — szybkie linki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur.
@@ -14,6 +14,8 @@
 | Skonfigurować lub serwisować ASUS-a | [ASUS N550JK — PVE `pbs` i PBS](docs/asus-pve-pbs.md) |
 | Sprawdzić timery, skrypty i automatyzacje | [Spis automatyzacji](docs/automation-inventory.md) |
 | Znaleźć adresy, aliasy i szybkie linki usług | [Katalog adresów i aliasów](docs/service-addresses.md) |
+| Wejść do labu spoza domu (Tailscale) | [Dostęp zdalny](docs/service-addresses.md#dostęp-zdalny-tailscale) |
+| Sprawdzić plany i niedokończone wątki | [Plany i otwarte wątki](docs/plans.md) |
 | Wkleić notatkę do Centrum danych Lenovo | [Lenovo — Centrum danych](docs/notatki-proxmox/lenovo-centrum-danych.md) |
 | Wkleić notatkę na węźle Lenovo `pve` | [Lenovo — węzeł `pve`](docs/notatki-proxmox/lenovo-wezel-pve.md) |
 | Wkleić notatkę do Centrum danych ASUS PVE | [ASUS — Centrum danych](docs/notatki-proxmox/asus-centrum-danych.md) |
@@ -86,6 +88,7 @@ Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [p
 - [Lenovo PVE](docs/lenovo-pve.md) — maszyny, sieć, Crucial, usługi, backupy oraz czynności kontrolne.
 - [ASUS PVE/PBS](docs/asus-pve-pbs.md) — WD12, datastore, WoL, automatyczne wyłączanie, bateria i kwestie niepotwierdzone.
 - [Automatyzacje](docs/automation-inventory.md) — indeks zadań, plików systemd, skryptów, harmonogramów i zależności.
+- [Plany i otwarte wątki](docs/plans.md) — co jest w toku, co zaplanowane i czego jeszcze nie rozstrzygnięto.
 
 ### Gotowe notatki Proxmox
 

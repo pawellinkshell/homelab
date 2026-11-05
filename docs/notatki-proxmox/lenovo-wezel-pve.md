@@ -23,12 +23,15 @@
 | Węzeł / adres hosta | `pve` / `192.168.51.10` |
 | Panel PVE | `https://pve.home:8006` |
 | PVE | `9.2.21` — ostatnia zaobserwowana wersja |
-| Sieć | USB Ethernet 2,5 GbE; router ASUS RT-AX89X |
+| CPU / RAM / SSD | i7-8550U / 32 GB / 512 GB |
+| Sieć | USB Ethernet 2,5 GbE (UGREEN) do portu 10G routera ASUS RT-AX89X |
+| Tailscale | Subnet router `192.168.51.0/24`, `--ssh`, `--accept-dns=false` |
+| Bateria | Limit ładowania 60% |
 | VM 100 | Home Assistant; objęta `vzdump` |
 | CT 101 | Docker; Immich i Vaultwarden |
 | CT 102 | AdGuard; objęty `vzdump` |
 
-CT 101 ma adres `192.168.51.12`. Vaultwarden jest osiągany przez Tailscale; zaobserwowany adres sidecara to `100.85.228.12` (port/adres końcowy do potwierdzenia).
+CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`. Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
 
 ## Crucial i Immich
 

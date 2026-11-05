@@ -53,7 +53,7 @@ title: Panel homelabu
 
 -   :material-home-assistant: **Home Assistant**
 
-    Automatyka domu · VM 100 na Lenovo
+    Automatyka domu · VM 100 na Lenovo · na razie pusta
 
     ---
 
@@ -61,9 +61,11 @@ title: Panel homelabu
 
 -   :material-key-chain: **Vaultwarden**
 
-    Menedżer haseł · CT 101 · Tailscale
+    Menedżer haseł · CT 101 · tylko przez Tailscale
 
     ---
+
+    [Otwórz Vaultwarden](https://vault.tail5ef6d5.ts.net){ .md-button .md-button--primary }
 
     [Adres i dostęp](service-addresses.md#uslugi-homelabu)
 
@@ -114,6 +116,14 @@ title: Panel homelabu
 -   **Odtworzyć architekturę**
 
     [Mapa hostów i przepływ danych](architecture.md)
+
+-   **Sprawdzić, co jest w planach**
+
+    [Plany i otwarte wątki](plans.md)
+
+-   **Wejść spoza domu**
+
+    [Tailscale i subnet router](service-addresses.md#dostęp-zdalny-tailscale)
 
 -   **Wkleić notatki do Proxmoxa**
 

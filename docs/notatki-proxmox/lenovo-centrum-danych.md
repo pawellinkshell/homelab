@@ -13,7 +13,7 @@
 | Docker / Immich / Vaultwarden | CT 101 | `192.168.51.12` |
 | Immich | CT 101 | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
 | Immich Power Tools | CT 101 | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
-| Vaultwarden | CT 101 / Tailscale | `100.85.228.12` (sidecar; port/adres końcowy TODO: Uzupełnij) |
+| Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
 | AdGuard | CT 102 | TODO: Uzupełnij adres usługi |
 | ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
 | PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
@@ -43,7 +43,7 @@
 
 | Element | Rola / ustawienie |
 |---|---|
-| Lenovo L480 | Główny PVE; USB Ethernet 2,5 GbE; router ASUS RT-AX89X |
+| Lenovo L480 | Główny PVE; i7-8550U, 32 GB RAM; USB Ethernet 2,5 GbE do portu 10G routera ASUS RT-AX89X; Tailscale subnet router `192.168.51.0/24` |
 | Crucial X9 Pro USB | Aktywne dane Immicha pod `/mnt/crucial/immich`; nie jest celem backupu |
 | ASUS N550JK | Host kopii; Ethernet 1 Gb/s; WoL MAC `10:c3:7b:1b:fa:6a` |
 | WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |

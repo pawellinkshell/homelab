@@ -13,7 +13,7 @@
 | Sprawdzić połączenie do PBS | Lenovo: `/etc/proxmox-backup/immich-backup.env` — **nie wyświetlać**, zawiera dane wrażliwe |
 | Ustawić WoL po starcie ASUS-a | ASUS `pbs` (`192.168.51.14`): `/etc/systemd/system/wol-nic0.service` |
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
-| Otworzyć gotowe notatki | [Indeks dokumentacji](../README.md#szybki-indeks) |
+| Otworzyć gotowe notatki | [Panel homelabu](index.md) |
 
 ## Schemat wykonania
 
@@ -164,6 +164,8 @@ Nie używaj klucza `/root/.ssh/pbs-poweroff-auto` do testowego logowania — jeg
 - [ ] Czy kolejne backupy Immicha kończą się powodzeniem po naprawie ACL?
 - [ ] Czy istnieje aktualny, sprawdzony test odtwarzania VM/CT oraz plików Immicha?
 - [ ] Czy retencja `keep-last=7` odpowiada oczekiwanemu okresowi ochrony danych?
+- [ ] Jak pogodzić planowane gniazdko Aqara na zasilaczu ASUS-a z WoL (bez zasilacza ASUS się nie wybudza)? Patrz [ASUS — bateria](asus-pve-pbs.md#bateria).
+- [ ] Wszystkie kopie (WD12) leżą w tym samym mieszkaniu co oryginały — czy potrzebna kopia poza domem? Patrz [Plany](plans.md#kopia-poza-domem).
 
 ## Historia usuniętego celu lokalnego
 
