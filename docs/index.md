@@ -4,102 +4,128 @@ title: Panel homelabu
 
 # Homelab Pawła
 
-Prywatna dokumentacja infrastruktury, usług i kopii zapasowych. Wybierz host lub temat, żeby przejść bezpośrednio do instrukcji.
+**Panel nawigacyjny** do hostów Proxmox, usług i codziennych czynności. Wybierz kartę, żeby przejść bezpośrednio do panelu albo instrukcji.
 
 !!! warning "Dostęp do paneli"
-    Linki prowadzą do usług w sieci domowej. Otworzą się tylko wtedy, gdy urządzenie ma dostęp do tej sieci lub VPN. Nie publikuj tej strony publicznie bez wcześniejszego usunięcia prywatnych adresów, nazw usług i szczegółów konfiguracji.
+    Linki prowadzą do sieci domowej. Otworzą się, gdy urządzenie ma dostęp do LAN lub VPN. Ta dokumentacja zawiera prywatne adresy i konfigurację — nie włączaj publicznego hostingu tej strony.
+
+## Infrastruktura
 
 <div class="grid cards" markdown>
 
--   :material-laptop: **Lenovo L480 · PVE `pve`**
+-   :material-laptop: **Lenovo ThinkPad L480**
 
-    Główny host usług homelabu · `192.168.51.10`
-
-    ---
-
-    [:octicons-arrow-right-24: Panel PVE](https://pve.home:8006) · [Węzeł](notatki-proxmox/lenovo-wezel-pve.md) · [Dokumentacja](lenovo-pve.md)
-
--   :material-server: **ASUS N550JK · PVE `pbs`**
-
-    Host kopii zapasowych i PBS · `192.168.51.14`
+    Główny host PVE · węzeł `pve` · `192.168.51.10`
 
     ---
 
-    [:octicons-arrow-right-24: Panel PVE](https://192.168.51.14:8006) · [Panel PBS](https://192.168.51.14:8007) · [Dokumentacja](asus-pve-pbs.md)
+    [Otwórz panel PVE](https://pve.home:8006){ .md-button .md-button--primary }
+
+    [Węzeł PVE](notatki-proxmox/lenovo-wezel-pve.md) · [Centrum danych](notatki-proxmox/lenovo-centrum-danych.md) · [Instrukcja](lenovo-pve.md)
+
+-   :material-server: **ASUS N550JK**
+
+    Host kopii · węzeł PVE `pbs` · `192.168.51.14`
+
+    ---
+
+    [Otwórz panel PVE](https://192.168.51.14:8006){ .md-button .md-button--primary }
+
+    [Panel PBS](https://192.168.51.14:8007){ .md-button }
+
+    [Węzeł i PBS](notatki-proxmox/asus-wezel-pbs.md) · [Centrum danych](notatki-proxmox/asus-centrum-danych.md) · [Instrukcja](asus-pve-pbs.md)
+
+</div>
+
+## Usługi
+
+<div class="grid cards" markdown>
 
 -   :material-image-multiple: **Immich**
 
-    Biblioteka w `/mnt/crucial/immich` · CT 101
+    Zdjęcia i filmy · CT 101 · dane na Crucial X9 Pro
 
     ---
 
-    [Panel Immich](http://192.168.51.12:2283) · [Backup i automatyzacje](automation-inventory.md#backup-immicha)
+    [Otwórz Immich](http://192.168.51.12:2283){ .md-button .md-button--primary }
+
+    [Backup biblioteki](automation-inventory.md#backup-immicha)
 
 -   :material-home-assistant: **Home Assistant**
 
-    VM 100 na Lenovo PVE
+    Automatyka domu · VM 100 na Lenovo
 
     ---
 
-    [Adres usługi](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
 
 -   :material-key-chain: **Vaultwarden**
 
-    CT 101 · dostęp przez Tailscale sidecar
+    Menedżer haseł · CT 101 · Tailscale
 
     ---
 
-    [Adres i sposób dostępu](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
 
 -   :material-shield-check: **AdGuard Home**
 
-    CT 102 na Lenovo PVE
+    DNS i blokowanie reklam · CT 102 na Lenovo
 
     ---
 
-    [Adres usługi](service-addresses.md#uslugi-homelabu)
+    [Adres i dostęp](service-addresses.md#uslugi-homelabu)
+
+-   :material-image-filter-center-focus: **Immich Power Tools**
+
+    Narzędzie dodatkowe · CT 101
+
+    ---
+
+    [Otwórz Power Tools](http://192.168.51.12:8001){ .md-button }
 
 </div>
 
 ## Kopie zapasowe
 
-```mermaid
-flowchart LR
-    subgraph LEN[Lenovo L480 · PVE pve · 192.168.51.10]
-        VM[VM 100 · Home Assistant]
-        DOCKER[CT 101 · Docker, Immich, Vaultwarden]
-        DNS[CT 102 · AdGuard]
-        CR[(Crucial X9 Pro · /mnt/crucial)]
-        IM[Immich · /mnt/crucial/immich]
-        CR --> IM
-        DOCKER --- IM
-    end
-    subgraph ASUS[ASUS N550JK · PVE pbs · 192.168.51.14]
-        PBS[Proxmox Backup Server · 8007]
-        WD[(WD USB 12 TB · datastore wd12)]
-        PBS --- WD
-    end
-    LEN -. WoL przed oknem kopii .-> ASUS
-    VM -->|vzdump, plan 02:00| PBS
-    DOCKER -->|vzdump, plan 02:00| PBS
-    DNS -->|vzdump, plan 02:00| PBS
-    IM -->|pxar, plan 04:00| PBS
-    PBS -. ograniczone SSH wyłącza ASUS po zakończeniu .-> ASUS
-```
+| Kiedy | Co się dzieje | Gdzie sprawdzić wynik |
+|---|---|---|
+| 01:45 | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](automation-inventory.md#wybudzanie-asus-a) |
+| 02:00 | PVE wykonuje `vzdump` VM 100, CT 101 i CT 102 do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
+| 04:00 | Lenovo wysyła bibliotekę Immicha do PBS jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
+| Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](automation-inventory.md#backup-immicha) |
 
-**Kolejność nocna:** Lenovo wysyła WoL do ASUS-a; zadanie vzdump z Lenovo zapisuje VM/CT do `wd12`; później skrypt przesyła bibliotekę Immicha, wykonuje `prune`, czeka na zakończenie `vzdump`, a następnie zleca ASUS-owi wyłączenie.
+**Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
 
-## Szybki indeks
+!!! info "Stan nie jest odczytywany na żywo"
+    Panel zawiera linki i ostatnio udokumentowaną konfigurację. Nie monitoruje dostępności usług ani powodzenia najnowszej kopii. Weryfikuj kopie w historii zadań PVE i w zawartości datastore PBS.
 
-| Potrzebuję… | Otwórz |
-|---|---|
-| Sprawdzić adresy i aliasy | [Katalog usług](service-addresses.md) |
-| Sprawdzić timery, skrypty i kolejność kopii | [Spis automatyzacji](automation-inventory.md) |
-| Przejrzeć architekturę i przepływy | [Architektura homelabu](architecture.md) |
-| Skopiować notatki do Lenovo PVE | [Notatki Lenovo](notatki-proxmox/lenovo-wezel-pve.md) |
-| Skopiować notatki do ASUS PVE/PBS | [Notatki ASUS](notatki-proxmox/asus-wezel-pbs.md) |
+## Szybkie czynności
 
-## Stan i dokładność
+<div class="grid cards" markdown>
 
-Dokumentacja odzwierciedla ostatnio udostępnione logi, polecenia i zrzuty ekranu; nie odczytuje hostów na żywo. Szczegóły oznaczone `TODO: Uzupełnij` wymagają potwierdzenia. Przed zmianą ustawień sprawdź bieżący stan właściwego hosta.
+-   **Sprawdzić adres usługi**
 
+    [Katalog usług, portów i aliasów](service-addresses.md)
+
+-   **Sprawdzić harmonogram lub log**
+
+    [Spis automatyzacji](automation-inventory.md)
+
+-   **Odtworzyć architekturę**
+
+    [Mapa hostów i przepływ danych](architecture.md)
+
+-   **Wkleić notatki do Proxmoxa**
+
+    [Komplet notatek dla Lenovo i ASUS-a](#dokumentacja-proxmox)
+
+</div>
+
+## Dokumentacja Proxmox { #dokumentacja-proxmox }
+
+| Host | Centrum danych | Węzeł | Operacje |
+|---|---|---|---|
+| Lenovo L480 · `pve` | [Notatka](notatki-proxmox/lenovo-centrum-danych.md) | [Notatka](notatki-proxmox/lenovo-wezel-pve.md) | [PVE](lenovo-pve.md) · [Automatyzacje](automation-inventory.md) |
+| ASUS N550JK · `pbs` | [Notatka](notatki-proxmox/asus-centrum-danych.md) | [Notatka](notatki-proxmox/asus-wezel-pbs.md) | [PVE/PBS](asus-pve-pbs.md) · [Automatyzacje](automation-inventory.md) |
+
+*Dokumentacja opisuje konfigurację ostatnio potwierdzoną w rozmowie. Adresy lub aliasy oznaczone `TODO: Uzupełnij` wymagają sprawdzenia.*

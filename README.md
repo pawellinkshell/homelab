@@ -3,6 +3,8 @@
 > **Stan dokumentacji:** 5 listopada 2026 r.  
 > Informacje zebrano z rozmowy, zrzutów ekranu i wyników poleceń. To nie jest bieżący odczyt hostów. Przed zmianą konfiguracji sprawdź jej aktualny stan w odpowiednim panelu lub konsoli.
 
+> **Panel homelabu:** [Otwórz dashboard nawigacyjny](docs/index.md) — szybkie linki do Lenovo PVE, ASUS PVE/PBS, aplikacji i procedur.
+
 ## Szybki indeks
 
 | Potrzebuję… | Otwórz |
