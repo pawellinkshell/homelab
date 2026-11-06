@@ -42,7 +42,7 @@ Dlaczego to ważne: w [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/
 
 ## Kontekst, o którym łatwo zapomnieć
 
-- ASUS (`192.168.51.14`, PVE `pbs` + PBS) jest włączany tylko na nocny backup przez WoL, mniej więcej od 01:45 do 04:47. Poza tym oknem jego usługi nie odpowiadają i to jest normalne.
+- ASUS (`192.168.51.14`, PVE `pbs` + PBS) jest włączany tylko na nocny backup przez WoL, mniej więcej od 01:55 do 04:47. Poza tym oknem jego usługi nie odpowiadają i to jest normalne.
 - Nocne zadanie `vzdump` ma `all=1`, więc nowi goście PVE trafiają do backupu automatycznie. Dane bind mountu Cruciala (`/mnt/crucial`) nie wchodzą do `vzdump`. Kopiuje je osobny skrypt.
 - GitHub Pages nie jest używane. Linki do dokumentacji prowadzą do GitHuba.
 - Urządzenia spoza homelabu (pula DHCP) nie są dokumentowane.

@@ -139,7 +139,7 @@ Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobac
 
 ## Automatyczne zasilanie hosta kopii
 
-Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255`, UDP `9`) i czeka na usługę PBS pod `192.168.51.14:8007`. Ostatni potwierdzony timer był ustawiony na `01:45`; zmiana na `01:55` nie została potwierdzona. Po zakończeniu backupu Immicha skrypt czeka na brak aktywnych procesów `vzdump`, a następnie używa ograniczonego klucza SSH do wyłączenia ASUS-a.
+Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255`, UDP `9`) i czeka na usługę PBS pod `192.168.51.14:8007`. Timer uruchamia się codziennie o `01:55` (potwierdzone 2026-11-06). Po zakończeniu backupu Immicha skrypt czeka na brak aktywnych procesów `vzdump`, a następnie używa ograniczonego klucza SSH do wyłączenia ASUS-a.
 
 | Plik / jednostka na Lenovo | Funkcja |
 |---|---|

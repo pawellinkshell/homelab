@@ -41,7 +41,7 @@ Panel: <http://192.168.51.12:3000>.
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
-ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:45–04:47 kafelki ASUS PVE, PBS i „Kopie na WD12” pokazują błąd połączenia — to oczekiwane. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze.
+ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelki ASUS PVE, PBS i „Kopie na WD12” pokazują błąd połączenia — to oczekiwane. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze.
 
 Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
 

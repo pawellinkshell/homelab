@@ -49,7 +49,7 @@ sequenceDiagram
     participant P as ASUS PVE/PBS 192.168.51.14
     participant D as WD12 datastore wd12
     participant I as Immich /mnt/crucial/immich
-    T->>P: WoL około 01:45 (ostatnio potwierdzone)
+    T->>P: WoL o 01:55
     P-->>T: PBS odpowiada na porcie 8007
     T->>D: vzdump wszystkich VM/CT (all=1), codziennie 02:00
     T->>I: po job-end vzdump: backup pxar biblioteki
