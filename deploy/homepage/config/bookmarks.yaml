@@ -1,0 +1,10 @@
+- Dokumentacja:
+    - Spis homelabu:
+        - abbr: DOC
+          href: https://github.com/pawellinkshell/homelab
+    - Adresy usług:
+        - abbr: URL
+          href: https://github.com/pawellinkshell/homelab/blob/main/docs/service-addresses.md
+    - Automatyzacje i backupy:
+        - abbr: BCK
+          href: https://github.com/pawellinkshell/homelab/blob/main/docs/automation-inventory.md
