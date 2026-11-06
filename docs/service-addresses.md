@@ -57,7 +57,7 @@ Reguła potwierdzona przez właściciela 2026-11-06:
 | `192.168.51.100`–`.254` | Pula DHCP dla pozostałych urządzeń (telefony, laptopy, IoT) |
 | `192.168.51.255` | Broadcast (m.in. WoL ASUS-a) |
 
-DHCP rozdaje jako DNS **tylko** AdGuard (`192.168.51.13`). Domena wyszukiwania to `home`.
+DHCP rozdaje dwa serwery DNS: **AdGuard (`192.168.51.13`)** i **router (`192.168.51.1`)**. Domena wyszukiwania to `home`. Router jest zapasem: gdy Lenovo (a z nim AdGuard) padnie, urządzenia domowe dalej mają internet — patrz [DNS i aliasy](#dns-i-aliasy-home).
 
 ### Nowy adres statyczny
 
@@ -75,8 +75,8 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.1` | Router ASUS RT-AX89X | — | — | Panel [http://192.168.51.1](http://192.168.51.1) |
 | `.2`–`.9` | — | — | — | Wolne, nieprzydzielane; nowe adresy bierz z `.16`–`.99` |
 | `.10` | Lenovo PVE `pve` | `E8:6A:64:29:21:C1` | `pve` | Host główny |
-| `.11` | VM 100 Home Assistant | `02:89:5A:63:B6:B4` | `homeassistant` | `ha.home` |
-| `.12` | CT 101 `docker` | `BC:24:11:D0:93:04` | `docker` | Immich, Power Tools, Homepage; `ip=dhcp` w PVE |
+| `.11` | VM 100 Home Assistant | `02:89:5A:63:B6:B4` | `ha` | `ha.home` |
+| `.12` | CT 101 `docker` | `BC:24:11:D0:93:04` | `immich` | `immich.home`; Immich, Power Tools, Homepage; `ip=dhcp` w PVE |
 | `.13` | CT 102 AdGuard Home | `BC:24:11:1B:B0:CE` | `adguard` | Jedyny DNS z DHCP; `adguard.home` |
 | `.14` | ASUS PVE `pbs` + PBS | `10:C3:7B:1B:FA:6A` | `pbs` | Włączany nocą do backupu (WoL) |
 | `.15` | CT 103 `claude` | `BC:24:11:57:72:A8` | `claude` | Agent Claude Code; adres statyczny w PVE i rezerwacja |
@@ -87,31 +87,46 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 
 ## DNS i aliasy `*.home` { #dns-i-aliasy-home }
 
-**Jedynym źródłem nazw `*.home` jest AdGuard Home** (CT 102, `192.168.51.13`) — w LAN (DHCP) i spoza domu (split DNS w Tailscale). Ustawione 2026-11-06 ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24)):
+**Wymaganie: internet na urządzeniach domowych (telefony, laptopy, hub Aqara M3) działa także wtedy, gdy Lenovo padnie** ([HOM-38](https://linear.app/pawel-linkshell-homelab/issue/HOM-38)). Dlatego DHCP rozdaje dwa serwery DNS, a oba odpowiadają **tak samo** na nazwy `*.home`:
 
-1. AdGuard odpowiada najpierw z własnych **DNS rewrites** (aliasy usług).
-2. Pozostałe nazwy `.home` przekazuje do routera — w „Główne serwery DNS” jest linia `[/home/]192.168.51.1`. Router zna nazwy z listy rezerwacji DHCP (domena `home` ustawiona na routerze).
-3. Reszta domen idzie do Quad9 (`https://dns10.quad9.net/dns-query`).
+| Serwer | Rola | Skąd zna `*.home` | Skąd zna resztę świata |
+|---|---|---|---|
+| AdGuard `192.168.51.13` (CT 102 na Lenovo) | Główny; filtrowanie reklam | DNS rewrites, a pozostałe `.home` pyta router (`[/home/]192.168.51.1` w „Główne serwery DNS”) | Quad9 (`https://dns10.quad9.net/dns-query`) |
+| Router `192.168.51.1` | Zapas — działa bez Lenovo | Nazwy hosta z rezerwacji DHCP (domena `home`) | DNS operatora (WAN: automatycznie od ISP) |
 
-| Nazwa | Adres | Źródło |
-|---|---|---|
-| `pve.home` | `192.168.51.10` | rewrite AdGuarda i rezerwacja routera |
-| `ha.home` | `192.168.51.11` | rewrite AdGuarda |
-| `immich.home` | `192.168.51.12` | rewrite AdGuarda |
-| `adguard.home` | `192.168.51.13` | rewrite AdGuarda i rezerwacja routera |
-| `homeassistant.home` | `192.168.51.11` | rezerwacja routera |
-| `docker.home` | `192.168.51.12` | rezerwacja routera |
-| `pbs.home` | `192.168.51.14` | rezerwacja routera |
-| `claude.home` | `192.168.51.15` | rezerwacja routera |
+Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` przez split DNS Tailscale — skonfigurowane są oba serwery, `192.168.51.13` i `192.168.51.1` ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24), [HOM-38](https://linear.app/pawel-linkshell-homelab/issue/HOM-38)). Gdy Lenovo leży całe, Tailscale do domu nie działa (subnet router to `pve`), ale wtedy usługi z tymi nazwami i tak są niedostępne.
 
-Nowy alias usługi (np. `vault.home`) dodawaj jako DNS rewrite w AdGuardzie; nazwa hosta z rezerwacji routera działa automatycznie.
+| Nazwa | Adres | AdGuard | Router |
+|---|---|---|---|
+| `pve.home` | `192.168.51.10` | ✅ | ✅ |
+| `ha.home` | `192.168.51.11` | ✅ | ✅ |
+| `immich.home` | `192.168.51.12` | ✅ | ✅ |
+| `adguard.home` | `192.168.51.13` | ✅ | ✅ |
+| `pbs.home` | `192.168.51.14` | ✅ (przez router) | ✅ |
+| `claude.home` | `192.168.51.15` | ✅ (przez router) | ✅ |
 
-Skutki:
+Zgodność sprawdzona zapytaniami do obu serwerów 2026-11-06. Nazwy `docker.home` i `homeassistant.home` już nie istnieją (rezerwacje `.11` i `.12` noszą na routerze nazwy `ha` i `immich`).
 
-- DHCP rozdaje tylko AdGuarda, więc **awaria CT 102 wyłącza DNS dla wszystkich klientów DHCP**, nie tylko aliasy `*.home`. Adresy IP z tego dokumentu działają nadal.
-- Klient z ręcznie ustawionym innym DNS (np. `1.1.1.1`) nie rozwiąże aliasów i ominie filtrowanie. Do 2026-11-06 router rozdawał też `1.1.1.1`; dzierżawy wydane przed tą zmianą mogą go jeszcze zawierać — znikną przy odnowieniu (CT 101: dzierżawa z 2026-11-06 do 2026-11-07).
+**Zasada dla nowych nazw:** nazwa `.home` musi działać w obu serwerach, inaczej będzie działać losowo (klient pyta raz jeden, raz drugi serwer). Nadawaj ją jako **nazwę hosta w rezerwacji routera** — AdGuard przejmie ją sam przez przekierowanie. Nie dodawaj aliasów tylko w AdGuardzie. Router daje jedną nazwę na adres IP; drugi alias dla tego samego IP (np. `vault.home` obok `immich.home`) nie zadziała zgodnie — użyj wtedy adresu z portem albo osobnego adresu.
+
+**Test odporności (2026-11-06):** AdGuard (CT 102) zatrzymany dwukrotnie na ok. 2–3 min (`pct stop 102`):
+
+| Urządzenie | Wynik bez AdGuarda |
+|---|---|
+| Router (pomiar co 5 s z CT 103) | 100% odpowiedzi na `immich.home` i domeny zewnętrzne |
+| CT 103 (Linux, resolver systemowy) | Każda nazwa rozwiązana, z opóźnieniem ok. 2–5 s (czeka na timeout AdGuarda) |
+| Laptop Windows | Strony działały; `immich.home` — dopiero po dodaniu routera do split DNS w Tailscale (Tailscale przejmuje domenę `home`) |
+| iPhone (Wi-Fi, Tailscale wyłączony w domu) | Strony i `immich.home` działały |
+| Hub Aqara M3 i pozostałe urządzenia | Online |
+
+Po `pct start 102` czasy odpowiedzi wróciły do 3–4 ms.
+
+Skutki i ograniczenia:
+
+- **Gdy Lenovo padnie:** urządzenia domowe przechodzą na router — internet i nazwy `*.home` działają; nie działa filtrowanie reklam ani usługi z Lenovo (Immich, HA, Homepage, Vaultwarden, Tailscale do domu).
+- Zapytania, które klient wyśle do routera także przy działającym AdGuardzie, omijają filtrowanie. Pełne filtrowanie przy awarii Lenovo dałaby dopiero druga instancja AdGuarda na osobnym urządzeniu.
 - Goście ze statycznym adresem w PVE (CT 103) mają DNS ustawiony w PVE (`nameserver`), nie z DHCP. CT 103 używa AdGuarda (`192.168.51.13`) od 2026-11-06 ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)) — przy nowym gościu ze statycznym IP ustaw tak samo.
-- Host `pve` używa DNS routera (`192.168.51.1`), więc na samym hoście działają tylko nazwy z rezerwacji routera (np. `pve.home`, `docker.home`), a aliasy AdGuarda (`immich.home`, `ha.home`) nie.
+- Host `pve` używa DNS routera (`192.168.51.1`) — rozwiązuje wszystkie nazwy z tabeli.
 - AdGuard ma domyślny limit zapytań na klienta (20/s); seria szybkich zapytań z jednego hosta może dostać timeout.
 
 ## Dostęp zdalny (Tailscale)
@@ -121,9 +136,9 @@ Skutki:
 | Subnet router | Tailscale na hoście Lenovo `pve` (`192.168.51.10`), ogłasza trasę `192.168.51.0/24` |
 | Flagi | `--ssh` (Tailscale SSH do hosta), `--accept-dns=false` (host nie przejmuje DNS z tailnetu) |
 | Tailnet | `tail5ef6d5.ts.net`; MagicDNS włączony; `pve` w tailnecie: `100.106.121.109` |
-| DNS spoza domu | Split DNS: domena `home` → `192.168.51.13` (AdGuard, osiągalny przez trasę subnetu `pve`). Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
+| DNS dla `home` | Split DNS: domena `home` → `192.168.51.13` (AdGuard), potem `192.168.51.1` (router) — oba osiągalne przez trasę subnetu `pve` i odpowiadają tak samo. Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
 | Vaultwarden | Własny węzeł w tailnecie (sidecar w CT 101) — [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) |
-| iPhone | Tailscale z VPN On Demand (zawsze); `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
+| iPhone | Tailscale VPN On Demand: sieć komórkowa — Always; Wi-Fi — **Except On** domowa sieć (w domu iPhone używa DNS z Wi-Fi, bez tunelu przez `pve`). `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
 | Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
 
 Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscale, sprawdź `tailscale status` na `pve` i czy trasa subnetu jest nadal zatwierdzona w konsoli administracyjnej Tailscale.
