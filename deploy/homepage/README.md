@@ -34,6 +34,7 @@ Panel: <http://192.168.51.12:3000>.
 |---|---|---|---|
 | Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz + min/maks 24 h i 7 dni; dysk systemowy i Crucial |
 | Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
+| Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
@@ -55,6 +56,8 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 | 🔴 NA BATERII | Glances zgłasza rozładowanie i bateria nie jest pełna albo jej poziom spadł o ≥ 1 pkt w 15 min |
 | 🟢 pełna, poziom nie spada | Bateria 100 % zgłasza „Discharging” (zdarza się w ASUS-ie), ale poziom stoi — zasilacz podłączony |
 | Czas pracy na baterii | Szacunek liniowy do 5 % z tempa rozładowania zmierzonego przez `hoststats` (sesja na baterii ≥ 10 min i spadek ≥ 2 pkt). Na baterii: 🟢 ≥ 1,5 h · 🟡 0,5–1,5 h · 🔴 < 0,5 h pozostało. Na zasilaczu: wynik ostatniego pomiaru z datą. Zależy od obciążenia w czasie pomiaru i zużycia baterii |
+| Łącze sieciowe hosta | Wynegocjowana prędkość karty (Glances `network`) i bieżący ruch. 🟡 gdy prędkość < oczekiwanej: Lenovo `enx6c1ff7d340ad` 2,5 Gb/s (USB 2,5 GbE — port 10G routera), ASUS `nic0` 1 Gb/s |
+| Router — dostępność internetu | Odsetek minutowych pomiarów, w których odpowiedział `1.1.1.1:443` lub `9.9.9.9:443`; „bez internetu: ok. N min” = liczba nieudanych pomiarów. Router nie ma API tylko do odczytu, więc nie pokazujemy klientów, ruchu WAN ani Wi-Fi |
 | 🟢 / 🟡 / 🔴 dysk | < 80 % · 80–89 % · ≥ 90 % zajętości |
 | 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan; min/maks pokazują dane z okresów, gdy był włączony |
 

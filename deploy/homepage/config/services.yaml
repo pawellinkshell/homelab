@@ -35,6 +35,8 @@
               label: Dysk systemowy — SSD hosta (/)
             - field: dysk_danych
               label: Dysk Crucial X9 Pro (USB) — zdjęcia Immicha
+            - field: lacze
+              label: Łącze sieciowe hosta (prędkość karty · ruch teraz)
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
@@ -71,6 +73,8 @@
               label: Dysk systemowy — SSD hosta (/)
             - field: dysk_danych
               label: Dysk WD 12 TB (USB) — kopie zapasowe PBS (wd12)
+            - field: lacze
+              label: Łącze sieciowe hosta (prędkość karty · ruch teraz)
 
 - Aplikacje:
     - Immich:
@@ -97,6 +101,26 @@
         description: CT 101 · tylko przez Tailscale
 
 - Sieć:
+    - Router ASUS RT-AX89X:
+        icon: asus-router.png
+        href: http://192.168.51.1
+        description: Brama, DHCP i zapasowy DNS domu · 192.168.51.1 · pomiary z CT 101, bez logowania do routera
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/router
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: panel
+              label: Panel routera
+            - field: dns
+              label: DNS routera
+            - field: internet
+              label: Internet (teraz)
+            - field: dostepnosc_24h
+              label: Dostępność internetu — 24 h
+            - field: dostepnosc_7d
+              label: Dostępność internetu — 7 dni
     - AdGuard Home:
         icon: adguard-home.png
         href: http://192.168.51.13

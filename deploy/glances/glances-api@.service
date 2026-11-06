@@ -9,7 +9,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/bin/glances -w --disable-webui --password -B %i -p 61208 \
-    --disable-plugin all --enable-plugin sensors,fs \
+    --disable-plugin all --enable-plugin sensors,fs,network \
     --disable-check-update --disable-autodiscover
 Restart=on-failure
 RestartSec=10

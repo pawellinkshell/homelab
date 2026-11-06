@@ -11,12 +11,15 @@ HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_T
 Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor).
 """
 import base64
+import socket
+import struct
 import json
 import os
 import sqlite3
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -26,6 +29,7 @@ HOSTS = {
         "node": "pve",
         "token": ("HOMEPAGE_VAR_PVE_TOKEN_ID", "HOMEPAGE_VAR_PVE_TOKEN_SECRET"),
         "data_mount": "/mnt/crucial",
+        "uplink": ("enx6c1ff7d340ad", 2500, "USB 2,5 GbE"),  # interfejs, oczekiwane Mb/s, opis
         "sleeps": False,
     },
     "asus": {
@@ -33,6 +37,7 @@ HOSTS = {
         "node": "pbs",
         "token": ("HOMEPAGE_VAR_ASUS_PVE_TOKEN_ID", "HOMEPAGE_VAR_ASUS_PVE_TOKEN_SECRET"),
         "data_mount": "/mnt/datastore/wd12",
+        "uplink": ("nic0", 1000, "wbudowana 1 GbE"),
         "sleeps": True,  # włączany tylko na nocny backup (WoL o 01:55, wyłączenie ok. 04:47)
     },
 }
@@ -54,7 +59,16 @@ _TLS = ssl.create_default_context()
 _TLS.check_hostname = False
 _TLS.verify_mode = ssl.CERT_NONE
 
+# Router: sprawdzany z zewnątrz, bez logowania (brak API tylko do odczytu).
+ROUTER = {
+    "ip": "192.168.51.1",
+    "dns_probe": ("github.com", "pve.home"),          # domena zewnętrzna i nazwa z rezerwacji
+    "internet_probe": (("1.1.1.1", 443), ("9.9.9.9", 443)),
+}
+LATENCY_WARN = 80  # ms do internetu — powyżej: podwyższone opóźnienie
+
 STATE = {h: {"ok": None, "last_ok": None, "error": None} for h in HOSTS}
+ROUTER_STATE = {"ok": None}
 LOCK = threading.Lock()
 
 
@@ -78,6 +92,8 @@ def read_host(cfg):
     temp = pkg["value"] if pkg else (max(s["value"] for s in temps) if temps else None)
     bat = next((s for s in sensors if s.get("type") == "battery"), None)
     fs = {f["mnt_point"]: f for f in g.get("fs", [])}
+    nets = {n.get("interface_name"): n for n in g.get("network", [])}
+    up = nets.get(cfg["uplink"][0])
 
     tid, tsec = (os.environ.get(v, "") for v in cfg["token"])
     auth = {"Authorization": f"PVEAPIToken={tid}={tsec}"}
@@ -101,6 +117,63 @@ def read_host(cfg):
         "cts": [(c["vmid"], c.get("status")) for c in cts],
         "fs_root": fs.get("/"),
         "fs_data": fs.get(cfg["data_mount"]),
+        "net_plugin": "network" in g,
+        "uplink": {
+            "is_up": up.get("is_up"),
+            "speed_mbps": (up.get("speed") or 0) / 1048576,  # Glances podaje Mb/s × 1048576
+            "rx_bps": (up.get("bytes_recv_rate_per_sec") or 0) * 8,
+            "tx_bps": (up.get("bytes_sent_rate_per_sec") or 0) * 8,
+        } if up else None,
+    }
+
+
+def dns_query(server, name, timeout=2.0):
+    """Minimalne zapytanie DNS (A) po UDP. Zwraca (rcode, ms) albo (None, None) przy timeoucie."""
+    tid = int(time.time() * 1000) & 0xFFFF
+    q = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0)
+    q += b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    t0 = time.perf_counter()
+    try:
+        sock.sendto(q, (server, 53))
+        data, _ = sock.recvfrom(2048)
+        return data[3] & 0x0F, (time.perf_counter() - t0) * 1000
+    except OSError:
+        return None, None
+    finally:
+        sock.close()
+
+
+def tcp_ms(host, port, timeout=3.0):
+    t0 = time.perf_counter()
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return (time.perf_counter() - t0) * 1000
+    except OSError:
+        return None
+
+
+def read_router():
+    ip = ROUTER["ip"]
+    t0 = time.perf_counter()
+    try:
+        with urllib.request.urlopen(f"http://{ip}/", timeout=TIMEOUT) as r:
+            panel = (r.status, (time.perf_counter() - t0) * 1000)
+    except urllib.error.HTTPError as e:
+        panel = (e.code, (time.perf_counter() - t0) * 1000)
+    except OSError:
+        panel = (None, None)
+    dns = {n: dns_query(ip, n) for n in ROUTER["dns_probe"]}
+    inet = {f"{h}:{p}": tcp_ms(h, p) for h, p in ROUTER["internet_probe"]}
+    ok_ms = [v for v in inet.values() if v is not None]
+    return {
+        "ts": time.time(),
+        "panel": panel,
+        "dns": dns,
+        "inet": inet,
+        "inet_ok": bool(ok_ms),
+        "inet_ms": min(ok_ms) if ok_ms else None,
     }
 
 
@@ -115,6 +188,7 @@ def db():
     if "on_batt" not in cols:  # migracja z wersji bez statusu zasilania
         con.execute("ALTER TABLE samples ADD COLUMN on_batt INTEGER")
     con.execute("CREATE TABLE IF NOT EXISTS rates (host TEXT, ts REAL, pct_per_h REAL, span_s REAL, drop_pct REAL)")
+    con.execute("CREATE TABLE IF NOT EXISTS router (ts REAL, inet_ok INTEGER, inet_ms REAL, dns_ok INTEGER)")
     return con
 
 
@@ -190,6 +264,15 @@ def collector():
                 with LOCK:
                     STATE[host]["error"] = f"{type(e).__name__}: {e}"[:200]
                     STATE[host]["ok"] = None
+        try:
+            r = read_router()
+            dns_ok = all(rc == 0 for rc, _ in r["dns"].values())
+            con.execute("INSERT INTO router VALUES (?,?,?,?)", (r["ts"], int(r["inet_ok"]), r["inet_ms"], int(dns_ok)))
+            with LOCK:
+                ROUTER_STATE["ok"] = r
+        except Exception:  # pomiar routera nie może zatrzymać zbierania z hostów
+            pass
+        con.execute("DELETE FROM router WHERE ts < ?", (time.time() - RETENTION,))
         con.execute("DELETE FROM samples WHERE ts < ?", (time.time() - RETENTION,))
         con.commit()
         time.sleep(max(5, INTERVAL - (time.time() - started)))
@@ -259,6 +342,76 @@ def range_label(lo, hi, n, unit):
     if not n:
         return "— brak danych"
     return f"min {num(lo)} {unit} · maks {num(hi)} {unit}"
+
+
+def mbps(bps):
+    v = bps / 1e6
+    return f"{num(v, 1)} Mb/s" if v < 100 else f"{num(v)} Mb/s"
+
+
+def speed_txt(mb):
+    return f"{num(mb / 1000, 1).replace(',0', '')} Gb/s" if mb >= 1000 else f"{num(mb)} Mb/s"
+
+
+def link_label(d, cfg):
+    iface, expected, desc = cfg["uplink"]
+    if not d["net_plugin"]:
+        return "— włącz wtyczkę network w Glances (deploy/glances)"
+    u = d["uplink"]
+    if not u:
+        return f"— brak interfejsu {iface} w Glances"
+    if u["is_up"] is False:  # None = Glances nie podał stanu — oceniamy po prędkości
+        return f"🔴 łącze nieaktywne ({desc}, {iface})"
+    sp = u["speed_mbps"]
+    traffic = f"↓ {mbps(u['rx_bps'])} ↑ {mbps(u['tx_bps'])}"
+    if not sp:
+        return f"🟢 aktywne · prędkość nieznana · {traffic} ({desc})"
+    if sp + 1 < expected:
+        return f"🟡 {speed_txt(sp)} — mniej niż oczekiwane {speed_txt(expected)}, sprawdź kabel i port · {traffic} ({desc})"
+    return f"🟢 {speed_txt(sp)} · {traffic} ({desc})"
+
+
+def router_render():
+    with LOCK:
+        r = ROUTER_STATE["ok"]
+    if not r:
+        return {k: "⏳ czekam na pierwszy odczyt" for k in ("panel", "dns", "internet", "dostepnosc_24h", "dostepnosc_7d")}
+    code, pms = r["panel"]
+    panel = (f"🟢 odpowiada · {num(pms)} ms" if code and code < 500 else
+             f"🔴 brak odpowiedzi" if code is None else f"🟡 HTTP {code}")
+    rc_ext, ms_ext = r["dns"][ROUTER["dns_probe"][0]]
+    rc_loc, _ = r["dns"][ROUTER["dns_probe"][1]]
+    if rc_ext is None:
+        dns = "🔴 brak odpowiedzi — zapasowy DNS domu nie działa"
+    elif rc_ext == 0 and rc_loc == 0:
+        dns = f"🟢 działa · {num(ms_ext)} ms · zna nazwy *.home (zapas dla AdGuarda)"
+    elif rc_ext == 0:
+        dns = f"🟡 internet tak, nazwy *.home nie — sprawdź rezerwacje i domenę home"
+    else:
+        dns = f"🔴 błąd odpowiedzi (kod {rc_ext})"
+    if r["inet_ok"]:
+        ms = r["inet_ms"]
+        dot = "🟡" if ms > LATENCY_WARN else "🟢"
+        internet = f"{dot} działa · opóźnienie {num(ms)} ms (" + ", ".join(
+            f"{k.split(':')[0]}: {num(v) + ' ms' if v is not None else 'brak'}" for k, v in r["inet"].items()) + ")"
+    else:
+        internet = "🔴 brak połączenia z internetem (1.1.1.1 i 9.9.9.9 nie odpowiadają)"
+    con = db()
+    out = {"panel": panel, "dns": dns, "internet": internet}
+    for key, sec in (("dostepnosc_24h", 86400), ("dostepnosc_7d", 7 * 86400)):
+        n, ok, lo, hi, avg = con.execute(
+            "SELECT COUNT(*), SUM(inet_ok), MIN(inet_ms), MAX(inet_ms), AVG(inet_ms) FROM router WHERE ts>=?",
+            (time.time() - sec,)).fetchone()
+        if not n:
+            out[key] = "— brak danych"
+            continue
+        pct = ok / n * 100
+        down = n - ok
+        dot = "🟢" if down == 0 else "🟡" if pct >= 99 else "🔴"
+        lat = f" · opóźnienie min {num(lo)} / śr {num(avg)} / maks {num(hi)} ms" if lo is not None else ""
+        out[key] = f"{dot} {num(pct, 2 if down else 0)} % · bez internetu: ok. {down} min{lat}"
+    con.close()
+    return out
 
 
 def plural(n, one, few, many):
@@ -332,6 +485,7 @@ def render(host):
             ),
             "dysk_systemowy": disk_label(d["fs_root"]),
             "dysk_danych": disk_label(d["fs_data"]),
+            "lacze": link_label(d, cfg),
         })
     else:
         last = f" · ostatnio widziany {when(st['last_ok'])}" if st["last_ok"] else ""
@@ -341,7 +495,7 @@ def render(host):
             stan = "⏳ czekam na pierwszy odczyt"
         else:
             stan = f"🔴 brak odpowiedzi{last}"
-        out.update({k: "—" for k in ("procesor", "pamiec", "goscie", "temperatura", "bateria", "dysk_systemowy", "dysk_danych")})
+        out.update({k: "—" for k in ("procesor", "pamiec", "goscie", "temperatura", "bateria", "dysk_systemowy", "dysk_danych", "lacze")})
         out["czas_na_baterii"] = runtime_label(None, False, None) if not rate_row else (
             f"ok. {duration(max(0.0, 100 - BATT_CUTOFF) / rate_row[1] * 3600)} od pełnej · pomiar {when(rate_row[0])}")
         out["stan"] = stan
@@ -355,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         if parts == ["health"]:
             return self._send(200, {"ok": True})
+        if parts == ["api", "router"]:
+            return self._send(200, router_render())
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
         return self._send(404, {"error": "nieznana ścieżka"})
