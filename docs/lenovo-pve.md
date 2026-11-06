@@ -40,7 +40,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 
 Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102).
 
-CT 101 miał adres `192.168.51.12`. Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`.
+CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:93:04`; w PVE `net0` ma `ip=dhcp`). Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`.
 
 ### Stosy Docker Compose w CT 101
 
@@ -49,6 +49,7 @@ CT 101 miał adres `192.168.51.12`. Docker publikował `2283/tcp` dla Immicha i 
 | `/opt/immich` | Immich v3 | [http://192.168.51.12:2283](http://192.168.51.12:2283), alias `http://immich.home:2283` | Biblioteka w `/mnt/crucial/immich` (bind mount z hosta) |
 | `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha, bez klucza API w konfiguracji |
 | `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
+| `/opt/homepage` | Homepage v2.7.0 (panel startowy) | [http://192.168.51.12:3000](http://192.168.51.12:3000) | Konfiguracja wersjonowana w `deploy/homepage/`; sekrety (token PVE `homepage@pve!homepage`, rola `PVEAuditor`) tylko w `/opt/homepage/.env` |
 
 Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_default` — jeśli stos Immicha zmieni nazwę projektu, nazwa sieci też się zmieni.
 
@@ -59,7 +60,7 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### Home Assistant (VM 100)
 
-Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz [Plany](plans.md#home-assistant-i-aqara).
+Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear.
 
 Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
 

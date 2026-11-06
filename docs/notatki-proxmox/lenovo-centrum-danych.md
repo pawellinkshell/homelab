@@ -9,12 +9,13 @@
 |---|---|---|
 | Lenovo PVE | `pve` | [https://pve.home:8006](https://pve.home:8006) |
 | Lenovo — adres hosta | `pve` | `192.168.51.10` |
-| Home Assistant | VM 100 | TODO: Uzupełnij adres usługi |
+| Home Assistant | VM 100 | [http://192.168.51.11](http://192.168.51.11) |
 | Docker / Immich / Vaultwarden | CT 101 | `192.168.51.12` |
 | Immich | CT 101 | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
 | Immich Power Tools | CT 101 | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
 | Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
-| AdGuard | CT 102 | TODO: Uzupełnij adres usługi |
+| Homepage | CT 101 | [http://192.168.51.12:3000](http://192.168.51.12:3000) |
+| AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
 | ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
 | PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
 

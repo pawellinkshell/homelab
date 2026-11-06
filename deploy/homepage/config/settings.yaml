@@ -1,0 +1,16 @@
+title: Homelab Pawła
+theme: dark
+color: slate
+headerStyle: clean
+hideVersion: true
+
+layout:
+  Proxmox:
+    style: row
+    columns: 3
+  Aplikacje:
+    style: row
+    columns: 4
+  Sieć:
+    style: row
+    columns: 3

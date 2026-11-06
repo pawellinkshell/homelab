@@ -29,15 +29,15 @@ flowchart TB
 | ASUS → router | Wbudowany Ethernet 1 Gb/s (Realtek) |
 | Dostęp spoza domu | Tailscale na hoście Lenovo `pve` jako subnet router dla `192.168.51.0/24` — szczegóły w [katalogu adresów](service-addresses.md#dostęp-zdalny-tailscale) |
 
-Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje [Plany i otwarte wątki](plans.md#sieć-multi-gig-i-szybki-dysk-sieciowy).
+Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt [Multi-gig, SFP+ i szybki dysk sieciowy](https://linear.app/pawel-linkshell-homelab/project/multi-gig-sfp-i-szybki-dysk-sieciowy-c91cbe8376ce) w Linear.
 
 ## Usługi na Lenovo
 
 | Zasób | Rola | Dane / adres |
 |---|---|---|
-| VM 100 | Home Assistant | adres aplikacji: [TODO](service-addresses.md#uslugi-homelabu) |
-| CT 101 | Docker, Immich, Vaultwarden | `192.168.51.12`; Immich `:2283`; Power Tools `:8001` |
-| CT 102 | AdGuard Home | adres aplikacji: [TODO](service-addresses.md#uslugi-homelabu) |
+| VM 100 | Home Assistant | `192.168.51.11`; HTTP `:80` |
+| CT 101 | Docker, Immich, Vaultwarden, Homepage | `192.168.51.12`; Immich `:2283`; Power Tools `:8001`; Homepage `:3000` |
+| CT 102 | AdGuard Home | `192.168.51.13`; panel HTTP `:80` |
 | Crucial X9 Pro | Dane Immicha | `/mnt/crucial/immich` · około 837 GiB w ostatnim pomiarze |
 
 ## Przepływ backupu
