@@ -41,12 +41,12 @@ Lenovo PVE pve (192.168.51.10)
 ASUS N550JK — PVE pbs (192.168.51.14)
        ├── PBS :8007 ─────────── datastore wd12
        ├── vzdump VM/CT 02:00 ──┤ /mnt/datastore/wd12
-       └── Immich pxar 04:00 ───┘
+       └── Immich pxar po `job-end` `vzdump` ───┘
        ▲
        └── ograniczone SSH poweroff po backupie Immicha
 ```
 
-Na `wd12` trafiają backupy VM 100, CT 101 i CT 102 z Lenovo oraz archiwum plików Immicha. Może istnieć osobna ręczna grupa `host/immich-library` obok automatycznej `host/immich-library-auto`.
+Na `wd12` trafiają backupy VM 100, CT 101 i CT 102 z Lenovo oraz archiwum plików Immicha po zakończeniu `vzdump`. Może istnieć osobna ręczna grupa `host/immich-library` obok automatycznej `host/immich-library-auto`. Gdy ASUS/PBS jest wyłączony między oknami kopii, Lenovo PVE może zgłaszać brak dostępu do storage `pbs-wd12`; oczekiwane komunikaty nie oznaczają same w sobie, że Lenovo jest offline.
 
 **Przed odłączeniem WD12:** sprawdź montowanie, UUID i aktywne zadania. Nie odłączaj podczas backupu, verify, prune ani garbage collection.
 

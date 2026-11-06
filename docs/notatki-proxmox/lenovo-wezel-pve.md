@@ -64,14 +64,14 @@ Lenovo L480 — PVE pve
 |---|---:|---|---|
 | WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
-| Backup biblioteki Immicha | Codziennie 04:00 | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
+| Backup biblioteki Immicha | Po `job-end` `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
 
 | Plik | Funkcja |
 |---|---|
 | `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL i czeka na PBS `192.168.51.14:8007` |
 | `/etc/systemd/system/wake-pbs-for-backup.timer` | Timer WoL ASUS-a |
 | `/usr/local/sbin/immich-pbs-backup` | Backup pxar, prune, oczekiwanie na `vzdump`, wyłączenie ASUS-a |
-| `/etc/systemd/system/immich-library-backup.timer` | Timer backupu Immicha |
+| `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usługę uruchamia hook `vzdump` |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
 
 ### Kolejność
@@ -81,10 +81,12 @@ Lenovo PVE pve                         ASUS PVE pbs / PBS wd12
       │                                           │
 01:45 ├──────────── WoL UDP 9 ──────────────────>│ start
 02:00 ├──────────── vzdump VM/CT ───────────────>│
-04:00 ├──────────── Immich pxar + prune ────────>│
+po job-end ├──────── Immich pxar + prune ────────>│
       └──── SSH poweroff po sukcesie ───────────>│ wyłączenie
 ```
 
 **Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypt czeka na brak aktywnego `vzdump`, ale nie weryfikuje statusu już zakończonego zadania przed wyłączeniem ASUS-a.
+
+Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Błąd `termproxy` dotyczył sesji PTY, a wpisy o timeout/`No route to host` odnoszą się do PBS `192.168.51.14:8007`; nie potwierdzają przyczyny braku pinga Lenovo. [Opis i logi diagnostyczne](../automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
 Szczegóły: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).

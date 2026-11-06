@@ -49,7 +49,7 @@
 | WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |
 | WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 |
 | `vzdump` | Codziennie 02:00; VM 100, CT 101, CT 102; `keep-last=7` |
-| Backup biblioteki Immicha | Codziennie 04:00; `host/immich-library-auto`; `keep-last=7` |
+| Backup biblioteki Immicha | Po zakończeniu `vzdump` przez hook; `host/immich-library-auto`; `keep-last=7` |
 
 ## Zasady operacyjne
 
@@ -57,6 +57,10 @@
 - Stary magazyn i job `crucial-backup` oraz jego archiwa zostały usunięte 2026-11-05. Aktywny montaż `/mnt/crucial` nadal jest wymagany przez Immich.
 - Po wykonaniu backupu Immicha i prune Lenovo wysyła ASUS-owi ograniczone polecenie poweroff. Potwierdź `TASK OK` dla `vzdump` osobno w Historii zadań Lenovo — skrypt nie weryfikuje wyniku zakończonego zadania.
 - Nie przechowuj w notatkach haseł, sekretu tokenu PBS ani prywatnych kluczy SSH.
+
+## Incydent z 2026-11-06
+
+Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop został ręcznie wyłączony i ponownie uruchomiony. Logi pokazały, że od 13:29 storage `pbs-wd12` nie mógł połączyć się z PBS `192.168.51.14:8007`. ASUS/PBS był automatycznie wyłączony po backupie około 04:47, więc niedostępność `pbs-wd12` o 13:29 może być oczekiwana i sama nie tłumaczy niedostępności Lenovo. Błąd `termproxy` dotyczył sesji konsoli PTY. Przyczyna utraty pinga pozostaje nieustalona. Szczegóły: [incydent i dalsze kroki](../automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
 ## Szybkie przejścia do maszyn
 

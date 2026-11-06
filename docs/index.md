@@ -91,12 +91,14 @@ title: Panel homelabu
 
 | Kiedy | Co się dzieje | Gdzie sprawdzić wynik |
 |---|---|---|
-| 01:45 | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](automation-inventory.md#wybudzanie-asus-a) |
+| 01:45 (ostatnia potwierdzona; sprawdź bieżący timer) | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](automation-inventory.md#wybudzanie-asus-a) |
 | 02:00 | PVE wykonuje `vzdump` VM 100, CT 101 i CT 102 do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
-| 04:00 | Lenovo wysyła bibliotekę Immicha do PBS jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
+| Po zakończeniu `vzdump` | Hook na Lenovo uruchamia backup biblioteki Immicha jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
 | Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](automation-inventory.md#backup-immicha) |
 
 **Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
+
+Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](lenovo-pve.md#incydent-lenovo-link-2026-11-06).
 
 !!! info "Stan nie jest odczytywany na żywo"
     Panel zawiera linki i ostatnio udokumentowaną konfigurację. Nie monitoruje dostępności usług ani powodzenia najnowszej kopii. Weryfikuj kopie w historii zadań PVE i w zawartości datastore PBS.

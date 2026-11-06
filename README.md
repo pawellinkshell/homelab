@@ -58,7 +58,7 @@ flowchart LR
     VM -->|vzdump codziennie 02:00| PBS
     CT -->|vzdump codziennie 02:00\nbez danych bind mount| PBS
     AD -->|vzdump codziennie 02:00| PBS
-    IM -->|pxar codziennie 04:00| PBS
+    IM -->|pxar po zakończeniu vzdump| PBS
     L -. WoL przed oknem kopii .-> A
     L -. ograniczone SSH: wyłączenie po kopii Immicha i braku vzdump .-> A
 ```
@@ -72,14 +72,14 @@ Lenovo pve --WoL--> ASUS pbs/PBS gotowy
     |
     +-- 02:00 vzdump VM 100, CT 101, CT 102 --> datastore wd12
     |
-    +-- 04:00 Immich pxar --> prune keep-last=7
+    +-- po job-end vzdump: Immich pxar --> prune keep-last=7
                                 |
                                 +--> czekaj na brak aktywnego vzdump
                                       |
                                       +--> ograniczone SSH: wyłącz ASUS-a
 ```
 
-Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Skrypt Immicha czeka na koniec aktywnego `vzdump`, lecz nie sprawdza wyniku zakończonej kopii — `TASK OK` trzeba potwierdzić osobno.
+Warunki błędów, limity oczekiwania i dokładne logi do sprawdzenia opisuje [przebieg automatyzacji](docs/automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia). Timer Immicha o 04:00 jest wyłączony; globalny hook `/usr/local/sbin/immich-after-vzdump` uruchamia usługę po fazie `job-end` dla `STOREID=pbs-wd12`. Skrypt czeka na koniec aktywnego `vzdump`, ale nie potwierdza wyniku zakończonego zadania — `TASK OK` trzeba sprawdzić osobno. Incydent utraty łączności z Lenovo PVE i ręczny restart 2026-11-06 opisano w [procedurze diagnostycznej](docs/lenovo-pve.md#incydent-lenovo-link-2026-11-06).
 
 ## Który dokument do czego
 

@@ -51,7 +51,7 @@ sequenceDiagram
     T->>P: WoL około 01:45 (ostatnio potwierdzone)
     P-->>T: PBS odpowiada na porcie 8007
     T->>D: vzdump VM 100 i CT 101/102, codziennie 02:00
-    T->>I: backup pxar biblioteki, codziennie 04:00
+    T->>I: po job-end vzdump: backup pxar biblioteki
     I->>D: przyrostowy transfer do PBS
     T->>D: prune host/immich-library-auto, keep-last 7
     T->>P: sprawdzenie braku procesu vzdump
@@ -77,5 +77,5 @@ Internet / sieć domowa
 
 - Nazwa `pbs` jest nazwą węzła Proxmox VE ASUS-a. Z dotychczasowych poleceń i zrzutów nie wynika jednoznacznie, czy usługa PBS działa na hoście PVE, czy w maszynie wirtualnej/kontenerze.
 - Niektóre adresy usług nie zostały podane. Są oznaczone jako `TODO: Uzupełnij` w [katalogu adresów](service-addresses.md).
-- Timery, interfejsy, dostępność WoL i ustawienia baterii należy traktować jako ostatnio zaobserwowany stan, dopóki nie zostaną ponownie sprawdzone.
+- Timery, interfejsy, dostępność WoL i ustawienia baterii należy traktować jako ostatnio zaobserwowany stan, dopóki nie zostaną ponownie sprawdzone. Timer Immicha o 04:00 jest wyłączony; hook `vzdump` uruchamia backup po zakończeniu zadania na `pbs-wd12`. Incydent utraty łączności z Lenovo PVE 2026-11-06 zakończył się ręcznym wyłączeniem i ponownym uruchomieniem hosta; błąd `termproxy` wskazuje na problem PTY, ale nie wyjaśnia przyczyny niedostępności hosta. Zobacz [incydent i diagnostykę](lenovo-pve.md#incydent-lenovo-link-2026-11-06).
 

@@ -64,7 +64,7 @@ flowchart TD
     F -- nie --> I[ASUS pozostaje dostępny, sprawdź logi i zadania]
 ```
 
-ASUS jest odbiorcą WoL oraz hostem celu kopii. Wyłączenie powinno nastąpić dopiero po wykonaniu nocnych zadań przez Lenovo; sam rozruch ASUS-a nie uruchamia backupu.
+ASUS jest odbiorcą WoL oraz hostem celu kopii. Wyłączenie powinno nastąpić dopiero po wykonaniu zadań przez Lenovo; sam rozruch ASUS-a nie uruchamia backupu. Backup Immicha jest wyzwalany hookiem Lenovo po zakończeniu `vzdump`, nie timerem 04:00. Potwierdzony przebieg 2026-11-06 zakończył się około 04:47, po czym ASUS wyłączył się automatycznie.
 
 Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pełnej kopii za poprawną potwierdź `TASK OK` w historii zadań Lenovo PVE.
 
@@ -73,11 +73,11 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 | Dane | Źródło | Grupa / cel |
 |---|---|---|
 | VM 100, CT 101, CT 102 | Lenovo PVE `192.168.51.10` | Storage `pbs-wd12` → datastore `wd12`; codziennie 02:00, `keep-last=7` |
-| Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; codziennie 04:00, `keep-last=7` |
+| Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; po `job-end` `vzdump`, `keep-last=7` |
 
 Do wysyłania biblioteki używana jest tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve`; na `/datastore/wd12` pokazano rolę `DatastorePowerUser` z propagacją. Sekret tokenu przechowuj poza notatkami i repozytorium.
 
-Ostatni raportowy pomiar po backupie wskazywał około `876,91 GB` użycia z `11,30 TB`; to historyczny odczyt, nie aktualny stan dysku.
+Ostatni raportowy pomiar po backupie wskazywał około `876,91 GB` użycia z `11,30 TB`; to historyczny odczyt, nie aktualny stan dysku. Gdy ASUS/PBS jest wyłączony między zadaniami, `pvestatd` Lenovo może okresowo zgłaszać timeout lub `No route to host` dla `pbs-wd12`. To oznacza niedostępność zdalnego celu kopii, nie stan ping/GUI Lenovo.
 
 ## Bateria
 

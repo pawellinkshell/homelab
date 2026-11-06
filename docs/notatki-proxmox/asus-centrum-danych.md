@@ -18,7 +18,7 @@ Lenovo PVE pve — 192.168.51.10
        │
        ├── WoL UDP 9 ───────────────────────────────┐
        ├── vzdump VM/CT codziennie 02:00 ──────────┤
-       └── backup Immicha codziennie 04:00 ────────┤
+       └── backup Immicha po `job-end` `vzdump` ────┤
                                                    ▼
 ASUS N550JK — PVE pbs — 192.168.51.14
        ├── PBS :8007
