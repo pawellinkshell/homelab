@@ -1,0 +1,21 @@
+#!/bin/bash
+# Bramka SSH dla konta `claude` (agent z CT 103) — HOM-40.
+# Wywoływana z authorized_keys:  command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",...
+# Pyta claude-gate na pve, czy dostęp agenta do tego hosta jest włączony.
+# Brak odpowiedzi = odmowa (fail closed).
+HOST="$1"
+GATE="http://192.168.51.10:8765/api/check"
+CMD="${SSH_ORIGINAL_COMMAND:-<sesja interaktywna>}"
+
+answer=$(curl -s -m 5 --data-urlencode "host=$HOST" --data-urlencode "cmd=$CMD" "$GATE" 2>/dev/null)
+logger -t claude-gate "host=$HOST answer=${answer:-brak} cmd=${CMD:0:200}"
+
+if [ "$answer" != "allow" ]; then
+    echo "claude-gate: dostęp agenta do hosta '$HOST' jest wyłączony (włącz go na Homepage → AI → Claude)." >&2
+    exit 126
+fi
+
+if [ -n "$SSH_ORIGINAL_COMMAND" ]; then
+    exec /bin/bash -c "$SSH_ORIGINAL_COMMAND"
+fi
+exec /bin/bash -l

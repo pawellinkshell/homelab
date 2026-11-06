@@ -183,6 +183,28 @@
               scale: 1000
               format: relativeDate
 
+- AI:
+    - Claude:
+        icon: claude-ai.png
+        href: https://claude.ai/code
+        description: Agent homelabu w CT 103 · dostęp do hostów włączasz przełącznikami poniżej (wygasa sam)
+        widget:
+          type: customapi
+          url: http://192.168.51.10:8765/api/state
+          refreshInterval: 30000
+          display: list
+          mappings:
+            - field: pve
+              label: Dostęp do Lenovo PVE (root)
+            - field: asus
+              label: Dostęp do ASUS PVE/PBS (root)
+            - field: ostatnie_1
+              label: Ostatnie polecenie
+            - field: ostatnie_2
+              label: Wcześniej
+            - field: ostatnie_3
+              label: Wcześniej
+
 - Usługi zewnętrzne:
     - GitHub — repo homelab:
         icon: github.png

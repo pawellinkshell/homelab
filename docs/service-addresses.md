@@ -31,6 +31,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Immich Power Tools | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `8001` | [Otwórz Immich Power Tools](http://192.168.51.12:8001) | Port opublikowany przez Docker; HTTP |
 | Vaultwarden | Lenovo PVE, CT 101 `docker`, `/opt/vaultwarden` | Tailscale sidecar: `100.85.228.12` | `443` (HTTPS) | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Dostępny wyłącznie przez Tailscale (MagicDNS); jeden użytkownik |
 | AdGuard | Lenovo PVE, CT 102 `adguard` | `192.168.51.13` | `80` | [Otwórz AdGuard Home](http://192.168.51.13) · alias [`adguard.home`](http://adguard.home) | Rezerwacja DHCP na routerze; panel HTTP z logowaniem |
+| claude-gate (przełącznik dostępu agenta) | Lenovo PVE, host `pve` | `192.168.51.10` | `8765` | API dla Homepage (AI → Claude); bez interfejsu WWW | Tylko LAN/Tailscale; zmiany wymagają hasła właściciela |
 | Proxmox VE — Lenovo | Host Lenovo, węzeł `pve` | `192.168.51.10` | `8006` | [https://pve.home:8006](https://pve.home:8006) | Potwierdzony panel i alias `pve.home`; logowanie `root@pam` z 2FA TOTP |
 | Proxmox VE — ASUS | Host ASUS, węzeł `pbs` | `192.168.51.14` | `8006` | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |
 | Proxmox Backup Server | ASUS, usługa PBS | `192.168.51.14` | `8007` | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |

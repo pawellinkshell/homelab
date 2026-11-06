@@ -1,0 +1,21 @@
+[Unit]
+Description=claude-gate — przełącznik dostępu agenta Claude do hostów (HOM-40)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=claude-gate
+Group=claude-gate
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/claude-gate
+StateDirectory=claude-gate
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/etc/claude-gate
+
+[Install]
+WantedBy=multi-user.target

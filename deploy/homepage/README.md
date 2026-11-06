@@ -38,6 +38,7 @@ Panel: <http://192.168.51.12:3000>.
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
+| AI | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
 | Usługi zewnętrzne | GitHub, Tailscale | — (same linki) | repo i PR-y na GitHubie; konsola Tailscale i pobranie klienta |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
@@ -77,4 +78,4 @@ Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.ym
 ## Uwagi
 
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
-- `docker.yaml`, `kubernetes.yaml`, `custom.css`, `custom.js` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane.
+- `docker.yaml`, `kubernetes.yaml` i `custom.css` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.js` jest wersjonowany: zawiera przełączniki kafelka Claude (HOM-40).

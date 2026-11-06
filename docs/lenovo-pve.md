@@ -59,6 +59,10 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 - iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale (VPN On Demand włączony na stałe).
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
 
+### claude-gate (host `pve`)
+
+Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
+
 ### Glances (host `pve`)
 
 Usługa `glances-api@192.168.51.10` udostępnia Homepage temperaturę CPU i zajętość `/` oraz `/mnt/crucial` przez REST API na porcie `61208` (Basic auth, tylko wtyczki `sensors` i `fs`, bez interfejsu WWW). Konfiguracja i instalacja: [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).
@@ -82,10 +86,11 @@ Uprawnienia agenta są celowo wąskie:
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Actions i Metadata (odczyt) | `~/.config/gh/hosts.yml` w CT 103 |
 | Linear | MCP przez konektor claude.ai | Poza kontenerem (konto claude.ai) |
-| SSH | Tylko CT 101 jako `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent`; brak SSH do hosta `pve` | `~/.ssh/id_ed25519` w CT 103 |
+| SSH do CT 101 | `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent` | `~/.ssh/id_ed25519` w CT 103 |
+| SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (AI → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); każde polecenie zatwierdza też właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` w CT 103 |
 | API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101.
+Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101. Dostęp do hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve`; całkowicie — `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys` na każdym hoście.
 
 ### Home Assistant (VM 100)
 
