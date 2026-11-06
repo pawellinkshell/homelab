@@ -3,6 +3,7 @@ theme: dark
 color: slate
 headerStyle: clean
 hideVersion: true
+language: pl
 
 layout:
   Proxmox:

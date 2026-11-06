@@ -2,53 +2,71 @@
     - Lenovo PVE:
         icon: proxmox.png
         href: https://pve.home:8006
-        description: Główny host · pve · 192.168.51.10
-        widgets:
-          - type: proxmox
-            url: https://192.168.51.10:8006
-            username: "{{HOMEPAGE_VAR_PVE_TOKEN_ID}}"
-            password: "{{HOMEPAGE_VAR_PVE_TOKEN_SECRET}}"
-            node: pve
-          - type: customapi
-            url: http://192.168.51.10:61208/api/4/all
-            username: glances
-            password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
-            refreshInterval: 30000
-            mappings:
-              - field: sensors.0.value
-                label: Temp. CPU
-                suffix: "°C"
-              - field: fs.0.percent
-                label: Dysk /
-                format: percent
-              - field: fs.1.percent
-                label: Crucial
-                format: percent
+        description: Główny host usług · węzeł pve · 192.168.51.10
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/lenovo
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: procesor
+              label: Procesor (CPU)
+            - field: pamiec
+              label: Pamięć RAM
+            - field: goscie
+              label: Maszyny wirtualne i kontenery
+            - field: temperatura
+              label: Temperatura procesora (teraz)
+            - field: temp_24h
+              label: Temperatura — ostatnie 24 h
+            - field: temp_7d
+              label: Temperatura — ostatnie 7 dni
+            - field: bateria
+              label: Bateria (teraz)
+            - field: bateria_24h
+              label: Bateria — ostatnie 24 h
+            - field: bateria_7d
+              label: Bateria — ostatnie 7 dni
+            - field: dysk_systemowy
+              label: Dysk systemowy — SSD hosta (/)
+            - field: dysk_danych
+              label: Dysk Crucial X9 Pro (USB) — zdjęcia Immicha
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
-        description: Host kopii · pbs · 192.168.51.14 · włączany nocą do backupu
-        widgets:
-          - type: proxmox
-            url: https://192.168.51.14:8006
-            username: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_ID}}"
-            password: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_SECRET}}"
-            node: pbs
-          - type: customapi
-            url: http://192.168.51.14:61208/api/4/all
-            username: glances
-            password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
-            refreshInterval: 30000
-            mappings:
-              - field: sensors.0.value
-                label: Temp. CPU
-                suffix: "°C"
-              - field: fs.0.percent
-                label: Dysk /
-                format: percent
-              - field: fs.1.percent
-                label: WD12
-                format: percent
+        description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/asus
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: procesor
+              label: Procesor (CPU)
+            - field: pamiec
+              label: Pamięć RAM
+            - field: goscie
+              label: Maszyny wirtualne i kontenery
+            - field: temperatura
+              label: Temperatura procesora (teraz)
+            - field: temp_24h
+              label: Temperatura — ostatnie 24 h
+            - field: temp_7d
+              label: Temperatura — ostatnie 7 dni
+            - field: bateria
+              label: Bateria (teraz)
+            - field: bateria_24h
+              label: Bateria — ostatnie 24 h
+            - field: bateria_7d
+              label: Bateria — ostatnie 7 dni
+            - field: dysk_systemowy
+              label: Dysk systemowy — SSD hosta (/)
+            - field: dysk_danych
+              label: Dysk WD 12 TB (USB) — kopie zapasowe PBS (wd12)
 
 - Aplikacje:
     - Immich:

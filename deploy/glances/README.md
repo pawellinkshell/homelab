@@ -27,11 +27,11 @@ systemctl daemon-reload && systemctl enable --now glances-api@192.168.51.10
 curl -s -u glances http://192.168.51.10:61208/api/4/sensors | head -c 300
 ```
 
-Po instalacji ustaw filtry w `/etc/glances/glances.conf`, żeby API zwracało tylko temperaturę pakietu CPU i wybrane dyski (Homepage bierze pierwsze pozycje list):
+Po instalacji ustaw filtry w `/etc/glances/glances.conf`, żeby API zwracało tylko temperaturę pakietu CPU, baterię i wybrane dyski (Homepage bierze kolejne pozycje list: `sensors.0` temperatura, `sensors.1` bateria — Glances dokleja baterię po temperaturach):
 
 ```bash
 # Lenovo (na ASUS-ie: /mnt/datastore/wd12 i glances-api@192.168.51.14)
-sed -i 's|^#show=CPU\.\*|show=Package id 0|; s|^#show=/,/srv|show=/,/mnt/crucial,/dev/mapper/pve-root,/dev/sd.*|' /etc/glances/glances.conf
+sed -i 's|^#show=CPU\.\*|show=Package id 0,Battery,BAT .*|; s|^#show=/,/srv|show=/,/mnt/crucial,/dev/mapper/pve-root,/dev/sd.*|' /etc/glances/glances.conf
 systemctl restart glances-api@192.168.51.10
 ```
 

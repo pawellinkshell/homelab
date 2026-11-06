@@ -14,3 +14,27 @@ services:
       - no-new-privileges:true
     volumes:
       - ./config:/app/config
+
+  # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox.
+  # Port 8080 tylko w sieci tego stosu — Homepage pyta http://hoststats:8080/api/<host>.
+  hoststats:
+    image: python:3.13.16-alpine3.24
+    container_name: hoststats
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["python", "-u", "/app/hoststats.py"]
+    env_file:
+      - path: .env
+        required: false
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./hoststats/hoststats.py:/app/hoststats.py:ro
+      - ./hoststats-data:/data
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
