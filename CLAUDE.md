@@ -36,7 +36,9 @@ Dlaczego to ważne: w [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/
 
 ## Dostęp i uprawnienia agenta
 
-- Agent ma dostęp tylko do odczytu do API PVE i nie ma sudo na hostach ani w kontenerach. Zmiany na hostach (`pve`, ASUS, PBS, router) wykonuje właściciel według gotowych poleceń od agenta.
+- Agent ma na `pve` i ASUS-ie konto `claude` z `sudo` (`ssh pve`, `ssh asus`), ale **dostęp jest domyślnie wyłączony**. Włącza go właściciel przełącznikiem na Homepage (AI → Claude, wygasa sam) — opis: [`deploy/claude-gate`](deploy/claude-gate/README.md). Gdy dostęp jest wyłączony, poproś właściciela o włączenie zamiast szukać obejścia.
+- Każde polecenie na hoście wymaga też zatwierdzenia w Claude Code (reguły `ask`). Łącz kroki w jedno wywołanie `ssh`, żeby właściciel zatwierdzał krok, a nie każdą linię. Przed zmianą sprawdź stan, po zmianie zweryfikuj wynik.
+- Router i panel Tailscale zmienia właściciel — agent nie ma do nich dostępu.
 - Członkostwo w grupie `docker` w CT 101 nie służy do obchodzenia uprawnień, np. przez `docker run -v /:/host`. Pliki należące do roota zmienia właściciel.
 - Połączenia z API PVE przypinają klucz publiczny certyfikatu. Nie używaj samego `curl -k`.
 
