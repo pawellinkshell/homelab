@@ -77,7 +77,7 @@ Internet / sieć domowa
 
 ## Granice pewności
 
-- Nazwa `pbs` jest nazwą węzła Proxmox VE ASUS-a. Z dotychczasowych poleceń i zrzutów nie wynika jednoznacznie, czy usługa PBS działa na hoście PVE, czy w maszynie wirtualnej/kontenerze.
+- Nazwa `pbs` jest nazwą węzła Proxmox VE ASUS-a. Usługa PBS (`proxmox-backup-server` 4.2.8-1) działa bezpośrednio na tym hoście, nie w VM/CT — ASUS PVE nie ma żadnych gości (potwierdzone 2026-11-06).
 - Niektóre adresy usług nie zostały podane. Są oznaczone jako `TODO: Uzupełnij` w [katalogu adresów](service-addresses.md).
 - Timery, interfejsy, dostępność WoL i ustawienia baterii należy traktować jako ostatnio zaobserwowany stan, dopóki nie zostaną ponownie sprawdzone. Timer Immicha o 04:00 jest wyłączony; hook `vzdump` uruchamia backup po zakończeniu zadania na `pbs-wd12`. Incydent utraty łączności z Lenovo PVE 2026-11-06 zakończył się ręcznym wyłączeniem i ponownym uruchomieniem hosta; błąd `termproxy` wskazuje na problem PTY, ale nie wyjaśnia przyczyny niedostępności hosta. Zobacz [incydent i diagnostykę](lenovo-pve.md#incydent-lenovo-link-2026-11-06).
 

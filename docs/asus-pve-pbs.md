@@ -4,7 +4,7 @@
 > **Adres hosta:** `192.168.51.14`  
 > **Panel PVE:** `https://192.168.51.14:8006`  
 > **Panel PBS:** `https://192.168.51.14:8007`  
-> **Ważne:** `pbs` to nazwa węzła PVE. Dokładne miejsce instalacji usługi PBS (host czy gość) pozostaje nieustalone.
+> **Ważne:** `pbs` to nazwa węzła PVE. Usługa PBS działa **bezpośrednio na tym hoście** — pakiet `proxmox-backup-server` obok PVE, bez osobnej VM/CT (potwierdzone 2026-11-06, [HOM-23](https://linear.app/pawel-linkshell-homelab/issue/HOM-23)).
 
 ## Sprzęt i wersje
 
@@ -16,6 +16,7 @@
 | Serwis | Wymieniona bateria BIOS i bateria główna, pasta PTM na CPU i GPU, wyczyszczony; stary dysk Hitachi odłączony po odzyskaniu danych |
 | BIOS | `N550JK.210` |
 | Proxmox VE | `9.2.25` |
+| Proxmox Backup Server | `4.2.8-1` (pakiet na hoście, nie gość; 2026-11-06) |
 | Jądro | `7.0.14-28-pve` |
 | Router | ASUS RT-AX89X |
 | Ethernet | Wbudowany port 1 Gb/s według właściciela |

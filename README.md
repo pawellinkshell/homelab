@@ -35,7 +35,7 @@
 | Lenovo ThinkPad L480 | Główny host aplikacji i usług domowych |
 | ASUS N550JK | Host kopii z PBS i dyskiem WD 12 TB |
 
-**Ważne nazewnictwo:** `pbs` jest nazwą węzła PVE ASUS-a. PBS oznacza osobną usługę Proxmox Backup Server. Z udostępnionych danych nie wynika jednoznacznie, czy PBS działa bezpośrednio na hoście PVE, czy jako gość.
+**Ważne nazewnictwo:** `pbs` jest nazwą węzła PVE ASUS-a. PBS oznacza osobną usługę Proxmox Backup Server. PBS działa bezpośrednio na hoście PVE ASUS-a (pakiet `proxmox-backup-server` 4.2.8-1, bez osobnej VM/CT; potwierdzone 2026-11-06).
 
 ## Mapa homelabu
 
