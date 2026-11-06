@@ -21,27 +21,53 @@ Panel: <http://192.168.51.12:3000>.
 
 ## Kafelki
 
+### Co oznaczają dyski
+
+| Etykieta na kafelku | Host | Co to jest |
+|---|---|---|
+| Dysk systemowy — SSD hosta (`/`) | Lenovo, ASUS | Wewnętrzny SSD z systemem PVE (wolumin `pve-root`). Dyski VM/CT na `local-lvm` nie są tu liczone |
+| Dysk Crucial X9 Pro (USB) — zdjęcia Immicha | Lenovo | Zewnętrzny SSD 2 TB pod `/mnt/crucial`; biblioteka Immicha (`/mnt/crucial/immich`). To **dane**, nie kopia zapasowa |
+| Dysk WD 12 TB (USB) — kopie zapasowe PBS | ASUS | Zewnętrzny HDD pod `/mnt/datastore/wd12`; datastore PBS `wd12` z kopiami VM/CT i biblioteki Immicha |
+
+
 | Grupa | Kafelek | Źródło danych | Co pokazuje |
 |---|---|---|---|
-| Proxmox | Lenovo PVE | API PVE `pve` + Glances `.10` | VM, CT, CPU, RAM; temp. CPU (`Package id 0`), zajętość `/` i Cruciala |
-| Proxmox | ASUS PVE | API PVE `pbs` + Glances `.14` | jw.; temp. CPU, zajętość `/` i WD12 |
+| Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz + min/maks 24 h i 7 dni; dysk systemowy i Crucial |
+| Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
 
+„Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
+
 ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:45–04:47 kafelki ASUS PVE, PBS i „Kopie na WD12” pokazują błąd połączenia — to oczekiwane. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze.
 
 Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
+
+## Zbieracz `hoststats`
+
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus` — port jest dostępny tylko w sieci Dockera stosu.
+
+| Oznaczenie | Znaczenie |
+|---|---|
+| 🟢 / 🟡 / 🔴 temperatura | < 70 °C w normie · 70–84 °C podwyższona · ≥ 85 °C wysoka |
+| 🔴 NA BATERII | Glances zgłasza rozładowanie i bateria nie jest pełna albo jej poziom spadł o ≥ 1 pkt w 15 min |
+| 🟢 pełna, poziom nie spada | Bateria 100 % zgłasza „Discharging” (zdarza się w ASUS-ie), ale poziom stoi — zasilacz podłączony |
+| 🟢 / 🟡 / 🔴 dysk | < 80 % · 80–89 % · ≥ 90 % zajętości |
+| 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan; min/maks pokazują dane z okresów, gdy był włączony |
+
+Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
 
 ## Wdrożenie zmian
 
 ```bash
 scp docker-compose.yml .env.example docker:/opt/homepage/
 scp config/*.yaml docker:/opt/homepage/config/
+scp hoststats/hoststats.py docker:/opt/homepage/hoststats/
 ssh docker 'cd /opt/homepage && docker compose config -q && docker compose up -d'
 ```
 
-Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`.
+Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
 
 ## Uwagi
 
