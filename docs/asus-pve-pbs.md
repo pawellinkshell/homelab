@@ -79,6 +79,18 @@ Do wysyłania biblioteki używana jest tożsamość `immich-backup@pbs` i token 
 
 Ostatni raportowy pomiar po backupie wskazywał około `876,91 GB` użycia z `11,30 TB`; to historyczny odczyt, nie aktualny stan dysku. Gdy ASUS/PBS jest wyłączony między zadaniami, `pvestatd` Lenovo może okresowo zgłaszać timeout lub `No route to host` dla `pbs-wd12`. To oznacza niedostępność zdalnego celu kopii, nie stan ping/GUI Lenovo.
 
+## Monitoring (Homepage)
+
+Homepage w CT 101 czyta stan ASUS-a tylko do odczytu i tylko wtedy, gdy ASUS jest włączony:
+
+| Źródło | Poświadczenie | Co daje |
+|---|---|---|
+| API PVE `pbs` (`:8006`) | `homepage@pve!homepage`, rola `PVEAuditor` | CPU i RAM hosta |
+| API PBS (`:8007`) | `homepage@pbs!homepage`, rola `Audit` | Zajętość `wd12`, nieudane zadania, czas ostatniej kopii każdej grupy |
+| Glances `glances-api@192.168.51.14` (`:61208`) | użytkownik `glances` + hasło | Temperatura CPU (`Package id 0`), zajętość `/` i `/mnt/datastore/wd12` |
+
+Sekrety są tylko w `/opt/homepage/.env` w CT 101. Szczegóły: [`deploy/homepage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/homepage) i [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).
+
 ## Bateria
 
 N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
