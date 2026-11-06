@@ -39,7 +39,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 
 | Element | Host / interfejs | Adres / alias | URL |
 |---|---|---|---|
-| Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
+| Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP, zapasowy DNS; stan na kafelku Homepage (grupa „Sieć”) | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |

@@ -1,6 +1,6 @@
 # Glances na hostach PVE
 
-Glances udostępnia Homepage temperaturę CPU i zajętość systemów plików hosta. Proxmox nie podaje temperatur w swoim API.
+Glances udostępnia Homepage temperaturę CPU, baterię, zajętość systemów plików oraz prędkość i ruch karty sieciowej hosta. Proxmox nie podaje temperatur w swoim API.
 
 | Host | Adres API | Usługa |
 |---|---|---|
@@ -10,7 +10,7 @@ Glances udostępnia Homepage temperaturę CPU i zajętość systemów plików ho
 Zakres jest celowo wąski:
 
 - tylko REST API (`--disable-webui`),
-- tylko wtyczki `sensors` i `fs`, więc API nie pokazuje listy procesów ani ich argumentów,
+- tylko wtyczki `sensors`, `fs` i `network` (prędkość karty i ruch), więc API nie pokazuje listy procesów ani ich argumentów,
 - logowanie Basic auth: użytkownik `glances` i hasło z pliku `/root/.config/glances/glances.pwd`,
 - bez sprawdzania aktualizacji w PyPI.
 
@@ -35,6 +35,23 @@ sed -i 's|^#show=CPU\.\*|show=Package id 0,Battery,BAT .*|; s|^#show=/,/srv|show
 systemctl restart glances-api@192.168.51.10
 ```
 
+W sekcji `[network]` pokaż tylko fizyczną kartę hosta i wyłącz ukrywanie kart bez adresu IP — w Proxmoxie adres ma mostek `vmbr0`, a nie karta (wynegocjowaną prędkość zna tylko karta):
+
+```bash
+# Lenovo (na ASUS-ie: show=nic0 i glances-api@192.168.51.14)
+sed -i 's/^hide_no_ip=True/hide_no_ip=False/; /^\[network\]/,/^\[/ s/^hide=docker\.\*,lo$/show=enx6c1ff7d340ad/' /etc/glances/glances.conf
+systemctl restart glances-api@192.168.51.10
+```
+
 Filtr `show` w sekcji `[fs]` musi pasować i do punktu montowania, i do nazwy urządzenia (stąd `/dev/mapper/pve-root` i `/dev/sd.*`), inaczej Glances ukryje dysk.
 
 Hasło Homepage czyta z `HOMEPAGE_VAR_GLANCES_PASSWORD` w `/opt/homepage/.env`. Używaj tylko liter i cyfr: `$` w pliku `.env` interpretuje Docker Compose.
+
+## Włączenie wtyczki `network` na działającym hoście
+
+Gdy jednostka była zainstalowana przed dodaniem wtyczki `network` (HOM-39):
+
+```bash
+sed -i 's/--enable-plugin sensors,fs /--enable-plugin sensors,fs,network /' /etc/systemd/system/glances-api@.service
+systemctl daemon-reload && systemctl restart glances-api@192.168.51.10   # na ASUS-ie: @192.168.51.14
+```
