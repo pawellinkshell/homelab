@@ -94,7 +94,7 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | AdGuard `192.168.51.13` (CT 102 na Lenovo) | Główny; filtrowanie reklam | DNS rewrites, a pozostałe `.home` pyta router (`[/home/]192.168.51.1` w „Główne serwery DNS”) | Quad9 (`https://dns10.quad9.net/dns-query`) |
 | Router `192.168.51.1` | Zapas — działa bez Lenovo | Nazwy hosta z rezerwacji DHCP (domena `home`) | DNS operatora (WAN: automatycznie od ISP) |
 
-Spoza domu (Tailscale) nazwy `home` idą przez split DNS do AdGuarda ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24)); gdy Lenovo leży, Tailscale do domu i tak nie działa (subnet router to `pve`).
+Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` przez split DNS Tailscale — skonfigurowane są oba serwery, `192.168.51.13` i `192.168.51.1` ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24), [HOM-38](https://linear.app/pawel-linkshell-homelab/issue/HOM-38)). Gdy Lenovo leży całe, Tailscale do domu nie działa (subnet router to `pve`), ale wtedy usługi z tymi nazwami i tak są niedostępne.
 
 | Nazwa | Adres | AdGuard | Router |
 |---|---|---|---|
@@ -108,6 +108,18 @@ Spoza domu (Tailscale) nazwy `home` idą przez split DNS do AdGuarda ([HOM-24](h
 Zgodność sprawdzona zapytaniami do obu serwerów 2026-11-06. Nazwy `docker.home` i `homeassistant.home` już nie istnieją (rezerwacje `.11` i `.12` noszą na routerze nazwy `ha` i `immich`).
 
 **Zasada dla nowych nazw:** nazwa `.home` musi działać w obu serwerach, inaczej będzie działać losowo (klient pyta raz jeden, raz drugi serwer). Nadawaj ją jako **nazwę hosta w rezerwacji routera** — AdGuard przejmie ją sam przez przekierowanie. Nie dodawaj aliasów tylko w AdGuardzie. Router daje jedną nazwę na adres IP; drugi alias dla tego samego IP (np. `vault.home` obok `immich.home`) nie zadziała zgodnie — użyj wtedy adresu z portem albo osobnego adresu.
+
+**Test odporności (2026-11-06):** AdGuard (CT 102) zatrzymany dwukrotnie na ok. 2–3 min (`pct stop 102`):
+
+| Urządzenie | Wynik bez AdGuarda |
+|---|---|
+| Router (pomiar co 5 s z CT 103) | 100% odpowiedzi na `immich.home` i domeny zewnętrzne |
+| CT 103 (Linux, resolver systemowy) | Każda nazwa rozwiązana, z opóźnieniem ok. 2–5 s (czeka na timeout AdGuarda) |
+| Laptop Windows | Strony działały; `immich.home` — dopiero po dodaniu routera do split DNS w Tailscale (Tailscale przejmuje domenę `home`) |
+| iPhone (Wi-Fi, Tailscale wyłączony w domu) | Strony i `immich.home` działały |
+| Hub Aqara M3 i pozostałe urządzenia | Online |
+
+Po `pct start 102` czasy odpowiedzi wróciły do 3–4 ms.
 
 Skutki i ograniczenia:
 
@@ -124,9 +136,9 @@ Skutki i ograniczenia:
 | Subnet router | Tailscale na hoście Lenovo `pve` (`192.168.51.10`), ogłasza trasę `192.168.51.0/24` |
 | Flagi | `--ssh` (Tailscale SSH do hosta), `--accept-dns=false` (host nie przejmuje DNS z tailnetu) |
 | Tailnet | `tail5ef6d5.ts.net`; MagicDNS włączony; `pve` w tailnecie: `100.106.121.109` |
-| DNS spoza domu | Split DNS: domena `home` → `192.168.51.13` (AdGuard, osiągalny przez trasę subnetu `pve`). Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
+| DNS dla `home` | Split DNS: domena `home` → `192.168.51.13` (AdGuard), potem `192.168.51.1` (router) — oba osiągalne przez trasę subnetu `pve` i odpowiadają tak samo. Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
 | Vaultwarden | Własny węzeł w tailnecie (sidecar w CT 101) — [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) |
-| iPhone | Tailscale z VPN On Demand (zawsze); `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
+| iPhone | Tailscale VPN On Demand: sieć komórkowa — Always; Wi-Fi — **Except On** domowa sieć (w domu iPhone używa DNS z Wi-Fi, bez tunelu przez `pve`). `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
 | Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
 
 Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscale, sprawdź `tailscale status` na `pve` i czy trasa subnetu jest nadal zatwierdzona w konsoli administracyjnej Tailscale.
