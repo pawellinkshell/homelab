@@ -72,7 +72,7 @@ Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Line
 | Kontener | CT 103 `claude`, Debian 13, unprivileged, `nesting=1`, `onboot=1` |
 | Zasoby | 2 rdzenie, 4 GB RAM, 16 GB na `local-lvm` |
 | Sieć | `192.168.51.15/24` statycznie w PVE, brama `192.168.51.1`. Na routerze ten sam adres jest zarezerwowany dla MAC `BC:24:11:57:72:A8` |
-| DNS | `1.1.1.1` i `9.9.9.9` z `options single-request-reopen` ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)); IPv6 wyłączone (`/etc/sysctl.d/99-noipv6.conf`), IPv4 preferowane w `/etc/gai.conf` |
+| DNS | `192.168.51.13` (AdGuard) ustawiony w PVE (`nameserver`), domena `home`, `options single-request-reopen`. Do 2026-11-06 obejście `1.1.1.1`/`9.9.9.9` z czasu konfliktu IP ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)); pozostałe obejścia (IPv6 wyłączone w `/etc/sysctl.d/99-noipv6.conf`, IPv4 preferowane w `/etc/gai.conf`) zostały — są nieszkodliwe |
 | Usługa | `claude-rc.service`: tmux z `claude remote-control --name homelab`, katalog roboczy `/home/claude/homelab` |
 | Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
 

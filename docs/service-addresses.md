@@ -100,7 +100,7 @@ Skutki:
 
 - DHCP rozdaje tylko AdGuarda, więc **awaria CT 102 wyłącza DNS dla wszystkich klientów DHCP**, nie tylko aliasy `*.home`. Adresy IP z tego dokumentu działają nadal.
 - Klient z ręcznie ustawionym innym DNS (np. `1.1.1.1`) nie rozwiąże aliasów i ominie filtrowanie. Do 2026-11-06 router rozdawał też `1.1.1.1`; dzierżawy wydane przed tą zmianą mogą go jeszcze zawierać — znikną przy odnowieniu (CT 101: dzierżawa z 2026-11-06 do 2026-11-07).
-- CT 103 ma DNS ustawiony w PVE (`1.1.1.1`, `9.9.9.9` — obejście z [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)), więc nie rozwiązuje `*.home`.
+- Goście ze statycznym adresem w PVE (CT 103) mają DNS ustawiony w PVE (`nameserver`), nie z DHCP. CT 103 używa AdGuarda (`192.168.51.13`) od 2026-11-06 ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)) — przy nowym gościu ze statycznym IP ustaw tak samo.
 - Host `pve` używa DNS routera (`192.168.51.1`), więc na samym hoście aliasy `*.home` nie działają.
 - AdGuard ma domyślny limit zapytań na klienta (20/s); seria szybkich zapytań z jednego hosta może dostać timeout.
 
