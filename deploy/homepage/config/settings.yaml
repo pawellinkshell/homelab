@@ -10,7 +10,7 @@ layout:
     columns: 3
   Aplikacje:
     style: row
-    columns: 3
-  Adresy do uzupełnienia:
+    columns: 4
+  Sieć:
     style: row
     columns: 3

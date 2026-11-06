@@ -7,6 +7,9 @@ services:
       - "192.168.51.12:3000:3000"
     environment:
       HOMEPAGE_ALLOWED_HOSTS: "192.168.51.12:3000"
+    env_file:
+      - path: .env
+        required: false
     security_opt:
       - no-new-privileges:true
     volumes:

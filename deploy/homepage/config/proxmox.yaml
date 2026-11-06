@@ -1,0 +1,7 @@
+---
+# Status VM/CT przy kafelkach (proxmoxNode / proxmoxVMID w services.yaml).
+# Token tylko do odczytu (PVEAuditor); wartości w /opt/homepage/.env, nie w repo.
+pve:
+  url: https://192.168.51.10:8006
+  token: "{{HOMEPAGE_VAR_PVE_TOKEN_ID}}"
+  secret: "{{HOMEPAGE_VAR_PVE_TOKEN_SECRET}}"

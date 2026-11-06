@@ -3,6 +3,12 @@
         icon: proxmox.png
         href: https://pve.home:8006
         description: Główny host · pve · 192.168.51.10
+        widget:
+          type: proxmox
+          url: https://192.168.51.10:8006
+          username: "{{HOMEPAGE_VAR_PVE_TOKEN_ID}}"
+          password: "{{HOMEPAGE_VAR_PVE_TOKEN_SECRET}}"
+          node: pve
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
@@ -17,18 +23,31 @@
         icon: immich.png
         href: http://192.168.51.12:2283
         description: Zdjęcia i filmy · biblioteka na Crucial X9 Pro
+        siteMonitor: http://192.168.51.12:2283
     - Immich Power Tools:
         icon: mdi-image-filter-center-focus
         href: http://192.168.51.12:8001
         description: Narzędzia dodatkowe do Immicha
-
-- Adresy do uzupełnienia:
+        siteMonitor: http://192.168.51.12:8001
     - Home Assistant:
         icon: home-assistant.png
-        description: "VM 100 · adres usługi — TODO: Uzupełnij"
-    - AdGuard Home:
-        icon: adguard-home.png
-        description: "CT 102 · adres panelu — TODO: Uzupełnij"
+        href: http://192.168.51.11
+        description: VM 100 · 192.168.51.11
+        siteMonitor: http://192.168.51.11
+        proxmoxNode: pve
+        proxmoxVMID: 100
+        proxmoxType: qemu
     - Vaultwarden:
         icon: vaultwarden.png
-        description: "CT 101 · adres i port — TODO: Uzupełnij"
+        href: https://vault.tail5ef6d5.ts.net
+        description: CT 101 · tylko przez Tailscale
+
+- Sieć:
+    - AdGuard Home:
+        icon: adguard-home.png
+        href: http://192.168.51.13
+        description: CT 102 · DNS · 192.168.51.13
+        siteMonitor: http://192.168.51.13
+        proxmoxNode: pve
+        proxmoxVMID: 102
+        proxmoxType: lxc
