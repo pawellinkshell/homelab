@@ -1,6 +1,6 @@
 # Spis automatyzacji homelabu
 
-> **Stan na:** 5 listopada 2026 r.  
+> **Stan na:** 6 listopada 2026 r.
 > Opracowano z udostępnionych logów, poleceń i zrzutów ekranu. To nie jest aktualny odczyt hostów. Statusy poniżej oznaczają „ostatnio potwierdzony”, a nie gwarancję bieżącego działania.
 
 ## Indeks operacyjny
@@ -9,7 +9,7 @@
 |---|---|
 | Wybudzić host kopii | Lenovo `pve` (`192.168.51.10`): `/usr/local/sbin/wake-pbs-for-backup` |
 | Sprawdzić, kiedy ma się wybudzić ASUS | Lenovo: `wake-pbs-for-backup.timer` |
-| Uruchomić backup Immicha | Lenovo: `immich-library-backup.timer` → `immich-library-backup.service` |
+| Uruchomić backup Immicha | Lenovo: hook `vzdump` uruchamia `immich-library-backup.service`; ręcznie: `systemctl start immich-library-backup.service` |
 | Sprawdzić połączenie do PBS | Lenovo: `/etc/proxmox-backup/immich-backup.env` — **nie wyświetlać**, zawiera dane wrażliwe |
 | Ustawić WoL po starcie ASUS-a | ASUS `pbs` (`192.168.51.14`): `/etc/systemd/system/wol-nic0.service` |
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
@@ -23,11 +23,12 @@ sequenceDiagram
     participant L as Lenovo PVE 192.168.51.10
     participant A as ASUS PVE pbs 192.168.51.14
     participant D as PBS datastore wd12
-    T->>L: 01:45 — ostatnia potwierdzona godzina
+    T->>L: WoL; 01:45 to ostatnia potwierdzona godzina
     L->>A: WoL na MAC 10:c3:7b:1b:fa:6a
     L->>A: Sprawdza dostępność portu PBS 8007
     L->>D: 02:00 — vzdump VM 100, CT 101, CT 102
-    L->>D: 04:00 — pxar biblioteki Immich
+    L->>L: Po job-end `vzdump` hook uruchamia usługę Immicha
+    L->>D: pxar biblioteki Immich
     L->>L: Prune keep-last=7, czeka na zakończenie vzdump
     L->>A: Ograniczone SSH: poweroff po sukcesie
 ```
@@ -36,13 +37,14 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A[01:45: timer WoL na Lenovo] --> B[Lenovo wysyła pakiet WoL do ASUS-a]
+    A[Timer WoL — ostatnia potwierdzona godzina 01:45] --> B[Lenovo wysyła pakiet WoL do ASUS-a]
     B --> C{PBS odpowiada na 192.168.51.14:8007?}
     C -- nie --> D[Powtarzaj WoL i sprawdzanie, maks. 15 minut]
     D --> C
     C -- tak --> E[02:00: vzdump VM 100, CT 101 i CT 102 do PBS wd12]
-    E --> F[04:00: usługa Immich sprawdza montowanie i niepuste źródło]
-    F --> G{Źródło poprawne?}
+    E --> F[Po job-end hook uruchamia usługę Immich]
+    F --> F1[Sprawdź montowanie i niepuste źródło]
+    F1 --> G{Źródło poprawne?}
     G -- nie --> H[Usługa kończy się błędem, automatyczne SSH poweroff nie następuje]
     G -- tak --> I[proxmox-backup-client wysyła pxar do host/immich-library-auto]
     I --> J{Backup zakończony?}
@@ -67,7 +69,7 @@ flowchart TD
   +--> backup CT 101 nie zawiera bind mountu Crucial
   |
   v
-04:00  Immich: sprawdź /mnt/crucial/immich --> backup pxar do wd12
+po job-end  Hook uruchamia Immich: sprawdź /mnt/crucial/immich --> pxar do wd12
   |
   +--> prune host/immich-library-auto, keep-last=7
   |
@@ -102,10 +104,10 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 
 | Element | Rola | Ostatni znany stan |
 |---|---|---|
-| Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-last=7`; uruchomienie 2026-11-05 zakończyło się `TASK OK` dla 100, 101 i 102 |
-| `immich-library-backup.timer` | Codzienny harmonogram backupu biblioteki Immicha | Włączony na 04:00 |
+| Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-last=7`; uruchomienie 2026-11-06 zakończyło się `OK` około 02:01 dla 100, 101 i 102 |
+| `immich-library-backup.timer` | Dawny harmonogram backupu biblioteki Immicha | Wyłączony; hook uruchamia usługę po `job-end` `vzdump` dla `pbs-wd12` |
 | `immich-library-backup.service` | Usługa systemd uruchamiająca skrypt Immicha | Używa env file i skryptu poniżej |
-| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`, czeka na `vzdump` (do 2 h), a następnie zleca wyłączenie ASUS-a | Sukces dla ręcznego ponowienia 2026-11-05; ASUS wyłączony po zakończeniu |
+| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`, czeka na `vzdump` (do 2 h), a następnie zleca wyłączenie ASUS-a | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
 | `/etc/proxmox-backup/immich-backup.env` | Repozytorium i uwierzytelnianie PBS | Plik wrażliwy — **nigdy nie wklejać jego zawartości do dokumentacji ani czatu** |
 | `/root/.ssh/pbs-poweroff-auto` | Klucz klienta Lenovo do ograniczonego wyłączenia ASUS-a | Klucz prywatny — nie wyświetlać, nie kopiować ani nie commitować |
 
@@ -115,15 +117,14 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 |---|---|
 | Źródło | `/mnt/crucial/immich` na Lenovo; wcześniej około 837 GiB |
 | Grupa PBS automatyczna | `host/immich-library-auto` |
-| Rozmiar przetworzony | około 835,9 GiB |
-| Przesłane dane | 822,038 GiB |
-| Ponownie użyte dane | 13,862 GiB (1,7%) |
-| Po kompresji | około 807,316 GiB |
-| Średnia szybkość | około 113,699 MiB/s |
-| Czas | około 2 godz. 3 min backupu; usługa zakończyła się około 2 godz. 12 min po oczekiwaniu/pozostałych czynnościach |
-| Zakończenie | `prune` utrzymał snapshot; brak aktywnego `vzdump`; ograniczone SSH wyłączyło ASUS-a |
+| Ostatni rozmiar przetworzony (2026-11-06) | 836,555 GiB |
+| Dane wymagające backupu w ostatnim przebiegu | 195,47 MiB |
+| Dane ponownie użyte | 836,364 GiB (100,0%) |
+| Czas ostatniego skanowania | około 46 min 52 s; skan obejmuje całą bibliotekę |
+| Pierwszy przebieg (2026-11-05) | 835,901 GiB; 822,038 GiB do backupu; około 2 godz. 3 min |
+| Zakończenie | 2026-11-06: `prune` utrzymał snapshot; brak aktywnego `vzdump`; ograniczone SSH wyłączyło ASUS-a o 04:47 |
 
-Pierwszy ręczny snapshot `host/immich-library` i automatyczna grupa `host/immich-library-auto` są osobnymi grupami. Pierwszy nie miał poprzedniego manifestu, więc prawie cały zbiór musiał zostać wysłany. Backupy kolejnych przebiegów są przyrostowe na poziomie chunków, ale skan nadal czyta źródłowe pliki.
+Pierwszy ręczny snapshot `host/immich-library` i automatyczna grupa `host/immich-library-auto` są osobnymi grupami. Pierwszy nie miał poprzedniego manifestu, więc prawie cały zbiór musiał zostać wysłany. Kolejne przebiegi są przyrostowe na poziomie chunków, ale skan nadal czyta źródłowe pliki; dlatego ostatni backup przesłał niewiele danych, lecz trwał około 47 minut.
 
 ## Automatyzacje na ASUS PVE/PBS `pbs` — `192.168.51.14`
 
@@ -170,6 +171,28 @@ Nie używaj klucza `/root/.ssh/pbs-poweroff-auto` do testowego logowania — jeg
 ## Historia usuniętego celu lokalnego
 
 Użytkownik usunął zadanie `crucial-backup`, widoczne archiwa oraz wpis storage `crucial-backup` w Lenovo PVE. Aktualnym celem backupów jest PBS `wd12`. Dysk Crucial pozostaje zamontowany jako `/mnt/crucial`, bo przechowuje bibliotekę Immicha.
+
+<a id="incydent-lenovo-pbs-2026-11-06"></a>
+
+## Incydent: niedostępność Lenovo PVE 2026-11-06
+
+Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI. Użytkownik ręcznie wyłączył i uruchomił laptop ponownie; log potwierdza początek nowego rozruchu o 13:38:43. Zrzut Historii zadań pokazał poprawne zatrzymanie VM 100 i CT 101/102 około 13:36 oraz ich ponowne uruchomienie po restarcie.
+
+**Najważniejszy widoczny błąd dotyczy dostępności ASUS-a/PBS, nie bezpośrednio hosta Lenovo.** Od 13:29 `pvestatd` na Lenovo co około 10 sekund zgłaszał `500 Can't connect` do `192.168.51.14:8007`: najpierw `Connection timed out`, a od 13:30:17 `No route to host` podczas odpytywania storage `pbs-wd12`. ASUS/PBS był po nocnym backupie wyłączony automatycznie około 04:47, więc jeżeli nadal był wyłączony, niedostępność storage po południu jest spodziewana. To samo nie wyjaśnia, dlaczego Lenovo nie odpowiadało na ping. Jeśli ASUS był wtedy włączony, należy sprawdzić link/router oraz sieć na obu hostach.
+
+Czerwony wpis `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji konsoli webowej i nie jest przyczyną potwierdzoną przez log. Podczas ręcznego wyłączania 13:36–13:38 widać też brak odpowiedzi DBus, błąd `lxcfs` i timeout zatrzymania `pve-cluster`. Mogą być skutkiem zatrzymywania hosta; nie dowodzą, co wcześniej spowodowało utratę łączności.
+
+O 02:00 jądro zgłosiło `EXT4-fs (dm-10): write access unavailable, skipping orphan cleanup`. Jest to osobny sygnał dotyczący dostępu do zapisu na ext4 urządzenia device-mapper. Bez ustalenia, do jakiego woluminu mapuje się `dm-10`, nie można wiązać go z incydentem popołudniowym. Przy kolejnej kontroli sprawdź `lsblk -f` i `dmsetup ls --tree`; nie uruchamiaj `fsck` na zamontowanym systemie plików. Komunikaty o Bluetooth, SGX, MDS i podobnych funkcjach CPU pojawiające się podczas startu nie wskazują w tych logach na źródło utraty sieci.
+
+Jeśli poprzedni boot journal nadal jest zachowany, w powłoce **Lenovo PVE `pve` (`192.168.51.10`)** zbierz szerszy kontekst:
+
+```bash
+journalctl --list-boots
+journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
+journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
+```
+
+Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
 
 ## Zasady IaC
 

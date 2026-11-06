@@ -77,9 +77,31 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | Zadanie | Harmonogram | Cel | Retencja |
 |---|---:|---|---|
 | `vzdump` | Codziennie 02:00 | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
-| Backup plików Immicha | Codziennie 04:00 | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
+| Backup plików Immicha | Po `job-end` zadania `vzdump` na `pbs-wd12` | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
 
-Ostatni potwierdzony `vzdump` z 2026-11-05 zakończył się `TASK OK` dla VM 100, CT 101 i CT 102. Ostatni potwierdzony backup Immicha z tego dnia przetworzył około `835,9 GiB`, przesłał `822,038 GiB`, ponownie wykorzystał `13,862 GiB` i trwał około 2 godz. 3 min. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
+Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
+
+<a id="incydent-lenovo-link-2026-11-06"></a>
+
+## Incydent utraty łączności 2026-11-06
+
+Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; użytkownik ręcznie wyłączył i ponownie uruchomił laptop. Log potwierdza nowy start o 13:38:43.
+
+Od 13:29 `pvestatd` na Lenovo co około 10 sekund zgłaszał `500 Can't connect` do `192.168.51.14:8007`: najpierw `Connection timed out`, a od 13:30:17 `No route to host` przy odpytywaniu storage `pbs-wd12`. ASUS/PBS został po nocnym backupie wyłączony automatycznie około 04:47. Jeżeli nadal był wyłączony o 13:29, niedostępność `pbs-wd12` jest oczekiwana; sama nie tłumaczy braku pinga do Lenovo. Jeśli ASUS był włączony, sprawdź link/router i oba hosty.
+
+Błąd `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji PTY konsoli webowej, nie backupu. Podczas ręcznego wyłączania 13:36–13:38 log zawiera także brak odpowiedzi DBus, błąd `lxcfs` i timeout zatrzymania `pve-cluster`. Mogą być skutkiem zatrzymywania hosta; nie dowodzą, co wcześniej spowodowało utratę łączności.
+
+Wpis jądra z 02:00 `EXT4-fs (dm-10): write access unavailable, skipping orphan cleanup` wskazuje na brak zapisu podczas czyszczenia orphanów na ext4 woluminu `dm-10`. Nie wiadomo, jaki to wolumin ani czy ma związek z popołudniowym incydentem. Sprawdź `lsblk -f` i `dmsetup ls --tree`; nie uruchamiaj `fsck` na zamontowanym systemie plików.
+
+Jeśli poprzedni dziennik rozruchu zachował się, wykonaj na **Lenovo PVE `pve` (`192.168.51.10`)**:
+
+```bash
+journalctl --list-boots
+journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
+journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
+```
+
+Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
 ## Automatyczne zasilanie hosta kopii
 
@@ -90,7 +112,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 | `/usr/local/sbin/wake-pbs-for-backup` | WoL i oczekiwanie na port PBS |
 | `wake-pbs-for-backup.service` / `wake-pbs-for-backup.timer` | Wywołanie skryptu wybudzania |
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, prune, oczekiwanie na `vzdump` i wyłączenie ASUS-a |
-| `immich-library-backup.service` / `immich-library-backup.timer` | Harmonogram oraz wykonanie backupu Immicha |
+| `immich-library-backup.service` / `immich-library-backup.timer` | Usługa uruchamiana hookiem; timer 04:00 wyłączony |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 
 ### Kolejność codziennych zadań
@@ -99,7 +121,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 flowchart TD
     A[Timer WoL na Lenovo] --> B[Wybudź ASUS i czekaj na PBS :8007]
     B --> C[02:00 vzdump: VM 100 + CT 101 + CT 102]
-    C --> D[04:00 backup biblioteki Immich jako pxar]
+    C --> D[Po job-end hook uruchamia backup biblioteki Immich jako pxar]
     D --> E[Prune: keep-last=7]
     E --> F[Czekaj na zakończenie vzdump, maks. 2 h]
     F --> G{Backup pxar, prune i oczekiwanie zakończone poprawnie?}
