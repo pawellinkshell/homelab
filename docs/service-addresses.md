@@ -46,6 +46,45 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
 | Datastore PBS `wd12` | ASUS PBS | `/mnt/datastore/wd12`; UUID `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` | [Panel PBS](https://192.168.51.14:8007) → wybierz datastore `wd12` |
 
+## Adresacja sieci `192.168.51.0/24` { #adresacja }
+
+Reguła potwierdzona przez właściciela 2026-11-06:
+
+| Zakres | Przeznaczenie |
+|---|---|
+| `192.168.51.1` | Router ASUS RT-AX89X: brama i serwer DHCP |
+| `192.168.51.2`–`.99` | Serwery i usługi homelabu. Każdy adres ma rezerwację DHCP na routerze |
+| `192.168.51.100`–`.254` | Pula DHCP dla pozostałych urządzeń (telefony, laptopy, IoT) |
+| `192.168.51.255` | Broadcast (m.in. WoL ASUS-a) |
+
+DHCP rozdaje jako DNS **tylko** AdGuard (`192.168.51.13`). Domena wyszukiwania to `home`.
+
+### Nowy adres statyczny
+
+1. Weź pierwszy wolny adres z zakresu `.16`–`.99` według mapy poniżej.
+2. Sprawdź, czy jest naprawdę wolny: nie ma go na liście rezerwacji routera i nikt w sieci go nie używa (np. `ip neigh` po próbie połączenia, odpowiedź ARP).
+3. Dodaj rezerwację na routerze (LAN → DHCP → ręcznie przydzielone adresy) dla MAC-a karty sieciowej gościa.
+4. Dopisz wiersz do mapy w tym dokumencie w tym samym PR co zmianę konfiguracji.
+
+Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rezerwacja jest obowiązkowa w obu przypadkach. Adresów z puli `.100`–`.254` nie używaj dla usług.
+
+### Mapa adresów
+
+| Adres | Host / gość | MAC | Nazwa na routerze | Uwagi |
+|---|---|---|---|---|
+| `.1` | Router ASUS RT-AX89X | — | — | Panel [http://192.168.51.1](http://192.168.51.1) |
+| `.2`–`.9` | — | — | — | Wolne, nieprzydzielane; nowe adresy bierz z `.16`–`.99` |
+| `.10` | Lenovo PVE `pve` | `E8:6A:64:29:21:C1` | `pve` | Host główny |
+| `.11` | VM 100 Home Assistant | `02:89:5A:63:B6:B4` | `homeassistant` | `ha.home` |
+| `.12` | CT 101 `docker` | `BC:24:11:D0:93:04` | `docker` | Immich, Power Tools, Homepage; `ip=dhcp` w PVE |
+| `.13` | CT 102 AdGuard Home | `BC:24:11:1B:B0:CE` | `adguard` | Jedyny DNS z DHCP; `adguard.home` |
+| `.14` | ASUS PVE `pbs` + PBS | `10:C3:7B:1B:FA:6A` | `pbs` | Włączany nocą do backupu (WoL) |
+| `.15` | CT 103 `claude` | `BC:24:11:57:72:A8` | `claude` | Agent Claude Code; adres statyczny w PVE i rezerwacja |
+| `.16`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.16` |
+| `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
+
+Źródło: lista rezerwacji routera i konfiguracja gości w PVE (2026-11-06). Adresy Tailscale (`100.x`) są osobną siecią; patrz [Dostęp zdalny](#dostęp-zdalny-tailscale).
+
 ## DNS i aliasy `*.home` { #dns-i-aliasy-home }
 
 Aliasy `*.home` to reguły **DNS rewrites w AdGuard Home** (CT 102, `192.168.51.13`). Router (`192.168.51.1`) zwraca dla nich NXDOMAIN, a nazwy hostów z listy DHCP routera (np. `docker`) nie są dostępne jako `*.home`. Sprawdzone zapytaniami do obu serwerów 2026-11-06.
@@ -59,8 +98,9 @@ Aliasy `*.home` to reguły **DNS rewrites w AdGuard Home** (CT 102, `192.168.51.
 
 Skutki:
 
-- Jeśli CT 102 nie działa, aliasy `*.home` przestają się rozwiązywać. Adresy IP z tego dokumentu działają nadal.
-- Klient, który zapyta zapasowy serwer DNS spoza AdGuarda (np. `1.1.1.1`), nie rozwiąże aliasów i ominie filtrowanie. CT 101 dostaje z DHCP `192.168.51.13` i `1.1.1.1`.
+- DHCP rozdaje tylko AdGuarda, więc **awaria CT 102 wyłącza DNS dla wszystkich klientów DHCP**, nie tylko aliasy `*.home`. Adresy IP z tego dokumentu działają nadal.
+- Klient z ręcznie ustawionym innym DNS (np. `1.1.1.1`) nie rozwiąże aliasów i ominie filtrowanie. Do 2026-11-06 router rozdawał też `1.1.1.1`; dzierżawy wydane przed tą zmianą mogą go jeszcze zawierać — znikną przy odnowieniu (CT 101: dzierżawa z 2026-11-06 do 2026-11-07).
+- CT 103 ma DNS ustawiony w PVE (`1.1.1.1`, `9.9.9.9` — obejście z [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)), więc nie rozwiązuje `*.home`.
 - Host `pve` używa DNS routera (`192.168.51.1`), więc na samym hoście aliasy `*.home` nie działają.
 - AdGuard ma domyślny limit zapytań na klienta (20/s); seria szybkich zapytań z jednego hosta może dostać timeout.
 
