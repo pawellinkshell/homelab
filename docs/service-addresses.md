@@ -68,9 +68,9 @@ Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscal
 
 ## Do uzupełnienia
 
-- [ ] IP, port, URL i alias Home Assistant.
+- [ ] IP, port, URL i alias Home Assistant ([HOM-25](https://linear.app/pawel-linkshell-homelab/issue/HOM-25)).
 - [ ] IP, port, URL i alias panelu AdGuard.
-- [ ] Skąd rozwiązują się aliasy `*.home` (`pve.home`, `immich.home`) — AdGuard (CT 102), router czy split DNS w Tailscale? To decyduje, czy działają spoza domu.
+- [ ] Skąd rozwiązują się aliasy `*.home` (`pve.home`, `immich.home`) — AdGuard (CT 102), router czy split DNS w Tailscale? To decyduje, czy działają spoza domu ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24)).
 - [ ] Aliasy DNS dla ASUS PVE/PBS (jeśli istnieją).
 - [ ] IP i URL panelu routera ASUS RT-AX89X.
 - [ ] Potwierdź działanie bezpośrednich linków PVE po zalogowaniu; fragmenty URL zależą od nawigacji konkretnej wersji GUI.

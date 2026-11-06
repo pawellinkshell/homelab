@@ -29,7 +29,7 @@ flowchart TB
 | ASUS → router | Wbudowany Ethernet 1 Gb/s (Realtek) |
 | Dostęp spoza domu | Tailscale na hoście Lenovo `pve` jako subnet router dla `192.168.51.0/24` — szczegóły w [katalogu adresów](service-addresses.md#dostęp-zdalny-tailscale) |
 
-Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje [Plany i otwarte wątki](plans.md#sieć-multi-gig-i-szybki-dysk-sieciowy).
+Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt [Multi-gig, SFP+ i szybki dysk sieciowy](https://linear.app/pawel-linkshell-homelab/project/multi-gig-sfp-i-szybki-dysk-sieciowy-c91cbe8376ce) w Linear.
 
 ## Usługi na Lenovo
 

@@ -159,13 +159,13 @@ Nie używaj klucza `/root/.ssh/pbs-poweroff-auto` do testowego logowania — jeg
 
 ## Punkty do potwierdzenia
 
-- [ ] Czy timer WoL jest nadal na `01:45`, czy zastosowano `01:55`?
-- [ ] Czy PBS działa bezpośrednio na hoście ASUS PVE, czy jako maszyna gościa?
+- [ ] Czy timer WoL jest nadal na `01:45`, czy zastosowano `01:55`? ([HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22))
+- [ ] Czy PBS działa bezpośrednio na hoście ASUS PVE, czy jako maszyna gościa? ([HOM-23](https://linear.app/pawel-linkshell-homelab/issue/HOM-23))
 - [ ] Czy kolejne backupy Immicha kończą się powodzeniem po naprawie ACL?
-- [ ] Czy istnieje aktualny, sprawdzony test odtwarzania VM/CT oraz plików Immicha?
-- [ ] Czy retencja `keep-last=7` odpowiada oczekiwanemu okresowi ochrony danych?
+- [ ] Czy istnieje aktualny, sprawdzony test odtwarzania VM/CT oraz plików Immicha? ([projekt w Linear](https://linear.app/pawel-linkshell-homelab/project/test-odtwarzania-backupow-145e02e5870f))
+- [ ] Czy retencja `keep-last=7` odpowiada oczekiwanemu okresowi ochrony danych? ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26))
 - [ ] Jak pogodzić planowane gniazdko Aqara na zasilaczu ASUS-a z WoL (bez zasilacza ASUS się nie wybudza)? Patrz [ASUS — bateria](asus-pve-pbs.md#bateria).
-- [ ] Wszystkie kopie (WD12) leżą w tym samym mieszkaniu co oryginały — czy potrzebna kopia poza domem? Patrz [Plany](plans.md#kopia-poza-domem).
+- [ ] Wszystkie kopie (WD12) leżą w tym samym mieszkaniu co oryginały — czy potrzebna kopia poza domem? Patrz projekt [Kopia poza domem](https://linear.app/pawel-linkshell-homelab/project/kopia-poza-domem-f1aeaed2e0e0) w Linear.
 
 ## Historia usuniętego celu lokalnego
 
