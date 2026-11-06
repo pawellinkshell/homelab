@@ -35,8 +35,9 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 100 | VM | `homeassistant` | Home Assistant |
 | 101 | CT | `docker` | Docker, Immich, Vaultwarden, Tailscale sidecar i inne aplikacje |
 | 102 | CT | `adguard` | AdGuard |
+| 103 | CT | `claude` | Agent Claude Code (Remote Control), `192.168.51.15` |
 
-Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102).
+Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103).
 
 CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:93:04`; w PVE `net0` ma `ip=dhcp`). Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`.
 
@@ -55,6 +56,30 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 - iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale (VPN On Demand włączony na stałe).
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
+
+### Agent Claude Code (CT 103)
+
+Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Linear (zespół HOM), a zmiany w tym repo wprowadza wyłącznie przez PR.
+
+| Pole | Wartość |
+|---|---|
+| Kontener | CT 103 `claude`, Debian 13, unprivileged, `nesting=1`, `onboot=1` |
+| Zasoby | 2 rdzenie, 4 GB RAM, 16 GB na `local-lvm` |
+| Sieć | `192.168.51.15/24` statycznie w PVE, brama `192.168.51.1`. Na routerze ten sam adres jest zarezerwowany dla MAC `BC:24:11:57:72:A8` |
+| DNS | `1.1.1.1` i `9.9.9.9` z `options single-request-reopen` ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)); IPv6 wyłączone (`/etc/sysctl.d/99-noipv6.conf`), IPv4 preferowane w `/etc/gai.conf` |
+| Usługa | `claude-rc.service`: tmux z `claude remote-control --name homelab`, katalog roboczy `/home/claude/homelab` |
+| Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
+
+Uprawnienia agenta są celowo wąskie:
+
+| Dostęp | Zakres | Gdzie leży poświadczenie |
+|---|---|---|
+| GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Actions i Metadata (odczyt) | `~/.config/gh/hosts.yml` w CT 103 |
+| Linear | MCP przez konektor claude.ai | Poza kontenerem (konto claude.ai) |
+| SSH | Tylko CT 101 jako `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent`; brak SSH do hosta `pve` | `~/.ssh/id_ed25519` w CT 103 |
+| API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
+
+Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101.
 
 ### Home Assistant (VM 100)
 
@@ -77,10 +102,10 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 
 | Zadanie | Harmonogram | Cel | Retencja |
 |---|---:|---|---|
-| `vzdump` | Codziennie 02:00 | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
+| `vzdump` | Codziennie 02:00, wszystkie VM/CT (`all=1`) | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
 | Backup plików Immicha | Po `job-end` zadania `vzdump` na `pbs-wd12` | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
 
-Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
+Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
 
 <a id="incydent-lenovo-link-2026-11-06"></a>
 
@@ -121,7 +146,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 ```mermaid
 flowchart TD
     A[Timer WoL na Lenovo] --> B[Wybudź ASUS i czekaj na PBS :8007]
-    B --> C[02:00 vzdump: VM 100 + CT 101 + CT 102]
+    B --> C[02:00 vzdump: wszystkie VM/CT, all=1]
     C --> D[Po job-end hook uruchamia backup biblioteki Immich jako pxar]
     D --> E[Prune: keep-last=7]
     E --> F[Czekaj na zakończenie vzdump, maks. 2 h]
@@ -143,7 +168,7 @@ Użytkownik usunął zadanie `crucial-backup`, jego widoczne archiwa oraz wpis s
 ## Weryfikacja operacyjna
 
 1. Na Lenovo sprawdź timery `wake-pbs-for-backup.timer` i `immich-library-backup.timer` oraz ich faktyczne godziny.
-2. W historii zadań PVE potwierdź `TASK OK` dla VM 100 i CT 101/102.
+2. W historii zadań PVE potwierdź `TASK OK` dla VM 100 i CT 101–103.
 3. W PBS pod `192.168.51.14:8007` sprawdź snapshoty datastore `wd12`, w tym `host/immich-library-auto`.
 4. Przed traktowaniem kopii jako ochrony produkcyjnej wykonaj test odtwarzania.
 

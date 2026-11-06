@@ -16,6 +16,7 @@
 | Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
 | Homepage | CT 101 | [http://192.168.51.12:3000](http://192.168.51.12:3000) |
 | AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
+| Agent Claude Code | CT 103 | `192.168.51.15` — bez panelu WWW |
 | ASUS PVE | `pbs` | [https://192.168.51.14:8006](https://192.168.51.14:8006) |
 | PBS ASUS | usługa PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) |
 
@@ -25,9 +26,10 @@
  LENOVO L480 — PVE pve — 192.168.51.10
  ┌────────────────────────────────────────────────────┐
  │ VM 100: Home Assistant     CT 102: AdGuard         │
- │ CT 101: Docker                                      │
- │   ├── Immich                                        │
- │   └── Vaultwarden (Tailscale)                       │
+ │ CT 101: Docker                                     │
+ │   ├── Immich                                       │
+ │   └── Vaultwarden (Tailscale)                      │
+ │ CT 103: Claude Code (agent)                        │
  └───────────────────────────┬────────────────────────┘
                              │
                   Crucial X9 Pro USB
@@ -49,7 +51,7 @@
 | ASUS N550JK | Host kopii; Ethernet 1 Gb/s; WoL MAC `10:c3:7b:1b:fa:6a` |
 | WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |
 | WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 |
-| `vzdump` | Codziennie 02:00; VM 100, CT 101, CT 102; `keep-last=7` |
+| `vzdump` | Codziennie 02:00; wszystkie VM/CT (`all=1`): VM 100, CT 101–103; `keep-last=7` |
 | Backup biblioteki Immicha | Po zakończeniu `vzdump` przez hook; `host/immich-library-auto`; `keep-last=7` |
 
 ## Zasady operacyjne
@@ -70,5 +72,6 @@ Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; laptop zost
 | VM 100 — Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
 | CT 101 — Docker | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
+| CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 
 Więcej: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).

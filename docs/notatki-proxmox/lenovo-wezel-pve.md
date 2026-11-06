@@ -11,6 +11,7 @@
 | VM 100 — Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
 | CT 101 — Docker / Immich / Vaultwarden | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
+| CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 | PBS na ASUS-ie | [Panel PBS](https://192.168.51.14:8007) |
 | Immich | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
 | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
@@ -30,6 +31,7 @@
 | VM 100 | Home Assistant; objęta `vzdump` |
 | CT 101 | Docker; Immich i Vaultwarden |
 | CT 102 | AdGuard; objęty `vzdump` |
+| CT 103 | Agent Claude Code, `192.168.51.15`; objęty `vzdump` (`all=1`) |
 
 CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`. Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
 
@@ -49,7 +51,8 @@ Lenovo L480 — PVE pve
 ├── CT 101: Docker
 │   ├── Immich
 │   └── Vaultwarden (Tailscale)
-└── CT 102: AdGuard
+├── CT 102: AdGuard
+└── CT 103: Claude Code (agent)
         │
         ├── vzdump VM/CT ───────────────────────┐
         │                                        v
