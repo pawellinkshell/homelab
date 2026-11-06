@@ -16,6 +16,8 @@
 | Sieć | Przejściówka USB 2,5 GbE UGREEN wpięta w port 10G routera ASUS RT-AX89X |
 | Bateria | Ładowanie ograniczone do 60% (laptop pracuje stale na zasilaczu) |
 
+Konfiguracja `vmbr0` korzysta z fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad`; wpis `iface nic0 inet manual` jest nieaktywny, bo urządzenie `nic0` nie istnieje. Przy kontroli po restarcie adapter negocjował 2500 Mb/s full duplex (`r8152`, firmware `rtl8156b-2 v3 10/20/23`, link wykryty). Liczniki RX/TX nie wykazywały błędów; zanotowane dropy RX/TX były bieżącymi licznikami po restarcie, nie dowodem przyczyny incydentu.
+
 Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
 
 ## Dostęp i bezpieczeństwo hosta
@@ -88,9 +90,11 @@ Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dl
 
 Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; użytkownik ręcznie wyłączył i ponownie uruchomił laptop. Log potwierdza nowy start o 13:38:43.
 
-Od 13:29 `pvestatd` na Lenovo co około 10 sekund zgłaszał `500 Can't connect` do `192.168.51.14:8007`: najpierw `Connection timed out`, a od 13:30:17 `No route to host` przy odpytywaniu storage `pbs-wd12`. ASUS/PBS został po nocnym backupie wyłączony automatycznie około 04:47. Jeżeli nadal był wyłączony o 13:29, niedostępność `pbs-wd12` jest oczekiwana; sama nie tłumaczy braku pinga do Lenovo. Jeśli ASUS był włączony, sprawdź link/router i oba hosty.
+Fragment logu z 13:34–13:35 pokazuje szerszy problem sieci Lenovo: `tailscaled` nie mógł zestawić HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), połączenie DERP w Warszawie nie działało, a DNS do bramy `192.168.51.1:53` timeoutował. Równocześnie `pvestatd` zgłaszał `No route to host` do ASUS/PBS `192.168.51.14:8007`. To potwierdza utratę lub poważne zakłócenie łączności sieciowej Lenovo. Konfiguracja pokazuje, że fizycznym portem `vmbr0` jest USB Ethernet `enx6c1ff7d340ad`; `nic0` nie istnieje jako urządzenie i nie jest portem bridge. W logach udostępnionych dotąd nie ma jednoznacznego komunikatu o utracie linku `enx6c1ff7d340ad`.
 
-Błąd `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji PTY konsoli webowej, nie backupu. Podczas ręcznego wyłączania 13:36–13:38 log zawiera także brak odpowiedzi DBus, błąd `lxcfs` i timeout zatrzymania `pve-cluster`. Mogą być skutkiem zatrzymywania hosta; nie dowodzą, co wcześniej spowodowało utratę łączności.
+ASUS/PBS był automatycznie wyłączany po backupie około 04:47; jeśli był wyłączony o 13:29, niedostępność storage `pbs-wd12` jest spodziewana, ale nie tłumaczy timeoutów DNS i błędów połączeń Lenovo z adresami Tailscale.
+
+Błąd `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji konsoli webowej i nie jest przyczyną awarii sieci. Użytkownik potwierdził ręczne wyłączenie Lenovo; zamykanie usług, VM/CT i interfejsów w logach 13:36–13:38 jest skutkiem tej czynności.
 
 Wpis jądra z 02:00 `EXT4-fs (dm-10): write access unavailable, skipping orphan cleanup` wskazuje na brak zapisu podczas czyszczenia orphanów na ext4 woluminu `dm-10`. Nie wiadomo, jaki to wolumin ani czy ma związek z popołudniowym incydentem. Sprawdź `lsblk -f` i `dmsetup ls --tree`; nie uruchamiaj `fsck` na zamontowanym systemie plików.
 
