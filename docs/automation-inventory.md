@@ -26,7 +26,7 @@ sequenceDiagram
     T->>L: WoL; 01:45 to ostatnia potwierdzona godzina
     L->>A: WoL na MAC 10:c3:7b:1b:fa:6a
     L->>A: Sprawdza dostępność portu PBS 8007
-    L->>D: 02:00 — vzdump VM 100, CT 101, CT 102
+    L->>D: 02:00 — vzdump wszystkich VM/CT (all=1)
     L->>L: Po job-end `vzdump` hook uruchamia usługę Immicha
     L->>D: pxar biblioteki Immich
     L->>L: Prune keep-last=7, czeka na zakończenie vzdump
@@ -41,7 +41,7 @@ flowchart TD
     B --> C{PBS odpowiada na 192.168.51.14:8007?}
     C -- nie --> D[Powtarzaj WoL i sprawdzanie, maks. 15 minut]
     D --> C
-    C -- tak --> E[02:00: vzdump VM 100, CT 101 i CT 102 do PBS wd12]
+    C -- tak --> E[02:00: vzdump wszystkich VM/CT do PBS wd12]
     E --> F[Po job-end hook uruchamia usługę Immich]
     F --> F1[Sprawdź montowanie i niepuste źródło]
     F1 --> G{Źródło poprawne?}
@@ -64,7 +64,7 @@ flowchart TD
   +--> co 30 s ponawia WoL i sprawdza port PBS 8007 (maks. 15 min)
   |
   v
-02:00  vzdump VM 100 + CT 101 + CT 102 --> PBS wd12
+02:00  vzdump VM 100 + CT 101-103 (all=1) --> PBS wd12
   +--> wynik sprawdź osobno w historii zadań PVE
   +--> backup CT 101 nie zawiera bind mountu Crucial
   |

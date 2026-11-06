@@ -38,6 +38,7 @@ Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt 
 | VM 100 | Home Assistant | `192.168.51.11`; HTTP `:80` |
 | CT 101 | Docker, Immich, Vaultwarden, Homepage | `192.168.51.12`; Immich `:2283`; Power Tools `:8001`; Homepage `:3000` |
 | CT 102 | AdGuard Home | `192.168.51.13`; panel HTTP `:80` |
+| CT 103 | Agent Claude Code (Remote Control) | `192.168.51.15`; bez usług sieciowych |
 | Crucial X9 Pro | Dane Immicha | `/mnt/crucial/immich` · około 837 GiB w ostatnim pomiarze |
 
 ## Przepływ backupu
@@ -50,7 +51,7 @@ sequenceDiagram
     participant I as Immich /mnt/crucial/immich
     T->>P: WoL około 01:45 (ostatnio potwierdzone)
     P-->>T: PBS odpowiada na porcie 8007
-    T->>D: vzdump VM 100 i CT 101/102, codziennie 02:00
+    T->>D: vzdump wszystkich VM/CT (all=1), codziennie 02:00
     T->>I: po job-end vzdump: backup pxar biblioteki
     I->>D: przyrostowy transfer do PBS
     T->>D: prune host/immich-library-auto, keep-last 7
@@ -67,6 +68,7 @@ Internet / sieć domowa
     │   ├── VM 100 Home Assistant
     │   ├── CT 101 Docker: Immich + Vaultwarden
     │   ├── CT 102 AdGuard Home
+    │   ├── CT 103 Claude Code (agent)
     │   └── Crucial X9 Pro: /mnt/crucial/immich
     └── ASUS N550JK · PVE pbs · 192.168.51.14 · 1 GbE
         ├── PBS: https://192.168.51.14:8007

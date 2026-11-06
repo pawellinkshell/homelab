@@ -70,7 +70,7 @@ Diagram odzwierciedla znane ustawienia z rozmowy; harmonogramy i topologię trze
 ```text
 Lenovo pve --WoL--> ASUS pbs/PBS gotowy
     |
-    +-- 02:00 vzdump VM 100, CT 101, CT 102 --> datastore wd12
+    +-- 02:00 vzdump VM 100, CT 101-103 --> datastore wd12
     |
     +-- po job-end vzdump: Immich pxar --> prune keep-last=7
                                 |

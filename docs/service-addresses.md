@@ -14,6 +14,7 @@ Przepływ nocnego backupu i kolejność działań: [diagram automatyzacji](autom
 | Lenovo PVE — VM 100 Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
 | Lenovo PVE — CT 101 Docker | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | Lenovo PVE — CT 102 AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
+| Lenovo PVE — CT 103 Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 | ASUS PVE — panel | [Otwórz PVE ASUS](https://192.168.51.14:8006) |
 | ASUS PVE — węzeł `pbs` | [Otwórz węzeł `pbs`](https://192.168.51.14:8006/#v1:0:=node%2Fpbs) |
 | ASUS PBS — panel | [Otwórz Proxmox Backup Server](https://192.168.51.14:8007) |
@@ -39,6 +40,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Element | Host / interfejs | Adres / alias | URL |
 |---|---|---|---|
 | Router ASUS RT-AX89X | Brama sieci lokalnej | **TODO: Uzupełnij IP i alias** | **TODO: Uzupełnij URL panelu** |
+| Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
