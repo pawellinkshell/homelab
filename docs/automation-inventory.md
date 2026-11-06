@@ -178,9 +178,11 @@ Użytkownik usunął zadanie `crucial-backup`, widoczne archiwa oraz wpis storag
 
 Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI. Użytkownik ręcznie wyłączył i uruchomił laptop ponownie; log potwierdza początek nowego rozruchu o 13:38:43. Zrzut Historii zadań pokazał poprawne zatrzymanie VM 100 i CT 101/102 około 13:36 oraz ich ponowne uruchomienie po restarcie.
 
-**Najważniejszy widoczny błąd dotyczy dostępności ASUS-a/PBS, nie bezpośrednio hosta Lenovo.** Od 13:29 `pvestatd` na Lenovo co około 10 sekund zgłaszał `500 Can't connect` do `192.168.51.14:8007`: najpierw `Connection timed out`, a od 13:30:17 `No route to host` podczas odpytywania storage `pbs-wd12`. ASUS/PBS był po nocnym backupie wyłączony automatycznie około 04:47, więc jeżeli nadal był wyłączony, niedostępność storage po południu jest spodziewana. To samo nie wyjaśnia, dlaczego Lenovo nie odpowiadało na ping. Jeśli ASUS był wtedy włączony, należy sprawdzić link/router oraz sieć na obu hostach.
+Nowo dostarczony fragment logu z 13:34–13:35 pokazuje, że problem obejmował również łączność Lenovo poza samym PBS: `tailscaled` nie mógł zestawić połączeń HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), nie łączył się z DERP w Warszawie, a zapytanie DNS do bramy `192.168.51.1:53` kończyło się timeoutem. Równocześnie `pvestatd` zgłaszał `No route to host` do PBS `192.168.51.14:8007`. To potwierdza awarię lub poważne zakłócenie łączności sieciowej hosta Lenovo, a nie tylko brak PBS. Sam log nie rozstrzyga, czy źródłem był interfejs/kabel/adapter, bridge lub routing PVE, router czy problem systemu; w przekazanym fragmencie nie ma jednoznacznego komunikatu o utracie linku `nic0`/`vmbr0`.
 
-Czerwony wpis `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji konsoli webowej i nie jest przyczyną potwierdzoną przez log. Podczas ręcznego wyłączania 13:36–13:38 widać też brak odpowiedzi DBus, błąd `lxcfs` i timeout zatrzymania `pve-cluster`. Mogą być skutkiem zatrzymywania hosta; nie dowodzą, co wcześniej spowodowało utratę łączności.
+ASUS/PBS został po nocnym backupie wyłączony automatycznie około 04:47. Jeśli nadal był wyłączony o 13:29, brak dostępu do `pbs-wd12` jest dodatkowym oczekiwanym objawem, lecz nie tłumaczy błędów DNS i dostępu Lenovo do zewnętrznych adresów.
+
+Czerwony wpis `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji konsoli webowej i nie jest przyczyną awarii sieci. Użytkownik potwierdził ręczne wyłączenie Lenovo. Logi z 13:36–13:38 pokazują zamykanie usług, VM/CT i interfejsów w ramach tego wyłączenia; są skutkiem tej czynności, nie dowodem na wcześniejszą przyczynę utraty łączności.
 
 O 02:00 jądro zgłosiło `EXT4-fs (dm-10): write access unavailable, skipping orphan cleanup`. Jest to osobny sygnał dotyczący dostępu do zapisu na ext4 urządzenia device-mapper. Bez ustalenia, do jakiego woluminu mapuje się `dm-10`, nie można wiązać go z incydentem popołudniowym. Przy kolejnej kontroli sprawdź `lsblk -f` i `dmsetup ls --tree`; nie uruchamiaj `fsck` na zamontowanym systemie plików. Komunikaty o Bluetooth, SGX, MDS i podobnych funkcjach CPU pojawiające się podczas startu nie wskazują w tych logach na źródło utraty sieci.
 
@@ -192,7 +194,7 @@ journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-page
 journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
 ```
 
-Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
+Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. Dostarczony fragment nie zawiera zdarzenia `nic0`/`vmbr0` o utracie linku ani dowodu awarii sprzętu. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
 
 ## Zasady IaC
 

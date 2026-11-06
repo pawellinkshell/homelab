@@ -87,9 +87,11 @@ Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dl
 
 Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; użytkownik ręcznie wyłączył i ponownie uruchomił laptop. Log potwierdza nowy start o 13:38:43.
 
-Od 13:29 `pvestatd` na Lenovo co około 10 sekund zgłaszał `500 Can't connect` do `192.168.51.14:8007`: najpierw `Connection timed out`, a od 13:30:17 `No route to host` przy odpytywaniu storage `pbs-wd12`. ASUS/PBS został po nocnym backupie wyłączony automatycznie około 04:47. Jeżeli nadal był wyłączony o 13:29, niedostępność `pbs-wd12` jest oczekiwana; sama nie tłumaczy braku pinga do Lenovo. Jeśli ASUS był włączony, sprawdź link/router i oba hosty.
+Fragment logu z 13:34–13:35 pokazuje szerszy problem sieci Lenovo: `tailscaled` nie mógł zestawić HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), połączenie DERP w Warszawie nie działało, a DNS do bramy `192.168.51.1:53` timeoutował. Równocześnie `pvestatd` zgłaszał `No route to host` do ASUS/PBS `192.168.51.14:8007`. To potwierdza utratę lub poważne zakłócenie łączności sieciowej Lenovo. Nie wiadomo, czy winny był interfejs/adapter/kabel, bridge lub routing PVE, router czy inny problem systemu. W udostępnionym fragmencie brak jednoznacznego komunikatu o utracie linku `nic0`/`vmbr0`.
 
-Błąd `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji PTY konsoli webowej, nie backupu. Podczas ręcznego wyłączania 13:36–13:38 log zawiera także brak odpowiedzi DBus, błąd `lxcfs` i timeout zatrzymania `pve-cluster`. Mogą być skutkiem zatrzymywania hosta; nie dowodzą, co wcześniej spowodowało utratę łączności.
+ASUS/PBS był automatycznie wyłączany po backupie około 04:47; jeśli był wyłączony o 13:29, niedostępność storage `pbs-wd12` jest spodziewana, ale nie tłumaczy timeoutów DNS i błędów połączeń Lenovo z adresami Tailscale.
+
+Błąd `termproxy` (`client connection: 127.0.0.1:44436`, `error reading from pty: Input/output error (os error 5)`) dotyczy sesji konsoli webowej i nie jest przyczyną awarii sieci. Użytkownik potwierdził ręczne wyłączenie Lenovo; zamykanie usług, VM/CT i interfejsów w logach 13:36–13:38 jest skutkiem tej czynności.
 
 Wpis jądra z 02:00 `EXT4-fs (dm-10): write access unavailable, skipping orphan cleanup` wskazuje na brak zapisu podczas czyszczenia orphanów na ext4 woluminu `dm-10`. Nie wiadomo, jaki to wolumin ani czy ma związek z popołudniowym incydentem. Sprawdź `lsblk -f` i `dmsetup ls --tree`; nie uruchamiaj `fsck` na zamontowanym systemie plików.
 
