@@ -123,7 +123,7 @@ Skutki:
 | Tailnet | `tail5ef6d5.ts.net`; MagicDNS włączony; `pve` w tailnecie: `100.106.121.109` |
 | DNS spoza domu | Split DNS: domena `home` → `192.168.51.13` (AdGuard, osiągalny przez trasę subnetu `pve`). Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
 | Vaultwarden | Własny węzeł w tailnecie (sidecar w CT 101) — [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) |
-| iPhone | Tailscale z VPN On Demand (zawsze); Immich przez `http://immich.home:2283` także poza domem |
+| iPhone | Tailscale z VPN On Demand (zawsze); `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
 | Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
 
 Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscale, sprawdź `tailscale status` na `pve` i czy trasa subnetu jest nadal zatwierdzona w konsoli administracyjnej Tailscale.
