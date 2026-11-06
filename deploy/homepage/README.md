@@ -53,6 +53,7 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 | 🟢 / 🟡 / 🔴 temperatura | < 70 °C w normie · 70–84 °C podwyższona · ≥ 85 °C wysoka |
 | 🔴 NA BATERII | Glances zgłasza rozładowanie i bateria nie jest pełna albo jej poziom spadł o ≥ 1 pkt w 15 min |
 | 🟢 pełna, poziom nie spada | Bateria 100 % zgłasza „Discharging” (zdarza się w ASUS-ie), ale poziom stoi — zasilacz podłączony |
+| Czas pracy na baterii | Szacunek liniowy do 5 % z tempa rozładowania zmierzonego przez `hoststats` (sesja na baterii ≥ 10 min i spadek ≥ 2 pkt). Na baterii: 🟢 ≥ 1,5 h · 🟡 0,5–1,5 h · 🔴 < 0,5 h pozostało. Na zasilaczu: wynik ostatniego pomiaru z datą. Zależy od obciążenia w czasie pomiaru i zużycia baterii |
 | 🟢 / 🟡 / 🔴 dysk | < 80 % · 80–89 % · ≥ 90 % zajętości |
 | 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan; min/maks pokazują dane z okresów, gdy był włączony |
 

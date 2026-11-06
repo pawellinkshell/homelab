@@ -25,6 +25,8 @@
               label: Temperatura — ostatnie 7 dni
             - field: bateria
               label: Bateria (teraz)
+            - field: czas_na_baterii
+              label: Czas pracy na baterii (szacunek)
             - field: bateria_24h
               label: Bateria — ostatnie 24 h
             - field: bateria_7d
@@ -59,6 +61,8 @@
               label: Temperatura — ostatnie 7 dni
             - field: bateria
               label: Bateria (teraz)
+            - field: czas_na_baterii
+              label: Czas pracy na baterii (szacunek)
             - field: bateria_24h
               label: Bateria — ostatnie 24 h
             - field: bateria_7d
