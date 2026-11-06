@@ -59,5 +59,6 @@ nav:
   - Usługi i automatyzacje:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
+      - Aktualizacje: aktualizacje.md
   - Plany i otwarte wątki: plans.md
 

@@ -1,0 +1,22 @@
+services:
+  power-tools:
+    container_name: immich_power_tools
+    image: ghcr.io/immich-power-tools/immich-power-tools:0.25.0
+    env_file:
+      - /opt/immich/.env
+      - power-tools.env
+    volumes:
+      - data:/app/data
+    ports:
+      - "8001:3000"
+    restart: always
+    networks:
+      - immich
+
+volumes:
+  data:
+
+networks:
+  immich:
+    name: immich_default
+    external: true
