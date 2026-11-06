@@ -30,7 +30,7 @@ Sieć `192.168.51.0/24`. Regułę i mapę adresów opisuje [`docs/service-addres
 - **Adres bierz z zakresu `.16`–`.99`.** Pierwszy wolny według mapy. Nie używaj `.2`–`.9` ani puli DHCP `.100`–`.254`.
 - **Poproś właściciela o rezerwację w routerze** dla MAC-a karty sieciowej. Agent nie ma dostępu do routera.
 - Nowy adres dopisz do mapy w tym samym PR, w którym go używasz. Sprawdzenie „Mapa adresów IP” odrzuci adres spoza mapy.
-- DHCP rozdaje jako DNS tylko AdGuarda (`192.168.51.13`), domena wyszukiwania `home`. Aliasy `*.home` to reguły DNS rewrites w AdGuardzie.
+- DHCP rozdaje jako DNS AdGuarda (`192.168.51.13`) i router (`192.168.51.1`) jako zapas — internet w domu musi działać bez Lenovo. Oba serwery muszą odpowiadać tak samo na `*.home`: nową nazwę nadawaj jako nazwę hosta w rezerwacji routera, nie jako alias tylko w AdGuardzie.
 
 Dlaczego to ważne: w [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30) CT 103 dostał adres AdGuarda i rozłożył DNS w całej sieci.
 
