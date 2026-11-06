@@ -26,25 +26,43 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Usługa | Host / identyfikator | Adres IP | Port | URL / alias klikalny | Stan |
 |---|---|---|---:|---|---|
 | Homepage (panel startowy) | Lenovo PVE, CT 101 `docker`, `/opt/homepage` | `192.168.51.12` | `3000` | [Otwórz Homepage](http://192.168.51.12:3000) | Port opublikowany przez Docker tylko na `192.168.51.12`; HTTP. Konfiguracja w repo: `deploy/homepage/` |
-| Home Assistant | Lenovo PVE, VM 100 `homeassistant` | `192.168.51.11` | `80` | [Otwórz Home Assistant](http://192.168.51.11) · alias **TODO: Uzupełnij** | Rezerwacja DHCP na routerze; HTTP na porcie 80 (8123 zamknięty) |
+| Home Assistant | Lenovo PVE, VM 100 `homeassistant` | `192.168.51.11` | `80` | [Otwórz Home Assistant](http://192.168.51.11) · alias [`ha.home`](http://ha.home) | Rezerwacja DHCP na routerze; HTTP na porcie 80 (8123 zamknięty) |
 | Immich | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `2283` | [Otwórz Immich](http://192.168.51.12:2283) · alias [`immich.home`](http://immich.home:2283) | Port opublikowany przez Docker; HTTP. Aplikacja na iPhonie używa aliasu |
 | Immich Power Tools | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `8001` | [Otwórz Immich Power Tools](http://192.168.51.12:8001) | Port opublikowany przez Docker; HTTP |
 | Vaultwarden | Lenovo PVE, CT 101 `docker`, `/opt/vaultwarden` | Tailscale sidecar: `100.85.228.12` | `443` (HTTPS) | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Dostępny wyłącznie przez Tailscale (MagicDNS); jeden użytkownik |
-| AdGuard | Lenovo PVE, CT 102 `adguard` | `192.168.51.13` | `80` | [Otwórz AdGuard Home](http://192.168.51.13) · alias **TODO: Uzupełnij** | Rezerwacja DHCP na routerze; panel HTTP z logowaniem |
+| AdGuard | Lenovo PVE, CT 102 `adguard` | `192.168.51.13` | `80` | [Otwórz AdGuard Home](http://192.168.51.13) · alias [`adguard.home`](http://adguard.home) | Rezerwacja DHCP na routerze; panel HTTP z logowaniem |
 | Proxmox VE — Lenovo | Host Lenovo, węzeł `pve` | `192.168.51.10` | `8006` | [https://pve.home:8006](https://pve.home:8006) | Potwierdzony panel i alias `pve.home`; logowanie `root@pam` z 2FA TOTP |
-| Proxmox VE — ASUS | Host ASUS, węzeł `pbs` | `192.168.51.14` | `8006` | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Potwierdzony panel; alias DNS **TODO: Uzupełnij** |
-| Proxmox Backup Server | ASUS, usługa PBS | `192.168.51.14` | `8007` | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Potwierdzony panel; alias DNS **TODO: Uzupełnij** |
+| Proxmox VE — ASUS | Host ASUS, węzeł `pbs` | `192.168.51.14` | `8006` | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |
+| Proxmox Backup Server | ASUS, usługa PBS | `192.168.51.14` | `8007` | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |
 
 ## Infrastruktura i transfer
 
 | Element | Host / interfejs | Adres / alias | URL |
 |---|---|---|---|
-| Router ASUS RT-AX89X | Brama sieci lokalnej | **TODO: Uzupełnij IP i alias** | **TODO: Uzupełnij URL panelu** |
+| Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
 | Datastore PBS `wd12` | ASUS PBS | `/mnt/datastore/wd12`; UUID `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` | [Panel PBS](https://192.168.51.14:8007) → wybierz datastore `wd12` |
+
+## DNS i aliasy `*.home` { #dns-i-aliasy-home }
+
+Aliasy `*.home` to reguły **DNS rewrites w AdGuard Home** (CT 102, `192.168.51.13`). Router (`192.168.51.1`) zwraca dla nich NXDOMAIN, a nazwy hostów z listy DHCP routera (np. `docker`) nie są dostępne jako `*.home`. Sprawdzone zapytaniami do obu serwerów 2026-11-06.
+
+| Alias | Adres |
+|---|---|
+| `pve.home` | `192.168.51.10` |
+| `ha.home` | `192.168.51.11` |
+| `immich.home` | `192.168.51.12` |
+| `adguard.home` | `192.168.51.13` |
+
+Skutki:
+
+- Jeśli CT 102 nie działa, aliasy `*.home` przestają się rozwiązywać. Adresy IP z tego dokumentu działają nadal.
+- Klient, który zapyta zapasowy serwer DNS spoza AdGuarda (np. `1.1.1.1`), nie rozwiąże aliasów i ominie filtrowanie. CT 101 dostaje z DHCP `192.168.51.13` i `1.1.1.1`.
+- Host `pve` używa DNS routera (`192.168.51.1`), więc na samym hoście aliasy `*.home` nie działają.
+- AdGuard ma domyślny limit zapytań na klienta (20/s); seria szybkich zapytań z jednego hosta może dostać timeout.
 
 ## Dostęp zdalny (Tailscale)
 
@@ -71,8 +89,5 @@ Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscal
 
 ## Do uzupełnienia
 
-- [ ] Aliasy DNS dla Home Assistant i panelu AdGuard ([HOM-25](https://linear.app/pawel-linkshell-homelab/issue/HOM-25)); IP i porty są już potwierdzone.
-- [ ] Skąd rozwiązują się aliasy `*.home` (`pve.home`, `immich.home`) — AdGuard (CT 102), router czy split DNS w Tailscale? To decyduje, czy działają spoza domu ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24)).
-- [ ] Aliasy DNS dla ASUS PVE/PBS (jeśli istnieją).
-- [ ] IP i URL panelu routera ASUS RT-AX89X.
+- [ ] Jak tailnet rozwiązuje `*.home` spoza domu (split DNS / globalny nameserver `192.168.51.13` w konsoli Tailscale?). W LAN rozwiązuje je AdGuard — patrz [DNS i aliasy](#dns-i-aliasy-home) ([HOM-24](https://linear.app/pawel-linkshell-homelab/issue/HOM-24)).
 - [ ] Potwierdź działanie bezpośrednich linków PVE po zalogowaniu; fragmenty URL zależą od nawigacji konkretnej wersji GUI.
