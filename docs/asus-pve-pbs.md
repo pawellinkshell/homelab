@@ -99,7 +99,7 @@ N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys
 **Plan:** sterować zasilaczem ASUS-a listwą/gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%).
 
 !!! warning "Konflikt z WoL"
-    Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:45) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
+    Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:55) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
 
 ## Przed wyłączeniem lub serwisem
 

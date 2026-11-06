@@ -67,7 +67,7 @@ Lenovo L480 — PVE pve
 
 | Zadanie | Godzina | Cel | Retencja |
 |---|---:|---|---|
-| WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
+| WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
 | Backup biblioteki Immicha | Po `job-end` `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
 
@@ -84,7 +84,7 @@ Lenovo L480 — PVE pve
 ```text
 Lenovo PVE pve                         ASUS PVE pbs / PBS wd12
       │                                           │
-01:45 ├──────────── WoL UDP 9 ──────────────────>│ start
+01:55 ├──────────── WoL UDP 9 ──────────────────>│ start
 02:00 ├──────────── vzdump VM/CT ───────────────>│
 po job-end ├──────── Immich pxar + prune ────────>│
       └──── SSH poweroff po sukcesie ───────────>│ wyłączenie

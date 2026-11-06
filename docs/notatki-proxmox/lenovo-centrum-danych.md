@@ -50,7 +50,7 @@
 | Crucial X9 Pro USB | Aktywne dane Immicha pod `/mnt/crucial/immich`; nie jest celem backupu |
 | ASUS N550JK | Host kopii; Ethernet 1 Gb/s; WoL MAC `10:c3:7b:1b:fa:6a` |
 | WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |
-| WoL ASUS-a | Ostatnio potwierdzone 01:45; sprawdź, czy zmieniono na 01:55 |
+| WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) |
 | `vzdump` | Codziennie 02:00; wszystkie VM/CT (`all=1`): VM 100, CT 101–103; `keep-last=7` |
 | Backup biblioteki Immicha | Po zakończeniu `vzdump` przez hook; `host/immich-library-auto`; `keep-last=7` |
 
