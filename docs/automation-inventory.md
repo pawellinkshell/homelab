@@ -178,7 +178,7 @@ Użytkownik usunął zadanie `crucial-backup`, widoczne archiwa oraz wpis storag
 
 Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI. Użytkownik ręcznie wyłączył i uruchomił laptop ponownie; log potwierdza początek nowego rozruchu o 13:38:43. Zrzut Historii zadań pokazał poprawne zatrzymanie VM 100 i CT 101/102 około 13:36 oraz ich ponowne uruchomienie po restarcie.
 
-Nowo dostarczony fragment logu z 13:34–13:35 pokazuje, że problem obejmował również łączność Lenovo poza samym PBS: `tailscaled` nie mógł zestawić połączeń HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), nie łączył się z DERP w Warszawie, a zapytanie DNS do bramy `192.168.51.1:53` kończyło się timeoutem. Równocześnie `pvestatd` zgłaszał `No route to host` do PBS `192.168.51.14:8007`. To potwierdza awarię lub poważne zakłócenie łączności sieciowej hosta Lenovo, a nie tylko brak PBS. Sam log nie rozstrzyga, czy źródłem był interfejs/kabel/adapter, bridge lub routing PVE, router czy problem systemu; w przekazanym fragmencie nie ma jednoznacznego komunikatu o utracie linku `nic0`/`vmbr0`.
+Nowo dostarczony fragment logu z 13:34–13:35 pokazuje, że problem obejmował również łączność Lenovo poza samym PBS: `tailscaled` nie mógł zestawić połączeń HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), nie łączył się z DERP w Warszawie, a zapytanie DNS do bramy `192.168.51.1:53` kończyło się timeoutem. Równocześnie `pvestatd` zgłaszał `No route to host` do PBS `192.168.51.14:8007`. To potwierdza awarię lub poważne zakłócenie łączności sieciowej hosta Lenovo, a nie tylko brak PBS. Konfiguracja pokazana później wskazuje, że fizycznym portem `vmbr0` jest USB Ethernet `enx6c1ff7d340ad`; `nic0` nie istnieje jako urządzenie (jest tylko nieużywanym wpisem `iface nic0 inet manual`). W logu nie ma jednoznacznego komunikatu o utracie linku tego portu.
 
 ASUS/PBS został po nocnym backupie wyłączony automatycznie około 04:47. Jeśli nadal był wyłączony o 13:29, brak dostępu do `pbs-wd12` jest dodatkowym oczekiwanym objawem, lecz nie tłumaczy błędów DNS i dostępu Lenovo do zewnętrznych adresów.
 
@@ -194,7 +194,7 @@ journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-page
 journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
 ```
 
-Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. Dostarczony fragment nie zawiera zdarzenia `nic0`/`vmbr0` o utracie linku ani dowodu awarii sprzętu. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
+Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. W udostępnionym wycinku widać wyłącznie wyłączanie portów veth VM/CT na `vmbr0` w trakcie ręcznego zamykania hosta — nie jest to fizyczny uplink. Interfejs uplink Lenovo to `enx6c1ff7d340ad`; jego stan bieżący sprawdź przez `ip -s link show dev enx6c1ff7d340ad` i `ethtool enx6c1ff7d340ad`. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
 
 ## Zasady IaC
 

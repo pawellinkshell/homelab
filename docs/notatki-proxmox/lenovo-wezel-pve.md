@@ -87,6 +87,6 @@ po job-end ├──────── Immich pxar + prune ───────
 
 **Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypt czeka na brak aktywnego `vzdump`, ale nie weryfikuje statusu już zakończonego zadania przed wyłączeniem ASUS-a.
 
-Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Fragment logu z 13:34–13:35 potwierdza szerszą utratę łączności: oprócz PBS `192.168.51.14:8007` zawiodły połączenia Tailscale do wielu adresów oraz DNS do bramy `192.168.51.1`. Przyczyna sprzętowa lub konfiguracyjna pozostaje nieustalona; w przekazanym fragmencie brak potwierdzenia utraty linku `nic0`/`vmbr0`. Błąd `termproxy` był skutkiem przerwanej sesji konsoli. [Opis i logi diagnostyczne](../automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
+Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Fragment logu z 13:34–13:35 potwierdza szerszą utratę łączności: oprócz PBS `192.168.51.14:8007` zawiodły połączenia Tailscale do wielu adresów oraz DNS do bramy `192.168.51.1`. Uplink `vmbr0` to USB Ethernet `enx6c1ff7d340ad`; `nic0` nie jest urządzeniem. Przyczyna sprzętowa lub konfiguracyjna pozostaje nieustalona, a w przekazanym fragmencie brak potwierdzenia zaniku linku uplinku. Błąd `termproxy` był skutkiem przerwanej sesji konsoli. [Opis i logi diagnostyczne](../automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
 Szczegóły: [dokumentacja Lenovo](../lenovo-pve.md) · [spis automatyzacji](../automation-inventory.md).

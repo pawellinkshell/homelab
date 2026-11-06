@@ -87,7 +87,7 @@ Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dl
 
 Lenovo PVE `pve` (`192.168.51.10`) nie odpowiadało na ping ani GUI; użytkownik ręcznie wyłączył i ponownie uruchomił laptop. Log potwierdza nowy start o 13:38:43.
 
-Fragment logu z 13:34–13:35 pokazuje szerszy problem sieci Lenovo: `tailscaled` nie mógł zestawić HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), połączenie DERP w Warszawie nie działało, a DNS do bramy `192.168.51.1:53` timeoutował. Równocześnie `pvestatd` zgłaszał `No route to host` do ASUS/PBS `192.168.51.14:8007`. To potwierdza utratę lub poważne zakłócenie łączności sieciowej Lenovo. Nie wiadomo, czy winny był interfejs/adapter/kabel, bridge lub routing PVE, router czy inny problem systemu. W udostępnionym fragmencie brak jednoznacznego komunikatu o utracie linku `nic0`/`vmbr0`.
+Fragment logu z 13:34–13:35 pokazuje szerszy problem sieci Lenovo: `tailscaled` nie mógł zestawić HTTPS do wielu adresów Tailscale (`No route to host` / `network is unreachable`), połączenie DERP w Warszawie nie działało, a DNS do bramy `192.168.51.1:53` timeoutował. Równocześnie `pvestatd` zgłaszał `No route to host` do ASUS/PBS `192.168.51.14:8007`. To potwierdza utratę lub poważne zakłócenie łączności sieciowej Lenovo. Konfiguracja pokazuje, że fizycznym portem `vmbr0` jest USB Ethernet `enx6c1ff7d340ad`; `nic0` nie istnieje jako urządzenie i nie jest portem bridge. W logach udostępnionych dotąd nie ma jednoznacznego komunikatu o utracie linku `enx6c1ff7d340ad`.
 
 ASUS/PBS był automatycznie wyłączany po backupie około 04:47; jeśli był wyłączony o 13:29, niedostępność storage `pbs-wd12` jest spodziewana, ale nie tłumaczy timeoutów DNS i błędów połączeń Lenovo z adresami Tailscale.
 
