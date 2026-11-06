@@ -1,0 +1,90 @@
+name: Sprawdzenia PR
+
+# Warstwa 1 review (HOM-34): szybkie, deterministyczne sprawdzenia.
+# Nie blokują merge'a — informują. Zasady opisuje CLAUDE.md.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  opis-pr:
+    name: Opis PR (Closes HOM-xx, bez WIP)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sprawdź tytuł i opis
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          fail=0
+          if ! printf '%s\n' "$PR_BODY" | grep -Eiq '(closes|fixes|resolves)[[:space:]]+HOM-[0-9]+'; then
+            echo "::error::Opis PR nie zawiera 'Closes HOM-xx'. Każda zmiana w repo musi zamykać zadanie w Linear."
+            fail=1
+          fi
+          if [ "$PR_DRAFT" != "true" ] && printf '%s\n' "$PR_TITLE" | grep -Eiq '(^|[^[:alnum:]])wip([^[:alnum:]]|$)'; then
+            echo "::error::Tytuł zawiera 'WIP'. Niedokończoną pracę otwieraj jako szkic (Draft) albo nie otwieraj PR."
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] && echo "Opis PR OK."
+          exit "$fail"
+
+  sekrety:
+    name: Skan sekretów (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$tarball"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " $tarball\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar xzf "$tarball" gitleaks
+      - name: Skanuj commity z PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ./gitleaks git --no-banner --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+
+  homepage:
+    name: Konfiguracja Homepage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v6
+      - name: Skonfiguruj Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - name: Zainstaluj PyYAML
+        run: pip install 'pyyaml>=6,<7'
+      - name: YAML i zmienne HOMEPAGE_VAR_*
+        run: python3 scripts/checks/check_homepage.py
+      - name: docker compose config
+        working-directory: deploy/homepage
+        run: docker compose config -q
+
+  adresy:
+    name: Mapa adresów IP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v6
+      - name: Sprawdź adresy 192.168.51.x
+        run: python3 scripts/checks/check_ip_map.py
