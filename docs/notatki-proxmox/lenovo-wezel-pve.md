@@ -31,6 +31,8 @@
 | CT 101 | Docker; Immich i Vaultwarden |
 | CT 102 | AdGuard; objęty `vzdump` |
 
+`vmbr0` używa fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad` (MAC `6c:1f:f7:d3:40:ad`); `nic0` nie istnieje jako urządzenie i nie jest portem bridge. Ostatnia kontrola po restarcie: link 2,5 Gb/s full duplex, driver `r8152`, link wykryty, RX/TX errors `0`; log poprzedniego rozruchu nie zawierał pasujących wpisów o zaniku linku lub resecie tego adaptera.
+
 CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`. Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
 
 ## Crucial i Immich

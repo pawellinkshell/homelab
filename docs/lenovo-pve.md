@@ -16,6 +16,8 @@
 | Sieć | Przejściówka USB 2,5 GbE UGREEN wpięta w port 10G routera ASUS RT-AX89X |
 | Bateria | Ładowanie ograniczone do 60% (laptop pracuje stale na zasilaczu) |
 
+Konfiguracja `vmbr0` korzysta z fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad`; wpis `iface nic0 inet manual` jest nieaktywny, bo urządzenie `nic0` nie istnieje. Przy kontroli po restarcie adapter negocjował 2500 Mb/s full duplex (`r8152`, firmware `rtl8156b-2 v3 10/20/23`, link wykryty). Liczniki RX/TX nie wykazywały błędów; zanotowane dropy RX/TX były bieżącymi licznikami po restarcie, nie dowodem przyczyny incydentu.
+
 Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
 
 ## Dostęp i bezpieczeństwo hosta

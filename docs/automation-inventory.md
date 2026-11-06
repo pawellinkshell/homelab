@@ -194,7 +194,7 @@ journalctl -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-page
 journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-pager
 ```
 
-Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. W udostępnionym wycinku widać wyłącznie wyłączanie portów veth VM/CT na `vmbr0` w trakcie ręcznego zamykania hosta — nie jest to fizyczny uplink. Interfejs uplink Lenovo to `enx6c1ff7d340ad`; jego stan bieżący sprawdź przez `ip -s link show dev enx6c1ff7d340ad` i `ethtool enx6c1ff7d340ad`. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
+Szukaj OOM, watchdog/hung task, błędów I/O/USB, utraty linku sieciowego, temperatur/MCE i błędów jądra. W udostępnionym wycinku widać wyłącznie wyłączanie portów veth VM/CT na `vmbr0` w trakcie ręcznego zamykania hosta — nie jest to fizyczny uplink. Interfejs uplink Lenovo to `enx6c1ff7d340ad`; `nic0` nie istnieje. Podczas kontroli po restarcie uplink był aktywny z prędkością 2500 Mb/s, full duplex, `Link detected: yes`, sterownikiem `r8152` i firmware `rtl8156b-2 v3 10/20/23`. Liczniki pokazywały 0 błędów RX/TX, 1518 dropped RX i 2 dropped TX; są to liczniki bieżącego rozruchu i same nie wskazują na przyczynę wcześniejszej awarii. WoL adaptera raportował `Wake-on: g`. W zachowanym wycinku poprzedniego rozruchu nie znaleziono wpisów dotyczących tego adaptera, `r8152`, USB ani zmian stanu linku. Jeśli `-b -1` nie jest dostępny, poprzedni rozruch nie został zachowany i nie da się wiarygodnie ustalić pierwotnej przyczyny z obecnych logów.
 
 ## Zasady IaC
 
