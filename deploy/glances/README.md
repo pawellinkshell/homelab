@@ -1,0 +1,30 @@
+# Glances na hostach PVE
+
+Glances udostępnia Homepage temperaturę CPU i zajętość systemów plików hosta. Proxmox nie podaje temperatur w swoim API.
+
+| Host | Adres API | Usługa |
+|---|---|---|
+| Lenovo `pve` | `http://192.168.51.10:61208/api/4/` | `glances-api@192.168.51.10` |
+| ASUS `pbs` | `http://192.168.51.14:61208/api/4/` | `glances-api@192.168.51.14` |
+
+Zakres jest celowo wąski:
+
+- tylko REST API (`--disable-webui`),
+- tylko wtyczki `sensors` i `fs`, więc API nie pokazuje listy procesów ani ich argumentów,
+- logowanie Basic auth: użytkownik `glances` i hasło z pliku `/root/.config/glances/glances.pwd`,
+- bez sprawdzania aktualizacji w PyPI.
+
+## Instalacja (root na hoście)
+
+Przykład dla Lenovo. Na ASUS-ie podstaw adres `192.168.51.14`.
+
+```bash
+apt update && apt install -y --no-install-recommends glances python3-uvicorn
+systemctl disable --now glances.service   # domyślna usługa pakietu (tryb XML-RPC), niepotrzebna
+glances -w --disable-webui --password     # ustaw hasło, zapisz (Yes), poczekaj na start, Ctrl+C
+cp glances-api@.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now glances-api@192.168.51.10
+curl -s -u glances http://192.168.51.10:61208/api/4/sensors | head -c 300
+```
+
+Hasło Homepage czyta z `HOMEPAGE_VAR_GLANCES_PASSWORD` w `/opt/homepage/.env`. Używaj tylko liter i cyfr: `$` w pliku `.env` interpretuje Docker Compose.

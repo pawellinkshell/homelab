@@ -1,0 +1,21 @@
+# Glances: tylko REST API (bez interfejsu WWW) dla Homepage.
+# Instancja = adres IP hosta, np. glances-api@192.168.51.10.service
+# Hasło (użytkownik "glances") w /root/.config/glances/glances.pwd,
+# ustawiane raz: glances -w --disable-webui --password  (zapisz: Yes, potem Ctrl+C).
+[Unit]
+Description=Glances REST API na %i:61208 (Homepage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/glances -w --disable-webui --password -B %i -p 61208 \
+    --disable-plugin all --enable-plugin sensors,fs \
+    --disable-check-update --disable-autodiscover
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -12,11 +12,13 @@
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
-        description: Host kopii · pbs · 192.168.51.14
-    - PBS · WD12:
-        icon: proxmox.png
-        href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12
+        description: Host kopii · pbs · 192.168.51.14 · włączany nocą do backupu
+        widget:
+          type: proxmox
+          url: https://192.168.51.14:8006
+          username: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_ID}}"
+          password: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_SECRET}}"
+          node: pbs
 
 - Aplikacje:
     - Immich:
@@ -51,3 +53,39 @@
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
+
+- Kopie zapasowe:
+    - PBS · WD12:
+        icon: proxmox.png
+        href: https://192.168.51.14:8007
+        description: Proxmox Backup Server · datastore wd12 · włączany nocą
+        widget:
+          type: proxmoxbackupserver
+          url: https://192.168.51.14:8007
+          username: "{{HOMEPAGE_VAR_PBS_TOKEN_ID}}"
+          password: "{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
+          datastore: wd12
+    - Ostatni vzdump:
+        icon: mdi-backup-restore
+        href: https://pve.home:8006/#v1:0:=node%2Fpve
+        description: Nocne zadanie 02:00 · Lenovo → PBS wd12
+        widget:
+          type: customapi
+          url: https://192.168.51.10:8006/api2/json/nodes/pve/tasks?typefilter=vzdump&limit=1
+          headers:
+            Authorization: "PVEAPIToken={{HOMEPAGE_VAR_PVE_TOKEN_ID}}={{HOMEPAGE_VAR_PVE_TOKEN_SECRET}}"
+          refreshInterval: 300000
+          mappings:
+            - field: data.0.status
+              label: Wynik
+              remap:
+                - value: OK
+                  to: OK ✓
+            - field: data.0.starttime
+              label: Start
+              scale: 1000
+              format: relativeDate
+            - field: data.0.endtime
+              label: Koniec
+              scale: 1000
+              format: relativeDate
