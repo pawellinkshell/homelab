@@ -158,3 +158,21 @@
               label: Koniec
               scale: 1000
               format: relativeDate
+
+- Usługi zewnętrzne:
+    - GitHub — repo homelab:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab
+        description: Dokumentacja i konfiguracja homelabu · zmiany tylko przez PR
+    - GitHub — pull requesty:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab/pulls
+        description: Otwarte PR-y i wyniki automatycznych sprawdzeń
+    - Tailscale — konsola:
+        icon: tailscale.png
+        href: https://login.tailscale.com/admin/machines
+        description: Urządzenia w tailnecie, trasa 192.168.51.0/24 przez pve, ustawienia DNS
+    - Tailscale — połącz się:
+        icon: tailscale.png
+        href: https://tailscale.com/download
+        description: Klient do wejścia do labu spoza domu (iPhone, laptop)

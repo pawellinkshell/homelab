@@ -18,3 +18,6 @@ layout:
   Kopie zapasowe:
     style: row
     columns: 3
+  Usługi zewnętrzne:
+    style: row
+    columns: 4

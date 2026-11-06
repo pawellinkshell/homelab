@@ -37,6 +37,7 @@ Panel: <http://192.168.51.12:3000>.
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
+| Usługi zewnętrzne | GitHub, Tailscale | — (same linki) | repo i PR-y na GitHubie; konsola Tailscale i pobranie klienta |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
