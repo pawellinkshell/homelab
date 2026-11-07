@@ -4,10 +4,14 @@
 - każdy plik config/*.yaml ma poprawną składnię YAML,
 - każda zmienna {{HOMEPAGE_VAR_*}} użyta w konfiguracji jest opisana w .env.example
   (sekrety są tylko w /opt/homepage/.env, a .env.example mówi, czego tam potrzeba),
-- .env.example nie zawiera wartości sekretów (pola *_SECRET i *_PASSWORD muszą być puste).
+- .env.example nie zawiera wartości sekretów (pola *_SECRET i *_PASSWORD muszą być puste),
+- spójność kafelków CT: każdy CT z LXC_TILES (hoststats/hoststats.py, odczyt przez ast, bez importu)
+  ma w services.yaml kafelek „System CT NNN (…)”, każdy taki kafelek ma wpis w LXC_TILES,
+- każdy proxmoxVMID w services.yaml ma też proxmoxNode.
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
 """
+import ast
 import glob
 import re
 import sys
@@ -15,7 +19,55 @@ import sys
 import yaml
 
 BASE = "deploy/homepage"
+CT_TILE_RE = re.compile(r"^System CT (\d+) \(.+\)$")
 VAR_RE = re.compile(r"\{\{\s*(HOMEPAGE_VAR_[A-Z0-9_]+)\s*\}\}")
+
+
+def lxc_tiles():
+    """Zwraca numery CT z LXC_TILES w hoststats.py (bez importu modułu)."""
+    path = f"{BASE}/hoststats/hoststats.py"
+    for node in ast.parse(open(path, encoding="utf-8").read()).body:
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "LXC_TILES" for t in node.targets):
+            return {str(v) for v in ast.literal_eval(node.value).values()}
+    return None
+
+
+def walk(node):
+    """Przechodzi po całym drzewie wczytanego YAML-a (słowniki i listy)."""
+    yield node
+    if isinstance(node, dict):
+        for v in node.values():
+            yield from walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from walk(v)
+
+
+def check_tiles(errors):
+    path = f"{BASE}/config/services.yaml"
+    try:
+        data = yaml.safe_load(open(path, encoding="utf-8").read())
+    except (OSError, yaml.YAMLError):
+        return  # błąd składni jest zgłaszany osobno
+    cts = lxc_tiles()
+    if cts is None:
+        errors.append(f"{BASE}/hoststats/hoststats.py: nie znaleziono LXC_TILES")
+        return
+    tiles = set()
+    for node in walk(data):
+        if not isinstance(node, dict):
+            continue
+        for name in node:
+            m = CT_TILE_RE.match(str(name))
+            if m:
+                tiles.add(m.group(1))
+        if "proxmoxVMID" in node and "proxmoxNode" not in node:
+            errors.append(f"{path}: proxmoxVMID {node['proxmoxVMID']} nie ma proxmoxNode")
+    for ct in sorted(cts - tiles):
+        errors.append(f"{path}: brak kafelka „System CT {ct} (…)” dla CT {ct} z LXC_TILES")
+    for ct in sorted(tiles - cts):
+        errors.append(f"{path}: kafelek „System CT {ct}” nie ma wpisu w LXC_TILES ({BASE}/hoststats/hoststats.py)")
 
 
 def main():
@@ -44,12 +96,14 @@ def main():
         if var not in declared:
             errors.append(f"{where}: {var} nie jest opisana w {BASE}/.env.example")
 
+    check_tiles(errors)
+
     if errors:
         print("Homepage — błędy:")
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, kafelki CT zgodne z LXC_TILES.")
 
 
 if __name__ == "__main__":
