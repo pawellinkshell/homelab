@@ -105,10 +105,18 @@ pveum user add cezar-agent@pve --comment "CT 104 Cezar: pve-diag, HOM-54"
 pveum acl modify / --users cezar-agent@pve --roles PVEAuditor
 pveum user token add cezar-agent@pve diag --privsep 1 --comment "pve-diag, tylko odczyt"
 pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
-pct push 104 /ścieżka/do/homelab/deploy/cezar/pve-diag /usr/local/bin/pve-diag --perms 755
 ```
 
-`token add` wypisuje sekret (`value`) tylko raz. Potem `pct enter 104` i `su - dev`; sekret wklej w `read`, nie w linię polecenia:
+`token add` wypisuje sekret (`value`) tylko raz. Potem `pct enter 104` i jako root zainstaluj skrypt z repo `dev`:
+
+```bash
+su - dev -c 'git -C ~/homelab pull'
+install -m 755 /home/dev/homelab/deploy/cezar/pve-diag /usr/local/bin/pve-diag
+systemctl restart cezar    # wczytuje nowy workflow pve-diagnoza
+su - dev
+```
+
+Jako `dev` wklej sekret w `read`, nie w linię polecenia:
 
 ```bash
 mkdir -p -m 700 ~/.config/homelab
@@ -117,9 +125,9 @@ chmod 600 ~/.config/homelab/pve-token
 pve-diag backups
 ```
 
-Aktualizacja skryptu: ponowny `pct push` po zmianie w repo. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
+Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
 
-W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` ([`.ai/cezar/workflows/pve-diagnoza.yaml`](../../.ai/cezar/workflows/pve-diagnoza.yaml)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR. Po dodaniu workflow zrób `systemctl restart cezar`.
+W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` ([`.ai/cezar/workflows/pve-diagnoza.yaml`](../../.ai/cezar/workflows/pve-diagnoza.yaml)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
 
 ## Dostęp do panelu
 
