@@ -92,6 +92,34 @@ Uprawnienia agenta są celowo wąskie:
 
 Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove claude-agent@pve ro` na `pve`; usuń klucz z `/home/claude/.ssh/authorized_keys` w CT 101. Dostęp do hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve`; całkowicie — `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys` na każdym hoście.
 
+### Cezar (CT 104) { #cezar-ct-104 }
+
+Panel zadań dla agentów programistycznych ([Cezar](https://github.com/open-mercato/cezar)): zadanie z Lineara → osobny git worktree → agent → testy → diff → draft PR. Projekt [Lokalne AI i agenci](https://linear.app/pawel-linkshell-homelab/project/lokalne-ai-i-agenci-5ef8844ad16b), wdrożenie [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52).
+
+Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktree i nie pytają o zgodę na polecenia. Granicą bezpieczeństwa jest ten kontener.
+
+| Pole | Wartość |
+|---|---|
+| Kontener | CT 104 `cezar`, Debian 13, unprivileged, `nesting=1`, `onboot=1` |
+| Zasoby | 4 rdzenie, 8 GB RAM (+1 GB swap), 32 GB na `local-lvm`; usługa ma `MemoryMax=6G` |
+| Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
+| Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
+| Agenci | Claude Code i OpenCode w `~/.npm-global/bin` użytkownika `dev` |
+| Backup | Nocny `vzdump` (`all=1`, tryb snapshot) obejmuje cały CT 104: repo, worktree, stan Cezara (`~dev/.cezar`) i logowania. Brak bind mountów |
+| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30). Narzędzia npm (cezar-run, Claude Code, OpenCode): `cezar-npm-update.timer` codziennie ok. 05:45, `npm update -g`, restart `cezar` tylko przy zmianie wersji (przerywa trwające zadania) |
+
+Cezar **nie ma logowania**. Panelu nie wystawiamy w LAN; dostęp przez tunel SSH (opis w `deploy/cezar`).
+
+Uprawnienia:
+
+| Dostęp | Zakres | Gdzie leży poświadczenie |
+|---|---|---|
+| GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Metadata (odczyt); bez Workflows. Osobny od PAT-a CT 103 | `~dev/.config/gh/hosts.yml` w CT 104 |
+| SSH do hostów i CT 101 | **Brak.** Działania na hostach idą przez CT 103 i claude-gate | — |
+| Docker | Brak | — |
+
+Odebranie dostępu: unieważnij PAT na GitHubie; `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
+
 ### Home Assistant (VM 100)
 
 Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear.
@@ -156,7 +184,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
 
-Kontenery CT 101, 102 i 103 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
+Kontenery CT 101, 102, 103 i 104 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
 
 ### Kolejność codziennych zadań
 

@@ -1,6 +1,6 @@
 # unattended-upgrades — poprawki bezpieczeństwa w kontenerach LXC
 
-Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`) i CT 103 (`claude`).
+Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) i CT 104 (`cezar`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)).
 
 ## Zasady
 
@@ -29,7 +29,7 @@ Z CT 103, przy włączonym dostępie do `pve` w claude-gate:
 cd deploy/unattended-upgrades
 tar -cf - install.sh 20auto-upgrades 52homelab-unattended-upgrades apt-daily*.timer.conf | ssh pve 'set -e
   rm -rf /tmp/uu && mkdir /tmp/uu && tar -C /tmp/uu -xf -
-  sudo /tmp/uu/install.sh 101 102 103; rm -rf /tmp/uu'
+  sudo /tmp/uu/install.sh 101 102 103 104; rm -rf /tmp/uu'
 ```
 
 Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źródeł (`apt-config dump`).

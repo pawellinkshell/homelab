@@ -92,7 +92,7 @@ title: Panel homelabu
 | Kiedy | Co się dzieje | Gdzie sprawdzić wynik |
 |---|---|---|
 | 01:55 | Lenovo wysyła WoL do ASUS-a i czeka na PBS | [Timer i log WoL](automation-inventory.md#wybudzanie-asus-a) |
-| 02:00 | PVE wykonuje `vzdump` wszystkich VM/CT (`all=1`: VM 100, CT 101–103) do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
+| 02:00 | PVE wykonuje `vzdump` wszystkich VM/CT (`all=1`: VM 100, CT 101–104) do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
 | Po zakończeniu `vzdump` | Hook na Lenovo uruchamia backup biblioteki Immicha jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
 | Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](automation-inventory.md#backup-immicha) |
 

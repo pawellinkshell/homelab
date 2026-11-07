@@ -1,0 +1,10 @@
+[Unit]
+Description=Codziennie 05:45 — aktualizacja narzędzi npm w CT 104
+
+[Timer]
+OnCalendar=*-*-* 05:45
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
