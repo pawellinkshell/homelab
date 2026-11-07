@@ -10,6 +10,7 @@ Skrypt dla sekcji „Aktualizacje” na Homepage ([HOM-42](https://linear.app/pa
 | Wersje `pve-manager` i `proxmox-backup-server` | `dpkg-query` | oba |
 | Czy działa najnowsze zainstalowane jądro | `uname -r` i porównanie z `/boot/vmlinuz-*` | oba |
 | Pakiety w uruchomionych kontenerach LXC | `pct exec … apt list --upgradable`; listy apt odświeżane jak wyżej | `pve` |
+| Ostatni przebieg `unattended-upgrades` w kontenerach i `/run/reboot-required` ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)) | `pct exec … tail /var/log/unattended-upgrades/unattended-upgrades.log` | `pve` |
 | Wersja AdGuard Home | `pct exec 102 -- /opt/AdGuardHome/AdGuardHome --version` | `pve` |
 | Wersja Home Assistant OS | `qm agent 100 get-osinfo` (qemu-guest-agent) | `pve` |
 

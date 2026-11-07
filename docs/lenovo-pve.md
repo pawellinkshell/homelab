@@ -156,6 +156,8 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
 
+Kontenery CT 101, 102 i 103 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
+
 ### Kolejność codziennych zadań
 
 ```mermaid

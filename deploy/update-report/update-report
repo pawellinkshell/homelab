@@ -7,6 +7,7 @@ Zbiera:
     odświeżane, gdy są starsze niż 12 h — tylko listy, nic nie instaluje),
   - czy działa najnowsze zainstalowane jądro (potrzebny restart),
   - na pve dodatkowo: pakiety systemowe w uruchomionych kontenerach LXC, wersję
+    ostatni przebieg unattended-upgrades w kontenerach (HOM-43),
     AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent).
 Wynik wysyła (POST JSON) do hoststats w CT 101: http://192.168.51.12:8080/api/report/<host>.
 """
@@ -77,6 +78,49 @@ def versions():
     return out
 
 
+UU_LOG = "/var/log/unattended-upgrades/unattended-upgrades.log"
+
+
+def parse_uu_log(txt):
+    """Ostatni przebieg unattended-upgrades z końcówki logu (HOM-43)."""
+    lines = txt.splitlines()
+    start = max((i for i, l in enumerate(lines) if "Starting unattended upgrades script" in l), default=None)
+    if start is None:
+        return None
+    run_lines = lines[start:]
+    try:
+        ts = time.mktime(time.strptime(run_lines[0][:19], "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        ts = None
+    upgraded, result = [], "running"
+    for l in run_lines:
+        if "Packages that will be upgraded:" in l:
+            upgraded = l.split("Packages that will be upgraded:", 1)[1].split()
+        if "No packages found that can be upgraded" in l:
+            result = "nothing"
+        elif "All upgrades installed" in l:
+            result = "ok"
+        elif " ERROR " in l and result != "ok":
+            result = "error"
+    return {"ts": ts, "result": result, "upgraded": upgraded[:40], "n_upgraded": len(upgraded)}
+
+
+def unattended(vmid):
+    rc, inst = run(["pct", "exec", vmid, "--", "sh", "-c",
+                    "dpkg-query -W -f '${Status}' unattended-upgrades 2>/dev/null; echo;"
+                    " apt-config dump | grep -c 'Periodic::Unattended-Upgrade \"1\"';"
+                    " test -e /run/reboot-required && echo reboot || echo noreboot"])
+    parts = inst.splitlines() if rc == 0 else []
+    installed = bool(parts) and "install ok installed" in parts[0]
+    enabled = len(parts) > 1 and parts[1].strip() not in ("", "0")
+    out = {"installed": installed, "enabled": installed and enabled,
+           "reboot_required": len(parts) > 2 and parts[2].strip() == "reboot"}
+    if installed:
+        rc, log = run(["pct", "exec", vmid, "--", "sh", "-c", f"tail -n 200 {UU_LOG} 2>/dev/null"])
+        out["last"] = parse_uu_log(log) if rc == 0 else None
+    return out
+
+
 def lxc_guests():
     out = {}
     rc, txt = run(["pct", "list"])
@@ -103,7 +147,7 @@ def lxc_guests():
         security = sum(1 for l in up.splitlines() if "-security" in l) if rc == 0 else 0
         rc_os, osr = run(["pct", "exec", vmid, "--", "sh", "-c", ". /etc/os-release; echo $PRETTY_NAME"])
         out[vmid] = {"name": name, "count": len(pkgs), "security": security, "packages": pkgs[:40],
-                     "os": osr if rc_os == 0 else None}
+                     "os": osr if rc_os == 0 else None, "unattended": unattended(vmid)}
     return out
 
 

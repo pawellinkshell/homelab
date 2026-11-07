@@ -79,6 +79,7 @@ Lenovo L480 — PVE pve
 | `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usługę uruchamia hook `vzdump` |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
 | `/usr/local/sbin/update-report`, `/etc/systemd/system/update-report.timer` | Raport oczekujących aktualizacji (host, LXC, AdGuard, HA OS) do Homepage, co godzinę; niczego nie instaluje (HOM-42) |
+| CT 101, 102, 103: `unattended-upgrades` | Poprawki bezpieczeństwa Debiana codziennie ok. 05:30, tylko repozytorium security, bez restartu (HOM-43) |
 
 ### Kolejność
 

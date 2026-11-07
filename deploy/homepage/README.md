@@ -70,7 +70,7 @@ Sekcja „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/i
 
 | Źródło | Kafelki | Jak |
 |---|---|---|
-| Raporty [`update-report`](../update-report/README.md) z hostów | Lenovo PVE, ASUS PVE/PBS, systemy CT 101/102/103, AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/` |
+| Raporty [`update-report`](../update-report/README.md) z hostów | Lenovo PVE, ASUS PVE/PBS, systemy CT 101/102/103, AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Kafelki CT mają też pole „Auto-poprawki” z ostatnim przebiegiem [`unattended-upgrades`](../unattended-upgrades/README.md) |
 | What's Up Docker (WUD) | Immich, Immich Power Tools, Vaultwarden, Homepage | Kontener `wud` w tym stosie co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://wud:3000/api/containers` |
 | GitHub (wydania) | AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
@@ -79,6 +79,7 @@ Sekcja „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/i
 | ✅ | Brak aktualizacji |
 | 🟠 | Jest nowsza wersja albo pakiety do aktualizacji (z liczbą poprawek bezpieczeństwa) |
 | 🔄 restart | Zainstalowano nowsze jądro, host działa na starym |
+| 🔄 restart kontenera zalecany | W kontenerze LXC jest `/run/reboot-required` po poprawce z `unattended-upgrades` |
 | ⚠️ stary raport | Raport z `pve` ma ponad 3 h. Dla ASUS-a nie ostrzegamy, bo jest włączany tylko nocą |
 | „ustala Immich” | Obraz Postgresa Immicha: wersję wyznacza Immich, więc nie liczymy go jako aktualizacji (WUD proponuje nowszego Postgresa) |
 

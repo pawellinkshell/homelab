@@ -1,0 +1,55 @@
+# unattended-upgrades — poprawki bezpieczeństwa w kontenerach LXC
+
+Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`) i CT 103 (`claude`).
+
+## Zasady
+
+- **Tylko repozytorium security Debiana** (`${distro_codename}-security`). Wydania punktowe (`trixie`, `trixie-updates`) i repozytoria zewnętrzne, np. Dockera, się nie aktualizują. Te zmiany idą przez kafelki „Aktualizacje” i robi je człowiek.
+- **Bez restartu.** `Automatic-Reboot "false"`. Gdy pakiet zażąda restartu (`/run/reboot-required`), kafelek pokaże „🔄 restart kontenera zalecany”.
+- **Bez usuwania pakietów.** Wyłączone `Remove-Unused-Dependencies` i podobne opcje.
+- **Poza oknem backupu** (01:55–05:00). Listy apt odświeżają się o 05:15 (+ do 10 min), a poprawki instalują się o 05:30 (+ do 15 min). `Persistent=false`, więc po starcie kontenera przebieg nie jest nadrabiany. Inaczej mógłby trafić w okno backupu.
+
+## Pliki
+
+| Plik w repo | W kontenerze |
+|---|---|
+| `20auto-upgrades` | `/etc/apt/apt.conf.d/20auto-upgrades`: włącza codzienne odświeżanie list i unattended-upgrades |
+| `52homelab-unattended-upgrades` | `/etc/apt/apt.conf.d/52homelab-unattended-upgrades`: czyści listę źródeł z `50unattended-upgrades` (`#clear`) i zostawia tylko security |
+| `apt-daily.timer.conf` | `/etc/systemd/system/apt-daily.timer.d/homelab.conf` |
+| `apt-daily-upgrade.timer.conf` | `/etc/systemd/system/apt-daily-upgrade.timer.d/homelab.conf` |
+| `install.sh` | Uruchamiany na `pve`: instaluje pakiet i wgrywa pliki przez `pct exec` / `pct push` |
+
+Debianowego `50unattended-upgrades` nie zmieniamy. Nasz plik ma wyższy numer, więc nadpisuje jego ustawienia.
+
+## Instalacja / aktualizacja
+
+Z CT 103, przy włączonym dostępie do `pve` w claude-gate:
+
+```bash
+cd deploy/unattended-upgrades
+tar -cf - install.sh 20auto-upgrades 52homelab-unattended-upgrades apt-daily*.timer.conf | ssh pve 'set -e
+  rm -rf /tmp/uu && mkdir /tmp/uu && tar -C /tmp/uu -xf -
+  sudo /tmp/uu/install.sh 101 102 103; rm -rf /tmp/uu'
+```
+
+Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źródeł (`apt-config dump`).
+
+## Sprawdzenie
+
+- Kafelki „System CT 101/102/103” w sekcji Aktualizacje, pole **Auto-poprawki**: data ostatniego przebiegu i zainstalowane pakiety. Dane zbiera [`update-report`](../update-report/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- Ręcznie: `pct exec 101 -- tail -n 20 /var/log/unattended-upgrades/unattended-upgrades.log`
+- Podgląd bez instalacji: `pct exec 101 -- unattended-upgrade --dry-run -v`. Uwaga: dry-run też zapisuje się w logu i do następnego przebiegu kafelek pokaże „w toku”.
+
+| Pole „Auto-poprawki” | Znaczenie |
+|---|---|
+| ✅ `<czas>` · nic do zainstalowania / zainstalowano … | Ostatni przebieg zakończony |
+| ⏳ jeszcze nie działało | Zainstalowane, przebieg o 05:30 jeszcze nie nastąpił |
+| ⚠️ błąd | W logu przebiegu jest `ERROR` |
+| ⚠️ dawno nie działało | Ostatni przebieg ma ponad 36 h |
+| ⚪ nie zainstalowane | Brak pakietu `unattended-upgrades` w kontenerze |
+
+## Wycofanie
+
+W kontenerze: `rm /etc/apt/apt.conf.d/20auto-upgrades /etc/apt/apt.conf.d/52homelab-unattended-upgrades`. Bez `20auto-upgrades` przebieg nic nie robi. Pakiet można też usunąć: `apt-get purge unattended-upgrades`.
+
+CT 102 i CT 103 można przywrócić z migawki. CT 101 nie obsługuje migawek (bind mount), ale poprawki security Debiana nie dotykają Dockera ani stosów compose.

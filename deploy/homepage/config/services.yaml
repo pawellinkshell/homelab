@@ -243,6 +243,8 @@
               label: System
             - field: pakiety
               label: Pakiety
+            - field: auto
+              label: Auto-poprawki
             - field: sprawdzono
               label: Sprawdzono
     - System CT 102 (adguard):
@@ -260,6 +262,8 @@
               label: System
             - field: pakiety
               label: Pakiety
+            - field: auto
+              label: Auto-poprawki
             - field: sprawdzono
               label: Sprawdzono
     - System CT 103 (claude):
@@ -277,6 +281,8 @@
               label: System
             - field: pakiety
               label: Pakiety
+            - field: auto
+              label: Auto-poprawki
             - field: sprawdzono
               label: Sprawdzono
     - Immich:
