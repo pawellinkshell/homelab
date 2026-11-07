@@ -469,3 +469,7 @@
         icon: tailscale.png
         href: https://tailscale.com/download
         description: Klient do wejścia do labu spoza domu (iPhone, laptop)
+    - OpenRouter — klucze:
+        icon: si-openrouter
+        href: https://openrouter.ai/settings/keys
+        description: Dostęp do Jev dla agentów · klucze z limitem wydatków i datą wygaśnięcia · zużycie w Activity
