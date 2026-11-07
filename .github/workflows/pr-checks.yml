@@ -25,9 +25,13 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           fail=0
-          if ! printf '%s\n' "$PR_BODY" | grep -Eiq '(closes|fixes|resolves)[[:space:]]+HOM-[0-9]+'; then
+          # PR-y Renovate nie mają zadania w Linear (HOM-46). Sprawdzenie WIP obowiązuje dalej.
+          if [ "$PR_AUTHOR" = "renovate[bot]" ]; then
+            echo "PR Renovate — bez wymogu 'Closes HOM-xx'."
+          elif ! printf '%s\n' "$PR_BODY" | grep -Eiq '(closes|fixes|resolves)[[:space:]]+HOM-[0-9]+'; then
             echo "::error::Opis PR nie zawiera 'Closes HOM-xx'. Każda zmiana w repo musi zamykać zadanie w Linear."
             fail=1
           fi
