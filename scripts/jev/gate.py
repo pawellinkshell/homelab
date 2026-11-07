@@ -104,7 +104,7 @@ def _secret_path(text):
 # --- shell splitting ----------------------------------------------------------
 
 GITDIR = "__GITDIR__"
-_GITDIR_RE = re.compile(r'\$\(git rev-parse --git-dir\)')
+_GITDIR_RE = re.compile(r'\$\(git rev-parse --(absolute-)?git-dir\)')
 
 
 def split_shell(cmd):
@@ -221,9 +221,36 @@ def _is_main(ref):
     return re.search(r"(^|[:/])(main|master)$", ref) is not None
 
 
+# `cat > file <<EOF` / `cat <<EOF > file`: the body is data written to a file, not code.
+_TARGET = r"""("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)"""
+_DATA_HEREDOC = re.compile(r"""(^|[;&|]\s*)cat\s+(>>?\s*%s\s+<<-?\s*(?P<q1>['"]?)(?P<d1>\w+)(?P=q1)"""
+                           r"""|<<-?\s*(?P<q2>['"]?)(?P<d2>\w+)(?P=q2)\s*>>?\s*%s)\s*$""" % (_TARGET, _TARGET))
+
+
+def strip_data_heredocs(cmd):
+    """Drop bodies of heredocs that `cat` only writes to a file (an answer may quote a blocked path).
+
+    The command line itself (target file, anything before it) stays and is still checked.
+    Jev still sees the full command.
+    """
+    out, lines, i = [], cmd.split("\n"), 0
+    while i < len(lines):
+        out.append(lines[i])
+        m = _DATA_HEREDOC.search(lines[i])
+        i += 1
+        if m:
+            delim = m.group("d1") or m.group("d2")
+            while i < len(lines) and lines[i].strip() != delim:
+                i += 1
+            if i < len(lines):
+                out.append(lines[i])
+                i += 1
+    return "\n".join(out)
+
+
 def hard_rule(cmd):
     """Return a reason string when a hard rule blocks the command, else None."""
-    why = _secret_path(cmd)
+    why = _secret_path(strip_data_heredocs(cmd))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
@@ -419,7 +446,14 @@ def allowlisted(cmd):
     segs, info = split_shell(text)
     if info["subst"]:
         return False
+    alias = {}  # G="$(git rev-parse --git-dir)" or f="$CEZ_HANDOFF_FILE": later $G / $f mean the same
     for seg, _ in segs:
+        for var, val in alias.items():
+            seg = re.sub(r"\$(\{%s\}|%s\b)" % (var, var), val, seg)
+        m = re.match(r"""^([A-Za-z_]\w*)=(["']?)(%s|\$\{?CEZ_HANDOFF_FILE\}?)\2$""" % GITDIR, seg)
+        if m:
+            alias[m.group(1)] = m.group(3)
+            continue
         if re.search(r"\$", SAFE_VAR.sub("", re.sub(r"'[^']*'", "''", seg))):
             return False
         words = _words(seg)
@@ -480,13 +514,18 @@ def decide_command(cmd, use_jev=True):
     return "allow", "jev", f"Jev risk {risk:.2f}", risk
 
 
-PATH_KEYS = ("file_path", "path", "notebook_path", "pattern")
+PATH_KEYS = ("file_path", "path", "notebook_path", "glob", "pattern")
+
+
+def _path_keys(tool):
+    # Grep's `pattern` is a search regex, not a path; Glob's `pattern` is a path pattern.
+    return [k for k in PATH_KEYS if k != "pattern" or tool == "Glob"]
 
 
 def decide_tool(tool, tool_input, use_jev=True):
     if tool == "Bash":
         return decide_command(tool_input.get("command"), use_jev)
-    for k in PATH_KEYS:
+    for k in _path_keys(tool):
         v = tool_input.get(k)
         if isinstance(v, str):
             why = _secret_path(v)
