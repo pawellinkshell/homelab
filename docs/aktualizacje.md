@@ -7,7 +7,7 @@
 | Warstwa | Sposób | Automatyzacja |
 |---|---|---|
 | Poprawki bezpieczeństwa Debiana w kontenerach LXC (CT 101, 102, 103) | `unattended-upgrades`, tylko repozytorium security — [faza 3](#faza-3-unattended-upgrades-w-kontenerach-lxc) | W pełni automatycznie, w nocy |
-| Obrazy Docker w CT 101 | Renovate otwiera PR z nową wersją; właściciel merguje; agent wdraża po migawce — faza 4 | Na start bez samodzielnego merge'a |
+| Obrazy Docker w CT 101 | Renovate otwiera PR z nową wersją; właściciel merguje; agent wdraża po zabezpieczeniu — [faza 4](#faza-4-renovate-i-wdrazanie-obrazow) | Na start bez samodzielnego merge'a |
 | Hosty PVE i PBS (Lenovo, ASUS) | Raport oczekujących pakietów; aktualizacja w oknie serwisowym **sobota 10:00** — faza 5 | Tylko powiadomienie; agent wykonuje po włączeniu dostępu ([claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate)) |
 | Home Assistant OS (VM 100), AdGuard Home (CT 102) | Własne aktualizatory (HA robi kopię przed aktualizacją) | Ręcznie, z powiadomieniem na Homepage |
 | Claude Code (CT 103) | Aktualizuje się sam | Automatycznie |
@@ -106,3 +106,37 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 - Przed instalacją zrobiono migawki `pre-hom43` CT 102 i CT 103. CT 101 nie obsługuje migawek, ale pakiety Dockera (`docker-ce`, `containerd.io`) pochodzą z `download.docker.com`, więc poprawki security Debiana ich nie dotkną.
 - Kopie poprzednich plików mają sufiks `.bak-hom43`: `/usr/local/sbin/update-report` na `pve` oraz `hoststats.py` i `services.yaml` w `/opt/homepage` w CT 101.
 - Pierwszy przebieg odbędzie się 2026-11-08 ok. 05:30. Według odczytu z 7.11 zainstaluje 6 / 6 / 31 poprawek bezpieczeństwa w CT 101 / 102 / 103.
+
+## Faza 4: Renovate i wdrażanie obrazów
+
+[HOM-44](https://linear.app/pawel-linkshell-homelab/issue/HOM-44). Renovate (aplikacja GitHub) czyta obrazy z `deploy/*/docker-compose.yml` i otwiera PR z nową wersją. Konfiguracja: [`renovate.json`](https://github.com/pawellinkshell/homelab/blob/main/renovate.json).
+
+| Ustawienie | Wartość |
+|---|---|
+| Zakres | Tylko pliki compose w `deploy/` (menedżer `docker-compose`) |
+| Harmonogram | Sobota 06:00–09:59, przed oknem serwisowym o 10:00 |
+| Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
+| Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale) |
+| Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
+| Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
+| Python (hoststats) | Tylko wydania 3.13.x |
+| Merge | Zawsze właściciel. Bez automatycznego merge'a |
+| Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
+
+Sprawdzenia PR (mapa adresów, Homepage) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić.
+
+### Procedura wdrożenia (agent)
+
+Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). Nigdy w oknie backupu 01:55–05:00. `<stos>` to katalog w `deploy/` i `/opt/` w CT 101, `<pr>` to numer PR-a.
+
+1. **Przed zmianą** — przeczytać informacje o wydaniu z opisu PR-a (szczególnie Immich: „breaking changes”). Zapisać identyfikatory obrazów: `pct exec 101 -- docker compose -f /opt/<stos>/docker-compose.yml images`.
+2. **Zabezpieczenie** (CT 101 nie ma migawek):
+    - `cp /opt/<stos>/docker-compose.yml /opt/<stos>/docker-compose.yml.bak-pr<pr>`;
+    - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
+3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`.
+4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
+5. **Gdy coś nie działa** — przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
+6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).
+
+Wynik wdrożenia agent zapisuje komentarzem pod PR-em Renovate.
+
