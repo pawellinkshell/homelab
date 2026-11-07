@@ -149,7 +149,7 @@ Skutki i ograniczenia:
 
 ### Usługi tylko w tailnecie { #uslugi-tylko-w-tailnecie }
 
-Vaultwarden i Cezar nie mają adresu w LAN — otwierają się wyłącznie z urządzenia z **włączonym** Tailscale, także w domu.
+Vaultwarden nie ma adresu w LAN — otwiera się wyłącznie z urządzenia z **włączonym** Tailscale, także w domu. Cezar działa też w LAN pod `http://cezar.home` z hasłem ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)), więc ta sekcja go nie dotyczy.
 
 | Urządzenie | W domu (Wi-Fi) | Poza domem |
 |---|---|---|
@@ -160,11 +160,11 @@ Reguły On Demand nie zmieniamy na „Always” w domu: ruch do `192.168.51.0/24
 
 ### Wzorzec: nowa usługa przez Tailscale Serve
 
-Stosowany dla Cezara ([`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar)):
+Stosowany dla Cezara ([`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar)). Jeśli usługa ma działać także w LAN (jak Cezar od HOM-60), a nie ma własnego logowania, Serve kieruje na bramkę z hasłem (Caddy), nie bezpośrednio na usługę:
 
 1. Usługa słucha tylko na `127.0.0.1`. Tailscale w kontenerze w trybie `--tun=userspace-networking` (bez `/dev/net/tun`), `tailscale up --hostname=<nazwa>` — link logowania zatwierdza właściciel.
 2. `tailscale serve --bg --https=443 http://127.0.0.1:<port>`; `tailscale serve status` musi pokazać **(tailnet only)**. **Nigdy `tailscale funnel`.**
-3. Usługa bez własnego logowania: wyłącz funkcje dające powłokę w przeglądarce; dostęp = każde urządzenie w tailnecie.
+3. Usługa bez własnego logowania: wyłącz funkcje dające powłokę w przeglądarce. Bez bramki z hasłem dostęp ma każde urządzenie w tailnecie.
 4. Aktualizacje: repozytorium Tailscale (`origin=Tailscale`) w `unattended-upgrades` kontenera; potwierdź `unattended-upgrade --dry-run -d`.
 5. Kafelek Homepage z adresem `https://<nazwa>.tail5ef6d5.ts.net`; wiersz w tabeli usług i w tej sekcji.
 6. Backup: stan w `/var/lib/tailscale` musi być w `vzdump` (kontener) lub w wolumenie objętym kopią (Docker).
