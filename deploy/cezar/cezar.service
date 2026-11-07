@@ -8,6 +8,10 @@ User=dev
 WorkingDirectory=/home/dev/homelab
 Environment=PATH=/home/dev/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
 Environment=LANG=C.UTF-8
+# Tryb hostowany (HOM-58): panel jest dostępny przez Tailscale Serve, więc wyłączamy terminal
+# w przeglądarce i funkcje „lokalnej maszyny”. CEZ_TERMINAL=0 wyłącza terminal bezwarunkowo.
+Environment=CEZ_REMOTE=1
+Environment=CEZ_TERMINAL=0
 ExecStart=/home/dev/.npm-global/bin/cezar-run --no-open --port 4321 --repo /home/dev/homelab
 Restart=on-failure
 MemoryMax=6G

@@ -1,0 +1,3 @@
+// CT 104: unattended-upgrades instaluje też Tailscale z repozytorium pkgs.tailscale.com (HOM-58).
+// Plik: /etc/apt/apt.conf.d/53cezar-tailscale
+Unattended-Upgrade::Origins-Pattern:: "origin=Tailscale";
