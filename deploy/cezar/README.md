@@ -5,7 +5,6 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | Plik | Cel w CT 104 |
 |---|---|
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`) |
-| `opencode.json` | `~dev/.config/opencode/opencode.json` — OpenCode → Ollama na Zenbooku (`http://192.168.51.17:11434/v1`), domyślnie `qwen3.5-4b-32k`; `autoupdate: false`, bo aktualizuje `cezar-npm-update` |
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
@@ -34,7 +33,7 @@ Jako `dev` w CT 104:
 
 ```bash
 npm config set prefix ~/.npm-global
-npm install -g cezar-run @anthropic-ai/claude-code opencode-ai
+npm install -g cezar-run @anthropic-ai/claude-code
 ```
 
 Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
@@ -62,7 +61,17 @@ git -C ~/homelab config user.email "<adres>"
 claude    # potem /login
 ```
 
-OpenCode → Ollama nie wymaga logowania, ale Cezar pokazuje OpenCode jako „Not connected” i nie daje go wybrać, dopóki OpenCode nie ma zapisanego żadnego klucza. Jako `dev`: `~/.npm-global/bin/opencode auth login` → **Other** → provider id `ollama` → klucz `ollama` (zaślepka, Ollama go nie sprawdza). Potem w Cezarze Settings → Agents → OpenCode → **Check again**. Pełna ścieżka, bo `su - dev -c` nie ma `~/.npm-global/bin` w PATH. Przy zadaniu wybieraj tylko modele `ollama/…`. Pozycje `opencode/…-free` to darmowe modele w chmurze OpenCode Zen, które wysyłają kod i treść zadania na zewnątrz.
+## Wyniki pilota: tylko runner Claude
+
+Na Zenbooku (RTX 3070, 8 GB VRAM) testowaliśmy model lokalny: OpenCode + Ollama, `qwen3.5-4b-32k`, ok. 76 tok/s. Porównanie z Claude Code (Sonnet 5.5) na tych samych zadaniach, 2026-11-07:
+
+| Zadanie | Claude Code | OpenCode + `qwen3.5-4b-32k` |
+|---|---|---|
+| HOM-61: rozbudowa `check_homepage.py` (`homelab-pr`) | ✅ za 1. razem, ok. 4 min, $0.20 | ❌ 3 nieudane próby, zgadywał strukturę plików |
+| HOM-62: nowy `check_links.py` (`homelab-pr`) | ✅ za 1. razem, $0.15 | ⚠️ raz „done” bez zmian, raz kod z błędami |
+| HOM-65: czy nocny backup się udał (`pve-diagnoza`) | ✅ 24 s, $0.27, pełna odpowiedź i dodatkowe obserwacje | ❌ zatrzymał się po pierwszym kroku; po podpowiedzi przekłamał czas backupu (10 s zamiast 1 min 9 s) |
+
+Model 9B nie mieścił się w całości w VRAM i był ok. 5× wolniejszy. Mały model poprawnie wywołuje narzędzia, ale nie domyka rozumowania i przekłamuje liczby z wyników. Decyzja ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)): Ollama i OpenCode zostały usunięte, nie kupujemy serwera GPU ([HOM-57](https://linear.app/pawel-linkshell-homelab/issue/HOM-57)), a jedynym runnerem Cezara jest `claude`. Sprawdzenia w workflow zostają, bo zatrzymały błędne zmiany i pozorny sukces bez zmian.
 
 ## Zadania z Lineara i workflow `homelab-pr` (HOM-53)
 
@@ -82,7 +91,7 @@ Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) polec
 
 Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
 
-Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow `homelab-pr` i runnera (`claude` albo `opencode` → Ollama na Zenbooku) → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
+Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow (`homelab-pr` albo `pve-diagnoza`) i runnera `claude` → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 

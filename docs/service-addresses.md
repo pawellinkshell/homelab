@@ -44,7 +44,6 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP, zapasowy DNS; stan na kafelku Homepage (grupa „Sieć”) | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | Cezar (zadania agentów) | Lenovo PVE, CT 104 `cezar` | `192.168.51.16` | `80` (Caddy z hasłem → Cezar `127.0.0.1:4321`) | [http://cezar.home](http://cezar.home) · Tailscale [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) | Cezar nie ma logowania — basic auth w Caddy ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)); obie drogi wymagają hasła. Opis: [Lenovo PVE](lenovo-pve.md#cezar-ct-104) |
-| Ollama (serwer modeli) | Zenbook (Windows), `LAPTOP-2V7F9JBU` | `192.168.51.17` | `11434` | — (API, nie strona) | Bez logowania; zapora Windows wpuszcza tylko `.16` (Cezar) i `.12` (Homepage). Działa, gdy Zenbook jest włączony w domu. Opis: [Zenbook (Ollama)](zenbook-ollama.md) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
@@ -85,8 +84,7 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.14` | ASUS PVE `pbs` + PBS | `10:C3:7B:1B:FA:6A` | `pbs` | Włączany nocą do backupu (WoL) |
 | `.15` | CT 103 `claude` | `BC:24:11:57:72:A8` | `claude` | Agent Claude Code; adres statyczny w PVE i rezerwacja |
 | `.16` | CT 104 `cezar` | `BC:24:11:96:C5:98` | `cezar` | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)); adres statyczny w PVE i rezerwacja; panel `http://cezar.home` z hasłem ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)) |
-| `.17` | Zenbook Pro Duo (Ollama) | `64:BC:58:F8:8F:90` | `zenbook` | Laptop właściciela i serwer modeli ([HOM-51](https://linear.app/pawel-linkshell-homelab/issue/HOM-51)); Wi-Fi |
-| `.18`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.18` |
+| `.17`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.17` (do 2026-11-07 Zenbook z Ollamą, zwolniony w [HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68); przed użyciem sprawdź, czy rezerwacja Zenbooka zniknęła z routera) |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
 
 Źródło: lista rezerwacji routera i konfiguracja gości w PVE (2026-11-06). Adresy Tailscale (`100.x`) są osobną siecią; patrz [Dostęp zdalny](#dostęp-zdalny-tailscale).
@@ -111,7 +109,6 @@ Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` prze
 | `pbs.home` | `192.168.51.14` | ✅ (przez router) | ✅ |
 | `claude.home` | `192.168.51.15` | ✅ (przez router) | ✅ |
 | `cezar.home` | `192.168.51.16` | ✅ (przez router) | ✅ |
-| `zenbook.home` | `192.168.51.17` | ✅ (przez router) | ✅ |
 
 Zgodność sprawdzona zapytaniami do obu serwerów 2026-11-06. Nazwy `docker.home` i `homeassistant.home` już nie istnieją (rezerwacje `.11` i `.12` noszą na routerze nazwy `ha` i `immich`).
 

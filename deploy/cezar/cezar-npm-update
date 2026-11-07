@@ -1,5 +1,5 @@
 #!/bin/sh
-# Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code, OpenCode).
+# Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code).
 # apt obsługuje unattended-upgrades; tego, co zainstalowane przez npm, apt nie widzi.
 # Restart cezar tylko gdy coś się zmieniło (przerywa trwające zadania — dlatego 05:45, poza pracą).
 set -eu

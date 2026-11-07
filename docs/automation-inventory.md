@@ -107,7 +107,7 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 | Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-last=7`; uruchomienie 2026-11-06 zakończyło się `OK` około 02:01 dla 100, 101 i 102 |
 | `immich-library-backup.timer` | Dawny harmonogram backupu biblioteki Immicha | Wyłączony; hook uruchamia usługę po `job-end` `vzdump` dla `pbs-wd12` |
 | `immich-library-backup.service` | Usługa systemd uruchamiająca skrypt Immicha | Używa env file i skryptu poniżej |
-| CT 104 `cezar-npm-update.timer` | Codzienna aktualizacja narzędzi npm Cezara (cezar-run, Claude Code, OpenCode) i restart `cezar` przy zmianie | Włączony 2026-11-07; ok. 05:45; pierwszy przebieg „Bez zmian” |
+| CT 104 `cezar-npm-update.timer` | Codzienna aktualizacja narzędzi npm Cezara (cezar-run, Claude Code) i restart `cezar` przy zmianie | Włączony 2026-11-07; ok. 05:45; pierwszy przebieg „Bez zmian” |
 | `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`, czeka na `vzdump` (do 2 h), a następnie zleca wyłączenie ASUS-a | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
 | `/etc/proxmox-backup/immich-backup.env` | Repozytorium i uwierzytelnianie PBS | Plik wrażliwy — **nigdy nie wklejać jego zawartości do dokumentacji ani czatu** |
 | `/root/.ssh/pbs-poweroff-auto` | Klucz klienta Lenovo do ograniczonego wyłączenia ASUS-a | Klucz prywatny — nie wyświetlać, nie kopiować ani nie commitować |
