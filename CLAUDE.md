@@ -1,56 +1,64 @@
-# CLAUDE.md — zasady pracy w repo `homelab`
+# CLAUDE.md — working rules for the `homelab` repo
 
-Repo zawiera dokumentację homelabu (MkDocs, katalog `docs/`) oraz konfigurację wdrażaną na hosty (`deploy/`). Plany i zadania są w Linear, w zespole **HOM**. Dokumentację piszemy po polsku.
+The repo holds the homelab documentation (MkDocs, `docs/`) and the configuration deployed to hosts (`deploy/`). Plans and tasks live in Linear, team **HOM**.
 
-Te zasady obowiązują agentów (np. Claude Code w CT 103) i są podstawą review PR-ów.
+These rules apply to agents (e.g. Claude Code in CT 103, agents in Cezar, CT 104) and are the basis for PR review.
 
-## Zmiany w repo
+## Language (HOM-76)
 
-- Każda zmiana trafia do `main` wyłącznie przez PR. Opis PR zawiera `Closes HOM-xx`. Jeśli zadania jeszcze nie ma, najpierw je załóż.
-  Wyjątek: PR-y Renovate (`renovate[bot]`, aktualizacje obrazów) nie mają zadania w Linear. Procedura wdrożenia: [`docs/aktualizacje.md`](docs/aktualizacje.md), sekcja „Faza 4”.
-- Nie otwieraj PR z niedokończoną pracą. Gałąź robocza może istnieć, ale PR otwieraj dopiero dla skończonej zmiany albo jako szkic (Draft).
-- Zmiana konfiguracji w `deploy/` wymaga aktualizacji dokumentacji w tym samym PR: katalog adresów, opis hosta i notatki Proxmoxa.
-- **Każdy nowy gość PVE (VM/CT) i każda nowa aplikacja lub usługa ma w tym samym PR trzy rzeczy.** Bez nich wdrożenie nie jest skończone:
-  1. **Kafelek na Homepage** (`deploy/homepage/config/services.yaml`): link, opis, status PVE (`proxmoxNode`/`proxmoxVMID`); dla CT także „System CT xxx” w sekcji Aktualizacje (wpis w `LXC_TILES` w `hoststats.py`).
-  2. **Backup**: potwierdź, że dane są w nocnym `vzdump` albo w osobnym zadaniu. Bind mounty i dyski poza `vzdump` wymagają własnej kopii. Po pierwszej nocy sprawdź, że kopia powstała.
-  3. **Automatyczne aktualizacje** każdej warstwy: system (`deploy/unattended-upgrades`), obrazy Docker (Renovate + WUD), a to, czego apt i Renovate nie widzą (npm, pip, binarki), własnym timerem albo wpisem do raportu aktualizacji.
-- Zmiany w `.github/workflows/` przygotowuj jako diff do commita właściciela. Token agenta nie ma uprawnienia Workflows.
-- Sprawdzenia PR (`.github/workflows/pr-checks.yml`) informują, ale nie blokują merge'a. Uruchom je lokalnie przed PR:
+English costs fewer tokens than Polish (measured: the same text is about 39% more tokens in Polish). Pick the language by who reads the text:
+
+- **Agent-facing → English:** this file, Cezar workflow prompts (`.ai/cezar/`), reviewer matrices, eval keys, agent memory, tool output meant for agents, commit messages. Reason in English.
+- **Owner-facing → Polish:** documentation (`docs/`, `README.md` files), PR titles and descriptions, Linear issues and comments, every question or answer addressed to the owner in chat.
+- When a Polish section title or label is referenced (e.g. „Faza 4”), quote it as is.
+
+## Changes to the repo
+
+- Every change reaches `main` only through a PR. The PR description contains `Closes HOM-xx`. If no issue exists yet, create it first.
+  Exception: Renovate PRs (`renovate[bot]`, image updates) have no Linear issue. Deployment procedure: [`docs/aktualizacje.md`](docs/aktualizacje.md), section „Faza 4”.
+- Do not open a PR with unfinished work. A work branch may exist, but open the PR only for a finished change or as a Draft.
+- A configuration change in `deploy/` requires a documentation update in the same PR: address catalog, host description and Proxmox notes.
+- **Every new PVE guest (VM/CT) and every new app or service gets three things in the same PR.** Without them the deployment is not finished:
+  1. **Homepage tile** (`deploy/homepage/config/services.yaml`): link, description, PVE status (`proxmoxNode`/`proxmoxVMID`); for a CT also „System CT xxx” in the Aktualizacje section (entry in `LXC_TILES` in `hoststats.py`).
+  2. **Backup**: confirm the data is in the nightly `vzdump` or in a separate job. Bind mounts and disks outside `vzdump` need their own copy. After the first night, check that the copy exists.
+  3. **Automatic updates** for every layer: OS (`deploy/unattended-upgrades`), Docker images (Renovate + WUD), and whatever apt and Renovate cannot see (npm, pip, binaries) via its own timer or an entry in the update report.
+- Prepare changes to `.github/workflows/` as a diff for the owner to commit. The agent token has no Workflows permission.
+- PR checks (`.github/workflows/pr-checks.yml`) inform but do not block merging. Run them locally before a PR:
   - `python3 scripts/checks/check_ip_map.py`
-  - `python3 scripts/checks/check_homepage.py` (wymaga PyYAML)
+  - `python3 scripts/checks/check_homepage.py` (needs PyYAML)
   - `python3 scripts/checks/check_links.py`
 
-## Sekrety
+## Secrets
 
-- Nie zapisuj sekretów w repo: tokenów, haseł, kluczy prywatnych ani zawartości plików `.env`.
-- W repo mogą być nazwy tokenów i ścieżki do plików z sekretami. Wartości nie.
-- Konfiguracja Homepage odwołuje się do sekretów przez `{{HOMEPAGE_VAR_*}}`. Wartości są tylko w `/opt/homepage/.env` w CT 101. Każdą nową zmienną dopisz z pustą wartością do `deploy/homepage/.env.example`.
-- Gdy właściciel tworzy token, podaj mu polecenia do uruchomienia u siebie, np. `read -rs` i zapis do pliku. Nie proś o wklejenie sekretu na czat.
-- Tokeny mają minimalne uprawnienia, najlepiej tylko do odczytu (np. `PVEAuditor`, PBS `Audit`). Każda usługa dostaje własny token.
+- Never write secrets to the repo: tokens, passwords, private keys or `.env` contents.
+- Token names and paths to secret files may be in the repo. Values may not.
+- Homepage config references secrets via `{{HOMEPAGE_VAR_*}}`. Values live only in `/opt/homepage/.env` in CT 101. Add every new variable with an empty value to `deploy/homepage/.env.example`.
+- When the owner creates a token, give them commands to run themselves, e.g. `read -rs` and a write to a file. Never ask them to paste a secret into chat.
+- Tokens get minimal permissions, read-only where possible (e.g. `PVEAuditor`, PBS `Audit`). Every service gets its own token.
 
-## Adresy IP
+## IP addresses
 
-Sieć `192.168.51.0/24`. Regułę i mapę adresów opisuje [`docs/service-addresses.md`](docs/service-addresses.md) (sekcja „Adresacja sieci”).
+Network `192.168.51.0/24`. The rule and the address map are in [`docs/service-addresses.md`](docs/service-addresses.md) (section „Adresacja sieci”).
 
-- **Przed nadaniem statycznego IP sprawdź, czy adres jest wolny.** Sprawdź mapę adresów i listę rezerwacji routera. Sprawdź też, czy nikt w sieci nie odpowiada na tym adresie (ARP).
-- **Adres bierz z zakresu `.16`–`.99`.** Pierwszy wolny według mapy. Nie używaj `.2`–`.9` ani puli DHCP `.100`–`.254`.
-- **Poproś właściciela o rezerwację w routerze** dla MAC-a karty sieciowej. Agent nie ma dostępu do routera.
-- Nowy adres dopisz do mapy w tym samym PR, w którym go używasz. Sprawdzenie „Mapa adresów IP” odrzuci adres spoza mapy.
-- DHCP rozdaje jako DNS AdGuarda (`192.168.51.13`) i router (`192.168.51.1`) jako zapas — internet w domu musi działać bez Lenovo. Oba serwery muszą odpowiadać tak samo na `*.home`: nową nazwę nadawaj jako nazwę hosta w rezerwacji routera, nie jako alias tylko w AdGuardzie.
+- **Before assigning a static IP, check that it is free.** Check the address map and the router reservation list. Also check that nothing on the network answers on that address (ARP).
+- **Take the address from `.16`–`.99`**, the first free one on the map. Never use `.2`–`.9` or the DHCP pool `.100`–`.254`.
+- **Ask the owner for a router reservation** for the NIC's MAC. The agent has no router access.
+- Add the new address to the map in the same PR that uses it. The „Mapa adresów IP” check rejects addresses missing from the map.
+- DHCP hands out AdGuard (`192.168.51.13`) as DNS and the router (`192.168.51.1`) as fallback; home internet must work without the Lenovo. Both servers must answer `*.home` the same way: create a new name as the host name in the router reservation, never as an AdGuard-only alias.
 
-Dlaczego to ważne: w [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30) CT 103 dostał adres AdGuarda i rozłożył DNS w całej sieci.
+Why it matters: in [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30) CT 103 got AdGuard's address and took down DNS for the whole network.
 
-## Dostęp i uprawnienia agenta
+## Agent access and permissions
 
-- Agent ma na `pve` i ASUS-ie konto `claude` z `sudo` (`ssh pve`, `ssh asus`), ale **dostęp jest domyślnie wyłączony**. Włącza go właściciel przełącznikiem na Homepage (AI → Claude, wygasa sam) — opis: [`deploy/claude-gate`](deploy/claude-gate/README.md). Gdy dostęp jest wyłączony, poproś właściciela o włączenie zamiast szukać obejścia.
-- Każde polecenie na hoście wymaga też zatwierdzenia w Claude Code (reguły `ask`). Łącz kroki w jedno wywołanie `ssh`, żeby właściciel zatwierdzał krok, a nie każdą linię. Przed zmianą sprawdź stan, po zmianie zweryfikuj wynik.
-- Router i panel Tailscale zmienia właściciel — agent nie ma do nich dostępu.
-- Członkostwo w grupie `docker` w CT 101 nie służy do obchodzenia uprawnień, np. przez `docker run -v /:/host`. Pliki należące do roota zmienia właściciel.
-- Połączenia z API PVE przypinają klucz publiczny certyfikatu. Nie używaj samego `curl -k`.
+- The agent has a `claude` account with `sudo` on `pve` and the ASUS (`ssh pve`, `ssh asus`), but **access is off by default**. The owner turns it on with a Homepage toggle (AI → Claude, expires on its own); see [`deploy/claude-gate`](deploy/claude-gate/README.md). When access is off, ask the owner to enable it instead of looking for a workaround.
+- Every host command also needs approval in Claude Code (`ask` rules). Combine steps into one `ssh` call so the owner approves a step, not each line. Check the state before a change and verify the result after.
+- The owner changes the router and the Tailscale admin panel; the agent has no access to them.
+- Membership in the `docker` group in CT 101 is not a way around permissions, e.g. `docker run -v /:/host`. Root-owned files are changed by the owner.
+- PVE API connections pin the certificate's public key. Never use plain `curl -k`.
 
-## Kontekst, o którym łatwo zapomnieć
+## Context that is easy to forget
 
-- ASUS (`192.168.51.14`, PVE `pbs` + PBS) jest włączany tylko na nocny backup przez WoL, mniej więcej od 01:55 do 04:47. Poza tym oknem jego usługi nie odpowiadają i to jest normalne.
-- Nocne zadanie `vzdump` ma `all=1`, więc nowi goście PVE trafiają do backupu automatycznie. Dane bind mountu Cruciala (`/mnt/crucial`) nie wchodzą do `vzdump`. Kopiuje je osobny skrypt.
-- GitHub Pages nie jest używane. Linki do dokumentacji prowadzą do GitHuba.
-- Urządzenia spoza homelabu (pula DHCP) nie są dokumentowane.
+- The ASUS (`192.168.51.14`, PVE `pbs` + PBS) is powered on via WoL only for the nightly backup, roughly 01:55 to 04:47. Outside that window its services do not answer, and that is normal.
+- The nightly `vzdump` job has `all=1`, so new PVE guests are backed up automatically. The Crucial bind mount data (`/mnt/crucial`) is not in `vzdump`; a separate script copies it.
+- GitHub Pages is not used. Documentation links point to GitHub.
+- Devices outside the homelab (DHCP pool) are not documented.

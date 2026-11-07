@@ -1,27 +1,27 @@
 name: homelab-pr
-description: Zadanie HOM z Lineara → zmiana zgodna z CLAUDE.md → sprawdzenia repo → draft PR.
+description: HOM task from Linear → change following CLAUDE.md → repo checks → draft PR.
 steps:
   - id: implement
-    name: Zmiana
+    name: Change
     prompt: |
       {{task}}
 
-      Pracujesz w repo homelab. Przed zmianą przeczytaj CLAUDE.md i trzymaj się go:
-      dokumentacja po polsku, zmiana w deploy/ razem z dokumentacją w tym samym commicie,
-      bez sekretów. Nie zmieniaj .github/workflows/. Nie łącz się z hostami — tylko pliki w repo.
-      Zadanie jest wykonane dopiero wtedy, gdy zmienisz pliki w repo; sama odpowiedź tekstowa nie wystarcza.
-      Uruchom swój kod na prawdziwych plikach repo, zanim uznasz go za gotowy.
-      Zrób jeden commit; w opisie commita podaj identyfikator zadania (HOM-xx).
+      You work in the homelab repo. Read CLAUDE.md before changing anything and follow it:
+      documentation stays in Polish, a change in deploy/ ships with its documentation in the same commit,
+      no secrets. Do not touch .github/workflows/. Do not connect to hosts — repo files only.
+      The task is done only when you have changed files in the repo; a text answer alone is not enough.
+      Run your code against the real repo files before you call it done.
+      Make one commit with an English message that includes the task ID (HOM-xx).
   - id: checks
-    name: Sprawdzenia repo
-    # Pierwszy warunek: brak zmian względem bazy = zadanie niewykonane (HOM-53, przebieg 3).
+    name: Repo checks
+    # First condition: no changes vs base = task not done (HOM-53, run 3).
     command: |
       base="${CEZ_BASE:-main}"
       if [ -z "$(git status --porcelain)" ] && git diff --quiet "$base" HEAD; then
-        echo "Brak zmian względem $base: zadanie nie zostało wykonane. Zmień pliki zgodnie z zadaniem i zrób commit."
+        echo "No changes vs $base: the task was not done. Change files as the task requires and commit."
         exit 1
       fi
-      python3 scripts/checks/check_ip_map.py && python3 scripts/checks/check_homepage.py
+      python3 scripts/checks/check_ip_map.py && python3 scripts/checks/check_homepage.py && python3 scripts/checks/check_links.py
     onFail:
       retry: implement
       max: 2
