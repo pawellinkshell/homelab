@@ -16,7 +16,9 @@
 
 ### Zasady wspólne
 
-1. **Migawka przed każdą zmianą** — `pct snapshot` / `qm snapshot` na `local-lvm` (sekundy); powrót: `pct rollback`. Migawki starsze niż 7 dni są usuwane. Dane Immicha na Crucialu (`/mnt/crucial`) nie wchodzą do migawki CT 101 — ich kopią jest PBS.
+1. **Zabezpieczenie przed każdą zmianą:**
+    - CT 102, CT 103, VM 100: migawka `pct snapshot` / `qm snapshot` na `local-lvm` (sekundy); powrót `pct rollback`; migawki starsze niż 7 dni są usuwane.
+    - **CT 101 nie obsługuje migawek** — ma bind mount Cruciala (`mp0: /mnt/crucial`), PVE odpowiada „snapshot feature is not available” (sprawdzone 2026-11-07). Zamiast migawki: kopia plików compose (`*.bak-<zadanie>`), poprzedni obraz zostaje lokalnie (powrót bez pobierania), a przed aktualizacją Immicha zrzut bazy (`pg_dump`), bo tylko tam są migracje schematu. Pełną kopią CT 101 i biblioteki jest nocny backup do PBS.
 2. **Nigdy w oknie backupu** 01:55–05:00.
 3. **Kontrola po aktualizacji:** HTTP i healthcheck usługi, kafelki Homepage; gdy coś nie działa — przywrócenie migawki.
 4. **Wersje obrazów przypięte** (tag + `@sha256`) w `deploy/*/docker-compose.yml` — żadnych `latest` ani tagów głównej wersji (`v3`), które zmieniają się przy każdym `pull`.
@@ -48,9 +50,9 @@
 | `homepage` | `ghcr.io/gethomepage/homepage` | `v2.7.0` | bez zmian |
 | `homepage` | `python` (hoststats) | `3.13.16-alpine3.24` | bez zmian |
 
-Przypięte wersje są **dokładnie tymi, które działają** (porównane po `sha256` obrazu uruchomionych kontenerów) — wdrożenie przypięcia nie zmienia wersji aplikacji, ale Docker Compose odtworzy kontenery Immicha i Vaultwardena (krótka przerwa).
+Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha256` obrazu uruchomionych kontenerów). **Wdrożone 2026-11-07 ok. 01:05** przez agenta (`pct push` z `pve`): Docker Compose odtworzył `immich_server`, `immich_machine_learning` i oba kontenery Vaultwardena; identyfikatory obrazów przed i po są identyczne, wszystkie kontenery `healthy`, Immich i Vaultwarden (`/alive`, Tailscale serve) odpowiadają. Kopie poprzednich plików: `/opt/<stos>/docker-compose.yml.bak-hom41` w CT 101.
 
 ### Do poprawy
 
-- [ ] `/opt/immich/.env` (zawiera `DB_PASSWORD`) ma uprawnienia `644` — zmienić na `600`.
-- [ ] Pliki w `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden` należą do roota — wdrażanie z repo przez agenta wymaga dostępu do `pve` (`pct push` / `pct exec`) albo zmiany właściciela plików compose (bez katalogów danych: `postgres`, `vw-data`, `ts-state`).
+- [x] `/opt/immich/.env` (zawiera `DB_PASSWORD`) — uprawnienia zmienione z `644` na `600` (2026-11-07).
+- [x] Pliki w `/opt/immich*` i `/opt/vaultwarden` należą do roota — agent wdraża je przez `pve` (`pct push` / `pct exec`) przy włączonym dostępie (claude-gate). Katalogów danych (`postgres`, `vw-data`, `ts-state`) nie ruszamy.
