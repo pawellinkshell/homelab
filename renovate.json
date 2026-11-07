@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44). Opis: docs/aktualizacje.md, sekcja Faza 4.",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    ":disableRateLimiting"
+  ],
+  "timezone": "Europe/Warsaw",
+  "schedule": ["* 6-9 * * 6"],
+  "enabledManagers": ["docker-compose"],
+  "labels": ["aktualizacje", "renovate"],
+  "automerge": false,
+  "dependencyDashboard": true,
+  "dependencyDashboardTitle": "Renovate: przegląd aktualizacji obrazów",
+  "commitMessagePrefix": "Aktualizacje:",
+  "packageRules": [
+    {
+      "description": "Wersje główne czekają na zatwierdzenie w Dependency Dashboard.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "addLabels": ["wersja-główna"]
+    },
+    {
+      "description": "Immich: serwer i ML zawsze razem, w jednej wersji.",
+      "matchPackageNames": [
+        "ghcr.io/immich-app/immich-server",
+        "ghcr.io/immich-app/immich-machine-learning"
+      ],
+      "groupName": "Immich",
+      "addLabels": ["immich"]
+    },
+    {
+      "description": "Baza i cache Immicha zmieniamy tylko według informacji o wydaniu Immicha, nie przez Renovate.",
+      "matchPackageNames": [
+        "ghcr.io/immich-app/postgres",
+        "valkey/valkey",
+        "docker.io/valkey/valkey"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Vaultwarden i jego Tailscale razem.",
+      "matchFileNames": ["deploy/vaultwarden/**"],
+      "groupName": "Vaultwarden"
+    },
+    {
+      "description": "hoststats: tylko wydania poprawkowe Pythona 3.13.",
+      "matchPackageNames": ["python"],
+      "matchFileNames": ["deploy/homepage/**"],
+      "allowedVersions": "/^3\\.13\\./"
+    }
+  ]
+}
