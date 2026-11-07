@@ -1,6 +1,7 @@
 #!/bin/sh
 # HOM-80: pull main into dev's clone in CT 104; restart cezar when .ai/cezar/ changed and no run is active.
 # Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
+# HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
 set -eu
 REPO=/home/dev/homelab
 API=http://127.0.0.1:4321/api/v1
@@ -8,13 +9,31 @@ STAMP=/var/lib/cezar-repo-sync/pending   # .ai/cezar/ changed, restart still owe
 as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
 
 mkdir -p "${STAMP%/*}"
+as_dev 'git fetch -q origin main'
+
+# HOM-74: gate files come from the fetched origin/main object, so local edits by an agent in
+# dev's clone never reach the installed hook. Runs even when the pull below is skipped.
+install_from_main() {  # <path in repo> <target> <mode>
+    tmp=$(mktemp)
+    if as_dev "git show origin/main:$1" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        if ! cmp -s "$tmp" "$2"; then
+            install -D -o root -g root -m "$3" "$tmp" "$2"; echo "Installed $2 from origin/main."
+        fi
+    else
+        echo "Gate: $1 missing in origin/main, $2 left as is."
+    fi
+    rm -f "$tmp"
+}
+install_from_main scripts/jev/jev.py /usr/local/lib/jev-gate/jev.py 644
+install_from_main scripts/jev/gate.py /usr/local/lib/jev-gate/gate.py 644
+install_from_main deploy/cezar/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
+
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
 if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
 if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then
     echo "Skip: clone has local changes:"; as_dev 'git status --short --untracked-files=no'; exit 0
 fi
 
-as_dev 'git fetch -q origin main'
 old=$(as_dev 'git rev-parse HEAD')
 new=$(as_dev 'git rev-parse origin/main')
 if [ "$old" != "$new" ]; then

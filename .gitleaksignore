@@ -1,0 +1,3 @@
+# Fake token in a redaction test (HOM-74), removed in the next commit. Format: commit:file:rule:line
+2df929aa2937451702f68577acdc0d45dde2a814:scripts/jev/test_gate.py:generic-api-key:184
+2df929aa2937451702f68577acdc0d45dde2a814:scripts/jev/test_gate.py:generic-api-key:185
