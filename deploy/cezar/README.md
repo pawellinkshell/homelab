@@ -5,6 +5,9 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | Plik | Cel w CT 104 |
 |---|---|
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`) |
+| `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
+| `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
+| `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
@@ -58,7 +61,9 @@ claude    # potem /login
 
 ## Dostęp do panelu
 
-Z laptopa i telefonu z włączonym Tailscale: **https://cezar.tail5ef6d5.ts.net** (kafelek AI → Cezar na Homepage).
+**http://cezar.home** (kafelek AI → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
+
+Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/cezar-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
 Wdrożenie Tailscale (HOM-58), w CT 104 jako root:
 
@@ -68,7 +73,7 @@ curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.lis
 apt-get update && apt-get install -y tailscale
 sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled && systemctl restart tailscaled
 tailscale up --hostname=cezar          # link logowania otwiera właściciel
-tailscale serve --bg --https=443 http://127.0.0.1:4321
+tailscale serve --bg --https=443 http://127.0.0.1:80   # przez Caddy z hasłem (HOM-60)
 tailscale serve status                 # musi być "(tailnet only)"
 ```
 
@@ -78,7 +83,7 @@ Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`, potem http
 
 ## Bezpieczeństwo
 
-- Cezar nie ma logowania: dostęp ma każde urządzenie w tailnecie. **Nigdy nie włączaj `tailscale funnel`.**
+- Cezar nie ma logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem. Port `4321` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
 - Terminal w przeglądarce wyłączony (`CEZ_TERMINAL=0`); `CEZ_REMOTE=1` wyłącza też funkcje lokalnej maszyny.
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104.
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.

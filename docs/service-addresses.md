@@ -43,7 +43,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 |---|---|---|---|
 | Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP, zapasowy DNS; stan na kafelku Homepage (grupa „Sieć”) | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
-| Cezar (zadania agentów) | Lenovo PVE, CT 104 `cezar` | Tailscale `100.72.166.5` (Serve → `127.0.0.1:4321`); w LAN `192.168.51.16` bez panelu | [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) — tylko przez Tailscale | Brak logowania w Cezarze; dostęp = urządzenie w tailnecie. Bez Funnela. Opis: [Lenovo PVE](lenovo-pve.md#cezar-ct-104) |
+| Cezar (zadania agentów) | Lenovo PVE, CT 104 `cezar` | `192.168.51.16` | `80` (Caddy z hasłem → Cezar `127.0.0.1:4321`) | [http://cezar.home](http://cezar.home) · Tailscale [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) | Cezar nie ma logowania — basic auth w Caddy ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)); obie drogi wymagają hasła. Opis: [Lenovo PVE](lenovo-pve.md#cezar-ct-104) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
@@ -83,7 +83,7 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.13` | CT 102 AdGuard Home | `BC:24:11:1B:B0:CE` | `adguard` | Jedyny DNS z DHCP; `adguard.home` |
 | `.14` | ASUS PVE `pbs` + PBS | `10:C3:7B:1B:FA:6A` | `pbs` | Włączany nocą do backupu (WoL) |
 | `.15` | CT 103 `claude` | `BC:24:11:57:72:A8` | `claude` | Agent Claude Code; adres statyczny w PVE i rezerwacja |
-| `.16` | CT 104 `cezar` | `BC:24:11:96:C5:98` | `cezar` | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)); adres statyczny w PVE i rezerwacja; panel przez Tailscale Serve ([HOM-58](https://linear.app/pawel-linkshell-homelab/issue/HOM-58)) |
+| `.16` | CT 104 `cezar` | `BC:24:11:96:C5:98` | `cezar` | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)); adres statyczny w PVE i rezerwacja; panel `http://cezar.home` z hasłem ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)) |
 | `.17`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.17` |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
 
@@ -143,7 +143,7 @@ Skutki i ograniczenia:
 | Tailnet | `tail5ef6d5.ts.net`; MagicDNS włączony; `pve` w tailnecie: `100.106.121.109` |
 | DNS dla `home` | Split DNS: domena `home` → `192.168.51.13` (AdGuard), potem `192.168.51.1` (router) — oba osiągalne przez trasę subnetu `pve` i odpowiadają tak samo. Brak globalnych serwerów nazw — pozostałe domeny urządzenie rozwiązuje swoim DNS |
 | Vaultwarden | Własny węzeł w tailnecie (sidecar w CT 101) — [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) |
-| Cezar | Węzeł `cezar` w CT 104 (userspace), Tailscale Serve, tylko tailnet — [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) ([HOM-58](https://linear.app/pawel-linkshell-homelab/issue/HOM-58)) |
+| Cezar | Węzeł `cezar` w CT 104 (userspace), Tailscale Serve → Caddy z hasłem, tylko tailnet — [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) ([HOM-58](https://linear.app/pawel-linkshell-homelab/issue/HOM-58), [HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)). Na co dzień wystarczy `http://cezar.home` |
 | iPhone | Tailscale VPN On Demand: sieć komórkowa — Always; Wi-Fi — **Except On** domowa sieć (w domu iPhone używa DNS z Wi-Fi, bez tunelu przez `pve`). `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
 | Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
 
