@@ -25,6 +25,9 @@ services:
     restart: unless-stopped
     user: "1000:1000"
     command: ["python", "-u", "/app/hoststats.py"]
+    labels:
+      # WUD: tylko wydania 3.13.x, tak jak w renovate.json (HOM-50). $$ = znak $ w compose.
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     ports:
       - "192.168.51.12:8080:8080"
     env_file:

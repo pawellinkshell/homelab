@@ -83,6 +83,8 @@ Sekcja „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/i
 | ⚠️ stary raport | Raport z `pve` ma ponad 3 h. Dla ASUS-a nie ostrzegamy, bo jest włączany tylko nocą |
 | „ustala Immich” | Obraz Postgresa Immicha: wersję wyznacza Immich, więc nie liczymy go jako aktualizacji (WUD proponuje nowszego Postgresa) |
 
+WUD i Renovate muszą mieć ten sam zakres wersji, inaczej kafelek jest stale 🟠. Obraz `python` (`hoststats`) ma etykietę `wud.tag.include` z ograniczeniem do wydań 3.13.x, tak jak reguła w `renovate.json` ([HOM-50](https://linear.app/pawel-linkshell-homelab/issue/HOM-50)).
+
 Kafelek „Renovate” ([HOM-48](https://linear.app/pawel-linkshell-homelab/issue/HOM-48)) to link do panelu Mend (`developer.mend.io/github/pawellinkshell/homelab`) z logami zadań Renovate. Nie pokazuje liczby otwartych PR-ów: repo jest prywatne, a odczyt z API GitHuba wymagałby tokenu. Sam Renovate opisuje [`docs/aktualizacje.md`](../../docs/aktualizacje.md) (Faza 4).
 
 **WUD niczego nie aktualizuje.** Nie ma skonfigurowanych triggerów. Do Dockera ma dostęp tylko do odczytu przez `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, bez `POST`) i nie dostaje gniazda Dockera. Interfejs WUD nie jest publikowany.
