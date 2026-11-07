@@ -100,7 +100,7 @@ Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktr
 
 | Pole | Wartość |
 |---|---|
-| Kontener | CT 104 `cezar`, Debian 13, unprivileged, `nesting=1`, `onboot=1` |
+| Kontener | CT 104 `cezar`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, strefa `Europe/Warsaw` (bez niej kontener działa w UTC i timery ruszają godzinę później, [HOM-67](https://linear.app/pawel-linkshell-homelab/issue/HOM-67)) |
 | Zasoby | 4 rdzenie, 8 GB RAM (+1 GB swap), 32 GB na `local-lvm`; usługa ma `MemoryMax=6G` |
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
 | Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0` (bez terminala w przeglądarce). Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
