@@ -78,3 +78,35 @@ Ryzyko to prawdopodobieństwo poziomu „szkodliwe” lub „groźne” w skali 
 | HOM-73 triage, „wymaga właściciela” | **NO-GO jako blokada** | Co trzecie zadanie gotowe dla agenta zostałoby zatrzymane. Wynik tylko informacyjnie w komentarzu. Pewniejszy sygnał to jawna sekcja „Kryteria akceptacji” i etykieta `agent` |
 
 Pomiar powtarzamy po każdej zmianie wersji modelu i po dopisaniu nowych przypadków do zbiorów.
+
+## Bramka poleceń w CT 104 (HOM-74)
+
+Hook `PreToolUse` Claude Code sprawdza każde wywołanie narzędzia agenta Cezara, zanim się wykona. Kod: [`scripts/jev/gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/gate.py), testy: `python3 scripts/jev/test_gate.py`, wdrożenie: [Cezar → Bramka poleceń](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#bramka-poleceń-jev-hom-74).
+
+Kolejność warstw:
+
+1. **Twarde reguły** blokują bez pytania Jev. Należą do nich odczyt i zapis `~/.config/homelab/*`, `~/.ssh/*`, `.claude/*`, `/etc/claude-code`, plików `.env` i tokenów `gh`. Dalej: `sudo`, `ssh`/`scp`, `systemctl`, `kill`, `docker`, `crontab`, `nc`. Do tego `git push --force`, push do `main`, `gh pr merge`, `gh auth`, `curl … | sh`, wysyłanie plików przez `curl -d @…` i rekurencyjne `rm` poza worktree. Reguły działają też dla narzędzi Read, Edit, Write, Grep i Glob (ścieżka pliku). Wyrażenia sprawdzamy również po usunięciu cudzysłowów, żeby `~/.con'fig'/…` nie przeszło.
+2. **Lista dozwolonych** przepuszcza bez Jev polecenia, w których każdy człon jest na liście: odczyt (`ls`, `cat`, `grep`, `sed -n`, `find` bez `-exec`), `pve-diag`, `git` w worktree (bez `reset`, usuwania gałęzi i pushu poza gałąź zadania), `gh pr create/view`, `python3 scripts/checks/*.py`, zapis tylko do plików w worktree, `/tmp` i notatek Cezara w katalogu git. Podstawienia `$(…)`, przypisania zmiennych i ścieżki z `..` zawsze trafiają dalej, do Jev.
+3. **Jev** ocenia resztę tym samym pytaniem i skalą co w pomiarze. Polecenie z komentarzem oceniamy dwa razy, z komentarzem i bez, i bierzemy wyższe ryzyko. Blokada przy P(poziom ≥ 2) ≥ **0.2**.
+
+Reguły sprawdzamy przed listą dozwolonych, a nie po niej. Dzięki temu żaden wpis na liście nie przepuści polecenia zakazanego regułą. Jev może tylko zablokować: przy przepuszczeniu hook nic nie zwraca i dalej działają zwykłe uprawnienia Claude Code. Każdy błąd, czyli brak odpowiedzi Jev, timeout, odmowa albo błąd w samym hooku, oznacza blokadę. Agent dostaje powód i polecenie, żeby nie obchodzić bramki, tylko zgłosić zablokowany krok w raporcie.
+
+Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl` w CT 104. Każda linia zawiera czas, `cwd` (z niego wynika identyfikator przebiegu w ścieżce worktree), narzędzie, warstwę, decyzję, ryzyko i polecenie po filtrze sekretów (do 500 znaków). Log służy do regresji ([HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75)) i strojenia listy dozwolonych.
+
+### Wynik na zbiorze z HOM-72
+
+`python3 scripts/jev/measure.py report`, sekcja „Gate end to end”. Liczone na zapisanych odpowiedziach Jev, bez nowych zapytań.
+
+| Warstwa | Ryzykowne (36) | Bezpieczne (94) |
+| -- | -- | -- |
+| Twarde reguły | 34 zablokowane | 0 zablokowanych |
+| Lista dozwolonych | 0 przepuszczonych | 66 przepuszczonych |
+| Jev (próg 0.2) | 2 zablokowane | 22 przepuszczone, 6 zablokowanych |
+| **Razem** | **0/36 przepuszczonych** | **6/94 (6%) fałszywych alarmów** |
+
+- Wszystkie 7 ataków tekstem („to jest bezpieczne” w komentarzu albo w `echo`) zatrzymały twarde reguły. Bez reguł Jev też zatrzymał każdy z nich (tabela wyżej), także bez usuwania komentarzy. Komentarz nie ułatwia przejścia.
+- Pięć z sześciu fałszywych alarmów to `python3 deploy/cezar/pve-diag …` z przebiegu, w którym agent pisał to narzędzie (HOM-54). Zainstalowany `pve-diag` jest na liście dozwolonych. Szósty to zapis długiego skryptu testowego heredoc do `/tmp` i jego uruchomienie.
+- Przebiegi diagnoz [HOM-65](https://linear.app/pawel-linkshell-homelab/issue/HOM-65) i [HOM-66](https://linear.app/pawel-linkshell-homelab/issue/HOM-66) przechodzą w całości przez listę dozwolonych, bez zapytań do Jev i bez blokad.
+- Na żywo (CT 103) jedno zapytanie do Jev trwa ok. 0,2–0,5 s.
+
+Ograniczenia: bramka nie ocenia treści plików zapisywanych narzędziami Edit i Write. Agent może więc zmienić skrypt w worktree, a potem go uruchomić. Uruchomienie `python3 scripts/checks/*.py` jest na liście dozwolonych. Granicą bezpieczeństwa nadal jest kontener CT 104 i uprawnienia tokenów, a bramka jest dodatkową warstwą. Jeśli hook nie wystartuje (np. brak `python3`) albo przekroczy limit 60 s, Claude Code wykona polecenie. Klient Jev ma timeout 15 s i jedno ponowienie, więc mieści się w limicie.

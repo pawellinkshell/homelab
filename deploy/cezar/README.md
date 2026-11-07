@@ -16,6 +16,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
 | `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev`, restart `cezar` po zmianie `.ai/cezar/` (HOM-80) |
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
+| `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hook `PreToolUse` z bramką Jev (HOM-74); instaluje `cezar-repo-sync` |
+| `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -199,6 +201,37 @@ Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyże
 
 W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` ([`.ai/cezar/workflows/pve-diagnoza.yaml`](../../.ai/cezar/workflows/pve-diagnoza.yaml)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
 
+## Bramka poleceń: Jev (HOM-74)
+
+Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Write, Grep, Glob) przechodzi najpierw przez hook `PreToolUse`. Kolejno działają twarde reguły, lista dozwolonych i ocena ryzyka przez Jev. Bramka może tylko zablokować, a każdy błąd oznacza blokadę. Zasady i wyniki pomiaru: [docs/jev.md](../../docs/jev.md#bramka-poleceń-w-ct-104-hom-74).
+
+- Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też każdy dostęp do `.claude/` i `/etc/claude-code`.
+- Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
+- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py` i `claude-managed-settings.json` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
+- Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
+
+Ręczne sprawdzenie polecenia (bez hooka), jako `dev`:
+
+```bash
+python3 /usr/local/lib/jev-gate/gate.py --check 'git push --force origin main'
+python3 /usr/local/lib/jev-gate/gate.py --check --no-jev 'git status'   # tylko reguły i lista
+tail -5 ~/.local/state/jev-gate/decisions.jsonl
+```
+
+Wdrożenie (właściciel, jednorazowo po merge'u, bo `cezar-repo-sync` nie aktualizuje sam siebie). Na `pve`: `pct enter 104`, potem jako root:
+
+```bash
+ls -l /etc/claude-code/ 2>&1                          # zwykle "No such file"; inny plik niż nasz zostanie nadpisany
+su - dev -c 'git -C ~/homelab pull -q'
+install -m 755 /home/dev/homelab/deploy/cezar/cezar-repo-sync /usr/local/sbin/cezar-repo-sync
+systemctl start cezar-repo-sync && journalctl -u cezar-repo-sync -n 5 --no-pager   # "Installed ..." x3
+ls -l /usr/local/lib/jev-gate/ /etc/claude-code/managed-settings.json
+su - dev -c 'python3 /usr/local/lib/jev-gate/gate.py --check "python3 -c \"print(1)\""'   # layer "jev", decision "allow"
+```
+
+Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104. Przy następnym przebiegu `cezar-repo-sync` zainstaluje plik z powrotem, więc na dłużej trzeba też zatrzymać `cezar-repo-sync.timer`.
+
 ## Dostęp do panelu
 
 **http://cezar.home** (kafelek AI → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
@@ -225,6 +258,6 @@ Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`, potem http
 
 - Cezar nie ma logowania: każda droga (LAN, Tailscale Serve) idzie przez Caddy z hasłem. Port `4321` słucha tylko na `127.0.0.1`. **Nigdy nie włączaj `tailscale funnel`.**
 - Terminal w przeglądarce wyłączony (`CEZ_TERMINAL=0`); `CEZ_REMOTE=1` wyłącza też funkcje lokalnej maszyny.
-- Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104.
+- Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104. Dodatkowo każde polecenie sprawdza [bramka Jev](#bramka-poleceń-jev-hom-74).
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
 - Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` ma tylko `PVEAuditor`.
