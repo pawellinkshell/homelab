@@ -23,7 +23,8 @@ pct create 104 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
   --hostname cezar --unprivileged 1 --features nesting=1 \
   --cores 4 --memory 8192 --swap 1024 --rootfs local-lvm:32 \
   --net0 name=eth0,bridge=vmbr0,gw=192.168.51.1,ip=192.168.51.16/24,type=veth \
-  --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1
+  --nameserver "192.168.51.13 192.168.51.1" --searchdomain home --onboot 1 \
+  --timezone Europe/Warsaw
 pct start 104
 pct exec 104 -- apt-get install -y nodejs npm git gh curl ca-certificates
 pct exec 104 -- useradd -m -s /bin/bash dev
