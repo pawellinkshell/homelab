@@ -4,7 +4,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 
 | Plik | Cel w CT 104 |
 |---|---|
-| `cezar.service` | `/etc/systemd/system/cezar.service` |
+| `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`) |
+| `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
 
@@ -57,17 +58,28 @@ claude    # potem /login
 
 ## Dostęp do panelu
 
-Cezar nie ma logowania i słucha tylko na `127.0.0.1:4321`. Z własnego komputera:
+Z laptopa i telefonu z włączonym Tailscale: **https://cezar.tail5ef6d5.ts.net** (kafelek AI → Cezar na Homepage).
+
+Wdrożenie Tailscale (HOM-58), w CT 104 jako root:
 
 ```bash
-ssh -L 4321:127.0.0.1:4321 dev@cezar.home
-# potem http://localhost:4321
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list
+apt-get update && apt-get install -y tailscale
+sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled && systemctl restart tailscaled
+tailscale up --hostname=cezar          # link logowania otwiera właściciel
+tailscale serve --bg --https=443 http://127.0.0.1:4321
+tailscale serve status                 # musi być "(tailnet only)"
 ```
 
-Wymaga klucza SSH właściciela w `~dev/.ssh/authorized_keys`. Nie zmieniaj `--bind-host` i nie wystawiaj portu w LAN.
+Tryb userspace nie wymaga `/dev/net/tun` w kontenerze. Wygasanie klucza węzła wyłącza właściciel w panelu Tailscale.
+
+Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`, potem http://localhost:4321 (klucz właściciela w `~dev/.ssh/authorized_keys`).
 
 ## Bezpieczeństwo
 
+- Cezar nie ma logowania: dostęp ma każde urządzenie w tailnecie. **Nigdy nie włączaj `tailscale funnel`.**
+- Terminal w przeglądarce wyłączony (`CEZ_TERMINAL=0`); `CEZ_REMOTE=1` wyłącza też funkcje lokalnej maszyny.
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104.
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
 - Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami.

@@ -103,12 +103,13 @@ Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktr
 | Kontener | CT 104 `cezar`, Debian 13, unprivileged, `nesting=1`, `onboot=1` |
 | Zasoby | 4 rdzenie, 8 GB RAM (+1 GB swap), 32 GB na `local-lvm`; usługa ma `MemoryMax=6G` |
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
-| Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
+| Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0` (bez terminala w przeglądarce). Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
 | Agenci | Claude Code i OpenCode w `~/.npm-global/bin` użytkownika `dev` |
-| Backup | Nocny `vzdump` (`all=1`, tryb snapshot) obejmuje cały CT 104: repo, worktree, stan Cezara (`~dev/.cezar`) i logowania. Brak bind mountów |
-| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30). Narzędzia npm (cezar-run, Claude Code, OpenCode): `cezar-npm-update.timer` codziennie ok. 05:45, `npm update -g`, restart `cezar` tylko przy zmianie wersji (przerywa trwające zadania) |
+| Dostęp do panelu | Tailscale w CT 104 (węzeł `cezar`, `--tun=userspace-networking`), `tailscale serve` → [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net), tylko tailnet, bez Funnela ([HOM-58](https://linear.app/pawel-linkshell-homelab/issue/HOM-58)). Zapasowo tunel SSH |
+| Backup | Nocny `vzdump` (`all=1`, tryb snapshot) obejmuje cały CT 104: repo, worktree, stan Cezara (`~dev/.cezar`), stan Tailscale (`/var/lib/tailscale`) i logowania. Brak bind mountów |
+| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30); w CT 104 także repozytorium Tailscale (`/etc/apt/apt.conf.d/53cezar-tailscale`). Narzędzia npm (cezar-run, Claude Code, OpenCode): `cezar-npm-update.timer` codziennie ok. 05:45, `npm update -g`, restart `cezar` tylko przy zmianie wersji (przerywa trwające zadania) |
 
-Cezar **nie ma logowania**. Panelu nie wystawiamy w LAN; dostęp przez tunel SSH (opis w `deploy/cezar`).
+Cezar **nie ma logowania**. W LAN panel nie jest dostępny. Dostęp mają tylko urządzenia w tailnecie właściciela (Tailscale Serve); każde z nich może sterować agentami. Nigdy nie włączaj Funnela.
 
 Uprawnienia:
 
@@ -118,7 +119,7 @@ Uprawnienia:
 | SSH do hostów i CT 101 | **Brak.** Działania na hostach idą przez CT 103 i claude-gate | — |
 | Docker | Brak | — |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
+Odebranie dostępu: unieważnij PAT na GitHubie; `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
 
 ### Home Assistant (VM 100)
 

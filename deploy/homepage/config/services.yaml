@@ -446,8 +446,8 @@
               label: Wcześniej
     - Cezar:
         icon: mdi-robot-outline
-        href: http://localhost:4321
-        description: Zadania agentów w CT 104 · 192.168.51.16 · link działa po otwarciu tunelu `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`
+        href: https://cezar.tail5ef6d5.ts.net
+        description: Zadania agentów w CT 104 · tylko przez Tailscale (laptop, telefon)
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
