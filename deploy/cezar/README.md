@@ -71,6 +71,7 @@ Na Zenbooku (RTX 3070, 8 GB VRAM) testowaliśmy model lokalny: OpenCode + Ollama
 |---|---|---|
 | HOM-61: rozbudowa `check_homepage.py` (`homelab-pr`) | ✅ za 1. razem, ok. 4 min, $0.20 | ❌ 3 nieudane próby, zgadywał strukturę plików |
 | HOM-62: nowy `check_links.py` (`homelab-pr`) | ✅ za 1. razem, $0.15 | ⚠️ raz „done” bez zmian, raz kod z błędami |
+| HOM-66: dlaczego snapshot CT 101 się nie udał (`pve-diagnoza`) | ✅ 30 s, $0.28: przyczyna `mp0` z dowodami z `pve-diag`, zamienniki snapshotu zgodne z `docs/aktualizacje.md` | — (nie testowany po decyzji z HOM-68) |
 | HOM-65: czy nocny backup się udał (`pve-diagnoza`) | ✅ 24 s, $0.27, pełna odpowiedź i dodatkowe obserwacje | ❌ zatrzymał się po pierwszym kroku; po podpowiedzi przekłamał czas backupu (10 s zamiast 1 min 9 s) |
 
 Model 9B nie mieścił się w całości w VRAM i był ok. 5× wolniejszy. Mały model poprawnie wywołuje narzędzia, ale nie domyka rozumowania i przekłamuje liczby z wyników. Decyzja ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)): Ollama i OpenCode zostały usunięte, nie kupujemy serwera GPU ([HOM-57](https://linear.app/pawel-linkshell-homelab/issue/HOM-57)), a jedynym runnerem Cezara jest `claude`. Sprawdzenia w workflow zostają, bo zatrzymały błędne zmiany i pozorny sukces bez zmian.
@@ -101,7 +102,7 @@ Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i 
 
 - W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*`, a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
 - Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
-- Klient: `cezar-api GET /runs`, `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
+- Klient: `cezar-api runs` (lista: stan, workflow, runner, koszt), `cezar-api show <id>` (użyte narzędzia i końcowa odpowiedź agenta) i surowe `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. `/events` jest strumieniem SSE, który się nie zamyka, więc `show` czyta go 8 s i parsuje to, co przyszło. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
 
 Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
 
