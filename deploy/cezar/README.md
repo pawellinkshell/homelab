@@ -90,7 +90,7 @@ Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([
 
 ### Weryfikacja wyniku (HOM-70)
 
-Oba workflow same sprawdzają swój wynik. Mają postać grafu (`graph:`, węzły `agent`, `check`, `loop`, `end`), tak jak wbudowane workflow Cezara (`cezar-api GET /workflows`).
+Oba workflow same sprawdzają swój wynik. Mają postać grafu (`graph:`, węzły `agent`, `check`, `loop`, `end`), tak jak wbudowane workflow Cezara (`cezar-api GET /workflows`). Cezar wymaga przy tym listy `steps` z promptem albo poleceniem każdego kroku. Bez niej odrzuca plik (`a workflow lists either "steps" or "skills"`, [HOM-79](https://linear.app/pawel-linkshell-homelab/issue/HOM-79)). Węzły grafu biorą prompt z `steps` przez alias YAML (`*nazwa`), więc tekst jest w jednym miejscu. Po restarcie sprawdź pole `issues` w `cezar-api GET /workflows`: puste znaczy, że pliki się wczytały.
 
 - **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `deploy/homepage/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
 - **Krok recenzenta** (osobny agent Claude, tylko odczyt) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Werdykt `fail` wraca do agenta z listą poprawek, najwyżej 2 razy. Potem przebieg kończy się błędem.
