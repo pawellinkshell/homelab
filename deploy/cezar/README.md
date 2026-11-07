@@ -83,10 +83,35 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | Plik | Cel |
 |---|---|
 | `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
-| `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `check_ip_map.py` + `check_homepage.py` (przy błędzie do 2 poprawek) → draft PR z widoku zadania |
-| `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag`, bez zmian w repo (HOM-54) |
+| `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `run_checks.py` (przy błędzie do 2 poprawek) → recenzja wobec kryteriów akceptacji (przy FAIL do 2 poprawek) → draft PR z widoku zadania |
+| `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag` → recenzja dowodów (przy FAIL do 2 poprawek), bez zmian w repo (HOM-54) |
 
 Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([HOM-76](https://linear.app/pawel-linkshell-homelab/issue/HOM-76), zasada w `CLAUDE.md`). Odpowiedź `pve-diagnoza` też jest po angielsku; agent w CT 103 streszcza ją właścicielowi po polsku.
+
+### Weryfikacja wyniku (HOM-70)
+
+Oba workflow same sprawdzają swój wynik. Mają postać grafu (`graph:`, węzły `agent`, `check`, `loop`, `end`), tak jak wbudowane workflow Cezara (`cezar-api GET /workflows`).
+
+- **`scripts/checks/run_checks.py`** wybiera sprawdzenia według zmienionych plików względem `main`: mapa IP zawsze, Homepage przy zmianie w `deploy/homepage/`, linki przy zmianie Markdownu albo usunięciu pliku. Zmiana w `deploy/` bez dokumentacji to błąd. Z `--require-changes` brak zmian też jest błędem. Uruchomienie bez argumentów robi to samo lokalnie przed PR.
+- **Krok recenzenta** (osobny agent Claude, tylko odczyt) buduje macierz PASS/FAIL: wiersze A z sekcji „Kryteria akceptacji” zadania i wiersze R z zasad `CLAUDE.md` (w `pve-diagnoza`: wiersze D, czyli zgodność odpowiedzi z wynikiem `pve-diag`). Werdykt `fail` wraca do agenta z listą poprawek, najwyżej 2 razy. Potem przebieg kończy się błędem.
+- Macierz jest ostatnią odpowiedzią przebiegu. `cezar-api show` wypisuje ostatnią wiadomość każdego kroku, więc widać i odpowiedź, i macierz.
+- Koszt przebiegu rośnie o około połowę (recenzent czyta diff i `CLAUDE.md`).
+
+Szablon zadania dla agenta (opis zadania w Linearze):
+
+```markdown
+<1–3 zdania: co i po co.>
+
+## Kryteria akceptacji
+
+* <sprawdzalny warunek, np. plik X zawiera Y, sprawdzenie Z przechodzi>
+
+## Poza zakresem
+
+* <czego agent ma nie robić>
+```
+
+Kryterium, którego nie da się sprawdzić w repo (wymaga hosta albo przebiegu), recenzent oznacza N/A i tego nie liczy jako FAIL.
 
 Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie: po `git pull` z nowym lub zmienionym plikiem w `.ai/cezar/workflows/` zrób `systemctl restart cezar` (jako root w CT 104).
 

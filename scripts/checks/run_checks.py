@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Run the repo checks that the changed files call for (HOM-70).
+
+Used by the Cezar workflow `homelab-pr` and by PR checks in CI.
+
+Changed files = diff of the merge base with --base, plus uncommitted and untracked files.
+
+Rules:
+- no changes at all -> error (with --require-changes: the task was not done),
+- IP address map: always (an address can appear in any file),
+- Homepage config: deploy/homepage/** or scripts/checks/** changed,
+- relative links: a Markdown file changed, or a file was deleted or renamed,
+- deploy/ changed without documentation (docs/** or any *.md) -> error.
+  Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
+
+Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all]
+Run from the repo root. Exit code 0 = all selected checks passed.
+"""
+import argparse
+import os
+import subprocess
+import sys
+
+CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def changed_files(base):
+    """Return (all changed paths, deleted or renamed-away paths)."""
+    merge_base = git("merge-base", base, "HEAD").strip()
+    changed, removed = set(), set()
+    # --no-renames: a rename shows up as D old + A new, so the old path counts as removed.
+    lines = git("diff", "--name-status", "--no-renames", merge_base).splitlines()
+    lines += ["A\t" + p for p in git("ls-files", "--others", "--exclude-standard").splitlines()]
+    for line in lines:
+        status, _, path = line.partition("\t")
+        if not path:
+            continue
+        changed.add(path)
+        if status.startswith("D"):
+            removed.add(path)
+    return sorted(changed), removed
+
+
+def is_doc(path):
+    return path.startswith("docs/") or path.endswith(".md")
+
+
+def select(changed, removed):
+    """Return [(check script, reason)] for the given changes."""
+    checks_changed = any(p.startswith("scripts/checks/") for p in changed)
+    selected = [("check_ip_map.py", "always")]
+    if checks_changed or any(p.startswith("deploy/homepage/") for p in changed):
+        selected.append(("check_homepage.py", "deploy/homepage/ or scripts/checks/ changed"))
+    if checks_changed or removed or any(p.endswith(".md") for p in changed):
+        selected.append(("check_links.py", "Markdown changed or a file was removed"))
+    return selected
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main",
+                    help="base branch or commit (default: $CEZ_BASE or main)")
+    ap.add_argument("--require-changes", action="store_true",
+                    help="fail when nothing changed vs base (agent workflows)")
+    ap.add_argument("--all", action="store_true", help="run every check regardless of changes")
+    args = ap.parse_args()
+
+    changed, removed = changed_files(args.base)
+    results = []  # (name, ok, reason)
+
+    if not changed:
+        msg = f"no changes vs {args.base}"
+        if args.require_changes:
+            print(f"FAIL {msg}: the task was not done. Change files as the task requires and commit.")
+            return 1
+        print(f"OK   {msg}: nothing to check.")
+        if not args.all:
+            return 0
+    else:
+        print(f"Changed files vs {args.base} ({len(changed)}):")
+        for p in changed:
+            print("  " + p + (" (removed)" if p in removed else ""))
+
+    deploy = [p for p in changed if p.startswith("deploy/") and not p.endswith(".md")]
+    if deploy and os.environ.get("PR_AUTHOR") != "renovate[bot]":
+        ok = any(is_doc(p) for p in changed)
+        results.append(("deploy/ needs docs", ok,
+                        "docs updated" if ok else
+                        "deploy/ changed without docs/ or README.md (CLAUDE.md: same PR)"))
+
+    selected = [(c, "--all") for c in ("check_ip_map.py", "check_homepage.py", "check_links.py")] \
+        if args.all else select(changed, removed)
+    for script, reason in selected:
+        print(f"\n== {script} ({reason})", flush=True)
+        rc = subprocess.run([sys.executable, os.path.join(CHECKS_DIR, script)]).returncode
+        results.append((script, rc == 0, reason if rc == 0 else f"exit {rc}, see output above"))
+
+    print("\nSummary:")
+    for name, ok, reason in results:
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}: {reason}")
+    failed = [name for name, ok, _ in results if not ok]
+    if failed:
+        print("Failed: " + ", ".join(failed))
+        return 1
+    print("All selected checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

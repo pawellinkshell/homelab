@@ -1,18 +1,81 @@
 name: pve-diagnoza
-description: Question about Proxmox state (backup, guest, tasks) → answer from pve-diag, no repo changes, no PR (HOM-54).
-steps:
-  - id: diagnose
-    name: Diagnosis
-    prompt: |
-      {{task}}
+description: Question about Proxmox state (backup, guest, tasks) → answer from pve-diag → review of the evidence (PASS/FAIL matrix), no repo changes, no PR (HOM-54, HOM-70).
+graph:
+  nodes:
+    - id: start
+      type: start
+    - id: diagnose
+      type: agent
+      name: Diagnosis
+      prompt: |
+        {{task}}
 
-      Answer a question about the state of the Proxmox node `pve` in the homelab.
-      Use only the `pve-diag` command (read-only PVE API) for data. Run `pve-diag --help` first.
-      Common: `pve-diag backups` (nightly backup), `pve-diag guests`, `pve-diag guest <VMID>`,
-      `pve-diag tasks --errors`, `pve-diag log <UPID>`, `pve-diag storage`.
-      Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47, so an inactive
-      `pbs-wd12` outside that window is normal. Host docs: docs/lenovo-pve.md, docs/asus-pve-pbs.md (Polish).
-      Do not change repo files, do not commit, and do not reach hosts by any way other than pve-diag.
-      Do not fix anything. When a fix is needed, describe it as a recommendation for the owner.
-      Answer in English, concisely: first a 1–2 sentence conclusion, then the evidence — the pve-diag
-      output lines you rely on. Do not repeat what the evidence already shows.
+        Answer a question about the state of the Proxmox node `pve` in the homelab.
+        Use only the `pve-diag` command (read-only PVE API) for data. Run `pve-diag --help` first.
+        Common: `pve-diag backups` (nightly backup), `pve-diag guests`, `pve-diag guest <VMID>`,
+        `pve-diag tasks --errors`, `pve-diag log <UPID>`, `pve-diag storage`.
+        Context: the ASUS with PBS (`pbs-wd12`) is on only around 01:55–04:47, so an inactive
+        `pbs-wd12` outside that window is normal. Host docs: docs/lenovo-pve.md, docs/asus-pve-pbs.md (Polish).
+        Do not change repo files, do not commit, and do not reach hosts by any way other than pve-diag.
+        Do not fix anything. When a fix is needed, describe it as a recommendation for the owner.
+        If the task has a „Kryteria akceptacji” section, answer every item.
+        Answer in English, concisely: first a 1–2 sentence conclusion, then the evidence — the pve-diag
+        command and the output lines you rely on. Do not repeat what the evidence already shows.
+    - id: review
+      type: agent
+      name: Review
+      review: true
+      verdicts: [pass, fail]
+      prompt: |
+        Check a diagnosis answer about the Proxmox node `pve`. Read only: use `pve-diag` and
+        `git status`, change nothing.
+
+        Task:
+        {{task}}
+
+        Answer under review:
+        {{nodes.diagnose.summary}}
+
+        Build a matrix with one row per criterion:
+        | # | Criterion | Result | Evidence |
+        Rows A1..An: each item of the task's „Kryteria akceptacji”, copied as is. If the task has no
+        such section, A1 is "the answer addresses the question asked".
+        D1 the conclusion follows from the quoted evidence
+        D2 every number, date and status in the answer appears in the quoted pve-diag output
+        D3 re-running the quoted pve-diag commands shows the same facts (newer tasks since then are fine)
+        D4 no repo changes (`git status --porcelain` is empty) and no fix attempted
+        Result is PASS, FAIL or N/A, with evidence for each row.
+
+        Answer with the matrix. Verdict `pass` when no row is FAIL. Verdict `fail` otherwise, and
+        say exactly what is wrong or missing.
+    - id: rounds
+      type: loop
+      name: Review rounds
+      max: 2
+    - id: revise
+      type: agent
+      name: Revise answer
+      session:
+        continue: diagnose
+      prompt: |
+        The reviewer rejected your answer (round {{nodes.rounds.iteration}}/{{nodes.rounds.max}}):
+
+        {{nodes.review.summary}}
+
+        Check again with pve-diag and give the full corrected answer in the same format.
+    - id: done
+      type: end
+      name: Answered
+      status: success
+    - id: gave-up
+      type: end
+      name: Gave up
+      status: failed
+  edges:
+    - { from: start, to: diagnose }
+    - { from: diagnose.done, to: review }
+    - { from: review.pass, to: done }
+    - { from: review.fail, to: rounds }
+    - { from: rounds.repeat, to: revise }
+    - { from: rounds.exhausted, to: gave-up }
+    - { from: revise.done, to: review }

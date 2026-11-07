@@ -51,8 +51,14 @@ for e in ev:
         print("  narzędzie:", e.get("tool"), str(i.get("command") or i.get("pattern") or i.get("file_path") or "")[:120])
     elif t in ("lifecycle", "error") or (t == "step-end" and e.get("status") != "done"):
         print(" ", t + ":", e.get("message") or e.get("status"))
-msgs = [e["item"]["text"] for e in ev if e.get("type") == "item.completed" and e.get("item", {}).get("kind") == "message"]
-print("\n--- odpowiedź agenta ---\n" + (msgs[-1] if msgs else "(brak)"))'
+# Ostatnia wiadomość każdego kroku agenta, w kolejności (HOM-70: odpowiedź, potem macierz recenzenta).
+last = {}
+for e in ev:
+    if e.get("type") == "item.completed" and e.get("item", {}).get("kind") == "message":
+        last.pop(e.get("stepId"), None)
+        last[e.get("stepId")] = e["item"]["text"]
+for step, text in last.items() or [("", "(brak)")]:
+    print("\n--- odpowiedź agenta%s ---\n%s" % (" [%s]" % step if step else "", text))'
     ;;
 GET|POST|PUT|PATCH|DELETE)
     api "$1" "${2:?ścieżka, np. /runs}" "${3:-}"

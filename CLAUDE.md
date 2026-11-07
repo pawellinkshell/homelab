@@ -24,9 +24,8 @@ English costs fewer tokens than Polish (measured: the same text is about 39% mor
   3. **Automatic updates** for every layer: OS (`deploy/unattended-upgrades`), Docker images (Renovate + WUD), and whatever apt and Renovate cannot see (npm, pip, binaries) via its own timer or an entry in the update report.
 - Prepare changes to `.github/workflows/` as a diff for the owner to commit. The agent token has no Workflows permission.
 - PR checks (`.github/workflows/pr-checks.yml`) inform but do not block merging. Run them locally before a PR:
-  - `python3 scripts/checks/check_ip_map.py`
-  - `python3 scripts/checks/check_homepage.py` (needs PyYAML)
-  - `python3 scripts/checks/check_links.py`
+  - `python3 scripts/checks/run_checks.py` picks the checks by changed files (IP map, Homepage, links; `deploy/` without docs fails). `--all` runs every check. `check_homepage.py` needs PyYAML.
+- Agent tasks have a „Kryteria akceptacji” section (and „Poza zakresem” when useful). Cezar's reviewer step grades the change against it; template in [`deploy/cezar/README.md`](deploy/cezar/README.md).
 
 ## Secrets
 

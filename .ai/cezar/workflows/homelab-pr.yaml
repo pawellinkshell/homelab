@@ -1,27 +1,109 @@
 name: homelab-pr
-description: HOM task from Linear → change following CLAUDE.md → repo checks → draft PR.
-steps:
-  - id: implement
-    name: Change
-    prompt: |
-      {{task}}
+description: HOM task from Linear → change following CLAUDE.md → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → draft PR from the task view.
+# HOM-70: checks fail → fix (max 2), review fail → address (max 2); both continue the implement session.
+graph:
+  nodes:
+    - id: start
+      type: start
+    - id: implement
+      type: agent
+      name: Change
+      prompt: |
+        {{task}}
 
-      You work in the homelab repo. Read CLAUDE.md before changing anything and follow it:
-      documentation stays in Polish, a change in deploy/ ships with its documentation in the same commit,
-      no secrets. Do not touch .github/workflows/. Do not connect to hosts — repo files only.
-      The task is done only when you have changed files in the repo; a text answer alone is not enough.
-      Run your code against the real repo files before you call it done.
-      Make one commit with an English message that includes the task ID (HOM-xx).
-  - id: checks
-    name: Repo checks
-    # First condition: no changes vs base = task not done (HOM-53, run 3).
-    command: |
-      base="${CEZ_BASE:-main}"
-      if [ -z "$(git status --porcelain)" ] && git diff --quiet "$base" HEAD; then
-        echo "No changes vs $base: the task was not done. Change files as the task requires and commit."
-        exit 1
-      fi
-      python3 scripts/checks/check_ip_map.py && python3 scripts/checks/check_homepage.py && python3 scripts/checks/check_links.py
-    onFail:
-      retry: implement
+        You work in the homelab repo. Read CLAUDE.md before changing anything and follow it:
+        documentation stays in Polish, a change in deploy/ ships with its documentation in the same commit,
+        no secrets. Do not touch .github/workflows/. Do not connect to hosts — repo files only.
+        Meet every item in the task's „Kryteria akceptacji” section; do nothing listed in „Poza zakresem”.
+        A reviewer will check each criterion against your diff.
+        The task is done only when you have changed files in the repo; a text answer alone is not enough.
+        Run your code against the real repo files, then `python3 scripts/checks/run_checks.py`.
+        Make one commit with an English message that includes the task ID (HOM-xx).
+    - id: checks
+      type: check
+      name: Repo checks
+      # --require-changes: no changes vs base = task not done (HOM-53, run 3).
+      command: python3 scripts/checks/run_checks.py --require-changes
+    - id: checks-retry
+      type: loop
+      name: Fix rounds
       max: 2
+    - id: fix
+      type: agent
+      name: Fix checks
+      session:
+        continue: implement
+      prompt: |
+        Repo checks failed (round {{nodes.checks-retry.iteration}}/{{nodes.checks-retry.max}}):
+
+        {{nodes.checks.output}}
+
+        Fix the cause in the repo files, not the checks, and commit.
+    - id: review
+      type: agent
+      name: Review
+      review: true
+      verdicts: [pass, fail]
+      prompt: |
+        Review the change on this task's branch. Read only: do not edit files, commit, or reach hosts.
+
+        Task:
+        {{task}}
+
+        Read CLAUDE.md and the diff: `git diff "${CEZ_BASE:-main}"...HEAD` plus `git status --short`.
+        Repo checks (run_checks.py) already passed; do not repeat them.
+
+        Build a matrix with one row per criterion:
+        | # | Criterion | Result | Evidence |
+        Rows A1..An: each item of the task's „Kryteria akceptacji”, copied as is. If the task has no
+        such section, derive 1–3 criteria from its goal and mark them "(derived)".
+        Rows R1..R8, from CLAUDE.md:
+        R1 docs/README in Polish; agent-facing text (prompts, CLAUDE.md, commit message) in English
+        R2 a deploy/ change ships with docs: address map, host description, Proxmox notes as relevant
+        R3 a new guest or service has a Homepage tile, backup and automatic updates
+        R4 no secrets: tokens, passwords, private keys, .env values
+        R5 a new static IP is from .16–.99 and in the address map
+        R6 .github/workflows/ untouched
+        R7 scope: nothing from „Poza zakresem”, no unrelated changes
+        R8 commit message in English with the HOM-xx ID
+        Result is PASS, FAIL or N/A. Evidence is a file:line or a diff excerpt; N/A needs a reason.
+        A criterion that needs a host or a live run to verify is N/A with that reason, not FAIL.
+
+        Answer with the matrix. Verdict `pass` when no row is FAIL. Verdict `fail` otherwise, and
+        list exactly what must change for each FAIL row.
+    - id: review-retry
+      type: loop
+      name: Review rounds
+      max: 2
+    - id: address
+      type: agent
+      name: Address review
+      session:
+        continue: implement
+      prompt: |
+        The reviewer found problems (round {{nodes.review-retry.iteration}}/{{nodes.review-retry.max}}):
+
+        {{nodes.review.summary}}
+
+        Fix every FAIL row in the repo files and commit.
+    - id: done
+      type: end
+      name: Ready for PR
+      status: success
+    - id: gave-up
+      type: end
+      name: Gave up
+      status: failed
+  edges:
+    - { from: start, to: implement }
+    - { from: implement.done, to: checks }
+    - { from: checks.pass, to: review }
+    - { from: checks.fail, to: checks-retry }
+    - { from: checks-retry.repeat, to: fix }
+    - { from: checks-retry.exhausted, to: gave-up }
+    - { from: fix.done, to: checks }
+    - { from: review.pass, to: done }
+    - { from: review.fail, to: review-retry }
+    - { from: review-retry.repeat, to: address }
+    - { from: review-retry.exhausted, to: gave-up }
+    - { from: address.done, to: checks }
