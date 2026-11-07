@@ -1,0 +1,3 @@
+// homelab (HOM-43): codzienne odświeżenie list i poprawki bezpieczeństwa.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

@@ -655,8 +655,39 @@ def render_lxc_updates(vmid):
     stan = "✅ aktualny" if not n else f"🟠 {n_pkgs(n)}" + (f", w tym {sec} bezpieczeństwa" if sec else "")
     if time.time() - rep.get("ts", 0) > REPORT_STALE:
         stan = f"⚠️ stary raport ({when(rep['ts'])}) · " + stan
+    uu = g.get("unattended") or {}
+    if uu.get("reboot_required"):
+        stan += " · 🔄 restart kontenera zalecany"
     return {"stan": stan, "wersja": g.get("os") or "?", "pakiety": names_txt(g.get("packages", []), n),
-            "sprawdzono": f"raport {when(rep['ts'])}"}
+            "auto": unattended_label(uu), "sprawdzono": f"raport {when(rep['ts'])}"}
+
+
+UU_STALE = 36 * 3600  # przebieg codziennie ok. 05:30; dłuższa przerwa oznacza problem
+
+
+def unattended_label(uu):
+    """Ostatni przebieg unattended-upgrades (HOM-43)."""
+    if not uu:
+        return "⚪ brak danych"
+    if not uu.get("installed"):
+        return "⚪ nie zainstalowane"
+    if not uu.get("enabled"):
+        return "⚠️ zainstalowane, ale wyłączone"
+    last = uu.get("last")
+    if not last or not last.get("ts"):
+        return "⏳ jeszcze nie działało (codziennie ok. 05:30)"
+    t, res, n = last["ts"], last.get("result"), last.get("n_upgraded", 0)
+    if res == "error":
+        txt = f"⚠️ błąd {when(t)} (log w kontenerze)"
+    elif res == "running":
+        txt = f"⏳ w toku od {when(t)}"
+    elif res == "nothing" or not n:
+        txt = f"✅ {when(t)} · nic do zainstalowania"
+    else:
+        txt = f"✅ {when(t)} · zainstalowano {names_txt(last.get('upgraded', []), n, limit=3)}"
+    if time.time() - t > UU_STALE:
+        txt = "⚠️ dawno nie działało · " + txt
+    return txt
 
 
 def container_line(c):

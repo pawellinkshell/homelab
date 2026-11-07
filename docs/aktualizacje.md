@@ -6,7 +6,7 @@
 
 | Warstwa | Sposób | Automatyzacja |
 |---|---|---|
-| Poprawki bezpieczeństwa Debiana w kontenerach LXC (CT 101, 102, 103) | `unattended-upgrades`, tylko repozytorium security — faza 3 | W pełni automatycznie, w nocy |
+| Poprawki bezpieczeństwa Debiana w kontenerach LXC (CT 101, 102, 103) | `unattended-upgrades`, tylko repozytorium security — [faza 3](#faza-3-unattended-upgrades-w-kontenerach-lxc) | W pełni automatycznie, w nocy |
 | Obrazy Docker w CT 101 | Renovate otwiera PR z nową wersją; właściciel merguje; agent wdraża po migawce — faza 4 | Na start bez samodzielnego merge'a |
 | Hosty PVE i PBS (Lenovo, ASUS) | Raport oczekujących pakietów; aktualizacja w oknie serwisowym **sobota 10:00** — faza 5 | Tylko powiadomienie; agent wykonuje po włączeniu dostępu ([claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate)) |
 | Home Assistant OS (VM 100), AdGuard Home (CT 102) | Własne aktualizatory (HA robi kopię przed aktualizacją) | Ręcznie, z powiadomieniem na Homepage |
@@ -86,3 +86,17 @@ Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`deplo
 | Home Assistant OS | 18.3 → 18.5 |
 
 Instalacją tych aktualizacji zajmą się następne fazy: 3 (LXC), 4 (obrazy Docker) i 5 (hosty).
+
+## Faza 3: unattended-upgrades w kontenerach LXC
+
+[HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43). CT 101, 102 i 103 same instalują poprawki z repozytorium security Debiana przez `unattended-upgrades`.
+
+| Ustawienie | Wartość |
+|---|---|
+| Źródła | Tylko `trixie-security`. Wydania punktowe i repozytoria zewnętrzne (np. Docker) bez zmian |
+| Godzina | Listy apt o 05:15, instalacja o 05:30 (z losowym opóźnieniem do 15 min), czyli po oknie backupu 01:55–05:00 |
+| Restart | Nigdy automatycznie. Kafelek pokazuje „🔄 restart kontenera zalecany”, gdy pakiet tego wymaga |
+| Usuwanie pakietów | Wyłączone |
+| Widoczność | Pole „Auto-poprawki” na kafelkach „System CT 101/102/103”: czas ostatniego przebiegu i zainstalowane pakiety |
+
+Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
