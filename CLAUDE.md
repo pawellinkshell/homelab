@@ -18,6 +18,7 @@ Te zasady obowiązują agentów (np. Claude Code w CT 103) i są podstawą revie
 - Sprawdzenia PR (`.github/workflows/pr-checks.yml`) informują, ale nie blokują merge'a. Uruchom je lokalnie przed PR:
   - `python3 scripts/checks/check_ip_map.py`
   - `python3 scripts/checks/check_homepage.py` (wymaga PyYAML)
+  - `python3 scripts/checks/check_links.py`
 
 ## Sekrety
 
