@@ -11,6 +11,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
+| `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
 | `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
 
 ## Instalacja (wykonane 2026-11-07)
@@ -70,6 +71,7 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 |---|---|
 | `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
 | `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `check_ip_map.py` + `check_homepage.py` (przy błędzie do 2 poprawek) → draft PR z widoku zadania |
+| `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag`, bez zmian w repo (HOM-54) |
 
 Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie: po `git pull` z nowym lub zmienionym plikiem w `.ai/cezar/workflows/` zrób `systemctl restart cezar` (jako root w CT 104).
 
@@ -80,6 +82,52 @@ Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) polec
 Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
 
 Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow `homelab-pr` i runnera (`claude` albo `opencode` → Ollama na Zenbooku) → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
+
+## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
+
+Agenci w CT 104 czytają stan węzła `pve` przez API PVE, bez SSH. `pve-diag` to skrypt Pythona (tylko biblioteka standardowa i `curl` z Debiana). Wysyła wyłącznie żądania GET tokenem z rolą `PVEAuditor` i przypina klucz publiczny certyfikatu `pve` (`curl --pinnedpubkey`). Gdy serwer pokaże inny klucz, skrypt kończy się błędem.
+
+| Polecenie | Odpowiada na pytanie |
+|---|---|
+| `pve-diag backups` | Czy nocny backup się udał? Zadanie `vzdump`, ostatnie uruchomienia, przebieg ostatniego per gość |
+| `pve-diag guests` | Które VM/CT działają, ile zużywają |
+| `pve-diag guest 101` | Dlaczego gość nie działa? Stan, blokada, konfiguracja, ostatnie zadania gościa |
+| `pve-diag tasks --errors` | Jakie zadania PVE skończyły się błędem (`--type vzdump`, `--limit N`) |
+| `pve-diag log <UPID>` | Pełny log zadania |
+| `pve-diag node`, `pve-diag storage` | Stan węzła i magazynów (`pbs-wd12` aktywny tylko w oknie backupu) |
+
+Czego nie ma: logu systemowego węzła (`syslog`/`journal` wymagają `Sys.Syslog`, którego `PVEAuditor` nie ma) i stanu PBS na ASUS-ie (włączany tylko nocą). Działania zmieniające stan (start, restart, migracja) idą przez CT 103 i claude-gate.
+
+Wdrożenie (właściciel). Na `pve` — osobny użytkownik i token z separacją uprawnień, nie token Homepage ani CT 103:
+
+```bash
+pveum user add cezar-agent@pve --comment "CT 104 Cezar: pve-diag, HOM-54"
+pveum acl modify / --users cezar-agent@pve --roles PVEAuditor
+pveum user token add cezar-agent@pve diag --privsep 1 --comment "pve-diag, tylko odczyt"
+pveum acl modify / --tokens 'cezar-agent@pve!diag' --roles PVEAuditor
+```
+
+`token add` wypisuje sekret (`value`) tylko raz. Potem `pct enter 104` i jako root zainstaluj skrypt z repo `dev`:
+
+```bash
+su - dev -c 'git -C ~/homelab pull'
+install -m 755 /home/dev/homelab/deploy/cezar/pve-diag /usr/local/bin/pve-diag
+systemctl restart cezar    # wczytuje nowy workflow pve-diagnoza
+su - dev
+```
+
+Jako `dev` wklej sekret w `read`, nie w linię polecenia:
+
+```bash
+mkdir -p -m 700 ~/.config/homelab
+read -rs S && printf 'PVEAPIToken=cezar-agent@pve!diag=%s\n' "$S" > ~/.config/homelab/pve-token && unset S
+chmod 600 ~/.config/homelab/pve-token
+pve-diag backups
+```
+
+Aktualizacja skryptu: po zmianie w repo `git pull` i ponowny `install` jak wyżej. Zależności (`python3`, `curl`) aktualizuje `unattended-upgrades`. Token leży w CT 104, więc jest w nocnym `vzdump` razem z resztą kontenera.
+
+W Cezarze pytania diagnostyczne idą workflow `pve-diagnoza` ([`.ai/cezar/workflows/pve-diagnoza.yaml`](../../.ai/cezar/workflows/pve-diagnoza.yaml)): agent odpowiada na podstawie `pve-diag`, bez zmian w repo i bez PR.
 
 ## Dostęp do panelu
 
@@ -109,4 +157,4 @@ Zapasowo, bez Tailscale: `ssh -L 4321:127.0.0.1:4321 dev@cezar.home`, potem http
 - Terminal w przeglądarce wyłączony (`CEZ_TERMINAL=0`); `CEZ_REMOTE=1` wyłącza też funkcje lokalnej maszyny.
 - Agenci mają pełną powłokę w worktree (bez sandboksa). Granicą jest CT 104.
 - CT 104 nie ma kluczy SSH do `pve`, ASUS-a ani CT 101 i nie ma Dockera.
-- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami.
+- Każdy token jest osobny dla CT 104, z minimalnymi uprawnieniami. Token PVE `cezar-agent@pve!diag` ma tylko `PVEAuditor`.

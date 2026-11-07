@@ -1,0 +1,17 @@
+name: pve-diagnoza
+description: Pytanie o stan Proxmoxa (backup, gość, zadania) → odpowiedź z pve-diag, bez zmian w repo i bez PR (HOM-54).
+steps:
+  - id: diagnose
+    name: Diagnoza
+    prompt: |
+      {{task}}
+
+      Odpowiadasz na pytanie o stan węzła Proxmox `pve` w homelabie. Odpowiedź piszesz po polsku.
+      Dane bierz wyłącznie z polecenia `pve-diag` (tylko odczyt API PVE). Najpierw uruchom `pve-diag --help`.
+      Typowe: `pve-diag backups` (nocny backup), `pve-diag guests`, `pve-diag guest <VMID>`,
+      `pve-diag tasks --errors`, `pve-diag log <UPID>`, `pve-diag storage`.
+      Kontekst: ASUS z PBS (`pbs-wd12`) jest włączony tylko ok. 01:55–04:47, więc poza tym oknem
+      nieaktywny magazyn `pbs-wd12` jest normalny. Opis hostów: docs/lenovo-pve.md, docs/asus-pve-pbs.md.
+      Nie zmieniaj plików w repo, nie rób commitów i nie próbuj łączyć się z hostami inaczej niż przez pve-diag.
+      Nie próbuj niczego naprawiać. Gdy naprawa jest potrzebna, opisz ją jako zalecenie dla właściciela.
+      Odpowiedź: najpierw krótki wniosek (1–2 zdania), potem dowody — fragmenty wyniku pve-diag, na których się opierasz.
