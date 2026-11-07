@@ -49,7 +49,7 @@ Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kole
 
 ## Zbieracz `hoststats`
 
-Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus` — port jest dostępny tylko w sieci Dockera stosu.
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.12` tylko po to, żeby hosty mogły wysłać raport aktualizacji (zob. niżej).
 
 | Oznaczenie | Znaczenie |
 |---|---|
@@ -64,10 +64,38 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 
 Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
 
+## Aktualizacje
+
+Sekcja „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42)) ma po jednym kafelku na usługę. Kafelek pokazuje obecną i dostępną wersję. Opisy liczy `hoststats` pod `GET /api/updates/<usługa>`, a dane ma z trzech źródeł:
+
+| Źródło | Kafelki | Jak |
+|---|---|---|
+| Raporty [`update-report`](../update-report/README.md) z hostów | Lenovo PVE, ASUS PVE/PBS, systemy CT 101/102/103, AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/` |
+| What's Up Docker (WUD) | Immich, Immich Power Tools, Vaultwarden, Homepage | Kontener `wud` w tym stosie co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://wud:3000/api/containers` |
+| GitHub (wydania) | AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
+
+| Oznaczenie | Znaczenie |
+|---|---|
+| ✅ | Brak aktualizacji |
+| 🟠 | Jest nowsza wersja albo pakiety do aktualizacji (z liczbą poprawek bezpieczeństwa) |
+| 🔄 restart | Zainstalowano nowsze jądro, host działa na starym |
+| ⚠️ stary raport | Raport z `pve` ma ponad 3 h. Dla ASUS-a nie ostrzegamy, bo jest włączany tylko nocą |
+| „ustala Immich” | Obraz Postgresa Immicha: wersję wyznacza Immich, więc nie liczymy go jako aktualizacji (WUD proponuje nowszego Postgresa) |
+
+**WUD niczego nie aktualizuje.** Nie ma skonfigurowanych triggerów. Do Dockera ma dostęp tylko do odczytu przez `docker-socket-proxy` (`CONTAINERS`, `IMAGES`, `INFO`, bez `POST`) i nie dostaje gniazda Dockera. Interfejs WUD nie jest publikowany.
+
+WUD 9 nie uruchomi się bez konta administratora:
+
+- dane konta są w `/opt/homepage/wud.env` (chmod 600, wzór w [`wud.env.example`](wud.env.example)) i tylko kontener `wud` czyta ten plik;
+- przy pierwszym wdrożeniu agent wygenerował wartości na hoście (`openssl rand`) i ich nie wypisał;
+- `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
+
+Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
+
 ## Wdrożenie zmian
 
 ```bash
-scp docker-compose.yml .env.example docker:/opt/homepage/
+scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/
 scp config/*.yaml docker:/opt/homepage/config/
 scp hoststats/hoststats.py docker:/opt/homepage/hoststats/
 ssh docker 'cd /opt/homepage && docker compose config -q && docker compose up -d'

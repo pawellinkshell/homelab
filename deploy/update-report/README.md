@@ -1,0 +1,54 @@
+# update-report — raport oczekujących aktualizacji hostów PVE
+
+Skrypt dla sekcji „Aktualizacje” na Homepage ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42)). Działa na Lenovo (`pve`) i na ASUS-ie (`pbs`). **Niczego nie instaluje.** Odświeża tylko listy pakietów apt.
+
+## Co zbiera
+
+| Dane | Źródło | Host |
+|---|---|---|
+| Pakiety hosta czekające na aktualizację, w tym poprawki bezpieczeństwa | `apt list --upgradable`; listy apt są odświeżane (`apt-get update`), gdy mają ponad 12 h | oba |
+| Wersje `pve-manager` i `proxmox-backup-server` | `dpkg-query` | oba |
+| Czy działa najnowsze zainstalowane jądro | `uname -r` i porównanie z `/boot/vmlinuz-*` | oba |
+| Pakiety w uruchomionych kontenerach LXC | `pct exec … apt list --upgradable`; listy apt odświeżane jak wyżej | `pve` |
+| Wersja AdGuard Home | `pct exec 102 -- /opt/AdGuardHome/AdGuardHome --version` | `pve` |
+| Wersja Home Assistant OS | `qm agent 100 get-osinfo` (qemu-guest-agent) | `pve` |
+
+Pakietów hosta nie bierzemy z `/var/lib/pve-manager/pkgupdates`. PVE odświeża ten plik w `pve-daily-update` o 01:00, a ASUS jest wtedy wyłączony. 7.11.2026 plik na ASUS-ie był z 4.11 i pokazywał 0 pakietów zamiast 27.
+
+Raport trafia jako JSON (POST) do `hoststats` w CT 101: `http://192.168.51.12:8080/api/report/<hostname>`. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a raport `pbs` tylko z `192.168.51.14`. Opisy kafelków liczy `hoststats`, zob. [`deploy/homepage`](../homepage/README.md#aktualizacje).
+
+## Pliki
+
+| Plik w repo | Na hoście |
+|---|---|
+| `update-report` | `/usr/local/sbin/update-report` (0755) |
+| `update-report.service` | `/etc/systemd/system/update-report.service` (root, oneshot) |
+| `update-report.timer` | `/etc/systemd/system/update-report.timer`: 3 min po starcie, potem co godzinę |
+
+Na ASUS-ie timer działa tylko wtedy, gdy host jest włączony, czyli w nocnym oknie backupu. Kafelek ASUS-a pokazuje raport z ostatniego uruchomienia.
+
+## Instalacja / aktualizacja
+
+Z CT 103, przy włączonym dostępie do hosta w claude-gate:
+
+```bash
+cd deploy/update-report
+tar -cf - update-report update-report.service update-report.timer | ssh pve 'set -e
+  rm -rf /tmp/ur && mkdir /tmp/ur && tar -C /tmp/ur -xf -
+  sudo install -m 0755 /tmp/ur/update-report /usr/local/sbin/update-report
+  sudo install -m 0644 /tmp/ur/update-report.service /tmp/ur/update-report.timer /etc/systemd/system/
+  rm -rf /tmp/ur; sudo systemctl daemon-reload; sudo systemctl enable --now update-report.timer
+  sudo systemctl start update-report.service
+  sudo journalctl -u update-report --since -2min -o cat | tail -3'
+```
+
+Dla ASUS-a to samo z `ssh asus`. Poza oknem backupu ASUS-a trzeba obudzić przez WoL, a potem wyłączyć.
+
+## Sprawdzenie
+
+```bash
+ssh pve 'systemctl list-timers update-report.timer; journalctl -u update-report -n 5 -o cat'
+curl -s http://192.168.51.12:8080/api/updates/lenovo
+```
+
+Poprawny przebieg kończy się wpisem `raport wysłany: HTTP 200, pakiety hosta: N`.

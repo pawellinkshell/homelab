@@ -33,6 +33,7 @@
 | Ścieżka | `/mnt/datastore/wd12` |
 | UUID | `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
 | Usługa WoL po starcie | `/etc/systemd/system/wol-nic0.service` ustawia `ethtool -s nic0 wol g` |
+| Raport aktualizacji | `/usr/local/sbin/update-report` + `update-report.timer` (3 min po starcie, potem co godzinę) wysyła pakiety hosta do Homepage; niczego nie instaluje (HOM-42) |
 
 ```text
 Lenovo PVE pve (192.168.51.10)

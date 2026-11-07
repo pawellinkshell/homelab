@@ -78,6 +78,7 @@ Lenovo L480 — PVE pve
 | `/usr/local/sbin/immich-pbs-backup` | Backup pxar, prune, oczekiwanie na `vzdump`, wyłączenie ASUS-a |
 | `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usługę uruchamia hook `vzdump` |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
+| `/usr/local/sbin/update-report`, `/etc/systemd/system/update-report.timer` | Raport oczekujących aktualizacji (host, LXC, AdGuard, HA OS) do Homepage, co godzinę; niczego nie instaluje (HOM-42) |
 
 ### Kolejność
 

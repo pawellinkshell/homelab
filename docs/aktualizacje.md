@@ -1,6 +1,6 @@
 # Aktualizacje
 
-> **Stan:** 6 listopada 2026 r. Projekt w Linear: [Automatyczne aktualizacje](https://linear.app/pawel-linkshell-homelab/project/automatyczne-aktualizacje-5c91e169215f) (fazy HOM-41…HOM-45).
+> **Stan:** 7 listopada 2026 r. Projekt w Linear: [Automatyczne aktualizacje](https://linear.app/pawel-linkshell-homelab/project/automatyczne-aktualizacje-5c91e169215f) (fazy HOM-41…HOM-45).
 
 ## Model według ryzyka
 
@@ -12,7 +12,7 @@
 | Home Assistant OS (VM 100), AdGuard Home (CT 102) | Własne aktualizatory (HA robi kopię przed aktualizacją) | Ręcznie, z powiadomieniem na Homepage |
 | Claude Code (CT 103) | Aktualizuje się sam | Automatycznie |
 
-**Widoczność (faza 2):** sekcja „Aktualizacje” na Homepage — kafelek dla każdej usługi z wersją obecną i dostępną. Właściciel ma się dowiadywać o aktualizacji od razu z Homepage.
+**Widoczność (faza 2, działa od 2026-11-07):** sekcja „Aktualizacje” na Homepage — kafelek dla każdej usługi z wersją obecną i dostępną. Właściciel ma się dowiadywać o aktualizacji od razu z Homepage. Opis niżej w sekcji [Faza 2](#faza-2-sekcja-aktualizacje-na-homepage).
 
 ### Zasady wspólne
 
@@ -29,12 +29,12 @@
 
 | Element | Wersja | Uwagi |
 |---|---|---|
-| Lenovo `pve` | Proxmox VE 9.2.21, jądro 7.0.14-25-pve, Debian 13 | Lista oczekujących pakietów wymaga `Sys.Modify` — token Homepage go nie ma (celowo); źródło ustalimy w fazie 2 |
+| Lenovo `pve` | Proxmox VE 9.2.21, jądro 7.0.14-25-pve, Debian 13 | Lista oczekujących pakietów wymaga `Sys.Modify` — token Homepage go nie ma (celowo); w fazie 2 zbiera ją `update-report` na hoście |
 | ASUS `pbs` | Proxmox VE 9.2.25, PBS 4.2.8-1, jądro 7.0.14-28-pve | Włączany tylko nocą |
 | CT 101 `docker` | Debian 13 | Docker; stosy compose niżej |
-| CT 102 `adguard` | AdGuard Home (wersja do odczytu w fazie 2) | Własny aktualizator w panelu |
+| CT 102 `adguard` | AdGuard Home 0.107.79 (odczyt 2026-11-07) | Własny aktualizator w panelu |
 | CT 103 `claude` | Debian 13; Claude Code aktualizuje się sam | Agent homelabu |
-| VM 100 Home Assistant OS | do odczytu w fazie 2 (API HA wymaga tokenu) | Własny aktualizator |
+| VM 100 Home Assistant OS | HA OS 18.3 (odczyt 2026-11-07 przez qemu-guest-agent) | Własny aktualizator |
 
 ### Obrazy Docker w CT 101
 
@@ -49,6 +49,8 @@
 | `vaultwarden` | `tailscale/tailscale` | `latest` (pływający) | `v1.104.2@sha256:b11583ad…` |
 | `homepage` | `ghcr.io/gethomepage/homepage` | `v2.7.0` | bez zmian |
 | `homepage` | `python` (hoststats) | `3.13.16-alpine3.24` | bez zmian |
+| `homepage` | `getwud/wud` | — (nowy, HOM-42) | `9.7.0@sha256:609f285f…` |
+| `homepage` | `tecnativa/docker-socket-proxy` | — (nowy, HOM-42) | `v0.5.0@sha256:1f5038b5…` |
 
 Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha256` obrazu uruchomionych kontenerów). **Wdrożone 2026-11-07 ok. 01:05** przez agenta (`pct push` z `pve`): Docker Compose odtworzył `immich_server`, `immich_machine_learning` i oba kontenery Vaultwardena; identyfikatory obrazów przed i po są identyczne, wszystkie kontenery `healthy`, Immich i Vaultwarden (`/alive`, Tailscale serve) odpowiadają. Kopie poprzednich plików: `/opt/<stos>/docker-compose.yml.bak-hom41` w CT 101.
 
@@ -56,3 +58,31 @@ Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha
 
 - [x] `/opt/immich/.env` (zawiera `DB_PASSWORD`) — uprawnienia zmienione z `644` na `600` (2026-11-07).
 - [x] Pliki w `/opt/immich*` i `/opt/vaultwarden` należą do roota — agent wdraża je przez `pve` (`pct push` / `pct exec`) przy włączonym dostępie (claude-gate). Katalogów danych (`postgres`, `vw-data`, `ts-state`) nie ruszamy.
+
+## Faza 2: sekcja „Aktualizacje” na Homepage
+
+[HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42), wdrożone 2026-11-07. Tylko widoczność: nic się samo nie aktualizuje.
+
+| Kafelek | Skąd dane |
+|---|---|
+| Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
+| Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
+| Immich, Immich Power Tools, Vaultwarden, Homepage | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
+| AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
+
+Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`deploy/homepage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/homepage#aktualizacje).
+
+**Pierwszy odczyt (2026-11-07 13:28):**
+
+| Kafelek | Stan |
+|---|---|
+| Lenovo PVE | 64 pakiety, w tym 6 poprawek bezpieczeństwa; PVE 9.2.21 → 9.2.26 |
+| ASUS PVE/PBS | 28 pakietów, w tym 1 poprawka bezpieczeństwa; PVE 9.2.25 → 9.2.26, PBS 4.2.8-1 → 4.2.9-1 |
+| CT 101 / 102 / 103 | 11 / 7 / 54 pakiety; w tym 6 / 6 / 31 poprawek bezpieczeństwa |
+| Immich | v3.3.5 → v3.3.6 |
+| Vaultwarden | 1.37.4 → 1.37.5; Tailscale v1.104.2 → v1.104.4 |
+| Homepage | `python` dla hoststats 3.13 → 3.15 |
+| AdGuard Home | 0.107.79 → 0.107.80 |
+| Home Assistant OS | 18.3 → 18.5 |
+
+Instalacją tych aktualizacji zajmą się następne fazy: 3 (LXC), 4 (obrazy Docker) i 5 (hosty).
