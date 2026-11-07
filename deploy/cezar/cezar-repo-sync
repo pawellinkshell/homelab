@@ -1,11 +1,11 @@
 #!/bin/sh
 # HOM-80: pull main into dev's clone in CT 104; restart cezar when .ai/cezar/ changed and no run is active.
-# Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev. Only fast-forward.
+# Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
 set -eu
 REPO=/home/dev/homelab
 API=http://127.0.0.1:4321/api/v1
 STAMP=/var/lib/cezar-repo-sync/pending   # .ai/cezar/ changed, restart still owed
-as_dev() { su - dev -c "cd $REPO && $1"; }
+as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
 
 mkdir -p "${STAMP%/*}"
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
