@@ -147,6 +147,29 @@ Skutki i ograniczenia:
 | iPhone | Tailscale VPN On Demand: sieć komórkowa — Always; Wi-Fi — **Except On** domowa sieć (w domu iPhone używa DNS z Wi-Fi, bez tunelu przez `pve`). `http://immich.home:2283` i `http://ha.home` działają poza domem (sprawdzone 2026-11-06 na sieci komórkowej) |
 | Cel | Zarządzanie Proxmoxem i usługami spoza domu, np. z biura |
 
+### Usługi tylko w tailnecie { #uslugi-tylko-w-tailnecie }
+
+Vaultwarden i Cezar nie mają adresu w LAN — otwierają się wyłącznie z urządzenia z **włączonym** Tailscale, także w domu.
+
+| Urządzenie | W domu (Wi-Fi) | Poza domem |
+|---|---|---|
+| Laptop Windows | Tailscale zawsze włączony — działa | Działa |
+| iPhone | On Demand wyłącza Tailscale w domowym Wi-Fi. **Włącz go ręcznie** w aplikacji Tailscale (albo przełącznikiem VPN w Ustawieniach), otwórz usługę, potem możesz wyłączyć. On Demand przywróci swoją regułę przy zmianie sieci | Działa (On Demand: Always) |
+
+Reguły On Demand nie zmieniamy na „Always” w domu: ruch do `192.168.51.0/24` szedłby wtedy przez `pve` (wolniejsze przesyłanie zdjęć do Immicha, brak `*.home`, gdy Lenovo leży) — [HOM-59](https://linear.app/pawel-linkshell-homelab/issue/HOM-59).
+
+### Wzorzec: nowa usługa przez Tailscale Serve
+
+Stosowany dla Cezara ([`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar)):
+
+1. Usługa słucha tylko na `127.0.0.1`. Tailscale w kontenerze w trybie `--tun=userspace-networking` (bez `/dev/net/tun`), `tailscale up --hostname=<nazwa>` — link logowania zatwierdza właściciel.
+2. `tailscale serve --bg --https=443 http://127.0.0.1:<port>`; `tailscale serve status` musi pokazać **(tailnet only)**. **Nigdy `tailscale funnel`.**
+3. Usługa bez własnego logowania: wyłącz funkcje dające powłokę w przeglądarce; dostęp = każde urządzenie w tailnecie.
+4. Aktualizacje: repozytorium Tailscale (`origin=Tailscale`) w `unattended-upgrades` kontenera; potwierdź `unattended-upgrade --dry-run -d`.
+5. Kafelek Homepage z adresem `https://<nazwa>.tail5ef6d5.ts.net`; wiersz w tabeli usług i w tej sekcji.
+6. Backup: stan w `/var/lib/tailscale` musi być w `vzdump` (kontener) lub w wolumenie objętym kopią (Docker).
+7. Właściciel: wyłącza wygasanie klucza węzła; przy udostępnianiu tailnetu innym — ACL.
+
 Jeśli po restarcie Lenovo adresy `192.168.51.x` nie odpowiadają przez Tailscale, sprawdź `tailscale status` na `pve` i czy trasa subnetu jest nadal zatwierdzona w konsoli administracyjnej Tailscale.
 
 ## Skróty do dokumentacji powiązanej z obiektami
