@@ -451,6 +451,10 @@
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
+    - Ollama (Zenbook):
+        icon: ollama.png
+        description: Lokalny model AI na RTX 3070 · 192.168.51.17 · działa, gdy Zenbook jest włączony w domu
+        siteMonitor: http://192.168.51.17:11434/api/version
 
 - Usługi zewnętrzne:
     - GitHub — repo homelab:

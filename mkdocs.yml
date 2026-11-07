@@ -56,6 +56,7 @@ nav:
       - Węzeł PVE i PBS: notatki-proxmox/asus-wezel-pbs.md
       - Centrum danych: notatki-proxmox/asus-centrum-danych.md
       - Dokumentacja operacyjna: asus-pve-pbs.md
+  - Zenbook (Ollama): zenbook-ollama.md
   - Usługi i automatyzacje:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
