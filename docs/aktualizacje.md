@@ -100,3 +100,9 @@ Instalacją tych aktualizacji zajmą się następne fazy: 3 (LXC), 4 (obrazy Doc
 | Widoczność | Pole „Auto-poprawki” na kafelkach „System CT 101/102/103”: czas ostatniego przebiegu i zainstalowane pakiety |
 
 Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
+
+**Wdrożone 2026-11-07 ok. 14:17** przez agenta (`install.sh` na `pve`):
+
+- Przed instalacją zrobiono migawki `pre-hom43` CT 102 i CT 103. CT 101 nie obsługuje migawek, ale pakiety Dockera (`docker-ce`, `containerd.io`) pochodzą z `download.docker.com`, więc poprawki security Debiana ich nie dotkną.
+- Kopie poprzednich plików mają sufiks `.bak-hom43`: `/usr/local/sbin/update-report` na `pve` oraz `hoststats.py` i `services.yaml` w `/opt/homepage` w CT 101.
+- Pierwszy przebieg odbędzie się 2026-11-08 ok. 05:30. Według odczytu z 7.11 zainstaluje 6 / 6 / 31 poprawek bezpieczeństwa w CT 101 / 102 / 103.
