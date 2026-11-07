@@ -60,6 +60,8 @@ git -C ~/homelab config user.email "<adres>"
 claude    # potem /login
 ```
 
+OpenCode → Ollama nie wymaga logowania, ale Cezar pokazuje OpenCode jako „Not connected” i nie daje go wybrać, dopóki OpenCode nie ma zapisanego żadnego klucza. Jako `dev`: `~/.npm-global/bin/opencode auth login` → **Other** → provider id `ollama` → klucz `ollama` (zaślepka, Ollama go nie sprawdza). Potem w Cezarze Settings → Agents → OpenCode → **Check again**. Pełna ścieżka, bo `su - dev -c` nie ma `~/.npm-global/bin` w PATH. Przy zadaniu wybieraj tylko modele `ollama/…`. Pozycje `opencode/…-free` to darmowe modele w chmurze OpenCode Zen, które wysyłają kod i treść zadania na zewnątrz.
+
 ## Zadania z Lineara i workflow `homelab-pr` (HOM-53)
 
 Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
@@ -69,9 +71,11 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
 | `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `check_ip_map.py` + `check_homepage.py` (przy błędzie do 2 poprawek) → draft PR z widoku zadania |
 
-Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`).
+Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie: po `git pull` z nowym lub zmienionym plikiem w `.ai/cezar/workflows/` zrób `systemctl restart cezar` (jako root w CT 104).
 
 Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
+
+Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) poleceniem `pct enter 104`. Konsola kontenera w PVE prosi o login, a root w CT 104 nie ma hasła. Polecenia dla kontenera wklejaj dopiero po wejściu, osobno od `pct enter` — linie wklejone razem z nim przepadają.
 
 Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
 
