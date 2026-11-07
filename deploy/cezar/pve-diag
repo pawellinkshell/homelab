@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""pve-diag — diagnostyka Proxmoxa tylko do odczytu dla agentów w CT 104 (HOM-54).
+
+Czyta API PVE tokenem z rolą PVEAuditor. Nie ma poleceń zmieniających stan:
+skrypt wysyła wyłącznie żądania GET, a token i tak nie ma do tego uprawnień.
+
+Połączenie przypina klucz publiczny certyfikatu PVE (curl --pinnedpubkey).
+Certyfikat PVE jest samopodpisany, więc -k wyłącza tylko sprawdzanie CA;
+inny klucz serwera kończy się błędem.
+
+Konfiguracja (zmienne środowiskowe, wszystkie opcjonalne):
+  PVE_HOST        adres API (domyślnie 192.168.51.10:8006)
+  PVE_NODE        węzeł (domyślnie pve)
+  PVE_TOKEN_FILE  plik z nagłówkiem "PVEAPIToken=user@realm!id=sekret"
+                  (domyślnie ~/.config/homelab/pve-token)
+  PVE_PIN         pin klucza w formacie curl (domyślnie wartość niżej)
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from urllib.parse import quote, urlencode
+
+HOST = os.environ.get("PVE_HOST", "192.168.51.10:8006")
+NODE = os.environ.get("PVE_NODE", "pve")
+TOKEN_FILE = os.path.expanduser(
+    os.environ.get("PVE_TOKEN_FILE", "~/.config/homelab/pve-token"))
+# Klucz publiczny certyfikatu pve (pve-ssl.pem). Zmienia się tylko przy
+# wygenerowaniu nowego klucza — wtedy zaktualizuj też docs/lenovo-pve.md.
+PIN = os.environ.get(
+    "PVE_PIN", "sha256//1LMkpytzEatDoNoxGs0tlthdfCdaogkeUwtwP30HXuc=")
+
+
+def die(msg):
+    print(f"pve-diag: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def api(path, **params):
+    try:
+        with open(TOKEN_FILE) as f:
+            token = f.read().strip()
+    except OSError as e:
+        die(f"brak tokenu ({TOKEN_FILE}): {e.strerror}")
+    url = f"https://{HOST}/api2/json{path}"
+    if params:
+        url += "?" + urlencode({k: v for k, v in params.items() if v is not None})
+    proc = subprocess.run(
+        ["curl", "-sS", "-k", "--pinnedpubkey", PIN, "--max-time", "20",
+         "-H", f"Authorization: {token}", "-w", "\n%{http_code}", url],
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        die(f"curl {proc.returncode}: {proc.stderr.strip()}"
+            + (" (inny klucz certyfikatu niż przypięty!)" if proc.returncode == 90 else ""))
+    body, _, code = proc.stdout.rpartition("\n")
+    if code != "200":
+        try:
+            msg = json.loads(body).get("message") or body
+        except ValueError:
+            msg = body
+        die(f"HTTP {code} dla {path}: {str(msg).strip()}")
+    return json.loads(body)["data"]
+
+
+def ts(epoch):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch)) if epoch else "-"
+
+
+def dur(sec):
+    sec = int(sec or 0)
+    d, sec = divmod(sec, 86400)
+    h, sec = divmod(sec, 3600)
+    m, _ = divmod(sec, 60)
+    return f"{d}d {h}h" if d else f"{h}h {m}m" if h else f"{m}m"
+
+
+def gib(b):
+    return f"{(b or 0) / 2**30:.1f}G"
+
+
+def table(rows, headers):
+    rows = [[str(c) for c in r] for r in rows]
+    widths = [max(len(h), *(len(r[i]) for r in rows)) if rows else len(h)
+              for i, h in enumerate(headers)]
+    fmt = "  ".join(f"{{:<{w}}}" for w in widths)
+    print(fmt.format(*headers))
+    for r in rows:
+        print(fmt.format(*r))
+
+
+def guest_kind(vmid):
+    for g in api("/cluster/resources", type="vm"):
+        if g["vmid"] == vmid:
+            return g["type"], g
+    die(f"nie ma gościa {vmid}")
+
+
+# --- polecenia -------------------------------------------------------------
+
+def cmd_node(_):
+    s = api(f"/nodes/{NODE}/status")
+    mem, root = s["memory"], s["rootfs"]
+    print(f"węzeł {NODE}: uptime {dur(s['uptime'])}, PVE {s.get('pveversion', '?')}")
+    print(f"CPU {s['cpu'] * 100:.0f}% ({s['cpuinfo']['cpus']} rdzenie), "
+          f"load {' '.join(s['loadavg'])}")
+    print(f"RAM {gib(mem['used'])}/{gib(mem['total'])}, "
+          f"rootfs {gib(root['used'])}/{gib(root['total'])}")
+
+
+def cmd_guests(_):
+    rows = []
+    for g in sorted(api("/cluster/resources", type="vm"), key=lambda g: g["vmid"]):
+        rows.append([g["vmid"], "VM" if g["type"] == "qemu" else "CT", g.get("name", ""),
+                     g["status"], dur(g.get("uptime")) if g["status"] == "running" else "-",
+                     f"{g.get('cpu', 0) * 100:.0f}%",
+                     f"{gib(g.get('mem'))}/{gib(g.get('maxmem'))}",
+                     f"{gib(g.get('disk'))}/{gib(g.get('maxdisk'))}"])
+    table(rows, ["VMID", "typ", "nazwa", "stan", "uptime", "CPU", "RAM", "dysk"])
+
+
+def cmd_guest(a):
+    kind, g = guest_kind(a.vmid)
+    base = f"/nodes/{g['node']}/{kind}/{a.vmid}"
+    st = api(base + "/status/current")
+    cfg = api(base + "/config")
+    print(f"{a.vmid} {g.get('name', '')} ({'VM' if kind == 'qemu' else 'CT'}): {st['status']}"
+          + (f", uptime {dur(st.get('uptime'))}" if st["status"] == "running" else ""))
+    print(f"CPU {st.get('cpu', 0) * 100:.0f}%, RAM {gib(st.get('mem'))}/{gib(st.get('maxmem'))}, "
+          f"dysk {gib(st.get('disk'))}/{gib(st.get('maxdisk'))}")
+    if st.get("lock"):
+        print(f"BLOKADA: {st['lock']}")
+    print(f"start z węzłem (onboot): {'tak' if cfg.get('onboot') else 'nie'}")
+    print("\nkonfiguracja:")
+    for k in sorted(cfg):
+        if k in ("digest",) or k.startswith("unused"):
+            continue
+        print(f"  {k}: {cfg[k]}")
+    print("\nostatnie zadania tego gościa:")
+    print_tasks(api(f"/nodes/{g['node']}/tasks", vmid=a.vmid, limit=a.limit))
+
+
+def print_tasks(tasks):
+    rows = [[ts(t.get("starttime")), t["type"], t.get("id") or "-", t.get("user", ""),
+             t.get("status", "w toku")[:70], t["upid"]] for t in tasks]
+    table(rows, ["start", "typ", "gość", "kto", "wynik", "UPID"])
+
+
+def cmd_tasks(a):
+    tasks = api(f"/nodes/{NODE}/tasks", limit=a.limit,
+                errors=1 if a.errors else None, typefilter=a.type)
+    print_tasks(tasks)
+
+
+def cmd_log(a):
+    node = a.upid.split(":")[1] if a.upid.startswith("UPID:") else NODE
+    lines = api(f"/nodes/{node}/tasks/{quote(a.upid, safe='')}/log", limit=a.limit)
+    for line in lines:
+        print(line["t"])
+
+
+def cmd_backups(a):
+    jobs = api("/cluster/backup")
+    for j in jobs:
+        print(f"zadanie {j['id']}: {j.get('schedule')} → {j.get('storage')}, "
+              f"{'wszyscy goście' if j.get('all') else 'goście ' + str(j.get('vmid'))}, "
+              f"{'włączone' if j.get('enabled', 1) else 'WYŁĄCZONE'}, "
+              f"następne {ts(j.get('next-run'))}")
+    runs = api(f"/nodes/{NODE}/tasks", typefilter="vzdump", limit=a.limit)
+    if not runs:
+        print("brak uruchomień vzdump w historii")
+        return
+    print("\nostatnie uruchomienia:")
+    print_tasks(runs)
+    last = runs[0]
+    print(f"\nszczegóły ostatniego ({ts(last['starttime'])}, {last.get('status', 'w toku')}):")
+    log = api(f"/nodes/{NODE}/tasks/{quote(last['upid'], safe='')}/log", limit=5000)
+    keys = ("Starting Backup of", "Finished Backup of", "Backup of VM", "ERROR", "WARN",
+            "transferred", "backup job finished")
+    done = failed = 0
+    for line in log:
+        t = line["t"]
+        done += "Finished Backup of" in t
+        failed += "ERROR: Backup of VM" in t
+        if any(k in t for k in keys):
+            print(f"  {t}")
+    print(f"\npodsumowanie: {done} gości OK, {failed} z błędem")
+
+
+def cmd_storage(_):
+    rows = []
+    for s in sorted(api(f"/nodes/{NODE}/storage"), key=lambda s: s["storage"]):
+        rows.append([s["storage"], s["type"], "tak" if s.get("active") else "NIE",
+                     f"{gib(s.get('used'))}/{gib(s.get('total'))}",
+                     f"{s.get('used_fraction', 0) * 100:.0f}%" if s.get("total") else "-",
+                     s.get("content", "")])
+    table(rows, ["magazyn", "typ", "aktywny", "zajęte", "%", "zawartość"])
+    print("\nUwaga: pbs-* jest nieaktywny poza oknem backupu (ASUS włączany ok. 01:55–04:47).")
+
+
+def main():
+    p = argparse.ArgumentParser(
+        prog="pve-diag",
+        description="Diagnostyka Proxmoxa (węzeł pve) tylko do odczytu.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("node", help="stan węzła: uptime, CPU, RAM, dysk")
+    sub.add_parser("guests", help="lista VM i CT ze stanem i zasobami")
+    s = sub.add_parser("guest", help="szczegóły gościa: stan, konfiguracja, ostatnie zadania")
+    s.add_argument("vmid", type=int)
+    s.add_argument("--limit", type=int, default=10)
+    s = sub.add_parser("tasks", help="ostatnie zadania węzła")
+    s.add_argument("--limit", type=int, default=20)
+    s.add_argument("--errors", action="store_true", help="tylko zakończone błędem")
+    s.add_argument("--type", help="np. vzdump, vzstart, qmstart, aptupdate")
+    s = sub.add_parser("log", help="log zadania o podanym UPID")
+    s.add_argument("upid")
+    s.add_argument("--limit", type=int, default=500)
+    s = sub.add_parser("backups", help="zadania backupu i wynik ostatnich vzdump")
+    s.add_argument("--limit", type=int, default=7)
+    sub.add_parser("storage", help="magazyny: aktywność i zajętość")
+    a = p.parse_args()
+    {"node": cmd_node, "guests": cmd_guests, "guest": cmd_guest, "tasks": cmd_tasks,
+     "log": cmd_log, "backups": cmd_backups, "storage": cmd_storage}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

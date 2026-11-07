@@ -116,10 +116,11 @@ Uprawnienia:
 | Dostęp | Zakres | Gdzie leży poświadczenie |
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Metadata (odczyt); bez Workflows. Osobny od PAT-a CT 103 | `~dev/.config/gh/hosts.yml` w CT 104 |
+| API PVE | Token `cezar-agent@pve!diag`, rola `PVEAuditor` na `/`, privsep; tylko odczyt, osobny od tokenów Homepage i CT 103. Narzędzie [`pve-diag`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#diagnostyka-proxmoxa-pve-diag-hom-54) przypina klucz publiczny certyfikatu `pve` ([HOM-54](https://linear.app/pawel-linkshell-homelab/issue/HOM-54)) | `~dev/.config/homelab/pve-token` (600) w CT 104 |
 | SSH do hostów i CT 101 | **Brak.** Działania na hostach idą przez CT 103 i claude-gate | — |
 | Docker | Brak | — |
 
-Odebranie dostępu: unieważnij PAT na GitHubie; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
+Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
 
 ### Home Assistant (VM 100)
 
