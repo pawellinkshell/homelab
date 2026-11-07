@@ -3,8 +3,12 @@
 
 Co minutę odpytuje Glances i API PVE obu hostów, zapisuje temperaturę CPU
 i poziom baterii do SQLite (historia 8 dni) i udostępnia gotowe, opisane
-po polsku wartości pod http://hoststats:8080/api/<host> — tylko w sieci
-Dockera stosu Homepage (port nie jest publikowany).
+po polsku wartości pod http://hoststats:8080/api/<host>.
+
+Aktualizacje (HOM-42): przyjmuje raporty update-report z hostów PVE
+(POST /api/report/<host>, tylko z adresu danego hosta), czyta obrazy z What's Up
+Docker i najnowsze wydania z GitHuba; opisy dla kafelków: GET /api/updates/<usługa>.
+Port 8080 jest opublikowany na 192.168.51.12 — tylko po to, żeby hosty mogły wysłać raport.
 
 Sekrety czyta ze zmiennych środowiskowych (te same co Homepage, z .env):
 HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_TOKEN_*.
@@ -15,6 +19,7 @@ import socket
 import struct
 import json
 import os
+import re
 import sqlite3
 import ssl
 import threading
@@ -502,6 +507,230 @@ def render(host):
     return out
 
 
+# --- aktualizacje (HOM-42) -------------------------------------------------------
+# Raporty z hostów (update-report, POST), obrazy Docker z What's Up Docker
+# i najnowsze wydania z GitHuba. Wynik: GET /api/updates/<usługa>.
+
+REPORT_SOURCES = {"pve": "192.168.51.10", "pbs": "192.168.51.14"}  # host raportu -> jedyny dozwolony adres
+REPORT_DIR = os.environ.get("HOSTSTATS_REPORTS", "/data/reports")
+REPORT_MAX = 512 * 1024           # B — limit wielkości raportu
+REPORT_STALE = 3 * 3600           # s — raport z pve starszy niż to: ostrzeżenie (timer co godzinę)
+WUD_URL = os.environ.get("WUD_URL", "http://wud:3000")
+WUD_INTERVAL = 10 * 60            # s między odczytami WUD
+GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
+GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
+
+# Kafelek -> kontenery Docker w CT 101 (nazwy jak w `docker ps`).
+CONTAINER_TILES = {
+    "immich": ["immich_server", "immich_machine_learning", "immich_postgres", "immich_redis"],
+    "immich-power-tools": ["immich_power_tools"],
+    "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
+    "homepage": ["homepage", "hoststats", "wud", "docker-socket-proxy"],
+}
+LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103"}
+# Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
+PINNED_BY = {"immich_postgres": "wersję ustala Immich (wg jego docker-compose)"}
+
+UPD = {"wud": None, "wud_ts": None, "wud_error": None, "github": {}, "github_ts": 0}
+
+
+def load_report(host):
+    try:
+        with open(os.path.join(REPORT_DIR, f"{host}.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_report(host, raw):
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get("host") != host:
+        raise ValueError("raport innego hosta")
+    data["received"] = time.time()
+    os.makedirs(REPORT_DIR, exist_ok=True)
+    tmp = os.path.join(REPORT_DIR, f".{host}.tmp")
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, os.path.join(REPORT_DIR, f"{host}.json"))
+
+
+def github_latest(repo):
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                 headers={"User-Agent": "homelab-hoststats", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return json.load(r).get("tag_name", "").lstrip("v") or None
+
+
+def updates_collector():
+    while True:
+        try:
+            req = urllib.request.Request(f"{WUD_URL}/api/containers",
+                                         headers={"Authorization": f"Bearer {os.environ.get('HOSTSTATS_WUD_TOKEN', '')}"})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                items = json.load(r)
+            with LOCK:
+                UPD.update(wud={c.get("name"): c for c in items}, wud_ts=time.time(), wud_error=None)
+        except Exception as e:
+            with LOCK:
+                UPD["wud_error"] = f"{type(e).__name__}: {e}"[:200]
+        if time.time() - UPD["github_ts"] > GITHUB_INTERVAL:
+            got = {}
+            for key, repo in GITHUB_REPOS.items():
+                try:
+                    got[key] = github_latest(repo)
+                except Exception:
+                    pass
+            with LOCK:
+                UPD["github"].update(got)
+                if len(got) == len(GITHUB_REPOS):
+                    UPD["github_ts"] = time.time()
+        time.sleep(WUD_INTERVAL)
+
+
+def ver_key(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def newer(current, latest):
+    if not current or not latest:
+        return None
+    a, b = ver_key(current), ver_key(latest)
+    return b > a if a and b else latest != current
+
+
+def n_pkgs(n):
+    return f"{n} {plural(n, 'pakiet', 'pakiety', 'pakietów')}"
+
+
+def names_txt(names, total=None, limit=6):
+    names = [n for n in names if n]
+    if not names:
+        return "—"
+    more = max(total or 0, len(names)) - min(limit, len(names))
+    return ", ".join(names[:limit]) + (f" i jeszcze {more}" if more > 0 else "")
+
+
+def render_host_updates(host, sleeps):
+    rep = load_report(host)
+    if not rep:
+        return {"stan": "⚠️ brak raportu (update-report nie wysłał jeszcze danych)"}
+    pk, kern, vers = rep.get("packages", {}), rep.get("kernel", {}), rep.get("versions", {})
+    age = time.time() - rep.get("ts", 0)
+    out = {}
+    if "error" in pk:
+        stan = f"⚠️ {pk['error']}"
+    elif pk.get("count"):
+        stan = f"🟠 {n_pkgs(pk['count'])} do aktualizacji"
+    else:
+        stan = "✅ aktualny"
+    if kern.get("reboot_needed"):
+        stan += f" · 🔄 restart (nowe jądro {kern.get('newest_installed')})"
+    if age > REPORT_STALE and not sleeps:
+        stan = f"⚠️ stary raport ({when(rep['ts'])}) · " + stan
+    out["stan"] = stan
+    wersja = [f"{name} {v}" for name, v in (("PVE", vers.get("pve-manager")),
+                                             ("PBS", vers.get("proxmox-backup-server"))) if v]
+    wersja.append(f"jądro {kern.get('running', '?')}")
+    out["wersja"] = " · ".join(wersja)
+    items = {i.get("name"): i for i in pk.get("items", [])}
+    dost = [f"{name} {items[pkg]['new']}" for name, pkg in (("PVE", "pve-manager"), ("PBS", "proxmox-backup-server"))
+            if pkg in items]
+    out["dostepna"] = " · ".join(dost) if dost else ("—" if not pk.get("count") else "tylko pakiety Debiana / zależności")
+    out["pakiety"] = names_txt(sorted(items))
+    checked = f"lista apt {when(pk['checked'])}" if pk.get("checked") else "lista apt ?"
+    out["sprawdzono"] = f"{checked} · raport {when(rep['ts'])}" + (" (ASUS włączany nocą)" if sleeps else "")
+    out["okno"] = "sobota 10:00 (aktualizuje agent po włączeniu dostępu)"
+    return out
+
+
+def render_lxc_updates(vmid):
+    rep = load_report("pve")
+    if not rep:
+        return {"stan": "⚠️ brak raportu z pve"}
+    g = rep.get("lxc", {}).get(vmid)
+    if g is None:
+        return {"stan": "⚪ kontener nie działa (brak danych)", "sprawdzono": f"raport {when(rep['ts'])}"}
+    n, sec = g.get("count", 0), g.get("security", 0)
+    stan = "✅ aktualny" if not n else f"🟠 {n_pkgs(n)}" + (f", w tym {sec} bezpieczeństwa" if sec else "")
+    if time.time() - rep.get("ts", 0) > REPORT_STALE:
+        stan = f"⚠️ stary raport ({when(rep['ts'])}) · " + stan
+    return {"stan": stan, "wersja": g.get("os") or "?", "pakiety": names_txt(g.get("packages", []), n),
+            "sprawdzono": f"raport {when(rep['ts'])}"}
+
+
+def container_line(c):
+    if c is None:
+        return "⚪ brak w What's Up Docker"
+    tag = (c.get("image", {}).get("tag") or {}).get("value", "?")
+    if c.get("error"):
+        return f"{tag} · ⚠️ {str(c['error'].get('message', c['error']))[:80]}"
+    if not c.get("updateAvailable"):
+        return f"{tag} ✅"
+    kind = c.get("updateKind") or {}
+    if kind.get("kind") == "digest":
+        return f"{tag} → 🟠 nowy obraz pod tym samym tagiem"
+    remote = kind.get("remoteValue") or (c.get("result") or {}).get("tag", "?")
+    return f"{tag} → 🟠 {remote}"
+
+
+def render_container_updates(tile):
+    with LOCK:
+        wud, ts, err = UPD["wud"], UPD["wud_ts"], UPD["wud_error"]
+    if wud is None:
+        return {"stan": f"⚠️ brak danych z What's Up Docker ({err or 'pierwszy odczyt'})"}
+    out, pending = {}, 0
+    for name in CONTAINER_TILES[tile]:
+        c = wud.get(name)
+        if name in PINNED_BY and c is not None:
+            out[name] = f"{(c.get('image', {}).get('tag') or {}).get('value', '?')} · {PINNED_BY[name]}"
+            continue
+        pending += bool(c and c.get("updateAvailable"))
+        out[name] = container_line(c)
+    stan = "✅ aktualne" if not pending else f"🟠 {pending} {plural(pending, 'obraz', 'obrazy', 'obrazów')} do aktualizacji"
+    if err:
+        stan = "⚠️ WUD nie odpowiada · " + stan
+    out["stan"] = stan
+    out["sprawdzono"] = f"{when(ts)} · aktualizacja przez PR Renovate"
+    return out
+
+
+def render_app_updates(current, latest_key, own_updater):
+    with LOCK:
+        latest = UPD["github"].get(latest_key)
+    upd = newer(current, latest)
+    if current is None:
+        stan = "⚠️ nie odczytano wersji"
+    elif upd is None:
+        stan = "⚪ nie sprawdzono najnowszej wersji (GitHub)"
+    else:
+        stan = f"🟠 dostępna {latest}" if upd else "✅ aktualny"
+    rep = load_report("pve")
+    return {"stan": stan, "wersja": current or "?", "dostepna": latest or "?",
+            "sprawdzono": (f"raport {when(rep['ts'])} · " if rep else "") + own_updater}
+
+
+def render_updates(svc):
+    if svc == "lenovo":
+        return render_host_updates("pve", False)
+    if svc == "asus":
+        return render_host_updates("pbs", True)
+    if svc in LXC_TILES:
+        return render_lxc_updates(LXC_TILES[svc])
+    if svc in CONTAINER_TILES:
+        return render_container_updates(svc)
+    rep = load_report("pve") or {}
+    if svc == "adguard":
+        return render_app_updates((rep.get("adguard") or {}).get("version"), "adguard",
+                                  "aktualizacja w panelu AdGuarda")
+    if svc == "homeassistant":
+        return render_app_updates((rep.get("homeassistant") or {}).get("os_version"), "haos",
+                                  "aktualizacja w Ustawieniach HA (z kopią)")
+    return None
+
+
+UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTAINER_TILES}
+
+
 # --- HTTP -----------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
@@ -513,7 +742,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, router_render())
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
+        if len(parts) == 3 and parts[:2] == ["api", "updates"] and parts[2] in UPDATE_TILES:
+            return self._send(200, render_updates(parts[2]))
         return self._send(404, {"error": "nieznana ścieżka"})
+
+    def do_POST(self):
+        parts = self.path.strip("/").split("/")
+        if not (len(parts) == 3 and parts[:2] == ["api", "report"] and parts[2] in REPORT_SOURCES):
+            return self._send(404, {"error": "nieznana ścieżka"})
+        host = parts[2]
+        if self.client_address[0] != REPORT_SOURCES[host]:
+            return self._send(403, {"error": "raport tylko z adresu hosta"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if not 0 < length <= REPORT_MAX:
+            return self._send(413, {"error": "zły rozmiar raportu"})
+        try:
+            save_report(host, self.rfile.read(length))
+        except (ValueError, OSError) as e:
+            return self._send(400, {"error": str(e)[:200]})
+        return self._send(200, {"ok": True})
 
     def _send(self, code, body):
         raw = json.dumps(body, ensure_ascii=False).encode()
@@ -530,4 +780,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     db().close()
     threading.Thread(target=collector, daemon=True).start()
+    threading.Thread(target=updates_collector, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

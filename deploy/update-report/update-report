@@ -55,6 +55,15 @@ def kernel():
     return {"running": running, "newest_installed": newest, "reboot_needed": newest != running}
 
 
+def versions():
+    out = {}
+    for pkg in ("pve-manager", "proxmox-backup-server"):
+        rc, v = run(["dpkg-query", "-W", "-f", "${Version}", pkg])
+        if rc == 0 and v:
+            out[pkg] = v
+    return out
+
+
 def lxc_guests():
     out = {}
     rc, txt = run(["pct", "list"])
@@ -101,7 +110,8 @@ def homeassistant(vmid="100"):
 
 
 def main():
-    report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel()}
+    report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel(),
+              "versions": versions()}
     if HOST == "pve":
         report["lxc"] = lxc_guests()
         report["adguard"] = adguard()

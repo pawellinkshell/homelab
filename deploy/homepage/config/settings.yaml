@@ -18,6 +18,9 @@ layout:
   Kopie zapasowe:
     style: row
     columns: 3
+  Aktualizacje:
+    style: row
+    columns: 4
   AI:
     style: row
     columns: 1

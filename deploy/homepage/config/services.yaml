@@ -183,6 +183,216 @@
               scale: 1000
               format: relativeDate
 
+- Aktualizacje:
+    - Lenovo PVE:
+        icon: proxmox.png
+        href: https://pve.home:8006
+        description: Host Proxmox — pakiety i jądro
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/lenovo
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: Teraz
+            - field: dostepna
+              label: Dostępna
+            - field: pakiety
+              label: Pakiety
+            - field: sprawdzono
+              label: Sprawdzono
+            - field: okno
+              label: Okno serwisowe
+    - ASUS PVE/PBS:
+        icon: proxmox.png
+        href: https://192.168.51.14:8006
+        description: Host backupu — raport, gdy włączony nocą
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/asus
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: Teraz
+            - field: dostepna
+              label: Dostępna
+            - field: pakiety
+              label: Pakiety
+            - field: sprawdzono
+              label: Sprawdzono
+            - field: okno
+              label: Okno serwisowe
+    - System CT 101 (docker):
+        icon: debian-linux.png
+        description: Debian w kontenerze LXC
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/ct101
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: System
+            - field: pakiety
+              label: Pakiety
+            - field: sprawdzono
+              label: Sprawdzono
+    - System CT 102 (adguard):
+        icon: debian-linux.png
+        description: Debian w kontenerze LXC
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/ct102
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: System
+            - field: pakiety
+              label: Pakiety
+            - field: sprawdzono
+              label: Sprawdzono
+    - System CT 103 (claude):
+        icon: debian-linux.png
+        description: Debian w kontenerze LXC
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/ct103
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: System
+            - field: pakiety
+              label: Pakiety
+            - field: sprawdzono
+              label: Sprawdzono
+    - Immich:
+        icon: immich.png
+        href: http://192.168.51.12:2283
+        description: Obrazy Docker
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/immich
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: immich_server
+              label: Serwer
+            - field: immich_machine_learning
+              label: Uczenie maszynowe
+            - field: immich_postgres
+              label: Baza (Postgres)
+            - field: immich_redis
+              label: Valkey
+            - field: sprawdzono
+              label: Sprawdzono
+    - Immich Power Tools:
+        icon: mdi-image-filter-center-focus
+        href: http://192.168.51.12:8001
+        description: Obraz Docker
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/immich-power-tools
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: immich_power_tools
+              label: Obraz
+            - field: sprawdzono
+              label: Sprawdzono
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.tail5ef6d5.ts.net
+        description: Obrazy Docker
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/vaultwarden
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: vaultwarden-vaultwarden-1
+              label: Vaultwarden
+            - field: vaultwarden-tailscale-1
+              label: Tailscale
+            - field: sprawdzono
+              label: Sprawdzono
+    - Homepage:
+        icon: homepage.png
+        description: Obrazy Docker stosu Homepage
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/homepage
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: homepage
+              label: Homepage
+            - field: hoststats
+              label: hoststats (Python)
+            - field: wud
+              label: What's Up Docker
+            - field: docker-socket-proxy
+              label: Docker socket proxy
+            - field: sprawdzono
+              label: Sprawdzono
+    - AdGuard Home:
+        icon: adguard-home.png
+        href: http://192.168.51.13
+        description: Aktualizacja w panelu AdGuarda
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/adguard
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: Teraz
+            - field: dostepna
+              label: Najnowsza
+            - field: sprawdzono
+              label: Sprawdzono
+    - Home Assistant OS:
+        icon: home-assistant.png
+        href: http://192.168.51.11
+        description: Aktualizacja w Ustawieniach HA
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/updates/homeassistant
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wersja
+              label: Teraz
+            - field: dostepna
+              label: Najnowsza
+            - field: sprawdzono
+              label: Sprawdzono
+
 - AI:
     - Claude:
         icon: claude-ai.png
