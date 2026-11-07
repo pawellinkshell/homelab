@@ -1,11 +1,12 @@
 name: homelab-pr
 description: HOM task from Linear → change following CLAUDE.md → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → draft PR from the task view.
-# HOM-70: checks fail → fix (max 2), review fail → address (max 2); both continue the implement session.
-# Cezar requires `steps` (HOM-79); graph nodes reuse their prompts via YAML aliases.
+# HOM-70, HOM-79: file workflows are linear `steps` with `onFail` (Cezar ignores `graph:` in files).
+# The reviewer writes its matrix and verdict to cezar-review.md in the worktree's git dir:
+# outside the diff, and read by `implement` on the next round.
 steps:
   - id: implement
     name: Change
-    prompt: &implement |
+    prompt: |
       {{task}}
 
       You work in the homelab repo. Read CLAUDE.md before changing anything and follow it:
@@ -13,24 +14,22 @@ steps:
       no secrets. Do not touch .github/workflows/. Do not connect to hosts — repo files only.
       Meet every item in the task's „Kryteria akceptacji” section; do nothing listed in „Poza zakresem”.
       A reviewer will check each criterion against your diff.
+      Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, it is the reviewer's
+      matrix for this task. Fix every FAIL row first. Do not edit or delete that file.
       The task is done only when you have changed files in the repo; a text answer alone is not enough.
       Run your code against the real repo files, then `python3 scripts/checks/run_checks.py`.
-      Make one commit with an English message that includes the task ID (HOM-xx).
+      Commit with an English message that includes the task ID (HOM-xx).
   - id: checks
     name: Repo checks
-    command: &checks python3 scripts/checks/run_checks.py --require-changes
-  - id: fix
-    name: Fix checks
-    prompt: &fix |
-      Repo checks failed (round {{nodes.checks-retry.iteration}}/{{nodes.checks-retry.max}}):
-
-      {{nodes.checks.output}}
-
-      Fix the cause in the repo files, not the checks, and commit.
+    # --require-changes: no changes vs base = task not done (HOM-53, run 3).
+    command: python3 scripts/checks/run_checks.py --require-changes
+    onFail:
+      retry: implement
+      max: 2
   - id: review
     name: Review
-    prompt: &review |
-      Review the change on this task's branch. Read only: do not edit files, commit, or reach hosts.
+    prompt: |
+      Review the change on this task's branch. Do not edit repo files, commit, or reach hosts.
 
       Task:
       {{task}}
@@ -50,77 +49,22 @@ steps:
       R5 a new static IP is from .16–.99 and in the address map
       R6 .github/workflows/ untouched
       R7 scope: nothing from „Poza zakresem”, no unrelated changes
-      R8 commit message in English with the HOM-xx ID
+      R8 commit messages in English with the HOM-xx ID
       Result is PASS, FAIL or N/A. Evidence is a file:line or a diff excerpt; N/A needs a reason.
       A criterion that needs a host or a live run to verify is N/A with that reason, not FAIL.
+      For each FAIL row, say exactly what must change.
 
-      Answer with the matrix. Verdict `pass` when no row is FAIL. Verdict `fail` otherwise, and
-      list exactly what must change for each FAIL row.
-  - id: address
-    name: Address review
-    prompt: &address |
-      The reviewer found problems (round {{nodes.review-retry.iteration}}/{{nodes.review-retry.max}}):
-
-      {{nodes.review.summary}}
-
-      Fix every FAIL row in the repo files and commit.
-graph:
-  nodes:
-    - id: start
-      type: start
-    - id: implement
-      type: agent
-      name: Change
-      prompt: *implement
-    - id: checks
-      type: check
-      name: Repo checks
-      # --require-changes: no changes vs base = task not done (HOM-53, run 3).
-      command: *checks
-    - id: checks-retry
-      type: loop
-      name: Fix rounds
+      Write the result to `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): first line
+      `Task: HOM-xx`, then the matrix, then the fixes, and as the very last line exactly
+      `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.
+      Then answer with the same content.
+  - id: verdict
+    name: Review verdict
+    command: |
+      f="$(git rev-parse --git-dir)/cezar-review.md"
+      [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      cat "$f"
+      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+    onFail:
+      retry: implement
       max: 2
-    - id: fix
-      type: agent
-      name: Fix checks
-      session:
-        continue: implement
-      prompt: *fix
-    - id: review
-      type: agent
-      name: Review
-      review: true
-      verdicts: [pass, fail]
-      prompt: *review
-    - id: review-retry
-      type: loop
-      name: Review rounds
-      max: 2
-    - id: address
-      type: agent
-      name: Address review
-      session:
-        continue: implement
-      prompt: *address
-    - id: done
-      type: end
-      name: Ready for PR
-      status: success
-    - id: gave-up
-      type: end
-      name: Gave up
-      status: failed
-  edges:
-    - { from: start, to: implement }
-    - { from: implement.done, to: checks }
-    - { from: checks.pass, to: review }
-    - { from: checks.fail, to: checks-retry }
-    - { from: checks-retry.repeat, to: fix }
-    - { from: checks-retry.exhausted, to: gave-up }
-    - { from: fix.done, to: checks }
-    - { from: review.pass, to: done }
-    - { from: review.fail, to: review-retry }
-    - { from: review-retry.repeat, to: address }
-    - { from: review-retry.exhausted, to: gave-up }
-    - { from: address.done, to: checks }

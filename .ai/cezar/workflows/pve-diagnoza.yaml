@@ -1,10 +1,11 @@
 name: pve-diagnoza
 description: Question about Proxmox state (backup, guest, tasks) → answer from pve-diag → review of the evidence (PASS/FAIL matrix), no repo changes, no PR (HOM-54, HOM-70).
-# Cezar requires `steps` (HOM-79); graph nodes reuse their prompts via YAML aliases.
+# HOM-70, HOM-79: file workflows are linear `steps` with `onFail` (Cezar ignores `graph:` in files).
+# The answer and the review go to files in the worktree's git dir: outside the repo, shared between steps.
 steps:
   - id: diagnose
     name: Diagnosis
-    prompt: &diagnose |
+    prompt: |
       {{task}}
 
       Answer a question about the state of the Proxmox node `pve` in the homelab.
@@ -16,19 +17,22 @@ steps:
       Do not change repo files, do not commit, and do not reach hosts by any way other than pve-diag.
       Do not fix anything. When a fix is needed, describe it as a recommendation for the owner.
       If the task has a „Kryteria akceptacji” section, answer every item.
+      Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, the reviewer rejected
+      your earlier answer. Check its FAIL rows again with pve-diag. Do not edit or delete that file.
       Answer in English, concisely: first a 1–2 sentence conclusion, then the evidence — the pve-diag
       command and the output lines you rely on. Do not repeat what the evidence already shows.
+      Write the full answer to `"$(git rev-parse --git-dir)/cezar-answer.md"` (overwrite it),
+      then answer with the same text.
   - id: review
     name: Review
-    prompt: &review |
-      Check a diagnosis answer about the Proxmox node `pve`. Read only: use `pve-diag` and
-      `git status`, change nothing.
+    prompt: |
+      Check a diagnosis answer about the Proxmox node `pve`. Use only `pve-diag`, `git` and file
+      reads; change nothing in the repo or on hosts.
 
       Task:
       {{task}}
 
-      Answer under review:
-      {{nodes.diagnose.summary}}
+      The answer under review is in `"$(git rev-parse --git-dir)/cezar-answer.md"`.
 
       Build a matrix with one row per criterion:
       | # | Criterion | Result | Evidence |
@@ -38,55 +42,18 @@ steps:
       D2 every number, date and status in the answer appears in the quoted pve-diag output
       D3 re-running the quoted pve-diag commands shows the same facts (newer tasks since then are fine)
       D4 no repo changes (`git status --porcelain` is empty) and no fix attempted
-      Result is PASS, FAIL or N/A, with evidence for each row.
+      Result is PASS, FAIL or N/A, with evidence for each row. For each FAIL, say what is wrong.
 
-      Answer with the matrix. Verdict `pass` when no row is FAIL. Verdict `fail` otherwise, and
-      say exactly what is wrong or missing.
-  - id: revise
-    name: Revise answer
-    prompt: &revise |
-      The reviewer rejected your answer (round {{nodes.rounds.iteration}}/{{nodes.rounds.max}}):
-
-      {{nodes.review.summary}}
-
-      Check again with pve-diag and give the full corrected answer in the same format.
-graph:
-  nodes:
-    - id: start
-      type: start
-    - id: diagnose
-      type: agent
-      name: Diagnosis
-      prompt: *diagnose
-    - id: review
-      type: agent
-      name: Review
-      review: true
-      verdicts: [pass, fail]
-      prompt: *review
-    - id: rounds
-      type: loop
-      name: Review rounds
+      Write the result to `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): the matrix,
+      the problems, and as the very last line exactly `VERDICT: pass` when no row is FAIL,
+      otherwise exactly `VERDICT: fail`. Then answer with the same content.
+  - id: verdict
+    name: Review verdict
+    command: |
+      f="$(git rev-parse --git-dir)/cezar-review.md"
+      [ -f "$f" ] || { echo "No $f: the review step did not record a verdict."; exit 1; }
+      cat "$f"
+      [ "$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)" = "VERDICT: pass" ]
+    onFail:
+      retry: diagnose
       max: 2
-    - id: revise
-      type: agent
-      name: Revise answer
-      session:
-        continue: diagnose
-      prompt: *revise
-    - id: done
-      type: end
-      name: Answered
-      status: success
-    - id: gave-up
-      type: end
-      name: Gave up
-      status: failed
-  edges:
-    - { from: start, to: diagnose }
-    - { from: diagnose.done, to: review }
-    - { from: review.pass, to: done }
-    - { from: review.fail, to: rounds }
-    - { from: rounds.repeat, to: revise }
-    - { from: rounds.exhausted, to: gave-up }
-    - { from: revise.done, to: review }
