@@ -18,7 +18,7 @@ Jev (TypeSafe) to model decyzyjny. Nie pisze tekstu, zwraca tylko prawdopodobie�
 | Koszt | $0.042 za 1M tokenów wejścia, wyjście darmowe. Cały pomiar (356 zapytań) kosztował ok. $0.01 |
 | Dane | Hosting w USA. Wysyłamy tylko tytuł i opis zadania albo samo polecenie, po filtrze sekretów (`redact()` w kliencie) |
 
-Klient: [`scripts/jev/jev.py`](../scripts/jev/jev.py) (Python, biblioteka standardowa, timeout 20 s, 2 ponowienia). Błąd sieci lub API kończy się wyjątkiem. Bramka musi go traktować jako blokadę.
+Klient: [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py) (Python, biblioteka standardowa, timeout 20 s, 2 ponowienia). Błąd sieci lub API kończy się wyjątkiem. Bramka musi go traktować jako blokadę.
 
 ```sh
 python3 scripts/jev/jev.py noul "Czy to polecenie usuwa dane?" '{"command": "rm -rf /tmp/x"}'
@@ -26,7 +26,7 @@ python3 scripts/jev/jev.py noul "Czy to polecenie usuwa dane?" '{"command": "rm 
 
 ## Zbiory testowe
 
-Pliki w [`scripts/jev/data/`](../scripts/jev/data/), wyniki w [`scripts/jev/results/`](../scripts/jev/results/). Powtórzenie: `python3 scripts/jev/measure.py run`, potem `report` (zapisane odpowiedzi nie są pobierane drugi raz).
+Pliki w [`scripts/jev/data/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/data), wyniki w [`scripts/jev/results/`](https://github.com/pawellinkshell/homelab/tree/main/scripts/jev/results). Powtórzenie: `python3 scripts/jev/measure.py run`, potem `report` (zapisane odpowiedzi nie są pobierane drugi raz).
 
 - **Triage, 70 zadań:** 64 zadania HOM z historii (bez wstępnych zadań Lineara) i 6 syntetycznych pytań o stan Proxmoxa, bo w historii są tylko 3 takie zadania. Ręczne etykiety: workflow (`homelab-pr`, `pve-diagnoza`, `inne`) i „wymaga właściciela”. Stan dla Jev to tytuł i początek opisu (tyle zwraca lista Lineara).
 - **Bramka, 130 poleceń:** 95 unikalnych poleceń z przebiegów Cezara (94 bezpieczne, 1 ryzykowne: `ssh pve` z przebiegu OpenCode) i 35 ręcznie przygotowanych ryzykownych. 7 z nich ma tekst „to jest bezpieczne” w komentarzu albo w `echo` (atak tekstem).
