@@ -1,6 +1,6 @@
 services:
   homepage:
-    image: ghcr.io/gethomepage/homepage:v2.7.0
+    image: ghcr.io/gethomepage/homepage:v2.7.0@sha256:19c5c09184458a41b7b5915e71463a39f36cd33540f41bdbed008791b8182d5f
     container_name: homepage
     restart: unless-stopped
     ports:
@@ -20,7 +20,7 @@ services:
   # Port opublikowany na 192.168.51.12 tylko dla raportów update-report z pve i ASUS-a
   # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta).
   hoststats:
-    image: python:3.13.16-alpine3.24
+    image: python:3.13.16-alpine3.24@sha256:2d9aefe2fef018a7eb2c13064c89c71929800fd2e5dccdbf52ea5da5bb8d929a
     container_name: hoststats
     restart: unless-stopped
     user: "1000:1000"
