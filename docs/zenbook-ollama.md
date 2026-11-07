@@ -43,6 +43,24 @@ Test agenta (OpenCode + `qwen3.5-4b-32k`, jednorazowy worktree): uruchomienie `c
 
 Podczas pracy karta grzeje się do ok. 78 °C i wentylatory przyspieszają. Model zostaje w VRAM 5 minut po ostatnim użyciu (domyślne `keep_alive`), potem Ollama sama go zwalnia. Natychmiastowe zwolnienie: `POST /api/generate` z `{"model": "<nazwa>", "keep_alive": 0}`.
 
+## Pilot w Cezarze: model lokalny czy chmurowy (HOM-53)
+
+Dwa zadania z Lineara w workflow `homelab-pr` (zmiana → sprawdzenia → draft PR), każde na dwóch runnerach. 2026-11-07.
+
+| Zadanie | Claude Code + Sonnet 5.5 | OpenCode + `qwen3.5-4b-32k` |
+|---|---|---|
+| HOM-61: rozbudowa `check_homepage.py` | ✅ za 1. razem, ok. 4 min, $0.20 | ❌ 3 nieudane próby; zgadywał strukturę `services.yaml`, poprawki nie trafiały w przyczynę |
+| HOM-62: nowy `check_links.py` | ✅ za 1. razem, $0.15, 71 linii, test negatywny, wpis w `CLAUDE.md` | ⚠️ 1. raz: „done” bez żadnej zmiany; 2. raz: działa, ale z błędami, bez wpisu w `CLAUDE.md`, PR tylko z pomocą człowieka |
+
+Wnioski:
+
+- **Model 4B nie nadaje się do pisania kodu w tym repo.** Pisze kod, który wygląda wiarygodnie, ale nie sprawdza go na prawdziwych plikach, gubi stan repo (źle odczytany `git log`) i nie wykonuje wszystkich punktów zadania. Proste zmiany jednej linii w dokumentacji (test z HOM-51) robi poprawnie.
+- **Sprawdzenia w workflow są konieczne.** Zatrzymały błędną zmianę, a po dodaniu warunku „brak zmian = błąd” także pozorny sukces bez zmian.
+- **Claude Code z Sonnetem** robił zadania za pierwszym razem za ok. $0.15–0.20 i trzymał się `CLAUDE.md`.
+- Model 9B nie mieści się w całości w 8 GB VRAM (ok. 5× wolniejszy). Większy model lokalny wymaga karty z większą pamięcią — decyzja w HOM-57.
+
+Zasada na teraz: zadania z kodem → runner `claude`; lokalny model najwyżej do prostych zmian w dokumentacji, zawsze przez `homelab-pr`.
+
 ## Backup i aktualizacje
 
 - **Backup:** brak — modele można pobrać ponownie, a konfiguracja agenta (OpenCode) jest w CT 104 i trafia do `vzdump`.
