@@ -1,0 +1,9 @@
+[Unit]
+Description=Co 5 minut — git pull main w CT 104 i restart Cezara po zmianie workflow
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

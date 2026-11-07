@@ -1,0 +1,35 @@
+#!/bin/sh
+# HOM-80: pull main into dev's clone in CT 104; restart cezar when .ai/cezar/ changed and no run is active.
+# Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
+set -eu
+REPO=/home/dev/homelab
+API=http://127.0.0.1:4321/api/v1
+STAMP=/var/lib/cezar-repo-sync/pending   # .ai/cezar/ changed, restart still owed
+as_dev() { setpriv --reuid=dev --regid=dev --init-groups env HOME=/home/dev sh -c "cd $REPO && $1"; }  # no PAM: quiet journal
+
+mkdir -p "${STAMP%/*}"
+branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
+if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
+if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then
+    echo "Skip: clone has local changes:"; as_dev 'git status --short --untracked-files=no'; exit 0
+fi
+
+as_dev 'git fetch -q origin main'
+old=$(as_dev 'git rev-parse HEAD')
+new=$(as_dev 'git rev-parse origin/main')
+if [ "$old" != "$new" ]; then
+    as_dev 'git merge -q --ff-only origin/main'
+    echo "Pulled ${old%"${old#???????}"}..${new%"${new#???????}"}"
+    if [ -n "$(as_dev "git diff --name-only $old $new -- .ai/cezar/")" ]; then touch "$STAMP"; fi
+fi
+
+[ -e "$STAMP" ] || exit 0
+# Active run = any status outside the terminal set; if the API does not answer, do not restart.
+active=$(curl -sf --max-time 10 "$API/runs" | python3 -c '
+import json, sys
+done = {"done", "failed", "canceled", "cancelled", "error", "stopped", "interrupted"}
+print(sum(1 for r in json.load(sys.stdin) if (r.get("status") or "") not in done))') || active=api-down
+if [ "$active" != 0 ]; then echo "Restart owed, waiting: active runs = $active."; exit 0; fi
+systemctl restart cezar
+rm -f "$STAMP"
+echo "cezar restarted: .ai/cezar/ changed."
