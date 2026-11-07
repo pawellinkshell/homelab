@@ -398,6 +398,11 @@
               label: Najnowsza
             - field: sprawdzono
               label: Sprawdzono
+    - Renovate:
+        icon: si-renovatebot
+        href: https://developer.mend.io/github/pawellinkshell/homelab
+        description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
+        siteMonitor: https://developer.mend.io
 
 - AI:
     - Claude:
