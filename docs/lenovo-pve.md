@@ -105,6 +105,8 @@ Osobny kontener, a nie CT 103, bo agenci Cezara mają pełną powłokę w worktr
 | Sieć | `192.168.51.16/24` statycznie w PVE, brama `192.168.51.1`, DNS `192.168.51.13` i `192.168.51.1`. Na routerze rezerwacja dla MAC `BC:24:11:96:C5:98` |
 | Usługa | `cezar.service` (użytkownik `dev`), nasłuch tylko `127.0.0.1:4321`, repo `/home/dev/homelab`. Plik: [`deploy/cezar`](https://github.com/pawellinkshell/homelab/tree/main/deploy/cezar) |
 | Agenci | Claude Code i OpenCode w `~/.npm-global/bin` użytkownika `dev` |
+| Backup | Nocny `vzdump` (`all=1`, tryb snapshot) obejmuje cały CT 104: repo, worktree, stan Cezara (`~dev/.cezar`) i logowania. Brak bind mountów |
+| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30). Narzędzia npm (cezar-run, Claude Code, OpenCode): `cezar-npm-update.timer` codziennie ok. 05:45, `npm update -g`, restart `cezar` tylko przy zmianie wersji (przerywa trwające zadania) |
 
 Cezar **nie ma logowania**. Panelu nie wystawiamy w LAN; dostęp przez tunel SSH (opis w `deploy/cezar`).
 

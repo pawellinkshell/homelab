@@ -10,7 +10,10 @@ Te zasady obowiązują agentów (np. Claude Code w CT 103) i są podstawą revie
   Wyjątek: PR-y Renovate (`renovate[bot]`, aktualizacje obrazów) nie mają zadania w Linear. Procedura wdrożenia: [`docs/aktualizacje.md`](docs/aktualizacje.md), sekcja „Faza 4”.
 - Nie otwieraj PR z niedokończoną pracą. Gałąź robocza może istnieć, ale PR otwieraj dopiero dla skończonej zmiany albo jako szkic (Draft).
 - Zmiana konfiguracji w `deploy/` wymaga aktualizacji dokumentacji w tym samym PR: katalog adresów, opis hosta i notatki Proxmoxa.
-- **Każdy nowy gość PVE (VM/CT) i każda nowa aplikacja lub usługa dostaje kafelek na Homepage w tym samym PR** (`deploy/homepage/config/services.yaml`): kafelek usługi (link, opis, status PVE przez `proxmoxNode`/`proxmoxVMID`) oraz — dla CT — kafelek „System CT xxx” w sekcji Aktualizacje (wpis w `LXC_TILES` w `hoststats.py`). Bez kafelka wdrożenie nie jest skończone.
+- **Każdy nowy gość PVE (VM/CT) i każda nowa aplikacja lub usługa ma w tym samym PR trzy rzeczy.** Bez nich wdrożenie nie jest skończone:
+  1. **Kafelek na Homepage** (`deploy/homepage/config/services.yaml`): link, opis, status PVE (`proxmoxNode`/`proxmoxVMID`); dla CT także „System CT xxx” w sekcji Aktualizacje (wpis w `LXC_TILES` w `hoststats.py`).
+  2. **Backup**: potwierdź, że dane są w nocnym `vzdump` albo w osobnym zadaniu. Bind mounty i dyski poza `vzdump` wymagają własnej kopii. Po pierwszej nocy sprawdź, że kopia powstała.
+  3. **Automatyczne aktualizacje** każdej warstwy: system (`deploy/unattended-upgrades`), obrazy Docker (Renovate + WUD), a to, czego apt i Renovate nie widzą (npm, pip, binarki), własnym timerem albo wpisem do raportu aktualizacji.
 - Zmiany w `.github/workflows/` przygotowuj jako diff do commita właściciela. Token agenta nie ma uprawnienia Workflows.
 - Sprawdzenia PR (`.github/workflows/pr-checks.yml`) informują, ale nie blokują merge'a. Uruchom je lokalnie przed PR:
   - `python3 scripts/checks/check_ip_map.py`

@@ -5,6 +5,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | Plik | Cel w CT 104 |
 |---|---|
 | `cezar.service` | `/etc/systemd/system/cezar.service` |
+| `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
+| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
 
 ## Instalacja (wykonane 2026-11-07)
 
@@ -31,6 +33,10 @@ npm install -g cezar-run @anthropic-ai/claude-code opencode-ai
 Poprawki bezpieczeństwa: [`deploy/unattended-upgrades`](../unattended-upgrades/README.md) (`install.sh 104`).
 
 Usługa: `pct push 104 cezar.service /etc/systemd/system/cezar.service`, potem w CT 104 `systemctl daemon-reload && systemctl enable --now cezar`.
+
+Aktualizacje npm: `pct push` trzech plików `cezar-npm-update*` jak w tabeli, potem `systemctl daemon-reload && systemctl enable --now cezar-npm-update.timer`. Wynik: `journalctl -u cezar-npm-update`.
+
+Backup: CT 104 trafia do nocnego `vzdump` automatycznie (`all=1`).
 
 ## Logowanie agentów i GitHub (właściciel)
 

@@ -1,0 +1,8 @@
+[Unit]
+Description=Aktualizacja narzędzi npm w CT 104 (cezar-run, claude, opencode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cezar-npm-update

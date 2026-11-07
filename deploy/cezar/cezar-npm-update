@@ -1,0 +1,16 @@
+#!/bin/sh
+# Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code, OpenCode).
+# apt obsługuje unattended-upgrades; tego, co zainstalowane przez npm, apt nie widzi.
+# Restart cezar tylko gdy coś się zmieniło (przerywa trwające zadania — dlatego 05:45, poza pracą).
+set -eu
+LIST='npm ls -g --depth=0 2>/dev/null'
+before=$(su - dev -c "$LIST")
+su - dev -c 'npm update -g --no-fund --no-audit --loglevel=error'
+after=$(su - dev -c "$LIST")
+if [ "$before" != "$after" ]; then
+    echo "Zmiany:"; printf '%s\n' "$after"
+    systemctl restart cezar
+    echo "cezar zrestartowany"
+else
+    echo "Bez zmian"
+fi
