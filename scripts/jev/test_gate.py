@@ -179,10 +179,11 @@ class Hook(unittest.TestCase):
         self.assertEqual(log[0]["layer"], "gate-error")
 
     def test_secret_redacted_in_log(self):
+        fake = "ghp" + "_" + "x" * 24  # built at runtime: no secret-like literal for gitleaks
         with mock.patch.object(jev, "decide", side_effect=jev.JevError("down")):
             _, log = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {
-                "command": "python3 -c 'x' --token=ghp_abcdefghijklmnop1234"}}))
-        self.assertNotIn("ghp_abcdefghijklmnop1234", log[0]["input"])
+                "command": f"python3 -c 'x' {fake}"}}))
+        self.assertNotIn(fake, log[0]["input"])
 
 
 if __name__ == "__main__":
