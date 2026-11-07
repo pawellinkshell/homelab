@@ -187,7 +187,7 @@
     - Lenovo PVE:
         icon: proxmox.png
         href: https://pve.home:8006
-        description: Host Proxmox — pakiety i jądro
+        description: Host Proxmox · aktualizuje agent w oknie serwisowym
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/lenovo
@@ -209,7 +209,7 @@
     - ASUS PVE/PBS:
         icon: proxmox.png
         href: https://192.168.51.14:8006
-        description: Host backupu — raport, gdy włączony nocą
+        description: Host backupu · raport, gdy włączony nocą
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/asus
@@ -282,7 +282,7 @@
     - Immich:
         icon: immich.png
         href: http://192.168.51.12:2283
-        description: Obrazy Docker
+        description: Obrazy Docker · aktualizacja przez PR w repo
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/immich
@@ -304,7 +304,7 @@
     - Immich Power Tools:
         icon: mdi-image-filter-center-focus
         href: http://192.168.51.12:8001
-        description: Obraz Docker
+        description: Obraz Docker · aktualizacja przez PR w repo
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/immich-power-tools
@@ -320,7 +320,7 @@
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
-        description: Obrazy Docker
+        description: Obrazy Docker · aktualizacja przez PR w repo
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/vaultwarden
@@ -337,7 +337,7 @@
               label: Sprawdzono
     - Homepage:
         icon: homepage.png
-        description: Obrazy Docker stosu Homepage
+        description: Obrazy Docker · aktualizacja przez PR w repo
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/homepage
@@ -377,7 +377,7 @@
     - Home Assistant OS:
         icon: home-assistant.png
         href: http://192.168.51.11
-        description: Aktualizacja w Ustawieniach HA
+        description: Aktualizacja w Ustawieniach HA (z kopią)
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/homeassistant

@@ -529,7 +529,7 @@ CONTAINER_TILES = {
 }
 LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103"}
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
-PINNED_BY = {"immich_postgres": "wersję ustala Immich (wg jego docker-compose)"}
+PINNED_BY = {"immich_postgres": "ustala Immich"}
 
 UPD = {"wud": None, "wud_ts": None, "wud_error": None, "github": {}, "github_ts": 0}
 
@@ -602,7 +602,7 @@ def n_pkgs(n):
     return f"{n} {plural(n, 'pakiet', 'pakiety', 'pakietów')}"
 
 
-def names_txt(names, total=None, limit=6):
+def names_txt(names, total=None, limit=4):
     names = [n for n in names if n]
     if not names:
         return "—"
@@ -640,7 +640,7 @@ def render_host_updates(host, sleeps):
     out["pakiety"] = names_txt(sorted(items))
     checked = f"lista apt {when(pk['checked'])}" if pk.get("checked") else "lista apt ?"
     out["sprawdzono"] = f"{checked} · raport {when(rep['ts'])}" + (" (ASUS włączany nocą)" if sleeps else "")
-    out["okno"] = "sobota 10:00 (aktualizuje agent po włączeniu dostępu)"
+    out["okno"] = "sobota 10:00"
     return out
 
 
@@ -683,7 +683,7 @@ def render_container_updates(tile):
     for name in CONTAINER_TILES[tile]:
         c = wud.get(name)
         if name in PINNED_BY and c is not None:
-            out[name] = f"{(c.get('image', {}).get('tag') or {}).get('value', '?')} · {PINNED_BY[name]}"
+            out[name] = f"{(c.get('image', {}).get('tag') or {}).get('value', '?').split('-')[0]} · {PINNED_BY[name]}"
             continue
         pending += bool(c and c.get("updateAvailable"))
         out[name] = container_line(c)
@@ -691,7 +691,7 @@ def render_container_updates(tile):
     if err:
         stan = "⚠️ WUD nie odpowiada · " + stan
     out["stan"] = stan
-    out["sprawdzono"] = f"{when(ts)} · aktualizacja przez PR Renovate"
+    out["sprawdzono"] = when(ts)
     return out
 
 
@@ -707,7 +707,7 @@ def render_app_updates(current, latest_key, own_updater):
         stan = f"🟠 dostępna {latest}" if upd else "✅ aktualny"
     rep = load_report("pve")
     return {"stan": stan, "wersja": current or "?", "dostepna": latest or "?",
-            "sprawdzono": (f"raport {when(rep['ts'])} · " if rep else "") + own_updater}
+            "sprawdzono": f"raport {when(rep['ts'])}" if rep else "?"}
 
 
 def render_updates(svc):
@@ -722,10 +722,10 @@ def render_updates(svc):
     rep = load_report("pve") or {}
     if svc == "adguard":
         return render_app_updates((rep.get("adguard") or {}).get("version"), "adguard",
-                                  "aktualizacja w panelu AdGuarda")
+                                  "")
     if svc == "homeassistant":
         return render_app_updates((rep.get("homeassistant") or {}).get("os_version"), "haos",
-                                  "aktualizacja w Ustawieniach HA (z kopią)")
+                                  "")
     return None
 
 
