@@ -59,7 +59,7 @@ services:
       WUD_WATCHER_LOCAL_CRON: "17 */6 * * *"
     env_file:
       - path: wud.env
-        required: true
+        required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
     security_opt:
       - no-new-privileges:true
     volumes:
