@@ -38,7 +38,7 @@ Lenovo wysyła ograniczone SSH poweroff do ASUS-a.
 | Datastore PBS | `wd12` |
 | Ścieżka | `/mnt/datastore/wd12` |
 | UUID | `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
-| Zawartość | Backupy VM 100, CT 101–103 z Lenovo oraz osobny backup plikowy biblioteki Immicha |
+| Zawartość | Backupy VM 100, CT 101–104 z Lenovo oraz osobny backup plikowy biblioteki Immicha |
 | Stary cel `crucial-backup` | Job i wpisy magazynu usunięte 2026-11-05; Crucial nadal jest źródłem danych Immicha na Lenovo |
 
 Przed odłączeniem WD12 sprawdź aktywne zadania, montowanie i UUID. Nie odłączaj dysku podczas backupu, weryfikacji, prune ani garbage collection.

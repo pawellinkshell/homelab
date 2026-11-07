@@ -12,6 +12,7 @@
 | CT 101 — Docker / Immich / Vaultwarden | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
+| CT 104 — Cezar (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
 | PBS na ASUS-ie | [Panel PBS](https://192.168.51.14:8007) |
 | Immich | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
 | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
@@ -32,6 +33,7 @@
 | CT 101 | Docker; Immich i Vaultwarden |
 | CT 102 | AdGuard; objęty `vzdump` |
 | CT 103 | Agent Claude Code, `192.168.51.15`; objęty `vzdump` (`all=1`) |
+| CT 104 | Cezar + agenci CLI, `192.168.51.16`; objęty `vzdump` (`all=1`) |
 
 `vmbr0` używa fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad` (MAC `6c:1f:f7:d3:40:ad`); `nic0` nie istnieje jako urządzenie i nie jest portem bridge. Ostatnia kontrola po restarcie: link 2,5 Gb/s full duplex, driver `r8152`, link wykryty, RX/TX errors `0`; log poprzedniego rozruchu nie zawierał pasujących wpisów o zaniku linku lub resecie tego adaptera.
 
@@ -54,7 +56,8 @@ Lenovo L480 — PVE pve
 │   ├── Immich
 │   └── Vaultwarden (Tailscale)
 ├── CT 102: AdGuard
-└── CT 103: Claude Code (agent)
+├── CT 103: Claude Code (agent)
+└── CT 104: Cezar (agenci CLI)
         │
         ├── vzdump VM/CT ───────────────────────┐
         │                                        v
@@ -79,7 +82,7 @@ Lenovo L480 — PVE pve
 | `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usługę uruchamia hook `vzdump` |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
 | `/usr/local/sbin/update-report`, `/etc/systemd/system/update-report.timer` | Raport oczekujących aktualizacji (host, LXC, AdGuard, HA OS) do Homepage, co godzinę; niczego nie instaluje (HOM-42) |
-| CT 101, 102, 103: `unattended-upgrades` | Poprawki bezpieczeństwa Debiana codziennie ok. 05:30, tylko repozytorium security, bez restartu (HOM-43) |
+| CT 101–104: `unattended-upgrades` | Poprawki bezpieczeństwa Debiana codziennie ok. 05:30, tylko repozytorium security, bez restartu (HOM-43) |
 
 ### Kolejność
 

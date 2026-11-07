@@ -1,0 +1,16 @@
+[Unit]
+Description=Cezar cockpit (HOM-52), tylko 127.0.0.1:4321
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dev
+WorkingDirectory=/home/dev/homelab
+Environment=PATH=/home/dev/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+ExecStart=/home/dev/.npm-global/bin/cezar-run --no-open --port 4321 --repo /home/dev/homelab
+Restart=on-failure
+MemoryMax=6G
+
+[Install]
+WantedBy=multi-user.target

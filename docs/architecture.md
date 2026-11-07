@@ -39,6 +39,7 @@ Plan rozbudowy sieci (SFP+, multi-gig, szybki udział sieciowy) opisuje projekt 
 | CT 101 | Docker, Immich, Vaultwarden, Homepage | `192.168.51.12`; Immich `:2283`; Power Tools `:8001`; Homepage `:3000` |
 | CT 102 | AdGuard Home | `192.168.51.13`; panel HTTP `:80` |
 | CT 103 | Agent Claude Code (Remote Control) | `192.168.51.15`; bez usług sieciowych |
+| CT 104 | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) | `192.168.51.16`; panel `127.0.0.1:4321` |
 | Crucial X9 Pro | Dane Immicha | `/mnt/crucial/immich` · około 837 GiB w ostatnim pomiarze |
 
 ## Przepływ backupu
@@ -69,6 +70,7 @@ Internet / sieć domowa
     │   ├── CT 101 Docker: Immich + Vaultwarden
     │   ├── CT 102 AdGuard Home
     │   ├── CT 103 Claude Code (agent)
+    │   ├── CT 104 Cezar (agenci CLI)
     │   └── Crucial X9 Pro: /mnt/crucial/immich
     └── ASUS N550JK · PVE pbs · 192.168.51.14 · 1 GbE
         ├── PBS: https://192.168.51.14:8007
