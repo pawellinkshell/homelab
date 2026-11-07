@@ -8,11 +8,13 @@ flowchart TB
     CLIENT[Komputer użytkownika · Wi-Fi 6 / 5 GHz]
     LEN[Lenovo ThinkPad L480\nPVE pve · 192.168.51.10\nUSB 2,5 GbE UGREEN do portu 10G routera]
     ASUS[ASUS N550JK\nPVE pbs · 192.168.51.14\nEthernet 1 GbE]
+    ZEN[Zenbook Pro Duo · RTX 3070\nOllama · 192.168.51.17 · Wi-Fi]
     CR[(Crucial X9 Pro USB · 2 TB)]
     WD[(WD USB · 12 TB)]
     ROUTER --- CLIENT
     ROUTER --- LEN
     ROUTER --- ASUS
+    ROUTER --- ZEN
     LEN --- CR
     ASUS --- WD
 ```
@@ -72,6 +74,7 @@ Internet / sieć domowa
     │   ├── CT 103 Claude Code (agent)
     │   ├── CT 104 Cezar (agenci CLI)
     │   └── Crucial X9 Pro: /mnt/crucial/immich
+    ├── Zenbook Pro Duo · Ollama (RTX 3070) · 192.168.51.17 · Wi-Fi
     └── ASUS N550JK · PVE pbs · 192.168.51.14 · 1 GbE
         ├── PBS: https://192.168.51.14:8007
         └── WD USB 12 TB: datastore wd12

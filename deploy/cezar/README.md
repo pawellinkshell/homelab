@@ -5,6 +5,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | Plik | Cel w CT 104 |
 |---|---|
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`) |
+| `opencode.json` | `~dev/.config/opencode/opencode.json` — OpenCode → Ollama na Zenbooku (`http://192.168.51.17:11434/v1`), domyślnie `qwen3.5-4b-32k`; `autoupdate: false`, bo aktualizuje `cezar-npm-update` |
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
