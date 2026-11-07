@@ -86,6 +86,8 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `check_ip_map.py` + `check_homepage.py` (przy błędzie do 2 poprawek) → draft PR z widoku zadania |
 | `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag`, bez zmian w repo (HOM-54) |
 
+Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([HOM-76](https://linear.app/pawel-linkshell-homelab/issue/HOM-76), zasada w `CLAUDE.md`). Odpowiedź `pve-diagnoza` też jest po angielsku; agent w CT 103 streszcza ją właścicielowi po polsku.
+
 Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`). Workflow Cezar wczytuje przy starcie: po `git pull` z nowym lub zmienionym plikiem w `.ai/cezar/workflows/` zrób `systemctl restart cezar` (jako root w CT 104).
 
 Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
