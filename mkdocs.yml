@@ -60,5 +60,6 @@ nav:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
+      - "Jev: pomiar": jev.md
   - Plany i otwarte wątki: plans.md
 
