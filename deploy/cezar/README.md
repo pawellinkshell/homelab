@@ -73,7 +73,7 @@ Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`).
 
 Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
 
-Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
+Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Personal → Security & access → sekcja Personal API keys, na dole strony). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
 
 Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow `homelab-pr` i runnera (`claude` albo `opencode` → Ollama na Zenbooku) → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
 
