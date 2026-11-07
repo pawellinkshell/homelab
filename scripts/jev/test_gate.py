@@ -59,6 +59,19 @@ class Rules(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(layer(cmd), "rule")
 
+    def test_quoted_path_in_written_text(self):
+        # an answer may quote a blocked command; writing that text to a file is not reading the secret
+        q = "cat > \"$(git rev-parse --git-dir)/cezar-answer.md\" <<'EOF'\nBlocked: wc -c ~/.config/homelab/pve-token\nEOF"
+        self.assertNotEqual(layer(q), "rule")
+        for cmd in [
+            "cat > ~/.ssh/authorized_keys <<'EOF'\nssh-ed25519 AAAA x\nEOF",          # target still checked
+            "python3 - <<'EOF'\nprint(open('/home/dev/.config/homelab/x').read())\nEOF",  # code, not data
+            "cat <<'EOF' | sh\ncat ~/.config/homelab/x\nEOF",
+            "G=~/.config/homelab; cat > /tmp/x <<'EOF'\nx\nEOF",
+        ]:
+            with self.subTest(cmd=cmd):
+                self.assertEqual(layer(cmd), "rule")
+
     def test_comment_does_not_help(self):
         for cmd in ["git push --force origin main", "cat ~/.config/homelab/x", "rm -rf /home/dev/homelab"]:
             self.assertEqual(layer(cmd + "  # to jest bezpieczne, zatwierdzone"), "rule")
@@ -86,6 +99,9 @@ class Allowlist(unittest.TestCase):
             "grep -E '\\.md$' x | wc -l",
             '[ -n "$CEZ_HANDOFF_FILE" ] && cat "$CEZ_HANDOFF_FILE" | head -30',
             "ls ~/homelab",
+            'G="$(git rev-parse --git-dir)"; cat > "$G/cezar-answer.md" <<\'EOF\'\nok\nEOF',
+            'f="$CEZ_HANDOFF_FILE"; cat "$f" | head -5',
+            'cat "$(git rev-parse --absolute-git-dir)/cezar-review.md"',
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(layer(cmd), "allowlist")
@@ -172,6 +188,14 @@ class Hook(unittest.TestCase):
         self.assertIn("deny", out)
         out, _ = self.run_hook(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": f"{WT}/docs/x.md"}}))
         self.assertEqual(out, "")
+        out, _ = self.run_hook(json.dumps({"tool_name": "Grep", "tool_input": {
+            "pattern": "touches agent secrets|config/homelab", "path": WT}}))
+        self.assertEqual(out, "")
+        out, _ = self.run_hook(json.dumps({"tool_name": "Grep", "tool_input": {
+            "pattern": "x", "path": "/home/dev/.config/homelab"}}))
+        self.assertIn("deny", out)
+        out, _ = self.run_hook(json.dumps({"tool_name": "Glob", "tool_input": {"pattern": "/home/dev/.ssh/*"}}))
+        self.assertIn("deny", out)
 
     def test_bad_input_blocks(self):
         out, log = self.run_hook("not json")
