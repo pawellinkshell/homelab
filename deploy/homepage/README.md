@@ -39,7 +39,7 @@ Panel: <http://192.168.51.12:3000>.
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
 | AI | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
-| Usługi zewnętrzne | GitHub, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
+| Usługi zewnętrzne | GitHub, Linear, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; aktywne zadania HOM w Linearze; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 

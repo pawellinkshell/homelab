@@ -461,6 +461,10 @@
         icon: github.png
         href: https://github.com/pawellinkshell/homelab/pulls
         description: Otwarte PR-y i wyniki automatycznych sprawdzeń
+    - Linear — zadania HOM:
+        icon: si-linear
+        href: https://linear.app/pawel-linkshell-homelab/team/HOM/active
+        description: Zadania i plany homelabu · każda zmiana w repo ma zadanie HOM-xx
     - Tailscale — konsola:
         icon: tailscale.png
         href: https://login.tailscale.com/admin/machines
