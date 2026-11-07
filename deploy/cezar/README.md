@@ -7,6 +7,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar.service` | `/etc/systemd/system/cezar.service` (tryb hostowany: `CEZ_REMOTE=1`, `CEZ_TERMINAL=0`) |
 | `Caddyfile` | `/etc/caddy/Caddyfile` — `:80` z basic auth → `127.0.0.1:4321` (HOM-60) |
 | `caddy-cezar-auth.conf` | `/etc/systemd/system/caddy.service.d/cezar-auth.conf` — wczytuje `/etc/caddy/cezar-auth.env`; brak pliku = Caddy nie startuje |
+| `cezar-add-agent` | `/usr/local/sbin/cezar-add-agent` — właściciel dodaje login agenta z CT 103 (tylko API, HOM-69) z podanego hasha |
+| `cezar-api` | **CT 103**: `~claude/.local/bin/cezar-api` — klient API Cezara dla agenta (HOM-69) |
 | `cezar-set-password` | `/usr/local/sbin/cezar-set-password` — właściciel ustawia login i hasło (w pliku tylko hash bcrypt) |
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
@@ -92,6 +94,27 @@ Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) polec
 Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
 
 Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow (`homelab-pr` albo `pve-diagnoza`) i runnera `claude` → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
+
+## API Cezara dla agenta w CT 103 (HOM-69)
+
+Agent w CT 103 sam sprawdza, czy przebieg się skończył i z jakim wynikiem, i sam może go uruchomić. Właściciel nie przekleja wyników.
+
+- W Caddy jest drugi login, `claude-ct103`. Ma dostęp tylko do `/api/v1/*`, a interfejs w przeglądarce zwraca mu 403. Reguła jest w [`Caddyfile`](Caddyfile).
+- Hasło wygenerował agent w CT 103 i trzyma je w `~/.config/homelab/cezar-api` (600). Do CT 104 trafia tylko hash bcrypt, który nie jest sekretem.
+- Klient: `cezar-api GET /runs`, `cezar-api GET /runs/<id>`. Hasło przekazuje do `curl` przez stdin, nie w linii poleceń. Trasy API opisuje dokumentacja Cezara (`/api/v1`, bez wbudowanego logowania).
+
+Uwaga: API pozwala też uruchamiać, kontynuować i anulować przebiegi. Agenci w CT 104 nie mają dostępu do hostów, więc granica bezpieczeństwa się nie zmienia.
+
+Wdrożenie (właściciel). W CT 104 jako root, po `git pull` w repo `dev`:
+
+```bash
+cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-hom69
+install -m 644 /home/dev/homelab/deploy/cezar/Caddyfile /etc/caddy/Caddyfile
+install -m 755 /home/dev/homelab/deploy/cezar/cezar-add-agent /usr/local/sbin/cezar-add-agent
+/usr/local/sbin/cezar-add-agent '<hash od agenta>'
+```
+
+Skrypt przed restartem sprawdza konfigurację (`caddy validate`). Gdy coś się nie zgadza, przywraca poprzedni plik z hasłami. Wtedy przywróć też `Caddyfile.bak-hom69`.
 
 ## Diagnostyka Proxmoxa: `pve-diag` (HOM-54)
 
