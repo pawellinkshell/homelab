@@ -15,14 +15,18 @@ services:
     volumes:
       - ./config:/app/config
 
-  # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox.
-  # Port 8080 tylko w sieci tego stosu — Homepage pyta http://hoststats:8080/api/<host>.
+  # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox
+  # i sekcji „Aktualizacje”. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
+  # Port opublikowany na 192.168.51.12 tylko dla raportów update-report z pve i ASUS-a
+  # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta).
   hoststats:
     image: python:3.13.16-alpine3.24
     container_name: hoststats
     restart: unless-stopped
     user: "1000:1000"
     command: ["python", "-u", "/app/hoststats.py"]
+    ports:
+      - "192.168.51.12:8080:8080"
     env_file:
       - path: .env
         required: false
@@ -38,3 +42,41 @@ services:
       interval: 60s
       timeout: 5s
       retries: 3
+
+  # What's Up Docker — sprawdza, czy są nowsze wersje obrazów działających kontenerów.
+  # Nic nie aktualizuje (bez triggerów). Interfejs i API tylko w sieci stosu:
+  # hoststats czyta http://wud:3000/api/containers tokenem tylko do odczytu (HOSTSTATS_WUD_TOKEN w .env).
+  # WUD 9 wymaga konta administratora — dane w osobnym wud.env (600), wzór: wud.env.example.
+  wud:
+    image: getwud/wud:9.7.0@sha256:609f285ff706ceaed6d7b31c2622ab4d1f91dbd99db43fe247c1ef79dc920e72
+    container_name: wud
+    restart: unless-stopped
+    depends_on:
+      - docker-socket-proxy
+    environment:
+      WUD_WATCHER_LOCAL_HOST: docker-socket-proxy
+      WUD_WATCHER_LOCAL_PORT: "2375"
+      WUD_WATCHER_LOCAL_CRON: "17 */6 * * *"
+    env_file:
+      - path: wud.env
+        required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./wud-store:/store
+      - /etc/localtime:/etc/localtime:ro
+
+  # Dostęp do API Dockera tylko do odczytu (lista kontenerów i obrazów) — WUD nie dostaje gniazda.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      INFO: "1"
+      POST: "0"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro

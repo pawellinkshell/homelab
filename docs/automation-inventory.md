@@ -132,6 +132,7 @@ Pierwszy ręczny snapshot `host/immich-library` i automatyczna grupa `host/immic
 |---|---|---|
 | `/etc/systemd/system/wol-nic0.service` | Po starcie ustawia `ethtool -s nic0 wol g` | Włączona; `Wake-on: g`; WoL sprawdzony z Lenovo |
 | `/root/.ssh/authorized_keys` | Wymuszony skrypt/polecenie ogranicza klucz Lenovo do `systemctl poweroff --no-block`, tylko dla źródła `192.168.51.10` | Dodany przez użytkownika; samo użycie tego klucza wyłącza host |
+| `update-report.timer` / `/usr/local/sbin/update-report` | Raport oczekujących aktualizacji do Homepage (HOM-42), 3 min po starcie i co godzinę; niczego nie instaluje | Zainstalowany 2026-11-07; raport z 13:28 dotarł (28 pakietów) |
 | PBS datastore `wd12` | Przechowuje backupy vzdump i Immicha | `/mnt/datastore/wd12`, ext4; USB WD 12 TB; UUID zaobserwowany `04961f83-ef3e-4668-b3f3-b5a3a0ea7fa5` |
 
 ## Tożsamości PBS i uprawnienia

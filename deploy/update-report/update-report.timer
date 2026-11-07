@@ -1,0 +1,10 @@
+[Unit]
+Description=Raport aktualizacji co godzinę i po starcie (HOM-42)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

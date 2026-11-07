@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""update-report — raport oczekujących aktualizacji hosta Proxmox dla Homepage (HOM-42).
+
+Uruchamiany co godzinę przez systemd (root) na `pve` i na ASUS-ie. Nic nie instaluje.
+Zbiera:
+  - pakiety hosta czekające na aktualizację (apt list --upgradable; listy apt
+    odświeżane, gdy są starsze niż 12 h — tylko listy, nic nie instaluje),
+  - czy działa najnowsze zainstalowane jądro (potrzebny restart),
+  - na pve dodatkowo: pakiety systemowe w uruchomionych kontenerach LXC, wersję
+    AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent).
+Wynik wysyła (POST JSON) do hoststats w CT 101: http://192.168.51.12:8080/api/report/<host>.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+HOST = sys.argv[1] if len(sys.argv) > 1 else socket.gethostname()
+TARGET = os.environ.get("UPDATE_REPORT_URL", "http://192.168.51.12:8080/api/report/")
+APT_CACHE = "/var/cache/apt/pkgcache.bin"  # czas ostatniego apt-get update
+APT_MAX_AGE = 12 * 3600      # odśwież listy apt (host i kontenery), jeśli starsze niż 12 h
+
+
+def run(cmd, timeout=60):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+def host_packages():
+    # Listy apt odświeżamy sami: na ASUS-ie (włączany tylko nocą) pve-daily-update
+    # nie odświeża pkgupdates regularnie, więc plik PVE bywa nieaktualny o kilka dni.
+    try:
+        age = time.time() - os.path.getmtime(APT_CACHE)
+    except OSError:
+        age = float("inf")
+    if age > APT_MAX_AGE:
+        run(["apt-get", "update", "-qq"], timeout=300)
+    rc, txt = run(["apt", "list", "--upgradable"], timeout=120)
+    if rc:
+        return {"error": "apt list nie działa"}
+    items = []
+    for line in txt.splitlines():
+        m = re.match(r"(\S+?)/(\S+) (\S+) \S+ \[upgradable from: (\S+)\]", line)
+        if m:
+            items.append({"name": m.group(1), "origin": m.group(2), "new": m.group(3), "old": m.group(4)})
+    try:
+        checked = os.path.getmtime(APT_CACHE)
+    except OSError:
+        checked = None
+    return {"count": len(items), "security": sum("-security" in i["origin"] for i in items),
+            "checked": checked, "items": items}
+
+
+def kernel():
+    running = os.uname().release
+    vmlinuz = sorted(
+        (f[len("vmlinuz-"):] for f in os.listdir("/boot") if f.startswith("vmlinuz-")),
+        key=lambda v: [int(x) if x.isdigit() else x for x in re.split(r"[.-]", v)],
+    )
+    newest = vmlinuz[-1] if vmlinuz else running
+    return {"running": running, "newest_installed": newest, "reboot_needed": newest != running}
+
+
+def versions():
+    out = {}
+    for pkg in ("pve-manager", "proxmox-backup-server"):
+        rc, v = run(["dpkg-query", "-W", "-f", "${Version}", pkg])
+        if rc == 0 and v:
+            out[pkg] = v
+    return out
+
+
+def lxc_guests():
+    out = {}
+    rc, txt = run(["pct", "list"])
+    if rc:
+        return out
+    for line in txt.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 2 or parts[1] != "running":
+            continue
+        vmid = parts[0]
+        name = parts[-1]
+        # odśwież listy apt, jeśli są stare (tylko listy — nic nie instaluje)
+        rc, age = run(["pct", "exec", vmid, "--", "sh", "-c",
+                       "stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null || echo 0"])
+        try:
+            stale = time.time() - int(age.splitlines()[-1]) > APT_MAX_AGE
+        except (ValueError, IndexError):
+            stale = True
+        if stale:
+            run(["pct", "exec", vmid, "--", "sh", "-c", "apt-get update -qq >/dev/null 2>&1"], timeout=180)
+        rc, up = run(["pct", "exec", vmid, "--", "sh", "-c",
+                      "apt list --upgradable 2>/dev/null | grep -v '^Listing'"], timeout=60)
+        pkgs = [l.split("/")[0] for l in up.splitlines() if "/" in l] if rc == 0 else []
+        security = sum(1 for l in up.splitlines() if "-security" in l) if rc == 0 else 0
+        rc_os, osr = run(["pct", "exec", vmid, "--", "sh", "-c", ". /etc/os-release; echo $PRETTY_NAME"])
+        out[vmid] = {"name": name, "count": len(pkgs), "security": security, "packages": pkgs[:40],
+                     "os": osr if rc_os == 0 else None}
+    return out
+
+
+def adguard(vmid="102"):
+    rc, txt = run(["pct", "exec", vmid, "--", "/opt/AdGuardHome/AdGuardHome", "--version"])
+    m = re.search(r"v(\d+\.\d+\.\d+)", txt)
+    return {"version": m.group(1) if m else None}
+
+
+def homeassistant(vmid="100"):
+    rc, txt = run(["qm", "agent", vmid, "get-osinfo"])
+    try:
+        info = json.loads(txt).get("result", json.loads(txt))
+    except ValueError:
+        return {"os": None}
+    return {"os": info.get("pretty-name") or info.get("version"), "os_version": info.get("version-id") or info.get("version")}
+
+
+def main():
+    report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel(),
+              "versions": versions()}
+    if HOST == "pve":
+        report["lxc"] = lxc_guests()
+        report["adguard"] = adguard()
+        report["homeassistant"] = homeassistant()
+    data = json.dumps(report).encode()
+    req = urllib.request.Request(TARGET + HOST, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(f"raport wysłany: HTTP {r.status}, pakiety hosta: {report['packages'].get('count')}")
+    except OSError as e:
+        print(f"nie udało się wysłać raportu: {e}", file=sys.stderr)
+        print(json.dumps(report, ensure_ascii=False)[:2000])
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

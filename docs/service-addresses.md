@@ -26,6 +26,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Usługa | Host / identyfikator | Adres IP | Port | URL / alias klikalny | Stan |
 |---|---|---|---:|---|---|
 | Homepage (panel startowy) | Lenovo PVE, CT 101 `docker`, `/opt/homepage` | `192.168.51.12` | `3000` | [Otwórz Homepage](http://192.168.51.12:3000) | Port opublikowany przez Docker tylko na `192.168.51.12`; HTTP. Konfiguracja w repo: `deploy/homepage/` |
+| hoststats (raporty aktualizacji) | Lenovo PVE, CT 101 `docker`, `/opt/homepage` | `192.168.51.12` | `8080` | — (API, nie strona) | Port opublikowany przez Docker tylko na `192.168.51.12`; HTTP. `POST /api/report/<host>` przyjmowany tylko z `192.168.51.10` i `.14`. Konfiguracja w repo: `deploy/homepage/` |
 | Home Assistant | Lenovo PVE, VM 100 `homeassistant` | `192.168.51.11` | `80` | [Otwórz Home Assistant](http://192.168.51.11) · alias [`ha.home`](http://ha.home) | Rezerwacja DHCP na routerze; HTTP na porcie 80 (8123 zamknięty) |
 | Immich | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `2283` | [Otwórz Immich](http://192.168.51.12:2283) · alias [`immich.home`](http://immich.home:2283) | Port opublikowany przez Docker; HTTP. Aplikacja na iPhonie używa aliasu |
 | Immich Power Tools | Lenovo PVE, CT 101 `docker` | `192.168.51.12` | `8001` | [Otwórz Immich Power Tools](http://192.168.51.12:8001) | Port opublikowany przez Docker; HTTP |

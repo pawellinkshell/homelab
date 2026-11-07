@@ -1,3 +1,5 @@
 .env
 config/logs/
 hoststats-data/
+wud-store/
+wud.env
