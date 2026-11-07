@@ -1,5 +1,5 @@
 [Unit]
-Description=Aktualizacja narzędzi npm w CT 104 (cezar-run, claude, opencode)
+Description=Aktualizacja narzędzi npm w CT 104 (cezar-run, claude)
 After=network-online.target
 Wants=network-online.target
 
