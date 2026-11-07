@@ -7,6 +7,7 @@ Te zasady obowiązują agentów (np. Claude Code w CT 103) i są podstawą revie
 ## Zmiany w repo
 
 - Każda zmiana trafia do `main` wyłącznie przez PR. Opis PR zawiera `Closes HOM-xx`. Jeśli zadania jeszcze nie ma, najpierw je załóż.
+  Wyjątek: PR-y Renovate (`renovate[bot]`, aktualizacje obrazów) nie mają zadania w Linear. Procedura wdrożenia: [`docs/aktualizacje.md`](docs/aktualizacje.md), sekcja „Faza 4”.
 - Nie otwieraj PR z niedokończoną pracą. Gałąź robocza może istnieć, ale PR otwieraj dopiero dla skończonej zmiany albo jako szkic (Draft).
 - Zmiana konfiguracji w `deploy/` wymaga aktualizacji dokumentacji w tym samym PR: katalog adresów, opis hosta i notatki Proxmoxa.
 - Zmiany w `.github/workflows/` przygotowuj jako diff do commita właściciela. Token agenta nie ma uprawnienia Workflows.
