@@ -620,7 +620,8 @@ def render_host_updates(host, sleeps):
     if "error" in pk:
         stan = f"⚠️ {pk['error']}"
     elif pk.get("count"):
-        stan = f"🟠 {n_pkgs(pk['count'])} do aktualizacji"
+        stan = f"🟠 {n_pkgs(pk['count'])} do aktualizacji" + (f", w tym {pk['security']} bezpieczeństwa"
+                                                             if pk.get("security") else "")
     else:
         stan = "✅ aktualny"
     if kern.get("reboot_needed"):
