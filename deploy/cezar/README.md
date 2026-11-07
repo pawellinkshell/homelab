@@ -60,6 +60,23 @@ git -C ~/homelab config user.email "<adres>"
 claude    # potem /login
 ```
 
+## Zadania z Lineara i workflow `homelab-pr` (HOM-53)
+
+Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
+
+| Plik | Cel |
+|---|---|
+| `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
+| `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `check_ip_map.py` + `check_homepage.py` (przy błędzie do 2 poprawek) → draft PR z widoku zadania |
+
+Przebiegi Cezar zapisuje w `.ai/cezar/runs/` (w `.gitignore`).
+
+Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
+
+Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
+
+Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow `homelab-pr` i runnera (`claude` albo `opencode` → Ollama na Zenbooku) → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
+
 ## Dostęp do panelu
 
 **http://cezar.home** (kafelek AI → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).

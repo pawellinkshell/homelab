@@ -1,0 +1,6 @@
+{
+  "defaultRunner": "claude",
+  "baseBranch": "main",
+  "worktreeRetention": 10,
+  "branchNaming": "pawellinkshell/hom-<numer>-<krótki-opis> (jak gitBranchName w Linear)"
+}
