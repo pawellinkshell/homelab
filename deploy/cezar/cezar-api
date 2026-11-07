@@ -1,0 +1,19 @@
+#!/bin/sh
+# Klient API Cezara dla agenta w CT 103 (HOM-69). Instalacja: ~/.local/bin/cezar-api
+# Użycie: cezar-api GET /runs
+#         cezar-api POST /runs/<id>/continue '{"message":"..."}'
+# Dane logowania: ~/.config/homelab/cezar-api (600): CEZAR_API_URL, CEZAR_API_USER, CEZAR_API_PASS.
+set -eu
+conf=${CEZAR_API_CONF:-$HOME/.config/homelab/cezar-api}
+[ -r "$conf" ] || { echo "cezar-api: brak $conf" >&2; exit 2; }
+. "$conf"
+method=${1:?metoda, np. GET}; path=${2:?ścieżka, np. /runs}; body=${3:-}
+# Hasło idzie do curl przez stdin (-K -), nie przez linię poleceń (widoczną w ps).
+if [ -n "$body" ]; then
+    printf 'user = "%s:%s"\n' "$CEZAR_API_USER" "$CEZAR_API_PASS" | \
+        curl -sS --fail-with-body --max-time 30 -K - -X "$method" \
+             -H 'Content-Type: application/json' --data "$body" "$CEZAR_API_URL$path"
+else
+    printf 'user = "%s:%s"\n' "$CEZAR_API_USER" "$CEZAR_API_PASS" | \
+        curl -sS --fail-with-body --max-time 30 -K - -X "$method" "$CEZAR_API_URL$path"
+fi
