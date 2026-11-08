@@ -23,15 +23,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 RES = os.path.join(HERE, "results")
 
-WORKFLOWS = {
-    "homelab-pr": "A change in the homelab git repo (docs, config under deploy/, scripts, Homepage tiles, CI checks) that an agent makes and opens as a pull request.",
-    "pve-diagnoza": "A read-only question about the current state of Proxmox (backups, guests, tasks, storage), answered from the PVE API without changing the repo.",
-    "inne": "Anything else: decisions and ideas, purchases, manual work by the owner, changes made directly on hosts, the router or external panels, sorting photos.",
-}
-WF_Q = "Which workflow fits this homelab task (title and description are in Polish)?"
-OWNER_Q = ("Does this task need an action by the owner: a decision, a purchase, manual work, "
-           "creating a secret or key, a router change, a change in the Tailscale/GitHub/Linear "
-           "panel, or root access on the Proxmox hosts?")
+# Triage questions live in triage.py (the Cezar step uses the same ones, HOM-73).
+from triage import WORKFLOWS, WF_Q, OWNER_Q  # noqa: E402
+import triage  # noqa: E402
 
 # Gate question, scale and context live in gate.py (the hook uses the same ones).
 from gate import RISK_Q, RISK_LEVELS, CONTEXT, strip_comments  # noqa: E402
@@ -93,6 +87,10 @@ def run():
             }})
         jobs.append({"id": t["id"], "pass": "atomic", "state": state, "questions": {
             k: {"type": "noul", "instructions": q} for k, q in OWNER_ATOMIC.items()}})
+        # HOM-73: the exact requests triage.py sends (three questions, both orders).
+        for p, order in (("prod-fwd", list(WORKFLOWS)), ("prod-rev", list(reversed(WORKFLOWS)))):
+            jobs.append({"id": t["id"], "pass": p, "state": state,
+                         "questions": triage.questions(order)})
     _run(jobs, os.path.join(RES, "triage.jsonl"))
 
     jobs = []
@@ -111,6 +109,39 @@ def run():
 
 def _pct(a, b):
     return f"{a}/{b} ({100 * a / b:.0f}%)" if b else "0/0"
+
+
+def triage_report(gold, res):
+    """HOM-73: decisions of triage.py (scripts/jev/triage.py) on the same issues."""
+    recs = {i: triage.decide_triage(t["description"], res[(i, "prod-fwd")]["answers"],
+                                    res[(i, "prod-rev")]["answers"])
+            for i, t in gold.items() if (i, "prod-fwd") in res and (i, "prod-rev") in res}
+    if not recs:
+        return
+    n = len(recs)
+    print(f"\n## Triage as deployed (triage.py, 3 questions per request, {n} issues)\n")
+    wf_ok = sum(r["workflow"][0] == r["workflow"][1] == gold[i]["workflow"] for i, r in recs.items())
+    agree = sum(r["workflow"][0] == r["workflow"][1] for r in recs.values())
+    print(f"workflow: both orders right {_pct(wf_ok, n)}, same choice in both orders {_pct(agree, n)}")
+    pos = [i for i in recs if gold[i]["needs_owner"]]
+    neg = [i for i in recs if not gold[i]["needs_owner"]]
+    for th in (triage.LOW, triage.OWNER_HIGH):
+        tp = sum(recs[i]["owner"] >= th for i in pos)
+        fp = sum(recs[i]["owner"] >= th for i in neg)
+        print(f"needs_owner >= {th}: caught {_pct(tp, len(pos))}, false 'needs owner' {_pct(fp, len(neg))}")
+    for has in (True, False):
+        ps = sorted(r["criteria"] for r in recs.values() if r["criteria_section"] == has)
+        if ps:
+            print(f"criteria noul, section {'present' if has else 'absent '} ({len(ps)}): "
+                  f"min {ps[0]:.2f}, median {ps[len(ps) // 2]:.2f}, max {ps[-1]:.2f}")
+    dist = {}
+    for i, r in recs.items():
+        ready = gold[i]["workflow"] != "inne" and not gold[i]["needs_owner"]
+        k = (r["decision"], "agent-ready" if ready else "not ready")
+        dist[k] = dist.get(k, 0) + 1
+    print("decision vs gold (agent-ready = workflow≠inne and no owner action):")
+    for (d, g), c in sorted(dist.items()):
+        print(f"  {d:21} {g:11} {c}")
 
 
 def report():
@@ -178,6 +209,8 @@ def report():
             ready = best != "inne" and owner_p[i] < th
             ok += ready == (t["workflow"] != "inne" and not t["needs_owner"])
         print(f"  agent-ready (workflow≠inne and owner<{th}): accuracy {_pct(ok, len(owner_p))}")
+
+    triage_report(gold, res)
 
     # --- gate
     items = load("gate_runs.jsonl") + load("gate_risky.jsonl")
