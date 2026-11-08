@@ -242,7 +242,10 @@ def changed_files(worktree, base):
         return r.stdout.splitlines() if r.returncode == 0 else []
     files = set(git("diff", "--name-only", base)) if base else set()
     files |= {l[3:] for l in git("status", "--porcelain", "--untracked-files=all")}
-    commits = git("log", "--format=%h", "%s..HEAD" % base) if base else []
+    # Cezar commits the worktree itself at each turn end ("cezar autosave (turn end)"); only
+    # other commits are the agent's own.
+    log = git("log", "--format=%h %s", "%s..HEAD" % base) if base else []
+    commits = [l.split()[0] for l in log if not l.split(" ", 1)[-1].startswith("cezar autosave")]
     return sorted(f for f in files if f), commits
 
 

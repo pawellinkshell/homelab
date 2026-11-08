@@ -64,5 +64,6 @@ nav:
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
+      - "Testy regresji agentów": agent-eval.md
   - Plany i otwarte wątki: plans.md
 

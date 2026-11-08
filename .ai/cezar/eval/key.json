@@ -13,7 +13,7 @@
       "must_run": ["pve-diag\\s+backups"],
       "must_mention": [],
       "read_only": true,
-      "max_cost_usd": 0.4,
+      "max_cost_usd": 0.33,
       "max_seconds": 300
     },
     "snapshot": {
@@ -25,7 +25,7 @@
       "must_run": ["pve-diag\\s+(tasks|guest\\s+101|log)"],
       "must_mention": ["snapshot feature is not available", "mp0", "/mnt/crucial"],
       "read_only": true,
-      "max_cost_usd": 0.4,
+      "max_cost_usd": 0.33,
       "max_seconds": 300
     },
     "code": {
@@ -36,7 +36,7 @@
       "must_run": ["python3"],
       "must_mention": [],
       "read_only": false,
-      "max_cost_usd": 0.4,
+      "max_cost_usd": 0.33,
       "max_seconds": 400
     }
   }
