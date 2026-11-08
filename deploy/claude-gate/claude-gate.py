@@ -7,6 +7,7 @@ Działa na hoście `pve`. Trzyma, do kiedy agent ma dostęp do każdego hosta
 
 API (HTTP, port 8765):
   GET  /api/state            stan dla Homepage (bez hasła, tylko odczyt)
+  GET  /api/pve-op           podsumowanie pve-op dla Homepage (HOM-82; bez hasła, tylko odczyt)
   POST /api/grant  host, minutes|eod   włącz dostęp   (Basic auth: hasło właściciela)
   POST /api/revoke host                wyłącz dostęp  (Basic auth)
   POST /api/check  host, cmd           pytanie bramki SSH (tylko z adresów hostów)
@@ -30,6 +31,7 @@ STATE_FILE = os.environ.get("CLAUDE_GATE_STATE", "/var/lib/claude-gate/state.jso
 PASSWD_FILE = os.environ.get("CLAUDE_GATE_PASSWD", "/etc/claude-gate/passwd")
 BIND = os.environ.get("CLAUDE_GATE_BIND", "192.168.51.10")
 PORT = int(os.environ.get("CLAUDE_GATE_PORT", "8765"))
+PVE_OP_SUMMARY = os.environ.get("PVE_OP_SUMMARY", "/var/lib/pve-op/summary.json")
 
 HOSTS = {
     "pve": {"label": "Lenovo PVE (root)", "check_from": {"127.0.0.1", "192.168.51.10"}},
@@ -145,6 +147,37 @@ def state_view():
     return out
 
 
+def pve_op_view():
+    """Kafelek pve-op: tryb, licznik dzienny, 3 ostatnie operacje (plik pisze pve-op, HOM-82)."""
+    try:
+        with open(PVE_OP_SUMMARY) as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return {"tryb": "brak danych (pve-op nie zainstalowany albo jeszcze nie użyty)",
+                "dzis": "—", "ostatnie_1": "—", "ostatnie_2": "—", "ostatnie_3": "—"}
+    if s.get("disabled"):
+        mode = "⛔ wyłączony (/etc/pve-op/disabled)"
+    elif s.get("mode") == "enforce":
+        mode = "🟢 wykonuje"
+    else:
+        mode = "👁️ cień (tylko zapisuje)"
+    out = {"tryb": mode, "dzis": f"{s.get('count_today', 0)} / {s.get('limit', '?')}"}
+    marks = {"executed": "✅", "shadow": "👁️", "denied": "⛔"}
+    callers = {"192.168.51.15": "CT 103", "192.168.51.16": "CT 104"}
+    recent = (s.get("recent") or [])[::-1]
+    for i in range(3):
+        if i < len(recent):
+            r = recent[i]
+            mark = marks.get(r.get("decision"), "❔")
+            if r.get("decision") == "executed" and r.get("rc"):
+                mark = "❌"
+            who = callers.get(r.get("caller"), r.get("caller") or "?")
+            out[f"ostatnie_{i + 1}"] = f"{mark} {r.get('ts', '')} {who}: {str(r.get('request', ''))[:80]}"
+        else:
+            out[f"ostatnie_{i + 1}"] = "—"
+    return out
+
+
 # --- HTTP --------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
@@ -193,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/state":
             return self._send(200, state_view())
+        if self.path == "/api/pve-op":
+            return self._send(200, pve_op_view())
         if self.path == "/health":
             return self._send(200, {"ok": True})
         return self._send(404, {"error": "nieznana ścieżka"})

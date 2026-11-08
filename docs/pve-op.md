@@ -1,6 +1,6 @@
 # pve-op: operacje root dla agentów
 
-> **Stan:** kod i polityka w repo ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)), jeszcze **nie wdrożone** na `pve`. Po wdrożeniu ok. 2 tygodnie trybu cienia.
+> **Stan:** wdrożone na `pve` 2026-11-08 w **trybie cienia** ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)). Odczyt działa, zmiany są tylko zapisywane. Ok. 2 tygodnie (do ok. 2026-11-22) porównania, potem decyzja o `enforce`.
 
 `pve-op` to program na hoście `pve`, który wykonuje jako root **tylko operacje z zamkniętej listy**. Agent (CT 103 albo CT 104) łączy się osobnym kluczem SSH z wymuszonym poleceniem. Nie dostaje powłoki, więc nie przechodzi przez [claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate) ani przez klikanie „zezwól”. Dowolny root (poziom 3) zostaje jak dziś: przełącznik na Homepage i zatwierdzanie każdego polecenia.
 
@@ -48,6 +48,15 @@ Plik `/etc/pve-op/mode`: `shadow` (domyślnie, także gdy pliku nie ma albo ma i
 Każde wywołanie zapisuje linię JSON w `/var/log/pve-op.jsonl`: czas, adres wywołującego, żądanie, tryb, decyzja (`executed`, `shadow`, `denied`), kod wyjścia, polecenia. Wyjście poleceń nie trafia do logu.
 
 Kody wyjścia: `0` OK (także cień), `2` błędne żądanie, `3` odmowa, `4` niespełniony warunek wstępny, inne = kod polecenia (`124` = przekroczony czas).
+
+## Kafelek na Homepage
+
+Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op/summary.json` (`0644`, bez wyjścia poleceń), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
+
+## Kopia i aktualizacje
+
+- **Kopia:** kod i polityka są w repo; na `pve` jedyny stan to log `/var/log/pve-op.jsonl` i licznik. Host `pve` nie jest w `vzdump`, a utrata logu nie psuje działania, więc nie ma osobnej kopii.
+- **Aktualizacje:** Python i system przychodzą z aktualizacjami hosta `pve` (okno serwisowe, [Aktualizacje](aktualizacje.md)). Nowa wersja `pve-op` albo polityki: po merge'u PR instalacja z `origin/main` (na razie poziom 3, przełącznik). Automatyczna instalacja przyjdzie z operacją `deploy` (PR 2 w HOM-82).
 
 ## Wyłącznik awaryjny
 

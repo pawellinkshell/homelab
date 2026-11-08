@@ -63,9 +63,9 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
 
-### pve-op (host `pve`, jeszcze nie wdrożone)
+### pve-op (host `pve`, tryb cienia od 2026-11-08)
 
-Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Domyślnie tryb cienia. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
+Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Tryb cienia: odczyt działa, zmiany są tylko zapisywane. Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
 
 ### Glances (host `pve`)
 
@@ -92,6 +92,7 @@ Uprawnienia agenta są celowo wąskie:
 | Linear | MCP przez konektor claude.ai | Poza kontenerem (konto claude.ai) |
 | SSH do CT 101 | `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent` | `~/.ssh/id_ed25519` w CT 103 |
 | SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (AI → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); każde polecenie zatwierdza też właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` w CT 103 |
+| `pve-op` na `pve` | Konto `pve-agent`, klucz `pve-op@ct103` tylko z `192.168.51.15`, wymuszone polecenie `pve-op` (bez powłoki); operacje z zamkniętej listy **bez przełącznika i bez zatwierdzania** (reguła `allow` dla `ssh pve-op`). Opis: [pve-op](pve-op.md) | `~/.ssh/id_ed25519_pve_op` w CT 103 |
 | API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
 | API Cezara (CT 104) | Login `claude-ct103` w Caddy, tylko `/api/v1/*` (interfejs → 403). Odczyt i uruchamianie przebiegów, bez dostępu do powłoki CT 104 ([HOM-69](https://linear.app/pawel-linkshell-homelab/issue/HOM-69)) | `~/.config/homelab/cezar-api` (600) w CT 103; w CT 104 tylko hash bcrypt |
 
@@ -123,7 +124,7 @@ Uprawnienia:
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Metadata (odczyt); bez Workflows. Osobny od PAT-a CT 103 | `~dev/.config/gh/hosts.yml` w CT 104 |
 | API PVE | Token `cezar-agent@pve!diag`, rola `PVEAuditor` na `/`, privsep; tylko odczyt, osobny od tokenów Homepage i CT 103. Narzędzie [`pve-diag`](https://github.com/pawellinkshell/homelab/blob/main/deploy/cezar/README.md#diagnostyka-proxmoxa-pve-diag-hom-54) przypina klucz publiczny certyfikatu `pve` ([HOM-54](https://linear.app/pawel-linkshell-homelab/issue/HOM-54)) | `~dev/.config/homelab/pve-token` (600) w CT 104 |
-| SSH do hostów i CT 101 | **Brak.** Działania na hostach idą przez CT 103 i claude-gate | — |
+| SSH do hostów i CT 101 | Powłoki **brak**. Na `pve` tylko [`pve-op`](pve-op.md) (konto `pve-agent`, klucz `pve-op@ct104` tylko z `192.168.51.16`, zamknięta lista operacji); reszta działań na hostach idzie przez CT 103 i claude-gate | `~dev/.ssh/id_ed25519_pve_op` w CT 104 |
 | Docker | Brak | — |
 
 Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
