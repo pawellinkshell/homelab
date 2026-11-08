@@ -1,0 +1,15 @@
+# File Browser: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97).
+# CT 101: /opt/filebrowser. Obraz działa jako uid 1000, czyli właściciel /mnt/crucial/media.
+# Hasło administratora jest tylko w bazie (./database), nie w repo.
+services:
+  filebrowser:
+    image: filebrowser/filebrowser:v2.63.23@sha256:a469ea076d4a1b4b1d86a41d130f2f536cd9da996a2b1fb39c0d7635f9d89b9a
+    container_name: filebrowser
+    user: "1000:1000"
+    ports:
+      - "192.168.51.12:8090:80"
+    volumes:
+      - /mnt/crucial/media:/srv
+      - ./config:/config
+      - ./database:/database
+    restart: unless-stopped
