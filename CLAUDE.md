@@ -51,6 +51,7 @@ Why it matters: in [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM
 ## Agent access and permissions
 
 - The agent has a `claude` account with `sudo` on `pve` and the ASUS (`ssh pve`, `ssh asus`), but **access is off by default**. The owner turns it on with a Homepage toggle (AI → Claude, expires on its own); see [`deploy/claude-gate`](deploy/claude-gate/README.md). When access is off, ask the owner to enable it instead of looking for a workaround.
+- **Use `ssh pve-op <op>` first** ([`docs/pve-op.md`](docs/pve-op.md), HOM-82): status, logs, starting listed oneshot units, restarting listed services, snapshots and `apt-upgrade` in CTs, on `pve`, with no toggle and no approval. `ssh pve-op help` lists what is allowed. While the mode is `shadow`, changes are only logged; tell the owner what pve-op would have done. Ask for the toggle only for what pve-op cannot do (tier 3).
 - Every host command also needs approval in Claude Code (`ask` rules). Combine steps into one `ssh` call so the owner approves a step, not each line. Check the state before a change and verify the result after.
 - The owner changes the router and the Tailscale admin panel; the agent has no access to them.
 - Membership in the `docker` group in CT 101 is not a way around permissions, e.g. `docker run -v /:/host`. Root-owned files are changed by the owner.

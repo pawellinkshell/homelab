@@ -13,7 +13,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 ## Użycie
 
 ```bash
-# z CT 103 albo CT 104 (po wdrożeniu, krok 2 w HOM-82)
+# z CT 103 (konto claude) albo CT 104 (konto dev)
 ssh pve-op help
 ssh pve-op status 104 cezar.service
 ssh pve-op logs 104 cezar.service --since 2h --lines 50
@@ -22,9 +22,9 @@ ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20
 ```
 
-## Instalacja (krok 2 w HOM-82, jeszcze nie wykonana)
+## Instalacja (wykonana 2026-11-08, tryb cienia)
 
-Pliki zawsze z `origin/main` (obiekt git), nigdy z katalogu roboczego.
+Pliki zawsze z `origin/main` (obiekt git), nigdy z katalogu roboczego. Tak samo przy aktualizacji `pve-op` i `policy.toml` (dziś poziom 3; tryb w `/etc/pve-op/mode` zostaje bez zmian).
 
 ```bash
 # pve (root)
@@ -36,15 +36,21 @@ echo shadow > /etc/pve-op/mode
 
 cat > /etc/sudoers.d/pve-agent <<'EOF'
 Defaults:pve-agent env_keep += "SSH_ORIGINAL_COMMAND SSH_CLIENT"
+Defaults:pve-agent !use_pty
 pve-agent ALL=(root) NOPASSWD: /usr/local/sbin/pve-op --ssh
 EOF
 chmod 440 /etc/sudoers.d/pve-agent && visudo -c
 
-# /home/pve-agent/.ssh/authorized_keys (jedna linia na klucz; osobny klucz dla CT 103 i CT 104)
-command="sudo -n /usr/local/sbin/pve-op --ssh",from="192.168.51.15,192.168.51.16",restrict ssh-ed25519 AAAA… pve-op@ct103
+# /home/pve-agent/.ssh/authorized_keys: osobny klucz dla CT 103 i CT 104, każdy tylko z adresu swojego CT
+command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.15" ssh-ed25519 AAAA… pve-op@ct103
+command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.16" ssh-ed25519 AAAA… pve-op@ct104
 ```
 
-W CT 103 i CT 104 wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `IdentityFile ~/.ssh/id_ed25519_pve_op`).
+Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`. W obu wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
+
+W CT 103 Claude Code ma regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
+
+Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py` zainstaluj go i zrestartuj `claude-gate`).
 
 ## Awaryjnie
 

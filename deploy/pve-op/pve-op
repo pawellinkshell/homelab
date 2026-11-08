@@ -22,7 +22,8 @@ allow list, cannot be overridden by policy); 4) mode, daily limit, lock, precond
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
-/var/lib/pve-op/state.json (daily counter), /run/pve-op.lock.
+/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/summary.json (Homepage tile,
+no command output), /run/pve-op.lock.
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
 """
 import datetime as dt
@@ -40,6 +41,7 @@ MODE_FILE = "/etc/pve-op/mode"
 DISABLED_FILE = "/etc/pve-op/disabled"
 LOG_FILE = "/var/log/pve-op.jsonl"
 STATE_FILE = "/var/lib/pve-op/state.json"
+SUMMARY_FILE = "/var/lib/pve-op/summary.json"  # public (0644) view for the Homepage tile
 LOCK_FILE = "/run/pve-op.lock"
 
 # Callers allowed over SSH (CT 103 claude, CT 104 cezar). authorized_keys from= is the main check.
@@ -64,6 +66,8 @@ SNAP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 SINCE = re.compile(r"([1-9][0-9]{0,2})([mhd])")
 LINES = re.compile(r"[1-9][0-9]{0,2}")
 
+LIMIT = None                             # daily limit from policy, for the summary
+NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs"}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800}
@@ -264,6 +268,34 @@ def log(entry):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def count_today(now):
+    try:
+        with open(STATE_FILE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        return 0
+    return st.get("count", 0) if st.get("day") == now.strftime("%Y-%m-%d") else 0
+
+
+def write_summary(entry, limit):
+    """Mode, today's count and the last 3 operations, readable by claude-gate for Homepage."""
+    try:
+        with open(SUMMARY_FILE) as f:
+            recent = json.load(f).get("recent", [])
+    except (OSError, ValueError):
+        recent = []
+    recent = (recent + [{k: entry.get(k) for k in ("ts", "caller", "request", "decision", "rc")}])[-3:]
+    now = NOW or dt.datetime.now()
+    out = {"mode": read_mode(), "disabled": os.path.exists(DISABLED_FILE),
+           "count_today": count_today(now), "limit": limit, "recent": recent}
+    os.makedirs(os.path.dirname(SUMMARY_FILE), exist_ok=True)
+    tmp = SUMMARY_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(out, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, SUMMARY_FILE)
+
+
 def bump_counter(now, limit):
     """Count one changing operation for today; Deny when the limit is used up."""
     day = now.strftime("%Y-%m-%d")
@@ -331,8 +363,9 @@ def show_recent(n):
 
 
 def main(argv=None, now=None):
+    global NOW
     argv = sys.argv[1:] if argv is None else argv
-    now = now or dt.datetime.now()
+    now = NOW = now or dt.datetime.now()
     if argv[:1] == ["--ssh"]:
         caller = (os.environ.get("SSH_CLIENT") or "").split(" ")[0]
         text = os.environ.get("SSH_ORIGINAL_COMMAND")
@@ -344,10 +377,12 @@ def main(argv=None, now=None):
 
     if os.path.exists(DISABLED_FILE):
         return finish(entry, 3, f"pve-op disabled ({DISABLED_FILE})")
+    global LIMIT
     try:
         pol = load_policy()
     except (OSError, tomllib.TOMLDecodeError) as e:
         return finish(entry, 3, f"policy unreadable: {e}")
+    LIMIT = pol["limits"]["mutating_per_day"]
     try:
         p = plan(tokenize(text), pol, now)
     except Usage as e:
@@ -412,8 +447,10 @@ def finish(entry, rc, msg, decision=None, quiet=False, **extra):
     decision = decision or ("denied" if rc in (2, 3, 4) else "executed")
     if not quiet and rc != 0:
         print(f"pve-op: {msg}", file=sys.stderr)
+    full = {**entry, "decision": decision, "rc": rc, "msg": msg, **extra}
     try:
-        log({**entry, "decision": decision, "rc": rc, "msg": msg, **extra})
+        log(full)
+        write_summary({"ts": dt.datetime.now().strftime("%H:%M"), **full}, LIMIT)
     except OSError as e:
         print(f"pve-op: cannot write log: {e}", file=sys.stderr)
         return rc or 1

@@ -275,7 +275,8 @@ class Main(unittest.TestCase):
         d = self.tmp.name
         self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in {
             "POLICY_FILE": "policy.toml", "MODE_FILE": "mode", "DISABLED_FILE": "disabled",
-            "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock"}.items()]
+            "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
+            "SUMMARY_FILE": "state/summary.json"}.items()]
         for p in self.patches:
             p.start()
         with open(os.path.join(HERE, "policy.toml")) as src, open(po.POLICY_FILE, "w") as dst:
@@ -395,6 +396,16 @@ class Main(unittest.TestCase):
         with open(po.POLICY_FILE, "w") as f:
             f.write("[[[")
         self.assertEqual(self.main("status", "104", "cezar.service")[0], 3)
+
+    def test_summary_for_homepage(self):
+        self.main("restart", "104", "caddy.service")
+        self.main("status", "104", "x; id")
+        with open(po.SUMMARY_FILE) as f:
+            s = json.load(f)
+        self.assertEqual((s["mode"], s["count_today"], s["limit"]), ("shadow", 1, 20))
+        self.assertEqual([r["decision"] for r in s["recent"]], ["shadow", "denied"])
+        self.assertEqual(os.stat(po.SUMMARY_FILE).st_mode & 0o777, 0o644)
+        self.assertNotIn("commands", s["recent"][0])
 
     def test_recent(self):
         self.main("restart", "104", "caddy.service")
