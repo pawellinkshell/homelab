@@ -1,0 +1,37 @@
+# Jellyfin: filmy na TV, iPhonie i w przeglądarce (HOM-99). CT 101: /opt/jellyfin.
+# Filmy tylko do odczytu z /mnt/crucial/media/filmy; konfiguracja w ./config (vzdump CT 101);
+# cache i przekodowania w /mnt/crucial/cache/jellyfin (poza vzdump i backupem mediów).
+# LAN: http://192.168.51.12:8096. Poza domem: Tailscale (https://movies.tail5ef6d5.ts.net).
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.104.4@sha256:ed6480b33c6eb67c9cbd203ed42b9fb57e361986725b6856def71b7a3d9e276c
+    hostname: movies
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_SERVE_CONFIG=/config/serve.json
+    volumes:
+      - ./ts-state:/var/lib/tailscale
+      - ./ts-config:/config
+    restart: unless-stopped
+  jellyfin:
+    image: jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    labels:
+      # WUD: only X.Y tags, like the pinned one (the image also has X.Y.<date>-<time> builds).
+      wud.tag.include: '^\d+\.\d+$$'
+    # Own network: LAN works even when the Tailscale node is logged out (lesson from HOM-98).
+    ports:
+      - "192.168.51.12:8096:8096"
+    user: "1000:1000"
+    # Intel UHD 620 (QSV/VA-API): renderD128 passed to CT 101 as dev0; 992 = group render in CT 101.
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "992"
+    environment:
+      - JELLYFIN_PublishedServerUrl=http://192.168.51.12:8096
+    volumes:
+      - ./config:/config
+      - /mnt/crucial/cache/jellyfin:/cache
+      - /mnt/crucial/media/filmy:/media/filmy:ro
+    restart: unless-stopped

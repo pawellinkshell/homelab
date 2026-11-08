@@ -109,6 +109,11 @@
         href: http://192.168.51.12:4533
         description: Muzyka · poza domem https://music.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:4533
+    - Jellyfin:
+        icon: jellyfin.png
+        href: http://192.168.51.12:8096
+        description: Filmy · poza domem https://movies.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8096
 
 - Sieć:
     - Router ASUS RT-AX89X:
