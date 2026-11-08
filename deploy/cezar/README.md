@@ -93,6 +93,7 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
 | `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `run_checks.py` (przy błędzie do 2 poprawek) → recenzja wobec kryteriów akceptacji (przy FAIL do 2 poprawek) → draft PR z widoku zadania |
 | `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag` → recenzja dowodów (przy FAIL do 2 poprawek), bez zmian w repo (HOM-54) |
+| `workflows/pr-review.yaml` | recenzja otwartego PR na jego head SHA → macierz PASS/FAIL (kryteria, `CLAUDE.md`, poprawność, bezpieczeństwo, testy), bez zmian w repo; uruchamia `scripts/agent/pr-review` z CT 103, wynik czyta `scripts/agent/automerge` (HOM-86, [opis](../../docs/pr-review.md)) |
 
 Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([HOM-76](https://linear.app/pawel-linkshell-homelab/issue/HOM-76), zasada w `CLAUDE.md`). Odpowiedź `pve-diagnoza` też jest po angielsku; agent w CT 103 streszcza ją właścicielowi po polsku.
 

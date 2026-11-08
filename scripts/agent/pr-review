@@ -2,7 +2,7 @@
 """pr-review: Cezar review of an open PR at its head commit (HOM-86).
 
 The agent in CT 103 runs this after CI on the PR is green. It starts the Cezar
-workflow `pr-review` (.ai/cezar/workflows/pr-review.yaml) on the PR branch,
+workflow `pr-review` (.ai/cezar/workflows/pr-review.yaml) for the PR head SHA,
 waits for the result and posts the review matrix as a PR comment. The agent
 posts the same result to Linear itself (Linear MCP).
 
@@ -73,8 +73,9 @@ def start(number, issue_file):
         issue_text = f.read()
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
+    # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     body = {"title": title, "task": build_task(pr, issue_text), "workflow": WORKFLOW,
-            "runner": "claude", "baseBranch": "origin/" + pr["headRefName"]}
+            "runner": "claude"}
     run = json.loads(cezar("POST", "/runs", body))
     print("started run %s for PR #%d at %s" % (run["id"], number, pr["headRefOid"][:7]))
     return run["id"]

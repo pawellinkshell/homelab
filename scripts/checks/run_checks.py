@@ -12,6 +12,7 @@ Rules:
 - relative links: a Markdown file changed, or a file was deleted or renamed,
 - deploy manifests (pve-op deploy): deploy/** or scripts/checks/** changed,
 - pve-op unit tests: deploy/pve-op/** or scripts/checks/** changed,
+- agent script tests (scripts/agent/test_*.py): scripts/agent/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -25,8 +26,11 @@ import sys
 
 CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
+AGENT_DIR = os.path.join(CHECKS_DIR, "..", "agent")
+AGENT_TESTS = tuple(sorted(os.path.join(AGENT_DIR, f) for f in os.listdir(AGENT_DIR)
+                           if f.startswith("test_") and f.endswith(".py")))
 ALL_CHECKS = ("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
-              PVE_OP_TESTS)
+              PVE_OP_TESTS) + AGENT_TESTS
 
 
 def git(*args):
@@ -66,6 +70,8 @@ def select(changed, removed):
         selected.append(("check_manifests.py", "deploy/ or scripts/checks/ changed"))
     if checks_changed or any(p.startswith("deploy/pve-op/") for p in changed):
         selected.append((PVE_OP_TESTS, "deploy/pve-op/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith("scripts/agent/") for p in changed):
+        selected += [(t, "scripts/agent/ or scripts/checks/ changed") for t in AGENT_TESTS]
     return selected
 
 
