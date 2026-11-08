@@ -25,6 +25,7 @@ English costs fewer tokens than Polish (measured: the same text is about 39% mor
 - Prepare changes to `.github/workflows/` as a diff for the owner to commit. The agent token has no Workflows permission.
 - PR checks (`.github/workflows/pr-checks.yml`) inform but do not block merging. Run them locally before a PR:
   - `python3 scripts/checks/run_checks.py` picks the checks by changed files (IP map, Homepage, links; `deploy/` without docs fails). `--all` runs every check. `check_homepage.py` needs PyYAML.
+- **Own the CI result (HOM-84).** After opening a PR and after every push to it, wait for the GitHub runs (`gh run list --branch <branch>`, `gh run watch <id>`; `gh pr checks` has no permission) and read the failure log (`gh run view <id> --log-failed`). Fix failures yourself, push, and repeat until every run is green. Report the PR to the owner only when it is green, or with a clear note of what only the owner can fix (e.g. `.github/workflows/`). The owner must never have to point out a failing PR.
 - Agent tasks have a „Kryteria akceptacji” section (and „Poza zakresem” when useful). Cezar's reviewer step grades the change against it; template in [`deploy/cezar/README.md`](deploy/cezar/README.md).
 
 ## Secrets
