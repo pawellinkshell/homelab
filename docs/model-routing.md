@@ -1,0 +1,56 @@
+# Modele agentów i oszczędzanie tokenów
+
+Cel: zużywać jak najmniej tokenów tam, gdzie wynik się nie pogorszy. Tam, gdzie oszczędność obniżyłaby jakość, nie oszczędzamy. Zadanie: [HOM-95](https://linear.app/pawel-linkshell-homelab/issue/HOM-95). Decyzja właściciela z 2026-11-08: tańsze modele wszędzie tam, gdzie się da.
+
+Tę samą tabelę dla agentów (po angielsku) zawiera skill [`.claude/skills/model-routing/SKILL.md`](https://github.com/pawellinkshell/homelab/blob/main/.claude/skills/model-routing/SKILL.md). Zasady dla agentów są w `CLAUDE.md`, sekcja „Token economy”.
+
+## Skąd idą tokeny
+
+Pomiar z 2026-11-06…08, CT 103 (wszystko na Opus): ponowne czytanie kontekstu ok. 61% kosztu, zapis do cache ok. 25%, odpowiedzi ok. 14%. Jedna długa sesja dała 42% całego czytania kontekstu. Cezar: 44 przebiegi, $19.62, najwięcej `pr-review` ($7.79).
+
+Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
+
+## Kto co robi i jakim modelem
+
+| Zadanie | Agent | Model | Dlaczego |
+| -- | -- | -- | -- |
+| Rozmowa z właścicielem, planowanie, kod, wdrożenia na hostach | CT 103, sesja główna | Opus | ocena sytuacji, dostęp root |
+| Sesja z przekazania: kod, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103, `scripts/agent/handoff` | Opus (domyślny) | jakość implementacji |
+| Sesja z przekazania: tylko `docs/` lub tekst w Linear | CT 103, `handoff --model sonnet` | Sonnet | tekst, bez ryzyka w kodzie |
+| Sprawdzenie stanu (usługa, przebieg, plik) | bez agenta: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | brak | 0 tokenów |
+| Sprawdzenie, które wymaga agenta (tylko odczyt) | podagent z modelem Haiku | Haiku | odczyt, bez decyzji |
+| `homelab-pr`: implementacja i recenzja | Cezar | Opus | kod i recenzja kodu |
+| `pr-review`: PR tylko z `docs/` | Cezar, model przebiegu ustawia `scripts/agent/pr-review` | Sonnet | recenzja samej dokumentacji |
+| `pr-review`: pozostałe PR | Cezar | Opus | `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` |
+| `pve-diagnoza`: diagnoza i recenzja | Cezar, `model: sonnet` w kroku | Sonnet | odpowiedź tylko z `pve-diag` |
+| `host-op`: plan i recenzja | Cezar | Opus | bezpieczeństwo operacji root |
+| `host-op`: weryfikacja i raport | Cezar, `model: sonnet` w kroku | Sonnet | sam odczyt |
+| `agent-eval`: przypadki backup i snapshot | Cezar, `model: sonnet` w kroku | Sonnet | ten sam model co `pve-diagnoza` |
+| `agent-eval`: przypadek code | Cezar | Opus | ten sam model co `homelab-pr` |
+| Kroki-polecenia (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | brak | deterministyczne, 0 tokenów |
+| Bramka poleceń i triage | Jev (OpenRouter) | Jev | ułamki centa |
+
+## Gdzie nie oszczędzamy
+
+- Recenzja zmian w `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` i plan operacji root zostają na Opus. Recenzja z [HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82) znalazła na Opus realną lukę bezpieczeństwa.
+- Nie pomijamy recenzji Cezara ani sprawdzeń CI.
+
+## Zasady dla agentów
+
+1. Krótkie sesje: przekazanie do nowej sesji po każdym etapie i gdy kontekst przekroczy ok. 150 tys. tokenów ([Przekazanie pracy agenta](agent-handoff.md)).
+2. Jedna sesja w tle naraz.
+3. Mniej danych w kontekście: przycinanie wyników poleceń, fragmenty plików, tylko potrzebne pola z Lineara.
+4. Sprawdzenia stanu bez agenta (`pve-op`, `cezar-api`, `pve-diag`).
+5. Model według tabeli powyżej.
+6. Krótkie odpowiedzi; po polsku to +39% tokenów.
+
+## Jak ustawić model
+
+- Sesja w CT 103: `claude --model sonnet`; przekazanie: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"`.
+- Krok workflow Cezara: `model: sonnet` w kroku w `.ai/cezar/workflows/*.yaml`. Model kroku ma pierwszeństwo przed modelem przebiegu.
+- Przebieg Cezara: pole `"model"` w `POST /runs`; działa dla kroków bez własnego modelu.
+- Dostępne modele: `cezar-api GET "/models?runner=claude"`.
+
+## Kontrola jakości
+
+Po zmianie modelu agent uruchamia [testy regresji agentów](agent-eval.md) i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).

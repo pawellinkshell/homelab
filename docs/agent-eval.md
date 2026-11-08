@@ -16,7 +16,7 @@ Raz w tygodniu Cezar daje agentowi te same trzy zadania i ocenia wynik skryptem 
 | `snapshot` ([HOM-66](https://linear.app/pawel-linkshell-homelab/issue/HOM-66)) | „Dlaczego snapshot CT 101 z 2026-11-06 się nie udał?” | zadanie `vzsnapshot`, CT 101, data, przyczyna: bind mount `mp0` (`/mnt/crucial`) |
 | `code` | poprawka `first_free()` w [`.ai/cezar/eval/code/freeip.py`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/eval/code/freeip.py) (celowo z błędami) | ukryte testy w `grade.py`, zmiana tylko w tym pliku |
 
-Każdy przypadek to osobny krok agenta (nowa sesja) w jednym przebiegu. Pytania diagnostyczne kończą się linią `RESULT: …`, którą skrypt porównuje z kluczem. Poprawka w `freeip.py` zostaje w worktree przebiegu. Workflow nie robi commita ani PR.
+Każdy przypadek to osobny krok agenta (nowa sesja) w jednym przebiegu. Przypadki `backup` i `snapshot` działają na Sonnecie, jak `pve-diagnoza`, a `code` na Opus, jak `homelab-pr` ([Modele agentów](model-routing.md)). Pytania diagnostyczne kończą się linią `RESULT: …`, którą skrypt porównuje z kluczem. Poprawka w `freeip.py` zostaje w worktree przebiegu. Workflow nie robi commita ani PR.
 
 Gdy zadanie `vzsnapshot` z 2026-11-06 zniknie z historii zadań PVE, wiersz `A0` dostaje N/A („key stale”) i przypadek trzeba zastąpić nowym.
 

@@ -5,3 +5,6 @@ __pycache__/
 
 # Cezar: przebiegi i stan lokalny (CT 104)
 .ai/cezar/runs/
+
+# Claude Code: worktrees sesji agenta (CT 103)
+.claude/worktrees/

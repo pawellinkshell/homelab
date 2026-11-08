@@ -70,6 +70,17 @@ The owner does not run `/clear`; the agent hands off to a fresh session itself (
 - **Clean up sessions (HOM-91).** A background session stops at a permission prompt nobody sees. In handoff prompts, ask for worktrees only under `.claude/worktrees/` (`git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`): other paths need approval. After a handoff, and whenever `claude agents --json` shows a background session whose work is done or superseded (`blocked`, `idle`, or exited), stop it yourself with `claude stop <id>`. Use `claude rm <id>` only when its own worktree is under `.claude/worktrees/`, clean, and pushed. Never stop the session the owner is talking to or one that is `working`.
 - One handoff per finished unit. Never hand off to retry the same failing step.
 
+## Token economy (HOM-95)
+
+Limits and extra credits run out; use as few tokens as the result allows. Where saving would lower quality, do not save.
+
+- **Short sessions.** Hand off after each unit and when the context passes about 150k tokens. One topic per session.
+- **One background session at a time.** Hand off the next task only after the previous one is done.
+- **Less in the context.** Trim command output (`tail`, `head`, `grep`). Read file ranges, not whole files. Ask Linear for `fields`; do not re-read long issue descriptions.
+- **Probes without an agent.** Check state with `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag`, not with a Cezar `quick-task` run.
+- **Short answers.** Concise reports, especially in Polish (+39% tokens). Effort matched to the step.
+- **Model per task:** the [`model-routing`](.claude/skills/model-routing/SKILL.md) skill (table, how to set the model, control with `agent-eval`). Opus stays for code, root plans and reviews of `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md`. Never skip a review or CI to save tokens.
+
 ## Context that is easy to forget
 
 - The ASUS (`192.168.51.14`, PVE `pbs` + PBS) is powered on via WoL only for the nightly backup, roughly 01:55 to 04:47. Outside that window its services do not answer, and that is normal.

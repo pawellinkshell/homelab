@@ -51,6 +51,18 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("HOM-85", args)  # preamble
         self.assertEqual(self.log()[0]["result"], "started")
 
+    def test_model_flag(self):
+        r = self.run_h("--model", "sonnet", "Continue HOM-95: docs page for model routing")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--model sonnet", (self.tmp / "args").read_text())
+        self.assertEqual(self.log()[0]["model"], "sonnet")
+        r = self.run_h("--model", "gpt", "Continue HOM-95: docs page for model routing")
+        self.assertEqual(r.returncode, 2)
+
+    def test_no_model_flag_by_default(self):
+        self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        self.assertNotIn("--model", (self.tmp / "args").read_text())
+
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()
         r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
