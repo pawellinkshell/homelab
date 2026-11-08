@@ -57,6 +57,16 @@ Why it matters: in [HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM
 - Membership in the `docker` group in CT 101 is not a way around permissions, e.g. `docker run -v /:/host`. Root-owned files are changed by the owner.
 - PVE API connections pin the certificate's public key. Never use plain `curl -k`.
 
+## Context handoff (HOM-85)
+
+The owner does not run `/clear`; the agent hands off to a fresh session itself ([`docs/agent-handoff.md`](docs/agent-handoff.md)).
+
+- **When:** a unit of work is finished (PR green, or merged and deployed and verified), and the next step is known and needs nothing from the owner.
+- **Before:** checkpoint first. Linear comment on the issue (done, left, branch), memory updated, WIP pushed.
+- **How:** `scripts/agent/handoff --issue HOM-xx "<English prompt: issue, next step, branch>"`. Then end the turn with one short owner message (Polish) that has the new session link. Do nothing more in the old session.
+- **Do not hand off** when waiting for the owner (merge, toggle, router, secret, decision), when CI is red, when nothing is left, or when the script refuses (exit 3 kill switch, 4 daily limit). Report to the owner instead, as before.
+- One handoff per finished unit. Never hand off to retry the same failing step.
+
 ## Context that is easy to forget
 
 - The ASUS (`192.168.51.14`, PVE `pbs` + PBS) is powered on via WoL only for the nightly backup, roughly 01:55 to 04:47. Outside that window its services do not answer, and that is normal.

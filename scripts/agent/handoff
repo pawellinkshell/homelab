@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""handoff: continue the work in a fresh Claude Code session (HOM-85).
+
+The agent in CT 103 runs this after a checkpoint (Linear comment, memory,
+pushed branch). It starts a new background session with Remote Control, so the
+owner sees it in the Claude app and claude.ai/code, and passes it a short
+prompt. The new session starts with a clean context (CLAUDE.md + memory).
+The calling session then ends its turn and stays idle.
+
+Usage:
+    scripts/agent/handoff --issue HOM-82 "Continue HOM-82: PR 2 ..."
+    scripts/agent/handoff --check        # guards only, starts nothing
+
+Guards (exit codes):
+    2  bad usage (empty or too short prompt, bad --issue)
+    3  kill switch: ~/.config/homelab/handoff-disabled exists
+    4  daily limit reached (HANDOFF_DAILY_LIMIT, default 6)
+    5  claude --bg failed
+Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CLAUDE = os.environ.get("HANDOFF_CLAUDE", str(HOME / ".local/bin/claude"))
+KILL_SWITCH = Path(os.environ.get("HANDOFF_DISABLED_FILE",
+                                  HOME / ".config/homelab/handoff-disabled"))
+LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
+DAILY_LIMIT = int(os.environ.get("HANDOFF_DAILY_LIMIT", "6"))
+REPO = Path(__file__).resolve().parents[2]
+MIN_PROMPT = 20
+
+# Prepended to every prompt so the new session knows how it was started.
+PREAMBLE = (
+    "This session was started by scripts/agent/handoff (HOM-85) after the previous "
+    "session checkpointed its work. Resume from the checkpoint: the latest Linear "
+    "comment on the issue, the memory directory and the git branch. "
+    "Follow CLAUDE.md, including the handoff rule when this unit is done.\n\n"
+)
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+RC_URL = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
+
+
+def today_count(now):
+    if not LOG.exists():
+        return 0
+    day = now.date().isoformat()
+    n = 0
+    for line in LOG.read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("result") == "started" and e.get("ts", "").startswith(day):
+            n += 1
+    return n
+
+
+def log(entry):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def guards(now):
+    """Return (exit_code, message); 0 means a handoff is allowed."""
+    if KILL_SWITCH.exists():
+        return 3, f"handoff disabled ({KILL_SWITCH} exists)"
+    n = today_count(now)
+    if n >= DAILY_LIMIT:
+        return 4, f"daily limit reached ({n}/{DAILY_LIMIT})"
+    return 0, f"ok ({n}/{DAILY_LIMIT} today)"
+
+
+def find_rc_url(sid, wait=30):
+    """Read the new session's output until its Remote Control URL appears."""
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        out = subprocess.run([CLAUDE, "logs", sid], capture_output=True, text=True).stdout
+        m = RC_URL.search(ANSI.sub("", out))
+        if m:
+            return m.group(0)
+        time.sleep(2)
+    return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Continue the work in a fresh session (HOM-85).")
+    ap.add_argument("prompt", nargs="?", default="")
+    ap.add_argument("--issue", default="", help="Linear issue, e.g. HOM-82 (used in the session name)")
+    ap.add_argument("--check", action="store_true", help="only check the guards")
+    a = ap.parse_args(argv)
+    now = dt.datetime.now()
+
+    code, msg = guards(now)
+    if a.check or code:
+        print(f"handoff: {msg}", file=sys.stderr if code else sys.stdout)
+        return code
+
+    prompt = a.prompt.strip()
+    if len(prompt) < MIN_PROMPT:
+        print(f"handoff: prompt too short (min {MIN_PROMPT} chars)", file=sys.stderr)
+        return 2
+    if a.issue and not re.fullmatch(r"HOM-\d{1,5}", a.issue):
+        print("handoff: --issue must look like HOM-123", file=sys.stderr)
+        return 2
+    name = f"homelab-{a.issue.lower() or 'handoff'}-{now:%H%M}"
+
+    cmd = [CLAUDE, "--bg", "--remote-control", name, "--permission-mode", "auto",
+           PREAMBLE + prompt]
+    r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+    m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
+    entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "name": name,
+             "prompt": prompt[:300]}
+    if r.returncode or not m:
+        log({**entry, "result": "failed", "rc": r.returncode, "out": (r.stdout + r.stderr)[-300:]})
+        print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)
+        return 5
+    sid = m.group(1)
+    url = find_rc_url(sid)
+    log({**entry, "result": "started", "id": sid, "url": url})
+    print(json.dumps({"id": sid, "name": name, "url": url}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
