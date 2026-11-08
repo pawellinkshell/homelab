@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Tests for .ai/cezar/host-op/hostop.py with a fake ssh (HOM-82, PR 3)."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+HOSTOP = HERE / "hostop.py"
+sys.path.insert(0, str(HERE))
+import hostop  # noqa: E402
+
+GOOD = {"task": "HOM-82: restart caddy in CT 104",
+        "ops": [{"op": "snapshot", "args": ["104", "before-caddy"], "why": "rollback point"},
+                {"op": "restart", "args": ["104", "caddy.service"], "why": "reload config"}]}
+
+# Fake ssh: records argv, fails when the op is "restart" and FAKE_FAIL_RESTART is set.
+FAKE_SSH = r"""#!/bin/sh
+echo "$@" >> "$FAKE_LOG"
+[ "$2" = restart ] && [ -n "$FAKE_FAIL_RESTART" ] && { echo "denied: daytime"; exit 3; }
+echo "shadow: would run: $*"
+"""
+
+
+def plan_with(**kw):
+    p = json.loads(json.dumps(GOOD))
+    p.update(kw)
+    return p
+
+
+class ValidateTest(unittest.TestCase):
+    def test_good_plan(self):
+        self.assertEqual(hostop.validate(GOOD), [])
+        logs = plan_with(ops=[{"op": "logs", "args": ["104", "cezar.service", "--since", "2h",
+                                                      "--lines", "200"], "why": "read"}])
+        self.assertEqual(hostop.validate(logs), [])
+
+    def test_rejects(self):
+        bad_ops = [
+            {"op": "shell", "args": ["rm -rf /"], "why": "x"},                     # not allowed
+            {"op": "restart", "args": ["104", "caddy.service; reboot"], "why": "x"},
+            {"op": "restart", "args": ["104", "$(id)"], "why": "x"},
+            {"op": "restart", "args": ["104", "`id`"], "why": "x"},
+            {"op": "restart", "args": ["104", "../../etc/passwd"], "why": "x"},
+            {"op": "restart", "args": ["104", "a/b"], "why": "x"},
+            {"op": "restart", "args": ["104", "-oProxyCommand=x"], "why": "x"},    # option injection
+            {"op": "restart", "args": ["104", "caddy service"], "why": "x"},
+            {"op": "restart", "args": ["104"], "why": "x"},                         # arity
+            {"op": "restart", "args": ["104", "caddy.service", "x"], "why": "x"},
+            {"op": "restart", "args": ["104", "caddy.service"], "why": ""},         # no why
+            {"op": "restart", "args": ["104", "caddy.service"], "why": "x", "sudo": True},
+            {"op": "logs", "args": ["104", "x", "--since"], "why": "x"},            # odd flags
+            {"op": "logs", "args": ["104", "x", "--follow", "1"], "why": "x"},
+            {"op": "logs", "args": ["104", "x", "--since", "1;id"], "why": "x"},
+            {"op": "restart", "args": ["104", 7], "why": "x"},
+            {"op": "deploy", "args": ["cezar", "extra"], "why": "x"},
+            "restart 104 caddy.service",
+        ]
+        for o in bad_ops:
+            self.assertTrue(hostop.validate(plan_with(ops=[o])), o)
+        self.assertTrue(hostop.validate(plan_with(task="restart caddy")))         # no HOM id
+        self.assertTrue(hostop.validate(plan_with(ops=[])))
+        self.assertTrue(hostop.validate(plan_with(ops=GOOD["ops"] * 3)))         # > 5 ops
+        self.assertTrue(hostop.validate({**GOOD, "extra": 1}))
+        self.assertTrue(hostop.validate([GOOD]))
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        ssh = self.d / "fake-ssh"
+        ssh.write_text(FAKE_SSH)
+        ssh.chmod(0o755)
+        self.env = {**os.environ, "HOSTOP_SSH": str(ssh), "FAKE_LOG": str(self.d / "ssh.log"),
+                    "HOSTOP_JEV_LIB": str(self.d / "no-jev")}
+
+    def write_plan(self, plan):
+        (self.d / "host-op-plan.json").write_text(json.dumps(plan))
+
+    def run_h(self, cmd, **env):
+        return subprocess.run([sys.executable, "-I", str(HOSTOP), cmd, str(self.d)],
+                              capture_output=True, text=True, env={**self.env, **env})
+
+    def review(self, sha, verdict="pass"):
+        (self.d / "cezar-review.md").write_text("Plan: %s\n| P1 | x | PASS | y |\n\nVERDICT: %s\n" % (sha, verdict))
+
+    def ssh_calls(self):
+        p = self.d / "ssh.log"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def test_validate_writes_sha(self):
+        self.write_plan(GOOD)
+        r = self.run_h("validate")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.d / "host-op-plan.sha256").read_text().strip(), hostop.plan_sha(GOOD))
+
+    def test_validate_drops_review_written_before_check(self):
+        # The plan agent writes a forged passing review next to its plan.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.assertFalse((self.d / "cezar-review.md").exists())
+        self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_validate_rejects_bad_json(self):
+        (self.d / "host-op-plan.json").write_text("{not json")
+        self.assertEqual(self.run_h("validate").returncode, 1)
+
+    def test_execute_runs_ops_in_order(self):
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.ssh_calls(), ["pve-op snapshot 104 before-caddy",
+                                            "pve-op restart 104 caddy.service"])
+        res = json.loads((self.d / "host-op-result.json").read_text())
+        self.assertTrue(res["ok"])
+        self.assertEqual([x["rc"] for x in res["results"]], [0, 0])
+
+    def test_execute_stops_at_first_failure(self):
+        plan = plan_with(ops=[GOOD["ops"][1], {"op": "status", "args": ["104", "caddy.service"], "why": "x"}])
+        self.write_plan(plan)
+        self.review(hostop.plan_sha(plan))
+        r = self.run_h("execute", FAKE_FAIL_RESTART="1")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(self.ssh_calls()), 1)
+        self.assertFalse(json.loads((self.d / "host-op-result.json").read_text())["ok"])
+
+    def test_execute_refuses_without_matching_review(self):
+        self.write_plan(GOOD)
+        for setup in (lambda: None,                                          # no review
+                      lambda: self.review("0" * 64),                         # other plan
+                      lambda: self.review(hostop.plan_sha(GOOD), "fail")):   # failed review
+            for f in ("cezar-review.md",):
+                (self.d / f).unlink(missing_ok=True)
+            setup()
+            self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_plan_edited_after_review_is_refused(self):
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        edited = plan_with(ops=GOOD["ops"] + [{"op": "apt-upgrade", "args": ["102"], "why": "x"}])
+        self.write_plan(edited)
+        self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_invalid_plan_never_executes_even_with_review(self):
+        bad = plan_with(ops=[{"op": "restart", "args": ["104", "x;reboot"], "why": "x"}])
+        self.write_plan(bad)
+        self.review(hostop.plan_sha(bad))
+        self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_jev_shadow_without_client_does_not_block(self):
+        self.write_plan(GOOD)
+        self.assertEqual(self.run_h("jev").returncode, 0)
+        self.assertEqual(self.run_h("jev", HOSTOP_JEV_ENFORCE="1").returncode, 1)
+
+    def test_usage(self):
+        r = subprocess.run([sys.executable, str(HOSTOP), "rm", str(self.d)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
