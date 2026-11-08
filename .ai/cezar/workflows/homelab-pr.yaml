@@ -4,6 +4,15 @@ description: HOM task from Linear → change following CLAUDE.md → run_checks.
 # The reviewer writes its matrix and verdict to cezar-review.md in the worktree's git dir:
 # outside the diff, and read by `implement` on the next round.
 steps:
+  - id: triage
+    name: Jev triage (shadow)
+    # HOM-73: Jev rates the task (workflow, owner action, checkable criteria) before any agent
+    # step. SHADOW: it only records the decision in this step's output, in the worktree's git
+    # dir (triage.json) and in $CEZ_SHARED_CACHE_DIR/triage-shadow.jsonl; it never fails the run.
+    # Root-owned copy installed from origin/main by cezar-repo-sync, never the worktree's file.
+    command: |
+      t=/usr/local/lib/jev-gate/triage.py
+      [ -f "$t" ] && python3 -I "$t" || echo "Jev triage: not installed or failed; the run continues (shadow)."
   - id: implement
     name: Change
     prompt: |

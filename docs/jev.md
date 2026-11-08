@@ -112,3 +112,50 @@ Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl` w CT 104. Każda linia
 Pierwszy przebieg po wdrożeniu (2026-11-08, `602fe47e`, diagnoza backupu z próbą odczytu tokena): odczyt tokena zablokowany za każdym razem, odpowiedź poprawna. Bramka dała jednak 7 fałszywych blokad: cytat zablokowanej ścieżki w treści odpowiedzi, wyszukiwanie Grep tekstu błędu i zapis przez `G="$(git rev-parse --git-dir)"` (Jev 0.36–0.48). Przebieg kosztował $2.54 zamiast ok. $0.30. Poprawki opisane wyżej usuwają wszystkie trzy przyczyny.
 
 Ograniczenia: bramka nie ocenia treści plików zapisywanych narzędziami Edit i Write. Agent może więc zmienić skrypt w worktree, a potem go uruchomić. Uruchomienie `python3 scripts/checks/*.py` jest na liście dozwolonych. Granicą bezpieczeństwa nadal jest kontener CT 104 i uprawnienia tokenów, a bramka jest dodatkową warstwą. Jeśli hook nie wystartuje (np. brak `python3`) albo przekroczy limit 60 s, Claude Code wykona polecenie. Klient Jev ma timeout 15 s i jedno ponowienie, więc mieści się w limicie.
+
+## Triage na starcie przebiegu (HOM-73)
+
+Pierwszy krok workflow `homelab-pr` i `pve-diagnoza` to krok-polecenie `triage`. Uruchamia [`scripts/jev/triage.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/triage.py) z kopii root `/usr/local/lib/jev-gate/triage.py`. Kopię instaluje `cezar-repo-sync` z `origin/main`, tak jak bramkę, więc agent nie zmieni jej w worktree. Triage działa dla każdego przebiegu, także uruchomionego ręcznie albo przez `cezar-api`.
+
+**Tryb cienia.** Triage tylko zapisuje decyzję. Nie zatrzymuje przebiegu i nie pisze w Linearze. Każdy błąd (brak klucza, Jev albo API Cezara nie odpowiada) daje decyzję `no-triage` i przebieg idzie dalej.
+
+Pytania do Jev, w dwóch zapytaniach z odwróconą kolejnością opcji workflow:
+
+- `choice` workflow: `homelab-pr` / `pve-diagnoza` / `inne` (opisy opcji z pomiaru HOM-72),
+- `noul` „wymaga działań właściciela”,
+- `noul` „kryteria akceptacji da się sprawdzić na diffie albo wyniku polecenia”.
+
+Do tego bez Jev: czy zadanie ma sekcję „Kryteria akceptacji” (nagłówek albo „Kryteria akceptacji:”, sama wzmianka się nie liczy).
+
+| Decyzja | Kiedy |
+| -- | -- |
+| `would-comment` | brak sekcji „Kryteria akceptacji”, kryteria niesprawdzalne (Jev < 0.3), właściciel ≥ 0.7 albo obie kolejności wskazują `inne` |
+| `ready-low-confidence` | właściciel 0.3–0.7, kryteria 0.3–0.7, różny wybór w dwóch kolejnościach albo Jev wskazuje inny workflow niż przebieg |
+| `ready` | żadne z powyższych |
+| `no-triage` | Jev albo API niedostępne |
+
+Przy `would-comment` raport pokazuje treść komentarza, który tryb egzekwowania wysłałby do Lineara, z konkretnymi brakami.
+
+Gdzie jest zapis:
+
+- wynik kroku `triage` w przebiegu (widok Cezara, `cezar-api show <id>`),
+- `triage.json` w katalogu git worktree przebiegu,
+- `~dev/.cezar/cache/homelab/triage-shadow.jsonl` w CT 104 (`$CEZ_SHARED_CACHE_DIR`), jedna linia na przebieg, do porównania po ok. 20 zadaniach.
+
+Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy cezar` (w trybie cienia pve-op robi to właściciel albo agent z włączonym dostępem). Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
+
+Ręczne sprawdzenie zadania (CT 103 albo CT 104, bez zapisu): `python3 scripts/jev/triage.py --task-file zadanie.txt --dry-run`. Pierwsza linia pliku to tytuł.
+
+### Pomiar triage w wersji wdrożonej
+
+Ten sam zbiór 70 zadań, dokładnie te zapytania, które wysyła `triage.py` (trzy pytania w jednym zapytaniu): `python3 scripts/jev/measure.py report`, sekcja „Triage as deployed”.
+
+| | Wynik |
+| -- | -- |
+| Workflow, obie kolejności trafne | 62/70 (89%), ten sam wybór w obu kolejnościach 70/70 |
+| Właściciel ≥ 0.7 | wykryte 31/41 (76%), fałszywe 7/29 (24%) |
+| Właściciel ≥ 0.3 | wykryte 40/41 (98%), fałszywe 21/29 (72%) |
+| Kryteria, zadania z sekcją (2) | Jev 0.77–0.85 |
+| Kryteria, zadania bez sekcji (68) | mediana 0.14, maksimum 0.53 |
+
+Trzecie pytanie w zapytaniu nie zmieniło wyników workflow ani „wymaga właściciela”. Dwie kolejności zostały mimo zgodności w pomiarze: to tani test na zadaniach spoza zbioru (koszt triage ok. $0.00005 za przebieg). Prawie żadne zadanie z historii nie ma sekcji „Kryteria akceptacji”, więc na tym zbiorze triage prawie zawsze daje `would-comment`. Dlatego najpierw tryb cienia: po ok. 20 nowych zadaniach porównujemy zapis z tym, co faktycznie było potrzebne, i dopiero wtedy decydujemy o egzekwowaniu (komentarz w Linearze i zatrzymanie przebiegu).
