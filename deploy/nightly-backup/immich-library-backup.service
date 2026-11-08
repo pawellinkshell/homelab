@@ -2,7 +2,7 @@
 # not by a timer. ExecStopPost powers the ASUS off in every case (success, failed backup,
 # ExecStartPre timeout); drop-ins: vzdump-order.conf (wait for vzdump), vzdump-check.conf.
 [Unit]
-Description=Backup biblioteki Immich do PBS
+Description=Backup biblioteki Immich oraz filmów i muzyki do PBS
 Wants=network-online.target
 After=network-online.target
 # Wants, not Requires: a missing /mnt/crucial must still reach ExecStopPost (ASUS off);
