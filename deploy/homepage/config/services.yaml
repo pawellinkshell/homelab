@@ -454,6 +454,28 @@
               label: Wcześniej
             - field: ostatnie_3
               label: Wcześniej
+    - Claude — limity:
+        icon: claude-ai.png
+        href: https://claude.ai/settings/usage
+        description: Limity konta, dodatkowe kredyty i tokeny agentów · CT 103 co 5 min
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/usage.json
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: limit_5h
+              label: Limit 5 h
+            - field: limit_tydzien
+              label: Limit tygodniowy
+            - field: kredyty
+              label: Dodatkowe kredyty
+            - field: tokeny_ct103
+              label: Tokeny CT 103
+            - field: cezar_ct104
+              label: Cezar CT 104
+            - field: aktualizacja
+              label: Stan z
     - pve-op:
         icon: mdi-shield-key-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md

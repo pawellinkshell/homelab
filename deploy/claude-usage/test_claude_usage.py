@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Tests for claude-usage (HOM-94). Run: python3 deploy/claude-usage/test_claude_usage.py"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("claude_usage", os.path.join(HERE, "claude-usage"))
+spec = importlib.util.spec_from_loader("claude_usage", loader)
+cu = importlib.util.module_from_spec(spec)
+loader.exec_module(cu)
+
+NOW = dt.datetime(2026, 11, 8, 22, 0, tzinfo=cu.TZ)
+SECRET = "sk-ant-oat01-SECRET-TOKEN-VALUE"
+USAGE = {
+    "five_hour": {"utilization": 6.0, "resets_at": "2026-11-08T21:39:59+00:00"},
+    "seven_day": {"utilization": 71.6, "resets_at": "2026-11-12T13:59:59+00:00"},
+    "extra_usage": {"is_enabled": True, "monthly_limit": 1569, "used_credits": 1474.0,
+                    "currency": "USD", "decimal_places": 2},
+}
+
+
+def line(ts, msg_id, req, inp=0, cw=0, cr=0, out=0):
+    return json.dumps({"timestamp": ts, "requestId": req, "message": {"id": msg_id, "usage": {
+        "input_tokens": inp, "cache_creation_input_tokens": cw,
+        "cache_read_input_tokens": cr, "output_tokens": out}}}) + "\n"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.creds = os.path.join(d, "creds.json")
+        with open(self.creds, "w") as f:
+            json.dump({"claudeAiOauth": {"accessToken": SECRET, "refreshToken": SECRET + "R"}}, f)
+        self.projects = os.path.join(d, "projects", "p")
+        os.makedirs(self.projects)
+        with open(os.path.join(self.projects, "s.jsonl"), "w") as f:
+            f.write(line("2026-11-08T20:00:00Z", "m1", "r1", inp=10, cw=1000, cr=50000, out=200))
+            f.write(line("2026-11-08T20:00:00Z", "m1", "r1", inp=10, cw=1000, cr=50000, out=200))
+            f.write(line("2026-11-05T10:00:00Z", "m2", "r2", inp=5, cw=2000, out=995))
+            f.write(line("2026-10-20T10:00:00Z", "m3", "r3", inp=999999))
+            f.write('{"type": "user", "message": {"content": "usage"}}\n')
+            f.write("not json with \"usage\"\n")
+        self.cezar = os.path.join(d, "cezar-api")
+        runs = [{"createdAt": "2026-11-08T19:00:00Z", "tokensUsed": 50000, "costUsd": 0.32},
+                {"createdAt": "2026-11-03T19:00:00Z", "tokensUsed": 1500000, "costUsd": 2.0},
+                {"createdAt": "2026-10-01T19:00:00Z", "tokensUsed": 9, "costUsd": 9.0}]
+        with open(self.cezar, "w") as f:
+            f.write("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\n" % json.dumps(runs))
+        os.chmod(self.cezar, 0o755)
+        self.out = os.path.join(d, "usage.json")
+        self.env = mock.patch.multiple(cu, CREDENTIALS=self.creds, PROJECTS=os.path.dirname(self.projects),
+                                       CEZAR_API=self.cezar, OUT=self.out)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+
+class SummaryTest(Base):
+    def test_full_summary(self):
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            s = cu.summary(NOW)
+        self.assertEqual(s["limit_5h"], "6% · odnowienie 22:39")
+        self.assertEqual(s["limit_tydzien"], "72% · odnowienie czw 12.11 14:59")
+        self.assertEqual(s["kredyty"], "14,74 / 15,69 USD (94%)")
+        # m1 counted once, cache reads left out, m3 older than 7 days.
+        self.assertEqual(s["tokeny_ct103"], "dziś 1 tys. · 7 dni 4 tys.")
+        self.assertEqual(s["cezar_ct104"], "dziś 50 tys., 0,32 USD · 7 dni 1,6 mln, 2,32 USD")
+        self.assertEqual(s["aktualizacja"], "22:00")
+
+    def test_http_error_gives_no_data_without_token(self):
+        err = urllib.error.HTTPError(cu.USAGE_URL, 401, "Unauthorized", {}, None)
+        with mock.patch.object(cu, "fetch_usage", side_effect=err), \
+                mock.patch("sys.stderr") as stderr:
+            s = cu.summary(NOW)
+        self.assertEqual(s["limit_5h"], cu.NO_DATA)
+        self.assertEqual(s["kredyty"], cu.NO_DATA)
+        self.assertNotEqual(s["tokeny_ct103"], cu.NO_DATA)
+        written = "".join(str(c) for c in stderr.write.call_args_list)
+        self.assertNotIn(SECRET, written)
+
+    def test_changed_shape_gives_no_data(self):
+        with mock.patch.object(cu, "fetch_usage", return_value={"something": "else"}), \
+                mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["limit_tydzien"], cu.NO_DATA)
+
+    def test_null_window_only_blanks_its_line(self):
+        partial = dict(USAGE, five_hour=None)
+        with mock.patch.object(cu, "fetch_usage", return_value=partial), mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["limit_5h"], cu.NO_DATA)
+        self.assertEqual(s["limit_tydzien"], "72% · odnowienie czw 12.11 14:59")
+        self.assertEqual(s["kredyty"], "14,74 / 15,69 USD (94%)")
+
+    def test_cezar_failure_only_affects_its_line(self):
+        with open(self.cezar, "w") as f:
+            f.write("#!/bin/sh\nexit 2\n")
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["cezar_ct104"], cu.NO_DATA)
+        self.assertEqual(s["limit_5h"], "6% · odnowienie 22:39")
+
+    def test_credits_disabled(self):
+        self.assertEqual(cu.credits_line({"is_enabled": False}), "wyłączone")
+        self.assertEqual(cu.credits_line(None), "wyłączone")
+
+
+class OutputTest(Base):
+    def test_main_writes_file_without_secrets(self):
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            self.assertEqual(cu.main(), 0)
+        with open(self.out) as f:
+            text = f.read()
+        self.assertNotIn(SECRET, text)
+        data = json.loads(text)
+        self.assertTrue(all(isinstance(v, str) for v in data.values()))
+        self.assertEqual(oct(os.stat(self.out).st_mode & 0o777), "0o644")
+        self.assertFalse(os.path.exists(self.out + ".tmp"))
+
+    def test_request_sends_token_only_to_anthropic(self):
+        seen = {}
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps(USAGE).encode()
+
+        def fake_urlopen(req, timeout):
+            seen["url"], seen["auth"] = req.full_url, req.get_header("Authorization")
+            return Resp()
+
+        with mock.patch.object(cu.urllib.request, "urlopen", fake_urlopen):
+            self.assertEqual(cu.fetch_usage()["five_hour"]["utilization"], 6.0)
+        self.assertEqual(seen["url"], "https://api.anthropic.com/api/oauth/usage")
+        self.assertEqual(seen["auth"], "Bearer " + SECRET)
+
+
+if __name__ == "__main__":
+    unittest.main()

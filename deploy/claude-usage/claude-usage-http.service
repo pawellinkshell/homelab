@@ -1,0 +1,13 @@
+[Unit]
+Description=Serwer HTTP podsumowania Claude dla Homepage, tylko /var/lib/claude-usage (HOM-94)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -m http.server 8770 --bind 192.168.51.15 --directory /var/lib/claude-usage
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

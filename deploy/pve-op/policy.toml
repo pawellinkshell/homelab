@@ -14,7 +14,7 @@ mutating_per_day = 20
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
-              "nightly-backup"]
+              "nightly-backup", "claude-usage"]
 
 [targets.pve]
 kind = "host"
@@ -53,7 +53,8 @@ snapshot = true
 
 [targets.103]
 kind = "ct"          # claude (the agent itself); claude-rc is never restarted (code)
-read_units = ["claude-rc.service", "unattended-upgrades.service"]
+read_units = ["claude-rc.service", "unattended-upgrades.service", "claude-usage.service",
+              "claude-usage-http.service"]
 apt_upgrade = true
 snapshot = true
 

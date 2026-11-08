@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Claude usage summary for the Homepage tile AI -> Claude: limity (HOM-94). Runs in CT 103.
+
+Writes one flat JSON (strings only, for Homepage customapi) with:
+  - 5-hour and weekly limit (% used, reset time) and extra usage credits, from the same
+    endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
+  - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
+  - tokens and cost today / last 7 days of Cezar runs in CT 104 (cezar-api GET /runs).
+
+The token is read from ~/.claude/.credentials.json and only sent to api.anthropic.com. It is
+never printed, logged or written. The script never refreshes the token (that would rotate it
+under Claude Code); an expired token just gives "brak danych" until Claude Code refreshes it.
+The endpoint is not a documented API: any change in it also gives "brak danych".
+"""
+import datetime as dt
+import glob
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo("Europe/Warsaw")
+HOME = os.path.expanduser("~")
+CREDENTIALS = os.environ.get("CU_CREDENTIALS", os.path.join(HOME, ".claude/.credentials.json"))
+PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
+CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
+OUT = os.environ.get("CU_OUT", "/var/lib/claude-usage/usage.json")
+USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+NO_DATA = "brak danych"
+DAYS = ["pon", "wt", "śr", "czw", "pt", "sob", "nie"]
+
+
+def fetch_usage():
+    with open(CREDENTIALS) as f:
+        token = json.load(f)["claudeAiOauth"]["accessToken"]
+    req = urllib.request.Request(USAGE_URL, headers={
+        "Authorization": "Bearer " + token,
+        "anthropic-beta": "oauth-2025-04-20",
+        "User-Agent": "homelab-claude-usage",
+    })
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)
+
+
+def when(iso, now):
+    t = dt.datetime.fromisoformat(iso).astimezone(TZ)
+    if t.date() == now.date():
+        return t.strftime("%H:%M")
+    return "%s %s" % (DAYS[t.weekday()], t.strftime("%d.%m %H:%M"))
+
+
+def pl_num(x, decimals):
+    return ("%.*f" % (decimals, x)).replace(".", ",")
+
+
+def limit_line(window, now):
+    pct = window["utilization"]
+    line = "%d%%" % round(pct)
+    if window.get("resets_at"):
+        line += " · odnowienie " + when(window["resets_at"], now)
+    return line
+
+
+def credits_line(extra):
+    if not extra or not extra.get("is_enabled"):
+        return "wyłączone"
+    scale = 10 ** int(extra.get("decimal_places") or 0)
+    used, limit = extra["used_credits"] / scale, extra["monthly_limit"] / scale
+    pct = 100 * used / limit if limit else 0
+    return "%s / %s %s (%d%%)" % (pl_num(used, 2), pl_num(limit, 2), extra.get("currency", ""), round(pct))
+
+
+def tokens(n):
+    if n >= 1_000_000:
+        return pl_num(n / 1_000_000, 1) + " mln"
+    if n >= 1_000:
+        return "%d tys." % round(n / 1_000)
+    return str(n)
+
+
+def session_tokens(now):
+    """Tokens of Claude Code turns: input + cache writes + output (cache reads left out: they
+    are the same context read again each turn). One API message can span several lines, so
+    count each (message id, request id) once."""
+    today, week = now.date(), now - dt.timedelta(days=7)
+    seen, t_day, t_week = set(), 0, 0
+    cutoff = week.timestamp() - 86400
+    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
+        if os.path.getmtime(path) < cutoff:
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if '"usage"' not in line:
+                    continue
+                try:
+                    e = json.loads(line)
+                    u, ts = e["message"]["usage"], e["timestamp"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                key = (e["message"].get("id"), e.get("requestId"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(TZ)
+                if t < week:
+                    continue
+                n = sum(int(u.get(k) or 0) for k in
+                        ("input_tokens", "cache_creation_input_tokens", "output_tokens"))
+                t_week += n
+                if t.date() == today:
+                    t_day += n
+    return t_day, t_week
+
+
+def cezar_runs(now):
+    r = subprocess.run([CEZAR_API, "GET", "/runs"], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("cezar-api exit %d" % r.returncode)
+    today, week = now.date(), now - dt.timedelta(days=7)
+    day, wk = [0, 0.0], [0, 0.0]
+    for run in json.loads(r.stdout):
+        t = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")).astimezone(TZ)
+        if t < week:
+            continue
+        for acc in ([day, wk] if t.date() == today else [wk]):
+            acc[0] += int(run.get("tokensUsed") or 0)
+            acc[1] += float(run.get("costUsd") or 0)
+    return day, wk
+
+
+def summary(now):
+    out = dict.fromkeys(("limit_5h", "limit_tydzien", "kredyty"), NO_DATA)
+    u = None
+    try:
+        u = fetch_usage()
+    except urllib.error.HTTPError as e:
+        print("usage endpoint: HTTP %d" % e.code, file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 - network, missing credentials, not JSON
+        print("usage endpoint: %s" % type(e).__name__, file=sys.stderr)
+    if isinstance(u, dict):
+        # Each line on its own: one null or reshaped field must not blank the others.
+        for key, make in (("limit_5h", lambda: limit_line(u["five_hour"], now)),
+                          ("limit_tydzien", lambda: limit_line(u["seven_day"], now)),
+                          ("kredyty", lambda: credits_line(u.get("extra_usage")))):
+            try:
+                out[key] = make()
+            except Exception as e:  # noqa: BLE001 - shape change in this field
+                print("usage %s: %s" % (key, type(e).__name__), file=sys.stderr)
+    try:
+        d, w = session_tokens(now)
+        out["tokeny_ct103"] = "dziś %s · 7 dni %s" % (tokens(d), tokens(w))
+    except Exception as e:  # noqa: BLE001
+        print("transcripts: %s" % type(e).__name__, file=sys.stderr)
+        out["tokeny_ct103"] = NO_DATA
+    try:
+        d, w = cezar_runs(now)
+        out["cezar_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
+            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
+    except Exception as e:  # noqa: BLE001
+        print("cezar-api: %s" % type(e).__name__, file=sys.stderr)
+        out["cezar_ct104"] = NO_DATA
+    out["aktualizacja"] = now.strftime("%H:%M")
+    return out
+
+
+def main():
+    data = summary(dt.datetime.now(TZ))
+    tmp = OUT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
