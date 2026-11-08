@@ -87,6 +87,11 @@
         href: http://192.168.51.12:8001
         description: Narzędzia dodatkowe do Immicha
         siteMonitor: http://192.168.51.12:8001
+    - File Browser:
+        icon: filebrowser.png
+        href: http://192.168.51.12:8090
+        description: Wgrywanie filmów i muzyki · /mnt/crucial/media
+        siteMonitor: http://192.168.51.12:8090
     - Home Assistant:
         icon: home-assistant.png
         href: http://192.168.51.11

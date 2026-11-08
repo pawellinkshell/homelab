@@ -51,6 +51,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha, bez klucza API w konfiguracji |
 | `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
 | `/opt/homepage` | Homepage v2.7.0 (panel startowy) | [http://192.168.51.12:3000](http://192.168.51.12:3000) | Konfiguracja wersjonowana w `deploy/homepage/`; kafelki hostów (temp. CPU, dyski) i kopii zapasowych; sekrety tylko w `/opt/homepage/.env` |
+| `/opt/filebrowser` | File Browser v2.63 (wgrywanie mediów) | [http://192.168.51.12:8090](http://192.168.51.12:8090) | Tylko LAN; `/mnt/crucial/media` jako `/srv`, kontener jako `1000:1000`; opis: [`deploy/filebrowser`](https://github.com/pawellinkshell/homelab/tree/main/deploy/filebrowser) ([HOM-97](https://linear.app/pawel-linkshell-homelab/issue/HOM-97)) |
 
 Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_default` — jeśli stos Immicha zmieni nazwę projektu, nazwa sieci też się zmieni.
 
