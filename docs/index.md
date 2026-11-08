@@ -95,6 +95,7 @@ title: Panel homelabu
 | 02:00 | PVE wykonuje `vzdump` wszystkich VM/CT (`all=1`: VM 100, CT 101–104) do PBS | Historia zadań na [Lenovo PVE](https://pve.home:8006) |
 | Po zakończeniu `vzdump` | Hook na Lenovo uruchamia backup biblioteki Immicha jako `pxar`, potem wykonuje `prune` | [Automatyzacja Immicha](automation-inventory.md#backup-immicha) |
 | Po zakończeniu | Lenovo zleca ASUS-owi wyłączenie przez ograniczony klucz SSH | [Log usługi Immich](automation-inventory.md#backup-immicha) |
+| Po backupie Immicha i o 06:00 | `vzdump-check` zapisuje w dzienniku wynik ostatniego zadania `vzdump`; błąd = wpis `err` i usługa `failed` | Kafelek „Ostatni vzdump” na Homepage, [`vzdump-check`](automation-inventory.md#backup-immicha) |
 
 **Cel kopii:** PBS `192.168.51.14:8007` → datastore `wd12` → dysk USB WD 12 TB. Szczegółowy [diagram kolejności i warunków zakończenia](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
 

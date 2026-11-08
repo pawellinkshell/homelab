@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""vzdump-check — wynik ostatniego zadania vzdump z historii zadań PVE (HOM-21).
+
+Uruchamiany na `pve` (root):
+  - po backupie Immicha (ExecStopPost w immich-library-backup.service), czyli po
+    końcu nocnego vzdump i po zleceniu wyłączenia ASUS-a; tylko zapis w dzienniku,
+  - przez vzdump-check.timer o 06:00, także gdy hook vzdump w ogóle nie uruchomił
+    backupu Immicha; nieudane sprawdzenie = usługa w stanie failed.
+
+Kod wyjścia: 0 = ostatni vzdump zakończył się OK i jest świeży; 1 = błąd, ostrzeżenia,
+zadanie wciąż trwa, za stare albo brak zadania; 2 = nie da się odczytać historii zadań.
+Niczego nie zmienia.
+"""
+import json
+import socket
+import subprocess
+import sys
+import time
+
+MAX_AGE = 26 * 3600   # nocne zadanie o 02:00; starsze = ostatniej nocy nie było vzdump
+LOG_LINES = 10        # ile linii z ERROR/WARN z logu zadania pokazać
+
+
+def pvesh(path, *args):
+    r = subprocess.run(["pvesh", "get", path, *args, "--output-format", "json"],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(f"pvesh get {path}: {r.stderr.strip()[:300]}")
+    return json.loads(r.stdout)
+
+
+def hhmm(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
+def problem_lines(node, upid):
+    try:
+        log = pvesh(f"/nodes/{node}/tasks/{upid}/log", "--limit", "5000")
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        return [f"(nie udało się odczytać logu zadania: {e})"]
+    lines = [str(e.get("t", "")) for e in log if isinstance(e, dict)]
+    hits = [l for l in lines if "ERROR" in l or "WARN" in l]
+    return hits[:LOG_LINES]
+
+
+def check(node, now, tasks, log_reader):
+    """Return (exit code, [log lines]). Lines starting with <3>/<4> are err/warning."""
+    if not tasks:
+        return 1, ["<3>BŁĄD vzdump: brak zadań vzdump w historii PVE"]
+    t = tasks[0]
+    upid, start = t.get("upid", "?"), t.get("starttime", 0)
+    status = t.get("status")
+    if not status or not t.get("endtime"):
+        return 1, [f"<3>BŁĄD vzdump: zadanie z {hhmm(start)} wciąż trwa ({upid})"]
+    if now - start > MAX_AGE:
+        return 1, [f"<3>BŁĄD vzdump: ostatnie zadanie jest z {hhmm(start)} "
+                   f"({(now - start) / 3600:.0f} h temu) — nocny vzdump się nie odbył"]
+    took = int(t["endtime"] - start)
+    if status == "OK":
+        return 0, [f"vzdump OK: zadanie z {hhmm(start)}, trwało {took // 60} min {took % 60} s"]
+    level = "<4>OSTRZEŻENIE" if status.startswith("WARNINGS") else "<3>BŁĄD"
+    out = [f"{level} vzdump: zadanie z {hhmm(start)} zakończone „{status}” ({upid})"]
+    out += [f"{level[:3]}  {l}" for l in log_reader(node, upid)]
+    out.append(f"{level[:3]}Szczegóły: GUI PVE → Datacenter → pve → Task History, "
+               f"albo pvesh get /nodes/{node}/tasks/{upid}/log")
+    return 1, out
+
+
+def main():
+    node = socket.gethostname()
+    try:
+        tasks = pvesh(f"/nodes/{node}/tasks", "--typefilter", "vzdump", "--source", "all",
+                      "--limit", "1")
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        print(f"<3>BŁĄD vzdump-check: nie da się odczytać historii zadań PVE: {e}")
+        return 2
+    code, lines = check(node, time.time(), tasks, problem_lines)
+    for l in lines:
+        print(l, flush=True)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

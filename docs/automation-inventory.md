@@ -10,6 +10,7 @@
 | Wybudzić host kopii | Lenovo `pve` (`192.168.51.10`): `/usr/local/sbin/wake-pbs-for-backup` |
 | Sprawdzić, kiedy ma się wybudzić ASUS | Lenovo: `wake-pbs-for-backup.timer` |
 | Uruchomić backup Immicha | Lenovo: hook `vzdump` uruchamia `immich-library-backup.service`; ręcznie: `systemctl start immich-library-backup.service` |
+| Sprawdzić wynik nocnego `vzdump` | Lenovo: `vzdump-check.service` (06:00) i koniec dziennika `immich-library-backup.service`; `ssh pve-op logs pve vzdump-check.service --since 1d` |
 | Sprawdzić połączenie do PBS | Lenovo: `/etc/proxmox-backup/immich-backup.env` — **nie wyświetlać**, zawiera dane wrażliwe |
 | Ustawić WoL po starcie ASUS-a | ASUS `pbs` (`192.168.51.14`): `/etc/systemd/system/wol-nic0.service` |
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
@@ -112,6 +113,7 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 | CT 104 `cezar-npm-update.timer` | Codzienna aktualizacja narzędzi npm Cezara (cezar-run, Claude Code) i restart `cezar` przy zmianie | Włączony 2026-11-07; ok. 05:45; pierwszy przebieg „Bez zmian” |
 | CT 104 `cezar-repo-sync.timer` | Co 5 min `git pull` `main` w klonie `dev` i restart `cezar` po zmianie `.ai/cezar/`, gdy nie trwa przebieg (HOM-80) | Włączony 2026-11-07 |
 | `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`, czeka na `vzdump` (do 2 h), a następnie zleca wyłączenie ASUS-a | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
+| `vzdump-check.timer` / `/usr/local/sbin/vzdump-check` | Odczyt wyniku ostatniego zadania `vzdump` z historii PVE (`pvesh`); błąd, ostrzeżenia, brak zadania z ostatnich 26 h albo trwające zadanie = wpis `err` w dzienniku i usługa `failed`. Działa o 06:00 oraz po backupie Immicha (nakładka `ExecStopPost`, tylko dziennik). Niczego nie zmienia, nie wpływa na wyłączenie ASUS-a ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/vzdump-check)) | Do wdrożenia po merge'u |
 | `/etc/proxmox-backup/immich-backup.env` | Repozytorium i uwierzytelnianie PBS | Plik wrażliwy — **nigdy nie wklejać jego zawartości do dokumentacji ani czatu** |
 | `/root/.ssh/pbs-poweroff-auto` | Klucz klienta Lenovo do ograniczonego wyłączenia ASUS-a | Klucz prywatny — nie wyświetlać, nie kopiować ani nie commitować |
 
@@ -154,7 +156,7 @@ Uruchamiaj te polecenia na **Lenovo PVE `pve` (`192.168.51.10`)**, o ile opis ni
 |---|---|
 | Timery WoL i Immicha | `systemctl list-timers wake-pbs-for-backup.timer immich-library-backup.timer` |
 | Stan usług | `systemctl status wake-pbs-for-backup.service immich-library-backup.service --no-pager -l` |
-| Logi z nocy | `journalctl -u wake-pbs-for-backup.service -u immich-library-backup.service --since today --no-pager` |
+| Logi z nocy | `journalctl -u wake-pbs-for-backup.service -u immich-library-backup.service -u vzdump-check.service --since today --no-pager` |
 | Dostępność PBS z Lenovo | `timeout 2 bash -c 'echo > /dev/tcp/192.168.51.14/8007'` |
 | Sprawdzenie montowania źródła | `mountpoint -q /mnt/crucial && test -d /mnt/crucial/immich` |
 | Historia `vzdump` | PVE GUI → **pve** → **Historia zadań**; otwórz zadanie „Wykonywanie kopii zapasowej” i sprawdź `TASK OK` |

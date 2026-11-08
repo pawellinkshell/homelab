@@ -191,6 +191,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, prune, oczekiwanie na `vzdump` i wyłączenie ASUS-a |
 | `immich-library-backup.service` / `immich-library-backup.timer` | Usługa uruchamiana hookiem; timer 04:00 wyłączony |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
+| `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21) |
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
 
@@ -208,11 +209,13 @@ flowchart TD
     F --> G{Backup pxar, prune i oczekiwanie zakończone poprawnie?}
     G -- tak --> H[Ograniczone SSH zleca poweroff ASUS-a]
     G -- nie --> I[Usługa kończy się błędem, ASUS może pozostać włączony]
+    H --> J[vzdump-check: wynik ostatniego zadania vzdump w dzienniku]
+    I --> J
 ```
 
 Kolejność ręczna do sprawdzenia następnego dnia: najpierw log WoL, potem historia `vzdump` w PVE, następnie log usługi Immich, a na końcu stan ASUS/PBS. Szczegóły i ASCII przebieg znajdują się w [spisie automatyzacji](automation-inventory.md#kolejność-przebiegu-i-warunki-zakończenia).
 
-**Uwaga:** skrypt Immicha czeka na koniec aktywnego procesu `vzdump`, lecz nie sprawdza, czy wcześniejszy backup `vzdump` zakończył się `TASK OK`. Wynik `vzdump` weryfikuj niezależnie w historii zadań PVE.
+**Wynik `vzdump`:** skrypt Immicha czeka tylko na koniec procesu `vzdump`. Wynik zadania sprawdza osobno [`vzdump-check`](https://github.com/pawellinkshell/homelab/tree/main/deploy/vzdump-check) ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21)): po backupie Immicha (wpis w dzienniku `immich-library-backup.service`) i codziennie o 06:00 (`vzdump-check.timer`; przy błędzie usługa ma stan `failed`). Nieudany `vzdump` nie zatrzymuje wyłączenia ASUS-a. Na Homepage wynik pokazuje kafelek „Ostatni vzdump”.
 
 Nie pokazuj ani nie zapisuj w dokumentacji zawartości pliku env, sekretów tokenu ani prywatnego klucza `/root/.ssh/pbs-poweroff-auto`.
 

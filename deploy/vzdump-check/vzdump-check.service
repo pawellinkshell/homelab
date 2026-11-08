@@ -1,0 +1,6 @@
+[Unit]
+Description=Wynik ostatniego zadania vzdump z historii PVE (HOM-21)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vzdump-check

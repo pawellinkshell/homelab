@@ -1,0 +1,9 @@
+[Unit]
+Description=Codzienne sprawdzenie wyniku nocnego vzdump (HOM-21)
+
+[Timer]
+OnCalendar=*-*-* 06:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
