@@ -94,6 +94,49 @@ class Wiring(unittest.TestCase):
         self.assertIn("wait-for-vzdump 7200", read("pbs-poweroff"))
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
+    def run_backup(self, media_files=(), fail_on=""):
+        """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        crucial = os.path.join(tmp, "crucial")
+        os.makedirs(os.path.join(crucial, "immich", "library"))
+        for rel in media_files:
+            os.makedirs(os.path.dirname(os.path.join(crucial, "media", rel)), exist_ok=True)
+            open(os.path.join(crucial, "media", rel), "w").close()
+        calls = os.path.join(tmp, "calls")
+        pbc = os.path.join(tmp, "pbc")
+        with open(pbc, "w") as f:
+            f.write('#!/bin/bash\necho "$*" >> %s\n[[ -n "%s" && "$*" == *%s* ]] && exit 1\nexit 0\n'
+                    % (calls, fail_on, fail_on or "NONE"))
+        os.chmod(pbc, 0o755)
+        env = {**os.environ, "NB_CRUCIAL": crucial, "NB_PBC": pbc, "NB_MOUNTPOINT": "true",
+               "PBS_REPOSITORY": "u@pbs!t@h:wd12"}
+        r = subprocess.run(["bash", path("immich-pbs-backup")], capture_output=True, text=True, env=env)
+        lines = open(calls).read().splitlines() if os.path.exists(calls) else []
+        return r.returncode, lines, r.stdout + r.stderr
+
+    def test_media_skipped_when_empty(self):
+        rc, calls, out = self.run_backup()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 2)  # Immich backup + prune only
+        self.assertIn("pomijam", out)
+
+    def test_media_backed_up_after_immich(self):
+        rc, calls, out = self.run_backup(media_files=("muzyka/a.mp3",))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 4)
+        self.assertIn("--backup-id immich-library-auto", calls[0])
+        self.assertIn("media-library.pxar:", calls[2])
+        self.assertIn("--backup-id media-library-auto", calls[2])
+        self.assertIn("prune host/media-library-auto", calls[3])
+        self.assertIn("--keep-last 7", calls[3])
+
+    def test_media_failure_exits_1(self):
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), fail_on="media-library-auto")
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: backup mediów", out)
+        self.assertIn("immich-library-auto", calls[0])
+
     def test_no_secrets(self):
         for name in os.listdir(HERE):
             if os.path.isfile(path(name)) and not name.endswith(".py"):

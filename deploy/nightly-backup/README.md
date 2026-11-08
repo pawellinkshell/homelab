@@ -13,6 +13,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
              ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
+                                                  pxar /mnt/crucial/media → host/media-library-auto + prune keep-last=7 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
 ```
@@ -76,7 +77,7 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 
 ## Testy
 
-`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka, powiązanie `ExecStopPost`, składnia bash, brak sekretów.
+`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka, powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
 
 ## Kopia i aktualizacje
 
