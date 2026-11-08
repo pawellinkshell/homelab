@@ -1,0 +1,8 @@
+{
+  "description": "Glances API unit on pve. /etc/glances/glances.conf filters and the password stay manual.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "glances-api@.service", "dest": "/etc/systemd/system/glances-api@.service", "mode": "0644",
+     "restart": ["glances-api@192.168.51.10.service"]}
+  ]
+}

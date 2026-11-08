@@ -30,6 +30,8 @@ Na ASUS-ie timer działa tylko wtedy, gdy host jest włączony, czyli w nocnym o
 
 ## Instalacja / aktualizacja
 
+Na `pve` po merge'u: `ssh pve-op deploy update-report` (bez przełącznika, według [`manifest.json`](manifest.json); [opis](../../docs/pve-op.md#wdrozenie-z-repo-deploy)). Ręcznie, np. na ASUS-ie:
+
 Z CT 103, przy włączonym dostępie do hosta w claude-gate:
 
 ```bash

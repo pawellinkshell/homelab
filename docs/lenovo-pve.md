@@ -65,7 +65,7 @@ Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma d
 
 ### pve-op (host `pve`, tryb cienia od 2026-11-08)
 
-Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Tryb cienia: odczyt działa, zmiany są tylko zapisywane. Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
+Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Tryb cienia: odczyt działa, zmiany są tylko zapisywane. Operacja `deploy <komponent>` instaluje pliki z `origin/main` według `deploy/<komponent>/manifest.json` (lustro repo `/var/lib/pve-op/repo.git`, klucz wdrożeniowy GitHuba tylko do odczytu `/etc/pve-op/deploy_key`, kopie w `/var/lib/pve-op/backup/`). Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
 
 ### Glances (host `pve`)
 

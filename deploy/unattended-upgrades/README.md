@@ -23,6 +23,8 @@ Debianowego `50unattended-upgrades` nie zmieniamy. Nasz plik ma wyższy numer, w
 
 ## Instalacja / aktualizacja
 
+Zmiana plików konfiguracji w CT, gdy pakiet jest już zainstalowany: `ssh pve-op deploy unattended-upgrades` **w nocy** (23:00–06:00 poza oknem backupu, bo cele obejmują CT 101 i 102), według [`manifest.json`](manifest.json). Nowy CT albo pierwsza instalacja pakietu: `install.sh` jak niżej.
+
 Z CT 103, przy włączonym dostępie do `pve` w claude-gate:
 
 ```bash

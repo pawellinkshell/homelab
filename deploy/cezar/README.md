@@ -19,6 +19,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hook `PreToolUse` z bramką Jev (HOM-74); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
 
+**Aktualizacja plików po merge'u:** `ssh pve-op deploy cezar` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
+
 ## Instalacja (wykonane 2026-11-07)
 
 Na `pve`:
