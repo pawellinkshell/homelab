@@ -63,6 +63,10 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
 
+### pve-op (host `pve`, jeszcze nie wdrożone)
+
+Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Domyślnie tryb cienia. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
+
 ### Glances (host `pve`)
 
 Usługa `glances-api@192.168.51.10` udostępnia Homepage temperaturę CPU i zajętość `/` oraz `/mnt/crucial` przez REST API na porcie `61208` (Basic auth, tylko wtyczki `sensors` i `fs`, bez interfejsu WWW). Konfiguracja i instalacja: [`deploy/glances`](https://github.com/pawellinkshell/homelab/tree/main/deploy/glances).

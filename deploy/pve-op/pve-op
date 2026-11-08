@@ -1,0 +1,424 @@
+#!/usr/bin/python3 -I
+"""pve-op — closed list of root operations on `pve` for agents (HOM-82).
+
+Called over SSH with a forced command (key of the `pve-agent` account):
+    command="sudo -n /usr/local/sbin/pve-op --ssh",from="192.168.51.15,192.168.51.16",restrict
+The requested operation comes from SSH_ORIGINAL_COMMAND (sudoers env_keep).
+The owner can run it locally as root: pve-op <op> <args...>
+
+Operations (tier 0 = read, always executed; tier 1 = change, shadow mode only logs):
+  help                                  allowed operations and targets
+  recent [N]                            last N log entries (JSON lines)
+  status <target> <unit>                systemctl status
+  logs <target> <unit> [--since 30m|2h|1d] [--lines N]
+  run-unit <target> <unit>              systemctl start (oneshot units from the list)
+  restart <target> <unit>               systemctl restart (units from the list)
+  snapshot <guest> <name>               pct/qm snapshot, name gets the prefix "pveop-"
+  apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
+
+Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
+2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
+allow list, cannot be overridden by policy); 4) mode, daily limit, lock, preconditions.
+
+Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
+/etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
+/var/lib/pve-op/state.json (daily counter), /run/pve-op.lock.
+Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
+"""
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import tomllib
+
+POLICY_FILE = "/etc/pve-op/policy.toml"
+MODE_FILE = "/etc/pve-op/mode"
+DISABLED_FILE = "/etc/pve-op/disabled"
+LOG_FILE = "/var/log/pve-op.jsonl"
+STATE_FILE = "/var/lib/pve-op/state.json"
+LOCK_FILE = "/run/pve-op.lock"
+
+# Callers allowed over SSH (CT 103 claude, CT 104 cezar). authorized_keys from= is the main check.
+SSH_CALLERS = {"192.168.51.15", "192.168.51.16"}
+CHILD_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+
+# --- deny list (code, not policy) -----------------------------------------------------------
+BACKUP_WINDOW = ("01:55", "04:47")       # nightly vzdump + PBS: no operation at all
+NIGHT = ("23:00", "06:00")               # night-only targets may change only in this window
+NIGHT_ONLY_TARGETS = {"101", "102"}      # CT 101 (all apps), CT 102 (DNS for the whole LAN)
+PROTECTED_UNIT = re.compile(             # never started or restarted, even if listed in policy
+    r"(claude-gate|pve-op|claude-rc|ssh|sshd|networking|systemd-networkd|pve-cluster|pvedaemon|"
+    r"pveproxy|pvestatd|corosync|pve-firewall|pve-guests|proxmox-backup|qmeventd|lxc|lxcfs)"
+    r"([.@].*)?")
+VM_OPS = {"snapshot"}                    # VMs (Home Assistant): snapshot only
+MAX_TOKENS = 8
+OPTIONS = {"--since", "--lines"}         # the only tokens allowed to start with "-"
+
+TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@:-]{0,63}")
+UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,79}\.(service|timer)")
+SNAP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
+SINCE = re.compile(r"([1-9][0-9]{0,2})([mhd])")
+LINES = re.compile(r"[1-9][0-9]{0,2}")
+
+READ_OPS = {"help", "recent", "status", "logs"}
+TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
+            "apt-upgrade": 1800}
+
+
+class Deny(Exception):
+    """Operation refused (exit 3)."""
+
+
+class Usage(Exception):
+    """Malformed request (exit 2)."""
+
+
+# --- helpers -------------------------------------------------------------------------------
+
+def hm(s):
+    h, m = s.split(":")
+    return int(h) * 60 + int(m)
+
+
+def in_window(now, window):
+    """True when local time `now` (datetime) is inside [start, end); windows may cross midnight."""
+    t = now.hour * 60 + now.minute
+    a, b = hm(window[0]), hm(window[1])
+    return a <= t < b if a <= b else (t >= a or t < b)
+
+
+def tokenize(text):
+    if text is None:
+        raise Usage("no operation given")
+    if not text.isascii() or any(c in text for c in "\x00\r\n"):
+        raise Usage("only plain ASCII on one line")
+    toks = text.split(" ")
+    if any(t == "" for t in toks) or len(toks) > MAX_TOKENS:
+        raise Usage("arguments must be separated by single spaces, at most %d" % MAX_TOKENS)
+    for t in toks:
+        if not (TOKEN.fullmatch(t) or t in OPTIONS):
+            raise Usage(f"argument not allowed: {t[:40]!r}")
+    return toks
+
+
+def load_policy(path=None):
+    with open(path or POLICY_FILE, "rb") as f:
+        pol = tomllib.load(f)
+    pol.setdefault("targets", {})
+    pol.setdefault("preconditions", {})
+    pol.setdefault("limits", {}).setdefault("mutating_per_day", 0)
+    return pol
+
+
+def target(pol, name):
+    t = pol["targets"].get(name)
+    if t is None or not re.fullmatch(r"pve|[1-9][0-9]{2,3}", name):
+        raise Deny(f"unknown target {name!r}")
+    return t
+
+
+def in_guest(tname, argv):
+    """argv on the host, or inside CT `tname` through pct exec."""
+    return list(argv) if tname == "pve" else ["pct", "exec", tname, "--", *argv]
+
+
+def unit_arg(pol, tname, unit, listkey):
+    if not UNIT.fullmatch(unit):
+        raise Usage(f"unit must be a full name like cezar.service, got {unit!r}")
+    t = target(pol, tname)
+    if t.get("kind") not in ("host", "ct"):
+        raise Deny(f"{tname} is a VM: only snapshot")
+    allowed = t.get(listkey, [])
+    if listkey == "read_units":  # reading is allowed for every unit that may be changed
+        allowed = [*allowed, *t.get("run_units", []), *t.get("restart_units", [])]
+    if unit not in allowed:
+        raise Deny(f"{unit} on {tname} is not in the policy list {listkey}")
+    return t
+
+
+# --- planning (pure: no side effects, unit-tested) -----------------------------------------
+
+def plan(toks, pol, now):
+    """Return dict(op, mutating, target, commands=[argv...], precondition) or raise Deny/Usage."""
+    op, args = toks[0], toks[1:]
+
+    def nargs(n):
+        if len(args) != n:
+            raise Usage(f"{op} takes {n} argument(s)")
+
+    p = {"op": op, "mutating": op not in READ_OPS, "target": None, "commands": [],
+         "precondition": None}
+
+    if op == "help":
+        nargs(0)
+    elif op == "recent":
+        if len(args) > 1 or (args and not LINES.fullmatch(args[0])):
+            raise Usage("recent [N], N = 1..999")
+    elif op == "status":
+        nargs(2)
+        tname, unit = args
+        unit_arg(pol, tname, unit, "read_units")
+        p["commands"] = [in_guest(tname, ["systemctl", "status", "--no-pager", "--lines=0", "--", unit])]
+    elif op == "logs":
+        if len(args) < 2:
+            raise Usage("logs <target> <unit> [--since 30m|2h|1d] [--lines N]")
+        tname, unit, rest = args[0], args[1], args[2:]
+        unit_arg(pol, tname, unit, "read_units")
+        since, lines = None, "100"
+        if len(rest) % 2:
+            raise Usage("options take a value")
+        seen = set()
+        for k, v in zip(rest[::2], rest[1::2]):
+            if k in seen:
+                raise Usage(f"{k} given twice")
+            seen.add(k)
+            if k == "--since" and (m := SINCE.fullmatch(v)):
+                since = "-" + m.group(1) + {"m": "min", "h": "h", "d": "d"}[m.group(2)]
+            elif k == "--lines" and LINES.fullmatch(v) and int(v) <= 500:
+                lines = v
+            else:
+                raise Usage(f"option not allowed: {k} {v}")
+        cmd = ["journalctl", "--no-pager", "-o", "short-iso", "-n", lines]
+        if since:
+            cmd += ["--since", since]
+        p["commands"] = [in_guest(tname, [*cmd, "-u", unit])]
+    elif op in ("run-unit", "restart"):
+        nargs(2)
+        tname, unit = args
+        unit_arg(pol, tname, unit, "run_units" if op == "run-unit" else "restart_units")
+        if PROTECTED_UNIT.fullmatch(unit):
+            raise Deny(f"{unit} is protected (deny list)")
+        verb = "start" if op == "run-unit" else "restart"
+        p["commands"] = [in_guest(tname, ["systemctl", verb, "--", unit])]
+        p["precondition"] = pol["preconditions"].get(f"{tname}:{unit}")
+    elif op == "snapshot":
+        nargs(2)
+        tname, name = args
+        if not SNAP_NAME.fullmatch(name):
+            raise Usage("snapshot name: letter, then letters/digits/_/-, max 32")
+        t = target(pol, tname)
+        if tname == "pve" or not t.get("snapshot"):
+            raise Deny(f"snapshot of {tname} is not in the policy")
+        tool = {"ct": "pct", "vm": "qm"}[t["kind"]]
+        p["commands"] = [[tool, "snapshot", tname, "pveop-" + name,
+                          "--description", "pve-op " + now.strftime("%Y-%m-%d %H:%M")]]
+    elif op == "apt-upgrade":
+        nargs(1)
+        tname = args[0]
+        t = target(pol, tname)
+        if t.get("kind") != "ct" or not t.get("apt_upgrade"):
+            raise Deny(f"apt-upgrade of {tname} is not in the policy")
+        apt = ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-q", "-y",
+               "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
+        p["commands"] = [in_guest(tname, [*apt, "update"]), in_guest(tname, [*apt, "upgrade"])]
+    else:
+        raise Deny(f"unknown operation {op!r}")
+
+    p["target"] = args[0] if args and op not in ("recent",) else None
+    deny_list(p, now)
+    return p
+
+
+def deny_list(p, now):
+    """Second layer: checked after the allow list matched. Policy cannot change it."""
+    if p["op"] in ("help", "recent"):
+        return
+    if in_window(now, BACKUP_WINDOW):
+        raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
+    tname = p["target"]
+    if tname is None:
+        raise Deny("no target")
+    kind_vm = any(c[0] == "qm" for c in p["commands"])
+    if kind_vm and p["op"] not in VM_OPS:
+        raise Deny("VM: only snapshot")
+    if p["mutating"] and tname in NIGHT_ONLY_TARGETS and p["op"] != "snapshot" \
+            and not in_window(now, NIGHT):
+        raise Deny("%s changes only at night %s-%s" % ((tname,) + NIGHT))
+    for c in p["commands"]:
+        for a in c:
+            if ".." in a or a.startswith("/"):
+                raise Deny("path-like argument")
+        if c[0] in ("pct", "qm") and c[1] not in ("exec", "snapshot"):
+            raise Deny("pct/qm only exec or snapshot")
+
+
+# --- runtime -------------------------------------------------------------------------------
+
+def read_mode():
+    try:
+        with open(MODE_FILE) as f:
+            m = f.read().strip()
+    except OSError:
+        return "shadow"
+    return "enforce" if m == "enforce" else "shadow"
+
+
+def log(entry):
+    entry = {"ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), **entry}
+    fd = os.open(LOG_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def bump_counter(now, limit):
+    """Count one changing operation for today; Deny when the limit is used up."""
+    day = now.strftime("%Y-%m-%d")
+    try:
+        with open(STATE_FILE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    if st.get("day") != day:
+        st = {"day": day, "count": 0}
+    if st["count"] >= limit:
+        raise Deny(f"daily limit reached ({limit})")
+    st["count"] += 1
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.replace(tmp, STATE_FILE)
+    return st["count"]
+
+
+def run(argv, timeout, capture=False):
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, env=CHILD_ENV, timeout=timeout,
+                          capture_output=capture, text=True)
+
+
+def check_precondition(name):
+    """Return None when satisfied, else the reason."""
+    if name == "cezar-idle":
+        r = run(["pct", "exec", "104", "--", "curl", "-sf", "--max-time", "10",
+                 "http://127.0.0.1:4321/api/v1/runs"], 30, capture=True)
+        if r.returncode != 0:
+            return "Cezar API does not answer"
+        done = {"done", "failed", "canceled", "cancelled", "error", "stopped", "interrupted"}
+        try:
+            active = sum(1 for x in json.loads(r.stdout) if (x.get("status") or "") not in done)
+        except (ValueError, AttributeError, TypeError):
+            return "Cezar API answer is not a run list"
+        return None if active == 0 else f"{active} active Cezar run(s)"
+    return f"unknown precondition {name!r}"
+
+
+def show_help(pol):
+    print(__doc__.split("Layers:")[0].strip())
+    print("\nTargets (policy):")
+    for name, t in pol["targets"].items():
+        bits = [t.get("kind", "?")]
+        for k in ("run_units", "restart_units"):
+            if t.get(k):
+                bits.append(f"{k}={','.join(t[k])}")
+        for k in ("snapshot", "apt_upgrade"):
+            if t.get(k):
+                bits.append(k)
+        print(f"  {name}: " + " ".join(bits))
+    print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
+
+
+def show_recent(n):
+    try:
+        with open(LOG_FILE) as f:
+            lines = f.readlines()[-n:]
+    except OSError:
+        lines = []
+    sys.stdout.write("".join(lines))
+
+
+def main(argv=None, now=None):
+    argv = sys.argv[1:] if argv is None else argv
+    now = now or dt.datetime.now()
+    if argv[:1] == ["--ssh"]:
+        caller = (os.environ.get("SSH_CLIENT") or "").split(" ")[0]
+        text = os.environ.get("SSH_ORIGINAL_COMMAND")
+        if caller not in SSH_CALLERS:
+            return finish({"caller": caller or "?", "request": text}, 3, "caller not allowed")
+    else:
+        caller, text = "local", " ".join(argv)
+    entry = {"caller": caller, "request": (text or "")[:300]}
+
+    if os.path.exists(DISABLED_FILE):
+        return finish(entry, 3, f"pve-op disabled ({DISABLED_FILE})")
+    try:
+        pol = load_policy()
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return finish(entry, 3, f"policy unreadable: {e}")
+    try:
+        p = plan(tokenize(text), pol, now)
+    except Usage as e:
+        return finish(entry, 2, f"usage: {e}")
+    except Deny as e:
+        return finish(entry, 3, f"denied: {e}")
+
+    if p["op"] == "help":
+        show_help(pol)
+        return 0
+    if p["op"] == "recent":
+        show_recent(int(text.split(" ")[1]) if " " in text else 20)
+        return 0
+
+    mode = read_mode()
+    entry.update(op=p["op"], target=p["target"], mode=mode if p["mutating"] else "read")
+    if not p["mutating"]:
+        return execute(p, entry)
+
+    lock = open(LOCK_FILE, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return finish(entry, 3, "denied: another pve-op operation is running")
+    try:
+        try:
+            entry["count_today"] = bump_counter(now, pol["limits"]["mutating_per_day"])
+        except Deny as e:
+            return finish(entry, 3, f"denied: {e}")
+        if p["precondition"]:
+            why = check_precondition(p["precondition"])
+            if why:
+                return finish(entry, 4, f"precondition {p['precondition']}: {why}")
+        if mode == "shadow":
+            for c in p["commands"]:
+                print("shadow: would run: " + " ".join(c))
+            return finish(entry, 0, "shadow", decision="shadow", commands=p["commands"])
+        return execute(p, entry)
+    finally:
+        lock.close()
+
+
+def execute(p, entry):
+    t0 = time.monotonic()
+    rc = 0
+    for c in p["commands"]:
+        sys.stdout.flush()
+        try:
+            rc = run(c, TIMEOUTS[p["op"]]).returncode
+        except subprocess.TimeoutExpired:
+            rc = 124
+        if p["op"] == "status" and rc == 3:  # inactive/failed unit: the output says so
+            rc = 0
+        if rc != 0:
+            break
+    return finish(entry, rc, "ok" if rc == 0 else f"command exit {rc}", decision="executed",
+                  commands=p["commands"], secs=round(time.monotonic() - t0, 1),
+                  quiet=True)
+
+
+def finish(entry, rc, msg, decision=None, quiet=False, **extra):
+    decision = decision or ("denied" if rc in (2, 3, 4) else "executed")
+    if not quiet and rc != 0:
+        print(f"pve-op: {msg}", file=sys.stderr)
+    try:
+        log({**entry, "decision": decision, "rc": rc, "msg": msg, **extra})
+    except OSError as e:
+        print(f"pve-op: cannot write log: {e}", file=sys.stderr)
+        return rc or 1
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

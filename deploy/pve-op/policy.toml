@@ -1,0 +1,72 @@
+# pve-op allow list (HOM-82). Installed root-owned to /etc/pve-op/policy.toml from origin/main.
+#
+# Only what is listed here can run. The deny list lives in the pve-op code and is checked
+# after this file matches, so nothing here can override it (backup window, night-only
+# guests, protected units, VM limits).
+#
+# Unit names are exact (with suffix). Targets: "pve" = the host, numbers = PVE guest IDs.
+
+[limits]
+# Changing operations per local day (status/logs/help/recent do not count). Shadow runs count.
+mutating_per_day = 20
+
+[targets.pve]
+kind = "host"
+read_units = [
+    "claude-gate.service",
+    "glances-api@192.168.51.10.service",
+    "tailscaled.service",
+    "update-report.service",
+    "update-report.timer",
+    "wake-pbs-for-backup.service",
+    "wake-pbs-for-backup.timer",
+    "immich-library-backup.service",
+    "immich-library-backup.timer",
+]
+run_units = ["update-report.service"]
+restart_units = ["glances-api@192.168.51.10.service"]
+
+[targets.100]
+kind = "vm"          # Home Assistant: snapshot only
+snapshot = true
+
+[targets.101]
+kind = "ct"          # docker (Homepage, Immich, Vaultwarden); night only (code)
+read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.102]
+kind = "ct"          # AdGuard, DNS for the whole LAN; night only (code)
+read_units = ["AdGuardHome.service", "unattended-upgrades.service"]
+restart_units = ["AdGuardHome.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.103]
+kind = "ct"          # claude (the agent itself); claude-rc is never restarted (code)
+read_units = ["claude-rc.service", "unattended-upgrades.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.104]
+kind = "ct"          # cezar
+read_units = [
+    "caddy.service",
+    "cezar.service",
+    "tailscaled.service",
+    "cezar-repo-sync.service",
+    "cezar-repo-sync.timer",
+    "cezar-npm-update.service",
+    "cezar-npm-update.timer",
+    "unattended-upgrades.service",
+]
+run_units = ["cezar-repo-sync.service", "cezar-npm-update.service"]
+restart_units = ["caddy.service", "cezar.service"]
+apt_upgrade = true
+snapshot = true
+
+[preconditions]
+# unit -> check run before restart (defined in pve-op code). cezar-idle: no active Cezar run.
+"104:cezar.service" = "cezar-idle"
+"104:cezar-npm-update.service" = "cezar-idle"
