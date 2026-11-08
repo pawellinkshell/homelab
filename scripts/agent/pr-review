@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""pr-review: Cezar review of an open PR at its head commit (HOM-86).
+
+The agent in CT 103 runs this after CI on the PR is green. It starts the Cezar
+workflow `pr-review` (.ai/cezar/workflows/pr-review.yaml) for the PR head SHA,
+waits for the result and posts the review matrix as a PR comment. The agent
+posts the same result to Linear itself (Linear MCP).
+
+Usage:
+    scripts/agent/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
+    scripts/agent/pr-review 87 --issue-file F --no-wait       # start only, print run id
+    scripts/agent/pr-review --result <run-id>                 # wait, comment, print verdict
+
+--issue-file holds the Linear issue text (title, description with „Kryteria
+akceptacji”). The reviewer grades the PR against it.
+
+Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
+3 Cezar API error, 4 timeout.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
+CEZAR = os.environ.get("PR_REVIEW_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
+WORKFLOW = "pr-review"
+POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
+TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
+MARKER = "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->"
+ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
+
+
+def die(code, msg):
+    print("pr-review: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def gh_json(*args):
+    r = subprocess.run([GH, *args], capture_output=True, text=True)
+    if r.returncode:
+        die(2, "gh %s: %s" % (" ".join(args), r.stderr.strip()))
+    return json.loads(r.stdout)
+
+
+def cezar(method, path, body=None, allow_timeout=False):
+    cmd = [CEZAR, method, path] + ([json.dumps(body)] if body is not None else [])
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode and not allow_timeout:
+        die(3, "cezar-api %s %s: %s %s" % (method, path, r.stderr.strip(), r.stdout.strip()))
+    return r.stdout
+
+
+def build_task(pr, issue_text):
+    return ("PR: #%d\nHead: %s\nBase: origin/main\n\n"
+            "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
+            % (pr["number"], pr["headRefOid"], pr["title"], pr["body"] or "(empty)",
+               issue_text.strip()))
+
+
+def start(number, issue_file):
+    pr = gh_json("pr", "view", str(number), "--json",
+                 "number,title,body,headRefName,headRefOid,isDraft,state")
+    if pr["state"] != "OPEN":
+        die(2, "PR #%d is %s" % (number, pr["state"]))
+    issue = re.search(r"\b(HOM-\d+)\b", pr["body"] or "")
+    title = "PR #%d review (%s) %s" % (number, issue.group(1) if issue else "no HOM",
+                                       pr["headRefOid"][:7])
+    with open(issue_file, encoding="utf-8") as f:
+        issue_text = f.read()
+    if len(issue_text.strip()) < 20:
+        die(2, "issue file is empty")
+    # The run worktree starts at main; the reviewer checks out the Head SHA itself.
+    body = {"title": title, "task": build_task(pr, issue_text), "workflow": WORKFLOW,
+            "runner": "claude"}
+    run = json.loads(cezar("POST", "/runs", body))
+    print("started run %s for PR #%d at %s" % (run["id"], number, pr["headRefOid"][:7]))
+    return run["id"]
+
+
+def find_run(run_id):
+    runs = json.loads(cezar("GET", "/runs"))
+    m = [r for r in runs if r["id"].startswith(run_id)]
+    if len(m) != 1:
+        die(2, "no unique run for %s" % run_id)
+    return m[0]
+
+
+def steps_of(run):
+    s = run.get("steps") or []
+    if isinstance(s, str):  # some API versions return a repr string
+        import ast
+        s = ast.literal_eval(s)
+    return {x["id"]: x for x in s}
+
+
+def wait(run_id):
+    deadline = time.time() + TIMEOUT
+    while True:
+        run = find_run(run_id)
+        if run.get("status") not in ACTIVE:
+            return run
+        if time.time() > deadline:
+            die(4, "run %s still %s after %ds" % (run_id, run.get("status"), TIMEOUT))
+        time.sleep(POLL)
+
+
+def review_text(run_id):
+    """Last agent message that carries a verdict, from the run's SSE event history."""
+    raw = cezar("GET", "/runs/%s/events" % run_id, allow_timeout=True)
+    texts = []
+    for blk in raw.split("\n\n"):
+        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
+        try:
+            e = json.loads(data)
+        except ValueError:
+            continue
+        item = e.get("item") or {}
+        if e.get("type") == "item.completed" and item.get("kind") == "message":
+            texts.append(item.get("text") or "")
+    hits = [t for t in texts if "VERDICT:" in t]
+    return hits[-1] if hits else "(no review text in the run events)"
+
+
+def verdict_of(run):
+    """pass only when the run finished and the verdict check step passed."""
+    st = steps_of(run)
+    ok = (run.get("workflow") == WORKFLOW and run.get("status") == "done"
+          and st.get("verdict", {}).get("status") == "done")
+    return "pass" if ok else "fail"
+
+
+def head_of(run):
+    m = re.search(r"^Head: ([0-9a-f]{40})$", run.get("task") or "", re.M)
+    pr = re.search(r"^PR: #(\d+)$", run.get("task") or "", re.M)
+    return (m.group(1) if m else ""), (int(pr.group(1)) if pr else 0)
+
+
+def report(run_id, comment=True):
+    run = wait(run_id)
+    sha, number = head_of(run)
+    verdict = verdict_of(run)
+    text = review_text(run["id"])
+    cost = run.get("costUsd") or 0
+    body = ("**Recenzja Cezara: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
+            % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
+               MARKER.format(run=run["id"], sha=sha, verdict=verdict)))
+    if comment and number:
+        r = subprocess.run([GH, "pr", "comment", str(number), "--body-file", "-"],
+                           input=body, capture_output=True, text=True)
+        if r.returncode:
+            print("pr-review: gh pr comment failed: " + r.stderr.strip(), file=sys.stderr)
+    print(body)
+    print("\nverdict=%s run=%s sha=%s pr=%d" % (verdict, run["id"], sha, number))
+    return 0 if verdict == "pass" else 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", nargs="?", type=int)
+    ap.add_argument("--issue-file")
+    ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--result", metavar="RUN_ID")
+    ap.add_argument("--no-comment", action="store_true")
+    a = ap.parse_args()
+    if a.result:
+        sys.exit(report(a.result, not a.no_comment))
+    if not a.pr or not a.issue_file:
+        die(2, "need a PR number and --issue-file (or --result RUN_ID)")
+    run_id = start(a.pr, a.issue_file)
+    if a.no_wait:
+        return
+    sys.exit(report(run_id, not a.no_comment))
+
+
+if __name__ == "__main__":
+    main()

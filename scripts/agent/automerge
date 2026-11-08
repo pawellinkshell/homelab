@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""automerge: the agent merges a LOW-RISK PR itself (HOM-86).
+
+Every condition must hold, otherwise the script refuses and prints each reason:
+  - kill switch ~/.config/homelab/automerge-disabled does not exist
+  - PR is open, not a draft, its body has `Closes HOM-xx`
+  - GitHub Actions runs for the head SHA exist and all finished green
+  - a Cezar `pr-review` run for this PR and this head SHA finished with the
+    verdict step passed (checked in the Cezar API, not in PR comments)
+  - every changed file is low risk (see LOW-RISK below); a file removed or
+    renamed away is allowed only under docs/
+The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
+push after the check makes GitHub reject it.
+
+LOW-RISK: docs/**, README.md files, mkdocs.yml, scripts/** except
+scripts/agent/** and scripts/checks/**. OWNER-ONLY wins over LOW-RISK:
+deploy/**, .github/**, .ai/**, scripts/agent/**, scripts/checks/**,
+CLAUDE.md, Renovate config. This script lives in scripts/agent/, so a PR that
+widens the list always goes to the owner.
+
+Usage:
+    scripts/agent/automerge 87            # check, then merge
+    scripts/agent/automerge 87 --check    # check only
+Exit codes: 0 merged (or --check passed), 2 bad usage, 3 kill switch,
+4 refused (reasons printed), 5 merge failed.
+Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
+After a merge the agent comments on the Linear issue (Linear MCP).
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
+CEZAR = os.environ.get("AUTOMERGE_CEZAR", str(HOME / ".local/bin/cezar-api"))
+KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
+                                  HOME / ".config/homelab/automerge-disabled"))
+LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
+
+OWNER_ONLY_PREFIXES = ("deploy/", ".github/", ".ai/", "scripts/agent/", "scripts/checks/")
+OWNER_ONLY_FILES = {"CLAUDE.md", "renovate.json", "renovate.json5", ".renovaterc",
+                    ".renovaterc.json", ".gitmodules"}
+GREEN = {"success", "skipped", "neutral"}
+
+
+def is_low_risk(path):
+    if (path in OWNER_ONLY_FILES or path.startswith(OWNER_ONLY_PREFIXES)
+            or "/../" in "/" + path + "/" or path.startswith("/")):
+        return False
+    if path.startswith("docs/") or path == "mkdocs.yml":
+        return True
+    if path == "README.md" or path.endswith("/README.md"):
+        return True
+    return path.startswith("scripts/")
+
+
+def file_reasons(files):
+    """files: GitHub PR file entries (filename, status, previous_filename)."""
+    out = []
+    if not files:
+        out.append("PR changes no files")
+    for f in files:
+        name, status, prev = f["filename"], f.get("status"), f.get("previous_filename")
+        if not is_low_risk(name):
+            out.append("not low risk: %s" % name)
+        if status == "removed" and not name.startswith("docs/"):
+            out.append("removal outside docs/: %s" % name)
+        if prev:
+            if not is_low_risk(prev):
+                out.append("not low risk (renamed from): %s" % prev)
+            elif not prev.startswith("docs/"):
+                out.append("rename away from a path outside docs/: %s" % prev)
+    return out
+
+
+def pr_reasons(pr):
+    out = []
+    if pr.get("state") != "OPEN":
+        out.append("PR is %s, not OPEN" % pr.get("state"))
+    if pr.get("isDraft"):
+        out.append("PR is a draft")
+    if not re.search(r"\bCloses HOM-\d+\b", pr.get("body") or ""):
+        out.append("PR body has no `Closes HOM-xx`")
+    return out
+
+
+def ci_reasons(runs, sha):
+    mine = [r for r in runs if r.get("headSha") == sha]
+    if not mine:
+        return ["no GitHub Actions run for head %s" % sha[:7]]
+    out = []
+    for r in mine:
+        if r.get("status") != "completed":
+            out.append("CI %s still %s" % (r.get("name"), r.get("status")))
+        elif r.get("conclusion") not in GREEN:
+            out.append("CI %s is %s" % (r.get("name"), r.get("conclusion")))
+    return out
+
+
+def task_ids(task):
+    sha = re.search(r"^Head: ([0-9a-f]{40})$", task or "", re.M)
+    pr = re.search(r"^PR: #(\d+)$", task or "", re.M)
+    return (sha.group(1) if sha else None), (int(pr.group(1)) if pr else None)
+
+
+def steps_of(run):
+    s = run.get("steps") or []
+    if isinstance(s, str):
+        import ast
+        s = ast.literal_eval(s)
+    return {x["id"]: x for x in s}
+
+
+def review_reasons(runs, number, sha):
+    """Newest pr-review run for this PR and SHA decides; it must have passed."""
+    mine = [r for r in runs if r.get("workflow") == "pr-review"
+            and task_ids(r.get("task")) == (sha, number)]
+    if not mine:
+        return ["no Cezar pr-review run for PR #%d at %s" % (number, sha[:7])], None
+    run = max(mine, key=lambda r: r.get("createdAt") or "")
+    verdict = steps_of(run).get("verdict", {}).get("status")
+    if run.get("status") != "done" or verdict != "done":
+        return ["Cezar review %s did not pass (run %s, verdict step %s)"
+                % (run["id"][:8], run.get("status"), verdict)], run["id"]
+    return [], run["id"]
+
+
+def call(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def gh_json(*args):
+    r = call([GH, *args])
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()))
+    return json.loads(r.stdout)
+
+
+def gather(number):
+    pr = gh_json("pr", "view", str(number), "--json",
+                 "number,state,isDraft,body,headRefName,headRefOid")
+    files = gh_json("api", "--paginate", "--slurp",
+                    "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
+    files = [f for page in files for f in page]
+    runs = gh_json("run", "list", "--branch", pr["headRefName"], "--limit", "50",
+                   "--json", "databaseId,name,headSha,status,conclusion")
+    r = call([CEZAR, "GET", "/runs"])
+    if r.returncode:
+        raise RuntimeError("cezar-api GET /runs: " + r.stderr.strip())
+    return pr, files, runs, json.loads(r.stdout)
+
+
+def log(entry):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    entry["ts"] = dt.datetime.now().isoformat(timespec="seconds")
+    with LOG.open("a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", type=int)
+    ap.add_argument("--check", action="store_true", help="check only, do not merge")
+    a = ap.parse_args()
+    entry = {"pr": a.pr, "check": a.check}
+
+    if KILL_SWITCH.exists():
+        print("automerge: disabled (%s exists)" % KILL_SWITCH, file=sys.stderr)
+        log({**entry, "result": "disabled"})
+        sys.exit(3)
+    try:
+        pr, files, ci, cezar_runs = gather(a.pr)
+    except (RuntimeError, ValueError) as e:
+        print("automerge: %s" % e, file=sys.stderr)
+        log({**entry, "result": "error", "error": str(e)})
+        sys.exit(2)
+
+    sha = pr["headRefOid"]
+    rev, run_id = review_reasons(cezar_runs, a.pr, sha)
+    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files)
+    entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
+    if reasons:
+        print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
+        for x in reasons:
+            print("  - " + x)
+        log({**entry, "result": "refused", "reasons": reasons})
+        sys.exit(4)
+    if a.check:
+        print("automerge: PR #%d at %s is low risk and ready (review %s)" % (a.pr, sha[:7], run_id[:8]))
+        log({**entry, "result": "check-ok"})
+        return
+    r = call([GH, "pr", "merge", str(a.pr), "--squash", "--match-head-commit", sha])
+    if r.returncode:
+        print("automerge: gh pr merge failed: %s" % r.stderr.strip(), file=sys.stderr)
+        log({**entry, "result": "merge-failed", "error": r.stderr.strip()})
+        sys.exit(5)
+    issue = re.search(r"\bCloses (HOM-\d+)\b", pr["body"]).group(1)
+    print("automerge: merged PR #%d at %s (review %s). Now comment on %s in Linear."
+          % (a.pr, sha[:7], run_id[:8], issue))
+    log({**entry, "result": "merged", "issue": issue})
+
+
+if __name__ == "__main__":
+    main()
