@@ -15,7 +15,11 @@ import os, sys
 d = os.environ["FAKE_DIR"]
 a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
-elif a[:2] == ["pr", "comment"]: open(d + "/comment", "w").write(sys.stdin.read())
+elif a[:2] == ["pr", "comment"]:
+    open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
+elif a[0] == "api":
+    open(d + "/statuses", "a").write(" ".join(a[1:]) + "\n")
+    if os.environ.get("FAKE_STATUS_403"): print("HTTP 403", file=sys.stderr); sys.exit(1)
 else: sys.exit(9)
 """
 # Fake cezar-api: POST /runs records the body; GET /runs and /events answer from files.
@@ -85,6 +89,33 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "pr.json").write_text(json.dumps(pr))
         self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
         self.assertEqual(json.loads((self.tmp / "posted.json").read_text())["model"], "sonnet")
+
+    def statuses(self):
+        p = self.tmp / "statuses"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def test_commit_status_pending_then_result(self):
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = self.statuses()
+        self.assertEqual(len(st), 2, st)
+        self.assertIn("statuses/" + SHA, st[0])
+        self.assertIn("state=pending", st[0])
+        self.assertIn("context=Cezar review", st[0])
+        self.assertIn("state=success", st[1])
+        self.assertIn("target_url=https://github.com/o/r/pull/87#issuecomment-1", st[1])
+
+    def test_commit_status_failure_on_fail(self):
+        (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="failed", verdict="failed")))
+        self.run_pr("--result", "run1")
+        self.assertIn("state=failure", self.statuses()[-1])
+
+    def test_missing_status_permission_only_warns(self):
+        self.env["FAKE_STATUS_403"] = "1"
+        r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("commit status not set", r.stderr)
+        self.assertIn("Recenzja Cezara: PASS", (self.tmp / "comment").read_text())
 
     def test_failed_verdict_step_is_fail(self):
         (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="failed", verdict="failed")))

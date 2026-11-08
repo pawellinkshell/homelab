@@ -39,6 +39,23 @@ def die(code, msg):
     sys.exit(code)
 
 
+STATUS_CONTEXT = "Cezar review"
+
+
+def set_status(sha, state, description, url=None):
+    """HOM-101: show the review on the PR's checks list as a commit status on the head SHA.
+    Needs the token permission "Commit statuses: write"; without it only a warning."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+        return
+    args = [GH, "api", "-X", "POST", "repos/{owner}/{repo}/statuses/" + sha, "-f", "state=" + state,
+            "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + description[:140]]
+    if url:
+        args += ["-f", "target_url=" + url]
+    r = subprocess.run(args, capture_output=True, text=True)
+    if r.returncode:
+        print("pr-review: warning: commit status not set (%s)" % (r.stderr.strip()[:120]), file=sys.stderr)
+
+
 def gh_json(*args):
     r = subprocess.run([GH, *args], capture_output=True, text=True)
     if r.returncode:
@@ -90,6 +107,7 @@ def start(number, issue_file):
     if model:
         body["model"] = model  # the review step sets no model, so the run's model applies
     run = json.loads(cezar("POST", "/runs", body))
+    set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run["id"][:8])
     print("started run %s for PR #%d at %s (model %s)"
           % (run["id"], number, pr["headRefOid"][:7], model or "default"))
     return run["id"]
@@ -162,11 +180,17 @@ def report(run_id, comment=True):
     body = ("**Recenzja Cezara: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
             % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
                MARKER.format(run=run["id"], sha=sha, verdict=verdict)))
+    url = None
     if comment and number:
         r = subprocess.run([GH, "pr", "comment", str(number), "--body-file", "-"],
                            input=body, capture_output=True, text=True)
         if r.returncode:
             print("pr-review: gh pr comment failed: " + r.stderr.strip(), file=sys.stderr)
+        else:
+            url = (r.stdout.strip().splitlines() or [None])[-1]
+    set_status(sha, "success" if verdict == "pass" else "failure",
+               "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], cost),
+               url if url and url.startswith("https://") else None)
     print(body)
     print("\nverdict=%s run=%s sha=%s pr=%d" % (verdict, run["id"], sha, number))
     return 0 if verdict == "pass" else 1
