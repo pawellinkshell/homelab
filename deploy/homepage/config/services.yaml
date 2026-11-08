@@ -99,6 +99,11 @@
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
         description: CT 101 · tylko przez Tailscale
+    - Navidrome:
+        icon: navidrome.png
+        href: http://192.168.51.12:4533
+        description: Muzyka · poza domem https://music.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:4533
 
 - Sieć:
     - Router ASUS RT-AX89X:

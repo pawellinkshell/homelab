@@ -50,6 +50,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | `/opt/immich` | Immich v3 | [http://192.168.51.12:2283](http://192.168.51.12:2283), alias `http://immich.home:2283` | Biblioteka w `/mnt/crucial/immich` (bind mount z hosta) |
 | `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha, bez klucza API w konfiguracji |
 | `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
+| `/opt/navidrome` | Navidrome 0.64 + sidecar Tailscale `music` (serwer muzyki) | [http://192.168.51.12:4533](http://192.168.51.12:4533) · [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) | Muzyka tylko do odczytu z `/mnt/crucial/media/muzyka`; aplikacje Subsonic na iPhonie; opis: [`deploy/navidrome`](https://github.com/pawellinkshell/homelab/tree/main/deploy/navidrome) ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)) |
 | `/opt/homepage` | Homepage v2.7.0 (panel startowy) | [http://192.168.51.12:3000](http://192.168.51.12:3000) | Konfiguracja wersjonowana w `deploy/homepage/`; kafelki hostów (temp. CPU, dyski) i kopii zapasowych; sekrety tylko w `/opt/homepage/.env` |
 
 Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_default` — jeśli stos Immicha zmieni nazwę projektu, nazwa sieci też się zmieni.
