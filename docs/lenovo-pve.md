@@ -192,7 +192,7 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 | `wake-pbs-for-backup.service` / `wake-pbs-for-backup.timer` | Wywołanie skryptu wybudzania |
 | `/usr/local/sbin/immich-after-vzdump` (hook, `script:` w `/etc/vzdump.conf`) | Po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia backup Immicha |
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha i prune |
-| `immich-library-backup.service` | Usługa uruchamiana hookiem; `ExecStopPost` = `pbs-poweroff` (dawny timer 04:00 usuwany przy wdrożeniu HOM-92) |
+| `immich-library-backup.service` | Usługa uruchamiana hookiem; `ExecStopPost` = `pbs-poweroff` (dawny timer 04:00 usunięty 2026-11-08, HOM-92) |
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |

@@ -81,7 +81,7 @@ Lenovo L480 — PVE pve
 | `/usr/local/sbin/immich-after-vzdump` | Hook `vzdump` (`script:` w `/etc/vzdump.conf`): uruchamia backup Immicha |
 | `/usr/local/sbin/immich-pbs-backup` | Backup pxar i prune |
 | `/usr/local/sbin/pbs-poweroff` | `ExecStopPost` usługi Immicha: czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, także po błędzie backupu |
-| `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usuwany przy wdrożeniu [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
+| `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; usunięty 2026-11-08 ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)) |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
 | `/usr/local/sbin/wait-for-vzdump` (nakładka `immich-library-backup.service.d/vzdump-order.conf`) | Przed backupem Immicha czeka na koniec zadania `vzdump`, maks. 10 min |
 | Pliki powyżej (bez env, klucza i `vzdump-check`) | W repo: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup); `ssh pve-op deploy-diff nightly-backup` |
