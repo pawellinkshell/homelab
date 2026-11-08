@@ -1,0 +1,28 @@
+#!/bin/bash
+# Power off the ASUS (PVE + PBS, 192.168.51.14) after the night backup (HOM-92).
+# ExecStopPost of immich-library-backup.service: runs whatever the Immich backup result,
+# also when ExecStartPre (wait-for-vzdump) failed and the backup never started.
+# Waits up to 2 h for vzdump to finish; a running vzdump is never cut off, then the ASUS
+# stays on. Errors go to the journal at priority err ("<3>"); the unit runs this with "-"
+# so the vzdump-check ExecStopPost after it still runs. The key's forced command on the
+# ASUS does the power-off.
+set -eu
+
+echo "Wynik backupu Immicha: ${SERVICE_RESULT:-?} (${EXIT_CODE:-?} ${EXIT_STATUS:-?})."
+echo "Czekam na koniec zadań vzdump Lenovo przed wyłączeniem ASUS-a."
+if ! /usr/local/sbin/wait-for-vzdump 7200; then
+  echo "<3>BŁĄD: vzdump działa od ponad 2 godzin; ASUS pozostaje włączony." >&2
+  exit 1
+fi
+
+echo "Nie ma aktywnego vzdump. Wyłączam ASUS PVE 192.168.51.14."
+if ! /usr/bin/ssh \
+  -i /root/.ssh/pbs-poweroff-auto \
+  -o IdentitiesOnly=yes \
+  -o BatchMode=yes \
+  -o ConnectTimeout=10 \
+  -o StrictHostKeyChecking=accept-new \
+  root@192.168.51.14 </dev/null; then
+  echo "<3>BŁĄD: nie udało się wyłączyć ASUS-a przez SSH (host niedostępny?)." >&2
+  exit 1
+fi

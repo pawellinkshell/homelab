@@ -13,7 +13,8 @@ mutating_per_day = 20
 [deploy]
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
-components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check"]
+components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
+              "nightly-backup"]
 
 [targets.pve]
 kind = "host"

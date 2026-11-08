@@ -1,0 +1,20 @@
+{
+  "description": "Nightly backup on pve (HOM-92): wake the ASUS, vzdump hook, Immich library backup to PBS, ASUS power-off.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "wake-pbs-for-backup", "dest": "/usr/local/sbin/wake-pbs-for-backup", "mode": "0700"},
+    {"src": "wake-pbs-for-backup.service", "dest": "/etc/systemd/system/wake-pbs-for-backup.service", "mode": "0644"},
+    {"src": "wake-pbs-for-backup.timer", "dest": "/etc/systemd/system/wake-pbs-for-backup.timer", "mode": "0644",
+     "enable": ["wake-pbs-for-backup.timer"]},
+    {"src": "wake-pbs-for-backup-time.conf",
+     "dest": "/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf", "mode": "0644"},
+    {"src": "immich-after-vzdump", "dest": "/usr/local/sbin/immich-after-vzdump", "mode": "0700"},
+    {"src": "wait-for-vzdump", "dest": "/usr/local/sbin/wait-for-vzdump", "mode": "0700"},
+    {"src": "immich-pbs-backup", "dest": "/usr/local/sbin/immich-pbs-backup", "mode": "0700"},
+    {"src": "pbs-poweroff", "dest": "/usr/local/sbin/pbs-poweroff", "mode": "0700"},
+    {"src": "immich-library-backup.service",
+     "dest": "/etc/systemd/system/immich-library-backup.service", "mode": "0644"},
+    {"src": "immich-library-backup-vzdump-order.conf",
+     "dest": "/etc/systemd/system/immich-library-backup.service.d/vzdump-order.conf", "mode": "0644"}
+  ]
+}

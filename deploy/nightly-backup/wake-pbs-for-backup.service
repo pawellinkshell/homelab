@@ -1,0 +1,8 @@
+[Unit]
+Description=Wake ASUS PBS before scheduled backups
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wake-pbs-for-backup

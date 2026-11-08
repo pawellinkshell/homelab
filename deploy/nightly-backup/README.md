@@ -1,0 +1,83 @@
+# nightly-backup: nocny backup na Lenovo (`pve`)
+
+Skrypty i jednostki systemd, które co noc budzą ASUS-a, po `vzdump` robią backup biblioteki Immicha do PBS i na końcu wyłączają ASUS-a ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)). Do HOM-92 istniały tylko na hoście. Przebieg i stan: [spis automatyzacji](../../docs/automation-inventory.md#backup-immicha).
+
+Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdump-check/README.md) (własna nakładka `vzdump-check.conf` na tę samą usługę).
+
+## Przebieg
+
+```text
+01:55  wake-pbs-for-backup.timer --> WoL, czekaj na PBS :8007 (maks. 15 min)
+02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
+       hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
+         --> systemctl start --no-block immich-library-backup.service
+             ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
+             ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
+             ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
+             ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
+```
+
+## Co się dzieje z ASUS-em, gdy backup Immicha się nie uda
+
+Do HOM-92 wyłączenie ASUS-a było na końcu `immich-pbs-backup`. Każdy błąd (brak `/mnt/crucial`, błąd PBS, przekroczony czas `wait-for-vzdump`) kończył usługę przed wyłączeniem i ASUS zostawał włączony do rana.
+
+Teraz wyłącza go `pbs-poweroff` jako `ExecStopPost` usługi. systemd uruchamia go po każdym zakończeniu usługi: po sukcesie, po błędzie skryptu i po nieudanym `ExecStartPre`. Usługa nadal kończy się stanem `failed`, więc błąd backupu widać w dzienniku. Błąd samego `pbs-poweroff` trafia do dziennika z priorytetem `err`, ale nie zmienia wyniku usługi (prefiks `-`), żeby po nim zawsze uruchomił się `vzdump-check`. Ręczne `systemctl start immich-library-backup.service` też zawsze kończy się wyłączeniem ASUS-a. Pozostałe zmiany:
+
+- `WantsMountsFor=` zamiast `RequiresMountsFor=`: przy braku montowania usługa startuje, skrypt zgłasza czytelny błąd, a ASUS się wyłącza. Z `Requires…` usługa w ogóle by nie wystartowała i `ExecStopPost` by nie zadziałał.
+- Hook reaguje także na `job-abort` (przerwane zadanie `vzdump`), więc i wtedy jest próba backupu Immicha i wyłączenie ASUS-a.
+- `wait-for-vzdump` rozpoznaje zadanie z harmonogramu. Działa ono jako proces `task UPID:pve:…:vzdump::root@pam:`, a nie `/usr/bin/vzdump`. Stary wzorzec szukał tylko `/usr/bin/vzdump`, więc w nocy nie czekał wcale (2026-11-08: start Immicha 02:03:02, koniec zadania `vzdump` 02:03:09).
+- `TimeoutStopSec=2h15min`: domyślne 90 s przerwałoby czekanie `pbs-poweroff`.
+
+ASUS zostaje włączony tylko w jednym przypadku: `vzdump` trwa ponad 2 h po końcu backupu Immicha. Wtedy `pbs-poweroff` zapisuje błąd, bo wyłączenie PBS w trakcie zadania zepsułoby backup. Taki stan pokaże też `vzdump-check` o 06:00 („zadanie wciąż trwa”).
+
+Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook uruchamia usługę, backup Immicha i SSH zawodzą (ASUS jest wyłączony). Usługa ma stan `failed`, a `vzdump-check` zgłasza błąd.
+
+## Pliki
+
+| W repo | Na `pve` | Tryb |
+|---|---|---|
+| `wake-pbs-for-backup` | `/usr/local/sbin/wake-pbs-for-backup` | `0700` |
+| `wake-pbs-for-backup.service` | `/etc/systemd/system/wake-pbs-for-backup.service` | `0644` |
+| `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
+| `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:55) | `0644` |
+| `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
+| `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
+| `immich-pbs-backup` | `/usr/local/sbin/immich-pbs-backup` | `0700` |
+| `pbs-poweroff` | `/usr/local/sbin/pbs-poweroff` | `0700` |
+| `immich-library-backup.service` | `/etc/systemd/system/immich-library-backup.service` | `0644` |
+| `immich-library-backup-vzdump-order.conf` | `/etc/systemd/system/immich-library-backup.service.d/vzdump-order.conf` | `0644` |
+
+Tylko na hoście (nie w repo):
+
+- `/etc/proxmox-backup/immich-backup.env` (`PBS_REPOSITORY`, dane logowania PBS) i `/root/.ssh/pbs-poweroff-auto` (klucz z wymuszonym poleceniem `poweroff` na ASUS-ie). Sekrety; nigdy ich nie wyświetlaj.
+- `/etc/vzdump.conf`: jedyna aktywna linia `script: /usr/local/sbin/immich-after-vzdump`.
+- `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE; harmonogram i retencja poza zakresem, [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
+
+Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-op deploy` nie usuwa plików, więc przy wdrożeniu HOM-92 usuwa go agent z przełącznikiem `claude-gate` albo właściciel (poziom 3).
+
+## Wdrożenie
+
+Z CT 103, po merge'u do `main`, **poza oknem 01:55–04:47**:
+
+```bash
+ssh pve-op deploy-diff nightly-backup   # co się zmieni
+ssh pve-op deploy nightly-backup        # w trybie cienia: tylko plan; instaluje właściciel/agent z przełącznikiem
+ssh pve-op deploy-diff nightly-backup   # po instalacji: wszystkie pliki "same"
+```
+
+Usługi są jednorazowe, więc nic nie jest restartowane; timer `wake-pbs-for-backup` zostaje włączony. Komponent musi być na liście `[deploy]` w `/etc/pve-op/policy.toml` na hoście (polityka `pve-op` jest instalowana osobno, poziom 3).
+
+Sprawdzenie po pierwszej nocy:
+
+```bash
+ssh pve-op logs pve immich-library-backup.service --since 1d   # "Wynik backupu Immicha: success", "Wyłączam ASUS"
+ssh pve-op logs pve vzdump-check.service --since 1d
+```
+
+## Testy
+
+`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka, powiązanie `ExecStopPost`, składnia bash, brak sekretów.
+
+## Kopia i aktualizacje
+
+Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`.

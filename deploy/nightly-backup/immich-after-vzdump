@@ -1,0 +1,25 @@
+#!/bin/bash
+# vzdump hook (/etc/vzdump.conf: "script: /usr/local/sbin/immich-after-vzdump", HOM-92).
+# At the end of the vzdump job to pbs-wd12 start the Immich library backup. It also runs
+# when the job aborted: immich-library-backup.service powers the ASUS off at the end
+# (ExecStopPost=pbs-poweroff), so the ASUS does not stay on after a failed night.
+set -u
+
+phase="${1:-}"
+
+if [[ ( "$phase" == "job-end" || "$phase" == "job-abort" ) && "${STOREID:-}" == "pbs-wd12" ]]; then
+  if [[ "${HOOK_DRY_RUN:-0}" == "1" ]]; then
+    echo "TEST OK: $phase dla pbs-wd12 uruchomiłby immich-library-backup.service"
+    exit 0
+  fi
+
+  /usr/bin/logger -t immich-vzdump-hook \
+    "Zadanie vzdump dla pbs-wd12 zakończone ($phase); uruchamiam backup Immicha."
+
+  if ! /usr/bin/systemctl start --no-block immich-library-backup.service; then
+    /usr/bin/logger -p daemon.err -t immich-vzdump-hook \
+      "Nie udało się uruchomić immich-library-backup.service."
+  fi
+fi
+
+exit 0

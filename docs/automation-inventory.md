@@ -9,8 +9,9 @@
 |---|---|
 | Wybudzić host kopii | Lenovo `pve` (`192.168.51.10`): `/usr/local/sbin/wake-pbs-for-backup` |
 | Sprawdzić, kiedy ma się wybudzić ASUS | Lenovo: `wake-pbs-for-backup.timer` |
-| Uruchomić backup Immicha | Lenovo: hook `vzdump` uruchamia `immich-library-backup.service`; ręcznie: `systemctl start immich-library-backup.service` |
+| Uruchomić backup Immicha | Lenovo: hook `vzdump` uruchamia `immich-library-backup.service`; ręcznie: `systemctl start immich-library-backup.service` (na końcu zawsze wyłącza ASUS-a) |
 | Sprawdzić wynik nocnego `vzdump` | Lenovo: `vzdump-check.service` (06:00) i koniec dziennika `immich-library-backup.service`; `ssh pve-op logs pve vzdump-check.service --since 1d` |
+| Zobaczyć pliki nocnego backupu (skrypty, usługi, hook) | Repo: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup); zgodność z hostem: `ssh pve-op deploy-diff nightly-backup` |
 | Sprawdzić połączenie do PBS | Lenovo: `/etc/proxmox-backup/immich-backup.env` — **nie wyświetlać**, zawiera dane wrażliwe |
 | Ustawić WoL po starcie ASUS-a | ASUS `pbs` (`192.168.51.14`): `/etc/systemd/system/wol-nic0.service` |
 | Zobaczyć cel wszystkich kopii | ASUS PBS: datastore `wd12`, `/mnt/datastore/wd12` |
@@ -33,8 +34,9 @@ sequenceDiagram
     L->>D: 02:00 — vzdump wszystkich VM/CT (all=1)
     L->>L: Po job-end `vzdump` hook uruchamia usługę Immicha
     L->>D: pxar biblioteki Immich
-    L->>L: Prune keep-last=7, czeka na zakończenie vzdump
-    L->>A: Ograniczone SSH: poweroff po sukcesie
+    L->>L: Prune keep-last=7
+    L->>L: pbs-poweroff (ExecStopPost): czeka na zakończenie vzdump
+    L->>A: Ograniczone SSH: poweroff, także po błędzie backupu Immicha
 ```
 
 ### Kolejność przebiegu i warunki zakończenia
@@ -46,18 +48,23 @@ flowchart TD
     C -- nie --> D[Powtarzaj WoL i sprawdzanie, maks. 15 minut]
     D --> C
     C -- tak --> E[02:00: vzdump wszystkich VM/CT do PBS wd12]
-    E --> F[Po job-end hook uruchamia usługę Immich]
-    F --> F1[Sprawdź montowanie i niepuste źródło]
+    E --> F[Po job-end albo job-abort hook uruchamia usługę Immich]
+    F --> F0{wait-for-vzdump: zadanie vzdump skończone w 10 min?}
+    F0 -- nie --> X[Backup Immicha pominięty, usługa failed]
+    F0 -- tak --> F1[Sprawdź montowanie i niepuste źródło]
     F1 --> G{Źródło poprawne?}
-    G -- nie --> H[Usługa kończy się błędem, automatyczne SSH poweroff nie następuje]
+    G -- nie --> H[Usługa kończy się błędem]
     G -- tak --> I[proxmox-backup-client wysyła pxar do host/immich-library-auto]
     I --> J{Backup zakończony?}
     J -- nie --> H
     J -- tak --> K[Prune grupy Immich: keep-last=7]
     K --> L{Prune zakończony?}
     L -- nie --> H
-    L -- tak --> M[Czekaj na brak aktywnych procesów vzdump, limit 2 godziny]
-    M --> N{Proces vzdump zniknął w limicie?}
+    L -- tak --> M[pbs-poweroff]
+    H --> M
+    X --> M
+    M --> M1[Czekaj na koniec zadań vzdump, limit 2 godziny]
+    M1 --> N{vzdump skończony w limicie?}
     N -- nie --> O[Usługa zgłasza błąd, ASUS pozostaje włączony]
     N -- tak --> P[Ograniczone SSH z Lenovo zleca ASUS-owi poweroff]
 ```
@@ -73,18 +80,20 @@ flowchart TD
   +--> backup CT 101 nie zawiera bind mountu Crucial
   |
   v
-po job-end  Hook uruchamia Immich: sprawdź /mnt/crucial/immich --> pxar do wd12
+po job-end / job-abort  Hook uruchamia Immich
   |
+  +--> czekaj na koniec zadania vzdump (maks. 10 min; po limicie backup Immicha pominięty)
+  +--> sprawdź /mnt/crucial/immich --> pxar do wd12
   +--> prune host/immich-library-auto, keep-last=7
   |
-  +--> czekaj na koniec vzdump (maks. 2 h)
+  v
+zawsze (ExecStopPost)  pbs-poweroff: czekaj na koniec vzdump (maks. 2 h) --> SSH poweroff ASUS-a
   |
-  +--> po sukcesie backupu/prune i braku aktywnego vzdump: SSH poweroff ASUS-a
-  |
-  +--> jeśli krok zawiedzie lub minie limit: błąd; automatyczne wyłączenie nie następuje
+  +--> błąd backupu Immicha nie blokuje wyłączenia; usługa i tak kończy się jako failed
+  +--> jeśli vzdump trwa dłużej niż 2 h: błąd, ASUS zostaje włączony (nie przerywamy backupu)
 ```
 
-Timer WoL uruchamia się o `01:55` (potwierdzone 2026-11-06: `systemctl list-timers` — ostatnio 2026-11-06 01:55:20, następnie 2026-11-07 01:55:00; [HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22)). Do 2026-11-05 był ustawiony na `01:45`. Skrypt Immicha sprawdza, czy proces `vzdump` nadal działa, ale **nie potwierdza wyniku wcześniejszego zadania `vzdump`**. Sukces tych kopii trzeba sprawdzać osobno w historii zadań PVE. Diagram opisuje kolejność usług, a nie gwarancję sukcesu.
+Timer WoL uruchamia się o `01:55` (potwierdzone 2026-11-06: `systemctl list-timers` — ostatnio 2026-11-06 01:55:20, następnie 2026-11-07 01:55:00; [HOM-22](https://linear.app/pawel-linkshell-homelab/issue/HOM-22)). Do 2026-11-05 był ustawiony na `01:45`. Skrypty czekają na koniec zadania `vzdump`, ale **nie potwierdzają jego wyniku**. Wynik sprawdza osobno `vzdump-check` (06:00). Diagram opisuje kolejność usług, a nie gwarancję sukcesu.
 
 ## Automatyzacje na Lenovo PVE `pve` — `192.168.51.10`
 
@@ -109,13 +118,16 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 | Element | Rola | Ostatni znany stan |
 |---|---|---|
 | Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-last=7`; uruchomienie 2026-11-06 zakończyło się `OK` około 02:01 dla 100, 101 i 102 |
-| `immich-library-backup.timer` | Dawny harmonogram backupu biblioteki Immicha | Wyłączony; hook uruchamia usługę po `job-end` `vzdump` dla `pbs-wd12` |
-| `immich-library-backup.service` | Usługa systemd uruchamiająca skrypt Immicha | Używa env file i skryptu poniżej |
+| Pliki w repo | Skrypty, usługi, timer i hook poniżej (oprócz `vzdump-check`) są w [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup) i instaluje je `pve-op deploy nightly-backup` ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)) | Na hoście od 2026-11-04/06; w repo od [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
+| `/etc/vzdump.conf` → `script: /usr/local/sbin/immich-after-vzdump` | Hook `vzdump`: po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia `immich-library-backup.service` (`--no-block`). `job-abort` od [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92): po przerwanym zadaniu też jest backup Immicha i wyłączenie ASUS-a. Samego `vzdump.conf` nie ma w repo (jedna linia) | Działa: wpisy `immich-vzdump-hook` 2026-11-07 i 11-08 o ok. 02:03 |
+| `immich-library-backup.timer` | Dawny harmonogram backupu biblioteki Immicha (04:00) | Wyłączony i nieużywany; usuwany z hosta przy wdrożeniu [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
+| `immich-library-backup.service` | Usługa systemd uruchamiająca skrypt Immicha; `ExecStopPost=/usr/local/sbin/pbs-poweroff` wyłącza ASUS-a w każdym przypadku; `WantsMountsFor` (nie `Requires…`), żeby brak `/mnt/crucial` też kończył się wyłączeniem; `TimeoutStopSec=2h15min` | Używa env file i skryptu poniżej |
 | CT 104 `cezar-npm-update.timer` | Codzienna aktualizacja narzędzi npm Cezara (cezar-run, Claude Code) i restart `cezar` przy zmianie | Włączony 2026-11-07; ok. 05:45; pierwszy przebieg „Bez zmian” |
 | CT 104 `cezar-repo-sync.timer` | Co 5 min `git pull` `main` w klonie `dev` i restart `cezar` po zmianie `.ai/cezar/`, gdy nie trwa przebieg (HOM-80) | Włączony 2026-11-07 |
-| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`, czeka na `vzdump` (do 2 h), a następnie zleca wyłączenie ASUS-a | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
+| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`. Do [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) sam czekał na `vzdump` i wyłączał ASUS-a, przez co przy każdym błędzie ASUS zostawał włączony | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
 | `vzdump-check.timer` / `/usr/local/sbin/vzdump-check` | Odczyt wyniku ostatniego zadania `vzdump` z historii PVE (`pvesh`); błąd, ostrzeżenia, brak zadania z ostatnich 26 h albo trwające zadanie = wpis `err` w dzienniku i usługa `failed`. Działa o 06:00 oraz po backupie Immicha (nakładka `ExecStopPost`, tylko dziennik). Niczego nie zmienia, nie wpływa na wyłączenie ASUS-a ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/vzdump-check)) | Zainstalowany 2026-11-08; ręczny przebieg: `vzdump OK: zadanie z 2026-11-08 02:00, trwało 3 min 5 s` |
-| `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | `ExecStartPre`: przed backupem Immicha czeka, aż zniknie proces `/usr/bin/vzdump` (co 2 s, maks. 10 min; po tym czasie błąd i backup Immicha się nie uruchamia). Pliki spoza repo | Od 2026-11-06; odczytane 2026-11-08 |
+| `/usr/local/sbin/pbs-poweroff` | `ExecStopPost` usługi Immicha: czeka na koniec zadań `vzdump` (`wait-for-vzdump 7200`, maks. 2 h), potem ograniczone SSH wyłącza ASUS-a. Działa po sukcesie, po błędzie backupu i gdy backup się nie uruchomił. Trwający `vzdump` nie jest przerywany: po 2 h błąd, ASUS zostaje włączony. Błędy idą do dziennika z priorytetem `err`; w usłudze z prefiksem `-`, żeby po nim zawsze działał `vzdump-check` ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)) | Od [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
+| `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | `ExecStartPre`: przed backupem Immicha czeka na koniec zadania `vzdump` (co 2 s, maks. 10 min; po limicie backup Immicha jest pomijany, a `pbs-poweroff` i tak wyłącza ASUS-a). Rozpoznaje zadanie z harmonogramu (proces `task UPID:…:vzdump:…`) i ręczne `vzdump`. Do [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) szukał tylko `/usr/bin/vzdump`, więc zadania z harmonogramu nie widział i nie czekał | Od 2026-11-06; poprawiony w [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
 | `/etc/proxmox-backup/immich-backup.env` | Repozytorium i uwierzytelnianie PBS | Plik wrażliwy — **nigdy nie wklejać jego zawartości do dokumentacji ani czatu** |
 | `/root/.ssh/pbs-poweroff-auto` | Klucz klienta Lenovo do ograniczonego wyłączenia ASUS-a | Klucz prywatny — nie wyświetlać, nie kopiować ani nie commitować |
 
@@ -156,7 +168,8 @@ Uruchamiaj te polecenia na **Lenovo PVE `pve` (`192.168.51.10`)**, o ile opis ni
 
 | Co sprawdzić | Polecenie |
 |---|---|
-| Timery WoL i Immicha | `systemctl list-timers wake-pbs-for-backup.timer immich-library-backup.timer` |
+| Timery WoL i wyniku `vzdump` | `systemctl list-timers wake-pbs-for-backup.timer vzdump-check.timer` |
+| Zgodność plików z repo (CT 103) | `ssh pve-op deploy-diff nightly-backup` (wynik `same`) |
 | Stan usług | `systemctl status wake-pbs-for-backup.service immich-library-backup.service --no-pager -l` |
 | Logi z nocy | `journalctl -u wake-pbs-for-backup.service -u immich-library-backup.service -u vzdump-check.service --since today --no-pager` |
 | Dostępność PBS z Lenovo | `timeout 2 bash -c 'echo > /dev/tcp/192.168.51.14/8007'` |
