@@ -61,5 +61,6 @@ nav:
       - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
       - "Jev: pomiar": jev.md
+      - "pve-op: operacje root dla agentów": pve-op.md
   - Plany i otwarte wątki: plans.md
 
