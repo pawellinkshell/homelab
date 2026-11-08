@@ -18,6 +18,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hook `PreToolUse` z bramką Jev (HOM-74); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
+| `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 
 **Aktualizacja plików po merge'u:** `ssh pve-op deploy cezar` (z CT 103 albo CT 104) instaluje pliki z tabeli według [`manifest.json`](manifest.json), z wyjątkiem `cezar-api` (CT 103) i plików bramki Jev (instaluje je `cezar-repo-sync`). `cezar` restartuje tylko bez aktywnego przebiegu. Opis: [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
 
@@ -94,6 +95,7 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | `workflows/homelab-pr.yaml` | zmiana zgodna z `CLAUDE.md` → `run_checks.py` (przy błędzie do 2 poprawek) → recenzja wobec kryteriów akceptacji (przy FAIL do 2 poprawek) → draft PR z widoku zadania |
 | `workflows/pve-diagnoza.yaml` | pytanie o stan Proxmoxa → odpowiedź z `pve-diag` → recenzja dowodów (przy FAIL do 2 poprawek), bez zmian w repo (HOM-54) |
 | `workflows/pr-review.yaml` | recenzja otwartego PR na jego head SHA → macierz PASS/FAIL (kryteria, `CLAUDE.md`, poprawność, bezpieczeństwo, testy), bez zmian w repo; uruchamia `scripts/agent/pr-review` z CT 103, wynik czyta `scripts/agent/automerge` (HOM-86, [opis](../../docs/pr-review.md)) |
+| `workflows/host-op.yaml` | operacja root na `pve`: plan JSON → sprawdzenie planu (`hostop.py`, Jev w trybie cienia) → recenzja przypięta do skrótu planu → wykonanie przez `ssh pve-op` (krok-polecenie) → weryfikacja `pve-diag` i raport (HOM-82, [opis](../../docs/pve-op.md#workflow-cezara-host-op)) |
 
 Prompty workflow są po angielsku, bo to treść dla agentów: mniej tokenów ([HOM-76](https://linear.app/pawel-linkshell-homelab/issue/HOM-76), zasada w `CLAUDE.md`). Odpowiedź `pve-diagnoza` też jest po angielsku; agent w CT 103 streszcza ją właścicielowi po polsku.
 
@@ -210,7 +212,7 @@ Każde wywołanie narzędzia przez agenta Claude w CT 104 (Bash, Read, Edit, Wri
 
 - Hook jest w **ustawieniach zarządzanych** `/etc/claude-code/managed-settings.json` (root). Agent (`dev`) nie może go zmienić ani wyłączyć swoimi ustawieniami, a twarde reguły blokują też każdy dostęp do `.claude/` i `/etc/claude-code`.
 - Kod bramki leży w `/usr/local/lib/jev-gate/` (root) i uruchamia się przez `python3 -I`, więc `PYTHONPATH` ani pliki w worktree go nie podmienią.
-- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py` i `claude-managed-settings.json` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
+- Aktualizacje: `cezar-repo-sync` co 5 min instaluje `scripts/jev/gate.py`, `scripts/jev/jev.py`, `claude-managed-settings.json` i `.ai/cezar/host-op/hostop.py` z `origin/main`. Bierze je z obiektu git, nie z katalogu roboczego, więc lokalna zmiana agenta w klonie `dev` nie trafia do hooka. Nowa wersja działa od następnego przebiegu (Claude Code czyta ustawienia przy starcie).
 - Klucz Jev: `~dev/.config/homelab/openrouter-jev` (`jev-ct104-agenci`, [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77)). Bez klucza każde polecenie spoza listy dozwolonych zostaje zablokowane.
 - Log decyzji: `~dev/.local/state/jev-gate/decisions.jsonl`.
 

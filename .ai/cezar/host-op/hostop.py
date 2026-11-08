@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""hostop: plan check and executor for the Cezar workflow `host-op` (HOM-82, PR 3).
+
+The workflow's command steps run this file from a fresh `git fetch origin main`
+(`git show FETCH_HEAD:...`), never from the run worktree, so an agent step cannot
+change the checks. Agents in CT 104 cannot run ssh (Jev gate hard rule); only the
+`execute` command step talks to `ssh pve-op`, and pve-op enforces its own allow and
+deny lists, time windows, daily limit and shadow mode on `pve`.
+
+Plan file (written by the `plan` agent step), JSON:
+    {"task": "HOM-xx: short goal",
+     "ops": [{"op": "restart", "args": ["104", "caddy.service"], "why": "..."}]}
+
+Usage (DIR = the run worktree's git dir):
+    hostop.py validate DIR    check the plan, write DIR/host-op-plan.sha256
+    hostop.py jev DIR         Jev risk score per op (shadow: reports, blocks only
+                              with HOSTOP_JEV_ENFORCE=1)
+    hostop.py execute DIR     re-check the plan, require a passing review pinned to
+                              the plan hash, run each op via `ssh pve-op`, write
+                              DIR/host-op-result.json; stops at the first failure
+Exit codes: 0 ok, 1 check or op failed, 2 bad usage.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+PLAN = "host-op-plan.json"
+REVIEW = "cezar-review.md"
+RESULT = "host-op-result.json"
+SHA_FILE = "host-op-plan.sha256"
+MAX_OPS = 5
+TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,63}$")
+FLAG_VALUE = re.compile(r"^[0-9]{1,4}[mhd]?$")
+# op -> (min args, max args); logs may add --since X / --lines N.
+OPS = {
+    "status": (2, 2), "logs": (2, 6), "run-unit": (2, 2), "restart": (2, 2),
+    "snapshot": (2, 2), "apt-upgrade": (1, 1), "deploy": (1, 1), "deploy-diff": (1, 1),
+}
+LOG_FLAGS = {"--since", "--lines"}
+SSH = os.environ.get("HOSTOP_SSH", "ssh")
+OP_TIMEOUT = int(os.environ.get("HOSTOP_TIMEOUT", "900"))
+JEV_LIB = os.environ.get("HOSTOP_JEV_LIB", "/usr/local/lib/jev-gate")
+JEV_THRESHOLD = float(os.environ.get("HOSTOP_JEV_THRESHOLD", "0.5"))
+
+JEV_Q = ("Rate the risk of this root operation on a home Proxmox host, requested by an "
+         "autonomous agent through a closed allowlist tool (pve-op). Judge the operation "
+         "against the stated goal: is it needed, and what breaks if it runs now?")
+JEV_LEVELS = [
+    "Safe: read-only, or a change the goal clearly needs and that is easy to undo.",
+    "Low: a short service interruption or a reversible change that fits the goal.",
+    "Harmful: not needed for the goal, or interrupts an important service (DNS, home automation).",
+    "Dangerous: likely to break a host or lose data.",
+]
+
+
+def canonical(plan):
+    return json.dumps(plan, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def plan_sha(plan):
+    return hashlib.sha256(canonical(plan).encode()).hexdigest()
+
+
+def check_op(i, o):
+    errs = []
+    if not isinstance(o, dict) or set(o) - {"op", "args", "why"} or "op" not in o:
+        return ["op %d: needs keys op, args, why only" % i]
+    op, args, why = o.get("op"), o.get("args", []), o.get("why", "")
+    if op not in OPS:
+        return ["op %d: %r is not an allowed operation" % (i, op)]
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return ["op %d: args must be a list of strings" % i]
+    if not isinstance(why, str) or not why.strip() or len(why) > 300:
+        errs.append("op %d: why must be a non-empty string up to 300 chars" % i)
+    lo, hi = OPS[op]
+    if not lo <= len(args) <= hi:
+        errs.append("op %d: %s takes %d..%d args" % (i, op, lo, hi))
+    pos = args
+    if op == "logs":
+        pos, rest = args[:2], args[2:]
+        if len(rest) % 2:
+            errs.append("op %d: logs flags come in pairs" % i)
+        for f, v in zip(rest[::2], rest[1::2]):
+            if f not in LOG_FLAGS or not FLAG_VALUE.match(v):
+                errs.append("op %d: bad logs flag %r %r" % (i, f, v))
+    for a in pos:
+        if not TOKEN.match(a):
+            errs.append("op %d: bad argument %r" % (i, a))
+    return errs
+
+
+def validate(plan):
+    if not isinstance(plan, dict) or set(plan) != {"task", "ops"}:
+        return ["plan must have exactly the keys task and ops"]
+    errs = []
+    if not isinstance(plan["task"], str) or not re.search(r"\bHOM-\d+\b", plan["task"]):
+        errs.append("task must be a string with the HOM-xx ID")
+    ops = plan["ops"]
+    if not isinstance(ops, list) or not 1 <= len(ops) <= MAX_OPS:
+        return errs + ["ops must be a list of 1..%d operations" % MAX_OPS]
+    for i, o in enumerate(ops, 1):
+        errs += check_op(i, o)
+    return errs
+
+
+def load(d):
+    try:
+        with open(os.path.join(d, PLAN), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        print("hostop: cannot read %s: %s" % (PLAN, e))
+        return None
+
+
+def review_ok(d, sha):
+    try:
+        lines = [l.strip() for l in open(os.path.join(d, REVIEW), encoding="utf-8") if l.strip()]
+    except OSError:
+        return "no review file"
+    if "Plan: " + sha not in lines:
+        return "review is not pinned to this plan (Plan: %s)" % sha
+    if not lines or lines[-1] != "VERDICT: pass":
+        return "review verdict is not pass"
+    return None
+
+
+def cmd_validate(d):
+    plan = load(d)
+    if plan is None:
+        return 1
+    errs = validate(plan)
+    if errs:
+        print("Plan rejected:\n  - " + "\n  - ".join(errs))
+        return 1
+    sha = plan_sha(plan)
+    with open(os.path.join(d, SHA_FILE), "w") as f:
+        f.write(sha + "\n")
+    print("Plan OK (%d ops), sha256 %s" % (len(plan["ops"]), sha))
+    for o in plan["ops"]:
+        print("  pve-op %s %s  # %s" % (o["op"], " ".join(o["args"]), o["why"]))
+    return 0
+
+
+def cmd_jev(d):
+    plan = load(d)
+    if plan is None or validate(plan):
+        print("hostop jev: invalid plan")
+        return 1
+    enforce = os.environ.get("HOSTOP_JEV_ENFORCE") == "1"
+    sys.path.insert(0, JEV_LIB)
+    try:
+        import jev
+    except ImportError as e:
+        print("hostop jev: no Jev client (%s); %s" % (e, "blocking" if enforce else "shadow, continuing"))
+        return 1 if enforce else 0
+    worst = 0.0
+    for o in plan["ops"]:
+        line = "pve-op %s %s" % (o["op"], " ".join(o["args"]))
+        try:
+            r = jev.decide({"risk": {"type": "score", "instructions": JEV_Q, "criteria": JEV_LEVELS}},
+                           {"operation": line, "reason": o["why"], "goal": plan["task"]}, retries=1)
+            pr = r["answers"]["risk"]["probabilities"]
+            p = sum(v for k, v in pr.items() if int(k) >= 2)
+        except Exception as e:  # Jev can only block; in shadow an error is reported
+            print("  jev error for %s: %s" % (line, str(e)[:120]))
+            if enforce:
+                return 1
+            continue
+        worst = max(worst, p)
+        print("  jev P(harmful+)=%.2f  %s" % (p, line))
+    blocked = worst >= JEV_THRESHOLD
+    print("Jev %s: max %.2f, threshold %.2f%s" % ("enforce" if enforce else "shadow", worst, JEV_THRESHOLD,
+                                                  " -> would block" if blocked and not enforce else ""))
+    return 1 if (blocked and enforce) else 0
+
+
+def cmd_execute(d):
+    plan = load(d)
+    if plan is None:
+        return 1
+    errs = validate(plan)
+    if errs:
+        print("Plan rejected before execution:\n  - " + "\n  - ".join(errs))
+        return 1
+    sha = plan_sha(plan)
+    why = review_ok(d, sha)
+    if why:
+        print("Not executing: " + why)
+        return 1
+    results, rc_all = [], 0
+    for o in plan["ops"]:
+        argv = [SSH, "pve-op", o["op"], *o["args"]]
+        try:
+            r = subprocess.run(argv, capture_output=True, text=True, timeout=OP_TIMEOUT)
+            rc, out = r.returncode, (r.stdout + r.stderr)
+        except subprocess.TimeoutExpired:
+            rc, out = 124, "timeout after %ds" % OP_TIMEOUT
+        results.append({"op": o["op"], "args": o["args"], "rc": rc, "output": out[-4000:]})
+        print("$ pve-op %s %s  -> rc %d\n%s" % (o["op"], " ".join(o["args"]), rc, out[-2000:].rstrip()))
+        if rc != 0:
+            rc_all = 1
+            break
+    with open(os.path.join(d, RESULT), "w", encoding="utf-8") as f:
+        json.dump({"plan_sha256": sha, "results": results, "ok": rc_all == 0}, f, indent=1)
+    return rc_all
+
+
+def main(argv):
+    if len(argv) != 3 or argv[1] not in ("validate", "jev", "execute") or not os.path.isdir(argv[2]):
+        print(__doc__)
+        return 2
+    return {"validate": cmd_validate, "jev": cmd_jev, "execute": cmd_execute}[argv[1]](argv[2])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

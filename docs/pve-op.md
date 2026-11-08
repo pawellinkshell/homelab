@@ -120,6 +120,18 @@ pve-op deploy-diff update-report        # pierwsze pobranie; oczekiwane "same" a
 
 Wyłączenie samego `deploy`: usuń komponenty z `[deploy]` w polityce (PR) albo klucz wdrożeniowy w GitHubie.
 
+## Workflow Cezara `host-op`
+
+Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca Cezarowi workflow `host-op` ([`.ai/cezar/workflows/host-op.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/workflows/host-op.yaml)). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
+
+1. **Plan** (agent): JSON z operacjami `pve-op` (najwyżej 5), przy każdej uzasadnienie. Agent czyta stan przez `pve-diag`. Nie ma `ssh`, bo blokuje go bramka Jev. Czego nie da się zrobić przez `pve-op`, zostawia Tobie (poziom 3).
+2. **Sprawdzenie planu** (polecenie): `hostop.py validate` sprawdza format, listę operacji, liczbę i składnię argumentów (bez `;`, `$(…)`, `/`, opcji zaczynających się od `-`). Potem `hostop.py jev` ocenia ryzyko każdej operacji wobec celu. Jev na razie działa **w trybie cienia**: wynik trafia do przebiegu, ale nie blokuje, dopóki nie zmierzymy go na prawdziwych planach.
+3. **Recenzja** (osobny agent): macierz PASS/FAIL. Czy każda operacja jest potrzebna, czy cele są właściwe, czy plan omija okna i listę zakazanych, czy przed ryzykowną zmianą jest snapshot. Werdykt jest przypięty do skrótu SHA-256 planu.
+4. **Wykonanie** (polecenie): `hostop.py execute` sprawdza plan jeszcze raz i wymaga recenzji PASS dla tego samego skrótu. Plan zmieniony po recenzji nie zostanie wykonany. Potem wywołuje `ssh pve-op <op> <arg…>` po kolei i zatrzymuje się na pierwszym błędzie.
+5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło.
+
+`hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `cezar-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/cezar/host-op/test_hostop.py`.
+
 ## Testy
 
 `python3 deploy/pve-op/test_pve_op.py` (uruchamia go też `run_checks.py` przy zmianie `deploy/pve-op/`): ok. 80 ataków (składnia powłoki, obfuskacja, wstrzykiwanie opcji, `..`, zakazane cele i usługi, pora dnia), 30 000 losowych żądań sprawdzanych w trzech porach dnia (każde przepuszczone polecenie musi mieścić się w polityce) oraz tryby, wyłącznik, limit dzienny, blokada i warunki wstępne. Dla `deploy`: ok. 60 złośliwych manifestów (ścieżki, uprawnienia, usługi, cele, nieznane klucze) i przebiegi na prawdziwym repo git w katalogu tymczasowym (instalacja, brak zmian, kopia, link symboliczny w repo i na hoście, gałąź inna niż `main`, warunek `cezar-idle`, błąd restartu). Manifesty w repo sprawdza `scripts/checks/check_manifests.py`. Wynik przy tym PR: 0 przepuszczonych ataków.

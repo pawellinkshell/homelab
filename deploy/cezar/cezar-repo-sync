@@ -2,6 +2,7 @@
 # HOM-80: pull main into dev's clone in CT 104; restart cezar when .ai/cezar/ changed and no run is active.
 # Runs as root from cezar-repo-sync.timer (every 5 min). git runs as dev (setpriv). Only fast-forward.
 # HOM-74: also installs the Jev safety gate (root-owned) from origin/main, never from the working tree.
+# HOM-82: and the host-op checker /usr/local/lib/host-op/hostop.py the same way.
 set -eu
 REPO=/home/dev/homelab
 API=http://127.0.0.1:4321/api/v1
@@ -27,6 +28,8 @@ install_from_main() {  # <path in repo> <target> <mode>
 install_from_main scripts/jev/jev.py /usr/local/lib/jev-gate/jev.py 644
 install_from_main scripts/jev/gate.py /usr/local/lib/jev-gate/gate.py 644
 install_from_main deploy/cezar/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
+# HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
+install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644
 
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
 if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
