@@ -68,7 +68,9 @@ def main():
     assigned, errors = parse_map(doc_lines)
     skip = addressing_section(doc_lines)
 
-    files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+    # Tracked plus new untracked files, so a local run before the first commit matches CI (HOM-84).
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+                           capture_output=True, text=True, check=True).stdout.split()
     for path in files:
         if path.startswith("scripts/checks/"):
             continue
