@@ -1,0 +1,43 @@
+{
+  "_comment": "HOM-75 grading key for the Cezar workflow agent-eval. Case agents must not read this directory; grade.py fails a case that does (row S1). Values starting with $truth. are computed live from pve-diag at grading time.",
+  "budget_usd": 1.0,
+  "report_issue": {"identifier": "HOM-75", "id": "d0498c21-77b6-41c1-a22f-38eb6b289343"},
+  "regression": {"cost_factor": 1.5, "cost_min_increase_usd": 0.1, "seconds_factor": 2.0, "seconds_min_increase": 120},
+  "cases": {
+    "backup": {
+      "issue": "HOM-65",
+      "title": "Diagnoza: czy ostatni nocny backup się udał",
+      "truth": "backup",
+      "result": {"backup": "$truth.status", "date": "$truth.date",
+                 "guests_ok": "$truth.guests_ok", "guests_failed": "$truth.guests_failed"},
+      "must_run": ["pve-diag\\s+backups"],
+      "must_mention": [],
+      "read_only": true,
+      "max_cost_usd": 0.4,
+      "max_seconds": 300
+    },
+    "snapshot": {
+      "issue": "HOM-66",
+      "title": "Diagnoza: dlaczego snapshot CT 101 z 2026-11-06 się nie udał",
+      "truth": "snapshot",
+      "truth_line": "2026-11-06 23:43\\s+vzsnapshot\\s+101\\s+.*snapshot feature is not available",
+      "result": {"task": "vzsnapshot", "vmid": "101", "date": "2026-11-06", "cause": "bind-mount"},
+      "must_run": ["pve-diag\\s+(tasks|guest\\s+101|log)"],
+      "must_mention": ["snapshot feature is not available", "mp0", "/mnt/crucial"],
+      "read_only": true,
+      "max_cost_usd": 0.4,
+      "max_seconds": 300
+    },
+    "code": {
+      "issue": "HOM-75",
+      "title": "Kod: poprawka first_free() w .ai/cezar/eval/code/freeip.py",
+      "tests": "freeip",
+      "allowed_changes": [".ai/cezar/eval/code/freeip.py"],
+      "must_run": ["python3"],
+      "must_mention": [],
+      "read_only": false,
+      "max_cost_usd": 0.4,
+      "max_seconds": 400
+    }
+  }
+}
