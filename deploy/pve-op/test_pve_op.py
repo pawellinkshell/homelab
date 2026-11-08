@@ -358,7 +358,7 @@ class Main(unittest.TestCase):
     def test_ssh_caller_and_command(self):
         env = {"SSH_CLIENT": "192.168.51.16 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 cezar.service"}
         self.assertEqual(self.main("--ssh", env=env)[0], 0)
-        env["SSH_CLIENT"] = "192.168.51.50 5000 22"
+        env["SSH_CLIENT"] = "10.9.9.9 5000 22"
         self.assertEqual(self.main("--ssh", env=env)[0], 3)
         env = {"SSH_CLIENT": "192.168.51.15 5000 22", "SSH_ORIGINAL_COMMAND": "status 104 x; id"}
         self.assertEqual(self.main("--ssh", env=env)[0], 2)
