@@ -73,6 +73,7 @@ Lenovo L480 — PVE pve
 | WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
 | Backup biblioteki Immicha | Po `job-end` (albo `job-abort`) `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
+| Backup filmów i muzyki (`/mnt/crucial/media`) | Po backupie Immicha, w tym samym skrypcie; pusty folder pominięty | `host/media-library-auto` na PBS `wd12` | `keep-last=7` (HOM-96) |
 
 | Plik | Funkcja |
 |---|---|
