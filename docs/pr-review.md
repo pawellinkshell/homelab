@@ -17,6 +17,17 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR niskiego ryzyka agent merguje sam,
    - Niskie ryzyko: skrypt merguje (squash) i agent pisze komentarz w Linearze.
    - Wysokie ryzyko: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
 
+## Check „Cezar review” na PR (HOM-101)
+
+Recenzję widać na liście checków PR jako **Cezar review**:
+
+- żółty (pending) „Recenzja trwa” od startu przebiegu,
+- zielony (PASS) albo czerwony (FAIL) po werdykcie, z linkiem do komentarza z macierzą.
+
+Nie merguj PR, dopóki ten check nie jest zielony. Gdy go nie ma, recenzja jeszcze nie ruszyła (agent czeka na CI). GitHub Free nie zablokuje merge'u w prywatnym repo, więc to tylko informacja.
+
+Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez niego recenzja działa jak dotąd, tylko bez checka.
+
 ## Niskie ryzyko
 
 Wszystkie zmienione pliki muszą pasować:
