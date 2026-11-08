@@ -1,0 +1,12 @@
+{
+  "description": "vzdump-check on pve (HOM-21): logs the result of the last vzdump task after the Immich backup and daily at 06:00.",
+  "targets": ["pve"],
+  "files": [
+    {"src": "vzdump-check", "dest": "/usr/local/sbin/vzdump-check", "mode": "0755"},
+    {"src": "vzdump-check.service", "dest": "/etc/systemd/system/vzdump-check.service", "mode": "0644"},
+    {"src": "vzdump-check.timer", "dest": "/etc/systemd/system/vzdump-check.timer", "mode": "0644",
+     "enable": ["vzdump-check.timer"]},
+    {"src": "immich-library-backup-vzdump-check.conf",
+     "dest": "/etc/systemd/system/immich-library-backup.service.d/vzdump-check.conf", "mode": "0644"}
+  ]
+}
