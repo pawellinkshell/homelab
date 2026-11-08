@@ -191,6 +191,7 @@ Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, prune, oczekiwanie na `vzdump` i wyłączenie ASUS-a |
 | `immich-library-backup.service` / `immich-library-backup.timer` | Usługa uruchamiana hookiem; timer 04:00 wyłączony |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
+| Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec procesu `vzdump` (maks. 10 min) |
 | `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21) |
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
