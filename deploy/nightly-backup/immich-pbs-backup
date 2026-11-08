@@ -1,0 +1,31 @@
+#!/bin/bash
+# Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92).
+# Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
+# the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
+# Powering the ASUS off is not here: the unit's ExecStopPost=pbs-poweroff does it, also
+# when this script fails or never starts.
+set -euo pipefail
+
+if ! mountpoint -q /mnt/crucial; then
+  echo "BŁĄD: /mnt/crucial nie jest zamontowany." >&2
+  exit 1
+fi
+
+if [[ ! -d /mnt/crucial/immich ]] || [[ -z "$(find /mnt/crucial/immich -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+  echo "BŁĄD: /mnt/crucial/immich nie istnieje albo jest pusty." >&2
+  exit 1
+fi
+
+/usr/bin/proxmox-backup-client backup \
+  immich-library.pxar:/mnt/crucial/immich \
+  --repository "$PBS_REPOSITORY" \
+  --backup-type host \
+  --backup-id immich-library-auto \
+  --crypt-mode none
+
+/usr/bin/proxmox-backup-client prune \
+  host/immich-library-auto \
+  --repository "$PBS_REPOSITORY" \
+  --keep-last 7
+
+echo "Backup Immich i retencja zakończone."

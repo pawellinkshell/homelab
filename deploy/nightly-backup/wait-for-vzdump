@@ -1,0 +1,21 @@
+#!/bin/bash
+# Wait until no vzdump runs on this host (HOM-92). Usage: wait-for-vzdump [max seconds, default 600]
+# Exit 0 = no vzdump, 1 = still running after the limit.
+#
+# A scheduled job runs as a pvescheduler worker titled "task UPID:<node>:...:vzdump:...",
+# not as /usr/bin/vzdump; a manual run is "/usr/bin/vzdump ...". Both are matched.
+# The hook (immich-after-vzdump) fires at job-end inside that task, so the task is still
+# alive for a few seconds when immich-library-backup.service starts.
+set -eu
+
+limit="${1:-600}"
+pattern='^task UPID:[^ ]*:vzdump:|(^|/)vzdump( |$)'
+deadline=$((SECONDS + limit))
+
+while /usr/bin/pgrep -f "$pattern" >/dev/null; do
+  if (( SECONDS >= deadline )); then
+    echo "BŁĄD: vzdump nie zakończył się w ciągu $((limit / 60)) min." >&2
+    exit 1
+  fi
+  sleep 2
+done

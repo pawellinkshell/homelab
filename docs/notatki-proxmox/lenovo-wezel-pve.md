@@ -72,16 +72,19 @@ Lenovo L480 — PVE pve
 |---|---:|---|---|
 | WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
-| Backup biblioteki Immicha | Po `job-end` `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
+| Backup biblioteki Immicha | Po `job-end` (albo `job-abort`) `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
 
 | Plik | Funkcja |
 |---|---|
 | `/usr/local/sbin/wake-pbs-for-backup` | Wysyła WoL i czeka na PBS `192.168.51.14:8007` |
 | `/etc/systemd/system/wake-pbs-for-backup.timer` | Timer WoL ASUS-a |
-| `/usr/local/sbin/immich-pbs-backup` | Backup pxar, prune, oczekiwanie na `vzdump`, wyłączenie ASUS-a |
-| `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usługę uruchamia hook `vzdump` |
+| `/usr/local/sbin/immich-after-vzdump` | Hook `vzdump` (`script:` w `/etc/vzdump.conf`): uruchamia backup Immicha |
+| `/usr/local/sbin/immich-pbs-backup` | Backup pxar i prune |
+| `/usr/local/sbin/pbs-poweroff` | `ExecStopPost` usługi Immicha: czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, także po błędzie backupu |
+| `/etc/systemd/system/immich-library-backup.timer` | Dawny timer 04:00; wyłączony, usuwany przy wdrożeniu [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) |
 | `/etc/proxmox-backup/immich-backup.env` | Konfiguracja repozytorium; zawiera sekret — nie kopiować do dokumentacji |
-| `/usr/local/sbin/wait-for-vzdump` (nakładka `immich-library-backup.service.d/vzdump-order.conf`) | Przed backupem Immicha czeka na koniec procesu `vzdump`, maks. 10 min |
+| `/usr/local/sbin/wait-for-vzdump` (nakładka `immich-library-backup.service.d/vzdump-order.conf`) | Przed backupem Immicha czeka na koniec zadania `vzdump`, maks. 10 min |
+| Pliki powyżej (bez env, klucza i `vzdump-check`) | W repo: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup); `ssh pve-op deploy-diff nightly-backup` |
 | `/usr/local/sbin/vzdump-check`, `/etc/systemd/system/vzdump-check.timer` | Wynik ostatniego zadania `vzdump` w dzienniku, o 06:00 i po backupie Immicha (nakładka `immich-library-backup.service.d/vzdump-check.conf`); niczego nie zmienia (HOM-21) |
 | `/usr/local/sbin/update-report`, `/etc/systemd/system/update-report.timer` | Raport oczekujących aktualizacji (host, LXC, AdGuard, HA OS) do Homepage, co godzinę; niczego nie instaluje (HOM-42) |
 | CT 101–104: `unattended-upgrades` | Poprawki bezpieczeństwa Debiana codziennie ok. 05:30, tylko repozytorium security, bez restartu (HOM-43) |
@@ -94,10 +97,10 @@ Lenovo PVE pve                         ASUS PVE pbs / PBS wd12
 01:55 ├──────────── WoL UDP 9 ──────────────────>│ start
 02:00 ├──────────── vzdump VM/CT ───────────────>│
 po job-end ├──────── Immich pxar + prune ────────>│
-      └──── SSH poweroff po sukcesie ───────────>│ wyłączenie
+      └──── SSH poweroff (zawsze, po końcu vzdump) >│ wyłączenie
 ```
 
-**Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypt czeka na brak aktywnego `vzdump`, ale nie weryfikuje statusu już zakończonego zadania przed wyłączeniem ASUS-a.
+**Kontrola:** sprawdź `TASK OK` dla `vzdump` w Historii zadań Lenovo PVE. Skrypty czekają na koniec zadania `vzdump`, ale nie weryfikują jego statusu przed wyłączeniem ASUS-a; wynik sprawdza `vzdump-check` o 06:00.
 
 Incydent niedostępności Lenovo z 2026-11-06 zakończył się ręcznym restartem. Fragment logu z 13:34–13:35 potwierdza szerszą utratę łączności: oprócz PBS `192.168.51.14:8007` zawiodły połączenia Tailscale do wielu adresów oraz DNS do bramy `192.168.51.1`. Uplink `vmbr0` to USB Ethernet `enx6c1ff7d340ad`; `nic0` nie jest urządzeniem. Przyczyna sprzętowa lub konfiguracyjna pozostaje nieustalona, a w przekazanym fragmencie brak potwierdzenia zaniku linku uplinku. Błąd `termproxy` był skutkiem przerwanej sesji konsoli. [Opis i logi diagnostyczne](../automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 

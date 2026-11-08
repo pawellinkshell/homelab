@@ -1,0 +1,35 @@
+#!/bin/bash
+# Wake the ASUS (PBS 192.168.51.14) with WoL before the 02:00 vzdump job (HOM-92).
+# Runs from wake-pbs-for-backup.timer at 01:55; waits up to 15 min for PBS port 8007.
+set -euo pipefail
+
+send_wol() {
+  /usr/bin/python3 - <<'PY'
+import socket
+
+mac = bytes.fromhex("10c37b1bfa6a")
+packet = b"\xff" * 6 + mac * 16
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+sock.bind(("192.168.51.10", 0))
+sock.sendto(packet, ("192.168.51.255", 9))
+sock.close()
+PY
+}
+
+for ((attempt=1; attempt<=180; attempt++)); do
+  if (( attempt == 1 || (attempt - 1) % 6 == 0 )); then
+    echo "WoL do ASUS PVE 192.168.51.14 (próba $attempt)"
+    send_wol
+  fi
+
+  if timeout 2 bash -c 'echo > /dev/tcp/192.168.51.14/8007' 2>/dev/null; then
+    echo "PBS 192.168.51.14:8007 odpowiada."
+    exit 0
+  fi
+
+  sleep 5
+done
+
+echo "BŁĄD: PBS 192.168.51.14:8007 nie odpowiedział w ciągu 15 minut." >&2
+exit 1

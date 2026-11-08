@@ -85,6 +85,7 @@ ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z man
 | `update-report` | `pve` | timer `update-report` |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
 | `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |
+| `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
 Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), Homepage i inne stosy Dockera w CT 101 (osobna operacja w przyszłości), pliki w CT 103 (`cezar-api`), bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
