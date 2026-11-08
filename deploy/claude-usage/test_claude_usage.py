@@ -94,6 +94,14 @@ class SummaryTest(Base):
             s = cu.summary(NOW)
         self.assertEqual(s["limit_tydzien"], cu.NO_DATA)
 
+    def test_null_window_only_blanks_its_line(self):
+        partial = dict(USAGE, five_hour=None)
+        with mock.patch.object(cu, "fetch_usage", return_value=partial), mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["limit_5h"], cu.NO_DATA)
+        self.assertEqual(s["limit_tydzien"], "72% · odnowienie czw 12.11 14:59")
+        self.assertEqual(s["kredyty"], "14,74 / 15,69 USD (94%)")
+
     def test_cezar_failure_only_affects_its_line(self):
         with open(self.cezar, "w") as f:
             f.write("#!/bin/sh\nexit 2\n")

@@ -132,18 +132,23 @@ def cezar_runs(now):
 
 
 def summary(now):
-    out = {}
+    out = dict.fromkeys(("limit_5h", "limit_tydzien", "kredyty"), NO_DATA)
+    u = None
     try:
         u = fetch_usage()
-        out["limit_5h"] = limit_line(u["five_hour"], now)
-        out["limit_tydzien"] = limit_line(u["seven_day"], now)
-        out["kredyty"] = credits_line(u.get("extra_usage"))
     except urllib.error.HTTPError as e:
         print("usage endpoint: HTTP %d" % e.code, file=sys.stderr)
-        out.update(limit_5h=NO_DATA, limit_tydzien=NO_DATA, kredyty=NO_DATA)
-    except Exception as e:  # noqa: BLE001 - shape changes, network, missing credentials
+    except Exception as e:  # noqa: BLE001 - network, missing credentials, not JSON
         print("usage endpoint: %s" % type(e).__name__, file=sys.stderr)
-        out.update(limit_5h=NO_DATA, limit_tydzien=NO_DATA, kredyty=NO_DATA)
+    if isinstance(u, dict):
+        # Each line on its own: one null or reshaped field must not blank the others.
+        for key, make in (("limit_5h", lambda: limit_line(u["five_hour"], now)),
+                          ("limit_tydzien", lambda: limit_line(u["seven_day"], now)),
+                          ("kredyty", lambda: credits_line(u.get("extra_usage")))):
+            try:
+                out[key] = make()
+            except Exception as e:  # noqa: BLE001 - shape change in this field
+                print("usage %s: %s" % (key, type(e).__name__), file=sys.stderr)
     try:
         d, w = session_tokens(now)
         out["tokeny_ct103"] = "dziś %s · 7 dni %s" % (tokens(d), tokens(w))
