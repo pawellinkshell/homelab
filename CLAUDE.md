@@ -65,7 +65,9 @@ The owner does not run `/clear`; the agent hands off to a fresh session itself (
 - **When:** a unit of work is finished (PR green, or merged and deployed and verified), and the next step is known and needs nothing from the owner.
 - **Before:** checkpoint first. Linear comment on the issue (done, left, branch), memory updated, WIP pushed.
 - **How:** `scripts/agent/handoff --issue HOM-xx "<English prompt: issue, next step, branch>"`. Then end the turn with one short owner message (Polish) that has the new session link. Do nothing more in the old session.
-- **Do not hand off** when waiting for the owner (merge, toggle, router, secret, decision), when CI is red, when nothing is left, or when the script refuses (exit 3 kill switch, 4 daily limit). Report to the owner instead, as before.
+- **Never idle waiting for the owner (HOM-91).** When a unit waits on the owner (merge, toggle, router, secret, decision, `.github/workflows/`), record the ask on the issue in Linear, then continue with the next unblocked HOM issue in this session or hand it off. End the turn only when nothing actionable is left, and then list the owner items once. Never end with "what do you want me to do?".
+- **Do not hand off** to retry a failing step, while CI on your own PR is red, or when the script refuses (exit 3 kill switch, 4 daily limit).
+- **Clean up sessions (HOM-91).** A background session stops at a permission prompt nobody sees. In handoff prompts, ask for worktrees only under `.claude/worktrees/` (`git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`): other paths need approval. After a handoff, and whenever `claude agents --json` shows a background session whose work is done or superseded (`blocked`, `idle`, or exited), stop it yourself with `claude stop <id>`. Use `claude rm <id>` only when its own worktree is under `.claude/worktrees/`, clean, and pushed. Never stop the session the owner is talking to or one that is `working`.
 - One handoff per finished unit. Never hand off to retry the same failing step.
 
 ## Context that is easy to forget

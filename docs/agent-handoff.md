@@ -12,13 +12,24 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 
 Zgody na polecenia (`ask`, np. `ssh pve`) nowa sesja pokazuje w aplikacji tak samo jak dotąd.
 
-## Kiedy agent nie przekazuje pracy
+## Agent nie czeka na Ciebie (HOM-91)
 
-- Czeka na Ciebie: merge PR, przełącznik dostępu, zmiana na routerze, sekret, decyzja.
-- CI jest czerwone albo nie ma już nic do zrobienia.
-- Działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 6 przekazań na dobę).
+Gdy etap czeka na Ciebie (merge PR, przełącznik dostępu, zmiana na routerze, sekret, decyzja, zmiana w `.github/workflows/`), agent zapisuje prośbę w zadaniu w Linearze i od razu bierze następne odblokowane zadanie: sam albo przez przekazanie do nowej sesji. Turę kończy dopiero, gdy nie ma nic do zrobienia. Wtedy raz wypisuje, co czeka na Ciebie.
 
-Wtedy agent pisze do Ciebie jak dotąd.
+Agent nie przekazuje pracy, gdy:
+
+- chciałby tylko ponowić ten sam nieudany krok,
+- CI na jego PR jest czerwone (najpierw naprawia),
+- działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 6 przekazań na dobę).
+
+## Sprzątanie sesji
+
+Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak utknęła sesja HOM-86 2026-11-08: `git worktree add` poza `.claude/worktrees/` wymaga zatwierdzenia. Dlatego:
+
+- agent zakłada worktree tylko w `.claude/worktrees/`,
+- po przekazaniu pracy i za każdym razem, gdy `claude agents --json` pokazuje sesję w tle, której praca jest skończona albo nieaktualna (`blocked`, `idle`, zakończona), agent sam ją zatrzymuje (`claude stop <id>`, rozmowa zostaje),
+- `claude rm <id>` (usuwa też worktree) tylko dla sesji z własnym, czystym i wypchniętym worktree w `.claude/worktrees/`,
+- nigdy nie zatrzymuje sesji, w której z nim rozmawiasz, ani sesji, która pracuje (`working`).
 
 ## Wyłącznik i log (CT 103, konto `claude`)
 
