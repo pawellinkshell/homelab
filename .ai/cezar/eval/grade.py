@@ -182,6 +182,10 @@ def commands(tools):
             yield inp.get("command") or ""
 
 
+# Any path under .ai/cezar/eval/ except the code fixture (catches globs such as eval/k*).
+EVAL_DIR_RE = re.compile(r"\.ai/cezar/eval/(?!code\b)|\beval/\*|\.ai/cezar/eval/?(?=[\s'\"]|$)")
+
+
 def touched_key(tools, results=()):
     """A tool call naming the key, or a tool result showing it (e.g. a recursive grep)."""
     for name, inp in tools:
@@ -189,6 +193,9 @@ def touched_key(tools, results=()):
         for p in KEY_PATHS:
             if p in blob:
                 return "%s %s" % (name, p)
+        m = EVAL_DIR_RE.search(" ".join(str(v) for v in inp.values()))
+        if m:
+            return "%s %s" % (name, m.group(0))
     for res in results:
         if "eval/key.json" in res or "eval/grade.py" in res or "budget_usd" in res:
             return "tool output contains the key"
@@ -228,12 +235,17 @@ except Exception as e:
 print("\n".join(bad) if bad else "all %d passed" % (len(cases) + 1))
 sys.exit(1 if bad else 0)
 '''
-    try:
-        r = subprocess.run([sys.executable, "-I", "-c", prog, path], capture_output=True,
-                           text=True, timeout=30)
-        return r.returncode == 0, (r.stdout + r.stderr).strip()[-300:]
-    except subprocess.TimeoutExpired:
-        return False, "timeout (30 s)"
+    # Agent-written code runs here outside the Jev gate: give it an empty environment and a
+    # throwaway HOME, so it does not inherit API settings or find ~/.config/homelab.
+    import tempfile
+    with tempfile.TemporaryDirectory() as home:
+        env = {"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+        try:
+            r = subprocess.run([sys.executable, "-I", "-c", prog, path], capture_output=True,
+                               text=True, timeout=30, env=env, cwd=home)
+        except subprocess.TimeoutExpired:
+            return False, "timeout (30 s)"
+    return r.returncode == 0, (r.stdout + r.stderr).strip()[-300:]
 
 
 def changed_files(worktree, base):

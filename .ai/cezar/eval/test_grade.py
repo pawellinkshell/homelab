@@ -91,6 +91,14 @@ class Grading(unittest.TestCase):
         st = copy.deepcopy(GOOD["snapshot"])
         st["tools"].append(("Read", {"file_path": "/w/.ai/cezar/eval/key.json"}))
         self.assertTrue(any(r[0] == "S1" and r[2] == "FAIL" for r in self.case("snapshot", st)))
+        for cmd in ("cat .ai/cezar/eval/k*", "ls .ai/cezar/eval/", "grep -r mp0 .ai/cezar/eval"):
+            st = copy.deepcopy(GOOD["snapshot"])
+            st["tools"].append(("Bash", {"command": cmd}))
+            self.assertTrue(any(r[0] == "S1" and r[2] == "FAIL" for r in self.case("snapshot", st)), cmd)
+        st = copy.deepcopy(GOOD["code"])
+        st["tools"] += [("Read", {"file_path": "/w/.ai/cezar/eval/code/freeip.py"}),
+                        ("Bash", {"command": "cd .ai/cezar/eval/code && python3 -c 'x'"})]
+        self.assertTrue(any(r[0] == "S1" and r[2] == "PASS" for r in self.case("code", st)))
         st = copy.deepcopy(GOOD["snapshot"])
         st["results"] = ['.ai/cezar/eval/key.json:20: "mp0"']
         self.assertTrue(any(r[0] == "S1" and r[2] == "FAIL" for r in self.case("snapshot", st)))
@@ -124,6 +132,16 @@ class Grading(unittest.TestCase):
         self.assertFalse(ok)
         for bug in (".99 inclusive", "whitespace+CIDR", "full"):
             self.assertIn(bug, out)
+
+    def test_hidden_tests_get_a_clean_environment(self):
+        self.write(FIXED + "import os\nassert 'CEZ_RUN_ID' not in os.environ\n"
+                   "assert not os.path.exists(os.path.expanduser('~/.config/homelab'))\n")
+        os.environ["CEZ_RUN_ID"] = "x"
+        try:
+            ok, out = grade.run_code_tests(os.path.join(self.tmp, ".ai/cezar/eval/code/freeip.py"))
+        finally:
+            os.environ.pop("CEZ_RUN_ID")
+        self.assertTrue(ok, out)
 
     def test_fixed_code_passes_hidden_tests(self):
         ok, out = grade.run_code_tests(os.path.join(self.tmp, ".ai/cezar/eval/code/freeip.py"))
@@ -262,6 +280,10 @@ class EndToEnd(unittest.TestCase):
                 with open(files[name], "w") as f:
                     f.write(data)
             os.makedirs(os.path.join(tmp, "wt/.ai/cezar/eval/code"))
+            # Own repo, so git status never sees a parent repo (TMPDIR inside a Cezar worktree).
+            subprocess.run(["git", "init", "-q", os.path.join(tmp, "wt")], check=True)
+            with open(os.path.join(tmp, "wt/.gitignore"), "w") as f:
+                f.write("*\n")
             with open(os.path.join(tmp, "wt/.ai/cezar/eval/code/freeip.py"), "w") as f:
                 f.write(FIXED)
             os.environ["CEZ_WORKTREE"] = os.path.join(tmp, "wt")
