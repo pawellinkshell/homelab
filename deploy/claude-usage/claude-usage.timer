@@ -1,0 +1,10 @@
+[Unit]
+Description=Podsumowanie limitów i tokenów Claude co 5 min (HOM-94)
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*:0/5
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

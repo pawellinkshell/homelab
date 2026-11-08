@@ -1,0 +1,17 @@
+[Unit]
+Description=Podsumowanie limitów i tokenów Claude dla Homepage (HOM-94)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+ExecStart=/usr/local/bin/claude-usage
+StateDirectory=claude-usage
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+TimeoutStartSec=120
