@@ -62,5 +62,6 @@ nav:
       - Aktualizacje: aktualizacje.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
+      - "Przekazanie pracy agenta": agent-handoff.md
   - Plany i otwarte wątki: plans.md
 
