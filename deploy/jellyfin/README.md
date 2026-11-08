@@ -24,12 +24,12 @@ pct set 101 -dev0 /dev/dri/renderD128,gid=992,mode=0660   # 992 = grupa render w
 pct reboot 101
 ```
 
-Kontener dostaje urządzenie (`devices`) i grupę `992` (`group_add`). W panelu: Administracja → Odtwarzanie → Transkodowanie → „Intel QuickSync (QSV)”, urządzenie `/dev/dri/renderD128`.
+Kontener dostaje urządzenie (`devices`) i grupę `992` (`group_add`). W panelu: Administracja → Odtwarzanie → Transkodowanie → „Intel QuickSync (QSV)”, urządzenie `/dev/dri/renderD128`, dekodowanie sprzętowe H.264, HEVC (też 10 bit), MPEG-2, VC-1, VP8, VP9 (też 10 bit). Ustawione przez API przy wdrożeniu; zapis w `config` (vzdump).
 
 ## Pierwsze logowanie (Ty)
 
 1. W CT 101: `cat /opt/jellyfin/admin-password`, zaloguj się jako `admin` i zmień hasło (Ustawienia → Profil). Potem usuń plik: `rm /opt/jellyfin/admin-password`.
-2. Aplikacje: Jellyfin na iPhone'a (App Store) i na telewizor. Serwer `http://192.168.51.12:8096` w domu albo `https://movies.tail5ef6d5.ts.net` poza domem.
+2. Aplikacje: Jellyfin na iPhone'a (App Store) i „Jellyfin for Android TV” na Chromecasta z Google TV (Google Play na Chromecaście). Serwer `http://192.168.51.12:8096` w domu albo `https://movies.tail5ef6d5.ts.net` poza domem.
 
 Kreator pierwszego uruchomienia agent przechodzi przez API zaraz po starcie. Bez tego pierwsza osoba w LAN, która otworzy stronę, zostałaby administratorem.
 
@@ -48,13 +48,13 @@ mkdir -p config ts-state /mnt/crucial/cache/jellyfin
 docker compose up -d
 ```
 
-Bez `dev0` w CT 101 kontener nie wystartuje (brak `/dev/dri/renderD128`).
+Bez `dev0` w CT 101 kontener nie wystartuje (brak `/dev/dri/renderD128`). `dev0` ustawione 2026-11-08.
 
 ## Test (2026-11-08)
 
-Do czasu `dev0` Jellyfin działa z tymczasowym `docker-compose.override.yml` (`devices: !reset []`, tylko w CT 101, nie w repo); po `pct set` plik trzeba usunąć i zrobić `docker compose up -d`.
-
-Plik testowy 20 s (H.264 720p, 4 Mb/s) w `filmy/`: skan znalazł film, odtwarzanie oryginału przez API (jak przeglądarka) oddało cały plik (`200`, `video/x-matroska`), a wymuszone przekodowanie do 500 kb/s 640 px oddało strumień MPEG-TS (`200`, ok. 1,3 MB). Przekodowanie było programowe, bo CT 101 nie ma jeszcze `/dev/dri`. Plik testowy usunięty.
+- Plik testowy 20 s (H.264 720p, 4 Mb/s) w `filmy/`: skan znalazł film, odtwarzanie oryginału przez API (jak przeglądarka) oddało cały plik (`200`, `video/x-matroska`).
+- Po `dev0` i włączeniu QSV: plik 1080p 8 Mb/s z wymuszonym przekodowaniem do 1 Mb/s 1280 px. Log FFmpeg: `-init_hw_device vaapi=va:/dev/dri/renderD128,driver=iHD`, `qsv=qs@va`, koder `h264_qsv`. 20 s filmu przekodowane w 1,9 s. `vainfo` w kontenerze: sterownik Intel iHD.
+- Pliki testowe usunięte.
 
 ## Kopia i aktualizacje
 
