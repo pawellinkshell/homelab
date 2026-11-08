@@ -15,6 +15,8 @@ Operations (tier 0 = read, always executed; tier 1 = change, shadow mode only lo
   restart <target> <unit>               systemctl restart (units from the list)
   snapshot <guest> <name>               pct/qm snapshot, name gets the prefix "pveop-"
   apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
+  deploy-diff <component>               (read) what `deploy` would change, from origin/main
+  deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
@@ -23,7 +25,9 @@ allow list, cannot be overridden by policy); 4) mode, daily limit, lock, precond
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
 /var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/summary.json (Homepage tile,
-no command output), /run/pve-op.lock.
+no command output), /run/pve-op.lock. Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
+from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
+(previous file versions).
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
 """
 import datetime as dt
@@ -68,9 +72,41 @@ LINES = re.compile(r"[1-9][0-9]{0,2}")
 
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
-READ_OPS = {"help", "recent", "status", "logs"}
+READ_OPS = {"help", "recent", "status", "logs", "deploy-diff"}
+DEPLOY_OPS = {"deploy", "deploy-diff"}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800}
+
+# --- deploy (tier 2): files from origin/main per deploy/<component>/manifest.json -----------
+REPO_URL = "git@github.com:pawellinkshell/homelab.git"   # fixed here; repo config cannot redirect
+REPO_DIR = "/var/lib/pve-op/repo.git"
+DEPLOY_KEY = "/etc/pve-op/deploy_key"                     # GitHub deploy key, read-only
+KNOWN_HOSTS = "/etc/pve-op/github_known_hosts"
+BACKUP_DIR = "/var/lib/pve-op/backup"
+TMP_DIR = "/var/lib/pve-op/tmp"
+BACKUPS_KEPT = 10                        # per component
+HOST_ROOT = ""                           # tests point host writes into a temp dir
+GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_TERMINAL_PROMPT": "0",
+           "GIT_SSH_COMMAND": f"ssh -i {DEPLOY_KEY} -o IdentitiesOnly=yes -o BatchMode=yes "
+                              f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={KNOWN_HOSTS}"}
+# deny list for deploy (code; neither policy nor manifest can change it)
+DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate and pve-op itself: tier 3
+DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
+                 "/etc/systemd/system/", "/etc/caddy/", "/etc/apt/apt.conf.d/")
+DEST_DENY = re.compile(r".*(pve-op|claude-gate|sudoers|authorized_keys|\.ssh|python|jev-gate|"
+                       r"\.wants/|\.requires/|cezar-auth\.env).*")
+COMPONENT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+DEST = re.compile(r"(/[A-Za-z0-9_@][A-Za-z0-9._@-]{0,79}){3,8}")
+SRC = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._@-]{0,63}){0,3}")
+MODE = re.compile(r"0[0-7][0-7][0145]")  # no setuid/setgid/sticky, not world-writable
+SYSTEMD_DIR = "/etc/systemd/system/"
+DROPIN = re.compile(r"/etc/systemd/system/([^/]+)\.d/[A-Za-z0-9_][A-Za-z0-9._-]*\.conf")
+MANIFEST_KEYS = {"description", "targets", "files"}
+FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
+MAX_FILES = 40
+MAX_TARGETS = 8
+MAX_BLOB = 1 << 20
 
 
 class Deny(Exception):
@@ -219,10 +255,20 @@ def plan(toks, pol, now):
         apt = ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-q", "-y",
                "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
         p["commands"] = [in_guest(tname, [*apt, "update"]), in_guest(tname, [*apt, "upgrade"])]
+    elif op in DEPLOY_OPS:
+        nargs(1)
+        comp = args[0]
+        if not COMPONENT.fullmatch(comp):
+            raise Usage("component: lowercase letters, digits and -")
+        if comp in DEPLOY_DENY_COMPONENTS:
+            raise Deny(f"deploy of {comp} is tier 3 (deny list)")
+        if comp not in pol.get("deploy", {}).get("components", []):
+            raise Deny(f"component {comp} is not in the policy deploy list")
+        p["component"] = comp
     else:
         raise Deny(f"unknown operation {op!r}")
 
-    p["target"] = args[0] if args and op not in ("recent",) else None
+    p["target"] = args[0] if args and op != "recent" and op not in DEPLOY_OPS else None
     deny_list(p, now)
     return p
 
@@ -233,6 +279,8 @@ def deny_list(p, now):
         return
     if in_window(now, BACKUP_WINDOW):
         raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
+    if p["op"] in DEPLOY_OPS:
+        return  # targets come from the manifest; validate_manifest() checks them
     tname = p["target"]
     if tname is None:
         raise Deny("no target")
@@ -248,6 +296,99 @@ def deny_list(p, now):
                 raise Deny("path-like argument")
         if c[0] in ("pct", "qm") and c[1] not in ("exec", "snapshot"):
             raise Deny("pct/qm only exec or snapshot")
+
+
+def unit_of_dest(dest):
+    """Unit name a systemd file configures (unit file or drop-in), else None."""
+    if (m := DROPIN.fullmatch(dest)):
+        return m.group(1)
+    if dest.startswith(SYSTEMD_DIR) and "/" not in dest[len(SYSTEMD_DIR):]:
+        return dest[len(SYSTEMD_DIR):]
+    return None
+
+
+def check_dest(dest):
+    if not isinstance(dest, str) or not DEST.fullmatch(dest) or ".." in dest:
+        raise Deny(f"dest not allowed: {str(dest)[:80]!r}")
+    if not dest.startswith(DEST_PREFIXES) or DEST_DENY.fullmatch(dest):
+        raise Deny(f"dest outside the allowed directories or on the deny list: {dest}")
+    if dest.startswith(SYSTEMD_DIR):
+        unit = unit_of_dest(dest)
+        if unit is None or not UNIT.fullmatch(unit):
+            raise Deny(f"{dest}: only .service/.timer unit files and <unit>.d/*.conf drop-ins")
+        if PROTECTED_UNIT.fullmatch(unit):
+            raise Deny(f"{dest}: {unit} is protected (deny list)")
+    if dest.startswith("/usr/local/lib/") and dest.count("/") < 5:
+        raise Deny(f"{dest}: /usr/local/lib/ needs its own subdirectory")
+
+
+def unit_files(units):
+    """Unit names covered by deployed unit names, including instances of templates."""
+    def covers(unit):
+        for u in units:
+            if u == unit or ("@." in u and unit.startswith(u.split("@")[0] + "@")
+                             and unit.endswith(u.split("@.", 1)[1])):
+                return True
+        return False
+    return covers
+
+
+def validate_manifest(m, comp, pol, now=None):
+    """Check a manifest against policy and the deny list (pure; `now` set = changing deploy).
+
+    Returns (targets, files) with files = [dict(src, dest, mode, restart, enable)]."""
+    if comp in DEPLOY_DENY_COMPONENTS:
+        raise Deny(f"deploy of {comp} is tier 3 (deny list)")
+    if not isinstance(m, dict) or set(m) - MANIFEST_KEYS or not {"targets", "files"} <= set(m):
+        raise Deny("manifest: keys must be targets, files (and optional description)")
+    targets, files = m["targets"], m["files"]
+    if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS \
+            or len(set(map(str, targets))) != len(targets):
+        raise Deny(f"manifest: targets must be a list of 1..{MAX_TARGETS} distinct names")
+    for t in targets:
+        if not isinstance(t, str):
+            raise Deny("manifest: targets are strings like \"pve\" or \"104\"")
+        if target(pol, t).get("kind") not in ("host", "ct"):
+            raise Deny(f"{t} is a VM: only snapshot")
+        if now is not None and t in NIGHT_ONLY_TARGETS and not in_window(now, NIGHT):
+            raise Deny("%s changes only at night %s-%s" % ((t,) + NIGHT))
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
+        raise Deny(f"manifest: files must be a list of 1..{MAX_FILES} entries")
+    out, dests = [], set()
+    for f in files:
+        if not isinstance(f, dict) or set(f) - FILE_KEYS or not {"src", "dest", "mode"} <= set(f):
+            raise Deny("manifest file entry: src, dest, mode (and optional restart, enable)")
+        src, dest, mode = f["src"], f["dest"], f["mode"]
+        if not isinstance(src, str) or not SRC.fullmatch(src) or ".." in src:
+            raise Deny(f"src not allowed: {str(src)[:80]!r}")
+        check_dest(dest)
+        if dest in dests:
+            raise Deny(f"dest twice: {dest}")
+        dests.add(dest)
+        if not isinstance(mode, str) or not MODE.fullmatch(mode):
+            raise Deny(f"{dest}: mode must be like 0644/0755 (no setuid, not world-writable)")
+        out.append({"src": src, "dest": dest, "mode": mode,
+                    "restart": f.get("restart", []), "enable": f.get("enable", [])})
+    covers = unit_files([u for u in map(unit_of_dest, dests) if u])
+    for f in out:
+        for key in ("restart", "enable"):
+            units = f[key]
+            if not isinstance(units, list) or len(units) > 4:
+                raise Deny(f"{f['dest']}: {key} must be a list of at most 4 units")
+            for u in units:
+                if not isinstance(u, str) or not UNIT.fullmatch(u):
+                    raise Deny(f"{f['dest']}: {key} unit must be a full name like x.service")
+                if PROTECTED_UNIT.fullmatch(u):
+                    raise Deny(f"{u} is protected (deny list)")
+                if covers(u):
+                    continue
+                if key == "enable":
+                    raise Deny(f"enable {u}: only units whose file this manifest installs")
+                for t in targets:
+                    if u not in pol["targets"][t].get("restart_units", []):
+                        raise Deny(f"restart {u} on {t}: not in policy restart_units and "
+                                   f"its unit file is not in this manifest")
+    return targets, out
 
 
 # --- runtime -------------------------------------------------------------------------------
@@ -317,9 +458,217 @@ def bump_counter(now, limit):
     return st["count"]
 
 
-def run(argv, timeout, capture=False):
-    return subprocess.run(argv, stdin=subprocess.DEVNULL, env=CHILD_ENV, timeout=timeout,
-                          capture_output=capture, text=True)
+def run(argv, timeout, capture=False, env=None, text=True):
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, env=env or CHILD_ENV, timeout=timeout,
+                          capture_output=capture, text=text)
+
+
+# --- deploy runtime ------------------------------------------------------------------------
+
+class DeployError(Exception):
+    """A command failed while preparing or running a deploy (exit 1)."""
+
+
+def git(*args, text=True, timeout=60):
+    r = run(["git", f"--git-dir={REPO_DIR}", *args], timeout, capture=True, env=GIT_ENV, text=text)
+    if r.returncode != 0:
+        err = r.stderr if text else r.stderr.decode(errors="replace")
+        raise DeployError(f"git {args[0]} failed: {err.strip()[:200]}")
+    return r.stdout
+
+
+def fetch_main():
+    """Fetch main from GitHub into the root-owned mirror; return the commit SHA."""
+    git("fetch", "--quiet", "--no-tags", REPO_URL, "+refs/heads/main:refs/remotes/origin/main",
+        timeout=120)
+    return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+
+
+def blob(commit, path):
+    """Content of a regular file at commit (no symlinks or submodules)."""
+    out = git("ls-tree", "-z", commit, "--", path)
+    meta, _, name = out.rstrip("\0").partition("\t")
+    parts = meta.split(" ")
+    if name != path or len(parts) != 3 or parts[0] not in ("100644", "100755") \
+            or parts[1] != "blob":
+        raise Deny(f"{path}: not a regular file in origin/main")
+    size = int(git("cat-file", "-s", parts[2]).strip())
+    if size > MAX_BLOB:
+        raise Deny(f"{path}: larger than {MAX_BLOB} bytes")
+    return git("cat-file", "blob", parts[2], text=False)
+
+
+def load_manifest(commit, comp):
+    path = f"deploy/{comp}/manifest.json"
+    try:
+        return json.loads(blob(commit, path))
+    except DeployError:
+        raise Deny(f"no {path} in origin/main")
+    except ValueError as e:
+        raise Deny(f"{path}: invalid JSON ({e})")
+
+
+def host_path(dest):
+    """Host path for dest; refuses symlinks anywhere on the way."""
+    path = HOST_ROOT + dest
+    cur = HOST_ROOT or "/"
+    for part in dest.strip("/").split("/"):
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur):
+            raise Deny(f"{dest}: symlink on the path ({cur})")
+    return path
+
+
+def read_current(t, dest):
+    """(bytes or None, mode string or None) of dest on target t."""
+    if t == "pve":
+        path = host_path(dest)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return None, None
+        with os.fdopen(fd, "rb") as fh:
+            return fh.read(), "%04o" % (os.fstat(fh.fileno()).st_mode & 0o7777)
+    r = run(in_guest(t, ["realpath", "-m", "--", dest]), 60, capture=True)
+    if r.returncode != 0 or r.stdout.strip() != dest:
+        raise Deny(f"{dest} on {t}: symlink on the path or CT not running")
+    r = run(in_guest(t, ["stat", "-c", "%a %F", "--", dest]), 60, capture=True)
+    if r.returncode != 0:
+        return None, None
+    mode, _, kind = r.stdout.strip().partition(" ")
+    if kind != "regular file":
+        raise Deny(f"{dest} on {t}: exists and is not a regular file ({kind})")
+    r = run(in_guest(t, ["cat", "--", dest]), 60, capture=True, text=False)
+    if r.returncode != 0:
+        raise DeployError(f"cannot read {dest} on {t}")
+    return r.stdout, "%04o" % int(mode, 8)
+
+
+def write_file(t, dest, data, mode):
+    if t == "pve":
+        path = host_path(dest)
+        os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+        host_path(dest)  # again: makedirs must not have followed a new symlink
+        tmp = os.path.join(os.path.dirname(path), f".pve-op-tmp-{os.getpid()}")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                if os.geteuid() == 0:
+                    os.fchown(fh.fileno(), 0, 0)
+                os.fchmod(fh.fileno(), int(mode, 8))
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, path)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+        return
+    os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
+    tmp = os.path.join(TMP_DIR, f"push-{os.getpid()}")
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    try:
+        steps = [in_guest(t, ["mkdir", "-p", "-m", "0755", "--", os.path.dirname(dest)]),
+                 ["pct", "push", t, tmp, dest, "--perms", mode, "--user", "0", "--group", "0"]]
+        for c in steps:
+            if run(c, 120).returncode != 0:
+                raise DeployError(f"{' '.join(c[:3])} failed for {dest} on {t}")
+    finally:
+        os.unlink(tmp)
+
+
+def save_backup(comp, stamp, t, dest, data, mode):
+    path = os.path.join(BACKUP_DIR, comp, stamp, t, dest.lstrip("/"))
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    with open(os.path.join(BACKUP_DIR, comp, stamp, "modes.txt"), "a") as fh:
+        fh.write(f"{t} {mode} {dest}\n")
+
+
+def prune_backups(comp):
+    d = os.path.join(BACKUP_DIR, comp)
+    if not os.path.isdir(d):
+        return
+    for old in sorted(os.listdir(d))[:-BACKUPS_KEPT]:
+        p = os.path.join(d, old)
+        for root, dirs, files in os.walk(p, topdown=False):
+            for n in files:
+                os.unlink(os.path.join(root, n))
+            for n in dirs:
+                os.rmdir(os.path.join(root, n))
+        os.rmdir(p)
+
+
+def deploy(p, pol, now, entry, mode):
+    """deploy-diff (read) or deploy (shadow: plan only). Returns the exit code."""
+    comp, apply = p["component"], p["op"] == "deploy"
+    commit = fetch_main()
+    entry["commit"] = commit
+    print(f"{comp}: origin/main {commit[:12]}")
+    targets, files = validate_manifest(load_manifest(commit, comp), comp, pol,
+                                       now if apply else None)
+    changes = []  # (target, file, new, old, old_mode)
+    for t in targets:
+        for f in files:
+            new = blob(commit, f"deploy/{comp}/{f['src']}")
+            old, old_mode = read_current(t, f["dest"])
+            state = "new" if old is None else "changed" if old != new else \
+                "mode" if old_mode != f["mode"] else "same"
+            print(f"  {state:8} {t}:{f['dest']} ({f['mode']})")
+            if state != "same":
+                changes.append((t, f, new, old, old_mode))
+    reload_ = {t for t, f, *_ in changes if f["dest"].startswith(SYSTEMD_DIR)}
+    actions = []  # (target, verb, unit), in order
+    for t in targets:
+        for verb in ("enable", "restart"):
+            for _, f, *_ in (c for c in changes if c[0] == t):
+                for u in f[verb]:
+                    if (t, verb, u) not in actions:
+                        actions.append((t, verb, u))
+    for t in sorted(reload_):
+        print(f"  reload   {t}: systemctl daemon-reload")
+    for t, verb, u in actions:
+        print(f"  {verb:8} {t}:{u}")
+    entry["changed"] = [f"{t}:{f['dest']}" for t, f, *_ in changes]
+    entry["units"] = [f"{verb} {t}:{u}" for t, verb, u in actions]
+    if not changes:
+        print("nothing to do: targets match origin/main")
+        return finish(entry, 0, "no changes")
+    if not apply:
+        return finish(entry, 0, f"{len(changes)} file(s) differ")
+    for t, verb, u in actions:
+        cond = pol["preconditions"].get(f"{t}:{u}") if verb == "restart" else None
+        if cond and (why := check_precondition(cond)):
+            return finish(entry, 4, f"precondition {cond}: {why}")
+    if mode == "shadow":
+        print("shadow: nothing installed")
+        return finish(entry, 0, "shadow", decision="shadow")
+
+    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    for t, f, new, old, old_mode in changes:
+        if old is not None:
+            save_backup(comp, stamp, t, f["dest"], old, old_mode)
+    entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
+    for t, f, new, *_ in changes:
+        write_file(t, f["dest"], new, f["mode"])
+    prune_backups(comp)
+    steps = [in_guest(t, ["systemctl", "daemon-reload"]) for t in sorted(reload_)]
+    for t, verb, u in actions:
+        steps.append(in_guest(t, ["systemctl", *(["enable", "--now"] if verb == "enable"
+                                                 else ["restart"]), "--", u]))
+    for t, verb, u in actions:
+        if verb == "restart":
+            steps.append(in_guest(t, ["systemctl", "is-active", "--quiet", "--", u]))
+    for c in steps:
+        rc = run(c, TIMEOUTS["restart"]).returncode
+        if rc != 0:
+            return finish(entry, rc, f"files installed, then failed: {' '.join(c)} (exit {rc}); "
+                          f"previous files in {entry['backup']}")
+    print(f"installed {len(changes)} file(s); previous versions in {entry['backup']}")
+    return finish(entry, 0, "ok")
 
 
 def check_precondition(name):
@@ -350,6 +699,7 @@ def show_help(pol):
             if t.get(k):
                 bits.append(k)
         print(f"  {name}: " + " ".join(bits))
+    print("\nDeploy components: " + ", ".join(pol.get("deploy", {}).get("components", [])))
     print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
 
 
@@ -398,8 +748,9 @@ def main(argv=None, now=None):
         return 0
 
     mode = read_mode()
-    entry.update(op=p["op"], target=p["target"], mode=mode if p["mutating"] else "read")
-    if not p["mutating"]:
+    entry.update(op=p["op"], target=p["target"] or p.get("component"),
+                 mode=mode if p["mutating"] else "read")
+    if not p["mutating"] and p["op"] not in DEPLOY_OPS:
         return execute(p, entry)
 
     lock = open(LOCK_FILE, "w")
@@ -408,10 +759,13 @@ def main(argv=None, now=None):
     except OSError:
         return finish(entry, 3, "denied: another pve-op operation is running")
     try:
-        try:
-            entry["count_today"] = bump_counter(now, pol["limits"]["mutating_per_day"])
-        except Deny as e:
-            return finish(entry, 3, f"denied: {e}")
+        if p["mutating"]:
+            try:
+                entry["count_today"] = bump_counter(now, pol["limits"]["mutating_per_day"])
+            except Deny as e:
+                return finish(entry, 3, f"denied: {e}")
+        if p["op"] in DEPLOY_OPS:
+            return run_deploy(p, pol, now, entry, mode)
         if p["precondition"]:
             why = check_precondition(p["precondition"])
             if why:
@@ -423,6 +777,19 @@ def main(argv=None, now=None):
         return execute(p, entry)
     finally:
         lock.close()
+
+
+def run_deploy(p, pol, now, entry, mode):
+    try:
+        return deploy(p, pol, now, entry, mode)
+    except Deny as e:
+        return finish(entry, 3, f"denied: {e}")
+    except DeployError as e:
+        return finish(entry, 1, str(e))
+    except subprocess.TimeoutExpired as e:
+        return finish(entry, 124, f"timeout: {' '.join(map(str, e.cmd[:3]))}")
+    except OSError as e:
+        return finish(entry, 1, f"{type(e).__name__}: {e}")
 
 
 def execute(p, entry):

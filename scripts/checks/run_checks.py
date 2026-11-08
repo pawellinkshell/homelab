@@ -10,6 +10,8 @@ Rules:
 - IP address map: always (an address can appear in any file),
 - Homepage config: deploy/homepage/** or scripts/checks/** changed,
 - relative links: a Markdown file changed, or a file was deleted or renamed,
+- deploy manifests (pve-op deploy): deploy/** or scripts/checks/** changed,
+- pve-op unit tests: deploy/pve-op/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -22,6 +24,9 @@ import subprocess
 import sys
 
 CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
+PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
+ALL_CHECKS = ("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
+              PVE_OP_TESTS)
 
 
 def git(*args):
@@ -57,6 +62,10 @@ def select(changed, removed):
         selected.append(("check_homepage.py", "deploy/homepage/ or scripts/checks/ changed"))
     if checks_changed or removed or any(p.endswith(".md") for p in changed):
         selected.append(("check_links.py", "Markdown changed or a file was removed"))
+    if checks_changed or any(p.startswith("deploy/") for p in changed):
+        selected.append(("check_manifests.py", "deploy/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith("deploy/pve-op/") for p in changed):
+        selected.append((PVE_OP_TESTS, "deploy/pve-op/ or scripts/checks/ changed"))
     return selected
 
 
@@ -92,12 +101,12 @@ def main():
                         "docs updated" if ok else
                         "deploy/ changed without docs/ or README.md (CLAUDE.md: same PR)"))
 
-    selected = [(c, "--all") for c in ("check_ip_map.py", "check_homepage.py", "check_links.py")] \
-        if args.all else select(changed, removed)
+    selected = [(c, "--all") for c in ALL_CHECKS] if args.all else select(changed, removed)
     for script, reason in selected:
-        print(f"\n== {script} ({reason})", flush=True)
+        name = os.path.basename(script)
+        print(f"\n== {name} ({reason})", flush=True)
         rc = subprocess.run([sys.executable, os.path.join(CHECKS_DIR, script)]).returncode
-        results.append((script, rc == 0, reason if rc == 0 else f"exit {rc}, see output above"))
+        results.append((name, rc == 0, reason if rc == 0 else f"exit {rc}, see output above"))
 
     print("\nSummary:")
     for name, ok, reason in results:

@@ -47,6 +47,10 @@ Filtr `show` w sekcji `[fs]` musi pasować i do punktu montowania, i do nazwy ur
 
 Hasło Homepage czyta z `HOMEPAGE_VAR_GLANCES_PASSWORD` w `/opt/homepage/.env`. Używaj tylko liter i cyfr: `$` w pliku `.env` interpretuje Docker Compose.
 
+## Zmiana pliku usługi na `pve`
+
+Po merge'u zmiany w `glances-api@.service`: `ssh pve-op deploy glances` (instalacja według [`manifest.json`](manifest.json), `daemon-reload` i restart `glances-api@192.168.51.10`). Filtry w `/etc/glances/glances.conf` i hasło zostają ręczne. ASUS: ręcznie jak wyżej.
+
 ## Włączenie wtyczki `network` na działającym hoście
 
 Gdy jednostka była zainstalowana przed dodaniem wtyczki `network` (HOM-39):

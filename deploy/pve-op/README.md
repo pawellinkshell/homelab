@@ -8,7 +8,10 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
 | — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce` |
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
-| `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` |
+| — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
+| — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` |
+| `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` (też w `run_checks.py`) |
+| `../*/manifest.json` | — (czytane z `origin/main`) | Manifesty `deploy`; sprawdza je `scripts/checks/check_manifests.py` |
 
 ## Użycie
 
@@ -20,7 +23,11 @@ ssh pve-op logs 104 cezar.service --since 2h --lines 50
 ssh pve-op restart 104 caddy.service
 ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20
+ssh pve-op deploy-diff cezar        # co różni CT 104 od origin/main
+ssh pve-op deploy cezar             # instalacja według deploy/cezar/manifest.json
 ```
+
+`deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
 
 ## Instalacja (wykonana 2026-11-08, tryb cienia)
 

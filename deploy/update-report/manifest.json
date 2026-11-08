@@ -1,0 +1,10 @@
+{
+  "description": "update-report on pve (HOM-82 deploy). The ASUS copy stays manual (host awake only at night).",
+  "targets": ["pve"],
+  "files": [
+    {"src": "update-report", "dest": "/usr/local/sbin/update-report", "mode": "0755"},
+    {"src": "update-report.service", "dest": "/etc/systemd/system/update-report.service", "mode": "0644"},
+    {"src": "update-report.timer", "dest": "/etc/systemd/system/update-report.timer", "mode": "0644",
+     "enable": ["update-report.timer"]}
+  ]
+}

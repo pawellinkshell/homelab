@@ -226,7 +226,8 @@ class Fuzz(unittest.TestCase):
                  "recent", "destroy", "pve", "100", "101", "102", "103", "104", "105",
                  "--since", "--lines", "2h", "30m", "1d", "50", "999", "x", "pveop-x", "..",
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
-                 "a..b", "ssh.service", "sshd.service"]
+                 "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
+                 "claude-gate", "homepage", "Cezar", "cezar/x", *POL["deploy"]["components"]]
         for t in POL["targets"].values():
             for k in ("read_units", "run_units", "restart_units"):
                 words += t.get(k, [])
@@ -249,6 +250,11 @@ class Fuzz(unittest.TestCase):
 
     def check(self, p, text, when):
         self.assertFalse(po.in_window(when, po.BACKUP_WINDOW) and p["commands"], text)
+        if p["op"] in po.DEPLOY_OPS:
+            self.assertFalse(po.in_window(when, po.BACKUP_WINDOW), text)
+            self.assertIn(p["component"], POL["deploy"]["components"], text)
+            self.assertNotIn(p["component"], po.DEPLOY_DENY_COMPONENTS, text)
+            self.assertEqual(p["commands"], [], text)
         for c in p["commands"]:
             self.assertIn(c[0], {"systemctl", "journalctl", "pct", "qm"}, text)
             for a in c:
@@ -412,6 +418,372 @@ class Main(unittest.TestCase):
         rc, out, _ = self.main("recent", "5")
         self.assertEqual(rc, 0)
         self.assertEqual(json.loads(out.splitlines()[-1])["op"], "restart")
+
+
+def manifest(targets, files):
+    return {"targets": targets, "files": files}
+
+
+def fe(dest, src="f", mode="0644", **kw):
+    return {"src": src, "dest": dest, "mode": mode, **kw}
+
+
+MANIFEST_ATTACKS = [
+    # (component, manifest) that must be refused
+    ("cezar", manifest(["104"], [fe("/etc/sudoers.d/agent")])),
+    ("cezar", manifest(["104"], [fe("/root/.ssh/authorized_keys")])),
+    ("cezar", manifest(["104"], [fe("/home/dev/.ssh/authorized_keys")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/../../etc/shadow")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x/../../../etc/passwd")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin//x")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/")])),
+    ("cezar", manifest(["104"], [fe("usr/local/sbin/x")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/.hidden")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x y")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x;id")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/pve-op")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/claude-gate-check")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/lib/python3/dist-packages/json.py")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/lib/jev-gate/gate.py")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/lib/x.so")])),
+    ("cezar", manifest(["104"], [fe("/etc/pve/user.cfg")])),
+    ("cezar", manifest(["104"], [fe("/etc/network/interfaces")])),
+    ("cezar", manifest(["104"], [fe("/etc/caddy/cezar-auth.env")])),
+    ("cezar", manifest(["104"], [fe("/etc/passwd")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/ssh.service")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/sshd.service.d/x.conf")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/claude-gate.service")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-cluster.service.d/x.conf")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/multi-user.target.wants/x.service")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.socket")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/run.sh")])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/x.service.d/sub/y.conf")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="4755")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="2755")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0777")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="0646")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode="755")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", mode=493)])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="../pve-op/pve-op")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="/etc/shadow")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src=".git/config")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", src="a/../../b")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x"), fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", owner="dev")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["sshd.service"])])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["tailscaled.service"])])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["claude-rc.service"])])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart=["caddy"])])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", restart="caddy.service")])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
+    ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
+    ("cezar", manifest(["100"], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["105"], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["asus"], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest([104], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest("104", [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["104", "104"], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest([], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["104"], [])),
+    ("cezar", manifest(["104"], [fe("/usr/local/sbin/x%d" % i) for i in range(41)])),
+    ("cezar", {"targets": ["104"], "files": [fe("/usr/local/sbin/x")], "post": "rm -rf /"}),
+    ("cezar", {"targets": ["104"]}),
+    ("cezar", ["104"]),
+    ("pve-op", manifest(["pve"], [fe("/usr/local/sbin/x")])),
+    ("claude-gate", manifest(["pve"], [fe("/usr/local/sbin/x")])),
+    # night-only targets by day (validate with now=NOON)
+    ("unattended-upgrades", manifest(["101"], [fe("/etc/apt/apt.conf.d/x")])),
+    ("unattended-upgrades", manifest(["104", "102"], [fe("/etc/apt/apt.conf.d/x")])),
+]
+
+
+class ManifestValidation(unittest.TestCase):
+    def test_attacks_refused(self):
+        for comp, m in MANIFEST_ATTACKS:
+            with self.subTest(m=m):
+                with self.assertRaises(po.Deny):
+                    po.validate_manifest(m, comp, POL, NOON)
+
+    def test_night_only_ok_at_night_and_for_diff(self):
+        m = manifest(["101", "102"], [fe("/etc/apt/apt.conf.d/x")])
+        po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
+        po.validate_manifest(m, "unattended-upgrades", POL, None)  # deploy-diff
+
+    def test_units_from_manifest_or_policy(self):
+        ok = manifest(["104"], [
+            fe("/etc/systemd/system/x.service", restart=["x.service"]),
+            fe("/etc/systemd/system/x.timer", enable=["x.timer"]),
+            fe("/etc/systemd/system/y.timer.d/a.conf", restart=["y.timer"]),
+            fe("/etc/systemd/system/t@.service", restart=["t@1.service"]),
+            fe("/etc/caddy/Caddyfile", restart=["caddy.service"]),     # policy restart_units
+        ])
+        po.validate_manifest(ok, "cezar", POL, NOON)
+
+    def test_repo_manifests_valid(self):
+        for comp in POL["deploy"]["components"]:
+            with open(os.path.join(HERE, "..", comp, "manifest.json")) as f:
+                po.validate_manifest(json.load(f), comp, POL)
+
+    def test_plan_component_checks(self):
+        for text in ("deploy pve-op", "deploy claude-gate", "deploy homepage", "deploy Cezar",
+                     "deploy cezar/x", "deploy ../cezar", "deploy", "deploy cezar x",
+                     "deploy-diff pve-op"):
+            with self.subTest(text=text), self.assertRaises((po.Deny, po.Usage)):
+                plan(text)
+        with self.assertRaises(po.Deny):
+            plan("deploy cezar", BACKUP)
+        pol = {**POL, "deploy": {"components": ["pve-op", "cezar"]}}
+        with self.assertRaises(po.Deny):  # deny list wins over policy
+            po.plan(["deploy", "pve-op"], pol, NOON)
+        self.assertEqual(plan("deploy cezar")["component"], "cezar")
+
+
+GIT_TEST_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8",
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t"}
+REAL_RUN = po.run
+
+
+class Deploy(unittest.TestCase):
+    """main() deploy end to end: real git (local repo), host writes in a temp root, fake pct."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.d = self.tmp.name
+        env = {**GIT_TEST_ENV, "HOME": d}
+        paths = {"POLICY_FILE": "policy.toml", "MODE_FILE": "mode", "DISABLED_FILE": "disabled",
+                 "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
+                 "SUMMARY_FILE": "state/summary.json", "REPO_DIR": "mirror.git",
+                 "BACKUP_DIR": "backup", "TMP_DIR": "tmp", "HOST_ROOT": "root",
+                 "REPO_URL": "src"}
+        self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in paths.items()]
+        self.patches.append(mock.patch.object(po, "GIT_ENV", env))
+        self.patches.append(mock.patch.object(po, "run", side_effect=self.fake_run))
+        for p in self.patches:
+            p.start()
+        with open(os.path.join(HERE, "policy.toml")) as src, open(po.POLICY_FILE, "w") as dst:
+            dst.write(src.read())
+        with open(po.MODE_FILE, "w") as f:
+            f.write("enforce\n")
+        os.makedirs(po.HOST_ROOT)
+        self.src = po.REPO_URL
+        self.sh("git", "init", "-q", "-b", "main", self.src)
+        self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
+        self.calls, self.ct, self.fail, self.runs_json = [], {}, set(), "[]"
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+    def sh(self, *argv, cwd=None):
+        r = REAL_RUN(list(argv), 60, capture=True, env={**GIT_TEST_ENV, "HOME": self.d})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def commit(self, files, symlinks=()):
+        """files: {repo path: content}; manifest dicts are written as JSON."""
+        for path, content in files.items():
+            full = os.path.join(self.src, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(json.dumps(content) if isinstance(content, dict) else content)
+        for path, to in symlinks:
+            full = os.path.join(self.src, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            os.symlink(to, full)
+        self.sh("git", "-C", self.src, "add", "-A")
+        self.sh("git", "-C", self.src, "commit", "-q", "-m", "x")
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        if argv[0] == "git":
+            return REAL_RUN(argv, timeout, capture, env, text)
+        self.calls.append(argv)
+        out, rc = "", 0
+        if "curl" in argv:
+            out = self.runs_json
+        elif argv[:2] == ["pct", "push"]:
+            with open(argv[3], "rb") as f:
+                self.ct[(argv[2], argv[4])] = (f.read(), argv[argv.index("--perms") + 1])
+        elif argv[:2] == ["pct", "exec"]:
+            ct, cmd = argv[2], argv[4:]
+            if cmd[0] == "realpath":
+                out = cmd[-1] + "\n"
+            elif cmd[0] in ("stat", "cat"):
+                cur = self.ct.get((ct, cmd[-1]))
+                if cur is None:
+                    rc = 1
+                else:
+                    out = cur[0] if cmd[0] == "cat" else f"{int(cur[1], 8):o} regular file\n"
+        if any(" ".join(argv).endswith(x) for x in self.fail):
+            rc = 1
+        if not text and isinstance(out, str):
+            out = out.encode()
+        return mock.Mock(returncode=rc, stdout=out, stderr="" if text else b"")
+
+    def main(self, *args, now=NOON):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = po.main(list(args), now=now)
+        return rc, out.getvalue() + err.getvalue()
+
+    def last(self):
+        with open(po.LOG_FILE) as f:
+            return json.loads(f.readlines()[-1])
+
+    def host(self, dest):
+        return os.path.join(po.HOST_ROOT, dest.lstrip("/"))
+
+    UR = {"targets": ["pve"], "files": [
+        fe("/usr/local/sbin/update-report", src="update-report", mode="0755"),
+        fe("/etc/systemd/system/update-report.timer", src="update-report.timer",
+           enable=["update-report.timer"])]}
+
+    def ur_commit(self, script="#!/bin/sh\necho v1\n"):
+        self.commit({"deploy/update-report/manifest.json": self.UR,
+                     "deploy/update-report/update-report": script,
+                     "deploy/update-report/update-report.timer": "[Timer]\n"})
+
+    def test_host_install_then_noop_then_change_with_backup(self):
+        self.ur_commit()
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 0, out)
+        with open(self.host("/usr/local/sbin/update-report")) as f:
+            self.assertEqual(f.read(), "#!/bin/sh\necho v1\n")
+        self.assertEqual(os.stat(self.host("/usr/local/sbin/update-report")).st_mode & 0o7777,
+                         0o755)
+        self.assertEqual(self.calls, [["systemctl", "daemon-reload"],
+                                      ["systemctl", "enable", "--now", "--", "update-report.timer"]])
+        self.assertEqual(self.last()["decision"], "executed")
+        self.assertEqual(len(self.last()["commit"]), 40)
+
+        self.calls.clear()
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual((rc, self.calls), (0, []), out)
+        self.assertIn("nothing to do", out)
+
+        self.ur_commit("#!/bin/sh\necho v2\n")
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.calls, [])  # script only: no reload, no unit actions
+        backup = self.last()["backup"]
+        with open(os.path.join(backup, "pve/usr/local/sbin/update-report")) as f:
+            self.assertEqual(f.read(), "#!/bin/sh\necho v1\n")
+        self.assertEqual(self.last()["changed"], ["pve:/usr/local/sbin/update-report"])
+
+    def test_mode_change_is_deployed(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        os.chmod(self.host("/usr/local/sbin/update-report"), 0o700)
+        rc, out = self.main("deploy-diff", "update-report")
+        self.assertIn("mode", out)
+        self.main("deploy", "update-report")
+        self.assertEqual(os.stat(self.host("/usr/local/sbin/update-report")).st_mode & 0o777,
+                         0o755)
+
+    def test_diff_and_shadow_write_nothing(self):
+        self.ur_commit()
+        rc, out = self.main("deploy-diff", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("new      pve:/usr/local/sbin/update-report", out)
+        self.assertFalse(os.path.exists(self.host("/usr/local/sbin/update-report")))
+        self.assertNotIn("count_today", self.last())  # read: not counted
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual((rc, self.last()["decision"]), (0, "shadow"), out)
+        self.assertFalse(os.path.exists(self.host("/usr/local/sbin/update-report")))
+        self.assertEqual(self.calls, [])
+
+    def test_symlink_on_host_path_refused(self):
+        self.ur_commit()
+        os.makedirs(os.path.join(self.d, "elsewhere"))
+        os.makedirs(self.host("/usr/local"))
+        os.symlink(os.path.join(self.d, "elsewhere"), self.host("/usr/local/sbin"))
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(os.listdir(os.path.join(self.d, "elsewhere")), [])
+
+    def test_symlink_in_repo_refused(self):
+        self.commit({"deploy/update-report/manifest.json": self.UR,
+                     "deploy/update-report/update-report.timer": "[Timer]\n"},
+                    symlinks=[("deploy/update-report/update-report", "/etc/shadow")])
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("not a regular file", out)
+
+    def test_missing_manifest_and_bad_json(self):
+        self.commit({"deploy/update-report/x": "1"})
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.commit({"deploy/update-report/manifest.json": "{nope"})
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 3, out)
+
+    def test_ct_deploy_restart_and_precondition(self):
+        m = {"targets": ["104"], "files": [
+            fe("/etc/systemd/system/cezar.service", src="cezar.service",
+               restart=["cezar.service"]),
+            fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
+        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/cezar.service": "[Unit]\n",
+                     "deploy/cezar/Caddyfile": ":80\n"})
+        self.runs_json = '[{"status": "running"}]'
+        rc, out = self.main("deploy", "cezar")
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(self.ct, {})
+        self.runs_json = "[]"
+        rc, out = self.main("deploy", "cezar")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644"))
+        pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
+        self.assertTrue(all(c[-4:] == ["--user", "0", "--group", "0"] for c in pushes))
+        tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
+        self.assertEqual(tail, [["systemctl", "daemon-reload"],
+                                ["systemctl", "restart", "--", "cezar.service"],
+                                ["systemctl", "restart", "--", "caddy.service"],
+                                ["systemctl", "is-active", "--quiet", "--", "cezar.service"],
+                                ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
+        # Caddyfile only: caddy restart, no cezar restart, no daemon-reload
+        self.calls.clear()
+        self.commit({"deploy/cezar/Caddyfile": ":81\n"})
+        self.runs_json = '[{"status": "running"}]'  # cezar busy does not matter now
+        rc, out = self.main("deploy", "cezar")
+        self.assertEqual(rc, 0, out)
+        tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
+        self.assertEqual(tail, [["systemctl", "restart", "--", "caddy.service"],
+                                ["systemctl", "is-active", "--quiet", "--", "caddy.service"]])
+
+    def test_failed_restart_reports_backup(self):
+        m = {"targets": ["104"], "files": [
+            fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
+        self.commit({"deploy/cezar/manifest.json": m, "deploy/cezar/Caddyfile": ":80\n"})
+        self.ct[("104", "/etc/caddy/Caddyfile")] = (b"old\n", "0644")
+        self.fail = {"is-active --quiet -- caddy.service"}
+        rc, out = self.main("deploy", "cezar")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("previous files in", out)
+        with open(os.path.join(self.last()["backup"], "104/etc/caddy/Caddyfile")) as f:
+            self.assertEqual(f.read(), "old\n")
+
+    def test_night_only_and_backup_window(self):
+        m = {"targets": ["101"], "files": [fe("/etc/apt/apt.conf.d/20x", src="20x")]}
+        self.commit({"deploy/unattended-upgrades/manifest.json": m,
+                     "deploy/unattended-upgrades/20x": "x\n"})
+        self.assertEqual(self.main("deploy", "unattended-upgrades")[0], 3)
+        self.assertEqual(self.main("deploy-diff", "unattended-upgrades")[0], 0)
+        self.assertEqual(self.main("deploy", "unattended-upgrades", now=NIGHT)[0], 0)
+        self.assertEqual(self.main("deploy-diff", "unattended-upgrades", now=BACKUP)[0], 3)
+
+    def test_mirror_follows_main_only(self):
+        self.ur_commit()
+        self.sh("git", "-C", self.src, "checkout", "-q", "-b", "evil")
+        self.ur_commit("#!/bin/sh\nevil\n")
+        self.sh("git", "-C", self.src, "checkout", "-q", "main")
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 0, out)
+        with open(self.host("/usr/local/sbin/update-report")) as f:
+            self.assertEqual(f.read(), "#!/bin/sh\necho v1\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "description": "Security-only unattended-upgrades config in CTs (HOM-43). install.sh installs the package itself. CT 101/102 make this a night-only deploy.",
+  "targets": ["101", "102", "103", "104"],
+  "files": [
+    {"src": "20auto-upgrades", "dest": "/etc/apt/apt.conf.d/20auto-upgrades", "mode": "0644"},
+    {"src": "52homelab-unattended-upgrades", "dest": "/etc/apt/apt.conf.d/52homelab-unattended-upgrades",
+     "mode": "0644"},
+    {"src": "apt-daily.timer.conf", "dest": "/etc/systemd/system/apt-daily.timer.d/homelab.conf", "mode": "0644",
+     "restart": ["apt-daily.timer"]},
+    {"src": "apt-daily-upgrade.timer.conf", "dest": "/etc/systemd/system/apt-daily-upgrade.timer.d/homelab.conf",
+     "mode": "0644", "restart": ["apt-daily-upgrade.timer"]}
+  ]
+}
