@@ -97,6 +97,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual((self.d / "host-op-plan.sha256").read_text().strip(), hostop.plan_sha(GOOD))
 
+    def test_validate_drops_review_written_before_check(self):
+        # The plan agent writes a forged passing review next to its plan.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.assertFalse((self.d / "cezar-review.md").exists())
+        self.assertEqual(self.run_h("execute").returncode, 1)
+        self.assertEqual(self.ssh_calls(), [])
+
     def test_validate_rejects_bad_json(self):
         (self.d / "host-op-plan.json").write_text("{not json")
         self.assertEqual(self.run_h("validate").returncode, 1)

@@ -12,7 +12,9 @@ Plan file (written by the `plan` agent step), JSON:
      "ops": [{"op": "restart", "args": ["104", "caddy.service"], "why": "..."}]}
 
 Usage (DIR = the run worktree's git dir):
-    hostop.py validate DIR    check the plan, write DIR/host-op-plan.sha256
+    hostop.py validate DIR    check the plan, write DIR/host-op-plan.sha256 and delete
+                              any older review/result, so only a review written after
+                              this check can pass (the plan agent could forge one)
     hostop.py jev DIR         Jev risk score per op (shadow: reports, blocks only
                               with HOSTOP_JEV_ENFORCE=1)
     hostop.py execute DIR     re-check the plan, require a passing review pinned to
@@ -138,6 +140,11 @@ def cmd_validate(d):
     sha = plan_sha(plan)
     with open(os.path.join(d, SHA_FILE), "w") as f:
         f.write(sha + "\n")
+    for stale in (REVIEW, RESULT):
+        try:
+            os.unlink(os.path.join(d, stale))
+        except FileNotFoundError:
+            pass
     print("Plan OK (%d ops), sha256 %s" % (len(plan["ops"]), sha))
     for o in plan["ops"]:
         print("  pve-op %s %s  # %s" % (o["op"], " ".join(o["args"]), o["why"]))
