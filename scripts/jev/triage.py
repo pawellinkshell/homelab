@@ -16,7 +16,7 @@ API error becomes the decision "no-triage" with the reason.
 
 Thresholds come from the HOM-72 measurement (docs/jev.md):
   - workflow `choice`: 89% accuracy, 100% order-stable on 70 HOM issues;
-  - needs-owner `noul`: >= 0.7 catches 78% with 24% false alarms; 0.3-0.7 is low confidence;
+  - needs-owner `noul`: >= 0.7 catches 76% with 24% false alarms; 0.3-0.7 is low confidence;
   - acceptance criteria: a „Kryteria akceptacji” section must exist (deterministic); Jev
     `noul` judges whether the items are checkable.
 
