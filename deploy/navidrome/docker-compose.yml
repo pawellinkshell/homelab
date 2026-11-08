@@ -12,12 +12,12 @@ services:
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
-    ports:
-      - "192.168.51.12:4533:4533"
     restart: unless-stopped
   navidrome:
     image: deluan/navidrome:0.64.2@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
-    network_mode: service:tailscale
+    # Own network: LAN works even when the Tailscale node is logged out or restarting.
+    ports:
+      - "192.168.51.12:4533:4533"
     user: "1000:1000"
     environment:
       - ND_SCANSCHEDULE=1h
