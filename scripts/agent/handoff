@@ -97,6 +97,8 @@ def main(argv=None):
     ap.add_argument("prompt", nargs="?", default="")
     ap.add_argument("--issue", default="", help="Linear issue, e.g. HOM-82 (used in the session name)")
     ap.add_argument("--check", action="store_true", help="only check the guards")
+    ap.add_argument("--model", default="", choices=["", "opus", "sonnet", "haiku"],
+                    help="model of the new session (HOM-95: .claude/skills/model-routing); default = CLI default")
     a = ap.parse_args(argv)
     now = dt.datetime.now()
 
@@ -114,12 +116,14 @@ def main(argv=None):
         return 2
     name = f"homelab-{a.issue.lower() or 'handoff'}-{now:%H%M}"
 
-    cmd = [CLAUDE, "--bg", "--remote-control", name, "--permission-mode", "auto",
-           PREAMBLE + prompt]
+    cmd = [CLAUDE, "--bg", "--remote-control", name, "--permission-mode", "auto"]
+    if a.model:
+        cmd += ["--model", a.model]
+    cmd.append(PREAMBLE + prompt)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "name": name,
-             "prompt": prompt[:300]}
+             "model": a.model or "default", "prompt": prompt[:300]}
     if r.returncode or not m:
         log({**entry, "result": "failed", "rc": r.returncode, "out": (r.stdout + r.stderr)[-300:]})
         print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)

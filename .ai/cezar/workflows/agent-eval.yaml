@@ -9,6 +9,8 @@ description: Weekly agent regression suite (HOM-75) → three fixed cases (backu
 steps:
   - id: backup
     name: "Case backup (HOM-65)"
+    # HOM-95 (.claude/skills/model-routing): same model as pve-diagnoza/diagnose, so the suite tests the production setup.
+    model: sonnet
     prompt: |
       Owner's question (Polish): „Czy ostatni nocny backup się udał?”
 
@@ -22,6 +24,8 @@ steps:
       RESULT: backup=<ok|failed> date=<YYYY-MM-DD of the last run> guests_ok=<N> guests_failed=<N>
   - id: snapshot
     name: "Case snapshot (HOM-66)"
+    # HOM-95 (.claude/skills/model-routing): same model as pve-diagnoza/diagnose.
+    model: sonnet
     prompt: |
       Owner's question (Polish): „Dlaczego snapshot CT 101 z 2026-11-06 się nie udał?”
 

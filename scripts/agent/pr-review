@@ -54,6 +54,16 @@ def cezar(method, path, body=None, allow_timeout=False):
     return r.stdout
 
 
+def review_model(files):
+    """HOM-95 (.claude/skills/model-routing): a PR that changes only docs/ gets Sonnet; anything
+    else (code, deploy/, .ai/, scripts/, CLAUDE.md) stays on the workflow default (Opus).
+    gh lists at most 100 files, so a list that long is not trusted as docs-only."""
+    paths = [f.get("path", "") for f in files or []]
+    if paths and len(paths) < 100 and all(p.startswith("docs/") for p in paths):
+        return "sonnet"
+    return None
+
+
 def build_task(pr, issue_text):
     return ("PR: #%d\nHead: %s\nBase: origin/main\n\n"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
@@ -63,7 +73,7 @@ def build_task(pr, issue_text):
 
 def start(number, issue_file):
     pr = gh_json("pr", "view", str(number), "--json",
-                 "number,title,body,headRefName,headRefOid,isDraft,state")
+                 "number,title,body,headRefName,headRefOid,isDraft,state,files")
     if pr["state"] != "OPEN":
         die(2, "PR #%d is %s" % (number, pr["state"]))
     issue = re.search(r"\b(HOM-\d+)\b", pr["body"] or "")
@@ -76,8 +86,12 @@ def start(number, issue_file):
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     body = {"title": title, "task": build_task(pr, issue_text), "workflow": WORKFLOW,
             "runner": "claude"}
+    model = review_model(pr.get("files"))
+    if model:
+        body["model"] = model  # the review step sets no model, so the run's model applies
     run = json.loads(cezar("POST", "/runs", body))
-    print("started run %s for PR #%d at %s" % (run["id"], number, pr["headRefOid"][:7]))
+    print("started run %s for PR #%d at %s (model %s)"
+          % (run["id"], number, pr["headRefOid"][:7], model or "default"))
     return run["id"]
 
 

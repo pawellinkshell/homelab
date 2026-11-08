@@ -10,6 +10,8 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 4. Nowa sesja jest widoczna w aplikacji Claude i na claude.ai/code. Zaczyna z czystym kontekstem: CLAUDE.md, pamięć, Linear, git.
 5. Stara sesja wysyła jedną wiadomość z linkiem do nowej i kończy pracę. Możesz ją zarchiwizować.
 
+Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja ma domyślny model CLI (Opus). Zasady wyboru: [Modele agentów](model-routing.md).
+
 Zgody na polecenia (`ask`, np. `ssh pve`) nowa sesja pokazuje w aplikacji tak samo jak dotąd.
 
 ## Agent nie czeka na Ciebie (HOM-91)

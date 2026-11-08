@@ -58,6 +58,8 @@ Przy wyłączonym auto-merge recenzja Cezara działa dalej, a każdy PR merge'uj
 
 Jeden przebieg `pr-review` to jeden agent Claude w CT 104, zwykle poniżej 1 USD. Recenzja dochodzi do kosztu zadania (zgoda na ok. +50% z HOM-70).
 
+PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"model": "sonnet"` do przebiegu. Pozostałe PR recenzuje Opus ([HOM-95](model-routing.md)).
+
 ## Testy
 
 `python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje). `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.

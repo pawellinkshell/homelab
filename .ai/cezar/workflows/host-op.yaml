@@ -93,6 +93,8 @@ steps:
     command: python3 -I /usr/local/lib/host-op/hostop.py execute "$(git rev-parse --git-dir)"
   - id: verify
     name: Verify and report
+    # HOM-95 (.claude/skills/model-routing): read-only check and report; plan and review stay on Opus (root safety).
+    model: sonnet
     prompt: |
       Verify the result of root operations on `pve` and report. Change nothing and write no
       files; use only the local `pve-diag` command and file reads (ssh is blocked here).

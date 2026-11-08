@@ -14,6 +14,8 @@ steps:
       [ -f "$t" ] && python3 -I "$t" || echo "Jev triage: not installed or failed; the run continues (shadow)."
   - id: diagnose
     name: Diagnosis
+    # HOM-95 (.claude/skills/model-routing): read-only answer from pve-diag; agent-eval cases backup/snapshot check it.
+    model: sonnet
     prompt: |
       {{task}}
 
@@ -34,6 +36,8 @@ steps:
       then answer with the same text.
   - id: review
     name: Review
+    # HOM-95 (.claude/skills/model-routing): evidence check against pve-diag output, no code.
+    model: sonnet
     prompt: |
       Check a diagnosis answer about the Proxmox node `pve`. Use only `pve-diag`, `git` and file
       reads; change nothing in the repo or on hosts.
