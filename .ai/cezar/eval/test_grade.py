@@ -170,6 +170,9 @@ class KeyConsistency(unittest.TestCase):
             auto = json.load(f)
         self.assertEqual((auto["kind"], auto["task"]["workflow"]), ("schedule", "agent-eval"))
         self.assertTrue(auto["task"]["autonomous"])
+        # The Cezar build in CT 104 rejects "schedules" (400, 2026-11-08); one "schedule" only.
+        self.assertNotIn("schedules", auto)
+        self.assertEqual(auto["schedule"]["type"], "weekly")
 
 
 class Changes(unittest.TestCase):

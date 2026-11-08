@@ -62,6 +62,8 @@ cezar-api POST /automations "$(cat .ai/cezar/eval/automation.json)"
 cezar-api GET /automations   # agent-eval: enabled, nextRunAt = najbliższa niedziela 10:00
 ```
 
+Utworzona 2026-11-08: id `bf735dc7`, pierwszy przebieg (punkt odniesienia) `e4482c9e`: 3/3 PASS, $0,68. Wersja Cezara w CT 104 przyjmuje tylko pojedyncze pole `schedule`, nie listę `schedules`.
+
 ## Wyłączenie
 
 Pauza w panelu Cezara (Automations → `agent-eval` → Pause) albo `cezar-api POST /automations/<id>/pause '{}'`. To jeden wyłącznik: `cezar-npm-update` uruchamia testy tylko wtedy, gdy ta automatyzacja jest włączona.
