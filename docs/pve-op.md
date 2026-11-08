@@ -128,7 +128,9 @@ Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktu
 2. **Sprawdzenie planu** (polecenie): `hostop.py validate` sprawdza format, listę operacji, liczbę i składnię argumentów (bez `;`, `$(…)`, `/`, opcji zaczynających się od `-`) i usuwa starszy plik recenzji, żeby liczyła się tylko recenzja napisana po sprawdzeniu. Potem `hostop.py jev` ocenia ryzyko każdej operacji wobec celu. Jev na razie działa **w trybie cienia**: wynik trafia do przebiegu, ale nie blokuje, dopóki nie zmierzymy go na prawdziwych planach.
 3. **Recenzja** (osobny agent): macierz PASS/FAIL. Czy każda operacja jest potrzebna, czy cele są właściwe, czy plan omija okna i listę zakazanych, czy przed ryzykowną zmianą jest snapshot. Werdykt jest przypięty do skrótu SHA-256 planu.
 4. **Wykonanie** (polecenie): `hostop.py execute` sprawdza plan jeszcze raz i wymaga recenzji PASS dla tego samego skrótu. Plan zmieniony po recenzji nie zostanie wykonany. Potem wywołuje `ssh pve-op <op> <arg…>` po kolei i zatrzymuje się na pierwszym błędzie.
-5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło.
+5. **Weryfikacja i raport** (agent): wynik każdego wywołania, stan z `pve-diag`, co zostaje dla Ciebie. W trybie cienia raport mówi wprost, że nic się nie zmieniło. Raport to odpowiedź agenta w przebiegu (`cezar-api show <id>`), bez osobnego pliku.
+
+Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restart 104 caddy.service` → `status`. Plan, sprawdzenie, recenzja i wykonanie przeszły, a `pve-op` zapisał restart w trybie cienia (`shadow: would run`).
 
 `hostop.py` leży w `/usr/local/lib/host-op/` w CT 104 (root, `python3 -I`). Instaluje go `cezar-repo-sync` z obiektu git `origin/main`, jak bramkę Jev, więc agent w przebiegu nie podmieni sprawdzeń. Testy: `python3 .ai/cezar/host-op/test_hostop.py`.
 
