@@ -10,13 +10,22 @@
 - każdy proxmoxVMID w services.yaml ma też proxmoxNode.
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
+Bez PyYAML poza CI (zmienna CI nie ustawiona) skrypt wypisuje SKIP i kończy się kodem 0 (HOM-88):
+w CT 103 nie ma PyYAML, a sprawdzenie i tak robi CI. W CI brak PyYAML to błąd.
 """
 import ast
 import glob
+import os
 import re
 import sys
 
-import yaml
+try:
+    import yaml
+except ImportError:
+    if os.environ.get("CI"):
+        sys.exit("FAIL: brak PyYAML w CI (pip install pyyaml).")
+    print("SKIP: brak PyYAML, sprawdzenie Homepage pominięte lokalnie. Zrobi je CI.")
+    sys.exit(0)
 
 BASE = "deploy/homepage"
 CT_TILE_RE = re.compile(r"^System CT (\d+) \(.+\)$")
