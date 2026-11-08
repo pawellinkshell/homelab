@@ -13,7 +13,7 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `53cezar-tailscale` | `/etc/apt/apt.conf.d/53cezar-tailscale` — `unattended-upgrades` aktualizuje też Tailscale |
 | `cezar-npm-update` | `/usr/local/sbin/cezar-npm-update` (755) |
 | `pve-diag` | `/usr/local/bin/pve-diag` (755) — diagnostyka Proxmoxa tylko do odczytu (HOM-54), opis niżej |
-| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji |
+| `cezar-npm-update.service`, `.timer` | `/etc/systemd/system/` — codziennie ok. 05:45 `npm update -g` jako `dev`; restart `cezar` tylko przy zmianie wersji; po zmianie wersji Claude Code start testów regresji `agent-eval` (HOM-75, [opis](../../docs/agent-eval.md)) |
 | `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev`, restart `cezar` po zmianie `.ai/cezar/` (HOM-80) |
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
 | `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hook `PreToolUse` z bramką Jev (HOM-74); instaluje `cezar-repo-sync` |

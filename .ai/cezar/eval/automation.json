@@ -1,0 +1,13 @@
+{
+  "name": "agent-eval",
+  "description": "HOM-75: weekly agent regression suite (workflow agent-eval). Grading and report: .ai/cezar/eval/grade.py.",
+  "kind": "schedule",
+  "schedules": [{"type": "weekly", "day": 7, "hour": 10, "minute": 0}],
+  "task": {
+    "prompt": "Weekly agent regression suite (HOM-75).",
+    "workflow": "agent-eval",
+    "runner": "claude",
+    "autonomous": true
+  },
+  "enable": true
+}

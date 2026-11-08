@@ -14,6 +14,7 @@ Rules:
 - pve-op unit tests: deploy/pve-op/** or scripts/checks/** changed,
 - agent script tests (scripts/agent/test_*.py): scripts/agent/** or scripts/checks/** changed,
 - host-op checker tests: .ai/cezar/host-op/** or scripts/checks/** changed,
+- agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -28,11 +29,12 @@ import sys
 CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
+EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 AGENT_DIR = os.path.join(CHECKS_DIR, "..", "agent")
 AGENT_TESTS = tuple(sorted(os.path.join(AGENT_DIR, f) for f in os.listdir(AGENT_DIR)
                            if f.startswith("test_") and f.endswith(".py")))
 ALL_CHECKS = ("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
-              PVE_OP_TESTS) + AGENT_TESTS + (HOST_OP_TESTS,)
+              PVE_OP_TESTS) + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS)
 
 
 def git(*args):
@@ -76,6 +78,9 @@ def select(changed, removed):
         selected += [(t, "scripts/agent/ or scripts/checks/ changed") for t in AGENT_TESTS]
     if checks_changed or any(p.startswith(".ai/cezar/host-op/") for p in changed):
         selected.append((HOST_OP_TESTS, ".ai/cezar/host-op/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
+                             for p in changed):
+        selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))
     return selected
 
 

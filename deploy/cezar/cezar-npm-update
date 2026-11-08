@@ -2,11 +2,16 @@
 # Codzienna aktualizacja narzędzi npm użytkownika dev w CT 104 (cezar-run, Claude Code).
 # apt obsługuje unattended-upgrades; tego, co zainstalowane przez npm, apt nie widzi.
 # Restart cezar tylko gdy coś się zmieniło (przerywa trwające zadania — dlatego 05:45, poza pracą).
+# HOM-75: po zmianie wersji Claude Code uruchamia testy regresji agentów (workflow agent-eval).
 set -eu
 LIST='npm ls -g --depth=0 2>/dev/null'
+API=http://127.0.0.1:4321/api/v1
+claude_version() { su - dev -c 'claude --version' 2>/dev/null || true; }
 before=$(su - dev -c "$LIST")
+cc_before=$(claude_version)
 su - dev -c 'npm update -g --no-fund --no-audit --loglevel=error'
 after=$(su - dev -c "$LIST")
+cc_after=$(claude_version)
 if [ "$before" != "$after" ]; then
     echo "Zmiany:"; printf '%s\n' "$after"
     systemctl restart cezar
@@ -14,3 +19,25 @@ if [ "$before" != "$after" ]; then
 else
     echo "Bez zmian"
 fi
+
+[ "$cc_before" != "$cc_after" ] || exit 0
+echo "Claude Code: '$cc_before' -> '$cc_after'"
+# Po restarcie API wstaje kilka sekund. Błąd startu testów nie psuje aktualizacji (exit 0).
+# Jeden wyłącznik: testy ruszają tylko, gdy automatyzacja agent-eval w Cezarze jest włączona.
+enabled() { curl -sf --max-time 10 "$API/automations" | python3 -c '
+import json, sys
+print(any(a.get("name") == "agent-eval" and a.get("enabled") for a in json.load(sys.stdin)["automations"]))'; }
+body=$(python3 -c 'import json, sys; print(json.dumps({
+    "title": "agent-eval: Claude Code %s" % sys.argv[1], "workflow": "agent-eval",
+    "runner": "claude", "autonomous": True,
+    "task": "Agent regression suite (HOM-75) after a Claude Code update: %s -> %s."
+            % (sys.argv[2], sys.argv[1])}))' "$cc_after" "$cc_before")
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    state=$(enabled 2>/dev/null) || { sleep 10; continue; }
+    if [ "$state" != True ]; then echo "agent-eval: automatyzacja wyłączona, testy pominięte"; exit 0; fi
+    if curl -sf --max-time 10 -H 'Content-Type: application/json' --data "$body" "$API/runs" >/dev/null; then
+        echo "agent-eval uruchomiony"; exit 0
+    fi
+    sleep 10
+done
+echo "agent-eval: API Cezara nie odpowiada, testy nie ruszyły" >&2
