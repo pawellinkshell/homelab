@@ -14,7 +14,7 @@ deadline=$((SECONDS + limit))
 
 while /usr/bin/pgrep -f "$pattern" >/dev/null; do
   if (( SECONDS >= deadline )); then
-    echo "BŁĄD: vzdump nie zakończył się w ciągu $((limit / 60)) min." >&2
+    echo "BŁĄD: vzdump nie zakończył się w ciągu ${limit} s." >&2
     exit 1
   fi
   sleep 2

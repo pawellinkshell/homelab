@@ -13,6 +13,8 @@ WantsMountsFor=/mnt/crucial/immich
 Type=oneshot
 EnvironmentFile=/etc/proxmox-backup/immich-backup.env
 ExecStart=/usr/local/sbin/immich-pbs-backup
-ExecStopPost=/usr/local/sbin/pbs-poweroff
+# "-": a failed power-off must not skip the next ExecStopPost (vzdump-check drop-in);
+# pbs-poweroff logs its errors at priority err ("<3>").
+ExecStopPost=-/usr/local/sbin/pbs-poweroff
 # pbs-poweroff may wait up to 2 h for vzdump.
 TimeoutStopSec=2h15min

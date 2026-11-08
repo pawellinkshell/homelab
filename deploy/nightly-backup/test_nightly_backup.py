@@ -85,7 +85,8 @@ class Hook(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_poweroff_runs_in_every_case(self):
         unit = read("immich-library-backup.service")
-        self.assertIn("ExecStopPost=/usr/local/sbin/pbs-poweroff", unit)
+        # "-" so a failed power-off does not skip the vzdump-check ExecStopPost after it
+        self.assertIn("ExecStopPost=-/usr/local/sbin/pbs-poweroff", unit)
         self.assertIn("WantsMountsFor=/mnt/crucial/immich", unit)
         self.assertNotIn("RequiresMountsFor", unit)
         m = re.search(r"^TimeoutStopSec=(\d+)h(\d+)min$", unit, re.M)

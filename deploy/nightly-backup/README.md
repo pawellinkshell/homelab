@@ -13,7 +13,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
              ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
-             ExecStopPost  pbs-poweroff           ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
+             ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
 ```
 
@@ -21,14 +21,14 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 
 Do HOM-92 wyłączenie ASUS-a było na końcu `immich-pbs-backup`. Każdy błąd (brak `/mnt/crucial`, błąd PBS, przekroczony czas `wait-for-vzdump`) kończył usługę przed wyłączeniem i ASUS zostawał włączony do rana.
 
-Teraz wyłącza go `pbs-poweroff` jako `ExecStopPost` usługi. systemd uruchamia go po każdym zakończeniu usługi: po sukcesie, po błędzie skryptu i po nieudanym `ExecStartPre`. Usługa nadal kończy się stanem `failed`, więc błąd backupu widać w dzienniku. Pozostałe zmiany:
+Teraz wyłącza go `pbs-poweroff` jako `ExecStopPost` usługi. systemd uruchamia go po każdym zakończeniu usługi: po sukcesie, po błędzie skryptu i po nieudanym `ExecStartPre`. Usługa nadal kończy się stanem `failed`, więc błąd backupu widać w dzienniku. Błąd samego `pbs-poweroff` trafia do dziennika z priorytetem `err`, ale nie zmienia wyniku usługi (prefiks `-`), żeby po nim zawsze uruchomił się `vzdump-check`. Ręczne `systemctl start immich-library-backup.service` też zawsze kończy się wyłączeniem ASUS-a. Pozostałe zmiany:
 
 - `WantsMountsFor=` zamiast `RequiresMountsFor=`: przy braku montowania usługa startuje, skrypt zgłasza czytelny błąd, a ASUS się wyłącza. Z `Requires…` usługa w ogóle by nie wystartowała i `ExecStopPost` by nie zadziałał.
 - Hook reaguje także na `job-abort` (przerwane zadanie `vzdump`), więc i wtedy jest próba backupu Immicha i wyłączenie ASUS-a.
 - `wait-for-vzdump` rozpoznaje zadanie z harmonogramu. Działa ono jako proces `task UPID:pve:…:vzdump::root@pam:`, a nie `/usr/bin/vzdump`. Stary wzorzec szukał tylko `/usr/bin/vzdump`, więc w nocy nie czekał wcale (2026-11-08: start Immicha 02:03:02, koniec zadania `vzdump` 02:03:09).
 - `TimeoutStopSec=2h15min`: domyślne 90 s przerwałoby czekanie `pbs-poweroff`.
 
-ASUS zostaje włączony tylko w jednym przypadku: `vzdump` trwa ponad 2 h po końcu backupu Immicha. Wtedy `pbs-poweroff` kończy się błędem, bo wyłączenie PBS w trakcie zadania zepsułoby backup. Taki stan pokaże też `vzdump-check` o 06:00 („zadanie wciąż trwa”).
+ASUS zostaje włączony tylko w jednym przypadku: `vzdump` trwa ponad 2 h po końcu backupu Immicha. Wtedy `pbs-poweroff` zapisuje błąd, bo wyłączenie PBS w trakcie zadania zepsułoby backup. Taki stan pokaże też `vzdump-check` o 06:00 („zadanie wciąż trwa”).
 
 Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook uruchamia usługę, backup Immicha i SSH zawodzą (ASUS jest wyłączony). Usługa ma stan `failed`, a `vzdump-check` zgłasza błąd.
 
@@ -53,7 +53,7 @@ Tylko na hoście (nie w repo):
 - `/etc/vzdump.conf`: jedyna aktywna linia `script: /usr/local/sbin/immich-after-vzdump`.
 - `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE; harmonogram i retencja poza zakresem, [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
 
-Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo; przy wdrożeniu HOM-92 jest usuwany z hosta.
+Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-op deploy` nie usuwa plików, więc przy wdrożeniu HOM-92 usuwa go agent z przełącznikiem `claude-gate` albo właściciel (poziom 3).
 
 ## Wdrożenie
 
