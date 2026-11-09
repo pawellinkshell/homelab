@@ -51,6 +51,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | `/opt/immich-power-tools` | Immich Power Tools | [http://192.168.51.12:8001](http://192.168.51.12:8001) | Osobny compose dołączony do sieci `immich_default`; logowanie kontem Immicha, bez klucza API w konfiguracji |
 | `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
 | `/opt/navidrome` | Navidrome 0.64 + sidecar Tailscale `music` (serwer muzyki) | [http://192.168.51.12:4533](http://192.168.51.12:4533) · [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) | Muzyka tylko do odczytu z `/mnt/crucial/media/muzyka`; aplikacje Subsonic na iPhonie; opis: [`deploy/navidrome`](https://github.com/pawellinkshell/homelab/tree/main/deploy/navidrome) ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)) |
+| `/opt/jellyfin` | Jellyfin 12.4 + sidecar Tailscale `movies` (filmy) | [http://192.168.51.12:8096](http://192.168.51.12:8096) · [https://movies.tail5ef6d5.ts.net](https://movies.tail5ef6d5.ts.net) | Filmy tylko do odczytu z `/mnt/crucial/media/filmy`; cache w `/mnt/crucial/cache/jellyfin` (bez kopii); przekodowanie sprzętowe przez `dev0` (`/dev/dri/renderD128`); opis: [`deploy/jellyfin`](https://github.com/pawellinkshell/homelab/tree/main/deploy/jellyfin) ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)) |
 | `/opt/homepage` | Homepage v2.7.0 (panel startowy) | [http://192.168.51.12:3000](http://192.168.51.12:3000) | Konfiguracja wersjonowana w `deploy/homepage/`; kafelki hostów (temp. CPU, dyski) i kopii zapasowych; sekrety tylko w `/opt/homepage/.env` |
 | `/opt/filebrowser` | File Browser v2.63 (wgrywanie mediów) | [http://192.168.51.12:8090](http://192.168.51.12:8090) | Tylko LAN; `/mnt/crucial/media` jako `/srv`, kontener jako `1000:1000`; opis: [`deploy/filebrowser`](https://github.com/pawellinkshell/homelab/tree/main/deploy/filebrowser) ([HOM-97](https://linear.app/pawel-linkshell-homelab/issue/HOM-97)) |
 
@@ -145,9 +146,11 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 |---|---|
 | Montowanie dysku na hoście | `/mnt/crucial` |
 | Bind mount CT 101 | `mp0: /mnt/crucial,mp=/mnt/crucial` |
+| Urządzenie CT 101 | `dev0: /dev/dri/renderD128,gid=992,mode=0660` (Intel UHD 620 dla Jellyfina, 992 = grupa `render` w CT 101), [HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99) |
 | `UPLOAD_LOCATION` | `/mnt/crucial/immich` |
 | Rozmiar biblioteki zaobserwowany | około `837 GiB` |
 | Filmy i muzyka | `/mnt/crucial/media/filmy`, `/mnt/crucial/media/muzyka` (w CT 101 właściciel `1000:1000`, prawa `2775`; na hoście `101000`), [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96) |
+| Cache Jellyfina | `/mnt/crucial/cache/jellyfin` (obrazki i przekodowania; celowo bez kopii) |
 
 **Istotne przy backupie:** standardowy vzdump nie obejmuje danych bind mountu CT 101. Pliki Immicha oraz filmy i muzyka (`/mnt/crucial/media`) są kopiowane oddzielnym zadaniem `proxmox-backup-client`. Nie usuwaj ani nie odmontowuj `/mnt/crucial` w ramach porządkowania dawnego backupu lokalnego.
 
