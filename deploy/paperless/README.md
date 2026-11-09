@@ -31,13 +31,9 @@ Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/te
 
 Workflow **„PDF: zdejmij hasło”** (wyzwalacz „Dodano dokument”, wszystkie źródła, plik `*.pdf`, akcja „Usuń hasło”) próbuje po kolei haseł z listy. Gdy któreś pasuje, Paperless dodaje do dokumentu nową wersję bez hasła i z tekstem; oryginał z hasłem zostaje jako pierwsza wersja. PDF bez hasła workflow pomija. Gdy żadne hasło nie pasuje, dokument zostaje bez tekstu, a w logu jest `could not unlock document`; takie hasło zdejmujesz ręcznie (dokument → **Akcje → Usuń hasło**).
 
-Listę haseł zmienia skrypt [`pdf-haslo`](pdf-haslo) (w CT 101 jako `/opt/paperless/pdf-haslo`). Skrypt pyta o hasło przez `read -rs` i przekazuje je do `manage.py shell` przez stdin, więc hasło nie pojawia się na ekranie, w historii powłoki ani na liście procesów. Gdy workflow nie istnieje, skrypt go tworzy.
+Właściciel zmienia listę haseł w panelu: kafelek Homepage **Hasła do PDF-ów** (`/workflows`) → **PDF: zdejmij hasło** → **Akcje** → pole **Hasła** (po jednym w linii). To działa też z iPhone'a.
 
-```bash
-/opt/paperless/pdf-haslo
-```
-
-`--usun` usuwa hasło z listy, `--ile` pokazuje tylko liczbę haseł. Listę widać też w panelu: **Workflow → PDF: zdejmij hasło → Akcje**.
+Dla agenta i na wypadek awarii jest skrypt [`pdf-haslo`](pdf-haslo) (w CT 101 jako `/opt/paperless/pdf-haslo`). Skrypt pyta o hasło przez `read -rs` i przekazuje je do `manage.py shell` przez stdin, więc hasło nie pojawia się na ekranie, w historii powłoki ani na liście procesów. Gdy workflow nie istnieje, skrypt go tworzy. `--usun` usuwa hasło z listy, a `--ile` pokazuje tylko liczbę haseł.
 
 **Hasła są zapisane jawnie w bazie Paperlessa** (`pgdata`, w `vzdump` CT 101) i w nocnym eksporcie (`eksport/manifest.json`, backup `host/documents-auto` na WD12). Kopie mają taki sam dostęp jak same dokumenty, które te hasła chronią.
 

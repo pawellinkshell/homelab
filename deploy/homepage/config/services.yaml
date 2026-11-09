@@ -123,6 +123,10 @@
           type: paperlessngx
           url: http://192.168.51.12:8000
           key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
+    - Hasła do PDF-ów:
+        icon: mdi-lock-open-variant
+        href: http://192.168.51.12:8000/workflows
+        description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
 
 - Sieć:
     - Router ASUS RT-AX89X:
