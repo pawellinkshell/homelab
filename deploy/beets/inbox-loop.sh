@@ -1,0 +1,31 @@
+#!/bin/sh
+# beets (HOM-104): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+#   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
+#   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
+# Najpierw preclean.py czyści tagi (śmieci z serwisów mp3, %20, krzaki, artysta z nazwy pliku).
+# Bez pewnego dopasowania plik trafia do biblioteki z oczyszczonymi tagami (quiet_fallback: asis).
+# Pliki inne niż muzyka zostają w /inbox. Log: /config/import.log i docker logs beets.
+set -uf  # -f: wzorce *.mp3 w $AUDIO trafiają do find, nie do powłoki
+AUDIO='-iname *.mp3 -o -iname *.flac -o -iname *.m4a -o -iname *.ogg -o -iname *.wma -o -iname *.opus'
+has_audio() { [ -n "$(find "$1" -type f \( $AUDIO \) -print -quit 2>/dev/null)" ]; }
+mkdir -p /inbox/albumy /inbox/single
+while :; do
+  if has_audio /inbox; then
+    echo "$(date -Is) preclean"
+    python3 /preclean.py --apply /inbox | tail -1
+    set +f
+    for d in /inbox/albumy/*/; do
+      has_audio "$d" || continue
+      echo "$(date -Is) import albumu: $d"
+      beet import "$d"
+    done
+    set -f
+    if has_audio /inbox/single; then
+      echo "$(date -Is) import singli"
+      beet import -s /inbox/single
+    fi
+    find /inbox/albumy /inbox/single -mindepth 1 -type d -empty -delete
+    echo "$(date -Is) gotowe"
+  fi
+  sleep "${BEETS_INTERVAL:-3600}"
+done

@@ -67,6 +67,11 @@
       "matchPackageNames": ["python"],
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "allowedVersions": "/^3\\.13\\./"
+    },
+    {
+      "description": "beets (linuxserver.io): tag X.Y.Z-lsNNN, numer ls to kolejna kompilacja tej samej wersji (HOM-104).",
+      "matchPackageNames": ["lscr.io/linuxserver/beets"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$"
     }
   ]
 }

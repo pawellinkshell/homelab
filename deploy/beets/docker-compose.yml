@@ -1,0 +1,20 @@
+# beets: porządek w tagach, okładki i teksty muzyki (HOM-104). CT 101: /opt/beets.
+# Działa jako uid 1000 (właściciel /mnt/crucial/media). Bez WWW: tylko pętla importu z inbox-loop.sh.
+services:
+  beets:
+    image: lscr.io/linuxserver/beets:2.14.1-ls359@sha256:01e4d6177968a8312843f0b1b19d766ee2f07eb08b327ef2ae9422a5dcd2364a
+    container_name: beets
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "/inbox-loop.sh"]
+    environment:
+      HOME: /config
+      BEETSDIR: /config
+    volumes:
+      - ./config:/config
+      - ./inbox-loop.sh:/inbox-loop.sh:ro
+      - ./preclean.py:/preclean.py:ro
+      - /mnt/crucial/media/muzyka:/music
+      - /mnt/crucial/media/muzyka-do-importu:/inbox
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+-ls\d+$$'
+    restart: unless-stopped
