@@ -1,0 +1,73 @@
+# Paperless-ngx
+
+Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), projekt „Dokumenty”). Przyjmuje PDF-y, skany i zdjęcia dokumentów, pliki tekstowe, Office (docx, xlsx, odt) i e-maile (eml). Każdy dokument jest przeszukiwalny po treści, także po polsku. Oryginał zostaje bez zmian; obok powstaje archiwalny PDF/A z warstwą tekstu.
+
+| Pole | Wartość |
+|---|---|
+| Host | CT 101 `docker`, katalog `/opt/paperless` |
+| W domu | [http://192.168.51.12:8000](http://192.168.51.12:8000) |
+| Poza domem | [https://docs.tail5ef6d5.ts.net](https://docs.tail5ef6d5.ts.net) (Tailscale, sidecar `docs`) |
+| Dokumenty | `/mnt/crucial/dokumenty/media` (oryginały i archiwum), `consume` (import), `eksport` (nocny eksport) |
+| Dane | `/opt/paperless/data` (indeks, ustawienia), `pgdata` (Postgres 18), `redisdata`, `ts-state`; wszystkie w `vzdump` CT 101 |
+| Kontenery | `webserver` (Paperless), `db` (Postgres), `broker` (Redis), `tika` + `gotenberg` (Office i e-mail), `tailscale` |
+| OCR | `pol+eng` (`PAPERLESS_OCR_LANGUAGE`), pakiet `tesseract-ocr-pol` doinstalowuje się przy starcie |
+| Konto | `admin`, hasło startowe w `/opt/paperless/admin-password` (600) |
+| Sekrety | `/opt/paperless/.env` (600): `PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`; wzór w [`.env.example`](.env.example) |
+
+## Pierwsze logowanie (Ty)
+
+1. W CT 101: `cat /opt/paperless/admin-password`, zaloguj się jako `admin`, kliknij ikonę użytkownika → **Mój profil** i zmień hasło. Potem usuń plik: `rm /opt/paperless/admin-password`.
+2. Jeśli chcesz pracować na własnym koncie (np. `pawel`), załóż je w **Ustawienia → Użytkownicy i grupy** jako superużytkownika; `admin` może wtedy zostać kontem awaryjnym.
+
+Konto administratora agent założył zaraz po starcie (`createsuperuser`).
+
+## Kafelek Homepage
+
+Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
+
+## Tailscale
+
+Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
+
+### Logowanie węzła (Ty, raz)
+
+1. Panel Tailscale → **Settings → Keys → Generate auth key**: bez „Reusable”, ważność 1 dzień.
+2. W CT 101 (`pct enter 101` na `pve`):
+
+   ```bash
+   cd /opt/paperless
+   read -rs -p "Klucz Tailscale: " k && sed -i "s|^TS_AUTHKEY=.*|TS_AUTHKEY=$k|" .env && unset k
+   docker compose up -d
+   ```
+
+3. Po minucie węzeł `docs` jest w **Machines**: ⋯ → **Disable key expiry**.
+
+iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
+
+## Wdrożenie (CT 101, `ssh docker`)
+
+```bash
+cd /opt/paperless                        # katalog założony przez root, własność claude
+# docker-compose.yml i ts-config/serve.json z repo; .env według .env.example (umask 077)
+mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
+mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
+docker compose up -d webserver           # bez sidecara, dopóki .env nie ma TS_AUTHKEY
+docker compose exec -T -e DJANGO_SUPERUSER_PASSWORD="$(cat admin-password)" \
+  webserver python3 manage.py createsuperuser --noinput --username admin --email admin@localhost
+```
+
+Uwaga: katalogi `data` i `ts-state` muszą mieć prawa `755`. Przy `umask 077` Postgres nie mógł utworzyć danych w `pgdata` (`mkdir: cannot create directory '/var/lib/postgresql': Permission denied`).
+
+## Test (2026-11-09)
+
+- Wygenerowany skan (obraz PDF, bez warstwy tekstu) z polskim tekstem wrzucony do `consume`: OCR rozpoznał „Zażółć gęślą jaźń”, wyszukiwanie `gęślą` zwraca dokument.
+- E-mail `.eml` wysłany przez API (`/api/documents/post_document/`, tak jak aplikacje mobilne): przetworzony przez Gotenberg i Tika, wyszukiwanie `Saldo` go zwraca.
+- `document_exporter` uruchomiony z `pve` przez `pct exec 101` (jak w nocnym backupie): kod 0, w `eksport` są oryginały, archiwalne PDF-y i `manifest.json`.
+- Token `homepage` widzi nowy dokument, a próba usunięcia zwraca `403`.
+
+Dokumenty testowe usunięte (także z kosza).
+
+## Kopia i aktualizacje
+
+- Kopia: `/mnt/crucial/dokumenty` co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).

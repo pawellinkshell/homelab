@@ -52,6 +52,7 @@ CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:
 | `/opt/vaultwarden` | Vaultwarden + sidecar Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) | Wyłącznie przez Tailscale; na razie jeden użytkownik (właściciel) |
 | `/opt/navidrome` | Navidrome 0.64 + sidecar Tailscale `music` (serwer muzyki) | [http://192.168.51.12:4533](http://192.168.51.12:4533) · [https://music.tail5ef6d5.ts.net](https://music.tail5ef6d5.ts.net) | Muzyka tylko do odczytu z `/mnt/crucial/media/muzyka`; aplikacje Subsonic na iPhonie; opis: [`deploy/navidrome`](https://github.com/pawellinkshell/homelab/tree/main/deploy/navidrome) ([HOM-98](https://linear.app/pawel-linkshell-homelab/issue/HOM-98)) |
 | `/opt/jellyfin` | Jellyfin 12.4 + sidecar Tailscale `movies` (filmy) | [http://192.168.51.12:8096](http://192.168.51.12:8096) · [https://movies.tail5ef6d5.ts.net](https://movies.tail5ef6d5.ts.net) | Filmy tylko do odczytu z `/mnt/crucial/media/filmy`; cache w `/mnt/crucial/cache/jellyfin` (bez kopii); przekodowanie sprzętowe przez `dev0` (`/dev/dri/renderD128`); opis: [`deploy/jellyfin`](https://github.com/pawellinkshell/homelab/tree/main/deploy/jellyfin) ([HOM-99](https://linear.app/pawel-linkshell-homelab/issue/HOM-99)) |
+| `/opt/paperless` | Paperless-ngx 3.4 + Postgres, Redis, Tika, Gotenberg + sidecar Tailscale `docs` (dokumenty) | [http://192.168.51.12:8000](http://192.168.51.12:8000) · [https://docs.tail5ef6d5.ts.net](https://docs.tail5ef6d5.ts.net) | Dokumenty w `/mnt/crucial/dokumenty` (`media`, `consume`, `eksport`); baza i indeks w `/opt/paperless` (vzdump); OCR `pol+eng`; opis: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless) ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
 | `/opt/homepage` | Homepage v2.7.0 (panel startowy) | [http://192.168.51.12:3000](http://192.168.51.12:3000) | Konfiguracja wersjonowana w `deploy/homepage/`; kafelki hostów (temp. CPU, dyski) i kopii zapasowych; sekrety tylko w `/opt/homepage/.env` |
 | `/opt/filebrowser` | FileBrowser Quantum 2.0 stable (wgrywanie mediów) | [http://192.168.51.12:8090](http://192.168.51.12:8090) | Tylko LAN; `/mnt/crucial/media` jako `/srv`, kontener jako `1000:1000`, cache w `/mnt/crucial/cache/filebrowser`; opis: [`deploy/filebrowser`](https://github.com/pawellinkshell/homelab/tree/main/deploy/filebrowser) ([HOM-97](https://linear.app/pawel-linkshell-homelab/issue/HOM-97), [HOM-100](https://linear.app/pawel-linkshell-homelab/issue/HOM-100)) |
 
@@ -140,7 +141,7 @@ Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w A
 
 Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http://192.168.51.12:8001) · [Vaultwarden](https://vault.tail5ef6d5.ts.net). Adresy Home Assistant i AdGuard są w [katalogu usług](service-addresses.md) i wymagają uzupełnienia.
 
-## Crucial X9 Pro: dane Immicha, filmy i muzyka
+## Crucial X9 Pro: dane Immicha, dokumenty, filmy i muzyka
 
 | Ustawienie | Wartość |
 |---|---|
@@ -150,9 +151,10 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | `UPLOAD_LOCATION` | `/mnt/crucial/immich` |
 | Rozmiar biblioteki zaobserwowany | około `837 GiB` |
 | Filmy i muzyka | `/mnt/crucial/media/filmy`, `/mnt/crucial/media/muzyka` (w CT 101 właściciel `1000:1000`, prawa `2775`; na hoście `101000`), [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96) |
+| Dokumenty (Paperless-ngx) | `/mnt/crucial/dokumenty/{media,consume,eksport}` (w CT 101 właściciel `1000:1000`), [HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105) |
 | Cache Jellyfina | `/mnt/crucial/cache/jellyfin` (obrazki i przekodowania; celowo bez kopii) |
 
-**Istotne przy backupie:** standardowy vzdump nie obejmuje danych bind mountu CT 101. Pliki Immicha oraz filmy i muzyka (`/mnt/crucial/media`) są kopiowane oddzielnym zadaniem `proxmox-backup-client`. Nie usuwaj ani nie odmontowuj `/mnt/crucial` w ramach porządkowania dawnego backupu lokalnego.
+**Istotne przy backupie:** standardowy vzdump nie obejmuje danych bind mountu CT 101. Pliki Immicha, dokumenty (`/mnt/crucial/dokumenty`) oraz filmy i muzyka (`/mnt/crucial/media`) są kopiowane oddzielnym zadaniem `proxmox-backup-client`. Nie usuwaj ani nie odmontowuj `/mnt/crucial` w ramach porządkowania dawnego backupu lokalnego.
 
 ## Kopie zapasowe
 
@@ -160,6 +162,7 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 |---|---:|---|---|
 | `vzdump` | Codziennie 02:00, wszystkie VM/CT (`all=1`) | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
 | Backup plików Immicha | Po `job-end` zadania `vzdump` na `pbs-wd12` | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
+| Backup dokumentów | W tym samym skrypcie, po Immichu, przed mediami; najpierw eksport Paperlessa (`document_exporter`) do `dokumenty/eksport` przez `pct exec 101` | PBS datastore `wd12`; grupa `host/documents-auto` | `keep-daily=14`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
 | Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-last=7` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
 Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
@@ -241,7 +244,7 @@ Użytkownik usunął zadanie `crucial-backup`, jego widoczne archiwa oraz wpis s
 
 1. Na Lenovo sprawdź timery `wake-pbs-for-backup.timer` i `vzdump-check.timer` oraz ich faktyczne godziny; z CT 103 `ssh pve-op deploy-diff nightly-backup` (pliki zgodne z repo).
 2. W historii zadań PVE potwierdź `TASK OK` dla VM 100 i CT 101–103.
-3. W PBS pod `192.168.51.14:8007` sprawdź snapshoty datastore `wd12`, w tym `host/immich-library-auto` i `host/media-library-auto`.
+3. W PBS pod `192.168.51.14:8007` sprawdź snapshoty datastore `wd12`, w tym `host/immich-library-auto`, `host/documents-auto` i `host/media-library-auto`.
 4. Przed traktowaniem kopii jako ochrony produkcyjnej wykonaj test odtwarzania.
 
 Gotowe notatki w GUI: [Centrum danych Lenovo](notatki-proxmox/lenovo-centrum-danych.md) i [węzeł Lenovo `pve`](notatki-proxmox/lenovo-wezel-pve.md).

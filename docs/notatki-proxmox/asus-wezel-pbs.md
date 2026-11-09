@@ -47,7 +47,7 @@ ASUS N550JK — PVE pbs (192.168.51.14)
        └── ograniczone SSH poweroff po backupie Immicha
 ```
 
-Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików Immicha po zakończeniu `vzdump`, a po nim archiwum filmów i muzyki (`host/media-library-auto`, HOM-96). Może istnieć osobna ręczna grupa `host/immich-library` obok automatycznej `host/immich-library-auto`. Gdy ASUS/PBS jest wyłączony między oknami kopii, Lenovo PVE może zgłaszać brak dostępu do storage `pbs-wd12`; oczekiwane komunikaty nie oznaczają same w sobie, że Lenovo jest offline.
+Na `wd12` trafiają backupy VM 100 i CT 101–104 z Lenovo oraz archiwum plików Immicha po zakończeniu `vzdump`, a po nim archiwa dokumentów (`host/documents-auto`, HOM-105) oraz filmów i muzyki (`host/media-library-auto`, HOM-96). Może istnieć osobna ręczna grupa `host/immich-library` obok automatycznej `host/immich-library-auto`. Gdy ASUS/PBS jest wyłączony między oknami kopii, Lenovo PVE może zgłaszać brak dostępu do storage `pbs-wd12`; oczekiwane komunikaty nie oznaczają same w sobie, że Lenovo jest offline.
 
 **Przed odłączeniem WD12:** sprawdź montowanie, UUID i aktywne zadania. Nie odłączaj podczas backupu, verify, prune ani garbage collection.
 

@@ -13,6 +13,8 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
              ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
+                                                  pct exec 101: eksport Paperlessa → /mnt/crucial/dokumenty/eksport (HOM-105)
+                                                  pxar /mnt/crucial/dokumenty → host/documents-auto + prune keep-daily=14, keep-monthly=12
                                                   pxar /mnt/crucial/media → host/media-library-auto + prune keep-last=7 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
@@ -82,3 +84,7 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 ## Kopia i aktualizacje
 
 Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`.
+
+## Dokumenty (HOM-105)
+
+Po Immichu, a przed filmami i muzyką, skrypt robi świeży eksport Paperless-ngx (`document_exporter ../export --delete --no-thumbnail`, przez `pct exec 101`, limit 30 min) do `/mnt/crucial/dokumenty/eksport`, a potem wysyła cały `/mnt/crucial/dokumenty` do grupy `host/documents-auto`. Eksport (oryginały, archiwalne PDF-y i `manifest.json`) da się odtworzyć poleceniem `document_importer` także w nowej instalacji, bez bazy z `vzdump`. Błąd eksportu nie wstrzymuje kopii folderu, ale kończy usługę kodem 1. Retencja dłuższa niż dla mediów (`keep-daily=14`, `keep-monthly=12`), bo pomyłkę w dokumentach można zauważyć po tygodniach; PBS deduplikuje, więc koszt miejsca jest mały.

@@ -114,6 +114,15 @@
         href: http://192.168.51.12:8096
         description: Filmy · poza domem https://movies.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8096
+    - Paperless-ngx:
+        icon: paperless-ngx.png
+        href: http://192.168.51.12:8000
+        description: Dokumenty · poza domem https://docs.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8000
+        widget:
+          type: paperlessngx
+          url: http://192.168.51.12:8000
+          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
 
 - Sieć:
     - Router ASUS RT-AX89X:

@@ -37,7 +37,7 @@
 
 `vmbr0` używa fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad` (MAC `6c:1f:f7:d3:40:ad`); `nic0` nie istnieje jako urządzenie i nie jest portem bridge. Ostatnia kontrola po restarcie: link 2,5 Gb/s full duplex, driver `r8152`, link wykryty, RX/TX errors `0`; log poprzedniego rozruchu nie zawierał pasujących wpisów o zaniku linku lub resecie tego adaptera.
 
-CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`. Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
+CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`, `/opt/paperless` (dokumenty, HOM-105) i inne z [opisu Lenovo PVE](../lenovo-pve.md). Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
 
 ## Crucial i Immich
 
@@ -73,6 +73,7 @@ Lenovo L480 — PVE pve
 | WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) | MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255:9` | — |
 | `vzdump` VM/CT | Codziennie 02:00 | PBS `wd12` (`192.168.51.14:8007`) | `keep-last=7` |
 | Backup biblioteki Immicha | Po `job-end` (albo `job-abort`) `vzdump` | `host/immich-library-auto` na PBS `wd12` | `keep-last=7` |
+| Backup dokumentów (`/mnt/crucial/dokumenty`) | Po backupie Immicha, przed mediami; najpierw eksport Paperlessa | `host/documents-auto` na PBS `wd12` | `keep-daily=14`, `keep-monthly=12` (HOM-105) |
 | Backup filmów i muzyki (`/mnt/crucial/media`) | Po backupie Immicha, w tym samym skrypcie; pusty folder pominięty | `host/media-library-auto` na PBS `wd12` | `keep-last=7` (HOM-96) |
 
 | Plik | Funkcja |
