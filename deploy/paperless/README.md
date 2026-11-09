@@ -102,7 +102,7 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 ```bash
 cd /opt/paperless                        # katalog założony przez root, własność claude
-# docker-compose.yml i ts-config/serve.json z repo; .env według .env.example (umask 077)
+# docker-compose.yml, ts-config/serve.json i schemat.py z repo; .env według .env.example (umask 077)
 mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
 chmod 755 data ts-state                  # przy umask 077 Postgres nie startuje (niżej)
 mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
