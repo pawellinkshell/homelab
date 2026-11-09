@@ -19,6 +19,11 @@ server:
       name: do-importu
       config:
         defaultEnabled: true
+    # Converter input: ZIPs and formats Paperless does not read become PDFs in consume (HOM-109).
+    - path: /do-konwersji
+      name: do-konwersji
+      config:
+        defaultEnabled: true
   filesystem:
     createFilePermission: "664"
     createDirectoryPermission: "775"

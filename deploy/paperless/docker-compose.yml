@@ -69,6 +69,30 @@ services:
       - "gotenberg"
       - "--chromium-disable-javascript=true"
       - "--chromium-allow-list=^file:///tmp/.*"
+      # Converter (HOM-109): large presentations take longer than the default 30 s.
+      - "--api-timeout=300s"
+    restart: unless-stopped
+  # Converter (HOM-109): files from do-konwersji/ (FileBrowser) -> PDF via Gotenberg -> consume/.
+  # ZIPs are unpacked; originals of converted files are kept in oryginaly/ (nightly backup).
+  konwerter:
+    image: python:3.13.18-alpine3.24@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
+    depends_on:
+      - gotenberg
+    user: "1000:1000"
+    command: ["python", "-u", "/app/konwerter.py"]
+    labels:
+      # WUD: only 3.13.x, as in renovate.json (HOM-50). $$ = a literal $ in compose.
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./konwerter/konwerter.py:/app/konwerter.py:ro
+      # Local time in the log and in _bledy/*.blad.txt (alpine has no tzdata).
+      - /etc/localtime:/etc/localtime:ro
+      - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
+      - /mnt/crucial/dokumenty/consume:/consume
+      - /mnt/crucial/dokumenty/oryginaly:/oryginaly
     restart: unless-stopped
   tika:
     image: apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb

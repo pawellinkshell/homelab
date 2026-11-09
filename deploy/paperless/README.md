@@ -7,9 +7,9 @@ Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab
 | Host | CT 101 `docker`, katalog `/opt/paperless` |
 | W domu | [http://192.168.51.12:8000](http://192.168.51.12:8000) |
 | Poza domem | [https://docs.tail5ef6d5.ts.net](https://docs.tail5ef6d5.ts.net) (Tailscale, sidecar `docs`) |
-| Dokumenty | `/mnt/crucial/dokumenty/media` (oryginały i archiwum), `consume` (import), `eksport` (nocny eksport) |
+| Dokumenty | `/mnt/crucial/dokumenty/media` (oryginały i archiwum), `consume` (import), `eksport` (nocny eksport), `do-konwersji` i `oryginaly` (konwerter) |
 | Dane | `/opt/paperless/data` (indeks, ustawienia), `pgdata` (Postgres 18), `redisdata`, `ts-state`; wszystkie w `vzdump` CT 101 |
-| Kontenery | `webserver` (Paperless), `db` (Postgres), `broker` (Redis), `tika` + `gotenberg` (Office i e-mail), `tailscale` |
+| Kontenery | `webserver` (Paperless), `db` (Postgres), `broker` (Redis), `tika` + `gotenberg` (Office i e-mail), `konwerter` (do-konwersji → PDF), `tailscale` |
 | OCR | `pol+eng` (`PAPERLESS_OCR_LANGUAGE`), pakiet `tesseract-ocr-pol` doinstalowuje się przy starcie |
 | Konto | `admin`, hasło startowe w `/opt/paperless/admin-password` (600) |
 | Sekrety | `/opt/paperless/.env` (600): `PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`; wzór w [`.env.example`](.env.example) |
@@ -38,6 +38,23 @@ Dla agenta i na wypadek awarii jest skrypt [`pdf-haslo`](pdf-haslo) (w CT 101 ja
 **Hasła są zapisane jawnie w bazie Paperlessa** (`pgdata`, w `vzdump` CT 101) i w nocnym eksporcie (`eksport/manifest.json`, backup `host/documents-auto` na WD12). Kopie mają taki sam dostęp jak same dokumenty, które te hasła chronią.
 
 Test 2026-11-09: dwa PDF-y zaszyfrowane (pikepdf, AES-256) testowym hasłem, jeden przez API (`post_document`, jak aplikacja na iPhonie), drugi przez `consume`. W obu przypadkach log `Unlocked document … using workflow action 2`, wersja 2 ma tekst, a wyszukiwanie `kalafiorowa` zwraca oba dokumenty. Dokumenty, testowe hasło i testowy użytkownik usunięte.
+
+## Konwerter (HOM-109)
+
+Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../filebrowser/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
+
+| Plik | Co robi |
+|---|---|
+| `.zip` | rozpakowuje w miejscu (foldery z archiwum zostają, więc stają się tagami; pomija `__MACOSX`, `.DS_Store`, ścieżki z `..`; nazwy CP852 z polskiego Windowsa), archiwum do `oryginaly/` |
+| typy, które Paperless czyta pewnie (PDF, zdjęcia, TXT/CSV/MD, EML, stare Office, ODF, RTF) | przenosi bez zmian do `consume/` |
+| `.html`/`.htm` | PDF przez Chromium w Gotenbergu (bez JavaScriptu i zasobów z sieci) |
+| reszta, także `.docx`/`.xlsx`/`.pptx` | PDF przez LibreOffice w Gotenbergu (`/forms/libreoffice/convert`) |
+
+PDF trafia do `consume/<te same podfoldery>`, oryginał do `oryginaly/<te same podfoldery>`. OOXML zawsze idzie przez PDF, bo libmagic w obrazie Paperlessa potrafi zwrócić `application/octet-stream` (HOM-106). Błąd konwersji: plik do `do-konwersji/_bledy/` z `<nazwa>.blad.txt`. Błąd 5xx Gotenberga konwerter ponawia 2 razy; gdy Gotenberg nie odpowiada (albo inny błąd przejściowy), plik czeka na następny przebieg, a po 10 takich przebiegach z rzędu trafia do `_bledy`. Każdy inny nieoczekiwany błąd pliku też kończy się w `_bledy`, a reszta plików idzie dalej. ZIP trafia do `oryginaly/` przed wyjęciem plików z folderu roboczego, więc archiwum nigdy nie rozpakuje się dwa razy. Konwerter usuwa też puste podfoldery (starsze niż 10 min) w `do-konwersji` i w `consume`, bo Paperless zostawia tam foldery tagów. Gotenberg ma `--api-timeout=300s` (domyślnie 30 s) na duże prezentacje.
+
+Wdrożenie: `docker-compose.yml` i `konwerter/konwerter.py` do `/opt/paperless`, `mkdir -p /mnt/crucial/dokumenty/{do-konwersji,oryginaly}` (właściciel 1000), `docker compose up -d gotenberg konwerter`. Log: `docker compose logs konwerter`. Testy jednostkowe: `python3 deploy/paperless/konwerter/test_konwerter.py`.
+
+Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.docx`) → trzy dokumenty z tagami z folderów archiwum; `.pptx`, `.docx` i HTML → PDF z tekstem (wyszukiwanie działa); `.pptx` właściciela odrzucony w HOM-106 („Unsupported mime type”) → PDF w Paperlessie; EPUB → `_bledy` (LibreOffice nie czyta EPUB-ów, Gotenberg 500). Plik, który tylko udaje `.pages`, LibreOffice czyta jako tekst i też robi z niego PDF. Dokumenty testowe usunięte (także z kosza), plik właściciela został.
 
 ## Kafelek Homepage
 
@@ -88,5 +105,5 @@ Dokumenty testowe usunięte (także z kosza).
 
 ## Kopia i aktualizacje
 
-- Kopia: `/mnt/crucial/dokumenty` co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera; skrypt konwertera nie ma zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).

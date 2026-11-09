@@ -13,6 +13,8 @@ services:
       - /mnt/crucial/media:/srv
       # Import dokumentów do Paperless-ngx: pliki znikają po przetworzeniu (HOM-106).
       - /mnt/crucial/dokumenty/consume:/do-importu
+      # Pliki do zamiany na PDF przed importem (ZIP, Pages, .pptx, HTML, …), konwerter w /opt/paperless (HOM-109).
+      - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
       - ./data:/home/filebrowser/data
       # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (40 GB).
       - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache
