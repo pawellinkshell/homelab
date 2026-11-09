@@ -92,7 +92,7 @@ Obraz jest w HEVC (H.265). Jeśli przeglądarka lub aplikacja HA pokaże czarny 
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
 - Po rozłączeniu klienta go2rtc i proxy nie mają procesu `ffmpeg`, więc nic nie trzyma połączenia z wizjerem.
 - Odtwarzacz: bez hasła i ze złym hasłem `401`; `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` → `404`; `?src=exec:…` → `404`. HLS oddaje HEVC i AAC po ok. 16 s.
-- HA: kamera Generic `camera.hall_ezviz_wizjer` dodana; formularz HA czeka 30 s na pierwszy fragment, przy zimnym starcie wizjera bywa za mało (dodanie udało się za trzecim razem). Automatyczna strona obszaru odświeża miniaturę i budzi wizjer, więc encja jest ukryta (Encja widoczna: wył.).
+- HA: kamera Generic `camera.hall_ezviz_wizjer` dodana; formularz HA czeka 30 s na pierwszy fragment, przy zimnym starcie wizjera bywa za mało (dodanie udało się za trzecim razem). Automatyczna strona obszaru odświeża miniaturę i budzi wizjer (3–6 połączeń na 2 min), więc encję trzeba ukryć (Encja widoczna: wył.).
 
 ## Plan B
 
