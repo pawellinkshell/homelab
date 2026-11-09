@@ -25,6 +25,7 @@ services:
     user: "1000:1000"
     environment:
       - ND_SCANSCHEDULE=1h
+      - ND_SCANNER_PURGEMISSING=always  # beets przenosi pliki z inboxu; bez tego zostają wpisy „missing” (HOM-104)
       - ND_LOGLEVEL=info
       - ND_ENABLEINSIGHTSCOLLECTOR=false
       - ND_DEFAULTLANGUAGE=pl

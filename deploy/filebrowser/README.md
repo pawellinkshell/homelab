@@ -9,7 +9,7 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Host | CT 101 `docker`, katalog `/opt/filebrowser` |
 | Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN) |
 | Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
-| Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`) |
+| Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`, `muzyka-do-importu/`) |
 | Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../docs/dokumenty.md)) |
 | Konwersja dokumentów | `/mnt/crucial/dokumenty/do-konwersji` → `/do-konwersji`, źródło `do-konwersji`; konwerter w stosie Paperlessa zamienia ZIP-y i formaty, których Paperless nie czyta, na PDF ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109), [konwerter](../paperless/README.md#konwerter-hom-109)) |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
@@ -38,7 +38,7 @@ Hasło do odczytu (właściciel, root w CT 101): `cat /opt/filebrowser/admin-pas
 
 ## Jak wgrywać
 
-1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka`.
+1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka-do-importu` (muzykę porządkuje [beets](../beets/README.md) i sam przenosi do `muzyka/`).
 2. Przycisk **Upload** (lub przeciągnij pliki albo cały folder). Muzykę najlepiej w układzie `Wykonawca/Album/utwór`.
 3. Pliki z komputera usuwaj dopiero po pierwszym nocnym backupie mediów (grupa `host/media-library-auto` w PBS, [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
 

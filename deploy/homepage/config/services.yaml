@@ -113,6 +113,10 @@
         href: http://192.168.51.12:4533
         description: Muzyka · poza domem https://music.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:4533
+    - beets:
+        icon: mdi-music-box-multiple
+        href: http://192.168.51.12:8090
+        description: Porządek w muzyce · wgrywaj do muzyka-do-importu (albumy/ lub single/)
     - Jellyfin:
         icon: jellyfin.png
         href: http://192.168.51.12:8096

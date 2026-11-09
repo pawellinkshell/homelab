@@ -1,0 +1,92 @@
+# beets: porządek w muzyce (HOM-104). W CT 101: /opt/beets/config/config.yaml.
+# Biblioteka beets: /config/library.db. Muzyka: /music = /mnt/crucial/media/muzyka.
+directory: /music
+library: /config/library.db
+
+import:
+  write: yes
+  move: yes
+  quiet: yes
+  # Bez pewnego dopasowania plik zostaje z obecnymi tagami (oczyszczonymi przez wtyczki).
+  quiet_fallback: asis
+  # Bez incremental: /inbox jest stałą ścieżką, nowe pliki w tym samym folderze muszą być importowane.
+  incremental: no
+  # Duplikat: zostaw oba, lista do decyzji (beet duplicates).
+  duplicate_action: keep
+  log: /config/import.log
+  languages: [pl, en]
+
+match:
+  # W trybie quiet stosowane są tylko pewne dopasowania (odległość poniżej progu; domyślnie 0.04).
+  # Po preclean.py tagi są czyste, a odcisk AcoustID potwierdza nagranie, więc próg nieco luźniejszy.
+  strong_rec_thresh: 0.10
+  # beets 2.x dolicza karę „data source” także wynikom z wtyczki musicbrainz (pewne 89% przegrywało z progiem).
+  distance_weights:
+    data_source: 0.0
+  preferred:
+    countries: ['PL', 'XW', 'US', 'GB|UK']
+    media: ['CD', 'Digital Media|File']
+    original_year: yes
+
+paths:
+  default: $albumartist/$album%aunique{}/%if{$multidisc,$disc-}$track $title
+  singleton: $artist/Single/$title
+  comp: Various Artists/$album%aunique{}/%if{$multidisc,$disc-}$track $title
+
+item_fields:
+  multidisc: 1 if disctotal > 1 else 0
+
+plugins:
+  - musicbrainz
+  - chroma
+  - fromfilename
+  - ftintitle
+  - zero
+  - scrub
+  - fetchart
+  - embedart
+  - lyrics
+  - duplicates
+  - inline
+  - info
+  - playlist
+  - libnorm
+
+# libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
+pluginpath: [/plugins]
+
+playlist:
+  # Playlisty z dawnych folderów (folder-playlists.py). Gdy beets przenosi plik, poprawia ścieżkę w .m3u8.
+  auto: yes
+  playlist_dir: /music/Playlists
+  relative_to: playlist
+
+chroma:
+  auto: yes
+
+ftintitle:
+  auto: yes
+
+zero:
+  # Śmieci z serwisów z mp3: komentarze zawsze, album tylko gdy wygląda na adres lub „Nieznany album”.
+  fields: comments album
+  comments: ['.*']
+  album: ['(?i)www\.', '(?i)\.(pl|com|net|ws)\b', '(?i)4clubbers', '(?i)music-base', '(?i)^nieznany album']
+  update_database: yes
+
+scrub:
+  auto: yes
+
+fetchart:
+  auto: yes
+  minwidth: 300
+  sources: [filesystem, coverart, itunes, albumart]
+
+embedart:
+  auto: yes
+  maxwidth: 1000
+
+lyrics:
+  auto: yes
+  synced: yes
+  sources: [lrclib]
