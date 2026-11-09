@@ -1,5 +1,5 @@
 {
-  "description": "vzdump-check on pve (HOM-21): logs the result of the last vzdump task after the Immich backup and daily at 06:00.",
+  "description": "vzdump-check on pve (HOM-21): logs the result of all vzdump tasks since 01:55 and of wake-pbs-for-backup (HOM-103) after the Immich backup and daily at 06:00.",
   "targets": ["pve"],
   "files": [
     {"src": "vzdump-check", "dest": "/usr/local/sbin/vzdump-check", "mode": "0755"},

@@ -1,26 +1,27 @@
 # vzdump-check — wynik nocnego vzdump
 
-Skrypt na Lenovo (`pve`) sprawdza wynik ostatniego zadania `vzdump` w historii zadań PVE ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21)). Wcześniej skrypt Immicha (`/usr/local/sbin/immich-pbs-backup`) czekał tylko, aż proces `vzdump` zniknie. Nieudany backup VM/CT przechodził bez śladu w dzienniku. **Niczego nie zmienia** i nie wpływa na wyłączanie ASUS-a.
+Skrypt na Lenovo (`pve`) sprawdza wynik nocnych zadań `vzdump` w historii zadań PVE i nocnego WoL ASUS-a ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21), [HOM-103](https://linear.app/pawel-linkshell-homelab/issue/HOM-103)). Wcześniej skrypt Immicha (`/usr/local/sbin/immich-pbs-backup`) czekał tylko, aż proces `vzdump` zniknie. Nieudany backup VM/CT przechodził bez śladu w dzienniku. **Niczego nie zmienia** i nie wpływa na wyłączanie ASUS-a.
 
 ## Co sprawdza
 
-`pvesh get /nodes/pve/tasks --typefilter vzdump --source all --limit 1`, czyli ostatnie zadanie `vzdump` (także trwające):
+`pvesh get /nodes/pve/tasks --typefilter vzdump --source all --limit 50`, a z tego **wszystkie** zadania `vzdump` od ostatniej 01:55 (start WoL), także trwające ([HOM-103](https://linear.app/pawel-linkshell-homelab/issue/HOM-103)). Późniejszy udany przebieg, np. ręczny, nie ukrywa nieudanego zadania z tej samej nocy. Tak było 2026-11-09: zadanie 02:00 padło (`pbs-wd12`: No route to host), ręczne o 03:05 się udało, a stara wersja pokazała „vzdump OK”.
 
-| Wynik | Wpis w dzienniku | Kod wyjścia |
+| Wynik zadań od 01:55 | Wpis w dzienniku | Kod wyjścia |
 |---|---|---|
-| `OK`, start nie starszy niż 26 h | `vzdump OK: zadanie z <data>, trwało …` | 0 |
-| `WARNINGS: n` | `OSTRZEŻENIE vzdump: …` (priorytet `warning`) i linie `ERROR`/`WARN` z logu zadania | 1 |
-| inny status (np. `job errors`) | `BŁĄD vzdump: …` (priorytet `err`) i do 10 linii `ERROR`/`WARN` z logu zadania | 1 |
-| zadanie wciąż trwa | `BŁĄD vzdump: zadanie z … wciąż trwa` | 1 |
-| ostatnie zadanie starsze niż 26 h albo brak zadań | `BŁĄD vzdump: … nocny vzdump się nie odbył` | 1 |
+| wszystkie `OK` | `vzdump OK: zadanie z <data>, trwało …` (linia na zadanie) | 0 |
+| któreś `WARNINGS: n`, reszta `OK` | `OSTRZEŻENIE vzdump: n z m zadań … nie zakończyło się OK; później udany przebieg z …` albo `brak późniejszego udanego przebiegu` (priorytet `warning`), potem lista wszystkich zadań tej nocy z liniami `ERROR`/`WARN` z logu | 1 |
+| któreś z innym statusem (np. `job errors`) albo wciąż trwa | jak wyżej, ale `BŁĄD vzdump: …` (priorytet `err`), do 10 linii `ERROR`/`WARN` na zadanie | 1 |
+| brak zadań od 01:55 | `BŁĄD vzdump: ostatnie zadanie jest z … — nocny vzdump się nie odbył` | 1 |
 | `pvesh` nie działa | `BŁĄD vzdump-check: nie da się odczytać historii zadań PVE` | 2 |
+
+Do tego wynik `wake-pbs-for-backup.service` (`systemctl show -p Result -p ExecMainStartTimestamp`). Gdy usługa ruszyła po ostatniej 01:55 i zakończyła się błędem (ASUS nie wstał), pierwsza linia to `BŁĄD WoL: wake-pbs-for-backup.service z <data> zakończony „exit-code” …`, a kod wyjścia to 1, także przy udanym `vzdump`. Udany WoL nie dodaje linii.
 
 ## Kiedy działa
 
 1. **Po backupie Immicha** — nakładka na `immich-library-backup.service` (`ExecStopPost=-…`). Uruchamia się po zakończeniu skryptu Immicha, czyli po końcu `vzdump` i po zleceniu wyłączenia ASUS-a. Wynik trafia do dziennika usługi Immicha. Znak `-` sprawia, że błąd `vzdump` nie oznacza backupu Immicha jako nieudanego.
 2. **Codziennie o 06:00** — `vzdump-check.timer` (`Persistent=true`). Działa także wtedy, gdy hook `vzdump` w ogóle nie uruchomił backupu Immicha. Przy błędzie `vzdump-check.service` kończy się stanem `failed`.
 
-Na Homepage wynik pokazuje kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wynik”).
+Na Homepage kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wynik”) pokazuje tylko ostatnie zadanie. Nieudane wcześniejsze zadanie z tej samej nocy widać tylko w dzienniku `vzdump-check` (zmiana kafelka poza zakresem HOM-103).
 
 ## Pliki
 
