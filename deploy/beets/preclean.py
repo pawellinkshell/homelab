@@ -4,9 +4,14 @@
 Runs inside the beets container (python3 + mutagen). Default is a dry run that
 prints planned changes; --apply writes them. Fixes:
   * URL-encoded values (%20, %5b...) in tags.
-  * Polish mojibake (cp1250 read as latin-1: "bêdê" -> "będę").
+  * Polish mojibake (cp1250 read as latin-1: "bêdê" -> "będę") and UTF-8 read
+    as cp1252 ("MejaÅ¡i" -> "Mejaši").
   * Site junk in artist/title/album: (www.x.pl), [4clubbers.pl], [by_turok], "Official".
-  * Missing or placeholder artist/title: parsed from the file name "NN - Artist - Title".
+  * Video/download junk: "(Oficjalny teledysk)", "( Audio )", "[Full HD]", ".avi".
+  * Missing or placeholder artist/title: parsed from the file name "NN - Artist - Title"
+    (also "#01.", "( 0)" and "ARTIST-TITLE" without spaces).
+  * Rating digits glued to the name ("2Akcent - Gwiazda"): stripped when at least
+    5 files and 20% of a folder look like that, so "3OH!3" elsewhere is kept.
   * Placeholder albums ("Nieznany album", "Unknown", site names) removed.
 Usage: preclean.py [--apply] DIR...
 """
@@ -32,13 +37,40 @@ JUNK = [
     re.compile(r"\s+official(?: video)?\s*$", re.I),
     re.compile(r"\s+pobrano z \S+", re.I),
     re.compile(r"(?<=[\)\]])\s*by\s+\S+$", re.I),
+    re.compile(r"[\(\[\{]\s*(?:oficjalny\s+(?:teledysk|klip|video)|official\s+(?:music\s+)?(?:video|audio)"
+               r"|audio|download|(?:full\s+)?hd|hq|lyrics?|tekst|video|teledysk)\s*[\)\]\}]", re.I),
+    re.compile(r"\s*[-–]?\s*\bofficial\s+(?:music\s+)?video(?:\s+clip)?\b", re.I),
+    re.compile(r"\s+nowo(?:ść|sc)\b", re.I),
+    re.compile(r"\.(?:avi|mp4|flv|wmv|mkv|webm)$", re.I),
+    re.compile(r"(?:\s+!+|!{2,})$"),
 ]
 MOJIBAKE_HINT = set("¹ê³œ¿Ÿæñ¯Œ¥Ê£\x9c\x8c\x9f\xb3")
 PL = set("ąęłśżźćńóĄĘŁŚŻŹĆŃÓ")
-LEADING_NUM = re.compile(r"^\s*(?:cd\s*\d+\s*)?\d{1,3}(?:\s*[\.\-_)]+\s*|\s+)")
+LEADING_NUM = re.compile(r"^\s*(?:#|\(\s*)?(?:cd\s*\d+\s*)?\d{1,3}(?:\s*[\.\-_)]+\s*|\s+)")
+GLUED_NUM = re.compile(r"^\d(?=[^\W\d_])")
+# One hyphen without spaces between words: "EDWARD MAYA-THIS IS MY LIFE".
+TIGHT_HYPHEN = re.compile(r"(?<=[^\W\d_]{2})-(?=[^\W\d_]{2})")
+BRACKETS = re.compile(r"[\(\[][^\)\]]*[\)\]]")
+# UTF-8 bytes shown as cp1252/latin-1: lead byte Â-Å + continuation byte.
+UTF8_MOJIBAKE = re.compile("[\u00c2-\u00c5][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192"
+                           "\u02c6\u02dc\u2013\u2014\u2018-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]")
+
+
+def _utf8_pair(m):
+    raw = b""
+    for c in m.group():
+        try:
+            raw += c.encode("cp1252")
+        except UnicodeEncodeError:
+            raw += c.encode("latin-1")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return m.group()
 
 
 def fix_mojibake(s):
+    s = UTF8_MOJIBAKE.sub(_utf8_pair, s)
     if not any(c in MOJIBAKE_HINT for c in s):
         return s
     try:
@@ -57,23 +89,40 @@ def clean(s):
     s = re.sub(r"_+(?=(?:www\.|4clubbers))", " ", s, flags=re.I)
     for rx in JUNK:
         s = rx.sub("", s)
-    s = s.replace("_", " ") if s.count("_") >= 2 and " " not in s.strip() else s
+    s = s.replace("_", " ") if "_" in s and " " not in s.strip() else s
     s = re.sub(r"\s{2,}", " ", s).strip(" -–_.,")
     s = re.sub(r"[\(\[]\s*[\)\]]", "", s).strip(" +")
     return s if re.search(r"[^\W\d_]", s) and not s.startswith("/") else ""
 
 
-def from_filename(path):
-    name = os.path.splitext(os.path.basename(path))[0]
-    name = clean(name)
-    name = LEADING_NUM.sub("", name)
+def split_name(name):
+    """'Artist - Title' or 'ARTIST-TITLE' -> (artist, title); otherwise (None, name)."""
     parts = re.split(r"\s+[-–]+\s+|\s*--\s*|\s+-\s*|\s*-\s+", name, maxsplit=1)
-    if len(parts) == 2 and all(p.strip() for p in parts):
-        return parts[0].strip(), parts[1].strip()
+    if not (len(parts) == 2 and all(p.strip() for p in parts)):
+        if len(TIGHT_HYPHEN.findall(name)) != 1 or len(TIGHT_HYPHEN.findall(BRACKETS.sub("", name))) != 1:
+            return None, name.strip() or None
+        parts = TIGHT_HYPHEN.split(name, maxsplit=1)
+    a, t = (p.strip() for p in parts)
+    return (a.replace("_", " ") if " " not in a else a), (t.replace("_", " ") if " " not in t else t)
     return None, name.strip() or None
 
 
-def plan(path):
+def from_filename(path, glued=False):
+    name = os.path.splitext(os.path.basename(path))[0]
+    if glued:
+        name = GLUED_NUM.sub("", name)
+    name = clean(name)
+    name = LEADING_NUM.sub("", name)
+    return split_name(name)
+
+
+def glued_dir(files):
+    """True when a folder's names carry glued rating digits ("2Akcent - ...")."""
+    n = sum(1 for f in files if GLUED_NUM.match(f))
+    return n >= 5 and n * 5 >= len(files)
+
+
+def plan(path, glued=False):
     m = mutagen.File(path, easy=True)
     if m is None:
         return None, {}
@@ -87,10 +136,12 @@ def plan(path):
         c = clean(v)
         if c != v:
             new[k] = c
+    if glued and GLUED_NUM.match(new.get("artist", get("artist"))):
+        new["artist"] = GLUED_NUM.sub("", new.get("artist", get("artist")))
     artist = new.get("artist", get("artist"))
     title = new.get("title", get("title"))
     album = new.get("album", get("album"))
-    fa, ft = from_filename(path)
+    fa, ft = from_filename(path, glued)
     if PLACEHOLDER.match(artist or "x") or not artist:
         if fa:
             new["artist"] = fa
@@ -119,13 +170,13 @@ def main(argv):
     changed = errors = total = 0
     for d in dirs:
         for dp, _, fs in os.walk(d):
-            for f in sorted(fs):
-                if not f.lower().endswith(EXTS):
-                    continue
+            audio = sorted(f for f in fs if f.lower().endswith(EXTS))
+            glued = glued_dir(audio)
+            for f in audio:
                 total += 1
                 p = os.path.join(dp, f)
                 try:
-                    m, new = plan(p)
+                    m, new = plan(p, glued)
                 except Exception as e:  # noqa: BLE001 - report and continue
                     errors += 1
                     print(f"ERR {p}: {e}")
