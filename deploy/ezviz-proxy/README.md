@@ -25,9 +25,9 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 
 ## Wdrożenie
 
-### 1. Właściciel (raz)
+### 1. Katalog (raz)
 
-W CT 101 (`pct enter 101` na `pve`):
+`/opt` jest własnością roota. Agent przy włączonym dostępie do `pve` (`ssh pve 'sudo pct exec 101 -- sh -c "…"'`) albo właściciel w CT 101 (`pct enter 101`):
 
 ```bash
 mkdir -p /opt/ezviz-proxy/data && chown -R claude:claude /opt/ezviz-proxy && chmod 700 /opt/ezviz-proxy/data
