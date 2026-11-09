@@ -59,6 +59,7 @@ class KonwerterTest(unittest.TestCase):
             os.makedirs(d)
         k.STABLE_SECONDS = 60
         k.RETRY_SECONDS = 0
+        k.TRANSIENT.clear()
         FakeGotenberg.calls = []
         k.log = lambda msg: None
 
@@ -197,6 +198,48 @@ class KonwerterTest(unittest.TestCase):
         self.put("p.zip", raw)
         self.run_passes(3)
         self.assertEqual(self.files(k.OUT_DIR), {"żółć.pdf"})
+
+    def test_corrupt_deflate_zip_to_bledy_and_pass_continues(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("a.txt", "tekst " * 2000)
+        raw = bytearray(buf.getvalue())
+        start = 30 + len("a.txt")
+        for i in range(start + 5, start + 40):
+            raw[i] ^= 0xFF
+        self.put("a/zepsuty.zip", bytes(raw))
+        self.put("b/dobry.pdf")
+        self.run_passes()
+        self.assertEqual(self.files(k.IN_DIR),
+                         {"_bledy/a/zepsuty.zip", "_bledy/a/zepsuty.zip.blad.txt"})
+        self.assertEqual(self.files(k.OUT_DIR), {"b/dobry.pdf"})
+
+    def test_zip_not_unpacked_twice_when_keeping_original_fails(self):
+        self.put("p.zip", self.zip_bytes({"x.pdf": b"%PDF"}))
+        real_move = k.move
+        def broken(src, dst):
+            if dst.startswith(k.ORIG_DIR):
+                raise OSError("dysk pełny")
+            return real_move(src, dst)
+        k.move = broken
+        try:
+            self.run_passes()
+        finally:
+            k.move = real_move
+        self.assertEqual(self.files(k.IN_DIR), {"p.zip"})
+        self.run_passes(3)
+        self.assertEqual(self.files(k.OUT_DIR), {"x.pdf"})
+        self.assertEqual(self.files(k.ORIG_DIR), {"p.zip"})
+
+    def test_transient_error_limit(self):
+        k.MAX_TRANSIENT = 3
+        k.GOTENBERG, saved = "http://127.0.0.1:9", k.GOTENBERG
+        try:
+            self.put("a.pptx")
+            self.run_passes(4)
+        finally:
+            k.GOTENBERG, k.MAX_TRANSIENT = saved, 10
+        self.assertIn("_bledy/a.pptx", self.files(k.IN_DIR))
 
     def test_bad_zip_goes_to_bledy(self):
         self.put("zle.zip", b"not a zip")

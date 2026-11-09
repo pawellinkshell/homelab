@@ -45,9 +45,9 @@
       "groupName": "Vaultwarden"
     },
     {
-      "description": "hoststats: tylko wydania poprawkowe Pythona 3.13.",
+      "description": "hoststats i konwerter Paperlessa: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**"],
+      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**"],
       "allowedVersions": "/^3\\.13\\./"
     }
   ]

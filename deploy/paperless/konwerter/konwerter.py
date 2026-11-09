@@ -16,6 +16,7 @@ not changed for STABLE_SECONDS:
 Relative subfolders are kept everywhere (consume/<dir>/ -> tags, oryginaly/<dir>/).
 Standard library only; runs in the python:3.13-alpine image as uid 1000.
 """
+import http.client
 import os
 import shutil
 import sys
@@ -37,6 +38,9 @@ RETRY_SECONDS = int(os.environ.get("KONWERTER_RETRY_SECONDS", "10"))
 # Zip bomb guard: limits for one archive.
 ZIP_MAX_BYTES = int(os.environ.get("KONWERTER_ZIP_MAX_BYTES", str(20 * 1024**3)))
 ZIP_MAX_FILES = int(os.environ.get("KONWERTER_ZIP_MAX_FILES", "20000"))
+
+# A file that hits a transient error (OSError) this many passes in a row goes to _bledy.
+MAX_TRANSIENT = int(os.environ.get("KONWERTER_MAX_TRANSIENT", "10"))
 
 ERR_DIR_NAME = "_bledy"
 ERR_SUFFIX = ".blad.txt"
@@ -135,7 +139,7 @@ def to_pdf(path):
                 raise RuntimeError(f"Gotenberg {e.code}: {detail}") from None
             log(f"Gotenberg {e.code} dla {name}, ponawiam ({attempt}/{RETRIES})")
             time.sleep(RETRY_SECONDS)
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, http.client.HTTPException) as e:
             # Gotenberg down or restarting: keep the file, the next pass retries.
             raise OSError(f"Gotenberg niedostępny: {e}") from None
     if not pdf.startswith(b"%PDF"):
@@ -168,8 +172,12 @@ def safe_parts(name):
     return parts
 
 
-def unpack_zip(path, dest_dir):
-    """Unpack into dest_dir; return the number of files. Raise RuntimeError on errors."""
+def unpack_zip(path, dest_dir, keep_original):
+    """Unpack into dest_dir; return the number of files. Raise RuntimeError on errors.
+
+    keep_original() moves the archive away after unpacking to a staging folder and before
+    the files appear in dest_dir: if it fails, nothing is merged and the next pass starts
+    again, so an archive is never unpacked twice."""
     try:
         zf = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as e:
@@ -200,6 +208,8 @@ def unpack_zip(path, dest_dir):
                 with zf.open(info) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
                 count += 1
+            zf.close()
+            keep_original()
             for entry in sorted(os.listdir(stage)):
                 merge_into(os.path.join(stage, entry), os.path.join(dest_dir, entry))
         finally:
@@ -226,6 +236,18 @@ def fail(path, rel, reason):
     log(f"BŁĄD {rel}: {reason}")
 
 
+# path -> passes in a row that ended with a transient error.
+TRANSIENT = {}
+
+
+def safe_fail(path, rel, reason):
+    TRANSIENT.pop(path, None)
+    try:
+        fail(path, rel, reason)
+    except OSError as e:
+        log(f"BŁĄD {rel}: {reason}; nie da się przenieść do {ERR_DIR_NAME}: {e}")
+
+
 def handle(path, rel):
     """Process one stable file. rel = path relative to IN_DIR."""
     name = os.path.basename(path)
@@ -235,8 +257,8 @@ def handle(path, rel):
         os.remove(path)
         return
     if ext == ".zip":
-        n = unpack_zip(path, os.path.dirname(path))
-        move(path, os.path.join(ORIG_DIR, rel))
+        n = unpack_zip(path, os.path.dirname(path),
+                       lambda: move(path, os.path.join(ORIG_DIR, rel)))
         log(f"ZIP {rel}: rozpakowano {n} plików")
     elif ext in PASSTHROUGH:
         move(path, os.path.join(OUT_DIR, rel))
@@ -275,10 +297,17 @@ def scan(seen, now=None):
             rel = os.path.relpath(path, IN_DIR)
             try:
                 handle(path, rel)
+                TRANSIENT.pop(path, None)
             except RuntimeError as e:
-                fail(path, rel, str(e))
+                safe_fail(path, rel, str(e))
             except OSError as e:
-                log(f"BŁĄD {rel}: {e} (ponowię w następnym przebiegu)")
+                TRANSIENT[path] = TRANSIENT.get(path, 0) + 1
+                if TRANSIENT[path] >= MAX_TRANSIENT:
+                    safe_fail(path, rel, f"{e} ({MAX_TRANSIENT} prób)")
+                else:
+                    log(f"BŁĄD {rel}: {e} (ponowię w następnym przebiegu)")
+            except Exception as e:  # anything unexpected for this file: park it, go on
+                safe_fail(path, rel, f"{type(e).__name__}: {e}")
             current.pop(path, None)
     remove_empty_dirs(now)
     return current

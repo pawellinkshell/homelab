@@ -16,6 +16,7 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 - **Kilka plików:** otwórz Paperless i przeciągnij pliki na stronę (albo przycisk **Wgraj** w panelu). Po chwili dokument jest w **Dokumentach**.
 - **Dużo plików naraz (stare foldery):** otwórz [FileBrowser](http://192.168.51.12:8090) (tylko w domu), wybierz źródło **do-importu** i wgraj pliki lub całe foldery. Paperless pobiera każdy plik 30 s po zakończeniu wgrywania, a potem usuwa go z `do-importu`.
   - **Podfoldery stają się tagami:** `do-importu/auto/polisa.pdf` dostaje tag `auto`. Możesz więc wrzucić swoje obecne foldery tak, jak są.
+  - Pusty folder w `do-importu` znika po 10 minutach (sprząta go konwerter), więc twórz folder razem z wgrywaniem plików.
   - Plik, który zostaje w `do-importu` dłużej niż kilka minut, nie przeszedł importu: zobacz **Zadania** w Paperlessie (np. uszkodzony PDF).
   - Uważaj na źródło: FileBrowser ma też źródło **media** (filmy i muzyka). Plik wgrany do `media` nie trafi do Paperlessa. Nazwę źródła widać w panelu po lewej.
   - ZIP-y, prezentacje `.pptx` i pliki, których Paperless nie czyta, wgrywaj do **do-konwersji** (niżej).
