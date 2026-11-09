@@ -58,6 +58,12 @@
       "groupName": "Proxy wizjera EZVIZ"
     },
     {
+      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy (managerFilePatterns dodaje się do domyślnych wzorców).",
+      "matchManagers": ["dockerfile", "pip_requirements"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**"],
+      "enabled": false
+    },
+    {
       "matchPackageNames": ["python"],
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "allowedVersions": "/^3\\.13\\./"

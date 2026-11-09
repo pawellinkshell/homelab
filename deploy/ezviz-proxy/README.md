@@ -46,7 +46,7 @@ Hasło do konta EZVIZ i kod weryfikacyjny wpisujesz sam, nie trafiają do czatu 
 cd /opt/ezviz-proxy
 # token konta EZVIZ (region EU); przy pytaniu o kod MFA pyezvizapi poprosi o SMS/e-mail
 read -r -p "Login EZVIZ (e-mail): " u; read -rs -p "Hasło EZVIZ: " p; echo
-docker compose run --rm --entrypoint pyezvizapi ezviz-proxy -u "$u" -p "$p" --save-token devices status >/dev/null && echo OK
+docker compose run --rm --entrypoint pyezvizapi ezviz-proxy --token-file ezviz_token.json -u "$u" -p "$p" --save-token devices status >/dev/null && echo OK
 unset u p; chmod 600 data/ezviz_token.json
 ```
 
