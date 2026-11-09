@@ -30,6 +30,22 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
 
+## PDF-y z hasłem
+
+Wyciągi, PIT-y i inne PDF-y z hasłem Paperless odblokowuje sam ([HOM-110](https://linear.app/pawel-linkshell-homelab/issue/HOM-110)). Próbuje haseł z Twojej listy; gdy któreś pasuje, dokument dostaje drugą wersję bez hasła, którą da się przeszukiwać. Oryginał z hasłem zostaje jako pierwsza wersja.
+
+**Dodanie hasła do listy** (raz na każde hasło, np. PESEL do PIT-ów): na `pve` wpisz `pct enter 101`, a potem:
+
+```bash
+/opt/paperless/pdf-haslo
+```
+
+Skrypt pyta o hasło i niczego nie wyświetla podczas wpisywania. `/opt/paperless/pdf-haslo --usun` usuwa hasło z listy.
+
+- Hasła trafiają do bazy Paperlessa i do nocnego backupu (WD12), tak jak dokumenty, które otwierają.
+- PDF z hasłem jednorazowym (np. z SMS-a): otwórz dokument w Paperlessie → **Akcje → Usuń hasło**.
+- Dokument z hasłem spoza listy zostaje bez tekstu. Gdy dodasz to hasło później, zdejmij je z takiego dokumentu ręcznie (jak wyżej).
+
 ## Porządek
 
 - **Typ** mówi, czym jest dokument (faktura, umowa, …), **korespondent**, od kogo jest, a **tagi**, czego dotyczy. Schemat ustalamy w [HOM-107](https://linear.app/pawel-linkshell-homelab/issue/HOM-107).
