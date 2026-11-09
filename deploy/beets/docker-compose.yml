@@ -13,6 +13,7 @@ services:
       - ./config:/config
       - ./inbox-loop.sh:/inbox-loop.sh:ro
       - ./preclean.py:/preclean.py:ro
+      - ./libnorm.py:/plugins/libnorm.py:ro
       - /mnt/crucial/media/muzyka:/music
       - /mnt/crucial/media/muzyka-do-importu:/inbox
     ulimits:

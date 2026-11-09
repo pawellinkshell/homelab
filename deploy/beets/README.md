@@ -27,6 +27,16 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 2. beets szuka utworu w [MusicBrainz](https://musicbrainz.org), również po odcisku dźwięku (AcoustID). Stosuje tylko pewne dopasowanie. Bez dopasowania plik trafia do biblioteki z oczyszczonymi tagami.
 3. Wtyczki: `ftintitle` (gość „feat.” z wykonawcy do tytułu, żeby utwory łączyły się pod jednym wykonawcą), `zero` i `scrub` (stare komentarze i śmieciowe tagi), `fetchart` i `embedart` (okładki albumów), `lyrics` (teksty z [LRCLIB](https://lrclib.net), także zsynchronizowane).
 4. Pliki trafiają do `muzyka/Wykonawca/Album/NN Tytuł` (single: `Wykonawca/Single/Tytuł`).
+5. Wtyczka [`libnorm`](libnorm.py) (`beet libnorm`) porządkuje całą bibliotekę, nie tylko nowe pliki:
+   - `case`: jedna pisownia wykonawcy. `boney m`, `BOYS`, `Tiesto` dostają pisownię z MusicBrainz albo najczęstszą z wielką literą (`Boney M.`, `Boys`, `Tiësto`). Inaczej Navidrome pokazuje dwóch wykonawców.
+   - `artists`: wspólne utwory bez dopasowania (`Avicii & Aloe Blacc`) dostają tag ARTISTS z każdym wykonawcą osobno. Navidrome pokazuje wtedy utwór na stronie każdego z nich. Dzieli tylko, gdy co najmniej jeden wykonawca ma też własne utwory, więc `Simon & Garfunkel` czy `Earth, Wind & Fire` zostają w całości.
+   - `covers`: okładka singla z [Deezer](https://www.deezer.com) (wyszukiwarka, bez klucza API). Tylko gdy zgadza się wykonawca i tytuł bez dopisków `(...)` i `feat.`. Każdy utwór sprawdza raz (pole `cover_checked`).
+   - `singles` i `report` uruchamia się ręcznie, patrz niżej.
+6. Pliki RAR/ZIP z rozszerzeniem `.mp3` (`Dzwonki.rar.mp3`) `preclean.py` przemianowuje na `.rar`. beets czytał z nich pierwszy utwór archiwum, nie umiał przenieść pliku i przy każdym przebiegu dodawał kolejną kopię.
+
+### Playlisty z dawnych folderów
+
+Przed beets muzyka była ułożona ręcznie w folderach (`urodzinki`, `seszjon`, `dojebani`, `Disco Polo`). beets przenosi pliki do `Wykonawca/Single/`, więc [`folder-playlists.py`](folder-playlists.py) (jednorazowo) zrobił z każdego folderu playlistę `muzyka/Playlists/Folder - <nazwa>.m3u8`. Pliki łączy po skrócie dźwięku MP3 (beets zmienia tagi, nie dźwięk). Pomija paczki dzwonków, foldery albumów i automatyczne foldery Media Go. Wtyczka `playlist` (`auto: yes`) poprawia ścieżki w playlistach, gdy beets przenosi plik. Navidrome importuje playlisty sam.
 
 ### Ustawienia, które nie są oczywiste
 
@@ -34,7 +44,8 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 - Teksty tylko z LRCLIB: Genius bez klucza API odpowiada błędem 429, a tekstowo.pl błędem 403. Oba tylko spowalniały import.
 - Bez `lastgenre`: przy złych tagach last.fm dawał absurdalne gatunki (Belinda Carlisle jako „Comedy”).
 - Single są importowane folder po folderze, a kontener ma `ulimits.nofile: 65536`. Jeden proces dla ~1300 plików wyczerpał domyślny limit 1024 otwartych plików po ~500 utworach (`unable to open database file`, `audio could not be decoded`) i pominął resztę.
-- `duplicate_action: keep`: duplikatów nie usuwa. Listę daje `docker exec beets beet duplicates`.
+- `duplicate_action: keep`: duplikatów nie usuwa. Listę daje `docker exec beets beet libnorm report`.
+- Drugie przejście dla utworów bez dopasowania ([`config/deezer-pass.yaml`](config/deezer-pass.yaml)): tylko Deezer, próg 0,20. Próba na 80 utworach: 5 nowych dopasowań, wszystkie poprawne (prawdziwe tytuły singli i albumy). MusicBrainz z tym samym progiem mylił remiksy (2 z 7 złe), a z progiem 0,10 Deezer nie dodał nic.
 
 ## Polecenia
 
@@ -42,7 +53,9 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 docker logs --tail 50 beets                                    # postęp importu
 docker exec beets beet ls -f '$artist - $title' 'mb_trackid::^$'  # utwory bez dopasowania
 docker exec beets beet stats
-docker exec beets beet duplicates
+docker exec beets beet libnorm report                          # duplikaty, bez wykonawcy, dzwonki (nic nie zmienia)
+docker exec beets beet libnorm case artists                    # plan zmian; --apply zapisuje
+docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$'   # drugie przejście (Deezer)
 ```
 
 ## Pierwszy import (2026-11-09)
@@ -50,6 +63,12 @@ docker exec beets beet duplicates
 - Kopia całej muzyki sprzed zmian: `/mnt/crucial/cache/muzyka-przed-hom104` (12 GB). Usuń ją po pierwszym nocnym backupie mediów na PBS (HOM-96) i sprawdzeniu biblioteki w Navidrome.
 - Próba na 40 losowych singlach: MusicBrainz dopasował 14 (remiksy klubowe i disco polo są w nim słabo opisane), teksty 18, tagi oczyszczone we wszystkich.
 - Wykonanie: zawartość `muzyka/` (bez `Playlists/`) przeniesiona do `muzyka-do-importu/`: 8 prawdziwych albumów do `albumy/`, reszta do `single/`.
+
+## Porządek w całej bibliotece (2026-11-09)
+
+- Pomiar przed: 1399 utworów, 906 bez dopasowania, 983 bez albumu, 1011 singli bez okładki, 35 wykonawców w kilku pisowniach, 199 nazw z kilkoma wykonawcami, brak gatunków, 185 utworów krótszych niż 45 s (dzwonki).
+- Próba na kopii (80 utworów w `/opt/beets/config/trial`) przed zmianą biblioteki.
+- Kopie z błędu RAR (27 plików) leżą w `/mnt/crucial/cache/hom104-kopie-rar`. Nic nie zostało usunięte.
 
 ## Wdrożenie (CT 101)
 
@@ -59,9 +78,9 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{docker-compose.yml,inbox-loop.sh,preclean.py} .   # albo z klonu repo
+cp ~/homelab/deploy/beets/{docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py} .   # albo z klonu repo
 mkdir -p config /mnt/crucial/media/muzyka-do-importu
-cp ~/homelab/deploy/beets/config/config.yaml config/
+cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose up -d
 ```
 

@@ -12,7 +12,7 @@ mkdir -p /inbox/albumy /inbox/single
 while :; do
   if has_audio /inbox; then
     echo "$(date -Is) preclean"
-    python3 /preclean.py --apply /inbox | grep -E '^(ERR|files=)'
+    python3 /preclean.py --apply /inbox | grep -E '^(ERR|ARCHIVE|files=)'
     set +f
     for d in /inbox/albumy/*/; do
       has_audio "$d" || continue
@@ -28,6 +28,9 @@ while :; do
       beet import -s "$d" </dev/null
     done
     find /inbox/albumy /inbox/single -mindepth 1 -type d -empty -delete
+    # Cała biblioteka: jedna pisownia wykonawcy, tag ARTISTS dla duetów, okładki singli z Deezer.
+    echo "$(date -Is) libnorm"
+    beet libnorm --apply case artists covers </dev/null | tail -3
     echo "$(date -Is) gotowe"
   fi
   sleep "${BEETS_INTERVAL:-3600}"

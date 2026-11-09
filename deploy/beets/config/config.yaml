@@ -49,6 +49,17 @@ plugins:
   - duplicates
   - inline
   - info
+  - playlist
+  - libnorm
+
+# libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
+pluginpath: [/plugins]
+
+playlist:
+  # Playlisty z dawnych folderów (folder-playlists.py). Gdy beets przenosi plik, poprawia ścieżkę w .m3u8.
+  auto: yes
+  playlist_dir: /music/Playlists
+  relative_to: playlist
 
 chroma:
   auto: yes

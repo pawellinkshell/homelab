@@ -100,6 +100,19 @@ class GluedDir(unittest.TestCase):
         self.assertFalse(pc.glued_dir(["3OH!3 - Starstrukk.mp3", "4Ever - Song.mp3"] + ["A - B.mp3"] * 20))
 
 
+class Archive(unittest.TestCase):
+    def test_archive_posing_as_mp3(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            rar, mp3, zipf = (os.path.join(d, n) for n in ("Dzwonki.rar.mp3", "song.mp3", "pack.mp3"))
+            open(rar, "wb").write(b"Rar!\x1a\x07\x00rest")
+            open(mp3, "wb").write(b"ID3\x04\x00rest")
+            open(zipf, "wb").write(b"PK\x03\x04rest")
+            self.assertEqual(pc.archive_name(rar), os.path.join(d, "Dzwonki.rar"))
+            self.assertEqual(pc.archive_name(zipf), os.path.join(d, "pack.archiwum"))
+            self.assertIsNone(pc.archive_name(mp3))
+
+
 class Plan(unittest.TestCase):
     def test_glued_artist_tag_stripped(self):
         new = plan("/x/2Akcent - Gwiazda.mp3", {"artist": "2Akcent", "title": "Gwiazda"}, glued=True)

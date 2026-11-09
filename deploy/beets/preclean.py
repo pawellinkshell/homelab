@@ -177,6 +177,19 @@ def plan(path, glued=False):
     return m, new
 
 
+ARCHIVE_MAGIC = (b"Rar!", b"PK\x03\x04", b"7z\xbc\xaf")
+
+
+def archive_name(path):
+    """New name without the audio extension for an archive posing as audio ("x.rar.mp3"), else None.
+    beets reads such a file as MP3 but cannot move it, so every run imported another copy."""
+    with open(path, "rb") as f:
+        if not f.read(6).startswith(ARCHIVE_MAGIC):
+            return None
+    root, _ = os.path.splitext(path)
+    return root if os.path.splitext(root)[1].lower() in (".rar", ".zip", ".7z") else root + ".archiwum"
+
+
 def main(argv):
     apply = "--apply" in argv
     dirs = [a for a in argv if not a.startswith("--")]
@@ -189,6 +202,12 @@ def main(argv):
                 total += 1
                 p = os.path.join(dp, f)
                 try:
+                    arch = archive_name(p)
+                    if arch:
+                        print(f"ARCHIVE {p} -> {arch}")
+                        if apply and not os.path.exists(arch):
+                            os.rename(p, arch)
+                        continue
                     m, new = plan(p, glued)
                 except Exception as e:  # noqa: BLE001 - report and continue
                     errors += 1
