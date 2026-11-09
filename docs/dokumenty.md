@@ -18,8 +18,20 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
   - **Podfoldery stają się tagami:** `do-importu/auto/polisa.pdf` dostaje tag `auto`. Możesz więc wrzucić swoje obecne foldery tak, jak są.
   - Plik, który zostaje w `do-importu` dłużej niż kilka minut, nie przeszedł importu: zobacz **Zadania** w Paperlessie (np. uszkodzony PDF).
   - Uważaj na źródło: FileBrowser ma też źródło **media** (filmy i muzyka). Plik wgrany do `media` nie trafi do Paperlessa. Nazwę źródła widać w panelu po lewej.
-  - **Prezentacje PowerPoint (`.pptx`) zapisuj najpierw jako PDF.** Paperless nie zawsze rozpoznaje ich typ (test 2026-11-09: „Unsupported mime type application/octet-stream”). Word, Excel, PDF, zdjęcia i e-maile przechodzą bez tego.
+  - ZIP-y, prezentacje `.pptx` i pliki, których Paperless nie czyta, wgrywaj do **do-konwersji** (niżej).
   - Zdjęcie dokumentu przetwarza się dłużej niż PDF (OCR całego obrazu, nawet kilka minut). W tym czasie kolejne pliki czekają w kolejce.
+
+## Archiwa ZIP i nietypowe pliki: folder do-konwersji
+
+Paperless czyta PDF-y, zdjęcia, pliki tekstowe, Word/Excel/PowerPoint, OpenDocument, RTF i e-maile. Resztę wgraj w FileBrowserze do źródła **do-konwersji** ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109)). Konwerter zamienia plik na PDF i oddaje go do Paperlessa; podfoldery dalej stają się tagami.
+
+- **ZIP:** konwerter go rozpakowuje, a każdy plik ze środka trafia do Paperlessa osobno. Foldery z archiwum stają się tagami: `do-konwersji/stare/paczka.zip` z plikiem `auto/polisa.pdf` daje dokument z tagami `stare` i `auto`. Archiwum z hasłem nie da się rozpakować: rozpakuj je u siebie.
+- **Prezentacje i dokumenty Office (`.pptx`, `.docx`, `.xlsx`):** zamieniane na PDF, bo Paperless czasem źle rozpoznaje ich typ (test 2026-11-09: „Unsupported mime type”).
+- **Pages, Numbers, Keynote (iPhone/iPad), HTML, SVG, Visio i inne:** konwerter próbuje zamienić je na PDF przez LibreOffice (HTML przez przeglądarkę Chromium).
+- **EPUB (e-booki) nie przechodzą:** LibreOffice ich nie czyta (test 2026-11-09).
+- **Oryginały zostają:** każdy zamieniony plik i każdy ZIP leży w `/mnt/crucial/dokumenty/oryginaly/` w tych samych podfolderach i jest w nocnym backupie.
+- **Błędy:** plik, którego nie da się zamienić, trafia do `do-konwersji/_bledy/` razem z plikiem `<nazwa>.blad.txt` z przyczyną. Nic nie ginie; po sprawdzeniu usuń go albo zapisz u siebie jako PDF i wgraj do `do-importu`.
+- Konwerter bierze plik minutę po zakończeniu wgrywania. Pliki PDF, zdjęcia i inne, które Paperless czyta sam, przekazuje bez zmian (np. ze środka ZIP-a).
 
 ## Z iPhone'a
 
@@ -38,6 +50,6 @@ Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
 
 ## Bezpieczeństwo kopii
 
-- Oryginały leżą na dysku Crucial w `/mnt/crucial/dokumenty`. Paperless ich nie zmienia; obok trzyma kopię PDF/A z rozpoznanym tekstem.
+- Oryginały leżą na dysku Crucial w `/mnt/crucial/dokumenty`. Paperless ich nie zmienia; obok trzyma kopię PDF/A z rozpoznanym tekstem. Oryginały plików z `do-konwersji` (ZIP-y, `.pptx`, Pages, …) są w `dokumenty/oryginaly`.
 - Co noc dokumenty trafiają na backup (WD12, grupa `host/documents-auto`, 14 dni i po jednej kopii z każdego miesiąca przez rok). Razem z nimi jest pełny eksport Paperlessa, z którego da się go odtworzyć od zera.
 - **Lokalne pliki z laptopa usuwaj dopiero po pierwszym udanym nocnym backupie dokumentów.** Agent potwierdza to w Linear.
