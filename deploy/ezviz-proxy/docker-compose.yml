@@ -1,0 +1,39 @@
+# EZVIZ DP2C doorbell live view for Home Assistant (HOM-114). Description: README.md
+services:
+  ezviz-proxy:
+    build: .
+    image: homelab/ezviz-proxy:local
+    environment:
+      - EZVIZ_SERIAL=${EZVIZ_SERIAL}
+      - EZVIZ_CHANNEL=${EZVIZ_CHANNEL:-1}
+      - EZVIZ_DECRYPT=${EZVIZ_DECRYPT:-0}
+      - EZVIZ_MEDIA_KEY=${EZVIZ_MEDIA_KEY:-}
+    labels:
+      # Built locally: WUD has no registry to check. Renovate updates Dockerfile and requirements.txt.
+      wud.watch: "false"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./data:/data
+    # No ports: the proxy has no auth, only go2rtc reaches it.
+    restart: unless-stopped
+
+  go2rtc:
+    image: alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d
+    depends_on:
+      - ezviz-proxy
+    environment:
+      - EZVIZ_SERIAL=${EZVIZ_SERIAL}
+      - GO2RTC_RTSP_PASSWORD=${GO2RTC_RTSP_PASSWORD:?set GO2RTC_RTSP_PASSWORD in .env}
+    command: ["go2rtc", "-config", "/config/go2rtc.yaml"]
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml:ro
+    ports:
+      - "192.168.51.12:8554:8554"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

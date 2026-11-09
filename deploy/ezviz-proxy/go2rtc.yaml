@@ -1,0 +1,12 @@
+# go2rtc (HOM-114): turns the proxy's MPEG-TS into RTSP for Home Assistant.
+# go2rtc pulls the source only while a client is watching, so the doorbell wakes only on demand.
+api:
+  listen: ""          # no web UI/API: it can add exec: sources (code execution)
+webrtc:
+  listen: ""          # WebRTC is done by go2rtc built into Home Assistant
+rtsp:
+  listen: ":8554"
+  username: ha
+  password: ${GO2RTC_RTSP_PASSWORD}
+streams:
+  drzwi: ffmpeg:http://ezviz-proxy:8558/${EZVIZ_SERIAL}.ts#video=copy#audio=aac
