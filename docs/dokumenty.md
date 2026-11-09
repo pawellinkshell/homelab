@@ -34,17 +34,16 @@ Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
 
 Wyciągi, PIT-y i inne PDF-y z hasłem Paperless odblokowuje sam ([HOM-110](https://linear.app/pawel-linkshell-homelab/issue/HOM-110)). Próbuje haseł z Twojej listy; gdy któreś pasuje, dokument dostaje drugą wersję bez hasła, którą da się przeszukiwać. Oryginał z hasłem zostaje jako pierwsza wersja.
 
-**Dodanie hasła do listy** (raz na każde hasło, np. PESEL do PIT-ów): na `pve` wpisz `pct enter 101`, a potem:
+**Dodanie hasła do listy** (raz na każde hasło, np. PESEL do PIT-ów), także z iPhone'a:
 
-```bash
-/opt/paperless/pdf-haslo
-```
+1. Kliknij kafelek **Hasła do PDF-ów** w Homepage (Aplikacje). Otworzy się lista workflow w Paperlessie. Poza domem: `https://docs.tail5ef6d5.ts.net/workflows`.
+2. Wybierz **PDF: zdejmij hasło** → zakładka **Akcje** → pole **Hasła**.
+3. Wpisz hasło w nowej linii (każde hasło w osobnej linii) i kliknij **Zapisz**.
 
-Skrypt pyta o hasło i niczego nie wyświetla podczas wpisywania. `/opt/paperless/pdf-haslo --usun` usuwa hasło z listy.
+Hasło jednorazowe (np. z SMS-a) wpisz tylko w samym dokumencie: otwórz go w Paperlessie → **Akcje → Usuń hasło**.
 
 - Hasła trafiają do bazy Paperlessa i do nocnego backupu (WD12), tak jak dokumenty, które otwierają.
-- PDF z hasłem jednorazowym (np. z SMS-a): otwórz dokument w Paperlessie → **Akcje → Usuń hasło**.
-- Dokument z hasłem spoza listy zostaje bez tekstu. Gdy dodasz to hasło później, zdejmij je z takiego dokumentu ręcznie (jak wyżej).
+- Dokument z hasłem spoza listy zostaje bez tekstu. Gdy dodasz to hasło później, odblokuj taki dokument ręcznie: **Akcje → Usuń hasło**.
 
 ## Porządek
 
