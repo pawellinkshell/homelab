@@ -94,7 +94,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("wait-for-vzdump 7200", read("pbs-poweroff"))
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
-    def run_backup(self, media_files=(), fail_on=""):
+    def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
         tmp = tempfile.mkdtemp()
@@ -103,13 +103,21 @@ class Wiring(unittest.TestCase):
         for rel in media_files:
             os.makedirs(os.path.dirname(os.path.join(crucial, "media", rel)), exist_ok=True)
             open(os.path.join(crucial, "media", rel), "w").close()
+        for rel in doc_files:
+            os.makedirs(os.path.dirname(os.path.join(crucial, "dokumenty", rel)), exist_ok=True)
+            open(os.path.join(crucial, "dokumenty", rel), "w").close()
         calls = os.path.join(tmp, "calls")
+        pct = os.path.join(tmp, "pct")
+        with open(pct, "w") as f:
+            f.write('#!/bin/bash\necho "pct $*" >> %s\nexit %d\n' % (calls, pct_rc))
+        os.chmod(pct, 0o755)
         pbc = os.path.join(tmp, "pbc")
         with open(pbc, "w") as f:
             f.write('#!/bin/bash\necho "$*" >> %s\n[[ -n "%s" && "$*" == *%s* ]] && exit 1\nexit 0\n'
                     % (calls, fail_on, fail_on or "NONE"))
         os.chmod(pbc, 0o755)
         env = {**os.environ, "NB_CRUCIAL": crucial, "NB_PBC": pbc, "NB_MOUNTPOINT": "true",
+               "NB_PCT": pct,
                "PBS_REPOSITORY": "u@pbs!t@h:wd12"}
         r = subprocess.run(["bash", path("immich-pbs-backup")], capture_output=True, text=True, env=env)
         lines = open(calls).read().splitlines() if os.path.exists(calls) else []
@@ -136,6 +144,32 @@ class Wiring(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup mediów", out)
         self.assertIn("immich-library-auto", calls[0])
+
+    def test_documents_export_then_backup_before_media(self):
+        rc, calls, out = self.run_backup(media_files=("muzyka/a.mp3",),
+                                         doc_files=("media/documents/originals/0001.pdf",))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 7)
+        self.assertIn("pct exec 101 -- docker compose -f /opt/paperless/docker-compose.yml", calls[2])
+        self.assertIn("document_exporter ../export --delete", calls[2])
+        self.assertIn("documents.pxar:", calls[3])
+        self.assertIn("--backup-id documents-auto", calls[3])
+        self.assertIn("prune host/documents-auto", calls[4])
+        self.assertIn("--keep-daily 14 --keep-monthly 12", calls[4])
+        self.assertIn("--backup-id media-library-auto", calls[5])
+
+    def test_documents_export_failure_still_backs_up(self):
+        rc, calls, out = self.run_backup(doc_files=("media/a.pdf",), pct_rc=1)
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: eksport Paperlessa", out)
+        self.assertIn("--backup-id documents-auto", calls[3])
+
+    def test_documents_failure_does_not_skip_media(self):
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), doc_files=("media/a.pdf",),
+                                         fail_on="documents-auto")
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: backup dokumentów", out)
+        self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_no_secrets(self):
         for name in os.listdir(HERE):

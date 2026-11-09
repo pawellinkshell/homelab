@@ -75,6 +75,7 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 |---|---|---|
 | VM 100, CT 101, CT 102 | Lenovo PVE `192.168.51.10` | Storage `pbs-wd12` → datastore `wd12`; codziennie 02:00, `keep-last=7` |
 | Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; po `job-end` `vzdump`, `keep-last=7` |
+| Dokumenty (Paperless-ngx) | `/mnt/crucial/dokumenty` na Lenovo | Grupa `host/documents-auto`; po backupie Immicha, przed mediami, ze świeżym eksportem Paperlessa; `keep-daily=14`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
 | Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-last=7` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
 Do wysyłania biblioteki używana jest tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve`; na `/datastore/wd12` pokazano rolę `DatastorePowerUser` z propagacją. Sekret tokenu przechowuj poza notatkami i repozytorium.

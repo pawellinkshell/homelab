@@ -1,7 +1,8 @@
 #!/bin/bash
 # Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92), then the
-# movies and music (/mnt/crucial/media, HOM-96) to their own group. A media failure does not
-# skip the Immich backup; the script exits 1 at the end if any part failed.
+# documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105) and the movies and music
+# (/mnt/crucial/media, HOM-96), each to its own group. A documents or media failure does not
+# skip the parts after it; the script exits 1 at the end if any part failed.
 # Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
 # the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
 # Powering the ASUS off is not here: the unit's ExecStopPost=pbs-poweroff does it, also
@@ -12,6 +13,8 @@ set -euo pipefail
 CRUCIAL="${NB_CRUCIAL:-/mnt/crucial}"
 PBC="${NB_PBC:-/usr/bin/proxmox-backup-client}"
 MOUNTPOINT="${NB_MOUNTPOINT:-mountpoint}"
+PCT="${NB_PCT:-/usr/sbin/pct}"
+rc=0
 
 if ! "$MOUNTPOINT" -q "$CRUCIAL"; then
   echo "BŁĄD: /mnt/crucial nie jest zamontowany." >&2
@@ -37,13 +40,43 @@ fi
 
 echo "Backup Immich i retencja zakończone."
 
+# HOM-105: documents, before the media (small, and the first media upload may be long).
+# First a fresh Paperless export (originals, archive PDFs, metadata) into dokumenty/eksport,
+# so the archive also holds a self-consistent set for document_importer. A failed export
+# still backs up the folder as it is.
+DOCS="$CRUCIAL/dokumenty"
+if [[ -z "$(find "$DOCS" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
+  echo "Dokumenty: $DOCS puste albo brak, pomijam."
+else
+  if ! timeout 30m "$PCT" exec 101 -- docker compose -f /opt/paperless/docker-compose.yml \
+       exec -T webserver document_exporter ../export --delete --no-thumbnail --no-progress-bar \
+       </dev/null; then
+    echo "BŁĄD: eksport Paperlessa nie powiódł się; kopiuję folder bez świeżego eksportu." >&2
+    rc=1
+  fi
+  if "$PBC" backup \
+       documents.pxar:"$DOCS" \
+       --repository "$PBS_REPOSITORY" \
+       --backup-type host \
+       --backup-id documents-auto \
+       --crypt-mode none \
+     && "$PBC" prune \
+       host/documents-auto \
+       --repository "$PBS_REPOSITORY" \
+       --keep-daily 14 \
+       --keep-monthly 12; then
+    echo "Backup dokumentów i retencja zakończone."
+  else
+    echo "BŁĄD: backup dokumentów ($DOCS) nie powiódł się." >&2
+    rc=1
+  fi
+fi
+
 # HOM-96: movies and music. An empty or missing folder is not an error (nothing uploaded yet).
 MEDIA="$CRUCIAL/media"
 if [[ -z "$(find "$MEDIA" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
   echo "Media: $MEDIA puste albo brak, pomijam."
-  exit 0
-fi
-if "$PBC" backup \
+elif "$PBC" backup \
      media-library.pxar:"$MEDIA" \
      --repository "$PBS_REPOSITORY" \
      --backup-type host \
@@ -56,5 +89,7 @@ if "$PBC" backup \
   echo "Backup mediów i retencja zakończone."
 else
   echo "BŁĄD: backup mediów ($MEDIA) nie powiódł się." >&2
-  exit 1
+  rc=1
 fi
+
+exit "$rc"

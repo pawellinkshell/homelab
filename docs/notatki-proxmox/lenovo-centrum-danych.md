@@ -55,6 +55,7 @@
 | WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) |
 | `vzdump` | Codziennie 02:00; wszystkie VM/CT (`all=1`): VM 100, CT 101–104; `keep-last=7` |
 | Backup biblioteki Immicha | Po zakończeniu `vzdump` przez hook; `host/immich-library-auto`; `keep-last=7` |
+| Backup dokumentów | Po backupie Immicha, przed mediami; eksport Paperlessa, potem `/mnt/crucial/dokumenty` → `host/documents-auto`; `keep-daily=14`, `keep-monthly=12` (HOM-105) |
 | Backup filmów i muzyki | Po backupie Immicha; `/mnt/crucial/media` → `host/media-library-auto`; `keep-last=7` (HOM-96) |
 
 ## Zasady operacyjne
