@@ -41,7 +41,7 @@ JUNK = [
                r"|audio|download|(?:full\s+)?hd|hq|lyrics?|tekst|video|teledysk)\s*[\)\]\}]", re.I),
     re.compile(r"\s*[-–]?\s*\bofficial\s+(?:music\s+)?video(?:\s+clip)?\b", re.I),
     re.compile(r"\s+nowo(?:ść|sc)\b", re.I),
-    re.compile(r"\.(?:avi|mp4|flv|wmv|mkv|webm)$", re.I),
+    re.compile(r"\.(?:avi|mp4|flv|wmv|mkv|webm|mp3|flac|m4a|ogg|wma)$", re.I),
     re.compile(r"(?:\s+!+|!{2,})$"),
 ]
 MOJIBAKE_HINT = set("¹ê³œ¿Ÿæñ¯Œ¥Ê£\x9c\x8c\x9f\xb3")
@@ -90,7 +90,8 @@ def clean(s):
     for rx in JUNK:
         s = rx.sub("", s)
     s = s.replace("_", " ") if "_" in s and " " not in s.strip() else s
-    s = re.sub(r"\s{2,}", " ", s).strip(" -–_.,")
+    s = re.sub(r"\s{2,}", " ", s).strip(" -–_,")
+    s = re.sub(r"(?<!\b[A-Z])(?<!\.)\.$", "", s).lstrip(".").strip(" -–_,")  # keep "Boney M."
     s = re.sub(r"[\(\[]\s*[\)\]]", "", s).strip(" +")
     return s if re.search(r"[^\W\d_]", s) and not s.startswith("/") else ""
 
