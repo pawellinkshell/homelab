@@ -59,6 +59,16 @@ title: Panel homelabu
 
     [Adres i dostęp](service-addresses.md#uslugi-homelabu)
 
+-   :material-file-document-multiple: **Dokumenty (Paperless-ngx)**
+
+    PDF-y, skany i pliki · CT 101 · OCR po polsku
+
+    ---
+
+    [Otwórz Paperless](http://192.168.51.12:8000){ .md-button .md-button--primary }
+
+    [Jak dodawać dokumenty](dokumenty.md)
+
 -   :material-key-chain: **Vaultwarden**
 
     Menedżer haseł · CT 101 · tylko przez Tailscale

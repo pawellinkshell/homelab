@@ -1,4 +1,5 @@
-# FileBrowser Quantum: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97, HOM-100).
+# FileBrowser Quantum: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97, HOM-100)
+# oraz dokumentów do importu w Paperless-ngx, /mnt/crucial/dokumenty/consume (HOM-106).
 # CT 101: /opt/filebrowser. Obraz działa jako uid 1000, czyli właściciel /mnt/crucial/media.
 # Hasło administratora jest tylko w bazie (./data/database.sqlite) i w /opt/filebrowser/admin-password, nie w repo.
 services:
@@ -10,6 +11,8 @@ services:
       - "192.168.51.12:8090:80"
     volumes:
       - /mnt/crucial/media:/srv
+      # Import dokumentów do Paperless-ngx: pliki znikają po przetworzeniu (HOM-106).
+      - /mnt/crucial/dokumenty/consume:/do-importu
       - ./data:/home/filebrowser/data
       # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (40 GB).
       - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache

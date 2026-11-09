@@ -14,6 +14,11 @@ server:
       name: media
       config:
         defaultEnabled: true
+    # Paperless-ngx consume folder: subfolders become tags, files disappear once imported (HOM-106).
+    - path: /do-importu
+      name: do-importu
+      config:
+        defaultEnabled: true
   filesystem:
     createFilePermission: "664"
     createDirectoryPermission: "775"
