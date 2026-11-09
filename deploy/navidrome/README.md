@@ -22,7 +22,24 @@ Konto administratora agent założył przez API zaraz po starcie. Bez tego pierw
 
 ## Tailscale
 
-Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://music…` na `http://navidrome:4533`, a Navidrome publikuje port `4533` w LAN sam. Dzięki temu dostęp w domu działa także wtedy, gdy węzeł Tailscale jest wylogowany albo się restartuje. W pierwszej wersji Navidrome dzielił sieć z sidecarem i przy niezalogowanym węźle tracił połączenie przy każdym restarcie (2026-11-08). Węzeł `music` trzeba raz zalogować do tailnetu (link z `docker compose logs tailscale`) i wyłączyć mu wygasanie klucza w panelu Tailscale.
+Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://music…` na `http://navidrome:4533`, a Navidrome publikuje port `4533` w LAN sam. Dzięki temu dostęp w domu działa także wtedy, gdy węzeł Tailscale jest wylogowany albo się restartuje. W pierwszej wersji Navidrome dzielił sieć z sidecarem i przy niezalogowanym węźle tracił połączenie przy każdym restarcie (2026-11-08). Węzeł `music` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/navidrome/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
+
+### Logowanie węzła (Ty, raz)
+
+1. Panel Tailscale → **Settings → Keys → Generate auth key**: bez „Reusable”, ważność 1 dzień. Skopiuj klucz `tskey-auth-…`.
+2. Jeśli w **Machines** jest stary węzeł `music`, usuń go (⋯ → Remove), inaczej nowy dostanie nazwę `music-1`.
+3. W CT 101 (`pct enter 101` na `pve`):
+
+   ```bash
+   cd /opt/navidrome
+   read -rs -p "Klucz Tailscale: " k && printf 'TS_AUTHKEY=%s\n' "$k" > .env && unset k
+   chmod 600 .env && chown claude:claude .env
+   docker compose up -d
+   ```
+
+4. Po minucie węzeł `music` jest w **Machines**: ⋯ → **Disable key expiry**.
+
+`TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 

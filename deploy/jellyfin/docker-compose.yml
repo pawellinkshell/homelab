@@ -10,6 +10,10 @@ services:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true
       - TS_SERVE_CONFIG=/config/serve.json
+      # One-time login with an auth key from ./.env (owner-only, not in the repo; HOM-102).
+      # TS_AUTH_ONCE: the key is used only while the node is logged out.
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_AUTH_ONCE=true
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
