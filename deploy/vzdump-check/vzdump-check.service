@@ -1,5 +1,5 @@
 [Unit]
-Description=Wynik ostatniego zadania vzdump z historii PVE (HOM-21)
+Description=Wynik nocnych zadań vzdump i WoL ASUS-a z historii PVE (HOM-21, HOM-103)
 
 [Service]
 Type=oneshot
