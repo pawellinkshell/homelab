@@ -23,7 +23,7 @@ Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.
 
 Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 
-1. [`preclean.py`](preclean.py) czyści tagi: dopiski serwisów z mp3 (`www.4clubbers.pl`, `[by_turok]`, `(Official Video)`), zakodowane spacje (`%20`), polskie krzaki (`bêdê` → `będę`), zastępcze nazwy („Nieznany album”, „Unknown”). Brakującego wykonawcę i tytuł bierze z nazwy pliku `Wykonawca - Tytuł`.
+1. [`preclean.py`](preclean.py) czyści tagi: dopiski serwisów z mp3 (`www.4clubbers.pl`, `[by_turok]`, `(Official Video)`), zakodowane spacje (`%20`), polskie krzaki (`bêdê` → `będę`), krzaki z UTF-8 (`MejaÅ¡i` → `Mejaši`), dopiski z wideo (`(Oficjalny teledysk)`, `[Full HD]`, `.avi`), zastępcze nazwy („Nieznany album”, „Unknown”). Brakującego wykonawcę i tytuł bierze z nazwy pliku `Wykonawca - Tytuł` (także `WYKONAWCA-TYTUŁ`, `#01.`, `( 0)`). Cyfrę-ocenę przyklejoną do nazwy (`2Akcent - Gwiazda`) usuwa tylko w folderze, gdzie ma ją co najmniej 5 plików i 20% wszystkich, więc `3OH!3` zostaje.
 2. beets szuka utworu w [MusicBrainz](https://musicbrainz.org), również po odcisku dźwięku (AcoustID). Stosuje tylko pewne dopasowanie. Bez dopasowania plik trafia do biblioteki z oczyszczonymi tagami.
 3. Wtyczki: `ftintitle` (gość „feat.” z wykonawcy do tytułu, żeby utwory łączyły się pod jednym wykonawcą), `zero` i `scrub` (stare komentarze i śmieciowe tagi), `fetchart` i `embedart` (okładki albumów), `lyrics` (teksty z [LRCLIB](https://lrclib.net), także zsynchronizowane).
 4. Pliki trafiają do `muzyka/Wykonawca/Album/NN Tytuł` (single: `Wykonawca/Single/Tytuł`).
