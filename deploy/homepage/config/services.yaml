@@ -102,8 +102,9 @@
         proxmoxType: qemu
     - Wizjer EZVIZ:
         icon: mdi-doorbell-video
-        href: http://192.168.51.11
-        description: Podgląd na żywo w Home Assistancie · go2rtc RTSP :8554 w CT 101
+        href: http://192.168.51.12:1984/stream.html?src=drzwi
+        target: _blank
+        description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net

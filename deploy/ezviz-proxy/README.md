@@ -7,12 +7,14 @@ Wizjer „Białowieska” (CS-DP2C, SN `G75554220`, Wi-Fi 2.4 GHz, bateria, adre
 ```
 wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko sieć compose)
        → go2rtc (RTSP :8554 z hasłem, 192.168.51.12) → Home Assistant (kamera Generic + wbudowane go2rtc/WebRTC)
+                                                     → odtwarzacz WWW :1984 z hasłem → kafelek Homepage
 ```
 
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/ezviz-proxy` (właściciel `claude`) |
 | Strumień dla HA | `rtsp://ha:<hasło>@192.168.51.12:8554/drzwi` |
+| Odtwarzacz | [http://192.168.51.12:1984/stream.html?src=drzwi](http://192.168.51.12:1984/stream.html?src=drzwi), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
 | Obraz | HEVC 1920×1080, 15 kl./s + dźwięk (AAC przekodowany przez go2rtc); szyfrowanie obrazu w wizjerze wyłączone |
 | Sekrety | `/opt/ezviz-proxy/.env` (600): hasło RTSP, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
 | Wzór | [artepe/ezviz-bc1-w2h-home-assistant](https://github.com/artepe/ezviz-bc1-w2h-home-assistant) |
@@ -21,7 +23,9 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 
 - **Tylko na żądanie.** Każde połączenie z proxy otwiera strumień w chmurze i budzi wizjer, a to zużywa baterię. go2rtc pobiera źródło tylko, gdy ktoś ogląda. Bez nagrywania 24/7 i bez Frigate.
 - W HA: przy kamerze wyłącz „Preload stream”. Na pulpicie nie dawaj karty z automatycznym podglądem (`picture-entity`/`picture-glance` odświeżają miniaturę co 10 s i za każdym razem budzą wizjer). Używaj przycisku, który otwiera okno kamery.
-- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępny jest tylko RTSP go2rtc z hasłem. Web UI i API go2rtc są wyłączone (pozwalają dodać źródło `exec:`, czyli uruchomić polecenie).
+- Proxy nie ma uwierzytelniania, więc nie publikuje portu. Z LAN dostępne są tylko RTSP i odtwarzacz go2rtc, oba z hasłem.
+- Odtwarzacz (port `1984`): `api.allow_paths` rejestruje tylko pliki strony, `/api/ws` i HLS. Panel go2rtc, `/api/streams`, `/api/config`, `/api/frame.jpeg` zwracają `404`. Źródło podane w `?src=` przechodzi przez `streams.Validate`, które w go2rtc 1.9.15 odrzuca `exec:`, `echo:` i `expr:`; dodatkowo `exec.allow_paths: [ffmpeg]`. Przy aktualizacji go2rtc sprawdź, czy tak zostało.
+- Kafelek Homepage nie ma miniatury: każde pobranie klatki budzi wizjer (ok. 15 s), a Homepage otwierasz często. Obraz pojawia się dopiero po kliknięciu.
 - Token konta EZVIZ w `data/` daje dostęp do wszystkich urządzeń na koncie.
 
 ## Wdrożenie
@@ -87,6 +91,8 @@ Obraz jest w HEVC (H.265). Jeśli przeglądarka lub aplikacja HA pokaże czarny 
 - Proxy bez deszyfrowania: 180 klatek w 12 s, bez błędów dekodowania, na klatce widać korytarz z datą i godziną.
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
 - Po rozłączeniu klienta go2rtc i proxy nie mają procesu `ffmpeg`, więc nic nie trzyma połączenia z wizjerem.
+- Odtwarzacz: bez hasła i ze złym hasłem `401`; `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` → `404`; `?src=exec:…` → `404`. HLS oddaje HEVC i AAC po ok. 16 s.
+- HA: kamera Generic `camera.hall_ezviz_wizjer` dodana; formularz HA czeka 30 s na pierwszy fragment, przy zimnym starcie wizjera bywa za mało (dodanie udało się za trzecim razem). Automatyczna strona obszaru odświeża miniaturę i budzi wizjer (3–6 połączeń na 2 min), więc encję trzeba ukryć (Encja widoczna: wył.).
 
 ## Plan B
 
