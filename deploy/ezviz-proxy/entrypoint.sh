@@ -13,12 +13,16 @@ set -- pyezvizapi --token-file ezviz_token.json --save-token \
     --serial "${EZVIZ_SERIAL:?}" \
     --channel "${EZVIZ_CHANNEL:-1}" \
     --listen-host 0.0.0.0 \
-    --listen-port 8558 \
-    --decrypt-video
+    --listen-port 8558
 
-# Verification code from the doorbell sticker = media decrypt key. Without it pyezvizapi asks the cloud.
-if [ -n "${EZVIZ_MEDIA_KEY:-}" ]; then
-    set -- "$@" --media-key "$EZVIZ_MEDIA_KEY"
+# Only when "Image encryption" is on in the EZVIZ app. The DP2C stream was clear on 2026-11-09,
+# and --decrypt-video on a clear stream corrupts HEVC. Media key = verification code from the sticker;
+# without it pyezvizapi asks the cloud, which needs an MFA code.
+if [ "${EZVIZ_DECRYPT:-0}" = "1" ]; then
+    set -- "$@" --decrypt-video
+    if [ -n "${EZVIZ_MEDIA_KEY:-}" ]; then
+        set -- "$@" --media-key "$EZVIZ_MEDIA_KEY"
+    fi
 fi
 
 exec "$@"

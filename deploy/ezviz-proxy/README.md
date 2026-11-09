@@ -1,6 +1,6 @@
 # Wizjer EZVIZ DP2C — podgląd na żywo w Home Assistancie
 
-[HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114). Eksperyment: DP2C nie jest potwierdzony w pyEzvizApi (działają BC1 i HP2).
+[HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114). DP2C nie był potwierdzony w pyEzvizApi (działają BC1 i HP2). U nas działa od 2026-11-09, patrz [Test](#test-2026-11-09).
 
 Wizjer „Białowieska” (CS-DP2C, SN `G75554220`, Wi-Fi 2.4 GHz, bateria, adres z puli DHCP) nie ma RTSP ani ONVIF (port `554` zamknięty). Obraz idzie tylko przez chmurę EZVIZ (protokół VTM), tak jak w aplikacji.
 
@@ -13,7 +13,8 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/ezviz-proxy` (właściciel `claude`) |
 | Strumień dla HA | `rtsp://ha:<hasło>@192.168.51.12:8554/drzwi` |
-| Sekrety | `/opt/ezviz-proxy/.env` (600): kod weryfikacyjny wizjera, hasło RTSP; `data/ezviz_token.json` (600): token konta EZVIZ |
+| Obraz | HEVC 1920×1080, 15 kl./s + dźwięk (AAC przekodowany przez go2rtc); szyfrowanie obrazu w wizjerze wyłączone |
+| Sekrety | `/opt/ezviz-proxy/.env` (600): hasło RTSP, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
 | Wzór | [artepe/ezviz-bc1-w2h-home-assistant](https://github.com/artepe/ezviz-bc1-w2h-home-assistant) |
 
 ## Ograniczenia
@@ -47,10 +48,16 @@ cd /opt/ezviz-proxy
 read -r -p "Login EZVIZ (e-mail): " u; read -rs -p "Hasło EZVIZ: " p; echo
 docker compose run --rm --entrypoint pyezvizapi ezviz-proxy -u "$u" -p "$p" --save-token devices status >/dev/null && echo OK
 unset u p; chmod 600 data/ezviz_token.json
-# kod weryfikacyjny z naklejki wizjera (6 wielkich liter) = klucz szyfrowania obrazu
-read -rs -p "Kod weryfikacyjny wizjera: " k; echo
-sed -i "s/^EZVIZ_MEDIA_KEY=.*/EZVIZ_MEDIA_KEY=$k/" .env && unset k
 ```
+
+Kod weryfikacyjny z naklejki (6 liter) jest potrzebny tylko przy `EZVIZ_DECRYPT=1`. Najpierw samo `read`, przy pytaniu wpisz tylko kod, dopiero potem zapis (bez `sed`, kod może mieć znaki specjalne):
+
+```bash
+read -rs -p "Kod weryfikacyjny wizjera: " k; echo
+{ grep -v '^EZVIZ_MEDIA_KEY=' .env; printf 'EZVIZ_MEDIA_KEY=%s\n' "$k"; } > .env.new && chmod 600 .env.new && chown claude:claude .env.new && mv .env.new .env && echo "długość: ${#k}" && unset k
+```
+
+Błąd logowania `code=1226` oznacza zły login albo hasło (komunikat API: „użytkownik nie istnieje lub hasło błędne”). Login, którego używa integracja EZVIZ, widać w HA w Ustawienia → Urządzenia i usługi → EZVIZ.
 
 ### 4. Agent: start i test
 
@@ -61,7 +68,7 @@ docker compose run --rm -T --entrypoint ffprobe ezviz-proxy -v error -show_strea
   "rtsp://ha:$(sed -n 's/^GO2RTC_RTSP_PASSWORD=//p' .env)@go2rtc:8554/drzwi"
 ```
 
-Jeśli obraz jest zaszyfrowany (ffprobe nie widzi wideo albo `--decrypt-video` zgłasza błąd klucza), sprawdź kod w `.env`. Gdy nie pomaga: `EZVIZ_MEDIA_KEY=` puste, wtedy pyezvizapi pobiera klucz z chmury.
+Jeśli w aplikacji EZVIZ włączysz „Szyfrowanie obrazu”, ustaw `EZVIZ_DECRYPT=1` (używa kodu z `.env`). Przy wyłączonym szyfrowaniu `--decrypt-video` psuje HEVC (`PPS id out of range`, `VPS 4 does not exist`). Bez kodu pyezvizapi pobiera klucz z chmury, a to wymaga kodu MFA (`code=20002`).
 
 ### 5. Właściciel: kamera w Home Assistancie
 
@@ -72,6 +79,14 @@ Ustawienia → Urządzenia i usługi → Dodaj integrację → **Generic Camera*
 - RTSP transport: TCP
 
 Potem w ustawieniach encji kamery wyłącz „Preload stream”.
+
+Obraz jest w HEVC (H.265). Jeśli przeglądarka lub aplikacja HA pokaże czarny ekran, zmień w `go2rtc.yaml` `#video=copy` na `#video=h264` (przekodowanie, więcej CPU) i `docker compose restart go2rtc`.
+
+## Test (2026-11-09)
+
+- Proxy bez deszyfrowania: 180 klatek w 12 s, bez błędów dekodowania, na klatce widać korytarz z datą i godziną.
+- RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
+- Po rozłączeniu klienta go2rtc i proxy nie mają procesu `ffmpeg`, więc nic nie trzyma połączenia z wizjerem.
 
 ## Plan B
 

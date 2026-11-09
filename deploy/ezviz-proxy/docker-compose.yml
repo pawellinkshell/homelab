@@ -6,6 +6,7 @@ services:
     environment:
       - EZVIZ_SERIAL=${EZVIZ_SERIAL}
       - EZVIZ_CHANNEL=${EZVIZ_CHANNEL:-1}
+      - EZVIZ_DECRYPT=${EZVIZ_DECRYPT:-0}
       - EZVIZ_MEDIA_KEY=${EZVIZ_MEDIA_KEY:-}
     labels:
       # Built locally: WUD has no registry to check. Renovate updates Dockerfile and requirements.txt.

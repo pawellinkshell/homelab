@@ -9,4 +9,4 @@ rtsp:
   username: ha
   password: ${GO2RTC_RTSP_PASSWORD}
 streams:
-  drzwi: ffmpeg:http://ezviz-proxy:8558/${EZVIZ_SERIAL}.ts#video=copy
+  drzwi: ffmpeg:http://ezviz-proxy:8558/${EZVIZ_SERIAL}.ts#video=copy#audio=aac
