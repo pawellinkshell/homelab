@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Adds (or removes) a password tried by the Paperless workflow "PDF: zdejmij haslo" (HOM-110).
+# Usage in CT 101 (root or a docker group member):
+#   /opt/paperless/pdf-haslo          # add a password
+#   /opt/paperless/pdf-haslo --usun   # remove a password
+#   /opt/paperless/pdf-haslo --ile    # only create the workflow if missing and print the count
+# The password is read with `read -rs` and passed to `manage.py shell` on stdin:
+# it never appears in argv, the terminal, shell history or the repo.
+set -euo pipefail
+
+mode=dodaj
+case "${1:-}" in
+  "") ;;
+  --usun) mode=usun ;;
+  --ile) mode=ile ;;
+  *) echo "Użycie: $0 [--usun|--ile]" >&2; exit 2 ;;
+esac
+
+compose=(docker compose -f /opt/paperless/docker-compose.yml)
+
+read -r -d '' code <<'PY' || true
+import os
+import sys
+from documents.models import Workflow, WorkflowAction, WorkflowTrigger
+
+NAME = "PDF: zdejmij hasło"
+mode = os.environ.get("PDF_HASLO_MODE", "ile")
+wf = Workflow.objects.filter(name=NAME).first()
+if wf is None:
+    wf = Workflow.objects.create(name=NAME, order=10, enabled=True)
+    trigger = WorkflowTrigger.objects.create(
+        type=WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+        sources=["1", "2", "3", "4"],
+        filter_filename="*.pdf",
+        matching_algorithm=0,
+    )
+    action = WorkflowAction.objects.create(
+        type=WorkflowAction.WorkflowActionType.PASSWORD_REMOVAL,
+        passwords=[],
+    )
+    wf.triggers.add(trigger)
+    wf.actions.add(action)
+    print("Utworzono workflow:", NAME)
+action = wf.actions.filter(type=WorkflowAction.WorkflowActionType.PASSWORD_REMOVAL).first()
+passwords = list(action.passwords or [])
+if mode != "ile":
+    pw = sys.stdin.read()
+    if pw.endswith("\n"):
+        pw = pw[:-1]
+    if not pw.strip():
+        sys.exit("Puste hasło, nic nie zmieniono.")
+    if mode == "dodaj":
+        print("To hasło już jest na liście." if pw in passwords else "Dodano hasło.")
+        if pw not in passwords:
+            passwords.append(pw)
+    else:
+        print("Usunięto hasło." if pw in passwords else "Tego hasła nie ma na liście.")
+        passwords = [p for p in passwords if p != pw]
+    action.passwords = passwords
+    action.save(update_fields=["passwords"])
+print("Haseł na liście:", len(passwords))
+PY
+
+if [[ $mode == ile ]]; then
+  "${compose[@]}" exec -T -e PDF_HASLO_MODE=ile webserver python3 manage.py shell -v 0 -c "$code" </dev/null
+  exit
+fi
+
+read -rs -p "Hasło PDF: " pw
+echo
+# printf is a bash builtin: the password is not visible in the process list.
+printf '%s\n' "$pw" | "${compose[@]}" exec -T -e PDF_HASLO_MODE="$mode" webserver python3 manage.py shell -v 0 -c "$code"
+unset pw
