@@ -32,7 +32,7 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
    - `artists`: wspólne utwory bez dopasowania (`Avicii & Aloe Blacc`) dostają tag ARTISTS z każdym wykonawcą osobno. Navidrome pokazuje wtedy utwór na stronie każdego z nich. Dzieli tylko, gdy co najmniej jeden wykonawca ma też własne utwory, więc `Simon & Garfunkel` czy `Earth, Wind & Fire` zostają w całości.
    - `covers`: okładka singla z [Deezer](https://www.deezer.com) (wyszukiwarka, bez klucza API). Tylko gdy zgadza się wykonawca i tytuł bez dopisków `(...)` i `feat.`. Każdy utwór sprawdza raz (pole `cover_checked`).
    - `singles` i `report` uruchamia się ręcznie, patrz niżej.
-6. Pliki RAR/ZIP z rozszerzeniem `.mp3` (`Dzwonki.rar.mp3`) `preclean.py` przemianowuje na `.rar`. beets czytał z nich pierwszy utwór archiwum, nie umiał przenieść pliku i przy każdym przebiegu dodawał kolejną kopię.
+6. Pliki RAR/ZIP z rozszerzeniem `.mp3` (`Dzwonki.rar.mp3`) `preclean.py` przemianowuje na `.rar` (gdy nazwa jest zajęta: `Dzwonki (2).rar`). beets czytał z nich pierwszy utwór archiwum, nie umiał przenieść pliku i przy każdym przebiegu dodawał kolejną kopię.
 
 ### Playlisty z dawnych folderów
 
@@ -43,6 +43,7 @@ Przed beets muzyka była ułożona ręcznie w folderach (`urodzinki`, `seszjon`,
 - `match.distance_weights.data_source: 0.0`: beets 2.x dolicza karę „data source” także wynikom z wtyczki `musicbrainz`. Bez tego nawet pewne dopasowanie (89%) nie przechodziło progu.
 - Teksty tylko z LRCLIB: Genius bez klucza API odpowiada błędem 429, a tekstowo.pl błędem 403. Oba tylko spowalniały import.
 - Bez `lastgenre`: przy złych tagach last.fm dawał absurdalne gatunki (Belinda Carlisle jako „Comedy”).
+- Import zaczyna się dopiero, gdy przez 2 minuty żaden plik w `muzyka-do-importu` się nie zmienił, więc nie bierze plików w trakcie wgrywania.
 - Single są importowane folder po folderze, a kontener ma `ulimits.nofile: 65536`. Jeden proces dla ~1300 plików wyczerpał domyślny limit 1024 otwartych plików po ~500 utworach (`unable to open database file`, `audio could not be decoded`) i pominął resztę.
 - `duplicate_action: keep`: duplikatów nie usuwa. Listę daje `docker exec beets beet libnorm report`.
 - Drugie przejście dla utworów bez dopasowania ([`config/deezer-pass.yaml`](config/deezer-pass.yaml)): tylko Deezer, próg 0,20. Próba na 80 utworach: 5 nowych dopasowań, wszystkie poprawne (prawdziwe tytuły singli i albumy). MusicBrainz z tym samym progiem mylił remiksy (2 z 7 złe), a z progiem 0,10 Deezer nie dodał nic. Tylko utwory z wykonawcą: bez niego Deezer dobierał cover po samym tytule.

@@ -111,6 +111,8 @@ class Archive(unittest.TestCase):
             self.assertEqual(pc.archive_name(rar), os.path.join(d, "Dzwonki.rar"))
             self.assertEqual(pc.archive_name(zipf), os.path.join(d, "pack.archiwum"))
             self.assertIsNone(pc.archive_name(mp3))
+            open(os.path.join(d, "Dzwonki.rar"), "wb").close()  # left from an earlier upload
+            self.assertEqual(pc.archive_name(rar), os.path.join(d, "Dzwonki (2).rar"))
 
 
 class Plan(unittest.TestCase):

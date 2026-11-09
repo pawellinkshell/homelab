@@ -28,7 +28,7 @@ import urllib.request
 
 from beets import ui
 from beets.plugins import BeetsPlugin
-from beets.util import MoveOperation
+from beets.util import MoveOperation, displayable_path
 
 SEP = re.compile(r"\s+(?:&|vs\.?|pres\.?|x|feat\.?|ft\.?|featuring|and|i|oraz)\s+|\s*[,;]\s*|\s+/\s+", re.I)
 REMIX = re.compile(r"[\(\[][^\)\]]*[\)\]]")
@@ -143,7 +143,16 @@ def covers(items, apply, log):
     from beets import art
     found = 0
     # cover_checked: flexible attribute, so hourly runs ask Deezer about each track once.
-    todo = [i for i in items if i.album_id is None and i.artist and not i.get("cover_checked") and not has_art(i)]
+    todo = []
+    for i in items:
+        if i.album_id is not None or not i.artist or i.get("cover_checked"):
+            continue
+        if has_art(i):
+            if apply:  # mark it, so later runs do not open the file again
+                i["cover_checked"] = int(time.time())
+                i.store()
+            continue
+        todo.append(i)
     for it in todo:
         try:
             url = deezer_cover(it.artist, it.title)
@@ -187,14 +196,14 @@ def report(items):
         (exact if len(titles) == 1 else versions).append(its)
     out.append(f"## Duplikaty (ten sam utwór): {len(exact)} grup")
     for its in exact:
-        out += [f"  {i.artist} - {i.title} | {i.length:.0f}s {i.bitrate // 1000}kbps | {i.path.decode()}" for i in its]
+        out += [f"  {i.artist} - {i.title} | {i.length:.0f}s {i.bitrate // 1000}kbps | {displayable_path(i.path)}" for i in its]
         out.append("")
     out.append(f"## Różne wersje (remiks, edit): {len(versions)} grup, zostają wszystkie")
     for its in versions:
         out.append("  " + " | ".join(sorted({f"{i.artist} - {i.title}" for i in its})))
     noartist = [i for i in items if not i.artist]
     out.append(f"\n## Bez wykonawcy: {len(noartist)}")
-    out += [f"  {i.path.decode()}" for i in noartist]
+    out += [f"  {displayable_path(i.path)}" for i in noartist]
     short = [i for i in items if i.length < SHORT]
     out.append(f"\n## Krótsze niż {SHORT} s (dzwonki?): {len(short)}")
     out += [f"  {i.length:.0f}s {i.artist} - {i.title}" for i in short]

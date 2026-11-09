@@ -14,6 +14,7 @@ for name in ("beets", "beets.ui", "beets.plugins", "beets.util"):
 sys.modules["beets"].ui = sys.modules["beets.ui"]
 sys.modules["beets.plugins"].BeetsPlugin = object
 sys.modules["beets.util"].MoveOperation = types.SimpleNamespace(MOVE=0)
+sys.modules["beets.util"].displayable_path = lambda p: p.decode("utf-8", "replace")
 
 spec = importlib.util.spec_from_file_location("libnorm", os.path.join(HERE, "libnorm.py"))
 ln = importlib.util.module_from_spec(spec)

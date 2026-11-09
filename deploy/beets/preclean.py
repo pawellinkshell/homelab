@@ -187,7 +187,15 @@ def archive_name(path):
         if not f.read(6).startswith(ARCHIVE_MAGIC):
             return None
     root, _ = os.path.splitext(path)
-    return root if os.path.splitext(root)[1].lower() in (".rar", ".zip", ".7z") else root + ".archiwum"
+    if os.path.splitext(root)[1].lower() not in (".rar", ".zip", ".7z"):
+        root += ".archiwum"
+    # Never leave it with the audio extension: if the name is taken, use "x (2).rar", "x (3).rar" ...
+    base, ext = os.path.splitext(root)
+    new, n = root, 1
+    while os.path.exists(new):
+        n += 1
+        new = f"{base} ({n}){ext}"
+    return new
 
 
 def main(argv):
@@ -205,7 +213,7 @@ def main(argv):
                     arch = archive_name(p)
                     if arch:
                         print(f"ARCHIVE {p} -> {arch}")
-                        if apply and not os.path.exists(arch):
+                        if apply:
                             os.rename(p, arch)
                         continue
                     m, new = plan(p, glued)

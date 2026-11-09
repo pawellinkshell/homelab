@@ -11,6 +11,8 @@ has_audio() { [ -n "$(find "$1" -type f \( $AUDIO \) -print -quit 2>/dev/null)" 
 mkdir -p /inbox/albumy /inbox/single
 while :; do
   if has_audio /inbox; then
+    # Upload w toku (FileBrowser): czekaj, aż przez 2 minuty nic się nie zmieni.
+    while [ -n "$(find /inbox -type f -mmin -2 -print -quit 2>/dev/null)" ]; do sleep 60; done
     echo "$(date -Is) preclean"
     python3 /preclean.py --apply /inbox | grep -E '^(ERR|ARCHIVE|files=)'
     set +f
