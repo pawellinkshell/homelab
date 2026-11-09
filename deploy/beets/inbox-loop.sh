@@ -12,7 +12,7 @@ mkdir -p /inbox/albumy /inbox/single
 while :; do
   if has_audio /inbox; then
     echo "$(date -Is) preclean"
-    python3 /preclean.py --apply /inbox | tail -1
+    python3 /preclean.py --apply /inbox | grep -E '^(ERR|files=)'
     set +f
     for d in /inbox/albumy/*/; do
       has_audio "$d" || continue

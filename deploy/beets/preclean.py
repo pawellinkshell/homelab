@@ -22,11 +22,14 @@ import urllib.parse
 
 import mutagen
 
-EXTS = (".mp3", ".flac", ".m4a", ".ogg", ".wma")
+EXTS = (".mp3", ".flac", ".m4a", ".ogg", ".wma", ".opus")
 PLACEHOLDER = re.compile(
-    r"^\s*(unknown|no artist|nieznany( wykonawca| album.*)?|various|track[\s_-]*\d+|ścieżka \d+|\d+)\s*$",
+    r"^\s*(unknown|no artist|nieznany( wykonawca| album.*)?|various|track[\s_-]*\d+|ścieżka \d+)\s*$",
     re.I,
 )
+# A title that is only a track number ("01"). Real names made of digits ("1989", "22") stay.
+TRACK_NUM = re.compile(r"^\s*\d{1,2}\s*$")
+LETTER = re.compile(r"[^\W\d_]")
 TLD = r"(?:pl|com|net|ws|info|eu|org|ro|ru|de|fm|tv|biz|us)"
 SITE = r"(?:www\.|https?://)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\." + TLD + r"\b"
 JUNK = [
@@ -81,8 +84,10 @@ def fix_mojibake(s):
 
 
 def clean(s):
+    """Remove junk. Returns "" only when the value had letters and junk removal left none."""
     if not s:
         return s
+    orig = s
     if re.search(r"%[0-9a-fA-F]{2}", s):
         s = urllib.parse.unquote(s)
     s = fix_mojibake(s)
@@ -93,7 +98,11 @@ def clean(s):
     s = re.sub(r"\s{2,}", " ", s).strip(" -–_,")
     s = re.sub(r"(?<!\b[A-Z])(?<!\.)\.$", "", s).lstrip(".").strip(" -–_,")  # keep "Boney M."
     s = re.sub(r"[\(\[]\s*[\)\]]", "", s).strip(" +")
-    return s if re.search(r"[^\W\d_]", s) and not s.startswith("/") else ""
+    if s.startswith("/"):
+        return ""
+    if LETTER.search(s):
+        return s
+    return "" if LETTER.search(orig) else (s or orig.strip())
 
 
 def split_name(name):
@@ -105,7 +114,6 @@ def split_name(name):
         parts = TIGHT_HYPHEN.split(name, maxsplit=1)
     a, t = (p.strip() for p in parts)
     return (a.replace("_", " ") if " " not in a else a), (t.replace("_", " ") if " " not in t else t)
-    return None, name.strip() or None
 
 
 def from_filename(path, glued=False):
@@ -113,7 +121,10 @@ def from_filename(path, glued=False):
     if glued:
         name = GLUED_NUM.sub("", name)
     name = clean(name)
-    name = LEADING_NUM.sub("", name)
+    m = LEADING_NUM.match(name)
+    # "01 - 1999" -> "1999", but "95-2003" is a name, not a track number.
+    if m and name[m.end():] and (LETTER.search(name[m.end():]) or re.search(r"[\s.)]", m.group(0).strip())):
+        name = name[m.end():]
     return split_name(name)
 
 
@@ -146,14 +157,15 @@ def plan(path, glued=False):
     if PLACEHOLDER.match(artist or "x") or not artist:
         if fa:
             new["artist"] = fa
-            if not title or PLACEHOLDER.match(title) or " - " in title or title == fa:
+            if not title or PLACEHOLDER.match(title) or TRACK_NUM.match(title) or " - " in title \
+                    or title.lower().startswith(fa.lower()):
                 new["title"] = ft
     elif fa and " - " in artist and artist.lower().startswith(fa.lower()):
         new["artist"] = fa
         new["title"] = ft
     elif title and " - " in title and title.split(" - ", 1)[0].strip().lower() == artist.strip().lower():
         new["title"] = title.split(" - ", 1)[1].strip()
-    if not title or PLACEHOLDER.match(title):
+    if not title or PLACEHOLDER.match(title) or (TRACK_NUM.match(title) and ft and not TRACK_NUM.match(ft)):
         if ft and "title" not in new:
             new["title"] = ft
     if album and (PLACEHOLDER.match(album) or not clean(album)):
