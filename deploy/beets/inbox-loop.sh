@@ -1,5 +1,5 @@
 #!/bin/sh
-# beets (HOM-104): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+# beets (HOM-104, HOM-115): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
 #   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
 #   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
 # Najpierw preclean.py czyści tagi (śmieci z serwisów mp3, %20, krzaki, artysta z nazwy pliku).
@@ -8,13 +8,33 @@
 set -uf  # -f: wzorce *.mp3 w $AUDIO trafiają do find, nie do powłoki
 AUDIO='-iname *.mp3 -o -iname *.flac -o -iname *.m4a -o -iname *.ogg -o -iname *.wma -o -iname *.opus'
 has_audio() { [ -n "$(find "$1" -type f \( $AUDIO \) -print -quit 2>/dev/null)" ]; }
+ARCHIVES='-iname *.rar -o -iname *.zip -o -iname *.7z'
+has_archive() { [ -n "$(find /inbox -type f \( $ARCHIVES \) -print -quit 2>/dev/null)" ]; }
+# Archiwa (HOM-115, 7-Zip z Dockerfile): paczki dzwonków do /dzwonki, reszta jako album do
+# /inbox/albumy/<nazwa archiwum>/. Rozpakowane archiwum trafia do /odlozone/archiwa (nic nie ginie).
+unpack() {
+  find /inbox -type f \( $ARCHIVES \) | while IFS= read -r a; do
+    name=$(basename "$a"); name=${name%.*}
+    case "$(printf %s "$name" | tr 'A-Z' 'a-z')" in
+      *dzwonk*) dest="/dzwonki/$name" ;;
+      *) dest="/inbox/albumy/$name" ;;
+    esac
+    if 7z x -y -bd -o"$dest" "$a" >/dev/null; then
+      mkdir -p /odlozone/archiwa && mv "$a" /odlozone/archiwa/
+      echo "$(date -Is) archiwum: $a -> $dest"
+    else
+      echo "ERR archiwum: $a"
+    fi
+  done
+}
 mkdir -p /inbox/albumy /inbox/single
 while :; do
-  if has_audio /inbox; then
+  if has_audio /inbox || has_archive; then
     # Upload w toku (FileBrowser): czekaj, aż przez 2 minuty nic się nie zmieni.
     while [ -n "$(find /inbox -type f -mmin -2 -print -quit 2>/dev/null)" ]; do sleep 60; done
     echo "$(date -Is) preclean"
     python3 /preclean.py --apply /inbox | grep -E '^(ERR|ARCHIVE|files=)'
+    unpack  # po preclean: ten zmienia nazwy archiwów udających mp3 („X.rar.mp3”) na .rar
     set +f
     for d in /inbox/albumy/*/; do
       has_audio "$d" || continue
@@ -33,6 +53,9 @@ while :; do
     # Cała biblioteka: jedna pisownia wykonawcy, tag ARTISTS dla duetów, okładki singli z Deezer.
     echo "$(date -Is) libnorm"
     beet libnorm --apply case artists covers </dev/null | tail -3
+    # Dzwonki i gorsze kopie na bok, AcoustID, rok i gatunki, składanki, playlisty (HOM-115).
+    echo "$(date -Is) enrich"
+    beet enrich --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
     echo "$(date -Is) gotowe"
   fi
   sleep "${BEETS_INTERVAL:-3600}"
