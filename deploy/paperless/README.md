@@ -27,6 +27,22 @@ Konto administratora agent założył zaraz po starcie (`createsuperuser`).
 
 Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/test-auto/`. Paperless pobrał go 30 s po ostatnim zapisie, dał tag `test-auto`, OCR znalazł „samochód”, a plik zniknął z `consume`. Przy domyślnych 5 s ten sam test kończył się błędem `InputFileError` (pobrana połowa pliku). Instrukcja dla właściciela: [Dokumenty: jak dodawać](../../docs/dokumenty.md).
 
+## PDF-y z hasłem (HOM-110)
+
+Workflow **„PDF: zdejmij hasło”** (wyzwalacz „Dodano dokument”, wszystkie źródła, plik `*.pdf`, akcja „Usuń hasło”) próbuje po kolei haseł z listy. Gdy któreś pasuje, Paperless dodaje do dokumentu nową wersję bez hasła i z tekstem; oryginał z hasłem zostaje jako pierwsza wersja. PDF bez hasła workflow pomija. Gdy żadne hasło nie pasuje, dokument zostaje bez tekstu, a w logu jest `could not unlock document`; takie hasło zdejmujesz ręcznie (dokument → **Akcje → Usuń hasło**).
+
+Listę haseł zmienia skrypt [`pdf-haslo`](pdf-haslo) (w CT 101 jako `/opt/paperless/pdf-haslo`). Skrypt pyta o hasło przez `read -rs` i przekazuje je do `manage.py shell` przez stdin, więc hasło nie pojawia się na ekranie, w historii powłoki ani na liście procesów. Gdy workflow nie istnieje, skrypt go tworzy.
+
+```bash
+/opt/paperless/pdf-haslo
+```
+
+`--usun` usuwa hasło z listy, `--ile` pokazuje tylko liczbę haseł. Listę widać też w panelu: **Workflow → PDF: zdejmij hasło → Akcje**.
+
+**Hasła są zapisane jawnie w bazie Paperlessa** (`pgdata`, w `vzdump` CT 101) i w nocnym eksporcie (`eksport/manifest.json`, backup `host/documents-auto` na WD12). Kopie mają taki sam dostęp jak same dokumenty, które te hasła chronią.
+
+Test 2026-11-09: dwa PDF-y zaszyfrowane (pikepdf, AES-256) testowym hasłem, jeden przez API (`post_document`, jak aplikacja na iPhonie), drugi przez `consume`. W obu przypadkach log `Unlocked document … using workflow action 2`, wersja 2 ma tekst, a wyszukiwanie `kalafiorowa` zwraca oba dokumenty. Dokumenty, testowe hasło i testowy użytkownik usunięte.
+
 ## Konwerter (HOM-109)
 
 Kontener `konwerter` ([`konwerter/konwerter.py`](konwerter/konwerter.py), sama biblioteka standardowa Pythona, obraz `python:3.13-alpine` jak `hoststats`) pilnuje `/mnt/crucial/dokumenty/do-konwersji` (źródło `do-konwersji` w [FileBrowserze](../filebrowser/README.md)). Co 20 s sprawdza pliki; bierze plik, który nie zmienia się od 60 s:
