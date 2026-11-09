@@ -1,9 +1,24 @@
-# go2rtc (HOM-114): turns the proxy's MPEG-TS into RTSP for Home Assistant.
+# go2rtc (HOM-114): turns the proxy's MPEG-TS into RTSP for Home Assistant and a web player.
 # go2rtc pulls the source only while a client is watching, so the doorbell wakes only on demand.
 api:
-  listen: ""          # no web UI/API: it can add exec: sources (code execution)
+  # Web player only (Homepage tile "Wizjer"). Password for every non-loopback client.
+  # allow_paths registers only these handlers: no /api/streams, /api/config, /api/frame.jpeg, ...
+  # Sources created via /api/ws?src= go through streams.Validate, which rejects exec:/echo:/expr: (1.9.15).
+  listen: ":1984"
+  username: wizjer
+  password: ${GO2RTC_WEB_PASSWORD}
+  allow_paths:
+    - /
+    - /api/ws
+    - /api/stream.m3u8
+    - /api/hls/playlist.m3u8
+    - /api/hls/segment.ts
+    - /api/hls/init.mp4
+    - /api/hls/segment.m4s
+exec:
+  allow_paths: [ffmpeg]   # defense in depth: only the ffmpeg source below may run a binary
 webrtc:
-  listen: ""          # WebRTC is done by go2rtc built into Home Assistant
+  listen: ""          # WebRTC for HA is done by go2rtc built into Home Assistant
 rtsp:
   listen: ":8554"
   username: ha
