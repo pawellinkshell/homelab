@@ -1,0 +1,40 @@
+# Dokumenty: jak dodawać i znajdować
+
+Wszystkie dokumenty (PDF-y, skany, zdjęcia dokumentów, TXT, Word/Excel, e-maile) trzymasz w **Paperless-ngx** na serwerze ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), [HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106)). Paperless rozpoznaje tekst (także po polsku), więc każdy dokument znajdziesz po słowie z treści. Szczegóły techniczne: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless).
+
+## Adresy
+
+| Gdzie jesteś | Adres |
+|---|---|
+| W domu (Wi-Fi) | [http://192.168.51.12:8000](http://192.168.51.12:8000) |
+| Poza domem | [https://docs.tail5ef6d5.ts.net](https://docs.tail5ef6d5.ts.net), tylko z włączonym Tailscale |
+
+iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu `192.168.51.12`. Poza domem Tailscale włącza się sam.
+
+## Z laptopa
+
+- **Kilka plików:** otwórz Paperless i przeciągnij pliki na stronę (albo przycisk **Wgraj** w panelu). Po chwili dokument jest w **Dokumentach**.
+- **Dużo plików naraz (stare foldery):** otwórz [FileBrowser](http://192.168.51.12:8090) (tylko w domu), wybierz źródło **do-importu** i wgraj pliki lub całe foldery. Paperless pobiera każdy plik 30 s po zakończeniu wgrywania, a potem usuwa go z `do-importu`.
+  - **Podfoldery stają się tagami:** `do-importu/auto/polisa.pdf` dostaje tag `auto`. Możesz więc wrzucić swoje obecne foldery tak, jak są.
+  - Plik, który zostaje w `do-importu` dłużej niż kilka minut, nie przeszedł importu: zobacz **Zadania** w Paperlessie (np. uszkodzony PDF).
+
+## Z iPhone'a
+
+1. Zainstaluj darmową aplikację **Swift Paperless** z App Store.
+2. Serwer: w domu `http://192.168.51.12:8000`, poza domem `https://docs.tail5ef6d5.ts.net` (w aplikacji możesz zapisać oba jako dwa konta). Użytkownik i hasło jak w Paperlessie.
+3. **Skan papieru:** przycisk **+** → **Skanuj** → aparat sam wykrywa kartkę; kilka stron = jeden dokument.
+4. **PDF z maila albo z Plików:** **Udostępnij** → **Swift Paperless**.
+
+Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
+
+## Porządek
+
+- **Typ** mówi, czym jest dokument (faktura, umowa, …), **korespondent**, od kogo jest, a **tagi**, czego dotyczy. Schemat ustalamy w [HOM-107](https://linear.app/pawel-linkshell-homelab/issue/HOM-107).
+- Paperless podpowiada typ, korespondenta i tagi sam i uczy się z Twoich poprawek. Na początku poprawiaj je, a po kilkunastu dokumentach podpowiedzi będą trafne.
+- Szukanie: pole na górze strony szuka w treści, tytułach i notatkach.
+
+## Bezpieczeństwo kopii
+
+- Oryginały leżą na dysku Crucial w `/mnt/crucial/dokumenty`. Paperless ich nie zmienia; obok trzyma kopię PDF/A z rozpoznanym tekstem.
+- Co noc dokumenty trafiają na backup (WD12, grupa `host/documents-auto`, 14 dni i po jednej kopii z każdego miesiąca przez rok). Razem z nimi jest pełny eksport Paperlessa, z którego da się go odtworzyć od zera.
+- **Lokalne pliki z laptopa usuwaj dopiero po pierwszym udanym nocnym backupie dokumentów.** Agent potwierdza to w Linear.

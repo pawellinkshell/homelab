@@ -55,6 +55,9 @@ services:
       # Bulk import: subfolders of consume/ become tags (HOM-106).
       PAPERLESS_CONSUMER_RECURSIVE: "true"
       PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "true"
+      # FileBrowser writes chunked uploads straight to the target: wait until the file has
+      # been unchanged for 30 s before consuming it (Paperless 3.x default: 5 s).
+      PAPERLESS_CONSUMER_STABILITY_DELAY: 30
       # Share CT 101 (4 cores) with Immich and Jellyfin.
       PAPERLESS_TASK_WORKERS: 1
       PAPERLESS_THREADS_PER_WORKER: 2

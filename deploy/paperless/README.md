@@ -21,6 +21,12 @@ Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab
 
 Konto administratora agent założył zaraz po starcie (`createsuperuser`).
 
+## Import z folderu (HOM-106)
+
+`/mnt/crucial/dokumenty/consume` jest źródłem `do-importu` w [FileBrowserze](../filebrowser/README.md). Podfoldery stają się tagami (`PAPERLESS_CONSUMER_RECURSIVE`, `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`). FileBrowser zapisuje wgrywany plik po kawałku prosto w miejscu docelowym, dlatego Paperless czeka, aż plik nie zmienia się przez 30 s (`PAPERLESS_CONSUMER_STABILITY_DELAY`; w 3.x domyślnie 5 s, stara nazwa `PAPERLESS_CONSUMER_INOTIFY_DELAY` nie działa).
+
+Test 2026-11-09: PDF zapisany w dwóch kawałkach z 20 s przerwą do `consume/test-auto/`. Paperless pobrał go 30 s po ostatnim zapisie, dał tag `test-auto`, OCR znalazł „samochód”, a plik zniknął z `consume`. Przy domyślnych 5 s ten sam test kończył się błędem `InputFileError` (pobrana połowa pliku). Instrukcja dla właściciela: [Dokumenty: jak dodawać](../../docs/dokumenty.md).
+
 ## Kafelek Homepage
 
 Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
@@ -50,6 +56,7 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 cd /opt/paperless                        # katalog założony przez root, własność claude
 # docker-compose.yml i ts-config/serve.json z repo; .env według .env.example (umask 077)
 mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
+chmod 755 data ts-state                  # przy umask 077 Postgres nie startuje (niżej)
 mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
 docker compose up -d webserver           # bez sidecara, dopóki .env nie ma TS_AUTHKEY
 docker compose exec -T -e DJANGO_SUPERUSER_PASSWORD="$(cat admin-password)" \
