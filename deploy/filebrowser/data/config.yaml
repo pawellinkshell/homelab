@@ -1,0 +1,27 @@
+# FileBrowser Quantum (HOM-100). W CT 101: /opt/filebrowser/data/config.yaml.
+# Bez sekretów: hasło administratora jest w bazie, klucz JWT generuje się sam.
+http:
+  port: 80
+  baseURL: "/"
+server:
+  cacheDir: /home/filebrowser/cache
+  cacheDirCleanup: true
+  logging:
+    - levels: "info|error|warning"
+      apiFilter: "disabled"
+  sources:
+    - path: /srv
+      name: media
+      config:
+        defaultEnabled: true
+  filesystem:
+    createFilePermission: "664"
+    createDirectoryPermission: "775"
+auth:
+  methods:
+    password:
+      enabled: true
+      minLength: 12
+      signup: false
+    passkey:
+      enabled: false

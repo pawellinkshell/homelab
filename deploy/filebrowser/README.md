@@ -1,48 +1,56 @@
-# File Browser
+# FileBrowser Quantum
 
 Strona WWW do wgrywania filmów i muzyki z komputera albo iPhone'a prosto do `/mnt/crucial/media` ([HOM-97](https://linear.app/pawel-linkshell-homelab/issue/HOM-97)). Z tych folderów czytają Jellyfin (`filmy/`) i Navidrome (`muzyka/`).
+
+Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrowser) zamiast zarchiwizowanego `filebrowser/filebrowser` ([HOM-100](https://linear.app/pawel-linkshell-homelab/issue/HOM-100)). Adres i foldery się nie zmieniły.
 
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/filebrowser` |
 | Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN) |
-| Pliki | `/mnt/crucial/media` → `/srv` w kontenerze (`filmy/`, `muzyka/`) |
+| Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
+| Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`) |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
-| Konfiguracja i baza | `/opt/filebrowser/config`, `/opt/filebrowser/database` (w vzdump CT 101) |
+| Konfiguracja i baza | `/opt/filebrowser/data/config.yaml` (z repo: [`data/config.yaml`](data/config.yaml)), `/opt/filebrowser/data/database.sqlite` (w vzdump CT 101) |
+| Cache (podglądy, archiwa) | `/mnt/crucial/cache/filebrowser`, poza dyskiem CT 101 |
+| Hasło konta `admin` | `/opt/filebrowser/admin-password` (600, `claude`) i w bazie; nie w repo |
 
 ## Wdrożenie (CT 101)
 
-Raz, jako root w CT 101 (właściciel): `mkdir -p /opt/filebrowser && chown claude:claude /opt/filebrowser`.
-
-Potem agent (`ssh docker`):
+Agent (`ssh docker`):
 
 ```bash
 cd /opt/filebrowser
-cp ~/homelab/deploy/filebrowser/docker-compose.yml .   # albo z klonu repo
-mkdir -p config database
+mkdir -p data /mnt/crucial/cache/filebrowser
+cp ~/homelab/deploy/filebrowser/docker-compose.yml .          # albo z klonu repo
+cp ~/homelab/deploy/filebrowser/data/config.yaml data/
+umask 077; openssl rand -base64 18 | tr -d '/+=' > admin-password
+docker compose run --rm --no-deps -T --entrypoint ./filebrowser filebrowser \
+  user set admin --admin --no-input --password="$(cat admin-password)"
 docker compose up -d
-docker logs filebrowser 2>&1 | grep -i password       # jednorazowe hasło konta admin
 ```
 
-Pierwsze logowanie: konto `admin` z hasłem z logu. Od razu zmień hasło w ustawieniach (Settings → Profile). Hasło zostaje tylko w bazie.
+Konto ustawione przez `user set` ma wymuszoną zmianę hasła przy pierwszym logowaniu. Agent zmienił je od razu przez API (`POST /api/auth/password/change-required`) i zapisał nowe w `admin-password`.
+
+Hasło do odczytu (właściciel, root w CT 101): `cat /opt/filebrowser/admin-password`.
 
 ## Jak wgrywać
 
-1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), wejdź do `filmy` albo `muzyka`.
-2. Przycisk **Upload** (strzałka w górę) → pliki albo cały folder. Muzykę najlepiej w układzie `Wykonawca/Album/utwór`.
+1. Otwórz [http://192.168.51.12:8090](http://192.168.51.12:8090), zaloguj się jako `admin`, wejdź do `filmy` albo `muzyka`.
+2. Przycisk **Upload** (lub przeciągnij pliki albo cały folder). Muzykę najlepiej w układzie `Wykonawca/Album/utwór`.
 3. Pliki z komputera usuwaj dopiero po pierwszym nocnym backupie mediów (grupa `host/media-library-auto` w PBS, [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)).
 
-Bez reverse proxy nie ma limitu rozmiaru pliku. Duże filmy wgrywaj przez kabel albo dobre Wi-Fi.
+Quantum wysyła pliki w kawałkach i zapisuje je od razu w miejscu docelowym, więc duży film nie zajmuje miejsca na dysku CT 101. Przerwane wgrywanie można wznowić.
 
-## Test (2026-11-08)
+## Test (2026-11-09)
 
-Plik 2,2 GB wysłany z CT 103 przez API File Browsera (to samo, co robi przycisk Upload): 9 s, suma SHA-256 zgodna, właściciel `1000:1000`. Plik testowy usunięty.
+Plik 2,3 GB wysłany z CT 103 przez API Quantum w kawałkach po 50 MB (tak samo jak przycisk Upload): 12 s, suma SHA-256 zgodna, właściciel `claude:claude` (uid 1000). Cache i dysk CT 101 bez zmian w trakcie. Plik testowy usunięty przez API.
 
-## Uwaga: projekt zarchiwizowany
+## Migracja ze starego File Browsera
 
-Log kontenera mówi, że projekt `filebrowser/filebrowser` jest zarchiwizowany od 2026-09-01: nie będzie nowych wydań ani poprawek bezpieczeństwa. Dlatego File Browser działa tylko w LAN (bez Tailscale), z własnym kontem i hasłem. Zamiennik do oceny: [HOM-100](https://linear.app/pawel-linkshell-homelab/issue/HOM-100).
+Stary `filebrowser/filebrowser` v2.63 (zarchiwizowany 2026-09-01) zatrzymany. Jego konfiguracja i baza leżą w `/opt/filebrowser/old-v2.63/`. Można je usunąć po pierwszym udanym nocnym `vzdump` CT 101 po migracji. Konta nie były przenoszone: było tylko `admin`.
 
 ## Kopia i aktualizacje
 
-- Kopia: konfiguracja i baza w `vzdump` CT 101; same pliki w nocnym backupie mediów na PBS (HOM-96).
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Kopia: `/opt/filebrowser` (konfiguracja, baza, hasło) w `vzdump` CT 101; same pliki w nocnym backupie mediów na PBS (HOM-96). Cache nie wymaga kopii.
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje tylko tagi z tym samym sufiksem `-stable`. WUD w CT 101 ma etykietę `wud.tag.include` z kanałem stable. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
