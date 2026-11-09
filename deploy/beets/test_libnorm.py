@@ -22,7 +22,7 @@ spec.loader.exec_module(ln)
 
 class Item(types.SimpleNamespace):
     def __init__(self, artist, title="t", **kw):
-        d = dict(albumartist="", album="", album_id=None, mb_trackid="", mb_albumid="", artists=[],
+        d = dict(albumartist="", album="", track=0, album_id=None, mb_trackid="", mb_albumid="", artists=[],
                  length=200.0, bitrate=320000, path=b"/music/x.mp3")
         d.update(kw)
         super().__init__(artist=artist, title=title, **d)
@@ -119,6 +119,7 @@ class Report(unittest.TestCase):
         items = [Item("Afrojack", "Doing It Right"), Item("Afrojack", "Doing It Right [2]"),
                  Item("Basto", "Hold You (extended mix)"), Item("Basto", "Hold You (radio edit)"),
                  Item("", "x"), Item("Ring", "tone", length=20.0)]
+        items += [Item("Inkanto", "Ścieżka 1", album="Fiesta", track=1), Item("Inkanto", "Ścieżka 2", album="Fiesta", track=2)]
         r = ln.report(items)
         self.assertIn("Duplikaty (ten sam utwór): 1 grup", r)
         self.assertIn("Różne wersje (remiks, edit): 1 grup", r)

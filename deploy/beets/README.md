@@ -45,7 +45,7 @@ Przed beets muzyka była ułożona ręcznie w folderach (`urodzinki`, `seszjon`,
 - Bez `lastgenre`: przy złych tagach last.fm dawał absurdalne gatunki (Belinda Carlisle jako „Comedy”).
 - Single są importowane folder po folderze, a kontener ma `ulimits.nofile: 65536`. Jeden proces dla ~1300 plików wyczerpał domyślny limit 1024 otwartych plików po ~500 utworach (`unable to open database file`, `audio could not be decoded`) i pominął resztę.
 - `duplicate_action: keep`: duplikatów nie usuwa. Listę daje `docker exec beets beet libnorm report`.
-- Drugie przejście dla utworów bez dopasowania ([`config/deezer-pass.yaml`](config/deezer-pass.yaml)): tylko Deezer, próg 0,20. Próba na 80 utworach: 5 nowych dopasowań, wszystkie poprawne (prawdziwe tytuły singli i albumy). MusicBrainz z tym samym progiem mylił remiksy (2 z 7 złe), a z progiem 0,10 Deezer nie dodał nic.
+- Drugie przejście dla utworów bez dopasowania ([`config/deezer-pass.yaml`](config/deezer-pass.yaml)): tylko Deezer, próg 0,20. Próba na 80 utworach: 5 nowych dopasowań, wszystkie poprawne (prawdziwe tytuły singli i albumy). MusicBrainz z tym samym progiem mylił remiksy (2 z 7 złe), a z progiem 0,10 Deezer nie dodał nic. Tylko utwory z wykonawcą: bez niego Deezer dobierał cover po samym tytule.
 
 ## Polecenia
 
@@ -55,7 +55,7 @@ docker exec beets beet ls -f '$artist - $title' 'mb_trackid::^$'  # utwory bez d
 docker exec beets beet stats
 docker exec beets beet libnorm report                          # duplikaty, bez wykonawcy, dzwonki (nic nie zmienia)
 docker exec beets beet libnorm case artists                    # plan zmian; --apply zapisuje
-docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$'   # drugie przejście (Deezer)
+docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$' 'artist::.'   # drugie przejście (Deezer)
 ```
 
 ## Pierwszy import (2026-11-09)
@@ -68,6 +68,7 @@ docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source:
 
 - Pomiar przed: 1399 utworów, 906 bez dopasowania, 983 bez albumu, 1011 singli bez okładki, 35 wykonawców w kilku pisowniach, 199 nazw z kilkoma wykonawcami, brak gatunków, 185 utworów krótszych niż 45 s (dzwonki).
 - Próba na kopii (80 utworów w `/opt/beets/config/trial`) przed zmianą biblioteki.
+- Po: 1381 utworów (bez kopii z błędu RAR). Wykonawcy w kilku pisowniach: 0. Tag ARTISTS: 644 utwory. Drugie przejście Deezer: 78 nowych dopasowań, bez dopasowania zostało 810. Single z okładką: 581 z 1257 (było 264). Playlisty z folderów: 23.
 - Kopie z błędu RAR (27 plików) leżą w `/mnt/crucial/cache/hom104-kopie-rar`. Nic nie zostało usunięte.
 
 ## Wdrożenie (CT 101)
@@ -84,7 +85,7 @@ cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh` działa po `docker compose restart beets`. Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py` lub `libnorm.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 

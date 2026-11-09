@@ -175,6 +175,8 @@ def report(items):
     out = []
     by_song = collections.defaultdict(list)
     for it in items:
+        if it.album and it.track:  # album tracks ("Ścieżka 1", "Ścieżka 2") are not copies
+            continue
         base = REMIX.sub("", COPY_SUFFIX.sub("", it.title or ""))
         by_song[(key(SEP.split(it.artist or "")[0]), key(base))].append(it)
     exact, versions = [], []

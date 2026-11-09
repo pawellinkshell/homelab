@@ -1,5 +1,7 @@
 # Jednorazowe drugie przejście (HOM-104) dla utworów bez dopasowania, nakładka na config.yaml:
-#   docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$'
+#   docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$' 'artist::.'
+# 'artist::.': utwór bez wykonawcy Deezer dopasowywał po samym tytule do coverów (np. Czary Mary
+# zamiast Czarno-Czarnych), więc tylko utwory z wykonawcą.
 # Tylko Deezer (bez klucza API), próg luźniejszy niż w config.yaml. Próba na 80 utworach: 5 nowych
 # dopasowań, wszystkie poprawne. MusicBrainz z tym progiem mylił remiksy (2 z 7 złe), więc go tu nie ma.
 # Bez dopasowania plik zostaje bez zmian (quiet_fallback: asis).
