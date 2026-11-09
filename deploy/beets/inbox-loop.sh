@@ -17,13 +17,16 @@ while :; do
     for d in /inbox/albumy/*/; do
       has_audio "$d" || continue
       echo "$(date -Is) import albumu: $d"
-      beet import "$d"
+      beet import "$d" </dev/null
     done
     set -f
-    if has_audio /inbox/single; then
-      echo "$(date -Is) import singli"
-      beet import -s /inbox/single
-    fi
+    # Single folder po folderze, od najgłębszych: jeden długi proces beets wyczerpywał
+    # limit otwartych plików po ~500 utworach („unable to open database file”).
+    find /inbox/single -depth -type d | while IFS= read -r d; do
+      has_audio "$d" || continue
+      echo "$(date -Is) import singli: $d"
+      beet import -s "$d" </dev/null
+    done
     find /inbox/albumy /inbox/single -mindepth 1 -type d -empty -delete
     echo "$(date -Is) gotowe"
   fi

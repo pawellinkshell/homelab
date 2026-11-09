@@ -33,6 +33,7 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 - `match.distance_weights.data_source: 0.0`: beets 2.x dolicza karę „data source” także wynikom z wtyczki `musicbrainz`. Bez tego nawet pewne dopasowanie (89%) nie przechodziło progu.
 - Teksty tylko z LRCLIB: Genius bez klucza API odpowiada błędem 429, a tekstowo.pl błędem 403. Oba tylko spowalniały import.
 - Bez `lastgenre`: przy złych tagach last.fm dawał absurdalne gatunki (Belinda Carlisle jako „Comedy”).
+- Single są importowane folder po folderze, a kontener ma `ulimits.nofile: 65536`. Jeden proces dla ~1300 plików wyczerpał domyślny limit 1024 otwartych plików po ~500 utworach (`unable to open database file`, `audio could not be decoded`) i pominął resztę.
 - `duplicate_action: keep`: duplikatów nie usuwa. Listę daje `docker exec beets beet duplicates`.
 
 ## Polecenia
