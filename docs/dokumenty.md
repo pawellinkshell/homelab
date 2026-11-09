@@ -60,9 +60,26 @@ Hasło jednorazowe (np. z SMS-a) wpisz tylko w samym dokumencie: otwórz go w Pa
 
 ## Porządek
 
-- **Typ** mówi, czym jest dokument (faktura, umowa, …), **korespondent**, od kogo jest, a **tagi**, czego dotyczy. Schemat ustalamy w [HOM-107](https://linear.app/pawel-linkshell-homelab/issue/HOM-107).
-- Paperless podpowiada typ, korespondenta i tagi sam i uczy się z Twoich poprawek. Na początku poprawiaj je, a po kilkunastu dokumentach podpowiedzi będą trafne.
+Schemat zatwierdziłeś 2026-11-09 ([HOM-107](https://linear.app/pawel-linkshell-homelab/issue/HOM-107)). **Typ** mówi, czym jest dokument (jeden), **korespondent**, od kogo jest (jeden), a **tagi**, czego dotyczy (kilka).
+
+- **Typy:** Faktura · Rachunek/paragon · Umowa · Aneks · Wyciąg bankowy · Polisa · Zaświadczenie · Decyzja/pismo urzędowe · PIT/podatki · Dokumentacja medyczna · Recepta/skierowanie · Gwarancja/instrukcja · Świadectwo/dyplom · Inne
+- **Tagi obszarów:** dom · mieszkanie-media (prąd, gaz, woda, internet) · auto · finanse · praca · zdrowie · ubezpieczenia · urzędy · zakupy-gwarancje · edukacja
+- **Tagi stanu:** `skrzynka` · `do-zapłaty` · `do-zrobienia` · `ważne`. Każdy nowy dokument dostaje `skrzynka` sam. Po przejrzeniu dokumentu (typ, korespondent, tagi) usuń mu ten tag; lista „do przejrzenia” to filtr po tagu `skrzynka`. Pozostałe tagi stanu ustawiasz ręcznie.
+- **Korespondenci:** na start nie ma żadnych. Dopisuj ich przy przeglądaniu dokumentów (pole **Korespondent → +**). Po kilkunastu dokumentach Paperless podpowiada ich sam.
+- **Co Paperless ustawia sam:** typ i część tagów po typowych zwrotach w treści, np. „Faktura VAT nr” → Faktura, „energia elektryczna” → `mieszkanie-media`, „numer rejestracyjny” → `auto`, „pacjent” → `zdrowie`. Typu „Decyzja/pismo urzędowe” i tagów `dom` i `finanse` Paperless uczy się z Twoich poprawek. Złą podpowiedź popraw w dokumencie. Reguły zmienisz w **Typy dokumentów** i **Tagi** (pole **Dopasowanie**).
 - Szukanie: pole na górze strony szuka w treści, tytułach i notatkach.
+
+### Pliki na dysku
+
+Paperless zapisuje oryginały pod czytelnymi nazwami: `rok/korespondent/typ – tytuł`, np. `2026/PGE/Faktura – listopad 2026.pdf`. Bez korespondenta folder nazywa się `bez-korespondenta`, a bez typu nazwa to sam tytuł. Znak „/” w nazwie typu zmienia się w „-” (`Rachunek-paragon – …`). Po zmianie typu, korespondenta albo tytułu Paperless sam przenosi plik.
+
+Pliki leżą w `/mnt/crucial/dokumenty/media/documents/originals/` (wersje z tekstem OCR w `archive/`), więc w razie awarii Paperlessa da się je przejrzeć bez niego.
+
+### Import starych dokumentów
+
+Wgraj obecne foldery z laptopa do **do-importu** tak, jak są ([Z laptopa](#z-laptopa)), a ZIP-y do **do-konwersji**. Nazwy podfolderów stają się tagami, więc folder o nazwie tagu (np. `auto`, `zdrowie`) od razu daje właściwy tag. Inne nazwy (np. `stare`) tworzą nowe tagi; usuniesz je albo zmienisz w **Tagach**.
+
+Po imporcie sprawdź w Paperlessie **Zadania**: zakładka **Nieudane** pokazuje pliki, których nie dało się przetworzyć. Paperless odrzuca też duplikaty (ten sam plik drugi raz) z komunikatem „It is a duplicate”; to nie jest błąd.
 
 ## Bezpieczeństwo kopii
 

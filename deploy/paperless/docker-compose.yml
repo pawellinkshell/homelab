@@ -58,6 +58,8 @@ services:
       # FileBrowser writes chunked uploads straight to the target: wait until the file has
       # been unchanged for 30 s before consuming it (Paperless 3.x default: 5 s).
       PAPERLESS_CONSUMER_STABILITY_DELAY: 30
+      # Readable files in media/ without Paperless (HOM-107): year/correspondent/type – title.pdf
+      PAPERLESS_FILENAME_FORMAT: '{{ created_year }}/{{ correspondent or "bez-korespondenta" }}/{% if document_type %}{{ document_type }} – {% endif %}{{ title }}'
       # Share CT 101 (4 cores) with Immich and Jellyfin.
       PAPERLESS_TASK_WORKERS: 1
       PAPERLESS_THREADS_PER_WORKER: 2

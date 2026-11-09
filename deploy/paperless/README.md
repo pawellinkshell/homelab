@@ -56,6 +56,25 @@ Wdrożenie: `docker-compose.yml` i `konwerter/konwerter.py` do `/opt/paperless`,
 
 Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.docx`) → trzy dokumenty z tagami z folderów archiwum; `.pptx`, `.docx` i HTML → PDF z tekstem (wyszukiwanie działa); `.pptx` właściciela odrzucony w HOM-106 („Unsupported mime type”) → PDF w Paperlessie; EPUB → `_bledy` (LibreOffice nie czyta EPUB-ów, Gotenberg 500). Plik, który tylko udaje `.pages`, LibreOffice czyta jako tekst i też robi z niego PDF. Dokumenty testowe usunięte (także z kosza), plik właściciela został.
 
+## Schemat porządku (HOM-107)
+
+Typy dokumentów i tagi zatwierdzone przez właściciela 2026-11-09 zakłada skrypt [`schemat.py`](schemat.py) (Django ORM przez `manage.py shell`, bez tokenu API):
+
+```bash
+cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < schemat.py
+```
+
+Skrypt tworzy tylko brakujące pozycje (porównanie nazw bez wielkości liter). Istniejących, także zmienionych przez właściciela w panelu, nie rusza. Lista i reguły: w skrypcie; opis dla właściciela: [Dokumenty, „Porządek”](../../docs/dokumenty.md#porządek).
+
+- **Dopasowanie:** wyrażenie regularne (bez wielkości liter, na tekście OCR) tam, gdzie typowy zwrot wskazuje rodzaj dokumentu (np. `faktura vat nr`, `numer rejestracyjny`). Paperless nie używa flagi `MULTILINE`, więc `^` w regule oznacza początek całego tekstu. „Automatyczne” (klasyfikator uczony na poprawkach właściciela) dla `Decyzja/pismo urzędowe`, `dom` i `finanse`. Tagi stanu bez dopasowania. Gdy pasuje kilka typów, Paperless bierze pierwszy alfabetycznie (dlatego `Aneks` wygrywa z `Umowa`).
+- **Skrzynka:** `skrzynka` jest tagiem skrzynki (`is_inbox_tag`), więc każdy nowy dokument dostaje go sam.
+- **Korespondenci:** właściciel nie podał żadnych na start; dopisuje ich w panelu.
+- **Nazwy plików:** `PAPERLESS_FILENAME_FORMAT` w `docker-compose.yml` daje `rok/korespondent/typ – tytuł` w `media/documents/{originals,archive}`. Brak korespondenta: `bez-korespondenta` (pusta wartość w szablonie 3.x jest fałszywa, więc działa `or`). Paperless sam czyści nazwy (`pathvalidate`, „/” → „-”) i dokleja `_01` przy kolizji. Po zmianie formatu: `docker compose exec -T webserver document_renamer`.
+
+Wdrożenie 2026-11-09: skrypt (14 typów, 14 nowych tagów, `skrzynka` jako tag skrzynki), `docker compose up -d webserver`, potem dla 7 istniejących dokumentów `document_retagger -T -t --use-first` (tylko dopisuje), tag `skrzynka` i `document_renamer`. Puste stare foldery Paperless usuwa sam; `document_sanity_checker`: brak problemów.
+
+Test: plik `.txt` z „FAKTURA VAT nr …” i „energii elektrycznej” wrzucony do `consume` → typ Faktura, tagi `mieszkanie-media` i `skrzynka`, plik `2026/bez-korespondenta/Faktura – hom107-test-faktura.txt`. Dokument testowy usunięty. Uwaga: usunięcie dokumentu przez ORM (`manage.py shell`) zostawia plik i miniaturę na dysku; usuwaj przez API lub panel albo skasuj pliki ręcznie.
+
 ## Kafelek Homepage
 
 Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
@@ -83,7 +102,7 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 
 ```bash
 cd /opt/paperless                        # katalog założony przez root, własność claude
-# docker-compose.yml i ts-config/serve.json z repo; .env według .env.example (umask 077)
+# docker-compose.yml, ts-config/serve.json i schemat.py z repo; .env według .env.example (umask 077)
 mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
 chmod 755 data ts-state                  # przy umask 077 Postgres nie startuje (niżej)
 mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
