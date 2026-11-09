@@ -1,15 +1,19 @@
-# File Browser: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97).
+# FileBrowser Quantum: wgrywanie filmów i muzyki przez przeglądarkę do /mnt/crucial/media (HOM-97, HOM-100).
 # CT 101: /opt/filebrowser. Obraz działa jako uid 1000, czyli właściciel /mnt/crucial/media.
-# Hasło administratora jest tylko w bazie (./database), nie w repo.
+# Hasło administratora jest tylko w bazie (./data/database.sqlite) i w /opt/filebrowser/admin-password, nie w repo.
 services:
   filebrowser:
-    image: filebrowser/filebrowser:v2.63.23@sha256:a469ea076d4a1b4b1d86a41d130f2f536cd9da996a2b1fb39c0d7635f9d89b9a
+    image: gtstef/filebrowser:2.0.2-stable@sha256:de2b4c4d18485ea202ab2cdada5bd25d8f0b8ed071712c8216a67194c31285ae
     container_name: filebrowser
     user: "1000:1000"
     ports:
       - "192.168.51.12:8090:80"
     volumes:
       - /mnt/crucial/media:/srv
-      - ./config:/config
-      - ./database:/database
+      - ./data:/home/filebrowser/data
+      # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (40 GB).
+      - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache
+    labels:
+      # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
+      wud.tag.include: '^\d+\.\d+\.\d+-stable$$'
     restart: unless-stopped

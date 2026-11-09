@@ -87,7 +87,7 @@
         href: http://192.168.51.12:8001
         description: Narzędzia dodatkowe do Immicha
         siteMonitor: http://192.168.51.12:8001
-    - File Browser:
+    - FileBrowser Quantum:
         icon: filebrowser.png
         href: http://192.168.51.12:8090
         description: Wgrywanie filmów i muzyki · /mnt/crucial/media
