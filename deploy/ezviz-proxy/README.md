@@ -14,7 +14,7 @@ wizjer → chmura EZVIZ (VTM) → ezviz-proxy (pyezvizapi, MPEG-TS :8558, tylko 
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/ezviz-proxy` (właściciel `claude`) |
 | Strumień dla HA | `rtsp://ha:<hasło>@192.168.51.12:8554/drzwi` |
-| Odtwarzacz | [http://192.168.51.12:1984/stream.html?src=drzwi](http://192.168.51.12:1984/stream.html?src=drzwi), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
+| Odtwarzacz | [http://192.168.51.12:1984/stream.html?src=drzwi_web](http://192.168.51.12:1984/stream.html?src=drzwi_web), użytkownik `wizjer`, hasło `GO2RTC_WEB_PASSWORD` z `.env`; kafelek „Wizjer EZVIZ” na Homepage |
 | Obraz | HEVC 1920×1080, 15 kl./s + dźwięk (AAC przekodowany przez go2rtc); szyfrowanie obrazu w wizjerze wyłączone |
 | Sekrety | `/opt/ezviz-proxy/.env` (600): hasło RTSP, kod weryfikacyjny wizjera (zapas, gdy włączysz szyfrowanie); `data/ezviz_token.json` (600): token konta EZVIZ |
 | Wzór | [artepe/ezviz-bc1-w2h-home-assistant](https://github.com/artepe/ezviz-bc1-w2h-home-assistant) |
@@ -92,6 +92,7 @@ Obraz jest w HEVC (H.265). Jeśli przeglądarka lub aplikacja HA pokaże czarny 
 - RTSP z `192.168.51.12:8554` (jak HA): HEVC 1920×1080, 150 klatek w 10 s, dźwięk AAC. Bez hasła lub ze złym hasłem: `401`.
 - Po rozłączeniu klienta go2rtc i proxy nie mają procesu `ffmpeg`, więc nic nie trzyma połączenia z wizjerem.
 - Odtwarzacz: bez hasła i ze złym hasłem `401`; `/api`, `/api/streams`, `/api/config`, `/api/frame.jpeg`, `/api/exit`, `/api/log` → `404`; `?src=exec:…` → `404`. HLS oddaje HEVC i AAC po ok. 16 s.
+- Odtwarzacz w przeglądarce zacinał się na HEVC, choć źródło było równe (90 s, 1347 klatek, bez przerw, jedno połączenie z chmurą). Kafelek używa więc strumienia `drzwi_web`: H.264 1280×720, 15 kl./s, start ok. 16 s, ok. 12% jednego rdzenia tylko podczas oglądania. Wejście `rtsp/wizjer` ma limit 60 s, bo domyślne 5 s nie wystarcza na start wizjera. HA zostaje przy HEVC (`drzwi`).
 - HA: kamera Generic `camera.hall_ezviz_wizjer` dodana; formularz HA czeka 30 s na pierwszy fragment, przy zimnym starcie wizjera bywa za mało (dodanie udało się za trzecim razem). Automatyczna strona obszaru odświeża miniaturę i budzi wizjer (3–6 połączeń na 2 min), więc encję trzeba ukryć (Encja widoczna: wył.).
 
 ## Plan B
