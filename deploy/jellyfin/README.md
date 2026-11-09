@@ -35,7 +35,24 @@ Kreator pierwszego uruchomienia agent przechodzi przez API zaraz po starcie. Bez
 
 ## Tailscale
 
-Tak jak w [Navidrome](../navidrome/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` trzeba raz zalogować do tailnetu (link z `docker compose logs tailscale`) i wyłączyć mu wygasanie klucza w panelu Tailscale.
+Tak jak w [Navidrome](../navidrome/README.md): sidecar ma osobny kontener, `serve.json` kieruje `https://movies…` na `http://jellyfin:8096`, a Jellyfin publikuje port `8096` w LAN sam. Węzeł `movies` loguje się do tailnetu kluczem uwierzytelniającym z `/opt/jellyfin/.env` ([HOM-102](https://linear.app/pawel-linkshell-homelab/issue/HOM-102)). Logowanie linkiem z logów nie działa: `tailscale up` czeka na nie tylko 60 s, potem kontener startuje od nowa z nowym linkiem.
+
+### Logowanie węzła (Ty, raz)
+
+1. Panel Tailscale → **Settings → Keys → Generate auth key**: bez „Reusable”, ważność 1 dzień. Skopiuj klucz `tskey-auth-…`.
+2. Jeśli w **Machines** jest stary węzeł `movies`, usuń go (⋯ → Remove), inaczej nowy dostanie nazwę `movies-1`.
+3. W CT 101 (`pct enter 101` na `pve`):
+
+   ```bash
+   cd /opt/jellyfin
+   read -rs -p "Klucz Tailscale: " k && printf 'TS_AUTHKEY=%s\n' "$k" > .env && unset k
+   chmod 600 .env && chown claude:claude .env
+   docker compose up -d
+   ```
+
+4. Po minucie węzeł `movies` jest w **Machines**: ⋯ → **Disable key expiry**.
+
+`TS_AUTH_ONCE=true`: klucz działa tylko, gdy węzeł jest wylogowany; potem stan trzyma `ts-state`. Klucz jednorazowy po użyciu jest bezużyteczny, więc `.env` może zostać.
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
