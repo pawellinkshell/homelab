@@ -102,7 +102,7 @@
         proxmoxType: qemu
     - Wizjer EZVIZ:
         icon: mdi-doorbell-video
-        href: http://192.168.51.12:1984/stream.html?src=drzwi
+        href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
         description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
     - Vaultwarden:
