@@ -32,6 +32,9 @@ services:
       - ND_LOGLEVEL=info
       - ND_ENABLEINSIGHTSCOLLECTOR=false
       - ND_DEFAULTLANGUAGE=pl
+      # Last.fm: scrobbling, biografie i podobni wykonawcy (HOM-119). Wartości tylko w ./.env (600), nie w repo.
+      - ND_LASTFM_APIKEY=${ND_LASTFM_APIKEY:-}
+      - ND_LASTFM_SECRET=${ND_LASTFM_SECRET:-}
     volumes:
       - ./data:/data
       - /mnt/crucial/media/muzyka:/music:ro
