@@ -249,7 +249,7 @@ def step_itunes(lib, apply, log=None):
 
 
 def step_lyrics(lib, apply, log=None):
-    todo = [i for i in lib.items("lyrics::^$") if i.artist and i.title
+    todo = [i for i in lib.items() if not i.lyrics and i.artist and i.title
             and not i.get("lyrics_checked") and not i.get("lyrics_instrumental")]
     found = instrumental = 0
     for it in todo:
@@ -336,6 +336,8 @@ def step_covers(lib, apply, log=None):
         if url:
             try:
                 path = os.path.join(displayable_path(album.item_dir()), "cover.jpg")
+                if os.path.exists(path):  # a cover beets does not know about: keep it
+                    raise RuntimeError(f"{path} exists")
                 req = urllib.request.Request(url, headers={"User-Agent": en.UA})
                 with open(path, "wb") as f:
                     f.write(urllib.request.urlopen(req, timeout=30).read())
