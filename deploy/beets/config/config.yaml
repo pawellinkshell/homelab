@@ -54,6 +54,8 @@ plugins:
   - playlist
   - libnorm
   - enrich
+  - extras
+  - replaygain
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]
@@ -93,3 +95,11 @@ lyrics:
   auto: yes
   synced: yes
   sources: [lrclib]
+
+# HOM-116: wyrównanie głośności (tagi ReplayGain; Navidrome i klienci Subsonic je czytają).
+# Nowe utwory dostają je przy imporcie, reszta w pętli (`beet replaygain` pomija policzone).
+replaygain:
+  auto: yes
+  backend: ffmpeg
+  overwrite: no
+  threads: 2

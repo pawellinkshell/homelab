@@ -61,9 +61,16 @@ while :; do
     # Cała biblioteka: jedna pisownia wykonawcy, tag ARTISTS dla duetów, okładki singli z Deezer.
     echo "$(date -Is) libnorm"
     beet libnorm --apply case artists covers </dev/null | tail -3
-    # Dzwonki i gorsze kopie na bok, AcoustID, rok i gatunki, składanki, playlisty (HOM-115).
+    # Dzwonki i gorsze kopie na bok, AcoustID, rok i gatunki (HOM-115).
     echo "$(date -Is) enrich"
-    beet enrich --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    beet enrich --apply aside acoustid meta years </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    # Śmieci w tagach, gatunek i rok z iTunes, teksty z LRCLIB, okładki, BPM, tonacja (HOM-116),
+    # ReplayGain (wtyczka replaygain, pomija policzone). Przed składankami: gatunek wybiera składankę.
+    echo "$(date -Is) extras"
+    beet extras --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    beet replaygain </dev/null 2>&1 | grep -iE 'error|warn' | tail -5
+    # Składanki i playlisty (HOM-115).
+    beet enrich --apply comps playlists </dev/null 2>&1 >/dev/null | grep -vE '^# '
     echo "$(date -Is) gotowe"
   fi
   sleep "${BEETS_INTERVAL:-3600}"
