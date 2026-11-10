@@ -43,6 +43,24 @@ Sidecar Tailscale ma osobny kontener i sieć: `serve.json` kieruje `https://musi
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
+## Last.fm (HOM-119)
+
+Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobiera biografii ani podobnych wykonawców („Klucz-API Last.fm jest nieskonfigurowany”).
+
+1. Ty: konto API na https://www.last.fm/api/account/create (konto Last.fm z potwierdzonym e-mailem). Zapisz „API key” i „Shared secret”.
+2. Ty, na `pve` jako root (nie wklejaj kluczy na czacie):
+
+   ```bash
+   pct enter 101
+   read -rs K   # wklej API key, Enter
+   read -rs S   # wklej Shared secret, Enter
+   printf 'ND_LASTFM_APIKEY=%s\nND_LASTFM_SECRET=%s\n' "$K" "$S" >> /opt/navidrome/.env
+   unset K S; exit
+   ```
+
+3. Agent: `cd /opt/navidrome && docker compose up -d navidrome`.
+4. Ty: w Navidrome ikona użytkownika → Personalizacja → włącz „Scrobbluj do Last.fm” → na stronie Last.fm „Yes, allow access”.
+
 ## Wdrożenie (CT 101, `ssh docker`)
 
 ```bash
