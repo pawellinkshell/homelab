@@ -4,12 +4,16 @@ Steps (beet enrich [--apply] [step ...], default: all in this order):
   aside      ringtones (< 45 s) -> /dzwonki, lower-quality copies of the same track -> /odlozone,
              then remove them from the library. Files are moved, never deleted.
   acoustid   fingerprint tracks without a MusicBrainz/Deezer match and look them up in AcoustID.
-             A recording is taken when the track has no artist (score >= 0.9), or when both the
-             artist and the title agree with the tags (score >= 0.8).
+             A recording is taken when both the artist and the title agree with the tags (score >= 0.8),
+             or, for a track without artist, when the title agrees or has no words (score >= 0.9).
   meta       year and genres: MusicBrainz (recording, its artist), else Deezer (track search, then
              the artist's albums), else the artist's other tracks; old folders (Disco Polo, Polskie).
              Genres are mapped to a short list (GENRES). Polish tracks get language = pol.
-  comps      singles without an album -> one "Składanka ..." per track (Various Artists), stored in
+  years      first release year of singles: the MusicBrainz recording, or a recording search (artist and the full title,
+             remix included, must agree). Deezer gives the album date, often a later compilation
+             (ABBA 1999 instead of 1980), so the earlier year wins.
+  comps      singles without an album -> one "Składanka ..." per track (Various Artists, see
+             compilation() for the order), stored in
              /music/Składanki/<name>/ with a generated cover.jpg (mosaic of track covers + name).
   playlists  Navidrome smart playlists (.nsp) for decades and genres in /music/Playlists.
 
@@ -73,6 +77,7 @@ PL_WORDS = {
 # Old folders (playlists from folder-playlists.py) that tell the genre or the language.
 FOLDER_GENRE = {"disco polo": "Disco Polo"}
 FOLDER_POLISH = {"polskie", "disco polo", "dzem"}
+MBID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 CLUB = re.compile(r"\b(remix|rmx|mix|edit|bootleg|mash ?up|rework|club|extended|vip)\b", re.I)
 
 
@@ -133,11 +138,25 @@ def acoustid_pick(artist, title, results):
                 continue
             name = credit(rec["artists"])
             if not artist:
-                if score >= 0.9:
+                # No artist: the title must agree too, unless it has no words ("6b418dd4…", "19").
+                wordless = not re.search(r"[^\W\d_]{3,}", re.sub(r"\b[0-9a-f]{12,}\b", "", title or "", flags=re.I))
+                if score >= 0.9 and (wordless or similar_title(title, rec["title"])):
                     return rec, score
             elif same_artist(artist, name) and similar_title(title, rec["title"]):
                 return rec, score
     return None
+
+
+def full_key(title):
+    """Title key without "feat." but with the remix part: a 2015 remix is not the 1976 song."""
+    return ln.key(ln.FEAT.sub("", re.sub(r"\s*[\(\[](?:feat|ft)\.?[^\)\]]*[\)\]]", "", title or "")))
+
+
+def first_year(artist, title, recordings):
+    """Earliest first-release year of search results that agree with artist and full title."""
+    years = [year_of(r.get("first-release-date")) for r in recordings
+             if same_artist(artist, credit(r.get("artist-credit") or [])) and full_key(r.get("title")) == full_key(title)]
+    return min((y for y in years if y), default=0)
 
 
 def year_of(date):
@@ -145,12 +164,20 @@ def year_of(date):
     return int(m.group(1)) if m else 0
 
 
-def compilation(genres, year, is_polish, title):
+def compilation(genres, year, is_polish, title, artist=""):
     """Name of the one compilation a single goes to."""
     g = set(genres)
+    club = bool(g & {"House", "Electronic"} or CLUB.search(title or ""))
     if "Disco Polo" in g:
         return "Składanka Disco Polo"
-    if is_polish:
+    # Polish by artist or old folder only (not by the words) and a club remix: a club track.
+    if is_polish and not (club and not polish(artist, title)):
+        if g & {"Rock", "Metal"}:
+            return "Składanka Polski Rock"
+        if "Hip-Hop" in g:
+            return "Składanka Polski Hip-Hop"
+        if not g or g <= {"Dance", "Pop", "Electronic"} and "Dance" in g:
+            return "Składanka Disco Polo"  # Polish dance music without a better genre
         return "Składanka Polska"
     if year and year < 1980:
         return "Składanka Klasyki"
@@ -166,7 +193,11 @@ def compilation(genres, year, is_polish, title):
         return "Składanka Rock"
     if "Soundtrack" in g:
         return "Składanka Filmowa"
-    if g & {"House", "Electronic"} or CLUB.search(title or ""):
+    if "House" in g:
+        return "Składanka House"
+    if "Electronic" in g:
+        return "Składanka Elektroniczna"
+    if club:
         return "Składanka Klubowa"
     if "Dance" in g:
         return "Składanka Taneczna"
@@ -222,8 +253,9 @@ def nsp_rules(decades, genres, minimum=10):
                 "all": [{"inTheRange": {"year": [d, d + 9]}}],
                 "sort": "random", "limit": 2000,
             }
+    known = {name for name, _ in GENRES}
     for g, n in sorted(genres.items()):
-        if n >= minimum:
+        if n >= minimum and g in known:
             out[f"Gatunek - {g.replace('/', '-')}.nsp"] = {
                 "name": f"Gatunek: {g}",
                 "comment": "Inteligentna playlista (HOM-115): gatunek.",
@@ -416,8 +448,13 @@ def step_meta(lib, apply, lib_dir="/music"):
             continue
         year, raw, country = 0, [], ""
         try:
-            if it.mb_trackid:
+            # Other sources (Deezer) keep their own id in mb_trackid; MusicBrainz only for MBIDs.
+            if MBID.match(it.mb_trackid or ""):
                 year, raw, country = mb_meta(it, mb_cache)
+            elif it.get("data_source") == "Deezer" and str(it.mb_trackid).isdigit():
+                album = dz(f"track/{it.mb_trackid}").get("album") or {}
+                if album.get("id"):
+                    year, raw = dz_album(album["id"], dz_cache)
             if (not year or not raw) and it.artist and it.title:
                 y2, r2 = dz_meta(it, dz_cache)
                 year, raw = year or y2, raw or r2
@@ -467,6 +504,34 @@ def step_meta(lib, apply, lib_dir="/music"):
     print(f"meta: checked={len(plan)} changed={changed} apply={apply}", file=sys.stderr)
 
 
+def step_years(lib, apply):
+    # Album tracks keep the album's year; singles get the year the recording first came out.
+    todo = [i for i in lib.items() if i.album_id is None and i.artist and i.title and not i.get("year_checked")]
+    changed = 0
+    for it in todo:
+        t = ln.FEAT.sub("", it.title).replace('"', "")
+        a = ln.SEP.split(it.artist)[0].replace('"', "")
+        try:
+            if MBID.match(it.mb_trackid or ""):
+                y = year_of(mb(f"recording/{it.mb_trackid}").get("first-release-date"))
+            else:
+                recs = mb("recording", query=f'recording:"{t}" AND artist:"{a}"', limit=15).get("recordings", [])
+                y = first_year(it.artist, it.title, recs)
+        except Exception as e:  # network: try again next run
+            print(f"ERR years {it.id} {it.artist} - {it.title}: {e}", file=sys.stderr)
+            continue
+        if y and (not it.year or y < it.year):
+            changed += 1
+            print(f"{it.id}\t{it.artist} - {it.title}\tyear {it.year} -> {y}")
+            if apply:
+                it.year = y
+                it.try_write()
+        if apply:
+            it["year_checked"] = int(time.time())
+            it.store()
+    print(f"years: checked={len(todo)} changed={changed} apply={apply}", file=sys.stderr)
+
+
 def wants_compilation(it):
     """Singles without a real album: no album, or the album is the title (single release)."""
     if it.album_id is not None:
@@ -511,7 +576,7 @@ def step_comps(lib, apply):
     members = collections.defaultdict(list)
     for it in lib.items():
         if wants_compilation(it):
-            name = compilation(list(it.genres or []), it.year, it.language == "pol", it.title)
+            name = compilation(list(it.genres or []), it.year, it.language == "pol", it.title, it.artist)
             members[name].append(it)
     changed = 0
     for name, its in sorted(members.items()):
@@ -521,6 +586,9 @@ def step_comps(lib, apply):
             new = {"album": name, "albumartist": VARIOUS, "comp": True, "albumtype": "compilation",
                    "albumtypes": ["compilation"], "track": n, "tracktotal": len(its), "disc": 1,
                    "disctotal": 1, "skladanka": name}
+            genres = list(it.genres or [])
+            if name == "Składanka Disco Polo" and "Disco Polo" not in genres:
+                new["genres"] = (["Disco Polo"] + genres)[:3]  # Polish dance music, see compilation()
             new = {k: v for k, v in new.items() if it.get(k) != v}
             if not new:
                 continue
@@ -563,7 +631,7 @@ def step_playlists(lib, apply, lib_dir="/music"):
                 json.dump(rule, f, ensure_ascii=False, indent=2)
 
 
-STEPS = ["aside", "acoustid", "meta", "comps", "playlists"]
+STEPS = ["aside", "acoustid", "meta", "years", "comps", "playlists"]
 
 
 def run(lib, opts, args):

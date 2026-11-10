@@ -5,7 +5,7 @@
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/beets` |
-| Obraz | `homelab/beets:local`, budowany z [`Dockerfile`](Dockerfile): `lscr.io/linuxserver/beets` + czcionka DejaVu (okładki składanek) + 7-Zip (archiwa) |
+| Obraz | `homelab/beets:local`, budowany z [`Dockerfile`](Dockerfile): `lscr.io/linuxserver/beets` + czcionka DejaVu (okładki składanek) + bsdtar (archiwa RAR/ZIP/7z) |
 | Biblioteka muzyki | `/mnt/crucial/media/muzyka` → `/music` |
 | Folder do importu | `/mnt/crucial/media/muzyka-do-importu` → `/inbox` (`albumy/`, `single/`) |
 | Dzwonki | `/mnt/crucial/media/dzwonki` → `/dzwonki` (utwory krótsze niż 45 s, paczki dzwonków z archiwów); poza Navidrome, w backupie mediów |
@@ -17,7 +17,7 @@
 
 1. W [FileBrowser Quantum](../filebrowser/README.md) wejdź do `muzyka-do-importu`.
 2. Cały album wrzuć jako folder do `albumy/` (jeden folder = jeden album). Pojedyncze utwory i paczki wrzuć do `single/`.
-3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`.
+3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`. Uszkodzone albo niepełne (np. pierwsza część wieloczęściowego RAR) idzie do `odlozone/archiwa-uszkodzone/` i nic z niego nie trafia do biblioteki.
 4. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`) zostają w folderze do importu: usuń je ręcznie.
 
 Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.
@@ -83,6 +83,15 @@ docker exec beets beet ls -f '$skladanka: $artist - $title' skladanka::.   # kto
 - Po: 1381 utworów (bez kopii z błędu RAR). Wykonawcy w kilku pisowniach: 0. Tag ARTISTS: 644 utwory. Drugie przejście Deezer: 78 nowych dopasowań, bez dopasowania zostało 810. Single z okładką: 581 z 1257 (było 264). Playlisty z folderów: 23.
 - Kopie z błędu RAR (27 plików) leżą w `/mnt/crucial/cache/hom104-kopie-rar`. Nic nie zostało usunięte.
 
+## Składanki i uzupełnianie (2026-11-10, HOM-115)
+
+- Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom115`.
+- 184 dzwonki → `/mnt/crucial/media/dzwonki`, 9 gorszych kopii → `odlozone/`. Archiwa: album Wolfgang Gartner zaimportowany (okładka z Deezer), 2 paczki dzwonków rozpakowane do `dzwonki/`, niepełny „Clubbers Hit Mix vol.10” w `odlozone/archiwa-uszkodzone/`. Pozostałe pliki z folderu importu (obrazki, `.url`, `.ini`): `odlozone/inbox-pozostale/`.
+- AcoustID rozpoznał 101 utworów, które nie miały dopasowania. Dwa błędne rozpoznania utworów bez wykonawcy (mash-up rozpoznany po samplu) cofnięte; od tego czasu taki utwór musi mieć też zgodny tytuł.
+- Rok ma 893 z 1199 utworów, gatunek 1033, `language=pol` 262. 15 utworów nadal bez wykonawcy (nazwa pliku go nie podaje, AcoustID nie zna nagrania).
+- 785 singli w 17 składankach: Klubowa 213, Elektroniczna 148, House 141, Disco Polo 65, Różności 65, Rock 27, Polska 22, Polski Rock 22, Hip-Hop 20, Taneczna 16, Pop 10, Latino 8, Polski Hip-Hop 8, lat 90 8, Filmowa 5, lat 80 4, Klasyki 2. W Navidrome nie ma już „[Unknown Album]”.
+- Plik WAV z rozszerzeniem `.mp3` (Navidrome nie widział jego tagów) dostał rozszerzenie `.wav`.
+
 ## Wdrożenie (CT 101)
 
 Raz, jako root (z `pve`): `pct exec 101 -- install -d -o claude -g claude /opt/beets`.
@@ -103,4 +112,4 @@ Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py` lub `enrich.py` działa po `
 
 - Kopia: `/opt/beets` (konfiguracja, baza beets, log) w `vzdump` CT 101. Muzyka w nocnym backupie mediów na PBS (HOM-96).
 - Kopia sprzed HOM-115 (składanki, dzwonki, AcoustID): `/mnt/crucial/cache/muzyka-przed-hom115` (cała muzyka i `library.db`).
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka i 7-Zip z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka i bsdtar z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`.

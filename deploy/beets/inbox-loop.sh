@@ -10,8 +10,10 @@ AUDIO='-iname *.mp3 -o -iname *.flac -o -iname *.m4a -o -iname *.ogg -o -iname *
 has_audio() { [ -n "$(find "$1" -type f \( $AUDIO \) -print -quit 2>/dev/null)" ]; }
 ARCHIVES='-iname *.rar -o -iname *.zip -o -iname *.7z'
 has_archive() { [ -n "$(find /inbox -type f \( $ARCHIVES \) -print -quit 2>/dev/null)" ]; }
-# Archiwa (HOM-115, 7-Zip z Dockerfile): paczki dzwonków do /dzwonki, reszta jako album do
+# Archiwa (HOM-115, bsdtar z Dockerfile): paczki dzwonków do /dzwonki, reszta jako album do
 # /inbox/albumy/<nazwa archiwum>/. Rozpakowane archiwum trafia do /odlozone/archiwa (nic nie ginie).
+# Uszkodzone lub niepełne archiwum (część wieloczęściowego RAR) idzie w całości do
+# /odlozone/archiwa-uszkodzone, a to, co z niego wyszło, jest usuwane: urwane mp3 nie trafią do biblioteki.
 unpack() {
   find /inbox -type f \( $ARCHIVES \) | while IFS= read -r a; do
     name=$(basename "$a"); name=${name%.*}
@@ -19,11 +21,16 @@ unpack() {
       *dzwonk*) dest="/dzwonki/$name" ;;
       *) dest="/inbox/albumy/$name" ;;
     esac
-    if 7z x -y -bd -o"$dest" "$a" >/dev/null; then
+    tmp="$dest.rozpakowywanie"
+    rm -rf "$tmp" && mkdir -p "$tmp"
+    if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
+      mkdir -p "$dest" && cp -a "$tmp/." "$dest/" && rm -rf "$tmp"
       mkdir -p /odlozone/archiwa && mv "$a" /odlozone/archiwa/
       echo "$(date -Is) archiwum: $a -> $dest"
     else
-      echo "ERR archiwum: $a"
+      rm -rf "$tmp"
+      mkdir -p /odlozone/archiwa-uszkodzone && mv "$a" /odlozone/archiwa-uszkodzone/
+      echo "ERR archiwum uszkodzone, odłożone: $a"
     fi
   done
 }

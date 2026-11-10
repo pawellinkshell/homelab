@@ -11,7 +11,7 @@ Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-l
 | Dane | `/opt/navidrome/data` (baza, okładki), `ts-state` (Tailscale); oba w `vzdump` CT 101 |
 | Konto | `admin`, hasło startowe w `/opt/navidrome/admin-password` (600) |
 
-Nowe pliki Navidrome wykrywa sam (obserwowanie folderu), a dodatkowo skanuje co godzinę (`ND_SCANSCHEDULE=1h`). Po każdym skanie usuwa z bazy wpisy plików, których już nie ma (`ND_SCANNER_PURGEMISSING=always`), bo beets przenosi pliki z inboxu do biblioteki. Przeniesiony plik Navidrome rozpoznaje w tym samym skanie i zachowuje jego statystyki.
+Nowe pliki Navidrome wykrywa sam (obserwowanie folderu), a dodatkowo skanuje co godzinę (`ND_SCANSCHEDULE=1h`). Po każdym skanie usuwa z bazy wpisy plików, których już nie ma (`ND_SCANNER_PURGEMISSING=always`), bo beets przenosi pliki z inboxu do biblioteki. Przeniesiony plik Navidrome rozpoznaje w tym samym skanie i zachowuje jego statystyki. Album to identyfikator MusicBrainz albo wykonawca albumu + nazwa, bez daty wydania (`ND_PID_ALBUM`, [HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)): inaczej składanki beets z utworów z różnych lat rozpadały się na kilka albumów (pliki Ogg i FLAC zapisują rok jako datę wydania).
 
 ## Pierwsze logowanie (Ty)
 

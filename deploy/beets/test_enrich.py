@@ -85,8 +85,15 @@ class AcoustidPick(unittest.TestCase):
     def test_no_artist_needs_high_score(self):
         res = [{"score": 0.92, "recordings": [rec("Bez Cenzury", "Do Dupy")]}]
         self.assertEqual(en.acoustid_pick("", "19", res)[0]["title"], "Do Dupy")
+        self.assertEqual(en.acoustid_pick("", "6b418dd4002750ba4b269cc5", res)[0]["title"], "Do Dupy")
         res[0]["score"] = 0.85
         self.assertIsNone(en.acoustid_pick("", "19", res))
+
+    def test_no_artist_title_must_agree(self):
+        res = [{"score": 0.99, "recordings": [rec("Rheostatics", "Trans Jam")]}]
+        self.assertIsNone(en.acoustid_pick("", "s david bowie lets dance", res))
+        res = [{"score": 0.96, "recordings": [rec("Akcent", "Oj mamo mamo")]}]
+        self.assertEqual(en.acoustid_pick("", "oj mamo mamo akcent", res)[0]["title"], "Oj mamo mamo")
 
     def test_low_score_and_empty_recordings(self):
         self.assertIsNone(en.acoustid_pick("A", "B", [{"score": 0.5, "recordings": [rec("A", "B")]}]))
@@ -97,14 +104,21 @@ class Compilation(unittest.TestCase):
     def test_priority(self):
         c = en.compilation
         self.assertEqual(c(["Disco Polo", "Pop"], 2013, True, "x"), "Składanka Disco Polo")
-        self.assertEqual(c(["Pop"], 2013, True, "x"), "Składanka Polska")
+        self.assertEqual(c(["Dance"], 2014, True, "Ruda tańczy jak szalona", "Czadoman"), "Składanka Disco Polo")
+        self.assertEqual(c([], 1997, True, "Rybki", "Tarzan Boy"), "Składanka Disco Polo")
+        self.assertEqual(c(["Rock"], 1989, True, "Tylko ja i ty", "Dżem"), "Składanka Polski Rock")
+        self.assertEqual(c(["Hip-Hop"], 2005, True, "Świadomość", "WWO"), "Składanka Polski Hip-Hop")
+        self.assertEqual(c(["Pop"], 2000, True, "Zawsze z Tobą chciałbym być", "Ich Troje"), "Składanka Polska")
+        self.assertEqual(c(["Dance", "Electronic"], 2009, True, "Put Ur Hands Up (radio cut)", "Wet Fingers"),
+                         "Składanka Elektroniczna")
         self.assertEqual(c(["Dance"], 1995, False, "x"), "Składanka lat 90")
         self.assertEqual(c(["Pop"], 1984, False, "x"), "Składanka lat 80")
         self.assertEqual(c(["Pop"], 1972, False, "x"), "Składanka Klasyki")
         self.assertEqual(c(["Latin", "Pop"], 2010, False, "x"), "Składanka Latino")
         self.assertEqual(c(["Hip-Hop"], 2010, False, "x"), "Składanka Hip-Hop")
         self.assertEqual(c(["Pop"], 2010, False, "Song (Club Mix)"), "Składanka Klubowa")
-        self.assertEqual(c(["House"], 0, False, "x"), "Składanka Klubowa")
+        self.assertEqual(c(["House", "Dance"], 0, False, "x"), "Składanka House")
+        self.assertEqual(c(["Electronic"], 0, False, "x"), "Składanka Elektroniczna")
         self.assertEqual(c(["Dance"], 2011, False, "x"), "Składanka Taneczna")
         self.assertEqual(c(["Pop"], 2011, False, "x"), "Składanka Pop")
         self.assertEqual(c([], 0, False, "x"), "Składanka Różności")
@@ -139,10 +153,29 @@ class Copies(unittest.TestCase):
 
 class Playlists(unittest.TestCase):
     def test_rules(self):
-        out = en.nsp_rules({1990: 12, 2010: 300, 1980: 3}, {"House": 40, "Jazz": 2})
+        out = en.nsp_rules({1990: 12, 2010: 300, 1980: 3}, {"House": 40, "Jazz": 2, "Other": 50})
         self.assertEqual(sorted(out), ["Gatunek - House.nsp", "Lata 2010.nsp", "Lata 90.nsp"])
         self.assertEqual(out["Lata 90.nsp"]["all"], [{"inTheRange": {"year": [1990, 1999]}}])
         self.assertEqual(out["Gatunek - House.nsp"]["all"], [{"is": {"genre": "House"}}])
+
+
+class FirstYear(unittest.TestCase):
+    def rec(self, artist, title, date):
+        return {"title": title, "first-release-date": date, "artist-credit": [{"name": artist}]}
+
+    def test_earliest_agreeing_recording(self):
+        recs = [self.rec("ABBA", "The Winner Takes It All", "1999-01-01"),
+                self.rec("ABBA", "The Winner Takes It All", "1980-07-21"),
+                self.rec("Other", "The Winner Takes It All", "1970")]
+        self.assertEqual(en.first_year("ABBA", "The Winner Takes It All", recs), 1980)
+
+    def test_remix_must_match(self):
+        recs = [self.rec("Boney M.", "Daddy Cool", "1976")]
+        self.assertEqual(en.first_year("Boney M.", "Daddy Cool 2015 (Jepetto Retro Disco Club Mix)", recs), 0)
+
+    def test_feat_ignored(self):
+        recs = [self.rec("Remady", "Do It on My Own", "2013")]
+        self.assertEqual(en.first_year("Remady", "Do It on My Own feat. Craig David", recs), 2013)
 
 
 class Misc(unittest.TestCase):
