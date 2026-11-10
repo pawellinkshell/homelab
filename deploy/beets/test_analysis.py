@@ -26,8 +26,8 @@ class Item(dict):
 
 class Moods(unittest.TestCase):
     def test_thresholds(self):
-        probs = {"mood_party": 0.9, "mood_happy": 0.59, "mood_relaxed": 0.1, "mood_sad": None,
-                 "mood_aggressive": 0.6, "danceability": 0.85, "voice": 0.9}
+        probs = {"mood_party": 0.995, "mood_happy": 0.69, "mood_relaxed": 0.1, "mood_sad": None,
+                 "mood_aggressive": 0.6, "danceability": 0.9995, "voice": 0.9}
         self.assertEqual(an.mood_words(probs), ["Impreza", "Agresywne", "Taneczne"])
 
     def test_instrumental(self):
@@ -61,7 +61,7 @@ class Styles(unittest.TestCase):
 
 class Derive(unittest.TestCase):
     def item(self, **kw):
-        d = {"mood_party": 0.8, "danceability": 0.9, "voice": 0.9,
+        d = {"mood_party": 0.995, "danceability": 0.9995, "voice": 0.9,
              "styles_raw": "Electronic---Electro House=0.410; Electronic---House=0.250", "genres": ["House"]}
         d.update(kw)
         return Item(d)

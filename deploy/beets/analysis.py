@@ -37,12 +37,15 @@ from beets.util import displayable_path
 
 SERVICE = os.environ.get("ESSENTIA_URL", "http://essentia:8000")
 MOODS = [  # (probability field, threshold, mood word)
-    ("mood_party", 0.6, "Impreza"),
-    ("mood_happy", 0.6, "Wesołe"),
+    # Calibrated on the whole collection (2026-11-11, 1198 tracks). It is mostly club music, so party and
+    # danceability are near 1 for most tracks: at 0.6/0.8 "Impreza" and "Taneczne" had 82% of the collection.
+    # These thresholds keep each word to roughly 10-20% of it.
+    ("mood_party", 0.99, "Impreza"),
+    ("mood_happy", 0.7, "Wesołe"),
     ("mood_relaxed", 0.6, "Spokojne"),
-    ("mood_sad", 0.6, "Smutne"),
+    ("mood_sad", 0.35, "Smutne"),
     ("mood_aggressive", 0.6, "Agresywne"),
-    ("danceability", 0.8, "Taneczne"),
+    ("danceability", 0.999, "Taneczne"),
 ]
 INSTRUMENTAL = 0.2  # voice probability below this -> "Instrumentalne"
 STYLE_MIN, STYLE_TOP, STYLE_MAX = 0.2, 0.1, 3  # style probability; the best one counts from STYLE_TOP
