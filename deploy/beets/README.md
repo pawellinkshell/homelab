@@ -1,13 +1,15 @@
 # beets: porządek w muzyce
 
-[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
+[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
 
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/beets` |
-| Obraz | `lscr.io/linuxserver/beets` (wersja w [`docker-compose.yml`](docker-compose.yml)) |
+| Obraz | `homelab/beets:local`, budowany z [`Dockerfile`](Dockerfile): `lscr.io/linuxserver/beets` + czcionka DejaVu (okładki składanek) + bsdtar (archiwa RAR/ZIP/7z) |
 | Biblioteka muzyki | `/mnt/crucial/media/muzyka` → `/music` |
 | Folder do importu | `/mnt/crucial/media/muzyka-do-importu` → `/inbox` (`albumy/`, `single/`) |
+| Dzwonki | `/mnt/crucial/media/dzwonki` → `/dzwonki` (utwory krótsze niż 45 s, paczki dzwonków z archiwów); poza Navidrome, w backupie mediów |
+| Odłożone | `/mnt/crucial/cache/muzyka-odlozone` → `/odlozone`: gorsze kopie tych samych utworów i rozpakowane archiwa (`archiwa/`); nic nie jest kasowane |
 | Konfiguracja i baza beets | `/opt/beets/config/config.yaml` (z repo: [`config/config.yaml`](config/config.yaml)), `/opt/beets/config/library.db`, log `/opt/beets/config/import.log` |
 | Użytkownik w kontenerze | `1000:1000`, właściciel `/mnt/crucial/media` |
 
@@ -15,7 +17,8 @@
 
 1. W [FileBrowser Quantum](../filebrowser/README.md) wejdź do `muzyka-do-importu`.
 2. Cały album wrzuć jako folder do `albumy/` (jeden folder = jeden album). Pojedyncze utwory i paczki wrzuć do `single/`.
-3. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`, `.rar`) zostają w folderze do importu: usuń je ręcznie.
+3. Archiwa (`.rar`, `.zip`, `.7z`) beets rozpakowuje sam: album do `albumy/<nazwa archiwum>/`, paczkę z „dzwonki” w nazwie do `dzwonki/`. Archiwum trafia potem do `odlozone/archiwa/`. Uszkodzone albo niepełne (np. pierwsza część wieloczęściowego RAR) idzie do `odlozone/archiwa-uszkodzone/` i nic z niego nie trafia do biblioteki.
+4. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`) zostają w folderze do importu: usuń je ręcznie.
 
 Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.
 
@@ -26,13 +29,20 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 1. [`preclean.py`](preclean.py) czyści tagi: dopiski serwisów z mp3 (`www.4clubbers.pl`, `[by_turok]`, `(Official Video)`), zakodowane spacje (`%20`), polskie krzaki (`bêdê` → `będę`), krzaki z UTF-8 (`MejaÅ¡i` → `Mejaši`), dopiski z wideo (`(Oficjalny teledysk)`, `[Full HD]`, `.avi`), zastępcze nazwy („Nieznany album”, „Unknown”). Brakującego wykonawcę i tytuł bierze z nazwy pliku `Wykonawca - Tytuł` (także `WYKONAWCA-TYTUŁ`, `#01.`, `( 0)`). Cyfrę-ocenę przyklejoną do nazwy (`2Akcent - Gwiazda`) usuwa tylko w folderze, gdzie ma ją co najmniej 5 plików i 20% wszystkich, więc `3OH!3` zostaje.
 2. beets szuka utworu w [MusicBrainz](https://musicbrainz.org), również po odcisku dźwięku (AcoustID). Stosuje tylko pewne dopasowanie. Bez dopasowania plik trafia do biblioteki z oczyszczonymi tagami.
 3. Wtyczki: `ftintitle` (gość „feat.” z wykonawcy do tytułu, żeby utwory łączyły się pod jednym wykonawcą), `zero` i `scrub` (stare komentarze i śmieciowe tagi), `fetchart` i `embedart` (okładki albumów), `lyrics` (teksty z [LRCLIB](https://lrclib.net), także zsynchronizowane).
-4. Pliki trafiają do `muzyka/Wykonawca/Album/NN Tytuł` (single: `Wykonawca/Single/Tytuł`).
+4. Pliki trafiają do `muzyka/Wykonawca/Album/NN Tytuł` (single: `Wykonawca/Single/Tytuł`, single w składance: `Składanki/<składanka>/Wykonawca - Tytuł`).
 5. Wtyczka [`libnorm`](libnorm.py) (`beet libnorm`) porządkuje całą bibliotekę, nie tylko nowe pliki:
    - `case`: jedna pisownia wykonawcy. `boney m`, `BOYS`, `Tiesto` dostają pisownię z MusicBrainz albo najczęstszą z wielką literą (`Boney M.`, `Boys`, `Tiësto`). Inaczej Navidrome pokazuje dwóch wykonawców.
    - `artists`: wspólne utwory bez dopasowania (`Avicii & Aloe Blacc`) dostają tag ARTISTS z każdym wykonawcą osobno. Navidrome pokazuje wtedy utwór na stronie każdego z nich. Dzieli tylko, gdy co najmniej jeden wykonawca ma też własne utwory, więc `Simon & Garfunkel` czy `Earth, Wind & Fire` zostają w całości.
    - `covers`: okładka singla z [Deezer](https://www.deezer.com) (wyszukiwarka, bez klucza API). Tylko gdy zgadza się wykonawca i tytuł bez dopisków `(...)` i `feat.`. Każdy utwór sprawdza raz (pole `cover_checked`).
    - `singles` i `report` uruchamia się ręcznie, patrz niżej.
-6. Pliki RAR/ZIP z rozszerzeniem `.mp3` (`Dzwonki.rar.mp3`) `preclean.py` przemianowuje na `.rar` (gdy nazwa jest zajęta: `Dzwonki (2).rar`). beets czytał z nich pierwszy utwór archiwum, nie umiał przenieść pliku i przy każdym przebiegu dodawał kolejną kopię.
+6. Pliki RAR/ZIP z rozszerzeniem `.mp3` (`Dzwonki.rar.mp3`) `preclean.py` przemianowuje na `.rar` (gdy nazwa jest zajęta: `Dzwonki (2).rar`). beets czytał z nich pierwszy utwór archiwum, nie umiał przenieść pliku i przy każdym przebiegu dodawał kolejną kopię. Potem pętla rozpakowuje archiwa (punkt 3 wyżej).
+7. Wtyczka [`enrich`](enrich.py) (`beet enrich`, HOM-115), też na całej bibliotece. Każdy krok sieciowy sprawdza utwór raz (pola `acoustid_checked`, `meta_checked`), więc co godzinę pyta tylko o nową muzykę:
+   - `aside`: single krótsze niż 45 s idą do `dzwonki/`. Z kopii tego samego utworu (ten sam wykonawca i tytuł, długość ±5 s) zostaje najlepsza (bezstratny format, potem bitrate). Reszta idzie do `odlozone/`. Pliki są przenoszone, nie kasowane, i znikają z bazy beets.
+   - `acoustid`: utwory bez dopasowania dostają odcisk dźwięku ([AcoustID](https://acoustid.org)). Nagranie jest brane, gdy wykonawca i tytuł zgadzają się z tagami (pewność ≥ 0,8). Utwór bez wykonawcy wymaga pewności ≥ 0,9. Inaczej mash-up rozpoznany po samplu dostałby obcego wykonawcę.
+   - `meta`: rok i gatunek. Najpierw z MusicBrainz (nagranie i gatunki wykonawcy, kraj wykonawcy), potem z Deezer (utwór, potem albumy wykonawcy), potem z innych utworów tego wykonawcy. Gatunki są sprowadzone do krótkiej listy (`GENRES` w `enrich.py`: Disco Polo, House, Electronic, Dance, Hip-Hop, Pop, Rock…). Dawne foldery `Disco Polo`, `Polskie`, `dzem` też się liczą. Polskie utwory (polskie litery, polskie słowa, wykonawca z Polski) dostają `language=pol`.
+   - `years`: rok pierwszego wydania singla: nagranie w MusicBrainz albo wyszukiwanie po wykonawcy i pełnym tytule (remiks musi się zgadzać). Deezer podaje datę albumu, często późniejszej kompilacji (ABBA 1999 zamiast 1980), więc wcześniejszy rok wygrywa.
+   - `comps`: single bez albumu trafiają do jednej składanki, w tej kolejności: Disco Polo (także polska muzyka taneczna), Polski Rock, Polski Hip-Hop, Polska, Klasyki (przed 1980), lat 80, lat 90, Latino, Hip-Hop, Rock, Filmowa, House, Elektroniczna, Klubowa (remiks w tytule), Taneczna, R&B, Pop, Różności. Album Artist to „Various Artists”, każda składanka ma folder `Składanki/<nazwa>/` i okładkę `cover.jpg` (mozaika okładek z napisem). Utwór zachowuje numer w składance, nowe single dostają kolejne numery, więc nowy plik nie przepisuje całej składanki. Nową okładkę wygeneruje usunięcie `cover.jpg`.
+   - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`) dla dekad („Lata 90”, „Lata 2010”) i gatunków (co najmniej 10 utworów). Utwór może być w wielu, np. polski pop z lat 90.
 
 ### Playlisty z dawnych folderów
 
@@ -57,6 +67,8 @@ docker exec beets beet stats
 docker exec beets beet libnorm report                          # duplikaty, bez wykonawcy, dzwonki (nic nie zmienia)
 docker exec beets beet libnorm case artists                    # plan zmian; --apply zapisuje
 docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$' 'artist::.'   # drugie przejście (Deezer)
+docker exec beets beet enrich comps                            # plan składanek; --apply zapisuje; kroki: aside acoustid meta years comps playlists
+docker exec beets beet ls -f '$skladanka: $artist - $title' skladanka::.   # kto jest w której składance
 ```
 
 ## Pierwszy import (2026-11-09)
@@ -72,6 +84,15 @@ docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source:
 - Po: 1381 utworów (bez kopii z błędu RAR). Wykonawcy w kilku pisowniach: 0. Tag ARTISTS: 644 utwory. Drugie przejście Deezer: 78 nowych dopasowań, bez dopasowania zostało 810. Single z okładką: 581 z 1257 (było 264). Playlisty z folderów: 23.
 - Kopie z błędu RAR (27 plików) leżą w `/mnt/crucial/cache/hom104-kopie-rar`. Nic nie zostało usunięte.
 
+## Składanki i uzupełnianie (2026-11-10, HOM-115)
+
+- Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom115`.
+- 184 dzwonki → `/mnt/crucial/media/dzwonki`, 9 gorszych kopii → `odlozone/`. Archiwa: album Wolfgang Gartner zaimportowany (okładka z Deezer), 2 paczki dzwonków rozpakowane do `dzwonki/`, niepełny „Clubbers Hit Mix vol.10” w `odlozone/archiwa-uszkodzone/`. Pozostałe pliki z folderu importu (obrazki, `.url`, `.ini`): `odlozone/inbox-pozostale/`.
+- AcoustID rozpoznał 101 utworów, które nie miały dopasowania. Dwa błędne rozpoznania utworów bez wykonawcy (mash-up rozpoznany po samplu) cofnięte; od tego czasu taki utwór musi mieć też zgodny tytuł.
+- Rok ma 893 z 1199 utworów, gatunek 1033, `language=pol` 262. 15 utworów nadal bez wykonawcy (nazwa pliku go nie podaje, AcoustID nie zna nagrania).
+- 785 singli w 17 składankach: Klubowa 213, Elektroniczna 148, House 141, Disco Polo 65, Różności 65, Rock 27, Polska 22, Polski Rock 22, Hip-Hop 20, Taneczna 16, Pop 10, Latino 8, Polski Hip-Hop 8, lat 90 8, Filmowa 5, lat 80 4, Klasyki 2. W Navidrome nie ma już „[Unknown Album]”.
+- Plik WAV z rozszerzeniem `.mp3` (Navidrome nie widział jego tagów) dostał rozszerzenie `.wav`.
+
 ## Wdrożenie (CT 101)
 
 Raz, jako root (z `pve`): `pct exec 101 -- install -d -o claude -g claude /opt/beets`.
@@ -80,15 +101,16 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py} .   # albo z klonu repo
-mkdir -p config /mnt/crucial/media/muzyka-do-importu
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py} .   # albo z klonu repo
+mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
-docker compose up -d
+docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py` lub `libnorm.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py` lub `enrich.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/beets` (konfiguracja, baza beets, log) w `vzdump` CT 101. Muzyka w nocnym backupie mediów na PBS (HOM-96).
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101 (etykieta `wud.tag.include` dla tagów `X.Y.Z-lsNNN`). Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Kopia sprzed HOM-115 (składanki, dzwonki, AcoustID): `/mnt/crucial/cache/muzyka-przed-hom115` (cała muzyka i `library.db`).
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka i bsdtar z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`.

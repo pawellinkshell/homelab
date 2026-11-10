@@ -133,7 +133,7 @@ Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). N
 2. **Zabezpieczenie** (CT 101 nie ma migawek):
     - `cp /opt/<stos>/docker-compose.yml /opt/<stos>/docker-compose.yml.bak-pr<pr>`;
     - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
-3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`) ma obraz budowany lokalnie: skopiować też `Dockerfile` i `requirements.txt`, potem `docker compose build --pull && docker compose up -d`.
+3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`) i beets (`/opt/beets`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy także `requirements.txt`), potem `docker compose build --pull && docker compose up -d`.
 4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
 5. **Gdy coś nie działa** — przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
 6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).

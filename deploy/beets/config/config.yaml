@@ -29,6 +29,8 @@ match:
     original_year: yes
 
 paths:
+  # Składanki (enrich.py comps, HOM-115): jeden folder na składankę, okładka cover.jpg w folderze.
+  "skladanka::.": Składanki/$skladanka/$artist - $title
   default: $albumartist/$album%aunique{}/%if{$multidisc,$disc-}$track $title
   singleton: $artist/Single/$title
   comp: Various Artists/$album%aunique{}/%if{$multidisc,$disc-}$track $title
@@ -51,6 +53,7 @@ plugins:
   - info
   - playlist
   - libnorm
+  - enrich
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]

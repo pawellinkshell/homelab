@@ -26,6 +26,9 @@ services:
     environment:
       - ND_SCANSCHEDULE=1h
       - ND_SCANNER_PURGEMISSING=always  # beets przenosi pliki z inboxu; bez tego zostają wpisy „missing” (HOM-104)
+      # Album = MusicBrainz ID albo wykonawca albumu + nazwa, bez daty wydania (HOM-115): składanka z utworów
+      # z różnych lat (Ogg/FLAC zapisują rok jako DATE) rozpadała się na kilka albumów.
+      - "ND_PID_ALBUM=musicbrainz_albumid|albumartistid,album,albumversion"
       - ND_LOGLEVEL=info
       - ND_ENABLEINSIGHTSCOLLECTOR=false
       - ND_DEFAULTLANGUAGE=pl
