@@ -11,6 +11,7 @@ Steps (beet analysis [--apply] [step ...], default: all in this order):
              list in enrich.py, genre_guess = True, genre_source = essentia).
   playlists  Navidrome smart playlists (.nsp in /music/Playlists): tempo, mood, with lyrics, recently added,
              not played for long. A playlist needs at least 10 tracks; Navidrome evaluates the rules itself.
+  cutoff     (only on request) measure the encoder low-pass of every lossy track again (essentia /cutoff).
   report     (only on request, read-only) quality list in Markdown: lossy files under 128 kbps, MP3 files of
              192 kbps or more whose sound stops below 17 kHz (`cutoff` from essentia: made from a 128 kbps
              file), tracks without artist.
@@ -183,8 +184,8 @@ def quality(items):
 
 # ---------------------------------------------------------------- steps
 
-def ask(path, length):
-    url = f"{SERVICE}/analyze?" + urllib.parse.urlencode({"path": path, "length": f"{length:.0f}"})
+def ask(path, length, endpoint="analyze"):
+    url = f"{SERVICE}/{endpoint}?" + urllib.parse.urlencode({"path": path, "length": f"{length:.0f}"})
     try:
         with urllib.request.urlopen(url, timeout=900) as r:
             return json.load(r)
@@ -245,6 +246,19 @@ def step_playlists(lib, apply, lib_dir="/music"):
                 json.dump(rule, f, ensure_ascii=False, indent=2)
 
 
+def step_cutoff(lib, apply):
+    """Measure the encoder low-pass again for every lossy track (after a change to find_cutoff())."""
+    todo = [i for i in lib.items() if (i.get("format") or "") not in ("FLAC", "ALAC", "WAVE", "AIFF")]
+    for n, it in enumerate(todo, 1):
+        res = ask(displayable_path(it.path), it.length or 0, "cutoff")
+        if "error" not in res and apply and it.get("cutoff") != res["cutoff"]:
+            it["cutoff"] = res["cutoff"]
+            it.store()
+        if n % 200 == 0:
+            print(f"# cutoff {n}/{len(todo)}", file=sys.stderr)
+    print(f"cutoff: checked={len(todo)} apply={apply}", file=sys.stderr)
+
+
 def step_report(lib, apply):
     """Quality report (Markdown, read-only): what to replace with a better copy or identify by hand."""
     for problem, items in quality(list(lib.items())).items():
@@ -257,7 +271,7 @@ def step_report(lib, apply):
 
 
 STEPS = ["essentia", "playlists"]
-EXTRA_STEPS = ["report"]  # only on request
+EXTRA_STEPS = ["cutoff", "report"]  # only on request
 
 
 class Analysis(BeetsPlugin):

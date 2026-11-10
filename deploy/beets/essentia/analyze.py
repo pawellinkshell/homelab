@@ -4,8 +4,9 @@ GET /analyze?path=/music/...&length=<seconds>  ->  JSON
   {"styles": [["Electronic---House", 0.61], ...],   top 5 Discogs styles (sigmoid, 0..1)
    "mood": {"party": .., "happy": .., "sad": .., "relaxed": .., "aggressive": ..},
    "danceability": .., "voice": ..,                   probabilities 0..1
-   "cutoff": <Hz>,                                    highest frequency with real content, see cutoff()
+   "cutoff": <Hz>,                                    encoder low-pass, 0 = none (see find_cutoff())
    "seconds": <analysed audio>, "took": <processing time>}
+GET /cutoff?path=...&length=...  ->  {"cutoff": <Hz>}  (only the low-pass check)
 GET /health  ->  {"ok": true}
 
 Only the middle WINDOW seconds are analysed (hour-long DJ sets stay cheap). Audio is decoded by ffmpeg to 16 kHz
@@ -57,10 +58,10 @@ def load(path, length):
 
 
 def cutoff(path, length, seconds=30, rate=44100):
-    """Highest frequency (Hz) whose level is 20 dB above the spectrum's floor, from 30 s in the middle.
+    """Frequency (Hz) of the encoder's low-pass, from 30 s in the middle; 0 when there is none.
 
     MP3 encoders cut everything above a bitrate-dependent frequency (about 16 kHz at 128 kbps, 19-20 kHz at
-    192-320 kbps). A 320 kbps file that stops at 16 kHz was made from a 128 kbps one.
+    192-320 kbps). A 320 kbps file that stops at 16 kHz was made from a 128 kbps one. See find_cutoff().
     """
     start = max(0.0, length / 2 - seconds / 2)
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start:.1f}", "-t", str(seconds), "-i", path,
@@ -74,9 +75,18 @@ def cutoff(path, length, seconds=30, rate=44100):
     db = 10 * np.log10(spec.mean(axis=0) + 1e-20)
     band = int(200 * n / rate)  # about 200 Hz per band
     bands = db[: len(db) // band * band].reshape(-1, band).mean(axis=1)
-    floor = np.percentile(bands, 5)
-    above = np.nonzero(bands > floor + 20)[0]
-    return int((above[-1] + 1) * band * rate / n) if len(above) else 0
+    return find_cutoff(bands, band * rate / n)
+
+
+def find_cutoff(bands, band_hz, drop=25.0, width=3, lowest=10000):
+    """The highest band edge above `lowest` Hz where the level falls by `drop` dB: the mean of `width` bands
+    below the edge minus the mean of `width` bands above it. An encoder's low-pass is a cliff; music that
+    simply has little treble rolls off gradually and gives 0 (no low-pass found, nothing suspicious)."""
+    start = int(lowest / band_hz)
+    for i in range(len(bands) - width, max(start, width) - 1, -1):
+        if np.mean(bands[i - width:i]) - np.mean(bands[i:i + width]) >= drop:
+            return int(i * band_hz)
+    return 0
 
 
 def analyze(path, length):
@@ -113,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/health":
             return self.reply(200, {"ok": True})
-        if url.path != "/analyze":
+        if url.path not in ("/analyze", "/cutoff"):
             return self.reply(404, {"error": "not found"})
         q = urllib.parse.parse_qs(url.query)
         path = os.path.realpath(q.get("path", [""])[0])
@@ -121,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "path must be a file under /music"})
         try:
             length = float(q.get("length", ["0"])[0])
+            if url.path == "/cutoff":  # quality check only, no models
+                return self.reply(200, {"cutoff": cutoff(path, length)})
             return self.reply(200, analyze(path, length))
         except (ValueError, RuntimeError, subprocess.SubprocessError) as e:
             return self.reply(422, {"error": str(e)[:300]})
