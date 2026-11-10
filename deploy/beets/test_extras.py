@@ -113,6 +113,15 @@ class Misc(unittest.TestCase):
             self.assertTrue(ex.KEY.match(k))
         self.assertFalse(ex.KEY.match("Unable to decode packet"))
 
+    def test_artist_photo_guard(self):
+        pic = "https://cdn/images/artist/abc/1000x1000.jpg"
+        ex.en.dz = lambda path, **kw: {"data": [{"name": kw["q"], "picture_xl": pic}]}
+        self.assertEqual(ex.deezer_artist_photo("Fragma"), pic)
+        self.assertEqual(ex.deezer_artist_photo("As"), "")
+        self.assertEqual(ex.deezer_artist_photo("Time"), "")
+        ex.en.dz = lambda path, **kw: {"data": [{"name": kw["q"], "picture_xl": "https://cdn/images/artist//1000x1000.jpg"}]}
+        self.assertEqual(ex.deezer_artist_photo("Fragma"), "")
+
     def test_guess_genre(self):
         by_artist = {"rihanna": collections.Counter({"Pop": 3, "R&B": 2, "Dance": 1})}
         self.assertEqual(ex.guess_genre(Item("Rihanna"), by_artist), ["Pop", "R&B"])

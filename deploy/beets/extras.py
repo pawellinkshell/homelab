@@ -1,7 +1,7 @@
 """beets plugin `extras` (HOM-116): everything else a track can carry.
 
 Steps (beet extras [--apply] [step ...], default: all in this order):
-  tidy     no network. Genres outside the short list (GENRES in enrich.py, e.g. "Other",
+  tidy     no network. BPM outside 40-250 is cleared; genres outside the short list (GENRES in enrich.py, e.g. "Other",
            "www.MegaMuza.net") are mapped to it or removed; web addresses are cut out of artist,
            title and album; singles outside compilations get the album artist = artist.
   itunes   iTunes Search API (no key, ~20 requests/min) for tracks still without genres or year:
@@ -12,7 +12,8 @@ Steps (beet extras [--apply] [step ...], default: all in this order):
            the length agrees (10 s); a remix gets the plain lyrics of the original. Instrumental
            tracks get lyrics_instrumental = True.
   covers   singles without an embedded cover (libnorm `covers` found nothing on Deezer): the
-           iTunes cover of the track, else the Deezer photo of the artist. Albums without a cover:
+           iTunes cover of the track, else the Deezer photo of the artist (not for
+           names under 4 letters or common words: "As", "Time" are many artists). Albums without a cover:
            the iTunes album cover.
   bpm      tempo from the beat times of `aubiotrack` (Alpine package aubio), folded into 60-190 BPM.
   key      musical key from keyfinder-cli (Alpine package); files it cannot decode go through an
@@ -57,6 +58,7 @@ COMP_GENRE = {
     "Składanka Latino": "Latin", "Składanka Filmowa": "Soundtrack", "Składanka R&B": "R&B",
     "Składanka Pop": "Pop",
 }
+GENERIC = {"time", "love", "band", "music", "unknown", "various artists"}
 KEY = re.compile(r"^[A-G][b#]?m?$")
 SYNC_TOLERANCE = 10  # seconds: synced lyrics of another length would run out of step
 
@@ -150,6 +152,8 @@ def itunes_song(artist, title):
 
 def deezer_artist_photo(name):
     k = ln.key(name)
+    if len(k) < 4 or k in GENERIC:  # "As", "KB", "Time": too many artists with that name
+        return ""
     for a in en.dz("search/artist", q=name, limit=5).get("data", []):
         url = a.get("picture_xl") or ""
         # Deezer's placeholder for artists without a photo has an empty hash: ".../artist//1000x1000..."
@@ -188,6 +192,8 @@ def step_tidy(lib, apply, log=None):
             v = strip_urls(it.get(f))
             if v != (it.get(f) or "") and v:
                 new[f] = v
+        if it.bpm and not 40 <= it.bpm <= 250:  # broken tag from the file ("12800"): step bpm counts it again
+            new["bpm"] = 0
         if it.album_id is None and not it.get("skladanka") and not it.albumartist and it.artist:
             new["albumartist"] = new.get("artist", it.artist)
         if not new:
@@ -394,7 +400,8 @@ def step_bpm(lib, apply, log=None):
 
 
 def step_key(lib, apply, log=None):
-    todo = [i for i in lib.items("initial_key::^$") if not i.get("key_checked")]
+    # Not "initial_key::^$": an empty key is NULL in the database and no regex matches it.
+    todo = [i for i in lib.items() if not i.initial_key and not i.get("key_checked")]
     found = 0
     for it in todo:
         try:
