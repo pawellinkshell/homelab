@@ -64,7 +64,7 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
 11. Wtyczka [`discogsfill`](discogsfill.py) (`beet discogsfill`, HOM-118), po ReplayGain, przed `analysis`. Każdy utwór z wykonawcą i tytułem sprawdza raz (pole `discogs_checked`):
     - Szuka wydań w [Discogs](https://www.discogs.com) po wykonawcy i tytule bez dopisku remiksu. Potem czyta listy utworów najwyżej 3 wydań, od najstarszego. Wydanie się liczy tylko wtedy, gdy ma utwór z tym samym tytułem (bez dopisku remiksu) i tym samym wykonawcą. Na składankach liczy się wykonawca utworu, nie „Various”. Gdy wydanie ma kilka wersji, wybiera dokładnie tę samą (z remiksem).
     - `STYLE`: style tego wydania (najwyżej 3, pole `discogs_style`). Wygrywają ze stylem zgadniętym z dźwięku (`analysis`). Gatunek z krótkiej listy tylko wtedy, gdy utwór nie ma gatunku albo ma tylko zgadnięty (`genre_source = discogs`).
-    - Wytwórnia (`LABEL`, ID3 `TPUB`), gdy utwór jej nie ma. „Not On Label” się nie liczy.
+    - Wytwórnia (`LABEL`, ID3 `TPUB`), gdy utwór jej nie ma. „Not On Label” (także z dopiskiem) się nie liczy. Bootlegi („Unofficial Release”) są pomijane, bo mają zmyślone wytwórnie i lata.
     - Tylko single: rok, gdy zgadza się pełny tytuł (z remiksem), a rok jest pusty albo późniejszy. Okładka wydania, gdy plik nie ma okładki albo ma tylko zdjęcie wykonawcy (`cover_source = discogs`).
     - Token: plik `/opt/beets/config/discogs.yaml` (`discogs: {user_token: …}`, `chmod 600`), poza repo. Discogs pozwala na 60 zapytań na minutę, wtyczka robi najwyżej jedno na sekundę.
 

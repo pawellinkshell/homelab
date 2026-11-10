@@ -112,6 +112,17 @@ class Pick(unittest.TestCase):
         self.assertIsNone(dg.pick("Boys", "Jesteś szalona", RESULTS, self.details))
         self.assertEqual(self.fetched, [777])  # other artists' releases are not fetched
 
+    def test_bootlegs_are_skipped(self):
+        boot = [{"id": 5, "title": "Lolita Jolie - Bootleg", "year": "2011", "format": ["CDr", "Unofficial Release"]}]
+        self.assertEqual(dg.pick("Lolita Jolie", "Non Non Non", boot + RESULTS, self.details)["release"], 5448499)
+        self.assertNotIn(5, self.fetched)
+        bad = {**SINGLE, "formats": [{"name": "CD", "descriptions": ["Unofficial Release"]}]}
+        self.assertIsNone(dg.pick("Lolita Jolie", "Non Non Non", RESULTS[1:2], lambda rid: bad))
+
+    def test_not_on_label_variants(self):
+        rel = {**SINGLE, "labels": [{"name": "Not On Label (Coma (11) Self-released)"}]}
+        self.assertEqual(dg.found(rel, {}, True)["label"], "")
+
     def test_max_details(self):
         self.assertIsNone(dg.pick("Lolita Jolie", "Lato", RESULTS, self.details, max_details=1))
         self.assertEqual(self.fetched, [5448499])

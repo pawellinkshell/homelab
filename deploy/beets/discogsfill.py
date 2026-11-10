@@ -6,7 +6,7 @@ Discogs knows club remixes and Polish singles that MusicBrainz, Deezer and iTune
 artist and title and without `discogs_checked`: a release search (artist + title without the remix part), then
 the tracklist of up to MAX_DETAILS candidate releases, oldest first. A release counts only when one of its
 tracks has the same title (without the remix part) and the same artist (the track's own artist on
-compilations, else the release artist). From the first such release:
+compilations, else the release artist). Bootlegs ("Unofficial Release") are skipped. From the first such release:
 
   style    its Discogs styles (STYLE tag, max 3). They win over the Essentia guess (analysis.py derive() reads
            `discogs_style`). Genres (short list, enrich.GENRES) only when the track has none or only a guess.
@@ -111,16 +111,25 @@ def found(release, result, exact):
         "release": release.get("id") or result.get("id"),
         "styles": list(dict.fromkeys(release.get("styles") or result.get("style") or []))[:STYLE_MAX],
         "genres": release.get("genres") or result.get("genre") or [],
-        "label": next((lab for lab in labels if lab and ln.key(lab) not in ("notonlabel", "")), ""),
+        # "Not On Label", also "Not On Label (Coma (11) Self-released)": no real label.
+        "label": next((lab for lab in labels if ln.key(lab) and not ln.key(lab).startswith("notonlabel")), ""),
         "year": (release.get("year") or int(result.get("year") or 0)) if exact else 0,
         "cover": cover_url(release, result),
     }
 
 
+def unofficial(release):
+    """Bootlegs ("Unofficial Release") carry made-up labels and years."""
+    return any("Unofficial Release" in (f.get("descriptions") or []) for f in release.get("formats") or [])
+
+
 def pick(artist, title, results, details, max_details=MAX_DETAILS):
     """First verified release among the search results; details(id) fetches a release. None when none agrees."""
+    results = [r for r in results if "Unofficial Release" not in (r.get("format") or [])]
     for result in candidates(artist, results)[:max_details]:
         release = details(result["id"])
+        if unofficial(release):
+            continue
         m = match_track(artist, title, release)
         if m:
             return found(release, result, m[1])
