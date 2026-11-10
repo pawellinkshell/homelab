@@ -1,4 +1,4 @@
-# beets: porządek w tagach, okładki, teksty i składanki muzyki (HOM-104, HOM-115). CT 101: /opt/beets.
+# beets: porządek w tagach, okładki, teksty, składanki, ReplayGain, BPM i tonacja (HOM-104, HOM-115, HOM-116). CT 101: /opt/beets.
 # Działa jako uid 1000 (właściciel /mnt/crucial/media). Bez WWW: tylko pętla importu z inbox-loop.sh.
 # Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
 services:
@@ -17,6 +17,7 @@ services:
       - ./preclean.py:/preclean.py:ro
       - ./libnorm.py:/plugins/libnorm.py:ro
       - ./enrich.py:/plugins/enrich.py:ro
+      - ./extras.py:/plugins/extras.py:ro
       - /mnt/crucial/media/muzyka:/music
       - /mnt/crucial/media/muzyka-do-importu:/inbox
       - /mnt/crucial/media/dzwonki:/dzwonki

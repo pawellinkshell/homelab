@@ -1,6 +1,6 @@
 # beets: porządek w muzyce
 
-[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
+[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Dokłada okładki, teksty, wyrównanie głośności (ReplayGain), tempo (BPM) i tonację ([HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
 
 | Pole | Wartość |
 |---|---|
@@ -44,6 +44,16 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
    - `comps`: single bez albumu trafiają do jednej składanki, w tej kolejności: Disco Polo (także polska muzyka taneczna), Polski Rock, Polski Hip-Hop, Polska, Klasyki (przed 1980), lat 80, lat 90, Latino, Hip-Hop, Rock, Filmowa, House, Elektroniczna, Klubowa (remiks w tytule), Taneczna, R&B, Pop, Różności. Album Artist to „Various Artists”, każda składanka ma folder `Składanki/<nazwa>/` i okładkę `cover.jpg` (mozaika okładek z napisem). Utwór zachowuje numer w składance, nowe single dostają kolejne numery, więc nowy plik nie przepisuje całej składanki. Nową okładkę wygeneruje usunięcie `cover.jpg`.
    - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`) dla dekad („Lata 90”, „Lata 2010”) i gatunków (co najmniej 10 utworów). Utwór może być w wielu, np. polski pop z lat 90.
 
+   Pętla uruchamia `aside acoustid meta years`, potem `extras` i ReplayGain (punkt 8), na końcu `comps playlists`, bo gatunek decyduje o składance.
+8. Wtyczka [`extras`](extras.py) (`beet extras`, HOM-116), na całej bibliotece. Każdy krok oznacza sprawdzony utwór (pola `itunes_checked`, `lyrics_checked`, `cover2_checked`, `bpm_checked`, `key_checked`):
+   - `tidy` (bez sieci): BPM spoza 40–250 (zepsuty tag z pliku) jest czyszczony i liczony od nowa. Gatunki spoza krótkiej listy (`Other`, `www.MegaMuza.net`, `Electro House`) są sprowadzone do niej albo usunięte. Adresy stron (`www.music4you.hu`, `.pl` na końcu, `(UpByDOMINICO)`) znikają z wykonawcy, tytułu i albumu. Single poza składankami dostają Album Artist = wykonawca.
+   - `itunes`: brakujący gatunek i rok z [iTunes Search API](https://performance-partners.apple.com/search-api) (bez klucza, około 20 zapytań na minutę). Wykonawca i tytuł bez dopisku remiksu muszą się zgadzać. Rok tylko przy zgodnym pełnym tytule, więc remiks nie dostaje roku oryginału. Gdy iTunes nie zna utworu: gatunek z innych utworów wykonawcy, na końcu ze składanki (Składanka House → House; pole `genre_guess`).
+   - `lyrics`: tekst z LRCLIB wyszukany po tytule bez dopisku remiksu. Remiks dostaje tekst oryginału bez synchronizacji, bo czasy wersów by się rozjechały (synchronizacja tylko przy długości ±10 s). Utwór instrumentalny dostaje `lyrics_instrumental`.
+   - `covers`: singiel bez okładki (Deezer w `libnorm covers` nic nie znalazł) dostaje okładkę z iTunes, a gdy jej brak, zdjęcie wykonawcy z Deezer (`cover_source`: `itunes` albo `artist`). Album bez okładki: okładka albumu z iTunes.
+   - `bpm`: tempo z uderzeń wykrytych przez `aubiotrack` (pakiet `aubio`), sprowadzone do 60–190 BPM (aubio czasem słyszy pół albo podwójne tempo).
+   - `key`: tonacja (`Am`, `F#`) z `keyfinder-cli`. Plik, którego nie umie zdekodować („Unable to decode packet”), idzie przez kopię WAV z ffmpeg.
+9. Wtyczka `replaygain` (ffmpeg, HOM-116): tagi wyrównania głośności utworu i albumu. Navidrome i klienci Subsonic grają wtedy utwory podobnie głośno. Nowe utwory dostają je przy imporcie, pętla uzupełnia resztę (`overwrite: no`).
+
 ### Playlisty z dawnych folderów
 
 Przed beets muzyka była ułożona ręcznie w folderach (`urodzinki`, `seszjon`, `dojebani`, `Disco Polo`). beets przenosi pliki do `Wykonawca/Single/`, więc [`folder-playlists.py`](folder-playlists.py) (jednorazowo) zrobił z każdego folderu playlistę `muzyka/Playlists/Folder - <nazwa>.m3u8`. Pliki łączy po skrócie dźwięku MP3 (beets zmienia tagi, nie dźwięk). Pomija paczki dzwonków, foldery albumów i automatyczne foldery Media Go. Wtyczka `playlist` (`auto: yes`) poprawia ścieżki w playlistach, gdy beets przenosi plik. Navidrome importuje playlisty sam.
@@ -69,6 +79,9 @@ docker exec beets beet libnorm case artists                    # plan zmian; --a
 docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$' 'artist::.'   # drugie przejście (Deezer)
 docker exec beets beet enrich comps                            # plan składanek; --apply zapisuje; kroki: aside acoustid meta years comps playlists
 docker exec beets beet ls -f '$skladanka: $artist - $title' skladanka::.   # kto jest w której składance
+docker exec beets beet extras tidy itunes                      # plan; --apply zapisuje; kroki: tidy itunes lyrics covers bpm key
+docker exec beets beet ls -f '$bpm $initial_key $artist - $title' 'bpm:120..130'   # utwory 120–130 BPM z tonacją
+docker exec beets beet replaygain                              # ReplayGain dla utworów bez niego
 ```
 
 ## Pierwszy import (2026-11-09)
@@ -93,6 +106,12 @@ docker exec beets beet ls -f '$skladanka: $artist - $title' skladanka::.   # kto
 - 785 singli w 17 składankach: Klubowa 213, Elektroniczna 148, House 141, Disco Polo 65, Różności 65, Rock 27, Polska 22, Polski Rock 22, Hip-Hop 20, Taneczna 16, Pop 10, Latino 8, Polski Hip-Hop 8, lat 90 8, Filmowa 5, lat 80 4, Klasyki 2. W Navidrome nie ma już „[Unknown Album]”.
 - Plik WAV z rozszerzeniem `.mp3` (Navidrome nie widział jego tagów) dostał rozszerzenie `.wav`.
 
+## Komplet metadanych (2026-11-10, HOM-116)
+
+- Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom116`.
+- Stan przed (1199 utworów): bez okładki 564, bez tekstu 698, bez gatunku 147 (+31 śmieciowych), bez roku 303, bez ReplayGain 1155, bez BPM 1097, bez tonacji 1190, single bez Album Artist 195.
+- Wyniki: komentarz w [HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116).
+
 ## Wdrożenie (CT 101)
 
 Raz, jako root (z `pve`): `pct exec 101 -- install -d -o claude -g claude /opt/beets`.
@@ -101,16 +120,17 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py} .   # albo z klonu repo
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py} .   # albo z klonu repo
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py` lub `enrich.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py` lub `extras.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/beets` (konfiguracja, baza beets, log) w `vzdump` CT 101. Muzyka w nocnym backupie mediów na PBS (HOM-96).
 - Kopia sprzed HOM-115 (składanki, dzwonki, AcoustID): `/mnt/crucial/cache/muzyka-przed-hom115` (cała muzyka i `library.db`).
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka i bsdtar z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`.
+- Kopia sprzed HOM-116 (okładki, teksty, ReplayGain, BPM, tonacja): `/mnt/crucial/cache/muzyka-przed-hom116`.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`.
