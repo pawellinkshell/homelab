@@ -35,7 +35,9 @@ services:
       # Last.fm: scrobbling, biografie i podobni wykonawcy (HOM-119). Wartości tylko w ./.env (600), nie w repo.
       - ND_LASTFM_APIKEY=${ND_LASTFM_APIKEY:-}
       - ND_LASTFM_SECRET=${ND_LASTFM_SECRET:-}
+      - ND_CONFIGFILE=/config/navidrome.toml  # tag STYLE jako gatunek (HOM-117)
     volumes:
       - ./data:/data
+      - ./navidrome.toml:/config/navidrome.toml:ro
       - /mnt/crucial/media/muzyka:/music:ro
     restart: unless-stopped

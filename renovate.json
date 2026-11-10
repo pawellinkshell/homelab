@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazu i pakietów pip proxy wizjera w deploy/ezviz-proxy (HOM-114). Opis: docs/aktualizacje.md, sekcja Faza 4.",
+  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117). Opis: docs/aktualizacje.md, sekcja Faza 4.",
   "extends": [
     "config:recommended",
     "docker:pinDigests",
@@ -9,8 +9,8 @@
   "timezone": "Europe/Warsaw",
   "schedule": ["* 6-9 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements"],
-  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/"] },
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/"] },
+  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "dependencyDashboard": true,

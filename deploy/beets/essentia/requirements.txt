@@ -1,0 +1,3 @@
+# Essentia z TensorFlow (HOM-117). Wersję aktualizuje Renovate. Koło (wheel) bywa tylko dla jednej wersji
+# Pythona (2.1b6.dev1438: tylko 3.14), więc przy aktualizacji sprawdź też tag obrazu python w Dockerfile.
+essentia-tensorflow==2.1b6.dev1438
