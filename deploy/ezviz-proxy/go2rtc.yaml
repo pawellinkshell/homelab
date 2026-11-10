@@ -17,9 +17,6 @@ api:
     - /api/hls/segment.m4s
 exec:
   allow_paths: [ffmpeg]   # defense in depth: only the ffmpeg source below may run a binary
-ffmpeg:
-  # The doorbell needs ~15 s to start; the default RTSP input gives up after 5 s.
-  rtsp/wizjer: "-fflags nobuffer -flags low_delay -timeout 60000000 -user_agent go2rtc/ffmpeg -rtsp_transport tcp -i {input}"
 webrtc:
   listen: ""          # WebRTC for HA is done by go2rtc built into Home Assistant
 rtsp:
@@ -28,5 +25,7 @@ rtsp:
   password: ${GO2RTC_RTSP_PASSWORD}
 streams:
   drzwi: ffmpeg:http://ezviz-proxy:8558/${EZVIZ_SERIAL}.ts#video=copy#audio=aac
-  # Web player (Homepage tile): browsers stutter on HEVC, so H.264 720p. Transcoded only while watched.
-  drzwi_web: ffmpeg:drzwi#input=rtsp/wizjer#video=h264#width=1280#audio=aac
+  # Web player (Homepage tile): H.264 720p (browsers stutter on HEVC), transcoded only while watched.
+  # The cloud delivers frames in bursts with 2-4 s gaps; tpad+realtime add a 5 s jitter buffer
+  # (picture 5 s behind, but steady). Config-only exec source: the API cannot create exec: sources.
+  drzwi_web: exec:ffmpeg -hide_banner -v error -thread_queue_size 4096 -fflags nobuffer -timeout 60000000 -rtsp_transport tcp -i rtsp://127.0.0.1:8554/drzwi?video&audio -filter_complex [0:v]tpad=start_duration=5,realtime,scale=1280:-2[v];[0:a]adelay=5000:all=1,arealtime[a] -map [v] -map [a] -c:v libx264 -preset superfast -tune zerolatency -g 30 -pix_fmt yuv420p -c:a aac -b:a 64k -f rtsp {output}#starttimeout=60
