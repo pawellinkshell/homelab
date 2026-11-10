@@ -13,6 +13,8 @@ Serwer muzyki z `/mnt/crucial/media/muzyka` ([HOM-98](https://linear.app/pawel-l
 
 Nowe pliki Navidrome wykrywa sam (obserwowanie folderu), a dodatkowo skanuje co godzinę (`ND_SCANSCHEDULE=1h`). Po każdym skanie usuwa z bazy wpisy plików, których już nie ma (`ND_SCANNER_PURGEMISSING=always`), bo beets przenosi pliki z inboxu do biblioteki. Przeniesiony plik Navidrome rozpoznaje w tym samym skanie i zachowuje jego statystyki. Album to identyfikator MusicBrainz albo wykonawca albumu + nazwa, bez daty wydania (`ND_PID_ALBUM`, [HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)): inaczej składanki beets z utworów z różnych lat rozpadały się na kilka albumów (pliki Ogg i FLAC zapisują rok jako datę wydania).
 
+Style Discogs z analizy dźwięku ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117), beets + essentia) są w tagu `STYLE`. [`navidrome.toml`](navidrome.toml) (`ND_CONFIGFILE`) dokłada ten tag do gatunków, więc utwór ma np. gatunki „House” i „Electro House”. Nastrój (tag `MOOD`, np. „Impreza”, „Spokojne”) Navidrome czyta sam; korzystają z niego inteligentne playlisty „Nastrój: …”. Po zmianie `navidrome.toml`: `docker compose up -d` i pełny skan (`docker compose exec navidrome /app/navidrome scan --full`).
+
 ## Pierwsze logowanie (Ty)
 
 1. W CT 101: `cat /opt/navidrome/admin-password`, zaloguj się jako `admin` i zmień hasło (ikona użytkownika → Personal). Potem usuń plik: `rm /opt/navidrome/admin-password`.
@@ -65,7 +67,7 @@ Navidrome bez klucza API Last.fm nie pozwala włączyć scrobblingu i nie pobier
 
 ```bash
 cd /opt/navidrome                       # katalog założony przez właściciela, własność claude
-# docker-compose.yml i ts-config/serve.json z repo
+# docker-compose.yml, navidrome.toml i ts-config/serve.json z repo
 mkdir -p data ts-state
 docker compose up -d
 ```
