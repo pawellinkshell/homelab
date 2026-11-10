@@ -366,6 +366,9 @@ def step_acoustid(lib, apply):
         except Exception as e:  # unreadable file or network: try again next run
             print(f"ERR acoustid {it.id} {it.artist} - {it.title}: {e}", file=sys.stderr)
             continue
+        if res.get("status") != "ok":  # rate limit or service error: no mark, try again next run
+            print(f"ERR acoustid {it.id} {it.artist} - {it.title}: {res.get('error')}", file=sys.stderr)
+            continue
         pick = acoustid_pick(it.artist, it.title, res.get("results") or [])
         if pick:
             rec, score = pick
@@ -571,6 +574,20 @@ def make_cover(path, name, images):
     im.save(path, "JPEG", quality=88)
 
 
+def track_numbers(its, name):
+    """{item id: track number}. Members keep their number; new ones are appended in name order,
+    so a new single does not renumber (and rewrite) the whole compilation."""
+    kept = {i.id: i.track for i in its if i.get("skladanka") == name and i.track}
+    used = set(kept.values())
+    if len(used) != len(kept):  # duplicate numbers: number everything again
+        kept, used = {}, set()
+    nxt = max(used, default=0)
+    for i in sorted((i for i in its if i.id not in kept), key=lambda i: (ln.key(i.artist), ln.key(i.title))):
+        nxt += 1
+        kept[i.id] = nxt
+    return kept
+
+
 def step_comps(lib, apply):
     from mediafile import MediaFile
     members = collections.defaultdict(list)
@@ -580,11 +597,13 @@ def step_comps(lib, apply):
             members[name].append(it)
     changed = 0
     for name, its in sorted(members.items()):
-        its.sort(key=lambda i: (ln.key(i.artist), ln.key(i.title)))
+        numbers = track_numbers(its, name)
+        its.sort(key=lambda i: numbers[i.id])
         print(f"# {name}: {len(its)}", file=sys.stderr)
-        for n, it in enumerate(its, 1):
+        for it in its:
+            # No tracktotal: it changes with every new single and would rewrite every file.
             new = {"album": name, "albumartist": VARIOUS, "comp": True, "albumtype": "compilation",
-                   "albumtypes": ["compilation"], "track": n, "tracktotal": len(its), "disc": 1,
+                   "albumtypes": ["compilation"], "track": numbers[it.id], "tracktotal": 0, "disc": 1,
                    "disctotal": 1, "skladanka": name}
             genres = list(it.genres or [])
             if name == "Składanka Disco Polo" and "Disco Polo" not in genres:
@@ -612,6 +631,14 @@ def step_comps(lib, apply):
                 if len(images) == 4:
                     break
             make_cover(cover, name, images)
+    # A compilation whose last track moved elsewhere leaves a folder with only cover.jpg.
+    root = os.path.join("/music", COMPS_DIR)
+    if apply and os.path.isdir(root):
+        for d in os.listdir(root):
+            path = os.path.join(root, d)
+            if d not in members and os.path.isdir(path) and set(os.listdir(path)) <= {"cover.jpg"}:
+                shutil.rmtree(path)
+                print(f"# usunięty pusty folder: {d}", file=sys.stderr)
     print(f"comps: compilations={len(members)} changed={changed} apply={apply}", file=sys.stderr)
 
 

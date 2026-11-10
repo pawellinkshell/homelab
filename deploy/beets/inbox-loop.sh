@@ -24,6 +24,7 @@ unpack() {
     tmp="$dest.rozpakowywanie"
     rm -rf "$tmp" && mkdir -p "$tmp"
     if bsdtar -xf "$a" -C "$tmp" 2>/dev/null; then
+      find "$tmp" -type l -delete  # bez dowiązań z archiwum
       mkdir -p "$dest" && cp -a "$tmp/." "$dest/" && rm -rf "$tmp"
       mkdir -p /odlozone/archiwa && mv "$a" /odlozone/archiwa/
       echo "$(date -Is) archiwum: $a -> $dest"

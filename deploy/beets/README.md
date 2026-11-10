@@ -40,7 +40,8 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
    - `aside`: single krótsze niż 45 s idą do `dzwonki/`. Z kopii tego samego utworu (ten sam wykonawca i tytuł, długość ±5 s) zostaje najlepsza (bezstratny format, potem bitrate). Reszta idzie do `odlozone/`. Pliki są przenoszone, nie kasowane, i znikają z bazy beets.
    - `acoustid`: utwory bez dopasowania dostają odcisk dźwięku ([AcoustID](https://acoustid.org)). Nagranie jest brane, gdy wykonawca i tytuł zgadzają się z tagami (pewność ≥ 0,8). Utwór bez wykonawcy wymaga pewności ≥ 0,9. Inaczej mash-up rozpoznany po samplu dostałby obcego wykonawcę.
    - `meta`: rok i gatunek. Najpierw z MusicBrainz (nagranie i gatunki wykonawcy, kraj wykonawcy), potem z Deezer (utwór, potem albumy wykonawcy), potem z innych utworów tego wykonawcy. Gatunki są sprowadzone do krótkiej listy (`GENRES` w `enrich.py`: Disco Polo, House, Electronic, Dance, Hip-Hop, Pop, Rock…). Dawne foldery `Disco Polo`, `Polskie`, `dzem` też się liczą. Polskie utwory (polskie litery, polskie słowa, wykonawca z Polski) dostają `language=pol`.
-   - `comps`: single bez albumu trafiają do jednej składanki: Disco Polo, Polska, lat 80/90, Klasyki (przed 1980), Latino, Hip-Hop, Rock, Filmowa, Klubowa (house, electro albo remiks w tytule), Taneczna, R&B, Pop, Różności (w tej kolejności). Album Artist to „Various Artists”, każda składanka ma folder `Składanki/<nazwa>/` i okładkę `cover.jpg` (mozaika okładek z napisem).
+   - `years`: rok pierwszego wydania singla: nagranie w MusicBrainz albo wyszukiwanie po wykonawcy i pełnym tytule (remiks musi się zgadzać). Deezer podaje datę albumu, często późniejszej kompilacji (ABBA 1999 zamiast 1980), więc wcześniejszy rok wygrywa.
+   - `comps`: single bez albumu trafiają do jednej składanki, w tej kolejności: Disco Polo (także polska muzyka taneczna), Polski Rock, Polski Hip-Hop, Polska, Klasyki (przed 1980), lat 80, lat 90, Latino, Hip-Hop, Rock, Filmowa, House, Elektroniczna, Klubowa (remiks w tytule), Taneczna, R&B, Pop, Różności. Album Artist to „Various Artists”, każda składanka ma folder `Składanki/<nazwa>/` i okładkę `cover.jpg` (mozaika okładek z napisem). Utwór zachowuje numer w składance, nowe single dostają kolejne numery, więc nowy plik nie przepisuje całej składanki. Nową okładkę wygeneruje usunięcie `cover.jpg`.
    - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`) dla dekad („Lata 90”, „Lata 2010”) i gatunków (co najmniej 10 utworów). Utwór może być w wielu, np. polski pop z lat 90.
 
 ### Playlisty z dawnych folderów
@@ -66,7 +67,7 @@ docker exec beets beet stats
 docker exec beets beet libnorm report                          # duplikaty, bez wykonawcy, dzwonki (nic nie zmienia)
 docker exec beets beet libnorm case artists                    # plan zmian; --apply zapisuje
 docker exec beets beet -c /config/deezer-pass.yaml import -q -L -s 'data_source::^$' 'artist::.'   # drugie przejście (Deezer)
-docker exec beets beet enrich comps                            # plan składanek; --apply zapisuje; kroki: aside acoustid meta comps playlists
+docker exec beets beet enrich comps                            # plan składanek; --apply zapisuje; kroki: aside acoustid meta years comps playlists
 docker exec beets beet ls -f '$skladanka: $artist - $title' skladanka::.   # kto jest w której składance
 ```
 

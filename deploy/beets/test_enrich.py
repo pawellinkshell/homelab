@@ -131,6 +131,19 @@ class Compilation(unittest.TestCase):
         self.assertTrue(en.wants_compilation(Item("A", "S", album="Składanka Pop", flex={"skladanka": "Składanka Pop"})))
 
 
+class TrackNumbers(unittest.TestCase):
+    def test_members_keep_numbers_new_appended(self):
+        a = Item("A", "x", id=1, track=1, flex={"skladanka": "S"})
+        b = Item("C", "x", id=2, track=2, flex={"skladanka": "S"})
+        new = Item("B", "x", id=3, track=7, flex={"skladanka": "Other"})
+        self.assertEqual(en.track_numbers([a, b, new], "S"), {1: 1, 2: 2, 3: 3})
+
+    def test_duplicates_renumbered(self):
+        a = Item("B", "x", id=1, track=1, flex={"skladanka": "S"})
+        b = Item("A", "x", id=2, track=1, flex={"skladanka": "S"})
+        self.assertEqual(en.track_numbers([a, b], "S"), {2: 1, 1: 2})
+
+
 class Copies(unittest.TestCase):
     def test_exact_copies_and_best(self):
         a = Item("As", "Na Zamku", bitrate=128000, length=200)
