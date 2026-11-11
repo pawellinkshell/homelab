@@ -1,0 +1,28 @@
+# Finanse domowe
+
+Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finanse domowe”](https://linear.app/pawel-linkshell-homelab/project/finanse-domowe-41163a232ca6)). Opis techniczny: [`deploy/firefly`](https://github.com/pawellinkshell/homelab/tree/main/deploy/firefly).
+
+| Co | Adres |
+|---|---|
+| Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
+| Import (Data Importer) | [http://192.168.51.12:8101](http://192.168.51.12:8101) |
+
+Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
+
+## Skąd biorą się dane
+
+| Źródło | Sposób | Stan |
+|---|---|---|
+| ING, Alior, Erste | automatycznie przez Enable Banking | do podłączenia ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)) |
+| VeloBank, Revolut | Enable Banking, jeśli bank jest na liście; inaczej wyciąg CSV | do potwierdzenia (HOM-125) |
+| Raty 0% (Ikano, Santander Consumer, BNP Paribas) | zobowiązanie wpisane raz: kwota, rata, harmonogram | do wpisania |
+| Curve | nie importujemy: obciążenia widać na podpiętych kartach | — |
+
+## Import wyciągu CSV
+
+1. W banku pobierz historię rachunku jako CSV.
+2. Otwórz [Import](http://192.168.51.12:8101), wybierz **Importuj plik**, wskaż plik.
+3. Przy pierwszym pliku z danego banku przypisz kolumny (data, kwota, opis, kontrahent) i konto. Zapisz konfigurację: następny plik z tego banku importuje się bez pytań.
+4. Importer pomija transakcje, które już są w Firefly III, więc okresy wyciągów mogą się nakładać.
+
+Przelew między własnymi kontami oznacz jako **transfer**, inaczej policzy się jako wydatek i przychód.

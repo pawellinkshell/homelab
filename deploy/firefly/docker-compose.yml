@@ -1,0 +1,115 @@
+# Firefly III: księga finansów domowych (HOM-124, projekt „Finanse domowe”). CT 101: /opt/firefly.
+# Baza w ./pgdata, konfiguracje importu w ./importer, załączniki w wolumenie firefly_upload
+# (/var/lib/docker/volumes); wszystko w vzdump CT 101.
+# LAN: http://192.168.51.12:8100 (Firefly III), http://192.168.51.12:8101 (Data Importer).
+# Poza domem: Tailscale (https://finanse.tail5ef6d5.ts.net, importer na :8443).
+# Sekrety tylko w ./.env, wzór: .env.example.
+services:
+  db:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    environment:
+      POSTGRES_DB: firefly
+      POSTGRES_USER: firefly
+      POSTGRES_PASSWORD: ${FIREFLY_DBPASS:?set in .env}
+    volumes:
+      # Postgres 18 keeps its data in a version subfolder (/var/lib/postgresql/18/docker).
+      - ./pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U firefly -d firefly"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  app:
+    image: fireflyiii/core:version-6.7.9@sha256:d51ab6a3a7b91a5c892441578e0da7f2935f84f36bd1151fc3833acc6e060871
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      # WUD: tags look like version-6.7.9. $$ = a literal $ in compose.
+      wud.tag.include: '^version-\d+\.\d+\.\d+$$'
+      wud.tag.transform: '^version-(.*)$$ => $$1'
+    # Own network: LAN works even when the Tailscale node is logged out or restarting.
+    ports:
+      - "192.168.51.12:8100:8080"
+    volumes:
+      # Named volume: the app runs as www-data (33) and must own this directory.
+      - upload:/var/www/html/storage/upload
+    environment:
+      APP_ENV: production
+      APP_KEY: ${FIREFLY_APP_KEY:?set in .env}
+      APP_URL: http://192.168.51.12:8100
+      # The Tailscale sidecar proxies to app:8080; trust its X-Forwarded-* headers.
+      TRUSTED_PROXIES: "**"
+      SITE_OWNER: ${FIREFLY_OWNER_EMAIL:-admin@firefly.home}
+      DEFAULT_LANGUAGE: pl_PL
+      DEFAULT_LOCALE: pl_PL
+      TZ: Europe/Warsaw
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: firefly
+      DB_USERNAME: firefly
+      DB_PASSWORD: ${FIREFLY_DBPASS:?set in .env}
+      STATIC_CRON_TOKEN: ${FIREFLY_CRON_TOKEN:?set in .env}
+      # No outgoing mail, no telemetry.
+      MAIL_MAILER: log
+      SEND_TELEMETRY: "false"
+    restart: unless-stopped
+  importer:
+    image: fireflyiii/data-importer:version-2.3.5@sha256:59f2f26ddf6eb55e84ce0d571259c9aabd6ddfcc23dd4d3825ab01ad79e34930
+    depends_on:
+      - app
+    labels:
+      wud.tag.include: '^version-\d+\.\d+\.\d+$$'
+      wud.tag.transform: '^version-(.*)$$ => $$1'
+    ports:
+      - "192.168.51.12:8101:8080"
+    volumes:
+      # Saved import configurations (CSV column mappings per bank).
+      - ./importer:/import
+    environment:
+      FIREFLY_III_URL: http://app:8080
+      # Links back to Firefly III shown in the browser.
+      VANITY_URL: http://192.168.51.12:8100
+      # Personal Access Token of the Firefly III user; empty until the first user exists.
+      FIREFLY_III_ACCESS_TOKEN: ${FIREFLY_IMPORTER_TOKEN:-}
+      TRUSTED_PROXIES: "**"
+      TZ: Europe/Warsaw
+      IMPORT_DIR_ALLOWLIST: /import
+    restart: unless-stopped
+  # Daily Firefly III cron (recurring transactions, auto-budgets, exchange rates).
+  cron:
+    image: python:3.13.18-alpine3.24@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
+    depends_on:
+      - app
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      # WUD: only 3.13.x, as in renovate.json (HOM-50).
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    environment:
+      CRON_TOKEN: ${FIREFLY_CRON_TOKEN:?set in .env}
+    volumes:
+      - ./cron.py:/app/cron.py:ro
+      - /etc/localtime:/etc/localtime:ro
+    command: ["python", "-u", "/app/cron.py"]
+    restart: unless-stopped
+  tailscale:
+    image: tailscale/tailscale:v1.104.4@sha256:ed6480b33c6eb67c9cbd203ed42b9fb57e361986725b6856def71b7a3d9e276c
+    hostname: finanse
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_SERVE_CONFIG=/config/serve.json
+      # One-time login with an auth key from ./.env (HOM-102); used only while logged out.
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_AUTH_ONCE=true
+    volumes:
+      - ./ts-state:/var/lib/tailscale
+      - ./ts-config:/config
+    restart: unless-stopped
+volumes:
+  upload:
