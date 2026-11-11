@@ -41,6 +41,8 @@ Banki łączy [Enable Banking](https://enablebanking.com) (PSD2, tylko odczyt ra
 | Klucz prywatny RSA | `/opt/firefly/eb-private.pem` (właściciel 33 = `www-data` importera, 400), w kontenerze `/run/secrets/eb-private.pem`; kopia w Vaultwardenie właściciela |
 | Adres zwrotny | `https://finanse.tail5ef6d5.ts.net:8443/eb-callback` |
 
+Plik klucza musi istnieć przed `docker compose up`. Gdy go brakuje, Docker tworzy w tym miejscu katalog i importer nie wczyta klucza.
+
 Zgodę w banku udzielasz, otwierając importer przez adres Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), bo bank odsyła przeglądarkę na adres zwrotny HTTPS. Sam import działa potem także z LAN.
 
 Test 2026-11-11: `GET https://api.enablebanking.com/application` z tokenem JWT podpisanym kluczem zwraca 200 i dane aplikacji.
