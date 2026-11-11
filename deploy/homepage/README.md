@@ -100,6 +100,15 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
 ## Wdrożenie zmian
 
+Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `wud.env`):
+
+```bash
+ssh pve-op app-diff homepage
+ssh pve-op app-deploy homepage
+```
+
+Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
+
 ```bash
 scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/
 scp config/*.yaml docker:/opt/homepage/config/
