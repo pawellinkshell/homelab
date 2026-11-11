@@ -187,6 +187,8 @@ class RevolutTest(unittest.TestCase):
             store[f"g{len(store) + 1}-{len(calls)}"] = body["transactions"][0]
             return 200, {}
         files = [write(self.tmp.name, "a_pln.csv", REV_PLN, "utf-8-sig"), write(self.tmp.name, "b_eur.csv", REV_EUR, "utf-8-sig")]
+        if "--eur-only" in flags:
+            files, flags = files[1:], [f for f in flags if f != "--eur-only"]
         with mock.patch.object(revolut, "call", side_effect=call), mock.patch.dict(os.environ, {"FIREFLY_TOKEN": "t" * 8}), \
                 mock.patch.object(sys, "argv", ["x", json.dumps(AMAP), *files, "--apply", *flags]), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -210,6 +212,14 @@ class RevolutTest(unittest.TestCase):
         calls, stop = self.run_main(store)
         self.assertEqual((store, stop), (first, ""))
         self.assertNotIn("POST", calls)
+
+    def test_one_currency_file_alone_is_refused(self):
+        store = {}
+        self.run_main(store)
+        before = dict(store)
+        calls, stop = self.run_main(store, "--eur-only")       # the exchange row has no PLN side in this file
+        self.assertIn("no counterpart", stop)
+        self.assertEqual((calls, store), ([], before))
 
     def test_rows_with_old_ids_block_a_plain_rerun(self):
         store = {"g0": {"external_id": "rev-a_pln-0", "source_id": "1", "destination_id": "9"}}
@@ -392,7 +402,7 @@ class ApplyTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_main(self, apply=True, post=200, read=200, expect_exit=False):
+    def run_main(self, apply=True, post=200, read=200, put=200, expect_exit=False, cfg=None):
         def call(method, path, token, body=None):
             self.calls.append((method, path, body))
             if method == "GET" and "/transactions" in path:
@@ -400,8 +410,8 @@ class ApplyTest(unittest.TestCase):
                 return read, {"data": [booking] if "/accounts/7/" in path else [], "meta": {}}
             if method == "GET":
                 return 200, {"data": {"attributes": {"name": "n", "current_balance": "0"}}}
-            return (post, {}) if method == "POST" else (204, {})
-        argv = ["x", json.dumps(self.CFG), write(self.tmp.name, "a.csv", ALIOR)] + (["--apply"] if apply else [])
+            return (post, {}) if method == "POST" else (put, {}) if method == "PUT" else (204, {})
+        argv = ["x", json.dumps(cfg or self.CFG), write(self.tmp.name, "a.csv", ALIOR)] + (["--apply"] if apply else [])
         out = io.StringIO()
         with mock.patch.object(bank, "call", side_effect=call), mock.patch.object(sys, "argv", argv), \
                 mock.patch.dict(os.environ, {"FIREFLY_TOKEN": "t" * 8}), contextlib.redirect_stdout(out):
@@ -435,6 +445,13 @@ class ApplyTest(unittest.TestCase):
         out = self.run_main(post=500, expect_exit=True)    # errors end with exit code 1
         self.assertNotIn("DELETE", self.methods())
         self.assertIn("created 0, skipped 0, errors 5, matched 0", out)
+
+    def test_failed_opening_balance_update_is_an_error(self):
+        cfg = dict(self.CFG, final_balance="100.00")
+        self.assertIn("opening balance set to 100.00", self.run_main(cfg=cfg))
+        out = self.run_main(cfg=cfg, put=500, expect_exit=True)
+        self.assertIn("ERR opening balance not set 500", out)
+        self.assertNotIn("opening balance set to", out)
 
     def test_unreadable_account_aborts_before_any_write(self):
         with self.assertRaises(SystemExit):

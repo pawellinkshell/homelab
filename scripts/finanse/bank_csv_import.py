@@ -237,12 +237,16 @@ def main():
             else: bad += 1; print("ERR delete of replaced booking", drop, r["date"], amt, code, str(res)[:200], flush=True)
     print(f"created {ok}, skipped {skipped}, errors {bad}, matched {matched}, unmatched {unmatched}, already transfers {already}", flush=True)
     if "final_balance" in cfg:
-        code, d = call("GET", f"/accounts/{me}", token); a = d["data"]["attributes"]
-        opening = Decimal(a.get("opening_balance") or 0) + Decimal(cfg["final_balance"]) - Decimal(a["current_balance"])
-        code, d = call("PUT", f"/accounts/{me}", token, {"opening_balance": str(opening), "opening_balance_date": (rows[0]["date"] - datetime.timedelta(days=1)).isoformat()})
-        print("opening balance set to", opening, code, flush=True)
+        code, d = call("GET", f"/accounts/{me}", token)
+        if code == 200:
+            a = d["data"]["attributes"]
+            opening = Decimal(a.get("opening_balance") or 0) + Decimal(cfg["final_balance"]) - Decimal(a["current_balance"])
+            code, d = call("PUT", f"/accounts/{me}", token, {"opening_balance": str(opening), "opening_balance_date": (rows[0]["date"] - datetime.timedelta(days=1)).isoformat()})
+        if code == 200: print("opening balance set to", opening, flush=True)
+        else: bad += 1; print("ERR opening balance not set", code, str(d)[:200], flush=True)
     for a in sorted({me} | {str(x) for x in cfg.get("match", {}).values()} | ({str(topup["account"])} if topup else set()) | {str(x) for x in cfg.get("transfer", {}).values()} | {str(x) for x in cfg.get("existing", {}).values()} | {str(x) for x in (inbound["accounts"] if inbound else [])}):
         code, d = call("GET", f"/accounts/{a}", token)
+        if code != 200: bad += 1; print("ERR balance of account", a, code, str(d)[:200], flush=True); continue
         print("balance", d["data"]["attributes"]["name"], d["data"]["attributes"]["current_balance"], flush=True)
     if bad: sys.exit(1)   # make a partly failed import visible to the caller
 

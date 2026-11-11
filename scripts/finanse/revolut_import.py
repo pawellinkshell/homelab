@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Import Revolut account statements (CSV "Excel", Polish locale) into Firefly III (HOM-151).
 
-Usage: revolut_import.py MAP FILE... [--purge] [--apply]
+Usage: revolut_import.py MAP FILE... [--purge] [--allow-unpaired] [--apply]
 MAP: JSON {"Bieżące/PLN": id, "Bieżące/EUR": id, ..., "Oszczędności/PLN": id}. Token: env FIREFLY_TOKEN.
 
 Exchanges and moves to/from the savings pocket appear once per side; rows that share the start
 timestamp and have opposite signs become one transfer (foreign amount when currencies differ).
 Fees become separate withdrawals, so every account ends at the balance in the statement.
+Always pass the statements of all currencies and pockets together: a transfer is stored under the id of
+its outgoing row, so a file given alone would book the other side again. The script refuses to run when
+an exchange or pocket row has no counterpart in the given files; --allow-unpaired books it one-sided.
 --purge deletes all existing transactions of the mapped accounts first (use for a clean re-import);
 when a deletion fails nothing is imported. Without --purge rows that are already stored (same
 external_id) are skipped, so overlapping exports can be imported again.
@@ -122,6 +125,12 @@ def main():
     exp = expected_balances(rows)
     print(f"rows {len(rows)}, transfers {len(transfers)}, singles {len(singles)}, fees {len(fees)}")
     print("expected balances", {k: str(v) for k, v in sorted(exp.items())})
+    alone = [r for r in singles if r["Rodzaj"] in INTERNAL or r["Opis"] == POCKET]
+    if alone and "--allow-unpaired" not in sys.argv:
+        r = alone[0]
+        raise SystemExit(f"{len(alone)} exchange/pocket rows have no counterpart in the given files, first: {r['_when']} {r['_acct']} "
+                         f"{r['_amt']}. Pass the statements of all currencies and pockets together (or --allow-unpaired to book such "
+                         "rows one-sided).")
     missing = sorted(set(exp) - set(amap))
     if missing: raise SystemExit(f"no Firefly account for {missing}")
     if "--apply" not in sys.argv: return
