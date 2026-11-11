@@ -36,9 +36,10 @@ def czytaj(path):
         return f.read()
 
 
-def odp(kat, akcja=0.1, osz=0.05, automat=0.05):
+def odp(kat, akcja=0.1, osz=0.05, automat=0.05, reklama=0.05):
     return {"answers": {"kategoria": {"choice": kat}, "akcja": {"noul": akcja},
-                        "oszustwo": {"noul": osz}, "automat": {"noul": automat}}}
+                        "oszustwo": {"noul": osz}, "automat": {"noul": automat},
+                        "reklama": {"noul": reklama}}}
 
 
 class Base(unittest.TestCase):
@@ -143,6 +144,18 @@ class Decision(Base):
                          "wazne")
         r = self.o.decyzja(odp("szum", automat=0.9)["answers"], odp("szum", automat=0.8)["answers"])
         self.assertEqual((r["etykieta"], r["automat"]), ("alert", 0.85))
+
+    def test_advertising_is_noise_whoever_sends_it(self):
+        ad = dict(reklama=0.95)
+        self.assertEqual(self.d(odp("wazne", 0.9, **ad), odp("wazne", 0.9, **ad)), "szum")
+        self.assertEqual(self.d(odp("wazne", **ad), odp("informacja", **ad)), "szum")
+        # below the threshold (bank newsletter 0.78, welcome mail 0.63) nothing changes
+        self.assertEqual(self.d(odp("wazne", reklama=0.78), odp("wazne", reklama=0.8)), "wazne")
+        # a scam that looks like a promotion stays suspicious; the owner's list still wins
+        self.assertEqual(self.d(odp("szum", 0.1, 0.9, **ad), odp("szum", 0.1, 0.8, **ad)), "podejrzane")
+        self.assertEqual(self.d(odp("szum", **ad), odp("szum", **ad), "wazne"), "wazne")
+        r = self.o.decyzja(odp("wazne", reklama=0.9)["answers"], odp("wazne", reklama=0.8)["answers"])
+        self.assertEqual((r["etykieta"], r["reklama"]), ("szum", 0.85))
 
     def test_owner_rule_is_a_floor_not_a_bypass(self):
         self.assertEqual(self.d(odp("szum"), odp("informacja"), "wazne"), "wazne")
@@ -266,6 +279,7 @@ class Pass(Base):
 
     def test_old_database_gets_the_new_column(self):
         self.db.execute("ALTER TABLE maile DROP COLUMN automat")
+        self.db.execute("ALTER TABLE maile DROP COLUMN reklama")
         self.db.commit()
         self.db.close()
         self.db = self.o.baza()

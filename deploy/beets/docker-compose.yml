@@ -1,5 +1,6 @@
 # beets: porządek w tagach, okładki, teksty, składanki, ReplayGain, BPM i tonacja (HOM-104, HOM-115, HOM-116),
-# nastrój i style z analizy dźwięku (essentia, HOM-117), rok, styl, wytwórnia i okładka z Discogs (HOM-118). CT 101: /opt/beets.
+# nastrój i style z analizy dźwięku (essentia, HOM-117), rok, styl, wytwórnia i okładka z Discogs (HOM-118),
+# rozpoznawanie utworów bez wykonawcy (HOM-127: katalogi + Shazam w kontenerze essentia). CT 101: /opt/beets.
 # Działa jako uid 1000 (właściciel /mnt/crucial/media). Bez WWW: tylko pętla importu z inbox-loop.sh.
 # Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
 services:
@@ -21,6 +22,7 @@ services:
       - ./extras.py:/plugins/extras.py:ro
       - ./analysis.py:/plugins/analysis.py:ro
       - ./discogsfill.py:/plugins/discogsfill.py:ro
+      - ./identify.py:/plugins/identify.py:ro
       - /mnt/crucial/media/muzyka:/music
       - /mnt/crucial/media/muzyka-do-importu:/inbox
       - /mnt/crucial/media/dzwonki:/dzwonki
@@ -30,7 +32,7 @@ services:
     labels:
       wud.watch: "false"  # obraz lokalny; bazowy obraz aktualizuje Renovate (Dockerfile)
     restart: unless-stopped
-  # Analiza dźwięku (HOM-117): serwis HTTP tylko w sieci tego stosu (http://essentia:8000), bez portu na hoście.
+  # Analiza dźwięku (HOM-117) i rozpoznawanie przez Shazam (HOM-127): serwis HTTP tylko w sieci tego stosu (http://essentia:8000), bez portu na hoście.
   # beets (wtyczka analysis.py) wysyła mu utwory po kolei. Limit CPU: analiza nie zagłusza reszty CT 101.
   essentia:
     build: ./essentia
@@ -41,5 +43,5 @@ services:
     cpus: 2
     mem_limit: 3g
     labels:
-      wud.watch: "false"  # obraz lokalny; obraz bazowy i essentia-tensorflow aktualizuje Renovate
+      wud.watch: "false"  # obraz lokalny; obraz bazowy i pakiety pip (essentia-tensorflow, shazamio) aktualizuje Renovate
     restart: unless-stopped

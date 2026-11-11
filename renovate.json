@@ -10,7 +10,7 @@
   "schedule": ["* 6-9 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements"],
   "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/"] },
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "dependencyDashboard": true,

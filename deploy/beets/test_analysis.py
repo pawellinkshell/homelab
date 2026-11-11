@@ -123,5 +123,39 @@ class Quality(unittest.TestCase):
         self.assertEqual([i["format"] for i in q["bez wykonawcy"]], ["FLAC"])
 
 
+class Cutoff(unittest.TestCase):
+    """step_cutoff(): the summary counts the tracks really measured, also when the service goes down."""
+
+    class Track(Item):
+        __getattr__ = dict.get
+        stored = 0
+
+        def store(self):
+            self.stored += 1
+
+    def test_count_after_break(self):
+        import contextlib
+        import io
+        items = [self.Track(format="MP3", path=f"/music/{n}.mp3", length=100.0) for n in range(3)]
+        answers = [{"cutoff": 16000}, OSError("connection refused")]
+
+        def ask(path, length, endpoint="analyze"):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+
+        saved, an.ask = an.ask, ask
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                an.step_cutoff(types.SimpleNamespace(items=lambda: items), True)
+        finally:
+            an.ask = saved
+        self.assertIn("cutoff: checked=1/3 apply=True", err.getvalue())
+        self.assertEqual([i.get("cutoff") for i in items], [16000, None, None])
+        self.assertEqual([i.stored for i in items], [1, 0, 0])
+
+
 if __name__ == "__main__":
     unittest.main()

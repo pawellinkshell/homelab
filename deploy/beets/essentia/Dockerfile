@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 # Analiza dźwięku Essentia (HOM-117): nastrój, taneczność, wokal, style Discogs.
+# Rozpoznawanie utworów po dźwięku (HOM-127): shazamio, nieoficjalny klient Shazam (shazam.py).
 # Osobny obraz, bo essentia-tensorflow ma tylko koła manylinux (glibc), a obraz beets to Alpine.
 # Obraz bazowy i pip aktualizuje Renovate; pakiety Debiana (ffmpeg) odświeża każde przebudowanie.
 # Modele (CC BY-NC-ND 4.0, użytek prywatny) są pobierane przy budowaniu i sprawdzane sumą SHA-256.
@@ -23,7 +24,9 @@ ADD --checksum=sha256:e1251f02cdc846445e2bc1fb3fe9963e32728c5c000e009188ae47c896
 ADD --checksum=sha256:c8033548e17c292874265db62e82a051247768d10375a35a769e7bf695f16acf $M/classification-heads/voice_instrumental/voice_instrumental-discogs-effnet-1.pb /models/
 RUN chmod -R a+rX /models
 
-COPY analyze.py /app/analyze.py
+COPY requirements-shazam.txt /tmp/requirements-shazam.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-shazam.txt
+COPY analyze.py shazam.py /app/
 USER 1000:1000
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
