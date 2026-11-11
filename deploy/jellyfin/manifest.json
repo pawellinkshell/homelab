@@ -1,0 +1,8 @@
+{
+  "description": "Jellyfin stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, config/ (Jellyfin's own data and settings) and ts-state/.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}
+  ]
+}

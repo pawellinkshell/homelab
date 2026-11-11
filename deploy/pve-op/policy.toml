@@ -16,6 +16,18 @@ mutating_per_day = 20
 components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
               "nightly-backup", "claude-usage"]
 
+[apps]
+# Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
+# CT 101 (deploy/<stack>/manifest.json with "ct": "101"). CT 101 is fixed in code; `.env`,
+# secrets and data directories are refused in code even if a manifest lists them.
+ct = "101"
+stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy"]
+
+[asus]
+# asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
+# when no nightly unit, no vzdump and no PBS task runs (precondition pbs-idle, code).
+poweroff = true
+
 [targets.pve]
 kind = "host"
 read_units = [

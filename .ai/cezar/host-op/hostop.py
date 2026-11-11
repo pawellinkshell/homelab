@@ -40,6 +40,9 @@ FLAG_VALUE = re.compile(r"^[0-9]{1,4}[mhd]?$")
 OPS = {
     "status": (2, 2), "logs": (2, 6), "run-unit": (2, 2), "restart": (2, 2),
     "snapshot": (2, 2), "apt-upgrade": (1, 1), "deploy": (1, 1), "deploy-diff": (1, 1),
+    # HOM-130: read diagnostics, Docker stacks in CT 101, new app dir, ASUS power-off
+    "diag": (2, 2), "app-diff": (1, 1), "app-deploy": (1, 1), "mkdir-app": (2, 2),
+    "asus-poweroff": (0, 0),
 }
 LOG_FLAGS = {"--since", "--lines"}
 SSH = os.environ.get("HOSTOP_SSH", "ssh")
