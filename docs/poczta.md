@@ -2,7 +2,7 @@
 
 Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z czterech prywatnych skrzynek (WP, Gmail, Outlook, Hotmail) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
 
-Kolejne etapy: webmail i wyszukiwanie (2), odsiew przez Jev i Claude z raportem na iPhone (3).
+Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Przed nami: webmail i wyszukiwanie ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)), streszczenia pisane przez Claude'a.
 
 | Pole | Wartość |
 |---|---|
@@ -10,9 +10,9 @@ Kolejne etapy: webmail i wyszukiwanie (2), odsiew przez Jev i Claude z raportem 
 | Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
 | Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
-| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `outlook.oauth.json`, `hotmail.oauth.json` |
+| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
-| Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; czyta je hoststats (`GET /api/poczta`) |
+| Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | brak; kafelek Homepage „Poczta (archiwum)” w sekcji Aplikacje |
 | Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-monthly=12` |
 
@@ -36,15 +36,65 @@ Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove N
 
 Treść wiadomości to dane z zewnątrz. W etapie 3 krok AI dostanie je bez narzędzi.
 
+## Odsiew i raport dzienny
+
+Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Usługa `odsiew` (kontener `poczta-odsiew`, ten sam obraz) co 10 minut czyta nową pocztę z archiwum i nadaje każdej wiadomości etykietę. Maildir ma zamontowany tylko do odczytu. Etykiety są w lokalnej bazie `/opt/poczta/stan/odsiew.db`; na kontach źródłowych i w archiwum nic się nie zmienia.
+
+| Etykieta | Znaczenie |
+|---|---|
+| `do-zrobienia` | trzeba coś zrobić: odpisać, zapłacić, podpisać, potwierdzić |
+| `wazne` | dotyczy Ciebie osobiście (osoba, bank, urząd, lekarz, szkoła), bez pilnego działania |
+| `informacja` | automatyczne potwierdzenie: zamówienie, płatność, przesyłka, wyciąg |
+| `szum` | newsletter, reklama, powiadomienia serwisów |
+| `podejrzane` | wygląda na phishing lub oszustwo |
+| `niepewne` | Jev dał dwie różne kategorie; trafia do raportu, żeby nic nie zginęło |
+| `bez-oceny` | Jev nie odpowiedział albo skończył się limit dzienny; ponowienie w następnych przebiegach (do 5 prób) |
+
+### Warstwy
+
+1. **Twoje listy** w `/opt/poczta/stan/reguly.json` (plik opcjonalny, czytany przy każdym przebiegu):
+
+    ```json
+    {"wazne": ["jan.kowalski@example.com", "urzad.gov.pl"], "szum": ["newsletter.example.com"]}
+    ```
+
+    Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
+2. **Jev** ([opis i pomiary](jev.md)) odpowiada na trzy pytania o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo. Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+
+Pomijane: foldery spamu, kosza, wysłanych i szkiców oraz wiadomości wysłane z Twoich adresów. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
+
+### Co wychodzi z domu
+
+Do Jev (OpenRouter, konto z ZDR i wyłączonym treningiem) trafia nadawca, temat i pierwsze 1500 znaków treści, po filtrze sekretów. Załączniki nie są wysyłane. Limit: 400 wiadomości dziennie (`ODSIEW_LIMIT_DZIENNY`); próba na 9 wiadomościach kosztowała 0,0005 USD.
+
+Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech stałych kategorii, więc polecenie wpisane w mailu niczego nie uruchomi; może najwyżej zmienić etykietę tej jednej wiadomości.
+
+### Raport
+
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: lista `do zrobienia`, `ważne`, `podejrzane` i `niepewne` (nadawca i temat), liczby pozostałych. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+
+Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
+
+### Tryb próbny
+
+Progi (działanie i oszustwo od 0,7) są wstępne. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
+
+1. `docker exec poczta-odsiew python /app/odsiew.py probka 100` zapisuje `/opt/poczta/stan/probka.csv` (losowe 100 wiadomości z 14 dni).
+2. Otwórz plik w arkuszu. W kolumnie `poprawna` zostaw puste pole, gdy etykieta jest dobra, wpisz właściwą etykietę, gdy jest zła, albo `?`, gdy nie wiesz.
+3. `docker exec poczta-odsiew python /app/odsiew.py ocena` pokaże trafność i najczęstsze pomyłki. Na tej podstawie agent poprawi pytania i progi.
+
 ## Wdrożenie
 
 Kroki agenta (przez `ssh docker`, konto `claude`, uid 1000 w CT 101):
 
 ```bash
 mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /opt/poczta/sekrety
-# z repo do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, .env.example
+# z repo do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, odsiew.py, .env.example
+# oraz scripts/jev/jev.py jako /opt/poczta/jev.py
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
+
+Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); plik musi istnieć przed `docker compose up -d`, inaczej Docker utworzy w jego miejscu katalog). Po zmianie `jev.py` w repo skopiuj go ponownie i zrób `docker restart poczta-odsiew`.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
@@ -122,7 +172,52 @@ Hasła z kroków 2 i 3 kontener podchwyci sam przy następnym przebiegu. Po kilk
 
 W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie 🔄 (pierwsza synchronizacja) albo ✅ z liczbą wiadomości. Szczegóły: `docker compose -f /opt/poczta/docker-compose.yml run --rm poczta status` albo `docker logs poczta`.
 
+### 6. Klucz Jev dla odsiewu
+
+1. W panelu OpenRouter utwórz osobny klucz `jev-ct101-poczta` z limitem 2 USD miesięcznie (tak jak klucze z [opisu Jev](jev.md)).
+2. W CT 101:
+
+```bash
+read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' "$H" > /opt/poczta/sekrety/openrouter-jev; unset H; echo
+chmod 600 /opt/poczta/sekrety/openrouter-jev && chown 1000:1000 /opt/poczta/sekrety/openrouter-jev
+```
+
+W ciągu 10 minut wiersz „Odsiew” na kafelku zmieni się z „czeka na klucz Jev” na „tryb próbny”.
+
+### 7. Powiadomienie na iPhone'a (Home Assistant)
+
+1. W Home Assistancie: Ustawienia → Automatyzacje → Utwórz automatyzację → Edytuj w YAML. Wklej poniższy kod i podmień `mobile_app_iphone` na nazwę swojego telefonu (Narzędzia deweloperskie → Akcje → wpisz `notify.mobile_app`). W `webhook_id` wpisz własny długi losowy ciąg, np. wynik `openssl rand -hex 24`:
+
+    ```yaml
+    alias: Poczta - raport dzienny
+    triggers:
+      - trigger: webhook
+        webhook_id: TU_WPISZ_LOSOWY_CIAG
+        allowed_methods: [POST]
+        local_only: true
+    actions:
+      - action: notify.mobile_app_iphone
+        data:
+          title: "{{ trigger.json.title }}"
+          message: "{{ trigger.json.message }}"
+    mode: queued
+    ```
+
+2. W CT 101 zapisz adres webhooka (ten sam losowy ciąg na końcu):
+
+```bash
+read -rs -p 'Losowy ciąg webhooka: ' H && printf 'http://192.168.51.11/api/webhook/%s' "$H" > /opt/poczta/sekrety/ha.webhook; unset H; echo
+chmod 600 /opt/poczta/sekrety/ha.webhook && chown 1000:1000 /opt/poczta/sekrety/ha.webhook
+```
+
+3. Próba: `docker exec poczta-odsiew python /app/odsiew.py raport --wyslij`. Powiadomienie powinno przyjść od razu.
+
+Webhook przyjmuje tylko żądania z sieci lokalnej i potrafi tylko wysłać powiadomienie; usługa nie dostaje tokenu do Home Assistanta.
+
 ## Kafelek
+
+Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak przebiegu od 30 min). Wiersze kont:
+
 
 | Znak | Znaczenie |
 |---|---|
@@ -143,5 +238,5 @@ Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 
 ## Backup i aktualizacje
 
-- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env` i pliki stanu w `/opt/poczta` są w nocnym `vzdump` CT 101.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`. System CT 101: `unattended-upgrades`.
+- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env`, pliki stanu i baza etykiet odsiewu (`stan/odsiew.db`) w `/opt/poczta` są w nocnym `vzdump` CT 101.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm; odsiew używa tego samego obrazu i biblioteki standardowej Pythona. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`. System CT 101: `unattended-upgrades`.

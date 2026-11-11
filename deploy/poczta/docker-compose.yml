@@ -29,3 +29,35 @@ services:
     labels:
       wud.watch: "false"  # obraz lokalny; bazowy obraz aktualizuje Renovate (Dockerfile)
     restart: unless-stopped
+
+  # Odsiew (HOM-135): etykiety dla nowej poczty (listy właściciela + Jev) i raport dzienny.
+  # Maildir tylko do odczytu; etykiety w ./stan/odsiew.db. Sekrety: ./sekrety/openrouter-jev
+  # (klucz Jev) i ./sekrety/ha.webhook (adres webhooka Home Assistanta) — bez nich usługa czeka.
+  # jev.py: kopia scripts/jev/jev.py z repo (krok wdrożenia w docs/poczta.md).
+  odsiew:
+    image: homelab/poczta:local  # ten sam obraz co `poczta`; buduje go usługa wyżej
+    pull_policy: never
+    container_name: poczta-odsiew
+    user: "1000:1000"
+    entrypoint: ["python", "-u", "/app/odsiew.py"]
+    command: ["loop"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      JEV_KEY_FILE: /sekrety/openrouter-jev
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./odsiew.py:/app/odsiew.py:ro
+      - ./jev.py:/app/jev.py:ro
+      - ./sekrety:/sekrety:ro
+      - ./stan:/stan
+      - /mnt/crucial/poczta:/poczta:ro
+      - /etc/localtime:/etc/localtime:ro
+    tmpfs:
+      - /tmp
+    labels:
+      wud.watch: "false"
+    restart: unless-stopped
