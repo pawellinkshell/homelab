@@ -10,7 +10,7 @@ Dokumenty są w [Paperlessie](http://192.168.51.12:8000). Ogólny opis finansów
 |---|---|---|---|---|
 | 1. | Ikano – raty IKEA (umowa 51753416) | 122,73 zł | 859,00 zł (7 rat) | 06.2027, ostatnia 122,62 zł |
 | 1. | Ikano – raty IKEA (umowa 52490042) | 479,80 zł | 5757,54 zł (12 rat) | 01.11.2027, ostatnia 479,74 zł |
-| 3. | Alior – raty iPhone (BLP0079181919) | 127,90 zł | 5883,28 zł (46 rat) | 23.09.2030 |
+| 3. | Alior – raty iPhone (BLP0079181919) | 127,90 zł | 5883,28 zł (46 rat) | 23.09.2030, ostatnia 127,78 zł |
 | 6. | PKO BP – ubezpieczenie spłaty kredytu | ok. 135 zł | — | razem z kredytem |
 | 15. | PKO BP – kredyt hipoteczny | 3509,77 zł | 486 866,36 zł | — |
 
@@ -29,7 +29,7 @@ Razem: 4240,20 zł rat miesięcznie i ok. 135 zł ubezpieczenia. Dni przy ratach
 
 Bank pobiera ratę dwiema operacjami. Kapitał zmniejsza zobowiązanie „PKO BP – kredyt hipoteczny”. Odsetki są wydatkiem „PKO BP – odsetki kredytu hipotecznego”. Nowe raty rozdzielają się same (reguły w grupie subskrypcji).
 
-Saldo początkowe w Firefly III to 503 359,17 zł na 15.10.2022, z zawiadomienia banku z 01.10.2022. Po odjęciu 38 rat kapitałowych wychodzi dokładnie kwota z zawiadomienia z 15.07.2026.
+Saldo początkowe w Firefly III to 503 359,17 zł na 15.10.2022, z zawiadomienia banku z 01.10.2022. Od tego dnia do 15.10.2026 bank pobrał kapitał 38 razy (w pozostałych miesiącach rata była samymi odsetkami), razem 16 492,81 zł. Wynik, 486 866,36 zł, zgadza się z zawiadomieniem z 15.07.2026: 488 235,37 zł na dzień pisma i 486 866,36 zł po racie z 15.10.2026.
 
 Harmonogram z ostatniego zawiadomienia:
 
@@ -56,7 +56,7 @@ Bank przysyła nowe zawiadomienie co pół roku (styczeń, lipiec) i przy zmiani
 |---|---|---|---|---|
 | Ikano – raty IKEA | 51753416 | 2454,49 zł | 20: 19 × 122,73 zł i 122,62 zł; 05.11.2025–06.2027 | tylko e-maile banku (archiwum poczty) |
 | Ikano – raty IKEA | 52490042 | 9595,94 zł | 20: 19 × 479,80 zł i 479,74 zł; 05.04.2026–01.11.2027 | tylko e-maile banku; dokumenty na kod SMS |
-| Alior – raty iPhone | BLP0079181919 z 23.04.2026 | 6394,88 zł | 50 × 127,90 zł; 08.2026–23.09.2030 | [umowa](http://192.168.51.12:8000/documents/31/details), [harmonogram](http://192.168.51.12:8000/documents/136/details) |
+| Alior – raty iPhone | BLP0079181919 z 23.04.2026 | 6394,88 zł | 50: 49 × 127,90 zł i 127,78 zł; 24.08.2026–23.09.2030 | [umowa](http://192.168.51.12:8000/documents/31/details), [harmonogram](http://192.168.51.12:8000/documents/136/details) |
 
 ## Do wyjaśnienia
 
