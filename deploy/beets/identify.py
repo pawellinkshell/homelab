@@ -55,6 +55,7 @@ SERVICE = os.environ.get("ESSENTIA_URL", "http://essentia:8000")
 MIX_MIN, MIX_STEP = 900, 60  # seconds: a DJ mix, and the distance of its fragments
 FRAGMENT = 12  # seconds, as in essentia/shazam.py
 SOUND_MIN = 2  # fragments that must agree
+UNREADABLE = "unreadable: "  # the service cannot decode the file: no later run will do better
 COMMENT_HEAD = "Tracklista (Shazam):"  # config.yaml: zero.comments keeps comments with this prefix
 NUMBER = re.compile(r"\b\d+\b")
 MIX_NUMBER = re.compile(r"[\s,_-]*(?:\b(?:vol|cz|part|nr|no)\b\.?|#)?[\s_-]*\d+\s*$", re.I)
@@ -249,8 +250,13 @@ def listen(path, at):
             return json.load(r)["segments"]
     except urllib.error.HTTPError as e:
         if e.code in (400, 422):  # unreadable file
-            return [{"at": a, "error": json.load(e).get("error", str(e))} for a in at]
+            return [{"at": a, "error": UNREADABLE + json.load(e).get("error", str(e))} for a in at]
         raise
+
+
+def lucene(text):
+    """Text inside a quoted MusicBrainz (Lucene) phrase: a quote or backslash would end it (HTTP 400)."""
+    return re.sub(r'(["\\])', r"\\\1", text or "")
 
 
 def search(title):
@@ -268,7 +274,7 @@ def search(title):
     full = [(a, t) for hits in out.values() for a, t in hits if a and t and fit(title, a, t) == "full"]
     out["MusicBrainz"] = []
     for artist, name in list(dict.fromkeys(full))[:2]:
-        q = f'artist:"{ln.SEP.split(artist)[0]}" AND recording:"{ex.search_title(name)}"'
+        q = f'artist:"{lucene(ln.SEP.split(artist)[0])}" AND recording:"{lucene(ex.search_title(name))}"'
         for rec in en.mb("recording", query=q, limit=10).get("recordings") or []:
             out["MusicBrainz"].append((en.credit(rec.get("artist-credit") or []), rec.get("title")))
     return out
@@ -288,8 +294,9 @@ def step_identify(lib, apply, query=(), again=False):
         except (OSError, ValueError, KeyError) as e:  # service down: try again next hour
             print(f"ERR identify: essentia unreachable: {e}", file=sys.stderr)
             break
-        segments = merge(at, heard, fresh) if heard else fresh
-        if too_many_errors(segments, mix):
+        segments = merge(at, heard, fresh) if mix else fresh  # the service answers 60 offsets at most
+        unreadable = fresh and all((s.get("error") or "").startswith(UNREADABLE) for s in fresh)
+        if too_many_errors(segments, mix) and not unreadable:
             err = next(s["error"] for s in fresh if s.get("error")) if any(s.get("error") for s in fresh) \
                 else "not asked"
             done = sum(1 for s in segments if not s.get("error"))
@@ -301,9 +308,14 @@ def step_identify(lib, apply, query=(), again=False):
             if rate_limited(fresh):  # the quota is spent: every further request would fail too
                 break
             continue
+        stop = rate_limited(fresh)  # a mix may finish within its tolerance; the next track would hit the limit
         heard = [s for s in segments if not s.get("error")]
         try:
-            res = decide_mix(it.title, heard) if mix else decide(it.title, search(it.title), heard)
+            if unreadable:
+                res = {"status": "unknown", "note": "nierozpoznany: nie da się odczytać pliku ("
+                       + fresh[0]["error"][len(UNREADABLE):] + ")"}
+            else:
+                res = decide_mix(it.title, heard) if mix else decide(it.title, search(it.title), heard)
         except (OSError, ValueError, RuntimeError) as e:  # a catalogue is down: try again next hour
             print(f"ERR identify {it.id} {it.title}: {e}", file=sys.stderr)
             continue
@@ -311,6 +323,8 @@ def step_identify(lib, apply, query=(), again=False):
         proposals += res["status"] == "proposal"
         print(f"{it.id}\t{it.title}\t{res['note']}")
         if not apply:
+            if stop:
+                break
             continue
         it["identify_note"] = res["note"]
         it["identify_checked"] = int(time.time())
@@ -321,10 +335,13 @@ def step_identify(lib, apply, query=(), again=False):
             it["artists"] = [res["artist"]]  # libnorm `artists` splits duets in the same hourly run
             if res.get("comments"):
                 it["comments"] = res["comments"]
-            it["meta_checked"] = 0  # genre, language and year again, now with the artist
+            if "meta_checked" in it:  # genre, language and year again, now with the artist; the field is
+                del it["meta_checked"]  # untyped, so a stored 0 would come back as the truthy "0"
             it.try_write()
             it.move(MoveOperation.MOVE)
         it.store()
+        if stop:
+            break
     print(f"identify: checked={len(todo)} found={found} proposals={proposals} apply={apply}", file=sys.stderr)
 
 

@@ -219,7 +219,7 @@ def step_discogs(lib, apply, log, query=()):
                 except Exception as e:  # noqa: BLE001 - download or a broken image: the tags still count
                     print(f"ERR discogs cover {it.id} {it.artist} - {it.title}: {e}", file=sys.stderr)
                     # Without the mark the next runs ask again; after COVER_TRIES the image counts as broken.
-                    it["discogs_cover_fails"] = (it.get("discogs_cover_fails") or 0) + 1
+                    it["discogs_cover_fails"] = int(it.get("discogs_cover_fails") or 0) + 1
                     retry = it["discogs_cover_fails"] < COVER_TRIES
             if shown:
                 it.try_write()
@@ -235,7 +235,8 @@ class DiscogsFill(BeetsPlugin):
     def __init__(self):
         super().__init__()
         from beets.dbcore import types
-        self.item_types = {"discogs_checked": types.INTEGER, "discogs_release": types.INTEGER}
+        self.item_types = {"discogs_checked": types.INTEGER, "discogs_release": types.INTEGER,
+                           "discogs_cover_fails": types.INTEGER}
 
     def commands(self):
         cmd = ui.Subcommand("discogsfill", help="year, style, label, cover from Discogs (HOM-118)")

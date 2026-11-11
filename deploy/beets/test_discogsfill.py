@@ -253,6 +253,15 @@ class Step(unittest.TestCase):
         self.assertEqual(self.it["label"], "ZYX")  # the tags were written all the same
         self.assertIsNone(self.it.get("cover_source"))
 
+    def test_cover_fails_read_back_as_text(self):
+        # An untyped flexible field comes back from library.db as a string in the next `beet` process.
+        def broken(log, it, url):
+            raise OSError("503")
+        dg.ex.embed = broken
+        self.it["discogs_cover_fails"] = "1"
+        dg.step_discogs(Lib([self.it]), True, None)
+        self.assertEqual(self.it["discogs_cover_fails"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

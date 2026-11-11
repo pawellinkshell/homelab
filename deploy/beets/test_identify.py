@@ -197,7 +197,7 @@ class Step(unittest.TestCase):
         it = self.item
         self.assertEqual((it["artist"], it["title"], it["artists"], it["identify_source"]),
                          ("Piersi", "Bałkanica", ["Piersi"], "shazam"))
-        self.assertEqual(it["meta_checked"], 0)
+        self.assertNotIn("meta_checked", it)  # deleted: a stored 0 would read back as the truthy "0"
         self.assertTrue(it["identify_checked"])
         self.assertEqual((it.written, it.moved, it.stored), (1, 1, 1))
 
@@ -272,6 +272,29 @@ class Step(unittest.TestCase):
     def test_bad_partial_counts_as_nothing_heard(self):
         self.assertEqual(idn.load_partial("not json"), {})
         self.assertEqual(idn.load_partial('[{"at": 30, "error": "x"}, {"at": 90}]'), {90.0: {"at": 90}})
+
+    def test_unreadable_file_gets_a_note_once(self):
+        def unreadable(at):
+            return [seg(a, error=idn.UNREADABLE + "ffmpeg: invalid data") for a in at]
+        self.run_step(unreadable)
+        self.assertTrue(self.item["identify_checked"])
+        self.assertEqual(self.item["identify_note"], "nierozpoznany: nie da się odczytać pliku (ffmpeg: invalid data)")
+        self.assertEqual(self.item["artist"], "")
+
+    def test_rate_limit_ends_the_run_even_when_the_mix_finishes(self):
+        mix = Item(id=9, artist="", title="Hot Mix 1", length=3510.0, path="/music/m.mp3")
+        other = Item(id=10, artist="", title="smereka", length=200.0, path="/music/y.mp3")
+        asked = []
+
+        def answers(at):  # the last fragment hits the limit, within the quarter a mix tolerates
+            asked.append(at)
+            return [seg(a, "A", "One") for a in at[:-1]] + [seg(at[-1], error="RateLimited: 429")]
+        self.run_step(answers, items=[mix, other])
+        self.assertTrue(mix["identify_checked"])
+        self.assertEqual((len(asked), other.stored), (1, 0))
+
+    def test_lucene_escapes_quotes(self):
+        self.assertEqual(idn.lucene('12" Mix \\ A'), '12\\" Mix \\\\ A')
 
     def test_mix_gets_the_tracklist_comment(self):
         mix = Item(id=9, artist="", title="Firmowy Hot Mix vol 186", length=3510.0, path="/music/m.mp3")
