@@ -13,7 +13,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
-| WWW | brak; kafelek Homepage „Poczta (archiwum)” w sekcji Aplikacje |
+| WWW | brak; kafelek Homepage „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
 | Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-monthly=12` |
 
 ## Jak działa

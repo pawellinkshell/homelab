@@ -19,23 +19,47 @@ Panel: <http://192.168.51.12:3000>.
 - **Nie wczytuj `.env` przez `source`/`.`** — przy błędzie składni bash wypisuje linię razem z sekretem. Czytaj pojedyncze zmienne: `grep -m1 '^NAZWA=' .env | cut -d= -f2-`.
 - Wklejając sekret przy `read -rsp`, wklej **tylko** wartość. Niepoprawna wartość (np. z cudzysłowem) trafia do YAML-a i psuje wszystkie kafelki naraz.
 
+## Układ panelu
+
+Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homelab/issue/HOM-137)): menu po lewej (na telefonie dolny pasek) przełącza strony, a każda strona służy jednej potrzebie.
+
+| Strona (zakładka) | Adres | Grupy | Do czego |
+|---|---|---|---|
+| Start | `/#start` | Zdjęcia i filmy, Muzyka, Dom i finanse, Dokumenty i hasła | aplikacje na co dzień |
+| Infrastruktura | `/#infrastruktura` | Proxmox, Sieć, Historia — temperatura i bateria (zwinięta) | stan hostów i sieci |
+| Kopie | `/#kopie` | Kopie zapasowe | PBS i nocny `vzdump` |
+| Aktualizacje | `/#aktualizacje` | Aktualizacje → Hosty, Systemy kontenerów (LXC), Aplikacje i obrazy Docker | co czeka na aktualizację |
+| AI | `/#ai` | AI | agenci, przełączniki dostępu, limity |
+| Linki | `/#linki` | Usługi zewnętrzne, Dokumentacja | GitHub, Linear, Tailscale, dokumentacja |
+
+- **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: lupa nad dolnym paskiem). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
+- **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
+- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie.
+
+Jak to jest zrobione:
+
+- Strony to zakładki Homepage: każda grupa ma `tab` w `config/settings.yaml` → `layout`. Kolejność wpisów w `layout` to kolejność pozycji menu i grup na stronie.
+- Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
+- **Nowy kafelek** dodaj do istniejącej grupy. **Nowa grupa** musi dostać `tab` w `layout`, inaczej pokaże się na każdej stronie; pilnuje tego `scripts/checks/check_homepage.py`. Nowa strona potrzebuje też ikony w `custom.css` (`#<Nazwa>-tab`).
+
 ## Kafelki
 
 ### Co oznaczają dyski
 
 | Etykieta na kafelku | Host | Co to jest |
 |---|---|---|
-| Dysk systemowy — SSD hosta (`/`) | Lenovo, ASUS | Wewnętrzny SSD z systemem PVE (wolumin `pve-root`). Dyski VM/CT na `local-lvm` nie są tu liczone |
-| Dysk Crucial X9 Pro (USB) — zdjęcia Immicha | Lenovo | Zewnętrzny SSD 2 TB pod `/mnt/crucial`; biblioteka Immicha (`/mnt/crucial/immich`). To **dane**, nie kopia zapasowa |
-| Dysk WD 12 TB (USB) — kopie zapasowe PBS | ASUS | Zewnętrzny HDD pod `/mnt/datastore/wd12`; datastore PBS `wd12` z kopiami VM/CT i biblioteki Immicha |
+| Dysk systemowy (SSD hosta) | Lenovo, ASUS | Wewnętrzny SSD z systemem PVE (wolumin `pve-root`). Dyski VM/CT na `local-lvm` nie są tu liczone |
+| Dysk Crucial X9 Pro (USB) — dane | Lenovo | Zewnętrzny SSD 2 TB pod `/mnt/crucial`; biblioteka Immicha (`/mnt/crucial/immich`). To **dane**, nie kopia zapasowa |
+| Dysk WD 12 TB (USB) — kopie PBS | ASUS | Zewnętrzny HDD pod `/mnt/datastore/wd12`; datastore PBS `wd12` z kopiami VM/CT i biblioteki Immicha |
 
 
 | Grupa | Kafelek | Źródło danych | Co pokazuje |
 |---|---|---|---|
-| Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz + min/maks 24 h i 7 dni; dysk systemowy i Crucial |
+| Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz; dysk systemowy i Crucial; łącze |
 | Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
+| Historia — temperatura i bateria | Lenovo PVE — historia, ASUS PVE — historia | `hoststats` (te same adresy co kafelki hostów) | temperatura i bateria: min/maks z 24 h i 7 dni; szacowany czas pracy na baterii. Grupa jest zwinięta — rozwija ją kliknięcie nagłówka |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
-| Aplikacje | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
+| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
@@ -111,14 +135,16 @@ Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
 
 ```bash
 scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/
-scp config/*.yaml docker:/opt/homepage/config/
+scp config/*.yaml config/custom.css config/custom.js docker:/opt/homepage/config/
 scp hoststats/hoststats.py docker:/opt/homepage/hoststats/
 ssh docker 'cd /opt/homepage && docker compose config -q && docker compose up -d'
 ```
 
-Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
+Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poza układem stron w `settings.yaml` (zob. „Uwagi”); zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
 
 ## Uwagi
 
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
-- `docker.yaml`, `kubernetes.yaml` i `custom.css` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.js` jest wersjonowany: zawiera przełączniki kafelka Claude (HOM-40).
+- `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40) są wersjonowane.
+- Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
+- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.

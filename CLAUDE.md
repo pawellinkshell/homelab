@@ -19,7 +19,7 @@ English costs fewer tokens than Polish (measured: the same text is about 39% mor
 - Do not open a PR with unfinished work. A work branch may exist, but open the PR only for a finished change or as a Draft.
 - A configuration change in `deploy/` requires a documentation update in the same PR: address catalog, host description and Proxmox notes.
 - **Every new PVE guest (VM/CT) and every new app or service gets three things in the same PR.** Without them the deployment is not finished:
-  1. **Homepage tile** (`deploy/homepage/config/services.yaml`): link, description, PVE status (`proxmoxNode`/`proxmoxVMID`); for a CT also „System CT xxx” in the Aktualizacje section (entry in `LXC_TILES` in `hoststats.py`).
+  1. **Homepage tile** (`deploy/homepage/config/services.yaml`): link, description, PVE status (`proxmoxNode`/`proxmoxVMID`); for a CT also „System CT xxx” in the Aktualizacje section (entry in `LXC_TILES` in `hoststats.py`). Put the tile in an existing group; a new group needs a `tab` in `settings.yaml` → `layout` (pages: [`deploy/homepage/README.md`](deploy/homepage/README.md), „Układ panelu”).
   2. **Backup**: confirm the data is in the nightly `vzdump` or in a separate job. Bind mounts and disks outside `vzdump` need their own copy. After the first night, check that the copy exists.
   3. **Automatic updates** for every layer: OS (`deploy/unattended-upgrades`), Docker images (Renovate + WUD), and whatever apt and Renovate cannot see (npm, pip, binaries) via its own timer or an entry in the update report.
 - Prepare changes to `.github/workflows/` as a diff for the owner to commit. The agent token has no Workflows permission.

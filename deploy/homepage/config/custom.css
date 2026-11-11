@@ -1,0 +1,172 @@
+/*
+ * Homepage jak aplikacja (HOM-137).
+ * Zakładki Homepage (settings.yaml → layout → tab) stają się menu bocznym na komputerze
+ * i dolnym paskiem na telefonie. Sam CSS, bez zmian w Homepage: jeśli po aktualizacji
+ * obrazu selektory przestaną pasować, zakładki wracają na górę strony i panel dalej działa.
+ *
+ * Selektory z Homepage v2.7.0: #tabs > ul#myTab > li > button[role=tab][aria-selected],
+ * przycisk ma id "<nazwa zakładki>-tab". Ikony: Material Design Icons z tego samego CDN,
+ * z którego Homepage bierze ikony "mdi-…" kafelków.
+ */
+
+:root {
+  --hl-rail: 14rem;      /* szerokość menu bocznego */
+  --hl-bar: 3.75rem;     /* wysokość dolnego paska */
+  --hl-line: rgb(var(--color-400) / 0.16);
+}
+
+/* ---------- Pozycje menu: wspólne ---------- */
+#myTab {
+  background: transparent !important;
+}
+#myTab li {
+  height: auto;
+}
+#myTab button[role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.15;
+  color: rgb(var(--color-300));
+  transition: background-color 0.15s, color 0.15s;
+}
+#myTab button[role="tab"]::before {
+  content: "";
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  background: currentColor;
+  -webkit-mask: var(--hl-icon) no-repeat center / contain;
+  mask: var(--hl-icon) no-repeat center / contain;
+}
+#myTab button[role="tab"][aria-selected="true"] {
+  color: rgb(var(--color-50));
+  background: rgb(var(--color-400) / 0.18);
+}
+#myTab button[role="tab"]:focus-visible {
+  outline: 2px solid rgb(var(--color-300));
+  outline-offset: 2px;
+}
+#Start-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/apps.svg"); }
+#Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/server.svg"); }
+#Kopie-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/backup-restore.svg"); }
+#Aktualizacje-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/update.svg"); }
+#AI-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/robot-outline.svg"); }
+#Linki-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/link-variant.svg"); }
+
+/* ---------- Komputer: menu boczne ---------- */
+@media (min-width: 1024px) {
+  #inner_wrapper {
+    padding-left: var(--hl-rail);
+  }
+  #tabs {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    width: var(--hl-rail);
+    margin: 0;
+    padding: 1.25rem 0.75rem;
+    overflow-y: auto;
+    background: rgb(var(--color-900) / 0.35);
+    border-right: 1px solid var(--hl-line);
+  }
+  #tabs::before {
+    content: "Homelab";
+    display: block;
+    padding: 0.25rem 0.75rem 1.25rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: rgb(var(--color-100));
+  }
+  #myTab {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  #myTab button[role="tab"] {
+    justify-content: flex-start;
+    padding: 0.6rem 0.75rem;
+    text-align: left;
+  }
+  /* Pasek górny (zasoby CT 101 + wyszukiwarka) zostaje przy przewijaniu */
+  #information-widgets {
+    position: sticky;
+    top: 0;
+    background: rgb(var(--bg-color) / 0.92);
+    border-bottom: 1px solid var(--hl-line);
+    backdrop-filter: blur(6px);
+  }
+}
+
+/* ---------- Telefon i tablet: dolny pasek ---------- */
+@media (max-width: 1023.98px) {
+  #inner_wrapper {
+    padding-bottom: calc(var(--hl-bar) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+  #tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 30;
+    margin: 0;
+    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
+    background: rgb(var(--bg-color) / 0.96);
+    border-top: 1px solid var(--hl-line);
+    backdrop-filter: blur(6px);
+  }
+  #myTab {
+    display: flex;
+    gap: 0.125rem;
+  }
+  #myTab li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #myTab button[role="tab"] {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.2rem;
+    height: var(--hl-bar);
+    padding: 0.25rem 0.1rem;
+    font-size: 0.62rem;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* „Infrastruktura” nie mieści się w 1/6 szerokości telefonu — krótsza etykieta */
+  #Infrastruktura-tab {
+    font-size: 0 !important;
+  }
+  #Infrastruktura-tab::after {
+    content: "Infra";
+    font-size: 0.62rem;
+  }
+  /* Przycisk szybkiego wyszukiwania (lupa) nad dolnym paskiem, nie pod nim */
+  button.fixed.rounded-full.z-40 {
+    top: auto !important;
+    bottom: calc(var(--hl-bar) + env(safe-area-inset-bottom, 0px) + 1.25rem) !important;
+  }
+}
+
+/* ---------- Nagłówki grup: widać, że grupę da się zwinąć ---------- */
+.services-group > button svg,
+.bookmark-group > button svg {
+  opacity: 0.45;
+}
+.services-group > button:hover svg,
+.bookmark-group > button:hover svg {
+  opacity: 1;
+}
+/* Podgrupy (np. w Aktualizacjach): mniejszy nagłówek niż nagłówek strony */
+.services-group.subgroup .service-group-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.services-group.subgroup {
+  margin-top: 0.5rem;
+}

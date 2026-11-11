@@ -6,6 +6,7 @@
     cpu: true
     memory: true
     disk: /
+    label: CT 101 · docker
 
 - search:
     provider: duckduckgo
