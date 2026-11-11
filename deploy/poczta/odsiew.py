@@ -8,6 +8,8 @@ Layers:
   1. owner lists in $POCZTA_STAN/reguly.json: {"wazne": [...], "szum": [...]} with full
      addresses ("jan@x.pl") or domains ("urzad.gov.pl"). "szum" is final and costs nothing;
      "wazne" is a floor: Jev still checks for required action and for scams.
+     Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
+     sees a scam: From can be forged.
   2. Jev (decision model, scripts/jev/jev.py) answers three questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, bez-oceny (Jev failed;
@@ -56,7 +58,17 @@ WEBHOOK_PLIK = os.environ.get("ODSIEW_HA_WEBHOOK_PLIK", "/sekrety/ha.webhook")
 CO_ILE = int(os.environ.get("ODSIEW_CO_ILE", "600"))             # s between scan passes
 LIMIT_DZIENNY = int(os.environ.get("ODSIEW_LIMIT_DZIENNY", "400"))  # mails sent to Jev per day
 TRESC_MAX = int(os.environ.get("ODSIEW_TRESC_MAX", "1500"))       # body characters sent to Jev
-GODZINA_RAPORTU = os.environ.get("ODSIEW_RAPORT_GODZINA", "07:00")
+
+
+def _godzina(text):
+    """'7:00' or '07:00' -> '07:00'; anything else -> the default."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", text or "")
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return "07:00"
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+GODZINA_RAPORTU = _godzina(os.environ.get("ODSIEW_RAPORT_GODZINA"))
 COFNIJ_START = 24 * 3600    # s; the first pass also labels the last day of mail
 MAX_PLIK = 256 * 1024       # bytes read from one message (headers + start of the body)
 MAX_PROB = 5                # Jev attempts per mail before it stays "bez-oceny"
@@ -72,9 +84,16 @@ NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podej
          "niepewne": "Niepewne", "informacja": "informacje", "szum": "szum",
          "bez-oceny": "bez oceny"}
 
-# Folders that hold no incoming mail worth a label.
-POMIN_FOLDER = re.compile(r"(spam|junk|trash|kosz|deleted|usuni|sent|wys[lł]ane|draft|szkic|robocz"
-                          r"|outbox|nadawcza)", re.I)
+# Folders that hold no incoming mail worth a label; matched against whole path components.
+POMIN_FOLDER = re.compile(
+    r"(spam|junk([ -]?e-?mail)?|wiadomo[sś]ci-[sś]mieci|trash|bin|kosz|deleted( items| messages)?"
+    r"|(elementy )?usuni[eę]te( elementy)?|sent( items| mail| messages)?"
+    r"|(elementy )?wys[lł]ane( elementy)?|drafts?|szkice|(wersje )?robocze|outbox"
+    r"|skrzynka nadawcza)", re.I)
+
+
+def pomin_folder(folder):
+    return any(POMIN_FOLDER.fullmatch(part.strip()) for part in re.split(r"[/.]", folder))
 
 KATEGORIE = {
     "wazne": "A message that concerns the recipient personally and matters: written by a real "
@@ -167,7 +186,7 @@ def nowe_pliki(od_ts, znane):
                 continue
             dirnames[:] = []
             folder = os.path.relpath(os.path.dirname(dirpath), root)
-            if POMIN_FOLDER.search(folder):
+            if pomin_folder(folder):
                 continue
             try:
                 entries = list(os.scandir(dirpath))
@@ -323,18 +342,28 @@ def przebieg(db, now=None, decide=None):
     z_rzedu = 0
     for klucz, konto, folder, path, ts in sorted(nowe_pliki(start, znane - ponow),
                                                  key=lambda x: x[4]):
+        row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
+               "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
+               "oszustwo": None, "oceniono": now, "proby": 0}
         try:
             mail = wczytaj_mail(path)
         except OSError:
-            continue
+            continue  # the file moved (new flags); the next pass finds it
+        except Exception as e:  # a malformed message must not block the mail after it
+            out["bledy"] += 1
+            out["blad"] = f"nieczytelna wiadomość: {type(e).__name__}"
+            mail = None
         out["nowe"] += 1
-        row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": mail["od"],
-               "temat": mail["temat"], "kat_a": None, "kat_b": None, "akcja": None,
-               "oszustwo": None, "oceniono": now, "proby": 0}
-        reg = regula(mail["adres"], reguly)
-        if mail["adres"] in wlasne:
-            row.update(etykieta="wlasna", zrodlo="lista")  # own sent mail (Gmail "All Mail")
-        elif reg == "szum":
+        reg, wlasna = None, False
+        if mail is not None:
+            row.update(od=mail["od"], temat=mail["temat"])
+            reg = regula(mail["adres"], reguly)
+            # Own sent mail (Gmail keeps it in "All Mail") is not reported, but From can be
+            # forged ("sent from your own account" extortion), so Jev still checks for scams.
+            wlasna = mail["adres"] in wlasne
+        if mail is None:
+            row.update(etykieta="bez-oceny", zrodlo="blad", proby=1)
+        elif reg == "szum" and not wlasna:
             row.update(etykieta="szum", zrodlo="lista")
         elif uzyte >= LIMIT_DZIENNY:
             out["blad"] = "limit-dzienny"
@@ -347,6 +376,8 @@ def przebieg(db, now=None, decide=None):
             try:
                 fwd, rev = zapytaj(mail, decide)
                 row.update(decyzja(fwd, rev, reg), zrodlo="lista+jev" if reg else "jev")
+                if wlasna and row["etykieta"] != "podejrzane":
+                    row["etykieta"] = "wlasna"
                 out["ocenione"] += 1
                 z_rzedu = 0
             except (jev.JevError, KeyError, TypeError, ValueError) as e:
@@ -452,6 +483,12 @@ def zapisz_stan(db, wynik, rap, now):
         "raport": rap or (wczytaj_json(path) or {}).get("raport")})
 
 
+def _komorka(v):
+    """Neutralise spreadsheet formulas: sender and subject come from strangers (CWE-1236)."""
+    v = "" if v is None else str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
 def probka(db, n, now=None):
     now = time.time() if now is None else now
     rows = db.execute("SELECT * FROM maile WHERE etykieta != 'bez-oceny' AND ts >= ?",
@@ -463,8 +500,10 @@ def probka(db, n, now=None):
         w.writerow(["klucz", "data", "konto", "od", "temat", "etykieta", "akcja", "oszustwo",
                     "poprawna"])
         for r in sorted(rows, key=lambda r: r["ts"]):
-            w.writerow([r["klucz"], datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
-                        r["konto"], r["od"], r["temat"], r["etykieta"], r["akcja"], r["oszustwo"], ""])
+            w.writerow([_komorka(r["klucz"]),
+                        datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
+                        _komorka(r["konto"]), _komorka(r["od"]), _komorka(r["temat"]),
+                        r["etykieta"], r["akcja"], r["oszustwo"], ""])
     return path, len(rows)
 
 
@@ -493,7 +532,8 @@ def petla():
         rap = None
         try:
             wynik = przebieg(db, now)
-            if czas_na_raport(db, now):
+            # no report before the Jev key exists: it would only say "nothing important"
+            if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
                 rap = raport_dzienny(db, now)
         except Exception as e:  # keep the service alive; the error lands on the tile
             wynik = {"blad": f"{type(e).__name__}: {e}"[:200]}
