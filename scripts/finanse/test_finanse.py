@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Unit tests for the Firefly III importers (HOM-125): python3 scripts/finanse/test_finanse.py
+
+All fixtures are synthetic: no real statement data, names or account numbers.
+"""
+import datetime
+import importlib.util
+import os
+import tempfile
+import unittest
+from decimal import Decimal as D
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ing, paypal, revolut, bank = load("ing_import"), load("paypal_import"), load("revolut_import"), load("bank_csv_import")
+
+
+def write(tmp, name, text, encoding="utf-8"):
+    path = os.path.join(tmp, name)
+    with open(path, "w", encoding=encoding, newline="") as fh:
+        fh.write(text)
+    return path
+
+
+ING = '''"Lista transakcji";;;;;"Bank";
+"Dokument nr 1";
+
+"Data transakcji";"Data księgowania";"Dane kontrahenta";"Tytuł";"Nr rachunku";"Nazwa banku";"Szczegóły";"Nr transakcji";"Kwota transakcji (waluta rachunku)";"Waluta";"Kwota blokady/zwolnienie blokady";"Waluta";"Kwota płatności w walucie";"Waluta";"Saldo po transakcji";"Waluta";
+2024-03-03;2024-03-03;" SKLEP  ŻÓŁW ";" Zakupy ";'11111111111111111111111111 ';"Bank A";"PRZELEW  ";'T3';-40,00;PLN;;;;;60,00;PLN;;;;;
+2024-03-02;2024-03-02;" JAN TESTOWY UL. X ";" Wpływ ";'22222222222222222222222222 ';"Bank B";"PRZELEW  ";'T2';100,00;PLN;;;;;100,00;PLN;;;;;
+2024-03-01;2024-03-01;" BANK ";" Uruchomienie ";'33333333333333333333333333 ';"Bank";"PRZELEW  ";'T1';1 000,50;PLN;;;;;1 000,50;PLN;;;;;
+
+"Dokument ma charakter informacyjny";
+'''
+
+
+class IngTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.rows = list(ing.rows(write(self.tmp.name, "ing.csv", ING, "cp1250")))[::-1]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_rows_are_parsed_with_polish_numbers(self):
+        self.assertEqual([r["id"] for r in self.rows], ["T1", "T2", "T3"])
+        self.assertEqual(self.rows[0]["amount"], D("1000.50"))
+        self.assertEqual(self.rows[2]["party"], "SKLEP ŻÓŁW")
+        self.assertEqual(self.rows[2]["balance"], D("60.00"))
+
+    def test_gap_is_rebuilt_from_the_balance_column(self):
+        gaps = ing.balance_gaps(self.rows)
+        # after T1 the balance is 1000.50, T2 adds 100 but the statement says 100.00 -> hidden -1000.50
+        self.assertEqual([(g["date"], g["amount"]) for g in gaps], [("2024-03-02", D("-1000.50"))])
+        self.assertEqual(sum(r["amount"] for r in self.rows) + sum(g["amount"] for g in gaps), D("60.00"))
+
+    def test_no_gap_when_balances_add_up(self):
+        self.assertEqual(ing.balance_gaps(self.rows[1:], opening=D("0")), [])
+
+    def test_own_account_gets_one_name(self):
+        self.assertEqual(ing.party_name(self.rows[1], ["TESTOWY", "JAN"]), "Własny rachunek – Bank B")
+        self.assertEqual(ing.party_name(self.rows[2], ["TESTOWY", "JAN"]), "SKLEP ŻÓŁW")
+
+
+PAYPAL_HEAD = '"Data","Godzina","Strefa czasowa","Nazwa","Typ","Status","Waluta","Brutto","Opłata","Netto","Numer transakcji","Pomocniczy numer transakcji","Temat","Uwaga","Nazwa przedmiotu","Saldo"\n'
+PAYPAL = PAYPAL_HEAD + '''"01.02.2025","10:00:00","CET","Doładowanie","Płatność ogólna","Zakończono","PLN","300,00","0,00","300,00","A1","","","","","300,00"
+"02.02.2025","09:00:00","CET","Anna Test","Płatność mobilna","Zakończono","EUR","-20,00","0,00","-20,00","B2","","Kolacja","","","-20,00"
+"02.02.2025","09:00:00","CET","","Ogólne przeliczenie waluty","Zakończono","PLN","-88,47","0,00","-88,47","C3","B2","","","","211,53"
+"02.02.2025","09:00:00","CET","","Ogólne przeliczenie waluty","Zakończono","EUR","20,00","0,00","20,00","D4","B2","","","","0,00"
+"03.02.2025","09:00:00","CET","Ktoś","Płatność mobilna","Oczekuje","PLN","-5,00","0,00","-5,00","E5","","","","","206,53"
+'''
+
+
+class PaypalTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = write(self.tmp.name, "pp.csv", PAYPAL, "utf-8-sig")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_foreign_payment_uses_paypals_own_conversion(self):
+        txs = paypal.build(paypal.load([self.path]))
+        self.assertEqual([t["id"] for t in txs], ["A1", "B2"])           # conversions and pending rows are not bookings
+        self.assertEqual(txs[1]["amount"], D("-88.47"))
+        self.assertEqual(txs[1]["foreign"], (D("20.00"), "EUR"))
+        self.assertEqual(txs[1]["desc"], "Kolacja")
+        self.assertEqual(sum(t["amount"] for t in txs), D("211.53"))      # = PLN balance after the last finished row
+
+    def test_foreign_payment_without_conversion_is_an_error(self):
+        broken = PAYPAL.replace('"C3","B2"', '"C3","XX"')
+        with self.assertRaises(SystemExit):
+            paypal.build(paypal.load([write(self.tmp.name, "bad.csv", broken, "utf-8-sig")]))
+
+
+REV_HEAD = "Rodzaj,Produkt,Data rozpoczęcia,Data zrealizowania,Opis,Kwota,Opłata,Waluta,State,Saldo\n"
+REV_PLN = REV_HEAD + '''Zasilenie,Bieżące,2025-01-01 10:00:00,2025-01-01 10:00:01,Zasilenie o *1111,500.00,0.00,PLN,ZAKOŃCZONO,500.00
+Przelew,Bieżące,2025-01-02 08:00:00,2025-01-02 08:00:00,Aby wypłacić {to} z {from},-50.00,0.00,PLN,ZAKOŃCZONO,450.00
+Przelew,Oszczędności,2025-01-02 08:00:00,2025-01-02 08:00:00,Aby wypłacić {to} z {from},50.00,0.00,PLN,ZAKOŃCZONO,50.00
+Wymiana,Bieżące,2025-01-03 09:00:00,2025-01-03 09:00:00,Wymiana na EUR,-90.00,0.00,PLN,ZAKOŃCZONO,360.00
+Bankomat,Bieżące,2025-01-04 09:00:00,2025-01-04 12:00:00,Wypłata gotówki,-100.00,2.00,PLN,ZAKOŃCZONO,258.00
+Płatność kartą,Bieżące,2025-01-05 09:00:00,,Sklep,-10.00,0.00,PLN,COFNIĘTO,
+'''
+REV_EUR = REV_HEAD + '''Wymiana,Bieżące,2025-01-03 09:00:00,2025-01-03 09:00:00,Wymiana na EUR,20.00,0.00,EUR,ZAKOŃCZONO,20.00
+Płatność kartą,Bieżące,2025-01-06 09:00:00,2025-01-07 09:00:00,Cafe,-20.00,0.00,EUR,ZAKOŃCZONO,0.00
+'''
+AMAP = {"Bieżące/PLN": 1, "Bieżące/EUR": 2, "Oszczędności/PLN": 3}
+
+
+class RevolutTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.rows = revolut.load([write(self.tmp.name, "a_pln.csv", REV_PLN, "utf-8-sig"), write(self.tmp.name, "b_eur.csv", REV_EUR, "utf-8-sig")])
+        self.transfers, self.singles, self.fees = revolut.build(self.rows)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_reverted_rows_are_dropped(self):
+        self.assertEqual(len(self.rows), 7)
+
+    def test_pocket_move_and_exchange_become_transfers(self):
+        pairs = sorted((n["_acct"], p["_acct"]) for n, p in self.transfers)
+        self.assertEqual(pairs, [("Bieżące/PLN", "Bieżące/EUR"), ("Bieżące/PLN", "Oszczędności/PLN")])
+        self.assertEqual(len(self.singles), 3)                              # top-up, ATM, card payment in EUR
+        self.assertEqual(len(self.fees), 1)
+
+    def test_balances_match_the_statements(self):
+        self.assertEqual(revolut.expected_balances(self.rows), {"Bieżące/PLN": D("258.00"), "Bieżące/EUR": D("0.00"), "Oszczędności/PLN": D("50.00")})
+
+    def test_payloads_keep_every_account_at_its_statement_balance(self):
+        bal = {1: D(0), 2: D(0), 3: D(0)}
+        for t in revolut.payloads(self.transfers, self.singles, self.fees, AMAP):
+            amount = D(t["amount"])
+            if t["type"] == "transfer":
+                bal[int(t["source_id"])] -= amount
+                bal[int(t["destination_id"])] += D(t.get("foreign_amount", t["amount"]))
+            elif t["type"] == "withdrawal": bal[int(t["source_id"])] -= amount
+            else: bal[int(t["destination_id"])] += amount
+        self.assertEqual(bal, {1: D("258.00"), 2: D("0.00"), 3: D("50.00")})
+
+    def test_exchange_carries_both_currencies(self):
+        fx = [t for t in revolut.payloads(self.transfers, self.singles, self.fees, AMAP) if t.get("foreign_currency_code")]
+        self.assertEqual([(t["amount"], t["currency_code"], t["foreign_amount"], t["foreign_currency_code"]) for t in fx], [("90.00", "PLN", "20.00", "EUR")])
+
+
+ALIOR = '''Kryteria transakcji: Okres: 01-01-2000 - 01-01-2025
+Data transakcji;Data księgowania;Nazwa nadawcy;Nazwa odbiorcy;Szczegóły transakcji;Kwota operacji;Waluta operacji;Kwota w walucie rachunku;Waluta rachunku;Numer rachunku nadawcy;Numer rachunku odbiorcy
+05-01-2025;05-01-2025;Jan Test;Wspólnota;Czynsz;-610,00;PLN;-610,00;PLN;10 0000 0000 0000 0000 0000 0001;20 0000 0000 0000 0000 0000 0002
+04-01-2025;04-01-2025;;;ZABKA Z1234 K.1 MIASTO PL;-12,50;PLN;-12,50;PLN;;
+04-01-2025;04-01-2025;;;ZABKA Z1234 K.1 MIASTO PL;-12,50;PLN;-12,50;PLN;;
+03-01-2025;03-01-2025;;;Hotel Wien AT;-10,00;EUR;-43,00;PLN;;
+02-01-2025;02-01-2025;Firma;Jan Test;Wynagrodzenie;5 000,00;PLN;5 000,00;PLN;30 0000 0000 0000 0000 0000 0003;10 0000 0000 0000 0000 0000 0001
+'''
+ERSTE = '''2025-01-06,02-01-2025,'10 0000 0000 0000 0000 0000 0001,JAN TEST,PLN,"1000,00","5347,50",3,
+05-01-2025,05-01-2025,Czynsz,Wspólnota,20 0000 0000 0000 0000 0000 0002,"-610,00","5347,50",1,
+04-01-2025,04-01-2025,Nagroda,,,"-42,50","5957,50",2,
+02-01-2025,02-01-2025,Wynagrodzenie,Firma,30 0000 0000 0000 0000 0000 0003,"5000,00","6000,00",3,
+'''
+PKO = '''"Data operacji","Data waluty","Typ transakcji","Kwota","Waluta","Saldo po transakcji","Opis transakcji","","","",""
+"2025-01-05","2025-01-05","Płatność kartą","-12.50","PLN","+4862.50","Tytuł: 0100 7442","Lokalizacja: Adres: CRV*ZABKA Z1234 K.1 Miasto: Curve.com Kraj: LT","Data wykonania operacji: 2025-01-03","Numer karty: 4251******0000",""
+"2025-01-04","2025-01-04","Spłata kredytu","-125.00","PLN","+4875.00","Tytuł: KAPITAŁ: 25,00 ODSETKI: 100,00","","","",""
+"2025-01-02","2025-01-02","Przelew na konto","+5000.00","PLN","+5000.00","Rachunek nadawcy: 30 0000 0000 0000 0000 0000 0003","Nazwa nadawcy: Firma","Tytuł: Wynagrodzenie","",""
+'''
+PKOCC = '''      Ostatni dzień cyklu rozliczeniowego: 15.02.2025
+      Numer karty: 4709********0000
+      15.01.2025           16.01.2025    CRV*SKLEP TESTOWY WR     CRV*        LTU          PLN                                 100,00
+      17.01.2025           17.01.2025    SPŁATA NALEŻNOŚCI - DZIĘKUJEMY                    PLN                                -150,00
+      20.01.2025           21.01.2025    HOTEL WIEN               AUT                      EUR                 10,00            43,00
+      Saldo początkowe:      Dokonane operacje:        Wpłaty:        Odsetki:      Całkowite zadłużenie:
+                 50,00              + 143,00         - 150,00        + 7,30                 = 50,30
+'''
+
+
+class BankCsvTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rows(self, fmt, text, name="f.csv", encoding="utf-8"):
+        return bank.load([write(self.tmp.name, name, text, encoding)], fmt)
+
+    def test_alior(self):
+        rows = self.rows("alior", ALIOR)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(sum(r["amount"] for r in rows), D("4322.00"))
+        salary, hotel = rows[0], rows[1]
+        self.assertEqual((salary["other"], salary["sender"]), ("30000000000000000000000003", "Firma"))
+        self.assertEqual((hotel["amount"], hotel["op"]), (D("-43.00"), (D("-10.00"), "EUR")))
+        twins = [r["id"] for r in rows if r["details"].startswith("ZABKA")]
+        self.assertEqual(len(set(twins)), 2)                                # identical rows stay two bookings
+        self.assertEqual(rows[-1]["other"], "20000000000000000000000002")   # outgoing: the recipient's account
+
+    def test_overlapping_exports_do_not_duplicate(self):
+        a = write(self.tmp.name, "a.csv", ALIOR)
+        b = write(self.tmp.name, "b.csv", ALIOR)
+        self.assertEqual(len(bank.load([a, b], "alior")), 5)
+
+    def test_erste(self):
+        rows = self.rows("erste", ERSTE)
+        self.assertEqual([r["amount"] for r in rows], [D("5000.00"), D("-42.50"), D("-610.00")])
+        self.assertEqual(rows[0]["sender"], "Firma")
+        self.assertEqual(rows[2]["recipient"], "Wspólnota")
+        self.assertEqual(rows[1]["other"], "")
+        self.assertEqual(D("1000.00") + sum(r["amount"] for r in rows), D("5347.50"))   # opening + rows = closing in line 1
+
+    def test_pko(self):
+        rows = self.rows("pko", PKO, encoding="cp1250")
+        card = rows[-1]
+        self.assertEqual(card["details"], "CRV*ZABKA Z1234 K.1")
+        self.assertEqual(bank.merchant(card["details"]), "ZABKA Z K.")
+        self.assertEqual((card["sender"], card["recipient"]), ("", ""))
+        loan = rows[1]
+        self.assertEqual(loan["recipient"], "Spłata kredytu")
+        self.assertIn("KAPITAŁ: 25,00", loan["details"])
+        self.assertEqual(rows[0]["other"], "30000000000000000000000003")
+        self.assertEqual(sum(r["amount"] for r in rows), D("4862.50"))
+
+    def test_pko_credit_card_statement(self):
+        rows = self.rows("pkocc", PKOCC, name="01.txt")
+        by = {r["details"]: r for r in rows}
+        self.assertEqual(by["CRV*SKLEP TESTOWY WR"]["amount"], D("-100.00"))           # a charge leaves the card account
+        self.assertEqual(by["SPŁATA NALEŻNOŚCI - DZIĘKUJEMY"]["amount"], D("150.00"))
+        self.assertEqual(by["HOTEL WIEN"]["op"], (D("10.00"), "EUR"))
+        interest = by["Odsetki od zadłużenia karty kredytowej"]
+        self.assertEqual((interest["amount"], interest["date"]), (D("-7.30"), datetime.date(2025, 2, 15)))
+        self.assertEqual(D("-50.00") + sum(r["amount"] for r in rows), D("-50.30"))    # opening debt + rows = closing debt
+
+    def test_credit_card_statement_that_does_not_add_up_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            self.rows("pkocc", PKOCC.replace("= 50,30", "= 99,99"), name="02.txt")
+
+    def test_merchant_strips_numbers_and_curve_prefix(self):
+        self.assertEqual(bank.merchant("CRV*MPK1234 99WRO URBANCARD"), "MPK WRO URBANCARD")
+        self.assertEqual(bank.merchant("1234"), "(nieznany)")
+
+
+def tx(kind, amount, date, own, description="", name=""):
+    t = {"type": kind, "amount": amount, "date": date + "T12:00:00+01:00", "description": description,
+         "source_id": "0", "destination_id": "0", "source_name": name, "destination_name": name}
+    t["destination_id" if kind == "deposit" else "source_id"] = str(own)
+    return t
+
+
+class MatcherTest(unittest.TestCase):
+    def matcher(self, txs):
+        with mock.patch.object(bank, "account_txs", side_effect=lambda a, token: iter(txs.get(a, []))):
+            return bank.Matcher(set(txs), "token")
+
+    def test_takes_the_nearest_booking_once(self):
+        m = self.matcher({7: [("g1", tx("deposit", "500.00", "2025-01-10", 7, "Zasilenie o *1")),
+                              ("g2", tx("deposit", "500.00", "2025-01-12", 7, "Zasilenie o *1")),
+                              ("g3", tx("transfer", "500.00", "2025-01-11", 7))]})
+        day = datetime.date(2025, 1, 11)
+        self.assertEqual(m.take(7, "deposit", D("500.00"), datetime.date(2025, 1, 12), prefix="Zasilenie"), "g2")
+        self.assertEqual(m.take(7, "deposit", D("500.00"), day, prefix="Zasilenie"), "g1")
+        self.assertIsNone(m.take(7, "deposit", D("500.00"), day, prefix="Zasilenie"))   # each booking is used once
+
+    def test_respects_window_amount_and_pattern(self):
+        m = self.matcher({7: [("g1", tx("withdrawal", "300.00", "2025-01-01", 7, "Zakupy", "Sklep")),
+                              ("g2", tx("withdrawal", "300.00", "2025-01-20", 7, "Spłata karty", "JAN TEST"))]})
+        self.assertIsNone(m.take(7, "withdrawal", D("300.00"), datetime.date(2025, 1, 10)))            # both outside 4 days
+        self.assertIsNone(m.take(7, "withdrawal", D("300.01"), datetime.date(2025, 1, 20)))
+        self.assertIsNone(m.take(7, "withdrawal", D("300.00"), datetime.date(2025, 1, 2), pattern="(?i)kart|spłat"))
+        self.assertEqual(m.take(7, "withdrawal", D("300.00"), datetime.date(2025, 1, 21), pattern="(?i)kart|spłat"), "g2")
+
+
+if __name__ == "__main__":
+    unittest.main()

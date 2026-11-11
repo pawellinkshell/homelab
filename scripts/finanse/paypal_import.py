@@ -17,7 +17,7 @@ def num(s): return Decimal(s.replace("\xa0", "").replace(" ", "").replace(",", "
 def load(paths):
     rows = []
     for p in paths:
-        rows += list(csv.DictReader(open(p, encoding="utf-8-sig")))
+        with open(p, encoding="utf-8-sig") as fh: rows += list(csv.DictReader(fh))
     for r in rows:
         r["_t"] = datetime.datetime.strptime(r["Data"] + " " + r["Godzina"], "%d.%m.%Y %H:%M:%S")
     return sorted(rows, key=lambda r: r["_t"])
@@ -66,4 +66,5 @@ def main():
         if code != 200: bad += 1; print("ERR", t["date"], code, str(res)[:200])
     print(f"created {made}, updated {upd}, errors {bad}")
 
-main()
+if __name__ == "__main__":
+    main()

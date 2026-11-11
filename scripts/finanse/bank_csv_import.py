@@ -24,6 +24,8 @@ from decimal import Decimal
 API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
 WINDOW = datetime.timedelta(days=4)
 
+def read(p, enc, errors="strict"):
+    with open(p, encoding=enc, errors=errors) as fh: return fh.read()
 def num(s): return Decimal(s.replace("\xa0", "").replace(" ", "").replace(",", "."))
 def acct(s): return re.sub(r"\D", "", s)
 def clean(s): return re.sub(r"\s+", " ", s).strip()
@@ -36,7 +38,7 @@ def row(prefix, seen, raw, date, amt, cur, op, sender, recipient, details, other
             "recipient": clean(recipient), "details": clean(details), "other": acct(other)}
 
 def load_alior(p, seen):
-    lines = open(p, encoding="utf-8-sig").read().splitlines()
+    lines = read(p, "utf-8-sig").splitlines()
     start = next(i for i, l in enumerate(lines) if l.startswith("Data transakcji;"))
     for r in csv.DictReader(io.StringIO("\n".join(lines[start:])), delimiter=";"):
         amt = num(r["Kwota w walucie rachunku"])
@@ -46,7 +48,7 @@ def load_alior(p, seen):
 
 def load_erste(p, seen):
     """Line 1: export date, first day, account, holder, currency, opening balance, closing balance, count."""
-    lines = open(p, encoding="utf-8-sig").read().splitlines()
+    lines = read(p, "utf-8-sig").splitlines()
     cur = next(csv.reader([lines[0]]))[4]
     for r in csv.reader(io.StringIO("\n".join(lines[1:]))):
         if len(r) < 7: continue
@@ -56,7 +58,7 @@ def load_erste(p, seen):
 
 def load_pko(p, seen):
     """iPKO "Zestawienie operacji": date, value date, type, amount, currency, balance, free-text fields."""
-    rows = list(csv.reader(io.StringIO(open(p, encoding="cp1250").read())))
+    rows = list(csv.reader(io.StringIO(read(p, "cp1250"))))
     for r in rows[1:]:
         if len(r) < 7 or not re.match(r"\d{4}-\d\d-\d\d$", r[0]): continue
         amt = num(r[3]); f = {}; free = []
@@ -79,7 +81,7 @@ CC_SUM = re.compile(r"^\s*(-?[\d ]+,\d\d)\s+\+\s*(-?[\d ]+,\d\d)\s+-\s*(-?[\d ]+
 def load_pkocc(p, seen):
     """PKO credit card statement converted with `pdftotext -layout`. Charges are positive there;
     here a charge is an outflow of the card account. Interest is only in the summary line."""
-    text = open(p, encoding="utf-8", errors="replace").read()
+    text = read(p, "utf-8", "replace")
     end = re.search(r"Ostatni dzień cyklu rozliczeniowego:\s*(\d\d\.\d\d\.\d{4})", text)
     total = Decimal(0); summary = None
     for line in text.splitlines():
@@ -100,9 +102,11 @@ def load_pkocc(p, seen):
                   -interest, "PLN", (-interest, "PLN"), "", "PKO BP – odsetki karty kredytowej", "Odsetki od zadłużenia karty kredytowej", "")
 
 def load(paths, fmt):
-    rows, seen = [], collections.Counter()
+    rows = []
     for p in paths:
-        rows += list({"alior": load_alior, "erste": load_erste, "pko": load_pko, "pkocc": load_pkocc}[fmt](p, seen))
+        # One counter per file: the same row in two overlapping exports gets the same id and is kept once,
+        # while two identical rows inside one export stay two bookings.
+        rows += list({"alior": load_alior, "erste": load_erste, "pko": load_pko, "pkocc": load_pkocc}[fmt](p, collections.Counter()))
     uniq = {}
     for r in rows: uniq.setdefault(r["id"], r)   # overlapping files repeat rows
     return sorted(uniq.values(), key=lambda r: r["date"])
@@ -229,4 +233,5 @@ def main():
         code, d = call("GET", f"/accounts/{a}", token)
         print("balance", d["data"]["attributes"]["name"], d["data"]["attributes"]["current_balance"], flush=True)
 
-main()
+if __name__ == "__main__":
+    main()

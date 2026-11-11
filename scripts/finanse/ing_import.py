@@ -12,7 +12,7 @@ API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
 def clean(s): return re.sub(r"\s+", " ", s.replace("\xa0", " ")).strip(" '")
 
 def rows(path):
-    text = open(path, "rb").read().decode("cp1250")
+    with open(path, encoding="cp1250") as fh: text = fh.read()
     lines = text.splitlines()
     start = next(i for i, l in enumerate(lines) if l.startswith('"Data transakcji"'))
     for r in csv.reader(io.StringIO("\n".join(lines[start + 1:])), delimiter=";", quotechar='"'):
@@ -35,6 +35,18 @@ def post(tx, token):
         with urllib.request.urlopen(req, timeout=60) as resp: return resp.status, ""
     except urllib.error.HTTPError as e: return e.code, e.read().decode()[:300]
 
+def balance_gaps(data, opening=Decimal(0)):
+    """The statement omits some bookings (loan payout, instalments): rebuild them from the balance
+    column. `data` is in chronological order; returns one correction row per gap."""
+    prev = opening; gaps = []
+    for r in data:
+        if r["balance"] is None: prev += r["amount"]; continue
+        gap = r["balance"] - (prev + r["amount"])
+        if gap: gaps.append({"date": r["date"], "party": "ING – kredyt hipoteczny (operacje poza wyciągiem)", "title": "ING: operacja niewidoczna w wyciągu (korekta do salda z wyciągu)",
+                             "acct": "", "bank": "ING", "kind": "KOREKTA SALDA", "id": "ing-gap-" + r["id"], "amount": gap, "cur": r["cur"], "balance": None, "gap": True})
+        prev = r["balance"]
+    return gaps
+
 def main():
     path, account = sys.argv[1], sys.argv[2]
     apply = "--apply" in sys.argv
@@ -45,14 +57,7 @@ def main():
     print(f"rows {len(data)}, to import {len(todo)}, range {data[0]['date']}..{data[-1]['date']}, "
           f"credits {sum(1 for r in todo if r['amount']>0)}, debits {sum(1 for r in todo if r['amount']<0)}, "
           f"net {sum(r['amount'] for r in todo)}, last balance {[r['balance'] for r in data if r['balance'] is not None][-1]}")
-    # The statement omits some bookings (loan payout, instalments): rebuild them from the balance column.
-    prev = Decimal(0); gaps = []
-    for r in data:
-        if r["balance"] is None: prev += r["amount"]; continue
-        gap = r["balance"] - (prev + r["amount"])
-        if gap: gaps.append({"date": r["date"], "party": "ING – kredyt hipoteczny (operacje poza wyciągiem)", "title": "ING: operacja niewidoczna w wyciągu (korekta do salda z wyciągu)",
-                             "acct": "", "bank": "ING", "kind": "KOREKTA SALDA", "id": "ing-gap-" + r["id"], "amount": gap, "cur": r["cur"], "balance": None, "gap": True})
-        prev = r["balance"]
+    gaps = balance_gaps(data)
     print(f"balance gaps {len(gaps)}, sum {sum(g['amount'] for g in gaps)}, first {gaps[0]['date'] if gaps else None}, last {gaps[-1]['date'] if gaps else None}")
     todo = sorted(todo + gaps, key=lambda r: r["date"])
     if not apply: return
@@ -69,4 +74,5 @@ def main():
         else: bad += 1; print("ERR", r["date"], code, body[:160])
     print(f"created {ok}, duplicates {dup}, errors {bad}")
 
-main()
+if __name__ == "__main__":
+    main()

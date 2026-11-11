@@ -20,7 +20,8 @@ POCKET = "Aby wypłacić {to} z {from}"
 def load(paths):
     rows = []
     for p in paths:
-        for i, r in enumerate(csv.DictReader(open(p, encoding="utf-8-sig"))):
+        with open(p, encoding="utf-8-sig") as fh: data = list(csv.DictReader(fh))
+        for i, r in enumerate(data):
             if r["State"] != DONE: continue
             r["_amt"], r["_fee"] = Decimal(r["Kwota"]), Decimal(r["Opłata"])
             r["_acct"] = f'{r["Produkt"]}/{r["Waluta"]}'
@@ -124,4 +125,5 @@ def main():
         got = Decimal(d["data"]["attributes"]["current_balance"])
         print(k, "firefly", got, "statement", exp.get(k, Decimal(0)), "OK" if got == exp.get(k, Decimal(0)) else "DIFF")
 
-main()
+if __name__ == "__main__":
+    main()
