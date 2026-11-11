@@ -59,7 +59,7 @@ Jak to jest zrobione:
 | Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
 | Historia — temperatura i bateria | Lenovo PVE — historia, ASUS PVE — historia | `hoststats` (te same adresy co kafelki hostów) | temperatura i bateria: min/maks z 24 h i 7 dni; szacowany czas pracy na baterii. Grupa jest zwinięta — rozwija ją kliknięcie nagłówka |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
-| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
+| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |

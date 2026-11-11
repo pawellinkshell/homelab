@@ -766,6 +766,7 @@ UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTA
 # --- poczta (HOM-123) ------------------------------------------------------------
 # Kontener poczta (/opt/poczta) zapisuje stan każdego konta w /opt/poczta/stan/<konto>.json
 # i co minutę zyje.json; katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/poczta.
+# Pole „odsiew”: stan odsiewu poczty (HOM-135), osobno od stanu kont.
 
 MAIL_DIR = os.environ.get("HOSTSTATS_POCZTA", "/poczta-stan")
 MAIL_ACCOUNTS = ("wp", "gmail", "outlook", "hotmail")
@@ -820,7 +821,42 @@ def mail_render(now=None):
         out["stan"] = "⚠️ " + ", ".join(k for k, l in zip(MAIL_ACCOUNTS, levels) if l == 1) + ": sprawdź"
     else:
         out["stan"] = "✅ wszystkie konta zsynchronizowane"
+    out["odsiew"] = triage_line(_mail_json("odsiew.json"), now)
     return out
+
+
+# Odsiew (HOM-135): usługa `odsiew` zapisuje /opt/poczta/stan/odsiew.json po każdym przebiegu.
+TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
+                 ("niepewne", "niepewne"), ("informacja", "informacje"), ("szum", "szum"),
+                 ("bez-oceny", "bez oceny"))
+
+
+def triage_line(s, now):
+    """Tile line for the mail triage: state, today's counts, last report."""
+    if not s or not s.get("ts"):
+        return "⚪ nie wdrożony (docs/poczta.md)"
+    if now - s["ts"] > max(3 * s.get("co_ile", 600), MAIL_ALIVE):
+        return f"❌ usługa odsiew nie działa (ostatnio {when(s['ts'])})"
+    blad = s.get("blad")
+    if blad == "brak-klucza":
+        return "⚪ czeka na klucz Jev (docs/poczta.md)"
+    dzis = s.get("dzis") or {}
+    counts = ", ".join(f"{dzis[k]} {name}" for k, name in TRIAGE_LABELS if dzis.get(k)) or "brak nowej poczty"
+    rap = s.get("raport") or {}
+    if rap.get("wyslany"):
+        rap_txt = f" · raport wysłany {when(rap['ts'])}" if rap.get("ts") else " · raport wysłany"
+    elif rap.get("blad") == "brak-webhooka":
+        rap_txt = " · raport tylko w pliku (brak webhooka)"
+    elif rap.get("blad"):
+        rap_txt = f" · raport nie wysłany: {rap['blad'][:60]}"
+    else:
+        rap_txt = ""
+    if blad == "limit-dzienny":
+        return f"⚠️ limit dzienny Jev ({s.get('limit', '?')}) · dziś: {counts}{rap_txt}"
+    if blad:
+        return f"❌ {blad[:120]} · dziś: {counts}{rap_txt}"
+    icon = "⚠️" if rap.get("blad") and rap.get("blad") != "brak-webhooka" else "🧪"
+    return f"{icon} tryb próbny · dziś: {counts}{rap_txt}"
 
 
 # --- HTTP -----------------------------------------------------------------------
