@@ -127,7 +127,7 @@ ALWAYS = {
     **{c: "packages" for c in ("apt-key", "add-apt-repository", "do-release-upgrade", "pveupgrade")},
     "eval": "eval", "source": "runs a script file", ".": "runs a script file",
     "printenv": "prints the environment (secrets)", "chattr": "file attributes", "setcap": "capabilities",
-    "service": "service control", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
+    "service": "service control", "nsenter": "enters a namespace (use `pct exec`)", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
 }
 
 SYSTEMCTL_READ = {"status", "is-active", "is-enabled", "is-failed", "show", "cat", "list-units", "list-timers",
@@ -290,8 +290,8 @@ def head_rule(w, piped, guests, strict=True):
     if strict and (SUBST in head or (head != "[" and re.search(r"[$*?{}\[\]\\]", head))):
         return "command name hidden in a variable, substitution or pattern"
     name = os.path.basename(head)
-    if name.startswith("lxc-") and name not in ("lxc-attach", "lxc-ls", "lxc-info"):
-        return f"guest lifecycle ({name})"
+    if name.startswith("lxc-") and name not in ("lxc-ls", "lxc-info"):
+        return f"guest lifecycle or entry without `pct exec` ({name})"
     if "/" in head and not re.match(r"^/(usr/)?(local/)?s?bin/[\w.+-]+$", head):
         return f"runs a program by path ({head})" if strict else None
     args = _drop_redirects(w[1:])
@@ -380,6 +380,9 @@ def head_rule(w, piped, guests, strict=True):
         return "package removal (dpkg)"
     if name == "rm":
         return _rm_rule(w)
+    if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
+                             for a in args if a.startswith("-")):
+        return "sed script from a file (content not visible to the gate)"
     if name == "find" and any(a in ("-delete", "-fls") or a.startswith("-fprint") for a in args):
         return "find that deletes or writes"
     if name == "rsync":
@@ -565,6 +568,21 @@ READ_ONLY = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "pwd",
              "sha256sum", "md5sum", "sleep", "seq", "nproc", "pveversion", "ss", "lvs", "vgs", "pvs", "zcat",
              "dpkg-query", "apt-cache", "date", "hostname", "pvesh", "pvesm", "zfs", "zpool", "pvecm",
              "systemctl", "journalctl", "ip", "tailscale", "proxmox-backup-manager", "mount"}
+DEV_PATH = re.compile(r"/dev/(?!null\b|stdout\b|stderr\b|zero\b|urandom\b|tty\b|fd/)")
+DEV_READERS = {"ls", "lsblk", "stat", "findmnt", "df", "readlink", "realpath", "test", "[", "file", "echo"}
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+_OK_REDIRECT_TEXT = re.compile(r"(?<![\w<>&])(2>&1|[12]?>/dev/null|&>/dev/null|</dev/null)(?=\s|$)")
+
+
+def has_redirect(seg):
+    """True when the segment text has an unquoted < or > that is not a harmless redirect.
+
+    Works on the text, not on shlex words: `echo x>/etc/cron.d/y` is one word for shlex.
+    """
+    t = _OK_REDIRECT_TEXT.sub(" ", _QUOTED.sub("''", seg))
+    return "<" in t or ">" in t
+
+
 OK_REDIRECT = re.compile(r"^(2>&1|[12]?>/dev/null|&>/dev/null|</dev/null|2>/dev/null)$")
 
 
@@ -599,11 +617,17 @@ def _read_words(words, depth=0):
         return False
     if name == "ss" and any(a in ("-K", "--kill") for a in args):
         return False
-    if name == "sed":
-        return not any(a.startswith(("-i", "--in-place")) for a in args) and \
-            all(re.match(r"^([0-9,$]+p|-n|-E|-e)$", a) or not re.search(r"[;{}]|\bw\b|\be\b", a) for a in args)
+    if name == "sed":  # closed form only: sed -n 'N,Mp' files; anything else goes to Jev
+        opts = [a for a in args if a.startswith("-")]
+        pos = [a for a in args if not a.startswith("-")]
+        return "-n" in opts and all(o in ("-n", "-E", "-e") for o in opts) and bool(pos) and \
+            bool(re.match(r"^(\d+|\$)(,(\d+|\$))?p$", pos[0]))
     if name == "find":
         return not any(a in ("-exec", "-execdir", "-ok", "-okdir", "-delete") or a.startswith("-fprint") for a in args)
+    if name == "ps" and any("e" in a for a in args if not a.startswith("-")):
+        return False  # BSD option `e` prints the environment
+    if name not in DEV_READERS and any(DEV_PATH.search(a) for a in args):
+        return False  # reading a device (disk content) is not a plain read
     if name == "uniq":
         return len(_positional(args)) <= 1
     if name == "date":
@@ -627,7 +651,7 @@ def _read_words(words, depth=0):
             cpos = _positional(args[args.index("compose") + 1:], ("-f", "--file", "-p", "--project-name"))
             return cpos[:1] and cpos[0] in ("ps", "logs", "top", "version", "images", "ls") and \
                 not any(a in ("--env-file", "--project-directory") for a in args)
-        return pos[:1] and pos[0] in ("ps", "logs", "images", "version", "info", "top", "port", "inspect")
+        return pos[:1] and pos[0] in ("ps", "logs", "images", "version", "info", "top", "port")
     if name == "dpkg":
         return args[:1] and args[0] in ("-l", "-s", "-L", "-S", "--list", "--status", "--listfiles", "--search")
     if name == "apt":
@@ -641,7 +665,7 @@ def readlisted(cmd, depth=0):
     if info["subst"] or info["heredoc"]:
         return False
     for seg, _ in segs:
-        if re.search(r"\$(?!\?)", re.sub(r"'[^']*'", "''", seg)):
+        if re.search(r"\$(?!\?)", re.sub(r"'[^']*'", "''", seg)) or has_redirect(seg):
             return False
         words = gate._words(seg)
         if words is None or not _read_words(words, depth):

@@ -10,8 +10,14 @@
       "Bash(ssh -* pve-op*)"
     ],
     "ask": [
-      "Bash(ssh pve-ask*)",
-      "Bash(ssh asus-ask*)",
+      "Bash(*-ask*)",
+      "Bash(*-asK*)",
+      "Bash(*-aSk*)",
+      "Bash(*-aSK*)",
+      "Bash(*-Ask*)",
+      "Bash(*-AsK*)",
+      "Bash(*-ASk*)",
+      "Bash(*-ASK*)",
       "Bash(ssh pve -*)",
       "Bash(ssh -* pve*)",
       "Bash(ssh *@pve*)",

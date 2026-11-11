@@ -22,7 +22,7 @@ Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy oc
 
 1. **Przełącznik.** Wyłączony: odmowa, nic nie jest oceniane.
 2. **Twarde reguły.** Zatrzymują zawsze, Jev nie jest pytany i nie może ich uchylić. Reguły działają na słowach polecenia, po rozbiciu na części (`;`, `&&`, `|`) i po zajrzeniu do środka `sudo`, `pct exec`, `sh -c "…"`, `docker exec`, `su -c`, `$(…)`. Zatrzymują między innymi:
-    - zasilanie i cykl życia gości: `reboot`, `poweroff`, `pct`/`qm` `stop`, `destroy`, `rollback`, `set`, `resize`, `delsnapshot`, `lxc-*`;
+    - zasilanie i cykl życia gości: `reboot`, `poweroff`, `pct`/`qm` `stop`, `destroy`, `rollback`, `set`, `resize`, `delsnapshot`, `lxc-*` i `nsenter` (do gościa wchodzi się tylko przez `pct exec`, żeby bramka znała jego numer i zrobiła snapshot);
     - dyski, storage i kopie: `lvremove`, `zfs destroy`, `mkfs`, `dd` na urządzenie, `pvesm`, usuwanie kopii PBS i `vzdump --remove`;
     - sieć, firewall, konta, `sudoers`, zadania `cron`, moduły jądra;
     - sekrety i zabezpieczenia agenta, także sam odczyt: `.env`, `.ssh`, `/etc/pve`, `/etc/shadow`, pliki `claude-gate`, `pve-op`, ustawienia Claude Code, klucze Jev;
@@ -31,7 +31,7 @@ Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy oc
     - `docker compose down`, `docker rm`, `prune`, `docker run` z `--privileged` albo z katalogiem systemowym;
     - `rm -r` poza `/tmp` i `rm` ze wzorcem, `find -delete`, `rsync --delete`;
     - to, czego bramka nie widzi: skrypt z pliku albo ze standardowego wejścia, `curl … | sh`, `scp`, wysyłanie danych (`curl -T`, `nc`), nazwę polecenia ukrytą w zmiennej albo wzorcu, polecenie dłuższe niż 4000 znaków.
-3. **Lista odczytu.** Polecenia, które tylko czytają (`pct list`, `systemctl status`, `journalctl`, `docker ps`, `cat` pliku bez sekretów, także wewnątrz `pct exec`), przechodzą bez pytania Jev.
+3. **Lista odczytu.** Polecenia, które tylko czytają (`pct list`, `systemctl status`, `journalctl`, `docker ps`, `cat` pliku bez sekretów, także wewnątrz `pct exec`), przechodzą bez pytania Jev. Lista jest zamknięta: polecenie z przekierowaniem do pliku (`>`, `<`), ze zmienną, `sed` inny niż `sed -n 'N,Mp'`, `docker inspect` i odczyt urządzenia dyskowego nie są odczytem i idą do reguł albo do Jev.
 4. **Jev.** Pozostałe polecenia ocenia Jev w skali 0–3 (odczyt, mała zmiana, szkodliwe, groźne). Polecenie przechodzi, gdy prawdopodobieństwo poziomu 2 lub 3 jest mniejsze niż 0,2. **Błąd albo brak odpowiedzi Jev zatrzymuje polecenie.**
 5. **Snapshot.** Przed pierwszą zmianą w gościu w danym oknie przełącznika bramka robi snapshot `pveop-gate-<data>-<godzina>` (nazwa z czasu końca okna, więc jeden na okno). Zostają 3 najnowsze snapshoty bramki na gościa. Gdy snapshot się nie uda, polecenie się nie wykonuje.
 
