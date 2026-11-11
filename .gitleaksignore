@@ -1,3 +1,5 @@
 # Fake token in a redaction test (HOM-74), removed in the next commit. Format: commit:file:rule:line
 2df929aa2937451702f68577acdc0d45dde2a814:scripts/jev/test_gate.py:generic-api-key:184
 2df929aa2937451702f68577acdc0d45dde2a814:scripts/jev/test_gate.py:generic-api-key:185
+# Fake token in the Firefly cron test (HOM-124), replaced in the next commit.
+7c5d77bc8cc9fce22da879a50ec839cd21e75c3e:deploy/firefly/test_cron.py:generic-api-key:19

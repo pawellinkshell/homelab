@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location("cron", os.path.join(HERE, "cron.p
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 
-TOKEN = "0123456789abcdef0123456789abcdef"
+TOKEN = "t" * 32  # fake, low entropy on purpose (gitleaks)
 
 
 class FakeResponse:
