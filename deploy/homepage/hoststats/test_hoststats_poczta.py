@@ -50,6 +50,15 @@ class MailTile(unittest.TestCase):
         self.assertTrue(out["hotmail"].startswith("⚠️ synchronizacja trwa"))
         self.assertEqual(out["stan"], "❌ 1 konto z błędem")
 
+    def test_unused_extra_account_is_neutral(self):
+        self.put("zyje.json", {"ts": self.now})
+        for k in self.h.MAIL_ACCOUNTS:
+            self.put(f"{k}.json", {"wynik": "ok", "wiadomosci": 1, "ostatni_sukces": self.now - 60})
+        self.put("gmail3.json", {"wynik": "nieuzywane"})
+        out = self.h.mail_render(self.now)
+        self.assertTrue(out["gmail3"].startswith("— nieużywane"))
+        self.assertTrue(out["stan"].startswith("✅"))
+
     def test_stale_success_warns(self):
         self.put("zyje.json", {"ts": self.now})
         for k in self.h.MAIL_ACCOUNTS:
