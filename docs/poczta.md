@@ -1,6 +1,6 @@
 # Poczta: archiwum prywatnych skrzynek
 
-Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z czterech prywatnych skrzynek (WP, Gmail, Outlook, Hotmail) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
+Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z prywatnych skrzynek (WP, Gmail, Outlook, Hotmail oraz opcjonalnie dwóch kolejnych kont Gmail, [HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
 
 Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Przed nami: webmail i wyszukiwanie ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)), streszczenia pisane przez Claude'a.
 
@@ -10,7 +10,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
 | Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
-| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
+| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | brak; kafelek Homepage „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
@@ -28,7 +28,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Konto | Foldery |
 |---|---|
 | WP, Outlook, Hotmail | wszystkie (z Koszem i Spamem) |
-| Gmail | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
+| Gmail, Gmail 2, Gmail 3 | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
 
 ### Tylko odczyt
 
@@ -117,7 +117,7 @@ Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail
 
 1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
 2. Wpisz `pct enter 101`, a potem `/usr/local/sbin/poczta-konfiguruj`.
-3. Skrypt pyta po kolei: adresy czterech kont, hasło WP, hasło aplikacji Gmail, identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
+3. Skrypt pyta po kolei: adresy kont (Gmail 2 i Gmail 3 są opcjonalne, Enter = nieużywane), hasło WP, hasła aplikacji Gmail (o Gmail 2 i 3 tylko wtedy, gdy mają adres), identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
 4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
 5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
 
@@ -134,7 +134,7 @@ cp /opt/poczta/.env.example /opt/poczta/.env && chmod 600 /opt/poczta/.env && ch
 nano /opt/poczta/.env
 ```
 
-Wpisz adresy e-mail czterech kont (`POCZTA_WP_LOGIN` itd.). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
+Wpisz adresy e-mail kont (`POCZTA_WP_LOGIN` itd.; `POCZTA_GMAIL2_LOGIN` i `POCZTA_GMAIL3_LOGIN` puste = nieużywane). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
 
 ```bash
 cd /opt/poczta && docker compose up -d --force-recreate
@@ -163,18 +163,22 @@ chmod 600 /opt/poczta/sekrety/gmail.haslo && chown 1000:1000 /opt/poczta/sekrety
 
 Hasło aplikacji działa tylko do poczty i można je w każdej chwili odwołać na tej samej stronie.
 
+**Dodatkowe konta Gmail** ([HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)): archiwum obsługuje jeszcze dwa konta, `gmail2` i `gmail3`, ustawione tak samo jak Gmail. Na każdym koncie utwórz osobne hasło aplikacji (punkty 1–2), potem uruchom `/usr/local/sbin/poczta-konfiguruj` i podaj adres oraz hasło. Konto bez adresu ma na kafelku „— nieużywane” i nie zmienia stanu na żółty. Poczta trafia do `/mnt/crucial/poczta/gmail2` i `gmail3`.
+
 ### 4. Outlook i Hotmail (OAuth2)
 
 Microsoft nie wpuszcza już do IMAP kont osobistych na hasło. Potrzebna jest własna rejestracja aplikacji (raz, wspólna dla obu kont) i jednorazowa zgoda na każdym koncie.
 
 **Rejestracja aplikacji** (bez sekretu klienta: to aplikacja publiczna):
 
-1. Otwórz <https://entra.microsoft.com> i zaloguj się kontem Microsoft. Gdy portal poprosi o utworzenie katalogu lub darmowego konta Azure, zgódź się (bez płatnych usług).
+1. Otwórz <https://portal.azure.com> i zaloguj się kontem Microsoft (portal wymaga weryfikacji dwuetapowej, np. Microsoft Authenticator). Pierwsze wejście tworzy własny katalog „Default Directory”: widać go pod adresem w prawym górnym rogu. Subskrypcja ani karta nie są potrzebne, więc nie uruchamiaj wersji próbnej Azure.
+    - Nie zaczynaj od <https://entra.microsoft.com>: dla konta osobistego bez katalogu pokazuje w pętli okno „Wymagana interakcja” (`AADSTS16000`), a lista rejestracji ostrzega „poza katalogiem” i blokuje nową rejestrację (sprawdzone 2026-11-11).
+    - Rejestracje aplikacji: <https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade>.
 2. Aplikacje → Rejestracje aplikacji → Nowa rejestracja:
     - Nazwa: `homelab-poczta`.
-    - Obsługiwane typy kont: „Konta w dowolnym katalogu organizacyjnym i osobiste konta Microsoft”.
+    - Obsługiwane typy kont: „Dowolne dzierżawy usługi Tożsamość Entra i osobiste konta Microsoft” (wcześniej: „Konta w dowolnym katalogu organizacyjnym i osobiste konta Microsoft”).
     - Identyfikator URI przekierowania: zostaw pusty.
-3. W nowej aplikacji: Uwierzytelnianie → „Zezwalaj na przepływy klientów publicznych” → Tak → Zapisz.
+3. W nowej aplikacji: Zarządzaj → Authentication (Preview) → zakładka Settings → „Allow public client flows” → Enabled → Save. Gdy przełącznika nie ma: Manifest → `"allowPublicClient": true` → Zapisz.
 4. Skopiuj „Identyfikator aplikacji (klienta)” do `POCZTA_MS_CLIENT_ID` w `/opt/poczta/.env`. To nie jest sekret. Potem w CT 101: `cd /opt/poczta && docker compose up -d --force-recreate`.
 
 Gdy portal nie pozwala utworzyć rejestracji, napisz o tym w [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123): agent przygotuje inne wyjście.
@@ -185,7 +189,7 @@ Gdy portal nie pozwala utworzyć rejestracji, napisz o tym w [HOM-123](https://l
 cd /opt/poczta && docker compose run --rm poczta login outlook
 ```
 
-Polecenie pokaże adres (`https://microsoft.com/devicelogin`) i kod. Otwórz adres na telefonie albo komputerze, wpisz kod, zaloguj się na konto **Outlook** i zgódź się na dostęp do poczty. Polecenie samo zapisze token do `/opt/poczta/sekrety/outlook.oauth.json` i się zakończy. Potem to samo dla Hotmaila (`login hotmail`); zaloguj się w oknie prywatnym, żeby nie trafić na konto Outlook.
+Polecenie pokaże adres (`https://microsoft.com/devicelogin`) i kod. Otwórz adres na telefonie albo komputerze, wpisz kod, zaloguj się na konto **Outlook** i zgódź się na dostęp do poczty. Na ekranie zgody sprawdź adres u góry: gdy przeglądarka jest zalogowana na inne konto Microsoft, zgoda trafi do niego. W adresach Hotmail i Outlook kropka ma znaczenie (inaczej niż w Gmailu), więc `POCZTA_HOTMAIL_LOGIN` musi być dokładnie taki jak login konta. Polecenie samo zapisze token do `/opt/poczta/sekrety/outlook.oauth.json` i się zakończy. Potem to samo dla Hotmaila (`login hotmail`); zaloguj się w oknie prywatnym, żeby nie trafić na konto Outlook.
 
 Token odświeża się sam przy każdej synchronizacji. Gdy kafelek pokaże `invalid_grant` (np. po zmianie hasła konta albo odwołaniu zgody), powtórz `login` dla tego konta.
 

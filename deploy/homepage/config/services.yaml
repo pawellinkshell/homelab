@@ -89,7 +89,7 @@
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
         target: _blank
-        description: "WP, Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
+        description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
         widget:
           type: customapi
           url: http://hoststats:8080/api/poczta
@@ -102,6 +102,10 @@
               label: WP
             - field: gmail
               label: Gmail
+            - field: gmail2
+              label: Gmail 2
+            - field: gmail3
+              label: Gmail 3
             - field: outlook
               label: Outlook
             - field: hotmail
