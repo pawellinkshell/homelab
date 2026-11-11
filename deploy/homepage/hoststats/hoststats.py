@@ -794,8 +794,11 @@ def mail_line(s, now):
         return "⚪ czeka na hasło lub logowanie (docs/poczta.md)", 1
     if wynik == "blad":
         return f"❌ {s.get('blad', 'błąd')[:160]} · {ok_txt}", 2
+    start = s.get("start") or s.get("ostatnia_proba") or now
     if wynik == "w-toku" and not last_ok:
-        return f"🔄 pierwsza synchronizacja od {when(s.get('start') or s.get('ostatnia_proba') or now)} · {msgs}", 0
+        return f"🔄 pierwsza synchronizacja od {when(start)} · {msgs}", 0
+    if wynik == "w-toku" and now - start > MAIL_STALE:
+        return f"⚠️ synchronizacja trwa od {when(start)} · {msgs} · {ok_txt}", 1
     if last_ok and now - last_ok > MAIL_STALE and wynik != "w-toku":
         return f"⚠️ {msgs} · {ok_txt}", 1
     return f"✅ {msgs} · {ok_txt}", 0

@@ -225,7 +225,9 @@ def watek_konta(konto):
             print(f"{konto}: nieoczekiwany błąd {type(e).__name__}: {e}", flush=True)
             zapisz_json(os.path.join(STAN, f"{konto}.json"),
                         {**(wczytaj_json(os.path.join(STAN, f"{konto}.json")) or {}),
-                         "konto": konto, "wynik": "blad", "blad": f"{type(e).__name__}: {e}"[:300]})
+                         "konto": konto, "wynik": "blad", "blad": f"{type(e).__name__}: {e}"[:300],
+                         "bledy_z_rzedu": (wczytaj_json(os.path.join(STAN, f"{konto}.json")) or {})
+                         .get("bledy_z_rzedu", 0) + 1})
         time.sleep(przerwa((wczytaj_json(os.path.join(STAN, f"{konto}.json")) or {}).get("bledy_z_rzedu", 0)))
 
 

@@ -28,7 +28,7 @@ Kolejne etapy: webmail i wyszukiwanie (2), odsiew przez Jev i Claude z raportem 
 | Konto | Foldery |
 |---|---|
 | WP, Outlook, Hotmail | wszystkie (z Koszem i Spamem) |
-| Gmail | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy |
+| Gmail | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
 
 ### Tylko odczyt
 
@@ -61,7 +61,11 @@ cp /opt/poczta/.env.example /opt/poczta/.env && chmod 600 /opt/poczta/.env && ch
 nano /opt/poczta/.env
 ```
 
-Wpisz adresy e-mail czterech kont (`POCZTA_WP_LOGIN` itd.). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4.
+Wpisz adresy e-mail czterech kont (`POCZTA_WP_LOGIN` itd.). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
+
+```bash
+cd /opt/poczta && docker compose up -d --force-recreate
+```
 
 ### 2. WP
 
@@ -114,6 +118,8 @@ Token odświeża się sam przy każdej synchronizacji. Gdy kafelek pokaże `inva
 
 ### 5. Sprawdzenie
 
+Hasła z kroków 2 i 3 kontener podchwyci sam przy następnym przebiegu. Po kilku błędach z rzędu (np. złe hasło) przerwa rośnie do 6 h; po poprawieniu hasła lub tokenu zrestartuj kontener, żeby spróbował od razu: `docker restart poczta`.
+
 W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie 🔄 (pierwsza synchronizacja) albo ✅ z liczbą wiadomości. Szczegóły: `docker compose -f /opt/poczta/docker-compose.yml run --rm poczta status` albo `docker logs poczta`.
 
 ## Kafelek
@@ -123,7 +129,7 @@ W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie �
 | ✅ | ostatni przebieg udany; liczba wiadomości w archiwum i czas ostatniego sukcesu |
 | 🔄 | trwa pierwsza synchronizacja (cała historia) |
 | ⚪ | brak hasła lub tokenu (kroki właściciela) albo konto jeszcze niesprawdzone |
-| ⚠️ | brak udanej synchronizacji od ponad 2 h |
+| ⚠️ | brak udanej synchronizacji od ponad 2 h albo przebieg trwa ponad 2 h (poza pierwszą synchronizacją) |
 | ❌ | błąd ostatniego przebiegu (komunikat mbsync lub Microsoftu) albo kontener nie działa (brak bicia serca od 10 min) |
 
 ## Jak dodać konto
