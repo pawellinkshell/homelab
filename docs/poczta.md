@@ -52,6 +52,20 @@ Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To
 
 ## Kroki właściciela
 
+### Najprościej: skrypt `konfiguruj.sh`
+
+Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail i identyfikator aplikacji Microsoft (punkty 2–4 poniżej, tylko część „w przeglądarce”). Potem:
+
+1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
+2. Wpisz `pct enter 101`, a potem `/opt/poczta/konfiguruj.sh`.
+3. Skrypt pyta po kolei: adresy czterech kont, hasło WP, hasło aplikacji Gmail, identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
+4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
+5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
+
+Skrypt należy do roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+
+### Ręcznie
+
 Polecenia wpisujesz w konsoli CT 101 jako root (`pct enter 101` na `pve` albo konsola CT 101 w panelu PVE). Hasło wpisujesz po `read -rs`: nie widać go na ekranie ani w historii poleceń. Nie wklejaj haseł do czatu.
 
 ### 1. Loginy
@@ -69,7 +83,7 @@ cd /opt/poczta && docker compose up -d --force-recreate
 
 ### 2. WP
 
-1. Zaloguj się do poczty WP w przeglądarce. W ustawieniach (sekcja o programach pocztowych / POP3 i IMAP) włącz dostęp przez program pocztowy (IMAP).
+1. W przeglądarce: zaloguj się do poczty WP, wejdź w Opcje → zakładka „IMAP/POP” i włącz dostęp przez IMAP.
 2. W CT 101:
 
 ```bash
