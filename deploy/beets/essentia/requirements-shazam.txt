@@ -1,0 +1,4 @@
+# Rozpoznawanie dźwięku przez Shazam (HOM-127), bez klucza. Wersję aktualizuje Renovate.
+# Osobny plik i osobna warstwa obrazu: zmiana tej wersji nie pobiera od nowa essentia-tensorflow ani modeli.
+# Koło shazamio-core jest abi3 (Python 3.10+), więc nie zależy od wersji Pythona w obrazie.
+shazamio==0.9.0
