@@ -1,5 +1,5 @@
 // Przełączniki dostępu agenta Claude do hostów (HOM-40).
-// Dokleja do kafelka „Claude” (grupa AI) przełączniki, które wywołują claude-gate na pve.
+// Dokleja do kafelka „Claude” (zakładka i grupa AI) przełączniki, które wywołują claude-gate na pve.
 // Hasło właściciela trzymane jest tylko w sessionStorage tej karty przeglądarki.
 (function () {
   const GATE = "http://192.168.51.10:8765";
@@ -110,7 +110,9 @@
     const save = () => { if (input.value) { setPw(input.value); input.value = ""; showPw(panel, false); msg(panel, "Hasło zapamiętane w tej karcie — kliknij przełącznik.", false); } };
     panel.querySelector(".cg-pw button").addEventListener("click", save);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
-    tile.appendChild(panel);
+    // Panel trafia do karty kafelka: przy równych wysokościach kafelków (useEqualHeights)
+    // element doklejony za kartą wystawałby na kafelek poniżej.
+    (tile.querySelector(".service-card") || tile).appendChild(panel);
     return panel;
   }
 

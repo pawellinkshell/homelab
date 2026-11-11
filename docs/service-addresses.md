@@ -48,7 +48,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 
 | Element | Host / interfejs | Adres / alias | URL |
 |---|---|---|---|
-| Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP, zapasowy DNS; stan na kafelku Homepage (grupa „Sieć”) | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
+| Router ASUS RT-AX89X | Brama sieci lokalnej, serwer DHCP, zapasowy DNS; stan na kafelku Homepage (strona Infrastruktura, grupa „Sieć”) | `192.168.51.1`; `router.asus.com` (rozwiązuje tylko DNS routera, nie AdGuard) | [http://192.168.51.1](http://192.168.51.1) · HTTPS [https://192.168.51.1:8443](https://192.168.51.1:8443) |
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | Cezar (zadania agentów) | Lenovo PVE, CT 104 `cezar` | `192.168.51.16` | `80` (Caddy z hasłem → Cezar `127.0.0.1:4321`) | [http://cezar.home](http://cezar.home) · Tailscale [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) | Cezar nie ma logowania — basic auth w Caddy ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)); obie drogi wymagają hasła. Opis: [Lenovo PVE](lenovo-pve.md#cezar-ct-104) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |

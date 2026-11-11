@@ -7,7 +7,9 @@
 - .env.example nie zawiera wartości sekretów (pola *_SECRET i *_PASSWORD muszą być puste),
 - spójność kafelków CT: każdy CT z LXC_TILES (hoststats/hoststats.py, odczyt przez ast, bez importu)
   ma w services.yaml kafelek „System CT NNN (…)”, każdy taki kafelek ma wpis w LXC_TILES,
-- każdy proxmoxVMID w services.yaml ma też proxmoxNode.
+- każdy proxmoxVMID w services.yaml ma też proxmoxNode,
+- każda grupa z services.yaml i bookmarks.yaml ma w settings.yaml → layout wpis z `tab` (strona panelu),
+  a layout nie wymienia grup, których nie ma (HOM-137).
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
 Bez PyYAML poza CI (zmienna CI nie ustawiona) skrypt wypisuje SKIP i kończy się kodem 0 (HOM-88):
@@ -79,6 +81,28 @@ def check_tiles(errors):
         errors.append(f"{path}: kafelek „System CT {ct}” nie ma wpisu w LXC_TILES ({BASE}/hoststats/hoststats.py)")
 
 
+def check_layout(errors):
+    """Każda grupa najwyższego poziomu (usługi i zakładki) ma w settings.yaml → layout wpis z `tab`.
+
+    Grupa bez `tab` pokazuje się na każdej stronie panelu, a grupa spoza `layout` trafia pod wszystkie strony.
+    """
+    try:
+        load = lambda name: yaml.safe_load(open(f"{BASE}/config/{name}", encoding="utf-8").read()) or {}
+        layout = load("settings.yaml").get("layout") or {}
+        groups = [(name, f) for f in ("services.yaml", "bookmarks.yaml") for g in load(f) or [] for name in g]
+    except (OSError, yaml.YAMLError, AttributeError, TypeError):
+        return  # błąd składni jest zgłaszany osobno
+    names = {name for name, _ in groups}
+    for name, f in groups:
+        entry = layout.get(name)
+        if not isinstance(entry, dict) or not entry.get("tab"):
+            errors.append(f"{BASE}/config/{f}: grupa „{name}” nie ma `tab` w settings.yaml → layout "
+                          "(pokaże się na każdej stronie panelu)")
+    for name in layout:
+        if name not in names:
+            errors.append(f"{BASE}/config/settings.yaml: layout ma grupę „{name}”, której nie ma w services.yaml ani bookmarks.yaml")
+
+
 def main():
     errors, used = [], {}
     for path in sorted(glob.glob(f"{BASE}/config/*.yaml")):
@@ -106,13 +130,14 @@ def main():
             errors.append(f"{where}: {var} nie jest opisana w {BASE}/.env.example")
 
     check_tiles(errors)
+    check_layout(errors)
 
     if errors:
         print("Homepage — błędy:")
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, kafelki CT zgodne z LXC_TILES.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, kafelki CT zgodne z LXC_TILES, każda grupa ma zakładkę.")
 
 
 if __name__ == "__main__":
