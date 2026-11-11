@@ -1,0 +1,31 @@
+# Archiwum poczty, etap 1 (HOM-123): mbsync pobiera cztery prywatne skrzynki (WP, Gmail,
+# Outlook, Hotmail) do Maildir na Crucial. Tylko odczyt: nic nie zmienia się na kontach źródłowych.
+# CT 101: /opt/poczta. Bez WWW i bez portu; stan kont czyta hoststats (kafelek Homepage).
+# Poczta: /mnt/crucial/poczta/<konto>/ (nocny backup na PBS, grupa mail-auto).
+# Sekrety tylko w /opt/poczta/sekrety (700, uid 1000); loginy i ID aplikacji Microsoft w ./.env.
+# Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
+# Opis: docs/poczta.md.
+services:
+  poczta:
+    build: .
+    image: homelab/poczta:local
+    container_name: poczta
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false  # wzór: .env.example; bez loginów konta kończą się błędem na kafelku
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./poczta.py:/app/poczta.py:ro
+      - ./mbsyncrc:/app/mbsyncrc:ro
+      - ./sekrety:/sekrety
+      - ./stan:/stan
+      - /mnt/crucial/poczta:/poczta
+      - /etc/localtime:/etc/localtime:ro
+    tmpfs:
+      - /tmp
+    labels:
+      wud.watch: "false"  # obraz lokalny; bazowy obraz aktualizuje Renovate (Dockerfile)
+    restart: unless-stopped

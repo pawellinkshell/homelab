@@ -763,6 +763,66 @@ def render_updates(svc):
 UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTAINER_TILES}
 
 
+# --- poczta (HOM-123) ------------------------------------------------------------
+# Kontener poczta (/opt/poczta) zapisuje stan każdego konta w /opt/poczta/stan/<konto>.json
+# i co minutę zyje.json; katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/poczta.
+
+MAIL_DIR = os.environ.get("HOSTSTATS_POCZTA", "/poczta-stan")
+MAIL_ACCOUNTS = ("wp", "gmail", "outlook", "hotmail")
+MAIL_ALIVE = 10 * 60      # s — starsze bicie serca: kontener nie działa
+MAIL_STALE = 2 * 3600     # s — tyle bez udanej synchronizacji (poza pierwszą, długą) to ostrzeżenie
+
+
+def _mail_json(name):
+    try:
+        with open(os.path.join(MAIL_DIR, name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def mail_line(s, now):
+    """One tile line for an account: (text, level) where level 0 ok, 1 warning, 2 error."""
+    if not s:
+        return "⚪ brak stanu (konto jeszcze nie sprawdzone)", 1
+    n = s.get("wiadomosci")
+    msgs = f"{n:,}".replace(",", " ") + " wiad." if isinstance(n, int) else "? wiad."
+    last_ok = s.get("ostatni_sukces")
+    ok_txt = f"ostatnio OK {when(last_ok)}" if last_ok else "jeszcze bez udanej synchronizacji"
+    wynik = s.get("wynik")
+    if wynik == "brak-sekretu":
+        return "⚪ czeka na hasło lub logowanie (docs/poczta.md)", 1
+    if wynik == "blad":
+        return f"❌ {s.get('blad', 'błąd')[:160]} · {ok_txt}", 2
+    start = s.get("start") or s.get("ostatnia_proba") or now
+    if wynik == "w-toku" and not last_ok:
+        return f"🔄 pierwsza synchronizacja od {when(start)} · {msgs}", 0
+    if wynik == "w-toku" and now - start > MAIL_STALE:
+        return f"⚠️ synchronizacja trwa od {when(start)} · {msgs} · {ok_txt}", 1
+    if last_ok and now - last_ok > MAIL_STALE and wynik != "w-toku":
+        return f"⚠️ {msgs} · {ok_txt}", 1
+    return f"✅ {msgs} · {ok_txt}", 0
+
+
+def mail_render(now=None):
+    now = time.time() if now is None else now
+    out, levels = {}, []
+    for konto in MAIL_ACCOUNTS:
+        out[konto], lvl = mail_line(_mail_json(f"{konto}.json"), now)
+        levels.append(lvl)
+    alive = _mail_json("zyje.json") or {}
+    if not alive.get("ts") or now - alive["ts"] > MAIL_ALIVE:
+        out["stan"] = "❌ kontener poczta nie działa" + (f" (ostatnio {when(alive['ts'])})" if alive.get("ts") else "")
+    elif max(levels) == 2:
+        bad = levels.count(2)
+        out["stan"] = f"❌ {bad} {plural(bad, 'konto', 'konta', 'kont')} z błędem"
+    elif max(levels) == 1:
+        out["stan"] = "⚠️ " + ", ".join(k for k, l in zip(MAIL_ACCOUNTS, levels) if l == 1) + ": sprawdź"
+    else:
+        out["stan"] = "✅ wszystkie konta zsynchronizowane"
+    return out
+
+
 # --- HTTP -----------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
@@ -772,6 +832,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if parts == ["api", "router"]:
             return self._send(200, router_render())
+        if parts == ["api", "poczta"]:
+            return self._send(200, mail_render())
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
         if len(parts) == 3 and parts[:2] == ["api", "updates"] and parts[2] in UPDATE_TILES:
