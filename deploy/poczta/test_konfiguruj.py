@@ -84,6 +84,27 @@ class Konfiguruj(unittest.TestCase):
         self.assertIn("docker compose run --rm poczta login outlook", calls)
         self.assertNotIn("docker compose run --rm poczta login hotmail", calls)
 
+    def test_symlinked_secret_is_replaced_not_followed(self):
+        target = os.path.join(self.tmp, "cel")
+        with open(target, "w") as f:
+            f.write("nietykalny")
+        os.makedirs(os.path.join(self.dir, "sekrety"))
+        os.symlink(target, os.path.join(self.dir, "sekrety", "wp.haslo"))
+        self.run_script(["", "", "", "", "nowe", "", "", "", ""])
+        with open(target) as f:
+            self.assertEqual(f.read(), "nietykalny")
+        self.assertFalse(os.path.islink(os.path.join(self.dir, "sekrety", "wp.haslo")))
+        self.assertEqual(self.secret("wp.haslo"), "nowe")
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".poczta-konf")], [])
+
+    def test_symlinked_env_refused(self):
+        target = os.path.join(self.tmp, "cel")
+        open(target, "w").close()
+        os.symlink(target, os.path.join(self.dir, ".env"))
+        r = subprocess.run(["bash", SCRIPT], input="\n" * 9, text=True, capture_output=True, env=self.env)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("dowiązaniem", r.stderr)
+
     def test_executable_and_syntax(self):
         self.assertTrue(os.access(SCRIPT, os.X_OK))
         self.assertEqual(subprocess.run(["bash", "-n", SCRIPT]).returncode, 0)

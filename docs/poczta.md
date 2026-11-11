@@ -46,11 +46,11 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
-Katalog `/opt/poczta` i skrypt `konfiguruj.sh` zakłada root, bo `/opt` w CT 101 należy do roota, a skrypt uruchamia właściciel jako root (agent nie może go zmieniać). Agent robi to z hosta `pve` (przełącznik `claude-gate`):
+Katalog `/opt/poczta` i skrypt konfiguracji zakłada root: `/opt` w CT 101 należy do roota. Skrypt uruchamia właściciel jako root, więc leży w katalogu roota (`/usr/local/sbin/poczta-konfiguruj`), a nie w `/opt/poczta`, gdzie agent (uid 1000) mógłby go podmienić. Agent robi to z hosta `pve` (przełącznik `claude-gate`):
 
 ```bash
 pct exec 101 -- install -d -o 1000 -g 1000 -m 755 /opt/poczta
-pct push 101 konfiguruj.sh /opt/poczta/konfiguruj.sh --perms 0755 --user 0 --group 0
+pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user 0 --group 0
 ```
 
 Bez przełącznika robi to właściciel tymi samymi poleceniami.
@@ -61,17 +61,17 @@ Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To
 
 ## Kroki właściciela
 
-### Najprościej: skrypt `konfiguruj.sh`
+### Najprościej: skrypt `poczta-konfiguruj`
 
 Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail i identyfikator aplikacji Microsoft (punkty 2–4 poniżej, tylko część „w przeglądarce”). Potem:
 
 1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
-2. Wpisz `pct enter 101`, a potem `/opt/poczta/konfiguruj.sh`.
+2. Wpisz `pct enter 101`, a potem `poczta-konfiguruj`.
 3. Skrypt pyta po kolei: adresy czterech kont, hasło WP, hasło aplikacji Gmail, identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
 4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
 5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
 
-Skrypt należy do roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+Skrypt należy do roota i nie zapisuje przez dowiązania symboliczne ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
 
 ### Ręcznie
 
