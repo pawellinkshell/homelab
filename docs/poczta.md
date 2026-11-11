@@ -94,6 +94,15 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
+Katalog `/opt/poczta` i skrypt konfiguracji zakłada root: `/opt` w CT 101 należy do roota. Skrypt uruchamia właściciel jako root, więc leży w katalogu roota (`/usr/local/sbin/poczta-konfiguruj`), a nie w `/opt/poczta`, gdzie agent (uid 1000) mógłby go podmienić. Agent robi to z hosta `pve` (przełącznik `claude-gate`):
+
+```bash
+pct exec 101 -- install -d -o 1000 -g 1000 -m 755 /opt/poczta
+pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user 0 --group 0
+```
+
+Bez przełącznika robi to właściciel tymi samymi poleceniami.
+
 Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); plik musi istnieć przed `docker compose up -d`, inaczej Docker utworzy w jego miejscu katalog). Po zmianie `jev.py` w repo skopiuj go ponownie i zrób `docker restart poczta-odsiew`.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
@@ -101,6 +110,20 @@ Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt
 Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To normalne do czasu kroków właściciela.
 
 ## Kroki właściciela
+
+### Najprościej: skrypt `poczta-konfiguruj`
+
+Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail i identyfikator aplikacji Microsoft (punkty 2–4 poniżej, tylko część „w przeglądarce”). Potem:
+
+1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
+2. Wpisz `pct enter 101`, a potem `/usr/local/sbin/poczta-konfiguruj`.
+3. Skrypt pyta po kolei: adresy czterech kont, hasło WP, hasło aplikacji Gmail, identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
+4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
+5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
+
+Skrypt należy do roota; po starcie przechodzi na konto `claude` (uid 1000), więc nie działa na plikach z uprawnieniami roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+
+### Ręcznie
 
 Polecenia wpisujesz w konsoli CT 101 jako root (`pct enter 101` na `pve` albo konsola CT 101 w panelu PVE). Hasło wpisujesz po `read -rs`: nie widać go na ekranie ani w historii poleceń. Nie wklejaj haseł do czatu.
 
@@ -119,7 +142,7 @@ cd /opt/poczta && docker compose up -d --force-recreate
 
 ### 2. WP
 
-1. Zaloguj się do poczty WP w przeglądarce. W ustawieniach (sekcja o programach pocztowych / POP3 i IMAP) włącz dostęp przez program pocztowy (IMAP).
+1. W przeglądarce: zaloguj się do poczty WP, wejdź w Opcje → zakładka „IMAP/POP” i włącz dostęp przez IMAP.
 2. W CT 101:
 
 ```bash
