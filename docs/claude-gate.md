@@ -97,5 +97,5 @@ Grupa **AI** → **Bramka pasa 2**: tryb, liczniki z dzisiaj (bez kliknięcia / 
 
 - Wyłączyć pas 2, zostawić kliknięcia: `echo shadow > /etc/claude-gate/lane2-mode`.
 - Odciąć agenta od hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve` (obie bramki odmawiają).
-- Ograniczenie: lista ścieżek z sekretami jest z natury niepełna. Bramka nie zna danych aplikacji w gościach (np. plików w `/opt/<stos>/data` w CT 101 albo w `/var/lib/docker`) ani treści logów, więc odczyt takich plików przechodzi jak każdy inny odczyt. Ścieżkę zbudowaną ze zmiennej ocenia już tylko Jev.
+- Ograniczenie: lista ścieżek z sekretami jest z natury niepełna. Bramka nie zna danych aplikacji w gościach (np. plików w `/opt/<stos>/data` w CT 101 albo w `/var/lib/docker`) ani treści logów, więc odczyt takich plików przechodzi jak każdy inny odczyt. Dowiązania symbolicznego do chronionego katalogu nie da się rozpoznać w tekście; utworzenie takiego dowiązania do `/etc` zatrzymuje reguła, a resztę ocenia Jev.
 - Ograniczenie: przy włączonym przełączniku polecenie przepuszczone działa jako root. Bramka ocenia tekst polecenia, a nie jego skutki. Dlatego wszystko, czego nie widać w tekście (skrypty, dane ze standardowego wejścia), jest zatrzymywane regułą.

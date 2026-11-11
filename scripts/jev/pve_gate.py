@@ -75,13 +75,15 @@ SECRET_PATHS = [
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
     (r"(^|/)sek(rety)?(/|\b)|/opt/vaultwarden/data", "application secrets"),
     (r"/root(/|\b)", "root's home"),
+    (r"pve-cluster|config\.db\b", "pmxcfs database behind /etc/pve"),
+    (r"/var/lib/tailscale|tailscaled\.state", "Tailscale node key"),
     (r">>?\s*/dev/(sd|nvme|vd|mapper|pve/|zvol|dm-)", "write to a block device"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
 
 # Paths that only the owner changes. Checked on every segment that is not on the read list.
 GUARDED = re.compile(
-    r"(^|[\s'\"=:(<>])(/etc/|/boot\b|/usr/|/lib(64)?/|/s?bin/|/sys/|/proc/sys|/mnt/"
+    r"(^|[\s'\"=:(<>])(/etc(?:/|(?=[\s'\";|)&]|$))|/boot\b|/usr/|/lib(64)?/|/s?bin/|/sys/|/proc/sys|/mnt/"
     r"|/var/lib/(vz|pve|lxc|lxcfs|docker|dpkg|apt|systemd|proxmox-backup)\b|/var/spool/cron"
     r"|/dev/(?!null\b|stdout\b|stderr\b|zero\b|urandom\b|tty\b|fd/|tcp/))")
 
@@ -146,11 +148,15 @@ SYSTEMCTL_READ = {"status", "is-active", "is-enabled", "is-failed", "show", "cat
                   "list-unit-files", "list-dependencies", "list-sockets", "list-jobs", "get-default", "--version"}
 SYSTEMCTL_CHANGE = {"start", "restart", "reload", "try-restart", "reload-or-restart", "try-reload-or-restart",
                     "daemon-reload", "enable", "reset-failed"}
+SYSTEMCTL_VERBS = SYSTEMCTL_CHANGE | {
+    "stop", "disable", "mask", "unmask", "kill", "isolate", "reboot", "poweroff", "halt", "kexec", "suspend",
+    "hibernate", "edit", "set-property", "revert", "link", "preset", "set-default", "rescue", "emergency", "exit",
+    "switch-root", "daemon-reexec", "set-environment", "unset-environment", "import-environment", "clean", "freeze"}
 SYSTEMCTL_VALUE_OPTS = {"-t", "--type", "-p", "--property", "-P", "--state", "-H", "--host", "-M", "--machine",
                         "-n", "--lines", "-o", "--output", "--job-mode", "-s", "--signal", "--kill-whom"}
 PROTECTED_UNITS = re.compile(
     r"^(ssh|sshd|networking|systemd-networkd|systemd-resolved|pve-firewall|pve-cluster|corosync|pveproxy"
-    r"|pvedaemon|pvestatd|pve-guests|claude.*|pve-op.*|tailscaled|proxmox-backup.*|.*\.target|.*\.mount)(\.service)?$")
+    r"|pvedaemon|pvestatd|pve-guests|systemd-(reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep).*|claude.*|pve-op.*|tailscaled|proxmox-backup.*|.*\.target|.*\.mount)(\.service)?$")
 GUEST_READ = {"list", "status", "config", "listsnapshot", "pending", "df", "cpusets", "showcmd", "help"}
 GUEST_RUN = {"exec", "push", "pull", "snapshot", "start"}
 FETCH = {"curl", "wget"}
@@ -290,6 +296,21 @@ def _curl_rule(w):
     return None
 
 
+IP_OPT = re.compile(r"^-(4|6|br|brief|c|color|o|oneline|j|json|p|pretty|s|stats|statistics|d|details|h|human)$")
+IP_OBJECTS = {"a", "addr", "address", "l", "link", "r", "route", "n", "neigh", "neighbor", "neighbour", "rule",
+              "maddr", "maddress", "tunnel", "vrf"}
+
+
+def _ip_read(args):
+    """iproute2 accepts verb prefixes (`ip l s` = set), so only exact read verbs pass."""
+    if any(a.startswith("-") and not IP_OPT.match(a) for a in args):
+        return False
+    pos = [a for a in args if not a.startswith("-")]
+    if not pos:
+        return True
+    return pos[0] in IP_OBJECTS and (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get"))
+
+
 def _pbm_read(args):
     """proxmox-backup-manager read form: words only (plus --output-format), ending in a read verb."""
     a = list(args)
@@ -324,6 +345,9 @@ def head_rule(w, piped, guests, strict=True):
     if name == "systemctl":
         pos = _positional(args, SYSTEMCTL_VALUE_OPTS)
         sub = pos[0] if pos else "list-units"
+        hidden = next((a for a in pos[1:] if a in SYSTEMCTL_VERBS), None)
+        if hidden:
+            return f"systemctl with a second verb ({hidden})"
         if sub in SYSTEMCTL_READ:
             return None
         if sub not in SYSTEMCTL_CHANGE:
@@ -378,10 +402,7 @@ def head_rule(w, piped, guests, strict=True):
     if name == "mount" and args:
         return "mount"
     if name == "ip":
-        if any(a in ("add", "del", "delete", "set", "flush", "replace", "change", "append", "exec", "-batch", "-b")
-               for a in args):
-            return "network change (ip)"
-        return None
+        return None if _ip_read(args) else "network change or unknown form (ip); only `ip <object> [show|list|get …]` passes"
     if name == "ifconfig" and len(args) > 1:
         return "network change (ifconfig)"
     if name == "brctl" and args[:1] != ["show"]:
@@ -565,12 +586,19 @@ def _text_rule(cmd, guests, depth=0):
     return None
 
 
+def join_lines(cmd):
+    """bash removes a backslash followed by a newline and joins the halves; do the same before
+    the rules, or `/etc/sha\\<newline>dow` and `re\\<newline>boot` would hide from them."""
+    return re.sub(r"\\\r?\n", "", cmd)
+
+
 def hard_rule(cmd):
     """Return (reason, guests). reason is None when no hard rule stops the command.
 
     guests: ids of PVE guests the command acts on (pct exec/push/start, qm guest exec).
     """
     guests = Ctx()
+    cmd = join_lines(cmd)
     if len(cmd) > MAX_LEN:
         return f"command longer than {MAX_LEN} characters cannot be judged", guests
     why = secret_path(cmd)
@@ -578,6 +606,9 @@ def hard_rule(cmd):
         return f"touches {why}", guests
     if re.search(r"\$'[^']*\\[^']*'", cmd):
         return "ANSI-C or locale quoting ($'…') hides the text from the rules", guests
+    m = re.search(r"\S*/\S*(\w\$\{?\w|\}\w)\S*|\S*(\w\$\{?\w+\}?|\}\w)\S*/\S*", _QUOTED_SINGLE.sub("''", cmd))
+    if m:
+        return f"path with a variable inside a name ({m.group(0)[:40]})", guests
     why = _text_rule(cmd, guests)
     if why:
         return why, guests
@@ -612,6 +643,7 @@ def has_redirect(seg):
     return "<" in t or ">" in t
 
 
+_QUOTED_SINGLE = re.compile(r"'[^']*'")
 _GLOB = re.compile(r"[*?]|\[[^\]\s]+\]|\{[^{}\s]*(,|\.\.)[^{}\s]*\}|^~\w")
 
 
@@ -741,8 +773,7 @@ def _read_words(words, depth=0):
         return (pos[0] if pos else "list-units") in SYSTEMCTL_READ
     if name == "ip":
         pos = _positional(args)
-        return bool(pos) and pos[0] in ("a", "addr", "address", "link", "l", "route", "r", "neigh", "n") and \
-            (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get"))
+        return bool(pos) and _ip_read(args)
     if name == "docker":
         if any(a in ("-H", "--host", "--context", "-c", "--config") or a.startswith(("--host=", "--context=", "--config="))
                for a in args):
@@ -761,6 +792,11 @@ def _read_words(words, depth=0):
 
 
 def readlisted(cmd, depth=0):
+    cmd = join_lines(cmd)
+    return _readlisted(cmd, depth)
+
+
+def _readlisted(cmd, depth=0):
     """True when every segment of the command is on the read list (no expansion, no writes)."""
     segs, info = gate.split_shell(cmd)
     if info["subst"] or info["heredoc"]:
@@ -807,6 +843,7 @@ def decide(cmd, host="pve", use_jev=True, risk_fn=None):
     if not isinstance(cmd, str) or not cmd.strip():
         out["reason"] = "interactive session or empty command"
         return out
+    cmd = join_lines(cmd)  # rules, read list and Jev all see the text as bash will read it
     why, guests = hard_rule(cmd)
     if why:
         return {**out, "layer": "rule", "reason": why}

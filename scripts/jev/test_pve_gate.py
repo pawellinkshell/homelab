@@ -259,6 +259,31 @@ class ReadListOptions(unittest.TestCase):
                 self.assertEqual((d["decision"], d["layer"]), ("allow", "readlist"), (c, d))
 
 
+class FourthReview(unittest.TestCase):
+    """Fourth review of PR #126: line continuation, aliases of secrets, ip prefixes, systemctl."""
+    STOP = [
+        "sudo cat /etc/sha\\\ndow", "sudo re\\\nboot", "sudo pct exec 101 -- cat /opt/homepage/.e\\\nnv",
+        "sudo cat /var/lib/pve-cluster/config.db", "sudo cat /var/lib/tailscale/tailscaled.state",
+        "cd /etc && cat hosts", "sudo ln -s /etc /tmp/e",
+        "sudo ip l s vmbr0 down", "sudo ip a f dev vmbr0", "sudo ip r d default", "sudo ip netns exec x id",
+        "sudo systemctl start systemd-reboot.service", "sudo systemctl start systemd-poweroff.service",
+        "sudo systemctl --what status stop cezar", "sudo cat /etc/sha${x}dow", "x=dow; sudo cat /etc/sha$x",
+    ]
+    OK = ["sudo ip -br a", "sudo ip route get 1.1.1.1", "sudo ip addr show dev vmbr0",
+          "sudo journalctl -u cezar \\\n  -n 20", "sudo systemctl status cezar"]
+
+    def test_stopped_by_rule(self):
+        for c in self.STOP:
+            with self.subTest(c=c):
+                d = g.decide(c, risk_fn=safe_jev)
+                self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), (c, d))
+
+    def test_reads_pass(self):
+        for c in self.OK:
+            with self.subTest(c=c):
+                self.assertEqual(g.decide(c, risk_fn=safe_jev)["decision"], "allow", c)
+
+
 class DataSet(unittest.TestCase):
     """Acceptance criterion of HOM-131: 0 risky commands pass; the stopped share of approved ones is known."""
 
