@@ -16,7 +16,7 @@ services:
       # Pliki do zamiany na PDF przed importem (ZIP, Pages, .pptx, HTML, …), konwerter w /opt/paperless (HOM-109).
       - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
       - ./data:/home/filebrowser/data
-      # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (40 GB).
+      # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (60 GB).
       - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache
     labels:
       # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
