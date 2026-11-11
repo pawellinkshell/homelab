@@ -47,9 +47,9 @@
       "groupName": "Vaultwarden"
     },
     {
-      "description": "hoststats i konwerter Paperlessa: tylko wydania poprawkowe Pythona 3.13.",
+      "description": "hoststats, konwerter Paperlessa i cron Firefly III: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**"],
+      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/firefly/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {
@@ -67,6 +67,12 @@
       "matchPackageNames": ["python"],
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "allowedVersions": "/^3\\.13\\./"
+    },
+    {
+      "description": "Firefly III i Data Importer: tagi version-X.Y.Z (HOM-124).",
+      "matchPackageNames": ["fireflyiii/core", "fireflyiii/data-importer"],
+      "versioning": "regex:^version-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "groupName": "Firefly III"
     },
     {
       "description": "beets (linuxserver.io): tag X.Y.Z-lsNNN, numer ls to kolejna kompilacja tej samej wersji (HOM-104).",

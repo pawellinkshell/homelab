@@ -116,10 +116,10 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 | Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`) i `requirements.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow) |
 | Harmonogram | Sobota 06:00–09:59, przed oknem serwisowym o 10:00 |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
-| Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi) |
+| Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi), Firefly III (z Data Importerem; tagi `version-X.Y.Z`) |
 | Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
 | Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
-| Python (hoststats, konwerter, proxy wizjera) | Tylko wydania 3.13.x |
+| Python (hoststats, konwerter, proxy wizjera, cron Firefly III) | Tylko wydania 3.13.x |
 | Merge | Zawsze właściciel. Bez automatycznego merge'a |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 

@@ -61,6 +61,7 @@ nav:
       - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
       - "Dokumenty: jak dodawać": dokumenty.md
+      - Finanse domowe: finanse.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Przekazanie pracy agenta": agent-handoff.md

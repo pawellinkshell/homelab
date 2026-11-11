@@ -140,6 +140,20 @@
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
         description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
+    - Firefly III:
+        icon: firefly-iii.png
+        href: http://192.168.51.12:8100
+        description: Finanse domowe · poza domem https://finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        widget:
+          type: firefly
+          url: http://192.168.51.12:8100
+          key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
+    - Import do Firefly III:
+        icon: mdi-bank-transfer-in
+        href: http://192.168.51.12:8101
+        description: Data Importer · wyciągi CSV i banki przez Enable Banking
+        siteMonitor: http://192.168.51.12:8101/health
 
 - Sieć:
     - Router ASUS RT-AX89X:
