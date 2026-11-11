@@ -24,7 +24,12 @@ quicklaunch:
 # Kolejność wpisów = kolejność zakładek w menu i grup na stronie.
 # Nowa grupa z services.yaml musi tu dostać `tab`, inaczej pokaże się na każdej zakładce.
 layout:
-  # --- Start: aplikacje na co dzień ---
+  # --- Start: stan w jednym kafelku, pod nim aplikacje na co dzień ---
+  Stan:
+    tab: Start
+    icon: mdi-heart-pulse
+    style: row
+    columns: 1
   Zdjęcia i filmy:
     tab: Start
     icon: mdi-image-multiple

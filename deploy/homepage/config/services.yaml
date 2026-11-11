@@ -1,6 +1,29 @@
 # Układ: grupy są przypisane do zakładek (stron) w settings.yaml → layout.
 # Start: aplikacje · Infrastruktura: hosty i sieć · Kopie · Aktualizacje · AI · Linki.
 
+- Stan:
+    - Stan homelabu:
+        icon: mdi-heart-pulse
+        description: Co wymaga uwagi · szczegóły na stronach Infrastruktura, Kopie i Aktualizacje
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/summary
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Ogółem
+            - field: hosty
+              label: Hosty
+            - field: siec
+              label: Sieć
+            - field: kopia
+              label: Kopia nocna
+            - field: aktualizacje
+              label: Aktualizacje
+            - field: poczta
+              label: Poczta
+
 - Zdjęcia i filmy:
     - Immich:
         icon: immich.png
@@ -85,6 +108,11 @@
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
         description: CT 101 · tylko przez Tailscale
+    - Poczta (webmail):
+        icon: roundcube.png
+        href: http://192.168.51.12:8110
+        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · poza domem https://poczta.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8110
     - Poczta (archiwum):
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
@@ -247,9 +275,10 @@
     - PBS · WD12:
         icon: proxmox.png
         href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12 · włączany nocą
+        description: Proxmox Backup Server · datastore wd12 · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: proxmoxbackupserver
+          hideErrors: true  # ASUS śpi w dzień; awarię kopii pokazuje „Ostatni vzdump” i „Stan homelabu”
           url: https://192.168.51.14:8007
           username: "{{HOMEPAGE_VAR_PBS_TOKEN_ID}}"
           password: "{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
@@ -257,9 +286,10 @@
     - Kopie na WD12:
         icon: mdi-database-clock
         href: https://192.168.51.14:8007
-        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · gdy ASUS włączony
+        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: customapi
+          hideErrors: true  # jw.
           url: https://192.168.51.14:8007/api2/json/admin/datastore/wd12/groups
           headers:
             Authorization: "PBSAPIToken={{HOMEPAGE_VAR_PBS_TOKEN_ID}}:{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"

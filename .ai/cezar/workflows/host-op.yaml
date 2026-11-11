@@ -34,6 +34,8 @@ steps:
       Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, the reviewer
       rejected your plan; fix every FAIL row. Do not edit or delete that file.
 
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write the plan to `"$(git rev-parse --git-dir)/host-op-plan.json"` (overwrite it), exactly:
         {"task": "HOM-xx: <goal in one line>",
          "ops": [{"op": "<op>", "args": ["<arg>", ...], "why": "<one sentence>"}]}
@@ -75,6 +77,8 @@ steps:
       P5 anything outside pve-op is left to the owner, not worked around
       Result is PASS, FAIL or N/A, with evidence. For each FAIL, say what must change.
 
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): first line
       `Plan: <sha256 from host-op-plan.sha256>`, then the matrix and the fixes, and as the very
       last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.

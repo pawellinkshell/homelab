@@ -1,12 +1,18 @@
-# poczta: archiwum prywatnych skrzynek (HOM-123) i odsiew (HOM-135)
+# poczta: archiwum prywatnych skrzynek (HOM-123), webmail (HOM-136) i odsiew (HOM-135)
 
-mbsync pobiera tylko do odczytu prywatne skrzynki (WP, Gmail, Outlook, Hotmail oraz opcjonalnie Gmail 2 i Gmail 3, HOM-139) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`.
+mbsync pobiera tylko do odczytu prywatne skrzynki (WP, Gmail, Outlook, Hotmail oraz opcjonalnie Gmail 2 i Gmail 3, HOM-139) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`. Webmail (Roundcube nad Dovecotem, tylko do odczytu, wyszukiwanie w treści): http://192.168.51.12:8110 i https://poczta.tail5ef6d5.ts.net.
 
 Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../docs/poczta.md).
 
 | Plik | Rola |
 |---|---|
-| `docker-compose.yml` | kontener `poczta` (obraz lokalny, bez portu) |
+| `docker-compose.yml` | kontenery `poczta` i `poczta-odsiew` (obraz lokalny, bez portu) oraz webmail: `poczta-dovecot`, `poczta-webmail`, `poczta-webmail-www` (port 8110), `poczta-tailscale` |
+| `dovecot.conf` | Dovecot 2.4: jeden użytkownik, konta jako drzewa folderów, Maildir tylko do odczytu, indeksy i wyszukiwanie pełnotekstowe (fts-flatcurve) w `/mnt/crucial/poczta-indeks` |
+| `roundcube.php` | Roundcube: tylko przeglądanie (bez wysyłania i usuwania), wyszukiwanie w treści we wszystkich folderach, bez obrazków z sieci |
+| `roundcube-plugin/wszystkie_foldery/` | wtyczka Roundcube: pokazuje wszystkie foldery, nie tylko subskrybowane |
+| `nginx.conf` | nginx przed Roundcube (php-fpm) |
+| `ts-config/serve.json` | Tailscale Serve: `https://poczta.tail5ef6d5.ts.net` → nginx |
+| `webmail-haslo` | skrypt właściciela: login i hasło do webmaila (skrót ARGON2ID w `webmail/sekrety/webmail.passwd`) |
 | `Dockerfile` | Python 3.13 (Debian trixie) + isync + wtyczka SASL XOAUTH2 |
 | `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
