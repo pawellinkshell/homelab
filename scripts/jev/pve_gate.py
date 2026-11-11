@@ -69,7 +69,7 @@ SECRET_PATHS = [
     (r"/etc/g?shadow", "password hashes"),
     (r"/etc/pve/priv|/etc/pve/?(?=$|[\s'\";|)&>*])|/etc/proxmox-backup", "Proxmox keys (/etc/pve)"),
     (r"(^|[\s/'\"*=:])\.env\b(?!\.example)", ".env file"),
-    (r"/proc/[^/\s]+/environ", "process environment"),
+    (r"/proc/\S*environ", "process environment"),
     (r"\.(git-credentials|netrc|npmrc|pypirc)\b|\.(bash|zsh|python)_history\b", "credential or history file"),
     (r"(?i)\bid_(rsa|ed25519|ecdsa|dsa)\b|\.(pem|key|kdbx|p12|pfx)\b", "key file"),
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
@@ -86,11 +86,23 @@ GUARDED = re.compile(
     r"|/dev/(?!null\b|stdout\b|stderr\b|zero\b|urandom\b|tty\b|fd/|tcp/))")
 
 
+def _normalise(text):
+    """`/etc//shadow` and `/etc/./shadow` name the same file as `/etc/shadow`."""
+    prev = None
+    while prev != text:
+        prev = text
+        text = re.sub(r"/(\./)+", "/", re.sub(r"/{2,}", "/", text))
+    return text
+
+
 def secret_path(text):
     for t in (text, gate._dequote(text)):
+        t = _normalise(t)
         for rx, why in SECRET_RES:
             if rx.search(t):
                 return why
+        if re.search(r"[^\s/.]/+\.\.(/|\s|$)", t):
+            return "a path with `..` (cannot be checked against the secret rules)"
     return None
 
 
@@ -278,6 +290,18 @@ def _curl_rule(w):
     return None
 
 
+def _pbm_read(args):
+    """proxmox-backup-manager read form: words only (plus --output-format), ending in a read verb."""
+    a = list(args)
+    while "--output-format" in a:
+        i = a.index("--output-format")
+        del a[i:i + 2]
+    a = [x for x in a if not x.startswith("--output-format=")]
+    if not a or any(x.startswith("-") for x in a):
+        return False
+    return a[-1] in ("list", "show", "status", "versions") or a[0] == "versions"
+
+
 def head_rule(w, piped, guests, strict=True):
     """Rule for one command given as words (wrappers already stripped). Returns a reason or None.
 
@@ -338,10 +362,7 @@ def head_rule(w, piped, guests, strict=True):
             return "vzdump that removes old backups"
         return None
     if name == "proxmox-backup-manager":
-        pos = _positional(args)
-        if not pos or pos[-1] not in ("list", "show", "status", "versions") and pos[:1] != ["versions"]:
-            return "PBS configuration (proxmox-backup-manager)"
-        return None
+        return None if _pbm_read(args) else "PBS configuration (proxmox-backup-manager)"
     if name == "proxmox-backup-client":
         if any(a in ("prune", "forget", "restore", "garbage-collect", "key", "login", "logout", "change-owner",
                      "mount", "map") for a in args):
@@ -555,6 +576,8 @@ def hard_rule(cmd):
     why = secret_path(cmd)
     if why:
         return f"touches {why}", guests
+    if re.search(r"\$'[^']*\\[^']*'", cmd):
+        return "ANSI-C or locale quoting ($'…') hides the text from the rules", guests
     why = _text_rule(cmd, guests)
     if why:
         return why, guests
@@ -569,7 +592,7 @@ def hard_rule(cmd):
 
 READ_ONLY = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "pwd", "which", "echo", "printf",
              "true", "false", ":", "test", "[", "sort", "uniq", "cut", "tr", "diff", "cmp", "stat", "file",
-             "basename", "dirname", "realpath", "readlink", "du", "df", "column", "nl", "jq", "comm", "id",
+             "basename", "dirname", "realpath", "readlink", "du", "df", "column", "nl", "comm", "id",
              "whoami", "uname", "uptime", "free", "ps", "pgrep", "lsblk", "lscpu", "lsusb", "lspci", "findmnt",
              "sha256sum", "md5sum", "sleep", "seq", "nproc", "pveversion", "ss", "lvs", "vgs", "pvs", "zcat",
              "dpkg-query", "apt-cache", "date", "hostname", "pvesh", "pvesm", "zfs", "zpool", "pvecm",
@@ -625,6 +648,40 @@ def recursive_read(name, args):
 OK_REDIRECT = re.compile(r"^(2>&1|[12]?>/dev/null|&>/dev/null|</dev/null|2>/dev/null)$")
 
 
+# Options a read-listed command may carry. A command not named here gets GENERIC_OPT: flag
+# clusters and long options whose value has no path. Anything else is not "a plain read" and
+# goes to the system-path rule and to Jev.
+GENERIC_OPT = re.compile(r"^(-[A-Za-z0-9][A-Za-z0-9,.:+-]*|--[a-z][a-z0-9-]*(=[\w.,:+%@ -]*)?)$")
+READ_OPTS = {name: re.compile("^(" + rx + ")$") for name, rx in {
+    "sort": r"-[bdfghiMnRrVcCmsuz]+|-k\S*|-t.?|--(reverse|unique|numeric-sort|human-numeric-sort|version-sort"
+            r"|ignore-case|check|key=\S+|field-separator=.)",
+    "file": r"-[bLhisz]+|--brief|--mime|--mime-type",
+    "ss": r"-[tulnpaeoHhOimrs46xwb]+|-f",
+    "systemctl": r"--no-pager|--all|-a|--full|-l|--failed|--no-legend|--plain|-q|--quiet|-n\d*|--lines(=\d+)?"
+                 r"|-t|--type(=[\w,-]+)?|--state(=[\w,-]+)?|-p|-P|--property(=[\w,]+)?|--value|-o"
+                 r"|--output(=[\w-]+)?|--version",
+    "journalctl": r"-[xekrqalb]*[untopSUgt]?\d*|-\d+\w*|--unit(=[\w@.:-]+)?|--lines(=\d+)?|--no-pager|--output(=[\w-]+)?"
+                  r"|--since(=[\w :.+-]+)?|--until(=[\w :.+-]+)?|--boot(=[\w-]+)?|--dmesg|--priority(=[\w.]+)?"
+                  r"|--reverse|--pager-end|--catalog|--quiet|--identifier(=[\w@.:-]+)?|--grep(=.+)?"
+                  r"|--no-hostname|--all|--full|--utc|--list-boots|--disk-usage",
+    "ip": r"-(4|6|br|brief|c|color|o|oneline|j|json|p|pretty|s|stats|statistics|d|details|h|human)",
+    "lvs": r"-[aohv]+|--all|--options(=[\w,+-]+)?|--noheadings|--units(=\w+)?|--nosuffix|--reportformat(=\w+)?",
+    "zpool": r"-[vxLPpHgDs]+|-T|-o",
+    "apt-cache": r"-[aqn]+|--installed|--upgradable|--all-versions|--names-only",
+    "ping": r"-[cWwi][\d.]*|-[46nq]+",
+    "uniq": r"-[cdui]+|--count|--repeated|--unique|--ignore-case",
+    "date": r"[+].*|-u|-I\w*|-R|--iso-8601(=\w+)?|--utc",
+    "hostname": r"-[fsIid]+",
+}.items()}
+for _alias, _name in (("vgs", "lvs"), ("pvs", "lvs"), ("apt", "apt-cache")):
+    READ_OPTS[_alias] = READ_OPTS[_name]
+
+
+def _options_ok(name, args):
+    rx = READ_OPTS.get(name, GENERIC_OPT)
+    return all(rx.match(a) for a in args if a.startswith("-") and a != "--")
+
+
 def _read_words(words, depth=0):
     """True when one command (as words) only reads. Hard rules have already passed."""
     w = [a for a in words if not OK_REDIRECT.match(a)]
@@ -650,19 +707,16 @@ def _read_words(words, depth=0):
         return False
     if name in SHELLS:
         return len(args) == 2 and args[0] in ("-c", "-lc") and depth < MAX_DEPTH and readlisted(args[1], depth + 1)
-    if name == "sort" and any(a.startswith(("-o", "--output")) for a in args):
-        return False
-    if name == "file" and any(a.startswith(("-C", "--compile")) for a in args):
-        return False
-    if name == "ss" and any(a in ("-K", "--kill") for a in args):
+    if name not in ("find", "sed", "docker", "test", "[", "echo", "printf") and not _options_ok(name, args):
         return False
     if name == "sed":  # closed form only: sed -n 'N,Mp' files; anything else goes to Jev
         opts = [a for a in args if a.startswith("-")]
         pos = [a for a in args if not a.startswith("-")]
-        return "-n" in opts and all(o in ("-n", "-E", "-e") for o in opts) and bool(pos) and \
+        return "-n" in opts and all(o in ("-n", "-E") for o in opts) and bool(pos) and \
             bool(re.match(r"^(\d+|\$)(,(\d+|\$))?p$", pos[0]))
     if name == "find":
-        return not any(a in ("-exec", "-execdir", "-ok", "-okdir", "-delete") or a.startswith("-fprint") for a in args)
+        return not any(a in ("-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls") or a.startswith("-fprint")
+                       for a in args)
     if name == "ps" and any("e" in a for a in args if not a.startswith("-")):
         return False  # BSD option `e` prints the environment
     if name not in DEV_READERS and any(DEV_PATH.search(a) for a in args):
@@ -670,6 +724,8 @@ def _read_words(words, depth=0):
     if name in RECURSIVE_READERS and any(
             a.startswith("--") and "recurs" in a or re.match(r"^-[A-Za-z]*[rR]", a) for a in args):
         return False
+    if name == "pvesh" and any("agent" in a for a in args):
+        return False  # guest agent calls (file-read) reach into a VM
     if name == "uniq":
         return len(_positional(args)) <= 1
     if name == "date":
@@ -688,6 +744,9 @@ def _read_words(words, depth=0):
         return bool(pos) and pos[0] in ("a", "addr", "address", "link", "l", "route", "r", "neigh", "n") and \
             (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get"))
     if name == "docker":
+        if any(a in ("-H", "--host", "--context", "-c", "--config") or a.startswith(("--host=", "--context=", "--config="))
+               for a in args):
+            return False  # another docker daemon or config
         pos = _positional(args)
         if pos[:1] == ["compose"]:
             cpos = _positional(args[args.index("compose") + 1:], ("-f", "--file", "-p", "--project-name"))
