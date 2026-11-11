@@ -33,7 +33,7 @@ Firefly III nie ma tokenów tylko do odczytu: każdy token ma pełne prawa użyt
 
 ## Dzienne zadania
 
-Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Log: `docker compose logs cron`.
+Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Gdy Firefly III nie odpowiada, ponawia 3 razy co 10 min. Log: `docker compose logs cron`. Testy: `python3 deploy/firefly/test_cron.py`.
 
 ## Kopia zapasowa
 
