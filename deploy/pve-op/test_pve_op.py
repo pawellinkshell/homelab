@@ -1025,12 +1025,16 @@ class NewOpsMain(MainBase):
                               "description: token abc\ncipassword: x\nsshkeys: ssh-ed25519%20AAA\n"
                               "net0: name=eth0,ip=192.168.51.12/24\nlxc.apparmor.profile: x\n"
                               "hookscript: local:snippets/k.pl\n"
+                              "lxc.environment: DB_PASSWORD=hunter3\n"
+                              "lxc.environment.runtime: X=hunter4\n"
+                              "args: -fw_cfg name=opt/x,string=hunter5\n"
                               "PBS-api-key: y\n")
         rc, out, _ = self.main("diag", "101", "config")
         self.assertEqual(rc, 0)
         self.assertIn("arch: amd64", out)
         self.assertIn("net0:", out)
-        for bad in ("hunter2", "token abc", "cipassword", "sshkeys", "api-key"):
+        for bad in ("hunter2", "hunter3", "hunter4", "hunter5", "token abc", "cipassword",
+                    "sshkeys", "api-key"):
             self.assertNotIn(bad, out)
         self.assertEqual(self.log()[-1]["mode"], "read")
         self.assertNotIn("count_today", self.log()[-1])
@@ -1265,6 +1269,34 @@ class AppDeploy(DeployBase):
         self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- old\n")
         self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)  # new file removed
         self.assertNotIn(["up", "-d"], self.compose())
+
+    def test_failed_push_restores_written_files(self):
+        self.ct[("101", "/opt/homepage/docker-compose.yml")] = (b"old\n", "0644", "1000")
+        self.hp_commit()
+        real = self.fake_run
+
+        def push_fails_on_second(argv, *a, **kw):
+            if argv[:2] == ["pct", "push"] and argv[4] == "/opt/homepage/config/services.yaml":
+                return mock.Mock(returncode=1, stdout="", stderr="")
+            return real(argv, *a, **kw)
+        with mock.patch.object(po, "run", side_effect=push_fails_on_second):
+            rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("restored", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/docker-compose.yml")][0], b"old\n")
+        self.assertNotIn(("101", "/opt/homepage/config/services.yaml"), self.ct)
+        self.assertEqual(self.compose(), [])
+
+    def test_can_i_fetch_error_and_busy_lock(self):
+        self.hp_commit()
+        with mock.patch.object(po, "fetch_main",
+                               side_effect=po.subprocess.TimeoutExpired(["git"], 1)):
+            self.assertEqual(self.main("can-i", "app-deploy", "homepage")[0], 124)
+        with open(po.LOCK_FILE, "w") as other:
+            fcntl.flock(other, fcntl.LOCK_EX)
+            rc, out = self.main("can-i", "app-deploy", "homepage")
+        self.assertEqual(rc, 1)
+        self.assertIn("another pve-op", out)
 
     def test_unknown_restart_service_restores(self):
         self.services = ["homepage"]

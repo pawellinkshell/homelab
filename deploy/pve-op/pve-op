@@ -100,8 +100,10 @@ TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot
 
 # --- diag (tier 0) --------------------------------------------------------------------------
 DIAG_WHAT = ("config", "disk", "storage", "snapshots", "docker", "sums")
-# config lines never shown: free text, and keys that may hold secrets (cloud-init, raw lxc)
-CONFIG_HIDE = re.compile(r"(?i)(#|description:|[^:]*(pass|secret|token|key|cookie|cred)[^:]*:)")
+# config lines never shown: free text, keys that may hold secrets (cloud-init), environment
+# of raw LXC keys and extra VM arguments
+CONFIG_HIDE = re.compile(r"(?i)(#|description:|args:|lxc\.environment[^:]*:|"
+                         r"[^:]*(pass|secret|token|key|cookie|cred)[^:]*:)")
 
 # --- apps in CT 101 (Docker Compose stacks under /opt, HOM-130) -----------------------------
 APP_CT = "101"                           # the only CT with Docker stacks (code, not policy)
@@ -910,18 +912,25 @@ def app_deploy(p, pol, now, entry, mode):
         if old is not None:
             save_backup(comp, stamp, ct, f["dest"], old, old_mode)
     backup = entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
-    for f, new, *_ in changes:
-        ensure_app_dirs(root, f["dest"])
-        write_file(ct, f["dest"], new, f["mode"], APP_UID)
-    prune_backups(comp)
 
-    def restore(why):
-        for f, new, old, old_mode in changes:
-            if old is None:
-                run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60)
-            else:
-                write_file(ct, f["dest"], old, old_mode, APP_UID)
+    def restore(why, upto=len(changes)):
+        try:
+            for f, new, old, old_mode in changes[:upto]:
+                if old is None:
+                    run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60)
+                else:
+                    write_file(ct, f["dest"], old, old_mode, APP_UID)
+        except (DeployError, OSError, subprocess.TimeoutExpired) as e:
+            return finish(entry, 1, f"{why}; restore failed ({e}); previous files in {backup}")
         return finish(entry, 1, f"{why}; previous files restored, nothing restarted")
+
+    for i, (f, new, *_) in enumerate(changes):
+        try:
+            ensure_app_dirs(root, f["dest"])
+            write_file(ct, f["dest"], new, f["mode"], APP_UID)
+        except (DeployError, OSError, subprocess.TimeoutExpired) as e:
+            return restore(f"writing {f['dest']} failed ({e})", i + 1)
+    prune_backups(comp)
 
     r = run(app_compose(root, "config", "-q"), 120, capture=True)
     if r.returncode != 0:
@@ -1178,13 +1187,19 @@ def can_i(toks, pol, now, entry):
         raise Usage("can-i <op> <args...>")
     try:
         p = plan(toks, pol, now)
-        if p.get("component"):
-            commit = fetch_main()
-            validate_manifest(load_manifest(commit, p["component"]), p["component"], pol,
-                              now if p["op"] == "deploy" else None)
-        elif p.get("stack"):
-            commit = fetch_main()
-            validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
+        if p.get("component") or p.get("stack"):
+            with open(LOCK_FILE, "w") as lock:  # the mirror fetch: same lock as a real call
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    return finish(entry, 1, "another pve-op operation is running; try again",
+                                  summary=False)
+                commit = fetch_main()
+                if p.get("component"):
+                    validate_manifest(load_manifest(commit, p["component"]), p["component"],
+                                      pol, now if p["op"] == "deploy" else None)
+                else:
+                    validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
     except Deny as e:
@@ -1192,6 +1207,10 @@ def can_i(toks, pol, now, entry):
         return finish(entry, 3, f"denied: {e}", decision="checked", summary=False, quiet=True)
     except DeployError as e:
         return finish(entry, 1, str(e), summary=False)
+    except subprocess.TimeoutExpired:
+        return finish(entry, 124, "timeout while fetching origin/main", summary=False)
+    except OSError as e:
+        return finish(entry, 1, f"{type(e).__name__}: {e}", summary=False)
     lane = LANES[p["op"]]
     why = {0: "read", 1: "change from the closed list", 2: "repo deploy, approved by the merge"}
     print(f"lane {lane} ({why[lane]}): allowed now")
