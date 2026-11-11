@@ -3,7 +3,7 @@
 #   pct enter 101      (on pve), then:   /usr/local/sbin/poczta-konfiguruj
 # Installed root-owned as /usr/local/sbin/poczta-konfiguruj: /opt/poczta is writable by uid 1000
 # (the agent), so a script there could be swapped before root runs it.
-# Asks for logins, the WP password, the Gmail app password and the Microsoft client ID,
+# Asks for logins, the WP password, the Gmail app passwords (extra Gmail accounts only when set) and the Microsoft client ID,
 # writes them to /opt/poczta/.env and /opt/poczta/sekrety/ (600, uid 1000), recreates the
 # container and optionally runs the Microsoft device-code login. Passwords are read with
 # `read -rs`: never echoed, never in shell history. Enter on an empty prompt keeps the old value.
@@ -46,6 +46,8 @@ if [[ ! -f "$ENV" ]]; then
 # Archiwum poczty (HOM-123), utworzone przez poczta-konfiguruj. Bez haseł: te są w sekrety/.
 POCZTA_WP_LOGIN=
 POCZTA_GMAIL_LOGIN=
+POCZTA_GMAIL2_LOGIN=
+POCZTA_GMAIL3_LOGIN=
 POCZTA_OUTLOOK_LOGIN=
 POCZTA_HOTMAIL_LOGIN=
 POCZTA_MS_CLIENT_ID=
@@ -92,12 +94,16 @@ echo
 echo "-- Adresy e-mail --"
 ask_login POCZTA_WP_LOGIN      "Adres WP (np. jan@wp.pl)"
 ask_login POCZTA_GMAIL_LOGIN   "Adres Gmail"
+ask_login POCZTA_GMAIL2_LOGIN  "Adres Gmail 2 (puste = nieużywane)"
+ask_login POCZTA_GMAIL3_LOGIN  "Adres Gmail 3 (puste = nieużywane)"
 ask_login POCZTA_OUTLOOK_LOGIN "Adres Outlook"
 ask_login POCZTA_HOTMAIL_LOGIN "Adres Hotmail"
 echo
 echo "-- Hasła (nie widać ich przy wpisywaniu) --"
 ask_secret wp.haslo    "Hasło do poczty WP" 0
 ask_secret gmail.haslo "Hasło aplikacji Gmail (16 znaków)" 1
+[[ -n "$(get POCZTA_GMAIL2_LOGIN)" ]] && ask_secret gmail2.haslo "Hasło aplikacji Gmail 2 (16 znaków)" 1
+[[ -n "$(get POCZTA_GMAIL3_LOGIN)" ]] && ask_secret gmail3.haslo "Hasło aplikacji Gmail 3 (16 znaków)" 1
 echo
 echo "-- Microsoft (Outlook, Hotmail) --"
 ask_login POCZTA_MS_CLIENT_ID "Identyfikator aplikacji (klienta) z Entra"
@@ -127,7 +133,7 @@ echo "Restart, żeby konta spróbowały od razu…"
 docker restart poczta >/dev/null && sleep 30
 echo
 echo "== Stan (pełny także na kafelku Homepage „Poczta (archiwum)”) =="
-for k in wp gmail outlook hotmail; do
+for k in wp gmail gmail2 gmail3 outlook hotmail; do
   f="$DIR/stan/$k.json"
   [[ -L "$f" ]] && f=/dev/null
   w=$(sed -n 's/.*"wynik": "\([^"]*\)".*/\1/p' "$f" 2>/dev/null | head -1 || true)
@@ -136,6 +142,7 @@ for k in wp gmail outlook hotmail; do
     ok) echo "  $k: ✅ OK" ;;
     w-toku) echo "  $k: 🔄 pobiera (pierwsza synchronizacja może trwać godziny)" ;;
     brak-sekretu) echo "  $k: ⚪ brak hasła lub logowania" ;;
+    nieuzywane) echo "  $k: — nieużywane (brak adresu)" ;;
     blad) echo "  $k: ❌ $b" ;;
     *) echo "  $k: ? (sprawdź kafelek za kilka minut)" ;;
   esac

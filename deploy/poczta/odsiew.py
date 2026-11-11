@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[1:1] = [HERE, os.path.join(HERE, "..", "..", "scripts", "jev")]
 import jev  # noqa: E402
 
-ACCOUNTS = ("wp", "gmail", "outlook", "hotmail")
+ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
 STAN = os.environ.get("POCZTA_STAN", "/stan")
 WEBHOOK_PLIK = os.environ.get("ODSIEW_HA_WEBHOOK_PLIK", "/sekrety/ha.webhook")

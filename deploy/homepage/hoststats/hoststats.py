@@ -769,7 +769,7 @@ UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTA
 # Pole „odsiew”: stan odsiewu poczty (HOM-135), osobno od stanu kont.
 
 MAIL_DIR = os.environ.get("HOSTSTATS_POCZTA", "/poczta-stan")
-MAIL_ACCOUNTS = ("wp", "gmail", "outlook", "hotmail")
+MAIL_ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 MAIL_ALIVE = 10 * 60      # s — starsze bicie serca: kontener nie działa
 MAIL_STALE = 2 * 3600     # s — tyle bez udanej synchronizacji (poza pierwszą, długą) to ostrzeżenie
 
@@ -791,6 +791,8 @@ def mail_line(s, now):
     last_ok = s.get("ostatni_sukces")
     ok_txt = f"ostatnio OK {when(last_ok)}" if last_ok else "jeszcze bez udanej synchronizacji"
     wynik = s.get("wynik")
+    if wynik == "nieuzywane":  # extra account without an address (HOM-139)
+        return "— nieużywane (brak adresu)", 0
     if wynik == "brak-sekretu":
         return "⚪ czeka na hasło lub logowanie (docs/poczta.md)", 1
     if wynik == "blad":

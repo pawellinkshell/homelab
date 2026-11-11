@@ -48,8 +48,8 @@ class Konfiguruj(unittest.TestCase):
             return f.read()
 
     def test_first_run_and_rerun(self):
-        out = self.run_script(["a@wp.pl", "b@gmail.com", "", "", "moje hasło", "abcd efgh ijkl mnop", "",
-                               "", ""])
+        out = self.run_script(["a@wp.pl", "b@gmail.com", "", "", "", "", "moje hasło", "abcd efgh ijkl mnop",
+                               "", "", ""])
         env = self.env_file()
         self.assertEqual(env["POCZTA_WP_LOGIN"], "a@wp.pl")
         self.assertEqual(env["POCZTA_GMAIL_LOGIN"], "b@gmail.com")
@@ -70,14 +70,22 @@ class Konfiguruj(unittest.TestCase):
             f.write('{\n "wynik": "blad",\n "blad": "Error: authentication failed"\n}')
         with open(os.path.join(self.dir, "stan", "gmail.json"), "w") as f:
             f.write('{\n "wynik": "w-toku"\n}')
-        out = self.run_script([""] * 9)
+        out = self.run_script([""] * 11)
         self.assertEqual(self.env_file()["POCZTA_WP_LOGIN"], "a@wp.pl")
         self.assertEqual(self.secret("wp.haslo"), "moje hasło")
         self.assertIn("wp: ❌ Error: authentication failed", out)
         self.assertIn("gmail: 🔄", out)
 
+    def test_extra_gmail_password_asked_only_with_address(self):
+        out = self.run_script(["", "", "e@gmail.com", "", "", "", "", "", "qrst uvwx yzab cdef", "", "", ""])
+        self.assertEqual(self.env_file()["POCZTA_GMAIL2_LOGIN"], "e@gmail.com")
+        self.assertEqual(self.env_file()["POCZTA_GMAIL3_LOGIN"], "")
+        self.assertEqual(self.secret("gmail2.haslo"), "qrstuvwxyzabcdef")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "sekrety", "gmail3.haslo")))
+        self.assertIn("gmail3: ?", out)
+
     def test_microsoft_login_offered_with_client_id(self):
-        self.run_script(["", "", "c@outlook.com", "d@hotmail.com", "", "", "cid-1", "t", "n"])
+        self.run_script(["", "", "", "", "c@outlook.com", "d@hotmail.com", "", "", "cid-1", "t", "n"])
         self.assertEqual(self.env_file()["POCZTA_MS_CLIENT_ID"], "cid-1")
         with open(self.calls) as f:
             calls = f.read().splitlines()
@@ -90,7 +98,7 @@ class Konfiguruj(unittest.TestCase):
             f.write("nietykalny")
         os.makedirs(os.path.join(self.dir, "sekrety"))
         os.symlink(target, os.path.join(self.dir, "sekrety", "wp.haslo"))
-        self.run_script(["", "", "", "", "nowe", "", "", "", ""])
+        self.run_script(["", "", "", "", "", "", "nowe", "", "", "", ""])
         with open(target) as f:
             self.assertEqual(f.read(), "nietykalny")
         self.assertFalse(os.path.islink(os.path.join(self.dir, "sekrety", "wp.haslo")))

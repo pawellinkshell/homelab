@@ -65,6 +65,64 @@ Expunge None
 CopyArrivalDate yes
 SyncState *
 
+# --- Gmail 2 (HOM-139): same as Gmail; skipped while POCZTA_GMAIL2_LOGIN is empty ---
+IMAPAccount gmail2
+Host imap.gmail.com
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_GMAIL2_LOGIN"
+PassCmd "cat /sekrety/gmail2.haslo"
+AuthMechs LOGIN
+Timeout 120
+
+IMAPStore gmail2-zdalna
+Account gmail2
+
+MaildirStore gmail2-lokalna
+Path /poczta/gmail2/
+Inbox /poczta/gmail2/INBOX
+SubFolders Verbatim
+
+Channel gmail2
+Far :gmail2-zdalna:
+Near :gmail2-lokalna:
+Patterns "[Gmail]/All Mail" "[Gmail]/Wszystkie"
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+
+# --- Gmail 3 (HOM-139): same as Gmail; skipped while POCZTA_GMAIL3_LOGIN is empty ---
+IMAPAccount gmail3
+Host imap.gmail.com
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_GMAIL3_LOGIN"
+PassCmd "cat /sekrety/gmail3.haslo"
+AuthMechs LOGIN
+Timeout 120
+
+IMAPStore gmail3-zdalna
+Account gmail3
+
+MaildirStore gmail3-lokalna
+Path /poczta/gmail3/
+Inbox /poczta/gmail3/INBOX
+SubFolders Verbatim
+
+Channel gmail3
+Far :gmail3-zdalna:
+Near :gmail3-lokalna:
+Patterns "[Gmail]/All Mail" "[Gmail]/Wszystkie"
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+
 # --- Outlook (Microsoft personal account, OAuth2 / XOAUTH2) ---
 # poczta.py token prints a fresh access token from the refresh token in /sekrety.
 IMAPAccount outlook
