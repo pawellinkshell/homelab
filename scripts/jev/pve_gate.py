@@ -75,6 +75,9 @@ SECRET_PATHS = [
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
     (r"(^|/)sek(rety)?(/|\b)|/opt/vaultwarden/data", "application secrets"),
     (r"/root(/|\b)", "root's home"),
+    (r"(^|[^\w.])\.(config|docker|gnupg|aws|kube|local/share/keyrings)(/|\b)", "user config or credential directory"),
+    (r"/g?shadow(-|\.bak)?(?=$|[\s'\";|)&])", "password hashes (copy)"),
+    (r"/etc/(letsencrypt|ssl/private|wireguard)|auth\.conf|keytab\b", "keys or stored logins"),
     (r"pve-cluster|config\.db\b", "pmxcfs database behind /etc/pve"),
     (r"/var/lib/tailscale|tailscaled\.state", "Tailscale node key"),
     (r">>?\s*/dev/(sd|nvme|vd|mapper|pve/|zvol|dm-)", "write to a block device"),
@@ -140,6 +143,7 @@ ALWAYS = {
     **{c: "kernel" for c in ("modprobe", "rmmod", "insmod")},
     **{c: "packages" for c in ("apt-key", "add-apt-repository", "do-release-upgrade", "pveupgrade")},
     "eval": "eval", "source": "runs a script file", ".": "runs a script file",
+    "trap": "runs a command later (trap)", "function": "shell function definition",
     "printenv": "prints the environment (secrets)", "chattr": "file attributes", "setcap": "capabilities",
     "service": "service control", "nsenter": "enters a namespace (use `pct exec`)", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
 }
@@ -473,7 +477,21 @@ def head_rule(w, piped, guests, strict=True):
     return None
 
 
+DANGEROUS_VARS = re.compile(r"^(LD_\w+|PATH|BASH_ENV|ENV|IFS|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|PYTHON\w+|PERL5?\w+"
+                            r"|RUBY\w+|NODE_OPTIONS|GIT_SSH\w*|GIT_EXEC_PATH|EDITOR|VISUAL|PAGER|SYSTEMD_\w+)=")
+AWK_RUNS = re.compile(r"system\s*\(|\|\s*\"|\"\s*\||\|\s*getline|print(f)?\b[^|;}]*>")
+XARGS_VALUE_OPTS = ("-I", "-n", "-P", "-L", "-d", "-a", "-E", "-s", "--max-args", "--max-procs", "--delimiter",
+                    "--arg-file", "--replace", "--max-lines", "--max-chars")
+
+
 def _segment_rule(words, piped, guests, depth):
+    bad = next((a for a in words if DANGEROUS_VARS.match(a)), None)
+    if bad:
+        return f"sets a loader, search-path or hook variable ({bad.split('=')[0]})"
+    if any(re.match(r"^\w+\(\)$", a) for a in words[:2]) or (len(words) > 1 and words[1] == "()"):
+        return "shell function definition"
+    if "env" in words and any(a == "-S" or a.startswith(("-S", "--split-string")) for a in words):
+        return "env -S builds a command from a string"
     w, note = strip_wrappers(words)
     if note == "sudo-shell":
         return "interactive root shell (sudo -i / -s)"
@@ -488,6 +506,17 @@ def _segment_rule(words, piped, guests, depth):
     w = [w[0]] + _drop_redirects(w[1:])
     if name in SHELLS:
         return _first(_text_rule(a, guests, depth + 1) for a in _positional(w[1:]))
+    if name in ("awk", "gawk", "mawk", "nawk") and any(AWK_RUNS.search(a) for a in w[1:]):
+        return "awk program that runs commands or writes files"
+    if name == "xargs":
+        rest = w[1:]
+        while rest and rest[0].startswith("-"):
+            o = rest.pop(0)
+            if o in XARGS_VALUE_OPTS and rest:
+                rest.pop(0)
+        sub, _ = strip_wrappers(rest)
+        if not sub or os.path.basename(sub[0]) in SHELLS | INTERPRETERS | RUNNERS | {"env", "eval"}:
+            return "xargs builds the command from its input"
     if name not in RUNNERS:
         return None
     if name == "find" and not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in w):
@@ -668,7 +697,7 @@ def recursive_read(name, args):
     """Reason when a content reader walks a directory tree outside /var/log and /tmp."""
     if name not in RECURSIVE_READERS:
         return None
-    rec = name in ("rgrep", "rg", "ag") or any(
+    rec = name in ("rgrep", "rg", "ag") or "recurse" in args or any(
         a in ("--recursive", "--dereference-recursive") or a.startswith("--directories=recurse")
         or re.match(r"^-[A-Za-z]*[rR]", a) for a in args if a.startswith("-"))
     if not rec:
@@ -704,6 +733,7 @@ READ_OPTS = {name: re.compile("^(" + rx + ")$") for name, rx in {
     "apt-cache": r"-[aqn]+|--installed|--upgradable|--all-versions|--names-only",
     "ping": r"-[cWwi][\d.]*|-[46nq]+",
     "uniq": r"-[cdui]+|--count|--repeated|--unique|--ignore-case",
+    "diff": r"-[uqswbBiy]+|-U\d*|--brief|--unified(=\d+)?|--color(=\w+)?|--side-by-side|--ignore-all-space",
     "date": r"[+].*|-u|-I\w*|-R|--iso-8601(=\w+)?|--utc",
     "hostname": r"-[fsIid]+",
 }.items()}
@@ -755,8 +785,8 @@ def _read_words(words, depth=0):
         return False  # BSD option `e` prints the environment
     if name not in DEV_READERS and any(DEV_PATH.search(a) for a in args):
         return False  # reading a device (disk content) is not a plain read
-    if name in RECURSIVE_READERS and any(
-            a.startswith("--") and "recurs" in a or re.match(r"^-[A-Za-z]*[rR]", a) for a in args):
+    if name in RECURSIVE_READERS and ("recurse" in args or any(
+            a.startswith("--") and "recurs" in a or re.match(r"^-[A-Za-z]*[rR]", a) for a in args)):
         return False
     if name == "pvesh" and any("agent" in a for a in args):
         return False  # guest agent calls (file-read) reach into a VM
@@ -772,7 +802,11 @@ def _read_words(words, depth=0):
         return any(a.startswith("-c") for a in args)
     if name == "systemctl":
         pos = _positional(args, SYSTEMCTL_VALUE_OPTS)
-        return (pos[0] if pos else "list-units") in SYSTEMCTL_READ
+        sub = pos[0] if pos else "list-units"
+        if sub == "cat" or (sub == "show" and (not any(a in ("-p", "-P", "--property") or a.startswith("--property=")
+                                                       for a in args) or any("nviron" in a for a in args))):
+            return False  # unit text and the full property list include Environment= values
+        return sub in SYSTEMCTL_READ
     if name == "ip":
         pos = _positional(args)
         return bool(pos) and _ip_read(args)

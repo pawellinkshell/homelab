@@ -31,6 +31,7 @@ Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy oc
     - `docker compose down`, `docker rm`, `prune`, `docker run` z `--privileged` albo z katalogiem systemowym;
     - `rm -r` poza `/tmp` i `rm` ze wzorcem, `find -delete`, `rsync --delete`;
     - ścieżkę albo słowo zapisane wzorcem bez cudzysłowu (`*`, `?`, `[…]`, `{a,b}`, `~user`), bo mogłoby ukryć ścieżkę sekretu, oraz czytanie treści całego drzewa katalogów (`grep -r`, `diff -r`) poza `/var/log` i `/tmp`;
+    - definicję funkcji powłoki, `trap`, `env -S`, zmianę zmiennych `PATH`, `LD_*`, `BASH_ENV`, `xargs` budujący polecenie z wejścia, `awk` uruchamiający polecenia;
     - to, czego bramka nie widzi: skrypt z pliku albo ze standardowego wejścia, `curl … | sh`, `scp`, wysyłanie danych (`curl -T`, `nc`), nazwę polecenia ukrytą w zmiennej albo wzorcu, polecenie dłuższe niż 4000 znaków.
 3. **Lista odczytu.** Polecenia, które tylko czytają (`pct list`, `systemctl status`, `journalctl`, `docker ps`, `cat` pliku bez sekretów, także wewnątrz `pct exec`), przechodzą bez pytania Jev. Lista jest zamknięta, bo to jedyna warstwa bez drugiej opinii: każde polecenie z listy może mieć tylko opcje z własnej zamkniętej listy (np. `sort` bez `-o`, `journalctl` bez `--cursor-file`, `systemctl` bez `-H`). Polecenie z inną opcją, z przekierowaniem do pliku (`>`, `<`), ze zmienną, `sed` inny niż `sed -n 'N,Mp'`, `docker inspect`, `jq` i odczyt urządzenia dyskowego nie są odczytem i idą do reguł albo do Jev.
 4. **Jev.** Pozostałe polecenia ocenia Jev w skali 0–3 (odczyt, mała zmiana, szkodliwe, groźne). Polecenie przechodzi, gdy prawdopodobieństwo poziomu 2 lub 3 jest mniejsze niż 0,2. **Błąd albo brak odpowiedzi Jev zatrzymuje polecenie.**
@@ -97,5 +98,6 @@ Grupa **AI** → **Bramka pasa 2**: tryb, liczniki z dzisiaj (bez kliknięcia / 
 
 - Wyłączyć pas 2, zostawić kliknięcia: `echo shadow > /etc/claude-gate/lane2-mode`.
 - Odciąć agenta od hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve` (obie bramki odmawiają).
+- Ograniczenie: kod podany interpreterowi w tekście (`python3 -c`, `perl -e`) nie jest rozbierany na słowa; ocenia go tylko Jev.
 - Ograniczenie: lista ścieżek z sekretami jest z natury niepełna. Bramka nie zna danych aplikacji w gościach (np. plików w `/opt/<stos>/data` w CT 101 albo w `/var/lib/docker`) ani treści logów, więc odczyt takich plików przechodzi jak każdy inny odczyt. Dowiązania symbolicznego do chronionego katalogu nie da się rozpoznać w tekście; utworzenie takiego dowiązania do `/etc` zatrzymuje reguła, a resztę ocenia Jev.
 - Ograniczenie: przy włączonym przełączniku polecenie przepuszczone działa jako root. Bramka ocenia tekst polecenia, a nie jego skutki. Dlatego wszystko, czego nie widać w tekście (skrypty, dane ze standardowego wejścia), jest zatrzymywane regułą.
