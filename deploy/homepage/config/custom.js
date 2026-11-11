@@ -1,5 +1,53 @@
+// Liczniki przy pozycjach menu (HOM-138): ile spraw czeka na stronie Infrastruktura, Kopie, Aktualizacje.
+// Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
+(function () {
+  const SUMMARY = "http://192.168.51.12:8080/api/summary";
+  let menu = {};
+
+  function paint() {
+    document.querySelectorAll('#myTab button[role="tab"]').forEach((btn) => {
+      const info = menu[btn.id.replace(/-tab$/, "")];
+      let badge = btn.querySelector(".hl-badge");
+      if (!info || !info.n) { if (badge) badge.remove(); return; }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "hl-badge";
+        btn.appendChild(badge);
+      }
+      const text = String(info.n);
+      if (badge.textContent !== text) badge.textContent = text;
+      if (badge.dataset.level !== String(info.poziom)) badge.dataset.level = String(info.poziom);
+      const title = info.poziom === 2 ? "awaria" : info.poziom === 1 ? "do sprawdzenia" : "czeka";
+      if (badge.title !== title) badge.title = title;
+    });
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(SUMMARY, { cache: "no-store" });
+      menu = (await r.json()).menu || {};
+    } catch (e) {
+      menu = {};
+    }
+    paint();
+  }
+
+  function init() {
+    refresh();
+    setInterval(refresh, 60000);
+    // React przerysowuje menu przy zmianie strony — licznik wraca, gdy zniknie.
+    new MutationObserver(() => {
+      const tabs = document.querySelectorAll('#myTab button[role="tab"]');
+      if ([...tabs].some((b) => (menu[b.id.replace(/-tab$/, "")] || {}).n && !b.querySelector(".hl-badge"))) paint();
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
 // Przełączniki dostępu agenta Claude do hostów (HOM-40).
-// Dokleja do kafelka „Claude” (grupa AI) przełączniki, które wywołują claude-gate na pve.
+// Dokleja do kafelka „Claude” (zakładka i grupa AI) przełączniki, które wywołują claude-gate na pve.
 // Hasło właściciela trzymane jest tylko w sessionStorage tej karty przeglądarki.
 (function () {
   const GATE = "http://192.168.51.10:8765";
@@ -110,7 +158,9 @@
     const save = () => { if (input.value) { setPw(input.value); input.value = ""; showPw(panel, false); msg(panel, "Hasło zapamiętane w tej karcie — kliknij przełącznik.", false); } };
     panel.querySelector(".cg-pw button").addEventListener("click", save);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
-    tile.appendChild(panel);
+    // Panel trafia do karty kafelka: przy równych wysokościach kafelków (useEqualHeights)
+    // element doklejony za kartą wystawałby na kafelek poniżej.
+    (tile.querySelector(".service-card") || tile).appendChild(panel);
     return panel;
   }
 
@@ -129,7 +179,9 @@
       row.querySelector(".cg-until").textContent = info && info.enabled ? "do " + hhmm(info.until) : "";
       row.querySelector(".cg-dur").style.display = info && info.enabled ? "none" : "";
     });
-    if (!state) msg(panel, "claude-gate nie odpowiada (pve wyłączony?).", true);
+    // Kafelek bywa narysowany, zanim claude-gate odpowie — komunikat znika, gdy stan dotrze.
+    if (!state) { msg(panel, "claude-gate nie odpowiada (pve wyłączony?).", true); panel.dataset.nostate = "1"; }
+    else if (panel.dataset.nostate) { msg(panel, "", false); delete panel.dataset.nostate; }
   }
 
   function init() {

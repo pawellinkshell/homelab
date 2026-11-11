@@ -17,8 +17,9 @@ services:
 
   # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox
   # i sekcji „Aktualizacje”. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
-  # Port opublikowany na 192.168.51.12 tylko dla raportów update-report z pve i ASUS-a
-  # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta).
+  # Port opublikowany na 192.168.51.12 dla raportów update-report z pve i ASUS-a
+  # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta)
+  # oraz dla liczników w menu panelu (przeglądarka czyta GET /api/summary, HOM-138).
   hoststats:
     image: python:3.13.18-alpine3.24@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
     container_name: hoststats

@@ -36,9 +36,9 @@ def czytaj(path):
         return f.read()
 
 
-def odp(kat, akcja=0.1, osz=0.05):
+def odp(kat, akcja=0.1, osz=0.05, automat=0.05):
     return {"answers": {"kategoria": {"choice": kat}, "akcja": {"noul": akcja},
-                        "oszustwo": {"noul": osz}}}
+                        "oszustwo": {"noul": osz}, "automat": {"noul": automat}}}
 
 
 class Base(unittest.TestCase):
@@ -129,6 +129,20 @@ class Decision(Base):
         self.assertEqual(self.d(odp("wazne"), odp("szum")), "niepewne")
         self.assertEqual(self.d(odp("wazne", 0.9, 0.9), odp("szum", 0.9, 0.8)), "podejrzane")
         self.assertEqual(self.d(odp("cokolwiek"), odp("cokolwiek")), "niepewne")
+
+    def test_account_alerts_and_codes(self):
+        self.assertEqual(self.d(odp("wazne", 0.9, 0.1, 0.97), odp("wazne", 0.9, 0.1, 0.95)), "alert")
+        self.assertEqual(self.d(odp("wazne", 0.1, 0.1, 0.9), odp("szum", 0.1, 0.1, 0.9)), "alert")
+        # below the threshold (cancelled subscription, failed CI run) the mail keeps its label
+        self.assertEqual(self.d(odp("wazne", 0.1, 0.1, 0.74), odp("wazne", 0.1, 0.1, 0.73)), "wazne")
+        # a scam dressed up as a security alert stays suspicious
+        self.assertEqual(self.d(odp("wazne", 0.9, 0.9, 0.98), odp("wazne", 0.9, 0.8, 0.98)),
+                         "podejrzane")
+        # the owner's "wazne" list wins over the alert shortcut
+        self.assertEqual(self.d(odp("wazne", 0.1, 0.1, 0.98), odp("wazne", 0.1, 0.1, 0.98), "wazne"),
+                         "wazne")
+        r = self.o.decyzja(odp("szum", automat=0.9)["answers"], odp("szum", automat=0.8)["answers"])
+        self.assertEqual((r["etykieta"], r["automat"]), ("alert", 0.85))
 
     def test_owner_rule_is_a_floor_not_a_bypass(self):
         self.assertEqual(self.d(odp("szum"), odp("informacja"), "wazne"), "wazne")
@@ -239,6 +253,38 @@ class Pass(Base):
         o.przebieg(self.db, NOW + 86400, decide)  # next day: the rest gets labelled
         self.assertEqual(set(self.etykiety().values()), {"szum"})
 
+    def test_bad_key_or_no_network_uses_no_attempts_and_no_daily_limit(self):
+        self.mail(temat="A")
+        for err in ("HTTP 401: Missing Authentication header", "HTTP 403: x", "network: timed out"):
+            boom = mock.Mock(side_effect=self.o.jev.JevError(err))
+            for i in range(self.o.MAX_PROB + 2):
+                out = self.o.przebieg(self.db, NOW + i, boom)
+            self.assertEqual(out["jev_dzis"], 0)
+            self.assertEqual(self.db.execute("SELECT proby FROM maile").fetchone()[0], 0)
+        out = self.o.przebieg(self.db, NOW + 60, lambda q, s, retries=1: odp("wazne"))
+        self.assertEqual((self.etykiety(), out["jev_dzis"]), ({"A": "wazne"}, 1))
+
+    def test_old_database_gets_the_new_column(self):
+        self.db.execute("ALTER TABLE maile DROP COLUMN automat")
+        self.db.commit()
+        self.db.close()
+        self.db = self.o.baza()
+        self.mail(temat="A")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("wazne", automat=0.9))
+        self.assertEqual(self.db.execute("SELECT etykieta, automat FROM maile").fetchone()[:],
+                         ("alert", 0.9))
+
+    def test_relabel_command_queues_recent_jev_mail(self):
+        self.mail(temat="Alert", od="Google <no-reply@accounts.google.com>")
+        self.mail(temat="Reklama", od="news@sklep.pl")
+        self.o.zapisz_json(os.path.join(self.o.STAN, "reguly.json"), {"szum": ["sklep.pl"]})
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("wazne", 0.9))
+        self.assertEqual(self.etykiety(), {"Alert": "do-zrobienia", "Reklama": "szum"})
+        self.assertEqual(self.o.ponow(self.db, 24, NOW + 60), 1)   # the listed noise stays
+        self.assertEqual(self.o.ponow(self.db, 1, NOW + 7200), 0)  # older than the window
+        self.o.przebieg(self.db, NOW + 120, lambda q, s, retries=1: odp("wazne", 0.9, 0.1, 0.97))
+        self.assertEqual(self.etykiety(), {"Alert": "alert", "Reklama": "szum"})
+
     def test_no_key_does_nothing(self):
         os.remove(os.path.join(self.tmp, "klucz"))
         self.mail()
@@ -275,6 +321,38 @@ class Report(Base):
         self.assertIn("Podejrzane (1):\n• Nadawca Dopłać: Dopłać", r["message"])
         self.assertTrue(r["message"].endswith("Informacje: 1 · szum: 1"))
         self.assertNotIn("Promo", r["message"])
+
+    def test_report_lists_only_what_needs_attention(self):
+        for i in range(4):
+            self.mail(temat="Alert bezpieczeństwa", od="Google <no-reply@accounts.google.com>")
+        self.mail(temat="Kod 123456", od="OpenRouter <a@openrouter.ai>")
+        for i in range(3):
+            self.mail(temat="Wezwanie do zapłaty", od="Tauron <ebok@tauron.pl>")
+        self.mail(temat="Dziwne", od="Ktoś <x@y.pl>")
+        by = {"Alert bezpieczeństwa": odp("wazne", 0.9, 0.1, 0.98), "Kod 123456": odp("wazne", 0.9, 0.1, 0.99),
+              "Wezwanie do zapłaty": odp("wazne", 0.9), "Dziwne": odp("wazne")}
+
+        def decide(q, s, retries=1):
+            if s["subject"] == "Dziwne" and list(q["kategoria"]["criteria"])[0] == "szum":
+                return odp("szum")
+            return by[s["subject"]]
+        self.o.przebieg(self.db, NOW, decide)
+        r = self.o.raport(self.db, NOW + 1)
+        self.assertEqual(r["title"], "Poczta: 3 do zrobienia (tryb próbny)")
+        self.assertEqual(r["message"], "Do zrobienia (3):\n• Tauron: Wezwanie do zapłaty ×3\n"
+                                       "Niepewne (1): Ktoś\nAlerty kont (5): Google ×4, OpenRouter")
+
+    def test_long_report_is_cut_at_a_line_boundary(self):
+        for i in range(30):
+            self.mail(temat=f"Sprawa numer {i} " + "x" * 70, od=f"Nadawca {i} <a{i}@b.pl>")
+            self.mail(temat=f"Ważna rzecz {i} " + "y" * 70, od=f"Osoba {i} <c{i}@d.pl>")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1:
+                        odp("wazne", 0.9 if s["subject"].startswith("Sprawa") else 0.1))
+        with mock.patch.object(self.o, "MAX_RAPORT", 900):
+            r = self.o.raport(self.db, NOW + 1)
+        self.assertLessEqual(len(r["message"]), 900)
+        self.assertTrue(r["message"].endswith("… (skrócono)"))
+        self.assertTrue(all(l.startswith(("•", "Do zrobienia", "Ważne", "…")) for l in r["message"].splitlines()))
 
     def test_empty_report(self):
         r = self.o.raport(self.db, NOW)

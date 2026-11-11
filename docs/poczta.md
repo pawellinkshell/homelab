@@ -1,8 +1,8 @@
 # Poczta: archiwum prywatnych skrzynek
 
-Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z czterech prywatnych skrzynek (WP, Gmail, Outlook, Hotmail) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
+Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z prywatnych skrzynek (WP, Gmail, Outlook, Hotmail oraz opcjonalnie dwóch kolejnych kont Gmail, [HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
 
-Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Przed nami: webmail i wyszukiwanie ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)), streszczenia pisane przez Claude'a.
+Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Etap 2 ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)): [webmail z wyszukiwaniem w treści](#webmail-i-wyszukiwanie), całe archiwum w jednym miejscu. Przed nami: streszczenia pisane przez Claude'a.
 
 | Pole | Wartość |
 |---|---|
@@ -10,10 +10,11 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
 | Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
-| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
+| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
-| WWW | brak; kafelek Homepage „Poczta (archiwum)” w sekcji Aplikacje |
+| WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
+| Webmail | [Roundcube](https://roundcube.net) 1.7 (php-fpm + nginx) nad [Dovecotem](https://www.dovecot.org) 2.4 (IMAP tylko w sieci Dockera); indeksy i wyszukiwanie pełnotekstowe w `/mnt/crucial/poczta-indeks` |
 | Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-monthly=12` |
 
 ## Jak działa
@@ -28,13 +29,25 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Konto | Foldery |
 |---|---|
 | WP, Outlook, Hotmail | wszystkie (z Koszem i Spamem) |
-| Gmail | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
+| Gmail, Gmail 2, Gmail 3 | tylko „Wszystkie” (`[Gmail]/All Mail` albo `[Gmail]/Wszystkie`, zależnie od języka Gmaila). Są tam wszystkie wiadomości poza Spamem i Koszem, każda raz. Etykiety Gmaila to w IMAP osobne foldery z tymi samymi wiadomościami, więc ich nie pobieramy. Przy innym języku Gmaila folder nie zostanie znaleziony i kafelek pokaże ✅ z 0 wiadomości: wtedy dopisz jego nazwę w `Patterns` |
 
 ### Tylko odczyt
 
 Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove None`, `Expunge None`. mbsync pobiera tylko nowe wiadomości i ich flagi z serwera do archiwum. Niczego nie wysyła na serwer: nie zmienia flag (np. „przeczytana”), nie tworzy ani nie usuwa folderów, nie kasuje wiadomości. Wiadomość usunięta u dostawcy zostaje w archiwum. Test [`test_poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_poczta.py) pilnuje tych ustawień.
 
 Treść wiadomości to dane z zewnątrz. W etapie 3 krok AI dostanie je bez narzędzi.
+
+## Webmail i wyszukiwanie
+
+Całe archiwum wszystkich kont w przeglądarce: [http://192.168.51.12:8110](http://192.168.51.12:8110) w domu, [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net) poza domem (z włączonym Tailscale). iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu `192.168.51.12`.
+
+- **Foldery:** każde konto to osobne drzewo: `WP/…`, `Gmail/[Gmail]/Wszystkie` (oraz `Gmail2/…`, `Gmail3/…`), `Outlook/…`, `Hotmail/…`. Folder `INBOX` na samej górze jest zawsze pusty: wymaga go IMAP, a poczta leży w folderach kont. Nowe foldery z kont pojawiają się same (wtyczka `wszystkie_foldery`).
+- **Wyszukiwanie:** domyślnie w temacie, nadawcy, adresatach i treści, we wszystkich folderach wszystkich kont (Roundcube: „Zakres: wszystkie foldery”). Wielkość liter i polskie znaki nie mają znaczenia: „zolw” znajdzie „żółw”. Działa też fragment słowa: „pralk” znajdzie „pralka” i „pralki”. Indeks pełnotekstowy (Dovecot [fts-flatcurve](https://doc.dovecot.org/main/core/plugins/fts_flatcurve.html)) buduje się sam przy pierwszym otwarciu folderu i przy wyszukiwaniu; pierwsze wyszukiwanie w dużym folderze może trwać dłużej.
+- **Tylko do odczytu:** Dovecot widzi Maildir zamontowany tylko do odczytu, więc nie zmienia ani jednego pliku archiwum ani plików stanu mbsync (`.mbsyncstate`, `.uidvalidity`). Roundcube nie wysyła poczty i nie ma w nim pisania, odpowiadania, przenoszenia ani usuwania. Oznaczenie „przeczytana” nie zapisuje się; flagi pochodzą z kont (mbsync `PullFlags`).
+- **Bezpieczeństwo:** własne logowanie (jeden login, hasło ustawia właściciel skryptem, skrót ARGON2ID), limit 3 nieudanych logowań na minutę, sesja wygasa po 60 min bezczynności. Obrazki z internetu w treści się nie ładują (śledzące piksele). IMAP Dovecota nie ma portu na zewnątrz: działa tylko w wewnętrznej sieci Dockera `webmail`, do której kontenery mbsync i odsiewu nie należą.
+- **Etykiety odsiewu (etap 3)** nie są widoczne w webmailu. Słowa kluczowe IMAP zapisują się w nazwach plików Maildir, a archiwum jest tylko do odczytu. Etykiety są w `stan/odsiew.db` i w raporcie dziennym.
+
+Test przed wdrożeniem (CT 101, sztuczny Maildir, 2026-11-11): prawdziwy `mbsync` z tymi samymi ustawieniami kanału pobierał nowe wiadomości i flagi do Maildir, który w tym czasie czytał Dovecot. Synchronizacja kończyła się bez błędów, bez duplikatów, a Dovecot od razu widział nową pocztę i nowe flagi. Po próbach `STORE`, `EXPUNGE`, `APPEND` i `CREATE` przez IMAP suma kontrolna drzewa Maildir była taka sama jak przed nimi.
 
 ## Odsiew i raport dzienny
 
@@ -47,8 +60,10 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
 | `informacja` | automatyczne potwierdzenie: zamówienie, płatność, przesyłka, wyciąg |
 | `szum` | newsletter, reklama, powiadomienia serwisów |
 | `podejrzane` | wygląda na phishing lub oszustwo |
-| `niepewne` | Jev dał dwie różne kategorie; trafia do raportu, żeby nic nie zginęło |
-| `bez-oceny` | Jev nie odpowiedział albo skończył się limit dzienny; ponowienie w następnych przebiegach (do 5 prób) |
+| `niepewne` | Jev dał dwie różne kategorie; w raporcie jeden wiersz z nadawcami, żeby nic nie zginęło |
+| `alert` | automatyczne powiadomienie o koncie lub bezpieczeństwie albo kod jednorazowy: alert logowania, kod weryfikacyjny, potwierdzenie adresu, zmiana hasła, podłączona aplikacja. W raporcie tylko liczby według nadawcy ([HOM-144](https://linear.app/pawel-linkshell-homelab/issue/HOM-144)) |
+| `wlasna` | wiadomość z Twojego własnego adresu (np. wysłane w Gmailu); poza raportem |
+| `bez-oceny` | Jev nie odpowiedział albo skończył się limit dzienny; ponowienie w następnych przebiegach (do 5 prób; błąd klucza i brak sieci nie zużywają prób ani limitu) |
 
 ### Warstwy
 
@@ -59,7 +74,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     ```
 
     Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
-2. **Jev** ([opis i pomiary](jev.md)) odpowiada na trzy pytania o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo. Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+2. **Jev** ([opis i pomiary](jev.md)) odpowiada na cztery pytania o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod. Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
 
 Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich własnych adresów (Gmail trzyma wysłane we „Wszystkich”) nie trafiają do raportu, ale Jev sprawdza je pod kątem oszustwa, bo nadawcę da się podrobić. Wiadomość, której nie da się odczytać, dostaje `bez-oceny` i nie blokuje następnych. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
 
@@ -71,13 +86,15 @@ Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech s
 
 ### Raport
 
-Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: lista `do zrobienia`, `ważne`, `podejrzane` i `niepewne` (nadawca i temat), liczby pozostałych. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
 
 Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
 
+Po zmianie pytań lub progów: `docker exec poczta-odsiew python /app/odsiew.py ponow 24` oddaje do ponownej oceny wiadomości ocenione przez Jev w ostatnich 24 godzinach (najwyżej 336). Nowe etykiety pojawią się po następnym przebiegu i trafią do najbliższego raportu.
+
 ### Tryb próbny
 
-Progi (działanie i oszustwo od 0,7) są wstępne. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
+Progi (działanie i oszustwo od 0,7, alert konta od 0,85) są wstępne. Próg alertu pochodzi z pomiaru na 49 wiadomościach z pierwszego raportu: alerty i kody dostały 0,94–0,99, faktury, zwroty i wiadomości od ludzi 0,06–0,45. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
 
 1. `docker exec poczta-odsiew python /app/odsiew.py probka 100` zapisuje `/opt/poczta/stan/probka.csv` (losowe 100 wiadomości z 14 dni).
 2. Otwórz plik w arkuszu. W kolumnie `poprawna` zostaw puste pole, gdy etykieta jest dobra, wpisz właściwą etykietę, gdy jest zła, albo `?`, gdy nie wiesz.
@@ -94,13 +111,45 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
+Katalog `/opt/poczta` i skrypt konfiguracji zakłada root: `/opt` w CT 101 należy do roota. Skrypt uruchamia właściciel jako root, więc leży w katalogu roota (`/usr/local/sbin/poczta-konfiguruj`), a nie w `/opt/poczta`, gdzie agent (uid 1000) mógłby go podmienić. Agent robi to z hosta `pve` (przełącznik `claude-gate`):
+
+```bash
+pct exec 101 -- install -d -o 1000 -g 1000 -m 755 /opt/poczta
+pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user 0 --group 0
+```
+
+Bez przełącznika robi to właściciel tymi samymi poleceniami.
+
 Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); plik musi istnieć przed `docker compose up -d`, inaczej Docker utworzy w jego miejscu katalog). Po zmianie `jev.py` w repo skopiuj go ponownie i zrób `docker restart poczta-odsiew`.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
+Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Katalogi utwórz jako `claude` (uid 1000) przed pierwszym `up` i przed `app-deploy`, które samo robi `docker compose up -d`: inaczej Docker założy `/mnt/crucial/poczta-indeks` jako root i Dovecot nie zapisze indeksów.
+
+```bash
+mkdir -p /mnt/crucial/poczta-indeks /opt/poczta/webmail/sekrety && chmod 700 /opt/poczta/webmail/sekrety
+cd /opt/poczta && docker compose pull dovecot webmail webmail-www webmail-tailscale && docker compose up -d
+```
+
+Bez pliku z hasłem (krok właściciela 8) Dovecot odrzuca każde logowanie; strona logowania działa. Po pierwszej prawdziwej synchronizacji sprawdź w webmailu folder z polską nazwą (np. `WP/Wysłane`). Jeśli nazwa wygląda jak `Wys&AUI-ane`, mbsync zapisuje nazwy folderów w kodowaniu IMAP (modified UTF-7): wtedy ustaw `mailbox_list_utf8 = no` w `dovecot.conf` i zrób `docker restart poczta-dovecot`.
+
 Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To normalne do czasu kroków właściciela.
 
 ## Kroki właściciela
+
+### Najprościej: skrypt `poczta-konfiguruj`
+
+Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail i identyfikator aplikacji Microsoft (punkty 2–4 poniżej, tylko część „w przeglądarce”). Potem:
+
+1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
+2. Wpisz `pct enter 101`, a potem `/usr/local/sbin/poczta-konfiguruj`.
+3. Skrypt pyta po kolei: adresy kont (Gmail 2 i Gmail 3 są opcjonalne, Enter = nieużywane), hasło WP, hasła aplikacji Gmail (o Gmail 2 i 3 tylko wtedy, gdy mają adres), identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
+4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
+5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
+
+Skrypt należy do roota; po starcie przechodzi na konto `claude` (uid 1000), więc nie działa na plikach z uprawnieniami roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+
+### Ręcznie
 
 Polecenia wpisujesz w konsoli CT 101 jako root (`pct enter 101` na `pve` albo konsola CT 101 w panelu PVE). Hasło wpisujesz po `read -rs`: nie widać go na ekranie ani w historii poleceń. Nie wklejaj haseł do czatu.
 
@@ -111,7 +160,7 @@ cp /opt/poczta/.env.example /opt/poczta/.env && chmod 600 /opt/poczta/.env && ch
 nano /opt/poczta/.env
 ```
 
-Wpisz adresy e-mail czterech kont (`POCZTA_WP_LOGIN` itd.). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
+Wpisz adresy e-mail kont (`POCZTA_WP_LOGIN` itd.; `POCZTA_GMAIL2_LOGIN` i `POCZTA_GMAIL3_LOGIN` puste = nieużywane). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
 
 ```bash
 cd /opt/poczta && docker compose up -d --force-recreate
@@ -119,7 +168,7 @@ cd /opt/poczta && docker compose up -d --force-recreate
 
 ### 2. WP
 
-1. Zaloguj się do poczty WP w przeglądarce. W ustawieniach (sekcja o programach pocztowych / POP3 i IMAP) włącz dostęp przez program pocztowy (IMAP).
+1. W przeglądarce: zaloguj się do poczty WP, wejdź w Opcje → zakładka „IMAP/POP” i włącz dostęp przez IMAP.
 2. W CT 101:
 
 ```bash
@@ -140,18 +189,22 @@ chmod 600 /opt/poczta/sekrety/gmail.haslo && chown 1000:1000 /opt/poczta/sekrety
 
 Hasło aplikacji działa tylko do poczty i można je w każdej chwili odwołać na tej samej stronie.
 
+**Dodatkowe konta Gmail** ([HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)): archiwum obsługuje jeszcze dwa konta, `gmail2` i `gmail3`, ustawione tak samo jak Gmail. Na każdym koncie utwórz osobne hasło aplikacji (punkty 1–2), potem uruchom `/usr/local/sbin/poczta-konfiguruj` i podaj adres oraz hasło. Konto bez adresu ma na kafelku „— nieużywane” i nie zmienia stanu na żółty. Poczta trafia do `/mnt/crucial/poczta/gmail2` i `gmail3`.
+
 ### 4. Outlook i Hotmail (OAuth2)
 
 Microsoft nie wpuszcza już do IMAP kont osobistych na hasło. Potrzebna jest własna rejestracja aplikacji (raz, wspólna dla obu kont) i jednorazowa zgoda na każdym koncie.
 
 **Rejestracja aplikacji** (bez sekretu klienta: to aplikacja publiczna):
 
-1. Otwórz <https://entra.microsoft.com> i zaloguj się kontem Microsoft. Gdy portal poprosi o utworzenie katalogu lub darmowego konta Azure, zgódź się (bez płatnych usług).
+1. Otwórz <https://portal.azure.com> i zaloguj się kontem Microsoft (portal wymaga weryfikacji dwuetapowej, np. Microsoft Authenticator). Pierwsze wejście tworzy własny katalog „Default Directory”: widać go pod adresem w prawym górnym rogu. Subskrypcja ani karta nie są potrzebne, więc nie uruchamiaj wersji próbnej Azure.
+    - Nie zaczynaj od <https://entra.microsoft.com>: dla konta osobistego bez katalogu pokazuje w pętli okno „Wymagana interakcja” (`AADSTS16000`), a lista rejestracji ostrzega „poza katalogiem” i blokuje nową rejestrację (sprawdzone 2026-11-11).
+    - Rejestracje aplikacji: <https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade>.
 2. Aplikacje → Rejestracje aplikacji → Nowa rejestracja:
     - Nazwa: `homelab-poczta`.
-    - Obsługiwane typy kont: „Konta w dowolnym katalogu organizacyjnym i osobiste konta Microsoft”.
+    - Obsługiwane typy kont: „Dowolne dzierżawy usługi Tożsamość Entra i osobiste konta Microsoft” (wcześniej: „Konta w dowolnym katalogu organizacyjnym i osobiste konta Microsoft”).
     - Identyfikator URI przekierowania: zostaw pusty.
-3. W nowej aplikacji: Uwierzytelnianie → „Zezwalaj na przepływy klientów publicznych” → Tak → Zapisz.
+3. W nowej aplikacji: Zarządzaj → Authentication (Preview) → zakładka Settings → „Allow public client flows” → Enabled → Save. Gdy przełącznika nie ma: Manifest → `"allowPublicClient": true` → Zapisz.
 4. Skopiuj „Identyfikator aplikacji (klienta)” do `POCZTA_MS_CLIENT_ID` w `/opt/poczta/.env`. To nie jest sekret. Potem w CT 101: `cd /opt/poczta && docker compose up -d --force-recreate`.
 
 Gdy portal nie pozwala utworzyć rejestracji, napisz o tym w [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123): agent przygotuje inne wyjście.
@@ -162,7 +215,7 @@ Gdy portal nie pozwala utworzyć rejestracji, napisz o tym w [HOM-123](https://l
 cd /opt/poczta && docker compose run --rm poczta login outlook
 ```
 
-Polecenie pokaże adres (`https://microsoft.com/devicelogin`) i kod. Otwórz adres na telefonie albo komputerze, wpisz kod, zaloguj się na konto **Outlook** i zgódź się na dostęp do poczty. Polecenie samo zapisze token do `/opt/poczta/sekrety/outlook.oauth.json` i się zakończy. Potem to samo dla Hotmaila (`login hotmail`); zaloguj się w oknie prywatnym, żeby nie trafić na konto Outlook.
+Polecenie pokaże adres (`https://microsoft.com/devicelogin`) i kod. Otwórz adres na telefonie albo komputerze, wpisz kod, zaloguj się na konto **Outlook** i zgódź się na dostęp do poczty. Na ekranie zgody sprawdź adres u góry: gdy przeglądarka jest zalogowana na inne konto Microsoft, zgoda trafi do niego. W adresach Hotmail i Outlook kropka ma znaczenie (inaczej niż w Gmailu), więc `POCZTA_HOTMAIL_LOGIN` musi być dokładnie taki jak login konta. Polecenie samo zapisze token do `/opt/poczta/sekrety/outlook.oauth.json` i się zakończy. Potem to samo dla Hotmaila (`login hotmail`); zaloguj się w oknie prywatnym, żeby nie trafić na konto Outlook.
 
 Token odświeża się sam przy każdej synchronizacji. Gdy kafelek pokaże `invalid_grant` (np. po zmianie hasła konta albo odwołaniu zgody), powtórz `login` dla tego konta.
 
@@ -214,6 +267,22 @@ chmod 600 /opt/poczta/sekrety/ha.webhook && chown 1000:1000 /opt/poczta/sekrety/
 
 Webhook przyjmuje tylko żądania z sieci lokalnej i potrafi tylko wysłać powiadomienie; usługa nie dostaje tokenu do Home Assistanta.
 
+### 8. Hasło do webmaila
+
+```bash
+/opt/poczta/webmail-haslo
+```
+
+Skrypt pyta dwa razy o hasło (co najmniej 12 znaków, najlepiej z menedżera haseł) i zapisuje tylko jego skrót. Login: `poczta` (inny: `/opt/poczta/webmail-haslo <login>`). To samo polecenie zmienia hasło; restart nie jest potrzebny. Potem zaloguj się na [http://192.168.51.12:8110](http://192.168.51.12:8110).
+
+### 9. Webmail poza domem (Tailscale)
+
+```bash
+docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' | tail -1
+```
+
+Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla niego wygasanie klucza (Machines → `poczta` → Disable key expiry). Potem działa [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net).
+
 ## Kafelek
 
 Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak przebiegu od 30 min). Wiersze kont:
@@ -234,9 +303,11 @@ Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
 2. Konto w `ACCOUNTS` w [`poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
 3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/config/services.yaml).
-4. Ten dokument; potem hasło lub `login` według kroków właściciela.
+4. Blok `namespace` w [`dovecot.conf`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
+5. Ten dokument; potem hasło lub `login` według kroków właściciela.
 
 ## Backup i aktualizacje
 
-- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env`, pliki stanu i baza etykiet odsiewu (`stan/odsiew.db`) w `/opt/poczta` są w nocnym `vzdump` CT 101.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm; odsiew używa tego samego obrazu i biblioteki standardowej Pythona. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`. System CT 101: `unattended-upgrades`.
+- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env`, pliki stanu i baza etykiet odsiewu (`stan/odsiew.db`) w `/opt/poczta` są w nocnym `vzdump` CT 101. Tam też webmail: skrót hasła (`webmail/sekrety`), baza Roundcube z ustawieniami (`webmail/db`), pliki Roundcube (`webmail/www`) i stan węzła Tailscale (`webmail/ts-state`).
+- Indeksy Dovecota (`/mnt/crucial/poczta-indeks`) celowo nie są w backupie: to pochodna archiwum, a po utracie Dovecot buduje je od nowa przy otwieraniu folderów i wyszukiwaniu. Numery UID się wtedy zmienią, co najwyżej trzeba przeładować stronę webmaila.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm; odsiew używa tego samego obrazu i biblioteki standardowej Pythona. Webmail: obrazy `dovecot/dovecot`, `roundcube/roundcubemail` (`-fpm-alpine`), `nginx` (`-alpine`) i `tailscale/tailscale` są przypięte do wersji i skrótu; aktualizuje je Renovate, WUD też je obserwuje. Nowa wersja Roundcube sama aktualizuje pliki w `webmail/www` i bazę przy starcie kontenera. Wtyczka `wszystkie_foldery` jest w repo. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose pull && docker compose build --pull && docker compose up -d` (`pull` dla obrazów webmaila, `build` dla obrazu lokalnego). System CT 101: `unattended-upgrades`.

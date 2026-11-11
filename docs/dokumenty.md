@@ -49,7 +49,7 @@ Wyciągi, PIT-y i inne PDF-y z hasłem Paperless odblokowuje sam ([HOM-110](http
 
 **Dodanie hasła do listy** (raz na każde hasło, np. PESEL do PIT-ów), także z iPhone'a:
 
-1. Kliknij kafelek **Hasła do PDF-ów** w Homepage (Aplikacje). Otworzy się lista workflow w Paperlessie. Poza domem: `https://docs.tail5ef6d5.ts.net/workflows`.
+1. Kliknij kafelek **Hasła do PDF-ów** w Homepage (Start → Dokumenty i hasła). Otworzy się lista workflow w Paperlessie. Poza domem: `https://docs.tail5ef6d5.ts.net/workflows`.
 2. Wybierz **PDF: zdejmij hasło** → zakładka **Akcje** → pole **Hasła**.
 3. Wpisz hasło w nowej linii (każde hasło w osobnej linii) i kliknij **Zapisz**.
 

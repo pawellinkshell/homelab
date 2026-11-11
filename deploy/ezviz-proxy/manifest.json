@@ -1,0 +1,8 @@
+{
+  "description": "EZVIZ doorbell proxy stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, data/. Dockerfile, entrypoint.sh and requirements.txt are baked into the local image (app-deploy does not rebuild images).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "go2rtc.yaml", "mode": "0644", "restart": ["go2rtc"]}
+  ]
+}

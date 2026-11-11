@@ -5,25 +5,100 @@ headerStyle: clean
 hideVersion: true
 language: pl
 
+# Panel jak aplikacja (HOM-137): zakładki to strony, custom.css robi z nich menu boczne
+# (komputer) albo dolny pasek (telefon). Adres strony: /#start, /#infrastruktura, /#kopie,
+# /#aktualizacje, /#ai, /#linki.
+fullWidth: true
+useEqualHeights: true
+statusStyle: dot
+
+# Szybkie wyszukiwanie: zacznij pisać w dowolnym miejscu — szuka kafelków ze wszystkich zakładek,
+# także po opisie.
+quicklaunch:
+  searchDescriptions: true
+  hideInternetSearch: true
+  showSearchSuggestions: false
+  hideVisitURL: true
+  mobileButtonPosition: bottom-right
+
+# Kolejność wpisów = kolejność zakładek w menu i grup na stronie.
+# Nowa grupa z services.yaml musi tu dostać `tab`, inaczej pokaże się na każdej zakładce.
 layout:
-  Proxmox:
-    style: row
-    columns: 3
-  Aplikacje:
-    style: row
-    columns: 4
-  Sieć:
-    style: row
-    columns: 3
-  Kopie zapasowe:
-    style: row
-    columns: 3
-  Aktualizacje:
-    style: row
-    columns: 4
-  AI:
+  # --- Start: stan w jednym kafelku, pod nim aplikacje na co dzień ---
+  Stan:
+    tab: Start
+    icon: mdi-heart-pulse
     style: row
     columns: 1
-  Usługi zewnętrzne:
+  Zdjęcia i filmy:
+    tab: Start
+    icon: mdi-image-multiple
+  Muzyka:
+    tab: Start
+    icon: mdi-music
+  Dom i finanse:
+    tab: Start
+    icon: mdi-home-automation
+  Dokumenty i hasła:
+    tab: Start
+    icon: mdi-file-document-multiple
+
+  # --- Infrastruktura: hosty i sieć ---
+  Proxmox:
+    tab: Infrastruktura
+    icon: mdi-server
     style: row
-    columns: 4
+    columns: 2
+  Sieć:
+    tab: Infrastruktura
+    icon: mdi-lan
+    style: row
+    columns: 2
+  Historia — temperatura i bateria:
+    tab: Infrastruktura
+    icon: mdi-chart-timeline-variant
+    style: row
+    columns: 2
+    initiallyCollapsed: true
+
+  # --- Kopie ---
+  Kopie zapasowe:
+    tab: Kopie
+    icon: mdi-backup-restore
+    style: row
+    columns: 3
+
+  # --- Aktualizacje: podgrupy jedna pod drugą ---
+  Aktualizacje:
+    tab: Aktualizacje
+    icon: mdi-update
+    style: row
+    columns: 1
+    Hosty:
+      style: row
+      columns: 2
+    Systemy kontenerów (LXC):
+      style: row
+      columns: 4
+    Aplikacje i obrazy Docker:
+      style: row
+      columns: 4
+
+  # --- AI: agenci i ich uprawnienia ---
+  AI:
+    tab: AI
+    icon: mdi-robot-outline
+    style: row
+    columns: 2
+
+  # --- Linki: usługi zewnętrzne i dokumentacja (bookmarks.yaml) ---
+  Usługi zewnętrzne:
+    tab: Linki
+    icon: mdi-open-in-new
+    style: row
+    columns: 3
+  Dokumentacja:
+    tab: Linki
+    icon: mdi-book-open-variant
+    style: row
+    columns: 3

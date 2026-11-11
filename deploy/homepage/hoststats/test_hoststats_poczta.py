@@ -50,6 +50,15 @@ class MailTile(unittest.TestCase):
         self.assertTrue(out["hotmail"].startswith("⚠️ synchronizacja trwa"))
         self.assertEqual(out["stan"], "❌ 1 konto z błędem")
 
+    def test_unused_extra_account_is_neutral(self):
+        self.put("zyje.json", {"ts": self.now})
+        for k in self.h.MAIL_ACCOUNTS:
+            self.put(f"{k}.json", {"wynik": "ok", "wiadomosci": 1, "ostatni_sukces": self.now - 60})
+        self.put("gmail3.json", {"wynik": "nieuzywane"})
+        out = self.h.mail_render(self.now)
+        self.assertTrue(out["gmail3"].startswith("— nieużywane"))
+        self.assertTrue(out["stan"].startswith("✅"))
+
     def test_stale_success_warns(self):
         self.put("zyje.json", {"ts": self.now})
         for k in self.h.MAIL_ACCOUNTS:
@@ -69,6 +78,7 @@ class MailTile(unittest.TestCase):
         self.assertEqual(t(None, now), "⚪ nie wdrożony (docs/poczta.md)")
         base = {"ts": now - 60, "co_ile": 600, "limit": 400, "blad": None,
                 "dzis": {"do-zrobienia": 2, "szum": 40, "wlasna": 3}}
+        self.assertIn("5 alerty kont", t({**base, "dzis": {"alert": 5}}, now))
         self.assertEqual(t(base, now), "🧪 tryb próbny · dziś: 2 do zrobienia, 40 szum")
         self.assertEqual(t({**base, "blad": "brak-klucza"}, now), "⚪ czeka na klucz Jev (docs/poczta.md)")
         self.assertTrue(t({**base, "blad": "limit-dzienny"}, now).startswith("⚠️ limit dzienny Jev (400)"))

@@ -1,82 +1,30 @@
-- Proxmox:
-    - Lenovo PVE:
-        icon: proxmox.png
-        href: https://pve.home:8006
-        description: Główny host usług · węzeł pve · 192.168.51.10
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/lenovo
-          refreshInterval: 60000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: procesor
-              label: Procesor (CPU)
-            - field: pamiec
-              label: Pamięć RAM
-            - field: goscie
-              label: Maszyny wirtualne i kontenery
-            - field: temperatura
-              label: Temperatura procesora (teraz)
-            - field: temp_24h
-              label: Temperatura — ostatnie 24 h
-            - field: temp_7d
-              label: Temperatura — ostatnie 7 dni
-            - field: bateria
-              label: Bateria (teraz)
-            - field: czas_na_baterii
-              label: Czas pracy na baterii (szacunek)
-            - field: bateria_24h
-              label: Bateria — ostatnie 24 h
-            - field: bateria_7d
-              label: Bateria — ostatnie 7 dni
-            - field: dysk_systemowy
-              label: Dysk systemowy — SSD hosta (/)
-            - field: dysk_danych
-              label: Dysk Crucial X9 Pro (USB) — zdjęcia Immicha
-            - field: lacze
-              label: Łącze sieciowe hosta (prędkość karty · ruch teraz)
-    - ASUS PVE:
-        icon: proxmox.png
-        href: https://192.168.51.14:8006
-        description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/asus
-          refreshInterval: 60000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: procesor
-              label: Procesor (CPU)
-            - field: pamiec
-              label: Pamięć RAM
-            - field: goscie
-              label: Maszyny wirtualne i kontenery
-            - field: temperatura
-              label: Temperatura procesora (teraz)
-            - field: temp_24h
-              label: Temperatura — ostatnie 24 h
-            - field: temp_7d
-              label: Temperatura — ostatnie 7 dni
-            - field: bateria
-              label: Bateria (teraz)
-            - field: czas_na_baterii
-              label: Czas pracy na baterii (szacunek)
-            - field: bateria_24h
-              label: Bateria — ostatnie 24 h
-            - field: bateria_7d
-              label: Bateria — ostatnie 7 dni
-            - field: dysk_systemowy
-              label: Dysk systemowy — SSD hosta (/)
-            - field: dysk_danych
-              label: Dysk WD 12 TB (USB) — kopie zapasowe PBS (wd12)
-            - field: lacze
-              label: Łącze sieciowe hosta (prędkość karty · ruch teraz)
+# Układ: grupy są przypisane do zakładek (stron) w settings.yaml → layout.
+# Start: aplikacje · Infrastruktura: hosty i sieć · Kopie · Aktualizacje · AI · Linki.
 
-- Aplikacje:
+- Stan:
+    - Stan homelabu:
+        icon: mdi-heart-pulse
+        description: Co wymaga uwagi · szczegóły na stronach Infrastruktura, Kopie i Aktualizacje
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/summary
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Ogółem
+            - field: hosty
+              label: Hosty
+            - field: siec
+              label: Sieć
+            - field: kopia
+              label: Kopia nocna
+            - field: aktualizacje
+              label: Aktualizacje
+            - field: poczta
+              label: Poczta
+
+- Zdjęcia i filmy:
     - Immich:
         icon: immich.png
         href: http://192.168.51.12:2283
@@ -87,28 +35,18 @@
         href: http://192.168.51.12:8001
         description: Narzędzia dodatkowe do Immicha
         siteMonitor: http://192.168.51.12:8001
+    - Jellyfin:
+        icon: jellyfin.png
+        href: http://192.168.51.12:8096
+        description: Filmy · poza domem https://movies.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8096
     - FileBrowser Quantum:
         icon: filebrowser.png
         href: http://192.168.51.12:8090
         description: Wgrywanie filmów i muzyki · /mnt/crucial/media
         siteMonitor: http://192.168.51.12:8090
-    - Home Assistant:
-        icon: home-assistant.png
-        href: http://192.168.51.11
-        description: VM 100 · 192.168.51.11
-        siteMonitor: http://192.168.51.11
-        proxmoxNode: pve
-        proxmoxVMID: 100
-        proxmoxType: qemu
-    - Wizjer EZVIZ:
-        icon: mdi-doorbell-video
-        href: http://192.168.51.12:1984/stream.html?src=drzwi_web
-        target: _blank
-        description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
-    - Vaultwarden:
-        icon: vaultwarden.png
-        href: https://vault.tail5ef6d5.ts.net
-        description: CT 101 · tylko przez Tailscale
+
+- Muzyka:
     - Navidrome:
         icon: navidrome.png
         href: http://192.168.51.12:4533
@@ -122,47 +60,21 @@
         icon: mdi-waveform
         href: http://192.168.51.12:4533
         description: Analiza dźwięku dla beets (bez własnej strony) · link otwiera Navidrome z playlistami „Nastrój” i „Tempo”
-    - Jellyfin:
-        icon: jellyfin.png
-        href: http://192.168.51.12:8096
-        description: Filmy · poza domem https://movies.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8096
-    - Paperless-ngx:
-        icon: paperless-ngx.png
-        href: http://192.168.51.12:8000
-        description: Dokumenty · poza domem https://docs.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8000
-        widget:
-          type: paperlessngx
-          url: http://192.168.51.12:8000
-          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
-    - Hasła do PDF-ów:
-        icon: mdi-lock-open-variant
-        href: http://192.168.51.12:8000/workflows
-        description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
-    - Poczta (archiwum):
-        icon: mdi-email-sync
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+
+- Dom i finanse:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: http://192.168.51.11
+        description: VM 100 · 192.168.51.11
+        siteMonitor: http://192.168.51.11
+        proxmoxNode: pve
+        proxmoxVMID: 100
+        proxmoxType: qemu
+    - Wizjer EZVIZ:
+        icon: mdi-doorbell-video
+        href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
-        description: WP, Gmail, Outlook, Hotmail → Maildir na Crucial · tylko odczyt · odsiew Jev i raport na iPhone'a
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/poczta
-          refreshInterval: 60000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wp
-              label: WP
-            - field: gmail
-              label: Gmail
-            - field: outlook
-              label: Outlook
-            - field: hotmail
-              label: Hotmail
-            - field: odsiew
-              label: Odsiew
+        description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
     - Firefly III:
         icon: firefly-iii.png
         href: http://192.168.51.12:8100
@@ -177,6 +89,115 @@
         href: http://192.168.51.12:8101
         description: Data Importer · wyciągi CSV i banki przez Enable Banking
         siteMonitor: http://192.168.51.12:8101/health
+
+- Dokumenty i hasła:
+    - Paperless-ngx:
+        icon: paperless-ngx.png
+        href: http://192.168.51.12:8000
+        description: Dokumenty · poza domem https://docs.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8000
+        widget:
+          type: paperlessngx
+          url: http://192.168.51.12:8000
+          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
+    - Hasła do PDF-ów:
+        icon: mdi-lock-open-variant
+        href: http://192.168.51.12:8000/workflows
+        description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.tail5ef6d5.ts.net
+        description: CT 101 · tylko przez Tailscale
+    - Poczta (webmail):
+        icon: roundcube.png
+        href: http://192.168.51.12:8110
+        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · poza domem https://poczta.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8110
+    - Poczta (archiwum):
+        icon: mdi-email-sync
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+        target: _blank
+        description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/poczta
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wp
+              label: WP
+            - field: gmail
+              label: Gmail
+            - field: gmail2
+              label: Gmail 2
+            - field: gmail3
+              label: Gmail 3
+            - field: outlook
+              label: Outlook
+            - field: hotmail
+              label: Hotmail
+            - field: odsiew
+              label: Odsiew
+
+- Proxmox:
+    - Lenovo PVE:
+        icon: proxmox.png
+        href: https://pve.home:8006
+        description: Główny host usług · węzeł pve · 192.168.51.10
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/lenovo
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: procesor
+              label: Procesor
+            - field: pamiec
+              label: Pamięć RAM
+            - field: goscie
+              label: Maszyny i kontenery
+            - field: temperatura
+              label: Temperatura procesora
+            - field: bateria
+              label: Bateria
+            - field: dysk_systemowy
+              label: Dysk systemowy (SSD hosta)
+            - field: dysk_danych
+              label: Dysk Crucial X9 Pro (USB) — dane
+            - field: lacze
+              label: Sieć (karta · ruch teraz)
+    - ASUS PVE:
+        icon: proxmox.png
+        href: https://192.168.51.14:8006
+        description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/asus
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: procesor
+              label: Procesor
+            - field: pamiec
+              label: Pamięć RAM
+            - field: goscie
+              label: Maszyny i kontenery
+            - field: temperatura
+              label: Temperatura procesora
+            - field: bateria
+              label: Bateria
+            - field: dysk_systemowy
+              label: Dysk systemowy (SSD hosta)
+            - field: dysk_danych
+              label: Dysk WD 12 TB (USB) — kopie PBS
+            - field: lacze
+              label: Sieć (karta · ruch teraz)
 
 - Sieć:
     - Router ASUS RT-AX89X:
@@ -208,13 +229,56 @@
         proxmoxVMID: 102
         proxmoxType: lxc
 
+- Historia — temperatura i bateria:
+    - Lenovo PVE — historia:
+        icon: mdi-chart-timeline-variant
+        href: https://pve.home:8006
+        description: Zakres z ostatnich 24 h i 7 dni · pomiar co minutę
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/lenovo
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: temp_24h
+              label: Temperatura — 24 h
+            - field: temp_7d
+              label: Temperatura — 7 dni
+            - field: bateria_24h
+              label: Bateria — 24 h
+            - field: bateria_7d
+              label: Bateria — 7 dni
+            - field: czas_na_baterii
+              label: Czas pracy na baterii (szacunek)
+    - ASUS PVE — historia:
+        icon: mdi-chart-timeline-variant
+        href: https://192.168.51.14:8006
+        description: Zakres z ostatnich 24 h i 7 dni · tylko gdy włączony nocą
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/asus
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: temp_24h
+              label: Temperatura — 24 h
+            - field: temp_7d
+              label: Temperatura — 7 dni
+            - field: bateria_24h
+              label: Bateria — 24 h
+            - field: bateria_7d
+              label: Bateria — 7 dni
+            - field: czas_na_baterii
+              label: Czas pracy na baterii (szacunek)
+
 - Kopie zapasowe:
     - PBS · WD12:
         icon: proxmox.png
         href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12 · włączany nocą
+        description: Proxmox Backup Server · datastore wd12 · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: proxmoxbackupserver
+          hideErrors: true  # ASUS śpi w dzień; awarię kopii pokazuje „Ostatni vzdump” i „Stan homelabu”
           url: https://192.168.51.14:8007
           username: "{{HOMEPAGE_VAR_PBS_TOKEN_ID}}"
           password: "{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
@@ -222,9 +286,10 @@
     - Kopie na WD12:
         icon: mdi-database-clock
         href: https://192.168.51.14:8007
-        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · gdy ASUS włączony
+        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: customapi
+          hideErrors: true  # jw.
           url: https://192.168.51.14:8007/api2/json/admin/datastore/wd12/groups
           headers:
             Authorization: "PBSAPIToken={{HOMEPAGE_VAR_PBS_TOKEN_ID}}:{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
@@ -262,244 +327,247 @@
               format: relativeDate
 
 - Aktualizacje:
-    - Lenovo PVE:
-        icon: proxmox.png
-        href: https://pve.home:8006
-        description: Host Proxmox · aktualizuje agent w oknie serwisowym
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/lenovo
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: Teraz
-            - field: dostepna
-              label: Dostępna
-            - field: pakiety
-              label: Pakiety
-            - field: sprawdzono
-              label: Sprawdzono
-            - field: okno
-              label: Okno serwisowe
-    - ASUS PVE/PBS:
-        icon: proxmox.png
-        href: https://192.168.51.14:8006
-        description: Host backupu · raport, gdy włączony nocą
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/asus
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: Teraz
-            - field: dostepna
-              label: Dostępna
-            - field: pakiety
-              label: Pakiety
-            - field: sprawdzono
-              label: Sprawdzono
-            - field: okno
-              label: Okno serwisowe
-    - System CT 101 (docker):
-        icon: debian-linux.png
-        description: Debian w kontenerze LXC
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/ct101
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: System
-            - field: pakiety
-              label: Pakiety
-            - field: auto
-              label: Auto-poprawki
-            - field: sprawdzono
-              label: Sprawdzono
-    - System CT 102 (adguard):
-        icon: debian-linux.png
-        description: Debian w kontenerze LXC
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/ct102
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: System
-            - field: pakiety
-              label: Pakiety
-            - field: auto
-              label: Auto-poprawki
-            - field: sprawdzono
-              label: Sprawdzono
-    - System CT 103 (claude):
-        icon: debian-linux.png
-        description: Debian w kontenerze LXC
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/ct103
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: System
-            - field: pakiety
-              label: Pakiety
-            - field: auto
-              label: Auto-poprawki
-            - field: sprawdzono
-              label: Sprawdzono
-    - System CT 104 (cezar):
-        icon: debian-linux.png
-        description: Debian w kontenerze LXC
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/ct104
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: System
-            - field: pakiety
-              label: Pakiety
-            - field: auto
-              label: Auto-poprawki
-            - field: sprawdzono
-              label: Sprawdzono
-    - Immich:
-        icon: immich.png
-        href: http://192.168.51.12:2283
-        description: Obrazy Docker · aktualizacja przez PR w repo
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/immich
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: immich_server
-              label: Serwer
-            - field: immich_machine_learning
-              label: Uczenie maszynowe
-            - field: immich_postgres
-              label: Baza (Postgres)
-            - field: immich_redis
-              label: Valkey
-            - field: sprawdzono
-              label: Sprawdzono
-    - Immich Power Tools:
-        icon: mdi-image-filter-center-focus
-        href: http://192.168.51.12:8001
-        description: Obraz Docker · aktualizacja przez PR w repo
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/immich-power-tools
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: immich_power_tools
-              label: Obraz
-            - field: sprawdzono
-              label: Sprawdzono
-    - Vaultwarden:
-        icon: vaultwarden.png
-        href: https://vault.tail5ef6d5.ts.net
-        description: Obrazy Docker · aktualizacja przez PR w repo
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/vaultwarden
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: vaultwarden-vaultwarden-1
-              label: Vaultwarden
-            - field: vaultwarden-tailscale-1
-              label: Tailscale
-            - field: sprawdzono
-              label: Sprawdzono
-    - Homepage:
-        icon: homepage.png
-        description: Obrazy Docker · aktualizacja przez PR w repo
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/homepage
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: homepage
-              label: Homepage
-            - field: hoststats
-              label: hoststats (Python)
-            - field: wud
-              label: What's Up Docker
-            - field: docker-socket-proxy
-              label: Docker socket proxy
-            - field: sprawdzono
-              label: Sprawdzono
-    - AdGuard Home:
-        icon: adguard-home.png
-        href: http://192.168.51.13
-        description: Aktualizacja w panelu AdGuarda
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/adguard
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: Teraz
-            - field: dostepna
-              label: Najnowsza
-            - field: sprawdzono
-              label: Sprawdzono
-    - Home Assistant OS:
-        icon: home-assistant.png
-        href: http://192.168.51.11
-        description: Aktualizacja w Ustawieniach HA (z kopią)
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/updates/homeassistant
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Stan
-            - field: wersja
-              label: Teraz
-            - field: dostepna
-              label: Najnowsza
-            - field: sprawdzono
-              label: Sprawdzono
-    - Renovate:
-        icon: si-renovatebot
-        href: https://developer.mend.io/github/pawellinkshell/homelab
-        description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
-        siteMonitor: https://developer.mend.io
+    - Hosty:
+        - Lenovo PVE:
+            icon: proxmox.png
+            href: https://pve.home:8006
+            description: Host Proxmox · aktualizuje agent w oknie serwisowym
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/lenovo
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: Teraz
+                - field: dostepna
+                  label: Dostępna
+                - field: pakiety
+                  label: Pakiety
+                - field: sprawdzono
+                  label: Sprawdzono
+                - field: okno
+                  label: Okno serwisowe
+        - ASUS PVE/PBS:
+            icon: proxmox.png
+            href: https://192.168.51.14:8006
+            description: Host backupu · raport, gdy włączony nocą
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/asus
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: Teraz
+                - field: dostepna
+                  label: Dostępna
+                - field: pakiety
+                  label: Pakiety
+                - field: sprawdzono
+                  label: Sprawdzono
+                - field: okno
+                  label: Okno serwisowe
+    - Systemy kontenerów (LXC):
+        - System CT 101 (docker):
+            icon: debian-linux.png
+            description: Debian w kontenerze LXC
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/ct101
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: System
+                - field: pakiety
+                  label: Pakiety
+                - field: auto
+                  label: Auto-poprawki
+                - field: sprawdzono
+                  label: Sprawdzono
+        - System CT 102 (adguard):
+            icon: debian-linux.png
+            description: Debian w kontenerze LXC
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/ct102
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: System
+                - field: pakiety
+                  label: Pakiety
+                - field: auto
+                  label: Auto-poprawki
+                - field: sprawdzono
+                  label: Sprawdzono
+        - System CT 103 (claude):
+            icon: debian-linux.png
+            description: Debian w kontenerze LXC
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/ct103
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: System
+                - field: pakiety
+                  label: Pakiety
+                - field: auto
+                  label: Auto-poprawki
+                - field: sprawdzono
+                  label: Sprawdzono
+        - System CT 104 (cezar):
+            icon: debian-linux.png
+            description: Debian w kontenerze LXC
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/ct104
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: System
+                - field: pakiety
+                  label: Pakiety
+                - field: auto
+                  label: Auto-poprawki
+                - field: sprawdzono
+                  label: Sprawdzono
+    - Aplikacje i obrazy Docker:
+        - Immich:
+            icon: immich.png
+            href: http://192.168.51.12:2283
+            description: Obrazy Docker · aktualizacja przez PR w repo
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/immich
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: immich_server
+                  label: Serwer
+                - field: immich_machine_learning
+                  label: Uczenie maszynowe
+                - field: immich_postgres
+                  label: Baza (Postgres)
+                - field: immich_redis
+                  label: Valkey
+                - field: sprawdzono
+                  label: Sprawdzono
+        - Immich Power Tools:
+            icon: mdi-image-filter-center-focus
+            href: http://192.168.51.12:8001
+            description: Obraz Docker · aktualizacja przez PR w repo
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/immich-power-tools
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: immich_power_tools
+                  label: Obraz
+                - field: sprawdzono
+                  label: Sprawdzono
+        - Vaultwarden:
+            icon: vaultwarden.png
+            href: https://vault.tail5ef6d5.ts.net
+            description: Obrazy Docker · aktualizacja przez PR w repo
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/vaultwarden
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: vaultwarden-vaultwarden-1
+                  label: Vaultwarden
+                - field: vaultwarden-tailscale-1
+                  label: Tailscale
+                - field: sprawdzono
+                  label: Sprawdzono
+        - Homepage:
+            icon: homepage.png
+            description: Obrazy Docker · aktualizacja przez PR w repo
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/homepage
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: homepage
+                  label: Homepage
+                - field: hoststats
+                  label: hoststats (Python)
+                - field: wud
+                  label: What's Up Docker
+                - field: docker-socket-proxy
+                  label: Docker socket proxy
+                - field: sprawdzono
+                  label: Sprawdzono
+        - AdGuard Home:
+            icon: adguard-home.png
+            href: http://192.168.51.13
+            description: Aktualizacja w panelu AdGuarda
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/adguard
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: Teraz
+                - field: dostepna
+                  label: Najnowsza
+                - field: sprawdzono
+                  label: Sprawdzono
+        - Home Assistant OS:
+            icon: home-assistant.png
+            href: http://192.168.51.11
+            description: Aktualizacja w Ustawieniach HA (z kopią)
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/homeassistant
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: Teraz
+                - field: dostepna
+                  label: Najnowsza
+                - field: sprawdzono
+                  label: Sprawdzono
+        - Renovate:
+            icon: si-renovatebot
+            href: https://developer.mend.io/github/pawellinkshell/homelab
+            description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
+            siteMonitor: https://developer.mend.io
 
 - AI:
     - Claude:

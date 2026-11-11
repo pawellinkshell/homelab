@@ -23,6 +23,9 @@ steps:
         status <target> <unit> · logs <target> <unit> [--since 30m|2h|1d] [--lines N]
         run-unit <target> <unit> · restart <target> <unit> · snapshot <guest> <name>
         apt-upgrade <ct> · deploy <component> · deploy-diff <component>
+        diag <target> config|disk|storage|snapshots|docker|sums (read)
+        app-diff <stack> · app-deploy <stack> (Docker stack from main into /opt/<stack>, CT 101)
+        mkdir-app 101 <name> (new empty /opt/<name>) · asus-poweroff (only when PBS is idle)
       Use the fewest operations that reach the goal (at most 5). Put a `snapshot` before a
       risky change when the guest supports it. If the task needs anything outside this list,
       do not plan around it: write a plan with only reads (`status`/`logs`) and say in `why`
@@ -31,6 +34,8 @@ steps:
       Previous round: if `"$(git rev-parse --git-dir)/cezar-review.md"` exists, the reviewer
       rejected your plan; fix every FAIL row. Do not edit or delete that file.
 
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write the plan to `"$(git rev-parse --git-dir)/host-op-plan.json"` (overwrite it), exactly:
         {"task": "HOM-xx: <goal in one line>",
          "ops": [{"op": "<op>", "args": ["<arg>", ...], "why": "<one sentence>"}]}
@@ -64,12 +69,16 @@ steps:
       such section, A1 is "the plan reaches the task's goal".
       P1 every operation is needed for the goal; nothing extra
       P2 targets and units are the right ones (check with pve-diag and docs/pve-op.md)
-      P3 the plan respects docs/pve-op.md: deny list, CT 101/102 only at night, nothing in the
-         backup window 01:55–04:47, `restart 104 cezar.service` only without an active run
+      P3 the plan respects docs/pve-op.md: deny list, CT 101/102 only at night (except
+         snapshot, app-deploy of one stack and mkdir-app), nothing in the backup window
+         01:55–04:47, `restart 104 cezar.service` only without an active run; app-deploy
+         after app-diff when the stack may have local changes
       P4 a risky change has a snapshot first, or a reason why not
       P5 anything outside pve-op is left to the owner, not worked around
       Result is PASS, FAIL or N/A, with evidence. For each FAIL, say what must change.
 
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): first line
       `Plan: <sha256 from host-op-plan.sha256>`, then the matrix and the fixes, and as the very
       last line exactly `VERDICT: pass` when no row is FAIL, otherwise exactly `VERDICT: fail`.

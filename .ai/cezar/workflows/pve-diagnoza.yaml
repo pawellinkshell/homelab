@@ -32,6 +32,8 @@ steps:
       your earlier answer. Check its FAIL rows again with pve-diag. Do not edit or delete that file.
       Answer in English, concisely: first a 1–2 sentence conclusion, then the evidence — the pve-diag
       command and the output lines you rely on. Do not repeat what the evidence already shows.
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write the full answer to `"$(git rev-parse --git-dir)/cezar-answer.md"` (overwrite it),
       then answer with the same text.
   - id: review
@@ -57,6 +59,8 @@ steps:
       D4 no repo changes (`git status --porcelain` is empty) and no fix attempted
       Result is PASS, FAIL or N/A, with evidence for each row. For each FAIL, say what is wrong.
 
+      Save files in the git dir only with a Bash heredoc, e.g. `cat > "$(git rev-parse --git-dir)/<file>" <<'EOF'`:
+      the Write and Edit tools are denied under .git in this mode, and the file would be missing.
       Write the result to `"$(git rev-parse --git-dir)/cezar-review.md"` (overwrite it): the matrix,
       the problems, and as the very last line exactly `VERDICT: pass` when no row is FAIL,
       otherwise exactly `VERDICT: fail`. Then answer with the same content.

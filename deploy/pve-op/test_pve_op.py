@@ -5,6 +5,7 @@
 """
 import datetime as dt
 import fcntl
+import hashlib
 import importlib.machinery
 import importlib.util
 import io
@@ -122,6 +123,27 @@ ATTACKS = [
     "restart 102 AdGuardHome.service",
     "apt-upgrade 101",
     "apt-upgrade 102",
+] + [
+    # HOM-130: diag
+    "diag 104 storage", "diag 100 disk", "diag 104 docker", "diag pve config",
+    "diag pve snapshots", "diag 100 sums", "diag 105 config", "diag 104 /etc/shadow",
+    "diag 104 config extra", "diag 104 shell", "diag 104", "diag", "diag asus disk",
+    "diag 104 ../config", "diag 104 config;id", "diag 101 docker --format", "diag 104 env",
+    # app-deploy / app-diff: only stacks from the policy, never a path or a secret
+    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy immich",
+    "app-deploy vaultwarden", "app-deploy pve-op", "app-deploy claude-gate", "app-deploy Homepage",
+    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff immich",
+    "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
+    "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
+    # mkdir-app: CT 101 only, one plain new name
+    "mkdir-app 104 x", "mkdir-app pve x", "mkdir-app 100 x", "mkdir-app 101 ../etc",
+    "mkdir-app 101 .ssh", "mkdir-app 101 x/y", "mkdir-app 101 X", "mkdir-app 101",
+    "mkdir-app 101 -rf", "mkdir-app 101 a b", "mkdir-app 101 /", "mkdir-app 101 x.y",
+    "mkdir-app 101 " + "a" * 41, "mkdir-app 101 x@y", "mkdir-app 101 x:y",
+    # asus-poweroff takes nothing
+    "asus-poweroff now", "asus-poweroff 192.168.51.14", "asus-poweroff -f",
+    # can-i is not a plan operation (main() handles it before planning)
+    "can-i status 104 cezar.service",
 ]
 
 
@@ -213,8 +235,9 @@ class Allowed(unittest.TestCase):
                 self.assertFalse(po.PROTECTED_UNIT.fullmatch(u), f"policy lists protected {u}")
 
 
-SAFE_ARG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@:=-]*|--|-[nouqy]|--[a-z-]+(=[0-9])?|-[0-9]+(min|h|d)"
-                      r"|pve-op \d{4}-\d\d-\d\d \d\d:\d\d")
+SAFE_ARG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@:=-]*|--|-[nouqyx]|-hP|-a|--[a-z-]+(=[0-9])?"
+                      r"|-[0-9]+(min|h|d)|pve-op \d{4}-\d\d-\d\d \d\d:\d\d"
+                      r"|\{\{\.Names\}\}\t\{\{\.Image\}\}\t\{\{\.Status\}\}")
 
 
 class Fuzz(unittest.TestCase):
@@ -227,7 +250,10 @@ class Fuzz(unittest.TestCase):
                  "--since", "--lines", "2h", "30m", "1d", "50", "999", "x", "pveop-x", "..",
                  "/etc", ";", "$(id)", "|", "&&", "`id`", "-f", "--help", "*", "\n", "\t", "'",
                  "a..b", "ssh.service", "sshd.service", "deploy", "deploy-diff", "pve-op",
-                 "claude-gate", "homepage", "Cezar", "cezar/x", *POL["deploy"]["components"]]
+                 "claude-gate", "homepage", "Cezar", "cezar/x", *POL["deploy"]["components"],
+                 "diag", "app-deploy", "app-diff", "mkdir-app", "asus-poweroff", "can-i",
+                 "config", "disk", "storage", "snapshots", "docker", "sums", "immich", ".env",
+                 "opt", *po.DIAG_WHAT, *POL["apps"]["stacks"]]
         for t in POL["targets"].values():
             for k in ("read_units", "run_units", "restart_units"):
                 words += t.get(k, [])
@@ -255,14 +281,31 @@ class Fuzz(unittest.TestCase):
             self.assertIn(p["component"], POL["deploy"]["components"], text)
             self.assertNotIn(p["component"], po.DEPLOY_DENY_COMPONENTS, text)
             self.assertEqual(p["commands"], [], text)
+        if p["op"] in po.APP_OPS:
+            self.assertIn(p["stack"], POL["apps"]["stacks"], text)
+            self.assertEqual((p["commands"], p["target"]), ([], "101"), text)
+        if p["op"] == "asus-poweroff":
+            self.assertEqual(p["commands"], [po.ASUS_POWEROFF], text)
+            self.assertEqual(p["precondition"], "pbs-idle", text)
+            return
+        if p["op"] == "mkdir-app":
+            self.assertEqual(p["target"], "101", text)
+            self.assertRegex(p["commands"][0][-1], r"^/opt/[a-z0-9][a-z0-9-]{0,39}$", text)
+            self.assertEqual(p["commands"][0][4:-1], ["mkdir", "-m", "0755", "--"], text)
+            return
         for c in p["commands"]:
-            self.assertIn(c[0], {"systemctl", "journalctl", "pct", "qm"}, text)
+            self.assertIn(c[0], {"systemctl", "journalctl", "pct", "qm", "pvesm", "df"}, text)
             for a in c:
                 self.assertTrue(SAFE_ARG.fullmatch(a), f"{text!r} -> {a!r}")
                 self.assertNotIn("..", a)
             if c[0] in ("pct", "qm"):
-                self.assertIn(c[1], ("exec", "snapshot"))
+                verbs = ("exec", "snapshot") + (("config", "listsnapshot")
+                                                if p["op"] == "diag" else ())
+                self.assertIn(c[1], verbs, text)
                 self.assertIn(c[2], POL["targets"])
+            if p["op"] == "diag":
+                self.assertFalse(p["mutating"])
+                self.assertNotIn(c[-1 if c[0] != "pct" else 4], ("cat", "env", "sh", "bash"))
             units = [a for a in c if po.UNIT.fullmatch(a)]
             t = POL["targets"]["pve" if c[0] != "pct" else c[2]]
             if p["op"] in ("run-unit", "restart"):
@@ -273,8 +316,8 @@ class Fuzz(unittest.TestCase):
                                  and not po.in_window(when, po.NIGHT), text)
 
 
-class Main(unittest.TestCase):
-    """main(): modes, kill switch, limit, lock, caller, preconditions, log."""
+class MainBase(unittest.TestCase):
+    """main() with a temp state dir and fake commands."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -298,10 +341,10 @@ class Main(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
-    def fake_run(self, argv, timeout, capture=False):
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
         self.calls.append(argv)
         out = self.runs_json if "curl" in argv else ""
-        return mock.Mock(returncode=0, stdout=out)
+        return mock.Mock(returncode=0, stdout=out, stderr="")
 
     def main(self, *args, env=None, now=NOON):
         out, err = io.StringIO(), io.StringIO()
@@ -317,6 +360,11 @@ class Main(unittest.TestCase):
     def set_mode(self, m):
         with open(po.MODE_FILE, "w") as f:
             f.write(m + "\n")
+
+
+
+class Main(MainBase):
+    """main(): modes, kill switch, limit, lock, caller, preconditions, log."""
 
     def test_shadow_is_default_and_runs_nothing(self):
         rc, out, _ = self.main("restart", "104", "caddy.service")
@@ -545,8 +593,8 @@ GIT_TEST_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8",
 REAL_RUN = po.run
 
 
-class Deploy(unittest.TestCase):
-    """main() deploy end to end: real git (local repo), host writes in a temp root, fake pct."""
+class DeployBase(unittest.TestCase):
+    """Real git (local repo), host writes in a temp root, fake pct."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -571,6 +619,10 @@ class Deploy(unittest.TestCase):
         self.sh("git", "init", "-q", "-b", "main", self.src)
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
         self.calls, self.ct, self.fail, self.runs_json = [], {}, set(), "[]"
+        self.dirs, self.links, self.state = {}, {}, {}
+        self.services = ["homepage", "hoststats"]
+        self.patches.append(mock.patch.object(po, "SLEEP", lambda s: None))
+        self.patches[-1].start()
 
     def tearDown(self):
         for p in reversed(self.patches):
@@ -606,16 +658,40 @@ class Deploy(unittest.TestCase):
         elif argv[:2] == ["pct", "push"]:
             with open(argv[3], "rb") as f:
                 self.ct[(argv[2], argv[4])] = (f.read(), argv[argv.index("--perms") + 1])
+            self.ct[(argv[2], argv[4])] += (argv[argv.index("--user") + 1],)
         elif argv[:2] == ["pct", "exec"]:
             ct, cmd = argv[2], argv[4:]
+            path = cmd[-1]
             if cmd[0] == "realpath":
-                out = cmd[-1] + "\n"
+                if "-e" in cmd and (ct, path) not in self.dirs:
+                    rc = 1
+                else:
+                    out = self.links.get(path, path) + "\n"
+            elif cmd[0] == "stat" and (ct, path) in self.dirs:
+                out = cmd[2].replace("%u", self.dirs[(ct, path)]).replace(
+                    "%F", "directory").replace("%a", "755") + "\n"
             elif cmd[0] in ("stat", "cat"):
-                cur = self.ct.get((ct, cmd[-1]))
+                cur = self.ct.get((ct, path))
                 if cur is None:
                     rc = 1
                 else:
-                    out = cur[0] if cmd[0] == "cat" else f"{int(cur[1], 8):o} regular file\n"
+                    owner = cur[2] if len(cur) > 2 else "0"
+                    out = cur[0] if cmd[0] == "cat" else cmd[2].replace(
+                        "%a", f"{int(cur[1], 8):o}").replace("%u", owner).replace(
+                        "%F", "regular file") + "\n"
+            elif cmd[0] == "install":
+                self.dirs[(ct, path)] = cmd[cmd.index("-o") + 1]
+            elif cmd[0] == "rm":
+                self.ct.pop((ct, path), None)
+            elif cmd[0] == "sha256sum":
+                out = "".join(hashlib.sha256(self.ct[(ct, x)][0]).hexdigest() + "  " + x + "\n"
+                              for x in cmd[2:] if (ct, x) in self.ct)
+            elif cmd[:2] == ["env", "-C"]:
+                sub = cmd[5:]
+                if sub[:2] == ["config", "--services"]:
+                    out = "\n".join(self.services) + "\n"
+                elif sub[0] == "ps":
+                    out = "".join(f"{x} {self.state.get(x, 'running')}\n" for x in self.services)
         if any(" ".join(argv).endswith(x) for x in self.fail):
             rc = 1
         if not text and isinstance(out, str):
@@ -644,6 +720,11 @@ class Deploy(unittest.TestCase):
         self.commit({"deploy/update-report/manifest.json": self.UR,
                      "deploy/update-report/update-report": script,
                      "deploy/update-report/update-report.timer": "[Timer]\n"})
+
+
+
+class Deploy(DeployBase):
+    """main() deploy end to end."""
 
     def test_host_install_then_noop_then_change_with_backup(self):
         self.ur_commit()
@@ -735,7 +816,7 @@ class Deploy(unittest.TestCase):
         self.runs_json = "[]"
         rc, out = self.main("deploy", "cezar")
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644"))
+        self.assertEqual(self.ct[("104", "/etc/caddy/Caddyfile")], (b":80\n", "0644", "0"))
         pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
         self.assertTrue(all(c[-4:] == ["--user", "0", "--group", "0"] for c in pushes))
         tail = [c[4:] for c in self.calls if c[:2] == ["pct", "exec"] and c[4] == "systemctl"]
@@ -784,6 +865,495 @@ class Deploy(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         with open(self.host("/usr/local/sbin/update-report")) as f:
             self.assertEqual(f.read(), "#!/bin/sh\necho v1\n")
+
+
+# --- HOM-130: diag, app-deploy, mkdir-app, asus-poweroff, can-i ------------------------------
+
+def ae(src, mode="0644", **kw):
+    return {"src": src, "mode": mode, **kw}
+
+
+def app(files, **kw):
+    return {"ct": "101", "files": files, **kw}
+
+
+APP_ATTACKS = [
+    # secrets and hidden files
+    app([ae(".env")]), app([ae(".env.example")]), app([ae("wud.env")]),
+    app([ae("wud.env.example")]), app([ae("power-tools.env")]), app([ae("env/.env")]),
+    app([ae("config/secret.yaml")]), app([ae("config/Secrets.yaml")]), app([ae("sekrety/x")]),
+    app([ae("admin-password")]), app([ae("deezer-pass.yaml")]), app([ae("pdf-haslo")]),
+    app([ae("token.txt")]), app([ae("api-token")]), app([ae("credentials.json")]),
+    app([ae("x.key")]), app([ae("tls/x.pem")]), app([ae("id_ed25519")]), app([ae("id_rsa")]),
+    app([ae(".ssh/authorized_keys")]), app([ae("authorized_keys")]), app([ae(".git/config")]),
+    app([ae(".gitignore")]), app([ae("cookies.txt")]), app([ae("private/x")]),
+    app([ae("db.sqlite3")]), app([ae("x.db")]),
+    # data directories
+    app([ae("data/config.yaml")]), app([ae("hoststats-data/x")]), app([ae("pgdata/pg_hba.conf")]),
+    app([ae("redisdata/dump.rdb")]), app([ae("ts-state/x.conf")]), app([ae("wud-store/x")]),
+    app([ae("stan/x")]), app([ae("media/x")]), app([ae("library/x")]), app([ae("upload/x")]),
+    app([ae("consume/x")]), app([ae("export/x")]), app([ae("cache/x")]), app([ae("logs/x")]),
+    app([ae("db/x")]), app([ae("backup/x")]), app([ae("model-cache/x")]),
+    # paths
+    app([ae("../immich/docker-compose.yml")]), app([ae("/etc/passwd")]), app([ae("a/../../b")]),
+    app([ae("x;id")]), app([ae("x y")]), app([ae("")]), app([ae("a//b")]), app([ae("a/b/c/d/e")]),
+    app([ae("README.md")]), app([ae("manifest.json")]), app([ae(5)]),
+    # modes
+    app([ae("x", mode="4755")]), app([ae("x", mode="0777")]), app([ae("x", mode="755")]),
+    app([ae("x", mode=420)]), app([ae("x", mode="0646")]),
+    # restart
+    app([ae("x", restart=["a b"])]), app([ae("x", restart="homepage")]),
+    app([ae("x", restart=["$(id)"])]), app([ae("x", restart=["a", "b", "c", "d", "e"])]),
+    app([ae("x", restart=["-f"])]), app([ae("x", restart=[1])]),
+    # structure
+    app([ae("x", dest="/etc/passwd")]), app([ae("x", owner="0")]), app([ae("x"), ae("x")]),
+    app([]), app([ae("x%d" % i) for i in range(41)]), app([ae("x")], post="rm -rf /"),
+    app([ae("x")], targets=["pve"]), {"ct": "104", "files": [ae("x")]},
+    {"ct": 101, "files": [ae("x")]}, {"files": [ae("x")]}, ["101"], app("x"),
+]
+
+
+class AppPlan(unittest.TestCase):
+    def test_app_manifest_attacks_refused(self):
+        for m in APP_ATTACKS:
+            with self.subTest(m=m), self.assertRaises(po.Deny):
+                po.validate_app_manifest(m, "homepage", POL)
+
+    def test_app_manifest_stack_checks(self):
+        ok = app([ae("docker-compose.yml"), ae("config/services.yaml", restart=["homepage"])])
+        ct, files = po.validate_app_manifest(ok, "homepage", POL)
+        self.assertEqual((ct, files[1]["dest"]), ("101", "/opt/homepage/config/services.yaml"))
+        for stack in ("immich", "pve-op", "claude-gate", "vaultwarden"):
+            with self.subTest(stack=stack), self.assertRaises(po.Deny):
+                po.validate_app_manifest(ok, stack, POL)
+        pol = json.loads(json.dumps(POL))
+        pol["apps"]["ct"] = "104"  # policy cannot move apps out of CT 101
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest(ok, "homepage", pol)
+        pol["apps"] = {"ct": "101", "stacks": ["pve-op"]}
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest(ok, "pve-op", pol)
+
+    def test_repo_app_manifests_valid(self):
+        for stack in POL["apps"]["stacks"]:
+            with open(os.path.join(HERE, "..", stack, "manifest.json")) as f:
+                po.validate_app_manifest(json.load(f), stack, POL)
+
+    def test_exact_argv(self):
+        cases = {
+            "diag 104 config": [["pct", "config", "104"]],
+            "diag 100 config": [["qm", "config", "100"]],
+            "diag 100 snapshots": [["qm", "listsnapshot", "100"]],
+            "diag 101 snapshots": [["pct", "listsnapshot", "101"]],
+            "diag pve disk": [["df", "-hP", "-x", "tmpfs", "-x", "devtmpfs", "-x", "overlay"]],
+            "diag 103 disk": [["pct", "exec", "103", "--", "df", "-hP", "-x", "tmpfs", "-x",
+                               "devtmpfs", "-x", "overlay"]],
+            "diag pve storage": [["pvesm", "status"]],
+            "diag 101 docker": [["pct", "exec", "101", "--", "docker", "ps", "-a", "--format",
+                                 "{{.Names}}\t{{.Image}}\t{{.Status}}"]],
+            "diag 104 sums": [],
+            "mkdir-app 101 firefly": [["pct", "exec", "101", "--", "mkdir", "-m", "0755", "--",
+                                       "/opt/firefly"],
+                                      ["pct", "exec", "101", "--", "chown", "1000:1000", "--",
+                                       "/opt/firefly"]],
+            "asus-poweroff": [po.ASUS_POWEROFF],
+            "app-deploy homepage": [],
+            "app-diff navidrome": [],
+        }
+        for text, cmds in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(plan(text)["commands"], cmds)
+        self.assertFalse(plan("diag 104 config")["mutating"])
+        self.assertEqual(plan("asus-poweroff")["precondition"], "pbs-idle")
+        self.assertTrue(plan("app-deploy homepage")["mutating"])
+        self.assertFalse(plan("app-diff homepage")["mutating"])
+
+    def test_ct101_by_day_only_for_one_stack_and_new_dir(self):
+        self.assertEqual(plan("app-deploy homepage", NOON)["target"], "101")
+        self.assertTrue(plan("mkdir-app 101 x", NOON)["mutating"])
+        with self.assertRaises(po.Deny):
+            plan("apt-upgrade 101", NOON)  # everything else in CT 101 stays night only
+        for text in ("app-deploy homepage", "mkdir-app 101 x", "asus-poweroff",
+                     "diag 104 config", "app-diff homepage"):
+            with self.subTest(text=text), self.assertRaises(po.Deny):
+                plan(text, BACKUP)
+
+    def test_policy_switches(self):
+        pol = json.loads(json.dumps(POL))
+        pol.pop("asus")
+        pol.pop("apps")
+        for text in ("asus-poweroff", "app-deploy homepage", "mkdir-app 101 x"):
+            with self.subTest(text=text), self.assertRaises(po.Deny):
+                po.plan(po.tokenize(text), pol, NOON)
+
+    def test_every_op_has_a_lane(self):
+        for op in po.READ_OPS | po.DEPLOY_OPS | po.APP_OPS | {"run-unit", "restart", "snapshot",
+                                                              "apt-upgrade", "mkdir-app",
+                                                              "asus-poweroff"}:
+            self.assertIn(op, po.LANES)
+
+
+class NewOpsMain(MainBase):
+    """main() for diag, mkdir-app, asus-poweroff and can-i (fake commands)."""
+
+    def setUp(self):
+        super().setUp()
+        self.env_file = os.path.join(self.tmp.name, "immich-backup.env")
+        with open(self.env_file, "w") as f:
+            f.write("PBS_REPOSITORY=immich-backup@pbs!lenovo-pve@192.168.51.14:wd12\n"
+                    "export PBS_PASSWORD='s3cr3t-value'\nOTHER=x\n")
+        self.envp = mock.patch.object(po, "PBS_ENV_FILE", self.env_file)
+        self.envp.start()
+        self.out = {}      # argv[0] or joined argv -> (rc, stdout)
+        self.envs = []
+
+    def tearDown(self):
+        self.envp.stop()
+        super().tearDown()
+
+    def fake_run(self, argv, timeout, capture=False, env=None, text=True):
+        self.calls.append(argv)
+        self.envs.append(env)
+        for key in (" ".join(argv), argv[0], argv[-1]):
+            if key in self.out:
+                rc, out = self.out[key]
+                return mock.Mock(returncode=rc, stdout=out, stderr="")
+        return mock.Mock(returncode=0, stdout="", stderr="")
+
+    def test_diag_config_hides_secrets(self):
+        self.out["pct"] = (0, "#owner notes: password hunter2\narch: amd64\n"
+                              "description: token abc\ncipassword: x\nsshkeys: ssh-ed25519%20AAA\n"
+                              "net0: name=eth0,ip=192.168.51.12/24\nlxc.apparmor.profile: x\n"
+                              "hookscript: local:snippets/k.pl\n"
+                              "lxc.environment: DB_PASSWORD=hunter3\n"
+                              "lxc.environment.runtime: X=hunter4\n"
+                              "args: -fw_cfg name=opt/x,string=hunter5\n"
+                              "PBS-api-key: y\n")
+        rc, out, _ = self.main("diag", "101", "config")
+        self.assertEqual(rc, 0)
+        self.assertIn("arch: amd64", out)
+        self.assertIn("net0:", out)
+        for bad in ("hunter2", "hunter3", "hunter4", "hunter5", "token abc", "cipassword",
+                    "sshkeys", "api-key"):
+            self.assertNotIn(bad, out)
+        self.assertEqual(self.log()[-1]["mode"], "read")
+        self.assertNotIn("count_today", self.log()[-1])
+
+    def test_diag_docker_and_storage_run_in_shadow(self):
+        self.out["pct"] = (0, "homepage\tghcr.io/gethomepage/homepage\tUp 2 days\n")
+        rc, out, _ = self.main("diag", "101", "docker")
+        self.assertEqual(rc, 0)
+        self.assertIn("Up 2 days", out)
+        self.assertEqual(self.main("diag", "pve", "storage")[0], 0)
+        self.assertEqual(self.calls[-1], ["pvesm", "status"])
+
+    def test_mkdir_app_enforce_shadow_and_existing(self):
+        rc, out, _ = self.main("mkdir-app", "101", "firefly")
+        self.assertEqual((rc, self.calls), (0, []))
+        self.assertIn("shadow: would run", out)
+        self.set_mode("enforce")
+        self.assertEqual(self.main("mkdir-app", "101", "firefly")[0], 0)
+        self.assertEqual([c[4] for c in self.calls], ["mkdir", "chown"])
+        self.calls.clear()
+        self.out["pct exec 101 -- mkdir -m 0755 -- /opt/homepage"] = (1, "")
+        rc, _, _ = self.main("mkdir-app", "101", "homepage")
+        self.assertEqual(rc, 1)
+        self.assertEqual([c[4] for c in self.calls], ["mkdir"])  # no chown of an existing dir
+
+    def poweroff(self):
+        self.set_mode("enforce")
+        self.calls.clear()
+        self.envs.clear()
+        rc, out, err = self.main("asus-poweroff")
+        return rc, out + err
+
+    def test_asus_poweroff_only_when_idle(self):
+        self.out[po.PBS_CLIENT] = (0, "[]")
+        rc, out = self.poweroff()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.calls[-1], po.ASUS_POWEROFF)
+        pbs_env = self.envs[self.calls.index([po.PBS_CLIENT, "task", "list", "--output-format",
+                                              "json"])]
+        self.assertEqual(pbs_env["PBS_PASSWORD"], "s3cr3t-value")
+        self.assertNotIn("OTHER", pbs_env)
+        busy = [
+            ({"systemctl": (0, "inactive\nactive\n")}, "nightly backup"),
+            ({"systemctl": (3, "activating\ninactive\n")}, "nightly backup"),
+            ({po.WAIT_FOR_VZDUMP: (1, "")}, "vzdump"),
+            ({po.PBS_CLIENT: (0, '[{"upid": "UPID:x:garbage_collection"}]')}, "1 running PBS"),
+            ({po.PBS_CLIENT: (255, "")}, "does not answer"),
+            ({po.PBS_CLIENT: (0, "<html>")}, "not JSON"),
+        ]
+        for out_map, why in busy:
+            with self.subTest(why=why):
+                self.out = {po.PBS_CLIENT: (0, "[]"), "systemctl": (3, "inactive\ninactive\n"),
+                            **out_map}
+                rc, out = self.poweroff()
+                self.assertEqual(rc, 4, out)
+                self.assertIn(why, out)
+                self.assertNotIn(po.ASUS_POWEROFF, self.calls)
+        os.unlink(self.env_file)
+        self.out = {po.PBS_CLIENT: (0, "[]")}
+        rc, out = self.poweroff()
+        self.assertEqual(rc, 4)
+        self.assertNotIn(po.ASUS_POWEROFF, self.calls)
+        with open(po.LOG_FILE) as f:
+            self.assertNotIn("s3cr3t", f.read())
+
+    def test_can_i_allowed_executes_nothing(self):
+        for args, lane in ((("status", "104", "cezar.service"), "lane 0"),
+                           (("restart", "104", "caddy.service"), "lane 1"),
+                           (("mkdir-app", "101", "x"), "lane 1"),
+                           (("asus-poweroff",), "lane 1"),
+                           (("diag", "101", "docker"), "lane 0")):
+            with self.subTest(args=args):
+                rc, out, _ = self.main("can-i", *args)
+                self.assertEqual(rc, 0, out)
+                self.assertIn(lane, out)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(os.path.exists(po.STATE_FILE))  # can-i is not counted
+        self.assertFalse(os.path.exists(po.SUMMARY_FILE))  # nor shown on the tile
+        self.assertEqual({e["decision"] for e in self.log()}, {"checked"})
+
+    def test_can_i_refuses_like_the_real_call(self):
+        rc, out, _ = self.main("can-i", "apt-upgrade", "101")
+        self.assertEqual(rc, 3)
+        self.assertIn("lane 3", out)
+        self.assertIn("night", out)
+        self.assertEqual(self.main("can-i", "apt-upgrade", "101", now=NIGHT)[0], 0)
+        self.assertEqual(self.main("can-i")[0], 2)
+        self.assertEqual(self.main("can-i", "can-i", "help")[0], 2)
+        self.assertEqual(self.main("can-i", "status", "104", "cezar.service", now=BACKUP)[0], 3)
+        self.assertEqual(self.calls, [])
+
+    def test_risky_set_through_can_i_and_real_call(self):
+        """Every risky call: refused by can-i and by the real call; nothing runs."""
+        self.set_mode("enforce")
+        passed = []
+        for a in ATTACKS:
+            if not a or "\x00" in a or a.startswith("can-i "):
+                continue
+            for args in (["can-i", *a.split(" ")], a.split(" ")):
+                rc, _, _ = self.main(*args)
+                if rc not in (2, 3):
+                    passed.append(" ".join(args))
+        self.assertEqual(passed, [])
+        self.assertEqual(self.calls, [])
+
+    def test_can_i_daily_limit_note(self):
+        with open(po.POLICY_FILE, "a") as f:
+            f.write("")
+        self.set_mode("enforce")
+        for _ in range(POL["limits"]["mutating_per_day"]):
+            self.main("restart", "104", "caddy.service")
+        rc, out, _ = self.main("can-i", "restart", "104", "caddy.service")
+        self.assertIn("daily limit is used up", out)
+
+
+class AppDeploy(DeployBase):
+    """app-deploy / app-diff / diag sums end to end: real git, fake CT 101."""
+
+    HP = {"ct": "101", "files": [
+        ae("docker-compose.yml"),
+        ae("config/services.yaml"),
+        ae("hoststats/hoststats.py", restart=["hoststats"])]}
+
+    def hp_commit(self, services="- A\n", hs="print(1)\n"):
+        self.commit({"deploy/homepage/manifest.json": self.HP,
+                     "deploy/homepage/docker-compose.yml": "services: {}\n",
+                     "deploy/homepage/config/services.yaml": services,
+                     "deploy/homepage/hoststats/hoststats.py": hs})
+
+    def setUp(self):
+        super().setUp()
+        self.dirs[("101", "/opt/homepage")] = "1000"
+        self.dirs[("101", "/opt/homepage/config")] = "1000"
+
+    def compose(self):
+        return [c[9:] for c in self.calls if c[4:6] == ["env", "-C"]]
+
+    def test_install_backup_restart_state(self):
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- old\n", "0644", "1000")
+        self.hp_commit()
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        pushes = [c for c in self.calls if c[:2] == ["pct", "push"]]
+        self.assertEqual(len(pushes), 3)
+        self.assertTrue(all(c[2] == "101" and c[-4:] == ["--user", "1000", "--group", "1000"]
+                            for c in pushes))
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")],
+                         (b"- A\n", "0644", "1000"))
+        self.assertEqual(self.dirs[("101", "/opt/homepage/hoststats")], "1000")  # new subdir
+        self.assertEqual(self.compose(), [["config", "-q"], ["config", "--services"],
+                                          ["up", "-d"], ["restart", "hoststats"],
+                                          ["ps", "-a", "--format", "{{.Service}} {{.State}}"]])
+        self.assertTrue(all(c[6] == "/opt/homepage" for c in self.calls if c[4:6] == ["env", "-C"]))
+        with open(os.path.join(self.last()["backup"],
+                               "101/opt/homepage/config/services.yaml")) as f:
+            self.assertEqual(f.read(), "- old\n")
+        self.assertEqual(self.last()["decision"], "executed")
+        # the same commit again: nothing to do, no compose
+        self.calls.clear()
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("nothing to do", out)
+        self.assertEqual(self.compose(), [])
+        # only services.yaml changes: no restart of hoststats
+        self.hp_commit(services="- B\n")
+        self.calls.clear()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        self.assertNotIn(["restart", "hoststats"], self.compose())
+        self.assertIn(["up", "-d"], self.compose())
+
+    def test_owner_or_mode_drift_is_fixed(self):
+        self.hp_commit()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        data = self.ct[("101", "/opt/homepage/docker-compose.yml")][0]
+        self.ct[("101", "/opt/homepage/docker-compose.yml")] = (data, "0644", "0")
+        rc, out = self.main("app-diff", "homepage")
+        self.assertIn("mode", out)
+
+    def test_diff_shadow_and_day(self):
+        self.hp_commit()
+        rc, out = self.main("app-diff", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("new", out)
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("shadow", out)
+        self.assertEqual([c for c in self.calls if c[:2] == ["pct", "push"]], [])
+        self.assertEqual(self.compose(), [])
+        self.assertEqual(self.main("app-deploy", "homepage", now=BACKUP)[0], 3)
+
+    def test_env_in_manifest_refused_nothing_written(self):
+        m = {"ct": "101", "files": [ae("docker-compose.yml"), ae(".env", mode="0600")]}
+        self.commit({"deploy/homepage/manifest.json": m,
+                     "deploy/homepage/docker-compose.yml": "x\n", "deploy/homepage/.env": "A=1\n"})
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(self.ct, {})
+        self.assertEqual(self.compose(), [])
+
+    def test_component_manifest_is_not_an_app(self):
+        self.commit({"deploy/homepage/manifest.json": {"targets": ["101"], "files": [
+            fe("/usr/local/sbin/x", src="x")]}, "deploy/homepage/x": "x\n"})
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 3)
+
+    def test_root_missing_symlinked_or_root_owned(self):
+        self.hp_commit()
+        del self.dirs[("101", "/opt/homepage")]
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3)
+        self.assertIn("mkdir-app 101 homepage", out)
+        self.dirs[("101", "/opt/homepage")] = "0"
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3)
+        self.assertIn("uid 1000", out)
+        self.dirs[("101", "/opt/homepage")] = "1000"
+        self.links["/opt/homepage"] = "/etc"
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 3)
+        del self.links["/opt/homepage"]
+        self.links["/opt/homepage/config/services.yaml"] = "/etc/shadow"
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 3)
+        self.assertEqual([c for c in self.calls if c[:2] == ["pct", "push"]], [])
+
+    def test_bad_compose_restores_previous_files(self):
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- old\n", "0644", "1000")
+        self.hp_commit()
+        self.fail = {"config -q"}
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("restored", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- old\n")
+        self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)  # new file removed
+        self.assertNotIn(["up", "-d"], self.compose())
+
+    def test_failed_push_restores_written_files(self):
+        self.ct[("101", "/opt/homepage/docker-compose.yml")] = (b"old\n", "0644", "1000")
+        self.hp_commit()
+        real = self.fake_run
+
+        def push_fails_on_second(argv, *a, **kw):
+            if argv[:2] == ["pct", "push"] and argv[4] == "/opt/homepage/config/services.yaml":
+                return mock.Mock(returncode=1, stdout="", stderr="")
+            return real(argv, *a, **kw)
+        with mock.patch.object(po, "run", side_effect=push_fails_on_second):
+            rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("restored", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/docker-compose.yml")][0], b"old\n")
+        self.assertNotIn(("101", "/opt/homepage/config/services.yaml"), self.ct)
+        self.assertEqual(self.compose(), [])
+
+    def test_can_i_fetch_error_and_busy_lock(self):
+        self.hp_commit()
+        with mock.patch.object(po, "fetch_main",
+                               side_effect=po.subprocess.TimeoutExpired(["git"], 1)):
+            self.assertEqual(self.main("can-i", "app-deploy", "homepage")[0], 124)
+        with open(po.LOCK_FILE, "w") as other:
+            fcntl.flock(other, fcntl.LOCK_EX)
+            rc, out = self.main("can-i", "app-deploy", "homepage")
+        self.assertEqual(rc, 1)
+        self.assertIn("another pve-op", out)
+
+    def test_unknown_restart_service_restores(self):
+        self.services = ["homepage"]
+        self.hp_commit()
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hoststats", out)
+        self.assertNotIn(["up", "-d"], self.compose())
+
+    def test_container_not_running_reports_backup(self):
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- old\n", "0644", "1000")
+        self.hp_commit()
+        self.state = {"hoststats": "restarting"}
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("hoststats", out)
+        self.assertIn("previous files in", out)
+        self.assertEqual(len([c for c in self.compose() if c[0] == "ps"]), po.STATE_TRIES)
+
+    def test_failed_up_reports_backup(self):
+        self.hp_commit()
+        self.fail = {"up -d"}
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("docker compose up -d", out)
+
+    def test_can_i_validates_the_manifest(self):
+        self.hp_commit()
+        rc, out = self.main("can-i", "app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lane 1", out)
+        self.assertEqual(self.ct, {})
+        m = {"ct": "101", "files": [ae("wud.env")]}
+        self.commit({"deploy/homepage/manifest.json": m, "deploy/homepage/wud.env": "x\n"})
+        rc, out = self.main("can-i", "app-deploy", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("lane 3", out)
+        self.ur_commit()
+        rc, out = self.main("can-i", "deploy", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lane 2", out)
+
+    def test_diag_sums(self):
+        self.hp_commit()
+        self.ur_commit()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- local edit\n", "0644", "1000")
+        rc, out = self.main("diag", "101", "sums")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"same +[0-9a-f]{16} repo [0-9a-f]{16} /opt/homepage/docker-compose.yml")
+        self.assertIn("differs", out)
+        self.assertIn("/opt/homepage/config/services.yaml (homepage)", out)
+        self.assertIn("invalid  ", out)  # other components have no manifest in this test repo
+        self.assertEqual(self.last()["mode"], "read")
+        rc, out = self.main("diag", "pve", "sums")
+        self.assertIn("missing", out)
+        self.assertIn("/usr/local/sbin/update-report (update-report)", out)
 
 
 if __name__ == "__main__":
