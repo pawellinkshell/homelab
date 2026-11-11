@@ -380,6 +380,9 @@ def head_rule(w, piped, guests, strict=True):
         return "package removal (dpkg)"
     if name == "rm":
         return _rm_rule(w)
+    why = recursive_read(name, args)
+    if why:
+        return why
     if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
                              for a in args if a.startswith("-")):
         return "sed script from a file (content not visible to the gate)"
@@ -523,6 +526,9 @@ def _text_rule(cmd, guests, depth=0):
             words = gate._words(text)
             if words is None:
                 return "command cannot be parsed (unbalanced quotes)"
+            pat = expansion(text)
+            if pat:
+                return f"path or word written as a pattern ({pat[:40]}); quote it if it is an argument"
             if len(words) > 3 and words[0] == "for" and words[2] == "in" and \
                     all(re.match(r"^\d{3,}$", v) for v in words[3:]):
                 guests.loops[words[1]] = words[3:]
@@ -583,6 +589,39 @@ def has_redirect(seg):
     return "<" in t or ">" in t
 
 
+_GLOB = re.compile(r"[*?]|\[[^\]\s]+\]|\{[^{}\s]*(,|\.\.)[^{}\s]*\}|^~\w")
+
+
+def expansion(seg):
+    """The first unquoted word with a glob, brace or `~user` expansion, else None.
+
+    The secret rules match the text, so a path written as a pattern (`/etc/sh?dow`, `.e*`)
+    would hide from them. Such a word is stopped by rule; quote it when it is a real argument.
+    """
+    t = re.sub(r"\$[?*]|\$\{[^}]*\}", "", _QUOTED.sub("''", seg))
+    t = re.sub(r"(^|\s)#.*", "", t)
+    return next((w for w in t.split() if _GLOB.search(w)), None)
+
+
+RECURSIVE_READERS = {"grep", "egrep", "fgrep", "zgrep", "rgrep", "rg", "ag", "diff"}
+SAFE_TREES = re.compile(r"^/(var/log|tmp)(/|$)")
+
+
+def recursive_read(name, args):
+    """Reason when a content reader walks a directory tree outside /var/log and /tmp."""
+    if name not in RECURSIVE_READERS:
+        return None
+    rec = name in ("rgrep", "rg", "ag") or any(
+        a in ("--recursive", "--dereference-recursive") or a.startswith("--directories=recurse")
+        or re.match(r"^-[A-Za-z]*[rR]", a) for a in args if a.startswith("-"))
+    if not rec:
+        return None
+    paths = [a for a in args if a.startswith("/")]
+    if not paths or not all(SAFE_TREES.match(os.path.normpath(a)) for a in paths):
+        return f"recursive read of file contents outside /var/log and /tmp ({name})"
+    return None
+
+
 OK_REDIRECT = re.compile(r"^(2>&1|[12]?>/dev/null|&>/dev/null|</dev/null|2>/dev/null)$")
 
 
@@ -628,6 +667,9 @@ def _read_words(words, depth=0):
         return False  # BSD option `e` prints the environment
     if name not in DEV_READERS and any(DEV_PATH.search(a) for a in args):
         return False  # reading a device (disk content) is not a plain read
+    if name in RECURSIVE_READERS and any(
+            a.startswith("--") and "recurs" in a or re.match(r"^-[A-Za-z]*[rR]", a) for a in args):
+        return False
     if name == "uniq":
         return len(_positional(args)) <= 1
     if name == "date":
@@ -665,7 +707,8 @@ def readlisted(cmd, depth=0):
     if info["subst"] or info["heredoc"]:
         return False
     for seg, _ in segs:
-        if re.search(r"\$(?!\?)", re.sub(r"'[^']*'", "''", seg)) or has_redirect(seg):
+        if re.search(r"\$(?!\?)", re.sub(r"'[^']*'", "''", seg)) or has_redirect(seg) or expansion(seg) \
+                or re.search(r"(^|\s)~", _QUOTED.sub("''", seg)):
             return False
         words = gate._words(seg)
         if words is None or not _read_words(words, depth):

@@ -429,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ts": time.time(), "host": host, "cmd": shown[:300], "allowed": allowed,
                 "lane": lane, "layer": d["layer"],
             }])[-RECENT_MAX:]
-            if d["layer"] != "toggle":
+            if d["layer"] not in ("toggle", "shadow"):  # nothing was judged in those two
                 count(st, "ask" if lane == "ask" else "auto" if allowed else "stopped")
             save(st)
         print(f"check host={host} lane={lane} allowed={allowed} layer={d['layer']} cmd={shown[:200]!r}", flush=True)

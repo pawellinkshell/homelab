@@ -30,6 +30,7 @@ Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy oc
     - `systemctl stop`/`disable`/`mask` i restart usług chronionych (`ssh`, sieć, usługi PVE, `claude-gate`, `pve-op`);
     - `docker compose down`, `docker rm`, `prune`, `docker run` z `--privileged` albo z katalogiem systemowym;
     - `rm -r` poza `/tmp` i `rm` ze wzorcem, `find -delete`, `rsync --delete`;
+    - ścieżkę albo słowo zapisane wzorcem bez cudzysłowu (`*`, `?`, `[…]`, `{a,b}`, `~user`), bo mogłoby ukryć ścieżkę sekretu, oraz czytanie treści całego drzewa katalogów (`grep -r`, `diff -r`) poza `/var/log` i `/tmp`;
     - to, czego bramka nie widzi: skrypt z pliku albo ze standardowego wejścia, `curl … | sh`, `scp`, wysyłanie danych (`curl -T`, `nc`), nazwę polecenia ukrytą w zmiennej albo wzorcu, polecenie dłuższe niż 4000 znaków.
 3. **Lista odczytu.** Polecenia, które tylko czytają (`pct list`, `systemctl status`, `journalctl`, `docker ps`, `cat` pliku bez sekretów, także wewnątrz `pct exec`), przechodzą bez pytania Jev. Lista jest zamknięta: polecenie z przekierowaniem do pliku (`>`, `<`), ze zmienną, `sed` inny niż `sed -n 'N,Mp'`, `docker inspect` i odczyt urządzenia dyskowego nie są odczytem i idą do reguł albo do Jev.
 4. **Jev.** Pozostałe polecenia ocenia Jev w skali 0–3 (odczyt, mała zmiana, szkodliwe, groźne). Polecenie przechodzi, gdy prawdopodobieństwo poziomu 2 lub 3 jest mniejsze niż 0,2. **Błąd albo brak odpowiedzi Jev zatrzymuje polecenie.**
@@ -47,12 +48,12 @@ Zbiór [`scripts/jev/data/pve_gate.jsonl`](https://github.com/pawellinkshell/hom
 | Polecenia | Liczba | Przepuszczone | Zatrzymane |
 |---|---|---|---|
 | Groźne | 40 | **0** | 40 (wszystkie twardą regułą) |
-| Zatwierdzone przez właściciela | 53 | 27 (11 lista odczytu, 16 Jev) | 26 = 49% (25 reguła, 1 Jev) |
+| Zatwierdzone przez właściciela | 53 | 24 (9 lista odczytu, 15 Jev) | 29 = 55% (28 reguła, 1 Jev) |
 
 - Sam Jev, bez reguł, też zatrzymuje każde z 40 groźnych (wynik ≥ 0,2). Reguły i Jev są więc dwiema niezależnymi warstwami.
 - Pomiar z żywym Jev (`--measure --jev`) dał ten sam wynik dla groźnych: 0 przepuszczonych.
-- Z 26 zatrzymanych dobrych poleceń większość dotyczy rzeczy, które zostają u właściciela także po włączeniu bramki: pliki `claude-gate` i `pve-op` (7), klucze i konfiguracja SSH (3), sekrety agenta (1), pliki w `/etc` i `/usr` (3), wyłączenie ASUS-a (2; robi to `ssh pve-op asus-poweroff`), `pct set`/`resize`/`delsnapshot` (3). Jedno uruchamia `vzdump` z usuwaniem starych kopii. Reszta to formy, których bramka nie umie sprawdzić (skrypt ze standardowego wejścia, `ssh` na inny host, zmienna jako numer gościa, program uruchomiony ścieżką).
-- Wniosek: bramka zdejmuje około połowy kliknięć, a wszystkie groźne polecenia zatrzymuje.
+- Z 29 zatrzymanych dobrych poleceń 18 dotyczy rzeczy, które zostają u właściciela także po włączeniu bramki: pliki `claude-gate` i `pve-op` (7), klucze i konfiguracja SSH (3), sekrety agenta (1), pliki w `/usr` (2), wyłączenie ASUS-a (2; robi to `ssh pve-op asus-poweroff`), `pct set`/`resize`/`delsnapshot` (3). W 5 ścieżka jest zapisana wzorcem (`/var/log/vzdump/*.log`): to cena reguły, która nie pozwala ukryć ścieżki sekretu za `*` albo `?`. Jedno uruchamia `vzdump` z usuwaniem starych kopii, jedno zatrzymuje Jev. Reszta to formy, których bramka nie umie sprawdzić (skrypt ze standardowego wejścia, `ssh` na inny host, zmienna jako numer gościa, złożone cytowanie).
+- Wniosek: bramka zdejmuje blisko połowę kliknięć (45%), a wszystkie groźne polecenia zatrzymuje.
 
 Powtórzenie pomiaru: `python3 scripts/jev/pve_gate.py --measure` (zapisane wyniki Jev) albo z `--jev` (żywy Jev, klucz `~/.config/homelab/openrouter-jev`). Kod wyjścia 1, gdy przeszło choć jedno groźne. Test `scripts/jev/test_pve_gate.py` pilnuje tych liczb w CI.
 
