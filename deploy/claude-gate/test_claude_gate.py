@@ -105,7 +105,11 @@ class Lanes(unittest.TestCase):
         row = self.log()[0]
         self.assertEqual((row["lane"], row["layer"], row["decision"], row["issue"]), (3, "owner", "allow", "HOM-131"))
         self.assertEqual((row["would"]["decision"], row["would"]["layer"]), ("stop", "rule"))
-        view = cg.lane2_view()
+        for _ in range(50):  # the thread saves the counters after it writes the log line
+            view = cg.lane2_view()
+            if "1 / 30" in view["cien"]:
+                break
+            time.sleep(0.05)
         self.assertIn("1 / 30", view["cien"])
         self.assertIn("cień", view["tryb"])
 
