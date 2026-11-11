@@ -57,6 +57,22 @@
 #AI-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/robot-outline.svg"); }
 #Linki-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/link-variant.svg"); }
 
+/* Licznik przy pozycji menu (custom.js, HOM-138): szary = czeka, żółty = do sprawdzenia, czerwony = awaria */
+#myTab .hl-badge {
+  flex: none;
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  color: rgb(var(--color-100));
+  background: rgb(var(--color-400) / 0.3);
+}
+#myTab .hl-badge[data-level="1"] { color: #1c1917; background: #fbbf24; }
+#myTab .hl-badge[data-level="2"] { color: #fff; background: #dc2626; }
+
 /* ---------- Komputer: menu boczne ---------- */
 @media (min-width: 1024px) {
   #inner_wrapper {
@@ -91,6 +107,9 @@
     justify-content: flex-start;
     padding: 0.6rem 0.75rem;
     text-align: left;
+  }
+  #myTab .hl-badge {
+    margin-left: auto;
   }
   /* Pasek górny (zasoby CT 101 + wyszukiwarka) zostaje przy przewijaniu */
   #information-widgets {
@@ -134,6 +153,18 @@
     font-size: 0.62rem;
     overflow: hidden;
     white-space: nowrap;
+  }
+  #myTab button[role="tab"] {
+    position: relative;
+  }
+  #myTab .hl-badge {
+    position: absolute;
+    top: 0.2rem;
+    left: calc(50% + 0.45rem);
+    min-width: 1rem;
+    padding: 0 0.25rem;
+    font-size: 0.6rem;
+    line-height: 1rem;
   }
   /* „Infrastruktura” nie mieści się w 1/6 szerokości telefonu — krótsza etykieta */
   #Infrastruktura-tab {

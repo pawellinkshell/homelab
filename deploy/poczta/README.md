@@ -1,6 +1,6 @@
 # poczta: archiwum prywatnych skrzynek (HOM-123), webmail (HOM-136) i odsiew (HOM-135)
 
-mbsync pobiera tylko do odczytu cztery prywatne skrzynki (WP, Gmail, Outlook, Hotmail) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`. Webmail (Roundcube nad Dovecotem, tylko do odczytu, wyszukiwanie w treści): http://192.168.51.12:8110 i https://poczta.tail5ef6d5.ts.net.
+mbsync pobiera tylko do odczytu prywatne skrzynki (WP, Gmail, Outlook, Hotmail oraz opcjonalnie Gmail 2 i Gmail 3, HOM-139) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`. Webmail (Roundcube nad Dovecotem, tylko do odczytu, wyszukiwanie w treści): http://192.168.51.12:8110 i https://poczta.tail5ef6d5.ts.net.
 
 Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../docs/poczta.md).
 

@@ -23,7 +23,10 @@ import urllib.parse
 import urllib.request
 
 # Account -> kind of secret. Work mailboxes are out of scope (HOM-122) and must not be added.
-ACCOUNTS = {"wp": "haslo", "gmail": "haslo", "outlook": "oauth", "hotmail": "oauth"}
+ACCOUNTS = {"wp": "haslo", "gmail": "haslo", "gmail2": "haslo", "gmail3": "haslo",
+            "outlook": "oauth", "hotmail": "oauth"}
+# Extra accounts (HOM-139): with an empty POCZTA_<KONTO>_LOGIN they are "nieuzywane", not an error.
+OPCJONALNE = ("gmail2", "gmail3")
 
 SEKRETY = os.environ.get("POCZTA_SEKRETY", "/sekrety")
 STAN = os.environ.get("POCZTA_STAN", "/stan")
@@ -182,6 +185,11 @@ def synchronizuj(konto, now=time.time, run=subprocess.run):
     path = os.path.join(STAN, f"{konto}.json")
     stan = wczytaj_json(path) or {"konto": konto}
     stan["ostatnia_proba"] = now()
+    if konto in OPCJONALNE and not os.environ.get(f"POCZTA_{konto.upper()}_LOGIN", "").strip():
+        stan.update(wynik="nieuzywane")
+        stan.pop("blad", None)
+        zapisz_json(path, stan)
+        return False
     if not os.path.exists(plik_sekretu(konto)):
         stan.update(wynik="brak-sekretu", blad=f"brak pliku {plik_sekretu(konto)}")
         zapisz_json(path, stan)

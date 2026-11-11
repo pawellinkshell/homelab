@@ -1,3 +1,51 @@
+// Liczniki przy pozycjach menu (HOM-138): ile spraw czeka na stronie Infrastruktura, Kopie, Aktualizacje.
+// Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
+(function () {
+  const SUMMARY = "http://192.168.51.12:8080/api/summary";
+  let menu = {};
+
+  function paint() {
+    document.querySelectorAll('#myTab button[role="tab"]').forEach((btn) => {
+      const info = menu[btn.id.replace(/-tab$/, "")];
+      let badge = btn.querySelector(".hl-badge");
+      if (!info || !info.n) { if (badge) badge.remove(); return; }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "hl-badge";
+        btn.appendChild(badge);
+      }
+      const text = String(info.n);
+      if (badge.textContent !== text) badge.textContent = text;
+      if (badge.dataset.level !== String(info.poziom)) badge.dataset.level = String(info.poziom);
+      const title = info.poziom === 2 ? "awaria" : info.poziom === 1 ? "do sprawdzenia" : "czeka";
+      if (badge.title !== title) badge.title = title;
+    });
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(SUMMARY, { cache: "no-store" });
+      menu = (await r.json()).menu || {};
+    } catch (e) {
+      menu = {};
+    }
+    paint();
+  }
+
+  function init() {
+    refresh();
+    setInterval(refresh, 60000);
+    // React przerysowuje menu przy zmianie strony — licznik wraca, gdy zniknie.
+    new MutationObserver(() => {
+      const tabs = document.querySelectorAll('#myTab button[role="tab"]');
+      if ([...tabs].some((b) => (menu[b.id.replace(/-tab$/, "")] || {}).n && !b.querySelector(".hl-badge"))) paint();
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
 // Przełączniki dostępu agenta Claude do hostów (HOM-40).
 // Dokleja do kafelka „Claude” (zakładka i grupa AI) przełączniki, które wywołują claude-gate na pve.
 // Hasło właściciela trzymane jest tylko w sessionStorage tej karty przeglądarki.

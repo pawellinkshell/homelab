@@ -124,6 +124,17 @@ class SyncTest(Base):
     def run_ok(self, *a, **kw):
         return subprocess.CompletedProcess(a[0], 0, "", "")
 
+    def test_extra_account_without_address_is_unused(self):
+        with mock.patch.dict(os.environ, {"POCZTA_GMAIL2_LOGIN": ""}):
+            self.assertFalse(self.p.synchronizuj("gmail2", now=lambda: 100.0))
+        s = self.stan("gmail2")
+        self.assertEqual(s["wynik"], "nieuzywane")
+        self.assertNotIn("blad", s)
+        self.sekret("gmail2.haslo", "x")
+        with mock.patch.dict(os.environ, {"POCZTA_GMAIL2_LOGIN": "e@gmail.com"}):
+            self.assertTrue(self.p.synchronizuj("gmail2", now=lambda: 100.0, run=self.run_ok))
+        self.assertEqual(self.stan("gmail2")["wynik"], "ok")
+
     def test_missing_secret_is_reported(self):
         self.assertFalse(self.p.synchronizuj("wp", now=lambda: 100.0))
         s = self.stan("wp")
@@ -188,7 +199,7 @@ class ConfigTest(unittest.TestCase):
             text = f.read()
         channels = [b for b in text.split("\nChannel ")[1:]]
         self.assertEqual(sorted(b.split("\n", 1)[0] for b in channels),
-                         ["gmail", "hotmail", "outlook", "wp"])
+                         ["gmail", "gmail2", "gmail3", "hotmail", "outlook", "wp"])
         for b in channels:
             lines = [l.strip() for l in b.split("\n\n")[0].splitlines()]
             self.assertIn("Sync PullNew PullFlags", lines)
@@ -221,8 +232,8 @@ class WebmailConfigTest(unittest.TestCase):
     def test_every_account_namespace_keeps_indexes_out_of_maildir(self):
         conf = self.read("dovecot.conf")
         ns = {b.split(" {", 1)[0]: b.split("\n}", 1)[0] for b in conf.split("\nnamespace ")[1:]}
-        self.assertEqual(sorted(ns), ["gmail", "hotmail", "inbox", "outlook", "wp"])
-        for name in ("gmail", "hotmail", "outlook", "wp"):
+        self.assertEqual(sorted(ns), ["gmail", "gmail2", "gmail3", "hotmail", "inbox", "outlook", "wp"])
+        for name in ("gmail", "gmail2", "gmail3", "hotmail", "outlook", "wp"):
             block = ns[name]
             self.assertIn("mail_path = /poczta/%s\n" % name, block)
             self.assertIn("mailbox_list_layout = fs", block)  # mbsync SubFolders Verbatim

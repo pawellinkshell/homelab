@@ -1,6 +1,29 @@
 # Układ: grupy są przypisane do zakładek (stron) w settings.yaml → layout.
 # Start: aplikacje · Infrastruktura: hosty i sieć · Kopie · Aktualizacje · AI · Linki.
 
+- Stan:
+    - Stan homelabu:
+        icon: mdi-heart-pulse
+        description: Co wymaga uwagi · szczegóły na stronach Infrastruktura, Kopie i Aktualizacje
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/summary
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Ogółem
+            - field: hosty
+              label: Hosty
+            - field: siec
+              label: Sieć
+            - field: kopia
+              label: Kopia nocna
+            - field: aktualizacje
+              label: Aktualizacje
+            - field: poczta
+              label: Poczta
+
 - Zdjęcia i filmy:
     - Immich:
         icon: immich.png
@@ -94,7 +117,7 @@
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
         target: _blank
-        description: "WP, Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
+        description: "WP, 3× Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
         widget:
           type: customapi
           url: http://hoststats:8080/api/poczta
@@ -107,6 +130,10 @@
               label: WP
             - field: gmail
               label: Gmail
+            - field: gmail2
+              label: Gmail 2
+            - field: gmail3
+              label: Gmail 3
             - field: outlook
               label: Outlook
             - field: hotmail
@@ -248,9 +275,10 @@
     - PBS · WD12:
         icon: proxmox.png
         href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12 · włączany nocą
+        description: Proxmox Backup Server · datastore wd12 · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: proxmoxbackupserver
+          hideErrors: true  # ASUS śpi w dzień; awarię kopii pokazuje „Ostatni vzdump” i „Stan homelabu”
           url: https://192.168.51.14:8007
           username: "{{HOMEPAGE_VAR_PBS_TOKEN_ID}}"
           password: "{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
@@ -258,9 +286,10 @@
     - Kopie na WD12:
         icon: mdi-database-clock
         href: https://192.168.51.14:8007
-        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · gdy ASUS włączony
+        description: Ostatnia kopia każdej grupy (VM/CT, Immich) · dane tylko nocą, gdy ASUS jest włączony
         widget:
           type: customapi
+          hideErrors: true  # jw.
           url: https://192.168.51.14:8007/api2/json/admin/datastore/wd12/groups
           headers:
             Authorization: "PBSAPIToken={{HOMEPAGE_VAR_PBS_TOKEN_ID}}:{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"

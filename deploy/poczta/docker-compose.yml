@@ -1,5 +1,5 @@
-# Archiwum poczty, etap 1 (HOM-123): mbsync pobiera cztery prywatne skrzynki (WP, Gmail,
-# Outlook, Hotmail) do Maildir na Crucial. Tylko odczyt: nic nie zmienia się na kontach źródłowych.
+# Archiwum poczty, etap 1 (HOM-123): mbsync pobiera prywatne skrzynki (WP, Gmail,
+# Outlook, Hotmail; opcjonalnie Gmail 2 i 3, HOM-139) do Maildir na Crucial. Tylko odczyt: nic nie zmienia się na kontach źródłowych.
 # CT 101: /opt/poczta. Stan kont czyta hoststats (kafelek Homepage). Webmail (HOM-136): port 8110
 # na 192.168.51.12 i sidecar Tailscale `poczta`, usługi na dole pliku.
 # Poczta: /mnt/crucial/poczta/<konto>/ (nocny backup na PBS, grupa mail-auto).

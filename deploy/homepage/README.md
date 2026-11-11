@@ -25,7 +25,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 
 | Strona (zakładka) | Adres | Grupy | Do czego |
 |---|---|---|---|
-| Start | `/#start` | Zdjęcia i filmy, Muzyka, Dom i finanse, Dokumenty i hasła | aplikacje na co dzień |
+| Start | `/#start` | Stan, Zdjęcia i filmy, Muzyka, Dom i finanse, Dokumenty i hasła | stan homelabu w jednym kafelku, pod nim aplikacje na co dzień |
 | Infrastruktura | `/#infrastruktura` | Proxmox, Sieć, Historia — temperatura i bateria (zwinięta) | stan hostów i sieci |
 | Kopie | `/#kopie` | Kopie zapasowe | PBS i nocny `vzdump` |
 | Aktualizacje | `/#aktualizacje` | Aktualizacje → Hosty, Systemy kontenerów (LXC), Aplikacje i obrazy Docker | co czeka na aktualizację |
@@ -34,6 +34,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 
 - **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: lupa nad dolnym paskiem). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
 - **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
+- **Liczniki w menu:** liczba przy pozycji Infrastruktura, Kopie lub Aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
 - Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie.
 
 Jak to jest zrobione:
@@ -59,7 +60,8 @@ Jak to jest zrobione:
 | Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
 | Historia — temperatura i bateria | Lenovo PVE — historia, ASUS PVE — historia | `hoststats` (te same adresy co kafelki hostów) | temperatura i bateria: min/maks z 24 h i 7 dni; szacowany czas pracy na baterii. Grupa jest zwinięta — rozwija ją kliknięcie nagłówka |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
-| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
+| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego konta (WP, Gmail, Gmail 2, Gmail 3, Outlook, Hotmail; nieużywane konto: „— nieużywane”): liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
+| Stan | Stan homelabu | `hoststats` (`/api/summary`) | jedna linia na obszar: hosty, sieć, kopia nocna, aktualizacje, poczta; 🟢 działa, 🟡 do sprawdzenia, 🔴 awaria. Czekające aktualizacje (🟠) nie zmieniają stanu ogólnego ([HOM-138](https://linear.app/pawel-linkshell-homelab/issue/HOM-138)) |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
@@ -68,13 +70,13 @@ Jak to jest zrobione:
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
-ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelki ASUS PVE, PBS i „Kopie na WD12” pokazują błąd połączenia — to oczekiwane. „Ostatni vzdump” czyta dane z Lenovo i działa zawsze.
+ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelek ASUS PVE pokazuje „uśpiony”, a kafelki PBS i „Kopie na WD12” nie mają danych (`hideErrors` chowa błąd połączenia). „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
 
 Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
 
 ## Zbieracz `hoststats`
 
-Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.12` tylko po to, żeby hosty mogły wysłać raport aktualizacji (zob. niżej).
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.12`, żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
 
 | Oznaczenie | Znaczenie |
 |---|---|
@@ -88,6 +90,22 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 | 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan; min/maks pokazują dane z okresów, gdy był włączony |
 
 Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
+
+### Podsumowanie (`/api/summary`)
+
+`hoststats` składa stan z gotowych opisów kafelków i z ostatniego zadania `vzdump` (API PVE Lenovo, odczyt co 10 min):
+
+| Linia | Skąd | Kiedy 🟡 / 🔴 |
+|---|---|---|
+| Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
+| Sieć | kafelek routera: internet, DNS routera, panel | jw. |
+| Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
+| Aktualizacje | wszystkie kafelki aktualizacji | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
+| Poczta | kafelek „Poczta (archiwum)” | ⚠️ → 🟡, ❌ → 🔴 |
+
+Pole `menu` zawiera liczniki dla pozycji menu. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
+
+Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia je też `run_checks.py`).
 
 ## Aktualizacje
 
