@@ -64,6 +64,24 @@ class MailTile(unittest.TestCase):
         self.put("zyje.json", {"ts": self.now - 3600})
         self.assertTrue(self.h.mail_render(self.now)["stan"].startswith("❌ kontener poczta nie działa (ostatnio"))
 
+    def test_triage_line(self):
+        t, now = self.h.triage_line, self.now
+        self.assertEqual(t(None, now), "⚪ nie wdrożony (docs/poczta.md)")
+        base = {"ts": now - 60, "co_ile": 600, "limit": 400, "blad": None,
+                "dzis": {"do-zrobienia": 2, "szum": 40, "wlasna": 3}}
+        self.assertEqual(t(base, now), "🧪 tryb próbny · dziś: 2 do zrobienia, 40 szum")
+        self.assertEqual(t({**base, "blad": "brak-klucza"}, now), "⚪ czeka na klucz Jev (docs/poczta.md)")
+        self.assertTrue(t({**base, "blad": "limit-dzienny"}, now).startswith("⚠️ limit dzienny Jev (400)"))
+        self.assertTrue(t({**base, "blad": "Jev: HTTP 503"}, now).startswith("❌ Jev: HTTP 503"))
+        self.assertTrue(t({**base, "ts": now - 3 * 3600}, now).startswith("❌ usługa odsiew nie działa"))
+        self.assertIn("raport tylko w pliku", t({**base, "raport": {"blad": "brak-webhooka"}}, now))
+        self.assertTrue(t({**base, "raport": {"blad": "webhook: URLError"}}, now).startswith("⚠️"))
+        self.assertIn("raport wysłany", t({**base, "raport": {"wyslany": True, "ts": now - 3600}}, now))
+        self.assertEqual(t({**base, "dzis": {}}, now), "🧪 tryb próbny · dziś: brak nowej poczty")
+
+    def test_render_has_triage_field(self):
+        self.assertEqual(self.h.mail_render(self.now)["odsiew"], "⚪ nie wdrożony (docs/poczta.md)")
+
 
 if __name__ == "__main__":
     unittest.main()
