@@ -57,6 +57,7 @@ plugins:
   - extras
   - replaygain
   - analysis
+  - discogsfill
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]

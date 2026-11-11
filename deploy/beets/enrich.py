@@ -270,12 +270,12 @@ def nsp_rules(decades, genres, minimum=10):
 _last = collections.defaultdict(float)
 
 
-def get_json(url, gap=0.0):
+def get_json(url, gap=0.0, headers=None):
     host = urllib.parse.urlparse(url).netloc
     wait = _last[host] + gap - time.time()
     if wait > 0:
         time.sleep(wait)
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json", **(headers or {})})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
