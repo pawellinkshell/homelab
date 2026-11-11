@@ -1,6 +1,6 @@
 # poczta: archiwum prywatnych skrzynek (HOM-123) i odsiew (HOM-135)
 
-mbsync pobiera tylko do odczytu cztery prywatne skrzynki (WP, Gmail, Outlook, Hotmail) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`.
+mbsync pobiera tylko do odczytu prywatne skrzynki (WP, Gmail, Outlook, Hotmail oraz opcjonalnie Gmail 2 i Gmail 3, HOM-139) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`.
 
 Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../docs/poczta.md).
 

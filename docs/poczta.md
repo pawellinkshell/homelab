@@ -1,6 +1,6 @@
 # Poczta: archiwum prywatnych skrzynek
 
-Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z czterech prywatnych skrzynek (WP, Gmail, Outlook, Hotmail) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
+Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z prywatnych skrzynek (WP, Gmail, Outlook, Hotmail oraz opcjonalnie dwóch kolejnych kont Gmail, [HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
 
 Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Przed nami: webmail i wyszukiwanie ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)), streszczenia pisane przez Claude'a.
 
@@ -134,7 +134,7 @@ cp /opt/poczta/.env.example /opt/poczta/.env && chmod 600 /opt/poczta/.env && ch
 nano /opt/poczta/.env
 ```
 
-Wpisz adresy e-mail czterech kont (`POCZTA_WP_LOGIN` itd.). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
+Wpisz adresy e-mail kont (`POCZTA_WP_LOGIN` itd.; `POCZTA_GMAIL2_LOGIN` i `POCZTA_GMAIL3_LOGIN` puste = nieużywane). `POCZTA_MS_CLIENT_ID` uzupełnisz w kroku 4. Kontener czyta `.env` tylko przy tworzeniu, więc po każdej zmianie tego pliku:
 
 ```bash
 cd /opt/poczta && docker compose up -d --force-recreate
