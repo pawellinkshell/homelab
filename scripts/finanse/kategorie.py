@@ -14,8 +14,8 @@ Token: env FIREFLY_TOKEN. Pattern syntax (case-insensitive):
   "=text"   destination account name is exactly text
   "d:text"  description contains text
 Letters outside ASCII (ą, ł, ż...) are matched case-sensitively, as Firefly III does: add both spellings.
-A payee must match one category only: at import the first matching rule wins, but firing the rules
-over the history lets the last one win. The report lists payees that match more than one category.
+A payee should match one category only. The first matching rule wins, both at import and when --apply
+fires the rules over the history; the report lists payees that match more than one category.
 Tag rows are independent of categories.
 """
 import argparse
@@ -182,9 +182,7 @@ def sync(ff):
         group = ff.call("POST", "/rule-groups", {"title": GROUP, "active": True})["data"]["id"]
     for old in list(ff.pages(f"/rule-groups/{group}/rules")):
         ff.call("DELETE", f"/rules/{old['id']}")
-    for payload in rule_payloads(group):
-        ff.call("POST", "/rules", payload)
-    return group
+    return [ff.call("POST", "/rules", payload)["data"]["id"] for payload in rule_payloads(group)]
 
 
 def halves(start, end):
@@ -193,19 +191,22 @@ def halves(start, end):
     return (start, mid), (mid + datetime.timedelta(days=1), end)
 
 
-def fire(ff, group, start, end, span=datetime.timedelta(days=365)):
-    """Fire the rule group on the history in chunks; a chunk that times out (HTTP 504) is split in half."""
-    while start <= end:
-        stop = min(start + span, end)
-        todo = [(start, stop)]
+def fire(ff, rules, start, end):
+    """Fire the rules on the history one by one, in reverse order.
+
+    Firing ignores stop_processing (the last matching rule wins), so the reverse order makes the first
+    rule in the table win, as at import. Firing the whole group at once is slow and times out (HTTP 504);
+    a single rule usually takes 10-70 s. A range that still times out is split in half.
+    """
+    for rule in reversed(rules):
+        todo = [(start, end)]
         while todo:
             a, b = todo.pop()
-            ok = ff.call("POST", f"/rule-groups/{group}/trigger", allow_timeout=True, start=a.isoformat(), end=b.isoformat())
+            ok = ff.call("POST", f"/rules/{rule}/trigger", allow_timeout=True, start=a.isoformat(), end=b.isoformat())
             if ok is False:
                 if a == b:
-                    sys.exit(f"rule group timed out on a single day: {a}")
+                    sys.exit(f"rule {rule} timed out on a single day: {a}")
                 todo.extend(halves(a, b))
-        start = stop + datetime.timedelta(days=1)
 
 
 def main():
@@ -217,8 +218,7 @@ def main():
     today = datetime.date.today()
     start, end = (today - datetime.timedelta(days=365)).isoformat(), today.isoformat()
     if args.apply:
-        group = sync(ff)
-        fire(ff, group, datetime.date(2017, 1, 1), today)
+        fire(ff, sync(ff), datetime.date(2017, 1, 1), today)
         rows = [(float(s["amount"]), s.get("category_name"), s["destination_name"]) for s in withdrawals(ff, start, end)]
         label = "in Firefly III"
     else:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the Firefly III importers (HOM-151): python3 scripts/finanse/test_finanse.py
+"""Unit tests for the Firefly III importers (HOM-151) and categories (HOM-146): python3 scripts/finanse/test_finanse.py
 
 All fixtures are synthetic: no real statement data, names or account numbers.
 """
@@ -26,6 +26,7 @@ def load(name):
 
 
 ing, paypal, revolut, bank = load("ing_import"), load("paypal_import"), load("revolut_import"), load("bank_csv_import")
+kat = load("kategorie")
 
 
 def write(tmp, name, text, encoding="utf-8"):
@@ -457,6 +458,101 @@ class ApplyTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_main(read=500)
         self.assertNotIn("POST", self.methods())
+
+
+class CategoriesTest(unittest.TestCase):
+    def test_pattern_syntax(self):
+        self.assertEqual(kat.parse("d:Czynsz"), ("description_contains", "Czynsz"))
+        self.assertEqual(kat.parse("^Dino"), ("destination_account_starts", "Dino"))
+        self.assertEqual(kat.parse("=Plus"), ("destination_account_is", "Plus"))
+        self.assertEqual(kat.parse("Lidl"), ("destination_account_contains", "Lidl"))
+
+    def test_matching_folds_ascii_only(self):
+        self.assertTrue(kat.matches("Lidl", "LIDL SKLEP 123", ""))
+        self.assertTrue(kat.matches("^Dino", "dino polska", ""))
+        self.assertFalse(kat.matches("^Dino", "Sklep Dino", ""))
+        self.assertTrue(kat.matches("=Plus", "PLUS", ""))
+        self.assertFalse(kat.matches("=Plus", "Plus GSM", ""))
+        self.assertTrue(kat.matches("d:Czynsz", "Ktoś", "czynsz za maj"))
+        # Non-ASCII letters keep their case, as in Firefly III.
+        self.assertFalse(kat.matches("Żabka", "żabka 1", ""))
+        self.assertTrue(kat.matches("ZABKA", "Zabka Polska", ""))
+
+    def test_categorize_returns_category_and_tags(self):
+        self.assertEqual(kat.categorize("Biedronka 1234", "zakupy"), ("Jedzenie: zakupy", []))
+        self.assertEqual(kat.categorize("ZEC Service sp. z o.o.", ""), ("Mieszkanie i media", ["mieszkanie Wrocław"]))
+        self.assertEqual(kat.categorize("Nieznany Odbiorca", "przelew"), (None, []))
+
+    def test_table_has_no_conflicts_on_known_payees(self):
+        for dst in ["IKEA Retail Sp. z o.o Kobierzyce PL", "Ikano Bank – raty", "Biedronka 1", "Glovo", "Bolt", "Allegro", "Apteka Gemini"]:
+            self.assertEqual(len(kat.candidates(dst, "")), 1, dst)
+
+    def test_names_are_unique(self):
+        cats = [c for c, _ in kat.CATEGORIES] + kat.MANUAL_CATEGORIES
+        tags = [t for t, _ in kat.TAGS] + kat.MANUAL_TAGS
+        self.assertEqual(len(cats), len(set(cats)))
+        self.assertEqual(len(tags), len(set(tags)))
+
+    def test_rules_tags_first_and_categories_stop(self):
+        rules = kat.rule_payloads(7)
+        n = len(kat.TAGS)
+        self.assertEqual([r["order"] for r in rules], list(range(1, len(rules) + 1)))
+        self.assertTrue(all(r["rule_group_id"] == "7" for r in rules))
+        self.assertTrue(all(not r["stop_processing"] and r["actions"][0]["type"] == "add_tag" for r in rules[:n]))
+        self.assertTrue(all(r["stop_processing"] and r["actions"][0]["type"] == "set_category" for r in rules[n:]))
+        self.assertEqual(len(rules), n + len(kat.CATEGORIES))
+        self.assertTrue(all(not r["strict"] for r in rules))  # any trigger matches
+
+    def test_coverage_by_value(self):
+        self.assertAlmostEqual(kat.coverage([(90.0, "A"), (10.0, None)]), 90.0)
+        self.assertEqual(kat.coverage([]), 100.0)
+
+    def test_fire_runs_rules_in_reverse_and_splits_timeouts(self):
+        calls = []
+
+        class FF:
+            def call(self, method, path, allow_timeout=False, **q):
+                a, b = (datetime.date.fromisoformat(q[k]) for k in ("start", "end"))
+                calls.append((path, a, b))
+                return False if path == "/rules/2/trigger" and (b - a).days > 3 else None
+
+        kat.fire(FF(), ["1", "2"], datetime.date(2024, 1, 1), datetime.date(2024, 1, 10))
+        self.assertEqual(calls[0][0], "/rules/2/trigger")
+        self.assertEqual(calls[-1], ("/rules/1/trigger", datetime.date(2024, 1, 1), datetime.date(2024, 1, 10)))
+        ok = [(a, b) for p, a, b in calls if p == "/rules/2/trigger" and (b - a).days <= 3]
+        days = sorted(a + datetime.timedelta(d) for a, b in ok for d in range((b - a).days + 1))
+        self.assertEqual(days, [datetime.date(2024, 1, 1) + datetime.timedelta(d) for d in range(10)])
+
+    def test_fire_gives_up_on_a_single_day(self):
+        class FF:
+            def call(self, *a, **q):
+                return False
+
+        with self.assertRaises(SystemExit):
+            kat.fire(FF(), ["1"], datetime.date(2024, 1, 1), datetime.date(2024, 1, 2))
+
+    def test_sync_replaces_rules_and_returns_their_ids(self):
+        calls = []
+
+        class FF:
+            def pages(self, path, **q):
+                if path == "/rule-groups":
+                    return [{"id": "3", "attributes": {"title": kat.GROUP}}]
+                if path == "/rule-groups/3/rules":
+                    return [{"id": "50"}]
+                if path == "/categories":
+                    return [{"attributes": {"name": c}} for c, _ in kat.CATEGORIES] + \
+                        [{"attributes": {"name": c}} for c in kat.MANUAL_CATEGORIES]
+                return [{"attributes": {"tag": t}} for t, _ in kat.TAGS]
+
+            def call(self, method, path, body=None, **q):
+                calls.append((method, path, body and body.get("name", body.get("tag"))))
+                return {"data": {"id": str(100 + len(calls))}}
+
+        ids = kat.sync(FF())
+        self.assertEqual(calls[0], ("POST", "/tags", kat.MANUAL_TAGS[0]))  # only the missing tag is created
+        self.assertEqual(calls[1], ("DELETE", "/rules/50", None))
+        self.assertEqual(len(ids), len(kat.TAGS) + len(kat.CATEGORIES))
 
 
 if __name__ == "__main__":
