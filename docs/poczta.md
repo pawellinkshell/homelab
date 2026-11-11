@@ -111,7 +111,7 @@ Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
-Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `webmail-haslo`, katalogi `roundcube-plugin/` i `ts-config/`. Przed pierwszym `up`:
+Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Przed pierwszym `up`:
 
 ```bash
 mkdir -p /mnt/crucial/poczta-indeks /opt/poczta/webmail/sekrety && chmod 700 /opt/poczta/webmail/sekrety
