@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import subprocess
 import re
 import sys
 import types
@@ -274,24 +275,48 @@ class Step(unittest.TestCase):
         self.assertEqual(idn.load_partial('[{"at": 30, "error": "x"}, {"at": 90}]'), {90.0: {"at": 90}})
 
     def test_unreadable_file_gets_a_note_once(self):
-        def unreadable(at):
-            return [seg(a, error=idn.UNREADABLE + "ffmpeg: invalid data") for a in at]
-        self.run_step(unreadable)
-        self.assertTrue(self.item["identify_checked"])
-        self.assertEqual(self.item["identify_note"], "nierozpoznany: nie da się odczytać pliku (ffmpeg: invalid data)")
-        self.assertEqual(self.item["artist"], "")
+        def cut(path, at):  # what essentia/shazam.py fragment() raises when ffmpeg cannot decode the file
+            raise subprocess.CalledProcessError(1, ["ffmpeg"], stderr=b"Invalid data found when processing input")
 
-    def test_rate_limit_ends_the_run_even_when_the_mix_finishes(self):
+        async def never(audio):
+            raise AssertionError("asked Shazam")
+
+        def unreadable(at):
+            return asyncio.run(shazam.run("/music/x.mp3", at, never, (Limited,), gap=0, rate_wait=0, cut=cut))
+        for _ in range(2):
+            self.run_step(unreadable)
+        self.assertTrue(self.item["identify_checked"])
+        self.assertEqual(self.item["identify_note"],
+                         "nierozpoznany: nie da się odczytać pliku (ffmpeg: Invalid data found when processing input)")
+        self.assertEqual((self.item["artist"], self.item.stored), ("", 1))  # checked once, then skipped
+
+    def test_rate_limited_mix_waits_and_its_track_list_reaches_the_end(self):
         mix = Item(id=9, artist="", title="Hot Mix 1", length=3510.0, path="/music/m.mp3")
         other = Item(id=10, artist="", title="smereka", length=200.0, path="/music/y.mp3")
+        at = idn.offsets(mix.length)
         asked = []
 
-        def answers(at):  # the last fragment hits the limit, within the quarter a mix tolerates
-            asked.append(at)
-            return [seg(a, "A", "One") for a in at[:-1]] + [seg(at[-1], error="RateLimited: 429")]
-        self.run_step(answers, items=[mix, other])
+        def five_an_hour(offs):  # the quota: 5 answers, then 429 for the rest (as shazam.run returns them)
+            asked.append(list(offs))
+            return [seg(a, f"A{int(a) // 600}", "One", key=str(int(a) // 600)) if i < 5 else seg(a, error="RateLimited: 429")
+                    for i, a in enumerate(offs)]
+        self.run_step(five_an_hour, items=[mix, other])
+        self.assertNotIn("identify_checked", mix)  # 53 of 58 missing is not "a quarter failed"
+        self.assertEqual((len(asked), other.stored), (1, 0))  # 429 ends the run: `other` waits
+        runs = 1
+        while "identify_checked" not in mix:
+            self.run_step(five_an_hour, items=[mix])
+            runs += 1
+        self.assertEqual(runs, -(-len(at) // 5))
+        self.assertEqual(sum(len(a) for a in asked), sum(len(at) - 5 * n for n in range(runs)))
+        self.assertTrue(mix["comments"].endswith("50:30 A5 – One"))  # the last ten minutes are in the list
+        self.assertNotIn("identify_partial", mix)
+
+    def test_a_failed_fragment_within_a_quarter_does_not_hold_a_mix(self):
+        mix = Item(id=9, artist="", title="Hot Mix 1", length=3510.0, path="/music/m.mp3")
+        self.run_step(lambda at: [seg(a, "A", "One") if i % 8 else seg(a, error="TimeoutError: ")
+                                  for i, a in enumerate(at)], items=[mix])
         self.assertTrue(mix["identify_checked"])
-        self.assertEqual((len(asked), other.stored), (1, 0))
 
     def test_lucene_escapes_quotes(self):
         self.assertEqual(idn.lucene('12" Mix \\ A'), '12\\" Mix \\\\ A')

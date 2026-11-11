@@ -55,7 +55,8 @@ SERVICE = os.environ.get("ESSENTIA_URL", "http://essentia:8000")
 MIX_MIN, MIX_STEP = 900, 60  # seconds: a DJ mix, and the distance of its fragments
 FRAGMENT = 12  # seconds, as in essentia/shazam.py
 SOUND_MIN = 2  # fragments that must agree
-UNREADABLE = "unreadable: "  # the service cannot decode the file: no later run will do better
+UNREADABLE = "unreadable: "  # as in essentia/shazam.py: ffmpeg cannot decode the file, no later run will do better
+UNASKED = ("RateLimited", "not asked")  # fragments Shazam has not answered yet: a mix waits for them
 COMMENT_HEAD = "Tracklista (Shazam):"  # config.yaml: zero.comments keeps comments with this prefix
 NUMBER = re.compile(r"\b\d+\b")
 MIX_NUMBER = re.compile(r"[\s,_-]*(?:\b(?:vol|cz|part|nr|no)\b\.?|#)?[\s_-]*\d+\s*$", re.I)
@@ -235,9 +236,12 @@ def merge(at, heard, fresh):
 
 
 def too_many_errors(segments, mix):
-    """Not answered by Shazam: a mix tolerates a quarter of its fragments, a single track none."""
-    errors = sum(1 for s in segments if s.get("error"))
-    return errors > (len(segments) // 4 if mix else 0)
+    """Not answered by Shazam: a single track tolerates none. A mix tolerates a quarter of its fragments failing
+    (timeout, network), but not one still waiting for the rate limit: under the limit those are always the tail."""
+    errors = [s["error"] for s in segments if s.get("error")]
+    if mix and any(e.startswith(UNASKED) for e in errors):
+        return True
+    return len(errors) > (len(segments) // 4 if mix else 0)
 
 
 # ---------------------------------------------------------------- network
@@ -283,7 +287,7 @@ def search(title):
 def step_identify(lib, apply, query=(), again=False):
     todo = [i for i in lib.items(list(query)) if no_artist(i.artist) and i.title
             and (again or not i.get("identify_checked"))]
-    found = proposals = 0
+    found = proposals = checked = 0
     for it in todo:
         mix = (it.length or 0) >= MIX_MIN
         at = offsets(it.length or 0)
@@ -308,7 +312,6 @@ def step_identify(lib, apply, query=(), again=False):
             if rate_limited(fresh):  # the quota is spent: every further request would fail too
                 break
             continue
-        stop = rate_limited(fresh)  # a mix may finish within its tolerance; the next track would hit the limit
         heard = [s for s in segments if not s.get("error")]
         try:
             if unreadable:
@@ -319,12 +322,11 @@ def step_identify(lib, apply, query=(), again=False):
         except (OSError, ValueError, RuntimeError) as e:  # a catalogue is down: try again next hour
             print(f"ERR identify {it.id} {it.title}: {e}", file=sys.stderr)
             continue
+        checked += 1
         found += res["status"] == "found"
         proposals += res["status"] == "proposal"
         print(f"{it.id}\t{it.title}\t{res['note']}")
         if not apply:
-            if stop:
-                break
             continue
         it["identify_note"] = res["note"]
         it["identify_checked"] = int(time.time())
@@ -340,9 +342,7 @@ def step_identify(lib, apply, query=(), again=False):
             it.try_write()
             it.move(MoveOperation.MOVE)
         it.store()
-        if stop:
-            break
-    print(f"identify: checked={len(todo)} found={found} proposals={proposals} apply={apply}", file=sys.stderr)
+    print(f"identify: todo={len(todo)} checked={checked} found={found} proposals={proposals} apply={apply}", file=sys.stderr)
 
 
 def step_report(lib, query=()):

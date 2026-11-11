@@ -40,6 +40,9 @@ def result(at, answer):
     return {"at": at, "artist": track["subtitle"], "title": track["title"], "key": str(track.get("key") or "")}
 
 
+UNREADABLE = "unreadable: "  # ffmpeg cannot decode the file: no later run will do better (identify.py)
+
+
 async def run(path, offsets, recognize, limited=(), gap=GAP, rate_wait=RATE_WAIT, cut=fragment):
     """recognize(bytes) -> Shazam answer (awaitable); `limited`: exception types that mean HTTP 429."""
     out, waited, stopped = [], False, ""
@@ -50,7 +53,11 @@ async def run(path, offsets, recognize, limited=(), gap=GAP, rate_wait=RATE_WAIT
         if n:
             await asyncio.sleep(gap)
         try:
-            audio = cut(path, at)
+            try:
+                audio = cut(path, at)
+            except subprocess.CalledProcessError as e:
+                out.append({"at": at, "error": f"{UNREADABLE}ffmpeg: {(e.stderr or b'').decode(errors='replace')[:150]}"})
+                continue
             try:
                 answer = await asyncio.wait_for(recognize(audio), TIMEOUT)
             except limited:
