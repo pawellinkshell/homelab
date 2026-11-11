@@ -1,0 +1,15 @@
+{
+  "description": "Homepage stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, wud.env (secrets), hoststats-data and wud-store (app data). Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "config/services.yaml", "mode": "0644"},
+    {"src": "config/settings.yaml", "mode": "0644", "restart": ["homepage"]},
+    {"src": "config/widgets.yaml", "mode": "0644"},
+    {"src": "config/bookmarks.yaml", "mode": "0644"},
+    {"src": "config/proxmox.yaml", "mode": "0644"},
+    {"src": "config/custom.css", "mode": "0644"},
+    {"src": "config/custom.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "hoststats/hoststats.py", "mode": "0644", "restart": ["hoststats"]}
+  ]
+}

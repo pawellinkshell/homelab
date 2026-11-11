@@ -124,6 +124,15 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
 ## Wdrożenie zmian
 
+Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `wud.env`):
+
+```bash
+ssh pve-op app-diff homepage
+ssh pve-op app-deploy homepage
+```
+
+Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
+
 ```bash
 scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/
 scp config/*.yaml config/custom.css config/custom.js docker:/opt/homepage/config/
@@ -131,11 +140,11 @@ scp hoststats/hoststats.py docker:/opt/homepage/hoststats/
 ssh docker 'cd /opt/homepage && docker compose config -q && docker compose up -d'
 ```
 
-Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
+Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poza układem stron w `settings.yaml` (zob. „Uwagi”); zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
 
 ## Uwagi
 
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
 - `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40) są wersjonowane.
 - Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
-- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Wtedy: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.
+- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.

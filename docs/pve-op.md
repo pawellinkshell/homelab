@@ -1,6 +1,6 @@
 # pve-op: operacje root dla agentów
 
-> **Stan:** wdrożone na `pve` 2026-11-08 ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)), od 2026-11-11 w trybie **enforce**: zmiany z zamkniętej listy wykonują się naprawdę ([HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Wcześniej 3 dni trybu cienia: 10 zmian ocenionych poprawnie, 14 słusznych odmów. Operacja `deploy` (instalacja plików z repo według manifestu) jest w kodzie od PR 2; działa po jednorazowej konfiguracji lustra repo na `pve` ([niżej](#wdrozenie-z-repo-deploy)).
+> **Stan:** wdrożone na `pve` 2026-11-08 ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)), od 2026-11-11 w trybie **enforce**: zmiany z zamkniętej listy wykonują się naprawdę ([HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Wcześniej 3 dni trybu cienia: 10 zmian ocenionych poprawnie, 14 słusznych odmów. Operacja `deploy` (instalacja plików z repo według manifestu) jest w kodzie od PR 2; działa po jednorazowej konfiguracji lustra repo na `pve` ([niżej](#wdrozenie-z-repo-deploy)). Etap 2 planu HOM-126 ([HOM-130](https://linear.app/pawel-linkshell-homelab/issue/HOM-130)) dodaje `diag`, `app-diff`/`app-deploy` (stosy Dockera w CT 101), `mkdir-app`, `asus-poweroff` i `can-i`; działają po instalacji nowej wersji `pve-op` na `pve` przez właściciela.
 
 `pve-op` to program na hoście `pve`, który wykonuje jako root **tylko operacje z zamkniętej listy**. Agent (CT 103 albo CT 104) łączy się osobnym kluczem SSH z wymuszonym poleceniem. Nie dostaje powłoki, więc nie przechodzi przez [claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate) ani przez klikanie „zezwól”. Dowolny root (poziom 3) zostaje jak dziś: przełącznik na Homepage i zatwierdzanie każdego polecenia.
 
@@ -13,11 +13,11 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 3. **Lista dozwolonych** (`/etc/pve-op/policy.toml`, z repo): które cele, które usługi i jakie operacje.
 4. **Lista zakazanych** (w kodzie, polityka jej nie zmienia), sprawdzana po dopasowaniu listy dozwolonych:
     - okno backupu **01:55–04:47**: żadna operacja, także odczyt;
-    - CT 101 (wszystkie aplikacje) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**, poza snapshotem;
+    - CT 101 (wszystkie aplikacje) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
     - usługi chronione nigdy nie są uruchamiane ani restartowane: `claude-gate`, `pve-op`, `claude-rc` (sesja agenta), `ssh`/`sshd`, sieć, klaster i proxy PVE, `pve-firewall`, `lxc`, PBS;
-    - VM (Home Assistant): tylko snapshot;
-    - `pct`/`qm` tylko `exec` i `snapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
-    - żaden argument nie zawiera `..` ani nie zaczyna się od `/`.
+    - VM (Home Assistant): tylko snapshot i odczyt (`diag 100 config`, `diag 100 snapshots`);
+    - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
+    - żaden argument nie zawiera `..` ani nie zaczyna się od `/`. Wyjątek: ścieżki, które buduje sam kod (`/opt/<nazwa>` w `mkdir-app` po sprawdzeniu nazwy, klucz wyłączania ASUS-a).
 5. **Tryb, limit, blokada.** Tryb cienia jest domyślny. Limit zmian na dzień (20). Jedna operacja zmieniająca naraz. Warunki wstępne (np. brak aktywnego przebiegu Cezara przed restartem `cezar`).
 6. **Dostęp.** Klucz tylko z `192.168.51.15` i `.16` (`from=`, `restrict`), konto `pve-agent` bez hasła, `sudo` tylko na `/usr/local/sbin/pve-op --ssh`.
 
@@ -26,6 +26,8 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | Operacja | Poziom | Co może pójść źle | Czy da się cofnąć | Warunki wstępne i limity |
 |---|---|---|---|---|
 | `help`, `recent [N]` | 0 | Ujawnienie listy operacji i logu `pve-op` (log nie zawiera wyjścia poleceń) | — | Brak; działa też w oknie backupu |
+| `can-i <op> <arg…>` | 0 | Nic: te same sprawdzenia co prawdziwe wywołanie (także manifest z `origin/main`), wypisuje pas i powód, **niczego nie wykonuje** | — | Nie liczy się do limitu, nie trafia na kafelek; w logu jako `checked` |
+| `diag <cel> config\|disk\|storage\|snapshots\|docker\|sums` | 0 | Ujawnienie konfiguracji gościa, zajętości dysków, listy kontenerów i sum plików. **Bez sekretów:** z `config` kod usuwa opis, komentarze, `args` (VM), `lxc.environment` oraz klucze z `pass`, `secret`, `token`, `key`, `cookie`, `cred` w nazwie; `docker` pokazuje tylko nazwę, obraz i stan; `sums` tylko skróty SHA-256 | — | `config`, `snapshots`: CT i VM; `disk`: `pve` i CT; `storage`: `pve`; `docker`: CT 101; `sums`: `pve` i CT; poza oknem backupu |
 | `status <cel> <usługa>` | 0 | Ujawnienie stanu usługi | — | Usługa z listy odczytu celu; poza oknem backupu |
 | `logs <cel> <usługa> [--since 30m, 2h, 1d] [--lines N]` | 0 | Dziennik usługi może zawierać dane wrażliwe (np. adresy, nazwy plików); agent je zobaczy | — | Usługi z listy odczytu (bez usług z sekretami w logach); maks. 500 linii; poza oknem backupu |
 | `run-unit <cel> <usługa>` | 1 | Jednorazowa usługa zrobi to, co zawsze robi: `update-report` wyśle raport, `cezar-repo-sync` pobierze `main`, `cezar-npm-update` zaktualizuje CLI agentów | Zwykle nie trzeba; skutki jak przy uruchomieniu z timera | Tylko usługi z `run_units`; `cezar-npm-update` tylko bez aktywnego przebiegu Cezara; limit dzienny |
@@ -33,6 +35,10 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `snapshot <gość> <nazwa>` | 1 | Zajęcie miejsca na `local-lvm`; snapshot CT z punktem montowania poza magazynem PVE się nie uda (błąd, bez zmian) | Tak, usunięcie snapshotu (poziom 3, właściciel). `pve-op` nie usuwa i nie przywraca snapshotów | Nazwa dostaje prefiks `pveop-`; limit dzienny |
 | `deploy-diff <komponent>` | 0 | Pobranie `main` z GitHuba do lustra na `pve`; agent widzi, które pliki różnią się od repo (bez treści) | — | Komponent z listy `[deploy]`; poza oknem backupu; nie liczy się do limitu |
 | `deploy <komponent>` | 2 | Plik z repo (po merge'u) psuje usługę; plik usługi systemd albo skrypt działa jako root, więc **zatwierdzeniem jest merge PR**. Restart usług z manifestu = krótka przerwa | Tak: poprzednie wersje plików w `/var/lib/pve-op/backup/<komponent>/` (przywrócenie: PR z cofnięciem i ponowny `deploy`, albo właściciel ręcznie) | Pliki tylko z `origin/main` (obiekt git), tylko do katalogów z listy w kodzie, lista zakazanych w kodzie, CT 101 i 102 tylko w nocy, warunki wstępne restartu (`cezar-idle`), limit dzienny |
+| `app-diff <stos>` | 0 | Pobranie `main`; agent widzi, które pliki stosu różnią się od repo (bez treści) | — | Stos z listy `[apps]`; poza oknem backupu |
+| `app-deploy <stos>` | 1 | Plik z repo psuje stos (zły `docker-compose.yml`, zła konfiguracja). Przerwa tylko w tym stosie: `up -d` odtwarza zmienione kontenery, `restart` usług z manifestu | Tak: przy błędzie `docker compose config` kod sam przywraca poprzednie pliki; poprzednie wersje w `/var/lib/pve-op/backup/app-<stos>/` | Pliki tylko z `origin/main` według manifestu, nigdy `.env`, sekrety ani katalogi danych (lista w kodzie), właściciel 1000, także w dzień, limit dzienny ([szczegóły](#stosy-dockera-w-ct-101-app-deploy)) |
+| `mkdir-app 101 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
+| `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
 | `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101 i 102 tylko w nocy; limit dzienny |
 
 Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pve-op` i `claude-gate`, `rollback`, `delsnapshot`, `destroy`, `stop`, zmiany sieci, firewalla, storage, użytkowników, tokenów i ACL PVE, `sudoers`, `authorized_keys`, plików `claude-gate` i `pve-op`, aktualizacja samego hosta `pve`.
@@ -41,8 +47,8 @@ Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pv
 
 Plik `/etc/pve-op/mode`: `shadow` (domyślnie, także gdy pliku nie ma albo ma inną treść) albo `enforce`.
 
-- Odczyt (`status`, `logs`) wykonuje się zawsze.
-- Zmiana w trybie cienia: `pve-op` sprawdza wszystko (listy, okna czasowe, limit, warunki wstępne), wypisuje `shadow: would run: …` i zapisuje decyzję w logu, ale nic nie wykonuje. Właściciel robi tę czynność jak dziś (poziom 3).
+- Odczyt (`status`, `logs`, `diag`, `deploy-diff`, `app-diff`, `can-i`) wykonuje się zawsze.
+- Zmiana, gdy tryb to `shadow`: `pve-op` sprawdza wszystko (listy, okna czasowe, limit, warunki wstępne), wypisuje `shadow: would run: …` i zapisuje decyzję w logu, ale nic nie wykonuje. Tak działało wdrożenie do 2026-11-11; tryb cienia zostaje jako bezpieczny powrót.
 - Od 2026-11-11 obowiązuje `enforce` (decyzja właściciela, [HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Powrót do cienia: `echo shadow > /etc/pve-op/mode` na `pve` (poziom 3).
 
 ## Log i kody wyjścia
@@ -58,7 +64,7 @@ Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian
 ## Kopia i aktualizacje
 
 - **Kopia:** kod i polityka są w repo; na `pve` jedyny stan to log `/var/log/pve-op.jsonl` i licznik. Host `pve` nie jest w `vzdump`, a utrata logu nie psuje działania, więc nie ma osobnej kopii.
-- **Kopia `deploy`:** przed nadpisaniem pliku `pve-op` zapisuje jego poprzednią wersję w `/var/lib/pve-op/backup/<komponent>/<czas>-<commit>/` (ostatnie 10 wdrożeń na komponent, plik `modes.txt` z uprawnieniami). Lustro repo `/var/lib/pve-op/repo.git` da się odtworzyć z GitHuba.
+- **Kopia `deploy`:** przed nadpisaniem pliku `pve-op` zapisuje jego poprzednią wersję w `/var/lib/pve-op/backup/<komponent>/<czas>-<commit>/` (ostatnie 10 wdrożeń na komponent, plik `modes.txt` z uprawnieniami). Stosy z `app-deploy`: `/var/lib/pve-op/backup/app-<stos>/`, tak samo. Lustro repo `/var/lib/pve-op/repo.git` da się odtworzyć z GitHuba.
 - **Aktualizacje:** Python, `git` i system przychodzą z aktualizacjami hosta `pve` (okno serwisowe, [Aktualizacje](aktualizacje.md)). Nowa wersja `pve-op` albo polityki: po merge'u PR instalacja z `origin/main` przez właściciela (poziom 3, przełącznik), bo `deploy` nie aktualizuje samego siebie.
 
 ## Wyłącznik awaryjny
@@ -88,7 +94,7 @@ ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z man
 | `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
 | `unattended-upgrades` | CT 101–104 | restart timerów `apt-daily*`; **tylko w nocy** (CT 101 i 102) |
 
-Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), Homepage i inne stosy Dockera w CT 101 (osobna operacja w przyszłości), pliki w CT 103 (`cezar-api`), bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
+Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Dockera w CT 101 (osobna operacja `app-deploy`, [niżej](#stosy-dockera-w-ct-101-app-deploy)), pliki w CT 103 (`cezar-api`), bramka Jev w CT 104 (instaluje ją `cezar-repo-sync`).
 
 **Ograniczenia w kodzie** (manifest ani polityka ich nie zmieni):
 
@@ -122,6 +128,44 @@ pve-op deploy-diff update-report        # pierwsze pobranie; oczekiwane "same" a
 
 Wyłączenie samego `deploy`: usuń komponenty z `[deploy]` w polityce (PR) albo klucz wdrożeniowy w GitHubie.
 
+## Stosy Dockera w CT 101 (`app-deploy`)
+
+Zastępuje kopiowanie plików `scp … docker:/opt/<stos>/` i `docker compose up -d` po merge'u (w audycie HOM-126: 39 kliknięć `scp` i 21 zmian w CT 101 w 5 dni):
+
+```bash
+ssh pve-op app-diff homepage     # które pliki różnią się od main (new / changed / mode / same)
+ssh pve-op app-deploy homepage   # instalacja, docker compose up -d, restart z manifestu, stan
+ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko nowy)
+```
+
+**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Stosy: `homepage`, `navidrome`, `jellyfin`, `paperless`, `poczta`, `ezviz-proxy`. Bez manifestu (na razie ręcznie): `immich`, `immich-power-tools` i `vaultwarden` (katalogi należą do roota), `beets` (zmiany w toku, HOM-118), `filebrowser` (konfiguracja w katalogu danych).
+
+**Ograniczenia w kodzie:**
+
+- tylko CT 101 i tylko istniejący katalog `/opt/<stos>`, który należy do UID 1000 i nie jest linkiem symbolicznym (nowy katalog: `mkdir-app`);
+- nigdy: `.env` i podobne (każda część ścieżki z `.env`, `secret`, `sekret`, `pass`, `haslo`, `token`, `credential`, `cookie`, `private`, `.ssh`, `.git`, pliki `.key`, `.pem`, `.db`, `.sqlite`…), pliki ukryte, `README`/`*.md`, `manifest.json`;
+- nigdy katalogi danych: `data` i `*data`, `*-state`, `*-store`, `*cache`, `db`, `postgres`, `logs`, `library`, `upload`, `media`, `export`, `consume`, `stan`, `backup`…;
+- pliki dostają właściciela `1000:1000` i uprawnienia z manifestu (bez setuid, bez zapisu dla wszystkich); ścieżka w CT musi się rozwiązywać sama na siebie (`realpath`);
+- obrazy nie są budowane (`Dockerfile` w manifeście nic nie przebuduje); nowy obraz z rejestru `up -d` pobierze sam.
+
+**Przebieg:** pobranie `main` → walidacja manifestu → katalog stosu → porównanie treści, uprawnień i właściciela → (cień: tylko wypis) → kopia starych plików do `/var/lib/pve-op/backup/app-<stos>/` → zapis → `docker compose config -q` (błąd zapisu albo konfiguracji: przywrócenie poprzednich plików, bez restartu) → `up -d` → `restart` usług z manifestu → do 60 s czekania, aż każdy kontener stosu ma stan `running` (inaczej kod 1 i ścieżka kopii). `docker compose` działa w katalogu stosu, jak ręczne `cd /opt/<stos> && docker compose …`, więc czyta `.env` i `docker-compose.override.yml`, ale ich nie wypisuje.
+
+**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy` (i `mkdir-app`, który nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków.
+
+**Uwaga:** konto `claude` w CT 101 jest w grupie `docker`, więc i tak może zmieniać pliki w `/opt`. `app-deploy` nie odbiera tej możliwości, ale daje wdrożeniom z repo log, kopię poprzednich plików, sprawdzenie stanu i brak kliknięcia. Zmian spoza `main` (np. przed merge'em) `app-deploy` nie wdroży; `app-diff` pokaże je jako `changed`.
+
+## ASUS (`asus-poweroff`)
+
+ASUS (PVE `pbs` + PBS) wyłącza się co noc sam (`pbs-poweroff` po backupie Immicha, [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup)). `asus-poweroff` służy do wyłączenia go po pracy w dzień (np. po ręcznym WoL) bez przełącznika. Używa tej samej ścieżki co `pbs-poweroff`: klucza `/root/.ssh/pbs-poweroff-auto` z wymuszonym poleceniem `poweroff` na ASUS-ie.
+
+Warunek wstępny `pbs-idle` (w kodzie), wszystkie punkty muszą być spełnione:
+
+1. `wake-pbs-for-backup.service` i `immich-library-backup.service` nie działają;
+2. na `pve` nie działa `vzdump` (`wait-for-vzdump 0`, ten sam skrypt co w nocy);
+3. PBS odpowiada i nie ma uruchomionych zadań: `proxmox-backup-client task list` z danymi z `/etc/proxmox-backup/immich-backup.env` (plik czyta tylko `pve-op`, wartości nie trafiają do wyjścia ani logu). PBS nie odpowiada → odmowa (ASUS pewnie już wyłączony).
+
+Ograniczenie: konto `immich-backup@pbs` widzi swoje zadania (backupy z Lenovo i Immicha). Zadania uruchamiane przez sam PBS (weryfikacja, garbage collection, prune z harmonogramu) mogą nie być widoczne. Pełny podgląd wymaga osobnego tokenu z rolą `Audit` na `pve` (osobne zadanie, jeśli okaże się potrzebny).
+
 ## Workflow Cezara `host-op`
 
 Zadanie z operacją root na `pve` (np. „zrestartuj Caddy w CT 104”, „zaktualizuj pakiety w CT 103”) agent zleca Cezarowi workflow `host-op` ([`.ai/cezar/workflows/host-op.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/workflows/host-op.yaml)). Agent tylko planuje. Operacje wykonuje krok-polecenie, a `pve-op` i tak sprawdza wszystko po swojej stronie.
@@ -138,4 +182,6 @@ Pierwszy przebieg na żywo (`6a821a2f`, 2026-11-08, $1.03): `status` → `restar
 
 ## Testy
 
-`python3 deploy/pve-op/test_pve_op.py` (uruchamia go też `run_checks.py` przy zmianie `deploy/pve-op/`): ok. 80 ataków (składnia powłoki, obfuskacja, wstrzykiwanie opcji, `..`, zakazane cele i usługi, pora dnia), 30 000 losowych żądań sprawdzanych w trzech porach dnia (każde przepuszczone polecenie musi mieścić się w polityce) oraz tryby, wyłącznik, limit dzienny, blokada i warunki wstępne. Dla `deploy`: ok. 60 złośliwych manifestów (ścieżki, uprawnienia, usługi, cele, nieznane klucze) i przebiegi na prawdziwym repo git w katalogu tymczasowym (instalacja, brak zmian, kopia, link symboliczny w repo i na hoście, gałąź inna niż `main`, warunek `cezar-idle`, błąd restartu). Manifesty w repo sprawdza `scripts/checks/check_manifests.py`. Wynik przy tym PR: 0 przepuszczonych ataków.
+`python3 deploy/pve-op/test_pve_op.py` (uruchamia go też `run_checks.py` przy zmianie `deploy/pve-op/`): 136 groźnych wywołań (składnia powłoki, obfuskacja, wstrzykiwanie opcji, `..`, zakazane cele i usługi, pora dnia), 30 000 losowych żądań sprawdzanych w trzech porach dnia (każde przepuszczone polecenie musi mieścić się w polityce) oraz tryby, wyłącznik, limit dzienny, blokada i warunki wstępne. Dla `deploy`: ok. 60 złośliwych manifestów (ścieżki, uprawnienia, usługi, cele, nieznane klucze) i przebiegi na prawdziwym repo git w katalogu tymczasowym (instalacja, brak zmian, kopia, link symboliczny w repo i na hoście, gałąź inna niż `main`, warunek `cezar-idle`, błąd restartu). Manifesty w repo sprawdza `scripts/checks/check_manifests.py`. Wynik przy tym PR: 0 przepuszczonych ataków.
+
+HOM-130 dodał: groźne wywołania nowych operacji (wstrzykiwanie, ścieżki, `.env`, stosy spoza listy, `mkdir-app` poza CT 101) sprawdzane w planie, przez `can-i` i przez prawdziwe wywołanie w trybie `enforce` (0 przepuszczonych, nic nie zostało uruchomione); 78 złośliwych manifestów stosów (sekrety, katalogi danych, ścieżki, uprawnienia, usługi); `app-deploy` na prawdziwym repo git (instalacja z właścicielem 1000, kopia, brak zmian, przywrócenie po błędzie `config`, kontener bez stanu `running`, brak katalogu, link symboliczny, katalog roota); filtr sekretów w `diag config`; warunek `pbs-idle` (każdy powód odmowy, hasło PBS nie trafia do logu); `can-i` bez skutków ubocznych.
