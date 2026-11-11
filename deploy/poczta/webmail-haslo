@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sets the webmail login and password (HOM-136). Run in CT 101 as root or a docker group member:
+# Sets the webmail login and password (HOM-136). Run in CT 101 as root or as `claude` (uid 1000,
+# docker group); Dovecot runs as uid 1000 and must be able to read the passwd file:
 #   /opt/poczta/webmail-haslo            # login "poczta"
 #   /opt/poczta/webmail-haslo <login>    # another login name
 # The password is read with `read -rs` and goes to `doveadm pw` on stdin: it never appears in
@@ -43,5 +44,6 @@ printf '%s:%s\n' "$login" "$hash" > "$sekrety/webmail.passwd.tmp"
 mv "$sekrety/webmail.passwd.tmp" "$sekrety/webmail.passwd"
 if [[ $(id -u) -eq 0 ]]; then
   chown -R 1000:1000 "$sekrety"
+  chown 1000:1000 /mnt/crucial/poczta-indeks  # Dovecot (uid 1000) writes its indexes there
 fi
 echo "Zapisano. Login do webmaila: $login"

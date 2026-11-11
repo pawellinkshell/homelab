@@ -27,7 +27,8 @@ $config['protect_default_folders'] = false;
 $config['search_scope'] = 'all';
 $config['search_mods'] = ['*' => ['subject' => 1, 'from' => 1, 'to' => 1, 'body' => 1]];
 
-// Mail is untrusted input: never load remote images (trackers), plain text first.
+// Mail is untrusted input: never load remote images (trackers). HTML mail is shown,
+// sanitised by Roundcube, with remote content blocked.
 $config['show_images'] = 0;
 $config['prefer_html'] = true;
 
