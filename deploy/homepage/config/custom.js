@@ -131,7 +131,9 @@
       row.querySelector(".cg-until").textContent = info && info.enabled ? "do " + hhmm(info.until) : "";
       row.querySelector(".cg-dur").style.display = info && info.enabled ? "none" : "";
     });
-    if (!state) msg(panel, "claude-gate nie odpowiada (pve wyłączony?).", true);
+    // Kafelek bywa narysowany, zanim claude-gate odpowie — komunikat znika, gdy stan dotrze.
+    if (!state) { msg(panel, "claude-gate nie odpowiada (pve wyłączony?).", true); panel.dataset.nostate = "1"; }
+    else if (panel.dataset.nostate) { msg(panel, "", false); delete panel.dataset.nostate; }
   }
 
   function init() {
