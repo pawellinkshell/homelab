@@ -252,18 +252,20 @@ def step_playlists(lib, apply, lib_dir="/music"):
 def step_cutoff(lib, apply):
     """Measure the encoder low-pass again for every lossy track (after a change to find_cutoff())."""
     todo = [i for i in lib.items() if (i.get("format") or "") not in ("FLAC", "ALAC", "WAVE", "AIFF")]
+    checked = 0
     for n, it in enumerate(todo, 1):
         try:
             res = ask(displayable_path(it.path), it.length or 0, "cutoff")
         except (OSError, urllib.error.URLError) as e:  # service down: stop, run the step again later
             print(f"ERR essentia unreachable: {e}", file=sys.stderr)
             break
+        checked += 1
         if "error" not in res and apply and it.get("cutoff") != res["cutoff"]:
             it["cutoff"] = res["cutoff"]
             it.store()
         if n % 200 == 0:
             print(f"# cutoff {n}/{len(todo)}", file=sys.stderr)
-    print(f"cutoff: checked={len(todo)} apply={apply}", file=sys.stderr)
+    print(f"cutoff: checked={checked}/{len(todo)} apply={apply}", file=sys.stderr)
 
 
 def step_report(lib, apply):

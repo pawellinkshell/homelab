@@ -1,5 +1,5 @@
 #!/bin/sh
-# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118, HOM-127): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
 #   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
 #   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
 # Najpierw preclean.py czyści tagi (śmieci z serwisów mp3, %20, krzaki, artysta z nazwy pliku).
@@ -63,7 +63,11 @@ while :; do
     beet libnorm --apply case artists covers </dev/null | tail -3
     # Dzwonki i gorsze kopie na bok, AcoustID, rok i gatunki (HOM-115).
     echo "$(date -Is) enrich"
-    beet enrich --apply aside acoustid meta years </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    beet enrich --apply aside acoustid </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    # Utwory bez wykonawcy: wyszukiwanie tytułu w katalogach i Shazam (HOM-127). Przed meta: ta chce wykonawcy.
+    echo "$(date -Is) identify"
+    beet identify --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
+    beet enrich --apply meta years </dev/null 2>&1 >/dev/null | grep -vE '^# '
     # Śmieci w tagach, gatunek i rok z iTunes, teksty z LRCLIB, okładki, BPM, tonacja (HOM-116),
     # ReplayGain (wtyczka replaygain, pomija policzone). Przed składankami: gatunek wybiera składankę.
     echo "$(date -Is) extras"

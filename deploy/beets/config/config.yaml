@@ -58,6 +58,7 @@ plugins:
   - replaygain
   - analysis
   - discogsfill
+  - identify
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]
@@ -77,7 +78,8 @@ ftintitle:
 zero:
   # Śmieci z serwisów z mp3: komentarze zawsze, album tylko gdy wygląda na adres lub „Nieznany album”.
   fields: comments album
-  comments: ['.*']
+  # Wszystkie komentarze poza tracklistą miksu z wtyczki identify (HOM-127).
+  comments: ['^(?!Tracklista \(Shazam\):)']
   album: ['(?i)www\.', '(?i)\.(pl|com|net|ws)\b', '(?i)4clubbers', '(?i)music-base', '(?i)^nieznany album']
   update_database: yes
 

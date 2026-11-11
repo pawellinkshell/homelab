@@ -59,7 +59,7 @@
     - Essentia:
         icon: mdi-waveform
         href: http://192.168.51.12:4533
-        description: Analiza dźwięku dla beets (bez własnej strony) · link otwiera Navidrome z playlistami „Nastrój” i „Tempo”
+        description: Analiza dźwięku i rozpoznawanie utworów (Shazam) dla beets, bez własnej strony · link otwiera Navidrome z playlistami „Nastrój” i „Tempo”
 
 - Dom i finanse:
     - Home Assistant:

@@ -1,6 +1,6 @@
 # beets: porządek w muzyce
 
-[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Dokłada okładki, teksty, wyrównanie głośności (ReplayGain), tempo (BPM) i tonację ([HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116)). Z analizy dźwięku (kontener `essentia`) dodaje nastrój i szczegółowy styl Discogs, robi playlisty według tempa i nastroju oraz raport jakości plików ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117)). Z [Discogs](https://www.discogs.com) bierze rok, styl, wytwórnię i okładkę, także dla klubowych remiksów, których nie znają inne serwisy ([HOM-118](https://linear.app/pawel-linkshell-homelab/issue/HOM-118)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
+[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Dokłada okładki, teksty, wyrównanie głośności (ReplayGain), tempo (BPM) i tonację ([HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116)). Z analizy dźwięku (kontener `essentia`) dodaje nastrój i szczegółowy styl Discogs, robi playlisty według tempa i nastroju oraz raport jakości plików ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117)). Z [Discogs](https://www.discogs.com) bierze rok, styl, wytwórnię i okładkę, także dla klubowych remiksów, których nie znają inne serwisy ([HOM-118](https://linear.app/pawel-linkshell-homelab/issue/HOM-118)). Utwory bez wykonawcy rozpoznaje po tytule w katalogach i po dźwięku przez Shazam ([HOM-127](https://linear.app/pawel-linkshell-homelab/issue/HOM-127)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
 
 | Pole | Wartość |
 |---|---|
@@ -65,8 +65,15 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
     - Szuka wydań w [Discogs](https://www.discogs.com) po wykonawcy i tytule bez dopisku remiksu. Potem czyta listy utworów najwyżej 3 wydań, od najstarszego. Wydanie się liczy tylko wtedy, gdy ma utwór z tym samym tytułem (bez dopisku remiksu) i tym samym wykonawcą. Na składankach liczy się wykonawca utworu, nie „Various”. Gdy wydanie ma kilka wersji, wybiera dokładnie tę samą (z remiksem).
     - `STYLE`: style tego wydania (najwyżej 3, pole `discogs_style`). Wygrywają ze stylem zgadniętym z dźwięku (`analysis`). Gatunek z krótkiej listy tylko wtedy, gdy utwór nie ma gatunku albo ma tylko zgadnięty (`genre_source = discogs`).
     - Wytwórnia (`LABEL`, ID3 `TPUB`), gdy utwór jej nie ma. „Not On Label” (także z dopiskiem) się nie liczy. Bootlegi („Unofficial Release”) są pomijane, bo mają zmyślone wytwórnie i lata.
-    - Tylko single: rok, gdy zgadza się pełny tytuł (z remiksem), a rok jest pusty albo późniejszy. Okładka wydania, gdy plik nie ma okładki albo ma tylko zdjęcie wykonawcy (`cover_source = discogs`).
+    - Tylko single: rok, gdy zgadza się pełny tytuł (z remiksem), a rok jest pusty albo późniejszy. Okładka wydania, gdy plik nie ma okładki albo ma tylko zdjęcie wykonawcy (`cover_source = discogs`). Nieudane pobranie okładki jest ponawiane w kolejnych przebiegach (razem 3 próby).
     - Token: plik `/opt/beets/config/discogs.yaml` (`discogs: {user_token: …}`, `chmod 600`), poza repo. Discogs pozwala na 60 zapytań na minutę, wtyczka robi najwyżej jedno na sekundę.
+12. Wtyczka [`identify`](identify.py) (`beet identify`, HOM-127), po `enrich acoustid`, przed `enrich meta`. Każdy utwór bez wykonawcy sprawdza raz (pole `identify_checked`):
+    - Tekst: cały tytuł (np. „ZERO Bania u Cygana”) szuka w Deezer i iTunes. Wynik się liczy, gdy tytuł pliku składa się z wykonawcy i tytułu wyniku, albo jest samym tytułem. Wynik „wykonawca + tytuł” z jednego katalogu sprawdza jeszcze w MusicBrainz.
+    - Dźwięk: [Shazam](https://www.shazam.com) na trzech 12-sekundowych fragmentach (25, 50 i 75% utworu). Robi to kontener `essentia` ([`essentia/shazam.py`](essentia/shazam.py), `GET /identify`) biblioteką `shazamio`, bez klucza. Pojedynczy fragment bywa błędny (w próbie dwa z trzech fragmentów „Bani u Cygana” dały obce utwory), więc sam nie decyduje.
+    - Tagi zmienia tylko przy zgodzie dwóch źródeł: Shazam rozpoznał ten sam utwór w co najmniej 2 fragmentach i tytuł pliku do niego pasuje (albo nie ma słów, np. „19”); Shazam i katalog wskazują to samo; dwa katalogi wskazują to samo, a tytuł pliku to „wykonawca + tytuł”. Wtedy zapisuje wykonawcę i tytuł (`identify_source`), przenosi plik i zeruje `meta_checked`, więc kolejne kroki (gatunek, rok, tekst, okładka, Discogs) widzą utwór już z wykonawcą.
+    - Reszta zostaje bez zmian i dostaje notatkę dla właściciela w polu `identify_note`: propozycje albo powód, dlaczego nic nie znalazł. Tabelę daje `beet identify --report`.
+    - Miks DJ-ski (od 15 minut): fragment co minutę. Utwory rozpoznane w co najmniej 2 fragmentach tworzą listę z czasami w komentarzu pliku („Tracklista (Shazam): …”). Wykonawcą zostaje tytuł bez numeru („Firmowy Hot Mix vol 186” → „Firmowy Hot Mix”).
+    - Shazam ostro ogranicza liczbę zapytań (błąd 429 po kilkunastu na minutę). Serwis czeka 6 s między fragmentami, po 429 czeka raz 90 s, a po drugim 429 oddaje resztę jako „nie sprawdzono”. Taki utwór nie dostaje `identify_checked` i wraca w następnym przebiegu. `shazamio` to nieoficjalny klient: gdy Shazam zmieni API, krok tylko wypisze błąd, reszta importu działa dalej.
 
 ### Playlisty z dawnych folderów
 
@@ -74,6 +81,7 @@ Przed beets muzyka była ułożona ręcznie w folderach (`urodzinki`, `seszjon`,
 
 ### Ustawienia, które nie są oczywiste
 
+- `zero.comments: ['^(?!Tracklista \(Shazam\):)']`: wtyczka `zero` kasuje każdy komentarz poza tracklistą miksu z `identify`. Wcześniej wzorzec `.*` kasował wszystkie.
 - `match.distance_weights.data_source: 0.0`: beets 2.x dolicza karę „data source” także wynikom z wtyczki `musicbrainz`. Bez tego nawet pewne dopasowanie (89%) nie przechodziło progu.
 - Teksty tylko z LRCLIB: Genius bez klucza API odpowiada błędem 429, a tekstowo.pl błędem 403. Oba tylko spowalniały import.
 - Bez `lastgenre`: przy złych tagach last.fm dawał absurdalne gatunki (Belinda Carlisle jako „Comedy”).
@@ -103,6 +111,9 @@ docker exec beets beet ls -f '$mood | $style | $artist - $title' 'mood:Impreza' 
 docker logs --tail 5 essentia                                  # serwis analizy
 docker exec beets beet discogsfill 'artist:Lolita Jolie'       # plan dla części biblioteki; --apply zapisuje; bez zapytania: cała
 docker exec beets beet ls -f '$year $label | $style | $artist - $title' discogs_release:1..   # co przyszło z Discogs
+docker exec beets beet identify                                # plan dla utworów bez wykonawcy; --apply zapisuje; --again: także już sprawdzone
+docker exec beets beet identify --report                       # tabela: co rozpoznane, propozycje, powody (Markdown)
+docker exec beets beet ls -f '$comments' 'title:Hot Mix'       # tracklista miksu
 docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < essentia/test_find_cutoff.py   # test find_cutoff() (potrzebuje numpy)
 ```
 
@@ -164,14 +175,14 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py} .   # albo z klonu repo
-cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements.txt, analyze.py
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py} .   # albo z klonu repo
+cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements*.txt, analyze.py, shazam.py
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py` lub `discogsfill.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py` lub `identify.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 
@@ -180,6 +191,7 @@ Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `
 - Kopia sprzed HOM-116 (okładki, teksty, ReplayGain, BPM, tonacja): `/mnt/crucial/cache/muzyka-przed-hom116`.
 - Kopia sprzed HOM-117 (nastrój, style): `/mnt/crucial/cache/muzyka-przed-hom117` (cała muzyka, `library.db`, poprzedni `docker-compose.yml` Navidrome).
 - Kopia sprzed HOM-118 (Discogs): `/mnt/crucial/cache/muzyka-przed-hom118` (cała muzyka i `library.db`).
+- Kopia sprzed HOM-127 (rozpoznawanie): `/mnt/crucial/cache/muzyka-przed-hom127` (cała muzyka i `library.db`).
 - Token Discogs: `/opt/beets/config/discogs.yaml` jest w `vzdump` CT 101 razem z `/opt/beets`.
 - Kontener `essentia` nie ma danych: wyniki analizy są w `library.db` i w tagach plików. Modele są w obrazie.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Obraz `essentia`: Renovate aktualizuje obraz `python` w [`essentia/Dockerfile`](essentia/Dockerfile) i `essentia-tensorflow` w [`essentia/requirements.txt`](essentia/requirements.txt) (koło bywa tylko dla jednej wersji Pythona, więc oba zmieniają się razem); ffmpeg z Debiana odświeża każde przebudowanie, modele mają stałe sumy SHA-256. WUD pomija oba obrazy lokalne. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d` (buduje oba obrazy).
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Obraz `essentia`: Renovate aktualizuje obraz `python` w [`essentia/Dockerfile`](essentia/Dockerfile) i `essentia-tensorflow` w [`essentia/requirements.txt`](essentia/requirements.txt) (koło bywa tylko dla jednej wersji Pythona, więc oba zmieniają się razem) oraz `shazamio` w [`essentia/requirements-shazam.txt`](essentia/requirements-shazam.txt) (osobna warstwa obrazu, żeby zmiana nie pobierała od nowa Essentii i modeli); ffmpeg z Debiana odświeża każde przebudowanie, modele mają stałe sumy SHA-256. WUD pomija oba obrazy lokalne. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d` (buduje oba obrazy).

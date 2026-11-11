@@ -12,12 +12,14 @@ compilations, else the release artist). Bootlegs ("Unofficial Release") are skip
            `discogs_style`). Genres (short list, enrich.GENRES) only when the track has none or only a guess.
   label    when the track has none (LABEL/TPUB tag).
   year     singles only, when the full title (remix included) agrees and the year is missing or later.
-  cover    singles only, when the file has no cover or only the artist photo (extras `covers`).
+  cover    singles only, when the file has no cover or only the artist photo (extras `covers`). A failed
+           download is tried again in the next runs (COVER_TRIES in all).
 
 Each track is checked once (`discogs_checked`), so hourly runs only look at new music. Token: the file
 discogs.yaml next to the beets config (`discogs: {user_token: ...}`), never in the repo. Discogs allows 60
 authenticated requests a minute. Default is a dry run; --apply writes tags.
 """
+import http.client
 import os
 import re
 import sys
@@ -40,6 +42,10 @@ API = "https://api.discogs.com/"
 GAP = 1.05  # seconds between requests: 60 a minute
 MAX_DETAILS = 3  # release tracklists fetched per track
 STYLE_MAX = 3
+COVER_TRIES = 3  # runs that try to download a cover before the track counts as checked without it
+# What a lookup can raise: connection and HTTP errors (URLError is an OSError), a broken answer (JSON,
+# missing fields), Discogs' own error. Anything else is a bug and should stop the run.
+NETWORK = (OSError, http.client.HTTPException, ValueError, KeyError, RuntimeError)
 NUMBER = re.compile(r"\s*\(\d+\)$")  # "Andre (2)": Discogs tells artists with the same name apart
 
 
@@ -189,7 +195,7 @@ def step_discogs(lib, apply, log, query=()):
     for n, it in enumerate(todo, 1):
         try:
             f = lookup(tok, it.artist, it.title)
-        except Exception as e:  # network: try again next run
+        except NETWORK as e:  # try again next run
             print(f"ERR discogs {it.id} {it.artist} - {it.title}: {e}", file=sys.stderr)
             continue
         new = changes(it, f) if f else {}
@@ -205,15 +211,20 @@ def step_discogs(lib, apply, log, query=()):
         if apply:
             for k, v in new.items():
                 it[k] = v
+            retry = False
             if cover:
                 try:
                     ex.embed(log, it, cover)
                     it["cover_source"] = "discogs"
-                except Exception as e:  # broken image: the tags still count
+                except Exception as e:  # noqa: BLE001 - download or a broken image: the tags still count
                     print(f"ERR discogs cover {it.id} {it.artist} - {it.title}: {e}", file=sys.stderr)
+                    # Without the mark the next runs ask again; after COVER_TRIES the image counts as broken.
+                    it["discogs_cover_fails"] = (it.get("discogs_cover_fails") or 0) + 1
+                    retry = it["discogs_cover_fails"] < COVER_TRIES
             if shown:
                 it.try_write()
-            it["discogs_checked"] = int(time.time())
+            if not retry:
+                it["discogs_checked"] = int(time.time())
             it.store()
         if n % 100 == 0:
             print(f"# discogs {n}/{len(todo)}", file=sys.stderr)

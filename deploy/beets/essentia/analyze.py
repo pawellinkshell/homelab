@@ -7,24 +7,29 @@ GET /analyze?path=/music/...&length=<seconds>  ->  JSON
    "cutoff": <Hz>,                                    encoder low-pass, 0 = none (see find_cutoff())
    "seconds": <analysed audio>, "took": <processing time>}
 GET /cutoff?path=...&length=...  ->  {"cutoff": <Hz>}  (only the low-pass check)
+GET /identify?path=...&at=30,60,90  ->  {"segments": [...]}  (HOM-127: Shazam on 12 s fragments, see shazam.py;
+                                          needs internet, the other endpoints do not)
 GET /health  ->  {"ok": true}
 
 Only the middle WINDOW seconds are analysed (hour-long DJ sets stay cheap). Audio is decoded by ffmpeg to 16 kHz
 mono, then Discogs-EffNet gives embeddings and the classification heads average over all patches.
-One request at a time (plain HTTPServer): the beets plugin calls it track by track.
+One job at a time (LOCK): the beets plugins call it track by track. /health answers from its own thread, so
+a long /identify (a DJ mix takes minutes) does not make the container unhealthy.
 Not published outside the Docker network of the beets stack.
 """
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 from essentia.standard import TensorflowPredict2D, TensorflowPredictEffnetDiscogs
 
 ROOT = "/music/"
+LOCK = threading.Lock()
 MODELS = "/models"
 SR = 16000
 WINDOW = 360
@@ -123,17 +128,22 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/health":
             return self.reply(200, {"ok": True})
-        if url.path not in ("/analyze", "/cutoff"):
+        if url.path not in ("/analyze", "/cutoff", "/identify"):
             return self.reply(404, {"error": "not found"})
         q = urllib.parse.parse_qs(url.query)
         path = os.path.realpath(q.get("path", [""])[0])
         if not path.startswith(ROOT) or not os.path.isfile(path):
             return self.reply(400, {"error": "path must be a file under /music"})
         try:
-            length = float(q.get("length", ["0"])[0])
-            if url.path == "/cutoff":  # quality check only, no models
-                return self.reply(200, {"cutoff": cutoff(path, length)})
-            return self.reply(200, analyze(path, length))
+            with LOCK:
+                if url.path == "/identify":
+                    import shazam  # here, not at the top: the fingerprint library loads only when it is used
+                    offsets = [float(x) for x in q.get("at", [""])[0].split(",") if x]
+                    return self.reply(200, {"segments": shazam.identify(path, offsets)})
+                length = float(q.get("length", ["0"])[0])
+                if url.path == "/cutoff":  # quality check only, no models
+                    return self.reply(200, {"cutoff": cutoff(path, length)})
+                return self.reply(200, analyze(path, length))
         except (ValueError, RuntimeError, subprocess.SubprocessError) as e:
             return self.reply(422, {"error": str(e)[:300]})
 
@@ -143,4 +153,4 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"essentia ready, {len(LABELS)} styles, heads: {', '.join(heads)}")
-    HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()

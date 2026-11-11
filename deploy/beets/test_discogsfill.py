@@ -172,5 +172,87 @@ class Token(unittest.TestCase):
             self.assertEqual(dg.token(d), "abc")
 
 
+class Track(Item):
+    """An Item with the methods step_discogs() calls."""
+    __getattr__ = dict.get
+    written = stored = 0
+
+    def try_write(self):
+        self.written += 1
+
+    def store(self):
+        self.stored += 1
+
+
+class Lib:
+    def __init__(self, items):
+        self._items = items
+
+    def items(self, query=None):
+        return self._items
+
+
+class Step(unittest.TestCase):
+    """step_discogs(): what is written, when the track counts as checked."""
+
+    def setUp(self):
+        self.saved = dg.token, dg.lookup, dg.ex.embed, dg.ex.has_art
+        self.embedded = []
+        dg.token = lambda: "t"
+        dg.lookup = lambda tok, artist, title: dict(FOUND)
+        dg.ex.embed = lambda log, it, url: self.embedded.append(url)
+        dg.ex.has_art = lambda it: False
+        self.it = Track(id=1, artist="Savage", title="Only You", album_id=None, genres=[], label="", year=0)
+
+    def tearDown(self):
+        dg.token, dg.lookup, dg.ex.embed, dg.ex.has_art = self.saved
+
+    def test_apply_writes_tags_and_cover(self):
+        dg.step_discogs(Lib([self.it]), True, None)
+        it = self.it
+        self.assertEqual((it["label"], it["year"], it["style"], it["cover_source"]),
+                         ("ZYX", 1987, "Italo-Disco; Euro House", "discogs"))
+        self.assertEqual(self.embedded, [FOUND["cover"]])
+        self.assertTrue(it["discogs_checked"])
+        self.assertEqual((it.written, it.stored), (1, 1))
+
+    def test_dry_run_writes_nothing(self):
+        dg.step_discogs(Lib([self.it]), False, None)
+        self.assertEqual((self.it.written, self.it.stored, self.embedded), (0, 0, []))
+        self.assertNotIn("discogs_checked", self.it)
+
+    def test_no_release_is_marked_checked(self):
+        dg.lookup = lambda tok, artist, title: None
+        dg.step_discogs(Lib([self.it]), True, None)
+        self.assertTrue(self.it["discogs_checked"])
+        self.assertEqual((self.it.written, self.it.stored), (0, 1))
+
+    def test_network_error_is_not_marked(self):
+        def down(tok, artist, title):
+            raise OSError("timed out")
+        dg.lookup = down
+        dg.step_discogs(Lib([self.it]), True, None)
+        self.assertNotIn("discogs_checked", self.it)
+        self.assertEqual(self.it.stored, 0)
+
+    def test_a_bug_is_not_swallowed(self):
+        def bug(tok, artist, title):
+            raise AttributeError("bug")
+        dg.lookup = bug
+        with self.assertRaises(AttributeError):
+            dg.step_discogs(Lib([self.it]), True, None)
+
+    def test_failed_cover_is_tried_again_then_given_up(self):
+        def broken(log, it, url):
+            raise OSError("503")
+        dg.ex.embed = broken
+        for run in range(1, dg.COVER_TRIES + 1):
+            dg.step_discogs(Lib([self.it]), True, None)
+            self.assertEqual(self.it["discogs_cover_fails"], run)
+            self.assertEqual(bool(self.it.get("discogs_checked")), run == dg.COVER_TRIES)
+        self.assertEqual(self.it["label"], "ZYX")  # the tags were written all the same
+        self.assertIsNone(self.it.get("cover_source"))
+
+
 if __name__ == "__main__":
     unittest.main()
