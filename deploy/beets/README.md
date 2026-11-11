@@ -1,6 +1,6 @@
 # beets: porządek w muzyce
 
-[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Dokłada okładki, teksty, wyrównanie głośności (ReplayGain), tempo (BPM) i tonację ([HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116)). Z analizy dźwięku (kontener `essentia`) dodaje nastrój i szczegółowy styl Discogs, robi playlisty według tempa i nastroju oraz raport jakości plików ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
+[beets](https://beets.io) porządkuje tagi, okładki i teksty muzyki w `/mnt/crucial/media/muzyka`, którą gra Navidrome ([HOM-104](https://linear.app/pawel-linkshell-homelab/issue/HOM-104)). Uzupełnia rok i gatunek, rozpoznaje utwory po odcisku dźwięku i układa single w składanki ([HOM-115](https://linear.app/pawel-linkshell-homelab/issue/HOM-115)). Dokłada okładki, teksty, wyrównanie głośności (ReplayGain), tempo (BPM) i tonację ([HOM-116](https://linear.app/pawel-linkshell-homelab/issue/HOM-116)). Z analizy dźwięku (kontener `essentia`) dodaje nastrój i szczegółowy styl Discogs, robi playlisty według tempa i nastroju oraz raport jakości plików ([HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117)). Z [Discogs](https://www.discogs.com) bierze rok, styl, wytwórnię i okładkę, także dla klubowych remiksów, których nie znają inne serwisy ([HOM-118](https://linear.app/pawel-linkshell-homelab/issue/HOM-118)). Działa sam, bez strony WWW: co godzinę sprawdza folder do importu.
 
 | Pole | Wartość |
 |---|---|
@@ -58,8 +58,15 @@ Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
     - `essentia`: każdy utwór raz (pole `essentia_checked`) idzie do kontenera `essentia` ([`essentia/analyze.py`](essentia/analyze.py)). Ten dekoduje środkowe 6 minut (ffmpeg, 16 kHz mono) i liczy modelami Discogs-EffNet: 400 stylów Discogs, nastrój (impreza, wesołe, spokojne, smutne, agresywne), taneczność oraz wokal czy instrumentalny. Mierzy też filtr kodera (`cutoff`, do raportu jakości): częstotliwość powyżej 10 kHz, na której poziom spada stromo, o co najmniej 25 dB w ok. 1 kHz. Muzyka z natury bez sopranów opada łagodnie i nie jest tu liczona (pierwsza wersja z „dnem widma” wskazywała 160 plików, w tym głośne utwory klubowe z odcięciem 0,4 kHz). Prawdopodobieństwa zostają w bazie beets (`mood_party`, `danceability`, `voice`, `styles_raw`…), więc progi w `analysis.py` można zmienić bez ponownej analizy.
     - Z nich powstają tagi w plikach: `MOOD` (ID3 `TMOO`) z polskimi słowami, np. „Impreza; Taneczne” (progi dobrane na całej kolekcji tak, żeby każde słowo miało ok. 10–20% utworów; „Instrumentalne” przy wokalu poniżej 0,2), oraz `STYLE` (ID3 `TXXX:STYLE`) z 1–3 stylami Discogs, np. „Electro House; House”. Navidrome czyta `MOOD` sam, a `STYLE` dokłada do gatunków ([`navidrome.toml`](../navidrome/navidrome.toml)). Gatunki beets (krótka lista) zostają bez zmian, więc składanki i playlisty gatunków działają jak wcześniej.
     - Utwór bez gatunku dostaje go ze stylów (np. „Disco Polo”, „Italo-Disco” → Dance; pole `genre_source = essentia`). Pętla układa potem składanki od nowa, więc taki singiel wychodzi z „Różności”.
-    - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`): „Tempo: rozgrzewka 115–125 BPM”, „Tempo: klubowe 125–135 BPM”, „Tempo: szybkie 140+ BPM”, „Nastrój: …” (każde słowo z co najmniej 10 utworami), „Z tekstem (do śpiewania)”, „Ostatnio dodane” (30 dni, najnowsze pierwsze), „Dawno niesłuchane” (nie grane od 90 dni albo nigdy, 100 losowych). Playlista z mniej niż 10 utworami nie powstaje.
+    - `playlists`: inteligentne playlisty Navidrome (`.nsp` w `muzyka/Playlists`): „Tempo: rozgrzewka 115–124 BPM”, „Tempo: klubowe 125–135 BPM”, „Tempo: szybkie 140+ BPM”, „Nastrój: …” (każde słowo z co najmniej 10 utworami), „Z tekstem (do śpiewania)”, „Ostatnio dodane” (30 dni, najnowsze pierwsze), „Dawno niesłuchane” (nie grane od 90 dni albo nigdy, 100 losowych). Playlista z mniej niż 10 utworami nie powstaje.
     - `report` (tylko na żądanie, nic nie zmienia): lista w Markdown do wymiany lub rozpoznania: pliki stratne poniżej 128 kbps, MP3 od 192 kbps, w których dźwięk kończy się poniżej 17 kHz (zrobione z pliku 128 kbps), utwory bez wykonawcy.
+    - Playlista „Z tekstem” ma regułę „tekst zawiera `line`”: Navidrome trzyma teksty jako JSON (`[{"lang": …, "line": […]}]`), więc pasuje każdy utwór z tekstem.
+11. Wtyczka [`discogsfill`](discogsfill.py) (`beet discogsfill`, HOM-118), po ReplayGain, przed `analysis`. Każdy utwór z wykonawcą i tytułem sprawdza raz (pole `discogs_checked`):
+    - Szuka wydań w [Discogs](https://www.discogs.com) po wykonawcy i tytule bez dopisku remiksu. Potem czyta listy utworów najwyżej 3 wydań, od najstarszego. Wydanie się liczy tylko wtedy, gdy ma utwór z tym samym tytułem (bez dopisku remiksu) i tym samym wykonawcą. Na składankach liczy się wykonawca utworu, nie „Various”. Gdy wydanie ma kilka wersji, wybiera dokładnie tę samą (z remiksem).
+    - `STYLE`: style tego wydania (najwyżej 3, pole `discogs_style`). Wygrywają ze stylem zgadniętym z dźwięku (`analysis`). Gatunek z krótkiej listy tylko wtedy, gdy utwór nie ma gatunku albo ma tylko zgadnięty (`genre_source = discogs`).
+    - Wytwórnia (`LABEL`, ID3 `TPUB`), gdy utwór jej nie ma. „Not On Label” (także z dopiskiem) się nie liczy. Bootlegi („Unofficial Release”) są pomijane, bo mają zmyślone wytwórnie i lata.
+    - Tylko single: rok, gdy zgadza się pełny tytuł (z remiksem), a rok jest pusty albo późniejszy. Okładka wydania, gdy plik nie ma okładki albo ma tylko zdjęcie wykonawcy (`cover_source = discogs`).
+    - Token: plik `/opt/beets/config/discogs.yaml` (`discogs: {user_token: …}`, `chmod 600`), poza repo. Discogs pozwala na 60 zapytań na minutę, wtyczka robi najwyżej jedno na sekundę.
 
 ### Playlisty z dawnych folderów
 
@@ -94,9 +101,12 @@ docker exec beets beet analysis report                         # raport jakości
 docker exec beets beet analysis --apply cutoff                 # zmierz filtr kodera od nowa (po zmianie find_cutoff())
 docker exec beets beet ls -f '$mood | $style | $artist - $title' 'mood:Impreza'   # nastrój i style
 docker logs --tail 5 essentia                                  # serwis analizy
+docker exec beets beet discogsfill 'artist:Lolita Jolie'       # plan dla części biblioteki; --apply zapisuje; bez zapytania: cała
+docker exec beets beet ls -f '$year $label | $style | $artist - $title' discogs_release:1..   # co przyszło z Discogs
+docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < essentia/test_find_cutoff.py   # test find_cutoff() (potrzebuje numpy)
 ```
 
-Testy (bez beets i Essentia): `python3 deploy/beets/test_analysis.py` (i pozostałe `test_*.py`).
+Testy (bez beets i Essentia): `python3 deploy/beets/test_analysis.py` (i pozostałe `test_*.py`). Test filtra kodera [`essentia/test_find_cutoff.py`](essentia/test_find_cutoff.py) potrzebuje numpy, więc uruchamia się go w kontenerze `essentia` (polecenie wyżej). Bez numpy jest pomijany.
 
 
 ## Pierwszy import (2026-11-09)
@@ -137,6 +147,15 @@ Testy (bez beets i Essentia): `python3 deploy/beets/test_analysis.py` (i pozosta
 - Playlisty: Rozgrzewka 58, Klubowe 500 (limit, pasuje 805), Szybkie 180, Z tekstem 500 (limit, pasuje 656), nastroje 47–250, Ostatnio dodane 100, Dawno niesłuchane 100.
 - Raport jakości: komentarz w [HOM-117](https://linear.app/pawel-linkshell-homelab/issue/HOM-117) (8 plików < 128 kbps, 39 podbitych, 15 bez wykonawcy).
 
+## Discogs (2026-11-11, HOM-118)
+
+- Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom118`.
+- Sprawdzone 1184 utwory (15 bez wykonawcy pominięte), wydanie ze zgodnym wykonawcą i tytułem: 730 (62%). Ok. 2 s na utwór, razem ok. 45 min.
+- Wytwórnia: 514 nowych (bez wytwórni było 939, teraz 425). Rok singla: 16 nowych lub wcześniejszych (bez roku 265 → 249). Okładka wydania zamiast zdjęcia wykonawcy: 39 (213 → 174), razem 48 okładek z Discogs.
+- Styl z Discogs ma 730 utworów (najczęściej House 194, Electro House 97, Electro 96, Disco Polo 70). Zgadnięty gatunek zastąpiony gatunkiem z Discogs: 16 (133 → 117).
+- Próba bez zapisu (213 utworów) nie dała błędnych dopasowań. Po niej odpadły bootlegi („Unofficial Release”: zmyślona wytwórnia i rok) i wytwórnie „Not On Label (…)”.
+- Log: `/opt/beets/config/discogs-hom118.log`.
+
 ## Wdrożenie (CT 101)
 
 Raz, jako root (z `pve`): `pct exec 101 -- install -d -o claude -g claude /opt/beets`.
@@ -145,14 +164,14 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py} .   # albo z klonu repo
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py} .   # albo z klonu repo
 cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements.txt, analyze.py
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py` lub `analysis.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py` lub `discogsfill.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 
@@ -160,5 +179,7 @@ Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py` lu
 - Kopia sprzed HOM-115 (składanki, dzwonki, AcoustID): `/mnt/crucial/cache/muzyka-przed-hom115` (cała muzyka i `library.db`).
 - Kopia sprzed HOM-116 (okładki, teksty, ReplayGain, BPM, tonacja): `/mnt/crucial/cache/muzyka-przed-hom116`.
 - Kopia sprzed HOM-117 (nastrój, style): `/mnt/crucial/cache/muzyka-przed-hom117` (cała muzyka, `library.db`, poprzedni `docker-compose.yml` Navidrome).
+- Kopia sprzed HOM-118 (Discogs): `/mnt/crucial/cache/muzyka-przed-hom118` (cała muzyka i `library.db`).
+- Token Discogs: `/opt/beets/config/discogs.yaml` jest w `vzdump` CT 101 razem z `/opt/beets`.
 - Kontener `essentia` nie ma danych: wyniki analizy są w `library.db` i w tagach plików. Modele są w obrazie.
 - Aktualizacje: Renovate otwiera PR dla obrazu bazowego w [`Dockerfile`](Dockerfile) (tagi `X.Y.Z-lsNNN`). WUD pomija obraz budowany lokalnie (`wud.watch=false`). Czcionka, bsdtar, aubio i keyfinder-cli z Alpine odświeżają się przy każdym przebudowaniu. Wtyczki i Python są w obrazie, więc nie ma osobnych pakietów pip. Obraz `essentia`: Renovate aktualizuje obraz `python` w [`essentia/Dockerfile`](essentia/Dockerfile) i `essentia-tensorflow` w [`essentia/requirements.txt`](essentia/requirements.txt) (koło bywa tylko dla jednej wersji Pythona, więc oba zmieniają się razem); ffmpeg z Debiana odświeża każde przebudowanie, modele mają stałe sumy SHA-256. WUD pomija oba obrazy lokalne. Wdrożenie: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d` (buduje oba obrazy).

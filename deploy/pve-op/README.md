@@ -6,12 +6,12 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 |---|---|---|
 | `pve-op` | `/usr/local/sbin/pve-op` (`root:root 755`) | Python 3.11+ (`tomllib`), tylko biblioteka standardowa |
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
-| — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce` |
+| — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce`; od 2026-11-11 `enforce` |
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` |
 | `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` (też w `run_checks.py`) |
-| `../*/manifest.json` | — (czytane z `origin/main`) | Manifesty `deploy`; sprawdza je `scripts/checks/check_manifests.py` |
+| `../*/manifest.json` | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `scripts/checks/check_manifests.py` |
 
 ## Użycie
 
@@ -25,9 +25,27 @@ ssh pve-op snapshot 104 przed-aktualizacja
 ssh pve-op recent 20
 ssh pve-op deploy-diff cezar        # co różni CT 104 od origin/main
 ssh pve-op deploy cezar             # instalacja według deploy/cezar/manifest.json
+ssh pve-op can-i app-deploy homepage   # pas i powód, bez wykonania (HOM-130)
+ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, docker, sums
+ssh pve-op app-diff homepage        # co różni /opt/homepage w CT 101 od origin/main
+ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan kontenerów
+ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000)
+ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
 ```
 
 `deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
+
+## Aktualizacja `pve-op` i `policy.toml` (właściciel, poziom 3)
+
+Po merge'u PR ze zmianą w `deploy/pve-op/`, na `pve` jako root. Pierwsze polecenie pobiera `main` do lustra `pve-op`:
+
+```bash
+pve-op deploy-diff update-report
+G="git --git-dir=/var/lib/pve-op/repo.git"
+$G show refs/remotes/origin/main:deploy/pve-op/pve-op      | install -m 0755 /dev/stdin /usr/local/sbin/pve-op
+$G show refs/remotes/origin/main:deploy/pve-op/policy.toml | install -m 0644 /dev/stdin /etc/pve-op/policy.toml
+pve-op help | tail -4
+```
 
 ## Instalacja (wykonana 2026-11-08, tryb cienia)
 

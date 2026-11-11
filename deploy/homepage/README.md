@@ -35,7 +35,7 @@ Panel: <http://192.168.51.12:3000>.
 | Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz + min/maks 24 h i 7 dni; dysk systemowy i Crucial |
 | Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
-| Aplikacje | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
+| Aplikacje | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego z czterech kont: liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
 | Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
 | Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
@@ -99,6 +99,15 @@ WUD 9 nie uruchomi się bez konta administratora:
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
 ## Wdrożenie zmian
+
+Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `wud.env`):
+
+```bash
+ssh pve-op app-diff homepage
+ssh pve-op app-deploy homepage
+```
+
+Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
 
 ```bash
 scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/

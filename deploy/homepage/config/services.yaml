@@ -121,7 +121,7 @@
     - Essentia:
         icon: mdi-waveform
         href: http://192.168.51.12:4533
-        description: Analiza dźwięku dla beets · nastrój i style Discogs w Navidrome (playlisty „Nastrój”, „Tempo”)
+        description: Analiza dźwięku dla beets (bez własnej strony) · link otwiera Navidrome z playlistami „Nastrój” i „Tempo”
     - Jellyfin:
         icon: jellyfin.png
         href: http://192.168.51.12:8096
@@ -144,7 +144,11 @@
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
         target: _blank
+<<<<<<< HEAD
         description: "WP, Gmail, Outlook, Hotmail · tylko odczyt · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
+=======
+        description: WP, Gmail, Outlook, Hotmail → Maildir na Crucial · tylko odczyt · odsiew Jev i raport na iPhone'a
+>>>>>>> origin/main
         widget:
           type: customapi
           url: http://hoststats:8080/api/poczta
@@ -161,6 +165,22 @@
               label: Outlook
             - field: hotmail
               label: Hotmail
+            - field: odsiew
+              label: Odsiew
+    - Firefly III:
+        icon: firefly-iii.png
+        href: http://192.168.51.12:8100
+        description: Finanse domowe · poza domem https://finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        widget:
+          type: firefly
+          url: http://192.168.51.12:8100
+          key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
+    - Import do Firefly III:
+        icon: mdi-bank-transfer-in
+        href: http://192.168.51.12:8101
+        description: Data Importer · wyciągi CSV i banki przez Enable Banking
+        siteMonitor: http://192.168.51.12:8101/health
 
 - Sieć:
     - Router ASUS RT-AX89X:
