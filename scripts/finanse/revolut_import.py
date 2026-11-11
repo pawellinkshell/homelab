@@ -7,9 +7,11 @@ MAP: JSON {"Bieżące/PLN": id, "Bieżące/EUR": id, ..., "Oszczędności/PLN": 
 Exchanges and moves to/from the savings pocket appear once per side; rows that share the start
 timestamp and have opposite signs become one transfer (foreign amount when currencies differ).
 Fees become separate withdrawals, so every account ends at the balance in the statement.
---purge deletes all existing transactions of the mapped accounts first (use for a clean re-import).
+--purge deletes all existing transactions of the mapped accounts first (use for a clean re-import);
+when a deletion fails nothing is imported. Without --purge rows that are already stored (same
+external_id) are skipped, so overlapping exports can be imported again.
 """
-import collections, csv, datetime, json, os, sys, urllib.request, urllib.error
+import collections, csv, datetime, hashlib, json, os, sys, urllib.request, urllib.error
 from decimal import Decimal
 
 API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
@@ -18,15 +20,23 @@ INTERNAL = ("Wymiana",)
 POCKET = "Aby wypłacić {to} z {from}"
 
 def load(paths):
-    rows = []
+    """Row ids come from the row content plus a per-file counter: the same row in an overlapping
+    export gets the same id, two identical rows inside one export stay two bookings."""
+    rows, known = [], set()
     for p in paths:
         with open(p, encoding="utf-8-sig") as fh: data = list(csv.DictReader(fh))
-        for i, r in enumerate(data):
+        seen = collections.Counter()
+        for r in data:
             if r["State"] != DONE: continue
+            digest = hashlib.sha256("|".join(str(v) for v in r.values()).encode()).hexdigest()[:16]
+            seen[digest] += 1
+            rid = f"revh-{digest}-{seen[digest]}"
+            if rid in known: continue   # overlapping files repeat rows
+            known.add(rid)
             r["_amt"], r["_fee"] = Decimal(r["Kwota"]), Decimal(r["Opłata"])
             r["_acct"] = f'{r["Produkt"]}/{r["Waluta"]}'
             r["_when"] = r["Data zrealizowania"] or r["Data rozpoczęcia"]
-            r["_id"] = f'rev-{os.path.basename(p)[-10:-4]}-{i}'
+            r["_id"] = rid
             rows.append(r)
     return rows
 
@@ -91,6 +101,21 @@ def payloads(transfers, singles, fees, amap):
         else: t.update(type="deposit", source_name="Revolut (opłaty)", destination_id=str(amap[r["_acct"]]))
         yield t
 
+def stored(amap, token):
+    """Transaction group ids and external ids already on the mapped accounts. A failed read aborts:
+    an empty answer would look like an empty account."""
+    ids, have = set(), set()
+    for a in sorted(set(amap.values())):
+        page = 1
+        while True:
+            code, d = call("GET", f"/accounts/{a}/transactions?limit=200&page={page}", token)
+            if code != 200: raise SystemExit(f"cannot read transactions of account {a}: HTTP {code} {str(d)[:200]}")
+            for g in d.get("data", []):
+                ids.add(g["id"]); have.update(t.get("external_id") for t in g["attributes"]["transactions"])
+            if page >= d.get("meta", {}).get("pagination", {}).get("total_pages", 1): break
+            page += 1
+    return ids, have - {None}
+
 def main():
     amap = json.loads(sys.argv[1]); files = [a for a in sys.argv[2:] if not a.startswith("--")]
     rows = load(files); transfers, singles, fees = build(rows)
@@ -101,29 +126,29 @@ def main():
     if missing: raise SystemExit(f"no Firefly account for {missing}")
     if "--apply" not in sys.argv: return
     token = os.environ["FIREFLY_TOKEN"]
+    ids, have = stored(amap, token)
     if "--purge" in sys.argv:
-        ids = set()
-        for a in set(amap.values()):
-            page = 1
-            while True:
-                code, d = call("GET", f"/accounts/{a}/transactions?limit=200&page={page}", token)
-                ids.update(g["id"] for g in d.get("data", []))
-                if page >= d.get("meta", {}).get("pagination", {}).get("total_pages", 1): break
-                page += 1
-        for i in ids: call("DELETE", f"/transactions/{i}", token)
-        print(f"purged {len(ids)} transactions", flush=True)
-    ok = bad = 0
+        failed = [i for i in sorted(ids) if call("DELETE", f"/transactions/{i}", token)[0] not in (200, 204)]
+        print(f"purged {len(ids) - len(failed)} of {len(ids)} transactions", flush=True)
+        if failed: raise SystemExit(f"{len(failed)} deletions failed, nothing imported: run again")
+        have = set()
+    elif any(str(x).startswith("rev-") for x in have):
+        raise SystemExit("these accounts hold rows imported with the old file-based ids; they cannot be told apart "
+                         "from the rows in the files. Use --purge for a clean re-import.")
+    ok = bad = skipped = 0
     todo = sorted(payloads(transfers, singles, fees, amap), key=lambda t: t["date"])
     for n, t in enumerate(todo, 1):
+        if t["external_id"] in have: skipped += 1; continue
         code, res = call("POST", "/transactions", token, {"error_if_duplicate_hash": False, "apply_rules": False, "fire_webhooks": False, "transactions": [t]})
         if code == 200: ok += 1
         else: bad += 1; print("ERR", t["date"], t["type"], t["amount"], code, str(res)[:200], flush=True)
         if n % 250 == 0: print(f"{n}/{len(todo)}", flush=True)
-    print(f"created {ok}, errors {bad}")
+    print(f"created {ok}, skipped {skipped}, errors {bad}")
     for k, a in sorted(amap.items()):
         code, d = call("GET", f"/accounts/{a}", token)
         got = Decimal(d["data"]["attributes"]["current_balance"])
         print(k, "firefly", got, "statement", exp.get(k, Decimal(0)), "OK" if got == exp.get(k, Decimal(0)) else "DIFF")
+    if bad: sys.exit(1)   # make a partly failed import visible to the caller
 
 if __name__ == "__main__":
     main()

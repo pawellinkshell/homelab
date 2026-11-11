@@ -5,7 +5,7 @@ Usage: bank_csv_import.py CONFIG FILE... [--apply]      (without --apply: counts
 CONFIG: JSON {"account": id, "format": "alior" | "erste" | "pko" | "pkocc", "tag": "...",
               "transfer": {"<26 digits>": id}, "match": {"<26 digits>": id}, "existing": {"<26 digits>": id},
               "own": {"<26 digits>": "label"},
-              "topup": {"pattern": "regex", "account": id, "match_prefix": "regex", "label": "..."},
+              "topup": {"pattern": "regex", "account": id, "match_prefix": "text", "label": "..."},
               "inbound": {"pattern": "regex", "accounts": [id, ...], "source_pattern": "regex", "label": "..."},
               "final_balance": "123.45"}
   format:   alior, erste, pko = CSV exports; pkocc = PKO credit card statements (PDF converted to text).
@@ -17,7 +17,8 @@ CONFIG: JSON {"account": id, "format": "alior" | "erste" | "pko" | "pkocc", "tag
             with the same amount within 4 days exists.
   own:      own accounts that are not in Firefly III -> booked against "Własny rachunek – <label>".
   topup:    outgoing card payments whose details match `pattern` are matched like `match` against
-            deposits on `account` (card top-ups); `match_prefix` narrows the candidate descriptions.
+            deposits on `account` (card top-ups); `match_prefix` is a literal text the candidate's
+            description must start with.
   inbound:  incoming payments whose details match `pattern` come from one of `accounts`, not named in
             the statement; matched against withdrawals there (`source_pattern` narrows the candidates).
   final_balance: the opening balance is set so that the account ends at this value (statements that
@@ -243,6 +244,7 @@ def main():
     for a in sorted({me} | {str(x) for x in cfg.get("match", {}).values()} | ({str(topup["account"])} if topup else set()) | {str(x) for x in cfg.get("transfer", {}).values()} | {str(x) for x in cfg.get("existing", {}).values()} | {str(x) for x in (inbound["accounts"] if inbound else [])}):
         code, d = call("GET", f"/accounts/{a}", token)
         print("balance", d["data"]["attributes"]["name"], d["data"]["attributes"]["current_balance"], flush=True)
+    if bad: sys.exit(1)   # make a partly failed import visible to the caller
 
 if __name__ == "__main__":
     main()

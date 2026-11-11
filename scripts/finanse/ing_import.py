@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Import an ING Bank Śląski CSV statement into Firefly III through the API (HOM-151).
 
-Usage: ing_import.py FILE ACCOUNT_ID [--apply] [--skip-date YYYY-MM-DD]
+Usage: ing_import.py FILE ACCOUNT_ID [--apply] [--skip-date YYYY-MM-DD] [--opening AMOUNT]
 Token: env FIREFLY_TOKEN. Without --apply it only prints a summary.
+--opening: balance before the first row (0 for an export that starts when the account was opened);
+then a difference on the first row is booked as a correction too. Rows and corrections that are
+already stored are reported as duplicates, so overlapping exports can be imported again.
 """
 import csv, io, json, os, re, sys, urllib.request, urllib.error
 from decimal import Decimal
@@ -35,13 +38,17 @@ def post(tx, token):
         with urllib.request.urlopen(req, timeout=60) as resp: return resp.status, ""
     except urllib.error.HTTPError as e: return e.code, e.read().decode()[:300]
 
-def balance_gaps(data, opening=Decimal(0)):
+def balance_gaps(data, opening=None):
     """The statement omits some bookings (loan payout, instalments): rebuild them from the balance
-    column. `data` is in chronological order; returns one correction row per gap."""
+    column. `data` is in chronological order; returns one correction row per gap.
+    Without `opening` the first row with a balance only sets the starting point, so an export that
+    starts in the middle of the history (e.g. a later, overlapping one) adds no correction for it."""
     prev = opening; gaps = []
     for r in data:
-        if r["balance"] is None: prev += r["amount"]; continue
-        gap = r["balance"] - (prev + r["amount"])
+        if r["balance"] is None:
+            if prev is not None: prev += r["amount"]
+            continue
+        gap = r["balance"] - (prev + r["amount"]) if prev is not None else 0
         if gap: gaps.append({"date": r["date"], "party": "ING – kredyt hipoteczny (operacje poza wyciągiem)", "title": "ING: operacja niewidoczna w wyciągu (korekta do salda z wyciągu)",
                              "acct": "", "bank": "ING", "kind": "KOREKTA SALDA", "id": "ing-gap-" + r["id"], "amount": gap, "cur": r["cur"], "balance": None, "gap": True})
         prev = r["balance"]
@@ -57,7 +64,8 @@ def main():
     print(f"rows {len(data)}, to import {len(todo)}, range {data[0]['date']}..{data[-1]['date']}, "
           f"credits {sum(1 for r in todo if r['amount']>0)}, debits {sum(1 for r in todo if r['amount']<0)}, "
           f"net {sum(r['amount'] for r in todo)}, last balance {[r['balance'] for r in data if r['balance'] is not None][-1]}")
-    gaps = balance_gaps(data)
+    opening = Decimal(sys.argv[sys.argv.index("--opening") + 1]) if "--opening" in sys.argv else None
+    gaps = balance_gaps(data, opening)
     print(f"balance gaps {len(gaps)}, sum {sum(g['amount'] for g in gaps)}, first {gaps[0]['date'] if gaps else None}, last {gaps[-1]['date'] if gaps else None}")
     todo = sorted(todo + gaps, key=lambda r: r["date"])
     if not apply: return
@@ -73,6 +81,7 @@ def main():
         elif "uplicate" in body or "duplikat" in body.lower(): dup += 1
         else: bad += 1; print("ERR", r["date"], code, body[:160])
     print(f"created {ok}, duplicates {dup}, errors {bad}")
+    if bad: sys.exit(1)   # make a partly failed import visible to the caller
 
 if __name__ == "__main__":
     main()

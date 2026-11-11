@@ -70,6 +70,16 @@ class IngTest(unittest.TestCase):
     def test_no_gap_when_balances_add_up(self):
         self.assertEqual(ing.balance_gaps(self.rows[1:], opening=D("0")), [])
 
+    def test_later_overlapping_export_adds_no_correction(self):
+        full = ing.balance_gaps(self.rows)
+        for start in (1, 2):                                   # exports that begin at T2 and at T3
+            self.assertEqual(ing.balance_gaps(self.rows[start:]), [])
+        self.assertEqual([g["id"] for g in full], ["ing-gap-T2"])   # the id is stable, so a re-import is a duplicate
+
+    def test_opening_balance_books_the_first_row_difference(self):
+        gaps = ing.balance_gaps(self.rows[2:], opening=D("0"))      # T3: -40.00 but the balance is 60.00
+        self.assertEqual([(g["id"], g["amount"]) for g in gaps], [("ing-gap-T3", D("100.00"))])
+
     def test_own_account_gets_one_name(self):
         self.assertEqual(ing.party_name(self.rows[1], ["TESTOWY", "JAN"]), "Własny rachunek – Bank B")
         self.assertEqual(ing.party_name(self.rows[2], ["TESTOWY", "JAN"]), "SKLEP ŻÓŁW")
@@ -128,6 +138,68 @@ class RevolutTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def run_main(self, store, *flags, read=200, delete=204):
+        """main() against a fake API that keeps posted transactions in `store` (group id -> transaction)."""
+        calls = []
+
+        def call(method, path, token, body=None):
+            calls.append(method)
+            if method == "GET" and "/transactions" in path:
+                account = path.split("/")[2]
+                data = [{"id": gid, "attributes": {"transactions": [t]}} for gid, t in store.items()
+                        if account in (t.get("source_id"), t.get("destination_id"))]
+                return read, {"data": data, "meta": {}}
+            if method == "GET":
+                return 200, {"data": {"attributes": {"current_balance": "0"}}}
+            if method == "DELETE":
+                if delete == 204: store.pop(path.rsplit("/", 1)[1])
+                return delete, {}
+            store[f"g{len(store) + 1}-{len(calls)}"] = body["transactions"][0]
+            return 200, {}
+        files = [write(self.tmp.name, "a_pln.csv", REV_PLN, "utf-8-sig"), write(self.tmp.name, "b_eur.csv", REV_EUR, "utf-8-sig")]
+        with mock.patch.object(revolut, "call", side_effect=call), mock.patch.dict(os.environ, {"FIREFLY_TOKEN": "t" * 8}), \
+                mock.patch.object(sys, "argv", ["x", json.dumps(AMAP), *files, "--apply", *flags]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            try:
+                revolut.main()
+            except SystemExit as stop:
+                return calls, str(stop)
+        return calls, ""
+
+    def test_ids_do_not_depend_on_file_name_or_position(self):
+        other = revolut.load([write(self.tmp.name, "zzz.csv", REV_EUR, "utf-8-sig"), write(self.tmp.name, "export.csv", REV_PLN, "utf-8-sig")])
+        self.assertEqual({r["_id"] for r in other}, {r["_id"] for r in self.rows})
+        again = revolut.load([write(self.tmp.name, "a_pln.csv", REV_PLN, "utf-8-sig")] * 2)     # overlapping exports
+        self.assertEqual(len(again), len([r for r in self.rows if r["Waluta"] == "PLN"]))
+
+    def test_second_run_creates_nothing(self):
+        store = {}
+        self.run_main(store)
+        first = dict(store)
+        self.assertEqual(len(first), len(list(revolut.payloads(self.transfers, self.singles, self.fees, AMAP))))
+        calls, stop = self.run_main(store)
+        self.assertEqual((store, stop), (first, ""))
+        self.assertNotIn("POST", calls)
+
+    def test_rows_with_old_ids_block_a_plain_rerun(self):
+        store = {"g0": {"external_id": "rev-a_pln-0", "source_id": "1", "destination_id": "9"}}
+        calls, stop = self.run_main(store)
+        self.assertIn("--purge", stop)
+        self.assertNotIn("POST", calls)
+
+    def test_purge_stops_when_reading_or_deleting_fails(self):
+        store = {}
+        self.run_main(store)
+        before = dict(store)
+        calls, stop = self.run_main(store, "--purge", read=500)
+        self.assertIn("cannot read", stop)
+        self.assertEqual((store, [c for c in calls if c != "GET"]), (before, []))
+        calls, stop = self.run_main(store, "--purge", delete=500)
+        self.assertIn("deletions failed", stop)
+        self.assertNotIn("POST", calls)
+        calls, stop = self.run_main(store, "--purge")
+        self.assertEqual((stop, len(store)), ("", len(before)))
 
     def test_reverted_rows_are_dropped(self):
         self.assertEqual(len(self.rows), 7)
@@ -291,7 +363,7 @@ class ApplyTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_main(self, apply=True, post=200, read=200):
+    def run_main(self, apply=True, post=200, read=200, expect_exit=False):
         def call(method, path, token, body=None):
             self.calls.append((method, path, body))
             if method == "GET" and "/transactions" in path:
@@ -304,7 +376,11 @@ class ApplyTest(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(bank, "call", side_effect=call), mock.patch.object(sys, "argv", argv), \
                 mock.patch.dict(os.environ, {"FIREFLY_TOKEN": "t" * 8}), contextlib.redirect_stdout(out):
-            bank.main()
+            try:
+                bank.main()
+            except SystemExit as stop:
+                if not expect_exit: raise
+                self.assertEqual(stop.code, 1)
         return out.getvalue()
 
     def methods(self):
@@ -327,7 +403,7 @@ class ApplyTest(unittest.TestCase):
         self.assertIn("created 5, skipped 0, errors 0, matched 1, unmatched 0", out)
 
     def test_failed_transfer_keeps_the_matched_booking(self):
-        out = self.run_main(post=500)
+        out = self.run_main(post=500, expect_exit=True)    # errors end with exit code 1
         self.assertNotIn("DELETE", self.methods())
         self.assertIn("created 0, skipped 0, errors 5, matched 0", out)
 
