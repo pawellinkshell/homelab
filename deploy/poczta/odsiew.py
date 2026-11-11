@@ -10,7 +10,7 @@ Layers:
      "wazne" is a floor: Jev still checks for required action and for scams.
      Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
      sees a scam: From can be forged.
-  2. Jev (decision model, scripts/jev/jev.py) answers four questions per mail, twice, with
+  2. Jev (decision model, scripts/jev/jev.py) answers five questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
 or security notice, one-time code: counted in the report, not listed), bez-oceny (Jev failed;
@@ -84,6 +84,10 @@ OSZUSTWO_PROG = 0.7
 # first report: alerts and codes scored 0.94-0.99, invoices, refunds and personal mail
 # 0.06-0.45, borderline cases (cancelled subscription, failed CI run) 0.73-0.74.
 AUTOMAT_PROG = 0.85
+# Advertising and promotion, also from companies where the owner has an account (HOM-145).
+# On 32 real mails: ads 0.95-0.99, refunds, cancelled subscriptions, terms changes, statements
+# and alerts 0.02-0.20, in between: a bank newsletter 0.78, a cloud welcome mail 0.63.
+REKLAMA_PROG = 0.85
 
 ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "niepewne", "alert", "informacja", "szum",
             "bez-oceny")
@@ -128,6 +132,13 @@ AUTOMAT_Q = ("Is this an automatic account or security notification that only re
              "link, a password or two-step verification change, an account recovery notice, an "
              "app or service connected to the account? Answer no for messages written by a "
              "person, invoices, payment reminders, official letters, deadlines and deliveries.")
+REKLAMA_Q = ("Is this email advertising or promotion: its main purpose is to make the recipient "
+             "buy, upgrade, activate, come back to or use more of a product or service (an offer, "
+             "discount, gift, bonus, new product or feature announcement, a re-engagement nudge "
+             "such as 'come back' or 'get your workspace back on track', an invitation to try "
+             "something)? Answer no for messages about the recipient's own existing order, "
+             "payment, refund, subscription change, contract, terms of service change, account "
+             "security, and for messages written by a person.")
 
 
 def pytania(kolejnosc):
@@ -137,6 +148,7 @@ def pytania(kolejnosc):
         "akcja": {"type": "noul", "instructions": AKCJA_Q},
         "oszustwo": {"type": "noul", "instructions": OSZUSTWO_Q},
         "automat": {"type": "noul", "instructions": AUTOMAT_Q},
+        "reklama": {"type": "noul", "instructions": REKLAMA_Q},
     }
 
 
@@ -166,8 +178,10 @@ def baza():
         klucz TEXT PRIMARY KEY, konto TEXT, folder TEXT, ts REAL, od TEXT, temat TEXT,
         etykieta TEXT, zrodlo TEXT, kat_a TEXT, kat_b TEXT, akcja REAL, oszustwo REAL,
         proby INTEGER DEFAULT 0, oceniono REAL)""")
-    if "automat" not in {r[1] for r in db.execute("PRAGMA table_info(maile)")}:
-        db.execute("ALTER TABLE maile ADD COLUMN automat REAL")  # databases from before HOM-144
+    kolumny = {r[1] for r in db.execute("PRAGMA table_info(maile)")}
+    for kol in ("automat", "reklama"):  # databases from before HOM-144 / HOM-145
+        if kol not in kolumny:
+            db.execute(f"ALTER TABLE maile ADD COLUMN {kol} REAL")
     db.execute("CREATE INDEX IF NOT EXISTS maile_ts ON maile (ts)")
     db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
     db.commit()
@@ -316,9 +330,12 @@ def decyzja(fwd, rev, reg=None):
     akcja = (float(fwd["akcja"]["noul"]) + float(rev["akcja"]["noul"])) / 2
     osz = (float(fwd["oszustwo"]["noul"]) + float(rev["oszustwo"]["noul"])) / 2
     automat = (float(fwd["automat"]["noul"]) + float(rev["automat"]["noul"])) / 2
+    reklama = (float(fwd["reklama"]["noul"]) + float(rev["reklama"]["noul"])) / 2
     kat = "wazne" if reg == "wazne" else (ka if ka == kb and ka in KATEGORIE else None)
     if osz >= OSZUSTWO_PROG:
         et = "podejrzane"
+    elif reklama >= REKLAMA_PROG and reg != "wazne":
+        et = "szum"   # the owner wants no advertising in the report, whatever the sender
     elif automat >= AUTOMAT_PROG and reg != "wazne":
         et = "alert"  # counted in the report, never listed one by one
     elif kat is None:
@@ -330,7 +347,8 @@ def decyzja(fwd, rev, reg=None):
     else:
         et = kat
     return {"etykieta": et, "kat_a": ka, "kat_b": kb, "akcja": round(akcja, 3),
-            "oszustwo": round(osz, 3), "automat": round(automat, 3)}
+            "oszustwo": round(osz, 3), "automat": round(automat, 3),
+            "reklama": round(reklama, 3)}
 
 
 def dzien(now):
@@ -363,7 +381,7 @@ def przebieg(db, now=None, decide=None):
                                                  key=lambda x: x[4]):
         row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
                "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
-               "oszustwo": None, "automat": None, "oceniono": now, "proby": 0}
+               "oszustwo": None, "automat": None, "reklama": None, "oceniono": now, "proby": 0}
         try:
             mail = wczytaj_mail(path)
         except OSError:
@@ -410,13 +428,14 @@ def przebieg(db, now=None, decide=None):
                 wina_maila = not re.search(r"HTTP (401|403)|network", str(e))
                 row.update(etykieta="bez-oceny", zrodlo="jev", proby=1 if wina_maila else 0)
         db.execute("""INSERT INTO maile (klucz, konto, folder, ts, od, temat, etykieta, zrodlo,
-                      kat_a, kat_b, akcja, oszustwo, automat, proby, oceniono)
+                      kat_a, kat_b, akcja, oszustwo, automat, reklama, proby, oceniono)
                       VALUES (:klucz, :konto, :folder, :ts, :od, :temat, :etykieta, :zrodlo,
-                              :kat_a, :kat_b, :akcja, :oszustwo, :automat, :proby, :oceniono)
+                              :kat_a, :kat_b, :akcja, :oszustwo, :automat, :reklama, :proby,
+                              :oceniono)
                       ON CONFLICT(klucz) DO UPDATE SET etykieta = excluded.etykieta,
                       zrodlo = excluded.zrodlo, kat_a = excluded.kat_a, kat_b = excluded.kat_b,
                       akcja = excluded.akcja, oszustwo = excluded.oszustwo,
-                      automat = excluded.automat,
+                      automat = excluded.automat, reklama = excluded.reklama,
                       proby = maile.proby + excluded.proby, oceniono = excluded.oceniono""", row)
         db.commit()
     out["jev_dzis"] = uzyte
@@ -570,12 +589,12 @@ def probka(db, n, now=None):
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["klucz", "data", "konto", "od", "temat", "etykieta", "akcja", "oszustwo",
-                    "poprawna"])
+                    "automat", "reklama", "poprawna"])
         for r in sorted(rows, key=lambda r: r["ts"]):
             w.writerow([_komorka(r["klucz"]),
                         datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
                         _komorka(r["konto"]), _komorka(r["od"]), _komorka(r["temat"]),
-                        r["etykieta"], r["akcja"], r["oszustwo"], ""])
+                        r["etykieta"], r["akcja"], r["oszustwo"], r["automat"], r["reklama"], ""])
     return path, len(rows)
 
 
