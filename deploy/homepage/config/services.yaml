@@ -144,11 +144,7 @@
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
         target: _blank
-<<<<<<< HEAD
-        description: "WP, Gmail, Outlook, Hotmail · tylko odczyt · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
-=======
-        description: WP, Gmail, Outlook, Hotmail → Maildir na Crucial · tylko odczyt · odsiew Jev i raport na iPhone'a
->>>>>>> origin/main
+        description: "WP, Gmail, Outlook, Hotmail · tylko odczyt · odsiew Jev i raport na iPhone'a · konfiguracja: Shell pve → pct enter 101 → /usr/local/sbin/poczta-konfiguruj"
         widget:
           type: customapi
           url: http://hoststats:8080/api/poczta
