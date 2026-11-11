@@ -1,5 +1,5 @@
 #!/bin/sh
-# beets (HOM-104, HOM-115, HOM-116, HOM-117): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
 #   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
 #   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
 # Najpierw preclean.py czyści tagi (śmieci z serwisów mp3, %20, krzaki, artysta z nazwy pliku).
@@ -69,6 +69,10 @@ while :; do
     echo "$(date -Is) extras"
     beet extras --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
     beet replaygain </dev/null 2>&1 | grep -iE 'error|warn' | tail -5
+    # Rok, styl, wytwórnia i okładka z Discogs (HOM-118): tylko przy zgodnym wykonawcy i tytule.
+    # Przed analysis: styl z Discogs wygrywa ze stylem zgadniętym z dźwięku.
+    echo "$(date -Is) discogs"
+    beet discogsfill --apply </dev/null 2>&1 >/dev/null | grep -vE '^# '
     # Nastrój, style i jakość z analizy dźwięku (HOM-117, kontener essentia); uzupełnia gatunek przed składankami.
     echo "$(date -Is) analysis"
     beet analysis --apply essentia </dev/null 2>&1 >/dev/null | grep -vE '^# '

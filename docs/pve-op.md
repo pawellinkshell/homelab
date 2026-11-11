@@ -1,6 +1,6 @@
 # pve-op: operacje root dla agentów
 
-> **Stan:** wdrożone na `pve` 2026-11-08 w **trybie cienia** ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)). Odczyt działa, zmiany są tylko zapisywane. Ok. 2 tygodnie (do ok. 2026-11-22) porównania, potem decyzja o `enforce`. Operacja `deploy` (instalacja plików z repo według manifestu) jest w kodzie od PR 2; działa po jednorazowej konfiguracji lustra repo na `pve` ([niżej](#wdrozenie-z-repo-deploy)).
+> **Stan:** wdrożone na `pve` 2026-11-08 ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)), od 2026-11-11 w trybie **enforce**: zmiany z zamkniętej listy wykonują się naprawdę ([HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Wcześniej 3 dni trybu cienia: 10 zmian ocenionych poprawnie, 14 słusznych odmów. Operacja `deploy` (instalacja plików z repo według manifestu) jest w kodzie od PR 2; działa po jednorazowej konfiguracji lustra repo na `pve` ([niżej](#wdrozenie-z-repo-deploy)).
 
 `pve-op` to program na hoście `pve`, który wykonuje jako root **tylko operacje z zamkniętej listy**. Agent (CT 103 albo CT 104) łączy się osobnym kluczem SSH z wymuszonym poleceniem. Nie dostaje powłoki, więc nie przechodzi przez [claude-gate](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate) ani przez klikanie „zezwól”. Dowolny root (poziom 3) zostaje jak dziś: przełącznik na Homepage i zatwierdzanie każdego polecenia.
 
@@ -43,7 +43,7 @@ Plik `/etc/pve-op/mode`: `shadow` (domyślnie, także gdy pliku nie ma albo ma i
 
 - Odczyt (`status`, `logs`) wykonuje się zawsze.
 - Zmiana w trybie cienia: `pve-op` sprawdza wszystko (listy, okna czasowe, limit, warunki wstępne), wypisuje `shadow: would run: …` i zapisuje decyzję w logu, ale nic nie wykonuje. Właściciel robi tę czynność jak dziś (poziom 3).
-- Po ok. 2 tygodniach porównanie w Linearze: co `pve-op` by zrobił, a co zrobił właściciel. Dopiero potem `enforce`.
+- Od 2026-11-11 obowiązuje `enforce` (decyzja właściciela, [HOM-90](https://linear.app/pawel-linkshell-homelab/issue/HOM-90)). Powrót do cienia: `echo shadow > /etc/pve-op/mode` na `pve` (poziom 3).
 
 ## Log i kody wyjścia
 

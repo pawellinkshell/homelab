@@ -36,9 +36,9 @@
     - Essentia:
         icon: mdi-waveform
         href: http://192.168.51.12:4533
-        description: Analiza dźwięku dla beets · nastrój i style Discogs w Navidrome (playlisty „Nastrój”, „Tempo”)
+        description: Analiza dźwięku dla beets (bez własnej strony) · link otwiera Navidrome z playlistami „Nastrój” i „Tempo”
 
-- Dom:
+- Dom i finanse:
     - Home Assistant:
         icon: home-assistant.png
         href: http://192.168.51.11
@@ -52,6 +52,20 @@
         href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
         description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
+    - Firefly III:
+        icon: firefly-iii.png
+        href: http://192.168.51.12:8100
+        description: Finanse domowe · poza domem https://finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        widget:
+          type: firefly
+          url: http://192.168.51.12:8100
+          key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
+    - Import do Firefly III:
+        icon: mdi-bank-transfer-in
+        href: http://192.168.51.12:8101
+        description: Data Importer · wyciągi CSV i banki przez Enable Banking
+        siteMonitor: http://192.168.51.12:8101/health
 
 - Dokumenty i hasła:
     - Paperless-ngx:

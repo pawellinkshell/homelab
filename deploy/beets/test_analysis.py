@@ -78,6 +78,12 @@ class Derive(unittest.TestCase):
         self.assertEqual(new["genre_source"], "essentia")
         self.assertNotIn("genres", an.derive(self.item(genres=["Pop"])))
 
+    def test_discogs_style_wins(self):
+        # HOM-118: discogsfill.py found the release; the sound-based guess must not overwrite its styles.
+        new = an.derive(self.item(discogs_style="Italo-Disco", style="Italo-Disco"))
+        self.assertNotIn("style", new)
+        self.assertEqual(an.derive(self.item(discogs_style="Italo-Disco"))["style"], "Italo-Disco")
+
 
 class Playlists(unittest.TestCase):
     def test_minimum_and_rules(self):

@@ -25,7 +25,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 
 | Strona (zakładka) | Adres | Grupy | Do czego |
 |---|---|---|---|
-| Start | `/#start` | Zdjęcia i filmy, Muzyka, Dom, Dokumenty i hasła | aplikacje na co dzień |
+| Start | `/#start` | Zdjęcia i filmy, Muzyka, Dom i finanse, Dokumenty i hasła | aplikacje na co dzień |
 | Infrastruktura | `/#infrastruktura` | Proxmox, Sieć, Historia — temperatura i bateria (zwinięta) | stan hostów i sieci |
 | Kopie | `/#kopie` | Kopie zapasowe | PBS i nocny `vzdump` |
 | Aktualizacje | `/#aktualizacje` | Aktualizacje → Hosty, Systemy kontenerów (LXC), Aplikacje i obrazy Docker | co czeka na aktualizację |
@@ -138,3 +138,4 @@ Pliki w `config/` Homepage przeładowuje bez restartu; zmiana `docker-compose.ym
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
 - `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40) są wersjonowane.
 - Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
+- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Wtedy: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.
