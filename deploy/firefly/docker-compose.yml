@@ -68,6 +68,8 @@ services:
     volumes:
       # Saved import configurations (CSV column mappings per bank).
       - ./importer:/import
+      # Enable Banking private key (HOM-125): owner 33 (www-data), mode 400, never in the repo.
+      - ./eb-private.pem:/run/secrets/eb-private.pem:ro
     environment:
       FIREFLY_III_URL: http://app:8080
       # Links back to Firefly III shown in the browser.
@@ -77,6 +79,9 @@ services:
       TRUSTED_PROXIES: "**"
       TZ: Europe/Warsaw
       IMPORT_DIR_ALLOWLIST: /import
+      # Enable Banking (PSD2): application ID from ./.env, key read from the mounted file.
+      ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
+      ENABLE_BANKING_PRIVATE_KEY: /run/secrets/eb-private.pem
     restart: unless-stopped
   # Daily Firefly III cron (recurring transactions, auto-budgets, exchange rates).
   cron:

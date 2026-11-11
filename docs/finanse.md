@@ -13,9 +13,9 @@ Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/fire
 
 | Źródło | Sposób | Stan |
 |---|---|---|
-| ING, Alior, Erste | automatycznie przez Enable Banking | do podłączenia ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)) |
-| VeloBank, Revolut | Enable Banking, jeśli bank jest na liście; inaczej wyciąg CSV | do potwierdzenia (HOM-125) |
-| Raty 0% (Ikano, Santander Consumer, BNP Paribas) | zobowiązanie wpisane raz: kwota, rata, harmonogram | do wpisania |
+| ING, Alior, Erste, Revolut, BNP Paribas | automatycznie przez Enable Banking | banki są na liście; konta do podłączenia ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)) |
+| VeloBank | Enable Banking; gdy połączenie zawodzi, wyciąg CSV | na liście, ale ze stanem „major issues” (2026-11-11) |
+| Raty 0% (Ikano, Santander Consumer) | zobowiązanie wpisane raz: kwota, rata, harmonogram | banków nie ma w Enable Banking |
 | Curve | nie importujemy: obciążenia widać na podpiętych kartach | — |
 
 ## Import wyciągu CSV

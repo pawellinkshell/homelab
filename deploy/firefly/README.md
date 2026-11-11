@@ -31,6 +31,20 @@ Dwa Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `a
 
 Firefly III nie ma tokenów tylko do odczytu: każdy token ma pełne prawa użytkownika. Oba leżą wyłącznie w CT 101, w plikach 600.
 
+## Enable Banking (HOM-125)
+
+Banki łączy [Enable Banking](https://enablebanking.com) (PSD2, tylko odczyt rachunków). Aplikacja „Firefly III homelab” (środowisko Production, tryb ograniczony: dostęp wyłącznie do własnych, podłączonych kont) jest zarejestrowana na koncie właściciela.
+
+| Element | Gdzie |
+|---|---|
+| Application ID | `/opt/firefly/.env`, `ENABLE_BANKING_APP_ID` (nie jest tajny) |
+| Klucz prywatny RSA | `/opt/firefly/eb-private.pem` (właściciel 33 = `www-data` importera, 400), w kontenerze `/run/secrets/eb-private.pem`; kopia w Vaultwardenie właściciela |
+| Adres zwrotny | `https://finanse.tail5ef6d5.ts.net:8443/eb-callback` |
+
+Zgodę w banku udzielasz, otwierając importer przez adres Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), bo bank odsyła przeglądarkę na adres zwrotny HTTPS. Sam import działa potem także z LAN.
+
+Test 2026-11-11: `GET https://api.enablebanking.com/application` z tokenem JWT podpisanym kluczem zwraca 200 i dane aplikacji.
+
 ## Dzienne zadania
 
 Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Gdy Firefly III nie odpowiada, ponawia 3 razy co 10 min. Log: `docker compose logs cron`. Testy: `python3 deploy/firefly/test_cron.py`.
