@@ -1,9 +1,15 @@
 {
-  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/. A Dockerfile change needs an image rebuild, which app-deploy does not do.",
+  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand like paperless pdf-haslo), jev.py (copy of scripts/jev/jev.py, see docs/poczta.md). A Dockerfile change needs an image rebuild, which app-deploy does not do.",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "poczta.py", "mode": "0644", "restart": ["poczta"]},
-    {"src": "mbsyncrc", "mode": "0644", "restart": ["poczta"]}
+    {"src": "mbsyncrc", "mode": "0644", "restart": ["poczta"]},
+    {"src": "odsiew.py", "mode": "0644", "restart": ["odsiew"]},
+    {"src": "dovecot.conf", "mode": "0644", "restart": ["dovecot"]},
+    {"src": "roundcube.php", "mode": "0644", "restart": ["webmail"]},
+    {"src": "roundcube-plugin/wszystkie_foldery/wszystkie_foldery.php", "mode": "0644", "restart": ["webmail"]},
+    {"src": "nginx.conf", "mode": "0644", "restart": ["webmail-www"]},
+    {"src": "ts-config/serve.json", "mode": "0644", "restart": ["webmail-tailscale"]}
   ]
 }

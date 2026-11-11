@@ -1,6 +1,7 @@
 # Archiwum poczty, etap 1 (HOM-123): mbsync pobiera prywatne skrzynki (WP, Gmail,
 # Outlook, Hotmail; opcjonalnie Gmail 2 i 3, HOM-139) do Maildir na Crucial. Tylko odczyt: nic nie zmienia się na kontach źródłowych.
-# CT 101: /opt/poczta. Bez WWW i bez portu; stan kont czyta hoststats (kafelek Homepage).
+# CT 101: /opt/poczta. Stan kont czyta hoststats (kafelek Homepage). Webmail (HOM-136): port 8110
+# na 192.168.51.12 i sidecar Tailscale `poczta`, usługi na dole pliku.
 # Poczta: /mnt/crucial/poczta/<konto>/ (nocny backup na PBS, grupa mail-auto).
 # Sekrety tylko w /opt/poczta/sekrety (700, uid 1000); loginy i ID aplikacji Microsoft w ./.env.
 # Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
@@ -61,3 +62,89 @@ services:
     labels:
       wud.watch: "false"
     restart: unless-stopped
+
+  # Webmail (HOM-136): całe archiwum w przeglądarce, z wyszukiwaniem w treści.
+  # Dovecot (IMAP) czyta Maildir TYLKO DO ODCZYTU; indeksy, listy UID i indeks pełnotekstowy
+  # w /mnt/crucial/poczta-indeks (poza Maildir i poza backupem: odtwarzają się same).
+  # Roundcube (php-fpm) + nginx: LAN http://192.168.51.12:8110, poza domem sidecar Tailscale
+  # `poczta`. Logowanie: plik ./webmail/sekrety/webmail.passwd (skrypt ./webmail-haslo).
+  # Sieć `webmail` jest osobna: kontenery mbsync i odsiewu nie widzą Dovecota.
+  dovecot:
+    image: dovecot/dovecot:2.4.5@sha256:43c14def08a57f25107593cbcf64a0a6fbae84a7b9de7aa038513c9b21e91914
+    container_name: poczta-dovecot
+    user: "1000:1000"  # vmail w obrazie; ten sam uid co pliki Maildir
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - webmail
+    volumes:
+      - ./dovecot.conf:/etc/dovecot/dovecot.conf:ro
+      - ./webmail/sekrety:/sekrety:ro
+      - /mnt/crucial/poczta:/poczta:ro
+      - /mnt/crucial/poczta-indeks:/indeks
+    tmpfs:
+      - /run/dovecot:uid=1000,gid=1000,mode=0755
+      - /tmp
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+    restart: unless-stopped
+
+  webmail:
+    image: roundcube/roundcubemail:1.7.6-fpm-alpine@sha256:a3678dcee5f90b97ecd915041ab14a404a4884fe23ef116f1b2cc09f0daedf96
+    container_name: poczta-webmail
+    depends_on:
+      - dovecot
+    networks:
+      - webmail
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: dovecot
+      ROUNDCUBEMAIL_DEFAULT_PORT: "31143"
+      ROUNDCUBEMAIL_PLUGINS: zipdownload,wszystkie_foldery
+      ROUNDCUBEMAIL_SKIN: elastic
+    volumes:
+      - ./webmail/www:/var/www/html
+      - ./webmail/db:/var/roundcube/db
+      - ./roundcube.php:/var/roundcube/config/poczta.php:ro
+      - ./roundcube-plugin/wszystkie_foldery:/var/www/html/plugins/wszystkie_foldery:ro
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+-fpm-alpine$$'
+    restart: unless-stopped
+
+  webmail-www:
+    image: nginx:1.29.8-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    container_name: poczta-webmail-www
+    depends_on:
+      - webmail
+    networks:
+      - webmail
+    # Własny port w LAN: działa też bez Tailscale.
+    ports:
+      - "192.168.51.12:8110:8080"
+    volumes:
+      - ./webmail/www:/var/www/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+-alpine$$'
+    restart: unless-stopped
+
+  webmail-tailscale:
+    image: tailscale/tailscale:v1.104.4@sha256:ed6480b33c6eb67c9cbd203ed42b9fb57e361986725b6856def71b7a3d9e276c
+    container_name: poczta-tailscale
+    hostname: poczta
+    networks:
+      - webmail
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      - TS_SERVE_CONFIG=/config/serve.json
+      # Jednorazowe logowanie kluczem z ./.env (jak w Paperless); bez klucza: adres logowania w logu.
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_AUTH_ONCE=true
+    volumes:
+      - ./webmail/ts-state:/var/lib/tailscale
+      - ./ts-config:/config:ro
+    restart: unless-stopped
+
+networks:
+  webmail:

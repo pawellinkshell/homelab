@@ -2,7 +2,7 @@
 
 Etap 1 planu [HOM-122](https://linear.app/pawel-linkshell-homelab/issue/HOM-122), zadanie [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123). Poczta z prywatnych skrzynek (WP, Gmail, Outlook, Hotmail oraz opcjonalnie dwóch kolejnych kont Gmail, [HOM-139](https://linear.app/pawel-linkshell-homelab/issue/HOM-139)) sama trafia do lokalnego archiwum na dysku Crucial. Synchronizacja jest jednokierunkowa i tylko do odczytu: na kontach źródłowych nic się nie zmienia. Skrzynki służbowe są pominięte (decyzja właściciela).
 
-Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Przed nami: webmail i wyszukiwanie ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)), streszczenia pisane przez Claude'a.
+Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [odsiew przez Jev i raport dzienny na iPhone'a](#odsiew-i-raport-dzienny), w trybie próbnym. Etap 2 ([HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136)): [webmail z wyszukiwaniem w treści](#webmail-i-wyszukiwanie), całe archiwum w jednym miejscu. Przed nami: streszczenia pisane przez Claude'a.
 
 | Pole | Wartość |
 |---|---|
@@ -13,7 +13,8 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
-| WWW | brak; kafelek Homepage „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
+| WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
+| Webmail | [Roundcube](https://roundcube.net) 1.7 (php-fpm + nginx) nad [Dovecotem](https://www.dovecot.org) 2.4 (IMAP tylko w sieci Dockera); indeksy i wyszukiwanie pełnotekstowe w `/mnt/crucial/poczta-indeks` |
 | Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-monthly=12` |
 
 ## Jak działa
@@ -35,6 +36,18 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove None`, `Expunge None`. mbsync pobiera tylko nowe wiadomości i ich flagi z serwera do archiwum. Niczego nie wysyła na serwer: nie zmienia flag (np. „przeczytana”), nie tworzy ani nie usuwa folderów, nie kasuje wiadomości. Wiadomość usunięta u dostawcy zostaje w archiwum. Test [`test_poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_poczta.py) pilnuje tych ustawień.
 
 Treść wiadomości to dane z zewnątrz. W etapie 3 krok AI dostanie je bez narzędzi.
+
+## Webmail i wyszukiwanie
+
+Całe archiwum wszystkich kont w przeglądarce: [http://192.168.51.12:8110](http://192.168.51.12:8110) w domu, [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net) poza domem (z włączonym Tailscale). iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu `192.168.51.12`.
+
+- **Foldery:** każde konto to osobne drzewo: `WP/…`, `Gmail/[Gmail]/Wszystkie` (oraz `Gmail2/…`, `Gmail3/…`), `Outlook/…`, `Hotmail/…`. Folder `INBOX` na samej górze jest zawsze pusty: wymaga go IMAP, a poczta leży w folderach kont. Nowe foldery z kont pojawiają się same (wtyczka `wszystkie_foldery`).
+- **Wyszukiwanie:** domyślnie w temacie, nadawcy, adresatach i treści, we wszystkich folderach wszystkich kont (Roundcube: „Zakres: wszystkie foldery”). Wielkość liter i polskie znaki nie mają znaczenia: „zolw” znajdzie „żółw”. Działa też fragment słowa: „pralk” znajdzie „pralka” i „pralki”. Indeks pełnotekstowy (Dovecot [fts-flatcurve](https://doc.dovecot.org/main/core/plugins/fts_flatcurve.html)) buduje się sam przy pierwszym otwarciu folderu i przy wyszukiwaniu; pierwsze wyszukiwanie w dużym folderze może trwać dłużej.
+- **Tylko do odczytu:** Dovecot widzi Maildir zamontowany tylko do odczytu, więc nie zmienia ani jednego pliku archiwum ani plików stanu mbsync (`.mbsyncstate`, `.uidvalidity`). Roundcube nie wysyła poczty i nie ma w nim pisania, odpowiadania, przenoszenia ani usuwania. Oznaczenie „przeczytana” nie zapisuje się; flagi pochodzą z kont (mbsync `PullFlags`).
+- **Bezpieczeństwo:** własne logowanie (jeden login, hasło ustawia właściciel skryptem, skrót ARGON2ID), limit 3 nieudanych logowań na minutę, sesja wygasa po 60 min bezczynności. Obrazki z internetu w treści się nie ładują (śledzące piksele). IMAP Dovecota nie ma portu na zewnątrz: działa tylko w wewnętrznej sieci Dockera `webmail`, do której kontenery mbsync i odsiewu nie należą.
+- **Etykiety odsiewu (etap 3)** nie są widoczne w webmailu. Słowa kluczowe IMAP zapisują się w nazwach plików Maildir, a archiwum jest tylko do odczytu. Etykiety są w `stan/odsiew.db` i w raporcie dziennym.
+
+Test przed wdrożeniem (CT 101, sztuczny Maildir, 2026-11-11): prawdziwy `mbsync` z tymi samymi ustawieniami kanału pobierał nowe wiadomości i flagi do Maildir, który w tym czasie czytał Dovecot. Synchronizacja kończyła się bez błędów, bez duplikatów, a Dovecot od razu widział nową pocztę i nowe flagi. Po próbach `STORE`, `EXPUNGE`, `APPEND` i `CREATE` przez IMAP suma kontrolna drzewa Maildir była taka sama jak przed nimi.
 
 ## Odsiew i raport dzienny
 
@@ -106,6 +119,15 @@ Bez przełącznika robi to właściciel tymi samymi poleceniami.
 Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); plik musi istnieć przed `docker compose up -d`, inaczej Docker utworzy w jego miejscu katalog). Po zmianie `jev.py` w repo skopiuj go ponownie i zrób `docker restart poczta-odsiew`.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
+
+Webmail (HOM-136): do `/opt/poczta` dochodzą `dovecot.conf`, `roundcube.php`, `nginx.conf`, `roundcube-plugin/` i `ts-config/` (są w [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json), więc instaluje je `ssh pve-op app-deploy poczta`) oraz `webmail-haslo` (prawa `755`, kopiowany ręcznie, bo pyta o hasło). Katalogi utwórz jako `claude` (uid 1000) przed pierwszym `up` i przed `app-deploy`, które samo robi `docker compose up -d`: inaczej Docker założy `/mnt/crucial/poczta-indeks` jako root i Dovecot nie zapisze indeksów.
+
+```bash
+mkdir -p /mnt/crucial/poczta-indeks /opt/poczta/webmail/sekrety && chmod 700 /opt/poczta/webmail/sekrety
+cd /opt/poczta && docker compose pull dovecot webmail webmail-www webmail-tailscale && docker compose up -d
+```
+
+Bez pliku z hasłem (krok właściciela 8) Dovecot odrzuca każde logowanie; strona logowania działa. Po pierwszej prawdziwej synchronizacji sprawdź w webmailu folder z polską nazwą (np. `WP/Wysłane`). Jeśli nazwa wygląda jak `Wys&AUI-ane`, mbsync zapisuje nazwy folderów w kodowaniu IMAP (modified UTF-7): wtedy ustaw `mailbox_list_utf8 = no` w `dovecot.conf` i zrób `docker restart poczta-dovecot`.
 
 Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To normalne do czasu kroków właściciela.
 
@@ -241,6 +263,22 @@ chmod 600 /opt/poczta/sekrety/ha.webhook && chown 1000:1000 /opt/poczta/sekrety/
 
 Webhook przyjmuje tylko żądania z sieci lokalnej i potrafi tylko wysłać powiadomienie; usługa nie dostaje tokenu do Home Assistanta.
 
+### 8. Hasło do webmaila
+
+```bash
+/opt/poczta/webmail-haslo
+```
+
+Skrypt pyta dwa razy o hasło (co najmniej 12 znaków, najlepiej z menedżera haseł) i zapisuje tylko jego skrót. Login: `poczta` (inny: `/opt/poczta/webmail-haslo <login>`). To samo polecenie zmienia hasło; restart nie jest potrzebny. Potem zaloguj się na [http://192.168.51.12:8110](http://192.168.51.12:8110).
+
+### 9. Webmail poza domem (Tailscale)
+
+```bash
+docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' | tail -1
+```
+
+Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla niego wygasanie klucza (Machines → `poczta` → Disable key expiry). Potem działa [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net).
+
 ## Kafelek
 
 Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak przebiegu od 30 min). Wiersze kont:
@@ -261,9 +299,11 @@ Tylko prywatne skrzynki; służbowych nie dodajemy (HOM-122). W jednym PR:
 1. Blok `IMAPAccount`, `IMAPStore`, `MaildirStore`, `Channel` w [`mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc), z tymi samymi ustawieniami `Sync`/`Create`/`Remove`/`Expunge` co pozostałe.
 2. Konto w `ACCOUNTS` w [`poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py) (`haslo` albo `oauth`; dla innego dostawcy OAuth2 niż Microsoft trzeba rozszerzyć `token`/`login`).
 3. Login w `.env.example`, konto w `MAIL_ACCOUNTS` w [`hoststats.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/hoststats/hoststats.py) i wiersz na kafelku w [`services.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/config/services.yaml).
-4. Ten dokument; potem hasło lub `login` według kroków właściciela.
+4. Blok `namespace` w [`dovecot.conf`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dovecot.conf) (skopiuj blok innego konta, zmień nazwę, `prefix` i ścieżki), żeby konto było widać w webmailu.
+5. Ten dokument; potem hasło lub `login` według kroków właściciela.
 
 ## Backup i aktualizacje
 
-- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env`, pliki stanu i baza etykiet odsiewu (`stan/odsiew.db`) w `/opt/poczta` są w nocnym `vzdump` CT 101.
-- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm; odsiew używa tego samego obrazu i biblioteki standardowej Pythona. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose build --pull && docker compose up -d`. System CT 101: `unattended-upgrades`.
+- Backup: `/mnt/crucial/poczta` jest w nocnym skrypcie [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup), po dokumentach, przed mediami: grupa `host/mail-auto` na PBS (`wd12`). Pusty folder jest pomijany. Sekrety, `.env`, pliki stanu i baza etykiet odsiewu (`stan/odsiew.db`) w `/opt/poczta` są w nocnym `vzdump` CT 101. Tam też webmail: skrót hasła (`webmail/sekrety`), baza Roundcube z ustawieniami (`webmail/db`), pliki Roundcube (`webmail/www`) i stan węzła Tailscale (`webmail/ts-state`).
+- Indeksy Dovecota (`/mnt/crucial/poczta-indeks`) celowo nie są w backupie: to pochodna archiwum, a po utracie Dovecot buduje je od nowa przy otwieraniu folderów i wyszukiwaniu. Numery UID się wtedy zmienią, co najwyżej trzeba przeładować stronę webmaila.
+- Aktualizacje: Renovate otwiera PR dla obrazu bazowego w `Dockerfile` (tylko Python 3.13.x). WUD pomija obraz lokalny (`wud.watch=false`). isync i moduły SASL z Debiana odświeżają się przy każdym przebudowaniu. Nie ma pakietów pip ani npm; odsiew używa tego samego obrazu i biblioteki standardowej Pythona. Webmail: obrazy `dovecot/dovecot`, `roundcube/roundcubemail` (`-fpm-alpine`), `nginx` (`-alpine`) i `tailscale/tailscale` są przypięte do wersji i skrótu; aktualizuje je Renovate, WUD też je obserwuje. Nowa wersja Roundcube sama aktualizuje pliki w `webmail/www` i bazę przy starcie kontenera. Wtyczka `wszystkie_foldery` jest w repo. Wdrożenie: [Aktualizacje, „Faza 4”](aktualizacje.md), dla tego stosu `docker compose pull && docker compose build --pull && docker compose up -d` (`pull` dla obrazów webmaila, `build` dla obrazu lokalnego). System CT 101: `unattended-upgrades`.

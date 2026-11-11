@@ -108,6 +108,11 @@
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
         description: CT 101 · tylko przez Tailscale
+    - Poczta (webmail):
+        icon: roundcube.png
+        href: http://192.168.51.12:8110
+        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · poza domem https://poczta.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8110
     - Poczta (archiwum):
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
