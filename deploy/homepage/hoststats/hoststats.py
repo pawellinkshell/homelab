@@ -878,6 +878,7 @@ def triage_line(s, now):
 
 VZDUMP = {"task": None, "ts": None, "error": None}
 VZDUMP_STALE = 36 * 3600  # nocne zadanie 02:00; starsza ostatnia kopia = noc bez kopii
+VZDUMP_READ_STALE = 30 * 60  # tyle bez udanego odczytu z PVE (odczyt co 10 min) to ostrzeżenie
 PANEL_ORIGIN = os.environ.get("HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.12:3000")
 DOT = ("🟢", "🟡", "🔴")
 HOST_NAMES = {"lenovo": "Lenovo", "asus": "ASUS"}
@@ -930,16 +931,20 @@ def summary_network():
 
 def summary_backup(now):
     with LOCK:
-        task, err = VZDUMP["task"], VZDUMP["error"]
+        task, ts, err = VZDUMP["task"], VZDUMP["ts"], VZDUMP["error"]
     if task is None:
         return (1, f"brak odczytu z PVE ({err})") if err else (0, "czekam na pierwszy odczyt")
+    if err and ts and now - ts > VZDUMP_READ_STALE:
+        return 1, f"brak odczytu z PVE od {when(ts)}"
     if not task:
         return 1, "brak zadań vzdump w PVE"
-    end, status = task.get("endtime"), task.get("status")
+    end, status = task.get("endtime"), str(task.get("status"))
     if not end:
         return 0, f"nocna kopia w toku od {when(task.get('starttime', now))}"
+    if status.startswith("WARNINGS"):  # PVE: kopia zrobiona, ale z ostrzeżeniami („WARNINGS: n”)
+        return 1, f"nocna kopia z ostrzeżeniami {when(end)} ({status[:40]})"
     if status != "OK":
-        return 2, f"nocna kopia nieudana {when(end)}: {str(status)[:80]}"
+        return 2, f"nocna kopia nieudana {when(end)}: {status[:80]}"
     if now - end > VZDUMP_STALE:
         return 1, f"ostatnia udana kopia {when(end)} — ostatniej nocy kopii nie było"
     return 0, f"nocna kopia OK · koniec {when(end)}"

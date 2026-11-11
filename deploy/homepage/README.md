@@ -99,7 +99,7 @@ Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minut
 |---|---|---|
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
-| Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE |
+| Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
 | Aktualizacje | wszystkie kafelki aktualizacji | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
 | Poczta | kafelek „Poczta (archiwum)” | ⚠️ → 🟡, ❌ → 🔴 |
 

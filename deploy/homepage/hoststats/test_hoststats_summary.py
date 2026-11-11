@@ -96,6 +96,12 @@ class Summary(unittest.TestCase):
         self.assertEqual(b({"status": "OK", "starttime": self.now - 60})[0], 0)   # running
         lvl, txt = b({"status": "job errors", "starttime": self.now - 7200, "endtime": self.now - 3600})
         self.assertEqual((lvl, "nieudana" in txt), (2, True))
+        lvl, txt = b({"status": "WARNINGS: 2", "starttime": self.now - 7200, "endtime": self.now - 3600})
+        self.assertEqual((lvl, "z ostrzeżeniami" in txt), (1, True))
+        self.h.VZDUMP["ts"] = self.now - 3600                             # PVE stopped answering an hour ago
+        lvl, txt = b({"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600}, "URLError: timeout")
+        self.assertEqual((lvl, txt.startswith("brak odczytu z PVE od")), (1, True))
+        self.h.VZDUMP["ts"] = self.now
         lvl, txt = b({"status": "OK", "starttime": self.now - 3 * 86400, "endtime": self.now - 3 * 86400 + 3600})
         self.assertEqual((lvl, "ostatniej nocy kopii nie było" in txt), (1, True))
         out = self.render()
