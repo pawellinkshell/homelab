@@ -10,9 +10,10 @@ Layers:
      "wazne" is a floor: Jev still checks for required action and for scams.
      Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
      sees a scam: From can be forged.
-  2. Jev (decision model, scripts/jev/jev.py) answers three questions per mail, twice, with
+  2. Jev (decision model, scripts/jev/jev.py) answers four questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
-Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, bez-oceny (Jev failed;
+Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
+or security notice, one-time code: counted in the report, not listed), bez-oceny (Jev failed;
 retried on later passes).
 
 What leaves the host: sender, subject and the first $ODSIEW_TRESC_MAX characters of the
@@ -26,6 +27,7 @@ Commands:
     odsiew.py loop            scan every $ODSIEW_CO_ILE s, report once a day (default)
     odsiew.py raz             one scan pass
     odsiew.py raport [--wyslij]   print the report for the last 24 h; --wyslij pushes it
+    odsiew.py ponow [H]       label mail from the last H hours (default 24) again
     odsiew.py probka [N]      write $POCZTA_STAN/probka.csv with N random labelled mails
     odsiew.py ocena [PLIK]    accuracy from the sheet (column "poprawna" filled by the owner)
     odsiew.py status          print the status file
@@ -78,10 +80,15 @@ OKNO_RAPORTU = 24 * 3600
 # Provisional thresholds (trial mode); revise after the owner's sample.
 AKCJA_PROG = 0.7
 OSZUSTWO_PROG = 0.7
+# Automatic account/security notices and one-time codes (HOM-144). On 49 real mails from the
+# first report: alerts and codes scored 0.94-0.99, invoices, refunds and personal mail
+# 0.06-0.45, borderline cases (cancelled subscription, failed CI run) 0.73-0.74.
+AUTOMAT_PROG = 0.85
 
-ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "niepewne", "informacja", "szum", "bez-oceny")
+ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "niepewne", "alert", "informacja", "szum",
+            "bez-oceny")
 NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podejrzane",
-         "niepewne": "Niepewne", "informacja": "informacje", "szum": "szum",
+         "niepewne": "Niepewne", "alert": "Alerty kont", "informacja": "informacje", "szum": "szum",
          "bez-oceny": "bez oceny"}
 
 # Folders that hold no incoming mail worth a label; matched against whole path components.
@@ -115,6 +122,12 @@ AKCJA_Q = ("Does the recipient personally have to do something because of this e
 OSZUSTWO_Q = ("Is this email likely phishing, a scam or an impersonation attempt: pressure to "
               "click a link or pay, a sender that does not match the claimed institution, a fake "
               "invoice or parcel fee, a prize, a threat of blocking an account?")
+AUTOMAT_Q = ("Is this an automatic account or security notification that only reports something "
+             "that already happened or sends a one-time code: a security alert, a new sign-in or "
+             "new device notice, a verification or login code, an email address confirmation "
+             "link, a password or two-step verification change, an account recovery notice, an "
+             "app or service connected to the account? Answer no for messages written by a "
+             "person, invoices, payment reminders, official letters, deadlines and deliveries.")
 
 
 def pytania(kolejnosc):
@@ -123,6 +136,7 @@ def pytania(kolejnosc):
                       "criteria": {k: KATEGORIE[k] for k in kolejnosc}},
         "akcja": {"type": "noul", "instructions": AKCJA_Q},
         "oszustwo": {"type": "noul", "instructions": OSZUSTWO_Q},
+        "automat": {"type": "noul", "instructions": AUTOMAT_Q},
     }
 
 
@@ -152,6 +166,8 @@ def baza():
         klucz TEXT PRIMARY KEY, konto TEXT, folder TEXT, ts REAL, od TEXT, temat TEXT,
         etykieta TEXT, zrodlo TEXT, kat_a TEXT, kat_b TEXT, akcja REAL, oszustwo REAL,
         proby INTEGER DEFAULT 0, oceniono REAL)""")
+    if "automat" not in {r[1] for r in db.execute("PRAGMA table_info(maile)")}:
+        db.execute("ALTER TABLE maile ADD COLUMN automat REAL")  # databases from before HOM-144
     db.execute("CREATE INDEX IF NOT EXISTS maile_ts ON maile (ts)")
     db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
     db.commit()
@@ -299,9 +315,12 @@ def decyzja(fwd, rev, reg=None):
     ka, kb = fwd["kategoria"]["choice"], rev["kategoria"]["choice"]
     akcja = (float(fwd["akcja"]["noul"]) + float(rev["akcja"]["noul"])) / 2
     osz = (float(fwd["oszustwo"]["noul"]) + float(rev["oszustwo"]["noul"])) / 2
+    automat = (float(fwd["automat"]["noul"]) + float(rev["automat"]["noul"])) / 2
     kat = "wazne" if reg == "wazne" else (ka if ka == kb and ka in KATEGORIE else None)
     if osz >= OSZUSTWO_PROG:
         et = "podejrzane"
+    elif automat >= AUTOMAT_PROG and reg != "wazne":
+        et = "alert"  # counted in the report, never listed one by one
     elif kat is None:
         et = "niepewne"
     elif kat == "szum":
@@ -311,7 +330,7 @@ def decyzja(fwd, rev, reg=None):
     else:
         et = kat
     return {"etykieta": et, "kat_a": ka, "kat_b": kb, "akcja": round(akcja, 3),
-            "oszustwo": round(osz, 3)}
+            "oszustwo": round(osz, 3), "automat": round(automat, 3)}
 
 
 def dzien(now):
@@ -344,7 +363,7 @@ def przebieg(db, now=None, decide=None):
                                                  key=lambda x: x[4]):
         row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
                "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
-               "oszustwo": None, "oceniono": now, "proby": 0}
+               "oszustwo": None, "automat": None, "oceniono": now, "proby": 0}
         try:
             mail = wczytaj_mail(path)
         except OSError:
@@ -384,14 +403,20 @@ def przebieg(db, now=None, decide=None):
                 z_rzedu += 1
                 out["bledy"] += 1
                 out["blad"] = f"Jev: {e}"[:200]
-                row.update(etykieta="bez-oceny", zrodlo="jev", proby=1)
+                # A failed call does not use up the daily limit. A bad key or no network is
+                # not the mail's fault, so it does not use up the mail's attempts either.
+                uzyte -= 1
+                ustaw_meta(db, licznik, uzyte)
+                wina_maila = not re.search(r"HTTP (401|403)|network", str(e))
+                row.update(etykieta="bez-oceny", zrodlo="jev", proby=1 if wina_maila else 0)
         db.execute("""INSERT INTO maile (klucz, konto, folder, ts, od, temat, etykieta, zrodlo,
-                      kat_a, kat_b, akcja, oszustwo, proby, oceniono)
+                      kat_a, kat_b, akcja, oszustwo, automat, proby, oceniono)
                       VALUES (:klucz, :konto, :folder, :ts, :od, :temat, :etykieta, :zrodlo,
-                              :kat_a, :kat_b, :akcja, :oszustwo, :proby, :oceniono)
+                              :kat_a, :kat_b, :akcja, :oszustwo, :automat, :proby, :oceniono)
                       ON CONFLICT(klucz) DO UPDATE SET etykieta = excluded.etykieta,
                       zrodlo = excluded.zrodlo, kat_a = excluded.kat_a, kat_b = excluded.kat_b,
                       akcja = excluded.akcja, oszustwo = excluded.oszustwo,
+                      automat = excluded.automat,
                       proby = maile.proby + excluded.proby, oceniono = excluded.oceniono""", row)
         db.commit()
     out["jev_dzis"] = uzyte
@@ -405,9 +430,30 @@ def _kto(od):
     return (name or addr or "?")[:40]
 
 
+MAX_RAPORT = 1800   # characters of the report message
+MAX_POZYCJI = 8     # listed items per section
+MAX_NADAWCOW = 5    # senders named in a one-line section
+
+
+def _policz(klucze):
+    """Count equal keys, keeping the order of first appearance."""
+    out = {}
+    for k in klucze:
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def _xn(tekst, n):
+    return f"{tekst} ×{n}" if n > 1 else tekst
+
+
 def raport(db, now=None, od_ts=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
-    Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone."""
+    Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
+
+    Only what needs attention is listed: do-zrobienia, wazne, podejrzane, with repeats of the
+    same sender and subject folded into one line. niepewne and alert are one line each, by
+    sender; the rest are counts."""
     now = time.time() if now is None else now
     od_ts = now - OKNO_RAPORTU if od_ts is None else od_ts
     rows = db.execute("SELECT * FROM maile WHERE oceniono > ? AND oceniono <= ? ORDER BY ts DESC",
@@ -415,13 +461,23 @@ def raport(db, now=None, od_ts=None):
     grupy = {e: [r for r in rows if r["etykieta"] == e] for e in ETYKIETY}
     liczby = {e: len(v) for e, v in grupy.items()}
     lines = []
-    for e in ("do-zrobienia", "wazne", "podejrzane", "niepewne"):
+    for e in ("do-zrobienia", "wazne", "podejrzane"):
         if not grupy[e]:
             continue
         lines.append(f"{NAZWY[e]} ({liczby[e]}):")
-        lines += [f"• {_kto(r['od'])}: {(r['temat'] or '(bez tematu)')[:80]}" for r in grupy[e][:8]]
-        if liczby[e] > 8:
-            lines.append(f"… i {liczby[e] - 8} więcej")
+        poz = list(_policz((_kto(r["od"]), (r["temat"] or "(bez tematu)")[:80])
+                           for r in grupy[e]).items())
+        lines += [f"• {kto}: {_xn(temat, n)}" for (kto, temat), n in poz[:MAX_POZYCJI]]
+        if len(poz) > MAX_POZYCJI:
+            lines.append(f"… i {sum(n for _, n in poz[MAX_POZYCJI:])} więcej")
+    for e in ("niepewne", "alert"):
+        if not grupy[e]:
+            continue
+        kto = sorted(_policz(_kto(r["od"]) for r in grupy[e]).items(), key=lambda x: -x[1])
+        opis = ", ".join(_xn(k, n) for k, n in kto[:MAX_NADAWCOW])
+        if len(kto) > MAX_NADAWCOW:
+            opis += f" i {sum(n for _, n in kto[MAX_NADAWCOW:])} innych"
+        lines.append(f"{NAZWY[e]} ({liczby[e]}): {opis}")
     reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "szum", "bez-oceny")
                         if liczby[e])
     if reszta:
@@ -431,7 +487,12 @@ def raport(db, now=None, od_ts=None):
     head = [f"{liczby[e]} {NAZWY[e].lower()}" for e in ("do-zrobienia", "wazne", "podejrzane")
             if liczby[e]]
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
-    return {"title": title, "message": "\n".join(lines)[:1800], "liczby": liczby}
+    koniec = "… (skrócono)"
+    msg = "\n".join(lines)
+    while len(msg) > MAX_RAPORT and lines:  # cut whole lines, never the middle of one
+        lines.pop()
+        msg = "\n".join(lines + [koniec])
+    return {"title": title, "message": msg, "liczby": liczby}
 
 
 def wyslij(rap, post=None):
@@ -487,6 +548,17 @@ def _komorka(v):
     """Neutralise spreadsheet formulas: sender and subject come from strangers (CWE-1236)."""
     v = "" if v is None else str(v)
     return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def ponow(db, godziny, now=None):
+    """Queue mail labelled by Jev in the last `godziny` hours for a new label on the next
+    pass: after a change of questions or thresholds. Returns the number of mails."""
+    now = time.time() if now is None else now
+    n = db.execute("""UPDATE maile SET etykieta = 'bez-oceny', proby = 0
+                      WHERE oceniono >= ? AND zrodlo IN ('jev', 'lista+jev')""",
+                   (now - godziny * 3600,)).rowcount
+    db.commit()
+    return n
 
 
 def probka(db, n, now=None):
@@ -569,6 +641,16 @@ def main(argv):
             blad = wyslij(rap)
             print("wysłano" if blad is None else f"nie wysłano: {blad}", file=sys.stderr)
             return 0 if blad is None else 1
+        return 0
+    if cmd == "ponow":
+        try:
+            godziny = float(argv[1]) if len(argv) > 1 else 24.0
+        except ValueError:
+            godziny = -1
+        if not 0 < godziny <= 14 * 24:
+            print("ponow: liczba godzin od 1 do 336", file=sys.stderr)
+            return 2
+        print(f"do ponownej oceny: {ponow(db, godziny)} wiadomości (limit dzienny Jev: {LIMIT_DZIENNY})")
         return 0
     if cmd == "probka":
         path, n = probka(db, int(argv[1]) if len(argv) > 1 else 100)
