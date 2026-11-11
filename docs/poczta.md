@@ -66,12 +66,12 @@ Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To
 Najpierw przygotuj w przeglądarce: włączony IMAP w WP, hasło aplikacji Gmail i identyfikator aplikacji Microsoft (punkty 2–4 poniżej, tylko część „w przeglądarce”). Potem:
 
 1. Otwórz panel Proxmoxa <https://pve.home:8006>, po lewej kliknij węzeł `pve`, potem „Shell”.
-2. Wpisz `pct enter 101`, a potem `poczta-konfiguruj`.
+2. Wpisz `pct enter 101`, a potem `/usr/local/sbin/poczta-konfiguruj`.
 3. Skrypt pyta po kolei: adresy czterech kont, hasło WP, hasło aplikacji Gmail, identyfikator aplikacji Microsoft. Hasła wpisujesz (albo wklejasz prawym przyciskiem) bez podglądu. Enter zostawia poprzednią wartość, więc skrypt można uruchamiać wiele razy, np. najpierw tylko dla WP i Gmaila.
 4. Na pytanie „Zalogować konto outlook teraz?” odpowiedz `t`: pojawi się adres i kod do wpisania na telefonie (opis w punkcie 4). Potem to samo dla Hotmaila.
 5. Na końcu skrypt pokaże stan każdego konta. Wyjście z CT 101: `exit`.
 
-Skrypt należy do roota i nie zapisuje przez dowiązania symboliczne ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
+Skrypt należy do roota; po starcie przechodzi na konto `claude` (uid 1000), więc nie działa na plikach z uprawnieniami roota ([`deploy/poczta/konfiguruj.sh`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/konfiguruj.sh)). Poniżej te same kroki ręcznie.
 
 ### Ręcznie
 

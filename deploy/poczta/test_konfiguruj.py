@@ -95,7 +95,7 @@ class Konfiguruj(unittest.TestCase):
             self.assertEqual(f.read(), "nietykalny")
         self.assertFalse(os.path.islink(os.path.join(self.dir, "sekrety", "wp.haslo")))
         self.assertEqual(self.secret("wp.haslo"), "nowe")
-        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".poczta-konf")], [])
+        self.assertEqual([n for n in os.listdir(self.dir) if n.startswith(".poczta-konf")], [])
 
     def test_symlinked_env_refused(self):
         target = os.path.join(self.tmp, "cel")
@@ -104,6 +104,34 @@ class Konfiguruj(unittest.TestCase):
         r = subprocess.run(["bash", SCRIPT], input="\n" * 9, text=True, capture_output=True, env=self.env)
         self.assertEqual(r.returncode, 1)
         self.assertIn("dowiązaniem", r.stderr)
+
+    def test_env_template_not_read_from_directory(self):
+        target = os.path.join(self.tmp, "tajne")
+        with open(target, "w") as f:
+            f.write("ROOT_ONLY_SECRET=x\n")
+        os.remove(os.path.join(self.dir, ".env.example"))
+        os.symlink(target, os.path.join(self.dir, ".env.example"))
+        self.run_script([""] * 9)
+        with open(os.path.join(self.dir, ".env")) as f:
+            text = f.read()
+        self.assertNotIn("ROOT_ONLY_SECRET", text)
+        self.assertIn("POCZTA_WP_LOGIN=", text)
+
+    def test_builtin_template_matches_example(self):
+        with open(os.path.join(HERE, ".env.example")) as f:
+            example = {l.split("=", 1)[0] for l in f if "=" in l and not l.startswith("#")}
+        with open(SCRIPT) as f:
+            script = f.read()
+        for key in example:
+            self.assertIn(f"\n{key}=", script)
+
+    def test_drops_root_before_touching_files(self):
+        with open(SCRIPT) as f:
+            text = f.read()
+        drop = text.index("exec setpriv --reuid=")
+        self.assertLess(drop, text.index('cd "$DIR"'))
+        self.assertLess(drop, text.index("mktemp"))
+        self.assertIn("--init-groups", text)  # keeps the docker group of uid 1000
 
     def test_executable_and_syntax(self):
         self.assertTrue(os.access(SCRIPT, os.X_OK))

@@ -1,21 +1,29 @@
 #!/bin/bash
 # Interactive setup of the mail archive secrets (HOM-123), run by the owner as root in CT 101:
-#   pct enter 101      (on pve), then:   poczta-konfiguruj
+#   pct enter 101      (on pve), then:   /usr/local/sbin/poczta-konfiguruj
 # Installed root-owned as /usr/local/sbin/poczta-konfiguruj: /opt/poczta is writable by uid 1000
 # (the agent), so a script there could be swapped before root runs it.
 # Asks for logins, the WP password, the Gmail app password and the Microsoft client ID,
 # writes them to /opt/poczta/.env and /opt/poczta/sekrety/ (600, uid 1000), recreates the
 # container and optionally runs the Microsoft device-code login. Passwords are read with
 # `read -rs`: never echoed, never in shell history. Enter on an empty prompt keeps the old value.
-# Runs as root over directories owned by uid 1000, so it never follows symlinks there: new files
-# are written in a root-only temp dir next to /opt/poczta and renamed into place (a rename
-# replaces a symlink instead of writing through it). Owner-facing text is Polish.
+# Started as root, it first drops to uid 1000 (setpriv, with the docker group): every file in
+# the uid-1000 directory is read and written with uid 1000's own rights, so a symlink planted
+# there cannot make root read or write anything. As extra hygiene it refuses symlinked .env,
+# sekrety and stan, writes new files in a temp dir and renames them into place, and never
+# reads .env.example (built-in template). Owner-facing text is Polish.
 set -euo pipefail
 
 DIR="${POCZTA_DIR:-/opt/poczta}"
 ENV="$DIR/.env"
 SEK="$DIR/sekrety"
 OWNER="${POCZTA_OWNER:-1000:1000}"  # overridable only for tests
+
+if [[ $EUID -eq 0 ]]; then
+  home=$(getent passwd "${OWNER%%:*}" | cut -d: -f6)
+  exec setpriv --reuid="${OWNER%%:*}" --regid="${OWNER##*:}" --init-groups \
+    env HOME="${home:-/tmp}" bash "$0" "$@"
+fi
 cd "$DIR"
 
 for p in "$ENV" "$SEK" "$DIR/stan"; do
@@ -25,7 +33,7 @@ for p in "$ENV" "$SEK" "$DIR/stan"; do
   fi
 done
 umask 077
-WORK=$(mktemp -d "$(dirname "$DIR")/.poczta-konf.XXXXXX")  # root-only, same filesystem
+WORK=$(mktemp -d "$DIR/.poczta-konf.XXXXXX")  # 700, same filesystem as the targets
 trap 'rm -rf "$WORK"' EXIT
 
 put() {  # put DEST: move $WORK/new to DEST by rename (600, OWNER)
@@ -33,7 +41,16 @@ put() {  # put DEST: move $WORK/new to DEST by rename (600, OWNER)
   mv -fT "$WORK/new" "$1"
 }
 if [[ ! -f "$ENV" ]]; then
-  cat .env.example > "$WORK/new"
+  # Built-in template (same keys as .env.example): nothing is read from the uid-1000 directory.
+  cat > "$WORK/new" <<'EOF'
+# Archiwum poczty (HOM-123), utworzone przez poczta-konfiguruj. Bez haseł: te są w sekrety/.
+POCZTA_WP_LOGIN=
+POCZTA_GMAIL_LOGIN=
+POCZTA_OUTLOOK_LOGIN=
+POCZTA_HOTMAIL_LOGIN=
+POCZTA_MS_CLIENT_ID=
+POCZTA_CO_ILE=300
+EOF
   put "$ENV"
 fi
 [[ -d "$SEK" ]] || install -d -m 700 "$SEK"
