@@ -11,7 +11,7 @@ set -euo pipefail
 DIR="${POCZTA_DIR:-/opt/poczta}"
 ENV="$DIR/.env"
 SEK="$DIR/sekrety"
-OWNER="1000:1000"
+OWNER="${POCZTA_OWNER:-1000:1000}"  # overridable only for tests
 cd "$DIR"
 
 [[ -f "$ENV" ]] || install -m 600 .env.example "$ENV"

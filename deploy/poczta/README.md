@@ -11,5 +11,6 @@ Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [
 | `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
 | `test_poczta.py` | testy: `python3 deploy/poczta/test_poczta.py` |
+| `test_konfiguruj.py` | testy `konfiguruj.sh` z atrapą `docker`: `python3 deploy/poczta/test_konfiguruj.py` |
 | `konfiguruj.sh` | konfiguracja dla właściciela (root w CT 101): loginy, hasła, ID Microsoft, logowanie Outlook/Hotmail; w CT 101 `/opt/poczta/konfiguruj.sh`, właściciel root |
 | `.env.example` | wzór `/opt/poczta/.env` (loginy, ID aplikacji Microsoft; bez haseł) |

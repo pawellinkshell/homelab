@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Tests for konfiguruj.sh (HOM-123) with a fake `docker`.
+Run: python3 deploy/poczta/test_konfiguruj.py"""
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "konfiguruj.sh")
+
+
+class Konfiguruj(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.dir = os.path.join(self.tmp, "poczta")
+        os.makedirs(os.path.join(self.dir, "stan"))
+        shutil.copy(os.path.join(HERE, ".env.example"), self.dir)
+        bindir = os.path.join(self.tmp, "bin")
+        os.makedirs(bindir)
+        self.calls = os.path.join(self.tmp, "calls")
+        with open(os.path.join(bindir, "docker"), "w") as f:
+            f.write(f'#!/bin/sh\necho "docker $*" >> {self.calls}\n')
+        os.chmod(os.path.join(bindir, "docker"), 0o755)
+        with open(os.path.join(bindir, "sleep"), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(bindir, "sleep"), 0o755)
+        self.env = {**os.environ, "PATH": bindir + os.pathsep + os.environ["PATH"],
+                    "POCZTA_DIR": self.dir, "POCZTA_OWNER": f"{os.getuid()}:{os.getgid()}"}
+
+    def run_script(self, answers):
+        r = subprocess.run(["bash", SCRIPT], input="\n".join(answers) + "\n", text=True,
+                           capture_output=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def env_file(self):
+        with open(os.path.join(self.dir, ".env")) as f:
+            return dict(l.split("=", 1) for l in f.read().splitlines() if "=" in l and not l.startswith("#"))
+
+    def secret(self, name):
+        path = os.path.join(self.dir, "sekrety", name)
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        with open(path) as f:
+            return f.read()
+
+    def test_first_run_and_rerun(self):
+        out = self.run_script(["a@wp.pl", "b@gmail.com", "", "", "moje hasło", "abcd efgh ijkl mnop", "",
+                               "", ""])
+        env = self.env_file()
+        self.assertEqual(env["POCZTA_WP_LOGIN"], "a@wp.pl")
+        self.assertEqual(env["POCZTA_GMAIL_LOGIN"], "b@gmail.com")
+        self.assertEqual(env["POCZTA_OUTLOOK_LOGIN"], "")
+        self.assertEqual(env["POCZTA_CO_ILE"], "300")
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.dir, ".env")).st_mode), 0o600)
+        self.assertEqual(self.secret("wp.haslo"), "moje hasło")      # spaces kept, no newline
+        self.assertEqual(self.secret("gmail.haslo"), "abcdefghijklmnop")  # spaces removed
+        self.assertNotIn("moje hasło", out)
+        self.assertIn("pomijam Outlook i Hotmail", out)
+        self.assertIn("wp: ? ", out)
+        with open(self.calls) as f:
+            calls = f.read().splitlines()
+        self.assertEqual(calls, ["docker compose up -d --force-recreate", "docker restart poczta"])
+
+        # Second run: Enter everywhere keeps every value; status lines come from the state files.
+        with open(os.path.join(self.dir, "stan", "wp.json"), "w") as f:
+            f.write('{\n "wynik": "blad",\n "blad": "Error: authentication failed"\n}')
+        with open(os.path.join(self.dir, "stan", "gmail.json"), "w") as f:
+            f.write('{\n "wynik": "w-toku"\n}')
+        out = self.run_script([""] * 9)
+        self.assertEqual(self.env_file()["POCZTA_WP_LOGIN"], "a@wp.pl")
+        self.assertEqual(self.secret("wp.haslo"), "moje hasło")
+        self.assertIn("wp: ❌ Error: authentication failed", out)
+        self.assertIn("gmail: 🔄", out)
+
+    def test_microsoft_login_offered_with_client_id(self):
+        self.run_script(["", "", "c@outlook.com", "d@hotmail.com", "", "", "cid-1", "t", "n"])
+        self.assertEqual(self.env_file()["POCZTA_MS_CLIENT_ID"], "cid-1")
+        with open(self.calls) as f:
+            calls = f.read().splitlines()
+        self.assertIn("docker compose run --rm poczta login outlook", calls)
+        self.assertNotIn("docker compose run --rm poczta login hotmail", calls)
+
+    def test_executable_and_syntax(self):
+        self.assertTrue(os.access(SCRIPT, os.X_OK))
+        self.assertEqual(subprocess.run(["bash", "-n", SCRIPT]).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

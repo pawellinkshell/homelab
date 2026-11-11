@@ -46,6 +46,15 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
+Katalog `/opt/poczta` i skrypt `konfiguruj.sh` zakłada root, bo `/opt` w CT 101 należy do roota, a skrypt uruchamia właściciel jako root (agent nie może go zmieniać). Agent robi to z hosta `pve` (przełącznik `claude-gate`):
+
+```bash
+pct exec 101 -- install -d -o 1000 -g 1000 -m 755 /opt/poczta
+pct push 101 konfiguruj.sh /opt/poczta/konfiguruj.sh --perms 0755 --user 0 --group 0
+```
+
+Bez przełącznika robi to właściciel tymi samymi poleceniami.
+
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
 Bez sekretów konta pokazują na kafelku „czeka na hasło lub logowanie”. To normalne do czasu kroków właściciela.
