@@ -22,7 +22,11 @@ Agent nie przekazuje pracy, gdy:
 
 - chciałby tylko ponowić ten sam nieudany krok,
 - CI na jego PR jest czerwone (najpierw naprawia),
-- działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 6 przekazań na dobę).
+- działa wyłącznik albo wyczerpał się limit dzienny (domyślnie 10 przekazań na dobę),
+- poprzednia sesja z przekazania jeszcze pracuje albo stoi na prośbie o zgodę (`working`, `blocked`): naraz działa najwyżej jedna sesja w tle, sesja przekazująca się nie liczy ([HOM-143](https://linear.app/pawel-linkshell-homelab/issue/HOM-143)),
+- 5-godzinny limit Claude jest zużyty w co najmniej 85% (plik kafelka „Claude” `/var/lib/claude-usage/usage.json`, [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)). Brak pliku albo plik starszy niż 2 h nie blokuje.
+
+Dlaczego: 11.11 w nocy pięć sesji z przekazań wystartowało w półtorej godziny, pracowało równolegle i wszystkie stanęły na limicie 5 h. Limit dzienny się wyczerpał, a w dzień zablokował zwykłe przekazanie.
 
 ## Sprzątanie sesji
 
@@ -44,7 +48,7 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 | Lista sesji | `~/.local/bin/claude agents --json` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
-Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`.
+Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h.
 
 ## Testy
 

@@ -60,8 +60,10 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
 | `informacja` | automatyczne potwierdzenie: zamówienie, płatność, przesyłka, wyciąg |
 | `szum` | newsletter, reklama, powiadomienia serwisów |
 | `podejrzane` | wygląda na phishing lub oszustwo |
-| `niepewne` | Jev dał dwie różne kategorie; trafia do raportu, żeby nic nie zginęło |
-| `bez-oceny` | Jev nie odpowiedział albo skończył się limit dzienny; ponowienie w następnych przebiegach (do 5 prób) |
+| `niepewne` | Jev dał dwie różne kategorie; w raporcie jeden wiersz z nadawcami, żeby nic nie zginęło |
+| `alert` | automatyczne powiadomienie o koncie lub bezpieczeństwie albo kod jednorazowy: alert logowania, kod weryfikacyjny, potwierdzenie adresu, zmiana hasła, podłączona aplikacja. W raporcie tylko liczby według nadawcy ([HOM-144](https://linear.app/pawel-linkshell-homelab/issue/HOM-144)) |
+| `wlasna` | wiadomość z Twojego własnego adresu (np. wysłane w Gmailu); poza raportem |
+| `bez-oceny` | Jev nie odpowiedział albo skończył się limit dzienny; ponowienie w następnych przebiegach (do 5 prób; błąd klucza i brak sieci nie zużywają prób ani limitu) |
 
 ### Warstwy
 
@@ -72,7 +74,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     ```
 
     Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
-2. **Jev** ([opis i pomiary](jev.md)) odpowiada na trzy pytania o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo. Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+2. **Jev** ([opis i pomiary](jev.md)) odpowiada na pięć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
 
 Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich własnych adresów (Gmail trzyma wysłane we „Wszystkich”) nie trafiają do raportu, ale Jev sprawdza je pod kątem oszustwa, bo nadawcę da się podrobić. Wiadomość, której nie da się odczytać, dostaje `bez-oceny` i nie blokuje następnych. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
 
@@ -84,16 +86,18 @@ Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech s
 
 ### Raport
 
-Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: lista `do zrobienia`, `ważne`, `podejrzane` i `niepewne` (nadawca i temat), liczby pozostałych. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
 
 Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
 
+Po zmianie pytań lub progów: `docker exec poczta-odsiew python /app/odsiew.py ponow 24` oddaje do ponownej oceny wiadomości ocenione przez Jev w ostatnich 24 godzinach (najwyżej 336). Nowe etykiety pojawią się po następnym przebiegu i trafią do najbliższego raportu.
+
 ### Tryb próbny
 
-Progi (działanie i oszustwo od 0,7) są wstępne. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
+Progi (działanie i oszustwo od 0,7, alert konta i reklama od 0,85) są wstępne. Próg reklamy pochodzi z pomiaru na 32 wiadomościach: reklamy dostały 0,95–0,99, zwroty, anulowane subskrypcje, regulaminy i alerty 0,02–0,20. Próg alertu pochodzi z pomiaru na 49 wiadomościach z pierwszego raportu: alerty i kody dostały 0,94–0,99, faktury, zwroty i wiadomości od ludzi 0,06–0,45. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
 
 1. `docker exec poczta-odsiew python /app/odsiew.py probka 100` zapisuje `/opt/poczta/stan/probka.csv` (losowe 100 wiadomości z 14 dni).
-2. Otwórz plik w arkuszu. W kolumnie `poprawna` zostaw puste pole, gdy etykieta jest dobra, wpisz właściwą etykietę, gdy jest zła, albo `?`, gdy nie wiesz.
+2. Otwórz plik w arkuszu. Kolumny `akcja`, `oszustwo`, `automat` i `reklama` to wyniki Jev od 0 do 1, pomocne przy ustawianiu progów. W kolumnie `poprawna` zostaw puste pole, gdy etykieta jest dobra, wpisz właściwą etykietę, gdy jest zła, albo `?`, gdy nie wiesz.
 3. `docker exec poczta-odsiew python /app/odsiew.py ocena` pokaże trafność i najczęstsze pomyłki. Na tej podstawie agent poprawi pytania i progi.
 
 ## Wdrożenie

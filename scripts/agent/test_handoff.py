@@ -12,6 +12,7 @@ HANDOFF = Path(__file__).with_name("handoff")
 FAKE_CLAUDE = """#!/bin/sh
 case "$1" in
   --bg) echo "$@" >> "$FAKE_ARGS"; [ -n "$FAKE_FAIL" ] && exit 1; echo "backgrounded · abc123" ;;
+  agents) cat "$FAKE_AGENTS" 2>/dev/null || echo "[]" ;;
   logs) printf '\\033[38m/rc active\\033[39m https://claude.ai/code/session_01XYZ\\n' ;;
 esac
 """
@@ -28,7 +29,10 @@ class HandoffTest(unittest.TestCase):
                     "HANDOFF_DISABLED_FILE": str(self.tmp / "disabled"),
                     "HANDOFF_LOG": str(self.tmp / "log.jsonl"),
                     "HANDOFF_DAILY_LIMIT": "2",
-                    "FAKE_ARGS": str(self.tmp / "args")}
+                    "FAKE_ARGS": str(self.tmp / "args"),
+                    "FAKE_AGENTS": str(self.tmp / "agents.json"),
+                    "HANDOFF_USAGE_FILE": str(self.tmp / "usage.json"),
+                    "CLAUDE_CODE_SESSION_ID": "me000000-0000"}
 
     def run_h(self, *args, **env):
         return subprocess.run([str(HANDOFF), *args], capture_output=True, text=True,
@@ -85,6 +89,51 @@ class HandoffTest(unittest.TestCase):
         r = self.run_h("Continue HOM-82: PR 2 deploy manifests", FAKE_FAIL="1")
         self.assertEqual(r.returncode, 5)
         self.assertEqual(self.log()[0]["result"], "failed")
+        self.assertEqual(self.run_h("--check").returncode, 0)
+
+    def agents(self, *rows):
+        (self.tmp / "agents.json").write_text(json.dumps(list(rows)))
+
+    def test_one_background_session_at_a_time(self):
+        self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "working"})
+        r = self.run_h("Continue HOM-83: next unit of work here")
+        self.assertEqual(r.returncode, 6)
+        self.assertIn("abc123", r.stderr)
+        # blocked counts too; idle or done does not
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "blocked"})
+        self.assertEqual(self.run_h("--check").returncode, 6)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "done"})
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        # the calling session itself never blocks its own handoff
+        self.agents({"id": "abc123", "sessionId": "me000000-0000-x", "kind": "background", "state": "working"})
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        # sessions not started by handoff are ignored
+        self.agents({"id": "zzz999", "sessionId": "zzz", "kind": "background", "state": "working"})
+        self.assertEqual(self.run_h("--check").returncode, 0)
+
+    def test_broken_agents_output_does_not_block(self):
+        self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        (self.tmp / "agents.json").write_text("not json")
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        (self.tmp / "agents.json").write_text("null")
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        (self.tmp / "usage.json").write_text(json.dumps({"limit_5h": 91}))
+        self.assertEqual(self.run_h("--check").returncode, 0)
+
+    def test_five_hour_limit(self):
+        u = self.tmp / "usage.json"
+        u.write_text(json.dumps({"limit_5h": "91% · odnowienie 21:10"}))
+        r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("91%", r.stderr)
+        u.write_text(json.dumps({"limit_5h": "40% · odnowienie 21:10"}))
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        u.write_text(json.dumps({"limit_5h": "brak danych"}))
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        u.write_text(json.dumps({"limit_5h": "99%"}))
+        old = 1_000_000_000
+        os.utime(u, (old, old))  # stale file is ignored
         self.assertEqual(self.run_h("--check").returncode, 0)
 
     def test_check_ok(self):
