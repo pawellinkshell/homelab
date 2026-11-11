@@ -37,6 +37,13 @@ class ValidateTest(unittest.TestCase):
         logs = plan_with(ops=[{"op": "logs", "args": ["104", "cezar.service", "--since", "2h",
                                                       "--lines", "200"], "why": "read"}])
         self.assertEqual(hostop.validate(logs), [])
+        new_ops = plan_with(ops=[
+            {"op": "diag", "args": ["101", "docker"], "why": "read"},
+            {"op": "app-diff", "args": ["homepage"], "why": "read"},
+            {"op": "app-deploy", "args": ["homepage"], "why": "merged tile change"},
+            {"op": "mkdir-app", "args": ["101", "firefly"], "why": "new stack"},
+            {"op": "asus-poweroff", "args": [], "why": "ASUS left on after a manual backup"}])
+        self.assertEqual(hostop.validate(new_ops), [])
 
     def test_rejects(self):
         bad_ops = [
@@ -57,6 +64,14 @@ class ValidateTest(unittest.TestCase):
             {"op": "logs", "args": ["104", "x", "--since", "1;id"], "why": "x"},
             {"op": "restart", "args": ["104", 7], "why": "x"},
             {"op": "deploy", "args": ["cezar", "extra"], "why": "x"},
+            {"op": "diag", "args": ["101"], "why": "x"},
+            {"op": "diag", "args": ["101", "/etc/shadow"], "why": "x"},
+            {"op": "app-deploy", "args": ["homepage/.env"], "why": "x"},
+            {"op": "app-deploy", "args": ["../immich"], "why": "x"},
+            {"op": "mkdir-app", "args": ["101"], "why": "x"},
+            {"op": "mkdir-app", "args": ["101", "a/b"], "why": "x"},
+            {"op": "asus-poweroff", "args": ["now"], "why": "x"},
+            {"op": "can-i", "args": ["status", "104", "x.service"], "why": "x"},  # not a plan op
             "restart 104 caddy.service",
         ]
         for o in bad_ops:

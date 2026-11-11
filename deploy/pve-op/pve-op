@@ -6,17 +6,28 @@ Called over SSH with a forced command (key of the `pve-agent` account):
 The requested operation comes from SSH_ORIGINAL_COMMAND (sudoers env_keep).
 The owner can run it locally as root: pve-op <op> <args...>
 
-Operations (tier 0 = read, always executed; tier 1 = change, shadow mode only logs):
+Operations (lane 0 = read; 1 = change; 2 = deploy, approved by the PR merge; shadow mode
+only logs changes):
   help                                  allowed operations and targets
   recent [N]                            last N log entries (JSON lines)
+  can-i <op> <args...>                  lane and reason for a call, executes nothing
   status <target> <unit>                systemctl status
   logs <target> <unit> [--since 30m|2h|1d] [--lines N]
+  diag <target> config|disk|storage|snapshots|docker|sums
+                                        (read) guest config (secrets removed), df, pvesm status,
+                                        snapshot list, docker ps in CT 101, sha256 of the files
+                                        in deploy manifests against origin/main
   run-unit <target> <unit>              systemctl start (oneshot units from the list)
   restart <target> <unit>               systemctl restart (units from the list)
   snapshot <guest> <name>               pct/qm snapshot, name gets the prefix "pveop-"
   apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
   deploy-diff <component>               (read) what `deploy` would change, from origin/main
   deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
+  app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
+  app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
+                                        in CT 101 (owner 1000), then compose up -d and a state check
+  mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
+  asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
@@ -32,6 +43,7 @@ Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = 
 """
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -60,7 +72,10 @@ PROTECTED_UNIT = re.compile(             # never started or restarted, even if l
     r"(claude-gate|pve-op|claude-rc|ssh|sshd|networking|systemd-networkd|pve-cluster|pvedaemon|"
     r"pveproxy|pvestatd|corosync|pve-firewall|pve-guests|proxmox-backup|qmeventd|lxc|lxcfs)"
     r"([.@].*)?")
-VM_OPS = {"snapshot"}                    # VMs (Home Assistant): snapshot only
+VM_OPS = {"snapshot", "diag"}            # VMs (Home Assistant): snapshot and read config only
+# CT 101 night rule exceptions: a snapshot, one Docker stack (only that stack restarts, HOM-130)
+# and an empty new directory do not interrupt the other apps.
+NIGHT_EXEMPT_OPS = {"snapshot", "app-deploy", "mkdir-app"}
 MAX_TOKENS = 8
 OPTIONS = {"--since", "--lines"}         # the only tokens allowed to start with "-"
 
@@ -72,10 +87,51 @@ LINES = re.compile(r"[1-9][0-9]{0,2}")
 
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
-READ_OPS = {"help", "recent", "status", "logs", "deploy-diff"}
+READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
+APP_OPS = {"app-deploy", "app-diff"}
+# Lane per operation (HOM-126): 0 read, 1 change (closed list), 2 repo deploy (the PR merge is
+# the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
+LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
+         "app-diff": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
+         "mkdir-app": 1, "app-deploy": 1, "asus-poweroff": 1, "deploy": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
-            "apt-upgrade": 1800}
+            "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
+
+# --- diag (tier 0) --------------------------------------------------------------------------
+DIAG_WHAT = ("config", "disk", "storage", "snapshots", "docker", "sums")
+# config lines never shown: free text, keys that may hold secrets (cloud-init), environment
+# of raw LXC keys and extra VM arguments
+CONFIG_HIDE = re.compile(r"(?i)(#|description:|args:|lxc\.environment[^:]*:|"
+                         r"[^:]*(pass|secret|token|key|cookie|cred)[^:]*:)")
+
+# --- apps in CT 101 (Docker Compose stacks under /opt, HOM-130) -----------------------------
+APP_CT = "101"                           # the only CT with Docker stacks (code, not policy)
+APP_ROOT = "/opt/"
+APP_UID = "1000"                         # the app account (claude) that owns /opt/<stack>
+APP_MANIFEST_KEYS = {"description", "ct", "files"}
+APP_FILE_KEYS = {"src", "mode", "restart"}
+SERVICE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")   # compose service name
+# never written by app-deploy (code; neither policy nor manifest can change it):
+# any path part that looks like a secret, and any directory that holds app data
+APP_SECRET = re.compile(r"(?i).*(\.env|secret|sekret|pass|haslo|token|credential|cookie|"
+                        r"private|id_rsa|id_ed25519|authorized_keys|\.ssh|\.git).*"
+                        r"|.*\.(key|pem|p12|pfx|crt|db|sqlite|sqlite3)")
+APP_DATA_DIR = re.compile(r"(?i)(.*data|.*[-_]state|.*[-_]store|.*cache|db|postgres|mysql|"
+                          r"logs?|library|uploads?|media|export|consume|stan|backups?|"
+                          r"thumbs|profile|encoded-video)")
+COMPOSE_TIMEOUT = 600                    # up -d may pull a new image
+STATE_TRIES, STATE_WAIT = 12, 5          # state check: up to 60 s for every container to run
+SLEEP = time.sleep
+
+# --- asus-poweroff (tier 1): same key and forced command as deploy/nightly-backup/pbs-poweroff
+ASUS_POWEROFF = ["ssh", "-i", "/root/.ssh/pbs-poweroff-auto", "-o", "IdentitiesOnly=yes",
+                 "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                 "-o", "StrictHostKeyChecking=accept-new", "root@192.168.51.14"]
+NIGHTLY_UNITS = ["wake-pbs-for-backup.service", "immich-library-backup.service"]
+WAIT_FOR_VZDUMP = "/usr/local/sbin/wait-for-vzdump"
+PBS_ENV_FILE = "/etc/proxmox-backup/immich-backup.env"   # secret: read, never printed
+PBS_CLIENT = "/usr/bin/proxmox-backup-client"
 
 # --- deploy (tier 2): files from origin/main per deploy/<component>/manifest.json -----------
 REPO_URL = "git@github.com:pawellinkshell/homelab.git"   # fixed here; repo config cannot redirect
@@ -265,12 +321,80 @@ def plan(toks, pol, now):
         if comp not in pol.get("deploy", {}).get("components", []):
             raise Deny(f"component {comp} is not in the policy deploy list")
         p["component"] = comp
+        p["git"] = True
+    elif op == "diag":
+        nargs(2)
+        tname, what = args
+        if what not in DIAG_WHAT:
+            raise Usage("diag <target> " + "|".join(DIAG_WHAT))
+        kind = target(pol, tname).get("kind")
+        tool = {"ct": "pct", "vm": "qm"}.get(kind)
+        if what == "config" and tool:
+            p["commands"] = [[tool, "config", tname]]
+            p["filter"] = "config"
+        elif what == "snapshots" and tool:
+            p["commands"] = [[tool, "listsnapshot", tname]]
+        elif what == "disk" and kind in ("host", "ct"):
+            p["commands"] = [in_guest(tname, ["df", "-hP", "-x", "tmpfs", "-x", "devtmpfs",
+                                              "-x", "overlay"])]
+        elif what == "storage" and tname == "pve":
+            p["commands"] = [["pvesm", "status"]]
+        elif what == "docker" and tname == APP_CT:
+            p["commands"] = [in_guest(tname, ["docker", "ps", "-a", "--format",
+                                              "{{.Names}}\t{{.Image}}\t{{.Status}}"])]
+        elif what == "sums" and kind in ("host", "ct"):
+            p["git"] = True
+        else:
+            raise Deny(f"diag {what} is not available for {tname} ({kind})")
+        p["diag"] = what
+    elif op in APP_OPS:
+        nargs(1)
+        app_stack(pol, args[0])
+        p["stack"] = args[0]
+        p["git"] = True
+    elif op == "mkdir-app":
+        nargs(2)
+        ct, name = args
+        app_ct(pol, ct)
+        if not COMPONENT.fullmatch(name):
+            raise Usage("name: lowercase letters, digits and -, max 40")
+        path = APP_ROOT + name
+        # plain mkdir (no -p) fails when the directory exists: only a new one is created
+        p["commands"] = [in_guest(ct, ["mkdir", "-m", "0755", "--", path]),
+                         in_guest(ct, ["chown", f"{APP_UID}:{APP_UID}", "--", path])]
+    elif op == "asus-poweroff":
+        nargs(0)
+        if not pol.get("asus", {}).get("poweroff"):
+            raise Deny("asus-poweroff is not in the policy")
+        p["commands"] = [list(ASUS_POWEROFF)]
+        p["precondition"] = "pbs-idle"
     else:
         raise Deny(f"unknown operation {op!r}")
 
-    p["target"] = args[0] if args and op != "recent" and op not in DEPLOY_OPS else None
+    if op in APP_OPS:
+        p["target"] = APP_CT
+    elif op == "asus-poweroff":
+        p["target"] = "pve"                  # the command runs on pve
+    elif args and op not in ("recent", *DEPLOY_OPS):
+        p["target"] = args[0]
     deny_list(p, now)
     return p
+
+
+def app_ct(pol, ct):
+    if ct != APP_CT or pol.get("apps", {}).get("ct") != APP_CT:
+        raise Deny(f"apps live only in CT {APP_CT} (code and policy [apps])")
+    target(pol, ct)
+
+
+def app_stack(pol, stack):
+    if not COMPONENT.fullmatch(stack):
+        raise Usage("stack: lowercase letters, digits and -")
+    if stack in DEPLOY_DENY_COMPONENTS:
+        raise Deny(f"{stack} is tier 3 (deny list)")
+    app_ct(pol, APP_CT)
+    if stack not in pol.get("apps", {}).get("stacks", []):
+        raise Deny(f"stack {stack} is not in the policy [apps] list")
 
 
 def deny_list(p, now):
@@ -287,15 +411,23 @@ def deny_list(p, now):
     kind_vm = any(c[0] == "qm" for c in p["commands"])
     if kind_vm and p["op"] not in VM_OPS:
         raise Deny("VM: only snapshot")
-    if p["mutating"] and tname in NIGHT_ONLY_TARGETS and p["op"] != "snapshot" \
+    if p["mutating"] and tname in NIGHT_ONLY_TARGETS and p["op"] not in NIGHT_EXEMPT_OPS \
             and not in_window(now, NIGHT):
         raise Deny("%s changes only at night %s-%s" % ((tname,) + NIGHT))
+    pct_verbs = ("exec", "snapshot") + (("config", "listsnapshot") if p["op"] == "diag" else ())
     for c in p["commands"]:
         for a in c:
-            if ".." in a or a.startswith("/"):
+            if ".." in a or (a.startswith("/") and not fixed_path(p["op"], c, a)):
                 raise Deny("path-like argument")
-        if c[0] in ("pct", "qm") and c[1] not in ("exec", "snapshot"):
-            raise Deny("pct/qm only exec or snapshot")
+        if c[0] in ("pct", "qm") and c[1] not in pct_verbs:
+            raise Deny("pct/qm only exec or snapshot (diag: also config, listsnapshot)")
+
+
+def fixed_path(op, cmd, arg):
+    """Paths that only code builds: /opt/<checked name> for mkdir-app, the poweroff key."""
+    if op == "mkdir-app":
+        return re.fullmatch(re.escape(APP_ROOT) + COMPONENT.pattern, arg) is not None
+    return op == "asus-poweroff" and cmd == ASUS_POWEROFF
 
 
 def unit_of_dest(dest):
@@ -389,6 +521,44 @@ def validate_manifest(m, comp, pol, now=None):
                         raise Deny(f"restart {u} on {t}: not in policy restart_units and "
                                    f"its unit file is not in this manifest")
     return targets, out
+
+
+def validate_app_manifest(m, stack, pol):
+    """Check an app (Docker Compose stack) manifest; pure. Returns (ct, files) with
+    files = [dict(src, dest, mode, restart)], dest = /opt/<stack>/<src>."""
+    app_stack(pol, stack)
+    if not isinstance(m, dict) or set(m) - APP_MANIFEST_KEYS or not {"ct", "files"} <= set(m):
+        raise Deny("app manifest: keys must be ct, files (and optional description)")
+    if m["ct"] != APP_CT:
+        raise Deny(f"app manifest: ct must be \"{APP_CT}\"")
+    files = m["files"]
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
+        raise Deny(f"app manifest: files must be a list of 1..{MAX_FILES} entries")
+    out, srcs = [], set()
+    for f in files:
+        if not isinstance(f, dict) or set(f) - APP_FILE_KEYS or not {"src", "mode"} <= set(f):
+            raise Deny("app manifest file entry: src, mode (and optional restart)")
+        src, mode, restart = f["src"], f["mode"], f.get("restart", [])
+        if not isinstance(src, str) or not SRC.fullmatch(src) or ".." in src:
+            raise Deny(f"src not allowed: {str(src)[:80]!r}")
+        parts = src.split("/")
+        if any(x.startswith(".") or APP_SECRET.fullmatch(x) for x in parts):
+            raise Deny(f"{src}: looks like a secret or hidden file (deny list)")
+        if any(APP_DATA_DIR.fullmatch(x) for x in parts[:-1]):
+            raise Deny(f"{src}: inside an app data directory (deny list)")
+        if src in ("manifest.json",) or src.endswith(".md"):
+            raise Deny(f"{src}: repo-only file")
+        if src in srcs:
+            raise Deny(f"src twice: {src}")
+        srcs.add(src)
+        if not isinstance(mode, str) or not MODE.fullmatch(mode):
+            raise Deny(f"{src}: mode must be like 0644/0755 (no setuid, not world-writable)")
+        if not isinstance(restart, list) or len(restart) > 4 or \
+                not all(isinstance(x, str) and SERVICE.fullmatch(x) for x in restart):
+            raise Deny(f"{src}: restart must be a list of at most 4 compose service names")
+        out.append({"src": src, "dest": APP_ROOT + stack + "/" + src, "mode": mode,
+                    "restart": restart})
+    return APP_CT, out
 
 
 # --- runtime -------------------------------------------------------------------------------
@@ -521,30 +691,36 @@ def host_path(dest):
 
 def read_current(t, dest):
     """(bytes or None, mode string or None) of dest on target t."""
+    return read_owned(t, dest)[:2]
+
+
+def read_owned(t, dest):
+    """(bytes or None, mode or None, owner uid string or None) of dest on target t."""
     if t == "pve":
         path = host_path(dest)
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         except FileNotFoundError:
-            return None, None
+            return None, None, None
         with os.fdopen(fd, "rb") as fh:
-            return fh.read(), "%04o" % (os.fstat(fh.fileno()).st_mode & 0o7777)
+            st = os.fstat(fh.fileno())
+            return fh.read(), "%04o" % (st.st_mode & 0o7777), str(st.st_uid)
     r = run(in_guest(t, ["realpath", "-m", "--", dest]), 60, capture=True)
     if r.returncode != 0 or r.stdout.strip() != dest:
         raise Deny(f"{dest} on {t}: symlink on the path or CT not running")
-    r = run(in_guest(t, ["stat", "-c", "%a %F", "--", dest]), 60, capture=True)
+    r = run(in_guest(t, ["stat", "-c", "%a %u %F", "--", dest]), 60, capture=True)
     if r.returncode != 0:
-        return None, None
-    mode, _, kind = r.stdout.strip().partition(" ")
+        return None, None, None
+    mode, owner, kind = (r.stdout.strip().split(" ", 2) + ["", ""])[:3]
     if kind != "regular file":
         raise Deny(f"{dest} on {t}: exists and is not a regular file ({kind})")
     r = run(in_guest(t, ["cat", "--", dest]), 60, capture=True, text=False)
     if r.returncode != 0:
         raise DeployError(f"cannot read {dest} on {t}")
-    return r.stdout, "%04o" % int(mode, 8)
+    return r.stdout, "%04o" % int(mode, 8), owner
 
 
-def write_file(t, dest, data, mode):
+def write_file(t, dest, data, mode, owner="0"):
     if t == "pve":
         path = host_path(dest)
         os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
@@ -570,7 +746,7 @@ def write_file(t, dest, data, mode):
         fh.write(data)
     try:
         steps = [in_guest(t, ["mkdir", "-p", "-m", "0755", "--", os.path.dirname(dest)]),
-                 ["pct", "push", t, tmp, dest, "--perms", mode, "--user", "0", "--group", "0"]]
+                 ["pct", "push", t, tmp, dest, "--perms", mode, "--user", owner, "--group", owner]]
         for c in steps:
             if run(c, 120).returncode != 0:
                 raise DeployError(f"{' '.join(c[:3])} failed for {dest} on {t}")
@@ -671,8 +847,219 @@ def deploy(p, pol, now, entry, mode):
     return finish(entry, 0, "ok")
 
 
+def app_compose(root, *args):
+    """docker compose in the stack directory, as `cd /opt/<stack> && docker compose ...`
+    (picks up docker-compose.override.yml and .env like a manual run)."""
+    return in_guest(APP_CT, ["env", "-C", root, "docker", "compose", *args])
+
+
+def ensure_app_dirs(root, dest):
+    """Create missing directories between /opt/<stack> and dest, owned by the app account."""
+    d = root
+    for part in os.path.dirname(dest)[len(root):].strip("/").split("/"):
+        if not part:
+            continue
+        d += "/" + part
+        if run(in_guest(APP_CT, ["stat", "-c", "%F", "--", d]), 60, capture=True).returncode:
+            c = in_guest(APP_CT, ["install", "-d", "-m", "0755", "-o", APP_UID, "-g", APP_UID,
+                                  "--", d])
+            if run(c, 60).returncode != 0:
+                raise DeployError(f"cannot create {d} in CT {APP_CT}")
+
+
+def app_deploy(p, pol, now, entry, mode):
+    """app-diff (read) or app-deploy (shadow: plan only). Returns the exit code."""
+    stack, apply = p["stack"], p["op"] == "app-deploy"
+    root = APP_ROOT + stack
+    commit = fetch_main()
+    entry["commit"] = commit
+    print(f"{stack}: origin/main {commit[:12]} -> CT {APP_CT}:{root}")
+    ct, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
+    r = run(in_guest(ct, ["realpath", "-e", "--", root]), 60, capture=True)
+    if r.returncode != 0 or r.stdout.strip() != root:
+        raise Deny(f"{root} in CT {ct} does not exist or is a symlink (mkdir-app {ct} {stack})")
+    r = run(in_guest(ct, ["stat", "-c", "%u %F", "--", root]), 60, capture=True)
+    if r.stdout.strip() != f"{APP_UID} directory":
+        raise Deny(f"{root} is not a directory owned by uid {APP_UID}")
+    changes = []  # (file, new, old, old_mode)
+    for f in files:
+        new = blob(commit, f"deploy/{stack}/{f['src']}")
+        old, old_mode, owner = read_owned(ct, f["dest"])
+        state = "new" if old is None else "changed" if old != new else \
+            "mode" if old_mode != f["mode"] or owner != APP_UID else "same"
+        print(f"  {state:8} {f['dest']} ({f['mode']})")
+        if state != "same":
+            changes.append((f, new, old, old_mode))
+    restarts = []
+    for f, *_ in changes:
+        restarts += [x for x in f["restart"] if x not in restarts]
+    entry["changed"] = [f["dest"] for f, *_ in changes]
+    entry["units"] = [f"restart {x}" for x in restarts]
+    if not changes:
+        print("nothing to do: %s matches origin/main" % root)
+        return finish(entry, 0, "no changes")
+    print("  then: docker compose config -q, up -d" +
+          "".join(f", restart {x}" for x in restarts) + ", state check")
+    if not apply:
+        return finish(entry, 0, f"{len(changes)} file(s) differ")
+    if mode == "shadow":
+        print("shadow: nothing installed")
+        return finish(entry, 0, "shadow", decision="shadow")
+
+    comp = "app-" + stack
+    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    for f, new, old, old_mode in changes:
+        if old is not None:
+            save_backup(comp, stamp, ct, f["dest"], old, old_mode)
+    backup = entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
+
+    def restore(why, upto=len(changes)):
+        try:
+            for f, new, old, old_mode in changes[:upto]:
+                if old is None:
+                    run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60)
+                else:
+                    write_file(ct, f["dest"], old, old_mode, APP_UID)
+        except (DeployError, OSError, subprocess.TimeoutExpired) as e:
+            return finish(entry, 1, f"{why}; restore failed ({e}); previous files in {backup}")
+        return finish(entry, 1, f"{why}; previous files restored, nothing restarted")
+
+    for i, (f, new, *_) in enumerate(changes):
+        try:
+            ensure_app_dirs(root, f["dest"])
+            write_file(ct, f["dest"], new, f["mode"], APP_UID)
+        except (DeployError, OSError, subprocess.TimeoutExpired) as e:
+            return restore(f"writing {f['dest']} failed ({e})", i + 1)
+    prune_backups(comp)
+
+    r = run(app_compose(root, "config", "-q"), 120, capture=True)
+    if r.returncode != 0:
+        print((r.stderr or "").strip()[-300:], file=sys.stderr)
+        return restore("docker compose config failed")
+    r = run(app_compose(root, "config", "--services"), 120, capture=True)
+    missing = [x for x in restarts if x not in r.stdout.split()]
+    if r.returncode != 0 or missing:
+        return restore(f"restart of unknown compose service(s): {', '.join(missing)}")
+    steps = [app_compose(root, "up", "-d")] + [app_compose(root, "restart", x) for x in restarts]
+    for c in steps:
+        rc = run(c, COMPOSE_TIMEOUT).returncode
+        if rc != 0:
+            return finish(entry, rc, f"files installed, then failed: docker compose "
+                          f"{' '.join(c[9:])} (exit {rc}); previous files in {backup}")
+    states = []
+    for i in range(STATE_TRIES):
+        if i:
+            SLEEP(STATE_WAIT)
+        r = run(app_compose(root, "ps", "-a", "--format", "{{.Service}} {{.State}}"), 60,
+                capture=True)
+        states = [x.split(" ", 1) for x in r.stdout.splitlines() if x.strip()]
+        if r.returncode == 0 and states and all(x[1:] == ["running"] for x in states):
+            break
+    for x in states:
+        print("  " + " ".join(x))
+    bad = [x[0] for x in states if x[1:] != ["running"]]
+    entry["state"] = [" ".join(x) for x in states]
+    if bad or not states:
+        return finish(entry, 1, f"installed, but not running after {STATE_TRIES * STATE_WAIT} s: "
+                      f"{', '.join(bad) or 'no containers'}; previous files in {backup}")
+    print(f"installed {len(changes)} file(s); previous versions in {backup}")
+    return finish(entry, 0, "ok")
+
+
+def diag(p, entry):
+    """Read-only diagnostics; config output filtered."""
+    rc = 0
+    for c in p["commands"]:
+        r = run(c, TIMEOUTS["diag"], capture=True)
+        out = r.stdout or ""
+        if p.get("filter") == "config":
+            out = "".join(x for x in out.splitlines(True) if not CONFIG_HIDE.match(x))
+        sys.stdout.write(out)
+        if r.stderr:
+            sys.stderr.write(r.stderr[-500:])
+        rc = rc or r.returncode
+    return finish(entry, rc, "ok" if rc == 0 else f"command exit {rc}", quiet=True)
+
+
+def diag_sums(tname, pol):
+    """sha256 of every file a deploy manifest installs on tname, against origin/main."""
+    commit = fetch_main()
+    print(f"origin/main {commit[:12]}; target {tname}")
+    rows = []  # (name, dest, repo path)
+    for comp in pol.get("deploy", {}).get("components", []):
+        try:
+            targets, files = validate_manifest(load_manifest(commit, comp), comp, pol)
+        except Deny as e:
+            print(f"  invalid  {comp}: {e}")
+            continue
+        if tname in targets:
+            rows += [(comp, f["dest"], f"deploy/{comp}/{f['src']}") for f in files]
+    if tname == APP_CT:
+        for stack in pol.get("apps", {}).get("stacks", []):
+            try:
+                _, files = validate_app_manifest(load_manifest(commit, stack), stack, pol)
+            except Deny as e:
+                print(f"  invalid  {stack}: {e}")
+                continue
+            rows += [(stack, f["dest"], f"deploy/{stack}/{f['src']}") for f in files]
+    if not rows:
+        print("  no manifest installs files here")
+        return 0
+    r = run(in_guest(tname, ["sha256sum", "--", *[d for _, d, _ in rows]]), 120, capture=True)
+    have = {}
+    for line in (r.stdout or "").splitlines():
+        h, _, path = line.partition("  ")
+        have[path] = h
+    differ = 0
+    for name, dest, src in rows:
+        want = hashlib.sha256(blob(commit, src)).hexdigest()
+        got = have.get(dest)
+        state = "missing" if got is None else "same" if got == want else "differs"
+        differ += state != "same"
+        print(f"  {state:8} {(got or '-')[:16]:16} repo {want[:16]} {dest} ({name})")
+    print(f"{len(rows)} file(s), {differ} not matching origin/main")
+    return 0
+
+
+def read_env_file(path):
+    """PBS_* KEY=VALUE lines of an EnvironmentFile (values are secrets: never printed)."""
+    env = {}
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[7:]
+            k, sep, v = line.partition("=")
+            if sep and re.fullmatch(r"PBS_[A-Z_]+", k):
+                env[k] = v.strip().strip("'\"")
+    return env
+
+
 def check_precondition(name):
     """Return None when satisfied, else the reason."""
+    if name == "pbs-idle":
+        r = run(["systemctl", "is-active", "--", *NIGHTLY_UNITS], 30, capture=True)
+        if set((r.stdout or "").split()) & {"active", "activating", "deactivating", "reloading"}:
+            return "a nightly backup unit is running"
+        if run([WAIT_FOR_VZDUMP, "0"], 30, capture=True).returncode != 0:
+            return "vzdump runs on pve"
+        try:
+            env = read_env_file(PBS_ENV_FILE)
+        except OSError:
+            return f"cannot read {PBS_ENV_FILE}"
+        if "PBS_REPOSITORY" not in env:
+            return f"no PBS_REPOSITORY in {PBS_ENV_FILE}"
+        r = run([PBS_CLIENT, "task", "list", "--output-format", "json"], 60, capture=True,
+                env={**CHILD_ENV, **env})
+        if r.returncode != 0:
+            return "PBS does not answer (ASUS already off?)"
+        try:
+            tasks = json.loads(r.stdout)
+        except ValueError:
+            return "PBS task list is not JSON"
+        if tasks != []:
+            return f"{len(tasks) if isinstance(tasks, list) else '?'} running PBS task(s)"
+        return None
     if name == "cezar-idle":
         r = run(["pct", "exec", "104", "--", "curl", "-sf", "--max-time", "10",
                  "http://127.0.0.1:4321/api/v1/runs"], 30, capture=True)
@@ -700,6 +1087,9 @@ def show_help(pol):
                 bits.append(k)
         print(f"  {name}: " + " ".join(bits))
     print("\nDeploy components: " + ", ".join(pol.get("deploy", {}).get("components", [])))
+    apps = pol.get("apps", {})
+    print(f"App stacks (CT {apps.get('ct', '-')}): " + ", ".join(apps.get("stacks", [])))
+    print("asus-poweroff: " + ("allowed" if pol.get("asus", {}).get("poweroff") else "off"))
     print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
 
 
@@ -734,7 +1124,10 @@ def main(argv=None, now=None):
         return finish(entry, 3, f"policy unreadable: {e}")
     LIMIT = pol["limits"]["mutating_per_day"]
     try:
-        p = plan(tokenize(text), pol, now)
+        toks = tokenize(text)
+        if toks[0] == "can-i":
+            return can_i(toks[1:], pol, now, entry)
+        p = plan(toks, pol, now)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}")
     except Deny as e:
@@ -750,7 +1143,11 @@ def main(argv=None, now=None):
     mode = read_mode()
     entry.update(op=p["op"], target=p["target"] or p.get("component"),
                  mode=mode if p["mutating"] else "read")
-    if not p["mutating"] and p["op"] not in DEPLOY_OPS:
+    if p.get("stack"):
+        entry["stack"] = p["stack"]
+    if p["op"] == "diag" and not p.get("git"):
+        return guarded(entry, diag, p, entry)
+    if not p["mutating"] and not p.get("git"):
         return execute(p, entry)
 
     lock = open(LOCK_FILE, "w")
@@ -765,7 +1162,11 @@ def main(argv=None, now=None):
             except Deny as e:
                 return finish(entry, 3, f"denied: {e}")
         if p["op"] in DEPLOY_OPS:
-            return run_deploy(p, pol, now, entry, mode)
+            return guarded(entry, deploy, p, pol, now, entry, mode)
+        if p["op"] in APP_OPS:
+            return guarded(entry, app_deploy, p, pol, now, entry, mode)
+        if p["op"] == "diag":
+            return guarded(entry, lambda: finish(entry, diag_sums(p["target"], pol), "ok"))
         if p["precondition"]:
             why = check_precondition(p["precondition"])
             if why:
@@ -779,9 +1180,55 @@ def main(argv=None, now=None):
         lock.close()
 
 
-def run_deploy(p, pol, now, entry, mode):
+def can_i(toks, pol, now, entry):
+    """Lane and reason for a call: the same checks as the real call, nothing executed."""
+    entry.update(op="can-i", mode="read")
+    if not toks or toks[0] == "can-i":
+        raise Usage("can-i <op> <args...>")
     try:
-        return deploy(p, pol, now, entry, mode)
+        p = plan(toks, pol, now)
+        if p.get("component") or p.get("stack"):
+            with open(LOCK_FILE, "w") as lock:  # the mirror fetch: same lock as a real call
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    return finish(entry, 1, "another pve-op operation is running; try again",
+                                  summary=False)
+                commit = fetch_main()
+                if p.get("component"):
+                    validate_manifest(load_manifest(commit, p["component"]), p["component"],
+                                      pol, now if p["op"] == "deploy" else None)
+                else:
+                    validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
+    except Usage as e:
+        return finish(entry, 2, f"usage: {e}", summary=False)
+    except Deny as e:
+        print(f"lane 3 (owner, claude-gate toggle): denied: {e}")
+        return finish(entry, 3, f"denied: {e}", decision="checked", summary=False, quiet=True)
+    except DeployError as e:
+        return finish(entry, 1, str(e), summary=False)
+    except subprocess.TimeoutExpired:
+        return finish(entry, 124, "timeout while fetching origin/main", summary=False)
+    except OSError as e:
+        return finish(entry, 1, f"{type(e).__name__}: {e}", summary=False)
+    lane = LANES[p["op"]]
+    why = {0: "read", 1: "change from the closed list", 2: "repo deploy, approved by the merge"}
+    print(f"lane {lane} ({why[lane]}): allowed now")
+    if p["mutating"]:
+        left = pol["limits"]["mutating_per_day"] - count_today(now)
+        print(f"  mode {read_mode()}; changes left today: {max(left, 0)}")
+        if left <= 0:
+            print("  but the daily limit is used up: the real call would be denied")
+    if p.get("precondition"):
+        print(f"  precondition checked at run time: {p['precondition']}")
+    for c in p["commands"]:
+        print("  would run: " + " ".join(c))
+    return finish(entry, 0, f"lane {lane}", decision="checked", summary=False)
+
+
+def guarded(entry, fn, *args):
+    try:
+        return fn(*args)
     except Deny as e:
         return finish(entry, 3, f"denied: {e}")
     except DeployError as e:
@@ -810,14 +1257,15 @@ def execute(p, entry):
                   quiet=True)
 
 
-def finish(entry, rc, msg, decision=None, quiet=False, **extra):
+def finish(entry, rc, msg, decision=None, quiet=False, summary=True, **extra):
     decision = decision or ("denied" if rc in (2, 3, 4) else "executed")
     if not quiet and rc != 0:
         print(f"pve-op: {msg}", file=sys.stderr)
     full = {**entry, "decision": decision, "rc": rc, "msg": msg, **extra}
     try:
         log(full)
-        write_summary({"ts": dt.datetime.now().strftime("%H:%M"), **full}, LIMIT)
+        if summary:
+            write_summary({"ts": dt.datetime.now().strftime("%H:%M"), **full}, LIMIT)
     except OSError as e:
         print(f"pve-op: cannot write log: {e}", file=sys.stderr)
         return rc or 1
