@@ -15,6 +15,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
              ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
                                                   pct exec 101: eksport Paperlessa → /mnt/crucial/dokumenty/eksport (HOM-105)
                                                   pxar /mnt/crucial/dokumenty → host/documents-auto + prune keep-daily=14, keep-monthly=12
+                                                  pxar /mnt/crucial/poczta → host/mail-auto + prune keep-daily=14, keep-monthly=12 (HOM-123)
                                                   pxar /mnt/crucial/media → host/media-library-auto + prune keep-last=7 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku

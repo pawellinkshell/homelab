@@ -1,0 +1,14 @@
+# poczta: archiwum prywatnych skrzynek (HOM-123)
+
+mbsync pobiera tylko do odczytu cztery prywatne skrzynki (WP, Gmail, Outlook, Hotmail) do Maildir w `/mnt/crucial/poczta/<konto>/`. CT 101, katalog `/opt/poczta`.
+
+Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [docs/poczta.md](../../docs/poczta.md).
+
+| Plik | Rola |
+|---|---|
+| `docker-compose.yml` | kontener `poczta` (obraz lokalny, bez portu) |
+| `Dockerfile` | Python 3.13 (Debian trixie) + isync + wtyczka SASL XOAUTH2 |
+| `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
+| `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
+| `test_poczta.py` | testy: `python3 deploy/poczta/test_poczta.py` |
+| `.env.example` | wzór `/opt/poczta/.env` (loginy, ID aplikacji Microsoft; bez haseł) |

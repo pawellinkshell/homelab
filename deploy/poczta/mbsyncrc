@@ -1,0 +1,125 @@
+# mbsync (isync 1.5) configuration for the mail archive (HOM-123).
+# ONE-WAY, READ-ONLY: every channel only pulls (far = provider, near = local Maildir).
+# Nothing is ever pushed, expunged or removed on the provider side, and mail deleted at the
+# provider stays in the archive (Expunge None, Remove None, no Gone propagation).
+# Logins (e-mail addresses) come from .env, passwords and OAuth2 tokens from files in /sekrety.
+# Work mailboxes are out of scope by owner decision (HOM-122) and must not be added here.
+
+# --- WP (IMAP, account password; IMAP access must be enabled in WP settings) ---
+IMAPAccount wp
+Host imap.wp.pl
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_WP_LOGIN"
+PassCmd "cat /sekrety/wp.haslo"
+AuthMechs LOGIN
+Timeout 120
+
+IMAPStore wp-zdalna
+Account wp
+
+MaildirStore wp-lokalna
+Path /poczta/wp/
+Inbox /poczta/wp/INBOX
+SubFolders Verbatim
+
+Channel wp
+Far :wp-zdalna:
+Near :wp-lokalna:
+Patterns *
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+
+# --- Gmail (IMAP, app password) ---
+# Only "All Mail": it holds every message except Spam and Trash, each once. Label folders
+# would download the same messages again. The name depends on the Gmail UI language.
+IMAPAccount gmail
+Host imap.gmail.com
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_GMAIL_LOGIN"
+PassCmd "cat /sekrety/gmail.haslo"
+AuthMechs LOGIN
+Timeout 120
+
+IMAPStore gmail-zdalna
+Account gmail
+
+MaildirStore gmail-lokalna
+Path /poczta/gmail/
+Inbox /poczta/gmail/INBOX
+SubFolders Verbatim
+
+Channel gmail
+Far :gmail-zdalna:
+Near :gmail-lokalna:
+Patterns "[Gmail]/All Mail" "[Gmail]/Wszystkie"
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+
+# --- Outlook (Microsoft personal account, OAuth2 / XOAUTH2) ---
+# poczta.py token prints a fresh access token from the refresh token in /sekrety.
+IMAPAccount outlook
+Host outlook.office365.com
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_OUTLOOK_LOGIN"
+PassCmd "python /app/poczta.py token outlook"
+AuthMechs XOAUTH2
+Timeout 120
+
+IMAPStore outlook-zdalna
+Account outlook
+
+MaildirStore outlook-lokalna
+Path /poczta/outlook/
+Inbox /poczta/outlook/INBOX
+SubFolders Verbatim
+
+Channel outlook
+Far :outlook-zdalna:
+Near :outlook-lokalna:
+Patterns *
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *
+
+# --- Hotmail (Microsoft personal account, OAuth2 / XOAUTH2) ---
+IMAPAccount hotmail
+Host outlook.office365.com
+Port 993
+TLSType IMAPS
+UserCmd "printenv POCZTA_HOTMAIL_LOGIN"
+PassCmd "python /app/poczta.py token hotmail"
+AuthMechs XOAUTH2
+Timeout 120
+
+IMAPStore hotmail-zdalna
+Account hotmail
+
+MaildirStore hotmail-lokalna
+Path /poczta/hotmail/
+Inbox /poczta/hotmail/INBOX
+SubFolders Verbatim
+
+Channel hotmail
+Far :hotmail-zdalna:
+Near :hotmail-lokalna:
+Patterns *
+Sync PullNew PullFlags
+Create Near
+Remove None
+Expunge None
+CopyArrivalDate yes
+SyncState *

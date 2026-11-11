@@ -39,6 +39,8 @@ services:
     volumes:
       - ./hoststats/hoststats.py:/app/hoststats.py:ro
       - ./hoststats-data:/data
+      # Stan archiwum poczty (HOM-123): pliki JSON kontenera poczta, tylko do odczytu.
+      - /opt/poczta/stan:/poczta-stan:ro
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]

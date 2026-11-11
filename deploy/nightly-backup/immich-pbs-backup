@@ -1,8 +1,8 @@
 #!/bin/bash
 # Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92), then the
-# documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105) and the movies and music
-# (/mnt/crucial/media, HOM-96), each to its own group. A documents or media failure does not
-# skip the parts after it; the script exits 1 at the end if any part failed.
+# documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105), the mail archive
+# (/mnt/crucial/poczta, HOM-123) and the movies and music (/mnt/crucial/media, HOM-96), each to
+# its own group. A documents, mail or media failure does not skip the parts after it; the script exits 1 at the end if any part failed.
 # Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
 # the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
 # Powering the ASUS off is not here: the unit's ExecStopPost=pbs-poweroff does it, also
@@ -70,6 +70,29 @@ else
     echo "BŁĄD: backup dokumentów ($DOCS) nie powiódł się." >&2
     rc=1
   fi
+fi
+
+# HOM-123: mail archive (Maildir per account, written by mbsync in CT 101). Maildir writes
+# each message as a whole file, so a running sync does not break the copy. Before the media:
+# small, and losing mail matters more. An empty or missing folder is not an error.
+MAIL="$CRUCIAL/poczta"
+if [[ -z "$(find "$MAIL" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
+  echo "Poczta: $MAIL puste albo brak, pomijam."
+elif "$PBC" backup \
+     mail.pxar:"$MAIL" \
+     --repository "$PBS_REPOSITORY" \
+     --backup-type host \
+     --backup-id mail-auto \
+     --crypt-mode none \
+   && "$PBC" prune \
+     host/mail-auto \
+     --repository "$PBS_REPOSITORY" \
+     --keep-daily 14 \
+     --keep-monthly 12; then
+  echo "Backup poczty i retencja zakończone."
+else
+  echo "BŁĄD: backup poczty ($MAIL) nie powiódł się." >&2
+  rc=1
 fi
 
 # HOM-96: movies and music. An empty or missing folder is not an error (nothing uploaded yet).

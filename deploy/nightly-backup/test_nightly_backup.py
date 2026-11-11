@@ -94,7 +94,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("wait-for-vzdump 7200", read("pbs-poweroff"))
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
-    def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0):
+    def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0, mail_files=()):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
         tmp = tempfile.mkdtemp()
@@ -106,6 +106,9 @@ class Wiring(unittest.TestCase):
         for rel in doc_files:
             os.makedirs(os.path.dirname(os.path.join(crucial, "dokumenty", rel)), exist_ok=True)
             open(os.path.join(crucial, "dokumenty", rel), "w").close()
+        for rel in mail_files:
+            os.makedirs(os.path.dirname(os.path.join(crucial, "poczta", rel)), exist_ok=True)
+            open(os.path.join(crucial, "poczta", rel), "w").close()
         calls = os.path.join(tmp, "calls")
         pct = os.path.join(tmp, "pct")
         with open(pct, "w") as f:
@@ -169,6 +172,29 @@ class Wiring(unittest.TestCase):
                                          fail_on="documents-auto")
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup dokumentów", out)
+        self.assertIn("--backup-id media-library-auto", calls[-2])
+
+    def test_mail_backed_up_before_media(self):
+        rc, calls, out = self.run_backup(media_files=("muzyka/a.mp3",),
+                                         mail_files=("gmail/[Gmail]/All Mail/cur/1:2,S",))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 6)
+        self.assertIn("mail.pxar:", calls[2])
+        self.assertIn("--backup-id mail-auto", calls[2])
+        self.assertIn("prune host/mail-auto", calls[3])
+        self.assertIn("--keep-daily 14 --keep-monthly 12", calls[3])
+        self.assertIn("--backup-id media-library-auto", calls[4])
+
+    def test_mail_skipped_when_empty(self):
+        rc, calls, out = self.run_backup()
+        self.assertIn("Poczta:", out)
+        self.assertFalse(any("mail-auto" in c for c in calls))
+
+    def test_mail_failure_does_not_skip_media(self):
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), mail_files=("wp/INBOX/cur/1",),
+                                         fail_on="mail-auto")
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: backup poczty", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_no_secrets(self):

@@ -113,13 +113,13 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 
 | Ustawienie | Wartość |
 |---|---|
-| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`) i `requirements.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow) |
+| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`, `deploy/poczta`) i `requirements.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow) |
 | Harmonogram | Sobota 06:00–09:59, przed oknem serwisowym o 10:00 |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
 | Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi) |
 | Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
 | Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
-| Python (hoststats, konwerter, proxy wizjera) | Tylko wydania 3.13.x |
+| Python (hoststats, konwerter, proxy wizjera, archiwum poczty) | Tylko wydania 3.13.x |
 | Merge | Zawsze właściciel. Bez automatycznego merge'a |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 
@@ -133,7 +133,7 @@ Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). N
 2. **Zabezpieczenie** (CT 101 nie ma migawek):
     - `cp /opt/<stos>/docker-compose.yml /opt/<stos>/docker-compose.yml.bak-pr<pr>`;
     - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
-3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`) i beets z essentia (`/opt/beets`, `/opt/beets/essentia`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy i essentia także `requirements.txt`), potem `docker compose build --pull && docker compose up -d`.
+3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`), beets z essentia (`/opt/beets`, `/opt/beets/essentia`) i archiwum poczty (`/opt/poczta`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy i essentia także `requirements.txt`), potem `docker compose build --pull && docker compose up -d`.
 4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
 5. **Gdy coś nie działa** — przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
 6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).
