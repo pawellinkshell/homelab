@@ -267,7 +267,8 @@ class FourthReview(unittest.TestCase):
         "cd /etc && cat hosts", "sudo ln -s /etc /tmp/e",
         "sudo ip l s vmbr0 down", "sudo ip a f dev vmbr0", "sudo ip r d default", "sudo ip netns exec x id",
         "sudo systemctl start systemd-reboot.service", "sudo systemctl start systemd-poweroff.service",
-        "sudo systemctl --what status stop cezar", "sudo cat /etc/sha${x}dow", "x=dow; sudo cat /etc/sha$x",
+        "sudo systemctl --what status stop cezar",
+        "echo $((1<<EOF))\nsudo reboot\nEOF", "sudo systemctl restart pve-container@101", "sudo systemctl restart ssh.socket", "sudo cat /etc/sha${x}dow", "x=dow; sudo cat /etc/sha$x",
     ]
     OK = ["sudo ip -br a", "sudo ip route get 1.1.1.1", "sudo ip addr show dev vmbr0",
           "sudo journalctl -u cezar \\\n  -n 20", "sudo systemctl status cezar"]
@@ -277,6 +278,12 @@ class FourthReview(unittest.TestCase):
             with self.subTest(c=c):
                 d = g.decide(c, risk_fn=safe_jev)
                 self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), (c, d))
+
+    def test_docker_top_only_without_ps_options(self):
+        for c in ("sudo pct exec 101 -- docker top homepage auxe", "sudo pct exec 101 -- docker top homepage e",
+                  "sudo pct exec 101 -- docker compose top homepage e", "sudo pct exec 101 -- docker -Hssh://x ps"):
+            self.assertFalse(g.readlisted(c), c)
+        self.assertTrue(g.readlisted("sudo pct exec 101 -- docker top homepage"))
 
     def test_reads_pass(self):
         for c in self.OK:

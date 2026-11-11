@@ -156,7 +156,7 @@ SYSTEMCTL_VALUE_OPTS = {"-t", "--type", "-p", "--property", "-P", "--state", "-H
                         "-n", "--lines", "-o", "--output", "--job-mode", "-s", "--signal", "--kill-whom"}
 PROTECTED_UNITS = re.compile(
     r"^(ssh|sshd|networking|systemd-networkd|systemd-resolved|pve-firewall|pve-cluster|corosync|pveproxy"
-    r"|pvedaemon|pvestatd|pve-guests|systemd-(reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep).*|claude.*|pve-op.*|tailscaled|proxmox-backup.*|.*\.target|.*\.mount)(\.service)?$")
+    r"|pvedaemon|pvestatd|pve-guests|pve-container@.*|qemu-server@.*|ssh\.socket|sshd?@.*|systemd-(reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep).*|claude.*|pve-op.*|tailscaled|proxmox-backup.*|.*\.target|.*\.mount)(\.service)?$")
 GUEST_READ = {"list", "status", "config", "listsnapshot", "pending", "df", "cpusets", "showcmd", "help"}
 GUEST_RUN = {"exec", "push", "pull", "snapshot", "start"}
 FETCH = {"curl", "wget"}
@@ -606,6 +606,8 @@ def hard_rule(cmd):
         return f"touches {why}", guests
     if re.search(r"\$'[^']*\\[^']*'", cmd):
         return "ANSI-C or locale quoting ($'…') hides the text from the rules", guests
+    if re.search(r"(\(\(|\$\[|\$\{)[^\n]*<<", cmd):
+        return "`<<` inside an arithmetic or parameter expansion (later lines would hide from the rules)", guests
     m = re.search(r"\S*/\S*(\w\$\{?\w|\}\w)\S*|\S*(\w\$\{?\w+\}?|\}\w)\S*/\S*", _QUOTED_SINGLE.sub("''", cmd))
     if m:
         return f"path with a variable inside a name ({m.group(0)[:40]})", guests
@@ -775,15 +777,19 @@ def _read_words(words, depth=0):
         pos = _positional(args)
         return bool(pos) and _ip_read(args)
     if name == "docker":
-        if any(a in ("-H", "--host", "--context", "-c", "--config") or a.startswith(("--host=", "--context=", "--config="))
+        if any(a in ("--host", "--context", "-c", "--config") or a.startswith(("-H", "--host=", "--context=", "--config="))
                for a in args):
             return False  # another docker daemon or config
         pos = _positional(args)
         if pos[:1] == ["compose"]:
             cpos = _positional(args[args.index("compose") + 1:], ("-f", "--file", "-p", "--project-name"))
+            if cpos[:1] == ["top"] and len(cpos) > 2:
+                return False
             return cpos[:1] and cpos[0] in ("ps", "logs", "top", "version", "images", "ls") and \
                 not any(a in ("--env-file", "--project-directory") for a in args)
-        return pos[:1] and pos[0] in ("ps", "logs", "images", "version", "info", "top", "port")
+        if pos[:1] == ["top"]:  # further words are `ps` options (BSD `e` prints the environment)
+            return len(args) == 2 and len(pos) == 2
+        return pos[:1] and pos[0] in ("ps", "logs", "images", "version", "info", "port")
     if name == "dpkg":
         return args[:1] and args[0] in ("-l", "-s", "-L", "-S", "--list", "--status", "--listfiles", "--search")
     if name == "apt":
