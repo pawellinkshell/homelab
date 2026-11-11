@@ -116,6 +116,10 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
         (self.tmp / "agents.json").write_text("not json")
         self.assertEqual(self.run_h("--check").returncode, 0)
+        (self.tmp / "agents.json").write_text("null")
+        self.assertEqual(self.run_h("--check").returncode, 0)
+        (self.tmp / "usage.json").write_text(json.dumps({"limit_5h": 91}))
+        self.assertEqual(self.run_h("--check").returncode, 0)
 
     def test_five_hour_limit(self):
         u = self.tmp / "usage.json"

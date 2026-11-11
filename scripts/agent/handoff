@@ -98,6 +98,8 @@ def active_handoffs():
         agents = json.loads(r.stdout or "[]")
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []
+    if not isinstance(agents, list):
+        return []
     me = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     return [a.get("id") for a in agents
             if isinstance(a, dict) and a.get("id") in ids and a.get("state") in ACTIVE
@@ -111,7 +113,7 @@ def usage_5h():
             return None
         m = re.match(r"\s*(\d+)\s*%", json.loads(USAGE.read_text()).get("limit_5h", ""))
         return int(m.group(1)) if m else None
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         return None
 
 
