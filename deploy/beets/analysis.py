@@ -6,7 +6,7 @@ Steps (beet analysis [--apply] [step ...], default: all in this order):
              attributes (mood_party, mood_happy, mood_sad, mood_relaxed, mood_aggressive, danceability, voice,
              styles_raw), so the thresholds below can change without analysing again. From them, for every
              track: `mood` (MOOD/TMOO tag, Polish words, e.g. "Impreza; Taneczne") and `style` (STYLE tag,
-             Discogs styles, e.g. "Electro House; Italo-Disco"; Navidrome reads it as extra genres, see
+             Discogs styles, e.g. "Electro House; Italo-Disco", unless discogsfill.py found the release; Navidrome reads it as extra genres, see
              deploy/navidrome/navidrome.toml). Tracks without any genre get one from the styles (GENRES short
              list in enrich.py, genre_guess = True, genre_source = essentia).
   playlists  Navidrome smart playlists (.nsp in /music/Playlists): tempo, mood, with lyrics, recently added,
@@ -109,7 +109,9 @@ def derive(it):
     """New values {field: value} for a track with stored probabilities; {} when nothing changes."""
     probs = {f: it.get(f) for f in RAW_FIELDS}
     labels = pick_styles(decode_styles(it.get("styles_raw")))
-    new = {"mood": "; ".join(mood_words(probs)), "style": "; ".join(style_names(labels))}
+    # Styles from the Discogs release (discogsfill.py, HOM-118) win over the guess from the sound.
+    style = it.get("discogs_style") or "; ".join(style_names(labels))
+    new = {"mood": "; ".join(mood_words(probs)), "style": style}
     if not list(it.get("genres") or []) and labels:
         genres = genres_from_styles(labels)
         if genres:
@@ -118,11 +120,12 @@ def derive(it):
 
 
 PLAYLISTS = [  # (file name, name, rules, sort, limit); count() checks the 10-track minimum in beets
-    ("Tempo - Rozgrzewka.nsp", "Tempo: rozgrzewka 115–125 BPM", {"all": [{"inTheRange": {"bpm": [115, 124]}}]},
+    ("Tempo - Rozgrzewka.nsp", "Tempo: rozgrzewka 115–124 BPM", {"all": [{"inTheRange": {"bpm": [115, 124]}}]},
      "random", 500),
     ("Tempo - Klubowe.nsp", "Tempo: klubowe 125–135 BPM", {"all": [{"inTheRange": {"bpm": [125, 135]}}]},
      "random", 500),
     ("Tempo - Szybkie.nsp", "Tempo: szybkie 140+ BPM", {"all": [{"gt": {"bpm": 139}}]}, "random", 500),
+    # Navidrome keeps the lyrics as JSON ([{"lang": .., "line": [..]}]), so every track with lyrics contains "line".
     ("Z tekstem.nsp", "Z tekstem (do śpiewania)", {"all": [{"contains": {"lyrics": "line"}}]}, "random", 500),
     ("Ostatnio dodane.nsp", "Ostatnio dodane", {"all": [{"inTheLast": {"dateadded": 30}}]}, "dateadded", 100),
     ("Dawno niesłuchane.nsp", "Dawno niesłuchane",
@@ -250,7 +253,11 @@ def step_cutoff(lib, apply):
     """Measure the encoder low-pass again for every lossy track (after a change to find_cutoff())."""
     todo = [i for i in lib.items() if (i.get("format") or "") not in ("FLAC", "ALAC", "WAVE", "AIFF")]
     for n, it in enumerate(todo, 1):
-        res = ask(displayable_path(it.path), it.length or 0, "cutoff")
+        try:
+            res = ask(displayable_path(it.path), it.length or 0, "cutoff")
+        except (OSError, urllib.error.URLError) as e:  # service down: stop, run the step again later
+            print(f"ERR essentia unreachable: {e}", file=sys.stderr)
+            break
         if "error" not in res and apply and it.get("cutoff") != res["cutoff"]:
             it["cutoff"] = res["cutoff"]
             it.store()
