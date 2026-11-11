@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Sets the webmail login and password (HOM-136). Run in CT 101 as root or a docker group member:
+#   /opt/poczta/webmail-haslo            # login "poczta"
+#   /opt/poczta/webmail-haslo <login>    # another login name
+# The password is read with `read -rs` and goes to `doveadm pw` on stdin: it never appears in
+# argv, the terminal, shell history or the repo. Only the ARGON2ID hash is written, to
+# /opt/poczta/webmail/sekrety/webmail.passwd (600, uid 1000). Dovecot reads the file at every
+# login, so no restart is needed. One line = one login; the file is replaced, not appended.
+set -euo pipefail
+
+dir=/opt/poczta
+login=${1:-poczta}
+if [[ ! $login =~ ^[a-z0-9._-]{1,32}$ ]]; then
+  echo "Login: tylko małe litery, cyfry, kropka, _ i - (do 32 znaków)." >&2
+  exit 2
+fi
+
+read -rsp "Nowe hasło do webmaila: " p1; echo
+read -rsp "Powtórz hasło: " p2; echo
+if [[ "$p1" != "$p2" ]]; then
+  echo "Hasła się różnią, nic nie zmieniono." >&2
+  exit 1
+fi
+if (( ${#p1} < 12 )); then
+  echo "Hasło musi mieć co najmniej 12 znaków, nic nie zmieniono." >&2
+  exit 1
+fi
+
+sekrety=$dir/webmail/sekrety
+mkdir -p "$sekrety" /mnt/crucial/poczta-indeks
+chmod 700 "$sekrety"
+
+hash=$(printf '%s\n%s\n' "$p1" "$p2" \
+  | docker compose -f "$dir/docker-compose.yml" run --rm -T --no-deps --entrypoint doveadm dovecot pw -s ARGON2ID)
+unset p1 p2
+if [[ $hash != "{ARGON2ID}"* ]]; then
+  echo "doveadm pw nie zwrócił skrótu hasła, nic nie zmieniono." >&2
+  exit 1
+fi
+
+umask 077
+printf '%s:%s\n' "$login" "$hash" > "$sekrety/webmail.passwd.tmp"
+mv "$sekrety/webmail.passwd.tmp" "$sekrety/webmail.passwd"
+if [[ $(id -u) -eq 0 ]]; then
+  chown -R 1000:1000 "$sekrety"
+fi
+echo "Zapisano. Login do webmaila: $login"
