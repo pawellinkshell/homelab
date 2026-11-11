@@ -6,7 +6,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 |---|---|---|
 | `pve-op` | `/usr/local/sbin/pve-op` (`root:root 755`) | Python 3.11+ (`tomllib`), tylko biblioteka standardowa |
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
-| — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce` |
+| — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce`; od 2026-11-11 `enforce` |
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` |
