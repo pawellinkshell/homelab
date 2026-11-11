@@ -1,6 +1,6 @@
 """beets plugin `identify` (HOM-127): who plays the tracks that have no artist.
 
-beet identify [--apply] [--again] [query]   (default: every track without artist and without `identify_checked`)
+beet identify [--apply] [--again] [query]   (default: every track without artist, or with "Various Artists", and without `identify_checked`)
 beet identify --report [query]              (read-only: Markdown table of the checked tracks and their notes)
 
 MusicBrainz, AcoustID, Deezer and iTunes by tags found nothing for these tracks. Two more sources:
@@ -24,7 +24,10 @@ make the track list, stored in the comment tag ("Tracklista (Shazam): ..."; the 
 that start this way). Artist: the title without its number ("Firmowy Hot Mix vol 186" -> "Firmowy Hot Mix").
 
 Each track is checked once (`identify_checked`). A fragment that Shazam did not answer (rate limit, network)
-means "not checked": no mark, the next hourly run asks again. Default is a dry run; --apply writes tags.
+means "not checked": no mark, the next hourly run asks again. Shazam's quota is far below the 50-60 fragments
+of one mix, so a mix keeps the fragments already answered in `identify_partial` (JSON) and each run asks only
+for the missing ones. After a rate limit the run stops; the rest waits for the next hour.
+Default is a dry run; --apply writes tags.
 """
 import json
 import os
@@ -65,6 +68,11 @@ def search_text(title):
     """Title -> text for a catalogue search: no brackets, web addresses, punctuation or bare numbers."""
     text = NUMBER.sub(" ", re.sub(r"[^\w\s']+", " ", ex.search_title(title or "")).replace("_", " "))
     return " ".join(text.split())
+
+
+def no_artist(artist):
+    """Empty artist, or the "Various Artists" placeholder that some rips carry on a single track (Hot Mix)."""
+    return (artist or "").strip().casefold() in ("", "various artists", "various")
 
 
 def wordless(title):
@@ -206,6 +214,25 @@ def decide_mix(file_title, segments):
             "note": f"miks DJ-ski: {len(tracks)} utworów z {total} fragmentów, lista w komentarzu pliku"}
 
 
+def rate_limited(segments):
+    return any("RateLimited" in (s.get("error") or "") for s in segments)
+
+
+def load_partial(raw):
+    """`identify_partial` -> {offset: answered segment}; anything unreadable counts as nothing heard yet."""
+    try:
+        return {float(s["at"]): s for s in json.loads(raw or "[]") if not s.get("error")}
+    except (ValueError, TypeError, KeyError):
+        return {}
+
+
+def merge(at, heard, fresh):
+    """Fragments in offset order: answered before (`heard`) or asked now (`fresh`); an unasked one is an error."""
+    got = dict(heard)
+    got.update((float(s["at"]), s) for s in fresh)
+    return [got.get(a) or {"at": a, "error": "not asked"} for a in at]
+
+
 def too_many_errors(segments, mix):
     """Not answered by Shazam: a mix tolerates a quarter of its fragments, a single track none."""
     errors = sum(1 for s in segments if s.get("error"))
@@ -248,19 +275,31 @@ def search(title):
 
 
 def step_identify(lib, apply, query=(), again=False):
-    todo = [i for i in lib.items(list(query)) if not (i.artist or "").strip() and i.title
+    todo = [i for i in lib.items(list(query)) if no_artist(i.artist) and i.title
             and (again or not i.get("identify_checked"))]
     found = proposals = 0
     for it in todo:
         mix = (it.length or 0) >= MIX_MIN
+        at = offsets(it.length or 0)
+        heard = load_partial(it.get("identify_partial")) if mix else {}
         try:
-            segments = listen(displayable_path(it.path), offsets(it.length or 0))
+            missing = [a for a in at if a not in heard]
+            fresh = listen(displayable_path(it.path), missing) if missing else []
         except (OSError, ValueError, KeyError) as e:  # service down: try again next hour
             print(f"ERR identify: essentia unreachable: {e}", file=sys.stderr)
             break
+        segments = merge(at, heard, fresh) if heard else fresh
         if too_many_errors(segments, mix):
-            err = next(s["error"] for s in segments if s.get("error"))
-            print(f"ERR identify {it.id} {it.title}: not checked, Shazam: {err}", file=sys.stderr)
+            err = next(s["error"] for s in fresh if s.get("error")) if any(s.get("error") for s in fresh) \
+                else "not asked"
+            done = sum(1 for s in segments if not s.get("error"))
+            print(f"ERR identify {it.id} {it.title}: not checked ({done}/{len(at)} fragments), Shazam: {err}",
+                  file=sys.stderr)
+            if apply and mix and done > len(heard):
+                it["identify_partial"] = json.dumps([s for s in segments if not s.get("error")])
+                it.store()
+            if rate_limited(fresh):  # the quota is spent: every further request would fail too
+                break
             continue
         heard = [s for s in segments if not s.get("error")]
         try:
@@ -275,6 +314,8 @@ def step_identify(lib, apply, query=(), again=False):
             continue
         it["identify_note"] = res["note"]
         it["identify_checked"] = int(time.time())
+        if "identify_partial" in it:
+            del it["identify_partial"]
         if res["status"] == "found":
             it["artist"], it["title"], it["identify_source"] = res["artist"], res["title"], res["source"]
             it["artists"] = [res["artist"]]  # libnorm `artists` splits duets in the same hourly run

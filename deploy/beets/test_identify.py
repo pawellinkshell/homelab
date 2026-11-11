@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for deploy/beets/identify.py and essentia/shazam.py (HOM-127). Run: python3 deploy/beets/test_identify.py"""
 import asyncio
+import json
 import os
 import re
 import sys
@@ -230,6 +231,47 @@ class Step(unittest.TestCase):
         done = Item(id=1, artist="", title="x", length=100.0, identify_checked=5)
         known = Item(id=2, artist="Boys", title="y", length=100.0)
         self.run_step(lambda at: self.fail("asked"), items=[done, known])
+
+    def test_various_artists_counts_as_no_artist(self):
+        self.assertTrue(all(idn.no_artist(a) for a in (None, "", "  ", "Various Artists", "VARIOUS")))
+        self.assertFalse(idn.no_artist("Various Artists Band"))
+        mix = Item(id=9, artist="Various Artists", title="Firmowy Hot Mix vol 187", length=3558.0,
+                   path="/music/m.mp3")
+        self.run_step(lambda at: [seg(a, "A", "One") if a < 100 else seg(a) for a in at], items=[mix])
+        self.assertEqual(mix["artist"], "Firmowy Hot Mix")
+
+    def test_mix_resumes_from_fragments_heard_before(self):
+        mix = Item(id=9, artist="", title="Firmowy Hot Mix vol 186", length=3510.0, path="/music/m.mp3")
+        other = Item(id=10, artist="", title="smereka", length=200.0, path="/music/y.mp3")
+        at = idn.offsets(mix.length)
+        asked = []
+
+        def first(offs):  # Shazam answers 3 fragments, then the quota is spent
+            asked.append(list(offs))
+            return [seg(a, "A", "One") if i < 3 else seg(a, error="RateLimited: 429") for i, a in enumerate(offs)]
+        self.run_step(first, items=[mix, other])
+        self.assertEqual((len(asked), mix.stored, other.stored), (1, 1, 0))  # 429: `other` waits for next hour
+        self.assertNotIn("identify_checked", mix)
+        self.assertEqual([s["at"] for s in json.loads(mix["identify_partial"])], at[:3])
+
+        asked.clear()
+        self.run_step(lambda offs: asked.append(list(offs)) or [seg(a) for a in offs], items=[mix])
+        self.assertEqual(asked, [at[3:]])  # only the missing fragments
+        self.assertEqual((mix["artist"], mix["comments"]), ("Firmowy Hot Mix", "Tracklista (Shazam):\n0:30 A – One"))
+        self.assertTrue(mix["identify_checked"])
+        self.assertNotIn("identify_partial", mix)
+
+    def test_partial_is_not_stored_in_a_dry_run_or_without_progress(self):
+        mix = Item(id=9, artist="", title="Hot Mix 1", length=3510.0, path="/music/m.mp3")
+        self.run_step(lambda offs: [seg(offs[0], "A", "One")] + [seg(a, error="RateLimited") for a in offs[1:]],
+                      items=[mix], apply=False)
+        self.assertEqual((mix.stored, "identify_partial" in mix), (0, False))
+        self.run_step(lambda offs: [seg(a, error="RateLimited") for a in offs], items=[mix])
+        self.assertEqual(mix.stored, 0)
+
+    def test_bad_partial_counts_as_nothing_heard(self):
+        self.assertEqual(idn.load_partial("not json"), {})
+        self.assertEqual(idn.load_partial('[{"at": 30, "error": "x"}, {"at": 90}]'), {90.0: {"at": 90}})
 
     def test_mix_gets_the_tracklist_comment(self):
         mix = Item(id=9, artist="", title="Firmowy Hot Mix vol 186", length=3510.0, path="/music/m.mp3")
