@@ -59,12 +59,15 @@ def main():
         if t["amount"] > 0: b.update(type="deposit", source_name=t["party"], destination_id=account)
         else: b.update(type="withdrawal", source_id=account, destination_name=t["party"])
         code, found = call("GET", "/search/transactions?query=" + urllib.parse.quote(f'external_id_is:"{t["id"]}"'), token)
-        if code == 200 and found.get("data"):
+        if code != 200:   # unknown whether the row is stored: do not guess
+            bad += 1; print("ERR search", t["date"], code, str(found)[:200]); continue
+        if found.get("data"):
             b.pop("type"); code, res = call("PUT", "/transactions/" + found["data"][0]["id"], token, {"transactions": [b]}); upd += code == 200
         else:
             code, res = call("POST", "/transactions", token, {"error_if_duplicate_hash": True, "transactions": [b]}); made += code == 200
         if code != 200: bad += 1; print("ERR", t["date"], code, str(res)[:200])
     print(f"created {made}, updated {upd}, errors {bad}")
+    if bad: sys.exit(1)   # make a partly failed import visible to the caller
 
 if __name__ == "__main__":
     main()

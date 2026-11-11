@@ -102,6 +102,35 @@ class PaypalTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def run_main(self, search=200, write_code=200, stored=()):
+        calls = []
+
+        def call(method, path, token, body=None):
+            calls.append(method)
+            if method == "GET":
+                return search, {"data": [{"id": "g1"}] if any(i in path for i in stored) else []}
+            return write_code, {}
+        with mock.patch.object(paypal, "call", side_effect=call), mock.patch.dict(os.environ, {"FIREFLY_TOKEN": "t" * 8}), \
+                mock.patch.object(sys, "argv", ["x", "19", self.path, "--apply"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                paypal.main()
+                code = 0
+            except SystemExit as stop:
+                code = stop.code
+        return code, calls, out.getvalue()
+
+    def test_apply_creates_new_rows_and_updates_stored_ones(self):
+        code, calls, out = self.run_main(stored=("B2",))
+        self.assertEqual((code, calls), (0, ["GET", "POST", "GET", "PUT"]))
+        self.assertIn("created 1, updated 1, errors 0", out)
+
+    def test_failed_write_or_search_ends_with_exit_code_1(self):
+        code, calls, out = self.run_main(write_code=500)
+        self.assertEqual(code, 1)
+        self.assertIn("errors 2", out)
+        code, calls, out = self.run_main(search=500)
+        self.assertEqual((code, calls), (1, ["GET", "GET"]))             # a failed search writes nothing
+
     def test_foreign_payment_uses_paypals_own_conversion(self):
         txs = paypal.build(paypal.load([self.path]))
         self.assertEqual([t["id"] for t in txs], ["A1", "B2"])           # conversions and pending rows are not bookings
