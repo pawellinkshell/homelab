@@ -62,6 +62,7 @@ nav:
       - Aktualizacje: aktualizacje.md
       - "Dokumenty: jak dodawać": dokumenty.md
       - Finanse domowe: finanse.md
+      - "Poczta: archiwum skrzynek": poczta.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Przekazanie pracy agenta": agent-handoff.md

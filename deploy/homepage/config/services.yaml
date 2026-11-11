@@ -140,6 +140,27 @@
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
         description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
+    - Poczta (archiwum):
+        icon: mdi-email-sync
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
+        target: _blank
+        description: WP, Gmail, Outlook, Hotmail → Maildir na Crucial · tylko odczyt · bez WWW (etap 2)
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/poczta
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wp
+              label: WP
+            - field: gmail
+              label: Gmail
+            - field: outlook
+              label: Outlook
+            - field: hotmail
+              label: Hotmail
     - Firefly III:
         icon: firefly-iii.png
         href: http://192.168.51.12:8100
