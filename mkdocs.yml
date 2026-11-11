@@ -65,6 +65,7 @@ nav:
       - "Poczta: archiwum skrzynek": poczta.md
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
+      - "Bramka pasa 2: polecenia root bez kliknięcia": claude-gate.md
       - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
       - "Testy regresji agentów": agent-eval.md

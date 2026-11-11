@@ -73,7 +73,7 @@ command="sudo -n /usr/local/sbin/pve-op --ssh",restrict,from="192.168.51.16" ssh
 
 Klucze: CT 103 `~claude/.ssh/id_ed25519_pve_op`, CT 104 `~dev/.ssh/id_ed25519_pve_op`. W obu wpis `Host pve-op` w `~/.ssh/config` (`HostName 192.168.51.10`, `User pve-agent`, `StrictHostKeyChecking yes`; w CT 104 klucz hosta `pve` w `~/.ssh/known_hosts.pve-op`, wpisany z samego `pve`).
 
-W CT 103 Claude Code ma regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
+W CT 103 Claude Code ma w ustawieniach zarządzanych ([`deploy/claude-code`](../claude-code/README.md)) regułę `allow` dla `Bash(ssh pve-op:*)` i `deny` dla `Bash(ssh pve-op -*)` oraz `Bash(ssh -* pve-op*)`: opcja ssh po nazwie hosta (np. `-o ProxyCommand=…`) uruchomiłaby polecenie lokalnie z pominięciem zatwierdzania.
 
 Kafelek Homepage czyta `GET http://192.168.51.10:8765/api/pve-op` z `claude-gate` (po zmianie `claude-gate.py` zainstaluj go i zrestartuj `claude-gate`).
 

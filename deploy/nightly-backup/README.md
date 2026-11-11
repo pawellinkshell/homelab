@@ -65,7 +65,7 @@ Z CT 103, po merge'u do `main`, **poza oknem 01:55–04:47**:
 
 ```bash
 ssh pve-op deploy-diff nightly-backup   # co się zmieni
-ssh pve-op deploy nightly-backup        # w trybie cienia: tylko plan; instaluje właściciel/agent z przełącznikiem
+ssh pve-op deploy nightly-backup        # instalacja plików z origin/main
 ssh pve-op deploy-diff nightly-backup   # po instalacji: wszystkie pliki "same"
 ```
 

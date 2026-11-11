@@ -287,9 +287,11 @@ def head_rule(w, piped, guests, strict=True):
     if not w:
         return None
     head = w[0]
-    if strict and (head.startswith("$") or SUBST in head):
-        return "command name hidden in a variable or substitution"
+    if strict and (SUBST in head or (head != "[" and re.search(r"[$*?{}\[\]\\]", head))):
+        return "command name hidden in a variable, substitution or pattern"
     name = os.path.basename(head)
+    if name.startswith("lxc-") and name not in ("lxc-attach", "lxc-ls", "lxc-info"):
+        return f"guest lifecycle ({name})"
     if "/" in head and not re.match(r"^/(usr/)?(local/)?s?bin/[\w.+-]+$", head):
         return f"runs a program by path ({head})" if strict else None
     args = _drop_redirects(w[1:])

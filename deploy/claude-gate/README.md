@@ -1,35 +1,51 @@
-# claude-gate — przełącznik dostępu agenta do hostów
+# claude-gate — przełącznik i bramka dostępu agenta do hostów
 
 Agent Claude Code z CT 103 ma na hostach `pve` i ASUS (`pbs`) konto `claude` z `sudo`. **Kiedy** może z niego korzystać, decyduje właściciel przełącznikami na Homepage (grupa **AI** → kafelek **Claude**). Dostęp jest domyślnie wyłączony i każde włączenie wygasa samo (1 h, 4 h albo do 23:59).
 
 ## Jak to działa
 
 ```
-CT 103 (agent) ── ssh pve / ssh asus ──> host: authorized_keys konta claude
-                                           command="claude-gate-check <host>"
-                                                 │  POST /api/check (host, polecenie)
-                                                 ▼
-                                   claude-gate na pve (192.168.51.10:8765)
-                                     „allow” → polecenie się wykonuje
-                                     „deny” / brak odpowiedzi → odmowa (kod 126)
+CT 103 (agent) ── ssh pve / ssh asus        (pas 2, klucz claude@ct103-hosts) ─────┐
+               ── ssh pve-ask / asus-ask    (pas 3, klucz claude@ct103-hosts-ask;  │
+                                             kliknięcie właściciela w Claude Code) │
+                                                                                   ▼
+                              host: authorized_keys konta claude
+                                command="claude-gate-check <host>"        pas 2
+                                command="claude-gate-check <host> ask"    pas 3
+                                      │  POST /api/check (host, pas, polecenie)
+                                      ▼
+                        claude-gate na pve (192.168.51.10:8765)
+                          przełącznik wyłączony → odmowa
+                          pas 3 → wykonanie (w trybie cienia dodatkowo ocena w tle)
+                          pas 2 → twarde reguły → lista odczytu → Jev
+                                  „allow” (+ snapshot gościa) albo „deny” z powodem
+                          brak odpowiedzi → odmowa (kod 126)
 
 Homepage (custom.js) ── przełącznik + hasło właściciela ──> POST /api/grant | /api/revoke
-Homepage (kafelek)   ── GET /api/state ──> stan i ostatnie polecenia agenta
+Homepage (kafelki)   ── GET /api/state, /api/lane2 ──> stan, liczniki i ostatnie decyzje
 ```
+
+Zasady oceny, pomiar na zbiorze testowym, tryb cienia i włączenie: [Bramka pasa 2](../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)).
 
 | Element | Gdzie | Uwagi |
 |---|---|---|
 | Usługa `claude-gate` | `pve`: `/usr/local/sbin/claude-gate`, `claude-gate.service`, użytkownik systemowy `claude-gate` | Stan w `/var/lib/claude-gate/state.json`; nasłuch `192.168.51.10:8765` |
+| Reguły pasa 2 | `pve`: `/usr/local/lib/claude-gate/` (`pve_gate.py`, `gate.py`, `jev.py` z [`scripts/jev`](../../scripts/jev)) | `root:root 644`. Brak plików albo błąd w regułach = każde polecenie pasa 2 zatrzymane |
+| Tryb pasa 2 | `pve`: `/etc/claude-gate/lane2-mode` | `shadow` (domyślnie, także bez pliku) albo `enforce`; zmienia właściciel |
+| Klucz Jev | `pve`: `/etc/claude-gate/jev-key` (`root:claude-gate 640`) | Osobny klucz OpenRouter `jev-pve-gate`, limit 2 USD/mies. Brak klucza = Jev nie odpowiada = zatrzymanie |
+| Log decyzji | `pve`: `/var/lib/claude-gate/decisions.jsonl` | Jedna linia JSON na decyzję, polecenie po filtrze sekretów; rotacja po 5 MB |
 | Hasło właściciela | `pve`: `/etc/claude-gate/passwd` (PBKDF2-SHA256, `root:claude-gate 640`) | Ustawia właściciel: `claude-gate passwd` (root na `pve`). Agent go nie zna |
-| Bramka SSH | `pve` i ASUS: `/usr/local/sbin/claude-gate-check` | Wywoływana z `authorized_keys` (`command=…,from="192.168.51.15",no-pty,…`); logi w `journalctl -t claude-gate` |
+| Bramka SSH | `pve` i ASUS: `/usr/local/sbin/claude-gate-check` | Wywoływana z `authorized_keys` (`command=…,from="192.168.51.15",no-pty,…`); robi snapshot gościa, gdy usługa go zleci; logi w `journalctl -t claude-gate` |
 | Przełączniki | `deploy/homepage/config/custom.js` | Hasło trzymane tylko w `sessionStorage` karty przeglądarki |
-| Druga warstwa | Claude Code w CT 103 | Reguły `ask` dla `ssh pve`, `ssh asus` i `scp` do tych hostów w `/etc/claude-code/managed-settings.json` ([`deploy/claude-code`](../claude-code/README.md)) — każde polecenie zatwierdza właściciel |
+| Kliknięcie (pas 3) | Claude Code w CT 103 | Reguły `ask` dla `ssh pve-ask`, `ssh asus-ask`, `scp` i pozostałych form połączenia w `/etc/claude-code/managed-settings.json` ([`deploy/claude-code`](../claude-code/README.md)) |
 
-API: `GET /api/state` (bez hasła, tylko odczyt), `GET /api/pve-op` (bez hasła; podsumowanie [pve-op](../../docs/pve-op.md) z `/var/lib/pve-op/summary.json` dla kafelka pve-op), `POST /api/grant` (`host`, `minutes` = liczba minut ≤ 1440 albo `eod`) i `POST /api/revoke` (`host`) — oba z Basic auth (hasło właściciela; po złym haśle 1,5 s opóźnienia), `POST /api/check` — tylko z adresu danego hosta. CORS przepuszcza wyłącznie `http://192.168.51.12:3000` (Homepage).
+API: `GET /api/state` (bez hasła, tylko odczyt), `GET /api/lane2` (bez hasła; kafelek „Bramka pasa 2”), `GET /api/pve-op` (bez hasła; podsumowanie [pve-op](../../docs/pve-op.md) z `/var/lib/pve-op/summary.json` dla kafelka pve-op), `POST /api/grant` (`host`, `minutes` = liczba minut ≤ 1440 albo `eod`) i `POST /api/revoke` (`host`) — oba z Basic auth (hasło właściciela; po złym haśle 1,5 s opóźnienia), `POST /api/check` (`host`, `lane`, `cmd`) — tylko z adresu danego hosta. CORS przepuszcza wyłącznie `http://192.168.51.12:3000` (Homepage).
 
 ## Ograniczenia
 
-- Gdy dostęp jest **włączony**, agent ma roota na tym hoście i technicznie mógłby obejść bramkę. Przełącznik decyduje, **kiedy** agent ma dostęp, a nie **co** robi — to kontroluje zatwierdzanie poleceń.
+- Polecenie przepuszczone działa jako root. Bramka ocenia tekst polecenia, a nie jego skutki; czego w tekście nie widać (skrypt z pliku, dane ze standardowego wejścia, `scp`), zatrzymuje regułą.
+- Pas wybiera klucz SSH, a oba klucze leżą w CT 103. Kliknięcie w pasie 3 wymuszają reguły `ask` w ustawieniach zarządzanych CT 103 (plik roota), nie host.
+- CT z punktem montowania spoza magazynu PVE (CT 101, `/mnt/crucial`) nie ma snapshotów, więc pas 2 nie wykona w nim zmian; idą do pasa 3.
 - Gdy `pve` nie działa, bramka ASUS-a nie dostaje odpowiedzi i odmawia (fail closed).
 - Hasło idzie po HTTP w sieci domowej / przez Tailscale (szyfrowany tunel). Nie wystawiaj portu 8765 poza LAN.
 
@@ -52,8 +68,45 @@ install -m 0755 claude-gate-check /usr/local/sbin/claude-gate-check
 command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA… claude@ct103-hosts
 ```
 
+## Instalacja bramki pasa 2 (HOM-131, po merge'u PR)
+
+Czynność właściciela (poziom 3). Kolejność ma znaczenie: najpierw hosty, na końcu reguły w CT 103. Po kroku 1 `ssh pve` i `ssh asus` przestają cokolwiek wykonywać (tryb cienia), a polecenia z kliknięciem idą przez `ssh pve-ask` / `ssh asus-ask`.
+
+```bash
+# 1. pve (root): pliki z lustra origin/main
+G="git --git-dir=/var/lib/pve-op/repo.git"; $G fetch -q origin main
+install -d -m 0755 /usr/local/lib/claude-gate
+for f in pve_gate.py gate.py jev.py; do
+  $G show origin/main:scripts/jev/$f | install -m 0644 /dev/stdin /usr/local/lib/claude-gate/$f
+done
+$G show origin/main:deploy/claude-gate/claude-gate.py    | install -m 0755 /dev/stdin /usr/local/sbin/claude-gate
+$G show origin/main:deploy/claude-gate/claude-gate-check | install -m 0755 /dev/stdin /usr/local/sbin/claude-gate-check
+
+# 2. pve (root): klucz OpenRouter „jev-pve-gate” (limit 2 USD/mies.); wklej po znaku zachęty, nie do czatu
+read -rs K && printf '%s\n' "$K" | install -m 0640 -o root -g claude-gate /dev/stdin /etc/claude-gate/jev-key; unset K
+
+# 3. pve (root): druga linia w /home/claude/.ssh/authorized_keys (pas 3); pierwsza zostaje bez zmian
+echo 'command="/usr/local/sbin/claude-gate-check pve ask",from="192.168.51.15",no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ4SgsCZzauwVaPnLVuaQB//tynDyOFRAvokspSltdCQ claude@ct103-hosts-ask' >> /home/claude/.ssh/authorized_keys
+
+systemctl restart claude-gate
+curl -s http://192.168.51.10:8765/api/lane2      # "tryb": "👁️ cień …"
+
+# 4. ASUS (root, w oknie backupu albo po WoL): nowy claude-gate-check i linia pasa 3
+# skopiuj /usr/local/sbin/claude-gate-check z pve (np. z pve: scp /usr/local/sbin/claude-gate-check root@192.168.51.14:/usr/local/sbin/), tryb 0755
+echo 'command="/usr/local/sbin/claude-gate-check asus ask",from="192.168.51.15",no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ4SgsCZzauwVaPnLVuaQB//tynDyOFRAvokspSltdCQ claude@ct103-hosts-ask' >> /home/claude/.ssh/authorized_keys
+
+# 5. CT 103: nowe reguły Claude Code — instrukcja w deploy/claude-code/README.md („Instalacja”)
+```
+
+Klucz prywatny pasa 3 (`~/.ssh/id_ed25519_hosts_ask`) i aliasy `pve-ask` / `asus-ask` w `~/.ssh/config` są już w CT 103. Sprawdzenie po instalacji, z włączonym przełącznikiem: `ssh pve 'sudo pct list'` kończy się odmową z odesłaniem do `pve-ask`, a `ssh pve-ask 'sudo pct list'` po kliknięciu wypisuje listę i po chwili pojawia się na kafelku z dopiskiem „cień: przeszłoby (lista odczytu)”.
+
+Włączenie pasa 2 (`enforce`) po co najmniej 30 ocenionych poleceniach: [Bramka pasa 2 → Tryb cienia i włączenie](../../docs/claude-gate.md#tryb-cienia-i-wlaczenie).
+
+Testy: `python3 deploy/claude-gate/test_claude_gate.py` (pasy, tryby, log) i `python3 scripts/jev/test_pve_gate.py` (reguły i zbiór testowy).
+
 ## Awaryjnie
 
+- **Wyłączyć pas 2, zostawić kliknięcia:** `echo shadow > /etc/claude-gate/lane2-mode` na `pve`.
 - **Natychmiast odciąć agenta** (bez Homepage): `systemctl stop claude-gate` na `pve` — wszystkie bramki odmawiają.
 - **Usunąć dostęp agenta całkowicie** (na każdym hoście): `rm /etc/sudoers.d/claude-agent /home/claude/.ssh/authorized_keys`.
 - **Zapomniane hasło:** `claude-gate passwd` na `pve` jako root.

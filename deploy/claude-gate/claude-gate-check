@@ -36,7 +36,7 @@ if [ -n "$snap" ]; then
         existing=$(sudo -n "$tool" listsnapshot "$id" 2>/dev/null | grep -o 'pveop-gate-[0-9]\{8\}-[0-9]\{4\}' | sort -u)
         if ! grep -qx "$name" <<<"$existing"; then
             if ! sudo -n "$tool" snapshot "$id" "$name" --description "claude-gate: przed zmianą agenta (pas 2)" >/dev/null 2>&1; then
-                echo "claude-gate: snapshot $name of guest $id failed, command not run." >&2
+                echo "claude-gate: snapshot $name of guest $id failed (a CT with a bind mount cannot be snapshotted), command not run. If it is needed, run it with \`ssh $HOST-ask\` (the owner approves it in Claude Code)." >&2
                 logger -t claude-gate "host=$HOST snapshot $name guest=$id FAILED"
                 exit 126
             fi

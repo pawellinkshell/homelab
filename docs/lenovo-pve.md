@@ -69,7 +69,7 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### claude-gate (host `pve`)
 
-Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
+Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Przy włączonym przełączniku ocenia polecenia root agenta ([Bramka pasa 2](claude-gate.md): twarde reguły, lista odczytu, Jev; zapis w `/var/lib/claude-gate/decisions.jsonl`). Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
 
 ### pve-op (host `pve`)
 
@@ -102,7 +102,7 @@ Uprawnienia agenta są celowo wąskie:
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Actions i Metadata (odczyt) | `~/.config/gh/hosts.yml` w CT 103 |
 | Linear | MCP przez konektor claude.ai | Poza kontenerem (konto claude.ai) |
 | SSH do CT 101 | `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent` | `~/.ssh/id_ed25519` w CT 103 |
-| SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (AI → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); każde polecenie zatwierdza też właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` w CT 103 |
+| SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (AI → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); `ssh pve`/`ssh asus` ocenia [bramka pasa 2](claude-gate.md), a `ssh pve-ask`/`ssh asus-ask` (klucz `claude@ct103-hosts-ask`) zatwierdza właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` i `~/.ssh/id_ed25519_hosts_ask` w CT 103 |
 | `pve-op` na `pve` | Konto `pve-agent`, klucz `pve-op@ct103` tylko z `192.168.51.15`, wymuszone polecenie `pve-op` (bez powłoki); operacje z zamkniętej listy **bez przełącznika i bez zatwierdzania** (reguła `allow` dla `ssh pve-op`). Opis: [pve-op](pve-op.md) | `~/.ssh/id_ed25519_pve_op` w CT 103 |
 | API PVE | Token `claude-agent@pve!ro`, rola `PVEAuditor` na `/`, privsep; tylko odczyt. Połączenie przypina klucz publiczny certyfikatu `pve.home` | `~/.config/homelab/pve-token` (600) w CT 103 |
 | API Cezara (CT 104) | Login `claude-ct103` w Caddy, tylko `/api/v1/*` (interfejs → 403). Odczyt i uruchamianie przebiegów, bez dostępu do powłoki CT 104 ([HOM-69](https://linear.app/pawel-linkshell-homelab/issue/HOM-69)) | `~/.config/homelab/cezar-api` (600) w CT 103; w CT 104 tylko hash bcrypt |

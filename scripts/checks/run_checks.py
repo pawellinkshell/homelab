@@ -12,6 +12,7 @@ Rules:
 - relative links: a Markdown file changed, or a file was deleted or renamed,
 - deploy manifests (pve-op deploy): deploy/** or scripts/checks/** changed,
 - pve-op unit tests: deploy/pve-op/** or scripts/checks/** changed,
+- claude-gate lane tests: deploy/claude-gate/** or scripts/checks/** changed,
 - hoststats unit tests (deploy/homepage/hoststats/test_*.py): deploy/homepage/hoststats/** or scripts/checks/** changed,
 - agent script tests (scripts/agent/test_*.py): scripts/agent/** or scripts/checks/** changed,
 - host-op checker tests: .ai/cezar/host-op/** or scripts/checks/** changed,
@@ -30,6 +31,7 @@ import sys
 
 CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
+CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")
@@ -42,7 +44,7 @@ JEV_DIR = os.path.join(CHECKS_DIR, "..", "jev")
 JEV_TESTS = tuple(sorted(os.path.join(JEV_DIR, f) for f in os.listdir(JEV_DIR)
                          if f.startswith("test_") and f.endswith(".py")))
 ALL_CHECKS = ("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
-              PVE_OP_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
+              PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
 
 
 def git(*args):
@@ -82,6 +84,8 @@ def select(changed, removed):
         selected.append(("check_manifests.py", "deploy/ or scripts/checks/ changed"))
     if checks_changed or any(p.startswith("deploy/pve-op/") for p in changed):
         selected.append((PVE_OP_TESTS, "deploy/pve-op/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith("deploy/claude-gate/") for p in changed):
+        selected.append((CLAUDE_GATE_TESTS, "deploy/claude-gate/ or scripts/checks/ changed"))
     if checks_changed or any(p.startswith("deploy/homepage/hoststats/") for p in changed):
         selected += [(t, "deploy/homepage/hoststats/ or scripts/checks/ changed") for t in HOSTSTATS_TESTS]
     if checks_changed or any(p.startswith("scripts/agent/") for p in changed):

@@ -10,9 +10,9 @@ Plik [`managed-settings.json`](managed-settings.json) to ustawienia zarządzane 
 
 ## Co zawiera
 
-- **`allow`:** `ssh pve-op <op>` ([pve-op](../../docs/pve-op.md), zamknięta lista operacji).
+- **`allow`:** `ssh pve-op <op>` ([pve-op](../../docs/pve-op.md), zamknięta lista operacji) oraz `ssh pve <polecenie>` i `ssh asus <polecenie>` (pas 2: polecenie ocenia na hoście [bramka pasa 2](../../docs/claude-gate.md)).
 - **`deny`:** `ssh` do `pve-op` z opcjami (`-o …`), żeby nie dało się podmienić połączenia.
-- **`ask`:** każde `ssh pve`, `ssh asus` (także z opcjami i po adresie IP) oraz `scp` do tych hostów. Właściciel zatwierdza każde polecenie, dopóki nie zastąpi tego bramka z [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131).
+- **`ask`:** `ssh pve-ask` i `ssh asus-ask` (pas 3) oraz każda inna droga do hostów, która omija ocenę albo wybiera klucz: `ssh` z opcjami przed albo po nazwie hosta, `ssh` po adresie IP, z nazwą użytkownika (`claude@pve`, `root@asus`) albo pełną nazwą (`pve.home`, `pbs`), `scp`, `rsync` i `sftp` do tych hostów, a także każde polecenie z nazwą pliku klucza `id_ed25519_hosts*`. Reguła `ask` wygrywa z `allow`, więc bez kliknięcia przechodzi tylko dokładna forma `ssh pve <polecenie>` / `ssh asus <polecenie>` ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)).
 - **`autoMode.environment`:** opis zaufanego środowiska dla klasyfikatora trybu auto (hosty homelabu, repo, Linear). `"$defaults"` zostawia wbudowane reguły klasyfikatora bez zmian.
 
 `scp` i `ssh` do CT 101 (`docker`) nie wymagają kliknięcia. Konto `claude` jest tam w grupie `docker`, więc nadal obowiązują zasady z `CLAUDE.md` (grupa `docker` nie służy do obchodzenia uprawnień). Te polecenia ocenia klasyfikator trybu auto.
@@ -21,7 +21,7 @@ W `~/.claude/settings.json` agenta zostają tylko `defaultMode` i powiadomienia,
 
 ## Instalacja (wykonana 2026-11-11)
 
-Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrozenie-z-repo-deploy)):
+Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`deploy/claude-gate`](../claude-gate/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrozenie-z-repo-deploy)):
 
 ```bash
 git --git-dir=/var/lib/pve-op/repo.git fetch -q origin main

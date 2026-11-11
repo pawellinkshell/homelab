@@ -615,7 +615,7 @@
     - pve-op:
         icon: mdi-shield-key-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md
-        description: Operacje root agentów na pve z zamkniętej listy · bez przełącznika · tryb cienia = tylko zapisuje
+        description: Operacje root agentów na pve z zamkniętej listy · bez przełącznika · z limitem dziennym i logiem
         widget:
           type: customapi
           url: http://192.168.51.10:8765/api/pve-op
@@ -628,6 +628,28 @@
               label: Zmiany dziś / limit
             - field: ostatnie_1
               label: Ostatnia operacja
+            - field: ostatnie_2
+              label: Wcześniej
+            - field: ostatnie_3
+              label: Wcześniej
+    - Bramka pasa 2:
+        icon: mdi-gate
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        description: Polecenia root agenta przy włączonym przełączniku · twarde reguły → lista odczytu → Jev · zatrzymane idą do kliknięcia (pve-ask)
+        widget:
+          type: customapi
+          url: http://192.168.51.10:8765/api/lane2
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: tryb
+              label: Tryb
+            - field: dzis
+              label: Dziś
+            - field: cien
+              label: Tryb cienia
+            - field: ostatnie_1
+              label: Ostatnia decyzja
             - field: ostatnie_2
               label: Wcześniej
             - field: ostatnie_3

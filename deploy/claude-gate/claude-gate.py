@@ -409,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
         entry = self._record(host, cmd, lane, mode, d, started, snap)
         if allowed and lane == "ask" and mode != "enforce" and cmd.strip():
             threading.Thread(target=self._shadow, args=(host, cmd, entry), daemon=True).start()
-        elif not (allowed and lane == "ask"):
+        else:
             log_decision(entry)
         if not allowed:
             return self._send(200, "deny\nmsg " + msg.replace("\n", " "))
