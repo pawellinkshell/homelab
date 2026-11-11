@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ssh pve-op:*)"
+    ],
+    "deny": [
+      "Bash(ssh pve-op -*)",
+      "Bash(ssh -* pve-op*)"
+    ],
+    "ask": [
+      "Bash(ssh pve *)",
+      "Bash(ssh asus *)",
+      "Bash(ssh -* pve *)",
+      "Bash(ssh -* asus *)",
+      "Bash(ssh claude@192.168.51.10 *)",
+      "Bash(ssh claude@192.168.51.14 *)",
+      "Bash(ssh 192.168.51.10 *)",
+      "Bash(ssh 192.168.51.14 *)",
+      "Bash(scp *pve:*)",
+      "Bash(scp *asus:*)",
+      "Bash(scp *192.168.51.10:*)",
+      "Bash(scp *192.168.51.14:*)"
+    ]
+  },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Home lab owned by the user, network 192.168.51.0/24. Trusted machines: pve (192.168.51.10, Proxmox host), asus (192.168.51.14, backup host), CT 101 (192.168.51.12, ssh alias docker, application stacks under /opt), CT 102 (DNS), CT 103 (192.168.51.15, this machine), CT 104 (192.168.51.16, Cezar agents). SSH and scp to CT 101 as the unprivileged user claude are routine deployment work.",
+      "Root on pve and asus is gated on the hosts themselves: claude-gate (owner toggle, every command logged) and pve-op (closed list of operations). The command ssh pve-op <op> is the preferred, pre-approved path.",
+      "Source control: the private repository github.com/pawellinkshell/homelab owned by the user. Changes reach main only through pull requests; scripts/agent/automerge is the only allowed way to merge.",
+      "Issue tracker: Linear workspace pawel-linkshell-homelab, team HOM. Creating and updating issues and comments there is routine."
+    ]
+  }
+}

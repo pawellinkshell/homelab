@@ -23,7 +23,7 @@ Homepage (kafelek)   ── GET /api/state ──> stan i ostatnie polecenia age
 | Hasło właściciela | `pve`: `/etc/claude-gate/passwd` (PBKDF2-SHA256, `root:claude-gate 640`) | Ustawia właściciel: `claude-gate passwd` (root na `pve`). Agent go nie zna |
 | Bramka SSH | `pve` i ASUS: `/usr/local/sbin/claude-gate-check` | Wywoływana z `authorized_keys` (`command=…,from="192.168.51.15",no-pty,…`); logi w `journalctl -t claude-gate` |
 | Przełączniki | `deploy/homepage/config/custom.js` | Hasło trzymane tylko w `sessionStorage` karty przeglądarki |
-| Druga warstwa | Claude Code w CT 103 | Reguły `ask` dla `ssh pve`, `ssh asus`, `scp` — każde polecenie zatwierdza właściciel |
+| Druga warstwa | Claude Code w CT 103 | Reguły `ask` dla `ssh pve`, `ssh asus` i `scp` do tych hostów w `/etc/claude-code/managed-settings.json` ([`deploy/claude-code`](../claude-code/README.md)) — każde polecenie zatwierdza właściciel |
 
 API: `GET /api/state` (bez hasła, tylko odczyt), `GET /api/pve-op` (bez hasła; podsumowanie [pve-op](../../docs/pve-op.md) z `/var/lib/pve-op/summary.json` dla kafelka pve-op), `POST /api/grant` (`host`, `minutes` = liczba minut ≤ 1440 albo `eod`) i `POST /api/revoke` (`host`) — oba z Basic auth (hasło właściciela; po złym haśle 1,5 s opóźnienia), `POST /api/check` — tylko z adresu danego hosta. CORS przepuszcza wyłącznie `http://192.168.51.12:3000` (Homepage).
 

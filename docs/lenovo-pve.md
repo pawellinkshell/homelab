@@ -70,9 +70,9 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 Usługa `claude-gate` (`192.168.51.10:8765`) decyduje, kiedy agent z CT 103 ma dostęp SSH do `pve` i ASUS-a; sterowana przełącznikami z Homepage. Opis i procedury awaryjne: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate).
 
-### pve-op (host `pve`, tryb cienia od 2026-11-08)
+### pve-op (host `pve`)
 
-Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Tryb cienia: odczyt działa, zmiany są tylko zapisywane. Operacja `deploy <komponent>` instaluje pliki z `origin/main` według `deploy/<komponent>/manifest.json` (lustro repo `/var/lib/pve-op/repo.git`, klucz wdrożeniowy GitHuba tylko do odczytu `/etc/pve-op/deploy_key`, kopie w `/var/lib/pve-op/backup/`). Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
+Program `/usr/local/sbin/pve-op` wykonuje jako root tylko operacje z zamkniętej listy (status, logi, start i restart wybranych usług, snapshot, `apt-upgrade` w CT), wywoływany przez agentów z CT 103 i CT 104 osobnym kluczem SSH z wymuszonym poleceniem (konto `pve-agent`). Od 2026-11-11 tryb `enforce`: operacje z listy wykonują się naprawdę, z limitem dziennym i logiem. Operacja `deploy <komponent>` instaluje pliki z `origin/main` według `deploy/<komponent>/manifest.json` (lustro repo `/var/lib/pve-op/repo.git`, klucz wdrożeniowy GitHuba tylko do odczytu `/etc/pve-op/deploy_key`, kopie w `/var/lib/pve-op/backup/`). Kafelek **pve-op** w grupie AI na Homepage. Opis i model zagrożeń: [pve-op](pve-op.md) ([HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82)).
 
 ### Glances (host `pve`)
 
@@ -92,6 +92,7 @@ Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Line
 | Przekazanie pracy | Po skończonym etapie agent sam startuje nową sesję w tle (`scripts/agent/handoff`, Remote Control), zamiast prosić o `/clear`. Wyłącznik `~/.config/homelab/handoff-disabled`, limit 6 na dobę. Opis: [Przekazanie pracy agenta](agent-handoff.md) |
 | Zużycie Claude | `claude-usage.timer` co 5 min zapisuje `/var/lib/claude-usage/usage.json` (limity 5 h i tygodniowy, kredyty, tokeny CT 103 i Cezara); `claude-usage-http.service` wystawia go na `192.168.51.15:8770` dla Homepage. Opis: [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage) ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)) |
 | Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
+| Reguły uprawnień | `/etc/claude-code/managed-settings.json` (`root`, agent nie ma zapisu): `ask` dla `ssh pve`, `ssh asus` i `scp` do hostów, `allow` dla `ssh pve-op`, opis środowiska dla trybu auto. Źródło i instalacja: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) |
 
 Uprawnienia agenta są celowo wąskie:
 
