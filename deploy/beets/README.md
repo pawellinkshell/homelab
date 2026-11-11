@@ -150,7 +150,11 @@ Testy (bez beets i Essentia): `python3 deploy/beets/test_analysis.py` (i pozosta
 ## Discogs (2026-11-11, HOM-118)
 
 - Przed zmianami: kopia całej muzyki i bazy w `/mnt/crucial/cache/muzyka-przed-hom118`.
-- WYNIKI
+- Sprawdzone 1184 utwory (15 bez wykonawcy pominięte), wydanie ze zgodnym wykonawcą i tytułem: 730 (62%). Ok. 2 s na utwór, razem ok. 45 min.
+- Wytwórnia: 514 nowych (bez wytwórni było 939, teraz 425). Rok singla: 16 nowych lub wcześniejszych (bez roku 265 → 249). Okładka wydania zamiast zdjęcia wykonawcy: 39 (213 → 174), razem 48 okładek z Discogs.
+- Styl z Discogs ma 730 utworów (najczęściej House 194, Electro House 97, Electro 96, Disco Polo 70). Zgadnięty gatunek zastąpiony gatunkiem z Discogs: 16 (133 → 117).
+- Próba bez zapisu (213 utworów) nie dała błędnych dopasowań. Po niej odpadły bootlegi („Unofficial Release”: zmyślona wytwórnia i rok) i wytwórnie „Not On Label (…)”.
+- Log: `/opt/beets/config/discogs-hom118.log`.
 
 ## Wdrożenie (CT 101)
 
