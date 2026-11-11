@@ -8,7 +8,11 @@ po polsku wartości pod http://hoststats:8080/api/<host>.
 Aktualizacje (HOM-42): przyjmuje raporty update-report z hostów PVE
 (POST /api/report/<host>, tylko z adresu danego hosta), czyta obrazy z What's Up
 Docker i najnowsze wydania z GitHuba; opisy dla kafelków: GET /api/updates/<usługa>.
-Port 8080 jest opublikowany na 192.168.51.12 — tylko po to, żeby hosty mogły wysłać raport.
+Port 8080 jest opublikowany na 192.168.51.12, żeby hosty mogły wysłać raport, a przeglądarka
+z otwartym panelem mogła odczytać podsumowanie.
+
+Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
+poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
 Sekrety czyta ze zmiennych środowiskowych (te same co Homepage, z .env):
 HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_TOKEN_*.
@@ -573,6 +577,13 @@ def updates_collector():
         except Exception as e:
             with LOCK:
                 UPD["wud_error"] = f"{type(e).__name__}: {e}"[:200]
+        try:
+            task = read_vzdump()
+            with LOCK:
+                VZDUMP.update(task=task, ts=time.time(), error=None)
+        except Exception as e:
+            with LOCK:
+                VZDUMP["error"] = f"{type(e).__name__}: {e}"[:200]
         if time.time() - UPD["github_ts"] > GITHUB_INTERVAL:
             got = {}
             for key, repo in GITHUB_REPOS.items():
@@ -859,6 +870,128 @@ def triage_line(s, now):
     return f"{icon} tryb próbny · dziś: {counts}{rap_txt}"
 
 
+# --- podsumowanie (HOM-138) ------------------------------------------------------
+# Jedna linia na obszar dla kafelka „Stan homelabu” (strona Start) i liczniki dla menu (custom.js).
+# Wynik: GET /api/summary. Poziom linii wynika ze znaków w gotowych opisach kafelków:
+# 🔴/❌ = awaria (2), 🟡/⚠️ = do sprawdzenia (1), reszta = w porządku (0).
+# Czekające aktualizacje (🟠) to stan zwykły, nie ostrzeżenie: mają licznik, nie zmieniają stanu ogólnego.
+
+VZDUMP = {"task": None, "ts": None, "error": None}
+VZDUMP_STALE = 36 * 3600  # nocne zadanie 02:00; starsza ostatnia kopia = noc bez kopii
+PANEL_ORIGIN = os.environ.get("HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.12:3000")
+DOT = ("🟢", "🟡", "🔴")
+HOST_NAMES = {"lenovo": "Lenovo", "asus": "ASUS"}
+HOST_CHECKS = (("stan", ""), ("goscie", "goście: "), ("temperatura", "temperatura "), ("bateria", "bateria "),
+               ("dysk_systemowy", "dysk systemowy "), ("dysk_danych", "dysk danych "), ("lacze", "sieć "))
+
+
+def read_vzdump():
+    """Last vzdump task on the Lenovo node (same PVE API call as the tile „Ostatni vzdump”)."""
+    cfg = HOSTS["lenovo"]
+    tid, tsec = (os.environ.get(v, "") for v in cfg["token"])
+    url = f"https://{cfg['ip']}:8006/api2/json/nodes/{cfg['node']}/tasks?typefilter=vzdump&limit=1"
+    data = _get(url, {"Authorization": f"PVEAPIToken={tid}={tsec}"})["data"]
+    return data[0] if data else {}
+
+
+def level(text):
+    text = text or ""
+    if "🔴" in text or "❌" in text:
+        return 2
+    return 1 if "🟡" in text or "⚠" in text else 0
+
+
+def plain(text):
+    """Tile text without the leading status icon."""
+    return re.sub(r"^[^\w(]+", "", text or "").strip()
+
+
+def summary_hosts():
+    parts, lvl, n = [], 0, 0
+    for host in HOSTS:
+        r = render(host)
+        bad = [(level(r.get(k, "")), prefix + plain(r.get(k, ""))) for k, prefix in HOST_CHECKS if level(r.get(k, ""))]
+        if bad:
+            lvl, n = max(lvl, max(l for l, _ in bad)), n + len(bad)
+            parts.append(f"{HOST_NAMES[host]}: " + "; ".join(t for _, t in bad))
+        else:
+            parts.append(f"{HOST_NAMES[host]} " + plain(r["stan"]).split(" · ")[0].split(" — ")[0])
+    return lvl, n, " · ".join(parts)
+
+
+def summary_network():
+    r = router_render()
+    names = (("internet", "internet"), ("dns", "DNS routera"), ("panel", "panel routera"))
+    bad = [(level(r[k]), f"{name}: {plain(r[k])}") for k, name in names if level(r[k])]
+    if bad:
+        return max(l for l, _ in bad), len(bad), "; ".join(t for _, t in bad)
+    return 0, 0, plain(r["internet"]).split(" (")[0].replace("działa", "internet działa", 1)
+
+
+def summary_backup(now):
+    with LOCK:
+        task, err = VZDUMP["task"], VZDUMP["error"]
+    if task is None:
+        return (1, f"brak odczytu z PVE ({err})") if err else (0, "czekam na pierwszy odczyt")
+    if not task:
+        return 1, "brak zadań vzdump w PVE"
+    end, status = task.get("endtime"), task.get("status")
+    if not end:
+        return 0, f"nocna kopia w toku od {when(task.get('starttime', now))}"
+    if status != "OK":
+        return 2, f"nocna kopia nieudana {when(end)}: {str(status)[:80]}"
+    if now - end > VZDUMP_STALE:
+        return 1, f"ostatnia udana kopia {when(end)} — ostatniej nocy kopii nie było"
+    return 0, f"nocna kopia OK · koniec {when(end)}"
+
+
+def summary_updates():
+    pending, problems, flagged = 0, 0, 0
+    for svc in sorted(UPDATE_TILES):
+        stan = (render_updates(svc) or {}).get("stan", "")
+        pending += "🟠" in stan
+        problems += bool(level(stan))
+        flagged += "🟠" in stan or bool(level(stan))
+    total = len(UPDATE_TILES)
+    if problems:
+        txt = f"{problems} z {total} pozycji bez świeżych danych" + (f" · {pending} czeka na aktualizację" if pending else "")
+        return 1, flagged, txt
+    if pending:
+        return 0, flagged, f"{pending} z {total} pozycji czeka na aktualizację · hosty: okno sobota 10:00"
+    return 0, 0, "wszystko aktualne"
+
+
+def summary_render(now=None):
+    now = time.time() if now is None else now
+    h_lvl, h_n, h_txt = summary_hosts()
+    n_lvl, n_n, n_txt = summary_network()
+    b_lvl, b_txt = summary_backup(now)
+    u_lvl, u_n, u_txt = summary_updates()
+    mail = mail_render(now)["stan"]
+    m_lvl = level(mail)
+    areas = (("hosty", h_lvl), ("sieć", n_lvl), ("kopie", b_lvl), ("aktualizacje", u_lvl), ("poczta", m_lvl))
+    worst = max(l for _, l in areas)
+    if worst == 0:
+        stan = "🟢 wszystko działa"
+    else:
+        stan = f"{DOT[worst]} {'awaria' if worst == 2 else 'do sprawdzenia'}: " + ", ".join(a for a, l in areas if l)
+    infra = max(h_lvl, n_lvl)
+    return {
+        "stan": stan,
+        "hosty": f"{DOT[h_lvl]} {h_txt}",
+        "siec": f"{DOT[n_lvl]} {n_txt}",
+        "kopia": f"{DOT[b_lvl]} {b_txt}",
+        "aktualizacje": f"{DOT[u_lvl] if u_lvl or not u_n else '🟠'} {u_txt}",
+        "poczta": f"{DOT[m_lvl]} {plain(mail)}",
+        # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
+        "menu": {
+            "Infrastruktura": {"n": h_n + n_n, "poziom": infra},
+            "Kopie": {"n": 1 if b_lvl else 0, "poziom": b_lvl},
+            "Aktualizacje": {"n": u_n, "poziom": u_lvl},
+        },
+    }
+
+
 # --- HTTP -----------------------------------------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
@@ -870,6 +1003,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, router_render())
         if parts == ["api", "poczta"]:
             return self._send(200, mail_render())
+        if parts == ["api", "summary"]:
+            # custom.js panelu czyta to z przeglądarki (inny port niż Homepage), stąd CORS tylko tutaj
+            return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
         if len(parts) == 3 and parts[:2] == ["api", "updates"] and parts[2] in UPDATE_TILES:
@@ -895,10 +1031,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)[:200]})
         return self._send(200, {"ok": True})
 
-    def _send(self, code, body):
+    def _send(self, code, body, headers=None):
         raw = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
