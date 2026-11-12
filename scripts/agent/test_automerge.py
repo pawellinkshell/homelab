@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/automerge with fake `gh` and `cezar-api` (HOM-86)."""
+"""Tests for scripts/agent/automerge with fake `gh` and `cezar-api` (HOM-86, HOM-132)."""
 import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
 AUTOMERGE = HERE / "automerge"
 _loader = importlib.machinery.SourceFileLoader("automerge", str(AUTOMERGE))
 _spec = importlib.util.spec_from_loader("automerge", _loader)
@@ -18,6 +20,38 @@ _loader.exec_module(am)
 
 SHA = "a" * 40
 OLD = "b" * 40
+BASE = "c" * 40
+PIN = "@sha256:" + "0" * 64
+
+COMPOSE = """services:
+  app:
+    image: ghcr.io/x/app:1.2.3%s
+    ports:
+      - "192.168.51.12:8080:80"  # LAN
+    environment:
+      - TZ=Europe/Warsaw
+  ts:
+    image: tailscale/tailscale:v1.104.4%s
+    environment:
+      - TS_SERVE_CONFIG=/config/serve.json
+  worker:
+    build: .
+    image: homelab/app:local
+    network_mode: service:ts
+""" % (PIN, PIN)
+
+
+def mod(name, status="modified", **kw):
+    return {"filename": name, "status": status, **kw}
+
+
+def fetch_from(base, head):
+    """A fetch() for file_reasons: dicts path -> text; a missing path cannot be read."""
+    return lambda path, side: {"base": base, "head": head}[side].get(path)
+
+
+def compose_reasons(head, base=COMPOSE, name="deploy/navidrome/docker-compose.yml"):
+    return am.file_reasons([mod(name)], fetch_from({name: base}, {name: head}))
 
 # Fake gh: answers from $FAKE_DIR/*.json, records merge calls.
 FAKE_GH = r"""#!/usr/bin/env python3
@@ -25,6 +59,11 @@ import os, sys
 d = os.environ["FAKE_DIR"]
 a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
+elif a[0] == "api" and "/contents/" in a[-1]:
+    path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
+    f = os.path.join(d, "contents", ref, path)
+    if not os.path.exists(f): sys.exit(1)
+    sys.stdout.write(open(f).read())
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["pr", "merge"]:
@@ -45,15 +84,193 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
 
 
 class UnitTest(unittest.TestCase):
-    def test_low_risk_list(self):
+    def test_class_a(self):
         for p in ("docs/index.md", "docs/notatki-proxmox/x.md", "README.md", "mkdocs.yml",
-                  "scripts/jev/jev.py", "scripts/README.md", "scripts/agent2/x"):
-            self.assertTrue(am.is_low_risk(p), p)
-        for p in ("deploy/homepage/config/services.yaml", "deploy/x/README.md", ".github/workflows/a.yml",
-                  ".ai/cezar/workflows/pr-review.yaml", "scripts/agent/automerge",
-                  "scripts/agent/test_automerge.py", "scripts/checks/run_checks.py", "CLAUDE.md",
-                  "renovate.json", ".gitignore", "Makefile", "docs/../deploy/x", ".gitmodules"):
-            self.assertFalse(am.is_low_risk(p), p)
+                  "scripts/finanse/paragony.py", "scripts/README.md", "scripts/agent2/x"):
+            self.assertEqual(am.classify(p), "A", p)
+        self.assertEqual(am.file_reasons([mod("docs/a.md"), mod("scripts/x.py", "added")]), [])
+        self.assertEqual(am.pr_class([mod("docs/a.md"), mod("scripts/x.py")]), "A")
+
+    def test_class_b(self):
+        for p in ("deploy/homepage/config/services.yaml", "deploy/homepage/hoststats/hoststats.py",
+                  "deploy/homepage/manifest.json", "deploy/navidrome/README.md",
+                  "deploy/poczta/Dockerfile", "deploy/immich/docker-compose.yml",
+                  "deploy/firefly/.env.example"):
+            self.assertEqual(am.classify(p), "B", p)
+        files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
+                 mod("deploy/paperless/new.conf", "added")]
+        self.assertEqual(am.file_reasons(files), [])
+        self.assertEqual(am.pr_class(files), "B")
+
+    def test_class_c(self):
+        for p in ("CLAUDE.md", ".claude/skills/model-routing/SKILL.md", ".claude/settings.json",
+                  ".ai/cezar/workflows/pr-review.yaml", ".github/workflows/a.yml", ".github/CODEOWNERS",
+                  "scripts/agent/automerge", "scripts/agent/test_automerge.py",
+                  "scripts/checks/run_checks.py", "scripts/jev/jev.py", "scripts/jev/README.md",
+                  "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
+                  "deploy/claude-code/managed-settings.json", "deploy/cezar/README.md",
+                  "deploy/nightly-backup/wake-pbs-for-backup", "deploy/glances/x",
+                  "deploy/update-report/x", "deploy/vzdump-check/x", "deploy/unattended-upgrades/x",
+                  "deploy/claude-usage/x", "renovate.json", ".gitmodules",
+                  "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
+                  "deploy//homepage/x"):
+            self.assertEqual(am.classify(p), "C", p)
+            self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
+        # one class C file sends a class A + B PR to the owner
+        mixed = am.file_reasons([mod("docs/a.md"), mod("deploy/homepage/config/services.yaml"),
+                                 mod("deploy/pve-op/pve-op")])
+        self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
+
+    def test_no_class(self):
+        # not on any list: the owner merges (a new stack, the password vault, repo root files)
+        for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
+                  "deploy/README.md", "deploy/homepage", ".gitignore", "Makefile", "requirements.txt"):
+            self.assertIsNone(am.classify(p), p)
+            self.assertEqual(am.file_reasons([mod(p)]), ["not class A or B: " + p])
+
+    def test_every_root_component_is_class_c(self):
+        # deploy/<x>/manifest.json with "targets" = installed as root by `pve-op deploy`
+        found = 0
+        for m in sorted((REPO / "deploy").glob("*/manifest.json")):
+            rel = m.relative_to(REPO).as_posix()
+            if "targets" in json.loads(m.read_text()):
+                found += 1
+                self.assertEqual(am.classify(rel), "C", rel)
+            else:  # "ct": "101" = app stack for `pve-op app-deploy`
+                self.assertEqual(am.classify(rel), "B", rel)
+        self.assertGreater(found, 3)
+
+    def test_app_stacks_are_compose_stacks(self):
+        for stack in am.APP_STACKS:
+            self.assertTrue((REPO / "deploy" / stack / "docker-compose.yml").is_file(), stack)
+            self.assertFalse(("deploy/%s/" % stack).startswith(am.OWNER_ONLY_PREFIXES), stack)
+        policy = (REPO / "deploy/pve-op/policy.toml").read_text()
+        apps = re.search(r"^\[apps\].*?^stacks = \[(.*?)\]", policy, re.M | re.S).group(1)
+        for stack in re.findall(r'"([^"]+)"', apps):  # what the agent may deploy, it may merge
+            self.assertIn(stack, am.APP_STACKS)
+
+    def test_codeowners_lists_class_c(self):
+        lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()
+                 if l.strip() and not l.startswith("#")]
+        owners = {l[0]: l[1:] for l in lines}
+        for pattern, who in owners.items():
+            self.assertEqual(who, ["@pawellinkshell"], pattern)
+        want = {"/" + p for p in am.OWNER_ONLY_PREFIXES} | {"/" + f for f in am.OWNER_ONLY_FILES}
+        self.assertEqual(set(owners), want)
+
+    def test_b_refuses_removal_and_rename(self):
+        self.assertEqual(am.file_reasons([mod("deploy/homepage/config/bookmarks.yaml", "removed")]),
+                         ["removal outside docs/: deploy/homepage/config/bookmarks.yaml"])
+        r = am.file_reasons([mod("deploy/homepage/config/b.yaml", "renamed",
+                                 previous_filename="deploy/homepage/config/a.yaml")])
+        self.assertEqual(r, ["rename away from a path outside docs/: deploy/homepage/config/a.yaml"])
+        r = am.file_reasons([mod("deploy/homepage/x", "renamed", previous_filename="deploy/pve-op/x")])
+        self.assertEqual(r, ["class C (owner only, renamed from): deploy/pve-op/x"])
+        # a removed compose file is refused without reading it
+        r = am.file_reasons([mod("deploy/beets/docker-compose.yml", "removed")], fetch_from({}, {}))
+        self.assertEqual(r, ["removal outside docs/: deploy/beets/docker-compose.yml"])
+
+    def test_b_refuses_new_env_example_variable(self):
+        name = "deploy/homepage/.env.example"
+        base = "# Homepage\nHOMEPAGE_VAR_PVE_TOKEN=\n# HOMEPAGE_VAR_OLD=\n"
+
+        def run(head, status="modified", n=name):
+            return am.file_reasons([mod(n, status)], fetch_from({n: base}, {n: head}))
+        # comments, order and example values may change
+        self.assertEqual(run("# Panel\nHOMEPAGE_VAR_OLD=\nHOMEPAGE_VAR_PVE_TOKEN=przyklad\n"), [])
+        for head, key in ((base + "HOMEPAGE_VAR_NEW_TOKEN=\n", "HOMEPAGE_VAR_NEW_TOKEN"),
+                          (base + "# HOMEPAGE_VAR_COMMENTED=\n", "HOMEPAGE_VAR_COMMENTED"),
+                          (base + "export  API_KEY=abc\n", "API_KEY"),
+                          (base + "TZ=Europe/Warsaw\n", "TZ")):
+            r = run(head)
+            self.assertEqual(len(r), 1, r)
+            self.assertIn("new variable in %s" % name, r[0])
+            self.assertTrue(r[0].endswith(": " + key), r)
+        # a new example file: every variable is new
+        r = run("A=\nB=\n", status="added")
+        self.assertEqual(len(r), 2, r)
+        # other spellings of the file name
+        self.assertTrue(run(base + "WUD_X=\n", n="deploy/homepage/wud.env.example"))
+        self.assertTrue(run(base + "X=\n", n="scripts/finanse/.env.example"))
+        # a real .env file never merges by itself
+        for n in ("deploy/homepage/.env", "deploy/homepage/wud.env", "deploy/poczta/.env.local"):
+            self.assertEqual(am.file_reasons([mod(n, "added")]), [".env file in the repo: " + n])
+
+    def test_b_refuses_ports_beyond_lan(self):
+        self.assertEqual(compose_reasons(COMPOSE), [])
+        # a new LAN-bound port, a comment change and an unrelated edit are fine
+        ok = COMPOSE.replace('80"  # LAN', '80"\n      - 192.168.51.12:8443:443/tcp\n      - "127.0.0.1:9000:9000"')
+        self.assertEqual(compose_reasons(ok.replace("Europe/Warsaw", "UTC")), [])
+        bad_ports = (
+            '      - "8443:443"',                    # all interfaces
+            '      - "0.0.0.0:8443:443"',
+            '      - "100.64.0.5:8443:443"',         # Tailscale address
+            '      - "443"',
+            '      - "[::]:8443:443"',
+            '      - target: 443\n        published: 8443',  # long syntax: cannot be judged
+        )
+        for line in bad_ports:
+            r = compose_reasons(COMPOSE.replace('      - "192.168.51.12:8080:80"  # LAN',
+                                                '      - "192.168.51.12:8080:80"\n' + line))
+            self.assertTrue(r and all("port not bound to a LAN address" in x for x in r), (line, r))
+        # rebinding the existing port, an inline list, a new ports block in another service
+        for head in (COMPOSE.replace("192.168.51.12:8080:80", "8080:80"),
+                     COMPOSE.replace('    ports:\n      - "192.168.51.12:8080:80"  # LAN',
+                                     '    ports: ["8080:80"]'),
+                     COMPOSE.replace("    build: .", '    build: .\n    ports:\n    - "9:9"')):
+            r = compose_reasons(head)
+            self.assertTrue(r and "port not bound to a LAN address" in r[0], (head, r))
+        # removing a published port narrows the exposure
+        self.assertEqual(compose_reasons(COMPOSE.replace('      - "192.168.51.12:8080:80"  # LAN\n', "")), [])
+        # host network, Tailscale settings, Funnel
+        for old, new in (("network_mode: service:ts", "network_mode: host"),
+                         ("- TZ=Europe/Warsaw", "- TZ=Europe/Warsaw\n    network_mode: host"),
+                         ("TS_SERVE_CONFIG=/config/serve.json", "TS_SERVE_CONFIG=/config/funnel.json"),
+                         ("- TZ=Europe/Warsaw", "- TZ=Europe/Warsaw\n      - TS_EXTRA_ARGS=--advertise-exit-node"),
+                         ("build: .", "build: .\n    command: tailscale funnel 443")):
+            r = compose_reasons(COMPOSE.replace(old, new))
+            self.assertTrue(r and "network exposure changed" in r[0], (new, r))
+        # a new compose file is checked whole
+        name = "deploy/paperless/docker-compose.override.yml"
+        r = am.file_reasons([mod(name, "added")], fetch_from({}, {name: COMPOSE}))
+        self.assertEqual(len(r), 2, r)  # network_mode + TS_SERVE_CONFIG; its ports are LAN-bound
+        # Tailscale Serve config: any change
+        for n in ("deploy/jellyfin/ts-config/serve.json", "deploy/poczta/ts-config/new.json"):
+            r = am.file_reasons([mod(n)])
+            self.assertEqual(r, ["Tailscale Serve/Funnel config (exposure beyond the LAN): " + n])
+
+    def test_b_refuses_unpinned_images(self):
+        for image in ("ghcr.io/x/app", "ghcr.io/x/app:latest", "ghcr.io/x/app:stable",
+                      "registry.local:5000/x/app", "ghcr.io/x/app:${TAG}", "$IMAGE", "",
+                      "homelab/app:latest", "evil/app:local"):
+            r = compose_reasons(COMPOSE.replace("ghcr.io/x/app:1.2.3" + PIN, image))
+            self.assertTrue(r and "image without a pinned version" in r[0], (image, r))
+        for image in ("ghcr.io/x/app:1.2.4" + PIN, "ghcr.io/x/app:v2", "ghcr.io/x/app" + PIN,
+                      '"registry.local:5000/x/app:3.1-alpine"', "homelab/other:local"):
+            self.assertEqual(compose_reasons(COMPOSE.replace("ghcr.io/x/app:1.2.3" + PIN, image)), [], image)
+        # an unpinned image that was already there does not block another change
+        old = COMPOSE.replace("ghcr.io/x/app:1.2.3" + PIN, "ghcr.io/x/app:latest")
+        self.assertEqual(compose_reasons(old.replace("Europe/Warsaw", "UTC"), base=old), [])
+        # Dockerfile FROM
+        name = "deploy/poczta/Dockerfile"
+        base = "FROM python:3.13.18-alpine3.24%s AS build\nRUN true\nFROM build\n" % PIN
+
+        def docker(head):
+            return am.file_reasons([mod(name)], fetch_from({name: base}, {name: head}))
+        self.assertEqual(docker(base + "FROM scratch\nCOPY --from=build /x /x\n"), [])
+        self.assertEqual(docker(base.replace("3.13.18-alpine3.24" + PIN, "3.14.0-alpine")), [])
+        self.assertEqual(docker(base + "FROM --platform=linux/amd64 nginx:1.29.8 AS web\nFROM web\n"), [])
+        for head in (base + "FROM alpine\n", base + "from nginx:latest as web\n",
+                     base + "ARG V\nFROM python:${V}\n", base + "FROM --platform=linux/amd64 debian:stable\n"):
+            r = docker(head)
+            self.assertTrue(r and "image without a pinned version in " + name in r[0], (head, r))
+
+    def test_unreadable_file_refused(self):
+        name = "deploy/navidrome/docker-compose.yml"
+        want = ["cannot read %s to check ports, images and variables" % name]
+        self.assertEqual(am.file_reasons([mod(name)]), want)                           # no fetch at all
+        self.assertEqual(am.file_reasons([mod(name)], fetch_from({}, {name: COMPOSE})), want)  # no base
+        self.assertEqual(am.file_reasons([mod(name)], fetch_from({name: COMPOSE}, {})), want)  # no head
 
     def test_removals_and_renames(self):
         ok = [{"filename": "docs/a.md", "status": "removed"},
@@ -115,7 +332,8 @@ class EndToEndTest(unittest.TestCase):
                     "AUTOMERGE_LOG": str(self.tmp / "log.jsonl")}
         self.fixture(pr={"number": 87, "state": "OPEN", "isDraft": False,
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
-                         "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA},
+                         "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
+                         "baseRefOid": BASE},
                      files=[[{"filename": "docs/jev.md", "status": "modified"}]],
                      ci=[{"name": "PR checks", "headSha": SHA, "status": "completed",
                           "conclusion": "success", "databaseId": 1}],
@@ -124,6 +342,11 @@ class EndToEndTest(unittest.TestCase):
     def fixture(self, **kw):
         for k, v in kw.items():
             (self.tmp / (k + ".json")).write_text(json.dumps(v))
+
+    def content(self, ref, path, text):
+        f = self.tmp / "contents" / ref / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
 
     def run_am(self, *args, **env):
         return subprocess.run([str(AUTOMERGE), "87", *args], capture_output=True, text=True,
@@ -140,6 +363,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("--match-head-commit " + SHA, merged)
         self.assertIn("HOM-86", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
+        self.assertEqual(self.log()[-1]["class"], "A")
 
     def test_check_does_not_merge(self):
         r = self.run_am("--check")
@@ -151,9 +375,53 @@ class EndToEndTest(unittest.TestCase):
                              {"filename": "deploy/cezar/README.md", "status": "modified"}]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
-        self.assertIn("not low risk: deploy/cezar/README.md", r.stdout)
+        self.assertIn("class C (owner only): deploy/cezar/README.md", r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["result"], "refused")
+
+    def class_b(self, head):
+        name = "deploy/navidrome/docker-compose.yml"
+        self.fixture(files=[[mod(name), mod("deploy/navidrome/README.md"),
+                             mod("docs/service-addresses.md")]])
+        self.content(BASE, name, COMPOSE)
+        self.content(SHA, name, head)
+
+    def test_merges_class_b(self):
+        self.class_b(COMPOSE.replace("1.2.3" + PIN, "1.2.4" + PIN))
+        r = self.run_am("--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("class B", r.stdout)
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("--match-head-commit " + SHA, (self.tmp / "merged").read_text())
+        self.assertIn("app-deploy", r.stdout)
+        self.assertEqual(self.log()[-1]["result"], "merged")
+        self.assertEqual(self.log()[-1]["class"], "B")
+
+    def test_class_b_refusal_end_to_end(self):
+        self.class_b(COMPOSE.replace("192.168.51.12:8080:80", "8080:80")
+                     .replace("1.2.3" + PIN, "latest"))
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("port not bound to a LAN address", r.stdout)
+        self.assertIn("image without a pinned version", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+
+    def test_class_b_unreadable_content_refused(self):
+        self.class_b(COMPOSE)
+        (self.tmp / "contents" / BASE / "deploy/navidrome/docker-compose.yml").unlink()
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("cannot read deploy/navidrome/docker-compose.yml", r.stdout)
+
+    def test_class_b_new_secret_end_to_end(self):
+        name = "deploy/navidrome/.env.example"
+        self.fixture(files=[[mod(name)]])
+        self.content(BASE, name, "ND_A=\n")
+        self.content(SHA, name, "ND_A=\nND_LASTFM_SECRET=\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("ND_LASTFM_SECRET", r.stdout)
 
     def test_stale_review_refused(self):
         self.fixture(cezar=[review_run(sha=OLD)])

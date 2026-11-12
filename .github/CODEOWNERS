@@ -1,0 +1,37 @@
+# Class C: paths that only the owner merges (HOM-132, docs/pr-review.md).
+# The same list is in scripts/agent/automerge (OWNER_ONLY_*); a test in
+# scripts/agent/test_automerge.py fails when the two differ.
+# GitHub Free does not enforce code owners in a private repo: this file documents
+# the rule and starts to bind when branch protection becomes available.
+
+# Agent rules, settings, workflows and prompts
+/CLAUDE.md @pawellinkshell
+/.claude/ @pawellinkshell
+/.ai/ @pawellinkshell
+/.github/ @pawellinkshell
+
+# Merge, review and check scripts; Jev gate
+/scripts/agent/ @pawellinkshell
+/scripts/checks/ @pawellinkshell
+/scripts/jev/ @pawellinkshell
+
+# Agent permissions on hosts
+/deploy/pve-op/ @pawellinkshell
+/deploy/claude-gate/ @pawellinkshell
+/deploy/claude-code/ @pawellinkshell
+/deploy/cezar/ @pawellinkshell
+
+# Components installed as root by `pve-op deploy`
+/deploy/nightly-backup/ @pawellinkshell
+/deploy/glances/ @pawellinkshell
+/deploy/update-report/ @pawellinkshell
+/deploy/vzdump-check/ @pawellinkshell
+/deploy/unattended-upgrades/ @pawellinkshell
+/deploy/claude-usage/ @pawellinkshell
+
+# Renovate config and submodules
+/renovate.json @pawellinkshell
+/renovate.json5 @pawellinkshell
+/.renovaterc @pawellinkshell
+/.renovaterc.json @pawellinkshell
+/.gitmodules @pawellinkshell
