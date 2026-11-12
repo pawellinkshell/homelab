@@ -28,13 +28,16 @@ Class B refuses:
     `COPY --from=`, `RUN --mount=...,from=`): it needs a version tag or a
     digest; `homelab/<name>:local` (built from the stack's Dockerfile) is
     allowed in compose files
-  - a new compose line the line parser cannot judge: a guarded key in flow
-    style (`web: {image: x, ports: [..]}`), `include`, `extends`, `dockerfile`,
-    a remote build context
+  - a new compose line the line parser cannot judge. New lines must be plain
+    block-style YAML (`key: value`, `- item`); refused: flow mappings, flow
+    sequences except under command/entrypoint/test and a few more, quoted or
+    complex (`?`) keys, escapes in double quotes, anchors, aliases, tags, `..`
+    in a path, quotes left open, and `include`, `extends`, `dockerfile`, a
+    remote build context
   - more host access for a container (not in the issue, added after review):
     `privileged`, `cap_add`, `devices`, `pid`, `ipc`, `userns_mode`, the Docker
-    socket, unconfined profiles, a bind mount outside /mnt/crucial, /opt/<stack>
-    and /etc/localtime
+    socket, unconfined profiles, `driver_opts`/`device` of a volume, a bind
+    mount outside /mnt/crucial, /opt/<stack> and /etc/localtime
 A compose file is one named compose*.yml or any YAML/JSON file of a stack with
 a top-level `services:` key. The checks compare the file at the PR base and at
 the head SHA (GitHub contents API) and judge what the PR adds, counting lines:
@@ -125,7 +128,7 @@ def is_compose(path, text=""):
     if re.fullmatch(r"(docker-)?compose[\w.-]*\.ya?ml", _base(path)):
         return True
     return (_base(path).endswith((".yml", ".yaml", ".json"))
-            and re.search(r"""^\s*\{?\s*["']?services["']?\s*:""", text, re.M) is not None)
+            and re.search(r"""^\ufeff?\s*\{?\s*["']?services["']?\s*:""", text, re.M) is not None)
 
 
 def is_dockerfile(path):
@@ -153,9 +156,23 @@ def added(head, base):
     return sorted((collections.Counter(head) - collections.Counter(base)).keys())
 
 
+def _scan(line):
+    """(line without its trailing comment, quotes balanced). A `#` inside quotes is text."""
+    quote = None
+    for i, c in enumerate(line):
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "\"'" and (i == 0 or line[i - 1] in " \t-:[,{"):
+            quote = c
+        elif c == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i].rstrip(), True
+    return line.rstrip(), quote is None
+
+
 def _code(line):
-    """A YAML line without its trailing comment (good enough for compose keys and ports)."""
-    return re.sub(r"(^|\s)#.*$", "", line).rstrip()
+    """A YAML line without its trailing comment."""
+    return _scan(line)[0]
 
 
 def _lines(text):
@@ -167,20 +184,29 @@ def _key(names):
     return re.compile(r"""^(?:-\s*)?["']?(?:%s)["']?\s*:""" % names)
 
 
-# Keys the checks below read. In flow style (`web: {image: x, ports: [..]}`) the line
-# parser cannot judge them, so a new line of that shape refuses.
-GUARDED = ("ports|image|network_mode|include|extends|build|dockerfile|dockerfile_inline|"
-           "additional_contexts|volumes|source|privileged|cap_add|devices|pid|ipc|userns_mode|"
-           "cgroup|security_opt|environment|command|entrypoint")
-FLOW_KEY = re.compile(r"""[{,]\s*["']?(?:%s)["']?\s*:""" % GUARDED)
+# The checks read compose files line by line, so they only understand plain block-style
+# YAML. A new line in any other shape (STRANGE) refuses: whatever a real YAML parser would
+# read differently from these regexes has to be written in one of these shapes.
+FLOW_SEQ_OK = "command|entrypoint|test|profiles|depends_on|cap_drop|dns"
+STRANGE = [(re.compile(rx), why) for rx, why in (
+    (r"^(\?|---|\.\.\.|%|[\[\]{}])", "complex key, document marker or flow collection"),
+    (r"""^(?:-\s*)?(["']).*?\1\s*:(\s|$)""", "quoted key"),
+    (r"""^(?=.*").*\\""", "escape sequence next to double quotes"),
+    (r"(:\s+|^-\s+)\{", "flow mapping"),
+    (r"(:\s+|^-\s+)\[.*\{", "flow mapping"),
+    (r"^-\s+\[", "flow sequence as a list item"),
+    (r"^(?!(?:-\s+)?(?:%s)\s*:)(?:-\s+)?[\w.-]+\s*:\s+\[" % FLOW_SEQ_OK, "flow sequence under this key"),
+    (r"(:\s+|^-\s+)[&*!]|^<<\s*:", "anchor, alias, tag or merge key"),
+    (r"""(?<![.\w])\.\.(?=[/:"'\s]|$)""", "`..` in a path"),
+)]
 OTHER_FILE = _key("include|extends|dockerfile|dockerfile_inline|additional_contexts")
 REMOTE_BUILD = re.compile(r"""^(?:-\s*)?["']?(?:build|context)["']?\s*:.*(://|git@|\.git\b)""")
 EXPOSURE = re.compile(r"network_mode|\bTS_[A-Z_]+|funnel", re.I)
-HOST_KEY = _key("privileged|cap_add|devices|pid|ipc|userns_mode|cgroup")
+HOST_KEY = _key("privileged|cap_add|devices|pid|ipc|userns_mode|cgroup|driver_opts|device|volumes_from")
 # A bind mount: `- <host path>:/<target>` or `source: <host path>`. tmpfs (`- /tmp`,
 # `- /run/x:uid=1000`) and named volumes are not binds.
 BIND = re.compile(r"""^(?:-\s*)?["']?((?:\$\{[^}]*\}|[/$~])[^:"']*):["']?/"""
-                  r"""|^(?:-\s*)?["']?source["']?\s*:\s*["']?([/$~][^"']*)""")
+                  r"""|^(?:-\s*)?["']?(?:source|file)["']?\s*:\s*["']?([/$~][^"']*)""")
 BIND_OK = re.compile(r"^(/etc/localtime|/mnt/crucial(/[\w.@+-]+)*|/opt/[\w.-]+(/[\w.@+-]+)+)/?$")
 
 
@@ -211,10 +237,21 @@ def exposure_lines(text):
 
 
 def unjudged_lines(text):
-    """Compose lines the line parser cannot judge: guarded keys in flow style, and keys
-    that pull in another compose file, Dockerfile or a remote build context."""
-    return [l for l in _lines(text)
-            if FLOW_KEY.search(l) or OTHER_FILE.match(l) or REMOTE_BUILD.match(l)]
+    """Compose lines the line parser cannot judge: YAML that is not plain block style, and
+    keys that pull in another compose file, Dockerfile or a remote build context."""
+    out = []
+    for raw in text.splitlines():
+        code, balanced = _scan(raw)
+        l = code.strip()
+        if not l:
+            continue
+        why = None if balanced else "quoted text over several lines"
+        why = why or next((w for rx, w in STRANGE if rx.search(l)), None)
+        if not why and (OTHER_FILE.match(l) or REMOTE_BUILD.match(l)):
+            why = "another compose file, Dockerfile or remote build"
+        if why:
+            out.append("%s  [%s]" % (l, why))
+    return out
 
 
 def host_access_lines(text):
@@ -251,9 +288,10 @@ def dockerfile_images(text):
             if m.group(2):
                 stages.add(m.group(2).lower())
         elif re.match(r"^\s*(COPY|RUN|ADD)\b", line, re.I):
-            refs += re.findall(r"(?<![A-Za-z])from=([^\s,]+)", line)
+            refs += [(r, set(stages)) for r in re.findall(r"(?<![A-Za-z])from=([^\s,]+)", line)]
+    # a name counts as a build stage only when the stage is defined before the reference
     out = [i for i, seen in froms if i.lower() != "scratch" and i.lower() not in seen]
-    return out + [r for r in refs if not r.isdigit() and r.lower() not in stages]
+    return out + [r for r, seen in refs if not r.isdigit() and r.lower() not in seen]
 
 
 def is_pinned(image, local_ok=False):

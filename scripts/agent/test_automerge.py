@@ -220,7 +220,7 @@ class UnitTest(unittest.TestCase):
                                      '    ports: ["8080:80"]'),
                      COMPOSE.replace("    build: .", '    build: .\n    ports:\n    - "9:9"')):
             r = compose_reasons(head)
-            self.assertTrue(r and "port not bound to a LAN address" in r[0], (head, r))
+            self.assertTrue(any("port not bound to a LAN address" in x for x in r), (head, r))
         # removing a published port narrows the exposure
         self.assertEqual(compose_reasons(COMPOSE.replace('      - "192.168.51.12:8080:80"  # LAN\n', "")), [])
         # host network, Tailscale settings, Funnel
@@ -293,6 +293,66 @@ class UnitTest(unittest.TestCase):
         # ... and a stack YAML file that cannot be read is refused
         self.assertTrue(am.file_reasons([mod("deploy/navidrome/extra.yml", "added")], fetch_from({}, {})))
 
+    def test_b_refuses_yaml_that_is_not_plain_block_style(self):
+        # each of these is valid YAML that a line parser reads differently from compose
+        svc = "  web:\n    image: nginx:1.29.8\n"
+        cases = (
+            "  web:\n    ? image\n    : nginx:latest\n",                       # complex key
+            svc + "    ? ports\n    :\n      - \"80:80\"\n",
+            '  web:\n    "im\\u0061ge": nginx:latest\n',                      # escaped quoted key
+            svc + '    "p\\u006frts":\n      - "80:80"\n',
+            svc + "    'privileged': true\n",                                # quoted key
+            svc + '    volumes:\n      - "\\u002f:/host"\n',                 # escaped value
+            svc + "    volumes:\n      - ../../:/x\n",                        # relative bind with ..
+            svc + "    volumes:\n      - type: bind\n        source: ../..\n        target: /x\n",
+            svc + '    volumes:\n      - "/mnt/crucial/x #/../../../:/host"\n',  # `#` inside quotes
+            svc + "    volumes: [\"/:/host\"]\n",                             # flow sequence, guarded key
+            svc + "    volumes:\n      - [x]\n",
+            svc + "    environment: {A: b}\n",                                # flow mapping
+            svc + "    deploy:\n      - {a: b}\n",
+            svc + "    command: [\"a\", {b: c}]\n",
+            "x-base: &base\n  restart: always\n",                             # anchor
+            svc + "    <<: *base\n",                                          # merge key, alias
+            svc + "    environment: *env\n",
+            svc + "    command: !!python/object x\n",                         # tag
+            svc + "---\nservices:\n  web:\n    restart: always\n",            # second document
+            svc + "    command: \"a\n      b\"\n",                            # quote left open
+            svc + "    labels:\n      a: 'x\n        y'\n",
+        )
+        for added in cases:
+            r = compose_reasons(COMPOSE + added)
+            self.assertTrue(any("cannot judge" in x for x in r), (added, r))
+        # plain block style and the usual flow sequences stay mergeable
+        ok = svc + ('    command: ["python", "-u", "/app/x.py"]\n'
+                    '    entrypoint: ["/bin/sh", "/loop.sh"]\n'
+                    "    healthcheck:\n"
+                    '      test: ["CMD-SHELL", "pg_isready -U x -d x"]\n'
+                    "    environment:\n"
+                    "      A: ${A:?set in .env}\n"
+                    '      CRON: "17 */6 * * *"\n'
+                    "      FORMAT: '{{ created_year }}/{{ title }}'\n"
+                    '      - "ND_PID_ALBUM=a|b,c"\n'
+                    "    labels:\n"
+                    "      wud.tag.include: '^\\d+\\.\\d+$$'\n"
+                    '      wud.watch: "false"  # obraz lokalny\n'
+                    "    user: \"1000:1000\"  # vmail; ten sam uid\n"
+                    "    volumes:\n"
+                    "      - ./dane:/dane\n"
+                    "      - /mnt/crucial/media:/media:ro  # tylko odczyt\n")
+        self.assertEqual(compose_reasons(COMPOSE + ok), [])
+
+    def test_b_refuses_named_volume_bound_to_host(self):
+        vol = "volumes:\n  v:\n    driver_opts:\n      type: none\n      o: bind\n      device: /\n"
+        r = compose_reasons(COMPOSE + vol)
+        self.assertEqual(len([x for x in r if "more host access" in x]), 2, r)  # driver_opts, device
+        self.assertEqual(compose_reasons(COMPOSE + "volumes:\n  cache:\n"), [])
+        # a host file handed in as a compose secret or config, another container's volumes
+        for added in ("secrets:\n  s:\n    file: /etc/shadow\n", "configs:\n  c:\n    file: ~/.ssh/id_ed25519\n",
+                      "  web:\n    image: nginx:1.29.8\n    volumes_from:\n      - app\n"):
+            r = compose_reasons(COMPOSE + added)
+            self.assertTrue(any("more host access" in x for x in r), (added, r))
+        self.assertEqual(compose_reasons(COMPOSE + "configs:\n  c:\n    file: ./nginx.conf\n"), [])
+
     def test_b_counts_lines_not_sets(self):
         # the same line copied to another service is new
         second = "  other:\n    image: ghcr.io/x/o:1.0\n    network_mode: service:ts\n"
@@ -351,6 +411,10 @@ class UnitTest(unittest.TestCase):
                      base + "RUN --mount=type=cache,target=/root/.cache pip install x\n",
                      base + "RUN echo from=alpine\nENV A=from=x\n".replace("RUN echo from=alpine\n", "")):
             self.assertEqual(docker(head), [], head)
+        # a stage name counts only when the stage is defined before the reference
+        r = docker(base + "COPY --from=later /x /x\nFROM alpine:3.22 AS later\n")
+        self.assertTrue(r and r[0].endswith(": later"), r)
+        self.assertEqual(docker(base + "FROM alpine:3.22 AS later\nCOPY --from=later /x /x\n"), [])
         # Containerfile is read the same way
         n = "deploy/poczta/Containerfile"
         self.assertTrue(am.file_reasons([mod(n, "added")], fetch_from({}, {n: "FROM alpine\n"})))
