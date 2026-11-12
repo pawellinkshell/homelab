@@ -459,6 +459,7 @@ class Main(MainBase):
         self.assertEqual((s["mode"], s["count_today"], s["limit"]), ("shadow", 1, 20))
         self.assertEqual([r["decision"] for r in s["recent"]], ["shadow", "denied"])
         self.assertEqual(os.stat(po.SUMMARY_FILE).st_mode & 0o777, 0o644)
+        self.assertEqual(os.stat(os.path.dirname(po.SUMMARY_FILE)).st_mode & 0o777, 0o755)
         self.assertNotIn("commands", s["recent"][0])
 
     def test_recent(self):

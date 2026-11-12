@@ -31,7 +31,7 @@ STATE_FILE = os.environ.get("CLAUDE_GATE_STATE", "/var/lib/claude-gate/state.jso
 PASSWD_FILE = os.environ.get("CLAUDE_GATE_PASSWD", "/etc/claude-gate/passwd")
 BIND = os.environ.get("CLAUDE_GATE_BIND", "192.168.51.10")
 PORT = int(os.environ.get("CLAUDE_GATE_PORT", "8765"))
-PVE_OP_SUMMARY = os.environ.get("PVE_OP_SUMMARY", "/var/lib/pve-op/summary.json")
+PVE_OP_SUMMARY = os.environ.get("PVE_OP_SUMMARY", "/var/lib/pve-op-status/summary.json")
 
 HOSTS = {
     "pve": {"label": "Lenovo PVE (root)", "check_from": {"127.0.0.1", "192.168.51.10"}},
