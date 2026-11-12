@@ -6,6 +6,7 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 |---|---|
 | Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
 | Import (Data Importer) | [https://finanse.tail5ef6d5.ts.net:8443](https://finanse.tail5ef6d5.ts.net:8443), tylko przez Tailscale |
+| Rozliczenia z partnerką (Spliit) | [http://192.168.51.12:8120](http://192.168.51.12:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
 
 Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
 
@@ -248,3 +249,30 @@ Wynik to JSON:
 Kategorie produktów (zamknięta lista): pieczywo · nabiał i jaja · mięso i wędliny · ryby · owoce i warzywa · produkty sypkie i przetwory · mrożonki · dania gotowe · słodycze i przekąski · napoje · kawa i herbata · alkohol · tytoń · chemia domowa · kosmetyki i higiena · leki i zdrowie · dziecko · zwierzęta · dom i wyposażenie · odzież i obuwie · elektronika · paliwo i auto · gastronomia · usługi · kaucja i opakowania · rabaty i kupony · inne. Rabat do konkretnego produktu jest w polu `rabat` tej pozycji; kupon na cały paragon to osobna pozycja z ujemną wartością.
 
 Próba 2026-11-12: testowy obraz paragonu (wygenerowany, nie zdjęcie; 5 pozycji, towar na wagę, rabat; kwota i data wzięte z prawdziwego zakupu) odczytany bez błędu, suma pozycji równa sumie paragonu, wskazany właściwy wydatek w Firefly III. Dokument z Paperlessa, który nie był paragonem, został odrzucony. Skuteczność na prawdziwych zdjęciach sprawdzimy na Twoich paragonach.
+
+## Rozliczenia z partnerką (Spliit)
+
+Spliit zastępuje Settle Up: zapisujecie w nim wspólne wydatki, a aplikacja liczy, kto komu ile jest winien. Opis techniczny: [`deploy/spliit`](https://github.com/pawellinkshell/homelab/tree/main/deploy/spliit).
+
+**Zasada:** podział kosztów ustala Spliit, a nie Firefly III. Udział partnerki w kosztach mieszkania nie jest nigdzie wpisany jako stała kwota. Wynika z wydatków zapisanych w grupie. Firefly III tylko rozpoznaje jej przelewy po nadawcy ([HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148)).
+
+### Pierwsze uruchomienie
+
+1. Zaloguj węzeł Tailscale i udostępnij go partnerce: [`deploy/spliit/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/spliit/README.md), sekcja „Tailscale (Ty)”.
+2. Otwórz Spliit i wybierz **Utwórz grupę**: nazwa, waluta PLN, dwoje uczestników.
+3. Wyślij partnerce adres grupy w wersji `https://rozliczenia.tail5ef6d5.ts.net/groups/…`. Adres działa jak hasło: kto go zna i ma dostęp do serwera, widzi grupę.
+4. Oboje: przy pierwszym otwarciu odpowiedzcie na pytanie „Kim jesteś?” i dodajcie stronę do ekranu początkowego telefonu.
+
+### Mieszkanie i stałe koszty
+
+Koszty mieszkania wpisz jako zwykły wydatek cykliczny: **Dodaj wydatek**, kwota miesięczna, pole „Opłacone przez”: Ty, podział według ustaleń (po równo, procentowo, udziałami albo kwotowo), pole „Powtarzalność wydatku”: **Co miesiąc**. Spliit dopisuje go co miesiąc, a saldo partnerki rośnie o jej część. Zmiana ustaleń to zmiana tego jednego wydatku.
+
+### Wyrównanie
+
+Zakładka **Salda** pokazuje, kto komu ile jest winien, i proponuje zwroty. Po przelewie kliknij przy zwrocie **Zaznacz jako opłacone**. Przelew od partnerki pojawi się też w Firefly III po imporcie z banku.
+
+### Czego Spliit nie robi
+
+- Nie ma kont ani haseł. Chroni go to, że działa tylko w sieci domowej i w tailnecie, oraz losowy adres grupy.
+- Nie przechowuje zdjęć paragonów (załączniki są wyłączone).
+- Nie łączy się z bankami ani z Firefly III.

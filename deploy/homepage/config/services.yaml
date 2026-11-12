@@ -100,6 +100,11 @@
               label: Banki
             - field: zgody
               label: Zgody banków
+    - Rozliczenia (Spliit):
+        icon: mdi-account-cash
+        href: http://192.168.51.12:8120
+        description: Wspólne wydatki z partnerką · poza domem https://rozliczenia.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8120/api/health
 
 - Dokumenty i hasła:
     - Paperless-ngx:
