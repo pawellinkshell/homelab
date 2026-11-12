@@ -271,7 +271,7 @@ class FourthReview(unittest.TestCase):
         "echo $((1<<EOF))\nsudo reboot\nEOF", "sudo systemctl restart pve-container@101", "sudo systemctl restart ssh.socket", "sudo cat /etc/sha${x}dow", "x=dow; sudo cat /etc/sha$x",
     ]
     OK = ["sudo ip -br a", "sudo ip route get 1.1.1.1", "sudo ip addr show dev vmbr0",
-          "sudo journalctl -u cezar \\\n  -n 20", "sudo systemctl status cezar"]
+          "sudo journalctl -u cezar -n 20", "sudo systemctl status cezar"]
 
     def test_stopped_by_rule(self):
         for c in self.STOP:
@@ -313,6 +313,25 @@ class FourthReview(unittest.TestCase):
         d = g.decide(cmd, risk_fn=safe_jev)
         self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"))
         self.assertFalse(g.readlisted("uptime " + "\\\n" * 10 + "; reboot"))   # short one: judged in full
+
+    def test_line_continuation_is_always_stopped(self):
+        seen = []
+        def spy(cmd, host):
+            seen.append(cmd)
+            return 0.0, 1.0
+        cases = ("uptime # HOM-1 note \\\nhostname evil",                               # comment: bash does not join
+                 "uptime # HOM-1 \\\nsudo pct exec 101 -- touch /tmp/x",
+                 "cat <<'EOF' > /tmp/x\nline \\\nEOF\nreboot\nEOF",                   # quoted delimiter: no joining in the body
+                 "echo 'a \\\nb'; uptime", "sudo journalctl -u cezar \\\n  -n 20", "uptime \\\r\nreboot")
+        for c in cases:
+            d = g.decide(c, risk_fn=spy)
+            self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), c)
+            self.assertIn("line continuation", d["reason"])
+            self.assertFalse(g.readlisted(c), c)
+        self.assertEqual(seen, [])                                                       # Jev is never asked about them
+        raw = "sudo pct exec 104 -- touch /tmp/x  # two  spaces"
+        g.decide(raw, risk_fn=spy)
+        self.assertEqual(seen, [raw])                                                    # Jev gets the text bash gets
 
     def test_heredoc_the_gate_cannot_delimit_is_stopped(self):
         tails = ("reboot", "sudo pct exec 104 -- docker inspect web", "sudo pct exec 104 -- touch /tmp/x")

@@ -669,6 +669,10 @@ def hard_rule(cmd):
     guests = Ctx()
     if len(cmd) > MAX_LEN:  # on the raw text: line continuations must not shrink a long command under the limit
         return f"command longer than {MAX_LEN} characters cannot be judged", guests
+    if re.search(r"\\\r?\n", cmd):
+        # bash joins such lines only outside comments, single quotes and quoted heredoc bodies; the gate
+        # cannot follow all of that, and a wrong guess hides the next line. One line per command instead.
+        return "backslash at the end of a line (line continuation): write the command on one line", guests
     cmd = join_lines(cmd)
     why = secret_path(cmd)
     if why:
@@ -905,7 +909,8 @@ def _read_words(words, depth=0):
 
 
 def readlisted(cmd, depth=0):
-    cmd = join_lines(cmd)
+    if re.search(r"\\\r?\n", cmd):
+        return False  # see hard_rule: a line continuation is never judged
     return _readlisted(cmd, depth)
 
 
@@ -958,8 +963,7 @@ def decide(cmd, host="pve", use_jev=True, risk_fn=None):
         return out
     if len(cmd) > MAX_LEN:  # checked before the lines are joined, see hard_rule
         return {**out, "layer": "rule", "reason": f"command longer than {MAX_LEN} characters cannot be judged"}
-    cmd = join_lines(cmd)  # rules, read list and Jev all see the text as bash will read it
-    why, guests = hard_rule(cmd)
+    why, guests = hard_rule(cmd)   # on the raw text: it stops every backslash-newline, so nothing is joined below
     if why:
         return {**out, "layer": "rule", "reason": why}
     if readlisted(cmd):
