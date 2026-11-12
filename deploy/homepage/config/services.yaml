@@ -86,9 +86,25 @@
           key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
     - Import do Firefly III:
         icon: mdi-bank-transfer-in
-        href: http://192.168.51.12:8101
-        description: Data Importer · wyciągi CSV i banki przez Enable Banking
-        siteMonitor: http://192.168.51.12:8101/health
+        href: https://finanse.tail5ef6d5.ts.net:8443
+        description: Data Importer · tylko przez Tailscale · banki pobierają się same codziennie o 05:30 (Enable Banking), wyciągi CSV ręcznie
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/finanse
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Pobieranie
+            - field: banki
+              label: Banki
+            - field: zgody
+              label: Zgody banków
+    - Rozliczenia (Spliit):
+        icon: mdi-account-cash
+        href: http://192.168.51.12:8120
+        description: Wspólne wydatki z partnerką · poza domem https://rozliczenia.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8120/api/health
 
 - Dokumenty i hasła:
     - Paperless-ngx:
@@ -683,6 +699,10 @@
         icon: tailscale.png
         href: https://tailscale.com/download
         description: Klient do wejścia do labu spoza domu (iPhone, laptop)
+    - Enable Banking — panel:
+        icon: mdi-bank
+        href: https://enablebanking.com/cp/applications
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku „Import do Firefly III”
     - OpenRouter — klucze:
         icon: si-openrouter
         href: https://openrouter.ai/settings/keys

@@ -32,9 +32,11 @@ services:
     restart: unless-stopped
 
   # Odsiew (HOM-135): etykiety dla nowej poczty (listy właściciela + Jev) i raport dzienny.
-  # Maildir tylko do odczytu; etykiety w ./stan/odsiew.db. Sekrety: ./sekrety/openrouter-jev
-  # (klucz Jev) i ./sekrety/ha.webhook (adres webhooka Home Assistanta) — bez nich usługa czeka.
-  # jev.py: kopia scripts/jev/jev.py z repo (krok wdrożenia w docs/poczta.md).
+  # Maildir tylko do odczytu; etykiety w ./stan/odsiew.db. Sekrety: ./sekrety/odsiew/openrouter-jev
+  # (klucz Jev) i ./sekrety/odsiew/ha.webhook (adres webhooka Home Assistanta) — bez nich usługa
+  # czeka. Montowany jest tylko ten podkatalog: odsiew czyta obcą pocztę i łączy się z OpenRouter,
+  # więc nie widzi haseł ani tokenów skrzynek (HOM-141).
+  # jev.py: kopia scripts/jev/jev.py z repo, instalowana z manifestu razem z odsiew.py.
   odsiew:
     image: homelab/poczta:local  # ten sam obraz co `poczta`; buduje go usługa wyżej
     pull_policy: never
@@ -53,7 +55,7 @@ services:
     volumes:
       - ./odsiew.py:/app/odsiew.py:ro
       - ./jev.py:/app/jev.py:ro
-      - ./sekrety:/sekrety:ro
+      - ./sekrety/odsiew:/sekrety:ro
       - ./stan:/stan
       - /mnt/crucial/poczta:/poczta:ro
       - /etc/localtime:/etc/localtime:ro

@@ -5,23 +5,67 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 | Co | Adres |
 |---|---|
 | Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
-| Import (Data Importer) | [http://192.168.51.12:8101](http://192.168.51.12:8101) |
+| Import (Data Importer) | [https://finanse.tail5ef6d5.ts.net:8443](https://finanse.tail5ef6d5.ts.net:8443), tylko przez Tailscale |
+| Rozliczenia z partnerką (Spliit) | [http://192.168.51.12:8120](http://192.168.51.12:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
 
 Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
 
 ## Skąd biorą się dane
 
-| Źródło | Sposób | Stan |
-|---|---|---|
-| ING, Alior, Erste | automatycznie przez Enable Banking | do podłączenia ([HOM-125](https://linear.app/pawel-linkshell-homelab/issue/HOM-125)) |
-| VeloBank, Revolut | Enable Banking, jeśli bank jest na liście; inaczej wyciąg CSV | do potwierdzenia (HOM-125) |
-| Raty 0% (Ikano, Santander Consumer, BNP Paribas) | zobowiązanie wpisane raz: kwota, rata, harmonogram | do wpisania |
-| Curve | nie importujemy: obciążenia widać na podpiętych kartach | — |
+| Źródło | Na bieżąco | Historia | Stan (2026-11-12) |
+|---|---|---|---|
+| ING | Enable Banking, codziennie | wyciąg CSV | podłączone; historia wczytana |
+| Revolut (PLN, waluty, kieszeń) | Enable Banking, codziennie, od 11.11.2026 | wyciągi CSV, po jednym na walutę | podłączone; historia od 2018 wczytana |
+| PayPal | Enable Banking, codziennie | raport aktywności CSV | podłączone; płatność w walucie przeliczana po kursie NBP (tag `kurs-szacowany`) |
+| VeloBank (dawniej Citi), karta kredytowa | Enable Banking, codziennie | wyciąg PDF, wpisy ręczne | podłączone; bank oddaje tylko spłaty, bez zakupów kartą |
+| Alior (PLN, EUR) | wyciąg CSV | wyciąg CSV | historia od 2017 wczytana; Enable Banking do podłączenia |
+| PKO BP, konto | wyciąg CSV | wyciąg CSV | historia od 2022 wczytana; Enable Banking do podłączenia |
+| PKO BP, karta kredytowa | wyciąg PDF z poczty, co miesiąc | wyciągi PDF z archiwum poczty | 52 wyciągi wczytane |
+| Erste (dawniej Santander), konto główne | wyciąg CSV | wyciąg CSV | historia od 2021 wczytana; Enable Banking na końcu, decyzją właściciela |
+| Kredyt hipoteczny i raty 0% (Ikano, Alior, Santander Consumer, BNP Paribas) | zobowiązania w Firefly III; raty widać na kontach | — | opis: [Finanse: kredyty i raty](finanse-zobowiazania.md) |
+| Curve | nie importujemy | — | konto zamknięte, bez eksportu; obciążenia widać na kartach PKO |
+
+Historię wczytały skrypty ([HOM-151](https://linear.app/pawel-linkshell-homelab/issue/HOM-151)). Wyciąg CSV pobieraj raz w miesiącu, dopóki bank nie jest podłączony przez Enable Banking. Podłączone banki pobierają się same, opis niżej, w sekcji „Codzienne pobieranie z banków”.
+
+## Codzienne pobieranie z banków
+
+Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30 ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)). Nic nie klikasz.
+
+- Każde pobranie obejmuje ostatnie 7 dni. Transakcje, które już są w Firefly III, importer pomija po identyfikatorze z banku, więc nic się nie dubluje, a dzień przerwy nie tworzy luki.
+- Każdy bank ma swój pierwszy dzień pobierania. Wcześniejsza historia pochodzi z wyciągów: Revolut, PayPal i VeloBank od 11.11.2026, ING od 12.11.2026.
+- Płatność PayPal w obcej walucie bank oddaje tylko w tej walucie. Po pobraniu wpis dostaje kwotę w PLN po średnim kursie NBP z dnia płatności, kwotę w walucie obcej i tag `kurs-szacowany`. Dokładną kwotę z przewalutowania PayPal wpisuje dopiero import raportu aktywności CSV.
+- Transakcje oczekujące (jeszcze nie zaksięgowane w banku) nie są pobierane.
+- Bank pozwala pobrać dane bez Twojego udziału tylko kilka razy na dobę (zwykle 4). Dlatego pobieranie jest raz dziennie, a nie co godzinę.
+
+### Gdzie widać stan
+
+Kafelek **Import do Firefly III** na Homepage (grupa z Firefly III):
+
+| Pole | Co oznacza |
+|---|---|
+| Pobieranie | ✅ pobrane, z godziną · ❌ bank z błędem albo usługa nie działa od ponad doby |
+| Banki | każdy bank: liczba nowych transakcji albo treść błędu |
+| Zgody banków | data, kiedy wygasa najbliższa zgoda |
+
+Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
+
+### Odnowienie zgody albo nowy bank (Ty)
+
+1. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443). Bank odsyła przeglądarkę na adres HTTPS, dlatego nie da się tego zrobić spoza Tailscale.
+2. Wybierz **Enable Banking**, bank, zaloguj się w banku i potwierdź dostęp.
+3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
+4. Daj znać agentowi. Agent zapisuje nową zgodę dla dziennego pobierania poleceniem `--adopt` ([`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”).
+
+Czekają na podłączenie: Alior i PKO BP. Erste na końcu, gdy uznasz, że ufasz układowi.
+
+### Dostęp do importera
+
+Data Importer nie ma własnego logowania i działa z Twoim tokenem Firefly III. Dlatego nie ma portu w sieci domowej: otwiera się tylko przez Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), czyli z urządzeń zalogowanych do Twojej sieci Tailscale. Firefly III dalej działa w domu pod `http://192.168.51.12:8100`.
 
 ## Import wyciągu CSV
 
 1. W banku pobierz historię rachunku jako CSV.
-2. Otwórz [Import](http://192.168.51.12:8101), wybierz **Importuj plik**, wskaż plik.
+2. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443), wybierz **Importuj plik**, wskaż plik.
 3. Przy pierwszym pliku z danego banku przypisz kolumny (data, kwota, opis, kontrahent) i konto. Zapisz konfigurację: następny plik z tego banku importuje się bez pytań.
 4. Importer pomija transakcje, które już są w Firefly III, więc okresy wyciągów mogą się nakładać.
 
@@ -52,3 +96,183 @@ Zasady:
 - Konto w Firefly III musi istnieć przed importem (importer i skrypty dopasowują je po numerze IBAN).
 
 Testy: `python3 scripts/finanse/test_finanse.py` (dane testowe są zmyślone).
+
+## Kategorie i tagi
+
+Każdy wydatek dostaje kategorię z reguł Firefly III (grupa reguł „Kategorie i tagi”). Reguły działają przy imporcie, więc nowe transakcje są skategoryzowane od razu. Wszystko dzieje się lokalnie, bez AI.
+
+Źródłem reguł jest tabela w [`scripts/finanse/kategorie.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/kategorie.py): kategoria i lista wzorców odbiorcy albo opisu.
+
+| Kategoria | Przykłady |
+|---|---|
+| Kredyty i raty | raty Ikano, Alior, odsetki kredytu |
+| Mieszkanie i media | wspólnota, czynsz, prąd, internet, telefon |
+| Podatki i urzędy | urząd skarbowy, gmina, Poczta Polska |
+| Ubezpieczenia | polisy, porównywarki |
+| Jedzenie: zakupy | Biedronka, Żabka, Lidl, piekarnie |
+| Jedzenie: restauracje i dostawy | Glovo, restauracje, kawiarnie |
+| Transport | Bolt, Uber, paliwo, bilety, parkingi |
+| Dom i wyposażenie | IKEA, Castorama, Media Markt |
+| Zdrowie i uroda | apteki, lekarze, Rossmann |
+| Subskrypcje i usługi cyfrowe | Apple, Google, Spotify, Claude |
+| Edukacja i rozwój | kursy, Empik |
+| Rozrywka i wyjazdy | hotele, Booking.com, bilety |
+| Zakupy internetowe | Allegro, Amazon, bramki płatności |
+| Gotówka | bankomaty |
+| Opłaty bankowe | prowizje, opłaty za kartę |
+| Przelewy do bliskich, Darowizny, Finanse | tylko ręcznie, bez reguł |
+| Rozliczenia z partnerką | przelewy od partnerki i do niej; nadaje reguła z pliku lokalnego (niżej) |
+
+Tagi: `mieszkanie Wrocław` i `nieruchomość Kożuchów` nadają reguły (opłaty za dane mieszkanie); `wspólne z partnerką` nadajesz ręcznie (sekcja „Wspólne wydatki i rozliczenia z partnerką”).
+
+Jak zmienić reguły:
+
+1. Popraw tabelę w `kategorie.py` (PR).
+2. `python3 scripts/finanse/kategorie.py` liczy, jaka część wydatków z ostatnich 12 miesięcy (wg kwoty) ma kategorię, wypisuje największych odbiorców bez kategorii i wzorce, które pasują do dwóch kategorii. Nic nie zapisuje.
+3. `--apply` tworzy brakujące kategorie i tagi, zastępuje reguły w grupie i uruchamia je po kolei na całej historii (kilkanaście minut). Przy kilku pasujących regułach wygrywa ta wyżej w tabeli.
+
+Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
+
+Stan 12.11.2026: 94% wartości wydatków z ostatnich 12 miesięcy ma kategorię (cel: 90%). Bez kategorii zostają głównie przelewy do osób.
+
+### Reguły z pliku lokalnego
+
+Wzorce z nazwiskami osób i nazwą pracodawcy nie trafiają do repo. Są w pliku `~/.config/homelab/finanse.json` w CT 103 (prawa 600; inna ścieżka: zmienna `FINANSE_LOCAL`). `kategorie.py` robi z nich osobną grupę reguł „Reguły z pliku lokalnego”:
+
+```json
+{
+  "partnerka": ["Imię Nazwisko", "nr:PL00 0000 ...", "d:tekst z tytułu"],
+  "przychody": {"Wynagrodzenie": ["NAZWA PRACODAWCY"]}
+}
+```
+
+| Klucz | Co robi reguła |
+|---|---|
+| `partnerka` | Przelew od tej osoby albo do niej dostaje kategorię „Rozliczenia z partnerką”. Wzorzec to fragment nazwy drugiej strony; `nr:` to fragment numeru rachunku, `d:` fragment opisu. |
+| `przychody` | Wpłata od płatnika, którego nazwa zawiera wzorzec, dostaje podaną kategorię. Bank zapisuje tego samego płatnika pod kilkoma nazwami (z adresem i datą); kategoria łączy je w jedną pozycję przychodu. |
+
+- W regułach nie ma kwot. Reguła poznaje przelew po nadawcy lub odbiorcy, niezależnie od sumy.
+- Litery spoza ASCII są porównywane z rozróżnieniem wielkości: dla nazwiska z „ł” wpisz obie pisownie albo sam początek bez polskich liter.
+- `python3 scripts/finanse/kategorie.py --apply --local-only` zastępuje tylko tę grupę i uruchamia ją na historii (około minuty na regułę). Zwykłe `--apply` robi to razem z resztą; reguły lokalne wygrywają z tabelą.
+- Bez pliku skrypt zostawia tę grupę w Firefly III bez zmian.
+
+Stan 12.11.2026: plik istnieje, obie reguły działają (39 rozliczeń z partnerką od 03.2024, 43 wpłaty wynagrodzenia).
+
+## Wspólne wydatki i rozliczenia z partnerką
+
+Firefly III nie liczy, kto komu ile jest winien. To robi aplikacja rozliczeń (Spliit, [HOM-155](https://linear.app/pawel-linkshell-homelab/issue/HOM-155)); tu nie ma żadnej stałej kwoty. Firefly III wie dwie rzeczy:
+
+| Co | Jak jest oznaczone | Kto oznacza |
+|---|---|---|
+| Wydatek wspólny (zapłacony przez Ciebie, dotyczy was obojga) | tag `wspólne z partnerką` | Ty, ręcznie |
+| Przelew od partnerki albo do niej | kategoria „Rozliczenia z partnerką” | reguła z pliku lokalnego; dla gotówki ręcznie |
+
+Jak nadać tag:
+
+- Jedna transakcja: otwórz ją w Firefly III → „Edytuj” → pole „Tagi” → `wspólne z partnerką`.
+- Wiele naraz: na liście transakcji zaznacz wiersze → „Edytuj zaznaczone” (edycja zbiorcza) → dodaj tag.
+- Jeśli jakiś odbiorca jest zawsze wspólny (np. czynsz), można dodać dla niego regułę: wiersz w tabeli `TAGS` w `kategorie.py` (PR).
+
+Miesięczny raport (następna sekcja) pokazuje przelewy od partnerki i do niej osobno od przychodów i wydatków oraz sumę wydatków z tagiem według kategorii.
+
+## Miesięczny widok przepływów
+
+Skrypt [`scripts/finanse/przeplywy.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/przeplywy.py) pokazuje dla jednego miesiąca, skąd przyszły pieniądze i na co poszły. Czyta dane z Firefly III (tylko odczyt), niczego nie zapisuje i nie łączy się z internetem.
+
+Uruchomienie (w CT 103, z katalogu repo; token to osobisty token dostępu z Firefly III → Opcje → Profil → OAuth):
+
+```bash
+read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
+python3 scripts/finanse/przeplywy.py 2026-10 --html ~/przeplywy-2026-10.html
+```
+
+Bez podanego miesiąca skrypt bierze poprzedni. Raport tekstowy (Markdown) trafia na ekran. Opcja `--html` zapisuje dodatkowo jedną stronę HTML z wykresem Sankeya i tabelami; otwórz ją w przeglądarce. Raport zawiera prawdziwe kwoty i nazwy, więc zapisuj go poza repo; plik HTML powstaje z prawami 600 (czyta go tylko właściciel). Przy braku tokenu albo złym miesiącu skrypt wypisuje krótki komunikat.
+
+Jak czytać wykres (od lewej):
+
+| Kolumna | Co pokazuje |
+|---|---|
+| Skąd | przychody (największe osobno, reszta jako „Pozostałe przychody”), przelewy od partnerki, pieniądze wyjęte z oszczędności i z kont walutowych, „Z salda kont” |
+| Wpłynęło na konto | konto, na które pieniądze przyszły |
+| Zapłacono z konta | konto, z którego wyszły; wstęgi między kolumnami kont to przelewy własne |
+| Na co | kategorie wydatków, raty i kredyty, odłożone oszczędności, „Zostaje na kontach” |
+
+Zasady liczenia:
+
+- Przelew między własnymi kontami nie jest przychodem ani wydatkiem. Przelewy w obie strony i w kółko są policzone netto.
+- „Raty i kredyty” to spłaty [zobowiązań](finanse-zobowiazania.md) (kapitał) oraz kategoria „Kredyty i raty” (odsetki, opłaty). Nie wchodzą do zwykłych wydatków.
+- „Odłożone na oszczędności” to przelewy na konta oszczędnościowe (rola „konto oszczędnościowe” w Firefly III), netto.
+- „Zostaje na kontach” i „Z salda kont” wyrównują każde konto: konto, które dostało więcej, niż wydało, zostawia resztę; konto, które wydało więcej, bierze z salda. Dla karty kredytowej „Z salda kont” oznacza wzrost zadłużenia.
+- „Od partnerki” i „Do partnerki” to transakcje z kategorią „Rozliczenia z partnerką”. Nie są przychodem ani wydatkiem i mają własny kolor na wykresie. Raport nie pokazuje nazwiska.
+- „Wspólne wydatki według kategorii” to wydatki z tagiem `wspólne z partnerką`. Są też policzone w zwykłych wydatkach; tabela pokazuje tylko, ile z nich było wspólnych. Podział kosztów liczy Spliit.
+- Obie strony raportu mają tę samą sumę. Zmiana salda kont = przychody + rozliczenia z partnerką netto − wydatki − raty − oszczędności netto − waluty netto.
+- Przelew z oszczędności prosto na konto walutowe (i odwrotnie) jest pokazany jako „Wyjęte z oszczędności” → „Na konta walutowe”.
+- Przelew z konta walutowego lub na nie, który nie ma kwoty w PLN, jest pomijany; raport podaje liczbę takich przelewów.
+- Liczone są kwoty w PLN. Wydatki i przychody kont w innych walutach są wypisane osobno, bez przeliczania.
+- Zwrot od sklepu jest przychodem, nie pomniejsza wydatków w kategorii.
+- Salda otwarcia i uzgodnienia sald są pomijane.
+
+## Paragony: pozycje i kategorie produktów
+
+Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158), część [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149)): skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje, ani w Paperlessie, ani w Firefly III. Automat dla nowych zdjęć, zapis powiązania i widok miesięczny to kolejne etapy.
+
+Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie.
+
+Co robi skrypt:
+
+1. Pobiera oryginał dokumentu z Paperlessa (albo bierze plik z dysku): PDF lub zdjęcie.
+2. Daje go do odczytu modelowi Claude. Zdjęcie paragonu wychodzi więc poza dom, do Anthropic (Twoja decyzja z 2026-11-11). Czytnikiem jest program `claude` z CT 103, na subskrypcji, bez klucza API. Dostaje kopię pliku w pustym katalogu i tylko narzędzie do czytania plików, więc tekst na paragonie nie może niczego zmienić.
+3. Zwraca sklep, datę, sumę i pozycje: nazwa, ilość, cena jednostkowa, wartość, rabat i kategoria produktu.
+4. Sprawdza, czy pozycje po rabatach dają sumę z paragonu.
+5. Szuka w Firefly III wydatku o tej samej kwocie, od dnia przed zakupem do 5 dni po nim (karta rozlicza się z opóźnieniem). Gdy pasuje kilka, wybiera ten z nazwą sklepu w opisie. Gdy nazwa nie rozstrzyga, zgłasza niejednoznaczność i podaje kandydatów.
+
+Uruchomienie (w CT 103, z katalogu repo):
+
+```bash
+read -rs PAPERLESS_TOKEN && export PAPERLESS_TOKEN
+read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
+python3 scripts/finanse/paragony.py --dokument 123 > ~/paragon-123.json
+python3 scripts/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
+```
+
+`--dokument` to numer dokumentu z adresu w Paperlessie. `PAPERLESS_TOKEN` to token użytkownika Paperlessa z prawem odczytu dokumentu; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
+
+Wynik to JSON:
+
+| Pole | Znaczenie |
+|---|---|
+| `paragon` | sklep, data, godzina, suma, waluta, sposób płatności, `pozycje`, `uwagi` czytnika |
+| `suma_pozycji` | suma wartości pozycji po rabatach |
+| `do_sprawdzenia`, `powody` | `true`, gdy suma pozycji różni się od sumy paragonu, brakuje daty, sumy, sklepu albo pozycji, dokument nie jest paragonem albo nie ma jednej pasującej transakcji |
+| `transakcja`, `dopasowanie`, `kandydaci` | wybrany wydatek z Firefly III (numer, data, konto, kategoria), uzasadnienie i wszystkie wydatki o tej kwocie |
+
+Kategorie produktów (zamknięta lista): pieczywo · nabiał i jaja · mięso i wędliny · ryby · owoce i warzywa · produkty sypkie i przetwory · mrożonki · dania gotowe · słodycze i przekąski · napoje · kawa i herbata · alkohol · tytoń · chemia domowa · kosmetyki i higiena · leki i zdrowie · dziecko · zwierzęta · dom i wyposażenie · odzież i obuwie · elektronika · paliwo i auto · gastronomia · usługi · kaucja i opakowania · rabaty i kupony · inne. Rabat do konkretnego produktu jest w polu `rabat` tej pozycji; kupon na cały paragon to osobna pozycja z ujemną wartością.
+
+Próba 2026-11-12: testowy obraz paragonu (wygenerowany, nie zdjęcie; 5 pozycji, towar na wagę, rabat; kwota i data wzięte z prawdziwego zakupu) odczytany bez błędu, suma pozycji równa sumie paragonu, wskazany właściwy wydatek w Firefly III. Dokument z Paperlessa, który nie był paragonem, został odrzucony. Skuteczność na prawdziwych zdjęciach sprawdzimy na Twoich paragonach.
+
+## Rozliczenia z partnerką (Spliit)
+
+Spliit zastępuje Settle Up: zapisujecie w nim wspólne wydatki, a aplikacja liczy, kto komu ile jest winien. Opis techniczny: [`deploy/spliit`](https://github.com/pawellinkshell/homelab/tree/main/deploy/spliit).
+
+**Zasada:** podział kosztów ustala Spliit, a nie Firefly III. Udział partnerki w kosztach mieszkania nie jest nigdzie wpisany jako stała kwota. Wynika z wydatków zapisanych w grupie. Firefly III tylko rozpoznaje jej przelewy po nadawcy ([HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148)).
+
+### Pierwsze uruchomienie
+
+1. Zaloguj węzeł Tailscale i udostępnij go partnerce: [`deploy/spliit/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/spliit/README.md), sekcja „Tailscale (Ty)”.
+2. Otwórz Spliit i wybierz **Utwórz grupę**: nazwa, waluta PLN, dwoje uczestników.
+3. Wyślij partnerce adres grupy w wersji `https://rozliczenia.tail5ef6d5.ts.net/groups/…`. Adres działa jak hasło: kto go zna i ma dostęp do serwera, widzi grupę.
+4. Oboje: przy pierwszym otwarciu odpowiedzcie na pytanie „Kim jesteś?” i dodajcie stronę do ekranu początkowego telefonu.
+
+### Mieszkanie i stałe koszty
+
+Koszty mieszkania wpisz jako zwykły wydatek cykliczny: **Dodaj wydatek**, kwota miesięczna, pole „Opłacone przez”: Ty, podział według ustaleń (po równo, procentowo, udziałami albo kwotowo), pole „Powtarzalność wydatku”: **Co miesiąc**. Spliit dopisuje go co miesiąc, a saldo partnerki rośnie o jej część. Zmiana ustaleń to zmiana tego jednego wydatku.
+
+### Wyrównanie
+
+Zakładka **Salda** pokazuje, kto komu ile jest winien, i proponuje zwroty. Po przelewie kliknij przy zwrocie **Zaznacz jako opłacone**. Przelew od partnerki pojawi się też w Firefly III po imporcie z banku.
+
+### Czego Spliit nie robi
+
+- Nie ma kont ani haseł. Chroni go to, że działa tylko w sieci domowej i w tailnecie, oraz losowy adres grupy.
+- Nie przechowuje zdjęć paragonów (załączniki są wyłączone).
+- Nie łączy się z bankami ani z Firefly III.

@@ -285,8 +285,23 @@ class Pass(Base):
         self.db = self.o.baza()
         self.mail(temat="A")
         self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("wazne", automat=0.9))
-        self.assertEqual(self.db.execute("SELECT etykieta, automat FROM maile").fetchone()[:],
-                         ("alert", 0.9))
+        self.assertEqual(self.db.execute("SELECT etykieta, automat, reklama FROM maile").fetchone()[:],
+                         ("alert", 0.9, 0.05))
+
+    def test_auth_words_inside_another_error_still_count_as_an_attempt(self):
+        self.mail(temat="A")
+        boom = mock.Mock(side_effect=self.o.jev.JevError("HTTP 500: upstream HTTP 401, network: x"))
+        self.o.przebieg(self.db, NOW, boom)
+        self.assertEqual(self.db.execute("SELECT proby FROM maile").fetchone()[0], 1)
+
+    def test_relabel_cli_checks_the_hours(self):
+        self.mail(temat="A")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("wazne"))
+        with mock.patch("sys.stderr", io.StringIO()) as err, mock.patch("sys.stdout", io.StringIO()) as out:
+            kody = [self.o.main(["ponow", h]) for h in ("0", "337", "nan", "x", "-1", "0.5")]
+        self.assertEqual(kody, [2, 2, 2, 2, 2, 0])
+        self.assertIn("większa od 0, najwyżej 336", err.getvalue())
+        self.assertIn("do ponownej oceny: ", out.getvalue())
 
     def test_relabel_command_queues_recent_jev_mail(self):
         self.mail(temat="Alert", od="Google <no-reply@accounts.google.com>")
@@ -330,9 +345,9 @@ class Report(Base):
     def test_report_text(self):
         self.fill()
         r = self.o.raport(self.db, NOW + 1)
-        self.assertEqual(r["title"], "Poczta: 1 do zrobienia, 1 ważne, 1 podejrzane (tryb próbny)")
-        self.assertIn("Do zrobienia (1):\n• Nadawca Faktura: Faktura", r["message"])
-        self.assertIn("Podejrzane (1):\n• Nadawca Dopłać: Dopłać", r["message"])
+        self.assertEqual(r["title"], "Poczta: 1 do zrobienia, 1 ważna, 1 podejrzana (tryb próbny)")
+        self.assertIn("🔴 Do zrobienia (1)\n• Nadawca Faktura — Faktura\n\n", r["message"])
+        self.assertIn("\n\n⚠️ Podejrzane (1)\n• Nadawca Dopłać — Dopłać\n\n", r["message"])
         self.assertTrue(r["message"].endswith("Informacje: 1 · szum: 1"))
         self.assertNotIn("Promo", r["message"])
 
@@ -353,8 +368,8 @@ class Report(Base):
         self.o.przebieg(self.db, NOW, decide)
         r = self.o.raport(self.db, NOW + 1)
         self.assertEqual(r["title"], "Poczta: 3 do zrobienia (tryb próbny)")
-        self.assertEqual(r["message"], "Do zrobienia (3):\n• Tauron: Wezwanie do zapłaty ×3\n"
-                                       "Niepewne (1): Ktoś\nAlerty kont (5): Google ×4, OpenRouter")
+        self.assertEqual(r["message"], "🔴 Do zrobienia (3)\n• Tauron — Wezwanie do zapłaty ×3\n\n"
+                                       "❔ Niepewne (1)\nKtoś\n\n🔔 Alerty kont (5)\nGoogle ×4, OpenRouter")
 
     def test_long_report_is_cut_at_a_line_boundary(self):
         for i in range(30):
@@ -366,7 +381,29 @@ class Report(Base):
             r = self.o.raport(self.db, NOW + 1)
         self.assertLessEqual(len(r["message"]), 900)
         self.assertTrue(r["message"].endswith("… (skrócono)"))
-        self.assertTrue(all(l.startswith(("•", "Do zrobienia", "Ważne", "…")) for l in r["message"].splitlines()))
+        self.assertTrue(all(l.startswith(("•", "🔴 Do zrobienia", "🟠 Ważne", "…")) or not l for l in r["message"].splitlines()))
+
+    def test_cut_report_keeps_the_counts_and_no_orphan_header(self):
+        for i in range(12):
+            self.mail(temat=f"Sprawa {i} " + "x" * 60, od=f"N{i} <a{i}@b.pl>")
+        self.mail(temat="Ważna", od="Osoba <c@d.pl>")
+        self.mail(temat="News", od="n@e.pl")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp(
+            "szum" if s["subject"] == "News" else "wazne", 0.9 if s["subject"].startswith("Sprawa") else 0.1))
+        pelny = self.o.raport(self.db, NOW + 1)["message"].splitlines()
+        self.assertEqual(pelny[-5:], ["", "🟠 Ważne (1)", "• Osoba — Ważna", "", "Szum: 1"])
+        # the limit leaves room for the header "🟠 Ważne (1)" but not for its only item
+        limit = len("\n".join(pelny[:-3] + ["… (skrócono)", "", "Szum: 1"]))
+        with mock.patch.object(self.o, "MAX_RAPORT", limit):
+            r = self.o.raport(self.db, NOW + 1)["message"].splitlines()
+        self.assertEqual(r[-3:], ["… (skrócono)", "", "Szum: 1"])
+        self.assertTrue(r[-4].startswith("…") or r[-4].startswith("•"), r[-4])
+
+    def test_title_counts_use_polish_plural_forms(self):
+        self.assertEqual([self.o._ile("wazne", n) for n in (1, 2, 5, 12, 22, 25)],
+                         ["1 ważna", "2 ważne", "5 ważnych", "12 ważnych", "22 ważne", "25 ważnych"])
+        self.assertEqual(self.o._ile("podejrzane", 3), "3 podejrzane")
+        self.assertEqual(self.o._ile("do-zrobienia", 5), "5 do zrobienia")
 
     def test_empty_report(self):
         r = self.o.raport(self.db, NOW)
@@ -418,6 +455,43 @@ class StatusAndSample(Base):
         self.assertEqual((s["dzis"], s["raport"]["wyslany"], s["jev_dzis"], s["blad"]),
                          ({"szum": 1}, True, 1, None))
 
+    def test_long_pass_keeps_the_tile_alive(self):
+        """A pass of 3 hours (slow Jev): the status file is refreshed inside the pass, so the
+        hoststats tile never says the service is down (HOM-141)."""
+        spec = importlib.util.spec_from_file_location("hoststats", os.path.join(
+            HERE, "..", "homepage", "hoststats", "hoststats.py"))
+        h = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ, {"HOSTSTATS_DB": os.path.join(self.tmp, "h.db")}):
+            spec.loader.exec_module(h)
+        plik = os.path.join(self.o.STAN, "odsiew.json")
+        self.o.zapisz_stan(self.db, {"jev_dzis": 0}, None, NOW)  # the previous pass
+        for i in range(60):
+            self.mail(temat=f"M{i}", wiek=3600 - i)
+        zegar = [NOW + 600]
+        widok = []
+
+        def wolny_jev(q, s, retries=1):
+            zegar[0] += 90   # two calls per mail: 3 minutes each, 3 hours for the pass
+            widok.append(h.triage_line(self.o.wczytaj_json(plik), zegar[0]))
+            return odp("szum")
+
+        out = self.o.przebieg(self.db, zegar[0], wolny_jev, puls=self.o.puls_stanu(lambda: zegar[0]))
+        self.assertEqual(out["ocenione"], 60)
+        self.assertGreater(zegar[0] - NOW, 3 * 3600)
+        self.assertFalse([w for w in widok if "nie działa" in w], widok[-1])
+        # without the heartbeat the same pass does trip the tile
+        self.assertIn("nie działa", h.triage_line({"ts": NOW, "co_ile": 600}, zegar[0]))
+        self.assertEqual(self.o.wczytaj_json(plik)["jev_dzis"], 0)  # other fields are kept
+
+    def test_heartbeat_starts_a_status_file_on_the_first_pass(self):
+        t = [NOW]
+        puls = self.o.puls_stanu(lambda: t[0])
+        puls()
+        self.assertIsNone(self.o.wczytaj_json(os.path.join(self.o.STAN, "odsiew.json")))
+        t[0] += self.o.PULS_CO
+        puls()
+        self.assertEqual(self.o.wczytaj_json(os.path.join(self.o.STAN, "odsiew.json"))["ts"], t[0])
+
     def test_sample_and_grading(self):
         for i in range(5):
             self.mail(temat=f"M{i}")
@@ -438,6 +512,47 @@ class StatusAndSample(Base):
         row = list(csv.reader(io.StringIO(czytaj(path)), delimiter=";"))[1]
         self.assertEqual((row[3][:2], row[4][:2]), ("'+", "'="))
         self.assertFalse(any(c[:1] in "=+-@" for c in row if c))
+
+
+class Deployment(unittest.TestCase):
+    """Repo-side guarantees for the stack files (HOM-141)."""
+
+    def usluga(self, nazwa):
+        """Lines of one service block in docker-compose.yml (no YAML library in the image)."""
+        with open(os.path.join(HERE, "docker-compose.yml"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        start = lines.index(f"  {nazwa}:")
+        blok = []
+        for line in lines[start + 1:]:
+            if line.startswith("  ") and not line.startswith("   ") and line.strip() and not line.strip().startswith("#"):
+                break
+            blok.append(line.strip())
+        return blok
+
+    def test_triage_cannot_read_mailbox_secrets(self):
+        wolumeny = [l[2:] for l in self.usluga("odsiew") if l.startswith("- ") and ":/" in l]
+        zrodla = {w.split(":")[0]: w for w in wolumeny}
+        self.assertEqual(zrodla.get("./sekrety/odsiew"), "./sekrety/odsiew:/sekrety:ro")
+        # nothing else from the secrets directory, the env file directory or the whole stack
+        self.assertEqual([z for z in zrodla if z.rstrip("/") in (".", "./sekrety", "./webmail")
+                          or (z.startswith("./sekrety") and z != "./sekrety/odsiew")], [])
+        # everything except the state directory is read-only
+        self.assertEqual([w for w in wolumeny if not w.endswith(":ro")], ["./stan:/stan"])
+        # the mbsync service keeps the mailbox secrets; they live outside sekrety/odsiew
+        self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
+        with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:
+            self.assertNotIn("odsiew", f.read())
+
+    def test_jev_copy_matches_the_source(self):
+        with open(os.path.join(HERE, "jev.py"), "rb") as a, \
+                open(os.path.join(HERE, "..", "..", "scripts", "jev", "jev.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp scripts/jev/jev.py deploy/poczta/jev.py")
+
+    def test_default_daily_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(load(tmp).LIMIT_DZIENNY, 1000)
+        with open(os.path.join(HERE, ".env.example"), encoding="utf-8") as f:
+            self.assertIn("ODSIEW_LIMIT_DZIENNY=1000\n", f.read())
 
 
 if __name__ == "__main__":
