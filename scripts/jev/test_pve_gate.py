@@ -314,6 +314,27 @@ class FourthReview(unittest.TestCase):
         self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"))
         self.assertFalse(g.readlisted("uptime " + "\\\n" * 10 + "; reboot"))   # short one: judged in full
 
+    def test_heredoc_the_gate_cannot_delimit_is_stopped(self):
+        tails = ("reboot", "sudo pct exec 104 -- docker inspect web", "sudo pct exec 104 -- touch /tmp/x")
+        for delim in ("E-OF", "E\\OF", 'E"O"F', "EOF.x", "E$x"):
+            for tail in tails:
+                cmd = f"cat <<{delim}\nbody\n{delim}\n{tail}"
+                self.assertIn("heredoc", g.hard_rule(cmd)[0] or "", cmd)
+                self.assertEqual(g.decide(cmd, risk_fn=safe_jev)["decision"], "stop", cmd)
+        for tail in tails:                                             # the end line never comes
+            self.assertIn("heredoc", g.hard_rule(f"cat <<EOF\nbody\nEOF2\n{tail}")[0] or "")
+        why, guests = g.hard_rule("cat <<EOF\nbody\nEOF\nsudo pct exec 104 -- touch /tmp/x")
+        self.assertEqual((why, sorted(guests)), (None, ["104"]))        # a normal heredoc keeps the guest
+        self.assertEqual(g.decide("cat <<EOF\nbody\nEOF\nreboot", risk_fn=safe_jev)["layer"], "rule")
+        self.assertIsNone(g.hard_rule("grep foo <<<bar")[0])            # a here-string is not a heredoc
+
+    def test_notes_from_review_round_8(self):
+        self.assertFalse(g.readlisted("proxmox-backup-manager datastore create show list"))
+        self.assertTrue(g.readlisted("proxmox-backup-manager datastore list"))
+        for c in ("sudo pct exec 101 -- cat /var/lib/docker/containers/abc/config.v2.json", "sudo cat /proc/kcore",
+                  "sudo systemctl --message status soft-reboot"):
+            self.assertEqual(g.decide(c, risk_fn=safe_jev)["decision"], "stop", c)
+
     def test_reads_pass(self):
         for c in self.OK:
             with self.subTest(c=c):

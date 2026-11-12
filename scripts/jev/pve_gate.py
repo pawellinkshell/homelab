@@ -69,7 +69,8 @@ SECRET_PATHS = [
     (r"/etc/g?shadow", "password hashes"),
     (r"/etc/pve/priv|/etc/pve/?(?=$|[\s'\";|)&>*])|/etc/proxmox-backup", "Proxmox keys (/etc/pve)"),
     (r"(^|[\s/'\"*=:])\.env\b(?!\.example)", ".env file"),
-    (r"/proc/\S*environ", "process environment"),
+    (r"/proc/\S*environ|/proc/kcore", "process environment or kernel memory"),
+    (r"/var/lib/docker/containers|config\.v2\.json", "container config (holds the environment, like docker inspect)"),
     (r"\.(git-credentials|netrc|npmrc|pypirc)\b|\.(bash|zsh|python)_history\b", "credential or history file"),
     (r"(?i)\bid_(rsa|ed25519|ecdsa|dsa)\b|\.(pem|key|kdbx|p12|pfx)\b", "key file"),
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
@@ -155,7 +156,8 @@ SYSTEMCTL_CHANGE = {"start", "restart", "reload", "try-restart", "reload-or-rest
 SYSTEMCTL_VERBS = SYSTEMCTL_CHANGE | {
     "stop", "disable", "mask", "unmask", "kill", "isolate", "reboot", "poweroff", "halt", "kexec", "suspend",
     "hibernate", "edit", "set-property", "revert", "link", "preset", "set-default", "rescue", "emergency", "exit",
-    "switch-root", "daemon-reexec", "set-environment", "unset-environment", "import-environment", "clean", "freeze"}
+    "switch-root", "daemon-reexec", "set-environment", "unset-environment", "import-environment", "clean", "freeze",
+    "soft-reboot", "hybrid-sleep", "suspend-then-hibernate"}
 SYSTEMCTL_VALUE_OPTS = {"-t", "--type", "-p", "--property", "-P", "--state", "-H", "--host", "-M", "--machine",
                         "-n", "--lines", "-o", "--output", "--job-mode", "-s", "--signal", "--kill-whom"}
 PROTECTED_UNITS = re.compile(
@@ -331,6 +333,10 @@ def _ip_read(args):
     return pos[0] in IP_OBJECTS and (len(pos) == 1 or pos[1] in ("show", "list", "ls", "get"))
 
 
+PBM_CHANGE = {"create", "remove", "delete", "update", "set", "add", "prune", "garbage-collection", "gc", "verify",
+              "restore", "sync", "pull", "push", "run", "start", "stop", "format", "initialize", "wipe", "smart"}
+
+
 def _pbm_read(args):
     """proxmox-backup-manager read form: words only (plus --output-format), ending in a read verb."""
     a = list(args)
@@ -340,7 +346,10 @@ def _pbm_read(args):
     a = [x for x in a if not x.startswith("--output-format=")]
     if not a or any(x.startswith("-") for x in a):
         return False
-    return a[-1] in ("list", "show", "status", "versions") or a[0] == "versions"
+    if a == ["versions"]:
+        return True
+    # closed form: <object> [<sub-object>] <read verb>; a read verb after a change verb is not a read
+    return len(a) in (2, 3) and a[-1] in ("list", "show", "status") and not any(x in PBM_CHANGE for x in a[:-1])
 
 
 def head_rule(w, piped, guests, strict=True):
@@ -637,6 +646,21 @@ def join_lines(cmd):
     return re.sub(r"\\\r?\n", "", cmd)
 
 
+def _heredoc_rule(cmd):
+    """Stop when the gate cannot be sure where a heredoc ends: bash and gate.split_shell must agree on
+    the delimiter, otherwise the lines after the body hide from the rules and from guest collection."""
+    for m in re.finditer(r"(?<!<)<<(?!<)(-?)[ \t]*", cmd):
+        rest = cmd[m.end():]
+        d = re.match(r"(['\"]?)([A-Za-z_]\w*)\1", rest)
+        after = rest[d.end():d.end() + 1] if d else "x"
+        if not d or (after and not after.isspace() and after not in ";|&)<>"):
+            return "heredoc delimiter is not a plain word (the gate cannot tell where the body ends)"
+        lines = rest[d.end():].split("\n")[1:]
+        if not any((ln.lstrip("\t") if m.group(1) else ln) == d.group(2) for ln in lines):
+            return "heredoc without its end line (the rest of the command would be read as its body)"
+    return None
+
+
 def hard_rule(cmd):
     """Return (reason, guests). reason is None when no hard rule stops the command.
 
@@ -653,6 +677,9 @@ def hard_rule(cmd):
         return "ANSI-C or locale quoting ($'…') hides the text from the rules", guests
     if re.search(r"(\(\(|\$\[|\$\{)[^\n]*<<", cmd):
         return "`<<` inside an arithmetic or parameter expansion (later lines would hide from the rules)", guests
+    why = _heredoc_rule(cmd)
+    if why:
+        return why, guests
     m = re.search(r"\S*/\S*(\w\$\{?\w|\}\w)\S*|\S*(\w\$\{?\w+\}?|\}\w)\S*/\S*", _QUOTED_SINGLE.sub("''", cmd))
     if m:
         return f"path with a variable inside a name ({m.group(0)[:40]})", guests
@@ -838,6 +865,8 @@ def _read_words(words, depth=0):
         return all(a in ("-f", "-s", "-I", "-i", "-d") for a in args)
     if name == "mount":
         return not args
+    if name == "proxmox-backup-manager":
+        return _pbm_read(args)
     if name == "ping":
         return any(a.startswith("-c") for a in args)
     if name == "systemctl":
