@@ -60,6 +60,7 @@ Klasa B odmawia, gdy PR:
     - klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, podwojony apostrof `''`, tekst po zamykającym cudzysłowie, niezamknięty cudzysłów, lista w liście, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, nietypowe białe znaki,
     - `..` w ścieżce, `name:` (nazwa projektu albo zasobu), `include`, `extends`, `dockerfile`, budowanie obrazu z adresu sieciowego;
 - **dodaje `Dockerfile` z heredokiem (`<<`), dyrektywą `# escape=` albo `ONBUILD`**: zmieniają sposób czytania reszty pliku;
+- **ma w pliku compose, `Dockerfile` albo `.env.example` znak sterujący lub BOM** (np. `\f`, `\v`, samotne `\r`): Python dzieli przy nich linie inaczej niż Docker, więc plik jest odrzucany w całości; końce linii CRLF są w porządku;
 - **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132):
     - `privileged`, `cap_add`, `devices`, `device_cgroup_rules`, `gpus`, `group_add`, `pid`, `ipc`, `uts`, `userns_mode`, `cgroup*`, `runtime`, `sysctls`, `volumes_from`,
     - gniazdo Dockera (`docker.sock`), profil `unconfined`, `no-new-privileges:false`,

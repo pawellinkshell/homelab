@@ -487,6 +487,23 @@ class UnitTest(unittest.TestCase):
                      "    read_only: true\n    cap_drop:\n      - ALL"):
             self.assertEqual(compose_reasons(COMPOSE + line + "\n"), [], line)
 
+    def test_b_refuses_files_with_odd_characters(self):
+        # Python splits lines on \f, \v and a lone \r and does not strip a BOM; Docker and
+        # dotenv do not split there, so `FROM\fnginx:latest` would hide an unpinned image
+        name = "deploy/poczta/Dockerfile"
+        base = "FROM python:3.13.18-alpine3.24%s\nRUN true\n" % PIN
+        for head in (base + "FROM\x0cnginx:latest\n", base + "FROM\rnginx:latest\n",
+                     "\ufeffFROM nginx:latest\n", base + "COPY\x0c--from=nginx /x /x\n",
+                     base + "FROM\x0bnginx:latest\n", base + "RUN a\u2028FROM nginx\n"):
+            r = am.file_reasons([mod(name)], fetch_from({name: base}, {name: head}))
+            self.assertTrue(r and "control character or BOM" in r[0], (head, r))
+        env = "deploy/homepage/.env.example"
+        r = am.file_reasons([mod(env)], fetch_from({env: "A=\n"}, {env: "\ufeffSECRET=\nA=\n"}))
+        self.assertTrue(r and "control character or BOM" in r[0], r)
+        # CRLF line ends are what Docker reads as LF: no refusal
+        crlf = base.replace("\n", "\r\n") + "RUN echo hi\r\n"
+        self.assertEqual(am.file_reasons([mod(name)], fetch_from({name: base}, {name: crlf})), [])
+
     def test_b_refuses_unpinned_dockerfile_copy_from(self):
         name = "deploy/poczta/Dockerfile"
         base = "FROM python:3.13.18-alpine3.24%s AS Build\nRUN true\n" % PIN

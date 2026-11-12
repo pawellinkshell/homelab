@@ -353,14 +353,30 @@ def compose_images(rs):
     return out
 
 
+# Characters on which Python's line splitting or `\s` disagrees with Docker, Compose and
+# dotenv readers (form feed, vertical tab, lone CR, BOM, other separators). A class B file
+# with one of them refuses as a whole, before any line is read (HOM-132 review round 6).
+ODD_CHARS = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029\ufeff]")
+
+
+def lines_of(text):
+    """Lines as Docker and Compose split them: on LF only, CRLF taken as LF."""
+    return text.replace("\r\n", "\n").split("\n")
+
+
+def odd_chars(text):
+    m = ODD_CHARS.search(text.replace("\r\n", "\n"))
+    return "U+%04X" % ord(m.group(0)) if m else None
+
+
 def dockerfile_images(text):
     """Images a Dockerfile pulls: FROM, COPY --from=, RUN --mount=...,from= (not build stages)
     and the `# syntax=` frontend. Like Docker: comment lines go first, then `\\` joins lines."""
-    raw = text.splitlines()
+    raw = lines_of(text)
     out = [m.group(1) for m in (re.match(r"^\s*#\s*syntax\s*=\s*(\S+)", l, re.I) for l in raw) if m]
     code = "\n".join(l for l in raw if not l.lstrip().startswith("#"))
     froms, refs, stages = [], [], set()
-    for line in re.sub(r"\\[ \t]*\n", " ", code).splitlines():
+    for line in re.sub(r"\\[ \t]*\n", " ", code).split("\n"):
         m = FROM.match(line)
         if m:
             froms.append((m.group(1), set(stages)))
@@ -378,7 +394,7 @@ def dockerfile_unjudged(text):
     instructions, `# escape=` changes what joins lines, ONBUILD runs an instruction later.
     With one of them in the file the reader above cannot be trusted, so the file refuses
     as a whole."""
-    return [l.strip() for l in text.splitlines()
+    return [l.strip() for l in lines_of(text)
             if re.match(r"^\s*#\s*escape\s*=", l, re.I) or re.match(r"^\s*ONBUILD\b", l, re.I)
             or ("<<" in l and not l.lstrip().startswith("#"))]
 
@@ -394,7 +410,7 @@ def is_pinned(image, local_ok=False):
 
 
 def env_keys(text):
-    return {m.group(1) for m in map(ENV_KEY.match, (l.strip() for l in text.splitlines())) if m}
+    return {m.group(1) for m in map(ENV_KEY.match, (l.strip() for l in lines_of(text))) if m}
 
 
 def content_reasons(path, base, head):
@@ -404,6 +420,10 @@ def content_reasons(path, base, head):
     def say(what, item):
         out.append("%s in %s: %s  (%s)" % (what, path, item[1] or "(empty)", item[0]))
 
+    if is_env_example(path) or is_compose(path, head) or is_dockerfile(path):
+        odd = odd_chars(head)
+        if odd:
+            return ["control character or BOM the checks cannot judge in %s: %s" % (path, odd)]
     if is_env_example(path):
         for k in sorted(env_keys(head) - env_keys(base)):
             out.append("new variable in %s (the owner sets its value in .env): %s" % (path, k))
