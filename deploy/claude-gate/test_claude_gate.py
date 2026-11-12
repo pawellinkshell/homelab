@@ -137,6 +137,15 @@ class Lanes(unittest.TestCase):
         row = self.log()[0]
         self.assertEqual((row["lane"], row["layer"]), (3, "owner"))
 
+    def test_oversized_body_is_denied_not_truncated(self):
+        self.grant()
+        self.mode("enforce")
+        tail = "\\\n" * 11000 + "; reboot"                   # encoded body is far over the read limit
+        for lane in (None, "ask"):
+            answer = self.check("uptime " + tail, lane=lane)
+            self.assertEqual(self.first(answer), "deny", lane)
+            self.assertIn("too long", str(answer))
+
     def test_unknown_lane_is_scored(self):
         self.grant()
         self.mode("enforce")

@@ -300,6 +300,9 @@ def pve_op_view():
 
 # --- HTTP --------------------------------------------------------------------
 
+MAX_BODY = 65536  # bajtów treści żądania; dłuższe żądanie = odmowa, nigdy ocena obciętego polecenia
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-gate"
 
@@ -322,7 +325,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _form(self):
-        n = min(int(self.headers.get("Content-Length") or 0), 65536)
+        """Pola formularza albo None, gdy treść jest dłuższa niż limit: obciętej treści nie wolno oceniać."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if n < 0 or n > MAX_BODY:
+            return None
         return {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode(errors="replace")).items()}
 
     def _authorized(self):
@@ -356,6 +365,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         form = self._form()
+        if form is None:
+            print(f"{self.path} from={self.client_address[0]} denied: body over {MAX_BODY} bytes (layer=input)", flush=True)
+            if self.path == "/api/check":
+                return self._send(200, "deny\nmsg command too long for the gate; nothing was run. "
+                                       "Put long input in a file and run a short command.")
+            return self._send(413, {"error": "treść za długa"})
         host = form.get("host", "")
         if self.path == "/api/check":
             return self._check(host, form.get("cmd", ""), form.get("lane", "2"))

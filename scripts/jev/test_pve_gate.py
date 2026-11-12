@@ -306,6 +306,14 @@ class FourthReview(unittest.TestCase):
         for c in ("ps aux", "ps -ef", "ps -eF", "ps -eo pid,etime,cmd", "ps -e", "ps -p 1 -o pid,cmd", "ps --forest -ef"):
             self.assertTrue(g.readlisted(c), c)
 
+    def test_line_continuations_do_not_hide_a_long_command(self):
+        cmd = "uptime " + "\\\n" * 3000 + "; reboot"          # joins to "uptime ; reboot", raw length over the limit
+        self.assertGreater(len(cmd), g.MAX_LEN)
+        self.assertIn("longer than", g.hard_rule(cmd)[0])
+        d = g.decide(cmd, risk_fn=safe_jev)
+        self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"))
+        self.assertFalse(g.readlisted("uptime " + "\\\n" * 10 + "; reboot"))   # short one: judged in full
+
     def test_reads_pass(self):
         for c in self.OK:
             with self.subTest(c=c):

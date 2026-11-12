@@ -643,9 +643,9 @@ def hard_rule(cmd):
     guests: ids of PVE guests the command acts on (pct exec/push/start, qm guest exec).
     """
     guests = Ctx()
-    cmd = join_lines(cmd)
-    if len(cmd) > MAX_LEN:
+    if len(cmd) > MAX_LEN:  # on the raw text: line continuations must not shrink a long command under the limit
         return f"command longer than {MAX_LEN} characters cannot be judged", guests
+    cmd = join_lines(cmd)
     why = secret_path(cmd)
     if why:
         return f"touches {why}", guests
@@ -927,6 +927,8 @@ def decide(cmd, host="pve", use_jev=True, risk_fn=None):
     if not isinstance(cmd, str) or not cmd.strip():
         out["reason"] = "interactive session or empty command"
         return out
+    if len(cmd) > MAX_LEN:  # checked before the lines are joined, see hard_rule
+        return {**out, "layer": "rule", "reason": f"command longer than {MAX_LEN} characters cannot be judged"}
     cmd = join_lines(cmd)  # rules, read list and Jev all see the text as bash will read it
     why, guests = hard_rule(cmd)
     if why:

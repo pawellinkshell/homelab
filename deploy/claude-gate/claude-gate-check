@@ -10,6 +10,14 @@ LANE="${2:-2}"
 GATE="http://192.168.51.10:8765/api/check"
 CMD="${SSH_ORIGINAL_COMMAND:-}"
 
+# Bramka nie ocenia obciętych poleceń: zbyt długie odpada tutaj, zanim trafi do oceny.
+MAX_LEN=4000   # jak MAX_LEN w pve_gate.py
+if [ "$LANE" != "ask" ] && [ "${#CMD}" -gt "$MAX_LEN" ]; then
+    logger -t claude-gate "host=$HOST lane=$LANE answer=deny (command longer than $MAX_LEN)"
+    echo "claude-gate: command longer than $MAX_LEN characters cannot be judged; nothing was run." >&2
+    exit 126
+fi
+
 answer=$(curl -s -m 60 --data-urlencode "host=$HOST" --data-urlencode "lane=$LANE" \
     --data-urlencode "cmd=$CMD" "$GATE" 2>/dev/null)
 verdict=$(printf '%s\n' "$answer" | sed -n 1p)
