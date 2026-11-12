@@ -41,7 +41,8 @@ FX_TAG = "kurs-szacowany"
 # Importer "errors" that are a normal outcome of downloading a small date range again:
 # nothing new, a zero amount, a transaction that is already in Firefly III ([a115]).
 BENIGN = ("[eb003]", "amount of zero", "Zero transactions", "[a115]", "uplicate")
-EXPIRED = ("expired", "EXPIRED", "401", "a112", "a113", "a114", "REVOKED", "CLOSED", "INVALID")
+# Signs of an ended bank consent in an importer error (compared in lower case).
+EXPIRED = ("expired", "revoked", "closed_session", "a112", "a113", "a114")
 
 
 def log(text):
@@ -98,7 +99,9 @@ def write_run_config(bank, cfg, run_dir=None):
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(cfg, f)
-    os.chmod(tmp, 0o644)  # the importer runs as another user (www-data)
+    # Holds the bank session ids: owner and group only. The importer (www-data) reads it
+    # through the group: this container runs with gid 33.
+    os.chmod(tmp, 0o640)
     os.replace(tmp, path)
     return d
 
@@ -184,7 +187,7 @@ def read_job(path):
         "nowe": created,
         "znane": sum(1 for e in errors if "[a115]" in e or "uplicate" in e),
         "bledy": real,
-        "zgoda": any(any(x in e for x in EXPIRED) for e in real),
+        "zgoda": any(any(x in e.lower() for x in EXPIRED) for e in real),
         "transakcje": [s for t in job.get("converted_transactions") or [] for s in t.get("transactions") or []],
     }
 
@@ -230,11 +233,16 @@ def foreign_rows(rows, currency):
     return [r for r in rows if r.get("currency_code") and r["currency_code"] != currency and r.get("external_id")]
 
 
-def fx_update(split, row, currency, rate):
-    """PUT body for one Firefly split, or None when the entry is not the raw importer booking."""
+def needs_fx(split, row, currency):
+    """True only for the raw importer booking: account currency, no foreign amount, same number."""
     if split.get("currency_code") != currency or split.get("foreign_amount") not in (None, "", "0"):
-        return None
-    if abs(float(split["amount"]) - float(row["amount"])) > 0.005:
+        return False
+    return abs(float(split["amount"]) - float(row["amount"])) <= 0.005
+
+
+def fx_update(split, row, currency, rate):
+    """PUT body for one Firefly split, or None when the entry needs no fix."""
+    if not needs_fx(split, row, currency):
         return None
     return {"apply_rules": False, "transactions": [{
         "transaction_journal_id": split["transaction_journal_id"],
@@ -253,10 +261,11 @@ def fix_foreign(rows, currency, token, ff=ff_call, rate_of=nbp_rate):
             found = ff("GET", "/search/transactions", token, query=f'external_id_is:"{row["external_id"]}"')
             for tx in found.get("data") or []:
                 for split in tx["attributes"]["transactions"]:
+                    if not needs_fx(split, row, currency):
+                        continue  # fixed earlier or corrected from a statement: no NBP call
                     body = fx_update(split, row, currency, rate_of(row["currency_code"], row["date"][:10]))
-                    if body:
-                        ff("PUT", f"/transactions/{tx['id']}", token, body=body)
-                        fixed += 1
+                    ff("PUT", f"/transactions/{tx['id']}", token, body=body)
+                    fixed += 1
         except Exception as exc:  # one bad entry must not stop the rest
             problems.append(scrub(f"waluta {row['external_id']}: {type(exc).__name__}: {exc}", [token])[:160])
     return fixed, problems
@@ -342,9 +351,26 @@ def run(only=(), now=None, sync=sync_bank):
     removed = clean_jobs(now)
     if removed:
         log(f"usunięto {removed} starych zadań importera")
-    state = {"ts": now, "banki": result}
-    save_state(state)
+    # "ts" = last run of all banks; a run of selected banks must not make the rest look fresh.
+    state = {"ts": state.get("ts") if only else now, "banki": result}
+    try:
+        save_state(state)
+    except OSError as exc:
+        # Never fatal: a crash here would restart the container, and with a state older than
+        # a day every restart downloads from all banks again.
+        log(f"BŁĄD: nie zapisano stanu ({exc.strerror}); kafelek pokaże stare dane")
     return state
+
+
+def safe_run(run_fn=None):
+    """One run of the daily loop. Never raises: the loop must reach the next sleep."""
+    try:
+        (run_fn or run)()
+        return True
+    except Exception as exc:
+        secrets = [os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")]
+        log(scrub(f"BŁĄD przebiegu: {type(exc).__name__}: {exc}", secrets))
+        return False
 
 
 def seconds_until_next_run(now):
@@ -356,6 +382,10 @@ def seconds_until_next_run(now):
 
 def main(argv):
     if argv and argv[0] == "--once":
+        unknown = sorted(set(argv[1:]) - set(load_banks()[0]))
+        if unknown:
+            print("nieznany bank: " + ", ".join(unknown), file=sys.stderr)
+            return 2
         state = run(only=tuple(argv[1:]))
         return 0 if all(b["wynik"] == "ok" for b in state["banki"].values()) else 1
     if argv and argv[0] == "--adopt":
@@ -366,10 +396,10 @@ def main(argv):
     # After a long stop (more than a day without a run) catch up at once.
     if time.time() - (load_state().get("ts") or 0) > 86400:
         time.sleep(60)  # let the importer start
-        run()
+        safe_run()
     while True:
         time.sleep(seconds_until_next_run(datetime.datetime.now()))
-        run()
+        safe_run()
 
 
 if __name__ == "__main__":

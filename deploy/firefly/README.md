@@ -58,12 +58,12 @@ Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Py
 | Element | Gdzie |
 |---|---|
 | Definicja banku | `/opt/firefly/importer/eb/base/<bank>.json` (600; identyfikator sesji Enable Banking, przypisanie rachunków do kont, pierwszy dzień `od`, waluta, koniec zgody `zgoda_do`); nie ma jej w repo |
-| Konfiguracja przebiegu | `/opt/firefly/importer/eb/run/<bank>/config.json`: kopia z zakresem dat (ostatnie 7 dni, nie wcześniej niż `od`), pisana przed każdym pobraniem |
+| Konfiguracja przebiegu | `/opt/firefly/importer/eb/run/<bank>/config.json` (640, grupa 33 = importer): kopia z zakresem dat (ostatnie 7 dni, nie wcześniej niż `od`), pisana przed każdym pobraniem |
 | Uruchomienie importu | `POST http://importer:8080/autoimport` w sieci stosu, z sekretem `FIREFLY_AUTOIMPORT_SECRET` z `.env` |
 | Wynik importu | zadania importera w wolumenie `firefly_importer_jobs` (kasowane po 14 dniach) |
 | Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` |
 
-Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie.
+Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie.
 
 ```sh
 cd /opt/firefly
@@ -96,8 +96,9 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `ts-config/serve.json`; `mkdir -p pgdata importer ts-state` (755).
-3. `.env` (600) według `.env.example`; `docker compose up -d`.
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
+5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
 
-Test 2026-11-11: `/health` zwraca 200 na obu portach, API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.
+Test 2026-11-11: `/health` Firefly III zwraca 200 (importer nie ma już portu w LAN, jego stan pokazuje `docker compose ps`), API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.

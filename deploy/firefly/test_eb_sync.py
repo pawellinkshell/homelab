@@ -106,7 +106,7 @@ class LoadBanks(Sandbox):
     def test_run_config_is_readable_by_the_importer(self):
         d = e.write_run_config("revolut", {"flow": "eb"})
         path = os.path.join(d, "config.json")
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o644)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)  # session ids: no access for others
         self.assertEqual(os.listdir(d), ["config.json"])  # a second .json would be imported too
 
 
@@ -193,6 +193,10 @@ class ReadJob(Sandbox):
     def test_expired_consent(self):
         self.assertTrue(self.read(conv_errors=["Enable Banking API error: session expired"])["zgoda"])
 
+    def test_unrelated_error_is_not_a_consent_problem(self):
+        self.assertFalse(self.read(subm_errors=["HTTP 401 INVALID token for Firefly III"])["zgoda"])
+        self.assertTrue(self.read(conv_errors=["EXPIRED_SESSION"])["zgoda"])
+
     def test_rows_are_flattened(self):
         self.assertEqual(self.read(rows=[{"external_id": "a"}, {"external_id": "b"}])["transakcje"],
                          [{"external_id": "a"}, {"external_id": "b"}])
@@ -241,6 +245,13 @@ class ForeignCurrency(unittest.TestCase):
         self.assertEqual(calls[0][3], {"query": 'external_id_is:"PP1"'})
         self.assertEqual((calls[1][0], calls[1][1]), ("PUT", "/transactions/9"))
         self.assertEqual(calls[1][2]["transactions"][0]["amount"], "12.80")
+
+    def test_no_rate_lookup_when_nothing_needs_a_fix(self):
+        def ff(method, path, token, body=None, **query):
+            self.assertEqual(method, "GET")
+            return {"data": [{"id": "9", "attributes": {"transactions": [dict(SPLIT, foreign_amount="3.20", amount="13.60")]}}]}
+        fixed, problems = e.fix_foreign([ROW], "PLN", TOKEN, ff=ff, rate_of=lambda c, d: self.fail("NBP must not be asked"))
+        self.assertEqual((fixed, problems), (0, []))
 
     def test_fix_foreign_reports_a_failure_without_the_token(self):
         def ff(*a, **k):
@@ -338,6 +349,28 @@ class Run(Sandbox):
         state = self.run_with(lambda *a: self.fail("must not run"))
         self.assertEqual(state["banki"]["zly"]["wynik"], "blad")
 
+    def test_unwritable_state_does_not_raise(self):
+        # A crash here would restart the container and download from every bank again, in a loop.
+        self.put_bank("a", bank())
+        with mock.patch.object(e, "save_state", side_effect=PermissionError(13, "Permission denied")):
+            state = self.run_with(lambda b, *a: {"nazwa": b, "wynik": "ok"})
+        self.assertEqual(state["banki"]["a"]["wynik"], "ok")
+        self.assertEqual(e.load_state(), {})
+
+    def test_safe_run_survives_any_error(self):
+        def boom():
+            raise RuntimeError(f"boom {SECRET}")
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET}), mock.patch.object(e, "log") as log:
+            self.assertFalse(e.safe_run(boom))
+        self.assertNotIn(SECRET, log.call_args[0][0])
+        self.assertTrue(e.safe_run(lambda: None))
+
+    def test_once_with_unknown_bank(self):
+        self.put_bank("a", bank())
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(e.main(["--once", "b"]), 2)
+        self.assertIn("nieznany bank: b", err.getvalue())
+
     def test_only_selected_banks_keep_the_rest(self):
         self.put_bank("a", bank())
         self.put_bank("b", bank())
@@ -345,6 +378,7 @@ class Run(Sandbox):
         state = self.run_with(lambda b, *a: {"nazwa": b, "wynik": "ok"}, only=("a",))
         self.assertEqual(state["banki"]["b"]["ts"], 1)
         self.assertEqual(state["banki"]["a"]["ts"], self.NOW)
+        self.assertEqual(state["ts"], 1)  # the tile's "pobrane" time is the last run of all banks
 
 
 class Schedule(unittest.TestCase):
