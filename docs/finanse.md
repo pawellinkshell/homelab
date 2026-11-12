@@ -175,3 +175,41 @@ Zasady liczenia:
 - Liczone są kwoty w PLN. Wydatki i przychody kont w innych walutach są wypisane osobno, bez przeliczania.
 - Zwrot od sklepu jest przychodem, nie pomniejsza wydatków w kategorii.
 - Salda otwarcia i uzgodnienia sald są pomijane.
+
+## Paragony: pozycje i kategorie produktów
+
+Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158), część [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149)): skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje, ani w Paperlessie, ani w Firefly III. Automat dla nowych zdjęć, zapis powiązania i widok miesięczny to kolejne etapy.
+
+Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie.
+
+Co robi skrypt:
+
+1. Pobiera oryginał dokumentu z Paperlessa (albo bierze plik z dysku): PDF lub zdjęcie.
+2. Daje go do odczytu modelowi Claude. Zdjęcie paragonu wychodzi więc poza dom, do Anthropic (Twoja decyzja z 2026-11-11). Czytnikiem jest program `claude` z CT 103, na subskrypcji, bez klucza API. Dostaje kopię pliku w pustym katalogu i tylko narzędzie do czytania plików, więc tekst na paragonie nie może niczego zmienić.
+3. Zwraca sklep, datę, sumę i pozycje: nazwa, ilość, cena jednostkowa, wartość, rabat i kategoria produktu.
+4. Sprawdza, czy pozycje po rabatach dają sumę z paragonu.
+5. Szuka w Firefly III wydatku o tej samej kwocie, od dnia przed zakupem do 5 dni po nim (karta rozlicza się z opóźnieniem). Gdy pasuje kilka, wybiera ten z nazwą sklepu w opisie. Gdy nazwa nie rozstrzyga, zgłasza niejednoznaczność i podaje kandydatów.
+
+Uruchomienie (w CT 103, z katalogu repo):
+
+```bash
+read -rs PAPERLESS_TOKEN && export PAPERLESS_TOKEN
+read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
+python3 scripts/finanse/paragony.py --dokument 123 > ~/paragon-123.json
+python3 scripts/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
+```
+
+`--dokument` to numer dokumentu z adresu w Paperlessie. `PAPERLESS_TOKEN` to token użytkownika Paperlessa z prawem odczytu dokumentu; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
+
+Wynik to JSON:
+
+| Pole | Znaczenie |
+|---|---|
+| `paragon` | sklep, data, godzina, suma, waluta, sposób płatności, `pozycje`, `uwagi` czytnika |
+| `suma_pozycji` | suma wartości pozycji po rabatach |
+| `do_sprawdzenia`, `powody` | `true`, gdy suma pozycji różni się od sumy paragonu, brakuje daty, sumy, sklepu albo pozycji, dokument nie jest paragonem albo nie ma jednej pasującej transakcji |
+| `transakcja`, `dopasowanie`, `kandydaci` | wybrany wydatek z Firefly III (numer, data, konto, kategoria), uzasadnienie i wszystkie wydatki o tej kwocie |
+
+Kategorie produktów (zamknięta lista): pieczywo · nabiał i jaja · mięso i wędliny · ryby · owoce i warzywa · produkty sypkie i przetwory · mrożonki · dania gotowe · słodycze i przekąski · napoje · kawa i herbata · alkohol · tytoń · chemia domowa · kosmetyki i higiena · leki i zdrowie · dziecko · zwierzęta · dom i wyposażenie · odzież i obuwie · elektronika · paliwo i auto · gastronomia · usługi · kaucja i opakowania · rabaty i kupony · inne. Rabat do konkretnego produktu jest w polu `rabat` tej pozycji; kupon na cały paragon to osobna pozycja z ujemną wartością.
+
+Próba 2026-11-12: testowy obraz paragonu (wygenerowany, nie zdjęcie; 5 pozycji, towar na wagę, rabat; kwota i data wzięte z prawdziwego zakupu) odczytany bez błędu, suma pozycji równa sumie paragonu, wskazany właściwy wydatek w Firefly III. Dokument z Paperlessa, który nie był paragonem, został odrzucony. Skuteczność na prawdziwych zdjęciach sprawdzimy na Twoich paragonach.
