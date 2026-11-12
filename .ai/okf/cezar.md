@@ -10,7 +10,7 @@ Purpose: runs Claude Code agents on Linear tasks and PR reviews in an isolated c
 ## Facts
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
-- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`. File workflows are a linear `steps` list; `onFail` jumps back; `graph:` is silently ignored.
+- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows are a linear `steps` list; `onFail` jumps back; `graph:` is silently ignored.
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.

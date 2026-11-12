@@ -19,7 +19,7 @@ Purpose: media stack in CT 101 on `/mnt/crucial/media`.
 ## Do
 1. Music: upload albums as a folder to `albumy/`, loose tracks/packs to `single/`; archives are unpacked by beets.
 2. Beets script change (`inbox-loop.sh`, `libnorm.py`, `enrich.py`, …): copy to `/opt/beets`, then `docker compose restart beets` (single files are bind-mounted).
-3. Deploy via `ssh docker` and `docker compose build --pull && docker compose up -d` (no `app-deploy` manifest for these: unverified).
+3. Jellyfin/Navidrome: `ssh pve-op app-diff <stack>` then `app-deploy <stack>` (they have manifests). beets and FileBrowser have none: `ssh docker`, `docker compose build --pull && docker compose up -d`.
 4. Before a bulk library change copy music and `library.db` to a new `cache/muzyka-przed-hom<N>`.
 
 ## Don't

@@ -19,7 +19,7 @@ Purpose: household ledger fed by banks, plus partner settlements.
 
 ## Do
 1. Run `python3 scripts/finanse/test_finanse.py` (and the other `test_*.py`) after script changes.
-2. Deploy: `ssh pve-op app-deploy firefly` (or `spliit`) if a manifest exists, else `ssh docker`; unverified for spliit.
+2. Deploy: firefly and spliit have no `manifest.json`; use `ssh docker` (copy compose files, `docker compose up -d`).
 3. New bank: connect via Enable Banking in the importer; owner renews consent.
 
 ## Don't

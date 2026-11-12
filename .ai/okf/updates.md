@@ -8,7 +8,7 @@ updated: 2026-11-12 (HOM-181)
 Purpose: who updates what, and the safe deploy path.
 
 ## Facts
-- LXC CT 101/102/103: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off.
+- LXC CT 101/102/103/104: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off.
 - Docker images (CT 101): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–09:59; owner merges; WUD shows status on Homepage. Images pinned as tag + `@sha256`.
 - Renovate groups: Immich (server+ML), Vaultwarden, EZVIZ proxy, Firefly III. Python only 3.13.x. Major versions need approval in the Dependency Dashboard. Immich postgres and valkey are disabled.
 - PVE/PBS hosts: pending-package report only; manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on new kernel).
@@ -28,5 +28,5 @@ Purpose: who updates what, and the safe deploy path.
 - Never merge a Renovate PR as the agent unless `automerge` allows it.
 
 ## Check
-- Homepage → Aktualizacje page; `ssh pve-op diag <target> docker` for container state (target name: see `ssh pve-op help`, unverified).
+- Homepage → Aktualizacje page; `ssh pve-op diag <target> docker` for container state (see `ssh pve-op help`).
 - Rollback: restore `.bak-pr<N>`, `docker compose up -d` (old image stays local).

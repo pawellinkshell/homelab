@@ -17,7 +17,7 @@ Purpose: OCR archive of documents with import folders, ASN barcodes and nightly 
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 
 ## Do
-1. Deploy: copy `docker-compose.yml`, `ts-config/serve.json`, `schemat.py`, scripts to `/opt/paperless` via `ssh docker`; `docker compose up -d`.
+1. Deploy: `ssh pve-op app-diff paperless`, `app-deploy paperless` (manifest exists; the deploy README still describes manual `ssh docker` copy).
 2. Types/tags: `docker compose exec -T webserver python3 manage.py shell < schemat.py`.
 3. Keep `data` and `ts-state` at mode 755 (Postgres fails with umask 077).
 4. Owner may delete laptop originals only after the first successful nightly documents backup; confirm it in Linear.
