@@ -6,6 +6,7 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 |---|---|
 | Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
 | Import (Data Importer) | [http://192.168.51.12:8101](http://192.168.51.12:8101) |
+| Rozliczenia z partnerką (Spliit) | [http://192.168.51.12:8120](http://192.168.51.12:8120) · [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) |
 
 Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
 
@@ -97,3 +98,30 @@ Jak zmienić reguły:
 Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
 
 Stan 12.11.2026: 94% wartości wydatków z ostatnich 12 miesięcy ma kategorię (cel: 90%). Bez kategorii zostają głównie przelewy do osób.
+
+## Rozliczenia z partnerką (Spliit)
+
+Spliit zastępuje Settle Up: zapisujecie w nim wspólne wydatki, a aplikacja liczy, kto komu ile jest winien. Opis techniczny: [`deploy/spliit`](https://github.com/pawellinkshell/homelab/tree/main/deploy/spliit).
+
+**Zasada:** podział kosztów ustala Spliit, a nie Firefly III. Udział partnerki w kosztach mieszkania nie jest nigdzie wpisany jako stała kwota. Wynika z wydatków zapisanych w grupie. Firefly III tylko rozpoznaje jej przelewy po nadawcy ([HOM-148](https://linear.app/pawel-linkshell-homelab/issue/HOM-148)).
+
+### Pierwsze uruchomienie
+
+1. Zaloguj węzeł Tailscale i udostępnij go partnerce: [`deploy/spliit/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/spliit/README.md), sekcja „Tailscale (Ty)”.
+2. Otwórz Spliit i wybierz **Utwórz grupę**: nazwa, waluta PLN, dwoje uczestników.
+3. Wyślij partnerce adres grupy w wersji `https://rozliczenia.tail5ef6d5.ts.net/groups/…`. Adres działa jak hasło: kto go zna i ma dostęp do serwera, widzi grupę.
+4. Oboje: przy pierwszym otwarciu odpowiedzcie na pytanie „Kim jesteś?” i dodajcie stronę do ekranu początkowego telefonu.
+
+### Mieszkanie i stałe koszty
+
+Koszty mieszkania wpisz jako zwykły wydatek cykliczny: **Dodaj wydatek**, kwota miesięczna, pole „Opłacone przez”: Ty, podział według ustaleń (po równo, procentowo, udziałami albo kwotowo), pole „Powtarzalność wydatku”: **Co miesiąc**. Spliit dopisuje go co miesiąc, a saldo partnerki rośnie o jej część. Zmiana ustaleń to zmiana tego jednego wydatku.
+
+### Wyrównanie
+
+Zakładka **Salda** pokazuje, kto komu ile jest winien, i proponuje zwroty. Po przelewie kliknij przy zwrocie **Zaznacz jako opłacone**. Przelew od partnerki pojawi się też w Firefly III po imporcie z banku.
+
+### Czego Spliit nie robi
+
+- Nie ma kont ani haseł. Chroni go to, że działa tylko w sieci domowej i w tailnecie, oraz losowy adres grupy.
+- Nie przechowuje zdjęć paragonów (załączniki są wyłączone).
+- Nie łączy się z bankami ani z Firefly III.
