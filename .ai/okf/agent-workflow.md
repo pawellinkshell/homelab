@@ -1,0 +1,33 @@
+---
+id: agent-workflow
+scope: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
+docs: [docs/pr-review.md, docs/agent-handoff.md]
+updated: 2026-11-12 (HOM-179)
+---
+# Agent workflow: issue → PR → CI → review → merge → handoff
+Purpose: the path every change takes and the limits on it.
+
+## Facts
+- Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.
+- Work in a worktree: `git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`.
+- CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything).
+- `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL.
+- `scripts/agent/automerge <PR>`: merges only low-risk paths (`docs/**`, `README.md`, `mkdocs.yml`, `scripts/**` except `scripts/agent/**`, `scripts/checks/**`).
+- `scripts/agent/handoff [--model opus|sonnet] --issue HOM-xx "<prompt>"`: fresh background session; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%.
+- Cost of one Opus review: about 0.5–1.5 USD. A review reads the whole PR each time.
+
+## Do
+1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
+2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
+3. **At most 2 review runs per PR.** After the second FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No third run without the owner.
+4. PASS → `automerge`; refused → report the PR as ready, with the review result.
+5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → stop the old background session (`claude stop <id>`).
+
+## Don't
+- Never re-run a review on the same SHA, or to replace a FAIL without code changes.
+- Never edit `.github/workflows/` (no token permission): give the owner a diff.
+- Never merge any other way than `automerge` or the owner.
+- No handoff while your own CI is red, or to retry a failing step.
+
+## Check
+- `cezar-api runs | head` (cost per run), `gh pr view <n> --json state,statusCheckRollup`.
