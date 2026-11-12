@@ -48,6 +48,8 @@ Harmonogram z ostatniego zawiadomienia:
 | 15.09.2027 | 460,98 | 3048,79 | 481 378,61 |
 | 15.10.2027 | 562,15 | 2947,62 | 480 816,46 |
 
+Umowy kredytu nie ma w poczcie ani w Paperlessie (podpisana w oddziale, czerwiec 2022), więc kwoty początkowej i daty końca nie znamy z dokumentu. Najstarsze znane zadłużenie to 503 359,17 zł (lipiec 2022). W miesiącach rządowych wakacji kredytowych (2022–2024) bank nie pobierał raty albo pobierał same odsetki. Przy obecnej racie i stopie spłata potrwa jeszcze ok. 26–27 lat (szacunek, do ok. 2053).
+
 Bank przysyła nowe zawiadomienie co pół roku (styczeń, lipiec) i przy zmianie stopy. Trafia z poczty do Paperlessa.
 
 ## Raty 0% w trakcie spłaty
@@ -58,10 +60,6 @@ Bank przysyła nowe zawiadomienie co pół roku (styczeń, lipiec) i przy zmiani
 | Ikano – raty IKEA | 52490042 | 9595,94 zł | 20: 19 × 479,80 zł i 479,74 zł; 05.04.2026–01.11.2027 | tylko e-maile banku; dokumenty na kod SMS |
 | Alior – raty iPhone | BLP0079181919 z 23.04.2026 | 6394,88 zł | 50: 49 × 127,90 zł i 127,78 zł; 24.08.2026–23.09.2030 | [umowa](http://192.168.51.12:8000/documents/31/details), [harmonogram](http://192.168.51.12:8000/documents/136/details) |
 
-## Do wyjaśnienia
-
-**Alior BLP0063234037** (pożyczka 976,00 zł, 20 rat po 48,80 zł, [harmonogram](http://192.168.51.12:8000/documents/134/details)): na kontach jest 19 rat, ostatnia 08.07.2026. Raty nr 20 z terminem 26.08.2026 nie ma w żadnym wyciągu. W Firefly III zobowiązanie ma saldo 48,80 zł, dopóki nie potwierdzisz spłaty w Aliorze.
-
 ## Spłacone
 
 Zamknięte zobowiązania są w Firefly III nieaktywne, z saldem 0 i datą spłaty w notatce.
@@ -70,6 +68,7 @@ Zamknięte zobowiązania są w Firefly III nieaktywne, z saldem 0 i datą spłat
 |---|---|---|---|---|
 | Santander Consumer – okulary | 820006522615 z 27.01.2026 | 1321,00 zł, 10 × 132,10 zł | 04.11.2026 | [umowa](http://192.168.51.12:8000/documents/346/details) |
 | Ikano – raty IKEA | 51714566 | 5319,71 zł, 9 × 531,98 zł i 531,89 zł | 01.07.2026 (zamknięcie 08.07.2026) | tylko e-maile banku |
+| Alior – pożyczka | BLP0063234037 | 976,00 zł, 20 × 48,80 zł | 02.09.2026; ostatnią ratę Alior pobrał sam z konta Alior, z 0,14 zł odsetek karnych | [umowa](http://192.168.51.12:8000/documents/27/details), [harmonogram](http://192.168.51.12:8000/documents/134/details), [wyciąg](http://192.168.51.12:8000/documents/41/details) |
 | Alior – raty | BLP0062938051 | 1912,78 zł, 20 rat | 04.05.2026; 0,02 zł nadpłaty | [umowa](http://192.168.51.12:8000/documents/28/details), [harmonogram](http://192.168.51.12:8000/documents/135/details) |
 | BNP Paribas – kredyt ratalny | R01R24-23369396 z 20.08.2024 | 5480,34 zł, 19 × 274,02 zł i 273,96 zł | 09.04.2026 (potwierdzenie 15.04.2026) | potwierdzenie w archiwum poczty |
 | Credit Agricole – raty | 2010022010007194 z 13.07.2024 | 518,90 zł, 10 × 51,89 zł | 04.07.2025 | [umowa](http://192.168.51.12:8000/documents/252/details), [harmonogram](http://192.168.51.12:8000/documents/255/details) |
