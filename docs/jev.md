@@ -142,7 +142,7 @@ Gdzie jest zapis:
 - `triage.json` w katalogu git worktree przebiegu,
 - `~dev/.cezar/cache/homelab/triage-shadow.jsonl` w CT 104 (`$CEZ_SHARED_CACHE_DIR`), jedna linia na przebieg, do porównania po ok. 20 zadaniach.
 
-Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy cezar` (w trybie cienia pve-op robi to właściciel albo agent z włączonym dostępem). Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
+Wdrożenie: po merge'u nowy `cezar-repo-sync` trafia do CT 104 przez `ssh pve-op deploy cezar`. Do tego czasu krok `triage` wypisuje tylko „not installed” i przebieg idzie dalej.
 
 Ręczne sprawdzenie zadania (CT 103 albo CT 104, bez zapisu): `python3 scripts/jev/triage.py --task-file zadanie.txt --dry-run`. Pierwsza linia pliku to tytuł.
 

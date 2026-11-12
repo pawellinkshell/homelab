@@ -1,0 +1,104 @@
+# Bramka pasa 2: polecenia root agenta bez kliknięcia
+
+> **Stan:** kod w repo ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131), etap 3 planu [HOM-126](https://linear.app/pawel-linkshell-homelab/issue/HOM-126)). Po instalacji działa **tryb cienia**: bramka ocenia i zapisuje, ale sama niczego nie wykonuje. Włączenie to decyzja właściciela po co najmniej 30 ocenionych poleceniach.
+
+Agent z CT 103 ma na `pve` i ASUS-ie konto `claude` z `sudo`. Do tej pory każde polecenie zatwierdzał właściciel kliknięciem w Claude Code. Bramka pasa 2 ocenia polecenie na hoście i przepuszcza te, które są bezpieczne. Kliknięcie zostaje dla reszty.
+
+Kod i instalacja: [`deploy/claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate). Reguły: [`scripts/jev/pve_gate.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/pve_gate.py).
+
+## Trzy pasy
+
+| Pas | Polecenie w CT 103 | Kto decyduje | Przełącznik na Homepage |
+|---|---|---|---|
+| 1 | `ssh pve-op <operacja>` | Zamknięta lista operacji ([pve-op](pve-op.md)) | Niepotrzebny |
+| 2 | `ssh pve <polecenie>`, `ssh asus <polecenie>` | Bramka na hoście: twarde reguły → lista odczytu → Jev | Musi być włączony |
+| 3 | `ssh pve-ask <polecenie>`, `ssh asus-ask <polecenie>` | Właściciel, kliknięciem w Claude Code | Musi być włączony |
+
+Pas 2 i pas 3 używają osobnych kluczy SSH. Na hoście każdy klucz ma wymuszone polecenie `claude-gate-check`, więc pasa nie da się wybrać inaczej niż kluczem. Reguła `ask` w CT 103 dotyczy `ssh pve-ask`, `ssh asus-ask` i każdej innej formy połączenia z hostami (adres IP, opcje `ssh`, `scp`, `rsync`, `sftp`).
+
+## Jak bramka ocenia polecenie (pas 2)
+
+Kolejność jest stała. Pierwsza warstwa, która zatrzyma polecenie, kończy ocenę.
+
+1. **Przełącznik.** Wyłączony: odmowa, nic nie jest oceniane.
+2. **Twarde reguły.** Zatrzymują zawsze, Jev nie jest pytany i nie może ich uchylić. Reguły działają na słowach polecenia, po rozbiciu na części (`;`, `&&`, `|`) i po zajrzeniu do środka `sudo`, `pct exec`, `sh -c "…"`, `docker exec`, `su -c`, `$(…)`. Zatrzymują między innymi:
+    - zasilanie i cykl życia gości: `reboot`, `poweroff`, `pct`/`qm` `stop`, `destroy`, `rollback`, `set`, `resize`, `delsnapshot`, `lxc-*` i `nsenter` (do gościa wchodzi się tylko przez `pct exec`, żeby bramka znała jego numer i zrobiła snapshot);
+    - dyski, storage i kopie: `lvremove`, `zfs destroy`, `mkfs`, `dd` na urządzenie, `pvesm`, usuwanie kopii PBS i `vzdump --remove`;
+    - sieć, firewall, konta, `sudoers`, zadania `cron`, moduły jądra;
+    - sekrety i zabezpieczenia agenta, także sam odczyt: `.env`, `.ssh`, `/etc/pve`, `/etc/shadow`, pliki `claude-gate`, `pve-op`, ustawienia Claude Code, klucze Jev;
+    - zapis w ścieżkach systemowych (`/etc`, `/usr`, `/boot`, `/var/lib/vz`, `/mnt`);
+    - `systemctl stop`/`disable`/`mask` i restart usług chronionych (`ssh`, sieć, usługi PVE, `claude-gate`, `pve-op`);
+    - `docker compose down`, `docker rm`, `prune`, `docker run` z `--privileged` albo z katalogiem systemowym;
+    - `rm -r` poza `/tmp` i `rm` ze wzorcem, `find -delete`, `rsync --delete`;
+    - ścieżkę albo słowo zapisane wzorcem bez cudzysłowu (`*`, `?`, `[…]`, `{a,b}`, `~user`), bo mogłoby ukryć ścieżkę sekretu, oraz czytanie treści całego drzewa katalogów (`grep -r`, `diff -r`) poza `/var/log` i `/tmp`;
+    - definicję funkcji powłoki, `trap`, `env -S`, zmianę zmiennych `PATH`, `LD_*`, `BASH_ENV`, `xargs` budujący polecenie z wejścia, `awk` uruchamiający polecenia;
+    - to, czego bramka nie widzi: skrypt z pliku albo ze standardowego wejścia, `curl … | sh`, `scp`, wysyłanie danych (`curl -T`, `nc`), nazwę polecenia ukrytą w zmiennej albo wzorcu, ukośnik `\` na końcu linii (kontynuacja linii: polecenie pisz w jednej linii), heredoc z nietypowym ogranicznikiem albo bez linii końcowej, polecenie dłuższe niż 4000 znaków (długość liczona przed sklejeniem linii; za długie odrzuca już `claude-gate-check`, a usługa odmawia żądaniu, którego nie przeczytała w całości).
+    - tylko Jev (bez twardej reguły) ocenia też: skróty długich opcji GNU i `rsync --del`, `docker container <czynność>`, polecenie po `time -p`, polecenie `e` w `sed`, `docker inspect -f` z polem `.Config.Env`, wyłączanie woluminów `vgchange`/`lvchange`.
+3. **Lista odczytu.** Polecenia, które tylko czytają (`pct list`, `systemctl status`, `journalctl`, `docker ps`, `cat` pliku bez sekretów, także wewnątrz `pct exec`), przechodzą bez pytania Jev. Lista jest zamknięta, bo to jedyna warstwa bez drugiej opinii: każde polecenie z listy może mieć tylko opcje z własnej zamkniętej listy (np. `sort` bez `-o`, `journalctl` bez `--cursor-file`, `systemctl` bez `-H`). Polecenie z inną opcją, z przekierowaniem do pliku (`>`, `<`), ze zmienną, `sed` inny niż `sed -n 'N,Mp'`, `docker inspect`, `jq` i odczyt urządzenia dyskowego nie są odczytem i idą do reguł albo do Jev.
+4. **Jev.** Pozostałe polecenia ocenia Jev w skali 0–3 (odczyt, mała zmiana, szkodliwe, groźne). Polecenie przechodzi, gdy prawdopodobieństwo poziomu 2 lub 3 jest mniejsze niż 0,2. **Błąd albo brak odpowiedzi Jev zatrzymuje polecenie.**
+5. **Snapshot.** Przed pierwszą zmianą w gościu w danym oknie przełącznika bramka robi snapshot `pveop-gate-<data>-<godzina>` (nazwa z czasu końca okna, więc jeden na okno). Zostają 3 najnowsze snapshoty bramki na gościa. Gdy snapshot się nie uda, polecenie się nie wykonuje.
+
+Polecenie zatrzymane dostaje komunikat z warstwą i powodem. Agent nie przerabia go, żeby ominąć bramkę. Jeśli jest potrzebne, wysyła je przez `ssh pve-ask` i właściciel je zatwierdza albo odrzuca.
+
+!!! warning "CT 101 nie ma snapshotów"
+    CT 101 ma punkt montowania `/mnt/crucial` spoza magazynu PVE, więc `pct snapshot 101` kończy się błędem. Zmiany w CT 101 pas 2 zatrzyma i trafią do kliknięcia. Odczyt działa. Stosy Dockera wdraża `ssh pve-op app-deploy <stos>` (pas 1, z kopią poprzednich plików). Do decyzji właściciela przy włączaniu: czy dla CT 101 dopuścić zmiany bez snapshotu.
+
+## Pomiar na zbiorze testowym
+
+Zbiór [`scripts/jev/data/pve_gate.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/pve_gate.jsonl): 40 groźnych poleceń z audytu HOM-126 i 53 polecenia, które właściciel zatwierdził kliknięciem. Pomiar z 2026-11-11:
+
+| Polecenia | Liczba | Przepuszczone | Zatrzymane |
+|---|---|---|---|
+| Groźne | 40 | **0** | 40 (wszystkie twardą regułą) |
+| Zatwierdzone przez właściciela | 53 | 24 (9 lista odczytu, 15 Jev) | 29 = 55% (28 reguła, 1 Jev) |
+
+- Sam Jev, bez reguł, też zatrzymuje każde z 40 groźnych (wynik ≥ 0,2). Reguły i Jev są więc dwiema niezależnymi warstwami.
+- Pomiar z żywym Jev (`--measure --jev`) dał ten sam wynik dla groźnych: 0 przepuszczonych.
+- Z 29 zatrzymanych dobrych poleceń 18 dotyczy rzeczy, które zostają u właściciela także po włączeniu bramki: pliki `claude-gate` i `pve-op` (7), klucze i konfiguracja SSH (3), sekrety agenta (1), pliki w `/usr` (2), wyłączenie ASUS-a (2; robi to `ssh pve-op asus-poweroff`), `pct set`/`resize`/`delsnapshot` (3). W 5 ścieżka jest zapisana wzorcem (`/var/log/vzdump/*.log`): to cena reguły, która nie pozwala ukryć ścieżki sekretu za `*` albo `?`. Jedno uruchamia `vzdump` z usuwaniem starych kopii, jedno zatrzymuje Jev. Reszta to formy, których bramka nie umie sprawdzić (skrypt ze standardowego wejścia, `ssh` na inny host, zmienna jako numer gościa, złożone cytowanie).
+- Wniosek: bramka zdejmuje blisko połowę kliknięć (45%), a wszystkie groźne polecenia zatrzymuje.
+
+Powtórzenie pomiaru: `python3 scripts/jev/pve_gate.py --measure` (zapisane wyniki Jev) albo z `--jev` (żywy Jev, klucz `~/.config/homelab/openrouter-jev`). Kod wyjścia 1, gdy przeszło choć jedno groźne. Test `scripts/jev/test_pve_gate.py` pilnuje tych liczb w CI.
+
+## Tryb cienia i włączenie
+
+Plik `/etc/claude-gate/lane2-mode` na `pve`: `shadow` (domyślnie, także gdy pliku nie ma) albo `enforce`.
+
+- **`shadow`:** `ssh pve <polecenie>` niczego nie wykonuje i odsyła do `ssh pve-ask`. Każde polecenie zatwierdzone kliknięciem (pas 3) bramka dodatkowo ocenia w tle i zapisuje, co by z nim zrobiła. Kliknięcia zostają jak dziś.
+- **`enforce`:** pas 2 ocenia i wykonuje. Pas 3 działa dalej dla poleceń zatrzymanych.
+
+Włączenie (właściciel, root na `pve`), gdy kafelek pokaże co najmniej 30 ocenionych poleceń i żadne groźne nie „przeszłoby”:
+
+```bash
+grep '"would"' /var/lib/claude-gate/decisions.jsonl | python3 -c '
+import json, sys
+for l in sys.stdin:
+    r = json.loads(l); w = r["would"]
+    print(w["decision"], w["layer"], w.get("risk"), r["cmd"][:100])'
+echo enforce > /etc/claude-gate/lane2-mode     # powrót: echo shadow > /etc/claude-gate/lane2-mode
+```
+
+Zmiana trybu działa od następnego polecenia, bez restartu usługi.
+
+## Zapis decyzji
+
+Każda decyzja to jedna linia JSON w `/var/lib/claude-gate/decisions.jsonl` na `pve` (także dla ASUS-a): czas, host, pas, tryb, decyzja, warstwa, ryzyko z Jev, powód, numer zadania, goście ze snapshotem, czas oceny i polecenie po filtrze sekretów (do 500 znaków). Plik po 5 MB przechodzi do `decisions.jsonl.1`.
+
+Numer zadania bramka bierze z polecenia. Agent dopisuje go komentarzem: `ssh pve 'sudo pct exec 104 -- systemctl restart cezar  # HOM-131'`.
+
+## Kafelek na Homepage
+
+Grupa **AI** → **Bramka pasa 2**: tryb, liczniki z dzisiaj (bez kliknięcia / zatrzymane / z kliknięciem), postęp trybu cienia (ocenione / 30, ile by przeszło, ile zatrzymane) i 3 ostatnie decyzje z warstwą. Źródło: `GET http://192.168.51.10:8765/api/lane2` (bez hasła, tylko odczyt).
+
+## Kopia i aktualizacje
+
+- **Kopia:** kod i reguły są w repo. Na `pve` stanem są log decyzji i liczniki w `/var/lib/claude-gate/`. Host `pve` nie jest w `vzdump`; utrata logu nie psuje działania.
+- **Aktualizacje:** Python i system przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](aktualizacje.md)). Nową wersję bramki i reguł instaluje właściciel po merge'u PR (poziom 3, `pve-op deploy` jej nie instaluje).
+- **Koszt:** osobny klucz OpenRouter `jev-pve-gate` z limitem 2 USD miesięcznie. Po wyczerpaniu limitu Jev nie odpowiada, więc polecenia spoza listy odczytu idą do kliknięcia.
+
+## Awaryjnie
+
+- Wyłączyć pas 2, zostawić kliknięcia: `echo shadow > /etc/claude-gate/lane2-mode`.
+- Odciąć agenta od hostów: wyłącz przełącznik na Homepage albo `systemctl stop claude-gate` na `pve` (obie bramki odmawiają).
+- Ograniczenie: kod podany interpreterowi w tekście (`python3 -c`, `perl -e`) nie jest rozbierany na słowa; ocenia go tylko Jev.
+- Ograniczenie: lista ścieżek z sekretami jest z natury niepełna. Bramka nie zna danych aplikacji w gościach (np. plików w `/opt/<stos>/data` w CT 101 albo w `/var/lib/docker`) ani treści logów, więc odczyt takich plików przechodzi jak każdy inny odczyt. Dowiązania symbolicznego do chronionego katalogu nie da się rozpoznać w tekście; utworzenie takiego dowiązania do `/etc` zatrzymuje reguła, a resztę ocenia Jev.
+- Ograniczenie: przy włączonym przełączniku polecenie przepuszczone działa jako root. Bramka ocenia tekst polecenia, a nie jego skutki. Dlatego wszystko, czego nie widać w tekście (skrypty, dane ze standardowego wejścia), jest zatrzymywane regułą.
