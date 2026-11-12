@@ -717,8 +717,8 @@ def hard_rule(cmd):
     why = secret_path(cmd)
     if why:
         return f"touches {why}", guests
-    if re.search(r"\$'[^']*\\[^']*'", cmd):
-        return "ANSI-C or locale quoting ($'…') hides the text from the rules", guests
+    if re.search(r"\$['\"]", _blank(cmd)):   # outside quotes only: inside "…" a `$"` is a plain dollar
+        return "ANSI-C or locale quoting ($'…' or $\"…\") gives bash a word the rules do not see", guests
     if re.search(r"(\(\(|\$\[|\$\{)[^\n]*<<", cmd):
         return "`<<` inside an arithmetic or parameter expansion (later lines would hide from the rules)", guests
     why = _heredoc_rule(cmd)
@@ -748,7 +748,52 @@ READ_ONLY = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "pwd",
              "systemctl", "journalctl", "ip", "tailscale", "proxmox-backup-manager", "mount"}
 DEV_PATH = re.compile(r"/dev/(?!null\b|stdout\b|stderr\b|zero\b|urandom\b|tty\b|fd/)")
 DEV_READERS = {"ls", "lsblk", "stat", "findmnt", "df", "readlink", "realpath", "test", "[", "file", "echo"}
-_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+def _blank(text, kinds="'\""):
+    """Replace the content of quoted strings of the given kinds with nothing, reading quotes the way bash
+    does (a quote inside the other kind of quotes is a plain character; backslash escapes outside single
+    quotes). The text outside quotes stays as it is, so `$`, patterns and paths there stay visible."""
+    out, state, i, n = [], None, 0, len(text)
+    while i < n:
+        c = text[i]
+        if state == "'":
+            if c == "'":
+                state = None
+                out.append(c)
+            elif "'" not in kinds:
+                out.append(c)
+        elif state == '"':
+            if c == "\\" and i + 1 < n:
+                if '"' not in kinds:
+                    out.append(text[i:i + 2])
+                i += 2
+                continue
+            if c == '"':
+                state = None
+                out.append(c)
+            elif '"' not in kinds:
+                out.append(c)
+        else:
+            if c == "\\" and i + 1 < n:
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            if c in "'\"":
+                state = c
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+class _Blanker:
+    """Drop-in for the old regex objects: .sub(_, text) blanks quoted content with _blank()."""
+    def __init__(self, kinds):
+        self.kinds = kinds
+
+    def sub(self, _repl, text):
+        return _blank(text, self.kinds)
+
+
+_QUOTED = _Blanker("'\"")
 _OK_REDIRECT_TEXT = re.compile(r"(?<![\w<>&])(2>&1|[12]?>/dev/null|&>/dev/null|</dev/null)(?=\s|$)")
 
 
@@ -761,7 +806,7 @@ def has_redirect(seg):
     return "<" in t or ">" in t
 
 
-_QUOTED_SINGLE = re.compile(r"'[^']*'")
+_QUOTED_SINGLE = _Blanker("'")
 _GLOB = re.compile(r"[*?]|\[[^\]\s]+\]|\{[^{}\s]*(,|\.\.)[^{}\s]*\}|^~\w")
 
 
@@ -960,7 +1005,7 @@ def _readlisted(cmd, depth=0):
     if info["subst"] or info["heredoc"]:
         return False
     for seg, _ in segs:
-        if re.search(r"\$(?!\?)", re.sub(r"'[^']*'", "''", seg)) or has_redirect(seg) or expansion(seg) \
+        if re.search(r"\$(?!\?)", _blank(seg, "'")) or has_redirect(seg) or expansion(seg) \
                 or re.search(r"(^|\s)~", _QUOTED.sub("''", seg)):
             return False
         words = gate._words(seg)

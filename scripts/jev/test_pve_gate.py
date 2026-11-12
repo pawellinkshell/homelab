@@ -349,6 +349,19 @@ class FourthReview(unittest.TestCase):
                   "sudo systemctl restart 'pve*'", "sudo systemctl restart pve?roxy"):
             self.assertEqual(g.decide(c, risk_fn=safe_jev)["layer"], "rule", c)
 
+    def test_review_round_11_nested_quotes_do_not_hide_expansions(self):
+        for c in ("echo \"'\" ${X:-a} \"'\"", "find \"'\" /tmp ${X:--newer} \"'\"", "cat \"'\" /tmp/a${X:-b}c \"'\""):
+            for form in (c, "sudo pct exec 101 -- " + c):
+                self.assertFalse(g.readlisted(form), form)
+        self.assertIn("variable inside a name", g.hard_rule("cat \"'\" /tmp/a${X:-b}c \"'\"")[0] or "")
+        d = g.decide("sudo pct exec 101 -- find \"'\" /tmp ${X:--delete} \"'\"", risk_fn=safe_jev)
+        self.assertNotEqual(d["layer"], "readlist")
+        for c in ("echo $'abc'", 'echo $"abc"', "sudo pct exec 101 -- cat $'/etc/hostname'"):
+            self.assertEqual(g.decide(c, risk_fn=safe_jev)["layer"], "rule", c)
+        self.assertEqual(g._blank("a 'b $c' \"d $e\" \"'\" $f \"'\"", "'"), "a '' \"d $e\" \"'\" $f \"'\"")
+        self.assertTrue(g.readlisted("echo 'cost: $5'"))                     # $ inside real single quotes is text
+        self.assertIsNone(g.hard_rule('grep -vE "^\\s*$" /tmp/x')[0])       # `$"` closing a double-quoted string
+
     def test_heredoc_the_gate_cannot_delimit_is_stopped(self):
         tails = ("reboot", "sudo pct exec 104 -- docker inspect web", "sudo pct exec 104 -- touch /tmp/x")
         for delim in ("E-OF", "E\\OF", 'E"O"F', "EOF.x", "E$x"):
