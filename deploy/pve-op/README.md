@@ -8,6 +8,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 | `policy.toml` | `/etc/pve-op/policy.toml` (`root:root 644`) | Lista dozwolonych; zmiana tylko przez PR |
 | — | `/etc/pve-op/mode` | `shadow` (domyślnie) albo `enforce`; od 2026-11-11 `enforce` |
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
+| — | `/var/lib/pve-op-status/summary.json` (katalog `0755`, plik `0644`) | Podsumowanie dla kafelka pve-op (czyta `claude-gate`); `/var/lib/pve-op` zostaje `0700` ([HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)) |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
 | — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` |
 | `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` (też w `run_checks.py`) |
