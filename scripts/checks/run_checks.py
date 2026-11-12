@@ -22,6 +22,7 @@ Rules:
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
+- cache guard hook tests (.claude/hooks/test_cache_guard.py): .claude/hooks/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -37,6 +38,7 @@ CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
 CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
+CACHE_GUARD_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", "test_cache_guard.py")
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")
 HOSTSTATS_TESTS = tuple(sorted(os.path.join(HOSTSTATS_DIR, f) for f in os.listdir(HOSTSTATS_DIR)
@@ -124,6 +126,8 @@ def select(changed, removed):
     if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
                              for p in changed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))
+    if checks_changed or any(p.startswith(".claude/hooks/") for p in changed):
+        selected.append((CACHE_GUARD_TESTS, ".claude/hooks/ or scripts/checks/ changed"))
     return selected
 
 
