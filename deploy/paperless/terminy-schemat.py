@@ -21,8 +21,7 @@ FIELDS = [
 ]
 ACCOUNT = "terminy"
 # Read documents and their names, change documents (custom fields only; see terminy.py). Nothing else.
-PERMS = ["view_document", "change_document", "view_customfield", "view_documenttype",
-         "view_correspondent", "view_tag"]
+PERMS = ["view_document", "change_document", "view_customfield", "view_documenttype"]
 WORKFLOW = "Terminy: dostęp do dokumentów"
 VIEW = "Terminy otwarte"
 

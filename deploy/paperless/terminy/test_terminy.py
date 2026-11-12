@@ -82,6 +82,13 @@ class Reguly(unittest.TestCase):
                  "Termin płatności raty 2 519,84 PLN 26.03.2027")
         self.assertEqual(w["termin"], D(2027, 3, 26))
 
+    def test_platnosc_data_tylko_w_tym_samym_zdaniu(self):
+        self.assertIsNone(ocen("Termin płatności: przelew 14 dni. Data sprzedaży 01.12.2026"))
+
+    def test_umowa_obowiazuje_od_do(self):
+        w = ocen("Umowa obowiązuje od dnia 01.01.2026 r. do dnia 31.12.2026 r.")
+        self.assertEqual((w["termin"], w["regula"]), (D(2026, 12, 31), "umowa"))
+
     def test_ogolne_warunki_umowy_nie_pasuja(self):
         for s in ("Wypłata z kredytu musi nastąpić przed terminem płatności pierwszej raty kapitałowo-odsetkowej.",
                   "Odpowiedź na reklamację zostanie wysłana w terminie 30 dni od dnia jej otrzymania.",
@@ -171,10 +178,13 @@ class FakeApi:
     def __init__(self, docs):
         self.docs = {d["id"]: d for d in docs}
         self.patches = []
+        self.odmowa = set()   # document ids whose PATCH is refused
 
     def __call__(self, metoda, sciezka, body=None):
         if metoda == "PATCH":
             i = int(sciezka.split("/")[3])
+            if i in self.odmowa:
+                raise t.urllib.error.HTTPError(sciezka, 403, "Forbidden", None, None)
             self.patches.append((i, body))
             self.docs[i]["custom_fields"] = body["custom_fields"]
             return {}
@@ -310,6 +320,17 @@ class Krok(unittest.TestCase):
         self.assertEqual(self._stan()["najblizsze"][0]["id"], 1)
         self.assertEqual(t.wczytaj_znane(), {1, 2})
         self.assertEqual(t.krok(self.now + 600, api)["nowe"], 0)
+
+    def test_odmowa_zapisu_jednego_dokumentu_nie_zatrzymuje_przebiegu(self):
+        api = FakeApi([doc(1, FAKTURA), doc(2, FAKTURA)])
+        api.odmowa = {1}
+        s = t.krok(self.now, api)
+        self.assertEqual((s["nowe"], s["ts"]), (1, self.now))
+        self.assertEqual(s["blad"], "zapis dokumentu #1: HTTP 403 (błędów zapisu: 1)")
+        self.assertEqual(t.wczytaj_znane(), {2})   # 1 is tried again
+        api.odmowa = set()
+        s = t.krok(self.now + 600, api)
+        self.assertEqual((s["nowe"], s["blad"], t.wczytaj_znane()), (1, None, {1, 2}))
 
     def test_nowa_wersja_regul_czyta_od_nowa(self):
         t.zapisz_json(os.path.join(self.tmp.name, t.ZNANE_PLIK), {"wersja": t.WERSJA_REGUL - 1, "ids": [1, 2]})

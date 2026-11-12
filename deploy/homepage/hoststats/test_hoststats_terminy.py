@@ -65,7 +65,12 @@ class DeadlinesTile(unittest.TestCase):
     def test_stale_and_error(self):
         self.assertTrue(self.render(ts=NOW - 3600)["stan"].startswith("❌ odczyt terminów nie działa"))
         self.assertEqual(self.render(blad="OSError: connection refused")["stan"],
-                         "⚠️ błąd odczytu z Paperless: OSError: connection refused")
+                         "⚠️ błąd usługi terminy: OSError: connection refused")
+
+    def test_first_pass_failed(self):
+        with open(os.path.join(self.tmp.name, "terminy.json"), "w") as f:
+            json.dump({"blad": "RuntimeError: brak pól własnych", "blad_ts": NOW, "co_ile": 600}, f)
+        self.assertEqual(self.h.term_render(NOW)["stan"], "❌ odczyt terminów nie działa: RuntimeError: brak pól własnych")
 
     def test_summary_line(self):
         self.render([], [item(2, "2026-11-01")])

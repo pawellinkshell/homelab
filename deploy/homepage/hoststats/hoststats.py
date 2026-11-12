@@ -979,6 +979,8 @@ def term_list(items):
 def term_render(now=None):
     now = time.time() if now is None else now
     s = _term_json()
+    if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
+        return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
     if not s or not s.get("ts"):
         return {"stan": "⚪ terminy z dokumentów nie wdrożone (docs/dokumenty.md)", "najblizsze": "—", "po_terminie": "—"}
     # the file holds dated items; what is overdue is decided now, not when the file was written
@@ -992,7 +994,7 @@ def term_render(now=None):
     elif late:
         stan = f"⚠️ {len(late)} po terminie · {n_txt}"
     elif s.get("blad"):
-        stan = f"⚠️ błąd odczytu z Paperless: {str(s['blad'])[:120]}"
+        stan = f"⚠️ błąd usługi terminy: {str(s['blad'])[:120]}"
     elif soon:
         stan = f"📅 {n_txt}"
     else:

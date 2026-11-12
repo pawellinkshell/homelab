@@ -114,12 +114,13 @@ WEZWANIE = r"wezwanie\s+do\s+zapłaty|ponaglenie|upomnienie|przedsądowe"
 DO_DNIA = r"\bdo\s+(?:dnia\s+)?(" + DATA + ")"
 W_TERMINIE_DNI = r"w\s+terminie\s+(\d{1,2})\s+dni"
 PLATNOSC = (r"(?:termin\w*\s+(?:płatności|zapłaty|spłaty)|data\s+płatności|płatn[aey]\s+do"
-            r"|zapłacić\s+do|zapłat\w+\s+do)\b.{0,40}?(" + DATA + ")")
+            r"|zapłacić\s+do|zapłat\w+\s+do)\b[^.]{0,40}?(" + DATA + ")")   # the date in the same sentence
 HARMONOGRAM_NAGLOWEK = r"harmonogram|(?:dzień|termin|data)\s+spłaty"
 HARMONOGRAM = (r"(?:^|\n)[ \t]*(?:\d{1,3}\.?[ \t]+)?(" + DATA + r")((?:[ \t]+" + KWOTA
                + r"(?:[ \t]*(?:zł|PLN))?){2,7})")
 MAX_TEKST_KWOTY = 8000   # longer texts are contracts: „do zapłaty” there is general terms (policies excepted)
 UMOWA = (r"(?:zawart\w+\s+na\s+(?:czas|okres)\s+(?:określony|oznaczony)[^.]{0,60}?\bdo(?:\s+dnia)?"
+         r"|obowiązuje\s+od(?:\s+dnia)?\s+" + DATA + r"(?:\s*r\.)?\s+do(?:\s+dnia)?"
          r"|(?:obowiązuje|ważn[aey]|wygasa)\s+(?:do|z\s+dniem)(?:\s+dnia)?)\W{0,3}(" + DATA + ")")
 OGOLNA = (r"(?:(?:w\s+(?:nieprzekraczalnym\s+)?terminie|najpóźniej|nie\s+później\s+niż)\s+do(?:\s+dnia)?"
           r"|\bdo\s+dnia)\W{0,3}(" + DATA + ")")
@@ -348,7 +349,7 @@ def _dodano(doc, dzis):
 def przebieg(zapis, dzis=None, api=api, znane=None):
     """One pass over the documents not seen yet (`znane`: set of ids, updated in place).
     zapis=False changes nothing. Returns (documents, results); a result is
-    {"id", "tytul", "kategorie", "wynik" (ocen() or None), "zapisano": bool}."""
+    {"id", "tytul", "kategorie", "wynik" (ocen() or None), "zapisano": bool, "blad": text or None}."""
     dzis = dzis or datetime.date.today()
     znane = set() if znane is None else znane
     ids, opcje = pola(api)
@@ -363,17 +364,21 @@ def przebieg(zapis, dzis=None, api=api, znane=None):
             continue  # no text yet (OCR or password removal still running): try again next pass
         typ = typy.get(doc.get("document_type"))
         wynik = ocen(tekst, dzis, _dodano(doc, dzis), typ)
-        zapisano = False
+        zapisano, blad = False, None
         if wynik and zapis:
             body = nowe_pola(doc, wynik, ids, opcje)
             if body:
-                api("PATCH", f"/api/documents/{doc['id']}/", {"custom_fields": body})
-                doc["custom_fields"] = body
-                zapisano = True
-        if zapis:
+                try:
+                    api("PATCH", f"/api/documents/{doc['id']}/", {"custom_fields": body})
+                    doc["custom_fields"] = body
+                    zapisano = True
+                except urllib.error.HTTPError as e:
+                    # one refused document must not stop the pass; it is tried again next time
+                    blad = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
+        if zapis and not blad:
             znane.add(doc["id"])
         wyniki.append({"id": doc["id"], "tytul": doc.get("title") or "", "kategorie": kategorie(tekst, typ),
-                       "wynik": wynik, "zapisano": zapisano})
+                       "wynik": wynik, "zapisano": zapisano, "blad": blad})
     return docs, wyniki
 
 
@@ -482,7 +487,9 @@ def krok(now=None, api=api):
         ids, opcje = pola(api)
         s = stan(docs, ids, opcje, dzis)
         zapisz_json(os.path.join(STAN, ZNANE_PLIK), {"wersja": WERSJA_REGUL, "ids": sorted(znane)})
-        s.update({"ts": now, "co_ile": CO_ILE, "blad": None,
+        bledy = [w["blad"] for w in wyniki if w["blad"]]
+        s.update({"ts": now, "co_ile": CO_ILE,
+                  "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
                   "nowe": sum(1 for w in wyniki if w["zapisano"])})
     except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
         s = wczytaj_json(path) or {}

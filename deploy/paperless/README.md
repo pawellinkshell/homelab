@@ -81,10 +81,11 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 
 | Element | Opis |
 |---|---|
-| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`, `view_correspondent`, `view_tag`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
+| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
 | Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy` |
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
+| Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: błąd jest na kafelku (⚠️), a dokument wraca w następnym przebiegu |
 | Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd) i `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł). Czytają go tylko do odczytu: hoststats (`GET /api/terminy`, kafelek i linia „Terminy” na stronie Start) i `poczta-odsiew` (początek raportu dziennego na iPhone'a) |
 | Alarm | termin minął, a „Załatwione” nie jest zaznaczone: ⚠️ na kafelku i w stanie ogólnym, „dokumenty po terminie: N” w tytule raportu |
 
