@@ -178,9 +178,13 @@ class UnitTest(unittest.TestCase):
         def run(head, status="modified", n=name):
             return am.file_reasons([mod(n, status)], fetch_from({n: base}, {n: head}))
         # comments, order and example values may change
-        self.assertEqual(run("# Panel\nHOMEPAGE_VAR_OLD=\nHOMEPAGE_VAR_PVE_TOKEN=przyklad\n"), [])
+        self.assertEqual(run("# Panel\n# HOMEPAGE_VAR_OLD=x\nHOMEPAGE_VAR_PVE_TOKEN=przyklad\n"), [])
+        # a commented-out variable is documentation; uncommenting it makes it new
+        self.assertEqual(run(base + "# HOMEPAGE_VAR_COMMENTED=\n#OTHER=1\n"), [])
+        r = run(base.replace("# HOMEPAGE_VAR_OLD=", "HOMEPAGE_VAR_OLD="))
+        self.assertTrue(r and r[0].endswith(": HOMEPAGE_VAR_OLD"), r)
         for head, key in ((base + "HOMEPAGE_VAR_NEW_TOKEN=\n", "HOMEPAGE_VAR_NEW_TOKEN"),
-                          (base + "# HOMEPAGE_VAR_COMMENTED=\n", "HOMEPAGE_VAR_COMMENTED"),
+                          (base + "SPACED = 1\n", "SPACED"),
                           (base + "export  API_KEY=abc\n", "API_KEY"),
                           (base + "TZ=Europe/Warsaw\n", "TZ")):
             r = run(head)
@@ -330,6 +334,26 @@ class UnitTest(unittest.TestCase):
             svc + "    secrets:\n      - s\nsecrets:\n  s:\n    file:\n      /etc/shadow\n",
         )
         cases += (
+            # the YAML escape '' keeps the quote open: the rest is text, not a comment
+            svc + "    volumes:\n      - './x'' #/../../../..:/host'\n",
+            svc + "    volumes:\n      - './x'' #/../../../../var/run/docker.sock:/var/run/docker.sock'\n",
+            svc + "    env_file: './a'' #/../../vaultwarden/.env'\n",
+            svc + "    labels:\n      a: 'x''y'\n",
+            svc + '    labels:\n      a: "x" "y"\n',                          # text after a closing quote
+            svc + "    labels:\n      a: 'x'y\n",
+            svc + "    command: [\"a\", 'b''c']\n",                           # doubled quote in a flow sequence
+            svc + "    volumes:\n      - - './x'' #/../..:/host'\n",          # nested list hides the quote
+            svc + "    volumes:\n      - ? x\n",
+        )
+        for added in cases:
+            r = compose_reasons(COMPOSE + added)
+            self.assertTrue(any("cannot judge" in x for x in r), (added, r))
+        # in a plain value a quote is an ordinary character and ` #` starts a comment:
+        # YAML reads `- ./x:/data` here, and so do the checks
+        self.assertEqual(compose_reasons(COMPOSE + svc + "    volumes:\n      - ./x:/data #'/../..:/host\n"), [])
+        r = compose_reasons(COMPOSE + svc + "    volumes:\n      - /etc:/data #'x'\n")
+        self.assertTrue(any("more host access" in x for x in r), r)
+        cases = (
             svc + "    image:\u00a0nginx:1.29.8\n",                           # no-break space
             svc + "    labels:\n      a: b\u200bc\n",                         # zero-width space
             svc + "    labels:\n      a: b\x07\n",
@@ -382,6 +406,19 @@ class UnitTest(unittest.TestCase):
             r = compose_reasons(COMPOSE + added)
             self.assertTrue(any("more host access" in x for x in r), (added, r))
         self.assertEqual(compose_reasons(COMPOSE + "configs:\n  c:\n    file: ./nginx.conf\n"), [])
+        # /opt/<stack> only for the stack that owns the file
+        own = svc + "    volumes:\n      - /opt/filebrowser/stan:/stan\n"
+        other = svc + "    volumes:\n      - /opt/vaultwarden/data:/vw\n"
+        name = "deploy/filebrowser/docker-compose.yml"
+        self.assertEqual(compose_reasons(COMPOSE + own, name=name), [])
+        for added, n in ((other, name), (own, "deploy/navidrome/docker-compose.yml"),
+                         (own, "scripts/x/docker-compose.yml")):
+            r = compose_reasons(COMPOSE + added, name=n)
+            self.assertTrue(any("more host access" in x for x in r), (added, n, r))
+        for added in (svc + "    use_api_socket: true\n", svc + "    provider:\n      type: x\n",
+                      svc + "    build:\n      context: .\n      entitlements:\n        - security.insecure\n"):
+            r = compose_reasons(COMPOSE + added)
+            self.assertTrue(any("more host access" in x for x in r), (added, r))
 
     def test_b_counts_lines_not_sets(self):
         # the same line copied to another service is new
@@ -462,7 +499,8 @@ class UnitTest(unittest.TestCase):
                      base + "RUN <<EOF\nFROM alpine:3.19 AS nginx\nEOF\nCOPY --from=nginx /x /x\n",
                      base + "COPY <<-EOT /app/x\nhello\nEOT\n",
                      "# escape=`\n" + base + "RUN echo hi \\\nFROM nginx:latest\n",
-                     "#ESCAPE = `\n" + base):
+                     "#ESCAPE = `\n" + base,
+                     base + "ONBUILD COPY --from=nginx /x /x\n", base + "onbuild RUN true\n"):
             r = docker(head)
             self.assertTrue(r and "Dockerfile the checks cannot judge" in r[0], (head, r))
         # a heredoc that was already in the file still refuses: the reader cannot be trusted

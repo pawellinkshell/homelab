@@ -48,7 +48,7 @@ Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`,
 Klasa B odmawia, gdy PR:
 
 - **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A);
-- **dodaje zmienną do `*.env.example`** (nowy sekret albo ustawienie, którego wartość wpisujesz do `.env`) albo dodaje sam plik `.env`. Zmiana komentarza, kolejności i przykładowej wartości przechodzi;
+- **dodaje zmienną do `*.env.example`** (nowy sekret albo ustawienie, którego wartość wpisujesz do `.env`) albo dodaje sam plik `.env`. Zmiana komentarza, kolejności i przykładowej wartości przechodzi. Zmienna w komentarzu (`# NAZWA=`) to opis; liczy się jako nowa dopiero po odkomentowaniu;
 - **wystawia port poza LAN**:
     - każda zmiana w `deploy/<stos>/ts-config/` (Tailscale Serve i Funnel),
     - nowy wpis `ports:` inny niż `192.168.51.x:port:port` albo `127.0.0.1:port:port` (np. `"8443:443"` słucha na wszystkich interfejsach),
@@ -57,14 +57,14 @@ Klasa B odmawia, gdy PR:
 - **dodaje linię compose, której skrypt nie umie ocenić**. Skrypt czyta plik linia po linii, więc nowa linia musi być prostym YAML-em: `klucz:`, `klucz: wartość` albo `- element`. Odmowa:
     - każdy inny kształt linii (np. sama wartość w następnej linii po `source:`), bloki tekstu `|` i `>`,
     - zapis w nawiasach klamrowych (`web: {image: x}`) i lista w nawiasach kwadratowych poza `command`, `entrypoint`, `test` i kilkoma podobnymi kluczami,
-    - klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, niezamknięty cudzysłów, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, nietypowe białe znaki,
+    - klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, podwojony apostrof `''`, tekst po zamykającym cudzysłowie, niezamknięty cudzysłów, lista w liście, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, nietypowe białe znaki,
     - `..` w ścieżce, `name:` (nazwa projektu albo zasobu), `include`, `extends`, `dockerfile`, budowanie obrazu z adresu sieciowego;
-- **dodaje `Dockerfile` z heredokiem (`<<`) albo dyrektywą `# escape=`**: zmieniają sposób czytania reszty pliku;
+- **dodaje `Dockerfile` z heredokiem (`<<`), dyrektywą `# escape=` albo `ONBUILD`**: zmieniają sposób czytania reszty pliku;
 - **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132):
     - `privileged`, `cap_add`, `devices`, `device_cgroup_rules`, `gpus`, `group_add`, `pid`, `ipc`, `uts`, `userns_mode`, `cgroup*`, `runtime`, `sysctls`, `volumes_from`,
     - gniazdo Dockera (`docker.sock`), profil `unconfined`, `no-new-privileges:false`,
-    - `driver`, `driver_opts`, `device`, `external` przy wolumenie albo sieci,
-    - ścieżka hosta spoza `/mnt/crucial/…`, `/opt/<stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
+    - `driver`, `driver_opts`, `device`, `external` przy wolumenie albo sieci, `use_api_socket`, `entitlements`, `provider`,
+    - ścieżka hosta spoza `/mnt/crucial/…`, `/opt/<ten sam stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
 
 Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje, i liczy linie osobno dla każdej usługi: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii albo jej przeniesienie do innej usługi liczy się jako nowa linia. Gdy pliku nie da się pobrać, odmawia.
 
