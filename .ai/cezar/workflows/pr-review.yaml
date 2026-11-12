@@ -7,6 +7,8 @@ description: Review of an open GitHub PR at one head commit → PASS/FAIL matrix
 steps:
   - id: review
     name: PR review
+    # HOM-178: no step model on purpose; scripts/agent/pr-review always sends the run model
+    # (opus, or sonnet for docs-only PRs). Start this workflow only through that script.
     prompt: |
       Review a pull request in the homelab repo. You are a reviewer: do not edit repo files,
       commit, push, comment on GitHub, or reach hosts.

@@ -63,9 +63,11 @@ class HandoffTest(unittest.TestCase):
         r = self.run_h("--model", "gpt", "Continue HOM-95: docs page for model routing")
         self.assertEqual(r.returncode, 2)
 
-    def test_no_model_flag_by_default(self):
+    def test_opus_by_default(self):
+        # HOM-178: never rely on the CLI default model
         self.run_h("Continue HOM-82: PR 2 deploy manifests")
-        self.assertNotIn("--model", (self.tmp / "args").read_text())
+        self.assertIn("--model opus", (self.tmp / "args").read_text())
+        self.assertEqual(self.log()[0]["model"], "opus")
 
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()
