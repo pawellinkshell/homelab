@@ -86,7 +86,29 @@ Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech s
 
 ### Raport
 
-Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Powiadomienie na iPhonie to zwykły tekst, więc układ robią ikony i puste linie: każda grupa zaczyna się nagłówkiem z ikoną (🔴 do zrobienia, 🟠 ważne, ⚠️ podejrzane, ❔ niepewne, 🔔 alerty kont), a nadawcę od tematu oddziela „—”. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+
+Przykład:
+
+```text
+Poczta: 1 do zrobienia, 5 ważnych, 1 podejrzana (tryb próbny)
+
+🔴 Do zrobienia (1)
+• Autopay — Zmiany w regulaminie: zaakceptuj nowe warunki
+
+🟠 Ważne (5)
+• Google Play — Informacje o Twojej prośbie o zwrot środków
+• Google One — Twoja subskrypcja została anulowana ×2
+• …
+
+⚠️ Podejrzane (1)
+• Nieznany nadawca — Dopłać 1,99 zł do paczki
+
+🔔 Alerty kont (40)
+Google ×19, Zespół kont Microsoft ×8, Apple ×3 i 10 innych
+
+Informacje: 10 · szum: 85
+```
 
 Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
 
