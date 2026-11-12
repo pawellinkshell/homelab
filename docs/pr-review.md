@@ -45,31 +45,18 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
 
+Pliki, które decydują, co działa i do czego ma dostęp, zawsze merge'ujesz Ty. Skrypt nie czyta więc składni Compose, Dockera ani powłoki. Twoja decyzja z 2026-11-12: siedem rund recenzji HOM-132 znajdowało kolejne zapisy, których czytnik linia po linii nie widział (np. `${A:-..}` w ścieżce montowania).
+
 Klasa B odmawia, gdy PR:
 
-- **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A);
-- **dodaje zmienną do `*.env.example`** (nowy sekret albo ustawienie, którego wartość wpisujesz do `.env`) albo dodaje sam plik `.env`. Zmiana komentarza, kolejności i przykładowej wartości przechodzi. Zmienna w komentarzu (`# NAZWA=`) to opis; liczy się jako nowa dopiero po odkomentowaniu;
-- **wystawia port poza LAN**:
-    - każda zmiana w `deploy/<stos>/ts-config/` (Tailscale Serve i Funnel),
-    - nowy wpis `ports:` inny niż `192.168.51.x:port:port` albo `127.0.0.1:port:port` (np. `"8443:443"` słucha na wszystkich interfejsach),
-    - nowa linia `network_mode`, zmienna `TS_*` albo `funnel` w pliku compose;
-- **dodaje obraz bez przypiętej wersji** w `image:` (compose) albo w `Dockerfile` (`FROM`, `COPY --from=`, `RUN --mount=…,from=`): potrzebny tag z numerem wersji albo skrót `@sha256:…`. `latest`, tag bez cyfr, brak tagu i zmienna zamiast tagu nie przechodzą. Obraz `homelab/<nazwa>:local` (budowany z `Dockerfile` stosu) przechodzi;
-- **dodaje linię compose, której skrypt nie umie ocenić**. Skrypt czyta plik linia po linii, więc nowa linia musi być prostym YAML-em: `klucz:`, `klucz: wartość` albo `- element`. Odmowa:
-    - każdy inny kształt linii (np. sama wartość w następnej linii po `source:`), bloki tekstu `|` i `>`,
-    - zapis w nawiasach klamrowych (`web: {image: x}`) i lista w nawiasach kwadratowych poza `command`, `entrypoint`, `test` i kilkoma podobnymi kluczami,
-    - klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, podwojony apostrof `''`, tekst po zamykającym cudzysłowie, niezamknięty cudzysłów, lista w liście, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, nietypowe białe znaki,
-    - `..` w ścieżce, `name:` (nazwa projektu albo zasobu), `include`, `extends`, `dockerfile`, budowanie obrazu z adresu sieciowego;
-- **dodaje `Dockerfile` z heredokiem (`<<`), dyrektywą `# escape=` albo `ONBUILD`**: zmieniają sposób czytania reszty pliku;
-- **ma w pliku compose, `Dockerfile` albo `.env.example` znak sterujący lub BOM** (np. `\f`, `\v`, samotne `\r`): Python dzieli przy nich linie inaczej niż Docker, więc plik jest odrzucany w całości; końce linii CRLF są w porządku;
-- **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132):
-    - `privileged`, `cap_add`, `devices`, `device_cgroup_rules`, `gpus`, `group_add`, `pid`, `ipc`, `uts`, `userns_mode`, `cgroup*`, `runtime`, `sysctls`, `volumes_from`,
-    - gniazdo Dockera (`docker.sock`), profil `unconfined`, `no-new-privileges:false`,
-    - `driver`, `driver_opts`, `device`, `external` przy wolumenie albo sieci, `use_api_socket`, `entitlements`, `provider`,
-    - ścieżka hosta spoza `/mnt/crucial/<katalog>/…` (cały dysk `/mnt/crucial` też odmawia), `/opt/<ten sam stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
+- **zmienia albo dodaje plik compose** (`compose*.yml`, `docker-compose*.yml`), **`Dockerfile`/`Containerfile`** (każda nazwa, która je zawiera), **`*.env.example`** albo cokolwiek w **`deploy/<stos>/ts-config/`** (Tailscale Serve i Funnel);
+- **zmienia plik YAML/JSON stosu, który mógłby być plikiem compose**: ma klucz `services` (w dowolnym zapisie), sekwencję `\x…`/`\u…`, znak sterujący albo BOM. Compose umie wczytać plik o dowolnej nazwie, więc skrypt sprawdza treść z bazy i z czubka PR (API GitHuba); gdy pliku nie da się pobrać, odmawia;
+- **dodaje plik `.env`**;
+- **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A).
 
-Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje, i liczy linie osobno dla każdej usługi: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii albo jej przeniesienie do innej usługi liczy się jako nowa linia. Gdy pliku nie da się pobrać, odmawia.
+Sam agent merguje resztę stosu: konfigurację Homepage, `hoststats`, kod i skrypty aplikacji, ich pliki konfiguracyjne i `manifest.json` (co instaluje `pve-op app-deploy`, sprawdza sam `pve-op`).
 
-Czego skrypt nie wykryje: tunelu uruchomionego z przypiętego obrazu (np. `cloudflared` z `command: tunnel …`) ani szkodliwej zmiany w skrypcie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara. Parser liniowy jest celowo ostrożny: gdy czegoś nie rozumie, odmawia i PR trafia do Ciebie.
+Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara.
 
 Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a agent wdraża te z manifestem (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
 
