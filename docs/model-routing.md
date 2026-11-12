@@ -15,7 +15,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | Zadanie | Agent | Model | Dlaczego |
 | -- | -- | -- | -- |
 | Rozmowa z właścicielem, planowanie, kod, wdrożenia na hostach | CT 103, sesja główna | Opus | ocena sytuacji, dostęp root |
-| Sesja z przekazania: kod, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103, `scripts/agent/handoff` | Opus (domyślny) | jakość implementacji |
+| Sesja z przekazania: kod, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103, `scripts/agent/handoff` | Opus (przypięty domyślnie) | jakość implementacji |
 | Sesja z przekazania: tylko `docs/` lub tekst w Linear | CT 103, `handoff --model sonnet` | Sonnet | tekst, bez ryzyka w kodzie |
 | Sprawdzenie stanu (usługa, przebieg, plik) | bez agenta: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | brak | 0 tokenów |
 | Sprawdzenie, które wymaga agenta (tylko odczyt) | podagent z modelem Haiku | Haiku | odczyt, bez decyzji |
@@ -46,7 +46,9 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 ## Jak ustawić model
 
-- Sesja w CT 103: `claude --model sonnet`; przekazanie: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"`.
+**Model zawsze jest przypięty ([HOM-178](https://linear.app/pawel-linkshell-homelab/issue/HOM-178)).** Od 2026-11-10 domyślny model CLI to Fable 5.2 (2,5× droższy od Opus), a Cezar nie ma modelu domyślnego (`defaultModels: {}`). Dlatego nic nie polega na modelu domyślnym: `handoff` bez `--model` uruchamia sesję z `--model opus`, `pr-review` zawsze wysyła model przebiegu (`sonnet` dla PR tylko z `docs/`, inaczej `opus`), a każdy krok agentowy w `.ai/cezar/workflows/*.yaml` ma `model:`. Wyjątek: krok `review` w `pr-review.yaml` bierze model przebiegu ze skryptu `scripts/agent/pr-review`, więc ten workflow uruchamia się tylko przez skrypt.
+
+- Sesja w CT 103: `claude --model sonnet`; przekazanie: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"` (bez flagi: `--model opus`).
 - Krok workflow Cezara: `model: sonnet` w kroku w `.ai/cezar/workflows/*.yaml`. Model kroku ma pierwszeństwo przed modelem przebiegu.
 - Przebieg Cezara: pole `"model"` w `POST /runs`; działa dla kroków bez własnego modelu.
 - Dostępne modele: `cezar-api GET "/models?runner=claude"`.

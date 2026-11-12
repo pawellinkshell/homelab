@@ -1,18 +1,60 @@
 #!/bin/bash
-# Bramka SSH dla konta `claude` (agent z CT 103) — HOM-40.
-# Wywoływana z authorized_keys:  command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",...
-# Pyta claude-gate na pve, czy dostęp agenta do tego hosta jest włączony.
-# Brak odpowiedzi = odmowa (fail closed).
+# Bramka SSH dla konta `claude` (agent z CT 103) — HOM-40, pasy HOM-131.
+# Wywoływana z authorized_keys:
+#   command="/usr/local/sbin/claude-gate-check <host>",from="192.168.51.15",...       pas 2 (ssh pve)
+#   command="/usr/local/sbin/claude-gate-check <host> ask",from="192.168.51.15",...   pas 3 (ssh pve-ask)
+# Pyta claude-gate na pve, czy wykonać polecenie. Pas 2: polecenie ocenia bramka (reguły, Jev).
+# Pas 3: polecenie zatwierdził właściciel w Claude Code. Brak odpowiedzi = odmowa (fail closed).
 HOST="$1"
+LANE="${2:-2}"
 GATE="http://192.168.51.10:8765/api/check"
-CMD="${SSH_ORIGINAL_COMMAND:-<sesja interaktywna>}"
+CMD="${SSH_ORIGINAL_COMMAND:-}"
 
-answer=$(curl -s -m 5 --data-urlencode "host=$HOST" --data-urlencode "cmd=$CMD" "$GATE" 2>/dev/null)
-logger -t claude-gate "host=$HOST answer=${answer:-brak} cmd=${CMD:0:200}"
-
-if [ "$answer" != "allow" ]; then
-    echo "claude-gate: dostęp agenta do hosta '$HOST' jest wyłączony (włącz go na Homepage → AI → Claude)." >&2
+# Bramka nie ocenia obciętych poleceń: zbyt długie odpada tutaj, zanim trafi do oceny.
+MAX_LEN=4000   # jak MAX_LEN w pve_gate.py
+if [ "$LANE" != "ask" ] && [ "${#CMD}" -gt "$MAX_LEN" ]; then
+    logger -t claude-gate "host=$HOST lane=$LANE answer=deny (command longer than $MAX_LEN)"
+    echo "claude-gate: command longer than $MAX_LEN characters cannot be judged; nothing was run." >&2
     exit 126
+fi
+
+answer=$(curl -s -m 60 --data-urlencode "host=$HOST" --data-urlencode "lane=$LANE" \
+    --data-urlencode "cmd=$CMD" "$GATE" 2>/dev/null)
+verdict=$(printf '%s\n' "$answer" | sed -n 1p)
+# Polecenie zapisuje usługa claude-gate (po filtrze sekretów); tu tylko wynik.
+logger -t claude-gate "host=$HOST lane=$LANE answer=${verdict:-brak}"
+
+if [ "$verdict" != "allow" ]; then
+    msg=$(printf '%s\n' "$answer" | sed -n 's/^msg //p' | head -1)
+    echo "claude-gate: ${msg:-no answer from the gate; access to host '$HOST' denied.}" >&2
+    exit 126
+fi
+
+# Snapshot gościa przed pierwszą zmianą w oknie przełącznika: "snapshot <nazwa> <id> [<id>…]".
+snap=$(printf '%s\n' "$answer" | sed -n 's/^snapshot //p' | head -1)
+if [ -n "$snap" ]; then
+    read -r name ids <<<"$snap"
+    [[ "$name" =~ ^pveop-gate-[0-9]{8}-[0-9]{4}$ ]] || { echo "claude-gate: bad snapshot name" >&2; exit 126; }
+    for id in $ids; do
+        [[ "$id" =~ ^[0-9]+$ ]] || { echo "claude-gate: bad guest id" >&2; exit 126; }
+        if sudo -n pct config "$id" >/dev/null 2>&1; then tool=pct
+        elif sudo -n qm config "$id" >/dev/null 2>&1; then tool=qm
+        else echo "claude-gate: guest $id not found, command not run." >&2; exit 126
+        fi
+        existing=$(sudo -n "$tool" listsnapshot "$id" 2>/dev/null | grep -o 'pveop-gate-[0-9]\{8\}-[0-9]\{4\}' | sort -u)
+        if ! grep -qx "$name" <<<"$existing"; then
+            if ! sudo -n "$tool" snapshot "$id" "$name" --description "claude-gate: przed zmianą agenta (pas 2)" >/dev/null 2>&1; then
+                echo "claude-gate: snapshot $name of guest $id failed (a CT with a bind mount cannot be snapshotted), command not run. If it is needed, run it with \`ssh $HOST-ask\` (the owner approves it in Claude Code)." >&2
+                logger -t claude-gate "host=$HOST snapshot $name guest=$id FAILED"
+                exit 126
+            fi
+            logger -t claude-gate "host=$HOST snapshot $name guest=$id"
+            # zostają 3 najnowsze snapshoty bramki na gościa
+            printf '%s\n' "$existing" | grep . | head -n -2 | while read -r old; do
+                sudo -n "$tool" delsnapshot "$id" "$old" >/dev/null 2>&1
+            done
+        fi
+    done
 fi
 
 if [ -n "$SSH_ORIGINAL_COMMAND" ]; then

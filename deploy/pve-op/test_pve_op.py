@@ -452,6 +452,9 @@ class Main(MainBase):
         self.assertEqual(self.main("status", "104", "cezar.service")[0], 3)
 
     def test_summary_for_homepage(self):
+        d = os.path.dirname(po.SUMMARY_FILE)  # a pre-existing private dir must become traversable (HOM-176)
+        os.makedirs(d, exist_ok=True)
+        os.chmod(d, 0o700)
         self.main("restart", "104", "caddy.service")
         self.main("status", "104", "x; id")
         with open(po.SUMMARY_FILE) as f:
@@ -459,6 +462,7 @@ class Main(MainBase):
         self.assertEqual((s["mode"], s["count_today"], s["limit"]), ("shadow", 1, 20))
         self.assertEqual([r["decision"] for r in s["recent"]], ["shadow", "denied"])
         self.assertEqual(os.stat(po.SUMMARY_FILE).st_mode & 0o777, 0o644)
+        self.assertEqual(os.stat(os.path.dirname(po.SUMMARY_FILE)).st_mode & 0o777, 0o755)
         self.assertNotIn("commands", s["recent"][0])
 
     def test_recent(self):

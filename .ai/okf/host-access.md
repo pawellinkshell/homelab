@@ -1,7 +1,7 @@
 ---
 id: host-access
 scope: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
-docs: [docs/pve-op.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
+docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
 updated: 2026-11-12 (HOM-179)
 ---
 # Host access: pve-op first, toggle last
@@ -11,10 +11,11 @@ Purpose: how the agent changes hosts without root shells.
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:55–04:47 for backup), CT 101 apps (Docker), CT 103 agent (192.168.51.15), CT 104 Cezar.
 - `ssh pve-op <op>`: no toggle, mode `enforce`, logged, daily limits. `ssh pve-op help` lists ops; `can-i <op> <args>` dry-checks.
 - Ops: status, logs, run listed oneshot units, restart listed services, snapshots, `apt-upgrade` in CTs, `deploy <component>` (files from `origin/main` per `deploy/<c>/manifest.json`), `diag <target> config|disk|storage|snapshots|docker|sums`, `app-diff`/`app-deploy <stack>` for CT 101, `mkdir-app 101 <name>`, `asus-poweroff`.
-- `ssh pve` / `ssh asus` (sudo): only with the owner's Homepage toggle (AI → Claude, expires) and a Claude Code approval per call.
+- Lane 2 `ssh pve|asus <command>` (owner's Homepage toggle AI → Claude, expires): claude-gate on the host judges it (hard rules → read list → Jev), logs it, snapshots the guest before the first change. `/etc/claude-gate/lane2-mode` = `shadow` → runs nothing.
+- Lane 3 `ssh pve-ask|asus-ask <command>`: owner approves in Claude Code. `scp`, `rsync`, ssh options and IP forms always ask (managed settings, `deploy/claude-code`).
 
 ## Do
-- Prefer pve-op; for tier-3 work ask the owner for the toggle, then one combined `ssh` call (state before, change, verify).
+- Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command (never rephrase to get past it). Add `# HOM-xx` to commands; one combined call: state before, change, verify.
 - Plain `ssh pve-op <op>`; options like `ssh -o …` are denied by managed settings.
 
 ## Don't

@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje Cezar (CT 104). PR niskiego ryzyka agent merguje sam, gdy CI i recenzja przejdą. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86)).
+Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B (stosy aplikacji w CT 101) agent merguje sam, gdy CI i recenzja przejdą. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -14,8 +14,10 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR niskiego ryzyka agent merguje sam,
 5. `pr-review` wkleja wynik jako komentarz do PR. Agent wpisuje go też do zadania w Linearze.
 6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 2 rundy, potem pyta Ciebie.
 7. PASS: agent uruchamia [`scripts/agent/automerge`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge).
-   - Niskie ryzyko: skrypt merguje (squash) i agent pisze komentarz w Linearze.
-   - Wysokie ryzyko: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
+   - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos.
+   - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
+
+   Podział na klasy: [niżej](#klasy-pr).
 
 ## Check „Cezar review” na PR (HOM-101)
 
@@ -28,16 +30,49 @@ Nie merguj PR, dopóki ten check nie jest zielony. Gdy go nie ma, recenzja jeszc
 
 Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez niego recenzja działa jak dotąd, tylko bez checka.
 
-## Niskie ryzyko
+## Klasy PR
 
-Wszystkie zmienione pliki muszą pasować:
+`automerge` przypisuje każdy zmieniony plik do klasy. O PR decyduje najostrzejsza: jeden plik klasy C albo spoza klas i PR merge'ujesz Ty ([HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
-- `docs/**`, pliki `README.md`, `mkdocs.yml`,
-- `scripts/**` poza `scripts/agent/**` i `scripts/checks/**`.
+| Klasa | Pliki | Kto merguje |
+|---|---|---|
+| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, `scripts/**` poza klasą C | agent |
+| **B** — stosy aplikacji w CT 101 | `deploy/<stos>/**` dla stosów z listy niżej, razem z plikami klasy A | agent, gdy nie trafi żadna odmowa |
+| **C** — zabezpieczenia | lista niżej | Ty |
+| poza klasami | reszta `deploy/` (nowy stos, `vaultwarden`), pliki w katalogu głównym repo | Ty |
 
-Zawsze Ty, nawet gdy plik pasuje wyżej: `deploy/**` (także `README.md` w środku), `.github/**`, `.ai/**`, `scripts/agent/**`, `scripts/checks/**`, `CLAUDE.md`, konfiguracja Renovate. Usunięcie albo przeniesienie pliku jest niskiego ryzyka tylko w `docs/`.
+### Klasa B
 
-Lista jest w kodzie `automerge`, który leży w `scripts/agent/`. Zmiana listy to więc zawsze PR wysokiego ryzyka: agent nie poszerzy jej sam.
+Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
+
+Pliki, które decydują, co działa i do czego ma dostęp, zawsze merge'ujesz Ty. Skrypt nie czyta więc składni Compose, Dockera ani powłoki. Twoja decyzja z 2026-11-12: siedem rund recenzji HOM-132 znajdowało kolejne zapisy, których czytnik linia po linii nie widział (np. `${A:-..}` w ścieżce montowania).
+
+Klasa B odmawia, gdy PR:
+
+- **zmienia albo dodaje plik compose** (`compose*.yml`, `docker-compose*.yml`), **`Dockerfile`/`Containerfile`** (każda nazwa, która je zawiera), **`*.env.example`** albo cokolwiek w **`deploy/<stos>/ts-config/`** (Tailscale Serve i Funnel);
+- **zmienia plik YAML/JSON stosu, który mógłby być plikiem compose**: ma klucz `services` (w dowolnym zapisie), sekwencję `\x…`/`\u…`, znak sterujący albo BOM. Compose umie wczytać plik o dowolnej nazwie, więc skrypt sprawdza treść z bazy i z czubka PR (API GitHuba); gdy pliku nie da się pobrać, odmawia;
+- **dodaje plik `.env`**;
+- **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A).
+
+Sam agent merguje resztę stosu: konfigurację Homepage, `hoststats`, kod i skrypty aplikacji, ich pliki konfiguracyjne i `manifest.json` (co instaluje `pve-op app-deploy`, sprawdza sam `pve-op`).
+
+Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara.
+
+Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a agent wdraża te z manifestem (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
+
+### Klasa C
+
+Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
+
+- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**`, `.github/**`,
+- `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
+- `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
+- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`,
+- konfiguracja Renovate, `.gitmodules`.
+
+Tę samą listę ma [`.github/CODEOWNERS`](https://github.com/pawellinkshell/homelab/blob/main/.github/CODEOWNERS); test pilnuje, żeby obie się zgadzały. GitHub Free nie egzekwuje `CODEOWNERS` w prywatnym repo, więc plik jest opisem zasady i zacznie działać, gdy repo dostanie ochronę gałęzi.
+
+Listy są w kodzie `automerge`, który leży w `scripts/agent/` (klasa C). Agent nie poszerzy więc żadnej klasy sam.
 
 ## Warunki merge'u
 
@@ -47,7 +82,7 @@ Lista jest w kodzie `automerge`, który leży w `scripts/agent/`. Zmiana listy t
 - PR jest otwarty, nie jest draftem i ma w opisie `Closes HOM-xx`,
 - wszystkie przebiegi GitHub Actions dla head SHA skończyły się na zielono,
 - najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się, a krok `verdict` przeszedł (sprawdzane w API Cezara, nie w komentarzach PR),
-- wszystkie pliki są niskiego ryzyka.
+- każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
@@ -73,4 +108,4 @@ PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"mode
 
 ## Testy
 
-`python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje). `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.
+`python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, zgodność listy klasy C z `CODEOWNERS` i z manifestami w `deploy/`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.

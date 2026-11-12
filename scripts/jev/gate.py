@@ -157,7 +157,9 @@ def split_shell(cmd):
             buf.append(c)
             i += 1
             continue
-        if c == "#" and (not buf or buf[-1][-1:].isspace() or not "".join(buf).strip()):
+        # bash starts a comment only after a space, tab or newline (or at the start), not after other
+        # characters that Python calls whitespace (CR, NBSP, ...)
+        if c == "#" and (not buf or buf[-1][-1:] in (" ", "\t", "\n") or not "".join(buf).strip(" \t\n")):
             while i < n and cmd[i] != "\n":
                 i += 1
             continue

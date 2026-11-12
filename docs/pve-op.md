@@ -41,6 +41,8 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
 | `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101 i 102 tylko w nocy; limit dzienny |
 
+Polecenia spoza listy idą przez [bramkę pasa 2](claude-gate.md) (`ssh pve`, przy włączonym przełączniku) albo do kliknięcia właściciela (`ssh pve-ask`).
+
 Czego `pve-op` celowo **nie** robi (poziom 3, właściciel): `deploy` samego `pve-op` i `claude-gate`, `rollback`, `delsnapshot`, `destroy`, `stop`, zmiany sieci, firewalla, storage, użytkowników, tokenów i ACL PVE, `sudoers`, `authorized_keys`, plików `claude-gate` i `pve-op`, aktualizacja samego hosta `pve`.
 
 ## Tryb cienia
@@ -59,7 +61,7 @@ Kody wyjścia: `0` OK (także cień), `2` błędne żądanie, `3` odmowa, `4` ni
 
 ## Kafelek na Homepage
 
-Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op/summary.json` (`0644`, bez wyjścia poleceń), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
+Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op-status/summary.json` (`0644`, katalog `0755`, bez wyjścia poleceń; sam `/var/lib/pve-op` jest `0700`, [HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
 
 ## Kopia i aktualizacje
 

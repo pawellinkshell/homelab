@@ -19,7 +19,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Plans and task
 - `.github/workflows/` changes: give the owner a diff; the agent token lacks Workflows permission.
 - Run `python3 scripts/checks/run_checks.py` before a PR (`--all` for every check).
 - **Own the CI result (HOM-84)** and the **review loop (HOM-86)**: see OKF card `agent-workflow`. Report a PR to the owner only when green, or with what only the owner can fix.
-- **At most 2 `pr-review` runs per PR.** After the second FAIL, record the open findings in Linear and ask the owner. Never re-review the same SHA or replace a FAIL without code changes. Merge only via `scripts/agent/automerge` or the owner; never edit its low-risk list outside an owner-merged PR.
+- **At most 2 `pr-review` runs per PR.** After the second FAIL, record the open findings in Linear and ask the owner. Never re-review the same SHA or replace a FAIL without code changes. Merge only via `scripts/agent/automerge` (class A docs/scripts, class B app stacks in CT 101 → then `ssh pve-op app-deploy <stack>` and verify; class C is owner only, `.github/CODEOWNERS`: `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`) or the owner; never edit the class lists outside an owner-merged PR.
 - Agent tasks have „Kryteria akceptacji” (and „Poza zakresem” when useful); template in `deploy/cezar/README.md`.
 
 ## Secrets
@@ -39,7 +39,7 @@ Network `192.168.51.0/24`; map and rule: `docs/service-addresses.md` („Adresac
 
 ## Host access
 
-Card `host-access`. In short: `ssh pve-op <op>` first (no toggle, `ssh pve-op help`, `can-i`); `ssh pve`/`ssh asus` only with the owner's Homepage toggle and per-call approval, combined into one call with checks before and after. Owner-only: router, Tailscale admin, root-owned files and managed settings. No workarounds (`docker run -v /:/host`, `curl -k`).
+Card `host-access`. Three lanes (HOM-131, `docs/claude-gate.md`): 1 `ssh pve-op <op>` first (no toggle, `help`, `can-i`); 2 `ssh pve|asus <command>` with the owner's toggle, judged and logged by claude-gate (in `shadow` mode it runs nothing: use lane 3); 3 `ssh pve-ask|asus-ask <command>`, approved by the owner. Never rephrase a command lane 2 stopped; add `# HOM-xx` to commands; combine lane-3 steps into one call with checks before and after. Owner-only: router, Tailscale admin, root-owned files and managed settings. No workarounds (`docker run -v /:/host`, `curl -k`).
 
 ## Sessions, handoff and tokens (HOM-85, HOM-91, HOM-95)
 
