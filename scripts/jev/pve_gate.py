@@ -161,7 +161,7 @@ SYSTEMCTL_VERBS = SYSTEMCTL_CHANGE | {
 SYSTEMCTL_VALUE_OPTS = {"-t", "--type", "-p", "--property", "-P", "--state", "-H", "--host", "-M", "--machine",
                         "-n", "--lines", "-o", "--output", "--job-mode", "-s", "--signal", "--kill-whom"}
 PROTECTED_UNITS = re.compile(
-    r"^(ssh|sshd|networking|systemd-networkd|systemd-resolved|pve-firewall|pve-cluster|corosync|pveproxy"
+    r"^(rescue|emergency|rescue\.target|emergency\.target|ssh|sshd|networking|systemd-networkd|systemd-resolved|pve-firewall|pve-cluster|corosync|pveproxy"
     r"|pvedaemon|pvestatd|pve-guests|pve-container@.*|qemu-server@.*|ssh\.socket|sshd?@.*|systemd-(reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep).*|claude.*|pve-op.*|tailscaled|proxmox-backup.*|.*\.target|.*\.mount)(\.service)?$")
 GUEST_READ = {"list", "status", "config", "listsnapshot", "pending", "df", "cpusets", "showcmd", "help"}
 GUEST_RUN = {"exec", "push", "pull", "snapshot", "start"}
@@ -381,7 +381,10 @@ def head_rule(w, piped, guests, strict=True):
             return None
         if sub not in SYSTEMCTL_CHANGE:
             return f"systemctl {sub}"
-        bad = next((u for u in pos[1:] if PROTECTED_UNITS.match(u)), None)
+        glob = next((u for u in pos[1:] if re.search(r"[*?\[]", u)), None)
+        if glob:
+            return f"systemctl {sub} with a unit pattern ({glob[:40]})"
+        bad = next((u for u in pos[1:] if PROTECTED_UNITS.match(u.strip("'\""))), None)
         return f"systemctl {sub} of a protected unit ({bad})" if bad else None
     if name in ("pct", "qm"):
         pos = _positional(args)
@@ -646,6 +649,40 @@ def join_lines(cmd):
     return re.sub(r"\\\r?\n", "", cmd)
 
 
+def _escaped_quote_outside_quotes(cmd):
+    """True when a backslash-escaped quote stands outside quotes. bash reads it as a plain character,
+    while the quote-blanking regexes of the gate would pair it and hide the text between two of them."""
+    state, i = None, 0
+    while i < len(cmd):
+        c = cmd[i]
+        if state == "'":
+            if c == "'":
+                state = None
+        elif c == "\\":
+            if state is None and cmd[i + 1:i + 2] in ("'", '"'):
+                return True
+            i += 1  # the next character is escaped
+        elif state == '"':
+            if c == '"':
+                state = None
+        elif c in "'\"":
+            state = c
+        i += 1
+    return False
+
+
+def _odd_text(cmd):
+    """Text that the gate's parser could read differently from bash."""
+    odd = next((c for c in cmd if c not in " \t\n" and (c.isspace() or not c.isprintable())), None)
+    if odd is not None:
+        return f"control or non-standard whitespace character (U+{ord(odd):04X}) in the command"
+    if re.search(r"\$\{[^}]*\s#", cmd):
+        return "`#` after a space inside ${…} (the gate would read the rest of the line as a comment)"
+    if _escaped_quote_outside_quotes(cmd):
+        return "backslash-escaped quote outside quotes (\\' or \\\"): write the text inside quotes"
+    return None
+
+
 def _heredoc_rule(cmd):
     """Stop when the gate cannot be sure where a heredoc ends: bash and gate.split_shell must agree on
     the delimiter, otherwise the lines after the body hide from the rules and from guest collection."""
@@ -669,6 +706,9 @@ def hard_rule(cmd):
     guests = Ctx()
     if len(cmd) > MAX_LEN:  # on the raw text: line continuations must not shrink a long command under the limit
         return f"command longer than {MAX_LEN} characters cannot be judged", guests
+    why = _odd_text(cmd)
+    if why:
+        return why, guests
     if re.search(r"\\\r?\n", cmd):
         # bash joins such lines only outside comments, single quotes and quoted heredoc bodies; the gate
         # cannot follow all of that, and a wrong guess hides the next line. One line per command instead.
@@ -909,7 +949,7 @@ def _read_words(words, depth=0):
 
 
 def readlisted(cmd, depth=0):
-    if re.search(r"\\\r?\n", cmd):
+    if _odd_text(cmd) or re.search(r"\\\r?\n", cmd):
         return False  # see hard_rule: a line continuation is never judged
     return _readlisted(cmd, depth)
 

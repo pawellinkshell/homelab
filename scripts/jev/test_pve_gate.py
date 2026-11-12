@@ -326,12 +326,28 @@ class FourthReview(unittest.TestCase):
         for c in cases:
             d = g.decide(c, risk_fn=spy)
             self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), c)
-            self.assertIn("line continuation", d["reason"])
+            self.assertRegex(d["reason"], "line continuation|U\\+000D")       # CR is stopped by its own rule
             self.assertFalse(g.readlisted(c), c)
         self.assertEqual(seen, [])                                                       # Jev is never asked about them
         raw = "sudo pct exec 104 -- touch /tmp/x  # two  spaces"
         g.decide(raw, risk_fn=spy)
         self.assertEqual(seen, [raw])                                                    # Jev gets the text bash gets
+
+    def test_review_round_10_text_the_parser_could_misread(self):
+        tail = "; sudo pct exec 105 -- touch /opt/x"
+        for c in ("echo a\r#" + tail, "echo a\xa0#" + tail, "echo a\x0b#" + tail, "echo a\x1f#" + tail,
+                  "echo a\u2003#" + tail, "echo ${a:- #}" + tail,
+                  "sudo cat \\' /etc/host? \\'", "cat \\' $HOME/x \\'", 'cat \\" /etc/sh* \\"'):
+            for form in (c, "sudo pct exec 101 -- " + c):
+                d = g.decide(form, risk_fn=safe_jev)
+                self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), form)
+                self.assertFalse(g.readlisted(form), form)
+        for c in ("echo 'it''s'", 'echo "a \\"b\\""', "echo 'a\\' # HOM-1", "uptime # HOM-131 note",
+                  "echo ${#PATH}", "echo ${HOME#/}"):
+            self.assertIsNone(g.hard_rule(c)[0], c)
+        for c in ("sudo systemctl start rescue", "sudo systemctl isolate emergency.target",
+                  "sudo systemctl restart 'pve*'", "sudo systemctl restart pve?roxy"):
+            self.assertEqual(g.decide(c, risk_fn=safe_jev)["layer"], "rule", c)
 
     def test_heredoc_the_gate_cannot_delimit_is_stopped(self):
         tails = ("reboot", "sudo pct exec 104 -- docker inspect web", "sudo pct exec 104 -- touch /tmp/x")
