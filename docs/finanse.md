@@ -97,3 +97,36 @@ Jak zmienić reguły:
 Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
 
 Stan 12.11.2026: 94% wartości wydatków z ostatnich 12 miesięcy ma kategorię (cel: 90%). Bez kategorii zostają głównie przelewy do osób.
+
+## Miesięczny widok przepływów
+
+Skrypt [`scripts/finanse/przeplywy.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/przeplywy.py) pokazuje dla jednego miesiąca, skąd przyszły pieniądze i na co poszły. Czyta dane z Firefly III (tylko odczyt), niczego nie zapisuje i nie łączy się z internetem.
+
+Uruchomienie (w CT 103, z katalogu repo; token to osobisty token dostępu z Firefly III → Opcje → Profil → OAuth):
+
+```bash
+read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
+python3 scripts/finanse/przeplywy.py 2026-10 --html ~/przeplywy-2026-10.html
+```
+
+Bez podanego miesiąca skrypt bierze poprzedni. Raport tekstowy (Markdown) trafia na ekran. Opcja `--html` zapisuje dodatkowo jedną stronę HTML z wykresem Sankeya i tabelami; otwórz ją w przeglądarce. Raport zawiera prawdziwe kwoty i nazwy, więc zapisuj go poza repo.
+
+Jak czytać wykres (od lewej):
+
+| Kolumna | Co pokazuje |
+|---|---|
+| Skąd | przychody (największe osobno, reszta jako „Pozostałe przychody”), pieniądze wyjęte z oszczędności i z kont walutowych, „Z salda kont” |
+| Wpłynęło na konto | konto, na które pieniądze przyszły |
+| Zapłacono z konta | konto, z którego wyszły; wstęgi między kolumnami kont to przelewy własne |
+| Na co | kategorie wydatków, raty i kredyty, odłożone oszczędności, „Zostaje na kontach” |
+
+Zasady liczenia:
+
+- Przelew między własnymi kontami nie jest przychodem ani wydatkiem. Przelewy w obie strony i w kółko są policzone netto.
+- „Raty i kredyty” to spłaty [zobowiązań](finanse-zobowiazania.md) (kapitał) oraz kategoria „Kredyty i raty” (odsetki, opłaty). Nie wchodzą do zwykłych wydatków.
+- „Odłożone na oszczędności” to przelewy na konta oszczędnościowe (rola „konto oszczędnościowe” w Firefly III), netto.
+- „Zostaje na kontach” i „Z salda kont” wyrównują każde konto: konto, które dostało więcej, niż wydało, zostawia resztę; konto, które wydało więcej, bierze z salda. Dla karty kredytowej „Z salda kont” oznacza wzrost zadłużenia.
+- Obie strony raportu mają tę samą sumę. Zmiana salda kont = przychody − wydatki − raty − oszczędności netto − waluty netto.
+- Liczone są kwoty w PLN. Wydatki i przychody kont w innych walutach są wypisane osobno, bez przeliczania.
+- Zwrot od sklepu jest przychodem, nie pomniejsza wydatków w kategorii.
+- Salda otwarcia i uzgodnienia sald są pomijane.
