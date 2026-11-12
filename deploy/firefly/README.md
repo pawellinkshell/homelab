@@ -5,10 +5,10 @@ Księga finansów domowych ([HOM-124](https://linear.app/pawel-linkshell-homelab
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/firefly` |
-| W domu | [http://192.168.51.12:8100](http://192.168.51.12:8100) (Firefly III), [http://192.168.51.12:8101](http://192.168.51.12:8101) (Data Importer) |
+| W domu | [http://192.168.51.12:8100](http://192.168.51.12:8100) (Firefly III). Data Importer nie ma portu w LAN ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
 | Poza domem | `https://finanse.tail5ef6d5.ts.net` (Firefly III), `https://finanse.tail5ef6d5.ts.net:8443` (Data Importer); Tailscale, sidecar `finanse`; działa po zalogowaniu sidecara |
-| Dane | `/opt/firefly/pgdata` (Postgres 18), `importer` (zapisane konfiguracje importu), `ts-state`; załączniki w wolumenie `firefly_upload`; wszystko w `vzdump` CT 101 |
-| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `tailscale` |
+| Dane | `/opt/firefly/pgdata` (Postgres 18), `importer` (zapisane konfiguracje importu, `eb/` = banki), `stan` (wynik pobierania z banków), `ts-state`; załączniki w wolumenie `firefly_upload`, zadania importera w `firefly_importer_jobs`; wszystko w `vzdump` CT 101 |
+| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `bank-sync` (dzienne pobieranie z banków), `tailscale` |
 | Waluta główna | PLN |
 | Konto | adres e-mail właściciela, hasło startowe w `/opt/firefly/admin-password` (600) |
 | Sekrety | `/opt/firefly/.env` (600); wzór w [`.env.example`](.env.example) |
@@ -43,13 +43,49 @@ Banki łączy [Enable Banking](https://enablebanking.com) (PSD2, tylko odczyt ra
 
 Plik klucza musi istnieć przed `docker compose up`. Gdy go brakuje, Docker tworzy w tym miejscu katalog i importer nie wczyta klucza.
 
-Zgodę w banku udzielasz, otwierając importer przez adres Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), bo bank odsyła przeglądarkę na adres zwrotny HTTPS. Sam import działa potem także z LAN.
+Zgodę w banku udzielasz, otwierając importer przez adres Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), bo bank odsyła przeglądarkę na adres zwrotny HTTPS. Importer jest dostępny tylko tą drogą.
 
 Test 2026-11-11: `GET https://api.enablebanking.com/application` z tokenem JWT podpisanym kluczem zwraca 200 i dane aplikacji.
 
 ## Dzienne zadania
 
 Kontener `cron` ([`cron.py`](cron.py), sama biblioteka standardowa Pythona) wywołuje o 03:00 `/api/v1/cron/<token>`: transakcje cykliczne, automatyczne budżety, kursy walut. Gdy Firefly III nie odpowiada, ponawia 3 razy co 10 min. Log: `docker compose logs cron`. Testy: `python3 deploy/firefly/test_cron.py`.
+
+## Dzienne pobieranie z banków
+
+Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Pythona, [HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) codziennie o 05:30 pobiera transakcje z banków podłączonych przez Enable Banking. Opis dla właściciela: [Finanse domowe](../../docs/finanse.md), sekcja „Codzienne pobieranie z banków”.
+
+| Element | Gdzie |
+|---|---|
+| Definicja banku | `/opt/firefly/importer/eb/base/<bank>.json` (600; identyfikator sesji Enable Banking, przypisanie rachunków do kont, pierwszy dzień `od`, waluta, koniec zgody `zgoda_do`); nie ma jej w repo |
+| Konfiguracja przebiegu | `/opt/firefly/importer/eb/run/<bank>/config.json` (640, grupa 33 = importer): kopia z zakresem dat (ostatnie 7 dni, nie wcześniej niż `od`), pisana przed każdym pobraniem |
+| Uruchomienie importu | `POST http://importer:8080/autoimport` w sieci stosu, z sekretem `FIREFLY_AUTOIMPORT_SECRET` z `.env` |
+| Wynik importu | zadania importera w wolumenie `firefly_importer_jobs` (kasowane po 14 dniach) |
+| Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` |
+
+Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie.
+
+```sh
+cd /opt/firefly
+docker compose logs bank-sync                                      # wynik ostatnich pobrań
+docker compose exec bank-sync python /app/eb_sync.py --once        # pobierz teraz wszystkie banki
+docker compose exec bank-sync python /app/eb_sync.py --once ing    # tylko jeden bank
+```
+
+Banki ograniczają liczbę pobrań bez udziału właściciela, zwykle do 4 na dobę na rachunek (PSD2). Jedno pobranie dziennie mieści się w limicie, ale kilka ręcznych `--once` tego samego dnia kończy się błędem `429 Too Many Requests` (test 2026-11-12, ING po czwartym pobraniu). Kafelek pokazuje wtedy „bank ogranicza liczbę pobrań na dobę”; następne dzienne pobranie nadrabia zaległość, bo obejmuje 7 dni.
+
+Nowy bank albo odnowiona zgoda: właściciel robi pierwszy import w importerze (wybór banku, zgoda, przypisanie rachunków). Potem agent zapisuje definicję z ostatniego zadania importera:
+
+```sh
+# <bank> = nazwa pliku; "<nazwa>" = fragment nazwy banku z importera; data = pierwszy dzień pobierania
+docker compose exec bank-sync python /app/eb_sync.py --adopt alior "Alior" 2026-11-20 PLN
+```
+
+Pierwszy dzień ustaw na dzień po końcu historii wczytanej z wyciągu: wpisy z wyciągów nie mają identyfikatorów banku, więc nakładający się zakres dałby duplikaty. Walutę podaj tylko wtedy, gdy bank ma jeden rachunek i może oddać płatność w innej walucie (PayPal): `bank-sync` przelicza ją wtedy po kursie NBP i oznacza tagiem `kurs-szacowany`.
+
+Importer nie ma własnego logowania i ma wpisany token właściciela, dlatego jego port nie jest wystawiony w LAN. Dostęp: sidecar Tailscale (`:8443`) i sieć stosu (`bank-sync`).
+
+Testy: `python3 deploy/firefly/test_eb_sync.py`.
 
 ## Kopia zapasowa
 
@@ -62,8 +98,9 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `ts-config/serve.json`; `mkdir -p pgdata importer ts-state` (755).
-3. `.env` (600) według `.env.example`; `docker compose up -d`.
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
+5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
 
-Test 2026-11-11: `/health` zwraca 200 na obu portach, API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.
+Test 2026-11-11: `/health` Firefly III zwraca 200 (importer nie ma już portu w LAN, jego stan pokazuje `docker compose ps`), API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.

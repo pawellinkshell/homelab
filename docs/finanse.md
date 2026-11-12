@@ -5,18 +5,18 @@ Firefly III zbiera w jednym miejscu wszystkie konta i wydatki ([projekt „Finan
 | Co | Adres |
 |---|---|
 | Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100) |
-| Import (Data Importer) | [http://192.168.51.12:8101](http://192.168.51.12:8101) |
+| Import (Data Importer) | [https://finanse.tail5ef6d5.ts.net:8443](https://finanse.tail5ef6d5.ts.net:8443), tylko przez Tailscale |
 
 Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Pierwsze logowanie”.
 
 ## Skąd biorą się dane
 
-| Źródło | Na bieżąco | Historia | Stan (2026-11-11) |
+| Źródło | Na bieżąco | Historia | Stan (2026-11-12) |
 |---|---|---|---|
-| ING | Enable Banking | wyciąg CSV | podłączone; historia wczytana |
-| Revolut (PLN, waluty, kieszeń) | Enable Banking, od 11.11.2026 | wyciągi CSV, po jednym na walutę | podłączone; historia od 2018 wczytana |
-| PayPal | Enable Banking | raport aktywności CSV | podłączone; po pobraniu płatności w walucie poprawia skrypt |
-| VeloBank (dawniej Citi), karta kredytowa | Enable Banking | wyciąg PDF, wpisy ręczne | podłączone; bank oddaje tylko spłaty, bez zakupów kartą |
+| ING | Enable Banking, codziennie | wyciąg CSV | podłączone; historia wczytana |
+| Revolut (PLN, waluty, kieszeń) | Enable Banking, codziennie, od 11.11.2026 | wyciągi CSV, po jednym na walutę | podłączone; historia od 2018 wczytana |
+| PayPal | Enable Banking, codziennie | raport aktywności CSV | podłączone; płatność w walucie przeliczana po kursie NBP (tag `kurs-szacowany`) |
+| VeloBank (dawniej Citi), karta kredytowa | Enable Banking, codziennie | wyciąg PDF, wpisy ręczne | podłączone; bank oddaje tylko spłaty, bez zakupów kartą |
 | Alior (PLN, EUR) | wyciąg CSV | wyciąg CSV | historia od 2017 wczytana; Enable Banking do podłączenia |
 | PKO BP, konto | wyciąg CSV | wyciąg CSV | historia od 2022 wczytana; Enable Banking do podłączenia |
 | PKO BP, karta kredytowa | wyciąg PDF z poczty, co miesiąc | wyciągi PDF z archiwum poczty | 52 wyciągi wczytane |
@@ -24,12 +24,47 @@ Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/fire
 | Kredyt hipoteczny i raty 0% (Ikano, Alior, Santander Consumer, BNP Paribas) | zobowiązania w Firefly III; raty widać na kontach | — | opis: [Finanse: kredyty i raty](finanse-zobowiazania.md) |
 | Curve | nie importujemy | — | konto zamknięte, bez eksportu; obciążenia widać na kartach PKO |
 
-Historię wczytały skrypty ([HOM-151](https://linear.app/pawel-linkshell-homelab/issue/HOM-151)). Wyciąg CSV pobieraj raz w miesiącu, dopóki bank nie jest podłączony przez Enable Banking. Zgodę w Enable Banking odnawiasz, gdy bank o to poprosi (zwykle co 90–180 dni).
+Historię wczytały skrypty ([HOM-151](https://linear.app/pawel-linkshell-homelab/issue/HOM-151)). Wyciąg CSV pobieraj raz w miesiącu, dopóki bank nie jest podłączony przez Enable Banking. Podłączone banki pobierają się same, opis niżej, w sekcji „Codzienne pobieranie z banków”.
+
+## Codzienne pobieranie z banków
+
+Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30 ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)). Nic nie klikasz.
+
+- Każde pobranie obejmuje ostatnie 7 dni. Transakcje, które już są w Firefly III, importer pomija po identyfikatorze z banku, więc nic się nie dubluje, a dzień przerwy nie tworzy luki.
+- Każdy bank ma swój pierwszy dzień pobierania. Wcześniejsza historia pochodzi z wyciągów: Revolut, PayPal i VeloBank od 11.11.2026, ING od 12.11.2026.
+- Płatność PayPal w obcej walucie bank oddaje tylko w tej walucie. Po pobraniu wpis dostaje kwotę w PLN po średnim kursie NBP z dnia płatności, kwotę w walucie obcej i tag `kurs-szacowany`. Dokładną kwotę z przewalutowania PayPal wpisuje dopiero import raportu aktywności CSV.
+- Transakcje oczekujące (jeszcze nie zaksięgowane w banku) nie są pobierane.
+- Bank pozwala pobrać dane bez Twojego udziału tylko kilka razy na dobę (zwykle 4). Dlatego pobieranie jest raz dziennie, a nie co godzinę.
+
+### Gdzie widać stan
+
+Kafelek **Import do Firefly III** na Homepage (grupa z Firefly III):
+
+| Pole | Co oznacza |
+|---|---|
+| Pobieranie | ✅ pobrane, z godziną · ❌ bank z błędem albo usługa nie działa od ponad doby |
+| Banki | każdy bank: liczba nowych transakcji albo treść błędu |
+| Zgody banków | data, kiedy wygasa najbliższa zgoda |
+
+Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
+
+### Odnowienie zgody albo nowy bank (Ty)
+
+1. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443). Bank odsyła przeglądarkę na adres HTTPS, dlatego nie da się tego zrobić spoza Tailscale.
+2. Wybierz **Enable Banking**, bank, zaloguj się w banku i potwierdź dostęp.
+3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
+4. Daj znać agentowi. Agent zapisuje nową zgodę dla dziennego pobierania poleceniem `--adopt` ([`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”).
+
+Czekają na podłączenie: Alior i PKO BP. Erste na końcu, gdy uznasz, że ufasz układowi.
+
+### Dostęp do importera
+
+Data Importer nie ma własnego logowania i działa z Twoim tokenem Firefly III. Dlatego nie ma portu w sieci domowej: otwiera się tylko przez Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), czyli z urządzeń zalogowanych do Twojej sieci Tailscale. Firefly III dalej działa w domu pod `http://192.168.51.12:8100`.
 
 ## Import wyciągu CSV
 
 1. W banku pobierz historię rachunku jako CSV.
-2. Otwórz [Import](http://192.168.51.12:8101), wybierz **Importuj plik**, wskaż plik.
+2. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443), wybierz **Importuj plik**, wskaż plik.
 3. Przy pierwszym pliku z danego banku przypisz kolumny (data, kwota, opis, kontrahent) i konto. Zapisz konfigurację: następny plik z tego banku importuje się bez pytań.
 4. Importer pomija transakcje, które już są w Firefly III, więc okresy wyciągów mogą się nakładać.
 
