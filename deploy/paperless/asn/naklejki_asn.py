@@ -4,14 +4,14 @@
 Runs inside the Paperless webserver container, which already has zxingcpp (QR codes), Pillow
 (PDF pages) and Django (the highest ASN in use). Nothing extra to install.
 
-  docker compose exec webserver python3 /usr/src/paperless/scripts/naklejki_asn.py            # 1 sheet
-  docker compose exec webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --sheets 2
-  docker compose exec webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --separator
+  docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py            # 1 sheet
+  docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --sheets 2
+  docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --separator
   ... --dry-run    print what would be generated, write nothing
 
 Numbers continue after max(highest ASN in Paperless, last printed number). The last printed
 number is kept in data/asn-ostatni-wydrukowany.txt, so a printed sheet that is not scanned yet
-never gets the same numbers twice. Output: /usr/src/paperless/do-druku (FileBrowser source
+never gets the same numbers twice. Run as uid 1000 (-u 1000), else the files become root-owned. Output: /usr/src/paperless/do-druku (FileBrowser source
 "do-druku").
 """
 import argparse
@@ -86,18 +86,47 @@ def font(size_px):
     return ImageFont.load_default(size=size_px)
 
 
+PAD_MM = 1.5  # white margin (quiet zone) around the QR code; 1 mm lost codes when reading a whole page
+
+
+def text_box(t):
+    """Space for the number to the right of the QR code: (x offset, width, height) in px."""
+    pad = px(PAD_MM)
+    side = px(t.height) - 2 * pad
+    return side + 2 * pad, px(t.width) - side - 3 * pad, side
+
+
+def fit_text(text, width, height):
+    """Largest font and line split that keep the number inside (width, height).
+
+    One line ("ASN00042") or two ("ASN" over "00042"), whichever allows the bigger font.
+    """
+    lines_options = [[text], [text[:len(PREFIX)], text[len(PREFIX):]]]
+    best = None
+    for lines in lines_options:
+        size = height // len(lines)
+        while size > 8:
+            f = font(size)
+            if max(f.getlength(line) for line in lines) <= width and size * 1.15 * len(lines) <= height:
+                break
+            size -= 1
+        if best is None or size > best[0]:
+            best = (size, lines)
+    return best
+
+
 def render_sheet(t, numbers):
-    """One A4 page with a QR code and the number on each label."""
+    """One A4 page with a QR code and the number on each label; nothing leaves its label."""
     from PIL import Image, ImageDraw
     page = Image.new("L", (px(A4_MM[0]), px(A4_MM[1])), 255)
     draw = ImageDraw.Draw(page)
-    pad = px(1.5)  # white margin (quiet zone) around the QR code
+    pad = px(PAD_MM)
+    off, width, height = text_box(t)
     for (x, y, w, h), n in zip(boxes(t), numbers):
-        side = px(h) - 2 * pad
-        page.paste(qr_image(label_text(n), side), (px(x) + pad, px(y) + pad))
-        text_x = px(x) + side + 2 * pad
-        f = font(max(12, round(side * 0.42)))
-        draw.text((text_x, px(y) + px(h) / 2), label_text(n), font=f, fill=0, anchor="lm")
+        page.paste(qr_image(label_text(n), height), (px(x) + pad, px(y) + pad))
+        size, lines = fit_text(label_text(n), width, height)
+        draw.multiline_text((px(x) + off, px(y) + px(h) / 2), "\n".join(lines), font=font(size), fill=0,
+                            anchor="lm", spacing=round(size * 0.15))
     return page
 
 
@@ -142,7 +171,8 @@ def db_max_asn():
     django.setup()
     from django.db.models import Max
     from documents.models import Document
-    return Document.objects.aggregate(m=Max("archive_serial_number"))["m"] or 0
+    # global_objects includes the trash: a trashed document still holds its ASN.
+    return Document.global_objects.aggregate(m=Max("archive_serial_number"))["m"] or 0
 
 
 def main(argv=None):

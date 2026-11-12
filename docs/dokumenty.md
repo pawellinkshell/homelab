@@ -74,6 +74,12 @@ Papier, który zostaje w domu, dostaje naklejkę z numerem i kodem QR, np. `ASN0
 2. Zeskanuj dokument: Swift Paperless (**+** → **Skanuj**) albo skaner. Paperless sam wpisze ASN.
 3. Odłóż kartkę do segregatora **po kolei według numeru ASN**. Nie trzeba segregować tematycznie: porządek trzyma Paperless.
 
+**Segregatory:**
+
+- Na grzbiecie zakres numerów, np. „ASN 00001–00200”. Pełny segregator zamykasz, a nowy zaczynasz od następnego numeru.
+- Wszystkie segregatory trzymaj w jednym stałym miejscu, w kolejności numerów. Znalezienie oryginału: ASN z Paperlessa → segregator z tym zakresem → kartka.
+- Dokumenty szczególnie cenne (akty notarialne, dyplomy, dowody własności) możesz trzymać osobno, np. w teczce ognioodpornej. Dostają naklejkę jak każdy dokument, a w Paperlessie tag `ważne`, więc wiadomo, że nie leżą w segregatorze.
+
 **Kilka dokumentów naraz.** Wydrukuj raz `rozdzielacz.pdf` z **do-druku**. Włóż tę kartkę między dokumenty w stosie i zeskanuj całość jako jeden plik. Paperless podzieli skan w miejscach rozdzielacza i usunie jego strony. Kartkę używasz wiele razy.
 
 **Tag z kodu.** Kod QR z tekstem `TAG:auto` (dowolna nazwa tagu po dwukropku) dodaje dokumentowi ten tag.

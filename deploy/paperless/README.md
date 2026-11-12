@@ -58,7 +58,7 @@ Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.
 
 ## Kody kreskowe i ASN (HOM-162)
 
-Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing, 300 DPI): `PAPERLESS_CONSUMER_ENABLE_BARCODES`, `_ENABLE_ASN_BARCODE`, `_ENABLE_TAG_BARCODE` w `docker-compose.yml`.
+Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czytnik w 3.x, bez ustawienia `PAPERLESS_CONSUMER_BARCODE_SCANNER`; 300 DPI): `PAPERLESS_CONSUMER_ENABLE_BARCODES`, `_ENABLE_ASN_BARCODE`, `_ENABLE_TAG_BARCODE` w `docker-compose.yml`.
 
 | Kod | Skutek |
 |---|---|
@@ -78,7 +78,7 @@ docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejk
 
 Testy jednostkowe (numeracja, układ arkusza, plik stanu): `python3 deploy/paperless/asn/test_naklejki_asn.py`.
 
-Test 2026-11-12 w kontenerze: arkusze L4731 i L7651 oraz rozdzielacz zamienione z powrotem na obraz (300 DPI) i odczytane przez zxing. Wszystkie 189 i 65 kodów czytelne, zarówno z całej strony, jak i z każdej naklejki osobno. Margines wokół kodu 1,5 mm: przy 1 mm odczyt z całej strony gubił 35 kodów.
+Test 2026-11-12 w kontenerze: arkusze L4731 i L7651 oraz rozdzielacz zamienione z powrotem na obraz (300 DPI) i odczytane przez zxing. Wszystkie 189 i 65 kodów czytelne, zarówno z całej strony, jak i z każdej naklejki osobno; w odstępach między naklejkami nie ma tuszu (numer nie wychodzi poza naklejkę). Margines wokół kodu 1,5 mm: przy 1 mm odczyt z całej strony gubił 35 kodów. Numer ma czcionkę dopasowaną do miejsca obok kodu, w dwóch liniach („ASN” nad „00042”), bo tak wychodzi większy niż w jednej linii.
 
 ## Schemat porządku (HOM-107)
 

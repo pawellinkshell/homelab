@@ -54,6 +54,12 @@ class LayoutTest(unittest.TestCase):
             self.assertAlmostEqual(right, t.left, delta=0.1, msg=t.name)
             self.assertAlmostEqual(bottom, t.top, delta=0.1, msg=t.name)
 
+    def test_room_for_the_number_next_to_the_code(self):
+        for t in n.TEMPLATES.values():
+            off, width, height = n.text_box(t)
+            self.assertGreater(width, 0.8 * height, t.name)  # room for "ASN" over "00042" at least
+            self.assertLessEqual(off + width, n.px(t.width), t.name)
+
     def test_known_sheet_sizes(self):
         self.assertEqual(n.TEMPLATES["L4731"].per_sheet, 189)
         self.assertEqual(n.TEMPLATES["L7651"].per_sheet, 65)
