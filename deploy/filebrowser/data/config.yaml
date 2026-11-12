@@ -24,6 +24,11 @@ server:
       name: do-konwersji
       config:
         defaultEnabled: true
+    # ASN label sheets and the barcode separator page to print (HOM-162).
+    - path: /do-druku
+      name: do-druku
+      config:
+        defaultEnabled: true
   filesystem:
     createFilePermission: "664"
     createDirectoryPermission: "775"
