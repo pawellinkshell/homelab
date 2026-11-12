@@ -19,6 +19,7 @@ HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_T
 Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor).
 """
 import base64
+import datetime
 import socket
 import struct
 import json
@@ -872,6 +873,76 @@ def triage_line(s, now):
     return f"{icon} tryb próbny · dziś: {counts}{rap_txt}"
 
 
+# --- finanse: pobieranie z banków (HOM-150) -----------------------------------------
+# Kontener bank-sync (/opt/firefly) zapisuje /opt/firefly/stan/eb-sync.json po każdym dziennym
+# pobraniu z Enable Banking; katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/finanse.
+
+FIN_DIR = os.environ.get("HOSTSTATS_FINANSE", "/finanse-stan")
+FIN_STALE = 26 * 3600        # s — pobieranie jest raz dziennie; starszy stan: usługa nie działa
+FIN_CONSENT_WARN = 14        # dni przed końcem zgody banku: ostrzeżenie
+
+
+def _fin_json():
+    try:
+        with open(os.path.join(FIN_DIR, "eb-sync.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def fin_consent_days(s, now):
+    """Days until the bank consent ends, or None when unknown."""
+    try:
+        end = datetime.date.fromisoformat(s.get("zgoda_do") or "")
+    except ValueError:
+        return None
+    return (end - datetime.date.fromtimestamp(now)).days
+
+
+def fin_bank_line(s, now):
+    """One line per bank: (text, level) where level 0 ok, 1 warning, 2 error."""
+    name = s.get("nazwa", "?")
+    days = fin_consent_days(s, now)
+    if s.get("zgoda_wygasla") or (days is not None and days < 0):
+        return f"{name}: ❌ zgoda banku wygasła — połącz ponownie w Importerze", 2
+    last_ok = s.get("ostatni_sukces")
+    if s.get("wynik") != "ok":
+        ok_txt = f" · ostatnio OK {when(last_ok)}" if last_ok else ""
+        return f"{name}: ❌ {str(s.get('blad', 'błąd'))[:140]}{ok_txt}", 2
+    n = s.get("nowe", 0)
+    txt = f"{name}: ✅ {n} {plural(n, 'nowa', 'nowe', 'nowych')}"
+    if days is not None and days <= FIN_CONSENT_WARN:
+        return f"{name}: ⚠️ zgoda banku wygasa za {days} {plural(days, 'dzień', 'dni', 'dni')} · {n} {plural(n, 'nowa', 'nowe', 'nowych')}", 1
+    return txt, 0
+
+
+def fin_render(now=None):
+    now = time.time() if now is None else now
+    s = _fin_json()
+    if not s or not s.get("ts"):
+        return {"stan": "⚪ pobieranie z banków nie wdrożone (docs/finanse.md)", "banki": "—", "zgody": "—"}
+    banks = s.get("banki") or {}
+    lines = [fin_bank_line(b, now) for _, b in sorted(banks.items())]
+    worst = max((lvl for _, lvl in lines), default=0)
+    bad = sum(1 for _, lvl in lines if lvl == 2)
+    if now - s["ts"] > FIN_STALE:
+        stan = f"❌ pobieranie nie działa (ostatnio {when(s['ts'])})"
+    elif not banks:
+        stan = "⚪ brak podłączonych banków"
+    elif worst == 2:
+        stan = f"❌ {bad} {plural(bad, 'bank', 'banki', 'banków')} z błędem · {when(s['ts'])}"
+    elif worst == 1:
+        stan = f"⚠️ pobrane {when(s['ts'])} · zgoda banku do odnowienia"
+    else:
+        stan = f"✅ pobrane {when(s['ts'])}"
+    ends = sorted(b["zgoda_do"] for b in banks.values() if fin_consent_days(b, now) is not None)
+    zgody = "—"
+    if ends:
+        first = datetime.date.fromisoformat(ends[0])
+        zgody = f"najbliższa wygasa {first:%d.%m.%Y}"
+    return {"stan": stan, "banki": " · ".join(t for t, _ in lines) or "—", "zgody": zgody}
+
+
 # --- podsumowanie (HOM-138) ------------------------------------------------------
 # Jedna linia na obszar dla kafelka „Stan homelabu” (strona Start) i liczniki dla menu (custom.js).
 # Wynik: GET /api/summary. Poziom linii wynika ze znaków w gotowych opisach kafelków:
@@ -1010,6 +1081,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, router_render())
         if parts == ["api", "poczta"]:
             return self._send(200, mail_render())
+        if parts == ["api", "finanse"]:
+            return self._send(200, fin_render())
         if parts == ["api", "summary"]:
             # custom.js panelu czyta to z przeglądarki (inny port niż Homepage), stąd CORS tylko tutaj
             return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
