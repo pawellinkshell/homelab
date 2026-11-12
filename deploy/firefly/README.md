@@ -72,6 +72,8 @@ docker compose exec bank-sync python /app/eb_sync.py --once        # pobierz ter
 docker compose exec bank-sync python /app/eb_sync.py --once ing    # tylko jeden bank
 ```
 
+Banki ograniczają liczbę pobrań bez udziału właściciela, zwykle do 4 na dobę na rachunek (PSD2). Jedno pobranie dziennie mieści się w limicie, ale kilka ręcznych `--once` tego samego dnia kończy się błędem `429 Too Many Requests` (test 2026-11-12, ING po czwartym pobraniu). Kafelek pokazuje wtedy „bank ogranicza liczbę pobrań na dobę”; następne dzienne pobranie nadrabia zaległość, bo obejmuje 7 dni.
+
 Nowy bank albo odnowiona zgoda: właściciel robi pierwszy import w importerze (wybór banku, zgoda, przypisanie rachunków). Potem agent zapisuje definicję z ostatniego zadania importera:
 
 ```sh

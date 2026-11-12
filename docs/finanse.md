@@ -34,6 +34,7 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 - Każdy bank ma swój pierwszy dzień pobierania. Wcześniejsza historia pochodzi z wyciągów: Revolut, PayPal i VeloBank od 11.11.2026, ING od 12.11.2026.
 - Płatność PayPal w obcej walucie bank oddaje tylko w tej walucie. Po pobraniu wpis dostaje kwotę w PLN po średnim kursie NBP z dnia płatności, kwotę w walucie obcej i tag `kurs-szacowany`. Dokładną kwotę z przewalutowania PayPal wpisuje dopiero import raportu aktywności CSV.
 - Transakcje oczekujące (jeszcze nie zaksięgowane w banku) nie są pobierane.
+- Bank pozwala pobrać dane bez Twojego udziału tylko kilka razy na dobę (zwykle 4). Dlatego pobieranie jest raz dziennie, a nie co godzinę.
 
 ### Gdzie widać stan
 

@@ -197,6 +197,17 @@ class ReadJob(Sandbox):
         self.assertFalse(self.read(subm_errors=["HTTP 401 INVALID token for Firefly III"])["zgoda"])
         self.assertTrue(self.read(conv_errors=["EXPIRED_SESSION"])["zgoda"])
 
+    def test_bank_rate_limit_in_plain_words(self):
+        job = self.read(conv_errors=["Enable Banking API error: Client error: `GET https://api.example/accounts/x/transactions` "
+                                     "resulted in a `429 Too Many Requests` response: {&quot;code&quot;:429,&quot;error_name&quot;:&quot;RateLimitException&quot;}"])
+        self.assertEqual(job["bledy"], [e.RATE_LIMIT])
+        self.assertFalse(job["zgoda"])
+
+    def test_error_text_is_unescaped_and_short(self):
+        job = self.read(subm_errors=["Could not store &quot;x&quot;   now" + "!" * 500])
+        self.assertTrue(job["bledy"][0].startswith('Could not store "x" now!'))
+        self.assertEqual(len(job["bledy"][0]), 300)
+
     def test_rows_are_flattened(self):
         self.assertEqual(self.read(rows=[{"external_id": "a"}, {"external_id": "b"}])["transakcje"],
                          [{"external_id": "a"}, {"external_id": "b"}])

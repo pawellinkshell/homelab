@@ -18,6 +18,7 @@ Usage: eb_sync.py            daily loop (05:30 local time)
                              save its newest job (sessions, account map) as <bank>.json
 """
 import datetime
+import html
 import json
 import os
 import sys
@@ -167,6 +168,17 @@ def call_importer(directory, secret, opener=urllib.request.urlopen):
     return None
 
 
+RATE_LIMIT = "bank ogranicza liczbę pobrań na dobę (429 Too Many Requests); następna próba przy kolejnym dziennym pobraniu"
+
+
+def short_error(text):
+    """Importer error for the tile: no HTML entities or tags, a bank rate limit in plain words."""
+    text = html.unescape(str(text))
+    if "429" in text and ("Too Many Requests" in text or "RateLimit" in text):
+        return RATE_LIMIT
+    return " ".join(text.replace("<", " <").split())[:300]
+
+
 def flatten(items):
     """Importer statuses keep messages as lists of lists (index → messages)."""
     out = []
@@ -186,7 +198,7 @@ def read_job(path):
     return {
         "nowe": created,
         "znane": sum(1 for e in errors if "[a115]" in e or "uplicate" in e),
-        "bledy": real,
+        "bledy": [short_error(e) for e in real],
         "zgoda": any(any(x in e.lower() for x in EXPIRED) for e in real),
         "transakcje": [s for t in job.get("converted_transactions") or [] for s in t.get("transactions") or []],
     }
