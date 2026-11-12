@@ -5,9 +5,13 @@ Run: python3 scripts/finanse/test_przeplywy.py
 """
 import datetime
 import importlib.util
+import io
 import os
+import stat
+import tempfile
 import sys
 import unittest
+from contextlib import redirect_stderr
 from decimal import Decimal as D
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,7 +72,7 @@ class DatesTest(unittest.TestCase):
 
 class CollectTest(unittest.TestCase):
     def test_income_and_spending_by_category(self):
-        links, other = pf.collect([deposit("Firma", "1", "5000.00"), deposit("Ktoś", "1", "100.00", "Darowizny"),
+        links, other, _ = pf.collect([deposit("Firma", "1", "5000.00"), deposit("Ktoś", "1", "100.00", "Darowizny"),
                                    spend("1", "Sklep", "-40.50", "Jedzenie: zakupy"), spend("1", "Sklep 2", "9.50", "Jedzenie: zakupy"),
                                    spend("1", "Nieznany", "20.00")], ASSETS)
         account = (pf.ACCOUNT, "Konto A")
@@ -80,7 +84,7 @@ class CollectTest(unittest.TestCase):
 
     def test_instalments_are_not_plain_spending(self):
         loan = ("Loan", "70", "Bank – raty")
-        links, _ = pf.collect([split("withdrawal", asset("1"), loan, "120.00", "Kredyty i raty"),
+        links, _, _ = pf.collect([split("withdrawal", asset("1"), loan, "120.00", "Kredyty i raty"),
                                split("withdrawal", asset("1"), ("Mortgage", "71", "Hipoteka"), "500.00"),
                                spend("1", "Bank – odsetki", "300.00", pf.DEBT_CATEGORY),
                                split("deposit", loan, asset("1"), "1000.00")], ASSETS)
@@ -92,13 +96,13 @@ class CollectTest(unittest.TestCase):
         self.assertFalse([k for k in links if k[1][0] == pf.EXPENSE])
 
     def test_opening_balance_and_reconciliation_are_skipped(self):
-        links, other = pf.collect([
+        links, other, _ = pf.collect([
             split("opening balance", ("Initial balance account", "80", "x"), asset("1"), "999.00"),
             split("reconciliation", ("Reconciliation account", "81", "x"), asset("1"), "5.00")], ASSETS)
         self.assertEqual((dict(links), dict(other)), ({}, {}))
 
     def test_other_currencies(self):
-        links, other = pf.collect([
+        links, other, skipped = pf.collect([
             split("withdrawal", asset("4"), ("Expense account", "91", "Hotel"), "60.00", currency="EUR"),
             split("deposit", ("Revenue account", "90", "Zwrot"), asset("4"), "10.00", currency="EUR"),
             transfer("1", "4", "430.00", foreign=("EUR", "100.00")),          # PLN -> EUR account
@@ -112,6 +116,68 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(links[((pf.FROM_FX, pf.FX_LABEL), account)], D("215.00"))
         self.assertEqual(links[(account, (pf.EXPENSE, "Rozrywka i wyjazdy"))], D("43.00"))
         self.assertEqual(len(links), 3)
+        self.assertEqual(skipped, 0)   # EUR -> EUR stays inside the foreign accounts: not a lost transfer
+
+    def test_transfers_without_pln_amount_are_counted(self):
+        links, other, skipped = pf.collect([transfer("4", "1", "50.00", currency="EUR"),
+                                            transfer("4", "3", "20.00", currency="EUR"),
+                                            transfer("1", "2", "10.00")], ASSETS)
+        self.assertEqual((len(links), dict(other), skipped), (1, {}, 2))
+        info = pf.build([deposit("Firma", "1", "10.00"), transfer("4", "1", "50.00", currency="EUR")], ASSETS)[1]
+        self.assertEqual(info["skipped"], 1)
+
+
+class PartnerTest(unittest.TestCase):
+    """Settlements with the partner are their own groups; shared spending is summed by tag."""
+    SPLITS = [deposit("Firma", "1", "5000.00"),
+              deposit("Jakaś Osoba", "1", "700.00", pf.PARTNER_CATEGORY), deposit("Jakaś Osoba", "2", "55.50", pf.PARTNER_CATEGORY),
+              spend("1", "Jakaś Osoba", "120.00", pf.PARTNER_CATEGORY),
+              spend("1", "Wspólnota", "900.00", "Mieszkanie i media") | {"tags": [pf.SHARED_TAG, "inny"]},
+              spend("2", "Sklep", "100.00", "Jedzenie: zakupy") | {"tags": [pf.SHARED_TAG]},
+              spend("2", "Sklep", "60.00", "Jedzenie: zakupy") | {"tags": [pf.SHARED_TAG]},
+              spend("2", "Targ", "15.00") | {"tags": [pf.SHARED_TAG]},
+              spend("1", "Sklep", "40.00", "Jedzenie: zakupy"),
+              deposit("Sklep", "1", "30.00") | {"tags": [pf.SHARED_TAG]}]
+
+    def test_settlements_are_not_income_or_spending(self):
+        links, _ = pf.build(self.SPLITS, ASSETS)
+        totals = pf.group_totals(links)
+        self.assertEqual(dict(totals[pf.FROM_PARTNER]), {pf.PARTNER_LABEL: D("755.50")})
+        self.assertEqual(dict(totals[pf.TO_PARTNER]), {pf.PARTNER_LABEL: D("120.00")})
+        self.assertEqual(sum(totals[pf.INCOME].values()), D("5030.00"))
+        self.assertEqual(sum(totals[pf.EXPENSE].values()), D("1115.00"))
+        self.assertNotIn(pf.PARTNER_CATEGORY, totals[pf.INCOME])
+        self.assertNotIn(pf.PARTNER_CATEGORY, totals[pf.EXPENSE])
+        left, right = sides(links)
+        self.assertEqual(left, right)
+
+    def test_shared_spending_by_category(self):
+        self.assertEqual(pf.shared_spending(self.SPLITS), {"Mieszkanie i media": D("900.00"), "Jedzenie: zakupy": D("160.00"),
+                                                           pf.NO_CATEGORY: D("15.00")})
+        self.assertEqual(pf.shared_spending([spend("1", "Sklep", "40.00", "Dom")]), {})
+
+    def test_report_and_page_show_them_apart_without_her_name(self):
+        links, info = pf.build(self.SPLITS, ASSETS)
+        text, page = pf.report("2026-10", links, info), pf.page("2026-10", links, info)
+        self.assertIn("| Od partnerki | 755,50 zł | Do partnerki | 120,00 zł |", text)
+        self.assertIn("Od partnerki wpłynęło 755,50 zł, do partnerki wyszło 120,00 zł, netto 635,50 zł.", text)
+        self.assertIn("## Wspólne wydatki według kategorii", text)
+        self.assertIn("| Mieszkanie i media | 900,00 zł | 84% |", text)
+        self.assertIn("| **Razem** | **1 075,00 zł** | |", text)
+        self.assertIn("+ rozliczenia z partnerką netto 635,50 zł", text)
+        self.assertIn("Wspólne wydatki według kategorii", page)
+        self.assertIn("var(--partner)", page)
+        for out in (text, page):
+            self.assertNotIn("Jakaś Osoba", out)
+
+    def test_no_partner_sections_without_data(self):
+        links, info = pf.build([deposit("Firma", "1", "10.00")], ASSETS)
+        text, page = pf.report("2026-10", links, info), pf.page("2026-10", links, info)
+        for out in (text, page):
+            self.assertNotIn("Wspólne wydatki", out)
+            self.assertNotIn("Rozliczenia z partnerką i", out)
+            self.assertNotIn("Pominięte przelewy", out)
+        self.assertNotIn("rozliczenia z partnerką</li>", page)
 
 
 class NetTest(unittest.TestCase):
@@ -177,6 +243,25 @@ class NetTest(unittest.TestCase):
         self.assertEqual(sum(income.values()), D("4500"))
 
 
+class SavingsAndForeignTest(unittest.TestCase):
+    def test_savings_to_foreign_account_is_kept(self):
+        links, info = pf.build([transfer("3", "4", "430.00", foreign=("EUR", "100.00")),
+                                transfer("4", "3", "10.00", currency="EUR", foreign=("PLN", "43.00"))], ASSETS)
+        self.assertEqual(links, {((pf.FROM_SAVINGS, "Skarbonka"), (pf.FX, pf.FX_LABEL)): D("430.00"),
+                                 ((pf.FROM_FX, pf.FX_LABEL), (pf.SAVINGS, "Skarbonka")): D("43.00")})
+        self.assertEqual(info["skipped"], 0)
+        left, right = sides(links)
+        self.assertEqual(left, right)
+        text = pf.report("2026-10", links, info)
+        self.assertIn("| Wyjęte z oszczędności | 430,00 zł |", text)
+        self.assertIn("<svg ", pf.page("2026-10", links, info))
+
+    def test_savings_to_savings_is_still_internal(self):
+        assets = dict(ASSETS, **{"6": {"role": "savingAsset", "currency": "PLN"}})
+        move = split("transfer", asset("3"), ("Asset account", "6", "Lokata"), "100.00")
+        self.assertEqual(pf.collect([move], assets), ({}, {}, 0))
+
+
 class OutputTest(unittest.TestCase):
     SPLITS = [deposit("Firma <b>&</b>", "1", "8000.00"), transfer("1", "2", "3000.00"), transfer("2", "5", "1000.00"),
               transfer("1", "3", "500.00"), spend("2", "Sklep", "1500.00", "Dom"), spend("5", "Bar", "1200.00", "Jedzenie"),
@@ -199,8 +284,12 @@ class OutputTest(unittest.TestCase):
         self.assertFalse([k for k in chart if k[0][0] == pf.ACCOUNT and k[1][0] == pf.ACCOUNT])
 
     def test_report(self):
-        links, other = pf.build(self.SPLITS, ASSETS)
-        text = pf.report("2026-10", links, other)
+        links, info = pf.build(self.SPLITS, ASSETS)
+        self.assertEqual(info, {"other": {("EUR", pf.EXPENSE): D("60.00")}, "skipped": 0, "shared": {}})
+        text = pf.report("2026-10", links, info)
+        skipped = pf.report("2026-10", links, dict(info, skipped=2))
+        self.assertIn("Pominięte przelewy bez kwoty w PLN: 2 ", skipped)
+        self.assertIn("Pominięte przelewy bez kwoty w PLN: 2 ", pf.page("2026-10", links, dict(info, skipped=2)))
         self.assertIn("# Przepływy pieniędzy: 2026-10", text)
         self.assertIn("| Przychody | 8 000,00 zł | Wydatki | 2 800,00 zł |", text)
         self.assertIn("| Raty | 479,80 zł | 100% |", text)
@@ -213,8 +302,8 @@ class OutputTest(unittest.TestCase):
         self.assertEqual(rows, ["| **Razem** | **8 200,00 zł** | **Razem** | **8 200,00 zł** |"])
 
     def test_page_is_self_contained_and_escaped(self):
-        links, other = pf.build(self.SPLITS, ASSETS)
-        page = pf.page("2026-10", links, other)
+        links, info = pf.build(self.SPLITS, ASSETS)
+        page = pf.page("2026-10", links, info)
         self.assertIn("<svg ", page)
         self.assertIn("Firma &lt;b&gt;&amp;&lt;/b&gt;", page)
         self.assertNotIn("<b>&</b>", page)
@@ -228,6 +317,38 @@ class OutputTest(unittest.TestCase):
         page = pf.page("2026-10", links, {})
         self.assertIn(name[:pf.LABEL_CHARS - 1] + "…", page)
         self.assertIn(f"<td>{name}</td>", page)
+
+
+class CommandLineTest(unittest.TestCase):
+    def run_main(self, argv, env):
+        old = os.environ.pop("FIREFLY_TOKEN", None)
+        os.environ.update(env)
+        err = io.StringIO()
+        try:
+            with redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+                pf.main(argv)
+        finally:
+            os.environ.pop("FIREFLY_TOKEN", None)
+            if old is not None:
+                os.environ["FIREFLY_TOKEN"] = old
+        return str(caught.exception.code)
+
+    def test_bad_month_and_missing_token_give_a_short_message(self):
+        for bad in ("2026-13", "październik", "2026"):
+            self.assertIn("Zły miesiąc", self.run_main([bad], {"FIREFLY_TOKEN": "t" * 8}))
+        self.assertIn("Brak tokenu", self.run_main(["2026-10"], {}))
+
+    def test_html_file_is_private_from_the_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            new, old = os.path.join(tmp, "new.html"), os.path.join(tmp, "old.html")
+            with open(old, "w") as fh:
+                fh.write("stare, dłuższe niż nowa treść")
+            os.chmod(old, 0o644)
+            for path in (new, old):
+                pf.write_private(path, "<p>ą</p>")
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+                with open(path, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), "<p>ą</p>")
 
 
 if __name__ == "__main__":
