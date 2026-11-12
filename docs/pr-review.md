@@ -54,10 +54,19 @@ Klasa B odmawia, gdy PR:
     - nowy wpis `ports:` inny niż `192.168.51.x:port:port` albo `127.0.0.1:port:port` (np. `"8443:443"` słucha na wszystkich interfejsach),
     - nowa linia `network_mode`, zmienna `TS_*` albo `funnel` w pliku compose;
 - **dodaje obraz bez przypiętej wersji** w `image:` (compose) albo w `Dockerfile` (`FROM`, `COPY --from=`, `RUN --mount=…,from=`): potrzebny tag z numerem wersji albo skrót `@sha256:…`. `latest`, tag bez cyfr, brak tagu i zmienna zamiast tagu nie przechodzą. Obraz `homelab/<nazwa>:local` (budowany z `Dockerfile` stosu) przechodzi;
-- **dodaje linię compose, której skrypt nie umie ocenić**. Skrypt czyta plik linia po linii, więc nowa linia musi być prostym YAML-em: `klucz: wartość` albo `- element`. Odmowa: zapis w nawiasach klamrowych (`web: {image: x}`), lista w nawiasach kwadratowych poza `command`, `entrypoint`, `test` i kilkoma podobnymi kluczami, klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, `..` w ścieżce, niezamknięty cudzysłów, a także `include`, `extends`, `dockerfile` i budowanie obrazu z adresu sieciowego;
-- **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132): `privileged`, `cap_add`, `devices`, `pid`, `ipc`, `userns_mode`, `volumes_from`, gniazdo Dockera (`docker.sock`), profil `unconfined`, wolumen z `driver_opts`/`device`, plik hosta jako `secrets`/`configs`, montowanie katalogu hosta spoza `/mnt/crucial/…`, `/opt/<stos>/…` i `/etc/localtime`.
+- **dodaje linię compose, której skrypt nie umie ocenić**. Skrypt czyta plik linia po linii, więc nowa linia musi być prostym YAML-em: `klucz:`, `klucz: wartość` albo `- element`. Odmowa:
+    - każdy inny kształt linii (np. sama wartość w następnej linii po `source:`), bloki tekstu `|` i `>`,
+    - zapis w nawiasach klamrowych (`web: {image: x}`) i lista w nawiasach kwadratowych poza `command`, `entrypoint`, `test` i kilkoma podobnymi kluczami,
+    - klucz w cudzysłowie albo po `?`, znak `\` obok cudzysłowu `"`, niezamknięty cudzysłów, kotwice i aliasy (`&`, `*`, `<<`), znaczniki `!`, nietypowe białe znaki,
+    - `..` w ścieżce, `name:` (nazwa projektu albo zasobu), `include`, `extends`, `dockerfile`, budowanie obrazu z adresu sieciowego;
+- **dodaje `Dockerfile` z heredokiem (`<<`) albo dyrektywą `# escape=`**: zmieniają sposób czytania reszty pliku;
+- **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132):
+    - `privileged`, `cap_add`, `devices`, `device_cgroup_rules`, `gpus`, `group_add`, `pid`, `ipc`, `uts`, `userns_mode`, `cgroup*`, `runtime`, `sysctls`, `volumes_from`,
+    - gniazdo Dockera (`docker.sock`), profil `unconfined`, `no-new-privileges:false`,
+    - `driver`, `driver_opts`, `device`, `external` przy wolumenie albo sieci,
+    - ścieżka hosta spoza `/mnt/crucial/…`, `/opt/<stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
 
-Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii w drugiej usłudze liczy się jako nowa. Gdy pliku nie da się pobrać, odmawia.
+Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje, i liczy linie osobno dla każdej usługi: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii albo jej przeniesienie do innej usługi liczy się jako nowa linia. Gdy pliku nie da się pobrać, odmawia.
 
 Czego skrypt nie wykryje: tunelu uruchomionego z przypiętego obrazu (np. `cloudflared` z `command: tunnel …`) ani szkodliwej zmiany w skrypcie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara. Parser liniowy jest celowo ostrożny: gdy czegoś nie rozumie, odmawia i PR trafia do Ciebie.
 

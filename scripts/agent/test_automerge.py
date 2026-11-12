@@ -319,6 +319,23 @@ class UnitTest(unittest.TestCase):
             svc + "    command: \"a\n      b\"\n",                            # quote left open
             svc + "    labels:\n      a: 'x\n        y'\n",
         )
+        cases += (
+            # the value alone on the next line: `source: /` for a YAML parser
+            svc + "    volumes:\n      - type: bind\n        source:\n          /\n        target: /host\n",
+            svc + "    volumes:\n      - type: bind\n        source: >-\n          /\n        target: /host\n",
+            svc + "    volumes:\n      -\n        /:/host\n",
+            svc.replace("image: nginx:1.29.8", "image:\n      nginx:latest"),
+            svc + "    command: |\n      sh -c 'x'\n",                          # block scalars
+            svc + "    environment:\n      - |\n        A=b\n",
+            svc + "    secrets:\n      - s\nsecrets:\n  s:\n    file:\n      /etc/shadow\n",
+        )
+        cases += (
+            svc + "    image:\u00a0nginx:1.29.8\n",                           # no-break space
+            svc + "    labels:\n      a: b\u200bc\n",                         # zero-width space
+            svc + "    labels:\n      a: b\x07\n",
+            "name: homepage\n",                                               # project name
+            "networks:\n  n:\n    name: host\n",
+        )
         for added in cases:
             r = compose_reasons(COMPOSE + added)
             self.assertTrue(any("cannot judge" in x for x in r), (added, r))
@@ -347,7 +364,20 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(len([x for x in r if "more host access" in x]), 2, r)  # driver_opts, device
         self.assertEqual(compose_reasons(COMPOSE + "volumes:\n  cache:\n"), [])
         # a host file handed in as a compose secret or config, another container's volumes
-        for added in ("secrets:\n  s:\n    file: /etc/shadow\n", "configs:\n  c:\n    file: ~/.ssh/id_ed25519\n",
+        svc = "  web:\n    image: nginx:1.29.8\n"
+        for added in (svc + "    device_cgroup_rules:\n      - 'b 8:* rmw'\n", svc + "    runtime: sysbox\n",
+                      svc + "    sysctls:\n      - net.ipv4.ip_forward=1\n", svc + "    uts: host\n",
+                      "volumes:\n  v:\n    external: true\n", svc + "    env_file: /etc/environment\n",
+                      svc + "    gpus: all\n", svc + "    group_add:\n      - '999'\n",
+                      svc + "    cgroupns_mode: host\n", "networks:\n  n:\n    driver: macvlan\n",
+                      svc + "    security_opt:\n      - no-new-privileges:false\n",
+                      svc + "    build: /etc\n", svc + "    build:\n      context: /root\n",
+                      # a variable in a host path: where it points is decided in .env
+                      svc + "    volumes:\n      - /mnt${X:-/crucial}:/host\n",
+                      svc + "    volumes:\n      - /mnt/crucial/${X}:/data\n",
+                      svc + "    volumes:\n      - $HOME/x:/data\n",
+                      svc + "    volumes:\n      - /srv/x:/data:ro\n",
+                      svc + "    env_file:\n      - path: /root/.env.x\n","secrets:\n  s:\n    file: /etc/shadow\n", "configs:\n  c:\n    file: ~/.ssh/id_ed25519\n",
                       "  web:\n    image: nginx:1.29.8\n    volumes_from:\n      - app\n"):
             r = compose_reasons(COMPOSE + added)
             self.assertTrue(any("more host access" in x for x in r), (added, r))
@@ -358,11 +388,23 @@ class UnitTest(unittest.TestCase):
         second = "  other:\n    image: ghcr.io/x/o:1.0\n    network_mode: service:ts\n"
         r = compose_reasons(COMPOSE + second)
         self.assertEqual(r, ["network exposure changed in deploy/navidrome/docker-compose.yml: "
-                             "network_mode: service:ts"])
+                             "network_mode: service:ts  (services/other)"])
         old = COMPOSE.replace("192.168.51.12:8080:80", "8080:80")
         second = '  other:\n    image: ghcr.io/x/o:1.0\n    ports:\n      - "8080:80"\n'
         r = compose_reasons(old + second, base=old)
         self.assertTrue(r and "port not bound to a LAN address" in r[0], r)
+        # a guarded line that moves to another service is new there
+        moved = COMPOSE.replace("    network_mode: service:ts\n", "").replace(
+            "      - TZ=Europe/Warsaw\n", "      - TZ=Europe/Warsaw\n    network_mode: service:ts\n")
+        r = compose_reasons(moved)
+        self.assertEqual(r, ["network exposure changed in deploy/navidrome/docker-compose.yml: "
+                             "network_mode: service:ts  (services/app)"])
+        sock = COMPOSE + ("  proxy:\n    image: x/proxy:1.0\n    volumes:\n"
+                          "      - /var/run/docker.sock:/var/run/docker.sock:ro\n")
+        r = compose_reasons(sock.replace("  proxy:\n    image: x/proxy:1.0\n    volumes:\n",
+                                         "  proxy:\n    image: x/proxy:1.0\n  stats:\n    image: x/s:1.0\n    volumes:\n"),
+                            base=sock)
+        self.assertTrue(any("more host access" in x and "(services/stats)" in x for x in r), r)
         # moving a service inside the file changes nothing
         a, b = COMPOSE.split("  ts:\n")
         ts, worker = b.split("  worker:\n")
@@ -411,6 +453,26 @@ class UnitTest(unittest.TestCase):
                      base + "RUN --mount=type=cache,target=/root/.cache pip install x\n",
                      base + "RUN echo from=alpine\nENV A=from=x\n".replace("RUN echo from=alpine\n", "")):
             self.assertEqual(docker(head), [], head)
+        # Docker drops comment lines before it joins `\` continuations
+        r = docker(base + "# note \\\nFROM nginx:latest\n")
+        self.assertTrue(r and r[0].endswith(": nginx:latest"), r)
+        self.assertEqual(docker(base + "RUN a \\\n  # comment inside\n  && b\n"), [])
+        # a heredoc body is not instructions: a fake stage name must not hide a pull
+        for head in (base + "RUN <<EOF\nFROM alpine:3.19 AS nginx\nEOF\nFROM nginx\n",
+                     base + "RUN <<EOF\nFROM alpine:3.19 AS nginx\nEOF\nCOPY --from=nginx /x /x\n",
+                     base + "COPY <<-EOT /app/x\nhello\nEOT\n",
+                     "# escape=`\n" + base + "RUN echo hi \\\nFROM nginx:latest\n",
+                     "#ESCAPE = `\n" + base):
+            r = docker(head)
+            self.assertTrue(r and "Dockerfile the checks cannot judge" in r[0], (head, r))
+        # a heredoc that was already in the file still refuses: the reader cannot be trusted
+        old = base + "RUN <<EOF\ntrue\nEOF\n"
+        r = am.file_reasons([mod(name)], fetch_from({name: old}, {name: old + "RUN true\n"}))
+        self.assertTrue(r and "cannot judge" in r[0], r)
+        # the build frontend is an image too
+        self.assertEqual(docker("# syntax=docker/dockerfile:1\n" + base), [])
+        r = docker("# syntax=evil/frontend:latest\n" + base)
+        self.assertTrue(r and r[0].endswith(": evil/frontend:latest"), r)
         # a stage name counts only when the stage is defined before the reference
         r = docker(base + "COPY --from=later /x /x\nFROM alpine:3.22 AS later\n")
         self.assertTrue(r and r[0].endswith(": later"), r)

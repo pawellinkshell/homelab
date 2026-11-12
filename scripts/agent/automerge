@@ -29,20 +29,27 @@ Class B refuses:
     digest; `homelab/<name>:local` (built from the stack's Dockerfile) is
     allowed in compose files
   - a new compose line the line parser cannot judge. New lines must be plain
-    block-style YAML (`key: value`, `- item`); refused: flow mappings, flow
-    sequences except under command/entrypoint/test and a few more, quoted or
-    complex (`?`) keys, escapes in double quotes, anchors, aliases, tags, `..`
-    in a path, quotes left open, and `include`, `extends`, `dockerfile`, a
-    remote build context
+    block-style YAML (`key:`, `key: value`, `- item`); refused: any other
+    shape (a value alone on the next line), flow mappings, flow sequences
+    except under command/entrypoint/test and a few more, block scalars, quoted
+    or complex (`?`) keys, escapes in double quotes, anchors, aliases, tags,
+    `..` in a path, quotes left open, and `include`, `extends`, `dockerfile`,
+    a remote build context
+  - a Dockerfile with a heredoc (`<<`) or an `# escape=` directive
   - more host access for a container (not in the issue, added after review):
     `privileged`, `cap_add`, `devices`, `pid`, `ipc`, `userns_mode`, the Docker
-    socket, unconfined profiles, `driver_opts`/`device` of a volume, a bind
-    mount outside /mnt/crucial, /opt/<stack> and /etc/localtime
+    `device_cgroup_rules`, `gpus`, `group_add`, `runtime`, `sysctls`, `uts`,
+    `cgroup*`, `volumes_from`, the Docker socket, unconfined profiles,
+    `no-new-privileges:false`, `driver`/`driver_opts`/`device`/`external` of a
+    volume or network, a host path outside /mnt/crucial, /opt/<stack> and
+    /etc/localtime as a bind mount, secret, config, env_file or build context
+    (a path with a variable counts as outside)
 A compose file is one named compose*.yml or any YAML/JSON file of a stack with
 a top-level `services:` key. The checks compare the file at the PR base and at
-the head SHA (GitHub contents API) and judge what the PR adds, counting lines:
-a copy of an existing line on another service is new. When a file cannot be
-read, it refuses. Not detectable here (the Cezar review is the guard): a
+the head SHA (GitHub contents API) and judge what the PR adds, counting lines
+per service (top-level key and its child): a copy of an existing line, or the
+same line moved to another service, is new. When a file cannot be read, it
+refuses. Not detectable here (the Cezar review is the guard): a
 tunnel started from a pinned image, e.g. cloudflared.
 
 CLASS C (owner only, wins over A and B): CLAUDE.md, .claude/**, .ai/**,
@@ -152,7 +159,7 @@ def needs_content(path):
 
 
 def added(head, base):
-    """Items that occur more often in head than in base (a copy on another service is new)."""
+    """Items that occur more often in head than in base (a second copy is new)."""
     return sorted((collections.Counter(head) - collections.Counter(base)).keys())
 
 
@@ -170,13 +177,24 @@ def _scan(line):
     return line.rstrip(), quote is None
 
 
-def _code(line):
-    """A YAML line without its trailing comment."""
-    return _scan(line)[0]
-
-
-def _lines(text):
-    return [l for l in (_code(raw).strip() for raw in text.splitlines()) if l]
+def rows(text):
+    """Code lines of a compose file as (context, indent, stripped line, quotes balanced).
+    The context is `<top-level key>/<its child>`, e.g. `services/app`: a guarded line that
+    moves to another service is a new line there."""
+    out, top, sub, sub_indent = [], "", "", None
+    for raw in text.splitlines():
+        code, balanced = _scan(raw)
+        l = code.strip()
+        if not l:
+            continue
+        indent = len(code) - len(code.lstrip())
+        name = re.match(r"^([\w.-]+)\s*:", l)
+        if indent == 0:
+            top, sub, sub_indent = (name.group(1) if name else l), "", None
+        elif sub_indent is None or indent <= sub_indent:
+            sub, sub_indent = (name.group(1) if name else l), indent
+        out.append(("%s/%s" % (top, sub) if sub else top, indent, l, balanced))
+    return out
 
 
 def _key(names):
@@ -185,8 +203,10 @@ def _key(names):
 
 
 # The checks read compose files line by line, so they only understand plain block-style
-# YAML. A new line in any other shape (STRANGE) refuses: whatever a real YAML parser would
-# read differently from these regexes has to be written in one of these shapes.
+# YAML. A new line must have the SHAPE `key:`, `key: value` or `- item` and none of the
+# STRANGE forms: whatever a real YAML parser would read differently from these regexes has
+# to be written in a way that one of the two rules refuses.
+SHAPE = re.compile(r"^([\w.-]+\s*:(\s+\S.*)?|-(\s+\S.*)?)$")
 FLOW_SEQ_OK = "command|entrypoint|test|profiles|depends_on|cap_drop|dns"
 STRANGE = [(re.compile(rx), why) for rx, why in (
     (r"^(\?|---|\.\.\.|%|[\[\]{}])", "complex key, document marker or flow collection"),
@@ -197,91 +217,103 @@ STRANGE = [(re.compile(rx), why) for rx, why in (
     (r"^-\s+\[", "flow sequence as a list item"),
     (r"^(?!(?:-\s+)?(?:%s)\s*:)(?:-\s+)?[\w.-]+\s*:\s+\[" % FLOW_SEQ_OK, "flow sequence under this key"),
     (r"(:\s+|^-\s+)[&*!]|^<<\s*:", "anchor, alias, tag or merge key"),
+    (r"(:\s+|^-\s+)[|>][+-]?\d*[+-]?$", "block scalar"),
     (r"""(?<![.\w])\.\.(?=[/:"'\s]|$)""", "`..` in a path"),
+    (r"[^\S \t]|[\x00-\x08\x0e-\x1f\x7f\u200b-\u200f\u2060\ufeff]", "unusual whitespace or control character"),
+    (r"^name\s*:", "name (the project name at the top level, or a fixed resource name)"),
 )]
 OTHER_FILE = _key("include|extends|dockerfile|dockerfile_inline|additional_contexts")
 REMOTE_BUILD = re.compile(r"""^(?:-\s*)?["']?(?:build|context)["']?\s*:.*(://|git@|\.git\b)""")
 EXPOSURE = re.compile(r"network_mode|\bTS_[A-Z_]+|funnel", re.I)
-HOST_KEY = _key("privileged|cap_add|devices|pid|ipc|userns_mode|cgroup|driver_opts|device|volumes_from")
-# A bind mount: `- <host path>:/<target>` or `source: <host path>`. tmpfs (`- /tmp`,
-# `- /run/x:uid=1000`) and named volumes are not binds.
-BIND = re.compile(r"""^(?:-\s*)?["']?((?:\$\{[^}]*\}|[/$~])[^:"']*):["']?/"""
-                  r"""|^(?:-\s*)?["']?(?:source|file)["']?\s*:\s*["']?([/$~][^"']*)""")
+HOST_KEY = _key("privileged|cap_add|devices|device_cgroup_rules|gpus|group_add|pid|ipc|uts|"
+                "userns_mode|cgroup\w*|runtime|sysctls|driver|driver_opts|device|external|volumes_from")
+HOST_TEXT = re.compile(r"docker\.sock|unconfined|label[:=]disable|no-new-privileges[:=]\s*false", re.I)
+# A host path: the source of a bind mount (`- <host path>:/<target>`, `source: <host path>`),
+# a host file given as a secret, config or env_file, a build context. tmpfs (`- /tmp`,
+# `- /run/x:uid=1000`), named volumes and relative paths are not host paths.
+BIND_SHORT = re.compile(r"""^(?:-\s*)?["']?([/~$].*:/.*)$""")
+BIND_LONG = re.compile(r"""^(?:-\s*)?(?:source|file|env_file|path|build|context)\s*:\s*["']?([/~$][^"']*)""")
 BIND_OK = re.compile(r"^(/etc/localtime|/mnt/crucial(/[\w.@+-]+)*|/opt/[\w.-]+(/[\w.@+-]+)+)/?$")
 
 
-def port_entries(text):
-    """Entries of every `ports:` block (short or long syntax), as stripped lines."""
-    out, indent = [], None
-    for raw in text.splitlines():
-        line = _code(raw)
-        if not line.strip():
-            continue
-        cur = len(line) - len(line.lstrip())
-        if indent is not None:
-            if cur > indent or (cur == indent and line.lstrip().startswith("-")):
-                out.append(line.strip())
+def host_path(l):
+    """The host path a compose line names, or None. A path with a variable is returned
+    whole, so it never matches BIND_OK."""
+    m = BIND_LONG.match(l)
+    if m:
+        return m.group(1).rstrip()
+    m = BIND_SHORT.match(l)
+    if m:
+        return m.group(1) if "$" in m.group(1) else m.group(1).split(":", 1)[0]
+    return None
+
+
+def port_entries(rs):
+    """(context, entry) for the entries of every `ports:` block, short or long syntax."""
+    out, block = [], None
+    for ctx, indent, l, _ in rs:
+        if block is not None:
+            if indent > block or (indent == block and l.startswith("-")):
+                out.append((ctx, l))
                 continue
-            indent = None
-        m = re.match(r"^\s*(?:-\s*)?[\"']?ports[\"']?\s*:(.*)$", line)
+            block = None
+        m = re.match(r"^(?:-\s*)?[\"']?ports[\"']?\s*:(.*)$", l)
         if m:
-            indent = cur
+            block = indent
             if m.group(1).strip():
-                out.append("ports:" + m.group(1).strip())  # inline list: never matches LAN_PORT
+                out.append((ctx, "ports:" + m.group(1).strip()))  # inline: never matches LAN_PORT
     return out
 
 
-def exposure_lines(text):
+def exposure_lines(rs):
     """Compose lines that can open a way in from outside the LAN."""
-    return [l for l in _lines(text) if EXPOSURE.search(l)]
+    return [(ctx, l) for ctx, _, l, _ in rs if EXPOSURE.search(l)]
 
 
-def unjudged_lines(text):
+def unjudged_lines(rs):
     """Compose lines the line parser cannot judge: YAML that is not plain block style, and
     keys that pull in another compose file, Dockerfile or a remote build context."""
     out = []
-    for raw in text.splitlines():
-        code, balanced = _scan(raw)
-        l = code.strip()
-        if not l:
-            continue
+    for ctx, _, l, balanced in rs:
         why = None if balanced else "quoted text over several lines"
         why = why or next((w for rx, w in STRANGE if rx.search(l)), None)
+        if not why and not SHAPE.match(l):
+            why = "not `key: value` or `- item`"
         if not why and (OTHER_FILE.match(l) or REMOTE_BUILD.match(l)):
             why = "another compose file, Dockerfile or remote build"
         if why:
-            out.append("%s  [%s]" % (l, why))
+            out.append((ctx, "%s  [%s]" % (l, why)))
     return out
 
 
-def host_access_lines(text):
+def host_access_lines(rs):
     """Compose lines that give a container more of the host: privilege keys, the Docker
     socket, unconfined profiles, bind mounts outside the stack and data directories."""
     out = []
-    for l in _lines(text):
-        m = BIND.match(l)
-        src = (m.group(1) or m.group(2)).rstrip() if m else None
-        if (HOST_KEY.match(l) or "docker.sock" in l or re.search(r"unconfined|label[:=]disable", l)
-                or (src and (".." in src or not BIND_OK.match(src)))):
-            out.append(l)
+    for ctx, _, l, _ in rs:
+        src = host_path(l)
+        if HOST_KEY.match(l) or HOST_TEXT.search(l) or (src and (".." in src or not BIND_OK.match(src))):
+            out.append((ctx, l))
     return out
 
 
-def compose_images(text):
+def compose_images(rs):
     out = []
-    for raw in text.splitlines():
-        m = re.match(r"""^\s*(?:-\s*)?["']?image["']?\s*:\s*["']?([^"'\s,}]*)""", _code(raw))
+    for ctx, _, l, _ in rs:
+        m = re.match(r"""^(?:-\s*)?["']?image["']?\s*:\s*["']?([^"'\s,}]*)""", l)
         if m:
-            out.append(m.group(1))
+            out.append((ctx, m.group(1)))
     return out
 
 
 def dockerfile_images(text):
-    """Images a Dockerfile pulls: FROM, COPY --from=, RUN --mount=...,from= (not build stages)."""
-    logical = re.sub(r"\\[ \t]*\r?\n", " ", text).splitlines()
+    """Images a Dockerfile pulls: FROM, COPY --from=, RUN --mount=...,from= (not build stages)
+    and the `# syntax=` frontend. Like Docker: comment lines go first, then `\\` joins lines."""
+    raw = text.splitlines()
+    out = [m.group(1) for m in (re.match(r"^\s*#\s*syntax\s*=\s*(\S+)", l, re.I) for l in raw) if m]
+    code = "\n".join(l for l in raw if not l.lstrip().startswith("#"))
     froms, refs, stages = [], [], set()
-    for raw in logical:
-        line = raw.split("#", 1)[0] if raw.lstrip().startswith("#") else raw
+    for line in re.sub(r"\\[ \t]*\n", " ", code).splitlines():
         m = FROM.match(line)
         if m:
             froms.append((m.group(1), set(stages)))
@@ -290,8 +322,17 @@ def dockerfile_images(text):
         elif re.match(r"^\s*(COPY|RUN|ADD)\b", line, re.I):
             refs += [(r, set(stages)) for r in re.findall(r"(?<![A-Za-z])from=([^\s,]+)", line)]
     # a name counts as a build stage only when the stage is defined before the reference
-    out = [i for i, seen in froms if i.lower() != "scratch" and i.lower() not in seen]
+    out += [i for i, seen in froms if i.lower() != "scratch" and i.lower() not in seen]
     return out + [r for r, seen in refs if not r.isdigit() and r.lower() not in seen]
+
+
+def dockerfile_unjudged(text):
+    """Dockerfile lines that change how the rest is read: a heredoc body is not a list of
+    instructions, and `# escape=` changes what joins lines. With one of them in the file the
+    reader above cannot be trusted, so the file refuses as a whole."""
+    return [l.strip() for l in text.splitlines()
+            if re.match(r"^\s*#\s*escape\s*=", l, re.I)
+            or ("<<" in l and not l.lstrip().startswith("#"))]
 
 
 def is_pinned(image, local_ok=False):
@@ -311,23 +352,30 @@ def env_keys(text):
 def content_reasons(path, base, head):
     """Class B refusals that need the file text. base is '' for a new file."""
     out = []
+
+    def say(what, item):
+        out.append("%s in %s: %s  (%s)" % (what, path, item[1] or "(empty)", item[0]))
+
     if is_env_example(path):
         for k in sorted(env_keys(head) - env_keys(base)):
             out.append("new variable in %s (the owner sets its value in .env): %s" % (path, k))
     if is_compose(path, head):
-        for e in added(unjudged_lines(head), unjudged_lines(base)):
-            out.append("compose line the checks cannot judge in %s: %s" % (path, e))
-        for e in added(port_entries(head), port_entries(base)):
-            if not LAN_PORT.match(e):
-                out.append("port not bound to a LAN address in %s: %s" % (path, e))
-        for e in added(exposure_lines(head), exposure_lines(base)):
-            out.append("network exposure changed in %s: %s" % (path, e))
-        for e in added(host_access_lines(head), host_access_lines(base)):
-            out.append("more host access for a container in %s: %s" % (path, e))
-        for i in added(compose_images(head), compose_images(base)):
-            if not is_pinned(i, local_ok=True):
-                out.append("image without a pinned version in %s: %s" % (path, i or "(empty)"))
+        b, h = rows(base), rows(head)
+        for e in added(unjudged_lines(h), unjudged_lines(b)):
+            say("compose line the checks cannot judge", e)
+        for e in added(port_entries(h), port_entries(b)):
+            if not LAN_PORT.match(e[1]):
+                say("port not bound to a LAN address", e)
+        for e in added(exposure_lines(h), exposure_lines(b)):
+            say("network exposure changed", e)
+        for e in added(host_access_lines(h), host_access_lines(b)):
+            say("more host access for a container", e)
+        for e in added(compose_images(h), compose_images(b)):
+            if not is_pinned(e[1], local_ok=True):
+                say("image without a pinned version", e)
     if is_dockerfile(path):
+        for l in sorted(set(dockerfile_unjudged(head))):
+            out.append("Dockerfile the checks cannot judge (heredoc or escape directive) in %s: %s" % (path, l))
         for i in added(dockerfile_images(head), dockerfile_images(base)):
             if not is_pinned(i):
                 out.append("image without a pinned version in %s: %s" % (path, i))
