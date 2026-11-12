@@ -13,7 +13,7 @@ Owner decision 2026-11-08. Owner-facing copy (Polish): `docs/model-routing.md`; 
 | Task | Agent | Model | Why |
 | -- | -- | -- | -- |
 | Chat with the owner, planning, code, deploys on hosts | CT 103 main session | opus | judgment, root access |
-| Handoff session: code, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103 `scripts/agent/handoff` | opus (default) | implementation quality |
+| Handoff session: code, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103 `scripts/agent/handoff` | opus (pinned by default) | implementation quality |
 | Handoff session: only `docs/` / Linear text | CT 103 `handoff --model sonnet` | sonnet | prose, no code risk |
 | Probe: state of a unit, a run, a file | no agent: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | none | 0 tokens |
 | Probe that needs an agent (read-only, one question) | Agent tool subagent with `model: haiku` | haiku | reads, no decisions |
@@ -32,9 +32,11 @@ Never save tokens by skipping a Cezar review, CI, or a check before a root chang
 
 ## How to set the model
 
-- **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"` (no flag = CLI default).
+**Never rely on a default model (HOM-178).** Cezar config has `defaultModels: {}` and the CLI default moved to Fable 5.2 on 2026-11-10 (2.5x the Opus price). Every agent entry point names its model: handoff passes `--model opus` unless told otherwise, `pr-review` always sends the run model, and every agent step in `.ai/cezar/workflows/*.yaml` has `model:`, except `pr-review/review`, which takes the run model from `scripts/agent/pr-review` (start that workflow only through the script). A new agent step without `model:` is a review FAIL.
+
+- **CT 103 session:** `claude --model <opus|sonnet|haiku>`; handoff: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"` (no flag = `--model opus`).
 - **Cezar workflow step:** `model: sonnet` under the step `id`/`name` in `.ai/cezar/workflows/*.yaml`. A step model wins over the run model (Cezar 0.18 `run.js`: `step.model ?? input.model`), unless `modelsLocked` is set in Cezar config.
-- **Cezar run:** `"model": "sonnet"` in the `POST /runs` body; applies to steps without their own `model`. `scripts/agent/pr-review` does this for docs-only PRs.
+- **Cezar run:** `"model": "sonnet"` in the `POST /runs` body; applies to steps without their own `model`. `scripts/agent/pr-review` always sends it: `sonnet` for docs-only PRs, `opus` otherwise.
 - Valid ids: `cezar-api GET "/models?runner=claude"` (aliases `opus`, `sonnet`, `haiku`).
 - After a workflow change reaches CT 104 (`cezar-repo-sync`), check `cezar-api GET /workflows`: no `issues`, steps in order.
 

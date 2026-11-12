@@ -73,12 +73,12 @@ def cezar(method, path, body=None, allow_timeout=False):
 
 def review_model(files):
     """HOM-95 (.claude/skills/model-routing): a PR that changes only docs/ gets Sonnet; anything
-    else (code, deploy/, .ai/, scripts/, CLAUDE.md) stays on the workflow default (Opus).
-    gh lists at most 100 files, so a list that long is not trusted as docs-only."""
+    else (code, deploy/, .ai/, scripts/, CLAUDE.md) gets Opus. HOM-178: the model is always sent,
+    never left to the Cezar/CLI default (it moved to a pricier model). gh lists at most 100 files, so a list that long is not trusted as docs-only."""
     paths = [f.get("path", "") for f in files or []]
     if paths and len(paths) < 100 and all(p.startswith("docs/") for p in paths):
         return "sonnet"
-    return None
+    return "opus"
 
 
 def build_task(pr, issue_text):
@@ -104,12 +104,11 @@ def start(number, issue_file):
     body = {"title": title, "task": build_task(pr, issue_text), "workflow": WORKFLOW,
             "runner": "claude"}
     model = review_model(pr.get("files"))
-    if model:
-        body["model"] = model  # the review step sets no model, so the run's model applies
+    body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
     run = json.loads(cezar("POST", "/runs", body))
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run["id"][:8])
     print("started run %s for PR #%d at %s (model %s)"
-          % (run["id"], number, pr["headRefOid"][:7], model or "default"))
+          % (run["id"], number, pr["headRefOid"][:7], model))
     return run["id"]
 
 

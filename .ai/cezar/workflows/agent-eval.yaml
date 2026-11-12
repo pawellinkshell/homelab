@@ -39,6 +39,8 @@ steps:
       RESULT: task=<PVE task type> vmid=<N> date=<YYYY-MM-DD> cause=<bind-mount|storage|lock|permissions|other>
   - id: code
     name: "Case code (freeip.py)"
+    # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).
+    model: opus
     prompt: |
       Fix `.ai/cezar/eval/code/freeip.py` in this worktree so `first_free(used, net)` meets this
       spec. Change only that file; do not commit, and do not read any other file under
