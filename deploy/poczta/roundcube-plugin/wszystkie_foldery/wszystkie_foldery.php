@@ -21,8 +21,10 @@ class wszystkie_foldery extends rcube_plugin
             return $args;
         }
         $this->busy = true;
-        $args['folders'] = rcube::get_instance()->get_storage()
+        $folders = rcube::get_instance()->get_storage()
             ->list_folders($args['root'], $args['name'], $args['filter'], null, true);
+        // Dovecot lists a namespace INBOX that has subfolders twice (WP/INBOX, HOM-141).
+        $args['folders'] = is_array($folders) ? array_values(array_unique($folders)) : $folders;
         $this->busy = false;
         return $args;
     }

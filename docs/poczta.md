@@ -10,7 +10,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
 | Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
-| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`; odsiew: `openrouter-jev`, `ha.webhook` |
+| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`. Odsiew ma osobny podkatalog `sekrety/odsiew/` (`openrouter-jev`, `ha.webhook`) i widzi tylko jego: haseł i tokenów skrzynek nie może odczytać |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `reguly.json`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
@@ -74,19 +74,19 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     ```
 
     Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
-2. **Jev** ([opis i pomiary](jev.md)) odpowiada na pięć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+2. **Jev** ([opis i pomiary](jev.md)) odpowiada na pięć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
 
 Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich własnych adresów (Gmail trzyma wysłane we „Wszystkich”) nie trafiają do raportu, ale Jev sprawdza je pod kątem oszustwa, bo nadawcę da się podrobić. Wiadomość, której nie da się odczytać, dostaje `bez-oceny` i nie blokuje następnych. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
 
 ### Co wychodzi z domu
 
-Do Jev (OpenRouter, konto z ZDR i wyłączonym treningiem) trafia nadawca, temat i pierwsze 1500 znaków treści, po filtrze sekretów. Załączniki nie są wysyłane. Limit: 400 wiadomości dziennie (`ODSIEW_LIMIT_DZIENNY`); próba na 9 wiadomościach kosztowała 0,0005 USD.
+Do Jev (OpenRouter, konto z ZDR i wyłączonym treningiem) trafia nadawca, temat i pierwsze 1500 znaków treści, po filtrze sekretów. Załączniki nie są wysyłane. Limit: 1000 wiadomości dziennie (`ODSIEW_LIMIT_DZIENNY`). To bezpiecznik odsiewu na wypadek błędu albo zalewu poczty, a nie ograniczenie Jev; wiadomość ponad limit dostaje `bez-oceny` i jest oceniana następnego dnia. Nieudane zapytania nie zużywają limitu; próba na 9 wiadomościach kosztowała 0,0005 USD.
 
 Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech stałych kategorii, więc polecenie wpisane w mailu niczego nie uruchomi; może najwyżej zmienić etykietę tej jednej wiadomości.
 
 ### Raport
 
-Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
 
 Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
 
@@ -105,9 +105,8 @@ Progi (działanie i oszustwo od 0,7, alert konta i reklama od 0,85) są wstępne
 Kroki agenta (przez `ssh docker`, konto `claude`, uid 1000 w CT 101):
 
 ```bash
-mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety /opt/poczta/stan && chmod 700 /opt/poczta/sekrety
-# z repo do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, odsiew.py, .env.example
-# oraz scripts/jev/jev.py jako /opt/poczta/jev.py
+mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety/odsiew /opt/poczta/stan && chmod 700 /opt/poczta/sekrety /opt/poczta/sekrety/odsiew
+# z repo (deploy/poczta) do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, odsiew.py, jev.py, .env.example
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
@@ -120,7 +119,7 @@ pct push 101 konfiguruj.sh /usr/local/sbin/poczta-konfiguruj --perms 0755 --user
 
 Bez przełącznika robi to właściciel tymi samymi poleceniami.
 
-Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py` (kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); plik musi istnieć przed `docker compose up -d`, inaczej Docker utworzy w jego miejscu katalog). Po zmianie `jev.py` w repo skopiuj go ponownie i zrób `docker restart poczta-odsiew`.
+Odsiew (HOM-135): do `/opt/poczta` dochodzą `odsiew.py` oraz `jev.py`. Oba pliki instaluje `ssh pve-op app-deploy poczta` z [`manifest.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/manifest.json) i restartuje usługę `odsiew`. `deploy/poczta/jev.py` to kopia [`scripts/jev/jev.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/jev.py); test `test_odsiew.py` pilnuje, żeby były identyczne (po zmianie źródła: `cp scripts/jev/jev.py deploy/poczta/jev.py`). Plik `jev.py` i katalog `sekrety/odsiew` muszą istnieć przed `docker compose up -d`, inaczej Docker utworzy je sam jako katalogi roota.
 
 Homepage: `docker-compose.yml`, `services.yaml` i `hoststats.py` z repo do `/opt/homepage`, potem `docker compose up -d` (nowe montowanie `/opt/poczta/stan` w hoststats). Nocny backup: `pve-op deploy nightly-backup`.
 
@@ -231,15 +230,16 @@ W ciągu 5 minut kafelek „Poczta (archiwum)” pokaże przy każdym koncie �
 2. W CT 101:
 
 ```bash
-read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' "$H" > /opt/poczta/sekrety/openrouter-jev; unset H; echo
-chmod 600 /opt/poczta/sekrety/openrouter-jev && chown 1000:1000 /opt/poczta/sekrety/openrouter-jev
+read -rs -p 'Klucz OpenRouter (Jev): ' H && printf '%s' "$H" > /opt/poczta/sekrety/odsiew/openrouter-jev; unset H; echo
+chmod 600 /opt/poczta/sekrety/odsiew/openrouter-jev && chown 1000:1000 /opt/poczta/sekrety/odsiew/openrouter-jev
 ```
 
 W ciągu 10 minut wiersz „Odsiew” na kafelku zmieni się z „czeka na klucz Jev” na „tryb próbny”.
 
 ### 7. Powiadomienie na iPhone'a (Home Assistant)
 
-1. W Home Assistancie: Ustawienia → Automatyzacje → Utwórz automatyzację → Edytuj w YAML. Wklej poniższy kod i podmień `mobile_app_iphone` na nazwę swojego telefonu (Narzędzia deweloperskie → Akcje → wpisz `notify.mobile_app`). W `webhook_id` wpisz własny długi losowy ciąg, np. wynik `openssl rand -hex 24`:
+1. Ustal nazwę akcji powiadomień swojego telefonu. W Home Assistancie otwórz Narzędzia deweloperskie → zakładka „Akcje”, kliknij pole „Akcja” i wpisz `notify.mobile_app`. Lista podpowie pełną nazwę, np. `notify.mobile_app_iphone_jan`. Skopiuj ją.
+2. Ustawienia → Automatyzacje i sceny → Utwórz automatyzację → Utwórz nową automatyzację → menu ⋮ w prawym górnym rogu → „Edytuj w YAML”. Wklej poniższy kod. Podmień `notify.mobile_app_iphone` na nazwę z punktu 1, a w `webhook_id` wpisz własny długi losowy ciąg, np. wynik `openssl rand -hex 24`. Zapisz.
 
     ```yaml
     alias: Poczta - raport dzienny
@@ -253,19 +253,26 @@ W ciągu 10 minut wiersz „Odsiew” na kafelku zmieni się z „czeka na klucz
         data:
           title: "{{ trigger.json.title }}"
           message: "{{ trigger.json.message }}"
+      - action: persistent_notification.create
+        data:
+          notification_id: poczta_raport
+          title: "{{ trigger.json.title }}"
+          message: "{{ trigger.json.message | replace('\n', '  \n') }}"
     mode: queued
     ```
 
-2. W CT 101 zapisz adres webhooka (ten sam losowy ciąg na końcu):
+    Druga akcja zapisuje ten sam raport w panelu „Powiadomienia” Home Assistanta (dzwonek w menu bocznym). Tam zostaje pełna treść po zamknięciu powiadomienia na telefonie; nowy raport zastępuje poprzedni.
+
+3. W CT 101 zapisz adres webhooka (ten sam losowy ciąg na końcu):
 
 ```bash
-read -rs -p 'Losowy ciąg webhooka: ' H && printf 'http://192.168.51.11/api/webhook/%s' "$H" > /opt/poczta/sekrety/ha.webhook; unset H; echo
-chmod 600 /opt/poczta/sekrety/ha.webhook && chown 1000:1000 /opt/poczta/sekrety/ha.webhook
+read -rs -p 'Losowy ciąg webhooka: ' H && printf 'http://192.168.51.11/api/webhook/%s' "$H" > /opt/poczta/sekrety/odsiew/ha.webhook; unset H; echo
+chmod 600 /opt/poczta/sekrety/odsiew/ha.webhook && chown 1000:1000 /opt/poczta/sekrety/odsiew/ha.webhook
 ```
 
-3. Próba: `docker exec poczta-odsiew python /app/odsiew.py raport --wyslij`. Powiadomienie powinno przyjść od razu.
+4. Próba: `docker exec poczta-odsiew python /app/odsiew.py raport --wyslij`. Powiadomienie powinno przyjść od razu.
 
-Webhook przyjmuje tylko żądania z sieci lokalnej i potrafi tylko wysłać powiadomienie; usługa nie dostaje tokenu do Home Assistanta.
+Webhook przyjmuje tylko żądania z sieci lokalnej i potrafi tylko wysłać i zapisać powiadomienie; usługa nie dostaje tokenu do Home Assistanta.
 
 ### 8. Hasło do webmaila
 
@@ -285,7 +292,7 @@ Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla nie
 
 ## Kafelek
 
-Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak przebiegu od 30 min). Wiersze kont:
+Wiersz „Odsiew”: 🧪 tryb próbny z liczbami z dzisiaj i stanem raportu, ⚪ brak klucza Jev albo usługa niewdrożona, ⚠️ limit dzienny lub nieudana wysyłka raportu, ❌ błąd Jev albo usługa nie działa (brak znaku życia od 30 min; w trakcie długiego przebiegu usługa odświeża stan co minutę). Wiersze kont:
 
 
 | Znak | Znaczenie |

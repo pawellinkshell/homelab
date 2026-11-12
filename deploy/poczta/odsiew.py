@@ -49,8 +49,9 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# In the container jev.py is mounted next to this file; in the repo it lives in scripts/jev.
-sys.path[1:1] = [HERE, os.path.join(HERE, "..", "..", "scripts", "jev")]
+# jev.py next to this file is a copy of scripts/jev/jev.py (a test keeps the two equal), so
+# the stack installs from deploy/poczta alone (manifest.json).
+sys.path.insert(1, HERE)
 import jev  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
@@ -58,7 +59,7 @@ POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
 STAN = os.environ.get("POCZTA_STAN", "/stan")
 WEBHOOK_PLIK = os.environ.get("ODSIEW_HA_WEBHOOK_PLIK", "/sekrety/ha.webhook")
 CO_ILE = int(os.environ.get("ODSIEW_CO_ILE", "600"))             # s between scan passes
-LIMIT_DZIENNY = int(os.environ.get("ODSIEW_LIMIT_DZIENNY", "400"))  # mails sent to Jev per day
+LIMIT_DZIENNY = int(os.environ.get("ODSIEW_LIMIT_DZIENNY", "1000"))  # mails sent to Jev per day
 TRESC_MAX = int(os.environ.get("ODSIEW_TRESC_MAX", "1500"))       # body characters sent to Jev
 
 
@@ -75,6 +76,7 @@ COFNIJ_START = 24 * 3600    # s; the first pass also labels the last day of mail
 MAX_PLIK = 256 * 1024       # bytes read from one message (headers + start of the body)
 MAX_PROB = 5                # Jev attempts per mail before it stays "bez-oceny"
 MAX_BLEDOW_Z_RZEDU = 3      # Jev errors in a row that end the pass (API down)
+PULS_CO = 60                # s between status file refreshes inside one long pass
 OKNO_RAPORTU = 24 * 3600
 
 # Provisional thresholds (trial mode); revise after the owner's sample.
@@ -355,8 +357,10 @@ def dzien(now):
     return datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d")
 
 
-def przebieg(db, now=None, decide=None):
-    """One scan pass. Returns a summary dict that also lands in the status file."""
+def przebieg(db, now=None, decide=None, puls=None):
+    """One scan pass. Returns a summary dict that also lands in the status file.
+    `puls` is called before every mail: the loop passes puls_stanu() so that the status
+    file stays fresh during a long pass."""
     now = time.time() if now is None else now
     start = meta(db, "start_ts")
     if start is None:
@@ -382,6 +386,8 @@ def przebieg(db, now=None, decide=None):
         row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
                "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
                "oszustwo": None, "automat": None, "reklama": None, "oceniono": now, "proby": 0}
+        if puls:
+            puls()
         try:
             mail = wczytaj_mail(path)
         except OSError:
@@ -425,7 +431,7 @@ def przebieg(db, now=None, decide=None):
                 # not the mail's fault, so it does not use up the mail's attempts either.
                 uzyte -= 1
                 ustaw_meta(db, licznik, uzyte)
-                wina_maila = not re.search(r"HTTP (401|403)|network", str(e))
+                wina_maila = not re.match(r"HTTP (401|403)\b|network:", str(e))
                 row.update(etykieta="bez-oceny", zrodlo="jev", proby=1 if wina_maila else 0)
         db.execute("""INSERT INTO maile (klucz, konto, folder, ts, od, temat, etykieta, zrodlo,
                       kat_a, kat_b, akcja, oszustwo, automat, reklama, proby, oceniono)
@@ -499,18 +505,19 @@ def raport(db, now=None, od_ts=None):
         lines.append(f"{NAZWY[e]} ({liczby[e]}): {opis}")
     reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "szum", "bez-oceny")
                         if liczby[e])
-    if reszta:
-        lines.append(reszta[0].upper() + reszta[1:])
+    stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if not rows:
         lines.append("Brak nowej poczty.")
     head = [f"{liczby[e]} {NAZWY[e].lower()}" for e in ("do-zrobienia", "wazne", "podejrzane")
             if liczby[e]]
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
     koniec = "… (skrócono)"
-    msg = "\n".join(lines)
+    msg = "\n".join(lines + stopka)
     while len(msg) > MAX_RAPORT and lines:  # cut whole lines, never the middle of one
         lines.pop()
-        msg = "\n".join(lines + [koniec])
+        while lines and re.fullmatch(r"[^•…].*\(\d+\):", lines[-1]):
+            lines.pop()  # a section header with no item left under it
+        msg = "\n".join(lines + [koniec] + stopka)
     return {"title": title, "message": msg, "liczby": liczby}
 
 
@@ -561,6 +568,24 @@ def zapisz_stan(db, wynik, rap, now):
         "ts": now, "co_ile": CO_ILE, "tryb": "probny", "dzis": dzis, "blad": wynik.get("blad"),
         "jev_dzis": wynik.get("jev_dzis", 0), "limit": LIMIT_DZIENNY,
         "raport": rap or (wczytaj_json(path) or {}).get("raport")})
+
+
+def puls_stanu(zegar=time.time):
+    """Callback for przebieg(): moves "ts" in the status file forward, at most every PULS_CO
+    seconds. Without it a pass longer than 30 minutes (a backlog, slow Jev) looks like a
+    dead service on the tile."""
+    ostatni = [zegar()]
+
+    def puls():
+        t = zegar()
+        if t - ostatni[0] < PULS_CO:
+            return
+        ostatni[0] = t
+        path = os.path.join(STAN, "odsiew.json")
+        stan = wczytaj_json(path) or {"co_ile": CO_ILE, "tryb": "probny"}
+        stan["ts"] = t
+        zapisz_json(path, stan)
+    return puls
 
 
 def _komorka(v):
@@ -622,14 +647,14 @@ def petla():
         now = time.time()
         rap = None
         try:
-            wynik = przebieg(db, now)
+            wynik = przebieg(db, now, puls=puls_stanu())
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
                 rap = raport_dzienny(db, now)
         except Exception as e:  # keep the service alive; the error lands on the tile
             wynik = {"blad": f"{type(e).__name__}: {e}"[:200]}
             print(f"odsiew: {wynik['blad']}", flush=True)
-        zapisz_stan(db, wynik, rap, now)
+        zapisz_stan(db, wynik, rap, time.time())  # the end of the pass, not its start
         time.sleep(CO_ILE)
 
 
@@ -667,7 +692,7 @@ def main(argv):
         except ValueError:
             godziny = -1
         if not 0 < godziny <= 14 * 24:
-            print("ponow: liczba godzin od 1 do 336", file=sys.stderr)
+            print("ponow: liczba godzin większa od 0, najwyżej 336", file=sys.stderr)
             return 2
         print(f"do ponownej oceny: {ponow(db, godziny)} wiadomości (limit dzienny Jev: {LIMIT_DZIENNY})")
         return 0
