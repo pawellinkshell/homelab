@@ -18,7 +18,7 @@ Purpose: who updates what, and the safe deploy path.
 ## Do
 1. Renovate PR merged → read release notes in the PR (Immich: breaking changes).
 2. CT 101 has no snapshots: back up compose `cp docker-compose.yml docker-compose.yml.bak-pr<N>`; Immich also `pg_dumpall` to `/opt/immich/pre-pr<N>.sql.gz`.
-3. Deploy: `ssh pve-op app-diff <stack>`, `ssh pve-op app-deploy <stack>`; then `docker compose ps`, HTTP check (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`).
+3. Deploy: `app-diff`/`app-deploy <stack>` only for stacks in pve-op `[apps]` (homepage, navidrome, jellyfin, paperless, poczta, ezviz-proxy; see `docs/pve-op.md`). Immich, Power Tools, Vaultwarden, Firefly, Spliit, beets, FileBrowser: by hand per `docs/aktualizacje.md` „Procedura wdrożenia (agent)” (file from `main`, `docker compose pull`, `up -d`; locally built images need `build`). Then `docker compose ps`, HTTP check (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`).
 4. Comment the result on the Renovate PR. Clean `.bak-pr<N>` and old images after 7 days.
 5. Renovate PRs have no Linear issue (CLAUDE.md exception).
 
