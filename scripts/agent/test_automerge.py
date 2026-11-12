@@ -99,7 +99,8 @@ class UnitTest(unittest.TestCase):
             self.assertEqual(am.classify(p), "B", p)
         files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
                  mod("deploy/paperless/new.conf", "added")]
-        self.assertEqual(am.file_reasons(files), [])
+        tiles = {"deploy/homepage/config/services.yaml": "- Media:\n    - Jellyfin:\n        href: http://x\n"}
+        self.assertEqual(am.file_reasons(files, fetch_from(tiles, tiles)), [])
         self.assertEqual(am.pr_class(files), "B")
 
     def test_class_c(self):
@@ -265,6 +266,95 @@ class UnitTest(unittest.TestCase):
             r = docker(head)
             self.assertTrue(r and "image without a pinned version in " + name in r[0], (head, r))
 
+    def test_b_refuses_lines_it_cannot_judge(self):
+        # flow style: the line parser would see neither the image nor the port
+        for line in ('  web: {image: "nginx:latest", ports: ["0.0.0.0:8443:443"]}',
+                     '  web: {"image": "nginx:1.29.8", "restart": "always"}',
+                     "  web: { restart: always, network_mode: host }",
+                     "  web: {restart: always, privileged: true}",
+                     "include: [extra.yml]",
+                     "include:\n  - extra.yml",
+                     "  web:\n    extends:\n      file: other.yml\n      service: x",
+                     "  web:\n    build:\n      context: .\n      dockerfile: Other",
+                     "  web:\n    build: https://github.com/x/y.git",
+                     "  web:\n    build:\n      context: git@github.com:x/y"):
+            r = compose_reasons(COMPOSE + line + "\n")
+            self.assertTrue(r and any("cannot judge" in x for x in r), (line, r))
+        # labels that only contain a guarded word are fine
+        ok = COMPOSE.replace("      - TZ=Europe/Warsaw",
+                             "      - TZ=Europe/Warsaw\n    labels:\n      wud.tag.include: '^1\\.\\d+$$'")
+        self.assertEqual(compose_reasons(ok), [])
+        # a compose file under another name is still a compose file
+        for name in ("deploy/navidrome/extra.yml", "deploy/navidrome/stack.yaml", "deploy/navidrome/x.json"):
+            text = '{"services": {"web": {"image": "nginx"}}}' if name.endswith(".json") else (
+                "services:\n  web:\n    image: nginx\n    ports:\n      - '80:80'\n")
+            r = am.file_reasons([mod(name, "added")], fetch_from({}, {name: text}))
+            self.assertTrue(r, name)
+        # ... and a stack YAML file that cannot be read is refused
+        self.assertTrue(am.file_reasons([mod("deploy/navidrome/extra.yml", "added")], fetch_from({}, {})))
+
+    def test_b_counts_lines_not_sets(self):
+        # the same line copied to another service is new
+        second = "  other:\n    image: ghcr.io/x/o:1.0\n    network_mode: service:ts\n"
+        r = compose_reasons(COMPOSE + second)
+        self.assertEqual(r, ["network exposure changed in deploy/navidrome/docker-compose.yml: "
+                             "network_mode: service:ts"])
+        old = COMPOSE.replace("192.168.51.12:8080:80", "8080:80")
+        second = '  other:\n    image: ghcr.io/x/o:1.0\n    ports:\n      - "8080:80"\n'
+        r = compose_reasons(old + second, base=old)
+        self.assertTrue(r and "port not bound to a LAN address" in r[0], r)
+        # moving a service inside the file changes nothing
+        a, b = COMPOSE.split("  ts:\n")
+        ts, worker = b.split("  worker:\n")
+        self.assertEqual(compose_reasons(a + "  worker:\n" + worker + "  ts:\n" + ts), [])
+
+    def test_b_refuses_more_host_access(self):
+        for line in ("    privileged: true", "    cap_add:\n      - SYS_ADMIN", "    pid: host",
+                     "    ipc: host", "    userns_mode: host", "    devices:\n      - /dev/sda:/dev/sda",
+                     "    volumes:\n      - /:/host", "    volumes:\n      - /etc:/etc:ro",
+                     "    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro",
+                     "    volumes:\n      - /root/.ssh:/x", "    volumes:\n      - ${SOMEWHERE}:/data",
+                     "    volumes:\n      - ~/.ssh:/x", "    volumes:\n      - ${X:-/etc}:/data",
+                     '    volumes:\n      - "/home/claude:/x:ro"',
+"    volumes:\n      - /mnt/crucial/../../etc:/x",
+                     "    volumes:\n      - /opt:/x", "    volumes:\n      - /mnt:/x",
+                     "    volumes:\n      - type: bind\n        source: /etc\n        target: /x",
+                     "    security_opt:\n      - seccomp:unconfined",
+                     "    security_opt:\n      - apparmor=unconfined",
+                     "    environment:\n      - DOCKER_HOST=unix:///var/run/docker.sock"):
+            r = compose_reasons(COMPOSE + line + "\n")
+            self.assertTrue(r and any("more host access" in x for x in r), (line, r))
+        for line in ("    volumes:\n      - ./data:/data", "    volumes:\n      - cache:/cache",
+                     "    volumes:\n      - /mnt/crucial/media/filmy:/media:ro",
+                     "    volumes:\n      - /opt/navidrome/stan:/stan",
+                     '    volumes:\n      - "/etc/localtime:/etc/localtime:ro"',
+                     "    security_opt:\n      - no-new-privileges:true",
+                     "    tmpfs:\n      - /tmp\n      - /run/x:uid=1000,gid=1000,mode=0755",
+                     "    read_only: true\n    cap_drop:\n      - ALL"):
+            self.assertEqual(compose_reasons(COMPOSE + line + "\n"), [], line)
+
+    def test_b_refuses_unpinned_dockerfile_copy_from(self):
+        name = "deploy/poczta/Dockerfile"
+        base = "FROM python:3.13.18-alpine3.24%s AS Build\nRUN true\n" % PIN
+
+        def docker(head):
+            return am.file_reasons([mod(name)], fetch_from({name: base}, {name: head}))
+        for head in (base + "COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv\n",
+                     base + "COPY --chown=1:1 \\\n  --from=ghcr.io/astral-sh/uv /uv /bin/uv\n",
+                     base + "RUN --mount=type=bind,from=alpine,target=/x true\n",
+                     base + "RUN --mount=from=alpine:latest,target=/x true\n",
+                     base + "FROM \\\n  alpine\n"):
+            r = docker(head)
+            self.assertTrue(r and "image without a pinned version in " + name in r[0], (head, r))
+        for head in (base + "COPY --from=build /x /x\n", base + "COPY --from=0 /x /x\n",
+                     base + "COPY --from=ghcr.io/astral-sh/uv:0.9.7%s /uv /bin/uv\n" % PIN,
+                     base + "RUN --mount=type=cache,target=/root/.cache pip install x\n",
+                     base + "RUN echo from=alpine\nENV A=from=x\n".replace("RUN echo from=alpine\n", "")):
+            self.assertEqual(docker(head), [], head)
+        # Containerfile is read the same way
+        n = "deploy/poczta/Containerfile"
+        self.assertTrue(am.file_reasons([mod(n, "added")], fetch_from({}, {n: "FROM alpine\n"})))
+
     def test_unreadable_file_refused(self):
         name = "deploy/navidrome/docker-compose.yml"
         want = ["cannot read %s to check ports, images and variables" % name]
@@ -394,7 +484,7 @@ class EndToEndTest(unittest.TestCase):
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("--match-head-commit " + SHA, (self.tmp / "merged").read_text())
-        self.assertIn("app-deploy", r.stdout)
+        self.assertIn("deploy and verify navidrome", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
 

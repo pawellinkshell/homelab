@@ -24,11 +24,23 @@ Class B refuses:
     (Tailscale Serve/Funnel), a new published port that is not bound to a LAN
     address (192.168.51.x or 127.0.0.1), a new `network_mode`, a new TS_* or
     funnel line in a compose file
-  - a new image without a pinned version (compose `image:` and Dockerfile
-    `FROM`): it needs a version tag or a digest; `homelab/<name>:local` (built
-    from the stack's Dockerfile) is allowed in compose files
-Compose, Dockerfile and env.example checks compare the file at the PR base and
-at the head SHA (GitHub contents API); when a file cannot be read, it refuses.
+  - a new image without a pinned version (compose `image:`, Dockerfile `FROM`,
+    `COPY --from=`, `RUN --mount=...,from=`): it needs a version tag or a
+    digest; `homelab/<name>:local` (built from the stack's Dockerfile) is
+    allowed in compose files
+  - a new compose line the line parser cannot judge: a guarded key in flow
+    style (`web: {image: x, ports: [..]}`), `include`, `extends`, `dockerfile`,
+    a remote build context
+  - more host access for a container (not in the issue, added after review):
+    `privileged`, `cap_add`, `devices`, `pid`, `ipc`, `userns_mode`, the Docker
+    socket, unconfined profiles, a bind mount outside /mnt/crucial, /opt/<stack>
+    and /etc/localtime
+A compose file is one named compose*.yml or any YAML/JSON file of a stack with
+a top-level `services:` key. The checks compare the file at the PR base and at
+the head SHA (GitHub contents API) and judge what the PR adds, counting lines:
+a copy of an existing line on another service is new. When a file cannot be
+read, it refuses. Not detectable here (the Cezar review is the guard): a
+tunnel started from a pinned image, e.g. cloudflared.
 
 CLASS C (owner only, wins over A and B): CLAUDE.md, .claude/**, .ai/**,
 .github/**, scripts/agent/**, scripts/checks/**, scripts/jev/**,
@@ -50,6 +62,7 @@ Log: ~/.local/state/claude-automerge/log.jsonl (one JSON line per attempt).
 After a merge the agent comments on the Linear issue (Linear MCP).
 """
 import argparse
+import collections
 import datetime as dt
 import json
 import os
@@ -107,12 +120,16 @@ def _base(path):
     return path.rsplit("/", 1)[-1].lower()
 
 
-def is_compose(path):
-    return re.fullmatch(r"(docker-)?compose[\w.-]*\.ya?ml", _base(path)) is not None
+def is_compose(path, text=""):
+    """A compose file by name, or any YAML file with a top-level `services:` key."""
+    if re.fullmatch(r"(docker-)?compose[\w.-]*\.ya?ml", _base(path)):
+        return True
+    return (_base(path).endswith((".yml", ".yaml", ".json"))
+            and re.search(r"""^\s*\{?\s*["']?services["']?\s*:""", text, re.M) is not None)
 
 
 def is_dockerfile(path):
-    return "dockerfile" in _base(path)
+    return "dockerfile" in _base(path) or "containerfile" in _base(path)
 
 
 def is_env_example(path):
@@ -125,7 +142,15 @@ def is_env_file(path):
 
 
 def needs_content(path):
-    return is_compose(path) or is_dockerfile(path) or is_env_example(path)
+    if is_compose(path) or is_dockerfile(path) or is_env_example(path):
+        return True
+    # another file of a stack can be a compose file under any name (include, extends, -f)
+    return classify(path) == "B" and _base(path).endswith((".yml", ".yaml", ".json"))
+
+
+def added(head, base):
+    """Items that occur more often in head than in base (a copy on another service is new)."""
+    return sorted((collections.Counter(head) - collections.Counter(base)).keys())
 
 
 def _code(line):
@@ -133,9 +158,35 @@ def _code(line):
     return re.sub(r"(^|\s)#.*$", "", line).rstrip()
 
 
+def _lines(text):
+    return [l for l in (_code(raw).strip() for raw in text.splitlines()) if l]
+
+
+def _key(names):
+    """A block-style YAML key at the start of a stripped line (after an optional `- `)."""
+    return re.compile(r"""^(?:-\s*)?["']?(?:%s)["']?\s*:""" % names)
+
+
+# Keys the checks below read. In flow style (`web: {image: x, ports: [..]}`) the line
+# parser cannot judge them, so a new line of that shape refuses.
+GUARDED = ("ports|image|network_mode|include|extends|build|dockerfile|dockerfile_inline|"
+           "additional_contexts|volumes|source|privileged|cap_add|devices|pid|ipc|userns_mode|"
+           "cgroup|security_opt|environment|command|entrypoint")
+FLOW_KEY = re.compile(r"""[{,]\s*["']?(?:%s)["']?\s*:""" % GUARDED)
+OTHER_FILE = _key("include|extends|dockerfile|dockerfile_inline|additional_contexts")
+REMOTE_BUILD = re.compile(r"""^(?:-\s*)?["']?(?:build|context)["']?\s*:.*(://|git@|\.git\b)""")
+EXPOSURE = re.compile(r"network_mode|\bTS_[A-Z_]+|funnel", re.I)
+HOST_KEY = _key("privileged|cap_add|devices|pid|ipc|userns_mode|cgroup")
+# A bind mount: `- <host path>:/<target>` or `source: <host path>`. tmpfs (`- /tmp`,
+# `- /run/x:uid=1000`) and named volumes are not binds.
+BIND = re.compile(r"""^(?:-\s*)?["']?((?:\$\{[^}]*\}|[/$~])[^:"']*):["']?/"""
+                  r"""|^(?:-\s*)?["']?source["']?\s*:\s*["']?([/$~][^"']*)""")
+BIND_OK = re.compile(r"^(/etc/localtime|/mnt/crucial(/[\w.@+-]+)*|/opt/[\w.-]+(/[\w.@+-]+)+)/?$")
+
+
 def port_entries(text):
     """Entries of every `ports:` block (short or long syntax), as stripped lines."""
-    out, indent = set(), None
+    out, indent = [], None
     for raw in text.splitlines():
         line = _code(raw)
         if not line.strip():
@@ -143,46 +194,66 @@ def port_entries(text):
         cur = len(line) - len(line.lstrip())
         if indent is not None:
             if cur > indent or (cur == indent and line.lstrip().startswith("-")):
-                out.add(line.strip())
+                out.append(line.strip())
                 continue
             indent = None
         m = re.match(r"^\s*(?:-\s*)?[\"']?ports[\"']?\s*:(.*)$", line)
         if m:
             indent = cur
             if m.group(1).strip():
-                out.add("ports:" + m.group(1).strip())  # inline list: never matches LAN_PORT
+                out.append("ports:" + m.group(1).strip())  # inline list: never matches LAN_PORT
     return out
 
 
 def exposure_lines(text):
     """Compose lines that can open a way in from outside the LAN."""
-    out = set()
-    for raw in text.splitlines():
-        line = _code(raw).strip()
-        if re.search(r"network_mode|\bTS_[A-Z_]+|funnel", line, re.I):
-            out.add(line)
+    return [l for l in _lines(text) if EXPOSURE.search(l)]
+
+
+def unjudged_lines(text):
+    """Compose lines the line parser cannot judge: guarded keys in flow style, and keys
+    that pull in another compose file, Dockerfile or a remote build context."""
+    return [l for l in _lines(text)
+            if FLOW_KEY.search(l) or OTHER_FILE.match(l) or REMOTE_BUILD.match(l)]
+
+
+def host_access_lines(text):
+    """Compose lines that give a container more of the host: privilege keys, the Docker
+    socket, unconfined profiles, bind mounts outside the stack and data directories."""
+    out = []
+    for l in _lines(text):
+        m = BIND.match(l)
+        src = (m.group(1) or m.group(2)).rstrip() if m else None
+        if (HOST_KEY.match(l) or "docker.sock" in l or re.search(r"unconfined|label[:=]disable", l)
+                or (src and (".." in src or not BIND_OK.match(src)))):
+            out.append(l)
     return out
 
 
 def compose_images(text):
-    out = set()
+    out = []
     for raw in text.splitlines():
-        m = re.match(r"""^\s*(?:-\s*)?["']?image["']?\s*:\s*["']?([^"'\s]*)""", _code(raw))
+        m = re.match(r"""^\s*(?:-\s*)?["']?image["']?\s*:\s*["']?([^"'\s,}]*)""", _code(raw))
         if m:
-            out.add(m.group(1))
+            out.append(m.group(1))
     return out
 
 
 def dockerfile_images(text):
-    out, stages = set(), set()
-    for raw in text.splitlines():
-        m = FROM.match(raw.split("#", 1)[0])
+    """Images a Dockerfile pulls: FROM, COPY --from=, RUN --mount=...,from= (not build stages)."""
+    logical = re.sub(r"\\[ \t]*\r?\n", " ", text).splitlines()
+    froms, refs, stages = [], [], set()
+    for raw in logical:
+        line = raw.split("#", 1)[0] if raw.lstrip().startswith("#") else raw
+        m = FROM.match(line)
         if m:
-            if m.group(1).lower() != "scratch" and m.group(1) not in stages:
-                out.add(m.group(1))
+            froms.append((m.group(1), set(stages)))
             if m.group(2):
-                stages.add(m.group(2))
-    return out
+                stages.add(m.group(2).lower())
+        elif re.match(r"^\s*(COPY|RUN|ADD)\b", line, re.I):
+            refs += re.findall(r"(?<![A-Za-z])from=([^\s,]+)", line)
+    out = [i for i, seen in froms if i.lower() != "scratch" and i.lower() not in seen]
+    return out + [r for r in refs if not r.isdigit() and r.lower() not in stages]
 
 
 def is_pinned(image, local_ok=False):
@@ -205,17 +276,21 @@ def content_reasons(path, base, head):
     if is_env_example(path):
         for k in sorted(env_keys(head) - env_keys(base)):
             out.append("new variable in %s (the owner sets its value in .env): %s" % (path, k))
-    if is_compose(path):
-        for e in sorted(port_entries(head) - port_entries(base)):
+    if is_compose(path, head):
+        for e in added(unjudged_lines(head), unjudged_lines(base)):
+            out.append("compose line the checks cannot judge in %s: %s" % (path, e))
+        for e in added(port_entries(head), port_entries(base)):
             if not LAN_PORT.match(e):
                 out.append("port not bound to a LAN address in %s: %s" % (path, e))
-        for e in sorted(exposure_lines(head) - exposure_lines(base)):
+        for e in added(exposure_lines(head), exposure_lines(base)):
             out.append("network exposure changed in %s: %s" % (path, e))
-        for i in sorted(compose_images(head) - compose_images(base)):
+        for e in added(host_access_lines(head), host_access_lines(base)):
+            out.append("more host access for a container in %s: %s" % (path, e))
+        for i in added(compose_images(head), compose_images(base)):
             if not is_pinned(i, local_ok=True):
                 out.append("image without a pinned version in %s: %s" % (path, i or "(empty)"))
     if is_dockerfile(path):
-        for i in sorted(dockerfile_images(head) - dockerfile_images(base)):
+        for i in added(dockerfile_images(head), dockerfile_images(base)):
             if not is_pinned(i):
                 out.append("image without a pinned version in %s: %s" % (path, i))
     return out
@@ -409,7 +484,9 @@ def main():
     print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
           % (cls, a.pr, sha[:7], run_id[:8], issue))
     if cls == "B":
-        print("automerge: class B: deploy the stack (`ssh pve-op app-deploy <stack>`) and verify it.")
+        stacks = sorted({f["filename"].split("/")[1] for f in files if classify(f["filename"]) == "B"})
+        print("automerge: class B: deploy and verify %s (`ssh pve-op app-deploy <stack>`; "
+              "a stack without manifest.json is deployed by the owner)." % ", ".join(stacks))
     log({**entry, "result": "merged", "issue": issue})
 
 

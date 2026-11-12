@@ -53,11 +53,15 @@ Klasa B odmawia, gdy PR:
     - każda zmiana w `deploy/<stos>/ts-config/` (Tailscale Serve i Funnel),
     - nowy wpis `ports:` inny niż `192.168.51.x:port:port` albo `127.0.0.1:port:port` (np. `"8443:443"` słucha na wszystkich interfejsach),
     - nowa linia `network_mode`, zmienna `TS_*` albo `funnel` w pliku compose;
-- **dodaje obraz bez przypiętej wersji** w `image:` (compose) albo `FROM` (Dockerfile): potrzebny tag z numerem wersji albo skrót `@sha256:…`. `latest`, tag bez cyfr, brak tagu i zmienna zamiast tagu nie przechodzą. Obraz `homelab/<nazwa>:local` (budowany z `Dockerfile` stosu) przechodzi.
+- **dodaje obraz bez przypiętej wersji** w `image:` (compose) albo w `Dockerfile` (`FROM`, `COPY --from=`, `RUN --mount=…,from=`): potrzebny tag z numerem wersji albo skrót `@sha256:…`. `latest`, tag bez cyfr, brak tagu i zmienna zamiast tagu nie przechodzą. Obraz `homelab/<nazwa>:local` (budowany z `Dockerfile` stosu) przechodzi;
+- **dodaje linię compose, której skrypt nie umie ocenić**: klucz taki jak `image` albo `ports` zapisany w jednej linii w nawiasach (`web: {image: x, ports: [..]}`), `include`, `extends`, `dockerfile`, budowanie obrazu z adresu sieciowego;
+- **daje kontenerowi większy dostęp do hosta** (dodane po recenzji, poza kryteriami HOM-132): `privileged`, `cap_add`, `devices`, `pid`, `ipc`, `userns_mode`, gniazdo Dockera (`docker.sock`), profil `unconfined`, montowanie katalogu hosta spoza `/mnt/crucial/…`, `/opt/<stos>/…` i `/etc/localtime`.
 
-Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Ocenia tylko to, co PR dodaje: stary wpis, którego PR nie rusza, nie blokuje. Gdy pliku nie da się pobrać, odmawia.
+Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii w drugiej usłudze liczy się jako nowa. Gdy pliku nie da się pobrać, odmawia.
 
-Merge to nie wdrożenie. Po merge'u klasy B agent wdraża stos (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
+Czego skrypt nie wykryje: tunelu uruchomionego z przypiętego obrazu (np. `cloudflared` z `command: tunnel …`). Tu strażnikiem jest recenzja Cezara.
+
+Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a agent wdraża te z manifestem (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
 
 ### Klasa C
 
