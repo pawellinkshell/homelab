@@ -10,6 +10,8 @@ description: Root operation on pve via pve-op → plan as JSON → deterministic
 steps:
   - id: plan
     name: Plan
+    # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).
+    model: opus
     prompt: |
       {{task}}
 
@@ -51,6 +53,8 @@ steps:
       max: 2
   - id: review
     name: Plan review
+    # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).
+    model: opus
     prompt: |
       Review a plan of root operations on the Proxmox node `pve`. Do not change repo files,
       commit, reach hosts, or edit the plan. Use only `pve-diag`, `git`, `sha256sum` and file reads.

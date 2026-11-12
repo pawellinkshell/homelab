@@ -39,7 +39,7 @@ Zasady oceny, pomiar na zbiorze testowym, tryb cienia i włączenie: [Bramka pas
 | Przełączniki | `deploy/homepage/config/custom.js` | Hasło trzymane tylko w `sessionStorage` karty przeglądarki |
 | Kliknięcie (pas 3) | Claude Code w CT 103 | Reguły `ask` dla `ssh pve-ask`, `ssh asus-ask`, `scp` i pozostałych form połączenia w `/etc/claude-code/managed-settings.json` ([`deploy/claude-code`](../claude-code/README.md)) |
 
-API: `GET /api/state` (bez hasła, tylko odczyt), `GET /api/lane2` (bez hasła; kafelek „Bramka pasa 2”), `GET /api/pve-op` (bez hasła; podsumowanie [pve-op](../../docs/pve-op.md) z `/var/lib/pve-op/summary.json` dla kafelka pve-op), `POST /api/grant` (`host`, `minutes` = liczba minut ≤ 1440 albo `eod`) i `POST /api/revoke` (`host`) — oba z Basic auth (hasło właściciela; po złym haśle 1,5 s opóźnienia), `POST /api/check` (`host`, `lane`, `cmd`) — tylko z adresu danego hosta. CORS przepuszcza wyłącznie `http://192.168.51.12:3000` (Homepage).
+API: `GET /api/state` (bez hasła, tylko odczyt), `GET /api/lane2` (bez hasła; kafelek „Bramka pasa 2”), `GET /api/pve-op` (bez hasła; podsumowanie [pve-op](../../docs/pve-op.md) z `/var/lib/pve-op-status/summary.json` dla kafelka pve-op), `POST /api/grant` (`host`, `minutes` = liczba minut ≤ 1440 albo `eod`) i `POST /api/revoke` (`host`) — oba z Basic auth (hasło właściciela; po złym haśle 1,5 s opóźnienia), `POST /api/check` (`host`, `lane`, `cmd`) — tylko z adresu danego hosta. CORS przepuszcza wyłącznie `http://192.168.51.12:3000` (Homepage).
 
 ## Ograniczenia
 

@@ -81,7 +81,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_model_default_for_code(self):
         self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
-        self.assertNotIn("model", json.loads((self.tmp / "posted.json").read_text()))
+        self.assertEqual(json.loads((self.tmp / "posted.json").read_text())["model"], "opus")
 
     def test_model_sonnet_for_docs_only(self):
         pr = json.loads((self.tmp / "pr.json").read_text())

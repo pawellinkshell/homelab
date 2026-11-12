@@ -61,7 +61,7 @@ Kody wyjścia: `0` OK (także cień), `2` błędne żądanie, `3` odmowa, `4` ni
 
 ## Kafelek na Homepage
 
-Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op/summary.json` (`0644`, bez wyjścia poleceń), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
+Grupa **AI** → **pve-op**: tryb (cień / wykonuje / wyłączony), liczba zmian dziś wobec limitu i 3 ostatnie operacje (kto, co, decyzja). Źródło: `pve-op` po każdym wywołaniu zapisuje `/var/lib/pve-op-status/summary.json` (`0644`, katalog `0755`, bez wyjścia poleceń; sam `/var/lib/pve-op` jest `0700`, [HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)), a `claude-gate` udostępnia go jako `GET http://192.168.51.10:8765/api/pve-op`.
 
 ## Kopia i aktualizacje
 

@@ -35,7 +35,7 @@ allow list, cannot be overridden by policy); 4) mode, daily limit, lock, precond
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
-/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op/summary.json (Homepage tile,
+/var/lib/pve-op/state.json (daily counter), /var/lib/pve-op-status/summary.json (Homepage tile,
 no command output), /run/pve-op.lock. Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
 (previous file versions).
@@ -57,7 +57,7 @@ MODE_FILE = "/etc/pve-op/mode"
 DISABLED_FILE = "/etc/pve-op/disabled"
 LOG_FILE = "/var/log/pve-op.jsonl"
 STATE_FILE = "/var/lib/pve-op/state.json"
-SUMMARY_FILE = "/var/lib/pve-op/summary.json"  # public (0644) view for the Homepage tile
+SUMMARY_FILE = "/var/lib/pve-op-status/summary.json"  # public (0644, dir 0755) view for the Homepage tile; /var/lib/pve-op stays 0700 (HOM-176)
 LOCK_FILE = "/run/pve-op.lock"
 
 # Callers allowed over SSH (CT 103 claude, CT 104 cezar). authorized_keys from= is the main check.
@@ -600,6 +600,7 @@ def write_summary(entry, limit):
     out = {"mode": read_mode(), "disabled": os.path.exists(DISABLED_FILE),
            "count_today": count_today(now), "limit": limit, "recent": recent}
     os.makedirs(os.path.dirname(SUMMARY_FILE), exist_ok=True)
+    os.chmod(os.path.dirname(SUMMARY_FILE), 0o755)  # claude-gate must traverse it (HOM-176)
     tmp = SUMMARY_FILE + ".tmp"
     with open(tmp, "w") as f:
         json.dump(out, f, ensure_ascii=False)
