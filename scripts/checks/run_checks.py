@@ -20,6 +20,7 @@ Rules:
   deploy/homepage/hoststats/hoststats.py (tile line used by a test) or scripts/checks/** changed,
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
+- Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
@@ -54,9 +55,12 @@ FINANSE_TESTS = tuple(sorted(os.path.join(FINANSE_DIR, f) for f in os.listdir(FI
 FIREFLY_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "firefly")
 FIREFLY_TESTS = tuple(sorted(os.path.join(FIREFLY_DIR, f) for f in os.listdir(FIREFLY_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
+PAPERLESS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "paperless")
+PAPERLESS_TESTS = tuple(sorted(os.path.join(d, f) for d, _, files in os.walk(PAPERLESS_DIR) for f in files
+                               if f.startswith("test_") and f.endswith(".py")))
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
                PVE_OP_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
-              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS)
+              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)
 
 
 def git(*args):
@@ -112,6 +116,8 @@ def select(changed, removed):
         selected += [(t, "scripts/finanse/ or scripts/checks/ changed") for t in FINANSE_TESTS]
     if checks_changed or any(p.startswith("deploy/firefly/") for p in changed):
         selected += [(t, "deploy/firefly/ or scripts/checks/ changed") for t in FIREFLY_TESTS]
+    if checks_changed or any(p.startswith("deploy/paperless/") for p in changed):
+        selected += [(t, "deploy/paperless/ or scripts/checks/ changed") for t in PAPERLESS_TESTS]
     if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
                              for p in changed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))

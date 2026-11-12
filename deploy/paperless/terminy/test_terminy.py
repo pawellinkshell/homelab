@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Unit tests for terminy.py (HOM-163): python3 deploy/paperless/terminy/test_terminy.py
+All document texts are made up."""
+import datetime
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("terminy", os.path.join(HERE, "terminy.py"))
+t = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(t)
+
+D = datetime.date
+DZIS = D(2026, 11, 12)
+
+
+def ocen(tekst, **kw):
+    return t.ocen(tekst, DZIS, **kw)
+
+
+class Daty(unittest.TestCase):
+    def test_formaty(self):
+        for s in ("2026-09-25", "2026.09.25", "2026/09/25", "25.09.2026", "25-09-2026", "25/09/2026",
+                  "25. 09. 2026", "25 września 2026"):
+            self.assertEqual(t.data(s), D(2026, 9, 25), s)
+
+    def test_zle_daty(self):
+        for s in ("31.02.2026", "25.13.2026", "25 wrzesień 2026", "01.01.1999", "abc"):
+            self.assertIsNone(t.data(s), s)
+
+    def test_kwoty(self):
+        self.assertEqual(t.kwota("1 234,56"), "1234.56")
+        self.assertEqual(t.kwota("1.234,56"), "1234.56")
+        self.assertEqual(t.kwota("20.00"), "20.00")
+        self.assertEqual(t.kwota("427,00"), "427.00")
+
+    def test_najblizsza(self):
+        daty = [D(2026, 10, 1), D(2026, 12, 1), D(2027, 1, 1)]
+        self.assertEqual(t.najblizsza(daty, DZIS), D(2026, 12, 1))
+        self.assertEqual(t.najblizsza(daty[:1], DZIS), D(2026, 10, 1))
+
+
+class Reguly(unittest.TestCase):
+    def test_polisa_okres_od_do(self):
+        w = ocen("POLISA nr 123\nOkres ubezpieczenia od 2026-09-20 00:00 do 2027-09-19 24:00\n"
+                 "RAZEM DO ZAPŁATY 427,00\n")
+        self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"], w["archiwalny"]),
+                         (D(2027, 9, 19), "odnowić", "427.00", "polisa", False))
+
+    def test_polisa_dwujezyczna_i_koniec_okresu(self):
+        w = ocen("OKRES UBEZPIECZENIA / POLICY PERIOD PODRÓŻY / TRAVEL od / from: 2027-01-08 godz. 00:00 "
+                 "do / to: 2027-01-20 godz. 23:59\nŁączna składka do zapłaty / Total premium to be paid: 20.00 zł")
+        self.assertEqual((w["termin"], w["kwota"]), (D(2027, 1, 20), "20.00"))
+        w = ocen("Początek okresu ubezpieczenia: 26.09.2026 Koniec okresu ubezpieczenia: 25.09.2027")
+        self.assertEqual((w["termin"], w["regula"]), (D(2027, 9, 25), "polisa"))
+        w = ocen("Okres ubezpieczenia: 06.07.2026 - 05.07.2027")
+        self.assertEqual(w["termin"], D(2027, 7, 5))
+
+    def test_polisa_stara_jest_archiwalna(self):
+        w = ocen("OKRES UBEZPIECZENIA od 06.07.2024 do 05.07.2025")
+        self.assertEqual((w["termin"], w["archiwalny"]), (D(2025, 7, 5), True))
+
+    def test_oferta_przed_polisa(self):
+        w = ocen("Poniższa oferta ważna do dnia 2026-12-01 23:59. Oferta jest wznowieniem polisy.\n"
+                 "Okres ubezpieczenia od 2026-12-05 do 2027-12-04")
+        self.assertEqual((w["termin"], w["akcja"], w["regula"]), (D(2026, 12, 1), "odnowić", "oferta"))
+        w = ocen("Oferta ważna do: 30.11.2026 na dostawę okien")
+        self.assertEqual((w["akcja"], w["kwota"]), ("sprawdzić", None))
+
+    def test_termin_platnosci(self):
+        w = ocen("FAKTURA VAT 7/2026\nTermin płatności: 2026-11-30\nRazem do zapłaty: 1 234,56 zł")
+        self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"]),
+                         (D(2026, 11, 30), "opłacić", "1234.56", "płatność"))
+        w = ocen("Forma płatności: przelew. Płatna do dnia: 20 listopada 2026 r.")
+        self.assertEqual(w["termin"], D(2026, 11, 20))
+
+    def test_platnosc_z_kilku_dat_bierze_najblizsza(self):
+        w = ocen("TERMINY PŁATNOŚCI SKŁADKI\nTermin płatności raty 1 519,84 PLN 26.09.2026\n"
+                 "Termin płatności raty 2 519,84 PLN 26.03.2027")
+        self.assertEqual(w["termin"], D(2027, 3, 26))
+
+    def test_ogolne_warunki_umowy_nie_pasuja(self):
+        for s in ("Wypłata z kredytu musi nastąpić przed terminem płatności pierwszej raty kapitałowo-odsetkowej.",
+                  "Odpowiedź na reklamację zostanie wysłana w terminie 30 dni od dnia jej otrzymania.",
+                  "Kredytobiorca nie jest zobowiązany do zapłaty prowizji.",
+                  "OKRESY PRZERW W OPŁACANIU SKŁADEK: Od dnia Do dnia Rodzaj świadczenia",
+                  "Okres rozliczeniowy od dnia 01.10.2026 do dnia 31.10.2026"):
+            self.assertIsNone(ocen(s), s)
+
+    def test_wezwanie_z_data(self):
+        w = ocen("WEZWANIE DO ZAPŁATY\nWzywamy do uregulowania zaległości w kwocie do zapłaty 250,00 zł "
+                 "w terminie do dnia 25.11.2026 r.")
+        self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"]),
+                         (D(2026, 11, 25), "opłacić", "250.00", "wezwanie"))
+
+    def test_wezwanie_dni_liczone_od_dodania(self):
+        w = ocen("Przedsądowe wezwanie do zapłaty\nProsimy o spłatę zaległości w terminie 14 dni od otrzymania pisma.",
+                 dodano=D(2026, 11, 10))
+        self.assertEqual((w["termin"], w["akcja"]), (D(2026, 11, 24), "opłacić"))
+
+    def test_wezwanie_tylko_w_naglowku(self):
+        s = "UMOWA KREDYTU\n" + "x" * 1200 + "\nBank wysyła wezwanie do zapłaty. Spłata w terminie 14 dni roboczych."
+        self.assertIsNone(ocen(s))
+
+    def test_harmonogram_z_numerami(self):
+        s = ("Harmonogram spłaty rat\nNumer raty Data spłaty Kapitał Odsetki Kwota do zapłaty\n"
+             "1 2026-10-13 51,89 PLN 0,00 PLN 51,89 PLN\n2 2026-11-13 51,89 PLN 0,00 PLN 51,89 PLN\n"
+             "3 2026-12-13 50,00 PLN 1,89 PLN 51,89 PLN\n")
+        w = ocen(s)
+        self.assertEqual((w["termin"], w["akcja"], w["kwota"], w["regula"]),
+                         (D(2026, 11, 13), "opłacić", "51.89", "harmonogram"))
+
+    def test_harmonogram_rata_w_dowolnej_kolumnie(self):
+        s = ("L.P. TERMIN SPŁATY ŁĄCZNA KWOTA RATY KAPITAŁ ODSETKI SALDO\n"
+             "1 2026.11.27 753.33 700.00 53.33 21 846.67\n\n2 2026.12.28 753.33 705.00 48.33 21 141.67\n")
+        w = ocen(s)
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 27), "753.33"))
+        s = ("Dzień spłaty Kapitał Odsetki Rata Pozostałe zadłużenie\n"
+             "2026/11/15 420,51 3 089,26 3 509,77 487 814,86\n2026/12/15 421,00 3 088,77 3 509,77 487 393,86\n")
+        w = ocen(s)
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 15), "3509.77"))
+
+    def test_harmonogram_wymaga_naglowka_i_dwoch_wierszy(self):
+        self.assertIsNone(ocen("Zestawienie\n2026-11-13 51,89 0,00 51,89\n2026-12-13 51,89 0,00 51,89\n"))
+        self.assertIsNone(ocen("Harmonogram\n2026-11-13 51,89 0,00 51,89\n"))
+
+    def test_rata_z_wiersza(self):
+        self.assertEqual(t.rata_z_wiersza(["51.89", "0.00", "51.89"]), "51.89")
+        self.assertEqual(t.rata_z_wiersza(["2325.44", "898.00", "1427.44", "499309.84"]), "2325.44")
+        self.assertIsNone(t.rata_z_wiersza(["10.00", "20.00"]))
+        self.assertIsNone(t.rata_z_wiersza(["0.00", "0.00", "0.00", "500.00"]))
+
+    def test_umowa(self):
+        w = ocen("Umowa została zawarta na czas określony do dnia 31.12.2026 r. Okres wypowiedzenia: 1 miesiąc.")
+        self.assertEqual((w["termin"], w["akcja"], w["regula"]), (D(2026, 12, 31), "wypowiedzieć", "umowa"))
+        w = ocen("Gwarancja obowiązuje do 15.01.2027.")
+        self.assertEqual((w["termin"], w["akcja"]), (D(2027, 1, 15), "sprawdzić"))
+
+    def test_przyklad_w_tekscie_to_nie_termin(self):
+        self.assertIsNone(ocen("Przykład\nJeśli Karta jest ważna do „09/23”, oznacza to, że jest ważna do 30.09.2023 roku."))
+
+    def test_do_dnia_akcja_z_kontekstu(self):
+        w = ocen("Prosimy o dostarczenie zaświadczenia do dnia 30.11.2026.")
+        self.assertEqual((w["termin"], w["akcja"], w["regula"]), (D(2026, 11, 30), "odpowiedzieć", "do dnia"))
+        w = ocen("Należność prosimy wpłacić najpóźniej do 01.12.2026. Do zapłaty: 99,00 zł")
+        self.assertEqual((w["akcja"], w["kwota"]), ("opłacić", "99.00"))
+        w = ocen("Legitymacja: do dnia 05.12.2026")
+        self.assertEqual(w["akcja"], "sprawdzić")
+
+    def test_do_dnia_pomija_wyciagi(self):
+        s = "Prosimy o wpłatę do dnia 30.11.2026."
+        self.assertIsNone(ocen(s, typ="Wyciąg bankowy"))
+        self.assertIsNotNone(ocen(s, typ="Umowa"))
+
+    def test_kwota_nie_z_dlugiej_umowy(self):
+        s = "Termin płatności: 2026-11-30\nCałkowita kwota do zapłaty wynosi 12.999,00 zł.\n" + "x" * 9000
+        self.assertIsNone(ocen(s)["kwota"])
+
+    def test_kategorie(self):
+        self.assertEqual(t.kategorie("Polisa nr 5. Termin płatności raty: jutro"), ["polisa", "rata", "płatność"])
+        self.assertEqual(t.kategorie("pismo", typ="Polisa"), ["polisa"])
+        self.assertEqual(t.kategorie("Wezwanie do zapłaty"), ["wezwanie", "płatność"])
+
+
+class FakeApi:
+    """Paperless API double: custom fields, document types, documents with content."""
+
+    def __init__(self, docs):
+        self.docs = {d["id"]: d for d in docs}
+        self.patches = []
+
+    def __call__(self, metoda, sciezka, body=None):
+        if metoda == "PATCH":
+            i = int(sciezka.split("/")[3])
+            self.patches.append((i, body))
+            self.docs[i]["custom_fields"] = body["custom_fields"]
+            return {}
+        if sciezka.startswith("/api/custom_fields/"):
+            return {"next": None, "results": [
+                {"id": 1, "name": "Termin", "extra_data": {}},
+                {"id": 2, "name": "Akcja", "extra_data": {"select_options": [
+                    {"id": a[:4], "label": a} for a in t.AKCJE]}},
+                {"id": 3, "name": "Kwota", "extra_data": {}},
+                {"id": 4, "name": "Załatwione", "extra_data": {}},
+                {"id": 9, "name": "Inne", "extra_data": {}}]}
+        if sciezka.startswith("/api/document_types/"):
+            return {"next": None, "results": [{"id": 7, "name": "Wyciąg bankowy"}]}
+        if sciezka.startswith("/api/documents/?"):
+            if "page=2" in sciezka:
+                return {"next": None, "results": []}
+            return {"next": "http://inny-host:8000/api/documents/?page=2", "results": [
+                {k: v for k, v in d.items() if k != "content"} for d in self.docs.values()]}
+        i = int(sciezka.split("/")[3])
+        return {"id": i, "content": self.docs[i]["content"]}
+
+
+def doc(i, content, fields=None, typ=None, title=None, added="2026-11-11T10:00:00+01:00"):
+    return {"id": i, "title": title or f"dokument {i}", "added": added, "document_type": typ,
+            "custom_fields": fields or [], "content": content}
+
+
+FAKTURA = "Termin płatności: 2026-11-30\nDo zapłaty: 100,00 zł"
+
+
+class Przebieg(unittest.TestCase):
+    def test_zapisuje_pola_i_nie_wraca_do_dokumentu(self):
+        api = FakeApi([doc(1, FAKTURA), doc(2, "list bez dat"), doc(3, "")])
+        znane = set()
+        docs, wyniki = t.przebieg(True, DZIS, api, znane)
+        self.assertEqual(len(docs), 3)
+        self.assertEqual(api.patches, [(1, {"custom_fields": [
+            {"field": 1, "value": "2026-11-30"}, {"field": 2, "value": "opła"},
+            {"field": 3, "value": "PLN100.00"}, {"field": 4, "value": False}]})])
+        self.assertEqual(znane, {1, 2})  # 3 has no text yet: read again next pass
+        self.assertEqual([w["zapisano"] for w in wyniki], [True, False])
+        api.patches.clear()
+        _, wyniki = t.przebieg(True, DZIS, api, znane)
+        self.assertEqual((api.patches, wyniki), ([], []))
+
+    def test_raport_niczego_nie_zmienia(self):
+        api = FakeApi([doc(1, FAKTURA)])
+        znane = set()
+        _, wyniki = t.przebieg(False, DZIS, api, znane)
+        self.assertEqual((api.patches, znane), ([], set()))
+        self.assertEqual(wyniki[0]["wynik"]["termin"], D(2026, 11, 30))
+        self.assertIn("reguła „płatność”: 1", t.raport(wyniki, [1]))
+
+    def test_termin_wlasciciela_zostaje(self):
+        api = FakeApi([doc(1, FAKTURA, [{"field": 1, "value": "2027-01-01"}])])
+        _, wyniki = t.przebieg(True, DZIS, api)
+        self.assertEqual((api.patches, wyniki), ([], []))
+
+    def test_inne_pola_zostaja_a_puste_sa_uzupelniane(self):
+        api = FakeApi([doc(1, FAKTURA, [{"field": 9, "value": "x"}, {"field": 2, "value": "spra"},
+                                        {"field": 3, "value": None}])])
+        t.przebieg(True, DZIS, api)
+        self.assertEqual(api.patches[0][1]["custom_fields"], [
+            {"field": 9, "value": "x"}, {"field": 2, "value": "spra"}, {"field": 3, "value": "PLN100.00"},
+            {"field": 1, "value": "2026-11-30"}, {"field": 4, "value": False}])
+
+    def test_archiwalny_od_razu_zalatwiony(self):
+        api = FakeApi([doc(1, "Termin płatności: 2024-01-15")])
+        t.przebieg(True, DZIS, api)
+        self.assertIn({"field": 4, "value": True}, api.patches[0][1]["custom_fields"])
+
+    def test_typ_dokumentu_trafia_do_regul(self):
+        api = FakeApi([doc(1, "Prosimy o wpłatę do dnia 30.11.2026.", typ=7)])
+        _, wyniki = t.przebieg(True, DZIS, api)
+        self.assertIsNone(wyniki[0]["wynik"])
+
+    def test_brak_pol_to_blad(self):
+        with self.assertRaises(RuntimeError):
+            t.pola(lambda m, s, b=None: {"next": None, "results": []})
+
+
+class Stan(unittest.TestCase):
+    IDS = {"Termin": 1, "Akcja": 2, "Kwota": 3, "Załatwione": 4}
+    OPCJE = {"opłacić": "o1", "odnowić": "o2"}
+
+    def _doc(self, i, termin, akcja="o1", kwota=None, done=None):
+        return {"id": i, "title": f"dok {i}", "custom_fields": [
+            {"field": 1, "value": termin}, {"field": 2, "value": akcja}, {"field": 3, "value": kwota},
+            {"field": 4, "value": done}]}
+
+    def test_listy(self):
+        docs = [self._doc(1, "2026-11-20", kwota="PLN1234.50"), self._doc(2, "2026-11-01", "o2"),
+                self._doc(3, "2026-10-01", done=True), self._doc(4, "2027-06-01"),
+                self._doc(5, "2026-11-12", done=False), {"id": 6, "title": "bez", "custom_fields": []}]
+        s = t.stan(docs, self.IDS, self.OPCJE, DZIS)
+        self.assertEqual((s["dokumenty"], s["z_terminem"]), (6, 5))
+        self.assertEqual([p["id"] for p in s["najblizsze"]], [5, 1])
+        self.assertEqual([p["id"] for p in s["po_terminie"]], [2])
+        self.assertEqual(s["raport"], [
+            "⏰ Dokumenty po terminie (1)",
+            "• 01.11 (11 dni po terminie) — odnowić — dok 2",
+            "",
+            "📅 Terminy z dokumentów, 30 dni (2)",
+            "• 12.11 (dziś) — opłacić — dok 5",
+            "• 20.11 (za 8 dni) — opłacić 1 234,50 zł — dok 1"])
+
+    def test_pusto(self):
+        s = t.stan([], self.IDS, self.OPCJE, DZIS)
+        self.assertEqual((s["najblizsze"], s["po_terminie"], s["raport"]), ([], [], []))
+
+    def test_dluga_lista_jest_skracana(self):
+        docs = [self._doc(i, "2026-11-20") for i in range(1, 10)]
+        s = t.stan(docs, self.IDS, self.OPCJE, DZIS)
+        self.assertEqual(s["raport"][-1], "… i 4 więcej")
+
+
+class Krok(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(setattr, t, "STAN", t.STAN)
+        t.STAN = self.tmp.name
+        self.now = datetime.datetime(2026, 11, 12, 12, 0).timestamp()
+
+    def _stan(self):
+        with open(os.path.join(self.tmp.name, "terminy.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_pliki_stanu(self):
+        api = FakeApi([doc(1, FAKTURA), doc(2, "nic")])
+        s = t.krok(self.now, api)
+        self.assertEqual((s["nowe"], s["blad"], s["z_terminem"], s["ts"]), (1, None, 1, self.now))
+        self.assertEqual(self._stan()["najblizsze"][0]["id"], 1)
+        self.assertEqual(t.wczytaj_znane(), {1, 2})
+        self.assertEqual(t.krok(self.now + 600, api)["nowe"], 0)
+
+    def test_nowa_wersja_regul_czyta_od_nowa(self):
+        t.zapisz_json(os.path.join(self.tmp.name, t.ZNANE_PLIK), {"wersja": t.WERSJA_REGUL - 1, "ids": [1, 2]})
+        self.assertEqual(t.wczytaj_znane(), set())
+
+    def test_blad_api_zostawia_poprzednie_listy(self):
+        api = FakeApi([doc(1, FAKTURA)])
+        t.krok(self.now, api)
+
+        def zepsute(*a, **k):
+            raise OSError("connection refused")
+        s = t.krok(self.now + 600, zepsute)
+        self.assertIn("OSError", s["blad"])
+        self.assertEqual((s["ts"], len(s["najblizsze"])), (self.now, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

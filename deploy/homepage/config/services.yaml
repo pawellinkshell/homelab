@@ -23,6 +23,8 @@
               label: Aktualizacje
             - field: poczta
               label: Poczta
+            - field: terminy
+              label: Terminy
 
 - Zdjęcia i filmy:
     - Immich:
@@ -116,6 +118,22 @@
           type: paperlessngx
           url: http://192.168.51.12:8000
           key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
+    - Terminy z dokumentów:
+        icon: mdi-calendar-alert
+        href: http://192.168.51.12:8000/view/1
+        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · po sprawie zaznacz w dokumencie „Załatwione”"
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/terminy
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: po_terminie
+              label: Po terminie
+            - field: najblizsze
+              label: Najbliższe
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
