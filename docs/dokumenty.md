@@ -58,6 +58,32 @@ Hasło jednorazowe (np. z SMS-a) wpisz tylko w samym dokumencie: otwórz go w Pa
 - Hasła trafiają do bazy Paperlessa i do nocnego backupu (WD12), tak jak dokumenty, które otwierają.
 - Dokument z hasłem spoza listy zostaje bez tekstu. Gdy dodasz to hasło później, odblokuj taki dokument ręcznie: **Akcje → Usuń hasło**.
 
+## Papierowe oryginały: naklejki ASN i rozdzielacz
+
+Papier, który zostaje w domu, dostaje naklejkę z numerem i kodem QR, np. `ASN00042` ([HOM-162](https://linear.app/pawel-linkshell-homelab/issue/HOM-162)). Paperless odczytuje kod przy imporcie i wpisuje numer w pole **ASN** dokumentu. Szukając oryginału, sprawdzasz ASN w Paperlessie i bierzesz kartkę z segregatora.
+
+**Naklejki.** Arkusz A4 z kolejnymi numerami czeka w FileBrowserze w źródle **do-druku**. Nowy arkusz przygotowuje agent albo Jev na Twoją prośbę. Numery nigdy się nie powtarzają, także gdy wydrukowane naklejki jeszcze nie są użyte.
+
+- Domyślnie: arkusz 189 małych naklejek 25,4 × 10 mm (Avery L4731REV albo zgodne).
+- Większe naklejki: 65 sztuk 38,1 × 21,2 mm (Avery L7651), łatwiejsze do zeskanowania telefonem.
+- Drukuj w skali 100% („Rzeczywisty rozmiar”), bez dopasowania do strony, inaczej naklejki się rozjadą.
+
+**Jak archiwizować papier:**
+
+1. Naklej naklejkę na pierwszą stronę, w miejscu bez tekstu (najlepiej prawy górny róg).
+2. Zeskanuj dokument: Swift Paperless (**+** → **Skanuj**) albo skaner. Paperless sam wpisze ASN.
+3. Odłóż kartkę do segregatora **po kolei według numeru ASN**. Nie trzeba segregować tematycznie: porządek trzyma Paperless.
+
+**Segregatory:**
+
+- Na grzbiecie zakres numerów, np. „ASN 00001–00200”. Pełny segregator zamykasz, a nowy zaczynasz od następnego numeru.
+- Wszystkie segregatory trzymaj w jednym stałym miejscu, w kolejności numerów. Znalezienie oryginału: ASN z Paperlessa → segregator z tym zakresem → kartka.
+- Dokumenty szczególnie cenne (akty notarialne, dyplomy, dowody własności) możesz trzymać osobno, np. w teczce ognioodpornej. Dostają naklejkę jak każdy dokument, a w Paperlessie tag `ważne`, więc wiadomo, że nie leżą w segregatorze.
+
+**Kilka dokumentów naraz.** Wydrukuj raz `rozdzielacz.pdf` z **do-druku**. Włóż tę kartkę między dokumenty w stosie i zeskanuj całość jako jeden plik. Paperless podzieli skan w miejscach rozdzielacza i usunie jego strony. Kartkę używasz wiele razy.
+
+**Tag z kodu.** Kod QR z tekstem `TAG:auto` (dowolna nazwa tagu po dwukropku) dodaje dokumentowi ten tag.
+
 ## Porządek
 
 Schemat zatwierdziłeś 2026-11-09 ([HOM-107](https://linear.app/pawel-linkshell-homelab/issue/HOM-107)). **Typ** mówi, czym jest dokument (jeden), **korespondent**, od kogo jest (jeden), a **tagi**, czego dotyczy (kilka).

@@ -56,8 +56,8 @@ FIREFLY_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "firefly")
 FIREFLY_TESTS = tuple(sorted(os.path.join(FIREFLY_DIR, f) for f in os.listdir(FIREFLY_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
 PAPERLESS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "paperless")
-PAPERLESS_TESTS = tuple(sorted(os.path.join(d, f) for d, _, files in os.walk(PAPERLESS_DIR) for f in files
-                               if f.startswith("test_") and f.endswith(".py")))
+PAPERLESS_TESTS = tuple(sorted(os.path.join(root, f) for root, _, files in os.walk(PAPERLESS_DIR)
+                               for f in files if f.startswith("test_") and f.endswith(".py")))
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
                PVE_OP_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)

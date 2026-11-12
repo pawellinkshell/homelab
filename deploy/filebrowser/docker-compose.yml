@@ -15,6 +15,8 @@ services:
       - /mnt/crucial/dokumenty/consume:/do-importu
       # Pliki do zamiany na PDF przed importem (ZIP, Pages, .pptx, HTML, …), konwerter w /opt/paperless (HOM-109).
       - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
+      # Arkusze naklejek ASN i rozdzielacz do wydruku, tworzy je skrypt w Paperless (HOM-162).
+      - /mnt/crucial/dokumenty/do-druku:/do-druku
       - ./data:/home/filebrowser/data
       # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (60 GB).
       - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache

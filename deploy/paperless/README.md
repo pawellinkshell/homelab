@@ -56,6 +56,30 @@ Wdrożenie: `docker-compose.yml` i `konwerter/konwerter.py` do `/opt/paperless`,
 
 Test 2026-11-09 w CT 101: ZIP z podfolderami i polską nazwą (`umowa źdźbło.docx`) → trzy dokumenty z tagami z folderów archiwum; `.pptx`, `.docx` i HTML → PDF z tekstem (wyszukiwanie działa); `.pptx` właściciela odrzucony w HOM-106 („Unsupported mime type”) → PDF w Paperlessie; EPUB → `_bledy` (LibreOffice nie czyta EPUB-ów, Gotenberg 500). Plik, który tylko udaje `.pages`, LibreOffice czyta jako tekst i też robi z niego PDF. Dokumenty testowe usunięte (także z kosza), plik właściciela został.
 
+## Kody kreskowe i ASN (HOM-162)
+
+Paperless czyta kody QR i kreskowe na wszystkich stronach (zxing-cpp, jedyny czytnik w 3.x, bez ustawienia `PAPERLESS_CONSUMER_BARCODE_SCANNER`; 300 DPI): `PAPERLESS_CONSUMER_ENABLE_BARCODES`, `_ENABLE_ASN_BARCODE`, `_ENABLE_TAG_BARCODE` w `docker-compose.yml`.
+
+| Kod | Skutek |
+|---|---|
+| `ASN00042` (prefiks `ASN`) | numer 42 w polu ASN; ASN już zajęty = błąd importu (duplikat) |
+| `PATCHT` | dzieli skan na dokumenty w tym miejscu, strona z kodem znika |
+| `TAG:<nazwa>` | dodaje tag (tworzy go, jeśli nie istnieje) |
+
+Generator [`asn/naklejki_asn.py`](asn/naklejki_asn.py) działa w kontenerze `webserver` (ma już `zxingcpp`, Pillow i Django; nic nie doinstalowuje). Zapisuje PDF do `/mnt/crucial/dokumenty/do-druku` (źródło `do-druku` w [FileBrowserze](../filebrowser/README.md)). Pierwszy numer to max(najwyższy ASN w Paperlessie, ostatni wydrukowany) + 1; ostatni wydrukowany jest w `data/asn-ostatni-wydrukowany.txt` (dysk CT 101, vzdump).
+
+```bash
+cd /opt/paperless
+docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py            # 1 arkusz L4731 (189)
+docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --template L7651 --sheets 2
+docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --separator # rozdzielacz.pdf
+docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejki_asn.py --dry-run   # tylko zakres numerów
+```
+
+Testy jednostkowe (numeracja, układ arkusza, plik stanu): `python3 deploy/paperless/asn/test_naklejki_asn.py`.
+
+Test 2026-11-12 w kontenerze: arkusze L4731 i L7651 oraz rozdzielacz zamienione z powrotem na obraz (300 DPI) i odczytane przez zxing. Wszystkie 189 i 65 kodów czytelne, zarówno z całej strony, jak i z każdej naklejki osobno; w odstępach między naklejkami nie ma tuszu (numer nie wychodzi poza naklejkę). Margines wokół kodu 1,5 mm: przy 1 mm odczyt z całej strony gubił 35 kodów. Numer ma czcionkę dopasowaną do miejsca obok kodu, w dwóch liniach („ASN” nad „00042”), bo tak wychodzi większy niż w jednej linii.
+
 ## Schemat porządku (HOM-107)
 
 Typy dokumentów i tagi zatwierdzone przez właściciela 2026-11-09 zakłada skrypt [`schemat.py`](schemat.py) (Django ORM przez `manage.py shell`, bez tokenu API):
