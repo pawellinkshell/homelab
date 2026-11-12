@@ -244,19 +244,35 @@ def _rm_rule(w):
     return None
 
 
+DOCKER_VALUE_OPTS = ("-H", "--host", "--context", "-c", "--config", "-l", "--log-level")
+COMPOSE_VALUE_OPTS = ("-f", "--file", "-p", "--project-name", "--project-directory", "--profile",
+                      "--env-file", "--ansi", "--progress", "--parallel")
+DOCKER_KNOWN_OPTS = DOCKER_VALUE_OPTS + COMPOSE_VALUE_OPTS + ("-D", "--debug", "--tls", "--tlsverify", "--dry-run",
+                                                              "--compatibility")
+DOCKER_STOP_WORDS = ("stop", "kill", "rm", "rmi", "pause", "swarm", "login", "logout", "down", "prune", "remove")
+
+
 def _docker_rule(w):
     args = w[1:]
     if "prune" in args:
         return "docker prune"
-    pos = _positional(args, ("-H", "--host", "--context", "-c", "--config", "-l", "--log-level"))
+    pos = _positional(args, DOCKER_VALUE_OPTS)
     if not pos:
         return None
     sub = pos[0]
+    # An option the gate does not know may take the next word as its value; then the real subcommand
+    # comes later. In that case every word is checked against the stop list.
+    head = args[:args.index(sub)]
     if sub == "compose":
-        cpos = _positional(args[args.index("compose") + 1:],
-                           ("-f", "--file", "-p", "--project-name", "--project-directory", "--profile",
-                            "--env-file", "--ansi", "--progress", "--parallel"))
+        after = args[args.index("compose") + 1:]
+        cpos = _positional(after, COMPOSE_VALUE_OPTS)
         csub = cpos[0] if cpos else ""
+        head += after[:after.index(csub)] if csub else after
+    if any(a.startswith("-") and a.split("=")[0] not in DOCKER_KNOWN_OPTS for a in head):
+        for a in args:
+            if a in DOCKER_STOP_WORDS:
+                return f"docker ... {a} after an option the gate does not know"
+    if sub == "compose":
         if csub in ("down", "stop", "kill", "rm", "pause"):
             return f"docker compose {csub} (stops services; down -v deletes data)"
         if csub in ("config", "convert") and not any(
@@ -746,6 +762,30 @@ def _options_ok(name, args):
     return all(rx.match(a) for a in args if a.startswith("-") and a != "--")
 
 
+PS_LONG_OPTS = ("--forest", "--no-headers", "--headers", "--sort", "--pid", "--ppid", "--user", "--format",
+                "--width", "--cols", "--columns")
+PS_VALUE_OPTS = ("-o", "-eo", "-p", "-u", "-U", "-C", "-g", "-G", "-t", "--sort", "--pid", "--ppid", "--user", "--format")
+
+
+def _ps_read(args):
+    """`ps` forms that cannot print the environment: no `e` except in -e, -ef, -eF, -eo."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("--"):
+            if a.split("=")[0] not in PS_LONG_OPTS:
+                return False
+            skip = a in PS_VALUE_OPTS
+        elif a.startswith("-"):
+            if "e" in a and a not in ("-e", "-ef", "-eF", "-eo"):
+                return False
+            skip = a in PS_VALUE_OPTS
+        elif "e" in a:
+            return False
+    return True
+
+
 def _read_words(words, depth=0):
     """True when one command (as words) only reads. Hard rules have already passed."""
     w = [a for a in words if not OK_REDIRECT.match(a)]
@@ -781,8 +821,8 @@ def _read_words(words, depth=0):
     if name == "find":
         return not any(a in ("-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls") or a.startswith("-fprint")
                        for a in args)
-    if name == "ps" and any("e" in a for a in args if not a.startswith("-")):
-        return False  # BSD option `e` prints the environment
+    if name == "ps" and not _ps_read(args):
+        return False  # option `e` (BSD, also inside a dash cluster) prints the environment
     if name not in DEV_READERS and any(DEV_PATH.search(a) for a in args):
         return False  # reading a device (disk content) is not a plain read
     if name in RECURSIVE_READERS and ("recurse" in args or any(
@@ -814,16 +854,20 @@ def _read_words(words, depth=0):
         if any(a in ("--host", "--context", "-c", "--config") or a.startswith(("-H", "--host=", "--context=", "--config="))
                for a in args):
             return False  # another docker daemon or config
-        pos = _positional(args)
-        if pos[:1] == ["compose"]:
-            cpos = _positional(args[args.index("compose") + 1:], ("-f", "--file", "-p", "--project-name"))
-            if cpos[:1] == ["top"] and len(cpos) > 2:
+        # Closed form: the subcommand is the first word. An option before it could take the next word
+        # as its value and hide the real subcommand, so such a command goes to Jev.
+        if args[:1] == ["compose"]:
+            rest = args[1:]
+            while len(rest) >= 2 and rest[0] in ("-f", "--file", "-p", "--project-name"):
+                rest = rest[2:]
+            if not rest or rest[0] not in ("ps", "logs", "top", "version", "images", "ls"):
                 return False
-            return cpos[:1] and cpos[0] in ("ps", "logs", "top", "version", "images", "ls") and \
-                not any(a in ("--env-file", "--project-directory") for a in args)
-        if pos[:1] == ["top"]:  # further words are `ps` options (BSD `e` prints the environment)
-            return len(args) == 2 and len(pos) == 2
-        return pos[:1] and pos[0] in ("ps", "logs", "images", "version", "info", "port")
+            if rest[0] == "top" and (len(rest) > 2 or any(a.startswith("-") for a in rest[1:])):
+                return False
+            return not any(a.split("=")[0] in ("--env-file", "--project-directory") for a in args)
+        if args[:1] == ["top"]:  # further words are `ps` options (BSD `e` prints the environment)
+            return len(args) == 2 and not args[1].startswith("-")
+        return args[:1] and args[0] in ("ps", "logs", "images", "version", "info", "port")
     if name == "dpkg":
         return args[:1] and args[0] in ("-l", "-s", "-L", "-S", "--list", "--status", "--listfiles", "--search")
     if name == "apt":

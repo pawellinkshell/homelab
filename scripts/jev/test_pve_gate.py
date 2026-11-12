@@ -285,6 +285,27 @@ class FourthReview(unittest.TestCase):
             self.assertFalse(g.readlisted(c), c)
         self.assertTrue(g.readlisted("sudo pct exec 101 -- docker top homepage"))
 
+    def test_docker_read_needs_the_subcommand_first(self):
+        hidden = ("docker --tlscacert ps rm homepage", "docker --log-driver ps rm -f homepage",
+                  "docker compose --profile ps up -d", "docker compose --profile ps exec app sh",
+                  "docker compose --profile ps down", "docker -D ps", "docker compose --ansi never ps")
+        for c in hidden:
+            for form in (c, "sudo " + c, "sudo pct exec 101 -- " + c):
+                self.assertFalse(g.readlisted(form), form)
+        for c in ("docker --tlscacert ps rm homepage", "docker compose --frobnicate ps down"):
+            d = g.decide("sudo pct exec 101 -- " + c, risk_fn=safe_jev)     # the stop list does not depend on the option list
+            self.assertEqual((d["decision"], d["layer"]), ("stop", "rule"), (c, d))
+        for c in ("docker ps -a", "docker logs --tail 50 homepage", "docker compose -f /opt/x/docker-compose.yml ps",
+                  "docker compose -p x logs --tail 20", "docker images"):
+            self.assertTrue(g.readlisted("sudo pct exec 101 -- " + c), c)
+
+    def test_ps_environment_option_in_any_cluster(self):
+        for c in ("ps -auxe", "ps -auxeww", "ps -fe", "ps auxe", "ps e", "ps -o pid e", "ps --unknown"):
+            for form in (c, "sudo " + c, "sudo pct exec 101 -- " + c):
+                self.assertFalse(g.readlisted(form), form)
+        for c in ("ps aux", "ps -ef", "ps -eF", "ps -eo pid,etime,cmd", "ps -e", "ps -p 1 -o pid,cmd", "ps --forest -ef"):
+            self.assertTrue(g.readlisted(c), c)
+
     def test_reads_pass(self):
         for c in self.OK:
             with self.subTest(c=c):
