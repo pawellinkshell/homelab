@@ -661,6 +661,10 @@
         icon: tailscale.png
         href: https://tailscale.com/download
         description: Klient do wejścia do labu spoza domu (iPhone, laptop)
+    - Enable Banking — panel:
+        icon: mdi-bank
+        href: https://enablebanking.com/cp/applications
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 180 dni
     - OpenRouter — klucze:
         icon: si-openrouter
         href: https://openrouter.ai/settings/keys
