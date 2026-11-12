@@ -472,27 +472,48 @@ def _xn(tekst, n):
     return f"{tekst} ×{n}" if n > 1 else tekst
 
 
+IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "niepewne": "❔", "alert": "🔔"}
+ODMIANA = {"wazne": ("ważna", "ważne", "ważnych"),
+           "podejrzane": ("podejrzana", "podejrzane", "podejrzanych")}
+
+
+def _ile(e, n):
+    """Count with the label in the right Polish form: 1 ważna, 3 ważne, 5 ważnych."""
+    if e not in ODMIANA:
+        return f"{n} {NAZWY[e].lower()}"
+    kilka = n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
+    return f"{n} {ODMIANA[e][0 if n == 1 else 1 if kilka else 2]}"
+
+
 def raport(db, now=None, od_ts=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
     Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
 
     Only what needs attention is listed: do-zrobienia, wazne, podejrzane, with repeats of the
-    same sender and subject folded into one line. niepewne and alert are one line each, by
-    sender; the rest are counts."""
+    same sender and subject folded into one line. niepewne and alert are a header and one line
+    of senders; the rest are counts. Plain text (iOS shows no markdown): sections start with an
+    icon and are separated by an empty line."""
     now = time.time() if now is None else now
     od_ts = now - OKNO_RAPORTU if od_ts is None else od_ts
     rows = db.execute("SELECT * FROM maile WHERE oceniono > ? AND oceniono <= ? ORDER BY ts DESC",
                       (od_ts, now)).fetchall()
     grupy = {e: [r for r in rows if r["etykieta"] == e] for e in ETYKIETY}
     liczby = {e: len(v) for e, v in grupy.items()}
-    lines = []
+    lines, naglowki = [], set()
+
+    def sekcja(e):
+        if lines:
+            lines.append("")
+        lines.append(f"{IKONY[e]} {NAZWY[e]} ({liczby[e]})")
+        naglowki.add(lines[-1])
+
     for e in ("do-zrobienia", "wazne", "podejrzane"):
         if not grupy[e]:
             continue
-        lines.append(f"{NAZWY[e]} ({liczby[e]}):")
+        sekcja(e)
         poz = list(_policz((_kto(r["od"]), (r["temat"] or "(bez tematu)")[:80])
                            for r in grupy[e]).items())
-        lines += [f"• {kto}: {_xn(temat, n)}" for (kto, temat), n in poz[:MAX_POZYCJI]]
+        lines += [f"• {kto} — {_xn(temat, n)}" for (kto, temat), n in poz[:MAX_POZYCJI]]
         if len(poz) > MAX_POZYCJI:
             lines.append(f"… i {sum(n for _, n in poz[MAX_POZYCJI:])} więcej")
     for e in ("niepewne", "alert"):
@@ -502,22 +523,25 @@ def raport(db, now=None, od_ts=None):
         opis = ", ".join(_xn(k, n) for k, n in kto[:MAX_NADAWCOW])
         if len(kto) > MAX_NADAWCOW:
             opis += f" i {sum(n for _, n in kto[MAX_NADAWCOW:])} innych"
-        lines.append(f"{NAZWY[e]} ({liczby[e]}): {opis}")
+        sekcja(e)
+        lines.append(opis)
     reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "szum", "bez-oceny")
                         if liczby[e])
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if not rows:
         lines.append("Brak nowej poczty.")
-    head = [f"{liczby[e]} {NAZWY[e].lower()}" for e in ("do-zrobienia", "wazne", "podejrzane")
-            if liczby[e]]
+    head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
-    koniec = "… (skrócono)"
-    msg = "\n".join(lines + stopka)
+
+    def zloz(tresc):
+        return "\n".join(tresc + ([""] if tresc and stopka else []) + stopka)
+
+    msg = zloz(lines)
     while len(msg) > MAX_RAPORT and lines:  # cut whole lines, never the middle of one
         lines.pop()
-        while lines and re.fullmatch(r"[^•…].*\(\d+\):", lines[-1]):
-            lines.pop()  # a section header with no item left under it
-        msg = "\n".join(lines + [koniec] + stopka)
+        while lines and (lines[-1] == "" or lines[-1] in naglowki):
+            lines.pop()  # no empty line or section header left hanging at the end
+        msg = zloz(lines + ["… (skrócono)"])
     return {"title": title, "message": msg, "liczby": liczby}
 
 

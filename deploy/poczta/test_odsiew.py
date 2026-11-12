@@ -345,9 +345,9 @@ class Report(Base):
     def test_report_text(self):
         self.fill()
         r = self.o.raport(self.db, NOW + 1)
-        self.assertEqual(r["title"], "Poczta: 1 do zrobienia, 1 ważne, 1 podejrzane (tryb próbny)")
-        self.assertIn("Do zrobienia (1):\n• Nadawca Faktura: Faktura", r["message"])
-        self.assertIn("Podejrzane (1):\n• Nadawca Dopłać: Dopłać", r["message"])
+        self.assertEqual(r["title"], "Poczta: 1 do zrobienia, 1 ważna, 1 podejrzana (tryb próbny)")
+        self.assertIn("🔴 Do zrobienia (1)\n• Nadawca Faktura — Faktura\n\n", r["message"])
+        self.assertIn("\n\n⚠️ Podejrzane (1)\n• Nadawca Dopłać — Dopłać\n\n", r["message"])
         self.assertTrue(r["message"].endswith("Informacje: 1 · szum: 1"))
         self.assertNotIn("Promo", r["message"])
 
@@ -368,8 +368,8 @@ class Report(Base):
         self.o.przebieg(self.db, NOW, decide)
         r = self.o.raport(self.db, NOW + 1)
         self.assertEqual(r["title"], "Poczta: 3 do zrobienia (tryb próbny)")
-        self.assertEqual(r["message"], "Do zrobienia (3):\n• Tauron: Wezwanie do zapłaty ×3\n"
-                                       "Niepewne (1): Ktoś\nAlerty kont (5): Google ×4, OpenRouter")
+        self.assertEqual(r["message"], "🔴 Do zrobienia (3)\n• Tauron — Wezwanie do zapłaty ×3\n\n"
+                                       "❔ Niepewne (1)\nKtoś\n\n🔔 Alerty kont (5)\nGoogle ×4, OpenRouter")
 
     def test_long_report_is_cut_at_a_line_boundary(self):
         for i in range(30):
@@ -381,7 +381,7 @@ class Report(Base):
             r = self.o.raport(self.db, NOW + 1)
         self.assertLessEqual(len(r["message"]), 900)
         self.assertTrue(r["message"].endswith("… (skrócono)"))
-        self.assertTrue(all(l.startswith(("•", "Do zrobienia", "Ważne", "…")) for l in r["message"].splitlines()))
+        self.assertTrue(all(l.startswith(("•", "🔴 Do zrobienia", "🟠 Ważne", "…")) or not l for l in r["message"].splitlines()))
 
     def test_cut_report_keeps_the_counts_and_no_orphan_header(self):
         for i in range(12):
@@ -391,13 +391,19 @@ class Report(Base):
         self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp(
             "szum" if s["subject"] == "News" else "wazne", 0.9 if s["subject"].startswith("Sprawa") else 0.1))
         pelny = self.o.raport(self.db, NOW + 1)["message"].splitlines()
-        self.assertEqual(pelny[-3:], ["Ważne (1):", "• Osoba: Ważna", "Szum: 1"])
-        # the limit leaves room for the header "Ważne (1):" but not for its only item
-        limit = len("\n".join(pelny[:-2] + ["… (skrócono)", "Szum: 1"]))
+        self.assertEqual(pelny[-5:], ["", "🟠 Ważne (1)", "• Osoba — Ważna", "", "Szum: 1"])
+        # the limit leaves room for the header "🟠 Ważne (1)" but not for its only item
+        limit = len("\n".join(pelny[:-3] + ["… (skrócono)", "", "Szum: 1"]))
         with mock.patch.object(self.o, "MAX_RAPORT", limit):
             r = self.o.raport(self.db, NOW + 1)["message"].splitlines()
-        self.assertEqual(r[-2:], ["… (skrócono)", "Szum: 1"])
-        self.assertTrue(r[-3].startswith("…") or r[-3].startswith("•"), r[-3])
+        self.assertEqual(r[-3:], ["… (skrócono)", "", "Szum: 1"])
+        self.assertTrue(r[-4].startswith("…") or r[-4].startswith("•"), r[-4])
+
+    def test_title_counts_use_polish_plural_forms(self):
+        self.assertEqual([self.o._ile("wazne", n) for n in (1, 2, 5, 12, 22, 25)],
+                         ["1 ważna", "2 ważne", "5 ważnych", "12 ważnych", "22 ważne", "25 ważnych"])
+        self.assertEqual(self.o._ile("podejrzane", 3), "3 podejrzane")
+        self.assertEqual(self.o._ile("do-zrobienia", 5), "5 do zrobienia")
 
     def test_empty_report(self):
         r = self.o.raport(self.db, NOW)
