@@ -52,3 +52,40 @@ Zasady:
 - Konto w Firefly III musi istnieć przed importem (importer i skrypty dopasowują je po numerze IBAN).
 
 Testy: `python3 scripts/finanse/test_finanse.py` (dane testowe są zmyślone).
+
+## Kategorie i tagi
+
+Każdy wydatek dostaje kategorię z reguł Firefly III (grupa reguł „Kategorie i tagi”). Reguły działają przy imporcie, więc nowe transakcje są skategoryzowane od razu. Wszystko dzieje się lokalnie, bez AI.
+
+Źródłem reguł jest tabela w [`scripts/finanse/kategorie.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/kategorie.py): kategoria i lista wzorców odbiorcy albo opisu.
+
+| Kategoria | Przykłady |
+|---|---|
+| Kredyty i raty | raty Ikano, Alior, odsetki kredytu |
+| Mieszkanie i media | wspólnota, czynsz, prąd, internet, telefon |
+| Podatki i urzędy | urząd skarbowy, gmina, Poczta Polska |
+| Ubezpieczenia | polisy, porównywarki |
+| Jedzenie: zakupy | Biedronka, Żabka, Lidl, piekarnie |
+| Jedzenie: restauracje i dostawy | Glovo, restauracje, kawiarnie |
+| Transport | Bolt, Uber, paliwo, bilety, parkingi |
+| Dom i wyposażenie | IKEA, Castorama, Media Markt |
+| Zdrowie i uroda | apteki, lekarze, Rossmann |
+| Subskrypcje i usługi cyfrowe | Apple, Google, Spotify, Claude |
+| Edukacja i rozwój | kursy, Empik |
+| Rozrywka i wyjazdy | hotele, Booking.com, bilety |
+| Zakupy internetowe | Allegro, Amazon, bramki płatności |
+| Gotówka | bankomaty |
+| Opłaty bankowe | prowizje, opłaty za kartę |
+| Przelewy do bliskich, Darowizny, Finanse | tylko ręcznie, bez reguł |
+
+Tagi: `mieszkanie Wrocław` i `nieruchomość Kożuchów` nadają reguły (opłaty za dane mieszkanie); `wspólne z partnerką` nadajesz ręcznie.
+
+Jak zmienić reguły:
+
+1. Popraw tabelę w `kategorie.py` (PR).
+2. `python3 scripts/finanse/kategorie.py` liczy, jaka część wydatków z ostatnich 12 miesięcy (wg kwoty) ma kategorię, wypisuje największych odbiorców bez kategorii i wzorce, które pasują do dwóch kategorii. Nic nie zapisuje.
+3. `--apply` tworzy brakujące kategorie i tagi, zastępuje reguły w grupie i uruchamia je po kolei na całej historii (kilkanaście minut). Przy kilku pasujących regułach wygrywa ta wyżej w tabeli.
+
+Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
+
+Stan 12.11.2026: 94% wartości wydatków z ostatnich 12 miesięcy ma kategorię (cel: 90%). Bez kategorii zostają głównie przelewy do osób.
