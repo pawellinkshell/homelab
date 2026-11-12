@@ -44,7 +44,7 @@ Class B refuses:
     `cgroup*`, `volumes_from`, the Docker socket, unconfined profiles,
     `no-new-privileges:false`, `driver`/`driver_opts`/`device`/`external` of a
     volume or network, `use_api_socket`, `entitlements`, `provider`, a host
-    path outside /mnt/crucial, the stack's own /opt/<stack> and
+    path outside /mnt/crucial/<dir>, the stack's own /opt/<stack> and
     /etc/localtime as a bind mount, secret, config, env_file or build context
     (a path with a variable counts as outside)
 A compose file is one named compose*.yml or any YAML/JSON file of a stack with
@@ -55,7 +55,8 @@ same line moved to another service, is new. When a file cannot be read, it
 refuses. Not detectable here (the Cezar review is the guard): a
 tunnel started from a pinned image, e.g. cloudflared.
 
-CLASS C (owner only, wins over A and B): CLAUDE.md, .claude/**, .ai/**,
+CLASS C (owner only, wins over A and B): CLAUDE.md and CLAUDE.local.md in any
+directory, .claude/** in any directory, .ai/**,
 .github/**, scripts/agent/**, scripts/checks/**, scripts/jev/**,
 deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
 deploy/cezar/**, the components installed as root by `pve-op deploy`
@@ -100,8 +101,11 @@ OWNER_ONLY_PREFIXES = (
     "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
     "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
 )
-OWNER_ONLY_FILES = {"CLAUDE.md", "renovate.json", "renovate.json5", ".renovaterc",
+OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
                     ".renovaterc.json", ".gitmodules"}
+# Agent instructions in any directory: Claude Code loads them where it works.
+OWNER_ONLY_NAMES = {"CLAUDE.md", "CLAUDE.local.md"}
+OWNER_ONLY_DIRS = {".claude"}
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
               "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta")
@@ -118,6 +122,7 @@ def classify(path):
     """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
     parts = path.split("/")
     if (path in OWNER_ONLY_FILES or path.startswith(OWNER_ONLY_PREFIXES)
+            or parts[-1] in OWNER_ONLY_NAMES or OWNER_ONLY_DIRS & set(parts[:-1])
             or ".." in parts or "" in parts):
         return "C"
     if path.startswith("docs/") or path == "mkdocs.yml":
@@ -264,7 +269,7 @@ HOST_TEXT = re.compile(r"docker\.sock|unconfined|label[:=]disable|no-new-privile
 # `- /run/x:uid=1000`), named volumes and relative paths are not host paths.
 BIND_SHORT = re.compile(r"""^(?:-\s*)?["']?([/~$].*:/.*)$""")
 BIND_LONG = re.compile(r"""^(?:-\s*)?(?:source|file|env_file|path|build|context)\s*:\s*["']?([/~$][^"']*)""")
-BIND_OK = re.compile(r"^(/etc/localtime|/mnt/crucial(/[\w.@+-]+)*|/opt/(?P<stack>[\w.-]+)(/[\w.@+-]+)+)/?$")
+BIND_OK = re.compile(r"^(/etc/localtime|/mnt/crucial(/[\w.@+-]+)+|/opt/(?P<stack>[\w.-]+)(/[\w.@+-]+)+)/?$")
 
 
 def bind_ok(src, stack):
@@ -285,8 +290,8 @@ def host_path(l):
     return None
 
 
-def port_entries(rs):
-    """(context, entry) for the entries of every `ports:` block, short or long syntax."""
+def block_entries(rs, key="ports"):
+    """(context, entry) for the entries of every `<key>:` block, short or long syntax."""
     out, block = [], None
     for ctx, indent, l, _ in rs:
         if block is not None:
@@ -294,11 +299,11 @@ def port_entries(rs):
                 out.append((ctx, l))
                 continue
             block = None
-        m = re.match(r"^(?:-\s*)?[\"']?ports[\"']?\s*:(.*)$", l)
+        m = re.match(r"^(?:-\s*)?[\"']?%s[\"']?\s*:(.*)$" % key, l)
         if m:
             block = indent
             if m.group(1).strip():
-                out.append((ctx, "ports:" + m.group(1).strip()))  # inline: never matches LAN_PORT
+                out.append((ctx, key + ":" + m.group(1).strip()))  # inline: never matches LAN_PORT
     return out
 
 
@@ -329,6 +334,12 @@ def host_access_lines(rs, stack=None):
     for ctx, _, l, _ in rs:
         src = host_path(l)
         if HOST_KEY.match(l) or HOST_TEXT.search(l) or (src and not bind_ok(src, stack)):
+            out.append((ctx, l))
+    # env_file in list form: `- <path>` has no target, so host_path() does not see it
+    for ctx, l in block_entries(rs, "env_file"):
+        m = re.match(r"""^-\s+["']?([^"']*)""", l)
+        src = m.group(1).strip() if m else ""
+        if (src[:1] in ("/", "~") or "$" in src) and not bind_ok(src, stack) and (ctx, l) not in out:
             out.append((ctx, l))
     return out
 
@@ -400,7 +411,7 @@ def content_reasons(path, base, head):
         b, h = rows(base), rows(head)
         for e in added(unjudged_lines(h), unjudged_lines(b)):
             say("compose line the checks cannot judge", e)
-        for e in added(port_entries(h), port_entries(b)):
+        for e in added(block_entries(h), block_entries(b)):
             if not LAN_PORT.match(e[1]):
                 say("port not bound to a LAN address", e)
         for e in added(exposure_lines(h), exposure_lines(b)):

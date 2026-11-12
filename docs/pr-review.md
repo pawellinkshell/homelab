@@ -64,7 +64,7 @@ Klasa B odmawia, gdy PR:
     - `privileged`, `cap_add`, `devices`, `device_cgroup_rules`, `gpus`, `group_add`, `pid`, `ipc`, `uts`, `userns_mode`, `cgroup*`, `runtime`, `sysctls`, `volumes_from`,
     - gniazdo Dockera (`docker.sock`), profil `unconfined`, `no-new-privileges:false`,
     - `driver`, `driver_opts`, `device`, `external` przy wolumenie albo sieci, `use_api_socket`, `entitlements`, `provider`,
-    - ścieżka hosta spoza `/mnt/crucial/…`, `/opt/<ten sam stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
+    - ścieżka hosta spoza `/mnt/crucial/<katalog>/…` (cały dysk `/mnt/crucial` też odmawia), `/opt/<ten sam stos>/…` i `/etc/localtime` jako montowanie, `secrets`/`configs`, `env_file` albo katalog budowania. Ścieżka ze zmienną (`${X}`) liczy się jako „spoza”.
 
 Skrypt porównuje plik compose, `Dockerfile` i `*.env.example` z bazy PR i z czubka PR (API GitHuba). Plik compose to `compose*.yml` albo dowolny plik YAML/JSON stosu z kluczem `services:`. Skrypt ocenia tylko to, co PR dodaje, i liczy linie osobno dla każdej usługi: stary wpis, którego PR nie rusza, nie blokuje, ale kopia starej linii albo jej przeniesienie do innej usługi liczy się jako nowa linia. Gdy pliku nie da się pobrać, odmawia.
 
@@ -76,7 +76,7 @@ Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a a
 
 Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
 
-- `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`,
+- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**`, `.github/**`,
 - `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
 - `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
 - komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`,

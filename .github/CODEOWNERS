@@ -4,9 +4,10 @@
 # GitHub Free does not enforce code owners in a private repo: this file documents
 # the rule and starts to bind when branch protection becomes available.
 
-# Agent rules, settings, workflows and prompts
-/CLAUDE.md @pawellinkshell
-/.claude/ @pawellinkshell
+# Agent rules, settings, workflows and prompts (CLAUDE.md and .claude/ in any directory)
+CLAUDE.md @pawellinkshell
+CLAUDE.local.md @pawellinkshell
+.claude/ @pawellinkshell
 /.ai/ @pawellinkshell
 /.github/ @pawellinkshell
 

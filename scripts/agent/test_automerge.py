@@ -113,6 +113,8 @@ class UnitTest(unittest.TestCase):
                   "deploy/nightly-backup/wake-pbs-for-backup", "deploy/glances/x",
                   "deploy/update-report/x", "deploy/vzdump-check/x", "deploy/unattended-upgrades/x",
                   "deploy/claude-usage/x", "renovate.json", ".gitmodules",
+                  "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
+                  "deploy/poczta/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
                   "deploy//homepage/x"):
             self.assertEqual(am.classify(p), "C", p)
@@ -156,7 +158,9 @@ class UnitTest(unittest.TestCase):
         owners = {l[0]: l[1:] for l in lines}
         for pattern, who in owners.items():
             self.assertEqual(who, ["@pawellinkshell"], pattern)
-        want = {"/" + p for p in am.OWNER_ONLY_PREFIXES} | {"/" + f for f in am.OWNER_ONLY_FILES}
+        want = ({"/" + p for p in am.OWNER_ONLY_PREFIXES if p != ".claude/"}
+                | {"/" + f for f in am.OWNER_ONLY_FILES}
+                | am.OWNER_ONLY_NAMES | {d + "/" for d in am.OWNER_ONLY_DIRS})  # no slash: any directory
         self.assertEqual(set(owners), want)
 
     def test_b_refuses_removal_and_rename(self):
@@ -406,6 +410,17 @@ class UnitTest(unittest.TestCase):
             r = compose_reasons(COMPOSE + added)
             self.assertTrue(any("more host access" in x for x in r), (added, r))
         self.assertEqual(compose_reasons(COMPOSE + "configs:\n  c:\n    file: ./nginx.conf\n"), [])
+        # env_file as a list: a host path has no `:/target` there
+        for item in ("- /opt/vaultwarden/.env", "- /opt/homepage/app.env", "- ~/x.env", "- ${DIR}/x.env",
+                     '- "/etc/environment"'):
+            r = compose_reasons(COMPOSE + svc + "    env_file:\n      %s\n" % item)
+            self.assertTrue(any("more host access" in x for x in r), (item, r))
+        for item in ("- ./local.env", "- local.env", "- path: ./local.env", "- /opt/navidrome/stan/x.env"):
+            self.assertEqual(compose_reasons(COMPOSE + svc + "    env_file:\n      %s\n" % item), [], item)
+        self.assertEqual(compose_reasons(COMPOSE + svc + "    tmpfs:\n      - /run\n"), [])
+        # the whole data disk is not a data directory
+        r = compose_reasons(COMPOSE + svc + "    volumes:\n      - /mnt/crucial:/all\n")
+        self.assertTrue(any("more host access" in x for x in r), r)
         # /opt/<stack> only for the stack that owns the file
         own = svc + "    volumes:\n      - /opt/filebrowser/stan:/stan\n"
         other = svc + "    volumes:\n      - /opt/vaultwarden/data:/vw\n"
