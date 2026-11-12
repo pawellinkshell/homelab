@@ -1,0 +1,33 @@
+---
+id: cezar
+scope: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
+docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Cezar: agent task runner in CT 104
+Purpose: runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
+
+## Facts
+- CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
+- Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
+- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`. File workflows are a linear `steps` list; `onFail` jumps back; `graph:` is silently ignored.
+- Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
+- Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
+- `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
+- `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
+- Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode.
+- `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
+- CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only.
+
+## Do
+1. Read results yourself: `cezar-api runs | head`, `cezar-api show <id>`; never ask the owner.
+2. Task in Linear needs „Kryteria akceptacji”; prompts in `.ai/cezar/` are English.
+3. After a Cezar restart verify the workflow list: `cezar-api GET /workflows`.
+
+## Don't
+- Never enable `tailscale funnel` for Cezar; port 4321 stays on 127.0.0.1.
+- Never give CT 104 broader tokens than minimal; one token per service.
+- Do not rely on `graph:` in workflow files.
+
+## Check
+- `cezar-api runs | head -5` (state, workflow, cost); see also `agent-workflow` for review limits.

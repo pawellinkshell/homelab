@@ -7,5 +7,14 @@ Format: [README.md](README.md). Read this list, then only the cards the task tou
 | [agent-workflow](agent-workflow.md) | any change: PR, CI, Cezar review (max 2 runs), automerge, handoff |
 | [host-access](host-access.md) | anything on `pve`, ASUS, CT 101/103/104: pve-op, toggle, limits |
 | [token-economy](token-economy.md) | model/effort choice, long sessions, breaks, cache, Cezar cost |
+| [homepage](homepage.md) | dashboard tiles, tabs, hoststats, app-deploy homepage |
+| [backup](backup.md) | nightly vzdump, ASUS wake, pxar copies, vzdump-check |
+| [updates](updates.md) | unattended-upgrades, Renovate, WUD, deploy of image updates |
+| [network-ip](network-ip.md) | new static IP, DNS `*.home`, address map, ports |
+| [media](media.md) | Jellyfin, Navidrome, beets, music import |
+| [documents](documents.md) | Paperless-ngx, consume folders, ASN, document backup |
+| [mail](mail.md) | mailbox archive, webmail, odsiew triage, daily report |
+| [finance](finance.md) | Firefly III, bank sync, Spliit, scripts/finanse |
+| [cezar](cezar.md) | CT 104, workflows, cezar-api, Jev gate |
 
-Modules without a card yet: read `docs/` by range and write the card in the same PR (HOM-179 follow-up).
+Other modules (Immich, Vaultwarden, HA/EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.

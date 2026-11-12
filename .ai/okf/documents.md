@@ -1,0 +1,31 @@
+---
+id: documents
+scope: [deploy/paperless/**, docs/dokumenty.md]
+docs: [deploy/paperless/README.md, docs/dokumenty.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Documents: Paperless-ngx
+Purpose: OCR archive of documents with import folders, ASN barcodes and nightly export.
+
+## Facts
+- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`. Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, tailscale. OCR `pol+eng`.
+- Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (converter for ZIP/pptx/Pages → PDF), `do-druku` (ASN sticker PDFs).
+- Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag.
+- Workflow "PDF: zdejmij hasło" tries owner's password list; passwords are stored in plain text in the DB and in the export (same access level as the documents). Helper: `pdf-haslo` (reads via `read -rs`).
+- Types/tags set by `schemat.py` (creates only missing items); inbox tag `skrzynka`; filename format `rok/korespondent/typ – tytuł`.
+- Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
+- Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
+
+## Do
+1. Deploy: copy `docker-compose.yml`, `ts-config/serve.json`, `schemat.py`, scripts to `/opt/paperless` via `ssh docker`; `docker compose up -d`.
+2. Types/tags: `docker compose exec -T webserver python3 manage.py shell < schemat.py`.
+3. Keep `data` and `ts-state` at mode 755 (Postgres fails with umask 077).
+4. Owner may delete laptop originals only after the first successful nightly documents backup; confirm it in Linear.
+
+## Don't
+- Never print or commit the PDF password list or `.env`.
+- Do not change originals on disk; Paperless keeps its own PDF/A copy.
+- Postgres major version changes only manually (dump + restore).
+
+## Check
+- `docker compose ps` in `/opt/paperless`; `ssh pve-op logs pve immich-library-backup.service --since 1d` for the documents step.
