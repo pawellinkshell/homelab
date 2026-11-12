@@ -15,6 +15,9 @@ IDLE_MIN = 55          # cache TTL is 60 min; leave a margin
 MIN_CONTEXT = 100_000  # small sessions are cheap to re-cache
 TAIL_BYTES = 2_000_000
 STATE_DIR = os.path.expanduser("~/.cache/claude-cache-guard")
+MARKER_DAYS = 7
+# Cezar (CT 104) agents have no person to resend a blocked prompt; cezar.service sets CEZ_REMOTE.
+CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
 
 def last_usage(path):
@@ -40,7 +43,20 @@ def last_usage(path):
     return None, 0
 
 
+def prune(now):
+    """Delete markers older than MARKER_DAYS."""
+    for name in os.listdir(STATE_DIR):
+        path = os.path.join(STATE_DIR, name)
+        try:
+            if now - os.path.getmtime(path) > MARKER_DAYS * 86400:
+                os.remove(path)
+        except OSError:
+            pass
+
+
 def main():
+    if any(os.environ.get(k) for k in CEZAR_ENV):
+        return 0
     try:
         data = json.load(sys.stdin)
         ts, ctx = last_usage(data["transcript_path"])
@@ -52,6 +68,7 @@ def main():
     if idle < IDLE_MIN or ctx < MIN_CONTEXT:
         return 0
     os.makedirs(STATE_DIR, exist_ok=True)
+    prune(time.time())
     marker = os.path.join(STATE_DIR, "%s-%d" % (data.get("session_id", "x"), int(ts)))
     if os.path.exists(marker):
         return 0  # already warned for this break: the owner chose to continue
