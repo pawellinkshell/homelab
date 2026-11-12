@@ -85,8 +85,9 @@ Każdy wydatek dostaje kategorię z reguł Firefly III (grupa reguł „Kategori
 | Gotówka | bankomaty |
 | Opłaty bankowe | prowizje, opłaty za kartę |
 | Przelewy do bliskich, Darowizny, Finanse | tylko ręcznie, bez reguł |
+| Rozliczenia z partnerką | przelewy od partnerki i do niej; nadaje reguła z pliku lokalnego (niżej) |
 
-Tagi: `mieszkanie Wrocław` i `nieruchomość Kożuchów` nadają reguły (opłaty za dane mieszkanie); `wspólne z partnerką` nadajesz ręcznie.
+Tagi: `mieszkanie Wrocław` i `nieruchomość Kożuchów` nadają reguły (opłaty za dane mieszkanie); `wspólne z partnerką` nadajesz ręcznie (sekcja „Wspólne wydatki i rozliczenia z partnerką”).
 
 Jak zmienić reguły:
 
@@ -97,6 +98,46 @@ Jak zmienić reguły:
 Uwaga: `--apply` nadpisuje kategorię nadaną ręcznie, gdy do transakcji pasuje wzorzec z tabeli. Ręczna kategoria zostaje tylko tam, gdzie nie pasuje żaden wzorzec.
 
 Stan 12.11.2026: 94% wartości wydatków z ostatnich 12 miesięcy ma kategorię (cel: 90%). Bez kategorii zostają głównie przelewy do osób.
+
+### Reguły z pliku lokalnego
+
+Wzorce z nazwiskami osób i nazwą pracodawcy nie trafiają do repo. Są w pliku `~/.config/homelab/finanse.json` w CT 103 (prawa 600; inna ścieżka: zmienna `FINANSE_LOCAL`). `kategorie.py` robi z nich osobną grupę reguł „Reguły z pliku lokalnego”:
+
+```json
+{
+  "partnerka": ["Imię Nazwisko", "nr:PL00 0000 ...", "d:tekst z tytułu"],
+  "przychody": {"Wynagrodzenie": ["NAZWA PRACODAWCY"]}
+}
+```
+
+| Klucz | Co robi reguła |
+|---|---|
+| `partnerka` | Przelew od tej osoby albo do niej dostaje kategorię „Rozliczenia z partnerką”. Wzorzec to fragment nazwy drugiej strony; `nr:` to fragment numeru rachunku, `d:` fragment opisu. |
+| `przychody` | Wpłata od płatnika, którego nazwa zawiera wzorzec, dostaje podaną kategorię. Bank zapisuje tego samego płatnika pod kilkoma nazwami (z adresem i datą); kategoria łączy je w jedną pozycję przychodu. |
+
+- W regułach nie ma kwot. Reguła poznaje przelew po nadawcy lub odbiorcy, niezależnie od sumy.
+- Litery spoza ASCII są porównywane z rozróżnieniem wielkości: dla nazwiska z „ł” wpisz obie pisownie albo sam początek bez polskich liter.
+- `python3 scripts/finanse/kategorie.py --apply --local-only` zastępuje tylko tę grupę i uruchamia ją na historii (około minuty na regułę). Zwykłe `--apply` robi to razem z resztą; reguły lokalne wygrywają z tabelą.
+- Bez pliku skrypt zostawia tę grupę w Firefly III bez zmian.
+
+Stan 12.11.2026: plik istnieje, obie reguły działają (39 rozliczeń z partnerką od 03.2024, 43 wpłaty wynagrodzenia).
+
+## Wspólne wydatki i rozliczenia z partnerką
+
+Firefly III nie liczy, kto komu ile jest winien. To robi aplikacja rozliczeń (Spliit, [HOM-155](https://linear.app/pawel-linkshell-homelab/issue/HOM-155)); tu nie ma żadnej stałej kwoty. Firefly III wie dwie rzeczy:
+
+| Co | Jak jest oznaczone | Kto oznacza |
+|---|---|---|
+| Wydatek wspólny (zapłacony przez Ciebie, dotyczy was obojga) | tag `wspólne z partnerką` | Ty, ręcznie |
+| Przelew od partnerki albo do niej | kategoria „Rozliczenia z partnerką” | reguła z pliku lokalnego; dla gotówki ręcznie |
+
+Jak nadać tag:
+
+- Jedna transakcja: otwórz ją w Firefly III → „Edytuj” → pole „Tagi” → `wspólne z partnerką`.
+- Wiele naraz: na liście transakcji zaznacz wiersze → „Edytuj zaznaczone” (edycja zbiorcza) → dodaj tag.
+- Jeśli jakiś odbiorca jest zawsze wspólny (np. czynsz), można dodać dla niego regułę: wiersz w tabeli `TAGS` w `kategorie.py` (PR).
+
+Miesięczny raport (następna sekcja) pokazuje przelewy od partnerki i do niej osobno od przychodów i wydatków oraz sumę wydatków z tagiem według kategorii.
 
 ## Miesięczny widok przepływów
 
@@ -109,13 +150,13 @@ read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
 python3 scripts/finanse/przeplywy.py 2026-10 --html ~/przeplywy-2026-10.html
 ```
 
-Bez podanego miesiąca skrypt bierze poprzedni. Raport tekstowy (Markdown) trafia na ekran. Opcja `--html` zapisuje dodatkowo jedną stronę HTML z wykresem Sankeya i tabelami; otwórz ją w przeglądarce. Raport zawiera prawdziwe kwoty i nazwy, więc zapisuj go poza repo.
+Bez podanego miesiąca skrypt bierze poprzedni. Raport tekstowy (Markdown) trafia na ekran. Opcja `--html` zapisuje dodatkowo jedną stronę HTML z wykresem Sankeya i tabelami; otwórz ją w przeglądarce. Raport zawiera prawdziwe kwoty i nazwy, więc zapisuj go poza repo; plik HTML powstaje z prawami 600 (czyta go tylko właściciel). Przy braku tokenu albo złym miesiącu skrypt wypisuje krótki komunikat.
 
 Jak czytać wykres (od lewej):
 
 | Kolumna | Co pokazuje |
 |---|---|
-| Skąd | przychody (największe osobno, reszta jako „Pozostałe przychody”), pieniądze wyjęte z oszczędności i z kont walutowych, „Z salda kont” |
+| Skąd | przychody (największe osobno, reszta jako „Pozostałe przychody”), przelewy od partnerki, pieniądze wyjęte z oszczędności i z kont walutowych, „Z salda kont” |
 | Wpłynęło na konto | konto, na które pieniądze przyszły |
 | Zapłacono z konta | konto, z którego wyszły; wstęgi między kolumnami kont to przelewy własne |
 | Na co | kategorie wydatków, raty i kredyty, odłożone oszczędności, „Zostaje na kontach” |
@@ -126,7 +167,11 @@ Zasady liczenia:
 - „Raty i kredyty” to spłaty [zobowiązań](finanse-zobowiazania.md) (kapitał) oraz kategoria „Kredyty i raty” (odsetki, opłaty). Nie wchodzą do zwykłych wydatków.
 - „Odłożone na oszczędności” to przelewy na konta oszczędnościowe (rola „konto oszczędnościowe” w Firefly III), netto.
 - „Zostaje na kontach” i „Z salda kont” wyrównują każde konto: konto, które dostało więcej, niż wydało, zostawia resztę; konto, które wydało więcej, bierze z salda. Dla karty kredytowej „Z salda kont” oznacza wzrost zadłużenia.
-- Obie strony raportu mają tę samą sumę. Zmiana salda kont = przychody − wydatki − raty − oszczędności netto − waluty netto.
+- „Od partnerki” i „Do partnerki” to transakcje z kategorią „Rozliczenia z partnerką”. Nie są przychodem ani wydatkiem i mają własny kolor na wykresie. Raport nie pokazuje nazwiska.
+- „Wspólne wydatki według kategorii” to wydatki z tagiem `wspólne z partnerką`. Są też policzone w zwykłych wydatkach; tabela pokazuje tylko, ile z nich było wspólnych. Podział kosztów liczy Spliit.
+- Obie strony raportu mają tę samą sumę. Zmiana salda kont = przychody + rozliczenia z partnerką netto − wydatki − raty − oszczędności netto − waluty netto.
+- Przelew z oszczędności prosto na konto walutowe (i odwrotnie) jest pokazany jako „Wyjęte z oszczędności” → „Na konta walutowe”.
+- Przelew z konta walutowego lub na nie, który nie ma kwoty w PLN, jest pomijany; raport podaje liczbę takich przelewów.
 - Liczone są kwoty w PLN. Wydatki i przychody kont w innych walutach są wypisane osobno, bez przeliczania.
 - Zwrot od sklepu jest przychodem, nie pomniejsza wydatków w kategorii.
 - Salda otwarcia i uzgodnienia sald są pomijane.

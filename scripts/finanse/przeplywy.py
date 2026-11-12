@@ -17,6 +17,9 @@ How a transaction split is counted (amounts in PLN):
 - account -> liability: instalment (capital); liability -> account: loan payout (income side),
 - account <-> savings account: put aside / taken from savings (net per pair of accounts),
 - account <-> own account in another currency: currency exchange (net),
+- category "Rozliczenia z partnerką" (set by the local rule in kategorie.py): money from the partner and
+  to her, shown apart from income and spending,
+- tag "wspólne z partnerką" on a withdrawal: also summed per category as shared spending,
 - transfers between own PLN accounts: netted per pair, circular moves cancelled; never income or expense,
 - opening balances and reconciliations: skipped.
 Each account is balanced with "Zostaje na kontach" or "Z salda kont", so both sides add up.
@@ -31,7 +34,7 @@ from collections import defaultdict
 from decimal import Decimal as D
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kategorie import Firefly  # noqa: E402
+from kategorie import PARTNER_CATEGORY, SHARED_TAG, Firefly  # noqa: E402
 
 PLN = "PLN"
 DEBT_CATEGORY = "Kredyty i raty"
@@ -39,25 +42,27 @@ LIABILITY_TYPES = ("Loan", "Debt", "Mortgage")
 TOP_INCOME = 6
 
 # Node groups. Sources feed accounts, sinks take from them.
-INCOME, FROM_SAVINGS, FROM_FX, FROM_BALANCE = "przychody", "z_oszczednosci", "z_walut", "z_salda"
+INCOME, FROM_PARTNER, FROM_SAVINGS, FROM_FX, FROM_BALANCE = "przychody", "od_partnerki", "z_oszczednosci", "z_walut", "z_salda"
 ACCOUNT = "konto"
-EXPENSE, DEBT, SAVINGS, FX, BALANCE = "wydatki", "raty", "oszczednosci", "waluty", "saldo"
-SOURCES = (INCOME, FROM_SAVINGS, FROM_FX, FROM_BALANCE)
-SINKS = (EXPENSE, DEBT, SAVINGS, FX, BALANCE)
+EXPENSE, TO_PARTNER, DEBT, SAVINGS, FX, BALANCE = "wydatki", "do_partnerki", "raty", "oszczednosci", "waluty", "saldo"
+SOURCES = (INCOME, FROM_PARTNER, FROM_SAVINGS, FROM_FX, FROM_BALANCE)
+SINKS = (EXPENSE, TO_PARTNER, DEBT, SAVINGS, FX, BALANCE)
 # Sink group -> source group for the same real account, used for netting.
 MIRROR = {SAVINGS: FROM_SAVINGS, FX: FROM_FX}
 GROUP_TITLE = {
-    INCOME: "Przychody", FROM_SAVINGS: "Wyjęte z oszczędności", FROM_FX: "Z kont walutowych",
+    INCOME: "Przychody", FROM_PARTNER: "Od partnerki", TO_PARTNER: "Do partnerki", FROM_SAVINGS: "Wyjęte z oszczędności", FROM_FX: "Z kont walutowych",
     FROM_BALANCE: "Z salda kont", ACCOUNT: "Konta", EXPENSE: "Wydatki", DEBT: "Raty i kredyty",
     SAVINGS: "Odłożone na oszczędności", FX: "Na konta walutowe", BALANCE: "Zostaje na kontach",
 }
 FX_LABEL = "Konta walutowe"
 NO_CATEGORY = "Bez kategorii"
+PARTNER_LABEL = "Rozliczenia z partnerką"  # node label: the report never shows her name
+MONTH_FORMAT = "%Y-%m"
 
 
 def month_range(month):
     """'2026-10' -> ('2026-10-01', '2026-10-31')."""
-    first = datetime.date(int(month[:4]), int(month[5:7]), 1)
+    first = datetime.datetime.strptime(month, MONTH_FORMAT).date()
     last = (first.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
     return first.isoformat(), last.isoformat()
 
@@ -80,8 +85,12 @@ def side(split, which, assets):
     if kind in LIABILITY_TYPES:
         return (INCOME, "Wypłata kredytu: " + name) if which == "source" else (DEBT, name)
     if kind == "Revenue account":
+        if category == PARTNER_CATEGORY:
+            return (FROM_PARTNER, PARTNER_LABEL)
         return (INCOME, category or name)
     if kind == "Expense account":
+        if category == PARTNER_CATEGORY:
+            return (TO_PARTNER, PARTNER_LABEL)
         if category == DEBT_CATEGORY:
             return (DEBT, "Odsetki i opłaty kredytowe")
         return (EXPENSE, category or NO_CATEGORY)
@@ -102,32 +111,49 @@ def pln_amount(split):
 def collect(splits, assets):
     """Sum splits into raw links {(source node, destination node): amount}.
 
-    Returns (links, other): `other` holds spending and income of accounts in other currencies,
-    {(currency, 'wydatki'|'przychody'): amount}, which stay outside the PLN picture.
+    Returns (links, other, skipped): `other` holds spending and income of accounts in other
+    currencies, {(currency, 'wydatki'|'przychody'): amount}, which stay outside the PLN picture;
+    `skipped` counts transfers left out because they have no amount in PLN.
     """
-    links, other = defaultdict(D), defaultdict(D)
+    links, other, skipped = defaultdict(D), defaultdict(D), 0
     for split in splits:
         src, dst = side(split, "source", assets), side(split, "destination", assets)
         if src is None or dst is None:
             continue
+        if (src[0], dst[0]) in ((FROM_SAVINGS, SAVINGS), (FROM_FX, FX)):
+            continue  # savings -> savings, exchange between two foreign accounts: nothing leaves the group
         amount = pln_amount(split)
         if amount is None:
             if split["type"] in ("withdrawal", "deposit"):
                 key = EXPENSE if split["type"] == "withdrawal" else INCOME
                 other[(split["currency_code"], key)] += abs(D(split["amount"]))
+            else:
+                skipped += 1
             continue
-        if src[0] in (FROM_SAVINGS, FROM_FX) and dst[0] in (SAVINGS, FX):
-            continue  # savings -> savings, exchange between two foreign accounts
         if amount:
             links[(src, dst)] += amount
-    return links, other
+    return links, other, skipped
+
+
+def shared_spending(splits):
+    """{category: amount in PLN} of withdrawals tagged as shared with the partner."""
+    out = defaultdict(D)
+    for split in splits:
+        if split["type"] == "withdrawal" and SHARED_TAG in (split.get("tags") or []):
+            amount = pln_amount(split)
+            if amount:
+                out[split.get("category_name") or NO_CATEGORY] += amount
+    return dict(out)
 
 
 def net(links):
-    """Net opposite flows: account A <-> account B, account <-> savings, account <-> foreign accounts."""
+    """Net opposite flows: account A <-> account B, account <-> savings, account <-> foreign accounts.
+
+    A direct move between savings and foreign accounts (no everyday account in between) stays as it is.
+    """
     out = defaultdict(D)
     for (src, dst), amount in links.items():
-        if src[0] in (FROM_SAVINGS, FROM_FX):  # store as a negative flow account -> sink
+        if src[0] in MIRROR.values() and dst[0] == ACCOUNT:  # store as a negative flow account -> sink
             sink = next(s for s, m in MIRROR.items() if m == src[0])
             out[(dst, (sink, src[1]))] -= amount
         elif src[0] == ACCOUNT and dst[0] == ACCOUNT and (dst, src) in out:
@@ -138,7 +164,7 @@ def net(links):
     for (src, dst), amount in out.items():
         if amount > 0:
             result[(src, dst)] = amount
-        elif amount < 0 and dst[0] in MIRROR:
+        elif amount < 0 and dst[0] in MIRROR and src[0] == ACCOUNT:
             result[((MIRROR[dst[0]], dst[1]), src)] = -amount
         elif amount < 0:
             result[(dst, src)] = -amount
@@ -221,9 +247,14 @@ def balance(links):
 
 
 def build(splits, assets):
-    """Splits -> (balanced links, other-currency totals)."""
-    links, other = collect(splits, assets)
-    return balance(fold_income(cancel_cycles(net(links)))), dict(other)
+    """Splits -> (balanced links, info).
+
+    info: 'other' = other-currency totals, 'skipped' = transfers without a PLN amount,
+    'shared' = spending tagged as shared with the partner, by category.
+    """
+    links, other, skipped = collect(splits, assets)
+    info = {"other": dict(other), "skipped": skipped, "shared": shared_spending(splits)}
+    return balance(fold_income(cancel_cycles(net(links)))), info
 
 
 def group_totals(links):
@@ -251,8 +282,27 @@ def md_table(title, rows, total_label="Razem"):
     return lines
 
 
-def report(month, links, other):
+def partner_lines(tot, shared):
+    """Plain-text facts about settlements and shared spending; [] when there is nothing to say."""
+    lines = []
+    if tot[FROM_PARTNER] or tot[TO_PARTNER]:
+        lines.append(f"Od partnerki wpłynęło {money(tot[FROM_PARTNER])}, do partnerki wyszło {money(tot[TO_PARTNER])}, "
+                     f"netto {money(tot[FROM_PARTNER] - tot[TO_PARTNER])}. "
+                     "To rozliczenia, nie przychód ani wydatek.")
+    if shared:
+        lines.append(f"Wydatki z tagiem „{SHARED_TAG}”: {money(sum(shared.values(), D(0)))}. "
+                     "Są też policzone w wydatkach powyżej. Podział tych kosztów liczy aplikacja rozliczeń (Spliit).")
+    return lines
+
+
+def skipped_line(skipped):
+    return (f"Pominięte przelewy bez kwoty w PLN: {skipped} (z konta walutowego lub na nie, bez kwoty przeliczenia na PLN)."
+            if skipped else "")
+
+
+def report(month, links, info):
     """Markdown report."""
+    other, shared = info.get("other", {}), info.get("shared", {})
     totals = group_totals(links)
     tot = {g: sum(totals[g].values(), D(0)) for g in SOURCES + SINKS}
     left, right = sum(tot[g] for g in SOURCES), sum(tot[g] for g in SINKS)
@@ -264,12 +314,18 @@ def report(month, links, other):
     lines += [f"| **Razem** | **{money(left)}** | **Razem** | **{money(right)}** |", ""]
     change = tot[BALANCE] - tot[FROM_BALANCE]
     lines += [f"Zmiana salda kont w PLN w tym miesiącu: {money(change)} "
-              f"(przychody {money(tot[INCOME])} − wydatki {money(tot[EXPENSE])} − raty {money(tot[DEBT])} "
+              f"(przychody {money(tot[INCOME])} + rozliczenia z partnerką netto {money(tot[FROM_PARTNER] - tot[TO_PARTNER])} "
+              f"− wydatki {money(tot[EXPENSE])} − raty {money(tot[DEBT])} "
               f"− oszczędności netto {money(tot[SAVINGS] - tot[FROM_SAVINGS])} "
               f"− waluty netto {money(tot[FX] - tot[FROM_FX])}).", ""]
     for group in (INCOME, EXPENSE, DEBT, SAVINGS, FROM_SAVINGS):
         if totals[group]:
             lines += md_table(GROUP_TITLE[group], totals[group])
+    facts = partner_lines(tot, shared)
+    if facts:
+        lines += ["## Rozliczenia z partnerką i wspólne wydatki", ""] + [x for fact in facts for x in (fact, "")]
+    if shared:
+        lines += md_table("Wspólne wydatki według kategorii", shared)
     accounts = defaultdict(lambda: defaultdict(D))
     for (src, dst), amount in links.items():
         if src[0] == ACCOUNT:
@@ -292,16 +348,18 @@ def report(month, links, other):
             text = f"{amount:,.2f}".replace(",", " ").replace(".", ",")
             lines.append(f"- {GROUP_TITLE[kind].lower()} {text} {currency}")
         lines.append("")
+    if info.get("skipped"):
+        lines += [skipped_line(info["skipped"]), ""]
     return "\n".join(lines)
 
 
 # ---- Sankey chart (inline SVG) ----
 
 ACCOUNT_OUT = "konto_wy"  # chart only: the account the money was paid from
-GROUP_ORDER = {g: i for i, g in enumerate((INCOME, FROM_SAVINGS, FROM_FX, FROM_BALANCE, ACCOUNT, ACCOUNT_OUT,
-                                           EXPENSE, DEBT, SAVINGS, FX, BALANCE))}
+GROUP_ORDER = {g: i for i, g in enumerate((INCOME, FROM_PARTNER, FROM_SAVINGS, FROM_FX, FROM_BALANCE, ACCOUNT, ACCOUNT_OUT,
+                                           EXPENSE, TO_PARTNER, DEBT, SAVINGS, FX, BALANCE))}
 # CSS variable per group: colour follows the kind of money, labels carry the names.
-GROUP_COLOR = {INCOME: "income", FROM_SAVINGS: "savings", FROM_FX: "neutral", FROM_BALANCE: "neutral",
+GROUP_COLOR = {INCOME: "income", FROM_PARTNER: "partner", TO_PARTNER: "partner", FROM_SAVINGS: "savings", FROM_FX: "neutral", FROM_BALANCE: "neutral",
                ACCOUNT: "account", ACCOUNT_OUT: "account",
                EXPENSE: "expense", DEBT: "debt", SAVINGS: "savings", FX: "neutral", BALANCE: "neutral"}
 SINK_LABEL_CHARS = 38
@@ -309,10 +367,10 @@ COLUMNS, NODE_W, COL_GAP, PAD, MIN_SLOT, PLOT_H, LABEL_W, HEAD_H, LABEL_CHARS = 
 
 STYLE = """
 .viz-root{color-scheme:light;--surface:#fcfcfb;--text:#0b0b0b;--text2:#52514e;--grid:#e3e2de;
---account:#2a78d6;--expense:#eb6834;--income:#1baf7a;--savings:#eda100;--debt:#e87ba4;--neutral:#8a8983;
+--account:#2a78d6;--expense:#eb6834;--income:#1baf7a;--savings:#eda100;--debt:#e87ba4;--partner:#8a63d2;--neutral:#8a8983;
 background:var(--surface);color:var(--text);font:14px/1.45 system-ui,sans-serif;margin:0;padding:24px}
 @media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--surface:#1a1a19;--text:#f0efec;--text2:#c3c2b7;--grid:#3a3936;
---account:#3987e5;--expense:#d95926;--income:#199e70;--savings:#c98500;--debt:#d55181;--neutral:#8f8e88}}
+--account:#3987e5;--expense:#d95926;--income:#199e70;--savings:#c98500;--debt:#d55181;--partner:#9b7be0;--neutral:#8f8e88}}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 8px}p{color:var(--text2);margin:0 0 12px;max-width:70ch}
 svg{display:block;max-width:100%;height:auto}svg text{fill:var(--text);font-size:12px}svg text.v{fill:var(--text2)}
 .link{fill-opacity:.28}.link:hover{fill-opacity:.6}
@@ -447,11 +505,15 @@ def html_table(title, rows):
     return out
 
 
-def page(month, links, other):
+def page(month, links, info):
     """Self-contained HTML page: Sankey chart plus the same numbers as tables."""
+    other, shared = info.get("other", {}), info.get("shared", {})
     totals = group_totals(links)
+    tot = {g: sum(totals[g].values(), D(0)) for g in SOURCES + SINKS}
     legend = [("income", "przychody"), ("account", "konta"), ("expense", "wydatki"), ("debt", "raty i kredyty"),
               ("savings", "oszczędności"), ("neutral", "saldo kont i waluty")]
+    if tot[FROM_PARTNER] or tot[TO_PARTNER]:
+        legend.insert(1, ("partner", "rozliczenia z partnerką"))
     body = [f"<h1>Przepływy pieniędzy: {html.escape(month)}</h1>",
             "<p>Od lewej: skąd przyszły pieniądze, przez które konta przeszły i na co poszły. Kwoty w PLN. "
             "Przelewy między własnymi kontami nie są przychodem ani wydatkiem. Najedź na wstęgę, żeby zobaczyć kwotę.</p>",
@@ -461,6 +523,13 @@ def page(month, links, other):
     for group in (INCOME, EXPENSE, DEBT, SAVINGS, FROM_SAVINGS, FX, FROM_FX, BALANCE, FROM_BALANCE):
         if totals[group]:
             body += html_table(GROUP_TITLE[group], totals[group])
+    facts = partner_lines(tot, shared)
+    if facts:
+        body.append("<h2>Rozliczenia z partnerką i wspólne wydatki</h2>" + "".join(f"<p>{html.escape(f)}</p>" for f in facts))
+    if shared:
+        body += html_table("Wspólne wydatki według kategorii", shared)
+    if info.get("skipped"):
+        body.append(f"<p>{html.escape(skipped_line(info['skipped']))}</p>")
     if other:
         body.append("<h2>Konta w innych walutach</h2><p>" + "; ".join(
             html.escape(f"{GROUP_TITLE[kind].lower()} {amount:.2f} {currency}")
@@ -478,21 +547,34 @@ def fetch(ff, start, end):
     return splits, assets
 
 
-def main():
+def write_private(path, text):
+    """Write `text` to a file readable by the owner only, from the first byte (real amounts and names)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        os.fchmod(fh.fileno(), 0o600)  # an existing file keeps its old mode otherwise
+        fh.write(text)
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("month", nargs="?", help="YYYY-MM (default: previous month)")
     ap.add_argument("--html", metavar="FILE", help="also write the Sankey page to FILE (outside the repo)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     month = args.month or previous_month(datetime.date.today())
-    splits, assets = fetch(Firefly(os.environ["FIREFLY_TOKEN"]), *month_range(month))
-    links, other = build(splits, assets)
+    try:
+        start, end = month_range(month)
+    except ValueError:
+        sys.exit(f"Zły miesiąc: „{month}”. Podaj go jako RRRR-MM, na przykład 2026-10.")
+    token = os.environ.get("FIREFLY_TOKEN")
+    if not token:
+        sys.exit("Brak tokenu: ustaw zmienną FIREFLY_TOKEN (osobisty token dostępu z Firefly III).")
+    splits, assets = fetch(Firefly(token), start, end)
+    links, info = build(splits, assets)
     if not links:
         sys.exit(f"Brak transakcji w PLN w miesiącu {month}.")
-    print(report(month, links, other))
+    print(report(month, links, info))
     if args.html:
-        with open(args.html, "w", encoding="utf-8") as fh:
-            fh.write(page(month, links, other))
-        os.chmod(args.html, 0o600)
+        write_private(args.html, page(month, links, info))
 
 
 if __name__ == "__main__":
