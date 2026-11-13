@@ -8,3 +8,6 @@ __pycache__/
 
 # Claude Code: worktrees sesji agenta (CT 103)
 .claude/worktrees/
+
+# Zrzuty panelu (scripts/homepage/zrzuty.py, HOM-239): pokazują saldo i nazwy dokumentów
+zrzuty-homepage/

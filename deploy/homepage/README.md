@@ -145,6 +145,25 @@ WUD 9 nie uruchomi się bez konta administratora:
 
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
+## Zrzuty panelu
+
+Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker`:
+
+```bash
+# działający panel (192.168.51.12:3000)
+python3 scripts/homepage/zrzuty.py
+# wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
+python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-240
+# tylko wybrane strony i szerokości
+python3 scripts/homepage/zrzuty.py --strony start,ai --szerokosci 390
+```
+
+- Pliki trafiają do `zrzuty-homepage/<data-czas>/` (`<strona>-<szerokość>.jpg`), zmienia to `--wyjscie`.
+- W CT 103 nie ma przeglądarki. Skrypt uruchamia w CT 101 tymczasowy kontener Gotenberg (ten sam obraz co w Paperless, nic nie jest pobierane) w sieci `homepage_default`, a obrazy wracają przez `ssh`. Na koniec, także po błędzie, usuwa kontenery i pliki tymczasowe.
+- `--zrodlo galaz` kopiuje `deploy/homepage/config` z bieżącej gałęzi do katalogu tymczasowego w CT 101 i uruchamia obok tymczasowy Homepage (ten sam obraz i ten sam `.env` co panel, bez publikowania portu). Przełączniki kafelka Claude w podglądzie nie działają (claude-gate przyjmuje tylko adres `:3000`), liczniki w menu też nie. To nie błąd.
+- `--linear HOM-xx` wysyła zrzuty jako jeden komentarz do zadania w Linear; opis PR linkuje ten komentarz. Zrzuty celowo nie trafiają do repo: widać na nich saldo, nazwy dokumentów i liczby wiadomości, a komentarz w Linear da się usunąć, historii git nie.
+- Pełna wysokość: Gotenberg nie robi zrzutu całej strony, a Homepage przewija treść w `#inner_wrapper`. Skrypt najpierw mierzy wysokość strony w ramce o danej szerokości, potem robi zrzut o tej wysokości. Jedna strona w dwóch szerokościach to ok. 30 s.
+
 ## Wdrożenie zmian
 
 Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `wud.env`):

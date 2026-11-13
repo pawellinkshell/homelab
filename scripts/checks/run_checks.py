@@ -15,6 +15,7 @@ Rules:
 - claude-gate lane tests: deploy/claude-gate/** or scripts/checks/** changed,
 - hoststats unit tests (deploy/homepage/hoststats/test_*.py): deploy/homepage/hoststats/** or scripts/checks/** changed,
 - agent script tests (scripts/agent/test_*.py): scripts/agent/** or scripts/checks/** changed,
+- Homepage screenshot script tests (scripts/homepage/test_*.py): scripts/homepage/** or scripts/checks/** changed,
 - host-op checker tests: .ai/cezar/host-op/** or scripts/checks/** changed,
 - Jev tests (scripts/jev/test_*.py): scripts/jev/** or scripts/checks/** changed,
 - mail stack tests (deploy/poczta/test_*.py): deploy/poczta/**, scripts/jev/jev.py (copied there),
@@ -56,6 +57,9 @@ HOSTSTATS_TESTS = tuple(sorted(os.path.join(HOSTSTATS_DIR, f) for f in os.listdi
 AGENT_DIR = os.path.join(CHECKS_DIR, "..", "agent")
 AGENT_TESTS = tuple(sorted(os.path.join(AGENT_DIR, f) for f in os.listdir(AGENT_DIR)
                            if f.startswith("test_") and f.endswith(".py")))
+HOMEPAGE_SCRIPTS_DIR = os.path.join(CHECKS_DIR, "..", "homepage")
+HOMEPAGE_SCRIPTS_TESTS = tuple(sorted(os.path.join(HOMEPAGE_SCRIPTS_DIR, f) for f in os.listdir(HOMEPAGE_SCRIPTS_DIR)
+                                      if f.startswith("test_") and f.endswith(".py")))
 JEV_DIR = os.path.join(CHECKS_DIR, "..", "jev")
 JEV_TESTS = tuple(sorted(os.path.join(JEV_DIR, f) for f in os.listdir(JEV_DIR)
                          if f.startswith("test_") and f.endswith(".py")))
@@ -82,7 +86,7 @@ OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
 SECRETS_TESTS = os.path.join(CHECKS_DIR, "test_check_secrets.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
                "check_secrets.py", SECRETS_TESTS,
-               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
+               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + HOMEPAGE_SCRIPTS_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
               + CLAUDE_USAGE_TESTS + SMOKE_TESTS)
 
@@ -133,6 +137,8 @@ def select(changed, removed):
         selected += [(t, "deploy/homepage/hoststats/ or scripts/checks/ changed") for t in HOSTSTATS_TESTS]
     if checks_changed or any(p.startswith("scripts/agent/") for p in changed):
         selected += [(t, "scripts/agent/ or scripts/checks/ changed") for t in AGENT_TESTS]
+    if checks_changed or any(p.startswith("scripts/homepage/") for p in changed):
+        selected += [(t, "scripts/homepage/ or scripts/checks/ changed") for t in HOMEPAGE_SCRIPTS_TESTS]
     if checks_changed or any(p.startswith(".ai/cezar/host-op/") for p in changed):
         selected.append((HOST_OP_TESTS, ".ai/cezar/host-op/ or scripts/checks/ changed"))
     if checks_changed or any(p.startswith("scripts/jev/") for p in changed):
