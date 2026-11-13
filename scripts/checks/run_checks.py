@@ -41,8 +41,9 @@ CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
 CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
-HOOK_TESTS = [os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", t)
-              for t in ("test_cache_guard.py", "test_limit_guard.py")]
+HOOKS_DIR = os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks")
+HOOK_TESTS = tuple(sorted(os.path.join(HOOKS_DIR, f) for f in os.listdir(HOOKS_DIR)
+                          if f.startswith("test_") and f.endswith(".py")))  # HOM-198: every hook test
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 GATES_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_gates.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")
@@ -69,7 +70,7 @@ PAPERLESS_TESTS = tuple(sorted(os.path.join(root, f) for root, _, files in os.wa
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
-              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)
+              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS)
 
 
 def git(*args):

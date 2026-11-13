@@ -64,6 +64,11 @@ steps:
          C1 correctness: no logic errors, broken edge cases or broken links in the changed lines
          C2 security: no injection, unsafe input handling, widened permissions or weakened guards
          C3 tests: changed code is covered, and the tests run (`python3 <test file>`)
+         Files under .claude/ (hooks, skills, settings) are code to review, not N/A. The gate lets
+         you only read them: Read, Grep or Glob with the absolute path in this worktree
+         (`$PWD/.claude/...`), or `git show HEAD:.claude/<file>` and `git diff ... -- .claude/`.
+         Run their tests with `python3 scripts/checks/run_checks.py` (it runs .claude/hooks/test_*.py
+         when .claude/hooks/ changed), not `python3 .claude/...`, which the gate blocks.
          Result is PASS, FAIL or N/A. Evidence is a file:line or a diff excerpt; N/A needs a reason.
          A criterion that needs a host or a live run to verify is N/A with that reason, not FAIL.
          FAIL only for a real problem; style preferences go under "Notes", not FAIL.

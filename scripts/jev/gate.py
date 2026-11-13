@@ -69,6 +69,7 @@ SECRET_PATHS = [
     (r"\.(bash|zsh|python)_history\b", "shell history"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
+CLAUDE_WHY = SECRET_PATHS[2][1]
 
 # First word of a command segment (after sudo/env/time/... wrappers).
 BLOCKED_CMDS = {
@@ -93,12 +94,79 @@ def _dequote(s):
     return s.replace("'", "").replace('"', "").replace("\\", "")
 
 
-def _secret_path(text):
+def _secret_path(text, allow_claude=False):
     for t in (text, _dequote(text)):
         for rx, why in SECRET_RES:
+            if allow_claude and why == CLAUDE_WHY:
+                continue
             if rx.search(t):
                 return why
     return None
+
+
+# --- repo .claude/ files: read only (HOM-198) ----------------------------------
+# The repo's own .claude/ (hooks, skills, settings.json) is code to review, not a secret, but
+# ~/.claude holds the agent's credentials. Reading .claude/ is allowed only (a) with Read, Grep
+# or Glob on an absolute path inside a run worktree whose real path (symlinks resolved) stays in
+# that worktree, or (b) with a read-only git command and a relative pathspec (`HEAD:.claude/x`,
+# `-- .claude/hooks`), which reads the repository, not the home directory. Writing, running
+# (`python3 .claude/...`) and plain `cat .claude/...` (its meaning depends on cwd) stay blocked.
+READ_TOOLS = {"Read", "Grep", "Glob"}
+GIT_READ = {"diff", "show", "log", "blame", "grep", "ls-files", "ls-tree", "cat-file"}
+# Options that make these git commands read outside the repo, write a file or run a program.
+GIT_READ_BAD = re.compile(r"^(--no-index|--untracked|--no-exclude-standard|--output.*|-o|-O.*|"
+                          r"--open-files-in-pager.*|--ext-diff|--textconv|--git-dir.*|--work-tree.*|"
+                          r"--exec.*|--upload-pack.*)$")
+CLAUDE_SPEC = re.compile(r"^(:|[\w./~^@{}-]+:)?(\./)?\.claude(/[\w.*?/\[\]-]*)?$")
+CLAUDE_ANY = re.compile(SECRET_PATHS[2][0])
+
+
+def _repo_claude_git(words):
+    """True for `git <read-only subcommand> ...` whose .claude words are all relative pathspecs."""
+    if len(words) < 2 or words[0] != "git" or words[1] not in GIT_READ:
+        return False
+    for a in words[2:]:
+        if GIT_READ_BAD.match(a):
+            return False
+        if CLAUDE_ANY.search(a) and (not CLAUDE_SPEC.match(a) or ".credentials" in a or
+                                     ".." in a.split(":")[-1].split("/")):
+            return False
+    return True
+
+
+def _mask_repo_claude(cmd):
+    """The command with segments from _repo_claude_git blanked, for the secret-path check only."""
+    segs, _ = split_shell(cmd)
+    for text, _ in segs:
+        if re.search(r"[$`()<>]", text):  # substitutions and redirections: no exception
+            continue
+        words = _words(text)
+        if words and _repo_claude_git(words):
+            cmd = cmd.replace(text, " ", 1)
+    return cmd
+
+
+def _worktree_claude_path(p):
+    """An absolute path (wildcards allowed) under <worktree>/ that really stays in that worktree."""
+    if not p.startswith(WORKTREES) or ".." in p.split("/") or ".credentials" in p:
+        return False
+    run = p[len(WORKTREES):].split("/", 1)[0]
+    if not run or run == "." or re.search(r"[*?\[]", run):
+        return False
+    root = os.path.realpath(WORKTREES + run)
+    fixed = re.split(r"[*?\[{]", p, maxsplit=1)[0]  # Glob: check the part before any wildcard
+    real = os.path.realpath(fixed)
+    return real == root or real.startswith(root + "/")
+
+
+def _claude_read_ok(tool, tool_input, key, value):
+    if tool not in READ_TOOLS or _secret_path(value, allow_claude=True):
+        return False
+    if value.startswith("/"):
+        return _worktree_claude_path(value)
+    base = tool_input.get("path")  # a relative Grep glob or Glob pattern is anchored at `path`
+    return key in ("glob", "pattern") and isinstance(base, str) and base.startswith("/") and \
+        not value.startswith(("~", "$")) and _worktree_claude_path(base.rstrip("/") + "/" + value)
 
 
 # --- shell splitting ----------------------------------------------------------
@@ -252,7 +320,7 @@ def strip_data_heredocs(cmd):
 
 def hard_rule(cmd):
     """Return a reason string when a hard rule blocks the command, else None."""
-    why = _secret_path(strip_data_heredocs(cmd))
+    why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd)))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
@@ -531,7 +599,7 @@ def decide_tool(tool, tool_input, use_jev=True):
         v = tool_input.get(k)
         if isinstance(v, str):
             why = _secret_path(v)
-            if why:
+            if why and not (why == CLAUDE_WHY and _claude_read_ok(tool, tool_input, k, v)):
                 return "deny", "rule", f"{tool} touches {why}", None
     return "allow", "path", "", None
 
