@@ -11,12 +11,14 @@ Layers:
      Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
      sees a scam: From can be forged.
   1b. the rule tree in drzewo-regul.txt next to this file (HOM-168): sender (address or
-     domain) and subject exceptions -> szum or paragon (final, no Jev), or a group (ludzie,
-     rachunki, urzedy, podroze) that Jev still checks like "wazne".
-  2. Jev (decision model, scripts/jev/jev.py) answers five questions per mail, twice, with
+     domain) and subject or body exceptions -> szum, paragon or praca (job offers, HOM-169;
+     final, no Jev), or a group (ludzie, rachunki, urzedy, podroze) that Jev still checks
+     like "wazne".
+  2. Jev (decision model, scripts/jev/jev.py) answers six questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
-or security notice, one-time code: counted in the report, not listed), the tree labels above, bez-oceny (Jev failed;
+or security notice, one-time code: counted in the report, not listed), okazja (money without
+effort in noise or a routine notice, HOM-169), the tree labels above, bez-oceny (Jev failed;
 retried on later passes).
 
 What leaves the host: sender, subject and the first $ODSIEW_TRESC_MAX characters of the
@@ -27,9 +29,11 @@ Trial mode ("tryb próbny"): thresholds are provisional until the owner grades a
 (`probka` writes the sheet, `ocena` reads it back).
 
 Commands:
-    odsiew.py loop            scan every $ODSIEW_CO_ILE s, report once a day (default)
+    odsiew.py loop            scan every $ODSIEW_CO_ILE s, report once a day and send the weekly
+                              summary on $ODSIEW_PROBKA_DZIEN (default)
     odsiew.py raz             one scan pass
     odsiew.py raport [--wyslij]   print the report for the last 24 h; --wyslij pushes it
+    odsiew.py zestawienie [--wyslij]   print the weekly summary for the last 7 days (HOM-170)
     odsiew.py ponow [H]       label mail from the last H hours (default 24) again
     odsiew.py probka [N]      write $POCZTA_STAN/probka.csv with N random labelled mails
     odsiew.py ocena [PLIK] [--teraz]   accuracy from the sheet (column "poprawna" filled by the
@@ -112,12 +116,19 @@ AUTOMAT_PROG = 0.85
 # On 32 real mails: ads 0.95-0.99, refunds, cancelled subscriptions, terms changes, statements
 # and alerts 0.02-0.20, in between: a bank newsletter 0.78, a cloud welcome mail 0.63.
 REKLAMA_PROG = 0.85
+# Money without effort (HOM-169): cashback, refund, expiring points, a lower bill. Measured on 90
+# archive mails (30 matching money words, 30 random, 30 strong matches): expiring loyalty points
+# 0.96 and a refund 0.90; a new payment feature 0.72, a data recovery notice 0.65, a consent
+# reward 0.59, an interest change on credit cards 0.53; referral, loan, credit card and discount
+# offers all 0.13 or less. Only mail that would otherwise be szum or informacja becomes okazja.
+OKAZJA_PROG = 0.85
 
 ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "ludzie", "rachunki", "urzedy", "podroze",
-            "niepewne", "alert", "informacja", "paragon", "szum", "bez-oceny")
+            "okazja", "niepewne", "alert", "informacja", "praca", "paragon", "szum", "bez-oceny")
 NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podejrzane",
          "ludzie": "Od ludzi", "rachunki": "Rachunki i płatności", "urzedy": "Urzędy i zdrowie",
-         "podroze": "Podróże", "niepewne": "Niepewne", "alert": "Alerty kont",
+         "podroze": "Podróże", "okazja": "Okazje", "praca": "oferty pracy",
+         "niepewne": "Niepewne", "alert": "Alerty kont",
          "informacja": "informacje", "paragon": "paragony i zamówienia", "szum": "szum",
          "bez-oceny": "bez oceny", "porzucone": "Bez oceny po 5 próbach",
          "wlasna": "własne (wysłane)"}
@@ -166,6 +177,14 @@ REKLAMA_Q = ("Is this email advertising or promotion: its main purpose is to mak
              "something)? Answer no for messages about the recipient's own existing order, "
              "payment, refund, subscription change, contract, terms of service change, account "
              "security, and for messages written by a person.")
+OKAZJA_Q = ("Does this email tell the recipient about money or a saving they get without buying "
+            "anything and without real effort: cashback, a refund or a bonus credited or waiting "
+            "to be collected, reward points or vouchers about to expire, higher interest on money "
+            "they already keep, a lower price or fee on a service they already have, money paid "
+            "for something already done? Answer no for discounts, sales, coupons, free trials, "
+            "loans and credit offers, referral programmes (invite friends or companies), and any "
+            "offer that needs a purchase, a new product or account, a top-up, an upgrade or a "
+            "subscription.")
 
 
 def pytania(kolejnosc):
@@ -176,6 +195,7 @@ def pytania(kolejnosc):
         "oszustwo": {"type": "noul", "instructions": OSZUSTWO_Q},
         "automat": {"type": "noul", "instructions": AUTOMAT_Q},
         "reklama": {"type": "noul", "instructions": REKLAMA_Q},
+        "okazja": {"type": "noul", "instructions": OKAZJA_Q},
     }
 
 
@@ -206,8 +226,10 @@ def baza():
         etykieta TEXT, zrodlo TEXT, kat_a TEXT, kat_b TEXT, akcja REAL, oszustwo REAL,
         proby INTEGER DEFAULT 0, oceniono REAL)""")
     kolumny = {r[1] for r in db.execute("PRAGMA table_info(maile)")}
-    # databases from before HOM-144 / HOM-145 / HOM-152
-    for kol, typ in (("automat", "REAL"), ("reklama", "REAL"), ("msgid", "TEXT")):
+    # databases from before HOM-144 / HOM-145 / HOM-152 / HOM-169 / HOM-170
+    for kol, typ in (("automat", "REAL"), ("reklama", "REAL"), ("msgid", "TEXT"),
+                     ("okazja", "REAL"), ("placa", "TEXT"), ("kwota", "REAL"),
+                     ("masowa", "INTEGER")):
         if kol not in kolumny:
             db.execute(f"ALTER TABLE maile ADD COLUMN {kol} {typ}")
     db.execute("CREATE INDEX IF NOT EXISTS maile_ts ON maile (ts)")
@@ -344,19 +366,20 @@ def regula(adres, reguly):
 
 # --- layer 1b: fixed rule tree (HOM-168) ------------------------------------------
 # A readable file in the repo (deploy/poczta/drzewo-regul.txt; syntax in its header and in
-# docs/poczta.md). "szum" and "paragon" are final and cost no Jev call. The groups are a floor
-# like the owner's "wazne": Jev still checks scams, required action and advertising.
+# docs/poczta.md). "szum", "paragon" and "praca" are final and cost no Jev call. The groups are a
+# floor like the owner's "wazne": Jev still checks scams, required action and advertising.
 DRZEWO_PLIK = os.environ.get("ODSIEW_DRZEWO", os.path.join(HERE, "drzewo-regul.txt"))
-BEZ_JEV = ("szum", "paragon")
+BEZ_JEV = ("szum", "paragon", "praca")
 GRUPY = ("ludzie", "rachunki", "urzedy", "podroze")
 CELE = BEZ_JEV + GRUPY + ("wazne", "jev")
 WARUNKI = ("nie-masowa",)
-_WYJATEK = re.compile(r"temat\s+(.+?)\s+->\s+(\S+)")
+_WYJATEK = re.compile(r"(temat|tresc)\s+(.+?)\s+->\s+(\S+)")
+TRESC_DRZEWO = 1000   # characters of the body a "tresc" exception searches (the start of it)
 
 
 def wczytaj_drzewo(tekst):
-    """Parse the rule tree. Returns {"nadawcy": [entry], "sekcje": {label: [(regex, target)]}}
-    with entry = {"wpis", "etykieta", "warunek", "wyjatki", "nr"}. Raises ValueError naming the
+    """Parse the rule tree. Returns {"nadawcy": [entry], "sekcje": {label: [exception]}}
+    with exception = (field, regex, target), field "temat" or "tresc", and entry = {"wpis", "etykieta", "warunek", "wyjatki", "nr"}. Raises ValueError naming the
     line on any syntax error: a broken file must be caught by tests, not guessed at."""
     nadawcy, sekcje, sekcja, ostatni = [], {}, None, None
     for nr, linia in enumerate(tekst.splitlines(), 1):
@@ -365,15 +388,16 @@ def wczytaj_drzewo(tekst):
         if linia[0].isspace():
             m = _WYJATEK.fullmatch(linia.strip())
             if not m or sekcja is None:
-                raise ValueError(f"linia {nr}: oczekiwano „temat <regex> -> <cel>” pod sekcją")
-            cel = m.group(2)
+                raise ValueError(f"linia {nr}: oczekiwano „temat|tresc <regex> -> <cel>” pod "
+                                 "sekcją")
+            cel = m.group(3)
             if cel not in CELE:
                 raise ValueError(f"linia {nr}: nieznany cel „{cel}”")
             try:
-                wzor = re.compile(m.group(1), re.I)
+                wzor = re.compile(m.group(2), re.I)
             except re.error as e:
                 raise ValueError(f"linia {nr}: zły regex: {e}") from None
-            (ostatni["wyjatki"] if ostatni else sekcje[sekcja]).append((wzor, cel))
+            (ostatni["wyjatki"] if ostatni else sekcje[sekcja]).append((m.group(1), wzor, cel))
         elif linia.startswith("["):
             sekcja = linia.strip().strip("[]")
             if not linia.strip().endswith("]") or sekcja not in CELE:
@@ -406,8 +430,10 @@ def drzewo_z_pliku(path=None):
 
 def wg_drzewa(mail, drzewo):
     """Label from the rule tree, or None (Jev decides as usual). The most specific sender wins:
-    a full address, then the longest domain; on a tie the first in the file. Then subject
-    exceptions: the sender's own first, then the section's."""
+    a full address, then the longest domain; on a tie the first in the file. Then subject and
+    body exceptions: the sender's own first, then the section's. A sender's exception never
+    sends to szum what a section exception sends to Jev (the safety exceptions for bills and
+    security; review of HOM-168)."""
     adres, domena = mail["adres"], mail["adres"].rpartition("@")[2]
     najlepszy, waga = None, None
     for n in drzewo.get("nadawcy", ()):
@@ -427,14 +453,102 @@ def wg_drzewa(mail, drzewo):
     if najlepszy is None:
         return None
     et = najlepszy["etykieta"]
-    for wzor, cel in najlepszy["wyjatki"] + drzewo["sekcje"].get(et, []):
-        if wzor.search(mail.get("temat") or ""):
+    tekst = {"temat": mail.get("temat") or "", "tresc": (mail.get("tresc") or "")[:TRESC_DRZEWO]}
+    sekcja = drzewo["sekcje"].get(et, [])
+    for pole, wzor, cel in najlepszy["wyjatki"] + sekcja:
+        if wzor.search(tekst[pole]):
+            if cel in BEZ_JEV and any(c == "jev" and w.search(tekst[p]) for p, w, c in sekcja):
+                cel = "jev"
             et = cel
             break
     return None if et == "jev" else et
 
 
+# Pay in job offers (HOM-169): amounts with a currency, kept with the mail; the weekly list of
+# offers is sorted by a rough yearly amount so that the better paid come first. In the archive
+# about 1 in 13 job alerts names pay (mostly US offers), recruiter InMails most of the time.
+# a number starts after a non-digit; spaces and dots group thousands only (no "2026 120 000")
+_LICZBA = r"(?<![\d.,])(?:\d{1,3}(?:[  .,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+_KWOTA = _LICZBA + r"(?:\s?k\b)?"
+_WALUTA = r"(?:PLN|zł|EUR|€|USD|\$)"
+_ZAKRES = _KWOTA + r"(?:\s?[-–]\s?" + _WALUTA + r"?\s?" + _KWOTA + r")?"
+_PLACA = re.compile(r"(?:" + _WALUTA + r"\s?" + _ZAKRES + r"|" + _ZAKRES + r"\s?" + _WALUTA
+                    + r")(?:\s?(?:/|na|per|za)\s?(?:h|hr|hour|godz\w*|d|day|dzie[ńn]|md|mies\w*"
+                    r"|m-c|month|mo|year|yr|rok|annum)\b)?", re.I)
+KURS = {"PLN": 1.0, "ZŁ": 1.0, "EUR": 4.3, "€": 4.3, "USD": 3.7, "$": 3.7}   # rough, order only
+
+
+def placa(tekst, n=3):
+    """Up to n distinct pay amounts found in the text, joined with " · ", or None."""
+    out = []
+    for m in _PLACA.finditer(tekst or ""):
+        x = re.sub(r"\s+", " ", m.group(0)).strip(" .,")
+        if re.search(r"\d\d", x) and x not in out:
+            out.append(x)
+        if len(out) >= n:
+            break
+    return " · ".join(out) or None
+
+
+def _liczba(tekst):
+    """'25 000' -> 25000, '1.200' -> 1200, '1,5' -> 1.5."""
+    t = re.sub(r"[\s ]", "", tekst)
+    t = re.sub(r"[.,](?=\d{3}(\D|$))", "", t)
+    return float(t.replace(",", "."))
+
+
+def _mnoznik(okres):
+    """Pay periods per year for an explicit period in the text, None without one."""
+    for wzor, ile in ((r"/\s?(yr|year|rok)\b|per (year|annum)|yearly|annual|rocz", 1),
+                      (r"mies|m-c|month|/\s?mo\b", 12),
+                      (r"/\s?(d|md)\b|day|dzie[ńn]", 220),
+                      (r"/\s?(h|hr)\b|hour|godz", 2000)):
+        if re.search(wzor, okres):
+            return ile
+    return None
+
+
+def placa_roczna(tekst):
+    """Rough yearly amount in PLN of the highest pay in `tekst` (from placa()), 0 if none. It
+    only orders the offers. An explicit period wins; without one, under 500 is per hour, under
+    3000 per day (B2B), under 100 000 per month, more is per year."""
+    best = 0
+    for kawalek in (tekst or "").split(" · "):
+        waluta = re.search(_WALUTA, kawalek, re.I)
+        kurs = KURS.get(waluta.group(0).upper() if waluta else "PLN", 1.0)
+        mnoznik = _mnoznik(kawalek.lower())
+        for m in re.finditer(r"(" + _LICZBA + r")(\s?k\b)?", kawalek, re.I):
+            try:
+                v = _liczba(m.group(1)) * (1000 if m.group(2) else 1)
+            except ValueError:
+                continue
+            ile = mnoznik or (2000 if v < 500 else 220 if v < 3000 else 12 if v < 100000 else 1)
+            best = max(best, v * ile * kurs)
+    return round(best)
+
+
 # --- layer 2: Jev -----------------------------------------------------------------
+
+# Receipt amounts (HOM-170): PLN with grosze, "12,50 zł", "PLN 1 234.00". A total word just before
+# an amount picks it; else the largest amount. Measured on 120 days of receipts: 138 of 208 have
+# an amount (Bolt and Glovo always; Allegro notices mostly have none).
+_ZL = r"(?<![\d.,])(\d{1,3}(?:[\u00a0 .]\d{3})+[,.]\d{2}|\d+[,.]\d{2})(?![\d])"
+_KWOTA_ZL = re.compile(_ZL + r"\s?(?:zł|PLN)\b|(?:PLN|zł)\s?" + _ZL, re.I)
+_RAZEM = re.compile(r"(?:razem|suma|total|do zap[łl]aty|zap[łl]acono|kwota|łącznie|charged|amount)"
+                    r"\W{0,12}(?:\w+\W{1,6}){0,4}$", re.I)
+
+
+def kwota(tekst):
+    """Amount in PLN of a receipt, or None."""
+    znalezione = []
+    for m in _KWOTA_ZL.finditer(tekst or ""):
+        v = int(re.sub(r"\D", "", m.group(1) or m.group(2))) / 100   # always two decimals
+        znalezione.append((bool(_RAZEM.search(tekst[max(0, m.start() - 60):m.start()])), v))
+    if not znalezione:
+        return None
+    razem = [v for r, v in znalezione if r]
+    return razem[0] if razem else max(v for _, v in znalezione)
+
 
 def zapytaj(mail, decide=None):
     """Two Jev passes with the category options reversed. Returns (fwd, rev) answers."""
@@ -452,6 +566,7 @@ def decyzja(fwd, rev, reg=None):
     osz = (float(fwd["oszustwo"]["noul"]) + float(rev["oszustwo"]["noul"])) / 2
     automat = (float(fwd["automat"]["noul"]) + float(rev["automat"]["noul"])) / 2
     reklama = (float(fwd["reklama"]["noul"]) + float(rev["reklama"]["noul"])) / 2
+    okazja = (float(fwd["okazja"]["noul"]) + float(rev["okazja"]["noul"])) / 2
     podloga = reg if reg == "wazne" or reg in GRUPY else None
     kat = podloga or (ka if ka == kb and ka in KATEGORIE else None)
     if osz >= OSZUSTWO_PROG:
@@ -468,9 +583,11 @@ def decyzja(fwd, rev, reg=None):
         et = "do-zrobienia"
     else:
         et = kat
+    if et in ("szum", "informacja") and okazja >= OKAZJA_PROG:
+        et = "okazja"  # money without effort: listed although it is an ad or a routine notice
     return {"etykieta": et, "kat_a": ka, "kat_b": kb, "akcja": round(akcja, 3),
             "oszustwo": round(osz, 3), "automat": round(automat, 3),
-            "reklama": round(reklama, 3)}
+            "reklama": round(reklama, 3), "okazja": round(okazja, 3)}
 
 
 def dzien(now):
@@ -506,8 +623,9 @@ def przebieg(db, now=None, decide=None, puls=None):
                                                  key=lambda x: x[4]):
         row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
                "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
-               "oszustwo": None, "automat": None, "reklama": None, "oceniono": now, "proby": 0,
-               "msgid": None}
+               "oszustwo": None, "automat": None, "reklama": None, "okazja": None,
+               "oceniono": now, "proby": 0, "msgid": None, "placa": None, "kwota": None,
+               "masowa": None}
         if puls:
             puls()
         try:
@@ -521,7 +639,8 @@ def przebieg(db, now=None, decide=None, puls=None):
         out["nowe"] += 1
         reg, wlasna, zrodlo = None, False, "jev"
         if mail is not None:
-            row.update(od=mail["od"], temat=mail["temat"], msgid=mail["msgid"] or None)
+            row.update(od=mail["od"], temat=mail["temat"], msgid=mail["msgid"] or None,
+                       masowa=int(bool(mail["masowa"])))
             # Own sent mail (Gmail keeps it in "All Mail") is not reported, but From can be
             # forged ("sent from your own account" extortion), so Jev still checks for scams.
             wlasna = mail["adres"] in wlasne
@@ -535,6 +654,10 @@ def przebieg(db, now=None, decide=None, puls=None):
             row.update(etykieta="bez-oceny", zrodlo="blad", proby=1)
         elif reg in BEZ_JEV and not wlasna:
             row.update(etykieta=reg, zrodlo=zrodlo)
+            if reg == "praca":
+                row["placa"] = placa(mail["temat"] + "\n" + mail["tresc"])
+            elif reg == "paragon":
+                row["kwota"] = kwota(mail["temat"] + "\n" + mail["tresc"])
         elif uzyte >= LIMIT_DZIENNY:
             out["blad"] = "limit-dzienny"
             row.update(etykieta="bez-oceny", zrodlo="jev")
@@ -562,16 +685,19 @@ def przebieg(db, now=None, decide=None, puls=None):
                 wina_maila = not re.match(r"HTTP (401|403)\b|network:", str(e))
                 row.update(etykieta="bez-oceny", zrodlo="jev", proby=1 if wina_maila else 0)
         db.execute("""INSERT INTO maile (klucz, konto, folder, ts, od, temat, etykieta, zrodlo,
-                      kat_a, kat_b, akcja, oszustwo, automat, reklama, proby, oceniono, msgid)
+                      kat_a, kat_b, akcja, oszustwo, automat, reklama, okazja, proby,
+                      oceniono, msgid, placa, kwota, masowa)
                       VALUES (:klucz, :konto, :folder, :ts, :od, :temat, :etykieta, :zrodlo,
-                              :kat_a, :kat_b, :akcja, :oszustwo, :automat, :reklama, :proby,
-                              :oceniono, :msgid)
+                              :kat_a, :kat_b, :akcja, :oszustwo, :automat, :reklama, :okazja,
+                              :proby, :oceniono, :msgid, :placa, :kwota, :masowa)
                       ON CONFLICT(klucz) DO UPDATE SET etykieta = excluded.etykieta,
                       zrodlo = excluded.zrodlo, kat_a = excluded.kat_a, kat_b = excluded.kat_b,
                       akcja = excluded.akcja, oszustwo = excluded.oszustwo,
                       automat = excluded.automat, reklama = excluded.reklama,
+                      okazja = excluded.okazja, placa = excluded.placa, kwota = excluded.kwota,
                       proby = maile.proby + excluded.proby, oceniono = excluded.oceniono,
-                      msgid = COALESCE(excluded.msgid, maile.msgid)""", row)
+                      msgid = COALESCE(excluded.msgid, maile.msgid),
+                      masowa = COALESCE(excluded.masowa, maile.masowa)""", row)
         db.commit()
     out["jev_dzis"] = uzyte
     return out
@@ -623,10 +749,11 @@ def terminy(now):
 
 IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
          "urzedy": "🏛️", "podroze": "✈️", "niepewne": "❔", "alert": "🔔", "porzucone": "🚫",
-         "informacja": "ℹ️", "paragon": "🧾", "szum": "🗑️", "bez-oceny": "⏳", "wlasna": "📤"}
+         "informacja": "ℹ️", "paragon": "🧾", "szum": "🗑️", "bez-oceny": "⏳", "wlasna": "📤",
+         "okazja": "💰", "praca": "💼"}
 # Listed one by one, in this order; the groups from the rule tree (HOM-168) follow the three
-# labels that need attention.
-LISTOWANE = ("do-zrobienia", "wazne", "podejrzane") + GRUPY
+# labels that need attention, then money without effort (HOM-169).
+LISTOWANE = ("do-zrobienia", "wazne", "podejrzane") + GRUPY + ("okazja",)
 ODMIANA = {"wazne": ("ważna", "ważne", "ważnych"),
            "podejrzane": ("podejrzana", "podejrzane", "podejrzanych")}
 
@@ -658,9 +785,11 @@ def raport(db, now=None, od_ts=None, probka=None):
 
     Only what needs attention is listed: do-zrobienia, wazne, podejrzane and the rule-tree groups
     (ludzie, rachunki, urzedy, podroze), with repeats of the same sender and subject folded into
-    one line, then mail Jev gave up on after MAX_PROB attempts. niepewne and alert are a header
-    and one line of senders (niepewne with the daily average of the week before); the rest are
-    counts. `probka` ({"plik", "n"}) adds a line about the weekly sample. Plain text (iOS shows
+    one line, then mail Jev gave up on after MAX_PROB attempts. Job offers wait for the weekly
+    summary (zestawienie()).
+    niepewne and alert are a header and one line of senders (niepewne with the daily average of
+    the week before); the rest are counts. `probka` ({"plik", "n"}) adds a line about the
+    weekly sample. Plain text (iOS shows
     no markdown): sections start with an icon and are separated by an empty line. The full
     report (every label) is the page from raport_pelny()."""
     now = time.time() if now is None else now
@@ -703,8 +832,8 @@ def raport(db, now=None, od_ts=None, probka=None):
             dopisek = f"; zwykle {sr}/dzień"
         sekcja(e, dopisek)
         lines.append(opis)
-    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "paragon", "szum",
-                                                                 "bez-oceny") if liczby[e])
+    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "praca", "paragon",
+                                                                 "szum", "bez-oceny") if liczby[e])
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if probka:
         stopka.append(f"📝 Próbka do oceny: {probka['plik']} ({probka['n']})")
@@ -714,17 +843,23 @@ def raport(db, now=None, od_ts=None, probka=None):
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
     if po_terminie:
         title += f" · dokumenty po terminie: {po_terminie}"
+    return {"title": title, "message": _przytnij(lines, naglowki, stopka), "liczby": liczby}
 
+
+def _przytnij(lines, naglowki, stopka):
+    """Join the sections and the footer; above MAX_RAPORT cut whole lines from the end of the
+    sections, never the middle of one, and never the footer."""
     def zloz(tresc):
         return "\n".join(tresc + ([""] if tresc and stopka else []) + stopka)
 
+    lines = list(lines)
     msg = zloz(lines)
-    while len(msg) > MAX_RAPORT and lines:  # cut whole lines, never the middle of one
+    while len(msg) > MAX_RAPORT and lines:
         lines.pop()
         while lines and (lines[-1] == "" or lines[-1] in naglowki):
             lines.pop()  # no empty line or section header left hanging at the end
         msg = zloz(lines + ["… (skrócono)"])
-    return {"title": title, "message": msg, "liczby": liczby}
+    return msg
 
 
 def wyslij(rap, post=None):
@@ -749,8 +884,8 @@ def wyslij(rap, post=None):
 
 
 # Full page, every label (HOM-152). Order: what needs attention first, own sent mail last.
-KOLEJNOSC_PELNA = LISTOWANE + ("porzucone", "niepewne", "alert", "informacja", "paragon", "szum",
-                               "bez-oceny", "wlasna")
+KOLEJNOSC_PELNA = LISTOWANE + ("porzucone", "niepewne", "alert", "praca", "informacja", "paragon",
+                               "szum", "bez-oceny", "wlasna")
 
 
 def _pozycja(r):
@@ -761,7 +896,8 @@ def _pozycja(r):
             "data": datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
             "skrzynka": SKRZYNKI.get(konto, konto),
             "mbox": f"{SKRZYNKI[konto]}/{r['folder']}" if konto in SKRZYNKI else None,
-            "msgid": r["msgid"], "od": r["od"] or "?", "temat": r["temat"] or "(bez tematu)"}
+            "msgid": r["msgid"], "od": r["od"] or "?", "temat": r["temat"] or "(bez tematu)",
+            "placa": r["placa"]}
 
 
 def oceny_historia():
@@ -780,6 +916,8 @@ def raport_pelny(db, rap, now, od_ts, probka=None):
     for r in rows:
         if r["klucz"] not in klucze:
             grupy.setdefault(r["etykieta"], []).append(r)
+    if "praca" in grupy:   # the best paid offers first (HOM-169)
+        grupy["praca"].sort(key=lambda r: -placa_roczna(r["placa"]))
     kolejnosc = list(KOLEJNOSC_PELNA) + sorted(set(grupy) - set(KOLEJNOSC_PELNA))
     sekcje = [{"etykieta": e, "nazwa": NAZWY.get(e, e)[:1].upper() + NAZWY.get(e, e)[1:],
                "ikona": IKONY.get(e, "•"), "liczba": len(grupy[e]),
@@ -842,6 +980,164 @@ def raport_dzienny(db, now, post=None):
     return {"dzien": dzien(now), "ts": now, "wyslany": blad is None, "blad": blad}
 
 
+# --- weekly summary (HOM-170) -----------------------------------------------------
+# Once a week, on PROBKA_DZIEN after the daily report: what the daily report leaves out, in
+# short. Windows use the arrival time (ts), not the labelling time: `ponow` must not move mail
+# into another week.
+
+TYDZIEN = 7 * 86400
+CZYTANE_DNI = 90      # days of newsletter history behind the read share
+CZYTANE_PROG = 0.2    # read share from which a newsletter is listed (measured 2026-11-13: no bulk
+                      # domain is read by half; five of 269 are read by 20-46%)
+CZYTANE_MIN = 3       # mails in CZYTANE_DNI before a read share counts
+NEWSLETTERY = ("szum", "informacja", "okazja")   # labels of mail that may be a newsletter;
+                                                  # it also has to be bulk mail (list headers)
+
+
+def _domena(od):
+    return email.utils.parseaddr(od or "")[1].lower().rpartition("@")[2] or None
+
+
+def _zl(v):
+    return f"{v:,.2f}".replace(",", "\u00a0").replace(".", ",") + " zł"
+
+
+def przeczytane(od_ts):
+    """{klucz: read} of the Maildir files newer than od_ts: the "S" flag after ":2,"."""
+    return {k: "S" in os.path.basename(path).partition(":2,")[2]
+            for k, _, _, path, _ in nowe_pliki(od_ts, set())}
+
+
+def oferty_pracy(db, od_ts, now):
+    """Job offers that came in (od_ts, now], the best paid first (HOM-169)."""
+    rows = db.execute("SELECT * FROM maile WHERE etykieta = 'praca' AND ts > ? AND ts <= ? "
+                      "ORDER BY ts DESC", (od_ts, now)).fetchall()
+    return sorted(rows, key=lambda r: -placa_roczna(r["placa"]))
+
+
+def nowi_nadawcy(db, od_ts, now):
+    """Sender domains whose first mail in the database came in (od_ts, now] and that no rule
+    knows (Jev labelled all of it): [(domain, rows)], the most mail first. The database only
+    goes back to the first pass, so in its first week every sender is new."""
+    pierwszy, tydzien = {}, {}
+    for r in db.execute("SELECT * FROM maile WHERE ts <= ? AND etykieta != 'wlasna' ORDER BY ts",
+                        (now,)):
+        d = _domena(r["od"])
+        if d:
+            pierwszy.setdefault(d, r["ts"])
+            if r["ts"] > od_ts:
+                tydzien.setdefault(d, []).append(r)
+    nowe = [(d, v) for d, v in tydzien.items()
+            if pierwszy[d] > od_ts and all(r["zrodlo"] in ("jev", "blad") for r in v)]
+    return sorted(nowe, key=lambda x: (-len(x[1]), x[0]))
+
+
+def czytane_newslettery(db, od_ts, now, czytane=None):
+    """Newsletter domains the owner reads (CZYTANE_PROG of the last CZYTANE_DNI days) that sent
+    mail in (od_ts, now]: [(domain, this week, read share)], the most read first. A newsletter is
+    bulk mail (`masowa`, stored since HOM-170) with a NEWSLETTERY label. `czytane` is
+    przeczytane() (tests pass a dict)."""
+    od90 = now - CZYTANE_DNI * 86400
+    czytane = przeczytane(od90) if czytane is None else czytane
+    znak = ",".join("?" * len(NEWSLETTERY))
+    licz = {}
+    for r in db.execute(f"SELECT klucz, od, ts FROM maile WHERE etykieta IN ({znak}) AND masowa = 1 AND ts > ? "
+                        "AND ts <= ?", NEWSLETTERY + (od90, now)):
+        d = _domena(r["od"])
+        if not d or r["klucz"] not in czytane:
+            continue   # the file is gone (moved or deleted): no flag to read
+        n = licz.setdefault(d, [0, 0, 0])
+        n[0] += 1
+        n[1] += czytane[r["klucz"]]
+        n[2] += r["ts"] > od_ts
+    out = [(d, t, c / n) for d, (n, c, t) in licz.items()
+           if t and n >= CZYTANE_MIN and c / n >= CZYTANE_PROG]
+    return sorted(out, key=lambda x: (-x[2], x[0]))
+
+
+def zestawienie(db, now=None, czytane=None):
+    """Weekly summary of the last 7 days: job offers (the best paid first), money without
+    effort, newsletters the owner reads, receipts with their amounts and senders no rule knows.
+    Returns {"title", "message"}; plain text like raport()."""
+    now = time.time() if now is None else now
+    od_ts = now - TYDZIEN
+    rows = db.execute("SELECT * FROM maile WHERE ts > ? AND ts <= ? ORDER BY ts DESC",
+                      (od_ts, now)).fetchall()
+    lines, naglowki = [], set()
+
+    def sekcja(naglowek, pozycje, reszta=0, ile=MAX_POZYCJI):
+        if lines:
+            lines.append("")
+        lines.append(naglowek)
+        naglowki.add(naglowek)
+        lines.extend(pozycje[:ile])
+        reszta += max(0, len(pozycje) - ile)
+        if reszta:
+            lines.append(f"… i {reszta} więcej")
+
+    oferty = oferty_pracy(db, od_ts, now)
+    if oferty:
+        z_placa = [r for r in oferty if r["placa"]]
+        sekcja(f"{IKONY['praca']} Oferty pracy ({len(oferty)}, ze stawką {len(z_placa)})",
+               [f"• {r['placa']} — {(r['temat'] or '(bez tematu)')[:70]}" for r in z_placa])
+    okazje = [r for r in rows if r["etykieta"] == "okazja"]
+    if okazje:
+        poz = _policz((_kto(r["od"]), (r["temat"] or "(bez tematu)")[:80]) for r in okazje)
+        sekcja(f"{IKONY['okazja']} Okazje ({len(okazje)})",
+               [f"• {kto} — {_xn(temat, n)}" for (kto, temat), n in poz.items()])
+    czyt = czytane_newslettery(db, od_ts, now, czytane)
+    if czyt:
+        sekcja(f"📰 Czytane newslettery ({len(czyt)})",
+               [f"• {d} ×{t}, czytasz {round(100 * u)}%" if t > 1 else
+                f"• {d}, czytasz {round(100 * u)}%" for d, t, u in czyt])
+    paragony = [r for r in rows if r["etykieta"] == "paragon"]
+    if paragony:
+        kto = {}
+        for r in paragony:
+            k = kto.setdefault(_kto(r["od"]), [0, 0.0, 0])
+            k[0] += 1
+            if r["kwota"] is not None:
+                k[1] += r["kwota"]
+                k[2] += 1
+        suma = sum(k[1] for k in kto.values())
+        z_kwota = sum(k[2] for k in kto.values())
+        sekcja(f"{IKONY['paragon']} Paragony ({len(paragony)}, z kwotą {z_kwota}: {_zl(suma)})",
+               [_xn(f"• {k}", n) + (f" — {_zl(v)}" if z else "")
+                for k, (n, v, z) in sorted(kto.items(), key=lambda x: (-x[1][1], -x[1][0]))])
+    nowi = nowi_nadawcy(db, od_ts, now)
+    if nowi:
+        etyk = lambda v: ", ".join(_xn(NAZWY.get(e, e).lower(), n)  # noqa: E731
+                                   for e, n in _policz(r["etykieta"] for r in v).items())
+        sekcja(f"🆕 Nowi nadawcy bez reguły ({len(nowi)})",
+               [f"• {d} ×{len(v)} ({etyk(v)})" if len(v) > 1 else f"• {d} ({etyk(v)})"
+                for d, v in nowi])
+    if not lines:
+        lines.append("Nic do zestawienia.")
+    liczby = _policz(r["etykieta"] for r in rows)
+    stopka = [f"Tydzień: {len(rows)} wiadomości" + "".join(
+        f" · {NAZWY.get(e, e).lower()}: {n}" for e, n in sorted(liczby.items(), key=lambda x: -x[1])[:4])]
+    t0, t1 = (datetime.datetime.fromtimestamp(t) for t in (od_ts, now))
+    return {"title": f"Poczta: zestawienie tygodnia {t0:%d.%m}–{t1:%d.%m} (tryb próbny)",
+            "message": _przytnij(lines, naglowki, stopka)}
+
+
+def czas_na_zestawienie(db, now):
+    """True once per ISO week: on PROBKA_DZIEN, after GODZINA_RAPORTU local time."""
+    t = datetime.datetime.fromtimestamp(now)
+    return (t.weekday() == PROBKA_DZIEN and t.strftime("%H:%M") >= GODZINA_RAPORTU
+            and meta(db, "zestawienie_tydzien") != t.strftime("%G-W%V"))
+
+
+def zestawienie_tygodniowe(db, now, post=None):
+    rap = zestawienie(db, now)
+    with open(os.path.join(STAN, "zestawienie.txt"), "w", encoding="utf-8") as f:
+        f.write(rap["title"] + "\n\n" + rap["message"] + "\n")
+    blad = wyslij(rap, post)
+    if blad in (None, "brak-webhooka"):  # a failed send is tried again on the next pass
+        ustaw_meta(db, "zestawienie_tydzien", datetime.datetime.fromtimestamp(now).strftime("%G-W%V"))
+    return {"dzien": dzien(now), "ts": now, "wyslany": blad is None, "blad": blad}
+
+
 # --- status, sample, loop ---------------------------------------------------------
 
 def zapisz_stan(db, wynik, rap, now):
@@ -852,7 +1148,8 @@ def zapisz_stan(db, wynik, rap, now):
     zapisz_json(path, {
         "ts": now, "co_ile": CO_ILE, "tryb": "probny", "dzis": dzis, "blad": wynik.get("blad"),
         "jev_dzis": wynik.get("jev_dzis", 0), "limit": LIMIT_DZIENNY,
-        "raport": rap or (wczytaj_json(path) or {}).get("raport")})
+        "raport": rap or (wczytaj_json(path) or {}).get("raport"),
+        "zestawienie": wynik.get("zestawienie") or (wczytaj_json(path) or {}).get("zestawienie")})
 
 
 def puls_stanu(zegar=time.time):
@@ -901,12 +1198,13 @@ def probka(db, n, now=None, nazwa="probka.csv"):
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["klucz", "data", "konto", "od", "temat", "etykieta", "akcja", "oszustwo",
-                    "automat", "reklama", "poprawna"])
+                    "automat", "reklama", "okazja", "poprawna"])
         for r in sorted(rows, key=lambda r: r["ts"]):
             w.writerow([_komorka(r["klucz"]),
                         datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
                         _komorka(r["konto"]), _komorka(r["od"]), _komorka(r["temat"]),
-                        r["etykieta"], r["akcja"], r["oszustwo"], r["automat"], r["reklama"], ""])
+                        r["etykieta"], r["akcja"], r["oszustwo"], r["automat"], r["reklama"],
+                        r["okazja"], ""])
     return path, len(rows)
 
 
@@ -963,6 +1261,8 @@ def petla():
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
                 rap = raport_dzienny(db, now)
+            if wynik.get("blad") != "brak-klucza" and czas_na_zestawienie(db, now):
+                wynik["zestawienie"] = zestawienie_tygodniowe(db, now)
         except Exception as e:  # keep the service alive; the error lands on the tile
             wynik = {"blad": f"{type(e).__name__}: {e}"[:200]}
             print(f"odsiew: {wynik['blad']}", flush=True)
@@ -1002,6 +1302,14 @@ def main(argv):
         return 0
     if cmd == "raport":
         rap = raport(db)
+        print(rap["title"] + "\n\n" + rap["message"])
+        if "--wyslij" in argv:
+            blad = wyslij(rap)
+            print("wysłano" if blad is None else f"nie wysłano: {blad}", file=sys.stderr)
+            return 0 if blad is None else 1
+        return 0
+    if cmd == "zestawienie":
+        rap = zestawienie(db)
         print(rap["title"] + "\n\n" + rap["message"])
         if "--wyslij" in argv:
             blad = wyslij(rap)

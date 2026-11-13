@@ -97,7 +97,9 @@ class raport_poczty extends rcube_plugin
                         '_id' => (string) $p['id']], false, false, true);
                     $temat = '<a href="' . self::q($url) . '">' . $temat . '</a>';
                 }
-                $lista .= '<li><div class="t">' . $temat . '</div><div class="m">'
+                // pay of a job offer first: the list is sorted by it (HOM-169)
+                $placa = empty($p['placa']) ? '' : '<b>' . self::q($p['placa']) . '</b> · ';
+                $lista .= '<li><div class="t">' . $temat . '</div><div class="m">' . $placa
                     . self::q($p['od'] ?? '') . ' · ' . self::q($p['skrzynka'] ?? '') . ' · '
                     . self::q($p['data'] ?? '') . '</div></li>';
             }
@@ -108,7 +110,7 @@ class raport_poczty extends rcube_plugin
             $lista .= '</ul>';
             // what needs attention is open, the bulk groups are folded
             $otwarte = in_array($s['etykieta'] ?? '', ['do-zrobienia', 'wazne', 'podejrzane',
-                'ludzie', 'rachunki', 'urzedy', 'podroze', 'porzucone', 'niepewne'], true);
+                'ludzie', 'rachunki', 'urzedy', 'podroze', 'okazja', 'porzucone', 'niepewne'], true);
             $h .= $otwarte ? '<h2>' . $tytul . '</h2>' . $lista
                 : '<details><summary><b>' . $tytul . '</b></summary>' . $lista . '</details>';
         }
