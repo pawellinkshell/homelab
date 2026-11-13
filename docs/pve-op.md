@@ -37,6 +37,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `deploy <komponent>` | 2 | Plik z repo (po merge'u) psuje usługę; plik usługi systemd albo skrypt działa jako root, więc **zatwierdzeniem jest merge PR**. Restart usług z manifestu = krótka przerwa | Tak: poprzednie wersje plików w `/var/lib/pve-op/backup/<komponent>/` (przywrócenie: PR z cofnięciem i ponowny `deploy`, albo właściciel ręcznie) | Pliki tylko z `origin/main` (obiekt git), tylko do katalogów z listy w kodzie, lista zakazanych w kodzie, CT 101 i 102 tylko w nocy, warunki wstępne restartu (`cezar-idle`), limit dzienny |
 | `app-diff <stos>` | 0 | Pobranie `main`; agent widzi, które pliki stosu różnią się od repo (bez treści) | — | Stos z listy `[apps]`; poza oknem backupu |
 | `app-deploy <stos>` | 1 | Plik z repo psuje stos (zły `docker-compose.yml`, zła konfiguracja). Przerwa tylko w tym stosie: `up -d` odtwarza zmienione kontenery, `restart` usług z manifestu | Tak: przy błędzie `docker compose config` kod sam przywraca poprzednie pliki; poprzednie wersje w `/var/lib/pve-op/backup/app-<stos>/` | Pliki tylko z `origin/main` według manifestu, nigdy `.env`, sekrety ani katalogi danych (lista w kodzie), właściciel 1000, także w dzień, limit dzienny ([szczegóły](#stosy-dockera-w-ct-101-app-deploy)) |
+| `app-rollback <stos>` | 1 | Przywraca pliki sprzed ostatniego `app-deploy` stosu, potem `up -d`. Przerwa tylko w tym stosie | Tak: `app-deploy` tych samych plików | Tylko najnowsze wdrożenie, do 24 h, tylko pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; także w dzień ([szczegóły](#wycofanie-app-rollback)) |
 | `mkdir-app 101 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
 | `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
 | `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101 i 102 tylko w nocy; limit dzienny |
@@ -137,8 +138,11 @@ Zastępuje kopiowanie plików `scp … docker:/opt/<stos>/` i `docker compose up
 ```bash
 ssh pve-op app-diff homepage     # które pliki różnią się od main (new / changed / mode / same)
 ssh pve-op app-deploy homepage   # instalacja, docker compose up -d, restart z manifestu, stan
+ssh pve-op app-rollback homepage # wycofanie ostatniego app-deploy (HOM-174)
 ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko nowy)
 ```
+
+Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
 
 **Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Stosy: `homepage`, `navidrome`, `jellyfin`, `paperless`, `poczta`, `ezviz-proxy`. Bez manifestu (na razie ręcznie): `immich`, `immich-power-tools` i `vaultwarden` (katalogi należą do roota), `beets` (zmiany w toku, HOM-118), `filebrowser` (konfiguracja w katalogu danych).
 
@@ -152,7 +156,17 @@ ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko 
 
 **Przebieg:** pobranie `main` → walidacja manifestu → katalog stosu → porównanie treści, uprawnień i właściciela → (cień: tylko wypis) → kopia starych plików do `/var/lib/pve-op/backup/app-<stos>/` → zapis → `docker compose config -q` (błąd zapisu albo konfiguracji: przywrócenie poprzednich plików, bez restartu) → `up -d` → `restart` usług z manifestu → do 60 s czekania, aż każdy kontener stosu ma stan `running` (inaczej kod 1 i ścieżka kopii). `docker compose` działa w katalogu stosu, jak ręczne `cd /opt/<stos> && docker compose …`, więc czyta `.env` i `docker-compose.override.yml`, ale ich nie wypisuje.
 
-**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy` (i `mkdir-app`, który nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków.
+### Wycofanie (`app-rollback`)
+
+[HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174). `app-deploy` zapisuje obok kopii plików `files.json`: commit, usługi do restartu i dla każdego zainstalowanego pliku jego ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. `app-rollback <stos>`:
+
+- bierze tylko najnowszy katalog kopii stosu; odmawia, gdy jest starszy niż 24 h, gdy nie ma `files.json` albo gdy był już wycofany (znacznik `rolled-back`);
+- sprawdza każdą ścieżkę z `files.json` tymi samymi regułami co `app-deploy` (tylko `/opt/<stos>/`, bez `..`, bez sekretów); zmieniony rekord nie wyprowadzi zapisu poza stos;
+- odmawia, gdy którykolwiek plik w CT 101 ma inną treść niż wdrożona (ktoś go zmienił po wdrożeniu): wtedy wycofanie ręczne;
+- usuwa pliki, które wdrożenie dodało, przywraca poprzednie z ich uprawnieniami (właściciel 1000), zapisuje znacznik, potem `docker compose config -q`, `up -d`, restart usług z rekordu i sprawdzenie stanu jak w `app-deploy`;
+- w trybie cienia tylko wypisuje plan.
+
+**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy`, `app-rollback` (to samo w drugą stronę) i `mkdir-app` (nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków.
 
 **Uwaga:** konto `claude` w CT 101 jest w grupie `docker`, więc i tak może zmieniać pliki w `/opt`. `app-deploy` nie odbiera tej możliwości, ale daje wdrożeniom z repo log, kopię poprzednich plików, sprawdzenie stanu i brak kliknięcia. Zmian spoza `main` (np. przed merge'em) `app-deploy` nie wdroży; `app-diff` pokaże je jako `changed`.
 

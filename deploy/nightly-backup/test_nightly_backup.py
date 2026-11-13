@@ -139,8 +139,10 @@ class Wiring(unittest.TestCase):
         self.assertIn("--backup-id immich-library-auto", calls[0])
         self.assertIn("media-library.pxar:", calls[2])
         self.assertIn("--backup-id media-library-auto", calls[2])
+        self.assertIn("prune host/immich-library-auto", calls[1])
+        self.assertIn("--keep-daily 14 --keep-weekly 8 --keep-monthly 12", calls[1])  # HOM-26
         self.assertIn("prune host/media-library-auto", calls[3])
-        self.assertIn("--keep-last 7", calls[3])
+        self.assertTrue(calls[3].endswith("--keep-daily 7 --keep-weekly 4"), calls[3])
 
     def test_media_failure_exits_1(self):
         rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), fail_on="media-library-auto")
@@ -158,7 +160,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("documents.pxar:", calls[3])
         self.assertIn("--backup-id documents-auto", calls[3])
         self.assertIn("prune host/documents-auto", calls[4])
-        self.assertIn("--keep-daily 14 --keep-monthly 12", calls[4])
+        self.assertIn("--keep-daily 14 --keep-weekly 8 --keep-monthly 12", calls[4])
         self.assertIn("--backup-id media-library-auto", calls[5])
 
     def test_documents_export_failure_still_backs_up(self):
@@ -182,7 +184,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("mail.pxar:", calls[2])
         self.assertIn("--backup-id mail-auto", calls[2])
         self.assertIn("prune host/mail-auto", calls[3])
-        self.assertIn("--keep-daily 14 --keep-monthly 12", calls[3])
+        self.assertIn("--keep-daily 14 --keep-weekly 8 --keep-monthly 12", calls[3])
         self.assertIn("--backup-id media-library-auto", calls[4])
 
     def test_mail_skipped_when_empty(self):

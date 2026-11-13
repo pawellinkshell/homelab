@@ -993,9 +993,40 @@ def _read_words(words, depth=0):
     return name in READ_ONLY or name == "ping"
 
 
+# HOM-182 (owner decision 2026-11-12): the read list is the only layer without a second opinion, so it
+# takes only commands in their plainest form. Outside quotes a command may hold words, spaces, the
+# separators `;`, `|`, `&&`, `||` and the harmless redirects (2>&1, >/dev/null, </dev/null).
+_PLAIN_OUTSIDE = re.compile(r"[\w./:=,+@%' \"-]*")
+# The one comment allowed: the issue tag that CLAUDE.md asks agents to add, alone at the end of the line.
+ISSUE_TAG = re.compile(r"[ \t]+#[ \t]*HOM-\d+[ \t]*$")
+
+
+def strip_issue_tag(cmd):
+    return ISSUE_TAG.sub("", cmd, count=1)
+
+
+def not_plain(cmd):
+    """Why the command is not in its plainest form (and so is never a read), or None."""
+    for ch, why in (("\n", "more than one line"), ("\r", "more than one line"), ("$", "`$` (variable or substitution)"),
+                    ("`", "backtick"), ("\\", "backslash"), ("#", "`#` (comment)"), ("<<", "heredoc")):
+        if ch in cmd:
+            return why
+    if "'" in cmd and '"' in cmd:
+        return "both single and double quotes"
+    if cmd.count("'") % 2 or cmd.count('"') % 2:
+        return "unclosed quote"
+    outside = re.sub(r"&&|\|\||[;|]", " ", _blank(cmd))
+    outside = _OK_REDIRECT_TEXT.sub(" ", outside)
+    if not _PLAIN_OUTSIDE.fullmatch(outside):
+        bad = next(c for c in outside if not _PLAIN_OUTSIDE.fullmatch(c))
+        return f"`{bad}` outside quotes"
+    return None
+
+
 def readlisted(cmd, depth=0):
-    if _odd_text(cmd) or re.search(r"\\\r?\n", cmd):
-        return False  # see hard_rule: a line continuation is never judged
+    cmd = strip_issue_tag(cmd)
+    if not_plain(cmd) or _odd_text(cmd):
+        return False  # plainest form only; see also hard_rule (line continuations are never judged)
     return _readlisted(cmd, depth)
 
 

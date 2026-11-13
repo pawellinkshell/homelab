@@ -1,0 +1,10 @@
+[Unit]
+Description=Testy działania stosów co 30 min (HOM-174)
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*:7/30
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

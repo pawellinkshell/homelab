@@ -93,6 +93,7 @@ Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Line
 | Usługa | `claude-rc.service`: tmux z `claude remote-control --name homelab --spawn=same-dir --permission-mode auto`, katalog roboczy `/home/claude/homelab`. `--spawn=same-dir` jest wymagane: `/home/claude/homelab` to repo git, więc bez tej flagi Remote Control po restarcie czeka na ręczny wybór trybu spawn i agent jest niedostępny |
 | Przekazanie pracy | Po skończonym etapie agent sam startuje nową sesję w tle (`scripts/agent/handoff`, Remote Control), zamiast prosić o `/clear`. Wyłącznik `~/.config/homelab/handoff-disabled`, limit 6 na dobę. Opis: [Przekazanie pracy agenta](agent-handoff.md) |
 | Zużycie Claude | `claude-usage.timer` co 5 min zapisuje `/var/lib/claude-usage/usage.json` (limity 5 h i tygodniowy, kredyty, tokeny CT 103 i Cezara); `claude-usage-http.service` wystawia go na `192.168.51.15:8770` dla Homepage. `task-cost.timer` codziennie o 06:40 zapisuje obok `tasks.json`: koszt zadań HOM zamkniętych z PASS ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)). Opis: [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage) ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)) |
+| Testy działania stosów | `homelab-smoke.timer` co 30 min uruchamia smoke wszystkich stosów i zapisuje `/var/lib/claude-usage/smoke.json`; ten sam serwer `:8770` wystawia go dla kafelka „Testy działania”. Opis: [`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke) ([HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174)) |
 | Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
 | Reguły uprawnień | `/etc/claude-code/managed-settings.json` (`root`, agent nie ma zapisu): `ask` dla `ssh pve`, `ssh asus` i `scp` do hostów, `allow` dla `ssh pve-op`, opis środowiska dla trybu auto. Źródło i instalacja: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) |
 
@@ -168,11 +169,11 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 
 | Zadanie | Harmonogram | Cel | Retencja |
 |---|---:|---|---|
-| `vzdump` | Codziennie 02:00, wszystkie VM/CT (`all=1`) | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-last=7` |
-| Backup plików Immicha | Po `job-end` zadania `vzdump` na `pbs-wd12` | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-last=7`, wykonywane przez `prune` w skrypcie |
-| Backup dokumentów | W tym samym skrypcie, po Immichu, przed mediami; najpierw eksport Paperlessa (`document_exporter`) do `dokumenty/eksport` przez `pct exec 101` | PBS datastore `wd12`; grupa `host/documents-auto` | `keep-daily=14`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
-| Backup poczty | W tym samym skrypcie, po dokumentach, przed mediami; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/mail-auto` | `keep-daily=14`, `keep-monthly=12` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
-| Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-last=7` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
+| `vzdump` | Codziennie 02:00, wszystkie VM/CT (`all=1`) | Storage PVE `pbs-wd12`, połączenie z PBS `192.168.51.14:8007`, datastore `wd12` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26), ustawione w zadaniu PVE) |
+| Backup plików Immicha | Po `job-end` zadania `vzdump` na `pbs-wd12` | PBS datastore `wd12`; grupa `host/immich-library-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12`, wykonywane przez `prune` w skrypcie ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)) |
+| Backup dokumentów | W tym samym skrypcie, po Immichu, przed mediami; najpierw eksport Paperlessa (`document_exporter`) do `dokumenty/eksport` przez `pct exec 101` | PBS datastore `wd12`; grupa `host/documents-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
+| Backup poczty | W tym samym skrypcie, po dokumentach, przed mediami; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/mail-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
+| Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
 Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).
 
@@ -229,7 +230,7 @@ flowchart TD
     A[Timer WoL na Lenovo] --> B[Wybudź ASUS i czekaj na PBS :8007]
     B --> C[02:00 vzdump: wszystkie VM/CT, all=1]
     C --> D[Po job-end albo job-abort hook uruchamia backup biblioteki Immich jako pxar]
-    D --> E[Prune: keep-last=7]
+    D --> E[Prune: 14 dni, 8 tygodni, 12 miesięcy]
     D -. błąd albo backup pominięty .-> F
     E --> F[pbs-poweroff: czekaj na zakończenie vzdump, maks. 2 h]
     F --> G{vzdump skończony w limicie?}
