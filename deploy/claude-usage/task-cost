@@ -223,16 +223,37 @@ def last_error(run):
     return (max(steps, key=lambda s: s["startedAt"]).get("error") or "") if steps else ""
 
 
-def merged_prs(since):
-    out = subprocess.run(
-        [GH, "pr", "list", "-R", REPO, "--state", "merged", "--limit", "200",
-         "--search", "merged:>=%s" % since.date().isoformat(),
-         "--json", "number,title,body,mergedAt,headRefName,files,comments"],
-        capture_output=True, text=True, timeout=120,
-        env=dict(os.environ, GH_NO_UPDATE_NOTIFIER="1", GH_PROMPT_DISABLED="1"))
-    if out.returncode:
-        raise RuntimeError("gh exit %d: %s" % (out.returncode, out.stderr.strip()[:200]))
-    return [p for p in json.loads(out.stdout) if parse_ts(p["mergedAt"]) >= since]
+GH_TRIES = 4  # GitHub GraphQL answers 502/504 when one query is too heavy or busy
+
+
+def gh_merged_on(day, tries=GH_TRIES, sleep=time.sleep):
+    """PRs merged on one UTC day. One query for a whole week (~175 PRs with files,
+    comments and bodies) hit GitHub's GraphQL timeout (502/504), so ask day by day
+    and retry with backoff."""
+    for attempt in range(tries):
+        out = subprocess.run(
+            [GH, "pr", "list", "-R", REPO, "--state", "merged", "--limit", "200",
+             "--search", "merged:%s" % day.isoformat(),
+             "--json", "number,title,body,mergedAt,headRefName,files,comments"],
+            capture_output=True, text=True, timeout=120,
+            env=dict(os.environ, GH_NO_UPDATE_NOTIFIER="1", GH_PROMPT_DISABLED="1"))
+        if not out.returncode:
+            return json.loads(out.stdout)
+        err = "gh exit %d: %s" % (out.returncode, out.stderr.strip()[:200])
+        if attempt + 1 < tries:
+            sleep(15 * 2 ** attempt)
+    raise RuntimeError(err)
+
+
+def merged_prs(since, now=None, fetch=gh_merged_on):
+    now = now or dt.datetime.now(dt.timezone.utc)
+    day, prs = since.date(), {}
+    while day <= now.date():
+        for p in fetch(day):
+            prs[p["number"]] = p  # the search day is not always the UTC day: dedupe
+        day += dt.timedelta(days=1)
+    return sorted((p for p in prs.values() if parse_ts(p["mergedAt"]) >= since),
+                  key=lambda p: p["number"])
 
 
 def tasks_of(prs):
@@ -283,7 +304,7 @@ def save_cache(path, cache):
 def build(now, days, fetch_events=run_events, cache_path=None):
     since = now - dt.timedelta(days=days)
     cache = load_cache(cache_path) if cache_path else {}
-    tasks = tasks_of(merged_prs(since))
+    tasks = tasks_of(merged_prs(since, now))
     pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
     per_issue = transcripts(now, since)
     runs = json.loads(cezar("GET", "/runs"))

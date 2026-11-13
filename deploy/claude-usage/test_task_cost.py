@@ -203,5 +203,34 @@ class Build(unittest.TestCase):
         self.assertIn("szacunek", self.build()["note"])
 
 
+class MergedPrs(unittest.TestCase):
+    def pr(self, n, merged):
+        return {"number": n, "mergedAt": merged}
+
+    def test_day_by_day_dedupe_and_cutoff(self):
+        days = []
+        data = {dt.date(2026, 11, 12): [self.pr(1, "2026-11-12T08:00:00Z"), self.pr(2, "2026-11-12T23:30:00Z")],
+                dt.date(2026, 11, 13): [self.pr(2, "2026-11-12T23:30:00Z"), self.pr(3, "2026-11-13T09:00:00Z")]}
+
+        def fetch(day):
+            days.append(day)
+            return data.get(day, [])
+        since = dt.datetime(2026, 11, 12, 9, 0, tzinfo=dt.timezone.utc)
+        got = tc.merged_prs(since, NOW, fetch=fetch)
+        self.assertEqual(days, [dt.date(2026, 11, 12), dt.date(2026, 11, 13)])
+        self.assertEqual([p["number"] for p in got], [2, 3])
+
+    def test_retry_then_fail(self):
+        bad = mock.Mock(returncode=1, stderr="HTTP 504: 504 Gateway Timeout", stdout="")
+        good = mock.Mock(returncode=0, stderr="", stdout='[{"number": 7}]')
+        sleeps = []
+        with mock.patch.object(tc.subprocess, "run", side_effect=[bad, bad, good]):
+            self.assertEqual(tc.gh_merged_on(dt.date(2026, 11, 13), sleep=sleeps.append), [{"number": 7}])
+        self.assertEqual(sleeps, [15, 30])
+        with mock.patch.object(tc.subprocess, "run", return_value=bad):
+            with self.assertRaisesRegex(RuntimeError, "504"):
+                tc.gh_merged_on(dt.date(2026, 11, 13), tries=2, sleep=lambda s: None)
+
+
 if __name__ == "__main__":
     unittest.main()
