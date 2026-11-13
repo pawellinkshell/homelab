@@ -170,8 +170,9 @@ class Tree(Base):
         self.assertIsNone(self.w("x@sklep.pl", "Reklamacja nr 5"))
         self.assertIsNone(self.w("x@sklep.pl", "FAKTURA VAT 3/2026"))      # section-wide, any case
         self.assertIsNone(self.w("a@news.bank.pl", "Payment failed"))
-        # the sender's own exception wins over the section's
-        self.assertEqual(self.w("x@sklep.pl", "zamówienie i faktura"), "paragon")
+        # the sender's own exception is checked first, but a final label (no Jev) never hides
+        # what the section's safety exception sends to Jev (HOM-169)
+        self.assertIsNone(self.w("x@sklep.pl", "zamówienie i faktura"))
 
     def test_bulk_condition(self):
         self.assertEqual(self.w("ola@gmail.com"), "ludzie")
@@ -319,6 +320,8 @@ class OpportunitiesAndJobs(Base):
         self.assertEqual(w("Hej", "Jestem rekruterem"), "wazne")
         self.assertEqual(w("Hej", "x" * 1000 + " rekruter"), "szum")   # only the start of the body
         self.assertEqual(w("Hej"), "szum")            # mail without a body field
+        t = self.o.wczytaj_drzewo("[praca]\n  temat has[łl] -> jev\njobs.pl\n  temat x -> paragon\n")
+        self.assertIsNone(self.o.wg_drzewa({"adres": "a@jobs.pl", "temat": "x: hasło"}, t))
 
     def test_shipped_tree_linkedin_routes(self):
         t = self.o.drzewo_z_pliku()[0]
@@ -348,11 +351,19 @@ class OpportunitiesAndJobs(Base):
         self.assertEqual(p("170PLN/h UoP, 230 - 250PLN/h B2B"), "170PLN/h · 230 - 250PLN/h")
         self.assertEqual(p("25 000 - 30 000 zł/mies brutto"), "25 000 - 30 000 zł/mies")
         self.assertIsNone(p("Senior Software Engineer w 2026 roku"))
+        self.assertEqual(p("Top 10 in 2026 120 000 PLN"), "120 000 PLN")
+        self.assertEqual(p("$85,000/yr"), "$85,000/yr")
         r = self.o.placa_roczna
         self.assertEqual((r(None), r("1200 PLN"), r("25 000 - 30 000 zł/mies"), r("$70/hr")),
                          (0, 264000, 360000, 518000))
         self.assertEqual(r("20.000 zł"), 240000)
         self.assertGreater(r("$160k-$200k"), r("170PLN/h · 230 - 250PLN/h"))
+        # an explicit period wins over the size guess
+        self.assertEqual(r("$85,000/yr"), round(85000 * 3.7))
+        self.assertLess(r("$85,000/yr"), r("120k USD"))
+        self.assertEqual(r("$60,000 - $80,000 per year"), round(80000 * 3.7))
+        self.assertEqual(r("400 EUR/month"), round(400 * 4.3 * 12))
+        self.assertEqual(r("120 000 PLN"), 120000)
 
     def offers(self):
         oferty = (("Senior w firmie A", "Płaca 18 000 PLN"), ("Senior w firmie B", "$160k-$200k"),

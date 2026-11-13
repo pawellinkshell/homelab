@@ -454,7 +454,7 @@ def wg_drzewa(mail, drzewo):
     sekcja = drzewo["sekcje"].get(et, [])
     for pole, wzor, cel in najlepszy["wyjatki"] + sekcja:
         if wzor.search(tekst[pole]):
-            if cel == "szum" and any(c == "jev" and w.search(tekst[p]) for p, w, c in sekcja):
+            if cel in BEZ_JEV and any(c == "jev" and w.search(tekst[p]) for p, w, c in sekcja):
                 cel = "jev"
             et = cel
             break
@@ -464,12 +464,14 @@ def wg_drzewa(mail, drzewo):
 # Pay in job offers (HOM-169): amounts with a currency, kept with the mail; the weekly list of
 # offers is sorted by a rough yearly amount so that the better paid come first. In the archive
 # about 1 in 13 job alerts names pay (mostly US offers), recruiter InMails most of the time.
-_KWOTA = r"\d(?:[\d  .,]*\d)?(?:\s?k\b)?"
+# a number starts after a non-digit; spaces and dots group thousands only (no "2026 120 000")
+_LICZBA = r"(?<![\d.,])(?:\d{1,3}(?:[  .,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+_KWOTA = _LICZBA + r"(?:\s?k\b)?"
 _WALUTA = r"(?:PLN|zł|EUR|€|USD|\$)"
 _ZAKRES = _KWOTA + r"(?:\s?[-–]\s?" + _WALUTA + r"?\s?" + _KWOTA + r")?"
 _PLACA = re.compile(r"(?:" + _WALUTA + r"\s?" + _ZAKRES + r"|" + _ZAKRES + r"\s?" + _WALUTA
                     + r")(?:\s?(?:/|na|per|za)\s?(?:h|hr|hour|godz\w*|d|day|dzie[ńn]|md|mies\w*"
-                    r"|m-c|month|mo|year|yr|rok)\b)?", re.I)
+                    r"|m-c|month|mo|year|yr|rok|annum)\b)?", re.I)
 KURS = {"PLN": 1.0, "ZŁ": 1.0, "EUR": 4.3, "€": 4.3, "USD": 3.7, "$": 3.7}   # rough, order only
 
 
@@ -492,28 +494,33 @@ def _liczba(tekst):
     return float(t.replace(",", "."))
 
 
+def _mnoznik(okres):
+    """Pay periods per year for an explicit period in the text, None without one."""
+    for wzor, ile in ((r"/\s?(yr|year|rok)\b|per (year|annum)|yearly|annual|rocz", 1),
+                      (r"mies|m-c|month|/\s?mo\b", 12),
+                      (r"/\s?(d|md)\b|day|dzie[ńn]", 220),
+                      (r"/\s?(h|hr)\b|hour|godz", 2000)):
+        if re.search(wzor, okres):
+            return ile
+    return None
+
+
 def placa_roczna(tekst):
     """Rough yearly amount in PLN of the highest pay in `tekst` (from placa()), 0 if none. It
-    only orders the offers. Without a period: under 500 is per hour, under 3000 per day (B2B),
-    under 100 000 per month, more is per year."""
+    only orders the offers. An explicit period wins; without one, under 500 is per hour, under
+    3000 per day (B2B), under 100 000 per month, more is per year."""
     best = 0
     for kawalek in (tekst or "").split(" · "):
         waluta = re.search(_WALUTA, kawalek, re.I)
         kurs = KURS.get(waluta.group(0).upper() if waluta else "PLN", 1.0)
-        okres = kawalek.lower()
-        for m in re.finditer(r"(" + _KWOTA.replace(r"(?:\s?k\b)?", "") + r")(\s?k\b)?", kawalek,
-                             re.I):
+        mnoznik = _mnoznik(kawalek.lower())
+        for m in re.finditer(r"(" + _LICZBA + r")(\s?k\b)?", kawalek, re.I):
             try:
                 v = _liczba(m.group(1)) * (1000 if m.group(2) else 1)
             except ValueError:
                 continue
-            if re.search(r"/\s?(h|hr)\b|hour|godz", okres) or v < 500:
-                v *= 2000
-            elif re.search(r"/\s?(d|md)\b|day|dzie[ńn]", okres) or v < 3000:
-                v *= 220
-            elif re.search(r"mies|m-c|month|/\s?mo\b", okres) or v < 100000:
-                v *= 12
-            best = max(best, v * kurs)
+            ile = mnoznik or (2000 if v < 500 else 220 if v < 3000 else 12 if v < 100000 else 1)
+            best = max(best, v * ile * kurs)
     return round(best)
 
 

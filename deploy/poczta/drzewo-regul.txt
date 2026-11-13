@@ -11,7 +11,7 @@
 # dalej sprawdza oszustwo, potrzebę działania i reklamę), jev (bez reguły: zwykła ocena Jev, np. żeby
 # wyłączyć adres z szerszej domeny). Cel wyjątku: jedna z tych etykiet.
 # Wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena; przy remisie pierwszy w pliku.
-# Wyjątek nadawcy nie wyśle do szumu tego, co wyjątek sekcji kieruje do Jev (rachunki, bezpieczeństwo).
+# Wyjątek nadawcy nie wyśle do szumu, paragonów ani pracy (bez Jev) tego, co wyjątek sekcji kieruje do Jev.
 # Regex: składnia Pythona, bez rozróżniania wielkości liter, szukany w dowolnym miejscu tematu (treści).
 # Listy właściciela w /opt/poczta/stan/reguly.json mają pierwszeństwo przed tym plikiem.
 # Poza drzewem celowo: Orange, Revolut, konta Google — ocenia Jev.
