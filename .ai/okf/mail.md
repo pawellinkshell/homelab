@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-185)
+updated: 2026-11-13 (HOM-26)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -16,7 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny. Owner lists in `/opt/poczta/stan/reguly.json`, then Jev (OpenRouter).
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
-- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
+- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (daily 14, weekly 8, monthly 12; HOM-26).
 
 ## Do
 1. Tests: `python3 deploy/poczta/test_odsiew.py`, `test_poczta.py`, `test_konfiguruj.py`.
