@@ -5,10 +5,10 @@ Księga finansów domowych ([HOM-124](https://linear.app/pawel-linkshell-homelab
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/firefly` |
-| W domu | [http://192.168.51.12:8100](http://192.168.51.12:8100) (Firefly III). Data Importer nie ma portu w LAN ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
+| W domu | [http://192.168.51.12:8100](http://192.168.51.12:8100) (Firefly III przez nakładkę `nakladka`, HOM-225). Data Importer nie ma portu w LAN ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
 | Poza domem | `https://finanse.tail5ef6d5.ts.net` (Firefly III), `https://finanse.tail5ef6d5.ts.net:8443` (Data Importer); Tailscale, sidecar `finanse`; działa po zalogowaniu sidecara |
 | Dane | `/opt/firefly/pgdata` (Postgres 18), `importer` (zapisane konfiguracje importu, `eb/` = banki), `stan` (wynik pobierania z banków), `ts-state`; załączniki w wolumenie `firefly_upload`, zadania importera w `firefly_importer_jobs`; wszystko w `vzdump` CT 101 |
-| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `bank-sync` (dzienne pobieranie z banków), `dokumenty` (odnośniki do paragonów w Paperlessie, HOM-171), `tailscale` |
+| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `bank-sync` (dzienne pobieranie z banków), `dokumenty` (odnośniki do paragonów w Paperlessie, HOM-171), `nakladka` (nginx przed Firefly: kolumna „Dokument” i przycisk, HOM-225), `tailscale` |
 | Waluta główna | PLN |
 | Konto | adres e-mail właściciela, hasło startowe w `/opt/firefly/admin-password` (600) |
 | Sekrety | `/opt/firefly/.env` (600); wzór w [`.env.example`](.env.example) |
@@ -97,11 +97,18 @@ Kontener `dokumenty` ([`dokumenty.py`](dokumenty.py)) co 30 min czyta kolejkę o
 | `proba` | jeden przebieg bez zapisu: wypisuje plan |
 | `raz` | jeden przebieg z zapisem |
 | `raport` | lista do decyzji |
+| `sync` | tylko odnośniki zwrotne i mapa dla nakładki (bez szukania nowych dopasowań) |
+
+Każdy przebieg (`raz` i co 30 min) po dopasowaniu robi `sync` (HOM-225): bierze wszystkie transakcje z odnośnikiem do Paperlessa (`has_any_external_url:true`, także wpisane ręcznie), dodaje im tag `paperless` (bez transakcji z podziałem), w Paperlessie wpisuje puste pole „Firefly” (adres transakcji; przy kilku transakcjach — najstarsza) i dodaje tag `firefly` przez `bulk_edit` (`modify_custom_fields`, `add_tag`), a na końcu zapisuje mapę `/opt/firefly/stan/nakladka/dokumenty.json` (numer transakcji → numer dokumentu). Błąd w `sync` nie zatrzymuje dopasowania; trafia do stanu jako `blad_sync`.
+
+### Nakładka (HOM-225)
+
+Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) słucha na `192.168.51.12:8100` i przekazuje wszystko do `app:8080`; Tailscale Serve `:443` też idzie przez nią. Do każdej strony HTML dopisuje `<script src="/homelab/dokumenty.js">` z noncem wziętym z nagłówka CSP Firefly, więc polityka CSP zostaje bez zmian. Skrypt ([`nakladka/dokumenty.js`](nakladka/dokumenty.js)) pobiera mapę z `/homelab/dokumenty.json` (tylko po zalogowaniu: `auth_request` do `/profile`, bez sesji 500) i dodaje kolumnę „Dokument” oraz ramkę na stronie transakcji. Nie zmienia danych; gdy Firefly zmieni wygląd, nic nie dodaje. Obraz Firefly zostaje bez zmian.
 
 Tokeny (sam token w pliku, 600, właściciel `claude`):
 
 - Firefly: `/opt/firefly/sekrety/dokumenty-dopasowanie`, Personal Access Token ze strony [/profile/oauth](http://192.168.51.12:8100/profile/oauth) (**Personal Access Tokens → Create new token**); wartość trafia do pliku przez `read -rs`, bez wyświetlania. Plik istnieje od 2026-11-13. Konto `claude` w CT 101 to uid 1000, czyli użytkownik kontenera.
-- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` tylko z prawem podglądu dokumentów ([`deploy/paperless/dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
+- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
 
 Wdrożenie (agent, `ssh docker`; katalogi przed pierwszym `up`, inaczej Docker założy je jako root):
 
@@ -122,12 +129,12 @@ Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`). Nic
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/firefly`, `docker compose up -d`; Firefly III sam migruje bazę przy starcie.
+Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/firefly`, `docker compose up -d`; Firefly III sam migruje bazę przy starcie.
 
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.

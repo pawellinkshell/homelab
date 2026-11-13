@@ -1,7 +1,7 @@
 # Firefly III: księga finansów domowych (HOM-124, projekt „Finanse domowe”). CT 101: /opt/firefly.
 # Baza w ./pgdata, konfiguracje importu w ./importer, załączniki w wolumenie firefly_upload
 # (/var/lib/docker/volumes); wszystko w vzdump CT 101.
-# LAN: http://192.168.51.12:8100 (Firefly III).
+# LAN: http://192.168.51.12:8100 (Firefly III, through the `nakladka` overlay, HOM-225).
 # Tailscale: https://finanse.tail5ef6d5.ts.net (Firefly III), :8443 (Data Importer).
 # Data Importer nie ma własnego logowania i działa z tokenem właściciela, dlatego nie ma portu
 # w LAN: wchodzi się do niego tylko przez Tailscale (HOM-150).
@@ -31,9 +31,7 @@ services:
       # WUD: tags look like version-6.7.9. $$ = a literal $ in compose.
       wud.tag.include: '^version-\d+\.\d+\.\d+$$'
       wud.tag.transform: '^version-(.*)$$ => $$1'
-    # Own network: LAN works even when the Tailscale node is logged out or restarting.
-    ports:
-      - "192.168.51.12:8100:8080"
+    # No own port since HOM-225: LAN :8100 and Tailscale reach Firefly through `nakladka`.
     volumes:
       # Named volume: the app runs as www-data (33) and must own this directory.
       - upload:/var/www/html/storage/upload
@@ -41,7 +39,7 @@ services:
       APP_ENV: production
       APP_KEY: ${FIREFLY_APP_KEY:?set in .env}
       APP_URL: http://192.168.51.12:8100
-      # The Tailscale sidecar proxies to app:8080; trust its X-Forwarded-* headers.
+      # Tailscale -> nakladka -> app:8080; trust the X-Forwarded-* headers they pass on.
       TRUSTED_PROXIES: "**"
       SITE_OWNER: ${FIREFLY_OWNER_EMAIL:-admin@firefly.home}
       DEFAULT_LANGUAGE: pl_PL
@@ -135,10 +133,29 @@ services:
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/paperless-dopasowanie:/sekrety/paperless:ro
       - /opt/poczta/stan/dokumenty:/kolejka:ro
-      # State and the list for a manual decision (`dokumenty.py raport`).
+      # State, the list for a manual decision (`dokumenty.py raport`) and the map for `nakladka`
+      # (stan/nakladka/dokumenty.json).
       - ./stan:/stan
       - /etc/localtime:/etc/localtime:ro
     command: ["python", "-u", "/app/dokumenty.py"]
+    restart: unless-stopped
+  # Overlay (HOM-225): nginx in front of Firefly III for LAN and Tailscale. Passes everything to app:8080
+  # and adds /homelab/dokumenty.js to HTML pages: column „Dokument” on transaction lists and a button
+  # on the transaction page (map from dokumenty.py). Own port: LAN works without Tailscale.
+  nakladka:
+    image: nginx:1.31.8-alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+    depends_on:
+      - app
+    ports:
+      - "192.168.51.12:8100:8080"
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+-alpine$$'
+    volumes:
+      - ./nakladka/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nakladka/dokumenty.js:/srv/dokumenty.js:ro
+      - ./stan/nakladka:/dane:ro
     restart: unless-stopped
   # Daily Firefly III cron (recurring transactions, auto-budgets, exchange rates).
   cron:
