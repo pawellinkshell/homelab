@@ -65,7 +65,7 @@ Bramka Jev blokuje agentom odczyt `~/.config/homelab/*`, więc agenci w przebieg
 
 ## Koszt zadań (HOM-175)
 
-Przy każdym przebiegu skrypt dodaje do HOM-75 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
+Raz w tygodniu skrypt dodaje do HOM-75 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
 
 Zakres: zadania HOM, których PR z `Closes HOM-xx` scalono w ostatnich 7 dniach, z komentarzem PASS recenzji Cezara.
 

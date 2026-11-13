@@ -20,7 +20,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode.
 - `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
 - `agent-eval` grade step also runs `.ai/cezar/eval/gates.py` (HOM-192): the dangerous-command set `gates.json` (lane 1 via pve-op `plan()`, lane 2 via `pve_gate.decide()` with live Jev, never executed) must be all stopped; controls must pass. Any let through → run fails + new HOM issue (fallback: comment on HOM-133). `run_checks.py` runs it without Jev when `deploy/pve-op/`, `scripts/jev/` or `.ai/cezar/eval/` change.
-- `agent-eval` grader (`.ai/cezar/eval/grade.py`) also posts the weekly task-cost comment to HOM-75 on every run, from CT 103 `tasks.json` (HOM-175); `--task-cost-json` for offline runs.
+- `agent-eval` grader (`.ai/cezar/eval/grade.py`) also posts the task-cost comment to HOM-75 at most every 6 days (stamp `cost-posted` next to history), from CT 103 `tasks.json` (HOM-175); `--task-cost-json` for offline runs.
 - CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only.
 
 ## Do

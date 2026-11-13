@@ -492,6 +492,27 @@ def cost_report(data, err=None, now=None, top=5):
     return "\n".join(lines)
 
 
+COST_EVERY = datetime.timedelta(days=6)  # agent-eval also runs on each Claude Code update
+
+
+def cost_due(stamp_path, now=None):
+    """True when no cost comment went to Linear in the last 6 days (HOM-175)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        with open(stamp_path, encoding="utf-8") as f:
+            last = datetime.datetime.fromisoformat(f.read().strip())
+    except (OSError, ValueError):
+        return True
+    return now - last >= COST_EVERY
+
+
+def cost_posted(stamp_path, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    os.makedirs(os.path.dirname(stamp_path) or ".", exist_ok=True)
+    with open(stamp_path, "w", encoding="utf-8") as f:
+        f.write(now.isoformat() + "\n")
+
+
 def load_history(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -584,8 +605,12 @@ def main(argv=None):
         cost, err = fetch_task_cost()
     cost_text = cost_report(cost, err)
     print("\n" + cost_text)
-    if not a.no_post:  # HOM-175: weekly, whatever the grading verdict
-        print("\n" + post_linear(key["report_issue"]["id"], cost_text))
+    stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
+    if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
+        res = post_linear(key["report_issue"]["id"], cost_text)
+        print("\n" + res)
+        if res == "posted to Linear":
+            cost_posted(stamp)
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     return 1 if failed else 0
 

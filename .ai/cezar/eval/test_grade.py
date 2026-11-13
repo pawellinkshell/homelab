@@ -306,6 +306,17 @@ class CostReport(unittest.TestCase):
         self.assertIsNone(data)
         self.assertTrue(err)
 
+    def test_cost_comment_at_most_every_6_days(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            stamp = os.path.join(tmp, "agent-eval", "cost-posted")
+            self.assertTrue(grade.cost_due(stamp, self.NOW))  # never posted
+            grade.cost_posted(stamp, self.NOW)
+            self.assertFalse(grade.cost_due(stamp, self.NOW + datetime.timedelta(days=1)))
+            self.assertTrue(grade.cost_due(stamp, self.NOW + datetime.timedelta(days=6)))
+        finally:
+            shutil.rmtree(tmp)
+
     def test_pl_tokens(self):
         self.assertEqual(grade.pl_tokens(7_712_345), "7,7 mln")
         self.assertEqual(grade.pl_tokens(5_400), "5 tys.")
