@@ -2,7 +2,7 @@
 id: agent-workflow
 scope: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-12 (HOM-179)
+updated: 2026-11-13 (HOM-190)
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
 Purpose: the path every change takes and the limits on it.
@@ -15,7 +15,7 @@ Purpose: the path every change takes and the limits on it.
 - `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (`prNumber`, cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - `scripts/agent/automerge <PR>` (HOM-132): class A `docs/**`, `README.md`, `mkdocs.yml`, `scripts/**` outside class C; class B `deploy/<stack>/**` of the CT 101 stacks listed in the script, but never compose files, `Dockerfile`, `*.env.example`, `ts-config/`, removed/renamed files or `.env`. Class C (owner only, `.github/CODEOWNERS`): `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`, root components of `pve-op deploy`.
 - `scripts/agent/handoff [--model opus|sonnet] --issue HOM-xx "<prompt>"`: fresh background session; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%.
-- Cost of one Opus review: about 0.5–1.5 USD. Only the first run reads the whole PR; every later run is incremental (HOM-180): the task carries the previous run's FAIL rows + „Fixes required” and `git diff <prev SHA>..<head>` (GitHub compare API, cut at 60k chars).
+- Cost of one Opus review: about 0.5–1.5 USD. Only the first run reads the whole PR; every later run is incremental (HOM-180, HOM-190): the task header (script-only, above the first blank line) has `Previous-Run:`/`Previous-Head:` and a block with the previous FAIL rows + „Fixes required”. The reviewer checks P is an ancestor of HEAD and the run's `cezar-pr-review` PR comment, computes `git diff P..HEAD` itself and copies untouched rows as "unchanged since"; any mismatch → full review.
 
 ## Do
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
