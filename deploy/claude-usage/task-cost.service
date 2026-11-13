@@ -1,0 +1,18 @@
+[Unit]
+Description=Koszt zadań HOM agentów: tokeny i USD na zadanie zamknięte z PASS (HOM-175)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=GH_NO_UPDATE_NOTIFIER=1
+ExecStart=/usr/local/bin/task-cost --days 7
+StateDirectory=claude-usage
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+TimeoutStartSec=1200

@@ -64,6 +64,25 @@ read -rs K && printf '%s\n' "$K" > ~/.config/homelab/linear-eval && unset K
 
 Bramka Jev blokuje agentom odczyt `~/.config/homelab/*`, więc agenci w przebiegach nie widzą tego klucza.
 
+## Koszt zadań (HOM-175)
+
+Raz w tygodniu skrypt dodaje do HOM-75 osobny komentarz „Koszt zadań agentów”, także bez pogorszenia. `agent-eval` rusza też po każdej aktualizacji Claude Code, więc komentarz idzie najwyżej raz na 6 dni (data ostatniego w `cost-posted` obok historii wyników). Dane pobiera z [tasks.json](http://192.168.51.15:8770/tasks.json) w CT 103 (`task-cost`, codziennie o 06:40; opis w [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage)).
+
+Zakres: zadania HOM, których PR z `Closes HOM-xx` scalono w ostatnich 7 dniach, z komentarzem PASS recenzji Cezara.
+
+Zawartość komentarza:
+- podsumowanie: liczba zadań, suma i mediana USD na zadanie, mediana tokenów i rund recenzji;
+- 5 najdroższych zadań: USD (CT 103 i Cezar osobno), typ, model, sesje CT 103, przebiegi Cezara, rundy recenzji, ponowienia;
+- podział według typu (z plików zmienionych w PR) i według modelu;
+- zużycie bez zadania HOM (np. czat na `main`) i pełna lista zadań w zwijanej sekcji.
+
+| Liczba | Co znaczy |
+|---|---|
+| USD w raporcie i „Cezar CT 104 (wycena API)” na kafelku | **Szacunek** po cennikach API. Subskrypcja pokrywa to zużycie, nie jest to wydatek. Cezar: jego `costUsd`; CT 103: tokeny z transkrypcji × cennik. |
+| „Kredyty (realny koszt)” na kafelku „Claude: limity” | **Realny wydatek**: tylko to, co poszło ponad limity subskrypcji. |
+
+Gdy CT 103 nie odpowiada, komentarz mówi „Brak danych z CT 103”. Gdy `tasks.json` ma ponad 2 dni, komentarz to zaznacza. Adres można zmienić zmienną `CEZ_TASK_COST_URL`. Offline: `grade.py --task-cost-json tasks.json --no-post`.
+
 ## Utworzenie automatyzacji (agent, po merge'u)
 
 Po merge'u `cezar-repo-sync` wczytuje workflow `agent-eval` (restart `cezar` bez aktywnych przebiegów). Agent w CT 103 tworzy automatyzację i od razu ją włącza:

@@ -65,7 +65,7 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### Klienci Immicha
 
-- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale (VPN On Demand włączony na stałe).
+- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale i subnet router `pve` (On Demand: w sieci komórkowej zawsze, w domowym Wi-Fi wyłączony; [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale)).
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
 
 ### claude-gate (host `pve`)
@@ -92,7 +92,7 @@ Stały agent homelabu: Claude Code w trybie Remote Control. Prace planuje w Line
 | DNS | `192.168.51.13` (AdGuard) ustawiony w PVE (`nameserver`), domena `home`, `options single-request-reopen`. Do 2026-11-06 obejście `1.1.1.1`/`9.9.9.9` z czasu konfliktu IP ([HOM-30](https://linear.app/pawel-linkshell-homelab/issue/HOM-30)); pozostałe obejścia (IPv6 wyłączone w `/etc/sysctl.d/99-noipv6.conf`, IPv4 preferowane w `/etc/gai.conf`) zostały — są nieszkodliwe |
 | Usługa | `claude-rc.service`: tmux z `claude remote-control --name homelab --spawn=same-dir --permission-mode auto`, katalog roboczy `/home/claude/homelab`. `--spawn=same-dir` jest wymagane: `/home/claude/homelab` to repo git, więc bez tej flagi Remote Control po restarcie czeka na ręczny wybór trybu spawn i agent jest niedostępny |
 | Przekazanie pracy | Po skończonym etapie agent sam startuje nową sesję w tle (`scripts/agent/handoff`, Remote Control), zamiast prosić o `/clear`. Wyłącznik `~/.config/homelab/handoff-disabled`, limit 6 na dobę. Opis: [Przekazanie pracy agenta](agent-handoff.md) |
-| Zużycie Claude | `claude-usage.timer` co 5 min zapisuje `/var/lib/claude-usage/usage.json` (limity 5 h i tygodniowy, kredyty, tokeny CT 103 i Cezara); `claude-usage-http.service` wystawia go na `192.168.51.15:8770` dla Homepage. Opis: [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage) ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)) |
+| Zużycie Claude | `claude-usage.timer` co 5 min zapisuje `/var/lib/claude-usage/usage.json` (limity 5 h i tygodniowy, kredyty, tokeny CT 103 i Cezara); `claude-usage-http.service` wystawia go na `192.168.51.15:8770` dla Homepage. `task-cost.timer` codziennie o 06:40 zapisuje obok `tasks.json`: koszt zadań HOM zamkniętych z PASS ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)). Opis: [`deploy/claude-usage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-usage) ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)) |
 | Testy działania stosów | `homelab-smoke.timer` co 30 min uruchamia smoke wszystkich stosów i zapisuje `/var/lib/claude-usage/smoke.json`; ten sam serwer `:8770` wystawia go dla kafelka „Testy działania”. Opis: [`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke) ([HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174)) |
 | Użytkownik | `claude`, bez sudo; Claude Code w `~/.local/bin/claude`, `gh` w `~/.local/bin/gh` |
 | Reguły uprawnień | `/etc/claude-code/managed-settings.json` (`root`, agent nie ma zapisu): `ask` dla `ssh pve`, `ssh asus` i `scp` do hostów, `allow` dla `ssh pve-op`, opis środowiska dla trybu auto. Źródło i instalacja: [`deploy/claude-code`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-code) |
