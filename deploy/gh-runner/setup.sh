@@ -21,6 +21,9 @@ systemctl enable -q nftables
 systemctl restart nftables
 nft list ruleset | grep -c reject
 
+echo "== no inbound services (owner uses pct enter)"
+systemctl disable -q --now ssh.service ssh.socket 2>/dev/null || true
+
 echo "== runner account"
 id runner >/dev/null 2>&1 || useradd --create-home --shell /bin/bash runner
 
