@@ -40,15 +40,17 @@ Zasady układu:
 - **Kafelek bez własnej strony** (beets, Essentia) prowadzi do dokumentacji, nie do innej aplikacji.
 - Stare adresy `/#kopie`, `/#aktualizacje` i `/#ai` przekierowuje `custom.js`.
 
-- **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: lupa nad dolnym paskiem). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
+- **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: „Więcej” → „Szukaj w panelu”). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
 - **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
 - **Liczniki w menu:** liczba przy pozycji Automatyzacje, Infrastruktura lub Kopie i aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
-- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie.
+- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie; na telefonie zostaje sama wyszukiwarka.
+- **Na telefonie** (węższym niż 640 px, [HOM-241](https://linear.app/pawel-linkshell-homelab/issue/HOM-241)): dolny pasek ma Start, Aplikacje, Infra, Kopie i „Więcej” (Automatyzacje, Agenci, Linki, szukanie; licznik „Więcej” sumuje liczniki tych stron). Aplikacje i skróty „Na co dzień” to siatka ikon po 4 w rzędzie z nazwą i kropką stanu, bez opisów. Kafelek z listą od 5 wierszy pokazuje 3, resztę po „Pokaż wszystkie” (poza „Stan homelabu”). Tablet (640–1023 px) ma dolny pasek z 7 pozycjami.
+- **Ikona na ekranie początkowym iPhone'a:** Safari → Udostępnij → „Do ekranu początkowego”. Panel otwiera się wtedy bez paska Safari, pod nazwą „Homelab”.
 
 Jak to jest zrobione:
 
 - Strony to zakładki Homepage: każda grupa ma `tab` w `config/settings.yaml` → `layout`. Kolejność wpisów w `layout` to kolejność pozycji menu i grup na stronie.
-- Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
+- Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage; przycisk „Więcej”, zwijanie list i znaczniki dla iPhone'a dokłada `config/custom.js`. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
 - **Nowy kafelek** dodaj do istniejącej grupy. **Nowa grupa** musi dostać `tab` w `layout`, inaczej pokaże się na każdej stronie; pilnuje tego `scripts/checks/check_homepage.py`. Nowa strona potrzebuje też ikony w `custom.css` (`#<Nazwa>-tab`, a dla nazwy ze spacjami `[id="<Nazwa>-tab"]`) i najwyżej 7 pozycji w menu.
 
 ## Kafelki
@@ -200,6 +202,6 @@ Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poz
 ## Uwagi
 
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
-- `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40) są wersjonowane.
+- `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40; liczniki menu, HOM-138; telefon, HOM-241) są wersjonowane.
 - Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
 - Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.
