@@ -3,7 +3,7 @@ type: Module
 description: Media stack in CT 101 on `/mnt/crucial/media`.
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-updated: 2026-11-13 (HOM-26, HOM-196, HOM-204)
+updated: 2026-11-14 (HOM-26, HOM-196, HOM-204, HOM-184)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -14,6 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - beets `/opt/beets`: image `homelab/beets:local` (built locally), config `config/config.yaml` from the repo, db `config/library.db`; runs as 1000:1000.
 - Import inbox `/mnt/crucial/media/muzyka-do-importu/{albumy,single}`; ringtones `/mnt/crucial/media/dzwonki`; demoted duplicates and unpacked archives `/mnt/crucial/cache/muzyka-odlozone` (nothing is deleted).
 - Spotify recordings (Resona, `ENCODER=Resona x.y`) anywhere in the inbox: plugin `recordings.py` keeps one copy per ISRC (Resona often records a track twice as "X (2).flac" with different track numbers; extra copies to `odlozone/duplikaty-nagran`), stages them to `nagrania/<albumartist>/<album>/`, the loop imports them as-is (`-A --set data_source=Spotify`), then `merge` joins same-name Spotify albums (beets' `duplicate_action: merge` never runs for `-A`), `tidy` rewrites "X - Remix" titles (original in `spotify_title`) and moves worse copies to `odlozone` after repointing `.m3u8` lines. Other loose audio goes to `single/`; source folders emptied by `stage` are removed (inbox, `albumy`, `single`, `nagrania` stay).
+- Spotify library (HOM-184): export ZIP in `/inbox/spotify/` (skipped by `unpack`), plugin `spotifylib.py` (`beet spotify`, hourly in the loop, also without new audio) writes `Playlists/Spotify - <name>.m3u8` (+ `Spotify - Polubione`), `muzyka/Spotify - brakujące.md` (missing grouped by album, shop links) and `config/spotify.json`; files rewritten only when content changes. No audio download.
 - Container `essentia` (`homelab/essentia:local`) does mood/style analysis; internal HTTP only; results live in `library.db` and file tags.
 - Uploads go through FileBrowser Quantum (:8090). Beets moves inbox files into `muzyka/` within about an hour.
 - Backup: `/opt/*` in vzdump CT 101; media library nightly to PBS `host/media-library-auto` (daily 7, weekly 4; HOM-26); safety copies before big beets runs in `/mnt/crucial/cache/muzyka-przed-hom<N>`.
