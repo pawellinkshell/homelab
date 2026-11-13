@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/linear with a fake Linear API, no network (HOM-210)."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).with_name("linear")
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("linear_cli", str(SCRIPT))
+    spec = importlib.util.spec_from_loader("linear_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+TEAM = {"team": {"id": "team-1",
+                 "states": {"nodes": [{"id": "s-todo", "name": "Todo", "type": "unstarted"},
+                                      {"id": "s-prog", "name": "In Progress", "type": "started"}]},
+                 "labels": {"nodes": [{"id": "l-agent", "name": "agent", "isGroup": False, "parent": None},
+                                      {"id": "l-obszar", "name": "Obszar", "isGroup": True, "parent": None},
+                                      {"id": "l-backup", "name": "backup", "isGroup": False,
+                                       "parent": {"name": "Obszar"}},
+                                      {"id": "l-feat", "name": "Feature", "isGroup": False, "parent": None}]}}}
+PROJECTS = {"projects": {"nodes": [{"id": "p-auto", "name": "Autonomiczny flow agentów", "slugId": "d29"},
+                                   {"id": "p-fin", "name": "Finanse domowe", "slugId": "411"}]}}
+ISSUE = {"identifier": "HOM-1", "title": "T", "url": "https://linear.app/x/HOM-1", "priority": 0,
+         "updatedAt": "2026-11-13T00:00:00Z", "state": {"name": "Todo", "type": "unstarted"},
+         "labels": {"nodes": [{"name": "backup", "parent": {"name": "Obszar"}}]},
+         "project": None, "assignee": None, "parent": None, "description": "opis"}
+
+
+class LinearTest(unittest.TestCase):
+    def setUp(self):
+        self.m = load()
+        self.calls = []
+        self.responses = []
+
+        def fake_post(query, variables):
+            self.calls.append((query, variables))
+            for match, data in self.responses:
+                if match in query:
+                    return data
+            raise AssertionError("unexpected query: " + query[:80])
+
+        self.m._post = fake_post
+        self.respond("team(id:", {"data": TEAM})
+        self.respond("projects(first", {"data": PROJECTS})
+        self.respond("viewer { id }", {"data": {"viewer": {"id": "u-me"}}})
+
+    def respond(self, match, data):
+        self.responses.append((match, data))
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.m.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def last_vars(self, match):
+        return [v for q, v in self.calls if match in q][-1]
+
+    def test_get_prints_issue(self):
+        self.respond("description }", {"data": {"issue": ISSUE}})
+        code, out, _ = self.run_cli("get", "HOM-1")
+        self.assertEqual(code, 0)
+        self.assertIn("HOM-1: T", out)
+        self.assertIn("Labels: Obszar/backup", out)
+        self.assertIn("opis", out)
+
+    def test_list_filter_state_type_name_label_project(self):
+        self.respond("issues(filter", {"data": {"issues": {"nodes": [ISSUE], "pageInfo": {"hasNextPage": True}}}})
+        code, out, err = self.run_cli("list", "--state", "started", "--label", "Obszar/backup",
+                                      "--project", "autonom", "--updated=-P1D", "--limit", "5")
+        self.assertEqual(code, 0)
+        f = self.last_vars("issues(filter")["f"]
+        self.assertEqual(f["state"], {"type": {"eqIgnoreCase": "started"}})
+        self.assertEqual(f["labels"], {"some": {"name": {"eqIgnoreCase": "backup"}}})
+        self.assertEqual(f["project"], {"id": {"eq": "p-auto"}})
+        self.assertEqual(f["updatedAt"], {"gt": "-P1D"})
+        self.assertEqual(f["team"], {"key": {"eq": "HOM"}})
+        self.assertIn("HOM-1\tTodo\t[Obszar/backup]\tT", out)
+        self.assertIn("more", err)
+        self.run_cli("list", "--state", "In Progress")
+        self.assertEqual(self.last_vars("issues(filter")["f"]["state"], {"name": {"eqIgnoreCase": "In Progress"}})
+
+    def test_create_resolves_names(self):
+        self.respond("issueCreate", {"data": {"issueCreate": {"success": True, "issue": {
+            "identifier": "HOM-9", "url": "u"}}}})
+        code, out, _ = self.run_cli("create", "--title", "X", "--description", "D", "--label", "agent",
+                                    "--label", "Obszar/backup", "--project", "Autonomiczny",
+                                    "--state", "in progress", "--assignee", "me")
+        self.assertEqual(code, 0, out)
+        i = self.last_vars("issueCreate")["i"]
+        self.assertEqual(i, {"teamId": "team-1", "title": "X", "description": "D",
+                             "labelIds": ["l-agent", "l-backup"], "projectId": "p-auto",
+                             "stateId": "s-prog", "assigneeId": "u-me"})
+        self.assertIn("HOM-9", out)
+
+    def test_label_short_name_and_unknown(self):
+        self.assertEqual(self.m.label_id("backup"), "l-backup")
+        self.assertEqual(self.m.label_id("feature"), "l-feat")
+        with self.assertRaises(self.m.Fail) as e:
+            self.m.label_id("Obszar")  # a group label cannot be set
+        self.assertEqual(e.exception.code, 2)
+
+    def test_unknown_state_and_ambiguous_project(self):
+        code, _, err = self.run_cli("update", "HOM-1", "--state", "Nope")
+        self.assertEqual(code, 2)
+        self.assertIn("states: Todo, In Progress", err)
+        self.responses.insert(0, ("projects(first", {"data": {"projects": {"nodes": [
+            {"id": "a", "name": "Media A", "slugId": "1"}, {"id": "b", "name": "Media B", "slugId": "2"}]}}}))
+        with self.assertRaises(self.m.Fail):
+            self.m.project_id("media")
+
+    def test_update_labels_and_state(self):
+        self.respond("issueUpdate", {"data": {"issueUpdate": {"success": True, "issue": ISSUE}}})
+        code, out, _ = self.run_cli("update", "HOM-1", "--state", "Todo", "--add-label", "agent",
+                                    "--remove-label", "backup")
+        self.assertEqual(code, 0)
+        v = self.last_vars("issueUpdate")
+        self.assertEqual(v["id"], "HOM-1")
+        self.assertEqual(v["i"], {"stateId": "s-todo", "addedLabelIds": ["l-agent"],
+                                  "removedLabelIds": ["l-backup"]})
+        code, _, err = self.run_cli("update", "HOM-1")
+        self.assertEqual(code, 2)
+        self.assertIn("nothing to update", err)
+
+    def test_comment_from_file_and_empty(self):
+        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
+            f.write("Checkpoint")
+        try:
+            code, out, _ = self.run_cli("comment", "HOM-1", "-f", f.name)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.last_vars("commentCreate")["i"], {"issueId": "uuid-1", "body": "Checkpoint"})
+        code, _, err = self.run_cli("comment", "HOM-1", "  ")
+        self.assertEqual(code, 2)
+
+    def test_api_error_exit_3(self):
+        self.respond("description }", {"errors": [{"message": "Entity not found: Issue"}]})
+        code, _, err = self.run_cli("get", "HOM-404")
+        self.assertEqual(code, 3)
+        self.assertIn("Entity not found", err)
+
+    def test_missing_key_file_exit_4(self):
+        m = load()
+        m.TOKEN_FILE = os.path.join(tempfile.mkdtemp(), "none")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = m.main(["get", "HOM-1"])
+        self.assertEqual(code, 4)
+        self.assertIn("no key file", err.getvalue())
+
+    def test_token_never_printed(self):
+        d = tempfile.mkdtemp()
+        tok = os.path.join(d, "t")
+        Path(tok).write_text("lin_api_SECRET123\n")
+        m = load()
+        m.TOKEN_FILE = tok
+        self.assertEqual(m._token(), "lin_api_SECRET123")
+        self.assertNotIn("SECRET", SCRIPT.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

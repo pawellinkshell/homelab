@@ -50,6 +50,27 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 
 Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h.
 
+## Linear, gdy claude.ai nie działa (HOM-210)
+
+Agent korzysta z Linear przez konektor claude.ai. Przy awarii po stronie Anthropic konektor zwraca błędy, choć sam Linear działa (13.11: „upstream connect error … connection timeout”). Wtedy agent przechodzi na skrypt `scripts/agent/linear`, który łączy się z `api.linear.app` bezpośrednio, własnym kluczem:
+
+| Co | Polecenie |
+|---|---|
+| Zadanie | `scripts/agent/linear get HOM-174` |
+| Lista | `scripts/agent/linear list --state started --label czeka-na-właściciela --updated=-P1D` |
+| Komentarze / nowy komentarz | `scripts/agent/linear comments HOM-174`, `scripts/agent/linear comment HOM-174 -f plik.md` |
+| Nowe zadanie | `scripts/agent/linear create --title "…" -f opis.md --label agent --label Feature --project Autonomiczny --state "In Progress" --assignee me` |
+| Status, etykiety | `scripts/agent/linear update HOM-174 --state Done --remove-label czeka-na-właściciela` |
+| Cokolwiek innego | `scripts/agent/linear gql '{ viewer { name } }'` |
+
+Klucz `claude-ct103` (Linear → Settings → API → API keys; uprawnienia Read + Write, tylko zespół HOM) leży w `~/.config/homelab/linear-token` (600). Skrypt go nie wypisuje. Nowy klucz zapisujesz tak (`pct enter 103`, potem `su - claude`):
+
+```bash
+read -rs T && printf %s "$T" > ~/.config/homelab/linear-token && chmod 600 ~/.config/homelab/linear-token; unset T
+```
+
+Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt), 3 błąd API lub sieci, 4 brak pliku z kluczem.
+
 ## Koszt kontekstu: karty OKF i strażnik cache (HOM-179)
 
 - **Karty OKF** (`.ai/okf/`, po angielsku, dla agentów): jedna krótka karta na moduł (do 60 linii). Agent czyta indeks i potrzebne karty zamiast całej dokumentacji. Karty są w formacie Google OKF v0.2 (format: `.ai/okf-format.md`, indeks: `.ai/okf/index.md`). Zmiana w module aktualizuje kartę w tym samym PR. Pilnuje tego `scripts/checks/check_okf.py` w `run_checks.py`: zmiana pliku z `code_refs` karty bez zmiany samej karty to błąd (wyjątek: linia `OKF-unchanged: <karta>` w opisie commita), a karta po terminie `stale_after` wymaga sprawdzenia. Skill: `.claude/skills/okf`.
@@ -61,4 +82,4 @@ Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_
 
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci).

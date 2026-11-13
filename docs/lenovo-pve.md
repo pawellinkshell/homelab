@@ -104,7 +104,7 @@ Uprawnienia agenta są celowo wąskie:
 | Dostęp | Zakres | Gdzie leży poświadczenie |
 |---|---|---|
 | GitHub | Fine-grained PAT tylko dla `pawellinkshell/homelab`: Contents i Pull requests (zapis), Actions i Metadata (odczyt) | `~/.config/gh/hosts.yml` w CT 103 |
-| Linear | MCP przez konektor claude.ai | Poza kontenerem (konto claude.ai) |
+| Linear | MCP przez konektor claude.ai; gdy claude.ai ma awarię: skrypt `scripts/agent/linear` z własnym kluczem API `claude-ct103` (Read + Write, tylko zespół HOM) prosto do `api.linear.app` ([HOM-210](https://linear.app/pawel-linkshell-homelab/issue/HOM-210)) | Konektor: poza kontenerem (konto claude.ai); klucz: `~/.config/homelab/linear-token` (600) w CT 103 |
 | SSH do CT 101 | `claude` (grupa `docker`, czyli w praktyce root w CT 101); klucz `claude@ct103-homelab-agent` | `~/.ssh/id_ed25519` w CT 103 |
 | SSH do hostów `pve` i ASUS | Konto `claude` z `sudo`, klucz `claude@ct103-hosts` tylko z `192.168.51.15`; **dostęp domyślnie wyłączony**, włączany przełącznikiem na Homepage (AI → Claude) na 1 h / 4 h / do końca dnia przez [`claude-gate`](https://github.com/pawellinkshell/homelab/tree/main/deploy/claude-gate); `ssh pve`/`ssh asus` ocenia [bramka pasa 2](claude-gate.md), a `ssh pve-ask`/`ssh asus-ask` (klucz `claude@ct103-hosts-ask`) zatwierdza właściciel w Claude Code | `~/.ssh/id_ed25519_hosts` i `~/.ssh/id_ed25519_hosts_ask` w CT 103 |
 | `pve-op` na `pve` | Konto `pve-agent`, klucz `pve-op@ct103` tylko z `192.168.51.15`, wymuszone polecenie `pve-op` (bez powłoki); operacje z zamkniętej listy **bez przełącznika i bez zatwierdzania** (reguła `allow` dla `ssh pve-op`). Opis: [pve-op](pve-op.md) | `~/.ssh/id_ed25519_pve_op` w CT 103 |

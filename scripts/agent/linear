@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""linear: direct Linear API client for the CT 103 agent (HOM-210).
+
+The Linear MCP connector goes through claude.ai. When claude.ai has an outage the
+connector times out while Linear itself works (2026-11-13). This script talks to
+api.linear.app directly with the agent's own key, so work in Linear goes on.
+The connector stays the first choice; use this when it returns errors.
+
+Key: personal API key `claude-ct103` (Read + Write, team HOM only), created by the
+owner; file ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FILE.
+The key is never printed.
+
+Usage:
+    scripts/agent/linear get HOM-174 [--json]
+    scripts/agent/linear list [--state started|Todo|...] [--label agent] [--project Autonomiczny]
+                              [--updated=-P1D] [--limit 50]
+    scripts/agent/linear comments HOM-174
+    scripts/agent/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
+    scripts/agent/linear create --title T (--description TEXT | -f FILE) [--label L ...]
+                                [--project P] [--state S] [--assignee me]
+    scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
+                                [--title T] [-f FILE] [--assignee me]
+    scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
+
+--state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
+(backlog, unstarted, started, completed, canceled). A label is its name or
+"Group/name" (Obszar/backup). --project matches a project name part or its slug id.
+
+Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key file.
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+API = os.environ.get("LINEAR_API", "https://api.linear.app/graphql")
+TOKEN_FILE = os.environ.get("LINEAR_TOKEN_FILE", os.path.expanduser("~/.config/homelab/linear-token"))
+TEAM = os.environ.get("LINEAR_TEAM", "HOM")
+STATE_TYPES = {"triage", "backlog", "unstarted", "started", "completed", "canceled"}
+
+
+class Fail(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def _token():
+    try:
+        with open(TOKEN_FILE) as f:
+            tok = f.read().strip()
+    except OSError:
+        raise Fail(4, f"no key file {TOKEN_FILE} (owner creates it, see docs/agent-handoff.md)")
+    if not tok:
+        raise Fail(4, f"key file {TOKEN_FILE} is empty")
+    return tok
+
+
+def _post(query, variables):
+    """POST one GraphQL request; returns the parsed JSON body. Tests replace this."""
+    body = json.dumps({"query": query, "variables": variables or {}}).encode()
+    req = urllib.request.Request(API, data=body, method="POST", headers={
+        "Authorization": _token(), "Content-Type": "application/json",
+        "User-Agent": "homelab-agent-linear"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            return json.load(e)
+        except ValueError:
+            raise Fail(3, f"HTTP {e.code} from Linear")
+    except (urllib.error.URLError, OSError) as e:
+        raise Fail(3, f"network error: {e}")
+
+
+def gql(query, variables=None):
+    res = _post(query, variables)
+    if res.get("errors"):
+        msgs = "; ".join(e.get("message", "?") for e in res["errors"])
+        raise Fail(3, f"Linear API error: {msgs}")
+    return res.get("data") or {}
+
+
+# ---------- name resolution ----------
+
+_TEAM_Q = """query($key: String!) { team(id: $key) { id
+  states { nodes { id name type } }
+  labels(first: 100) { nodes { id name isGroup parent { name } } } } }"""
+
+_team_cache = None
+
+
+def team():
+    global _team_cache
+    if _team_cache is None:
+        _team_cache = gql(_TEAM_Q, {"key": TEAM}).get("team")
+        if not _team_cache:
+            raise Fail(2, f"team {TEAM} not found (is the key limited to another team?)")
+    return _team_cache
+
+
+def state_id(name):
+    for s in team()["states"]["nodes"]:
+        if s["name"].lower() == name.lower():
+            return s["id"]
+    names = ", ".join(s["name"] for s in team()["states"]["nodes"])
+    raise Fail(2, f"unknown state {name!r}; states: {names}")
+
+
+def label_name(lb):
+    return f'{lb["parent"]["name"]}/{lb["name"]}' if lb.get("parent") else lb["name"]
+
+
+def label_id(name):
+    labels = [lb for lb in team()["labels"]["nodes"] if not lb.get("isGroup")]
+    want = name.lower()
+    exact = [lb for lb in labels if label_name(lb).lower() == want]
+    if not exact and "/" not in name:
+        exact = [lb for lb in labels if lb["name"].lower() == want]
+    if len(exact) == 1:
+        return exact[0]["id"]
+    if len(exact) > 1:
+        raise Fail(2, f"label {name!r} is ambiguous: " + ", ".join(label_name(lb) for lb in exact))
+    raise Fail(2, f"unknown label {name!r}; labels: " + ", ".join(sorted(label_name(lb) for lb in labels)))
+
+
+_PROJECTS_Q = "query { projects(first: 100) { nodes { id name slugId } } }"
+
+
+def project_id(text):
+    nodes = gql(_PROJECTS_Q)["projects"]["nodes"]
+    hit = [p for p in nodes if p["slugId"] == text or p["name"].lower() == text.lower()]
+    if not hit:
+        hit = [p for p in nodes if text.lower() in p["name"].lower()]
+    if len(hit) == 1:
+        return hit[0]["id"]
+    names = ", ".join(p["name"] for p in (hit or nodes))
+    raise Fail(2, f"project {text!r} {'is ambiguous' if hit else 'not found'}: {names}")
+
+
+def viewer_id():
+    return gql("query { viewer { id } }")["viewer"]["id"]
+
+
+# ---------- commands ----------
+
+_ISSUE_FIELDS = """identifier title url priority updatedAt
+  state { name type } labels { nodes { name parent { name } } }
+  project { name } assignee { name } parent { identifier }"""
+
+
+def _labels(issue):
+    return [label_name(lb) for lb in issue["labels"]["nodes"]]
+
+
+def _line(i):
+    labels = ",".join(_labels(i))
+    return f'{i["identifier"]}\t{i["state"]["name"]}\t[{labels}]\t{i["title"]}'
+
+
+def cmd_get(a):
+    q = f"query($id: String!) {{ issue(id: $id) {{ {_ISSUE_FIELDS} description }} }}"
+    i = gql(q, {"id": a.id})["issue"]
+    if a.json:
+        return print(json.dumps(i, ensure_ascii=False, indent=1))
+    print(f'{i["identifier"]}: {i["title"]}')
+    print(f'Status: {i["state"]["name"]} | Labels: {", ".join(_labels(i)) or "-"} | '
+          f'Project: {(i.get("project") or {}).get("name", "-")} | '
+          f'Assignee: {(i.get("assignee") or {}).get("name", "-")}')
+    if i.get("parent"):
+        print(f'Parent: {i["parent"]["identifier"]}')
+    print(i["url"])
+    print()
+    print(i.get("description") or "")
+
+
+def list_filter(a):
+    f = {"team": {"key": {"eq": TEAM}}}
+    if a.state:
+        key = "type" if a.state.lower() in STATE_TYPES else "name"
+        f["state"] = {key: {"eqIgnoreCase": a.state}}
+    if a.label:
+        f["labels"] = {"some": {"name": {"eqIgnoreCase": a.label.split("/")[-1]}}}
+    if a.project:
+        f["project"] = {"id": {"eq": project_id(a.project)}}
+    if a.updated:
+        f["updatedAt"] = {"gt": a.updated}
+    return f
+
+
+def cmd_list(a):
+    q = (f"query($f: IssueFilter, $n: Int) {{ issues(filter: $f, first: $n, orderBy: updatedAt) "
+         f"{{ nodes {{ {_ISSUE_FIELDS} }} pageInfo {{ hasNextPage }} }} }}")
+    res = gql(q, {"f": list_filter(a), "n": a.limit})["issues"]
+    for i in res["nodes"]:
+        print(_line(i))
+    if res["pageInfo"]["hasNextPage"]:
+        print(f"... more; raise --limit (now {a.limit})", file=sys.stderr)
+
+
+def cmd_comments(a):
+    q = """query($id: String!) { issue(id: $id) { comments(first: 100) { nodes {
+      createdAt body user { name } parent { id } } } } }"""
+    nodes = gql(q, {"id": a.id})["issue"]["comments"]["nodes"]
+    for c in sorted(nodes, key=lambda c: c["createdAt"]):
+        who = (c.get("user") or {}).get("name", "?")
+        reply = " (reply)" if c.get("parent") else ""
+        print(f'--- {c["createdAt"][:16]} {who}{reply}')
+        print(c["body"])
+
+
+def _text(inline, path):
+    if path:
+        if path == "-":
+            return sys.stdin.read()
+        with open(path) as f:
+            return f.read()
+    if inline == "-":
+        return sys.stdin.read()
+    return inline
+
+
+def _issue_uuid(ident):
+    return gql("query($id: String!) { issue(id: $id) { id } }", {"id": ident})["issue"]["id"]
+
+
+def cmd_comment(a):
+    body = _text(a.text, a.file)
+    if not body or not body.strip():
+        raise Fail(2, "empty comment")
+    q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success comment { url } } }"
+    r = gql(q, {"i": {"issueId": _issue_uuid(a.id), "body": body}})["commentCreate"]
+    print(r["comment"]["url"])
+
+
+def cmd_create(a):
+    inp = {"teamId": team()["id"], "title": a.title}
+    desc = _text(a.description, a.file)
+    if desc:
+        inp["description"] = desc
+    if a.label:
+        inp["labelIds"] = [label_id(n) for n in a.label]
+    if a.project:
+        inp["projectId"] = project_id(a.project)
+    if a.state:
+        inp["stateId"] = state_id(a.state)
+    if a.assignee:
+        inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
+    q = "mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { identifier url } } }"
+    i = gql(q, {"i": inp})["issueCreate"]["issue"]
+    print(f'{i["identifier"]} {i["url"]}')
+
+
+def cmd_update(a):
+    inp = {}
+    if a.title:
+        inp["title"] = a.title
+    if a.file:
+        inp["description"] = _text(None, a.file)
+    if a.state:
+        inp["stateId"] = state_id(a.state)
+    if a.add_label:
+        inp["addedLabelIds"] = [label_id(n) for n in a.add_label]
+    if a.remove_label:
+        inp["removedLabelIds"] = [label_id(n) for n in a.remove_label]
+    if a.assignee:
+        inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
+    if not inp:
+        raise Fail(2, "nothing to update")
+    q = (f"mutation($id: String!, $i: IssueUpdateInput!) {{ issueUpdate(id: $id, input: $i) "
+         f"{{ success issue {{ {_ISSUE_FIELDS} }} }} }}")
+    print(_line(gql(q, {"id": a.id, "i": inp})["issueUpdate"]["issue"]))
+
+
+def cmd_gql(a):
+    variables = json.loads(a.vars) if a.vars else None
+    print(json.dumps(gql(a.query, variables), ensure_ascii=False, indent=1))
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="linear", description="Direct Linear API client (HOM-210)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("get")
+    s.add_argument("id")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_get)
+
+    s = sub.add_parser("list")
+    s.add_argument("--state")
+    s.add_argument("--label")
+    s.add_argument("--project")
+    s.add_argument("--updated", help="ISO date or duration; write --updated=-P1D")
+    s.add_argument("--limit", type=int, default=50)
+    s.set_defaults(fn=cmd_list)
+
+    s = sub.add_parser("comments")
+    s.add_argument("id")
+    s.set_defaults(fn=cmd_comments)
+
+    s = sub.add_parser("comment")
+    s.add_argument("id")
+    s.add_argument("text", nargs="?")
+    s.add_argument("-f", "--file")
+    s.set_defaults(fn=cmd_comment)
+
+    s = sub.add_parser("create")
+    s.add_argument("--title", required=True)
+    s.add_argument("--description")
+    s.add_argument("-f", "--file", help="description from a file ('-' = stdin)")
+    s.add_argument("--label", action="append")
+    s.add_argument("--project")
+    s.add_argument("--state")
+    s.add_argument("--assignee", help="'me' or a user id")
+    s.set_defaults(fn=cmd_create)
+
+    s = sub.add_parser("update")
+    s.add_argument("id")
+    s.add_argument("--title")
+    s.add_argument("-f", "--file", help="new description from a file ('-' = stdin)")
+    s.add_argument("--state")
+    s.add_argument("--add-label", action="append")
+    s.add_argument("--remove-label", action="append")
+    s.add_argument("--assignee", help="'me' or a user id")
+    s.set_defaults(fn=cmd_update)
+
+    s = sub.add_parser("gql")
+    s.add_argument("query")
+    s.add_argument("--vars", help="JSON object")
+    s.set_defaults(fn=cmd_gql)
+    return p
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
+    try:
+        a.fn(a)
+    except Fail as e:
+        print(f"linear: {e}", file=sys.stderr)
+        return e.code
+    except (OSError, ValueError) as e:
+        print(f"linear: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
