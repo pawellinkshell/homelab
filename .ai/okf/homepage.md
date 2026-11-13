@@ -1,11 +1,12 @@
 ---
-id: homepage
-scope: [deploy/homepage/**]
+type: Module
+description: Start panel with one tile per service, host stats and update status.
+code_refs: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
 updated: 2026-11-13 (HOM-133)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
-Purpose: start panel with one tile per service, host stats and update status.
 
 ## Facts
 - CT 101 `/opt/homepage`, port 3000 bound to 192.168.51.12 only; `hoststats` container (port 8080) polls Glances and the PVE API every minute.

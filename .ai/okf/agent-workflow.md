@@ -1,16 +1,17 @@
 ---
-id: agent-workflow
-scope: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
+type: Workflow
+description: The path every change takes and the limits on it.
+code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
 updated: 2026-11-13 (HOM-133)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
-Purpose: the path every change takes and the limits on it.
 
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.
 - Work in a worktree: `git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`.
-- CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything).
+- CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything). It includes `check_okf.py`: a changed file in a card's `code_refs` needs that card updated, or `OKF-unchanged: <id>` in a commit message.
 - `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL.
 - `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (`prNumber`, cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - `scripts/agent/automerge <PR>` (HOM-132): class A `docs/**`, `README.md`, `mkdocs.yml`, `scripts/**` outside class C; class B `deploy/<stack>/**` of the CT 101 stacks listed in the script, but never compose files, `Dockerfile`, `*.env.example`, `ts-config/`, removed/renamed files or `.env`. Class C (owner only, `.github/CODEOWNERS`): `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`, root components of `pve-op deploy`.

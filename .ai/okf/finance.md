@@ -1,11 +1,12 @@
 ---
-id: finance
-scope: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
+type: Module
+description: Household ledger fed by banks, plus partner settlements.
+code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, deploy/firefly/README.md, deploy/spliit/README.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Finance: Firefly III, Data Importer, Spliit
-Purpose: household ledger fed by banks, plus partner settlements.
 
 ## Facts
 - Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron, bank-sync, tailscale. Currency PLN.

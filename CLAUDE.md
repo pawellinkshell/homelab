@@ -2,7 +2,7 @@
 
 Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Plans and tasks: Linear team **HOM**. These rules bind agents (CT 103 sessions, Cezar in CT 104) and are the basis for PR review.
 
-**Knowledge first:** read `.ai/okf/INDEX.md` and only the cards the task touches (skill `okf`). Read `docs/` or code by range, only for what a card lacks. Update the card in the same PR when behaviour in its scope changes.
+**Knowledge first:** read `.ai/okf/index.md` and only the cards the task touches (skill `okf`). Read `docs/` or code by range, only for what a card lacks. Update the card in the same PR when behaviour in its scope changes.
 
 ## Language (HOM-76)
 
