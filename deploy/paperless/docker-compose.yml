@@ -5,7 +5,7 @@
 # Sekrety (PAPERLESS_SECRET_KEY, PAPERLESS_DBPASS, TS_AUTHKEY) tylko w ./.env, wzór: .env.example.
 services:
   broker:
-    image: redis:8.8.4-alpine@sha256:c027ae0f677dcf73d74038256f5b88c9ba7b11ccbfae97e96a9f091208d36125
+    image: redis:8.8.4-alpine@sha256:1273af45b299d2b8b60d0e400d90aa6c2c5b1794f01d6a7ca60ff3ba6e65efb5
     volumes:
       - ./redisdata:/data
     restart: unless-stopped
