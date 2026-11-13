@@ -22,9 +22,15 @@ Every run after the first is incremental: the task header carries
 the reviewer computes `git diff <previous SHA>..<head SHA>` itself and checks the
 findings against the PR comment of that run (HOM-190).
 
+HOM-153: a run stopped by the usage limit ("You've hit your 5-hour limit") is not a FAIL:
+no PR comment, the commit status stays pending, exit 7, and it does not count toward
+MAX_RUNS. Cezar resumes such a run itself with a `continue-N` step; `--result` then takes the
+verdict from that last step's review text (the `verdict` check step never runs there).
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
-6 head SHA already reviewed (push a fix first).
+6 head SHA already reviewed (push a fix first),
+7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it).
 """
 import argparse
 import json
@@ -43,6 +49,8 @@ MARKER = "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->"
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
+LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
+INTERRUPTED = 7
 
 
 def die(code, msg):
@@ -115,12 +123,13 @@ def pr_runs(number):
     return sorted(out, key=lambda r: r.get("createdAt") or "")
 
 
-def findings_of(run):
+def findings_of(run, text=""):
     """FAIL rows and the „Fixes required” section of a finished run's review (verdict step
-    output, else the review step summary, else the run events). Empty when there is no text."""
+    output, else the review step summary, else `text`, else the run events). Empty when there
+    is no text."""
     outs = (run.get("graphState") or {}).get("outputs") or {}
     text = ((outs.get("verdict") or {}).get("output")
-            or (outs.get("review") or {}).get("summary") or "")
+            or (outs.get("review") or {}).get("summary") or text or "")
     if not text:  # HOM-190: no step output in graphState → the run's event history
         text = review_text(run["id"])
     rows = [l for l in text.splitlines() if l.startswith("|") and re.search(r"\|\s*FAIL\b", l)]
@@ -142,8 +151,9 @@ def incremental_section(prev, head):
     """HOM-180/HOM-190: task block for a run after the first one. No diff here: the reviewer
     computes `git diff <prev>..<head>` itself and checks the findings against the PR comment."""
     psha, _ = head_of(prev)
-    verdict = verdict_of(prev)
-    found = findings_of(prev) if verdict == "fail" else ""
+    text = review_text(prev["id"]) if resumed(prev) else ""  # HOM-153
+    verdict = verdict_of(prev, text)
+    found = findings_of(prev, text) if verdict == "fail" else ""
     # Lines starting with "## " would look like task sections; indent them.
     found = re.sub(r"^(#+ )", r"  \1", found, flags=re.M)
     s = ("## Incremental review (HOM-180)\n"
@@ -161,8 +171,15 @@ def incremental_section(prev, head):
 def check_limits(number, head, owner_approved):
     """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
     (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
-    runs = pr_runs(number)
-    same = [r for r in runs if head_of(r)[0] == head]
+    every = pr_runs(number)
+    runs = [r for r in every if not interrupted(r)]  # HOM-153: a limit stop is not a round
+    same = [r for r in every if head_of(r)[0] == head]
+    if same and interrupted(same[-1]) and not owner_approved:
+        die(INTERRUPTED, "PR #%d head %s: run %s was stopped by the usage limit (%s). Cezar "
+                         "resumes it after the reset; then run: scripts/agent/pr-review --result %s (if it is "
+                         "never resumed: ask the owner, then rerun with --owner-approved)"
+            % (number, head[:7], same[-1]["id"][:8], last_step(same[-1]).get("error"),
+               same[-1]["id"]))
     if same and not owner_approved:
         die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
                "a FAIL is never replaced by re-running the same commit."
@@ -223,11 +240,30 @@ def steps_of(run):
     return {x["id"]: x for x in s}
 
 
+def last_step(run):
+    """The step that started last (a resumed run ends with `continue-N`); {} before any."""
+    started = [s for s in steps_of(run).values() if s.get("startedAt")]
+    return max(started, key=lambda s: s["startedAt"]) if started else {}
+
+
+def interrupted(run):
+    """HOM-153: the usage limit stopped the run's last step; Cezar resumes it after the reset."""
+    return (run.get("status") != "done" and run.get("status") not in ("running", "starting")
+            and bool(LIMIT_RE.search(last_step(run).get("error") or "")))
+
+
+def resumed(run):
+    """A finished run that Cezar resumed after a limit stop: the last step is `continue-N`
+    and the `verdict` check step never ran."""
+    return (run.get("status") == "done" and last_step(run).get("id", "").startswith("continue-")
+            and steps_of(run).get("verdict", {}).get("status") != "done")
+
+
 def wait(run_id):
     deadline = time.time() + TIMEOUT
     while True:
         run = find_run(run_id)
-        if run.get("status") not in ACTIVE:
+        if run.get("status") not in ACTIVE or interrupted(run):
             return run
         if time.time() > deadline:
             die(4, "run %s still %s after %ds" % (run_id, run.get("status"), TIMEOUT))
@@ -251,12 +287,25 @@ def review_text(run_id):
     return hits[-1] if hits else "(no review text in the run events)"
 
 
-def verdict_of(run):
-    """pass only when the run finished and the verdict check step passed."""
-    st = steps_of(run)
-    ok = (run.get("workflow") == WORKFLOW and run.get("status") == "done"
-          and st.get("verdict", {}).get("status") == "done")
+def text_verdict(text, sha):
+    """The `verdict` step's check applied to the review text: it names the head SHA and its
+    last non-empty line is exactly `VERDICT: pass`."""
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    lines = [l for l in lines if not l.startswith("CEZ:")]  # Cezar markers after the verdict
+    ok = bool(sha) and ("Head: " + sha) in lines and bool(lines) and lines[-1] == "VERDICT: pass"
     return "pass" if ok else "fail"
+
+
+def verdict_of(run, text=None):
+    """pass when the run finished and the verdict check step passed; for a run resumed after
+    a limit stop (HOM-153), when the last step's review text passes the same check."""
+    if run.get("workflow") != WORKFLOW or run.get("status") != "done":
+        return "fail"
+    if steps_of(run).get("verdict", {}).get("status") == "done":
+        return "pass"
+    if resumed(run) and last_step(run).get("status") == "done":
+        return text_verdict(review_text(run["id"]) if text is None else text, head_of(run)[0])
+    return "fail"
 
 
 def head_of(run):
@@ -268,8 +317,17 @@ def head_of(run):
 def report(run_id, comment=True):
     run = wait(run_id)
     sha, number = head_of(run)
-    verdict = verdict_of(run)
+    if interrupted(run):
+        err = last_step(run).get("error") or "usage limit"
+        set_status(sha, "pending", "Przerwane limitem; Cezar wznowi przebieg %s" % run["id"][:8])
+        print("pr-review: run %s for PR #%d was stopped by the usage limit (%s). Not a FAIL: no PR "
+              "comment, not counted as a round. Cezar resumes it after the reset; then run: "
+              "scripts/agent/pr-review --result %s" % (run["id"][:8], number, err, run["id"]),
+              file=sys.stderr)
+        print("\nverdict=interrupted run=%s sha=%s pr=%d" % (run["id"], sha, number))
+        return INTERRUPTED
     text = review_text(run["id"])
+    verdict = verdict_of(run, text)
     cost = run.get("costUsd") or 0
     body = ("**Recenzja Cezara: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
             % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
