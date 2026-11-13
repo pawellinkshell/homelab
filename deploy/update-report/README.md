@@ -1,6 +1,6 @@
 # update-report — raport oczekujących aktualizacji hostów PVE
 
-Skrypt dla sekcji „Aktualizacje” na Homepage ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42)). Działa na Lenovo (`pve`) i na ASUS-ie (`pbs`). **Niczego nie instaluje.** Odświeża tylko listy pakietów apt.
+Skrypt dla kafelków „Systemy” i „Aplikacje” na Homepage ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42)). Działa na Lenovo (`pve`) i na ASUS-ie (`pbs`). **Niczego nie instaluje.** Odświeża tylko listy pakietów apt.
 
 ## Co zbiera
 

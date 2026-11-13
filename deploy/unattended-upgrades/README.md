@@ -4,7 +4,7 @@ Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://lin
 
 ## Zasady
 
-- **Tylko repozytorium security Debiana** (`${distro_codename}-security`). Wydania punktowe (`trixie`, `trixie-updates`) i repozytoria zewnętrzne, np. Dockera, się nie aktualizują. Te zmiany idą przez kafelki „Aktualizacje” i robi je człowiek.
+- **Tylko repozytorium security Debiana** (`${distro_codename}-security`). Wydania punktowe (`trixie`, `trixie-updates`) i repozytoria zewnętrzne, np. Dockera, się nie aktualizują. Te zmiany widać w kafelkach „Systemy” i „Aplikacje” i robi je agent albo człowiek w oknie serwisowym.
 - **Bez restartu.** `Automatic-Reboot "false"`. Gdy pakiet zażąda restartu (`/run/reboot-required`), kafelek pokaże „🔄 restart kontenera zalecany”.
 - **Bez usuwania pakietów.** Wyłączone `Remove-Unused-Dependencies` i podobne opcje.
 - **Poza oknem backupu** (01:55–05:00). Listy apt odświeżają się o 05:15 (+ do 10 min), a poprawki instalują się o 05:30 (+ do 15 min). `Persistent=false`, więc po starcie kontenera przebieg nie jest nadrabiany. Inaczej mógłby trafić w okno backupu.
@@ -38,7 +38,7 @@ Skrypt na koniec pokazuje następne uruchomienie timerów i aktywną listę źr�
 
 ## Sprawdzenie
 
-- Kafelki „System CT 101/102/103” w sekcji Aktualizacje, pole **Auto-poprawki**: data ostatniego przebiegu i zainstalowane pakiety. Dane zbiera [`update-report`](../update-report/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
+- Kafelek „Systemy” (strona Kopie i aktualizacje): wiersz CT dopisuje **auto-poprawki**, gdy przebieg ma ostrzeżenie; data ostatniego przebiegu i pakiety są pod `/api/updates/ct10x`. Dane zbiera [`update-report`](../update-report/README.md) na `pve` z `/var/log/unattended-upgrades/unattended-upgrades.log`.
 - Ręcznie: `pct exec 101 -- tail -n 20 /var/log/unattended-upgrades/unattended-upgrades.log`
 - Podgląd bez instalacji: `pct exec 101 -- unattended-upgrade --dry-run -v`. Uwaga: dry-run też zapisuje się w logu i do następnego przebiegu kafelek pokaże „w toku”.
 

@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-14 (HOM-247, HOM-233, HOM-215, HOM-212, HOM-174)
+updated: 2026-11-14 (HOM-247, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -30,6 +30,6 @@ stale_after: 2027-02-11T00:00:00Z
 - Never merge a Renovate PR as the agent unless `automerge` allows it.
 
 ## Check
-- Homepage → Aktualizacje page; `ssh pve-op diag <target> docker` for container state (see `ssh pve-op help`).
+- Homepage → Kopie i aktualizacje page (tiles „Systemy”, „Aplikacje”); `ssh pve-op diag <target> docker` for container state (see `ssh pve-op help`).
 - Rollback: `[apps]` stacks via `wdroz.py`/`app-rollback`; manual stacks: restore `.bak-pr<N>`, `docker compose up -d` (old image stays local).
 - After changing `scripts/smoke/smoke.py` or `smoke.json`: `cp` both to `deploy/smoke/`, then after merge `ssh pve-op deploy smoke`.

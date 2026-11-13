@@ -12,7 +12,7 @@
 | Home Assistant OS (VM 100), AdGuard Home (CT 102) | Własne aktualizatory (HA robi kopię przed aktualizacją) | Ręcznie, z powiadomieniem na Homepage |
 | Claude Code (CT 103) | Aktualizuje się sam | Automatycznie |
 
-**Widoczność (faza 2, działa od 2026-11-07):** sekcja „Aktualizacje” na Homepage — kafelek dla każdej usługi z wersją obecną i dostępną. Właściciel ma się dowiadywać o aktualizacji od razu z Homepage. Opis niżej w sekcji [Faza 2](#faza-2-sekcja-aktualizacje-na-homepage).
+**Widoczność (faza 2, działa od 2026-11-07):** kafelki „Systemy” i „Aplikacje” na Homepage (strona Kopie i aktualizacje) — wiersz dla każdego hosta, CT i aplikacji. Właściciel ma się dowiadywać o aktualizacji od razu z Homepage. Opis niżej w sekcji [Faza 2](#faza-2-sekcja-aktualizacje-na-homepage).
 
 ### Zasady wspólne
 
@@ -97,7 +97,7 @@ Instalacją tych aktualizacji zajmą się następne fazy: 3 (LXC), 4 (obrazy Doc
 | Godzina | Listy apt o 05:15, instalacja o 05:30 (z losowym opóźnieniem do 15 min), czyli po oknie backupu 01:55–05:00 |
 | Restart | Nigdy automatycznie. Kafelek pokazuje „🔄 restart kontenera zalecany”, gdy pakiet tego wymaga |
 | Usuwanie pakietów | Wyłączone |
-| Widoczność | Pole „Auto-poprawki” na kafelkach „System CT 101/102/103”: czas ostatniego przebiegu i zainstalowane pakiety |
+| Widoczność | Wiersze CT w kafelku „Systemy”: dopisek „auto-poprawki”, gdy przebieg ma ostrzeżenie; szczegóły (czas przebiegu, pakiety) pod `/api/updates/ct10x` |
 
 Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
 
@@ -135,7 +135,7 @@ Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). N
     - `cp /opt/<stos>/docker-compose.yml /opt/<stos>/docker-compose.yml.bak-pr<pr>`;
     - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
 3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`), beets z essentia (`/opt/beets`, `/opt/beets/essentia`) archiwum poczty (`/opt/poczta`) i terminy Paperlessa (`/opt/paperless/terminy`, `docker compose build --pull terminy`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy także `requirements.txt`, dla essentia `requirements.txt` i `requirements-shazam.txt`), potem `docker compose build --pull && docker compose up -d`.
-4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
+4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), wiersz usługi w kafelku „Aplikacje” pokazuje „✅ aktualne”.
 5. **Gdy coś nie działa** — stosy z `app-deploy` wycofuje skrypt `wdroz.py` ([niżej](#wycofanie-po-nieudanym-smoke)). Pozostałe: przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
 6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).
 
@@ -184,7 +184,7 @@ python3 scripts/smoke/wdroz.py homepage
 
 Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 
-**Kafelek „Testy działania”** (Homepage → Aktualizacje → Aplikacje i obrazy Docker). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
+**Kafelek „Testy działania”** (Homepage → Automatyzacje → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 
 
 ## Faza 5: okno serwisowe hostów PVE i PBS

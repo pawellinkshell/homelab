@@ -21,27 +21,35 @@ Panel: <http://192.168.51.12:3000>.
 
 ## Układ panelu
 
-Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homelab/issue/HOM-137)): menu po lewej (na telefonie dolny pasek) przełącza strony, a każda strona służy jednej potrzebie.
+Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homelab/issue/HOM-137)): menu po lewej (na telefonie dolny pasek) przełącza strony, a każda strona służy jednej potrzebie. Podział stron: [HOM-240](https://linear.app/pawel-linkshell-homelab/issue/HOM-240).
 
 | Strona (zakładka) | Adres | Grupy | Do czego |
 |---|---|---|---|
-| Start | `/#start` | Stan, Zdjęcia i filmy, Muzyka, Dom i finanse, Dokumenty i hasła | stan homelabu w jednym kafelku, pod nim aplikacje na co dzień |
-| Infrastruktura | `/#infrastruktura` | Proxmox, Sieć, Historia — temperatura i bateria (zwinięta) | stan hostów i sieci |
-| Kopie | `/#kopie` | Kopie zapasowe | PBS i nocny `vzdump` |
-| Aktualizacje | `/#aktualizacje` | Aktualizacje → Hosty, Systemy kontenerów (LXC), Aplikacje i obrazy Docker | co czeka na aktualizację |
-| AI | `/#ai` | AI | agenci, przełączniki dostępu, limity |
-| Linki | `/#linki` | Usługi zewnętrzne, Dokumentacja | GitHub, Linear, Tailscale, dokumentacja |
+| Start | `/#start` | Stan, Na co dzień (skróty) | stan homelabu w jednym kafelku, pod nim skróty do aplikacji |
+| Aplikacje | `/#aplikacje` | Multimedia, Dom, Finanse, Dokumenty, poczta i hasła | aplikacje, z których się korzysta |
+| Automatyzacje | `/#automatyzacje` | Dokumenty i finanse, Poczta i muzyka, Kontrola | zadania, które działają same: import z banków, terminy, poczta, muzyka, testy, Renovate |
+| Infrastruktura | `/#infrastruktura` | Hosty, Sieć | stan hostów (z historią temperatury i baterii) i sieci |
+| Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump` i dwa kafelki zbiorcze aktualizacji |
+| Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
+| Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
+
+Zasady układu:
+
+- **Jeden pełny kafelek na host i aplikację.** Aktualizacje i historia są wierszami w kafelkach zbiorczych albo w kafelku hosta. `check_homepage.py` odrzuca powtórzoną nazwę kafelka.
+- **Opis kafelka bez poleceń i długich adresów.** Adres spoza domu (`*.tail5ef6d5.ts.net`) jest w grupie „Poza domem (Tailscale)” na stronie Linki, polecenia są w dokumentacji.
+- **Kafelek bez własnej strony** (beets, Essentia) prowadzi do dokumentacji, nie do innej aplikacji.
+- Stare adresy `/#kopie`, `/#aktualizacje` i `/#ai` przekierowuje `custom.js`.
 
 - **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: lupa nad dolnym paskiem). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
 - **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
-- **Liczniki w menu:** liczba przy pozycji Infrastruktura, Kopie lub Aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
+- **Liczniki w menu:** liczba przy pozycji Automatyzacje, Infrastruktura lub Kopie i aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
 - Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie.
 
 Jak to jest zrobione:
 
 - Strony to zakładki Homepage: każda grupa ma `tab` w `config/settings.yaml` → `layout`. Kolejność wpisów w `layout` to kolejność pozycji menu i grup na stronie.
 - Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
-- **Nowy kafelek** dodaj do istniejącej grupy. **Nowa grupa** musi dostać `tab` w `layout`, inaczej pokaże się na każdej stronie; pilnuje tego `scripts/checks/check_homepage.py`. Nowa strona potrzebuje też ikony w `custom.css` (`#<Nazwa>-tab`).
+- **Nowy kafelek** dodaj do istniejącej grupy. **Nowa grupa** musi dostać `tab` w `layout`, inaczej pokaże się na każdej stronie; pilnuje tego `scripts/checks/check_homepage.py`. Nowa strona potrzebuje też ikony w `custom.css` (`#<Nazwa>-tab`, a dla nazwy ze spacjami `[id="<Nazwa>-tab"]`) i najwyżej 7 pozycji w menu.
 
 ## Kafelki
 
@@ -56,24 +64,24 @@ Jak to jest zrobione:
 
 | Grupa | Kafelek | Źródło danych | Co pokazuje |
 |---|---|---|---|
-| Proxmox | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz; dysk systemowy i Crucial; łącze |
-| Proxmox | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
-| Historia — temperatura i bateria | Lenovo PVE — historia, ASUS PVE — historia | `hoststats` (te same adresy co kafelki hostów) | temperatura i bateria: min/maks z 24 h i 7 dni; szacowany czas pracy na baterii. Grupa jest zwinięta — rozwija ją kliknięcie nagłówka |
+| Hosty | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz oraz min–maks z 24 h i 7 dni (pola `temp_historia`, `bateria_historia`); szacowany czas pracy na baterii; dysk systemowy i Crucial; łącze |
+| Hosty | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
-| Dom i finanse | Import do Firefly III | `hoststats` (`/api/finanse`): plik stanu z `/opt/firefly/stan` (montowanie tylko do odczytu) | dzienne pobieranie z banków przez Enable Banking: godzina ostatniego pobrania, wynik każdego banku (liczba nowych transakcji albo błąd), data końca najbliższej zgody banku; ⚠️ 14 dni przed końcem zgody ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
-| Dokumenty i hasła | Terminy z dokumentów | `hoststats` (`/api/terminy`): plik stanu z `/opt/paperless/stan` (montowanie tylko do odczytu) | terminy z dokumentów Paperlessa na 30 dni i po terminie (data, akcja, kwota, tytuł); ⚠️ gdy termin minął, a dokument nie ma „Załatwione”; ❌ gdy odczyt terminów nie działa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)); te same dane jako liczby dla Home Assistanta: `/api/terminy/ha` ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)) |
-| Dokumenty i hasła | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego konta (WP, Gmail, Gmail 2, Gmail 3, Outlook, Hotmail; nieużywane konto: „— nieużywane”): liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
+| Dokumenty i finanse | Import do Firefly III | `hoststats` (`/api/finanse`): plik stanu z `/opt/firefly/stan` (montowanie tylko do odczytu) | dzienne pobieranie z banków przez Enable Banking: godzina ostatniego pobrania, wynik każdego banku (liczba nowych transakcji albo błąd), data końca najbliższej zgody banku; ⚠️ 14 dni przed końcem zgody ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
+| Dokumenty i finanse | Terminy z dokumentów | `hoststats` (`/api/terminy`): plik stanu z `/opt/paperless/stan` (montowanie tylko do odczytu) | terminy z dokumentów Paperlessa na 30 dni i po terminie (data, akcja, kwota, tytuł); ⚠️ gdy termin minął, a dokument nie ma „Załatwione”; ❌ gdy odczyt terminów nie działa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)); te same dane jako liczby dla Home Assistanta: `/api/terminy/ha` ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)) |
+| Poczta i muzyka | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego konta (WP, Gmail, Gmail 2, Gmail 3, Outlook, Hotmail; nieużywane konto: „— nieużywane”): liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
 | Stan | Stan homelabu | `hoststats` (`/api/summary`) | jedna linia na obszar: hosty, sieć, kopia nocna, aktualizacje, poczta, terminy z dokumentów; 🟢 działa, 🟡 do sprawdzenia, 🔴 awaria. Czekające aktualizacje (🟠) nie zmieniają stanu ogólnego ([HOM-138](https://linear.app/pawel-linkshell-homelab/issue/HOM-138)) |
-| Kopie zapasowe | PBS · WD12 | API PBS | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM |
-| Kopie zapasowe | Kopie na WD12 | API PBS `admin/datastore/wd12/groups` | czas ostatniej kopii każdej grupy |
+| Kopie zapasowe | PBS · WD12 | API PBS; dwa widżety w jednym kafelku (`widgets:`) | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM; pod spodem czas ostatniej kopii każdej grupy (`admin/datastore/wd12/groups`) |
+| Aktualizacje | Systemy, Aplikacje | `hoststats` (`/api/updates/systemy`, `/api/updates/aplikacje`) | jeden wiersz na host, CT albo aplikację — zob. [Aktualizacje](#aktualizacje) |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
-| AI | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
-| AI | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
+| Claude Code | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
+| Dostęp do hostów | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
 | Usługi zewnętrzne | GitHub, Linear, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; aktywne zadania HOM w Linearze; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
+| Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 
-ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelek ASUS PVE pokazuje „uśpiony”, a kafelki PBS i „Kopie na WD12” nie mają danych (`hideErrors` chowa błąd połączenia). „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
+ASUS jest włączany tylko na nocny backup, więc poza oknem ok. 01:55–04:47 kafelek ASUS PVE pokazuje „uśpiony”, a kafelek „PBS · WD12” nie ma danych (`hideErrors` chowa błąd połączenia). „Ostatni vzdump” czyta dane z Lenovo i działa zawsze; nieudaną albo brakującą nocną kopię pokazuje też „Stan homelabu”.
 
 Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kolejność jest stała dzięki filtrom `show` w `/etc/glances/glances.conf` na hostach (patrz [`deploy/glances`](../glances/README.md)) — bez nich pierwszy czujnik zależy od kolejności ładowania sterowników.
 
@@ -94,7 +102,7 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 
 Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
 
-Kafelek **AI → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../docs/claude-gate.md#kafelek-na-homepage).
+Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../docs/claude-gate.md#kafelek-na-homepage).
 
 ### Podsumowanie (`/api/summary`)
 
@@ -105,22 +113,27 @@ Kafelek **AI → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
 | Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
-| Aktualizacje | wszystkie kafelki aktualizacji | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
+| Aktualizacje | wiersze kafelków „Systemy” i „Aplikacje” | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
 | Poczta | kafelek „Poczta (archiwum)” | ⚠️ → 🟡, ❌ → 🔴 |
 
-Pole `menu` zawiera liczniki dla pozycji menu. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
+Pole `menu` zawiera liczniki dla pozycji menu: Automatyzacje (poczta i terminy z 🟡/🔴), Infrastruktura (hosty i sieć), Kopie i aktualizacje (kopia nocna i wiersze aktualizacji z 🟠/🟡). Klucz to nazwa zakładki. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
 
 Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia je też `run_checks.py`).
 
 ## Aktualizacje
 
-Sekcja „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42)) ma po jednym kafelku na usługę. Kafelek pokazuje obecną i dostępną wersję. Opisy liczy `hoststats` pod `GET /api/updates/<usługa>`, a dane ma z trzech źródeł:
+Grupa „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42), od [HOM-240](https://linear.app/pawel-linkshell-homelab/issue/HOM-240) dwa kafelki zbiorcze) jest na stronie Kopie i aktualizacje:
+
+- **Systemy** (`GET /api/updates/systemy`): wiersz na host Proxmox (stan pakietów, restart, wersja PVE) i na każdy CT z `LXC_TILES` (pakiety; auto-poprawki tylko, gdy coś jest nie tak).
+- **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
+
+Oba kafelki kończą się wierszem „Sprawdzono”. Szczegóły jednej usługi (wersja obecna i dostępna, lista pakietów) są dalej pod `GET /api/updates/<usługa>` (np. `ct101`, `lenovo`, `immich`). Te adresy zostają bez zmian, bo czytają je inne narzędzia. Dane pochodzą z trzech źródeł:
 
 | Źródło | Kafelki | Jak |
 |---|---|---|
-| Raporty [`update-report`](../update-report/README.md) z hostów | Lenovo PVE, ASUS PVE/PBS, systemy CT 101/102/103/104/105, AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Kafelki CT mają też pole „Auto-poprawki” z ostatnim przebiegiem [`unattended-upgrades`](../unattended-upgrades/README.md) |
-| What's Up Docker (WUD) | Immich, Immich Power Tools, Vaultwarden, Homepage | Kontener `wud` w tym stosie co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://wud:3000/api/containers` |
-| GitHub (wydania) | AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
+| Raporty [`update-report`](../update-report/README.md) z hostów | Systemy (hosty i CT), w Aplikacjach: AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Wiersz CT dopisuje „auto-poprawki”, gdy [`unattended-upgrades`](../unattended-upgrades/README.md) ma ostrzeżenie (wyłączone, błąd) |
+| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 | Kontener `wud` w tym stosie co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://wud:3000/api/containers` |
+| GitHub (wydania) | Aplikacje: AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
 | Oznaczenie | Znaczenie |
 |---|---|

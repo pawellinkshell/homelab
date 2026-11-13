@@ -1,3 +1,54 @@
+# Zakładki (HOM-240). Każda grupa musi mieć `tab` w settings.yaml → layout.
+- Na co dzień:
+    - Immich:
+        - icon: immich.png
+          href: http://192.168.51.12:2283
+    - Jellyfin:
+        - icon: jellyfin.png
+          href: http://192.168.51.12:8096
+    - Navidrome:
+        - icon: navidrome.png
+          href: http://192.168.51.12:4533
+    - Home Assistant:
+        - icon: home-assistant.png
+          href: http://192.168.51.11
+    - Firefly III:
+        - icon: firefly-iii.png
+          href: http://192.168.51.12:8100
+    - Paperless:
+        - icon: paperless-ngx.png
+          href: http://192.168.51.12:8000
+    - Poczta:
+        - icon: roundcube.png
+          href: http://192.168.51.12:8110
+    - Vaultwarden:
+        - icon: vaultwarden.png
+          href: https://vault.tail5ef6d5.ts.net
+- Poza domem (Tailscale):
+    - Filmy (Jellyfin):
+        - icon: jellyfin.png
+          href: https://movies.tail5ef6d5.ts.net
+    - Muzyka (Navidrome):
+        - icon: navidrome.png
+          href: https://music.tail5ef6d5.ts.net
+    - Finanse (Firefly III):
+        - icon: firefly-iii.png
+          href: https://finanse.tail5ef6d5.ts.net
+    - Import do Firefly III:
+        - icon: mdi-bank-transfer-in
+          href: https://finanse.tail5ef6d5.ts.net:8443
+    - Rozliczenia (Spliit):
+        - icon: mdi-account-cash
+          href: https://rozliczenia.tail5ef6d5.ts.net
+    - Dokumenty (Paperless):
+        - icon: paperless-ngx.png
+          href: https://docs.tail5ef6d5.ts.net
+    - Poczta (webmail):
+        - icon: roundcube.png
+          href: https://poczta.tail5ef6d5.ts.net
+    - Hasła (Vaultwarden):
+        - icon: vaultwarden.png
+          href: https://vault.tail5ef6d5.ts.net
 - Dokumentacja:
     - Spis homelabu:
         - abbr: DOC

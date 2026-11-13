@@ -1,0 +1,31 @@
+---
+type: Module
+description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
+code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
+docs: [docs/sejf-awaryjnie.md, docs/sekrety.md]
+updated: 2026-11-14 (HOM-227)
+stale_after: 2027-02-12T00:00:00Z
+---
+# Vaultwarden: the only vault
+
+## Facts
+- CT 101 `/opt/vaultwarden`: `vaultwarden/server` + Tailscale sidecar `vault` (https://vault.tail5ef6d5.ts.net, Tailscale only, no LAN port). One user (owner), `SIGNUPS_ALLOWED=false`.
+- Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 101 disk, so in nightly vzdump.
+- Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`.
+- Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 101` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
+- Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
+- `/admin` disabled (no `ADMIN_TOKEN`, no `config.json`), checked 2026-11-14.
+- Restore test on a copy passed 2026-11-14 (separate container on 127.0.0.1, 1 user, 478 ciphers). Master-password login is owner-only.
+
+## Do
+1. Restore / emergency steps: `docs/sejf-awaryjnie.md` (Polish, owner-facing).
+2. Change the copy: edit `deploy/nightly-backup/vaultwarden-db-backup`, run `python3 deploy/nightly-backup/test_nightly_backup.py`, deploy per card `backup`.
+
+## Don't
+- Never read, copy out or log `vw-data` files beyond a throwaway restore test that is deleted afterwards (`rsa_key.pem` signs sessions).
+- Never enable `/admin` with a plain-text token; Argon2 hash only, removed after use.
+- Never restart the stack in 01:55–05:00.
+
+## Check
+- `ssh docker 'ls -ld /opt/vaultwarden/vw-data/kopie'` → mtime = last night.
+- `ssh docker 'docker ps --filter name=vaultwarden --format "{{.Names}} {{.Status}}"'` → healthy.
