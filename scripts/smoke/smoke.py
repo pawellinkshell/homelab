@@ -6,13 +6,16 @@ Usage (from CT 103 or any LAN host, read-only, stdlib only):
     python3 scripts/smoke/smoke.py immich adguard
     python3 scripts/smoke/smoke.py --list
     python3 scripts/smoke/smoke.py --json paperless
+    python3 scripts/smoke/smoke.py --zapisz /var/lib/claude-usage/smoke.json   # Homepage tile
 
 Each check is PASS, FAIL or SKIP. SKIP = the check needs a read-only token or a known
 object that is not set up yet (token files under ~/.config/homelab/, see TOKENS; known
-objects in scripts/smoke/smoke.json). Exit code: 0 no FAIL, 1 at least one FAIL,
+objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
+deployed yet, skips all its checks). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service.
 """
 import argparse
+import datetime as dt
 import json
 import os
 import random
@@ -87,12 +90,17 @@ def token(service):
     return t
 
 
-def known(service, key):
+def config():
     try:
         with open(os.path.join(HERE, "smoke.json"), encoding="utf-8") as f:
-            v = (json.load(f).get(service) or {}).get(key)
+            c = json.load(f)
     except (OSError, ValueError):
-        v = None
+        c = {}
+    return c if isinstance(c, dict) else {}
+
+
+def known(service, key):
+    v = (config().get(service) or {}).get(key)
     if not v:
         raise Skip(f"brak znanego obiektu {service}.{key} w scripts/smoke/smoke.json")
     return v
@@ -291,8 +299,13 @@ STACKS = {
 
 def run(names):
     results = []
+    off = config().get("wylaczone") or {}
     for name in names:
         for label, fn in STACKS[name]:
+            if name in off:
+                results.append({"stack": name, "check": label, "result": "SKIP",
+                                "detail": f"stos wyłączony w smoke.json: {off[name]}"})
+                continue
             try:
                 results.append({"stack": name, "check": label, "result": "PASS", "detail": fn()})
             except Fail as e:
@@ -315,11 +328,37 @@ def report(results):
     return "\n".join(lines)
 
 
+def summary(results, now=None):
+    """Flat fields for the Homepage tile „Testy działania” (customapi, display: list)."""
+    n = {k: sum(r["result"] == k for r in results) for k in MARK}
+    fails = [f"{r['stack']}: {r['check']}" for r in results if r["result"] == "FAIL"]
+    skips = sorted({r["stack"] for r in results if r["result"] == "SKIP"})
+    return {
+        "stan": "błędy" if fails else "OK",
+        "wynik": f"{n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️",
+        "bledy": ", ".join(fails[:4]) + (f" i {len(fails) - 4} więcej" if len(fails) > 4 else "")
+                 if fails else "brak",
+        "pominiete": ", ".join(skips) if skips else "brak",
+        "czas": (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M"),
+        "testy": results,
+    }
+
+
+def save(path, data):
+    """Atomic write: the HTTP server must never serve half a file."""
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("stacks", nargs="*", help="stacks to test (default: all)")
     ap.add_argument("--list", action="store_true", help="list stacks and checks")
     ap.add_argument("--json", action="store_true", help="print results as JSON")
+    ap.add_argument("--zapisz", metavar="PATH", help="also write a summary for Homepage")
     a = ap.parse_args(argv)
     if a.list:
         for name, checks in STACKS.items():
@@ -331,6 +370,8 @@ def main(argv=None):
         return 2
     results = run(a.stacks or list(STACKS))
     print(json.dumps(results, ensure_ascii=False, indent=1) if a.json else report(results))
+    if a.zapisz:
+        save(a.zapisz, summary(results))
     return 1 if any(r["result"] == "FAIL" for r in results) else 0
 
 

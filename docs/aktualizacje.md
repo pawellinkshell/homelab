@@ -135,7 +135,7 @@ Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). N
     - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
 3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`), beets z essentia (`/opt/beets`, `/opt/beets/essentia`) i archiwum poczty (`/opt/poczta`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy także `requirements.txt`, dla essentia `requirements.txt` i `requirements-shazam.txt`), potem `docker compose build --pull && docker compose up -d`.
 4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
-5. **Gdy coś nie działa** — przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
+5. **Gdy coś nie działa** — stosy z `app-deploy` wycofuje skrypt `wdroz.py` ([niżej](#wycofanie-po-nieudanym-smoke)). Pozostałe: przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
 6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).
 
 Wynik wdrożenia agent zapisuje komentarzem pod PR-em Renovate.
@@ -173,7 +173,26 @@ read -rs T && printf %s "$T" > ~/.config/homelab/smoke-paperless && chmod 600 ~/
 - **Immich:** Ustawienia konta → Klucze API → nowy klucz `smoke`, tylko uprawnienia `asset.read`, `asset.view`, `asset.download`.
 - **Paperless:** osobny użytkownik `smoke` z uprawnieniem tylko do podglądu dokumentów (Uprawnienia → „Dokument: wyświetlanie”). Zaloguj się jako `smoke` i w profilu utwórz token. Token administratora ma pełny dostęp, więc się nie nadaje.
 
-Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów.
+Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się tam pod `"wylaczone"` z powodem (teraz: Spliit, HOM-155): jego testy dają ⏭️, nie ❌.
+
+### Wycofanie po nieudanym smoke
+
+Stosy z listy `[apps]` agent wdraża skryptem, a nie gołym `app-deploy`:
+
+```bash
+python3 scripts/smoke/wdroz.py homepage
+```
+
+1. `ssh pve-op app-deploy <stos>` (pliki z `main`, `up -d`, stan kontenerów).
+2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`).
+3. ❌ w smoke albo komunikat `files installed, then …` z `app-deploy` (kontener nie wstał): `ssh pve-op app-rollback <stos>`, potem smoke jeszcze raz. Kod wyjścia 1, agent opisuje błąd w zgłoszeniu.
+4. Nic nie wdrożono, a smoke ma ❌: stos był zepsuty już wcześniej. Skrypt niczego nie wycofuje.
+
+`app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) dostaje tylko ostrzeżenie: dzwonek sprawdza się w Home Assistant.
+
+Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
+
+**Kafelek „Testy działania”** (Homepage → Aktualizacje → Aplikacje i obrazy Docker). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 
 
 ## Faza 5: okno serwisowe hostów PVE i PBS
