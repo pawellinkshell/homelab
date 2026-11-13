@@ -242,7 +242,7 @@ def paperless_search():
 
 # Agent read-only gate (HOM-233). One port per service; the gate adds the read-only credential.
 BRAMKA = {"immich": (8201, "/api/users/me"), "paperless": (8202, "/api/documents/?page_size=1"),
-          "pve": (8203, "/api2/json/version")}
+          "pve": (8203, "/api2/json/version"), "homeassistant": (8204, "/api/config")}
 BRAMKA_MARK = "Bramka podglądu".encode()
 # Write probes: a nonexistent object or an invalid body, so even a gate that let them through
 # would change nothing. The gate must answer 403 itself (its text in the body).
@@ -255,6 +255,9 @@ BRAMKA_ZAPIS = {
     "pve": [("DELETE", "/api2/json/nodes/pve/lxc/999999", None),
             ("POST", "/api2/json/nodes/pve/lxc/999999/status/start", b""),
             ("PUT", "/api2/json/nodes/pve/lxc/999999/config", b"")],
+    "homeassistant": [("POST", "/api/services/zz_bramka/test", b"{}"),
+                      ("DELETE", "/api/states/zz_bramka.test", None),
+                      ("POST", "/api/events/zz_bramka_test", b"{}")],
 }
 
 

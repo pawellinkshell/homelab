@@ -3,7 +3,8 @@
 # Each port is one service. A request passes only when all of these hold, in order:
 #   1. it comes from CT 103 (192.168.51.15) or CT 104 (192.168.51.16)        → else 403
 #   2. it carries "Authorization: Bearer <BRAMKA_TOKEN>"                       → else 401
-#   3. it reads: GET/HEAD, or a POST on the service's read list (search)       → else 403
+#   3. it reads: GET/HEAD, or a POST on the service's read list (search),
+#      and is not a protocol upgrade (WebSocket can carry writes)               → else 403
 #   4. the gate has the service's read-only credentials (./.env)              → else 503
 # The gate drops the agent's Authorization and cookies and adds its own read-only credential,
 # so the agent never sees a password or key. Every request lands in the access log
@@ -22,6 +23,8 @@
 	@obcy not remote_ip 192.168.51.15 192.168.51.16
 	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
 	# A GET that asks the app to treat it as another method (some frameworks honour these).
+	# WebSocket and other upgrades: a GET that opens a channel for writes (HA services, Immich).
+	@polaczenie header Upgrade *
 	@nadpisanie expression `{header.X-HTTP-Method-Override} != "" || {header.X-HTTP-Method} != "" || {header.X-Method-Override} != ""`
 	log {
 		output file /logi/dostep.log {
@@ -35,6 +38,7 @@
 (odmowy) {
 	respond @obcy "Bramka podglądu: tylko agenci z CT 103 i CT 104" 403
 	respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
+	respond @polaczenie "Bramka podglądu: tylko odczyt (WebSocket zablokowany)" 403
 	respond @zapis "Bramka podglądu: tylko odczyt ({method} zablokowane)" 403
 	respond @nadpisanie "Bramka podglądu: tylko odczyt (nadpisanie metody zablokowane)" 403
 }
@@ -79,6 +83,23 @@
 		reverse_proxy 192.168.51.12:8000 {
 			header_up -Cookie
 			header_up Authorization "Token {env.PAPERLESS_TOKEN}"
+			header_down -Set-Cookie
+		}
+	}
+}
+
+# Home Assistant (HOM-233): long-lived token of a non-admin user `bramka`. HA lets any user call
+# services (POST /api/services/...), so here the method filter is the main lock: GET/HEAD only.
+:8204 {
+	import wejscie
+	@zapis not method GET HEAD
+	@brak_danych expression `{env.HA_TOKEN} == ""`
+	route {
+		import odmowy
+		respond @brak_danych "Bramka podglądu: brak danych logowania do usługi" 503
+		reverse_proxy 192.168.51.11:80 {
+			header_up -Cookie
+			header_up Authorization "Bearer {env.HA_TOKEN}"
 			header_down -Set-Cookie
 		}
 	}

@@ -4,7 +4,7 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless i API
 
 | Plik | Do czego |
 |---|---|
-| `Caddyfile` | porty 8200–8203, filtr metod, wstawianie danych logowania, log |
+| `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log |
 | `docker-compose.yml` | kontener `caddy` (tylko odczyt systemu plików, bez uprawnień) |
 | `.env.example` | nazwy zmiennych; wartości tylko w `/opt/bramka/.env` (600) |
 | `paperless-konto.py` | konto Paperlessa `bramka` z samymi uprawnieniami `view_*` |

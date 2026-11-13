@@ -10,6 +10,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Immich | `http://192.168.51.12:8201` | klucz API z samymi uprawnieniami `*.read` |
 | Paperless-ngx | `http://192.168.51.12:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.12:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
+| Home Assistant (API) | `http://192.168.51.12:8204` | token użytkownika `bramka` (bez administratora) |
 
 Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
 
@@ -23,13 +24,15 @@ Każde zapytanie przechodzi cztery sprawdzenia, po kolei:
 
 1. **Skąd** — tylko CT 103 (`192.168.51.15`) i CT 104 (`192.168.51.16`). Inaczej `403`.
 2. **Token agenta** — inaczej `401`.
-3. **Tylko odczyt** — `GET` i `HEAD`, a dla Immicha także wyszukiwanie przez `POST` (`/api/search/metadata`, `/smart`, `/random`, `/statistics`). `PUT`, `PATCH`, `DELETE`, każdy inny `POST` i nagłówki „nadpisz metodę” → `403` z tekstem „Bramka podglądu: tylko odczyt”.
+3. **Tylko odczyt** — `GET` i `HEAD`, a dla Immicha także wyszukiwanie przez `POST` (`/api/search/metadata`, `/smart`, `/random`, `/statistics`). `PUT`, `PATCH`, `DELETE`, każdy inny `POST`, nagłówki „nadpisz metodę” i WebSocket (`Upgrade`) → `403` z tekstem „Bramka podglądu: tylko odczyt”.
 4. **Dane logowania** — jeśli bramka nie ma jeszcze klucza do usługi, odpowiada `503` („brak danych logowania do usługi”).
 
 Bramka usuwa nagłówek `Authorization` i ciasteczka agenta, dokłada własne dane tylko do odczytu i usuwa `Set-Cookie` z odpowiedzi. Dwie niezależne blokady:
 
 - **Konto tylko do odczytu w aplikacji** — podstawa. Nawet zapytanie, które przeszłoby przez bramkę, nic nie zmieni.
 - **Filtr metod w bramce** — chroni też przed aplikacją, która coś zmienia przez `POST`, którego nie przewidzieliśmy.
+
+Home Assistant nie ma roli tylko do odczytu: każdy użytkownik może sterować urządzeniami (`POST /api/services/...`). Dla HA jedyną blokadą jest więc filtr metod w bramce.
 
 Każde zapytanie trafia do logu `/opt/bramka/logi/dostep.log` (JSON, 5 plików po 10 MiB). Nagłówek `Authorization` Caddy zapisuje jako `REDACTED`. Odmowy to wpisy ze `"status":403`.
 
@@ -41,7 +44,8 @@ ssh docker "grep -c '\"status\":403' /opt/bramka/logi/dostep.log"
 
 - **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie: najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
 - **Strony WWW** (nie API): Paperless i PVE logują przeglądarkę ciasteczkiem sesji, więc przez bramkę działa API, a nie interfejs. Przeglądanie stron — [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
-- Kolejne usługi (Home Assistant, Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
+- **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:55–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
+- Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
 
 ## Wdrożenie
 
@@ -77,6 +81,13 @@ Kroki właściciela (klucze, których agent nie może utworzyć):
       | python3 -c 'import json,sys; d=json.load(sys.stdin); print("PVE_TOKEN=%s=%s" % (d["full-tokenid"], d["value"]))' \
       | pct exec 101 -- sh -c 'cat >> /opt/bramka/.env'
     pct exec 101 -- sh -c 'cd /opt/bramka && docker compose up -d'
+    ```
+
+3. **Home Assistant**: [http://192.168.51.11/config/users](http://192.168.51.11/config/users) → „Dodaj użytkownika”, nazwa `bramka`, **bez** „Administrator”, logowanie tylko z sieci lokalnej. Zaloguj się jako `bramka` (okno prywatne) → Profil → Bezpieczeństwo → „Tokeny długoterminowe” → „Utwórz token”, nazwa `bramka agentów`. Potem w CT 101:
+
+    ```bash
+    read -rs k; printf 'HA_TOKEN=%s\n' "$k" >> /opt/bramka/.env; unset k
+    cd /opt/bramka && docker compose up -d
     ```
 
 Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
