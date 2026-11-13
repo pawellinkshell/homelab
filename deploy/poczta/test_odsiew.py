@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import time
 import unittest
@@ -661,6 +662,50 @@ class Subscriptions(Base):
 class RuleReview(WeeklySummary):
     """Weekly rule review by Claude (HOM-201): sample, validated answer, Linear comment."""
     DRZEWO = "[szum]\nznany.pl\n"
+
+    def _run(self, stdout, code=0):
+        calls = []
+
+        def run(argv, **kw):
+            calls.append((argv, kw))
+            return subprocess.CompletedProcess(argv, code, stdout, "err")
+        return run, calls
+
+    def _token(self, tekst="sk-ant-oat01-test"):
+        p = os.path.join(self.tmp, "claude-token")
+        with open(p, "w") as f:
+            f.write(tekst)
+        stary = self.o.PRZEGLAD_TOKEN_PLIK
+        self.o.PRZEGLAD_TOKEN_PLIK = p
+        self.addCleanup(setattr, self.o, "PRZEGLAD_TOKEN_PLIK", stary)
+
+    def test_claude_code_subscription_call(self):
+        # HOM-224: Claude Code on the subscription, no tools, the sample only on stdin
+        self._token()
+        run, calls = self._run(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.02}))
+        self.assertEqual(self.o.zapytaj_claude("SYS", "<data>tajny-temat</data>", run=run), ("{}", {"cost": 0.02}))
+        argv, kw = calls[0]
+        self.assertEqual((argv[argv.index("--tools") + 1], argv[argv.index("--setting-sources") + 1]), ("", ""))
+        for flaga in ("-p", "--strict-mcp-config", "--no-session-persistence"):
+            self.assertIn(flaga, argv)
+        self.assertNotIn("tajny-temat", " ".join(argv))
+        self.assertEqual(kw["input"], "<data>tajny-temat</data>")
+        self.assertEqual(set(kw["env"]), {"PATH", "HOME", "CLAUDE_CODE_OAUTH_TOKEN", "DISABLE_AUTOUPDATER",
+                                          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"})
+        self.assertEqual(kw["env"]["CLAUDE_CODE_OAUTH_TOKEN"], "sk-ant-oat01-test")
+
+    def test_claude_code_errors(self):
+        self._token()
+        for stdout, code in ((json.dumps({"is_error": True, "result": "usage limit reached"}), 1),
+                             ("Invalid API key", 1), (json.dumps({"is_error": False}), 0)):
+            run, _ = self._run(stdout, code)
+            with self.assertRaises(RuntimeError, msg=stdout):
+                self.o.zapytaj_claude("SYS", "x", run=run)
+        self._token("")
+        run, calls = self._run("{}")
+        with self.assertRaises(RuntimeError):
+            self.o.zapytaj_claude("SYS", "x", run=run)
+        self.assertEqual(calls, [])
 
     def tydzien_przegladu(self):
         p = self.PONIEDZIALEK

@@ -12,9 +12,9 @@
   "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/"] },
   "customManagers": [
     {
-      "description": "Claude Code w obrazie terminy Paperlessa (HOM-215): ARG z komentarzem renovate.",
+      "description": "Claude Code w obrazach terminy Paperlessa (HOM-215) i poczty (przegląd reguł odsiewu, HOM-224): ARG z komentarzem renovate.",
       "customType": "regex",
-      "managerFilePatterns": ["/^deploy/paperless/terminy/Dockerfile$/"],
+      "managerFilePatterns": ["/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/poczta/Dockerfile$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
     }
   ],
