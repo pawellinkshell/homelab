@@ -14,6 +14,12 @@ The log records the caller as `parent`, so `--tree` shows which session
 started which. Names are for the owner only; agents resume from Linear,
 memory and git, as before.
 
+Preamble (HOM-222): a first session with no pushed branch of the issue is told to
+start fresh (issue + new worktree), any other one to resume from the checkpoint and
+the branch found by `git ls-remote`. It also bounds other issues to comments the
+prompt asks for, names the --model of the next handoff and the limit-guard stages.
+How to write the prompt after it: docs/agent-handoff.md.
+
 Usage:
     scripts/agent/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
     scripts/agent/handoff --check        # guards only, starts nothing
@@ -48,6 +54,7 @@ from pathlib import Path
 
 HOME = Path.home()
 CLAUDE = os.environ.get("HANDOFF_CLAUDE", str(HOME / ".local/bin/claude"))
+GIT = os.environ.get("HANDOFF_GIT", "git")
 KILL_SWITCH = Path(os.environ.get("HANDOFF_DISABLED_FILE",
                                   HOME / ".config/homelab/handoff-disabled"))
 LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
@@ -64,15 +71,57 @@ ISSUE_RE = r"HOM-\d{1,5}"
 DOMAINS = ("research", "impl", "ci", "review", "conflict", "deploy", "docs", "ops")
 
 
-def preamble(name, issue, domain, parent_label):
+# Stages of the limit guard (HOM-183), as in STAGES of .claude/hooks/limit-guard.py;
+# test_handoff.py fails when the two differ.
+STAGES = ("plan", "implement", "tests", "pr", "ci", "review", "merge", "deploy", "done")
+
+
+def issue_branches(issue):
+    """Remote branches of the issue (`hom-82-...`, `owner/hom-82-...`), or None when
+    git fails: the preamble then says both ways to start instead of guessing."""
+    try:
+        r = subprocess.run([GIT, "ls-remote", "--heads", "origin"], cwd=REPO,
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode:
+        return None
+    pat = re.compile(rf"(^|/){issue.lower()}(-|$)")
+    heads = [l.split("refs/heads/", 1)[1] for l in r.stdout.splitlines() if "refs/heads/" in l]
+    return sorted(h for h in heads if pat.search(h.lower()))
+
+
+def start_line(issue, seq, branches):
+    """How the session starts: fresh (#1, no branch) or from the checkpoint.
+    The old preamble always said "resume", also to a first session with nothing to resume."""
+    fresh = (f"Start from the issue (description, Agent notes, acceptance criteria) and your "
+             f"own worktree from origin/main under .claude/worktrees/{issue.lower()}. ")
+    resume = (f"Resume from the checkpoint: the latest agent checkpoint comment on {issue} "
+              "in Linear (not an owner ask), the memory directory")
+    if branches is None and seq > 1:
+        return (f"{resume} and the branch of {issue} if one is pushed (otherwise take a new "
+                "worktree from origin/main). ")
+    if branches is None:
+        return (f"If a branch for {issue} exists, {resume[0].lower()}{resume[1:]} and that "
+                f"branch; otherwise: {fresh}")
+    if branches:
+        return f"{resume} and branch {', '.join(branches)} (worktree under .claude/worktrees/). "
+    if seq == 1:
+        return f"First session on {issue}: no checkpoint and no branch yet. {fresh}"
+    return f"{resume}; no branch is pushed yet, so take a new worktree from origin/main. "
+
+
+def preamble(name, issue, domain, parent_label, start):
     """Prepended to every prompt: identity first, so the title and the first line agree."""
     return (
         f"Session {name}: {domain} work on {issue}, started by scripts/agent/handoff "
-        f"from {parent_label}. Work only on {issue}; other issues belong to other sessions. "
-        f"Resume from the checkpoint: the latest Linear comment on {issue}, the memory "
-        "directory and the git branch. Follow CLAUDE.md: when this unit is done, checkpoint "
-        f"and either hand off (--issue {issue} --domain <kind>) or archive this session. "
-        "Record progress at each stage for the limit guard (HOM-183): "
+        f"from {parent_label}. Work only on {issue}. Other issues: comments only, and only "
+        "where this prompt asks for them (no status, label or code changes there; a new "
+        f"follow-up issue is fine). {start}"
+        "Owner-facing text in Polish; every owner ask is a „Dla właściciela” comment (CLAUDE.md). "
+        "Follow CLAUDE.md: when this unit is done, checkpoint and either hand off "
+        f"(--model <opus|sonnet> --issue {issue} --domain <kind>) or archive this session. "
+        f"Record progress at each stage ({', '.join(STAGES)}) for the limit guard (HOM-183): "
         f"python3 .claude/hooks/limit-guard.py progress <stage> --issue {issue}.\n\n"
     )
 
@@ -320,7 +369,8 @@ def main(argv=None):
     # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
     cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
     cmd += ["--model", a.model]
-    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent)) + prompt)
+    start = start_line(a.issue, seq, issue_branches(a.issue))
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + prompt)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,

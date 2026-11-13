@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HANDOFF = Path(__file__).with_name("handoff")
+HANDOFF = Path(__file__).resolve().with_name("handoff")
 
 FAKE_CLAUDE = """#!/bin/sh
 case "$1" in
@@ -17,6 +17,21 @@ case "$1" in
 esac
 """
 
+FAKE_GIT = """#!/bin/sh
+[ -n "$FAKE_GIT_FAIL" ] && exit 128
+cat "$FAKE_HEADS" 2>/dev/null
+exit 0
+"""
+
+
+def literal(path, var):
+    """Value of a top-level literal assignment, read without running the file."""
+    import ast
+    for node in ast.parse(Path(path).read_text()).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == var for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"{var} not found in {path}")
+
 
 class HandoffTest(unittest.TestCase):
     def setUp(self):
@@ -24,8 +39,13 @@ class HandoffTest(unittest.TestCase):
         fake = self.tmp / "claude"
         fake.write_text(FAKE_CLAUDE)
         fake.chmod(0o755)
+        git = self.tmp / "git"
+        git.write_text(FAKE_GIT)
+        git.chmod(0o755)
         self.env = {**os.environ,
                     "HANDOFF_CLAUDE": str(fake),
+                    "HANDOFF_GIT": str(git),
+                    "FAKE_HEADS": str(self.tmp / "heads"),
                     "HANDOFF_DISABLED_FILE": str(self.tmp / "disabled"),
                     "HANDOFF_LOG": str(self.tmp / "log.jsonl"),
                     "HANDOFF_DAILY_LIMIT": "2",
@@ -62,6 +82,61 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(e["result"], "started")
         self.assertEqual((e["domain"], e["seq"], e["parent"]), ("impl", 1, "me000000-0000"))
         self.assertEqual(e["session"], "abc123")  # not in `claude agents`: short id
+
+    def prompt_of(self, n=1):
+        """Prompt passed to the n-th `claude --bg` call."""
+        calls = (self.tmp / "args").read_text().split("--bg ")[1:]  # the prompt has blank lines
+        return calls[n - 1].split("--model opus ", 1)[1].rstrip("\n")
+
+    def test_preamble_first_session_starts_fresh(self):
+        # HOM-222: #1 without a branch has nothing to resume
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("First session on HOM-82: no checkpoint and no branch yet.", p)
+        self.assertIn(".claude/worktrees/hom-82", p)
+        self.assertNotIn("Resume", p)
+        # scope, explicit model of the next handoff, limit-guard stages, owner asks
+        self.assertIn("Other issues: comments only, and only where this prompt asks", p)
+        self.assertIn("--model <opus|sonnet> --issue HOM-82 --domain <kind>", p)
+        self.assertIn("(plan, implement, tests, pr, ci, review, merge, deploy, done)", p)
+        self.assertIn("„Dla właściciela”", p)
+        self.assertTrue(p.endswith("Implement HOM-82 now"))
+
+    def test_preamble_resumes_from_issue_branch(self):
+        (self.tmp / "heads").write_text(
+            "a1\trefs/heads/main\n"
+            "b2\trefs/heads/pawellinkshell/hom-82-deploy\n"
+            "c3\trefs/heads/hom-820-other\n")
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--domain", "ci",
+                                    "Fix CI of the HOM-82 PR").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("Resume from the checkpoint", p)
+        self.assertIn("branch pawellinkshell/hom-82-deploy (", p)
+        self.assertNotIn("hom-820", p)  # HOM-820 is another issue
+        self.assertNotIn("First session", p)
+
+    def test_preamble_second_session_without_branch(self):
+        self.run_h("--issue", "HOM-82", "--domain", "research", "Research HOM-82 options")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 from the research")
+        p = self.prompt_of(2)
+        self.assertIn("Resume from the checkpoint", p)
+        self.assertIn("no branch is pushed yet", p)
+
+    def test_preamble_when_git_fails_names_both_ways(self):
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now",
+                                    FAKE_GIT_FAIL="1").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("If a branch for HOM-82 exists, resume from the checkpoint", p)
+        self.assertIn("otherwise: Start from the issue", p)
+        # #2+ always resumes from the checkpoint, branch or not
+        self.run_h("--issue", "HOM-82", "--domain", "ci", "Fix CI of the HOM-82 PR", FAKE_GIT_FAIL="1")
+        p = self.prompt_of(2)
+        self.assertIn("Resume from the checkpoint", p)
+        self.assertIn("the branch of HOM-82 if one is pushed", p)
+
+    def test_stages_match_limit_guard(self):
+        guard = literal(HANDOFF.resolve().parents[2] / ".claude/hooks/limit-guard.py", "STAGES")
+        self.assertEqual(literal(HANDOFF, "STAGES"), tuple(guard))
 
     def test_issue_required(self):
         r = self.run_h("Continue HOM-82: PR 2 deploy manifests")

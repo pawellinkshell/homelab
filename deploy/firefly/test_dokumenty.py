@@ -87,6 +87,36 @@ class Match(unittest.TestCase):
                tx(4, "2025-11-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A.")]
         self.assertEqual(d.match(e, txs)[0]["id"], "2")
 
+    def test_bill_instalment_takes_last_prepayment_before_due_date(self):
+        # January forecast bills: one per due date, paid by the monthly standing order (HOM-217)
+        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=150.87, data="2025-01-21", termin="2025-03-12")
+        pre = "Opłata za prąd: P/1/0001 ENEA S.A."
+        txs = [tx(1, "2025-02-04", 200, pre), tx(2, "2025-03-04", 200, pre), tx(3, "2025-04-04", 200, pre),
+               tx(4, "2025-03-05", 42.3, "Nr kontrahenta 1, ENEA"), tx(5, "2025-03-06", 200, "Opłata za prąd")]
+        self.assertEqual(d.match(e, txs)[:2], (txs[1], "zaliczka-raty"))
+        # never before the mail, never after the due date, never more than 31 days before it
+        e2 = dict(e, data="2025-03-07", termin="2025-03-20")
+        self.assertEqual(d.match(e2, txs), (None, "brak transakcji", []))
+        e3 = dict(e, termin="2025-04-30")
+        self.assertEqual(d.match(e3, txs)[0]["id"], "3")
+        self.assertEqual(d.match(dict(e, termin="2025-05-30"), txs), (None, "brak transakcji", []))
+        # taken, split or two on the same day: manual decision
+        taken = [tx(2, "2025-03-04", 200, pre, url="http://x/1")]
+        self.assertEqual(d.match(e, taken), (None, "kandydat ma już inny odnośnik", ["2"]))
+        # the last one taken: an older free one in the window is not used instead
+        older = taken + [tx(1, "2025-02-20", 200, pre)]
+        self.assertEqual(d.match(e, older), (None, "kandydat ma już inny odnośnik", ["2"]))
+        self.assertEqual(d.match(e, [tx(2, "2025-03-04", 200, pre, split=True)]),
+                         (None, "transakcja z podziałem", ["2"]))
+        two = [tx(2, "2025-03-04", 200, pre), tx(6, "2025-03-04", 50, pre)]
+        self.assertEqual(d.match(e, two), (None, "kilka transakcji", ["2", "6"]))
+        # a transfer of the bill amount wins; no due date or no prepayment pattern: no fallback
+        exact = txs + [tx(7, "2025-02-20", 150.87, "ENEA S.A.")]
+        self.assertEqual(d.match(e, exact)[:2], (exact[-1], ""))
+        self.assertEqual(d.match(dict(e, termin=None), txs)[1], "brak transakcji")
+        bolt = entry(rodzaj="naleznosc", kwota=150.87, data="2025-01-21", termin="2025-03-12")
+        self.assertEqual(d.match(bolt, [tx(2, "2025-03-04", 200, "Bolt opłata za prąd")])[1], "brak transakcji")
+
 
 class Run(unittest.TestCase):
     def setUp(self):
@@ -140,6 +170,36 @@ class Run(unittest.TestCase):
               fetch=lambda *a: calls.append(a) or [], find=lambda *a: 7, write=None)
         self.assertEqual(calls, [])
 
+    def test_new_rules_check_old_waiting_entries_once(self):
+        old = entry(data="2025-03-01")
+        state, _ = self.go([old], [])
+        state["wersja_regul"] = d.RULES_VERSION - 1
+        calls = []
+        fetch = lambda *a: calls.append(a) or []  # noqa: E731
+        for _ in range(2):
+            state, _ = d.run(today=TODAY, queue=[old], state=state, ff_token="f", pl_token="p",
+                             fetch=fetch, find=lambda *a: 7, write=None)
+        self.assertEqual((len(calls), state["wersja_regul"]), (1, d.RULES_VERSION))
+
+    def test_instalments_link_one_prepayment_each_and_fetch_up_to_due_date(self):
+        pre = "Opłata za prąd: P/1/0001 ENEA S.A."
+        q = [entry(plik=f"poczta-enea-20250121-{c * 10}.eml", zrodlo="enea", rodzaj="naleznosc", kwota=k,
+                   data="2025-01-21", termin=t)
+             for c, k, t in (("a", 219.79, "2025-02-12"), ("b", 5.60, "2025-02-12"), ("c", 150.87, "2025-05-12"))]
+        self.docs = {e["plik"]: i for i, e in enumerate(q, 1)}
+        txs = [tx(1, "2025-02-04", 200, pre), tx(2, "2025-05-04", 200, pre)]
+        seen = []
+        state, plan = d.run(today=datetime.date(2025, 6, 1), queue=q, state={}, ff_token="f", pl_token="p",
+                            fetch=lambda start, end, token: seen.append(end) or txs,
+                            find=lambda name, token: self.docs[name],
+                            write=lambda t, url, token: self.writes.append((t["id"], url)))
+        self.assertEqual(seen, [datetime.date(2025, 5, 13)])
+        self.assertEqual([w[0] for w in self.writes], ["1", "2"])
+        recs = state["wpisy"]
+        self.assertEqual(recs[q[0]["plik"]]["sposob"], "zaliczka-raty")
+        self.assertEqual(recs[q[1]["plik"]]["powod"], "kandydat ma już inny odnośnik")
+        self.assertEqual([x["plik"] for x in state["do_decyzji"]], [q[1]["plik"]])
+
     def test_report_lists_only_manual_decisions(self):
         state, _ = self.go([entry()], [tx(1, "2026-11-09", 12.49, "Bolt"), tx(2, "2026-11-11", 12.49, "Bolt")])
         lines = d.report(state)
@@ -147,6 +207,11 @@ class Run(unittest.TestCase):
                                  "http://192.168.51.12:8000/documents/7/details "
                                  "http://192.168.51.12:8100/transactions/show/1 "
                                  "http://192.168.51.12:8100/transactions/show/2"])
+        self.assertEqual(state["do_decyzji"], [{
+            "data": "2026-11-10", "zrodlo": "bolt", "kwota": "12.49 zł", "powod": "kilka transakcji",
+            "plik": entry()["plik"], "dokument": "http://192.168.51.12:8000/documents/7/details",
+            "kandydaci": ["http://192.168.51.12:8100/transactions/show/1",
+                          "http://192.168.51.12:8100/transactions/show/2"]}])
 
 
 class Api(unittest.TestCase):

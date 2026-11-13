@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-26, HOM-202, HOM-201, HOM-171)
+updated: 2026-11-13 (HOM-26, HOM-202, HOM-201, HOM-171, HOM-217)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -16,7 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
 - Rule tree: most specific sender (address, then longest domain, then file order), then exceptions on `temat` or `tresc` (first 1000 body chars; sender, then section; a sender's final label (szum/paragon/praca) never beats a section's →jev). szum/paragon/praca skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
-- Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
+- Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`. Footer: count of Firefly mail documents waiting for a decision, full page: the list (`/opt/firefly/stan` mounted ro, `dokumenty_ff()`, HOM-217).
 - Full report (HOM-152): odsiew writes `stan/raport/pelny.json`; Roundcube plugin `raport_poczty` serves `?_task=raport` (login required) and opens a message by Message-ID. Webmail mounts only `stan/raport`, read-only. Webhook payload has `url` (LAN) and `url_tailscale`. `SKRZYNKI` must match `dovecot.conf` prefixes (test).
 - LinkedIn (HOM-169): notifications szum; job alerts `praca` (pay parsed by `placa()`, listed in the weekly summary best paid first, `placa_roczna` only orders); InMail/messaging digest `wazne`; invitations `wazne` only with recruiter words in the body; security and "Chcę się połączyć" go to Jev.
 - Weekly summary (HOM-170): on `ODSIEW_PROBKA_DZIEN` after the daily report, a second push `zestawienie()` over 7 days by arrival `ts`: job offers, okazje, read newsletters (bulk `masowa=1`, ≥20% read in 90 days by the Maildir `S` flag), receipts with `kwota` (parsed for paragon at labelling), new sender domains Jev labelled. Once per ISO week (meta `zestawienie_tydzien`), file `stan/zestawienie.txt`, CLI `zestawienie [--wyslij]`.
