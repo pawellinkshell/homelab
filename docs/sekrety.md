@@ -95,7 +95,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 
 ## Rejestr sekretów homelabu { #rejestr-sekretow }
 
-„Do sejfu”: **tak** — sekret używany przez człowieka albo nie do odtworzenia; **nie** — wewnętrzny, wygenerowany przy instalacji, kopia w `vzdump` CT 101; **—** — nie wolno go nigdzie kopiować (zostaje tylko na hoście).
+„Kto tworzy”: **Ty** — właściciel; **wdrożenie** — powstaje przy instalacji usługi z repo; **agent** — sesja agenta przez `pve-op`. „Do sejfu”: **tak** — sekret używany przez człowieka albo nie do odtworzenia; **nie** — wewnętrzny, wygenerowany przy instalacji, kopia w `vzdump` CT 101; **—** — nie wolno go nigdzie kopiować (zostaje tylko na hoście).
 
 ### Konta ludzi (logowanie w przeglądarce)
 
@@ -130,7 +130,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Sekret | Gdzie leży | Do czego / uprawnienia | Kto tworzy · jak wymienić | Do sejfu | Wpis w sejfie |
 |---|---|---|---|---|---|
 | Tokeny PVE Lenovo, PVE ASUS, PBS dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_*_TOKEN_*`) | kafelki; `PVEAuditor` / PBS `Audit` | Ty · nowy token z tą samą rolą, wpis w `.env`, restart Homepage | tak | `Token PVE — homepage (tylko odczyt)` (3 wpisy) |
-| Token Paperless i Firefly dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`, `HOMEPAGE_VAR_FIREFLY_TOKEN`) | kafelki | agent/wdrożenie · nowy token w aplikacji, restart Homepage | nie | — |
+| Token Paperless i Firefly dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`, `HOMEPAGE_VAR_FIREFLY_TOKEN`) | kafelki | wdrożenie · nowy token w aplikacji, restart Homepage | nie | — |
 | Token WUD dla hoststats | CT 101 `/opt/homepage/.env` (`HOSTSTATS_WUD_TOKEN`) | zakres `read` | wdrożenie · nowa wartość w obu plikach, restart WUD i Homepage | nie | — |
 | Sekret sesji WUD | CT 101 `/opt/homepage/wud.env` (`WUD_AUTH_SESSION_SECRET`) | wewnętrzny | wdrożenie · nowa losowa wartość, restart WUD | nie | — |
 | Immich Power Tools | CT 101 `/opt/immich-power-tools/power-tools.env` | klucz API Immicha dla Power Tools | Ty · nowy klucz API w Immichu, wpis w pliku, `app-deploy immich-power-tools` | nie (nowy klucz w Immichu) | — |
