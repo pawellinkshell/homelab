@@ -334,6 +334,24 @@ WRITE_OPTS = re.compile(r"^(-o|--output.*|-O.*|--open-files-in-pager.*|--upload-
 GIT_OK = {"status", "log", "diff", "show", "rev-parse", "ls-files", "grep", "add", "commit", "blame",
           "describe", "merge-base", "cat-file", "shortlog", "ls-tree", "fetch", "branch", "remote",
           "symbolic-ref", "config", "stash", "worktree", "restore", "switch", "checkout", "rm", "mv"}
+# git diff/blame/grep read files on disk. With --no-index, --contents, a path outside the repo
+# (`git diff docs/link /dev/null` turns into an implicit --no-index) or run elsewhere via -C, they
+# follow symlinks a PR can commit, to any file, whatever its name (HOM-199). Those go to Jev.
+GIT_DISK = {"diff", "blame", "grep"}
+GIT_DISK_BAD = re.compile(r"^(--no-index|--contents.*|--untracked|--no-exclude-standard)$")
+
+
+def _git_disk_ok(args, used_c):
+    if used_c:
+        return False
+    for a in args:
+        if GIT_DISK_BAD.match(a):
+            return False
+        if not a.startswith("-") and (a.startswith(("/", "~", "$")) or ".." in a.split(":")[-1].split("/")):
+            return False
+    return True
+
+
 GH_OK = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), ("pr", "checks"),
          ("pr", "status"), ("run", "list"), ("run", "view"), ("issue", "view"), ("issue", "list")}
 SAFE_VAR = re.compile(r"\$(\?|\{?CEZ_[A-Z_]+(:-[\w./-]*)?\}?)")
@@ -411,10 +429,11 @@ def _segment_allowed(words):
     if name == "find":
         return not any(a in ("-exec", "-execdir", "-ok", "-okdir", "-delete") or a.startswith("-fprint") for a in w)
     if name == "git":
-        args = w[1:]
+        args, used_c = w[1:], False
         while args and args[0] in ("-C", "--no-pager"):
             if args[0] == "-C" and (len(args) < 2 or not _ok_path(args[1], write=True)):
                 return False
+            used_c = used_c or args[0] == "-C"
             args = args[2:] if args[0] == "-C" else args[1:]
         if not args:
             return False
@@ -434,6 +453,8 @@ def _segment_allowed(words):
         if sub in ("checkout", "switch", "restore"):
             return not any(a in ("-f", "--force", "-B") for a in args) and \
                 not any(_is_main(a) for a in args[1:] if not a.startswith("-"))
+        if sub in GIT_DISK and not _git_disk_ok(args[1:], used_c):
+            return False
         return sub in GIT_OK
     if name == "gh":
         return tuple(w[1:3]) in GH_OK
