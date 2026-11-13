@@ -218,12 +218,18 @@ def tx_url(group_id):
 
 
 def paperless_names(token, opener=urllib.request.urlopen):
-    """(field id, tag id) of PAPERLESS_FIELD and PAPERLESS_TAG, None when missing."""
+    """(field id, tag id) of PAPERLESS_FIELD and PAPERLESS_TAG, None when missing or not visible
+    (403 until dopasowanie-schemat.py has given the account view_customfield/view_tag)."""
     h = {"Authorization": "Token " + token}
     out = []
     for path, name in (("custom_fields", PAPERLESS_FIELD), ("tags", PAPERLESS_TAG)):
         q = urllib.parse.urlencode({"name__iexact": name, "fields": "id"})
-        res = (call(f"{PAPERLESS}/api/{path}/?{q}", h, opener=opener) or {}).get("results", [])
+        try:
+            res = (call(f"{PAPERLESS}/api/{path}/?{q}", h, opener=opener) or {}).get("results", [])
+        except urllib.error.HTTPError as e:
+            if e.code != 403:
+                raise
+            res = []
         out.append(res[0]["id"] if res else None)
     return tuple(out)
 

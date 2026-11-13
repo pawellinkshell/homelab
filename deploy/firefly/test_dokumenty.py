@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -301,6 +302,17 @@ class Sync(unittest.TestCase):
         self.assertEqual(seen[-1][:2], ("POST", "http://192.168.51.12:8000/api/documents/bulk_edit/"))
         self.assertEqual(json.loads(seen[-1][3]), {"documents": [40], "method": "add_tag", "parameters": {"tag": 5}})
         self.assertEqual(seen[-1][2]["Authorization"], "Token ptok")
+
+    def test_names_forbidden_is_missing(self):
+        def forbidden(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+        def broken(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 500, "Error", {}, None)
+
+        self.assertEqual(d.paperless_names("ptok", opener=forbidden), (None, None))
+        with self.assertRaises(urllib.error.HTTPError):
+            d.paperless_names("ptok", opener=broken)
 
 
 if __name__ == "__main__":
