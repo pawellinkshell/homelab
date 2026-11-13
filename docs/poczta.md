@@ -230,6 +230,12 @@ mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety/odsiew /opt/poczta/stan && chmo
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 
+Po zmianie `Dockerfile` (np. nowa wersja Claude Code, HOM-224) `app-deploy` kopiuje plik, ale obrazu nie buduje. Compose nie zauważa też sam przebudowanego obrazu lokalnego, dlatego potrzebne jest odtworzenie kontenerów:
+
+```bash
+cd /opt/poczta && docker compose build --pull poczta && docker compose up -d --force-recreate poczta odsiew
+```
+
 Katalog `/opt/poczta` i skrypt konfiguracji zakłada root: `/opt` w CT 101 należy do roota. Skrypt uruchamia właściciel jako root, więc leży w katalogu roota (`/usr/local/sbin/poczta-konfiguruj`), a nie w `/opt/poczta`, gdzie agent (uid 1000) mógłby go podmienić. Agent robi to z hosta `pve` (przełącznik `claude-gate`):
 
 ```bash
