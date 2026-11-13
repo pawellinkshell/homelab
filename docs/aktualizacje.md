@@ -185,11 +185,11 @@ python3 scripts/smoke/wdroz.py homepage
 ```
 
 1. `ssh pve-op app-deploy <stos>` (pliki z `main`, `up -d`, stan kontenerów).
-2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`).
+2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`). Każda próba sprawdza też kontenery stosu przez `ssh docker` (❌ przy `unhealthy`, wciąż `health: starting` albo zatrzymanym kontenerze). Paperless dodatkowo konwertuje w Gotenbergu stronę HTML i plik tekstowy klientem samego Paperlessa (`scripts/smoke/sonda_paperless_gotenberg.py`, [HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)). To lekcja z [HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214): Gotenberg 9 działał, ale Paperless nie umiał z nim rozmawiać, a zwykły smoke tego nie widział. Bez dostępu `ssh docker` te testy dają ⏭️.
 3. ❌ w smoke albo komunikat `files installed, then …` z `app-deploy` (kontener nie wstał): `ssh pve-op app-rollback <stos>`, potem smoke jeszcze raz. Kod wyjścia 1, agent opisuje błąd w zgłoszeniu.
 4. Nic nie wdrożono, a smoke ma ❌: stos był zepsuty już wcześniej. Skrypt niczego nie wycofuje.
 
-`app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) dostaje tylko ostrzeżenie: dzwonek sprawdza się w Home Assistant.
+`app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) ma tylko test kontenerów: dzwonek sprawdza się w Home Assistant.
 
 Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 
