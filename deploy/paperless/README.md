@@ -155,12 +155,15 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 | Zapis | tylko puste rzeczy: pola własne jak w regułach, typ, korespondent (brakujący jest tworzony, dopasowanie „automatyczne”, więc Paperless uczy się go sam); tytuł tylko wtedy, gdy nadal jest nazwą pliku; tagi tylko dodawane i tylko istniejące. Notatka w dokumencie: „Uzupełnione przez Claude (model, data, pewność): co zmieniono. Propozycja: …”. Tag `do-claude` → `uzupełnione-claude` |
 | Pewność < 0,75 albo pytanie | nic nie trafia do pól; tag `do-decyzji`, notatka z propozycją i pytaniem, wiersz „❓ Dokumenty do decyzji” w raporcie dziennym (przez `terminy.json`). Po decyzji właściciel uzupełnia pola i zdejmuje tag |
 | Bezpieczeństwo | tekst dokumentu idzie jako dane w `<document>`; odpowiedź jest przyjmowana tylko jako wartości z list (akcje, typy, tagi) i formatów (data, kwota, krótki napis). Jev nie dostaje treści dokumentów |
-| Stan | `/opt/paperless/stan/claude.json` (koszt i liczba dokumentów dziś, otwarte pytania, błąd); skrót w `terminy.json` pod kluczem `claude` |
+| Nieudane próby | zła odpowiedź albo odmowa zapisu: dokument zostaje z `do-claude`, nic nie jest zapisane (także notatka); po 3 nieudanych próbach krok go pomija (`proby` w stanie). Odmowa utworzenia korespondenta nie zatrzymuje reszty zapisu |
+| Stan | `/opt/paperless/stan/claude.json` (koszt i liczba dokumentów dziś, otwarte pytania, nieudane próby, błąd); skrót w `terminy.json` pod kluczem `claude` |
+| Poza krokiem | dokument, który ma już termin, reguły pomijają, więc nie dostaje `do-claude`, nawet bez korespondenta ([HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215), „Poza zakresem”) |
 
 ```bash
 cd /opt/paperless
 # klucz (właściciel; wartość nie trafia na ekran ani do historii)
-read -rs K && printf '%s' "$K" > sekrety/terminy/openrouter && unset K && chmod 600 sekrety/terminy/openrouter
+read -rs K && printf '%s' "$K" > sekrety/terminy/openrouter && unset K
+chmod 600 sekrety/terminy/openrouter && chown 1000:1000 sekrety/terminy/openrouter   # kontener działa jako 1000
 # próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude i koszt
 docker compose exec -T terminy python /app/terminy.py claude-probka 20
 python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany

@@ -136,7 +136,7 @@ Dobrze wiedzieć:
 
 ### Co robi Claude
 
-Gdy reguły nie znajdą terminu albo dokument nie ma korespondenta lub typu, dokument dostaje tag **do-claude**. Claude czyta jego tekst i uzupełnia to, co jest puste: termin, akcję, kwotę, typ, korespondenta, tagi, a tytuł tylko wtedy, gdy nadal jest nazwą pliku. Niczego, co wpisałeś Ty albo reguły, nie zmienia.
+Gdy reguły nie znajdą terminu albo dokument bez terminu nie ma korespondenta lub typu, dokument dostaje tag **do-claude**. Claude czyta jego tekst i uzupełnia to, co jest puste: termin, akcję, kwotę, typ, korespondenta, tagi, a tytuł tylko wtedy, gdy nadal jest nazwą pliku. Niczego, co wpisałeś Ty albo reguły, nie zmienia.
 
 - Każdy taki dokument ma notatkę (zakładka **Notatki**) „Uzupełnione przez Claude …” z tym, co zostało zmienione, i tag **uzupełnione-claude**.
 - Gdy Claude nie jest pewny albo pyta o coś, co wiesz tylko Ty (np. „Czy kredyt jest już spłacony?”), nic nie zapisuje. Dokument dostaje tag **do-decyzji**, notatkę z propozycją i pytaniem, a pytanie trafia do porannego raportu na iPhonie („❓ Dokumenty do decyzji”). Po decyzji uzupełnij pola i **zdejmij tag do-decyzji**: pytanie zniknie z raportu.

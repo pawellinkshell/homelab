@@ -35,6 +35,7 @@ MODEL = os.environ.get("TERMINY_CLAUDE_MODEL") or "anthropic/claude-sonnet-5.5"
 KLUCZ_PLIK = os.environ.get("TERMINY_CLAUDE_KLUCZ", "/sekrety/openrouter")
 LIMIT_USD = float(os.environ.get("TERMINY_CLAUDE_LIMIT_USD", "1.00"))   # per day
 NA_PRZEBIEG = 15        # documents per pass at most (a pass runs every 10 min)
+MAX_PROB = 3            # failed attempts (answer or write) before a document is left alone
 PROG = 0.75             # confidence needed to write the fields
 MAX_TEKST = 12000       # characters of document text sent to Claude
 TAG_CZEKA, TAG_GOTOWE, TAG_DECYZJA = "do-claude", "uzupełnione-claude", "do-decyzji"
@@ -251,20 +252,30 @@ def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(t.STAN, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
         s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0})
-    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("pytania", {})):
+    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("pytania", {}), ("proby", {})):
         s.setdefault(k, v)
     return s
 
 
 def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=None):
     """One pass over documents tagged `do-claude`. zapis=False changes nothing (sample).
-    Returns a list of {"id", "tytul", "prop" or None, "decyzja", "zmiany", "koszt", "blad"}."""
+    Returns a list of {"id", "tytul", "prop" or None, "decyzja", "zmiany", "koszt", "blad"}.
+    A document that failed MAX_PROB times (bad answer, refused write) is skipped, so it neither
+    costs a call every pass nor takes a place in the line; it stays tagged do-claude."""
     dzis = dzis or datetime.date.today()
     stan = stan if stan is not None else {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
+    proby = stan.setdefault("proby", {})
     ids, opcje = t.pola(api)
     sl = slowniki(api)
-    docs = t.wszystkie(LISTA.format(sl["tagi_sys"][TAG_CZEKA]), api)
+    docs = [d for d in t.wszystkie(LISTA.format(sl["tagi_sys"][TAG_CZEKA]), api)
+            if not zapis or proby.get(str(d["id"]), 0) < MAX_PROB]
     wyniki = []
+
+    def nieudane(w, opis_bledu):
+        w["blad"] = opis_bledu
+        if zapis:
+            proby[str(w["id"])] = proby.get(str(w["id"]), 0) + 1
+
     for doc in docs[:limit]:
         if zapis and stan["koszt"] >= LIMIT_USD:
             break
@@ -278,27 +289,40 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
             odp, w["koszt"] = wolaj(SYSTEM, zapytanie(doc, tekst, sl))
             stan["koszt"] += w["koszt"]
             prop = w["prop"] = odpowiedz(odp, sl)
-        except (urllib.error.URLError, OSError, ValueError, ClaudeError) as e:
-            w["blad"] = f"#{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
-            if isinstance(e, ClaudeError):
-                break   # no key: nothing else will work either
+        except ClaudeError as e:
+            w["blad"] = f"#{doc['id']}: {e}"
+            break   # no key: nothing else will work either; not the document's fault
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            nieudane(w, f"#{doc['id']}: {type(e).__name__}: {str(e)[:120]}")
             continue
         w["decyzja"] = prop["pewnosc"] < PROG or bool(prop["pytanie"])
         body, w["zmiany"], nowy = ({}, [], None) if w["decyzja"] else plan(doc, prop, ids, opcje, sl, dzis)
         if not zapis:
             continue
-        try:
-            if nowy:
+        if nowy:
+            try:
                 # owner None: visible to every account like the rest of the schema; matching
                 # "auto" lets Paperless learn it, so later documents need no Claude call
                 k = api("POST", "/api/correspondents/", {"name": nowy, "matching_algorithm": 6, "owner": None})
                 sl["korespondenci"][nowy] = body["correspondent"] = k["id"]
-            body["tags"] = tagi_po(doc, prop, sl, w["decyzja"])
-            api("POST", f"/api/documents/{doc['id']}/notes/", {"note": notatka(prop, w["zmiany"], w["decyzja"], dzis)})
+            except urllib.error.HTTPError as e:
+                # e.g. the name exists but belongs to an account terminy cannot see: the rest
+                # of the proposal is still written, without the correspondent
+                w["zmiany"].remove("korespondent")
+                w["blad"] = f"korespondent „{nowy}” dla #{doc['id']}: HTTP {e.code}"
+        body["tags"] = tagi_po(doc, prop, sl, w["decyzja"])
+        try:
+            # fields and tags first: when Paperless refuses, nothing (not even a note) is
+            # written and the document is tried again, at most MAX_PROB times
             api("PATCH", f"/api/documents/{doc['id']}/", body)
         except urllib.error.HTTPError as e:
-            w["blad"] = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
+            nieudane(w, f"zapis dokumentu #{doc['id']}: HTTP {e.code}")
             continue
+        try:
+            api("POST", f"/api/documents/{doc['id']}/notes/", {"note": notatka(prop, w["zmiany"], w["decyzja"], dzis)})
+        except urllib.error.HTTPError as e:
+            w["blad"] = f"notatka dokumentu #{doc['id']}: HTTP {e.code}"   # the tag is already swapped
+        proby.pop(str(doc["id"]), None)
         stan["dokumenty"] += 1
         if w["decyzja"]:
             stan["pytania"][str(doc["id"])] = {

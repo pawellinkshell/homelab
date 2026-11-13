@@ -126,6 +126,32 @@ class Przebieg(unittest.TestCase):
         stan = {"koszt": u.LIMIT_USD, "dokumenty": 0, "pytania": {}}
         self.assertEqual(u.przebieg(True, DZIS, self.api, Claude(), stan=stan), [])
 
+    def test_odmowa_zapisu_bez_notatki_i_najwyzej_trzy_proby(self):
+        self.api.odmowa = {1}
+        stan = {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
+        for _ in range(u.MAX_PROB):
+            wyniki = u.przebieg(True, DZIS, self.api, Claude(odp(), odp()), stan=stan)
+            self.assertIn("HTTP 403", wyniki[0]["blad"])
+        self.assertEqual([n[0] for n in self.api.notes], [3])   # doc 3 done in pass 1; doc 1: no note
+        self.assertEqual(stan["proby"], {"1": 3})
+        claude = Claude(odp())
+        wyniki = u.przebieg(True, DZIS, self.api, claude, stan=stan)
+        self.assertEqual((wyniki, claude.wywolania), ([], []))   # doc 1 skipped, no call spent on it
+
+    def test_odmowa_korespondenta_nie_zatrzymuje_reszty(self):
+        api = self.api
+        zwykle = Api.__call__
+
+        def bez_korespondenta(metoda, sciezka, body=None):
+            if metoda == "POST" and sciezka == "/api/correspondents/":
+                raise t.urllib.error.HTTPError(sciezka, 400, "Bad Request", None, None)
+            return zwykle(api, metoda, sciezka, body)
+        wyniki = u.przebieg(True, DZIS, bez_korespondenta, Claude(odp(), odp()))
+        self.assertIn("HTTP 400", wyniki[0]["blad"])
+        self.assertNotIn("correspondent", dict(api.patches)[1])
+        self.assertEqual(dict(api.patches)[1]["title"], "Harmonogram spłat kredytu")
+        self.assertNotIn("korespondent", api.notes[0][1].split("Propozycja")[0])
+
     def test_zla_odpowiedz_i_brak_klucza(self):
         wyniki = u.przebieg(True, DZIS, self.api, Claude("bez json", u.ClaudeError("brak klucza")))
         self.assertIn("ValueError", wyniki[0]["blad"])
