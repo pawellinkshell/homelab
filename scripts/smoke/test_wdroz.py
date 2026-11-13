@@ -12,6 +12,7 @@ import wdroz  # noqa: E402
 
 PASS = [{"stack": "homepage", "check": "panel", "result": "PASS", "detail": ""}]
 FAIL = [{"stack": "homepage", "check": "panel", "result": "FAIL", "detail": "HTTP 502"}]
+UP = "homepage\tUp 2 minutes (healthy)\nhoststats\tUp 2 minutes"
 INSTALLED = "installed 1 file(s); previous versions in /var/lib/pve-op/backup/app-homepage/x\n"
 
 
@@ -24,6 +25,7 @@ class Wdroz(unittest.TestCase):
             called.append(op)
             return ops[op]
         with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
+                mock.patch.object(wdroz, "docker", return_value=(0, UP)), \
                 mock.patch.object(wdroz.smoke, "run", side_effect=list(smokes)), \
                 mock.patch.object(wdroz.time, "sleep"), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -91,6 +93,45 @@ class Wdroz(unittest.TestCase):
         self.assertIn("homepage", stacks)
         for s in stacks:
             self.assertTrue(s in wdroz.smoke.STACKS or s in wdroz.NO_SMOKE, s)
+
+
+class Checks(unittest.TestCase):
+    def res(self, fn, stack, rc_out):
+        with mock.patch.object(wdroz, "docker", return_value=rc_out) as d:
+            return fn(stack), d
+
+    def test_health(self):
+        cases = [((0, UP), "PASS"), ((0, "a\tUp 1 minute (unhealthy)"), "FAIL"),
+                 ((0, "a\tUp 5 seconds (health: starting)"), "FAIL"),
+                 ((0, "a\tExited (1) 3 seconds ago"), "FAIL"), ((255, "no route"), "SKIP"),
+                 ((1, "permission denied"), "FAIL"), ((0, ""), "SKIP")]
+        for rc_out, want in cases:
+            r, d = self.res(wdroz.health, "homepage", rc_out)
+            self.assertEqual(r["result"], want, rc_out)
+        self.assertIn("label=com.docker.compose.project=homepage", d.call_args[0][0])
+
+    def test_remote_command_is_shell_quoted(self):
+        with mock.patch.object(wdroz.subprocess, "run") as r:
+            r.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            wdroz.docker(["docker", "ps", "--format", "{{.Names}}\\t{{.Status}}"])
+        self.assertEqual(r.call_args[0][0], ["ssh", "docker",
+                                             "docker ps --format '{{.Names}}\\t{{.Status}}'"])
+
+    def test_paperless_probe_runs_gotenberg_file_in_webserver(self):
+        r, d = self.res(wdroz.probe, "paperless", (0, "Gotenberg: Chromium 7169 B"))
+        self.assertEqual(r["result"], "PASS")
+        args, kw = d.call_args
+        self.assertEqual(args[0], ["docker", "exec", "-i", "paperless-webserver-1", "python3", "-"])
+        self.assertIn("GotenbergClient", kw["stdin"])
+        for rc_out, want in (((1, "Chromium: HttpStatusError"), "FAIL"), ((255, "x"), "SKIP")):
+            self.assertEqual(self.res(wdroz.probe, "paperless", rc_out)[0]["result"], want)
+
+    def test_failed_probe_fails_the_attempt(self):
+        with mock.patch.object(wdroz.smoke, "run", side_effect=lambda s: list(PASS)), \
+                mock.patch.object(wdroz, "health", return_value=PASS[0]), \
+                mock.patch.object(wdroz, "probe", return_value=FAIL[0]):
+            self.assertTrue(wdroz.failed(wdroz.run_checks("paperless")))
+            self.assertFalse(wdroz.failed(wdroz.run_checks("homepage")))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,15 @@ moment after `up -d`. A failed check, or app-deploy reporting "files installed, 
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
 no ❌. Stacks without smoke checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
+
+Each smoke attempt also checks the stack's containers over `ssh docker` (HOM-213): a container
+"(unhealthy)" or still "(health: starting)" is ❌, and stacks in PROBES run a probe script inside
+a container (Paperless: a real Gotenberg conversion with Paperless's own client, the lesson of
+HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without `ssh docker`
+these checks are ⏭️.
 """
+import os
+import shlex
 import subprocess
 import sys
 import time
@@ -20,6 +28,11 @@ import smoke
 ATTEMPTS = 3
 WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCKER_TIMEOUT = 180
+# stack: (container, probe file next to this script, check label)
+PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
+                        "konwersja Gotenberg")}
 NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA"}
 
 
@@ -38,12 +51,65 @@ def pve_op(op, stack):
     return r.returncode, out
 
 
+def docker(args, stdin=None):
+    """(rc, output) of a command run over `ssh docker` (CT 101); rc 255 = no SSH access."""
+    try:
+        r = subprocess.run(["ssh", "docker", shlex.join(args)], input=stdin, capture_output=True,
+                           text=True, timeout=DOCKER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return 124, f"brak odpowiedzi po {DOCKER_TIMEOUT} s"
+    except OSError as e:
+        return 255, str(e)
+    return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
+
+
+def result(stack, label, ok, detail):
+    return {"stack": stack, "check": label, "result": ok, "detail": detail}
+
+
+def health(stack):
+    """Container health of the compose project <stack> (/opt/<stack>)."""
+    rc, out = docker(["docker", "ps", "-a", "--filter",
+                      f"label=com.docker.compose.project={stack}",
+                      "--format", "{{.Names}}\t{{.Status}}"])
+    if rc == 255:
+        return result(stack, "kontenery", "SKIP", f"brak `ssh docker`: {out[:100]}")
+    if rc != 0:
+        return result(stack, "kontenery", "FAIL", f"docker ps (kod {rc}): {out[:150]}")
+    rows = [x.split("\t", 1) for x in out.splitlines() if "\t" in x]
+    bad = [f"{n} {st}" for n, st in rows
+           if "unhealthy" in st or "health: starting" in st or not st.startswith("Up")]
+    if bad:
+        return result(stack, "kontenery", "FAIL", "; ".join(bad)[:200])
+    if not rows:
+        return result(stack, "kontenery", "SKIP", "brak kontenerów projektu")
+    return result(stack, "kontenery", "PASS", f"{len(rows)} działa, żaden nie jest unhealthy")
+
+
+def probe(stack):
+    container, name, label = PROBES[stack]
+    with open(os.path.join(HERE, name), encoding="utf-8") as f:
+        code = f.read()
+    rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code)
+    if rc == 255:
+        return result(stack, label, "SKIP", f"brak `ssh docker`: {out[:100]}")
+    return result(stack, label, "PASS" if rc == 0 else "FAIL", (out or f"kod {rc}")[-200:])
+
+
+def run_checks(stack):
+    results = smoke.run([stack]) if stack in smoke.STACKS else []
+    results.append(health(stack))
+    if stack in PROBES:
+        results.append(probe(stack))
+    return results
+
+
 def check(stack, attempts=ATTEMPTS, wait=WAIT):
     """Smoke the stack until it has no FAIL; return the last results."""
     for i in range(attempts):
         if i:
             time.sleep(wait)
-        results = smoke.run([stack])
+        results = run_checks(stack)
         if not any(r["result"] == "FAIL" for r in results):
             break
     print(smoke.report(results), flush=True)
@@ -61,7 +127,7 @@ def rollback(stack, why):
         print(f"wdroz: app-rollback nie zadziałał (kod {rc}): popraw ręcznie, "
               f"kopie poprzednich plików podaje app-deploy", file=sys.stderr)
         return 1
-    if stack in smoke.STACKS and failed(check(stack)):
+    if failed(check(stack)):
         print("wdroz: po wycofaniu smoke nadal ma ❌: problem nie leży w tym wdrożeniu",
               file=sys.stderr)
     return 1
@@ -83,8 +149,8 @@ def main(argv=None):
         return 0
     installed = "nothing to do" not in out
     if stack not in smoke.STACKS:
-        print(f"wdroz: {stack}: {NO_SMOKE.get(stack, 'brak testu smoke')}", file=sys.stderr)
-        return 0
+        print(f"wdroz: {stack}: {NO_SMOKE.get(stack, 'brak testu smoke')}; "
+              f"sprawdzam tylko kontenery", file=sys.stderr)
     results = check(stack)
     if not failed(results):
         return 0
