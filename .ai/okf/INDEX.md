@@ -11,7 +11,7 @@ Format: [README.md](README.md). Read this list, then only the cards the task tou
 | [backup](backup.md) | nightly vzdump, ASUS wake, pxar copies, vzdump-check |
 | [updates](updates.md) | unattended-upgrades, Renovate, WUD, deploy of image updates |
 | [network-ip](network-ip.md) | new static IP, DNS `*.home`, address map, ports |
-| [media](media.md) | Jellyfin, Navidrome, beets, music import |
+| [media](media.md) | Jellyfin, Navidrome, beets, music import, Spotify recordings (Resona) |
 | [documents](documents.md) | Paperless-ngx, consume folders, ASN, document backup |
 | [mail](mail.md) | mailbox archive, webmail, odsiew triage, daily report |
 | [finance](finance.md) | Firefly III, bank sync, Spliit, scripts/finanse |
