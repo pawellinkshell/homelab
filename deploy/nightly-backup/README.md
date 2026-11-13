@@ -9,6 +9,8 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 ```text
 01:55  wake-pbs-for-backup.timer --> WoL, czekaj na PBS :8007 (maks. 15 min)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
+       hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
+         --> vaultwarden-db-backup              pct exec 101: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
        hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
@@ -45,6 +47,7 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup.timer` | `/etc/systemd/system/wake-pbs-for-backup.timer` | `0644` |
 | `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:55) | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
+| `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../docs/sejf-awaryjnie.md)) | `0700` |
 | `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
 | `immich-pbs-backup` | `/usr/local/sbin/immich-pbs-backup` | `0700` |
 | `pbs-poweroff` | `/usr/local/sbin/pbs-poweroff` | `0700` |
@@ -80,7 +83,7 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 
 ## Testy
 
-`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka, powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
+`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
 
 ## Kopia i aktualizacje
 
