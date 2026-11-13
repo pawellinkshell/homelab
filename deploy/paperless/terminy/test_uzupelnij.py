@@ -4,6 +4,7 @@ Claude is a fake; all document texts are made up."""
 import datetime
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 
@@ -120,11 +121,15 @@ class Przebieg(unittest.TestCase):
         tekst = u.raport_probki(wyniki)
         self.assertIn("✅ #1 [0.90]", tekst)
         self.assertIn("❓ #3 [0.20]", tekst)
-        self.assertIn("Koszt: 0.0200 USD", tekst)
+        self.assertIn("0.0200 USD (0.0100 USD na dokument)", tekst)
 
     def test_limit_dzienny(self):
-        stan = {"koszt": u.LIMIT_USD, "dokumenty": 0, "pytania": {}}
+        stan = {"koszt": 0.0, "dokumenty": 0, "wywolania": u.LIMIT, "pytania": {}}
         self.assertEqual(u.przebieg(True, DZIS, self.api, Claude(), stan=stan), [])
+        stan = {"koszt": 0.0, "dokumenty": 0, "wywolania": u.LIMIT - 1, "pytania": {}}
+        claude = Claude(u.ClaudeError("limit subskrypcji"), odp())
+        u.przebieg(True, DZIS, self.api, claude, stan=stan)
+        self.assertEqual(stan["wywolania"], u.LIMIT)   # a failed call counts too
 
     def test_odmowa_zapisu_bez_notatki_i_najwyzej_trzy_proby(self):
         self.api.odmowa = {1}
@@ -162,12 +167,13 @@ class Przebieg(unittest.TestCase):
 
     def test_blad_dostawcy_nie_liczy_prob_i_konczy_przebieg(self):
         stan = {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
-        for blad in (t.urllib.error.HTTPError(u.URL, 402, "Payment Required", None, None),
-                     t.urllib.error.URLError("timeout"), TimeoutError("read"), ValueError("not json")):
+        for blad in (u.ClaudeError("Claude Code: usage limit reached"),
+                     subprocess.TimeoutExpired(["claude"], 180), FileNotFoundError("claude"),
+                     ValueError("not json")):
             claude = Claude(blad, odp())
             wyniki = u.przebieg(True, DZIS, self.api, claude, stan=stan)
             self.assertEqual(len(wyniki), 1, blad)   # stopped after the first document
-            self.assertIn("OpenRouter", wyniki[0]["blad"])
+            self.assertIn("Claude przy #1", wyniki[0]["blad"])
         self.assertEqual((stan["proby"], self.api.patches), ({}, []))
 
     def test_dokument_jest_danymi(self):
@@ -217,6 +223,57 @@ class Krok(unittest.TestCase):
         self.assertEqual(s["raport"][-2:], ["❓ Dokumenty do decyzji (1), tag do-decyzji w Paperless",
                                             "• #1 Polisa — Opłacona?"])
         self.assertEqual(s["claude"]["do_decyzji"], 1)
+
+
+class Wywolanie(unittest.TestCase):
+    """wolaj(): Claude Code on the subscription, no tools, document only on stdin."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.token = os.path.join(self.tmp.name, "claude")
+        with open(self.token, "w") as f:
+            f.write("sk-ant-oat01-test\n")
+        self.stary = u.TOKEN_PLIK
+        u.TOKEN_PLIK = self.token
+        self.addCleanup(setattr, u, "TOKEN_PLIK", self.stary)
+
+    def run_(self, stdout, code=0):
+        calls = []
+
+        def run(argv, **kw):
+            calls.append((argv, kw))
+            return subprocess.CompletedProcess(argv, code, stdout, "err")
+        return run, calls
+
+    def test_bez_narzedzi_tekst_tylko_na_stdin(self):
+        run, calls = self.run_(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.004}))
+        self.assertEqual(u.wolaj("SYS", "<document>TAJNE</document>", run=run), ("{}", 0.004))
+        argv, kw = calls[0]
+        self.assertEqual(argv[argv.index("--tools") + 1], "")
+        self.assertEqual(argv[argv.index("--setting-sources") + 1], "")
+        for flaga in ("-p", "--strict-mcp-config", "--no-session-persistence"):
+            self.assertIn(flaga, argv)
+        self.assertNotIn("TAJNE", " ".join(argv))
+        self.assertEqual(kw["input"], "<document>TAJNE</document>")
+        self.assertEqual(kw["env"]["CLAUDE_CODE_OAUTH_TOKEN"], "sk-ant-oat01-test")
+        self.assertEqual(set(kw["env"]), {"PATH", "HOME", "CLAUDE_CODE_OAUTH_TOKEN", "DISABLE_AUTOUPDATER",
+                                          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"})
+        self.assertFalse(any("ANTHROPIC_API_KEY" in k for k in kw["env"]))
+
+    def test_bledy_to_claudeerror(self):
+        for stdout, code in ((json.dumps({"is_error": True, "result": "Claude AI usage limit reached"}), 1),
+                             ("Invalid API key", 1), (json.dumps({"is_error": False}), 0), ("[]", 0)):
+            run, _ = self.run_(stdout, code)
+            with self.assertRaises(u.ClaudeError, msg=stdout):
+                u.wolaj("SYS", "x", run=run)
+
+    def test_brak_tokenu(self):
+        os.remove(self.token)
+        run, calls = self.run_("{}")
+        with self.assertRaises(u.ClaudeError):
+            u.wolaj("SYS", "x", run=run)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

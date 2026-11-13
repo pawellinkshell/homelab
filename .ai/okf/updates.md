@@ -3,14 +3,14 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-13 (HOM-212, HOM-174)
+updated: 2026-11-13 (HOM-215, HOM-212, HOM-174)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
 
 ## Facts
 - LXC CT 101/102/103/104/105: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off.
-- Docker images (CT 101): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–09:59; owner merges; WUD shows status on Homepage. Images pinned as tag + `@sha256`.
+- Docker images (CT 101): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–09:59; owner merges; WUD shows status on Homepage. Images pinned as tag + `@sha256`. npm tools baked into a local image (Claude Code in `deploy/paperless/terminy/Dockerfile`, HOM-215): `custom.regex` manager on `# renovate: datasource=npm depName=…` + `ARG`; after merge `docker compose build --pull <svc>` (app-deploy does not build).
 - Renovate groups: Immich (server+ML), Vaultwarden, EZVIZ proxy, Firefly III. Python only 3.13.x. Major versions need approval in the Dependency Dashboard. Immich postgres and valkey are disabled.
 - PVE/PBS hosts: pending-package report only; manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on new kernel).
 - HA OS (VM 100) and AdGuard (CT 102) use their own updaters; Claude Code and `cezar-npm-update` (05:45) update themselves.

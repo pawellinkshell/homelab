@@ -113,7 +113,7 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 
 | Ustawienie | Wartość |
 |---|---|
-| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`, `deploy/poczta`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
+| Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`, `deploy/poczta`, `deploy/paperless/terminy`, w nim też wersja Claude Code przez menedżer `custom.regex`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
 | Harmonogram | Sobota 06:00–09:59, przed oknem serwisowym o 10:00 |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
 | Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi), Firefly III (z Data Importerem; tagi `version-X.Y.Z`) |
@@ -134,7 +134,7 @@ Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). N
 2. **Zabezpieczenie** (CT 101 nie ma migawek):
     - `cp /opt/<stos>/docker-compose.yml /opt/<stos>/docker-compose.yml.bak-pr<pr>`;
     - tylko Immich: zrzut bazy `docker exec immich_postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > /opt/immich/pre-pr<pr>.sql.gz` (plik `600`).
-3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`), beets z essentia (`/opt/beets`, `/opt/beets/essentia`) i archiwum poczty (`/opt/poczta`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy także `requirements.txt`, dla essentia `requirements.txt` i `requirements-shazam.txt`), potem `docker compose build --pull && docker compose up -d`.
+3. **Wdrożenie** — plik z `main` przez `pct push 101 … /opt/<stos>/docker-compose.yml`, potem w CT 101 `docker compose pull` i `docker compose up -d`. Proxy wizjera (`ezviz-proxy`), beets z essentia (`/opt/beets`, `/opt/beets/essentia`) archiwum poczty (`/opt/poczta`) i terminy Paperlessa (`/opt/paperless/terminy`, `docker compose build --pull terminy`) mają obraz budowany lokalnie: skopiować też `Dockerfile` (dla proxy także `requirements.txt`, dla essentia `requirements.txt` i `requirements-shazam.txt`), potem `docker compose build --pull && docker compose up -d`.
 4. **Kontrola** — `docker compose ps` (wszystko `running`/`healthy`), odpowiedź HTTP usługi (Immich `/api/server/ping`, Vaultwarden `/alive`, Homepage `:3000`), kafelek usługi w sekcji „Aktualizacje” pokazuje nową wersję bez oczekującej aktualizacji.
 5. **Gdy coś nie działa** — stosy z `app-deploy` wycofuje skrypt `wdroz.py` ([niżej](#wycofanie-po-nieudanym-smoke)). Pozostałe: przywrócić `docker-compose.yml.bak-pr<pr>` i `docker compose up -d` (poprzedni obraz jest lokalnie). Immich po migracji schematu: najpierw odtworzyć bazę ze zrzutu, potem stary obraz. Następnie PR z cofnięciem wersji w repo i komentarz w zgłoszeniu.
 6. **Sprzątanie po 7 dniach** — usunąć `*.bak-pr<pr>`, zrzut bazy i poprzedni obraz (`docker image rm <id>`).
