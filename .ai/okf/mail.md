@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-169)
+updated: 2026-11-13 (HOM-152, HOM-168, HOM-169)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage

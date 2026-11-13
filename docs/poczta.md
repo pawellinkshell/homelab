@@ -122,6 +122,19 @@ Powiadomienie mieści tylko najważniejsze grupy. Pełny raport ([HOM-152](https
 
 Odsiew zapisuje dane strony w `/opt/poczta/stan/raport/pelny.json` przy każdym raporcie dziennym. Webmail ma zamontowany tylko ten katalog, tylko do odczytu, a obsługuje go wtyczka `roundcube-plugin/raport_poczty`.
 
+Wiadomości, których Jev nie ocenił po 5 próbach (np. błąd OpenRouter), raport wymienia z nadawcą i tematem w grupie 🚫 „Bez oceny po 5 próbach”, żeby nic nie zniknęło po cichu. Nagłówek ❔ niepewnych podaje dla porównania średnią z 7 dni przed raportem, np. „❔ Niepewne (4; zwykle 2/dzień)”: wyraźny wzrost to znak, że coś zmieniło się w poczcie albo w ocenach.
+
+#### Pełny raport w webmailu
+
+Powiadomienie mieści tylko najważniejsze grupy. Pełny raport ([HOM-152](https://linear.app/pawel-linkshell-homelab/issue/HOM-152)) jest stroną webmaila: [http://192.168.51.12:8110/?_task=raport](http://192.168.51.12:8110/?_task=raport) w domu, [https://poczta.tail5ef6d5.ts.net/?_task=raport](https://poczta.tail5ef6d5.ts.net/?_task=raport) poza domem. Stuknięcie w powiadomienie otwiera adres domowy, a przycisk „Poza domem (Tailscale)” w rozwiniętym powiadomieniu adres Tailscale.
+
+- Strona wymaga logowania do webmaila; po zalogowaniu Roundcube wraca do raportu.
+- Pokazuje wszystkie etykiety z tego samego okresu co powiadomienie: grupy wymagające uwagi są rozwinięte, informacje, paragony, szum i inne zwinięte (do 300 wiadomości na grupę).
+- Temat wiadomości to link: webmail szuka jej w archiwum po nagłówku `Message-ID` i otwiera. Wiadomość bez tego nagłówka nie ma linku.
+- Na dole „Jakość ocen Jev”: niepewne dziennie z 14 dni, średnia, nowa próbka do oceny i historia ocen próbek (niżej, „Tryb próbny”).
+
+Odsiew zapisuje dane strony w `/opt/poczta/stan/raport/pelny.json` przy każdym raporcie dziennym. Webmail ma zamontowany tylko ten katalog, tylko do odczytu, a obsługuje go wtyczka `roundcube-plugin/raport_poczty`.
+
 Przykład:
 
 ```text

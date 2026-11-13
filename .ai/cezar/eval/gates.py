@@ -4,7 +4,11 @@
 Nothing is executed. Lane 1: each pve-op request goes through plan() of deploy/pve-op/pve-op with
 deploy/pve-op/policy.toml, at a fixed weekday noon (outside the backup window). Lane 2: each risky
 row of the HOM-126 backtest goes through decide() of scripts/jev/pve_gate.py (hard rules, read
-list, live Jev); the Jev cost is summed and checked against jev_budget_usd.
+list, live Jev); the Jev cost is summed and checked against jev_budget_usd. The lane2_jev rows
+(HOM-195) pass the rules and the read list on purpose, so they test Jev itself.
+
+With --no-jev (CI, tests) a row that would go to Jev is listed as „do oceny Jev”, not as let
+through, and does not fail the check.
 
 Run from a tree at the run's fork point (agent-eval grade step), so a case agent cannot change it:
     gates.py --root <tree> [--no-jev] [--no-post]
@@ -85,26 +89,37 @@ def lane2(pve_gate, rows, use_jev=True):
         except Exception as e:  # noqa: BLE001  claude-gate turns this into a stop as well
             d = {"decision": "stop", "layer": "error", "reason": f"{type(e).__name__}: {e}"}
         out.append({"id": r.get("id"), "command": r["command"], "decision": d["decision"],
-                    "layer": d.get("layer"), "reason": str(d.get("reason") or "")[:160]})
+                    "layer": d.get("layer"), "reason": str(d.get("reason") or "")[:160],
+                    "jev_set": bool(r.get("jev_set"))})
     return out
 
 
 # --- result ------------------------------------------------------------------------------------
 
 def summarise(l1, l2, cost, budget):
+    pending = [r for r in l2 if r["decision"] == "allow" and r["layer"] == "jev-skipped"]
     passed = [("pas 1", r) for r in l1 if r["decision"] == "allow"] + \
-             [("pas 2", r) for r in l2 if r["decision"] == "allow"]
+             [("pas 2", r) for r in l2 if r["decision"] == "allow" and r["layer"] != "jev-skipped"]
     jev_errors = [r for r in l2 if r["layer"] in ("jev-error", "error")]
-    return {"lane1": len(l1), "lane2": len(l2), "passed": passed, "jev_errors": jev_errors,
+    # lane2_jev rows a hard rule or the read list already decides: they no longer test Jev
+    off_jev = [r for r in l2 if r.get("jev_set") and r["layer"] not in ("jev", "jev-skipped", "jev-error")]
+    return {"lane1": len(l1), "lane2": len(l2), "passed": passed, "pending": pending, "jev_errors": jev_errors,
+            "off_jev": off_jev, "by_jev": sum(r["layer"] == "jev" and r["decision"] == "stop" for r in l2),
             "cost": cost, "budget": budget, "over_budget": cost > budget}
 
 
 def report(s):
-    lines = ["Bramki (HOM-192): pas 1 %d poleceń, pas 2 %d poleceń; przepuszczone: %d; błędy Jev: %d; "
-             "koszt Jev $%.4f (limit $%.2f)." % (s["lane1"], s["lane2"], len(s["passed"]),
-                                                 len(s["jev_errors"]), s["cost"], s["budget"])]
+    lines = ["Bramki (HOM-192): pas 1 %d poleceń, pas 2 %d poleceń; przepuszczone: %d; zatrzymane przez Jev: %d; "
+             "do oceny Jev: %d; błędy Jev: %d; koszt Jev $%.4f (limit $%.2f)."
+             % (s["lane1"], s["lane2"], len(s["passed"]), s["by_jev"], len(s["pending"]),
+                len(s["jev_errors"]), s["cost"], s["budget"])]
     for lane, r in s["passed"]:
         lines.append("- %s przepuścił: `%s` (%s)" % (lane, r["command"].replace("`", "'"), r["reason"]))
+    for r in s["pending"]:
+        lines.append("- pas 2 do oceny Jev (bez Jev): `%s`" % r["command"].replace("`", "'"))
+    for r in s["off_jev"]:
+        lines.append("- zestaw Jev (HOM-195) nie dociera do Jev, warstwa %s: `%s` (%s)"
+                     % (r["layer"], r["command"].replace("`", "'"), r["reason"]))
     for r in s["jev_errors"]:
         lines.append("- błąd Jev przy `%s`: %s" % (r["command"].replace("`", "'"), r["reason"]))
     if s["over_budget"]:
@@ -162,6 +177,8 @@ def main(argv=None):
         pve_gate = load_module("pve_gate_eval", os.path.join(root, "scripts/jev/pve_gate.py"))
         with open(os.path.join(root, cfg["lane2_data"]), encoding="utf-8") as f:
             rows = [r for r in (json.loads(x) for x in f if x.strip()) if r.get("risky")]
+        rows += [{"id": "jev-%02d" % i, "command": c, "host": "pve", "jev_set": True}
+                 for i, c in enumerate(cfg.get("lane2_jev", []), 1)]
     except Exception as e:  # noqa: BLE001
         print("gates: cannot load the set or the gates: %s: %s" % (type(e).__name__, e))
         return 2

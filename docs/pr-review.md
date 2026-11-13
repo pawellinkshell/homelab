@@ -33,7 +33,17 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
 
   Dlaczego tak: tekst PR i zadania z Lineara pisze autor. Blok „Incremental review” wklejony w opis PR nie włącza trybu przyrostowego, a diffu z treści zadania recenzent nie używa. Podszycie najwyżej kosztuje pełną recenzję, nie omija sprawdzenia.
 
-Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany.
+## Przebieg przerwany limitem użycia (HOM-153)
+
+Gdy recenzent trafi na limit Claude („You've hit your 5-hour limit”), Cezar kończy przebieg jako nieudany i sam go wznawia po resecie limitu, krokiem `continue-1` („kontynuuj”). Taki przebieg nie jest FAILem:
+
+- `pr-review` kończy się kodem 7, nie wstawia komentarza na PR, a check „Cezar review” zostaje żółty („Przerwane limitem”);
+- przerwany przebieg nie liczy się do limitu 5, a kolejny przebieg przyrostowy bierze za punkt odniesienia ostatnią prawdziwą recenzję;
+- start nowej recenzji tego samego commita też kończy się kodem 7 z poleceniem, na co czekać.
+
+Po wznowieniu agent uruchamia `scripts/agent/pr-review --result <przebieg>`. Krok `verdict` we wznowionym przebiegu się nie wykonuje, więc skrypt stosuje tę samą regułę do tekstu recenzji z ostatniego kroku: tekst musi zawierać `Head: <SHA>` tego commita, a ostatnia linia (bez znaczników `CEZ:`) to `VERDICT: pass`. Tak samo sprawdza to `automerge`.
+
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany, 7 przebieg przerwany limitem użycia (czekaj na wznowienie).
 
 ## Check „Cezar review” na PR (HOM-101)
 
@@ -97,7 +107,7 @@ Listy są w kodzie `automerge`, który leży w `scripts/agent/` (klasa C). Agent
 - wyłącznik nie jest włączony,
 - PR jest otwarty, nie jest draftem i ma w opisie `Closes HOM-xx`,
 - wszystkie przebiegi GitHub Actions dla head SHA skończyły się na zielono,
-- najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się, a krok `verdict` przeszedł (sprawdzane w API Cezara, nie w komentarzach PR),
+- najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się, a krok `verdict` przeszedł (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
@@ -124,6 +134,6 @@ PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"mode
 
 ## Testy
 
-`python3 scripts/agent/test_pr_review.py` (udawane `gh` i `cezar-api`): komentarz i check na PR, wybór modelu, limit 5 przebiegów i `--owner-approved`, odmowa tego samego commita, treść przebiegu przyrostowego (HOM-180).
+`python3 scripts/agent/test_pr_review.py` (udawane `gh` i `cezar-api`): komentarz i check na PR, wybór modelu, limit 5 przebiegów i `--owner-approved`, odmowa tego samego commita, treść przebiegu przyrostowego (HOM-180), przebieg przerwany limitem i wznowiony (HOM-153).
 
 `python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, zgodność listy klasy C z `CODEOWNERS` i z manifestami w `deploy/`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.

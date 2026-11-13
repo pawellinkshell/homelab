@@ -131,6 +131,18 @@ class Stage(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.inbox, "albumy", "A", "z.mp3")))
         self.assertTrue(os.path.isfile(os.path.join(self.inbox, ".stversions", "w.flac")))
 
+    def test_emptied_source_folders_removed(self):
+        self.put("Tiësto/Kaleidoscope_ Remixed/a.flac", encoder="Resona 0.4.1", album="K")
+        self.put("Mix/Part/b.mp3", encoder="LAME")
+        self.put("Mix/keep.txt")
+        os.makedirs(os.path.join(self.inbox, "spotify"))
+        self.run_stage()
+        self.assertFalse(os.path.exists(os.path.join(self.inbox, "Tiësto")))
+        self.assertFalse(os.path.exists(os.path.join(self.inbox, "Mix", "Part")))
+        self.assertTrue(os.path.isfile(os.path.join(self.inbox, "Mix", "keep.txt")))
+        self.assertTrue(os.path.isdir(os.path.join(self.inbox, "spotify")))
+        self.assertTrue(os.path.isdir(os.path.join(self.inbox, "albumy", "A")))
+
     def test_dry_run_changes_nothing(self):
         p = self.put("r.flac", encoder="Resona 0.4.1", album="A")
         self.run_stage(apply=False)
