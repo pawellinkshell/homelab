@@ -68,6 +68,7 @@ nav:
       - "Jev: pomiar": jev.md
       - "pve-op: operacje root dla agentów": pve-op.md
       - "Sekrety i sejf Bitwarden": sekrety.md
+      - "Sejf: kopia i dostęp awaryjny": sejf-awaryjnie.md
       - "Bramka pasa 2: polecenia root bez kliknięcia": claude-gate.md
       - "Jedno logowanie i podgląd dla agentów": logowanie.md
       - "Bramka podglądu dla agentów": bramka-podgladu.md

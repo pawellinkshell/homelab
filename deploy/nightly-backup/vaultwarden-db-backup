@@ -1,0 +1,57 @@
+#!/bin/bash
+# Consistent copy of the Vaultwarden SQLite database right before the nightly vzdump (HOM-227).
+# Called by the vzdump hook (immich-after-vzdump, phase job-start for pbs-wd12). vzdump copies
+# the CT 101 disk while Vaultwarden runs, so db.sqlite3 + WAL in that copy may be torn; the file
+# made here is a single self-consistent database that the same vzdump then backs up.
+#
+# Steps, all in CT 101 via pct exec:
+#   1. `vaultwarden backup` (built-in CLI, VACUUM INTO) writes vw-data/db_<UTC time>.sqlite3;
+#   2. every vw-data/db_*.sqlite3 moves to vw-data/kopie/ (mode 700, root), checked with
+#      PRAGMA integrity_check and a non-empty users table;
+#   3. only the newest $KEEP copies stay (PBS keeps the older nights).
+# Exit 0 OK, 1 error. The hook never lets a failure here stop vzdump.
+set -u
+
+# Overridable only for tests (test_nightly_backup.py).
+PCT="${NB_PCT:-/usr/sbin/pct}"
+CT="101"
+DIR="/opt/vaultwarden"
+KEEP="${VW_KEEP:-7}"
+
+log() { /usr/bin/logger -t vaultwarden-db-backup -- "$*" 2>/dev/null; echo "$*"; }
+fail() { /usr/bin/logger -p daemon.err -t vaultwarden-db-backup -- "$*" 2>/dev/null; echo "$*" >&2; exit 1; }
+
+out="$(timeout 120 "$PCT" exec "$CT" -- docker compose -f "$DIR/docker-compose.yml" \
+        exec -T vaultwarden /vaultwarden backup </dev/null 2>&1)" \
+  || fail "BŁĄD: vaultwarden backup nie powiódł się: ${out//$'\n'/ }"
+name="$(sed -n "s|^Backup to 'data/\(db_[0-9_]*\.sqlite3\)' was successful$|\1|p" <<<"$out")"
+[[ -n "$name" ]] || fail "BŁĄD: nieoczekiwany wynik vaultwarden backup: ${out//$'\n'/ }"
+
+# Runs in CT 101 (python3 from Debian). argv: data dir, new file name, how many copies to keep.
+read -r -d '' PY <<'EOF'
+import glob, os, sqlite3, sys
+data, name, keep = sys.argv[1], sys.argv[2], int(sys.argv[3])
+dest = os.path.join(data, "kopie")
+os.makedirs(dest, mode=0o700, exist_ok=True)
+os.chmod(dest, 0o700)
+for f in glob.glob(os.path.join(data, "db_*.sqlite3")):
+    os.chmod(f, 0o600)
+    os.replace(f, os.path.join(dest, os.path.basename(f)))
+new = os.path.join(dest, name)
+con = sqlite3.connect("file:%s?mode=ro" % new, uri=True)
+ok = con.execute("PRAGMA integrity_check").fetchone()[0]
+users = con.execute("SELECT count(*) FROM users").fetchone()[0]
+ciphers = con.execute("SELECT count(*) FROM ciphers").fetchone()[0]
+con.close()
+if ok != "ok" or users < 1:
+    sys.exit("BŁĄD: kopia %s: integrity_check=%s, użytkownicy=%d" % (name, ok, users))
+copies = sorted(glob.glob(os.path.join(dest, "db_*.sqlite3")))
+for old in copies[:-keep]:
+    os.remove(old)
+print("kopia kopie/%s: integrity ok, użytkownicy %d, wpisy %d, kopii %d"
+      % (name, users, ciphers, min(len(copies), keep)))
+EOF
+
+res="$(timeout 60 "$PCT" exec "$CT" -- python3 -c "$PY" "$DIR/vw-data" "$name" "$KEEP" 2>&1)" \
+  || fail "BŁĄD: sprawdzenie kopii Vaultwardena: ${res//$'\n'/ }"
+log "Vaultwarden: $res"

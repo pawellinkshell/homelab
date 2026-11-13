@@ -6,7 +6,7 @@ Sejf to **Vaultwarden** w CT 101 ([https://vault.tail5ef6d5.ts.net](https://vaul
 
 Ten dokument ma dwie części:
 
-1. [Jak urządzić sejf](#jak-urzadzic-sejf) — instrukcja dla Ciebie, klik po kliku.
+1. [Jak urządzić sejf](#jak-urzadzic-sejf) — instrukcja dla Ciebie, klik po kliku. Kopia, odtwarzanie, zestaw awaryjny, 2FA i eksport: [Sejf: kopia i dostęp awaryjny](sejf-awaryjnie.md).
 2. [Rejestr sekretów homelabu](#rejestr-sekretow) — co, gdzie leży i czy ma być w sejfie. **Bez żadnych wartości.**
 
 ## Zasady
