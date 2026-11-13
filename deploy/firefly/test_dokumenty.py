@@ -9,6 +9,7 @@ import os
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -313,17 +314,36 @@ class Api(unittest.TestCase):
 class Sync(unittest.TestCase):
     """Tag, back link and map for transactions linked to Paperless (HOM-225)."""
 
-    def fake(self, linked, docs, names=(7, 9)):
+    def fake(self, linked, docs, names=(7, 9, 8), txs=None):
+        """`docs`: Paperless documents; those with field 7 set come from the field query."""
         calls = []
+        txs = txs or {}
+
+        def with_field(field, tok, opener=None):
+            return {k: json.loads(json.dumps(v)) for k, v in docs.items()
+                    if any(c["field"] == field and c["value"] for c in v.get("custom_fields", []))}
 
         def patch():
             return mock.patch.multiple(
                 d, fetch_linked=lambda tok, opener=None: [dict(t) for t in linked],
                 paperless_names=lambda tok, opener=None: names,
-                paperless_docs=lambda ids, tok, opener=None: {k: v for k, v in docs.items() if k in set(ids)},
+                paperless_with_field=with_field,
+                paperless_docs=lambda ids, tok, opener=None: {k: json.loads(json.dumps(v))
+                                                              for k, v in docs.items() if k in set(ids)},
+                fetch_tx=lambda gid, tok, opener=None: dict(txs[gid]) if gid in txs else None,
                 write_tag=lambda t, tok, opener=None: calls.append(("tag", t["id"], tuple(t["tags"]))),
+                write_link=lambda t, url, tok, opener=None: calls.append(("link", t["id"], url)),
                 paperless_edit=lambda ids, m, p, tok, opener=None: calls.append((m, tuple(ids), json.dumps(p))))
         return calls, patch
+
+    def run_sync(self, linked, docs, **kw):
+        calls, patch = self.fake(linked, docs, **kw)
+        with tempfile.TemporaryDirectory() as tmp, patch(), \
+                mock.patch.object(d, "MAP_FILE", os.path.join(tmp, "nakladka", "dokumenty.json")):
+            counts, plan, from_field = d.sync("ff", "pl")
+            with open(d.MAP_FILE) as f:
+                mapa = json.load(f)
+        return calls, counts, from_field, mapa
 
     def test_doc_id_from_url(self):
         for url, want in (("http://192.168.51.12:8000/documents/475/details", 475),
@@ -336,6 +356,17 @@ class Sync(unittest.TestCase):
                           ("http://192.168.51.12:8000/documents/abc/details", None), ("", None), (None, None)):
             self.assertEqual(d.doc_id_from_url(url), want, url)
 
+    def test_tx_id_from_url(self):
+        for url, want in (("http://192.168.51.12:8100/transactions/show/3210", "3210"),
+                          ("https://finanse.tail5ef6d5.ts.net/transactions/show/12/", "12"),
+                          (" http://192.168.51.12:8100/transactions/show/7#split-0 ", "7"),
+                          ("http://192.168.51.12:8100/transactions/show/007?x=1", "7"),
+                          ("https://finanse.tail5ef6d5.ts.net.evil.example/transactions/show/7", None),
+                          ("http://evil.example/transactions/show/7", None),
+                          ("http://192.168.51.12:8100/transactions/edit/7", None),
+                          ("http://192.168.51.12:8100/transactions/show/7/x", None), ("", None), (None, None)):
+            self.assertEqual(d.tx_id_from_url(url), want, url)
+
     def test_tags_links_back_and_writes_map(self):
         u = "http://192.168.51.12:8000/documents/{}/details"
         linked = [tx(3, "2026-11-11", 5, url=u.format(40), tags=["import-csv-revolut"]),
@@ -343,42 +374,103 @@ class Sync(unittest.TestCase):
                   tx(4, "2026-11-11", 5, url=u.format(42), split=True),             # split: no tag
                   tx(5, "2026-11-11", 5, url="https://sklep.example/zamowienie/1"),  # not Paperless
                   tx(6, "2026-11-11", 5, url=u.format(40))]                         # same doc twice
-        docs = {40: {"id": 40, "custom_fields": [{"field": 1, "value": "2026-12-01"}], "tags": [3]},
-                41: {"id": 41, "custom_fields": [{"field": 7, "value": "http://reczny"}], "tags": [9]},
-                42: {"id": 42, "custom_fields": [], "tags": []}}
-        calls, patch = self.fake(linked, docs)
-        with tempfile.TemporaryDirectory() as tmp, patch(), \
-                mock.patch.object(d, "MAP_FILE", os.path.join(tmp, "nakladka", "dokumenty.json")):
-            counts, plan = d.sync("ff", "pl")
-            with open(d.MAP_FILE) as f:
-                mapa = json.load(f)
-        self.assertEqual(mapa["transakcje"], {"2": 41, "3": 40, "4": 42, "6": 40})
+        docs = {40: {"id": 40, "custom_fields": [{"field": 1, "value": "2026-12-01"}], "tags": [3],
+                     "user_can_change": True, "title": "poczta-bolt", "created": "2026-11-10",
+                     "mime_type": "message/rfc822"},
+                41: {"id": 41, "custom_fields": [{"field": 7, "value": "http://reczny"}], "tags": [9],
+                     "user_can_change": True},
+                42: {"id": 42, "custom_fields": [], "tags": [], "user_can_change": True}}
+        calls, counts, from_field, mapa = self.run_sync(linked, docs)
+        self.assertEqual(mapa["transakcje"], {
+            "2": [{"id": 41, "data": "", "tytul": "", "rodzaj": "plik"}],
+            "3": [{"id": 40, "data": "2026-11-10", "tytul": "poczta-bolt", "rodzaj": "e-mail"}],
+            "4": [{"id": 42, "data": "", "tytul": "", "rodzaj": "plik"}],
+            "6": [{"id": 40, "data": "2026-11-10", "tytul": "poczta-bolt", "rodzaj": "e-mail"}]})
         self.assertEqual(mapa["paperless"], "http://192.168.51.12:8000")
         self.assertIn(("tag", "3", ("import-csv-revolut",)), calls)  # write_tag appends `paperless` itself
         self.assertIn(("tag", "6", ()), calls)
         self.assertEqual(len([c for c in calls if c[0] == "tag"]), 2)
+        self.assertEqual([c for c in calls if c[0] == "link"], [])  # every transaction has its link
         fields = [c for c in calls if c[0] == "modify_custom_fields"]
         # doc 40: the oldest transaction (3) wins; doc 41 keeps the owner's value; other fields stay.
         self.assertEqual(fields, [
             ("modify_custom_fields", (40,), json.dumps({"add_custom_fields": {"7": "http://192.168.51.12:8100/transactions/show/3"}, "remove_custom_fields": []})),
             ("modify_custom_fields", (42,), json.dumps({"add_custom_fields": {"7": "http://192.168.51.12:8100/transactions/show/4"}, "remove_custom_fields": []}))])
         self.assertIn(("add_tag", (40, 42), json.dumps({"tag": 9})), calls)
-        self.assertEqual(counts["powiazane"], 4)
+        self.assertEqual((counts["powiazane"], counts["pole_bez_transakcji"]), (4, [41]))
+        self.assertEqual(from_field, {40: "3", 42: "4"})
+
+    def test_documents_joined_in_paperless(self):
+        """HOM-237: several documents per transaction, joined by the field `Firefly`."""
+        lan, ts = "http://192.168.51.12:8100/transactions/show/{}", "https://finanse.tail5ef6d5.ts.net/transactions/show/{}"
+
+        def doc(i, value, created, mime, can=True, tags=(), links=None):
+            fields = [{"field": 7, "value": value}] + ([{"field": 8, "value": links}] if links else [])
+            return {"id": i, "custom_fields": fields, "tags": list(tags), "user_can_change": can,
+                    "title": f"dok-{i}", "created": created, "mime_type": mime}
+
+        linked = [tx(3, "2026-11-11", 5, url="http://192.168.51.12:8000/documents/40/details", tags=["paperless"])]
+        docs = {40: doc(40, lan.format(3), "2026-11-10", "message/rfc822", tags=[9]),
+                50: doc(50, ts.format(3), "2026-11-01", "image/jpeg", can=False),   # owner's scan, view only
+                51: doc(51, lan.format(8), "2026-10-01", "application/pdf"),
+                54: doc(54, lan.format(8), "2026-10-05", "message/rfc822", links=[99]),
+                52: doc(52, lan.format(9), "2026-10-01", "application/pdf"),         # no such transaction
+                53: doc(53, "https://evil.example/transactions/show/3", "2026-10-01", "application/pdf")}
+        txs = {"8": tx(8, "2026-10-02", 30, tags=["x"])}
+        calls, counts, from_field, mapa = self.run_sync(linked, docs, txs=txs)
+        self.assertEqual([x["id"] for x in mapa["transakcje"]["3"]], [50, 40])   # oldest first
+        self.assertEqual(mapa["transakcje"]["3"][0], {"id": 50, "data": "2026-11-01", "tytul": "dok-50", "rodzaj": "skan"})
+        self.assertEqual([x["id"] for x in mapa["transakcje"]["8"]], [51, 54])
+        self.assertEqual(set(mapa["transakcje"]), {"3", "8"})
+        # transaction 8 had no link: it gets the oldest document and the tag
+        self.assertIn(("link", "8", "http://192.168.51.12:8000/documents/51/details"), calls)
+        self.assertIn(("tag", "8", ("x",)), calls)
+        self.assertEqual([c for c in calls if c[0] in ("link", "tag") and c[1] == "3"], [])
+        links = [(c[1], json.loads(c[2])["add_custom_fields"]) for c in calls if c[0] == "modify_custom_fields"]
+        # 40 links 50 (Paperless adds 50 -> 40 itself); 51 links 54; 54 already gets 51 back and keeps 99.
+        self.assertEqual(links, [((40,), {"8": [50]}), ((51,), {"8": [54]})])
+        self.assertIn(("add_tag", (51, 54), json.dumps({"tag": 9})), calls)  # 52, 53: no transaction
+        self.assertEqual(counts["bez_prawa_zmiany"], [50])          # its tag needs the owner
+        self.assertEqual(counts["pole_bez_transakcji"], [53])
+        self.assertEqual(counts["brak_transakcji"], ["9"])
+        self.assertEqual(counts["kilka_dokumentow"], 2)
+        self.assertEqual(from_field, {40: "3", 50: "3", 51: "8", 54: "8"})
+
+    def test_split_shows_documents_but_is_never_written(self):
+        docs = {60: {"id": 60, "custom_fields": [{"field": 7, "value": "http://192.168.51.12:8100/transactions/show/8"}],
+                     "tags": [], "user_can_change": True}}
+        calls, counts, _, mapa = self.run_sync([], docs, txs={"8": tx(8, "2026-10-02", 30, split=True)})
+        self.assertEqual(list(mapa["transakcje"]), ["8"])
+        self.assertEqual([c for c in calls if c[0] in ("link", "tag")], [])
+
+    def test_manual_list_entry_joined_in_paperless(self):
+        state = {"wpisy": {"a.eml": {"status": "do-decyzji", "dokument": 50, "data": "2026-11-01", "powod": "kilka transakcji",
+                                     "kandydaci": ["1", "2"], "zrodlo": "bolt", "kwota": 5.0},
+                           "b.eml": {"status": "do-decyzji", "dokument": 51, "data": "2026-11-02", "powod": "brak transakcji",
+                                     "zrodlo": "uber", "kwota": 7.0},
+                           "c.eml": {"status": "polaczono", "dokument": 40, "tx": "3"}}}
+        self.assertTrue(d.mark_linked(state, {50: "8", 40: "4"}))
+        self.assertEqual(state["wpisy"]["a.eml"]["status"], "polaczono")
+        self.assertEqual((state["wpisy"]["a.eml"]["tx"], state["wpisy"]["a.eml"]["sposob"]), ("8", "paperless"))
+        self.assertEqual(state["wpisy"]["c.eml"]["tx"], "3")  # an existing link stays
+        self.assertEqual([x["plik"] for x in state["do_decyzji"]], ["b.eml"])
+        self.assertEqual(state["liczby"], {"polaczono": 2, "do-decyzji": 1})
+        self.assertFalse(d.mark_linked(state, {50: "8"}))
 
     def test_dry_run_and_missing_paperless_schema(self):
         linked = [tx(3, "2026-11-11", 5, url="http://192.168.51.12:8000/documents/40/details")]
-        calls, patch = self.fake(linked, {40: {"id": 40, "custom_fields": [], "tags": []}})
+        docs = {40: {"id": 40, "custom_fields": [], "tags": [], "user_can_change": True}}
+        calls, patch = self.fake(linked, docs)
         with tempfile.TemporaryDirectory() as tmp, patch(), \
                 mock.patch.object(d, "MAP_FILE", os.path.join(tmp, "m.json")):
-            counts, plan = d.sync("ff", "pl", dry=True)
+            counts, plan, _ = d.sync("ff", "pl", dry=True)
             self.assertEqual((calls, len(plan)), ([], 3))
             self.assertFalse(os.path.exists(d.MAP_FILE))
-        calls, patch = self.fake(linked, {40: {"id": 40, "custom_fields": [], "tags": []}}, names=(None, 9))
-        with tempfile.TemporaryDirectory() as tmp, patch(), \
-                mock.patch.object(d, "MAP_FILE", os.path.join(tmp, "m.json")):
-            counts, _ = d.sync("ff", "pl")
-        self.assertEqual(calls, [("tag", "3", ())])  # Firefly side still works
-        self.assertEqual(counts["paperless_brak"], ["Firefly"])
+        calls, counts, _, mapa = self.run_sync(linked, docs, names=(None, 9, None))
+        # Firefly side and the tag still work without the field
+        self.assertEqual(calls, [("tag", "3", ()), ("add_tag", (40,), json.dumps({"tag": 9}))])
+        self.assertEqual(counts["paperless_brak"], ["Firefly", "Ta sama transakcja"])
+        self.assertEqual(list(mapa["transakcje"]), ["3"])
 
     def test_requests(self):
         seen = []
@@ -403,10 +495,14 @@ class Sync(unittest.TestCase):
         self.assertEqual(seen[-1][:2], ("PUT", "http://app:8080/api/v1/transactions/4"))
         self.assertEqual(json.loads(seen[-1][3]), {"apply_rules": False, "fire_webhooks": False, "transactions": [
             {"transaction_journal_id": "40", "tags": ["a", "paperless"]}]})
-        self.assertEqual(d.paperless_names("ptok", opener=opener), (5, 5))
-        self.assertIn("name__iexact=Firefly", seen[-2][1])
+        self.assertEqual(d.paperless_names("ptok", opener=opener), (5, 5, 5))
+        self.assertIn("name__iexact=Firefly", seen[-3][1])
+        self.assertIn("name__iexact=Ta+sama+transakcja", seen[-1][1])
         self.assertEqual(list(d.paperless_docs([40], "ptok", opener=opener)), [40])
         self.assertIn("id__in=40", seen[-1][1])
+        self.assertIn("user_can_change", urllib.parse.unquote(seen[-1][1]))
+        self.assertEqual(list(d.paperless_with_field(5, "ptok", opener=opener)), [40])
+        self.assertIn('custom_field_query=[5, "exists", true]', urllib.parse.unquote_plus(seen[-1][1]))
         d.paperless_edit([40], "add_tag", {"tag": 5}, "ptok", opener=opener)
         self.assertEqual(seen[-1][:2], ("POST", "http://192.168.51.12:8000/api/documents/bulk_edit/"))
         self.assertEqual(json.loads(seen[-1][3]), {"documents": [40], "method": "add_tag", "parameters": {"tag": 5}})
@@ -419,9 +515,32 @@ class Sync(unittest.TestCase):
         def broken(req, timeout):
             raise urllib.error.HTTPError(req.full_url, 500, "Error", {}, None)
 
-        self.assertEqual(d.paperless_names("ptok", opener=forbidden), (None, None))
+        self.assertEqual(d.paperless_names("ptok", opener=forbidden), (None, None, None))
         with self.assertRaises(urllib.error.HTTPError):
             d.paperless_names("ptok", opener=broken)
+
+    def test_fetch_tx(self):
+        class Resp(io.BytesIO):
+            def __exit__(self, *a):
+                return False
+
+        def found(req, timeout):
+            self.assertEqual(req.full_url, "http://app:8080/api/v1/transactions/8")
+            return Resp(json.dumps({"data": {"id": "8", "attributes": {"transactions": [
+                {"transaction_journal_id": 80, "date": "2026-10-02T00:00:00+02:00", "amount": "-30.0",
+                 "description": "Sklep", "external_url": None, "tags": []}]}}}).encode())
+
+        def missing(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+        def broken(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 500, "Error", {}, None)
+
+        t = d.fetch_tx("8", "tok", opener=found)
+        self.assertEqual((t["id"], t["journal"], t["url"], t["split"]), ("8", "80", "", False))
+        self.assertIsNone(d.fetch_tx("8", "tok", opener=missing))
+        with self.assertRaises(urllib.error.HTTPError):
+            d.fetch_tx("8", "tok", opener=broken)
 
 
 if __name__ == "__main__":

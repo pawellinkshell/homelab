@@ -1,5 +1,6 @@
 # Paperless: account `dopasowanie` for linking mail documents to Firefly III (HOM-171), plus the back link
-# to the transaction (HOM-225): custom field `Firefly` (URL), tag `firefly` and the list „Firefly: dokumenty z transakcją”.
+# to the transaction (HOM-225): custom field `Firefly` (URL), tag `firefly` and the list „Firefly: dokumenty z transakcją”,
+# plus the document-link field `Ta sama transakcja`: documents of one transaction link each other (HOM-237).
 # Run in CT 101:
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
 # Idempotent: creates missing items only. The account's permissions are reset to PERMS on every run,
@@ -14,11 +15,12 @@ from guardian.shortcuts import assign_perm
 
 ACCOUNT = "dopasowanie"
 # dokumenty.py looks a file up by its original name, and on a linked document sets only the empty field
-# `Firefly` and adds the tag `firefly` (bulk_edit). change_document covers documents without an owner
+# `Firefly`, adds the tag `firefly` and adds links to `Ta sama transakcja` (bulk_edit). change_document covers documents without an owner
 # (all mail documents); documents owned by another account stay view only. No delete, no creation.
 PERMS = ["view_document", "change_document", "view_customfield", "view_tag"]
 WORKFLOW = "Dopasowanie: podgląd dokumentów"
 FIELD = "Firefly"
+LINKS = "Ta sama transakcja"
 TAG = ("firefly", "#e8a33d")
 VIEW = "Firefly: dokumenty z transakcją"
 
@@ -28,6 +30,12 @@ if field:
 else:
     field = CustomField.objects.create(name=FIELD, data_type="url")
     print(f"created field {FIELD}")
+# Paperless keeps a documentlink field symmetric: linking A to B also links B to A.
+if CustomField.objects.filter(name__iexact=LINKS).exists():
+    print(f"exists  field {LINKS}")
+else:
+    CustomField.objects.create(name=LINKS, data_type="documentlink")
+    print(f"created field {LINKS}")
 if Tag.objects.filter(name__iexact=TAG[0]).exists():
     print(f"exists  tag {TAG[0]}")
 else:

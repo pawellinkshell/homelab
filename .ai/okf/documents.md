@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-13 (HOM-166, HOM-171, HOM-225)
+updated: 2026-11-13 (HOM-237, HOM-166, HOM-171, HOM-225)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
@@ -19,7 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Deadlines (HOM-163): container `terminy` (`terminy/terminy.py`, account `terminy`, token `sekrety/terminy/token`) fills custom fields Termin/Akcja/Kwota/Załatwione by static rules, never overwrites a set field; state `stan/terminy.json` → hoststats tile, HA, daily phone report. `WERSJA_REGUL` bump = re-read documents without Termin.
 - Claude step (HOM-166): rules tag `do-claude` (kind usually with a deadline but none found, or no correspondent/type); `terminy/uzupelnij.py` runs Claude Code `claude -p` (Sonnet, no tools/settings/MCP, text on stdin) on the owner's subscription (HOM-215; never OpenRouter or an API key): token from `claude setup-token` in `sekrety/terminy/claude`, `TERMINY_CLAUDE_LIMIT` calls/day (default 30, shared with agents). Image is local (`terminy/Dockerfile`, Renovate bumps base + `ARG CLAUDE_CODE_VERSION`); app-deploy does not build: `docker compose build --pull terminy && up -d terminy`. Fills only empty things (title only while it equals the file name; creates a missing correspondent, matching auto), adds a note, tag → `uzupełnione-claude`; confidence < 0.75 or a question → no field writes, tag `do-decyzji`, „❓” lines in the daily report until the owner removes the tag. Switch `TERMINY_CLAUDE` in compose (`"0"` until the 20-doc sample `terminy.py claude-probka 20`).
 - Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303).
-- Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, perms view/change_document, view_customfield, view_tag; workflow gives view on new docs; HOM-225: writes only empty URL field `Firefly` + tag `firefly`, script also creates them and saved view „Firefly: dokumenty z transakcją”) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
+- Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, perms view/change_document, view_customfield, view_tag; workflow gives view on new docs; HOM-225: writes only empty URL field `Firefly` + tag `firefly`, script also creates them and saved view „Firefly: dokumenty z transakcją”; HOM-237: documentlink field `Ta sama transakcja`, filled with the other docs that share the `Firefly` URL) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 
