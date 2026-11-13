@@ -1,11 +1,12 @@
 ---
-id: updates
-scope: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
+type: Module
+description: Who updates what, and the safe deploy path.
+code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
-Purpose: who updates what, and the safe deploy path.
 
 ## Facts
 - LXC CT 101/102/103/104: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off.

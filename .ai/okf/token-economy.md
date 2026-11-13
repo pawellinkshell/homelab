@@ -1,11 +1,12 @@
 ---
-id: token-economy
-scope: [.claude/**, .ai/cezar/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/pr-review]
+type: Policy
+description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
+code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
 docs: [docs/model-routing.md, .claude/skills/model-routing/SKILL.md]
 updated: 2026-11-13 (HOM-183)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
-Purpose: keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 
 ## Facts
 - Default now (owner 2026-11-12): Opus 5.5, effort medium, everywhere. CT 103 `~/.claude/settings.json`: `model: opus`, `effortLevel: medium`, `autoCompactWindow: 200000`. Cezar: `CLAUDE_CODE_EFFORT_LEVEL=medium` in `cezar.service`, model pinned per run/step (HOM-178).
