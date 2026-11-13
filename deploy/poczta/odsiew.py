@@ -767,6 +767,43 @@ def terminy(now):
     return [str(x)[:200] for x in linie[:20]], len(po) if isinstance(po, list) else 0
 
 
+# Mail documents for Firefly waiting for a manual decision (HOM-217): the Firefly `dokumenty`
+# container keeps the list in its state file (/opt/firefly/stan, mounted here read-only). The
+# daily report shows the count, the full page the list. No file or an old one: nothing is shown.
+DOKUMENTY_FF_PLIK = os.environ.get("ODSIEW_DOKUMENTY_FF_PLIK", "/finanse-stan/dokumenty.json")
+DOKUMENTY_FF_MAX_WIEK = 26 * 3600   # s; the container runs every 30 min
+DOKUMENTY_FF_URL = re.compile(r"https?://[\w.:-]+/[\w/.-]*$")
+
+
+def dokumenty_ff(now):
+    """{"liczba", "pozycje": [{"tekst", "dokument", "kandydaci"}]} or None (no or old state).
+    Only links of the expected shape are kept; texts are cut."""
+    s = wczytaj_json(DOKUMENTY_FF_PLIK)
+    if not isinstance(s, dict):
+        return None
+    try:
+        if now - float(s.get("ts") or 0) > DOKUMENTY_FF_MAX_WIEK:
+            return None
+    except (TypeError, ValueError):
+        return None
+    lista = s.get("do_decyzji")
+    if not isinstance(lista, list):
+        return None
+    url = lambda u: u if isinstance(u, str) and DOKUMENTY_FF_URL.match(u) else None  # noqa: E731
+    pozycje = []
+    for x in lista[:200]:
+        if not isinstance(x, dict):
+            continue
+        kand = x.get("kandydaci") if isinstance(x.get("kandydaci"), list) else []
+        pozycje.append({"tekst": " ".join(str(x.get(k) or "") for k in ("data", "zrodlo", "kwota"))[:80]
+                        + f": {str(x.get('powod') or '')[:80]}",
+                        "dokument": url(x.get("dokument")),
+                        "kandydaci": [u for u in map(url, kand[:5]) if u]})
+    n = (s.get("liczby") or {}).get("do-decyzji") if isinstance(s.get("liczby"), dict) else None
+    return {"liczba": n if isinstance(n, int) and n >= len(pozycje) else len(pozycje),
+            "pozycje": pozycje}
+
+
 IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
          "urzedy": "🏛️", "podroze": "✈️", "niepewne": "❔", "alert": "🔔", "porzucone": "🚫",
          "informacja": "ℹ️", "paragon": "🧾", "szum": "🗑️", "bez-oceny": "⏳", "wlasna": "📤",
@@ -865,6 +902,10 @@ def raport(db, now=None, od_ts=None, probka=None):
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if probka:
         stopka.append(f"📝 Próbka do oceny: {probka['plik']} ({probka['n']})")
+    dok = dokumenty_ff(now)
+    if dok and dok["liczba"]:
+        stopka.append(f"🧾 Dokumenty z poczty do decyzji w Firefly: {dok['liczba']} "
+                      "(lista w pełnym raporcie)")
     if not rows:
         lines += ([""] if lines else []) + ["Brak nowej poczty."]
     head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
@@ -958,7 +999,7 @@ def raport_pelny(db, rap, now, od_ts, probka=None):
     terminy_linie, _ = terminy(now)
     czas = lambda t: datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")  # noqa: E731
     return {"ts": now, "od_ts": od_ts, "okres": f"{czas(od_ts)} – {czas(now)}",
-            "tytul": rap["title"], "terminy": terminy_linie,
+            "tytul": rap["title"], "terminy": terminy_linie, "dokumenty_firefly": dokumenty_ff(now),
             "sekcje": sekcje, "niepewne_dni": [[r["d"], r["n"]] for r in dni],
             "niepewne_srednio": round(niepewne_srednio(db, od_ts), 1),
             "oceny": oceny_historia()[-8:], "probka": probka,
