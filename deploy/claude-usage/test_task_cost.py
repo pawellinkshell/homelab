@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Tests for task-cost (HOM-175). Run: python3 deploy/claude-usage/test_task_cost.py"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("task_cost", os.path.join(HERE, "task-cost"))
+spec = importlib.util.spec_from_loader("task_cost", loader)
+tc = importlib.util.module_from_spec(spec)
+loader.exec_module(tc)
+
+NOW = dt.datetime(2026, 11, 13, 12, 0, tzinfo=dt.timezone.utc)
+PASS = "<!-- cezar-pr-review run=r1 sha=abc verdict=pass -->"
+FAIL = "<!-- cezar-pr-review run=r0 sha=abb verdict=fail -->"
+
+
+def tline(ts, mid, branch="", cwd="/home/claude/homelab", model="claude-opus-5-5", session="s1",
+          inp=0, out=0, cr=0, w1h=0, w5m=0):
+    return json.dumps({
+        "timestamp": ts, "requestId": "q" + mid, "gitBranch": branch, "cwd": cwd,
+        "sessionId": session,
+        "message": {"id": mid, "model": model, "usage": {
+            "input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cr,
+            "cache_creation_input_tokens": w1h + w5m,
+            "cache_creation": {"ephemeral_1h_input_tokens": w1h, "ephemeral_5m_input_tokens": w5m}}},
+    }) + "\n"
+
+
+def turn(model, inp, out, cr, cw, usd):
+    return [{"type": "session.started", "model": model},
+            {"type": "turn.completed", "usage": {"input": inp, "output": out, "cacheRead": cr,
+                                                 "cacheWrite": cw}, "costUsd": usd}]
+
+
+def run(rid, workflow="pr-review", status="done", branch="", task="", error=None,
+        iterations=1, cost=0.5, created="2026-11-12T10:00:00Z"):
+    return {"id": rid, "workflow": workflow, "status": status, "branch": branch, "task": task,
+            "createdAt": created, "costUsd": cost, "modelIdentity": "anthropic/opus",
+            "inputTokens": 1, "outputTokens": 2,
+            "steps": [{"id": "review", "startedAt": created, "iterations": iterations,
+                       "error": error}]}
+
+
+def pr(number, closes, comments=(PASS,), files=("docs/a.md",), merged="2026-11-12T12:00:00Z",
+       branch="pawellinkshell/x"):
+    return {"number": number, "title": "PR %d" % number, "body": "Opis\n\nCloses %s\n" % closes,
+            "mergedAt": merged, "headRefName": branch,
+            "files": [{"path": f} for f in files], "comments": [{"body": c} for c in comments]}
+
+
+class Pure(unittest.TestCase):
+    def test_issue_from_branch_or_worktree(self):
+        self.assertEqual(tc.issue_of_line({"gitBranch": "pawellinkshell/hom-175-koszt"}), "HOM-175")
+        self.assertEqual(tc.issue_of_line(
+            {"gitBranch": "HEAD", "cwd": "/home/claude/homelab/.claude/worktrees/cf-hom-133-x"}),
+            "HOM-133")
+        self.assertIsNone(tc.issue_of_line({"gitBranch": "main", "cwd": "/home/claude/homelab"}))
+
+    def test_task_type_by_most_files(self):
+        self.assertEqual(tc.task_type(["deploy/media/compose.yaml", "deploy/media/x", "docs/m.md"]),
+                         "usługi")
+        self.assertEqual(tc.task_type(["scripts/agent/pr-review", "docs/pr-review.md"]), "agenci")
+        self.assertEqual(tc.task_type(["deploy/cezar/x", "deploy/claude-usage/y"]), "agenci")
+        self.assertEqual(tc.task_type(["docs/a.md"]), "dokumentacja")
+        self.assertEqual(tc.task_type([]), "inne")
+
+    def test_line_usd_uses_cache_split(self):
+        u = {"input_tokens": 1_000_000, "output_tokens": 1_000_000,
+             "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 2_000_000,
+             "cache_creation": {"ephemeral_1h_input_tokens": 1_000_000,
+                                "ephemeral_5m_input_tokens": 1_000_000}}
+        self.assertAlmostEqual(tc.line_usd("claude-opus-5-5", u), 4 + 20 + 0.2 + 8 + 5)
+        no_split = {"cache_creation_input_tokens": 1_000_000}
+        self.assertAlmostEqual(tc.line_usd("claude-fable-5-2", no_split), 16)
+        self.assertIsNone(tc.line_usd("claude-new-9", u))
+
+    def test_prices_match_cezar_turns(self):
+        # Real turns (2026-11-13): Cezar costUsd for the same tokens.
+        for model, (inp, out, cr, cw, usd) in {
+                "claude-opus-5-5": (12, 5062, 223561, 37394, 0.4451522),
+                "claude-fable-5-2": (18, 20150, 567154, 84850, 2.2771748),
+                "claude-sonnet-5-5": (8, 2064, 137391, 32064, 0.1626511)}.items():
+            u = {"input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cr,
+                 "cache_creation_input_tokens": cw}
+            self.assertAlmostEqual(tc.line_usd(model, u), usd, places=6)
+
+    def test_only_issues_with_a_pass(self):
+        t = tc.tasks_of([pr(1, "HOM-1"), pr(2, "HOM-2", comments=(FAIL,)),
+                         pr(3, "HOM-2", comments=()), pr(4, "HOM-3", comments=(FAIL, PASS))])
+        self.assertEqual(sorted(t), ["HOM-1", "HOM-3"])
+
+    def test_run_issue_branch_then_pr_line(self):
+        self.assertEqual(tc.run_issue({"branch": "pawellinkshell/hom-7-x"}, {}), "HOM-7")
+        self.assertEqual(tc.run_issue({"branch": "x", "task": "PR: #12\nHead: abc"}, {12: "HOM-9"}),
+                         "HOM-9")
+        self.assertIsNone(tc.run_issue({"task": "PR: #13"}, {12: "HOM-9"}))
+
+    def test_parse_events(self):
+        text = 'event: x\ndata: {"type": "a"}\n\ndata: not json\n\ndata: {"type": "b"}\n\n'
+        self.assertEqual([e["type"] for e in tc.parse_events(text)], ["a", "b"])
+
+    def test_run_usage_falls_back_to_run_totals(self):
+        m = tc.run_usage(run("r"), [])
+        self.assertEqual(m["claude-opus"]["output"], 2)
+        self.assertEqual(m["claude-opus"]["usd"], 0.5)
+
+
+class Build(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        proj = os.path.join(self.tmp.name, "projects", "p")
+        os.makedirs(proj)
+        with open(os.path.join(proj, "s.jsonl"), "w") as f:
+            f.write(tline("2026-11-12T10:00:00Z", "m1", branch="pawellinkshell/hom-5-a",
+                          inp=1_000_000, out=100_000, session="s1"))
+            f.write(tline("2026-11-12T10:00:00Z", "m1", branch="pawellinkshell/hom-5-a",
+                          inp=1_000_000, out=100_000, session="s1"))  # same message again
+            f.write(tline("2026-11-12T11:00:00Z", "m2", branch="pawellinkshell/hom-5-a",
+                          model="claude-fable-5-2", w1h=1_000_000, session="s2"))
+            f.write(tline("2026-11-12T11:00:00Z", "m3", branch="main", out=1_000_000))
+            f.write(tline("2026-10-01T11:00:00Z", "m4", branch="main", out=1_000_000))  # old
+            f.write(tline("2026-11-12T11:00:00Z", "m5", branch="pawellinkshell/hom-8-z",
+                          out=1_000_000))  # issue without a PASS PR
+        self.cache = os.path.join(self.tmp.name, "cache.json")
+        self.prs = [pr(50, "HOM-5", files=("deploy/media/a", "deploy/media/b", "docs/x.md")),
+                    pr(51, "HOM-6", files=("scripts/agent/x",)),
+                    pr(52, "HOM-8", comments=(FAIL,))]
+        self.runs = [
+            run("a1", branch="pawellinkshell/hom-5-a", status="failed", iterations=2),
+            run("a2", branch="pawellinkshell/hom-5-a"),
+            run("a3", branch="pawellinkshell/hom-5-a", status="failed",
+                error="You've hit your 5-hour limit · resets 2:10am"),
+            run("a4", branch="pawellinkshell/hom-5-a", status="cancelled"),
+            run("b1", branch="other", task="PR: #51\nHead: x", workflow="homelab-pr"),
+            run("c1", branch="main", cost=2.0),
+            run("c2", branch="main", cost=9.0, created="2026-10-01T00:00:00Z"),
+        ]
+        self.fetched = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def events(self, rid):
+        self.fetched.append(rid)
+        return turn("claude-opus-5-5", 10, 1000, 5000, 200, 0.25)
+
+    def build(self):
+        with mock.patch.object(tc, "PROJECTS", os.path.join(self.tmp.name, "projects")), \
+                mock.patch.object(tc, "merged_prs", return_value=self.prs), \
+                mock.patch.object(tc, "cezar", return_value=json.dumps(self.runs)):
+            return tc.build(NOW, 7, fetch_events=self.events, cache_path=self.cache)
+
+    def test_task_metrics(self):
+        d = self.build()
+        tasks = {t["issue"]: t for t in d["tasks"]}
+        self.assertEqual(sorted(tasks), ["HOM-5", "HOM-6"])
+        t = tasks["HOM-5"]
+        self.assertEqual(t["type"], "usługi")
+        self.assertEqual(t["sessions"], 2)
+        self.assertEqual(t["runs"], 4)
+        self.assertEqual(t["review_rounds"], 2)  # limit stop and cancelled run are not rounds
+        self.assertEqual(t["retries"], 4)  # failed, limit stop, cancelled, one repeated step
+        # CT 103: opus 1M in + 0.1M out = 4 + 2; fable 1M 1 h write = 16; Cezar 4 x 0.25.
+        self.assertAlmostEqual(t["usd_ct103"], 22.0)
+        self.assertAlmostEqual(t["usd_cezar"], 1.0)
+        self.assertEqual(t["model"], "claude-fable-5-2")
+        self.assertEqual(t["tokens"]["input"], 1_000_000 + 4 * 10)
+        self.assertEqual(t["tokens"]["cache_write"], 1_000_000 + 4 * 200)
+        self.assertEqual(tasks["HOM-6"]["runs"], 1)
+        self.assertEqual(tasks["HOM-6"]["type"], "agenci")
+
+    def test_summary_and_unattributed(self):
+        d = self.build()
+        s = d["summary"]
+        self.assertEqual(s["tasks"], 2)
+        self.assertEqual(s["top"][0]["issue"], "HOM-5")
+        self.assertEqual(set(s["by_type"]), {"usługi", "agenci"})
+        self.assertIn("claude-opus-5-5", s["by_model"])
+        u = d["unattributed"]
+        self.assertEqual(u["cezar_runs"], 1)  # c2 is older than the window
+        self.assertEqual(u["cezar_usd"], 2.0)
+        self.assertEqual(u["ct103_tokens"], 1_000_000)  # m3 only; m4 too old; m5 has an issue
+
+    def test_finished_runs_are_cached(self):
+        self.build()
+        first = sorted(self.fetched)
+        self.assertEqual(first, ["a1", "a2", "a3", "a4", "b1"])
+        self.fetched.clear()
+        self.runs.append(run("a5", branch="pawellinkshell/hom-5-a", status="running"))
+        self.build()
+        self.assertEqual(self.fetched, ["a5"])
+        self.fetched.clear()
+        self.build()
+        self.assertEqual(self.fetched, ["a5"])  # a running run is fetched again
+
+    def test_note_says_estimate(self):
+        self.assertIn("szacunek", self.build()["note"])
+
+
+if __name__ == "__main__":
+    unittest.main()

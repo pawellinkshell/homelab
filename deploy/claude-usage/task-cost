@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""Cost per HOM task closed with a Cezar PASS (HOM-175). Runs in CT 103, daily.
+
+A task is a HOM issue named in `Closes HOM-xx` of a PR merged in the last N days (default 7)
+that got a Cezar pr-review PASS (the `verdict=pass` marker comment `scripts/agent/pr-review`
+posts). For each task it sums, over all its work (not only the window):
+  - Claude Code sessions in CT 103: transcript lines whose git branch or worktree names
+    `hom-NNN` (input, output, cache read, cache write tokens; USD estimated from PRICES);
+  - Cezar runs in CT 104: runs on a `hom-NNN` branch or for one of the task's PRs (`PR: #n`
+    in the run task); tokens from the run events, USD = Cezar's own `costUsd`.
+It also counts CT 103 sessions, Cezar runs, review rounds (pr-review runs not cancelled and
+not stopped by the usage limit) and retries (Cezar runs that failed or were cancelled, plus
+repeated step iterations), and sums usage of the window that no HOM task claims.
+
+Every USD figure is an estimate at API list prices, not money charged: the subscription
+covers it. Real money is only the extra usage credits (tile line `kredyty`).
+
+Writes /var/lib/claude-usage/tasks.json (served on :8770); agent-eval in CT 104 reads it for
+the weekly report. Usage: task-cost [--days N] [--out PATH] [--print]
+"""
+import argparse
+import collections
+import datetime as dt
+import glob
+import json
+import os
+import re
+import select
+import statistics
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
+CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
+GH = os.environ.get("CU_GH", os.path.join(HOME, ".local/bin/gh"))
+REPO = os.environ.get("CU_REPO", "pawellinkshell/homelab")
+OUT = os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")
+# Usage of finished Cezar runs, so a daily run reads each run's events once (not served:
+# the HTTP server lists the directory, but this file holds only run ids and numbers).
+RUN_CACHE = os.environ.get("CU_RUN_CACHE", "/var/lib/claude-usage/cezar-run-usage.json")
+FINISHED = ("done", "failed", "cancelled")
+SCAN_DAYS = 45  # transcripts older than this are not read (a task rarely spans more)
+
+# USD per million tokens: input, output, cache write 5 min, cache write 1 h, cache read.
+# Opus, Fable and Sonnet fit Cezar's costUsd per turn exactly (2026-11-13, HOM-175); the
+# 5-minute write is the usual 1.25 x input. Haiku has no sample: half of Sonnet, assumed.
+PRICES = {
+    "claude-opus-5-5": (4, 20, 5, 8, 0.2),
+    "claude-fable-5-2": (8, 40, 10, 16, 0.2),
+    "claude-sonnet-5-5": (2, 10, 2.5, 4, 0.1),
+    "claude-haiku-5-5": (1, 5, 1.25, 2, 0.05),
+}
+KINDS = ("input", "output", "cache_read", "cache_write")
+ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
+WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
+CLOSES_RE = re.compile(r"\b(?:closes|fixes|resolves)\s+(HOM-\d+)", re.I)
+PASS_RE = re.compile(r"<!-- cezar-pr-review [^>]*verdict=pass")
+PR_RE = re.compile(r"^PR: #(\d+)", re.M)
+LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)
+# Task type from the paths the task's PRs changed: the area with the most files.
+AREAS = (
+    ("agenci", (".ai/", ".claude/", "CLAUDE.md", "scripts/agent/", "scripts/checks/",
+                "scripts/jev/", "deploy/cezar/", "deploy/claude-", "deploy/pve-op/")),
+    ("usługi", ("deploy/",)),
+    ("skrypty", ("scripts/",)),
+    ("dokumentacja", ("docs/", "README.md", "mkdocs.yml")),
+)
+
+
+def parse_ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def issue_of_line(e):
+    m = ISSUE_RE.search(e.get("gitBranch") or "") or WORKTREE_RE.search(e.get("cwd") or "")
+    return "HOM-%s" % m.group(1) if m else None
+
+
+def area_of(path):
+    for name, prefixes in AREAS:
+        if any(path.startswith(p) or path == p for p in prefixes):
+            return name
+    return "inne"
+
+
+def task_type(files):
+    c = collections.Counter(area_of(f) for f in files)
+    if not c:
+        return "inne"
+    order = [a for a, _ in AREAS] + ["inne"]
+    return max(c, key=lambda a: (c[a], -order.index(a)))
+
+
+def zero():
+    return dict.fromkeys(KINDS, 0)
+
+
+def line_usd(model, u):
+    """Estimated USD of one transcript usage record, None for a model without a price."""
+    p = PRICES.get(model)
+    if p is None:
+        return None
+    cc = u.get("cache_creation") or {}
+    w5, w1 = int(cc.get("ephemeral_5m_input_tokens") or 0), int(cc.get("ephemeral_1h_input_tokens") or 0)
+    rest = max(0, int(u.get("cache_creation_input_tokens") or 0) - w5 - w1)
+    w1 += rest  # no split given: Claude Code sessions here write 1 h cache
+    return (int(u.get("input_tokens") or 0) * p[0] + int(u.get("output_tokens") or 0) * p[1]
+            + w5 * p[2] + w1 * p[3] + int(u.get("cache_read_input_tokens") or 0) * p[4]) / 1e6
+
+
+def transcripts(now, since):
+    """CT 103 usage per issue and model; usage in the window with no issue goes to None."""
+    per = collections.defaultdict(lambda: {"models": collections.defaultdict(
+        lambda: dict(zero(), usd=0.0, unpriced=0)), "sessions": set()})
+    seen = set()
+    cutoff = now.timestamp() - SCAN_DAYS * 86400
+    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
+        if os.path.getmtime(path) < cutoff:
+            continue
+        with open(path, errors="replace") as f:
+            for raw in f:
+                if '"usage"' not in raw:
+                    continue
+                try:
+                    e = json.loads(raw)
+                    msg = e["message"]
+                    u = msg["usage"]
+                    t = parse_ts(e["timestamp"])
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                key = (msg.get("id"), e.get("requestId"))
+                if key in seen or not isinstance(u, dict):
+                    continue
+                seen.add(key)
+                issue = issue_of_line(e)
+                if issue is None and t < since:
+                    continue
+                model = msg.get("model") or "?"
+                if model == "<synthetic>":
+                    continue
+                m = per[issue]["models"][model]
+                m["input"] += int(u.get("input_tokens") or 0)
+                m["output"] += int(u.get("output_tokens") or 0)
+                m["cache_read"] += int(u.get("cache_read_input_tokens") or 0)
+                m["cache_write"] += int(u.get("cache_creation_input_tokens") or 0)
+                usd = line_usd(model, u)
+                if usd is None:
+                    m["unpriced"] += 1
+                else:
+                    m["usd"] += usd
+                if e.get("sessionId"):
+                    per[issue]["sessions"].add(e["sessionId"])
+    return per
+
+
+def cezar(*args, timeout=60):
+    r = subprocess.run([CEZAR_API, *args], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError("cezar-api exit %d" % r.returncode)
+    return r.stdout
+
+
+def run_events(run_id, idle=2.0, cap=60.0):
+    """The events endpoint is an SSE stream that never closes: read the history until the
+    stream goes quiet, then stop it."""
+    p = subprocess.Popen([CEZAR_API, "GET", "/runs/%s/events" % run_id],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    fd, buf, start = p.stdout.fileno(), b"", time.monotonic()
+    try:
+        while time.monotonic() - start < cap:
+            ready, _, _ = select.select([fd], [], [], idle)
+            if not ready:
+                break
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            buf += chunk
+    finally:
+        p.kill()
+        p.wait()
+    return parse_events(buf.decode("utf-8", "replace"))
+
+
+def parse_events(text):
+    out = []
+    for blk in text.split("\n\n"):
+        data = "\n".join(ln[6:] for ln in blk.splitlines() if ln.startswith("data: "))
+        try:
+            out.append(json.loads(data))
+        except ValueError:
+            pass
+    return out
+
+
+def run_usage(run, events):
+    """Per-model tokens and USD of one Cezar run, from its turn.completed events; a run without
+    them (old or never started) falls back to the run totals."""
+    models, model = {}, None
+    for e in events:
+        if e.get("type") == "session.started":
+            model = e.get("model") or model
+        elif e.get("type") == "turn.completed" and isinstance(e.get("usage"), dict):
+            u = e["usage"]
+            m = models.setdefault(model or "?", dict(zero(), usd=0.0, unpriced=0))
+            m["input"] += int(u.get("input") or 0)
+            m["output"] += int(u.get("output") or 0)
+            m["cache_read"] += int(u.get("cacheRead") or 0)
+            m["cache_write"] += int(u.get("cacheWrite") or 0)
+            m["usd"] += float(e.get("costUsd") or 0)
+    if not models:
+        alias = (run.get("modelIdentity") or run.get("model") or "").split("/")[-1]
+        name = "claude-%s" % alias if alias else "?"
+        models[name] = dict(zero(), input=int(run.get("inputTokens") or 0),
+                            output=int(run.get("outputTokens") or 0),
+                            usd=float(run.get("costUsd") or 0), unpriced=0)
+    return models
+
+
+def last_error(run):
+    steps = [s for s in run.get("steps") or [] if s.get("startedAt")]
+    return (max(steps, key=lambda s: s["startedAt"]).get("error") or "") if steps else ""
+
+
+def merged_prs(since):
+    out = subprocess.run(
+        [GH, "pr", "list", "-R", REPO, "--state", "merged", "--limit", "200",
+         "--search", "merged:>=%s" % since.date().isoformat(),
+         "--json", "number,title,body,mergedAt,headRefName,files,comments"],
+        capture_output=True, text=True, timeout=120,
+        env=dict(os.environ, GH_NO_UPDATE_NOTIFIER="1", GH_PROMPT_DISABLED="1"))
+    if out.returncode:
+        raise RuntimeError("gh exit %d: %s" % (out.returncode, out.stderr.strip()[:200]))
+    return [p for p in json.loads(out.stdout) if parse_ts(p["mergedAt"]) >= since]
+
+
+def tasks_of(prs):
+    """HOM issue -> its merged PRs, only issues with at least one Cezar PASS."""
+    tasks = collections.defaultdict(list)
+    for p in prs:
+        issues = sorted(set(m.upper() for m in CLOSES_RE.findall(p.get("body") or "")))
+        passed = any(PASS_RE.search(c.get("body") or "") for c in p.get("comments") or [])
+        for issue in issues:
+            tasks[issue].append(dict(p, passed=passed))
+    return {k: v for k, v in tasks.items() if any(p["passed"] for p in v)}
+
+
+def run_issue(run, pr_issue):
+    m = ISSUE_RE.search(run.get("branch") or "")
+    if m:
+        return "HOM-%s" % m.group(1)
+    m = PR_RE.search(run.get("task") or "")
+    return pr_issue.get(int(m.group(1))) if m else None
+
+
+def add(acc, models):
+    for name, m in models.items():
+        a = acc.setdefault(name, dict(zero(), usd=0.0, unpriced=0))
+        for k in a:
+            a[k] += m.get(k, 0)
+
+
+def load_cache(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cache(path, cache):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cache, f)
+        os.replace(tmp, path)
+    except OSError as e:
+        print("run cache: %s" % type(e).__name__, file=sys.stderr)
+
+
+def build(now, days, fetch_events=run_events, cache_path=None):
+    since = now - dt.timedelta(days=days)
+    cache = load_cache(cache_path) if cache_path else {}
+    tasks = tasks_of(merged_prs(since))
+    pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
+    per_issue = transcripts(now, since)
+    runs = json.loads(cezar("GET", "/runs"))
+    out = []
+    cezar_free = {"runs": 0, "usd": 0.0}
+    rows = {issue: {"models_ct103": {}, "models_cezar": {}, "runs": 0, "review_rounds": 0,
+                    "retries": 0} for issue in tasks}
+    for run in runs:
+        issue = run_issue(run, pr_issue)
+        if issue not in rows:
+            if issue is None and run.get("createdAt") and parse_ts(run["createdAt"]) >= since:
+                cezar_free["runs"] += 1
+                cezar_free["usd"] += float(run.get("costUsd") or 0)
+            continue
+        r = rows[issue]
+        r["runs"] += 1
+        status, limit = run.get("status"), bool(LIMIT_RE.search(last_error(run)))
+        if run.get("workflow") == "pr-review" and status not in ("cancelled",) and not (
+                limit and status != "done"):
+            r["review_rounds"] += 1
+        if status in ("failed", "cancelled"):
+            r["retries"] += 1
+        r["retries"] += sum(max(0, int(s.get("iterations") or 1) - 1) for s in run.get("steps") or [])
+        usage = cache.get(run["id"])
+        if usage is None:
+            usage = run_usage(run, fetch_events(run["id"]))
+            if status in FINISHED:
+                cache[run["id"]] = usage
+        add(r["models_cezar"], usage)
+    if cache_path:
+        save_cache(cache_path, cache)
+    for issue, prs in sorted(tasks.items(), key=lambda kv: int(kv[0].split("-")[1])):
+        r = rows[issue]
+        t = per_issue.get(issue)
+        if t:
+            add(r["models_ct103"], t["models"])
+        both = {}
+        add(both, r["models_ct103"])
+        add(both, r["models_cezar"])
+        files = [f["path"] for p in prs for f in p.get("files") or []]
+        usd_ct103 = sum(m["usd"] for m in r["models_ct103"].values())
+        usd_cezar = sum(m["usd"] for m in r["models_cezar"].values())
+        out.append({
+            "issue": issue,
+            "prs": sorted(p["number"] for p in prs),
+            "title": prs[-1]["title"],
+            "merged_at": max(p["mergedAt"] for p in prs),
+            "type": task_type(files),
+            "model": max(both, key=lambda k: both[k]["usd"]) if both else None,
+            "sessions": len(t["sessions"]) if t else 0,
+            "runs": r["runs"],
+            "review_rounds": r["review_rounds"],
+            "retries": r["retries"],
+            "tokens": {k: sum(m[k] for m in both.values()) for k in KINDS},
+            "usd_ct103": round(usd_ct103, 4),
+            "usd_cezar": round(usd_cezar, 4),
+            "usd": round(usd_ct103 + usd_cezar, 4),
+            "unpriced_lines": sum(m["unpriced"] for m in both.values()),
+            "by_model": {k: {"tokens": sum(v[x] for x in KINDS), "usd": round(v["usd"], 4)}
+                         for k, v in both.items()},
+        })
+    free = per_issue.get(None)
+    free_models = free["models"] if free else {}
+    return {
+        "generated": now.isoformat(timespec="seconds"),
+        "days": days,
+        "since": since.isoformat(timespec="seconds"),
+        "note": "USD = szacunek po cenach API (subskrypcja to pokrywa); realny koszt to tylko "
+                "kredyty extra usage",
+        "prices_usd_per_mtok": {k: dict(zip(("input", "output", "cache_write_5m",
+                                             "cache_write_1h", "cache_read"), v))
+                                for k, v in PRICES.items()},
+        "tasks": out,
+        "summary": summarize(out),
+        "unattributed": {
+            "ct103_tokens": sum(m[k] for m in free_models.values() for k in KINDS),
+            "ct103_usd": round(sum(m["usd"] for m in free_models.values()), 2),
+            "cezar_runs": cezar_free["runs"],
+            "cezar_usd": round(cezar_free["usd"], 2),
+        },
+    }
+
+
+def summarize(tasks):
+    if not tasks:
+        return {"tasks": 0}
+    usd = [t["usd"] for t in tasks]
+    by_type, by_model = collections.defaultdict(list), collections.defaultdict(
+        lambda: {"tokens": 0, "usd": 0.0})
+    for t in tasks:
+        by_type[t["type"]].append(t["usd"])
+        for name, m in t["by_model"].items():
+            by_model[name]["tokens"] += m["tokens"]
+            by_model[name]["usd"] += m["usd"]
+    top = sorted(tasks, key=lambda t: -t["usd"])[:5]
+    return {
+        "tasks": len(tasks),
+        "usd_total": round(sum(usd), 2),
+        "usd_median": round(statistics.median(usd), 2),
+        "tokens_median": int(statistics.median(sum(t["tokens"].values()) for t in tasks)),
+        "review_rounds_median": statistics.median(t["review_rounds"] for t in tasks),
+        "top": [{"issue": t["issue"], "usd": round(t["usd"], 2), "type": t["type"],
+                 "model": t["model"], "review_rounds": t["review_rounds"]} for t in top],
+        "by_type": {k: {"tasks": len(v), "usd": round(sum(v), 2),
+                        "usd_median": round(statistics.median(v), 2)}
+                    for k, v in sorted(by_type.items())},
+        "by_model": {k: {"tokens": v["tokens"], "usd": round(v["usd"], 2)}
+                     for k, v in sorted(by_model.items(), key=lambda kv: -kv[1]["usd"])},
+    }
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--days", type=int, default=7)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--print", action="store_true", help="print the JSON instead of writing it")
+    ap.add_argument("--cache", default=RUN_CACHE, help="usage cache of finished Cezar runs ('' = none)")
+    a = ap.parse_args(argv)
+    data = build(dt.datetime.now(dt.timezone.utc), a.days, cache_path=a.cache or None)
+    if a.print:
+        json.dump(data, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+        return 0
+    tmp = a.out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, a.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
