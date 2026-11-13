@@ -11,6 +11,10 @@
 # and the container environment; isolating them is HOM-247.) Every request lands in the access log
 # (./logi/dostep.log, JSON; the Authorization header is redacted by Caddy).
 #
+# The agent browser (HOM-234, container `przegladarka`, Playwright MCP) sits on an internal network
+# with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
+# only. Agents drive the browser through :8205 (same source and token rules).
+#
 # The credentials are read-only in the apps themselves (Immich key with *.read only, Paperless
 # account `bramka` with view_* only, PVE token with PVEAuditor). The method filter is the second
 # lock, for apps that change data on a POST we did not foresee.
@@ -21,7 +25,8 @@
 }
 
 (wejscie) {
-	@obcy not remote_ip 192.168.51.15 192.168.51.16
+	# 127.0.0.1: the agent browser's requests, re-sent by the :8299 proxy below with the token.
+	@obcy not remote_ip 192.168.51.15 192.168.51.16 127.0.0.1
 	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
 	# A GET that asks the app to treat it as another method (some frameworks honour these).
 	# WebSocket and other upgrades: a GET that opens a channel for writes (HA services, Immich).
@@ -130,5 +135,60 @@
 				}
 			}
 		}
+	}
+}
+
+# Agent browser (HOM-234): Playwright MCP in container `przegladarka`, internal network only.
+# Agents in CT 103/104 drive it here with the same source and token rules as the data ports.
+# MCP needs POST (tool calls) and DELETE (end of session); whatever the browser then reads goes
+# through :8299 and the read-only rules of each port.
+:8205 {
+	@obcy not remote_ip 192.168.51.15 192.168.51.16
+	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	@polaczenie header Upgrade *
+	log {
+		output file /logi/dostep.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+	route {
+		respond @obcy "Bramka podglądu: tylko agenci z CT 103 i CT 104" 403
+		respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
+		respond @polaczenie "Bramka podglądu: tylko odczyt (WebSocket zablokowany)" 403
+		reverse_proxy przegladarka:8931 {
+			header_up -Authorization
+			header_up -Cookie
+			# MCP streams tool results (SSE): pass them on at once.
+			flush_interval -1
+		}
+	}
+}
+
+# HTTP proxy of the agent browser (HOM-234). Reachable only from the internal network (the port is
+# not published). The browser sends every request here (`--proxy-server`); only plain HTTP to the
+# gate's own data ports passes, re-sent to 127.0.0.1:<port> with the agent token, so it meets
+# exactly the rules of that port. Internet, LAN, HTTPS (CONNECT) and :8205 itself are refused.
+:8299 {
+	@obcy not remote_ip 10.205.0.3
+	@bramka {
+		method GET HEAD POST
+		# Host of the requested URL (proxy request: GET http://192.168.51.12:8202/...).
+		header_regexp Host ^192\.168\.51\.12:820[0-4]$
+	}
+	log {
+		output file /logi/dostep.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+	route {
+		respond @obcy "Bramka podglądu: tylko przeglądarka agentów" 403
+		reverse_proxy @bramka 127.0.0.1:{http.request.port} {
+			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
+		}
+		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.12:8200–8204)" 403
 	}
 }
