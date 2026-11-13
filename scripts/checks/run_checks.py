@@ -27,6 +27,8 @@ Rules:
 - hook tests: cache guard, limit guard, PR watch (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
 - OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
+- secrets registry (check_secrets.py: every secret path in the repo has a row in docs/sekrety.md): any change,
+- secrets check tests (scripts/checks/test_check_secrets.py): scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -77,7 +79,9 @@ SMOKE_DIRS = (os.path.join(CHECKS_DIR, "..", "smoke"), os.path.join(CHECKS_DIR, 
 SMOKE_TESTS = tuple(sorted(os.path.join(d, f) for d in SMOKE_DIRS for f in os.listdir(d)
                            if f.startswith("test_") and f.endswith(".py")))
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
+SECRETS_TESTS = os.path.join(CHECKS_DIR, "test_check_secrets.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
+               "check_secrets.py", SECRETS_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
               + CLAUDE_USAGE_TESTS + SMOKE_TESTS)
@@ -111,7 +115,10 @@ def is_doc(path):
 def select(changed, removed):
     """Return [(check script, reason)] for the given changes."""
     checks_changed = any(p.startswith("scripts/checks/") for p in changed)
-    selected = [("check_ip_map.py", "always"), ("check_okf.py", "always: code_refs drift needs every change")]
+    selected = [("check_ip_map.py", "always"), ("check_okf.py", "always: code_refs drift needs every change"),
+                ("check_secrets.py", "always: a secret path can appear in any file")]
+    if checks_changed:
+        selected.append((SECRETS_TESTS, "scripts/checks/ changed"))
     if checks_changed or any(p.startswith("deploy/homepage/") for p in changed):
         selected.append(("check_homepage.py", "deploy/homepage/ or scripts/checks/ changed"))
     if checks_changed or removed or any(p.endswith(".md") for p in changed):
