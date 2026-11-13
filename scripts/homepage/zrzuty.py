@@ -11,7 +11,9 @@ Two sources:
   --zrodlo galaz   the config of this checkout (deploy/homepage/config), served by a
                    throwaway Homepage container (same image as the live one) next to
                    the live panel, with the live .env; no port is published.
-                   Claude toggles in custom.js fail there (claude-gate CORS: :3000 only).
+                   Tiles read a throwaway hoststats run from this checkout's hoststats.py
+                   on a copy of the live data (HOM-240), so new endpoints show up too.
+                   Claude toggles and menu badges in custom.js fail there (CORS: :3000 only).
 
 Full height: Gotenberg has no full-page screenshot and Homepage scrolls inside
 `#inner_wrapper`, so each page is measured first. A small JS expression loads the
@@ -129,25 +131,42 @@ def wait_ready(name, url_cmd, what, tries=30):
     raise RuntimeError(f"{what} nie wstał w {tries} s")
 
 
-def start_preview(config_dir, tag):
-    """Copy this checkout's config to CT 101 and start a Homepage container on it."""
+def start_preview(config_dir, hoststats_py, tag):
+    """Copy this checkout's config to CT 101 and start Homepage on it, with this checkout's hoststats.
+
+    hoststats runs from a copy of the live data dir (/opt/homepage/hoststats-data) and the
+    same read-only state mounts as the live one; the config is rewritten to point at it.
+    """
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
         for f in sorted(os.listdir(config_dir)):
             tar.add(os.path.join(config_dir, f), arcname=f)
+        tar.add(hoststats_py, arcname="hs/hoststats.py")
     tmp = ssh("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
               data=buf.getvalue()).decode().strip()
-    name = f"hl-podglad-{tag}"
+    name, hs = f"hl-podglad-{tag}", f"hl-podglad-hs-{tag}"
+    q = shlex.quote(tmp)
     try:
+        ssh(f"cp -a /opt/homepage/hoststats-data {q}/hs/data && mv {q}/hs/hoststats.py {q}/hs/app.py"
+            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g' {q}/*.yaml")
+        hs_image = ssh("docker inspect -f '{{.Image}}' hoststats").decode().strip()
+        mounts = " ".join(f"-v {src}:{dst}:ro" for src, dst in (
+            ("/opt/poczta/stan", "/poczta-stan"), ("/opt/firefly/stan", "/finanse-stan"),
+            ("/opt/paperless/stan", "/dokumenty-stan"), ("/etc/localtime", "/etc/localtime")))
+        ssh(f"docker run -d --rm --name {hs} --network {NETWORK} --security-opt no-new-privileges"
+            f" --user 1000:1000 --read-only --env-file /opt/homepage/.env -v {q}/hs/app.py:/app/hoststats.py:ro"
+            f" -v {q}/hs/data:/data {mounts} {hs_image} python -u /app/hoststats.py >/dev/null")
         image = ssh("docker inspect -f '{{.Image}}' homepage").decode().strip()
         ssh(f"docker run -d --rm --name {name} --network {NETWORK} --security-opt no-new-privileges"
             f" -e PUID=$(id -u) -e PGID=$(id -g) -e HOMEPAGE_ALLOWED_HOSTS={name}:3000"
-            f" --env-file /opt/homepage/.env -v {tmp}:/app/config {image} >/dev/null")
+            f" --env-file /opt/homepage/.env -v {q}:/app/config {image} >/dev/null")
+        wait_ready(hs, "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')\"",
+                   "Podgląd hoststats")
     except BaseException:
         # main() only learns tmp from the return value, so clean up here on failure.
-        ssh(f"docker rm -f {name} >/dev/null 2>&1; rm -rf {shlex.quote(tmp)}", check=False)
+        ssh(f"docker rm -f {name} {hs} >/dev/null 2>&1; rm -rf {q}", check=False)
         raise
-    return name, tmp
+    return name, hs, tmp
 
 
 def load_linear(repo_root):
@@ -224,7 +243,7 @@ def main():
 
     tag = f"{os.getpid()}"
     shot = f"hl-zrzuty-{tag}"
-    preview, tmp = None, None
+    preview, preview_hs, tmp = None, None, None
     files = []
     try:
         image = ssh("docker inspect -f '{{.Config.Image}}' paperless-gotenberg-1 2>/dev/null || true").decode().strip()
@@ -233,7 +252,8 @@ def main():
             f" {shlex.quote(image)} >/dev/null")
         base = PANEL_URL
         if a.zrodlo == "galaz":
-            preview, tmp = start_preview(config_dir, tag)
+            preview, preview_hs, tmp = start_preview(
+                config_dir, os.path.join(repo_root, "deploy/homepage/hoststats/hoststats.py"), tag)
             base = f"http://{preview}:3000"
         wait_ready(shot, "curl -sf http://localhost:3000/health", "Gotenberg")
         if preview:
@@ -264,7 +284,7 @@ def main():
                 files.append(path)
                 print(f"{path}  ({w}×{h}, {len(img) // 1024} KB)", flush=True)
     finally:
-        names = " ".join(n for n in (shot, preview) if n)
+        names = " ".join(n for n in (shot, preview, preview_hs) if n)
         ssh(f"docker rm -f {names} >/dev/null 2>&1; true", check=False)
         if tmp:
             ssh(f"rm -rf {shlex.quote(tmp)}", check=False)

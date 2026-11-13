@@ -49,7 +49,7 @@ Wyciągi, PIT-y i inne PDF-y z hasłem Paperless odblokowuje sam ([HOM-110](http
 
 **Dodanie hasła do listy** (raz na każde hasło, np. PESEL do PIT-ów), także z iPhone'a:
 
-1. Kliknij kafelek **Hasła do PDF-ów** w Homepage (Start → Dokumenty i hasła). Otworzy się lista workflow w Paperlessie. Poza domem: `https://docs.tail5ef6d5.ts.net/workflows`.
+1. Kliknij kafelek **Hasła do PDF-ów** w Homepage (Automatyzacje → Dokumenty i finanse). Otworzy się lista workflow w Paperlessie. Poza domem: `https://docs.tail5ef6d5.ts.net/workflows`.
 2. Wybierz **PDF: zdejmij hasło** → zakładka **Akcje** → pole **Hasła**.
 3. Wpisz hasło w nowej linii (każde hasło w osobnej linii) i kliknij **Zapisz**.
 
@@ -123,7 +123,7 @@ Każdy dokument z terminem ma cztery pola (w dokumencie: zakładka **Szczegóły
 
 Jak z tego korzystać:
 
-1. **Zobacz, co czeka.** Kafelek **Terminy z dokumentów** na Homepage (Aplikacje → Dokumenty i hasła) pokazuje terminy na 30 dni i te po terminie. To samo jest na początku porannego raportu na iPhonie. W Paperless: widok **Terminy otwarte** (menu po lewej, **Widoki**).
+1. **Zobacz, co czeka.** Kafelek **Terminy z dokumentów** na Homepage (Automatyzacje → Dokumenty i finanse) pokazuje terminy na 30 dni i te po terminie. To samo jest na początku porannego raportu na iPhonie. W Paperless: widok **Terminy otwarte** (menu po lewej, **Widoki**).
 2. **Załatw sprawę i zaznacz „Załatwione”** w dokumencie. Bez tego dokument po terminie zostaje jako alarm: ⚠️ na kafelku, „Terminy” na stronie Start i „dokumenty po terminie” w tytule raportu.
 3. **Popraw, gdy reguła się pomyliła.** Zmień pole **Termin** albo **Akcja**. Reguły nigdy nie nadpisują pola, które ma już wartość. Termin niepotrzebny: zaznacz „Załatwione”.
 4. **Dodaj termin ręcznie**, gdy reguły go nie znalazły: w dokumencie **Pola własne → Termin** i wpisz datę. Przypomnienia działają tak samo.

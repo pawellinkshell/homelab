@@ -52,14 +52,14 @@ Robi ją właściciel, bo token rejestracji daje prawo dodania runnera do repo. 
 
 ## Aktualizacje
 
-- Debian: `unattended-upgrades` (poprawki bezpieczeństwa, ok. 05:30); stan na kafelku „System CT 105” na Homepage.
+- Debian: `unattended-upgrades` (poprawki bezpieczeństwa, ok. 05:30); stan w wierszu „CT 105” kafelka „Systemy” na Homepage.
 - Runner aktualizuje się sam: GitHub przysyła nową wersję i runner restartuje się między jobami.
 
 ## Sprawdzenie
 
 - `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`
 - Zapora: `pct exec 105 -- runuser -u runner -- curl -m 5 http://192.168.51.12:3000` kończy się błędem, a `curl -sI https://api.github.com` działa.
-- Kafelek „Runner GitHub Actions” (grupa AI) prowadzi do listy runnerów w GitHubie.
+- Kafelek „Runner GitHub Actions” (strona Agenci) prowadzi do listy runnerów w GitHubie.
 
 ## Wyłączenie
 

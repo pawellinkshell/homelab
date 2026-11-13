@@ -2,6 +2,7 @@
 """Tests for the homelab summary in hoststats (GET /api/summary, HOM-138).
 Run: python3 deploy/homepage/hoststats/test_hoststats_summary.py"""
 import importlib.util
+import json
 import os
 import tempfile
 import time
@@ -18,6 +19,7 @@ HOST_ASLEEP = {"stan": "🌙 uśpiony — budzi się na nocny backup ok. 01:55",
 ROUTER_OK = {"panel": "🟢 odpowiada · 6 ms", "dns": "🟢 działa · 2 ms · zna nazwy *.home",
              "internet": "🟢 działa · opóźnienie 1 ms (1.1.1.1: 1 ms, 9.9.9.9: 6 ms)"}
 MAIL_OK = {"stan": "✅ wszystkie konta zsynchronizowane"}
+ROWS = ("Lenovo PVE", "ASUS PVE/PBS", "CT 101 docker", "Immich", "AdGuard Home")
 
 
 class Summary(unittest.TestCase):
@@ -39,8 +41,8 @@ class Summary(unittest.TestCase):
         updates = updates or {}
         with mock.patch.object(self.h, "render", side_effect=lambda host: hosts[host]), \
              mock.patch.object(self.h, "router_render", return_value=router or ROUTER_OK), \
-             mock.patch.object(self.h, "render_updates",
-                               side_effect=lambda svc: {"stan": updates.get(svc, "✅ aktualny")}), \
+             mock.patch.object(self.h, "update_rows",
+                               return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
              mock.patch.object(self.h, "mail_render", return_value=mail or MAIL_OK):
             return self.h.summary_render(self.now)
 
@@ -60,18 +62,18 @@ class Summary(unittest.TestCase):
         self.assertEqual(out["aktualizacje"], "🟢 wszystko aktualne")
         self.assertEqual(out["poczta"], "🟢 wszystkie konta zsynchronizowane")
         self.assertEqual({k: v["n"] for k, v in out["menu"].items()},
-                         {"Infrastruktura": 0, "Kopie": 0, "Aktualizacje": 0})
+                         {"Automatyzacje": 0, "Infrastruktura": 0, "Kopie i aktualizacje": 0})
 
     def test_pending_updates_are_not_a_warning(self):
-        out = self.render(updates={"lenovo": "🟠 65 pakietów do aktualizacji", "immich": "🟠 2 obrazy do aktualizacji"})
+        out = self.render(updates={"Lenovo PVE": "🟠 65 pakietów (8 bezp.)", "Immich": "🟠 server → v3.4.1"})
         self.assertEqual(out["stan"], "🟢 wszystko działa")
         self.assertTrue(out["aktualizacje"].startswith("🟠 2 z "))
-        self.assertEqual(out["menu"]["Aktualizacje"], {"n": 2, "poziom": 0})
+        self.assertEqual(out["menu"]["Kopie i aktualizacje"], {"n": 2, "poziom": 0})
 
     def test_stale_update_report_is_a_warning(self):
-        out = self.render(updates={"lenovo": "⚠️ stary raport (10.11 01:20) · 🟠 65 pakietów do aktualizacji"})
+        out = self.render(updates={"Lenovo PVE": "⚠️ stary raport (10.11 01:20) · 🟠 65 pakietów"})
         self.assertEqual(out["stan"], "🟡 do sprawdzenia: aktualizacje")
-        self.assertEqual(out["menu"]["Aktualizacje"], {"n": 1, "poziom": 1})
+        self.assertEqual(out["menu"]["Kopie i aktualizacje"], {"n": 1, "poziom": 1})
 
     def test_host_warning_names_the_field(self):
         hot = dict(HOST_OK, temperatura="🟡 75 °C — podwyższona")
@@ -105,7 +107,70 @@ class Summary(unittest.TestCase):
         lvl, txt = b({"status": "OK", "starttime": self.now - 3 * 86400, "endtime": self.now - 3 * 86400 + 3600})
         self.assertEqual((lvl, "ostatniej nocy kopii nie było" in txt), (1, True))
         out = self.render()
-        self.assertEqual((out["stan"], out["menu"]["Kopie"]), ("🟡 do sprawdzenia: kopie", {"n": 1, "poziom": 1}))
+        self.assertEqual((out["stan"], out["menu"]["Kopie i aktualizacje"]),
+                         ("🟡 do sprawdzenia: kopie", {"n": 1, "poziom": 1}))
+
+
+class UpdateRows(unittest.TestCase):
+    """Summary tiles on „Kopie i aktualizacje” (HOM-240): one row per host, CT and Docker stack."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = {"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_REPORTS": self.tmp.name,
+               "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
+        with mock.patch.dict(os.environ, env):
+            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
+            self.h = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.h)
+        now = time.time()
+        self.h.save_report("pve", json.dumps({
+            "host": "pve", "ts": now,
+            "packages": {"count": 66, "security": 8, "checked": now, "items": [{"name": "pve-manager", "new": "9.2.26"}]},
+            "kernel": {"running": "7.0.14", "reboot_needed": True, "newest_installed": "7.0.15"},
+            "versions": {"pve-manager": "9.2.21"},
+            "lxc": {"101": {"name": "docker", "count": 0, "unattended": {}},
+                    "102": {"name": "adguard", "count": 3, "security": 1, "unattended": {"installed": True}}},
+            "adguard": {"version": "0.107.60"}, "homeassistant": {"os_version": "16.2"}}))
+        self.h.UPD.update(github={"adguard": "0.107.61", "haos": "16.2"}, wud_ts=now, wud_error=None, wud={
+            "immich_server": {"labels": {"com.docker.compose.project": "immich"}, "updateAvailable": True,
+                              "updateKind": {"kind": "tag", "remoteValue": "v3.4.1"}},
+            "immich_postgres": {"labels": {"com.docker.compose.project": "immich"}, "updateAvailable": True},
+            "jellyfin-jellyfin-1": {"labels": {"com.docker.compose.project": "jellyfin"}, "updateAvailable": False},
+            "jellyfin-tailscale-1": {"labels": {"com.docker.compose.project": "jellyfin"}, "updateAvailable": True,
+                                     "updateKind": {"kind": "digest"}},
+            "spliit-app-1": {"labels": {"com.docker.compose.project": "spliit"}, "error": {"message": "x"}},
+            "hl-podglad-123": {"labels": {}, "updateAvailable": True},   # throwaway, no compose project
+        })
+
+    def test_systems(self):
+        rows = dict(self.h.systems_rows())
+        self.assertEqual(rows["Lenovo PVE"], "🟠 66 pakietów (8 bezp.) · 🔄 restart · PVE 9.2.21")
+        self.assertTrue(rows["ASUS PVE/PBS"].startswith("⚠️ brak raportu"))
+        self.assertEqual(rows["CT 101 docker"], "✅ aktualny")          # ⚪ auto-poprawki: not a warning
+        self.assertTrue(rows["CT 102 adguard"].startswith("🟠 3 pakiety (1 bezp.)"))
+        self.assertIn("auto-poprawki: zainstalowane, ale wyłączone", rows["CT 102 adguard"])
+        self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
+
+    def test_apps(self):
+        rows = self.h.apps_rows()
+        self.assertEqual([n for n, _ in rows],
+                         ["AdGuard Home", "Home Assistant OS", "Immich", "Jellyfin", "Spliit"])
+        rows = dict(rows)
+        self.assertEqual(rows["Immich"], "🟠 server → v3.4.1")       # Postgres pinned by Immich, not counted
+        self.assertEqual(rows["Jellyfin"], "🟠 tailscale → nowy obraz")
+        self.assertEqual(rows["Spliit"], "⚠️ błąd odczytu: app")
+        self.assertEqual(rows["AdGuard Home"], "🟠 0.107.60 → 0.107.61")
+        self.assertEqual(rows["Home Assistant OS"], "✅ 16.2")
+
+    def test_endpoint_shape(self):
+        out = self.h.render_apps()["pozycje"]
+        self.assertEqual(out[-1]["nazwa"], "Sprawdzono")
+        self.assertTrue(all(set(r) == {"nazwa", "stan"} for r in out))
+
+    def test_history_row(self):
+        self.assertEqual(self.h.history_label((48, 83, 10), (46, 83, 70), "°C"), "24 h 48–83 °C · 7 dni 46–83 °C")
+        self.assertEqual(self.h.history_label((0, 0, 0), (0, 0, 0), "%"), "— brak danych")
 
 
 if __name__ == "__main__":

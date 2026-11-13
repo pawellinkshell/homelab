@@ -5,9 +5,10 @@ headerStyle: clean
 hideVersion: true
 language: pl
 
-# Panel jak aplikacja (HOM-137): zakładki to strony, custom.css robi z nich menu boczne
-# (komputer) albo dolny pasek (telefon). Adres strony: /#start, /#infrastruktura, /#kopie,
-# /#aktualizacje, /#ai, /#linki.
+# Panel jak aplikacja (HOM-137, podział stron HOM-240): zakładki to strony, custom.css robi
+# z nich menu boczne (komputer) albo dolny pasek (telefon). Adres strony: /#start, /#aplikacje,
+# /#automatyzacje, /#infrastruktura, /#kopie-i-aktualizacje, /#agenci, /#linki.
+# Stare adresy /#kopie, /#aktualizacje i /#ai przekierowuje custom.js.
 fullWidth: true
 useEqualHeights: true
 statusStyle: dot
@@ -24,27 +25,51 @@ quicklaunch:
 # Kolejność wpisów = kolejność zakładek w menu i grup na stronie.
 # Nowa grupa z services.yaml musi tu dostać `tab`, inaczej pokaże się na każdej zakładce.
 layout:
-  # --- Start: stan w jednym kafelku, pod nim aplikacje na co dzień ---
+  # --- Start: stan w jednym kafelku, pod nim skróty do aplikacji na co dzień ---
   Stan:
     tab: Start
     icon: mdi-heart-pulse
     style: row
     columns: 1
-  Zdjęcia i filmy:
+  Na co dzień:
     tab: Start
+    icon: mdi-star-outline
+    style: row
+    columns: 4
+
+  # --- Aplikacje: to, czego się używa; jeden kafelek na aplikację ---
+  Multimedia:
+    tab: Aplikacje
     icon: mdi-image-multiple
-  Muzyka:
-    tab: Start
-    icon: mdi-music
-  Dom i finanse:
-    tab: Start
+  Dom:
+    tab: Aplikacje
     icon: mdi-home-automation
-  Dokumenty i hasła:
-    tab: Start
+  Finanse:
+    tab: Aplikacje
+    icon: mdi-cash-multiple
+  Dokumenty, poczta i hasła:
+    tab: Aplikacje
     icon: mdi-file-document-multiple
 
-  # --- Infrastruktura: hosty i sieć ---
-  Proxmox:
+  # --- Automatyzacje: zadania, które działają same (import, terminy, poczta, muzyka, testy) ---
+  Dokumenty i finanse:
+    tab: Automatyzacje
+    icon: mdi-file-cog-outline
+    style: row
+    columns: 2
+  Poczta i muzyka:
+    tab: Automatyzacje
+    icon: mdi-email-sync
+    style: row
+    columns: 3
+  Kontrola:
+    tab: Automatyzacje
+    icon: mdi-check-network-outline
+    style: row
+    columns: 2
+
+  # --- Infrastruktura: hosty (z historią temperatury i baterii) i sieć ---
+  Hosty:
     tab: Infrastruktura
     icon: mdi-server
     style: row
@@ -54,47 +79,45 @@ layout:
     icon: mdi-lan
     style: row
     columns: 2
-  Historia — temperatura i bateria:
-    tab: Infrastruktura
-    icon: mdi-chart-timeline-variant
-    style: row
-    columns: 2
-    initiallyCollapsed: true
 
-  # --- Kopie ---
+  # --- Kopie i aktualizacje: kopie zapasowe i dwa kafelki zbiorcze aktualizacji ---
   Kopie zapasowe:
-    tab: Kopie
+    tab: Kopie i aktualizacje
     icon: mdi-backup-restore
     style: row
-    columns: 3
-
-  # --- Aktualizacje: podgrupy jedna pod drugą ---
+    columns: 2
   Aktualizacje:
-    tab: Aktualizacje
+    tab: Kopie i aktualizacje
     icon: mdi-update
     style: row
-    columns: 1
-    Hosty:
-      style: row
-      columns: 2
-    Systemy kontenerów (LXC):
-      style: row
-      columns: 4
-    Aplikacje i obrazy Docker:
-      style: row
-      columns: 4
+    columns: 2
 
-  # --- AI: agenci i ich uprawnienia ---
-  AI:
-    tab: AI
+  # --- Agenci: Claude, dostęp do hostów, Cezar i CI ---
+  Claude Code:
+    tab: Agenci
     icon: mdi-robot-outline
     style: row
     columns: 2
+  Dostęp do hostów:
+    tab: Agenci
+    icon: mdi-shield-key-outline
+    style: row
+    columns: 2
+  Cezar i CI:
+    tab: Agenci
+    icon: mdi-robot-industrial
+    style: row
+    columns: 2
 
-  # --- Linki: usługi zewnętrzne i dokumentacja (bookmarks.yaml) ---
+  # --- Linki: usługi zewnętrzne, adresy spoza domu i dokumentacja (bookmarks.yaml) ---
   Usługi zewnętrzne:
     tab: Linki
     icon: mdi-open-in-new
+    style: row
+    columns: 3
+  Poza domem (Tailscale):
+    tab: Linki
+    icon: mdi-earth
     style: row
     columns: 3
   Dokumentacja:
