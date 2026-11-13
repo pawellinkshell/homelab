@@ -20,5 +20,6 @@ PrivateTmp=yes
 ProtectSystem=strict
 # gh zapisuje stan i pamięć podręczną; reszta katalogu domowego tylko do odczytu.
 ReadWritePaths=-/home/claude/.local/state/gh -/home/claude/.cache/gh
-# app-deploy (do 20 min) + smoke z próbami + ewentualne app-rollback
-TimeoutStartSec=3600
+# Przebieg: do 40 min kolejnych wdrożeń + ostatnie wdroz.py (limit 3600 s w renowacja.py:
+# app-deploy do 20 min + smoke z próbami + app-rollback do 20 min); zapas do 7200 s (HOM-255).
+TimeoutStartSec=7200

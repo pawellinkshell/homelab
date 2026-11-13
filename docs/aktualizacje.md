@@ -134,9 +134,9 @@ Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dok
 2. Szuka na `main` nowych commitów od `renovate[bot]`, niezależnie od tego, kto je scalił. Wersja główna po zgodzie w Dependency Dashboard i merge'u właściciela idzie tą samą drogą.
 3. Każdy zmieniony stos z `[apps]` wdraża raz, przez `wdroz.py` (wdrożenie, smoke, zdrowie kontenerów, dla Paperlessa konwersja w Gotenbergu; przy ❌ `app-rollback`).
 4. Wynik pisze pod każdym PR-em Renovate tego stosu: ✅ z wynikiem testów albo ❌.
-5. Przy ❌ zakłada zadanie w Linear z etykietą `czeka-na-właściciela` i prośbą „Dla właściciela”. Otwiera też PR cofający wersję w repo (scala właściciel, bo zmienia `docker-compose.yml`). Kolejne aktualizacje tego stosu nie są wdrażane, dopóki zadanie nie jest zamknięte. Gdy Linear nie odpowiada, stos i tak jest wstrzymany (w `stan.json` jako `brak-zadania`). Agent zakłada wtedy zadanie ręcznie i wpisuje jego numer do `stan.json`.
+5. Przy ❌ zakłada zadanie w Linear z etykietą `czeka-na-właściciela` i prośbą „Dla właściciela”. Otwiera też PR cofający wersję w repo (scala właściciel, bo zmienia `docker-compose.yml`). Gdy samo `app-rollback` się nie uda, PR-a cofającego nie ma, a prośba mówi, że stos w CT 101 działa na nowej wersji. Kolejne aktualizacje tego stosu nie są wdrażane, dopóki zadanie nie jest zamknięte. Gdy Linear nie odpowiada, stos i tak jest wstrzymany (w `stan.json` jako `brak-zadania`). Agent zakłada wtedy zadanie ręcznie i wpisuje jego numer do `stan.json`.
 6. Stosy spoza `[apps]` i zmiany w `Dockerfile` lub `requirements*.txt` (obraz budowany lokalnie, `app-deploy` go nie zbuduje) dostają tylko komentarz „wdrożenie ręczne”. Agent wdraża je według procedury niżej.
-7. Gdy `pve-op` jest zajęty albo odmawia, stos czeka na następny przebieg.
+7. Gdy `pve-op` jest zajęty albo odmawia, stos czeka na następny przebieg. Po 6 takich przebiegach zakłada zadanie dla agenta; gdy Linear wtedy nie odpowiada, stos zostaje w kolejce i następny przebieg próbuje znowu.
 
 Stan (ostatni sprawdzony commit, stosy czekające i wstrzymane): `/var/lib/homelab-renowacja/stan.json` w CT 103. Podgląd bez zmian: `python3 scripts/smoke/renowacja.py --sucho`. Log: `ssh pve-op logs 103 homelab-renowacja.service --since 1d`.
 

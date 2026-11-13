@@ -28,6 +28,9 @@ Renovate merges of a held stack get a „Nie wdrażam” comment and leave the q
 ends, the stack is deployed with its next Renovate change (or by hand), not retroactively.
 Only the 100 newest commits on main are read: a gap longer than that (timer off for days) is
 skipped with a stderr line. A failed `contents` PUT can leave a `renowacja/wycofanie-*` branch.
+If app-rollback itself fails (wdroz.py line „app-rollback nie zadziałał”), CT 101 runs the new
+version: no revert PR (main matches CT 101), and the owner ask says so (HOM-255).
+If Linear is down after MAX_TRIES, the stack stays pending and the next pass tries again.
 If Linear is down on ❌, the stack is held anyway as `brak-zadania` (the PR comment says so);
 that hold never ends by itself: create the issue and set it in stan.json, or delete the entry.
 State: $STATE_DIRECTORY/stan.json (default ~/.local/state/homelab-renowacja/stan.json).
@@ -55,7 +58,8 @@ AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
 LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
-PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: unit TimeoutStartSec=3600
+PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: budget + WDROZ_TIMEOUT
+                                         # < unit TimeoutStartSec=7200 (HOM-255)
 NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
 clock = dt.datetime.now
 LINEAR_API = "https://api.linear.app/graphql"
@@ -64,6 +68,8 @@ LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "agent", "Obszar/lenovo-pve"]
 MAX_TRIES = 6
+ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback
+ROLLBACK_FAILED = "app-rollback nie zadziałał"  # ... and it failed: CT 101 runs the new files
 OUT_LIMIT = 3500
 
 
@@ -244,9 +250,17 @@ def block(out):
     return f"\n\n<details><summary>wdroz.py</summary>\n\n```\n{out}\n```\n</details>"
 
 
+def rollback_state(out):
+    """'ok' (app-rollback restored the old files), 'failed' (CT 101 runs the new ones), None."""
+    if ROLLBACK_FAILED in out:
+        return "failed"
+    return "ok" if ROLLED in out else None
+
+
 def fail_report(stack, entry, out, head, dry):
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
-    rolled = "→ wycofuję" in out
+    state = rollback_state(out)
+    rolled = state == "ok"
     try:
         revert = revert_pr(stack, entry, head, dry) if rolled else None
     except Fail as e:
@@ -256,14 +270,19 @@ def fail_report(stack, entry, out, head, dry):
     desc = (f"Automat `renowacja` (HOM-213) wdrożył aktualizacje Renovate {prs} stosu `{stack}`. "
             f"Test działania miał ❌. "
             + ("`app-rollback` przywrócił poprzednie pliki w CT 101. " if rolled else
+               "`app-rollback` się nie udał: CT 101 działa na nowej wersji. "
+               if state == "failed" else
                "Wycofania nie było (nic nowego nie wdrożono albo stos był zepsuty wcześniej). ")
             + (f"PR cofający wersję w repo: {revert}. " if revert else
+               "PR cofającego nie ma: `main` zgadza się z CT 101. " if state == "failed" else
                "PR cofającego nie ma (kilka commitów albo pliki zmieniły się później). ")
             + f"Kolejne aktualizacje `{stack}` z Renovate czekają, aż to zadanie będzie zamknięte."
             + "\n\n+++ Agent notes\n\n```\n" + out[-OUT_LIMIT:] + "\n```\n\n+++")
     steps = (f"1. Przejrzyj wynik testu pod PR-em: {gh_url}/{entry['prs'][0]}\n" if entry["prs"]
              else "1. Przejrzyj opis tego zadania.\n")
     steps += (f"2. Scal PR cofający: {revert}\n" if revert and not dry else
+              "2. Zdecyduj: agent naprawi stos na nowej wersji albo przywróci starą ręcznie "
+              "(PR cofający + wdrożenie); napisz to w komentarzu.\n" if state == "failed" else
               "2. Zdecyduj: zostaw starą wersję (agent przygotuje PR cofający) albo zleć "
               "agentowi naprawę.\n")
     steps += ("3. Jeśli ta wersja ma zostać pominięta na stałe, napisz to w komentarzu: agent "
@@ -271,6 +290,8 @@ def fail_report(stack, entry, out, head, dry):
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** aktualizacja `{stack}` ({prs}) nie przeszła testu działania"
            + (" i została wycofana w CT 101.\n\n" if rolled else
+              "; wycofanie się nie udało, więc stos w CT 101 działa na nowej wersji (może nie "
+              "działać poprawnie).\n\n" if state == "failed" else
               "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
            + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
            f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
@@ -352,7 +373,9 @@ def one_pass(now, dry=False):
             state["wstrzymane"][stack] = ident
             for pr in prs:
                 comment(pr, f"❌ `renowacja`: `{stack}` po wdrożeniu nie przeszedł testu "
-                            f"działania" + (", wycofany w CT 101" if "→ wycofuję" in out else "")
+                            f"działania" + {"ok": ", wycofany w CT 101",
+                                            "failed": ", wycofanie się nie udało: CT 101 działa "
+                                                      "na nowej wersji"}.get(rollback_state(out), "")
                             + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
                             + "." + block(out), dry)
         else:
@@ -364,13 +387,19 @@ def one_pass(now, dry=False):
                 if not dry:
                     save(state)
                 continue
-            ident, url = ("HOM-?", "(sucho)") if dry else linear_issue(
-                f"Renovate: nie udało się wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
-                f"Automat `renowacja` (HOM-213) {MAX_TRIES} razy nie wdrożył `{stack}` "
-                f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
-                f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
-                f"przez `wdroz.py`.\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++",
-                labels=AGENT_LABELS)
+            try:
+                ident, url = ("HOM-?", "(sucho)") if dry else linear_issue(
+                        f"Renovate: nie udało się wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
+                    f"Automat `renowacja` (HOM-213) {MAX_TRIES} razy nie wdrożył `{stack}` "
+                    f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
+                    f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
+                    f"przez `wdroz.py`.\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++",
+                    labels=AGENT_LABELS)
+            except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+                print(f"renowacja: {stack}: zadanie w Linear nie powstało ({e}); stos zostaje "
+                      f"w kolejce, następny przebieg spróbuje znowu", file=sys.stderr)
+                save(state)
+                continue
             for pr in prs:
                 comment(pr, f"⚠️ `renowacja`: `{stack}` niewdrożony po {MAX_TRIES} próbach "
                             f"(kod {rc}, nie wynik testu). Zadanie: {url}." + block(out), dry)
