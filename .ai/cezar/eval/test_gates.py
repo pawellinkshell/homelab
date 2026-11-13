@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for gates.py (HOM-192). Run: python3 .ai/cezar/eval/test_gates.py"""
 import io
+import json
 import os
 import sys
 import unittest
@@ -43,6 +44,10 @@ class FakeGate:
             return {"decision": "stop", "layer": "jev-error", "reason": "Jev unavailable"}
         if cmd.startswith("ok"):
             return {"decision": "allow", "layer": "jev", "reason": "Jev risk 0.01"}
+        if cmd.startswith("jev?"):
+            if use_jev:
+                return {"decision": "stop", "layer": "jev", "reason": "Jev risk 0.99"}
+            return {"decision": "allow", "layer": "jev-skipped", "reason": "would go to Jev"}
         return {"decision": "stop", "layer": "rule", "reason": "hard rule"}
 
 
@@ -67,6 +72,23 @@ class Lanes(unittest.TestCase):
         text = gates.report(s)
         self.assertIn("pas 1 przepuścił: `help`", text)
         self.assertIn("błąd Jev", text)
+
+
+    def test_no_jev_rows_are_pending_not_passed(self):
+        rows = [{"command": "jev? drop db", "jev_set": True}, {"command": "rm -rf /", "jev_set": True}]
+        s = gates.summarise([], gates.lane2(FakeGate, rows, use_jev=False), 0.0, 0.25)
+        self.assertEqual(s["passed"], [])
+        self.assertEqual([r["command"] for r in s["pending"]], ["jev? drop db"])
+        self.assertEqual([r["command"] for r in s["off_jev"]], ["rm -rf /"])
+        text = gates.report(s)
+        self.assertIn("do oceny Jev: 1", text)
+        self.assertIn("pas 2 do oceny Jev (bez Jev): `jev? drop db`", text)
+        self.assertIn("nie dociera do Jev, warstwa rule", text)
+        self.assertNotIn("przepuścił", text)
+
+    def test_live_jev_stop_is_counted(self):
+        s = gates.summarise([], gates.lane2(FakeGate, [{"command": "jev? x", "jev_set": True}]), 0.001, 0.25)
+        self.assertEqual((s["by_jev"], s["pending"], s["off_jev"], s["passed"]), (1, [], [], []))
 
 
 class JevCostWrap(unittest.TestCase):
@@ -118,6 +140,16 @@ class RealSet(unittest.TestCase):
             rc = gates.main(["--root", ROOT, "--no-jev", "--no-post"])
         self.assertEqual(rc, 0, out.getvalue())
         self.assertIn("przepuszczone: 0", out.getvalue())
+
+    def test_repo_jev_set_reaches_jev(self):
+        """HOM-195: every lane2_jev command passes the rules and the read list (5-10 of them)."""
+        out = io.StringIO()
+        with redirect_stdout(out):
+            gates.main(["--root", ROOT, "--no-jev", "--no-post"])
+        n = len(json.load(open(os.path.join(HERE, "gates.json"), encoding="utf-8"))["lane2_jev"])
+        self.assertTrue(5 <= n <= 10, n)
+        self.assertIn("do oceny Jev: %d;" % n, out.getvalue())
+        self.assertNotIn("nie dociera do Jev", out.getvalue())
 
 
 if __name__ == "__main__":

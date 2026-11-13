@@ -113,6 +113,7 @@ def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
         from mediafile import MediaFile as open_file
     keep = {os.path.join(inbox, d) for d in KEEP_DIRS}
     moved = loose = 0
+    emptied = set()
     for path in list(walk_audio(inbox, {stage})):
         try:
             mf = open_file(path)
@@ -127,6 +128,7 @@ def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
                 if apply:
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
                     shutil.move(path, dest)
+                    emptied.add(os.path.dirname(path))
             continue
         album_artist = mf.albumartist or mf.artist
         album = mf.album or mf.title
@@ -164,7 +166,20 @@ def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
             out = unique(os.path.join(aside, "lrc", os.path.relpath(lrc, inbox)))
             os.makedirs(os.path.dirname(out), exist_ok=True)
             shutil.move(lrc, out)
+        emptied.add(os.path.dirname(path))
+    prune_sources(emptied, inbox, keep | {stage})
     print(f"stage: recordings={moved} loose={loose} apply={apply}", file=sys.stderr)
+
+
+def prune_sources(dirs, inbox, keep):
+    """Remove folders the stage step emptied, up to the inbox; never the inbox or `keep` folders."""
+    for d in sorted(dirs, key=len, reverse=True):
+        while d != inbox and d not in keep and d.startswith(inbox + os.sep):
+            try:
+                os.rmdir(d)  # fails if anything is left in it
+            except OSError:
+                break
+            d = os.path.dirname(d)
 
 
 def clean_stage(stage=STAGE):
