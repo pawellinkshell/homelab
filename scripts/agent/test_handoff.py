@@ -128,6 +128,11 @@ class HandoffTest(unittest.TestCase):
         p = self.prompt_of()
         self.assertIn("If a branch for HOM-82 exists, resume from the checkpoint", p)
         self.assertIn("otherwise: Start from the issue", p)
+        # #2+ always resumes from the checkpoint, branch or not
+        self.run_h("--issue", "HOM-82", "--domain", "ci", "Fix CI of the HOM-82 PR", FAKE_GIT_FAIL="1")
+        p = self.prompt_of(2)
+        self.assertIn("Resume from the checkpoint", p)
+        self.assertIn("the branch of HOM-82 if one is pushed", p)
 
     def test_stages_match_limit_guard(self):
         guard = literal(HANDOFF.resolve().parents[2] / ".claude/hooks/limit-guard.py", "STAGES")

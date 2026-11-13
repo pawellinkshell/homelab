@@ -98,6 +98,9 @@ def start_line(issue, seq, branches):
              f"own worktree from origin/main under .claude/worktrees/{issue.lower()}. ")
     resume = (f"Resume from the checkpoint: the latest agent checkpoint comment on {issue} "
               "in Linear (not an owner ask), the memory directory")
+    if branches is None and seq > 1:
+        return (f"{resume} and the branch of {issue} if one is pushed (otherwise take a new "
+                "worktree from origin/main). ")
     if branches is None:
         return (f"If a branch for {issue} exists, {resume[0].lower()}{resume[1:]} and that "
                 f"branch; otherwise: {fresh}")
