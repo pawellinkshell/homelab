@@ -113,9 +113,19 @@ class HandoffTest(unittest.TestCase):
         self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "idle"})
         r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 3 the rest of it")
         self.assertEqual(r.returncode, 8)
-        self.assertIn("abc123", r.stderr)
+        # names the session, its state and the next move
+        self.assertIn("HOM-82 · impl · #1 (abc123) is idle", r.stderr)
+        self.assertIn("claude logs abc123", r.stderr)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background",
+                     "state": "working", "name": "HOM-82 · impl · #1"})
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 3 the rest of it")
+        self.assertEqual(r.returncode, 8)  # checked before "busy" (6)
+        self.assertIn("is working: send it your next step (SendMessage", r.stderr)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "blocked"})
+        self.assertIn("czeka-na-właściciela", self.run_h("--check", "--issue", "HOM-82").stderr)
         self.assertEqual(self.run_h("--check", "--issue", "HOM-82").returncode, 8)
         # another issue is fine (the session is idle, not busy)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "idle"})
         self.assertEqual(self.run_h("--check", "--issue", "HOM-83").returncode, 0)
         # finished or the caller itself: no duplicate
         self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "done"})

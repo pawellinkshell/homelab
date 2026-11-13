@@ -28,8 +28,12 @@ Guards (exit codes):
        one background session at a time, the caller itself does not count
     7  the 5-hour Claude limit is at or above HANDOFF_MAX_5H percent (default 85),
        read from the claude-usage file (HOM-94); a missing or stale file does not block
-    8  duplicate: another live handoff session already works on the same issue
-       (HOM-218); finish it, or `claude stop` it when it is done
+    8  duplicate: another live handoff session already has the same issue (HOM-218).
+       The message names it, its state and the next move (never start it anyway):
+       working -> send it the next step (SendMessage to its title), then do other work;
+       blocked -> owner ask: Linear label czeka-na-właściciela, then other work;
+       idle    -> `claude logs <id>`: final report -> `claude stop <id>`, retry once;
+                  a question to the owner -> as blocked
 Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
 """
 import argparse
@@ -133,15 +137,37 @@ def active_handoffs(live=None):
 
 
 def same_issue(issue, live=None):
-    """Live handoff sessions (any state) on the issue, without the calling session (HOM-218)."""
+    """Live handoff sessions on the issue, without the calling session (HOM-218),
+    as (id, title, state)."""
     if not issue:
         return []
-    ids = {e["id"] for e in started() if e.get("id") and e.get("issue") == issue}
-    if not ids:
+    names = {e["id"]: e.get("name", "") for e in started()
+             if e.get("id") and e.get("issue") == issue}
+    if not names:
         return []
     live = agents() if live is None else live
-    return [a.get("id") for a in live
-            if a.get("id") in ids and a.get("state") not in FINISHED and not is_me(a)]
+    return [(a["id"], a.get("name") or names[a["id"]], a.get("state") or a.get("status") or "?")
+            for a in live
+            if a.get("id") in names and a.get("state") not in FINISHED and not is_me(a)]
+
+
+# What the caller does after exit 8, by the other session's state (HOM-218).
+DUP_NEXT = {
+    "working": "send it your next step (SendMessage to its title), note it in Linear, "
+               "then take another unblocked issue or archive yourself",
+    "blocked": "it waits for an approval: owner ask in Linear (label czeka-na-właściciela), "
+               "then take another unblocked issue",
+    "idle": "read `claude logs {id}`: final report or handoff -> `claude stop {id}` and retry "
+            "once; a question to the owner -> as blocked (Linear, czeka-na-właściciela)",
+}
+
+
+def dup_message(issue, dup):
+    lines = [f"duplicate: {issue} already has a live handoff session; do not start another"]
+    for sid, title, st in dup:
+        nxt = DUP_NEXT.get(st, DUP_NEXT["idle"]).format(id=sid)
+        lines.append(f"  {title} ({sid}) is {st}: {nxt}")
+    return "\n".join(lines)
 
 
 def parent_label(me):
@@ -181,8 +207,7 @@ def guards(now, issue=""):
     live = agents() if started_ids() else []
     dup = same_issue(issue, live)
     if dup:
-        return 8, (f"duplicate: handoff session {', '.join(dup)} already works on {issue}; "
-                   "let it finish, or `claude stop` it when it is done")
+        return 8, dup_message(issue, dup)
     busy = active_handoffs(live)
     if busy:
         return 6, (f"busy: handoff session {', '.join(busy)} is still working or blocked; "

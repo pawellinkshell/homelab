@@ -49,7 +49,8 @@ Card `token-economy`, details `docs/agent-handoff.md`.
 - Archive finished sessions: background → `claude stop <own id>`; interactive → MCP `archive_session` with your own session id, after the final message. A session left only waiting on the owner (ask parked in Linear) is finished.
 - Hand off also when the context passes ~150k tokens or before a break longer than ~50 minutes (the prompt cache expires after 1 hour).
 - Never idle on the owner: record the ask in Linear with label `czeka-na-właściciela` (click, toggle, secret, class C merge, decision; whoever unblocks removes it), continue with the next unblocked issue or hand off; list owner items once at the end.
-- No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7, 8 = another live session has the issue: record the next step in Linear).
+- No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7: record the next step in Linear).
+- Exit 8 = another live session has the issue; never start a duplicate, act on its state (the message says): `working` → SendMessage it your next step (address = its title); `idle` → `claude logs <id>`: done → `claude stop <id>`, retry once; asks the owner, or `blocked` → Linear `czeka-na-właściciela`. Then the next unblocked issue, or archive yourself.
 - One background session at a time. Stop finished ones (`claude stop <id>`); `claude rm <id>` only for a clean, pushed worktree under `.claude/worktrees/`. Never stop the owner's session or a `working` one.
 - Models: always explicit, never the CLI/Cezar default (skill `model-routing`). Trim output, read ranges, Linear with `fields`, probes without agents.
 

@@ -38,7 +38,15 @@ Bez numeru zadania `--tree` pokazuje wszystkie zadania z ostatnich 7 dni. `close
 
 Nazwa nie wpływa na pracę agenta: agent wznawia pracę z komentarza w Linearze, pamięci i gałęzi git. Nazwa i drzewo służą Tobie, żeby widzieć, co działa i skąd się wzięło.
 
-**Bez duplikatów.** Skrypt odmawia (kod 8), gdy inna żywa sesja z przekazania pracuje już nad tym samym zadaniem. Agent wtedy nie startuje drugiej, tylko zapisuje następny krok w Linearze.
+**Bez duplikatów.** Skrypt odmawia (kod 8), gdy inna żywa sesja z przekazania ma już to samo zadanie. Agent nigdy nie startuje wtedy drugiej sesji. Komunikat podaje nazwę tamtej sesji i jej stan, a dalszy krok zależy od stanu:
+
+| Stan tamtej sesji | Co robi agent |
+|---|---|
+| `working` (pracuje) | Wysyła jej swój następny krok wiadomością (SendMessage, adresem jest nazwa `HOM-xx · rodzaj · #n`) i odnotowuje to w Linearze. Praca toczy się dalej w jednej sesji. |
+| `idle`, praca skończona (ostatnia wiadomość to raport albo przekazanie) | Sprawdza `claude logs <id>`, zatrzymuje ją (`claude stop <id>`, czyli archiwum) i raz ponawia przekazanie. To sesja, która zapomniała się zamknąć. |
+| `idle` z pytaniem do Ciebie albo `blocked` (czeka na zgodę) | To sprawa dla Ciebie: komentarz w Linearze i etykieta `czeka-na-właściciela`. |
+
+W każdym przypadku agent potem bierze następne odblokowane zadanie albo archiwizuje swoją sesję, czyli nie stoi w miejscu. Automatyczne przekazanie konfliktu z `pr-watch` nie wysyła wiadomości: ponawia próbę przy następnym przebiegu (co 15 min), gdy tamta sesja skończy.
 
 Zgody na polecenia (`ask`, np. `ssh pve`) nowa sesja pokazuje w aplikacji tak samo jak dotąd.
 
