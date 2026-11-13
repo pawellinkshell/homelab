@@ -16,6 +16,13 @@ MOUNTPOINT="${NB_MOUNTPOINT:-mountpoint}"
 PCT="${NB_PCT:-/usr/sbin/pct}"
 rc=0
 
+# Retention (HOM-26). Photos, documents and mail: a mistake (a deleted photo, a lost message)
+# may be noticed weeks or months later, so keep a year (14 daily, 8 weekly, 12 monthly).
+# Movies and music can be fetched again and are the biggest set: a month (7 daily, 4 weekly).
+# PBS deduplicates chunks, so a kept snapshot costs only the data that changed since.
+KEEP_LONG=(--keep-daily 14 --keep-weekly 8 --keep-monthly 12)
+KEEP_MEDIA=(--keep-daily 7 --keep-weekly 4)
+
 if ! "$MOUNTPOINT" -q "$CRUCIAL"; then
   echo "BŁĄD: /mnt/crucial nie jest zamontowany." >&2
   exit 1
@@ -36,7 +43,7 @@ fi
 "$PBC" prune \
   host/immich-library-auto \
   --repository "$PBS_REPOSITORY" \
-  --keep-last 7
+  "${KEEP_LONG[@]}"
 
 echo "Backup Immich i retencja zakończone."
 
@@ -63,8 +70,7 @@ else
      && "$PBC" prune \
        host/documents-auto \
        --repository "$PBS_REPOSITORY" \
-       --keep-daily 14 \
-       --keep-monthly 12; then
+       "${KEEP_LONG[@]}"; then
     echo "Backup dokumentów i retencja zakończone."
   else
     echo "BŁĄD: backup dokumentów ($DOCS) nie powiódł się." >&2
@@ -87,8 +93,7 @@ elif "$PBC" backup \
    && "$PBC" prune \
      host/mail-auto \
      --repository "$PBS_REPOSITORY" \
-     --keep-daily 14 \
-     --keep-monthly 12; then
+     "${KEEP_LONG[@]}"; then
   echo "Backup poczty i retencja zakończone."
 else
   echo "BŁĄD: backup poczty ($MAIL) nie powiódł się." >&2
@@ -108,7 +113,7 @@ elif "$PBC" backup \
    && "$PBC" prune \
      host/media-library-auto \
      --repository "$PBS_REPOSITORY" \
-     --keep-last 7; then
+     "${KEEP_MEDIA[@]}"; then
   echo "Backup mediów i retencja zakończone."
 else
   echo "BŁĄD: backup mediów ($MEDIA) nie powiódł się." >&2

@@ -16,7 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Spotify recordings (Resona, `ENCODER=Resona x.y`) anywhere in the inbox: plugin `recordings.py` stages them to `nagrania/<albumartist>/<album>/`, the loop imports them as-is (`-A --set data_source=Spotify`), then `merge` joins same-name Spotify albums (beets' `duplicate_action: merge` never runs for `-A`), `tidy` rewrites "X - Remix" titles (original in `spotify_title`) and moves worse copies to `odlozone` after repointing `.m3u8` lines. Other loose audio goes to `single/`.
 - Container `essentia` (`homelab/essentia:local`) does mood/style analysis; internal HTTP only; results live in `library.db` and file tags.
 - Uploads go through FileBrowser Quantum (:8090). Beets moves inbox files into `muzyka/` within about an hour.
-- Backup: `/opt/*` in vzdump CT 101; media library nightly to PBS `host/media-library-auto` (keep-last 7); safety copies before big beets runs in `/mnt/crucial/cache/muzyka-przed-hom<N>`.
+- Backup: `/opt/*` in vzdump CT 101; media library nightly to PBS `host/media-library-auto` (daily 7, weekly 4; HOM-26); safety copies before big beets runs in `/mnt/crucial/cache/muzyka-przed-hom<N>`.
 
 ## Do
 1. Music: upload albums as a folder to `albumy/`, loose tracks/packs to `single/`; archives are unpacked by beets.
