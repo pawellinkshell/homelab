@@ -10,10 +10,13 @@ Layers:
      "wazne" is a floor: Jev still checks for required action and for scams.
      Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
      sees a scam: From can be forged.
+  1b. the rule tree in drzewo-regul.txt next to this file (HOM-168): sender (address or
+     domain) and subject exceptions -> szum or paragon (final, no Jev), or a group (ludzie,
+     rachunki, urzedy, podroze) that Jev still checks like "wazne".
   2. Jev (decision model, scripts/jev/jev.py) answers five questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
-or security notice, one-time code: counted in the report, not listed), bez-oceny (Jev failed;
+or security notice, one-time code: counted in the report, not listed), the tree labels above, bez-oceny (Jev failed;
 retried on later passes).
 
 What leaves the host: sender, subject and the first $ODSIEW_TRESC_MAX characters of the
@@ -29,7 +32,10 @@ Commands:
     odsiew.py raport [--wyslij]   print the report for the last 24 h; --wyslij pushes it
     odsiew.py ponow [H]       label mail from the last H hours (default 24) again
     odsiew.py probka [N]      write $POCZTA_STAN/probka.csv with N random labelled mails
-    odsiew.py ocena [PLIK]    accuracy from the sheet (column "poprawna" filled by the owner)
+    odsiew.py ocena [PLIK] [--teraz]   accuracy from the sheet (column "poprawna" filled by the
+                              owner), saved in $POCZTA_STAN/oceny.json; --teraz compares the owner's
+                              answers with the current labels (after `ponow`: before/after on the
+                              same sample)
     odsiew.py status          print the status file
 """
 import csv
@@ -37,6 +43,7 @@ import datetime
 import email
 import email.policy
 import email.utils
+import hashlib
 import html
 import json
 import os
@@ -79,6 +86,21 @@ MAX_BLEDOW_Z_RZEDU = 3      # Jev errors in a row that end the pass (API down)
 PULS_CO = 60                # s between status file refreshes inside one long pass
 OKNO_RAPORTU = 24 * 3600
 
+# Full report page (HOM-152): odsiew writes $POCZTA_STAN/raport/pelny.json, the Roundcube plugin
+# raport_poczty shows it after the webmail login. Tapping the notification opens the LAN address
+# (the iPhone has Tailscale off at home); the Tailscale address is a notification button.
+RAPORT_DIR = os.path.join(STAN, "raport")
+RAPORT_URL = os.environ.get("ODSIEW_RAPORT_URL", "http://192.168.51.12:8110/?_task=raport")
+RAPORT_URL_TS = os.environ.get("ODSIEW_RAPORT_URL_TS",
+                               "https://poczta.tail5ef6d5.ts.net/?_task=raport")
+MAX_PELNY = 300             # mails per label on the full page
+# Dovecot namespace prefix of each account (dovecot.conf; a test keeps them equal).
+SKRZYNKI = {"wp": "WP", "gmail": "Gmail", "gmail2": "Gmail2", "gmail3": "Gmail3",
+            "outlook": "Outlook", "hotmail": "Hotmail"}
+# Weekly sample for the owner to grade (HOM-152): on this weekday (0 = Monday), with the report.
+PROBKA_DZIEN = int(os.environ.get("ODSIEW_PROBKA_DZIEN", "0"))
+PROBKA_N = int(os.environ.get("ODSIEW_PROBKA_N", "50"))
+
 # Provisional thresholds (trial mode); revise after the owner's sample.
 AKCJA_PROG = 0.7
 OSZUSTWO_PROG = 0.7
@@ -91,11 +113,14 @@ AUTOMAT_PROG = 0.85
 # and alerts 0.02-0.20, in between: a bank newsletter 0.78, a cloud welcome mail 0.63.
 REKLAMA_PROG = 0.85
 
-ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "niepewne", "alert", "informacja", "szum",
-            "bez-oceny")
+ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "ludzie", "rachunki", "urzedy", "podroze",
+            "niepewne", "alert", "informacja", "paragon", "szum", "bez-oceny")
 NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podejrzane",
-         "niepewne": "Niepewne", "alert": "Alerty kont", "informacja": "informacje", "szum": "szum",
-         "bez-oceny": "bez oceny"}
+         "ludzie": "Od ludzi", "rachunki": "Rachunki i płatności", "urzedy": "Urzędy i zdrowie",
+         "podroze": "Podróże", "niepewne": "Niepewne", "alert": "Alerty kont",
+         "informacja": "informacje", "paragon": "paragony i zamówienia", "szum": "szum",
+         "bez-oceny": "bez oceny", "porzucone": "Bez oceny po 5 próbach",
+         "wlasna": "własne (wysłane)"}
 
 # Folders that hold no incoming mail worth a label; matched against whole path components.
 POMIN_FOLDER = re.compile(
@@ -181,9 +206,10 @@ def baza():
         etykieta TEXT, zrodlo TEXT, kat_a TEXT, kat_b TEXT, akcja REAL, oszustwo REAL,
         proby INTEGER DEFAULT 0, oceniono REAL)""")
     kolumny = {r[1] for r in db.execute("PRAGMA table_info(maile)")}
-    for kol in ("automat", "reklama"):  # databases from before HOM-144 / HOM-145
+    # databases from before HOM-144 / HOM-145 / HOM-152
+    for kol, typ in (("automat", "REAL"), ("reklama", "REAL"), ("msgid", "TEXT")):
         if kol not in kolumny:
-            db.execute(f"ALTER TABLE maile ADD COLUMN {kol} REAL")
+            db.execute(f"ALTER TABLE maile ADD COLUMN {kol} {typ}")
     db.execute("CREATE INDEX IF NOT EXISTS maile_ts ON maile (ts)")
     db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
     db.commit()
@@ -279,7 +305,8 @@ def wczytaj_mail(path):
     masowa = bool(_naglowek(msg, "List-Unsubscribe") or _naglowek(msg, "List-Id")
                   or prec in ("bulk", "list", "junk") or (auto and auto != "no"))
     return {"od": od[:200], "adres": email.utils.parseaddr(od)[1].lower(),
-            "temat": _naglowek(msg, "Subject")[:300], "masowa": masowa, "tresc": tresc(msg)}
+            "temat": _naglowek(msg, "Subject")[:300], "masowa": masowa, "tresc": tresc(msg),
+            "msgid": _naglowek(msg, "Message-ID")[:300]}
 
 
 def wlasne_adresy():
@@ -315,6 +342,98 @@ def regula(adres, reguly):
     return None
 
 
+# --- layer 1b: fixed rule tree (HOM-168) ------------------------------------------
+# A readable file in the repo (deploy/poczta/drzewo-regul.txt; syntax in its header and in
+# docs/poczta.md). "szum" and "paragon" are final and cost no Jev call. The groups are a floor
+# like the owner's "wazne": Jev still checks scams, required action and advertising.
+DRZEWO_PLIK = os.environ.get("ODSIEW_DRZEWO", os.path.join(HERE, "drzewo-regul.txt"))
+BEZ_JEV = ("szum", "paragon")
+GRUPY = ("ludzie", "rachunki", "urzedy", "podroze")
+CELE = BEZ_JEV + GRUPY + ("wazne", "jev")
+WARUNKI = ("nie-masowa",)
+_WYJATEK = re.compile(r"temat\s+(.+?)\s+->\s+(\S+)")
+
+
+def wczytaj_drzewo(tekst):
+    """Parse the rule tree. Returns {"nadawcy": [entry], "sekcje": {label: [(regex, target)]}}
+    with entry = {"wpis", "etykieta", "warunek", "wyjatki", "nr"}. Raises ValueError naming the
+    line on any syntax error: a broken file must be caught by tests, not guessed at."""
+    nadawcy, sekcje, sekcja, ostatni = [], {}, None, None
+    for nr, linia in enumerate(tekst.splitlines(), 1):
+        if not linia.strip() or linia.lstrip().startswith("#"):
+            continue
+        if linia[0].isspace():
+            m = _WYJATEK.fullmatch(linia.strip())
+            if not m or sekcja is None:
+                raise ValueError(f"linia {nr}: oczekiwano „temat <regex> -> <cel>” pod sekcją")
+            cel = m.group(2)
+            if cel not in CELE:
+                raise ValueError(f"linia {nr}: nieznany cel „{cel}”")
+            try:
+                wzor = re.compile(m.group(1), re.I)
+            except re.error as e:
+                raise ValueError(f"linia {nr}: zły regex: {e}") from None
+            (ostatni["wyjatki"] if ostatni else sekcje[sekcja]).append((wzor, cel))
+        elif linia.startswith("["):
+            sekcja = linia.strip().strip("[]")
+            if not linia.strip().endswith("]") or sekcja not in CELE:
+                raise ValueError(f"linia {nr}: nieznana sekcja „{linia.strip()}”")
+            sekcje.setdefault(sekcja, [])
+            ostatni = None
+        else:
+            czesci = linia.split()
+            wpis = czesci[0].lower().lstrip("@")
+            if sekcja is None or len(czesci) > 2 or (czesci[1:] and czesci[1] not in WARUNKI) \
+                    or not re.fullmatch(r"[a-z0-9._+-]+(@[a-z0-9.-]+)?\.[a-z]{2,}", wpis):
+                raise ValueError(f"linia {nr}: oczekiwano „domena.pl” albo „adres@domena.pl”"
+                                 f" i opcjonalnie {', '.join(WARUNKI)}, pod sekcją")
+            ostatni = {"wpis": wpis, "etykieta": sekcja, "warunek": (czesci[1:] or [None])[0],
+                       "wyjatki": [], "nr": nr}
+            nadawcy.append(ostatni)
+    return {"nadawcy": nadawcy, "sekcje": sekcje}
+
+
+def drzewo_z_pliku(path=None):
+    """(tree, error): a missing or broken file gives an empty tree and an error for the tile."""
+    try:
+        with open(path or DRZEWO_PLIK, encoding="utf-8") as f:
+            return wczytaj_drzewo(f.read()), None
+    except OSError as e:
+        return {"nadawcy": [], "sekcje": {}}, f"drzewo reguł: {e.strerror or e}"
+    except ValueError as e:
+        return {"nadawcy": [], "sekcje": {}}, f"drzewo reguł: {e}"
+
+
+def wg_drzewa(mail, drzewo):
+    """Label from the rule tree, or None (Jev decides as usual). The most specific sender wins:
+    a full address, then the longest domain; on a tie the first in the file. Then subject
+    exceptions: the sender's own first, then the section's."""
+    adres, domena = mail["adres"], mail["adres"].rpartition("@")[2]
+    najlepszy, waga = None, None
+    for n in drzewo.get("nadawcy", ()):
+        w = n["wpis"]
+        if "@" in w:
+            if adres != w:
+                continue
+            ta = (2, len(w))
+        elif domena == w or domena.endswith("." + w):
+            ta = (1, len(w))
+        else:
+            continue
+        if n["warunek"] == "nie-masowa" and mail.get("masowa"):
+            continue
+        if waga is None or ta > waga:
+            najlepszy, waga = n, ta
+    if najlepszy is None:
+        return None
+    et = najlepszy["etykieta"]
+    for wzor, cel in najlepszy["wyjatki"] + drzewo["sekcje"].get(et, []):
+        if wzor.search(mail.get("temat") or ""):
+            et = cel
+            break
+    return None if et == "jev" else et
+
+
 # --- layer 2: Jev -----------------------------------------------------------------
 
 def zapytaj(mail, decide=None):
@@ -333,7 +452,8 @@ def decyzja(fwd, rev, reg=None):
     osz = (float(fwd["oszustwo"]["noul"]) + float(rev["oszustwo"]["noul"])) / 2
     automat = (float(fwd["automat"]["noul"]) + float(rev["automat"]["noul"])) / 2
     reklama = (float(fwd["reklama"]["noul"]) + float(rev["reklama"]["noul"])) / 2
-    kat = "wazne" if reg == "wazne" else (ka if ka == kb and ka in KATEGORIE else None)
+    podloga = reg if reg == "wazne" or reg in GRUPY else None
+    kat = podloga or (ka if ka == kb and ka in KATEGORIE else None)
     if osz >= OSZUSTWO_PROG:
         et = "podejrzane"
     elif reklama >= REKLAMA_PROG and reg != "wazne":
@@ -373,6 +493,7 @@ def przebieg(db, now=None, decide=None, puls=None):
         return out
 
     reguly = wczytaj_json(os.path.join(STAN, "reguly.json")) or {}
+    drzewo, out["blad"] = drzewo_z_pliku()
     wlasne = wlasne_adresy()
     znane = {r["klucz"] for r in db.execute("SELECT klucz FROM maile WHERE ts >= ?", (start,))}
     # Mails Jev could not label yet are scanned again (flags may have renamed the file).
@@ -385,7 +506,8 @@ def przebieg(db, now=None, decide=None, puls=None):
                                                  key=lambda x: x[4]):
         row = {"klucz": klucz, "konto": konto, "folder": folder, "ts": ts, "od": "",
                "temat": "(nie do odczytania)", "kat_a": None, "kat_b": None, "akcja": None,
-               "oszustwo": None, "automat": None, "reklama": None, "oceniono": now, "proby": 0}
+               "oszustwo": None, "automat": None, "reklama": None, "oceniono": now, "proby": 0,
+               "msgid": None}
         if puls:
             puls()
         try:
@@ -397,17 +519,22 @@ def przebieg(db, now=None, decide=None, puls=None):
             out["blad"] = f"nieczytelna wiadomość: {type(e).__name__}"
             mail = None
         out["nowe"] += 1
-        reg, wlasna = None, False
+        reg, wlasna, zrodlo = None, False, "jev"
         if mail is not None:
-            row.update(od=mail["od"], temat=mail["temat"])
-            reg = regula(mail["adres"], reguly)
+            row.update(od=mail["od"], temat=mail["temat"], msgid=mail["msgid"] or None)
             # Own sent mail (Gmail keeps it in "All Mail") is not reported, but From can be
             # forged ("sent from your own account" extortion), so Jev still checks for scams.
             wlasna = mail["adres"] in wlasne
+            reg = regula(mail["adres"], reguly)   # the owner's lists win over the tree
+            if reg:
+                zrodlo = "lista"
+            elif not wlasna:
+                reg = wg_drzewa(mail, drzewo)
+                zrodlo = "drzewo" if reg else "jev"
         if mail is None:
             row.update(etykieta="bez-oceny", zrodlo="blad", proby=1)
-        elif reg == "szum" and not wlasna:
-            row.update(etykieta="szum", zrodlo="lista")
+        elif reg in BEZ_JEV and not wlasna:
+            row.update(etykieta=reg, zrodlo=zrodlo)
         elif uzyte >= LIMIT_DZIENNY:
             out["blad"] = "limit-dzienny"
             row.update(etykieta="bez-oceny", zrodlo="jev")
@@ -418,7 +545,8 @@ def przebieg(db, now=None, decide=None, puls=None):
             ustaw_meta(db, licznik, uzyte)
             try:
                 fwd, rev = zapytaj(mail, decide)
-                row.update(decyzja(fwd, rev, reg), zrodlo="lista+jev" if reg else "jev")
+                row.update(decyzja(fwd, rev, reg),
+                           zrodlo=zrodlo + "+jev" if zrodlo != "jev" else "jev")
                 if wlasna and row["etykieta"] != "podejrzane":
                     row["etykieta"] = "wlasna"
                 out["ocenione"] += 1
@@ -434,15 +562,16 @@ def przebieg(db, now=None, decide=None, puls=None):
                 wina_maila = not re.match(r"HTTP (401|403)\b|network:", str(e))
                 row.update(etykieta="bez-oceny", zrodlo="jev", proby=1 if wina_maila else 0)
         db.execute("""INSERT INTO maile (klucz, konto, folder, ts, od, temat, etykieta, zrodlo,
-                      kat_a, kat_b, akcja, oszustwo, automat, reklama, proby, oceniono)
+                      kat_a, kat_b, akcja, oszustwo, automat, reklama, proby, oceniono, msgid)
                       VALUES (:klucz, :konto, :folder, :ts, :od, :temat, :etykieta, :zrodlo,
                               :kat_a, :kat_b, :akcja, :oszustwo, :automat, :reklama, :proby,
-                              :oceniono)
+                              :oceniono, :msgid)
                       ON CONFLICT(klucz) DO UPDATE SET etykieta = excluded.etykieta,
                       zrodlo = excluded.zrodlo, kat_a = excluded.kat_a, kat_b = excluded.kat_b,
                       akcja = excluded.akcja, oszustwo = excluded.oszustwo,
                       automat = excluded.automat, reklama = excluded.reklama,
-                      proby = maile.proby + excluded.proby, oceniono = excluded.oceniono""", row)
+                      proby = maile.proby + excluded.proby, oceniono = excluded.oceniono,
+                      msgid = COALESCE(excluded.msgid, maile.msgid)""", row)
         db.commit()
     out["jev_dzis"] = uzyte
     return out
@@ -492,7 +621,12 @@ def terminy(now):
     return [str(x)[:200] for x in linie[:20]], len(po) if isinstance(po, list) else 0
 
 
-IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "niepewne": "❔", "alert": "🔔"}
+IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
+         "urzedy": "🏛️", "podroze": "✈️", "niepewne": "❔", "alert": "🔔", "porzucone": "🚫",
+         "informacja": "ℹ️", "paragon": "🧾", "szum": "🗑️", "bez-oceny": "⏳", "wlasna": "📤"}
+# Listed one by one, in this order; the groups from the rule tree (HOM-168) follow the three
+# labels that need attention.
+LISTOWANE = ("do-zrobienia", "wazne", "podejrzane") + GRUPY
 ODMIANA = {"wazne": ("ważna", "ważne", "ważnych"),
            "podejrzane": ("podejrzana", "podejrzane", "podejrzanych")}
 
@@ -505,14 +639,30 @@ def _ile(e, n):
     return f"{n} {ODMIANA[e][0 if n == 1 else 1 if kilka else 2]}"
 
 
-def raport(db, now=None, od_ts=None):
+def porzucone(rows):
+    """Mails Jev failed to label MAX_PROB times: they are not retried any more (HOM-152)."""
+    return [r for r in rows if r["etykieta"] == "bez-oceny" and (r["proby"] or 0) >= MAX_PROB]
+
+
+def niepewne_srednio(db, od_ts):
+    """Mails labelled niepewne per day in the 7 days before od_ts: the usual level that today's
+    count is compared with (early sign of a Jev drift, HOM-152)."""
+    n = db.execute("SELECT COUNT(*) FROM maile WHERE etykieta = 'niepewne' AND oceniono > ? "
+                   "AND oceniono <= ?", (od_ts - 7 * 86400, od_ts)).fetchone()[0]
+    return n / 7
+
+
+def raport(db, now=None, od_ts=None, probka=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
     Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
 
-    Only what needs attention is listed: do-zrobienia, wazne, podejrzane, with repeats of the
-    same sender and subject folded into one line. niepewne and alert are a header and one line
-    of senders; the rest are counts. Plain text (iOS shows no markdown): sections start with an
-    icon and are separated by an empty line."""
+    Only what needs attention is listed: do-zrobienia, wazne, podejrzane and the rule-tree groups
+    (ludzie, rachunki, urzedy, podroze), with repeats of the same sender and subject folded into
+    one line, then mail Jev gave up on after MAX_PROB attempts. niepewne and alert are a header
+    and one line of senders (niepewne with the daily average of the week before); the rest are
+    counts. `probka` ({"plik", "n"}) adds a line about the weekly sample. Plain text (iOS shows
+    no markdown): sections start with an icon and are separated by an empty line. The full
+    report (every label) is the page from raport_pelny()."""
     now = time.time() if now is None else now
     od_ts = now - OKNO_RAPORTU if od_ts is None else od_ts
     rows = db.execute("SELECT * FROM maile WHERE oceniono > ? AND oceniono <= ? ORDER BY ts DESC",
@@ -522,13 +672,16 @@ def raport(db, now=None, od_ts=None):
     lines, po_terminie = terminy(now)   # first: the cut below drops lines from the end
     naglowki = {x for x in lines if x.startswith(("⏰", "📅"))}
 
-    def sekcja(e):
+    grupy["porzucone"] = porzucone(rows)
+    liczby["porzucone"] = len(grupy["porzucone"])
+
+    def sekcja(e, dopisek=""):
         if lines:
             lines.append("")
-        lines.append(f"{IKONY[e]} {NAZWY[e]} ({liczby[e]})")
+        lines.append(f"{IKONY[e]} {NAZWY[e]} ({liczby[e]}{dopisek})")
         naglowki.add(lines[-1])
 
-    for e in ("do-zrobienia", "wazne", "podejrzane"):
+    for e in LISTOWANE + ("porzucone",):
         if not grupy[e]:
             continue
         sekcja(e)
@@ -544,11 +697,17 @@ def raport(db, now=None, od_ts=None):
         opis = ", ".join(_xn(k, n) for k, n in kto[:MAX_NADAWCOW])
         if len(kto) > MAX_NADAWCOW:
             opis += f" i {sum(n for _, n in kto[MAX_NADAWCOW:])} innych"
-        sekcja(e)
+        dopisek = ""
+        if e == "niepewne":
+            sr = f"{niepewne_srednio(db, od_ts):.1f}".replace(".", ",").removesuffix(",0")
+            dopisek = f"; zwykle {sr}/dzień"
+        sekcja(e, dopisek)
         lines.append(opis)
-    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "szum", "bez-oceny")
-                        if liczby[e])
+    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "paragon", "szum",
+                                                                 "bez-oceny") if liczby[e])
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
+    if probka:
+        stopka.append(f"📝 Próbka do oceny: {probka['plik']} ({probka['n']})")
     if not rows:
         lines += ([""] if lines else []) + ["Brak nowej poczty."]
     head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
@@ -577,7 +736,9 @@ def wyslij(rap, post=None):
         return "brak-webhooka"
     if not re.match(r"https?://[^\s/]+/api/webhook/\S+$", url):
         return "zły adres webhooka"
-    body = json.dumps({"title": rap["title"], "message": rap["message"]}).encode()
+    # url: opened on tap; url_tailscale: a notification button for use away from home (HOM-152)
+    body = json.dumps({"title": rap["title"], "message": rap["message"], "url": RAPORT_URL,
+                       "url_tailscale": RAPORT_URL_TS}).encode()
     req = urllib.request.Request(url, data=body, method="POST",
                                  headers={"Content-Type": "application/json"})
     try:
@@ -587,16 +748,93 @@ def wyslij(rap, post=None):
     return None
 
 
+# Full page, every label (HOM-152). Order: what needs attention first, own sent mail last.
+KOLEJNOSC_PELNA = LISTOWANE + ("porzucone", "niepewne", "alert", "informacja", "paragon", "szum",
+                               "bez-oceny", "wlasna")
+
+
+def _pozycja(r):
+    """One mail on the full page. `mbox` and `msgid` let the plugin find the message in the
+    webmail; `id` is what the page link carries (the plugin looks it up in this file only)."""
+    konto = r["konto"]
+    return {"id": hashlib.sha256(r["klucz"].encode()).hexdigest()[:20],
+            "data": datetime.datetime.fromtimestamp(r["ts"]).strftime("%Y-%m-%d %H:%M"),
+            "skrzynka": SKRZYNKI.get(konto, konto),
+            "mbox": f"{SKRZYNKI[konto]}/{r['folder']}" if konto in SKRZYNKI else None,
+            "msgid": r["msgid"], "od": r["od"] or "?", "temat": r["temat"] or "(bez tematu)"}
+
+
+def oceny_historia():
+    return [x for x in (wczytaj_json(os.path.join(STAN, "oceny.json")) or [])
+            if isinstance(x, dict)]
+
+
+def raport_pelny(db, rap, now, od_ts, probka=None):
+    """Data of the full report page: every label of mail labelled in (od_ts, now], the daily
+    count of niepewne over 14 days and the sample grades. `rap` is the short report (title)."""
+    rows = db.execute("SELECT * FROM maile WHERE oceniono > ? AND oceniono <= ? ORDER BY ts DESC",
+                      (od_ts, now)).fetchall()
+    stare = porzucone(rows)
+    klucze = {r["klucz"] for r in stare}
+    grupy = {"porzucone": stare}
+    for r in rows:
+        if r["klucz"] not in klucze:
+            grupy.setdefault(r["etykieta"], []).append(r)
+    kolejnosc = list(KOLEJNOSC_PELNA) + sorted(set(grupy) - set(KOLEJNOSC_PELNA))
+    sekcje = [{"etykieta": e, "nazwa": NAZWY.get(e, e)[:1].upper() + NAZWY.get(e, e)[1:],
+               "ikona": IKONY.get(e, "•"), "liczba": len(grupy[e]),
+               "pozycje": [_pozycja(r) for r in grupy[e][:MAX_PELNY]]}
+              for e in kolejnosc if grupy.get(e)]
+    od14 = now - 14 * 86400
+    dni = db.execute("""SELECT date(oceniono, 'unixepoch', 'localtime') d, COUNT(*) n FROM maile
+                        WHERE etykieta = 'niepewne' AND oceniono > ? GROUP BY d ORDER BY d""",
+                     (od14,)).fetchall()
+    terminy_linie, _ = terminy(now)
+    czas = lambda t: datetime.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")  # noqa: E731
+    return {"ts": now, "od_ts": od_ts, "okres": f"{czas(od_ts)} – {czas(now)}",
+            "tytul": rap["title"], "terminy": terminy_linie,
+            "sekcje": sekcje, "niepewne_dni": [[r["d"], r["n"]] for r in dni],
+            "niepewne_srednio": round(niepewne_srednio(db, od_ts), 1),
+            "oceny": oceny_historia()[-8:], "probka": probka}
+
+
+def probka_tygodniowa(db, now):
+    """Weekly sample on PROBKA_DZIEN (HOM-152): written once per ISO week. Returns
+    {"plik", "n"} on the day the sample was written (the report mentions it), else None."""
+    t = datetime.datetime.fromtimestamp(now)
+    try:
+        ostatnia = json.loads(meta(db, "probka_tygodniowa", "{}"))
+    except ValueError:
+        ostatnia = {}
+    if t.weekday() == PROBKA_DZIEN and ostatnia.get("tydzien") != t.strftime("%G-W%V"):
+        path, n = probka(db, PROBKA_N, now, nazwa=f"probka-{t:%Y-%m-%d}.csv")
+        ostatnia = {"tydzien": t.strftime("%G-W%V"), "dzien": dzien(now),
+                    "plik": os.path.basename(path), "n": n}
+        ustaw_meta(db, "probka_tygodniowa", json.dumps(ostatnia))
+    if ostatnia.get("dzien") != dzien(now):
+        return None
+    return {"plik": ostatnia["plik"], "n": ostatnia["n"]}
+
+
 def czas_na_raport(db, now):
     """True once a day, after GODZINA_RAPORTU local time."""
     t = datetime.datetime.fromtimestamp(now)
     return t.strftime("%H:%M") >= GODZINA_RAPORTU and meta(db, "raport_dzien") != dzien(now)
 
 
+def zapisz_pelny(pelny):
+    """Write the full page data where the webmail container reads it (stan/raport, :ro)."""
+    os.makedirs(RAPORT_DIR, exist_ok=True)
+    zapisz_json(os.path.join(RAPORT_DIR, "pelny.json"), pelny)
+
+
 def raport_dzienny(db, now, post=None):
-    rap = raport(db, now, float(meta(db, "raport_ts", now - OKNO_RAPORTU)))
+    od_ts = float(meta(db, "raport_ts", now - OKNO_RAPORTU))
+    probka = probka_tygodniowa(db, now)
+    rap = raport(db, now, od_ts, probka)
     with open(os.path.join(STAN, "raport.txt"), "w", encoding="utf-8") as f:
         f.write(rap["title"] + "\n\n" + rap["message"] + "\n")
+    zapisz_pelny(raport_pelny(db, rap, now, od_ts, probka))
     blad = wyslij(rap, post)
     if blad in (None, "brak-webhooka"):  # without a webhook the report is only a file
         ustaw_meta(db, "raport_dzien", dzien(now))
@@ -642,22 +880,24 @@ def _komorka(v):
 
 
 def ponow(db, godziny, now=None):
-    """Queue mail labelled by Jev in the last `godziny` hours for a new label on the next
-    pass: after a change of questions or thresholds. Returns the number of mails."""
+    """Queue mail labelled by Jev or the rule tree in the last `godziny` hours for a new label
+    on the next pass: after a change of questions, thresholds or the tree. Returns the number
+    of mails."""
     now = time.time() if now is None else now
     n = db.execute("""UPDATE maile SET etykieta = 'bez-oceny', proby = 0
-                      WHERE oceniono >= ? AND zrodlo IN ('jev', 'lista+jev')""",
+                      WHERE oceniono >= ? AND zrodlo IN ('jev', 'lista+jev', 'drzewo',
+                                                         'drzewo+jev')""",
                    (now - godziny * 3600,)).rowcount
     db.commit()
     return n
 
 
-def probka(db, n, now=None):
+def probka(db, n, now=None, nazwa="probka.csv"):
     now = time.time() if now is None else now
     rows = db.execute("SELECT * FROM maile WHERE etykieta != 'bez-oceny' AND ts >= ?",
                       (now - 14 * 86400,)).fetchall()
     rows = random.sample(rows, min(n, len(rows)))
-    path = os.path.join(STAN, "probka.csv")
+    path = os.path.join(STAN, nazwa)
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["klucz", "data", "konto", "od", "temat", "etykieta", "akcja", "oszustwo",
@@ -670,9 +910,11 @@ def probka(db, n, now=None):
     return path, len(rows)
 
 
-def ocena(path):
+def ocena(path, db=None):
     """Accuracy from the graded sheet: 'poprawna' holds the right label, or is empty/'ok'
-    when the Jev label was right. Rows with '?' are skipped."""
+    when the Jev label was right. Rows with '?' are skipped. With `db`, the owner's answers are
+    compared with the current label of the same mail (after a change and `ponow`: the same
+    sample before and after, HOM-152); an empty answer then means the label in the sheet."""
     razem = dobrze = 0
     pomylki = {}
     with open(path, newline="", encoding="utf-8-sig") as f:
@@ -680,12 +922,35 @@ def ocena(path):
             p = (r.get("poprawna") or "").strip().lower()
             if p == "?":
                 continue
+            bylo = r["etykieta"]
+            if db is not None:
+                if p in ("", "ok"):
+                    p = bylo
+                row = db.execute("SELECT etykieta FROM maile WHERE klucz = ?",
+                                 (r["klucz"].lstrip("'"),)).fetchone()
+                if row is None or row["etykieta"] == "bez-oceny":
+                    continue  # gone from the base or not labelled again yet
+                r["etykieta"] = row["etykieta"]
             razem += 1
             if p in ("", "ok", r["etykieta"]):
                 dobrze += 1
             else:
                 pomylki[(r["etykieta"], p)] = pomylki.get((r["etykieta"], p), 0) + 1
     return razem, dobrze, pomylki
+
+
+def zapisz_ocene(path, razem, dobrze, pomylki, teraz=False, now=None):
+    """Keep the grade in $POCZTA_STAN/oceny.json (one entry per sheet and mode, newest last) so
+    the accuracy can be followed over weeks; the full report page shows the last ones."""
+    now = time.time() if now is None else now
+    wpis = {"ts": now, "data": datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d"),
+            "plik": os.path.basename(path), "tryb": "teraz" if teraz else "probka",
+            "ocenione": razem, "trafne": dobrze,
+            "pomylki": [[a, b, n] for (a, b), n in sorted(pomylki.items(), key=lambda x: -x[1])]}
+    historia = [x for x in oceny_historia()
+                if (x.get("plik"), x.get("tryb")) != (wpis["plik"], wpis["tryb"])]
+    zapisz_json(os.path.join(STAN, "oceny.json"), (historia + [wpis])[-52:])
+    return wpis
 
 
 def petla():
@@ -713,13 +978,23 @@ def main(argv):
     if cmd == "status":
         print(json.dumps(wczytaj_json(os.path.join(STAN, "odsiew.json")), ensure_ascii=False, indent=1))
         return 0
+    db = baza()
     if cmd == "ocena":
-        razem, dobrze, pomylki = ocena(argv[1] if len(argv) > 1 else os.path.join(STAN, "probka.csv"))
+        args = [a for a in argv[1:] if a != "--teraz"]
+        teraz = "--teraz" in argv
+        path = args[0] if args else os.path.join(STAN, "probka.csv")
+        if not os.path.isabs(path) and not os.path.exists(path):
+            path = os.path.join(STAN, path)   # a bare sheet name from the report line
+        razem, dobrze, pomylki = ocena(path, db if teraz else None)
         print(f"ocenione: {razem}, trafne: {dobrze}" + (f" ({100 * dobrze // razem}%)" if razem else ""))
         for (bylo, powinno), n in sorted(pomylki.items(), key=lambda x: -x[1]):
             print(f"  {bylo} -> {powinno}: {n}")
+        if razem:
+            zapisz_ocene(path, razem, dobrze, pomylki, teraz)
+        for x in oceny_historia()[-8:]:
+            proc = f"{100 * x['trafne'] // x['ocenione']}%" if x.get("ocenione") else "-"
+            print(f"  historia: {x.get('data')} {x.get('plik')} ({x.get('tryb')}): {proc}")
         return 0
-    db = baza()
     if cmd == "raz":
         wynik = przebieg(db)
         zapisz_stan(db, wynik, None, time.time())

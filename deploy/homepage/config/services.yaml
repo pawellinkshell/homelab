@@ -134,6 +134,11 @@
               label: Po terminie
             - field: najblizsze
               label: Najbliższe
+    - Paperless dla Claude (MCP):
+        icon: mdi-robot-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/dokumenty.md#claude-i-dokumenty
+        description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · CT 101 :8130"
+        siteMonitor: http://192.168.51.12:8130/health
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
