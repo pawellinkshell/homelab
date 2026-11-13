@@ -123,7 +123,7 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 | Merge | Zawsze właściciel. Bez automatycznego merge'a |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 
-Sprawdzenia PR (mapa adresów, Homepage) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić.
+Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dokumentacji lub `requirements.txt`) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić.
 
 ### Procedura wdrożenia (agent)
 
