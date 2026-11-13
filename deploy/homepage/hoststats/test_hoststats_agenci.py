@@ -73,8 +73,9 @@ class AgentsTile(unittest.TestCase):
     def test_missing_services(self):
         self.report({"days": DAYS, "lane1": None, "lane2": None})
         out = self.h.agents_render(NOW)
-        self.assertEqual(out["pas1"], "pve-op nie zainstalowany")
-        self.assertEqual(out["pas2"], "claude-gate nie zainstalowany")
+        for k in ("pas1", "pas2"):
+            self.assertEqual(out[k], "brak zapisanych decyzji (log pusty albo usługa nie działa)")
+        self.assertNotIn("nie zainstalowany", json.dumps(out, ensure_ascii=False))
 
 
 if __name__ == "__main__":

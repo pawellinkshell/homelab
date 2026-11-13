@@ -24,7 +24,7 @@ Rules:
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
-- cache and limit guard hook tests (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
+- hook tests: cache guard, limit guard, PR watch (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
 - OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
@@ -43,7 +43,7 @@ PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pv
 CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
 HOOK_TESTS = [os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", t)
-              for t in ("test_cache_guard.py", "test_limit_guard.py")]
+              for t in ("test_cache_guard.py", "test_limit_guard.py", "test_pr_watch.py")]
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 GATES_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_gates.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")

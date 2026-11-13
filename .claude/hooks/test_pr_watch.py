@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Tests for pr-watch.py (HOM-197). Run: python3 .claude/hooks/test_pr_watch.py"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pr-watch.py")
+spec = importlib.util.spec_from_file_location("pr_watch", HOOK)
+pw = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pw)
+
+
+def git(*args, cwd):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def state(seq, mergeable, branch="b1", number=7, last="#9 (Docs)"):
+    return {"seq": seq, "last_merge": last, "main": "m%d" % seq,
+            "prs": {branch: {"number": number, "title": "X (HOM-1)", "mergeable": mergeable, "author": "me"}}}
+
+
+class NoteTest(unittest.TestCase):
+    def test_first_look_silent_unless_conflict(self):
+        self.assertEqual(pw.pending_note(state(0, "MERGEABLE"), {}, "b1"), (None, "0:7:MERGEABLE"))
+        note, mark = pw.pending_note(state(0, "CONFLICTING"), {}, "b1")
+        self.assertIn("CONFLICTS", note)
+        self.assertEqual(mark, "0:7:CONFLICTING")
+
+    def test_each_merge_told_once(self):
+        seen = {"b1": "0:7:MERGEABLE"}
+        note, mark = pw.pending_note(state(1, "MERGEABLE"), seen, "b1")
+        self.assertIn("PR #9 (Docs) was merged", note)
+        self.assertIn("still merges cleanly", note)
+        self.assertEqual(pw.pending_note(state(1, "MERGEABLE"), {"b1": mark}, "b1"), (None, None))
+
+    def test_conflict_after_unknown(self):
+        seen = {"b1": "0:7:MERGEABLE"}
+        self.assertEqual(pw.pending_note(state(1, "UNKNOWN"), seen, "b1"), (None, None))
+        note, _ = pw.pending_note(state(1, "CONFLICTING"), seen, "b1")
+        self.assertIn("git merge origin/main", note)
+
+    def test_resolved_conflict_is_silent(self):
+        seen = {"b1": "1:7:CONFLICTING"}
+        self.assertEqual(pw.pending_note(state(1, "MERGEABLE"), seen, "b1"), (None, "1:7:MERGEABLE"))
+
+    def test_other_branch_or_no_pr(self):
+        self.assertEqual(pw.pending_note(state(1, "CONFLICTING"), {}, "other"), (None, None))
+        self.assertEqual(pw.pending_note({}, {}, "b1"), (None, None))
+
+
+class OrphanTest(unittest.TestCase):
+    def test_orphans(self):
+        now = 10_000
+        st = state(1, "CONFLICTING")
+        st["prs"]["b2"] = {"number": 8, "title": "Y", "mergeable": "CONFLICTING", "author": "app/renovate"}
+        st["prs"]["b3"] = {"number": 9, "title": "Z", "mergeable": "MERGEABLE", "author": "me"}
+        self.assertEqual([b for b, _ in pw.orphans(st, {}, now)], ["b1"])
+        self.assertEqual(pw.orphans(st, {"b1": {"ts": now - 60}}, now), [])  # live session
+        st["handoffs"] = {"7": {"main": "m1", "ts": now - 60, "ok": True}}
+        self.assertEqual(pw.orphans(st, {}, now), [])  # done for this main
+        st["handoffs"] = {"7": {"main": "m1", "ts": now - 60, "ok": False}}
+        self.assertEqual(pw.orphans(st, {}, now), [])  # refused: wait RETRY_MIN
+        st["handoffs"]["7"]["ts"] = now - pw.RETRY_MIN * 60 - 1
+        self.assertEqual(len(pw.orphans(st, {}, now)), 1)
+        st["handoffs"] = {"7": {"main": "m0", "ts": now, "ok": True}}
+        self.assertEqual(len(pw.orphans(st, {}, now)), 1)  # main moved again
+
+
+class ProcessTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.dir = os.path.join(self.tmp, "watch")
+        self.origin = os.path.join(self.tmp, "origin.git")
+        self.repo = os.path.join(self.tmp, "repo")
+        git("init", "-q", "--bare", "-b", "main", self.origin, cwd=self.tmp)
+        git("clone", "-q", self.origin, self.repo, cwd=self.tmp)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "a", cwd=self.repo)
+        git("push", "-q", "origin", "HEAD:main", cwd=self.repo)
+        git("checkout", "-q", "-b", "b1", cwd=self.repo)
+        self.gh_out = os.path.join(self.tmp, "gh.json")
+        self.calls = os.path.join(self.tmp, "handoff.calls")
+        gh = os.path.join(self.tmp, "gh")
+        with open(gh, "w") as f:
+            f.write("#!/bin/sh\ncase \"$*\" in *merged*) echo '[{\"number\":9,\"title\":\"Docs\"}]';;"
+                    " *) cat %s;; esac\n" % self.gh_out)
+        handoff = os.path.join(self.tmp, "handoff")
+        with open(handoff, "w") as f:
+            f.write("#!/bin/sh\necho \"$@\" >> %s\nexit ${HANDOFF_RC:-0}\n" % self.calls)
+        os.chmod(gh, 0o755)
+        os.chmod(handoff, 0o755)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CEZ_")}
+        self.env.update(HOME=self.tmp, PR_WATCH_DIR=self.dir, PR_WATCH_REPO=self.repo, PR_WATCH_GH=gh,
+                        PR_WATCH_HANDOFF=handoff, PR_WATCH_NO_SCAN="1")
+
+    def prs(self, mergeable, branch="b1"):
+        with open(self.gh_out, "w") as f:
+            json.dump([{"number": 7, "title": "Feature (HOM-197)", "headRefName": branch,
+                        "mergeable": mergeable, "author": {"login": "me"}}], f)
+
+    def scan(self, **env):
+        r = subprocess.run([sys.executable, HOOK, "scan"], env=dict(self.env, **env), capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(self.dir, "state.json")) as f:
+            return json.load(f)
+
+    def hook(self, sid="s1", cwd=None, env=None):
+        payload = {"session_id": sid, "cwd": cwd or self.repo, "hook_event_name": "PostToolUse"}
+        r = subprocess.run([sys.executable, HOOK], input=json.dumps(payload), capture_output=True, text=True,
+                           env=env or self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else None
+
+    def merge_to_main(self):
+        other = os.path.join(self.tmp, "other%d" % time.time_ns())
+        git("clone", "-q", self.origin, other, cwd=self.tmp)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "b", cwd=other)
+        git("push", "-q", "origin", "HEAD:main", cwd=other)
+
+    def test_merge_then_conflict_reaches_the_session(self):
+        self.prs("MERGEABLE")
+        self.assertEqual(self.scan().get("seq", 0), 0)
+        self.assertIsNone(self.hook())  # first look, clean: silent
+        self.merge_to_main()
+        self.prs("CONFLICTING")
+        st = self.scan()
+        self.assertEqual((st["seq"], st["last_merge"]), (1, "#9 (Docs)"))
+        note = self.hook()
+        self.assertIn("PR #9 (Docs) was merged into main", note)
+        self.assertIn("#7 now CONFLICTS", note)
+        self.assertIsNone(self.hook())  # told once
+        self.assertFalse(os.path.exists(self.calls))  # a live session watches b1: no handoff
+
+    def test_orphan_conflict_is_handed_off_once(self):
+        self.prs("MERGEABLE")
+        self.scan()
+        self.merge_to_main()
+        self.prs("CONFLICTING")
+        self.scan(HANDOFF_RC="6")  # refused (busy): retried later
+        st = self.scan(HANDOFF_RC="6")
+        self.assertFalse(st["handoffs"]["7"]["ok"])
+        with open(self.calls) as f:
+            self.assertEqual(len(f.readlines()), 1)
+        hb = os.path.join(self.dir, "state.json")
+        st["handoffs"]["7"]["ts"] -= pw.RETRY_MIN * 60 + 1
+        with open(hb, "w") as f:
+            json.dump(st, f)
+        st = self.scan()
+        self.assertTrue(st["handoffs"]["7"]["ok"])
+        self.scan()
+        with open(self.calls) as f:
+            lines = f.readlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("--model sonnet --issue HOM-197 Resolve the merge conflict in PR #7", lines[-1])
+
+    def test_main_checkout_fast_forwarded(self):
+        git("checkout", "-q", "main", cwd=self.repo)
+        self.prs("MERGEABLE")
+        self.scan()
+        self.merge_to_main()
+        self.assertEqual(self.scan()["synced"], "ok")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True)
+        remote = subprocess.run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=self.repo,
+                                capture_output=True, text=True)
+        self.assertEqual(head.stdout.split()[0], remote.stdout.split()[0])
+        with open(os.path.join(self.repo, "f"), "w") as f:
+            f.write("x")
+        git("add", "f", cwd=self.repo)
+        self.merge_to_main()
+        self.assertEqual(self.scan()["synced"], "dirty")
+
+    def test_main_branch_cezar_and_bad_input(self):
+        git("checkout", "-q", "main", cwd=self.repo)
+        self.prs("CONFLICTING", branch="main")
+        self.scan()
+        self.assertIsNone(self.hook())
+        self.assertIsNone(self.hook(env=dict(self.env, CEZ_REMOTE="1")))
+        r = subprocess.run([sys.executable, HOOK], input="nope", capture_output=True, text=True, env=self.env)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
