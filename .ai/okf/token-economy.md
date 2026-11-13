@@ -3,7 +3,7 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-13 (HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
+updated: 2026-11-13 (HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -16,6 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Session start: chat ≈ 50–77k tokens (harness, tools, claude.ai connectors, skill list, CLAUDE.md, MEMORY.md); handoff ≈ 34k. Only CLAUDE.md, MEMORY.md, skills and connectors are ours to cut.
 - Cache guard (`.claude/hooks/cache-guard.py`, HOM-179): blocks the first prompt after > 55 min idle in a > 100k session.
 - Limit guard (`.claude/hooks/limit-guard.py`, HOM-183), PostToolUse + UserPromptSubmit, at most every 2 min per session, contexts > 100k only. Forecast: least-squares rate of `usage.json` readings (same 5 h window, last hour, ≥ 3 readings over ≥ 10 min; history in `~/.cache/claude-limit-guard/usage-history.jsonl`). Need: the session's own pace (elapsed × (100 − p)/p, from 15% and 10 min) else 60 min × (100 − p)/100. Rule in `decide()`, thresholds at the top of the file: continue if usage is flat, if the limit hits ≤ 50 min before its reset (the cache outlives the wait) or if time to 100% ≥ 1.25 × need; < 0.75 × need → `compact` below 60% progress, `handoff` from 60%; between → Jev (8 s, no retry; failure → `compact`). Background sessions turn `compact` into `handoff`; the owner's session also gets a warning. Emitted once per change; every change logged to `~/.local/state/claude-limit-guard/decisions.jsonl` (ts, %, rate, to_full, to_reset, progress, need, decision, source).
+- Work cursor (`.claude/hooks/kursor.py`, HOM-219), PostToolUse + UserPromptSubmit: keyed by the Claude Code process (pid + start; survives `/clear`), state `~/.local/state/claude-kursor/`. A bare „kontynuuj”/„dalej”/„continue” (≤ 80 chars, optional HOM-xx) gets this window's issue, branch, dir and last agent sentence, plus other live windows; no cursor → list them and ask, never guess. Issue from a tool call wins; the branch issue only on a branch change.
 - PR watch hook (`.claude/hooks/pr-watch.py`, HOM-197, details in agent-workflow): the hook itself has no network and costs a few ms; the scan runs detached at most every 90 s. Its context note is one short line unless the PR conflicts.
 - Progress file: `~/.cache/claude-limit-guard/progress/<session id>.json` = `{"stage", "criteria": [done, total], "issue", "started", "ts"}`, written only by `python3 .claude/hooks/limit-guard.py progress <stage> [--criteria d/t] [--issue HOM-xx]` (needs `CLAUDE_CODE_SESSION_ID`; a new `--issue` restarts the pace). Stages → %: plan 5, implement 15 (+ criteria share up to 45), tests 45, pr 55, ci 65, review 75, merge 85, deploy 92, done 100.
 
