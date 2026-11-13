@@ -38,8 +38,10 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 101 | CT | `docker` | Docker, Immich, Vaultwarden, Tailscale sidecar i inne aplikacje |
 | 102 | CT | `adguard` | AdGuard |
 | 103 | CT | `claude` | Agent Claude Code (Remote Control), `192.168.51.15` |
+| 104 | CT | `cezar` | Cezar (zadania agentów), `192.168.51.16` |
+| 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
 
-Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103).
+Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105).
 
 CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:93:04`; w PVE `net0` ma `ip=dhcp`). Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`. Dysk systemowy CT 101 (`local-lvm:vm-101-disk-0`) ma 60 GB; powiększony z 40 GB 2026-11-11, gdy po wdrożeniu Firefly III zajętość doszła do 93% ([HOM-128](https://linear.app/pawel-linkshell-homelab/issue/HOM-128)).
 
@@ -142,6 +144,20 @@ Uprawnienia:
 
 Odebranie dostępu: unieważnij PAT na GitHubie; `pveum user token remove cezar-agent@pve diag` na `pve`; `systemctl stop caddy` i `tailscale serve --https=443 off` w CT 104 (lub usuń węzeł `cezar` w panelu Tailscale); `systemctl disable --now cezar` w CT 104 albo `pct stop 104`.
 
+### Runner GitHub Actions (CT 105) { #runner-github-actions-ct-105 }
+
+Sprawdzenia PR (`.github/workflows/pr-checks.yml`) działają na własnym runnerze zamiast na serwerach GitHuba, bo repo jest prywatne, a darmowy limit 2000 minut miesięcznie skończył się 2026-11-13 ([HOM-211](https://linear.app/pawel-linkshell-homelab/issue/HOM-211), ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212))). Minuty własnego runnera nie są liczone do limitu.
+
+| Element | Ustawienie |
+|---|---|
+| Kontener | CT 105 `gh-runner`, Debian 13, unprivileged, `nesting=1`, `onboot=1`, 2 rdzenie, 2 GB RAM, dysk 12 GB, `192.168.51.17` |
+| Runner | `/home/runner/actions-runner`, usługa systemd `actions.runner.pawellinkshell-homelab.gh-runner.service`, konto `runner` bez sudo; etykiety `self-hosted`, `homelab`. Instalacja: [`deploy/gh-runner`](https://github.com/pawellinkshell/homelab/tree/main/deploy/gh-runner) |
+| Sieć | Runner sam łączy się z GitHubem (HTTPS, wychodząco); nic nie jest wystawione, Tailscale niepotrzebny. nftables w CT: wyjście do internetu i DNS (AdGuard, router), sieć domowa, Tailscale i IPv6 zablokowane, ruch przychodzący odrzucany; SSH wyłączone (dostęp: `pct enter 105`) |
+| Backup | Nocny `vzdump` (`all=1`). W CT nie ma danych, tylko instalacja runnera i jego rejestracja; odtworzenie od zera: [`deploy/gh-runner`](https://github.com/pawellinkshell/homelab/tree/main/deploy/gh-runner) |
+| Aktualizacje | Debian: `unattended-upgrades` (security, ok. 05:30). Runner aktualizuje się sam (GitHub wymaga aktualnej wersji) |
+
+Odebranie dostępu: GitHub → repo → Settings → Actions → Runners → usuń `gh-runner`; `pct stop 105`.
+
 ### Home Assistant (VM 100)
 
 Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear.
@@ -221,7 +237,7 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
 
-Kontenery CT 101, 102, 103 i 104 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
+Kontenery CT 101, 102, 103, 104 i 105 same instalują poprawki bezpieczeństwa Debiana (`unattended-upgrades`, codziennie ok. 05:30, po oknie backupu, bez restartu). Opis: [`deploy/unattended-upgrades`](https://github.com/pawellinkshell/homelab/tree/main/deploy/unattended-upgrades).
 
 ### Kolejność codziennych zadań
 

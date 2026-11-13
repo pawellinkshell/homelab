@@ -488,6 +488,25 @@
                   label: Auto-poprawki
                 - field: sprawdzono
                   label: Sprawdzono
+        - System CT 105 (gh-runner):
+            icon: debian-linux.png
+            description: Debian w kontenerze LXC
+            widget:
+              type: customapi
+              url: http://hoststats:8080/api/updates/ct105
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wersja
+                  label: System
+                - field: pakiety
+                  label: Pakiety
+                - field: auto
+                  label: Auto-poprawki
+                - field: sprawdzono
+                  label: Sprawdzono
     - Aplikacje i obrazy Docker:
         - Immich:
             icon: immich.png
@@ -741,6 +760,13 @@
         description: Zadania agentów w CT 104 · login i hasło · w domu i przez Tailscale
         proxmoxNode: pve
         proxmoxVMID: 104
+        proxmoxType: lxc
+    - Runner GitHub Actions:
+        icon: github.png
+        href: https://github.com/pawellinkshell/homelab/settings/actions/runners
+        description: CI pull requestów w CT 105 · tylko połączenia wychodzące, bez dostępu do sieci domowej
+        proxmoxNode: pve
+        proxmoxVMID: 105
         proxmoxType: lxc
 
 - Usługi zewnętrzne:
