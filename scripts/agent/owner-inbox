@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+"""owner-inbox: the owner's to-do list from Linear, for the session „Właściciel · do zrobienia” (HOM-220).
+
+Source: open HOM issues with label `czeka-na-właściciela`; each one's latest comment that
+starts with `**Dla właściciela**` is the ask. The parking agent writes that comment (shape below),
+adds the label and, when the inbox session is alive, sends it a SendMessage („nowa prośba HOM-xx”).
+The inbox session watches Linear with `watch` (Monitor tool), shows `list`, pushes a phone
+notification for each new ask and handles „zrobione HOM-xx” with `done`.
+
+Ask shape (Polish, one comment, owner-facing):
+
+    **Dla właściciela**
+    **Co:** one line, what to do.
+    **Po co:** one sentence.
+    **Kroki:**
+    1. concrete click / open / paste; full commands in code blocks; raw URLs to click.
+    **Jak sprawdzić:** what the owner sees when it worked.
+    **Co agent zrobi potem:** the next agent step once it is done.
+
+No references to docs/ (everything needed is in the comment). Secrets: only a `read -rs`
+command to paste, never a value in chat.
+
+Usage:
+    owner-inbox list [--json]       render the inbox, grouped by issue (also checks the shape)
+    owner-inbox show HOM-xx         one item
+    owner-inbox lint [HOM-xx ...]   shape check of the asks; exit 1 when one is missing or wrong
+    owner-inbox sweep               compare with the last sweep: NEW / CHANGED / GONE lines
+    owner-inbox watch [--interval 300]
+                                    loop sweep forever, print only changes (for Monitor)
+    owner-inbox done HOM-xx [--note TEXT]
+                                    owner finished: remove the label, comment in Linear,
+                                    print how to wake the waiting agent
+    owner-inbox woke HOM-xx         the waiting agent was woken; drop it from the wake list
+    owner-inbox ensure              start the inbox session when asks exist and none is alive
+    owner-inbox start [--replace]   start the inbox session (--replace: called from the inbox
+                                    session itself, which then stops itself)
+    owner-inbox install-cron        add `ensure` every 10 min to the user crontab (CT 103, user claude)
+    owner-inbox check FILE|-        shape check of a draft comment before posting it
+
+State: ~/.local/state/owner-inbox/state.json (last sweep, renders, wake list).
+Exit codes: 0 ok, 1 lint found problems, 2 usage, 3 Linear API/network, 4 no Linear key,
+5 claude --bg failed.
+"""
+import argparse
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+HOME = Path.home()
+CLAUDE = os.environ.get("OWNER_INBOX_CLAUDE", str(HOME / ".local/bin/claude"))
+STATE = Path(os.environ.get("OWNER_INBOX_STATE", HOME / ".local/state/owner-inbox/state.json"))
+LABEL = "czeka-na-właściciela"
+TITLE = "Właściciel · do zrobienia"
+MARK = "**Dla właściciela**"
+MODEL = "sonnet"                    # model-routing: routine list work, no code
+RESTART_AFTER = 12                  # full renders before the inbox session replaces itself
+ISSUE_RE = re.compile(r"^HOM-\d{1,5}$")
+SECTIONS = ("Co", "Po co", "Kroki", "Jak sprawdzić", "Co agent zrobi potem")
+DOCS_REF = re.compile(r"(?<![\w-])docs/|\b(?:patrz|zobacz|see)\s+(?:dokumentacj|docs)", re.I)
+
+
+def _load_linear():
+    loader = importlib.machinery.SourceFileLoader("linear_cli", str(HERE / "linear"))
+    spec = importlib.util.spec_from_loader("linear_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+linear = _load_linear()
+Fail = linear.Fail
+
+
+# ---------- Linear ----------
+
+_ASKS_Q = """query($f: IssueFilter) { issues(filter: $f, first: 100, orderBy: updatedAt) { nodes {
+  identifier title url priority state { name type } project { name }
+  comments(first: 100) { nodes { id body createdAt updatedAt user { name } } } } } }"""
+
+
+def fetch():
+    """Open issues carrying the label, each with its latest „Dla właściciela” comment."""
+    f = {"team": {"key": {"eq": linear.TEAM}},
+         "labels": {"some": {"name": {"eqIgnoreCase": LABEL}}},
+         "state": {"type": {"nin": ["completed", "canceled"]}}}
+    nodes = linear.gql(_ASKS_Q, {"f": f})["issues"]["nodes"]
+    items = []
+    for i in nodes:
+        asks = [c for c in i["comments"]["nodes"] if c["body"].lstrip().startswith(MARK)]
+        ask = max(asks, key=lambda c: c["createdAt"]) if asks else None
+        items.append({"id": i["identifier"], "title": i["title"], "url": i["url"],
+                      "state": i["state"]["name"], "priority": i.get("priority") or 0,
+                      "project": (i.get("project") or {}).get("name", ""),
+                      "ask": ask["body"].strip() if ask else None,
+                      "ask_id": ask["id"] if ask else None,
+                      "ask_at": (ask.get("updatedAt") or ask["createdAt"]) if ask else None})
+    # Urgent first (Linear priority 1..4, 0 = none last), then by number.
+    items.sort(key=lambda x: (x["priority"] or 9, int(x["id"].split("-")[1])))
+    return items
+
+
+# ---------- shape ----------
+
+def sections(body):
+    """Split an ask into {section: text}; unknown lines stay with the section above."""
+    out, cur = {}, None
+    pat = re.compile(r"^\s*\*\*(%s):\*\*\s*(.*)$" % "|".join(re.escape(s) for s in SECTIONS))
+    for line in body.splitlines()[1:]:
+        m = pat.match(line)
+        if m:
+            cur = m.group(1)
+            out[cur] = m.group(2).strip()
+            continue
+        if cur:
+            out[cur] = (out[cur] + "\n" + line).strip("\n")
+    return out
+
+
+def lint_body(body):
+    """Problems with one ask comment (empty list = fine). Messages are agent-facing (English)."""
+    if not body:
+        return ["no comment starting with **Dla właściciela**"]
+    if not body.lstrip().startswith(MARK):
+        return ["first line must be **Dla właściciela**"]
+    s = sections(body)
+    errs = [f"missing section **{n}:**" for n in SECTIONS if not s.get(n, "").strip()]
+    why = s.get("Po co", "").strip()
+    if why and (len(re.findall(r"[.!?](?:\s|$)", why)) > 1 or len(why) > 220 or "\n" in why):
+        errs.append("**Po co:** must be one short sentence")
+    if s.get("Kroki") and not re.search(r"^\s*1\.\s+\S", s["Kroki"], re.M):
+        errs.append("**Kroki:** needs numbered steps (1. …)")
+    if DOCS_REF.search(body):
+        errs.append("refers to docs/: put the commands and click targets in the comment itself")
+    return errs
+
+
+# ---------- render ----------
+
+def render_item(it):
+    head = f"### {it['id']} · {it['title']}"
+    if not it["ask"]:
+        return (f"{head}\n_Brak opisu „Dla właściciela” – agent go uzupełni._\n"
+                f"Zadanie: {it['url']}")
+    body = it["ask"].split("\n", 1)[1].strip() if "\n" in it["ask"] else ""
+    return f"{head}\n{body}\n\nZadanie: {it['url']}"
+
+
+def render(items, state=None):
+    now = dt.datetime.now().strftime("%d.%m %H:%M")
+    if not items:
+        return f"## Do zrobienia: nic ({now})\nNie ma żadnych próśb do Ciebie."
+    out = [f"## Do zrobienia: {len(items)} ({now})",
+           "Po wykonaniu napisz tutaj „zrobione HOM-xx” (albo „pomiń HOM-xx”, gdy nie teraz)."]
+    out += ["", "\n\n---\n\n".join(render_item(it) for it in items)]
+    bad = [it["id"] for it in items if lint_body(it["ask"])]
+    wake = (state or {}).get("wake", {})
+    if bad or wake:
+        out.append("\n<!-- agent -->")
+        if bad:
+            out.append("AGENT: ask shape problems (`owner-inbox lint`): " + ", ".join(bad))
+        if wake:
+            out.append("AGENT: still to wake (handoff refused earlier): " + ", ".join(sorted(wake)))
+    return "\n".join(out)
+
+
+# ---------- state ----------
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(st):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+    tmp.replace(STATE)
+
+
+def fingerprint(it):
+    return f"{it['ask_id'] or '-'}@{it['ask_at'] or '-'}"
+
+
+def diff(prev, items):
+    """Change lines between the last sweep {id: fp} and now. Sorted, stable."""
+    now = {it["id"]: it for it in items}
+    lines = []
+    for k, it in now.items():
+        if k not in prev:
+            lines.append(f"NEW {k} {it['title']}")
+        elif prev[k] != fingerprint(it):
+            lines.append(f"CHANGED {k} {it['title']}")
+    lines += [f"GONE {k}" for k in prev if k not in now]
+    return sorted(lines, key=lambda x: int(re.search(r"HOM-(\d+)", x).group(1)))
+
+
+def sweep(st=None):
+    st = load_state() if st is None else st
+    items = fetch()
+    lines = diff(st.get("seen", {}), items)
+    st["seen"] = {it["id"]: fingerprint(it) for it in items}
+    st["swept"] = dt.datetime.now().isoformat(timespec="seconds")
+    save_state(st)
+    return lines
+
+
+# ---------- sessions ----------
+
+def agents():
+    try:
+        r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, text=True, timeout=20)
+        out = json.loads(r.stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return [a for a in out if isinstance(a, dict)] if isinstance(out, list) else []
+
+
+FINISHED = ("done", "stopped", "completed", "failed", "archived")
+
+
+def live(a):
+    return (a.get("state") or a.get("status") or "") not in FINISHED
+
+
+def inbox_sessions(lst):
+    return [a for a in lst if a.get("name") == TITLE and live(a)]
+
+
+def issue_sessions(lst, issue):
+    return [a for a in lst if str(a.get("name", "")).startswith(f"{issue} ·") and live(a)]
+
+
+PROMPT = f"""You are the owner's inbox session „{TITLE}” (HOM-220). Owner-facing text is Polish; keep \
+every reply short. Your only job is the owner's to-do list; never start other work.
+
+Tools: `scripts/agent/owner-inbox` (run from /home/claude/homelab). Steps:
+1. Run `scripts/agent/owner-inbox sweep` once (sets the baseline), then `scripts/agent/owner-inbox list` \
+and show its output to the owner as is (lines after `<!-- agent -->` are for you: do not show them). \
+If the list is empty: say „Nic do zrobienia.” and stop yourself (`claude stop <own id>`); the CT 103 \
+timer starts a fresh inbox when a new ask appears.
+2. Arm the Monitor tool: command `scripts/agent/owner-inbox watch --interval 300`, \
+description „prośby właściciela”, timeout_ms 1800000. Re-arm it on every expiry, nothing else.
+3. On a NEW line (or a SendMessage „nowa prośba HOM-xx”): `scripts/agent/owner-inbox show HOM-xx`, show it, \
+then PushNotification „Nowa prośba: HOM-xx <title>” (one per ask). CHANGED: show the item again, no push. \
+GONE: say in one line that HOM-xx is closed. When an `AGENT:` line lists shape problems, send a one-line \
+SendMessage to the live session of that issue (title starts with „HOM-xx ·”) if any; otherwise leave it.
+4. Owner writes „zrobione HOM-xx”: read the item's „Jak sprawdzić” and check what you can without \
+changing anything (gh, `ssh pve-op <op>`, curl, scripts/agent/linear). Not confirmed: tell the owner what \
+you saw, keep the label. Confirmed (or nothing checkable): `scripts/agent/owner-inbox done HOM-xx \
+--note "<what you checked; the owner's answer or decision verbatim, if any>"` and follow its NEXT lines: SendMessage the live session it names, or run the \
+handoff it prints; when handoff refuses (exit 6/7) leave it, the next list shows it under AGENT. \
+After a successful wake: `scripts/agent/owner-inbox woke HOM-xx`. Reply with one line.
+5. „pomiń HOM-xx”: only acknowledge; the item stays.
+6. When the list output has a `RESTART:` line, run `scripts/agent/owner-inbox start --replace` \
+(starts a fresh inbox and stops you). Never run handoff for yourself.
+Never ask for a secret in chat; never edit the repo; never stop other sessions."""
+
+
+def start(replace=False):
+    lst = agents()
+    if lst is None:
+        raise Fail(5, "claude agents failed")
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    others = [a for a in inbox_sessions(lst) if not (me and str(a.get("sessionId", "")).startswith(me))]
+    if others and not replace:
+        print(f"owner-inbox: inbox already alive: {others[0].get('id')}")
+        return 0
+    cmd = [CLAUDE, "--bg", "--remote-control", TITLE, "--name", TITLE,
+           "--permission-mode", "auto", "--model", MODEL, PROMPT]
+    r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+    if r.returncode:
+        raise Fail(5, f"claude --bg failed (rc {r.returncode}): {(r.stdout + r.stderr)[-300:]}")
+    st = load_state()
+    st["renders"] = 0
+    st.pop("seen", None)                 # the new session sets its own baseline
+    save_state(st)
+    print(f"owner-inbox: started {TITLE}")
+    if replace and me:
+        mine = [a for a in lst if str(a.get("sessionId", "")).startswith(me)]
+        if mine:
+            subprocess.run([CLAUDE, "stop", mine[0].get("id")], capture_output=True, text=True)
+    return 0
+
+
+# ---------- commands ----------
+
+def need_issue(x):
+    if not ISSUE_RE.match(x or ""):
+        raise Fail(2, "issue must look like HOM-123")
+    return x
+
+
+def cmd_list(a):
+    items = fetch()
+    if a.json:
+        print(json.dumps(items, ensure_ascii=False, indent=1))
+        return 0
+    st = load_state()
+    st["renders"] = st.get("renders", 0) + 1
+    save_state(st)
+    print(render(items, st))
+    if st["renders"] >= RESTART_AFTER and agents_is_inbox():
+        print(f"RESTART: {st['renders']} renders in this session; run owner-inbox start --replace")
+    return 0
+
+
+def agents_is_inbox():
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    lst = agents() or []
+    return bool(me) and any(a.get("name") == TITLE and str(a.get("sessionId", "")).startswith(me)
+                            for a in lst)
+
+
+def cmd_show(a):
+    need_issue(a.id)
+    hit = [it for it in fetch() if it["id"] == a.id]
+    if not hit:
+        print(f"{a.id}: brak otwartej prośby (nie ma etykiety {LABEL} albo zadanie zamknięte)")
+        return 0
+    print(render_item(hit[0]))
+    errs = lint_body(hit[0]["ask"])
+    if errs:
+        print("\n<!-- agent -->\nAGENT: " + "; ".join(errs))
+    return 0
+
+
+def cmd_lint(a):
+    items = fetch()
+    if a.ids:
+        items = [it for it in items if it["id"] in a.ids]
+    bad = 0
+    for it in items:
+        errs = lint_body(it["ask"])
+        print(f"{it['id']}\t{'ok' if not errs else 'BAD: ' + '; '.join(errs)}")
+        bad += bool(errs)
+    return 1 if bad else 0
+
+
+def cmd_check(a):
+    body = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
+    errs = lint_body(body.strip())
+    print("ok" if not errs else "\n".join(errs))
+    return 1 if errs else 0
+
+
+def cmd_sweep(a):
+    for line in sweep():
+        print(line)
+    return 0
+
+
+def cmd_watch(a):
+    fails = 0
+    while True:
+        try:
+            for line in sweep():
+                print(line, flush=True)
+            fails = 0
+        except Fail as e:
+            fails += 1
+            print(f"owner-inbox: {e}", file=sys.stderr, flush=True)
+            if fails == 3:                     # report once, keep trying
+                print(f"ERROR Linear unreachable 3 times: {e}", flush=True)
+        if a.once:
+            return 0
+        time.sleep(a.interval)
+
+
+def next_steps(issue, ask):
+    """How to wake the agent that waits on this issue (lines for the inbox session)."""
+    lst = agents() or []
+    sess = issue_sessions(lst, issue)
+    if sess:
+        return [f"NEXT: SendMessage to „{s.get('name')}”: Owner finished the ask on {issue} "
+                f"(Linear comment „Właściciel: zrobione”); continue with the next step." for s in sess[:1]]
+    then = sections(ask or "").get("Co agent zrobi potem", "").replace("\n", " ").strip()
+    prompt = (f"The owner finished the ask on {issue} (see the latest Linear comments „Dla właściciela” "
+              f"and „Właściciel: zrobione”). Continue the issue from its checkpoint. Planned next step "
+              f"(Polish, from the ask): {then or 'see the issue'}")
+    return [f"NEXT: scripts/agent/handoff --model opus --issue {issue} --domain impl {json.dumps(prompt, ensure_ascii=False)}",
+            "NEXT: pick --domain from the planned step (deploy, ci, review, docs, ops, impl)."]
+
+
+def cmd_done(a):
+    need_issue(a.id)
+    hit = [it for it in fetch() if it["id"] == a.id]
+    if not hit:
+        print(f"{a.id}: nie ma otwartej prośby; nic do zrobienia")
+        return 0
+    note = f"\n\nSprawdzone w skrzynce: {a.note.strip()}" if a.note and a.note.strip() else ""
+    when = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if linear.main(["update", a.id, "--remove-label", LABEL]) != 0:
+        raise Fail(3, "removing the label failed")
+    body = f"**Właściciel: zrobione** ({when}, skrzynka „{TITLE}”).{note}"
+    if linear.main(["comment", a.id, body]) != 0:
+        raise Fail(3, "comment failed")
+    st = load_state()
+    st.setdefault("wake", {})[a.id] = when
+    st.get("seen", {}).pop(a.id, None)
+    save_state(st)
+    for line in next_steps(a.id, hit[0]["ask"]):
+        print(line)
+    return 0
+
+
+def cmd_woke(a):
+    need_issue(a.id)
+    st = load_state()
+    st.get("wake", {}).pop(a.id, None)
+    save_state(st)
+    return 0
+
+
+def cmd_ensure(a):
+    lst = agents()
+    if lst is None:
+        raise Fail(5, "claude agents failed")
+    if inbox_sessions(lst):
+        return 0
+    items = fetch()
+    if not items and not load_state().get("wake"):
+        return 0
+    return start()
+
+
+CRON_LINE = ("*/10 * * * * [ -x $HOME/homelab/scripts/agent/owner-inbox ] && "
+             "$HOME/homelab/scripts/agent/owner-inbox ensure >> $HOME/.local/state/owner-inbox/ensure.log 2>&1"
+             "  # HOM-220 owner inbox")
+
+
+def cmd_install_cron(a):
+    """Add the ensure line to the user's crontab once (CT 103, user claude; no root)."""
+    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+    lines = cur.stdout.splitlines() if cur.returncode == 0 else []
+    if any("owner-inbox ensure" in x for x in lines):
+        print("owner-inbox: cron line already installed")
+        return 0
+    (HOME / ".local/state/owner-inbox").mkdir(parents=True, exist_ok=True)
+    new = "\n".join(lines + [CRON_LINE]) + "\n"
+    r = subprocess.run(["crontab", "-"], input=new, capture_output=True, text=True)
+    if r.returncode:
+        raise Fail(2, f"crontab failed: {r.stderr.strip()}")
+    print("owner-inbox: cron line installed")
+    return 0
+
+
+def cmd_start(a):
+    return start(replace=a.replace)
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="owner-inbox", description="Owner's to-do list (HOM-220)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("list"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=cmd_list)
+    s = sub.add_parser("show"); s.add_argument("id"); s.set_defaults(fn=cmd_show)
+    s = sub.add_parser("lint"); s.add_argument("ids", nargs="*"); s.set_defaults(fn=cmd_lint)
+    s = sub.add_parser("check"); s.add_argument("file"); s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("sweep"); s.set_defaults(fn=cmd_sweep)
+    s = sub.add_parser("watch")
+    s.add_argument("--interval", type=int, default=300)
+    s.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
+    s.set_defaults(fn=cmd_watch)
+    s = sub.add_parser("done"); s.add_argument("id"); s.add_argument("--note"); s.set_defaults(fn=cmd_done)
+    s = sub.add_parser("woke"); s.add_argument("id"); s.set_defaults(fn=cmd_woke)
+    s = sub.add_parser("ensure"); s.set_defaults(fn=cmd_ensure)
+    s = sub.add_parser("install-cron"); s.set_defaults(fn=cmd_install_cron)
+    s = sub.add_parser("start"); s.add_argument("--replace", action="store_true"); s.set_defaults(fn=cmd_start)
+    return p
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
+    try:
+        return a.fn(a)
+    except Fail as e:
+        print(f"owner-inbox: {e}", file=sys.stderr)
+        return e.code
+    except OSError as e:
+        print(f"owner-inbox: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

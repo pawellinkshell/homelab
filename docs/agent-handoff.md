@@ -64,6 +64,45 @@ Agent nie przekazuje pracy, gdy:
 
 Dlaczego: 11.11 w nocy pięć sesji z przekazań wystartowało w półtorej godziny, pracowało równolegle i wszystkie stanęły na limicie 5 h. Limit dzienny się wyczerpał, a w dzień zablokował zwykłe przekazanie.
 
+## Skrzynka właściciela ([HOM-220](https://linear.app/pawel-linkshell-homelab/issue/HOM-220))
+
+Wszystko, co czeka na Ciebie, jest w jednej sesji: **„Właściciel · do zrobienia”** w aplikacji Claude i na claude.ai/code. Sesja pokazuje listę pogrupowaną po zadaniach HOM i nic więcej.
+
+**Kształt prośby.** Agent, który czeka na Ciebie, pisze w zadaniu komentarz w stałym kształcie i dodaje etykietę `czeka-na-właściciela`:
+
+```text
+**Dla właściciela**
+**Co:** co masz zrobić, jedną linią.
+**Po co:** jedno zdanie.
+**Kroki:**
+1. Co otworzyć (pełny adres), co kliknąć, co wkleić (pełne polecenie w bloku kodu).
+**Jak sprawdzić:** co zobaczysz, gdy się udało.
+**Co agent zrobi potem:** następny krok agenta.
+```
+
+Prośba nie odsyła do dokumentacji: wszystko, czego potrzebujesz, jest w niej. Sekret wpisujesz tylko poleceniem `read -rs`, nigdy w czacie.
+
+**Jak działa skrzynka:**
+
+| Co | Jak |
+|---|---|
+| Nowa prośba | Agent wysyła sesji wiadomość „nowa prośba HOM-xx”. Niezależnie od tego sesja co 5 min sprawdza Linear. Dostajesz powiadomienie na telefon z numerem i tytułem zadania. |
+| Załatwione | Piszesz w skrzynce „zrobione HOM-xx” (przy decyzji od razu z odpowiedzią, np. „zrobione HOM-172: tak, tak, WRO i KTW”). Sesja sprawdza efekt według „Jak sprawdzić”, zdejmuje etykietę, dopisuje w zadaniu komentarz „Właściciel: zrobione” i budzi agenta, który czekał (wiadomość do jego sesji albo nowa sesja przez `handoff`). |
+| Nie teraz | „pomiń HOM-xx”: pozycja zostaje na liście. |
+| Pusta lista | Sesja pisze „Nic do zrobienia.” i sama się archiwizuje. |
+| Start | `cron` użytkownika `claude` w CT 103 co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nowa prośba jest więc w skrzynce najpóźniej po ok. 10 min. |
+| Długa sesja | Po 12 odświeżeniach listy skrzynka startuje swoją następczynię i sama się zatrzymuje, żeby kontekst był mały. |
+
+Polecenia (CT 103, konto `claude`, katalog `~/homelab`):
+
+| Co | Polecenie |
+|---|---|
+| Lista, jak w skrzynce | `scripts/agent/owner-inbox list` |
+| Czy prośby mają dobry kształt | `scripts/agent/owner-inbox lint` |
+| Wpis w `cron` (raz) | `scripts/agent/owner-inbox install-cron` |
+| Uruchomić skrzynkę teraz | `scripts/agent/owner-inbox start` |
+| Stan i log | `~/.local/state/owner-inbox/state.json`, `~/.local/state/owner-inbox/ensure.log` |
+
 ## Sprzątanie sesji
 
 Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak utknęła sesja HOM-86 2026-11-08: `git worktree add` poza `.claude/worktrees/` wymaga zatwierdzenia. Dlatego:
@@ -121,4 +160,4 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`).
