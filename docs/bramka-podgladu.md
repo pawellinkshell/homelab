@@ -1,6 +1,6 @@
 # Bramka podglądu dla agentów
 
-Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 101, który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Agent nie zna żadnego hasła ani klucza aplikacji. Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 101, który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Narzędzia agenta nie dostają żadnego hasła ani klucza aplikacji. Wyjątek opisuje sekcja [Ograniczenia](#ograniczenia). Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
 
 ## Adresy
 
@@ -10,7 +10,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Immich | `http://192.168.51.12:8201` | klucz API z samymi uprawnieniami `*.read` |
 | Paperless-ngx | `http://192.168.51.12:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.12:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
-| Home Assistant (API) | `http://192.168.51.12:8204` | token użytkownika `bramka` (bez administratora) |
+| Home Assistant (API) | `http://192.168.51.12:8204` | token użytkownika `bramka` (bez administratora) — **wstrzymane** do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247), do tego czasu `503` |
 
 Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
 
@@ -42,7 +42,8 @@ ssh docker "grep -c '\"status\":403' /opt/bramka/logi/dostep.log"
 
 ## Ograniczenia
 
-- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie: najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
+- **Agent z `ssh docker` może odczytać dane logowania bramki**: plik `/opt/bramka/.env` i zmienne kontenera (`docker inspect`). Dlatego bramka dostaje tylko klucze, które same nie pozwalają na zapis (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`). Token HA czeka na odcięcie agenta od tych danych, bo użytkownik HA zawsze może sterować urządzeniami. Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247).
+- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
 - **Strony WWW** (nie API): Paperless i PVE logują przeglądarkę ciasteczkiem sesji, więc przez bramkę działa API, a nie interfejs. Przeglądanie stron — [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:55–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
 - Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
@@ -83,12 +84,7 @@ Kroki właściciela (klucze, których agent nie może utworzyć):
     pct exec 101 -- sh -c 'cd /opt/bramka && docker compose up -d'
     ```
 
-3. **Home Assistant**: [http://192.168.51.11/config/users](http://192.168.51.11/config/users) → „Dodaj użytkownika”, nazwa `bramka`, **bez** „Administrator”, logowanie tylko z sieci lokalnej. Zaloguj się jako `bramka` (okno prywatne) → Profil → Bezpieczeństwo → „Tokeny długoterminowe” → „Utwórz token”, nazwa `bramka agentów`. Potem w CT 101:
-
-    ```bash
-    read -rs k; printf 'HA_TOKEN=%s\n' "$k" >> /opt/bramka/.env; unset k
-    cd /opt/bramka && docker compose up -d
-    ```
+3. **Home Assistant** — wstrzymane do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247) (patrz [Ograniczenia](#ograniczenia)); kroki dopiszemy tam.
 
 Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
 

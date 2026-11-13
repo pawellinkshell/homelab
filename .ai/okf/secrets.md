@@ -13,7 +13,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Registry: `docs/sekrety.md` „Rejestr sekretów” lists every secret file and account: where it lives, purpose, rights, whether it belongs in the vault, the vault item name.
 - `scripts/checks/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.
 - Vault: Vaultwarden in CT 101 (`/opt/vaultwarden`, https://vault.tail5ef6d5.ts.net). Organization „Homelab”, collections Infrastruktura / Usługi — konta / Tokeny i klucze API / Agenci; item name `<Usługa> — <konto lub rola>`; URI match = Host (all CT 101 apps share 192.168.51.12).
-- Agent gate (HOM-233): app credentials live only in CT 101 `/opt/bramka/.env`; agents hold just `~/.config/homelab/bramka-token` (card `agent-gate`).
+- Agent gate (HOM-233): app credentials live in CT 101 `/opt/bramka/.env`; agent tools use just `~/.config/homelab/bramka-token`, but `ssh docker` can still read the `.env` (isolation HOM-247, card `agent-gate`).
 - Agents have no vault account yet (HOM-134); `scripts/agent/sekret` is planned (HOM-228).
 
 ## Do

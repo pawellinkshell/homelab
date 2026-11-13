@@ -7,7 +7,8 @@
 #      and is not a protocol upgrade (WebSocket can carry writes)               → else 403
 #   4. the gate has the service's read-only credentials (./.env)              → else 503
 # The gate drops the agent's Authorization and cookies and adds its own read-only credential,
-# so the agent never sees a password or key. Every request lands in the access log
+# so agent tools never get a password or key. (An agent with `ssh docker` can still read ./.env
+# and the container environment; isolating them is HOM-247.) Every request lands in the access log
 # (./logi/dostep.log, JSON; the Authorization header is redacted by Caddy).
 #
 # The credentials are read-only in the apps themselves (Immich key with *.read only, Paperless
@@ -66,6 +67,8 @@
 		reverse_proxy 192.168.51.12:2283 {
 			header_up -Authorization
 			header_up -Cookie
+			# Immich also reads x-immich-user-token, -session-token and -share-key: only the gate's key.
+			header_up -X-Immich-*
 			header_up x-api-key {env.IMMICH_KLUCZ}
 			header_down -Set-Cookie
 		}
@@ -90,6 +93,7 @@
 
 # Home Assistant (HOM-233): long-lived token of a non-admin user `bramka`. HA lets any user call
 # services (POST /api/services/...), so here the method filter is the main lock: GET/HEAD only.
+# HA_TOKEN stays empty (503) until the credentials are out of the agent's reach (HOM-247).
 :8204 {
 	import wejscie
 	@zapis not method GET HEAD

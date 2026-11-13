@@ -757,7 +757,7 @@
     - Bramka podglądu:
         icon: mdi-eye-lock-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md
-        description: Agenci oglądają Immicha, Paperlessa i PVE tylko do odczytu · zapis → 403 · CT 101 /opt/bramka
+        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · CT 101 /opt/bramka
         siteMonitor: http://192.168.51.12:8200/zdrowie
     - Cezar:
         icon: mdi-robot-outline

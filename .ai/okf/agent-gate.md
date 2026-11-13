@@ -1,6 +1,6 @@
 ---
 type: Module
-description: Read-only Caddy gate through which agents read Immich, Paperless and the PVE API without credentials.
+description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
 code_refs: [deploy/bramka/**, scripts/smoke/smoke.py]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
 updated: 2026-11-13 (HOM-233)
@@ -14,7 +14,8 @@ stale_after: 2027-02-11T00:00:00Z
 - Ports on `192.168.51.12`: 8200 `/zdrowie` (no token, Homepage + smoke), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`).
 - Order per request: source IP .15/.16 else 403 → `Authorization: Bearer <BRAMKA_TOKEN>` else 401 → read method (GET/HEAD; Immich also POST `/api/search/{metadata,smart,random,statistics}`; method-override headers and `Upgrade`/WebSocket refused) else 403 → service credential present else 503.
 - The gate strips the agent's Authorization and Cookie, adds its own read-only credential, strips Set-Cookie. All 403/401/503 bodies start with „Bramka podglądu:” (smoke uses it to tell gate refusals from app errors).
-- Credentials in `/opt/bramka/.env` (600): `BRAMKA_TOKEN` (also CT 103 `~/.config/homelab/bramka-token`), `IMMICH_KLUCZ` (owner: key with `*.read` only), `PAPERLESS_TOKEN` (account `bramka`, view_* via `paperless-konto.py`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_TOKEN` (owner: long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services, so for HA the method filter is the only lock). Empty value = 503, smoke SKIP.
+- Credentials in `/opt/bramka/.env` (600): `BRAMKA_TOKEN` (also CT 103 `~/.config/homelab/bramka-token`), `IMMICH_KLUCZ` (owner: key with `*.read` only), `PAPERLESS_TOKEN` (account `bramka`, view_* via `paperless-konto.py`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_TOKEN` (long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services; ON HOLD, stays empty until HOM-247). Empty value = 503, smoke SKIP.
+- An agent with `ssh docker` (docker group in CT 101) CAN read `/opt/bramka/.env` and `docker inspect` the env: the gate keeps credentials out of agent tools, not out of a determined agent. So the gate gets only credentials that cannot write by themselves. Isolation (root-owned `.env`, no docker group, egress rules): HOM-247.
 - Access log `/opt/bramka/logi/dostep.log` (JSON, 5×10 MiB); Caddy redacts Authorization.
 - PBS (ASUS `.14:8007`) not in the gate: the host runs only ~01:55–04:47; add when needed (`Audit` token, PBS CA inline).
 - Not yet enforced: CT 103/104 can still reach service ports directly (egress firewall is a follow-up); web UIs (cookie login) do not work through the gate (HOM-234).
@@ -25,7 +26,8 @@ stale_after: 2027-02-11T00:00:00Z
 3. Deploy: `python3 scripts/smoke/wdroz.py bramka` (app-deploy + smoke, rollback on FAIL).
 
 ## Don't
-- Never give the gate a credential that can write; the method filter is the second lock, not the first.
+- Never give the gate a credential that can write (HA token included) before HOM-247; the method filter is the second lock, not the first.
+- Never read `/opt/bramka/.env` or `docker inspect` the gate's env; check values with `grep -c '^NAME=.'`.
 - Never add a POST to the allowlist unless the app documents it as read-only (search).
 - Never mount a `.pem`/`.env` through the manifest (app-deploy refuses secret-like names); inline public certs.
 

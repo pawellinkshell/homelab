@@ -1,6 +1,6 @@
 # Bramka podglądu dla agentów (CT 101, `/opt/bramka`)
 
-Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless i API Proxmoxa **bez możliwości zapisu** i bez znajomości haseł. Opis, adresy i kroki wdrożenia: [docs/bramka-podgladu.md](../../docs/bramka-podgladu.md). Zadanie: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API Proxmoxa i (wstrzymane do HOM-247) Home Assistanta **bez możliwości zapisu**; narzędzia agenta nie dostają haseł. Opis, adresy i kroki wdrożenia: [docs/bramka-podgladu.md](../../docs/bramka-podgladu.md). Zadanie: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
 
 | Plik | Do czego |
 |---|---|
