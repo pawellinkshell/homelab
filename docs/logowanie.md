@@ -89,7 +89,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 Agenci (sesje w CT 103, Cezar w CT 104) mają widzieć usługi jak człowiek, ale **nie mogą niczego zmienić**. Dwie warstwy, niezależne od SSO — można je wdrożyć wcześniej:
 
 1. **Konto tylko do odczytu w aplikacji**, tam gdzie aplikacja to umie: Immich — klucz API z samymi uprawnieniami `*.read`; Paperless — użytkownik z uprawnieniem „widok”; Proxmox — `PVEAuditor`, PBS — `Audit`; Home Assistant — użytkownik bez admina.
-2. **Bramka (osobny Caddy)**, która przepuszcza tylko odczyt: `GET` i `HEAD`, plus wpisane na listę odczyty przez `POST` (np. wyszukiwanie w Immichu). Każda inna próba (`PUT`, `PATCH`, `DELETE`, zwykły `POST`) dostaje `403` i trafia do logu. Bramka sama wstawia klucz lub sesję — **agent nie zna żadnego hasła**. Wpuszcza tylko CT 103 i CT 104.
+2. **Bramka (osobny Caddy)**, która przepuszcza tylko odczyt: `GET` i `HEAD`, plus wpisane na listę odczyty przez `POST` (np. wyszukiwanie w Immichu). Każda inna próba (`PUT`, `PATCH`, `DELETE`, zwykły `POST`) dostaje `403` i trafia do logu. Bramka sama wstawia klucz lub sesję — **narzędzia agenta nie dostają żadnego hasła** (agent z `ssh docker` wciąż może odczytać dane bramki, odcięcie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247); szczegóły w [Bramka podglądu](bramka-podgladu.md#ograniczenia)). Wpuszcza tylko CT 103 i CT 104.
 
 Druga warstwa chroni też tam, gdzie aplikacja nie ma ról (Firefly III, Spliit, Homepage).
 
