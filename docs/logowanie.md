@@ -93,7 +93,7 @@ Agenci (sesje w CT 103, Cezar w CT 104) mają widzieć usługi jak człowiek, al
 
 Druga warstwa chroni też tam, gdzie aplikacja nie ma ról (Firefly III, Spliit, Homepage).
 
-Przeglądanie: Playwright (Chromium) w kontenerze, sterowany przez MCP. Agent czyta stronę jako drzewo dostępności — tekst, przyciski, tabele — zamiast zrzutów ekranu; zrzut tylko na żądanie. Z tego samego wyrosną testy E2E na kafelku „Testy działania”. Zadania: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233), [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
+Przeglądanie: Playwright (Chromium) w kontenerze, sterowany przez MCP. Agent czyta stronę jako drzewo dostępności — tekst, przyciski, tabele — zamiast zrzutów ekranu; zrzut tylko na żądanie. Z tego samego wyrosną testy E2E na kafelku „Testy działania”. Wdrożenie bramki: [Bramka podglądu dla agentów](bramka-podgladu.md). Zadania: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233), [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
 
 ## Kolejność wdrożenia
 

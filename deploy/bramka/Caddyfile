@@ -1,0 +1,109 @@
+# Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
+#
+# Each port is one service. A request passes only when all of these hold, in order:
+#   1. it comes from CT 103 (192.168.51.15) or CT 104 (192.168.51.16)        → else 403
+#   2. it carries "Authorization: Bearer <BRAMKA_TOKEN>"                       → else 401
+#   3. it reads: GET/HEAD, or a POST on the service's read list (search)       → else 403
+#   4. the gate has the service's read-only credentials (./.env)              → else 503
+# The gate drops the agent's Authorization and cookies and adds its own read-only credential,
+# so the agent never sees a password or key. Every request lands in the access log
+# (./logi/dostep.log, JSON; the Authorization header is redacted by Caddy).
+#
+# The credentials are read-only in the apps themselves (Immich key with *.read only, Paperless
+# account `bramka` with view_* only, PVE token with PVEAuditor). The method filter is the second
+# lock, for apps that change data on a POST we did not foresee.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+(wejscie) {
+	@obcy not remote_ip 192.168.51.15 192.168.51.16
+	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	# A GET that asks the app to treat it as another method (some frameworks honour these).
+	@nadpisanie expression `{header.X-HTTP-Method-Override} != "" || {header.X-HTTP-Method} != "" || {header.X-Method-Override} != ""`
+	log {
+		output file /logi/dostep.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
+
+(odmowy) {
+	respond @obcy "Bramka podglądu: tylko agenci z CT 103 i CT 104" 403
+	respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
+	respond @zapis "Bramka podglądu: tylko odczyt ({method} zablokowane)" 403
+	respond @nadpisanie "Bramka podglądu: tylko odczyt (nadpisanie metody zablokowane)" 403
+}
+
+# Health for Homepage and smoke; no data, no token.
+:8200 {
+	respond /zdrowie "ok" 200
+	respond 404
+}
+
+# Immich (HOM-233): key with *.read permissions only. POST only for search.
+:8201 {
+	import wejscie
+	@zapis {
+		not method GET HEAD
+		not {
+			method POST
+			path /api/search/metadata /api/search/smart /api/search/random /api/search/statistics
+		}
+	}
+	@brak_danych expression `{env.IMMICH_KLUCZ} == ""`
+	route {
+		import odmowy
+		respond @brak_danych "Bramka podglądu: brak danych logowania do usługi" 503
+		reverse_proxy 192.168.51.12:2283 {
+			header_up -Authorization
+			header_up -Cookie
+			header_up x-api-key {env.IMMICH_KLUCZ}
+			header_down -Set-Cookie
+		}
+	}
+}
+
+# Paperless-ngx (HOM-233): account `bramka`, view_* only (paperless-konto.py). Search is a GET.
+:8202 {
+	import wejscie
+	@zapis not method GET HEAD
+	@brak_danych expression `{env.PAPERLESS_TOKEN} == ""`
+	route {
+		import odmowy
+		respond @brak_danych "Bramka podglądu: brak danych logowania do usługi" 503
+		reverse_proxy 192.168.51.12:8000 {
+			header_up -Cookie
+			header_up Authorization "Token {env.PAPERLESS_TOKEN}"
+			header_down -Set-Cookie
+		}
+	}
+}
+
+# Proxmox VE Lenovo (HOM-233): API token with PVEAuditor. TLS checked against the PVE root CA:
+# public certificate from GET /nodes/pve/certificates/info (pve-root-ca.pem, valid to 2036-10-21,
+# SHA-256 32:00:67:D5:68:E7:9D:03:25:95:31:77:50:A8:96:19:B0:69:87:CB:E5:8B:8D:D2:13:A4:2F:6C:C9:D1:86:7D));
+# the node certificate names 192.168.51.10.
+:8203 {
+	import wejscie
+	@zapis not method GET HEAD
+	@brak_danych expression `{env.PVE_TOKEN} == ""`
+	route {
+		import odmowy
+		respond @brak_danych "Bramka podglądu: brak danych logowania do usługi" 503
+		reverse_proxy https://192.168.51.10:8006 {
+			header_up -Cookie
+			header_up Authorization "PVEAPIToken={env.PVE_TOKEN}"
+			header_down -Set-Cookie
+			transport http {
+				tls_trust_pool inline {
+					trust_der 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
+				}
+			}
+		}
+	}
+}

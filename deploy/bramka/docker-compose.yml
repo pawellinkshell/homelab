@@ -1,0 +1,38 @@
+# Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
+# Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
+# logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo.
+# Sekrety tylko w ./.env (600), wzór: .env.example. Log zapytań: ./logi/dostep.log.
+name: bramka
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      XDG_CONFIG_HOME: /tmp
+      XDG_DATA_HOME: /tmp
+      # Bez tokenu agenta bramka nie wstaje (każde zapytanie miałoby pusty token).
+      BRAMKA_TOKEN: ${BRAMKA_TOKEN:?set in .env}
+      # Puste = usługa odpowiada 503 „brak danych logowania”, aż właściciel lub agent wpisze wartość.
+      IMMICH_KLUCZ: ${IMMICH_KLUCZ:-}
+      PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
+      PVE_TOKEN: ${PVE_TOKEN:-}
+    ports:
+      - "192.168.51.12:8200:8200"
+      - "192.168.51.12:8201:8201"
+      - "192.168.51.12:8202:8202"
+      - "192.168.51.12:8203:8203"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./logi:/logi
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8200/zdrowie"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

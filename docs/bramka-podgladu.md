@@ -1,0 +1,89 @@
+# Bramka podglądu dla agentów
+
+Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **tylko do odczytu**. Bramka to osobny Caddy w CT 101, który sam trzyma dane logowania i przepuszcza wyłącznie odczyt. Agent nie zna żadnego hasła ani klucza aplikacji. Projekt: [Jedno logowanie i podgląd dla agentów](logowanie.md#bramka-podglądu-dla-agentów), zadanie [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+
+## Adresy
+
+| Usługa | Adres dla agenta | Dane logowania dokłada bramka |
+|---|---|---|
+| Stan bramki (bez tokenu) | [http://192.168.51.12:8200/zdrowie](http://192.168.51.12:8200/zdrowie) | — |
+| Immich | `http://192.168.51.12:8201` | klucz API z samymi uprawnieniami `*.read` |
+| Paperless-ngx | `http://192.168.51.12:8202` | token konta `bramka` (tylko `view_*`) |
+| Proxmox VE Lenovo (API) | `http://192.168.51.12:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
+
+Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
+
+```bash
+curl -s -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.12:8202/api/documents/?page_size=1
+```
+
+## Jak działa
+
+Każde zapytanie przechodzi cztery sprawdzenia, po kolei:
+
+1. **Skąd** — tylko CT 103 (`192.168.51.15`) i CT 104 (`192.168.51.16`). Inaczej `403`.
+2. **Token agenta** — inaczej `401`.
+3. **Tylko odczyt** — `GET` i `HEAD`, a dla Immicha także wyszukiwanie przez `POST` (`/api/search/metadata`, `/smart`, `/random`, `/statistics`). `PUT`, `PATCH`, `DELETE`, każdy inny `POST` i nagłówki „nadpisz metodę” → `403` z tekstem „Bramka podglądu: tylko odczyt”.
+4. **Dane logowania** — jeśli bramka nie ma jeszcze klucza do usługi, odpowiada `503` („brak danych logowania do usługi”).
+
+Bramka usuwa nagłówek `Authorization` i ciasteczka agenta, dokłada własne dane tylko do odczytu i usuwa `Set-Cookie` z odpowiedzi. Dwie niezależne blokady:
+
+- **Konto tylko do odczytu w aplikacji** — podstawa. Nawet zapytanie, które przeszłoby przez bramkę, nic nie zmieni.
+- **Filtr metod w bramce** — chroni też przed aplikacją, która coś zmienia przez `POST`, którego nie przewidzieliśmy.
+
+Każde zapytanie trafia do logu `/opt/bramka/logi/dostep.log` (JSON, 5 plików po 10 MiB). Nagłówek `Authorization` Caddy zapisuje jako `REDACTED`. Odmowy to wpisy ze `"status":403`.
+
+```bash
+ssh docker "grep -c '\"status\":403' /opt/bramka/logi/dostep.log"
+```
+
+## Ograniczenia
+
+- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie: najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
+- **Strony WWW** (nie API): Paperless i PVE logują przeglądarkę ciasteczkiem sesji, więc przez bramkę działa API, a nie interfejs. Przeglądanie stron — [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
+- Kolejne usługi (Home Assistant, Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
+
+## Wdrożenie
+
+Stos `deploy/bramka` w CT 101 (`/opt/bramka`), wdrażany przez `pve-op app-deploy bramka`. Kroki agenta (raz):
+
+```bash
+ssh pve-op mkdir-app 101 bramka
+ssh docker 'mkdir -p /opt/bramka/logi'
+# token agentów: w CT 103 i w .env bramki, bez wypisywania na ekran
+umask 077; t=$(openssl rand -hex 32); printf '%s\n' "$t" > ~/.config/homelab/bramka-token
+printf 'BRAMKA_TOKEN=%s\n' "$t" | ssh docker 'umask 077; cat > /opt/bramka/.env'; unset t
+# konto Paperlessa `bramka` (tylko view_*) i jego token prosto do .env
+ssh docker 'cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell' < deploy/bramka/paperless-konto.py
+ssh docker 'cd /opt/paperless && t=$(docker compose exec -T webserver python3 manage.py drf_create_token bramka | grep -o "[0-9a-f]\{40\}") && printf "PAPERLESS_TOKEN=%s\n" "$t" >> /opt/bramka/.env'
+python3 scripts/smoke/wdroz.py bramka     # app-deploy + smoke, wycofanie przy błędzie
+```
+
+Kroki właściciela (klucze, których agent nie może utworzyć):
+
+1. **Immich**: [http://192.168.51.12:2283/user-settings?isOpen=api-keys](http://192.168.51.12:2283/user-settings?isOpen=api-keys) → „Nowy klucz API”, nazwa `bramka agentów`, uprawnienia: tylko pozycje kończące się na `.read`. Potem w CT 101 (`pct enter 101`):
+
+    ```bash
+    read -rs k; printf 'IMMICH_KLUCZ=%s\n' "$k" >> /opt/bramka/.env; unset k
+    cd /opt/bramka && docker compose up -d
+    ```
+
+2. **Proxmox VE** (na `pve`, jako root):
+
+    ```bash
+    pveum user add bramka@pve --comment "Bramka podglądu agentów (HOM-233)"
+    pveum acl modify / --users bramka@pve --roles PVEAuditor
+    pveum user token add bramka@pve podglad --privsep 0 --output-format json \
+      | python3 -c 'import json,sys; d=json.load(sys.stdin); print("PVE_TOKEN=%s=%s" % (d["full-tokenid"], d["value"]))' \
+      | pct exec 101 -- sh -c 'cat >> /opt/bramka/.env'
+    pct exec 101 -- sh -c 'cd /opt/bramka && docker compose up -d'
+    ```
+
+Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
+
+## Kopia i aktualizacje
+
+- Kopia: `/opt/bramka` (`.env`, log) leży na dysku CT 101, który jest w nocnym `vzdump` (`all=1`). Konfiguracja jest w repo.
+- Aktualizacje: obraz `caddy` przez Renovate (przypięty digest) i WUD; system CT 101 przez `unattended-upgrades`.
+- Kafelek: Homepage, strona AI → „Bramka podglądu” (stan z portu `8200`).
+- Certyfikat CA Proxmoxa (publiczny, ważny do 2036-10-21) jest wpisany w `Caddyfile`. Po wymianie CA na `pve` (`pvecm updatecerts --force`) wpisz nowy z `GET /nodes/pve/certificates/info`.
