@@ -1,0 +1,53 @@
+#!/bin/bash
+# HOM-134: SSH tunnel from CT 104 (user dev) to the vault API in CT 101 (127.0.0.1:8222).
+# Run on pve as root. Idempotent: run again to check or repair.
+#   1. key ~/.ssh/id_ed25519_sejf for dev in CT 104 (made here, never leaves CT 104)
+#   2. its public key in CT 101 /home/claude/.ssh/authorized_keys, limited to one port forward:
+#      restrict,port-forwarding,permitopen="127.0.0.1:8222",command="/bin/false" (no shell, no other port)
+#   3. CT 101 host key in dev's ~/.ssh/known_hosts_sejf and Host `sejf-tunel` in dev's ~/.ssh/config
+#   4. test: tunnel up, GET /alive answers 200
+# Remove access: delete the line ending in "dev@ct104-sejf" from CT 101 /home/claude/.ssh/authorized_keys.
+set -euo pipefail
+
+CT_AGENT=104
+CT_VAULT=101
+AGENT_USER=dev
+VAULT_HOST=192.168.51.12
+TAG="dev@ct104-sejf"
+OPTS='restrict,port-forwarding,permitopen="127.0.0.1:8222",command="/bin/false"'
+AK=/home/claude/.ssh/authorized_keys
+
+as_agent() { pct exec "$CT_AGENT" -- su - "$AGENT_USER" -s /bin/bash -c "$1"; }
+
+echo "1/4 klucz w CT $CT_AGENT"
+as_agent 'install -d -m 700 ~/.ssh
+  test -f ~/.ssh/id_ed25519_sejf || ssh-keygen -q -t ed25519 -N "" -C '"$TAG"' -f ~/.ssh/id_ed25519_sejf'
+PUB=$(pct exec "$CT_AGENT" -- cat "/home/$AGENT_USER/.ssh/id_ed25519_sejf.pub")
+if ! [[ "$PUB" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+=*\ $TAG$ ]]; then
+  echo "BŁĄD: nieoczekiwany klucz publiczny" >&2; exit 1
+fi
+BODY=$(cut -d' ' -f2 <<<"$PUB")
+
+echo "2/4 wpis w CT $CT_VAULT $AK"
+if pct exec "$CT_VAULT" -- grep -qF "$BODY" "$AK"; then
+  pct exec "$CT_VAULT" -- grep -F "$BODY" "$AK" | grep -qF "$OPTS" \
+    || { echo "BŁĄD: klucz jest w $AK bez ograniczeń; usuń tę linię i uruchom ponownie" >&2; exit 1; }
+  echo "   już jest"
+else
+  printf '%s %s\n' "$OPTS" "$PUB" | pct exec "$CT_VAULT" -- sh -c "cat >> $AK"
+  echo "   dodany"
+fi
+
+echo "3/4 known_hosts i ~/.ssh/config w CT $CT_AGENT"
+HOSTKEY=$(pct exec "$CT_VAULT" -- cat /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f1,2)
+as_agent "printf '%s %s\n' $VAULT_HOST '$HOSTKEY' > ~/.ssh/known_hosts_sejf && chmod 644 ~/.ssh/known_hosts_sejf
+  touch ~/.ssh/config && chmod 600 ~/.ssh/config
+  grep -q '^Host sejf-tunel\$' ~/.ssh/config || printf '%s\n' '' 'Host sejf-tunel' \
+    '    HostName $VAULT_HOST' '    User claude' '    IdentityFile ~/.ssh/id_ed25519_sejf' '    IdentitiesOnly yes' \
+    '    UserKnownHostsFile ~/.ssh/known_hosts_sejf' '    StrictHostKeyChecking yes' '    ExitOnForwardFailure yes' \
+    >> ~/.ssh/config"
+
+echo "4/4 test tunelu"
+CODE=$(as_agent 'ssh -N -L 127.0.0.1:18222:127.0.0.1:8222 sejf-tunel & P=$!; sleep 3
+  curl -s -m 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:18222/alive; kill $P 2>/dev/null' || true)
+if [ "$CODE" = 200 ]; then echo "OK: tunel z CT $CT_AGENT do sejfu działa (/alive 200)"; else echo "BŁĄD: /alive zwrócił '$CODE'" >&2; exit 1; fi
