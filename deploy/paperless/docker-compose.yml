@@ -109,20 +109,27 @@ services:
   # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
   # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
-    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    # Local image (terminy/Dockerfile: Python + Claude Code); app-deploy does not build, so after
+    # a Dockerfile change: docker compose build --pull terminy && docker compose up -d terminy
+    build: ./terminy
+    image: homelab/paperless-terminy:local
     depends_on:
       - webserver
     user: "1000:1000"
-    command: ["python", "-u", "/app/terminy.py", "loop"]
+    command: ["loop"]
     environment:
-      # Second step (HOM-166): Claude through OpenRouter fills what the rules left empty in
-      # documents tagged do-claude. Key: ./sekrety/terminy/openrouter (own key, credit limit set
-      # at OpenRouter). Turned on by a PR after the 20-document sample (terminy.py claude-probka).
+      # Second step (HOM-166, HOM-215): Claude Code (`claude -p`, no tools) on the owner's Claude
+      # subscription fills what the rules left empty in documents tagged do-claude; no
+      # pay-as-you-go API key. Token from `claude setup-token`: ./sekrety/terminy/claude.
+      # Turned on by a PR after the 20-document sample (terminy.py claude-probka).
       TERMINY_CLAUDE: "0"
-      TERMINY_CLAUDE_LIMIT_USD: "1.00"
+      TERMINY_CLAUDE_LIMIT: "30"   # Claude calls per day: the subscription is shared with the agents
+      HOME: /tmp                   # Claude Code writes its config here (tmpfs)
     labels:
-      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+      wud.watch: "false"  # local image; base image and Claude Code are updated by Renovate (Dockerfile)
     read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     volumes:
