@@ -73,7 +73,7 @@ services:
       PAPERLESS_THREADS_PER_WORKER: 2
     restart: unless-stopped
   gotenberg:
-    image: gotenberg/gotenberg:8.38.1@sha256:aa552cc115db488e0f0bcb07446aac13071ad51505b642c84bb894500907b42b
+    image: gotenberg/gotenberg:9.5.0@sha256:ac61457a1e889ef1ca256a9afc117cff8caf517f19e66ea23cede3feb22f69a5
     # Chromium converts .eml files: no JavaScript, no external content (upstream defaults).
     command:
       - "gotenberg"
