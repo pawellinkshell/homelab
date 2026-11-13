@@ -1,7 +1,10 @@
 #!/bin/sh
-# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118, HOM-127): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118, HOM-127, HOM-189): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
 #   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
 #   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
+#   nagrania ze Spotify (Resona, HOM-189) gdziekolwiek w /inbox -> /inbox/nagrania/<wykonawca>/<album>/
+#                                      -> import albumu z tagami nagrania, bez dopasowania (recordings.py)
+#   inna muzyka poza albumy/ i single/ -> single/
 # Najpierw preclean.py czyści tagi (śmieci z serwisów mp3, %20, krzaki, artysta z nazwy pliku).
 # Bez pewnego dopasowania plik trafia do biblioteki z oczyszczonymi tagami (quiet_fallback: asis).
 # Pliki inne niż muzyka zostają w /inbox. Log: /config/import.log i docker logs beets.
@@ -43,7 +46,17 @@ while :; do
     echo "$(date -Is) preclean"
     python3 /preclean.py --apply /inbox | grep -E '^(ERR|ARCHIVE|files=)'
     unpack  # po preclean: ten zmienia nazwy archiwów udających mp3 („X.rar.mp3”) na .rar
+    # Nagrania ze Spotify (HOM-189): tekst z .lrc, wytwórnia, okładka; tagi ze Spotify zostają (-A).
+    # Potem kolejne utwory tego samego albumu łączą się w jeden album, tytuły „X - Remix” -> „X (Remix)”,
+    # gorsza kopia (np. mp3) idzie do /odlozone, a playlisty wskazują nagranie.
+    beet recordings --apply stage </dev/null 2>&1 >/dev/null | grep -vE '^# '
     set +f
+    for d in /inbox/nagrania/*/*/; do
+      has_audio "$d" || continue
+      echo "$(date -Is) import nagrania: $d"
+      beet import -A --set data_source=Spotify "$d" </dev/null
+    done
+    beet recordings --apply clean merge tidy </dev/null 2>&1 >/dev/null | grep -vE '^# '
     for d in /inbox/albumy/*/; do
       has_audio "$d" || continue
       echo "$(date -Is) import albumu: $d"
@@ -57,7 +70,7 @@ while :; do
       echo "$(date -Is) import singli: $d"
       beet import -s "$d" </dev/null
     done
-    find /inbox/albumy /inbox/single -mindepth 1 -type d -empty -delete
+    find /inbox/albumy /inbox/single /inbox/nagrania -mindepth 1 -type d -empty -delete 2>/dev/null
     # Cała biblioteka: jedna pisownia wykonawcy, tag ARTISTS dla duetów, okładki singli z Deezer.
     echo "$(date -Is) libnorm"
     beet libnorm --apply case artists covers </dev/null | tail -3

@@ -23,6 +23,7 @@ services:
       - ./analysis.py:/plugins/analysis.py:ro
       - ./discogsfill.py:/plugins/discogsfill.py:ro
       - ./identify.py:/plugins/identify.py:ro
+      - ./recordings.py:/plugins/recordings.py:ro
       - /mnt/crucial/media/muzyka:/music
       - /mnt/crucial/media/muzyka-do-importu:/inbox
       - /mnt/crucial/media/dzwonki:/dzwonki
