@@ -48,7 +48,7 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 - Źródła:
   - transkrypcje CT 103: zadanie z gałęzi `…/hom-NNN-…` albo katalogu `.claude/worktrees/hom-NNN`;
   - przebiegi Cezara (`cezar-api GET /runs` i zdarzenia `turn.completed` przebiegu): zadanie z gałęzi albo z linii `PR: #n` zadania;
-  - scalone PR z GitHuba (`gh pr list`).
+  - scalone PR z GitHuba (`gh pr list`), osobne zapytanie na każdy dzień i do 4 prób. Jedno zapytanie o cały tydzień (~175 PR z plikami i komentarzami) GitHub odrzucał błędem 502/504.
 - Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z Cezara, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
 - Zużycie zakończonych przebiegów Cezara trafia do `cezar-run-usage.json` obok, więc kolejne uruchomienia pobierają tylko nowe przebiegi. Pierwsze uruchomienie trwa kilka minut.
 - Raport tygodniowy `agent-eval` w CT 104 (niedziela) pobiera `tasks.json` i raz w tygodniu (najwyżej co 6 dni) publikuje sekcję „Koszt zadań agentów” w [HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
