@@ -109,14 +109,18 @@ def _secret_path(text, allow_claude=False):
 # ~/.claude holds the agent's credentials. Reading .claude/ is allowed only (a) with Read, Grep
 # or Glob on an absolute path inside a run worktree whose real path (symlinks resolved) stays in
 # that worktree, or (b) with a read-only git command and a relative pathspec (`HEAD:.claude/x`,
-# `-- .claude/hooks`), which reads the repository, not the home directory. Writing, running
+# `-- .claude/hooks`), which reads the repository, not the home directory. (b) needs the hook's
+# cwd inside a run worktree and a command made only of such git segments, piped into plain
+# filters: no cd, no GIT_* variables, no path outside the repo (git diff with an outside path, or
+# outside a repo, silently becomes `--no-index` and follows symlinks on disk). Writing, running
 # (`python3 .claude/...`) and plain `cat .claude/...` (its meaning depends on cwd) stay blocked.
 READ_TOOLS = {"Read", "Grep", "Glob"}
-GIT_READ = {"diff", "show", "log", "blame", "grep", "ls-files", "ls-tree", "cat-file"}
+GIT_READ = {"diff", "show", "log", "ls-files", "ls-tree", "cat-file"}
 # Options that make these git commands read outside the repo, write a file or run a program.
 GIT_READ_BAD = re.compile(r"^(--no-index|--untracked|--no-exclude-standard|--output.*|-o|-O.*|"
-                          r"--open-files-in-pager.*|--ext-diff|--textconv|--git-dir.*|--work-tree.*|"
-                          r"--exec.*|--upload-pack.*)$")
+                          r"--open-files-in-pager.*|--ext-diff|--textconv|--filters|--git-dir.*|"
+                          r"--work-tree.*|--contents.*|--exec.*|--upload-pack.*|-c|-C)$")
+PIPE_FILTERS = {"head", "tail", "grep", "wc", "sort", "uniq", "cut", "nl"}
 CLAUDE_SPEC = re.compile(r"^(:|[\w./~^@{}-]+:)?(\./)?\.claude(/[\w.*?/\[\]-]*)?$")
 CLAUDE_ANY = re.compile(SECRET_PATHS[2][0])
 
@@ -128,22 +132,33 @@ def _repo_claude_git(words):
     for a in words[2:]:
         if GIT_READ_BAD.match(a):
             return False
+        if not a.startswith("-") and (a.startswith(("/", "~", "$")) or ".." in a.split(":")[-1].split("/")):
+            return False  # a path outside the repo turns git diff into --no-index
         if CLAUDE_ANY.search(a) and (not CLAUDE_SPEC.match(a) or ".credentials" in a or
                                      ".." in a.split(":")[-1].split("/")):
             return False
     return True
 
 
-def _mask_repo_claude(cmd):
-    """The command with segments from _repo_claude_git blanked, for the secret-path check only."""
+def _mask_repo_claude(cmd, cwd):
+    """The command with its git segments blanked, for the secret-path check only, when the whole
+    command is read-only git on .claude pathspecs (piped into filters) run from a run worktree."""
+    if not isinstance(cwd, str) or not _worktree_claude_path(cwd.rstrip("/") + "/") or "GIT_" in cmd \
+            or re.search(r"[$`()<>]", cmd):  # substitutions and redirections: no exception
+        return cmd
     segs, _ = split_shell(cmd)
-    for text, _ in segs:
-        if re.search(r"[$`()<>]", text):  # substitutions and redirections: no exception
-            continue
+    masked = cmd
+    for text, piped in segs:
         words = _words(text)
-        if words and _repo_claude_git(words):
-            cmd = cmd.replace(text, " ", 1)
-    return cmd
+        if not words:
+            return cmd
+        if _repo_claude_git(words):
+            if text not in masked:
+                return cmd
+            masked = masked.replace(text, " ", 1)
+        elif not (piped and words[0] in PIPE_FILTERS and not CLAUDE_ANY.search(text)):
+            return cmd
+    return masked
 
 
 def _worktree_claude_path(p):
@@ -318,9 +333,9 @@ def strip_data_heredocs(cmd):
     return "\n".join(out)
 
 
-def hard_rule(cmd):
+def hard_rule(cmd, cwd=None):
     """Return a reason string when a hard rule blocks the command, else None."""
-    why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd)))
+    why = _secret_path(_mask_repo_claude(strip_data_heredocs(cmd), cwd))
     if why:
         return f"touches {why}"
     segs, _ = split_shell(cmd)
@@ -564,11 +579,11 @@ def jev_risk(cmd):
 
 # --- decision -----------------------------------------------------------------
 
-def decide_command(cmd, use_jev=True):
+def decide_command(cmd, use_jev=True, cwd=None):
     """Return (decision, layer, reason, risk). decision is 'allow' or 'deny'."""
     if not isinstance(cmd, str) or not cmd.strip():
         return "deny", "input", "empty or invalid command", None
-    why = hard_rule(cmd)
+    why = hard_rule(cmd, cwd)
     if why:
         return "deny", "rule", why, None
     if allowlisted(cmd):
@@ -592,9 +607,9 @@ def _path_keys(tool):
     return [k for k in PATH_KEYS if k != "pattern" or tool == "Glob"]
 
 
-def decide_tool(tool, tool_input, use_jev=True):
+def decide_tool(tool, tool_input, use_jev=True, cwd=None):
     if tool == "Bash":
-        return decide_command(tool_input.get("command"), use_jev)
+        return decide_command(tool_input.get("command"), use_jev, cwd)
     for k in _path_keys(tool):
         v = tool_input.get(k)
         if isinstance(v, str):
@@ -620,7 +635,7 @@ def hook():
         data = json.load(sys.stdin)
         tool = data.get("tool_name", "?")
         ti = data.get("tool_input") or {}
-        decision, layer, reason, risk = decide_tool(tool, ti)
+        decision, layer, reason, risk = decide_tool(tool, ti, cwd=data.get("cwd"))
     except Exception as e:  # a bug here must block, not let the call through
         decision, layer, reason, risk = "deny", "gate-error", f"{type(e).__name__}: {str(e)[:150]}", None
     shown = ti.get("command") if tool == "Bash" else next((ti.get(k) for k in PATH_KEYS if ti.get(k)), "")

@@ -201,7 +201,10 @@ class Hook(unittest.TestCase):
         """HOM-198: the reviewer reads the PR's own .claude/ files; home ~/.claude stays closed."""
         def tool(name, **inp):
             return gate.decide_tool(name, inp, use_jev=False)[0]
-        with tempfile.TemporaryDirectory() as d:
+        def cmd_layer(cmd, cwd):
+            return gate.decide_command(cmd, use_jev=False, cwd=cwd)[1]
+        # dir=/tmp: in CT 104 TMPDIR is under ~/.cezar, which is itself a secret path
+        with tempfile.TemporaryDirectory(dir="/tmp" if os.path.isdir("/tmp") else None) as d:
             wts = os.path.join(d, "worktrees") + "/"
             wt = wts + "abc"
             os.makedirs(wt + "/.claude/hooks")
@@ -237,27 +240,48 @@ class Hook(unittest.TestCase):
                 ]:
                     with self.subTest(name=name, inp=inp):
                         self.assertEqual(tool(name, **inp), "deny")
-        for cmd in ["git show HEAD:.claude/hooks/limit-guard.py",
-                    "git diff origin/main...HEAD -- .claude/",
-                    "git log --oneline -5 -- .claude/hooks",
-                    "git show origin/main:.claude/settings.json | head -40",
-                    "git ls-files .claude"]:
-            with self.subTest(cmd=cmd):
-                self.assertNotEqual(layer(cmd), "rule")
-        for cmd in ["git diff --no-index ~/.claude/a .claude/b",
-                    "GIT_DIR=~/.claude git log",
-                    "git -C ~/.claude log",
-                    "git show HEAD:.claude/x > ~/.claude/settings.json",
-                    "git show HEAD:.claude/x && cat ~/.claude/.credentials.json",
-                    "git diff -- .claude/ $(cat .claude/settings.json)",
-                    "git show HEAD:.claude/../.claude.json",
-                    "git show HEAD:.claude/.credentials.json",
-                    "git diff --output=.claude/x HEAD",
-                    "python3 .claude/hooks/test_limit_guard.py",
-                    "cat .claude/settings.json",
-                    "git checkout HEAD -- .claude/settings.json"]:
-            with self.subTest(cmd=cmd):
-                self.assertEqual(layer(cmd), "rule")
+                for cmd in ["git show HEAD:.claude/hooks/limit-guard.py",
+                            "git diff origin/main...HEAD -- .claude/",
+                            "git log --oneline -5 -- .claude/hooks",
+                            "git show origin/main:.claude/settings.json | head -40",
+                            "git ls-files .claude"]:
+                    with self.subTest(cmd=cmd):
+                        self.assertNotEqual(cmd_layer(cmd, wt), "rule")
+                        self.assertNotEqual(cmd_layer(cmd, wt + "/docs"), "rule")
+                        self.assertEqual(cmd_layer(cmd, None), "rule")  # cwd unknown
+                        self.assertEqual(cmd_layer(cmd, "/home/dev"), "rule")  # not a repo: --no-index
+                        self.assertEqual(cmd_layer(cmd, home), "rule")
+                for cmd in ["git diff --no-index ~/.claude/a .claude/b",
+                            "git diff .claude/hooks/c /dev/null",  # implicit --no-index follows symlinks
+                            "git diff .claude/hooks/c ../x",
+                            "git blame --contents .claude/hooks/c .claude/hooks/c",
+                            "git blame .claude/hooks/c",
+                            "git grep x -- .claude/",
+                            "cd ~ && git show HEAD:.claude/x",
+                            "GIT_WORK_TREE=/home/dev git diff HEAD -- .claude/settings.json",
+                            "export GIT_WORK_TREE=/home/dev; git diff HEAD -- .claude/settings.json",
+                            "GIT_DIR=~/.claude git log",
+                            "git -C ~/.claude log",
+                            "git show HEAD:.claude/x > ~/.claude/settings.json",
+                            "git show HEAD:.claude/x > out.txt",
+                            "git show HEAD:.claude/x && cat ~/.claude/.credentials.json",
+                            "git show HEAD:.claude/x | sh",
+                            "git diff -- .claude/ $(cat .claude/settings.json)",
+                            "git show HEAD:.claude/../.claude.json",
+                            "git show HEAD:.claude/.credentials.json",
+                            "git diff --output=.claude/x HEAD",
+                            "python3 .claude/hooks/test_limit_guard.py",
+                            "cat .claude/settings.json",
+                            "git checkout HEAD -- .claude/settings.json"]:
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(cmd_layer(cmd, wt), "rule")
+
+    def test_hook_passes_cwd(self):
+        cmd = {"command": "git show HEAD:.claude/hooks/limit-guard.py"}
+        out, log = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": WT, "tool_input": cmd}))
+        self.assertEqual((out, log[0]["layer"]), ("", "allowlist"))
+        out, _ = self.run_hook(json.dumps({"tool_name": "Bash", "cwd": "/home/dev", "tool_input": cmd}))
+        self.assertIn("deny", out)
 
     def test_bad_input_blocks(self):
         out, log = self.run_hook("not json")

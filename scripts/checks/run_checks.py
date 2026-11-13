@@ -42,7 +42,8 @@ PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pv
 CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
 HOOKS_DIR = os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks")
-HOOK_TESTS = tuple(sorted(os.path.join(HOOKS_DIR, f) for f in os.listdir(HOOKS_DIR)
+HOOK_TESTS = tuple(sorted(os.path.join(HOOKS_DIR, f) for f in
+                          (os.listdir(HOOKS_DIR) if os.path.isdir(HOOKS_DIR) else ())
                           if f.startswith("test_") and f.endswith(".py")))  # HOM-198: every hook test
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
 GATES_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_gates.py")
