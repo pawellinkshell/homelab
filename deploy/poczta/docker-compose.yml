@@ -34,7 +34,9 @@ services:
   # Odsiew (HOM-135): etykiety dla nowej poczty (listy właściciela + Jev) i raport dzienny.
   # Maildir tylko do odczytu; etykiety w ./stan/odsiew.db. Sekrety: ./sekrety/odsiew/openrouter-jev
   # (klucz Jev) i ./sekrety/odsiew/ha.webhook (adres webhooka Home Assistanta) — bez nich usługa
-  # czeka. Opcjonalnie ./sekrety/odsiew/linear: klucz do komentarzy przeglądu reguł (HOM-201). Montowany jest tylko ten podkatalog: odsiew czyta obcą pocztę i łączy się z OpenRouter,
+  # czeka. Opcjonalnie ./sekrety/odsiew/linear: klucz do komentarzy przeglądu reguł (HOM-201) i
+  # ./sekrety/odsiew/claude: token subskrypcji Claude (`claude setup-token`) dla tego przeglądu,
+  # przez Claude Code w obrazie (HOM-224). Montowany jest tylko ten podkatalog: odsiew czyta obcą pocztę i łączy się z OpenRouter,
   # więc nie widzi haseł ani tokenów skrzynek (HOM-141).
   # jev.py: kopia scripts/jev/jev.py z repo, instalowana z manifestu razem z odsiew.py.
   # drzewo-regul.txt: stałe reguły przed Jev (HOM-168), też z manifestu.
@@ -50,6 +52,7 @@ services:
         required: false
     environment:
       JEV_KEY_FILE: /sekrety/openrouter-jev
+      HOME: /tmp   # Claude Code (weekly rule review) writes its config here (tmpfs)
     read_only: true
     security_opt:
       - no-new-privileges:true

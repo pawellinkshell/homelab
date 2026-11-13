@@ -60,6 +60,7 @@ import os
 import random
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
@@ -1616,8 +1617,11 @@ def lista_dokumentow(db):
 # important and which new sender fits a tree label. Mail text is untrusted input: the answer
 # is only numbers that point into our own lists and labels from a fixed set. The Linear
 # comment is built here from validated domains, labels and counts, never from mail text.
-PRZEGLAD_URL = "https://openrouter.ai/api/v1/chat/completions"
-PRZEGLAD_MODEL = os.environ.get("ODSIEW_PRZEGLAD_MODEL") or "anthropic/claude-sonnet-5.5"
+# Claude Code on the owner's Claude subscription (HOM-224; owner decision 2026-11-13: no
+# pay-as-you-go API for AI work, only Jev stays on OpenRouter). Token from `claude setup-token`.
+PRZEGLAD_CLAUDE = os.environ.get("ODSIEW_CLAUDE_BIN", "claude")
+PRZEGLAD_MODEL = os.environ.get("ODSIEW_PRZEGLAD_MODEL") or "sonnet"
+PRZEGLAD_TOKEN_PLIK = os.environ.get("ODSIEW_CLAUDE_TOKEN", "/sekrety/claude")
 PRZEGLAD_SZUM = 60          # tree noise mails in the sample, the newest first
 PRZEGLAD_NA_DOMENE = 3      # of them from one domain at most
 PRZEGLAD_NOWI = 25          # new sender domains in the sample
@@ -1700,17 +1704,36 @@ def dane_przegladu(szum, nowi):
     return "<data>\n" + json.dumps(dane, ensure_ascii=False, indent=0) + "\n</data>"
 
 
-def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=180):
-    """One chat call without tools. Returns (answer text, usage)."""
-    body = {"model": model, "max_tokens": 1500, "temperature": 0, "usage": {"include": True},
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": tresc_zapytania}]}
-    req = urllib.request.Request(PRZEGLAD_URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": "Bearer " + jev._key(),
-                                          "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        res = json.loads(r.read().decode())
-    return res["choices"][0]["message"]["content"], res.get("usage") or {}
+def polecenie_claude(system, model=PRZEGLAD_MODEL):
+    """Claude Code without tools, settings, MCP servers or a saved session: one answer only."""
+    return [PRZEGLAD_CLAUDE, "-p", "--output-format", "json", "--model", model, "--tools", "",
+            "--system-prompt", system, "--setting-sources", "", "--strict-mcp-config",
+            "--no-session-persistence"]
+
+
+def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, run=subprocess.run):
+    """One Claude Code call on the subscription; the sample goes in on stdin, never in argv.
+    Returns (answer text, {"cost": API-price estimate in USD, not money spent})."""
+    try:
+        with open(PRZEGLAD_TOKEN_PLIK, encoding="utf-8") as f:
+            token = f.read().strip()
+    except OSError:
+        token = ""
+    if not token:
+        raise RuntimeError(f"brak tokenu subskrypcji Claude ({PRZEGLAD_TOKEN_PLIK})")
+    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+           "HOME": os.environ.get("HOME", "/tmp"), "CLAUDE_CODE_OAUTH_TOKEN": token,
+           "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+    r = run(polecenie_claude(system, model), input=tresc_zapytania, capture_output=True, text=True,
+            timeout=timeout, env=env)
+    try:
+        res = json.loads(r.stdout)
+    except ValueError as e:
+        raise RuntimeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout).strip()[:160]}") from e
+    if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
+        opis = res.get("result") if isinstance(res, dict) else None
+        raise RuntimeError(f"Claude Code: {str(opis or res)[:160]}")
+    return res["result"], {"cost": res.get("total_cost_usd")}
 
 
 def odpowiedz_przegladu(tekst, n_szum, n_nowi):
