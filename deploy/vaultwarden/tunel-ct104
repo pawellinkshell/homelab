@@ -29,6 +29,8 @@ fi
 BODY=$(cut -d' ' -f2 <<<"$PUB")
 
 echo "2/4 wpis w CT $CT_VAULT $AK"
+pct exec "$CT_VAULT" -- install -d -o claude -g claude -m 700 /home/claude/.ssh
+pct exec "$CT_VAULT" -- sh -c "test -f $AK || install -o claude -g claude -m 600 /dev/null $AK"
 if pct exec "$CT_VAULT" -- grep -qF "$BODY" "$AK"; then
   pct exec "$CT_VAULT" -- grep -F "$BODY" "$AK" | grep -qF "$OPTS" \
     || { echo "BŁĄD: klucz jest w $AK bez ograniczeń; usuń tę linię i uruchom ponownie" >&2; exit 1; }

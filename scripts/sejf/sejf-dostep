@@ -15,7 +15,8 @@ Key files (mode 600, directory 700), written by the owner with `read -rs`:
 The vault has no LAN port: the API is on 127.0.0.1:8222 in CT 101 and reached through an SSH tunnel.
   scripts/sejf/sejf-dostep --tunel docker        # CT 103 (ssh alias docker)
   scripts/sejf/sejf-dostep --tunel sejf-tunel    # CT 104 (deploy/vaultwarden/tunel-ct104)
-  scripts/sejf/sejf-dostep --url http://127.0.0.1:8222   # tunnel already open
+  scripts/sejf/sejf-dostep --url http://127.0.0.1:8222   # tunnel already open (CT 103 only: the CT 104
+                                                         # gate stops 127.0.0.1:8222 on the command line)
 
 Exit: 0 access as designed, 1 access differs from the design, 2 usage, 3 network or login error, 4 key files.
 """
@@ -123,7 +124,7 @@ def evaluate(data):
     lines.append(f"kolekcje: {len(cols)}")
     seen = set()
     for c in cols:
-        cid = _get(c, "id")
+        cid = str(_get(c, "id"))
         seen.add(cid)
         if not _get(c, "readOnly"):
             ok = False

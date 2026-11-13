@@ -71,6 +71,10 @@ class Evaluate(unittest.TestCase):
         ok, _ = sd.evaluate({"profile": {"email": "a", "organizations": []}, "collections": [], "ciphers": []})
         self.assertFalse(ok)
 
+    def test_collection_without_id(self):
+        ok, _ = sd.evaluate(sync(cols=[{"readOnly": True, "hidePasswords": False}], ciphers=[]))
+        self.assertTrue(ok)
+
     def test_empty_collection_is_ok(self):
         ok, lines = sd.evaluate(sync(ciphers=[]))
         self.assertTrue(ok)
