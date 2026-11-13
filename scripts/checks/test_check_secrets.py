@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Tests for check_secrets.py (HOM-235)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_secrets as cs  # noqa: E402
+
+
+class SecretPaths(unittest.TestCase):
+    def test_finds_stack_files(self):
+        text = ("zapisz do /opt/paperless/.env, /opt/homepage/wud.env, /opt/immich-power-tools/power-tools.env, /opt/firefly/eb-private.pem "
+                "i /opt/poczta/webmail/sekrety/webmail.passwd oraz /opt/jellyfin/admin-password.")
+        self.assertEqual(cs.secret_paths(text), {
+            "/opt/paperless/.env", "/opt/homepage/wud.env", "/opt/immich-power-tools/power-tools.env", "/opt/firefly/eb-private.pem",
+            "/opt/poczta/webmail/sekrety/webmail.passwd", "/opt/jellyfin/admin-password"})
+
+    def test_home_config_normalized(self):
+        text = "/home/claude/.config/homelab/linear-token i ~/.config/homelab/cezar-api"
+        self.assertEqual(cs.secret_paths(text),
+                         {"~/.config/homelab/linear-token", "~/.config/homelab/cezar-api"})
+
+    def test_etc_files(self):
+        text = "/etc/claude-gate/passwd /etc/pve-op/deploy_key.pub /etc/pve-op/deploy_key /etc/caddy/cezar-auth.env"
+        self.assertEqual(cs.secret_paths(text),
+                         {"/etc/claude-gate/passwd", "/etc/pve-op/deploy_key", "/etc/caddy/cezar-auth.env"})
+
+    def test_ignored(self):
+        text = ("~/.config/homelab/automerge-disabled /opt/x/.env /opt/poczta/.env.example "
+                "/opt/poczta/sekrety/../../../root /opt/poczta/sekrety/webmail.passwd.tmp")
+        self.assertEqual(cs.secret_paths(text), set())
+
+    def test_not_secrets(self):
+        self.assertEqual(cs.secret_paths("/opt/homepage/config/services.yaml /etc/passwd"), set())
+
+
+class Missing(unittest.TestCase):
+    def test_exact_and_directory(self):
+        reg = "| `/opt/paperless/sekrety/mcp/tokens.toml` | `~/.config/homelab/pve-token` |"
+        used = {"/opt/paperless/sekrety/mcp", "/opt/paperless/sekrety/mcp/tokens.toml",
+                "~/.config/homelab/pve-token", "/opt/spliit/.env"}
+        self.assertEqual(cs.missing(reg, used), ["/opt/spliit/.env"])
+
+    def test_registry_with_full_home(self):
+        reg = "/home/claude/.config/homelab/linear-token"
+        self.assertEqual(cs.missing(reg, {"~/.config/homelab/linear-token"}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

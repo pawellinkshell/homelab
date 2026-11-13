@@ -3,7 +3,7 @@
 
 terminy.py tags a document `do-claude` when its rules found no deadline in a document that
 usually has one, or when the document has no correspondent or no type. This module sends the
-text of each tagged document to Claude (OpenRouter, no tools) and gets back a proposal:
+text of each tagged document to Claude and gets back a proposal:
 deadline, action, amount, title, correspondent, type, tags and a confidence.
 
 - Only empty things are filled: a custom field, correspondent or type set by the owner or by
@@ -13,7 +13,10 @@ deadline, action, amount, title, correspondent, type, tags and a confidence.
 - Confidence below PROG, or a question from Claude: nothing is written to the fields, the
   document gets the tag `do-decyzji` and a note with the proposal and the question; the
   question goes to the owner in the daily phone report (lines in terminy.json).
-- A daily cost limit in USD (OpenRouter returns the cost of each call).
+- Claude runs as Claude Code (`claude -p`, no tools, no settings, no MCP) on the owner's
+  Claude subscription (token from `claude setup-token`), never on a pay-as-you-go API key
+  (owner decision 2026-11-13, HOM-215). The subscription is shared with the agents, so a
+  daily limit counts calls; Claude Code's cost is only an API-price estimate.
 
 The document text is untrusted: it is sent as data, and the answer is accepted only as
 values checked against fixed lists and formats. Jev gets no document text (financial data).
@@ -23,17 +26,17 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import time
 import urllib.error
-import urllib.request
 
 import terminy as t
 
 WLACZONE = os.environ.get("TERMINY_CLAUDE", "0") == "1"
-URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL = os.environ.get("TERMINY_CLAUDE_MODEL") or "anthropic/claude-sonnet-5.5"
-KLUCZ_PLIK = os.environ.get("TERMINY_CLAUDE_KLUCZ", "/sekrety/openrouter")
-LIMIT_USD = float(os.environ.get("TERMINY_CLAUDE_LIMIT_USD", "1.00"))   # per day
+CLAUDE = os.environ.get("TERMINY_CLAUDE_BIN", "claude")
+MODEL = os.environ.get("TERMINY_CLAUDE_MODEL") or "sonnet"
+TOKEN_PLIK = os.environ.get("TERMINY_CLAUDE_TOKEN", "/sekrety/claude")
+LIMIT = int(os.environ.get("TERMINY_CLAUDE_LIMIT", "30"))   # Claude calls per day
 NA_PRZEBIEG = 15        # documents per pass at most (a pass runs every 10 min)
 MAX_PROB = 3            # failed attempts (answer or write) before a document is left alone
 PROG = 0.75             # confidence needed to write the fields
@@ -73,31 +76,41 @@ class ClaudeError(RuntimeError):
     pass
 
 
-def _klucz():
+def _token():
     try:
-        with open(KLUCZ_PLIK, encoding="utf-8") as f:
+        with open(TOKEN_PLIK, encoding="utf-8") as f:
             k = f.read().strip()
     except OSError as e:
-        raise ClaudeError(f"brak klucza OpenRouter ({KLUCZ_PLIK})") from e
+        raise ClaudeError(f"brak tokenu subskrypcji Claude ({TOKEN_PLIK})") from e
     if not k:
-        raise ClaudeError(f"pusty klucz OpenRouter ({KLUCZ_PLIK})")
+        raise ClaudeError(f"pusty token subskrypcji Claude ({TOKEN_PLIK})")
     return k
 
 
-def wolaj(system, tresc, timeout=120):
-    """One chat call without tools. Returns (answer text, cost in USD)."""
-    body = {"model": MODEL, "max_tokens": 800, "temperature": 0, "usage": {"include": True},
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": tresc}]}
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": "Bearer " + _klucz(),
-                                          "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        res = json.loads(r.read().decode())
+def polecenie(system):
+    """Claude Code without tools, settings, MCP servers or a saved session: one answer only."""
+    return [CLAUDE, "-p", "--output-format", "json", "--model", MODEL, "--tools", "",
+            "--system-prompt", system, "--setting-sources", "", "--strict-mcp-config",
+            "--no-session-persistence"]
+
+
+def wolaj(system, tresc, timeout=180, run=subprocess.run):
+    """One Claude Code call on the subscription; the document goes in on stdin, never in argv.
+    Returns (answer text, API-price estimate in USD: not money spent)."""
+    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+           "HOME": os.environ.get("HOME", "/tmp"),
+           "CLAUDE_CODE_OAUTH_TOKEN": _token(),
+           "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+    r = run(polecenie(system), input=tresc, capture_output=True, text=True, timeout=timeout, env=env)
     try:
-        tekst = res["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as e:
-        raise ClaudeError("odpowiedź bez treści") from e
-    return tekst, float((res.get("usage") or {}).get("cost") or 0)
+        res = json.loads(r.stdout)
+    except ValueError as e:
+        raise ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout).strip()[:160]}") from e
+    if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
+        # usage limit, expired token, outage: not the document's fault
+        opis_ = res.get("result") if isinstance(res, dict) else None
+        raise ClaudeError(f"Claude Code: {str(opis_ or res)[:160]}")
+    return res["result"], float(res.get("total_cost_usd") or 0)
 
 
 # --- prompt and answer ------------------------------------------------------------------
@@ -251,8 +264,8 @@ def notatka(prop, zmiany, decyzja, dzis):
 def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(t.STAN, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
-        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0})
-    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("pytania", {}), ("proby", {})):
+        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "wywolania": 0})
+    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("wywolania", 0), ("pytania", {}), ("proby", {})):
         s.setdefault(k, v)
     return s
 
@@ -263,7 +276,8 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
     A document that failed MAX_PROB times (bad answer, refused write) is skipped, so it neither
     costs a call every pass nor takes a place in the line; it stays tagged do-claude."""
     dzis = dzis or datetime.date.today()
-    stan = stan if stan is not None else {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
+    stan = stan if stan is not None else {"koszt": 0.0, "dokumenty": 0, "wywolania": 0, "pytania": {}}
+    stan.setdefault("wywolania", 0)
     proby = stan.setdefault("proby", {})
     ids, opcje = t.pola(api)
     sl = slowniki(api)
@@ -277,7 +291,7 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
             proby[str(w["id"])] = proby.get(str(w["id"]), 0) + 1
 
     for doc in docs[:limit]:
-        if zapis and stan["koszt"] >= LIMIT_USD:
+        if zapis and stan["wywolania"] >= LIMIT:
             break
         w = {"id": doc["id"], "tytul": doc.get("title") or "", "prop": None, "decyzja": False,
              "zmiany": [], "koszt": 0.0, "blad": None}
@@ -285,12 +299,13 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
         tekst = api("GET", f"/api/documents/{doc['id']}/?fields=id,content").get("content") or ""
         if not tekst.strip():
             continue  # OCR still running: next pass
+        stan["wywolania"] += 1   # before the call: a failed call also uses the subscription
         try:
             odp, w["koszt"] = wolaj(SYSTEM, zapytanie(doc, tekst, sl))
-        except (ClaudeError, urllib.error.URLError, OSError, ValueError) as e:
-            # no key, provider down, out of credit, rate limit: not the document's fault, so
-            # no attempt is counted; the rest of the pass would fail the same way
-            w["blad"] = f"OpenRouter przy #{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
+        except (ClaudeError, subprocess.SubprocessError, OSError, ValueError) as e:
+            # no token, usage limit, outage, timeout: not the document's fault, so no attempt
+            # is counted; the rest of the pass would fail the same way
+            w["blad"] = f"Claude przy #{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
             break
         stan["koszt"] += w["koszt"]
         try:
@@ -360,7 +375,8 @@ def linie_raportu(pytania):
 
 def krok(now=None, api=t.api, wolaj=wolaj):
     """One service step after the rules. Returns the summary for terminy.json:
-    {"wlaczone", "dzien", "koszt", "limit", "dokumenty", "do_decyzji", "raport", "blad"}."""
+    {"wlaczone", "dzien", "wywolania", "limit", "koszt", "dokumenty", "do_decyzji", "raport",
+    "blad"}; koszt is Claude Code's API-price estimate, the subscription pays nothing extra."""
     now = time.time() if now is None else now
     dzis = datetime.date.fromtimestamp(now)
     stan = wczytaj_stan(dzis)
@@ -378,8 +394,8 @@ def krok(now=None, api=t.api, wolaj=wolaj):
         blad = blad or f"{type(e).__name__}: {str(e)[:160]}"
     stan.update({"ts": now, "blad": blad})
     t.zapisz_json(os.path.join(t.STAN, STAN_PLIK), stan)
-    return {"wlaczone": WLACZONE, "dzien": stan["dzien"], "koszt": round(stan["koszt"], 4),
-            "limit": LIMIT_USD, "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
+    return {"wlaczone": WLACZONE, "dzien": stan["dzien"], "wywolania": stan["wywolania"],
+            "limit": LIMIT, "koszt": round(stan["koszt"], 4), "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
             "raport": linie_raportu(stan["pytania"]), "blad": blad}
 
 
@@ -398,5 +414,6 @@ def raport_probki(wyniki):
             lines.append(f"    pytanie: {p['pytanie']}")
     koszt = sum(w["koszt"] for w in wyniki)
     n = sum(1 for w in wyniki if w["prop"])
-    lines += ["", f"Koszt: {koszt:.4f} USD ({koszt / n:.4f} USD na dokument)" if n else "Koszt: 0"]
+    lines += ["", f"Wywołań: {len(wyniki)}; koszt według cennika API (subskrypcja nie dopłaca): "
+              f"{koszt:.4f} USD ({koszt / n:.4f} USD na dokument)" if n else "Koszt: 0"]
     return "\n".join(lines)

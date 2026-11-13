@@ -1,8 +1,9 @@
 {
-  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand like paperless pdf-haslo). A Dockerfile change needs an image rebuild, which app-deploy does not do.",
+  "description": "Mail archive stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/, stan/, webmail/ (password hash, Roundcube files and DB, Tailscale state), webmail-haslo (asks for a password, copied by hand like paperless pdf-haslo). Dockerfile is installed (HOM-224: Claude Code in the image), but app-deploy does not build: after a Dockerfile change run `docker compose build --pull poczta && docker compose up -d --force-recreate poczta odsiew` (compose does not notice a rebuilt local image by itself).",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "Dockerfile", "mode": "0644"},
     {"src": "poczta.py", "mode": "0644", "restart": ["poczta"]},
     {"src": "mbsyncrc", "mode": "0644", "restart": ["poczta"]},
     {"src": "odsiew.py", "mode": "0644", "restart": ["odsiew"]},

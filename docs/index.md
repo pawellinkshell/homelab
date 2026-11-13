@@ -79,6 +79,8 @@ title: Panel homelabu
 
     [Adres i dostęp](service-addresses.md#uslugi-homelabu)
 
+    [Jak urządzić sejf i gdzie są sekrety](sekrety.md)
+
 -   :material-shield-check: **AdGuard Home**
 
     DNS i blokowanie reklam · CT 102 na Lenovo
