@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-170)
+updated: 2026-11-13 (HOM-202)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -20,6 +20,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Full report (HOM-152): odsiew writes `stan/raport/pelny.json`; Roundcube plugin `raport_poczty` serves `?_task=raport` (login required) and opens a message by Message-ID. Webmail mounts only `stan/raport`, read-only. Webhook payload has `url` (LAN) and `url_tailscale`. `SKRZYNKI` must match `dovecot.conf` prefixes (test).
 - LinkedIn (HOM-169): notifications szum; job alerts `praca` (pay parsed by `placa()`, listed in the weekly summary best paid first, `placa_roczna` only orders); InMail/messaging digest `wazne`; invitations `wazne` only with recruiter words in the body; security and "Chcę się połączyć" go to Jev.
 - Weekly summary (HOM-170): on `ODSIEW_PROBKA_DZIEN` after the daily report, a second push `zestawienie()` over 7 days by arrival `ts`: job offers, okazje, read newsletters (bulk `masowa=1`, ≥20% read in 90 days by the Maildir `S` flag), receipts with `kwota` (parsed for paragon at labelling), new sender domains Jev labelled. Once per ISO week (meta `zestawienie_tydzien`), file `stan/zestawienie.txt`, CLI `zestawienie [--wyslij]`.
+- Subscriptions (HOM-202): table `subskrypcje` in `odsiew.db`; service by sender (`SUBSKRYPCJE`), event (platnosc/nieudana/cena/anulowana) by subject only (`ZDARZENIA`), PLN amount ≥ 2 zł, keyed by Message-ID. First loop pass scans 3 years once (meta `subskrypcje_skan`), then przebieg records new mail. Shown: daily report section (failed payments, price notices, amount changes; not for `WIELE` multi-product senders), weekly summary (running + failed), `pelny.json` key `subskrypcje`, CLI `subskrypcje [--skanuj [DNI]]`.
 - Quality: Monday `probka-YYYY-MM-DD.csv` (meta `probka_tygodniowa`), grades in `stan/oceny.json`, `ocena --teraz` re-grades a sheet against current labels. Mail failed 5× (`porzucone`) is listed in the report.
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
 

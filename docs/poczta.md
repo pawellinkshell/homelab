@@ -108,6 +108,8 @@ Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty oc
 
 Oferty pracy raport dzienny tylko liczy („Oferty pracy: N” w wierszu z liczbami); listę ze stawkami ma zestawienie tygodniowe.
 
+Sekcja 🔁 **Subskrypcje** w raporcie dziennym pokazuje nowości z poczty, która przyszła od poprzedniego raportu: nieudaną płatność („Netflix — płatność nieudana”), zapowiedź zmiany ceny usługi, której nie anulowano, i płatność na inną kwotę niż poprzednia („Spotify — 26,99 zł zamiast 23,99 zł”). Skąd te dane, opisuje „Subskrypcje” niżej.
+
 Wiadomości, których Jev nie ocenił po 5 próbach (np. błąd OpenRouter), raport wymienia z nadawcą i tematem w grupie 🚫 „Bez oceny po 5 próbach”, żeby nic nie zniknęło po cichu. Nagłówek ❔ niepewnych podaje dla porównania średnią z 7 dni przed raportem, np. „❔ Niepewne (4; zwykle 2/dzień)”: wyraźny wzrost to znak, że coś zmieniło się w poczcie albo w ocenach.
 
 #### Zestawienie tygodniowe
@@ -116,11 +118,34 @@ Raz w tygodniu, w dzień próbki (poniedziałek, `ODSIEW_PROBKA_DZIEN`), po rapo
 
 - 💼 **Oferty pracy**: najlepiej płatne pierwsze, każda ze stawką z treści (np. „$160k-$200k — Senior …”; do 8 wierszy, potem liczba pozostałych). Stawka służy tylko do kolejności: podany okres (rok, miesiąc, dzień, godzina) jest przeliczany z grubsza na roczną kwotę, a bez okresu decyduje wielkość kwoty. Dolary i euro są liczone po stałym kursie.
 - 💰 **Okazje** z całego tygodnia.
+- 🔁 **Subskrypcje**: działające i te z nieudaną płatnością, z kwotą, cyklem i datą ostatniej płatności, w nagłówku przybliżony koszt miesięczny (opis niżej, „Subskrypcje”).
 - 📰 **Czytane newslettery**: nadawcy poczty masowej (z nagłówkami listy mailingowej, etykieta szum, informacja albo okazja), z których czytasz co najmniej 20% wiadomości z 90 dni (co najmniej 3 wiadomości), jeśli w tym tygodniu coś przysłali. Przeczytanie to flaga „przeczytana” z Twojej skrzynki (mbsync ją pobiera). Pomiar z 2026-11-13: żaden nadawca masowy nie jest czytany w połowie, pięciu z 269 w 20–46%, więc lista jest krótka. Znacznik masowej poczty baza ma od HOM-170, więc sekcja zapełnia się z czasem.
 - 🧾 **Paragony**: liczba paragonów i suma kwot, potem nadawcy od największej kwoty, np. „Bolt ×12 — 120,50 zł”. Kwotę odsiew czyta z treści paragonu przy ocenie: kwota w złotych z groszami, najpierw ta po słowie typu „suma”, „razem”, „do zapłaty”, inaczej największa. Pomiar na 120 dniach: kwotę ma 138 z 208 paragonów (Bolt i Glovo zawsze, powiadomienia Allegro zwykle nie); nadawca bez kwoty jest bez sumy.
 - 🆕 **Nowi nadawcy bez reguły**: domeny, które pierwszy raz pojawiły się w bazie w tym tygodniu i całą ich pocztę ocenił Jev (żadna lista ani reguła drzewa ich nie zna), z liczbą wiadomości i etykietami. To kandydaci do drzewa reguł. Baza sięga tylko do pierwszego przebiegu odsiewu, więc w pierwszym tygodniu po wdrożeniu nowy jest prawie każdy.
 
 Na dole: liczba wiadomości z tygodnia i cztery najczęstsze etykiety. Odsiew zapisuje zestawienie w `/opt/poczta/stan/zestawienie.txt` i wysyła tym samym webhookiem co raport; nieudana wysyłka jest ponawiana co 10 minut, raz na tydzień ISO (meta `zestawienie_tydzien`). Podgląd bez wysyłania: `docker exec poczta-odsiew python /app/odsiew.py zestawienie`, wysłanie od razu: `... zestawienie --wyslij`.
+
+#### Subskrypcje
+
+Lista subskrypcji z poczty ([HOM-202](https://linear.app/pawel-linkshell-homelab/issue/HOM-202)). Odsiew zna około 30 usług (Netflix, Spotify, Apple, Google Play i Google One, YouTube Premium, Uber One, Bolt, Allegro Smart!, Amazon Prime, Disney+, Max, NordVPN, ChatGPT, Orange, Korbank i inne; lista `SUBSKRYPCJE` w `odsiew.py`). Usługę rozpoznaje po nadawcy, a rodzaj wiadomości tylko po temacie, bo reklama i paragon tej samej firmy mają podobną treść i oba mają nagłówki listy mailingowej:
+
+| Zdarzenie | Przykładowe tematy |
+|---|---|
+| płatność | „Twoja faktura z firmy Apple”, „Potwierdzenie płatności Uber One”, „Faktura VAT nr …” |
+| nieudana płatność | „Twoja płatność się nie powiodła”, „Nie możemy przetworzyć płatności”, „Problem z rozliczeniem” |
+| zmiana ceny | „Zmiana ceny YouTube Premium”, „Niedługo wzrośnie cena subskrypcji…” |
+| anulowanie | „Twoja subskrypcja została anulowana”, „Jesteś teraz w Spotify Free” |
+
+Reklamy tych samych nadawców („Renew now and save”, „Zacznij od 0 zł za abonament”) nie pasują do żadnego wzorca. Kwotę odsiew czyta z treści tak jak w paragonach, tylko w złotych; kwota poniżej 2 zł to opłata albo obciążenie testowe, nie cena. Cykl wynika z mediany odstępów między płatnościami (tydzień, miesiąc, kwartał, pół roku, rok). Status:
+
+- **aktywna**: ostatnia płatność mieści się w półtora cyklu (bez cyklu: 45 dni);
+- **płatność nieudana**: ostatnie zdarzenie to nieudana płatność; tak bywa też bez paragonów (Netflix ich nie wysyła);
+- **anulowana**: ostatnie zdarzenie to anulowanie;
+- **bez płatności od dawna** albo **bez płatności** (np. tylko zapowiedzi zmiany ceny).
+
+Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple 20,32, 24,99, 40,64 i 49,99 zł w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
+
+Przy pierwszym uruchomieniu odsiew raz czyta 3 lata archiwum (meta `subskrypcje_skan`), potem dopisuje zdarzenia z nowej poczty przy ocenie (bez poczty z własnych adresów). Ta sama wiadomość w dwóch skrzynkach liczy się raz (po `Message-ID`). Lista jest w zestawieniu tygodniowym, w pełnym raporcie (zwinięta sekcja 🔁 na górze strony) i w konsoli: `docker exec poczta-odsiew python /app/odsiew.py subskrypcje`; `... subskrypcje --skanuj [DNI]` czyta archiwum jeszcze raz (domyślnie 3 lata). Nowa usługa to wiersz w `SUBSKRYPCJE` i przykład w teście `Subscriptions`.
 
 #### Pełny raport w webmailu
 
@@ -130,6 +155,7 @@ Powiadomienie mieści tylko najważniejsze grupy. Pełny raport ([HOM-152](https
 - Pokazuje wszystkie etykiety z tego samego okresu co powiadomienie: grupy wymagające uwagi są rozwinięte, informacje, paragony, szum i inne zwinięte (do 300 wiadomości na grupę).
 - Oferty pracy są posortowane według stawki, a stawka stoi pogrubiona przed nadawcą.
 - Temat wiadomości to link: webmail szuka jej w archiwum po nagłówku `Message-ID` i otwiera. Wiadomość bez tego nagłówka nie ma linku.
+- Na górze, pod terminami, zwinięta lista 🔁 subskrypcji (opis wyżej).
 - Na dole „Jakość ocen Jev”: niepewne dziennie z 14 dni, średnia, nowa próbka do oceny i historia ocen próbek (niżej, „Tryb próbny”).
 
 Odsiew zapisuje dane strony w `/opt/poczta/stan/raport/pelny.json` przy każdym raporcie dziennym. Webmail ma zamontowany tylko ten katalog, tylko do odczytu, a obsługuje go wtyczka `roundcube-plugin/raport_poczty`.

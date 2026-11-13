@@ -539,6 +539,125 @@ class WeeklySummary(Base):
         self.assertEqual(stan["zestawienie"], {"wyslany": True})
 
 
+class Subscriptions(Base):
+    """Subscriptions from mail (HOM-202): events by subject, the list, report lines."""
+
+    def m(self, adres, temat):
+        return {"adres": adres, "temat": temat}
+
+    def test_events_by_subject(self):
+        przypadki = {
+            ("info@account.netflix.com", "Twoja płatność się nie powiodła"): ("Netflix", "nieudana"),
+            ("no_reply@email.apple.com", "Twoja faktura z firmy Apple"):
+                ("Apple (App Store, iCloud)", "platnosc"),
+            ("no_reply@email.apple.com", "Problem z rozliczeniem"):
+                ("Apple (App Store, iCloud)", "nieudana"),
+            ("no-reply@spotify.com", "Nie możemy przetworzyć płatności."): ("Spotify", "nieudana"),
+            ("no-reply@spotify.com", "Jesteś teraz w Spotify Free"): ("Spotify", "anulowana"),
+            ("googleplay-noreply@google.com", "Niedługo wzrośnie cena subskrypcji aplikacji Google One"):
+                ("Google Play / Google One", "cena"),
+            ("googleplay-noreply@google.com",
+             "Płatność za subskrypcję Google One została odrzucona"): ("Google Play / Google One", "nieudana"),
+            ("no-reply@youtube.com", "[WYMAGANE DZIAŁANIE] Zmiana ceny YouTube Premium"):
+                ("YouTube Premium", "cena"),
+            ("uberone@uber.com", "Potwierdzenie płatności Uber One"): ("Uber One", "platnosc"),
+            ("pl.event@email.huel.com", "Anulowaliśmy Twoją subskrypcję ⏹️"): ("Huel", "anulowana"),
+            ("powiadomienia@allegro.pl", "Potwierdzenie zakupu Allegro Smart! Twoja faktura"):
+                ("Allegro Smart!", "platnosc"),
+            ("no-reply@orange.com", "e-faktura Orange 01.2023"): ("Orange", "platnosc"),
+            ("kerp@korbank.pl", "Faktura VAT nr 1/1/11/2026/KMC z Korbank"):
+                ("Korbank (internet)", "platnosc"),
+            ("noreply@tm.openai.com", "ChatGPT - Your new plan"): ("ChatGPT", "platnosc"),
+        }
+        for (adres, temat), cel in przypadki.items():
+            self.assertEqual(self.o.subskrypcja(self.m(adres, temat)), cel, temat)
+        # adverts and other mail of the same senders are no event
+        for adres, temat in (("no-reply@spotify.com", "Playlisty ułożone specjalnie pod Twój gust."),
+                             ("no-reply@orange.com", "Zacznij od 0 zł za abonament –nawet przez 5 mies."),
+                             ("support@mail.nordvpn.com", "Renew now and save"),
+                             ("powiadomienia@allegro.pl", "Przesyłka czeka na odbiór"),
+                             ("uber@uber.com", "Potwierdzenie płatności za przejazd"),
+                             ("no_reply@email.apple.com", "Zabrakło Ci miejsca w iCloud"),
+                             ("shop@example.com", "Twoja faktura")):
+            self.assertIsNone(self.o.subskrypcja(self.m(adres, temat)), temat)
+
+    def test_catalogue(self):
+        nazwy = [n for n, _, _ in self.o.SUBSKRYPCJE]
+        self.assertEqual(len(nazwy), len(set(nazwy)))
+        self.assertLessEqual(self.o.WIELE, set(nazwy))
+        self.assertEqual([z for z, _ in self.o.ZDARZENIA], ["nieudana", "cena", "anulowana", "platnosc"])
+
+    def historia(self):
+        """Spotify monthly with a new price, Huel cancelled, Apple with several products, an
+        own address that must not count, then a Netflix failure today."""
+        for wiek, kw in ((70, "23,99"), (40, "23,99"), (10, "26,99")):
+            self.mail(od="Spotify <no-reply@spotify.com>", temat="Potwierdzenie zakupu usługi Spotify",
+                      tresc=f"Premium Individual\nRazem: {kw} zł\nPodatek 0,50 zł", wiek=wiek * 86400)
+        self.mail(od="Huel <pl.event@email.huel.com>", temat="Potwierdzenie płatności", wiek=50 * 86400)
+        self.mail(od="Huel <pl.event@email.huel.com>", temat="Anulowaliśmy Twoją subskrypcję",
+                  wiek=20 * 86400)
+        for wiek, kw in ((35, "49,99"), (5, "4,99")):
+            self.mail(od="Apple <no_reply@email.apple.com>", temat="Twoja faktura z firmy Apple",
+                      tresc=f"Razem {kw} zł", wiek=wiek * 86400)
+        self.mail(od="Netflix <info@account.netflix.com>", temat="Twoja płatność się nie powiodła",
+                  wiek=3600)
+        self.o.pierwszy_skan_subskrypcji(self.db, NOW)
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("informacja"))
+
+    def test_list_and_status(self):
+        self.historia()
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM subskrypcje").fetchone()[0], 8)
+        lista = {s["usluga"]: s for s in self.o.lista_subskrypcji(self.db, NOW)}
+        sp = lista["Spotify"]
+        self.assertEqual((sp["status"], sp["cykl"], sp["kwota"], sp["poprzednia"], sp["platnosci"]),
+                         ("aktywna", "miesiąc", 26.99, 23.99, 3))
+        self.assertEqual(sp["miesiecznie"], 26.99)
+        self.assertEqual(lista["Huel"]["status"], "anulowana")
+        self.assertEqual(lista["Netflix"]["status"], "nieudana")   # no receipts, a failure today
+        self.assertIsNone(lista["Apple (App Store, iCloud)"]["poprzednia"])   # several products
+        self.assertEqual(next(iter(lista)), "Netflix")   # failed first
+        self.assertEqual(self.o.linia_subskrypcji(sp),
+                         f"• Spotify — 26,99 zł (było 23,99 zł) co miesiąc, ostatnio "
+                         f"{sp['ostatnia']}")
+        # 100 days later Spotify lapsed
+        self.assertEqual({s["usluga"]: s["status"] for s in self.o.lista_subskrypcji(
+            self.db, NOW + 100 * 86400)}["Spotify"], "wygasla")
+
+    def test_daily_and_weekly(self):
+        self.historia()
+        rap = self.o.raport(self.db, NOW, NOW - 86400)["message"]
+        self.assertIn("🔁 Subskrypcje (1)\n• Netflix — płatność nieudana", rap)
+        tydzien = self.o.subskrypcje_dnia(self.db, NOW - 12 * 86400, NOW)
+        self.assertIn("• Spotify — 26,99 zł zamiast 23,99 zł", tydzien)
+        self.assertFalse([x for x in tydzien if "Apple" in x])
+        z = self.o.zestawienie(self.db, NOW, {})["message"]
+        self.assertIn("🔁 Subskrypcje (3, ok. ", z)
+        self.assertIn("• Spotify — 26,99 zł (było 23,99 zł) co miesiąc", z)
+        self.assertNotIn("Huel", z)
+        pelny = self.o.raport_pelny(self.db, {"title": "t"}, NOW, NOW - 86400)
+        self.assertEqual(pelny["subskrypcje"][0]["linia"], "Netflix — kwota ? — płatność nieudana")
+
+    def test_first_scan_once_and_no_duplicates(self):
+        self.mail(od="Uber <uberone@uber.com>", temat="Potwierdzenie płatności Uber One",
+                  tresc="Razem 12,99 zł", wiek=3600, naglowki="Message-ID: <u1@uber.com>\n")
+        self.mail(od="Uber <uberone@uber.com>", temat="Potwierdzenie płatności Uber One",
+                  tresc="Razem 12,99 zł", wiek=3600, konto="gmail",
+                  naglowki="Message-ID: <u1@uber.com>\n")   # the same mail in a second mailbox
+        self.o.pierwszy_skan_subskrypcji(self.db, NOW)
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("informacja"))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM subskrypcje").fetchone()[0], 1)
+        self.assertEqual(json.loads(self.o.meta(self.db, "subskrypcje_skan"))["zdarzenia"], 1)
+        self.mail(od="Uber <uberone@uber.com>", temat="Potwierdzenie płatności Uber One", wiek=60)
+        self.o.pierwszy_skan_subskrypcji(self.db, NOW)   # done: not again
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM subskrypcje").fetchone()[0], 1)
+
+    def test_tiny_amount_is_no_price(self):
+        self.mail(od="Allegro <powiadomienia@allegro.pl>", temat="Kolejny okres Allegro Smart!",
+                  tresc="Dopłata 1,00 zł", wiek=3600)
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("informacja"))
+        self.assertIsNone(self.db.execute("SELECT kwota FROM subskrypcje").fetchone()[0])
+
+
 class Pass(Base):
     def test_labels_new_mail_once(self):
         self.mail(temat="Pilne", tresc="Zapłać do piątku")
@@ -1122,7 +1241,7 @@ class ReportPlugin(unittest.TestCase):
 
     def test_plugin_reads_only_keys_odsiew_writes(self):
         php = self.czytaj("roundcube-plugin", "raport_poczty", "raport_poczty.php")
-        uzyte = set(re.findall(r"\$(?:d|s|p|o|cel)\['(\w+)'\]", php))
+        uzyte = set(re.findall(r"\$(?:d|s|p|o|u|cel)\['(\w+)'\]", php))
         tmp = tempfile.mkdtemp()
         o = load(tmp)
         db = o.baza()
@@ -1131,6 +1250,7 @@ class ReportPlugin(unittest.TestCase):
         d = o.raport_pelny(db, {"title": "t"}, NOW, NOW - 3600, {"plik": "p.csv", "n": 1})
         klucze = set(d) | set(o._pozycja(r)) | {"etykieta", "nazwa", "ikona", "liczba", "pozycje"}
         klucze |= {"plik", "n", "data", "tryb", "ocenione", "trafne"}  # probka and oceny entries
+        klucze |= {"status", "linia"}   # subskrypcje entries (HOM-202)
         self.assertEqual(uzyte - klucze, set())
         self.assertIn("_task=raport", o.RAPORT_URL)
         db.close()

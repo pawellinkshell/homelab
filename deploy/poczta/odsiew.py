@@ -34,6 +34,8 @@ Commands:
     odsiew.py raz             one scan pass
     odsiew.py raport [--wyslij]   print the report for the last 24 h; --wyslij pushes it
     odsiew.py zestawienie [--wyslij]   print the weekly summary for the last 7 days (HOM-170)
+    odsiew.py subskrypcje [--skanuj [DNI]]   print the subscription list (HOM-202); --skanuj
+                              reads DNI days of archive first (default 3 years)
     odsiew.py ponow [H]       label mail from the last H hours (default 24) again
     odsiew.py probka [N]      write $POCZTA_STAN/probka.csv with N random labelled mails
     odsiew.py ocena [PLIK] [--teraz]   accuracy from the sheet (column "poprawna" filled by the
@@ -234,6 +236,8 @@ def baza():
             db.execute(f"ALTER TABLE maile ADD COLUMN {kol} {typ}")
     db.execute("CREATE INDEX IF NOT EXISTS maile_ts ON maile (ts)")
     db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
+    db.execute("""CREATE TABLE IF NOT EXISTS subskrypcje (id TEXT PRIMARY KEY, usluga TEXT,
+        zdarzenie TEXT, ts REAL, kwota REAL, temat TEXT)""")   # HOM-202
     db.commit()
     return db
 
@@ -644,6 +648,8 @@ def przebieg(db, now=None, decide=None, puls=None):
             # Own sent mail (Gmail keeps it in "All Mail") is not reported, but From can be
             # forged ("sent from your own account" extortion), so Jev still checks for scams.
             wlasna = mail["adres"] in wlasne
+            if not wlasna:
+                zapisz_subskrypcje(db, klucz, ts, mail)   # any label: an ad is not an event
             reg = regula(mail["adres"], reguly)   # the owner's lists win over the tree
             if reg:
                 zrodlo = "lista"
@@ -750,7 +756,7 @@ def terminy(now):
 IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
          "urzedy": "🏛️", "podroze": "✈️", "niepewne": "❔", "alert": "🔔", "porzucone": "🚫",
          "informacja": "ℹ️", "paragon": "🧾", "szum": "🗑️", "bez-oceny": "⏳", "wlasna": "📤",
-         "okazja": "💰", "praca": "💼"}
+         "okazja": "💰", "praca": "💼", "subskrypcje": "🔁"}
 # Listed one by one, in this order; the groups from the rule tree (HOM-168) follow the three
 # labels that need attention, then money without effort (HOM-169).
 LISTOWANE = ("do-zrobienia", "wazne", "podejrzane") + GRUPY + ("okazja",)
@@ -785,7 +791,8 @@ def raport(db, now=None, od_ts=None, probka=None):
 
     Only what needs attention is listed: do-zrobienia, wazne, podejrzane and the rule-tree groups
     (ludzie, rachunki, urzedy, podroze), with repeats of the same sender and subject folded into
-    one line, then mail Jev gave up on after MAX_PROB attempts. Job offers wait for the weekly
+    one line, then subscription news (subskrypcje_dnia(), HOM-202) and mail Jev gave up on after
+    MAX_PROB attempts. Job offers wait for the weekly
     summary (zestawienie()).
     niepewne and alert are a header and one line of senders (niepewne with the daily average of
     the week before); the rest are counts. `probka` ({"plik", "n"}) adds a line about the
@@ -819,6 +826,11 @@ def raport(db, now=None, od_ts=None, probka=None):
         lines += [f"• {kto} — {_xn(temat, n)}" for (kto, temat), n in poz[:MAX_POZYCJI]]
         if len(poz) > MAX_POZYCJI:
             lines.append(f"… i {sum(n for _, n in poz[MAX_POZYCJI:])} więcej")
+    subs = subskrypcje_dnia(db, od_ts, now)   # by arrival: the first scan adds old mail
+    if subs:
+        lines += ([""] if lines else []) + [f"{IKONY['subskrypcje']} Subskrypcje ({len(subs)})"]
+        naglowki.add(lines[-1])
+        lines += subs[:MAX_POZYCJI]
     for e in ("niepewne", "alert"):
         if not grupy[e]:
             continue
@@ -933,7 +945,9 @@ def raport_pelny(db, rap, now, od_ts, probka=None):
             "tytul": rap["title"], "terminy": terminy_linie,
             "sekcje": sekcje, "niepewne_dni": [[r["d"], r["n"]] for r in dni],
             "niepewne_srednio": round(niepewne_srednio(db, od_ts), 1),
-            "oceny": oceny_historia()[-8:], "probka": probka}
+            "oceny": oceny_historia()[-8:], "probka": probka,
+            "subskrypcje": [{**s, "linia": linia_subskrypcji(s)[2:]}
+                            for s in lista_subskrypcji(db, now)]}
 
 
 def probka_tygodniowa(db, now):
@@ -1057,7 +1071,7 @@ def czytane_newslettery(db, od_ts, now, czytane=None):
 
 def zestawienie(db, now=None, czytane=None):
     """Weekly summary of the last 7 days: job offers (the best paid first), money without
-    effort, newsletters the owner reads, receipts with their amounts and senders no rule knows.
+    effort, running subscriptions (HOM-202), newsletters the owner reads, receipts with their amounts and senders no rule knows.
     Returns {"title", "message"}; plain text like raport()."""
     now = time.time() if now is None else now
     od_ts = now - TYDZIEN
@@ -1085,6 +1099,12 @@ def zestawienie(db, now=None, czytane=None):
         poz = _policz((_kto(r["od"]), (r["temat"] or "(bez tematu)")[:80]) for r in okazje)
         sekcja(f"{IKONY['okazja']} Okazje ({len(okazje)})",
                [f"• {kto} — {_xn(temat, n)}" for (kto, temat), n in poz.items()])
+    subs = [s for s in lista_subskrypcji(db, now) if s["status"] in ("aktywna", "nieudana")]
+    if subs:
+        mies = sum(s["miesiecznie"] or 0 for s in subs)
+        sekcja(f"{IKONY['subskrypcje']} Subskrypcje ({len(subs)}"
+               + (f", ok. {_zl(mies)} miesięcznie)" if mies else ")"),
+               [linia_subskrypcji(s) for s in subs], ile=12)
     czyt = czytane_newslettery(db, od_ts, now, czytane)
     if czyt:
         sekcja(f"📰 Czytane newslettery ({len(czyt)})",
@@ -1136,6 +1156,215 @@ def zestawienie_tygodniowe(db, now, post=None):
     if blad in (None, "brak-webhooka"):  # a failed send is tried again on the next pass
         ustaw_meta(db, "zestawienie_tydzien", datetime.datetime.fromtimestamp(now).strftime("%G-W%V"))
     return {"dzien": dzien(now), "ts": now, "wyslany": blad is None, "blad": blad}
+
+
+# --- subscriptions (HOM-202) ------------------------------------------------------
+# Recurring payments read from the mail of known services: the last payment, its amount, the
+# cycle and whether the subscription still runs. The sender decides the service; only the
+# subject decides the kind of event (the body of a receipt and of an advert look alike, and
+# most of these services send both with list headers). Amounts are PLN only (kwota()).
+
+_D = r"@(?:[\w-]+\.)*"   # the domain and any subdomain
+SUBSKRYPCJE = (   # (service, sender address regex, subject filter or None); first match wins
+    ("Netflix", _D + r"netflix\.com$", None),
+    ("Spotify", _D + r"spotify\.com$", None),
+    ("Apple (App Store, iCloud)", _D + r"apple\.com$", None),
+    ("Google Play / Google One", r"^(?:googleplay|googleone|payments)-noreply@google\.com$", None),
+    ("YouTube Premium", _D + r"youtube\.com$", None),
+    ("Uber One", r"^uberone@uber\.com$", None),
+    ("Bolt (karnet, Bolt Plus)", _D + r"bolt\.eu$", r"karnet|bolt plus|członkostw"),
+    ("Allegro Smart!", _D + r"allegro\.pl$", r"smart"),
+    ("Amazon Prime", _D + r"amazon\.(?:pl|com|de)$", r"prime"),
+    ("Disney+", _D + r"disneyplus\.com$", None),
+    ("Max", _D + r"(?:hbo)?max\.com$", None),
+    ("Canal+", _D + r"canalplus\.\w+$", None),
+    ("NordVPN", _D + r"nordvpn\.com$", None),
+    ("ChatGPT", _D + r"openai\.com$", None),
+    ("Cookidoo", _D + r"(?:vorwerk|cookidoo)\.\w+$", None),
+    ("Huel", _D + r"huel\.com$", None),
+    ("MultiSport", _D + r"(?:benefitsystems|multisport)\.pl$", None),
+    ("Orange", _D + r"orange\.(?:pl|com)$", r"faktur|rachun|płatno"),
+    ("Korbank (internet)", _D + r"korbank\.pl$", None),
+    ("Dropbox", _D + r"dropbox(?:mail)?\.com$", None),
+    ("Microsoft 365", _D + r"microsoft\.com$", r"365|subskrypc|subscription"),
+    ("LinkedIn Premium", _D + r"linkedin\.com$", r"premium|zamówienie linkedin|faktur|receipt"),
+    ("Tidal", _D + r"tidal\.com$", None),
+    ("Storytel", _D + r"storytel\.\w+$", None),
+    ("Legimi", _D + r"legimi\.\w+$", None),
+    ("Empik Premium", _D + r"empik\.com$", r"premium"),
+    ("Patreon", _D + r"patreon\.com$", None),
+    ("PlayStation Plus", _D + r"playstation\.com$", r"plus|subskrypc|subscription"),
+    ("Xbox Game Pass", _D + r"xbox\.com$", None),
+)
+# Kinds of event by subject, the first match wins: a failed payment mail also says "płatność".
+# Measured on the 2023-26 archive (2026-11-13): every receipt, failure, price change and
+# cancellation of the services above matches; their adverts ("Renew now and save", "Zacznij od
+# 0 zł za abonament") match nothing.
+ZDARZENIA = (
+    ("nieudana", r"nie powiod|nie mo[żz]emy przetworzy|nie uda[łl]o (?:nam )?si[ęe] "
+                 r"(?:przetworzy|pobra|obciąży)|nieudan|odrzucon|problem z (?:rozliczeni|płatno)"
+                 r"|payment (?:failed|declined|problem)|declined|could ?n[o'’]t (?:process|charge)"
+                 r"|unable to (?:process|charge)|update your payment|zaktualizuj \w+ płatno"),
+    ("cena", r"zmian\w* cen|wzro\w* cen|now\w* cen|warunki i cen|cen\w* (?:\w+ ){0,3}(?:wzro|zmieni)"
+             r"|price (?:change|increase|update)|podwyżk"),
+    ("anulowana", r"(?:subskrypcj|członkostw|abonament|subscription|membership|premium)\w*.{0,40}"
+                  r"(?:anulow|wygas|zakończ|cancel|ended|expired)|(?:anulow|cancel)\w*.{0,30}"
+                  r"(?:subskrypcj|członkostw|subscription|membership)|jesteś teraz w \w+ free"
+                  r"|benefits have ended"),
+    ("platnosc", r"faktur|rachunek|paragon|receipt|invoice|potwierdzenie (?:płatno|zamówienia|"
+                 r"zakupu|subskrypcji|odnowienia)|subskrypcja została potwierdzona|podsumowanie "
+                 r"(?:transakcji|zakupu)|payment (?:confirmation|received|successful)|płatność "
+                 r"(?:została )?(?:zrealizowana|przyjęta|zaksięgowana)|odnowion|renewed"
+                 r"|your (?:new )?(?:paid )?plan|dziękujemy za (?:zakup|płatność)|kolejny okres"),
+)
+# Several subscriptions or passes behind one sender: amounts differ by product, so a new amount
+# is not a price change (measured: Apple 20,32 / 24,99 / 40,64 / 49,99 zł in one month).
+WIELE = {"Apple (App Store, iCloud)", "Google Play / Google One", "Bolt (karnet, Bolt Plus)"}
+_SUBSKRYPCJE = tuple((n, re.compile(a, re.I), re.compile(t, re.I) if t else None)
+                     for n, a, t in SUBSKRYPCJE)
+_ZDARZENIA = tuple((z, re.compile(w, re.I)) for z, w in ZDARZENIA)
+CYKLE = ((10, "tydzień", 7), (45, "miesiąc", 30), (120, "kwartał", 91), (250, "pół roku", 182),
+         (10 ** 6, "rok", 365))   # (median gap up to, name, days)
+SUB_ODSTEP_MIN = 5        # days; receipts closer than this (two apps, a resend) are one payment
+SUB_BEZ_CYKLU = 45        # days a subscription with one payment counts as running
+SUB_SKAN_DNI = 3 * 365    # days of archive the first scan reads
+SUB_KWOTA_MIN = 2.0       # zł; a smaller amount in a receipt is a fee or a test charge, not the price
+STATUSY = {"aktywna": "aktywna", "nieudana": "płatność nieudana", "anulowana": "anulowana",
+           "wygasla": "bez płatności od dawna", "bez-platnosci": "bez płatności"}
+
+
+def subskrypcja(mail):
+    """(service, event) of a mail from a known subscription service, or None."""
+    for nazwa, adres, filtr in _SUBSKRYPCJE:
+        if adres.search(mail["adres"] or ""):
+            if filtr and not filtr.search(mail["temat"] or ""):
+                return None
+            for zdarzenie, wzor in _ZDARZENIA:
+                if wzor.search(mail["temat"] or ""):
+                    return nazwa, zdarzenie
+            return None
+    return None
+
+
+def zapisz_subskrypcje(db, klucz, ts, mail):
+    """Record the subscription event of one mail; True if it is a new one. Keyed by Message-ID
+    so the same mail in two mailboxes counts once."""
+    sub = subskrypcja(mail)
+    if not sub:
+        return False
+    kw = kwota(mail["temat"] + "\n" + mail["tresc"])
+    cur = db.execute("""INSERT OR IGNORE INTO subskrypcje (id, usluga, zdarzenie, ts, kwota, temat)
+                  VALUES (?, ?, ?, ?, ?, ?)""",
+               (mail["msgid"] or klucz, sub[0], sub[1], ts,
+                kw if kw and kw >= SUB_KWOTA_MIN else None, mail["temat"][:200]))
+    return cur.rowcount > 0
+
+
+def skanuj_subskrypcje(db, od_ts, puls=None):
+    """Read the archive since od_ts for subscription events (the first run and the CLI).
+    Returns the number of new events."""
+    n = 0
+    for klucz, _konto, _folder, path, ts in nowe_pliki(od_ts, set()):
+        if puls:
+            puls()
+        try:
+            mail = wczytaj_mail(path)
+        except Exception:  # noqa: BLE001 - one unreadable file must not end the scan
+            continue
+        n += zapisz_subskrypcje(db, klucz, ts, mail)
+    db.commit()
+    return n
+
+
+def _cykl(platnosci):
+    """(name, days) from the median gap between payments, or (None, None)."""
+    dni = sorted({datetime.date.fromtimestamp(r["ts"]) for r in platnosci})
+    odstepy, ostatni = [], None
+    for d in dni:
+        if ostatni is None or (d - ostatni).days >= SUB_ODSTEP_MIN:
+            if ostatni is not None:
+                odstepy.append((d - ostatni).days)
+            ostatni = d
+    if not odstepy:
+        return None, None
+    mediana = sorted(odstepy)[len(odstepy) // 2]
+    return next((n, d) for g, n, d in CYKLE if mediana <= g)
+
+
+def lista_subskrypcji(db, now=None):
+    """Every known service with an event: status, last payment, amount, cycle and the monthly
+    cost. Running ones first, the most expensive first."""
+    now = time.time() if now is None else now
+    uslugi = {}
+    for r in db.execute("SELECT * FROM subskrypcje WHERE ts <= ? ORDER BY ts", (now,)):
+        uslugi.setdefault(r["usluga"], []).append(r)
+    out = []
+    for usluga, rs in uslugi.items():
+        plat = [r for r in rs if r["zdarzenie"] == "platnosc"]
+        cykl, dni = _cykl(plat)
+        okno = (dni * 1.5 + 7 if dni else SUB_BEZ_CYKLU) * 86400
+        stan = [r for r in rs if r["zdarzenie"] != "cena"]
+        if not stan:
+            status = "bez-platnosci"    # only price notices: a member that gets no receipts
+        elif stan[-1]["zdarzenie"] == "anulowana":
+            status = "anulowana"
+        elif now - stan[-1]["ts"] > okno:
+            status = "wygasla" if plat else "bez-platnosci"
+        elif stan[-1]["zdarzenie"] == "nieudana":
+            status = "nieudana"         # also without receipts (Netflix sends none)
+        else:
+            status = "aktywna"
+        kwoty = [r["kwota"] for r in plat if r["kwota"]]
+        ost = plat[-1] if plat else None
+        kw = kwoty[-1] if kwoty else None   # the last known amount (a receipt may have none)
+        if usluga in WIELE:
+            kwoty = kwoty[-1:]
+        out.append({
+            "usluga": usluga, "status": status, "opis": STATUSY[status], "cykl": cykl,
+            "ostatnia": datetime.date.fromtimestamp(ost["ts"]).isoformat() if ost else None,
+            "kwota": kw, "poprzednia": kwoty[-2] if kw and len(kwoty) > 1 and kwoty[-2] != kw else None,
+            "miesiecznie": round(kw * 30 / dni, 2) if kw and dni else None,
+            "platnosci": len(plat)})
+    kolej = {"nieudana": 0, "aktywna": 1, "anulowana": 2, "wygasla": 3, "bez-platnosci": 4}
+    return sorted(out, key=lambda s: (kolej[s["status"]], -(s["miesiecznie"] or 0), s["usluga"]))
+
+
+def linia_subskrypcji(s):
+    """One line of the list: "• Netflix — 49,99 zł co miesiąc, ostatnio 2026-10-12"."""
+    kw = (_zl(s["kwota"]) + (f" (było {_zl(s['poprzednia'])})" if s["poprzednia"] else "")
+          if s["kwota"] else "kwota ?")
+    cykl = f" co {s['cykl']}" if s["cykl"] else ""
+    ost = f", ostatnio {s['ostatnia']}" if s["ostatnia"] else ""
+    stan = "" if s["status"] == "aktywna" else f" — {s['opis']}"
+    return f"• {s['usluga']} — {kw}{cykl}{ost}{stan}"
+
+
+def subskrypcje_dnia(db, od_ts, now):
+    """Report lines for subscription news that arrived in (od_ts, now]: failed payments, price
+    change notices (not of a cancelled or lapsed service) and a payment with another amount than the one before."""
+    stan = {s["usluga"]: s for s in lista_subskrypcji(db, now)}
+    linie = []
+    for r in db.execute("SELECT * FROM subskrypcje WHERE ts > ? AND ts <= ? ORDER BY ts",
+                        (od_ts, now)):
+        s = stan.get(r["usluga"], {})
+        if r["zdarzenie"] == "nieudana":
+            linie.append(f"• {r['usluga']} — płatność nieudana")
+        elif r["zdarzenie"] == "cena" and s.get("status") not in ("anulowana", "wygasla"):
+            linie.append(f"• {r['usluga']} — zmiana ceny: {r['temat'][:70]}")
+        elif r["zdarzenie"] == "platnosc" and r["kwota"] and r["usluga"] not in WIELE:
+            przed = db.execute("""SELECT kwota FROM subskrypcje WHERE usluga = ? AND ts < ? AND
+                                  zdarzenie = 'platnosc' AND kwota IS NOT NULL
+                                  ORDER BY ts DESC LIMIT 1""", (r["usluga"], r["ts"])).fetchone()
+            if przed and przed["kwota"] != r["kwota"]:
+                linie.append(f"• {r['usluga']} — {_zl(r['kwota'])} zamiast {_zl(przed['kwota'])}")
+    return list(dict.fromkeys(linie))   # one line per repeated notice
+
+
+def pierwszy_skan_subskrypcji(db, now, puls=None):
+    """Once: read SUB_SKAN_DNI of archive so the list has history (meta subskrypcje_skan)."""
+    if meta(db, "subskrypcje_skan") is None:
+        n = skanuj_subskrypcje(db, now - SUB_SKAN_DNI * 86400, puls)
+        ustaw_meta(db, "subskrypcje_skan", json.dumps({"ts": now, "zdarzenia": n}))
 
 
 # --- status, sample, loop ---------------------------------------------------------
@@ -1257,6 +1486,7 @@ def petla():
         now = time.time()
         rap = None
         try:
+            pierwszy_skan_subskrypcji(db, now, puls_stanu())   # once, HOM-202
             wynik = przebieg(db, now, puls=puls_stanu())
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
@@ -1315,6 +1545,14 @@ def main(argv):
             blad = wyslij(rap)
             print("wysłano" if blad is None else f"nie wysłano: {blad}", file=sys.stderr)
             return 0 if blad is None else 1
+        return 0
+    if cmd == "subskrypcje":
+        if "--skanuj" in argv:
+            dni = [a for a in argv[1:] if a.isdigit()]
+            n = skanuj_subskrypcje(db, time.time() - int(dni[0] if dni else SUB_SKAN_DNI) * 86400)
+            print(f"zdarzenia z archiwum: {n}", file=sys.stderr)
+        for s in lista_subskrypcji(db):
+            print(linia_subskrypcji(s))
         return 0
     if cmd == "ponow":
         try:
