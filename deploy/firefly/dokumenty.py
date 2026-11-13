@@ -15,6 +15,10 @@ Rules per source (SOURCES):
 - "paragon": card receipt, same amount, booked 2 days before to 5 days after the mail; several
   candidates -> the one with the source name in its text, then the single closest date.
 - "naleznosc": bill with an amount due, same amount, the source name required, up to 45 days.
+  Enea (HOM-217): the January forecast bills are instalments (one per due date) paid by the fixed
+  monthly standing order, never by a transfer of the bill amount. A bill with a due date and no
+  transaction of its amount at all takes the last prepayment (`zaliczka`) of the source 0-31 days
+  before the due date (`zaliczka-raty` in the state).
 - "rozliczenie": settlement of fixed prepayments (Enea), no single payment of that amount:
   the first prepayment (text pattern `zaliczka`) 0-40 days after the mail.
 
@@ -23,6 +27,9 @@ Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
        dokumenty.py raz        one run with writes
        dokumenty.py proba      one run, print the plan, write nothing (no state either)
        dokumenty.py raport     print the entries waiting for a manual decision
+
+The state file also carries `do_decyzji` (the manual list with links, HOM-217): poczta-odsiew reads
+it read-only for the daily mail report and its full page.
 """
 import datetime
 import json
@@ -50,6 +57,10 @@ SOURCES = {
     "enea": {"nazwa": "enea", "zaliczka": r"opłata za prąd"},
 }
 WINDOWS = {"paragon": (-2, 5), "naleznosc": (-2, 45), "rozliczenie": (0, 40)}
+INSTALMENT_DAYS = 31     # prepayment for a bill instalment: up to this many days before the due date
+# Bump when the matching rules change: entries waiting for a decision are checked once again.
+RULES_VERSION = 2
+MAX_LISTED = 200         # entries of the manual list kept in the state for the mail report
 RECHECK_DAYS = 60        # an unmatched entry younger than this is checked again on every run
 PAPERLESS_WAIT_DAYS = 2  # days after the drop before "not in Paperless" goes to the manual list
 EPS = 0.005
@@ -172,12 +183,37 @@ def doc_url(doc_id):
 
 # --- matching ------------------------------------------------------------------------
 
+def instalment(entry, src, txs, due):
+    """Bill instalment paid by the standing order (HOM-217): the last prepayment of the source
+    0..INSTALMENT_DAYS days before the due date and not before the mail. When that one is taken,
+    an older one is never used instead: the entry goes to the manual list."""
+    day = datetime.date.fromisoformat(entry["data"])
+    start = max(day - datetime.timedelta(days=2), due - datetime.timedelta(days=INSTALMENT_DAYS))
+    pool = [t for t in txs if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])
+            and start <= datetime.date.fromisoformat(t["date"]) <= due]
+    if not pool:
+        return None, "brak transakcji", []
+    last = max(t["date"] for t in pool)
+    pool = [t for t in pool if t["date"] == last]
+    taken = [t for t in pool if t["url"]]
+    pool = [t for t in pool if not t["url"]]
+    if not pool:
+        return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
+    if len(pool) > 1:
+        return None, "kilka transakcji", [t["id"] for t in pool]
+    if pool[0]["split"]:
+        return None, "transakcja z podziałem", [pool[0]["id"]]
+    return pool[0], "zaliczka-raty", [pool[0]["id"]]
+
+
 def match(entry, txs):
-    """(transaction or None, reason, candidate ids). `txs` are flattened withdrawals."""
+    """(transaction or None, reason, candidate ids). `txs` are flattened withdrawals.
+    On a match the reason is "" or the way it was found ("zaliczka-raty")."""
     src = SOURCES[entry["zrodlo"]]
     kind = entry["rodzaj"]
     day = datetime.date.fromisoformat(entry["data"])
     lo, hi = WINDOWS[kind]
+    due = None
     if kind == "naleznosc" and entry.get("termin"):
         try:
             due = datetime.date.fromisoformat(entry["termin"])
@@ -200,6 +236,8 @@ def match(entry, txs):
     if not pool:
         if taken:
             return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
+        if kind == "naleznosc" and due and src.get("zaliczka"):
+            return instalment(entry, src, txs, due)
         return None, "brak transakcji", []
     if kind == "rozliczenie":
         first = min(days(t) for t in pool)
@@ -220,11 +258,12 @@ def match(entry, txs):
 
 # --- one run -------------------------------------------------------------------------
 
-def due(entry, rec, today):
-    """Should this entry be looked at in this run?"""
+def due(entry, rec, today, new_rules=False):
+    """Should this entry be looked at in this run? `new_rules`: the rules changed since the
+    entry was last checked, so a waiting one is looked at again whatever its age."""
     if rec.get("status") == "polaczono":
         return False
-    if not rec.get("status"):
+    if not rec.get("status") or new_rules:
         return True
     age = (today - datetime.date.fromisoformat(entry["data"])).days
     return age <= RECHECK_DAYS or rec.get("status") == "czeka-na-paperless"
@@ -236,14 +275,20 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
     queue = read_queue() if queue is None else queue
     state = load_json(STATE_FILE, {}) if state is None else state
     recs = state.setdefault("wpisy", {})
-    todo = [e for e in queue if due(e, recs.get(e["plik"], {}), today)]
+    new_rules = state.get("wersja_regul") != RULES_VERSION
+    todo = [e for e in queue if due(e, recs.get(e["plik"], {}), today, new_rules)]
     plan = []
     if todo:
         ff_token = ff_token or read_token(FIREFLY_TOKEN_FILE)
         pl_token = pl_token or read_token(PAPERLESS_TOKEN_FILE)
         days = [datetime.date.fromisoformat(e["data"]) for e in todo]
-        txs = fetch(min(days) - datetime.timedelta(days=3), max(days) + datetime.timedelta(days=46),
-                    ff_token)
+        ends = [d + datetime.timedelta(days=46) for d in days]
+        for e in todo:   # an instalment is paid up to its due date, months after the mail
+            try:
+                ends.append(datetime.date.fromisoformat(e.get("termin") or "") + datetime.timedelta(days=1))
+            except ValueError:
+                pass
+        txs = fetch(min(days) - datetime.timedelta(days=3), max(ends), ff_token)
         for e in sorted(todo, key=lambda x: (x["data"], x["plik"])):
             rec = recs.setdefault(e["plik"], {})
             rec.update(zrodlo=e["zrodlo"], data=e["data"], kwota=e.get("kwota"), rodzaj=e["rodzaj"])
@@ -270,23 +315,34 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
                 write(tx, url, ff_token)
             tx["url"] = url  # this run must not give the transaction to a second document
             rec.update(status="polaczono", tx=tx["id"], powod="", kandydaci=[], polaczono=str(today))
+            if reason:
+                rec["sposob"] = reason
     counts = {}
     for rec in recs.values():
         counts[rec.get("status", "?")] = counts.get(rec.get("status", "?"), 0) + 1
-    state.update(ts=time.time(), liczby=counts, blad=None)
+    state.update(ts=time.time(), liczby=counts, blad=None, wersja_regul=RULES_VERSION,
+                 do_decyzji=decisions(state)[:MAX_LISTED])
     return state, plan
 
 
-def report(state):
-    lines = []
-    for name, r in sorted(state.get("wpisy", {}).items(), key=lambda kv: kv[1].get("data", "")):
+def decisions(state):
+    """Entries waiting for a manual decision, oldest first, with links (Paperless document,
+    Firefly candidates). Written to the state for the mail report (HOM-217)."""
+    out = []
+    for name, r in sorted(state.get("wpisy", {}).items(), key=lambda kv: (kv[1].get("data", ""), kv[0])):
         if r.get("status") != "do-decyzji":
             continue
-        kw = f"{r['kwota']:.2f} zł" if r.get("kwota") else r.get("rodzaj", "")
-        docs = doc_url(r["dokument"]) if r.get("dokument") else name
-        cands = " ".join(f"{FIREFLY_LINK}/transactions/show/{c}" for c in r.get("kandydaci", []))
-        lines.append(f"{r.get('data')} {r.get('zrodlo')} {kw}: {r.get('powod')} | {docs} {cands}".rstrip())
-    return lines
+        out.append({"data": r.get("data"), "zrodlo": r.get("zrodlo"),
+                    "kwota": f"{r['kwota']:.2f} zł" if r.get("kwota") else r.get("rodzaj", ""),
+                    "powod": r.get("powod"), "plik": name,
+                    "dokument": doc_url(r["dokument"]) if r.get("dokument") else None,
+                    "kandydaci": [f"{FIREFLY_LINK}/transactions/show/{c}" for c in r.get("kandydaci", [])]})
+    return out
+
+
+def report(state):
+    return [f"{x['data']} {x['zrodlo']} {x['kwota']}: {x['powod']} | {x['dokument'] or x['plik']} "
+            f"{' '.join(x['kandydaci'])}".rstrip() for x in decisions(state)]
 
 
 def safe_run():

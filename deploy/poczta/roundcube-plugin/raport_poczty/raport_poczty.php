@@ -36,6 +36,17 @@ class raport_poczty extends rcube_plugin
         return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    private static function url_ok($u)
+    {
+        return is_string($u) && preg_match('~^https?://[\w.:-]+/[\w/.-]*$~D', $u) === 1;
+    }
+
+    private static function link($u, $tekst)
+    {
+        return '<a href="' . self::q($u) . '" target="_blank" rel="noopener noreferrer">'
+            . self::q($tekst) . '</a>';
+    }
+
     private function wyslij_strone($tytul, $tresc)
     {
         $rc = rcube::get_instance();
@@ -84,6 +95,32 @@ class raport_poczty extends rcube_plugin
                 $h .= '<li class="t">' . self::q($linia) . '</li>';
             }
             $h .= '</ul>';
+        }
+        // mail documents Firefly could not link by itself (HOM-217), folded; links checked again
+        $dok = is_array($d['dokumenty_firefly'] ?? null) ? $d['dokumenty_firefly'] : [];
+        if ((int) ($dok['liczba'] ?? 0) > 0) {
+            $pozycje = is_array($dok['pozycje'] ?? null) ? $dok['pozycje'] : [];
+            $h .= '<details><summary><b>🧾 Dokumenty z poczty do decyzji w Firefly ('
+                . (int) $dok['liczba'] . ')</b></summary><ul>';
+            foreach ($pozycje as $p) {
+                $linki = [];
+                if (self::url_ok($p['dokument'] ?? null)) {
+                    $linki[] = self::link($p['dokument'], 'dokument');
+                }
+                $kand = is_array($p['kandydaci'] ?? null) ? $p['kandydaci'] : [];
+                foreach (array_values($kand) as $i => $u) {
+                    if (self::url_ok($u)) {
+                        $linki[] = self::link($u, 'transakcja ' . ($i + 1));
+                    }
+                }
+                $h .= '<li><div class="t">' . self::q($p['tekst'] ?? '') . '</div>'
+                    . ($linki ? '<div class="m">' . implode(' · ', $linki) . '</div>' : '') . '</li>';
+            }
+            if ((int) $dok['liczba'] > count($pozycje)) {
+                $h .= '<li class="m">… i ' . ((int) $dok['liczba'] - count($pozycje)) . ' więcej</li>';
+            }
+            $h .= '</ul><p class="m">Połączenie ręczne: edytuj transakcję w Firefly i wklej link '
+                . 'do dokumentu w pole adresu zewnętrznego (external URL).</p></details>';
         }
         // subscriptions found in mail (HOM-202): running and failed first, folded
         $subs = is_array($d['subskrypcje'] ?? null) ? $d['subskrypcje'] : [];

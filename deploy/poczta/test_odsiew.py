@@ -1170,6 +1170,38 @@ class Report(Base):
         self.assertLessEqual(len(msg), 200)
         self.assertNotIn("📅 Terminy z dokumentów, 30 dni (1)\n… (skrócono)", msg)
 
+    def dokumenty(self, ts=NOW - 60, **kw):
+        dane = {"ts": ts, "liczby": {"polaczono": 5, "do-decyzji": 2}, "do_decyzji": [
+            {"data": "2026-01-22", "zrodlo": "enea", "kwota": "5.60 zł", "powod": "brak transakcji",
+             "plik": "p.eml", "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
+            {"data": "2026-05-04", "zrodlo": "bolt", "kwota": "12.99 zł", "powod": "kilka transakcji",
+             "plik": "q.eml", "dokument": "javascript:alert(1)",
+             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1", "http://x/a b", "http://x/a\n"]}]}
+        dane.update(kw)
+        self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "dokumenty.json")
+        self.o.zapisz_json(self.o.DOKUMENTY_FF_PLIK, dane)
+
+    def test_firefly_decisions_count_in_footer_and_list_on_full_page(self):
+        self.dokumenty()
+        r = self.o.raport(self.db, NOW)
+        self.assertEqual(r["message"], "Brak nowej poczty.\n\n"
+                         "🧾 Dokumenty z poczty do decyzji w Firefly: 2 (lista w pełnym raporcie)")
+        d = self.o.raport_pelny(self.db, r, NOW, NOW - 3600)
+        self.assertEqual(d["dokumenty_firefly"], {"liczba": 2, "pozycje": [
+            {"tekst": "2026-01-22 enea 5.60 zł: brak transakcji",
+             "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
+            {"tekst": "2026-05-04 bolt 12.99 zł: kilka transakcji", "dokument": None,
+             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1"]}]})
+
+    def test_firefly_decisions_old_empty_or_broken_are_not_shown(self):
+        for kw in ({"ts": NOW - 2 * 86400}, {"do_decyzji": "x"}, {"ts": "x"},
+                   {"do_decyzji": [], "liczby": {"polaczono": 3}}):
+            self.dokumenty(**kw)
+            r = self.o.raport(self.db, NOW)
+            self.assertEqual(r["message"], "Brak nowej poczty.", kw)
+        self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "brak.json")
+        self.assertIsNone(self.o.dokumenty_ff(NOW))
+
     def test_send_and_daily_schedule(self):
         self.fill()
         pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc\n")
@@ -1552,6 +1584,10 @@ class ReportPlugin(unittest.TestCase):
         klucze = set(d) | set(o._pozycja(r)) | {"etykieta", "nazwa", "ikona", "liczba", "pozycje"}
         klucze |= {"plik", "n", "data", "tryb", "ocenione", "trafne"}  # probka and oceny entries
         klucze |= {"status", "linia"}   # subskrypcje entries (HOM-202)
+        o.DOKUMENTY_FF_PLIK = os.path.join(tmp, "dokumenty.json")   # Firefly list (HOM-217)
+        o.zapisz_json(o.DOKUMENTY_FF_PLIK, {"ts": NOW, "do_decyzji": [{"data": "2026-01-01"}]})
+        dok = o.dokumenty_ff(NOW)
+        klucze |= set(dok) | set(dok["pozycje"][0])
         self.assertEqual(uzyte - klucze, set())
         self.assertIn("_task=raport", o.RAPORT_URL)
         db.close()

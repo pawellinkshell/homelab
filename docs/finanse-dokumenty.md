@@ -26,8 +26,10 @@ Przy pierwszym uruchomieniu odsiew przegląda archiwum od 1.01.2025.
 |---|---|---|
 | Bolt | `receipts@bolt.eu`, `receipts-poland@bolt.eu` (przejazd, karnet) | ta sama kwota, transakcja od 2 dni przed do 5 dni po mailu; przy kilku: nazwa „bolt” w opisie, potem najbliższa data |
 | Uber, Uber Eats, Uber One | `noreply@uber.com`, `uberone@uber.com` (przejazd, zamówienie, płatność) | jak Bolt |
-| Enea, należność | `powiadomienia@ebok.enea.pl`, „Należność … wynosi X zł, z terminem płatności do dnia …” | ta sama kwota i „enea” w opisie, do 10 dni po terminie płatności |
+| Enea, należność | `powiadomienia@ebok.enea.pl`, „Należność … wynosi X zł, z terminem płatności do dnia …” | ta sama kwota i „enea” w opisie, do 10 dni po terminie płatności; gdy żadnego wydatku z tą kwotą nie ma: ostatnia zaliczka „Opłata za prąd” z „enea” w opisie w ciągu 31 dni przed terminem (nie wcześniej niż 2 dni przed mailem) |
 | Enea, rozliczenie | to samo, „Wynik rozliczenia … wynosi X zł” | pierwsza wpłata zaliczki „Opłata za prąd” po mailu (do 40 dni) |
+
+Raty Enei ([HOM-217](https://linear.app/pawel-linkshell-homelab/issue/HOM-217)): w styczniu Enea wysyła kilka faktur prognozowych naraz, każdą z innym terminem (np. 150,87 zł do 12.03 i 150,87 zł do 12.05; to nie duplikaty). Nie płaci się ich osobnym przelewem: płaci je stałe zlecenie „Opłata za prąd” około 4. dnia miesiąca, w kwocie zaliczki (np. 200 zł), a różnicę wyrównuje rozliczenie. Dlatego rata dostaje zaliczkę z miesiąca swojego terminu. Bierze się zawsze ostatnią zaliczkę przed terminem; gdy ma już inny dokument (np. dwie raty z tym samym terminem), rata idzie do decyzji, a starsza zaliczka nie jest brana w zastępstwie.
 
 Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea bez kwoty trafia do Paperlessa, ale bez dopasowania.
 
@@ -41,7 +43,9 @@ Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea be
 
 ## Lista do decyzji
 
-W CT 101:
+Liczba pozycji jest w stopce dziennego raportu poczty („🧾 Dokumenty z poczty do decyzji w Firefly: N”), a cała lista z odnośnikami w pełnym raporcie poczty (link w powiadomieniu, logowanie do webmaila), w zwiniętej sekcji pod terminami. Kontener poczty czyta ją z pliku stanu dopasowania (`/opt/firefly/stan/dokumenty.json`, tylko odczyt); nie dostaje żadnego tokenu.
+
+Ta sama lista w CT 101:
 
 ```bash
 cd /opt/firefly && docker compose exec dokumenty python /app/dokumenty.py raport
@@ -57,7 +61,7 @@ Każdy wiersz to data, źródło, kwota i powód, a po nim odnośnik do dokument
 | transakcja z podziałem | pasuje transakcja z kilkoma częściami |
 | brak w Paperless | Paperless nie wczytał pliku w ciągu 2 dni, np. odrzucił go jako duplikat pliku dodanego wcześniej ręcznie (sprawdź **Pliki → Zadania** w Paperlessie) |
 
-Pozycje starsze niż 60 dni nie są już sprawdzane.
+Pozycje starsze niż 60 dni nie są już sprawdzane. Po zmianie reguł (nowa wersja w `dokumenty.py`) każda pozycja do decyzji jest sprawdzana jeszcze raz, bez względu na wiek.
 
 ## Pomiar (2026-11-13, poczta i transakcje od 2025)
 
@@ -68,7 +72,9 @@ Pozycje starsze niż 60 dni nie są już sprawdzane.
 | Enea, należność | 1 z 15 | 14 brak transakcji |
 | Enea, rozliczenie | 1 z 5 | 4: kilka faktur na jedną zaliczkę |
 
-Żadna transakcja nie dostała dwóch dokumentów. Enea dopasowuje się słabo, bo większości należności nie widać jako przelewu z tą kwotą. Pozostałe źródła (Przelewy24 i Tpay, które wysyłają po dwa maile na płatność; ZEC z kwotą tylko w PDF; Ikano, Curve, Spliit) mają osobne zadania w Linear.
+Żadna transakcja nie dostała dwóch dokumentów. Enea dopasowywała się słabo, bo należności to raty płacone stałą zaliczką, a nie przelewem z tą kwotą.
+
+Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do decyzji** (było 88 i 31). Enea, należność: 13 z 15; zostały 5,60 zł (ten sam termin co inna rata, zaliczka zajęta) i 15,41 zł (mail 19.10, termin 2.11, w tym oknie nie było zaliczki). Pozostałe źródła (Przelewy24 i Tpay, które wysyłają po dwa maile na płatność; ZEC z kwotą tylko w PDF; Ikano, Curve, Spliit) mają osobne zadania w Linear.
 
 ## Wdrożenie
 
