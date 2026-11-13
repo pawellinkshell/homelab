@@ -1,4 +1,20 @@
-// Liczniki przy pozycjach menu (HOM-138): ile spraw czeka na stronie Infrastruktura, Kopie, Aktualizacje.
+// Stare adresy stron sprzed HOM-240: /#kopie, /#aktualizacje → /#kopie-i-aktualizacje, /#ai → /#agenci.
+// Homepage wybiera stronę z hasha tylko przy starcie, więc po podmianie klikamy jej przycisk w menu.
+(function () {
+  const OLD = { "#kopie": "Kopie i aktualizacje", "#aktualizacje": "Kopie i aktualizacje", "#ai": "Agenci" };
+  const tab = OLD[location.hash.toLowerCase()];
+  if (!tab) return;
+  history.replaceState(null, "", "#" + tab.toLowerCase().replace(/\s+/g, "-"));
+  let tries = 0;
+  const timer = setInterval(() => {
+    const btn = document.getElementById(tab + "-tab");
+    if (btn) btn.click();
+    if (btn || ++tries > 50) clearInterval(timer);
+  }, 100);
+})();
+
+// Liczniki przy pozycjach menu (HOM-138): ile spraw czeka na stronie Automatyzacje, Infrastruktura,
+// Kopie i aktualizacje.
 // Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
 (function () {
   const SUMMARY = "http://192.168.51.12:8080/api/summary";
@@ -47,7 +63,7 @@
 })();
 
 // Przełączniki dostępu agenta Claude do hostów (HOM-40).
-// Dokleja do kafelka „Claude” (zakładka i grupa AI) przełączniki, które wywołują claude-gate na pve.
+// Dokleja do kafelka „Claude” (strona Agenci) przełączniki, które wywołują claude-gate na pve.
 // Hasło właściciela trzymane jest tylko w sessionStorage tej karty przeglądarki.
 (function () {
   const GATE = "http://192.168.51.10:8765";

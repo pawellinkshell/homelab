@@ -1,11 +1,11 @@
 /*
- * Homepage jak aplikacja (HOM-137).
+ * Homepage jak aplikacja (HOM-137, strony HOM-240).
  * Zakładki Homepage (settings.yaml → layout → tab) stają się menu bocznym na komputerze
  * i dolnym paskiem na telefonie. Sam CSS, bez zmian w Homepage: jeśli po aktualizacji
  * obrazu selektory przestaną pasować, zakładki wracają na górę strony i panel dalej działa.
  *
- * Selektory z Homepage v2.7.0: #tabs > ul#myTab > li > button[role=tab][aria-selected],
- * przycisk ma id "<nazwa zakładki>-tab". Ikony: Material Design Icons z tego samego CDN,
+ * Selektory z Homepage v2.8.0: #tabs > ul#myTab > li > button[role=tab][aria-selected],
+ * przycisk ma id "<nazwa zakładki>-tab" (ze spacjami, więc [id="Kopie i aktualizacje-tab"]). Ikony: Material Design Icons z tego samego CDN,
  * z którego Homepage bierze ikony "mdi-…" kafelków.
  */
 
@@ -50,12 +50,13 @@
   outline: 2px solid rgb(var(--color-300));
   outline-offset: 2px;
 }
-#Start-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/apps.svg"); }
-#Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/server.svg"); }
-#Kopie-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/backup-restore.svg"); }
-#Aktualizacje-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/update.svg"); }
-#AI-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/robot-outline.svg"); }
-#Linki-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/link-variant.svg"); }
+#Start-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/home-outline.svg"); }
+#Aplikacje-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/apps.svg"); }
+#Automatyzacje-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/robot-industrial-outline.svg"); }
+#Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/server.svg"); }
+[id="Kopie i aktualizacje-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/backup-restore.svg"); }
+#Agenci-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/robot-outline.svg"); }
+#Linki-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/link-variant.svg"); }
 
 /* Licznik przy pozycji menu (custom.js, HOM-138): szary = czeka, żółty = do sprawdzenia, czerwony = awaria */
 #myTab .hl-badge {
@@ -166,14 +167,15 @@
     font-size: 0.6rem;
     line-height: 1rem;
   }
-  /* „Infrastruktura” nie mieści się w 1/6 szerokości telefonu — krótsza etykieta */
-  #Infrastruktura-tab {
+  /* Długie nazwy nie mieszczą się w 1/7 szerokości telefonu — krótsze etykiety */
+  #Automatyzacje-tab,
+  #Infrastruktura-tab,
+  [id="Kopie i aktualizacje-tab"] {
     font-size: 0 !important;
   }
-  #Infrastruktura-tab::after {
-    content: "Infra";
-    font-size: 0.62rem;
-  }
+  #Automatyzacje-tab::after { content: "Auto"; font-size: 0.62rem; }
+  #Infrastruktura-tab::after { content: "Infra"; font-size: 0.62rem; }
+  [id="Kopie i aktualizacje-tab"]::after { content: "Kopie"; font-size: 0.62rem; }
   /* Przycisk szybkiego wyszukiwania (lupa) nad dolnym paskiem, nie pod nim */
   button.fixed.rounded-full.z-40 {
     top: auto !important;

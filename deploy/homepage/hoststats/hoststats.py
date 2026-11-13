@@ -7,7 +7,8 @@ po polsku wartości pod http://hoststats:8080/api/<host>.
 
 Aktualizacje (HOM-42): przyjmuje raporty update-report z hostów PVE
 (POST /api/report/<host>, tylko z adresu danego hosta), czyta obrazy z What's Up
-Docker i najnowsze wydania z GitHuba; opisy dla kafelków: GET /api/updates/<usługa>.
+Docker i najnowsze wydania z GitHuba; opisy dla kafelków: GET /api/updates/<usługa>,
+a wiersze kafelków zbiorczych (HOM-240): GET /api/updates/systemy i /api/updates/aplikacje.
 Port 8080 jest opublikowany na 192.168.51.12, żeby hosty mogły wysłać raport, a przeglądarka
 z otwartym panelem mogła odczytać podsumowanie.
 
@@ -354,6 +355,12 @@ def range_label(lo, hi, n, unit):
     return f"min {num(lo)} {unit} · maks {num(hi)} {unit}"
 
 
+def history_label(r24, r7, unit):
+    """One tile row with min–max from 24 h and 7 days (HOM-240: history lives in the host tile)."""
+    parts = [f"{label} {num(lo)}–{num(hi)} {unit}" for label, (lo, hi, n) in (("24 h", r24), ("7 dni", r7)) if n]
+    return " · ".join(parts) if parts else "— brak danych"
+
+
 def mbps(bps):
     v = bps / 1e6
     return f"{num(v, 1)} Mb/s" if v < 100 else f"{num(v)} Mb/s"
@@ -478,6 +485,8 @@ def render(host):
         "temp_7d": range_label(*t7, "°C"),
         "bateria_24h": range_label(*b24, "%"),
         "bateria_7d": range_label(*b7, "%"),
+        "temp_historia": history_label(t24, t7, "°C"),
+        "bateria_historia": history_label(b24, b7, "%"),
     }
     if d:
         out.update({
@@ -773,6 +782,110 @@ def render_updates(svc):
 
 
 UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTAINER_TILES}
+
+
+# --- kafelki zbiorcze aktualizacji (HOM-240) -------------------------------------
+# Strona „Kopie i aktualizacje” ma dwa kafelki z wierszem na pozycję zamiast kafelka na usługę:
+# GET /api/updates/systemy (hosty i każdy CT z LXC_TILES) i GET /api/updates/aplikacje (każdy stos
+# Docker z etykiety compose w WUD, AdGuard Home i Home Assistant OS). Kafelki używają display:
+# dynamic-list, więc nowy CT albo stos pojawia się sam. Pojedyncze /api/updates/<usługa> zostają.
+
+STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "vaultwarden": "Vaultwarden",
+               "homepage": "Homepage", "ezviz-proxy": "Wizjer EZVIZ", "filebrowser": "FileBrowser",
+               "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
+               "paperless": "Paperless-ngx", "poczta": "Poczta", "spliit": "Spliit"}
+
+
+def compact(stan):
+    """Short row text from a tile status line."""
+    s = (stan or "").replace(" do aktualizacji", "")
+    s = re.sub(r", w tym (\d+) bezpieczeństwa", r" (\1 bezp.)", s)
+    s = re.sub(r" \(nowe jądro [^)]*\)", "", s)
+    return s.replace("🔄 restart kontenera zalecany", "🔄 restart")
+
+
+def systems_rows():
+    rows = []
+    for svc, name in (("lenovo", "Lenovo PVE"), ("asus", "ASUS PVE/PBS")):
+        r = render_updates(svc)
+        ver = (r.get("wersja") or "").split(" · ")[0]
+        rows.append((name, compact(r["stan"]) + (f" · {ver}" if ver and not ver.startswith("jądro") else "")))
+    lxc = (load_report("pve") or {}).get("lxc") or {}
+    for vmid in LXC_TILES.values():
+        r = render_lxc_updates(vmid)
+        name = f"CT {vmid} {(lxc.get(vmid) or {}).get('name') or ''}".strip()
+        auto = r.get("auto", "")
+        # Ikona zostaje, żeby summary_updates (level) liczył ostrzeżenie auto-poprawek w liczniku menu.
+        rows.append((name, compact(r["stan"]) + (f" · auto-poprawki: {auto}" if level(auto) else "")))
+    return rows
+
+
+def stack_line(project, items):
+    pending, broken = [], []
+    for name, c in sorted(items):
+        if name in PINNED_BY:
+            continue
+        short = re.sub(r"-\d+$", "", name)
+        if short.startswith(project) and len(short) > len(project) + 1:
+            short = short[len(project) + 1:]
+        if c.get("error"):
+            broken.append(short)
+        elif c.get("updateAvailable"):
+            kind = c.get("updateKind") or {}
+            to = ("nowy obraz" if kind.get("kind") == "digest"
+                  else kind.get("remoteValue") or (c.get("result") or {}).get("tag", "?"))
+            pending.append(f"{short} → {to}")
+    if broken:
+        return "⚠️ błąd odczytu: " + names_txt(broken, limit=2)
+    return "🟠 " + names_txt(pending, limit=2) if pending else "✅ aktualne"
+
+
+def apps_rows():
+    with LOCK:
+        wud, ts, err = UPD["wud"], UPD["wud_ts"], UPD["wud_error"]
+    rows = []
+    if wud is None:
+        rows.append(("Obrazy Docker", f"⚠️ brak danych z What's Up Docker ({err or 'pierwszy odczyt'})"))
+    else:
+        if err:
+            rows.append(("What's Up Docker", f"⚠️ nie odpowiada · dane z {when(ts)}"))
+        stacks = {}
+        for name, c in wud.items():
+            # Bez projektu compose to kontener jednorazowy (np. podgląd zrzutów), nie stos z repo.
+            project = (c.get("labels") or {}).get("com.docker.compose.project")
+            if project:
+                stacks.setdefault(project, []).append((name, c))
+        rows += [(STACK_NAMES.get(p, p), stack_line(p, items)) for p, items in stacks.items()]
+    for svc, name in (("adguard", "AdGuard Home"), ("homeassistant", "Home Assistant OS")):
+        r = render_updates(svc)
+        stan = r["stan"]
+        if stan.startswith("🟠"):
+            stan = f"🟠 {r['wersja']} → {r['dostepna']}"
+        elif stan.startswith("✅"):
+            stan = f"✅ {r['wersja']}"
+        rows.append((name, stan))
+    return sorted(rows, key=lambda r: r[0].lower())
+
+
+def update_rows():
+    """Every row of both summary tiles; the summary counts these."""
+    return systems_rows() + apps_rows()
+
+
+def render_rows(rows, checked):
+    return {"pozycje": [{"nazwa": n, "stan": t} for n, t in rows] + [{"nazwa": "Sprawdzono", "stan": checked}]}
+
+
+def render_systems():
+    rep, pbs = load_report("pve"), load_report("pbs")
+    checked = " · ".join(f"{name} {when(r['ts'])}" for name, r in (("raport pve", rep), ("pbs", pbs)) if r) or "?"
+    return render_rows(systems_rows(), checked)
+
+
+def render_apps():
+    with LOCK:
+        ts = UPD["wud_ts"]
+    return render_rows(apps_rows(), f"WUD {when(ts)}" if ts else "WUD ?")
 
 
 # --- poczta (HOM-123) ------------------------------------------------------------
@@ -1188,14 +1301,14 @@ def summary_backup(now):
 
 def summary_updates():
     pending, problems, flagged = 0, 0, 0
-    for svc in sorted(UPDATE_TILES):
-        stan = (render_updates(svc) or {}).get("stan", "")
+    rows = update_rows()
+    for _, stan in rows:
         pending += "🟠" in stan
         problems += bool(level(stan))
         flagged += "🟠" in stan or bool(level(stan))
-    total = len(UPDATE_TILES)
+    total = len(rows)
     if problems:
-        txt = f"{problems} z {total} pozycji bez świeżych danych" + (f" · {pending} czeka na aktualizację" if pending else "")
+        txt = f"{problems} z {total} pozycji do sprawdzenia" + (f" · {pending} czeka na aktualizację" if pending else "")
         return 1, flagged, txt
     if pending:
         return 0, flagged, f"{pending} z {total} pozycji czeka na aktualizację · hosty: okno sobota 10:00"
@@ -1220,6 +1333,7 @@ def summary_render(now=None):
     else:
         stan = f"{DOT[worst]} {'awaria' if worst == 2 else 'do sprawdzenia'}: " + ", ".join(a for a, l in areas if l)
     infra = max(h_lvl, n_lvl)
+    auto = max(m_lvl, t_lvl)
     return {
         "stan": stan,
         "hosty": f"{DOT[h_lvl]} {h_txt}",
@@ -1229,10 +1343,11 @@ def summary_render(now=None):
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
+        # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {
+            "Automatyzacje": {"n": bool(m_lvl) + bool(t_lvl), "poziom": auto},
             "Infrastruktura": {"n": h_n + n_n, "poziom": infra},
-            "Kopie": {"n": 1 if b_lvl else 0, "poziom": b_lvl},
-            "Aktualizacje": {"n": u_n, "poziom": u_lvl},
+            "Kopie i aktualizacje": {"n": (1 if b_lvl else 0) + u_n, "poziom": max(b_lvl, u_lvl)},
         },
     }
 
@@ -1261,6 +1376,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
+        if parts == ["api", "updates", "systemy"]:
+            return self._send(200, render_systems())
+        if parts == ["api", "updates", "aplikacje"]:
+            return self._send(200, render_apps())
         if len(parts) == 3 and parts[:2] == ["api", "updates"] and parts[2] in UPDATE_TILES:
             return self._send(200, render_updates(parts[2]))
         return self._send(404, {"error": "nieznana ścieżka"})

@@ -16,7 +16,7 @@ services:
       - ./config:/app/config
 
   # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox
-  # i sekcji „Aktualizacje”. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
+  # i kafelków aktualizacji. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
   # Port opublikowany na 192.168.51.12 dla raportów update-report z pve i ASUS-a
   # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta)
   # oraz dla liczników w menu panelu (przeglądarka czyta GET /api/summary, HOM-138).

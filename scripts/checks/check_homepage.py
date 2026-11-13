@@ -5,8 +5,10 @@
 - każda zmienna {{HOMEPAGE_VAR_*}} użyta w konfiguracji jest opisana w .env.example
   (sekrety są tylko w /opt/homepage/.env, a .env.example mówi, czego tam potrzeba),
 - .env.example nie zawiera wartości sekretów (pola *_SECRET i *_PASSWORD muszą być puste),
-- spójność kafelków CT: każdy CT z LXC_TILES (hoststats/hoststats.py, odczyt przez ast, bez importu)
-  ma w services.yaml kafelek „System CT NNN (…)”, każdy taki kafelek ma wpis w LXC_TILES,
+- aktualizacje to kafelki zbiorcze (HOM-240): services.yaml ma kafelki z /api/updates/systemy
+  i /api/updates/aplikacje, a każdy CT z kafelkiem (proxmoxType: lxc) ma wpis w LXC_TILES
+  (hoststats/hoststats.py, odczyt przez ast, bez importu), więc jest wierszem w „Systemy”,
+- żadna nazwa kafelka nie powtarza się (jeden pełny kafelek na host i aplikację, HOM-240),
 - każdy proxmoxVMID w services.yaml ma też proxmoxNode,
 - każda grupa z services.yaml i bookmarks.yaml ma w settings.yaml → layout wpis z `tab` (strona panelu),
   a layout nie wymienia grup, których nie ma (HOM-137).
@@ -30,7 +32,7 @@ except ImportError:
     sys.exit(0)
 
 BASE = "deploy/homepage"
-CT_TILE_RE = re.compile(r"^System CT (\d+) \(.+\)$")
+UPDATE_TILES = ("http://hoststats:8080/api/updates/systemy", "http://hoststats:8080/api/updates/aplikacje")
 VAR_RE = re.compile(r"\{\{\s*(HOMEPAGE_VAR_[A-Z0-9_]+)\s*\}\}")
 
 
@@ -65,21 +67,35 @@ def check_tiles(errors):
     if cts is None:
         errors.append(f"{BASE}/hoststats/hoststats.py: nie znaleziono LXC_TILES")
         return
-    tiles = set()
+    urls, names, lxc = set(), [], set()
+
+    def collect(entries):
+        # Grupa i podgrupa mają listę kafelków, kafelek — słownik ustawień.
+        for entry in entries or []:
+            for name, body in (entry or {}).items():
+                if isinstance(body, list):
+                    collect(body)
+                elif isinstance(body, dict):
+                    names.append(name)
+
+    collect(data)
     for node in walk(data):
         if not isinstance(node, dict):
             continue
-        for name in node:
-            m = CT_TILE_RE.match(str(name))
-            if m:
-                tiles.add(m.group(1))
+        if isinstance(node.get("url"), str):
+            urls.add(node["url"])
         if "proxmoxVMID" in node and "proxmoxNode" not in node:
             errors.append(f"{path}: proxmoxVMID {node['proxmoxVMID']} nie ma proxmoxNode")
-    for ct in sorted(cts - tiles):
-        errors.append(f"{path}: brak kafelka „System CT {ct} (…)” dla CT {ct} z LXC_TILES")
-    for ct in sorted(tiles - cts):
-        errors.append(f"{path}: kafelek „System CT {ct}” nie ma wpisu w LXC_TILES ({BASE}/hoststats/hoststats.py)")
-
+        if node.get("proxmoxType") == "lxc" and "proxmoxVMID" in node:
+            lxc.add(str(node["proxmoxVMID"]))
+    for url in UPDATE_TILES:
+        if url not in urls:
+            errors.append(f"{path}: brak kafelka zbiorczego aktualizacji z adresem {url}")
+    for ct in sorted(lxc - cts):
+        errors.append(f"{path}: CT {ct} ma kafelek, ale nie ma wpisu w LXC_TILES ({BASE}/hoststats/hoststats.py), "
+                      "więc nie będzie wierszem w kafelku „Systemy”")
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        errors.append(f"{path}: kafelek „{name}” występuje {names.count(name)} razy (jeden pełny kafelek na host i aplikację)")
 
 def check_layout(errors):
     """Każda grupa najwyższego poziomu (usługi i zakładki) ma w settings.yaml → layout wpis z `tab`.
@@ -137,7 +153,7 @@ def main():
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, kafelki CT zgodne z LXC_TILES, każda grupa ma zakładkę.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę.")
 
 
 if __name__ == "__main__":
