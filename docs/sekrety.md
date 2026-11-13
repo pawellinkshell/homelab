@@ -122,7 +122,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | claude-gate (przełącznik agenta) | Homepage → AI → Claude; skrót w `pve:/etc/claude-gate/passwd` | tak | `claude-gate — hasło właściciela` |
 | Odtwarzacz wizjera (go2rtc) | `/opt/ezviz-proxy/.env` (`GO2RTC_WEB_PASSWORD`, użytkownik `wizjer`) | tak | `Wizjer — odtwarzacz` |
 | Konto EZVIZ (chmura) | aplikacja EZVIZ; proxy używa kluczy z `/opt/ezviz-proxy/.env` | tak | `EZVIZ — konto` |
-| Skrzynki pocztowe (WP, 3× Gmail: hasła aplikacji) | `/opt/poczta/sekrety/wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo` | tak | `Poczta — <skrzynka> (hasło aplikacji)` |
+| Skrzynki pocztowe (WP, 3× Gmail: hasła aplikacji) | `/opt/poczta/sekrety/wp.haslo`, `/opt/poczta/sekrety/gmail.haslo`, `/opt/poczta/sekrety/gmail2.haslo`, `/opt/poczta/sekrety/gmail3.haslo` | tak | `Poczta — <skrzynka> (hasło aplikacji)` |
 | Hasła PDF (lista do zdejmowania haseł) | baza Paperlessa, ustawia `/opt/paperless/pdf-haslo` | tak | `Paperless — hasła PDF` (notatka) |
 
 ### Tokeny i klucze usług
@@ -134,19 +134,19 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Token WUD dla hoststats | CT 101 `/opt/homepage/.env` (`HOSTSTATS_WUD_TOKEN`) | zakres `read` | nie | — |
 | Sekret sesji WUD | CT 101 `/opt/homepage/wud.env` (`WUD_AUTH_SESSION_SECRET`) | wewnętrzny | nie | — |
 | Hasła baz danych i klucze aplikacji | CT 101 `/opt/immich/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env` | wewnętrzne (`DB_PASSWORD`, `PAPERLESS_SECRET_KEY`, `FIREFLY_APP_KEY`, …) | nie | — |
-| Klucze uwierzytelniania Tailscale sidecarów | CT 101 `/opt/*/.env` (`TS_AUTHKEY`), stan w `ts-state/` | jednorazowe logowanie węzła | nie (po zalogowaniu niepotrzebne) | — |
+| Klucze uwierzytelniania Tailscale sidecarów | CT 101 `/opt/jellyfin/.env`, `/opt/navidrome/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env`, `/opt/poczta/.env` (`TS_AUTHKEY`), stan w `ts-state/` | jednorazowe logowanie węzła | nie (po zalogowaniu niepotrzebne) | — |
 | Klucze EZVIZ (`EZVIZ_MEDIA_KEY`, hasło RTSP `ha`) | CT 101 `/opt/ezviz-proxy/.env` | podgląd wizjera w HA | tak | `EZVIZ — klucz wideo` |
 | Last.fm (Navidrome) | CT 101 `/opt/navidrome/.env` (`ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`) | okładki i scrobbling | tak | `Token Last.fm — Navidrome` |
 | Enable Banking: klucz prywatny i ID aplikacji | CT 101 `/opt/firefly/eb-private.pem`, `/opt/firefly/.env` (`ENABLE_BANKING_APP_ID`) | synchronizacja banku; kopia klucza już w sejfie | tak | `Enable Banking — aplikacja Firefly` (klucz jako załącznik) |
 | Tokeny Firefly (cron, importer, autoimport) | CT 101 `/opt/firefly/.env` (`FIREFLY_CRON_TOKEN`, `FIREFLY_IMPORTER_TOKEN`, `FIREFLY_AUTOIMPORT_SECRET`) | wewnętrzne | nie | — |
 | Tokeny dopasowania dokumentów | CT 101 `/opt/firefly/sekrety/dokumenty-dopasowanie`, `/opt/firefly/sekrety/paperless-dopasowanie` | Firefly PAT; Paperless konto `dopasowanie` (podgląd + pole „Firefly”) | nie | — |
-| Tokeny kont Paperlessa: `ha`, `terminy`, MCP | CT 101 `/opt/paperless/sekrety/ha/token`, `sekrety/terminy/token`, `sekrety/mcp/tokens.toml` | tylko podgląd (+ pola terminów dla `terminy`) | nie | — |
+| Tokeny kont Paperlessa: `ha`, `terminy`, MCP | CT 101 `/opt/paperless/sekrety/ha/token`, `/opt/paperless/sekrety/terminy/token`, `/opt/paperless/sekrety/mcp/tokens.toml`, `/opt/paperless/sekrety/mcp/ct103.token`, `/opt/paperless/sekrety/mcp/ct104.token` | tylko podgląd (+ pola terminów dla `terminy`) | nie | — |
 | Klucze OpenRouter (Jev, terminy) | CT 101 `/opt/poczta/sekrety/odsiew/openrouter-jev`, `/opt/paperless/sekrety/terminy/openrouter`; `pve:/etc/claude-gate/jev-key`; CT 103 `~/.config/homelab/openrouter-jev` | osobny klucz na usługę, limit kwoty | tak (konto) | `OpenRouter — konto` (klucze odtwarza się w panelu) |
-| Microsoft OAuth poczty (Outlook, Hotmail) | CT 101 `/opt/poczta/sekrety/outlook.oauth.json`, `hotmail.oauth.json`; `POCZTA_MS_CLIENT_ID` w `/opt/poczta/.env` | odświeżany sam; ponowne logowanie przez kod urządzenia | nie | — |
+| Microsoft OAuth poczty (Outlook, Hotmail) | CT 101 `/opt/poczta/sekrety/outlook.oauth.json`, `/opt/poczta/sekrety/hotmail.oauth.json`; `POCZTA_MS_CLIENT_ID` w `/opt/poczta/.env` | odświeżany sam; ponowne logowanie przez kod urządzenia | nie | — |
 | Webhook HA (raport poczty) | CT 101 `/opt/poczta/sekrety/odsiew/ha.webhook` | losowy adres webhooka | nie | — |
 | Linear (odsiew, agenci, ocena) | CT 101 `/opt/poczta/sekrety/odsiew/linear`; CT 103 `~/.config/homelab/linear-token`; CT 104 `~/.config/homelab/linear-eval` | osobny klucz na użycie | nie (nowy klucz w ustawieniach Lineara) | — |
 | Token API Cezara | CT 103 `~/.config/homelab/cezar-api` | sesje w CT 103 → Cezar | nie | — |
-| Tokeny smoke (Immich, Paperless) | CT 103 `~/.config/homelab/smoke-immich`, `smoke-paperless` | tylko odczyt | nie | — |
+| Tokeny smoke (Immich, Paperless) | CT 103 `~/.config/homelab/smoke-immich`, `~/.config/homelab/smoke-paperless` | tylko odczyt | nie | — |
 | Token MCP Paperlessa dla agentów | CT 103 `~/.config/homelab/paperless-mcp` (odpowiednik w `tokens.toml`) | tylko odczyt | nie | — |
 | Token PVE agenta | CT 103 `~/.config/homelab/pve-token` | `claude-agent@pve!ro`, `PVEAuditor` | nie | — |
 | Lokalne reguły finansów | CT 103 `~/.config/homelab/finanse.json` | dane osobowe, nie sekret dostępu | nie (kopia w `vzdump` CT 103) | — |
