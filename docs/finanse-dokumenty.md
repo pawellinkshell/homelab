@@ -51,7 +51,7 @@ Ograniczenia:
 
 - Dokumenty dodane z Twojego konta (np. skan wrzucony ręcznie) są dla konta `dopasowanie` tylko do odczytu. Takiemu dokumentowi pole „Firefly” wpisujesz sam; odnośnik w „Ta sama transakcja” dostanie od pozostałych dokumentów, bo Paperless dopisuje go po obu stronach.
 - Transakcja z podziałem (split) pokazuje dokumenty, ale nic się w niej nie zapisuje.
-- Adres transakcji, której nie ma (usunięta, literówka), nic nie łączy; liczba takich dokumentów jest w stanie (`sync.brak_transakcji`).
+- Adres transakcji, której nie ma (usunięta, literówka), nic nie łączy; numery takich transakcji są w stanie (`sync.brak_transakcji`).
 - Wpis z listy do decyzji, którego dokumentowi wpiszesz pole „Firefly”, znika z listy (status „połączono”).
 
 Tag `paperless`, pole „Firefly” i tag `firefly` dopisuje ten sam kontener `dokumenty` co 30 min, także dla odnośników wpisanych ręcznie (lista do decyzji). Usunięcie odnośnika z transakcji **nie** usuwa ich samo: wtedy usuń tag `paperless` w transakcji oraz pole i tag w Paperlessie ręcznie.
