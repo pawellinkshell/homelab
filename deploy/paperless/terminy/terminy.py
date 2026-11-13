@@ -44,7 +44,8 @@ MIESIACE = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "c
             "grudnia": 12}
 DATA = (r"(?<!\d)(?:\d{4}[.\-/]\d{2}[.\-/]\d{2}|\d{1,2}\s?[.\-/]\s?\d{1,2}\s?[.\-/]\s?\d{4}"
         r"|\d{1,2}\s+(?:" + "|".join(MIESIACE) + r")\s+\d{4})(?!\d)")
-KWOTA = r"(?:\d{1,3}(?:[  .]\d{3})+[.,]\d{2}|\d+[.,]\d{2})"
+# never inside a date or a longer number: „25.11.2026” is not 25,11 zł (HOM-163, review C1)
+KWOTA = r"(?<![\d.,/-])(?:\d{1,3}(?:[  .]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?![.,/-]?\d)"
 F = re.I | re.S
 
 
@@ -126,6 +127,7 @@ OGOLNA = (r"(?:(?:w\s+(?:nieprzekraczalnym\s+)?terminie|najpóźniej|nie\s+póź
           r"|\bdo\s+dnia)\W{0,3}(" + DATA + ")")
 OKRES_OD = r"\bod\s+(?:dnia\s+)?" + DATA + r"\W{0,3}$"   # „od … do dnia …” is a period, not a deadline
 DO_ZAPLATY = (r"(?:do\s+zapłaty|kwot[aęy]\s+(?:zadłużenia|zaległości|należności)|zaległość)"
+              r"(?:[^\d\n]{0,40}?" + DATA + r")?"   # „do zapłaty do (dnia) <data>: <kwota>”
               r"[^\d\n]{0,40}?(" + KWOTA + r")(?!\s*%)")
 
 

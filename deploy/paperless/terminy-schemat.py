@@ -1,7 +1,8 @@
 # Paperless: custom fields and the service account for deadlines from documents (HOM-163).
 # Run in CT 101:
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < terminy-schemat.py
-# Idempotent: creates missing items only. Existing items (also ones the owner edited in the UI) stay untouched.
+# Idempotent: creates missing items only. Existing items (also ones the owner edited in the UI) stay untouched,
+# except the service account's permissions, which are reset to PERMS on every run.
 # The token for the account is created separately (deploy/paperless/README.md, „Terminy z dokumentów”).
 import json
 

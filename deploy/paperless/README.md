@@ -134,6 +134,7 @@ docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py
 mkdir -p stan sekrety/terminy && chmod 755 stan && chmod 700 sekrety sekrety/terminy
 docker compose exec -T webserver python3 manage.py drf_create_token terminy | grep -o '[0-9a-f]\{40\}' > sekrety/terminy/token
 chmod 600 sekrety/terminy/token
+chown -R 1000:1000 stan sekrety/terminy   # kontener działa jako 1000: zapis do stan, odczyt tokenu
 # raport bez zapisu: co reguły by ustawiły, miara, lista dla kolejnego zadania
 docker compose exec -T terminy python /app/terminy.py raport
 docker compose exec -T terminy python /app/terminy.py raz      # jeden przebieg z zapisem

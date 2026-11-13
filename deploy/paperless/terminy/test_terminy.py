@@ -162,6 +162,15 @@ class Reguly(unittest.TestCase):
         self.assertIsNone(ocen(s, typ="Wyciąg bankowy"))
         self.assertIsNotNone(ocen(s, typ="Umowa"))
 
+    def test_kwota_nie_z_daty(self):
+        w = ocen("Do zapłaty do dnia 25.11.2026 kwota 123,45 zł")
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 25), "123.45"))
+        w = ocen("Termin płatności: 25.11.2026\nDo zapłaty do 25.11.2026: 123,45 zł")
+        self.assertEqual((w["termin"], w["kwota"]), (D(2026, 11, 25), "123.45"))
+        self.assertIsNone(t.kwota_do_zaplaty("Do zapłaty do dnia 25.11.2026."))
+        self.assertIsNone(t.kwota_do_zaplaty("Do zapłaty: 2026-11-25"))
+        self.assertEqual(t.kwota_do_zaplaty("Do zapłaty: 1 234,56 zł"), "1234.56")
+
     def test_kwota_nie_z_dlugiej_umowy(self):
         s = "Termin płatności: 2026-11-30\nCałkowita kwota do zapłaty wynosi 12.999,00 zł.\n" + "x" * 9000
         self.assertIsNone(ocen(s)["kwota"])
