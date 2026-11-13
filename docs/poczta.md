@@ -206,6 +206,10 @@ Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z
 
 Po zmianie pytań, progów lub drzewa reguł: `docker exec poczta-odsiew python /app/odsiew.py ponow 24` oddaje do ponownej oceny wiadomości ocenione przez Jev lub drzewo w ostatnich 24 godzinach (najwyżej 336). Nowe etykiety pojawią się po następnym przebiegu i trafią do najbliższego raportu.
 
+#### Paragony i rachunki do finansów
+
+Paragony i rachunki od znanych nadawców (Bolt, Uber, Enea) odsiew zapisuje też do Paperlessa (`consume/poczta`), a stos Firefly dopisuje odnośnik do transakcji ([HOM-171](https://linear.app/pawel-linkshell-homelab/issue/HOM-171)). Opis: [Finanse: paragony z poczty](finanse-dokumenty.md). Liczby według źródła: `docker exec poczta-odsiew python /app/odsiew.py dokumenty` (z `--skanuj` dodatkowo przegląda archiwum od 2025 i dopisuje brakujące dokumenty).
+
 ### Tryb próbny
 
 Progi (działanie i oszustwo od 0,7, alert konta i reklama od 0,85) są wstępne. Próg reklamy pochodzi z pomiaru na 32 wiadomościach: reklamy dostały 0,95–0,99, zwroty, anulowane subskrypcje, regulaminy i alerty 0,02–0,20. Próg alertu pochodzi z pomiaru na 49 wiadomościach z pierwszego raportu: alerty i kody dostały 0,94–0,99, faktury, zwroty i wiadomości od ludzi 0,06–0,45. Próg okazji (0,85) pochodzi z pomiaru na 90 wiadomościach z archiwum: wygasające punkty dostały 0,96, zwrot 0,90, fałszywe trafienia 0,53–0,72, a polecenia znajomych, pożyczki, kredyty i rabaty do 0,13. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
@@ -247,6 +251,8 @@ cd /opt/poczta && docker compose pull dovecot webmail webmail-www webmail-tailsc
 ```
 
 Pełny raport (HOM-152): webmail montuje `stan/raport` tylko do odczytu. Katalog utwórz jako `claude` przed `app-deploy` (`mkdir -p /opt/poczta/stan/raport`), inaczej Docker założy go jako root i odsiew nie zapisze `pelny.json`. Wtyczkę `roundcube-plugin/raport_poczty/` instaluje `app-deploy` i restartuje `webmail`.
+
+Paragony do Paperlessa (HOM-171): odsiew montuje `/mnt/crucial/dokumenty/consume/poczta` do zapisu. Oba katalogi utwórz jako `claude` przed `app-deploy`: `mkdir -p /mnt/crucial/dokumenty/consume/poczta /opt/poczta/stan/dokumenty`. Bez katalogu w `consume` odsiew pomija dokumenty i nic nie oznacza jako zrobione. Po starcie odsiew raz przegląda archiwum od 1.01.2025.
 
 Bez pliku z hasłem (krok właściciela 8) Dovecot odrzuca każde logowanie; strona logowania działa. Po pierwszej prawdziwej synchronizacji sprawdź w webmailu folder z polską nazwą (np. `WP/Wysłane`). Jeśli nazwa wygląda jak `Wys&AUI-ane`, mbsync zapisuje nazwy folderów w kodowaniu IMAP (modified UTF-7): wtedy ustaw `mailbox_list_utf8 = no` w `dovecot.conf` i zrób `docker restart poczta-dovecot`.
 

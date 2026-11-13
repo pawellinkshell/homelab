@@ -36,6 +36,8 @@ Commands:
     odsiew.py zestawienie [--wyslij]   print the weekly summary for the last 7 days (HOM-170)
     odsiew.py subskrypcje [--skanuj [DNI]]   print the subscription list (HOM-202); --skanuj
                               reads DNI days of archive first (default 3 years)
+    odsiew.py dokumenty [--skanuj]   documents for finance (HOM-171): counts per source;
+                              --skanuj reads the archive since 2025 and drops missing documents
     odsiew.py przeglad [--wyslij]   weekly rule review by Claude (HOM-201): print the proposals;
                               --wyslij also comments on the Linear issue and writes the state file
     odsiew.py ponow [H]       label mail from the last H hours (default 24) again
@@ -240,6 +242,8 @@ def baza():
     db.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
     db.execute("""CREATE TABLE IF NOT EXISTS subskrypcje (id TEXT PRIMARY KEY, usluga TEXT,
         zdarzenie TEXT, ts REAL, kwota REAL, temat TEXT)""")   # HOM-202
+    db.execute("""CREATE TABLE IF NOT EXISTS dokumenty (id TEXT PRIMARY KEY, zrodlo TEXT,
+        ts REAL, plik TEXT, rodzaj TEXT, kwota REAL, termin TEXT)""")   # HOM-171
     db.commit()
     return db
 
@@ -652,6 +656,12 @@ def przebieg(db, now=None, decide=None, puls=None):
             wlasna = mail["adres"] in wlasne
             if not wlasna:
                 zapisz_subskrypcje(db, klucz, ts, mail)   # any label: an ad is not an event
+            if not wlasna and dokumenty_wlaczone():   # HOM-171; any label, by sender
+                try:
+                    if zapisz_dokument(db, klucz, ts, mail, path):
+                        out["dokumenty"] = out.get("dokumenty", 0) + 1
+                except OSError as e:
+                    out["blad"] = f"dokumenty: {type(e).__name__}: {e}"[:200]
             reg = regula(mail["adres"], reguly)   # the owner's lists win over the tree
             if reg:
                 zrodlo = "lista"
@@ -707,6 +717,8 @@ def przebieg(db, now=None, decide=None, puls=None):
                       msgid = COALESCE(excluded.msgid, maile.msgid),
                       masowa = COALESCE(excluded.masowa, maile.masowa)""", row)
         db.commit()
+    if out.get("dokumenty"):
+        zapisz_kolejke(db)
     out["jev_dzis"] = uzyte
     return out
 
@@ -1375,6 +1387,188 @@ def pierwszy_skan_subskrypcji(db, now, puls=None):
         ustaw_meta(db, "subskrypcje_skan", json.dumps({"ts": now, "zdarzenia": n}))
 
 
+# --- documents for finance (HOM-171) ----------------------------------------------
+# Receipts and bills of known senders go to the Paperless consume folder (subfolder = label,
+# so Paperless tags them "poczta" and the label) and to a queue file that the Firefly stack
+# reads (deploy/firefly/dokumenty.py) to link the transaction. The queue holds no mail text:
+# file name, source, date, amount, kind. This container has no Paperless or Firefly token.
+DOKUMENTY_DIR = os.environ.get("ODSIEW_DOKUMENTY", "/dokumenty")   # = consume/poczta
+KOLEJKA_DIR = os.path.join(STAN, "dokumenty")
+DOK_OD = datetime.datetime(2025, 1, 1).timestamp()   # the first scan reads mail since then
+DOK_MAX = 25 * 1024 * 1024    # bytes; a bigger message is recorded without a file
+DOKUMENTY = (   # (source, label folder, sender address regex, subject regex or None)
+    ("bolt", "paragon", r"^receipts(-poland)?@bolt\.eu$", r"przejazd|zakupu karnetu"),
+    ("uber", "paragon", r"^(noreply|uberone)@uber\.com$",
+     r"przejazd z uber|zamówienie z uber|potwierdzenie płatności uber"),
+    ("enea", "rachunki", r"^powiadomienia@ebok\.enea\.pl$", None),   # the body decides
+)
+_DOKUMENTY = tuple((z, e, re.compile(a, re.I), re.compile(t, re.I) if t else None)
+                   for z, e, a, t in DOKUMENTY)
+_ZL_ENEA = r"(-?\s?\d{1,3}(?:[\s ]?\d{3})*[,.]\d{2})\s*zł"
+_ENEA_FAKTURA = re.compile(r"wystawieniu nowej faktury", re.I)
+_ENEA_NALEZNOSC = re.compile(r"Należność\b.{0,80}?wynosi\s+" + _ZL_ENEA
+                             + r".{0,40}?terminem płatności do dnia\s+(\d{2})\.(\d{2})\.(\d{4})",
+                             re.I | re.S)
+_ENEA_ROZLICZENIE = re.compile(r"Wynik rozliczenia.{0,120}?wynosi\s+" + _ZL_ENEA, re.I | re.S)
+
+
+def _na_zl(tekst):
+    return float(re.sub(r"\s", "", tekst).replace(",", "."))
+
+
+def dokument(mail):
+    """{zrodlo, etykieta, rodzaj, kwota, termin} for a receipt or bill of a known sender, else
+    None. rodzaj None: the document goes to Paperless, but there is nothing to match it by."""
+    for zrodlo, etykieta, adres, temat in _DOKUMENTY:
+        if not adres.search(mail["adres"] or ""):
+            continue
+        if temat and not temat.search(mail["temat"] or ""):
+            return None
+        tekst = (mail["temat"] or "") + "\n" + (mail["tresc"] or "")
+        dok = {"zrodlo": zrodlo, "etykieta": etykieta, "rodzaj": "paragon", "kwota": None,
+               "termin": None}
+        if zrodlo == "enea":
+            if not _ENEA_FAKTURA.search(tekst):
+                return None
+            m = _ENEA_NALEZNOSC.search(tekst)
+            r = _ENEA_ROZLICZENIE.search(tekst)
+            if m:
+                dok.update(rodzaj="naleznosc", kwota=_na_zl(m.group(1)),
+                           termin=f"{m.group(4)}-{m.group(3)}-{m.group(2)}")
+            elif r:   # settlement of prepayments: matched to the next prepayment, not by amount
+                dok.update(rodzaj="rozliczenie", kwota=_na_zl(r.group(1)))
+            else:
+                dok["rodzaj"] = None
+        else:
+            dok["kwota"] = kwota(tekst)
+            if dok["kwota"] == 0:   # a ride covered by a pass: nothing paid, no document
+                return None
+            if dok["kwota"] is None:
+                dok["rodzaj"] = None
+        return dok
+    return None
+
+
+def _eml(raw):
+    """The message with its From header first: Paperless picks the parser with libmagic, which
+    needs a known mail header near the top to say message/rfc822. Archive mail starting with
+    Return-Path passed the check (2026-11-13); this keeps odd header orders safe too."""
+    m = re.search(rb"\r?\n\r?\n", raw)
+    head, body = (raw[:m.start()], raw[m.start():]) if m else (raw, b"")
+    nl = b"\r\n" if b"\r\n" in head else b"\n"
+    pola = []
+    for line in head.split(nl):
+        if line[:1] in (b" ", b"\t") and pola:
+            pola[-1] += nl + line
+        else:
+            pola.append(line)
+    i = next((i for i, p in enumerate(pola) if p[:5].lower() == b"from:"), None)
+    if i:
+        pola.insert(0, pola.pop(i))
+    return nl.join(pola) + body
+
+
+def _pdfy(msg):
+    out = []
+    for part in msg.iter_attachments():
+        nazwa = (part.get_filename() or "").lower()
+        if part.get_content_type() == "application/pdf" or nazwa.endswith(".pdf"):
+            dane = part.get_payload(decode=True) or b""
+            if dane.startswith(b"%PDF"):
+                out.append(dane)
+    return out
+
+
+def _zapisz_plik(path, dane):
+    """Write next to the target and rename: Paperless skips the unsupported .part name and
+    takes the file only when it is complete."""
+    if os.path.exists(path):
+        return
+    tmp = path + ".part"
+    with open(tmp, "wb") as f:
+        f.write(dane)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def zapisz_dokument(db, klucz, ts, mail, path, katalog=None):
+    """Drop the document of one mail into the consume folder. Returns the main file name, or
+    None (not a document, already done). Keyed by Message-ID: a mail in two mailboxes is one
+    document."""
+    dok = dokument(mail)
+    if not dok:
+        return None
+    ident = mail["msgid"] or klucz
+    if db.execute("SELECT 1 FROM dokumenty WHERE id = ?", (ident,)).fetchone():
+        return None
+    with open(path, "rb") as f:
+        raw = f.read(DOK_MAX + 1)
+    plik = None
+    if len(raw) <= DOK_MAX:
+        msg = email.message_from_bytes(raw, policy=email.policy.default)
+        h = hashlib.sha1(ident.encode("utf-8", "replace")).hexdigest()[:10]
+        rdzen = f"poczta-{dok['zrodlo']}-{datetime.date.fromtimestamp(ts):%Y%m%d}-{h}"
+        pliki = [(rdzen + (f"-{i + 1}" if i else "") + ".pdf", d) for i, d in enumerate(_pdfy(msg))]
+        pliki = pliki or [(rdzen + ".eml", _eml(raw))]
+        cel = os.path.join(katalog or DOKUMENTY_DIR, dok["etykieta"])
+        os.makedirs(cel, exist_ok=True)
+        for nazwa, dane in pliki:
+            _zapisz_plik(os.path.join(cel, nazwa), dane)
+        plik = pliki[0][0]
+    db.execute("""INSERT INTO dokumenty (id, zrodlo, ts, plik, rodzaj, kwota, termin)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (ident, dok["zrodlo"], ts, plik, dok["rodzaj"], dok["kwota"], dok["termin"]))
+    db.commit()
+    return plik
+
+
+def zapisz_kolejke(db):
+    """The queue for the Firefly stack: every document that has something to match by."""
+    rows = db.execute("""SELECT plik, zrodlo, ts, rodzaj, kwota, termin FROM dokumenty
+                         WHERE plik IS NOT NULL AND rodzaj IS NOT NULL ORDER BY ts, plik""").fetchall()
+    os.makedirs(KOLEJKA_DIR, exist_ok=True)
+    zapisz_json(os.path.join(KOLEJKA_DIR, "dokumenty.json"), {"wersja": 1, "dokumenty": [
+        {"plik": r["plik"], "zrodlo": r["zrodlo"], "rodzaj": r["rodzaj"], "kwota": r["kwota"],
+         "termin": r["termin"], "data": datetime.date.fromtimestamp(r["ts"]).isoformat()}
+        for r in rows]})
+
+
+def dokumenty_wlaczone():
+    """Only when the consume folder is mounted; otherwise mail would be marked done without
+    a file."""
+    return os.path.isdir(DOKUMENTY_DIR) and os.access(DOKUMENTY_DIR, os.W_OK)
+
+
+def skanuj_dokumenty(db, od_ts, puls=None):
+    """Read the archive since od_ts for documents (the first run and the CLI). Returns the
+    number of new documents. A write error ends the scan; the next pass tries again."""
+    n, wlasne = 0, wlasne_adresy()
+    for klucz, _konto, _folder, path, ts in nowe_pliki(od_ts, set()):
+        if puls:
+            puls()
+        try:
+            mail = wczytaj_mail(path)
+        except Exception:  # noqa: BLE001 - one unreadable file must not end the scan
+            continue
+        if mail["adres"] not in wlasne and zapisz_dokument(db, klucz, ts, mail, path):
+            n += 1
+    zapisz_kolejke(db)
+    return n
+
+
+def pierwszy_skan_dokumentow(db, now, puls=None):
+    """Once, after the consume folder is mounted: documents since DOK_OD (meta dokumenty_skan)."""
+    if meta(db, "dokumenty_skan") is None and dokumenty_wlaczone():
+        n = skanuj_dokumenty(db, DOK_OD, puls)
+        ustaw_meta(db, "dokumenty_skan", json.dumps({"ts": now, "dokumenty": n}))
+
+
+def lista_dokumentow(db):
+    return db.execute("""SELECT zrodlo, COALESCE(rodzaj, 'bez dopasowania') AS rodzaj,
+                         COUNT(*) AS n, MAX(ts) AS ostatni FROM dokumenty
+                         GROUP BY zrodlo, rodzaj ORDER BY zrodlo, rodzaj""").fetchall()
+
+
 # --- weekly rule review (HOM-201) -------------------------------------------------
 # Once a week, on the summary day, Claude (OpenRouter chat API, no tools) reads the tree's
 # noise from the week and the new bulk senders only Jev labelled, and says which noise looks
@@ -1732,6 +1926,10 @@ def petla():
                 pierwszy_skan_subskrypcji(db, now, puls_stanu())
             except Exception as e:  # noqa: BLE001
                 print(f"odsiew: skan subskrypcji: {type(e).__name__}: {e}"[:200], flush=True)
+            try:   # once, HOM-171
+                pierwszy_skan_dokumentow(db, now, puls_stanu())
+            except Exception as e:  # noqa: BLE001
+                print(f"odsiew: skan dokumentów: {type(e).__name__}: {e}"[:200], flush=True)
             wynik = przebieg(db, now, puls=puls_stanu())
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
@@ -1800,6 +1998,16 @@ def main(argv):
             print(f"zdarzenia z archiwum: {n}", file=sys.stderr)
         for s in lista_subskrypcji(db):
             print(linia_subskrypcji(s))
+        return 0
+    if cmd == "dokumenty":
+        if "--skanuj" in argv:
+            if not dokumenty_wlaczone():
+                print(f"brak katalogu {DOKUMENTY_DIR} (montowanie consume/poczta)", file=sys.stderr)
+                return 1
+            print(f"nowe dokumenty: {skanuj_dokumenty(db, DOK_OD)}", file=sys.stderr)
+        for r in lista_dokumentow(db):
+            print(f"{r['zrodlo']:6} {r['rodzaj']:16} {r['n']:5}  ostatni "
+                  f"{datetime.date.fromtimestamp(r['ostatni'])}")
         return 0
     if cmd == "przeglad":
         wynik = przeglad_regul(db, time.time(), wyslij="--wyslij" in argv)

@@ -218,6 +218,8 @@ Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158), cz�
 
 Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie.
 
+Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a transakcja w Firefly III dostaje odnośnik do dokumentu: [Finanse: paragony z poczty](finanse-dokumenty.md).
+
 Co robi skrypt:
 
 1. Pobiera oryginał dokumentu z Paperlessa (albo bierze plik z dysku): PDF lub zdjęcie.

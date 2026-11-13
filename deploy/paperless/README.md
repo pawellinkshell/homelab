@@ -208,6 +208,10 @@ docker compose exec -T webserver python3 manage.py drf_create_token ha | grep -o
 
 Stan 2026-11-13: konto i token utworzone; `/api/statistics/` 200 (197 dokumentów), `/api/remote_version/` 200, `/api/status/` 403.
 
+## Dopasowanie do Firefly III (HOM-171)
+
+Konto `dopasowanie` z [`dopasowanie-schemat.py`](dopasowanie-schemat.py): tylko `view_document`, bez hasła i bez `staff`; workflow **„Dopasowanie: podgląd dokumentów”** daje mu podgląd każdego nowego dokumentu. Kontener `dokumenty` w stosie Firefly szuka nim dokumentu po nazwie pliku (`original_filename__iexact`) i bierze tylko jego numer. Token leży w `/opt/firefly/sekrety/paperless-dopasowanie` (600), polecenia w [`deploy/firefly/README.md`](../firefly/README.md), sekcja „Dokumenty z poczty”. Pliki z poczty przychodzą do `consume/poczta/paragon` i `consume/poczta/rachunki` (tagi `poczta` i `paragon` albo `rachunki`) od odsiewu ([Finanse: paragony z poczty](../../docs/finanse-dokumenty.md)).
+
 ## Tailscale
 
 Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
