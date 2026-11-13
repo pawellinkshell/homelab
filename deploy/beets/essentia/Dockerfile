@@ -4,7 +4,7 @@
 # Osobny obraz, bo essentia-tensorflow ma tylko koła manylinux (glibc), a obraz beets to Alpine.
 # Obraz bazowy i pip aktualizuje Renovate; pakiety Debiana (ffmpeg) odświeża każde przebudowanie.
 # Modele (CC BY-NC-ND 4.0, użytek prywatny) są pobierane przy budowaniu i sprawdzane sumą SHA-256.
-FROM python:3.14-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.15-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
