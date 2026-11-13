@@ -7,7 +7,7 @@
 | Host | CT 101 `docker`, katalog `/opt/beets` |
 | Obraz | `homelab/beets:local`, budowany z [`Dockerfile`](Dockerfile): `lscr.io/linuxserver/beets` + czcionka DejaVu (okładki składanek) + bsdtar (archiwa RAR/ZIP/7z) |
 | Biblioteka muzyki | `/mnt/crucial/media/muzyka` → `/music` |
-| Folder do importu | `/mnt/crucial/media/muzyka-do-importu` → `/inbox` (`albumy/`, `single/`) |
+| Folder do importu | `/mnt/crucial/media/muzyka-do-importu` → `/inbox` (`albumy/`, `single/`, `nagrania/` na nagrania ze Spotify) |
 | Dzwonki | `/mnt/crucial/media/dzwonki` → `/dzwonki` (utwory krótsze niż 45 s, paczki dzwonków z archiwów); poza Navidrome, w backupie mediów |
 | Odłożone | `/mnt/crucial/cache/muzyka-odlozone` → `/odlozone`: gorsze kopie tych samych utworów i rozpakowane archiwa (`archiwa/`); nic nie jest kasowane |
 | Konfiguracja i baza beets | `/opt/beets/config/config.yaml` (z repo: [`config/config.yaml`](config/config.yaml)), `/opt/beets/config/library.db`, log `/opt/beets/config/import.log` |
@@ -22,6 +22,20 @@
 4. W ciągu godziny beets przeniesie pliki do `muzyka/`, a Navidrome je pokaże. Pliki inne niż muzyka (obrazki, `.url`) zostają w folderze do importu: usuń je ręcznie.
 
 Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.
+
+## Nagrania ze Spotify (Resona)
+
+Utwory nagrane z aplikacji Spotify programem [Resona](https://github.com/InstaZDLL/resona) na komputerze z Windows ([HOM-189](https://linear.app/pawel-linkshell-homelab/issue/HOM-189)) wrzucaj do `muzyka-do-importu` w dowolne miejsce, także luzem albo w folderach `Wykonawca/Album/`, jak zapisuje je Resona. Rozpoznaje je wtyczka [`recordings.py`](recordings.py) po tagu `ENCODER=Resona …`. Takie pliki mają dokładne tagi ze Spotify (album, numer utworu i płyty, rok, ISRC, wytwórnia, BPM, tonacja, gatunek, okładka 640 px), więc beets ich nie zgaduje:
+
+1. Nagranie trafia do `nagrania/<wykonawca albumu>/<album>/`. Plik `.lrc` obok (tekst z czasami) wchodzi do tagu tekstu, potem idzie do `odlozone/lrc/`. Wytwórnia z tagu `ORGANIZATION` trafia do pola wytwórni, okładka z pliku zostaje okładką albumu.
+2. Import jako album z tagami pliku, bez dopasowania do MusicBrainz, z polem `data_source=Spotify`. Kroki dla singli (dzwonki, rok, składanki, AcoustID) go pomijają.
+3. Kolejne utwory tego samego albumu, nagrane później, dołączają do albumu w bibliotece (jeden folder, jedna okładka). Ten sam utwór nagrany drugi raz: zostaje lepszy plik, drugi idzie do `odlozone/`.
+4. Tytuły w stylu Spotify zmieniają się na styl biblioteki: „I Will Be Here - Wolfgang Gartner Remix” → „I Will Be Here (Wolfgang Gartner Remix)”, dopisek „- Remastered 2011” znika. Oryginalny tytuł zostaje w polu `spotify_title`.
+5. Gorsza kopia tego samego utworu w bibliotece (np. singiel mp3 albo ten utwór z tego samego albumu) idzie do `odlozone/`, a playlisty z `muzyka/Playlists` wskazują nagranie.
+
+Inna muzyka wrzucona poza `albumy/` i `single/` trafia do `single/`. Foldery zaczynające się od kropki (np. `.stversions` z Syncthing) są pomijane.
+
+Ustawienia Resony: format „FLAC (głębia źródła)”, jakość Spotify „Bezstratna”, zapis tekstów `.lrc` włączony. 1 godzina muzyki to około 0,3–0,6 GB (FLAC 16 bit) albo do 1,5 GB (24 bit).
 
 ## Co robi import
 
@@ -114,6 +128,8 @@ docker exec beets beet ls -f '$year $label | $style | $artist - $title' discogs_
 docker exec beets beet identify                                # plan dla utworów bez wykonawcy; --apply zapisuje; --again: także już sprawdzone
 docker exec beets beet identify --report                       # tabela: co rozpoznane, propozycje, powody (Markdown)
 docker exec beets beet ls -f '$comments' 'title:Hot Mix'       # tracklista miksu
+docker exec beets beet recordings                              # plan dla nagrań ze Spotify; --apply zapisuje; kroki: stage clean merge tidy
+docker exec beets beet ls -f '$albumartist - $album | $track $title | $spotify_title' data_source:Spotify   # nagrania w bibliotece
 docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < essentia/test_find_cutoff.py   # test find_cutoff() (potrzebuje numpy)
 ```
 
@@ -175,14 +191,14 @@ Potem agent (`ssh docker`):
 
 ```bash
 cd /opt/beets
-cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py} .   # albo z klonu repo
+cp ~/homelab/deploy/beets/{Dockerfile,docker-compose.yml,inbox-loop.sh,preclean.py,libnorm.py,enrich.py,extras.py,analysis.py,discogsfill.py,identify.py,recordings.py} .   # albo z klonu repo
 cp -r ~/homelab/deploy/beets/essentia .   # Dockerfile, requirements*.txt, analyze.py, shazam.py
 mkdir -p config /mnt/crucial/media/muzyka-do-importu /mnt/crucial/media/dzwonki /mnt/crucial/cache/muzyka-odlozone
 cp ~/homelab/deploy/beets/config/{config.yaml,deezer-pass.yaml} config/
 docker compose build --pull && docker compose up -d
 ```
 
-Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py` lub `identify.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
+Zmiana `inbox-loop.sh`, `preclean.py`, `libnorm.py`, `enrich.py`, `extras.py`, `analysis.py`, `discogsfill.py`, `identify.py` lub `recordings.py` działa po `docker compose restart beets` (pojedyncze pliki są podmontowane, kontener widzi stary plik do restartu). Podmieniaj plik przez `mv`, nie edytuj go w miejscu, bo działająca powłoka czyta skrypt w trakcie.
 
 ## Kopia i aktualizacje
 

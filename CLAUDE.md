@@ -47,7 +47,7 @@ Card `token-economy`, details `docs/agent-handoff.md`.
 
 - One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear comment, memory, push), then `scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx "<English prompt>"`, one short Polish message with the link, nothing more in the old session.
 - Hand off also when the context passes ~150k tokens or before a break longer than ~50 minutes (the prompt cache expires after 1 hour).
-- Never idle on the owner: record the ask in Linear, continue with the next unblocked issue or hand off; list owner items once at the end.
+- Never idle on the owner: record the ask in Linear with label `czeka-na-właściciela` (click, toggle, secret, class C merge, decision; whoever unblocks removes it), continue with the next unblocked issue or hand off; list owner items once at the end.
 - No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7: record the next step in Linear).
 - One background session at a time. Stop finished ones (`claude stop <id>`); `claude rm <id>` only for a clean, pushed worktree under `.claude/worktrees/`. Never stop the owner's session or a `working` one.
 - Models: always explicit, never the CLI/Cezar default (skill `model-routing`). Trim output, read ranges, Linear with `fields`, probes without agents.

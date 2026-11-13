@@ -9,7 +9,7 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [backup](backup.md) - nightly vzdump, ASUS wake, pxar copies, vzdump-check
 * [updates](updates.md) - unattended-upgrades, Renovate, WUD, deploy of image updates
 * [network-ip](network-ip.md) - new static IP, DNS `*.home`, address map, ports
-* [media](media.md) - Jellyfin, Navidrome, beets, music import
+* [media](media.md) - Jellyfin, Navidrome, beets, music import, Spotify recordings (Resona)
 * [documents](documents.md) - Paperless-ngx, consume folders, ASN, document backup
 * [mail](mail.md) - mailbox archive, webmail, odsiew triage, daily report
 * [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse

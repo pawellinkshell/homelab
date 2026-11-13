@@ -23,7 +23,7 @@ stale_after: 2027-02-11T00:00:00Z
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
 3. **At most 5 review runs per PR** (owner, 2026-11-13). After the fifth FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No sixth run without the owner.
-4. PASS → `automerge`; class B merged → `ssh pve-op app-deploy <stack>` and verify; refused → report the PR as ready, with the review result.
+4. PASS → `automerge`; class B merged → `ssh pve-op app-deploy <stack>` and verify; refused → report the PR as ready, with the review result, and add label `czeka-na-właściciela` to the issue (also for every other owner ask; whoever unblocks removes it).
 5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → stop the old background session (`claude stop <id>`).
 
 ## Don't
