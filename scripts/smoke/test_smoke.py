@@ -77,6 +77,42 @@ class Tokens(unittest.TestCase):
         self.assertEqual(seen["auth"], "Token abc")
         self.assertIn("query=polisa%20OC", seen["url"])
 
+    def gate_token(self):
+        with open(os.path.join(self.tmp.name, "bramka-token"), "w") as f:
+            f.write("tok\n")
+
+    def test_gate_write_needs_gate_403(self):
+        self.gate_token()
+        calls = []
+
+        def fake(url, headers=None, limit=65536, method="GET", data=None):
+            calls.append((method, headers["Authorization"]))
+            return 403, {}, "Bramka podglądu: tylko odczyt".encode()
+        with mock.patch.object(smoke, "http", fake):
+            self.assertIn("403", smoke.bramka_zapis("pve")())
+        self.assertEqual({m for m, _ in calls}, {"DELETE", "POST", "PUT"})
+        self.assertEqual({a for _, a in calls}, {"Bearer tok"})
+        # 403 from the app itself (no gate text) or a pass-through is a failure
+        for answer in ((403, {}, b"Forbidden"), (404, {}, b"")):
+            with mock.patch.object(smoke, "http", return_value=answer):
+                with self.assertRaises(smoke.Fail):
+                    smoke.bramka_zapis("immich")()
+
+    def test_gate_read_skips_without_credentials(self):
+        self.gate_token()
+        with mock.patch.object(smoke, "http", return_value=(503, {}, "Bramka podglądu: brak".encode())):
+            with self.assertRaises(smoke.Skip):
+                smoke.bramka_odczyt("paperless")()
+        with mock.patch.object(smoke, "http", return_value=(401, {}, b"")):
+            with self.assertRaises(smoke.Fail):
+                smoke.bramka_odczyt("paperless")()
+        with mock.patch.object(smoke, "http", return_value=(200, {}, b"{}")):
+            self.assertIn("200", smoke.bramka_odczyt("paperless")())
+
+    def test_gate_without_agent_token_skips(self):
+        with self.assertRaises(smoke.Skip):
+            smoke.bramka_zapis("immich")()
+
 
 class Runner(unittest.TestCase):
     def test_results_and_exit_code(self):
