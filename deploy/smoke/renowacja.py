@@ -39,8 +39,8 @@ GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
 STATE_DIR = os.environ.get("STATE_DIRECTORY",
                            os.path.expanduser("~/.local/state/homelab-renowacja"))
 BOT = "renovate[bot]"
-# Stacks pve-op app-deploy can install (`ssh pve-op help`, „App stacks”); wdroz.py smokes them.
-AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy"}
+# Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
+AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka"}
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
 LINEAR_API = "https://api.linear.app/graphql"
