@@ -1,0 +1,24 @@
+[Unit]
+Description=Wdrożenie aktualizacji obrazów scalonych przez Renovate, z testem działania i wycofaniem (HOM-213)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+# Konto claude: klucze `ssh pve-op` i `ssh docker`, gh (~/.local/bin/gh) i klucz Linear
+# (~/.config/homelab/linear-token). Okno backupu (01:30–05:00) pomija sam skrypt.
+Environment=HOME=/home/claude
+Environment=GH=/home/claude/.local/bin/gh
+Environment=GH_NO_UPDATE_NOTIFIER=1
+ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/renowacja.py
+StateDirectory=homelab-renowacja
+StateDirectoryMode=0750
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+# gh zapisuje stan i pamięć podręczną; reszta katalogu domowego tylko do odczytu.
+ReadWritePaths=-/home/claude/.local/state/gh -/home/claude/.cache/gh
+# app-deploy (do 20 min) + smoke z próbami + ewentualne app-rollback
+TimeoutStartSec=3600
