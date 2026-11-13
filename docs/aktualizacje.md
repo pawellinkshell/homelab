@@ -157,22 +157,13 @@ Każdy test kończy się wynikiem ✅, ❌ albo ⏭️. ⏭️ oznacza, że brak
 |---|---|
 | AdGuard | `immich.home` → `192.168.51.12`; domena zewnętrzna; `pve.home` tak samo w AdGuardzie i w routerze (HOM-38) |
 | Homepage | strona panelu; podsumowanie `hoststats` |
-| Immich | ping serwera; miniatura i oryginał znanego zdjęcia (token) |
-| Paperless | API; wyszukanie znanego dokumentu (token); serwer MCP: zdrowie i `401` bez tokenu (HOM-165) |
+| Immich | ping serwera; miniatura i oryginał znanego zdjęcia (przez bramkę `:8201`) |
+| Paperless | API; wyszukanie znanego dokumentu (przez bramkę `:8202`); serwer MCP: zdrowie i `401` bez tokenu (HOM-165) |
 | Firefly III | formularz logowania; API odpowiada 401 JSON bez tokenu |
 | Poczta | webmail Roundcube; logowanie IMAP: następny krok |
 | Jellyfin, Navidrome, Spliit, FileBrowser, Home Assistant | punkt zdrowia usługi |
 
-**Tokeny tylko do odczytu (właściciel, jednorazowo).** Każdy token zapisz w CT 103 jako użytkownik `claude`, tak żeby nie trafił do historii powłoki:
-
-```bash
-# pve: pct enter 103, potem: su - claude
-read -rs T && printf %s "$T" > ~/.config/homelab/smoke-immich && chmod 600 ~/.config/homelab/smoke-immich; unset T
-read -rs T && printf %s "$T" > ~/.config/homelab/smoke-paperless && chmod 600 ~/.config/homelab/smoke-paperless; unset T
-```
-
-- **Immich:** Ustawienia konta → Klucze API → nowy klucz `smoke`, tylko uprawnienia `asset.read`, `asset.view`, `asset.download`.
-- **Paperless:** osobny użytkownik `smoke` z uprawnieniem tylko do podglądu dokumentów (Uprawnienia → „Dokument: wyświetlanie”). Zaloguj się jako `smoke` i w profilu utwórz token. Token administratora ma pełny dostęp, więc się nie nadaje.
+**Przez bramkę podglądu ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).** Testy aplikacji idą przez [bramkę podglądu](bramka-podgladu.md): punkty zdrowia przez port `8200` (`/zdrowie/<usługa>`, bez danych logowania), odczyt danych Immicha i Paperlessa przez porty `8201` i `8202` z tokenem agenta (`~/.config/homelab/bramka-token`). Osobnych tokenów smoke już nie ma. Bezpośrednio, poza bramką, idą tylko DNS (AdGuard, router) i serwer MCP Paperlessa (`8130`). Tak samo będzie po włączeniu [zapory dla agentów](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md).
 
 Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się tam pod `"wylaczone"` z powodem (teraz żaden; Spliit wdrożony 13.11, HOM-155): jego testy dają ⏭️, nie ❌.
 

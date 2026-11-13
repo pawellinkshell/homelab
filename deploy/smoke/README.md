@@ -8,7 +8,7 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 - Usługa wywołuje `/usr/local/lib/homelab-smoke/smoke.py --zapisz /var/lib/claude-usage/smoke.json`. Plik zawiera stan, liczby ✅ ❌ ⏭️, nieudane testy, pominięte stosy, godzinę i pełną listę wyników. Nie zawiera tokenów.
 - `claude-usage-http.service` (komponent [`claude-usage`](../claude-usage)) wystawia plik na [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Homepage czyta go co 5 min.
 - ❌ w testach to wynik dla kafelka, nie awaria usługi systemd (`SuccessExitStatus=1`).
-- Tokeny tylko do odczytu (Immich, Paperless) skrypt czyta z `~/.config/homelab/smoke-*` konta `claude`. Jak je utworzyć: [docs/aktualizacje.md](../../docs/aktualizacje.md#testy-dzia%C5%82ania-us%C5%82ug-hom-174-hom-194).
+- Aplikacje skrypt sprawdza przez bramkę podglądu (HOM-247): zdrowie przez `:8200/zdrowie/<usługa>`, dane Immicha i Paperlessa przez `:8201`/`:8202` z tokenem agenta `~/.config/homelab/bramka-token` konta `claude`. Bezpośrednio tylko DNS i Paperless MCP `:8130`. Opis: [docs/aktualizacje.md](../../docs/aktualizacje.md#testy-dzia%C5%82ania-us%C5%82ug-hom-174-hom-194).
 
 `smoke.py` i `smoke.json` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj oba pliki tutaj.
 
