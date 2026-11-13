@@ -17,19 +17,26 @@ a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
+elif a[0] == "api" and "compare/" in a[-1]:
+    open(d + "/compare", "a").write(a[-1] + "\n")
+    if os.environ.get("FAKE_NO_DIFF"): print("HTTP 404", file=sys.stderr); sys.exit(1)
+    print(os.environ.get("FAKE_DIFF", "diff --git a/f b/f\n+fixed"))
 elif a[0] == "api":
     open(d + "/statuses", "a").write(" ".join(a[1:]) + "\n")
     if os.environ.get("FAKE_STATUS_403"): print("HTTP 403", file=sys.stderr); sys.exit(1)
 else: sys.exit(9)
 """
 # Fake cezar-api: POST /runs records the body; GET /runs and /events answer from files.
+# Before the POST, GET /runs answers from prior.json (earlier runs of the PR, HOM-180).
 FAKE_CEZAR = r"""#!/usr/bin/env python3
 import os, sys
 d = os.environ["FAKE_DIR"]
 m, p = sys.argv[1], sys.argv[2]
 if m == "POST":
     open(d + "/posted.json", "w").write(sys.argv[3]); print('{"id": "run1-0000"}')
-elif p == "/runs": print(open(d + "/runs.json").read())
+elif p == "/runs":
+    f = "/runs.json" if os.path.exists(d + "/posted.json") else "/prior.json"
+    print(open(d + f).read() if os.path.exists(d + f) else "[]")
 elif p.endswith("/events"):
     print(open(d + "/events.txt").read()); sys.exit(28)  # SSE stream ends by timeout
 """
@@ -43,6 +50,22 @@ def run_rec(status="done", verdict="done"):
     return [{"id": "run1-0000", "workflow": "pr-review", "status": status, "costUsd": 0.4,
              "task": "PR: #87\nHead: %s\nBase: origin/main\n" % SHA,
              "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}]
+
+
+OLD = "b" * 40
+FAIL_OUT = ("PR: #87\nHead: %s\n\n| # | Criterion | Result | Evidence |\n|---|---|---|---|\n"
+            "| A1 | x | FAIL | f.py:3 off by one |\n| C1 | correctness | PASS | ok |\n\n"
+            "## Fixes required\n1. Fix the off-by-one in f.py:3.\n\n## Notes\n- n\n\nVERDICT: fail" % OLD)
+
+
+def prior(i, sha, verdict="failed", pr=87, status="failed", api_pr=True):
+    r = {"id": "old%d-0000" % i, "workflow": "pr-review", "status": status,
+         "createdAt": "2026-11-13T0%d:00:00Z" % i, "task": "PR: #%d\nHead: %s\nBase: origin/main\n" % (pr, sha),
+         "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}],
+         "graphState": {"outputs": {"verdict": {"output": FAIL_OUT}}}}
+    if api_pr:
+        r["prNumber"] = pr
+    return r
 
 
 class PrReviewTest(unittest.TestCase):
@@ -107,6 +130,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_commit_status_failure_on_fail(self):
         (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="failed", verdict="failed")))
+        (self.tmp / "posted.json").write_text("{}")  # run already started: GET /runs = runs.json
         self.run_pr("--result", "run1")
         self.assertIn("state=failure", self.statuses()[-1])
 
@@ -119,6 +143,7 @@ class PrReviewTest(unittest.TestCase):
 
     def test_failed_verdict_step_is_fail(self):
         (self.tmp / "runs.json").write_text(json.dumps(run_rec(status="failed", verdict="failed")))
+        (self.tmp / "posted.json").write_text("{}")  # run already started: GET /runs = runs.json
         r = self.run_pr("--result", "run1")
         self.assertEqual(r.returncode, 1)
         self.assertIn("Recenzja Cezara: FAIL", (self.tmp / "comment").read_text())
@@ -129,6 +154,107 @@ class PrReviewTest(unittest.TestCase):
         r = self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"))
         self.assertEqual(r.returncode, 2)
         self.assertFalse((self.tmp / "posted.json").exists())
+
+    # HOM-180: run limit, reviewed SHA, incremental task.
+    def set_prior(self, runs):
+        (self.tmp / "prior.json").write_text(json.dumps(runs))
+
+    def start(self, *extra):
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait", *extra)
+
+    def test_first_run_is_full(self):
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertNotIn("Incremental review", task)
+        self.assertIn("run 1 of 5", r.stdout)
+
+    def test_sixth_run_refused(self):
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 6)])
+        r = self.start()
+        self.assertEqual(r.returncode, 5, r.stderr)
+        self.assertIn("Ask the owner", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+        self.assertEqual(self.statuses(), [])
+
+    def test_fifth_run_allowed(self):
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 5)])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run 5 of 5", r.stdout)
+
+    def test_owner_approved_allows_one_more(self):
+        self.set_prior([prior(i, "%d" % i * 40) for i in range(1, 6)])
+        r = self.start("--owner-approved")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("owner-approved run 6", r.stderr)
+        self.assertTrue((self.tmp / "posted.json").exists())
+
+    def test_runs_counted_per_pr_only(self):
+        # Other PRs, other workflows and cancelled runs do not count; a run without prNumber
+        # (older API) is matched by its task.
+        other = [prior(i, "%d" % i * 40, pr=88) for i in range(1, 6)]
+        other.append({**prior(6, "6" * 40), "workflow": "default"})
+        other.append(prior(7, "7" * 40, status="cancelled"))
+        other.append(prior(8, "8" * 40, api_pr=False))
+        self.set_prior(other)
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run 2 of 5", r.stdout)
+
+    def test_reviewed_sha_refused(self):
+        self.set_prior([prior(1, SHA)])
+        r = self.start()
+        self.assertEqual(r.returncode, 6, r.stderr)
+        self.assertIn("already reviewed", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+
+    def test_reviewed_sha_refused_while_running(self):
+        self.set_prior([prior(1, SHA, verdict="pending", status="running")])
+        self.assertEqual(self.start().returncode, 6)
+
+    def test_incremental_task_after_fail(self):
+        self.set_prior([prior(1, "c" * 40), prior(2, OLD)])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertTrue(task.startswith("PR: #87\nHead: %s\nBase: origin/main\n" % SHA))
+        self.assertIn("## Incremental review (HOM-180)", task)
+        self.assertIn("Previous run `old2-000` reviewed `bbbbbbb` with verdict FAIL", task)
+        self.assertIn("| A1 | x | FAIL | f.py:3 off by one |", task)
+        self.assertIn("1. Fix the off-by-one in f.py:3.", task)
+        self.assertNotIn("| C1 | correctness | PASS", task)
+        self.assertNotIn("## Notes", task)
+        self.assertIn("git diff %s..%s" % (OLD, SHA), task)
+        self.assertIn("```diff\ndiff --git a/f b/f\n+fixed\n```", task)
+        self.assertIn("compare/%s...%s" % (OLD, SHA), (self.tmp / "compare").read_text())
+        self.assertIn("Kryteria akceptacji", task)
+        self.assertIn("run 3 of 5, incremental", r.stdout)
+
+    def test_incremental_after_pass_has_no_findings(self):
+        self.set_prior([prior(1, OLD, verdict="done", status="done")])
+        self.start()
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("with verdict PASS", task)
+        self.assertIn("### Previous FAIL findings\n(none recorded)", task)
+
+    def test_incremental_diff_truncated(self):
+        self.set_prior([prior(1, OLD)])
+        self.env["FAKE_DIFF"] = "+x\n" * 100
+        self.env["PR_REVIEW_DIFF_MAX"] = "30"
+        self.start()
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("diff truncated at 30 chars", task)
+        self.assertNotIn("+x\n" * 11, task)
+
+    def test_incremental_without_diff_still_starts(self):
+        self.set_prior([prior(1, OLD)])
+        self.env["FAKE_NO_DIFF"] = "1"
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no diff", r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("(not available here: run `git diff %s..%s`)" % (OLD, SHA), task)
 
     def test_needs_issue_file(self):
         self.assertEqual(self.run_pr("87").returncode, 2)

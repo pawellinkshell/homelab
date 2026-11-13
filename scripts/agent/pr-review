@@ -14,8 +14,15 @@ Usage:
 --issue-file holds the Linear issue text (title, description with „Kryteria
 akceptacji”). The reviewer grades the PR against it.
 
+HOM-180: at most MAX_RUNS (5) runs per PR, counted in the Cezar API by prNumber;
+the sixth is refused unless the owner approved it (--owner-approved allows one
+more run per call). A head SHA that already has a run is never reviewed again.
+Every run after the first is incremental: the task carries the previous run's
+FAIL findings and `git diff <previous SHA>..<head SHA>`.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
-3 Cezar API error, 4 timeout.
+3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
+6 head SHA already reviewed (push a fix first).
 """
 import argparse
 import json
@@ -32,6 +39,9 @@ POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
 TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
 MARKER = "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->"
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
+MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
+NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
+DIFF_MAX = int(os.environ.get("PR_REVIEW_DIFF_MAX", "60000"))  # chars of diff put in the task
 
 
 def die(code, msg):
@@ -81,14 +91,97 @@ def review_model(files):
     return "opus"
 
 
-def build_task(pr, issue_text):
-    return ("PR: #%d\nHead: %s\nBase: origin/main\n\n"
+def build_task(pr, issue_text, incremental=""):
+    return ("PR: #%d\nHead: %s\nBase: origin/main\n\n%s"
             "## PR title\n%s\n\n## PR body\n%s\n\n## Linear issue\n%s\n"
-            % (pr["number"], pr["headRefOid"], pr["title"], pr["body"] or "(empty)",
+            % (pr["number"], pr["headRefOid"], incremental, pr["title"], pr["body"] or "(empty)",
                issue_text.strip()))
 
 
-def start(number, issue_file):
+def pr_runs(number):
+    """HOM-180: earlier pr-review runs of this PR, oldest first. prNumber comes from the Cezar
+    API; runs without it (older API) are matched by the `PR: #n` line of the task."""
+    out = []
+    for r in json.loads(cezar("GET", "/runs")):
+        if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED:
+            continue
+        n = r.get("prNumber") or head_of(r)[1]
+        if n == number:
+            out.append(r)
+    return sorted(out, key=lambda r: r.get("createdAt") or "")
+
+
+def findings_of(run):
+    """FAIL rows and the „Fixes required” section of a finished run's review (verdict step
+    output, else the review step summary). Empty when the run has no review text."""
+    outs = (run.get("graphState") or {}).get("outputs") or {}
+    text = ((outs.get("verdict") or {}).get("output")
+            or (outs.get("review") or {}).get("summary") or "")
+    rows = [l for l in text.splitlines() if l.startswith("|") and re.search(r"\|\s*FAIL\b", l)]
+    fixes = re.search(r"^## Fixes required\n(.*?)(?=^## |^VERDICT:|\Z)", text, re.M | re.S)
+    parts = rows + ([fixes.group(0).strip()] if fixes else [])
+    return "\n".join(parts).strip()
+
+
+def compare_diff(base, head):
+    """`git diff base..head` from the GitHub compare API (no local clone needed, works for
+    commits pushed from anywhere). Truncated to DIFF_MAX chars; None when unavailable."""
+    r = subprocess.run([GH, "api", "-H", "Accept: application/vnd.github.diff",
+                        "repos/{owner}/{repo}/compare/%s...%s" % (base, head)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("pr-review: warning: no diff %s..%s (%s)" % (base[:7], head[:7], r.stderr.strip()[:120]),
+              file=sys.stderr)
+        return None
+    d = r.stdout
+    if len(d) > DIFF_MAX:
+        d = d[:DIFF_MAX] + "\n[... diff truncated at %d chars; run the git diff below yourself]\n" % DIFF_MAX
+    return d
+
+
+def incremental_section(prev, head):
+    """HOM-180: task block for a run after the first one."""
+    psha, _ = head_of(prev)
+    verdict = verdict_of(prev)
+    found = findings_of(prev) if verdict == "fail" else ""
+    diff = compare_diff(psha, head) if psha else None
+    s = ("## Incremental review (HOM-180)\n"
+         "Previous run `%s` reviewed `%s` with verdict %s. Review only what changed since then:\n"
+         "1. For every previous FAIL below, check that the fix is in and correct.\n"
+         "2. Review the new changes (`git diff %s..%s`) against all rows of the matrix.\n"
+         "3. Rows the new changes do not touch keep the previous result; write \"unchanged since %s\" "
+         "as evidence. Do not re-review unchanged files from scratch.\n\n"
+         % (prev["id"][:8], psha[:7] or "?", verdict.upper(), psha or "<previous>", head,
+            psha[:7] or "?"))
+    s += "### Previous FAIL findings\n%s\n\n" % (found or "(none recorded)")
+    if diff is None:
+        s += "### Diff %s..%s\n(not available here: run `git diff %s..%s`)\n\n" % (
+            psha[:7], head[:7], psha, head)
+    else:
+        s += "### Diff %s..%s\n```diff\n%s\n```\n\n" % (psha[:7], head[:7], diff.rstrip("\n"))
+    return s
+
+
+def check_limits(number, head, owner_approved):
+    """HOM-180: refuse a run on an already reviewed SHA (exit 6) and the run past MAX_RUNS
+    (exit 5) unless the owner approved it. Returns the earlier runs, oldest first."""
+    runs = pr_runs(number)
+    same = [r for r in runs if head_of(r)[0] == head]
+    if same and not owner_approved:
+        die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
+               "a FAIL is never replaced by re-running the same commit."
+            % (number, head[:7], same[-1]["id"][:8], same[-1].get("status")))
+    if len(runs) >= MAX_RUNS:
+        if not owner_approved:
+            die(5, "PR #%d already has %d review runs (limit %d). Ask the owner: record the open "
+                   "findings in Linear; rerun with --owner-approved only after the owner agrees."
+                % (number, len(runs), MAX_RUNS))
+        print("pr-review: owner-approved run %d (over the limit of %d)" % (len(runs) + 1, MAX_RUNS),
+              file=sys.stderr)
+    return runs
+
+
+def start(number, issue_file, owner_approved=False):
     pr = gh_json("pr", "view", str(number), "--json",
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
     if pr["state"] != "OPEN":
@@ -100,15 +193,19 @@ def start(number, issue_file):
         issue_text = f.read()
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
+    runs = check_limits(number, pr["headRefOid"], owner_approved)
+    incremental = incremental_section(runs[-1], pr["headRefOid"]) if runs else ""
+    title += " run %d" % (len(runs) + 1)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
-    body = {"title": title, "task": build_task(pr, issue_text), "workflow": WORKFLOW,
+    body = {"title": title, "task": build_task(pr, issue_text, incremental), "workflow": WORKFLOW,
             "runner": "claude"}
     model = review_model(pr.get("files"))
     body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
     run = json.loads(cezar("POST", "/runs", body))
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run["id"][:8])
-    print("started run %s for PR #%d at %s (model %s)"
-          % (run["id"], number, pr["headRefOid"][:7], model))
+    print("started run %s for PR #%d at %s (model %s, run %d of %d%s)"
+          % (run["id"], number, pr["headRefOid"][:7], model, len(runs) + 1, MAX_RUNS,
+             ", incremental" if runs else ""))
     return run["id"]
 
 
@@ -202,12 +299,14 @@ def main():
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--result", metavar="RUN_ID")
     ap.add_argument("--no-comment", action="store_true")
+    ap.add_argument("--owner-approved", action="store_true",
+                    help="the owner agreed to one more run past the limit (or on a reviewed SHA)")
     a = ap.parse_args()
     if a.result:
         sys.exit(report(a.result, not a.no_comment))
     if not a.pr or not a.issue_file:
         die(2, "need a PR number and --issue-file (or --result RUN_ID)")
-    run_id = start(a.pr, a.issue_file)
+    run_id = start(a.pr, a.issue_file, a.owner_approved)
     if a.no_wait:
         return
     sys.exit(report(run_id, not a.no_comment))

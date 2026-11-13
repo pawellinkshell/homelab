@@ -19,6 +19,20 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
 
    Podział na klasy: [niżej](#klasy-pr).
 
+## Limit przebiegów i recenzja przyrostowa (HOM-180)
+
+`pr-review` sam pilnuje limitu, zanim uruchomi przebieg:
+
+- **Najwyżej 5 przebiegów na PR.** Skrypt liczy przebiegi `pr-review` tego PR w API Cezara (pole `prNumber`; przerwane przebiegi się nie liczą). Szósty odmawia z kodem wyjścia 5 i komunikatem „Ask the owner”. Agent wpisuje wtedy otwarte uwagi do Lineara i pyta Ciebie. Gdy się zgodzisz, agent uruchamia skrypt z `--owner-approved`: jedna zgoda to jeden dodatkowy przebieg.
+- **Bez drugiej recenzji tego samego commita.** Gdy head SHA PR miał już przebieg (także trwający), skrypt odmawia z kodem 6. Najpierw poprawki i nowy push. `--owner-approved` pozwala i na to, np. gdy przebieg padł z przyczyn technicznych.
+- **Każdy kolejny przebieg jest przyrostowy.** Pierwszy przebieg czyta cały PR. Następne dostają w treści zadania:
+  - wiersze FAIL i sekcję „Fixes required” z poprzedniego przebiegu,
+  - `git diff <poprzedni SHA>..<nowy SHA>` (z API GitHuba, najwyżej 60 tys. znaków; dłuższy recenzent liczy sam).
+
+  Recenzent sprawdza poprawki i nowe zmiany. Wiersze macierzy, których zmiany nie dotykają, przepisuje z poprzedniego przebiegu („unchanged since …”). Taki przebieg jest krótszy i tańszy.
+
+Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany.
+
 ## Check „Cezar review” na PR (HOM-101)
 
 Recenzję widać na liście checków PR jako **Cezar review**:
@@ -107,5 +121,7 @@ Jeden przebieg `pr-review` to jeden agent Claude w CT 104, zwykle poniżej 1 USD
 PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"model": "sonnet"` do przebiegu. Pozostałe PR recenzuje Opus ([HOM-95](model-routing.md)).
 
 ## Testy
+
+`python3 scripts/agent/test_pr_review.py` (udawane `gh` i `cezar-api`): komentarz i check na PR, wybór modelu, limit 5 przebiegów i `--owner-approved`, odmowa tego samego commita, treść przebiegu przyrostowego (HOM-180).
 
 `python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, zgodność listy klasy C z `CODEOWNERS` i z manifestami w `deploy/`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.

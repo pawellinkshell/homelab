@@ -12,9 +12,10 @@ Purpose: the path every change takes and the limits on it.
 - Work in a worktree: `git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`.
 - CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything).
 - `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL.
+- `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (`prNumber`, cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - `scripts/agent/automerge <PR>` (HOM-132): class A `docs/**`, `README.md`, `mkdocs.yml`, `scripts/**` outside class C; class B `deploy/<stack>/**` of the CT 101 stacks listed in the script, but never compose files, `Dockerfile`, `*.env.example`, `ts-config/`, removed/renamed files or `.env`. Class C (owner only, `.github/CODEOWNERS`): `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`, root components of `pve-op deploy`.
 - `scripts/agent/handoff [--model opus|sonnet] --issue HOM-xx "<prompt>"`: fresh background session; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%.
-- Cost of one Opus review: about 0.5–1.5 USD. A review reads the whole PR each time.
+- Cost of one Opus review: about 0.5–1.5 USD. Only the first run reads the whole PR; every later run is incremental (HOM-180): the task carries the previous run's FAIL rows + „Fixes required” and `git diff <prev SHA>..<head>` (GitHub compare API, cut at 60k chars).
 
 ## Do
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
@@ -24,7 +25,8 @@ Purpose: the path every change takes and the limits on it.
 5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → stop the old background session (`claude stop <id>`).
 
 ## Don't
-- Never re-run a review on the same SHA, or to replace a FAIL without code changes.
+- Never re-run a review on the same SHA, or to replace a FAIL without code changes (the script refuses, exit 6).
+- Never pass `--owner-approved` without the owner's yes in chat or Linear.
 - Never edit `.github/workflows/` (no token permission): give the owner a diff.
 - Never merge any other way than `automerge` or the owner.
 - No handoff while your own CI is red, or to retry a failing step.
