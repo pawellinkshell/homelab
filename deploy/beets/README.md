@@ -33,7 +33,7 @@ Utwory nagrane z aplikacji Spotify programem [Resona](https://github.com/InstaZD
 4. Tytuły w stylu Spotify zmieniają się na styl biblioteki: „I Will Be Here - Wolfgang Gartner Remix” → „I Will Be Here (Wolfgang Gartner Remix)”, dopisek „- Remastered 2011” znika. Oryginalny tytuł zostaje w polu `spotify_title`.
 5. Gorsza kopia tego samego utworu w bibliotece (np. singiel mp3 albo ten utwór z tego samego albumu) idzie do `odlozone/`, a playlisty z `muzyka/Playlists` wskazują nagranie.
 
-Inna muzyka wrzucona poza `albumy/` i `single/` trafia do `single/`. Foldery zaczynające się od kropki (np. `.stversions` z Syncthing) są pomijane.
+Inna muzyka wrzucona poza `albumy/` i `single/` trafia do `single/`. Foldery zaczynające się od kropki (np. `.stversions` z Syncthing) są pomijane. Foldery opróżnione przez to przeniesienie znikają z `muzyka-do-importu` ([HOM-196](https://linear.app/pawel-linkshell-homelab/issue/HOM-196)); pusty folder założony ręcznie, np. `spotify/`, zostaje.
 
 Ustawienia Resony: format „FLAC (głębia źródła)”, jakość Spotify „Bezstratna”, zapis tekstów `.lrc` włączony. 1 godzina muzyki to około 0,3–0,6 GB (FLAC 16 bit) albo do 1,5 GB (24 bit).
 
