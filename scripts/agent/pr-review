@@ -102,13 +102,14 @@ def build_task(pr, issue_text, incremental="", header=""):
 
 
 def pr_runs(number):
-    """HOM-180: earlier pr-review runs of this PR, oldest first. prNumber comes from the Cezar
-    API; runs without it (older API) are matched by the `PR: #n` line of the task."""
+    """HOM-180: earlier pr-review runs of this PR, oldest first. The `PR: #n` line this script
+    writes first in the task decides; the API's prNumber is only a fallback, because Cezar
+    derives it from any PR mentioned in the task text (HOM-190: runs of #149 got 148)."""
     out = []
     for r in json.loads(cezar("GET", "/runs")):
         if r.get("workflow") != WORKFLOW or r.get("status") in NOT_COUNTED:
             continue
-        n = r.get("prNumber") or head_of(r)[1]
+        n = head_of(r)[1] or r.get("prNumber")
         if n == number:
             out.append(r)
     return sorted(out, key=lambda r: r.get("createdAt") or "")
@@ -189,8 +190,9 @@ def start(number, issue_file, owner_approved=False):
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
     runs = check_limits(number, pr["headRefOid"], owner_approved)
-    incremental = incremental_section(runs[-1], pr["headRefOid"]) if runs else ""
     header = incremental_header(runs[-1]) if runs else ""
+    # No previous head SHA → no trusted header → full review; the block would only mislead.
+    incremental = incremental_section(runs[-1], pr["headRefOid"]) if header else ""
     title += " run %d" % (len(runs) + 1)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     body = {"title": title, "task": build_task(pr, issue_text, incremental, header), "workflow": WORKFLOW,
@@ -201,7 +203,7 @@ def start(number, issue_file, owner_approved=False):
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run["id"][:8])
     print("started run %s for PR #%d at %s (model %s, run %d of %d%s)"
           % (run["id"], number, pr["headRefOid"][:7], model, len(runs) + 1, MAX_RUNS,
-             ", incremental" if runs else ""))
+             ", incremental" if header else ""))
     return run["id"]
 
 

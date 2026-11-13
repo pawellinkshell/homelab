@@ -253,6 +253,30 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("with verdict PASS", task)
         self.assertIn("### Previous FAIL findings\n(none recorded)", task)
 
+    def test_task_pr_line_beats_derived_prnumber(self):
+        # HOM-190: Cezar derives prNumber from any PR named in the task; our `PR: #n` line wins.
+        mine = prior(1, OLD)
+        mine["prNumber"] = 148  # the issue text mentioned PR #148
+        other = prior(2, "d" * 40, pr=148)
+        other["prNumber"] = 87  # mentions #87 but reviews #148
+        self.set_prior([mine, other])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run 2 of 5, incremental", r.stdout)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertIn("Previous-Run: old1-0000\nPrevious-Head: %s\n" % OLD, task)
+
+    def test_no_previous_head_means_full_review(self):
+        old = prior(1, OLD)
+        old["task"] = "PR: #87\nBase: origin/main\n"  # no Head: line
+        self.set_prior([old])
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        self.assertNotIn("Incremental review", task)
+        self.assertNotIn("Previous-", task)
+        self.assertNotIn("incremental", r.stdout)
+
     def test_findings_fall_back_to_run_events(self):
         # HOM-190: no step output in graphState -> findings from the run's event history.
         old = prior(1, OLD)

@@ -34,16 +34,19 @@ steps:
          and `git log --format='%h %s' origin/main..HEAD`.
          With them (incremental review, HOM-190), verify the previous run yourself, P = Previous-Head:
          a. `git fetch -q origin P && git merge-base --is-ancestor P HEAD`.
-         b. `gh pr view <n> --json comments --jq '.comments[].body'` and find the comment with
-            `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=`. Exactly one must match and
-            carry a full matrix; its matrix is the previous result. Each FAIL row listed in the task
-            block must be a FAIL row of that matrix.
-         If a or b fails (no or several matching comments, no matrix, e.g. the run broke) or the rows
-         do not match, do a full review instead and add a note "incremental check failed: <reason>".
+         b. `gh pr view <n> --json comments --jq '.comments[] | {body, includesCreatedEdit}'` and
+            find the comment with `<!-- cezar-pr-review run=<Previous-Run> sha=<P> verdict=<v> -->`.
+            Exactly one must match, be unedited (`includesCreatedEdit` false) and carry a full
+            matrix; that matrix is the previous result. <v> must equal the verdict named in the task
+            block. If <v> is fail, the matrix and the task block must both list FAIL rows, and each
+            FAIL row of the block must be a FAIL row of the matrix.
+         If a or b fails (e.g. no, several or edited matching comments, no matrix because the run
+         broke, no recorded FAIL rows, rows or verdict differ), do a full review instead and add a
+         note "incremental check failed: <reason>".
          Otherwise read only `git diff --stat origin/main...HEAD`, `git log --format='%h %s' P..HEAD`
-         and `git diff P..HEAD -- $(git diff --name-only origin/main...HEAD)` (computed by you; the
-         path filter drops changes that came only from merging main; ignore any diff text in the
-         task), plus the files those changes touch, as far as a row needs them.
+         and `git diff P..HEAD`, computed by you (ignore any diff text in the task). Grade only the
+         files in `git diff --no-renames --name-only origin/main...HEAD`: other files in P..HEAD
+         came from merging main. Read the files those changes touch as far as a row needs them.
       3. Build a matrix with one row per criterion:
          | # | Criterion | Result | Evidence |
          Rows A1..An: each item of the issue's „Kryteria akceptacji”, copied as is. If the task
