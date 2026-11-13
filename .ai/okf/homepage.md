@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Start panel with one tile per service, host stats and update status.
-code_refs: [deploy/homepage/**]
+code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-13 (HOM-174, HOM-164)
+updated: 2026-11-13 (HOM-239)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -18,6 +18,11 @@ stale_after: 2027-02-11T00:00:00Z
 - hoststats `:8080` is also an API for other hosts: `GET /api/terminy/ha` (numbers for HA REST sensors, HOM-164) next to the tile view `/api/terminy`; keep its fields stable, HA `configuration.yaml` depends on them.
 - Aktualizacje page → „Testy działania”: `customapi` on `http://192.168.51.15:8770/smoke.json` (CT 103 `deploy/smoke`, every 30 min); fields `stan`, `wynik`, `bledy`, `pominiete`, `czas`.
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
+
+## Look changes (HOM-239, HOM-238 rebuild)
+- Before changing the look (`custom.css`, `custom.js`, `layout`, tile text): use skill `frontend-design`, but the panel is a daily tool used mostly on iPhone: legibility, density and one consistent system over novelty; only CSS/JS on top of Homepage, no fork.
+- Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px, ~30 s per page); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names).
+- Preview: toggles and menu badges fail there (CORS `:3000` only) — expected.
 
 ## Do
 1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`).
