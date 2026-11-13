@@ -10,13 +10,14 @@ Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [
 | `dovecot.conf` | Dovecot 2.4: jeden użytkownik, konta jako drzewa folderów, Maildir tylko do odczytu, indeksy i wyszukiwanie pełnotekstowe (fts-flatcurve) w `/mnt/crucial/poczta-indeks` |
 | `roundcube.php` | Roundcube: tylko przeglądanie (bez wysyłania i usuwania), wyszukiwanie w treści we wszystkich folderach, bez obrazków z sieci |
 | `roundcube-plugin/wszystkie_foldery/` | wtyczka Roundcube: pokazuje wszystkie foldery, nie tylko subskrybowane |
+| `roundcube-plugin/raport_poczty/` | wtyczka Roundcube: strona pełnego raportu odsiewu (`?_task=raport`) z `stan/raport/pelny.json` i link do wiadomości po `Message-ID` |
 | `nginx.conf` | nginx przed Roundcube (php-fpm) |
 | `ts-config/serve.json` | Tailscale Serve: `https://poczta.tail5ef6d5.ts.net` → nginx |
 | `webmail-haslo` | skrypt właściciela: login i hasło do webmaila (skrót ARGON2ID w `webmail/sekrety/webmail.passwd`) |
 | `Dockerfile` | Python 3.13 (Debian trixie) + isync + wtyczka SASL XOAUTH2 |
 | `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
-| `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny przez webhook Home Assistanta; sekrety tylko z `sekrety/odsiew/` |
+| `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny i zestawienie tygodniowe przez webhook Home Assistanta, pełny raport dla webmaila, cotygodniowa próbka i historia ocen; sekrety tylko z `sekrety/odsiew/` |
 | `jev.py` | klient Jev dla odsiewu: kopia `scripts/jev/jev.py` (test pilnuje zgodności), instalowana z manifestu |
 | `test_odsiew.py` | testy: `python3 deploy/poczta/test_odsiew.py` |
 | `test_poczta.py` | testy: `python3 deploy/poczta/test_poczta.py` |

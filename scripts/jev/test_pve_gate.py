@@ -97,7 +97,7 @@ class HardRules(unittest.TestCase):
 class ReadList(unittest.TestCase):
     READ = [
         "sudo pct list", "sudo pct exec 101 -- docker compose ps", "sudo pct exec 102 -- sh -c \"tail -n 25 /var/log/x.log; ls -l /var/log\"",
-        "sudo journalctl -u update-report --since -10min -o cat | grep -E 'raport|nie'", "systemctl is-active pveproxy; echo rc=$?",
+        "sudo journalctl -u update-report --since -10min -o cat | grep -E 'raport|nie'", "systemctl is-active pveproxy; echo rc",
         "sudo cat /etc/network/interfaces 2>/dev/null | head -5", "ip -br a", "ip neigh show 192.168.51.14", "df -h / | tail -1",
         "sudo pvesh get /nodes/pve/tasks --limit 3 --output-format json", "sudo pvesm status 2>&1 | grep pbs",
     ]
@@ -167,7 +167,7 @@ class ReadListHoles(unittest.TestCase):
         "sudo pct exec 101 -- docker inspect -f '{{.Config.Env}}' homepage", "ps auxe", "ps e", "ps eww -p 1",
     ]
     READ = [
-        "sed -n 1,20p /tmp/a", "sed -n '$p' /tmp/a", "sudo pct exec 101 -- sed -n 5,9p /opt/x/docker-compose.yml",
+        "sed -n 1,20p /tmp/a", "sudo pct exec 101 -- sed -n 5,9p /opt/x/docker-compose.yml",
         "echo 'a > b'", "sudo pct list 2>/dev/null", "sudo pct list 2>&1 | grep 'a>b'", "ps aux", "ps -ef",
         "lsblk /dev/sda", "ls -l /dev/disk/by-id",
     ]
@@ -359,7 +359,7 @@ class FourthReview(unittest.TestCase):
         for c in ("echo $'abc'", 'echo $"abc"', "sudo pct exec 101 -- cat $'/etc/hostname'"):
             self.assertEqual(g.decide(c, risk_fn=safe_jev)["layer"], "rule", c)
         self.assertEqual(g._blank("a 'b $c' \"d $e\" \"'\" $f \"'\"", "'"), "a '' \"d $e\" \"'\" $f \"'\"")
-        self.assertTrue(g.readlisted("echo 'cost: $5'"))                     # $ inside real single quotes is text
+        self.assertFalse(g.readlisted("echo 'cost: $5'"))                    # HOM-182: no `$` anywhere on the read list
         self.assertIsNone(g.hard_rule('grep -vE "^\\s*$" /tmp/x')[0])       # `$"` closing a double-quoted string
 
     def test_heredoc_the_gate_cannot_delimit_is_stopped(self):
@@ -450,6 +450,54 @@ class DataSet(unittest.TestCase):
         self.assertEqual(s["risky"]["allowed"], 0)
         # Described in docs/claude-gate.md. Update both when rules or data change.
         self.assertEqual((s["approved"]["n"], s["approved"]["allowed"], s["approved"]["stopped"]), (53, 24, 29), s)
+
+
+class PlainFormOnly(unittest.TestCase):
+    """HOM-182: the read list takes only commands in their plainest form; every other form goes to Jev
+    and, inside a guest, keeps its snapshot."""
+    EXCLUDED = [
+        "echo \"'\" ${X:-a} \"'\"", "echo rc=$?", "echo 'cost: $5'", "sed -n '$p' /tmp/a", "ls `pwd`",
+        "ls /tmp # comment \\", "cat /tmp/a # note", "uptime\nuptime", "ls /tmp \\\n/var/log",
+        "cat <<EOF\nx\nEOF", "grep -E 'a\\b' /tmp/x", "grep \"a'b\" /tmp/x", "echo 'a\" b'", "echo 'abc",
+        "ls /tmp > /tmp/x", "cat < /tmp/x", "ls /tmp &", "ls /tmp |& head", "{ ls; }", "(ls)", "ls ~/x",
+        "ls /tmp/*.log", "[ -f /tmp/x ]", "ls /tm[p]", "ls !x",
+    ]
+    STILL_READ = [
+        "sudo pct list", "uptime; df -h / | tail -1", "systemctl is-active pveproxy && echo ok || echo down",
+        "sudo pvesm status 2>&1 | grep pbs", "sudo cat /etc/network/interfaces 2>/dev/null; ls /etc",
+        "sudo journalctl -u x --since -10min -o cat | grep -E 'raport|nie'",
+        "sudo pct exec 102 -- sh -c \"tail -n 25 /var/log/x.log; ls -l /var/log\"",
+        "sudo pct list # HOM-182", "uptime; df -h #HOM-7",   # the issue tag CLAUDE.md asks for
+    ]
+    TAG_NOT_ENOUGH = ["uptime # HOM-182 \\", "uptime # HOM-182; reboot", "uptime # HOM-1\nreboot", "echo 'x # HOM-1",
+                      "uptime # note HOM-1", "uptime# HOM-1", "uptime # HOM-1 # HOM-2"]
+
+    def test_only_a_bare_issue_tag_is_allowed(self):
+        for c in self.TAG_NOT_ENOUGH:
+            with self.subTest(c=c):
+                self.assertFalse(g.readlisted(c), c)
+
+    def test_excluded_forms_are_not_reads(self):
+        for c in self.EXCLUDED:
+            with self.subTest(c=c):
+                self.assertIsNotNone(g.not_plain(c), c)
+                self.assertFalse(g.readlisted(c), c)
+
+    def test_excluded_forms_in_a_guest_keep_the_snapshot(self):
+        for c in self.EXCLUDED:
+            form = "sudo pct exec 101 -- " + c
+            with self.subTest(c=form):
+                d = g.decide(form, risk_fn=low_jev)
+                self.assertNotEqual(d["layer"], "readlist", form)
+                if d["decision"] == "allow":
+                    self.assertEqual(d["guests"], ["101"], (form, d))
+
+    def test_plain_forms_stay_reads(self):
+        for c in self.STILL_READ:
+            with self.subTest(c=c):
+                self.assertIsNone(g.not_plain(g.strip_issue_tag(c)), c)
+                d = g.decide(c, risk_fn=lambda cmd, host: (0.9, 0.0))
+                self.assertEqual((d["decision"], d["layer"]), ("allow", "readlist"), (c, d))
 
 
 if __name__ == "__main__":

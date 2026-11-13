@@ -1,0 +1,19 @@
+[Unit]
+Description=Testy działania wszystkich stosów dla kafelka Homepage (HOM-174)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+# Exit 1 = some check failed: that is a result for the tile, not a broken unit.
+SuccessExitStatus=1
+ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/smoke.py --zapisz /var/lib/claude-usage/smoke.json
+StateDirectory=claude-usage
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+TimeoutStartSec=300
