@@ -48,7 +48,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 **Model zawsze jest przypięty ([HOM-178](https://linear.app/pawel-linkshell-homelab/issue/HOM-178)).** Od 2026-11-10 domyślny model CLI to Fable 5.2 (2,5× droższy od Opus), a Cezar nie ma modelu domyślnego (`defaultModels: {}`). Dlatego nic nie polega na modelu domyślnym: `handoff` bez `--model` uruchamia sesję z `--model opus`, `pr-review` zawsze wysyła model przebiegu (`sonnet` dla PR tylko z `docs/`, inaczej `opus`), a każdy krok agentowy w `.ai/cezar/workflows/*.yaml` ma `model:`. Wyjątek: krok `review` w `pr-review.yaml` bierze model przebiegu ze skryptu `scripts/agent/pr-review`, więc ten workflow uruchamia się tylko przez skrypt.
 
-- Sesja w CT 103: `claude --model sonnet`; przekazanie: `scripts/agent/handoff --model sonnet --issue HOM-xx "<prompt>"` (bez flagi: `--model opus`).
+- Sesja w CT 103: `claude --model sonnet`; przekazanie: `scripts/agent/handoff --model sonnet --issue HOM-xx --domain docs "<prompt>"` (bez flagi: `--model opus`, `--domain impl`).
 - Krok workflow Cezara: `model: sonnet` w kroku w `.ai/cezar/workflows/*.yaml`. Model kroku ma pierwszeństwo przed modelem przebiegu.
 - Przebieg Cezara: pole `"model"` w `POST /runs`; działa dla kroków bez własnego modelu.
 - Dostępne modele: `cezar-api GET "/models?runner=claude"`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/agent/handoff with a fake `claude` binary (HOM-85)."""
+"""Tests for scripts/agent/handoff with a fake `claude` binary (HOM-85, HOM-218)."""
 import json
 import os
 import subprocess
@@ -48,37 +48,116 @@ class HandoffTest(unittest.TestCase):
         out = json.loads(r.stdout)
         self.assertEqual(out["id"], "abc123")
         self.assertEqual(out["url"], "https://claude.ai/code/session_01XYZ")
-        self.assertTrue(out["name"].startswith("homelab-hom-82-"))
+        self.assertEqual(out["name"], "HOM-82 · impl · #1")
         args = (self.tmp / "args").read_text()
         self.assertIn("--remote-control", args)
+        self.assertIn("--name HOM-82 · impl · #1", args)  # sets the claude.ai title
         self.assertIn("--permission-mode auto", args)
-        self.assertIn("HOM-85", args)  # preamble
-        self.assertEqual(self.log()[0]["result"], "started")
+        # preamble: identity first, names the parent, no stale HOM-85 reference
+        prompt = args.split("--model opus ", 1)[1]
+        self.assertTrue(prompt.startswith("Session HOM-82 · impl · #1: impl work on HOM-82"))
+        self.assertIn("interactive session me000000", prompt)
+        self.assertNotIn("HOM-85", prompt)
+        e = self.log()[0]
+        self.assertEqual(e["result"], "started")
+        self.assertEqual((e["domain"], e["seq"], e["parent"]), ("impl", 1, "me000000-0000"))
+        self.assertEqual(e["session"], "abc123")  # not in `claude agents`: short id
+
+    def test_issue_required(self):
+        r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--issue", r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+
+    def test_domain_and_sequence(self):
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--domain", "ci",
+                                    "Fix CI of PR 2 for HOM-82 now").returncode, 0)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--domain", "deploy",
+                                    "Deploy PR 2 for HOM-82 to CT 101").returncode, 0)
+        names = [e["name"] for e in self.log()]
+        self.assertEqual(names, ["HOM-82 · ci · #1", "HOM-82 · deploy · #2"])
+        r = self.run_h("--issue", "HOM-82", "--domain", "testing", "Some prompt long enough here")
+        self.assertEqual(r.returncode, 2)
+        # failed starts do not take a number
+        self.run_h("--issue", "HOM-90", "Continue HOM-90: first unit here", FAKE_FAIL="1")
+        self.run_h("--issue", "HOM-90", "Continue HOM-90: first unit here",
+                   HANDOFF_DAILY_LIMIT="9")
+        self.assertEqual(self.log()[-1]["name"], "HOM-90 · impl · #1")
+
+    def test_lineage_and_tree(self):
+        self.agents({"id": "abc123", "sessionId": "abc123-full", "kind": "background",
+                     "state": "working"})
+        self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
+                   HANDOFF_DAILY_LIMIT="9")
+        self.assertEqual(self.log()[0]["session"], "abc123-full")
+        # the child hands off: it is the parent of the next session
+        self.agents()
+        r = self.run_h("--issue", "HOM-82", "--domain", "review", "Run pr-review for HOM-82 PR 2",
+                       CLAUDE_CODE_SESSION_ID="abc123-full", HANDOFF_DAILY_LIMIT="9")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.log()[1]["parent"], "abc123-full")
+        self.assertIn("from session HOM-82 · impl · #1 (abc123-f)",
+                      (self.tmp / "args").read_text())
+        t = self.run_h("--tree", "HOM-82")
+        self.assertEqual(t.returncode, 0, t.stderr)
+        lines = t.stdout.splitlines()
+        self.assertEqual(lines[0], "HOM-82")
+        self.assertIn("from session me000000", lines[1])
+        self.assertIn("└─ HOM-82 · impl · #1  abc123  closed", lines[2])
+        self.assertTrue(lines[3].startswith("      └─ HOM-82 · review · #2"))
+        self.assertIn("no sessions", self.run_h("--tree", "HOM-1").stdout)
+        self.assertEqual(self.run_h("--tree", "x; rm").returncode, 2)
+
+    def test_duplicate_issue(self):
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "idle"})
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 3 the rest of it")
+        self.assertEqual(r.returncode, 8)
+        # names the session, its state and the next move
+        self.assertIn("HOM-82 · impl · #1 (abc123) is idle", r.stderr)
+        self.assertIn("claude logs abc123", r.stderr)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background",
+                     "state": "working", "name": "HOM-82 · impl · #1"})
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 3 the rest of it")
+        self.assertEqual(r.returncode, 8)  # checked before "busy" (6)
+        self.assertIn("is working: send it your next step (SendMessage", r.stderr)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "blocked"})
+        self.assertIn("czeka-na-właściciela", self.run_h("--check", "--issue", "HOM-82").stderr)
+        self.assertEqual(self.run_h("--check", "--issue", "HOM-82").returncode, 8)
+        # another issue is fine (the session is idle, not busy)
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "idle"})
+        self.assertEqual(self.run_h("--check", "--issue", "HOM-83").returncode, 0)
+        # finished or the caller itself: no duplicate
+        self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "done"})
+        self.assertEqual(self.run_h("--check", "--issue", "HOM-82").returncode, 0)
+        self.agents({"id": "abc123", "sessionId": "me000000-0000-x", "kind": "background",
+                     "state": "working"})
+        self.assertEqual(self.run_h("--check", "--issue", "HOM-82").returncode, 0)
 
     def test_model_flag(self):
-        r = self.run_h("--model", "sonnet", "Continue HOM-95: docs page for model routing")
+        r = self.run_h("--issue", "HOM-95", "--model", "sonnet", "Continue HOM-95: docs page for model routing")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--model sonnet", (self.tmp / "args").read_text())
         self.assertEqual(self.log()[0]["model"], "sonnet")
-        r = self.run_h("--model", "gpt", "Continue HOM-95: docs page for model routing")
+        r = self.run_h("--issue", "HOM-95", "--model", "gpt", "Continue HOM-95: docs page for model routing")
         self.assertEqual(r.returncode, 2)
 
     def test_opus_by_default(self):
         # HOM-178: never rely on the CLI default model
-        self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
         self.assertIn("--model opus", (self.tmp / "args").read_text())
         self.assertEqual(self.log()[0]["model"], "opus")
 
     def test_kill_switch(self):
         (self.tmp / "disabled").touch()
-        r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
         self.assertEqual(r.returncode, 3)
         self.assertFalse((self.tmp / "args").exists())
 
     def test_daily_limit(self):
         for _ in range(2):
-            self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
-        r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
+            self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
         self.assertEqual(r.returncode, 4)
         self.assertEqual(self.run_h("--check").returncode, 4)
 
@@ -88,7 +167,7 @@ class HandoffTest(unittest.TestCase):
         self.assertFalse((self.tmp / "args").exists())
 
     def test_failed_start_not_counted(self):
-        r = self.run_h("Continue HOM-82: PR 2 deploy manifests", FAKE_FAIL="1")
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests", FAKE_FAIL="1")
         self.assertEqual(r.returncode, 5)
         self.assertEqual(self.log()[0]["result"], "failed")
         self.assertEqual(self.run_h("--check").returncode, 0)
@@ -97,9 +176,9 @@ class HandoffTest(unittest.TestCase):
         (self.tmp / "agents.json").write_text(json.dumps(list(rows)))
 
     def test_one_background_session_at_a_time(self):
-        self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
         self.agents({"id": "abc123", "sessionId": "abc123-1", "kind": "background", "state": "working"})
-        r = self.run_h("Continue HOM-83: next unit of work here")
+        r = self.run_h("--issue", "HOM-83", "Continue HOM-83: next unit of work here")
         self.assertEqual(r.returncode, 6)
         self.assertIn("abc123", r.stderr)
         # blocked counts too; idle or done does not
@@ -115,7 +194,7 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.run_h("--check").returncode, 0)
 
     def test_broken_agents_output_does_not_block(self):
-        self.assertEqual(self.run_h("Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
         (self.tmp / "agents.json").write_text("not json")
         self.assertEqual(self.run_h("--check").returncode, 0)
         (self.tmp / "agents.json").write_text("null")
@@ -126,7 +205,7 @@ class HandoffTest(unittest.TestCase):
     def test_five_hour_limit(self):
         u = self.tmp / "usage.json"
         u.write_text(json.dumps({"limit_5h": "91% · odnowienie 21:10"}))
-        r = self.run_h("Continue HOM-82: PR 2 deploy manifests")
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
         self.assertEqual(r.returncode, 7)
         self.assertIn("91%", r.stderr)
         u.write_text(json.dumps({"limit_5h": "40% · odnowienie 21:10"}))

@@ -156,7 +156,7 @@ class ProcessTest(unittest.TestCase):
         with open(self.calls) as f:
             lines = f.readlines()
         self.assertEqual(len(lines), 2)
-        self.assertIn("--model sonnet --issue HOM-197 Resolve the merge conflict in PR #7", lines[-1])
+        self.assertIn("--model sonnet --issue HOM-197 --domain conflict Resolve the merge conflict in PR #7", lines[-1])
 
     def test_main_checkout_fast_forwarded(self):
         git("checkout", "-q", "main", cwd=self.repo)
