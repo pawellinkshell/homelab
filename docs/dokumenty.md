@@ -109,7 +109,7 @@ Po imporcie sprawdź w Paperlessie **Zadania**: zakładka **Nieudane** pokazuje 
 
 ## Terminy i przypomnienia
 
-Paperless sam wyłapuje z treści dokumentów terminy, przy których trzeba coś zrobić: koniec polisy, termin płatności, najbliższą ratę z harmonogramu, wezwanie do zapłaty, koniec ważności oferty albo umowy ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)). Robią to stałe reguły, bez AI. Dokumenty, których reguły nie odczytały, przejdą w kolejnym zadaniu przez Claude'a.
+Paperless sam wyłapuje z treści dokumentów terminy, przy których trzeba coś zrobić: koniec polisy, termin płatności, najbliższą ratę z harmonogramu, wezwanie do zapłaty, koniec ważności oferty albo umowy ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)). Najpierw działają stałe reguły, bez AI. Dokumenty, których reguły nie odczytały, oraz dokumenty bez korespondenta albo typu czyta potem Claude ([HOM-166](https://linear.app/pawel-linkshell-homelab/issue/HOM-166), niżej [Co robi Claude](#co-robi-claude)).
 
 Każdy dokument z terminem ma cztery pola (w dokumencie: zakładka **Szczegóły**, na dole):
 
@@ -133,6 +133,15 @@ Dobrze wiedzieć:
 - Termin starszy niż 14 dni w chwili pierwszego odczytu (stare polisy, spłacone raty) jest zapisywany od razu jako „Załatwione”: widać go w dokumencie, ale nie robi alarmu.
 - Jeden dokument ma jeden termin. Z harmonogramu rat reguły biorą najbliższą ratę w dniu odczytu, kolejnych nie przestawiają.
 - Reguły szukają daty tuż przy zwrocie, np. „okres ubezpieczenia od … do …”, „termin płatności”, „płatne do”, „oferta ważna do”, „obowiązuje do”, „w terminie do dnia”. Ogólne warunki umów („w terminie 30 dni od…”) nie tworzą terminu. Lista reguł: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless#terminy-z-dokumentów-hom-163).
+
+### Co robi Claude
+
+Gdy reguły nie znajdą terminu albo dokument nie ma korespondenta lub typu, dokument dostaje tag **do-claude**. Claude czyta jego tekst i uzupełnia to, co jest puste: termin, akcję, kwotę, typ, korespondenta, tagi, a tytuł tylko wtedy, gdy nadal jest nazwą pliku. Niczego, co wpisałeś Ty albo reguły, nie zmienia.
+
+- Każdy taki dokument ma notatkę (zakładka **Notatki**) „Uzupełnione przez Claude …” z tym, co zostało zmienione, i tag **uzupełnione-claude**.
+- Gdy Claude nie jest pewny albo pyta o coś, co wiesz tylko Ty (np. „Czy kredyt jest już spłacony?”), nic nie zapisuje. Dokument dostaje tag **do-decyzji**, notatkę z propozycją i pytaniem, a pytanie trafia do porannego raportu na iPhonie („❓ Dokumenty do decyzji”). Po decyzji uzupełnij pola i **zdejmij tag do-decyzji**: pytanie zniknie z raportu.
+- Koszt ma dzienny limit (1 USD), a klucz OpenRouter ma własny limit kredytu.
+- Do Claude'a trafia tekst dokumentu (przez OpenRouter, jak w przeglądzie reguł poczty). Kopie i oryginały zostają w domu.
 
 ## Home Assistant
 

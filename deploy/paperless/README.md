@@ -105,8 +105,8 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 
 | Element | Opis |
 |---|---|
-| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
-| Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy` |
+| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, 3 tagi kroku Claude (`do-claude`, `uzupełnione-claude`, `do-decyzji`, bez automatycznego dopasowania), konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`, `view_tag`, `view_correspondent`, `add_correspondent`, `view_note`, `add_note`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
+| Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy`; tam też klucz OpenRouter `openrouter` dla kroku Claude |
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
 | Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: błąd jest na kafelku (⚠️), a dokument wraca w następnym przebiegu |
@@ -142,6 +142,31 @@ python3 deploy/paperless/terminy/test_terminy.py               # testy na zmyśl
 ```
 
 Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dostało 57 dokumentów: 49 archiwalnych i 8 otwartych (4 w najbliższych 30 dniach). Według rodzaju: polisy 29 z 34, raty 34 z 70, płatności 30 z 41, wezwań w archiwum nie ma. 9 dokumentów nie ma tekstu. 45 dokumentów z tych rodzajów zostało bez terminu (głównie wyciągi i umowy kredytowe bez jednej daty); to lista dla zadania z Claude'em ([HOM-166](https://linear.app/pawel-linkshell-homelab/issue/HOM-166)).
+
+### Krok Claude (HOM-166)
+
+Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a (OpenRouter, `anthropic/claude-sonnet-5.5`, bez narzędzi) i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie.
+
+| Element | Opis |
+|---|---|
+| Włączenie | `TERMINY_CLAUDE` w `docker-compose.yml`: `"0"` wyłączony (tagowanie i tak działa), `"1"` po ocenie próbki, przez PR |
+| Klucz | `/opt/paperless/sekrety/terminy/openrouter` (600, uid 1000): osobny klucz OpenRouter z limitem kredytu ustawionym w OpenRouterze. Bez pliku krok zgłasza błąd w stanie, reguły działają dalej |
+| Koszt | `TERMINY_CLAUDE_LIMIT_USD` (domyślnie 1,00 USD na dobę, z kosztu zwracanego przez OpenRouter), najwyżej 15 dokumentów na przebieg, do 12 000 znaków tekstu na dokument |
+| Zapis | tylko puste rzeczy: pola własne jak w regułach, typ, korespondent (brakujący jest tworzony, dopasowanie „automatyczne”, więc Paperless uczy się go sam); tytuł tylko wtedy, gdy nadal jest nazwą pliku; tagi tylko dodawane i tylko istniejące. Notatka w dokumencie: „Uzupełnione przez Claude (model, data, pewność): co zmieniono. Propozycja: …”. Tag `do-claude` → `uzupełnione-claude` |
+| Pewność < 0,75 albo pytanie | nic nie trafia do pól; tag `do-decyzji`, notatka z propozycją i pytaniem, wiersz „❓ Dokumenty do decyzji” w raporcie dziennym (przez `terminy.json`). Po decyzji właściciel uzupełnia pola i zdejmuje tag |
+| Bezpieczeństwo | tekst dokumentu idzie jako dane w `<document>`; odpowiedź jest przyjmowana tylko jako wartości z list (akcje, typy, tagi) i formatów (data, kwota, krótki napis). Jev nie dostaje treści dokumentów |
+| Stan | `/opt/paperless/stan/claude.json` (koszt i liczba dokumentów dziś, otwarte pytania, błąd); skrót w `terminy.json` pod kluczem `claude` |
+
+```bash
+cd /opt/paperless
+# klucz (właściciel; wartość nie trafia na ekran ani do historii)
+read -rs K && printf '%s' "$K" > sekrety/terminy/openrouter && unset K && chmod 600 sekrety/terminy/openrouter
+# próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude i koszt
+docker compose exec -T terminy python /app/terminy.py claude-probka 20
+python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
+```
+
+Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji, na żądanie: nie wypełnia pól własnych, nie zostawia notatki i nie podaje pewności, dlatego krok jest własnym skryptem.
 
 ## Serwer MCP (HOM-165)
 

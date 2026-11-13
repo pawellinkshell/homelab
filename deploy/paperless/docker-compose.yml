@@ -107,12 +107,19 @@ services:
   # Deadlines from documents (HOM-163): static rules fill the custom fields Termin, Akcja, Kwota,
   # Załatwione through the API (account `terminy`, token in ./sekrety/terminy/token) and write
   # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
+  # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
     image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
     depends_on:
       - webserver
     user: "1000:1000"
     command: ["python", "-u", "/app/terminy.py", "loop"]
+    environment:
+      # Second step (HOM-166): Claude through OpenRouter fills what the rules left empty in
+      # documents tagged do-claude. Key: ./sekrety/terminy/openrouter (own key, credit limit set
+      # at OpenRouter). Turned on by a PR after the 20-document sample (terminy.py claude-probka).
+      TERMINY_CLAUDE: "0"
+      TERMINY_CLAUDE_LIMIT_USD: "1.00"
     labels:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     read_only: true
@@ -120,6 +127,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
+      - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
       - ./sekrety/terminy:/sekrety:ro
       - ./stan:/stan
       - /etc/localtime:/etc/localtime:ro
