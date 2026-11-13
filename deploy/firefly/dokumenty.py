@@ -70,8 +70,22 @@ SOURCES = {
     "bolt": {"nazwa": "bolt"},
     "uber": {"nazwa": "uber"},
     "enea": {"nazwa": "enea", "zaliczka": r"opłata za prąd"},
+    # HOM-216: payment gateways and Curve as receipts (amount + date); ZEC bills like Enea;
+    # Ikano: the monthly statement lists the instalments paid in the weeks before the mail.
+    # "inny_ok": the same purchase often has a second document (Curve card paid through
+    # Przelewy24, a Bolt ride paid with Curve), so a candidate already linked to another
+    # document is not a decision for the owner: status "inny-dokument". ZEC: the fixed standing
+    # order is titled with the customer number, which comes from the mail as "klucz"; it is
+    # often sent days before the bill mail ("przed_mailem").
+    "przelewy24": {"nazwa": "przelewy24", "inny_ok": True},
+    "tpay": {"nazwa": "tpay", "inny_ok": True},
+    # Curve: a purchase moved to a card that is not in Firefly (e.g. Citi) has no transaction;
+    # "brak_ok" keeps it off the manual list (status "bez-transakcji"), the document stays.
+    "curve": {"nazwa": "crv", "inny_ok": True, "brak_ok": True},
+    "zec": {"nazwa": "zec", "zaliczka": r"odbiorc", "przed_mailem": 10},
+    "ikano": {"nazwa": "ikano"},
 }
-WINDOWS = {"paragon": (-2, 5), "naleznosc": (-2, 45), "rozliczenie": (0, 40)}
+WINDOWS = {"paragon": (-2, 5), "naleznosc": (-2, 45), "rozliczenie": (0, 40), "rata": (-40, 0)}
 INSTALMENT_DAYS = 31     # prepayment for a bill instalment: up to this many days before the due date
 # Bump when the matching rules change: entries waiting for a decision are checked once again.
 RULES_VERSION = 2
@@ -271,8 +285,10 @@ def instalment(entry, src, txs, due):
     0..INSTALMENT_DAYS days before the due date and not before the mail. When that one is taken,
     an older one is never used instead: the entry goes to the manual list."""
     day = datetime.date.fromisoformat(entry["data"])
-    start = max(day - datetime.timedelta(days=2), due - datetime.timedelta(days=INSTALMENT_DAYS))
-    pool = [t for t in txs if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])
+    start = max(day - datetime.timedelta(days=src.get("przed_mailem", 2)),
+                due - datetime.timedelta(days=INSTALMENT_DAYS))
+    nazwa = hint(entry, src)
+    pool = [t for t in txs if nazwa in t["text"] and re.search(src["zaliczka"], t["text"])
             and start <= datetime.date.fromisoformat(t["date"]) <= due]
     if not pool:
         return None, "brak transakcji", []
@@ -287,6 +303,13 @@ def instalment(entry, src, txs, due):
     if pool[0]["split"]:
         return None, "transakcja z podziałem", [pool[0]["id"]]
     return pool[0], "zaliczka-raty", [pool[0]["id"]]
+
+
+def hint(entry, src):
+    """The text a transaction must contain: the mail's own key (digits only, e.g. the customer
+    number in a standing order title) or the source name."""
+    k = entry.get("klucz")
+    return k if isinstance(k, str) and re.fullmatch(r"\d{3,10}", k) else src["nazwa"]
 
 
 def match(entry, txs):
@@ -312,8 +335,8 @@ def match(entry, txs):
         pool = [t for t in pool if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])]
     else:
         pool = [t for t in pool if abs(t["amount"] - entry["kwota"]) < EPS]
-        if kind == "naleznosc":
-            pool = [t for t in pool if src["nazwa"] in t["text"]]
+        if kind in ("naleznosc", "rata"):
+            pool = [t for t in pool if hint(entry, src) in t["text"]]
     taken = [t for t in pool if t["url"]]
     pool = [t for t in pool if not t["url"]]
     if not pool:
@@ -391,7 +414,11 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
                 continue
             tx, reason, cands = match(e, txs)
             if tx is None:
-                rec.update(status="do-decyzji", powod=reason, kandydaci=cands)
+                src = SOURCES[e["zrodlo"]]
+                status = ("inny-dokument" if reason == "kandydat ma już inny odnośnik" and src.get("inny_ok")
+                          else "bez-transakcji" if reason == "brak transakcji" and src.get("brak_ok")
+                          else "do-decyzji")
+                rec.update(status=status, powod=reason, kandydaci=cands)
                 continue
             plan.append((e, tx, url))
             if not dry:

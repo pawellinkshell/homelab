@@ -245,6 +245,8 @@ def baza():
         zdarzenie TEXT, ts REAL, kwota REAL, temat TEXT)""")   # HOM-202
     db.execute("""CREATE TABLE IF NOT EXISTS dokumenty (id TEXT PRIMARY KEY, zrodlo TEXT,
         ts REAL, plik TEXT, rodzaj TEXT, kwota REAL, termin TEXT)""")   # HOM-171
+    if "klucz" not in {r[1] for r in db.execute("PRAGMA table_info(dokumenty)")}:
+        db.execute("ALTER TABLE dokumenty ADD COLUMN klucz TEXT")   # HOM-216: match hint
     db.commit()
     return db
 
@@ -1437,12 +1439,21 @@ def pierwszy_skan_subskrypcji(db, now, puls=None):
 DOKUMENTY_DIR = os.environ.get("ODSIEW_DOKUMENTY", "/dokumenty")   # = consume/poczta
 KOLEJKA_DIR = os.path.join(STAN, "dokumenty")
 DOK_OD = datetime.datetime(2025, 1, 1).timestamp()   # the first scan reads mail since then
+DOK_WERSJA = 2   # raise when sources are added: the archive is scanned again (known ids are skipped)
 DOK_MAX = 25 * 1024 * 1024    # bytes; a bigger message is recorded without a file
 DOKUMENTY = (   # (source, label folder, sender address regex, subject regex or None)
     ("bolt", "paragon", r"^receipts(-poland)?@bolt\.eu$", r"przejazd|zakupu karnetu"),
     ("uber", "paragon", r"^(noreply|uberone)@uber\.com$",
      r"przejazd z uber|zamówienie z uber|potwierdzenie płatności uber"),
     ("enea", "rachunki", r"^powiadomienia@ebok\.enea\.pl$", None),   # the body decides
+    # HOM-216. Payment gateways send two mails per payment ("Nowa transakcja", "Potwierdzenie"):
+    # one document per transaction number. Curve sends "Updated" when the card of a purchase
+    # changes: one document per merchant and purchase time.
+    ("przelewy24", "paragon", r"^no-reply@przelewy24\.pl$", r"^(nowa transakcja płatnicza|potwierdzenie)\b"),
+    ("tpay", "paragon", r"^noreply@tpay\.com$", r"^(nowa transakcja płatnicza|potwierdzenie transakcji)\b"),
+    ("zec", "rachunki", r"^ebok@zec-service\.com\.pl$", r"wystawieniu faktury vat"),
+    ("ikano", "rachunki", r"^obsluga\.klienta@ikano\.pl$", r"^zestawienie operacji\b"),
+    ("curve", "paragon", r"^support@imaginecurve\.com$", r"^(updated )?curve receipt: purchase at "),
 )
 _DOKUMENTY = tuple((z, e, re.compile(a, re.I), re.compile(t, re.I) if t else None)
                    for z, e, a, t in DOKUMENTY)
@@ -1452,15 +1463,64 @@ _ENEA_NALEZNOSC = re.compile(r"Należność\b.{0,80}?wynosi\s+" + _ZL_ENEA
                              + r".{0,40}?terminem płatności do dnia\s+(\d{2})\.(\d{2})\.(\d{4})",
                              re.I | re.S)
 _ENEA_ROZLICZENIE = re.compile(r"Wynik rozliczenia.{0,120}?wynosi\s+" + _ZL_ENEA, re.I | re.S)
+_KWOTA_PLN = r"(\d{1,3}(?:[\s ]?\d{3})*[,.]\d{2})"
+_BRAMKA_KWOTA = re.compile(r"Kwota transakcji:\s*" + _KWOTA_PLN + r"\s*PLN", re.I)
+_BRAMKA_NR = {"przelewy24": re.compile(r"\bP24-[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{3}\b"),
+              "tpay": re.compile(r"\bTR-[A-Z0-9]{2,5}-[A-Z0-9]{5,10}\b")}
+_ZEC_BRUTTO = re.compile(r"Wartość faktury brutto:\s*" + _KWOTA_PLN + r"\s*zł", re.I)
+_ZEC_TERMIN = re.compile(r"Termin zapłaty:\s*(\d{2})\.(\d{2})\.(\d{4})", re.I)
+_ZEC_ODBIORCA = re.compile(r"Nr Odbiorcy:\s*(\d{3,10})\b", re.I)   # in the standing order title
+_IKANO_WPLATY = re.compile(r"Suma wpłat zaksięgowanych we wskazanym okresie wynosi\s*" + _KWOTA_PLN + r"\s*zł",
+                           re.I)
+_CURVE = re.compile(r"Purchase at (.+?) on (\d{1,2} \w+ \d{4})(?: [\d:]+)? for (\d[\d,]*\.\d{2}) ([A-Z]{3})\s*$")
+_CURVE_CZAS = re.compile(r"\b(\d{1,2} [A-Z][a-z]+ \d{4} \d{2}:\d{2}:\d{2})\b")
 
 
 def _na_zl(tekst):
     return float(re.sub(r"\s", "", tekst).replace(",", "."))
 
 
+def _nowe_zrodlo(dok, mail, tekst):
+    """Fill dok for the HOM-216 sources; "id" (when set) keys the document instead of the
+    Message-ID, so the two mails of one payment give one document. False: not a document."""
+    z = dok["zrodlo"]
+    if z in _BRAMKA_NR:
+        nr = _BRAMKA_NR[z].search(tekst)
+        k = _BRAMKA_KWOTA.search(tekst)
+        if nr:
+            dok["id"] = f"{z}:{nr.group(0)}"
+        dok["kwota"] = _na_zl(k.group(1)) if k else None
+    elif z == "zec":
+        k, t = _ZEC_BRUTTO.search(tekst), _ZEC_TERMIN.search(tekst)
+        o = _ZEC_ODBIORCA.search(tekst)
+        if k and t:
+            dok.update(rodzaj="naleznosc", kwota=_na_zl(k.group(1)),
+                       termin=f"{t.group(3)}-{t.group(2)}-{t.group(1)}")
+            if o:   # the bill is paid by a fixed standing order titled with this number
+                dok["klucz"] = o.group(1)
+        else:
+            dok["rodzaj"] = None
+    elif z == "ikano":   # monthly statement: the instalments paid in the period before the mail
+        k = _IKANO_WPLATY.search(tekst)
+        dok.update(rodzaj="rata", kwota=_na_zl(k.group(1)) if k else None)
+    elif z == "curve":
+        m = _CURVE.search(mail["temat"] or "")
+        if not m:
+            return False
+        czas = _CURVE_CZAS.search(mail["tresc"] or "")
+        dok["id"] = f"curve:{m.group(1).strip().lower()}|{czas.group(1) if czas else m.group(2)}|{m.group(3)}"
+        dok["kwota"] = float(m.group(3).replace(",", "")) if m.group(4) == "PLN" else None
+    if dok["kwota"] == 0:
+        dok["rodzaj"] = None   # nothing paid: in Paperless, nothing to match
+    elif dok["kwota"] is None:
+        dok["rodzaj"] = None
+    return True
+
+
 def dokument(mail):
-    """{zrodlo, etykieta, rodzaj, kwota, termin} for a receipt or bill of a known sender, else
-    None. rodzaj None: the document goes to Paperless, but there is nothing to match it by."""
+    """{zrodlo, etykieta, rodzaj, kwota, termin} (and "id" for some sources) for a receipt or bill
+    of a known sender, else None. rodzaj None: the document goes to Paperless, but there is
+    nothing to match it by."""
     for zrodlo, etykieta, adres, temat in _DOKUMENTY:
         if not adres.search(mail["adres"] or ""):
             continue
@@ -1481,6 +1541,9 @@ def dokument(mail):
                 dok.update(rodzaj="rozliczenie", kwota=_na_zl(r.group(1)))
             else:
                 dok["rodzaj"] = None
+        elif zrodlo in ("przelewy24", "tpay", "zec", "ikano", "curve"):
+            if not _nowe_zrodlo(dok, mail, tekst):
+                return None
         else:
             dok["kwota"] = kwota(tekst)
             if dok["kwota"] == 0:   # a ride covered by a pass: nothing paid, no document
@@ -1540,7 +1603,8 @@ def zapisz_dokument(db, klucz, ts, mail, path, katalog=None):
     dok = dokument(mail)
     if not dok:
         return None
-    ident = mail["msgid"] or klucz
+    ident = dok.pop("id", None) or mail["msgid"] or klucz
+    podpowiedz = dok.pop("klucz", None)
     if db.execute("SELECT 1 FROM dokumenty WHERE id = ?", (ident,)).fetchone():
         return None
     with open(path, "rb") as f:
@@ -1557,21 +1621,22 @@ def zapisz_dokument(db, klucz, ts, mail, path, katalog=None):
         for nazwa, dane in pliki:
             _zapisz_plik(os.path.join(cel, nazwa), dane)
         plik = pliki[0][0]
-    db.execute("""INSERT INTO dokumenty (id, zrodlo, ts, plik, rodzaj, kwota, termin)
-                  VALUES (?, ?, ?, ?, ?, ?, ?)""",
-               (ident, dok["zrodlo"], ts, plik, dok["rodzaj"], dok["kwota"], dok["termin"]))
+    db.execute("""INSERT INTO dokumenty (id, zrodlo, ts, plik, rodzaj, kwota, termin, klucz)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+               (ident, dok["zrodlo"], ts, plik, dok["rodzaj"], dok["kwota"], dok["termin"], podpowiedz))
     db.commit()
     return plik
 
 
 def zapisz_kolejke(db):
     """The queue for the Firefly stack: every document that has something to match by."""
-    rows = db.execute("""SELECT plik, zrodlo, ts, rodzaj, kwota, termin FROM dokumenty
+    rows = db.execute("""SELECT plik, zrodlo, ts, rodzaj, kwota, termin, klucz FROM dokumenty
                          WHERE plik IS NOT NULL AND rodzaj IS NOT NULL ORDER BY ts, plik""").fetchall()
     os.makedirs(KOLEJKA_DIR, exist_ok=True)
     zapisz_json(os.path.join(KOLEJKA_DIR, "dokumenty.json"), {"wersja": 1, "dokumenty": [
         {"plik": r["plik"], "zrodlo": r["zrodlo"], "rodzaj": r["rodzaj"], "kwota": r["kwota"],
-         "termin": r["termin"], "data": datetime.date.fromtimestamp(r["ts"]).isoformat()}
+         "termin": r["termin"], "data": datetime.date.fromtimestamp(r["ts"]).isoformat(),
+         **({"klucz": r["klucz"]} if r["klucz"] else {})}
         for r in rows]})
 
 
@@ -1599,10 +1664,14 @@ def skanuj_dokumenty(db, od_ts, puls=None):
 
 
 def pierwszy_skan_dokumentow(db, now, puls=None):
-    """Once, after the consume folder is mounted: documents since DOK_OD (meta dokumenty_skan)."""
-    if meta(db, "dokumenty_skan") is None and dokumenty_wlaczone():
+    """Once per DOK_WERSJA, after the consume folder is mounted: documents since DOK_OD (meta
+    dokumenty_skan). A new version reads the archive again for new sources; documents already
+    in the table are skipped by their id."""
+    m = meta(db, "dokumenty_skan")
+    wersja = (json.loads(m).get("wersja", 1) if m else 0)
+    if wersja < DOK_WERSJA and dokumenty_wlaczone():
         n = skanuj_dokumenty(db, DOK_OD, puls)
-        ustaw_meta(db, "dokumenty_skan", json.dumps({"ts": now, "dokumenty": n}))
+        ustaw_meta(db, "dokumenty_skan", json.dumps({"ts": now, "dokumenty": n, "wersja": DOK_WERSJA}))
 
 
 def lista_dokumentow(db):

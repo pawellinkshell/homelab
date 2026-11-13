@@ -118,6 +118,35 @@ class Match(unittest.TestCase):
         self.assertEqual(d.match(bolt, [tx(2, "2025-03-04", 200, "Bolt opłata za prąd")])[1], "brak transakcji")
 
 
+class NewSources(unittest.TestCase):
+    """HOM-216: Ikano instalments, ZEC standing order by the customer number, gateways, Curve."""
+
+    def test_ikano_instalment_paid_before_the_statement(self):
+        e = entry(plik="i.eml", zrodlo="ikano", data="2025-11-02", kwota=531.98, rodzaj="rata")
+        txs = [tx(1, "2025-10-06", 531.98, "Kredyt IKANO Bank, umowa nr: 1"),
+               tx(2, "2025-10-06", 531.98, "Inny przelew"),               # no name: not this one
+               tx(3, "2025-11-05", 531.98, "Kredyt IKANO Bank")]          # after the mail
+        self.assertEqual(d.match(e, txs)[0]["id"], "1")
+        self.assertEqual(d.match(dict(e, data="2025-12-20"), txs)[1], "brak transakcji")   # > 40 days
+
+    def test_zec_bill_takes_standing_order_by_customer_number(self):
+        e = entry(plik="z.eml", zrodlo="zec", data="2026-05-09", kwota=152.42, rodzaj="naleznosc",
+                  termin="2026-05-23")
+        e["klucz"] = "73678"
+        txs = [tx(1, "2026-04-06", 250.0, "Odbiorca nr 73678"),
+               tx(2, "2026-05-05", 250.0, "Nr Odbiorcy: 73678, Nr faktury: 1/01/2026"),   # before the mail
+               tx(3, "2026-05-05", 250.0, "Odbiorca nr 99999")]
+        t, how, _ = d.match(e, txs)
+        self.assertEqual((t["id"], how), ("2", "zaliczka-raty"))
+        e["klucz"] = "73678; DROP"   # only digits are a key; else the source name, which no title has
+        self.assertIsNone(d.match(e, txs)[0])
+
+    def test_valid_entry_accepts_new_sources_and_kinds(self):
+        for z, r in (("przelewy24", "paragon"), ("tpay", "paragon"), ("curve", "paragon"),
+                     ("zec", "naleznosc"), ("ikano", "rata")):
+            self.assertTrue(d.valid_entry(entry(zrodlo=z, rodzaj=r)), z)
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         self.writes = []
@@ -199,6 +228,19 @@ class Run(unittest.TestCase):
         self.assertEqual(recs[q[0]["plik"]]["sposob"], "zaliczka-raty")
         self.assertEqual(recs[q[1]["plik"]]["powod"], "kandydat ma już inny odnośnik")
         self.assertEqual([x["plik"] for x in state["do_decyzji"]], [q[1]["plik"]])
+
+    def test_second_document_and_other_card_are_not_decisions(self):
+        # HOM-216: a Curve receipt for a ride already linked to its Bolt receipt, and a Curve
+        # purchase on a card that is not in Firefly: neither goes to the manual list
+        self.docs.update({"c1.eml": 8, "c2.eml": 9})
+        txs = [tx(1, "2026-11-11", 12.49, "CRV*BOLT", url="http://192.168.51.12:8000/documents/7/details")]
+        q = [entry(plik="c1.eml", zrodlo="curve"), entry(plik="c2.eml", zrodlo="curve", kwota=99.0),
+             entry(plik="p.eml", zrodlo="przelewy24", kwota=99.0)]
+        self.docs["p.eml"] = 10
+        state, _ = self.go(q, txs)
+        st = {k: v["status"] for k, v in state["wpisy"].items()}
+        self.assertEqual(st, {"c1.eml": "inny-dokument", "c2.eml": "bez-transakcji", "p.eml": "do-decyzji"})
+        self.assertEqual([x["plik"] for x in state["do_decyzji"]], ["p.eml"])
 
     def test_report_lists_only_manual_decisions(self):
         state, _ = self.go([entry()], [tx(1, "2026-11-09", 12.49, "Bolt"), tx(2, "2026-11-11", 12.49, "Bolt")])

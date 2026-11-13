@@ -1418,6 +1418,91 @@ class Documents(Base):
         self.assertEqual(self.o.main(["dokumenty"]), 0)
 
 
+    # --- HOM-216: more sources (texts shortened from real mail, details made up) ---------
+    P24 = ("Informacja o transakcji P24-B1V-M2R-C3V\n Szczegóły transakcji\n Odbiorca wpłaty: Sklep Sp. z o.o.\n"
+           " Kwota transakcji: 48,00 PLN\n Dodatkowe opłaty:\n 0,00 PLN\n")
+    TPAY = (" * Tytuł płatności w systemie Tpay: TR-3PU5-UMG52EX\n * Kwota transakcji: 1 006,70 PLN\n"
+            " * Dodatkowe opłaty: 0,00 PLN\n")
+    ZEC = ("informujemy, że wystawiliśmy comiesięczną fakturę VAT za ciepło.\nNr Odbiorcy: 12345  Punkt odbioru: x\n"
+           "Nr faktury: 3045/04/2025/C\nWartość faktury brutto: 152,42 zł\nTermin zapłaty: 23.05.2025\n")
+    IKANO = ("Poniżej przesyłamy informacje dotyczące Twojego kredytu nr 1 , aktualne na dzień 31/10/2025 r. "
+             "Suma wpłat zaksięgowanych we wskazanym okresie wynosi 531,98 zł Łączna suma wynosi 531,98 zł")
+    CURVE = "You made a purchase at:\n Zabka Z1\n 29.90 PLN\n 22 May 2025 20:05:31\n On this card: x\n"
+
+    def test_new_sources_parse(self):
+        d = self.o.dokument
+        self.assertEqual(d(self.m("no-reply@przelewy24.pl", "Nowa transakcja płatnicza (P24-B1V-M2R-C3V)", self.P24)),
+                         {"zrodlo": "przelewy24", "etykieta": "paragon", "rodzaj": "paragon", "kwota": 48.0,
+                          "termin": None, "id": "przelewy24:P24-B1V-M2R-C3V"})
+        self.assertEqual(d(self.m("noreply@tpay.com", "Potwierdzenie transakcji TR-3PU5-UMG52EX/881 za X",
+                                  self.TPAY))["id"], "tpay:TR-3PU5-UMG52EX")
+        self.assertEqual(d(self.m("noreply@tpay.com", "Nowa transakcja płatnicza TR-3PU5-UMG52EX",
+                                  self.TPAY))["kwota"], 1006.7)
+        self.assertEqual(d(self.m("ebok@zec-service.com.pl", "Informacja o wystawieniu faktury VAT za ciepło",
+                                  self.ZEC)),
+                         {"zrodlo": "zec", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 152.42,
+                          "termin": "2025-05-23", "klucz": "12345"})
+        self.assertEqual(d(self.m("obsluga.klienta@ikano.pl", "Zestawienie operacji za 01.10 - 31.10.2025",
+                                  self.IKANO))[("rodzaj")], "rata")
+        self.assertIsNone(d(self.m("obsluga.klienta@ikano.pl", "Zestawienie operacji za 01.10 - 31.10.2025",
+                                   self.IKANO.replace("531,98 zł Łączna", "0,00 zł Łączna")))["rodzaj"])
+        c = d(self.m("support@imaginecurve.com",
+                     "Curve Receipt: Purchase at Zabka Z1 on 22 May 2025 for 29.90 PLN", self.CURVE))
+        self.assertEqual((c["kwota"], c["id"]), (29.9, "curve:zabka z1|22 May 2025 20:05:31|29.90"))
+        u = d(self.m("support@imaginecurve.com",
+                     "Updated Curve Receipt: Purchase at Zabka Z1 on 22 May 2025 for 29.90 PLN",
+                     self.CURVE.replace("made a purchase", "went back in time")))
+        self.assertEqual(u["id"], c["id"])   # the card change is the same purchase
+        self.assertIsNone(d(self.m("support@imaginecurve.com",
+                                   "Curve Receipt: Purchase at Shop on 1 June 2025 for 1,234.50 EUR", ""))["rodzaj"])
+        # reminders, refunds, adverts and other mail of the same senders: nothing
+        for adres, temat in (("noreply@tpay.com", "Przypomnienie o transakcji TR-1"),
+                             ("support@imaginecurve.com", "Curve Receipt: Refund from IKEA on 1 May 2025"),
+                             ("barbara@zec-service.com.pl", "Przypomnienie o płatności za ciepło"),
+                             ("no-reply@ikano.pl", "Harmonogram spłat Twojego kredytu"),
+                             ("obsluga.klienta@ikano.pl", "Twój wniosek - decyzja pozytywna")):
+            self.assertIsNone(d(self.m(adres, temat, self.P24)), temat)
+
+    def test_one_document_per_payment_and_hint_in_queue(self):
+        self.mail(od="Tpay <noreply@tpay.com>", temat="Nowa transakcja płatnicza TR-3PU5-UMG52EX",
+                  tresc=self.TPAY, naglowki="Message-ID: <t1@tpay.com>\n", wiek=4000)
+        self.mail(od="Tpay <noreply@tpay.com>", temat="Potwierdzenie transakcji TR-3PU5-UMG52EX/881 za X",
+                  tresc=self.TPAY, naglowki="Message-ID: <t2@tpay.com>\n")
+        self.mail(od="ZEC <ebok@zec-service.com.pl>", temat="Informacja o wystawieniu faktury VAT za ciepło",
+                  tresc=self.ZEC)
+        self.o.przebieg(self.db, NOW, self.decide)
+        self.assertEqual(len(self.pliki("paragon")), 1)
+        kol = sorted(self.kolejka(), key=lambda k: k["zrodlo"])
+        self.assertEqual([(k["zrodlo"], k["kwota"], k.get("klucz")) for k in kol],
+                         [("tpay", 1006.7, None), ("zec", 152.42, "12345")])
+
+    def test_new_version_scans_the_archive_again(self):
+        self.mail(od=self.BOLT, temat="Twój przejazd Bolt w sobotę", tresc="Razem 9,99 zł", wiek=30 * 86400,
+                  naglowki="Message-ID: <b1@bolt.eu>\n")
+        self.o.ustaw_meta(self.db, "dokumenty_skan", json.dumps({"ts": 1, "dokumenty": 0}))   # version 1
+        self.mail(od="P24 <no-reply@przelewy24.pl>", temat="Nowa transakcja płatnicza (P24-B1V-M2R-C3V)",
+                  tresc=self.P24, wiek=20 * 86400)
+        with mock.patch.object(self.o, "DOK_OD", NOW - 100 * 86400):
+            self.o.pierwszy_skan_dokumentow(self.db, NOW)
+            self.o.pierwszy_skan_dokumentow(self.db, NOW)   # done for this version
+        skan = json.loads(self.o.meta(self.db, "dokumenty_skan"))
+        self.assertEqual((skan["dokumenty"], skan["wersja"]), (2, self.o.DOK_WERSJA))
+        self.assertEqual(sorted(k["zrodlo"] for k in self.kolejka()), ["bolt", "przelewy24"])
+
+    def test_old_table_gets_hint_column(self):
+        import sqlite3
+        stary = os.path.join(self.tmp, "stary")
+        os.makedirs(stary)
+        db = sqlite3.connect(os.path.join(stary, "odsiew.db"))
+        db.execute("CREATE TABLE dokumenty (id TEXT PRIMARY KEY, zrodlo TEXT, ts REAL, plik TEXT, "
+                   "rodzaj TEXT, kwota REAL, termin TEXT)")
+        db.commit()
+        db.close()
+        with mock.patch.object(self.o, "STAN", stary):
+            nowa = self.o.baza()
+        self.assertIn("klucz", {r[1] for r in nowa.execute("PRAGMA table_info(dokumenty)")})
+
+
 class StatusAndSample(Base):
     def test_status_file_keeps_last_report(self):
         self.mail(temat="A")
