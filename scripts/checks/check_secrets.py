@@ -4,7 +4,7 @@
 The registry is docs/sekrety.md (HOM-226): where each secret lives, what it is for,
 whether it belongs in the vault. Values are never in the repo, only paths.
 
-A path counts as a secret when it matches SECRET_RE (stack .env files, sekrety/
+A path counts as a secret when it matches SECRET_RE (stack .env and <name>.env files, sekrety/
 directories, admin-password files, ~/.config/homelab/<name>, a few /etc files).
 The registry must contain the same path text; `~/` and `/home/claude/` are the same.
 Test files (test_*.py) and the registry itself are not scanned.
@@ -18,7 +18,7 @@ import sys
 REGISTRY = "docs/sekrety.md"
 
 SECRET_RE = re.compile(
-    r"(?:/opt/[a-z0-9-]+/(?:[a-z0-9-]+/)?(?:\.env|wud\.env|admin-password|eb-private\.pem)(?![\w-]|\.\w)"
+    r"(?:/opt/[a-z0-9-]+/(?:[a-z0-9-]+/)?(?:[a-z0-9-]*\.env|admin-password|eb-private\.pem)(?![\w-]|\.\w)"
     r"|/opt/[a-z0-9-]+/(?:[a-z0-9-]+/)?sekrety/[A-Za-z0-9_./-]*[A-Za-z0-9_]"
     r"|(?:~|/home/claude)/\.config/homelab/[A-Za-z0-9_.-]+"
     r"|/etc/claude-gate/(?:passwd|jev-key)"

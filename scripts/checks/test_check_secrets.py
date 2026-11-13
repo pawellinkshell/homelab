@@ -10,10 +10,10 @@ import check_secrets as cs  # noqa: E402
 
 class SecretPaths(unittest.TestCase):
     def test_finds_stack_files(self):
-        text = ("zapisz do /opt/paperless/.env, /opt/homepage/wud.env, /opt/firefly/eb-private.pem "
+        text = ("zapisz do /opt/paperless/.env, /opt/homepage/wud.env, /opt/immich-power-tools/power-tools.env, /opt/firefly/eb-private.pem "
                 "i /opt/poczta/webmail/sekrety/webmail.passwd oraz /opt/jellyfin/admin-password.")
         self.assertEqual(cs.secret_paths(text), {
-            "/opt/paperless/.env", "/opt/homepage/wud.env", "/opt/firefly/eb-private.pem",
+            "/opt/paperless/.env", "/opt/homepage/wud.env", "/opt/immich-power-tools/power-tools.env", "/opt/firefly/eb-private.pem",
             "/opt/poczta/webmail/sekrety/webmail.passwd", "/opt/jellyfin/admin-password"})
 
     def test_home_config_normalized(self):
