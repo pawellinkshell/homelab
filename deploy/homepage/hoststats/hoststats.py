@@ -532,7 +532,7 @@ CONTAINER_TILES = {
     "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
     "homepage": ["homepage", "hoststats", "wud", "docker-socket-proxy"],
 }
-LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104"}
+LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105"}
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
 PINNED_BY = {"immich_postgres": "ustala Immich"}
 
