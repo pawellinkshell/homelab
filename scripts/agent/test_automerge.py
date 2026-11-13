@@ -43,6 +43,10 @@ elif a[0] == "api" and "/contents/" in a[-1]:
     sys.stdout.write(open(f).read())
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
+elif a[:2] == ["run", "view"]:
+    import json
+    r = [x for x in json.load(open(d + "/ci.json")) if str(x["databaseId"]) == a[2]][0]
+    print(json.dumps({"jobs": r.get("jobs", [{"name": "j", "steps": [{"name": "s", "conclusion": r["conclusion"]}]}])}))
 elif a[:2] == ["pr", "merge"]:
     open(d + "/merged", "w").write(" ".join(a))
     sys.exit(int(os.environ.get("FAKE_MERGE_RC", "0")))
@@ -235,6 +239,46 @@ class UnitTest(unittest.TestCase):
         self.assertTrue(am.ci_reasons(ok + [{"name": "x", "headSha": SHA, "status": "in_progress"}], SHA))
         self.assertTrue(am.ci_reasons([{"name": "x", "headSha": SHA, "status": "completed",
                                         "conclusion": "failure"}], SHA))
+
+    def test_ci_newer_run_supersedes_older(self):
+        """HOM-236: the newest run of a name decides; an `edited` run (description only) never
+        hides a red code step of an older full run."""
+        def run(id_, concl, steps=None, status="completed"):
+            r = {"databaseId": id_, "name": "Sprawdzenia PR", "headSha": SHA, "status": status,
+                 "conclusion": concl}
+            if steps is not None:
+                r["jobs"] = [{"name": "Sprawdzenia PR", "steps": [
+                    {"name": "Set up job", "conclusion": "success"}] + [
+                    {"name": n, "conclusion": c} for n, c in steps.items()]}]
+            return r
+
+        full = {"Opis PR": "success", "Pobierz repozytorium": "success", "gitleaks": "success"}
+        edited_ok = {"Opis PR": "success", "Pobierz repozytorium": "skipped", "gitleaks": "skipped"}
+        bad_desc = run(1, "failure", {**full, "Opis PR": "failure"})
+        bad_code = run(1, "failure", {**full, "gitleaks": "failure"})
+        # no job data: the newest run per name decides
+        self.assertEqual(am.ci_reasons([run(1, "failure"), run(2, "success")], SHA), [])
+        self.assertTrue(am.ci_reasons([run(1, "success"), run(2, "failure")], SHA))
+        # PR #210: red description, then a green `edited` run on the same SHA
+        self.assertEqual(am.ci_reasons([bad_desc, run(2, "success", edited_ok)], SHA), [])
+        # red code step, then a green `edited` run: still refused, by the code step
+        reasons = am.ci_reasons([bad_code, run(2, "success", edited_ok)], SHA)
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("gitleaks", reasons[0])
+        # red code step, then a green full run: superseded
+        self.assertEqual(am.ci_reasons([bad_code, run(2, "success", full)], SHA), [])
+        # the newest run is red
+        self.assertTrue(am.ci_reasons([run(1, "success", full), run(2, "failure", {**full, "Opis PR": "failure"})], SHA))
+        # newest red with no failed step (setup, billing block)
+        self.assertEqual(am.ci_reasons([run(1, "success", full), run(2, "failure", {})], SHA),
+                         ["CI Sprawdzenia PR is failure"])
+        self.assertEqual(am.ci_reasons([run(1, "failure", {}), run(2, "success", full)], SHA), [])
+        # the newest run still in progress
+        self.assertEqual(am.ci_reasons([run(1, "success", full), run(2, None, status="in_progress")], SHA),
+                         ["CI Sprawdzenia PR still in_progress (run 2)"])
+        # an older full run still queued behind a newer green `edited` run: wait for it
+        self.assertEqual(am.ci_reasons([run(1, None, status="queued"), run(2, "success", edited_ok)], SHA),
+                         ["CI Sprawdzenia PR still queued (run 1)"])
 
     def test_review(self):
         self.assertEqual(am.review_reasons([review_run()], 87, SHA)[0], [])

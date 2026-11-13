@@ -217,16 +217,55 @@ def pr_reasons(pr):
 
 
 def ci_reasons(runs, sha):
+    """Refusal reasons from the GitHub Actions runs of the head SHA (HOM-236).
+
+    A newer run supersedes an older one of the same workflow name, step by step: each step is
+    judged by the newest run in which it ran (not skipped). An `edited` run of „Sprawdzenia PR”
+    checks only the PR description and skips the code steps, so it fixes a red description check
+    but never hides a red code step of an older full run. A run that failed with no failed step
+    (setup, billing block) counts only while it is the newest of its name. Runs without `jobs`
+    are judged as a whole, newest per name. Any run not completed refuses."""
     mine = [r for r in runs if r.get("headSha") == sha]
     if not mine:
         return ["no GitHub Actions run for head %s" % sha[:7]]
     out = []
+    by_name = {}
     for r in mine:
-        if r.get("status") != "completed":
-            out.append("CI %s still %s" % (r.get("name"), r.get("status")))
-        elif r.get("conclusion") not in GREEN:
-            out.append("CI %s is %s" % (r.get("name"), r.get("conclusion")))
+        by_name.setdefault(r.get("name"), []).append(r)
+    for name, group in sorted(by_name.items(), key=lambda kv: str(kv[0])):
+        group.sort(key=lambda r: r.get("databaseId") or 0, reverse=True)
+        newest = group[0]
+        running = [r for r in group if r.get("status") != "completed"]
+        if running:  # any unfinished run waits, also an older full run behind a newer `edited` one
+            out += ["CI %s still %s (run %s)" % (name, r.get("status"), r.get("databaseId")) for r in running]
+            continue
+        seen = set()
+        for r in group:
+            steps = run_steps(r)
+            if steps is None:  # no job data: the newest run decides
+                if r is newest and r.get("conclusion") not in GREEN:
+                    out.append("CI %s is %s" % (name, r.get("conclusion")))
+                continue
+            failed = False
+            for key, concl in steps:
+                if concl in (None, "skipped") or key in seen:
+                    continue
+                seen.add(key)
+                if concl not in GREEN:
+                    failed = True
+                    out.append("CI %s: step „%s” is %s (run %s)" % (name, key[1], concl, r.get("databaseId")))
+            if r is newest and not failed and r.get("conclusion") not in GREEN:
+                out.append("CI %s is %s" % (name, r.get("conclusion")))
     return out
+
+
+def run_steps(run):
+    """[((job, step), conclusion)] of a run with job data (`gh run view --json jobs`), else None."""
+    jobs = run.get("jobs")
+    if jobs is None:
+        return None
+    return [((j.get("name"), s.get("name")), s.get("conclusion"))
+            for j in jobs for s in j.get("steps") or []]
 
 
 def task_ids(task):
@@ -308,6 +347,9 @@ def gather(number):
     files = [f for page in files for f in page]
     runs = gh_json("run", "list", "--branch", pr["headRefName"], "--limit", "50",
                    "--json", "databaseId,name,headSha,status,conclusion")
+    for run in runs:  # steps of the head's runs: a newer run supersedes an older one step by step
+        if run.get("headSha") == pr["headRefOid"] and run.get("status") == "completed":
+            run["jobs"] = gh_json("run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]
     r = call([CEZAR, "GET", "/runs"])
     if r.returncode:
         raise RuntimeError("cezar-api GET /runs: " + r.stderr.strip())
