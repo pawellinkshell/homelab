@@ -94,6 +94,8 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 
 Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
 
+Kafelek **AI → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../docs/claude-gate.md#kafelek-na-homepage).
+
 ### Podsumowanie (`/api/summary`)
 
 `hoststats` składa stan z gotowych opisów kafelków i z ostatniego zadania `vzdump` (API PVE Lenovo, odczyt co 10 min):
