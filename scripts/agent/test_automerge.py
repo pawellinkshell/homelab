@@ -275,7 +275,10 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(am.ci_reasons([run(1, "failure", {}), run(2, "success", full)], SHA), [])
         # the newest run still in progress
         self.assertEqual(am.ci_reasons([run(1, "success", full), run(2, None, status="in_progress")], SHA),
-                         ["CI Sprawdzenia PR still in_progress"])
+                         ["CI Sprawdzenia PR still in_progress (run 2)"])
+        # an older full run still queued behind a newer green `edited` run: wait for it
+        self.assertEqual(am.ci_reasons([run(1, None, status="queued"), run(2, "success", edited_ok)], SHA),
+                         ["CI Sprawdzenia PR still queued (run 1)"])
 
     def test_review(self):
         self.assertEqual(am.review_reasons([review_run()], 87, SHA)[0], [])

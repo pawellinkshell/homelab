@@ -224,7 +224,7 @@ def ci_reasons(runs, sha):
     checks only the PR description and skips the code steps, so it fixes a red description check
     but never hides a red code step of an older full run. A run that failed with no failed step
     (setup, billing block) counts only while it is the newest of its name. Runs without `jobs`
-    are judged as a whole, newest per name."""
+    are judged as a whole, newest per name. Any run not completed refuses."""
     mine = [r for r in runs if r.get("headSha") == sha]
     if not mine:
         return ["no GitHub Actions run for head %s" % sha[:7]]
@@ -235,8 +235,9 @@ def ci_reasons(runs, sha):
     for name, group in sorted(by_name.items(), key=lambda kv: str(kv[0])):
         group.sort(key=lambda r: r.get("databaseId") or 0, reverse=True)
         newest = group[0]
-        if newest.get("status") != "completed":
-            out.append("CI %s still %s" % (name, newest.get("status")))
+        running = [r for r in group if r.get("status") != "completed"]
+        if running:  # any unfinished run waits, also an older full run behind a newer `edited` one
+            out += ["CI %s still %s (run %s)" % (name, r.get("status"), r.get("databaseId")) for r in running]
             continue
         seen = set()
         for r in group:
