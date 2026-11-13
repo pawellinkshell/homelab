@@ -12,7 +12,7 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
    - wiersze C: poprawność kodu, bezpieczeństwo, testy.
 4. Krok `verdict` (polecenie, nie agent) sprawdza, że recenzja dotyczy tego samego commita, że recenzent nic nie zmienił i że ostatnia linia to `VERDICT: pass`.
 5. `pr-review` wkleja wynik jako komentarz do PR. Agent wpisuje go też do zadania w Linearze.
-6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 2 rundy, potem pyta Ciebie.
+6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 5 rund, potem pyta Ciebie.
 7. PASS: agent uruchamia [`scripts/agent/automerge`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge).
    - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos.
    - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.

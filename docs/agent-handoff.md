@@ -55,7 +55,7 @@ Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_
 - **Karty OKF** (`.ai/okf/`, po angielsku, dla agentów): jedna krótka karta na moduł (do 60 linii). Agent czyta indeks i potrzebne karty zamiast całej dokumentacji. Zmiana w module aktualizuje kartę w tym samym PR. Skill: `.claude/skills/okf`.
 - **Strażnik cache** (`.claude/hooks/cache-guard.py`): cache kontekstu żyje godzinę. Po przerwie ponad 55 min w sesji z kontekstem ponad 100 tys. tokenów pierwsza wiadomość jest zatrzymana z podpowiedzią: nowa sesja albo `/compact`. Wysłanie jej jeszcze raz przechodzi.
 - **Ustawienia CT 103** (`~/.claude/settings.json`, poza repo): Opus z poziomem `medium`, automatyczne kompaktowanie przy ok. 200 tys. tokenów, ukryte zbędne skille. Konektory Gmail, Drive i Claude Docs są wyłączone dla projektu homelab (włączysz je przez `/mcp`).
-- **Review**: najwyżej 2 przebiegi `pr-review` na PR, potem decyzja właściciela.
+- **Review**: najwyżej 5 przebiegów `pr-review` na PR, potem decyzja właściciela.
 
 ## Testy
 
