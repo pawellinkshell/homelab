@@ -4,8 +4,9 @@
 /clear gives the window a new session id and transcript, but the Claude Code process stays. So
 the cursor is keyed by that process (pid + start time, against pid reuse):
 
-- PostToolUse: record the last HOM issue named in a tool call (Linear calls, commits, branches,
-  handoff); when a call names none, the issue of the git branch of the working directory counts
+- PostToolUse: record the HOM issue a tool call works on (a Bash command: commit, branch,
+  worktree, handoff; the identifier of a Linear call; never the text of edited or read files);
+  when a call names none, the issue of the git branch of the working directory counts
   only when that branch changed (a move to another worktree). Plus the branch, the directory
   and the transcript path.
 - UserPromptSubmit: a short "kontynuuj" / "dalej" / "continue" (optionally with HOM-xx) gets
@@ -121,11 +122,25 @@ def branch(cwd):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def issue_in(tool_input):
-    """The last HOM issue named in a tool call, or None."""
-    text = json.dumps(tool_input, ensure_ascii=False) if not isinstance(tool_input, str) else tool_input
-    found = HOM.findall(text) or BRANCH_HOM.findall(text)
-    return f"HOM-{int(found[-1])}" if found else None
+LINEAR_KEYS = ("id", "issueId", "issue")   # identifier fields only, never bodies or titles
+
+
+def issue_in(tool_name, tool_input):
+    """The HOM issue a tool call works on, or None. Only calls that name the task count: a Bash
+    command (the first issue: commit subject, `--issue`, branch or worktree name come before any
+    mention) and the identifier fields of Linear tools. File edits and reads are ignored: their
+    text often mentions other issues."""
+    if not isinstance(tool_input, dict):
+        return None
+    if tool_name == "Bash":
+        text = str(tool_input.get("command") or "")
+        m = HOM.search(text) or BRANCH_HOM.search(text)
+    elif "linear" in (tool_name or "").lower():
+        m = next((HOM.fullmatch(str(tool_input.get(k)).strip()) for k in LINEAR_KEYS
+                  if HOM.fullmatch(str(tool_input.get(k) or "").strip())), None)
+    else:
+        return None
+    return f"HOM-{int(m.group(1))}" if m else None
 
 
 def record(data, now, win):
@@ -136,7 +151,7 @@ def record(data, now, win):
     cwd = data.get("cwd") or c.get("cwd") or ""
     br = branch(cwd) if cwd else ""
     m = BRANCH_HOM.search(br)
-    issue = issue_in(data.get("tool_input") or {})
+    issue = issue_in(data.get("tool_name"), data.get("tool_input") or {})
     if not issue and m and (br != c.get("branch") or not c.get("issue")):
         issue = f"HOM-{int(m.group(1))}"   # moved to another branch (worktree): its issue
     c.update(pid=pid, start=start, session=data.get("session_id", ""), ts=now, cwd=cwd, branch=br,

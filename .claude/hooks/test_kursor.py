@@ -35,9 +35,10 @@ class Kursor(unittest.TestCase):
                     {"type": "tool_use", "name": "Bash"}, {"type": "text", "text": text}]}}) + "\n")
             f.write(json.dumps({"type": "user", "message": {"content": "assistant"}}) + "\n")
 
-    def tool(self, win, tool_input, session="s1", cwd=None, now=NOW):
+    def tool(self, win, tool_input, session="s1", cwd=None, now=NOW, name=None):
+        name = name or ("Bash" if "command" in tool_input else "mcp__claude_ai_Linear__save_comment")
         k.hook({"hook_event_name": "PostToolUse", "session_id": session, "cwd": cwd or self.repo,
-                "transcript_path": self.transcript, "tool_input": tool_input}, now, win)
+                "transcript_path": self.transcript, "tool_name": name, "tool_input": tool_input}, now, win)
 
     def prompt(self, win, text, session="s2", now=NOW + 60):
         out = k.hook({"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": text}, now, win)
@@ -50,6 +51,14 @@ class Kursor(unittest.TestCase):
         self.assertIn("To okno pracowało nad: HOM-216", note)
         self.assertIn("gałąź pawellinkshell/hom-219-kursor", note)
         self.assertIn("Ostatni krok: PR #214 jest otwarty. Czekam na CI.", note)
+
+    def test_only_task_calls_count_not_file_text(self):
+        self.tool(("100", "a"), {"issueId": "HOM-216", "body": "jak w HOM-171"})
+        self.tool(("100", "a"), {"file_path": "docs/x.md", "new_string": "HOM-999 i HOM-998"}, name="Edit")
+        self.tool(("100", "a"), {"command": "git commit -m 'Mail: x (HOM-216)\n\nThe note comes with HOM-215'"})
+        self.assertIn("pracowało nad: HOM-216", self.prompt(("100", "a"), "kontynuuj"))
+        self.tool(("100", "a"), {"command": "scripts/agent/handoff --issue HOM-224 'after HOM-215'"})
+        self.assertIn("pracowało nad: HOM-224", self.prompt(("100", "a"), "kontynuuj"))
 
     def test_branch_gives_the_issue_when_no_tool_names_one(self):
         self.tool(("100", "a"), {"command": "ls"})
