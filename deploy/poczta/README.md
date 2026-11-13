@@ -17,7 +17,7 @@ Pełny opis, wdrożenie i kroki właściciela (hasła aplikacji, zgoda OAuth): [
 | `Dockerfile` | Python 3.13 (Debian trixie) + isync + wtyczka SASL XOAUTH2 |
 | `mbsyncrc` | konta i kanały, wyłącznie pobieranie |
 | `poczta.py` | pętla synchronizacji, pliki stanu dla kafelka, token i logowanie Microsoft |
-| `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny i zestawienie tygodniowe przez webhook Home Assistanta, pełny raport dla webmaila, cotygodniowa próbka i historia ocen; sekrety tylko z `sekrety/odsiew/` |
+| `odsiew.py` | usługa `odsiew`: etykiety dla nowej poczty (listy właściciela + Jev), raport dzienny i zestawienie tygodniowe przez webhook Home Assistanta, lista subskrypcji z poczty, cotygodniowy przegląd drzewa reguł przez Claude (komentarz w Linear), pełny raport dla webmaila, cotygodniowa próbka i historia ocen; sekrety tylko z `sekrety/odsiew/` |
 | `jev.py` | klient Jev dla odsiewu: kopia `scripts/jev/jev.py` (test pilnuje zgodności), instalowana z manifestu |
 | `test_odsiew.py` | testy: `python3 deploy/poczta/test_odsiew.py` |
 | `test_poczta.py` | testy: `python3 deploy/poczta/test_poczta.py` |

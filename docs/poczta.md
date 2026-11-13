@@ -10,7 +10,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Program | [mbsync (isync)](https://isync.sourceforge.io) 1.5, obraz lokalny `homelab/poczta:local` z [`deploy/poczta/Dockerfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/Dockerfile) (Python 3.13 na Debianie trixie + isync + wtyczka SASL XOAUTH2) |
 | Pętla i logowanie Microsoft | [`deploy/poczta/poczta.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/poczta.py), konfiguracja kont [`deploy/poczta/mbsyncrc`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/mbsyncrc) |
 | Poczta | `/mnt/crucial/poczta/<konto>/`, format Maildir (jedna wiadomość = jeden plik) |
-| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`. Odsiew ma osobny podkatalog `sekrety/odsiew/` (`openrouter-jev`, `ha.webhook`) i widzi tylko jego: haseł i tokenów skrzynek nie może odczytać |
+| Sekrety | `/opt/poczta/sekrety/` (prawa `700`, właściciel `1000:1000`): `wp.haslo`, `gmail.haslo`, `gmail2.haslo`, `gmail3.haslo`, `outlook.oauth.json`, `hotmail.oauth.json`. Odsiew ma osobny podkatalog `sekrety/odsiew/` (`openrouter-jev`, `ha.webhook`, `linear`) i widzi tylko jego: haseł i tokenów skrzynek nie może odczytać |
 | Loginy i ID aplikacji Microsoft | `/opt/poczta/.env` (`600`), wzór [`deploy/poczta/.env.example`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/.env.example) |
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `zestawienie.txt` (zestawienie tygodniowe), `raport/pelny.json` (pełny raport dla webmaila), `reguly.json`, `oceny.json` (historia ocen próbek), `probka*.csv`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
@@ -100,6 +100,8 @@ Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich wła
 
 Do Jev (OpenRouter, konto z ZDR i wyłączonym treningiem) trafia nadawca, temat i pierwsze 1500 znaków treści, po filtrze sekretów. Załączniki nie są wysyłane. Limit: 1000 wiadomości dziennie (`ODSIEW_LIMIT_DZIENNY`). To bezpiecznik odsiewu na wypadek błędu albo zalewu poczty, a nie ograniczenie Jev; wiadomość ponad limit dostaje `bez-oceny` i jest oceniana następnego dnia. Nieudane zapytania nie zużywają limitu; próba na 9 wiadomościach kosztowała 0,0005 USD.
 
+Przegląd reguł (niżej) wysyła raz w tygodniu do Claude przez OpenRouter domeny i tematy z próbki, bez treści.
+
 Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech stałych kategorii, więc polecenie wpisane w mailu niczego nie uruchomi; może najwyżej zmienić etykietę tej jednej wiadomości.
 
 ### Raport
@@ -107,6 +109,8 @@ Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech s
 Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista dla `do zrobienia`, `ważne`, `podejrzane` i grup z drzewa reguł: ✉️ od ludzi, 💳 rachunki i płatności, 🏛️ urzędy i zdrowie, ✈️ podróże, 💰 okazje (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych (informacje, paragony i zamówienia, szum, bez oceny). Powiadomienie na iPhonie to zwykły tekst, więc układ robią ikony i puste linie: każda grupa zaczyna się nagłówkiem z ikoną (🔴 do zrobienia, 🟠 ważne, ⚠️ podejrzane, ❔ niepewne, 🔔 alerty kont), a nadawcę od tematu oddziela „—”. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Na początku raportu są terminy z dokumentów Paperlessa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)): ⏰ dokumenty po terminie i 📅 terminy na 30 dni; gdy coś jest po terminie, tytuł kończy się „dokumenty po terminie: N”. Wiersze przygotowuje kontener `terminy` (plik `/opt/paperless/stan/terminy.json`, montowany tylko do odczytu); bez pliku albo z plikiem starszym niż 26 h sekcji nie ma. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
 
 Oferty pracy raport dzienny tylko liczy („Oferty pracy: N” w wierszu z liczbami); listę ze stawkami ma zestawienie tygodniowe.
+
+Sekcja 🔁 **Subskrypcje** w raporcie dziennym pokazuje nowości z poczty, która przyszła od poprzedniego raportu: nieudaną płatność („Netflix — płatność nieudana”), zapowiedź zmiany ceny usługi, której nie anulowano, i płatność na inną kwotę niż poprzednia („Spotify — 26,99 zł zamiast 23,99 zł”). Skąd te dane, opisuje „Subskrypcje” niżej.
 
 Wiadomości, których Jev nie ocenił po 5 próbach (np. błąd OpenRouter), raport wymienia z nadawcą i tematem w grupie 🚫 „Bez oceny po 5 próbach”, żeby nic nie zniknęło po cichu. Nagłówek ❔ niepewnych podaje dla porównania średnią z 7 dni przed raportem, np. „❔ Niepewne (4; zwykle 2/dzień)”: wyraźny wzrost to znak, że coś zmieniło się w poczcie albo w ocenach.
 
@@ -116,11 +120,52 @@ Raz w tygodniu, w dzień próbki (poniedziałek, `ODSIEW_PROBKA_DZIEN`), po rapo
 
 - 💼 **Oferty pracy**: najlepiej płatne pierwsze, każda ze stawką z treści (np. „$160k-$200k — Senior …”; do 8 wierszy, potem liczba pozostałych). Stawka służy tylko do kolejności: podany okres (rok, miesiąc, dzień, godzina) jest przeliczany z grubsza na roczną kwotę, a bez okresu decyduje wielkość kwoty. Dolary i euro są liczone po stałym kursie.
 - 💰 **Okazje** z całego tygodnia.
+- 🔁 **Subskrypcje**: działające i te z nieudaną płatnością, z kwotą, cyklem i datą ostatniej płatności, w nagłówku przybliżony koszt miesięczny (opis niżej, „Subskrypcje”).
 - 📰 **Czytane newslettery**: nadawcy poczty masowej (z nagłówkami listy mailingowej, etykieta szum, informacja albo okazja), z których czytasz co najmniej 20% wiadomości z 90 dni (co najmniej 3 wiadomości), jeśli w tym tygodniu coś przysłali. Przeczytanie to flaga „przeczytana” z Twojej skrzynki (mbsync ją pobiera). Pomiar z 2026-11-13: żaden nadawca masowy nie jest czytany w połowie, pięciu z 269 w 20–46%, więc lista jest krótka. Znacznik masowej poczty baza ma od HOM-170, więc sekcja zapełnia się z czasem.
 - 🧾 **Paragony**: liczba paragonów i suma kwot, potem nadawcy od największej kwoty, np. „Bolt ×12 — 120,50 zł”. Kwotę odsiew czyta z treści paragonu przy ocenie: kwota w złotych z groszami, najpierw ta po słowie typu „suma”, „razem”, „do zapłaty”, inaczej największa. Pomiar na 120 dniach: kwotę ma 138 z 208 paragonów (Bolt i Glovo zawsze, powiadomienia Allegro zwykle nie); nadawca bez kwoty jest bez sumy.
 - 🆕 **Nowi nadawcy bez reguły**: domeny, które pierwszy raz pojawiły się w bazie w tym tygodniu i całą ich pocztę ocenił Jev (żadna lista ani reguła drzewa ich nie zna), z liczbą wiadomości i etykietami. To kandydaci do drzewa reguł. Baza sięga tylko do pierwszego przebiegu odsiewu, więc w pierwszym tygodniu po wdrożeniu nowy jest prawie każdy.
 
 Na dole: liczba wiadomości z tygodnia i cztery najczęstsze etykiety. Odsiew zapisuje zestawienie w `/opt/poczta/stan/zestawienie.txt` i wysyła tym samym webhookiem co raport; nieudana wysyłka jest ponawiana co 10 minut, raz na tydzień ISO (meta `zestawienie_tydzien`). Podgląd bez wysyłania: `docker exec poczta-odsiew python /app/odsiew.py zestawienie`, wysłanie od razu: `... zestawienie --wyslij`.
+
+#### Subskrypcje
+
+Lista subskrypcji z poczty ([HOM-202](https://linear.app/pawel-linkshell-homelab/issue/HOM-202)). Odsiew zna około 30 usług (Netflix, Spotify, Apple, Google Play i Google One, YouTube Premium, Uber One, Bolt, Allegro Smart!, Amazon Prime, Disney+, Max, NordVPN, ChatGPT, Orange, Korbank i inne; lista `SUBSKRYPCJE` w `odsiew.py`). Usługę rozpoznaje po nadawcy, a rodzaj wiadomości tylko po temacie, bo reklama i paragon tej samej firmy mają podobną treść i oba mają nagłówki listy mailingowej:
+
+| Zdarzenie | Przykładowe tematy |
+|---|---|
+| płatność | „Twoja faktura z firmy Apple”, „Potwierdzenie płatności Uber One”, „Faktura VAT nr …” |
+| nieudana płatność | „Twoja płatność się nie powiodła”, „Nie możemy przetworzyć płatności”, „Problem z rozliczeniem” |
+| zmiana ceny | „Zmiana ceny YouTube Premium”, „Niedługo wzrośnie cena subskrypcji…” |
+| anulowanie | „Twoja subskrypcja została anulowana”, „Jesteś teraz w Spotify Free” |
+
+Reklamy tych samych nadawców („Renew now and save”, „Zacznij od 0 zł za abonament”) nie pasują do żadnego wzorca. Kwotę odsiew czyta z treści tak jak w paragonach, tylko w złotych; kwota poniżej 2 zł to opłata albo obciążenie testowe, nie cena. Cykl wynika z mediany odstępów między płatnościami (tydzień, miesiąc, kwartał, pół roku, rok). Status:
+
+- **aktywna**: ostatnia płatność mieści się w półtora cyklu (bez cyklu: 45 dni);
+- **płatność nieudana**: ostatnie zdarzenie to nieudana płatność; tak bywa też bez paragonów (Netflix ich nie wysyła);
+- **anulowana**: ostatnie zdarzenie to anulowanie;
+- **bez płatności od dawna** albo **bez płatności** (np. tylko zapowiedzi zmiany ceny).
+
+Apple, Google Play i Bolt rozliczają kilka produktów naraz, więc nowa kwota nie jest u nich zmianą ceny (pomiar: Apple 20,32, 24,99, 40,64 i 49,99 zł w jednym miesiącu). Pomiar na archiwum z 3 lat (2026-11-13): 233 zdarzenia z 16 usług.
+
+Przy pierwszym uruchomieniu odsiew raz czyta 3 lata archiwum (meta `subskrypcje_skan`), potem dopisuje zdarzenia z nowej poczty przy ocenie (bez poczty z własnych adresów). Ta sama wiadomość w dwóch skrzynkach liczy się raz (po `Message-ID`). Lista jest w zestawieniu tygodniowym, w pełnym raporcie (zwinięta sekcja 🔁 na górze strony) i w konsoli: `docker exec poczta-odsiew python /app/odsiew.py subskrypcje`; `... subskrypcje --skanuj [DNI]` czyta archiwum jeszcze raz (domyślnie 3 lata). Nowa usługa to wiersz w `SUBSKRYPCJE` i przykład w teście `Subscriptions`.
+
+#### Przegląd reguł
+
+Raz w tygodniu, w dzień próbki, przed zestawieniem tygodniowym Claude przegląda drzewo reguł ([HOM-201](https://linear.app/pawel-linkshell-homelab/issue/HOM-201)). Dostaje dwie listy z ostatnich 7 dni:
+
+- **szum z reguł**: wiadomości, którym szum dała lista właściciela albo drzewo (najnowsze najpierw, do 60, najwyżej 3 z jednej domeny); szuka wśród nich takich, które człowiek chciałby jednak zobaczyć (rachunek, problem z płatnością, umowa, zmiana ceny lub warunków, bezpieczeństwo, termin, wiadomość od człowieka);
+- **nowych nadawców masowych**: domeny z sekcji 🆕 zestawienia (pierwszy raz w bazie, całą pocztę ocenił Jev), z co najmniej 2 wiadomościami w tygodniu, w co najmniej połowie z nagłówkami listy mailingowej, spoza drzewa (subdomena znanej domeny też się nie liczy), bez skrzynek prywatnych (gmail.com, wp.pl, o2.pl, outlook.com i podobne) i bez nadawców, których poczta to w połowie alerty kont albo podejrzane (te zostają przy Jev, tak jak wyjątki bezpieczeństwa drzewa); do 25 domen. Claude proponuje dla nich etykietę drzewa (szum, paragon, praca, rachunki, urzedy, podroze, wazne).
+
+Model: `anthropic/claude-sonnet-5.5` przez OpenRouter (`ODSIEW_PRZEGLAD_MODEL`), bez narzędzi, tym samym kluczem co Jev; jedno zapytanie na tydzień, rzędu kilku tysięcy tokenów. Wysyłane są domena nadawcy i temat (do 150 znaków, po filtrze sekretów), bez adresów, nazw nadawców i treści. Odpowiedź to tylko numery z wysłanych list i etykiety ze stałego zbioru; resztę odsiew odrzuca, więc polecenie wpisane w temacie maila niczego nie zmieni. Drzewa reguł przegląd nie zmienia: wynik idzie jako komentarz do stałego zadania [HOM-203](https://linear.app/pawel-linkshell-homelab/issue/HOM-203) i zawiera tylko domeny, etykiety i liczby, np.:
+
+```
+Szum, który wygląda na ważny:
+- `sklep.pl`: 2 z 3 w próbce
+Nowi nadawcy do drzewa:
+- `nowy-sklep.pl` → [paragon] (3 maile w tygodniu; Jev: paragon 2, informacja 1)
+```
+
+Przykłady wiadomości znajdziesz w webmailu po domenie; zmiana drzewa idzie zwykłym PR. Wynik jest też w `/opt/poczta/stan/przeglad-regul.json` i w wierszu 🌳 zestawienia tygodniowego. Błąd OpenRoutera, zła odpowiedź albo błąd Linear to nieudana próba, ponawiana w kolejnych przebiegach, najwyżej 3 razy w tygodniu; brak klucza Linear nie jest błędem (wynik zostaje w pliku). Podgląd bez wysyłania: `docker exec poczta-odsiew python /app/odsiew.py przeglad`, z komentarzem w Linear: `... przeglad --wyslij`. Konfiguracja: krok 10 w „Kroki właściciela”.
 
 #### Pełny raport w webmailu
 
@@ -130,19 +175,7 @@ Powiadomienie mieści tylko najważniejsze grupy. Pełny raport ([HOM-152](https
 - Pokazuje wszystkie etykiety z tego samego okresu co powiadomienie: grupy wymagające uwagi są rozwinięte, informacje, paragony, szum i inne zwinięte (do 300 wiadomości na grupę).
 - Oferty pracy są posortowane według stawki, a stawka stoi pogrubiona przed nadawcą.
 - Temat wiadomości to link: webmail szuka jej w archiwum po nagłówku `Message-ID` i otwiera. Wiadomość bez tego nagłówka nie ma linku.
-- Na dole „Jakość ocen Jev”: niepewne dziennie z 14 dni, średnia, nowa próbka do oceny i historia ocen próbek (niżej, „Tryb próbny”).
-
-Odsiew zapisuje dane strony w `/opt/poczta/stan/raport/pelny.json` przy każdym raporcie dziennym. Webmail ma zamontowany tylko ten katalog, tylko do odczytu, a obsługuje go wtyczka `roundcube-plugin/raport_poczty`.
-
-Wiadomości, których Jev nie ocenił po 5 próbach (np. błąd OpenRouter), raport wymienia z nadawcą i tematem w grupie 🚫 „Bez oceny po 5 próbach”, żeby nic nie zniknęło po cichu. Nagłówek ❔ niepewnych podaje dla porównania średnią z 7 dni przed raportem, np. „❔ Niepewne (4; zwykle 2/dzień)”: wyraźny wzrost to znak, że coś zmieniło się w poczcie albo w ocenach.
-
-#### Pełny raport w webmailu
-
-Powiadomienie mieści tylko najważniejsze grupy. Pełny raport ([HOM-152](https://linear.app/pawel-linkshell-homelab/issue/HOM-152)) jest stroną webmaila: [http://192.168.51.12:8110/?_task=raport](http://192.168.51.12:8110/?_task=raport) w domu, [https://poczta.tail5ef6d5.ts.net/?_task=raport](https://poczta.tail5ef6d5.ts.net/?_task=raport) poza domem. Stuknięcie w powiadomienie otwiera adres domowy, a przycisk „Poza domem (Tailscale)” w rozwiniętym powiadomieniu adres Tailscale.
-
-- Strona wymaga logowania do webmaila; po zalogowaniu Roundcube wraca do raportu.
-- Pokazuje wszystkie etykiety z tego samego okresu co powiadomienie: grupy wymagające uwagi są rozwinięte, informacje, paragony, szum i inne zwinięte (do 300 wiadomości na grupę).
-- Temat wiadomości to link: webmail szuka jej w archiwum po nagłówku `Message-ID` i otwiera. Wiadomość bez tego nagłówka nie ma linku.
+- Na górze, pod terminami, zwinięta lista 🔁 subskrypcji (opis wyżej).
 - Na dole „Jakość ocen Jev”: niepewne dziennie z 14 dni, średnia, nowa próbka do oceny i historia ocen próbek (niżej, „Tryb próbny”).
 
 Odsiew zapisuje dane strony w `/opt/poczta/stan/raport/pelny.json` przy każdym raporcie dziennym. Webmail ma zamontowany tylko ten katalog, tylko do odczytu, a obsługuje go wtyczka `roundcube-plugin/raport_poczty`.
@@ -389,6 +422,20 @@ docker logs poczta-tailscale 2>&1 | grep -o 'https://login.tailscale.com/[^ ]*' 
 ```
 
 Otwórz adres i zatwierdź węzeł `poczta`. W panelu Tailscale wyłącz dla niego wygasanie klucza (Machines → `poczta` → Disable key expiry). Potem działa [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net).
+
+### 10. Przegląd reguł: Claude i Linear
+
+Przegląd reguł działa bez tego kroku, ale bez Claude kończy się nieudaną próbą, a bez klucza Linear zostaje tylko w pliku.
+
+1. **Claude w OpenRouter.** Konto OpenRouter ma wykluczonych autorów modeli i Anthropic jest wśród nich: każde zapytanie o `anthropic/*` kończy się błędem 404 („This model's author is excluded”). W [ustawieniach prywatności](https://openrouter.ai/settings/privacy) usuń Anthropic z wykluczonych autorów; wymóg ZDR i wyłączony trening zostaw. Jeśli wolisz zostawić wykluczenie, wybierz inny model: dopisz `ODSIEW_PRZEGLAD_MODEL=<model>` do `/opt/poczta/.env` (zmienna opcjonalna, nie ma jej w szablonie).
+2. **Klucz Linear.** W Linear: Settings → Security & access → Personal API keys → nowy klucz `odsiew-przeglad`, uprawnienia tylko Read i Create comments, dostęp tylko do zespołu HOM. W CT 101:
+
+```bash
+read -rs -p 'Klucz Linear (przegląd reguł): ' H && printf '%s' "$H" > /opt/poczta/sekrety/odsiew/linear; unset H; echo
+chmod 600 /opt/poczta/sekrety/odsiew/linear && chown 1000:1000 /opt/poczta/sekrety/odsiew/linear
+```
+
+Sprawdzenie: `docker exec poczta-odsiew python /app/odsiew.py przeglad --wyslij` dodaje komentarz w [HOM-203](https://linear.app/pawel-linkshell-homelab/issue/HOM-203) i kończy się kodem 0.
 
 ## Kafelek
 

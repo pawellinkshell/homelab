@@ -85,6 +85,16 @@ class raport_poczty extends rcube_plugin
             }
             $h .= '</ul>';
         }
+        // subscriptions found in mail (HOM-202): running and failed first, folded
+        $subs = is_array($d['subskrypcje'] ?? null) ? $d['subskrypcje'] : [];
+        if ($subs) {
+            $h .= '<details><summary><b>🔁 Subskrypcje (' . count($subs) . ')</b></summary><ul>';
+            foreach ($subs as $u) {
+                $klasa = in_array($u['status'] ?? '', ['aktywna', 'nieudana'], true) ? 't' : 'm';
+                $h .= '<li class="' . $klasa . '">' . self::q($u['linia'] ?? '') . '</li>';
+            }
+            $h .= '</ul></details>';
+        }
         foreach (($d['sekcje'] ?? []) as $s) {
             $pozycje = is_array($s['pozycje'] ?? null) ? $s['pozycje'] : [];
             $tytul = self::q(($s['ikona'] ?? '') . ' ' . ($s['nazwa'] ?? '') . ' ('
