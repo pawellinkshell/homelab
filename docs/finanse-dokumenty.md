@@ -34,6 +34,7 @@ Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea be
 ### Bezpieczeństwo
 
 - Mail to niezaufane dane: nadawcę można podrobić. Dlatego dopasowanie **tylko dopisuje odnośnik**, i to wyłącznie do transakcji, która nie ma innego. Nie zmienia kwot, kategorii ani opisów i nie uruchamia reguł ani webhooków.
+- Podrobiony nadawca może wrzucić do Paperlessa dowolny PDF albo mail, tak jak każdy załącznik w poczcie. Paperless tylko go czyta i opisuje; niczego z niego nie uruchamia.
 - Transakcja z podziałem (split) jest zawsze do decyzji, bo zapis przez API usunąłby pozostałe części.
 - Jedna transakcja dostaje najwyżej jeden dokument. Wpis bez pewnego dopasowania trafia na listę do decyzji i nic się nie zmienia.
 - Tokeny: Firefly `/opt/firefly/sekrety/dokumenty-dopasowanie` (osobny Personal Access Token), Paperless `/opt/firefly/sekrety/paperless-dopasowanie` (konto `dopasowanie`, tylko podgląd dokumentów). Oba pliki mają tryb 600.
@@ -54,7 +55,7 @@ Każdy wiersz to data, źródło, kwota i powód, a po nim odnośnik do dokument
 | kilka transakcji | kilka wydatków pasuje równie dobrze |
 | kandydat ma już inny odnośnik | jedyny pasujący wydatek ma już inny dokument |
 | transakcja z podziałem | pasuje transakcja z kilkoma częściami |
-| brak w Paperless | Paperless nie wczytał pliku w ciągu 2 dni (sprawdź **Pliki → Zadania** w Paperlessie) |
+| brak w Paperless | Paperless nie wczytał pliku w ciągu 2 dni, np. odrzucił go jako duplikat pliku dodanego wcześniej ręcznie (sprawdź **Pliki → Zadania** w Paperlessie) |
 
 Pozycje starsze niż 60 dni nie są już sprawdzane.
 

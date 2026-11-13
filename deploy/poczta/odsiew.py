@@ -660,7 +660,7 @@ def przebieg(db, now=None, decide=None, puls=None):
                 try:
                     if zapisz_dokument(db, klucz, ts, mail, path):
                         out["dokumenty"] = out.get("dokumenty", 0) + 1
-                except OSError as e:
+                except Exception as e:  # noqa: BLE001 - a malformed mail must not block the pass
                     out["blad"] = f"dokumenty: {type(e).__name__}: {e}"[:200]
             reg = regula(mail["adres"], reguly)   # the owner's lists win over the tree
             if reg:
