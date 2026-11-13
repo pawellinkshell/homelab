@@ -26,6 +26,8 @@ only logs changes):
   app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
   app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
                                         in CT 101 (owner 1000), then compose up -d and a state check
+  app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
+                                        files unchanged since), then compose up -d and a state check
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
 
@@ -75,7 +77,7 @@ PROTECTED_UNIT = re.compile(             # never started or restarted, even if l
 VM_OPS = {"snapshot", "diag"}            # VMs (Home Assistant): snapshot and read config only
 # CT 101 night rule exceptions: a snapshot, one Docker stack (only that stack restarts, HOM-130)
 # and an empty new directory do not interrupt the other apps.
-NIGHT_EXEMPT_OPS = {"snapshot", "app-deploy", "mkdir-app"}
+NIGHT_EXEMPT_OPS = {"snapshot", "app-deploy", "app-rollback", "mkdir-app"}
 MAX_TOKENS = 8
 OPTIONS = {"--since", "--lines"}         # the only tokens allowed to start with "-"
 
@@ -94,7 +96,7 @@ APP_OPS = {"app-deploy", "app-diff"}
 # the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
-         "mkdir-app": 1, "app-deploy": 1, "asus-poweroff": 1, "deploy": 2}
+         "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
 
@@ -120,6 +122,7 @@ APP_SECRET = re.compile(r"(?i).*(\.env|secret|sekret|pass|haslo|token|credential
 APP_DATA_DIR = re.compile(r"(?i)(.*data|.*[-_]state|.*[-_]store|.*cache|db|postgres|mysql|"
                           r"logs?|library|uploads?|media|export|consume|stan|backups?|"
                           r"thumbs|profile|encoded-video)")
+ROLLBACK_MAX_AGE = dt.timedelta(hours=24)  # app-rollback: only the last deploy, only this recent
 COMPOSE_TIMEOUT = 600                    # up -d may pull a new image
 STATE_TRIES, STATE_WAIT = 12, 5          # state check: up to 60 s for every container to run
 SLEEP = time.sleep
@@ -352,6 +355,10 @@ def plan(toks, pol, now):
         app_stack(pol, args[0])
         p["stack"] = args[0]
         p["git"] = True
+    elif op == "app-rollback":
+        nargs(1)
+        app_stack(pol, args[0])
+        p["stack"] = args[0]
     elif op == "mkdir-app":
         nargs(2)
         ct, name = args
@@ -371,7 +378,7 @@ def plan(toks, pol, now):
     else:
         raise Deny(f"unknown operation {op!r}")
 
-    if op in APP_OPS:
+    if op in APP_OPS or op == "app-rollback":
         p["target"] = APP_CT
     elif op == "asus-poweroff":
         p["target"] = "pve"                  # the command runs on pve
@@ -913,6 +920,9 @@ def app_deploy(p, pol, now, entry, mode):
         if old is not None:
             save_backup(comp, stamp, ct, f["dest"], old, old_mode)
     backup = entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
+    save_record(backup, {"commit": commit, "restart": restarts, "files": [
+        {"dest": f["dest"], "new": old is None, "mode": old_mode,
+         "sha256": hashlib.sha256(new).hexdigest()} for f, new, old, old_mode in changes]})
 
     def restore(why, upto=len(changes)):
         try:
@@ -941,12 +951,22 @@ def app_deploy(p, pol, now, entry, mode):
     missing = [x for x in restarts if x not in r.stdout.split()]
     if r.returncode != 0 or missing:
         return restore(f"restart of unknown compose service(s): {', '.join(missing)}")
+    failed = compose_up(root, restarts, entry)
+    if failed:
+        rc, why = failed
+        return finish(entry, rc, f"files installed, then {why}; previous files in {backup} "
+                      f"(app-rollback {stack})")
+    print(f"installed {len(changes)} file(s); previous versions in {backup}")
+    return finish(entry, 0, "ok")
+
+
+def compose_up(root, restarts, entry):
+    """compose up -d, restarts, then wait until every service runs. None or (rc, why)."""
     steps = [app_compose(root, "up", "-d")] + [app_compose(root, "restart", x) for x in restarts]
     for c in steps:
         rc = run(c, COMPOSE_TIMEOUT).returncode
         if rc != 0:
-            return finish(entry, rc, f"files installed, then failed: docker compose "
-                          f"{' '.join(c[9:])} (exit {rc}); previous files in {backup}")
+            return rc, f"failed: docker compose {' '.join(c[9:])} (exit {rc})"
     states = []
     for i in range(STATE_TRIES):
         if i:
@@ -961,10 +981,81 @@ def app_deploy(p, pol, now, entry, mode):
     bad = [x[0] for x in states if x[1:] != ["running"]]
     entry["state"] = [" ".join(x) for x in states]
     if bad or not states:
-        return finish(entry, 1, f"installed, but not running after {STATE_TRIES * STATE_WAIT} s: "
-                      f"{', '.join(bad) or 'no containers'}; previous files in {backup}")
-    print(f"installed {len(changes)} file(s); previous versions in {backup}")
-    return finish(entry, 0, "ok")
+        return 1, (f"not running after {STATE_TRIES * STATE_WAIT} s: "
+                   f"{', '.join(bad) or 'no containers'}")
+    return None
+
+
+def save_record(backup, record):
+    """files.json of an app-deploy: what app-rollback undoes (written before any file)."""
+    os.makedirs(backup, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(backup, "files.json"),
+                 os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(record, fh)
+
+
+def app_rollback(p, pol, now, entry, mode):
+    """Undo the last app-deploy of a stack: old files back, new files removed, compose up.
+    Only the newest deploy, at most ROLLBACK_MAX_AGE old, and only when every file it wrote
+    is still exactly what it wrote (anything else is a manual job for the owner)."""
+    stack = p["stack"]
+    root, comp, ct = APP_ROOT + stack, "app-" + stack, APP_CT
+    d = os.path.join(BACKUP_DIR, comp)
+    stamps = sorted(os.listdir(d)) if os.path.isdir(d) else []
+    if not stamps:
+        raise Deny(f"no app-deploy of {stack} to roll back")
+    stamp = stamps[-1]
+    backup = entry["backup"] = os.path.join(d, stamp)
+    if os.path.exists(os.path.join(backup, "rolled-back")):
+        raise Deny(f"the last app-deploy of {stack} ({stamp}) is already rolled back")
+    try:
+        when = dt.datetime.strptime(stamp[:15], "%Y%m%d-%H%M%S")
+    except ValueError:
+        raise Deny(f"unexpected backup name {stamp}")
+    if now - when > ROLLBACK_MAX_AGE:
+        raise Deny(f"the last app-deploy of {stack} ({stamp}) is older than 24 h")
+    try:
+        with open(os.path.join(backup, "files.json")) as fh:
+            record = json.load(fh)
+        files = record["files"]
+        restarts = [x for x in record.get("restart", []) if SERVICE.fullmatch(x)]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Deny(f"the app-deploy {stamp} has no rollback record (files.json)")
+    print(f"{stack}: rolling back app-deploy {stamp} in CT {ct}:{root}")
+    for f in files:
+        dest = f.get("dest")
+        if not isinstance(dest, str) or not dest.startswith(root + "/") or ".." in dest \
+                or not DEST.fullmatch(dest) or APP_SECRET.fullmatch(dest):
+            raise Deny(f"rollback record: bad path {dest!r}")
+        if not f.get("new") and not MODE.fullmatch(str(f.get("mode"))):
+            raise Deny(f"rollback record: bad mode for {dest}")
+        cur = read_owned(ct, dest)[0]
+        if cur is None or hashlib.sha256(cur).hexdigest() != f.get("sha256"):
+            raise Deny(f"{dest} changed after the deploy: roll back by hand")
+        print(f"  {'remove' if f.get('new') else 'restore':8} {dest}")
+    entry["changed"] = [f["dest"] for f in files]
+    if mode == "shadow":
+        print("shadow: nothing changed")
+        return finish(entry, 0, "shadow", decision="shadow")
+    for f in files:
+        if f.get("new"):
+            if run(in_guest(ct, ["rm", "-f", "--", f["dest"]]), 60).returncode != 0:
+                raise DeployError(f"cannot remove {f['dest']}")
+        else:
+            with open(os.path.join(backup, ct, f["dest"].lstrip("/")), "rb") as fh:
+                write_file(ct, f["dest"], fh.read(), f["mode"], APP_UID)
+    with open(os.path.join(backup, "rolled-back"), "w") as fh:
+        fh.write(now.isoformat(timespec="seconds") + "\n")
+    r = run(app_compose(root, "config", "-q"), 120, capture=True)
+    if r.returncode != 0:
+        print((r.stderr or "").strip()[-300:], file=sys.stderr)
+        return finish(entry, 1, "previous files restored, but docker compose config failed")
+    failed = compose_up(root, restarts, entry)
+    if failed:
+        return finish(entry, failed[0], f"previous files restored, then {failed[1]}")
+    print(f"rolled back {len(files)} file(s) of {stamp}")
+    return finish(entry, 0, "rolled back")
 
 
 def diag(p, entry):
@@ -1166,6 +1257,8 @@ def main(argv=None, now=None):
             return guarded(entry, deploy, p, pol, now, entry, mode)
         if p["op"] in APP_OPS:
             return guarded(entry, app_deploy, p, pol, now, entry, mode)
+        if p["op"] == "app-rollback":
+            return guarded(entry, app_rollback, p, pol, now, entry, mode)
         if p["op"] == "diag":
             return guarded(entry, lambda: finish(entry, diag_sums(p["target"], pol), "ok"))
         if p["precondition"]:
@@ -1188,7 +1281,7 @@ def can_i(toks, pol, now, entry):
         raise Usage("can-i <op> <args...>")
     try:
         p = plan(toks, pol, now)
-        if p.get("component") or p.get("stack"):
+        if p.get("component") or (p.get("stack") and p.get("git")):
             with open(LOCK_FILE, "w") as lock:  # the mirror fetch: same lock as a real call
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

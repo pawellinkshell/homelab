@@ -135,6 +135,8 @@ ATTACKS = [
     "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff immich",
     "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
     "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
+    "app-rollback", "app-rollback immich", "app-rollback ../homepage", "app-rollback homepage x",
+    "app-rollback pve-op", "app-rollback /opt/homepage", "app-rollback homepage;id",
     # mkdir-app: CT 101 only, one plain new name
     "mkdir-app 104 x", "mkdir-app pve x", "mkdir-app 100 x", "mkdir-app 101 ../etc",
     "mkdir-app 101 .ssh", "mkdir-app 101 x/y", "mkdir-app 101 X", "mkdir-app 101",
@@ -963,6 +965,7 @@ class AppPlan(unittest.TestCase):
             "asus-poweroff": [po.ASUS_POWEROFF],
             "app-deploy homepage": [],
             "app-diff navidrome": [],
+            "app-rollback homepage": [],
         }
         for text, cmds in cases.items():
             with self.subTest(text=text):
@@ -971,6 +974,8 @@ class AppPlan(unittest.TestCase):
         self.assertEqual(plan("asus-poweroff")["precondition"], "pbs-idle")
         self.assertTrue(plan("app-deploy homepage")["mutating"])
         self.assertFalse(plan("app-diff homepage")["mutating"])
+        self.assertTrue(plan("app-rollback homepage")["mutating"])
+        self.assertEqual(plan("app-rollback homepage", NOON)["target"], "101")
 
     def test_ct101_by_day_only_for_one_stack_and_new_dir(self):
         self.assertEqual(plan("app-deploy homepage", NOON)["target"], "101")
@@ -993,7 +998,7 @@ class AppPlan(unittest.TestCase):
     def test_every_op_has_a_lane(self):
         for op in po.READ_OPS | po.DEPLOY_OPS | po.APP_OPS | {"run-unit", "restart", "snapshot",
                                                               "apt-upgrade", "mkdir-app",
-                                                              "asus-poweroff"}:
+                                                              "asus-poweroff", "app-rollback"}:
             self.assertIn(op, po.LANES)
 
 
@@ -1319,6 +1324,76 @@ class AppDeploy(DeployBase):
         self.assertIn("hoststats", out)
         self.assertIn("previous files in", out)
         self.assertEqual(len([c for c in self.compose() if c[0] == "ps"]), po.STATE_TRIES)
+
+    def deployed(self):
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- old\n", "0640", "1000")
+        self.hp_commit()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        self.calls.clear()
+
+    def test_rollback_restores_old_and_removes_new(self):
+        self.deployed()
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")],
+                         (b"- old\n", "0640", "1000"))
+        self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)
+        self.assertNotIn(("101", "/opt/homepage/hoststats/hoststats.py"), self.ct)
+        self.assertEqual(self.compose(), [["config", "-q"], ["up", "-d"], ["restart", "hoststats"],
+                                          ["ps", "-a", "--format", "{{.Service}} {{.State}}"]])
+        self.assertEqual(self.last()["msg"], "rolled back")
+        # only once: the next call does not go further back
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("already rolled back", out)
+
+    def test_rollback_refuses_changed_files_old_deploys_and_nothing(self):
+        self.assertEqual(self.main("app-rollback", "homepage")[0], 3)  # never deployed
+        self.deployed()
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- hand\n", "0644", "1000")
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("changed after the deploy", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- hand\n")
+        self.ct[("101", "/opt/homepage/config/services.yaml")] = (b"- A\n", "0644", "1000")
+        rc, out = self.main("app-rollback", "homepage", now=NOON + dt.timedelta(hours=25))
+        self.assertEqual(rc, 3, out)
+        self.assertIn("older than 24 h", out)
+        self.assertEqual(self.compose(), [])
+        self.assertEqual(self.main("app-rollback", "homepage", now=BACKUP)[0], 3)
+
+    def test_rollback_tampered_record_is_refused(self):
+        self.deployed()
+        rec = os.path.join(self.last_backup(), "files.json")
+        with open(rec) as f:
+            data = json.load(f)
+        data["files"][0]["dest"] = "/opt/homepage/../../etc/shadow"
+        with open(rec, "w") as f:
+            json.dump(data, f)
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("bad path", out)
+
+    def test_rollback_shadow_changes_nothing(self):
+        self.deployed()
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("restore  /opt/homepage/config/services.yaml", out)
+        self.assertEqual(self.ct[("101", "/opt/homepage/config/services.yaml")][0], b"- A\n")
+        self.assertEqual(self.compose(), [])
+
+    def test_rollback_container_not_running(self):
+        self.deployed()
+        self.state = {"hoststats": "restarting"}
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("previous files restored, then not running", out)
+
+    def last_backup(self):
+        d = os.path.join(po.BACKUP_DIR, "app-homepage")
+        return os.path.join(d, sorted(os.listdir(d))[-1])
 
     def test_failed_up_reports_backup(self):
         self.hp_commit()

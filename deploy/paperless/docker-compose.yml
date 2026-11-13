@@ -124,6 +124,48 @@ services:
       - ./stan:/stan
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
+  # MCP server for Claude agents (HOM-165): search and read documents, read only.
+  # Three locks: Paperless account `mcp` has view permissions only (mcp-schemat.py), the server
+  # exposes only the read tools below, and every client needs its own bearer token (tokens.toml).
+  # Secrets in ./sekrety/mcp: `env` (PAPERLESS_MCP_API_TOKEN of account `mcp`), `tokens.toml`
+  # (client token -> name: ct103, ct104). Stateless: nothing to back up beyond ./sekrety (vzdump CT 101).
+  mcp:
+    image: ghcr.io/pvliesdonk/paperless-mcp:v3.0.0@sha256:52a0897ef7e28bc49203ed58392f8f055c7bbbc363702e4c8e1935a443160265
+    depends_on:
+      - webserver
+    user: "1000:1000"
+    labels:
+      # WUD: releases only, no -rc tags (Renovate skips pre-releases by default).
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+    ports:
+      - "192.168.51.12:8130:8000"
+    env_file:
+      - ./sekrety/mcp/env
+    environment:
+      PAPERLESS_MCP_PAPERLESS_URL: http://webserver:8000
+      PAPERLESS_MCP_PAPERLESS_PUBLIC_URL: http://192.168.51.12:8000
+      PAPERLESS_MCP_BEARER_TOKENS_FILE: /sekrety/tokens.toml
+      PAPERLESS_MCP_KV_STORE_URL: memory://
+      PAPERLESS_MCP_HEALTH_DETAIL: status
+      PAPERLESS_MCP_SERVER_NAME: paperless
+      PAPERLESS_MCP_INSTANCE_DESCRIPTION: "Domowe archiwum dokumentów (Paperless-ngx, OCR pol+eng): polisy, umowy, faktury, raty, pisma urzędowe. Tylko odczyt."
+      # Read tools only; every other tool (upload, update, delete, bulk edit, notes, share links,
+      # download/upload links, tasks, remote version check) is hidden and refused on call.
+      PAPERLESS_MCP_TOOLS_ALLOW: >-
+        list_documents,search_documents,get_document,get_document_content,get_document_metadata,
+        get_document_notes,list_tags,get_tag,list_correspondents,get_correspondent,
+        list_document_types,get_document_type,list_custom_fields,get_custom_field,
+        list_storage_paths,get_storage_path,list_saved_views,get_saved_view,get_statistics,
+        get_server_info
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data/state
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./sekrety/mcp/tokens.toml:/sekrety/tokens.toml:ro
+    restart: unless-stopped
   tika:
     image: apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb
     restart: unless-stopped

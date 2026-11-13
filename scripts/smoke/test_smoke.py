@@ -115,7 +115,61 @@ class Runner(unittest.TestCase):
     def test_known_objects_file_has_no_secrets(self):
         with open(os.path.join(smoke.HERE, "smoke.json"), encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual(set(data), {"immich", "paperless"})
+        self.assertEqual(set(data), {"immich", "paperless", "wylaczone"})
+        self.assertTrue(all(isinstance(v, str) for v in data["wylaczone"].values()))
+
+    def test_disabled_stack_skips_without_calling(self):
+        called = []
+
+        def check():
+            called.append(1)
+            return "fine"
+        with mock.patch.dict(smoke.STACKS, {"a": [("x", check)], "b": [("y", check)]}, clear=True), \
+                mock.patch.object(smoke, "config", return_value={"wylaczone": {"a": "nie wdrożony"}}):
+            res = smoke.run(["a", "b"])
+        self.assertEqual([r["result"] for r in res], ["SKIP", "PASS"])
+        self.assertIn("nie wdrożony", res[0]["detail"])
+        self.assertEqual(len(called), 1)
+
+    def test_bad_config_file_means_no_config(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(smoke, "HERE", d):
+            self.assertEqual(smoke.config(), {})
+            with open(os.path.join(d, "smoke.json"), "w") as f:
+                f.write("[1, 2]")
+            self.assertEqual(smoke.config(), {})
+
+
+class Summary(unittest.TestCase):
+    RES = [{"stack": "a", "check": "x", "result": "PASS", "detail": ""},
+           {"stack": "b", "check": "y", "result": "FAIL", "detail": "HTTP 502"},
+           {"stack": "c", "check": "z", "result": "SKIP", "detail": "no token"}]
+
+    def test_summary_fields(self):
+        import datetime as dt
+        s = smoke.summary(self.RES, dt.datetime(2026, 11, 13, 7, 5))
+        self.assertEqual(s["stan"], "błędy")
+        self.assertEqual(s["wynik"], "1 ✅ · 1 ❌ · 1 ⏭️")
+        self.assertEqual(s["bledy"], "b: y")
+        self.assertEqual(s["pominiete"], "c")
+        self.assertEqual(s["czas"], "2026-11-13 07:05")
+        self.assertEqual(s["testy"], self.RES)
+        ok = smoke.summary(self.RES[:1])
+        self.assertEqual((ok["stan"], ok["bledy"], ok["pominiete"]), ("OK", "brak", "brak"))
+
+    def test_many_failures_are_shortened(self):
+        res = [{"stack": "s", "check": str(i), "result": "FAIL", "detail": ""} for i in range(6)]
+        self.assertTrue(smoke.summary(res)["bledy"].endswith("i 2 więcej"))
+
+    def test_save_is_atomic_and_readable(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "smoke.json")
+            with mock.patch.dict(smoke.STACKS, {"a": [("x", lambda: "ok")]}, clear=True), \
+                    mock.patch("sys.stdout"):
+                self.assertEqual(smoke.main(["--zapisz", path]), 0)
+            self.assertEqual(os.listdir(d), ["smoke.json"])
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o644)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["stan"], "OK")
 
 
 if __name__ == "__main__":

@@ -841,8 +841,10 @@ def mail_render(now=None):
 
 # Odsiew (HOM-135): usługa `odsiew` zapisuje /opt/poczta/stan/odsiew.json po każdym przebiegu.
 TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
-                 ("niepewne", "niepewne"), ("alert", "alerty kont"), ("informacja", "informacje"), ("szum", "szum"),
-                 ("bez-oceny", "bez oceny"))
+                 ("ludzie", "od ludzi"), ("rachunki", "rachunki"), ("urzedy", "urzędy"), ("podroze", "podróże"),
+                 ("okazja", "okazje"), ("niepewne", "niepewne"), ("alert", "alerty kont"),
+                 ("praca", "oferty pracy"), ("informacja", "informacje"),
+                 ("paragon", "paragony"), ("szum", "szum"), ("bez-oceny", "bez oceny"))
 
 
 def triage_line(s, now):
@@ -1072,9 +1074,12 @@ def agents_render(now=None):
     week = (f"pas 1: {w1.get('all', 0)} (odmowy {w1.get('denied', 0)}, błędy {w1.get('failed', 0)}) · "
             f"pas 2: {w2.get('auto', 0)} bez kliknięcia, {w2.get('stopped', 0)} zatrzymane (Jev {w2.get('jev', 0)}) · "
             f"pas 3: {w2.get('ask', 0)}")
+    # update-report sends None when the log file is missing: claude-gate creates it only with its
+    # first decision (shadow mode can have none for days), so this is not "not installed" (HOM-200)
+    no_log = "brak zapisanych decyzji (log pusty albo usługa nie działa)"
     return {"stan": stan,
-            "pas1": lane1_line(today1) if l1 is not None else "pve-op nie zainstalowany",
-            "pas2": lane2_line(today2) if l2 is not None else "claude-gate nie zainstalowany",
+            "pas1": lane1_line(today1) if l1 is not None else no_log,
+            "pas2": lane2_line(today2) if l2 is not None else no_log,
             "pas3": lane3_line(today2) if l2 is not None else "—",
             "tydzien": week}
 

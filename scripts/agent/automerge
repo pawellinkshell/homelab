@@ -6,7 +6,9 @@ Every condition must hold, otherwise the script refuses and prints each reason:
   - PR is open, not a draft, its body has `Closes HOM-xx`
   - GitHub Actions runs for the head SHA exist and all finished green
   - a Cezar `pr-review` run for this PR and this head SHA finished with the
-    verdict step passed (checked in the Cezar API, not in PR comments)
+    verdict step passed (checked in the Cezar API, not in PR comments); for a run
+    Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
+    passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
   - every changed file is class A or class B (below) and no class B refusal hits
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
@@ -36,7 +38,7 @@ directory, .claude/** in any directory, .ai/**,
 deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
 deploy/cezar/**, the components installed as root by `pve-op deploy`
 (deploy/nightly-backup, glances, update-report, vzdump-check,
-unattended-upgrades, claude-usage), Renovate config, .gitmodules. Any other
+unattended-upgrades, claude-usage, smoke), Renovate config, .gitmodules. Any other
 path (other deploy/ directories, files in the repo root) is in no class and
 also goes to the owner. .github/CODEOWNERS lists class C; a test keeps the two
 in step. This script lives in scripts/agent/, so a PR that widens a class
@@ -74,6 +76,7 @@ OWNER_ONLY_PREFIXES = (
     # installed as root by `pve-op deploy` (manifest.json with "targets")
     "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
     "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
+    "deploy/smoke/",
 )
 OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
                     ".renovaterc.json", ".gitmodules"}
@@ -240,7 +243,37 @@ def steps_of(run):
     return {x["id"]: x for x in s}
 
 
-def review_reasons(runs, number, sha):
+def review_text(run_id):
+    """Last agent message with a verdict, from the run's SSE event history (as pr-review)."""
+    raw = call([CEZAR, "GET", "/runs/%s/events" % run_id]).stdout
+    texts = []
+    for blk in raw.split("\n\n"):
+        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
+        try:
+            e = json.loads(data)
+        except ValueError:
+            continue
+        item = e.get("item") or {}
+        if e.get("type") == "item.completed" and item.get("kind") == "message":
+            texts.append(item.get("text") or "")
+    hits = [t for t in texts if "VERDICT:" in t]
+    return hits[-1] if hits else ""
+
+
+def resumed_pass(run, sha, text_of):
+    """HOM-153: Cezar resumed the run after a usage-limit stop (last step `continue-N`, done),
+    so the `verdict` check step never ran. Apply its check to the review text: the text names
+    the head SHA and its last non-empty line (Cezar `CEZ:` markers aside) is `VERDICT: pass`."""
+    st = [s for s in steps_of(run).values() if s.get("startedAt")]
+    last = max(st, key=lambda s: s["startedAt"]) if st else {}
+    if not (last.get("id", "").startswith("continue-") and last.get("status") == "done"):
+        return False
+    lines = [l.strip() for l in (text_of(run["id"]) or "").splitlines() if l.strip()]
+    lines = [l for l in lines if not l.startswith("CEZ:")]
+    return ("Head: " + sha) in lines and lines[-1] == "VERDICT: pass"
+
+
+def review_reasons(runs, number, sha, text_of=review_text):
     """Newest pr-review run for this PR and SHA decides; it must have passed."""
     mine = [r for r in runs if r.get("workflow") == "pr-review"
             and task_ids(r.get("task")) == (sha, number)]
@@ -248,6 +281,8 @@ def review_reasons(runs, number, sha):
         return ["no Cezar pr-review run for PR #%d at %s" % (number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
     verdict = steps_of(run).get("verdict", {}).get("status")
+    if run.get("status") == "done" and verdict != "done" and resumed_pass(run, sha, text_of):
+        return [], run["id"]
     if run.get("status") != "done" or verdict != "done":
         return ["Cezar review %s did not pass (run %s, verdict step %s)"
                 % (run["id"][:8], run.get("status"), verdict)], run["id"]
