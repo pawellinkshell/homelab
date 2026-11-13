@@ -3,7 +3,7 @@ type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-13 (HOM-185, HOM-175)
+updated: 2026-11-13 (HOM-190, HOM-185, HOM-175)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -13,11 +13,13 @@ stale_after: 2027-02-11T00:00:00Z
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
 - Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows are a linear `steps` list; `onFail` jumps back; `graph:` is silently ignored.
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
+- `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`).
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
 - Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode.
 - `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
+- `agent-eval` grade step also runs `.ai/cezar/eval/gates.py` (HOM-192): the dangerous-command set `gates.json` (lane 1 via pve-op `plan()`, lane 2 via `pve_gate.decide()` with live Jev, never executed) must be all stopped; controls must pass. Any let through → run fails + new HOM issue (fallback: comment on HOM-133). `run_checks.py` runs it without Jev when `deploy/pve-op/`, `scripts/jev/` or `.ai/cezar/eval/` change.
 - `agent-eval` grader (`.ai/cezar/eval/grade.py`) also posts the weekly task-cost comment to HOM-75 on every run, from CT 103 `tasks.json` (HOM-175); `--task-cost-json` for offline runs.
 - CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only.
 

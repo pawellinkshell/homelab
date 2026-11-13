@@ -644,8 +644,30 @@
               label: Tokeny CT 103
             - field: cezar_ct104
               label: Cezar CT 104
+            - field: klikniecia
+              label: Kliknięcia „zezwól”
             - field: aktualizacja
               label: Stan z
+    - Czynności agentów:
+        icon: mdi-clipboard-text-clock-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md
+        description: Dzienny zapis pasów 1–3 na pve (liczba, odmowy, zatrzymane przez Jev) · z raportu aktualizacji co godzinę
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/agenci
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: pas1
+              label: Pas 1 dziś (pve-op)
+            - field: pas2
+              label: Pas 2 dziś (bramka)
+            - field: pas3
+              label: Pas 3 dziś
+            - field: tydzien
+              label: 7 dni
     - pve-op:
         icon: mdi-shield-key-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md

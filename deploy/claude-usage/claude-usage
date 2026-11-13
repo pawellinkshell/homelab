@@ -5,7 +5,9 @@ Writes one flat JSON (strings only, for Homepage customapi) with:
   - 5-hour and weekly limit (% used, reset time) and extra usage credits, from the same
     endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
   - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
-  - tokens and cost today / last 7 days of Cezar runs in CT 104 (cezar-api GET /runs).
+  - tokens and cost today / last 7 days of Cezar runs in CT 104 (cezar-api GET /runs);
+  - owner approval prompts ("zezwól" clicks) today / last 7 days (HOM-133): Bash calls in the
+    local transcripts that match an `ask` rule of /etc/claude-code/managed-settings.json.
 
 The token is read from ~/.claude/.credentials.json and only sent to api.anthropic.com. It is
 never printed, logged or written. The script never refreshes the token (that would rotate it
@@ -13,9 +15,11 @@ under Claude Code); an expired token just gives "brak danych" until Claude Code 
 The endpoint is not a documented API: any change in it also gives "brak danych".
 """
 import datetime as dt
+import fnmatch
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -28,6 +32,7 @@ CREDENTIALS = os.environ.get("CU_CREDENTIALS", os.path.join(HOME, ".claude/.cred
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
 CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
 OUT = os.environ.get("CU_OUT", "/var/lib/claude-usage/usage.json")
+MANAGED = os.environ.get("CU_MANAGED", "/etc/claude-code/managed-settings.json")
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 NO_DATA = "brak danych"
 DAYS = ["pon", "wt", "śr", "czw", "pt", "sob", "nie"]
@@ -115,6 +120,65 @@ def session_tokens(now):
     return t_day, t_week
 
 
+def ask_patterns():
+    """Bash command globs of the managed `ask` rules, e.g. "Bash(ssh *-ask*)" -> "ssh *-ask*"."""
+    with open(MANAGED) as f:
+        rules = json.load(f)["permissions"]["ask"]
+    out = []
+    for r in rules:
+        m = re.fullmatch(r"Bash\((.*)\)", r)
+        if m:
+            pat = m.group(1)
+            out.append(pat[:-2] + "*" if pat.endswith(":*") else pat)
+    if not out:
+        raise ValueError("no Bash ask rules")
+    return out
+
+
+def asks(cmd, patterns):
+    """Would Claude Code ask the owner for this command? Each part of a compound command is
+    checked on its own, as Claude Code does; this is a count for the tile, not a gate."""
+    for part in re.split(r"&&|\|\||[;|\n]", cmd):
+        part = part.strip()
+        if part and any(fnmatch.fnmatchcase(part, p) for p in patterns):
+            return True
+    return False
+
+
+def ask_prompts(now):
+    """Approval prompts in CT 103 sessions: Bash calls matching an ask rule, today and 7 days.
+    One tool call counts once, also when it appears again in a resumed transcript."""
+    patterns = ask_patterns()
+    today, week = now.date(), now - dt.timedelta(days=7)
+    seen, n_day, n_week = set(), 0, 0
+    cutoff = week.timestamp() - 86400
+    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
+        if os.path.getmtime(path) < cutoff:
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if '"tool_use"' not in line or '"Bash"' not in line:
+                    continue
+                try:
+                    e = json.loads(line)
+                    t = dt.datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00")).astimezone(TZ)
+                    blocks = e["message"]["content"]
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if t < week or not isinstance(blocks, list):
+                    continue
+                for b in blocks:
+                    if not (isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash"):
+                        continue
+                    if b.get("id") in seen:
+                        continue
+                    seen.add(b.get("id"))
+                    if asks(str((b.get("input") or {}).get("command", "")), patterns):
+                        n_week += 1
+                        n_day += t.date() == today
+    return n_day, n_week
+
+
 def cezar_runs(now):
     r = subprocess.run([CEZAR_API, "GET", "/runs"], capture_output=True, text=True, timeout=60)
     if r.returncode:
@@ -155,6 +219,12 @@ def summary(now):
     except Exception as e:  # noqa: BLE001
         print("transcripts: %s" % type(e).__name__, file=sys.stderr)
         out["tokeny_ct103"] = NO_DATA
+    try:
+        d, w = ask_prompts(now)
+        out["klikniecia"] = "dziś %d · 7 dni %d" % (d, w)
+    except Exception as e:  # noqa: BLE001 - managed settings missing or reshaped
+        print("ask prompts: %s" % type(e).__name__, file=sys.stderr)
+        out["klikniecia"] = NO_DATA
     try:
         d, w = cezar_runs(now)
         out["cezar_ct104"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (

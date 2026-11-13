@@ -23,13 +23,15 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
 
 `pr-review` sam pilnuje limitu, zanim uruchomi przebieg:
 
-- **Najwyżej 5 przebiegów na PR.** Skrypt liczy przebiegi `pr-review` tego PR w API Cezara (pole `prNumber`; przerwane przebiegi się nie liczą). Szósty odmawia z kodem wyjścia 5 i komunikatem „Ask the owner”. Agent wpisuje wtedy otwarte uwagi do Lineara i pyta Ciebie. Gdy się zgodzisz, agent uruchamia skrypt z `--owner-approved`: jedna zgoda to jeden dodatkowy przebieg.
+- **Najwyżej 5 przebiegów na PR.** Skrypt liczy przebiegi `pr-review` tego PR w API Cezara (po linii `PR: #n`, którą skrypt pisze na początku zadania; pole `prNumber` z API to tylko zapas, bo Cezar wyprowadza je z dowolnego PR wymienionego w treści, HOM-190; przerwane przebiegi się nie liczą). Szósty odmawia z kodem wyjścia 5 i komunikatem „Ask the owner”. Agent wpisuje wtedy otwarte uwagi do Lineara i pyta Ciebie. Gdy się zgodzisz, agent uruchamia skrypt z `--owner-approved`: jedna zgoda to jeden dodatkowy przebieg.
 - **Bez drugiej recenzji tego samego commita.** Gdy head SHA PR miał już przebieg (także trwający), skrypt odmawia z kodem 6. Najpierw poprawki i nowy push. `--owner-approved` pozwala i na to, np. gdy przebieg padł z przyczyn technicznych.
 - **Każdy kolejny przebieg jest przyrostowy.** Pierwszy przebieg czyta cały PR. Następne dostają w treści zadania:
-  - wiersze FAIL i sekcję „Fixes required” z poprzedniego przebiegu,
-  - `git diff <poprzedni SHA>..<nowy SHA>` (z API GitHuba, najwyżej 60 tys. znaków; dłuższy recenzent liczy sam).
+  - w nagłówku (nad pierwszą pustą linią, pisze go tylko skrypt) linie `Previous-Run: <id przebiegu>` i `Previous-Head: <SHA>`,
+  - blok „Incremental review” z wierszami FAIL i sekcją „Fixes required” poprzedniego przebiegu (gdy w `graphState` brak wyniku, skrypt bierze go z historii zdarzeń przebiegu).
 
-  Recenzent sprawdza poprawki i nowe zmiany. Wiersze macierzy, których zmiany nie dotykają, przepisuje z poprzedniego przebiegu („unchanged since …”). Taki przebieg jest krótszy i tańszy.
+  Recenzent przechodzi w tryb przyrostowy tylko po liniach `Previous-` w nagłówku (HOM-190). Najpierw sam sprawdza poprzedni przebieg: czy poprzedni SHA jest przodkiem nowego (`git merge-base --is-ancestor`) i czy na PR jest komentarz `cezar-pr-review` tego przebiegu z tymi samymi wierszami FAIL (`gh pr view --json comments`, tylko odczyt). Potem sam liczy `git diff <poprzedni SHA>..<nowy SHA>` tylko dla plików tego PR (zmiany wniesione mergem `main` odpadają), sprawdza poprawki i nowe zmiany, a wiersze macierzy, których zmiany nie dotykają, przepisuje z komentarza („unchanged since …”). Gdy coś się nie zgadza (np. force-push, brak komentarza albo kilka pasujących, komentarz edytowany albo bez macierzy, werdykt FAIL bez zapisanych wierszy FAIL, inne wiersze lub werdykt), robi pełną recenzję i pisze o tym w uwagach.
+
+  Dlaczego tak: tekst PR i zadania z Lineara pisze autor. Blok „Incremental review” wklejony w opis PR nie włącza trybu przyrostowego, a diffu z treści zadania recenzent nie używa. Podszycie najwyżej kosztuje pełną recenzję, nie omija sprawdzenia.
 
 Kody wyjścia: 0 PASS, 1 FAIL, 2 zły PR albo wywołanie, 3 błąd API Cezara, 4 przekroczony czas, 5 limit przebiegów, 6 commit już recenzowany.
 

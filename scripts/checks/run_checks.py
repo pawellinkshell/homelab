@@ -24,7 +24,7 @@ Rules:
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
-- cache guard hook tests (.claude/hooks/test_cache_guard.py): .claude/hooks/** or scripts/checks/** changed,
+- cache and limit guard hook tests (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
 - OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
@@ -42,8 +42,10 @@ CHECKS_DIR = os.path.dirname(os.path.abspath(__file__))
 PVE_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pve-op", "test_pve_op.py")
 CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate", "test_claude_gate.py")
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
-CACHE_GUARD_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", "test_cache_guard.py")
+HOOK_TESTS = [os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", t)
+              for t in ("test_cache_guard.py", "test_limit_guard.py")]
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
+GATES_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_gates.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")
 HOSTSTATS_TESTS = tuple(sorted(os.path.join(HOSTSTATS_DIR, f) for f in os.listdir(HOSTSTATS_DIR)
                                if f.startswith("test_") and f.endswith(".py")))
@@ -70,7 +72,7 @@ CLAUDE_USAGE_TESTS = tuple(sorted(os.path.join(CLAUDE_USAGE_DIR, f) for f in os.
                                   if f.startswith("test_") and f.endswith(".py")))
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
-               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
+               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + CLAUDE_USAGE_TESTS)
 
 
@@ -136,8 +138,11 @@ def select(changed, removed):
     if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
                              for p in changed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))
+    # HOM-192: the dangerous-command set must stay stopped when either gate changes.
+    if checks_changed or any(p.startswith((".ai/cezar/eval/", "deploy/pve-op/", "scripts/jev/")) for p in changed):
+        selected.append((GATES_TESTS, ".ai/cezar/eval/, deploy/pve-op/ or scripts/jev/ changed"))
     if checks_changed or any(p.startswith(".claude/hooks/") for p in changed):
-        selected.append((CACHE_GUARD_TESTS, ".claude/hooks/ or scripts/checks/ changed"))
+        selected += [(t, ".claude/hooks/ or scripts/checks/ changed") for t in HOOK_TESTS]
     if checks_changed or any(p.startswith(".ai/okf/") for p in changed):
         selected.append((OKF_TESTS, ".ai/okf/ or scripts/checks/ changed"))
     return selected
