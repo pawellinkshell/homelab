@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-168)
+updated: 2026-11-13 (HOM-152)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -17,12 +17,14 @@ stale_after: 2027-02-11T00:00:00Z
 - Rule tree: most specific sender (address, then longest domain, then file order), then subject exceptions (sender, then section). szum/paragon skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
+- Full report (HOM-152): odsiew writes `stan/raport/pelny.json`; Roundcube plugin `raport_poczty` serves `?_task=raport` (login required) and opens a message by Message-ID. Webmail mounts only `stan/raport`, read-only. Webhook payload has `url` (LAN) and `url_tailscale`. `SKRZYNKI` must match `dovecot.conf` prefixes (test).
+- Quality: Monday `probka-YYYY-MM-DD.csv` (meta `probka_tygodniowa`), grades in `stan/oceny.json`, `ocena --teraz` re-grades a sheet against current labels. Mail failed 5× (`porzucone`) is listed in the report.
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
 
 ## Do
 1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`.
 2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
-3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew` and `jev.py` first, else Docker makes them root dirs).
+3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport` and `jev.py` first, else Docker makes them root dirs).
 4. `deploy/poczta/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
 
 ## Don't

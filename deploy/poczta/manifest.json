@@ -11,6 +11,7 @@
     {"src": "dovecot.conf", "mode": "0644", "restart": ["dovecot"]},
     {"src": "roundcube.php", "mode": "0644", "restart": ["webmail"]},
     {"src": "roundcube-plugin/wszystkie_foldery/wszystkie_foldery.php", "mode": "0644", "restart": ["webmail"]},
+    {"src": "roundcube-plugin/raport_poczty/raport_poczty.php", "mode": "0644", "restart": ["webmail"]},
     {"src": "nginx.conf", "mode": "0644", "restart": ["webmail-www"]},
     {"src": "ts-config/serve.json", "mode": "0644", "restart": ["webmail-tailscale"]}
   ]
