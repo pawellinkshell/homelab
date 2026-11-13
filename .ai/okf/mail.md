@@ -14,7 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Read-only by design: every channel `Sync PullNew PullFlags`, `Remove None`, `Expunge None`.
 - Webmail: Roundcube over Dovecot, view/search only, :8110, Tailscale `poczta`; Dovecot indexes in `/mnt/crucial/poczta-indeks` (not backed up).
 - `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon. Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
-- Rule tree: most specific sender (address, then longest domain, then file order), then subject exceptions (sender, then section). szum/paragon skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
+- Rule tree: most specific sender (address, then longest domain, then file order), then subject exceptions (sender, then section). szum/paragon skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.

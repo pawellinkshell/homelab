@@ -18,9 +18,10 @@
   temat faktur|rachun|do zap[łl]aty|zaleg[łl]|wezwani|windyka|nieudan|odrzucon|wstrzyman|zawieszon|payment (failed|declined|due)|invoice|billing|wyci[ąa]g|polis|termin p[łl]atno -> jev
   temat bezpiecze|security|nowe logowanie|new sign.?in|has[łl]|password|weryfikac|verify|kod (jednorazowy|weryfik) -> jev
   temat nie (mo[żz]emy|uda[łl]o)|przetworzy[ćc]|taryf|regulamin|warunk\w* (umow|korzyst)|zmieniamy (zasady|warunki|taryf|regulamin) -> jev
+  temat umow|oprocentowani|wprowadzamy zmian|aktywacj|twoje konto|fundusz\w* gwarancyj|nagrywani -> jev
 # Programowanie i nauka
 github.com
-  temat receipt|payment|billing|płatno -> rachunki
+  temat receipt|payment|billing|p[łl]atno|(spending|usage|minutes|storage) limit -> rachunki
 substack.com
 medium.com
 devstyle.pl

@@ -212,12 +212,19 @@ class Tree(Base):
             tematy = ["Wezwanie do zapłaty", "Payment failed", "Twoja polisa", "Zaległa płatność",
                       "Nowe logowanie na Twoje konto", "Zmiana hasła", "Kod weryfikacyjny"]
             if n["etykieta"] == "szum":   # an invoice from a receipts sender is its receipt
-                tematy += ["Faktura VAT 12/2026", "Your invoice is ready", "Wyciąg za październik"]
+                tematy += ["Faktura VAT 12/2026", "Your invoice is ready", "Wyciąg za październik",
+                           # contract changes seen in marketing addresses of banks and utilities (archive)
+                           "Zmiana oprocentowania na kartach kredytowych", "Wprowadzamy zmiany w limitach płatności",
+                           "Aktywacja Twojej umowy (od 1 września)", "Twoje konto Pstryk jest gotowe"]
+            # failed payments that the first archive measurement put into szum/paragon
+            tematy += ["Nie możemy przetworzyć płatności.", "Nie udało nam się przetworzyć Twojej płatności"]
             for temat in tematy:
                 et = self.o.wg_drzewa({"adres": adres, "temat": temat, "masowa": True}, t)
                 self.assertNotIn(et, self.o.BEZ_JEV, f"{adres}: {temat}")
         self.assertEqual(self.o.wg_drzewa({"adres": "noreply@github.com", "temat": "[GitHub] Payment "
                                            "receipt for pawellinkshell", "masowa": False}, t), "rachunki")
+        self.assertEqual(self.o.wg_drzewa({"adres": "noreply@github.com", "temat": "You've used 90% of your "
+                                           "included Actions minutes limit", "masowa": False}, t), "rachunki")
 
 
 class Decision(Base):
