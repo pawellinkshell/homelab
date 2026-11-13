@@ -59,6 +59,8 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
 | `wazne` | dotyczy Ciebie osobiście (osoba, bank, urząd, lekarz, szkoła), bez pilnego działania |
 | `informacja` | automatyczne potwierdzenie: zamówienie, płatność, przesyłka, wyciąg |
 | `szum` | newsletter, reklama, powiadomienia serwisów |
+| `ludzie`, `rachunki`, `urzedy`, `podroze` | grupy z [drzewa reguł](#drzewo-regul) ([HOM-168](https://linear.app/pawel-linkshell-homelab/issue/HOM-168)): poczta od ludzi (prywatne skrzynki typu Gmail, WP, bez nagłówków listy mailingowej), rachunki i płatności (media, banki, kredyty), urzędy i zdrowie (także ubezpieczenia i zarządca budynku), podróże. Jev nadal sprawdza oszustwo, potrzebę działania i reklamę |
+| `paragon` | paragon, potwierdzenie zamówienia lub transakcji od znanego nadawcy (Bolt, Uber, Allegro, Curve, Przelewy24); w raporcie tylko liczba |
 | `podejrzane` | wygląda na phishing lub oszustwo |
 | `niepewne` | Jev dał dwie różne kategorie; w raporcie jeden wiersz z nadawcami, żeby nic nie zginęło |
 | `alert` | automatyczne powiadomienie o koncie lub bezpieczeństwie albo kod jednorazowy: alert logowania, kod weryfikacyjny, potwierdzenie adresu, zmiana hasła, podłączona aplikacja. W raporcie tylko liczby według nadawcy ([HOM-144](https://linear.app/pawel-linkshell-homelab/issue/HOM-144)) |
@@ -74,7 +76,19 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
     ```
 
     Wpis z `@` w środku to pełny adres, pozostałe to domena razem z poddomenami. `szum` kończy sprawę bez pytania Jev. `wazne` gwarantuje co najmniej etykietę `wazne`, ale Jev nadal sprawdza, czy trzeba coś zrobić i czy to nie oszustwo (nadawcę da się podrobić).
-2. **Jev** ([opis i pomiary](jev.md)) odpowiada na pięć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
+2. **Drzewo reguł** <a id="drzewo-regul"></a>w repo, [`deploy/poczta/drzewo-regul.txt`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/drzewo-regul.txt) ([HOM-168](https://linear.app/pawel-linkshell-homelab/issue/HOM-168)): stałe reguły według nadawcy i tematu, sprawdzane po Twoich listach i przed Jev. `szum` i `paragon` kończą sprawę bez pytania Jev; grupy (`ludzie`, `rachunki`, `urzedy`, `podroze`, a także `wazne`) działają jak lista `wazne`: Jev dalej sprawdza oszustwo (phishing podszywa się pod banki), działanie i reklamę. Opis składni jest na początku pliku. Zasady:
+
+    - wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena (`news.bank.pl` przed `bank.pl`); przy remisie pierwszy w pliku;
+    - potem wyjątki po temacie (wyrażenie regularne, bez rozróżniania wielkości liter): najpierw nadawcy, potem całej sekcji. Sekcje `szum` i `paragon` mają wyjątki bezpieczeństwa: faktura, wezwanie do zapłaty, zaległość, nieudana płatność, polisa, regulamin, logowanie, hasło, kod weryfikacyjny idą do Jev, więc rachunek nie zginie w szumie;
+    - sekcja `[jev]` wyłącza adres z szerszej domeny (np. komunikaty WP z domeny `wp.pl`, która jest w `ludzie`);
+    - poczta z Twoich adresów nie przechodzi przez drzewo. Zły plik (literówka, zły regex) nie zatrzymuje odsiewu: drzewo jest wtedy puste, wszystko ocenia Jev, a błąd z numerem linii widać na kafelku. Test w repo nie przepuści takiego pliku.
+
+    Celowo poza drzewem: LinkedIn ([HOM-169](https://linear.app/pawel-linkshell-homelab/issue/HOM-169)), Orange, Revolut, konta Google, Citi Handlowy (ta sama skrzynka wysyła reklamy i ważne komunikaty).
+
+    **Jak dodać regułę:** dopisz nadawcę pod właściwą sekcją (`domena.pl` albo `adres@domena.pl`), w razie potrzeby wcięty wyjątek `temat <regex> -> <etykieta|jev>`, uruchom `python3 deploy/poczta/test_odsiew.py` i zrób PR. Po wdrożeniu (`ssh pve-op app-deploy poczta`) `odsiew.py ponow 24` stosuje nowe drzewo do poczty z ostatniej doby. Szybka zmiana bez PR: lista w `reguly.json` (warstwa 1).
+
+    Pomiar na archiwum 2025–2026 (21 848 wiadomości, bez własnych): drzewo kończy bez Jev 61,9% poczty (szum 12 006, paragony 1507), grupy z Jev 3,9%; zapytań do Jev o 64,5% mniej (20 954 → 7441). Żadna wiadomość z tematem o fakturze do zapłaty, zaległości, nieudanej płatności, polisie ani logowaniu nie trafia do `szum` ani `paragon`.
+3. **Jev** ([opis i pomiary](jev.md)) odpowiada na pięć pytań o każdą pozostałą wiadomość: kategoria, czy wymaga działania, czy to oszustwo, czy to automatyczny alert konta albo kod, czy to reklama. Reklama dostaje `szum` bez względu na nadawcę, także od firmy, w której masz konto, poza nadawcami z listy `wazne` i wiadomościami uznanymi za oszustwo ([HOM-145](https://linear.app/pawel-linkshell-homelab/issue/HOM-145)). Pyta dwa razy z odwróconą kolejnością opcji. Claude nie bierze w tym udziału.
 
 Pomijane: foldery spamu, kosza, wysłanych i szkiców. Wiadomości z Twoich własnych adresów (Gmail trzyma wysłane we „Wszystkich”) nie trafiają do raportu, ale Jev sprawdza je pod kątem oszustwa, bo nadawcę da się podrobić. Wiadomość, której nie da się odczytać, dostaje `bez-oceny` i nie blokuje następnych. Oceniana jest tylko nowa poczta (od dnia przed pierwszym uruchomieniem), nie cała historia.
 
@@ -86,7 +100,7 @@ Treść maila jest dla Jev tylko danymi. Odpowiedź to liczby i jedna z trzech s
 
 ### Raport
 
-Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista tylko dla `do zrobienia`, `ważne` i `podejrzane` (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych. Powiadomienie na iPhonie to zwykły tekst, więc układ robią ikony i puste linie: każda grupa zaczyna się nagłówkiem z ikoną (🔴 do zrobienia, 🟠 ważne, ⚠️ podejrzane, ❔ niepewne, 🔔 alerty kont), a nadawcę od tematu oddziela „—”. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Na początku raportu są terminy z dokumentów Paperlessa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)): ⏰ dokumenty po terminie i 📅 terminy na 30 dni; gdy coś jest po terminie, tytuł kończy się „dokumenty po terminie: N”. Wiersze przygotowuje kontener `terminy` (plik `/opt/paperless/stan/terminy.json`, montowany tylko do odczytu); bez pliku albo z plikiem starszym niż 26 h sekcji nie ma. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
+Codziennie po 07:00 (`ODSIEW_RAPORT_GODZINA`) usługa składa raport z poczty ocenionej od poprzedniego raportu: pełna lista dla `do zrobienia`, `ważne`, `podejrzane` i grup z drzewa reguł: ✉️ od ludzi, 💳 rachunki i płatności, 🏛️ urzędy i zdrowie, ✈️ podróże (nadawca i temat; powtórzenia w jednym wierszu z licznikiem „×3”), po jednym wierszu z nadawcami dla `niepewne` i alertów kont, liczby pozostałych (informacje, paragony i zamówienia, szum, bez oceny). Powiadomienie na iPhonie to zwykły tekst, więc układ robią ikony i puste linie: każda grupa zaczyna się nagłówkiem z ikoną (🔴 do zrobienia, 🟠 ważne, ⚠️ podejrzane, ❔ niepewne, 🔔 alerty kont), a nadawcę od tematu oddziela „—”. Za długi raport jest skracany o całe wiersze od końca list; wiersz z liczbami zostaje zawsze. Raport ma pokazywać to, na czym trzeba się skupić, a nie każdy automatyczny alert. Na początku raportu są terminy z dokumentów Paperlessa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)): ⏰ dokumenty po terminie i 📅 terminy na 30 dni; gdy coś jest po terminie, tytuł kończy się „dokumenty po terminie: N”. Wiersze przygotowuje kontener `terminy` (plik `/opt/paperless/stan/terminy.json`, montowany tylko do odczytu); bez pliku albo z plikiem starszym niż 26 h sekcji nie ma. Zapisuje go w `/opt/poczta/stan/raport.txt` i wysyła webhookiem do Home Assistanta, który robi z niego powiadomienie na iPhone'a. Bez webhooka raport jest tylko w pliku, a bez klucza Jev nie powstaje wcale. Nieudana wysyłka jest ponawiana co 10 minut i widać ją na kafelku.
 
 Przykład:
 
@@ -112,7 +126,7 @@ Informacje: 10 · szum: 85
 
 Raport na żądanie: `docker exec poczta-odsiew python /app/odsiew.py raport` (z `--wyslij` także na telefon).
 
-Po zmianie pytań lub progów: `docker exec poczta-odsiew python /app/odsiew.py ponow 24` oddaje do ponownej oceny wiadomości ocenione przez Jev w ostatnich 24 godzinach (najwyżej 336). Nowe etykiety pojawią się po następnym przebiegu i trafią do najbliższego raportu.
+Po zmianie pytań, progów lub drzewa reguł: `docker exec poczta-odsiew python /app/odsiew.py ponow 24` oddaje do ponownej oceny wiadomości ocenione przez Jev lub drzewo w ostatnich 24 godzinach (najwyżej 336). Nowe etykiety pojawią się po następnym przebiegu i trafią do najbliższego raportu.
 
 ### Tryb próbny
 
@@ -128,7 +142,7 @@ Kroki agenta (przez `ssh docker`, konto `claude`, uid 1000 w CT 101):
 
 ```bash
 mkdir -p /mnt/crucial/poczta /opt/poczta/sekrety/odsiew /opt/poczta/stan && chmod 700 /opt/poczta/sekrety /opt/poczta/sekrety/odsiew
-# z repo (deploy/poczta) do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, odsiew.py, jev.py, .env.example
+# z repo (deploy/poczta) do /opt/poczta: docker-compose.yml, Dockerfile, mbsyncrc, poczta.py, odsiew.py, jev.py, drzewo-regul.txt, .env.example
 cd /opt/poczta && docker compose build --pull && docker compose up -d
 ```
 

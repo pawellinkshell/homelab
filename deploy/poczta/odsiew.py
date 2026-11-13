@@ -10,10 +10,13 @@ Layers:
      "wazne" is a floor: Jev still checks for required action and for scams.
      Mail from the owner's own addresses is labelled "wlasna" (not reported) unless Jev
      sees a scam: From can be forged.
+  1b. the rule tree in drzewo-regul.txt next to this file (HOM-168): sender (address or
+     domain) and subject exceptions -> szum or paragon (final, no Jev), or a group (ludzie,
+     rachunki, urzedy, podroze) that Jev still checks like "wazne".
   2. Jev (decision model, scripts/jev/jev.py) answers five questions per mail, twice, with
      the category options in reversed order. Different categories -> label "niepewne".
 Labels: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert (automatic account
-or security notice, one-time code: counted in the report, not listed), bez-oceny (Jev failed;
+or security notice, one-time code: counted in the report, not listed), the tree labels above, bez-oceny (Jev failed;
 retried on later passes).
 
 What leaves the host: sender, subject and the first $ODSIEW_TRESC_MAX characters of the
@@ -91,10 +94,12 @@ AUTOMAT_PROG = 0.85
 # and alerts 0.02-0.20, in between: a bank newsletter 0.78, a cloud welcome mail 0.63.
 REKLAMA_PROG = 0.85
 
-ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "niepewne", "alert", "informacja", "szum",
-            "bez-oceny")
+ETYKIETY = ("do-zrobienia", "wazne", "podejrzane", "ludzie", "rachunki", "urzedy", "podroze",
+            "niepewne", "alert", "informacja", "paragon", "szum", "bez-oceny")
 NAZWY = {"do-zrobienia": "Do zrobienia", "wazne": "Ważne", "podejrzane": "Podejrzane",
-         "niepewne": "Niepewne", "alert": "Alerty kont", "informacja": "informacje", "szum": "szum",
+         "ludzie": "Od ludzi", "rachunki": "Rachunki i płatności", "urzedy": "Urzędy i zdrowie",
+         "podroze": "Podróże", "niepewne": "Niepewne", "alert": "Alerty kont",
+         "informacja": "informacje", "paragon": "paragony i zamówienia", "szum": "szum",
          "bez-oceny": "bez oceny"}
 
 # Folders that hold no incoming mail worth a label; matched against whole path components.
@@ -315,6 +320,98 @@ def regula(adres, reguly):
     return None
 
 
+# --- layer 1b: fixed rule tree (HOM-168) ------------------------------------------
+# A readable file in the repo (deploy/poczta/drzewo-regul.txt; syntax in its header and in
+# docs/poczta.md). "szum" and "paragon" are final and cost no Jev call. The groups are a floor
+# like the owner's "wazne": Jev still checks scams, required action and advertising.
+DRZEWO_PLIK = os.environ.get("ODSIEW_DRZEWO", os.path.join(HERE, "drzewo-regul.txt"))
+BEZ_JEV = ("szum", "paragon")
+GRUPY = ("ludzie", "rachunki", "urzedy", "podroze")
+CELE = BEZ_JEV + GRUPY + ("wazne", "jev")
+WARUNKI = ("nie-masowa",)
+_WYJATEK = re.compile(r"temat\s+(.+?)\s+->\s+(\S+)")
+
+
+def wczytaj_drzewo(tekst):
+    """Parse the rule tree. Returns {"nadawcy": [entry], "sekcje": {label: [(regex, target)]}}
+    with entry = {"wpis", "etykieta", "warunek", "wyjatki", "nr"}. Raises ValueError naming the
+    line on any syntax error: a broken file must be caught by tests, not guessed at."""
+    nadawcy, sekcje, sekcja, ostatni = [], {}, None, None
+    for nr, linia in enumerate(tekst.splitlines(), 1):
+        if not linia.strip() or linia.lstrip().startswith("#"):
+            continue
+        if linia[0].isspace():
+            m = _WYJATEK.fullmatch(linia.strip())
+            if not m or sekcja is None:
+                raise ValueError(f"linia {nr}: oczekiwano „temat <regex> -> <cel>” pod sekcją")
+            cel = m.group(2)
+            if cel not in CELE:
+                raise ValueError(f"linia {nr}: nieznany cel „{cel}”")
+            try:
+                wzor = re.compile(m.group(1), re.I)
+            except re.error as e:
+                raise ValueError(f"linia {nr}: zły regex: {e}") from None
+            (ostatni["wyjatki"] if ostatni else sekcje[sekcja]).append((wzor, cel))
+        elif linia.startswith("["):
+            sekcja = linia.strip().strip("[]")
+            if not linia.strip().endswith("]") or sekcja not in CELE:
+                raise ValueError(f"linia {nr}: nieznana sekcja „{linia.strip()}”")
+            sekcje.setdefault(sekcja, [])
+            ostatni = None
+        else:
+            czesci = linia.split()
+            wpis = czesci[0].lower().lstrip("@")
+            if sekcja is None or len(czesci) > 2 or (czesci[1:] and czesci[1] not in WARUNKI) \
+                    or not re.fullmatch(r"[a-z0-9._+-]+(@[a-z0-9.-]+)?\.[a-z]{2,}", wpis):
+                raise ValueError(f"linia {nr}: oczekiwano „domena.pl” albo „adres@domena.pl”"
+                                 f" i opcjonalnie {', '.join(WARUNKI)}, pod sekcją")
+            ostatni = {"wpis": wpis, "etykieta": sekcja, "warunek": (czesci[1:] or [None])[0],
+                       "wyjatki": [], "nr": nr}
+            nadawcy.append(ostatni)
+    return {"nadawcy": nadawcy, "sekcje": sekcje}
+
+
+def drzewo_z_pliku(path=None):
+    """(tree, error): a missing or broken file gives an empty tree and an error for the tile."""
+    try:
+        with open(path or DRZEWO_PLIK, encoding="utf-8") as f:
+            return wczytaj_drzewo(f.read()), None
+    except OSError as e:
+        return {"nadawcy": [], "sekcje": {}}, f"drzewo reguł: {e.strerror or e}"
+    except ValueError as e:
+        return {"nadawcy": [], "sekcje": {}}, f"drzewo reguł: {e}"
+
+
+def wg_drzewa(mail, drzewo):
+    """Label from the rule tree, or None (Jev decides as usual). The most specific sender wins:
+    a full address, then the longest domain; on a tie the first in the file. Then subject
+    exceptions: the sender's own first, then the section's."""
+    adres, domena = mail["adres"], mail["adres"].rpartition("@")[2]
+    najlepszy, waga = None, None
+    for n in drzewo.get("nadawcy", ()):
+        w = n["wpis"]
+        if "@" in w:
+            if adres != w:
+                continue
+            ta = (2, len(w))
+        elif domena == w or domena.endswith("." + w):
+            ta = (1, len(w))
+        else:
+            continue
+        if n["warunek"] == "nie-masowa" and mail.get("masowa"):
+            continue
+        if waga is None or ta > waga:
+            najlepszy, waga = n, ta
+    if najlepszy is None:
+        return None
+    et = najlepszy["etykieta"]
+    for wzor, cel in najlepszy["wyjatki"] + drzewo["sekcje"].get(et, []):
+        if wzor.search(mail.get("temat") or ""):
+            et = cel
+            break
+    return None if et == "jev" else et
+
+
 # --- layer 2: Jev -----------------------------------------------------------------
 
 def zapytaj(mail, decide=None):
@@ -333,7 +430,8 @@ def decyzja(fwd, rev, reg=None):
     osz = (float(fwd["oszustwo"]["noul"]) + float(rev["oszustwo"]["noul"])) / 2
     automat = (float(fwd["automat"]["noul"]) + float(rev["automat"]["noul"])) / 2
     reklama = (float(fwd["reklama"]["noul"]) + float(rev["reklama"]["noul"])) / 2
-    kat = "wazne" if reg == "wazne" else (ka if ka == kb and ka in KATEGORIE else None)
+    podloga = reg if reg == "wazne" or reg in GRUPY else None
+    kat = podloga or (ka if ka == kb and ka in KATEGORIE else None)
     if osz >= OSZUSTWO_PROG:
         et = "podejrzane"
     elif reklama >= REKLAMA_PROG and reg != "wazne":
@@ -373,6 +471,7 @@ def przebieg(db, now=None, decide=None, puls=None):
         return out
 
     reguly = wczytaj_json(os.path.join(STAN, "reguly.json")) or {}
+    drzewo, out["blad"] = drzewo_z_pliku()
     wlasne = wlasne_adresy()
     znane = {r["klucz"] for r in db.execute("SELECT klucz FROM maile WHERE ts >= ?", (start,))}
     # Mails Jev could not label yet are scanned again (flags may have renamed the file).
@@ -397,17 +496,22 @@ def przebieg(db, now=None, decide=None, puls=None):
             out["blad"] = f"nieczytelna wiadomość: {type(e).__name__}"
             mail = None
         out["nowe"] += 1
-        reg, wlasna = None, False
+        reg, wlasna, zrodlo = None, False, "jev"
         if mail is not None:
             row.update(od=mail["od"], temat=mail["temat"])
-            reg = regula(mail["adres"], reguly)
             # Own sent mail (Gmail keeps it in "All Mail") is not reported, but From can be
             # forged ("sent from your own account" extortion), so Jev still checks for scams.
             wlasna = mail["adres"] in wlasne
+            reg = regula(mail["adres"], reguly)   # the owner's lists win over the tree
+            if reg:
+                zrodlo = "lista"
+            elif not wlasna:
+                reg = wg_drzewa(mail, drzewo)
+                zrodlo = "drzewo" if reg else "jev"
         if mail is None:
             row.update(etykieta="bez-oceny", zrodlo="blad", proby=1)
-        elif reg == "szum" and not wlasna:
-            row.update(etykieta="szum", zrodlo="lista")
+        elif reg in BEZ_JEV and not wlasna:
+            row.update(etykieta=reg, zrodlo=zrodlo)
         elif uzyte >= LIMIT_DZIENNY:
             out["blad"] = "limit-dzienny"
             row.update(etykieta="bez-oceny", zrodlo="jev")
@@ -418,7 +522,8 @@ def przebieg(db, now=None, decide=None, puls=None):
             ustaw_meta(db, licznik, uzyte)
             try:
                 fwd, rev = zapytaj(mail, decide)
-                row.update(decyzja(fwd, rev, reg), zrodlo="lista+jev" if reg else "jev")
+                row.update(decyzja(fwd, rev, reg),
+                           zrodlo=zrodlo + "+jev" if zrodlo != "jev" else "jev")
                 if wlasna and row["etykieta"] != "podejrzane":
                     row["etykieta"] = "wlasna"
                 out["ocenione"] += 1
@@ -492,7 +597,11 @@ def terminy(now):
     return [str(x)[:200] for x in linie[:20]], len(po) if isinstance(po, list) else 0
 
 
-IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "niepewne": "❔", "alert": "🔔"}
+IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "ludzie": "✉️", "rachunki": "💳",
+         "urzedy": "🏛️", "podroze": "✈️", "niepewne": "❔", "alert": "🔔"}
+# Listed one by one, in this order; the groups from the rule tree (HOM-168) follow the three
+# labels that need attention.
+LISTOWANE = ("do-zrobienia", "wazne", "podejrzane") + GRUPY
 ODMIANA = {"wazne": ("ważna", "ważne", "ważnych"),
            "podejrzane": ("podejrzana", "podejrzane", "podejrzanych")}
 
@@ -509,8 +618,9 @@ def raport(db, now=None, od_ts=None):
     """Report for mail labelled after od_ts (default: the last 24 h).
     Returns {"title", "message", "liczby"}; text is Polish, for the owner's phone.
 
-    Only what needs attention is listed: do-zrobienia, wazne, podejrzane, with repeats of the
-    same sender and subject folded into one line. niepewne and alert are a header and one line
+    Only what needs attention is listed: do-zrobienia, wazne, podejrzane and the rule-tree groups
+    (ludzie, rachunki, urzedy, podroze), with repeats of the same sender and subject folded into
+    one line. niepewne and alert are a header and one line
     of senders; the rest are counts. Plain text (iOS shows no markdown): sections start with an
     icon and are separated by an empty line."""
     now = time.time() if now is None else now
@@ -528,7 +638,7 @@ def raport(db, now=None, od_ts=None):
         lines.append(f"{IKONY[e]} {NAZWY[e]} ({liczby[e]})")
         naglowki.add(lines[-1])
 
-    for e in ("do-zrobienia", "wazne", "podejrzane"):
+    for e in LISTOWANE:
         if not grupy[e]:
             continue
         sekcja(e)
@@ -546,8 +656,8 @@ def raport(db, now=None, od_ts=None):
             opis += f" i {sum(n for _, n in kto[MAX_NADAWCOW:])} innych"
         sekcja(e)
         lines.append(opis)
-    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "szum", "bez-oceny")
-                        if liczby[e])
+    reszta = " · ".join(f"{NAZWY[e]}: {liczby[e]}" for e in ("informacja", "paragon", "szum",
+                                                                 "bez-oceny") if liczby[e])
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if not rows:
         lines += ([""] if lines else []) + ["Brak nowej poczty."]
@@ -642,11 +752,13 @@ def _komorka(v):
 
 
 def ponow(db, godziny, now=None):
-    """Queue mail labelled by Jev in the last `godziny` hours for a new label on the next
-    pass: after a change of questions or thresholds. Returns the number of mails."""
+    """Queue mail labelled by Jev or the rule tree in the last `godziny` hours for a new label
+    on the next pass: after a change of questions, thresholds or the tree. Returns the number
+    of mails."""
     now = time.time() if now is None else now
     n = db.execute("""UPDATE maile SET etykieta = 'bez-oceny', proby = 0
-                      WHERE oceniono >= ? AND zrodlo IN ('jev', 'lista+jev')""",
+                      WHERE oceniono >= ? AND zrodlo IN ('jev', 'lista+jev', 'drzewo',
+                                                         'drzewo+jev')""",
                    (now - godziny * 3600,)).rowcount
     db.commit()
     return n

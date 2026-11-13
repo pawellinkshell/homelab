@@ -3,6 +3,7 @@
 import csv
 import importlib.util
 import io
+import json
 import os
 import tempfile
 import time
@@ -117,6 +118,108 @@ class Rules(Base):
         self.assertEqual(self.o.regula("a@b.pl", {"wazne": ["b.pl"], "szum": ["a@b.pl"]}), "szum")
 
 
+DRZEWO_TEST = """\
+# comment
+[szum]
+  temat faktur|payment failed -> jev
+sklep.pl
+  temat zamówienie -> paragon
+  temat reklamacja -> jev
+news.bank.pl
+vip@sklep.pl
+
+[rachunki]
+bank.pl
+sklep.pl
+
+[jev]
+ktos@bank.pl
+
+[ludzie]
+gmail.com nie-masowa
+"""
+
+
+class Tree(Base):
+    def setUp(self):
+        super().setUp()
+        self.t = self.o.wczytaj_drzewo(DRZEWO_TEST)
+
+    def w(self, adres, temat="Temat", masowa=False, drzewo=None):
+        return self.o.wg_drzewa({"adres": adres, "temat": temat, "masowa": masowa},
+                                drzewo or self.t)
+
+    def test_sender_address_and_domain(self):
+        self.assertEqual(self.w("news@sklep.pl"), "szum")
+        self.assertEqual(self.w("x@eu.sklep.pl"), "szum")          # subdomains count
+        self.assertIsNone(self.w("x@niesklep.pl"))                  # but not a longer name
+        self.assertEqual(self.w("vip@sklep.pl"), "szum")
+        self.assertIsNone(self.w("nikt@example.com"))
+
+    def test_most_specific_sender_wins_then_file_order(self):
+        self.assertEqual(self.w("a@bank.pl"), "rachunki")
+        self.assertEqual(self.w("a@news.bank.pl"), "szum")         # longer domain beats bank.pl
+        self.assertIsNone(self.w("ktos@bank.pl"))                   # an address beats both; [jev]
+        self.assertEqual(self.w("x@sklep.pl"), "szum")              # same domain twice: the first
+        t = self.o.wczytaj_drzewo("[szum]\nbank.pl\n[rachunki]\nx@bank.pl\n")
+        self.assertEqual(self.w("x@bank.pl", drzewo=t), "rachunki")  # whatever the file order
+
+    def test_subject_exceptions_sender_first_then_section(self):
+        self.assertEqual(self.w("x@sklep.pl", "Twoje zamówienie 12"), "paragon")
+        self.assertIsNone(self.w("x@sklep.pl", "Reklamacja nr 5"))
+        self.assertIsNone(self.w("x@sklep.pl", "FAKTURA VAT 3/2026"))      # section-wide, any case
+        self.assertIsNone(self.w("a@news.bank.pl", "Payment failed"))
+        # the sender's own exception wins over the section's
+        self.assertEqual(self.w("x@sklep.pl", "zamówienie i faktura"), "paragon")
+
+    def test_bulk_condition(self):
+        self.assertEqual(self.w("ola@gmail.com"), "ludzie")
+        self.assertIsNone(self.w("ola@gmail.com", masowa=True))
+
+    def test_syntax_errors_name_the_line(self):
+        for tekst, nr in (("sklep.pl\n", 1), ("[szum]\n  temat x\n", 2), ("[inne]\n", 1),
+                          ("[szum]\nsklep.pl cokolwiek\n", 2), ("[szum]\nsklep.pl\n  temat ( -> jev\n", 3),
+                          ("[szum]\nsklep.pl\n  temat x -> inne\n", 3), ("[szum]\nhttp://x.pl/\n", 2),
+                          ("[szum\n", 1)):
+            with self.assertRaisesRegex(ValueError, f"^linia {nr}:", msg=tekst):
+                self.o.wczytaj_drzewo(tekst)
+
+    def test_missing_or_broken_file_gives_an_empty_tree_and_an_error(self):
+        t, blad = self.o.drzewo_z_pliku(os.path.join(self.tmp, "brak.txt"))
+        self.assertEqual((t["nadawcy"], blad.startswith("drzewo reguł:")), ([], True))
+        p = os.path.join(self.tmp, "zle.txt")
+        pisz(p, "[szum]\n  temat ( -> jev\n")
+        self.assertEqual(self.o.drzewo_z_pliku(p)[1], "drzewo reguł: linia 2: zły regex: "
+                         "missing ), unterminated subpattern at position 0")
+
+    def test_shipped_tree(self):
+        t, blad = self.o.drzewo_z_pliku()
+        self.assertIsNone(blad)
+        self.assertGreater(len(t["nadawcy"]), 100)
+        wpisy = [n["wpis"] for n in t["nadawcy"]]
+        self.assertEqual([w for w in wpisy if wpisy.count(w) > 1], [], "a sender listed twice")
+        # out of scope or mixed senders stay with Jev (HOM-168)
+        for adres in ("jobalerts-noreply@linkedin.com", "no-reply@orange.com", "no-reply@revolut.com",
+                      "no-reply@accounts.google.com", "info@citihandlowy.pl"):
+            self.assertIsNone(self.o.wg_drzewa({"adres": adres, "temat": "x", "masowa": True}, t), adres)
+
+    def test_shipped_tree_never_sends_bills_or_security_to_noise(self):
+        t = self.o.drzewo_z_pliku()[0]
+        for n in t["nadawcy"]:
+            if n["etykieta"] not in self.o.BEZ_JEV:
+                continue
+            adres = n["wpis"] if "@" in n["wpis"] else "x@" + n["wpis"]
+            tematy = ["Wezwanie do zapłaty", "Payment failed", "Twoja polisa", "Zaległa płatność",
+                      "Nowe logowanie na Twoje konto", "Zmiana hasła", "Kod weryfikacyjny"]
+            if n["etykieta"] == "szum":   # an invoice from a receipts sender is its receipt
+                tematy += ["Faktura VAT 12/2026", "Your invoice is ready", "Wyciąg za październik"]
+            for temat in tematy:
+                et = self.o.wg_drzewa({"adres": adres, "temat": temat, "masowa": True}, t)
+                self.assertNotIn(et, self.o.BEZ_JEV, f"{adres}: {temat}")
+        self.assertEqual(self.o.wg_drzewa({"adres": "noreply@github.com", "temat": "[GitHub] Payment "
+                                           "receipt for pawellinkshell", "masowa": False}, t), "rachunki")
+
+
 class Decision(Base):
     def d(self, a, b, reg=None):
         return self.o.decyzja(a["answers"], b["answers"], reg)["etykieta"]
@@ -156,6 +259,17 @@ class Decision(Base):
         self.assertEqual(self.d(odp("szum", **ad), odp("szum", **ad), "wazne"), "wazne")
         r = self.o.decyzja(odp("wazne", reklama=0.9)["answers"], odp("wazne", reklama=0.8)["answers"])
         self.assertEqual((r["etykieta"], r["reklama"]), ("szum", 0.85))
+
+    def test_tree_group_is_a_floor_jev_still_checks(self):
+        self.assertEqual(self.d(odp("szum"), odp("informacja"), "rachunki"), "rachunki")
+        self.assertEqual(self.d(odp("informacja", 0.9), odp("informacja", 0.8), "urzedy"),
+                         "do-zrobienia")
+        self.assertEqual(self.d(odp("wazne", 0.1, 0.9), odp("wazne", 0.1, 0.8), "rachunki"),
+                         "podejrzane")   # phishing poses as a bank
+        self.assertEqual(self.d(odp("wazne", reklama=0.95), odp("wazne", reklama=0.9), "rachunki"),
+                         "szum")         # a bank's own advertising
+        self.assertEqual(self.d(odp("wazne", automat=0.95), odp("wazne", automat=0.9), "ludzie"),
+                         "alert")
 
     def test_owner_rule_is_a_floor_not_a_bypass(self):
         self.assertEqual(self.d(odp("szum"), odp("informacja"), "wazne"), "wazne")
@@ -199,6 +313,49 @@ class Pass(Base):
             self.o.przebieg(self.db, NOW, decide)
         self.assertEqual(self.etykiety(), {"Moja": "wlasna", "Reklama": "szum", "Koszty": "wazne"})
         self.assertEqual(sorted(set(asked)), ["Koszty", "Moja"])  # listed noise costs nothing
+
+    def test_rule_tree_noise_skips_jev_and_groups_still_ask_jev(self):
+        p = os.path.join(self.tmp, "drzewo.txt")
+        pisz(p, DRZEWO_TEST)
+        self.o.DRZEWO_PLIK = p
+        self.mail(temat="Promocja", od="Sklep <news@sklep.pl>")
+        self.mail(temat="Twoje zamówienie", od="news@sklep.pl")
+        self.mail(temat="Faktura 3", od="news@sklep.pl")          # safety exception: Jev decides
+        self.mail(temat="Wyciąg", od="Bank <wyciagi@bank.pl>")
+        self.mail(temat="Zapłać ratę", od="Bank <wyciagi@bank.pl>")
+        self.mail(temat="Własna", od="ja@gmail.com")              # own address: no tree
+        self.mail(temat="Od listy", od="vip@sklep.pl")
+        self.o.zapisz_json(os.path.join(self.o.STAN, "reguly.json"), {"wazne": ["vip@sklep.pl"]})
+        asked = []
+        by = {"Faktura 3": odp("wazne", 0.9), "Wyciąg": odp("informacja"),
+              "Zapłać ratę": odp("informacja", 0.9), "Własna": odp("wazne"), "Od listy": odp("szum")}
+
+        def decide(q, state, retries=1):
+            asked.append(state["subject"])
+            return by[state["subject"]]
+        with mock.patch.dict(os.environ, {"POCZTA_GMAIL_LOGIN": "ja@gmail.com"}):
+            out = self.o.przebieg(self.db, NOW, decide)
+        self.assertIsNone(out["blad"])
+        self.assertEqual(self.etykiety(), {"Promocja": "szum", "Twoje zamówienie": "paragon",
+                                           "Faktura 3": "do-zrobienia", "Wyciąg": "rachunki",
+                                           "Zapłać ratę": "do-zrobienia", "Własna": "wlasna",
+                                           "Od listy": "wazne"})
+        self.assertEqual(sorted(set(asked)), ["Faktura 3", "Od listy", "Wyciąg", "Własna",
+                                              "Zapłać ratę"])
+        zrodla = {r["temat"]: r["zrodlo"] for r in self.db.execute("SELECT * FROM maile")}
+        self.assertEqual((zrodla["Promocja"], zrodla["Wyciąg"], zrodla["Faktura 3"], zrodla["Od listy"]),
+                         ("drzewo", "drzewo+jev", "jev", "lista+jev"))
+        # a tree change can be applied to recent mail; noise from the tree costs no Jev call again
+        self.assertEqual(self.o.ponow(self.db, 24, NOW + 1), 7)
+
+    def test_broken_rule_tree_is_reported_and_jev_takes_over(self):
+        p = os.path.join(self.tmp, "drzewo.txt")
+        pisz(p, "[szum]\nsklep.pl\n  temat x\n")
+        self.o.DRZEWO_PLIK = p
+        self.mail(temat="Promocja", od="news@sklep.pl")
+        out = self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("szum"))
+        self.assertEqual((out["ocenione"], out["blad"]),
+                         (1, "drzewo reguł: linia 3: oczekiwano „temat <regex> -> <cel>” pod sekcją"))
 
     def test_forged_own_sender_is_still_checked_for_scam(self):
         self.mail(temat="Mam dostęp do Twojego konta", od="ja@wp.pl")
@@ -370,6 +527,23 @@ class Report(Base):
         self.assertEqual(r["title"], "Poczta: 3 do zrobienia (tryb próbny)")
         self.assertEqual(r["message"], "🔴 Do zrobienia (3)\n• Tauron — Wezwanie do zapłaty ×3\n\n"
                                        "❔ Niepewne (1)\nKtoś\n\n🔔 Alerty kont (5)\nGoogle ×4, OpenRouter")
+
+    def test_tree_groups_are_listed_and_receipts_counted(self):
+        p = os.path.join(self.tmp, "drzewo.txt")
+        pisz(p, DRZEWO_TEST)
+        self.o.DRZEWO_PLIK = p
+        self.mail(temat="Pilne", od="Urząd <a@example.com>")
+        self.mail(temat="Wyciąg", od="Bank <wyciagi@bank.pl>")
+        self.mail(temat="Cześć", od="Ola <ola@gmail.com>")
+        self.mail(temat="Twoje zamówienie", od="news@sklep.pl")
+        self.mail(temat="Promocja", od="news@sklep.pl")
+        by = {"Pilne": odp("wazne", 0.9), "Wyciąg": odp("informacja"), "Cześć": odp("wazne")}
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: by[s["subject"]])
+        r = self.o.raport(self.db, NOW + 1)
+        self.assertEqual(r["title"], "Poczta: 1 do zrobienia (tryb próbny)")
+        self.assertEqual(r["message"], "🔴 Do zrobienia (1)\n• Urząd — Pilne\n\n✉️ Od ludzi (1)\n"
+                                       "• Ola — Cześć\n\n💳 Rachunki i płatności (1)\n• Bank — Wyciąg\n\n"
+                                       "Paragony i zamówienia: 1 · szum: 1")
 
     def test_long_report_is_cut_at_a_line_boundary(self):
         for i in range(30):
@@ -583,6 +757,12 @@ class Deployment(unittest.TestCase):
         self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
         with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:
             self.assertNotIn("odsiew", f.read())
+
+    def test_rule_tree_is_installed_and_mounted(self):
+        with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+            pliki = {p["src"]: p for p in json.load(f)["files"]}
+        self.assertEqual(pliki["drzewo-regul.txt"].get("restart"), ["odsiew"])
+        self.assertIn("- ./drzewo-regul.txt:/app/drzewo-regul.txt:ro", self.usluga("odsiew"))
 
     def test_jev_copy_matches_the_source(self):
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
