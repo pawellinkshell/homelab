@@ -1,4 +1,5 @@
-# Paperless: custom fields and the service account for deadlines from documents (HOM-163).
+# Paperless: custom fields, step tags and the service account for deadlines from documents
+# (HOM-163, Claude step HOM-166).
 # Run in CT 101:
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < terminy-schemat.py
 # Idempotent: creates missing items only. Existing items (also ones the owner edited in the UI) stay untouched,
@@ -7,8 +8,8 @@
 import json
 
 from django.contrib.auth.models import Permission, User
-from documents.models import (CustomField, Document, SavedView, SavedViewFilterRule, Workflow,
-                              WorkflowAction, WorkflowTrigger)
+from documents.models import (CustomField, Document, MatchingModel, SavedView, SavedViewFilterRule, Tag,
+                              Workflow, WorkflowAction, WorkflowTrigger)
 from guardian.shortcuts import assign_perm
 
 # Stable option ids: terminy.py still reads the id for each label from the API.
@@ -21,8 +22,13 @@ FIELDS = [
     ("Załatwione", "boolean", {}),
 ]
 ACCOUNT = "terminy"
-# Read documents and their names, change documents (custom fields only; see terminy.py). Nothing else.
-PERMS = ["view_document", "change_document", "view_customfield", "view_documenttype"]
+# Read documents and their names, change documents (custom fields, and since HOM-166 title, type,
+# correspondent, tags and notes; only empty things, see uzupelnij.py), create correspondents.
+# No delete, no tag or type creation, no settings.
+PERMS = ["view_document", "change_document", "view_customfield", "view_documenttype", "view_tag",
+         "view_correspondent", "add_correspondent", "view_note", "add_note"]
+# Tags of the Claude step (HOM-166). Matching "none": only terminy.py and uzupelnij.py set them.
+TAGS = [("do-claude", "#9e9e9e"), ("uzupełnione-claude", "#7e57c2"), ("do-decyzji", "#ff9800")]
 WORKFLOW = "Terminy: dostęp do dokumentów"
 VIEW = "Terminy otwarte"
 
@@ -36,6 +42,12 @@ for name, data_type, extra in FIELDS:
         print(f"created field {name}")
     ids[name] = field.id
 
+for name, color in TAGS:
+    if Tag.objects.filter(name__iexact=name).exists():
+        print(f"exists  tag {name}")
+    else:
+        Tag.objects.create(name=name, color=color, matching_algorithm=MatchingModel.MATCH_NONE)
+        print(f"created tag {name}")
 user = User.objects.filter(username=ACCOUNT).first()
 if user:
     print(f"exists  user {ACCOUNT}")

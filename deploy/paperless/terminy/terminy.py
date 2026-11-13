@@ -11,7 +11,12 @@ A field that already has a value is never changed: what the owner set in the UI 
                       the daily phone report
   terminy.py raz      one pass with writes
   terminy.py raport   no writes: what the rules would set, the coverage measure and the list
-                      of documents left for the next task (Claude, HOM-166)
+                      of documents left for Claude
+  terminy.py claude-probka [N]
+                      no writes: Claude's proposals for N documents tagged do-claude (HOM-166)
+
+A document the rules leave without a deadline although it usually has one, or a document with
+no correspondent or no type, gets the tag `do-claude`; uzupelnij.py (HOM-166) reads those.
 
 Stdlib only. The token of the Paperless account `terminy` is read from TERMINY_TOKEN_PLIK.
 """
@@ -29,7 +34,8 @@ URL = os.environ.get("TERMINY_PAPERLESS_URL", "http://webserver:8000")
 TOKEN_PLIK = os.environ.get("TERMINY_TOKEN_PLIK", "/sekrety/token")
 STAN = os.environ.get("TERMINY_STAN", "/stan")
 CO_ILE = int(os.environ.get("TERMINY_CO_ILE", "600"))   # s between passes
-WERSJA_REGUL = 1     # raise after a rule change: documents without Termin are read again
+WERSJA_REGUL = 2     # raise after a rule change: documents without Termin are read again
+                     # (2: HOM-166 tags do-claude, so every document is read once more)
 OKNO = 30            # days ahead listed as upcoming
 ARCHIWALNE = 14      # a deadline older than this many days when first read is history, not an alarm
 MAX_POZYCJI = 5      # lines per list in the phone report
@@ -323,7 +329,24 @@ def nowe_pola(doc, wynik, ids, opcje):
 
 # --- pass, status, report --------------------------------------------------------------
 
-LISTA = "/api/documents/?page_size=100&ordering=id&fields=id,title,added,document_type,custom_fields"
+LISTA = ("/api/documents/?page_size=100&ordering=id"
+         "&fields=id,title,added,document_type,correspondent,tags,custom_fields")
+TAGI_CLAUDE = ("do-claude", "uzupełnione-claude", "do-decyzji")   # HOM-166, terminy-schemat.py
+
+
+def tag_do_claude(api=api):
+    """Id of the tag `do-claude`, or None before terminy-schemat.py created it, and the ids of
+    all three step tags (a document carrying any of them is not tagged again)."""
+    tagi = {x["name"]: x["id"] for x in wszystkie("/api/tags/?page_size=100", api)}
+    return tagi.get(TAGI_CLAUDE[0]), {tagi[n] for n in TAGI_CLAUDE if n in tagi}
+
+
+def dla_claude(doc, wynik, kat, krokowe):
+    """Should Claude read this document: no deadline in a kind that usually has one, or no
+    correspondent or type; never twice."""
+    if set(doc.get("tags") or []) & krokowe:
+        return False
+    return bool(kat and not wynik) or not doc.get("correspondent") or not doc.get("document_type")
 
 
 def zapisz_json(path, dane):
@@ -351,12 +374,14 @@ def _dodano(doc, dzis):
 def przebieg(zapis, dzis=None, api=api, znane=None):
     """One pass over the documents not seen yet (`znane`: set of ids, updated in place).
     zapis=False changes nothing. Returns (documents, results); a result is
-    {"id", "tytul", "kategorie", "wynik" (ocen() or None), "zapisano": bool, "blad": text or None}."""
+    {"id", "tytul", "kategorie", "wynik" (ocen() or None), "zapisano": bool, "do_claude": bool,
+    "blad": text or None}."""
     dzis = dzis or datetime.date.today()
     znane = set() if znane is None else znane
     ids, opcje = pola(api)
     typy = {t["id"]: t["name"] for t in wszystkie("/api/document_types/?page_size=100", api)}
     docs = wszystkie(LISTA, api)
+    tag_claude, krokowe = tag_do_claude(api)
     wyniki = []
     for doc in docs:
         if doc["id"] in znane or wartosci(doc, ids)["Termin"] is not None:
@@ -366,21 +391,28 @@ def przebieg(zapis, dzis=None, api=api, znane=None):
             continue  # no text yet (OCR or password removal still running): try again next pass
         typ = typy.get(doc.get("document_type"))
         wynik = ocen(tekst, dzis, _dodano(doc, dzis), typ)
+        kat = kategorie(tekst, typ)
+        do_claude = tag_claude is not None and dla_claude(doc, wynik, kat, krokowe)
         zapisano, blad = False, None
-        if wynik and zapis:
-            body = nowe_pola(doc, wynik, ids, opcje)
-            if body:
-                try:
-                    api("PATCH", f"/api/documents/{doc['id']}/", {"custom_fields": body})
-                    doc["custom_fields"] = body
-                    zapisano = True
-                except urllib.error.HTTPError as e:
-                    # one refused document must not stop the pass; it is tried again next time
-                    blad = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
+        body = {}
+        if wynik:
+            pola_ = nowe_pola(doc, wynik, ids, opcje)
+            if pola_:
+                body["custom_fields"] = pola_
+        if do_claude:
+            body["tags"] = sorted(set(doc.get("tags") or []) | {tag_claude})
+        if body and zapis:
+            try:
+                api("PATCH", f"/api/documents/{doc['id']}/", body)
+                doc.update(body)
+                zapisano = "custom_fields" in body
+            except urllib.error.HTTPError as e:
+                # one refused document must not stop the pass; it is tried again next time
+                blad = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
         if zapis and not blad:
             znane.add(doc["id"])
-        wyniki.append({"id": doc["id"], "tytul": doc.get("title") or "", "kategorie": kategorie(tekst, typ),
-                       "wynik": wynik, "zapisano": zapisano, "blad": blad})
+        wyniki.append({"id": doc["id"], "tytul": doc.get("title") or "", "kategorie": kat,
+                       "wynik": wynik, "zapisano": zapisano, "do_claude": do_claude, "blad": blad})
     return docs, wyniki
 
 
@@ -464,7 +496,8 @@ def raport(wyniki, docs):
         lines.append(f"  #{w['id']} {r['termin']} {r['akcja']}" + (f" {r['kwota']} zł" if r["kwota"] else "")
                      + f" [{r['regula']}{', archiwalny' if r['archiwalny'] else ''}] {w['tytul'][:70]}")
     reszta = [w for w in wyniki if w["kategorie"] and not w["wynik"]]
-    lines += ["", f"Bez terminu z reguł, do kolejnego zadania (Claude): {len(reszta)}"]
+    lines += ["", f"Dostaną tag do-claude (HOM-166): {sum(1 for w in wyniki if w['do_claude'])}"]
+    lines += ["", f"Bez terminu z reguł w dokumentach, które zwykle go mają: {len(reszta)}"]
     lines += [f"  #{w['id']} [{', '.join(w['kategorie'])}] {w['tytul'][:70]}" for w in reszta]
     return "\n".join(lines)
 
@@ -493,6 +526,13 @@ def krok(now=None, api=api):
         s.update({"ts": now, "co_ile": CO_ILE,
                   "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
                   "nowe": sum(1 for w in wyniki if w["zapisano"])})
+        # second step (HOM-166): its own errors stay in s["claude"], the rules keep working
+        try:
+            s["claude"] = claude(now, api)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
+            s["claude"] = {"raport": [], "blad": f"{type(e).__name__}: {str(e)[:160]}"}
+        if s["claude"]["raport"]:
+            s["raport"] = s["raport"] + ([""] if s["raport"] else []) + s["claude"]["raport"]
     except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
         s = wczytaj_json(path) or {}
         s.update({"blad": f"{type(e).__name__}: {str(e)[:160]}", "blad_ts": now, "co_ile": CO_ILE})
@@ -500,9 +540,18 @@ def krok(now=None, api=api):
     return s
 
 
+def claude(now, api):
+    import uzupelnij   # next to this file in the container; imported late: it imports terminy
+    return uzupelnij.krok(now, api)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
-    if cmd == "raport":
+    if cmd == "claude-probka":
+        import uzupelnij
+        n = int(argv[2]) if len(argv) > 2 else 20
+        print(uzupelnij.raport_probki(uzupelnij.przebieg(False, limit=n)))
+    elif cmd == "raport":
         docs, wyniki = przebieg(False)
         print(raport(wyniki, docs))
     elif cmd == "raz":
@@ -522,4 +571,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("terminy", sys.modules[__name__])   # uzupelnij.py shares this module
     sys.exit(main(sys.argv))

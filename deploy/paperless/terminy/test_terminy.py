@@ -5,6 +5,7 @@ import datetime
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import unittest
 
@@ -12,6 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("terminy", os.path.join(HERE, "terminy.py"))
 t = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(t)
+sys.modules["terminy"] = t   # uzupelnij.py imports terminy: the same module, as in the container
+sys.path.insert(0, HERE)
 
 D = datetime.date
 DZIS = D(2026, 11, 12)
@@ -184,9 +187,11 @@ class Reguly(unittest.TestCase):
 class FakeApi:
     """Paperless API double: custom fields, document types, documents with content."""
 
-    def __init__(self, docs):
+    def __init__(self, docs, tagi=None, korespondenci=None):
         self.docs = {d["id"]: d for d in docs}
-        self.patches = []
+        self.tagi = tagi or {}                    # name -> id
+        self.korespondenci = korespondenci or {}  # name -> id
+        self.patches, self.notes, self.posts = [], [], []
         self.odmowa = set()   # document ids whose PATCH is refused
 
     def __call__(self, metoda, sciezka, body=None):
@@ -195,8 +200,19 @@ class FakeApi:
             if i in self.odmowa:
                 raise t.urllib.error.HTTPError(sciezka, 403, "Forbidden", None, None)
             self.patches.append((i, body))
-            self.docs[i]["custom_fields"] = body["custom_fields"]
+            self.docs[i].update(body)
             return {}
+        if metoda == "POST" and sciezka.endswith("/notes/"):
+            self.notes.append((int(sciezka.split("/")[3]), body["note"]))
+            return {}
+        if metoda == "POST" and sciezka == "/api/correspondents/":
+            self.posts.append(body)
+            self.korespondenci[body["name"]] = 100 + len(self.korespondenci)
+            return {"id": self.korespondenci[body["name"]]}
+        if sciezka.startswith("/api/tags/"):
+            return {"next": None, "results": [{"id": i, "name": n} for n, i in self.tagi.items()]}
+        if sciezka.startswith("/api/correspondents/"):
+            return {"next": None, "results": [{"id": i, "name": n} for n, i in self.korespondenci.items()]}
         if sciezka.startswith("/api/custom_fields/"):
             return {"next": None, "results": [
                 {"id": 1, "name": "Termin", "extra_data": {}},
@@ -210,15 +226,24 @@ class FakeApi:
         if sciezka.startswith("/api/documents/?"):
             if "page=2" in sciezka:
                 return {"next": None, "results": []}
+            docs = self.docs.values()
+            m = t.re.search(r"tags__id__all=(\d+)", sciezka)
+            if m:
+                docs = [d for d in docs if int(m.group(1)) in (d.get("tags") or [])]
             return {"next": "http://inny-host:8000/api/documents/?page=2", "results": [
-                {k: v for k, v in d.items() if k != "content"} for d in self.docs.values()]}
+                {k: v for k, v in d.items() if k != "content"} for d in docs]}
         i = int(sciezka.split("/")[3])
         return {"id": i, "content": self.docs[i]["content"]}
 
 
-def doc(i, content, fields=None, typ=None, title=None, added="2026-11-11T10:00:00+01:00"):
+def doc(i, content, fields=None, typ=None, title=None, added="2026-11-11T10:00:00+01:00",
+        tags=None, kor=None, plik=None):
     return {"id": i, "title": title or f"dokument {i}", "added": added, "document_type": typ,
+            "correspondent": kor, "tags": tags or [], "original_file_name": plik,
             "custom_fields": fields or [], "content": content}
+
+
+TAGI = {"do-claude": 50, "uzupełnione-claude": 51, "do-decyzji": 52, "finanse": 60, "auto": 61}
 
 
 FAKTURA = "Termin płatności: 2026-11-30\nDo zapłaty: 100,00 zł"
@@ -273,6 +298,31 @@ class Przebieg(unittest.TestCase):
     def test_brak_pol_to_blad(self):
         with self.assertRaises(RuntimeError):
             t.pola(lambda m, s, b=None: {"next": None, "results": []})
+
+
+class TagDoClaude(unittest.TestCase):
+    def test_tag_gdy_regula_nic_nie_znalazla_albo_brak_opisu(self):
+        api = FakeApi([doc(1, "Harmonogram spłat, rata kredytu", typ=7, kor=3),   # kind, no deadline
+                       doc(2, "zwykły list", typ=7, kor=3),                       # nothing missing
+                       doc(3, "zwykły list", kor=3),                              # no type
+                       doc(4, FAKTURA, typ=7, kor=3),                             # rules found it
+                       doc(5, "rata kredytu", typ=7, kor=3, tags=[51])], TAGI)    # Claude already read it
+        _, wyniki = t.przebieg(True, DZIS, api)
+        self.assertEqual({w["id"]: w["do_claude"] for w in wyniki}, {1: True, 2: False, 3: True, 4: False, 5: False})
+        self.assertEqual(api.docs[1]["tags"], [50])
+        self.assertEqual(api.docs[4].get("tags"), [])
+        self.assertNotIn("tags", dict(api.patches)[4])
+
+    def test_raport_liczy_bez_zapisu(self):
+        api = FakeApi([doc(1, "rata kredytu", typ=7, kor=3)], TAGI)
+        docs, wyniki = t.przebieg(False, DZIS, api)
+        self.assertEqual(api.patches, [])
+        self.assertIn("Dostaną tag do-claude (HOM-166): 1", t.raport(wyniki, docs))
+
+    def test_bez_tagu_w_paperless_nic_nie_oznacza(self):
+        api = FakeApi([doc(1, "rata kredytu")])
+        _, wyniki = t.przebieg(True, DZIS, api)
+        self.assertEqual((api.patches, wyniki[0]["do_claude"]), ([], False))
 
 
 class Stan(unittest.TestCase):
