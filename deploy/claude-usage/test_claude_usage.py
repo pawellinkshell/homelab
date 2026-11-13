@@ -56,8 +56,12 @@ class Base(unittest.TestCase):
             f.write("#!/bin/sh\ncat <<'EOF'\n%s\nEOF\n" % json.dumps(runs))
         os.chmod(self.cezar, 0o755)
         self.out = os.path.join(d, "usage.json")
+        self.managed = os.path.join(d, "managed-settings.json")
+        with open(self.managed, "w") as f:
+            json.dump({"permissions": {"ask": ["Bash(ssh *-ask*)", "Bash(scp *pve*)", "Bash(ssh pve -*)",
+                                               "Bash(rsync:*)", "Read(/etc/**)"]}}, f)
         self.env = mock.patch.multiple(cu, CREDENTIALS=self.creds, PROJECTS=os.path.dirname(self.projects),
-                                       CEZAR_API=self.cezar, OUT=self.out)
+                                       CEZAR_API=self.cezar, OUT=self.out, MANAGED=self.managed)
         self.env.start()
 
     def tearDown(self):
@@ -113,6 +117,39 @@ class SummaryTest(Base):
     def test_credits_disabled(self):
         self.assertEqual(cu.credits_line({"is_enabled": False}), "wyłączone")
         self.assertEqual(cu.credits_line(None), "wyłączone")
+
+
+def bash(ts, tool_id, cmd):
+    return json.dumps({"timestamp": ts, "message": {"content": [
+        {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": cmd}}]}}) + "\n"
+
+
+class AskPromptsTest(Base):
+    def write(self, *lines):
+        with open(os.path.join(self.projects, "a.jsonl"), "w") as f:
+            f.writelines(lines)
+
+    def test_counts_ask_rule_matches(self):
+        self.write(
+            bash("2026-11-08T20:00:00Z", "t1", "ssh pve-ask 'pct list' # HOM-1"),
+            bash("2026-11-08T20:00:00Z", "t1", "ssh pve-ask 'pct list' # HOM-1"),   # same call again
+            bash("2026-11-08T20:01:00Z", "t2", "cd /x && scp a pve:/tmp/"),          # second part asks
+            bash("2026-11-08T20:02:00Z", "t3", "ssh pve-op status 101"),             # lane 1, no prompt
+            bash("2026-11-08T20:03:00Z", "t4", "ssh pve -o X=1 true"),
+            bash("2026-11-06T10:00:00Z", "t5", "rsync -a x y"),                      # ":*" prefix rule
+            bash("2026-10-20T10:00:00Z", "t6", "ssh pve-ask uptime"),                # older than 7 days
+            bash("2026-11-08T20:04:00Z", "t7", "echo ssh pve-ask"),                  # not a prompt
+            '{"type": "user", "message": {"content": "tool_use Bash"}}\n',
+        )
+        self.assertEqual(cu.ask_prompts(NOW), (3, 4))
+
+    def test_summary_line_and_missing_settings(self):
+        self.write(bash("2026-11-08T20:00:00Z", "t1", "ssh asus-ask uptime"))
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            self.assertEqual(cu.summary(NOW)["klikniecia"], "dziś 1 · 7 dni 1")
+        os.remove(self.managed)
+        with mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            self.assertEqual(cu.summary(NOW)["klikniecia"], cu.NO_DATA)
 
 
 class OutputTest(Base):
