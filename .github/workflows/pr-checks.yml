@@ -2,6 +2,11 @@ name: Sprawdzenia PR
 
 # Warstwa 1 review (HOM-34): szybkie, deterministyczne sprawdzenia.
 # Nie blokują merge'a — informują. Zasady opisuje CLAUDE.md.
+#
+# Minuty Actions (HOM-211): repo jest prywatne (2000 min/mies.), a GitHub liczy
+# każdy job osobno, zaokrąglając w górę do pełnej minuty. Dlatego wszystko jest
+# w jednym jobie, MkDocs buduje się tylko przy zmianach dokumentacji, a zdarzenie
+# `edited` (zmiana tytułu/opisu) sprawdza tylko opis PR.
 
 on:
   pull_request:
@@ -12,15 +17,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
+  # Osobna grupa dla `edited`, żeby edycja opisu nie anulowała pełnych sprawdzeń commita.
+  group: pr-checks-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && 'opis' || 'pelne' }}
   cancel-in-progress: true
 
 jobs:
-  opis-pr:
-    name: Opis PR (Closes HOM-xx, bez WIP)
+  sprawdzenia:
+    name: Sprawdzenia PR
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: 8.30.1
     steps:
-      - name: Sprawdź tytuł i opis
+      - name: Opis PR (Closes HOM-xx, bez WIP)
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -42,17 +51,34 @@ jobs:
           [ "$fail" -eq 0 ] && echo "Opis PR OK."
           exit "$fail"
 
-  sekrety:
-    name: Skan sekretów (gitleaks)
-    runs-on: ubuntu-latest
-    env:
-      GITLEAKS_VERSION: 8.30.1
-    steps:
+      # Dalsze kroki: nie przy `edited` (kod się nie zmienił) i niezależnie od wyniku
+      # sprawdzenia opisu (`!cancelled()`), żeby jeden błąd nie ukrywał pozostałych.
       - name: Pobierz repozytorium
+        id: checkout
+        if: ${{ !cancelled() && github.event.action != 'edited' }}
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Zmienione pliki
+        id: zmiany
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$RUNNER_TEMP/zmiany.txt"
+          cat "$RUNNER_TEMP/zmiany.txt"
+          if grep -Eq '^(docs/|mkdocs\.yml$|requirements\.txt$|\.github/workflows/pr-checks\.yml$)' "$RUNNER_TEMP/zmiany.txt"; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+            echo "Brak zmian w dokumentacji — MkDocs pominięty."
+          fi
+
       - name: Zainstaluj gitleaks (z weryfikacją sumy kontrolnej)
+        id: gitleaks
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -68,39 +94,44 @@ jobs:
             done
             return 1
           }
+          cd "$RUNNER_TEMP"
           dl "$tarball"
           dl "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           grep " $tarball\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
           tar xzf "$tarball" gitleaks
-      - name: Skanuj commity z PR
+
+      - name: Skan sekretów (gitleaks) w commitach PR
+        if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: ./gitleaks git --no-banner --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+        run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .'
 
-  homepage:
-    name: Konfiguracja Homepage
-    runs-on: ubuntu-latest
-    steps:
-      - name: Pobierz repozytorium
-        uses: actions/checkout@v6
+      - name: Mapa adresów IP (192.168.51.x)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: python3 scripts/checks/check_ip_map.py
+
       - name: Skonfiguruj Python
+        id: python
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - name: Zainstaluj PyYAML
-        run: pip install 'pyyaml>=6,<7'
-      - name: YAML i zmienne HOMEPAGE_VAR_*
-        run: python3 scripts/checks/check_homepage.py
-      - name: docker compose config
+          cache: pip
+
+      - name: Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: |
+          pip install 'pyyaml>=6,<7'
+          python3 scripts/checks/check_homepage.py
+
+      - name: Konfiguracja Homepage (docker compose config)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         working-directory: deploy/homepage
         run: docker compose config -q
 
-  adresy:
-    name: Mapa adresów IP
-    runs-on: ubuntu-latest
-    steps:
-      - name: Pobierz repozytorium
-        uses: actions/checkout@v6
-      - name: Sprawdź adresy 192.168.51.x
-        run: python3 scripts/checks/check_ip_map.py
+      - name: Dokumentacja (mkdocs build --strict)
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.zmiany.outputs.docs == 'true' }}
+        run: |
+          pip install -r requirements.txt
+          mkdocs build --strict
