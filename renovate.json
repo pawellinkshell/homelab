@@ -7,7 +7,7 @@
     ":disableRateLimiting"
   ],
   "timezone": "Europe/Warsaw",
-  "schedule": ["* 6-9 * * 6"],
+  "schedule": ["* 6-13 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements", "custom.regex"],
   "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/"] },
   "customManagers": [
@@ -21,14 +21,35 @@
   "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "automergeSchedule": ["* 6-13 * * 6"],
   "dependencyDashboard": true,
   "dependencyDashboardTitle": "Renovate: przegląd aktualizacji obrazów",
   "commitMessagePrefix": "Aktualizacje:",
   "packageRules": [
     {
+      "description": "Automatyczny merge po zielonym „Sprawdzenia PR” (HOM-213): tylko obrazy w docker-compose.yml stosów, które pve-op app-deploy wdraża, a timer homelab-renowacja w CT 103 testuje (smoke, zdrowie kontenerów, konwersja Gotenberga) i w razie ❌ wycofuje. Wydania starsze niż 3 dni, żeby nie brać świeżo zepsutych.",
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": [
+        "deploy/homepage/docker-compose.yml",
+        "deploy/navidrome/docker-compose.yml",
+        "deploy/jellyfin/docker-compose.yml",
+        "deploy/paperless/docker-compose.yml",
+        "deploy/poczta/docker-compose.yml",
+        "deploy/ezviz-proxy/docker-compose.yml",
+        "deploy/bramka/docker-compose.yml"
+      ],
+      "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
+      "automerge": true,
+      "minimumReleaseAge": "3 days",
+      "addLabels": ["automerge"]
+    },
+    {
       "description": "Wersje główne czekają na zatwierdzenie w Dependency Dashboard.",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true,
+      "automerge": false,
       "addLabels": ["wersja-główna"]
     },
     {

@@ -12,7 +12,7 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Plans and task
 
 ## Changes to the repo
 
-- Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first. Exception: Renovate PRs (procedure: `docs/aktualizacje.md`, „Faza 4”).
+- Every change reaches `main` through a PR with `Closes HOM-xx`; create the issue first. Exception: Renovate PRs (procedure: `docs/aktualizacje.md`, „Faza 4”); Renovate merges non-major image updates of `[apps]` stacks itself and `homelab-renowacja` deploys, smokes and rolls them back (HOM-213); majors stay with the owner.
 - Open a PR only for finished work, or as a Draft.
 - A `deploy/` change updates docs in the same PR: address catalog, host description, Proxmox notes.
 - **Every new PVE guest and every new app or service gets, in the same PR:** (1) Homepage tile in `deploy/homepage/config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`; for a CT also an entry in `LXC_TILES` in `hoststats.py`, a row in tile „Systemy”; a new group needs a `tab` in `settings.yaml`, see `deploy/homepage/README.md` „Układ panelu”); (2) backup: data in nightly `vzdump` or its own job, checked after the first night; (3) automatic updates for every layer: OS (`deploy/unattended-upgrades`), images (Renovate + WUD), the rest (npm, pip, binaries) via a timer or the update report.
