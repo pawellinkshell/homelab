@@ -7,6 +7,10 @@ name: Sprawdzenia PR
 # każdy job osobno, zaokrąglając w górę do pełnej minuty. Dlatego wszystko jest
 # w jednym jobie, MkDocs buduje się tylko przy zmianach dokumentacji, a zdarzenie
 # `edited` (zmiana tytułu/opisu) sprawdza tylko opis PR.
+#
+# Runner (HOM-212): job działa na własnym runnerze w CT 105 (`deploy/gh-runner/`),
+# więc nie zużywa minut GitHuba. Runner nie ma sudo ani dostępu do sieci domowej,
+# a `setup-python` nie obsługuje Debiana 13: narzędzia Pythona idą do venv.
 
 on:
   pull_request:
@@ -24,7 +28,7 @@ concurrency:
 jobs:
   sprawdzenia:
     name: Sprawdzenia PR
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, homelab]
     timeout-minutes: 15
     env:
       GITLEAKS_VERSION: 8.30.1
@@ -111,13 +115,12 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: python3 scripts/checks/check_ip_map.py
 
-      - name: Skonfiguruj Python
+      - name: Skonfiguruj Python (venv)
         id: python
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.x'
-          cache: pip
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       - name: Konfiguracja Homepage (YAML i zmienne HOMEPAGE_VAR_*)
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
