@@ -89,6 +89,16 @@ Numer zadania bramka bierze z polecenia. Agent dopisuje go komentarzem: `ssh pve
 
 Grupa **AI** → **Bramka pasa 2**: tryb, liczniki z dzisiaj (bez kliknięcia / zatrzymane / z kliknięciem), postęp trybu cienia (ocenione / 30, ile by przeszło, ile zatrzymane) i 3 ostatnie decyzje z warstwą. Źródło: `GET http://192.168.51.10:8765/api/lane2` (bez hasła, tylko odczyt).
 
+Grupa **AI** → **Czynności agentów** ([HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)): dzienny zapis wszystkich trzech pasów. Pokazuje dzisiejsze liczniki i sumę z 7 dni:
+
+- pas 1: operacje pve-op, odmowy i błędy,
+- pas 2: polecenia wykonane bez kliknięcia, zatrzymane (osobno przez Jev i przez twardą regułę), polecenia przy wyłączonym przełączniku,
+- pas 3: polecenia z kliknięciem i ile z nich pas 2 by zatrzymał.
+
+Liczy to `update-report` na `pve` raz na godzinę z obu logów i wysyła w raporcie aktualizacji (`deploy/update-report`). `hoststats` pokazuje wynik pod `GET /api/agenci`. „⚠️ do przejrzenia” oznacza błąd operacji pve-op albo polecenie z kliknięciem, które pas 2 by zatrzymał. Raport starszy niż 3 h daje ❌.
+
+Liczba kliknięć „zezwól” jest na kafelku **Claude — limity**. Skrypt `claude-usage` w CT 103 liczy w zapisach sesji z ostatnich 7 dni polecenia Bash pasujące do reguł `ask` z `/etc/claude-code/managed-settings.json`. Wynik jest przybliżony: liczy pytania o zgodę, także te, na które właściciel odpowiedział „nie”.
+
 ## Kopia i aktualizacje
 
 - **Kopia:** kod i reguły są w repo. Na `pve` stanem są log decyzji i liczniki w `/var/lib/claude-gate/`. Host `pve` nie jest w `vzdump`; utrata logu nie psuje działania.

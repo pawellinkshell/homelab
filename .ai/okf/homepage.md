@@ -2,7 +2,7 @@
 id: homepage
 scope: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-133)
 ---
 # Homepage: dashboard in CT 101
 Purpose: start panel with one tile per service, host stats and update status.
@@ -13,6 +13,7 @@ Purpose: start panel with one tile per service, host stats and update status.
 - Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
 - Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
 - CT tiles: `LXC_TILES` in `hoststats/hoststats.py`; thresholds and hosts are at the top of that file.
+- AI page: `Czynności agentów` (`/api/agenci`) shows lane 1–3 counters from the `agents` block of the pve update report (`deploy/update-report`, hourly); `Claude — limity` shows weekly „zezwól” prompts (`deploy/claude-usage`).
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
 
 ## Do
