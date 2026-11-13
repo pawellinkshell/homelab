@@ -92,5 +92,5 @@ Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi 
 
 - Kopia: `/opt/bramka` (`.env`, log) leży na dysku CT 101, który jest w nocnym `vzdump` (`all=1`). Konfiguracja jest w repo.
 - Aktualizacje: obraz `caddy` przez Renovate (przypięty digest) i WUD; system CT 101 przez `unattended-upgrades`.
-- Kafelek: Homepage, strona AI → „Bramka podglądu” (stan z portu `8200`).
+- Kafelek: Homepage, strona Agenci → „Bramka podglądu” (stan z portu `8200`).
 - Certyfikat CA Proxmoxa (publiczny, ważny do 2036-10-21) jest wpisany w `Caddyfile`. Po wymianie CA na `pve` (`pvecm updatecerts --force`) wpisz nowy z `GET /nodes/pve/certificates/info`.

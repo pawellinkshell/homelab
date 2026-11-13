@@ -1,6 +1,6 @@
 # claude-usage
 
-Podsumowanie zużycia Claude dla kafelka **AI → Claude: limity** na Homepage ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)). Działa w CT 103.
+Podsumowanie zużycia Claude dla kafelka **Agenci → Claude — limity** na Homepage ([HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)). Działa w CT 103.
 
 | Pozycja na kafelku | Skąd |
 |---|---|

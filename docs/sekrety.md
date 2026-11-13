@@ -119,7 +119,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | WUD (panel aktualizacji) | `/opt/homepage/wud.env` (`WUD_AUTH_ADMIN_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart WUD | tak | `WUD — admin` |
 | Glances | `/opt/homepage/.env` (`HOMEPAGE_VAR_GLANCES_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart Glances i Homepage | nie | — |
 | Cezar (basic auth) | [http://cezar.home](http://cezar.home); skrót w CT 104 `/etc/caddy/cezar-auth.env` | Ty · `caddy hash-password`, wpis w pliku, restart Caddy | tak | `Cezar — panel` |
-| claude-gate (przełącznik agenta) | Homepage → AI → Claude; skrót w `pve:/etc/claude-gate/passwd` | Ty · procedura w `docs/claude-gate.md` | tak | `claude-gate — hasło właściciela` |
+| claude-gate (przełącznik agenta) | Homepage → Agenci → Claude; skrót w `pve:/etc/claude-gate/passwd` | Ty · procedura w `docs/claude-gate.md` | tak | `claude-gate — hasło właściciela` |
 | Odtwarzacz wizjera (go2rtc) | `/opt/ezviz-proxy/.env` (`GO2RTC_WEB_PASSWORD`, użytkownik `wizjer`) | wdrożenie · nowa wartość w pliku, `app-deploy ezviz-proxy` | tak | `Wizjer — odtwarzacz` |
 | Konto EZVIZ (chmura) | aplikacja EZVIZ; proxy używa kluczy z `/opt/ezviz-proxy/.env` | Ty · aplikacja EZVIZ | tak | `EZVIZ — konto` |
 | Skrzynki pocztowe (WP, 3× Gmail: hasła aplikacji) | `/opt/poczta/sekrety/wp.haslo`, `/opt/poczta/sekrety/gmail.haslo`, `/opt/poczta/sekrety/gmail2.haslo`, `/opt/poczta/sekrety/gmail3.haslo` | Ty · nowe hasło aplikacji u dostawcy, zapis do pliku przez `read -rs` | tak | `Poczta — <skrzynka> (hasło aplikacji)` |

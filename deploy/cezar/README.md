@@ -240,7 +240,7 @@ Wyłączenie awaryjne: `rm /etc/claude-code/managed-settings.json` w CT 104. Prz
 
 ## Dostęp do panelu
 
-**http://cezar.home** (kafelek AI → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
+**http://cezar.home** (kafelek Agenci → Cezar na Homepage) — w domu przez LAN, poza domem przez trasę subnetu Tailscale. Login i hasło sprawdza Caddy. Zapasowo: https://cezar.tail5ef6d5.ts.net (Tailscale Serve → ten sam Caddy).
 
 Ustawienie lub zmiana hasła, na `pve`: `pct enter 104`, potem `/usr/local/sbin/cezar-set-password` (pełna ścieżka — sesja `pct enter` nie ma `/usr/local/sbin` w PATH).
 
