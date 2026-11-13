@@ -831,6 +831,8 @@ def raport(db, now=None, od_ts=None, probka=None):
         lines += ([""] if lines else []) + [f"{IKONY['subskrypcje']} Subskrypcje ({len(subs)})"]
         naglowki.add(lines[-1])
         lines += subs[:MAX_POZYCJI]
+        if len(subs) > MAX_POZYCJI:
+            lines.append(f"… i {len(subs) - MAX_POZYCJI} więcej")
     for e in ("niepewne", "alert"):
         if not grupy[e]:
             continue
@@ -1263,7 +1265,7 @@ def zapisz_subskrypcje(db, klucz, ts, mail):
 def skanuj_subskrypcje(db, od_ts, puls=None):
     """Read the archive since od_ts for subscription events (the first run and the CLI).
     Returns the number of new events."""
-    n = 0
+    n, wlasne = 0, wlasne_adresy()
     for klucz, _konto, _folder, path, ts in nowe_pliki(od_ts, set()):
         if puls:
             puls()
@@ -1271,7 +1273,8 @@ def skanuj_subskrypcje(db, od_ts, puls=None):
             mail = wczytaj_mail(path)
         except Exception:  # noqa: BLE001 - one unreadable file must not end the scan
             continue
-        n += zapisz_subskrypcje(db, klucz, ts, mail)
+        if mail is not None and mail["adres"] not in wlasne:
+            n += zapisz_subskrypcje(db, klucz, ts, mail)
     db.commit()
     return n
 
@@ -1486,7 +1489,10 @@ def petla():
         now = time.time()
         rap = None
         try:
-            pierwszy_skan_subskrypcji(db, now, puls_stanu())   # once, HOM-202
+            try:   # once, HOM-202; a failed scan must not stop labelling
+                pierwszy_skan_subskrypcji(db, now, puls_stanu())
+            except Exception as e:  # noqa: BLE001
+                print(f"odsiew: skan subskrypcji: {type(e).__name__}: {e}"[:200], flush=True)
             wynik = przebieg(db, now, puls=puls_stanu())
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
