@@ -64,3 +64,7 @@ Stos z tego katalogu uruchomiony próbnie w CT 101 (katalog tymczasowy, osobny p
 - pamięć: `app` ok. 120 MB, `db` ok. 50 MB.
 
 Do sprawdzenia po wdrożeniu w `/opt/spliit`: adres w tailnecie po zalogowaniu sidecara i pierwsza kopia w `vzdump`.
+
+## Wdrożenie (2026-11-13)
+
+`/opt/spliit` założony przez `ssh pve-op mkdir-app 101 spliit`, pliki z `main`, `.env` z nowym hasłem bazy, `docker compose up -d db app`. `GET /api/health` → 200, `python3 scripts/smoke/smoke.py spliit` ✅ (Spliit nie jest już w `"wylaczone"`). Sidecar `rozliczenia` czeka na klucz Tailscale (sekcja „Tailscale (Ty)”).
