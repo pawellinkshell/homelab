@@ -65,7 +65,7 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### Klienci Immicha
 
-- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale (VPN On Demand włączony na stałe).
+- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale i subnet router `pve` (On Demand: w sieci komórkowej zawsze, w domowym Wi-Fi wyłączony; [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale)).
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
 
 ### claude-gate (host `pve`)
