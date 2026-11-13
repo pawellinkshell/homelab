@@ -137,11 +137,16 @@ def start_preview(config_dir, tag):
             tar.add(os.path.join(config_dir, f), arcname=f)
     tmp = ssh("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
               data=buf.getvalue()).decode().strip()
-    image = ssh("docker inspect -f '{{.Image}}' homepage").decode().strip()
     name = f"hl-podglad-{tag}"
-    ssh(f"docker run -d --rm --name {name} --network {NETWORK} --security-opt no-new-privileges"
-        f" -e PUID=$(id -u) -e PGID=$(id -g) -e HOMEPAGE_ALLOWED_HOSTS={name}:3000"
-        f" --env-file /opt/homepage/.env -v {tmp}:/app/config {image} >/dev/null")
+    try:
+        image = ssh("docker inspect -f '{{.Image}}' homepage").decode().strip()
+        ssh(f"docker run -d --rm --name {name} --network {NETWORK} --security-opt no-new-privileges"
+            f" -e PUID=$(id -u) -e PGID=$(id -g) -e HOMEPAGE_ALLOWED_HOSTS={name}:3000"
+            f" --env-file /opt/homepage/.env -v {tmp}:/app/config {image} >/dev/null")
+    except BaseException:
+        # main() only learns tmp from the return value, so clean up here on failure.
+        ssh(f"docker rm -f {name} >/dev/null 2>&1; rm -rf {shlex.quote(tmp)}", check=False)
+        raise
     return name, tmp
 
 
@@ -205,6 +210,11 @@ def main():
         tabs = tabs_from_settings(fh.read())
     if a.strony:
         wanted = {s.strip().lower() for s in a.strony.split(",")}
+        known = {slug(t) for t in tabs} | {t.lower() for t in tabs}
+        unknown = sorted(wanted - known)
+        if unknown:
+            print("Nie ma takich stron: " + ", ".join(unknown) + " (są: " + ", ".join(tabs) + ")",
+                  file=sys.stderr)
         tabs = [t for t in tabs if slug(t) in wanted or t.lower() in wanted]
     if not tabs:
         sys.exit("Brak stron do zrzutu (settings.yaml → layout → tab).")
@@ -237,7 +247,11 @@ def main():
                     "marginLeft": "0", "marginRight": "0",
                     }, stdin_field="waitForExpression",
                     stdin=MEASURE_JS.format(width=w, delay=a.czekaj * 1000).encode())
-                h = height_from_pdf(pdf) or 3000
+                h = height_from_pdf(pdf)
+                if h is None:
+                    h = 3000
+                    print(f"Uwaga: {url} @ {w}px — nie udało się zmierzyć wysokości, biorę {h} px",
+                          file=sys.stderr, flush=True)
                 h = min(max(h + 16, 600), MAX_HEIGHT)
                 img = gotenberg(shot, "/forms/chromium/screenshot/url", {
                     "url": url, "width": str(w), "height": str(h), "clip": "true",
