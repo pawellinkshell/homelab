@@ -23,7 +23,7 @@ Rules:
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
-- cache and limit guard hook tests (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
+- hook tests: cache guard, limit guard, PR watch (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
 - OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.

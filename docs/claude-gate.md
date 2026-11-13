@@ -95,7 +95,7 @@ Grupa **AI** → **Czynności agentów** ([HOM-133](https://linear.app/pawel-lin
 - pas 2: polecenia wykonane bez kliknięcia, zatrzymane (osobno przez Jev i przez twardą regułę), polecenia przy wyłączonym przełączniku,
 - pas 3: polecenia z kliknięciem i ile z nich pas 2 by zatrzymał.
 
-Liczy to `update-report` na `pve` raz na godzinę z obu logów i wysyła w raporcie aktualizacji (`deploy/update-report`). `hoststats` pokazuje wynik pod `GET /api/agenci`. „⚠️ do przejrzenia” oznacza błąd operacji pve-op albo polecenie z kliknięciem, które pas 2 by zatrzymał. Raport starszy niż 3 h daje ❌.
+Liczy to `update-report` na `pve` raz na godzinę z obu logów i wysyła w raporcie aktualizacji (`deploy/update-report`). `hoststats` pokazuje wynik pod `GET /api/agenci`. „⚠️ do przejrzenia” oznacza błąd operacji pve-op albo polecenie z kliknięciem, które pas 2 by zatrzymał. Raport starszy niż 3 h daje ❌. „Brak zapisanych decyzji” oznacza, że logu jeszcze nie ma: claude-gate zakłada go przy pierwszej decyzji, więc w trybie cienia może go nie być przez kilka dni.
 
 Liczba kliknięć „zezwól” jest na kafelku **Claude — limity**. Skrypt `claude-usage` w CT 103 liczy w zapisach sesji z ostatnich 7 dni polecenia Bash pasujące do reguł `ask` z `/etc/claude-code/managed-settings.json`. Wynik jest przybliżony: liczy pytania o zgodę, także te, na które właściciel odpowiedział „nie”.
 
