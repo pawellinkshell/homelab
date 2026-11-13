@@ -54,8 +54,22 @@ class Wdroz(unittest.TestCase):
         self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
 
     def test_denied_or_restored_deploy_does_not_roll_back(self):
-        for rc_in, out in ((3, "pve-op: denied"), (1, "config failed; previous files restored")):
-            self.assertEqual(self.go({"app-deploy": (rc_in, out)}, []), (rc_in, ["app-deploy"]))
+        for rc_in, out, want in ((3, "pve-op: denied", 3),
+                                 (1, "config failed; previous files restored", 5),
+                                 (1, "git fetch failed: x", wdroz.DEPLOY_FAILED)):
+            self.assertEqual(self.go({"app-deploy": (rc_in, out)}, []), (want, ["app-deploy"]))
+
+    def test_health_starting_gets_extra_attempts(self):
+        start = [{"stack": "homepage", "check": "kontenery", "result": "FAIL",
+                  "detail": "hoststats Up 20 seconds (health: starting)"}]
+        with mock.patch.object(wdroz, "run_checks", side_effect=[start] * 5 + [PASS]) as rc, \
+                mock.patch.object(wdroz.time, "sleep"), redirect_stdout(io.StringIO()):
+            self.assertFalse(wdroz.failed(wdroz.check("homepage")))
+        self.assertEqual(rc.call_count, 6)
+        with mock.patch.object(wdroz, "run_checks", side_effect=[FAIL] * 9) as rc, \
+                mock.patch.object(wdroz.time, "sleep"), redirect_stdout(io.StringIO()):
+            wdroz.check("homepage")
+        self.assertEqual(rc.call_count, wdroz.ATTEMPTS)
 
     def test_nothing_deployed_and_broken_does_not_roll_back(self):
         rc, called = self.go({"app-deploy": (0, "nothing to do: /opt/homepage matches")}, [FAIL] * 3)

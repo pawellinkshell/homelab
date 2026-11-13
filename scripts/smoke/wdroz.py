@@ -8,11 +8,15 @@ Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's s
 moment after `up -d`. A failed check, or app-deploy reporting "files installed, then ..."
 (compose up failed or a container is not running), runs `ssh pve-op app-rollback <stack>`
 and smoke again, and the exit code is 1. Exit 0: deployed (or nothing to do) and smoke has
-no ❌. Stacks without smoke checks only get a warning. The agent runs this instead of a bare
+no ❌. Exit 1 = smoke ❌ (rolled back, or the stack was broken before). Any other app-deploy
+failure (denied, busy, fetch failed, files restored by pve-op) is not a smoke result: its pve-op
+code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks without smoke
+checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
 
 Each smoke attempt also checks the stack's containers over `ssh docker` (HOM-213): a container
-"(unhealthy)" or still "(health: starting)" is ❌, and stacks in PROBES run a probe script inside
+"(unhealthy)" or still "(health: starting)" is ❌ (while only "starting" fails, up to
+STARTING_EXTRA more attempts follow: slow healthchecks and migrations), and stacks in PROBES run a probe script inside
 a container (Paperless: a real Gotenberg conversion with Paperless's own client, the lesson of
 HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without `ssh docker`
 these checks are ⏭️.
@@ -26,6 +30,8 @@ import time
 import smoke
 
 ATTEMPTS = 3
+STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
+DEPLOY_FAILED = 5
 WAIT = 30
 SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -106,11 +112,15 @@ def run_checks(stack):
 
 def check(stack, attempts=ATTEMPTS, wait=WAIT):
     """Smoke the stack until it has no FAIL; return the last results."""
-    for i in range(attempts):
+    i = 0
+    while True:
         if i:
             time.sleep(wait)
         results = run_checks(stack)
-        if not any(r["result"] == "FAIL" for r in results):
+        i += 1
+        if not failed(results):
+            break
+        if i >= attempts + (STARTING_EXTRA if only_starting(results) else 0):
             break
     print(smoke.report(results), flush=True)
     return results
@@ -118,6 +128,12 @@ def check(stack, attempts=ATTEMPTS, wait=WAIT):
 
 def failed(results):
     return any(r["result"] == "FAIL" for r in results)
+
+
+def only_starting(results):
+    bad = [r for r in results if r["result"] == "FAIL"]
+    return bool(bad) and all(r["check"] == "kontenery" and "health: starting" in r["detail"]
+                             and "unhealthy" not in r["detail"] for r in bad)
 
 
 def rollback(stack, why):
@@ -143,7 +159,7 @@ def main(argv=None):
     if rc != 0:
         if "files installed, then" in out:
             return rollback(stack, "app-deploy zainstalował pliki, ale stos nie działa")
-        return rc
+        return DEPLOY_FAILED if rc == 1 else rc
     if "shadow: nothing installed" in out:
         print("wdroz: pve-op w trybie shadow: nic nie wdrożono, smoke pominięty")
         return 0

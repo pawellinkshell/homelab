@@ -58,7 +58,7 @@ class Pass(unittest.TestCase):
         s.update(kw)
         r.save(s)
 
-    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True):
+    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None):
         fake = FakeGH(history, files)
         calls = []
 
@@ -66,6 +66,7 @@ class Pass(unittest.TestCase):
             calls.append(stack)
             return wdroz
         with mock.patch.object(r, "gh", side_effect=fake), \
+                mock.patch.object(r, "clock", side_effect=clock or (lambda: now)), \
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
@@ -116,6 +117,67 @@ class Pass(unittest.TestCase):
         self.assertEqual(st["czeka"]["jellyfin"]["prs"], [30])
         rc, calls, fake, st = self.go([commit("c1", "x (#30)")], {})
         self.assertEqual((calls, st["czeka"]), (["jellyfin"], {}))
+
+    def test_deploy_error_is_not_a_smoke_failure(self):
+        self.state()
+        hist = [commit("c1", "x (#50)"), commit("old", "")]
+        files = {"c1": ["deploy/homepage/docker-compose.yml"]}
+        rc, calls, fake, st = self.go(hist, files, wdroz=(5, "git fetch failed: x"))
+        self.assertEqual((fake.posts, st["wstrzymane"]), ([], {}))
+        self.assertFalse(self.linear.called)
+        self.assertEqual(st["czeka"]["homepage"]["proby"], 1)
+        for _ in range(r.MAX_TRIES - 1):
+            rc, calls, fake, st = self.go([commit("c1", "")], {}, wdroz=(5, "git fetch failed"))
+        self.assertEqual((st["czeka"], st["wstrzymane"]), ({}, {}))
+        self.assertEqual(self.linear.call_args[1]["labels"], r.AGENT_LABELS)
+        self.assertTrue(dict(fake.comments())["50"].startswith("⚠️"))
+
+    def test_no_deploy_starts_near_the_backup_window(self):
+        self.state()
+        hist = [commit("c2", "y (#71)"), commit("c1", "x (#70)"), commit("old", "")]
+        files = {"c1": ["deploy/homepage/docker-compose.yml"],
+                 "c2": ["deploy/jellyfin/docker-compose.yml"]}
+        start = dt.datetime(2026, 11, 14, 0, 40)
+        times = [start, start, dt.datetime(2026, 11, 14, 1, 1)]  # homepage, its ✅, jellyfin
+        rc, calls, fake, st = self.go(hist, files, now=start,
+                                      clock=lambda: times.pop(0) if len(times) > 1 else times[0])
+        self.assertEqual(calls, ["homepage"])
+        self.assertEqual(list(st["czeka"]), ["jellyfin"])
+        # a pass that ran too long also stops
+        self.state(czeka={"jellyfin": {"prs": [71], "commits": ["c2"], "files": []}})
+        late = DAY + r.PASS_BUDGET
+        rc, calls, fake, st = self.go([commit("c2", "")], {}, clock=lambda: late)
+        self.assertEqual((calls, list(st["czeka"])), ([], ["jellyfin"]))
+
+    def test_linear_down_still_holds_the_stack(self):
+        self.state()
+        hist = [commit("c1", "x (#80)"), commit("old", "")]
+        files = {"c1": ["deploy/homepage/docker-compose.yml"]}
+        with mock.patch.object(r, "revert_pr", return_value=None):
+            fake = FakeGH(hist, files)
+            with mock.patch.object(r, "gh", side_effect=fake), \
+                    mock.patch.object(r, "clock", return_value=DAY), \
+                    mock.patch.object(r, "wdroz", return_value=(1, "smoke ❌ → wycofuję")), \
+                    mock.patch.object(r, "linear_issue", side_effect=OSError("down")), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(r.one_pass(DAY), 0)
+        st = r.load()
+        self.assertEqual((st["wstrzymane"], st["czeka"]), ({"homepage": r.NO_ISSUE}, {}))
+        self.assertIn("Linear niedostępny", dict(fake.comments())["80"])
+        # the hold is not released through Linear and the next merge is not deployed
+        rc, calls, fake, st = self.go([commit("c2", "y (#81)"), commit("c1", "")],
+                                      {"c2": ["deploy/homepage/docker-compose.yml"]},
+                                      linear_open=False)
+        self.assertEqual((calls, st["wstrzymane"]), ([], {"homepage": r.NO_ISSUE}))
+
+    def test_owner_ask_says_whether_it_was_rolled_back(self):
+        self.state()
+        hist = [commit("c1", "x (#60)"), commit("old", "")]
+        files = {"c1": ["deploy/homepage/docker-compose.yml"]}
+        self.go(hist, files, wdroz=(1, "nic nie wdrożono, a smoke ma ❌"))
+        ask = self.linear.call_args[0][2]
+        self.assertIn("nic nie wycofano", ask)
+        self.assertNotIn("wycofana w CT 101", ask)
 
     def test_failure_files_issue_revert_pr_and_holds_stack(self):
         self.state()
