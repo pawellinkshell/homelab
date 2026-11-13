@@ -287,13 +287,16 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
             continue  # OCR still running: next pass
         try:
             odp, w["koszt"] = wolaj(SYSTEM, zapytanie(doc, tekst, sl))
-            stan["koszt"] += w["koszt"]
+        except (ClaudeError, urllib.error.URLError, OSError, ValueError) as e:
+            # no key, provider down, out of credit, rate limit: not the document's fault, so
+            # no attempt is counted; the rest of the pass would fail the same way
+            w["blad"] = f"OpenRouter przy #{doc['id']}: {type(e).__name__}: {str(e)[:120]}"
+            break
+        stan["koszt"] += w["koszt"]
+        try:
             prop = w["prop"] = odpowiedz(odp, sl)
-        except ClaudeError as e:
-            w["blad"] = f"#{doc['id']}: {e}"
-            break   # no key: nothing else will work either; not the document's fault
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            nieudane(w, f"#{doc['id']}: {type(e).__name__}: {str(e)[:120]}")
+        except ValueError as e:   # the answer for this document is unusable: counts as an attempt
+            nieudane(w, f"#{doc['id']}: odpowiedź: {str(e)[:120]}")
             continue
         w["decyzja"] = prop["pewnosc"] < PROG or bool(prop["pytanie"])
         body, w["zmiany"], nowy = ({}, [], None) if w["decyzja"] else plan(doc, prop, ids, opcje, sl, dzis)

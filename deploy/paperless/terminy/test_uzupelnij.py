@@ -153,10 +153,22 @@ class Przebieg(unittest.TestCase):
         self.assertNotIn("korespondent", api.notes[0][1].split("Propozycja")[0])
 
     def test_zla_odpowiedz_i_brak_klucza(self):
-        wyniki = u.przebieg(True, DZIS, self.api, Claude("bez json", u.ClaudeError("brak klucza")))
-        self.assertIn("ValueError", wyniki[0]["blad"])
+        stan = {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
+        wyniki = u.przebieg(True, DZIS, self.api, Claude("bez json", u.ClaudeError("brak klucza")), stan=stan)
+        self.assertIn("odpowiedź", wyniki[0]["blad"])
         self.assertIn("brak klucza", wyniki[1]["blad"])
         self.assertEqual(self.api.patches, [])   # the document keeps do-claude: tried again
+        self.assertEqual(stan["proby"], {"1": 1})   # only the bad answer counts
+
+    def test_blad_dostawcy_nie_liczy_prob_i_konczy_przebieg(self):
+        stan = {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
+        for blad in (t.urllib.error.HTTPError(u.URL, 402, "Payment Required", None, None),
+                     t.urllib.error.URLError("timeout"), TimeoutError("read"), ValueError("not json")):
+            claude = Claude(blad, odp())
+            wyniki = u.przebieg(True, DZIS, self.api, claude, stan=stan)
+            self.assertEqual(len(wyniki), 1, blad)   # stopped after the first document
+            self.assertIn("OpenRouter", wyniki[0]["blad"])
+        self.assertEqual((stan["proby"], self.api.patches), ({}, []))
 
     def test_dokument_jest_danymi(self):
         claude = Claude(odp(), odp())
