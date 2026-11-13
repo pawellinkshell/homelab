@@ -1,11 +1,12 @@
 ---
-id: documents
-scope: [deploy/paperless/**, docs/dokumenty.md]
+type: Module
+description: OCR archive of documents with import folders, ASN barcodes and nightly export.
+code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
-Purpose: OCR archive of documents with import folders, ASN barcodes and nightly export.
 
 ## Facts
 - CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`. Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, tailscale. OCR `pol+eng`.

@@ -1,11 +1,12 @@
 ---
-id: backup
-scope: [deploy/nightly-backup/**, deploy/vzdump-check/**]
+type: Module
+description: What is backed up, when, and how to verify the night.
+code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
-Purpose: what is backed up, when, and how to verify the night.
 
 ## Facts
 - ASUS (192.168.51.14, PBS datastore `wd12`) is woken by WoL; window roughly 01:55–04:47. Outside it ASUS services do not answer (normal).

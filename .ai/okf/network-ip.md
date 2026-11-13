@@ -1,16 +1,17 @@
 ---
-id: network-ip
-scope: [docs/service-addresses.md]
+type: Policy
+description: Pick a free address and keep DNS working.
+code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Network and IP addresses: 192.168.51.0/24
-Purpose: pick a free address and keep DNS working.
 
 ## Facts
 - `.1` router ASUS RT-AX89X (gateway, DHCP, fallback DNS); `.2`–`.9` never used; `.16`–`.99` free pool for new servers; `.100`–`.254` DHCP pool; `.255` broadcast (WoL).
 - Map: `.10` pve, `.11` VM 100 HA (`ha.home`), `.12` CT 101 docker (`immich.home`), `.13` CT 102 AdGuard, `.14` ASUS pbs+PBS, `.15` CT 103 claude, `.16` CT 104 cezar. Next free: `.17` (check the map, it may have moved).
-- Every `.2`–`.99` address has a DHCP reservation on the router (agent has no router access).
+- Every used static address in `.10`–`.99` has a DHCP reservation on the router (agent has no router access).
 - DHCP gives AdGuard `.13` as DNS and the router `.1` as fallback; internet must work without the Lenovo.
 - Both DNS servers must answer `*.home` identically: create the name as the host name in the router reservation, never as an AdGuard-only alias.
 - Ports on CT 101 (`.12`): Homepage 3000, hoststats 8080, Immich 2283, Power Tools 8001, FileBrowser 8090, Navidrome 4533, Jellyfin 8096, Paperless 8000, Firefly 8100, Spliit 8120, mail webmail 8110. Tailscale sidecars give HTTPS names under `tail5ef6d5.ts.net`.
