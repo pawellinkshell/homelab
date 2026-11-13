@@ -1002,6 +1002,28 @@ def term_render(now=None):
     return {"stan": stan, "najblizsze": term_list(soon), "po_terminie": term_list(late)}
 
 
+def term_ha(now=None):
+    """Numbers for Home Assistant REST sensors (HOM-164): GET /api/terminy/ha.
+    Counts are null until the first successful pass, so HA shows „nieznany” instead of 0;
+    `aktualne` is false when the service is down or stale (counts then come from the last pass)."""
+    now = time.time() if now is None else now
+    s = _term_json()
+    out = {"aktualne": False, "n_po_terminie": None, "n_30_dni": None, "najblizszy_termin": None,
+           "najblizszy_opis": None, "po_terminie_opis": None}
+    if not s or not s.get("ts"):
+        return out
+    today = datetime.date.fromtimestamp(now).isoformat()
+    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
+    late = [p for p in items if str(p.get("termin", "")) < today]
+    soon = [p for p in items if str(p.get("termin", "")) >= today]
+    fresh = now - s["ts"] <= max(TERM_STALE_MIN, 3 * s.get("co_ile", 600))
+    out.update(aktualne=fresh and not s.get("blad"), n_po_terminie=len(late), n_30_dni=len(soon),
+               najblizszy_termin=str(soon[0].get("termin")) if soon else None,
+               najblizszy_opis=term_item(soon[0]) if soon else None,
+               po_terminie_opis=" · ".join(term_item(p) for p in late) if late else None)
+    return out
+
+
 # --- czynności agentów na pve (HOM-133) --------------------------------------------
 # update-report na pve (co godzinę) dołącza do raportu blok „agents”: liczniki z logu pve-op
 # (pas 1) i claude-gate (pas 2 i 3) z 7 dni. Wynik: GET /api/agenci.
@@ -1225,6 +1247,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, fin_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
+        if parts == ["api", "terminy", "ha"]:
+            return self._send(200, term_ha())
         if parts == ["api", "agenci"]:
             return self._send(200, agents_render())
         if parts == ["api", "summary"]:

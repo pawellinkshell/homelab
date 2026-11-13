@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-13 (HOM-185)
+updated: 2026-11-13 (HOM-164)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
@@ -14,6 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag.
 - Workflow "PDF: zdejmij hasło" tries owner's password list; passwords are stored in plain text in the DB and in the export (same access level as the documents). Helper: `pdf-haslo` (reads via `read -rs`).
 - Types/tags set by `schemat.py` (creates only missing items); inbox tag `skrzynka`; filename format `rok/korespondent/typ – tytuł`.
+- Home Assistant (HOM-164): integration `paperless_ngx` with account `ha` (`ha-schemat.py`: 4 view perms, no staff, so `/api/status` 403 and HA diagnostic sensors unavailable by design), token `sekrety/ha/token`. Deadline sensors poll hoststats `GET :8080/api/terminy/ha` (REST in HA `configuration.yaml`, owner-managed; no agent access to HA).
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 

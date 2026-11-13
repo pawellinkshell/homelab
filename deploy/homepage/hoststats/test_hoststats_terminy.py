@@ -72,6 +72,31 @@ class DeadlinesTile(unittest.TestCase):
             json.dump({"blad": "RuntimeError: brak pól własnych", "blad_ts": NOW, "co_ile": 600}, f)
         self.assertEqual(self.h.term_render(NOW)["stan"], "❌ odczyt terminów nie działa: RuntimeError: brak pól własnych")
 
+    def test_ha_not_deployed(self):
+        out = self.h.term_ha(NOW)
+        self.assertFalse(out["aktualne"])
+        self.assertIsNone(out["n_po_terminie"])
+        self.assertIsNone(out["najblizszy_termin"])
+
+    def test_ha_numbers(self):
+        self.render([item(1, "2026-12-01", "odnowić"), item(3, "2026-11-20")], [item(2, "2026-11-01")])
+        out = self.h.term_ha(NOW)
+        self.assertEqual(out, {"aktualne": True, "n_po_terminie": 1, "n_30_dni": 2,
+                               "najblizszy_termin": "2026-11-20", "najblizszy_opis": "20.11 opłacić — dok 3",
+                               "po_terminie_opis": "01.11 opłacić — dok 2"})
+
+    def test_ha_nothing_due_is_zero(self):
+        self.render()
+        out = self.h.term_ha(NOW)
+        self.assertEqual((out["aktualne"], out["n_po_terminie"], out["n_30_dni"]), (True, 0, 0))
+        self.assertIsNone(out["najblizszy_termin"])
+
+    def test_ha_stale_or_error_is_not_current(self):
+        self.render(ts=NOW - 3600)
+        self.assertFalse(self.h.term_ha(NOW)["aktualne"])
+        self.render(blad="OSError: x")
+        self.assertFalse(self.h.term_ha(NOW)["aktualne"])
+
     def test_summary_line(self):
         self.render([], [item(2, "2026-11-01")])
         with mock.patch.object(self.h, "summary_hosts", return_value=(0, 0, "ok")), \

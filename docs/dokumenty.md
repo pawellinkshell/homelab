@@ -134,6 +134,73 @@ Dobrze wiedzieć:
 - Jeden dokument ma jeden termin. Z harmonogramu rat reguły biorą najbliższą ratę w dniu odczytu, kolejnych nie przestawiają.
 - Reguły szukają daty tuż przy zwrocie, np. „okres ubezpieczenia od … do …”, „termin płatności”, „płatne do”, „oferta ważna do”, „obowiązuje do”, „w terminie do dnia”. Ogólne warunki umów („w terminie 30 dni od…”) nie tworzą terminu. Lista reguł: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless#terminy-z-dokumentów-hom-163).
 
+## Home Assistant
+
+Home Assistant pokazuje liczniki Paperlessa i terminy z dokumentów, a gdy termin minie bez „Załatwione”, wysyła powiadomienie na iPhone'a ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)).
+
+- **Liczniki** (integracja Paperless-ngx): wszystkie dokumenty, dokumenty w skrzynce (tag `skrzynka`), tagi, typy, korespondenci, miejsce na dysku i dostępna aktualizacja Paperlessa. Odświeżanie co 2 minuty.
+- **Terminy** (z [Terminów i przypomnień](#terminy-i-przypomnienia)): `sensor.dokumenty_po_terminie` (liczba) i `sensor.najblizszy_termin_z_dokumentow` (data; w atrybutach opis, np. „20.11 opłacić 1 234,50 zł — Polisa OC”). Odświeżanie co 10 minut.
+- **Powiadomienie**: przychodzi, gdy liczba dokumentów po terminie rośnie. Po zaznaczeniu „Załatwione” liczba spada i nic nie przychodzi. Poranny raport poczty dalej przypomina o wszystkich zaległych.
+- Konto `ha` w Paperlessie ma tylko podgląd. Czujniki stanu Paperlessa (baza, indeks, Celery, Redis…) są celowo niedostępne: wymagają konta administratora.
+
+### Włączenie (Ty, raz)
+
+**1. Integracja Paperless-ngx.** Klucz konta `ha` leży tylko w CT 101. Wyświetl go na `pve` jako root i skopiuj (nie wklejaj go nigdzie poza Home Assistantem):
+
+```bash
+pct exec 101 -- cat /opt/paperless/sekrety/ha/token; echo
+```
+
+W Home Assistancie: Ustawienia → Urządzenia i usługi → Dodaj integrację → „Paperless-ngx”. Adres `http://192.168.51.12:8000` (koniecznie z `http://`), klucz API z polecenia wyżej, „Weryfikuj certyfikat SSL” wyłączone. Zatwierdź.
+
+**2. Czujniki terminów.** Potrzebny jest dodatek do edycji plików: Ustawienia → Dodatki → Sklep z dodatkami → „File editor” → Zainstaluj → Uruchom → „Otwórz interfejs”. Otwórz `/homeassistant/configuration.yaml` i dopisz na końcu (jeśli plik ma już sekcję `rest:`, dopisz tylko jej elementy):
+
+```yaml
+# Terminy z dokumentów Paperlessa (HOM-164): homelab docs/dokumenty.md, „Home Assistant”
+rest:
+  - resource: http://192.168.51.12:8080/api/terminy/ha
+    scan_interval: 600
+    sensor:
+      - name: Dokumenty po terminie
+        unique_id: paperless_terminy_po_terminie
+        icon: mdi:file-alert
+        state_class: measurement
+        value_template: "{{ value_json.n_po_terminie }}"
+        json_attributes: [po_terminie_opis, aktualne]
+      - name: Najbliższy termin z dokumentów
+        unique_id: paperless_terminy_najblizszy
+        device_class: date
+        value_template: "{{ value_json.najblizszy_termin }}"
+        json_attributes: [najblizszy_opis, n_30_dni, aktualne]
+```
+
+Zapisz. Narzędzia deweloperskie → YAML → „Sprawdź konfigurację” (ma być „Konfiguracja poprawna”) → „Uruchom ponownie” → „Uruchom ponownie Home Assistanta”.
+
+**3. Powiadomienie.** Ustawienia → Automatyzacje i sceny → Utwórz automatyzację → Utwórz nową automatyzację → menu ⋮ → „Edytuj w YAML”. Wklej poniższy kod, podmień `notify.mobile_app_iphone` na tę samą nazwę co w automatyzacji „Poczta - raport dzienny” i zapisz.
+
+```yaml
+alias: Dokumenty - termin minął
+triggers:
+  - trigger: state
+    entity_id: sensor.dokumenty_po_terminie
+conditions:
+  # tylko wzrost liczby; pomija start Home Assistanta (z „niedostępny” na liczbę)
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state.state | int(-1) >= 0
+         and trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+actions:
+  - action: notify.mobile_app_iphone
+    data:
+      title: "⏰ Dokumenty po terminie: {{ trigger.to_state.state }}"
+      message: >-
+        {{ state_attr('sensor.dokumenty_po_terminie', 'po_terminie_opis') }}
+        · Załatwione? Zaznacz w Paperlessie.
+mode: single
+```
+
+**4. Sprawdź.** Narzędzia deweloperskie → Stany: `sensor.dokumenty_po_terminie` ma liczbę (nie „nieznany”), `sensor.najblizszy_termin_z_dokumentow` datę albo „nieznany”, gdy w 30 dniach nic nie ma. Integracja Paperless-ngx pokazuje urządzenie z licznikami. Wyślij agentowi tylko te dwie linie ze stanami.
+
 ## Bezpieczeństwo kopii
 
 - Oryginały leżą na dysku Crucial w `/mnt/crucial/dokumenty`. Paperless ich nie zmienia; obok trzyma kopię PDF/A z rozpoznanym tekstem. Oryginały plików z `do-konwersji` (ZIP-y, `.pptx`, Pages, …) są w `dokumenty/oryginaly`.

@@ -147,6 +147,25 @@ Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dos
 
 Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
 
+## Home Assistant (HOM-164)
+
+Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opis i kroki dla właściciela: [`docs/dokumenty.md`](../../docs/dokumenty.md#home-assistant).
+
+| Co | Gdzie |
+|---|---|
+| Konto | `ha` z `ha-schemat.py` (Django shell; tworzy brakujące, uprawnienia zawsze resetuje do listy w skrypcie): `view_document`, `view_tag`, `view_correspondent`, `view_documenttype`, bez hasła i bez `staff` (czujniki stanu `/api/status` → 403, celowo). Workflow **„Home Assistant: podgląd liczników”** daje kontu podgląd każdego nowego dokumentu |
+| Token | `/opt/paperless/sekrety/ha/token` (700/600); wartość tylko tam i w konfiguracji integracji w HA |
+| Terminy | HA czyta `GET http://192.168.51.12:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy usługa `terminy` stoi albo zgłasza błąd). Przed pierwszym przebiegiem `terminy` liczby są `null` |
+
+```bash
+cd /opt/paperless
+docker compose exec -T webserver python3 manage.py shell < ha-schemat.py
+umask 077; mkdir -p sekrety/ha
+docker compose exec -T webserver python3 manage.py drf_create_token ha | grep -o '[0-9a-f]\{40\}' > sekrety/ha/token
+```
+
+Stan 2026-11-13: konto i token utworzone; `/api/statistics/` 200 (197 dokumentów), `/api/remote_version/` 200, `/api/status/` 403.
+
 ## Tailscale
 
 Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny kontener, `serve.json` kieruje `https://docs…` na `http://webserver:8000`, a Paperless publikuje port `8000` w LAN sam. Dostęp w domu działa także bez Tailscale.
