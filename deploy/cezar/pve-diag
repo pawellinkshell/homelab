@@ -8,7 +8,13 @@ Połączenie przypina klucz publiczny certyfikatu PVE (curl --pinnedpubkey).
 Certyfikat PVE jest samopodpisany, więc -k wyłącza tylko sprawdzanie CA;
 inny klucz serwera kończy się błędem.
 
+Bramka podglądu (HOM-247): gdy jest plik z tokenem bramki agentów, pve-diag czyta API
+przez bramkę http://192.168.51.12:8203 (ona dokłada swój token PVEAuditor). Po włączeniu
+zapory CT 104 to jedyna droga do API PVE. Bez pliku bramki: bezpośrednio, jak niżej.
+
 Konfiguracja (zmienne środowiskowe, wszystkie opcjonalne):
+  PVE_BRAMKA      adres bramki (domyślnie http://192.168.51.12:8203)
+  BRAMKA_TOKEN_FILE  token agenta do bramki (domyślnie ~/.config/homelab/bramka-token)
   PVE_HOST        adres API (domyślnie 192.168.51.10:8006)
   PVE_NODE        węzeł (domyślnie pve)
   PVE_TOKEN_FILE  plik z nagłówkiem "PVEAPIToken=user@realm!id=sekret"
@@ -32,6 +38,17 @@ TOKEN_FILE = os.path.expanduser(
 # wygenerowaniu nowego klucza — wtedy zaktualizuj też docs/lenovo-pve.md.
 PIN = os.environ.get(
     "PVE_PIN", "sha256//1LMkpytzEatDoNoxGs0tlthdfCdaogkeUwtwP30HXuc=")
+BRAMKA = os.environ.get("PVE_BRAMKA", "http://192.168.51.12:8203")
+BRAMKA_TOKEN_FILE = os.path.expanduser(
+    os.environ.get("BRAMKA_TOKEN_FILE", "~/.config/homelab/bramka-token"))
+
+
+def read_token(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 def die(msg):
@@ -40,18 +57,19 @@ def die(msg):
 
 
 def api(path, **params):
-    try:
-        with open(TOKEN_FILE) as f:
-            token = f.read().strip()
-    except OSError as e:
-        die(f"brak tokenu ({TOKEN_FILE}): {e.strerror}")
-    url = f"https://{HOST}/api2/json{path}"
-    if params:
-        url += "?" + urlencode({k: v for k, v in params.items() if v is not None})
-    proc = subprocess.run(
-        ["curl", "-sS", "-k", "--pinnedpubkey", PIN, "--max-time", "20",
-         "-H", f"Authorization: {token}", "-w", "\n%{http_code}", url],
-        capture_output=True, text=True)
+    query = ("?" + urlencode({k: v for k, v in params.items() if v is not None})) if params else ""
+    gate = read_token(BRAMKA_TOKEN_FILE)
+    if gate:
+        cmd = ["curl", "-sS", "--max-time", "20", "-H", f"Authorization: Bearer {gate}",
+               "-w", "\n%{http_code}", f"{BRAMKA}/api2/json{path}{query}"]
+    else:
+        token = read_token(TOKEN_FILE)
+        if not token:
+            die(f"brak tokenu bramki ({BRAMKA_TOKEN_FILE}) ani tokenu PVE ({TOKEN_FILE})")
+        cmd = ["curl", "-sS", "-k", "--pinnedpubkey", PIN, "--max-time", "20",
+               "-H", f"Authorization: {token}", "-w", "\n%{http_code}",
+               f"https://{HOST}/api2/json{path}{query}"]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         die(f"curl {proc.returncode}: {proc.stderr.strip()}"
             + (" (inny klucz certyfikatu niż przypięty!)" if proc.returncode == 90 else ""))

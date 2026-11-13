@@ -5,14 +5,18 @@ Takes one receipt (a Paperless-ngx document or a local file), has Claude read it
 product category each, checks that the items add up to the receipt total and points at the matching
 Firefly III transaction. Nothing is written anywhere: the result is JSON on stdout.
 
-  PAPERLESS_TOKEN=... FIREFLY_TOKEN=... python3 scripts/finanse/paragony.py --dokument 123
+  FIREFLY_TOKEN=... python3 scripts/finanse/paragony.py --dokument 123
   python3 scripts/finanse/paragony.py --plik /tmp/paragon.jpg --bez-firefly
 
 The reader is the `claude` CLI in print mode (owner decision 2026-11-11: receipts are read by an AI
 model; CT 103 has no Anthropic API key, the CLI runs on the subscription). The receipt is copied to a
 private temporary directory and Claude gets one tool, Read, so nothing can be changed by what a receipt says.
 
-Env: PAPERLESS_TOKEN (read-only use, one GET), PAPERLESS_URL, FIREFLY_TOKEN (GET only), FIREFLY_URL,
+Paperless is read through the agent read-only gate (`:8202`, token in ~/.config/homelab/bramka-token,
+HOM-247), the only Paperless path CT 103 has once the egress firewall is on. PAPERLESS_TOKEN (a user
+token) switches to the app itself at PAPERLESS_URL instead, e.g. for the owner on another machine.
+
+Env: PAPERLESS_TOKEN, PAPERLESS_URL, PAPERLESS_BRAMKA_URL, BRAMKA_TOKEN_FILE, FIREFLY_TOKEN (GET only), FIREFLY_URL,
 PARAGONY_CLAUDE (path of the CLI). The output holds real purchases: never commit it.
 """
 import argparse
@@ -34,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kategorie import Firefly  # noqa: E402
 
 PAPERLESS = os.environ.get("PAPERLESS_URL", "http://192.168.51.12:8000")
+PAPERLESS_BRAMKA = os.environ.get("PAPERLESS_BRAMKA_URL", "http://192.168.51.12:8202")
 CLAUDE = os.environ.get("PARAGONY_CLAUDE", os.path.expanduser("~/.local/bin/claude"))
 MODEL = "sonnet"
 READ_TIMEOUT = 300  # seconds for one receipt
@@ -220,10 +225,28 @@ def read_receipt(path, model=MODEL, run=subprocess.run):
 
 # ---------------------------------------------------------------- Paperless
 
-def fetch_document(doc_id, token, folder, opener=urllib.request.urlopen):
-    """Download the original of a Paperless document into `folder` (file mode 0600). Returns the path."""
-    req = urllib.request.Request(f"{PAPERLESS}/api/documents/{int(doc_id)}/download/?original=true",
-                                 headers={"Authorization": "Token " + token})
+def paperless_access():
+    """(base URL, Authorization value): the user's own PAPERLESS_TOKEN, else the agent gate."""
+    if os.environ.get("PAPERLESS_TOKEN"):
+        return PAPERLESS, "Token " + os.environ["PAPERLESS_TOKEN"]
+    path = os.path.expanduser(os.environ.get("BRAMKA_TOKEN_FILE", "~/.config/homelab/bramka-token"))
+    try:
+        with open(path, encoding="utf-8") as fh:
+            gate = fh.read().strip()
+    except OSError:
+        gate = ""
+    if not gate:
+        sys.exit(f"Brak tokenu: nie ma tokenu bramki ({path}) ani zmiennej PAPERLESS_TOKEN "
+                 "(token użytkownika Paperlessa z prawem odczytu).")
+    return PAPERLESS_BRAMKA, "Bearer " + gate
+
+
+def fetch_document(doc_id, token, folder, opener=urllib.request.urlopen, base=None, auth=None):
+    """Download the original of a Paperless document into `folder` (file mode 0600). Returns the path.
+    `base`/`auth` from paperless_access(); without them `token` is a Paperless user token."""
+    base = base or PAPERLESS
+    req = urllib.request.Request(f"{base}/api/documents/{int(doc_id)}/download/?original=true",
+                                 headers={"Authorization": auth or "Token " + token})
     try:
         with opener(req, timeout=120) as resp:
             kind = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -231,7 +254,7 @@ def fetch_document(doc_id, token, folder, opener=urllib.request.urlopen):
     except urllib.error.HTTPError as err:
         sys.exit(f"Paperless: dokument {doc_id}: HTTP {err.code}")
     except OSError as err:
-        sys.exit(f"Paperless nie odpowiada ({PAPERLESS}): {err}")
+        sys.exit(f"Paperless nie odpowiada ({base}): {err}")
     if kind not in EXTENSIONS:
         sys.exit(f"Paperless: dokument {doc_id} ma typ {kind or 'nieznany'}; czytam tylko PDF i zdjęcia")
     path = os.path.join(folder, f"dokument-{int(doc_id)}{EXTENSIONS[kind]}")
@@ -345,9 +368,8 @@ def main(argv=None):
         ff = Firefly(os.environ["FIREFLY_TOKEN"])
     with tempfile.TemporaryDirectory(prefix="paragon-pobrany-") as folder:
         if args.dokument is not None:
-            if not os.environ.get("PAPERLESS_TOKEN"):
-                sys.exit("Brak tokenu: ustaw zmienną PAPERLESS_TOKEN (token użytkownika Paperlessa z prawem odczytu).")
-            path = fetch_document(args.dokument, os.environ["PAPERLESS_TOKEN"], folder)
+            base, auth = paperless_access()
+            path = fetch_document(args.dokument, None, folder, base=base, auth=auth)
         else:
             path = args.plik
             if not os.path.isfile(path):

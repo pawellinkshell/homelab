@@ -8,8 +8,13 @@ Usage (from CT 103 or any LAN host, read-only, stdlib only):
     python3 scripts/smoke/smoke.py --json paperless
     python3 scripts/smoke/smoke.py --zapisz /var/lib/claude-usage/smoke.json   # Homepage tile
 
-Each check is PASS, FAIL or SKIP. SKIP = the check needs a read-only token or a known
-object that is not set up yet (token files under ~/.config/homelab/, see TOKENS; known
+Every app check goes through the agent read-only gate on CT 101 (HOM-247): health paths via
+port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate ports with the
+agent token. CT 103/104 may reach apps only that way once the egress firewall is on
+(deploy/zapora-agentow). Direct exceptions: DNS (AdGuard, router) and Paperless MCP :8130.
+
+Each check is PASS, FAIL or SKIP. SKIP = the check needs the gate token or a known
+object that is not set up yet (token file under ~/.config/homelab/, see TOKENS; known
 objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
 deployed yet, skips all its checks). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service (the agent gate checks send write requests
@@ -31,11 +36,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APPS = "192.168.51.12"           # CT 101 docker
 ADGUARD = "192.168.51.13"
 ROUTER = "192.168.51.1"
-HA = "192.168.51.11"
+ZDROWIE = f"http://{APPS}:8200/zdrowie"   # gate health paths, one per app (deploy/bramka/Caddyfile)
 TIMEOUT = 10
 TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
-# Read-only tokens, one per service (CLAUDE.md „Secrets”). The file holds only the token.
-TOKENS = {"immich": "smoke-immich", "paperless": "smoke-paperless", "bramka": "bramka-token"}
+# Agent token of the read-only gate (CLAUDE.md „Secrets”). The file holds only the token.
+TOKENS = {"bramka": "bramka-token"}
 UA = "homelab-smoke"
 
 
@@ -69,7 +74,8 @@ def http(url, headers=None, limit=65536, method="GET", data=None):
 
 def expect(status, want, url):
     if status not in (want if isinstance(want, tuple) else (want,)):
-        raise Fail(f"{url}: HTTP {status}, oczekiwano {want}")
+        hint = " (bramka nie dostała odpowiedzi od aplikacji)" if status in (502, 504) and url.startswith(ZDROWIE) else ""
+        raise Fail(f"{url}: HTTP {status}, oczekiwano {want}{hint}")
 
 
 def get_json(url, headers=None):
@@ -187,7 +193,7 @@ def router_same_answer():
 
 
 def homepage_page():
-    url = f"http://{APPS}:3000/"
+    url = f"{ZDROWIE}/homepage"
     status, _, body = http(url)
     expect(status, 200, url)
     # gethomepage's own meta description: another app on port 3000 would not have it
@@ -197,25 +203,25 @@ def homepage_page():
 
 
 def homepage_hoststats():
-    s = get_json(f"http://{APPS}:8080/api/summary")
+    s = get_json(f"{ZDROWIE}/hoststats")
     if not isinstance(s, dict) or not s:
         raise Fail("hoststats /api/summary: puste podsumowanie")
     return f"hoststats: {len(s)} pól podsumowania"
 
 
 def immich_ping():
-    if get_json(f"http://{APPS}:2283/api/server/ping").get("res") != "pong":
+    if get_json(f"{ZDROWIE}/immich").get("res") != "pong":
         raise Fail("Immich /api/server/ping: brak „pong”")
     return "serwer odpowiada"
 
 
 def immich_asset():
-    key = token("immich")
+    auth = bramka_auth()
     aid = known("immich", "asset_id")
     out = []
     for kind, path in (("miniatura", "thumbnail"), ("oryginał", "original")):
-        url = f"http://{APPS}:2283/api/assets/{urllib.parse.quote(aid)}/{path}"
-        status, h, body = http(url, {"x-api-key": key, "Range": "bytes=0-65535"}, limit=65536)
+        url = f"http://{APPS}:{BRAMKA['immich'][0]}/api/assets/{urllib.parse.quote(aid)}/{path}"
+        status, h, body = http(url, {**auth, "Range": "bytes=0-65535"}, limit=65536)
         expect(status, (200, 206), url.replace(aid, "<id>"))
         if not body:
             raise Fail(f"Immich {kind}: pusta odpowiedź")
@@ -224,17 +230,17 @@ def immich_asset():
 
 
 def paperless_api():
-    url = f"http://{APPS}:8000/api/"
+    url = f"{ZDROWIE}/paperless"
     status, _, _ = http(url)
     expect(status, (200, 302, 401, 403), url)
     return f"API odpowiada (HTTP {status} bez logowania)"
 
 
 def paperless_search():
-    t = token("paperless")
+    auth = bramka_auth()
     q = known("paperless", "query")
-    url = f"http://{APPS}:8000/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
-    n = get_json(url, {"Authorization": "Token " + t}).get("count", 0)
+    url = f"http://{APPS}:{BRAMKA['paperless'][0]}/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
+    n = get_json(url, auth).get("count", 0)
     if not n:
         raise Fail(f"wyszukiwanie „{q}”: 0 dokumentów")
     return f"wyszukiwanie „{q}”: {n} dok."
@@ -312,7 +318,7 @@ def bramka_wyszukiwanie():
 
 
 def firefly_login():
-    url = f"http://{APPS}:8100/login"
+    url = f"{ZDROWIE}/firefly"
     status, _, body = http(url)
     expect(status, 200, url)
     # Laravel login form: the page renders only when the app, its config and sessions work
@@ -324,7 +330,7 @@ def firefly_login():
 def firefly_api():
     # No token: Firefly API tokens are full access. A JSON 401 shows the API, its router and
     # the auth layer answer (an error page or a proxy failure gives HTML or 5xx).
-    url = f"http://{APPS}:8100/api/v1/about"
+    url = f"{ZDROWIE}/firefly-api"
     status, h, body = http(url, {"Accept": "application/vnd.api+json"})
     expect(status, 401, url)
     if "json" not in str(h.get("Content-Type", "")):
@@ -333,7 +339,7 @@ def firefly_api():
 
 
 def poczta_webmail():
-    url = f"http://{APPS}:8110/"
+    url = f"{ZDROWIE}/poczta"
     status, _, body = http(url)
     expect(status, 200, url)
     if b"roundcube" not in body.lower():
@@ -360,16 +366,17 @@ STACKS = {
                 ("router zgodny", router_same_answer)],
     "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats)],
     "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],
+    # MCP stays direct: agents use it with their own MCP token (firewall exception, HOM-247).
     "paperless": [("API", paperless_api), ("wyszukiwanie", paperless_search),
                   ("MCP", simple(f"http://{APPS}:8130/health", b'"ok"')),
                   ("MCP bez tokenu", simple(f"http://{APPS}:8130/mcp", want_status=401))],
     "firefly": [("logowanie", firefly_login), ("API", firefly_api)],
     "poczta": [("webmail", poczta_webmail), ("IMAP", poczta_imap)],
-    "jellyfin": [("health", simple(f"http://{APPS}:8096/health", b"Healthy"))],
-    "navidrome": [("ping", simple(f"http://{APPS}:4533/ping"))],
-    "spliit": [("health", simple(f"http://{APPS}:8120/api/health"))],
-    "filebrowser": [("strona", simple(f"http://{APPS}:8090/"))],
-    "homeassistant": [("manifest", simple(f"http://{HA}/manifest.json", b"Home"))],
+    "jellyfin": [("health", simple(f"{ZDROWIE}/jellyfin", b"Healthy"))],
+    "navidrome": [("ping", simple(f"{ZDROWIE}/navidrome"))],
+    "spliit": [("health", simple(f"{ZDROWIE}/spliit"))],
+    "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
+    "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
     "bramka": [("zdrowie", simple(f"http://{APPS}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
