@@ -93,7 +93,7 @@ Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
 - `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**`, `.github/**`,
 - `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
 - `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
-- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`,
+- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`,
 - konfiguracja Renovate, `.gitmodules`.
 
 Tę samą listę ma [`.github/CODEOWNERS`](https://github.com/pawellinkshell/homelab/blob/main/.github/CODEOWNERS); test pilnuje, żeby obie się zgadzały. GitHub Free nie egzekwuje `CODEOWNERS` w prywatnym repo, więc plik jest opisem zasady i zacznie działać, gdy repo dostanie ochronę gałęzi.

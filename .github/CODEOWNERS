@@ -29,6 +29,7 @@ CLAUDE.local.md @pawellinkshell
 /deploy/vzdump-check/ @pawellinkshell
 /deploy/unattended-upgrades/ @pawellinkshell
 /deploy/claude-usage/ @pawellinkshell
+/deploy/smoke/ @pawellinkshell
 
 # Renovate config and submodules
 /renovate.json @pawellinkshell
