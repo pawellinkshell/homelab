@@ -390,34 +390,153 @@ class OpportunitiesAndJobs(Base):
         self.assertEqual(place["Senior w firmie C"], ("praca", None, "drzewo"))
         self.assertEqual(place["Punkty"][0], "okazja")
 
-    def test_weekly_report_lists_offers_best_paid_first_and_opportunities(self):
+    def test_full_page_lists_offers_best_paid_first_and_daily_report_leaves_them_out(self):
         self.offers()
-        r = self.o.raport(self.db, self.PONIEDZIALEK + 1, oferty=True)
-        self.assertIn("💰 Okazje (1)\n• Program — Punkty\n\n", r["message"])
-        self.assertIn("💼 Oferty pracy z tygodnia (3, ze stawką 2)\n• $160k-$200k — Senior w firmie B\n"
-                      "• 18 000 PLN — Senior w firmie A", r["message"])
+        r = self.o.raport(self.db, self.PONIEDZIALEK + 1)
+        self.assertIn("💰 Okazje (1)\n• Program — Punkty", r["message"])
+        self.assertNotIn("💼", r["message"])   # the weekly summary lists them (HOM-170)
         self.assertTrue(r["message"].endswith("Oferty pracy: 3 · szum: 1"))
-        self.assertNotIn("💼", self.o.raport(self.db, self.PONIEDZIALEK + 1)["message"])
-        # the daily report sends the list on the weekly sample day only
         self.o.raport_dzienny(self.db, self.PONIEDZIALEK + 2)
-        with open(os.path.join(self.o.STAN, "raport.txt"), encoding="utf-8") as f:
-            self.assertIn("💼 Oferty pracy z tygodnia", f.read())
         d = self.o.wczytaj_json(os.path.join(self.o.STAN, "raport", "pelny.json"))
         sekcje = {s["etykieta"]: s for s in d["sekcje"]}
         self.assertEqual(list(sekcje), ["okazja", "praca", "szum"])
         self.assertEqual([p["placa"] for p in sekcje["praca"]["pozycje"]],
                          ["$160k-$200k", "Płaca 18 000 PLN"[6:], None])
-        self.o.raport_dzienny(self.db, self.PONIEDZIALEK + 86400)
-        with open(os.path.join(self.o.STAN, "raport.txt"), encoding="utf-8") as f:
-            self.assertNotIn("💼", f.read())
 
     def test_old_database_gets_the_new_columns(self):
         self.db.execute("ALTER TABLE maile DROP COLUMN okazja")
         self.db.execute("ALTER TABLE maile DROP COLUMN placa")
+        self.db.execute("ALTER TABLE maile DROP COLUMN kwota")
+        self.db.execute("ALTER TABLE maile DROP COLUMN masowa")
         self.db.commit()
         self.db = self.o.baza()
         kolumny = {r[1] for r in self.db.execute("PRAGMA table_info(maile)")}
-        self.assertTrue({"okazja", "placa"} <= kolumny)
+        self.assertTrue({"okazja", "placa", "kwota", "masowa"} <= kolumny)
+
+
+class WeeklySummary(Base):
+    """Weekly summary on the sample day (HOM-170)."""
+    PONIEDZIALEK = time.mktime((2026, 11, 16, 8, 0, 0, 0, 0, -1))
+
+    def wiersz(self, klucz, od, ts, etykieta="szum", zrodlo="jev", **kol):
+        row = {"klucz": klucz, "konto": "wp", "folder": "INBOX", "ts": ts, "od": od,
+               "temat": klucz, "etykieta": etykieta, "zrodlo": zrodlo, **kol}
+        self.db.execute(f"INSERT INTO maile ({', '.join(row)}) VALUES "
+                        f"({', '.join(':' + k for k in row)})", row)
+        self.db.commit()
+
+    def tydzien(self):
+        p = self.PONIEDZIALEK
+        wiek = NOW - p + 3600   # an hour before the Monday pass
+        for temat, tresc in (("Senior A", "Płaca 18 000 PLN"), ("Senior B", "$160k-$200k"),
+                             ("Senior C", "bez stawki")):
+            self.mail(temat=temat, tresc=tresc, od="LinkedIn <jobs-noreply@linkedin.com>", wiek=wiek)
+        for n in range(2):
+            self.mail(temat=f"Przejazd {n}", tresc="Mamy nadzieję\nSuma: 12,50 zł\nZniżka -1,00 zł",
+                      od="Bolt <receipts@bolt.eu>", wiek=wiek)
+        self.mail(temat="Kwota transakcji", tresc="Kwota transakcji: 1344,50 PLN, opłaty 0,00 PLN",
+                  od="Tpay <powiadomienia@tpay.com>", wiek=wiek)
+        self.mail(temat="Paczka wysłana", od="Allegro <powiadomienia@allegro.pl>", wiek=wiek)
+        self.mail(temat="Punkty", od="Program <a@punkty.pl>", wiek=wiek)
+        self.mail(temat="Rabat", od="Sklep <b@sklep.pl>", wiek=wiek)
+        self.mail(temat="Rabat 2", od="Sklep <c@sklep.pl>", wiek=wiek)
+        self.mail(temat="Wydanie 12", od="News <n@news.example.pl>", wiek=wiek,
+                  naglowki="List-Unsubscribe: <mailto:u@news.example.pl>\n")
+        by = {"Punkty": odp("szum", okazja=0.96), "Wydanie 12": odp("informacja")}
+        self.o.przebieg(self.db, p, lambda q, s, retries=1: by.get(s["subject"], odp("szum")))
+        # history from before the week: a known shop, a read newsletter, one nobody reads
+        self.wiersz("wp/punkty-old", "Program <a@punkty.pl>", p - 30 * 86400)
+        for i, czyt in enumerate((True, False, True, False)):
+            self.wiersz(f"wp/news{i}", "News <n@news.example.pl>", p - (20 + i) * 86400, masowa=1)
+            self.wiersz(f"wp/spam{i}", "X <x@spam.example.com>", p - (20 + i) * 86400, masowa=1)
+            # a routine notice the owner reads is not a newsletter: no list headers
+            self.wiersz(f"wp/bank{i}", "Bank <b@bank.example.pl>", p - (20 + i) * 86400,
+                        etykieta="informacja", masowa=0)
+        self.wiersz("wp/spam-new", "X <x@spam.example.com>", p - 86400, masowa=1)
+        self.wiersz("wp/bank-new", "Bank <b@bank.example.pl>", p - 86400, etykieta="informacja",
+                    masowa=0)
+        nowe = self.db.execute("SELECT klucz, od FROM maile WHERE od LIKE '%news%' AND ts > ?",
+                               (p - 7 * 86400,)).fetchone()
+        czytane = {f"wp/news{i}": c for i, c in enumerate((True, False, True, False))}
+        czytane.update({f"wp/spam{i}": False for i in range(4)})
+        czytane.update({nowe["klucz"]: False, "wp/spam-new": False, "wp/bank-new": True})
+        czytane.update({f"wp/bank{i}": True for i in range(4)})
+        return czytane
+
+    def test_sections(self):
+        czytane = self.tydzien()
+        r = self.o.zestawienie(self.db, self.PONIEDZIALEK + 60, czytane)
+        self.assertEqual(r["title"], "Poczta: zestawienie tygodnia 09.11–16.11 (tryb próbny)")
+        m = r["message"]
+        self.assertIn("💼 Oferty pracy (3, ze stawką 2)\n• $160k-$200k — Senior B\n"
+                      "• 18 000 PLN — Senior A\n\n", m)
+        self.assertIn("💰 Okazje (1)\n• Program — Punkty\n\n", m)
+        # 2 of 5 mails read (40%), one this week; spam.example.com is never read
+        self.assertIn("📰 Czytane newslettery (1)\n• news.example.pl, czytasz 40%\n\n", m)
+        self.assertIn("🧾 Paragony (4, z kwotą 3: 1\u00a0369,50 zł)\n• Tpay — 1\u00a0344,50 zł\n"
+                      "• Bolt ×2 — 25,00 zł\n• Allegro\n\n", m)
+        # sklep.pl is new and unknown; punkty.pl and news.example.pl were seen before; the tree
+        # knows Bolt, Tpay, Allegro and LinkedIn
+        self.assertIn("🆕 Nowi nadawcy bez reguły (1)\n• sklep.pl ×2 (szum ×2)\n\n", m)
+        self.assertNotIn("bank.example.pl", m)
+        self.assertTrue(m.endswith("Tydzień: 13 wiadomości · paragony i zamówienia: 4 · "
+                                   "oferty pracy: 3 · szum: 3 · informacje: 2"))
+        self.assertLessEqual(len(m), self.o.MAX_RAPORT)
+
+    def test_receipt_amounts(self):
+        k = self.o.kwota
+        self.assertEqual(k("Suma: 0,00 zł Odblokowanie 1,50 zł Czas 13,17 zł"), 0.0)
+        self.assertEqual(k("Do zapłaty\n\n  45,99 PLN, rabat 100,00 zł"), 45.99)
+        self.assertEqual(k("3 x 5,00 zł oraz 9,99 zł"), 9.99)       # no total word: the largest
+        self.assertEqual(k("PLN 1 234.00"), 1234.0)
+        self.assertIsNone(k("Zamówienie z 12.11.2026, 3 szt."))
+        self.assertIsNone(k(None))
+        self.tydzien()
+        kw = {r["temat"]: r["kwota"] for r in self.db.execute("SELECT * FROM maile")}
+        self.assertEqual((kw["Przejazd 0"], kw["Kwota transakcji"], kw["Paczka wysłana"]),
+                         (12.5, 1344.5, None))
+
+    def test_read_flag_comes_from_the_file_name(self):
+        a = self.mail(temat="a", flagi=":2,S")
+        b = self.mail(temat="b", flagi=":2,RS")
+        c = self.mail(temat="c", flagi=":2,F")
+        d = self.mail(temat="d", sub="new", flagi="")
+        out = self.o.przeczytane(NOW - 86400)
+        klucz = lambda p: "wp/" + os.path.basename(p).split(":2,")[0]  # noqa: E731
+        self.assertEqual([out[klucz(x)] for x in (a, b, c, d)], [True, True, False, False])
+
+    def test_empty_week(self):
+        r = self.o.zestawienie(self.db, NOW, {})
+        self.assertEqual(r["message"], "Nic do zestawienia.\n\nTydzień: 0 wiadomości")
+
+    def test_sent_once_per_week_on_the_sample_day_and_retried(self):
+        czytane = self.tydzien()
+        pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc\n")
+        sent = []
+
+        def post(req, timeout):
+            sent.append(json.loads(req.data))
+            return io.BytesIO()
+        p = self.PONIEDZIALEK
+        self.assertFalse(self.o.czas_na_zestawienie(self.db, p - 2 * 3600))   # before 07:00
+        self.assertFalse(self.o.czas_na_zestawienie(self.db, p + 86400))      # Tuesday
+        self.assertTrue(self.o.czas_na_zestawienie(self.db, p))
+        zle = mock.Mock(side_effect=urllib.error.URLError("x"))
+        with mock.patch.object(self.o, "przeczytane", return_value=czytane):
+            self.assertFalse(self.o.zestawienie_tygodniowe(self.db, p, zle)["wyslany"])
+            self.assertTrue(self.o.czas_na_zestawienie(self.db, p + 600))   # tried again
+            self.assertTrue(self.o.zestawienie_tygodniowe(self.db, p + 600, post)["wyslany"])
+        self.assertIn("zestawienie tygodnia", sent[0]["title"])
+        self.assertIn("💼 Oferty pracy", sent[0]["message"])
+        self.assertEqual(sent[0]["url"], self.o.RAPORT_URL)
+        self.assertFalse(self.o.czas_na_zestawienie(self.db, p + 3600))
+        self.assertTrue(self.o.czas_na_zestawienie(self.db, p + 7 * 86400))
+        with open(os.path.join(self.o.STAN, "zestawienie.txt"), encoding="utf-8") as f:
+            self.assertTrue(f.read().startswith(sent[0]["title"]))
+        self.o.zapisz_stan(self.db, {"zestawienie": {"wyslany": True}}, None, p)
+        self.o.zapisz_stan(self.db, {}, None, p + 600)   # a later pass keeps the last one
+        stan = self.o.wczytaj_json(os.path.join(self.o.STAN, "odsiew.json"))
+        self.assertEqual(stan["zestawienie"], {"wyslany": True})
 
 
 class Pass(Base):
