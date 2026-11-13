@@ -6,6 +6,9 @@
 
 One pass:
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
+   Checked again before each stack: no deploy starts within LEAD of the window or after
+   PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
+   the remaining stacks stay pending for the next pass.
 2. New commits on main since the last pass (GitHub API through `gh`), only those by renovate[bot].
    The first pass only records the current main.
 3. Per stack (deploy/<stack>/...), at most one deploy per pass, however many PRs touched it:
@@ -13,12 +16,20 @@ One pass:
      (app-deploy, smoke + container health + probes, app-rollback on ❌);
    - other stacks or files (Dockerfile, requirements: app-deploy does not build) → no deploy,
      a PR comment says so; the agent deploys them by hand (docs/aktualizacje.md).
-   - pve-op busy, denied or silent (exit other than 0/1) → the stack stays pending for next pass.
+   - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
+     result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
+     issue for the agent (no hold, no owner label), and the stack leaves the queue.
 4. The result goes as a comment under each Renovate PR of the stack.
 5. On ❌: Linear issue with label `czeka-na-właściciela` and a „Dla właściciela” comment, a PR
    reverting the update (when the stack had exactly one new Renovate commit and nothing changed
    its files since), and the stack is held: later Renovate merges for it are not deployed until
    that Linear issue is Done or Canceled.
+Renovate merges of a held stack get a „Nie wdrażam” comment and leave the queue: after the hold
+ends, the stack is deployed with its next Renovate change (or by hand), not retroactively.
+Only the 100 newest commits on main are read: a gap longer than that (timer off for days) is
+skipped with a stderr line. A failed `contents` PUT can leave a `renowacja/wycofanie-*` branch.
+If Linear is down on ❌, the stack is held anyway as `brak-zadania` (the PR comment says so);
+that hold never ends by itself: create the issue and set it in stan.json, or delete the entry.
 State: $STATE_DIRECTORY/stan.json (default ~/.local/state/homelab-renowacja/stan.json).
 Exit 0 = pass done (also when a deploy failed: that is reported, not a broken unit); 1 = pass
 could not run (GitHub unreachable, state unreadable); 2 = bad usage.
@@ -43,10 +54,16 @@ BOT = "renovate[bot]"
 AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka"}
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
+LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
+PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: unit TimeoutStartSec=3600
+NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
+clock = dt.datetime.now
 LINEAR_API = "https://api.linear.app/graphql"
 LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
                                                  "~/.config/homelab/linear-token"))
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
+AGENT_LABELS = ["Bug", "agent", "Obszar/lenovo-pve"]
+MAX_TRIES = 6
 OUT_LIMIT = 3500
 
 
@@ -154,19 +171,20 @@ def linear(query, variables=None):
     return res["data"]
 
 
-def linear_issue(title, description, ask):
-    """New HOM issue with the owner label and a „Dla właściciela” comment; returns identifier."""
+def linear_issue(title, description, ask=None, labels=None):
+    """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url)."""
     t = linear("""query { team(id: "HOM") { id labels(first: 100) {
         nodes { id name isGroup parent { name } } } } }""")["team"]
     names = {(f"{x['parent']['name']}/" if x.get("parent") else "") + x["name"]: x["id"]
              for x in t["labels"]["nodes"] if not x.get("isGroup")}
-    ids = [names[n] for n in LINEAR_LABELS if n in names]
+    ids = [names[n] for n in (labels or LINEAR_LABELS) if n in names]
     i = linear("""mutation($i: IssueCreateInput!) { issueCreate(input: $i) {
         issue { id identifier url } } }""", {"i": {
         "teamId": t["id"], "title": title, "description": description, "labelIds": ids}})
     i = i["issueCreate"]["issue"]
-    linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
-           {"i": {"issueId": i["id"], "body": ask}})
+    if ask:
+        linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
+               {"i": {"issueId": i["id"], "body": ask}})
     return i["identifier"], i["url"]
 
 
@@ -251,9 +269,10 @@ def fail_report(stack, entry, out, head, dry):
     steps += ("3. Jeśli ta wersja ma zostać pominięta na stałe, napisz to w komentarzu: agent "
               "doda regułę w `renovate.json`.\n")
     ask = ("**Dla właściciela**\n\n"
-           f"**Co:** aktualizacja `{stack}` ({prs}) nie przeszła testu działania i została "
-           f"wycofana w CT 101.\n\n"
-           f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
+           f"**Co:** aktualizacja `{stack}` ({prs}) nie przeszła testu działania"
+           + (" i została wycofana w CT 101.\n\n" if rolled else
+              "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
+           + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
            f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
            f"**Jak sprawdzić:** kafelek „Testy działania” na Homepage pokazuje `{stack}` bez ❌.\n\n"
            f"**Co agent zrobi potem:** naprawi albo przypnie wersję i zamknie to zadanie; wtedy "
@@ -261,7 +280,13 @@ def fail_report(stack, entry, out, head, dry):
     if dry:
         print(f"[Linear] {title}\n{ask}")
         return "HOM-?", "(sucho)", revert
-    ident, url = linear_issue(title, desc, ask)
+    try:
+        ident, url = linear_issue(title, desc, ask)
+    except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+        print(f"renowacja: zadanie w Linear nie powstało ({e}); {stack} wstrzymany jako "
+              f"{NO_ISSUE}", file=sys.stderr)
+        ident, url = NO_ISSUE, (f"(Linear niedostępny, zadania nie ma: agent zakłada je ręcznie "
+                                f"i wpisuje do stan.json `wstrzymane`)")
     return ident, url, revert
 
 
@@ -271,6 +296,10 @@ def one_pass(now, dry=False):
         print(f"renowacja: okno backupu ({now:%H:%M}), nic nie robię")
         return 0
     for stack, ident in list(state["wstrzymane"].items()):
+        if ident == NO_ISSUE:
+            print(f"renowacja: {stack} wstrzymany bez zadania w Linear (stan.json)",
+                  file=sys.stderr)
+            continue
         try:
             if not linear_open(ident):
                 print(f"renowacja: {ident} zamknięte, wznawiam {stack}")
@@ -285,6 +314,11 @@ def one_pass(now, dry=False):
         save(state)  # commits are now in "czeka": a crash below does not lose them
     for stack, entry in sorted(pending.items()):
         prs = entry["prs"]
+        t = clock()
+        if not dry and (in_window(t) or in_window(t + LEAD) or t - now >= PASS_BUDGET):
+            print(f"renowacja: {t:%H:%M}, za blisko okna backupu albo przebieg za długi; "
+                  f"{', '.join(sorted(pending))} czekają na następny przebieg")
+            break
         if stack in state["wstrzymane"]:
             ident = state["wstrzymane"][stack]
             for pr in prs:
@@ -312,7 +346,7 @@ def one_pass(now, dry=False):
         if rc == 0:
             for pr in prs:
                 comment(pr, f"✅ `renowacja`: `{stack}` wdrożony w CT 101, test działania "
-                            f"bez ❌ ({dt.datetime.now():%Y-%m-%d %H:%M})." + block(out), dry)
+                            f"bez ❌ ({clock():%Y-%m-%d %H:%M})." + block(out), dry)
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident
@@ -322,9 +356,24 @@ def one_pass(now, dry=False):
                             + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
                             + "." + block(out), dry)
         else:
-            print(f"renowacja: {stack}: wdroz.py kod {rc} (pve-op zajęty lub odmowa); "
-                  f"spróbuję w następnym przebiegu", file=sys.stderr)
-            continue
+            entry["proby"] = entry.get("proby", 0) + 1
+            print(f"renowacja: {stack}: wdroz.py kod {rc} (nie wynik smoke: pve-op zajęty, "
+                  f"odmowa albo błąd wdrożenia), próba {entry['proby']}/{MAX_TRIES}",
+                  file=sys.stderr)
+            if entry["proby"] < MAX_TRIES:
+                if not dry:
+                    save(state)
+                continue
+            ident, url = ("HOM-?", "(sucho)") if dry else linear_issue(
+                f"Renovate: nie udało się wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
+                f"Automat `renowacja` (HOM-213) {MAX_TRIES} razy nie wdrożył `{stack}` "
+                f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
+                f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
+                f"przez `wdroz.py`.\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++",
+                labels=AGENT_LABELS)
+            for pr in prs:
+                comment(pr, f"⚠️ `renowacja`: `{stack}` niewdrożony po {MAX_TRIES} próbach "
+                            f"(kod {rc}, nie wynik testu). Zadanie: {url}." + block(out), dry)
         del pending[stack]
         save(state)
     state["czeka"] = pending
@@ -338,7 +387,7 @@ def main(argv=None):
     ap.add_argument("--sucho", action="store_true", help="dry run: change nothing")
     a = ap.parse_args(argv)
     try:
-        return one_pass(dt.datetime.now(), dry=a.sucho)
+        return one_pass(clock(), dry=a.sucho)
     except (Fail, OSError, ValueError, subprocess.TimeoutExpired) as e:
         print(f"renowacja: {e}", file=sys.stderr)
         return 1

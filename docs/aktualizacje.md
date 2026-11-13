@@ -130,11 +130,11 @@ Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dok
 
 `homelab-renowacja.timer` w CT 103 (komponent [`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)) co 30 min, o :20 i :50, uruchamia `renowacja.py`:
 
-1. Nic nie robi w oknie backupu: 01:30–05:00 (backup trwa 01:55–05:00, a wdrożenie do 20 min).
+1. Nic nie robi w oknie backupu: 01:30–05:00 (backup trwa 01:55–05:00, a wdrożenie do 20 min). Przed każdym stosem sprawdza zegar jeszcze raz: nie zaczyna wdrożenia później niż 30 min przed tym oknem ani po 40 min przebiegu. Pozostałe stosy czekają na następny przebieg.
 2. Szuka na `main` nowych commitów od `renovate[bot]`, niezależnie od tego, kto je scalił. Wersja główna po zgodzie w Dependency Dashboard i merge'u właściciela idzie tą samą drogą.
 3. Każdy zmieniony stos z `[apps]` wdraża raz, przez `wdroz.py` (wdrożenie, smoke, zdrowie kontenerów, dla Paperlessa konwersja w Gotenbergu; przy ❌ `app-rollback`).
 4. Wynik pisze pod każdym PR-em Renovate tego stosu: ✅ z wynikiem testów albo ❌.
-5. Przy ❌ zakłada zadanie w Linear z etykietą `czeka-na-właściciela` i prośbą „Dla właściciela”. Otwiera też PR cofający wersję w repo (scala właściciel, bo zmienia `docker-compose.yml`). Kolejne aktualizacje tego stosu nie są wdrażane, dopóki zadanie nie jest zamknięte.
+5. Przy ❌ zakłada zadanie w Linear z etykietą `czeka-na-właściciela` i prośbą „Dla właściciela”. Otwiera też PR cofający wersję w repo (scala właściciel, bo zmienia `docker-compose.yml`). Kolejne aktualizacje tego stosu nie są wdrażane, dopóki zadanie nie jest zamknięte. Gdy Linear nie odpowiada, stos i tak jest wstrzymany (w `stan.json` jako `brak-zadania`). Agent zakłada wtedy zadanie ręcznie i wpisuje jego numer do `stan.json`.
 6. Stosy spoza `[apps]` i zmiany w `Dockerfile` lub `requirements*.txt` (obraz budowany lokalnie, `app-deploy` go nie zbuduje) dostają tylko komentarz „wdrożenie ręczne”. Agent wdraża je według procedury niżej.
 7. Gdy `pve-op` jest zajęty albo odmawia, stos czeka na następny przebieg.
 
