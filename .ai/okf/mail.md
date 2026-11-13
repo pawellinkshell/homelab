@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-152, HOM-168, HOM-169)
+updated: 2026-11-13 (HOM-152, HOM-168, HOM-169, HOM-170)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -18,7 +18,8 @@ stale_after: 2027-02-11T00:00:00Z
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
 - Full report (HOM-152): odsiew writes `stan/raport/pelny.json`; Roundcube plugin `raport_poczty` serves `?_task=raport` (login required) and opens a message by Message-ID. Webmail mounts only `stan/raport`, read-only. Webhook payload has `url` (LAN) and `url_tailscale`. `SKRZYNKI` must match `dovecot.conf` prefixes (test).
-- LinkedIn (HOM-169): notifications szum; job alerts `praca` (pay parsed by `placa()`, Monday report lists 7 days best paid first, `placa_roczna` only orders); InMail/messaging digest `wazne`; invitations `wazne` only with recruiter words in the body; security and "Chcę się połączyć" go to Jev.
+- LinkedIn (HOM-169): notifications szum; job alerts `praca` (pay parsed by `placa()`, listed in the weekly summary best paid first, `placa_roczna` only orders); InMail/messaging digest `wazne`; invitations `wazne` only with recruiter words in the body; security and "Chcę się połączyć" go to Jev.
+- Weekly summary (HOM-170): on `ODSIEW_PROBKA_DZIEN` after the daily report, a second push `zestawienie()` over 7 days by arrival `ts`: job offers, okazje, read newsletters (bulk `masowa=1`, ≥20% read in 90 days by the Maildir `S` flag), receipts with `kwota` (parsed for paragon at labelling), new sender domains Jev labelled. Once per ISO week (meta `zestawienie_tydzien`), file `stan/zestawienie.txt`, CLI `zestawienie [--wyslij]`.
 - Quality: Monday `probka-YYYY-MM-DD.csv` (meta `probka_tygodniowa`), grades in `stan/oceny.json`, `ocena --teraz` re-grades a sheet against current labels. Mail failed 5× (`porzucone`) is listed in the report.
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
 
