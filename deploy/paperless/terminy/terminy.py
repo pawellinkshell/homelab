@@ -1,0 +1,525 @@
+#!/usr/bin/env python3
+"""Deadlines from Paperless documents by static rules, no AI (HOM-163).
+
+Reads the text of each document through the Paperless API, finds a deadline with fixed text
+patterns (policy period, payment date, instalment schedule, demand for payment, offer or
+contract end, "do dnia ...") and fills the custom fields Termin, Akcja, Kwota, Załatwione.
+A field that already has a value is never changed: what the owner set in the UI wins.
+
+  terminy.py loop     service: a pass every TERMINY_CO_ILE seconds (new documents; the first
+                      pass covers the whole archive), then the status file for Homepage and
+                      the daily phone report
+  terminy.py raz      one pass with writes
+  terminy.py raport   no writes: what the rules would set, the coverage measure and the list
+                      of documents left for the next task (Claude, HOM-166)
+
+Stdlib only. The token of the Paperless account `terminy` is read from TERMINY_TOKEN_PLIK.
+"""
+import datetime
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+URL = os.environ.get("TERMINY_PAPERLESS_URL", "http://webserver:8000")
+TOKEN_PLIK = os.environ.get("TERMINY_TOKEN_PLIK", "/sekrety/token")
+STAN = os.environ.get("TERMINY_STAN", "/stan")
+CO_ILE = int(os.environ.get("TERMINY_CO_ILE", "600"))   # s between passes
+WERSJA_REGUL = 1     # raise after a rule change: documents without Termin are read again
+OKNO = 30            # days ahead listed as upcoming
+ARCHIWALNE = 14      # a deadline older than this many days when first read is history, not an alarm
+MAX_POZYCJI = 5      # lines per list in the phone report
+POLA = ("Termin", "Akcja", "Kwota", "Załatwione")
+AKCJE = ("opłacić", "odnowić", "wypowiedzieć", "odpowiedzieć", "sprawdzić")
+BEZ_OGOLNEJ = ("Wyciąg bankowy", "PIT/podatki")  # full of periods "od dnia … do dnia …"
+
+# --- dates and amounts --------------------------------------------------------------
+
+MIESIACE = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "czerwca": 6,
+            "lipca": 7, "sierpnia": 8, "września": 9, "października": 10, "listopada": 11,
+            "grudnia": 12}
+DATA = (r"(?<!\d)(?:\d{4}[.\-/]\d{2}[.\-/]\d{2}|\d{1,2}\s?[.\-/]\s?\d{1,2}\s?[.\-/]\s?\d{4}"
+        r"|\d{1,2}\s+(?:" + "|".join(MIESIACE) + r")\s+\d{4})(?!\d)")
+# never inside a date or a longer number: „25.11.2026” is not 25,11 zł (HOM-163, review C1)
+KWOTA = r"(?<![\d.,/-])(?:\d{1,3}(?:[  .]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?![.,/-]?\d)"
+F = re.I | re.S
+
+
+def data(tekst):
+    """A date written as 2026-09-25, 2026.09.25, 2026/09/25, 25.09.2026, 25-09-2026, 25/09/2026
+    or „25 września 2026”."""
+    t = tekst.strip().lower()
+    m = re.fullmatch(r"(\d{4})[.\-/](\d{2})[.\-/](\d{2})", t)
+    if m:
+        r, mi, d = (int(x) for x in m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})\s?[.\-/]\s?(\d{1,2})\s?[.\-/]\s?(\d{4})", t)
+        if m:
+            d, mi, r = (int(x) for x in m.groups())
+        else:
+            m = re.fullmatch(r"(\d{1,2})\s+(\w+)\s+(\d{4})", t)
+            if not m or m.group(2) not in MIESIACE:
+                return None
+            d, mi, r = int(m.group(1)), MIESIACE[m.group(2)], int(m.group(3))
+    if not 2000 <= r <= 2100:
+        return None
+    try:
+        return datetime.date(r, mi, d)
+    except ValueError:
+        return None
+
+
+def kwota(tekst):
+    """„1 234,56”, „1.234,56”, „20.00” -> „1234.56” (the last separator is the decimal one)."""
+    t = re.sub(r"[  ]", "", tekst)
+    calosc, grosze = t[:-3], t[-2:]
+    return f"{int(re.sub(r'[.,]', '', calosc))}.{grosze}"
+
+
+PRZYKLAD = r"przykład|jeśli|jeżeli|\bnp\."   # „Jeśli karta jest ważna do …”: an example, not a deadline
+
+
+def _daty(wzor, tekst, bez_przykladow=False):
+    out = []
+    for m in re.finditer(wzor, tekst, F):
+        d = data(m.group(1))
+        if not d:
+            continue
+        if bez_przykladow and re.search(PRZYKLAD, tekst[max(0, m.start() - 100):m.start()], re.I):
+            continue
+        out.append(d)
+    return out
+
+
+def najblizsza(daty, dzis):
+    """Of several dates: the first one still ahead, else the last one."""
+    przyszle = sorted(d for d in daty if d >= dzis)
+    return przyszle[0] if przyszle else max(daty)
+
+
+# --- rules ---------------------------------------------------------------------------
+# Each rule: (text, context) -> None or (date, action, amount or None). The first rule that
+# finds a date wins, so the order is the priority. A rule needs a date right next to its
+# phrase: general terms („w terminie 30 dni od …” in a loan agreement) must not match.
+
+OFERTA = r"ofert\w+\s+(?:jest\s+)?ważn\w+\s+do(?:\s+dnia)?\W{0,3}(" + DATA + ")"
+OKRES = (r"okres\w*\s+(?:ubezpieczenia|ochrony)\b.{0,60}?\bod\b.{0,25}?" + DATA
+         + r".{0,40}?\bdo\b.{0,25}?(" + DATA + ")")
+OKRES_KROTKI = r"okres\w*\s+(?:ubezpieczenia|ochrony)\W{0,5}" + DATA + r"\s*(?:-|–|do)\s*(" + DATA + ")"
+KONIEC = r"koniec\s+(?:okresu\s+)?(?:ubezpieczenia|ochrony)\W{0,5}(" + DATA + ")"
+WEZWANIE = r"wezwanie\s+do\s+zapłaty|ponaglenie|upomnienie|przedsądowe"
+DO_DNIA = r"\bdo\s+(?:dnia\s+)?(" + DATA + ")"
+W_TERMINIE_DNI = r"w\s+terminie\s+(\d{1,2})\s+dni"
+PLATNOSC = (r"(?:termin\w*\s+(?:płatności|zapłaty|spłaty)|data\s+płatności|płatn[aey]\s+do"
+            r"|zapłacić\s+do|zapłat\w+\s+do)\b[^.]{0,40}?(" + DATA + ")")   # the date in the same sentence
+HARMONOGRAM_NAGLOWEK = r"harmonogram|(?:dzień|termin|data)\s+spłaty"
+HARMONOGRAM = (r"(?:^|\n)[ \t]*(?:\d{1,3}\.?[ \t]+)?(" + DATA + r")((?:[ \t]+" + KWOTA
+               + r"(?:[ \t]*(?:zł|PLN))?){2,7})")
+MAX_TEKST_KWOTY = 8000   # longer texts are contracts: „do zapłaty” there is general terms (policies excepted)
+UMOWA = (r"(?:zawart\w+\s+na\s+(?:czas|okres)\s+(?:określony|oznaczony)[^.]{0,60}?\bdo(?:\s+dnia)?"
+         r"|obowiązuje\s+od(?:\s+dnia)?\s+" + DATA + r"(?:\s*r\.)?\s+do(?:\s+dnia)?"
+         r"|(?:obowiązuje|ważn[aey]|wygasa)\s+(?:do|z\s+dniem)(?:\s+dnia)?)\W{0,3}(" + DATA + ")")
+OGOLNA = (r"(?:(?:w\s+(?:nieprzekraczalnym\s+)?terminie|najpóźniej|nie\s+później\s+niż)\s+do(?:\s+dnia)?"
+          r"|\bdo\s+dnia)\W{0,3}(" + DATA + ")")
+OKRES_OD = r"\bod\s+(?:dnia\s+)?" + DATA + r"\W{0,3}$"   # „od … do dnia …” is a period, not a deadline
+DO_ZAPLATY = (r"(?:do\s+zapłaty|kwot[aęy]\s+(?:zadłużenia|zaległości|należności)|zaległość)"
+              r"(?:[^\d\n]{0,40}?" + DATA + r")?"   # „do zapłaty do (dnia) <data>: <kwota>”
+              r"[^\d\n]{0,40}?(" + KWOTA + r")(?!\s*%)")
+
+
+def kwota_do_zaplaty(tekst, umowa=True):
+    """The amount next to „do zapłaty”. umowa=True: skip long texts (contracts)."""
+    if umowa and len(tekst) > MAX_TEKST_KWOTY:
+        return None
+    m = re.search(DO_ZAPLATY, tekst, re.I)
+    return kwota(m.group(1)) if m else None
+
+
+def r_oferta(tekst, ctx):
+    daty = _daty(OFERTA, tekst)
+    if not daty:
+        return None
+    polisa = re.search(r"polis|ubezpiecz", tekst, re.I)
+    return max(daty), "odnowić" if polisa else "sprawdzić", kwota_do_zaplaty(tekst, False) if polisa else None
+
+
+def r_polisa(tekst, ctx):
+    daty = _daty(OKRES, tekst) + _daty(OKRES_KROTKI, tekst) + _daty(KONIEC, tekst)
+    return (max(daty), "odnowić", kwota_do_zaplaty(tekst, False)) if daty else None
+
+
+def r_wezwanie(tekst, ctx):
+    if not re.search(WEZWANIE, tekst[:1000], re.I):
+        return None
+    daty = _daty(DO_DNIA, tekst)
+    if daty:
+        return najblizsza(daty, ctx["dzis"]), "opłacić", kwota_do_zaplaty(tekst)
+    m = re.search(W_TERMINIE_DNI, tekst, F)
+    if m:  # counted from the day the document reached the archive
+        return ctx["dodano"] + datetime.timedelta(days=int(m.group(1))), "opłacić", kwota_do_zaplaty(tekst)
+    return None
+
+
+def r_platnosc(tekst, ctx):
+    daty = _daty(PLATNOSC, tekst)
+    return (najblizsza(daty, ctx["dzis"]), "opłacić", kwota_do_zaplaty(tekst)) if daty else None
+
+
+def rata_z_wiersza(kwoty):
+    """The instalment in a schedule row: the amount that is the sum of two others in the row
+    (capital + interest), whatever the column order. None when no amount fits."""
+    grosze = [round(float(k) * 100) for k in kwoty]
+    pasuje = [a for i, a in enumerate(grosze) if a and any(
+        a == b + c for j, b in enumerate(grosze) for k, c in enumerate(grosze) if i != j != k != i and j < k)]
+    return f"{max(pasuje) // 100}.{max(pasuje) % 100:02d}" if pasuje else None
+
+
+def r_harmonogram(tekst, ctx):
+    """An instalment table under a schedule heading: lines „1 2026-01-13 51,89 PLN 0,00 PLN
+    51,89 PLN” (the row number is optional). The deadline is the next instalment."""
+    if not re.search(HARMONOGRAM_NAGLOWEK, tekst, re.I):
+        return None
+    raty = {}
+    for m in re.finditer(HARMONOGRAM, tekst):
+        d = data(m.group(1))
+        if d:
+            raty.setdefault(d, rata_z_wiersza([kwota(k) for k in re.findall(KWOTA, m.group(2))]))
+    if len(raty) < 2:
+        return None
+    d = najblizsza(list(raty), ctx["dzis"])
+    return d, "opłacić", raty[d]
+
+
+def r_umowa(tekst, ctx):
+    daty = _daty(UMOWA, tekst, bez_przykladow=True)
+    if not daty:
+        return None
+    return max(daty), "wypowiedzieć" if re.search(r"wypowiedzeni", tekst, re.I) else "sprawdzić", None
+
+
+def r_ogolna(tekst, ctx):
+    if ctx.get("typ") in BEZ_OGOLNEJ:
+        return None
+    trafienia = []
+    for m in re.finditer(OGOLNA, tekst, F):
+        d = data(m.group(1))
+        przed = tekst[max(0, m.start() - 120):m.start()]
+        if not d or re.search(OKRES_OD, przed, F) or re.search(PRZYKLAD, przed[-100:], re.I):
+            continue
+        if re.search(r"zapła|wpła|uregulow|uiści|spłac", przed, re.I):
+            akcja = "opłacić"
+        elif re.search(r"odpowied|dostarcz|złoż|przesła|przekaza|uzupełn|odesła|zgłosi", przed, re.I):
+            akcja = "odpowiedzieć"
+        else:
+            akcja = "sprawdzić"
+        trafienia.append((d, akcja))
+    if not trafienia:
+        return None
+    d = najblizsza([t[0] for t in trafienia], ctx["dzis"])
+    akcja = dict(trafienia)[d]
+    return d, akcja, kwota_do_zaplaty(tekst) if akcja == "opłacić" else None
+
+
+REGULY = (("oferta", r_oferta), ("polisa", r_polisa), ("wezwanie", r_wezwanie),
+          ("płatność", r_platnosc), ("harmonogram", r_harmonogram), ("umowa", r_umowa),
+          ("do dnia", r_ogolna))
+
+
+def ocen(tekst, dzis, dodano=None, typ=None):
+    """The deadline for one document text, or None.
+    Returns {"termin": date, "akcja", "kwota": "123.45" or None, "regula", "archiwalny": bool}."""
+    ctx = {"dzis": dzis, "dodano": dodano or dzis, "typ": typ}
+    for nazwa, regula in REGULY:
+        wynik = regula(tekst or "", ctx)
+        if wynik:
+            termin, akcja, kw = wynik
+            return {"termin": termin, "akcja": akcja, "kwota": kw, "regula": nazwa,
+                    "archiwalny": (dzis - termin).days > ARCHIWALNE}
+    return None
+
+
+KATEGORIE = (("polisa", r"\bpolis[aąyę]\b|okres\w*\s+ubezpieczenia"),
+             ("rata", r"\brat[ayę]\b|harmonogram\s+spłat"),
+             ("wezwanie", WEZWANIE),
+             ("płatność", r"termin\w*\s+płatności|do\s+zapłaty"))
+
+
+def kategorie(tekst, typ=None):
+    """Kinds of documents that usually carry a deadline; the coverage measure counts by them."""
+    out = [k for k, wzor in KATEGORIE if re.search(wzor, (tekst or "")[:1000] if k == "wezwanie" else tekst or "", re.I)]
+    if typ == "Polisa" and "polisa" not in out:
+        out.append("polisa")
+    return out
+
+
+# --- Paperless API -------------------------------------------------------------------
+
+def _token():
+    with open(TOKEN_PLIK, encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def api(metoda, sciezka, body=None, otworz=None):
+    url = sciezka if sciezka.startswith("http") else URL + sciezka
+    req = urllib.request.Request(
+        url, method=metoda, data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": "Token " + _token(), "Content-Type": "application/json",
+                 "Accept": "application/json"})
+    with (otworz or urllib.request.urlopen)(req, timeout=60) as r:
+        return json.load(r)
+
+
+def wszystkie(sciezka, api=api):
+    """All pages of a list endpoint. Follows only the path of `next`: Paperless builds that
+    link from the request host, which may differ from URL."""
+    out = []
+    while sciezka:
+        strona = api("GET", sciezka)
+        out += strona["results"]
+        nxt = strona.get("next")
+        if nxt:
+            u = urllib.parse.urlsplit(nxt)
+            sciezka = u.path + ("?" + u.query if u.query else "")
+        else:
+            sciezka = None
+    return out
+
+
+def pola(api=api):
+    """Custom field ids by name and the option ids of Akcja by label."""
+    by_name = {f["name"]: f for f in wszystkie("/api/custom_fields/?page_size=100", api)}
+    brak = [n for n in POLA if n not in by_name]
+    if brak:
+        raise RuntimeError("brak pól własnych: " + ", ".join(brak) + " (terminy-schemat.py)")
+    opcje = {o["label"]: o["id"] for o in by_name["Akcja"]["extra_data"]["select_options"]}
+    return {n: by_name[n]["id"] for n in POLA}, opcje
+
+
+def wartosci(doc, ids):
+    """{"Termin": value, …} of one document from the list; a missing field is None."""
+    by_id = {c["field"]: c.get("value") for c in doc.get("custom_fields") or []}
+    return {n: by_id.get(i) for n, i in ids.items()}
+
+
+def nowe_pola(doc, wynik, ids, opcje):
+    """The full custom_fields list for PATCH (the API replaces the list), or None when there
+    is nothing to add. Only empty fields are filled."""
+    ma = wartosci(doc, ids)
+    if ma["Termin"] is not None:
+        return None
+    chce = {"Termin": wynik["termin"].isoformat(), "Akcja": opcje.get(wynik["akcja"]),
+            "Kwota": "PLN" + wynik["kwota"] if wynik["kwota"] else None,
+            "Załatwione": bool(wynik["archiwalny"])}
+    out = {c["field"]: c.get("value") for c in doc.get("custom_fields") or []}
+    for nazwa, v in chce.items():
+        if v is not None and ma[nazwa] is None:
+            out[ids[nazwa]] = v
+    return [{"field": f, "value": v} for f, v in out.items()]
+
+
+# --- pass, status, report --------------------------------------------------------------
+
+LISTA = "/api/documents/?page_size=100&ordering=id&fields=id,title,added,document_type,custom_fields"
+
+
+def zapisz_json(path, dane):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dane, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def wczytaj_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _dodano(doc, dzis):
+    try:
+        return datetime.date.fromisoformat((doc.get("added") or "")[:10])
+    except ValueError:
+        return dzis
+
+
+def przebieg(zapis, dzis=None, api=api, znane=None):
+    """One pass over the documents not seen yet (`znane`: set of ids, updated in place).
+    zapis=False changes nothing. Returns (documents, results); a result is
+    {"id", "tytul", "kategorie", "wynik" (ocen() or None), "zapisano": bool, "blad": text or None}."""
+    dzis = dzis or datetime.date.today()
+    znane = set() if znane is None else znane
+    ids, opcje = pola(api)
+    typy = {t["id"]: t["name"] for t in wszystkie("/api/document_types/?page_size=100", api)}
+    docs = wszystkie(LISTA, api)
+    wyniki = []
+    for doc in docs:
+        if doc["id"] in znane or wartosci(doc, ids)["Termin"] is not None:
+            continue
+        tekst = api("GET", f"/api/documents/{doc['id']}/?fields=id,content").get("content") or ""
+        if not tekst.strip():
+            continue  # no text yet (OCR or password removal still running): try again next pass
+        typ = typy.get(doc.get("document_type"))
+        wynik = ocen(tekst, dzis, _dodano(doc, dzis), typ)
+        zapisano, blad = False, None
+        if wynik and zapis:
+            body = nowe_pola(doc, wynik, ids, opcje)
+            if body:
+                try:
+                    api("PATCH", f"/api/documents/{doc['id']}/", {"custom_fields": body})
+                    doc["custom_fields"] = body
+                    zapisano = True
+                except urllib.error.HTTPError as e:
+                    # one refused document must not stop the pass; it is tried again next time
+                    blad = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
+        if zapis and not blad:
+            znane.add(doc["id"])
+        wyniki.append({"id": doc["id"], "tytul": doc.get("title") or "", "kategorie": kategorie(tekst, typ),
+                       "wynik": wynik, "zapisano": zapisano, "blad": blad})
+    return docs, wyniki
+
+
+def _dni(n):
+    return "1 dzień" if n == 1 else f"{n} dni"
+
+
+def _zl(kw):
+    """„PLN1234.50” -> „1 234,50 zł”."""
+    m = re.fullmatch(r"([A-Z]{3})?(\d+)\.(\d{2})", kw or "")
+    if not m:
+        return ""
+    calosc = f"{int(m.group(2)):,}".replace(",", " ")
+    return f"{calosc},{m.group(3)} {'zł' if m.group(1) in (None, 'PLN') else m.group(1)}"
+
+
+def stan(docs, ids, opcje, dzis):
+    """Status for Homepage and the phone report: open deadlines in the next OKNO days and the
+    overdue ones. „Open” = Termin set and Załatwione not ticked."""
+    etykiety = {v: k for k, v in opcje.items()}
+    blisko, po = [], []
+    z_terminem = 0
+    for doc in docs:
+        w = wartosci(doc, ids)
+        try:
+            termin = datetime.date.fromisoformat(w["Termin"] or "")
+        except ValueError:
+            continue
+        z_terminem += 1
+        if w["Załatwione"]:
+            continue
+        dni = (termin - dzis).days
+        if dni > OKNO:
+            continue
+        poz = {"id": doc["id"], "tytul": (doc.get("title") or "")[:60], "termin": termin.isoformat(),
+               "dni": dni, "akcja": etykiety.get(w["Akcja"]) or "sprawdzić", "kwota": _zl(w["Kwota"])}
+        (po if dni < 0 else blisko).append(poz)
+    blisko.sort(key=lambda p: p["termin"])
+    po.sort(key=lambda p: p["termin"])
+
+    def linia(p):
+        co = p["akcja"] + (f" {p['kwota']}" if p["kwota"] else "")
+        d = datetime.date.fromisoformat(p["termin"])
+        kiedy = (f"{_dni(-p['dni'])} po terminie" if p["dni"] < 0
+                 else "dziś" if p["dni"] == 0 else f"za {_dni(p['dni'])}")
+        return f"• {d:%d.%m} ({kiedy}) — {co} — {p['tytul']}"
+
+    raport = []
+    for naglowek, lista in ((f"⏰ Dokumenty po terminie ({len(po)})", po),
+                            (f"📅 Terminy z dokumentów, {OKNO} dni ({len(blisko)})", blisko)):
+        if not lista:
+            continue
+        if raport:
+            raport.append("")
+        raport.append(naglowek)
+        raport += [linia(p) for p in lista[:MAX_POZYCJI]]
+        if len(lista) > MAX_POZYCJI:
+            raport.append(f"… i {len(lista) - MAX_POZYCJI} więcej")
+    return {"dokumenty": len(docs), "z_terminem": z_terminem, "najblizsze": blisko,
+            "po_terminie": po, "raport": raport}
+
+
+def raport(wyniki, docs):
+    """Text of the no-write report: what the rules found, the measure, what is left."""
+    lines = [f"Dokumenty w archiwum: {len(docs)}; bez terminu, przeczytane teraz: {len(wyniki)}", ""]
+    trafione = [w for w in wyniki if w["wynik"]]
+    lines.append(f"Termin z reguł: {len(trafione)}")
+    for nazwa, _ in REGULY:
+        n = sum(1 for w in trafione if w["wynik"]["regula"] == nazwa)
+        if n:
+            lines.append(f"  reguła „{nazwa}”: {n}")
+    lines.append(f"  w tym archiwalne (ponad {ARCHIWALNE} dni po terminie, od razu „Załatwione”): "
+                 f"{sum(1 for w in trafione if w['wynik']['archiwalny'])}")
+    lines += ["", "Miara — dokumenty, które zwykle mają termin:"]
+    for k, _ in KATEGORIE:
+        z = [w for w in wyniki if k in w["kategorie"]]
+        lines.append(f"  {k}: {sum(1 for w in z if w['wynik'])} z {len(z)} dostało termin")
+    lines += ["", "Znalezione terminy:"]
+    for w in sorted(trafione, key=lambda w: w["wynik"]["termin"], reverse=True):
+        r = w["wynik"]
+        lines.append(f"  #{w['id']} {r['termin']} {r['akcja']}" + (f" {r['kwota']} zł" if r["kwota"] else "")
+                     + f" [{r['regula']}{', archiwalny' if r['archiwalny'] else ''}] {w['tytul'][:70]}")
+    reszta = [w for w in wyniki if w["kategorie"] and not w["wynik"]]
+    lines += ["", f"Bez terminu z reguł, do kolejnego zadania (Claude): {len(reszta)}"]
+    lines += [f"  #{w['id']} [{', '.join(w['kategorie'])}] {w['tytul'][:70]}" for w in reszta]
+    return "\n".join(lines)
+
+
+ZNANE_PLIK = "terminy-przetworzone.json"
+STAN_PLIK = "terminy.json"
+
+
+def wczytaj_znane():
+    z = wczytaj_json(os.path.join(STAN, ZNANE_PLIK)) or {}
+    return set(z.get("ids") or []) if z.get("wersja") == WERSJA_REGUL else set()
+
+
+def krok(now=None, api=api):
+    """One service step: pass with writes, then both state files. Errors go to the status."""
+    now = time.time() if now is None else now
+    dzis = datetime.date.fromtimestamp(now)
+    path = os.path.join(STAN, STAN_PLIK)
+    try:
+        znane = wczytaj_znane()
+        docs, wyniki = przebieg(True, dzis, api, znane)
+        ids, opcje = pola(api)
+        s = stan(docs, ids, opcje, dzis)
+        zapisz_json(os.path.join(STAN, ZNANE_PLIK), {"wersja": WERSJA_REGUL, "ids": sorted(znane)})
+        bledy = [w["blad"] for w in wyniki if w["blad"]]
+        s.update({"ts": now, "co_ile": CO_ILE,
+                  "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
+                  "nowe": sum(1 for w in wyniki if w["zapisano"])})
+    except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
+        s = wczytaj_json(path) or {}
+        s.update({"blad": f"{type(e).__name__}: {str(e)[:160]}", "blad_ts": now, "co_ile": CO_ILE})
+    zapisz_json(path, s)
+    return s
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "raport":
+        docs, wyniki = przebieg(False)
+        print(raport(wyniki, docs))
+    elif cmd == "raz":
+        s = krok()
+        print(json.dumps({k: s.get(k) for k in ("dokumenty", "z_terminem", "nowe", "blad")}, ensure_ascii=False))
+        return 1 if s.get("blad") else 0
+    elif cmd == "loop":
+        while True:
+            s = krok()
+            print(f"dokumenty {s.get('dokumenty')}, z terminem {s.get('z_terminem')}, "
+                  f"nowe {s.get('nowe')}, błąd: {s.get('blad')}", flush=True)
+            time.sleep(CO_ILE)
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

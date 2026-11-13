@@ -99,6 +99,50 @@ Wdrożenie 2026-11-09: skrypt (14 typów, 14 nowych tagów, `skrzynka` jako tag 
 
 Test: plik `.txt` z „FAKTURA VAT nr …” i „energii elektrycznej” wrzucony do `consume` → typ Faktura, tagi `mieszkanie-media` i `skrzynka`, plik `2026/bez-korespondenta/Faktura – hom107-test-faktura.txt`. Dokument testowy usunięty. Uwaga: usunięcie dokumentu przez ORM (`manage.py shell`) zostawia plik i miniaturę na dysku; usuwaj przez API lub panel albo skasuj pliki ręcznie.
 
+## Terminy z dokumentów (HOM-163)
+
+Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokumentów przez API Paperlessa i stałymi regułami uzupełnia pola własne **Termin** (data), **Akcja** (lista: opłacić, odnowić, wypowiedzieć, odpowiedzieć, sprawdzić), **Kwota** i **Załatwione**. Opis dla użytkownika: [`docs/dokumenty.md`](../../docs/dokumenty.md#terminy-i-przypomnienia).
+
+| Element | Opis |
+|---|---|
+| Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
+| Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy` |
+| Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
+| Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
+| Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: błąd jest na kafelku (⚠️), a dokument wraca w następnym przebiegu |
+| Stan | `/opt/paperless/stan/terminy.json` (terminy na 30 dni, po terminie, gotowe wiersze raportu, błąd) i `terminy-przetworzone.json` (przeczytane dokumenty i wersja reguł). Czytają go tylko do odczytu: hoststats (`GET /api/terminy`, kafelek i linia „Terminy” na stronie Start) i `poczta-odsiew` (początek raportu dziennego na iPhone'a) |
+| Alarm | termin minął, a „Załatwione” nie jest zaznaczone: ⚠️ na kafelku i w stanie ogólnym, „dokumenty po terminie: N” w tytule raportu |
+
+Reguły, w kolejności (wygrywa pierwsza, która znajdzie datę):
+
+| Reguła | Zwrot w treści | Termin | Akcja |
+|---|---|---|---|
+| oferta | „oferta ważna do …” | data ważności | odnowić (gdy dotyczy polisy), inaczej sprawdzić |
+| polisa | „okres ubezpieczenia/ochrony od … do …”, „koniec okresu ubezpieczenia” | koniec okresu | odnowić |
+| wezwanie | w nagłówku „wezwanie do zapłaty”, „ponaglenie”, „upomnienie”; dalej „do dnia …” albo „w terminie N dni” | data, albo N dni od dodania dokumentu | opłacić |
+| płatność | „termin płatności/zapłaty/spłaty”, „data płatności”, „płatne do”, „zapłacić do” | najbliższa z dat | opłacić |
+| harmonogram | tabela rat pod nagłówkiem „harmonogram” albo „dzień/termin/data spłaty”: wiersze z datą i kwotami | najbliższa rata | opłacić; kwota = suma kapitału i odsetek z wiersza |
+| umowa | „zawarta na czas określony … do”, „obowiązuje do”, „ważna do”, „wygasa z dniem” | data | wypowiedzieć (gdy tekst mówi o wypowiedzeniu), inaczej sprawdzić |
+| do dnia | „w terminie do …”, „najpóźniej do …”, „do dnia …” (nie okres „od … do …”; nie w wyciągach i PIT-ach) | najbliższa z dat | z kontekstu: opłacić, odpowiedzieć albo sprawdzić |
+
+Kwota pochodzi ze zwrotu „do zapłaty” i podobnych; w długich umowach (ponad 8000 znaków) jest pomijana, bo to zwykle ogólne warunki. Termin starszy niż 14 dni w chwili odczytu dostaje od razu „Załatwione”. Zmiana reguł: podnieś `WERSJA_REGUL`, wtedy dokumenty bez terminu są czytane od nowa.
+
+```bash
+cd /opt/paperless
+# raz: pola, konto, workflow, widok; potem token do pliku (wartość nie trafia na ekran)
+docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py
+mkdir -p stan sekrety/terminy && chmod 755 stan && chmod 700 sekrety sekrety/terminy
+docker compose exec -T webserver python3 manage.py drf_create_token terminy | grep -o '[0-9a-f]\{40\}' > sekrety/terminy/token
+chmod 600 sekrety/terminy/token
+chown -R 1000:1000 stan sekrety/terminy   # kontener działa jako 1000: zapis do stan, odczyt tokenu
+# raport bez zapisu: co reguły by ustawiły, miara, lista dla kolejnego zadania
+docker compose exec -T terminy python /app/terminy.py raport
+docker compose exec -T terminy python /app/terminy.py raz      # jeden przebieg z zapisem
+python3 deploy/paperless/terminy/test_terminy.py               # testy na zmyślonych tekstach (w repo)
+```
+
+Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dostało 57 dokumentów: 49 archiwalnych i 8 otwartych (4 w najbliższych 30 dniach). Według rodzaju: polisy 29 z 34, raty 34 z 70, płatności 30 z 41, wezwań w archiwum nie ma. 9 dokumentów nie ma tekstu. 45 dokumentów z tych rodzajów zostało bez terminu (głównie wyciągi i umowy kredytowe bez jednej daty); to lista dla zadania z Claude'em ([HOM-166](https://linear.app/pawel-linkshell-homelab/issue/HOM-166)).
+
 ## Kafelek Homepage
 
 Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
@@ -149,4 +193,5 @@ Dokumenty testowe usunięte (także z kosza).
 ## Kopia i aktualizacje
 
 - Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera; skrypt konwertera nie ma zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera i kontenera `terminy`; oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).

@@ -21,6 +21,7 @@ Rules:
   deploy/homepage/hoststats/hoststats.py (tile line used by a test) or scripts/checks/** changed,
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
+- Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
 - cache guard hook tests (.claude/hooks/test_cache_guard.py): .claude/hooks/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
