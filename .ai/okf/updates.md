@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-13 (HOM-240, HOM-233, HOM-215, HOM-212, HOM-174)
+updated: 2026-11-14 (HOM-234, HOM-240, HOM-233, HOM-215, HOM-212)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -16,6 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - HA OS (VM 100) and AdGuard (CT 102) use their own updaters; Claude Code and `cezar-npm-update` (05:45) update themselves.
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 - Smoke of all stacks every 30 min: `homelab-smoke.timer` in CT 103 (component `deploy/smoke`, copies of `scripts/smoke/smoke.py`+`smoke.json`, kept identical by a test) writes `/var/lib/claude-usage/smoke.json` → Homepage tile „Testy działania”. Stacks not deployed yet go under `"wylaczone"` in `smoke.json` (SKIP, not FAIL).
+- `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); run by hand, not in the timer or tile yet.
 
 ## Do
 1. Renovate PR merged → read release notes in the PR (Immich: breaking changes).

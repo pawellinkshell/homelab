@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
 code_refs: [deploy/bramka/**, scripts/smoke/smoke.py]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-13 (HOM-233)
+updated: 2026-11-14 (HOM-234, HOM-233)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
@@ -18,7 +18,8 @@ stale_after: 2027-02-11T00:00:00Z
 - An agent with `ssh docker` (docker group in CT 101) CAN read `/opt/bramka/.env` and `docker inspect` the env: the gate keeps credentials out of agent tools, not out of a determined agent. So the gate gets only credentials that cannot write by themselves. Isolation (root-owned `.env`, no docker group, egress rules): HOM-247.
 - Access log `/opt/bramka/logi/dostep.log` (JSON, 5×10 MiB); Caddy redacts Authorization.
 - PBS (ASUS `.14:8007`) not in the gate: the host runs only ~01:55–04:47; add when needed (`Audit` token, PBS CA inline).
-- Not yet enforced: CT 103/104 can still reach service ports directly (egress firewall is a follow-up); web UIs (cookie login) do not work through the gate (HOM-234).
+- Not yet enforced: CT 103/104 can still reach service ports directly (egress firewall: HOM-247). Web UIs with cookie login (Paperless, PVE, HA) show only their login page through the gate.
+- 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see agent-browser.
 
 ## Do
 1. New service: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `scripts/smoke/smoke.py` (copy to `deploy/smoke/`), a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.

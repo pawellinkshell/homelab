@@ -153,15 +153,32 @@
 		}
 		format json
 	}
-	route {
-		respond @obcy "Bramka podglądu: tylko agenci z CT 103 i CT 104" 403
-		respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
-		respond @polaczenie "Bramka podglądu: tylko odczyt (WebSocket zablokowany)" 403
+	# Health for Homepage, no token: "ok" when the MCP server answers (it has no health path and
+	# answers 400 to a bare GET), 502 when it is down. Carries nothing to or from the browser.
+	handle /zdrowie {
+		@zapis not method GET HEAD
+		respond @zapis "Bramka podglądu: tylko odczyt ({method} zablokowane)" 403
+		rewrite * /mcp
 		reverse_proxy przegladarka:8931 {
 			header_up -Authorization
 			header_up -Cookie
-			# MCP streams tool results (SSE): pass them on at once.
-			flush_interval -1
+			@odpowiada status 400
+			handle_response @odpowiada {
+				respond "ok" 200
+			}
+		}
+	}
+	handle {
+		route {
+			respond @obcy "Bramka podglądu: tylko agenci z CT 103 i CT 104" 403
+			respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
+			respond @polaczenie "Bramka podglądu: tylko odczyt (WebSocket zablokowany)" 403
+			reverse_proxy przegladarka:8931 {
+				header_up -Authorization
+				header_up -Cookie
+				# MCP streams tool results (SSE): pass them on at once.
+				flush_interval -1
+			}
 		}
 	}
 }

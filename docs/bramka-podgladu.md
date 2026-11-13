@@ -11,6 +11,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Paperless-ngx | `http://192.168.51.12:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.12:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
 | Home Assistant (API) | `http://192.168.51.12:8204` | token użytkownika `bramka` (bez administratora) — **wstrzymane** do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247), do tego czasu `503` |
+| Przeglądarka dla agentów (MCP) | `http://192.168.51.12:8205/mcp` | — (przeglądarka otwiera tylko porty 8200–8204, patrz [niżej](#przeglądarka-dla-agentów)) |
 
 Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
 
@@ -40,11 +41,32 @@ Każde zapytanie trafia do logu `/opt/bramka/logi/dostep.log` (JSON, 5 plików p
 ssh docker "grep -c '\"status\":403' /opt/bramka/logi/dostep.log"
 ```
 
+## Przeglądarka dla agentów
+
+Agent może obejrzeć stronę usługi tak jak człowiek: Chromium w kontenerze `przegladarka` (obraz `mcr.microsoft.com/playwright/mcp`, [Playwright MCP](https://github.com/microsoft/playwright-mcp)) w stosie bramki. Agent czyta stronę jako **drzewo dostępności** (nagłówki, przyciski, tabele, teksty), a zrzut ekranu robi tylko wtedy, gdy wygląd ma znaczenie. Zadanie: [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
+
+- **Sterowanie**: `http://192.168.51.12:8205/mcp` (MCP przez HTTP). Te same zasady co porty danych: tylko CT 103 i CT 104, z tokenem agenta.
+- **Co widzi przeglądarka**: tylko porty bramki `8200`–`8204`, pod tymi samymi adresami co agent (`http://192.168.51.12:8202/…`). Przeglądarka siedzi w wewnętrznej sieci Dockera bez trasy do LAN i internetu, bez DNS i bez dostępu do samego CT 101. Każde jej zapytanie idzie przez proxy bramki (`:8299`, port nieopublikowany), które przepuszcza wyłącznie zwykłe HTTP do portów `8200`–`8204` i dokłada token agenta. Wszystko inne (internet, inne porty LAN, HTTPS) dostaje odmowę „Bramka podglądu: przeglądarka agentów sięga tylko bramki”.
+- **Tylko odczyt**: kliknięcie w przycisk „Zapisz” wyśle `POST`, który bramka odrzuci jak każdy inny zapis.
+- **Profil w pamięci** (`--isolated`): każda sesja agenta dostaje czystą przeglądarkę, nic nie zostaje na dysku.
+- **Limity**: 1,5 GiB pamięci, 512 procesów; jedna sesja to ok. 300 MiB.
+
+Podłączenie w CT 103 (raz, konto `claude`; token czytany z pliku przy każdym połączeniu):
+
+```bash
+claude mcp add-json -s user przegladarka '{"type":"http","url":"http://192.168.51.12:8205/mcp","headersHelper":"printf '"'"'{\"Authorization\":\"Bearer %s\"}'"'"' \"$(cat ~/.config/homelab/bramka-token)\""}'
+claude mcp get przegladarka
+```
+
+Bez MCP (skrypt, Cezar): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.12:8202/` wypisuje drzewo dostępności strony.
+
+Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową.
+
 ## Ograniczenia
 
 - **Agent z `ssh docker` może odczytać dane logowania bramki**: plik `/opt/bramka/.env` i zmienne kontenera (`docker inspect`). Dlatego bramka dostaje tylko klucze, które same nie pozwalają na zapis (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`). Token HA czeka na odcięcie agenta od tych danych, bo użytkownik HA zawsze może sterować urządzeniami. Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247).
 - **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
-- **Strony WWW** (nie API): Paperless i PVE logują przeglądarkę ciasteczkiem sesji, więc przez bramkę działa API, a nie interfejs. Przeglądanie stron — [HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234).
+- **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Czy interfejs Immicha zadziała z kluczem API bramki, sprawdzimy, gdy bramka dostanie klucz (test `immich strona` w `e2e.py`).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:55–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
 - Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
 
@@ -91,6 +113,6 @@ Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi 
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/bramka` (`.env`, log) leży na dysku CT 101, który jest w nocnym `vzdump` (`all=1`). Konfiguracja jest w repo.
-- Aktualizacje: obraz `caddy` przez Renovate (przypięty digest) i WUD; system CT 101 przez `unattended-upgrades`.
+- Aktualizacje: obrazy `caddy` i `playwright/mcp` przez Renovate (przypięty digest) i WUD; system CT 101 przez `unattended-upgrades`. Przeglądarka nie ma danych do kopii (profil tylko w pamięci).
 - Kafelek: Homepage, strona Agenci → „Bramka podglądu” (stan z portu `8200`).
 - Certyfikat CA Proxmoxa (publiczny, ważny do 2036-10-21) jest wpisany w `Caddyfile`. Po wymianie CA na `pve` (`pvecm updatecerts --force`) wpisz nowy z `GET /nodes/pve/certificates/info`.

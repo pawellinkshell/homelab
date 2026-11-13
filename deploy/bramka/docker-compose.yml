@@ -1,7 +1,7 @@
 # Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
-# 8204 Home Assistant.
+# 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234).
 # Sekrety tylko w ./.env (600), wzór: .env.example. Log zapytań: ./logi/dostep.log.
 name: bramka
 services:
