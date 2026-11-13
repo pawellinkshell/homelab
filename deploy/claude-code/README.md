@@ -24,7 +24,7 @@ W `~/.claude/settings.json` agenta zostają tylko `defaultMode` i powiadomienia,
 Po każdej zmianie pliku w repo instalację trzeba powtórzyć (np. po [HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131): dopiero po instalacji bramki na hostach, patrz [`deploy/claude-gate`](../claude-gate/README.md)). Na `pve` jako root, z lustra `origin/main` ([pve-op](../../docs/pve-op.md#wdrozenie-z-repo-deploy)):
 
 ```bash
-git --git-dir=/var/lib/pve-op/repo.git fetch -q origin main
+pve-op deploy-diff update-report > /dev/null   # odświeża lustro (nie ma w nim zdalnego „origin”)
 git --git-dir=/var/lib/pve-op/repo.git show origin/main:deploy/claude-code/managed-settings.json > /tmp/managed-settings.json
 python3 -m json.tool /tmp/managed-settings.json > /dev/null
 pct exec 103 -- install -d -m 0755 /etc/claude-code

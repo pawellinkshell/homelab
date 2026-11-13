@@ -943,6 +943,65 @@ def fin_render(now=None):
     return {"stan": stan, "banki": " · ".join(t for t, _ in lines) or "—", "zgody": zgody}
 
 
+# --- dokumenty: terminy z Paperless (HOM-163) -----------------------------------------
+# Kontener terminy (/opt/paperless) zapisuje /opt/paperless/stan/terminy.json po każdym przebiegu;
+# katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/terminy.
+# „Otwarty” termin = pole Termin ustawione, „Załatwione” niezaznaczone.
+
+TERM_DIR = os.environ.get("HOSTSTATS_DOKUMENTY", "/dokumenty-stan")
+TERM_STALE_MIN = 30 * 60     # s — najkrótszy czas bez przebiegu uznawany za awarię usługi
+TERM_SHOWN = 3               # tyle pozycji mieści się w linii kafelka
+
+
+def _term_json():
+    try:
+        with open(os.path.join(TERM_DIR, "terminy.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def term_item(p):
+    """One deadline for a tile line: „20.11 opłacić 1 234,50 zł — tytuł”."""
+    try:
+        d = f"{datetime.date.fromisoformat(p.get('termin') or ''):%d.%m}"
+    except ValueError:
+        d = "?"
+    co = " ".join(x for x in (p.get("akcja"), p.get("kwota")) if x)
+    return f"{d} {co} — {str(p.get('tytul', '?'))[:40]}"
+
+
+def term_list(items):
+    txt = " · ".join(term_item(p) for p in items[:TERM_SHOWN])
+    return txt + (f" · i {len(items) - TERM_SHOWN} więcej" if len(items) > TERM_SHOWN else "") if items else "—"
+
+
+def term_render(now=None):
+    now = time.time() if now is None else now
+    s = _term_json()
+    if s and s.get("blad") and not s.get("ts"):   # the service runs, but no pass has succeeded yet
+        return {"stan": f"❌ odczyt terminów nie działa: {str(s['blad'])[:120]}", "najblizsze": "—", "po_terminie": "—"}
+    if not s or not s.get("ts"):
+        return {"stan": "⚪ terminy z dokumentów nie wdrożone (docs/dokumenty.md)", "najblizsze": "—", "po_terminie": "—"}
+    # the file holds dated items; what is overdue is decided now, not when the file was written
+    today = datetime.date.fromtimestamp(now).isoformat()
+    items = (s.get("po_terminie") or []) + (s.get("najblizsze") or [])
+    late = [p for p in items if str(p.get("termin", "")) < today]
+    soon = [p for p in items if str(p.get("termin", "")) >= today]
+    n_txt = f"{len(soon)} {plural(len(soon), 'termin', 'terminy', 'terminów')} w 30 dni"
+    if now - s["ts"] > max(TERM_STALE_MIN, 3 * s.get("co_ile", 600)):
+        stan = f"❌ odczyt terminów nie działa (ostatnio {when(s['ts'])})"
+    elif late:
+        stan = f"⚠️ {len(late)} po terminie · {n_txt}"
+    elif s.get("blad"):
+        stan = f"⚠️ błąd usługi terminy: {str(s['blad'])[:120]}"
+    elif soon:
+        stan = f"📅 {n_txt}"
+    else:
+        stan = "✅ brak terminów w 30 dni"
+    return {"stan": stan, "najblizsze": term_list(soon), "po_terminie": term_list(late)}
+
+
 # --- podsumowanie (HOM-138) ------------------------------------------------------
 # Jedna linia na obszar dla kafelka „Stan homelabu” (strona Start) i liczniki dla menu (custom.js).
 # Wynik: GET /api/summary. Poziom linii wynika ze znaków w gotowych opisach kafelków:
@@ -1047,7 +1106,10 @@ def summary_render(now=None):
     u_lvl, u_n, u_txt = summary_updates()
     mail = mail_render(now)["stan"]
     m_lvl = level(mail)
-    areas = (("hosty", h_lvl), ("sieć", n_lvl), ("kopie", b_lvl), ("aktualizacje", u_lvl), ("poczta", m_lvl))
+    terms = term_render(now)["stan"]
+    t_lvl = level(terms)
+    areas = (("hosty", h_lvl), ("sieć", n_lvl), ("kopie", b_lvl), ("aktualizacje", u_lvl), ("poczta", m_lvl),
+             ("terminy", t_lvl))
     worst = max(l for _, l in areas)
     if worst == 0:
         stan = "🟢 wszystko działa"
@@ -1061,6 +1123,7 @@ def summary_render(now=None):
         "kopia": f"{DOT[b_lvl]} {b_txt}",
         "aktualizacje": f"{DOT[u_lvl] if u_lvl or not u_n else '🟠'} {u_txt}",
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
+        "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
         "menu": {
             "Infrastruktura": {"n": h_n + n_n, "poziom": infra},
@@ -1083,6 +1146,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, mail_render())
         if parts == ["api", "finanse"]:
             return self._send(200, fin_render())
+        if parts == ["api", "terminy"]:
+            return self._send(200, term_render())
         if parts == ["api", "summary"]:
             # custom.js panelu czyta to z przeglądarki (inny port niż Homepage), stąd CORS tylko tutaj
             return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})

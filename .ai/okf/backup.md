@@ -1,0 +1,31 @@
+---
+id: backup
+scope: [deploy/nightly-backup/**, deploy/vzdump-check/**]
+docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Backup: nightly vzdump + Crucial copies to PBS
+Purpose: what is backed up, when, and how to verify the night.
+
+## Facts
+- ASUS (192.168.51.14, PBS datastore `wd12`) is woken by WoL; window roughly 01:55–04:47. Outside it ASUS services do not answer (normal).
+- Timeline on `pve`: 01:55 `wake-pbs-for-backup.timer` → 02:00 `vzdump` job (`all=1`, new guests included) to `pbs-wd12` → hook `immich-after-vzdump` starts `immich-library-backup.service`.
+- That service copies (pxar) to PBS: `/mnt/crucial/immich` (keep-last 7), `/mnt/crucial/dokumenty` → `host/documents-auto` and `/mnt/crucial/poczta` → `host/mail-auto` (keep-daily 14, monthly 12), `/mnt/crucial/media` → `host/media-library-auto` (keep-last 7). Before documents it runs a fresh Paperless export.
+- `ExecStopPost`: `pbs-poweroff` always powers ASUS off (waits up to 2 h for vzdump), then `vzdump-check`.
+- `vzdump-check` also runs daily 06:00 (`vzdump-check.timer`); exit 0 OK, 1 error/warning job or no vzdump, 2 pvesh failed.
+- NOT in vzdump: `/mnt/crucial` data (own pxar jobs above), `pve` host itself (files are in the repo), Dovecot indexes `/mnt/crucial/poczta-indeks` (rebuildable), Jellyfin cache.
+- CT 101 cannot take snapshots (Crucial bind mount); vzdump is its protection.
+
+## Do
+1. Change files in `deploy/nightly-backup/`, run `python3 deploy/nightly-backup/test_nightly_backup.py`.
+2. After merge, outside 01:55–04:47: `ssh pve-op deploy-diff nightly-backup`, then `deploy nightly-backup`.
+3. New app with data outside vzdump: add its own pxar step in `immich-pbs-backup` and a card line here.
+
+## Don't
+- Never touch hosts or ASUS power in the window 01:55–05:00.
+- Never show `/etc/proxmox-backup/immich-backup.env` or the `pbs-poweroff-auto` key.
+- Do not use `RequiresMountsFor=` in the service (ExecStopPost would not run); keep `WantsMountsFor=`.
+
+## Check
+- `ssh pve-op logs pve immich-library-backup.service --since 1d` (expect "Wynik backupu Immicha: success", "Wyłączam ASUS").
+- `ssh pve-op logs pve vzdump-check.service --since 1d`.

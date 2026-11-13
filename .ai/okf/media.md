@@ -1,0 +1,32 @@
+---
+id: media
+scope: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**]
+docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Media: Jellyfin (films), Navidrome (music), beets (tagging)
+Purpose: media stack in CT 101 on `/mnt/crucial/media`.
+
+## Facts
+- Jellyfin `/opt/jellyfin`, :8096, Tailscale `movies`; films `/mnt/crucial/media/filmy` read-only; Intel QSV transcoding via `/dev/dri/renderD128`; cache `/mnt/crucial/cache/jellyfin` (no backup, rebuildable).
+- Navidrome `/opt/navidrome`, :4533, Tailscale `music`; music `/mnt/crucial/media/muzyka` read-only; rescans hourly (`ND_SCANSCHEDULE=1h`), purges missing files. Last.fm integration exists (see Navidrome README).
+- beets `/opt/beets`: image `homelab/beets:local` (built locally), config `config/config.yaml` from the repo, db `config/library.db`; runs as 1000:1000.
+- Import inbox `/mnt/crucial/media/muzyka-do-importu/{albumy,single}`; ringtones `/mnt/crucial/media/dzwonki`; demoted duplicates and unpacked archives `/mnt/crucial/cache/muzyka-odlozone` (nothing is deleted).
+- Container `essentia` (`homelab/essentia:local`) does mood/style analysis; internal HTTP only; results live in `library.db` and file tags.
+- Uploads go through FileBrowser Quantum (:8090). Beets moves inbox files into `muzyka/` within about an hour.
+- Backup: `/opt/*` in vzdump CT 101; media library nightly to PBS `host/media-library-auto` (keep-last 7); safety copies before big beets runs in `/mnt/crucial/cache/muzyka-przed-hom<N>`.
+
+## Do
+1. Music: upload albums as a folder to `albumy/`, loose tracks/packs to `single/`; archives are unpacked by beets.
+2. Beets script change (`inbox-loop.sh`, `libnorm.py`, `enrich.py`, …): copy to `/opt/beets`, then `docker compose restart beets` (single files are bind-mounted).
+3. Jellyfin/Navidrome: `ssh pve-op app-diff <stack>` then `app-deploy <stack>` (they have manifests). beets and FileBrowser have none: `ssh docker`, `docker compose build --pull && docker compose up -d`.
+4. Before a bulk library change copy music and `library.db` to a new `cache/muzyka-przed-hom<N>`.
+
+## Don't
+- Never write music straight into `muzyka/` (skips tidying).
+- Do not mount the library read-write into Navidrome/Jellyfin.
+- Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image.
+
+## Check
+- `docker logs --tail 50 beets`; `docker exec beets beet stats`.
+- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:4533/ping` (Navidrome; endpoint unverified).

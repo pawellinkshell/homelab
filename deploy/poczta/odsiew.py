@@ -472,6 +472,26 @@ def _xn(tekst, n):
     return f"{tekst} ×{n}" if n > 1 else tekst
 
 
+# Deadlines from documents (HOM-163): the Paperless `terminy` container writes ready report lines
+# to its state file; it is mounted here read-only. No file or an old one: the report has no section.
+TERMINY_PLIK = os.environ.get("ODSIEW_TERMINY_PLIK", "/terminy-stan/terminy.json")
+TERMINY_MAX_WIEK = 26 * 3600   # s; older state (service down for a day) is not shown as current
+
+
+def terminy(now):
+    """(report lines, number of overdue documents) from the deadlines state file."""
+    s = wczytaj_json(TERMINY_PLIK) or {}
+    try:
+        swiezy = now - float(s.get("ts") or 0) <= TERMINY_MAX_WIEK
+    except (TypeError, ValueError):
+        swiezy = False
+    linie = s.get("raport")
+    if not swiezy or not isinstance(linie, list):
+        return [], 0
+    po = s.get("po_terminie")
+    return [str(x)[:200] for x in linie[:20]], len(po) if isinstance(po, list) else 0
+
+
 IKONY = {"do-zrobienia": "🔴", "wazne": "🟠", "podejrzane": "⚠️", "niepewne": "❔", "alert": "🔔"}
 ODMIANA = {"wazne": ("ważna", "ważne", "ważnych"),
            "podejrzane": ("podejrzana", "podejrzane", "podejrzanych")}
@@ -499,7 +519,8 @@ def raport(db, now=None, od_ts=None):
                       (od_ts, now)).fetchall()
     grupy = {e: [r for r in rows if r["etykieta"] == e] for e in ETYKIETY}
     liczby = {e: len(v) for e, v in grupy.items()}
-    lines, naglowki = [], set()
+    lines, po_terminie = terminy(now)   # first: the cut below drops lines from the end
+    naglowki = {x for x in lines if x.startswith(("⏰", "📅"))}
 
     def sekcja(e):
         if lines:
@@ -529,9 +550,11 @@ def raport(db, now=None, od_ts=None):
                         if liczby[e])
     stopka = [reszta[0].upper() + reszta[1:]] if reszta else []  # the counts always stay
     if not rows:
-        lines.append("Brak nowej poczty.")
+        lines += ([""] if lines else []) + ["Brak nowej poczty."]
     head = [_ile(e, liczby[e]) for e in ("do-zrobienia", "wazne", "podejrzane") if liczby[e]]
     title = "Poczta: " + (", ".join(head) if head else "nic ważnego") + " (tryb próbny)"
+    if po_terminie:
+        title += f" · dokumenty po terminie: {po_terminie}"
 
     def zloz(tresc):
         return "\n".join(tresc + ([""] if tresc and stopka else []) + stopka)

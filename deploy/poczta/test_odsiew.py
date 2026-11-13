@@ -410,6 +410,47 @@ class Report(Base):
         self.assertEqual((r["title"], r["message"]),
                          ("Poczta: nic ważnego (tryb próbny)", "Brak nowej poczty."))
 
+    def terminy(self, ts=NOW - 60, **kw):
+        dane = {"ts": ts, "po_terminie": [{"id": 2}],
+                "raport": ["⏰ Dokumenty po terminie (1)", "• 01.11 (11 dni po terminie) — odnowić — Polisa OC",
+                           "", "📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić 99,00 zł — Faktura"]}
+        dane.update(kw)
+        self.o.TERMINY_PLIK = os.path.join(self.tmp, "terminy.json")
+        self.o.zapisz_json(self.o.TERMINY_PLIK, dane)
+
+    def test_deadlines_section_comes_first(self):
+        self.fill()
+        self.terminy()
+        r = self.o.raport(self.db, NOW + 1)
+        self.assertEqual(r["title"],
+                         "Poczta: 1 do zrobienia, 1 ważna, 1 podejrzana (tryb próbny) · dokumenty po terminie: 1")
+        self.assertTrue(r["message"].startswith(
+            "⏰ Dokumenty po terminie (1)\n• 01.11 (11 dni po terminie) — odnowić — Polisa OC\n\n"
+            "📅 Terminy z dokumentów, 30 dni (1)\n• 20.11 (za 8 dni) — opłacić 99,00 zł — Faktura\n\n"
+            "🔴 Do zrobienia (1)\n"), r["message"])
+
+    def test_deadlines_without_mail_and_without_overdue(self):
+        self.terminy(po_terminie=[], raport=["📅 Terminy z dokumentów, 30 dni (1)", "• 20.11 (za 8 dni) — opłacić — Faktura"])
+        r = self.o.raport(self.db, NOW)
+        self.assertEqual(r["title"], "Poczta: nic ważnego (tryb próbny)")
+        self.assertEqual(r["message"], "📅 Terminy z dokumentów, 30 dni (1)\n• 20.11 (za 8 dni) — opłacić — Faktura\n\n"
+                                       "Brak nowej poczty.")
+
+    def test_old_or_broken_deadlines_file_is_ignored(self):
+        for kw in ({"ts": NOW - 2 * 86400}, {"raport": "tekst"}, {"ts": "x"}):
+            self.terminy(**kw)
+            r = self.o.raport(self.db, NOW)
+            self.assertEqual((r["title"], r["message"]), ("Poczta: nic ważnego (tryb próbny)", "Brak nowej poczty."), kw)
+
+    def test_cut_report_keeps_deadlines(self):
+        self.fill()
+        self.terminy()
+        with mock.patch.object(self.o, "MAX_RAPORT", 200):
+            msg = self.o.raport(self.db, NOW + 1)["message"]
+        self.assertTrue(msg.startswith("⏰ Dokumenty po terminie (1)\n• 01.11"))
+        self.assertLessEqual(len(msg), 200)
+        self.assertNotIn("📅 Terminy z dokumentów, 30 dni (1)\n… (skrócono)", msg)
+
     def test_send_and_daily_schedule(self):
         self.fill()
         pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc\n")

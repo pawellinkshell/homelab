@@ -104,6 +104,26 @@ services:
       - /mnt/crucial/dokumenty/consume:/consume
       - /mnt/crucial/dokumenty/oryginaly:/oryginaly
     restart: unless-stopped
+  # Deadlines from documents (HOM-163): static rules fill the custom fields Termin, Akcja, Kwota,
+  # Załatwione through the API (account `terminy`, token in ./sekrety/terminy/token) and write
+  # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
+  terminy:
+    image: python:3.13.18-alpine3.24@sha256:1e1f6334529d1fb26a2ef619d7cffb30a7c7d7cc1cc7338ebee283a58d1aeaca
+    depends_on:
+      - webserver
+    user: "1000:1000"
+    command: ["python", "-u", "/app/terminy.py", "loop"]
+    labels:
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./terminy/terminy.py:/app/terminy.py:ro
+      - ./sekrety/terminy:/sekrety:ro
+      - ./stan:/stan
+      - /etc/localtime:/etc/localtime:ro
+    restart: unless-stopped
   tika:
     image: apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb
     restart: unless-stopped

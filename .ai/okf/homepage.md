@@ -1,0 +1,32 @@
+---
+id: homepage
+scope: [deploy/homepage/**]
+docs: [deploy/homepage/README.md, docs/service-addresses.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Homepage: dashboard in CT 101
+Purpose: start panel with one tile per service, host stats and update status.
+
+## Facts
+- CT 101 `/opt/homepage`, port 3000 bound to 192.168.51.12 only; `hoststats` container (port 8080) polls Glances and the PVE API every minute.
+- Pages are `tab`s in `config/settings.yaml` → `layout`: Start, Infrastruktura, Kopie, Aktualizacje, AI, Linki. Menu look comes from `config/custom.css`; `custom.js` has the Claude toggles.
+- Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
+- Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
+- CT tiles: `LXC_TILES` in `hoststats/hoststats.py`; thresholds and hosts are at the top of that file.
+- Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
+
+## Do
+1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`).
+2. New group → add `tab` in `settings.yaml` → `layout`; new page also needs an icon in `custom.css` (`#<Name>-tab`).
+3. Local checks: `python3 scripts/checks/run_checks.py` (`check_homepage.py` needs PyYAML).
+4. After merge: `ssh pve-op app-diff homepage`, then `ssh pve-op app-deploy homepage` (files per `deploy/homepage/manifest.json`, never `.env`; restarts Homepage when `settings.yaml` changes).
+
+## Don't
+- Never `source .env` (a syntax error prints the secret); read one variable with `grep -m1 '^NAME=' .env | cut -d= -f2-`.
+- Never paste a value with quotes into `.env`: it breaks YAML and every tile at once.
+- No group without `tab` (shows on every page).
+- Homepage links to docs; do not copy doc text into tiles.
+
+## Check
+- `curl -s http://192.168.51.12:3000 | head -c 200`; after layout change hard-refresh (Ctrl+F5).
+- tile state on the Aktualizacje page.

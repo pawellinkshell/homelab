@@ -2,7 +2,7 @@
 id: token-economy
 scope: [.claude/**, .ai/cezar/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/pr-review]
 docs: [docs/model-routing.md, .claude/skills/model-routing/SKILL.md]
-updated: 2026-11-12 (HOM-179)
+updated: 2026-11-13 (HOM-186)
 ---
 # Models, effort, context and cache
 Purpose: keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
@@ -23,7 +23,7 @@ Purpose: keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 i
 
 ## Don't
 - No long-lived chat sessions across days. No Cezar `quick-task` for a status check.
-- No review rounds beyond 2 per PR (see agent-workflow).
+- No review rounds beyond 5 per PR (see agent-workflow).
 
 ## Check
 - Homepage tile AI → Claude: limity (`claude-usage`); per-session numbers: `~/.claude/projects/**/*.jsonl` usage; Cezar: `cezar-api GET "/runs?limit=100"` (`costUsd`).

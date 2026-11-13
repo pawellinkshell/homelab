@@ -74,7 +74,9 @@ Czynność właściciela (poziom 3). Kolejność ma znaczenie: najpierw hosty, n
 
 ```bash
 # 1. pve (root): pliki z lustra origin/main
-G="git --git-dir=/var/lib/pve-op/repo.git"; $G fetch -q origin main
+# lustro nie ma zdalnego „origin”: odświeża je pve-op (pobiera main kluczem wdrożeniowym)
+pve-op deploy-diff update-report > /dev/null
+G="git --git-dir=/var/lib/pve-op/repo.git"; $G log -1 --format='%h %s' origin/main   # ma być commit z tym PR-em
 install -d -m 0755 /usr/local/lib/claude-gate
 for f in pve_gate.py gate.py jev.py; do
   $G show origin/main:scripts/jev/$f | install -m 0644 /dev/stdin /usr/local/lib/claude-gate/$f

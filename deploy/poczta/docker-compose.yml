@@ -58,6 +58,9 @@ services:
       - ./sekrety/odsiew:/sekrety:ro
       - ./stan:/stan
       - /mnt/crucial/poczta:/poczta:ro
+      # Deadlines from documents for the daily report (HOM-163): state file of the Paperless
+      # `terminy` container, no document text.
+      - /opt/paperless/stan:/terminy-stan:ro
       - /etc/localtime:/etc/localtime:ro
     tmpfs:
       - /tmp
