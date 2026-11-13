@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/owner-inbox with a fake Linear API and a fake claude, no network (HOM-220)."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPT = Path(__file__).with_name("owner-inbox")
+
+GOOD = """**Dla właściciela**
+**Co:** scal PR #5.
+**Po co:** bez scalenia skrzynka nie działa.
+**Kroki:**
+1. Otwórz https://github.com/x/y/pull/5 i kliknij „Merge pull request”.
+**Jak sprawdzić:** PR ma status Merged.
+**Co agent zrobi potem:** sprawdzi sesję skrzynki."""
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("owner_inbox", str(SCRIPT))
+    spec = importlib.util.spec_from_loader("owner_inbox", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def issue(ident, comments, prio=0, title="T"):
+    return {"identifier": ident, "title": title, "url": f"https://linear.app/x/{ident}",
+            "priority": prio, "state": {"name": "Todo", "type": "unstarted"}, "project": None,
+            "comments": {"nodes": comments}}
+
+
+def comment(cid, body, at="2026-11-13T10:00:00Z"):
+    return {"id": cid, "body": body, "createdAt": at, "updatedAt": at, "user": {"name": "a"}}
+
+
+class OwnerInboxTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["OWNER_INBOX_STATE"] = os.path.join(self.tmp.name, "state.json")
+        self.m = load()
+        self.issues = []
+        self.calls = []
+
+        def gql(q, v=None):
+            self.calls.append((q, v))
+            return {"issues": {"nodes": self.issues}}
+        self.m.linear.gql = gql
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        os.environ.pop("OWNER_INBOX_STATE", None)
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            rc = self.m.main(list(argv))
+        return rc, out.getvalue()
+
+    # --- shape ---
+    def test_good_ask_passes(self):
+        self.assertEqual(self.m.lint_body(GOOD), [])
+
+    def test_missing_sections_and_docs_ref(self):
+        bad = "**Dla właściciela**\n**Co:** x\n**Po co:** a. b. c.\n**Kroki:** kliknij\nPatrz docs/x.md"
+        errs = self.m.lint_body(bad)
+        self.assertTrue(any("Jak sprawdzić" in e for e in errs))
+        self.assertTrue(any("one short sentence" in e for e in errs))
+        self.assertTrue(any("numbered" in e for e in errs))
+        self.assertTrue(any("docs/" in e for e in errs))
+
+    def test_url_with_docs_path_is_not_flagged_only_repo_docs(self):
+        body = GOOD.replace("PR ma status Merged.", "PR ma status Merged, docs/ nie potrzebne.")
+        self.assertTrue(self.m.lint_body(body))           # a bare docs/ path is flagged
+        self.assertEqual(self.m.lint_body(GOOD.replace("x/y", "docs-site/y")), [])
+
+    def test_no_ask(self):
+        self.assertEqual(self.m.lint_body(None), ["no comment starting with **Dla właściciela**"])
+
+    # --- fetch / render ---
+    def test_latest_ask_wins_and_sorting(self):
+        self.issues = [issue("HOM-9", [comment("c1", GOOD.replace("#5", "#1"), "2026-11-12T00:00:00Z"),
+                                       comment("c2", GOOD, "2026-11-13T00:00:00Z"),
+                                       comment("c3", "zwykły komentarz", "2026-11-14T00:00:00Z")]),
+                       issue("HOM-3", [], prio=1)]
+        items = self.m.fetch()
+        self.assertEqual([i["id"] for i in items], ["HOM-3", "HOM-9"])
+        self.assertIn("#5", items[1]["ask"])
+        self.assertEqual(items[1]["ask_id"], "c2")
+        flt = self.calls[0][1]["f"]
+        self.assertEqual(flt["labels"]["some"]["name"]["eqIgnoreCase"], "czeka-na-właściciela")
+
+    def test_list_groups_by_issue_and_flags_missing(self):
+        self.issues = [issue("HOM-1", [comment("c", GOOD)], title="Skrzynka"), issue("HOM-2", [])]
+        rc, out = self.run_cli("list")
+        self.assertEqual(rc, 0)
+        self.assertIn("## Do zrobienia: 2", out)
+        self.assertIn("### HOM-1 · Skrzynka", out)
+        self.assertIn("**Kroki:**", out)
+        self.assertNotIn("**Dla właściciela**", out)
+        self.assertIn("AGENT: ask shape problems (`owner-inbox lint`): HOM-2", out)
+
+    def test_empty_list(self):
+        rc, out = self.run_cli("list")
+        self.assertIn("nic", out)
+
+    def test_lint_exit_codes(self):
+        self.issues = [issue("HOM-1", [comment("c", GOOD)])]
+        self.assertEqual(self.run_cli("lint")[0], 0)
+        self.issues.append(issue("HOM-2", []))
+        rc, out = self.run_cli("lint")
+        self.assertEqual(rc, 1)
+        self.assertIn("HOM-2\tBAD", out)
+
+    def test_check_draft(self):
+        p = Path(self.tmp.name, "draft.md")
+        p.write_text(GOOD)
+        self.assertEqual(self.run_cli("check", str(p)), (0, "ok\n"))
+
+    # --- sweep ---
+    def test_sweep_new_changed_gone_without_repeats(self):
+        self.issues = [issue("HOM-1", [comment("c", GOOD)]), issue("HOM-2", [])]
+        self.assertEqual(self.run_cli("sweep")[1].split("\n")[:2], ["NEW HOM-1 T", "NEW HOM-2 T"])
+        self.assertEqual(self.run_cli("sweep")[1], "")    # nothing repeats
+        self.issues = [issue("HOM-2", [comment("d", GOOD, "2026-11-13T11:00:00Z")])]
+        self.assertEqual(self.run_cli("sweep")[1].splitlines(), ["GONE HOM-1", "CHANGED HOM-2 T"])
+
+    def test_watch_reports_error_once_after_three_failures(self):
+        def boom(q, v=None):
+            raise self.m.Fail(3, "down")
+        self.m.linear.gql = boom
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(self.m.time, "sleep", side_effect=[None, None, None, KeyboardInterrupt]):
+            with self.assertRaises(KeyboardInterrupt):
+                self.m.main(["watch", "--interval", "1"])
+        self.assertEqual(out.getvalue().count("ERROR"), 1)
+
+    # --- done / sessions ---
+    def test_done_removes_label_comments_and_suggests_handoff(self):
+        self.issues = [issue("HOM-7", [comment("c", GOOD)])]
+        calls = []
+        self.m.linear.main = lambda argv: calls.append(argv) or 0
+        self.m.agents = lambda: []
+        rc, out = self.run_cli("done", "HOM-7", "--note", "PR scalony")
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls[0], ["update", "HOM-7", "--remove-label", "czeka-na-właściciela"])
+        self.assertEqual(calls[1][:2], ["comment", "HOM-7"])
+        self.assertIn("Sprawdzone w skrzynce: PR scalony", calls[1][2])
+        self.assertIn("scripts/agent/handoff --model opus --issue HOM-7", out)
+        self.assertIn("sprawdzi sesję skrzynki", out)
+        self.assertIn("HOM-7", json.loads(Path(os.environ["OWNER_INBOX_STATE"]).read_text())["wake"])
+        self.run_cli("woke", "HOM-7")
+        self.assertEqual(json.loads(Path(os.environ["OWNER_INBOX_STATE"]).read_text())["wake"], {})
+
+    def test_done_prefers_live_session(self):
+        self.issues = [issue("HOM-7", [comment("c", GOOD)])]
+        self.m.linear.main = lambda argv: 0
+        self.m.agents = lambda: [{"name": "HOM-7 · impl · #2", "state": "idle"},
+                                 {"name": "HOM-70 · impl · #1", "state": "working"}]
+        rc, out = self.run_cli("done", "HOM-7")
+        self.assertIn("SendMessage to „HOM-7 · impl · #2”", out)
+        self.assertNotIn("HOM-70", out)
+
+    def test_done_without_open_ask(self):
+        self.assertIn("nie ma otwartej prośby", self.run_cli("done", "HOM-7")[1])
+
+    def test_bad_issue_id(self):
+        self.assertEqual(self.run_cli("show", "7")[0], 2)
+
+    def test_ensure_starts_only_when_needed(self):
+        started = []
+        self.m.start = lambda replace=False: started.append(replace) or 0
+        self.m.agents = lambda: []
+        self.run_cli("ensure")
+        self.assertEqual(started, [])                    # no asks: nothing to start
+        self.issues = [issue("HOM-1", [comment("c", GOOD)])]
+        self.m.agents = lambda: [{"name": "Właściciel · do zrobienia", "state": "idle"}]
+        self.run_cli("ensure")
+        self.assertEqual(started, [])                    # inbox alive
+        self.m.agents = lambda: [{"name": "Właściciel · do zrobienia", "state": "done"}]
+        self.run_cli("ensure")
+        self.assertEqual(started, [False])
+
+    def test_ensure_ignores_wake_only(self):
+        started = []
+        self.m.start = lambda replace=False: started.append(replace) or 0
+        self.m.agents = lambda: []
+        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: a"]}}})
+        self.run_cli("ensure")
+        self.assertEqual(started, [])
+
+    def test_empty_list_still_shows_pending_wake(self):
+        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: scripts/agent/handoff x"]}}})
+        rc, out = self.run_cli("list")
+        self.assertIn("nic", out)
+        self.assertIn("<!-- agent -->", out)
+        self.assertIn("AGENT: still to wake HOM-7: NEXT: scripts/agent/handoff x", out)
+
+    def test_handoff_line_is_shell_quoted(self):
+        import shlex
+        evil = GOOD.replace("sprawdzi sesję skrzynki.", "uruchomi `rm -rf x` i $(touch y); 'q'")
+        self.issues = [issue("HOM-7", [comment("c", evil)])]
+        self.m.linear.main = lambda argv: 0
+        self.m.agents = lambda: []
+        rc, out = self.run_cli("done", "HOM-7")
+        line = [x for x in out.splitlines() if x.startswith("NEXT: scripts/agent/handoff")][0]
+        argv = shlex.split(line[len("NEXT: "):])
+        self.assertEqual(argv[:7], ["scripts/agent/handoff", "--model", "opus", "--issue", "HOM-7",
+                                    "--domain", "impl"])
+        self.assertEqual(len(argv), 8)                   # the whole prompt is one argument
+        self.assertIn("`rm -rf x` i $(touch y); 'q'", argv[7])
+        self.assertNotIn('"', line.split("impl", 1)[1][:2])   # single-quoted, no command substitution
+
+    def test_show_counts_toward_restart_under_agent_marker(self):
+        self.issues = [issue("HOM-1", [comment("c", GOOD)])]
+        self.m.agents_is_inbox = lambda: True
+        self.m.save_state({"renders": self.m.RESTART_AFTER - 1})
+        rc, out = self.run_cli("show", "HOM-1")
+        self.assertIn("<!-- agent -->\nRESTART:", out)
+        self.assertLess(out.index("<!-- agent -->"), out.index("RESTART:"))
+
+    def test_start_runs_claude_bg_with_title_and_model(self):
+        self.m.agents = lambda: []
+        with mock.patch.object(self.m.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="backgrounded · ab12", stderr="")
+            rc, out = self.run_cli("start")
+        cmd = run.call_args[0][0]
+        self.assertEqual(rc, 0)
+        self.assertIn("--bg", cmd)
+        self.assertEqual(cmd[cmd.index("--name") + 1], "Właściciel · do zrobienia")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")
+        self.assertIn("PushNotification", cmd[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
