@@ -3,13 +3,14 @@ type: Workflow
 description: The path every change takes and the limits on it.
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-13 (HOM-190, HOM-183, HOM-198, HOM-153)
+updated: 2026-11-13 (HOM-190, HOM-183, HOM-198, HOM-153, HOM-210)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
 
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.
+- Linear MCP connector fails (claude.ai outage: `upstream connect error`, `Internal server error`) → `scripts/agent/linear` (HOM-210): `get`, `list --state/--label/--project/--updated=-P1D`, `comments`, `comment -f`, `create`, `update --state/--add-label/--remove-label`, `gql`. Own key `claude-ct103` (Read+Write, team HOM) in `~/.config/homelab/linear-token`; exit 2 usage/unknown name, 3 API, 4 no key.
 - Work in a worktree: `git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`.
 - CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything). It includes `check_okf.py`: a changed file in a card's `code_refs` needs that card updated, or `OKF-unchanged: <id>` in a commit message. Hook tests (every `.claude/hooks/test_*.py`) run when `.claude/hooks/` changes and with `--all`; never `python3 .claude/...` in CT 104 (the gate blocks it).
 - `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL.
