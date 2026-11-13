@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per service, host stats and update status.
 code_refs: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-13 (HOM-174, HOM-164)
+updated: 2026-11-13 (HOM-233, HOM-174, HOM-164)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -14,7 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
 - Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
 - CT tiles: `LXC_TILES` in `hoststats/hoststats.py`; thresholds and hosts are at the top of that file.
-- AI page: `Czynności agentów` (`/api/agenci`) shows lane 1–3 counters from the `agents` block of the pve update report (`deploy/update-report`, hourly); `Claude — limity` shows weekly „zezwól” prompts (`deploy/claude-usage`).
+- AI page: tile „Bramka podglądu” (siteMonitor `:8200/zdrowie`, HOM-233). `Czynności agentów` (`/api/agenci`) shows lane 1–3 counters from the `agents` block of the pve update report (`deploy/update-report`, hourly); `Claude — limity` shows weekly „zezwól” prompts (`deploy/claude-usage`).
 - hoststats `:8080` is also an API for other hosts: `GET /api/terminy/ha` (numbers for HA REST sensors, HOM-164) next to the tile view `/api/terminy`; keep its fields stable, HA `configuration.yaml` depends on them.
 - Aktualizacje page → „Testy działania”: `customapi` on `http://192.168.51.15:8770/smoke.json` (CT 103 `deploy/smoke`, every 30 min); fields `stan`, `wynik`, `bledy`, `pominiete`, `czas`.
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.

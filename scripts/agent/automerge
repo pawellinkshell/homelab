@@ -84,7 +84,7 @@ OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
 OWNER_ONLY_NAMES = {"CLAUDE.md", "CLAUDE.local.md"}
 OWNER_ONLY_DIRS = {".claude"}
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
-APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
+APP_STACKS = ("beets", "bramka", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
               "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta")
 GREEN = {"success", "skipped", "neutral"}
 

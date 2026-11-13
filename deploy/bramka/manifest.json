@@ -1,0 +1,17 @@
+{
+  "description": "Agent read-only gate (Caddy) in CT 101 (pve-op app-deploy, HOM-233). Not here: .env, logi/. paperless-konto.py runs in the Paperless container, piped from the repo.",
+  "ct": "101",
+  "files": [
+    {
+      "src": "docker-compose.yml",
+      "mode": "0644"
+    },
+    {
+      "src": "Caddyfile",
+      "mode": "0644",
+      "restart": [
+        "caddy"
+      ]
+    }
+  ]
+}

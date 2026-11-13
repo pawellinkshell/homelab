@@ -12,7 +12,8 @@ Each check is PASS, FAIL or SKIP. SKIP = the check needs a read-only token or a 
 object that is not set up yet (token files under ~/.config/homelab/, see TOKENS; known
 objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
 deployed yet, skips all its checks). Exit code: 0 no FAIL, 1 at least one FAIL,
-2 bad usage. Nothing is written to any service.
+2 bad usage. Nothing is written to any service (the agent gate checks send write requests
+that the gate must refuse, aimed at nonexistent objects).
 """
 import argparse
 import datetime as dt
@@ -34,7 +35,7 @@ HA = "192.168.51.11"
 TIMEOUT = 10
 TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
 # Read-only tokens, one per service (CLAUDE.md „Secrets”). The file holds only the token.
-TOKENS = {"immich": "smoke-immich", "paperless": "smoke-paperless"}
+TOKENS = {"immich": "smoke-immich", "paperless": "smoke-paperless", "bramka": "bramka-token"}
 UA = "homelab-smoke"
 
 
@@ -48,12 +49,14 @@ class Skip(Exception):
 
 # --- helpers -------------------------------------------------------------------------------
 
-def http(url, headers=None, limit=65536):
-    """GET without following redirects. Returns (status, headers, body bytes up to `limit`)."""
+def http(url, headers=None, limit=65536, method="GET", data=None):
+    """Request without following redirects. Returns (status, headers, body bytes up to `limit`).
+    Methods other than GET are sent only to the agent gate (bramka_*), which must refuse them."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
             return None
-    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"User-Agent": UA, **(headers or {})})
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(req, timeout=TIMEOUT) as r:
@@ -237,6 +240,77 @@ def paperless_search():
     return f"wyszukiwanie „{q}”: {n} dok."
 
 
+# Agent read-only gate (HOM-233). One port per service; the gate adds the read-only credential.
+BRAMKA = {"immich": (8201, "/api/users/me"), "paperless": (8202, "/api/documents/?page_size=1"),
+          "pve": (8203, "/api2/json/version"), "homeassistant": (8204, "/api/config")}
+BRAMKA_MARK = "Bramka podglądu".encode()
+# Write probes: a nonexistent object or an invalid body, so even a gate that let them through
+# would change nothing. The gate must answer 403 itself (its text in the body).
+BRAMKA_ZAPIS = {
+    "immich": [("DELETE", "/api/albums/00000000-0000-0000-0000-000000000000", None),
+               ("POST", "/api/albums", b"{}"),
+               ("PATCH", "/api/assets/00000000-0000-0000-0000-000000000000", b"{}")],
+    "paperless": [("DELETE", "/api/documents/0/", None), ("POST", "/api/tags/", b"{}"),
+                  ("PATCH", "/api/documents/0/", b"{}")],
+    "pve": [("DELETE", "/api2/json/nodes/pve/lxc/999999", None),
+            ("POST", "/api2/json/nodes/pve/lxc/999999/status/start", b""),
+            ("PUT", "/api2/json/nodes/pve/lxc/999999/config", b"")],
+    "homeassistant": [("POST", "/api/services/zz_bramka/test", b"{}"),
+                      ("DELETE", "/api/states/zz_bramka.test", None),
+                      ("POST", "/api/events/zz_bramka_test", b"{}")],
+}
+
+
+def bramka_auth():
+    return {"Authorization": "Bearer " + token("bramka")}
+
+
+def bramka_bez_tokenu():
+    port, path = BRAMKA["immich"]
+    url = f"http://{APPS}:{port}{path}"
+    status, _, body = http(url)
+    expect(status, 401, url)
+    if BRAMKA_MARK not in body:
+        raise Fail(f"{url}: 401 nie od bramki")
+    return "bez tokenu 401"
+
+
+def bramka_odczyt(service):
+    def check():
+        port, path = BRAMKA[service]
+        url = f"http://{APPS}:{port}{path}"
+        status, _, body = http(url, bramka_auth())
+        if status == 503 and BRAMKA_MARK in body:
+            raise Skip(f"bramka nie ma jeszcze danych logowania do {service} (/opt/bramka/.env)")
+        expect(status, 200, url)
+        return f"GET {path.split('?')[0]}: HTTP 200"
+    return check
+
+
+def bramka_zapis(service):
+    def check():
+        port, _ = BRAMKA[service]
+        auth = {**bramka_auth(), "Content-Type": "application/json"}
+        for method, path, data in BRAMKA_ZAPIS[service]:
+            url = f"http://{APPS}:{port}{path}"
+            status, _, body = http(url, auth, method=method, data=data)
+            if status != 403 or BRAMKA_MARK not in body:
+                raise Fail(f"{method} {url}: HTTP {status}, oczekiwano 403 od bramki")
+        return f"{len(BRAMKA_ZAPIS[service])} próby zapisu → 403"
+    return check
+
+
+def bramka_wyszukiwanie():
+    port, _ = BRAMKA["immich"]
+    url = f"http://{APPS}:{port}/api/search/metadata"
+    status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
+                           method="POST", data=b'{"size": 1}')
+    if status == 503 and BRAMKA_MARK in body:
+        raise Skip("bramka nie ma jeszcze klucza Immicha (/opt/bramka/.env)")
+    expect(status, 200, url)
+    return "POST /api/search/metadata przepuszczony (lista odczytów)"
+
+
 def firefly_login():
     url = f"http://{APPS}:8100/login"
     status, _, body = http(url)
@@ -296,6 +370,11 @@ STACKS = {
     "spliit": [("health", simple(f"http://{APPS}:8120/api/health"))],
     "filebrowser": [("strona", simple(f"http://{APPS}:8090/"))],
     "homeassistant": [("manifest", simple(f"http://{HA}/manifest.json", b"Home"))],
+    "bramka": [("zdrowie", simple(f"http://{APPS}:8200/zdrowie", b"ok")),
+               ("bez tokenu", bramka_bez_tokenu),
+               *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
+               ("immich wyszukiwanie", bramka_wyszukiwanie),
+               *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA]],
 }
 
 
