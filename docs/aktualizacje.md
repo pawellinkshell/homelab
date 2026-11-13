@@ -157,7 +157,7 @@ Każdy test kończy się wynikiem ✅, ❌ albo ⏭️. ⏭️ oznacza, że brak
 | AdGuard | `immich.home` → `192.168.51.12`; domena zewnętrzna; `pve.home` tak samo w AdGuardzie i w routerze (HOM-38) |
 | Homepage | strona panelu; podsumowanie `hoststats` |
 | Immich | ping serwera; miniatura i oryginał znanego zdjęcia (token) |
-| Paperless | API; wyszukanie znanego dokumentu (token) |
+| Paperless | API; wyszukanie znanego dokumentu (token); serwer MCP: zdrowie i `401` bez tokenu (HOM-165) |
 | Firefly III | formularz logowania; API odpowiada 401 JSON bez tokenu |
 | Poczta | webmail Roundcube; logowanie IMAP: następny krok |
 | Jellyfin, Navidrome, Spliit, FileBrowser, Home Assistant | punkt zdrowia usługi |
