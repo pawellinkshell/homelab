@@ -41,14 +41,15 @@ Network `192.168.51.0/24`; map and rule: `docs/service-addresses.md` („Adresac
 
 Card `host-access`. Three lanes (HOM-131, `docs/claude-gate.md`): 1 `ssh pve-op <op>` first (no toggle, `help`, `can-i`); 2 `ssh pve|asus <command>` with the owner's toggle, judged and logged by claude-gate (in `shadow` mode it runs nothing: use lane 3); 3 `ssh pve-ask|asus-ask <command>`, approved by the owner. Never rephrase a command lane 2 stopped; add `# HOM-xx` to commands; combine lane-3 steps into one call with checks before and after. Owner-only: router, Tailscale admin, root-owned files and managed settings. No workarounds (`docker run -v /:/host`, `curl -k`).
 
-## Sessions, handoff and tokens (HOM-85, HOM-91, HOM-95)
+## Sessions, handoff and tokens (HOM-85, HOM-91, HOM-95, HOM-218)
 
 Card `token-economy`, details `docs/agent-handoff.md`.
 
-- One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear comment, memory, push), then `scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx "<English prompt>"`, one short Polish message with the link, nothing more in the old session.
+- One unit per session. When done (PR green, or merged + deployed + verified): checkpoint (Linear comment, memory, push), then `scripts/agent/handoff --model <opus|sonnet> --issue HOM-xx --domain <research|impl|ci|review|conflict|deploy|docs|ops> "<English prompt>"` (title `HOM-xx · domain · #n`, parent logged; `--tree` shows chains), one short Polish message with the link, then archive your own session.
+- Archive finished sessions: background → `claude stop <own id>`; interactive → MCP `archive_session` with your own session id, after the final message. A session left only waiting on the owner (ask parked in Linear) is finished.
 - Hand off also when the context passes ~150k tokens or before a break longer than ~50 minutes (the prompt cache expires after 1 hour).
 - Never idle on the owner: record the ask in Linear with label `czeka-na-właściciela` (click, toggle, secret, class C merge, decision; whoever unblocks removes it), continue with the next unblocked issue or hand off; list owner items once at the end.
-- No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7: record the next step in Linear).
+- No handoff while your CI is red, to retry a failing step, or when the script refuses (3, 4, 6, 7, 8 = another live session has the issue: record the next step in Linear).
 - One background session at a time. Stop finished ones (`claude stop <id>`); `claude rm <id>` only for a clean, pushed worktree under `.claude/worktrees/`. Never stop the owner's session or a `working` one.
 - Models: always explicit, never the CLI/Cezar default (skill `model-routing`). Trim output, read ranges, Linear with `fields`, probes without agents.
 

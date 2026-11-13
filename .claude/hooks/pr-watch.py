@@ -240,7 +240,7 @@ def handoff_orphans(state, now):
                   "add a short Linear note. No new pr-review for a merge-only fix. Nothing else; then "
                   "stop." % (p["number"], branch, m.group(0)))
         try:
-            r = run([HANDOFF, "--model", "sonnet", "--issue", m.group(0), prompt], cwd=REPO, timeout=120)
+            r = run([HANDOFF, "--model", "sonnet", "--issue", m.group(0), "--domain", "conflict", prompt], cwd=REPO, timeout=120)
             ok = r.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             ok = False

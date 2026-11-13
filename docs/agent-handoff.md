@@ -6,11 +6,39 @@ Agent Claude Code w CT 103 sam czyści kontekst. Po skończonym etapie zapisuje 
 
 1. Agent kończy etap: PR z zielonym CI albo wdrożenie sprawdzone na hoście.
 2. Zapisuje checkpoint: komentarz w zadaniu Linear (co zrobione, co zostało, gałąź), pamięć agenta, wypchnięta gałąź.
-3. Uruchamia [`scripts/agent/handoff`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/handoff). Skrypt startuje w tle nową sesję `claude --bg --remote-control homelab-hom-xx-HHMM --permission-mode auto` z krótkim poleceniem.
-4. Nowa sesja jest widoczna w aplikacji Claude i na claude.ai/code. Zaczyna z czystym kontekstem: CLAUDE.md, pamięć, Linear, git.
-5. Stara sesja wysyła jedną wiadomość z linkiem do nowej i kończy pracę. Możesz ją zarchiwizować.
+3. Uruchamia [`scripts/agent/handoff`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/handoff) `--issue HOM-xx --domain <rodzaj>`. Skrypt startuje w tle nową sesję (`claude --bg --remote-control --name "HOM-xx · rodzaj · #n" --permission-mode auto`) z krótkim poleceniem.
+4. Nowa sesja jest widoczna w aplikacji Claude i na claude.ai/code pod nazwą `HOM-xx · rodzaj · #n`. Zaczyna z czystym kontekstem: CLAUDE.md, pamięć, Linear, git.
+5. Stara sesja wysyła jedną wiadomość z linkiem do nowej, a potem sama się archiwizuje (patrz „Sprzątanie sesji”).
 
-Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja ma domyślny model CLI (Opus). Zasady wyboru: [Modele agentów](model-routing.md).
+Opcja `--model sonnet` startuje sesję na Sonnecie, np. dla zadania tylko z dokumentacją. Bez niej sesja dostaje Opus (model jest zawsze przypięty). Zasady wyboru: [Modele agentów](model-routing.md).
+
+## Nazwy sesji i rodowód ([HOM-218](https://linear.app/pawel-linkshell-homelab/issue/HOM-218))
+
+Nazwa sesji ma trzy części, np. `HOM-171 · ci · #3`:
+
+| Część | Znaczenie |
+|---|---|
+| `HOM-171` | zadanie w Linearze (`--issue`, obowiązkowe) |
+| `ci` | rodzaj pracy (`--domain`): `research` (rozpoznanie), `impl` (implementacja, domyślny), `ci` (naprawa CI), `review` (przegląd PR), `conflict` (konflikt z `main`), `deploy` (wdrożenie na hoście), `docs` (dokumentacja), `ops` (utrzymanie, sprzątanie) |
+| `#3` | numer kolejnej sesji dla tego zadania |
+
+Każde przekazanie zapisuje w logu, z której sesji wyszło (`parent`) i jaki identyfikator dostała nowa sesja (`session`). Pierwsze zdanie polecenia nowej sesji mówi, kim jest, nad czym pracuje i kto ją uruchomił, np. „Session HOM-171 · ci · #3: ci work on HOM-171, started by scripts/agent/handoff from session HOM-171 · impl · #2 (80b691a5)”.
+
+Drzewo sesji (kto kogo uruchomił, stan, model):
+
+```
+$ scripts/agent/handoff --tree HOM-171
+HOM-171
+   from session f6f210ad
+   └─ HOM-171 · impl · #1  80b691a5  closed  2026-11-14 09:12  opus
+      └─ HOM-171 · ci · #2  1c2d3e4f  working  2026-11-14 10:40  sonnet
+```
+
+Bez numeru zadania `--tree` pokazuje wszystkie zadania z ostatnich 7 dni. `closed` oznacza sesję zatrzymaną (zarchiwizowaną).
+
+Nazwa nie wpływa na pracę agenta: agent wznawia pracę z komentarza w Linearze, pamięci i gałęzi git. Nazwa i drzewo służą Tobie, żeby widzieć, co działa i skąd się wzięło.
+
+**Bez duplikatów.** Skrypt odmawia (kod 8), gdy inna żywa sesja z przekazania pracuje już nad tym samym zadaniem. Agent wtedy nie startuje drugiej, tylko zapisuje następny krok w Linearze.
 
 Zgody na polecenia (`ask`, np. `ssh pve`) nowa sesja pokazuje w aplikacji tak samo jak dotąd.
 
@@ -37,6 +65,8 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 - `claude rm <id>` (usuwa też worktree) tylko dla sesji z własnym, czystym i wypchniętym worktree w `.claude/worktrees/`,
 - nigdy nie zatrzymuje sesji, w której z nim rozmawiasz, ani sesji, która pracuje (`working`).
 
+**Skończona sesja się archiwizuje** ([HOM-218](https://linear.app/pawel-linkshell-homelab/issue/HOM-218)). Gdy praca w sesji jest skończona (przekazana dalej, albo zostało już tylko czekanie na Ciebie zapisane w Linearze z etykietą `czeka-na-właściciela`), agent po ostatniej wiadomości archiwizuje własną sesję: sesja w tle przez `claude stop <własne id>`, sesja rozpoczęta przez Ciebie przez narzędzie `archive_session` z własnym identyfikatorem. Na claude.ai widzisz wtedy tylko sesje, które naprawdę pracują. Rozmowa zostaje w archiwum.
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |
@@ -45,10 +75,11 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 | Włączyć z powrotem | `rm ~/.config/homelab/handoff-disabled` |
 | Stan i licznik dzienny | `~/homelab/scripts/agent/handoff --check` |
 | Log przekazań | `~/.local/state/claude-handoff/log.jsonl` |
+| Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
-Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h.
+Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie.
 
 ## Linear, gdy claude.ai nie działa (HOM-210)
 

@@ -3,7 +3,7 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-13 (HOM-183, HOM-185, HOM-175, HOM-197)
+updated: 2026-11-13 (HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache

@@ -7,9 +7,17 @@ owner sees it in the Claude app and claude.ai/code, and passes it a short
 prompt. The new session starts with a clean context (CLAUDE.md + memory).
 The calling session then ends its turn and stays idle.
 
+Naming and lineage (HOM-218): every session gets the title
+`HOM-82 · <domain> · #<n>` (shown on claude.ai and in the Claude app), where
+<domain> is one of DOMAINS and <n> counts the sessions started for that issue.
+The log records the caller as `parent`, so `--tree` shows which session
+started which. Names are for the owner only; agents resume from Linear,
+memory and git, as before.
+
 Usage:
-    scripts/agent/handoff --issue HOM-82 "Continue HOM-82: PR 2 ..."
+    scripts/agent/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
     scripts/agent/handoff --check        # guards only, starts nothing
+    scripts/agent/handoff --tree [HOM-82]  # session chains from the log
 
 Guards (exit codes):
     2  bad usage (empty or too short prompt, bad --issue)
@@ -20,6 +28,8 @@ Guards (exit codes):
        one background session at a time, the caller itself does not count
     7  the 5-hour Claude limit is at or above HANDOFF_MAX_5H percent (default 85),
        read from the claude-usage file (HOM-94); a missing or stale file does not block
+    8  duplicate: another live handoff session already works on the same issue
+       (HOM-218); finish it, or `claude stop` it when it is done
 Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
 """
 import argparse
@@ -42,70 +52,106 @@ USAGE = Path(os.environ.get("HANDOFF_USAGE_FILE", "/var/lib/claude-usage/usage.j
 MAX_5H = int(os.environ.get("HANDOFF_MAX_5H", "85"))
 USAGE_MAX_AGE = 2 * 3600            # s; an older usage file is ignored
 ACTIVE = ("working", "blocked")     # background states that still use the limit
+FINISHED = ("done", "stopped", "completed", "failed", "archived")
 REPO = Path(__file__).resolve().parents[2]
 MIN_PROMPT = 20
+ISSUE_RE = r"HOM-\d{1,5}"
+# Kind of work, the middle part of the session title (HOM-218).
+DOMAINS = ("research", "impl", "ci", "review", "conflict", "deploy", "docs", "ops")
 
-# Prepended to every prompt so the new session knows how it was started.
-PREAMBLE = (
-    "This session was started by scripts/agent/handoff (HOM-85) after the previous "
-    "session checkpointed its work. Resume from the checkpoint: the latest Linear "
-    "comment on the issue, the memory directory and the git branch. "
-    "Follow CLAUDE.md, including the handoff rule when this unit is done. "
-    "Record progress at each stage for the limit guard (HOM-183): "
-    "python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx.\n\n"
-)
+
+def preamble(name, issue, domain, parent_label):
+    """Prepended to every prompt: identity first, so the title and the first line agree."""
+    return (
+        f"Session {name}: {domain} work on {issue}, started by scripts/agent/handoff "
+        f"from {parent_label}. Work only on {issue}; other issues belong to other sessions. "
+        f"Resume from the checkpoint: the latest Linear comment on {issue}, the memory "
+        "directory and the git branch. Follow CLAUDE.md: when this unit is done, checkpoint "
+        f"and either hand off (--issue {issue} --domain <kind>) or archive this session. "
+        "Record progress at each stage for the limit guard (HOM-183): "
+        f"python3 .claude/hooks/limit-guard.py progress <stage> --issue {issue}.\n\n"
+    )
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 RC_URL = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
 
 
-def today_count(now):
+def started():
+    """Log entries of sessions this script started, oldest first."""
     if not LOG.exists():
-        return 0
-    day = now.date().isoformat()
-    n = 0
+        return []
+    out = []
     for line in LOG.read_text().splitlines():
         try:
             e = json.loads(line)
         except ValueError:
             continue
-        if e.get("result") == "started" and e.get("ts", "").startswith(day):
-            n += 1
-    return n
+        if isinstance(e, dict) and e.get("result") == "started":
+            out.append(e)
+    return out
+
+
+def today_count(now):
+    day = now.date().isoformat()
+    return sum(1 for e in started() if e.get("ts", "").startswith(day))
 
 
 def started_ids():
     """Short ids of sessions this script started (any day)."""
-    if not LOG.exists():
-        return set()
-    ids = set()
-    for line in LOG.read_text().splitlines():
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if e.get("result") == "started" and e.get("id"):
-            ids.add(e["id"])
-    return ids
+    return {e["id"] for e in started() if e.get("id")}
 
 
-def active_handoffs():
-    """Handoff sessions still working or blocked, without the calling session.
-    If `claude agents` fails, nothing is reported: the guard must not block on its own error."""
+def next_seq(issue):
+    """Number of the next session for the issue: 1 + sessions already started for it."""
+    return 1 + sum(1 for e in started() if e.get("issue") == issue)
+
+
+def agents():
+    """Live sessions from `claude agents --json` (completed ones are not listed).
+    On any error: [], so a guard never blocks on its own failure."""
+    try:
+        r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, text=True, timeout=20)
+        out = json.loads(r.stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    return [a for a in out if isinstance(a, dict)] if isinstance(out, list) else []
+
+
+def is_me(a):
+    me = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    return bool(me) and str(a.get("sessionId", "")).startswith(me)
+
+
+def active_handoffs(live=None):
+    """Handoff sessions still working or blocked, without the calling session."""
     ids = started_ids()
     if not ids:
         return []
-    try:
-        r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, text=True, timeout=20)
-        agents = json.loads(r.stdout or "[]")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    live = agents() if live is None else live
+    return [a.get("id") for a in live
+            if a.get("id") in ids and a.get("state") in ACTIVE and not is_me(a)]
+
+
+def same_issue(issue, live=None):
+    """Live handoff sessions (any state) on the issue, without the calling session (HOM-218)."""
+    if not issue:
         return []
-    if not isinstance(agents, list):
+    ids = {e["id"] for e in started() if e.get("id") and e.get("issue") == issue}
+    if not ids:
         return []
-    me = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    return [a.get("id") for a in agents
-            if isinstance(a, dict) and a.get("id") in ids and a.get("state") in ACTIVE
-            and not (me and str(a.get("sessionId", "")).startswith(me))]
+    live = agents() if live is None else live
+    return [a.get("id") for a in live
+            if a.get("id") in ids and a.get("state") not in FINISHED and not is_me(a)]
+
+
+def parent_label(me):
+    """How the new session names its parent: the caller's title when handoff started it."""
+    if not me:
+        return "an unknown session"
+    for e in reversed(started()):
+        if str(e.get("session", "")).startswith(me) or (e.get("id") and me.startswith(e["id"])):
+            return f"session {e.get('name')} ({me[:8]})"
+    return f"interactive session {me[:8]}"
 
 
 def usage_5h():
@@ -125,14 +171,19 @@ def log(entry):
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def guards(now):
+def guards(now, issue=""):
     """Return (exit_code, message); 0 means a handoff is allowed."""
     if KILL_SWITCH.exists():
         return 3, f"handoff disabled ({KILL_SWITCH} exists)"
     n = today_count(now)
     if n >= DAILY_LIMIT:
         return 4, f"daily limit reached ({n}/{DAILY_LIMIT})"
-    busy = active_handoffs()
+    live = agents() if started_ids() else []
+    dup = same_issue(issue, live)
+    if dup:
+        return 8, (f"duplicate: handoff session {', '.join(dup)} already works on {issue}; "
+                   "let it finish, or `claude stop` it when it is done")
+    busy = active_handoffs(live)
     if busy:
         return 6, (f"busy: handoff session {', '.join(busy)} is still working or blocked; "
                    "one background session at a time (finish or `claude stop` it first)")
@@ -154,18 +205,77 @@ def find_rc_url(sid, wait=30):
     return None
 
 
+def tree(issue="", days=7):
+    """Print session chains from the log, grouped by issue: parent -> child, with the state.
+    Without an issue only the last `days` days are shown."""
+    since = (dt.datetime.now() - dt.timedelta(days=days)).isoformat()
+    entries = [e for e in started()
+               if (e.get("issue") == issue if issue else e.get("ts", "") >= since)]
+    if not entries:
+        print(f"handoff: no sessions in the log for {issue or f'the last {days} days'}")
+        return 0
+    state = {a.get("id"): a.get("state") or a.get("status") or "live" for a in agents()}
+
+    def key(e):
+        return str(e.get("session") or e.get("id") or "")
+
+    def parent_of(e):
+        p = str(e.get("parent") or "")
+        for q in entries:
+            k = key(q)
+            if p and k and q is not e and (k.startswith(p) or p.startswith(k)):
+                return q
+        return None
+
+    kids, roots = {}, []
+    for e in entries:
+        q = parent_of(e)
+        (kids.setdefault(id(q), []) if q is not None else roots).append(e)
+
+    def line(e, depth):
+        st = state.get(e.get("id"), "closed")
+        print(f"{'   ' * depth}└─ {e.get('name')}  {e.get('id', '?')}  {st}  "
+              f"{e.get('ts', '')[:16].replace('T', ' ')}  {e.get('model', '')}")
+        for c in kids.get(id(e), []):
+            line(c, depth + 1)
+
+    by_issue = {}
+    for e in roots:
+        by_issue.setdefault(e.get("issue") or "?", []).append(e)
+    for iss, es in by_issue.items():
+        print(iss)
+        for e in es:
+            p = str(e.get("parent") or "")
+            print(f"   from {'session ' + p[:8] if p else '(parent not recorded)'}")
+            line(e, 1)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Continue the work in a fresh session (HOM-85).")
     ap.add_argument("prompt", nargs="?", default="")
-    ap.add_argument("--issue", default="", help="Linear issue, e.g. HOM-82 (used in the session name)")
+    ap.add_argument("--issue", default="", help="Linear issue, e.g. HOM-82 (required to start a session)")
+    ap.add_argument("--domain", default="impl", choices=DOMAINS,
+                    help="kind of work, part of the session title (HOM-218); default impl")
     ap.add_argument("--check", action="store_true", help="only check the guards")
+    ap.add_argument("--tree", nargs="?", const="", default=None, metavar="HOM-xx",
+                    help="print the session chains from the log (optionally for one issue)")
     ap.add_argument("--model", default="opus", choices=["opus", "sonnet", "haiku"],
                     help="model of the new session (HOM-95: .claude/skills/model-routing); default opus. "
                          "HOM-178: always pinned, never the CLI default (it moved to a pricier model)")
     a = ap.parse_args(argv)
     now = dt.datetime.now()
 
-    code, msg = guards(now)
+    if a.tree is not None:
+        if a.tree and not re.fullmatch(ISSUE_RE, a.tree):
+            print("handoff: --tree takes an issue like HOM-123", file=sys.stderr)
+            return 2
+        return tree(a.tree)
+    if a.issue and not re.fullmatch(ISSUE_RE, a.issue):
+        print("handoff: --issue must look like HOM-123", file=sys.stderr)
+        return 2
+
+    code, msg = guards(now, a.issue)
     if a.check or code:
         print(f"handoff: {msg}", file=sys.stderr if code else sys.stdout)
         return code
@@ -174,25 +284,32 @@ def main(argv=None):
     if len(prompt) < MIN_PROMPT:
         print(f"handoff: prompt too short (min {MIN_PROMPT} chars)", file=sys.stderr)
         return 2
-    if a.issue and not re.fullmatch(r"HOM-\d{1,5}", a.issue):
-        print("handoff: --issue must look like HOM-123", file=sys.stderr)
+    if not a.issue:
+        print("handoff: --issue HOM-xx is required (session title and duplicate guard)",
+              file=sys.stderr)
         return 2
-    name = f"homelab-{a.issue.lower() or 'handoff'}-{now:%H%M}"
+    seq = next_seq(a.issue)
+    name = f"{a.issue} · {a.domain} · #{seq}"
+    parent = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 
-    cmd = [CLAUDE, "--bg", "--remote-control", name, "--permission-mode", "auto"]
+    # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
+    cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
     cmd += ["--model", a.model]
-    cmd.append(PREAMBLE + prompt)
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent)) + prompt)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
-    entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "name": name,
-             "model": a.model, "prompt": prompt[:300]}
+    entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,
+             "seq": seq, "name": name, "parent": parent, "model": a.model,
+             "prompt": prompt[:300]}
     if r.returncode or not m:
         log({**entry, "result": "failed", "rc": r.returncode, "out": (r.stdout + r.stderr)[-300:]})
         print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)
         return 5
     sid = m.group(1)
+    session = next((str(x.get("sessionId")) for x in agents()
+                    if x.get("id") == sid and x.get("sessionId")), sid)
     url = find_rc_url(sid)
-    log({**entry, "result": "started", "id": sid, "url": url})
+    log({**entry, "result": "started", "id": sid, "session": session, "url": url})
     print(json.dumps({"id": sid, "name": name, "url": url}, ensure_ascii=False))
     return 0
 

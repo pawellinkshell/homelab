@@ -3,7 +3,7 @@ type: Workflow
 description: The path every change takes and the limits on it.
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-13 (HOM-212, HOM-211, HOM-210, HOM-190, HOM-183, HOM-198, HOM-153)
+updated: 2026-11-13 (HOM-218, HOM-212, HOM-211, HOM-210, HOM-190, HOM-183, HOM-198, HOM-153)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -19,7 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (by the task's `PR: #n` line; the API `prNumber` is derived from any PR the task names, so only a fallback; cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - Usage-limit stop (HOM-153): `pr-review` exits 7, no PR comment, not a round; Cezar resumes the run itself (`continue-N` step). Later `pr-review --result <run>` takes the verdict from that step's text; `automerge` accepts it the same way.
 - `scripts/agent/automerge <PR>` (HOM-132): class A `docs/**`, `README.md`, `mkdocs.yml`, `scripts/**` outside class C; class B `deploy/<stack>/**` of the CT 101 stacks listed in the script, but never compose files, `Dockerfile`, `*.env.example`, `ts-config/`, removed/renamed files or `.env`. Class C (owner only, `.github/CODEOWNERS`): `CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`, root components of `pve-op deploy`.
-- `scripts/agent/handoff [--model opus|sonnet] --issue HOM-xx "<prompt>"`: fresh background session; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%.
+- `scripts/agent/handoff [--model opus|sonnet] --issue HOM-xx [--domain research|impl|ci|review|conflict|deploy|docs|ops] "<prompt>"`: fresh background session titled `HOM-xx · domain · #n` (`--name`; HOM-218), log has `parent`/`session`, `--tree [HOM-xx]` prints chains; `--issue` required; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%, 8 another live handoff session has the same issue.
 - Cost of one Opus review: about 0.5–1.5 USD. Only the first run reads the whole PR; every later run is incremental (HOM-180, HOM-190): the task header (script-only, above the first blank line) has `Previous-Run:`/`Previous-Head:` and a block with the previous FAIL rows + „Fixes required”. The reviewer checks P is an ancestor of HEAD and the run's `cezar-pr-review` PR comment (exactly one, unedited, same verdict and FAIL rows), computes `git diff P..HEAD` itself and copies untouched rows as "unchanged since"; any mismatch → full review.
 
 - PR watch (`.claude/hooks/pr-watch.py`, HOM-197), PostToolUse + UserPromptSubmit: every hook call writes a heartbeat for the session's branch (hook `cwd`) and, at most every 90 s, starts a detached scan (`git ls-remote` main; on a move seq+1, the last merged PR, and a fast-forward of the hook's checkout when clean on main; `gh pr list` open PRs with `mergeable`, UNKNOWN polled again). A session whose branch has an open PR gets one context note per merge (clean / CONFLICTS + what to do), silent on its first look unless conflicting. A CONFLICTING PR with no heartbeat on its branch for 30 min → `handoff --model sonnet` to resolve it, once per main SHA, a refusal retried after 15 min; Renovate skipped. State `~/.cache/claude-pr-watch/state.json`, log `~/.local/state/claude-pr-watch/log.jsonl`.
@@ -30,7 +30,7 @@ stale_after: 2027-02-11T00:00:00Z
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
 3. **At most 5 review runs per PR** (owner, 2026-11-13). After the fifth FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No sixth run without the owner.
 4. PASS → `automerge`; class B merged → `ssh pve-op app-deploy <stack>` and verify; refused → report the PR as ready, with the review result, and add label `czeka-na-właściciela` to the issue (also for every other owner ask; whoever unblocks removes it).
-5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → stop the old background session (`claude stop <id>`).
+5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → archive your own session: background `claude stop <own id>`, interactive MCP `archive_session` (own id). Only-waiting-on-owner counts as done.
 
 ## Don't
 - Never re-run a review on the same SHA, or to replace a FAIL without code changes (the script refuses, exit 6).
