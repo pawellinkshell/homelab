@@ -36,7 +36,7 @@ HOM-171
 
 Bez numeru zadania `--tree` pokazuje wszystkie zadania z ostatnich 7 dni. `closed` oznacza sesję zatrzymaną (zarchiwizowaną).
 
-Nazwa nie wpływa na pracę agenta: agent wznawia pracę z komentarza w Linearze, pamięci i gałęzi git. Nazwa i drzewo służą Tobie, żeby widzieć, co działa i skąd się wzięło.
+Nazwa nie wpływa na pracę agenta: agent wznawia pracę z komentarza w Linearze, pamięci i gałęzi git (sesja bez gałęzi i checkpointu zaczyna od zadania, zob. „Polecenie dla nowej sesji”). Nazwa i drzewo służą Tobie, żeby widzieć, co działa i skąd się wzięło.
 
 **Bez duplikatów.** Skrypt odmawia (kod 8), gdy inna żywa sesja z przekazania ma już to samo zadanie. Agent nigdy nie startuje wtedy drugiej sesji. Komunikat podaje nazwę tamtej sesji i jej stan, a dalszy krok zależy od stanu:
 
@@ -49,6 +49,38 @@ Nazwa nie wpływa na pracę agenta: agent wznawia pracę z komentarza w Linearze
 W każdym przypadku agent potem bierze następne odblokowane zadanie albo archiwizuje swoją sesję, czyli nie stoi w miejscu. Automatyczne przekazanie konfliktu z `pr-watch` nie wysyła wiadomości: ponawia próbę przy następnym przebiegu (co 15 min), gdy tamta sesja skończy.
 
 Zgody na polecenia (`ask`, np. `ssh pve`) nowa sesja pokazuje w aplikacji tak samo jak dotąd.
+
+## Polecenie dla nowej sesji ([HOM-222](https://linear.app/pawel-linkshell-homelab/issue/HOM-222))
+
+Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze sesja, która przekazuje pracę.
+
+**1. Wstęp od skryptu** (zawsze ten sam, różni się tylko danymi):
+
+- kim jest sesja i kto ją uruchomił (nazwa, rodzic);
+- zakres: tylko to zadanie; w innych zadaniach wolno najwyżej dopisać komentarz i tylko wtedy, gdy polecenie o to prosi (bez zmiany statusu, etykiet i kodu; nowe zadanie na dalszą pracę wolno założyć);
+- jak zacząć, zależnie od stanu zadania:
+
+| Stan | Co mówi wstęp |
+|---|---|
+| sesja `#1`, brak gałęzi zadania na GitHubie | „First session…”: zacznij od opisu zadania i nowego worktree z `origin/main` w `.claude/worktrees/hom-xx` |
+| jest gałąź zadania (np. `pawellinkshell/hom-82-…`) | wznów pracę z ostatniego komentarza-checkpointu w Linearze, pamięci i tej gałęzi (podaje jej nazwę) |
+| sesja `#2` lub dalsza, gałęzi brak | wznów z checkpointu i pamięci, worktree utwórz od nowa |
+| `git ls-remote` nie działa | podaje oba warianty: jest gałąź → wznów, nie ma → zacznij od nowa |
+
+- teksty dla Ciebie po polsku, każda prośba do Ciebie jako komentarz „Dla właściciela”;
+- kolejne przekazanie zawsze z modelem: `--model <opus|sonnet> --issue HOM-xx --domain <rodzaj>`;
+- etapy dla strażnika limitu: `plan`, `implement`, `tests`, `pr`, `ci`, `review`, `merge`, `deploy`, `done` (test pilnuje, żeby lista zgadzała się z `limit-guard.py`).
+
+**2. Treść od sesji przekazującej.** Agent pisze ją po angielsku i trzyma się zasad:
+
+1. **Jedna jednostka pracy.** Jedna sesja to jeden PR albo jeden krok (rozpoznanie, wdrożenie). Większą pracę dzieli na kolejne sesje i od razu pisze, co jest w tej, a co w następnej.
+2. **Odsyła, nie przepisuje.** Opis zadania, „Agent notes” i kryteria akceptacji są w Linearze; treść mówi, co z nich jest teraz do zrobienia.
+3. **Wyjątki od zakresu wprost.** Jeśli sesja ma dopisać komentarz w innym zadaniu, treść wymienia, w których i co (np. „comment the „Dla właściciela” ask on HOM-6 and HOM-121”).
+4. **Klasa C z góry.** Gdy pliki do zmiany są w klasie C (`CLAUDE.md`, `.claude/**`, `.ai/**`, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`), treść mówi, że cały PR scalasz Ty, i każe wydzielić do osobnego PR to, co może wejść bez Ciebie (np. `docs/`).
+5. **Decyzje podjęte.** Wybór mechanizmu (timer systemd, cron użytkownika, sesja z narzędziem Monitor, krok Cezara) treść podaje albo wskazuje wartość domyślną. Sesja nie powinna zgadywać.
+6. **Tylko wykonalne mechanizmy.** Narzędzia sesji (SendMessage, powiadomienie na telefon, Monitor) działają tylko wewnątrz sesji Claude, nie w skrypcie ani w timerze. Treść mówi, kto je wywołuje.
+7. **Linki.** Do zadań w Linearze pełne linki; bez odsyłania Ciebie do `docs/`.
+8. **Poza zakresem.** Treść wymienia zadania-następniki, których ta sesja nie zaczyna.
 
 ## Agent nie czeka na Ciebie (HOM-91)
 
