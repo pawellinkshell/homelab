@@ -3,7 +3,7 @@ type: Workflow
 description: The path every change takes and the limits on it.
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-13 (HOM-190, HOM-183, HOM-153)
+updated: 2026-11-13 (HOM-190, HOM-183, HOM-198, HOM-153)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -11,7 +11,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.
 - Work in a worktree: `git -C /home/claude/homelab worktree add .claude/worktrees/<name> -b <branch> origin/main`.
-- CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything). It includes `check_okf.py`: a changed file in a card's `code_refs` needs that card updated, or `OKF-unchanged: <id>` in a commit message.
+- CI informs, does not block. Local first: `python3 scripts/checks/run_checks.py` (`--all` for everything). It includes `check_okf.py`: a changed file in a card's `code_refs` needs that card updated, or `OKF-unchanged: <id>` in a commit message. Hook tests (every `.claude/hooks/test_*.py`) run when `.claude/hooks/` changes and with `--all`; never `python3 .claude/...` in CT 104 (the gate blocks it).
 - `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL.
 - `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (by the task's `PR: #n` line; the API `prNumber` is derived from any PR the task names, so only a fallback; cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - Usage-limit stop (HOM-153): `pr-review` exits 7, no PR comment, not a round; Cezar resumes the run itself (`continue-N` step). Later `pr-review --result <run>` takes the verdict from that step's text; `automerge` accepts it the same way.
