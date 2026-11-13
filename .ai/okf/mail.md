@@ -1,0 +1,32 @@
+---
+id: mail
+scope: [deploy/poczta/**, docs/poczta.md]
+docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
+updated: 2026-11-12 (HOM-181)
+---
+# Mail: private mailbox archive, webmail, triage
+Purpose: read-only local archive of private mailboxes with Jev triage and a daily report.
+
+## Facts
+- CT 101 `/opt/poczta`. `poczta` runs `mbsync` per account every 5 min (`POCZTA_CO_ILE`); errors back off 5 min → 6 h. Maildir in `/mnt/crucial/poczta/<account>/`.
+- Accounts: WP, Gmail, Outlook, Hotmail, optional Gmail 2/3. Only private mailboxes; never work mail. Gmail: only "All Mail"; others: all folders.
+- Read-only by design: every channel `Sync PullNew PullFlags`, `Remove None`, `Expunge None`.
+- Webmail: Roundcube over Dovecot, view/search only, :8110, Tailscale `poczta`; Dovecot indexes in `/mnt/crucial/poczta-indeks` (not backed up).
+- `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny. Owner lists in `/opt/poczta/stan/reguly.json`, then Jev (OpenRouter).
+- To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
+- Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
+- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
+
+## Do
+1. Tests: `python3 deploy/poczta/test_odsiew.py`, `test_poczta.py`, `test_konfiguruj.py`.
+2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
+3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew` and `jev.py` first, else Docker makes them root dirs).
+4. `deploy/poczta/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
+
+## Don't
+- Never relax read-only flags or add send/delete to webmail.
+- Never put passwords or OAuth tokens in the repo; owner runs `poczta-konfiguruj`.
+- Do not add a work mailbox.
+
+## Check
+- Homepage tile „Poczta (archiwum)”; `docker logs --tail 30 poczta-odsiew` in CT 101.
