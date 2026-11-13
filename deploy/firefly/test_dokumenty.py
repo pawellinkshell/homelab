@@ -102,6 +102,9 @@ class Match(unittest.TestCase):
         # taken, split or two on the same day: manual decision
         taken = [tx(2, "2025-03-04", 200, pre, url="http://x/1")]
         self.assertEqual(d.match(e, taken), (None, "kandydat ma już inny odnośnik", ["2"]))
+        # the last one taken: an older free one in the window is not used instead
+        older = taken + [tx(1, "2025-02-20", 200, pre)]
+        self.assertEqual(d.match(e, older), (None, "kandydat ma już inny odnośnik", ["2"]))
         self.assertEqual(d.match(e, [tx(2, "2025-03-04", 200, pre, split=True)]),
                          (None, "transakcja z podziałem", ["2"]))
         two = [tx(2, "2025-03-04", 200, pre), tx(6, "2025-03-04", 50, pre)]

@@ -772,7 +772,7 @@ def terminy(now):
 # daily report shows the count, the full page the list. No file or an old one: nothing is shown.
 DOKUMENTY_FF_PLIK = os.environ.get("ODSIEW_DOKUMENTY_FF_PLIK", "/finanse-stan/dokumenty.json")
 DOKUMENTY_FF_MAX_WIEK = 26 * 3600   # s; the container runs every 30 min
-DOKUMENTY_FF_URL = re.compile(r"https?://[\w.:-]+/[\w/.-]*$")
+DOKUMENTY_FF_URL = re.compile(r"https?://[\w.:-]+/[\w/.-]*")   # fullmatch
 
 
 def dokumenty_ff(now):
@@ -789,7 +789,7 @@ def dokumenty_ff(now):
     lista = s.get("do_decyzji")
     if not isinstance(lista, list):
         return None
-    url = lambda u: u if isinstance(u, str) and DOKUMENTY_FF_URL.match(u) else None  # noqa: E731
+    url = lambda u: u if isinstance(u, str) and DOKUMENTY_FF_URL.fullmatch(u) else None  # noqa: E731
     pozycje = []
     for x in lista[:200]:
         if not isinstance(x, dict):

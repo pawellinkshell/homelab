@@ -1176,7 +1176,7 @@ class Report(Base):
              "plik": "p.eml", "dokument": "http://192.168.51.12:8000/documents/7/details", "kandydaci": []},
             {"data": "2026-05-04", "zrodlo": "bolt", "kwota": "12.99 zł", "powod": "kilka transakcji",
              "plik": "q.eml", "dokument": "javascript:alert(1)",
-             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1", "http://x/a b"]}]}
+             "kandydaci": ["http://192.168.51.12:8100/transactions/show/1", "http://x/a b", "http://x/a\n"]}]}
         dane.update(kw)
         self.o.DOKUMENTY_FF_PLIK = os.path.join(self.tmp, "dokumenty.json")
         self.o.zapisz_json(self.o.DOKUMENTY_FF_PLIK, dane)

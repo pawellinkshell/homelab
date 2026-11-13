@@ -38,7 +38,7 @@ class raport_poczty extends rcube_plugin
 
     private static function url_ok($u)
     {
-        return is_string($u) && preg_match('~^https?://[\w.:-]+/[\w/.-]*$~', $u) === 1;
+        return is_string($u) && preg_match('~^https?://[\w.:-]+/[\w/.-]*$~D', $u) === 1;
     }
 
     private static function link($u, $tekst)

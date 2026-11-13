@@ -184,20 +184,21 @@ def doc_url(doc_id):
 # --- matching ------------------------------------------------------------------------
 
 def instalment(entry, src, txs, due):
-    """Bill instalment paid by the standing order (HOM-217): the last free prepayment of the
-    source 0..INSTALMENT_DAYS days before the due date and not before the mail."""
+    """Bill instalment paid by the standing order (HOM-217): the last prepayment of the source
+    0..INSTALMENT_DAYS days before the due date and not before the mail. When that one is taken,
+    an older one is never used instead: the entry goes to the manual list."""
     day = datetime.date.fromisoformat(entry["data"])
     start = max(day - datetime.timedelta(days=2), due - datetime.timedelta(days=INSTALMENT_DAYS))
     pool = [t for t in txs if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])
             and start <= datetime.date.fromisoformat(t["date"]) <= due]
-    taken = [t for t in pool if t["url"]]
-    pool = [t for t in pool if not t["url"]]
     if not pool:
-        if taken:
-            return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
         return None, "brak transakcji", []
     last = max(t["date"] for t in pool)
     pool = [t for t in pool if t["date"] == last]
+    taken = [t for t in pool if t["url"]]
+    pool = [t for t in pool if not t["url"]]
+    if not pool:
+        return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
     if len(pool) > 1:
         return None, "kilka transakcji", [t["id"] for t in pool]
     if pool[0]["split"]:
