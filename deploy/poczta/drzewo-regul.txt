@@ -1,0 +1,260 @@
+# Drzewo stałych reguł poczty (HOM-168). Czyta je odsiew przed Jev; opis: docs/poczta.md („Drzewo reguł”).
+#
+# [etykieta]                  sekcja: nadawcy poniżej dostają tę etykietę
+#   temat <regex> -> <cel>    wcięte zaraz pod sekcją: wyjątek dla wszystkich nadawców sekcji
+# domena.pl                   domena razem z poddomenami (x.domena.pl) albo pełny adres (ktos@domena.pl)
+#   temat <regex> -> <cel>    wcięte pod nadawcą: wyjątek tylko dla niego, sprawdzany przed wyjątkami sekcji
+#   tresc <regex> -> <cel>    to samo, ale szukane w początku treści (1000 znaków)
+# gmail.com nie-masowa        warunek: tylko poczta bez nagłówków listy mailingowej
+#
+# Etykiety: szum, paragon i praca (koniec, bez Jev), rachunki, urzedy, ludzie, podroze, wazne (Jev
+# dalej sprawdza oszustwo, potrzebę działania i reklamę), jev (bez reguły: zwykła ocena Jev, np. żeby
+# wyłączyć adres z szerszej domeny). Cel wyjątku: jedna z tych etykiet.
+# Wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena; przy remisie pierwszy w pliku.
+# Wyjątek nadawcy nie wyśle do szumu, paragonów ani pracy (bez Jev) tego, co wyjątek sekcji kieruje do Jev.
+# Regex: składnia Pythona, bez rozróżniania wielkości liter, szukany w dowolnym miejscu tematu (treści).
+# Listy właściciela w /opt/poczta/stan/reguly.json mają pierwszeństwo przed tym plikiem.
+# Poza drzewem celowo: Orange, Revolut, konta Google — ocenia Jev.
+
+[szum]
+  temat faktur|rachun|do zap[łl]aty|zaleg[łl]|wezwani|windyka|nieudan|odrzucon|wstrzyman|zawieszon|payment (failed|declined|due)|invoice|billing|wyci[ąa]g|polis|termin p[łl]atno -> jev
+  temat bezpiecze|security|nowe logowanie|new sign.?in|has[łl]|password|weryfikac|verify|kod (jednorazowy|weryfik) -> jev
+  temat nie (mo[żz]emy|uda[łl]o)|przetworzy[ćc]|taryf|regulamin|warunk\w* (umow|korzyst)|zmieniamy (zasady|warunki|taryf|regulamin) -> jev
+  temat umow|oprocentowani|wprowadzamy zmian|aktywacj|twoje konto|fundusz\w* gwarancyj|nagrywani -> jev
+# Programowanie i nauka
+github.com
+  temat receipt|payment|billing|p[łl]atno|(spending|usage|minutes|storage) limit -> rachunki
+substack.com
+medium.com
+devstyle.pl
+packtpub.com
+helion.pl
+brave.courses
+notification.circle.so
+educative.io
+10xdevs.pl
+aidevs.pl
+coursera.org
+quora.com
+devjssummit.pl
+cambly.com
+duolingo.com
+heygen.com
+snyk.io
+# Zakupy i sklepy
+temuemail.com
+promotion@aliexpress.com
+deals.aliexpress.com
+selections.aliexpress.com
+newarrival.aliexpress.com
+mail.aliexpress.com
+douglas.pl
+kinonh.pl
+electrolux.com
+timcatering.pl
+kombinatkonopny.pl
+clearly.eu
+doz.pl
+nvidia.com
+vangraaf.com
+renex.pl
+samsung.com
+deporvillage.com
+iqos.com
+coupert.com
+muziker.com
+notino.pl
+levenger.com
+logitech.com
+irobot.pl
+gravityblankets.pl
+asus.com
+mediamarkt.pl
+ikea.pl
+novodom.pl
+aqara.com
+philips-hue.com
+moyaexpress.pl
+business.amazon.com
+account.yoyowallet.com
+news.caffenero.com
+info.rankomat.pl
+info.glovoapp.com
+kontakt@dietly.pl
+newsletter@update.pyszne.pl
+# Praca
+xing.com
+glassdoor.com
+wynagrodzenia.pl
+# Społeczności
+facebookmail.com
+instagram.com
+tiktok.com
+pinterest.com
+couchsurfing.com
+# Podróże i sport (marketing)
+wizznews.com
+getyourguide.com
+tripadvisor.com
+komoot.de
+ratemytrail.com
+bialystokbiega.pl
+strava.com
+travel@kiwi.com
+news.omio.com
+mailing.traficar.pl
+alertbilecik.pl
+mailing.lot.com
+  temat bilet|odpraw|check.?in|zmian[ay] (lotu|rezerwacji)|rezerwacj -> podroze
+info.lot.com
+  temat bilet|odpraw|check.?in|zmian[ay] (lotu|rezerwacji)|rezerwacj -> podroze
+email.campaign@sg.booking.com
+# Programy, usługi, aplikacje
+adobe.com
+nordvpn.com
+ifttt.com
+yanosik.pl
+em-s.dropbox.com
+googlehome-noreply@google.com
+calendar-notification@google.com
+no-reply@spotify.com
+members.netflix.com
+join.netflix.com
+garmin@emea.garmin.com
+insideapple.apple.com
+uber@uber.com
+ubereats@uber.com
+poland@business-email.bolt.eu
+rides-marketing.bolt.eu
+rides-promotions.bolt.eu
+curve@emails.curve.com
+hi@zen.com
+mail.pstryk.pl
+wp@wp.pl
+co_nowego@wp.pl
+newsletter.wp.pl
+# Banki (marketing; wyciągi i powiadomienia w [rachunki])
+mailing@pkobp.pl
+# Newslettery, zdrowie, zbiórki
+im4.pl
+eyeshield.com
+npp.run
+klubprzedsiebiorczosci.pl
+siepomaga.pl
+risescience.com
+toastmasters.org
+mailingmedicover.pl
+infopigula.pl
+empatify.pl
+maturalni.com
+first-backer.com
+omevo.com
+generatorpomyslow.pl
+pledgebox.com
+mailings.dkms.pl
+# LinkedIn (HOM-169): powiadomienia, newslettery, grupy i reklamy Premium to szum; wyjątki niżej i w [praca], [wazne], [jev]
+linkedin.com
+invitations@linkedin.com
+  tresc recruit|rekrut|talent acquisition|headhunt|sourcer|hiring|zatrudnia -> wazne
+messages-noreply@linkedin.com
+  temat chc[ęe] si[ęe] po[łl][ąa]czy[ćc] -> jev
+
+[paragon]
+  temat zwrot|refund|reklamac|anulow|cancel|nieudan|failed|declined|odrzucon|problem|nie dotar|spór|dispute -> jev
+  temat do zap[łl]aty|zaleg[łl]|wezwani|windyka|wstrzyman|zawieszon|payment (failed|declined|due)|polis|termin p[łl]atno -> jev
+  temat bezpiecze|security|nowe logowanie|new sign.?in|has[łl]|password|weryfikac|verify|kod (jednorazowy|weryfik) -> jev
+  temat nie (mo[żz]emy|uda[łl]o)|przetworzy[ćc]|taryf|regulamin|warunk\w* (umow|korzyst)|zmieniamy (zasady|warunki|taryf|regulamin) -> jev
+receipts@bolt.eu
+receipts-poland@bolt.eu
+noreply@uber.com
+support@imaginecurve.com
+no_reply@email.apple.com
+no-reply@pyszne.pl
+no-reply@connect.pyszne.pl
+transaction@notice.aliexpress.com
+powiadomienia@allegro.pl
+no-reply@mail.free-now.com
+  temat zni[żz]k|rabat|promo|% -> szum
+no-reply@przelewy24.pl
+tpay.com
+no-reply@glovoapp.com
+no-reply@dietly.pl
+notifications@upmenu.com
+orders.temu.com
+
+[rachunki]
+korbank.pl
+zec-service.com.pl
+enea.pl
+tauron.pl
+pstryk.pl
+wyciagi@pkobp.pl
+powiadomienia@pkobp.pl
+twojwyciag@bankhandlowy.pl
+alior.pl
+velobank.pl
+ikano.pl
+santanderconsumer.pl
+santanderbankpolska.pl
+pekao.com.pl
+bik.pl
+noreply-payments@booking.com
+
+[urzedy]
+gov.pl
+zus.pl
+wroc.pl
+igabinet.pl
+mubi.pl
+warta.pl
+ergohestia.pl
+inma.com.pl
+integrummanagement.pl
+grunwald24.pl
+
+[podroze]
+lufthansa.com
+notifications.wizzair.com
+noreply@booking.com
+airbnb.com
+koleo.pl
+kupujbileciki.pl
+
+[jev]
+poczta@wp.pl
+powiadomienia@wp.pl
+security-noreply@linkedin.com
+
+# Oferty pracy (HOM-169): bez Jev, ze stawką z treści; zestawienie raz w tygodniu, najlepiej płatne pierwsze
+[praca]
+  temat bezpiecze|security alert|nowe logowanie|new sign.?in|has[łl]|password|weryfikac|verify|kod (jednorazowy|weryfik) -> jev
+  temat faktur|invoice|do zap[łl]aty|zaleg[łl]|wezwani|payment (failed|declined|due)|polis|wyci[ąa]g|nie (mo[żz]emy|uda[łl]o)|przetworzy[ćc] -> jev
+jobalerts-noreply@linkedin.com
+jobs-listings@linkedin.com
+jobs-noreply@linkedin.com
+
+# Wiadomości od ludzi i rekruterów na LinkedIn (HOM-169)
+[wazne]
+inmail-hit-reply@linkedin.com
+messaging-digest-noreply@linkedin.com
+
+[ludzie]
+gmail.com nie-masowa
+wp.pl nie-masowa
+o2.pl nie-masowa
+onet.pl nie-masowa
+op.pl nie-masowa
+interia.pl nie-masowa
+interia.eu nie-masowa
+poczta.fm nie-masowa
+outlook.com nie-masowa
+hotmail.com nie-masowa
+live.com nie-masowa
+icloud.com nie-masowa
+me.com nie-masowa
+yahoo.com nie-masowa
+tlen.pl nie-masowa
+gazeta.pl nie-masowa
+vp.pl nie-masowa
+proton.me nie-masowa
+protonmail.com nie-masowa

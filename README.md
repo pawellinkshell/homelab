@@ -72,7 +72,7 @@ Lenovo pve --WoL--> ASUS pbs/PBS gotowy
     |
     +-- 02:00 vzdump VM 100, CT 101-103 --> datastore wd12
     |
-    +-- po job-end vzdump: Immich pxar --> prune keep-last=7
+    +-- po job-end vzdump: Immich pxar --> prune 14 dni / 8 tygodni / 12 miesięcy
                                 |
                                 +--> zawsze: czekaj na brak aktywnego vzdump
                                       |

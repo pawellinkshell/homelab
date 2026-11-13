@@ -34,7 +34,7 @@ sequenceDiagram
     L->>D: 02:00 — vzdump wszystkich VM/CT (all=1)
     L->>L: Po job-end `vzdump` hook uruchamia usługę Immicha
     L->>D: pxar biblioteki Immich
-    L->>L: Prune keep-last=7
+    L->>L: Prune 14 dni / 8 tygodni / 12 miesięcy
     L->>L: pbs-poweroff (ExecStopPost): czeka na zakończenie vzdump
     L->>A: Ograniczone SSH: poweroff, także po błędzie backupu Immicha
 ```
@@ -57,7 +57,7 @@ flowchart TD
     G -- tak --> I[proxmox-backup-client wysyła pxar do host/immich-library-auto]
     I --> J{Backup zakończony?}
     J -- nie --> H
-    J -- tak --> K[Prune grupy Immich: keep-last=7]
+    J -- tak --> K[Prune grupy Immich: 14 dni, 8 tygodni, 12 miesięcy]
     K --> L{Prune zakończony?}
     L -- nie --> H
     L -- tak --> M[pbs-poweroff]
@@ -84,11 +84,11 @@ po job-end / job-abort  Hook uruchamia Immich
   |
   +--> czekaj na koniec zadania vzdump (maks. 10 min; po limicie backup Immicha pominięty)
   +--> sprawdź /mnt/crucial/immich --> pxar do wd12
-  +--> prune host/immich-library-auto, keep-last=7
+  +--> prune host/immich-library-auto, keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-26)
   +--> pct exec 101: Paperless document_exporter -> /mnt/crucial/dokumenty/eksport (HOM-105)
-  +--> pxar /mnt/crucial/dokumenty do host/documents-auto + prune keep-daily=14, keep-monthly=12 (HOM-105)
-  +--> pxar /mnt/crucial/poczta do host/mail-auto + prune keep-daily=14, keep-monthly=12 (HOM-123, pusty folder = pominięty)
-  +--> pxar /mnt/crucial/media do host/media-library-auto + prune keep-last=7 (HOM-96, pusty folder = pominięty)
+  +--> pxar /mnt/crucial/dokumenty do host/documents-auto + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-105)
+  +--> pxar /mnt/crucial/poczta do host/mail-auto + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-123, pusty folder = pominięty)
+  +--> pxar /mnt/crucial/media do host/media-library-auto + prune keep-daily=7, keep-weekly=4 (HOM-96, pusty folder = pominięty)
   |
   v
 zawsze (ExecStopPost)  pbs-poweroff: czekaj na koniec vzdump (maks. 2 h) --> SSH poweroff ASUS-a
@@ -121,14 +121,14 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 
 | Element | Rola | Ostatni znany stan |
 |---|---|---|
-| Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-last=7`; uruchomienie 2026-11-06 zakończyło się `OK` około 02:01 dla 100, 101 i 102 |
+| Zadanie `vzdump` PVE | Codzienny backup VM/CT do storage `pbs-wd12`, datastore PBS `wd12` | 02:00, `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)); uruchomienie 2026-11-06 zakończyło się `OK` około 02:01 dla 100, 101 i 102 |
 | Pliki w repo | Skrypty, usługi, timer i hook poniżej (oprócz `vzdump-check`) są w [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup) i instaluje je `pve-op deploy nightly-backup` ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)) | Wdrożone z repo 2026-11-08 (`main` `ed3b4f3`); `ssh pve-op deploy-diff nightly-backup`: wszystkie pliki `same` |
 | `/etc/vzdump.conf` → `script: /usr/local/sbin/immich-after-vzdump` | Hook `vzdump`: po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia `immich-library-backup.service` (`--no-block`). `job-abort` od [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92): po przerwanym zadaniu też jest backup Immicha i wyłączenie ASUS-a. Samego `vzdump.conf` nie ma w repo (jedna linia) | Działa: wpisy `immich-vzdump-hook` 2026-11-07 i 11-08 o ok. 02:03 |
 | `immich-library-backup.timer` | Dawny harmonogram backupu biblioteki Immicha (04:00) | Usunięty z hosta 2026-11-08 przy wdrożeniu [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) (kopia w `/var/lib/pve-op/backup/`) |
 | `immich-library-backup.service` | Usługa systemd uruchamiająca skrypt Immicha; `ExecStopPost=-/usr/local/sbin/pbs-poweroff` wyłącza ASUS-a w każdym przypadku; `WantsMountsFor` (nie `Requires…`), żeby brak `/mnt/crucial` też kończył się wyłączeniem; `TimeoutStopSec=2h15min` | Używa env file i skryptu poniżej |
 | CT 104 `cezar-npm-update.timer` | Codzienna aktualizacja narzędzi npm Cezara (cezar-run, Claude Code) i restart `cezar` przy zmianie | Włączony 2026-11-07; ok. 05:45; pierwszy przebieg „Bez zmian” |
 | CT 104 `cezar-repo-sync.timer` | Co 5 min `git pull` `main` w klonie `dev` i restart `cezar` po zmianie `.ai/cezar/`, gdy nie trwa przebieg (HOM-80) | Włączony 2026-11-07 |
-| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune `keep-last=7`. Od [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96) po Immichu wysyła też `/mnt/crucial/media` (filmy i muzyka) do `host/media-library-auto`; błąd mediów kończy usługę kodem 1. Od [HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105) przed mediami robi eksport Paperlessa i wysyła `/mnt/crucial/dokumenty` do `host/documents-auto`; błąd dokumentów nie pomija mediów, ale kończy usługę kodem 1. Do [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) sam czekał na `vzdump` i wyłączał ASUS-a, przez co przy każdym błędzie ASUS zostawał włączony | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
+| `/usr/local/sbin/immich-pbs-backup` | Waliduje źródło, wysyła pxar, wykonuje prune (`keep-daily=14`, `keep-weekly=8`, `keep-monthly=12`; filmy i muzyka `keep-daily=7`, `keep-weekly=4`, [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)). Od [HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96) po Immichu wysyła też `/mnt/crucial/media` (filmy i muzyka) do `host/media-library-auto`; błąd mediów kończy usługę kodem 1. Od [HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105) przed mediami robi eksport Paperlessa i wysyła `/mnt/crucial/dokumenty` do `host/documents-auto`; błąd dokumentów nie pomija mediów, ale kończy usługę kodem 1. Do [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) sam czekał na `vzdump` i wyłączał ASUS-a, przez co przy każdym błędzie ASUS zostawał włączony | Sukces 2026-11-06: 836,555 GiB przetworzone, 195,47 MiB do backupu, 836,364 GiB ponownie użyte; ASUS wyłączony o 04:47 |
 | `vzdump-check.timer` / `/usr/local/sbin/vzdump-check` | Odczyt wyniku **wszystkich** zadań `vzdump` od ostatniej 01:55 z historii PVE (`pvesh`), więc późniejszy udany przebieg nie ukrywa nieudanej nocy ([HOM-103](https://linear.app/pawel-linkshell-homelab/issue/HOM-103)); do tego błąd `wake-pbs-for-backup.service` tej nocy (ASUS nie wstał). Błąd lub ostrzeżenia któregoś zadania, brak zadania od 01:55, trwające zadanie albo błąd WoL = wpis `err` w dzienniku i usługa `failed`. Działa o 06:00 oraz po backupie Immicha (nakładka `ExecStopPost`, tylko dziennik). Niczego nie zmienia, nie wpływa na wyłączenie ASUS-a ([HOM-21](https://linear.app/pawel-linkshell-homelab/issue/HOM-21), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/vzdump-check)) | Zainstalowany 2026-11-08; ręczny przebieg: `vzdump OK: zadanie z 2026-11-08 02:00, trwało 3 min 5 s` |
 | `/usr/local/sbin/pbs-poweroff` | `ExecStopPost` usługi Immicha: czeka na koniec zadań `vzdump` (`wait-for-vzdump 7200`, maks. 2 h), potem ograniczone SSH wyłącza ASUS-a. Działa po sukcesie, po błędzie backupu i gdy backup się nie uruchomił. Trwający `vzdump` nie jest przerywany: po 2 h błąd, ASUS zostaje włączony. Błędy idą do dziennika z priorytetem `err`; w usłudze z prefiksem `-`, żeby po nim zawsze działał `vzdump-check` ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)) | Wdrożony 2026-11-08 |
 | `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | `ExecStartPre`: przed backupem Immicha czeka na koniec zadania `vzdump` (co 2 s, maks. 10 min; po limicie backup Immicha jest pomijany, a `pbs-poweroff` i tak wyłącza ASUS-a). Rozpoznaje zadanie z harmonogramu (proces `task UPID:…:vzdump:…`) i ręczne `vzdump`. Do [HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92) szukał tylko `/usr/bin/vzdump`, więc zadania z harmonogramu nie widział i nie czekał | Od 2026-11-06; poprawka wdrożona 2026-11-08 ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)); test na hoście: sztuczny proces `task UPID:…:vzdump:…` → limit czasu, kod 1 |
@@ -190,7 +190,7 @@ Nie używaj klucza `/root/.ssh/pbs-poweroff-auto` do testowego logowania — jeg
 - [x] PBS działa bezpośrednio na hoście ASUS PVE (`proxmox-backup-server` 4.2.8-1), nie jako gość ([HOM-23](https://linear.app/pawel-linkshell-homelab/issue/HOM-23)).
 - [ ] Czy kolejne backupy Immicha kończą się powodzeniem po naprawie ACL?
 - [ ] Czy istnieje aktualny, sprawdzony test odtwarzania VM/CT oraz plików Immicha? ([projekt w Linear](https://linear.app/pawel-linkshell-homelab/project/test-odtwarzania-backupow-145e02e5870f))
-- [ ] Czy retencja `keep-last=7` odpowiada oczekiwanemu okresowi ochrony danych? ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26))
+- [x] Retencja: rok wstecz dla VM/CT, zdjęć, dokumentów i poczty, miesiąc dla filmów i muzyki ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26))
 - [ ] Jak pogodzić planowane gniazdko Aqara na zasilaczu ASUS-a z WoL (bez zasilacza ASUS się nie wybudza)? Patrz [ASUS — bateria](asus-pve-pbs.md#bateria).
 - [ ] Wszystkie kopie (WD12) leżą w tym samym mieszkaniu co oryginały — czy potrzebna kopia poza domem? Patrz projekt [Kopia poza domem](https://linear.app/pawel-linkshell-homelab/project/kopia-poza-domem-f1aeaed2e0e0) w Linear.
 

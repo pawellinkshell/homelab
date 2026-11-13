@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-185)
+updated: 2026-11-13 (HOM-26, HOM-202, HOM-201)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -13,18 +13,26 @@ stale_after: 2027-02-11T00:00:00Z
 - Accounts: WP, Gmail, Outlook, Hotmail, optional Gmail 2/3. Only private mailboxes; never work mail. Gmail: only "All Mail"; others: all folders.
 - Read-only by design: every channel `Sync PullNew PullFlags`, `Remove None`, `Expunge None`.
 - Webmail: Roundcube over Dovecot, view/search only, :8110, Tailscale `poczta`; Dovecot indexes in `/mnt/crucial/poczta-indeks` (not backed up).
-- `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny. Owner lists in `/opt/poczta/stan/reguly.json`, then Jev (OpenRouter).
+- `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
+- Rule tree: most specific sender (address, then longest domain, then file order), then exceptions on `temat` or `tresc` (first 1000 body chars; sender, then section; a sender's final label (szum/paragon/praca) never beats a section's →jev). szum/paragon/praca skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
 - To Jev goes sender, subject, first 1500 chars after a secret filter; no attachments; limit 1000/day (`ODSIEW_LIMIT_DZIENNY`). Mail text is data only.
 - Daily report after 07:00 (`ODSIEW_RAPORT_GODZINA`) via Home Assistant webhook. Secrets only in `sekrety/odsiew/` and `.env`.
-- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
+- Full report (HOM-152): odsiew writes `stan/raport/pelny.json`; Roundcube plugin `raport_poczty` serves `?_task=raport` (login required) and opens a message by Message-ID. Webmail mounts only `stan/raport`, read-only. Webhook payload has `url` (LAN) and `url_tailscale`. `SKRZYNKI` must match `dovecot.conf` prefixes (test).
+- LinkedIn (HOM-169): notifications szum; job alerts `praca` (pay parsed by `placa()`, listed in the weekly summary best paid first, `placa_roczna` only orders); InMail/messaging digest `wazne`; invitations `wazne` only with recruiter words in the body; security and "Chcę się połączyć" go to Jev.
+- Weekly summary (HOM-170): on `ODSIEW_PROBKA_DZIEN` after the daily report, a second push `zestawienie()` over 7 days by arrival `ts`: job offers, okazje, read newsletters (bulk `masowa=1`, ≥20% read in 90 days by the Maildir `S` flag), receipts with `kwota` (parsed for paragon at labelling), new sender domains Jev labelled. Once per ISO week (meta `zestawienie_tydzien`), file `stan/zestawienie.txt`, CLI `zestawienie [--wyslij]`.
+- Subscriptions (HOM-202): table `subskrypcje` in `odsiew.db`; service by sender (`SUBSKRYPCJE`), event (platnosc/nieudana/cena/anulowana) by subject only (`ZDARZENIA`), PLN amount ≥ 2 zł, keyed by Message-ID. First loop pass scans 3 years once (meta `subskrypcje_skan`), then przebieg records new mail. Shown: daily report section (failed payments, price notices, amount changes; not for `WIELE` multi-product senders), weekly summary (running + failed), `pelny.json` key `subskrypcje`, CLI `subskrypcje [--skanuj [DNI]]`.
+- Rule review (HOM-201): on the summary day, before it, one OpenRouter chat call (`ODSIEW_PRZEGLAD_MODEL`, default `anthropic/claude-sonnet-5.5`, Jev key, no tools) gets rule noise (≤60, ≤3 per domain) and new bulk sender domains (not private mailboxes, not in the tree, not alert-heavy) as domain + redacted subject inside `<data>`. Answer: ids and fixed labels only, validated. Comment with domains, labels and counts only to HOM-203 via `sekrety/odsiew/linear`; also `stan/przeglad-regul.json` and the 🌳 summary line. ≤3 failed attempts per ISO week (meta `przeglad_proby`); a missing Linear key marks the week done. CLI `przeglad [--wyslij]`. Never changes the tree.
+- Quality: Monday `probka-YYYY-MM-DD.csv` (meta `probka_tygodniowa`), grades in `stan/oceny.json`, `ocena --teraz` re-grades a sheet against current labels. Mail failed 5× (`porzucone`) is listed in the report.
+- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (daily 14, weekly 8, monthly 12; HOM-26).
 
 ## Do
-1. Tests: `python3 deploy/poczta/test_odsiew.py`, `test_poczta.py`, `test_konfiguruj.py`.
+1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`.
 2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
-3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew` and `jev.py` first, else Docker makes them root dirs).
+3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport` and `jev.py` first, else Docker makes them root dirs).
 4. `deploy/poczta/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
 
 ## Don't
+- Never add a sender to szum/paragon/praca without the safety exceptions passing.
 - Never relax read-only flags or add send/delete to webmail.
 - Never put passwords or OAuth tokens in the repo; owner runs `poczta-konfiguruj`.
 - Do not add a work mailbox.
