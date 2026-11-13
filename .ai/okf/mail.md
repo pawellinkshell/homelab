@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-201)
+updated: 2026-11-13 (HOM-26, HOM-202, HOM-201)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -23,7 +23,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Subscriptions (HOM-202): table `subskrypcje` in `odsiew.db`; service by sender (`SUBSKRYPCJE`), event (platnosc/nieudana/cena/anulowana) by subject only (`ZDARZENIA`), PLN amount ≥ 2 zł, keyed by Message-ID. First loop pass scans 3 years once (meta `subskrypcje_skan`), then przebieg records new mail. Shown: daily report section (failed payments, price notices, amount changes; not for `WIELE` multi-product senders), weekly summary (running + failed), `pelny.json` key `subskrypcje`, CLI `subskrypcje [--skanuj [DNI]]`.
 - Rule review (HOM-201): on the summary day, before it, one OpenRouter chat call (`ODSIEW_PRZEGLAD_MODEL`, default `anthropic/claude-sonnet-5.5`, Jev key, no tools) gets rule noise (≤60, ≤3 per domain) and new bulk sender domains (not private mailboxes, not in the tree, not alert-heavy) as domain + redacted subject inside `<data>`. Answer: ids and fixed labels only, validated. Comment with domains, labels and counts only to HOM-203 via `sekrety/odsiew/linear`; also `stan/przeglad-regul.json` and the 🌳 summary line. ≤3 failed attempts per ISO week (meta `przeglad_proby`); a missing Linear key marks the week done. CLI `przeglad [--wyslij]`. Never changes the tree.
 - Quality: Monday `probka-YYYY-MM-DD.csv` (meta `probka_tygodniowa`), grades in `stan/oceny.json`, `ocena --teraz` re-grades a sheet against current labels. Mail failed 5× (`porzucone`) is listed in the report.
-- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto`.
+- Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (daily 14, weekly 8, monthly 12; HOM-26).
 
 ## Do
 1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`.

@@ -1,0 +1,11 @@
+{
+  "description": "homelab-smoke in CT 103 (HOM-174): smoke checks of all stacks every 30 min, summary for the Homepage tile on 192.168.51.15:8770/smoke.json (served by claude-usage-http).",
+  "targets": ["103"],
+  "files": [
+    {"src": "smoke.py", "dest": "/usr/local/lib/homelab-smoke/smoke.py", "mode": "0644"},
+    {"src": "smoke.json", "dest": "/usr/local/lib/homelab-smoke/smoke.json", "mode": "0644"},
+    {"src": "homelab-smoke.service", "dest": "/etc/systemd/system/homelab-smoke.service", "mode": "0644"},
+    {"src": "homelab-smoke.timer", "dest": "/etc/systemd/system/homelab-smoke.timer", "mode": "0644",
+     "enable": ["homelab-smoke.timer"]}
+  ]
+}

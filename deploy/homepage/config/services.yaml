@@ -134,6 +134,11 @@
               label: Po terminie
             - field: najblizsze
               label: Najbliższe
+    - Paperless dla Claude (MCP):
+        icon: mdi-robot-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/dokumenty.md#claude-i-dokumenty
+        description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · CT 101 :8130"
+        siteMonitor: http://192.168.51.12:8130/health
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
@@ -602,6 +607,26 @@
             href: https://developer.mend.io/github/pawellinkshell/homelab
             description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
             siteMonitor: https://developer.mend.io
+        - Testy działania:
+            icon: mdi-check-network-outline
+            href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
+            description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
+            widget:
+              type: customapi
+              url: http://192.168.51.15:8770/smoke.json
+              refreshInterval: 300000
+              display: list
+              mappings:
+                - field: stan
+                  label: Stan
+                - field: wynik
+                  label: Wynik
+                - field: bledy
+                  label: Błędy
+                - field: pominiete
+                  label: Pominięte
+                - field: czas
+                  label: Stan z
 
 - AI:
     - Claude:

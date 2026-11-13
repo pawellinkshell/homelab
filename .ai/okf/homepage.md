@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per service, host stats and update status.
 code_refs: [deploy/homepage/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-13 (HOM-133)
+updated: 2026-11-13 (HOM-174)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -15,13 +15,14 @@ stale_after: 2027-02-11T00:00:00Z
 - Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
 - CT tiles: `LXC_TILES` in `hoststats/hoststats.py`; thresholds and hosts are at the top of that file.
 - AI page: `Czynności agentów` (`/api/agenci`) shows lane 1–3 counters from the `agents` block of the pve update report (`deploy/update-report`, hourly); `Claude — limity` shows weekly „zezwól” prompts (`deploy/claude-usage`).
+- Aktualizacje page → „Testy działania”: `customapi` on `http://192.168.51.15:8770/smoke.json` (CT 103 `deploy/smoke`, every 30 min); fields `stan`, `wynik`, `bledy`, `pominiete`, `czas`.
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
 
 ## Do
 1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`).
 2. New group → add `tab` in `settings.yaml` → `layout`; new page also needs an icon in `custom.css` (`#<Name>-tab`).
 3. Local checks: `python3 scripts/checks/run_checks.py` (`check_homepage.py` needs PyYAML).
-4. After merge: `ssh pve-op app-diff homepage`, then `ssh pve-op app-deploy homepage` (files per `deploy/homepage/manifest.json`, never `.env`; restarts Homepage when `settings.yaml` changes).
+4. After merge: `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage` (= `app-deploy` + smoke + `app-rollback` on ❌) (files per `deploy/homepage/manifest.json`, never `.env`; restarts Homepage when `settings.yaml` changes).
 
 ## Don't
 - Never `source .env` (a syntax error prints the secret); read one variable with `grep -m1 '^NAME=' .env | cut -d= -f2-`.

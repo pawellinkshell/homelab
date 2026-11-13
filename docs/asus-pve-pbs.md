@@ -73,10 +73,33 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 
 | Dane | Źródło | Grupa / cel |
 |---|---|---|
-| VM 100, CT 101, CT 102 | Lenovo PVE `192.168.51.10` | Storage `pbs-wd12` → datastore `wd12`; codziennie 02:00, `keep-last=7` |
-| Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; po `job-end` `vzdump`, `keep-last=7` |
-| Dokumenty (Paperless-ngx) | `/mnt/crucial/dokumenty` na Lenovo | Grupa `host/documents-auto`; po backupie Immicha, przed mediami, ze świeżym eksportem Paperlessa; `keep-daily=14`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
-| Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-last=7` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
+| VM 100, CT 101, CT 102 | Lenovo PVE `192.168.51.10` | Storage `pbs-wd12` → datastore `wd12`; codziennie 02:00, `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26); retencja w zadaniu PVE) |
+| Biblioteka Immicha | `/mnt/crucial/immich` na Lenovo | Grupa `host/immich-library-auto`; po `job-end` `vzdump`, `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)) |
+| Dokumenty (Paperless-ngx) | `/mnt/crucial/dokumenty` na Lenovo | Grupa `host/documents-auto`; po backupie Immicha, przed mediami, ze świeżym eksportem Paperlessa; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
+| Poczta (Maildir) | `/mnt/crucial/poczta` na Lenovo | Grupa `host/mail-auto`; po dokumentach, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
+| Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
+
+### Retencja kopii
+
+Ustalona w [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26). Wcześniej było `keep-last=7`: pomyłki zauważonej po 8 dniach, np. usuniętego zdjęcia, nie dało się już cofnąć.
+
+| Dane | Ile wstecz | Ustawienie |
+|---|---|---|
+| VM i CT (`vzdump`), w tym bazy Immicha, Paperlessa, Firefly i Home Assistanta | rok | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` w zadaniu PVE |
+| Zdjęcia (Immich), dokumenty, poczta | rok | to samo, `KEEP_LONG` w [`immich-pbs-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/immich-pbs-backup) |
+| Filmy i muzyka | miesiąc | `keep-daily=7`, `keep-weekly=4`, `KEEP_MEDIA`; da się je pobrać ponownie, a to największy zbiór |
+
+Taki zestaw daje 14 kopii dziennych, potem 8 tygodniowych, potem 12 miesięcznych, razem do 34 kopii w grupie. PBS deduplikuje dane, więc każda kopia kosztuje tylko to, co zmieniło się od poprzedniej. Przykład: nocna kopia Immicha z 2026-11-06 dodała 195 MiB do 836 GiB. Przy około 0,9 TB zajętych z 11,3 TB dłuższa retencja mieści się z dużym zapasem. Miejsce po kopiach usuniętych przez `prune` zwalnia dopiero garbage collection datastore `wd12`.
+
+Retencja grup plików (`host/*-auto`) jest w repozytorium, a wdraża ją `ssh pve-op deploy nightly-backup`. Retencja `vzdump` jest w zadaniu PVE (`/etc/pve/jobs.cfg`), poza repozytorium. Zmienia ją właściciel w GUI (Centrum danych → Kopia zapasowa → zadanie → Retencja) albo jako root na Lenovo:
+
+```bash
+pvesh get /cluster/backup --output-format yaml        # id zadania i obecne prune-backups
+pvesh set /cluster/backup/<id> --prune-backups keep-daily=14,keep-weekly=8,keep-monthly=12
+pvesh get /cluster/backup/<id> --output-format yaml   # sprawdzenie
+```
+
+Nowa retencja zaczyna działać przy najbliższym nocnym `prune`. Kopie usunięte wcześniej nie wrócą, więc pełny rok wstecz będzie dopiero po roku.
 
 Do wysyłania biblioteki używana jest tożsamość `immich-backup@pbs` i token `immich-backup@pbs!lenovo-pve`; na `/datastore/wd12` pokazano rolę `DatastorePowerUser` z propagacją. Sekret tokenu przechowuj poza notatkami i repozytorium.
 

@@ -9,7 +9,7 @@ Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab
 | Poza domem | [https://docs.tail5ef6d5.ts.net](https://docs.tail5ef6d5.ts.net) (Tailscale, sidecar `docs`) |
 | Dokumenty | `/mnt/crucial/dokumenty/media` (oryginały i archiwum), `consume` (import), `eksport` (nocny eksport), `do-konwersji` i `oryginaly` (konwerter) |
 | Dane | `/opt/paperless/data` (indeks, ustawienia), `pgdata` (Postgres 18), `redisdata`, `ts-state`; wszystkie w `vzdump` CT 101 |
-| Kontenery | `webserver` (Paperless), `db` (Postgres), `broker` (Redis), `tika` + `gotenberg` (Office i e-mail), `konwerter` (do-konwersji → PDF), `tailscale` |
+| Kontenery | `webserver` (Paperless), `db` (Postgres), `broker` (Redis), `tika` + `gotenberg` (Office i e-mail), `konwerter` (do-konwersji → PDF), `terminy`, `mcp` (serwer MCP dla agentów, `:8130`, [niżej](#serwer-mcp-hom-165)), `tailscale` |
 | OCR | `pol+eng` (`PAPERLESS_OCR_LANGUAGE`), pakiet `tesseract-ocr-pol` doinstalowuje się przy starcie |
 | Konto | `admin`, hasło startowe w `/opt/paperless/admin-password` (600) |
 | Sekrety | `/opt/paperless/.env` (600): `PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`; wzór w [`.env.example`](.env.example) |
@@ -143,6 +143,48 @@ python3 deploy/paperless/terminy/test_terminy.py               # testy na zmyśl
 
 Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dostało 57 dokumentów: 49 archiwalnych i 8 otwartych (4 w najbliższych 30 dniach). Według rodzaju: polisy 29 z 34, raty 34 z 70, płatności 30 z 41, wezwań w archiwum nie ma. 9 dokumentów nie ma tekstu. 45 dokumentów z tych rodzajów zostało bez terminu (głównie wyciągi i umowy kredytowe bez jednej daty); to lista dla zadania z Claude'em ([HOM-166](https://linear.app/pawel-linkshell-homelab/issue/HOM-166)).
 
+## Serwer MCP (HOM-165)
+
+Agenci Claude (CT 103 i Cezar w CT 104) szukają i czytają dokumenty przez MCP. Tylko odczyt.
+
+| | |
+|---|---|
+| Serwer | [`pvliesdonk/paperless-mcp`](https://github.com/pvliesdonk/paperless-mcp) `v3.0.0` (MIT, Python/FastMCP), kontener `mcp`, `http://192.168.51.12:8130/mcp` (Streamable HTTP), zdrowie `/health` bez logowania |
+| Blokada 1: konto | `mcp-schemat.py`: konto `mcp` bez hasła, tylko `view_*` (dokumenty, notatki, tagi, korespondenci, typy, pola własne, ścieżki, widoki). Każde uruchomienie przywraca te uprawnienia. Workflow **„MCP: podgląd dokumentów”** daje podgląd dokumentów dodanych przez inne konto |
+| Blokada 2: narzędzia | `PAPERLESS_MCP_TOOLS_ALLOW`: 20 narzędzi `list_*`, `get_*`, `search_documents`. Narzędzia zapisu (wgrywanie, zmiana, usuwanie, notatki, linki udostępniania i pobierania, zadania) są ukryte, a ich wywołanie kończy się „Unknown tool” |
+| Blokada 3: klienci | każdy klient ma własny token (`Authorization: Bearer`), bez tokenu `401` |
+| Sekrety | `/opt/paperless/sekrety/mcp/` (700/600): `env` (token Paperlessa konta `mcp`), `tokens.toml` (token klienta → nazwa: `ct103`, `ct104`), `ct103.token`, `ct104.token` |
+| Stan | brak (`memory://`); kontener tylko do odczytu |
+
+Porównanie (2026-11-13):
+
+| Projekt | Licencja | Utrzymanie | Tryb tylko do odczytu | Logowanie w HTTP |
+|---|---|---|---|---|
+| **pvliesdonk/paperless-mcp** (wybrany) | MIT | wydania co kilka tygodni, CI, testy, obraz ghcr z wersjami | lista dozwolonych narzędzi po stronie serwera | tokeny per klient, OIDC |
+| baruchiro/paperless-mcp | ISC | najpopularniejszy (151 gwiazdek), aktywny | brak | brak |
+| cubinet-code/paperless-ngx-mcp | ISC | aktywny, testy na żywym Paperlessie | brak (tylko lista dozwolonych po stronie klienta) | brak |
+
+Wybrany projekt ma jednego autora. Ryzyko ogranicza konto `mcp`: nawet błąd serwera nie pozwoli niczego zmienić w Paperlessie.
+
+```bash
+cd /opt/paperless
+# raz: konto i workflow; token Paperlessa i tokeny klientów do plików (wartości nie trafiają na ekran)
+docker compose exec -T webserver python3 manage.py shell < mcp-schemat.py
+umask 077; mkdir -p sekrety/mcp
+t=$(docker compose exec -T webserver python3 manage.py drf_create_token mcp | grep -o '[0-9a-f]\{40\}')
+printf 'PAPERLESS_MCP_API_TOKEN=%s\n' "$t" > sekrety/mcp/env; unset t
+a=$(openssl rand -hex 32); b=$(openssl rand -hex 32)
+printf '[tokens]\n"%s" = "ct103"\n"%s" = "ct104"\n' "$a" "$b" > sekrety/mcp/tokens.toml
+printf '%s\n' "$a" > sekrety/mcp/ct103.token; printf '%s\n' "$b" > sekrety/mcp/ct104.token; unset a b
+docker compose up -d mcp
+curl -s http://192.168.51.12:8130/health                    # {"status":"ok"}
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://192.168.51.12:8130/mcp   # 401
+```
+
+Klient w CT 103 (konto `claude`): token w `~/.config/homelab/paperless-mcp` (600), potem `claude mcp add --scope user --transport http paperless http://192.168.51.12:8130/mcp --header "Authorization: Bearer $(cat ~/.config/homelab/paperless-mcp)"`. Klient w CT 104 (konto `dev`, Cezar): to samo z tokenem `ct104`; polecenie dla właściciela w [Dokumenty, „Claude i dokumenty”](../../docs/dokumenty.md#claude-i-dokumenty). Jev nie korzysta z MCP: zwraca tylko prawdopodobieństwa odpowiedzi i nie wywołuje narzędzi.
+
+Nowy token klienta: dopisz wiersz w `tokens.toml` i `docker compose restart mcp`. Odebranie dostępu: usuń wiersz i zrestartuj.
+
 ## Kafelek Homepage
 
 Widget pokazuje liczbę dokumentów i dokumentów w skrzynce. Używa tokenu osobnego użytkownika `homepage`, który ma tylko uprawnienia `view_document` i `view_tag` (bez hasła, bez logowania przez stronę). Dokumenty dodane przez inne konto są prywatne, więc workflow **„Homepage: podgląd liczników”** (wyzwalacz „Dodano dokument”) daje `homepage` prawo podglądu każdego nowego dokumentu. Token jest tylko w `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`). Nowy token: w kontenerze `python3 manage.py drf_create_token homepage` albo w panelu admina Django.
@@ -194,4 +236,5 @@ Dokumenty testowe usunięte (także z kosza).
 
 - Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
 - Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera i kontenera `terminy`; oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Serwer MCP nie ma danych; jego sekrety w `sekrety/mcp` obejmuje vzdump CT 101.
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera, kontenera `terminy` i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
