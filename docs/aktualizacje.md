@@ -120,6 +120,7 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 | Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
 | Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
 | Python (hoststats, konwerter i terminy Paperlessa, proxy wizjera, archiwum poczty, cron Firefly III) | Tylko wydania 3.13.x |
+| Gotenberg (Paperless) | Tylko 8.x: Paperless-ngx 3.4 woła API Gotenberga 8, a wersja 9 zmieniła trasy i pola. 13.11 Gotenberg 9.5 przeszedł smoke, ale psuł konwersję Office i e-maili; wycofany do 8.40 ([HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214)). Regułę zdejmujemy, gdy Paperless ogłosi obsługę Gotenberga 9 |
 | Merge | Zawsze właściciel. Bez automatycznego merge'a |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 

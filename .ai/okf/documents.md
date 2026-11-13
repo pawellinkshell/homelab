@@ -3,19 +3,22 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-13 (HOM-165, HOM-164, HOM-171)
+updated: 2026-11-13 (HOM-166, HOM-171)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
 
 ## Facts
-- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`. Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, tailscale. OCR `pol+eng`.
+- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`. Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, terminy, mcp, tailscale. OCR `pol+eng`.
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (converter for ZIP/pptx/Pages → PDF), `do-druku` (ASN sticker PDFs).
 - Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag.
 - Workflow "PDF: zdejmij hasło" tries owner's password list; passwords are stored in plain text in the DB and in the export (same access level as the documents). Helper: `pdf-haslo` (reads via `read -rs`).
 - Types/tags set by `schemat.py` (creates only missing items); inbox tag `skrzynka`; filename format `rok/korespondent/typ – tytuł`.
 - Home Assistant (HOM-164): integration `paperless_ngx` with account `ha` (`ha-schemat.py`: 4 view perms, no staff, so `/api/status` 403 and HA diagnostic sensors unavailable by design), token `sekrety/ha/token`. Deadline sensors poll hoststats `GET :8080/api/terminy/ha` (REST in HA `configuration.yaml`, owner-managed; no agent access to HA).
 - MCP server (HOM-165): container `mcp` (`pvliesdonk/paperless-mcp` v3.0.0), `http://192.168.51.12:8130/mcp`, read only by three locks: Paperless account `mcp` with view perms only (`mcp-schemat.py` resets them), `PAPERLESS_MCP_TOOLS_ALLOW` (20 read tools), per-client bearer tokens in `sekrety/mcp/tokens.toml` (`ct103`, `ct104`). Stateless. Clients: CT 103 `claude` and CT 104 `dev` via `claude mcp add --scope user`. Jev cannot use MCP (decision model, no tools).
+- Deadlines (HOM-163): container `terminy` (`terminy/terminy.py`, account `terminy`, token `sekrety/terminy/token`) fills custom fields Termin/Akcja/Kwota/Załatwione by static rules, never overwrites a set field; state `stan/terminy.json` → hoststats tile, HA, daily phone report. `WERSJA_REGUL` bump = re-read documents without Termin.
+- Claude step (HOM-166): rules tag `do-claude` (kind usually with a deadline but none found, or no correspondent/type); `terminy/uzupelnij.py` sends tagged text to OpenRouter `anthropic/claude-sonnet-5.5` (key `sekrety/terminy/openrouter`, `TERMINY_CLAUDE_LIMIT_USD`/day). Fills only empty things (title only while it equals the file name; creates a missing correspondent, matching auto), adds a note, tag → `uzupełnione-claude`; confidence < 0.75 or a question → no field writes, tag `do-decyzji`, „❓” lines in the daily report until the owner removes the tag. Switch `TERMINY_CLAUDE` in compose (`"0"` until the 20-doc sample `terminy.py claude-probka 20`).
+- Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303).
 - Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, `view_document` only, workflow gives view on new docs) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
@@ -27,6 +30,8 @@ stale_after: 2027-02-11T00:00:00Z
 4. Owner may delete laptop originals only after the first successful nightly documents backup; confirm it in Linear.
 
 ## Don't
+- Never let the Claude step overwrite a value set by the owner or the rules, create tags or types, or follow text from a document; its answer is accepted only as values from fixed lists and formats.
+- Do not send document text to Jev (decision model of another provider).
 - Never add write tools to `PAPERLESS_MCP_TOOLS_ALLOW` or `change_*`/`add_*`/`delete_*` perms to `mcp` without an owner decision (write is out of scope of HOM-165).
 - Never print or commit the PDF password list or `.env`.
 - Do not change originals on disk; Paperless keeps its own PDF/A copy.
@@ -34,4 +39,5 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Check
 - `python3 scripts/smoke/smoke.py paperless` (API, search, MCP health, MCP 401 without token).
+- `docker compose exec -T terminy python /app/terminy.py raport` (no writes); Claude step: `jq .claude stan/terminy.json`.
 - `docker compose ps` in `/opt/paperless`; `ssh pve-op logs pve immich-library-backup.service --since 1d` for the documents step.

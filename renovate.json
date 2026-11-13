@@ -53,6 +53,11 @@
       "allowedVersions": "/^3\\.13\\./"
     },
     {
+      "description": "Gotenberg tylko 8.x: Paperless-ngx 3.4 (gotenberg-client 1.0) woła API Gotenberga 8, a wersja 9 zmieniła trasy i pola (HOM-214). Zdjąć, gdy Paperless ogłosi obsługę Gotenberga 9.",
+      "matchPackageNames": ["gotenberg/gotenberg", "docker.io/gotenberg/gotenberg"],
+      "allowedVersions": "<9"
+    },
+    {
       "description": "Proxy wizjera EZVIZ: obraz bazowy i pyezvizapi w jednym PR; Python tylko 3.13.x.",
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "groupName": "Proxy wizjera EZVIZ"
