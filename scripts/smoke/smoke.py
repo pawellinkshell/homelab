@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""smoke.py: tests that services work, not only that a port answers (HOM-174).
+
+Usage (from CT 103 or any LAN host, read-only, stdlib only):
+    python3 scripts/smoke/smoke.py              # every stack
+    python3 scripts/smoke/smoke.py immich adguard
+    python3 scripts/smoke/smoke.py --list
+    python3 scripts/smoke/smoke.py --json paperless
+
+Each check is PASS, FAIL or SKIP. SKIP = the check needs a read-only token or a known
+object that is not set up yet (token files under ~/.config/homelab/, see TOKENS; known
+objects in scripts/smoke/smoke.json). Exit code: 0 no FAIL, 1 at least one FAIL,
+2 bad usage. Nothing is written to any service.
+"""
+import argparse
+import json
+import os
+import random
+import socket
+import struct
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APPS = "192.168.51.12"           # CT 101 docker
+ADGUARD = "192.168.51.13"
+ROUTER = "192.168.51.1"
+HA = "192.168.51.11"
+TIMEOUT = 10
+TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
+# Read-only tokens, one per service (CLAUDE.md „Secrets”). The file holds only the token.
+TOKENS = {"immich": "smoke-immich", "paperless": "smoke-paperless"}
+UA = "homelab-smoke"
+
+
+class Fail(Exception):
+    pass
+
+
+class Skip(Exception):
+    pass
+
+
+# --- helpers -------------------------------------------------------------------------------
+
+def http(url, headers=None, limit=65536):
+    """GET without following redirects. Returns (status, headers, body bytes up to `limit`)."""
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(req, timeout=TIMEOUT) as r:
+            return r.status, dict(r.headers), r.read(limit)
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers or {}), e.read(limit) if e.fp else b""
+    except (OSError, ValueError) as e:
+        raise Fail(f"{url}: brak połączenia ({type(e).__name__}: {str(e)[:80]})")
+
+
+def expect(status, want, url):
+    if status not in (want if isinstance(want, tuple) else (want,)):
+        raise Fail(f"{url}: HTTP {status}, oczekiwano {want}")
+
+
+def get_json(url, headers=None):
+    status, _, body = http(url, headers, limit=2_000_000)
+    expect(status, 200, url)
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise Fail(f"{url}: odpowiedź nie jest JSON")
+
+
+def token(service):
+    path = os.path.join(TOKEN_DIR, TOKENS[service])
+    try:
+        with open(path, encoding="utf-8") as f:
+            t = f.read().strip()
+    except OSError:
+        raise Skip(f"brak tokenu tylko do odczytu {path}")
+    if not t:
+        raise Skip(f"pusty plik tokenu {path}")
+    return t
+
+
+def known(service, key):
+    try:
+        with open(os.path.join(HERE, "smoke.json"), encoding="utf-8") as f:
+            v = (json.load(f).get(service) or {}).get(key)
+    except (OSError, ValueError):
+        v = None
+    if not v:
+        raise Skip(f"brak znanego obiektu {service}.{key} w scripts/smoke/smoke.json")
+    return v
+
+
+def dns_query(server, name, qtype=1):
+    """One UDP DNS query; returns the list of A records (dotted strings)."""
+    qid = random.randint(0, 0xFFFF)
+    q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+    q += b"".join(bytes([len(p)]) + p.encode() for p in name.rstrip(".").split(".")) + b"\0"
+    q += struct.pack(">HH", qtype, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(5)
+        try:
+            s.sendto(q, (server, 53))
+            data = s.recv(4096)
+        except OSError as e:
+            raise Fail(f"DNS {server}: brak odpowiedzi ({type(e).__name__})")
+    return parse_a(data, qid)
+
+
+def _skip_name(data, i):
+    while True:
+        n = data[i]
+        if n == 0:
+            return i + 1
+        if n & 0xC0 == 0xC0:
+            return i + 2
+        i += n + 1
+
+
+def parse_a(data, qid):
+    try:
+        return _parse_a(data, qid)
+    except (IndexError, struct.error):
+        raise Fail("DNS: uszkodzona odpowiedź")
+
+
+def _parse_a(data, qid):
+    rid, flags, qd, an = struct.unpack(">HHHH", data[:8])
+    if rid != qid:
+        raise Fail("DNS: odpowiedź na inne zapytanie")
+    if flags & 0x000F:
+        raise Fail(f"DNS: błąd rcode={flags & 0x000F}")
+    i = 12
+    for _ in range(qd):
+        i = _skip_name(data, i) + 4
+    out = []
+    for _ in range(an):
+        i = _skip_name(data, i)
+        rtype, _, _, rdlen = struct.unpack(">HHIH", data[i:i + 10])
+        i += 10
+        if rtype == 1 and rdlen == 4:
+            out.append(".".join(str(b) for b in data[i:i + 4]))
+        i += rdlen
+    return out
+
+
+# --- checks per stack ----------------------------------------------------------------------
+# Each check returns a short detail string on PASS, raises Fail or Skip otherwise.
+
+def adguard_home_name():
+    a = dns_query(ADGUARD, "immich.home")
+    if a != [APPS]:
+        raise Fail(f"immich.home w AdGuardzie = {a or 'brak'}, oczekiwano {APPS}")
+    return f"immich.home → {APPS}"
+
+
+def adguard_external():
+    a = dns_query(ADGUARD, "example.com")
+    if not a:
+        raise Fail("example.com: brak rekordu A")
+    return f"example.com → {a[0]}"
+
+
+def router_same_answer():
+    a, r = dns_query(ADGUARD, "pve.home"), dns_query(ROUTER, "pve.home")
+    if not a or a != r:
+        raise Fail(f"pve.home: AdGuard {a or 'brak'}, router {r or 'brak'} (muszą być równe, HOM-38)")
+    return f"pve.home zgodne w AdGuardzie i routerze ({a[0]})"
+
+
+def homepage_page():
+    url = f"http://{APPS}:3000/"
+    status, _, body = http(url)
+    expect(status, 200, url)
+    if b"<title>" not in body and b"<title " not in body:
+        raise Fail(f"{url}: strona bez tytułu")
+    return "panel odpowiada stroną"
+
+
+def homepage_hoststats():
+    s = get_json(f"http://{APPS}:8080/api/summary")
+    if not isinstance(s, dict) or not s:
+        raise Fail("hoststats /api/summary: puste podsumowanie")
+    return f"hoststats: {len(s)} pól podsumowania"
+
+
+def immich_ping():
+    if get_json(f"http://{APPS}:2283/api/server/ping").get("res") != "pong":
+        raise Fail("Immich /api/server/ping: brak „pong”")
+    return "serwer odpowiada"
+
+
+def immich_asset():
+    key = token("immich")
+    aid = known("immich", "asset_id")
+    out = []
+    for kind, path in (("miniatura", "thumbnail"), ("oryginał", "original")):
+        url = f"http://{APPS}:2283/api/assets/{urllib.parse.quote(aid)}/{path}"
+        status, h, body = http(url, {"x-api-key": key, "Range": "bytes=0-65535"}, limit=65536)
+        expect(status, (200, 206), url.replace(aid, "<id>"))
+        if not body:
+            raise Fail(f"Immich {kind}: pusta odpowiedź")
+        out.append(f"{kind} {len(body)} B")
+    return ", ".join(out)
+
+
+def paperless_api():
+    url = f"http://{APPS}:8000/api/"
+    status, _, _ = http(url)
+    expect(status, (200, 302, 401, 403), url)
+    return f"API odpowiada (HTTP {status} bez logowania)"
+
+
+def paperless_search():
+    t = token("paperless")
+    q = known("paperless", "query")
+    url = f"http://{APPS}:8000/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
+    n = get_json(url, {"Authorization": "Token " + t}).get("count", 0)
+    if not n:
+        raise Fail(f"wyszukiwanie „{q}”: 0 dokumentów")
+    return f"wyszukiwanie „{q}”: {n} dok."
+
+
+def firefly_login():
+    url = f"http://{APPS}:8100/login"
+    status, _, body = http(url)
+    expect(status, 200, url)
+    # Laravel login form: the page renders only when the app, its config and sessions work
+    if b'name="_token"' not in body or b'name="password"' not in body:
+        raise Fail(f"{url}: brak formularza logowania")
+    return "formularz logowania"
+
+
+def firefly_api():
+    # No token: Firefly API tokens are full access. A JSON 401 shows the API, its router and
+    # the auth layer answer (an error page or a proxy failure gives HTML or 5xx).
+    url = f"http://{APPS}:8100/api/v1/about"
+    status, h, body = http(url, {"Accept": "application/vnd.api+json"})
+    expect(status, 401, url)
+    if "json" not in str(h.get("Content-Type", "")):
+        raise Fail(f"{url}: odpowiedź nie jest JSON")
+    return "API odpowiada (401 JSON bez tokenu)"
+
+
+def poczta_webmail():
+    url = f"http://{APPS}:8110/"
+    status, _, body = http(url)
+    expect(status, 200, url)
+    if b"roundcube" not in body.lower():
+        raise Fail(f"{url}: strona bez Roundcube")
+    return "Roundcube odpowiada"
+
+
+def poczta_imap():
+    raise Skip("logowanie IMAP i lista folderów: Dovecot ma port tylko w sieci Dockera (następny krok HOM-174)")
+
+
+def simple(url, want_body=None, want_status=200):
+    def check():
+        status, _, body = http(url)
+        expect(status, want_status, url)
+        if want_body is not None and want_body not in body:
+            raise Fail(f"{url}: brak „{want_body.decode()}” w odpowiedzi")
+        return f"HTTP {status}"
+    return check
+
+
+STACKS = {
+    "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
+                ("router zgodny", router_same_answer)],
+    "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats)],
+    "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],
+    "paperless": [("API", paperless_api), ("wyszukiwanie", paperless_search)],
+    "firefly": [("logowanie", firefly_login), ("API", firefly_api)],
+    "poczta": [("webmail", poczta_webmail), ("IMAP", poczta_imap)],
+    "jellyfin": [("health", simple(f"http://{APPS}:8096/health", b"Healthy"))],
+    "navidrome": [("ping", simple(f"http://{APPS}:4533/ping"))],
+    "spliit": [("health", simple(f"http://{APPS}:8120/api/health"))],
+    "filebrowser": [("strona", simple(f"http://{APPS}:8090/"))],
+    "homeassistant": [("manifest", simple(f"http://{HA}/manifest.json", b"Home"))],
+}
+
+
+def run(names):
+    results = []
+    for name in names:
+        for label, fn in STACKS[name]:
+            try:
+                results.append({"stack": name, "check": label, "result": "PASS", "detail": fn()})
+            except Fail as e:
+                results.append({"stack": name, "check": label, "result": "FAIL", "detail": str(e)})
+            except Skip as e:
+                results.append({"stack": name, "check": label, "result": "SKIP", "detail": str(e)})
+            except Exception as e:  # noqa: BLE001 - a broken check is a failure, never a pass
+                results.append({"stack": name, "check": label, "result": "FAIL",
+                                "detail": f"błąd testu: {type(e).__name__}: {str(e)[:100]}"})
+    return results
+
+
+MARK = {"PASS": "✅", "FAIL": "❌", "SKIP": "⏭️"}
+
+
+def report(results):
+    lines = [f"{MARK[r['result']]} {r['stack']}: {r['check']} — {r['detail']}" for r in results]
+    n = {k: sum(r["result"] == k for r in results) for k in MARK}
+    lines.append(f"Wynik: {n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("stacks", nargs="*", help="stacks to test (default: all)")
+    ap.add_argument("--list", action="store_true", help="list stacks and checks")
+    ap.add_argument("--json", action="store_true", help="print results as JSON")
+    a = ap.parse_args(argv)
+    if a.list:
+        for name, checks in STACKS.items():
+            print(f"{name}: " + ", ".join(label for label, _ in checks))
+        return 0
+    unknown = [s for s in a.stacks if s not in STACKS]
+    if unknown:
+        print("nieznany stos: " + ", ".join(unknown) + " (zob. --list)", file=sys.stderr)
+        return 2
+    results = run(a.stacks or list(STACKS))
+    print(json.dumps(results, ensure_ascii=False, indent=1) if a.json else report(results))
+    return 1 if any(r["result"] == "FAIL" for r in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
