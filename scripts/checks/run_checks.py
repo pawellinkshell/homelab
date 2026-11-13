@@ -21,8 +21,11 @@ Rules:
   deploy/homepage/hoststats/hoststats.py (tile line used by a test) or scripts/checks/** changed,
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
+- Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
 - cache guard hook tests (.claude/hooks/test_cache_guard.py): .claude/hooks/** or scripts/checks/** changed,
+- OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
+- OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
 - deploy/ changed without documentation (docs/** or any *.md) -> error.
   Skipped for Renovate PRs (PR_AUTHOR=renovate[bot]): image updates have no docs.
 
@@ -61,7 +64,8 @@ FIREFLY_TESTS = tuple(sorted(os.path.join(FIREFLY_DIR, f) for f in os.listdir(FI
 PAPERLESS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "paperless")
 PAPERLESS_TESTS = tuple(sorted(os.path.join(root, f) for root, _, files in os.walk(PAPERLESS_DIR)
                                for f in files if f.startswith("test_") and f.endswith(".py")))
-ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py",
+OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
+ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)
 
@@ -94,7 +98,7 @@ def is_doc(path):
 def select(changed, removed):
     """Return [(check script, reason)] for the given changes."""
     checks_changed = any(p.startswith("scripts/checks/") for p in changed)
-    selected = [("check_ip_map.py", "always")]
+    selected = [("check_ip_map.py", "always"), ("check_okf.py", "always: code_refs drift needs every change")]
     if checks_changed or any(p.startswith("deploy/homepage/") for p in changed):
         selected.append(("check_homepage.py", "deploy/homepage/ or scripts/checks/ changed"))
     if checks_changed or removed or any(p.endswith(".md") for p in changed):
@@ -128,6 +132,8 @@ def select(changed, removed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))
     if checks_changed or any(p.startswith(".claude/hooks/") for p in changed):
         selected.append((CACHE_GUARD_TESTS, ".claude/hooks/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith(".ai/okf/") for p in changed):
+        selected.append((OKF_TESTS, ".ai/okf/ or scripts/checks/ changed"))
     return selected
 
 
@@ -140,6 +146,7 @@ def main():
     ap.add_argument("--all", action="store_true", help="run every check regardless of changes")
     args = ap.parse_args()
 
+    os.environ["CEZ_BASE"] = args.base  # check_okf.py diffs against the same base
     changed, removed = changed_files(args.base)
     results = []  # (name, ok, reason)
 

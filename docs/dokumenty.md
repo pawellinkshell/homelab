@@ -107,6 +107,33 @@ Wgraj obecne foldery z laptopa do **do-importu** tak, jak są ([Z laptopa](#z-la
 
 Po imporcie sprawdź w Paperlessie **Zadania**: zakładka **Nieudane** pokazuje pliki, których nie dało się przetworzyć. Paperless odrzuca też duplikaty (ten sam plik drugi raz) z komunikatem „It is a duplicate”; to nie jest błąd.
 
+## Terminy i przypomnienia
+
+Paperless sam wyłapuje z treści dokumentów terminy, przy których trzeba coś zrobić: koniec polisy, termin płatności, najbliższą ratę z harmonogramu, wezwanie do zapłaty, koniec ważności oferty albo umowy ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)). Robią to stałe reguły, bez AI. Dokumenty, których reguły nie odczytały, przejdą w kolejnym zadaniu przez Claude'a.
+
+Każdy dokument z terminem ma cztery pola (w dokumencie: zakładka **Szczegóły**, na dole):
+
+| Pole | Co znaczy |
+|---|---|
+| **Termin** | data, do której trzeba coś zrobić |
+| **Akcja** | opłacić · odnowić · wypowiedzieć · odpowiedzieć · sprawdzić |
+| **Kwota** | kwota do zapłaty, jeśli jest podana wprost |
+| **Załatwione** | zaznacz, gdy sprawa jest załatwiona: przypomnienia znikają |
+
+Jak z tego korzystać:
+
+1. **Zobacz, co czeka.** Kafelek **Terminy z dokumentów** na Homepage (Aplikacje → Dokumenty i hasła) pokazuje terminy na 30 dni i te po terminie. To samo jest na początku porannego raportu na iPhonie. W Paperless: widok **Terminy otwarte** (menu po lewej, **Widoki**).
+2. **Załatw sprawę i zaznacz „Załatwione”** w dokumencie. Bez tego dokument po terminie zostaje jako alarm: ⚠️ na kafelku, „Terminy” na stronie Start i „dokumenty po terminie” w tytule raportu.
+3. **Popraw, gdy reguła się pomyliła.** Zmień pole **Termin** albo **Akcja**. Reguły nigdy nie nadpisują pola, które ma już wartość. Termin niepotrzebny: zaznacz „Załatwione”.
+4. **Dodaj termin ręcznie**, gdy reguły go nie znalazły: w dokumencie **Pola własne → Termin** i wpisz datę. Przypomnienia działają tak samo.
+
+Dobrze wiedzieć:
+
+- Nowy dokument dostaje termin do 10 minut po dodaniu.
+- Termin starszy niż 14 dni w chwili pierwszego odczytu (stare polisy, spłacone raty) jest zapisywany od razu jako „Załatwione”: widać go w dokumencie, ale nie robi alarmu.
+- Jeden dokument ma jeden termin. Z harmonogramu rat reguły biorą najbliższą ratę w dniu odczytu, kolejnych nie przestawiają.
+- Reguły szukają daty tuż przy zwrocie, np. „okres ubezpieczenia od … do …”, „termin płatności”, „płatne do”, „oferta ważna do”, „obowiązuje do”, „w terminie do dnia”. Ogólne warunki umów („w terminie 30 dni od…”) nie tworzą terminu. Lista reguł: [`deploy/paperless`](https://github.com/pawellinkshell/homelab/tree/main/deploy/paperless#terminy-z-dokumentów-hom-163).
+
 ## Bezpieczeństwo kopii
 
 - Oryginały leżą na dysku Crucial w `/mnt/crucial/dokumenty`. Paperless ich nie zmienia; obok trzyma kopię PDF/A z rozpoznanym tekstem. Oryginały plików z `do-konwersji` (ZIP-y, `.pptx`, Pages, …) są w `dokumenty/oryginaly`.
