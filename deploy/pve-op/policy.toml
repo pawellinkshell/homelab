@@ -88,6 +88,14 @@ restart_units = ["caddy.service", "cezar.service"]
 apt_upgrade = true
 snapshot = true
 
+[targets.105]
+kind = "ct"          # gh-runner: self-hosted GitHub Actions runner (HOM-212)
+read_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service", "nftables.service",
+              "unattended-upgrades.service"]
+restart_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service"]
+apt_upgrade = true
+snapshot = true
+
 [preconditions]
 # unit -> check run before restart (defined in pve-op code). cezar-idle: no active Cezar run.
 "104:cezar.service" = "cezar-idle"
