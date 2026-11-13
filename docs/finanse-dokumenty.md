@@ -25,7 +25,7 @@ Przy pierwszym uruchomieniu odsiew przegląda archiwum od 1.01.2025.
 | Gdzie | Co widać |
 |---|---|
 | Firefly, lista transakcji (konto, kategoria, wyszukiwanie) | kolumna **Dokument** zaraz po opisie; ikona otwiera dokument w Paperlessie w nowej karcie. Kliknięcie nagłówka „Dokument” pokazuje wszystkie transakcje z dokumentem |
-| Firefly, strona transakcji | niebieska ramka „Do tej transakcji jest dokument w Paperless.” z przyciskiem **Otwórz dokument**, nad szczegółami |
+| Firefly, strona transakcji | niebieska ramka „Do tej transakcji jest dokument w Paperless.” z przyciskiem **Dokument w Paperless**, nad szczegółami |
 | Firefly, wyszukiwanie | `tag_is:paperless` — transakcje z dokumentem; `-tag_is:paperless` — bez dokumentu. Można łączyć, np. `tag_is:paperless category_is:Transport`. Działa też `has_any_external_url:true` |
 | Paperless, dokument | pole **Firefly** z odnośnikiem do transakcji i tag `firefly` |
 | Paperless, widok „Firefly: dokumenty z transakcją” | wszystkie dokumenty z transakcją, kolumna z odnośnikiem do Firefly |

@@ -73,7 +73,7 @@
     box.className = "alert alert-info d-flex align-items-center gap-2 mb-2";
     var text = document.createElement("span");
     text.textContent = "Do tej transakcji jest dokument w Paperless.";
-    var btn = docLink(base, map[id], "Otwórz dokument");
+    var btn = docLink(base, map[id], "Dokument w Paperless");
     btn.className = "btn btn-sm btn-primary ms-auto";
     box.appendChild(document.createElement("span")).className = "bi bi-file-earmark-text";
     box.appendChild(text);
