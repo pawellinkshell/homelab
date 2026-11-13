@@ -1,11 +1,12 @@
 ---
-id: mail
-scope: [deploy/poczta/**, docs/poczta.md]
+type: Module
+description: Read-only local archive of private mailboxes with Jev triage and a daily report.
+code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
-Purpose: read-only local archive of private mailboxes with Jev triage and a daily report.
 
 ## Facts
 - CT 101 `/opt/poczta`. `poczta` runs `mbsync` per account every 5 min (`POCZTA_CO_ILE`); errors back off 5 min → 6 h. Maildir in `/mnt/crucial/poczta/<account>/`.
