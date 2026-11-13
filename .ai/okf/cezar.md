@@ -1,11 +1,12 @@
 ---
-id: cezar
-scope: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
+type: Module
+description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
+code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-12 (HOM-181)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
-Purpose: runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 
 ## Facts
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).

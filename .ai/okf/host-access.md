@@ -1,11 +1,12 @@
 ---
-id: host-access
-scope: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
+type: Policy
+description: How the agent changes hosts without root shells.
+code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-updated: 2026-11-12 (HOM-179)
+updated: 2026-11-13 (HOM-185)
+stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last
-Purpose: how the agent changes hosts without root shells.
 
 ## Facts
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:55–04:47 for backup), CT 101 apps (Docker), CT 103 agent (192.168.51.15), CT 104 Cezar.
