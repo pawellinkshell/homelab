@@ -1,7 +1,9 @@
 // Firefly III overlay (HOM-225), served by nginx in `nakladka` and added to every Firefly page.
 // - transaction lists: column „Dokument” right after the description, with a link to the Paperless document,
-// - transaction page: a visible box „Dokument w Paperless” above the details.
-// Data: /homelab/dokumenty.json (transaction id -> Paperless document id, written by dokumenty.py).
+// - transaction page: a visible box above the details with every document of the transaction
+//   (HOM-237: mail, PDF, scan; oldest first), or a hint how to add one.
+// Data: /homelab/dokumenty.json (transaction id -> [{id, data, tytul, rodzaj}], written by dokumenty.py;
+// a bare document id from the HOM-225 format is accepted too).
 // It only adds elements; if a Firefly update changes the page, the script finds nothing and does nothing.
 (function () {
   "use strict";
@@ -18,6 +20,23 @@
     var a = row.querySelector("a[href*='/transactions/show/']");
     var m = a && SHOW.exec(new URL(a.getAttribute("href"), location.href).pathname);
     return m ? m[1] : null;
+  }
+
+  // Documents of one transaction as a list (both map formats).
+  function docsOf(map, id) {
+    var v = map[id];
+    if (!v) {
+      return [];
+    }
+    return (Array.isArray(v) ? v : [{ id: v }]).filter(function (d) { return d && Number(d.id) > 0; });
+  }
+
+  function countLabel(n) {
+    if (n === 1) {
+      return "1 dokument";
+    }
+    var last = n % 10, tens = n % 100;
+    return n + (last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " dokumenty" : " dokumentów");
   }
 
   function docLink(base, docId, label) {
@@ -61,9 +80,13 @@
             f.textContent = "Dokument";
             cell.appendChild(f);
           } else if (row.getAttribute("data-id")) {
-            var id = groupId(row);
-            if (id && map[id]) {
-              cell.appendChild(docLink(base, map[id], ""));
+            var docs = docsOf(map, groupId(row));
+            if (docs.length) {
+              var link = docLink(base, docs[0].id, docs.length > 1 ? String(docs.length) : "");
+              if (docs.length > 1) {
+                link.title = countLabel(docs.length) + " w Paperless (otwiera najstarszy; wszystkie na stronie transakcji)";
+              }
+              cell.appendChild(link);
             }
           }
           cells[i].parentNode.insertBefore(cell, cells[i].nextSibling);
@@ -75,23 +98,53 @@
   }
 
   function addBox(id, map, base) {
-    if (!map[id] || document.getElementById("hl-dokument")) {
+    if (document.getElementById("hl-dokument")) {
       return;
     }
+    var anchor = document.querySelector("[x-data='show']");
+    if (!anchor || !anchor.parentNode) {
+      return;
+    }
+    var docs = docsOf(map, id);
     var box = document.createElement("div");
     box.id = "hl-dokument";
-    box.className = "alert alert-info d-flex align-items-center gap-2 mb-2";
-    var text = document.createElement("span");
-    text.textContent = "Do tej transakcji jest dokument w Paperless.";
-    var btn = docLink(base, map[id], "Dokument w Paperless");
-    btn.className = "btn btn-sm btn-primary ms-auto";
-    box.appendChild(document.createElement("span")).className = "bi bi-file-earmark-text";
-    box.appendChild(text);
-    box.appendChild(btn);
-    var anchor = document.querySelector("[x-data='show']");
-    if (anchor && anchor.parentNode) {
+    var hint = document.createElement("small");
+    hint.className = "d-block text-muted mt-1";
+    if (!docs.length) {
+      box.className = "small text-muted mb-2";
+      box.textContent = "Brak dokumentu w Paperless. Aby dodać paragon, skan albo mail: w Paperlessie wklej adres tej strony w pole „Firefly” dokumentu.";
       anchor.parentNode.insertBefore(box, anchor);
+      return;
     }
+    box.className = "alert alert-info mb-2";
+    var head = document.createElement("div");
+    head.className = "d-flex align-items-center gap-2";
+    head.appendChild(document.createElement("span")).className = "bi bi-file-earmark-text";
+    var text = document.createElement("span");
+    head.appendChild(text);
+    box.appendChild(head);
+    if (docs.length === 1) {
+      text.textContent = "Do tej transakcji jest dokument w Paperless.";
+      var btn = docLink(base, docs[0].id, "Dokument w Paperless");
+      btn.className = "btn btn-sm btn-primary ms-auto";
+      head.appendChild(btn);
+    } else {
+      text.textContent = "Do tej transakcji jest " + countLabel(docs.length) + " w Paperless (od najstarszego):";
+      var list = document.createElement("ol");
+      list.className = "mb-0 mt-2";
+      docs.forEach(function (d) {
+        var item = document.createElement("li");
+        var parts = [d.data, d.rodzaj, d.tytul].filter(function (x) { return x; });
+        var a = docLink(base, d.id, parts.length ? parts.join(" · ") : "dokument " + Number(d.id));
+        a.removeChild(a.firstChild);  // no icon inside the list
+        item.appendChild(a);
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+    }
+    hint.textContent = "Kolejny dokument (skan, mail, PDF): w Paperlessie wklej adres tej strony w pole „Firefly” dokumentu; pojawi się tu w ciągu 30 min.";
+    box.appendChild(hint);
+    anchor.parentNode.insertBefore(box, anchor);
   }
 
   function start() {

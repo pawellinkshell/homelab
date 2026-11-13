@@ -1,6 +1,6 @@
 # Finanse: paragony i rachunki z poczty
 
-Paragony i rachunki przychodzące mailem trafiają same do Paperlessa, a transakcja w Firefly III dostaje odnośnik do tego dokumentu ([HOM-171](https://linear.app/pawel-linkshell-homelab/issue/HOM-171)). Odnośnik jest w polu transakcji „External URL” (adres zewnętrzny); kliknięcie otwiera paragon w Paperlessie. Od [HOM-225](https://linear.app/pawel-linkshell-homelab/issue/HOM-225) dokument widać od razu: kolumna „Dokument” na listach transakcji, przycisk na stronie transakcji, filtr po tagu `paperless` i odnośnik zwrotny w Paperlessie (sekcja [Gdzie widać dokument](#gdzie-widać-dokument)).
+Paragony i rachunki przychodzące mailem trafiają same do Paperlessa, a transakcja w Firefly III dostaje odnośnik do tego dokumentu ([HOM-171](https://linear.app/pawel-linkshell-homelab/issue/HOM-171)). Odnośnik jest w polu transakcji „External URL” (adres zewnętrzny); kliknięcie otwiera paragon w Paperlessie. Od [HOM-225](https://linear.app/pawel-linkshell-homelab/issue/HOM-225) dokument widać od razu: kolumna „Dokument” na listach transakcji, przycisk na stronie transakcji, filtr po tagu `paperless` i odnośnik zwrotny w Paperlessie (sekcja [Gdzie widać dokument](#gdzie-widać-dokument)). Od [HOM-237](https://linear.app/pawel-linkshell-homelab/issue/HOM-237) jedna transakcja może mieć kilka dokumentów: mail, PDF, skan paragonu (sekcja [Kilka dokumentów do jednej transakcji](#kilka-dokumentów-do-jednej-transakcji)).
 
 ## Odnośnik czy załącznik
 
@@ -24,13 +24,35 @@ Przy pierwszym uruchomieniu odsiew przegląda archiwum od 1.01.2025.
 
 | Gdzie | Co widać |
 |---|---|
-| Firefly, lista transakcji (konto, kategoria, wyszukiwanie) | kolumna **Dokument** zaraz po opisie; ikona otwiera dokument w Paperlessie w nowej karcie. Kliknięcie nagłówka „Dokument” pokazuje wszystkie transakcje z dokumentem |
-| Firefly, strona transakcji | niebieska ramka „Do tej transakcji jest dokument w Paperless.” z przyciskiem **Dokument w Paperless**, nad szczegółami |
+| Firefly, lista transakcji (konto, kategoria, wyszukiwanie) | kolumna **Dokument** zaraz po opisie; ikona otwiera dokument w Paperlessie w nowej karcie. Przy kilku dokumentach zamiast ikony jest ich liczba (np. „3 dokumenty”); otwiera najstarszy. Kliknięcie nagłówka „Dokument” pokazuje wszystkie transakcje z dokumentem |
+| Firefly, strona transakcji | niebieska ramka nad szczegółami: przy jednym dokumencie przycisk **Dokument w Paperless**, przy kilku lista „data · rodzaj · tytuł” (rodzaj: e-mail, PDF, skan), od najstarszego. Bez dokumentu: szara podpowiedź, jak go dodać |
 | Firefly, wyszukiwanie | `tag_is:paperless` — transakcje z dokumentem; `-tag_is:paperless` — bez dokumentu. Można łączyć, np. `tag_is:paperless category_is:Transport`. Działa też `has_any_external_url:true` |
-| Paperless, dokument | pole **Firefly** z odnośnikiem do transakcji i tag `firefly` |
+| Paperless, dokument | pole **Firefly** z odnośnikiem do transakcji, tag `firefly` i pole **Ta sama transakcja** z pozostałymi dokumentami tej transakcji (klikalne) |
 | Paperless, widok „Firefly: dokumenty z transakcją” | wszystkie dokumenty z transakcją, kolumna z odnośnikiem do Firefly |
 
 Kolumnę i ramkę dodaje mała nakładka przed Firefly (kontener `nakladka`), bez zmian w samym Firefly. W domu odnośnik prowadzi do `http://192.168.51.12:8000`, przez Tailscale (`finanse.tail5ef6d5.ts.net`) do `https://docs.tail5ef6d5.ts.net`. Po aktualizacji Firefly, która zmieni wygląd stron, kolumna może zniknąć; transakcje i odnośniki zostają bez zmian, a filtr po tagu działa dalej.
+
+## Kilka dokumentów do jednej transakcji
+
+Do jednego zakupu bywa kilka dokumentów: mail z potwierdzeniem, faktura PDF, papierowy paragon. Łączy je Paperless, a Firefly tylko je pokazuje. Kluczem jest pole **Firefly** w dokumencie: wszystkie dokumenty z adresem tej samej transakcji należą do niej.
+
+Jak dołączyć kolejny dokument (np. zeskanowany paragon):
+
+1. W Firefly otwórz transakcję i skopiuj adres strony z paska przeglądarki (np. `http://192.168.51.12:8100/transactions/show/3210`; adres przez Tailscale `https://finanse.tail5ef6d5.ts.net/...` też działa).
+2. W Paperlessie otwórz dokument, kliknij **Pola własne** (Custom fields) → **Firefly**, wklej adres i zapisz.
+3. W ciągu 30 min:
+   - transakcja w Firefly pokazuje wszystkie dokumenty (kolumna z liczbą, lista w ramce),
+   - dokumenty w Paperlessie mają w polu **Ta sama transakcja** odnośniki do siebie nawzajem i tag `firefly`,
+   - transakcja bez odnośnika dostaje odnośnik do najstarszego dokumentu i tag `paperless`.
+
+Dokumenty jednej transakcji widać też w Paperlessie: widok „Firefly: dokumenty z transakcją” posortowany po polu „Firefly”, albo pole **Ta sama transakcja** w dowolnym z nich. Odnośniki w tym polu można też dopisywać ręcznie; Paperless sam dodaje odnośnik zwrotny.
+
+Ograniczenia:
+
+- Dokumenty dodane z Twojego konta (np. skan wrzucony ręcznie) są dla konta `dopasowanie` tylko do odczytu. Takiemu dokumentowi pole „Firefly” wpisujesz sam; odnośnik w „Ta sama transakcja” dostanie od pozostałych dokumentów, bo Paperless dopisuje go po obu stronach.
+- Transakcja z podziałem (split) pokazuje dokumenty, ale nic się w niej nie zapisuje.
+- Adres transakcji, której nie ma (usunięta, literówka), nic nie łączy; liczba takich dokumentów jest w stanie (`sync.brak_transakcji`).
+- Wpis z listy do decyzji, którego dokumentowi wpiszesz pole „Firefly”, znika z listy (status „połączono”).
 
 Tag `paperless`, pole „Firefly” i tag `firefly` dopisuje ten sam kontener `dokumenty` co 30 min, także dla odnośników wpisanych ręcznie (lista do decyzji). Usunięcie odnośnika z transakcji **nie** usuwa ich samo: wtedy usuń tag `paperless` w transakcji oraz pole i tag w Paperlessie ręcznie.
 
@@ -58,11 +80,11 @@ Po dodaniu źródeł odsiew raz przegląda archiwum od 1.01.2025 jeszcze raz (`D
 
 ### Bezpieczeństwo
 
-- Mail to niezaufane dane: nadawcę można podrobić. Dlatego dopasowanie **tylko dopisuje odnośnik**, i to wyłącznie do transakcji, która nie ma innego, oraz tag `paperless` do transakcji z odnośnikiem. Nie zmienia kwot, kategorii ani opisów i nie uruchamia reguł ani webhooków. W Paperlessie wpisuje tylko puste pole „Firefly” i dodaje tag `firefly`.
+- Mail to niezaufane dane: nadawcę można podrobić. Dlatego dopasowanie **tylko dopisuje odnośnik**, i to wyłącznie do transakcji, która nie ma innego, oraz tag `paperless` do transakcji z odnośnikiem. Nie zmienia kwot, kategorii ani opisów i nie uruchamia reguł ani webhooków. W Paperlessie wpisuje tylko puste pole „Firefly”, dodaje tag `firefly` i dopisuje odnośniki w polu „Ta sama transakcja” (nigdy ich nie usuwa).
 - Podrobiony nadawca może wrzucić do Paperlessa dowolny PDF albo mail, tak jak każdy załącznik w poczcie. Paperless tylko go czyta i opisuje; niczego z niego nie uruchamia.
 - Transakcja z podziałem (split) jest zawsze do decyzji, bo zapis przez API usunąłby pozostałe części.
-- Jedna transakcja dostaje najwyżej jeden dokument. Wpis bez pewnego dopasowania trafia na listę do decyzji i nic się nie zmienia.
-- Tokeny: Firefly `/opt/firefly/sekrety/dokumenty-dopasowanie` (osobny Personal Access Token), Paperless `/opt/firefly/sekrety/paperless-dopasowanie` (konto `dopasowanie`: podgląd dokumentów i zmiana dokumentu, używana tylko do pola „Firefly” i tagu `firefly`). Oba pliki mają tryb 600.
+- Dopasowanie z poczty daje transakcji najwyżej jeden dokument. Kolejne dokumenty dołączasz tylko Ty, polem „Firefly” w Paperlessie. Wpis bez pewnego dopasowania trafia na listę do decyzji i nic się nie zmienia.
+- Tokeny: Firefly `/opt/firefly/sekrety/dokumenty-dopasowanie` (osobny Personal Access Token), Paperless `/opt/firefly/sekrety/paperless-dopasowanie` (konto `dopasowanie`: podgląd dokumentów i zmiana dokumentu, używana tylko do pól „Firefly” i „Ta sama transakcja” oraz tagu `firefly`). Oba pliki mają tryb 600.
 
 ## Lista do decyzji
 
