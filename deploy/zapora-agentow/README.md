@@ -30,6 +30,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`scripts/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
 | Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
+| CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
 
 Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Homepage i `hoststats` — Homepage ma zapisane dane logowania widżetów, Jellyfin, Navidrome, Spliit, File Browser, poczta), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera. IPv6 w LAN też jest zablokowany (dziś CT i tak go nie używają).
 

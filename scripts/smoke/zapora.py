@@ -38,7 +38,7 @@ EXPECT = {
         "closed": CLOSED_BOTH,
     },
     "192.168.51.16": {  # CT 104
-        "open": OPEN_BOTH,
+        "open": OPEN_BOTH + [("192.168.51.15", 8770, "CT 103 koszty zadań (agent-eval)")],
         "closed": CLOSED_BOTH + [(APPS, 22, "ssh docker"), (APPS, 8100, "Firefly")],
     },
 }
