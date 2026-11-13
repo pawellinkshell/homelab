@@ -338,14 +338,18 @@ GIT_OK = {"status", "log", "diff", "show", "rev-parse", "ls-files", "grep", "add
 # (`git diff docs/link /dev/null` turns into an implicit --no-index) or run elsewhere via -C, they
 # follow symlinks a PR can commit, to any file, whatever its name (HOM-199). Those go to Jev.
 GIT_DISK = {"diff", "blame", "grep"}
-GIT_DISK_BAD = re.compile(r"^(--no-index|--contents.*|--untracked|--no-exclude-standard)$")
+# git blame/grep (parse-options) also accept unique prefixes of long options (`--no-inde`, `--cont=`).
+GIT_DISK_BAD = ("--no-index", "--contents", "--untracked", "--no-exclude-standard")
 
 
 def _git_disk_ok(args, used_c):
     if used_c:
         return False
     for a in args:
-        if GIT_DISK_BAD.match(a):
+        if a == "--":
+            continue
+        name = a.split("=", 1)[0]
+        if name.startswith("--") and len(name) > 2 and any(b.startswith(name) for b in GIT_DISK_BAD):
             return False
         if not a.startswith("-") and (a.startswith(("/", "~", "$")) or ".." in a.split(":")[-1].split("/")):
             return False
