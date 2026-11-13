@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -533,7 +534,24 @@ class Report(Base):
         r = self.o.raport(self.db, NOW + 1)
         self.assertEqual(r["title"], "Poczta: 3 do zrobienia (tryb próbny)")
         self.assertEqual(r["message"], "🔴 Do zrobienia (3)\n• Tauron — Wezwanie do zapłaty ×3\n\n"
-                                       "❔ Niepewne (1)\nKtoś\n\n🔔 Alerty kont (5)\nGoogle ×4, OpenRouter")
+                                       "❔ Niepewne (1; zwykle 0/dzień)\nKtoś\n\n🔔 Alerty kont (5)\nGoogle ×4, OpenRouter")
+
+    def test_tree_groups_are_listed_and_receipts_counted(self):
+        p = os.path.join(self.tmp, "drzewo.txt")
+        pisz(p, DRZEWO_TEST)
+        self.o.DRZEWO_PLIK = p
+        self.mail(temat="Pilne", od="Urząd <a@example.com>")
+        self.mail(temat="Wyciąg", od="Bank <wyciagi@bank.pl>")
+        self.mail(temat="Cześć", od="Ola <ola@gmail.com>")
+        self.mail(temat="Twoje zamówienie", od="news@sklep.pl")
+        self.mail(temat="Promocja", od="news@sklep.pl")
+        by = {"Pilne": odp("wazne", 0.9), "Wyciąg": odp("informacja"), "Cześć": odp("wazne")}
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: by[s["subject"]])
+        r = self.o.raport(self.db, NOW + 1)
+        self.assertEqual(r["title"], "Poczta: 1 do zrobienia (tryb próbny)")
+        self.assertEqual(r["message"], "🔴 Do zrobienia (1)\n• Urząd — Pilne\n\n✉️ Od ludzi (1)\n"
+                                       "• Ola — Cześć\n\n💳 Rachunki i płatności (1)\n• Bank — Wyciąg\n\n"
+                                       "Paragony i zamówienia: 1 · szum: 1")
 
     def test_tree_groups_are_listed_and_receipts_counted(self):
         p = os.path.join(self.tmp, "drzewo.txt")
@@ -734,6 +752,161 @@ class StatusAndSample(Base):
         row = list(csv.reader(io.StringIO(czytaj(path)), delimiter=";"))[1]
         self.assertEqual((row[3][:2], row[4][:2]), ("'+", "'="))
         self.assertFalse(any(c[:1] in "=+-@" for c in row if c))
+
+
+class FullReport(Base):
+    """Full report page, abandoned mail, weekly sample, grade history (HOM-152)."""
+    PONIEDZIALEK = time.mktime((2026, 11, 16, 8, 0, 0, 0, 0, -1))
+
+    def fill(self):
+        self.mail(temat="Faktura", od="Bank <a@bank.pl>", naglowki="Message-ID: <f1@bank.pl>\n")
+        self.mail(temat="Promo", od="Sklep <n@sklep.pl>", konto="gmail", folder="[Gmail]/All Mail",
+                  naglowki="Message-ID: <p1@sklep.pl>\n")
+        self.mail(temat="Bez id", od="Ktoś <k@x.pl>")
+        by = {"Faktura": odp("wazne", 0.9), "Promo": odp("szum"), "Bez id": odp("informacja")}
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: by[s["subject"]])
+
+    def pelny(self):
+        return self.o.wczytaj_json(os.path.join(self.o.STAN, "raport", "pelny.json"))
+
+    def test_full_page_has_every_label_with_mailbox_and_message_id(self):
+        self.fill()
+        self.o.raport_dzienny(self.db, NOW + 600)
+        d = self.pelny()
+        self.assertEqual([s["etykieta"] for s in d["sekcje"]], ["do-zrobienia", "informacja", "szum"])
+        szum = d["sekcje"][2]["pozycje"][0]
+        self.assertEqual((szum["skrzynka"], szum["mbox"], szum["msgid"], szum["temat"]),
+                         ("Gmail", "Gmail/[Gmail]/All Mail", "<p1@sklep.pl>", "Promo"))
+        self.assertIsNone(d["sekcje"][1]["pozycje"][0]["msgid"])  # no link without Message-ID
+        self.assertRegex(szum["id"], r"^[0-9a-f]{20}$")
+        self.assertEqual(d["tytul"], "Poczta: 1 do zrobienia (tryb próbny)")
+        self.assertIn(" – ", d["okres"])
+
+    def test_old_database_gets_the_message_id_column(self):
+        self.db.execute("ALTER TABLE maile DROP COLUMN msgid")
+        self.db.commit()
+        self.db = self.o.baza()
+        self.assertIn("msgid", {r[1] for r in self.db.execute("PRAGMA table_info(maile)")})
+
+    def test_webhook_carries_both_report_addresses(self):
+        pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc")
+        sent = []
+        self.o.wyslij({"title": "t", "message": "m"}, lambda req, timeout: sent.append(req) or io.BytesIO())
+        body = json.loads(sent[0].data)
+        self.assertEqual((body["url"], body["url_tailscale"]),
+                         ("http://192.168.51.12:8110/?_task=raport",
+                          "https://poczta.tail5ef6d5.ts.net/?_task=raport"))
+
+    def test_mail_jev_gave_up_on_is_listed_by_sender_and_subject(self):
+        self.mail(temat="Nie do oceny", od="Urząd <u@gov.pl>")
+
+        def zly(q, s, retries=1):
+            raise self.o.jev.JevError("HTTP 500 boom")
+        for i in range(self.o.MAX_PROB):
+            self.o.przebieg(self.db, NOW + i * 600, zly)
+        self.assertEqual(self.db.execute("SELECT proby FROM maile").fetchone()[0], self.o.MAX_PROB)
+        r = self.o.raport(self.db, NOW + 3600)
+        self.assertIn("🚫 Bez oceny po 5 próbach (1)\n• Urząd — Nie do oceny", r["message"])
+        self.assertTrue(r["message"].endswith("Bez oceny: 1"))
+        d = self.o.raport_pelny(self.db, r, NOW + 3600, NOW - 3600)
+        self.assertEqual([s["etykieta"] for s in d["sekcje"]], ["porzucone"])
+
+    def test_uncertain_count_is_compared_with_the_week_before(self):
+        for i in range(14):
+            self.mail(temat=f"Stare {i}", wiek=86400 * 3)
+        self.o.przebieg(self.db, NOW - 3 * 86400, lambda q, s, retries=1: odp("wazne"))
+        self.db.execute("UPDATE maile SET etykieta = 'niepewne'")
+        self.db.commit()
+        self.mail(temat="Nowe", od="X <x@y.pl>")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("szum"))
+        self.db.execute("UPDATE maile SET etykieta = 'niepewne' WHERE temat = 'Nowe'")
+        self.db.commit()
+        msg = self.o.raport(self.db, NOW + 1, NOW - 600)["message"]
+        self.assertIn("❔ Niepewne (1; zwykle 2/dzień)\nX", msg)
+        d = self.o.raport_pelny(self.db, {"title": "t"}, NOW + 1, NOW - 600)
+        self.assertEqual(d["niepewne_srednio"], 2.0)
+        self.assertEqual(sum(n for _, n in d["niepewne_dni"]), 15)
+
+    def test_weekly_sample_once_per_week_and_named_in_the_report(self):
+        self.mail(temat="A", wiek=-4 * 86400)   # arrives before the Monday report
+        self.o.przebieg(self.db, self.PONIEDZIALEK - 600, lambda q, s, retries=1: odp("szum"))
+        self.assertIsNone(self.o.probka_tygodniowa(self.db, NOW))   # Wednesday
+        p = self.o.probka_tygodniowa(self.db, self.PONIEDZIALEK)
+        self.assertEqual(p, {"plik": "probka-2026-11-16.csv", "n": 1})
+        self.assertTrue(os.path.exists(os.path.join(self.o.STAN, p["plik"])))
+        os.remove(os.path.join(self.o.STAN, p["plik"]))
+        # a retried report the same day names it again but does not write a new one
+        self.assertEqual(self.o.probka_tygodniowa(self.db, self.PONIEDZIALEK + 600), p)
+        self.assertFalse(os.path.exists(os.path.join(self.o.STAN, p["plik"])))
+        self.assertIsNone(self.o.probka_tygodniowa(self.db, self.PONIEDZIALEK + 86400))
+        r = self.o.raport(self.db, self.PONIEDZIALEK, self.PONIEDZIALEK - 86400, p)
+        self.assertTrue(r["message"].endswith("📝 Próbka do oceny: probka-2026-11-16.csv (1)"))
+        self.o.raport_dzienny(self.db, self.PONIEDZIALEK + 1200)
+        self.assertEqual(self.pelny()["probka"], p)
+        self.assertEqual(self.o.probka_tygodniowa(self.db, self.PONIEDZIALEK + 7 * 86400)["plik"],
+                         "probka-2026-11-23.csv")
+
+    def test_grades_are_kept_over_time_and_compared_on_the_same_sample(self):
+        for i in range(3):
+            self.mail(temat=f"M{i}")
+        self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("szum"))
+        path, _ = self.o.probka(self.db, 3, NOW)
+        rows = czytaj(path).splitlines()
+        rows[1] += "wazne"
+        pisz(path, "\n".join(rows) + "\n", encoding="utf-8-sig")
+        self.assertEqual(self.o.ocena(path)[:2], (3, 2))
+        self.o.zapisz_ocene(path, 3, 2, {("szum", "wazne"): 1}, now=NOW)
+        # after a change and `ponow` the first mail gets the label the owner gave it
+        klucz = rows[1].split(";")[0]
+        self.db.execute("UPDATE maile SET etykieta = 'wazne' WHERE klucz = ?", (klucz,))
+        self.db.commit()
+        self.assertEqual(self.o.ocena(path, self.db), (3, 3, {}))
+        self.o.zapisz_ocene(path, 3, 3, {}, teraz=True, now=NOW + 60)
+        self.o.zapisz_ocene(path, 3, 2, {("szum", "wazne"): 1}, now=NOW + 120)  # graded again
+        h = self.o.oceny_historia()
+        self.assertEqual([(x["tryb"], x["trafne"]) for x in h], [("teraz", 3), ("probka", 2)])
+        self.assertEqual(h[1]["pomylki"], [["szum", "wazne", 1]])
+        self.assertEqual(self.o.main(["ocena", os.path.basename(path)]), 0)
+
+
+class ReportPlugin(unittest.TestCase):
+    """Repo-side contract between odsiew and the Roundcube plugin raport_poczty (HOM-152)."""
+
+    def czytaj(self, *sciezka):
+        with open(os.path.join(HERE, *sciezka), encoding="utf-8") as f:
+            return f.read()
+
+    def test_mailbox_prefixes_match_dovecot(self):
+        o = load(tempfile.mkdtemp())
+        conf = self.czytaj("dovecot.conf")
+        pary = dict((m[1], m[0]) for m in re.findall(r"prefix = (\w+)/\n.*?mail_path = /poczta/(\w+)\n",
+                                                       conf, re.S))
+        self.assertEqual(o.SKRZYNKI, pary)
+        self.assertEqual(set(o.SKRZYNKI), set(o.ACCOUNTS))
+
+    def test_plugin_reads_only_keys_odsiew_writes(self):
+        php = self.czytaj("roundcube-plugin", "raport_poczty", "raport_poczty.php")
+        uzyte = set(re.findall(r"\$(?:d|s|p|o|cel)\['(\w+)'\]", php))
+        tmp = tempfile.mkdtemp()
+        o = load(tmp)
+        db = o.baza()
+        r = {"klucz": "wp/1", "konto": "wp", "folder": "INBOX", "ts": NOW, "msgid": "<a@b>",
+             "od": "A", "temat": "T"}
+        d = o.raport_pelny(db, {"title": "t"}, NOW, NOW - 3600, {"plik": "p.csv", "n": 1})
+        klucze = set(d) | set(o._pozycja(r)) | {"etykieta", "nazwa", "ikona", "liczba", "pozycje"}
+        klucze |= {"plik", "n", "data", "tryb", "ocenione", "trafne"}  # probka and oceny entries
+        self.assertEqual(uzyte - klucze, set())
+        self.assertIn("_task=raport", o.RAPORT_URL)
+        db.close()
+
+    def test_webmail_sees_only_the_report_directory(self):
+        compose = self.czytaj("docker-compose.yml")
+        blok = compose.split("\n  webmail:\n")[1].split("\n  webmail-www:\n")[0]
+        stan = [l.strip() for l in blok.splitlines() if "./stan" in l and l.strip().startswith("- ")]
+        self.assertEqual(stan, ["- ./stan/raport:/raport:ro"])
+        self.assertIn("raport_poczty", re.search(r"ROUNDCUBEMAIL_PLUGINS: (\S+)", blok)[1].split(","))
+        man = json.loads(self.czytaj("manifest.json"))
+        self.assertIn("roundcube-plugin/raport_poczty/raport_poczty.php", [f["src"] for f in man["files"]])
 
 
 class Deployment(unittest.TestCase):

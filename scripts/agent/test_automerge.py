@@ -254,6 +254,28 @@ class UnitTest(unittest.TestCase):
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
 
 
+    def test_review_resumed_after_limit(self):
+        """HOM-153: the review step hit the usage limit, Cezar resumed it as continue-1."""
+        def resumed(last="done"):
+            r = review_run(verdict="pending")
+            r["steps"] = [{"id": "review", "status": "failed", "startedAt": "2026-11-11T22:01:18Z",
+                           "error": "You've hit your 5-hour limit"},
+                          {"id": "verdict", "status": "pending"},
+                          {"id": "continue-1", "status": last, "startedAt": "2026-11-11T23:07:41Z"}]
+            return r
+        ok = "CEZ:PR=87\n\nPR: #87\nHead: %s\n| A1 | x | PASS | f:1 |\n\nVERDICT: pass\n\nCEZ:DONE" % SHA
+        self.assertEqual(am.review_reasons([resumed()], 87, SHA, lambda _: ok)[0], [])
+        for text in (ok.replace("VERDICT: pass", "VERDICT: fail"),   # resumed review failed
+                     ok.replace(SHA, OLD),                            # review of another commit
+                     ok + "\nVERDICT: fail",                          # pass not on the last line
+                     ""):                                             # no review text
+            self.assertTrue(am.review_reasons([resumed()], 87, SHA, lambda _, t=text: t)[0], text)
+        # continuation not finished, or no continuation at all: not a pass
+        self.assertTrue(am.review_reasons([resumed(last="failed")], 87, SHA, lambda _: ok)[0])
+        plain = review_run(verdict="pending")
+        self.assertTrue(am.review_reasons([plain], 87, SHA, lambda _: ok)[0])
+
+
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
