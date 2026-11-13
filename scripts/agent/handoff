@@ -50,7 +50,9 @@ PREAMBLE = (
     "This session was started by scripts/agent/handoff (HOM-85) after the previous "
     "session checkpointed its work. Resume from the checkpoint: the latest Linear "
     "comment on the issue, the memory directory and the git branch. "
-    "Follow CLAUDE.md, including the handoff rule when this unit is done.\n\n"
+    "Follow CLAUDE.md, including the handoff rule when this unit is done. "
+    "Record progress at each stage for the limit guard (HOM-183): "
+    "python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx.\n\n"
 )
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
