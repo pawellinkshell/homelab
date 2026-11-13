@@ -165,6 +165,7 @@ rest:
         unique_id: paperless_terminy_po_terminie
         icon: mdi:file-alert
         state_class: measurement
+        availability: "{{ value_json.n_po_terminie is not none }}"
         value_template: "{{ value_json.n_po_terminie }}"
         json_attributes: [po_terminie_opis, aktualne]
       - name: Najbliższy termin z dokumentów
@@ -199,7 +200,7 @@ actions:
 mode: single
 ```
 
-**4. Sprawdź.** Narzędzia deweloperskie → Stany: `sensor.dokumenty_po_terminie` ma liczbę (nie „nieznany”), `sensor.najblizszy_termin_z_dokumentow` datę albo „nieznany”, gdy w 30 dniach nic nie ma. Integracja Paperless-ngx pokazuje urządzenie z licznikami. Wyślij agentowi tylko te dwie linie ze stanami.
+**4. Sprawdź.** Narzędzia deweloperskie → Stany: `sensor.dokumenty_po_terminie` ma liczbę („niedostępny”, dopóki usługa terminów w Paperlessie nie zrobi pierwszego przebiegu), `sensor.najblizszy_termin_z_dokumentow` datę albo „nieznany”, gdy w 30 dniach nic nie ma. Integracja Paperless-ngx pokazuje urządzenie z licznikami. Wyślij agentowi tylko te dwie linie ze stanami.
 
 ## Bezpieczeństwo kopii
 

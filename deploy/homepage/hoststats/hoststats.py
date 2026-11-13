@@ -1020,7 +1020,7 @@ def term_ha(now=None):
     out.update(aktualne=fresh and not s.get("blad"), n_po_terminie=len(late), n_30_dni=len(soon),
                najblizszy_termin=str(soon[0].get("termin")) if soon else None,
                najblizszy_opis=term_item(soon[0]) if soon else None,
-               po_terminie_opis=" · ".join(term_item(p) for p in late) if late else None)
+               po_terminie_opis=term_list(late) if late else None)
     return out
 
 

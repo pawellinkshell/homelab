@@ -91,6 +91,10 @@ class DeadlinesTile(unittest.TestCase):
         self.assertEqual((out["aktualne"], out["n_po_terminie"], out["n_30_dni"]), (True, 0, 0))
         self.assertIsNone(out["najblizszy_termin"])
 
+    def test_ha_overdue_text_is_cut(self):
+        self.render([], [item(i, "2026-11-01") for i in range(5)])
+        self.assertTrue(self.h.term_ha(NOW)["po_terminie_opis"].endswith("· i 2 więcej"))
+
     def test_ha_stale_or_error_is_not_current(self):
         self.render(ts=NOW - 3600)
         self.assertFalse(self.h.term_ha(NOW)["aktualne"])
