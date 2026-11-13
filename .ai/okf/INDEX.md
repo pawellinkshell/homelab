@@ -4,7 +4,7 @@ Format: [README.md](README.md). Read this list, then only the cards the task tou
 
 | Card | Read when |
 |---|---|
-| [agent-workflow](agent-workflow.md) | any change: PR, CI, Cezar review (max 2 runs), automerge, handoff |
+| [agent-workflow](agent-workflow.md) | any change: PR, CI, Cezar review (max 5 runs), automerge, handoff |
 | [host-access](host-access.md) | anything on `pve`, ASUS, CT 101/103/104: pve-op, toggle, limits |
 | [token-economy](token-economy.md) | model/effort choice, long sessions, breaks, cache, Cezar cost |
 | [homepage](homepage.md) | dashboard tiles, tabs, hoststats, app-deploy homepage |
