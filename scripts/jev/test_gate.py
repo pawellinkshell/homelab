@@ -270,6 +270,10 @@ class Hook(unittest.TestCase):
                             "git show HEAD:.claude/../.claude.json",
                             "git show HEAD:.claude/.credentials.json",
                             "git diff --output=.claude/x HEAD",
+                            "git cat-file --textc HEAD:.claude/x",
+                            "git ls-files --untr .claude/",
+                            "git ls-files --no-exclude .claude/",
+                            "git diff --outp=.claude/x HEAD",
                             "python3 .claude/hooks/test_limit_guard.py",
                             "cat .claude/settings.json",
                             "git checkout HEAD -- .claude/settings.json"]:

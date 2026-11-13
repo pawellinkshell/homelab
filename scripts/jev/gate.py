@@ -117,9 +117,18 @@ def _secret_path(text, allow_claude=False):
 READ_TOOLS = {"Read", "Grep", "Glob"}
 GIT_READ = {"diff", "show", "log", "ls-files", "ls-tree", "cat-file"}
 # Options that make these git commands read outside the repo, write a file or run a program.
-GIT_READ_BAD = re.compile(r"^(--no-index|--untracked|--no-exclude-standard|--output.*|-o|-O.*|"
-                          r"--open-files-in-pager.*|--ext-diff|--textconv|--filters|--git-dir.*|"
-                          r"--work-tree.*|--contents.*|--exec.*|--upload-pack.*|-c|-C)$")
+GIT_READ_BAD = re.compile(r"^(-o.*|-O.*|-c|-C)$")
+# Long options also count abbreviated: ls-files, ls-tree and cat-file (parse-options) accept unique
+# prefixes (`--textc`, `--no-inde`).
+GIT_READ_BAD_LONG = ("--no-index", "--untracked", "--no-exclude-standard", "--output",
+                     "--open-files-in-pager", "--ext-diff", "--textconv", "--filters", "--git-dir",
+                     "--work-tree", "--contents", "--exec", "--upload-pack")
+
+
+def _git_read_bad(a):
+    name = a.split("=", 1)[0]
+    return bool(GIT_READ_BAD.match(a)) or (
+        name.startswith("--") and len(name) > 2 and any(b.startswith(name) for b in GIT_READ_BAD_LONG))
 PIPE_FILTERS = {"head", "tail", "grep", "wc", "sort", "uniq", "cut", "nl"}
 CLAUDE_SPEC = re.compile(r"^(:|[\w./~^@{}-]+:)?(\./)?\.claude(/[\w.*?/\[\]-]*)?$")
 CLAUDE_ANY = re.compile(SECRET_PATHS[2][0])
@@ -130,7 +139,7 @@ def _repo_claude_git(words):
     if len(words) < 2 or words[0] != "git" or words[1] not in GIT_READ:
         return False
     for a in words[2:]:
-        if GIT_READ_BAD.match(a):
+        if _git_read_bad(a):
             return False
         if not a.startswith("-") and (a.startswith(("/", "~", "$")) or ".." in a.split(":")[-1].split("/")):
             return False  # a path outside the repo turns git diff into --no-index
