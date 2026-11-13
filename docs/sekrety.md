@@ -1,0 +1,169 @@
+# Sekrety i sejf Bitwarden
+
+> **Stan:** 13 listopada 2026 r. Zadanie: [HOM-226](https://linear.app/pawel-linkshell-homelab/issue/HOM-226); projekt w Linear: „Sekrety i Bitwarden”.
+
+Sejf to **Vaultwarden** w CT 101 ([https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net), tylko przez Tailscale). Obsługują go zwykłe aplikacje Bitwarden: rozszerzenie przeglądarki, aplikacja na telefon i komputer, strona WWW sejfu. Vaultwarden daje za darmo funkcje płatnego Bitwardena: organizacje i kolekcje, kody TOTP, raporty haseł, załączniki.
+
+Ten dokument ma dwie części:
+
+1. [Jak urządzić sejf](#jak-urzadzic-sejf) — instrukcja dla Ciebie, klik po kliku.
+2. [Rejestr sekretów homelabu](#rejestr-sekretow) — co, gdzie leży i czy ma być w sejfie. **Bez żadnych wartości.**
+
+## Zasady
+
+- Wartości sekretów nigdy nie trafiają do repo, czatu, Lineara ani logów. W repo wolno pisać nazwę tokena i ścieżkę pliku.
+- Na hostach sekret leży w pliku z prawami `600` (albo `640` dla grupy usługi), w `.env` stosu albo w katalogu `sekrety/`.
+- Każda usługa ma **własny** token, z najmniejszymi uprawnieniami (tylko odczyt, gdzie się da). Jeden wyciek = wymiana jednego tokena.
+- Do sejfu trafia to, czego **nie da się odtworzyć** albo czego **używa człowiek**: hasła logowania, kody odzyskiwania, klucze od zewnętrznych firm. Wewnętrzne hasła baz danych generowane przy instalacji zostają tylko w `.env` — kopia jest w nocnym `vzdump`.
+- Tokeny tworzysz Ty; agent podaje polecenie z `read -rs` (wpisany tekst nie pojawia się na ekranie ani w historii). Po [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) wystarczy dodać wpis w sejfie, a agent sam przeniesie go na host.
+
+## Jak urządzić sejf { #jak-urzadzic-sejf }
+
+### 1. Ustawienie, które oszczędzi najwięcej nerwów
+
+Wszystkie usługi w CT 101 mają ten sam adres `192.168.51.12`, różnią się tylko portem. Domyślnie Bitwarden porównuje „domenę bazową”, więc na stronie Paperlessa podpowiada też hasła do Immicha, Firefly i Jellyfina.
+
+- **Rozszerzenie przeglądarki:** Ustawienia → Autouzupełnianie → *Domyślne wykrywanie dopasowania URI* → **Host**.
+- **Aplikacja na telefon:** Ustawienia → Autouzupełnianie → *Domyślne wykrywanie dopasowania URI* → **Host**.
+
+„Host” porównuje adres razem z portem: `192.168.51.12:8000` to inna strona niż `192.168.51.12:8100`.
+
+### 2. Organizacja „Homelab” i kolekcje
+
+Sprawy homelabu trzymaj w organizacji, a prywatne — w swoim sejfie. Dzięki temu później dasz agentowi dostęp do jednej kolekcji, a reszta sejfu zostanie dla niego niewidoczna ([HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134)).
+
+1. Otwórz sejf w przeglądarce → u góry **Nowa organizacja** → nazwa `Homelab`, Twój e-mail.
+2. W organizacji: **Kolekcje → Nowa kolekcja**, utwórz:
+
+| Kolekcja | Co w niej |
+|---|---|
+| `Infrastruktura` | `root@pam` obu Proxmoxów, PBS, router, konto Tailscale, kody odzyskiwania 2FA |
+| `Usługi — konta` | Loginy do aplikacji: Immich, Paperless, Firefly, Jellyfin, Navidrome, Home Assistant, webmail, AdGuard, File Browser, Cezar |
+| `Tokeny i klucze API` | Tokeny tworzone przez Ciebie dla usług: Proxmox, Enable Banking, OpenRouter, Linear, Last.fm, aplikacja Microsoft dla poczty |
+| `Agenci` | Na razie pusta. Po [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) — to, co agent może przeczytać |
+
+### 3. Foldery w prywatnym sejfie
+
+Foldery widzisz tylko Ty. Propozycja (zmień według uznania):
+
+`Bank i finanse` · `Karty` · `Dokumenty i tożsamość` · `Urzędy` · `Zdrowie` · `Zakupy` · `Praca` · `Media i rozrywka` · `Poczta i chmura` · `Do przejrzenia`
+
+`Do przejrzenia` to skrzynka: wszystko, czego nie chcesz teraz układać, wrzucasz tam.
+
+### 4. Typ elementu — który wybrać
+
+| Typ | Kiedy | Co wpisać |
+|---|---|---|
+| **Login** | Konto z hasłem na stronie lub w aplikacji | Nazwa użytkownika, hasło, **adres URI** (dzięki niemu działa autouzupełnianie), klucz TOTP, jeśli strona ma 2FA |
+| **Karta** | Karta płatnicza | Numer, data, CVV, nazwa banku; w notatce numer infolinii do zastrzeżenia |
+| **Tożsamość** | Dane osobowe do formularzy | Imię, adres, PESEL, numer dowodu lub paszportu |
+| **Notatka bezpieczna** | Sekret bez loginu: kody odzyskiwania, PIN-y, numer konta, odpowiedzi na pytania pomocnicze | Treść w notatce; skan dokumentu jako załącznik |
+| **Klucz SSH** | Klucz prywatny SSH (jeśli Twoja aplikacja pokazuje ten typ) | Klucz prywatny, publiczny, odcisk |
+
+**Token API** zapisuj jako **Login**: nazwa użytkownika = identyfikator tokena (np. `homepage@pve!homepage`), hasło = wartość tokena, URI = adres usługi. Wtedy token ma pole z kopiowaniem jednym kliknięciem i ukrywaniem.
+
+### 5. Nazwy i pola własne
+
+Nazwa: **`<Usługa> — <konto lub rola>`**, np. `Proxmox Lenovo — root@pam`, `Immich — admin`, `Token PVE — homepage (tylko odczyt)`. Nazwy elementów z homelabu zgadzają się z kolumną „Wpis w sejfie” w [rejestrze](#rejestr-sekretow).
+
+Pola własne (*Pola dodatkowe* na dole formularza) dla tokenów i kluczy:
+
+| Pole | Typ pola | Przykład |
+|---|---|---|
+| `Gdzie leży` | Tekst | `CT 101: /opt/homepage/.env (HOMEPAGE_VAR_PVE_TOKEN_SECRET)` |
+| `Uprawnienia` | Tekst | `PVEAuditor, tylko odczyt` |
+| `Wygasa` | Tekst | `2027-11-13` albo `nie wygasa` |
+| `Zadanie` | Tekst | `HOM-12` |
+
+Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Ukryte**.
+
+### 6. Kody TOTP i passkeye
+
+- Przy logowaniu z 2FA dodaj **klucz uwierzytelniający (TOTP)** do elementu Login — Bitwarden pokaże kod i skopiuje go po autouzupełnieniu.
+- Wyjątek: kod 2FA **do samego sejfu** trzymaj w osobnej aplikacji (np. Authenticator na telefonie), a jego kod odzyskiwania na papierze ([HOM-227](https://linear.app/pawel-linkshell-homelab/issue/HOM-227)).
+- Bitwarden przechowuje też **passkeye** — strona zaproponuje zapis w Bitwardenie zamiast w telefonie.
+
+### 7. Sprzątanie krok po kroku
+
+1. Zrób punkt 1 (dopasowanie URI = Host).
+2. Utwórz organizację, kolekcje i foldery (punkty 2–3).
+3. W sejfie zaznacz elementy dotyczące homelabu → **Przenieś do organizacji** → `Homelab` → właściwa kolekcja.
+4. Przejdź po [rejestrze](#rejestr-sekretow): dla każdego wiersza z „Do sejfu: tak” sprawdź, czy element jest, popraw nazwę według punktu 5, dodaj pole `Gdzie leży`. Brakującej wartości nie szukaj na hoście sam — dopisz brak w Linear, agent poda bezpieczne polecenie.
+5. Reszta (prywatne): rozłóż do folderów; czego nie wiesz — `Do przejrzenia`.
+6. **Raporty** (sejf w przeglądarce → *Raporty*): *Ujawnione hasła*, *Powtórzone hasła*, *Słabe hasła*, *Nieaktywne 2FA*. Zacznij od kont z ujawnionymi i powtórzonymi hasłami: bank, poczta, Apple/Google.
+7. Usuń duplikaty i martwe konta (*Kosz* trzyma je jeszcze 30 dni).
+
+## Rejestr sekretów homelabu { #rejestr-sekretow }
+
+„Kto tworzy”: **Ty** — właściciel; **wdrożenie** — powstaje przy instalacji usługi z repo; **agent** — sesja agenta przez `pve-op`. „Do sejfu”: **tak** — sekret używany przez człowieka albo nie do odtworzenia; **nie** — wewnętrzny, wygenerowany przy instalacji, kopia w `vzdump` CT 101; **—** — nie wolno go nigdzie kopiować (zostaje tylko na hoście).
+
+### Konta ludzi (logowanie w przeglądarce)
+
+| Konto | Gdzie się loguje | Kto tworzy · jak wymienić | Do sejfu | Wpis w sejfie |
+|---|---|---|---|---|
+| `root@pam` Lenovo (z TOTP) | [https://pve.home:8006](https://pve.home:8006) | Ty · Datacenter → Uprawnienia → Użytkownicy → Hasło | tak | `Proxmox Lenovo — root@pam` |
+| `root@pam` ASUS | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Ty · jak wyżej, na ASUS | tak | `Proxmox ASUS — root@pam` |
+| PBS | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Ty · panel PBS → Administracja → Użytkownicy | tak | `PBS — root@pam` |
+| Router ASUS | [http://192.168.51.1](http://192.168.51.1) | Ty · panel routera → Administracja → System | tak | `Router ASUS — admin` |
+| Tailscale (konto w chmurze) | [https://login.tailscale.com](https://login.tailscale.com) | Ty · konto Google/GitHub, przez które się logujesz | tak | `Tailscale — konto` |
+| Vaultwarden — hasło główne | sejf | Ty · Ustawienia konta → Bezpieczeństwo → Hasło główne | **— (tylko w głowie i na papierze)** | — |
+| Home Assistant | [http://ha.home](http://ha.home) | Ty · Profil → Bezpieczeństwo | tak | `Home Assistant — <użytkownik>` |
+| AdGuard Home | [http://adguard.home](http://adguard.home) | Ty · `AdGuardHome.yaml` (hash bcrypt) i restart | tak | `AdGuard — admin` |
+| Immich (admin) | [http://immich.home:2283](http://immich.home:2283) | Ty · Konto → Zmień hasło | tak | `Immich — admin` |
+| Paperless-ngx | [http://192.168.51.12:8000](http://192.168.51.12:8000); hasło startowe w CT 101 `/opt/paperless/admin-password` | wdrożenie (hasło startowe) · Profil → Zmień hasło | tak | `Paperless — admin` |
+| Firefly III | [http://192.168.51.12:8100](http://192.168.51.12:8100); `/opt/firefly/admin-password` | wdrożenie · Opcje → Zmień hasło | tak | `Firefly — admin` |
+| Jellyfin | [http://192.168.51.12:8096](http://192.168.51.12:8096); `/opt/jellyfin/admin-password` | wdrożenie · Panel → Użytkownicy → Hasło | tak | `Jellyfin — admin` |
+| Navidrome | [http://192.168.51.12:4533](http://192.168.51.12:4533); `/opt/navidrome/admin-password` | wdrożenie · Ustawienia → Użytkownicy | tak | `Navidrome — admin` |
+| File Browser | [http://192.168.51.12:8090](http://192.168.51.12:8090); `/opt/filebrowser/admin-password` | wdrożenie · Ustawienia → Profil | tak | `File Browser — admin` |
+| Webmail (archiwum poczty) | [http://192.168.51.12:8110](http://192.168.51.12:8110); skrót w `/opt/poczta/webmail/sekrety/webmail.passwd`, ustawia `/opt/poczta/webmail-haslo` | Ty · ponownie `/opt/poczta/webmail-haslo` | tak | `Webmail — <login>` |
+| WUD (panel aktualizacji) | `/opt/homepage/wud.env` (`WUD_AUTH_ADMIN_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart WUD | tak | `WUD — admin` |
+| Glances | `/opt/homepage/.env` (`HOMEPAGE_VAR_GLANCES_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart Glances i Homepage | nie | — |
+| Cezar (basic auth) | [http://cezar.home](http://cezar.home); skrót w CT 104 `/etc/caddy/cezar-auth.env` | Ty · `caddy hash-password`, wpis w pliku, restart Caddy | tak | `Cezar — panel` |
+| claude-gate (przełącznik agenta) | Homepage → AI → Claude; skrót w `pve:/etc/claude-gate/passwd` | Ty · procedura w `docs/claude-gate.md` | tak | `claude-gate — hasło właściciela` |
+| Odtwarzacz wizjera (go2rtc) | `/opt/ezviz-proxy/.env` (`GO2RTC_WEB_PASSWORD`, użytkownik `wizjer`) | wdrożenie · nowa wartość w pliku, `app-deploy ezviz-proxy` | tak | `Wizjer — odtwarzacz` |
+| Konto EZVIZ (chmura) | aplikacja EZVIZ; proxy używa kluczy z `/opt/ezviz-proxy/.env` | Ty · aplikacja EZVIZ | tak | `EZVIZ — konto` |
+| Skrzynki pocztowe (WP, 3× Gmail: hasła aplikacji) | `/opt/poczta/sekrety/wp.haslo`, `/opt/poczta/sekrety/gmail.haslo`, `/opt/poczta/sekrety/gmail2.haslo`, `/opt/poczta/sekrety/gmail3.haslo` | Ty · nowe hasło aplikacji u dostawcy, zapis do pliku przez `read -rs` | tak | `Poczta — <skrzynka> (hasło aplikacji)` |
+| Hasła PDF (lista do zdejmowania haseł) | baza Paperlessa, ustawia `/opt/paperless/pdf-haslo` | Ty · `/opt/paperless/pdf-haslo` | tak | `Paperless — hasła PDF` (notatka) |
+
+### Tokeny i klucze usług
+
+| Sekret | Gdzie leży | Do czego / uprawnienia | Kto tworzy · jak wymienić | Do sejfu | Wpis w sejfie |
+|---|---|---|---|---|---|
+| Tokeny PVE Lenovo, PVE ASUS, PBS dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_*_TOKEN_*`) | kafelki; `PVEAuditor` / PBS `Audit` | Ty · nowy token z tą samą rolą, wpis w `.env`, restart Homepage | tak | `Token PVE — homepage (tylko odczyt)` (3 wpisy) |
+| Token Paperless i Firefly dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`, `HOMEPAGE_VAR_FIREFLY_TOKEN`) | kafelki | wdrożenie · nowy token w aplikacji, restart Homepage | nie | — |
+| Token WUD dla hoststats | CT 101 `/opt/homepage/.env` (`HOSTSTATS_WUD_TOKEN`) | zakres `read` | wdrożenie · nowa wartość w obu plikach, restart WUD i Homepage | nie | — |
+| Sekret sesji WUD | CT 101 `/opt/homepage/wud.env` (`WUD_AUTH_SESSION_SECRET`) | wewnętrzny | wdrożenie · nowa losowa wartość, restart WUD | nie | — |
+| Immich Power Tools | CT 101 `/opt/immich-power-tools/power-tools.env` | klucz API Immicha dla Power Tools | Ty · nowy klucz API w Immichu, wpis w pliku, `app-deploy immich-power-tools` | nie (nowy klucz w Immichu) | — |
+| Hasła baz danych i klucze aplikacji | CT 101 `/opt/immich/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env` | wewnętrzne (`DB_PASSWORD`, `PAPERLESS_SECRET_KEY`, `FIREFLY_APP_KEY`, …) | wdrożenie · nie zmieniaj bez potrzeby (zmiana wymaga też zmiany w bazie) | nie | — |
+| Klucze uwierzytelniania Tailscale sidecarów | CT 101 `/opt/jellyfin/.env`, `/opt/navidrome/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env`, `/opt/poczta/.env` (`TS_AUTHKEY`), stan w `ts-state/` | jednorazowe logowanie węzła | Ty (panel Tailscale) · tylko przy ponownym dołączaniu węzła | nie (po zalogowaniu niepotrzebne) | — |
+| Klucze EZVIZ (`EZVIZ_MEDIA_KEY`, hasło RTSP `ha`) | CT 101 `/opt/ezviz-proxy/.env` | podgląd wizjera w HA | Ty · z aplikacji EZVIZ, wpis w `.env` | tak | `EZVIZ — klucz wideo` |
+| Last.fm (Navidrome) | CT 101 `/opt/navidrome/.env` (`ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`) | okładki i scrobbling | Ty · nowy klucz na last.fm/api | tak | `Token Last.fm — Navidrome` |
+| Enable Banking: klucz prywatny i ID aplikacji | CT 101 `/opt/firefly/eb-private.pem`, `/opt/firefly/.env` (`ENABLE_BANKING_APP_ID`) | synchronizacja banku; kopia klucza już w sejfie | Ty · nowa aplikacja w panelu Enable Banking (procedura w `docs/finanse.md`) | tak | `Enable Banking — aplikacja Firefly` (klucz jako załącznik) |
+| Tokeny Firefly (cron, importer, autoimport) | CT 101 `/opt/firefly/.env` (`FIREFLY_CRON_TOKEN`, `FIREFLY_IMPORTER_TOKEN`, `FIREFLY_AUTOIMPORT_SECRET`) | wewnętrzne | wdrożenie · nowy token w Firefly, wpis w `.env` | nie | — |
+| Tokeny dopasowania dokumentów | CT 101 `/opt/firefly/sekrety/dokumenty-dopasowanie`, `/opt/firefly/sekrety/paperless-dopasowanie` | Firefly PAT; Paperless konto `dopasowanie` (podgląd + pole „Firefly”) | agent przez `pve-op` · ponowne utworzenie tokenu | nie | — |
+| Tokeny kont Paperlessa: `ha`, `terminy`, MCP | CT 101 `/opt/paperless/sekrety/ha/token`, `/opt/paperless/sekrety/terminy/token`, `/opt/paperless/sekrety/mcp/tokens.toml`, `/opt/paperless/sekrety/mcp/ct103.token`, `/opt/paperless/sekrety/mcp/ct104.token` | tylko podgląd (+ pola terminów dla `terminy`) | agent przez `pve-op` · ponowne utworzenie tokenu | nie | — |
+| Klucze OpenRouter (Jev, terminy) | CT 101 `/opt/poczta/sekrety/odsiew/openrouter-jev`, `/opt/paperless/sekrety/terminy/openrouter`; `pve:/etc/claude-gate/jev-key`; CT 103 `~/.config/homelab/openrouter-jev` | osobny klucz na usługę, limit kwoty | Ty · nowy klucz w panelu OpenRouter, zapis przez `read -rs` | tak (konto) | `OpenRouter — konto` (klucze odtwarza się w panelu) |
+| Microsoft OAuth poczty (Outlook, Hotmail) | CT 101 `/opt/poczta/sekrety/outlook.oauth.json`, `/opt/poczta/sekrety/hotmail.oauth.json`; `POCZTA_MS_CLIENT_ID` w `/opt/poczta/.env` | odświeżany sam; ponowne logowanie przez kod urządzenia | Ty · ponowne logowanie kodem urządzenia | nie | — |
+| Webhook HA (raport poczty) | CT 101 `/opt/poczta/sekrety/odsiew/ha.webhook` | losowy adres webhooka | wdrożenie · nowy webhook w automatyzacji HA | nie | — |
+| Linear (odsiew, agenci, ocena) | CT 101 `/opt/poczta/sekrety/odsiew/linear`; CT 103 `~/.config/homelab/linear-token`; CT 104 `~/.config/homelab/linear-eval` | osobny klucz na użycie | Ty · nowy klucz w ustawieniach Lineara, zapis przez `read -rs` | nie (nowy klucz w ustawieniach Lineara) | — |
+| Token API Cezara | CT 103 `~/.config/homelab/cezar-api` | sesje w CT 103 → Cezar | Ty · nowe hasło: hash bcrypt w Caddy CT 104, hasło w CT 103 przez `read -rs` | nie | — |
+| Tokeny smoke (Immich, Paperless) | CT 103 `~/.config/homelab/smoke-immich`, `~/.config/homelab/smoke-paperless` | tylko odczyt | Ty · nowy klucz tylko do odczytu w aplikacji | nie | — |
+| Token MCP Paperlessa dla agentów | CT 103 `~/.config/homelab/paperless-mcp` (odpowiednik w `tokens.toml`) | tylko odczyt | agent przez `pve-op` · nowy wpis w `tokens.toml` | nie | — |
+| Token PVE agenta | CT 103 `~/.config/homelab/pve-token` | `claude-agent@pve!ro`, `PVEAuditor` | Ty · `pveum user token add` z tą samą rolą | nie | — |
+| Lokalne reguły finansów | CT 103 `~/.config/homelab/finanse.json` | dane osobowe, nie sekret dostępu | agent · nie wymienia się | nie (kopia w `vzdump` CT 103) | — |
+| GitHub — token agenta | CT 103 `~/.config/gh/hosts.yml` | fine-grained PAT, tylko repo `homelab` | Ty · nowy fine-grained PAT przed datą wygaśnięcia, `gh auth login` | tak (data wygaśnięcia) | `Token GitHub — agent CT 103` |
+| Subskrypcja Claude (sesje agentów) | CT 103 i CT 104 `~/.claude/.credentials.json` | logowanie Claude Code | Ty · `claude /login` | — | — |
+| Klucz wdrożeniowy `pve-op` | `pve:/etc/pve-op/deploy_key` | tylko odczyt repo z GitHuba | Ty · nowy klucz, klucz publiczny w Deploy keys repo | — | — |
+| Klucze SSH agenta | CT 103 `~/.ssh/` | `ssh docker`, `pve-op` i pasy | agent · nowy klucz, klucz publiczny na hostach | — | — |
+| Kopia Immicha do PBS | `pve:/etc/proxmox-backup/immich-backup.env` | repozytorium i hasło PBS | Ty · nowe hasło konta PBS, wpis w pliku | tak | `PBS — konto kopii Immicha` |
+
+Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, która go wprowadza.
+
+## Co dalej
+
+| Zadanie | Co da |
+|---|---|
+| [HOM-227](https://linear.app/pawel-linkshell-homelab/issue/HOM-227) | Kopia sejfu i zestaw awaryjny: co, gdy padnie Lenovo albo zapomnisz hasła |
+| [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) | Konto agenta z dostępem tylko do kolekcji `Agenci` |
+| [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) | Agent sam pobiera i zapisuje sekrety — zamiast poleceń `read -rs` dodajesz wpis w sejfie |
+| [Jedno logowanie](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Mniej haseł do usług: logowanie passkeyem raz na urządzeniu |
