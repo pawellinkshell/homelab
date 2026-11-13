@@ -148,6 +148,74 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Recenzja Cezara: FAIL", (self.tmp / "comment").read_text())
 
+    # HOM-153: a run stopped by the usage limit and resumed by Cezar.
+    LIMIT = "You've hit your 5-hour limit \u00b7 resets 2:10am (Europe/Warsaw)"
+
+    def limit_run(self, status="failed", cont=None, rid="run1-0000", sha=SHA, created="2026-11-13T05:00:00Z"):
+        steps = [{"id": "review", "status": "failed", "startedAt": "2026-11-11T22:01:18Z",
+                  "error": self.LIMIT},
+                 {"id": "verdict", "status": "pending"}]
+        if cont:
+            steps.append({"id": "continue-1", "status": cont, "startedAt": "2026-11-11T23:07:41Z"})
+        return {"id": rid, "workflow": "pr-review", "status": status, "costUsd": 0.4, "prNumber": 87,
+                "createdAt": created, "task": "PR: #87\nHead: %s\nBase: origin/main\n" % sha,
+                "steps": steps}
+
+    def result(self, run):
+        (self.tmp / "runs.json").write_text(json.dumps([run]))
+        (self.tmp / "posted.json").write_text("{}")  # run already started: GET /runs = runs.json
+        return self.run_pr("--result", "run1")
+
+    def test_limit_stop_is_not_fail(self):
+        r = self.result(self.limit_run())
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "comment").exists())  # no FAIL comment on the PR
+        self.assertIn("verdict=interrupted", r.stdout)
+        self.assertIn("--result run1-0000", r.stderr)
+        self.assertIn("state=pending", self.statuses()[-1])
+
+    def test_limit_stop_detected_while_waiting(self):
+        # A status Cezar keeps while it waits for the reset must not block until the timeout.
+        r = self.result(self.limit_run(status="waiting"))
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+
+    def test_resumed_run_takes_last_step_verdict(self):
+        events = EVENTS.replace("VERDICT: pass", "VERDICT: pass\\n\\nCEZ:DONE")
+        (self.tmp / "events.txt").write_text(events)
+        r = self.result(self.limit_run(status="done", cont="done"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        comment = (self.tmp / "comment").read_text()
+        self.assertIn("Recenzja Cezara: PASS", comment)
+        self.assertIn("verdict=pass", comment)
+
+    def test_resumed_run_with_fail_text_is_fail(self):
+        (self.tmp / "events.txt").write_text(EVENTS.replace("VERDICT: pass", "VERDICT: fail"))
+        r = self.result(self.limit_run(status="done", cont="done"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Recenzja Cezara: FAIL", (self.tmp / "comment").read_text())
+
+    def test_resumed_run_for_other_sha_is_fail(self):
+        (self.tmp / "events.txt").write_text(EVENTS.replace(SHA, OLD))
+        r = self.result(self.limit_run(status="done", cont="done"))
+        self.assertEqual(r.returncode, 1)
+
+    def test_limit_stop_not_counted_as_round(self):
+        runs = [prior(i, str(i) * 40) for i in range(1, 5)]
+        runs.append(self.limit_run(rid="lim-0000", sha="9" * 40))
+        self.set_prior(runs)
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("run 5 of 5", r.stdout)
+        # the incremental base is the last real round, not the interrupted run
+        self.assertIn("Previous run `old4-000`", json.loads((self.tmp / "posted.json").read_text())["task"])
+
+    def test_limit_stop_on_same_sha_says_wait(self):
+        self.set_prior([self.limit_run(rid="lim-0000")])
+        r = self.start()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("--result lim-0000", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+
     def test_closed_pr_refused(self):
         pr = json.loads((self.tmp / "pr.json").read_text())
         (self.tmp / "pr.json").write_text(json.dumps({**pr, "state": "MERGED"}))
