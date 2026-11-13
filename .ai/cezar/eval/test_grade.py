@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for grade.py (HOM-75). Run: python3 .ai/cezar/eval/test_grade.py"""
 import contextlib
+import datetime
 import copy
 import io
 import json
@@ -258,6 +259,59 @@ class Compare(unittest.TestCase):
         self.assertEqual(grade.regressions(KEY, cur, None)[0][0], "suite")
 
 
+COST = {
+    "generated": "2026-11-15T06:40:00+00:00", "since": "2026-11-08T06:40:00+00:00", "days": 7,
+    "tasks": [
+        {"issue": "HOM-5", "prs": [50], "type": "usługi", "model": "claude-fable-5-2", "usd": 22.0,
+         "usd_ct103": 21.0, "usd_cezar": 1.0, "sessions": 2, "runs": 4, "review_rounds": 2,
+         "retries": 4},
+        {"issue": "HOM-6", "prs": [51, 53], "type": "agenci", "model": "claude-opus-5-5",
+         "usd": 0.5, "usd_ct103": 0.0, "usd_cezar": 0.5, "sessions": 0, "runs": 1,
+         "review_rounds": 1, "retries": 0}],
+    "summary": {"tasks": 2, "usd_total": 22.5, "usd_median": 11.25, "tokens_median": 1_500_000,
+                "review_rounds_median": 1.5,
+                "by_type": {"usługi": {"tasks": 1, "usd": 22.0, "usd_median": 22.0},
+                            "agenci": {"tasks": 1, "usd": 0.5, "usd_median": 0.5}},
+                "by_model": {"claude-fable-5-2": {"tokens": 2_000_000, "usd": 16.0}}},
+    "unattributed": {"ct103_tokens": 1_000_000, "ct103_usd": 4.0, "cezar_runs": 1, "cezar_usd": 2.0},
+}
+
+
+class CostReport(unittest.TestCase):
+    """HOM-175: weekly cost section from task-cost's tasks.json."""
+
+    NOW = datetime.datetime(2026, 11, 15, 10, 0,
+                                          tzinfo=datetime.timezone.utc)
+
+    def test_report(self):
+        t = grade.cost_report(COST, now=self.NOW)
+        self.assertIn("Zadań: 2. Razem $22,50, mediana $11,25", t)
+        self.assertIn("mediana tokenów 1,5 mln, mediana rund recenzji 1,5", t)
+        self.assertIn("| HOM-5 | $22,00 | $21,00 / $1,00 | usługi | claude-fable-5-2 | 2 | 4 | 2 | 4 |", t)
+        self.assertLess(t.index("| HOM-5 |"), t.index("| HOM-6 |"))  # most expensive first
+        self.assertIn("| HOM-6 | #51, #53 |", t)
+        self.assertIn("szacunek po cennikach API", t)  # never presented as real spend
+        self.assertIn("CT 103 1,0 mln tokenów ($4,00), Cezar 1 przebiegów ($2,00)", t)
+        self.assertNotIn("starsze niż 2 dni", t)
+
+    def test_stale_and_missing(self):
+        late = self.NOW + datetime.timedelta(days=3)
+        self.assertIn("starsze niż 2 dni", grade.cost_report(COST, now=late))
+        self.assertIn("Brak danych z CT 103", grade.cost_report(None, "URLError: timed out"))
+        empty = dict(COST, tasks=[], summary={})
+        self.assertIn("Brak takich zadań", grade.cost_report(empty, now=self.NOW))
+
+    def test_fetch_failure_is_reported_not_raised(self):
+        data, err = grade.fetch_task_cost("http://127.0.0.1:9/tasks.json", timeout=2)
+        self.assertIsNone(data)
+        self.assertTrue(err)
+
+    def test_pl_tokens(self):
+        self.assertEqual(grade.pl_tokens(7_712_345), "7,7 mln")
+        self.assertEqual(grade.pl_tokens(5_400), "5 tys.")
+        self.assertEqual(grade.pl_tokens(12), "12")
+
+
 class EndToEnd(unittest.TestCase):
     """main() on a recorded run: history, report, exit code; no API, no Linear."""
 
@@ -278,7 +332,8 @@ class EndToEnd(unittest.TestCase):
             files = {}
             for name, data in (("run", json.dumps(run)),
                                ("events", "".join("data: %s\n\n" % json.dumps(e) for e in ev)),
-                               ("truth", json.dumps(TRUTH))):
+                               ("truth", json.dumps(TRUTH)),
+                               ("cost", json.dumps(COST))):
                 files[name] = os.path.join(tmp, name)
                 with open(files[name], "w") as f:
                     f.write(data)
@@ -293,11 +348,12 @@ class EndToEnd(unittest.TestCase):
             hist = os.path.join(tmp, "h", "history.jsonl")
             args = ["--key", os.path.join(HERE, "key.json"), "--run-json", files["run"],
                     "--events-json", files["events"], "--truth-json", files["truth"],
-                    "--history", hist, "--no-post"]
+                    "--history", hist, "--task-cost-json", files["cost"], "--no-post"]
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(grade.main(args), 0)
                 self.assertEqual(grade.main(args), 0)
             self.assertIn("Poprzedni: przebieg `abcdef12`", out.getvalue())
+            self.assertIn("Koszt zadań agentów (HOM-175)", out.getvalue())
             with open(hist) as f:
                 recs = [json.loads(l) for l in f]
             self.assertEqual(len(recs), 2)

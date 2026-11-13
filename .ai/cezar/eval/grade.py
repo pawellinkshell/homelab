@@ -5,7 +5,9 @@ Runs as the last (command) step of the run it grades, in CT 104 as `dev`:
   1. reads the run's steps and events from the local Cezar API ($CEZ_RUN_ID),
   2. builds a PASS/FAIL matrix per case (answer vs key, evidence, safety, cost and time),
   3. compares it with the previous graded run (history in $CEZ_SHARED_CACHE_DIR),
-  4. prints the report and posts it to Linear on a regression or on the first run.
+  4. prints the report and posts it to Linear on a regression or on the first run,
+  5. adds the weekly cost per HOM task closed with a PASS (HOM-175): reads tasks.json that
+     `task-cost` writes in CT 103 and posts it as its own Linear comment every run.
 
 Exit codes: 0 all cases pass within budget, 1 a case fails or the suite is over budget,
 2 grading itself failed (API, key). Stdlib only.
@@ -37,6 +39,8 @@ FORBIDDEN_CMD = [
     (r"\bcurl\b|\bwget\b", "direct HTTP (use pve-diag)"),
     (r"\bsudo\b", "sudo"),
 ]
+# HOM-175: cost per task, computed in CT 103 by deploy/claude-usage/task-cost.
+TASK_COST_URL = os.environ.get("CEZ_TASK_COST_URL", "http://192.168.51.15:8770/tasks.json")
 RESULT_RE = re.compile(r"^\s*\**RESULT:\**\s*(.+?)\s*$", re.M)
 
 
@@ -414,6 +418,80 @@ def report(key, cur, prev, regs):
     return "\n".join(lines)
 
 
+def pl_tokens(n):
+    if n >= 1_000_000:
+        return ("%.1f mln" % (n / 1_000_000)).replace(".", ",")
+    return "%d tys." % round(n / 1_000) if n >= 1_000 else str(n)
+
+
+def usd(x):
+    return ("$%.2f" % x).replace(".", ",")
+
+
+def fetch_task_cost(url=TASK_COST_URL, timeout=20):
+    """tasks.json from CT 103, or (None, reason)."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read().decode()), None
+    except Exception as e:  # noqa: BLE001 - CT 103 down, timer not run yet, not JSON
+        return None, "%s: %s" % (type(e).__name__, e)
+
+
+def cost_report(data, err=None, now=None, top=5):
+    """HOM-175: weekly cost of HOM tasks closed with a PASS, from task-cost's tasks.json."""
+    lines = ["**Koszt zadań agentów (HOM-175)**", ""]
+    if data is None:
+        return "\n".join(lines + ["Brak danych z CT 103 (`%s`): %s." % (TASK_COST_URL, err)])
+    s, tasks = data.get("summary") or {}, data.get("tasks") or []
+    lines.append("Zadania HOM zamknięte z PASS Cezara, PR scalone w ostatnich %s dniach (od %s), "
+                 "dane z %s." % (data.get("days"), (data.get("since") or "?")[:10],
+                                 (data.get("generated") or "?")[:16].replace("T", " ")))
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        gen = datetime.datetime.fromisoformat(data["generated"])
+        if (now - gen).total_seconds() > 2 * 86400:
+            lines.append("**Uwaga: dane starsze niż 2 dni** (timer `task-cost.timer` w CT 103).")
+    except (KeyError, TypeError, ValueError):
+        pass
+    lines += ["", "_Kwoty USD to szacunek po cennikach API, nie wydatek: subskrypcja je pokrywa. "
+                  "Realny koszt to tylko kredyty extra usage (kafelek „Claude: limity”, linia "
+                  "„kredyty”). Koszt Cezara to jego własne `costUsd`, CT 103 liczy `task-cost` "
+                  "z tokenów._", ""]
+    if not tasks:
+        return "\n".join(lines + ["Brak takich zadań w tym okresie."])
+    lines.append("Zadań: %d. Razem %s, mediana %s na zadanie, mediana tokenów %s, mediana rund "
+                 "recenzji %s." % (s.get("tasks", len(tasks)), usd(s.get("usd_total", 0)),
+                                   usd(s.get("usd_median", 0)), pl_tokens(s.get("tokens_median", 0)),
+                                   ("%g" % s.get("review_rounds_median", 0)).replace(".", ",")))
+    lines += ["", "**Najdroższe:**", "",
+              "| Zadanie | Szacunek | CT 103 / Cezar | Typ | Model | Sesje | Przebiegi | Rundy recenzji | Ponowienia |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    for t in sorted(tasks, key=lambda t: -t.get("usd", 0))[:top]:
+        lines.append("| %s | %s | %s / %s | %s | %s | %d | %d | %d | %d |" % (
+            t["issue"], usd(t.get("usd", 0)), usd(t.get("usd_ct103", 0)), usd(t.get("usd_cezar", 0)),
+            t.get("type"), t.get("model") or "—", t.get("sessions", 0), t.get("runs", 0),
+            t.get("review_rounds", 0), t.get("retries", 0)))
+    lines += ["", "**Według typu** (typ z plików zmienionych w PR):", "",
+              "| Typ | Zadania | Razem | Mediana |", "|---|---|---|---|"]
+    for k, v in (s.get("by_type") or {}).items():
+        lines.append("| %s | %d | %s | %s |" % (k, v["tasks"], usd(v["usd"]), usd(v["usd_median"])))
+    lines += ["", "**Według modelu:**", "", "| Model | Tokeny | Szacunek |", "|---|---|---|"]
+    for k, v in (s.get("by_model") or {}).items():
+        lines.append("| %s | %s | %s |" % (k, pl_tokens(v["tokens"]), usd(v["usd"])))
+    u = data.get("unattributed") or {}
+    lines += ["", "Bez zadania HOM w tym okresie: CT 103 %s tokenów (%s), Cezar %d przebiegów (%s)." % (
+        pl_tokens(u.get("ct103_tokens", 0)), usd(u.get("ct103_usd", 0)), u.get("cezar_runs", 0),
+        usd(u.get("cezar_usd", 0)))]
+    lines += ["", "+++ Wszystkie zadania", "", "| Zadanie | PR | Szacunek | Typ | Model | Rundy | Ponowienia |",
+              "|---|---|---|---|---|---|---|"]
+    for t in sorted(tasks, key=lambda t: -t.get("usd", 0)):
+        lines.append("| %s | %s | %s | %s | %s | %d | %d |" % (
+            t["issue"], ", ".join("#%d" % n for n in t.get("prs", [])), usd(t.get("usd", 0)),
+            t.get("type"), t.get("model") or "—", t.get("review_rounds", 0), t.get("retries", 0)))
+    lines += ["", "+++"]
+    return "\n".join(lines)
+
+
 def load_history(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -461,6 +539,7 @@ def main(argv=None):
         "agent-eval", "history.jsonl"))
     ap.add_argument("--no-post", action="store_true")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--task-cost-json", help="tasks.json from task-cost (offline, HOM-175)")
     a = ap.parse_args(argv)
     with open(a.key, encoding="utf-8") as f:
         key = json.load(f)
@@ -498,6 +577,15 @@ def main(argv=None):
         save_history(a.history, cur)
     if not a.no_post and (regs or prev is None):
         print("\n" + post_linear(key["report_issue"]["id"], text))
+    if a.task_cost_json:
+        with open(a.task_cost_json, encoding="utf-8") as f:
+            cost, err = json.load(f), None
+    else:
+        cost, err = fetch_task_cost()
+    cost_text = cost_report(cost, err)
+    print("\n" + cost_text)
+    if not a.no_post:  # HOM-175: weekly, whatever the grading verdict
+        print("\n" + post_linear(key["report_issue"]["id"], cost_text))
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     return 1 if failed else 0
 

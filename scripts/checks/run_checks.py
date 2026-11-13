@@ -22,6 +22,7 @@ Rules:
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
+- claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
 - cache guard hook tests (.claude/hooks/test_cache_guard.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
@@ -64,10 +65,13 @@ FIREFLY_TESTS = tuple(sorted(os.path.join(FIREFLY_DIR, f) for f in os.listdir(FI
 PAPERLESS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "paperless")
 PAPERLESS_TESTS = tuple(sorted(os.path.join(root, f) for root, _, files in os.walk(PAPERLESS_DIR)
                                for f in files if f.startswith("test_") and f.endswith(".py")))
+CLAUDE_USAGE_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-usage")
+CLAUDE_USAGE_TESTS = tuple(sorted(os.path.join(CLAUDE_USAGE_DIR, f) for f in os.listdir(CLAUDE_USAGE_DIR)
+                                  if f.startswith("test_") and f.endswith(".py")))
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
-              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)
+              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + CLAUDE_USAGE_TESTS)
 
 
 def git(*args):
@@ -127,6 +131,8 @@ def select(changed, removed):
         selected += [(t, "deploy/firefly/ or scripts/checks/ changed") for t in FIREFLY_TESTS]
     if checks_changed or any(p.startswith("deploy/paperless/") for p in changed):
         selected += [(t, "deploy/paperless/ or scripts/checks/ changed") for t in PAPERLESS_TESTS]
+    if checks_changed or any(p.startswith("deploy/claude-usage/") for p in changed):
+        selected += [(t, "deploy/claude-usage/ or scripts/checks/ changed") for t in CLAUDE_USAGE_TESTS]
     if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
                              for p in changed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))

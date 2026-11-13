@@ -38,13 +38,40 @@ curl -s http://192.168.51.15:8770/usage.json
 
 Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/policy.toml`, `manifest.json` obok).
 
+## Koszt zadań (HOM-175)
+
+`task-cost` liczy, ile kosztowało każde zadanie HOM zamknięte w ostatnich 7 dniach. Zamknięte znaczy: PR z `Closes HOM-xx` scalony, z komentarzem PASS recenzji Cezara.
+
+- `task-cost.timer` uruchamia `task-cost.service` codziennie o 06:40 (`Persistent=true`, oneshot, użytkownik `claude`). Wynik: `/var/lib/claude-usage/tasks.json`, czyli [http://192.168.51.15:8770/tasks.json](http://192.168.51.15:8770/tasks.json).
+- Źródła:
+  - transkrypcje CT 103: zadanie z gałęzi `…/hom-NNN-…` albo katalogu `.claude/worktrees/hom-NNN`;
+  - przebiegi Cezara (`cezar-api GET /runs` i zdarzenia `turn.completed` przebiegu): zadanie z gałęzi albo z linii `PR: #n` zadania;
+  - scalone PR z GitHuba (`gh pr list`).
+- Na zadanie: tokeny (wejście, wyjście, odczyt i zapis cache), USD z CT 103 i z Cezara, model, liczba sesji CT 103, przebiegów, rund recenzji i ponowień. Typ zadania wynika z plików zmienionych w PR: agenci, usługi, skrypty, dokumentacja, inne.
+- Zużycie zakończonych przebiegów Cezara trafia do `cezar-run-usage.json` obok, więc kolejne uruchomienia pobierają tylko nowe przebiegi. Pierwsze uruchomienie trwa kilka minut.
+- Raport tygodniowy `agent-eval` w CT 104 (niedziela) pobiera `tasks.json` i publikuje sekcję „Koszt zadań agentów” w [HOM-75](https://linear.app/pawel-linkshell-homelab/issue/HOM-75). Szczegóły: [docs/agent-eval.md](../../docs/agent-eval.md).
+
+**USD to szacunek, nie wydatek.** Kwoty liczone są po cennikach API (USD za mln tokenów):
+
+| Model | Wejście | Wyjście | Zapis cache 5 min | Zapis cache 1 h | Odczyt cache |
+|---|---|---|---|---|---|
+| Opus 5.5 | 4 | 20 | 5 | 8 | 0,2 |
+| Fable 5.2 | 8 | 40 | 10 | 16 | 0,2 |
+| Sonnet 5.5 | 2 | 10 | 2,5 | 4 | 0,1 |
+| Haiku 5.5 | 1 | 5 | 1,25 | 2 | 0,05 |
+
+Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych tokenów (test `test_prices_match_cezar_turns`). Haiku przyjęty proporcjonalnie, bez próbki. Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
+
 ## Kopia i aktualizacje
 
-- Kopia: brak danych do kopiowania; plik powstaje co 5 min od nowa. Skrypt i unity są w repo, CT 103 jest w nocnym `vzdump`.
+- Kopia: brak danych do kopiowania; `usage.json` powstaje co 5 min od nowa, `tasks.json` codziennie (pamięć podręczna przebiegów odtwarza się sama). Skrypt i unity są w repo, CT 103 jest w nocnym `vzdump`.
 - Aktualizacje: Python i system przez `unattended-upgrades` w CT 103; skrypt z repo przez `pve-op deploy claude-usage`. Brak obrazów Docker i pakietów spoza apt.
 
 ## Testy
 
 ```bash
 python3 deploy/claude-usage/test_claude_usage.py
+python3 deploy/claude-usage/test_task_cost.py
 ```
+
+Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claude-usage/`.

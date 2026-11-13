@@ -1,0 +1,10 @@
+[Unit]
+Description=Koszt zadań HOM agentów raz dziennie (HOM-175)
+
+[Timer]
+OnCalendar=*-*-* 06:40
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

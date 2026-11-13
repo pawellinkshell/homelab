@@ -3,7 +3,7 @@ type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-13 (HOM-185)
+updated: 2026-11-13 (HOM-185, HOM-175)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -18,6 +18,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
 - Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode.
 - `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
+- `agent-eval` grader (`.ai/cezar/eval/grade.py`) also posts the weekly task-cost comment to HOM-75 on every run, from CT 103 `tasks.json` (HOM-175); `--task-cost-json` for offline runs.
 - CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only.
 
 ## Do
