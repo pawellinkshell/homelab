@@ -15,7 +15,7 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)): [o
 | Stan | `/opt/poczta/stan/<konto>.json` i `zyje.json`; odsiew: `odsiew.json`, `odsiew.db`, `raport.txt`, `zestawienie.txt` (zestawienie tygodniowe), `raport/pelny.json` (pełny raport dla webmaila), `reguly.json`, `oceny.json` (historia ocen próbek), `probka*.csv`; pliki JSON czyta hoststats (`GET /api/poczta`) |
 | WWW | webmail [http://192.168.51.12:8110](http://192.168.51.12:8110), poza domem [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net); kafelki Homepage „Poczta (webmail)” i „Poczta (archiwum)” na stronie Start, w grupie „Dokumenty i hasła” |
 | Webmail | [Roundcube](https://roundcube.net) 1.7 (php-fpm + nginx) nad [Dovecotem](https://www.dovecot.org) 2.4 (IMAP tylko w sieci Dockera); indeksy i wyszukiwanie pełnotekstowe w `/mnt/crucial/poczta-indeks` |
-| Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-monthly=12` |
+| Backup | nocny, grupa PBS `host/mail-auto`, `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` |
 
 ## Jak działa
 

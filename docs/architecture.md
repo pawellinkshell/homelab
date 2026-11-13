@@ -55,7 +55,7 @@ sequenceDiagram
     T->>D: vzdump wszystkich VM/CT (all=1), codziennie 02:00
     T->>I: po job-end vzdump: backup pxar biblioteki
     I->>D: przyrostowy transfer do PBS
-    T->>D: prune host/immich-library-auto, keep-last 7
+    T->>D: prune host/immich-library-auto, 14 dni / 8 tygodni / 12 miesięcy
     T->>P: sprawdzenie braku procesu vzdump
     T->>P: ograniczone SSH uruchamia poweroff
 ```

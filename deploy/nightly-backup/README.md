@@ -12,11 +12,11 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
        hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
-             ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-last=7
+             ExecStart     immich-pbs-backup      pxar /mnt/crucial/immich + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-26)
                                                   pct exec 101: eksport Paperlessa → /mnt/crucial/dokumenty/eksport (HOM-105)
-                                                  pxar /mnt/crucial/dokumenty → host/documents-auto + prune keep-daily=14, keep-monthly=12
-                                                  pxar /mnt/crucial/poczta → host/mail-auto + prune keep-daily=14, keep-monthly=12 (HOM-123)
-                                                  pxar /mnt/crucial/media → host/media-library-auto + prune keep-last=7 (HOM-96)
+                                                  pxar /mnt/crucial/dokumenty → host/documents-auto + prune jak wyżej
+                                                  pxar /mnt/crucial/poczta → host/mail-auto + prune jak wyżej (HOM-123)
+                                                  pxar /mnt/crucial/media → host/media-library-auto + prune keep-daily=7, keep-weekly=4 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
 ```
@@ -55,7 +55,7 @@ Tylko na hoście (nie w repo):
 
 - `/etc/proxmox-backup/immich-backup.env` (`PBS_REPOSITORY`, dane logowania PBS) i `/root/.ssh/pbs-poweroff-auto` (klucz z wymuszonym poleceniem `poweroff` na ASUS-ie). Sekrety; nigdy ich nie wyświetlaj.
 - `/etc/vzdump.conf`: jedyna aktywna linia `script: /usr/local/sbin/immich-after-vzdump`.
-- `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE; harmonogram i retencja poza zakresem, [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
+- `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE albo `pvesh`; harmonogram poza repozytorium, retencja opisana w [asus-pve-pbs.md](../../docs/asus-pve-pbs.md#retencja-kopii), [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
 
 Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-op deploy` nie usuwa plików, więc przy wdrożeniu HOM-92 usuwa go agent z przełącznikiem `claude-gate` albo właściciel (poziom 3).
 
@@ -88,4 +88,4 @@ Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `
 
 ## Dokumenty (HOM-105)
 
-Po Immichu, a przed filmami i muzyką, skrypt robi świeży eksport Paperless-ngx (`document_exporter ../export --delete --no-thumbnail`, przez `pct exec 101`, limit 30 min) do `/mnt/crucial/dokumenty/eksport`, a potem wysyła cały `/mnt/crucial/dokumenty` do grupy `host/documents-auto`. Eksport (oryginały, archiwalne PDF-y i `manifest.json`) da się odtworzyć poleceniem `document_importer` także w nowej instalacji, bez bazy z `vzdump`. Błąd eksportu nie wstrzymuje kopii folderu, ale kończy usługę kodem 1. Retencja dłuższa niż dla mediów (`keep-daily=14`, `keep-monthly=12`), bo pomyłkę w dokumentach można zauważyć po tygodniach; PBS deduplikuje, więc koszt miejsca jest mały.
+Po Immichu, a przed filmami i muzyką, skrypt robi świeży eksport Paperless-ngx (`document_exporter ../export --delete --no-thumbnail`, przez `pct exec 101`, limit 30 min) do `/mnt/crucial/dokumenty/eksport`, a potem wysyła cały `/mnt/crucial/dokumenty` do grupy `host/documents-auto`. Eksport (oryginały, archiwalne PDF-y i `manifest.json`) da się odtworzyć poleceniem `document_importer` także w nowej instalacji, bez bazy z `vzdump`. Błąd eksportu nie wstrzymuje kopii folderu, ale kończy usługę kodem 1. Retencja dłuższa niż dla mediów (`keep-daily=14`, `keep-weekly=8`, `keep-monthly=12`), bo pomyłkę w dokumentach można zauważyć po tygodniach; PBS deduplikuje, więc koszt miejsca jest mały.
