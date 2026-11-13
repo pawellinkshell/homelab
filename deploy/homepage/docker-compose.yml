@@ -58,7 +58,7 @@ services:
   # hoststats czyta http://wud:3000/api/containers tokenem tylko do odczytu (HOSTSTATS_WUD_TOKEN w .env).
   # WUD 9 wymaga konta administratora — dane w osobnym wud.env (600), wzór: wud.env.example.
   wud:
-    image: getwud/wud:9.7.0@sha256:609f285ff706ceaed6d7b31c2622ab4d1f91dbd99db43fe247c1ef79dc920e72
+    image: getwud/wud:9.8.0@sha256:5a45a94c2c3e9c26e052c62bbc5bef9f945e3f7826dc446b5c71586a1238ed40
     container_name: wud
     restart: unless-stopped
     depends_on:
