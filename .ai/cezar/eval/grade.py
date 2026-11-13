@@ -455,7 +455,7 @@ def cost_report(data, err=None, now=None, top=5):
         pass
     lines += ["", "_Kwoty USD to szacunek po cennikach API, nie wydatek: subskrypcja je pokrywa. "
                   "Realny koszt to tylko kredyty extra usage (kafelek „Claude: limity”, linia "
-                  "„kredyty”). Koszt Cezara to jego własne `costUsd`, CT 103 liczy `task-cost` "
+                  "„Kredyty (realny koszt)”). Koszt Cezara to jego własne `costUsd`, CT 103 liczy `task-cost` "
                   "z tokenów._", ""]
     if not tasks:
         return "\n".join(lines + ["Brak takich zadań w tym okresie."])

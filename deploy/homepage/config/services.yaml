@@ -639,11 +639,11 @@
             - field: limit_tydzien
               label: Limit tygodniowy
             - field: kredyty
-              label: Dodatkowe kredyty
+              label: Kredyty (realny koszt)
             - field: tokeny_ct103
               label: Tokeny CT 103
             - field: cezar_ct104
-              label: Cezar CT 104
+              label: Cezar CT 104 (wycena API)
             - field: klikniecia
               label: Kliknięcia „zezwól”
             - field: aktualizacja

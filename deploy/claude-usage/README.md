@@ -5,9 +5,11 @@ Podsumowanie zużycia Claude dla kafelka **AI → Claude: limity** na Homepage (
 | Pozycja na kafelku | Skąd |
 |---|---|
 | Limit 5 h, limit tygodniowy (procent, odnowienie) | To samo źródło co `/usage` w Claude Code, z tokenem logowania konta `claude` |
-| Dodatkowe kredyty (wykorzystane / limit miesięczny) | jak wyżej (`extra_usage`) |
+| Kredyty (realny koszt): dodatkowe kredyty, wykorzystane / limit miesięczny | jak wyżej (`extra_usage`) |
 | Tokeny CT 103 (dziś, 7 dni) | Transkrypcje sesji `~/.claude/projects/**/*.jsonl` |
 | Cezar CT 104 (tokeny i koszt, dziś, 7 dni) | `cezar-api GET /runs` (`tokensUsed`, `costUsd`) |
+
+Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy Cezarze („wycena API”) to jego `costUsd`: wycena tokenów po cenniku API, którą subskrypcja pokrywa ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)).
 
 Tokeny CT 103 to wejście + zapis do cache + wyjście. Odczyty z cache są pominięte: to ten sam kontekst czytany przy każdej odpowiedzi i zawyżałby liczby kilkadziesiąt razy. Pozycja Cezara to `tokensUsed` z jego przebiegów.
 
