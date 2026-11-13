@@ -393,6 +393,9 @@ def przebieg(zapis, dzis=None, api=api, znane=None):
         wynik = ocen(tekst, dzis, _dodano(doc, dzis), typ)
         kat = kategorie(tekst, typ)
         do_claude = tag_claude is not None and dla_claude(doc, wynik, kat, krokowe)
+        # before terminy-schemat.py created the tag: read the document again later, else it
+        # would be marked seen and never tagged (HOM-215; happened on the 2026-11-13 deploy)
+        czeka_na_tag = tag_claude is None and dla_claude(doc, wynik, kat, krokowe)
         zapisano, blad = False, None
         body = {}
         if wynik:
@@ -409,7 +412,7 @@ def przebieg(zapis, dzis=None, api=api, znane=None):
             except urllib.error.HTTPError as e:
                 # one refused document must not stop the pass; it is tried again next time
                 blad = f"zapis dokumentu #{doc['id']}: HTTP {e.code}"
-        if zapis and not blad:
+        if zapis and not blad and (zapisano or not czeka_na_tag):
             znane.add(doc["id"])
         wyniki.append({"id": doc["id"], "tytul": doc.get("title") or "", "kategorie": kat,
                        "wynik": wynik, "zapisano": zapisano, "do_claude": do_claude, "blad": blad})

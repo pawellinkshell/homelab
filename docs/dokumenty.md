@@ -141,8 +141,8 @@ Gdy reguły nie znajdą terminu albo dokument bez terminu nie ma korespondenta l
 
 - Każdy taki dokument ma notatkę (zakładka **Notatki**) „Uzupełnione przez Claude …” z tym, co zostało zmienione, i tag **uzupełnione-claude**.
 - Gdy Claude nie jest pewny albo pyta o coś, co wiesz tylko Ty (np. „Czy kredyt jest już spłacony?”), nic nie zapisuje. Dokument dostaje tag **do-decyzji**, notatkę z propozycją i pytaniem, a pytanie trafia do porannego raportu na iPhonie („❓ Dokumenty do decyzji”). Po decyzji uzupełnij pola i **zdejmij tag do-decyzji**: pytanie zniknie z raportu.
-- Koszt ma dzienny limit (1 USD), a klucz OpenRouter ma własny limit kredytu.
-- Do Claude'a trafia tekst dokumentu (przez OpenRouter, jak w przeglądzie reguł poczty). Kopie i oryginały zostają w domu.
+- Claude działa z Twojej subskrypcji Claude, bez płacenia za każde użycie. Ma limit 30 dokumentów na dobę, żeby nie zjadać limitów agentów.
+- Do Claude'a trafia tekst dokumentu (przez Claude Code, bez narzędzi). Kopie i oryginały zostają w domu.
 
 ## Home Assistant
 

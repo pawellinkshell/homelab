@@ -251,7 +251,7 @@ FAKTURA = "Termin płatności: 2026-11-30\nDo zapłaty: 100,00 zł"
 
 class Przebieg(unittest.TestCase):
     def test_zapisuje_pola_i_nie_wraca_do_dokumentu(self):
-        api = FakeApi([doc(1, FAKTURA), doc(2, "list bez dat"), doc(3, "")])
+        api = FakeApi([doc(1, FAKTURA), doc(2, "list bez dat", typ=7, kor=3), doc(3, "")])
         znane = set()
         docs, wyniki = t.przebieg(True, DZIS, api, znane)
         self.assertEqual(len(docs), 3)
@@ -324,6 +324,17 @@ class TagDoClaude(unittest.TestCase):
         _, wyniki = t.przebieg(True, DZIS, api)
         self.assertEqual((api.patches, wyniki[0]["do_claude"]), ([], False))
 
+    def test_bez_tagu_dokument_wraca_po_schemacie(self):
+        # deploy before terminy-schemat.py (HOM-215): the document must not be marked seen
+        api = FakeApi([doc(1, "zwykły list"), doc(2, FAKTURA)])
+        znane = set()
+        t.przebieg(True, DZIS, api, znane)
+        self.assertEqual(znane, {2})   # 2 got its Termin; 1 waits for the tag
+        api.tagi = dict(TAGI)
+        _, wyniki = t.przebieg(True, DZIS, api, znane)
+        self.assertEqual([(w["id"], w["do_claude"]) for w in wyniki], [(1, True)])
+        self.assertEqual(znane, {1, 2})
+
 
 class Stan(unittest.TestCase):
     IDS = {"Termin": 1, "Akcja": 2, "Kwota": 3, "Załatwione": 4}
@@ -373,7 +384,7 @@ class Krok(unittest.TestCase):
             return json.load(f)
 
     def test_pliki_stanu(self):
-        api = FakeApi([doc(1, FAKTURA), doc(2, "nic")])
+        api = FakeApi([doc(1, FAKTURA), doc(2, "nic", typ=7, kor=3)])
         s = t.krok(self.now, api)
         self.assertEqual((s["nowe"], s["blad"], s["z_terminem"], s["ts"]), (1, None, 1, self.now))
         self.assertEqual(self._stan()["najblizsze"][0]["id"], 1)

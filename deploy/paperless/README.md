@@ -106,7 +106,7 @@ Kontener `terminy` (`terminy/terminy.py`, sam Python, bez AI) czyta tekst dokume
 | Element | Opis |
 |---|---|
 | Pola, konto, widok | `terminy-schemat.py` (Django shell, tworzy tylko to, czego brakuje): 4 pola własne, 3 tagi kroku Claude (`do-claude`, `uzupełnione-claude`, `do-decyzji`, bez automatycznego dopasowania), konto `terminy` bez hasła z uprawnieniami `view_document`, `change_document`, `view_customfield`, `view_documenttype`, `view_tag`, `view_correspondent`, `add_correspondent`, `view_note`, `add_note`; workflow **„Terminy: dostęp do dokumentów”** (wyzwalacz „Dodano dokument”) daje kontu dostęp do dokumentów dodanych przez inne konto; widok **„Terminy otwarte”** dla administratora |
-| Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy`; tam też klucz OpenRouter `openrouter` dla kroku Claude |
+| Token | `/opt/paperless/sekrety/terminy/token` (700/600), montowany tylko do kontenera `terminy`; tam też token subskrypcji Claude `claude` dla kroku Claude |
 | Przebieg | co 10 min (`TERMINY_CO_ILE`): dokumenty bez terminu, jeszcze nieczytane. Pierwszy przebieg obejmuje całe archiwum. Dokument bez tekstu (OCR albo zdejmowanie hasła w toku) wraca w następnym przebiegu |
 | Zapis | `PATCH /api/documents/<id>/` tylko z polami własnymi; pole z wartością nigdy nie jest zmieniane, dokument z ustawionym terminem jest pomijany |
 | Błąd zapisu | dokument, którego Paperless nie pozwolił zmienić, nie zatrzymuje przebiegu: błąd jest na kafelku (⚠️), a dokument wraca w następnym przebiegu |
@@ -127,6 +127,8 @@ Reguły, w kolejności (wygrywa pierwsza, która znajdzie datę):
 
 Kwota pochodzi ze zwrotu „do zapłaty” i podobnych; w długich umowach (ponad 8000 znaków) jest pomijana, bo to zwykle ogólne warunki. Termin starszy niż 14 dni w chwili odczytu dostaje od razu „Załatwione”. Zmiana reguł: podnieś `WERSJA_REGUL`, wtedy dokumenty bez terminu są czytane od nowa.
 
+Kolejność przy wdrożeniu nowej wersji: najpierw `terminy-schemat.py`, potem przebieg. Bez tagu `do-claude` przebieg nie oznacza dokumentu jako przeczytanego, więc wraca do niego po utworzeniu tagu (HOM-215).
+
 ```bash
 cd /opt/paperless
 # raz: pola, konto, workflow, widok; potem token do pliku (wartość nie trafia na ekran)
@@ -145,26 +147,30 @@ Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dos
 
 ### Krok Claude (HOM-166)
 
-Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a (OpenRouter, `anthropic/claude-sonnet-5.5`, bez narzędzi) i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie.
+Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie.
 
 | Element | Opis |
 |---|---|
 | Włączenie | `TERMINY_CLAUDE` w `docker-compose.yml`: `"0"` wyłączony (tagowanie i tak działa), `"1"` po ocenie próbki, przez PR |
-| Klucz | `/opt/paperless/sekrety/terminy/openrouter` (600, uid 1000): osobny klucz OpenRouter z limitem kredytu ustawionym w OpenRouterze. Bez pliku krok zgłasza błąd w stanie, reguły działają dalej |
-| Koszt | `TERMINY_CLAUDE_LIMIT_USD` (domyślnie 1,00 USD na dobę, z kosztu zwracanego przez OpenRouter), najwyżej 15 dokumentów na przebieg, do 12 000 znaków tekstu na dokument |
+| Wywołanie | Claude Code w obrazie `terminy` (`terminy/Dockerfile`): `claude -p --output-format json --model sonnet --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`, tekst dokumentu na wejściu standardowym, nigdy w argumentach. Bez narzędzi, ustawień i serwerów MCP |
+| Subskrypcja | z subskrypcji Claude właściciela, bez klucza API płatnego za użycie (decyzja właściciela 2026-11-13, [HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215)). Token z `claude setup-token` w `/opt/paperless/sekrety/terminy/claude` (600, uid 1000), przekazywany tylko do procesu `claude` jako `CLAUDE_CODE_OAUTH_TOKEN`. Bez pliku krok zgłasza błąd w stanie, reguły działają dalej |
+| Limit | `TERMINY_CLAUDE_LIMIT` (domyślnie 30 wywołań na dobę, także nieudanych), bo z tej samej subskrypcji korzystają agenci; najwyżej 15 dokumentów na przebieg, do 12 000 znaków tekstu na dokument. `koszt` w stanie to szacunek Claude Code według cennika API, a nie wydatek |
 | Zapis | tylko puste rzeczy: pola własne jak w regułach, typ, korespondent (brakujący jest tworzony, dopasowanie „automatyczne”, więc Paperless uczy się go sam); tytuł tylko wtedy, gdy nadal jest nazwą pliku; tagi tylko dodawane i tylko istniejące. Notatka w dokumencie: „Uzupełnione przez Claude (model, data, pewność): co zmieniono. Propozycja: …”. Tag `do-claude` → `uzupełnione-claude` |
 | Pewność < 0,75 albo pytanie | nic nie trafia do pól; tag `do-decyzji`, notatka z propozycją i pytaniem, wiersz „❓ Dokumenty do decyzji” w raporcie dziennym (przez `terminy.json`). Po decyzji właściciel uzupełnia pola i zdejmuje tag |
 | Bezpieczeństwo | tekst dokumentu idzie jako dane w `<document>`; odpowiedź jest przyjmowana tylko jako wartości z list (akcje, typy, tagi) i formatów (data, kwota, krótki napis). Jev nie dostaje treści dokumentów |
-| Nieudane próby | zła odpowiedź albo odmowa zapisu: dokument zostaje z `do-claude`, nic nie jest zapisane (także notatka); po 3 nieudanych próbach krok go pomija (`proby` w stanie). Odmowa utworzenia korespondenta nie zatrzymuje reszty zapisu. Błąd OpenRoutera (brak kredytu, limit zapytań, przerwa) nie jest liczony jako próba dokumentu: kończy przebieg, następny za 10 minut |
-| Stan | `/opt/paperless/stan/claude.json` (koszt i liczba dokumentów dziś, otwarte pytania, nieudane próby, błąd); skrót w `terminy.json` pod kluczem `claude` |
+| Nieudane próby | zła odpowiedź albo odmowa zapisu: dokument zostaje z `do-claude`, nic nie jest zapisane (także notatka); po 3 nieudanych próbach krok go pomija (`proby` w stanie). Odmowa utworzenia korespondenta nie zatrzymuje reszty zapisu. Błąd Claude'a (brak tokenu, limit subskrypcji, przerwa, przekroczony czas) nie jest liczony jako próba dokumentu: kończy przebieg, następny za 10 minut |
+| Stan | `/opt/paperless/stan/claude.json` (wywołania, szacunek kosztu i liczba dokumentów dziś, otwarte pytania, nieudane próby, błąd); skrót w `terminy.json` pod kluczem `claude` |
 | Poza krokiem | dokument, który ma już termin, reguły pomijają, więc nie dostaje `do-claude`, nawet bez korespondenta ([HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215), „Poza zakresem”) |
 
 ```bash
 cd /opt/paperless
-# klucz (właściciel; wartość nie trafia na ekran ani do historii)
-read -rs K && printf '%s' "$K" > sekrety/terminy/openrouter && unset K
-chmod 600 sekrety/terminy/openrouter && chown 1000:1000 sekrety/terminy/openrouter   # kontener działa jako 1000
-# próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude i koszt
+# obraz z Claude Code (po zmianie Dockerfile; app-deploy nie buduje obrazów)
+docker compose build --pull terminy && docker compose up -d terminy
+# token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, potem tu
+# (wartość nie trafia na ekran ani do historii)
+read -rs K && printf '%s' "$K" > sekrety/terminy/claude && unset K
+chmod 600 sekrety/terminy/claude && chown 1000:1000 sekrety/terminy/claude   # kontener działa jako 1000
+# próbka bez zapisu: propozycje dla 20 dokumentów z tagiem do-claude
 docker compose exec -T terminy python /app/terminy.py claude-probka 20
 python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
 ```

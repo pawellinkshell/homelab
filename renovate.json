@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123). Opis: docs/aktualizacje.md, sekcja Faza 4.",
+  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123), terminy Paperlessa z Claude Code (HOM-215). Opis: docs/aktualizacje.md, sekcja Faza 4.",
   "extends": [
     "config:recommended",
     "docker:pinDigests",
@@ -9,12 +9,12 @@
   "timezone": "Europe/Warsaw",
   "schedule": ["* 6-9 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements", "custom.regex"],
-  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/"] },
+  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/"] },
   "customManagers": [
     {
-      "description": "Claude Code w obrazie poczty (przegląd reguł odsiewu, HOM-224): ARG z komentarzem renovate.",
+      "description": "Claude Code w obrazach terminy Paperlessa (HOM-215) i poczty (przegląd reguł odsiewu, HOM-224): ARG z komentarzem renovate.",
       "customType": "regex",
-      "managerFilePatterns": ["/^deploy/poczta/Dockerfile$/"],
+      "managerFilePatterns": ["/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/poczta/Dockerfile$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
     }
   ],
@@ -71,9 +71,9 @@
       "groupName": "Proxy wizjera EZVIZ"
     },
     {
-      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy i deploy/beets (managerFilePatterns dodaje się do domyślnych wzorców).",
+      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets i obrazu terminy Paperlessa (managerFilePatterns dodaje się do domyślnych wzorców).",
       "matchManagers": ["dockerfile", "pip_requirements"],
-      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/paperless/terminy/**"],
       "enabled": false
     },
     {

@@ -14,6 +14,8 @@ Plany, pomysły i zadania prowadzimy w **[Linear — zespół Homelab (`HOM`)](h
 | [Multi-gig, SFP+ i szybki dysk sieciowy](https://linear.app/pawel-linkshell-homelab/project/multi-gig-sfp-i-szybki-dysk-sieciowy-c91cbe8376ce) | Zaplanowany |
 | [Kopia poza domem](https://linear.app/pawel-linkshell-homelab/project/kopia-poza-domem-f1aeaed2e0e0) | Zaplanowany |
 | [Test odtwarzania backupów](https://linear.app/pawel-linkshell-homelab/project/test-odtwarzania-backupow-145e02e5870f) | Zaplanowany |
+| [Sekrety i Bitwarden](https://linear.app/pawel-linkshell-homelab/project/sekrety-i-bitwarden-80e756aaa20f) | W toku |
+| [Jedno logowanie i podgląd dla agentów](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Zaplanowany — projekt: [Jedno logowanie](logowanie.md) |
 
 ## Etykiety
 
@@ -21,6 +23,6 @@ Plany, pomysły i zadania prowadzimy w **[Linear — zespół Homelab (`HOM`)](h
 |---|---|
 | `Pomysł` | Luźna myśl, jeszcze nie zadanie |
 | `Do sprawdzenia` | Fakt w tej dokumentacji niepotwierdzony na żywo — sprawdzić na hoście i poprawić docs |
-| Grupa `Obszar` | `lenovo-pve`, `asus-pbs`, `sieć`, `backup`, `immich`, `smart-home`, `dokumentacja` |
+| Grupa `Obszar` | `lenovo-pve`, `asus-pbs`, `sieć`, `backup`, `immich`, `smart-home`, `dokumentacja`, `bezpieczeństwo` (sekrety, logowanie, dostęp agentów) |
 
 Pomysły trafiają do statusu **Backlog**, zadania gotowe do zrobienia do **Todo**.
