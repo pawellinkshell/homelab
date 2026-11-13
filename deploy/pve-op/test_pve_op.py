@@ -87,7 +87,7 @@ ATTACKS = [
     "shell",
     "bash -c id",
     "STATUS 104 cezar.service",
-    "status 105 cezar.service",
+    "status 199 cezar.service",
     "status 0104 cezar.service",
     "status 104.0 cezar.service",
     "status asus pbs.service",
@@ -116,9 +116,9 @@ ATTACKS = [
     "status 100 homeassistant.service",
     "apt-upgrade pve",
     "apt-upgrade 100",
-    "apt-upgrade 105",
+    "apt-upgrade 199",
     "snapshot pve x",
-    "snapshot 105 x",
+    "snapshot 199 x",
     # night-only targets during the day
     "restart 102 AdGuardHome.service",
     "apt-upgrade 101",
@@ -126,7 +126,7 @@ ATTACKS = [
 ] + [
     # HOM-130: diag
     "diag 104 storage", "diag 100 disk", "diag 104 docker", "diag pve config",
-    "diag pve snapshots", "diag 100 sums", "diag 105 config", "diag 104 /etc/shadow",
+    "diag pve snapshots", "diag 100 sums", "diag 199 config", "diag 104 /etc/shadow",
     "diag 104 config extra", "diag 104 shell", "diag 104", "diag", "diag asus disk",
     "diag 104 ../config", "diag 104 config;id", "diag 101 docker --format", "diag 104 env",
     # app-deploy / app-diff: only stacks from the policy, never a path or a secret
@@ -214,6 +214,9 @@ class Allowed(unittest.TestCase):
                   "pve-op 2026-11-09 12:00"]],
             "snapshot 101 x": [["pct", "snapshot", "101", "pveop-x", "--description",
                                 "pve-op 2026-11-09 12:00"]],
+            "restart 105 actions.runner.pawellinkshell-homelab.gh-runner.service":
+                [["pct", "exec", "105", "--", "systemctl", "restart", "--",
+                  "actions.runner.pawellinkshell-homelab.gh-runner.service"]],
         }
         for text, cmds in cases.items():
             with self.subTest(text=text):
@@ -532,7 +535,7 @@ MANIFEST_ATTACKS = [
     ("cezar", manifest(["104"], [fe("/usr/local/sbin/x", enable=["caddy.service"])])),
     ("cezar", manifest(["104"], [fe("/etc/systemd/system/pve-op.service")])),
     ("cezar", manifest(["100"], [fe("/usr/local/sbin/x")])),
-    ("cezar", manifest(["105"], [fe("/usr/local/sbin/x")])),
+    ("cezar", manifest(["199"], [fe("/usr/local/sbin/x")])),
     ("cezar", manifest(["asus"], [fe("/usr/local/sbin/x")])),
     ("cezar", manifest([104], [fe("/usr/local/sbin/x")])),
     ("cezar", manifest("104", [fe("/usr/local/sbin/x")])),
