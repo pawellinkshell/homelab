@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""renowacja.py: deploy image updates that Renovate merged to main, with smoke and rollback (HOM-213).
+
+    python3 scripts/smoke/renowacja.py            # one pass (timer homelab-renowacja, every 30 min)
+    python3 scripts/smoke/renowacja.py --sucho    # dry run: what would be deployed, changes nothing
+
+One pass:
+1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
+   Checked again before each stack: no deploy starts within LEAD of the window or after
+   PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
+   the remaining stacks stay pending for the next pass.
+2. New commits on main since the last pass (GitHub API through `gh`), only those by renovate[bot].
+   The first pass only records the current main.
+3. Per stack (deploy/<stack>/...), at most one deploy per pass, however many PRs touched it:
+   - stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed → `wdroz.py <stack>`
+     (app-deploy, smoke + container health + probes, app-rollback on ❌);
+   - other stacks or files (Dockerfile, requirements: app-deploy does not build) → no deploy,
+     a PR comment says so; the agent deploys them by hand (docs/aktualizacje.md).
+   - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
+     result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
+     issue for the agent (no hold, no owner label), and the stack leaves the queue.
+4. The result goes as a comment under each Renovate PR of the stack.
+5. On ❌: Linear issue with label `czeka-na-właściciela` and a „Dla właściciela” comment, a PR
+   reverting the update (when the stack had exactly one new Renovate commit and nothing changed
+   its files since), and the stack is held: later Renovate merges for it are not deployed until
+   that Linear issue is Done or Canceled.
+Renovate merges of a held stack get a „Nie wdrażam” comment and leave the queue: after the hold
+ends, the stack is deployed with its next Renovate change (or by hand), not retroactively.
+Only the 100 newest commits on main are read: a gap longer than that (timer off for days) is
+skipped with a stderr line. A failed `contents` PUT can leave a `renowacja/wycofanie-*` branch.
+If Linear is down on ❌, the stack is held anyway as `brak-zadania` (the PR comment says so);
+that hold never ends by itself: create the issue and set it in stan.json, or delete the entry.
+State: $STATE_DIRECTORY/stan.json (default ~/.local/state/homelab-renowacja/stan.json).
+Exit 0 = pass done (also when a deploy failed: that is reported, not a broken unit); 1 = pass
+could not run (GitHub unreachable, state unreadable); 2 = bad usage.
+"""
+import argparse
+import base64
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.environ.get("RENOWACJA_REPO", "pawellinkshell/homelab")
+GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
+STATE_DIR = os.environ.get("STATE_DIRECTORY",
+                           os.path.expanduser("~/.local/state/homelab-renowacja"))
+BOT = "renovate[bot]"
+# Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
+AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka"}
+WINDOW = (dt.time(1, 30), dt.time(5, 0))
+WDROZ_TIMEOUT = 3600
+LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
+PASS_BUDGET = dt.timedelta(minutes=40)   # no new deploy after 40 min: unit TimeoutStartSec=3600
+NO_ISSUE = "brak-zadania"                # hold whose Linear issue could not be created
+clock = dt.datetime.now
+LINEAR_API = "https://api.linear.app/graphql"
+LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
+                                                 "~/.config/homelab/linear-token"))
+LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
+AGENT_LABELS = ["Bug", "agent", "Obszar/lenovo-pve"]
+MAX_TRIES = 6
+OUT_LIMIT = 3500
+
+
+class Fail(Exception):
+    pass
+
+
+# --- GitHub (gh api) --------------------------------------------------------------------------
+def gh(path, method="GET", fields=None):
+    cmd = [GH, "api", "-X", method, path]
+    for k, v in (fields or {}).items():
+        cmd += ["-f", f"{k}={v}"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise Fail(f"gh api {method} {path}: {(r.stderr or r.stdout).strip()[:200]}")
+    return json.loads(r.stdout) if r.stdout.strip() else {}
+
+
+def new_commits(last):
+    """Commits on main after `last`, oldest first; (commits, head sha)."""
+    page = gh(f"repos/{REPO}/commits?sha=main&per_page=100")
+    if not page:
+        raise Fail("pusta lista commitów main")
+    head = page[0]["sha"]
+    if last is None:
+        return [], head
+    out = []
+    for c in page:
+        if c["sha"] == last:
+            return list(reversed(out)), head
+        out.append(c)
+    print(f"renowacja: ostatni commit {last[:8]} poza 100 najnowszymi; zaczynam od {head[:8]}",
+          file=sys.stderr)
+    return [], head
+
+
+def is_renovate(c):
+    return (c.get("author") or {}).get("login") == BOT or c["commit"]["author"]["name"] == BOT
+
+
+def pr_number(message):
+    """'Aktualizacje: Update x to v2 (#189)' → 189 (squash merge subject)."""
+    first = message.splitlines()[0] if message else ""
+    if first.endswith(")") and "(#" in first:
+        n = first.rsplit("(#", 1)[1][:-1]
+        if n.isdigit():
+            return int(n)
+    return None
+
+
+def comment(pr, body, dry):
+    if dry or not pr:
+        print(f"[PR #{pr}] {body[:300]}")
+        return
+    gh(f"repos/{REPO}/issues/{pr}/comments", "POST", {"body": body})
+
+
+def revert_pr(stack, entry, head, dry):
+    """PR restoring the stack's files from before its one Renovate commit; URL or None."""
+    if len(entry["commits"]) != 1:
+        return None
+    sha = entry["commits"][0]
+    c = gh(f"repos/{REPO}/commits/{sha}")
+    parent = c["parents"][0]["sha"]
+    branch = f"renowacja/wycofanie-{stack}-{sha[:8]}"
+    files = [f["filename"] for f in c["files"]]
+    for path in files:  # nothing else may have changed these files since
+        now = gh(f"repos/{REPO}/contents/{path}?ref={head}")
+        then = gh(f"repos/{REPO}/contents/{path}?ref={sha}")
+        if now["sha"] != then["sha"]:
+            return None
+    if dry:
+        return f"(sucho) {branch}"
+    gh(f"repos/{REPO}/git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": head})
+    for path in files:
+        old = gh(f"repos/{REPO}/contents/{path}?ref={parent}")
+        cur = gh(f"repos/{REPO}/contents/{path}?ref={branch}")
+        gh(f"repos/{REPO}/contents/{path}", "PUT", {
+            "message": f"Aktualizacje: wycofanie {stack} z {sha[:8]} (smoke ❌)",
+            "content": base64.b64encode(base64.b64decode(old["content"])).decode(),
+            "sha": cur["sha"], "branch": branch})
+    prs = ", ".join(f"#{n}" for n in entry["prs"])
+    p = gh(f"repos/{REPO}/pulls", "POST", {
+        "title": f"Aktualizacje: wycofanie {stack} ({prs}) po nieudanym teście działania",
+        "head": branch, "base": "main",
+        "body": (f"Automat `renowacja` (HOM-213): po wdrożeniu {prs} test działania stosu "
+                 f"`{stack}` miał ❌, `app-rollback` przywrócił poprzednie pliki w CT 101. "
+                 f"Ten PR cofa {sha[:8]} w repo, żeby `main` zgadzał się z CT 101. "
+                 f"Zmienia `docker-compose.yml`, więc scala właściciel.")})
+    return p.get("html_url")
+
+
+# --- Linear -----------------------------------------------------------------------------------
+def linear(query, variables=None):
+    with open(LINEAR_TOKEN) as f:
+        tok = f.read().strip()
+    req = urllib.request.Request(LINEAR_API, method="POST", data=json.dumps(
+        {"query": query, "variables": variables or {}}).encode(), headers={
+        "Authorization": tok, "Content-Type": "application/json",
+        "User-Agent": "homelab-renowacja"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        res = json.load(r)
+    if res.get("errors"):
+        raise Fail("Linear: " + "; ".join(e.get("message", "?") for e in res["errors"]))
+    return res["data"]
+
+
+def linear_issue(title, description, ask=None, labels=None):
+    """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url)."""
+    t = linear("""query { team(id: "HOM") { id labels(first: 100) {
+        nodes { id name isGroup parent { name } } } } }""")["team"]
+    names = {(f"{x['parent']['name']}/" if x.get("parent") else "") + x["name"]: x["id"]
+             for x in t["labels"]["nodes"] if not x.get("isGroup")}
+    ids = [names[n] for n in (labels or LINEAR_LABELS) if n in names]
+    i = linear("""mutation($i: IssueCreateInput!) { issueCreate(input: $i) {
+        issue { id identifier url } } }""", {"i": {
+        "teamId": t["id"], "title": title, "description": description, "labelIds": ids}})
+    i = i["issueCreate"]["issue"]
+    if ask:
+        linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
+               {"i": {"issueId": i["id"], "body": ask}})
+    return i["identifier"], i["url"]
+
+
+def linear_open(ident):
+    """False when the issue is Done or Canceled (the hold on its stack ends)."""
+    s = linear("query($id: String!) { issue(id: $id) { state { type } } }", {"id": ident})
+    return s["issue"]["state"]["type"] not in ("completed", "canceled")
+
+
+# --- one pass ---------------------------------------------------------------------------------
+def load():
+    try:
+        with open(os.path.join(STATE_DIR, "stan.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"ostatni": None, "czeka": {}, "wstrzymane": {}}
+
+
+def save(state):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    path = os.path.join(STATE_DIR, "stan.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def in_window(now):
+    return WINDOW[0] <= now.time() < WINDOW[1]
+
+
+def collect(commits, pending):
+    """Merge new Renovate commits into pending: {stack: {prs, commits, files}}."""
+    for c in commits:
+        if not is_renovate(c):
+            continue
+        files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
+        pr = pr_number(c["commit"]["message"])
+        for stack in sorted({f.split("/")[1] for f in files
+                             if f.startswith("deploy/") and f.count("/") >= 2}):
+            e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
+            if pr and pr not in e["prs"]:
+                e["prs"].append(pr)
+            e["commits"].append(c["sha"])
+            e["files"] = sorted(set(e["files"]) | {f for f in files
+                                                   if f.startswith(f"deploy/{stack}/")})
+    return pending
+
+
+def wdroz(stack):
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "wdroz.py"), stack],
+                       capture_output=True, text=True, timeout=WDROZ_TIMEOUT)
+    return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
+
+
+def block(out):
+    out = out if len(out) <= OUT_LIMIT else "…\n" + out[-OUT_LIMIT:]
+    return f"\n\n<details><summary>wdroz.py</summary>\n\n```\n{out}\n```\n</details>"
+
+
+def fail_report(stack, entry, out, head, dry):
+    prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
+    rolled = "→ wycofuję" in out
+    try:
+        revert = revert_pr(stack, entry, head, dry) if rolled else None
+    except Fail as e:
+        revert, out = None, out + f"\nrenowacja: PR cofający się nie udał: {e}"
+    gh_url = f"https://github.com/{REPO}/pull"
+    title = f"Renovate: {stack} po aktualizacji {prs} nie przeszedł testu działania"
+    desc = (f"Automat `renowacja` (HOM-213) wdrożył aktualizacje Renovate {prs} stosu `{stack}`. "
+            f"Test działania miał ❌. "
+            + ("`app-rollback` przywrócił poprzednie pliki w CT 101. " if rolled else
+               "Wycofania nie było (nic nowego nie wdrożono albo stos był zepsuty wcześniej). ")
+            + (f"PR cofający wersję w repo: {revert}. " if revert else
+               "PR cofającego nie ma (kilka commitów albo pliki zmieniły się później). ")
+            + f"Kolejne aktualizacje `{stack}` z Renovate czekają, aż to zadanie będzie zamknięte."
+            + "\n\n+++ Agent notes\n\n```\n" + out[-OUT_LIMIT:] + "\n```\n\n+++")
+    steps = (f"1. Przejrzyj wynik testu pod PR-em: {gh_url}/{entry['prs'][0]}\n" if entry["prs"]
+             else "1. Przejrzyj opis tego zadania.\n")
+    steps += (f"2. Scal PR cofający: {revert}\n" if revert and not dry else
+              "2. Zdecyduj: zostaw starą wersję (agent przygotuje PR cofający) albo zleć "
+              "agentowi naprawę.\n")
+    steps += ("3. Jeśli ta wersja ma zostać pominięta na stałe, napisz to w komentarzu: agent "
+              "doda regułę w `renovate.json`.\n")
+    ask = ("**Dla właściciela**\n\n"
+           f"**Co:** aktualizacja `{stack}` ({prs}) nie przeszła testu działania"
+           + (" i została wycofana w CT 101.\n\n" if rolled else
+              "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
+           + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
+           f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
+           f"**Jak sprawdzić:** kafelek „Testy działania” na Homepage pokazuje `{stack}` bez ❌.\n\n"
+           f"**Co agent zrobi potem:** naprawi albo przypnie wersję i zamknie to zadanie; wtedy "
+           f"automat wznowi wdrożenia `{stack}`.")
+    if dry:
+        print(f"[Linear] {title}\n{ask}")
+        return "HOM-?", "(sucho)", revert
+    try:
+        ident, url = linear_issue(title, desc, ask)
+    except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
+        print(f"renowacja: zadanie w Linear nie powstało ({e}); {stack} wstrzymany jako "
+              f"{NO_ISSUE}", file=sys.stderr)
+        ident, url = NO_ISSUE, (f"(Linear niedostępny, zadania nie ma: agent zakłada je ręcznie "
+                                f"i wpisuje do stan.json `wstrzymane`)")
+    return ident, url, revert
+
+
+def one_pass(now, dry=False):
+    state = load()
+    if in_window(now):
+        print(f"renowacja: okno backupu ({now:%H:%M}), nic nie robię")
+        return 0
+    for stack, ident in list(state["wstrzymane"].items()):
+        if ident == NO_ISSUE:
+            print(f"renowacja: {stack} wstrzymany bez zadania w Linear (stan.json)",
+                  file=sys.stderr)
+            continue
+        try:
+            if not linear_open(ident):
+                print(f"renowacja: {ident} zamknięte, wznawiam {stack}")
+                del state["wstrzymane"][stack]
+        except (Fail, OSError, urllib.error.URLError, KeyError) as e:
+            print(f"renowacja: stan {ident} nieznany ({e}); {stack} nadal wstrzymany",
+                  file=sys.stderr)
+    commits, head = new_commits(state["ostatni"])
+    pending = collect(commits, state["czeka"])
+    state["ostatni"] = head
+    if not dry:
+        save(state)  # commits are now in "czeka": a crash below does not lose them
+    for stack, entry in sorted(pending.items()):
+        prs = entry["prs"]
+        t = clock()
+        if not dry and (in_window(t) or in_window(t + LEAD) or t - now >= PASS_BUDGET):
+            print(f"renowacja: {t:%H:%M}, za blisko okna backupu albo przebieg za długi; "
+                  f"{', '.join(sorted(pending))} czekają na następny przebieg")
+            break
+        if stack in state["wstrzymane"]:
+            ident = state["wstrzymane"][stack]
+            for pr in prs:
+                comment(pr, f"⏸️ `renowacja`: `{stack}` wstrzymany do zamknięcia {ident} "
+                            f"(poprzednia aktualizacja nie przeszła testu działania). "
+                            f"Nie wdrażam.", dry)
+            del pending[stack]
+            continue
+        other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
+        if stack not in AUTO or other:
+            why = (f"stos poza `[apps]` w pve-op" if stack not in AUTO else
+                   f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
+                   f"obraz budowany lokalnie, app-deploy go nie zbuduje")
+            for pr in prs:
+                comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
+                            f"Wdrożenie ręczne: docs/aktualizacje.md, „Procedura wdrożenia "
+                            f"(agent)”.", dry)
+            del pending[stack]
+            continue
+        if dry:
+            print(f"(sucho) wdroz.py {stack} dla {prs}")
+            continue
+        rc, out = wdroz(stack)
+        print(f"== {stack}: wdroz.py kod {rc}\n{out}")
+        if rc == 0:
+            for pr in prs:
+                comment(pr, f"✅ `renowacja`: `{stack}` wdrożony w CT 101, test działania "
+                            f"bez ❌ ({clock():%Y-%m-%d %H:%M})." + block(out), dry)
+        elif rc == 1:
+            ident, url, revert = fail_report(stack, entry, out, head, dry)
+            state["wstrzymane"][stack] = ident
+            for pr in prs:
+                comment(pr, f"❌ `renowacja`: `{stack}` po wdrożeniu nie przeszedł testu "
+                            f"działania" + (", wycofany w CT 101" if "→ wycofuję" in out else "")
+                            + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
+                            + "." + block(out), dry)
+        else:
+            entry["proby"] = entry.get("proby", 0) + 1
+            print(f"renowacja: {stack}: wdroz.py kod {rc} (nie wynik smoke: pve-op zajęty, "
+                  f"odmowa albo błąd wdrożenia), próba {entry['proby']}/{MAX_TRIES}",
+                  file=sys.stderr)
+            if entry["proby"] < MAX_TRIES:
+                if not dry:
+                    save(state)
+                continue
+            ident, url = ("HOM-?", "(sucho)") if dry else linear_issue(
+                f"Renovate: nie udało się wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
+                f"Automat `renowacja` (HOM-213) {MAX_TRIES} razy nie wdrożył `{stack}` "
+                f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
+                f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
+                f"przez `wdroz.py`.\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++",
+                labels=AGENT_LABELS)
+            for pr in prs:
+                comment(pr, f"⚠️ `renowacja`: `{stack}` niewdrożony po {MAX_TRIES} próbach "
+                            f"(kod {rc}, nie wynik testu). Zadanie: {url}." + block(out), dry)
+        del pending[stack]
+        save(state)
+    state["czeka"] = pending
+    if not dry:
+        save(state)
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--sucho", action="store_true", help="dry run: change nothing")
+    a = ap.parse_args(argv)
+    try:
+        return one_pass(clock(), dry=a.sucho)
+    except (Fail, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"renowacja: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

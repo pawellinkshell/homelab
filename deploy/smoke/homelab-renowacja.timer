@@ -1,0 +1,10 @@
+[Unit]
+Description=Wdrożenie aktualizacji Renovate co 30 min, poza oknem backupu (HOM-213)
+
+[Timer]
+# :20 i :50, między przebiegami homelab-smoke (:07, :37). Okno 01:30–05:00 pomija sam skrypt.
+OnCalendar=*:20/30
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
