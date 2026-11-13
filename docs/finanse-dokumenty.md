@@ -42,10 +42,19 @@ Tag `paperless`, pole „Firefly” i tag `firefly` dopisuje ten sam kontener `d
 | Uber, Uber Eats, Uber One | `noreply@uber.com`, `uberone@uber.com` (przejazd, zamówienie, płatność) | jak Bolt |
 | Enea, należność | `powiadomienia@ebok.enea.pl`, „Należność … wynosi X zł, z terminem płatności do dnia …” | ta sama kwota i „enea” w opisie, do 10 dni po terminie płatności; gdy żadnego wydatku z tą kwotą nie ma: ostatnia zaliczka „Opłata za prąd” z „enea” w opisie w ciągu 31 dni przed terminem (nie wcześniej niż 2 dni przed mailem) |
 | Enea, rozliczenie | to samo, „Wynik rozliczenia … wynosi X zł” | pierwsza wpłata zaliczki „Opłata za prąd” po mailu (do 40 dni) |
+| Przelewy24 | `no-reply@przelewy24.pl`, „Nowa transakcja płatnicza” i „Potwierdzenie” | jak Bolt; oba maile jednej płatności dają **jeden** dokument (numer `P24-…`) |
+| Tpay | `noreply@tpay.com`, „Nowa transakcja płatnicza” i „Potwierdzenie transakcji” | jak Bolt; jeden dokument na numer `TR-…` |
+| Curve | `support@imaginecurve.com`, „Curve Receipt: Purchase at …” (kwota w PLN) | jak Bolt, przy kilku: „crv” w opisie. „Updated Curve Receipt” (zmiana karty) to ten sam zakup, bez drugiego dokumentu |
+| ZEC (ciepło) | `ebok@zec-service.com.pl`, „Wartość faktury brutto … Termin zapłaty …” | faktura jest płacona stałym zleceniem w stałej kwocie, z numerem odbiorcy w tytule: ostatnie takie zlecenie przed terminem, najwcześniej 10 dni przed mailem |
+| Ikano (rata) | `obsluga.klienta@ikano.pl`, „Zestawienie operacji za …”, „Suma wpłat … wynosi X zł” | ta sama kwota i „ikano” w opisie, do 40 dni **przed** mailem (zestawienie przychodzi po spłacie) |
 
 Raty Enei ([HOM-217](https://linear.app/pawel-linkshell-homelab/issue/HOM-217)): w styczniu Enea wysyła kilka faktur prognozowych naraz, każdą z innym terminem (np. 150,87 zł do 12.03 i 150,87 zł do 12.05; to nie duplikaty). Nie płaci się ich osobnym przelewem: płaci je stałe zlecenie „Opłata za prąd” około 4. dnia miesiąca, w kwocie zaliczki (np. 200 zł), a różnicę wyrównuje rozliczenie. Dlatego rata dostaje zaliczkę z miesiąca swojego terminu. Bierze się zawsze ostatnią zaliczkę przed terminem; gdy ma już inny dokument (np. dwie raty z tym samym terminem), rata idzie do decyzji, a starsza zaliczka nie jest brana w zastępstwie.
 
-Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea bez kwoty trafia do Paperlessa, ale bez dopasowania.
+Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea bez kwoty trafia do Paperlessa, ale bez dopasowania; tak samo zestawienie Ikano bez wpłat i zakup Curve w innej walucie niż PLN.
+
+Ten sam zakup bywa opisany dwa razy: przejazd Bolt opłacony kartą Curve albo Traficar przez Przelewy24 kartą Curve. Transakcja dostaje wtedy jeden dokument (ten, który pierwszy pasował), a drugi zostaje w Paperlessie bez odnośnika i **nie** trafia na listę do decyzji (stan `inny-dokument`). Zakup Curve bez transakcji (karta, której nie ma w Firefly, np. Citi) też nie jest do decyzji (stan `bez-transakcji`).
+
+Po dodaniu źródeł odsiew raz przegląda archiwum od 1.01.2025 jeszcze raz (`DOK_WERSJA`); dokumenty, które już są, pomija.
 
 ### Bezpieczeństwo
 
@@ -88,7 +97,19 @@ Pozycje starsze niż 60 dni nie są już sprawdzane. Po zmianie reguł (nowa wer
 
 Żadna transakcja nie dostała dwóch dokumentów. Enea dopasowywała się słabo, bo należności to raty płacone stałą zaliczką, a nie przelewem z tą kwotą.
 
-Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do decyzji** (było 88 i 31). Enea, należność: 13 z 15; zostały 5,60 zł (ten sam termin co inna rata, zaliczka zajęta) i 15,41 zł (mail 19.10, termin 2.11, w tym oknie nie było zaliczki). Pozostałe źródła (Przelewy24 i Tpay, które wysyłają po dwa maile na płatność; ZEC z kwotą tylko w PDF; Ikano, Curve, Spliit) mają osobne zadania w Linear.
+Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do decyzji** (było 88 i 31). Enea, należność: 13 z 15; zostały 5,60 zł (ten sam termin co inna rata, zaliczka zajęta) i 15,41 zł (mail 19.10, termin 2.11, w tym oknie nie było zaliczki). Pozostałe źródła doszły w [HOM-216](https://linear.app/pawel-linkshell-homelab/issue/HOM-216), niżej.
+
+### Nowe źródła (HOM-216, 2026-11-13, próba bez zapisu na tych samych danych)
+
+| Źródło | Maile | Dokumenty | Dopasowane | Do decyzji | Bez decyzji |
+|---|---|---|---|---|---|
+| Curve | 334 | 280 | 181 | 9 kilka transakcji | 44 drugi dokument, 38 bez transakcji, 8 bez kwoty w PLN |
+| Przelewy24 | 75 | 71 | 59 | 6 brak transakcji, 2 kilka | 4 drugi dokument |
+| Tpay | 47 | 25 | 22 | 2 brak transakcji | 1 drugi dokument |
+| ZEC | 23 | 23 | 23 (zlecenie stałe) | — | — |
+| Ikano | 19 | 19 | 15 | — | 4 zestawienia bez wpłat |
+
+Żadna transakcja nie dostała dwóch dokumentów. W opisie zadania kwota ZEC miała być tylko w PDF, ale w mailach od 2025 jest w treści (PDF-u ZEC nie wysyła). Spliit nie wysyła maili z paragonami (w archiwum nie ma ani jednego), więc nie ma tu czego łączyć.
 
 ## Wdrożenie
 
