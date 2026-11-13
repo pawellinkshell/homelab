@@ -10,7 +10,8 @@ SRC = os.path.join(HERE, "..", "..", "scripts", "smoke")
 
 class Copies(unittest.TestCase):
     def test_copies_match_scripts_smoke(self):
-        for name in ("smoke.py", "smoke.json"):
+        for name in ("smoke.py", "smoke.json", "wdroz.py", "renowacja.py",
+                     "sonda_paperless_gotenberg.py"):
             with open(os.path.join(HERE, name), "rb") as a, open(os.path.join(SRC, name), "rb") as b:
                 self.assertEqual(a.read(), b.read(), f"cp scripts/smoke/{name} deploy/smoke/")
 
@@ -19,11 +20,23 @@ class Copies(unittest.TestCase):
             m = json.load(f)
         self.assertEqual(m["targets"], ["103"])
         srcs = {x["src"] for x in m["files"]}
-        self.assertEqual(srcs, {"smoke.py", "smoke.json", "homelab-smoke.service", "homelab-smoke.timer"})
+        self.assertEqual(srcs, {"smoke.py", "smoke.json", "wdroz.py", "renowacja.py",
+                                "sonda_paperless_gotenberg.py", "homelab-smoke.service",
+                                "homelab-smoke.timer", "homelab-renowacja.service",
+                                "homelab-renowacja.timer"})
+        dests = {x["dest"] for x in m["files"] if x["src"].endswith(".py")}
+        self.assertEqual({os.path.dirname(d) for d in dests}, {"/usr/local/lib/homelab-smoke"},
+                         "renowacja.py runs wdroz.py, which imports smoke and reads the probe "
+                         "from its own directory")
         with open(os.path.join(HERE, "homelab-smoke.service"), encoding="utf-8") as f:
             unit = f.read()
         self.assertIn("--zapisz /var/lib/claude-usage/smoke.json", unit)
         self.assertIn("User=claude", unit)
+        with open(os.path.join(HERE, "homelab-renowacja.service"), encoding="utf-8") as f:
+            unit = f.read()
+        self.assertIn("/usr/local/lib/homelab-smoke/renowacja.py", unit)
+        self.assertIn("User=claude", unit)
+        self.assertIn("StateDirectory=homelab-renowacja", unit)
 
 
 if __name__ == "__main__":

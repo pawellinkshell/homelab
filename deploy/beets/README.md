@@ -38,6 +38,23 @@ Inna muzyka wrzucona poza `albumy/` i `single/` trafia do `single/`. Foldery zac
 
 Ustawienia Resony: format „FLAC (głębia źródła)”, jakość Spotify „Bezstratna”, zapis tekstów `.lrc` włączony. 1 godzina muzyki to około 0,3–0,6 GB (FLAC 16 bit) albo do 1,5 GB (24 bit).
 
+## Biblioteka ze Spotify: playlisty i lista brakujących (HOM-184)
+
+Polubione utwory, zapisane albumy i playlisty ze Spotify trafiają do Navidrome jako playlisty z utworami, które już są w bibliotece. Czego brak, to lista zakupów ([HOM-184](https://linear.app/pawel-linkshell-homelab/issue/HOM-184)). Dźwięku ze Spotify nic tu nie pobiera.
+
+1. Eksport: spotify.com → Konto → Prywatność → „Pobierz swoje dane” → „Dane konta”. Spotify przysyła ZIP mailem (zwykle w kilka dni).
+2. ZIP (bez rozpakowywania) wgraj przez File Browser do `muzyka-do-importu/spotify/`. Pętla beets nie rozpakowuje go jako albumu. Nowszy eksport wgraj obok: liczy się najnowszy ZIP.
+3. Co godzinę wtyczka [`spotifylib.py`](spotifylib.py) (`beet spotify`) porównuje utwory z biblioteką beets:
+   - wykonawca + tytuł bez wielkości liter, akcentów i znaków; „feat. X” i „(with X)” pomijane; „Tytuł - X Remix” ze Spotify = „Tytuł (X Remix)” w bibliotece; „- Remastered 2011” znika;
+   - tytuł bez wersji ze Spotify pasuje też do wersji w bibliotece („Arahja” → „Arahja (Live)”, w raporcie jako przybliżone), ale remiks ze Spotify nigdy nie pasuje do oryginału;
+   - przy kilku plikach wygrywa nagranie ze Spotify, potem FLAC, potem wyższy bitrate.
+4. Wynik:
+   - `muzyka/Playlists/Spotify - <nazwa>.m3u8`: każda playlista i „Spotify - Polubione”. Navidrome importuje je sam. Nowe pliki w bibliotece dopisują się do playlist w kolejnym przebiegu; pliki zmieniają się tylko przy zmianie treści, więc playlisty się nie dublują. Playlisty usuniętej w Spotify nikt nie kasuje (w logu „nie ma jej w eksporcie”).
+   - `muzyka/Spotify - brakujące.md`: ile utworów, albumów i playlist, ile jest, ile brak; brakujące utwory pogrupowane po albumach z linkami do wyszukiwania w Bandcamp, Qobuz i 7digital.
+   - `/opt/beets/config/spotify.json`: same liczby (na przyszły kafelek Homepage).
+
+Eksport „Dane konta” nie ma ISRC; gdy plik ma pole `spotify_track_id` albo ISRC zgodny z eksportem, dopasowanie idzie najpierw po nim.
+
 ## Co robi import
 
 Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
@@ -131,6 +148,7 @@ docker exec beets beet identify --report                       # tabela: co rozp
 docker exec beets beet ls -f '$comments' 'title:Hot Mix'       # tracklista miksu
 docker exec beets beet recordings                              # plan dla nagrań ze Spotify; --apply zapisuje; kroki: stage clean merge tidy
 docker exec beets beet ls -f '$albumartist - $album | $track $title | $spotify_title' data_source:Spotify   # nagrania w bibliotece
+docker exec beets beet spotify                                 # plan playlist ze Spotify i liczby; --apply zapisuje (HOM-184)
 docker exec -i -e ANALYZE=/app/analyze.py essentia python3 - < essentia/test_find_cutoff.py   # test find_cutoff() (potrzebuje numpy)
 ```
 

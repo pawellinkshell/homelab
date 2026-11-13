@@ -60,6 +60,7 @@ plugins:
   - discogsfill
   - identify
   - recordings
+  - spotifylib
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]

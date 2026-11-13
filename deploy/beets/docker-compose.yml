@@ -24,6 +24,7 @@ services:
       - ./discogsfill.py:/plugins/discogsfill.py:ro
       - ./identify.py:/plugins/identify.py:ro
       - ./recordings.py:/plugins/recordings.py:ro
+      - ./spotifylib.py:/plugins/spotifylib.py:ro
       - /mnt/crucial/media/muzyka:/music
       - /mnt/crucial/media/muzyka-do-importu:/inbox
       - /mnt/crucial/media/dzwonki:/dzwonki
