@@ -33,7 +33,7 @@ class Item(types.SimpleNamespace):
 class FakeFile(types.SimpleNamespace):
     """MediaFile stand-in: tags from a dict keyed by file name, save() records the change."""
     def __init__(self, tags, **kw):
-        d = dict(encoder="", artist="", albumartist="", album="", title="", lyrics=None, label=None,
+        d = dict(encoder="", isrc="", length=200.0, artist="", albumartist="", album="", title="", lyrics=None, label=None,
                  disc=1, disctotal=1, art=None, mgfile=types.SimpleNamespace(tags=tags))
         d.update(kw)
         super().__init__(**d)
@@ -142,6 +142,25 @@ class Stage(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.inbox, "Mix", "keep.txt")))
         self.assertTrue(os.path.isdir(os.path.join(self.inbox, "spotify")))
         self.assertTrue(os.path.isdir(os.path.join(self.inbox, "albumy", "A")))
+
+    def test_same_track_twice_keeps_longest(self):
+        self.put("F/Felicità/a.flac", encoder="Resona 0.4.1", artist="F", album="Felicità", isrc="USBI10000114", length=191.0,
+                 track=2, raw={"tracknumber": ["2"]})
+        open(os.path.join(self.inbox, "F/Felicità/a.lrc"), "w").close()
+        self.put("F/Felicità/a (2).flac", encoder="Resona 0.4.1", artist="F", album="Felicità", isrc="USBI10000114",
+                 length=192.0, track=1, raw={"tracknumber": ["1"], "discnumber": ["1"]})
+        self.put("F/Felicità/b.flac", encoder="Resona 0.4.1", album="Felicità", isrc="", artist="F", title="B",
+                 length=100.0)
+        self.put("F/Felicità/b (2).flac", encoder="Resona 0.4.1", album="Felicità", isrc="", artist="F",
+                 title="B", length=100.0)
+        self.put("F/Felicità/c.flac", encoder="Resona 0.4.1", album="Felicità", isrc="", artist="F", title="B",
+                 length=300.0)
+        self.run_stage()
+        d = os.path.join(self.inbox, "nagrania", "F", "Felicità")
+        self.assertEqual(sorted(os.listdir(d)), ["a (2).flac", "b.flac", "c.flac"])
+        dup = os.path.join(self.aside, "duplikaty-nagran", "F", "Felicità")
+        self.assertEqual(sorted(os.listdir(dup)), ["a.flac", "a.lrc", "b (2).flac"])
+        self.assertFalse(os.path.exists(os.path.join(self.inbox, "F")))
 
     def test_dry_run_changes_nothing(self):
         p = self.put("r.flac", encoder="Resona 0.4.1", album="A")

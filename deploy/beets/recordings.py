@@ -5,7 +5,9 @@ exact Spotify tags (album, track/disc number, date, ISRC, label as ORGANIZATION,
 640 px cover, ENCODER=Resona x.y) and sometimes a synced-lyrics `.lrc` next to it.
 These tags are better than any guess, so recordings take their own path through the inbox loop:
 
-  stage    (before import) every recording anywhere in /inbox -> /inbox/nagrania/<album artist>/<album>/:
+  stage    (before import) the same track recorded twice ("X.flac" + "X (2).flac", same ISRC, often with
+           different track numbers) keeps one file, the longest; the others go to /odlozone/duplikaty-nagran.
+           Then every recording anywhere in /inbox -> /inbox/nagrania/<album artist>/<album>/:
            the .lrc goes into the LYRICS tag (then to /odlozone/lrc), ORGANIZATION is copied to LABEL,
            the embedded cover is saved as cover.jpg (fetchart takes it for the album), a disc number
            above the disc total raises the total. Other music outside albumy/ and single/ moves to single/.
@@ -107,6 +109,42 @@ def walk_audio(inbox, skip):
                 yield os.path.join(dp, f)
 
 
+def tag_count(mf):
+    try:
+        return len([k for k in mf.mgfile.tags.keys()])
+    except Exception:
+        return 0
+
+
+def pick_copies(recordings, tolerance=5.0):
+    """The same track recorded more than once -> keep one. Returns (kept, [(dropped path, kept path)]).
+
+    Copies share the ISRC; Resona may give them different track numbers, so tags are not compared.
+    Without an ISRC: same artist and title and a length within `tolerance` seconds.
+    The longest copy wins (a cut start or end is the usual fault), then the one with more tags,
+    then the shorter path ("X.flac" before "X (2).flac").
+    """
+    groups = {}
+    for path, mf in recordings:
+        isrc = (getattr(mf, "isrc", "") or "").strip().upper()
+        k = ("isrc", isrc) if isrc else ("tags", ln.key(mf.artist or ""), ln.key(mf.title or ""))
+        groups.setdefault(k, []).append((path, mf))
+    kept, dropped = [], []
+    for k, recs in groups.items():
+        rank = sorted(recs, key=lambda r: (-round(r[1].length or 0, 1), -tag_count(r[1]), len(r[0]), r[0]))
+        winners = []
+        for path, mf in rank:
+            best = next((w for w in winners
+                         if k[0] == "isrc" or abs((w[1].length or 0) - (mf.length or 0)) <= tolerance), None)
+            if best is None:
+                winners.append((path, mf))
+            else:
+                dropped.append((path, best[0]))
+        kept.extend(winners)
+    kept.sort(key=lambda r: r[0])
+    return kept, dropped
+
+
 def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
     """Move recordings to stage/<album artist>/<album>/, everything loose to single/."""
     if open_file is None:
@@ -114,22 +152,35 @@ def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
     keep = {os.path.join(inbox, d) for d in KEEP_DIRS}
     moved = loose = 0
     emptied = set()
+    recordings = []
     for path in list(walk_audio(inbox, {stage})):
         try:
             mf = open_file(path)
         except Exception as e:
             print(f"ERR {path}: {e}", file=sys.stderr)
             continue
-        if not is_recording(mf):
-            if os.path.dirname(path) == inbox or not any(path.startswith(k + os.sep) for k in keep):
-                dest = unique(os.path.join(inbox, "single", os.path.relpath(path, inbox)))
-                print(f"single\t{path}\t-> {dest}")
-                loose += 1
-                if apply:
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    shutil.move(path, dest)
-                    emptied.add(os.path.dirname(path))
+        if is_recording(mf):
+            recordings.append((path, mf))
             continue
+        if os.path.dirname(path) == inbox or not any(path.startswith(k + os.sep) for k in keep):
+            dest = unique(os.path.join(inbox, "single", os.path.relpath(path, inbox)))
+            print(f"single\t{path}\t-> {dest}")
+            loose += 1
+            if apply:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.move(path, dest)
+                emptied.add(os.path.dirname(path))
+    kept, dropped = pick_copies(recordings)
+    for path, best in dropped:
+        print(f"dup\t{path}\t= {best}")
+        if apply:
+            for f in (path, os.path.splitext(path)[0] + ".lrc"):
+                if os.path.isfile(f):
+                    out = unique(os.path.join(aside, "duplikaty-nagran", os.path.relpath(f, inbox)))
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    shutil.move(f, out)
+            emptied.add(os.path.dirname(path))
+    for path, mf in kept:
         album_artist = mf.albumartist or mf.artist
         album = mf.album or mf.title
         dest_dir = os.path.join(stage, safe(album_artist), safe(album))
@@ -168,7 +219,7 @@ def step_stage(apply, inbox=INBOX, stage=STAGE, aside=en.ASIDE, open_file=None):
             shutil.move(lrc, out)
         emptied.add(os.path.dirname(path))
     prune_sources(emptied, inbox, keep | {stage})
-    print(f"stage: recordings={moved} loose={loose} apply={apply}", file=sys.stderr)
+    print(f"stage: recordings={moved} copies={len(dropped)} loose={loose} apply={apply}", file=sys.stderr)
 
 
 def prune_sources(dirs, inbox, keep):

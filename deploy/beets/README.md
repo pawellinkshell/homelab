@@ -27,6 +27,7 @@ Nie wgrywaj muzyki bezpośrednio do `muzyka/`: ominie porządkowanie.
 
 Utwory nagrane z aplikacji Spotify programem [Resona](https://github.com/InstaZDLL/resona) na komputerze z Windows ([HOM-189](https://linear.app/pawel-linkshell-homelab/issue/HOM-189)) wrzucaj do `muzyka-do-importu` w dowolne miejsce, także luzem albo w folderach `Wykonawca/Album/`, jak zapisuje je Resona. Rozpoznaje je wtyczka [`recordings.py`](recordings.py) po tagu `ENCODER=Resona …`. Takie pliki mają dokładne tagi ze Spotify (album, numer utworu i płyty, rok, ISRC, wytwórnia, BPM, tonacja, gatunek, okładka 640 px), więc beets ich nie zgaduje:
 
+1. Ten sam utwór nagrany kilka razy (np. „X.flac” i „X (2).flac”, ten sam ISRC, czasem z innym numerem utworu) zostaje raz: najdłuższa kopia, przy remisie ta z pełniejszymi tagami. Pozostałe idą do `odlozone/duplikaty-nagran/` ([HOM-204](https://linear.app/pawel-linkshell-homelab/issue/HOM-204)).
 1. Nagranie trafia do `nagrania/<wykonawca albumu>/<album>/`. Plik `.lrc` obok (tekst z czasami) wchodzi do tagu tekstu, potem idzie do `odlozone/lrc/`. Wytwórnia z tagu `ORGANIZATION` trafia do pola wytwórni, okładka z pliku zostaje okładką albumu.
 2. Import jako album z tagami pliku, bez dopasowania do MusicBrainz, z polem `data_source=Spotify`. Kroki dla singli (dzwonki, rok, składanki, AcoustID) go pomijają.
 3. Kolejne utwory tego samego albumu, nagrane później, dołączają do albumu w bibliotece (jeden folder, jedna okładka). Ten sam utwór nagrany drugi raz: zostaje lepszy plik, drugi idzie do `odlozone/`.
