@@ -220,7 +220,8 @@ def doc_url(doc_id):
 
 def doc_id_from_url(url):
     """Paperless document id of a link written here or pasted by hand, else None."""
-    m = re.fullmatch(re.escape(PAPERLESS_LINK) + r"/documents/(\d{1,9})(?:/(?:details)?)?/?", url or "")
+    hosts = "|".join(re.escape(h.rstrip("/")) for h in (PAPERLESS_LINK, PAPERLESS_TS_LINK))
+    m = re.fullmatch(r"(?:" + hosts + r")/documents/(\d{1,9})(?:/(?:details)?)?/?", url or "")
     return int(m.group(1)) if m else None
 
 

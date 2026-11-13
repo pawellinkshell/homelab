@@ -287,6 +287,8 @@ class Sync(unittest.TestCase):
         for url, want in (("http://192.168.51.12:8000/documents/475/details", 475),
                           ("http://192.168.51.12:8000/documents/12/", 12),
                           ("http://192.168.51.12:8000/documents/12", 12),
+                          ("https://docs.tail5ef6d5.ts.net/documents/7/details", 7),
+                          ("https://docs.tail5ef6d5.ts.net.evil.example/documents/7/details", None),
                           ("http://evil.example/documents/12/details", None),
                           ("http://192.168.51.12:8000/documents/12/details?x=1", None),
                           ("http://192.168.51.12:8000/documents/abc/details", None), ("", None), (None, None)):

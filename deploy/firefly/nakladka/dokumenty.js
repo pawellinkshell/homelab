@@ -13,6 +13,13 @@
     });
   }
 
+  // Transaction group id from the row's own link (the map is keyed by group id).
+  function groupId(row) {
+    var a = row.querySelector("a[href*='/transactions/show/']");
+    var m = a && SHOW.exec(new URL(a.getAttribute("href"), location.href).pathname);
+    return m ? m[1] : null;
+  }
+
   function docLink(base, docId, label) {
     var a = document.createElement("a");
     a.href = base + "/documents/" + Number(docId) + "/details";
@@ -53,8 +60,11 @@
             f.title = "Transakcje z dokumentem w Paperless";
             f.textContent = "Dokument";
             cell.appendChild(f);
-          } else if (row.getAttribute("data-id") && map[row.getAttribute("data-id")]) {
-            cell.appendChild(docLink(base, map[row.getAttribute("data-id")], ""));
+          } else if (row.getAttribute("data-id")) {
+            var id = groupId(row);
+            if (id && map[id]) {
+              cell.appendChild(docLink(base, map[id], ""));
+            }
           }
           cells[i].parentNode.insertBefore(cell, cells[i].nextSibling);
           return;
