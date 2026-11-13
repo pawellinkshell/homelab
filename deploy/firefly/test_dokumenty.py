@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Unit tests for dokumenty.py (HOM-171): python3 deploy/firefly/test_dokumenty.py"""
+import contextlib
+import datetime
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("dokumenty", os.path.join(HERE, "dokumenty.py"))
+d = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(d)
+
+TODAY = datetime.date(2026, 11, 20)
+
+
+def tx(id_, date, amount, text="", url="", split=False):
+    return {"id": str(id_), "journal": str(id_ * 10), "date": date, "amount": amount, "text": text.lower(),
+            "opis": text[:60], "url": url, "split": split}
+
+
+def entry(plik="poczta-bolt-20261110-aaaaaaaaaa.eml", zrodlo="bolt", data="2026-11-10", kwota=12.49,
+          rodzaj="paragon", termin=None):
+    return {"plik": plik, "zrodlo": zrodlo, "data": data, "kwota": kwota, "rodzaj": rodzaj, "termin": termin}
+
+
+class Queue(unittest.TestCase):
+    def test_only_expected_shape(self):
+        self.assertTrue(d.valid_entry(entry()))
+        self.assertTrue(d.valid_entry(entry(zrodlo="enea", rodzaj="rozliczenie", kwota=None)))
+        for bad in (entry(plik="../x.eml"), entry(plik="a/b.eml"), entry(zrodlo="allegro"),
+                    entry(rodzaj="inne"), entry(data="2026-13-01"), entry(kwota=None), entry(kwota=-3),
+                    entry(kwota="12"), "x", None):
+            self.assertFalse(d.valid_entry(bad), bad)
+
+    def test_read_queue_drops_bad_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "q.json")
+            with open(p, "w") as f:
+                json.dump({"wersja": 1, "dokumenty": [entry(), entry(plik="../etc")]}, f)
+            self.assertEqual(d.read_queue(p), [entry()])
+            self.assertEqual(d.read_queue(os.path.join(tmp, "brak.json")), [])
+
+
+class Match(unittest.TestCase):
+    def test_card_receipt_by_amount_and_window(self):
+        txs = [tx(1, "2026-11-11", 12.49, "CRV*BOLT.EU"), tx(2, "2026-11-11", 12.50, "BOLT"),
+               tx(3, "2026-11-20", 12.49, "BOLT"), tx(4, "2026-11-07", 12.49, "BOLT")]
+        t, reason, _ = d.match(entry(), txs)
+        self.assertEqual((t["id"], reason), ("1", ""))
+
+    def test_name_then_closest_date_break_ties(self):
+        txs = [tx(1, "2026-11-10", 12.49, "Sklep"), tx(2, "2026-11-12", 12.49, "Bolt Operations")]
+        self.assertEqual(d.match(entry(), txs)[0]["id"], "2")
+        txs = [tx(1, "2026-11-13", 12.49, "Bolt"), tx(2, "2026-11-11", 12.49, "Bolt")]
+        self.assertEqual(d.match(entry(), txs)[0]["id"], "2")
+        txs = [tx(1, "2026-11-09", 12.49, "Bolt"), tx(2, "2026-11-11", 12.49, "Bolt")]
+        self.assertEqual(d.match(entry(), txs), (None, "kilka transakcji", ["1", "2"]))
+
+    def test_never_takes_a_linked_or_split_transaction(self):
+        self.assertEqual(d.match(entry(), [tx(1, "2026-11-10", 12.49, url="http://x/1")]),
+                         (None, "kandydat ma już inny odnośnik", ["1"]))
+        self.assertEqual(d.match(entry(), [tx(1, "2026-11-10", 12.49, split=True)]),
+                         (None, "transakcja z podziałem", ["1"]))
+        # the linked one is out, the other one is the answer
+        t, _, _ = d.match(entry(), [tx(1, "2026-11-10", 12.49, url="http://x/1"), tx(2, "2026-11-10", 12.49)])
+        self.assertEqual(t["id"], "2")
+        self.assertEqual(d.match(entry(), []), (None, "brak transakcji", []))
+
+    def test_bill_needs_source_name_and_uses_due_date(self):
+        e = entry(zrodlo="enea", rodzaj="naleznosc", kwota=42.30, data="2026-09-05", termin="2026-09-17")
+        txs = [tx(1, "2026-09-21", 42.3, "Nr kontrahenta 1, ENEA - adres"), tx(2, "2026-09-06", 42.3, "Sklep")]
+        self.assertEqual(d.match(e, txs)[0]["id"], "1")
+        late = [tx(1, "2026-10-04", 42.3, "ENEA")]   # 17 days after the due date
+        self.assertEqual(d.match(e, late)[1], "brak transakcji")
+
+    def test_settlement_takes_first_prepayment_after_mail(self):
+        e = entry(zrodlo="enea", rodzaj="rozliczenie", kwota=136.79, data="2025-09-18")
+        txs = [tx(1, "2025-09-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A."),
+               tx(2, "2025-10-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A."),
+               tx(3, "2025-09-21", 42.3, "Nr kontrahenta 1, ENEA"),
+               tx(4, "2025-11-04", 200, "Opłata za prąd: P/1/0001 ENEA S.A.")]
+        self.assertEqual(d.match(e, txs)[0]["id"], "2")
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.writes = []
+        self.docs = {"poczta-bolt-20261110-aaaaaaaaaa.eml": 7}
+
+    def go(self, queue, txs, state=None, today=TODAY, dry=False):
+        return d.run(today=today, dry=dry, queue=queue, state={} if state is None else state,
+                     ff_token="f", pl_token="p", fetch=lambda start, end, token: txs,
+                     find=lambda name, token: self.docs.get(name),
+                     write=lambda t, url, token: self.writes.append((t["id"], url)))
+
+    def test_links_once_and_never_twice(self):
+        txs = [tx(1, "2026-11-11", 12.49, "Bolt")]
+        q = [entry(), entry(plik="poczta-bolt-20261110-bbbbbbbbbb.eml")]
+        self.docs["poczta-bolt-20261110-bbbbbbbbbb.eml"] = 8
+        state, plan = self.go(q, txs)
+        self.assertEqual(self.writes, [("1", "http://192.168.51.12:8000/documents/7/details")])
+        recs = state["wpisy"]
+        self.assertEqual(recs[q[0]["plik"]]["status"], "polaczono")
+        self.assertEqual((recs[q[1]["plik"]]["status"], recs[q[1]["plik"]]["powod"]),
+                         ("do-decyzji", "kandydat ma już inny odnośnik"))
+        self.assertEqual(state["liczby"], {"polaczono": 1, "do-decyzji": 1})
+        # next run: the linked entry is not looked at again
+        self.go(q[:1], txs, state=state)
+        self.assertEqual(len(self.writes), 1)
+
+    def test_recognises_own_earlier_link(self):
+        url = d.doc_url(7)
+        state, plan = self.go([entry()], [tx(1, "2026-11-11", 12.49, url=url)])
+        self.assertEqual((plan, self.writes, state["wpisy"][entry()["plik"]]["tx"]), ([], [], "1"))
+
+    def test_waits_for_paperless_then_asks(self):
+        self.docs = {}
+        state, _ = self.go([entry()], [])
+        rec = state["wpisy"][entry()["plik"]]
+        self.assertEqual((rec["status"], rec["od"]), ("czeka-na-paperless", str(TODAY)))
+        state, _ = self.go([entry()], [], state=state, today=TODAY + datetime.timedelta(days=3))
+        self.assertEqual((rec["status"], rec["powod"]), ("do-decyzji", "brak w Paperless"))
+
+    def test_dry_run_writes_nothing(self):
+        _, plan = self.go([entry()], [tx(1, "2026-11-11", 12.49)], dry=True)
+        self.assertEqual((len(plan), self.writes), (1, []))
+
+    def test_old_unmatched_entries_are_not_checked_again(self):
+        old = entry(data="2025-03-01")
+        state, _ = self.go([old], [])
+        self.assertEqual(state["wpisy"][old["plik"]]["status"], "do-decyzji")
+        calls = []
+        d.run(today=TODAY, queue=[old], state=state, ff_token="f", pl_token="p",
+              fetch=lambda *a: calls.append(a) or [], find=lambda *a: 7, write=None)
+        self.assertEqual(calls, [])
+
+    def test_report_lists_only_manual_decisions(self):
+        state, _ = self.go([entry()], [tx(1, "2026-11-09", 12.49, "Bolt"), tx(2, "2026-11-11", 12.49, "Bolt")])
+        lines = d.report(state)
+        self.assertEqual(lines, ["2026-11-10 bolt 12.49 zł: kilka transakcji | "
+                                 "http://192.168.51.12:8000/documents/7/details "
+                                 "http://192.168.51.12:8100/transactions/show/1 "
+                                 "http://192.168.51.12:8100/transactions/show/2"])
+
+
+class Api(unittest.TestCase):
+    def test_flatten_marks_splits(self):
+        groups = [{"id": "5", "attributes": {"transactions": [
+            {"transaction_journal_id": 50, "date": "2026-11-11T00:00:00+01:00", "amount": "12.490000000000",
+             "description": "CRV*BOLT", "destination_name": "Bolt", "notes": None, "external_url": None}]}},
+            {"id": "6", "attributes": {"transactions": [
+                {"transaction_journal_id": 60, "date": "2026-11-11T00:00:00+01:00", "amount": "1",
+                 "description": "a"}, {"transaction_journal_id": 61, "date": "2026-11-11", "amount": "2",
+                                       "description": "b"}]}}]
+        rows = d.flatten(groups)
+        self.assertEqual(rows[0], {"id": "5", "journal": "50", "date": "2026-11-11", "amount": 12.49,
+                                   "text": "crv*bolt bolt ", "opis": "CRV*BOLT", "url": "", "split": False})
+        self.assertTrue(rows[1]["split"])
+
+    def test_requests(self):
+        seen = []
+
+        class Resp(io.BytesIO):
+            def __exit__(self, *a):
+                return False
+
+        def opener(req, timeout):
+            seen.append((req.get_method(), req.full_url, dict(req.header_items()), req.data))
+            if "paperless" in req.full_url or ":8000" in req.full_url:
+                return Resp(json.dumps({"results": [{"id": 3}]}).encode())
+            if req.get_method() == "PUT":
+                return Resp(b"{}")
+            return Resp(json.dumps({"data": [], "meta": {"pagination": {"total_pages": 2}}}).encode())
+
+        d.fetch_withdrawals(datetime.date(2026, 1, 1), datetime.date(2026, 2, 1), "tok", opener=opener)
+        self.assertEqual([s[1].split("page=")[1] for s in seen], ["1", "2"])
+        self.assertIn("Bearer tok", seen[0][2]["Authorization"])
+        self.assertEqual(d.paperless_id("a.eml", "ptok", opener=opener), 3)
+        self.assertIn("original_filename__iexact=a.eml", seen[-1][1])
+        self.assertEqual(seen[-1][2]["Authorization"], "Token ptok")
+        d.write_link(tx(4, "2026-11-11", 1), "http://u", "tok", opener=opener)
+        self.assertEqual(seen[-1][:2], ("PUT", "http://app:8080/api/v1/transactions/4"))
+        self.assertEqual(json.loads(seen[-1][3]), {"apply_rules": False, "fire_webhooks": False, "transactions": [
+            {"transaction_journal_id": "40", "external_url": "http://u"}]})
+
+    def test_loop_error_lands_in_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            st = os.path.join(tmp, "stan.json")
+            with open(os.path.join(tmp, "q.json"), "w") as f:
+                json.dump({"dokumenty": [entry()]}, f)
+            with mock.patch.multiple(d, STATE_FILE=st, QUEUE_FILE=os.path.join(tmp, "q.json"),
+                                     FIREFLY_TOKEN_FILE=os.path.join(tmp, "brak")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                d.safe_run()
+            with open(st) as f:
+                self.assertTrue(json.load(f)["blad"].startswith("FileNotFoundError"))
+
+
+if __name__ == "__main__":
+    unittest.main()

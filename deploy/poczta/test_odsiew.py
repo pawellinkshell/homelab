@@ -1205,6 +1205,142 @@ class Report(Base):
         self.assertEqual(self.o.wyslij({"title": "t", "message": "m"}), "zły adres webhooka")
 
 
+class Documents(Base):
+    """Receipts and bills for finance (HOM-171): file in consume/poczta, queue without text."""
+
+    BOLT = "Bolt <receipts@bolt.eu>"
+    ENEA = "Enea <powiadomienia@ebok.enea.pl>"
+    ENEA_NALEZNOSC = ("Dzień dobry, informujemy, o wystawieniu nowej faktury o numerze P/1/00003/26. "
+                      "Należność wynikająca z tego dokumentu wynosi 42,30 zł., z terminem płatności "
+                      "do dnia 17.09.2026. Prosimy o terminową wpłatę.")
+    ENEA_ROZLICZENIE = ("Dzień dobry, informujemy, o wystawieniu nowej faktury o numerze P/1/0003/25/2. "
+                        "Wynik rozliczenia (nadpłata, niedopłata lub korekta rozliczenia) wynosi "
+                        "1 136,79 zł. Szczegóły możesz sprawdzić w eBOK.")
+
+    def setUp(self):
+        super().setUp()
+        self.consume = os.path.join(self.tmp, "consume")
+        os.makedirs(self.consume)
+        self.o.DOKUMENTY_DIR = self.consume
+
+    def m(self, adres, temat, tresc=""):
+        return {"adres": adres, "temat": temat, "tresc": tresc}
+
+    def decide(self, q, state, retries=1):
+        return odp("informacja")
+
+    def kolejka(self):
+        return self.o.wczytaj_json(os.path.join(self.o.KOLEJKA_DIR, "dokumenty.json"))["dokumenty"]
+
+    def pliki(self, *sciezka):
+        return sorted(os.listdir(os.path.join(self.consume, *sciezka)))
+
+    def test_known_sources_only(self):
+        d = self.o.dokument
+        self.assertEqual(d(self.m("receipts@bolt.eu", "Twój przejazd hulajnogą Bolt w piątek",
+                                  "Razem 12,49 zł Visa")),
+                         {"zrodlo": "bolt", "etykieta": "paragon", "rodzaj": "paragon", "kwota": 12.49,
+                          "termin": None})
+        self.assertEqual(d(self.m("uberone@uber.com", "Potwierdzenie płatności Uber One",
+                                  "Naliczona kwota łącznie 12,99 zł"))["kwota"], 12.99)
+        self.assertEqual(d(self.m("noreply@uber.com", "[Personal] Twój wieczorny przejazd z Uber dnia "
+                                  "wtorek", "Suma 31,20 zł"))["zrodlo"], "uber")
+        self.assertEqual(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość o wystawieniu faktury",
+                                  self.ENEA_NALEZNOSC)),
+                         {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "naleznosc", "kwota": 42.3,
+                          "termin": "2026-09-17"})
+        self.assertEqual(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA", self.ENEA_ROZLICZENIE)),
+                         {"zrodlo": "enea", "etykieta": "rachunki", "rodzaj": "rozliczenie",
+                          "kwota": 1136.79, "termin": None})
+        # an invoice without a known amount line still goes to Paperless, unmatched
+        self.assertIsNone(d(self.m("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA",
+                                   "o wystawieniu nowej faktury o numerze X."))["rodzaj"])
+        self.assertIsNone(d(self.m("receipts@bolt.eu", "Twój przejazd Bolt w sobotę", "bez kwoty"))["rodzaj"])
+        self.assertIsNone(d(self.m("receipts@bolt.eu", "Twój przejazd hulajnogą Bolt w piątek",
+                                   "Suma 0,00 zł Odblokowanie 1,00 zł Zniżka -1,00 zł "
+                                   "Łączna pobrana kwota 0,00 zł")))
+        # adverts, logins and other mail of the same senders, and unknown senders: nothing
+        for adres, temat, tresc in (("uber@uber.com", "Złóż ponownie zamówienie", "Razem 10,00 zł"),
+                                    ("noreply@uber.com", "Logowanie z nowego urządzenia", ""),
+                                    ("poland@rides-marketing.bolt.eu", "Twój przejazd Bolt", "1,00 zł"),
+                                    ("powiadomienia@ebok.enea.pl", "Wiadomość z ENEA", "Zmiana taryfy"),
+                                    ("receipts@bolt.eu.example.com", "Twój przejazd Bolt", "1,00 zł"),
+                                    ("kontakt@enea.pl", "Faktura", self.ENEA_NALEZNOSC)):
+            self.assertIsNone(d(self.m(adres, temat, tresc)), (adres, temat))
+
+    def test_pass_drops_eml_once_and_writes_queue_without_text(self):
+        naglowki = "Message-ID: <r1@bolt.eu>\n"
+        self.mail(od=self.BOLT, temat="Twój przejazd hulajnogą Bolt w piątek", tresc="Razem 12,49 zł",
+                  naglowki=naglowki)
+        # the same mail in a second mailbox, a Bolt advert, an Enea bill
+        self.mail(od=self.BOLT, temat="Twój przejazd hulajnogą Bolt w piątek", tresc="Razem 12,49 zł",
+                  naglowki=naglowki, konto="gmail")
+        self.mail(od="Bolt <poland@rides-marketing.bolt.eu>", temat="Zniżka", tresc="5,00 zł")
+        self.mail(od=self.ENEA, temat="Wiadomość o wystawieniu faktury", tresc=self.ENEA_NALEZNOSC)
+        out = self.o.przebieg(self.db, NOW, self.decide)
+        self.assertEqual(out["dokumenty"], 2)
+        dzien = time.strftime("%Y%m%d", time.localtime(NOW - 3600))
+        paragony = self.pliki("paragon")
+        self.assertEqual(len(paragony), 1)
+        self.assertRegex(paragony[0], rf"^poczta-bolt-{dzien}-[0-9a-f]{{10}}\.eml$")
+        self.assertEqual(len(self.pliki("rachunki")), 1)
+        kol = self.kolejka()
+        self.assertEqual(sorted((k["zrodlo"], k["rodzaj"], k["kwota"]) for k in kol),
+                         [("bolt", "paragon", 12.49), ("enea", "naleznosc", 42.3)])
+        self.assertEqual(set(kol[0]), {"plik", "zrodlo", "rodzaj", "kwota", "termin", "data"})
+        self.assertNotIn("przejazd", json.dumps(kol))   # no subject or body text in the queue
+        self.assertEqual(self.o.przebieg(self.db, NOW + 600, self.decide).get("dokumenty"), None)
+
+    def test_disabled_without_mounted_folder(self):
+        self.o.DOKUMENTY_DIR = os.path.join(self.tmp, "brak")
+        self.mail(od=self.BOLT, temat="Twój przejazd Bolt w sobotę", tresc="Razem 9,99 zł")
+        self.assertNotIn("dokumenty", self.o.przebieg(self.db, NOW, self.decide))
+        self.o.pierwszy_skan_dokumentow(self.db, NOW)
+        self.assertIsNone(self.o.meta(self.db, "dokumenty_skan"))
+        self.assertFalse(os.path.exists(self.o.DOKUMENTY_DIR))
+
+    def test_pdf_attachment_instead_of_mail(self):
+        import email.message
+        msg = email.message.EmailMessage()
+        msg["From"], msg["Subject"], msg["Message-ID"] = self.ENEA, "Wiadomość z ENEA", "<f1@enea.pl>"
+        msg.set_content(self.ENEA_ROZLICZENIE)
+        msg.add_attachment(b"%PDF-1.4 faktura", maintype="application", subtype="pdf", filename="f.pdf")
+        msg.add_attachment(b"%PDF-1.4 zalacznik", maintype="application", subtype="octet-stream",
+                           filename="Z.PDF")
+        msg.add_attachment(b"nie pdf", maintype="application", subtype="pdf", filename="x.pdf")
+        d = os.path.join(self.tmp, "poczta", "wp", "INBOX", "cur")
+        os.makedirs(d)
+        path = os.path.join(d, "1.M1.host:2,S")
+        pisz(path, bytes(msg))
+        os.utime(path, (NOW - 60, NOW - 60))
+        self.o.przebieg(self.db, NOW, self.decide)
+        pliki = self.pliki("rachunki")
+        self.assertEqual(len(pliki), 2)
+        self.assertTrue(pliki[0].endswith("-2.pdf") and pliki[1].endswith(".pdf"))
+        self.assertEqual(self.kolejka()[0]["plik"], min(pliki, key=len))
+
+    def test_eml_starts_with_from(self):
+        raw = (b"Delivered-To: a@b.pl\r\nX-GM-THRID: 1\r\nReceived: by x\r\n\tfolded\r\n"
+               b"From: Bolt\r\n <receipts@bolt.eu>\r\nSubject: S\r\n\r\nbody\r\nFrom: not a header\r\n")
+        out = self.o._eml(raw)
+        self.assertTrue(out.startswith(b"From: Bolt\r\n <receipts@bolt.eu>\r\nDelivered-To: a@b.pl\r\n"))
+        self.assertTrue(out.endswith(b"\r\n\r\nbody\r\nFrom: not a header\r\n"))
+        self.assertEqual(sorted(out.split(b"\r\n")), sorted(raw.split(b"\r\n")))
+        self.assertEqual(self.o._eml(b"From: x\n\nb"), b"From: x\n\nb")
+
+    def test_first_scan_reads_archive_once(self):
+        self.mail(od=self.BOLT, temat="Twój przejazd Bolt w sobotę", tresc="Razem 9,99 zł",
+                  wiek=300 * 86400)
+        self.mail(od=self.BOLT, temat="Twój przejazd Bolt w sobotę", tresc="Razem 8,99 zł",
+                  wiek=30 * 86400)
+        with mock.patch.object(self.o, "DOK_OD", NOW - 100 * 86400):
+            self.o.pierwszy_skan_dokumentow(self.db, NOW)
+            self.o.pierwszy_skan_dokumentow(self.db, NOW)
+        self.assertEqual(json.loads(self.o.meta(self.db, "dokumenty_skan"))["dokumenty"], 1)
+        self.assertEqual([k["kwota"] for k in self.kolejka()], [8.99])
+        self.assertEqual(self.o.main(["dokumenty"]), 0)
+
+
 class StatusAndSample(Base):
     def test_status_file_keeps_last_report(self):
         self.mail(temat="A")
@@ -1452,8 +1588,10 @@ class Deployment(unittest.TestCase):
         # nothing else from the secrets directory, the env file directory or the whole stack
         self.assertEqual([z for z in zrodla if z.rstrip("/") in (".", "./sekrety", "./webmail")
                           or (z.startswith("./sekrety") and z != "./sekrety/odsiew")], [])
-        # everything except the state directory is read-only
-        self.assertEqual([w for w in wolumeny if not w.endswith(":ro")], ["./stan:/stan"])
+        # everything except the state directory and the Paperless mail subfolder (HOM-171) is
+        # read-only; the rest of consume/ (barcodes, other subfolders) stays out of reach
+        self.assertEqual([w for w in wolumeny if not w.endswith(":ro")],
+                         ["./stan:/stan", "/mnt/crucial/dokumenty/consume/poczta:/dokumenty"])
         # the mbsync service keeps the mailbox secrets; they live outside sekrety/odsiew
         self.assertIn("./sekrety:/sekrety", [l[2:] for l in self.usluga("poczta") if l.startswith("- ")])
         with open(os.path.join(HERE, "poczta.py"), encoding="utf-8") as f:

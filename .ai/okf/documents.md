@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-13 (HOM-166)
+updated: 2026-11-13 (HOM-166, HOM-171)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
@@ -19,6 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Deadlines (HOM-163): container `terminy` (`terminy/terminy.py`, account `terminy`, token `sekrety/terminy/token`) fills custom fields Termin/Akcja/Kwota/Załatwione by static rules, never overwrites a set field; state `stan/terminy.json` → hoststats tile, HA, daily phone report. `WERSJA_REGUL` bump = re-read documents without Termin.
 - Claude step (HOM-166): rules tag `do-claude` (kind usually with a deadline but none found, or no correspondent/type); `terminy/uzupelnij.py` sends tagged text to OpenRouter `anthropic/claude-sonnet-5.5` (key `sekrety/terminy/openrouter`, `TERMINY_CLAUDE_LIMIT_USD`/day). Fills only empty things (title only while it equals the file name; creates a missing correspondent, matching auto), adds a note, tag → `uzupełnione-claude`; confidence < 0.75 or a question → no field writes, tag `do-decyzji`, „❓” lines in the daily report until the owner removes the tag. Switch `TERMINY_CLAUDE` in compose (`"0"` until the 20-doc sample `terminy.py claude-probka 20`).
 - Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303).
+- Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, `view_document` only, workflow gives view on new docs) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 

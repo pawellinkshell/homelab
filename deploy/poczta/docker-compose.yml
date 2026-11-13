@@ -63,6 +63,10 @@ services:
       # Deadlines from documents for the daily report (HOM-163): state file of the Paperless
       # `terminy` container, no document text.
       - /opt/paperless/stan:/terminy-stan:ro
+      # Receipts and bills of known senders for finance (HOM-171): Paperless consume subfolder;
+      # the queue for the Firefly stack lands in ./stan/dokumenty. Create the folder (uid 1000)
+      # before the first start, otherwise Docker makes it root-owned and the step stays off.
+      - /mnt/crucial/dokumenty/consume/poczta:/dokumenty
       - /etc/localtime:/etc/localtime:ro
     tmpfs:
       - /tmp

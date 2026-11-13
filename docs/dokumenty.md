@@ -94,6 +94,7 @@ Schemat zatwierdziłeś 2026-11-09 ([HOM-107](https://linear.app/pawel-linkshell
 - **Korespondenci:** na start nie ma żadnych. Dopisuj ich przy przeglądaniu dokumentów (pole **Korespondent → +**). Po kilkunastu dokumentach Paperless podpowiada ich sam.
 - **Co Paperless ustawia sam:** typ i część tagów po typowych zwrotach w treści, np. „Faktura VAT nr” → Faktura, „energia elektryczna” → `mieszkanie-media`, „numer rejestracyjny” → `auto`, „pacjent” → `zdrowie`. Typu „Decyzja/pismo urzędowe” i tagów `dom` i `finanse` Paperless uczy się z Twoich poprawek. Złą podpowiedź popraw w dokumencie. Reguły zmienisz w **Typy dokumentów** i **Tagi** (pole **Dopasowanie**).
 - Szukanie: pole na górze strony szuka w treści, tytułach i notatkach.
+- **Z poczty:** paragony i rachunki od znanych nadawców (Bolt, Uber, Enea) przychodzą same z tagami `poczta` i `paragon` albo `rachunki` ([Finanse: paragony z poczty](finanse-dokumenty.md)).
 
 ### Pliki na dysku
 

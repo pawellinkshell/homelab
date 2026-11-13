@@ -1,5 +1,5 @@
 {
-  "description": "Paperless-ngx stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/ (API tokens of the terminy, ha and mcp accounts, MCP client tokens, OpenRouter key of terminy), stan/ (state files), pdf-haslo (asks for a password, the owner runs it), data, media, pgdata, redisdata, consume, export, ts-state.",
+  "description": "Paperless-ngx stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, sekrety/ (API tokens of the terminy, ha and mcp accounts, MCP client tokens, OpenRouter key of terminy; the dopasowanie token lives in /opt/firefly/sekrety), stan/ (state files), pdf-haslo (asks for a password, the owner runs it), data, media, pgdata, redisdata, consume, export, ts-state.",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
@@ -9,6 +9,7 @@
     {"src": "terminy-schemat.py", "mode": "0644"},
     {"src": "ha-schemat.py", "mode": "0644"},
     {"src": "mcp-schemat.py", "mode": "0644"},
+    {"src": "dopasowanie-schemat.py", "mode": "0644"},
     {"src": "terminy/terminy.py", "mode": "0644", "restart": ["terminy"]},
     {"src": "terminy/uzupelnij.py", "mode": "0644", "restart": ["terminy"]},
     {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}

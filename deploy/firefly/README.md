@@ -8,7 +8,7 @@ Księga finansów domowych ([HOM-124](https://linear.app/pawel-linkshell-homelab
 | W domu | [http://192.168.51.12:8100](http://192.168.51.12:8100) (Firefly III). Data Importer nie ma portu w LAN ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
 | Poza domem | `https://finanse.tail5ef6d5.ts.net` (Firefly III), `https://finanse.tail5ef6d5.ts.net:8443` (Data Importer); Tailscale, sidecar `finanse`; działa po zalogowaniu sidecara |
 | Dane | `/opt/firefly/pgdata` (Postgres 18), `importer` (zapisane konfiguracje importu, `eb/` = banki), `stan` (wynik pobierania z banków), `ts-state`; załączniki w wolumenie `firefly_upload`, zadania importera w `firefly_importer_jobs`; wszystko w `vzdump` CT 101 |
-| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `bank-sync` (dzienne pobieranie z banków), `tailscale` |
+| Kontenery | `app` (Firefly III), `importer` (Data Importer), `db` (Postgres), `cron` (dzienne zadania), `bank-sync` (dzienne pobieranie z banków), `dokumenty` (odnośniki do paragonów w Paperlessie, HOM-171), `tailscale` |
 | Waluta główna | PLN |
 | Konto | adres e-mail właściciela, hasło startowe w `/opt/firefly/admin-password` (600) |
 | Sekrety | `/opt/firefly/.env` (600); wzór w [`.env.example`](.env.example) |
@@ -28,6 +28,7 @@ Dwa Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `a
 |---|---|---|
 | `data-importer` | `/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN` | Data Importer zapisuje transakcje |
 | `homepage` | `/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN` | widżet Homepage (majątek netto, budżet) |
+| `dokumenty-dopasowanie` | `/opt/firefly/sekrety/dokumenty-dopasowanie` (600, sam token) | kontener `dokumenty` wpisuje `external_url` w transakcjach |
 
 Firefly III nie ma tokenów tylko do odczytu: każdy token ma pełne prawa użytkownika. Oba leżą wyłącznie w CT 101, w plikach 600.
 
@@ -87,6 +88,34 @@ Importer nie ma własnego logowania i ma wpisany token właściciela, dlatego je
 
 Testy: `python3 deploy/firefly/test_eb_sync.py`.
 
+## Dokumenty z poczty (HOM-171)
+
+Kontener `dokumenty` ([`dokumenty.py`](dokumenty.py)) co 30 min czyta kolejkę odsiewu poczty (`/opt/poczta/stan/dokumenty/dokumenty.json`, tylko do odczytu), szuka pliku w Paperlessie po nazwie (`original_filename__iexact`) i wpisuje odnośnik `http://192.168.51.12:8000/documents/<id>/details` w polu `external_url` jedynej pasującej transakcji. Zapisuje tylko transakcje bez odnośnika i bez podziału, z `apply_rules: false` i `fire_webhooks: false`. Stan i lista do decyzji: `/opt/firefly/stan/dokumenty.json`. Opis dla właściciela, reguły i pomiar: [Finanse: paragony z poczty](../../docs/finanse-dokumenty.md).
+
+| Polecenie (`docker compose exec dokumenty python /app/dokumenty.py …`) | Co robi |
+|---|---|
+| `proba` | jeden przebieg bez zapisu: wypisuje plan |
+| `raz` | jeden przebieg z zapisem |
+| `raport` | lista do decyzji |
+
+Tokeny (sam token w pliku, 600, właściciel `claude`):
+
+- Firefly: `/opt/firefly/sekrety/dokumenty-dopasowanie`, Personal Access Token ze strony [/profile/oauth](http://192.168.51.12:8100/profile/oauth) (**Personal Access Tokens → Create new token**); wartość trafia do pliku przez `read -rs`, bez wyświetlania. Plik istnieje od 2026-11-13. Konto `claude` w CT 101 to uid 1000, czyli użytkownik kontenera.
+- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` tylko z prawem podglądu dokumentów ([`deploy/paperless/dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
+
+Wdrożenie (agent, `ssh docker`; katalogi przed pierwszym `up`, inaczej Docker założy je jako root):
+
+```bash
+mkdir -p /mnt/crucial/dokumenty/consume/poczta /opt/poczta/stan/dokumenty && install -d -m 700 /opt/firefly/sekrety
+# Paperless: konto i token (wartość nie pojawia się na ekranie)
+cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
+(umask 077; docker compose exec -T webserver python3 manage.py drf_create_token dopasowanie | grep -o '[0-9a-f]\{40\}' > /opt/firefly/sekrety/paperless-dopasowanie)
+# Firefly: dokumenty.py i docker-compose.yml z repo do /opt/firefly
+cd /opt/firefly && docker compose up -d dokumenty && docker compose exec dokumenty python /app/dokumenty.py proba
+```
+
+Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-op app-deploy paperless`. Testy: `python3 deploy/firefly/test_dokumenty.py`.
+
 ## Kopia zapasowa
 
 Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`). Nic na `/mnt/crucial`, więc osobna kopia nie jest potrzebna.
@@ -98,7 +127,7 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
