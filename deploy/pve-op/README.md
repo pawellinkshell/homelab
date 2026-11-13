@@ -30,6 +30,7 @@ ssh pve-op can-i app-deploy homepage   # pas i powód, bez wykonania (HOM-130)
 ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, docker, sums
 ssh pve-op app-diff homepage        # co różni /opt/homepage w CT 101 od origin/main
 ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan kontenerów
+ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, HOM-174)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
 ```
