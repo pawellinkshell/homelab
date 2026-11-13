@@ -91,7 +91,7 @@ Prośba nie odsyła do dokumentacji: wszystko, czego potrzebujesz, jest w niej. 
 | Nie teraz | „pomiń HOM-xx”: pozycja zostaje na liście. |
 | Pusta lista | Sesja pisze „Nic do zrobienia.” i sama się archiwizuje. |
 | Start | `cron` użytkownika `claude` w CT 103 co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nowa prośba jest więc w skrzynce najpóźniej po ok. 10 min. |
-| Długa sesja | Po 12 odświeżeniach listy skrzynka startuje swoją następczynię i sama się zatrzymuje, żeby kontekst był mały. |
+| Długa sesja | Po 12 wyświetleniach (lista albo pojedyncza prośba) skrzynka startuje swoją następczynię i sama się zatrzymuje, żeby kontekst był mały. |
 
 Polecenia (CT 103, konto `claude`, katalog `~/homelab`):
 

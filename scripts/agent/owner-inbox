@@ -48,6 +48,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -154,22 +155,29 @@ def render_item(it):
     return f"{head}\n{body}\n\nZadanie: {it['url']}"
 
 
-def render(items, state=None):
+def agent_lines(items, state=None, restart=None):
+    """Lines for the inbox session only, under the `<!-- agent -->` marker."""
+    out = []
+    bad = [it["id"] for it in items if lint_body(it["ask"])]
+    if bad:
+        out.append("AGENT: ask shape problems (`owner-inbox lint`): " + ", ".join(bad))
+    for k, w in sorted(((state or {}).get("wake") or {}).items()):
+        nxt = w.get("next", []) if isinstance(w, dict) else []
+        out.append(f"AGENT: still to wake {k}: " + (" | ".join(nxt) or "see Linear"))
+    if restart:
+        out.append(restart)
+    return ["", "<!-- agent -->"] + out if out else []
+
+
+def render(items, state=None, restart=None):
     now = dt.datetime.now().strftime("%d.%m %H:%M")
     if not items:
-        return f"## Do zrobienia: nic ({now})\nNie ma żadnych próśb do Ciebie."
-    out = [f"## Do zrobienia: {len(items)} ({now})",
-           "Po wykonaniu napisz tutaj „zrobione HOM-xx” (albo „pomiń HOM-xx”, gdy nie teraz)."]
-    out += ["", "\n\n---\n\n".join(render_item(it) for it in items)]
-    bad = [it["id"] for it in items if lint_body(it["ask"])]
-    wake = (state or {}).get("wake", {})
-    if bad or wake:
-        out.append("\n<!-- agent -->")
-        if bad:
-            out.append("AGENT: ask shape problems (`owner-inbox lint`): " + ", ".join(bad))
-        if wake:
-            out.append("AGENT: still to wake (handoff refused earlier): " + ", ".join(sorted(wake)))
-    return "\n".join(out)
+        out = [f"## Do zrobienia: nic ({now})", "Nie ma żadnych próśb do Ciebie."]
+    else:
+        out = [f"## Do zrobienia: {len(items)} ({now})",
+               "Po wykonaniu napisz tutaj „zrobione HOM-xx” (albo „pomiń HOM-xx”, gdy nie teraz).",
+               "", "\n\n---\n\n".join(render_item(it) for it in items)]
+    return "\n".join(out + agent_lines(items, state, restart))
 
 
 # ---------- state ----------
@@ -247,8 +255,11 @@ every reply short. Your only job is the owner's to-do list; never start other wo
 Tools: `scripts/agent/owner-inbox` (run from /home/claude/homelab). Steps:
 1. Run `scripts/agent/owner-inbox sweep` once (sets the baseline), then `scripts/agent/owner-inbox list` \
 and show its output to the owner as is (lines after `<!-- agent -->` are for you: do not show them). \
-If the list is empty: say „Nic do zrobienia.” and stop yourself (`claude stop <own id>`); the CT 103 \
-timer starts a fresh inbox when a new ask appears.
+Every `AGENT: still to wake HOM-xx: NEXT …` line: retry that wake (step 4). \
+If the list is empty: first retry the wakes; a wake still refused → `scripts/agent/linear comment HOM-xx -` \
+with one English line „Agent: owner done, wake refused; next: <the NEXT command>” and `owner-inbox woke HOM-xx`. \
+Then say „Nic do zrobienia.” and stop yourself (`claude stop <own id>`); the CT 103 cron starts a fresh \
+inbox when a new ask appears.
 2. Arm the Monitor tool: command `scripts/agent/owner-inbox watch --interval 300`, \
 description „prośby właściciela”, timeout_ms 1800000. Re-arm it on every expiry, nothing else.
 3. On a NEW line (or a SendMessage „nowa prośba HOM-xx”): `scripts/agent/owner-inbox show HOM-xx`, show it, \
@@ -259,10 +270,11 @@ SendMessage to the live session of that issue (title starts with „HOM-xx ·”
 changing anything (gh, `ssh pve-op <op>`, curl, scripts/agent/linear). Not confirmed: tell the owner what \
 you saw, keep the label. Confirmed (or nothing checkable): `scripts/agent/owner-inbox done HOM-xx \
 --note "<what you checked; the owner's answer or decision verbatim, if any>"` and follow its NEXT lines: SendMessage the live session it names, or run the \
-handoff it prints; when handoff refuses (exit 6/7) leave it, the next list shows it under AGENT. \
+handoff it prints exactly as printed (it is shell-quoted); when handoff refuses (exit 6/7) leave it, \
+the next list shows it under AGENT. \
 After a successful wake: `scripts/agent/owner-inbox woke HOM-xx`. Reply with one line.
 5. „pomiń HOM-xx”: only acknowledge; the item stays.
-6. When the list output has a `RESTART:` line, run `scripts/agent/owner-inbox start --replace` \
+6. When any output has a `RESTART:` line, run `scripts/agent/owner-inbox start --replace` \
 (starts a fresh inbox and stops you). Never run handoff for yourself.
 Never ask for a secret in chat; never edit the repo; never stop other sessions."""
 
@@ -307,12 +319,17 @@ def cmd_list(a):
         print(json.dumps(items, ensure_ascii=False, indent=1))
         return 0
     st = load_state()
+    print(render(items, st, bump(st)))
+    return 0
+
+
+def bump(st):
+    """Count one display (list or show); past RESTART_AFTER in the inbox session → RESTART line."""
     st["renders"] = st.get("renders", 0) + 1
     save_state(st)
-    print(render(items, st))
     if st["renders"] >= RESTART_AFTER and agents_is_inbox():
-        print(f"RESTART: {st['renders']} renders in this session; run owner-inbox start --replace")
-    return 0
+        return f"RESTART: {st['renders']} displays in this session; run owner-inbox start --replace"
+    return None
 
 
 def agents_is_inbox():
@@ -330,8 +347,9 @@ def cmd_show(a):
         return 0
     print(render_item(hit[0]))
     errs = lint_body(hit[0]["ask"])
-    if errs:
-        print("\n<!-- agent -->\nAGENT: " + "; ".join(errs))
+    agent = (["AGENT: " + "; ".join(errs)] if errs else []) + [x for x in [bump(load_state())] if x]
+    if agent:
+        print("\n".join(["", "<!-- agent -->"] + agent))
     return 0
 
 
@@ -388,7 +406,8 @@ def next_steps(issue, ask):
     prompt = (f"The owner finished the ask on {issue} (see the latest Linear comments „Dla właściciela” "
               f"and „Właściciel: zrobione”). Continue the issue from its checkpoint. Planned next step "
               f"(Polish, from the ask): {then or 'see the issue'}")
-    return [f"NEXT: scripts/agent/handoff --model opus --issue {issue} --domain impl {json.dumps(prompt, ensure_ascii=False)}",
+    cmd = shlex.join(["scripts/agent/handoff", "--model", "opus", "--issue", issue, "--domain", "impl", prompt])
+    return [f"NEXT: {cmd}",
             "NEXT: pick --domain from the planned step (deploy, ci, review, docs, ops, impl)."]
 
 
@@ -405,11 +424,12 @@ def cmd_done(a):
     body = f"**Właściciel: zrobione** ({when}, skrzynka „{TITLE}”).{note}"
     if linear.main(["comment", a.id, body]) != 0:
         raise Fail(3, "comment failed")
+    nxt = next_steps(a.id, hit[0]["ask"])
     st = load_state()
-    st.setdefault("wake", {})[a.id] = when
+    st.setdefault("wake", {})[a.id] = {"when": when, "next": nxt[:1]}
     st.get("seen", {}).pop(a.id, None)
     save_state(st)
-    for line in next_steps(a.id, hit[0]["ask"]):
+    for line in nxt:
         print(line)
     return 0
 
@@ -428,8 +448,8 @@ def cmd_ensure(a):
         raise Fail(5, "claude agents failed")
     if inbox_sessions(lst):
         return 0
-    items = fetch()
-    if not items and not load_state().get("wake"):
+    # Only asks start a session; a wake entry alone does not (no start/stop loop every 10 min).
+    if not fetch():
         return 0
     return start()
 

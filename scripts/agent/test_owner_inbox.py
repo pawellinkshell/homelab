@@ -188,6 +188,44 @@ class OwnerInboxTest(unittest.TestCase):
         self.run_cli("ensure")
         self.assertEqual(started, [False])
 
+    def test_ensure_ignores_wake_only(self):
+        started = []
+        self.m.start = lambda replace=False: started.append(replace) or 0
+        self.m.agents = lambda: []
+        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: a"]}}})
+        self.run_cli("ensure")
+        self.assertEqual(started, [])
+
+    def test_empty_list_still_shows_pending_wake(self):
+        self.m.save_state({"wake": {"HOM-7": {"when": "x", "next": ["NEXT: scripts/agent/handoff x"]}}})
+        rc, out = self.run_cli("list")
+        self.assertIn("nic", out)
+        self.assertIn("<!-- agent -->", out)
+        self.assertIn("AGENT: still to wake HOM-7: NEXT: scripts/agent/handoff x", out)
+
+    def test_handoff_line_is_shell_quoted(self):
+        import shlex
+        evil = GOOD.replace("sprawdzi sesję skrzynki.", "uruchomi `rm -rf x` i $(touch y); 'q'")
+        self.issues = [issue("HOM-7", [comment("c", evil)])]
+        self.m.linear.main = lambda argv: 0
+        self.m.agents = lambda: []
+        rc, out = self.run_cli("done", "HOM-7")
+        line = [x for x in out.splitlines() if x.startswith("NEXT: scripts/agent/handoff")][0]
+        argv = shlex.split(line[len("NEXT: "):])
+        self.assertEqual(argv[:7], ["scripts/agent/handoff", "--model", "opus", "--issue", "HOM-7",
+                                    "--domain", "impl"])
+        self.assertEqual(len(argv), 8)                   # the whole prompt is one argument
+        self.assertIn("`rm -rf x` i $(touch y); 'q'", argv[7])
+        self.assertNotIn('"', line.split("impl", 1)[1][:2])   # single-quoted, no command substitution
+
+    def test_show_counts_toward_restart_under_agent_marker(self):
+        self.issues = [issue("HOM-1", [comment("c", GOOD)])]
+        self.m.agents_is_inbox = lambda: True
+        self.m.save_state({"renders": self.m.RESTART_AFTER - 1})
+        rc, out = self.run_cli("show", "HOM-1")
+        self.assertIn("<!-- agent -->\nRESTART:", out)
+        self.assertLess(out.index("<!-- agent -->"), out.index("RESTART:"))
+
     def test_start_runs_claude_bg_with_title_and_model(self):
         self.m.agents = lambda: []
         with mock.patch.object(self.m.subprocess, "run") as run:
