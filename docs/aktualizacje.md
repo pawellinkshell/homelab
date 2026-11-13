@@ -173,7 +173,7 @@ read -rs T && printf %s "$T" > ~/.config/homelab/smoke-paperless && chmod 600 ~/
 - **Immich:** Ustawienia konta → Klucze API → nowy klucz `smoke`, tylko uprawnienia `asset.read`, `asset.view`, `asset.download`.
 - **Paperless:** osobny użytkownik `smoke` z uprawnieniem tylko do podglądu dokumentów (Uprawnienia → „Dokument: wyświetlanie”). Zaloguj się jako `smoke` i w profilu utwórz token. Token administratora ma pełny dostęp, więc się nie nadaje.
 
-Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się tam pod `"wylaczone"` z powodem (teraz: Spliit, HOM-155): jego testy dają ⏭️, nie ❌.
+Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scripts/smoke/smoke.json`. Są to dane jawne, bez sekretów. Stos jeszcze niewdrożony wpisuje się tam pod `"wylaczone"` z powodem (teraz żaden; Spliit wdrożony 13.11, HOM-155): jego testy dają ⏭️, nie ❌.
 
 ### Wycofanie po nieudanym smoke
 
