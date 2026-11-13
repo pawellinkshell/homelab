@@ -1,1 +1,1 @@
-{"TCP":{"443":{"HTTPS":true},"8443":{"HTTPS":true}},"Web":{"${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://app:8080"}}},"${TS_CERT_DOMAIN}:8443":{"Handlers":{"/":{"Proxy":"http://importer:8080"}}}}}
+{"TCP":{"443":{"HTTPS":true},"8443":{"HTTPS":true}},"Web":{"${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://nakladka:8080"}}},"${TS_CERT_DOMAIN}:8443":{"Handlers":{"/":{"Proxy":"http://importer:8080"}}}}}

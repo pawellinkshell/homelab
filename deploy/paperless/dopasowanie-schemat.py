@@ -1,17 +1,38 @@
-# Paperless: read-only account `dopasowanie` for linking mail documents to Firefly III (HOM-171).
+# Paperless: account `dopasowanie` for linking mail documents to Firefly III (HOM-171), plus the back link
+# to the transaction (HOM-225): custom field `Firefly` (URL), tag `firefly` and the list „Firefly: dokumenty z transakcją”.
 # Run in CT 101:
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
 # Idempotent: creates missing items only. The account's permissions are reset to PERMS on every run,
-# so a permission added by hand in the UI disappears here (read-only stays read-only).
+# so a permission added by hand in the UI disappears here. Existing field, tag and view stay untouched.
 # The token goes to /opt/firefly/sekrety/paperless-dopasowanie (deploy/firefly/README.md, „Dokumenty z poczty”).
+import json
+
 from django.contrib.auth.models import Permission, User
-from documents.models import Document, Workflow, WorkflowAction, WorkflowTrigger
+from documents.models import (CustomField, Document, MatchingModel, SavedView, SavedViewFilterRule, Tag,
+                              Workflow, WorkflowAction, WorkflowTrigger)
 from guardian.shortcuts import assign_perm
 
 ACCOUNT = "dopasowanie"
-# Only the document list: dokumenty.py looks a file up by its original name (id only).
-PERMS = ["view_document"]
+# dokumenty.py looks a file up by its original name, and on a linked document sets only the empty field
+# `Firefly` and adds the tag `firefly` (bulk_edit). change_document covers documents without an owner
+# (all mail documents); documents owned by another account stay view only. No delete, no creation.
+PERMS = ["view_document", "change_document", "view_customfield", "view_tag"]
 WORKFLOW = "Dopasowanie: podgląd dokumentów"
+FIELD = "Firefly"
+TAG = ("firefly", "#e8a33d")
+VIEW = "Firefly: dokumenty z transakcją"
+
+field = CustomField.objects.filter(name__iexact=FIELD).first()
+if field:
+    print(f"exists  field {FIELD}")
+else:
+    field = CustomField.objects.create(name=FIELD, data_type="url")
+    print(f"created field {FIELD}")
+if Tag.objects.filter(name__iexact=TAG[0]).exists():
+    print(f"exists  tag {TAG[0]}")
+else:
+    Tag.objects.create(name=TAG[0], color=TAG[1], matching_algorithm=MatchingModel.MATCH_NONE)
+    print(f"created tag {TAG[0]}")
 
 user = User.objects.filter(username=ACCOUNT).first()
 if user:
@@ -52,4 +73,16 @@ else:
     workflow.actions.add(action)
     print(f"created workflow {WORKFLOW}")
 
-print("perms", sorted(user.user_permissions.values_list("codename", flat=True)))
+# A list for the owner: documents linked to a transaction, with the link as a column.
+admin = User.objects.filter(is_superuser=True).order_by("id").first()
+if SavedView.objects.filter(name=VIEW).exists():
+    print(f"exists  view {VIEW}")
+elif admin:
+    view = SavedView.objects.create(
+        owner=admin, name=VIEW, sort_field="created", sort_reverse=True,
+        display_fields=["title", "created", "correspondent", "tag", f"custom_field_{field.id}"])
+    # 42 = "custom fields query" (SavedViewFilterRule.rule_type choices, Paperless 3.4)
+    SavedViewFilterRule.objects.create(saved_view=view, rule_type=42,
+                                       value=json.dumps(["AND", [[field.id, "exists", True]]]))
+    print(f"created view {VIEW}")
+print("field", field.id, "perms", sorted(user.user_permissions.values_list("codename", flat=True)))

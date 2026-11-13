@@ -11,6 +11,15 @@ Safety rules:
 - no unique match -> the entry waits or lands on the list for a manual decision
   (`dokumenty.py raport`); nothing is guessed.
 
+After matching, every run also syncs all transactions whose `external_url` points at a Paperless
+document (also links the owner pasted by hand; HOM-225):
+- Firefly III: the transaction gets tag `paperless` (filter `tag_is:paperless`); splits are skipped,
+- Paperless: the document gets custom field `Firefly` (link to the transaction, only while empty)
+  and tag `firefly`, through bulk_edit (never replaces other fields),
+- MAP_FILE: transaction id -> document id for the page script of the `nakladka` proxy
+  (column „Dokument” and the button on the transaction page).
+Nothing is removed when a link disappears.
+
 Rules per source (SOURCES):
 - "paragon": card receipt, same amount, booked 2 days before to 5 days after the mail; several
   candidates -> the one with the source name in its text, then the single closest date.
@@ -23,6 +32,7 @@ Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
        dokumenty.py raz        one run with writes
        dokumenty.py proba      one run, print the plan, write nothing (no state either)
        dokumenty.py raport     print the entries waiting for a manual decision
+       dokumenty.py sync       only the sync of links, tags and the map (with writes)
 """
 import datetime
 import json
@@ -42,7 +52,12 @@ PAPERLESS = os.environ.get("DOKUMENTY_PAPERLESS_URL", "http://192.168.51.12:8000
 PAPERLESS_LINK = os.environ.get("DOKUMENTY_PAPERLESS_LINK", "http://192.168.51.12:8000")
 FIREFLY_TOKEN_FILE = os.environ.get("DOKUMENTY_FIREFLY_TOKEN", "/sekrety/firefly")
 PAPERLESS_TOKEN_FILE = os.environ.get("DOKUMENTY_PAPERLESS_TOKEN", "/sekrety/paperless")
+PAPERLESS_TS_LINK = os.environ.get("DOKUMENTY_PAPERLESS_TS_LINK", "https://docs.tail5ef6d5.ts.net")
+MAP_FILE = os.environ.get("DOKUMENTY_MAPA", "/stan/nakladka/dokumenty.json")
 EVERY = int(os.environ.get("DOKUMENTY_CO_ILE", "1800"))
+FIREFLY_TAG = "paperless"   # tag of a transaction with a Paperless document
+PAPERLESS_FIELD = "Firefly"  # Paperless custom field (URL) with the transaction link
+PAPERLESS_TAG = "firefly"    # Paperless tag of a document linked to a transaction
 
 SOURCES = {
     "bolt": {"nazwa": "bolt"},
@@ -131,7 +146,7 @@ def flatten(groups):
                      "text": " ".join(str(t.get(k) or "") for k in
                                       ("description", "destination_name", "notes")).lower(),
                      "opis": (t.get("description") or "")[:60], "url": t.get("external_url") or "",
-                     "split": len(splits) > 1})
+                     "tags": [str(x) for x in t.get("tags") or []], "split": len(splits) > 1})
     return rows
 
 
@@ -146,6 +161,28 @@ def fetch_withdrawals(start, end, token, opener=urllib.request.urlopen):
         if page >= d.get("meta", {}).get("pagination", {}).get("total_pages", 1):
             return rows
         page += 1
+
+
+def fetch_linked(token, opener=urllib.request.urlopen):
+    """All transactions with any external_url (search operator), flattened."""
+    rows, page = [], 1
+    headers = {"Authorization": "Bearer " + token}
+    while True:
+        q = urllib.parse.urlencode({"query": "has_any_external_url:true", "limit": 500, "page": page})
+        d = call(f"{FIREFLY}/api/v1/search/transactions?{q}", headers, opener=opener)
+        rows += flatten(d.get("data", []))
+        if page >= d.get("meta", {}).get("pagination", {}).get("total_pages", 1):
+            return rows
+        page += 1
+
+
+def write_tag(tx, token, opener=urllib.request.urlopen):
+    """Add FIREFLY_TAG; Firefly replaces the tag list, so the existing tags go along."""
+    body = {"apply_rules": False, "fire_webhooks": False,
+            "transactions": [{"transaction_journal_id": tx["journal"],
+                              "tags": tx["tags"] + [FIREFLY_TAG]}]}
+    call(f"{FIREFLY}/api/v1/transactions/{tx['id']}", {"Authorization": "Bearer " + token},
+         method="PUT", body=body, opener=opener)
 
 
 def write_link(tx, url, token, opener=urllib.request.urlopen):
@@ -168,6 +205,45 @@ def paperless_id(name, token, opener=urllib.request.urlopen):
 
 def doc_url(doc_id):
     return f"{PAPERLESS_LINK}/documents/{int(doc_id)}/details"
+
+
+def doc_id_from_url(url):
+    """Paperless document id of a link written here or pasted by hand, else None."""
+    m = re.fullmatch(re.escape(PAPERLESS_LINK) + r"/documents/(\d{1,9})(?:/(?:details)?)?/?", url or "")
+    return int(m.group(1)) if m else None
+
+
+def tx_url(group_id):
+    return f"{FIREFLY_LINK}/transactions/show/{int(group_id)}"
+
+
+def paperless_names(token, opener=urllib.request.urlopen):
+    """(field id, tag id) of PAPERLESS_FIELD and PAPERLESS_TAG, None when missing."""
+    h = {"Authorization": "Token " + token}
+    out = []
+    for path, name in (("custom_fields", PAPERLESS_FIELD), ("tags", PAPERLESS_TAG)):
+        q = urllib.parse.urlencode({"name__iexact": name, "fields": "id"})
+        res = (call(f"{PAPERLESS}/api/{path}/?{q}", h, opener=opener) or {}).get("results", [])
+        out.append(res[0]["id"] if res else None)
+    return tuple(out)
+
+
+def paperless_docs(ids, token, opener=urllib.request.urlopen):
+    """{document id: {"id", "custom_fields", "tags"}} for the documents this account can see."""
+    out, ids = {}, sorted(set(ids))
+    for i in range(0, len(ids), 100):
+        q = urllib.parse.urlencode({"id__in": ",".join(map(str, ids[i:i + 100])), "page_size": 100,
+                                    "fields": "id,custom_fields,tags"})
+        d = call(f"{PAPERLESS}/api/documents/?{q}", {"Authorization": "Token " + token}, opener=opener)
+        for doc in (d or {}).get("results", []):
+            out[doc["id"]] = doc
+    return out
+
+
+def paperless_edit(doc_ids, method, parameters, token, opener=urllib.request.urlopen):
+    body = {"documents": list(doc_ids), "method": method, "parameters": parameters}
+    call(f"{PAPERLESS}/api/documents/bulk_edit/", {"Authorization": "Token " + token},
+         method="POST", body=body, opener=opener)
 
 
 # --- matching ------------------------------------------------------------------------
@@ -277,6 +353,51 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
     return state, plan
 
 
+def sync(ff_token, pl_token, dry=False, opener=urllib.request.urlopen):
+    """Tag, back link and map for every transaction linked to a Paperless document.
+    Returns (counts, plan lines)."""
+    plan = []
+    linked = [t for t in fetch_linked(ff_token, opener=opener) if doc_id_from_url(t["url"])]
+    linked.sort(key=lambda t: int(t["id"]))
+    mapa = {t["id"]: doc_id_from_url(t["url"]) for t in linked}
+    for t in linked:
+        if t["split"] or FIREFLY_TAG in t["tags"]:
+            continue
+        plan.append(f"firefly {t['id']}: tag {FIREFLY_TAG}")
+        if not dry:
+            write_tag(t, ff_token, opener=opener)
+    field, tag = paperless_names(pl_token, opener=opener)
+    missing = [n for n, i in ((PAPERLESS_FIELD, field), (PAPERLESS_TAG, tag)) if i is None]
+    docs = paperless_docs(mapa.values(), pl_token, opener=opener) if mapa and not missing else {}
+    to_tag = []
+    for gid, did in mapa.items():  # oldest transaction first: it wins a document linked twice
+        doc = docs.get(did)
+        if doc is None:
+            continue
+        values = {c.get("field"): c.get("value") for c in doc.get("custom_fields") or []}
+        if not values.get(field):
+            plan.append(f"paperless {did}: {PAPERLESS_FIELD} = {tx_url(gid)}")
+            if not dry:
+                paperless_edit([did], "modify_custom_fields",
+                               {"add_custom_fields": {str(field): tx_url(gid)}, "remove_custom_fields": []},
+                               pl_token, opener=opener)
+            values[field] = tx_url(gid)
+            doc["custom_fields"] = [{"field": k, "value": v} for k, v in values.items()]
+        if tag not in (doc.get("tags") or []) and did not in to_tag:
+            to_tag.append(did)
+    if to_tag:
+        plan.append(f"paperless {to_tag}: tag {PAPERLESS_TAG}")
+        if not dry:
+            paperless_edit(to_tag, "add_tag", {"tag": tag}, pl_token, opener=opener)
+    if not dry:
+        os.makedirs(os.path.dirname(MAP_FILE), exist_ok=True)
+        save_json(MAP_FILE, {"ts": int(time.time()), "paperless": PAPERLESS_LINK,
+                             "paperless_tailscale": PAPERLESS_TS_LINK, "transakcje": mapa})
+    counts = {"powiazane": len(mapa), "paperless_brak": missing,
+              "niewidoczne_w_paperless": len([d for d in set(mapa.values()) if d not in docs]) if docs else None}
+    return counts, plan
+
+
 def report(state):
     lines = []
     for name, r in sorted(state.get("wpisy", {}).items(), key=lambda kv: kv[1].get("data", "")):
@@ -289,16 +410,31 @@ def report(state):
     return lines
 
 
-def safe_run():
+ERRORS = (OSError, ValueError, KeyError, TypeError, urllib.error.URLError)
+
+
+def safe_run(matching=True):
     """One loop run. Never raises: the loop must reach the next sleep."""
     state = load_json(STATE_FILE, {})
+    if matching:
+        try:
+            state, plan = run(state=state)
+            for e, tx, _ in plan:
+                log(f"{e['data']} {e['zrodlo']} -> transakcja {tx['id']}")
+        except ERRORS as exc:
+            state["blad"] = f"{type(exc).__name__}: {str(exc)[:150]}"
+            log(f"błąd: {state['blad']}")
+    # The sync runs even when matching failed: it also covers links pasted by hand.
     try:
-        state, plan = run(state=state)
-        for e, tx, _ in plan:
-            log(f"{e['data']} {e['zrodlo']} -> transakcja {tx['id']}")
-    except (OSError, ValueError, KeyError, urllib.error.URLError) as exc:
-        state["blad"] = f"{type(exc).__name__}: {str(exc)[:150]}"
-        log(f"błąd: {state['blad']}")
+        counts, plan = sync(read_token(FIREFLY_TOKEN_FILE), read_token(PAPERLESS_TOKEN_FILE))
+        for line in plan:
+            log(line)
+        if counts["paperless_brak"]:
+            log(f"Paperless: brak {counts['paperless_brak']} (dopasowanie-schemat.py)")
+        state.update(sync=counts, blad_sync=None)
+    except ERRORS as exc:
+        state["blad_sync"] = f"{type(exc).__name__}: {str(exc)[:150]}"
+        log(f"błąd synchronizacji: {state['blad_sync']}")
     try:
         save_json(STATE_FILE, state)
     except OSError as exc:
@@ -315,8 +451,13 @@ def main(argv):
             print(f"{e['data']} {e['zrodlo']} {e.get('kwota')} -> {tx['date']} {tx['amount']} "
                   f"{tx['opis']} ({tx['id']}) {url}")
         print(json.dumps(state.get("liczby"), ensure_ascii=False))
+        counts, lines = sync(read_token(FIREFLY_TOKEN_FILE), read_token(PAPERLESS_TOKEN_FILE), dry=True)
+        print("\n".join(lines))
+        print(json.dumps(counts, ensure_ascii=False))
     elif cmd == "raz":
         safe_run()
+    elif cmd == "sync":
+        safe_run(matching=False)
     elif cmd == "loop":
         while True:
             safe_run()
