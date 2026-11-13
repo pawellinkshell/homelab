@@ -464,7 +464,7 @@ class Main(MainBase):
         self.main("status", "104", "x; id")
         with open(po.SUMMARY_FILE) as f:
             s = json.load(f)
-        self.assertEqual((s["mode"], s["count_today"], s["limit"]), ("shadow", 1, 20))
+        self.assertEqual((s["mode"], s["count_today"], s["limit"]), ("shadow", 1, POL["limits"]["mutating_per_day"]))
         self.assertEqual([r["decision"] for r in s["recent"]], ["shadow", "denied"])
         self.assertEqual(os.stat(po.SUMMARY_FILE).st_mode & 0o777, 0o644)
         self.assertEqual(os.stat(os.path.dirname(po.SUMMARY_FILE)).st_mode & 0o777, 0o755)
