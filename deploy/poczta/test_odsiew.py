@@ -38,10 +38,10 @@ def czytaj(path):
         return f.read()
 
 
-def odp(kat, akcja=0.1, osz=0.05, automat=0.05, reklama=0.05):
+def odp(kat, akcja=0.1, osz=0.05, automat=0.05, reklama=0.05, okazja=0.05):
     return {"answers": {"kategoria": {"choice": kat}, "akcja": {"noul": akcja},
                         "oszustwo": {"noul": osz}, "automat": {"noul": automat},
-                        "reklama": {"noul": reklama}}}
+                        "reklama": {"noul": reklama}, "okazja": {"noul": okazja}}}
 
 
 class Base(unittest.TestCase):
@@ -200,7 +200,7 @@ class Tree(Base):
         wpisy = [n["wpis"] for n in t["nadawcy"]]
         self.assertEqual([w for w in wpisy if wpisy.count(w) > 1], [], "a sender listed twice")
         # out of scope or mixed senders stay with Jev (HOM-168)
-        for adres in ("jobalerts-noreply@linkedin.com", "no-reply@orange.com", "no-reply@revolut.com",
+        for adres in ("security-noreply@linkedin.com", "no-reply@orange.com", "no-reply@revolut.com",
                       "no-reply@accounts.google.com", "info@citihandlowy.pl"):
             self.assertIsNone(self.o.wg_drzewa({"adres": adres, "temat": "x", "masowa": True}, t), adres)
 
@@ -286,6 +286,129 @@ class Decision(Base):
                          "podejrzane")
 
 
+class OpportunitiesAndJobs(Base):
+    """Money without effort, LinkedIn routes, job offers with pay (HOM-169)."""
+    PONIEDZIALEK = time.mktime((2026, 11, 16, 8, 0, 0, 0, 0, -1))
+
+    def d(self, a, b, reg=None):
+        return self.o.decyzja(a["answers"], b["answers"], reg)["etykieta"]
+
+    def test_money_without_effort_is_lifted_out_of_noise_and_routine_mail(self):
+        ok = dict(okazja=0.9)
+        self.assertEqual(self.d(odp("szum", **ok), odp("szum", okazja=0.8)), "okazja")      # mean 0.85
+        self.assertEqual(self.d(odp("informacja", **ok), odp("informacja", **ok)), "okazja")
+        self.assertEqual(self.d(odp("wazne", reklama=0.95, **ok), odp("wazne", reklama=0.9, **ok)),
+                         "okazja")   # an ad that pays without a purchase
+        self.assertEqual(self.d(odp("szum", okazja=0.8), odp("szum", okazja=0.8)), "szum")
+        # what needs attention, scams and account alerts keep their label
+        self.assertEqual(self.d(odp("wazne", 0.9, **ok), odp("wazne", 0.9, **ok)), "do-zrobienia")
+        self.assertEqual(self.d(odp("szum", 0.1, 0.9, **ok), odp("szum", 0.1, 0.9, **ok)), "podejrzane")
+        self.assertEqual(self.d(odp("szum", automat=0.95, **ok), odp("szum", automat=0.95, **ok)), "alert")
+        self.assertEqual(self.d(odp("szum", **ok), odp("informacja", **ok)), "niepewne")
+        r = self.o.decyzja(odp("szum", okazja=0.96)["answers"], odp("szum", okazja=0.9)["answers"])
+        self.assertEqual(r["okazja"], 0.93)
+        self.assertIn("okazja", self.o.pytania(list(self.o.KATEGORIE)))
+
+    def test_body_exception_and_safety_before_a_senders_noise(self):
+        t = self.o.wczytaj_drzewo("[szum]\n  temat faktur -> jev\nsklep.pl\n"
+                                  "  temat promocj|faktur -> szum\n  tresc rekrut -> wazne\n")
+        w = lambda temat, tresc="": self.o.wg_drzewa(  # noqa: E731
+            {"adres": "a@sklep.pl", "temat": temat, "tresc": tresc, "masowa": True}, t)
+        self.assertEqual(w("Promocja"), "szum")
+        self.assertIsNone(w("Promocja: faktura"))     # the section's safety exception wins
+        self.assertEqual(w("Hej", "Jestem rekruterem"), "wazne")
+        self.assertEqual(w("Hej", "x" * 1000 + " rekruter"), "szum")   # only the start of the body
+        self.assertEqual(w("Hej"), "szum")            # mail without a body field
+
+    def test_shipped_tree_linkedin_routes(self):
+        t = self.o.drzewo_z_pliku()[0]
+        w = lambda adres, temat="x", tresc="": self.o.wg_drzewa(  # noqa: E731
+            {"adres": adres, "temat": temat, "tresc": tresc, "masowa": True}, t)
+        li = "@linkedin.com"
+        for a in ("jobalerts-noreply", "jobs-listings", "jobs-noreply"):
+            self.assertEqual(w(a + li, "Praca na stanowisku Senior Software Engineer"), "praca")
+        self.assertIsNone(w("jobalerts-noreply" + li, "Zmiana hasła"))
+        self.assertEqual(w("inmail-hit-reply" + li), "wazne")
+        self.assertEqual(w("messaging-digest-noreply" + li), "wazne")
+        self.assertIsNone(w("security-noreply" + li, "Kod"))
+        for a in ("updates-noreply" + li, "newsletters-noreply" + li, "linkedin@e.linkedin.com",
+                  "groups-noreply" + li, "notifications-noreply" + li):
+            self.assertEqual(w(a, "Nowości w Twojej sieci"), "szum", a)
+        self.assertEqual(w("messages-noreply" + li, "5 osób wyświetliło Twój profil"), "szum")
+        self.assertIsNone(w("messages-noreply" + li, "Ola: Chcę się połączyć"))
+        self.assertEqual(w("invitations" + li, "Masz zaproszenie",
+                           "Ola, Technical Recruiter z X, czeka na Twoją odpowiedź"), "wazne")
+        self.assertEqual(w("invitations" + li, "Masz zaproszenie",
+                           "Ola, Product Owner z X, czeka na Twoją odpowiedź"), "szum")
+
+    def test_pay_is_found_and_ordered(self):
+        p = self.o.placa
+        self.assertEqual(p("Fullstack Developer, do 1200 PLN B2B"), "1200 PLN")
+        self.assertEqual(p("Senior ($160k-$200k + Equity)"), "$160k-$200k")
+        self.assertEqual(p("170PLN/h UoP, 230 - 250PLN/h B2B"), "170PLN/h · 230 - 250PLN/h")
+        self.assertEqual(p("25 000 - 30 000 zł/mies brutto"), "25 000 - 30 000 zł/mies")
+        self.assertIsNone(p("Senior Software Engineer w 2026 roku"))
+        r = self.o.placa_roczna
+        self.assertEqual((r(None), r("1200 PLN"), r("25 000 - 30 000 zł/mies"), r("$70/hr")),
+                         (0, 264000, 360000, 518000))
+        self.assertEqual(r("20.000 zł"), 240000)
+        self.assertGreater(r("$160k-$200k"), r("170PLN/h · 230 - 250PLN/h"))
+
+    def offers(self):
+        oferty = (("Senior w firmie A", "Płaca 18 000 PLN"), ("Senior w firmie B", "$160k-$200k"),
+                  ("Senior w firmie C", "bez stawki"))
+        wiek = NOW - self.PONIEDZIALEK + 3600   # an hour before the Monday pass
+        for temat, tresc in oferty:
+            self.mail(temat=temat, tresc=tresc, od="LinkedIn <jobalerts-noreply@linkedin.com>", wiek=wiek)
+        self.mail(temat="Punkty", od="Program <a@punkty.pl>", wiek=wiek)
+        self.mail(temat="Rabat", od="Sklep <b@sklep.pl>", wiek=wiek)
+        by = {"Punkty": odp("szum", okazja=0.96), "Rabat": odp("szum", reklama=0.98)}
+        asked = []
+
+        def decide(q, s, retries=1):
+            asked.append(s["subject"])
+            return by[s["subject"]]
+        self.o.przebieg(self.db, self.PONIEDZIALEK, decide)
+        return asked
+
+    def test_job_offers_skip_jev_and_keep_the_pay(self):
+        self.assertEqual(sorted(set(self.offers())), ["Punkty", "Rabat"])
+        place = {r["temat"]: (r["etykieta"], r["placa"], r["zrodlo"])
+                 for r in self.db.execute("SELECT * FROM maile")}
+        self.assertEqual(place["Senior w firmie B"], ("praca", "$160k-$200k", "drzewo"))
+        self.assertEqual(place["Senior w firmie C"], ("praca", None, "drzewo"))
+        self.assertEqual(place["Punkty"][0], "okazja")
+
+    def test_weekly_report_lists_offers_best_paid_first_and_opportunities(self):
+        self.offers()
+        r = self.o.raport(self.db, self.PONIEDZIALEK + 1, oferty=True)
+        self.assertIn("💰 Okazje (1)\n• Program — Punkty\n\n", r["message"])
+        self.assertIn("💼 Oferty pracy z tygodnia (3, ze stawką 2)\n• $160k-$200k — Senior w firmie B\n"
+                      "• 18 000 PLN — Senior w firmie A", r["message"])
+        self.assertTrue(r["message"].endswith("Oferty pracy: 3 · szum: 1"))
+        self.assertNotIn("💼", self.o.raport(self.db, self.PONIEDZIALEK + 1)["message"])
+        # the daily report sends the list on the weekly sample day only
+        self.o.raport_dzienny(self.db, self.PONIEDZIALEK + 2)
+        with open(os.path.join(self.o.STAN, "raport.txt"), encoding="utf-8") as f:
+            self.assertIn("💼 Oferty pracy z tygodnia", f.read())
+        d = self.o.wczytaj_json(os.path.join(self.o.STAN, "raport", "pelny.json"))
+        sekcje = {s["etykieta"]: s for s in d["sekcje"]}
+        self.assertEqual(list(sekcje), ["okazja", "praca", "szum"])
+        self.assertEqual([p["placa"] for p in sekcje["praca"]["pozycje"]],
+                         ["$160k-$200k", "Płaca 18 000 PLN"[6:], None])
+        self.o.raport_dzienny(self.db, self.PONIEDZIALEK + 86400)
+        with open(os.path.join(self.o.STAN, "raport.txt"), encoding="utf-8") as f:
+            self.assertNotIn("💼", f.read())
+
+    def test_old_database_gets_the_new_columns(self):
+        self.db.execute("ALTER TABLE maile DROP COLUMN okazja")
+        self.db.execute("ALTER TABLE maile DROP COLUMN placa")
+        self.db.commit()
+        self.db = self.o.baza()
+        kolumny = {r[1] for r in self.db.execute("PRAGMA table_info(maile)")}
+        self.assertTrue({"okazja", "placa"} <= kolumny)
+
+
 class Pass(Base):
     def test_labels_new_mail_once(self):
         self.mail(temat="Pilne", tresc="Zapłać do piątku")
@@ -363,7 +486,7 @@ class Pass(Base):
         self.mail(temat="Promocja", od="news@sklep.pl")
         out = self.o.przebieg(self.db, NOW, lambda q, s, retries=1: odp("szum"))
         self.assertEqual((out["ocenione"], out["blad"]),
-                         (1, "drzewo reguł: linia 3: oczekiwano „temat <regex> -> <cel>” pod sekcją"))
+                         (1, "drzewo reguł: linia 3: oczekiwano „temat|tresc <regex> -> <cel>” pod sekcją"))
 
     def test_forged_own_sender_is_still_checked_for_scam(self):
         self.mail(temat="Mam dostęp do Twojego konta", od="ja@wp.pl")
@@ -874,7 +997,7 @@ class ReportPlugin(unittest.TestCase):
         o = load(tmp)
         db = o.baza()
         r = {"klucz": "wp/1", "konto": "wp", "folder": "INBOX", "ts": NOW, "msgid": "<a@b>",
-             "od": "A", "temat": "T"}
+             "od": "A", "temat": "T", "placa": "1200 PLN"}
         d = o.raport_pelny(db, {"title": "t"}, NOW, NOW - 3600, {"plik": "p.csv", "n": 1})
         klucze = set(d) | set(o._pozycja(r)) | {"etykieta", "nazwa", "ikona", "liczba", "pozycje"}
         klucze |= {"plik", "n", "data", "tryb", "ocenione", "trafne"}  # probka and oceny entries

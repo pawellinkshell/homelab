@@ -842,7 +842,8 @@ def mail_render(now=None):
 # Odsiew (HOM-135): usługa `odsiew` zapisuje /opt/poczta/stan/odsiew.json po każdym przebiegu.
 TRIAGE_LABELS = (("do-zrobienia", "do zrobienia"), ("wazne", "ważne"), ("podejrzane", "podejrzane"),
                  ("ludzie", "od ludzi"), ("rachunki", "rachunki"), ("urzedy", "urzędy"), ("podroze", "podróże"),
-                 ("niepewne", "niepewne"), ("alert", "alerty kont"), ("informacja", "informacje"),
+                 ("okazja", "okazje"), ("niepewne", "niepewne"), ("alert", "alerty kont"),
+                 ("praca", "oferty pracy"), ("informacja", "informacje"),
                  ("paragon", "paragony"), ("szum", "szum"), ("bez-oceny", "bez oceny"))
 
 

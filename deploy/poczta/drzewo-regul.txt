@@ -4,15 +4,17 @@
 #   temat <regex> -> <cel>    wcięte zaraz pod sekcją: wyjątek dla wszystkich nadawców sekcji
 # domena.pl                   domena razem z poddomenami (x.domena.pl) albo pełny adres (ktos@domena.pl)
 #   temat <regex> -> <cel>    wcięte pod nadawcą: wyjątek tylko dla niego, sprawdzany przed wyjątkami sekcji
+#   tresc <regex> -> <cel>    to samo, ale szukane w początku treści (1000 znaków)
 # gmail.com nie-masowa        warunek: tylko poczta bez nagłówków listy mailingowej
 #
-# Etykiety: szum i paragon (koniec, bez Jev), rachunki, urzedy, ludzie, podroze, wazne (Jev dalej
-# sprawdza oszustwo, potrzebę działania i reklamę), jev (bez reguły: zwykła ocena Jev, np. żeby
+# Etykiety: szum, paragon i praca (koniec, bez Jev), rachunki, urzedy, ludzie, podroze, wazne (Jev
+# dalej sprawdza oszustwo, potrzebę działania i reklamę), jev (bez reguły: zwykła ocena Jev, np. żeby
 # wyłączyć adres z szerszej domeny). Cel wyjątku: jedna z tych etykiet.
 # Wygrywa najdokładniejszy nadawca: pełny adres, potem najdłuższa domena; przy remisie pierwszy w pliku.
-# Regex: składnia Pythona, bez rozróżniania wielkości liter, szukany w dowolnym miejscu tematu.
+# Wyjątek nadawcy nie wyśle do szumu tego, co wyjątek sekcji kieruje do Jev (rachunki, bezpieczeństwo).
+# Regex: składnia Pythona, bez rozróżniania wielkości liter, szukany w dowolnym miejscu tematu (treści).
 # Listy właściciela w /opt/poczta/stan/reguly.json mają pierwszeństwo przed tym plikiem.
-# Poza drzewem celowo: LinkedIn (HOM-169), Orange, Revolut, konta Google — ocenia Jev.
+# Poza drzewem celowo: Orange, Revolut, konta Google — ocenia Jev.
 
 [szum]
   temat faktur|rachun|do zap[łl]aty|zaleg[łl]|wezwani|windyka|nieudan|odrzucon|wstrzyman|zawieszon|payment (failed|declined|due)|invoice|billing|wyci[ąa]g|polis|termin p[łl]atno -> jev
@@ -150,6 +152,12 @@ omevo.com
 generatorpomyslow.pl
 pledgebox.com
 mailings.dkms.pl
+# LinkedIn (HOM-169): powiadomienia, newslettery, grupy i reklamy Premium to szum; wyjątki niżej i w [praca], [wazne], [jev]
+linkedin.com
+invitations@linkedin.com
+  tresc recruit|rekrut|talent acquisition|headhunt|sourcer|hiring|zatrudnia -> wazne
+messages-noreply@linkedin.com
+  temat chc[ęe] si[ęe] po[łl][ąa]czy[ćc] -> jev
 
 [paragon]
   temat zwrot|refund|reklamac|anulow|cancel|nieudan|failed|declined|odrzucon|problem|nie dotar|spór|dispute -> jev
@@ -215,6 +223,20 @@ kupujbileciki.pl
 [jev]
 poczta@wp.pl
 powiadomienia@wp.pl
+security-noreply@linkedin.com
+
+# Oferty pracy (HOM-169): bez Jev, ze stawką z treści; zestawienie raz w tygodniu, najlepiej płatne pierwsze
+[praca]
+  temat bezpiecze|security alert|nowe logowanie|new sign.?in|has[łl]|password|weryfikac|verify|kod (jednorazowy|weryfik) -> jev
+  temat faktur|invoice|do zap[łl]aty|zaleg[łl]|wezwani|payment (failed|declined|due)|polis|wyci[ąa]g|nie (mo[żz]emy|uda[łl]o)|przetworzy[ćc] -> jev
+jobalerts-noreply@linkedin.com
+jobs-listings@linkedin.com
+jobs-noreply@linkedin.com
+
+# Wiadomości od ludzi i rekruterów na LinkedIn (HOM-169)
+[wazne]
+inmail-hit-reply@linkedin.com
+messaging-digest-noreply@linkedin.com
 
 [ludzie]
 gmail.com nie-masowa
