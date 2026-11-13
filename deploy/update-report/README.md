@@ -13,6 +13,7 @@ Skrypt dla sekcji „Aktualizacje” na Homepage ([HOM-42](https://linear.app/pa
 | Ostatni przebieg `unattended-upgrades` w kontenerach i `/run/reboot-required` ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)) | `pct exec … tail /var/log/unattended-upgrades/unattended-upgrades.log` | `pve` |
 | Wersja AdGuard Home | `pct exec 102 -- /opt/AdGuardHome/AdGuardHome --version` | `pve` |
 | Wersja Home Assistant OS | `qm agent 100 get-osinfo` (qemu-guest-agent) | `pve` |
+| Czynności agentów z 7 dni: pas 1 (operacje, odmowy, błędy), pas 2 (bez kliknięcia, zatrzymane, w tym przez Jev i twarde reguły), pas 3 (z kliknięciem) ([HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) | końcówka `/var/log/pve-op.jsonl` i `/var/lib/claude-gate/decisions.jsonl`; w raporcie są tylko liczniki, bez treści poleceń | `pve` |
 
 Pakietów hosta nie bierzemy z `/var/lib/pve-manager/pkgupdates`. PVE odświeża ten plik w `pve-daily-update` o 01:00, a ASUS jest wtedy wyłączony. 7.11.2026 plik na ASUS-ie był z 4.11 i pokazywał 0 pakietów zamiast 27.
 

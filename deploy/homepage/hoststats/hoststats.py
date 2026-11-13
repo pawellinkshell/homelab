@@ -1002,6 +1002,83 @@ def term_render(now=None):
     return {"stan": stan, "najblizsze": term_list(soon), "po_terminie": term_list(late)}
 
 
+# --- czynności agentów na pve (HOM-133) --------------------------------------------
+# update-report na pve (co godzinę) dołącza do raportu blok „agents”: liczniki z logu pve-op
+# (pas 1) i claude-gate (pas 2 i 3) z 7 dni. Wynik: GET /api/agenci.
+
+AGENT_STALE = 3 * 3600   # s — raport starszy niż to znaczy, że update-report nie działa
+
+
+def _sum_days(per_day, days):
+    tot = {}
+    for d in days:
+        for k, v in (per_day.get(d) or {}).items():
+            tot[k] = tot.get(k, 0) + v
+    return tot
+
+
+def lane1_line(c):
+    if not c.get("all"):
+        return "brak operacji"
+    parts = [f"{c['all']} {plural(c['all'], 'operacja', 'operacje', 'operacji')}", f"✅ {c.get('ok', 0)}"]
+    if c.get("failed"):
+        parts.append(f"❌ {c['failed']} {plural(c['failed'], 'błąd', 'błędy', 'błędów')}")
+    if c.get("denied"):
+        parts.append(f"⛔ {c['denied']} {plural(c['denied'], 'odmowa', 'odmowy', 'odmów')}")
+    if c.get("shadow"):
+        parts.append(f"👁️ {c['shadow']} w cieniu")
+    return " · ".join(parts)
+
+
+def lane2_line(c):
+    parts = [f"bez kliknięcia {c.get('auto', 0)}",
+             f"⛔ zatrzymane {c.get('stopped', 0)} (Jev {c.get('jev', 0)}, reguła {c.get('rule', 0)})"]
+    if c.get("off"):
+        parts.append(f"przy wyłączonym przełączniku {c['off']}")
+    if c.get("shadow"):
+        parts.append(f"👁️ w cieniu {c['shadow']}")
+    return " · ".join(parts)
+
+
+def lane3_line(c):
+    if not c.get("ask"):
+        return "brak"
+    txt = f"{c['ask']} z kliknięciem"
+    if c.get("ask_would_stop"):
+        txt += f" · pas 2 zatrzymałby {c['ask_would_stop']}"
+    return txt
+
+
+def agents_render(now=None):
+    now = time.time() if now is None else now
+    rep = load_report("pve") or {}
+    a = rep.get("agents")
+    empty = {"pas1": "—", "pas2": "—", "pas3": "—", "tydzien": "—"}
+    if not isinstance(a, dict) or not a.get("days"):
+        return {"stan": "⚪ brak zapisu czynności (update-report na pve bez HOM-133)", **empty}
+    t = float(rep.get("received") or rep.get("ts") or 0)
+    days = a["days"]
+    l1, l2 = a.get("lane1"), a.get("lane2")
+    today1 = (l1 or {}).get(days[0]) or {}
+    today2 = (l2 or {}).get(days[0]) or {}
+    w1, w2 = _sum_days(l1 or {}, days), _sum_days(l2 or {}, days)
+    warn = today1.get("failed") or today2.get("ask_would_stop")
+    if now - t > AGENT_STALE:
+        stan = f"❌ zapis nieaktualny (raport z {when(t)})"
+    elif warn:
+        stan = f"⚠️ do przejrzenia · stan z {when(t)}"
+    else:
+        stan = f"✅ stan z {when(t)}"
+    week = (f"pas 1: {w1.get('all', 0)} (odmowy {w1.get('denied', 0)}, błędy {w1.get('failed', 0)}) · "
+            f"pas 2: {w2.get('auto', 0)} bez kliknięcia, {w2.get('stopped', 0)} zatrzymane (Jev {w2.get('jev', 0)}) · "
+            f"pas 3: {w2.get('ask', 0)}")
+    return {"stan": stan,
+            "pas1": lane1_line(today1) if l1 is not None else "pve-op nie zainstalowany",
+            "pas2": lane2_line(today2) if l2 is not None else "claude-gate nie zainstalowany",
+            "pas3": lane3_line(today2) if l2 is not None else "—",
+            "tydzien": week}
+
+
 # --- podsumowanie (HOM-138) ------------------------------------------------------
 # Jedna linia na obszar dla kafelka „Stan homelabu” (strona Start) i liczniki dla menu (custom.js).
 # Wynik: GET /api/summary. Poziom linii wynika ze znaków w gotowych opisach kafelków:
@@ -1148,6 +1225,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, fin_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
+        if parts == ["api", "agenci"]:
+            return self._send(200, agents_render())
         if parts == ["api", "summary"]:
             # custom.js panelu czyta to z przeglądarki (inny port niż Homepage), stąd CORS tylko tutaj
             return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})

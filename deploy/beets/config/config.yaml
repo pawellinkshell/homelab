@@ -59,6 +59,7 @@ plugins:
   - analysis
   - discogsfill
   - identify
+  - recordings
 
 # libnorm.py (repo deploy/beets): porządek w całej bibliotece po imporcie, `beet libnorm`.
 pluginpath: [/plugins]

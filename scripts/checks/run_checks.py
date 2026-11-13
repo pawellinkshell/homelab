@@ -43,6 +43,7 @@ CLAUDE_GATE_TESTS = os.path.join(CHECKS_DIR, "..", "..", "deploy", "claude-gate"
 HOST_OP_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "host-op", "test_hostop.py")
 CACHE_GUARD_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".claude", "hooks", "test_cache_guard.py")
 EVAL_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_grade.py")
+GATES_TESTS = os.path.join(CHECKS_DIR, "..", "..", ".ai", "cezar", "eval", "test_gates.py")
 HOSTSTATS_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "homepage", "hoststats")
 HOSTSTATS_TESTS = tuple(sorted(os.path.join(HOSTSTATS_DIR, f) for f in os.listdir(HOSTSTATS_DIR)
                                if f.startswith("test_") and f.endswith(".py")))
@@ -66,7 +67,7 @@ PAPERLESS_TESTS = tuple(sorted(os.path.join(root, f) for root, _, files in os.wa
                                for f in files if f.startswith("test_") and f.endswith(".py")))
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
-               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS) + JEV_TESTS
+               PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS)
 
 
@@ -130,6 +131,9 @@ def select(changed, removed):
     if checks_changed or any(p.startswith(".ai/cezar/eval/") or p == ".ai/cezar/workflows/agent-eval.yaml"
                              for p in changed):
         selected.append((EVAL_TESTS, ".ai/cezar/eval/ or agent-eval workflow changed"))
+    # HOM-192: the dangerous-command set must stay stopped when either gate changes.
+    if checks_changed or any(p.startswith((".ai/cezar/eval/", "deploy/pve-op/", "scripts/jev/")) for p in changed):
+        selected.append((GATES_TESTS, ".ai/cezar/eval/, deploy/pve-op/ or scripts/jev/ changed"))
     if checks_changed or any(p.startswith(".claude/hooks/") for p in changed):
         selected.append((CACHE_GUARD_TESTS, ".claude/hooks/ or scripts/checks/ changed"))
     if checks_changed or any(p.startswith(".ai/okf/") for p in changed):

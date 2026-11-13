@@ -8,9 +8,12 @@ Zbiera:
   - czy działa najnowsze zainstalowane jądro (potrzebny restart),
   - na pve dodatkowo: pakiety systemowe w uruchomionych kontenerach LXC, wersję
     ostatni przebieg unattended-upgrades w kontenerach (HOM-43),
-    AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent).
+    AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent),
+    oraz dzienny zapis czynności agentów z 7 dni (HOM-133): pas 1 z /var/log/pve-op.jsonl,
+    pas 2–3 z /var/lib/claude-gate/decisions.jsonl (tylko liczniki, bez treści poleceń).
 Wynik wysyła (POST JSON) do hoststats w CT 101: http://192.168.51.12:8080/api/report/<host>.
 """
+import datetime
 import json
 import os
 import re
@@ -166,6 +169,99 @@ def homeassistant(vmid="100"):
     return {"os": info.get("pretty-name") or info.get("version"), "os_version": info.get("version-id") or info.get("version")}
 
 
+PVE_OP_LOG = os.environ.get("UPDATE_REPORT_PVE_OP_LOG", "/var/log/pve-op.jsonl")
+GATE_LOG = os.environ.get("UPDATE_REPORT_GATE_LOG", "/var/lib/claude-gate/decisions.jsonl")
+LOG_TAIL = 4_000_000   # bajtów z końca każdego logu: z zapasem starcza na 7 dni
+AGENT_DAYS = 7
+
+
+def tail_jsonl(path, max_bytes=LOG_TAIL):
+    """Wpisy JSON z końca logu; None, gdy logu nie ma (usługa niezainstalowana)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - max_bytes))
+            data = f.read()
+    except OSError:
+        return None
+    if size > max_bytes:
+        data = data.split(b"\n", 1)[-1]   # pierwsza linia jest ucięta
+    out = []
+    for line in data.decode("utf-8", "replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
+
+
+def lane1_counts(entries, days):
+    """Pas 1 (pve-op): operacje dnia; `can-i` to sprawdzenie na sucho, liczone osobno."""
+    out = {d: {"all": 0, "ok": 0, "failed": 0, "denied": 0, "shadow": 0, "checks": 0} for d in days}
+    for e in entries:
+        c = out.get(str(e.get("ts", ""))[:10])
+        if c is None:
+            continue
+        if str(e.get("request") or "").split(" ", 1)[0] == "can-i":
+            c["checks"] += 1
+            continue
+        c["all"] += 1
+        d = e.get("decision")
+        if d == "denied":
+            c["denied"] += 1
+        elif d == "shadow":
+            c["shadow"] += 1
+        elif e.get("rc"):
+            c["failed"] += 1
+        else:
+            c["ok"] += 1
+    return out
+
+
+def lane2_counts(entries, days):
+    """Pas 2 i 3 (claude-gate): wykonane bez kliknięcia, zatrzymane (z podziałem na warstwę),
+    przełącznik wyłączony, tryb cienia; pas 3 = polecenia z kliknięciem właściciela."""
+    out = {d: {"auto": 0, "stopped": 0, "jev": 0, "rule": 0, "off": 0, "shadow": 0,
+               "ask": 0, "ask_would_stop": 0} for d in days}
+    for e in entries:
+        c = out.get(str(e.get("ts", ""))[:10])
+        if c is None:
+            continue
+        layer = e.get("layer")
+        if e.get("lane") == 3:
+            c["ask"] += 1
+            if (e.get("would") or {}).get("decision") == "stop":
+                c["ask_would_stop"] += 1
+        elif layer == "toggle":
+            c["off"] += 1
+        elif layer == "shadow":
+            c["shadow"] += 1
+        elif e.get("decision") == "allow":
+            c["auto"] += 1
+        else:
+            c["stopped"] += 1
+            if layer in ("jev", "jev-error"):
+                c["jev"] += 1
+            elif layer == "rule":
+                c["rule"] += 1
+    return out
+
+
+def agents(now=None):
+    """Dzienny zapis czynności agentów na pve (HOM-133): pas 1 z logu pve-op, pas 2–3 z logu claude-gate.
+    Ostatnie 7 dni, od najnowszego; brak logu = None (usługa niezainstalowana)."""
+    now = time.time() if now is None else now
+    today = datetime.date.fromtimestamp(now)
+    days = [(today - datetime.timedelta(days=i)).isoformat() for i in range(AGENT_DAYS)]
+    ops, gate = tail_jsonl(PVE_OP_LOG), tail_jsonl(GATE_LOG)
+    return {"days": days,
+            "lane1": None if ops is None else lane1_counts(ops, days),
+            "lane2": None if gate is None else lane2_counts(gate, days)}
+
+
 def main():
     report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel(),
               "versions": versions()}
@@ -173,6 +269,7 @@ def main():
         report["lxc"] = lxc_guests()
         report["adguard"] = adguard()
         report["homeassistant"] = homeassistant()
+        report["agents"] = agents()
     data = json.dumps(report).encode()
     req = urllib.request.Request(TARGET + HOST, data=data, headers={"Content-Type": "application/json"})
     try:
