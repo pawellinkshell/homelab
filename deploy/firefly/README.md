@@ -22,7 +22,7 @@ Konto założył agent przez formularz rejestracji (pierwsze konto jest administ
 
 ## Tokeny
 
-Dwa Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `app` (widoczne w **Opcje → Profil → OAuth**, tam też można je unieważnić):
+Dwa Personal Access Tokeny użytkownika, wystawione przez agenta w kontenerze `app` (widoczne na stronie [/profile/oauth](http://192.168.51.12:8100/profile/oauth), menu użytkownika → **Remote access and tokens**; tam też można je unieważnić):
 
 | Token | Gdzie leży | Do czego |
 |---|---|---|

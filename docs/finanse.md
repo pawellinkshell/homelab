@@ -179,7 +179,7 @@ Miesięczny raport (następna sekcja) pokazuje przelewy od partnerki i do niej o
 
 Skrypt [`scripts/finanse/przeplywy.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/przeplywy.py) pokazuje dla jednego miesiąca, skąd przyszły pieniądze i na co poszły. Czyta dane z Firefly III (tylko odczyt), niczego nie zapisuje i nie łączy się z internetem.
 
-Uruchomienie (w CT 103, z katalogu repo; token to osobisty token dostępu z Firefly III → Opcje → Profil → OAuth):
+Uruchomienie (w CT 103, z katalogu repo; token to osobisty token dostępu z Firefly III → strona [/profile/oauth](http://192.168.51.12:8100/profile/oauth), menu użytkownika → „Remote access and tokens”):
 
 ```bash
 read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
