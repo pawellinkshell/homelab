@@ -3,7 +3,7 @@ type: Workflow
 description: The path every change takes and the limits on it.
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-13 (HOM-190)
+updated: 2026-11-13 (HOM-190, HOM-183)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -19,6 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Cost of one Opus review: about 0.5–1.5 USD. Only the first run reads the whole PR; every later run is incremental (HOM-180, HOM-190): the task header (script-only, above the first blank line) has `Previous-Run:`/`Previous-Head:` and a block with the previous FAIL rows + „Fixes required”. The reviewer checks P is an ancestor of HEAD and the run's `cezar-pr-review` PR comment (exactly one, unedited, same verdict and FAIL rows), computes `git diff P..HEAD` itself and copies untouched rows as "unchanged since"; any mismatch → full review.
 
 ## Do
+0. At each stage (plan, implement, tests, pr, ci, review, merge, deploy, done): `python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx` (limit guard, card token-economy).
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
 3. **At most 5 review runs per PR** (owner, 2026-11-13). After the fifth FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No sixth run without the owner.
