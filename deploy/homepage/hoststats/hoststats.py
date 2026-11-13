@@ -815,7 +815,8 @@ def systems_rows():
         r = render_lxc_updates(vmid)
         name = f"CT {vmid} {(lxc.get(vmid) or {}).get('name') or ''}".strip()
         auto = r.get("auto", "")
-        rows.append((name, compact(r["stan"]) + (f" · auto-poprawki: {plain(auto)}" if level(auto) else "")))
+        # Ikona zostaje, żeby summary_updates (level) liczył ostrzeżenie auto-poprawek w liczniku menu.
+        rows.append((name, compact(r["stan"]) + (f" · auto-poprawki: {auto}" if level(auto) else "")))
     return rows
 
 
@@ -1307,7 +1308,7 @@ def summary_updates():
         flagged += "🟠" in stan or bool(level(stan))
     total = len(rows)
     if problems:
-        txt = f"{problems} z {total} pozycji bez świeżych danych" + (f" · {pending} czeka na aktualizację" if pending else "")
+        txt = f"{problems} z {total} pozycji do sprawdzenia" + (f" · {pending} czeka na aktualizację" if pending else "")
         return 1, flagged, txt
     if pending:
         return 0, flagged, f"{pending} z {total} pozycji czeka na aktualizację · hosty: okno sobota 10:00"

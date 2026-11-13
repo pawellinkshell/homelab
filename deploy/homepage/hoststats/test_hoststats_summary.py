@@ -149,7 +149,8 @@ class UpdateRows(unittest.TestCase):
         self.assertTrue(rows["ASUS PVE/PBS"].startswith("⚠️ brak raportu"))
         self.assertEqual(rows["CT 101 docker"], "✅ aktualny")          # ⚪ auto-poprawki: not a warning
         self.assertTrue(rows["CT 102 adguard"].startswith("🟠 3 pakiety (1 bezp.)"))
-        self.assertIn("auto-poprawki: zainstalowane, ale wyłączone", rows["CT 102 adguard"])
+        self.assertIn("auto-poprawki: ⚠️ zainstalowane, ale wyłączone", rows["CT 102 adguard"])
+        self.assertEqual(self.h.level(rows["CT 102 adguard"]), 1)   # counted in the menu badge
         self.assertTrue(rows["CT 103"].startswith("⚪"))   # not in the report: no name, still a row
 
     def test_apps(self):
