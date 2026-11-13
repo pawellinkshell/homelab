@@ -19,13 +19,20 @@ import smoke
 
 ATTEMPTS = 3
 WAIT = 30
+SSH_TIMEOUT = 1200  # app-deploy: fetch + compose up (600 s) + state check (60 s), with margin
 NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA"}
 
 
 def pve_op(op, stack):
-    """Run one lane-1 op; echo its output; return (rc, stdout + stderr)."""
+    """Run one lane-1 op; echo its output; return (rc, stdout + stderr). rc 124 = no answer."""
     print(f"$ ssh pve-op {op} {stack}", flush=True)
-    r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True, timeout=900)
+    try:
+        r = subprocess.run(["ssh", "pve-op", op, stack], capture_output=True, text=True,
+                           timeout=SSH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print(f"wdroz: {op} {stack} bez odpowiedzi po {SSH_TIMEOUT} s; stan nieznany: "
+              f"sprawdź `ssh pve-op recent 5` i `ssh pve-op app-diff {stack}`", file=sys.stderr)
+        return 124, ""
     out = (r.stdout or "") + (r.stderr or "")
     print(out.rstrip(), flush=True)
     return r.returncode, out

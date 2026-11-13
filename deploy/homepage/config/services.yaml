@@ -604,7 +604,7 @@
             siteMonitor: https://developer.mend.io
         - Testy działania:
             icon: mdi-check-network-outline
-            href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#testy-dzialania-smoke
+            href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
             description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
             widget:
               type: customapi

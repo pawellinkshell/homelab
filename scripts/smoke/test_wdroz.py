@@ -67,6 +67,17 @@ class Wdroz(unittest.TestCase):
         self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [], stack="ezviz-proxy"),
                          (0, ["app-deploy"]))
 
+    def test_ssh_timeout_does_not_roll_back_blindly(self):
+        self.assertEqual(self.go({"app-deploy": (124, "")}, []), (124, ["app-deploy"]))
+
+    def test_pve_op_timeout_is_reported(self):
+        import subprocess
+        with mock.patch.object(wdroz.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired("ssh", 1)), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(wdroz.pve_op("app-deploy", "homepage"), (124, ""))
+        self.assertIn("recent", err.getvalue())
+
     def test_usage(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(wdroz.main([]), 2)
