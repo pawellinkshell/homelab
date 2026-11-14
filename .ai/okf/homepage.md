@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
 code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-14 (HOM-251, HOM-242, HOM-120, HOM-240, HOM-239, HOM-233, HOM-174, HOM-164, HOM-241, HOM-250, HOM-234)
+updated: 2026-11-14 (HOM-243, HOM-251, HOM-242, HOM-120, HOM-240, HOM-239, HOM-233, HOM-174, HOM-164, HOM-241, HOM-250, HOM-234)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -22,6 +22,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Start tile „Do zrobienia dla mnie” (HOM-244): `dynamic-list` on `/api/dla-mnie` with `target: "{link}"` (every row is a link); sources Linear (`czeka-na-właściciela`), GitHub open non-draft PRs, terminy ≤7 d, bank consents ≤14 d, HA/AdGuard 🟠. Linear/GitHub read every 5 min by a thread with own read-only keys `HOSTSTATS_LINEAR_TOKEN`/`HOSTSTATS_GITHUB_TOKEN`; missing key = „⚪ brak klucza”, never an error. Start menu badge = `menu["Start"]` in `/api/summary`.
 - hoststats `:8080` is also an API for other hosts: `GET /api/terminy/ha` (numbers for HA REST sensors, HOM-164) next to the tile view `/api/terminy`; keep its fields stable, HA `configuration.yaml` depends on them.
 - Automatyzacje page → Kontrola → „Testy działania”: `customapi` on `http://192.168.51.15:8770/smoke.json` (CT 103 `deploy/smoke`, every 30 min); fields `stan`, `wynik`, `bledy`, `pominiete`, `czas`.
+- Charts (HOM-243), Infrastruktura page: group „Na żywo — Lenovo” = Homepage `glances` widgets (`chart: true`, Glances `.10` needs plugins `cpu,mem,load,quicklook` in `deploy/glances` unit; ASUS unit unchanged). Group „Wykresy — 24 h i 7 dni” = `iframe` widgets on `http://192.168.51.12:8080/wykres/{temperatura|bateria|internet|dyski}?zakres=24h|7d`, server-rendered SVG from `hoststats/wykresy.py` (no JS, CSP `default-src 'none'`, `frame-ancestors` = `HOSTSTATS_PANEL_ORIGIN`), self-refresh 5 min (never set iframe `refreshInterval`: Homepage stacks timers). Disk history: table `disks`, sample every 10 min. Frame heights in `custom.css` by `src` (Homepage drops iframe `name`). `wykresy.py` is a separate bind mount (compose + manifest). Host tiles no longer map `temp_historia`/`bateria_historia` (fields stay in the API).
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
 
 ## Look changes (HOM-239, HOM-238 rebuild)
