@@ -8,6 +8,8 @@ name: zdrowie
 services:
   influxdb:
     image: influxdb:1.11.8@sha256:64748ef240cae6b1675698db3e46031b8fe1ceef7eec8dd0d2edf653b37e0915
+    # Image default is uid 1500; ./influxdb belongs to the app account (1000) like other data dirs.
+    user: "1000:1000"
     environment:
       INFLUXDB_HTTP_AUTH_ENABLED: "true"
       INFLUXDB_DATA_INDEX_VERSION: tsi1

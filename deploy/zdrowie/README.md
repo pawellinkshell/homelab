@@ -58,7 +58,7 @@ Testy (bez sieci, dane syntetyczne): `python3 deploy/zdrowie/zbieracz/test_zbier
 
 ## Wdrożenie (agent)
 
-1. Katalogi: `ssh pve-op mkdir-app 101 zdrowie`; na `pve` (pas 3, jedno polecenie): `install -d -o 101000 -g 101000 /mnt/crucial/zdrowie /mnt/crucial/zdrowie/surowe /mnt/crucial/zdrowie/stan /mnt/crucial/zdrowie/do-importu /mnt/crucial/zdrowie/do-importu/garmin /mnt/crucial/zdrowie/do-importu/withings /mnt/crucial/zdrowie/do-importu/tanita /mnt/crucial/zdrowie/do-importu/apple`.
+1. Katalogi: `ssh pve-op mkdir-app 101 zdrowie`; w CT 101 jako `claude` (`/mnt/crucial` ma tam tryb 777, właściciel na hoście wychodzi 101000): `mkdir -p /mnt/crucial/zdrowie/{surowe,stan,do-importu/{garmin,withings,tanita,apple}}`. Pas 3 niepotrzebny (wdrożenie 2026-11-14).
 2. Pliki z `main` do `/opt/zdrowie` (`docker-compose.yml`, `Dockerfile`, `requirements.txt`, `zbieracz/`, `grafana/`, `ts-config/`); w CT 101 `install -d -m 700 sekrety tanita-konfig garminconnect-tokens` i `mkdir -p influxdb grafana-dane tanita ts-state` (właściciel 1000).
 3. Pulpity garmin-grafana z przypiętego commitu (nie trzymamy ich w repo, 340 KB):
 
