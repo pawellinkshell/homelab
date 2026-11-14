@@ -1,0 +1,29 @@
+# Grafana datasources (HOM-278). Read-only InfluxDB user; its password comes from the container
+# env (./.env). garmin_influxdb is the uid the upstream garmin-grafana dashboard expects.
+apiVersion: 1
+datasources:
+  - name: Garmin (garmin-grafana)
+    uid: garmin_influxdb
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    user: $INFLUXDB_READ_USER
+    database: GarminStats
+    isDefault: true
+    editable: false
+    secureJsonData:
+      password: $INFLUXDB_READ_USER_PASSWORD
+    jsonData:
+      httpMode: GET
+  - name: Zdrowie (archiwum)
+    uid: zdrowie_influxdb
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    user: $INFLUXDB_READ_USER
+    database: Zdrowie
+    editable: false
+    secureJsonData:
+      password: $INFLUXDB_READ_USER_PASSWORD
+    jsonData:
+      httpMode: GET

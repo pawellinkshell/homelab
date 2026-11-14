@@ -1,8 +1,9 @@
 #!/bin/bash
 # Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92), then the
 # documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105), the mail archive
-# (/mnt/crucial/poczta, HOM-123) and the movies and music (/mnt/crucial/media, HOM-96), each to
-# its own group. A documents, mail or media failure does not skip the parts after it; the script exits 1 at the end if any part failed.
+# (/mnt/crucial/poczta, HOM-123), the raw health archive (/mnt/crucial/zdrowie/surowe, HOM-278)
+# and the movies and music (/mnt/crucial/media, HOM-96), each to its own group. A documents, mail,
+# health or media failure does not skip the parts after it; the script exits 1 at the end if any part failed.
 # Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
 # the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
 # Powering the ASUS off is not here: the unit's ExecStopPost=pbs-poweroff does it, also
@@ -97,6 +98,28 @@ elif "$PBC" backup \
   echo "Backup poczty i retencja zakończone."
 else
   echo "BŁĄD: backup poczty ($MAIL) nie powiódł się." >&2
+  rc=1
+fi
+
+# HOM-278: raw health archive (append-only, written by the zbieracz container in CT 101; files
+# are never changed once written). Only surowe/: the import inbox ends up in it anyway, and the
+# charts database is rebuilt from it. An empty or missing folder is not an error.
+HEALTH="$CRUCIAL/zdrowie/surowe"
+if [[ -z "$(find "$HEALTH" -mindepth 2 -print -quit 2>/dev/null)" ]]; then
+  echo "Zdrowie: $HEALTH puste albo brak, pomijam."
+elif "$PBC" backup \
+     health.pxar:"$HEALTH" \
+     --repository "$PBS_REPOSITORY" \
+     --backup-type host \
+     --backup-id zdrowie-auto \
+     --crypt-mode none \
+   && "$PBC" prune \
+     host/zdrowie-auto \
+     --repository "$PBS_REPOSITORY" \
+     "${KEEP_LONG[@]}"; then
+  echo "Backup archiwum zdrowia i retencja zakończone."
+else
+  echo "BŁĄD: backup archiwum zdrowia ($HEALTH) nie powiódł się." >&2
   rc=1
 fi
 

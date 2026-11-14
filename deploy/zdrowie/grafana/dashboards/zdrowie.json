@@ -1,0 +1,466 @@
+{
+ "uid": "zdrowie-archiwum",
+ "title": "Zdrowie (archiwum)",
+ "tags": [
+  "zdrowie"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": false,
+ "time": {
+  "from": "now-1y",
+  "to": "now"
+ },
+ "refresh": "",
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Waga",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'waga' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Withings"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"weight\") FROM \"tanita\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Tanita"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "masskg",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Tkanka tłuszczowa",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'tluszcz_proc' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Withings"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"bodyfat\") FROM \"tanita\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Tanita"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "Ciśnienie (Withings)",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'cisnienie_skurczowe' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "skurczowe"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'cisnienie_rozkurczowe' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "rozkurczowe"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'tetno' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "tętno"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 4,
+   "type": "timeseries",
+   "title": "Tętno spoczynkowe i HRV (Garmin)",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"tetno_spoczynkowe\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "tętno spoczynkowe"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"hrv_noc\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "HRV noc"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Sen (Garmin)",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"sen_s\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "sen"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"sen_gleboki_s\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "głęboki"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"sen_rem_s\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "REM"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Body Battery i stres (Garmin)",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"body_battery_max\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Body Battery max"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"body_battery_min\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Body Battery min"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"stres_sredni\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "stres"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Kroki (Garmin)",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "zdrowie_influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"kroki\") FROM \"garmin_dzien\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "kroki"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "line",
+      "pointSize": 4,
+      "showPoints": "always",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ }
+}

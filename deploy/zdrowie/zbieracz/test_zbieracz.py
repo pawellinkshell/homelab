@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Tests for the health collector (HOM-278): append-only archive, pulls with fake APIs, and the
+rebuild of the charts database from the archive. Synthetic numbers only, no real health data.
+Run: python3 deploy/zdrowie/zbieracz/test_zbieracz.py"""
+import datetime
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import archiwum  # noqa: E402
+import wykresy  # noqa: E402
+import zbieracz  # noqa: E402
+
+DAY = datetime.date(2026, 11, 10)
+T0 = datetime.datetime(2026, 11, 14, 6, 30, tzinfo=datetime.timezone.utc)
+
+
+class FakeInflux:
+    db = "Zdrowie"
+
+    def __init__(self):
+        self.points, self.queries = {}, []
+
+    def query(self, q):
+        self.queries.append(q)
+        if q.startswith("DROP"):
+            self.points = {}
+
+    def write(self, rows):
+        for r in rows:                      # same series + timestamp = same point (Influx rule)
+            series_fields, ts = r.rsplit(" ", 1)
+            series, fields = series_fields.split(" ", 1)
+            self.points.setdefault((series, ts), {}).update(
+                dict(f.split("=", 1) for f in fields.split(",")))
+
+
+class Tmp(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self.tmp.name, "surowe")
+        self.env = mock.patch.multiple(
+            zbieracz, ARCHIVE=self.root, STATE_DIR=os.path.join(self.tmp.name, "stan"),
+            SECRETS=os.path.join(self.tmp.name, "sekrety"),
+            W_CLIENT_ID=os.path.join(self.tmp.name, "sekrety", "withings-client-id"),
+            W_CLIENT_SECRET=os.path.join(self.tmp.name, "sekrety", "withings-client-secret"),
+            W_REFRESH=os.path.join(self.tmp.name, "sekrety", "withings-refresh"),
+            GARMIN_TOKENS=os.path.join(self.tmp.name, "sekrety", "garmin-tokeny"),
+            TANITA_CSV=os.path.join(self.tmp.name, "tanita", "tanita.csv"),
+            INBOX=os.path.join(self.tmp.name, "do-importu"))
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def files(self, source):
+        out = []
+        for d, _, fs in os.walk(os.path.join(self.root, source)):
+            out += [os.path.join(d, f) for f in fs]
+        return sorted(out)
+
+
+class ArchiveTest(Tmp):
+    def test_write_once_and_versions(self):
+        self.assertEqual(archiwum.save(self.root, "garmin", DAY, "sen", b"a", now=T0), "nowy")
+        self.assertEqual(archiwum.save(self.root, "garmin", DAY, "sen", b"a", now=T0), "bez-zmian")
+        later = T0 + datetime.timedelta(hours=1)
+        self.assertEqual(archiwum.save(self.root, "garmin", DAY, "sen", b"b", now=later), "wersja")
+        # an older content again is not a new version
+        self.assertEqual(archiwum.save(self.root, "garmin", DAY, "sen", b"a", now=later), "bez-zmian")
+        files = self.files("garmin")
+        self.assertEqual([os.path.basename(f) for f in files],
+                         ["2026-11-10-sen.json", "2026-11-10-sen.v20261114T073000Z.json"])
+        for f in files:
+            self.assertFalse(os.stat(f).st_mode & stat.S_IWUSR, f)   # read-only
+        with open(files[0], "rb") as f:
+            self.assertEqual(f.read(), b"a")                         # first version untouched
+        latest = list(archiwum.latest(self.root, "garmin"))
+        self.assertEqual(len(latest), 1)
+        self.assertTrue(latest[0][3].endswith(".v20261114T073000Z.json"))
+
+    def test_same_second_never_overwrites(self):
+        archiwum.save(self.root, "garmin", DAY, "sen", b"a", now=T0)
+        archiwum.save(self.root, "garmin", DAY, "sen", b"b", now=T0)
+        self.assertEqual(archiwum.save(self.root, "garmin", DAY, "sen", b"c", now=T0), "bez-zmian")
+        self.assertEqual(len(self.files("garmin")), 2)
+
+    def test_inbox_import_once_and_keeps_source(self):
+        d = os.path.join(self.tmp.name, "do-importu", "withings")
+        os.makedirs(d)
+        with open(os.path.join(d, "data_X.zip"), "wb") as f:
+            f.write(b"zip-bytes")
+        with open(os.path.join(d, ".partial"), "wb") as f:
+            f.write(b"in transfer")
+        fresh = os.path.getmtime(os.path.join(d, "data_X.zip"))
+        self.assertEqual(zbieracz.import_inbox(now=fresh + 60), 0)      # may still be copying
+        self.assertEqual(zbieracz.import_inbox(now=fresh + 601), 1)
+        self.assertEqual(zbieracz.import_inbox(now=fresh + 700), 0)
+        self.assertEqual(len(self.files("withings")), 1)
+        self.assertTrue(os.path.exists(os.path.join(d, "data_X.zip")))
+        state = zbieracz.load_state()["importy"]["withings"]
+        self.assertIsNone(state["blad"])
+
+    def test_bad_name(self):
+        with self.assertRaises(ValueError):
+            archiwum.save(self.root, "garmin", DAY, "../x", b"a")
+
+    def test_import_export_once(self):
+        src = os.path.join(self.tmp.name, "eksport garmin.zip")
+        with open(src, "wb") as f:
+            f.write(b"zip")
+        p, how = archiwum.import_export(self.root, "garmin", src, now=T0)
+        self.assertEqual(how, "nowy")
+        self.assertTrue(p.endswith("/garmin/eksport/20261114T063000Z-eksport_garmin.zip"))
+        self.assertEqual(archiwum.import_export(self.root, "garmin", src)[1], "bez-zmian")
+        self.assertEqual(list(archiwum.latest(self.root, "garmin")), [])   # exports not loaded
+
+
+def withings_page(groups, more=0, offset=0):
+    return json.dumps({"status": 0, "body": {"measuregrps": groups, "more": more,
+                                             "offset": offset}}).encode()
+
+
+def group(gid, date, modified, measures, deleted=0):
+    return {"grpid": gid, "date": date, "modified": modified, "deviceid": "dev1",
+            "attrib": 0, "category": 1, "deleted": deleted,
+            "measures": [{"type": t, "value": v, "unit": u} for t, v, u in measures]}
+
+
+class WithingsTest(Tmp):
+    def secrets(self):
+        os.makedirs(os.path.dirname(zbieracz.W_REFRESH), exist_ok=True)
+        for p, v in ((zbieracz.W_CLIENT_ID, "cid"), (zbieracz.W_CLIENT_SECRET, "csec"),
+                     (zbieracz.W_REFRESH, "r1")):
+            with open(p, "w") as f:
+                f.write(v)
+
+    def fake_post(self, pages):
+        calls = []
+
+        def post(url, params, token=None):
+            calls.append((url, dict(params), token))
+            if url == zbieracz.W_TOKEN_URL:
+                n = len([c for c in calls if c[0] == url])
+                return json.dumps({"status": 0, "body": {"access_token": f"a{n}",
+                                                         "refresh_token": f"r{n + 1}"}}).encode()
+            return pages.pop(0)
+        return post, calls
+
+    def test_missing_secret_is_waiting_not_error(self):
+        ok = zbieracz.run_once(["withings"], now=T0.timestamp(), influx=FakeInflux())
+        self.assertTrue(ok)
+        e = zbieracz.load_state()["zrodla"]["withings"]
+        self.assertIn("czeka na konfigurację", e["blad"])
+        self.assertNotIn("ostatni_sukces", e)
+
+    def test_full_history_paging_and_refresh_rotation(self):
+        self.secrets()
+        pages = [withings_page([group(1, 1700000000, 1700000000, [(10, 120, 0), (9, 80, 0)])],
+                               more=1, offset=1),
+                 withings_page([group(2, 1700086400, 1700086400, [(1, 72500, -3)])])]
+        post, calls = self.fake_post(pages)
+        n = zbieracz.pull_withings(T0.timestamp(), post=post)
+        self.assertEqual(n, 2)
+        self.assertEqual(calls[1][1]["lastupdate"], 0)            # first run: whole history
+        self.assertEqual(calls[2][1]["offset"], 1)
+        self.assertEqual(calls[1][2], "a1")
+        with open(zbieracz.W_REFRESH) as f:
+            self.assertEqual(f.read(), "r2")                       # rotated token saved
+        self.assertEqual(oct(os.stat(zbieracz.W_REFRESH).st_mode & 0o777), "0o600")
+        self.assertEqual(zbieracz.load_state()["withings_lastupdate"], int(T0.timestamp()) - 86400)
+        rows = wykresy.withings_points(self.root)
+        self.assertIn("withings,typ=cisnienie_skurczowe,urzadzenie=dev1 wartosc=120.0 1700000000", rows)
+        self.assertIn("withings,typ=waga,urzadzenie=dev1 wartosc=72.5 1700086400", rows)
+
+    def test_edited_and_deleted_groups(self):
+        self.secrets()
+        root = self.root
+        archiwum.save(root, "withings", DAY, "getmeas_a_0",
+                      withings_page([group(1, 1700000000, 10, [(1, 70000, -3)]),
+                                     group(2, 1700000100, 10, [(1, 71000, -3)])]))
+        archiwum.save(root, "withings", DAY, "getmeas_b_0",
+                      withings_page([group(1, 1700000000, 20, [(1, 70500, -3)]),
+                                     group(2, 1700000100, 20, [], deleted=1)]))
+        rows = wykresy.withings_points(root)
+        self.assertEqual(rows, ["withings,typ=waga,urzadzenie=dev1 wartosc=70.5 1700000000"])
+
+
+TANITA_HEADER = ("Date,Weight,BMI,BodyFat,BodyWater,BoneMass,MetabolicAge,MuscleMass,"
+                 "PhysiqueRating,ProteinMass,VisceralFat,BasalMetabolism,HeartRate,"
+                 "SkeletalMuscleMass,User,Source\n")
+
+
+class TanitaTest(Tmp):
+    def write_csv(self, rows):
+        os.makedirs(os.path.dirname(zbieracz.TANITA_CSV), exist_ok=True)
+        with open(zbieracz.TANITA_CSV, "w") as f:
+            f.write(TANITA_HEADER + "".join(rows))
+
+    def test_snapshot_only_on_change(self):
+        with self.assertRaises(zbieracz.Missing):
+            zbieracz.pull_tanita(DAY)
+        self.write_csv(["2026-11-09 07:00:00,70.1,22.1,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n"])
+        self.assertEqual(zbieracz.pull_tanita(DAY), 1)
+        self.assertEqual(zbieracz.pull_tanita(DAY), 0)
+        self.write_csv(["2026-11-09 07:00:00,70.1,22.1,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n",
+                        "2026-11-10 07:00:00,70.3,22.2,15.1,60.2,3.1,30,56.3,5,0,4,1702,0,0,,RD-545\n"])
+        self.assertEqual(zbieracz.pull_tanita(DAY + datetime.timedelta(days=1)), 1)
+        rows = wykresy.tanita_points(self.root)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(rows[0].startswith("tanita basalmetabolism=1700i,bmi=22.1,"), rows[0])
+        self.assertNotIn("heartrate", rows[0])                  # zero = not measured
+
+
+class FakeGarmin:
+    class ActivityDownloadFormat:
+        ORIGINAL = "orig"
+
+    def __init__(self, fail=()):
+        self.fail, self.downloads = set(fail), []
+
+    def __getattr__(self, name):
+        if not name.startswith("get_"):
+            raise AttributeError(name)
+
+        def call(*a):
+            if name in self.fail:
+                raise ConnectionError("x")
+            if name == "get_user_summary":
+                return {"totalSteps": 1000 + int(a[0][-2:]), "restingHeartRate": 50}
+            if name == "get_sleep_data":
+                return {"dailySleepDTO": {"sleepTimeSeconds": 25000,
+                                          "sleepScores": {"overall": {"value": 80}}}}
+            if name == "get_activities_by_date":
+                return [{"activityId": 111}] if a[0].endswith("11") else []
+            return {"day": a[0]}
+        return call
+
+    def download_activity(self, aid, dl_fmt=None):
+        self.downloads.append((aid, dl_fmt))
+        return b"PK-fit"
+
+
+class GarminTest(Tmp):
+    def test_days_back_not_today_and_fit(self):
+        g = FakeGarmin()
+        n = zbieracz.pull_garmin(datetime.date(2026, 11, 14), client=g)
+        days = sorted({os.path.basename(f)[:10] for f in self.files("garmin")
+                       if f.endswith(".json")})
+        self.assertEqual(days, ["2026-11-11", "2026-11-12", "2026-11-13"])
+        self.assertEqual(g.downloads, [(111, "orig")])
+        self.assertTrue(os.path.exists(os.path.join(self.root, "garmin", "fit", "2026", "11", "111.zip")))
+        self.assertEqual(n, 3 * (len(zbieracz.GARMIN_DAILY) + 1) + 1)
+        self.assertEqual(zbieracz.pull_garmin(datetime.date(2026, 11, 14), client=g), 0)
+        self.assertEqual(len(g.downloads), 1)                   # FIT never fetched twice
+        rows = wykresy.garmin_points(self.root)
+        self.assertEqual(len(rows), 3)
+        self.assertIn("kroki=1011.0", rows[0])
+
+    def test_partial_failure_is_ok_total_failure_is_error(self):
+        zbieracz.pull_garmin(datetime.date(2026, 11, 14), client=FakeGarmin(fail={"get_hrv_data"}))
+        everything = {m for m, _ in zbieracz.GARMIN_DAILY.values()} | {"get_activities_by_date"}
+        with self.assertRaises(RuntimeError):
+            zbieracz.pull_garmin(datetime.date(2026, 11, 14), client=FakeGarmin(fail=everything))
+
+
+class RebuildTest(Tmp):
+    """Acceptance (HOM-278): the charts database can be rebuilt from the archive alone."""
+
+    def fill(self):
+        zbieracz.pull_garmin(datetime.date(2026, 11, 14), client=FakeGarmin())
+        archiwum.save(self.root, "withings", DAY, "getmeas_a_0",
+                      withings_page([group(1, 1700000000, 1, [(10, 120, 0), (9, 80, 0), (11, 60, 0)])]))
+        os.makedirs(os.path.dirname(zbieracz.TANITA_CSV), exist_ok=True)
+        with open(zbieracz.TANITA_CSV, "w") as f:
+            f.write(TANITA_HEADER +
+                    "2026-11-09 07:00:00,70.1,22.1,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n")
+        zbieracz.pull_tanita(DAY)
+
+    def test_rebuild_equals_incremental_and_is_repeatable(self):
+        self.fill()
+        incremental = FakeInflux()
+        wykresy.load(self.root, incremental)
+        wykresy.load(self.root, incremental)                    # daily reload: idempotent
+        rebuilt = FakeInflux()
+        rebuilt.points = {("stale", "1"): {"x": "1"}}           # rubbish from before
+        n = wykresy.load(self.root, rebuilt, rebuild=True)
+        self.assertEqual(rebuilt.queries, ['DROP DATABASE "Zdrowie"', 'CREATE DATABASE "Zdrowie"'])
+        self.assertEqual(rebuilt.points, incremental.points)
+        self.assertEqual(n, 3 + 1 + 3)                          # 3 BP types, 1 weighing, 3 days
+        self.assertEqual(wykresy.points(self.root), wykresy.points(self.root))
+
+    def test_run_once_state_has_no_values(self):
+        self.fill()
+        with open(zbieracz.TANITA_CSV, "a") as f:
+            f.write("2026-11-10 07:00:00,70.3,22.2,15.1,60.2,3.1,30,56.3,5,0,4,1702,0,0,,RD-545\n")
+        ok = zbieracz.run_once(["tanita"], now=T0.timestamp(), influx=FakeInflux(),
+                               pullers={"tanita": lambda: zbieracz.pull_tanita(DAY)})
+        self.assertTrue(ok)
+        s = zbieracz.load_state()
+        self.assertEqual(s["zrodla"]["tanita"]["ostatni_sukces"], int(T0.timestamp()))
+        self.assertEqual(s["wykresy"]["punkty"], 7 + 1)
+        text = json.dumps(s)
+        for value in ("70.3", "1702", "120"):
+            self.assertNotIn(value, text)
+
+    def test_influx_down_marks_charts_not_sources(self):
+        class Down(FakeInflux):
+            def query(self, q):
+                raise OSError("refused")
+        ok = zbieracz.run_once(["tanita"], now=T0.timestamp(), influx=Down(),
+                               pullers={"tanita": lambda: 0})
+        self.assertFalse(ok)
+        s = zbieracz.load_state()
+        self.assertIsNone(s["zrodla"]["tanita"]["blad"])
+        self.assertIn("refused", s["wykresy"]["blad"])
+
+
+class LineProtocolTest(unittest.TestCase):
+    def test_grafana_reader_gets_read_grant(self):
+        influx = FakeInflux()
+        influx.reader = "grafana"
+        with tempfile.TemporaryDirectory() as root:
+            wykresy.load(root, influx)
+        self.assertIn('GRANT READ ON "Zdrowie" TO "grafana"', influx.queries)
+
+    def test_escaping(self):
+        self.assertEqual(wykresy.line("m", {"a b": "x,y", "e": ""}, {"f": 1, "g": "q\""}, 5),
+                         'm,a\\ b=x\\,y f=1i,g="q\\"" 5')
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

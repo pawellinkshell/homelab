@@ -1,0 +1,29 @@
+---
+type: Module
+description: Health data (Garmin, Withings, Tanita): append-only raw archive plus rebuildable charts.
+code_refs: [deploy/zdrowie/**, docs/zdrowie.md]
+docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
+updated: 2026-11-14 (HOM-278)
+stale_after: 2027-02-11T00:00:00Z
+---
+# Health: zbieracz, raw archive, InfluxDB + Grafana
+
+## Facts
+- Owner rule (2026-11-14): no sync between vendor apps (no Withings/Tanita → Garmin upload). Each source is pulled directly. Two layers: (1) append-only raw archive `/mnt/crucial/zdrowie/surowe` (CT 101 path = host path), (2) charts DB `Zdrowie` in InfluxDB, always rebuilt from the archive (`odbuduj`).
+- Manual stack CT 101 `/opt/zdrowie` (not in pve-op `[apps]`, no Renovate automerge, no renowacja). Grafana `192.168.51.12:8150`, Tailscale `zdrowie` (tailnet only, never Funnel). Containers: influxdb (auth on; users `zdrowie_admin`, `garmin`, read-only `grafana`), grafana, zbieracz (local build), smartscaleconnect (Tanita → CSV only), garmin-fetch-data (`latest@sha256`, only image with the post-July-2026 Garmin login fix; swap to a tag when upstream releases), tailscale.
+- `zbieracz` daily 06:30: inbox `/mnt/crucial/zdrowie/do-importu/<zrodlo>/` (files ≥10 min old) → `<zrodlo>/eksport/`, Garmin D-3..D-1 JSON + FIT zips, Withings `getmeas` pages (OAuth2, refresh rotates, `lastupdate=0` first), Tanita CSV snapshot on change, then load `Zdrowie`.
+- Archive rules (`archiwum.py`): write via temp + `os.link`, mode 0444, never overwrite/delete; changed content for a day = `.v<UTCSTAMP>` sibling; readers take the newest version.
+- State `/mnt/crucial/zdrowie/stan/stan.json` (times, errors, file counts; never health values) → hoststats `/api/zdrowie` → tile „Zdrowie” (group „Dom”). `czeka na konfigurację` = owner step missing, not an error.
+- Secrets: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings client id/secret/refresh, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. Own Withings app (`user.metrics`, callback `http://localhost:8766/withings-zdrowie`), separate from HOM-267's inventory app (refresh tokens rotate; sharing one app risks mutual invalidation).
+- Backup: PBS `host/zdrowie-auto` (surowe only, KEEP_LONG), offsite restic `OPTIONAL_SOURCES` (only when non-empty), rest in vzdump CT 101.
+
+## Do
+1. Change collector code → `python3 deploy/zdrowie/zbieracz/test_zbieracz.py`; after merge copy files to `/opt/zdrowie`, `docker compose build --pull zbieracz && docker compose up -d zbieracz`.
+2. Charts wrong or schema changed → `docker compose run --rm zbieracz odbuduj`.
+
+## Don't
+- Never write health values to Linear, the repo, logs or the state file.
+- Never delete or rewrite files in `surowe/`; never add an upload/sync to another vendor without a new owner decision.
+
+## Check
+- `docker compose run --rm zbieracz stan`; tile „Zdrowie”; `curl -s http://192.168.51.12:8150/api/health`.

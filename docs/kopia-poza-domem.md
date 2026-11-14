@@ -144,7 +144,7 @@ Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje 
 
 | Ustawienie | Wartość | Jak zmienić |
 |---|---|---|
-| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB | lista `SOURCES` w skrypcie |
+| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | listy `SOURCES` i `OPTIONAL_SOURCES` w skrypcie |
 | Cel | Google Drive, folder `homelab-restic`, dostęp rclone tylko do plików, które sam utworzył (`drive.file`) | `KOPIA_REPO` (plan wyjścia niżej) |
 | Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
 | Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `RuntimeMaxSec` |
