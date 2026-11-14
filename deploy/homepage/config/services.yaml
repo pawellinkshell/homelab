@@ -549,3 +549,8 @@
         icon: si-openrouter
         href: https://openrouter.ai/settings/keys
         description: Dostęp do Jev dla agentów · klucze z limitem wydatków i datą wygaśnięcia · zużycie w Activity
+    - Wymiana plików (FileBrowser):
+        icon: filebrowser.png
+        href: https://wymiana.tail5ef6d5.ts.net
+        description: Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach
+        siteMonitor: https://wymiana.tail5ef6d5.ts.net/health

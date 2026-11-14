@@ -1,0 +1,68 @@
+# Wymiana plików ze znajomymi (HOM-257, badanie HOM-16: docs/udostepnianie-plikow.md).
+# CT 101: /opt/wymiana. Osobna instancja FileBrowser Quantum, PUBLICZNA przez Tailscale Funnel
+# (https://wymiana.tail5ef6d5.ts.net; zgoda właściciela 2026-11-14, tylko ta instancja).
+# Widzi wyłącznie /mnt/crucial/wymiana; nigdy nie montuj tu mediów, dokumentów ani /opt.
+# Port w CT 101 tylko na 127.0.0.1 (testy); z zewnątrz wyłącznie przez sidecar Tailscale.
+# Sekrety: ./.env (wzór .env.example), baza ./data, hasło admina ./admin-password; nie w repo.
+name: wymiana
+services:
+  filebrowser:
+    image: gtstef/filebrowser:2.0.2-stable@sha256:de2b4c4d18485ea202ab2cdada5bd25d8f0b8ed071712c8216a67194c31285ae
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:8140:80"
+    volumes:
+      - /mnt/crucial/wymiana:/srv
+      - ./data:/home/filebrowser/data
+      # Podglądy i archiwa: na Crucialu, nie na dysku CT 101 (jak w deploy/filebrowser).
+      - /mnt/crucial/cache/wymiana:/home/filebrowser/cache
+    labels:
+      # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
+      wud.tag.include: '^\d+\.\d+\.\d+-stable$$'
+    restart: unless-stopped
+  # Raz na dobę kasuje z /mnt/crucial/wymiana pliki starsze niż 30 dni, potem puste foldery.
+  # ctime = czas zapisu na serwerze (klient go nie ustawi, w przeciwieństwie do mtime).
+  # Wynik: `docker compose logs sprzatanie`.
+  sprzatanie:
+    image: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+    user: "1000:1000"
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - /mnt/crucial/wymiana:/srv
+    command:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          echo "$$(date -Iseconds) sprzątanie: pliki starsze niż 30 dni"
+          find /srv -mindepth 1 -type f -ctime +30 -print -delete
+          find /srv -mindepth 1 -type d -empty -ctime +1 -print -delete
+          sleep 86400
+        done
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+    restart: unless-stopped
+  tailscale:
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: wymiana
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=true
+      # Serve + Funnel (AllowFunnel) only for filebrowser; Funnel also needs the tailnet
+      # policy nodeAttrs "funnel" for this node (owner, docs: deploy/wymiana/README.md).
+      - TS_SERVE_CONFIG=/config/serve.json
+      # One-time login with an auth key from ./.env (HOM-102); used only while logged out.
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_AUTH_ONCE=true
+    volumes:
+      - ./ts-state:/var/lib/tailscale
+      - ./ts-config:/config:ro
+    restart: unless-stopped

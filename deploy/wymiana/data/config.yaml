@@ -1,0 +1,32 @@
+# FileBrowser Quantum „wymiana” (HOM-257). W CT 101: /opt/wymiana/data/config.yaml.
+# Instancja publiczna przez Tailscale Funnel: widzi tylko /srv (= /mnt/crucial/wymiana).
+# Bez sekretów: hasło administratora jest w bazie, klucz JWT generuje się sam.
+http:
+  port: 80
+  baseURL: "/"
+  # Share links point to the public Funnel address, not to 127.0.0.1.
+  externalUrl: "https://wymiana.tail5ef6d5.ts.net"
+server:
+  cacheDir: /home/filebrowser/cache
+  cacheDirCleanup: true
+  logging:
+    - levels: "info|error|warning"
+      apiFilter: "disabled"
+  sources:
+    - path: /srv
+      name: wymiana
+      config:
+        defaultEnabled: true
+  filesystem:
+    createFilePermission: "664"
+    createDirectoryPermission: "775"
+auth:
+  # Short login session: the panel is public.
+  tokenExpirationHours: 4
+  methods:
+    password:
+      enabled: true
+      minLength: 16
+      signup: false
+    passkey:
+      enabled: false
