@@ -57,14 +57,13 @@ class Tokens(unittest.TestCase):
 
     def test_missing_or_empty_token_skips(self):
         with self.assertRaises(smoke.Skip):
-            smoke.token("immich")
-        open(os.path.join(self.tmp.name, "smoke-immich"), "w").close()
+            smoke.token("bramka")
+        open(os.path.join(self.tmp.name, "bramka-token"), "w").close()
         with self.assertRaises(smoke.Skip):
-            smoke.token("immich")
+            smoke.token("bramka")
 
-    def test_paperless_search_counts(self):
-        with open(os.path.join(self.tmp.name, "smoke-paperless"), "w") as f:
-            f.write("abc\n")
+    def test_paperless_search_counts_through_the_gate(self):
+        self.gate_token()
         seen = {}
 
         def fake(url, headers=None):
@@ -74,8 +73,30 @@ class Tokens(unittest.TestCase):
                 mock.patch.object(smoke, "get_json", fake):
             with self.assertRaises(smoke.Fail):
                 smoke.paperless_search()
-        self.assertEqual(seen["auth"], "Token abc")
+        self.assertEqual(seen["auth"], "Bearer tok")
+        self.assertTrue(seen["url"].startswith(f"http://{smoke.APPS}:8202/api/documents/"))
         self.assertIn("query=polisa%20OC", seen["url"])
+
+    def test_app_checks_go_through_the_gate(self):
+        """HOM-247: with the egress firewall on, CT 103 reaches CT 101 only on the gate ports,
+        Paperless MCP and ssh; HA not at all. Every HTTP check must use one of those."""
+        self.gate_token()
+        urls = []
+
+        def fake(url, headers=None, limit=65536, method="GET", data=None):
+            urls.append(url)
+            raise smoke.Fail("stop")
+        with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"):
+            smoke.run([n for n in smoke.STACKS if n != "adguard"])
+        allowed = (f"http://{smoke.APPS}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8130))
+        allowed = tuple(allowed)
+        self.assertTrue(urls)
+        self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
+
+    def test_gate_health_502_names_the_app(self):
+        with mock.patch.object(smoke, "http", return_value=(502, {}, b"")):
+            with self.assertRaisesRegex(smoke.Fail, "nie dostała odpowiedzi"):
+                smoke.STACKS["jellyfin"][0][1]()
 
     def gate_token(self):
         with open(os.path.join(self.tmp.name, "bramka-token"), "w") as f:

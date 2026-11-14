@@ -1,0 +1,27 @@
+# HOM-247: CT 103 (Claude agent, 192.168.51.15) may reach the LAN only through these doors.
+# Owner installs it on pve as /etc/pve/firewall/103.fw (deploy/zapora-agentow/README.md).
+# Incoming traffic is not filtered (Homepage reads :8770, the owner logs in over ssh).
+# Internet stays open (Claude, GitHub, Linear). Check: python3 scripts/smoke/zapora.py
+[OPTIONS]
+
+enable: 1
+policy_in: ACCEPT
+policy_out: ACCEPT
+
+[RULES]
+
+OUT ACCEPT -dest 192.168.51.13 -p udp -dport 53 # DNS AdGuard
+OUT ACCEPT -dest 192.168.51.13 -p tcp -dport 53 # DNS AdGuard
+OUT ACCEPT -dest 192.168.51.1 -p udp -dport 53 # DNS fallback: router
+OUT ACCEPT -dest 192.168.51.1 -p tcp -dport 53 # DNS fallback: router
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8200:8204 # read-only gate (health, Immich, Paperless, PVE, HA)
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8130 # exception: Paperless MCP, own read-only MCP token
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 22 # exception: ssh docker (deploys, panel screenshots)
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8100 # exception: Firefly for finance scripts with the owner token
+OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op, lanes 2 and 3 (ssh pve, pve-ask)
+OUT ACCEPT -dest 192.168.51.14 -p tcp -dport 22 # lanes 2 and 3 on ASUS (ssh asus, asus-ask)
+OUT ACCEPT -dest 192.168.51.16 -p tcp -dport 80 # Cezar: cezar-api
+OUT ACCEPT -dest 192.168.51.0/24 -p icmp # ping
+OUT REJECT -dest 192.168.51.0/24 -log info # rest of LAN: app ports, PVE 8006, HA, router and AdGuard UIs
+OUT REJECT -dest fe80::/10 # LAN IPv6 (off in the CT today): same rule
+OUT REJECT -dest fc00::/7 # LAN IPv6 (ULA)
