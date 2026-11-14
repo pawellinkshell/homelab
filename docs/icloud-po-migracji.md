@@ -31,7 +31,7 @@
 | C. Wyłączyć Zdjęcia iCloud, zostawić Kopię iCloud | średni lub niski | trzeba najpierw pobrać oryginały na telefon (256 GB nie pomieści ok. 200 GB zdjęć + reszty z zapasem) | wykonalne dopiero po sprawdzeniu miejsca |
 | **D. Etapami: najpierw kopia ASUS i kopia poza domem, potem wyłączenie iCloud i plan darmowy** | po zakończeniu: 0 | najmniejsze | **rekomendowane** |
 
-Uwaga do C i D: kasowanie zdjęć w Zdjęciach iCloud kasuje je na wszystkich urządzeniach. Po wyłączeniu synchronizacji **nie usuwać** zdjęć z iPhone'a „żeby zwolnić miejsce”, zanim Immich i kopia poza domem nie mają kompletu.
+Uwaga do C i D: kasowanie zdjęć przy włączonych Zdjęciach iCloud kasuje je na wszystkich urządzeniach i w iCloud. Wyłączenie Zdjęć iCloud wymusza wybór „Pobierz” albo „Usuń z iPhone'a” (krok 3 poniżej); „Usuń” wolno wybrać dopiero, gdy Immich i kopia poza domem mają komplet. Wcześniej nie kasować zdjęć „żeby zwolnić miejsce”.
 
 ## Rekomendacja i kolejność
 
