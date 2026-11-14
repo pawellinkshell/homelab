@@ -1,6 +1,6 @@
 # ASUS: ograniczenie ładowania baterii gniazdkiem Aqara
 
-Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **propozycja, nic nie wdrożono** (ASUS i gniazdko nie były dotykane). Automatyka w HA: [`deploy/ha-asus-ladowanie/asus_ladowanie.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/ha-asus-ladowanie/asus_ladowanie.yaml).
+Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **propozycja, nic nie wdrożono** (ASUS i gniazdko nie były dotykane). Automatyka w HA (pakiet `packages/asus_ladowanie.yaml`): [`deploy/ha-asus-ladowanie/asus_ladowanie.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/ha-asus-ladowanie/asus_ladowanie.yaml).
 
 ## Problem i ograniczenia
 
@@ -13,10 +13,9 @@ Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). S
 
 ASUS jest wyłączony ok. 21 godzin na dobę, więc **procent baterii jest wtedy nieczytelny**, a wyłączony laptop bez zasilacza prawie jej nie rozładowuje. Sterowanie „ładuj do X%, rozładuj do Y%” nie ma więc sensu. Wystarczy sterowanie czasem i stanem hosta:
 
-- zasilacz włączony tylko na czas okna kopii (z zapasem), poza nim odłączony;
-- bateria ładuje się tylko w oknie, a przez resztę doby stoi na poziomie z jego końca, zamiast wisieć na 100% całą dobę.
+- zasilacz włączony tylko na czas okna kopii (z zapasem), poza nim odłączony.
 
-Efekt: czas przy 100% spada z 24 h do kilku godzin na dobę. Pomiar % baterii (Glances `sensors`/`battery` w oknie) można dodać później, jeśli właściciel chce ocenić zysk; automatyka go nie potrzebuje.
+**Uczciwa ocena zysku:** bateria zostaje blisko 100% także po odłączeniu zasilacza, bo wyłączony laptop prawie się nie rozładowuje. Zysk to brak podłączenia do zasilacza przez ok. 19 h na dobę (mniej ciepła i pracy układu ładowania), a nie niższy poziom naładowania. Prawdziwe obniżenie poziomu wymagałoby wariantu B: zasilacz ON tylko na WoL (ok. 01:50), OFF po starcie hosta (kopia na baterii), ON przed spadkiem baterii (odczyt % z Glances) i blokada odcięcia przy niskim stanie. To więcej ruchomych części przy krytycznym backupie, więc nie jest częścią tej propozycji. Właściciel decyduje, czy sam wariant czasowy jest wart wdrożenia.
 
 ## Warunek sprzętowy (do sprawdzenia przez właściciela)
 
@@ -27,7 +26,7 @@ Gniazdko Aqara zasila **wyłącznie zasilacz ASUS-a**. WD12 i reszta urządzeń 
 | Wyzwalacz | Akcja | Zabezpieczenie |
 |---|---|---|
 | 01:20 (35 min przed WoL), start HA, gniazdko spadło na OFF w oknie 01:20–05:30 | gniazdko ON | działa tylko w oknie 01:20–05:30 |
-| ASUS bez pingu od 15 min lub kontrola 07:00 | gniazdko OFF | tylko poza 01:15–05:00, tylko gdy ping OFF od 15 min, wyłącznik ręczny `asus_zasilacz_wstrzymaj` |
+| ASUS bez pingu od 15 min lub kontrola 07:00 | gniazdko OFF | tylko poza 01:15–05:00, tylko gdy ping OFF od 15 min, wyłącznik ręczny `asus_zasilacz_wstrzymaj` (blokuje tylko OFF; ON działa zawsze) |
 | 06:30, ASUS odpowiada | powiadomienie, gniazdko zostaje ON | host nigdy nie traci zasilania |
 | 02:20, ASUS nie odpowiada | powiadomienie | wykrywa brak wybudzenia |
 
@@ -50,7 +49,7 @@ Ping OFF od 15 min jest sygnałem „host wyłączony”; wyłączenie po 05:00 
 Wszystkie testy poza oknem 01:15–05:00 i dopiero po zatwierdzeniu przez właściciela.
 
 1. W HA: encje `switch.asus_zasilacz`, `binary_sensor.asus_ping` istnieją i poprawnie raportują (ASUS wyłączony → ping OFF).
-2. Test na sucho: automatyki z `input_boolean.asus_zasilacz_wstrzymaj` = ON, sprawdzenie w śladzie automatyk, że wyzwalacze się odpalają, a akcje nie.
+2. Test na sucho: z `input_boolean.asus_zasilacz_wstrzymaj` = ON automatyka wyłączania nie rusza gniazdka (sprawdź ślad); automatyka włączania nadal może je włączyć w oknie (to zamierzone, bezpieczne dla WoL).
 3. Ręcznie w ciągu dnia (za zgodą właściciela): gniazdko ON, WoL z `pve`, host wstaje i wyłączony ręcznie; ping OFF od 15 min → gniazdko ON zostaje do 07:00, potem OFF.
 4. Pierwsza noc: wyłącznik wstrzymania OFF; rano `ssh pve-op logs pve immich-library-backup.service --since 1d` („Wyłączam ASUS”), `vzdump-check` zielony, gniazdko OFF od ok. 05:00 lub 07:00.
 5. Druga noc: powtórzenie; po trzech nocach ocena czasu przy 100%.

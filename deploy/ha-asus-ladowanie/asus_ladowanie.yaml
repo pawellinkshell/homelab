@@ -1,14 +1,18 @@
 # HOM-20: ładowanie baterii ASUS-a przez gniazdko Aqara — propozycja dla Home Assistanta.
-# NIE jest wdrożona. Wklej do automations.yaml dopiero po zatwierdzeniu (docs/asus-ladowanie-gniazdko.md).
+# NIE jest wdrożona. Zapisz jako pakiet HA: /config/packages/asus_ladowanie.yaml
+# (w configuration.yaml: homeassistant: { packages: !include_dir_named packages }), dopiero po zatwierdzeniu.
+# Plik ma klucze najwyższego poziomu (input_boolean, automation), więc NIE nadaje się do automations.yaml.
+# Opis: docs/asus-ladowanie-gniazdko.md.
 # Zastąp encje: switch.asus_zasilacz (gniazdko Aqara, TYLKO zasilacz ASUS-a),
 # binary_sensor.asus_ping (integracja Ping, 192.168.51.14), binary_sensor.pbs_8007 (opcjonalnie: port PBS).
 #
 # Założenia: ASUS działa tylko ok. 01:55–04:47 i sam się wyłącza (pbs-poweroff).
-# Poza oknem baterii nic nie rozładowuje, więc bateria stoi na poziomie z końca okna.
+# Bateria i tak zostaje blisko 100% (wyłączony laptop prawie się nie rozładowuje); zysk to
+# brak ciągłego podłączenia do zasilacza przez całą dobę, nie niższy poziom naładowania.
 # Logika po czasie i stanie hosta, nie po % baterii (host jest wyłączony, % nieczytelny).
 
 input_boolean:
-  asus_zasilacz_wstrzymaj:   # ręczny bezpiecznik: ON = automatyka nie rusza gniazdka
+  asus_zasilacz_wstrzymaj:   # ręczny bezpiecznik: ON = blokuje tylko WYŁĄCZANIE gniazdka (włączanie działa zawsze)
     name: ASUS zasilacz — wstrzymaj automatykę
 
 automation:
