@@ -4,7 +4,7 @@
 
 ## Stan dziś
 
-- **Home Assistant** działa w VM 100 (`192.168.51.11`, 2 rdzenie, 4 GB RAM, zajęte ok. 2,4 GB). Jest prawie pusty: urządzenia i sceny żyją w Aqara Home (hub M3) i Apple HomeKit. Sposób połączenia Aqara z HA wybiera [HOM-11](https://linear.app/pawel-linkshell-homelab/issue/HOM-11).
+- **Home Assistant** działa w VM 100 (`192.168.51.11`, 2 rdzenie, 4 GB RAM, zajęte ok. 2,4 GB). Jest prawie pusty: urządzenia i sceny żyją w Aqara Home (hub M3) i Apple HomeKit. Sposób połączenia Aqara z HA jest już wybrany: hub M3 przez Matter ([rekomendacja HOM-11](aqara-home-assistant.md)); pilot to [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258).
 - **Lenovo PVE:** i7-8550U (4 rdzenie, 8 wątków, bez GPU do AI), 32 GB RAM, zajęte ok. 12,5 GB. Zapas jest, ale procesor jest wolny jak na rozpoznawanie mowy.
 - **HomePod mini:** Siri nadal nie mówi po polsku. Apple nie podał daty, a w październiku 2026 r. zapowiedział inne języki. HomePod nie może służyć HA jako mikrofon. Może za to odtwarzać odpowiedzi HA jako głośnik AirPlay.
 
@@ -84,13 +84,13 @@ Wariant C to abonament za usługę, nie płatność za każde użycie AI. Mimo t
 2. **Najpierw iPhone, potem sprzęt:** pilot na aplikacji HA w iPhonie (0 zł). Jedno urządzenie **Home Assistant Voice PE** (ok. 59 €) kupić dopiero, gdy HA będzie miał co sterować.
 3. **Whisper `small` (wariant B)** tylko jako zapas, jeśli polskie zdania Speech-to-Phrase okażą się za ubogie.
 4. **Claude (D)** dopiero w trzecim kroku, jako odpowiedź na pytania, bez sterowania domem i z dziennym limitem.
-5. **Warunek:** asystent steruje tylko urządzeniami, które są w HA. Dopóki [HOM-11](https://linear.app/pawel-linkshell-homelab/issue/HOM-11) nie połączy Aqara z HA, asystent nie ma czym sterować. Kolejność: najpierw HOM-11, potem pilot.
+5. **Warunek:** asystent steruje tylko urządzeniami, które są w HA. Dopóki pilot Aqara przez Matter ([HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258)) nie wprowadzi urządzeń do HA, asystent nie ma czym sterować. Kolejność: najpierw HOM-258, potem pilot asystenta ([HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259)).
 
-## Plan pilota (po decyzji i po HOM-11)
+## Plan pilota (po decyzji i po HOM-258)
 
 Każdy krok to osobne zadanie HOM z PR. Wdrożenie w CT 101 według zasad repo: kafelek Homepage, backup, aktualizacje.
 
-1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](service-addresses.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski.
+1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](service-addresses.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski. Obraz `speech-to-phrase` przypięty do wersji 1.4.x i wyłączony z automatycznego scalania Renovate, dopóki nowsza wersja nie obsłuży polskiego (inaczej aktualizacja wyłączy polski).
 2. **Test na iPhonie (tydzień):** 20 typowych poleceń po polsku (światła, rolety, temperatura, timer, „dobranoc”). Mierzymy odsetek trafień i czas odpowiedzi. Wybór głosu Piper po odsłuchu 2–3 głosów.
 3. **Ocena:** jeśli trafień jest mniej niż 80%, dodajemy faster-whisper `small` i mierzymy ponownie; jeśli dalej słabo, właściciel decyduje o miesiącu próbnym Nabu Casa.
 4. **Satelita:** zakup Voice PE do jednego pokoju, odpowiedzi przez jego głośnik albo przez HomePod mini (AirPlay).
@@ -98,7 +98,7 @@ Każdy krok to osobne zadanie HOM z PR. Wdrożenie w CT 101 według zasad repo: 
 
 ## Decyzje właściciela
 
-1. Czy zgadzasz się na wariant A (lokalny) i kolejność: najpierw HOM-11, potem pilot?
+1. Czy zgadzasz się na wariant A (lokalny) i kolejność: najpierw pilot Aqara (HOM-258), potem pilot asystenta?
 2. Czy kupić Voice PE od razu, czy dopiero po teście na iPhonie (rekomendacja: po teście)?
 3. Czy Claude ma odpowiadać na pytania głosowe (krok 5)? Jeśli tak, ile pytań na dobę?
 
