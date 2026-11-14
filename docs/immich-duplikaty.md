@@ -1,6 +1,6 @@
 # Duplikaty w Immichu: ocena i bezpieczne sprzątanie
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-9](https://linear.app/pawel-linkshell-homelab/issue/HOM-9). To ocena tylko do odczytu: nic nie zostało usunięte ani oznaczone. Liczby z wykrywania duplikatów Immicha dojdą po utworzeniu klucza tylko do odczytu (sekcja „Decyzja właściciela” na końcu). Ostateczne sprzątanie czeka na importy [HOM-6](https://linear.app/pawel-linkshell-homelab/issue/HOM-6), [HOM-7](https://linear.app/pawel-linkshell-homelab/issue/HOM-7) i [HOM-113](https://linear.app/pawel-linkshell-homelab/issue/HOM-113).
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-9](https://linear.app/pawel-linkshell-homelab/issue/HOM-9). To ocena tylko do odczytu: nic nie zostało usunięte ani oznaczone. Liczby z wykrywania duplikatów Immicha zmierzono 14.11.2026 kluczem tylko do odczytu (sekcja „Wynik pomiaru”), decyzja właściciela jest na końcu. Ostateczne sprzątanie czeka na importy [HOM-6](https://linear.app/pawel-linkshell-homelab/issue/HOM-6), [HOM-7](https://linear.app/pawel-linkshell-homelab/issue/HOM-7) i [HOM-113](https://linear.app/pawel-linkshell-homelab/issue/HOM-113).
 
 ## Co już wiadomo
 
@@ -19,9 +19,9 @@ Pomiar z dysku (`/mnt/crucial/immich` w CT 101, tylko odczyt, 14.11.2026):
 
 **Prawdziwe duplikaty w Immichu to „prawie te same” zdjęcia:** to samo ujęcie jako HEIC z iPhone'a i JPG z Takeoutu, kopia pomniejszona, zrzut ekranu, wersja edytowana. Wykrywa je zadanie „Wykrywanie duplikatów” (podobieństwo obrazu z wyszukiwania inteligentnego). Wynik widać w Immichu: **Narzędzia → Przejrzyj duplikaty**, a przez API: `GET /api/duplicates`.
 
-## Do zmierzenia (po kluczu)
+## Wynik pomiaru (14.11.2026)
 
-Skrypt [`scripts/immich/duplikaty.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/immich/duplikaty.py) wywołuje tylko `GET /api/duplicates` i `GET /api/server/statistics` i podaje:
+Skrypt [`scripts/immich/duplikaty.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/immich/duplikaty.py) wywołuje tylko `GET /api/duplicates` i `GET /api/server/statistics` i podał:
 
 - liczbę grup duplikatów i zdjęć w grupach,
 - ile zdjęć poszłoby do kosza według reguły „zostaw najlepszy” i ile miejsca to zwolni,
@@ -30,10 +30,18 @@ Skrypt [`scripts/immich/duplikaty.py`](https://github.com/pawellinkshell/homelab
 
 | Miara | Wynik |
 |---|---|
-| Grupy duplikatów | do uzupełnienia |
-| Zdjęcia w grupach | do uzupełnienia |
-| Do kosza / miejsce do odzyskania | do uzupełnienia |
-| Źródła (iPhone / Takeout / stare foldery) | do uzupełnienia |
+| Biblioteka | 100 175 zdjęć i 13 040 filmów, 794,3 GB |
+| Grupy duplikatów | 1 677 (1 503 po 2 zdjęcia, 104 po 3, 36 po 4, reszta 5–17; 8 grup ma 10 i więcej) |
+| Zdjęcia w grupach | 3 760 |
+| Do kosza / miejsce do odzyskania | 2 083 plików / ok. 5,8 GB (0,7% biblioteki) |
+| Grupy z ulubionym po stronie „do kosza” | 0 |
+| Źródła (iPhone / Takeout / stare foldery) | nie do ustalenia: odpowiedź `GET /api/duplicates` nie zawiera `deviceId`, więc podział wg urządzenia jest pusty |
+
+Do kosza poszłyby według typu: JPG 615, PNG 590, HEIC 540, MP4 211, JPEG 52, AVI 39, DNG 24, WebP 10, MOV 1, GIF 1. Według roku zdjęcia: 2025 – 557, 2024 – 445, 2026 – 428, 2023 – 394, a łącznie 259 ze starszych lat (2007–2022, najwięcej 2011: 63).
+
+Najczęstsze pary w grupie: HEIC+HEIC 430, PNG+PNG 324 (zrzuty ekranu), JPG+JPG 214, MP4+MP4 159, DNG+JPG 112 (RAW i jego podgląd: zostaje DNG), HEIC+JPG 86, JPEG+JPG 52, AVI+AVI 39.
+
+**Wnioski:** zysk jest mały (5,8 GB), więc to porządki, nie odzyskiwanie miejsca. Grupy PNG+PNG, HEIC+HEIC i MP4+MP4 to często serie lub podobne ujęcia, nie kopie: przeglądać je uważniej. Grupy DNG+JPG i HEIC+JPG są najbezpieczniejsze (ta sama scena, inny format).
 
 ## Reguła „zostaw najlepszy”
 
@@ -61,10 +69,7 @@ Przy rozwiązywaniu grupy Immich przenosi na zachowane zdjęcie albumy, ulubione
 
 ## Decyzja właściciela
 
-Potrzebne są dwie rzeczy (prośba w [HOM-9](https://linear.app/pawel-linkshell-homelab/issue/HOM-9)):
-
-1. **Klucz API Immicha tylko do odczytu** dla agenta (`duplicate.read`, `asset.read`, `album.read`, `server.statistics`), zapisany w CT 103 w `~/.config/homelab/immich-duplikaty`. Bez niego agent nie widzi wyniku wykrywania duplikatów.
-2. **Kto rozwiązuje grupy:** Ty w Immichu (rekomendacja: Immich pokazuje obok siebie oba zdjęcia, a agent nie ma i nie powinien mieć klucza z prawem usuwania) czy agent z jednorazowym kluczem `duplicate.delete`/`asset.delete` dla grup bez ulubionych i serii.
+Decyzja z 14.11.2026 („ja”): **grupy rozwiązuje właściciel w Immichu** (Narzędzia → Przejrzyj duplikaty). Agent ma klucz tylko do odczytu (`~/.config/homelab/immich-duplikaty` w CT 103), tylko mierzy i nigdy nie usuwa. Klucz z prawem usuwania nie powstaje.
 
 ## Przy okazji
 
