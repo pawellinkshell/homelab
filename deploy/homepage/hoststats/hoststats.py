@@ -16,6 +16,9 @@ Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
+Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
+HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
+
 Do zrobienia dla mnie (HOM-244): GET /api/dla-mnie — co czeka na właściciela (Linear, GitHub, terminy,
 zgody banków, aktualizacje do kliknięcia); Linear i GitHub osobnymi kluczami tylko do odczytu.
 
@@ -25,6 +28,7 @@ Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor).
 """
 import base64
 import datetime
+import html
 import socket
 import struct
 import sys
@@ -826,20 +830,25 @@ def compact(stan):
     return s.replace("🔄 restart kontenera zalecany", "🔄 restart")
 
 
-def systems_rows():
+def systems_items():
+    """Rows (name, text, details key) of the „Systemy” tile."""
     rows = []
     for svc, name in (("lenovo", "Lenovo PVE"), ("asus", "ASUS PVE/PBS")):
         r = render_updates(svc)
         ver = (r.get("wersja") or "").split(" · ")[0]
-        rows.append((name, compact(r["stan"]) + (f" · {ver}" if ver and not ver.startswith("jądro") else "")))
+        rows.append((name, compact(r["stan"]) + (f" · {ver}" if ver and not ver.startswith("jądro") else ""), svc))
     lxc = {**((load_report("pbs") or {}).get("lxc") or {}), **((load_report("pve") or {}).get("lxc") or {})}
-    for vmid in LXC_TILES.values():
+    for key, vmid in LXC_TILES.items():
         r = render_lxc_updates(vmid)
         name = f"CT {vmid} {(lxc.get(vmid) or {}).get('name') or ''}".strip()
         auto = r.get("auto", "")
         # Ikona zostaje, żeby summary_updates (level) liczył ostrzeżenie auto-poprawek w liczniku menu.
-        rows.append((name, compact(r["stan"]) + (f" · auto-poprawki: {auto}" if level(auto) else "")))
+        rows.append((name, compact(r["stan"]) + (f" · auto-poprawki: {auto}" if level(auto) else ""), key))
     return rows
+
+
+def systems_rows():
+    return [(n, t) for n, t, _ in systems_items()]
 
 
 def stack_line(project, items):
@@ -862,22 +871,23 @@ def stack_line(project, items):
     return "🟠 " + names_txt(pending, limit=2) if pending else "✅ aktualne"
 
 
-def apps_rows():
+def apps_items():
+    """Rows (name, text, details key or None) of the „Aplikacje” tile."""
     with LOCK:
         wud, ts, err = UPD["wud"], UPD["wud_ts"], UPD["wud_error"]
     rows = []
     if wud is None:
-        rows.append(("Obrazy Docker", f"⚠️ brak danych z What's Up Docker ({err or 'pierwszy odczyt'})"))
+        rows.append(("Obrazy Docker", f"⚠️ brak danych z What's Up Docker ({err or 'pierwszy odczyt'})", None))
     else:
         if err:
-            rows.append(("What's Up Docker", f"⚠️ nie odpowiada · dane z {when(ts)}"))
+            rows.append(("What's Up Docker", f"⚠️ nie odpowiada · dane z {when(ts)}", None))
         stacks = {}
         for name, c in wud.items():
             # Bez projektu compose to kontener jednorazowy (np. podgląd zrzutów), nie stos z repo.
             project = (c.get("labels") or {}).get("com.docker.compose.project")
             if project:
                 stacks.setdefault(project, []).append((name, c))
-        rows += [(STACK_NAMES.get(p, p), stack_line(p, items)) for p, items in stacks.items()]
+        rows += [(STACK_NAMES.get(p, p), stack_line(p, items), f"stos-{p}") for p, items in stacks.items()]
     for svc, name in (("adguard", "AdGuard Home"), ("homeassistant", "Home Assistant OS")):
         r = render_updates(svc)
         stan = r["stan"]
@@ -885,8 +895,12 @@ def apps_rows():
             stan = f"🟠 {r['wersja']} → {r['dostepna']}"
         elif stan.startswith("✅"):
             stan = f"✅ {r['wersja']}"
-        rows.append((name, stan))
+        rows.append((name, stan, svc))
     return sorted(rows, key=lambda r: r[0].lower())
+
+
+def apps_rows():
+    return [(n, t) for n, t, _ in apps_items()]
 
 
 def update_rows():
@@ -894,20 +908,22 @@ def update_rows():
     return systems_rows() + apps_rows()
 
 
-def render_rows(rows, checked):
-    return {"pozycje": [{"nazwa": n, "stan": t} for n, t in rows] + [{"nazwa": "Sprawdzono", "stan": checked}]}
+def render_rows(items, checked):
+    """Tile rows; every row links to its details page (HOM-242), rows without details to the docs."""
+    return {"pozycje": [{"nazwa": n, "stan": t, "link": detail_link(k) if k else UPDATES_DOC} for n, t, k in items]
+            + [{"nazwa": "Sprawdzono", "stan": checked, "link": UPDATES_DOC}]}
 
 
 def render_systems():
     rep, pbs = load_report("pve"), load_report("pbs")
     checked = " · ".join(f"{name} {when(r['ts'])}" for name, r in (("raport pve", rep), ("pbs", pbs)) if r) or "?"
-    return render_rows(systems_rows(), checked)
+    return render_rows(systems_items(), checked)
 
 
 def render_apps():
     with LOCK:
         ts = UPD["wud_ts"]
-    return render_rows(apps_rows(), f"WUD {when(ts)}" if ts else "WUD ?")
+    return render_rows(apps_items(), f"WUD {when(ts)}" if ts else "WUD ?")
 
 
 # --- poczta (HOM-123) ------------------------------------------------------------
@@ -1612,6 +1628,289 @@ def summary_render(now=None):
     }
 
 
+# --- zwięzłe kafelki stanu (HOM-242) ----------------------------------------------
+# ASUS w dzień: jedna linia zamiast wierszy z „—” (GET /api/asus/wiersze). PBS: hoststats czyta
+# datastore wd12 własnym tokenem tylko do odczytu, gdy ASUS działa, i zapamiętuje wynik w SQLite,
+# więc w dzień kafelek pokazuje ostatnie znane dane (GET /api/pbs, /api/pbs/grupa/<id>).
+# Terminy jako wiersze: data, tytuł dokumentu i kwota (GET /api/terminy/wiersze; /api/terminy i /ha bez zmian).
+# Szczegóły aktualizacji po kliknięciu wiersza: GET /szczegoly/<klucz> (prosta strona HTML).
+
+HOST_ROWS = (("stan", "Stan"), ("procesor", "Procesor"), ("pamiec", "Pamięć RAM"), ("goscie", "Maszyny i kontenery"),
+             ("temperatura", "Temperatura procesora"), ("bateria", "Bateria"),
+             ("czas_na_baterii", "Czas pracy na baterii (szacunek)"), ("dysk_systemowy", "Dysk systemowy (SSD hosta)"),
+             ("dysk_danych", "Dysk WD 12 TB (USB) — kopie PBS"), ("lacze", "Sieć (karta · ruch teraz)"))
+BACKUP_WAKE = "01:55"
+
+
+def last_seen(host):
+    """Time of the last successful read: memory first, then the sample history (survives restarts)."""
+    with LOCK:
+        ts = STATE[host]["last_ok"]
+    if ts:
+        return ts
+    con = db()
+    row = con.execute("SELECT MAX(ts) FROM samples WHERE host=?", (host,)).fetchone()
+    con.close()
+    return row[0] if row else None
+
+
+def host_rows(host):
+    """Tile rows; a sleeping host gets one line instead of rows of „—”."""
+    with LOCK:
+        up = STATE[host]["ok"] is not None
+    if not up and HOSTS[host]["sleeps"]:
+        seen = last_seen(host)
+        stan = f"🌙 uśpiony · następny backup ok. {BACKUP_WAKE}" + (f" · ostatnie dane z {when(seen)}" if seen else "")
+        return {"pozycje": [{"nazwa": "Stan", "stan": stan}]}
+    out = render(host)
+    return {"pozycje": [{"nazwa": label, "stan": out[k]} for k, label in HOST_ROWS if k in out]}
+
+
+PBS_URL = os.environ.get("HOSTSTATS_PBS_URL", "https://192.168.51.14:8007")
+PBS_STORE = "wd12"
+PBS_TOKEN = ("HOSTSTATS_PBS_TOKEN_ID", "HOSTSTATS_PBS_TOKEN_SECRET")
+PBS_INTERVAL = 5 * 60     # s między odczytami, tylko gdy ASUS działa
+PBS = {"ts": 0, "error": None}
+
+
+def pbs_token():
+    tid, tsec = (os.environ.get(v, "").strip() for v in PBS_TOKEN)
+    return (tid, tsec) if tid and tsec else None
+
+
+def pbs_read(token):
+    """Datastore usage and a summary of the newest snapshot per group (PBS role Audit is enough)."""
+    auth = {"Authorization": f"PBSAPIToken={token[0]}:{token[1]}"}
+    base = f"{PBS_URL}/api2/json/admin/datastore/{PBS_STORE}"
+    st = _get(f"{base}/status", auth)["data"]
+    snaps = _get(f"{base}/snapshots", auth)["data"]
+    groups = {}
+    for s in snaps:
+        key = f"{s.get('backup-type')}/{s.get('backup-id')}"
+        g = groups.setdefault(key, {"typ": s.get("backup-type"), "id": str(s.get("backup-id")), "liczba": 0,
+                                    "ostatnia": 0, "weryfikacja": None, "opis": ""})
+        g["liczba"] += 1
+        if (s.get("backup-time") or 0) > g["ostatnia"]:
+            g["ostatnia"] = s.get("backup-time") or 0
+            g["weryfikacja"] = (s.get("verification") or {}).get("state")
+            g["opis"] = str(s.get("comment") or "").split("\n")[0][:40]
+    return {"ts": time.time(), "total": st.get("total"), "used": st.get("used"),
+            "grupy": sorted(groups.values(), key=lambda g: (g["typ"] or "", g["id"]))}
+
+
+def pbs_save(con, data):
+    con.execute("CREATE TABLE IF NOT EXISTS pbs (id INTEGER PRIMARY KEY CHECK (id = 1), ts REAL, data TEXT)")
+    con.execute("INSERT OR REPLACE INTO pbs VALUES (1, ?, ?)", (data["ts"], json.dumps(data)))
+    con.commit()
+
+
+def pbs_load():
+    con = db()
+    try:
+        row = con.execute("SELECT data FROM pbs WHERE id = 1").fetchone()
+    except sqlite3.OperationalError:  # tabela powstaje przy pierwszym udanym odczycie
+        row = None
+    con.close()
+    try:
+        return json.loads(row[0]) if row else None
+    except ValueError:
+        return None
+
+
+def pbs_poll(now):
+    """One collector step: read PBS when the token is set, the ASUS is up and the last read is old enough."""
+    token = pbs_token()
+    with LOCK:
+        asus_up = STATE["asus"]["ok"] is not None
+        due = now - PBS["ts"] >= PBS_INTERVAL
+    if not (token and asus_up and due):
+        return
+    try:
+        data = pbs_read(token)
+        con = db()
+        pbs_save(con, data)
+        con.close()
+        with LOCK:
+            PBS.update(ts=now, error=None)
+    except Exception as e:  # ASUS zasypia w trakcie, zły token, błąd API
+        with LOCK:
+            PBS.update(ts=now, error=f"{type(e).__name__}: {e}"[:200])
+
+
+def pbs_collector():
+    while True:
+        pbs_poll(time.time())
+        time.sleep(60)
+
+
+def tb(b):
+    return f"{num(b / 1e12, 1)} TB"
+
+
+def pbs_group_name(g):
+    return f"{g['typ']}/{g['id']}" + (f" {g['opis']}" if g.get("opis") else "")
+
+
+def pbs_verify_line(groups):
+    bad = [pbs_group_name(g) for g in groups if g.get("weryfikacja") == "failed"]
+    if bad:
+        return "❌ błąd weryfikacji: " + names_txt(bad, limit=3)
+    ok, n = sum(g.get("weryfikacja") == "ok" for g in groups), len(groups)
+    if ok == n:
+        return f"✅ ostatnie kopie sprawdzone ({ok} z {n})"
+    return f"⚪ sprawdzone {ok} z {n} ostatnich kopii" + (" (brak zadania weryfikacji)" if not ok else "")
+
+
+def pbs_render():
+    data = pbs_load()
+    with LOCK:
+        err = PBS["error"]
+        asus_up = STATE["asus"]["ok"] is not None
+    if not pbs_token():
+        stan = "⚪ brak klucza (HOSTSTATS_PBS_TOKEN_*) — dane PBS niezapamiętywane"
+    elif data is None:
+        stan = (f"⚠️ odczyt PBS nie działa: {err}" if err
+                else f"⏳ czekam na pierwszy odczyt (ASUS włącza się ok. {BACKUP_WAKE})")
+    elif asus_up:
+        stan = f"🟢 PBS działa · odczyt {when(data['ts'])}" + (f" · ⚠️ ostatni odczyt nieudany: {err[:60]}" if err else "")
+    else:
+        stan = f"🌙 ASUS uśpiony · dane z {when(data['ts'])}"
+    rows = [{"nazwa": "Stan", "stan": stan}]
+    if data:
+        total, used = data.get("total") or 0, data.get("used") or 0
+        if total:
+            p = used / total * 100
+            dot = "🔴" if p >= DISK_CRIT else "🟡" if p >= DISK_WARN else "🟢"
+            rows.append({"nazwa": "Dysk WD12", "stan": f"{dot} {num(p)} % zajęte · {tb(used)} z {tb(total)}"})
+        groups = data.get("grupy") or []
+        if groups:
+            rows.append({"nazwa": "Weryfikacja", "stan": pbs_verify_line(groups)})
+        for g in groups:
+            n = g["liczba"]
+            rows.append({"nazwa": pbs_group_name(g),
+                         "stan": f"{when(g['ostatnia'])} · {n} {plural(n, 'kopia', 'kopie', 'kopii')}"})
+    return {"pozycje": rows}
+
+
+def pbs_group(backup_id):
+    """One line for the tile of a single backup group (e.g. „Kopia iPhone'a”)."""
+    if not pbs_token():
+        return {"stan": "⚪ brak klucza PBS"}
+    data = pbs_load()
+    if data is None:
+        return {"stan": "⏳ brak danych z PBS"}
+    g = next((g for g in data.get("grupy") or [] if g["id"] == backup_id), None)
+    if g is None:
+        return {"stan": f"⚠️ brak kopii {backup_id} w {PBS_STORE} · dane z {when(data['ts'])}"}
+    ver = {"ok": " · sprawdzona ✅", "failed": " · ❌ błąd weryfikacji"}.get(g.get("weryfikacja"), "")
+    n = g["liczba"]
+    return {"stan": f"ostatnia {when(g['ostatnia'])}{ver} · {n} {plural(n, 'kopia', 'kopie', 'kopii')}"}
+
+
+TERM_ROWS = 6                # tyle terminów pokazuje kafelek (telefon: 3, reszta po „Pokaż wszystkie”)
+FILE_EXT = re.compile(r"\.(pdf|jpe?g|png|heic|tiff?|docx?|xlsx?|odt|eml|txt)$", re.I)
+# Pieces of file names in Paperless titles (mail attachments, scans): prefix, dates, hashes, long numbers.
+FILE_PREFIX = re.compile(r"^(poczta|mail|scan|skan|img|image|pdf|photo|zdjecie)(?=[-_ ]|\d|$)", re.I)
+FILE_JUNK = re.compile(r"(?<![^\W_])(\d{4}[-_.]?\d{2}[-_.]?\d{2}|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,}|\d{5,})(?![^\W_])", re.I)
+GENERIC = {"", "dok", "doc", "document", "dokument", "plik", "file", "skan", "scan"}
+
+
+def doc_title(p):
+    """Document title without file-name parts (extension, `poczta-` prefix, dates, hashes, long numbers);
+    nothing meaningful left -> „dokument <id>”."""
+    t = FILE_EXT.sub("", " ".join(str(p.get("tytul") or "").split()))
+    t = FILE_PREFIX.sub("", t)
+    t = FILE_JUNK.sub(" ", t)
+    t = " ".join(re.sub(r"[-_]+", " ", t).split()).strip(" .,")
+    if t.lower() in GENERIC or not re.search(r"[^\W\d_]{2}", t):
+        return f"dokument {p.get('id', '?')}"
+    return _short(t[0].upper() + t[1:])
+
+
+def term_rows(now=None):
+    now = time.time() if now is None else now
+    rows = [{"nazwa": "Stan", "stan": term_render(now)["stan"], "link": f"{PAPERLESS_URL}/view/1"}]
+    s = _term_json() or {}
+    if not s.get("ts"):
+        return {"pozycje": rows}
+    today = datetime.date.fromtimestamp(now).isoformat()
+    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
+    for p in items[:TERM_ROWS]:
+        try:
+            d = f"{datetime.date.fromisoformat(str(p.get('termin'))):%d.%m}"
+        except ValueError:
+            d = "?"
+        late = "⚠️ " if str(p.get("termin", "")) < today else ""
+        rows.append({"nazwa": f"{late}{d} · {doc_title(p)}", "stan": p.get("kwota") or p.get("akcja") or "—",
+                     "link": f"{PAPERLESS_URL}/documents/{p.get('id')}/details"})
+    if len(items) > TERM_ROWS:
+        rows.append({"nazwa": "·", "stan": f"i {len(items) - TERM_ROWS} więcej", "link": f"{PAPERLESS_URL}/view/1"})
+    return {"pozycje": rows}
+
+
+DETAILS_BASE = os.environ.get("HOSTSTATS_PUBLIC", "http://192.168.51.12:8080")
+DETAIL_LABELS = (("stan", "Stan"), ("wersja", "Wersja"), ("dostepna", "Dostępna"), ("auto", "Auto-poprawki"),
+                 ("okno", "Okno serwisowe"), ("sprawdzono", "Sprawdzono"))
+UPDATES_DOC = "https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md"
+
+
+def detail_link(key):
+    return f"{DETAILS_BASE}/szczegoly/{key}"
+
+
+def update_details(key):
+    """(title, [(label, text)], [every package or container]) for /szczegoly/<key>, or None."""
+    if key.startswith("stos-"):
+        project = key[5:]
+        with LOCK:
+            wud = UPD["wud"] or {}
+        items = sorted((n, c) for n, c in wud.items()
+                       if (c.get("labels") or {}).get("com.docker.compose.project") == project)
+        if not items:
+            return None
+        lines = [f"{n}: {PINNED_BY[n]}" if n in PINNED_BY else f"{n}: {container_line(c)}" for n, c in items]
+        return STACK_NAMES.get(project, project), [("Stan", stack_line(project, items))], lines
+    if key not in UPDATE_TILES or key in CONTAINER_TILES:
+        return None
+    r = render_updates(key) or {}
+    fields = [(label, r[k]) for k, label in DETAIL_LABELS if r.get(k)]
+    lines = []
+    if key in ("lenovo", "asus"):
+        rep = load_report("pve" if key == "lenovo" else "pbs") or {}
+        lines = [" ".join(str(x) for x in (i.get("name"), i.get("old"), "→", i.get("new")) if x)
+                 for i in (rep.get("packages") or {}).get("items", [])]
+        title = {"lenovo": "Lenovo PVE", "asus": "ASUS PVE/PBS"}[key]
+    elif key in LXC_TILES:
+        vmid = LXC_TILES[key]
+        rep = load_report("pbs" if vmid in LXC_ON_ASUS else "pve") or {}
+        g = (rep.get("lxc") or {}).get(vmid) or {}
+        lines = [str(x) for x in g.get("packages", [])]
+        title = f"CT {vmid} {g.get('name') or ''}".strip()
+    else:
+        title = {"adguard": "AdGuard Home", "homeassistant": "Home Assistant OS"}[key]
+    return title, fields, lines
+
+
+def details_html(key):
+    d = update_details(key)
+    if d is None:
+        return None
+    title, fields, lines = d
+    e = html.escape
+    rows = "".join(f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in fields)
+    items = "".join(f"<li>{e(x)}</li>" for x in lines) or "<li>nic nie czeka</li>"
+    return ("<!doctype html><html lang=pl><meta charset=utf-8>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{e(title)} · aktualizacje</title>"
+            "<style>body{font:15px system-ui,sans-serif;background:#111827;color:#e5e7eb;margin:1rem;max-width:48rem}"
+            "th{text-align:left;padding-right:1rem;color:#9ca3af;font-weight:500}td,th{padding:.25rem 0;vertical-align:top}"
+            "li{padding:.15rem 0;font-family:ui-monospace,monospace;font-size:13px}a{color:#93c5fd}</style>"
+            f"<h1 style='font-size:1.2rem'>{e(title)}</h1><table>{rows}</table>"
+            f"<h2 style='font-size:1rem'>Pakiety i obrazy</h2><ul>{items}</ul>"
+            f"<p><a href='{e(PANEL_ORIGIN)}/#kopie-i-aktualizacje'>← panel</a> · "
+            f"<a href='{UPDATES_DOC}'>jak aktualizujemy</a></p></html>")
+
+
 # --- HTTP -----------------------------------------------------------------------
 
 def chart_page(path):
@@ -1638,6 +1937,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, dumps_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
+        if parts == ["api", "terminy", "wiersze"]:
+            return self._send(200, term_rows())
+        if parts == ["api", "asus", "wiersze"]:
+            return self._send(200, host_rows("asus"))
+        if parts == ["api", "pbs"]:
+            return self._send(200, pbs_render())
+        if len(parts) == 4 and parts[:3] == ["api", "pbs", "grupa"]:
+            return self._send(200, pbs_group(parts[3]))
+        if len(parts) == 2 and parts[0] == "szczegoly":
+            page = details_html(parts[1])
+            if page is None:
+                return self._send(404, {"error": "nieznana pozycja"})
+            return self._send_html(page)
         if parts == ["api", "terminy", "ha"]:
             return self._send(200, term_ha())
         if parts == ["api", "dla-mnie"]:
@@ -1694,6 +2006,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_html(self, page):
+        raw = page.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def log_message(self, *args):
         pass
 
@@ -1703,4 +2024,5 @@ if __name__ == "__main__":
     threading.Thread(target=collector, daemon=True).start()
     threading.Thread(target=updates_collector, daemon=True).start()
     threading.Thread(target=dla_collector, daemon=True).start()
+    threading.Thread(target=pbs_collector, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
