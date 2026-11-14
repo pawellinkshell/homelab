@@ -7,7 +7,8 @@
 name: zdrowie
 services:
   influxdb:
-    image: influxdb:1.11.8@sha256:64748ef240cae6b1675698db3e46031b8fe1ceef7eec8dd0d2edf653b37e0915
+    # InfluxDB stays on 1.x: garmin-grafana and the charts use InfluxQL on the 1.x API; 2.x needs a migration (Renovate: allowedVersions <2).
+    image: influxdb:1.13.2@sha256:ffa96366d916545608b8ae8dcc09d1efb5d792e4139096dfdcb1daf8789b211a
     # Image default is uid 1500; ./influxdb belongs to the app account (1000) like other data dirs.
     user: "1000:1000"
     environment:
@@ -29,7 +30,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.2.6@sha256:b21409d7951ddcfd63a4b49083e4ef2cc35bc1437d071813bf82bfb238b00bca
+    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
     depends_on: [influxdb]
     user: "1000:1000"
     security_opt:

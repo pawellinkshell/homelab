@@ -25,7 +25,7 @@ Zasada (decyzja właściciela 14.11.2026): **bez synchronizacji między aplikacj
 | `zbieracz` | Obraz lokalny (`Dockerfile`, Python 3.13 + `garminconnect`). Codziennie o 06:30 (poza oknem kopii 01:55–05:00; po starcie od razu, jeśli ostatnia próba była ponad 26 h temu): skrzynka importu → archiwum, Garmin, Withings, Tanita → archiwum, potem archiwum → baza `Zdrowie`. |
 | `smartscaleconnect` | SmartScaleConnect 0.4.2: My TANITA → `/opt/zdrowie/tanita/tanita.csv` co 24 h. Nic nie wysyła do innych aplikacji. Zbieracz kopiuje CSV do archiwum, gdy się zmieni. |
 | `garmin-fetch-data` | garmin-grafana: gotowe pulpity Garmina (baza `GarminStats`). Osobne logowanie do Garmina. Te dane da się zawsze pobrać z Garmina ponownie; źródłem prawdy jest archiwum. |
-| `influxdb` | InfluxDB 1.11 z logowaniem. Użytkownicy: `zdrowie_admin` (zbieracz; tworzy i odbudowuje bazę `Zdrowie`), `garmin` (garmin-grafana, `GarminStats`), `grafana` (tylko odczyt obu baz). |
+| `influxdb` | InfluxDB 1.x z logowaniem (Renovate nie proponuje 2.x: garmin-grafana i wykresy używają API 1.x). Użytkownicy: `zdrowie_admin` (zbieracz; tworzy i odbudowuje bazę `Zdrowie`), `garmin` (garmin-grafana, `GarminStats`), `grafana` (tylko odczyt obu baz). |
 | `grafana` | Grafana 13.2. Źródła danych i pulpit „Zdrowie (archiwum)” z plików (`grafana/`). |
 | `tailscale` | Sidecar `zdrowie`, HTTPS w tailnecie do Grafany. |
 
