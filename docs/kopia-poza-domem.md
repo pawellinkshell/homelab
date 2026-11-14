@@ -180,7 +180,7 @@ Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na 
 
 **Kiedy:** dopiero po pierwszej udanej nocy kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251/kopia-poza-domem-timer-restic-na-pve-z-limitem-pasma-i-kontrola-po)), czyli gdy kafelek „Kopia poza domem” pokazuje ostatni sukces. Zmiana w trakcie pierwszego wysyłania ryzykuje przerwanie ok. 6 dób pracy.
 
-**Ważne: zakres dostępu.** Obecny token ma zakres `drive.file`, który widzi tylko pliki utworzone przez *ten sam* `client_id`. Nowy klucz nie zobaczy więc już wysłanych danych w `homelab-restic` i kopia zaczęłaby się od zera (ok. 6 dób). Żeby tego uniknąć, nowy token dostaje zakres `drive` (pełny dostęp do Dysku tego konta). Cena: szerszy dostęp w razie wycieku `rclone.conf` (plik jest `root:root 600`). Jeśli wolisz zostać przy `drive.file` i wysłać wszystko od nowa, w kroku 7 zmień `drive` na `drive.file` i pomiń kontrolę „widać `homelab-restic`”.
+**Ważne: zakres dostępu.** Obecny token ma zakres `drive.file`, który widzi tylko pliki utworzone przez *ten sam* `client_id`. Nowy klucz nie zobaczy więc już wysłanych danych w `homelab-restic` i kopia zaczęłaby się od zera (ok. 6 dób). Żeby tego uniknąć, nowy token dostaje zakres `drive` (pełny dostęp do Dysku tego konta). Cena: szerszy dostęp w razie wycieku `rclone.conf` (plik jest `root:root 600`). Zostanie przy `drive.file` oznaczałoby wysłanie całości od nowa, dlatego ta instrukcja go nie opisuje.
 
 #### Krok 1. Projekt w konsoli Google Cloud
 
