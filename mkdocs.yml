@@ -66,6 +66,10 @@ nav:
       - "Szybki dysk sieciowy (rekomendacja)": szybki-dysk-sieciowy.md
       - "Switch multi-gig (rekomendacja)": switch-multigig.md
       - "Forgejo czy GitHub (rekomendacja)": forgejo-czy-github.md
+      - "iCloud po migracji (rekomendacja)": icloud-po-migracji.md
+      - "Asystent głosowy po polsku (rekomendacja)": asystent-glosowy.md
+      - "Aqara i Home Assistant (rekomendacja)": aqara-home-assistant.md
+      - "Tag NFC i gniazdko Aqara (instrukcja)": tag-nfc-gniazdko.md
       - "Dokumenty: jak dodawać": dokumenty.md
       - Finanse domowe: finanse.md
       - "Finanse: kredyty i raty": finanse-zobowiazania.md
