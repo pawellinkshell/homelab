@@ -93,6 +93,12 @@
       "allowedVersions": "<9"
     },
     {
+      "description": "InfluxDB stosu „Zdrowie” tylko 1.x: garmin-grafana i wykresy archiwum używają API 1.x (InfluxQL), a 2.x wymaga migracji danych i innego logowania (HOM-278). Przejście na 2.x lub 3.x tylko osobnym zadaniem.",
+      "matchFileNames": ["deploy/zdrowie/**"],
+      "matchPackageNames": ["influxdb"],
+      "allowedVersions": "<2"
+    },
+    {
       "description": "Proxy wizjera EZVIZ: obraz bazowy i pyezvizapi w jednym PR; Python tylko 3.13.x.",
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "groupName": "Proxy wizjera EZVIZ"
