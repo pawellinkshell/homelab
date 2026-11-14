@@ -175,6 +175,34 @@ docker compose exec -T terminy python /app/terminy.py claude-probka 20
 python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
 ```
 
+### Krok ocr-ai: pismo ręczne i zdjęcia notatek (HOM-167)
+
+Tesseract nie czyta pisma ręcznego. Dokument z tagiem **`ocr-ai`** czyta Claude: `terminy/ocr_ai.py` w tym samym kontenerze pobiera dokument z Paperlessa, zamienia pierwsze strony na obrazy i wysyła je do tego samego Claude Code co krok Claude wyżej. Bez paperless-gpt i bez klucza API (decyzja właściciela w [HOM-160](https://linear.app/pawel-linkshell-homelab/issue/HOM-160), wariant A).
+
+| Element | Opis |
+|---|---|
+| Włączenie | `TERMINY_OCR_AI` w `docker-compose.yml`: `"0"` wyłączony, `"1"` przez PR po porównaniu na 10 dokumentach; najpierw musi działać token z [HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215) |
+| Skąd tag `ocr-ai` | workflow **„OCR AI: zdjęcia i notatki”** (`terminy-schemat.py`) przy imporcie: pliki `IMG_*` i `*.heic` (folder importu, aplikacja, strona) oraz wszystko z folderu `consume/notatki`. Właściciel może też dodać tag ręcznie do dowolnego dokumentu |
+| Strony | wersja archiwalna (PDF, Paperless robi ją także ze zdjęć), pierwsze `TERMINY_OCR_STRONY` stron (domyślnie 5) jako JPEG 1568 px przez `pdftoppm` (`poppler-utils` w obrazie). Obraz bez wersji PDF idzie bez zmian, do 3,7 MB |
+| Wywołanie | `claude -p --input-format stream-json --output-format stream-json --verbose --model sonnet --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`, obrazy na wejściu standardowym. Token, środowisko i błędy jak w kroku Claude (`TERMINY_OCR_MODEL` zmienia model) |
+| Limit | wspólny z krokiem Claude: `TERMINY_CLAUDE_LIMIT` wywołań na dobę (licznik `wywolania` w `stan/claude.json`), jedno wywołanie na dokument; najwyżej 5 dokumentów na przebieg. Krok ocr-ai idzie przed krokiem Claude |
+| Zapis | rozpoznany tekst na górze treści dokumentu (wyszukiwanie), pod nim linia `--- Tekst z OCR Tesseract (przed ocr-ai, HOM-167) ---` i dawny tekst Tesseracta; ponowne przejście wymienia tylko część Claude'a. Notatka „Tekst rozpoznany przez Claude (model, data, strony)” z tym samym tekstem. Tag `ocr-ai` → `ocr-ai-gotowe` |
+| Bezpieczeństwo | obrazy to dane: Claude ma przepisać tekst, nie wykonywać poleceń z obrazu; odpowiedź jest zapisywana tylko jako tekst (bez znaków sterujących, do 30 000 znaków), nic innego od niej nie zależy |
+| Nieudane próby | brak stron (zły plik, `pdftoppm`), pusta odpowiedź albo odmowa zapisu: dokument zostaje z `ocr-ai`; po 3 próbach krok go pomija (`proby` w stanie). Błąd Claude'a kończy przebieg bez liczenia próby |
+| Stan | `/opt/paperless/stan/ocr-ai.json` (dokumenty i szacunek kosztu dziś, próby, błąd); skrót w `terminy.json` pod kluczem `ocr_ai` (`czeka`: dokumenty z tagiem `ocr-ai`) |
+| Poza krokiem | reguły terminów nie czytają dokumentu ponownie po OCR |
+
+```bash
+cd /opt/paperless
+# raz: tagi ocr-ai, ocr-ai-gotowe i workflow (istniejące elementy zostają)
+docker compose exec -T webserver python3 manage.py shell < terminy-schemat.py
+# obraz z pdftoppm (po zmianie Dockerfile)
+docker compose build --pull terminy && docker compose up -d terminy
+# porównanie bez zapisu: Tesseract vs Claude dla 10 dokumentów z tagiem ocr-ai (zużywa 10 wywołań limitu)
+docker compose exec -T terminy python /app/terminy.py ocr-porownanie 10
+python3 deploy/paperless/terminy/test_ocr_ai.py                   # testy w repo, Claude udawany
+```
+
 Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji, na żądanie: nie wypełnia pól własnych, nie zostawia notatki i nie podaje pewności, dlatego krok jest własnym skryptem.
 
 ## Serwer MCP (HOM-165)
