@@ -4,7 +4,7 @@
 
 ## Stan
 
-- Immich ma 13 080 z 13 080 zdjęć i filmów. Biblioteka (848 GB) leży na Crucial i trafia do nocnego backupu PBS (`host/immich-library-auto`).
+- Immich ma 13 080 z 13 080 zdjęć i filmów. Biblioteka (848 GB, łącznie z innymi źródłami niż iPhone) leży na Crucial i trafia do nocnego backupu PBS (`host/immich-library-auto`).
 - iPhone „iPhoneJan” (256 GB, zajęte ok. 205 GB) ma dziś włączone Zdjęcia iCloud i Kopię iCloud. Plan iCloud jest wykupiony i według zadania zapełniony (stan konta do sprawdzenia na telefonie).
 - Kopia całego telefonu na ASUS-ie zamiast Kopii iCloud: [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120) (PR #242, CT 201, jeszcze niewdrożone).
 - Kopia poza domem: [rekomendacja HOM-17](kopia-poza-domem.md), jeszcze niewdrożona.
@@ -37,7 +37,7 @@ Uwaga do C i D: kasowanie zdjęć w Zdjęciach iCloud kasuje je na wszystkich ur
 
 1. **Teraz:** nic nie zmieniać w iCloud poza jednym sprawdzeniem: „Ustawienia → [Twoje imię] → iCloud → Kopia iCloud” pokazuje datę ostatniej udanej kopii. Jeśli jest stara (plan pełny), kopia telefonu nie powstaje: do czasu HOM-120 można zrobić ręczną kopię kablem na komputerze albo tymczasowo kupić większy plan. Włączyć w aplikacji Immich kopię w tle nowych zdjęć (jeśli jeszcze nie jest), żeby nowe zdjęcia też trafiały do Immicha.
 2. **Po wdrożeniu HOM-120** (zaszyfrowana kopia telefonu na 12 TB, 3 noce z rzędu, test odczytu, alarm w HA): wyłączyć **Kopię iCloud**. Wcześniej zostaje, bo to jedyna kopia stanu telefonu.
-3. **Po wdrożeniu kopii poza domem (HOM-17)** i sprawdzeniu pierwszego pełnego wysłania biblioteki Immicha: wyłączyć **Zdjęcia iCloud**. Oryginałów nie da się pobrać na telefon w całości (ok. 200 GB zdjęć na 256 GB), więc zostaje Optymalizuj miejsce: na telefonie zostają miniatury i ostatnie zdjęcia, a komplet jest w Immichu. Niczego nie kasować. Sprawdzić, że w Immichu liczba zdjęć dalej się zgadza.
+3. **Po wdrożeniu kopii poza domem (HOM-17)** i sprawdzeniu pierwszego pełnego wysłania biblioteki Immicha: wyłączyć **Zdjęcia iCloud**. Po wyłączeniu Optymalizuj miejsce przestaje działać, a iOS zapyta, co zrobić ze zdjęciami: „Pobierz zdjęcia i wideo” albo „Usuń z iPhone'a”. Oryginały (ok. 200 GB) nie zmieszczą się na 256 GB, więc wybierz „Usuń z iPhone'a”: na telefonie zostaną tylko zdjęcia zapisane lokalnie w pełnej rozdzielczości, komplet jest w Immichu i w kopii poza domem, a Apple trzyma bibliotekę jeszcze przez okres karencji. Wybierz to dopiero po sprawdzeniu poniższym. Sprawdzić, że w Immichu liczba zdjęć dalej się zgadza.
 4. Sprawdzić iCloud Drive i udostępnione albumy, przenieść potrzebne.
 5. **Obniżyć plan do darmowego 5 GB** (dane ponad limit Apple usuwa po okresie karencji, więc dopiero gdy wszystko jest skopiowane) i potwierdzić, że nic nie przestaje działać (poczta, Pęk kluczy).
 
