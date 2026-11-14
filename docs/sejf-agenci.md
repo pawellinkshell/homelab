@@ -1,6 +1,6 @@
 # Sejf dla agentów: konto agenta i kolekcja „Agenci”
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134). Następne: [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) (skrypt, który przenosi sekret z sejfu na host).
+> **Stan:** 14 listopada 2026 r. Zadania: [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) (konta agentów), [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) (skrypt `scripts/agent/sekret`, który przenosi sekret z sejfu na host i zapisuje wygenerowane hasła w sejfie).
 
 Agent dostaje sekrety usług (tokeny API, klucze) z sejfu, a nie z poleceń `read -rs`. Ty dodajesz wpis w aplikacji Bitwarden do kolekcji `Agenci`; agent go odczytuje. Reszty sejfu agent nie widzi.
 
@@ -9,11 +9,12 @@ Agent dostaje sekrety usług (tokeny API, klucze) z sejfu, a nie z poleceń `rea
 | Element | Ustawienie |
 |---|---|
 | Konta agentów | Osobne konto Vaultwardena na każdy kontener: `agent-ct103@sejf.home.arpa` (CT 103) i `agent-ct104@sejf.home.arpa` (CT 104). Adresy są umowne, poczta nie jest potrzebna |
-| Organizacja i kolekcja | Organizacja `Homelab`, rola **Użytkownik**, dostęp tylko do kolekcji `Agenci` z uprawnieniem **Zobacz elementy** (bez edycji, hasła widoczne) |
+| Organizacja i kolekcje | Organizacja `Homelab`, rola **Użytkownik**. Kolekcja `Agenci` z uprawnieniem **Zobacz elementy** (bez edycji, hasła widoczne): stąd agent pobiera to, co dodałeś. Kolekcja `Agenci — wygenerowane` z uprawnieniem **Edytuj elementy** (bez zarządzania): tu agent zapisuje hasła i klucze, które sam wygenerował ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)) |
 | Czego agent nie widzi | Twojego prywatnego sejfu i pozostałych kolekcji `Homelab` (Infrastruktura, Usługi — konta, Tokeny i klucze API) |
 | Klucz agenta | W kontenerze agenta katalog `~/.config/homelab/sejf-agent/` (prawa `700`): `client_id`, `client_secret` (klucz API konta) i `haslo` (hasło główne konta agenta, potrzebne do odszyfrowania). Pliki `600` |
 | Droga do sejfu | Sejf nadal nie ma portu w LAN. W CT 101 słucha tylko na `127.0.0.1:8222`; agent dochodzi tam tunelem SSH: z CT 103 przez `ssh docker`, z CT 104 osobnym kluczem, który pozwala wyłącznie na ten jeden tunel (`deploy/vaultwarden/tunel-ct104`) |
-| Bramki | Twarde reguły bramki CT 104 i pasa 2 zatrzymują `bw`, katalog `sejf-agent`, dane `Bitwarden CLI`, zmienne `BW_SESSION`/`BW_CLIENTSECRET` i dane sejfu (`vw-data`). W CT 103 ustawienia zarządzane Claude Code zabraniają `bw` i odczytu klucza narzędziem Read (to dodatkowe utrudnienie, nie bramka: `cat` z powłoki nie jest tam blokowany, obowiązują zasady z `CLAUDE.md`). Agent używa sejfu tylko przez skrypt z [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228), który zapisuje wartość do pliku i nigdy jej nie wypisuje |
+| Bramki | Twarde reguły bramki CT 104 i pasa 2 zatrzymują `bw`, katalog `sejf-agent`, dane `Bitwarden CLI`, zmienne `BW_SESSION`/`BW_CLIENTSECRET` i dane sejfu (`vw-data`). W CT 103 ustawienia zarządzane Claude Code zabraniają `bw` i odczytu klucza narzędziem Read (to dodatkowe utrudnienie, nie bramka: `cat` z powłoki nie jest tam blokowany, obowiązują zasady z `CLAUDE.md`). Agent używa sejfu tylko przez `scripts/agent/sekret` ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)), który zapisuje wartość do pliku i nigdy jej nie wypisuje. Bramka CT 104 zatrzymuje też ten skrypt z celem `-`, `/dev/…`, `/proc/…` i kod wczytujący go jako moduł (`python3 -c`, `python3 -`) |
+| Skrypt | `scripts/agent/sekret`: własny, mały klient Bitwardena w Pythonie (bez `bw`). Loguje się kluczem API, hasłem głównym odszyfrowuje tylko potrzebne wpisy i zapisuje wartość do pliku z prawami `600` (lokalnie albo przez SSH, np. w CT 101). Obsługuje tylko KDF **PBKDF2-SHA256** (domyślny przy rejestracji): nie zmieniaj kont agentów na Argon2id |
 | Sprawdzenie | `scripts/sejf/sejf-dostep --tunel docker` (CT 103) albo `--tunel sejf-tunel` (CT 104; postać `--url` działa tylko w CT 103, bo bramka CT 104 zatrzymuje adres sejfu w poleceniu): loguje się kluczem API i liczy, co konto widzi. Nie wypisuje żadnej wartości |
 | Kafelek i kopia | Bez zmian: Vaultwarden ma już kafelek, a konta agentów są w tej samej bazie, więc w nocnej kopii ([sejf: kopia i dostęp awaryjny](sejf-awaryjnie.md)) |
 
@@ -101,12 +102,32 @@ python3 ~/homelab/scripts/sejf/sejf-dostep --tunel sejf-tunel
 
 Oczekiwany wynik: „OK: dostęp agenta zgodny z projektem”.
 
+## Kolekcja „Agenci — wygenerowane” (jednorazowo)
+
+Tu agent zapisuje hasła i klucze, które sam wygenerował (np. hasło nowej usługi), żebyś miał je w sejfie bez przepisywania.
+
+1. **Admin Console** → `Homelab` → **Kolekcje** → **+ Dodaj** → **Kolekcja**. Nazwa: `Agenci — wygenerowane` (z długim myślnikiem, jak w nazwach wpisów). Zapisz.
+2. **Admin Console** → `Homelab` → **Użytkownicy** → `agent-ct103@sejf.home.arpa` → zakładka **Kolekcje** → dodaj `Agenci — wygenerowane` z uprawnieniem **Edytuj elementy** (nie „Zarządzaj kolekcją”). Zapisz. To samo dla `agent-ct104@sejf.home.arpa`.
+3. Sprawdzenie (agent, CT 103): `scripts/sejf/sejf-dostep --tunel docker` → „OK: dostęp agenta zgodny z projektem”; skrypt dopuszcza dokładnie jedną kolekcję z edycją.
+
+## Jak agent używa sejfu (`scripts/agent/sekret`)
+
+| Polecenie | Co robi |
+|---|---|
+| `scripts/agent/sekret lista` | Nazwy wpisów, które agent widzi, z nazwą kolekcji. Bez wartości |
+| `scripts/agent/sekret pobierz '<wpis>' <plik>` | Zapisuje wartość z wpisu do pliku z prawami `600`. Domyślnie pole **Hasło** (gdy puste: notatka); `--pole notatka`, `--pole uzytkownik`, `--pole 'pole:<nazwa>'` dla pola własnego |
+| `… --host docker` | Plik w CT 101 (wartość idzie przez SSH na wejście, nie w poleceniu) |
+| `… --zmienna NAZWA` | Zamiast całego pliku ustawia jedną linię `NAZWA=wartość` w pliku `.env` (prawa pliku bez zmian) |
+| `scripts/agent/sekret utworz '<wpis>' <plik>` | Generuje losowe hasło (`--rodzaj` `haslo`, `hex` albo `base64`; `--dlugosc 32`), zapisuje je jako nowy wpis w `Agenci — wygenerowane`, potem do pliku jak `pobierz` |
+
+Istniejącego pliku ani zmiennej skrypt nie nadpisuje bez `--nadpisz`. W CT 104 dodaj `--tunel sejf-tunel`; bramka CT 104 i tak nie pozwala zapisywać do `~/.config/homelab` ani `.env`, więc sekrety na hosty przenosi sesja w CT 103.
+
 ## Jak dodać sekret dla agenta
 
 1. W aplikacji Bitwarden (albo na [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net)) utwórz wpis w organizacji `Homelab`. Nazwa według rejestru: `<Usługa> — <konto lub rola>`, np. `Token Last.fm — Navidrome`.
 2. W polu **Kolekcje** zaznacz `Agenci` (wpis może być jednocześnie w innej kolekcji, np. `Tokeny i klucze API`).
 3. Wartość wpisz w polu **Hasło** albo w polu własnym typu **Ukryte**; nazwę pola podaje agent w prośbie.
-4. Napisz agentowi nazwę wpisu. Agent sam przeniesie wartość na host i dopisze wiersz w [rejestrze sekretów](sekrety.md#rejestr-sekretow).
+4. Napisz agentowi nazwę wpisu (albo odhacz prośbę w Linear). Agent sam przeniesie wartość na host (`scripts/agent/sekret pobierz`) i uzupełni wiersz w [rejestrze sekretów](sekrety.md#rejestr-sekretow).
 
 Do `Agenci` nie wkładaj niczego, co jest tylko dla Ciebie: wszystko z tej kolekcji może trafić na host agenta.
 
