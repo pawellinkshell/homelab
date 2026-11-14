@@ -53,7 +53,7 @@ Przy rozwiązywaniu grupy Immich przenosi na zachowane zdjęcie albumy, ulubione
 1. **Najpierw importy:** HOM-6 (`s20plus`, `Jan_Devices`), HOM-7 (dysk `I:`) i HOM-113 (Takeout drugiego konta). Każdy import doda nowe duplikaty, więc sprzątanie przed nimi trzeba by powtarzać.
 2. **Ponowne wykrywanie:** Administracja → Zadania → „Wykrywanie duplikatów” → „Wszystkie”. Poczekać, aż kolejka będzie pusta.
 3. **Pomiar:** agent uruchamia `python3 scripts/immich/duplikaty.py --json …` i dopisuje liczby do tabeli wyżej.
-4. **Kopia przed sprzątaniem:** sprawdzić, że ostatnia nocna kopia biblioteki do PBS (`host/immich-library-auto`, [opis](asus-pve-pbs.md)) skończyła się dobrze i jest z ostatniej nocy. Ta kopia trzyma 14 dziennych, 8 tygodniowych, 12 miesięcznych i roczne, więc usunięte oryginały da się odtworzyć długo po opróżnieniu kosza.
+4. **Kopia przed sprzątaniem:** sprawdzić, że ostatnia nocna kopia biblioteki do PBS (`host/immich-library-auto`, [opis](asus-pve-pbs.md)) skończyła się dobrze i jest z ostatniej nocy. Ta kopia trzyma 14 dziennych, 8 tygodniowych i 12 miesięcznych kopii (około roku), więc usunięte oryginały da się odtworzyć długo po opróżnieniu kosza.
 5. **Kosz z 30 dniami:** Administracja → Ustawienia → Kosz: włączony, 30 dni. Duplikaty idą do kosza, nie są kasowane od razu.
 6. **Próba na małej partii:** w „Przejrzyj duplikaty” rozwiązać ręcznie 20–30 grup, sprawdzić albumy i ulubione na zachowanych zdjęciach.
 7. **Reszta:** grupami, z podglądem. Grupy z ulubionym po stronie kosza i serie: ręcznie.

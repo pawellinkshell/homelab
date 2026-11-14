@@ -73,7 +73,7 @@ def wybierz(zasoby: list[dict]) -> dict:
 
 def analizuj(grupy: list[dict]) -> dict:
     wynik = {
-        "grupy": len(grupy),
+        "grupy": 0,
         "zasoby_w_grupach": 0,
         "do_kosza": 0,
         "bajty_do_odzyskania": 0,
@@ -88,6 +88,7 @@ def analizuj(grupy: list[dict]) -> dict:
         zasoby = g.get("assets") or []
         if len(zasoby) < 2:
             continue
+        wynik["grupy"] += 1
         wynik["zasoby_w_grupach"] += len(zasoby)
         wynik["wielkosc_grup"][len(zasoby)] += 1
         zostaje = wybierz(zasoby)

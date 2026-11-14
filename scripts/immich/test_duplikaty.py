@@ -45,6 +45,7 @@ class Raport(unittest.TestCase):
             {"duplicateId": "g3", "assets": [zasob("f")]},
         ]
         w = d.analizuj(grupy)
+        self.assertEqual(w["grupy"], 2)  # g3 has one asset: skipped
         self.assertEqual(w["zasoby_w_grupach"], 5)
         self.assertEqual(w["do_kosza"], 3)
         # g1: b (1 MB); g2: c wins (oldest of equal c/d), d (3 MB) + e (1 MB)
