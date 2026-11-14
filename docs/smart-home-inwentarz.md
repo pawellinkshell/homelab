@@ -163,5 +163,5 @@ Raport ma części:
 - Pierwszy raport i wnioski: komentarz w HOM-267.
 - Obszary, nazwy i automatyzacje między systemami w Home Assistancie: HOM-265, gdy agenci dostaną dostęp do API HA (HOM-247).
 - Huby do HA: HOM-262 (Hue, LG), HOM-258 (Aqara), HOM-263 (IKEA, SmartGateway), HOM-264 (Electrolux).
-- Roomba do HA: lokalna integracja iRobot Roomba potrzebuje stałego adresu robota. Oba roboty są dziś w puli DHCP, więc najpierw rezerwacje w routerze.
+- Roomba do HA: lokalna integracja iRobot Roomba potrzebuje stałego adresu robota: `roomba-s9.home` (`.19`) i `braava-m6.home` (`.20`), rezerwacje na routerze.
 - Historia pomiarów (Tanita, Withings, Garmin): osobne zadanie, wnioski w HOM-267.
