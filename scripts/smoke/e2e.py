@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -30,7 +31,8 @@ import smoke  # noqa: E402  (Fail, Skip, token, report, summary, save)
 
 MCP_URL = os.environ.get("E2E_MCP_URL", "http://192.168.51.12:8205/mcp")
 GATE = "http://192.168.51.12"
-TIMEOUT = 60
+TIMEOUT = 20
+BUDGET = 150  # seconds for all page checks; homelab-smoke.service stops at 300 s for every stack
 PROTOCOL = "2025-06-18"
 NO_CREDENTIAL = "brak danych logowania do usługi"
 REFUSED = "sięga tylko bramki"
@@ -148,12 +150,16 @@ def find_reply(body, msg_id):
 
 
 _client = None
+_started = None
 
 
 def client():
-    global _client
+    global _client, _started
     if _client is None:
         _client = Mcp(MCP_URL, smoke.token("bramka")).open()
+        _started = time.monotonic()
+    if time.monotonic() - _started > BUDGET:
+        raise smoke.Fail(f"budżet czasu {BUDGET} s wyczerpany (przeglądarka odpowiada zbyt wolno)")
     return _client
 
 

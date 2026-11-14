@@ -59,9 +59,11 @@ claude mcp add-json -s user przegladarka '{"type":"http","url":"http://192.168.5
 claude mcp get przegladarka
 ```
 
+W CT 104 (Cezar) serwer `przegladarka` rejestruje sam `cezar-mcp-przegladarka` (wołany przez `cezar-repo-sync` co 5 min), o ile istnieje `~dev/.config/homelab/bramka-token`.
+
 Bez MCP (skrypt, Cezar): `python3 scripts/smoke/e2e.py --pokaz http://192.168.51.12:8202/` wypisuje drzewo dostępności strony.
 
-Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową.
+Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otwiera i pokazuje oczekiwany element” (Immich, Paperless, PVE, HA, stan bramki; usługa bez danych logowania w bramce = ⏭️) oraz trzy próby wyjścia poza bramkę (internet, inny port LAN, HTTPS), które muszą skończyć się odmową. Te testy wchodzą też do `smoke.py` (stos `przegladarka`), czyli do kafelka „Testy działania”. Znany, zaparkowany błąd (`immich strona`, zepsuty klucz Immicha w bramce) jest w `scripts/smoke/smoke.json` pod `oczekiwane` i pokazuje się jako ⏭️; po naprawie klucza test przechodzi i wpis można usunąć.
 
 ## Ograniczenia
 

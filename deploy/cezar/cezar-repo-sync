@@ -34,6 +34,9 @@ install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 6
 # HOM-73: Jev triage, the first (command) step of homelab-pr and pve-diagnoza; imports jev.py.
 install_from_main scripts/jev/triage.py /usr/local/lib/jev-gate/triage.py 644
 
+# HOM-256: Cezar gets the agent browser MCP (idempotent, no-op without the bramka token).
+/usr/local/sbin/cezar-mcp-przegladarka || echo "przegladarka: registration failed."
+
 branch=$(as_dev 'git symbolic-ref --short HEAD' 2>/dev/null || echo detached)
 if [ "$branch" != main ]; then echo "Skip: clone is on '$branch', not main."; exit 0; fi
 if [ -n "$(as_dev 'git status --porcelain --untracked-files=no')" ]; then

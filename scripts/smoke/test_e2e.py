@@ -117,5 +117,15 @@ class Run(unittest.TestCase):
             self.assertRegex(url, r"^http://192\.168\.51\.12:820[0-4]/")
 
 
+
+class Budget(unittest.TestCase):
+    def test_exhausted_budget_fails_instead_of_hanging(self):
+        with mock.patch.object(e2e, "_client", object()), \
+                mock.patch.object(e2e, "_started", 0), \
+                mock.patch.object(e2e.time, "monotonic", return_value=e2e.BUDGET + 1):
+            with self.assertRaises(smoke.Fail):
+                e2e.client()
+
+
 if __name__ == "__main__":
     unittest.main()
