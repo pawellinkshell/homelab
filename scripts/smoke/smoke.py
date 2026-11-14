@@ -16,7 +16,8 @@ agent token. CT 103/104 may reach apps only that way once the egress firewall is
 Each check is PASS, FAIL or SKIP. SKIP = the check needs the gate token or a known
 object that is not set up yet (token file under ~/.config/homelab/, see TOKENS; known
 objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
-deployed yet, skips all its checks). Exit code: 0 no FAIL, 1 at least one FAIL,
+deployed yet, skips all its checks; a FAIL of a check listed under "oczekiwane" (stack ->
+check -> reason) is shown as SKIP). The stack `przegladarka` comes from e2e.py (HOM-256). Exit code: 0 no FAIL, 1 at least one FAIL,
 2 bad usage. Nothing is written to any service (the agent gate checks send write requests
 that the gate must refuse, aimed at nonexistent objects).
 """
@@ -385,9 +386,40 @@ STACKS = {
 }
 
 
+def load_e2e():
+    """Adds the agent-browser stack `przegladarka` from e2e.py next to this file (HOM-256).
+    e2e.py imports this module, so it must see this very module (also when run as a script)."""
+    sys.modules.setdefault("smoke", sys.modules[__name__])
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    try:
+        import e2e
+    except ImportError as e:  # a missing file must show up as a red row, not vanish
+        def broken():
+            raise Fail(f"e2e.py nie załadowany: {e}")
+        STACKS.setdefault("przegladarka", [("e2e.py", broken)])
+        return
+    for name, checks in e2e.STACKS.items():
+        STACKS.setdefault(name, checks)
+
+
+def close_e2e():
+    mod = sys.modules.get("e2e")
+    if mod is not None:
+        mod.close_client()
+
+
 def run(names):
+    try:
+        return _run(names)
+    finally:
+        close_e2e()
+
+
+def _run(names):
     results = []
     off = config().get("wylaczone") or {}
+    expected = config().get("oczekiwane") or {}
     for name in names:
         for label, fn in STACKS[name]:
             if name in off:
@@ -397,6 +429,11 @@ def run(names):
             try:
                 results.append({"stack": name, "check": label, "result": "PASS", "detail": fn()})
             except Fail as e:
+                why = (expected.get(name) or {}).get(label)
+                if why:  # known, parked failure: shown as SKIP, turns PASS again when fixed
+                    results.append({"stack": name, "check": label, "result": "SKIP",
+                                    "detail": f"oczekiwany błąd ({why}): {e}"})
+                    continue
                 results.append({"stack": name, "check": label, "result": "FAIL", "detail": str(e)})
             except Skip as e:
                 results.append({"stack": name, "check": label, "result": "SKIP", "detail": str(e)})
@@ -448,6 +485,7 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="print results as JSON")
     ap.add_argument("--zapisz", metavar="PATH", help="also write a summary for Homepage")
     a = ap.parse_args(argv)
+    load_e2e()
     if a.list:
         for name, checks in STACKS.items():
             print(f"{name}: " + ", ".join(label for label, _ in checks))

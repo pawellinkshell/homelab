@@ -19,9 +19,9 @@ stale_after: 2027-02-11T00:00:00Z
 - `wdroz.py` per attempt: smoke + container health over `ssh docker` (unhealthy/starting/exited = ❌) + probes (Paperless: real Gotenberg HTML + LibreOffice conversion with Paperless's own client, HOM-214 lesson).
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 - restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `deploy/nightly-backup/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
-- Smoke of all stacks every 30 min: `homelab-smoke.timer` in CT 103 (component `deploy/smoke`, copies of `scripts/smoke/smoke.py`+`smoke.json`, kept identical by a test) writes `/var/lib/claude-usage/smoke.json` → Homepage tile „Testy działania”. Stacks not deployed yet go under `"wylaczone"` in `smoke.json` (SKIP, not FAIL).
+- Smoke of all stacks every 30 min: `homelab-smoke.timer` in CT 103 (component `deploy/smoke`, copies of `scripts/smoke/smoke.py`+`e2e.py`+`smoke.json`, kept identical by a test) writes `/var/lib/claude-usage/smoke.json` → Homepage tile „Testy działania”. Stacks not deployed yet go under `"wylaczone"` in `smoke.json` (SKIP, not FAIL).
 - `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `deploy/iphone-kopia/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120).
-- `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); run by hand, not in the timer or tile yet.
+- `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); loaded by `smoke.py` as stack `przegladarka` (HOM-256), so it runs in the timer and tile. `smoke.json` key `oczekiwane` (stack → check → reason) turns a known FAIL into SKIP.
 
 ## Do
 1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys them, read its PR comment. Others: read release notes (Immich: breaking changes), then 2–4.
