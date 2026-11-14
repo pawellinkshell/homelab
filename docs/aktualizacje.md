@@ -67,8 +67,14 @@ Przypięte wersje są **dokładnie tymi, które działały** (porównane po `sha
 |---|---|
 | Lenovo PVE, ASUS PVE/PBS | [`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report) na hoście co godzinę: pakiety apt (z poprawkami bezpieczeństwa), wersje PVE/PBS, potrzeba restartu po nowym jądrze |
 | Systemy CT 101, 102, 103 | `update-report` na `pve`: `apt list --upgradable` w każdym uruchomionym kontenerze |
-| Immich, Immich Power Tools, Vaultwarden, Homepage | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
+| Aplikacje (jeden wiersz na stos w CT 101) | What's Up Docker w stosie Homepage: porównuje tagi działających obrazów z rejestrem |
 | AdGuard Home, Home Assistant OS | Wersja z `update-report` (`pct exec 102`, `qm agent 100`) i najnowsze wydanie z GitHuba |
+
+**Pomarańczowy wiersz w kafelku „Aplikacje”** ([HOM-248](https://linear.app/pawel-linkshell-homelab/issue/HOM-248)) ma trzy możliwe przyczyny:
+
+1. Działający kontener ma starszy obraz niż `main`, czyli PR Renovate jest scalony, ale nie wdrożony. Sprawdzenie: `ssh pve-op diag 101 docker` i porównanie z `deploy/<stos>/docker-compose.yml`. Rozwiązanie: wdrożenie (procedura niżej).
+2. Jest nowsze wydanie, a PR Renovate czeka (sobota 06:00–09:59) albo wymaga zgody w Dependency Dashboard (wersja główna).
+3. Fałszywy alarm, gdy WUD proponuje inny wariant tagu niż ten w repo (np. `8.10.3-alpine3.23` zamiast `8.10.3-alpine`) albo wersję, którą `renovate.json` celowo blokuje (np. Gotenberg 9). Rozwiązanie: etykieta `wud.tag.include` w compose z tym samym wzorcem co w Renovate (`$$` to dosłowny `$`).
 
 Raporty i opisy obsługuje `hoststats` w CT 101. Szczegóły techniczne: [`deploy/homepage`](https://github.com/pawellinkshell/homelab/tree/main/deploy/homepage#aktualizacje).
 

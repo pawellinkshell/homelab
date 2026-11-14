@@ -67,6 +67,12 @@ SECRET_PATHS = [
     (r"/etc/caddy/cezar-auth", "Cezar login hash"),
     (r"(^|[^\w.])\.cezar\b", "Cezar state and project vault (~/.cezar)"),
     (r"\.(bash|zsh|python)_history\b", "shell history"),
+    # HOM-134: the agent's vault account. The key files live in ~/.config/homelab/sejf-agent (also caught
+    # above); the Bitwarden CLI keeps its session and a copy of the vault in its own data directory.
+    (r"sejf-agent", "agent vault key (sejf-agent)"),
+    (r"(?i)bitwarden[ _-]?cli|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
+     "vault CLI session, data or API key (Bitwarden CLI)"),
+    (r"(127\.0\.0\.1|localhost|\[::1\]):8222\b|vault\.tail5ef6d5|vw-data", "the vault (API or data)"),
 ]
 SECRET_RES = [(re.compile(p), why) for p, why in SECRET_PATHS]
 CLAUDE_WHY = SECRET_PATHS[2][1]
@@ -84,6 +90,9 @@ BLOCKED_CMDS = {
     "iptables": "firewall", "nft": "firewall", "mount": "mount", "umount": "mount",
     "useradd": "user accounts", "usermod": "user accounts", "userdel": "user accounts", "passwd": "user accounts",
     "chown": "file ownership", "shred": "shred", "wipefs": "disk wipe", "fdisk": "disk", "parted": "disk",
+    # HOM-134: `bw get`/`bw list` print vault values. Agents reach the vault only through the vault
+    # script (HOM-228), which writes a value to a file and never prints it.
+    "bw": "vault CLI (Bitwarden); use the vault script", "rbw": "vault CLI (Bitwarden); use the vault script",
 }
 WRAPPERS = {"env", "nohup", "time", "nice", "ionice", "stdbuf", "timeout", "command", "builtin", "exec", "xargs"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
