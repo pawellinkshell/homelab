@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-14 (HOM-247, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248)
+updated: 2026-11-14 (HOM-234, HOM-247, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-248, HOM-174)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -19,6 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `wdroz.py` per attempt: smoke + container health over `ssh docker` (unhealthy/starting/exited = ❌) + probes (Paperless: real Gotenberg HTML + LibreOffice conversion with Paperless's own client, HOM-214 lesson).
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 - Smoke of all stacks every 30 min: `homelab-smoke.timer` in CT 103 (component `deploy/smoke`, copies of `scripts/smoke/smoke.py`+`smoke.json`, kept identical by a test) writes `/var/lib/claude-usage/smoke.json` → Homepage tile „Testy działania”. Stacks not deployed yet go under `"wylaczone"` in `smoke.json` (SKIP, not FAIL).
+- `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); run by hand, not in the timer or tile yet.
 
 ## Do
 1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys them, read its PR comment. Others: read release notes (Immich: breaking changes), then 2–4.
