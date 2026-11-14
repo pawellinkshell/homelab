@@ -167,7 +167,26 @@ class UpdateRows(unittest.TestCase):
     def test_endpoint_shape(self):
         out = self.h.render_apps()["pozycje"]
         self.assertEqual(out[-1]["nazwa"], "Sprawdzono")
-        self.assertTrue(all(set(r) == {"nazwa", "stan"} for r in out))
+        self.assertTrue(all(set(r) == {"nazwa", "stan", "link"} for r in out))
+        links = {r["nazwa"]: r["link"] for r in out}   # HOM-242: every row opens its details
+        self.assertEqual(links["Immich"], "http://192.168.51.12:8080/szczegoly/stos-immich")
+        self.assertEqual(links["AdGuard Home"], "http://192.168.51.12:8080/szczegoly/adguard")
+        self.assertEqual(links["Sprawdzono"], self.h.UPDATES_DOC)
+        sys_links = {r["nazwa"]: r["link"] for r in self.h.render_systems()["pozycje"]}
+        self.assertEqual(sys_links["CT 102 adguard"], "http://192.168.51.12:8080/szczegoly/ct102")
+
+    def test_details_page(self):
+        page = self.h.details_html("lenovo")
+        self.assertIn("pve-manager → 9.2.26", page)
+        self.assertIn("Lenovo PVE", page)
+        page = self.h.details_html("stos-immich")
+        self.assertIn("immich_server: ? → 🟠 v3.4.1", page)
+        self.assertIn("immich_postgres: ustala Immich", page)
+        self.assertIsNone(self.h.details_html("stos-nieznany"))
+        self.assertIsNone(self.h.details_html("immich"))       # per-container tiles have stack pages instead
+        self.assertIsNone(self.h.details_html("../etc"))
+        self.h.UPD["wud"]["x<b>"] = {"labels": {"com.docker.compose.project": "spliit"}}
+        self.assertIn("x&lt;b&gt;", self.h.details_html("stos-spliit"))
 
     def test_history_row(self):
         self.assertEqual(self.h.history_label((48, 83, 10), (46, 83, 70), "°C"), "24 h 48–83 °C · 7 dni 46–83 °C")
