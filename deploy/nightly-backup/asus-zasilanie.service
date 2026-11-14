@@ -1,0 +1,15 @@
+[Unit]
+Description=ASUS power buttons on Homepage: requests from claude-gate (HOM-272)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/asus-zasilanie
+RuntimeDirectory=asus-zasilanie
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

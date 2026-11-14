@@ -12,6 +12,8 @@ API (HTTP, port 8765):
   POST /api/revoke host                wyłącz dostęp  (Basic auth)
   POST /api/check  host, cmd, lane     pytanie bramki SSH (tylko z adresów hostów)
   GET  /api/lane2            podsumowanie bramki pasa 2 dla Homepage (HOM-131; bez hasła, tylko odczyt)
+  GET  /api/asus             wynik ostatniego „Włącz”/„Wyłącz” ASUS-a (HOM-272; bez hasła, tylko odczyt)
+  POST /api/asus   akcja=wlacz|wylacz   zlecenie dla asus-zasilanie (root na pve)  (Basic auth)
 
 Pasy (HOM-126): `ssh pve` / `ssh asus` = pas 2, polecenie ocenia bramka (twarde reguły → lista
 odczytu → Jev; reguły w /usr/local/lib/claude-gate/pve_gate.py). `ssh pve-ask` / `ssh asus-ask`
@@ -45,6 +47,11 @@ LIB_DIR = os.environ.get("CLAUDE_GATE_LIB", "/usr/local/lib/claude-gate")
 MODE_FILE = os.environ.get("CLAUDE_GATE_MODE", "/etc/claude-gate/lane2-mode")
 LOG_FILE = os.environ.get("CLAUDE_GATE_LOG", "/var/lib/claude-gate/decisions.jsonl")
 LOG_MAX = 5 * 1024 * 1024
+# HOM-272: przyciski ASUS-a. claude-gate nie ma uprawnień roota: zapisuje zlecenie, a usługa
+# asus-zasilanie (root, deploy/nightly-backup) je wykonuje i zapisuje wynik.
+ASUS_REQUEST = os.environ.get("CLAUDE_GATE_ASUS_REQUEST", "/var/lib/claude-gate/asus-zadanie.json")
+ASUS_RESULT = os.environ.get("CLAUDE_GATE_ASUS_RESULT", "/run/asus-zasilanie/wynik.json")
+ASUS_ACTIONS = ("wlacz", "wylacz")
 SHADOW_TARGET = 30  # tyle ocenionych poleceń w trybie cienia przed decyzją o włączeniu (HOM-131)
 os.environ.setdefault("JEV_KEY_FILE", "/etc/claude-gate/jev-key")
 os.environ.setdefault("JEV_TIMEOUT", "12")
@@ -207,6 +214,26 @@ def hhmm(ts):
     return time.strftime("%H:%M", time.localtime(ts))
 
 
+def asus_view():
+    """Ostatni wynik asus-zasilanie i czy zlecenie czeka na odbiór."""
+    try:
+        with open(ASUS_RESULT) as f:
+            last = json.load(f)
+        if not isinstance(last, dict):
+            last = None
+    except (OSError, ValueError):
+        last = None
+    return {"wynik": last, "oczekuje": os.path.exists(ASUS_REQUEST)}
+
+
+def asus_request(action):
+    """Zapisuje zlecenie atomowo (plik tymczasowy + rename); asus-zasilanie odbiera je w ~2 s."""
+    tmp = ASUS_REQUEST + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"akcja": action, "ts": time.time()}, f)
+    os.replace(tmp, ASUS_REQUEST)
+
+
 def state_view():
     with LOCK:
         st = load()
@@ -359,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, pve_op_view())
         if self.path == "/api/lane2":
             return self._send(200, lane2_view())
+        if self.path == "/api/asus":
+            return self._send(200, asus_view())
         if self.path == "/health":
             return self._send(200, {"ok": True})
         return self._send(404, {"error": "nieznana ścieżka"})
@@ -374,6 +403,8 @@ class Handler(BaseHTTPRequestHandler):
         host = form.get("host", "")
         if self.path == "/api/check":
             return self._check(host, form.get("cmd", ""), form.get("lane", "2"))
+        if self.path == "/api/asus":
+            return self._asus(form.get("akcja", ""))
         if self.path not in ("/api/grant", "/api/revoke"):
             return self._send(404, {"error": "nieznana ścieżka"})
         if host not in HOSTS:
@@ -397,6 +428,22 @@ class Handler(BaseHTTPRequestHandler):
             save(st)
         print(f"{self.path} host={host} from={self.client_address[0]}", flush=True)
         return self._send(200, state_view())
+
+    def _asus(self, action):
+        if action not in ASUS_ACTIONS:
+            return self._send(400, {"error": "nieznana akcja"})
+        if not self._authorized():
+            return self._send(401, {"error": "złe hasło"})
+        with LOCK:
+            if os.path.exists(ASUS_REQUEST):
+                return self._send(409, {"error": "poprzednie zlecenie czeka na odbiór", **asus_view()})
+            try:
+                asus_request(action)
+            except OSError as e:
+                print(f"/api/asus akcja={action} write failed: {e}", flush=True)
+                return self._send(500, {"error": "nie udało się zapisać zlecenia"})
+        print(f"/api/asus akcja={action} from={self.client_address[0]}", flush=True)
+        return self._send(202, asus_view())
 
     def _check(self, host, cmd, lane="2"):
         if host not in HOSTS or self.client_address[0] not in HOSTS[host]["check_from"]:

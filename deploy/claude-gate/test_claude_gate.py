@@ -183,5 +183,77 @@ class Lanes(unittest.TestCase):
         cg.LOG_FILE = os.path.join(d, "decisions.jsonl")
 
 
+class AsusButtons(unittest.TestCase):
+    """HOM-272: POST /api/asus writes a request for asus-zasilanie; GET shows the result."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        cg.STATE_FILE = os.path.join(d, "state.json")
+        cg.PASSWD_FILE = os.path.join(d, "passwd")
+        cg.ASUS_REQUEST = os.path.join(d, "asus-zadanie.json")
+        cg.ASUS_RESULT = os.path.join(d, "wynik.json")
+        with open(cg.PASSWD_FILE, "w") as f:
+            f.write(cg.hash_pw("tajne"))
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), cg.Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.tmp.cleanup()
+
+    def call(self, method="GET", form=None, pw=None):
+        url = f"http://127.0.0.1:{self.srv.server_address[1]}/api/asus"
+        data = urllib.parse.urlencode(form).encode() if form is not None else None
+        req = urllib.request.Request(url, data=data, method=method)
+        if pw is not None:
+            import base64
+            req.add_header("Authorization", "Basic " + base64.b64encode(f"owner:{pw}".encode()).decode())
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_wake_request_written(self):
+        code, body = self.call("POST", {"akcja": "wlacz"}, "tajne")
+        self.assertEqual(code, 202)
+        self.assertTrue(body["oczekuje"])
+        with open(cg.ASUS_REQUEST) as f:
+            req = json.load(f)
+        self.assertEqual(req["akcja"], "wlacz")
+        self.assertLess(abs(time.time() - req["ts"]), 5)
+
+    def test_wrong_password_writes_nothing(self):
+        code, _ = self.call("POST", {"akcja": "wylacz"}, "zle")
+        self.assertEqual(code, 401)
+        self.assertFalse(os.path.exists(cg.ASUS_REQUEST))
+
+    def test_no_password_writes_nothing(self):
+        code, _ = self.call("POST", {"akcja": "wylacz"})
+        self.assertEqual(code, 401)
+        self.assertFalse(os.path.exists(cg.ASUS_REQUEST))
+
+    def test_unknown_action(self):
+        code, _ = self.call("POST", {"akcja": "reboot"}, "tajne")
+        self.assertEqual(code, 400)
+        self.assertFalse(os.path.exists(cg.ASUS_REQUEST))
+
+    def test_pending_request_not_replaced(self):
+        self.assertEqual(self.call("POST", {"akcja": "wlacz"}, "tajne")[0], 202)
+        code, _ = self.call("POST", {"akcja": "wylacz"}, "tajne")
+        self.assertEqual(code, 409)
+        with open(cg.ASUS_REQUEST) as f:
+            self.assertEqual(json.load(f)["akcja"], "wlacz")
+
+    def test_get_shows_result(self):
+        self.assertEqual(self.call(), (200, {"wynik": None, "oczekuje": False}))
+        with open(cg.ASUS_RESULT, "w") as f:
+            json.dump({"akcja": "wylacz", "stan": "odmowa", "komunikat": "Nie wyłączam.", "ts": 1}, f)
+        code, body = self.call()
+        self.assertEqual(body["wynik"]["stan"], "odmowa")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,162 @@
+#!/usr/bin/python3 -I
+"""asus-zasilanie: Homepage buttons „Włącz” / „Wyłącz” for the ASUS (HOM-272).
+
+Runs as root on pve (asus-zasilanie.service). claude-gate (unprivileged, owner password)
+writes a request file into its state directory; this loop picks it up every 2 s:
+
+  wlacz   -> /usr/local/sbin/wake-pbs-for-backup (WoL from pve, waits up to 15 min for PBS)
+  wylacz  -> /usr/local/sbin/pve-op asus-poweroff (same checks: backup window, nightly units,
+             vzdump, PBS tasks; logged by pve-op)
+
+The result goes to /run/asus-zasilanie/wynik.json (0644, no secrets), which claude-gate
+serves at GET /api/asus. A request older than MAX_AGE seconds is dropped, so a request left
+behind while this service was down never powers the ASUS on or off later.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+REQUEST = os.environ.get("ASUS_ZADANIE", "/var/lib/claude-gate/asus-zadanie.json")
+RESULT = os.environ.get("ASUS_WYNIK", "/run/asus-zasilanie/wynik.json")
+WAKE = os.environ.get("ASUS_WAKE", "/usr/local/sbin/wake-pbs-for-backup")
+PVE_OP = os.environ.get("ASUS_PVE_OP", "/usr/local/sbin/pve-op")
+HOST = os.environ.get("ASUS_HOST", "192.168.51.14")
+PORT = int(os.environ.get("ASUS_PORT", "8007"))
+POLL = float(os.environ.get("ASUS_POLL", "2"))
+OFF_WAIT = int(os.environ.get("ASUS_OFF_WAIT", "180"))   # seconds to see PBS stop answering
+MAX_AGE = 120
+ACTIONS = {"wlacz": "Włącz", "wylacz": "Wyłącz"}
+
+# pve-op reasons (English, agent-facing) -> owner-facing Polish
+REASONS = [
+    ("backup window", "trwa okno nocnej kopii (01:55–04:47)"),
+    ("nightly backup unit", "trwa nocna kopia"),
+    ("vzdump runs", "trwa vzdump na Lenovo"),
+    ("PBS task", "PBS ma uruchomione zadanie (np. weryfikację)"),
+    ("PBS does not answer", "PBS nie odpowiada (ASUS już wyłączony?)"),
+    ("daily limit", "wyczerpany dzienny limit pve-op (wraca o północy)"),
+    ("disabled", "pve-op jest wyłączony"),
+]
+
+
+def answers(timeout=2):
+    try:
+        with socket.create_connection((HOST, PORT), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def write(result):
+    os.makedirs(os.path.dirname(RESULT), exist_ok=True)
+    tmp = RESULT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(result, f, ensure_ascii=False)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, RESULT)
+
+
+def take_request(now=None):
+    """Read and remove the request; return the action or None (missing, stale, invalid)."""
+    try:
+        with open(REQUEST) as f:
+            raw = f.read(4096)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        print(f"<3>cannot read {REQUEST}: {e}", flush=True)
+        return None
+    try:
+        os.unlink(REQUEST)
+    except OSError as e:
+        print(f"<3>cannot remove {REQUEST}: {e}", flush=True)
+        return None
+    try:
+        req = json.loads(raw)
+        action, ts = req["akcja"], float(req["ts"])
+    except (ValueError, KeyError, TypeError):
+        print("<4>invalid request ignored", flush=True)
+        return None
+    now = time.time() if now is None else now
+    if action not in ACTIONS:
+        print(f"<4>unknown action ignored: {str(action)[:20]!r}", flush=True)
+        return None
+    if not -10 <= now - ts <= MAX_AGE:
+        print(f"<4>stale request ignored: {action}, {int(now - ts)} s old", flush=True)
+        return None
+    return action
+
+
+def polish(reason):
+    for key, text in REASONS:
+        if key in reason:
+            return text
+    return reason or "nieznany powód"
+
+
+def wake():
+    if answers():
+        return "ok", "ASUS już działa."
+    write(state("wlacz", "w toku", "Wysłano Wake-on-LAN, czekam, aż PBS odpowie (do 15 min)."))
+    try:
+        r = subprocess.run([WAKE], capture_output=True, text=True, timeout=17 * 60)
+    except subprocess.TimeoutExpired:
+        return "blad", "Budzenie trwało za długo."
+    if r.returncode == 0:
+        return "ok", "ASUS działa, PBS odpowiada."
+    return "blad", "ASUS nie odpowiedział w ciągu 15 minut. Sprawdź zasilacz i kabel sieciowy."
+
+
+def poweroff():
+    if not answers():
+        return "ok", "ASUS już jest wyłączony."
+    write(state("wylacz", "w toku", "Sprawdzam, czy nic nie korzysta z ASUS-a, i wyłączam."))
+    try:
+        r = subprocess.run([PVE_OP, "asus-poweroff"], capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        return "blad", "pve-op nie odpowiedział w ciągu 5 minut."
+    out = (r.stderr or r.stdout or "").strip().splitlines()
+    reason = out[-1].removeprefix("pve-op: ") if out else ""
+    print(f"pve-op asus-poweroff rc={r.returncode} {reason[:200]}", flush=True)
+    if r.returncode in (3, 4):
+        return "odmowa", "Nie wyłączam: " + polish(reason) + "."
+    if r.returncode != 0:
+        return "blad", f"Wyłączenie nie powiodło się (pve-op kod {r.returncode})."
+    deadline = time.time() + OFF_WAIT
+    while time.time() < deadline:
+        if not answers():
+            return "ok", "ASUS wyłączony."
+        time.sleep(POLL)
+    return "blad", "Polecenie wysłane, ale PBS nadal odpowiada po 3 minutach."
+
+
+def state(action, status, text):
+    return {"akcja": action, "stan": status, "komunikat": text, "ts": int(time.time())}
+
+
+def handle(action):
+    print(f"request: {action}", flush=True)
+    write(state(action, "w toku", "Przyjęte."))
+    status, text = (wake if action == "wlacz" else poweroff)()
+    print(f"result: {action} {status}: {text}", flush=True)
+    write(state(action, status, text))
+
+
+def main():
+    print(f"asus-zasilanie: waiting for requests in {REQUEST}", flush=True)
+    while True:
+        action = take_request()
+        if action:
+            try:
+                handle(action)
+            except Exception as e:  # never die: the next request must still work
+                print(f"<3>{action} failed: {e}", flush=True)
+                write(state(action, "blad", "Błąd pomocnika na Lenovo (szczegóły w dzienniku)."))
+        time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
