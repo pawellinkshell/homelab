@@ -12,6 +12,7 @@ a wiersze kafelków zbiorczych (HOM-240): GET /api/updates/systemy i /api/update
 Port 8080 jest opublikowany na 192.168.51.12, żeby hosty mogły wysłać raport, a przeglądarka
 z otwartym panelem mogła odczytać podsumowanie.
 
+Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
@@ -1062,6 +1063,51 @@ def fin_render(now=None):
     return {"stan": stan, "banki": " · ".join(t for t, _ in lines) or "—", "zgody": zgody}
 
 
+# --- zrzuty baz przed kopią poza domem (HOM-250) ------------------------------------
+# Skrypt zrzuty-baz na pve (hook vzdump, ok. 02:00) zapisuje /mnt/crucial/zrzuty-stan/stan.json
+# (bez sekretów); katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/zrzuty.
+
+DUMPS_DIR = os.environ.get("HOSTSTATS_ZRZUTY", "/zrzuty-stan")
+DUMPS_STALE = 26 * 3600      # s — zrzuty co noc; starszy stan: noc bez zrzutów
+DUMPS_NAMES = {"vaultwarden": "Sejf", "firefly": "Firefly", "spliit": "Spliit"}
+
+
+def _dumps_json():
+    try:
+        with open(os.path.join(DUMPS_DIR, "stan.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def size_txt(b):
+    return f"{num(b / 2**20, 1)} MiB" if b < 2**30 else gib(b)
+
+
+def dumps_render(now=None):
+    now = time.time() if now is None else now
+    s = _dumps_json()
+    if not s or not s.get("ts"):
+        return {"stan": "⚪ zrzuty baz nie wdrożone (deploy/nightly-backup)", "pozycje": "—"}
+    items = s.get("pozycje") or {}
+    lines, bad = [], 0
+    for key, v in sorted(items.items(), key=lambda kv: list(DUMPS_NAMES).index(kv[0])
+                         if kv[0] in DUMPS_NAMES else 99):
+        name = DUMPS_NAMES.get(key, key)
+        if isinstance(v, dict) and v.get("ok"):
+            lines.append(f"{name}: ✅ {size_txt(v.get('bajty') or 0)}")
+        else:
+            bad += 1
+            lines.append(f"{name}: ❌ {str((v or {}).get('blad', 'błąd'))[:120]}")
+    if now - s["ts"] > DUMPS_STALE:
+        stan = f"❌ brak zrzutów od {when(s['ts'])}"
+    elif bad or s.get("wynik") != "ok":
+        stan = f"❌ {bad} z {len(items)} z błędem · {when(s['ts'])}"
+    else:
+        stan = f"✅ {len(items)} {plural(len(items), 'zrzut', 'zrzuty', 'zrzutów')} · {when(s['ts'])}"
+    return {"stan": stan, "pozycje": " · ".join(lines) or "—"}
+
+
 # --- dokumenty: terminy z Paperless (HOM-163) -----------------------------------------
 # Kontener terminy (/opt/paperless) zapisuje /opt/paperless/stan/terminy.json po każdym przebiegu;
 # katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/terminy.
@@ -1562,6 +1608,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, mail_render())
         if parts == ["api", "finanse"]:
             return self._send(200, fin_render())
+        if parts == ["api", "zrzuty"]:
+            return self._send(200, dumps_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
         if parts == ["api", "terminy", "ha"]:

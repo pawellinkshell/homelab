@@ -180,6 +180,7 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | Poczta (archiwum, Maildir) | `/mnt/crucial/poczta/{wp,gmail,gmail2,gmail3,outlook,hotmail}` (w CT 101 właściciel `1000:1000`), [HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123) |
 | Poczta: indeksy webmaila | `/mnt/crucial/poczta-indeks` (Dovecot: indeksy, listy UID, indeks pełnotekstowy); poza backupem, odtwarza się sam, [HOM-136](https://linear.app/pawel-linkshell-homelab/issue/HOM-136) |
 | Cache Jellyfina | `/mnt/crucial/cache/jellyfin` (obrazki i przekodowania; celowo bez kopii) |
+| Zrzuty baz (sejf, Firefly, Spliit) | `/mnt/crucial/zrzuty` (root hosta, `700`; w CT 101 nieczytelne) i stan `/mnt/crucial/zrzuty-stan/stan.json`; skrypt `zrzuty-baz`, materiał do kopii poza domem, [HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250) |
 | Wymiana plików | `/mnt/crucial/wymiana` (pliki dla znajomych, tymczasowe: kasowane po 30 dniach; celowo bez kopii), [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257) |
 | Cache wymiany | `/mnt/crucial/cache/wymiana` (podglądy FileBrowsera „wymiana”; bez kopii) |
 
@@ -235,10 +236,11 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 | `/usr/local/sbin/immich-after-vzdump` (hook, `script:` w `/etc/vzdump.conf`) | Po `job-end` albo `job-abort` zadania do `pbs-wd12` uruchamia backup Immicha |
 | `/usr/local/sbin/immich-pbs-backup` | Backup Immicha, potem filmów i muzyki (`/mnt/crucial/media`), prune obu grup |
 | `immich-library-backup.service` | Usługa uruchamiana hookiem; `ExecStopPost` = `pbs-poweroff` (dawny timer 04:00 usunięty 2026-11-08, HOM-92) |
+| `/usr/local/sbin/zrzuty-baz` | W hooku `job-start`, po kopii bazy Vaultwardena: zrzuty sejfu, Firefly i Spliit do `/mnt/crucial/zrzuty` ([Kopia poza domem](kopia-poza-domem.md#zrzuty-baz), HOM-250) |
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |
-| `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21) |
+| `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21); także zrzuty baz z tej nocy (HOM-250) |
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
 

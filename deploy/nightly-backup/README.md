@@ -11,6 +11,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
          --> vaultwarden-db-backup              pct exec 101: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
+         --> zrzuty-baz (HOM-250)               sejf + pg_dump Firefly i Spliit → /mnt/crucial/zrzuty, stan → zrzuty-stan/stan.json
        hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
          --> systemctl start --no-block immich-library-backup.service
              ExecStartPre  wait-for-vzdump        czekaj na koniec zadania vzdump (maks. 10 min)
@@ -48,6 +49,7 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `wake-pbs-for-backup-time.conf` | `/etc/systemd/system/wake-pbs-for-backup.timer.d/time.conf` (godzina 01:55) | `0644` |
 | `immich-after-vzdump` | `/usr/local/sbin/immich-after-vzdump` (hook) | `0700` |
 | `vaultwarden-db-backup` | `/usr/local/sbin/vaultwarden-db-backup` (spójna kopia bazy sejfu przed `vzdump`, [Sejf: kopia i dostęp awaryjny](../../docs/sejf-awaryjnie.md)) | `0700` |
+| `zrzuty-baz` | `/usr/local/sbin/zrzuty-baz` (zrzuty baz do `/mnt/crucial/zrzuty` przed kopią poza domem, opis niżej) | `0700` |
 | `wait-for-vzdump` | `/usr/local/sbin/wait-for-vzdump` | `0700` |
 | `immich-pbs-backup` | `/usr/local/sbin/immich-pbs-backup` | `0700` |
 | `pbs-poweroff` | `/usr/local/sbin/pbs-poweroff` | `0700` |
@@ -83,11 +85,31 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 
 ## Testy
 
-`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
+`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
+
+## Zrzuty baz przed kopią poza domem (HOM-250)
+
+Bazy sejfu, Firefly i Spliit leżą na dysku CT 101, więc w kopii są tylko jako część obrazu `vzdump`. Kopia poza domem ([Kopia poza domem](../../docs/kopia-poza-domem.md), restic w [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wysyła pliki z Cruciala, dlatego `zrzuty-baz` co noc odkłada je tam jako zwykłe pliki. Działa w hooku `job-start`, zaraz po `vaultwarden-db-backup`; błąd nie zatrzymuje `vzdump` (limit 15 min).
+
+| Katalog na `pve` | Co | Sprawdzenie |
+|---|---|---|
+| `/mnt/crucial/zrzuty/vaultwarden/` | `db_<czas UTC>.sqlite3` (najnowsza kopia z `vw-data/kopie`, nie starsza niż 3 h) i `vaultwarden-pliki_<czas>.tar.gz` (`attachments/`, `sends/`) | `integrity_check`, co najmniej 1 użytkownik |
+| `/mnt/crucial/zrzuty/firefly/` | `firefly_<czas>.dump` (`pg_dump -Fc`) i `firefly-pliki_<czas>.tar.gz` (załączniki z wolumenu `upload`) | `pg_restore --list` widzi dane tabel, nagłówek `PGDMP` |
+| `/mnt/crucial/zrzuty/spliit/` | `spliit_<czas>.dump` (`pg_dump -Fc`) | jak Firefly |
+
+- Każdy plik powstaje w CT 101 w `/var/tmp/zrzuty-baz` (700), trafia na host przez `pct pull` i jest porównany sumą sha256; katalog tymczasowy jest potem usuwany.
+- Katalog `/mnt/crucial/zrzuty` ma prawa `700`, pliki `600`, właściciel root hosta. CT 101 jest nieuprzywilejowany, więc nikt w CT 101 (także kontenery z bind mountem Cruciala) nie czyta tych plików.
+- Zostaje 7 ostatnich plików każdego rodzaju (`ZRZUTY_KEEP`). Starsze noce są w `vzdump` CT 101 na PBS.
+- Stan bez sekretów: `/mnt/crucial/zrzuty-stan/stan.json` (`755`/`644`): `ts`, `wynik` (`ok`/`blad`), `pozycje` (plik, rozmiar, opis albo błąd). Czyta go kafelek Homepage **Kopie zapasowe → Zrzuty baz** (`hoststats` `/api/zrzuty`) i `vzdump-check` o 06:00 (brak zrzutów z tej nocy = błąd, [`deploy/vzdump-check`](../vzdump-check/README.md)).
+- Wynik w logu zadania `vzdump` (linie `Zrzut firefly: …`, `Zrzuty baz OK: …` albo `BŁĄD: zrzut …`) i w dzienniku z tagiem `zrzuty-baz`.
+
+Ręcznie (poza oknem 01:55–05:00): `/usr/local/sbin/zrzuty-baz` na `pve`, kod 0 = wszystkie zrzuty OK.
+
+Odtworzenie bazy z zrzutu: [Kopia poza domem → Odtworzenie baz](../../docs/kopia-poza-domem.md#odtworzenie-baz-z-zrzutow).
 
 ## Kopia i aktualizacje
 
-Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`.
+Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` (także `sqlite3` w `zrzuty-baz`) przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`. `pg_dump` i `pg_restore` pochodzą z obrazu `postgres` w stosach Firefly i Spliit, więc zawsze pasują do wersji bazy i aktualizują się z nim (Renovate). Nowych programów `zrzuty-baz` nie instaluje.
 
 ## Dokumenty (HOM-105)
 

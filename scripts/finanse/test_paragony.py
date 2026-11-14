@@ -292,9 +292,19 @@ class MainTest(unittest.TestCase):
                 code = exc.code
         return code, out.getvalue()
 
+    def test_paperless_access_prefers_user_token_then_gate(self):
+        with mock.patch.dict(os.environ, {"PAPERLESS_TOKEN": "u"}, clear=True):
+            self.assertEqual(pg.paperless_access(), (pg.PAPERLESS, "Token u"))
+        with tempfile.NamedTemporaryFile("w", suffix=".token") as fh:
+            fh.write("g\n")
+            fh.flush()
+            with mock.patch.dict(os.environ, {"BRAMKA_TOKEN_FILE": fh.name}, clear=True):
+                self.assertEqual(pg.paperless_access(), (pg.PAPERLESS_BRAMKA, "Bearer g"))
+
     def test_missing_paperless_token_and_bad_file(self):
-        code, _ = self.run_main(["--dokument", "5"], {})
+        code, _ = self.run_main(["--dokument", "5"], {"BRAMKA_TOKEN_FILE": "/nie/ma/tokenu"})
         self.assertIn("PAPERLESS_TOKEN", code)
+        self.assertIn("bramki", code)
         code, _ = self.run_main(["--plik", "/nie/ma/takiego.jpg"], {})
         self.assertIn("Nie ma pliku", code)
         with tempfile.NamedTemporaryFile(suffix=".txt") as fh:

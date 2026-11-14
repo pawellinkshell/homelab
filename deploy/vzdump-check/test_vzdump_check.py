@@ -146,5 +146,43 @@ class WakeResult(unittest.TestCase):
             vc.subprocess.run = orig
 
 
+class Dumps(unittest.TestCase):
+    def check(self, state):
+        import json
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), "stan.json")
+        if state is not None:
+            with open(p, "w") as f:
+                json.dump(state, f)
+        return vc.dumps_check(NOW, p)
+
+    def ok_state(self, **kw):
+        s = {"ts": START, "wynik": "ok",
+             "pozycje": {"vaultwarden": {"ok": True}, "firefly": {"ok": True}}}
+        s.update(kw)
+        return s
+
+    def test_ok(self):
+        code, lines = self.check(self.ok_state())
+        self.assertEqual(code, 0)
+        self.assertIn("zrzuty baz OK: firefly, vaultwarden", lines[0])
+
+    def test_missing_state(self):
+        code, lines = self.check(None)
+        self.assertEqual(code, 1)
+        self.assertIn("brak stanu", lines[0])
+
+    def test_previous_night(self):
+        code, lines = self.check(self.ok_state(ts=at(2, 0, day=8)))
+        self.assertEqual(code, 1)
+        self.assertIn("tej nocy nie powstały", lines[0])
+
+    def test_failed_item(self):
+        code, lines = self.check(self.ok_state(wynik="blad", pozycje={
+            "vaultwarden": {"ok": True}, "spliit": {"ok": False, "blad": "pg_dump: x"}}))
+        self.assertEqual(code, 1)
+        self.assertEqual(lines, ["<3>BŁĄD zrzuty baz z 2026-11-09 02:00: spliit: pg_dump: x"])
+
+
 if __name__ == "__main__":
     unittest.main()
