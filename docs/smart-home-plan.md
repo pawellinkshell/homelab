@@ -82,11 +82,11 @@ Samsung ogłosił (4.11.2026), że po **15 grudnia 2026** obecna integracja prze
 | Etap | Co | Kto | Czas | Zadanie |
 |---|---|---|---|---|
 | 0 | Ten przegląd; poprawka mapy adresów (hub M3 na `.62`) | agent | — | [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261) |
-| 1 | **Szybkie i bez ryzyka:** Hue (wykryty), integracja Matter w HA (instaluje Matter Server), LG ThinQ | właściciel, ok. 20 min | — | podzadanie HOM-261 |
-| 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258), potem DIRIGERA, potem SmartGateway; po każdym sprawdzić Apple Home i aplikację producenta | właściciel, ok. 15 min na hub | — | HOM-258 + podzadanie |
-| 3 | **AGD z chmury:** Electrolux (HACS), decyzja SmartThings, gniazdka pod pralką i suszarką | właściciel + agent | przed 15.12 | podzadanie |
-| 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | podzadanie; łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
-| 5 | **Porządki:** kanały Zigbee (Hue, Aqara, IKEA) z dala od kanałów Wi-Fi, decyzja o SmartGateway, ewentualne połączenie sieci Thread | właściciel + agent | — | podzadanie |
+| 1 | **Szybkie i bez ryzyka:** Hue (wykryty), integracja Matter w HA (instaluje Matter Server), LG ThinQ | właściciel, ok. 20 min | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
+| 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258), potem DIRIGERA, potem SmartGateway; po każdym sprawdzić Apple Home i aplikację producenta | właściciel, ok. 15 min na hub | — | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
+| 3 | **AGD z chmury:** Electrolux (HACS), decyzja SmartThings, gniazdka pod pralką i suszarką | właściciel + agent | przed 15.12 | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
+| 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
+| 5 | **Porządki:** kanały Zigbee (Hue, Aqara, IKEA) z dala od kanałów Wi-Fi, decyzja o SmartGateway, ewentualne połączenie sieci Thread | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
 Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje w YAML w repo), gdy dostanie dostęp do HA: token tylko do odczytu przez bramkę ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)) albo przeglądarkę agentów ([HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234)). Zmiany w HA (zapis) wymagają osobnej decyzji właściciela, bo HA nie ma roli „tylko odczyt”.
 
