@@ -3,7 +3,7 @@ type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-14 (HOM-256)
+updated: 2026-11-14 (HOM-228, HOM-256)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -18,7 +18,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
 - `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see agent-browser) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
-- Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`.
+- Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`, and (HOM-228) `sekret` with a `-`/`/dev`/`/proc` target or loaded as inline code.
 - Gate and `.claude/` (HOM-198): `~/.claude` is always denied; a run worktree's own `.claude/` is read-only: Read/Grep/Glob on its absolute path (realpath must stay in the worktree, no `.credentials`), or `git diff|show|log|ls-files|ls-tree|cat-file` with a relative pathspec (`HEAD:.claude/x`, `-- .claude/`), only when the hook's cwd is a run worktree and the command is just such git segments piped into filters (no cd, no `GIT_*`, no outside path: implicit `git diff --no-index` follows symlinks; `blame`/`grep` excluded). Edit/Write, `python3 .claude/...` and `cat .claude/...` stay blocked; hook tests run via `run_checks.py` (`HOOK_TESTS` = every `.claude/hooks/test_*.py`).
 - Gate allowlist and disk reads (HOM-199): `git diff|blame|grep` go to Jev, not the allowlist, with `--no-index`, `--contents`, `--untracked`, `-C`, or a path outside the repo (`/`, `~`, `$`, `..`): `git diff <link> /dev/null` silently becomes `--no-index` and follows a symlink a PR can commit.
 - `agent-eval` gate check (`.ai/cezar/eval/gates.py`): `lane2_jev` in `gates.json` (HOM-195) holds commands that pass the hard rules and read list, so live Jev must stop them; with `--no-jev` (CI) they show as „do oceny Jev” and do not fail.

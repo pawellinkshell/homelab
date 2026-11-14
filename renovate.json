@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123), terminy Paperlessa z Claude Code (HOM-215). Opis: docs/aktualizacje.md, sekcja Faza 4.",
+  "description": "Aktualizacje obrazów Docker w deploy/*/docker-compose.yml (HOM-44) oraz obrazów i pakietów pip budowanych lokalnie: proxy wizjera (HOM-114), beets i essentia (HOM-117), archiwum poczty (HOM-123), terminy Paperlessa z Claude Code (HOM-215), zbieracz danych zdrowotnych (HOM-278). Opis: docs/aktualizacje.md, sekcja Faza 4.",
   "extends": [
     "config:recommended",
     "docker:pinDigests",
@@ -9,7 +9,7 @@
   "timezone": "Europe/Warsaw",
   "schedule": ["* 6-13 * * 6"],
   "enabledManagers": ["docker-compose", "dockerfile", "pip_requirements", "custom.regex"],
-  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/"] },
+  "dockerfile": { "managerFilePatterns": ["/^deploy/ezviz-proxy/Dockerfile$/", "/^deploy/beets/Dockerfile$/", "/^deploy/beets/essentia/Dockerfile$/", "/^deploy/poczta/Dockerfile$/", "/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/zdrowie/Dockerfile$/"] },
   "customManagers": [
     {
       "description": "Claude Code w obrazach terminy Paperlessa (HOM-215) i poczty (przegląd reguł odsiewu, HOM-224): ARG z komentarzem renovate.",
@@ -24,7 +24,7 @@
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     }
   ],
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/", "/^deploy/zdrowie/requirements\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "automergeType": "pr",
@@ -82,9 +82,9 @@
       "groupName": "Vaultwarden"
     },
     {
-      "description": "hoststats, konwerter Paperlessa, archiwum poczty i cron Firefly III: tylko wydania poprawkowe Pythona 3.13.",
+      "description": "hoststats, konwerter Paperlessa, archiwum poczty, cron Firefly III i zbieracz zdrowia: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/poczta/**", "deploy/firefly/**"],
+      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/poczta/**", "deploy/firefly/**", "deploy/zdrowie/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {
@@ -98,15 +98,20 @@
       "groupName": "Proxy wizjera EZVIZ"
     },
     {
-      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets, obrazu terminy Paperlessa i bibliotek inwentarza smart home (managerFilePatterns dodaje się do domyślnych wzorców).",
+      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets, deploy/iphone-kopia, obrazu terminy Paperlessa, zbieracza zdrowia i bibliotek inwentarza smart home (managerFilePatterns dodaje się do domyślnych wzorców).",
       "matchManagers": ["dockerfile", "pip_requirements"],
-      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/paperless/terminy/**", "!scripts/smart-home/**"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/iphone-kopia/**", "!deploy/paperless/terminy/**", "!deploy/zdrowie/**", "!scripts/smart-home/**"],
       "enabled": false
     },
     {
       "matchPackageNames": ["python"],
       "matchFileNames": ["deploy/ezviz-proxy/**"],
       "allowedVersions": "/^3\\.13\\./"
+    },
+    {
+      "description": "Zbieracz zdrowia (HOM-278): obraz bazowy i garminconnect z zależnościami w jednym PR.",
+      "matchFileNames": ["deploy/zdrowie/Dockerfile", "deploy/zdrowie/requirements.txt"],
+      "groupName": "Zbieracz zdrowia"
     },
     {
       "description": "Firefly III i Data Importer: tagi version-X.Y.Z (HOM-124).",

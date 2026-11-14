@@ -19,11 +19,12 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
                                                   pct exec 101: eksport Paperlessa → /mnt/crucial/dokumenty/eksport (HOM-105)
                                                   pxar /mnt/crucial/dokumenty → host/documents-auto + prune jak wyżej
                                                   pxar /mnt/crucial/poczta → host/mail-auto + prune jak wyżej (HOM-123)
+                                                  pxar /mnt/crucial/zdrowie/surowe → host/zdrowie-auto + prune jak wyżej (HOM-278)
                                                   pxar /mnt/crucial/media → host/media-library-auto + prune keep-daily=7, keep-weekly=4 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
 05:00  kopia-poza-domem.timer (HOM-251) --> restic przez rclone → Google Drive, limit wysyłania
-       /mnt/crucial/{immich,dokumenty,poczta,zrzuty}, stan → zrzuty-stan/poza-domem.json
+       /mnt/crucial/{immich,dokumenty,poczta,zrzuty} + zdrowie/surowe (gdy niepuste, HOM-278), stan → zrzuty-stan/poza-domem.json
        najpóźniej 01:30 koniec (RuntimeMaxSec), przerwane wysyłanie wznawia się następnego dnia
 sob. 10:30  kopia-poza-domem-narzedzia.timer --> instalacja (sha256) albo aktualizacja restic i rclone
 ```

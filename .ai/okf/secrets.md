@@ -1,9 +1,9 @@
 ---
 type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
-code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
+code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/service-addresses.md]
-updated: 2026-11-14 (HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
+updated: 2026-11-14 (HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Secrets: registry, vault, agent rules
@@ -17,13 +17,16 @@ stale_after: 2027-02-11T00:00:00Z
 - Agent vault access (HOM-134, `docs/sejf-agenci.md`): accounts `agent-ct103@sejf.home.arpa` / `agent-ct104@sejf.home.arpa`, org `Homelab`, role User, only collection `Agenci`, „Can view”. Keys: `~/.config/homelab/sejf-agent/{client_id,client_secret,haslo}` (dir 700, files 600). API reached only by SSH tunnel to CT 101 `127.0.0.1:8222`. Check: `scripts/sejf/sejf-dostep --tunel docker` (counts only).
 - Offsite copy (HOM-251): restic password `pve:/etc/kopia-poza-domem/haslo` must also exist printed outside the home (the vault is inside the backup); never in `Agenci`. Google Drive token `rclone.conf` next to it. Not matched by `check_secrets.py` (its `/etc` list is fixed), registered by hand.
 - Never in `Agenci`: claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins.
-- `bw` is never run directly (gates CT 104 + lane 2 hard rules, CT 103 managed settings); `scripts/agent/sekret` (HOM-228) writes values to files without printing them.
+- `bw` is never run directly (gates CT 104 + lane 2 hard rules, CT 103 managed settings) and is not installed.
+- `scripts/agent/sekret` (HOM-228): pure-Python Bitwarden client (PBKDF2 only, no `bw`, no pip modules). `lista` (names), `pobierz <wpis> <plik> [--host docker] [--zmienna NAME] [--pole …]` (file 600 / one `.env` line, value over SSH stdin), `utworz <wpis> <plik>` (generates, stores in collection `Agenci — wygenerowane`, then writes). Never prints a value; refuses `-`, `/dev`, `/proc`; never overwrites without `--nadpisz`. CT 104 gate stops it with such targets and stops inline code loading it (`python3 -c`/`-`).
+- `Agenci — wygenerowane`: the only collection where agents have „Edit items”; `sejf-dostep` allows exactly one writable collection. Owner ask to create it: HOM-228.
 
 ## Do
 1. New secret file or token: add its full path to the registry in the same PR (gdzie leży, do czego, uprawnienia, do sejfu).
-2. Owner creates the value: give `read -rs` commands that write the file (mode 600); never ask for a value in chat.
-3. Name the vault item per the registry column „Wpis w sejfie”.
-4. Run `python3 scripts/checks/check_secrets.py`.
+2. Owner creates the value: ask for a vault item in `Agenci` named per „Wpis w sejfie”, then `scripts/agent/sekret pobierz`. `read -rs` only for what may not go to `Agenci` (list above) or targets the script cannot reach (`pve:/etc`, CT 104). Never ask for a value in chat.
+3. Agent-made password: `scripts/agent/sekret utworz` (stored in the vault, no owner step).
+4. Name the vault item per the registry column „Wpis w sejfie”.
+5. Run `python3 scripts/checks/check_secrets.py`.
 
 ## Don't
 - Never `cat`, echo or log a secret file; check existence with `test -s` or `stat`.
@@ -32,4 +35,5 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Check
 - `python3 scripts/checks/check_secrets.py` → „Rejestr sekretów OK”.
-- `python3 scripts/checks/test_check_secrets.py`.
+- `python3 scripts/checks/test_check_secrets.py`, `python3 scripts/agent/test_sekret.py`.
+- `scripts/agent/sekret lista` → names only, exit 0.
