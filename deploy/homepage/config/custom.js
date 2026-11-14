@@ -408,3 +408,125 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+// Przyciski „Włącz” / „Wyłącz” na kafelku „ASUS PVE” (HOM-272).
+// POST /api/asus w claude-gate (hasło właściciela, to samo co przełączniki Claude);
+// zlecenie wykonuje usługa asus-zasilanie na pve: WoL albo pve-op asus-poweroff z jego blokadami.
+(function () {
+  const GATE = "http://192.168.51.10:8765";
+  const TILE = 'li.service[data-name="ASUS PVE"]';
+  const KEY = "claude-gate-pw";
+  const NAMES = { wlacz: "Włącz", wylacz: "Wyłącz" };
+  let last = null;      // odpowiedź GET /api/asus
+  let busy = false;
+  let timer = null;
+
+  const css = `
+  .az-panel{margin:.4rem .5rem .6rem;padding:.5rem .6rem;border-radius:.4rem;background:rgba(0,0,0,.18);font-size:.75rem}
+  .az-row{display:flex;gap:.5rem}
+  .az-btn{flex:1;min-height:2.2rem;border-radius:.4rem;border:1px solid rgba(255,255,255,.25);color:#fff;font-weight:600;font-size:.8rem;cursor:pointer}
+  .az-on{background:#15803d}.az-off{background:#7f1d1d}
+  .az-btn[disabled]{opacity:.5;cursor:wait}
+  .az-pw{display:flex;gap:.3rem;margin-top:.4rem}
+  .az-pw input{flex:1;min-width:0;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.25);border-radius:.3rem;padding:.2rem .3rem;font-size:.75rem}
+  .az-pw button{background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25);border-radius:.3rem;font-size:.75rem;padding:0 .5rem}
+  .az-msg{margin-top:.35rem;font-size:.72rem;opacity:.9}
+  .az-err{color:#fca5a5}`;
+
+  function pw() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
+  function setPw(v) { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch (e) {} }
+  function hhmm(ts) { return new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }); }
+  const pending = () => !!(last && (last.oczekuje || (last.wynik && last.wynik.stan === "w toku")));
+
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, pending() ? 3000 : 30000);
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(GATE + "/api/asus", { cache: "no-store" });
+      last = r.ok ? await r.json() : null;
+    } catch (e) { last = null; }
+    render();
+    schedule();
+  }
+
+  async function send(action, panel) {
+    const p = pw();
+    if (!p) { msg(panel, "Podaj hasło właściciela.", true); showPw(panel, true); return; }
+    if (action === "wylacz" && !confirm("Wyłączyć ASUS-a? Nie wyłączy się, gdy trwa kopia albo zadanie PBS.")) return;
+    busy = true; render();
+    try {
+      const r = await fetch(GATE + "/api/asus", {
+        method: "POST",
+        headers: { Authorization: "Basic " + btoa("owner:" + p) },
+        body: new URLSearchParams({ akcja: action }),
+      });
+      if (r.status === 401) { setPw(null); msg(panel, "Złe hasło.", true); showPw(panel, true); }
+      else if (r.status === 409) { msg(panel, "Poprzednie polecenie jeszcze czeka — chwilę.", true); }
+      else if (!r.ok) { msg(panel, "Błąd claude-gate: HTTP " + r.status, true); }
+      else { last = await r.json(); msg(panel, NAMES[action] + ": przyjęte, wykonuję…", false); }
+    } catch (e) {
+      msg(panel, "claude-gate nie odpowiada (Lenovo wyłączony?).", true);
+    }
+    busy = false; render(); schedule();
+  }
+
+  function msg(panel, text, err) {
+    const m = panel.querySelector(".az-msg");
+    if (m) { m.textContent = text; m.className = "az-msg" + (err ? " az-err" : ""); }
+  }
+  function showPw(panel, show) {
+    const f = panel.querySelector(".az-pw");
+    if (f) f.style.display = show ? "flex" : "none";
+  }
+
+  function build(tile) {
+    const panel = document.createElement("div");
+    panel.className = "az-panel";
+    panel.addEventListener("click", (e) => e.stopPropagation());
+    panel.innerHTML = `<div class="az-row">
+        <button type="button" class="az-btn az-on" data-akcja="wlacz">Włącz</button>
+        <button type="button" class="az-btn az-off" data-akcja="wylacz">Wyłącz</button></div>
+      <div class="az-pw" style="display:none"><input type="password" placeholder="hasło właściciela" autocomplete="off">
+        <button type="button">OK</button></div><div class="az-msg"></div>`;
+    panel.querySelectorAll(".az-btn").forEach((b) =>
+      b.addEventListener("click", () => { if (!busy && !pending()) send(b.dataset.akcja, panel); }));
+    const input = panel.querySelector(".az-pw input");
+    const save = () => { if (input.value) { setPw(input.value); input.value = ""; showPw(panel, false); msg(panel, "Hasło zapamiętane w tej karcie — kliknij przycisk.", false); } };
+    panel.querySelector(".az-pw button").addEventListener("click", save);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    (tile.querySelector(".service-card") || tile).appendChild(panel);
+    return panel;
+  }
+
+  function render() {
+    const tile = document.querySelector(TILE);
+    if (!tile) return;
+    const panel = tile.querySelector(".az-panel") || build(tile);
+    const wait = busy || pending();
+    panel.querySelectorAll(".az-btn").forEach((b) => { b.disabled = wait; });
+    if (busy) return;
+    const w = last && last.wynik;
+    if (last && last.oczekuje) msg(panel, "Polecenie czeka na wykonanie…", false);
+    else if (w) msg(panel, `${NAMES[w.akcja] || w.akcja} · ${hhmm(w.ts)} · ${w.komunikat}`, w.stan === "blad" || w.stan === "odmowa");
+    else if (!last) msg(panel, "claude-gate nie odpowiada (Lenovo wyłączony?).", true);
+  }
+
+  function init() {
+    if (!document.getElementById("az-style")) {
+      const s = document.createElement("style");
+      s.id = "az-style"; s.textContent = css;
+      document.head.appendChild(s);
+    }
+    refresh();
+    new MutationObserver(() => {
+      const t = document.querySelector(TILE);
+      if (t && !t.querySelector(".az-panel")) render();
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
