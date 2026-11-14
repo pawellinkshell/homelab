@@ -184,5 +184,68 @@ class Dumps(unittest.TestCase):
         self.assertEqual(lines, ["<3>BŁĄD zrzuty baz z 2026-11-09 02:00: spliit: pg_dump: x"])
 
 
+class Offsite(unittest.TestCase):
+    """kopia-poza-domem state (HOM-251); NOW = 06:00, the 05:00 run of the same day."""
+
+    def check(self, state):
+        import json
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), "poza-domem.json")
+        if state is not None:
+            with open(p, "w") as f:
+                json.dump(state, f)
+        return vc.offsite_check(NOW, p)
+
+    def test_missing_state_is_a_warning(self):
+        code, lines = self.check(None)
+        self.assertEqual(code, 0)
+        self.assertTrue(lines[0].startswith("<4>"), lines)
+
+    def test_not_configured_is_a_warning(self):
+        code, lines = self.check({"wynik": "brak-konfiguracji", "opis": "brak /etc/x", "ts": at(5, 0)})
+        self.assertEqual(code, 0)
+        self.assertIn("nieskonfigurowana: brak /etc/x", lines[0])
+
+    def test_ok_yesterday_run_still_fresh(self):
+        code, lines = self.check({"wynik": "ok", "ostatni_sukces": at(5, 40, day=8),
+                                  "start": at(5, 0, day=8), "snapshot": "ab12cd34"})
+        self.assertEqual(code, 0)
+        self.assertIn("kopia poza domem OK: snapshot ab12cd34", lines[0])
+
+    def test_running_with_recent_success(self):
+        code, lines = self.check({"wynik": "w-toku", "start": at(5, 0),
+                                  "ostatni_sukces": at(5, 30, day=7)})
+        self.assertEqual(code, 0)
+        self.assertIn("trwa", lines[0])
+
+    def test_first_upload_interrupted_is_fine(self):
+        code, lines = self.check({"wynik": "przerwane", "start": at(5, 0, day=8),
+                                  "ts": at(1, 30), "ostatni_sukces": None})
+        self.assertEqual(code, 0)
+        self.assertIn("pierwsze wysyłanie", lines[0])
+
+    def test_first_upload_stuck_is_an_error(self):
+        code, _ = self.check({"wynik": "w-toku", "start": at(5, 0, day=6), "ostatni_sukces": None})
+        self.assertEqual(code, 1)
+
+    def test_error(self):
+        code, lines = self.check({"wynik": "blad", "opis": "repozytorium niedostępne",
+                                  "ts": at(5, 1), "ostatni_sukces": at(5, 30, day=8)})
+        self.assertEqual(code, 1)
+        self.assertIn("repozytorium niedostępne", lines[0])
+
+    def test_stale_success(self):
+        code, lines = self.check({"wynik": "przerwane", "start": at(5, 0, day=8),
+                                  "ostatni_sukces": at(5, 30, day=6)})
+        self.assertEqual(code, 1)
+        self.assertIn("brak udanej kopii od 2026-11-06", lines[0])
+
+    def test_unreadable_files_warn(self):
+        code, lines = self.check({"wynik": "ostrzezenie", "opis": "x: permission denied",
+                                  "ostatni_sukces": at(5, 50)})
+        self.assertEqual(code, 0)
+        self.assertTrue(lines[0].startswith("<4>"), lines)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,12 @@
+[Unit]
+Description=Cotygodniowa aktualizacja restic i rclone, sobota 10:30 (HOM-251)
+
+[Timer]
+OnCalendar=Sat *-*-* 10:30
+# 10 min po włączeniu timera (wdrożenie, start hosta): instalacja, jeśli ich brak
+OnActiveSec=10min
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

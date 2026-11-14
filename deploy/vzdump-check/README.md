@@ -18,6 +18,8 @@ Do tego wynik `wake-pbs-for-backup.service` (`systemctl show -p Result -p ExecMa
 
 Na końcu sprawdza zrzuty baz z tej nocy ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), skrypt `zrzuty-baz` w [`deploy/nightly-backup`](../nightly-backup/README.md)) w pliku `/mnt/crucial/zrzuty-stan/stan.json`. Gdy pliku nie ma, gdy zrzuty są sprzed ostatniej 01:55 albo któraś pozycja (sejf, Firefly, Spliit) ma błąd, dopisuje linię `BŁĄD zrzuty baz: …` i kończy się kodem 1, także przy udanym `vzdump`. Udane zrzuty dają jedną linię `zrzuty baz OK: …`.
 
+Potem stan kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), `kopia-poza-domem` w [`deploy/nightly-backup`](../nightly-backup/README.md)) z `/mnt/crucial/zrzuty-stan/poza-domem.json`. Błąd (kod 1, linia `BŁĄD kopia poza domem: …`): ostatni przebieg zakończony błędem albo brak udanej kopii od ponad 30 godzin. Bez błędu: brak stanu albo kopia jeszcze nieskonfigurowana (linia `OSTRZEŻENIE`, czeka na właściciela), pierwsze wysyłanie w toku lub przerwane limitem czasu (do 27 h od startu przebiegu), przebieg w toku przy udanej kopii sprzed mniej niż 54 h, nieczytelne pojedyncze pliki (`OSTRZEŻENIE`).
+
 ## Kiedy działa
 
 1. **Po backupie Immicha** — nakładka na `immich-library-backup.service` (`ExecStopPost=-…`). Uruchamia się po zakończeniu skryptu Immicha, czyli po końcu `vzdump` i po zleceniu wyłączenia ASUS-a. Wynik trafia do dziennika usługi Immicha. Znak `-` sprawia, że błąd `vzdump` nie oznacza backupu Immicha jako nieudanego.
