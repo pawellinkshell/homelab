@@ -1,6 +1,6 @@
 # Glances na hostach PVE
 
-Glances udostępnia Homepage temperaturę CPU, baterię, zajętość systemów plików oraz prędkość i ruch karty sieciowej hosta. Proxmox nie podaje temperatur w swoim API.
+Glances udostępnia Homepage temperaturę CPU, baterię, zajętość systemów plików oraz prędkość i ruch karty sieciowej hosta. Na Lenovo dodatkowo obciążenie procesora i pamięć dla wykresów na żywo (grupa „Na żywo — Lenovo”, [HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243)). Proxmox nie podaje temperatur w swoim API.
 
 | Host | Adres API | Usługa |
 |---|---|---|
@@ -10,7 +10,7 @@ Glances udostępnia Homepage temperaturę CPU, baterię, zajętość systemów p
 Zakres jest celowo wąski:
 
 - tylko REST API (`--disable-webui`),
-- tylko wtyczki `sensors`, `fs` i `network` (prędkość karty i ruch), więc API nie pokazuje listy procesów ani ich argumentów,
+- tylko wtyczki `sensors`, `fs`, `network` (prędkość karty i ruch) oraz `cpu`, `mem`, `load` i `quicklook` (obciążenie procesora, pamięć, nazwa procesora), więc API nie pokazuje listy procesów ani ich argumentów,
 - logowanie Basic auth: użytkownik `glances` i hasło z pliku `/root/.config/glances/glances.pwd`,
 - bez sprawdzania aktualizacji w PyPI.
 
