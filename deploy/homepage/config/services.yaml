@@ -336,6 +336,20 @@
               label: last-backup
               scale: 1000
               format: relativeDate
+    - Zrzuty baz:
+        icon: mdi-database-export
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        description: Sejf, Firefly i Spliit jako pliki na Crucialu · co noc ok. 02:00 · krok 1 kopii poza domem
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/zrzuty
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Ostatnie zrzuty
+            - field: pozycje
+              label: Bazy
     - Ostatni vzdump:
         icon: mdi-backup-restore
         href: https://pve.home:8006/#v1:0:=node%2Fpve

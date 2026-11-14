@@ -3,7 +3,7 @@ type: Module
 description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md]
-updated: 2026-11-14 (HOM-227)
+updated: 2026-11-14 (HOM-227, HOM-250)
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Vaultwarden: the only vault
@@ -13,6 +13,7 @@ stale_after: 2027-02-12T00:00:00Z
 - Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 101 disk, so in nightly vzdump.
 - Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`.
 - Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 101` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
+- Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card `backup`.
 - Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
 - `/admin` disabled (no `ADMIN_TOKEN`, no `config.json`), checked 2026-11-14.
 - Restore test on a copy passed 2026-11-14 (separate container on 127.0.0.1, 1 user, 478 ciphers). Master-password login is owner-only.

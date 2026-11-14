@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""zrzuty-baz — consistent dumps of the CT 101 databases to /mnt/crucial/zrzuty (HOM-250).
+
+Step 1 of the offsite backup (docs/kopia-poza-domem.md): the databases live inside the
+CT 101 disk, which only vzdump (one image) backs up, so the offsite upload (restic, HOM-251)
+needs them as plain files on Crucial. Called by the vzdump hook (immich-after-vzdump,
+phase job-start for pbs-wd12) right after vaultwarden-db-backup.
+
+Per item, all via `pct exec 101` and `pct pull` (runs on pve as root):
+  - vaultwarden: the newest vw-data/kopie/db_*.sqlite3 (made by vaultwarden-db-backup
+    minutes earlier, must be < MAX_VW_AGE old) + tar of attachments/ and sends/;
+  - firefly, spliit: `pg_dump -Fc` in the db container, checked with `pg_restore --list`;
+    firefly also gets a tar of the upload volume (attachments).
+Every file is staged in CT 101 /var/tmp/zrzuty-baz (700), pulled to the host, checked
+against its sha256 in the CT, then moved into /mnt/crucial/zrzuty/<item>/ (700/600 root
+on the host, so CT 101 users cannot read it: the CT is unprivileged). The newest KEEP
+files per kind stay; PBS and restic keep the older ones.
+
+State without secrets for Homepage and vzdump-check: /mnt/crucial/zrzuty-stan/stan.json
+(755/644). Exit 0 all OK, 1 any item failed. A failure never stops vzdump (hook: || true).
+"""
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+
+PCT = os.environ.get("NB_PCT", "/usr/sbin/pct")
+CT = "101"
+DEST = os.environ.get("ZRZUTY_DIR", "/mnt/crucial/zrzuty")
+STATE = os.environ.get("ZRZUTY_STAN", "/mnt/crucial/zrzuty-stan/stan.json")
+KEEP = int(os.environ.get("ZRZUTY_KEEP", "7"))
+STAGE = "/var/tmp/zrzuty-baz"   # in CT 101
+MAX_VW_AGE = 3 * 3600           # s; the vault copy is made at the same job-start
+VW = "/opt/vaultwarden/vw-data"
+STACKS = {  # item: (compose dir, db user = db name, tar of a container dir or None)
+    "firefly": ("/opt/firefly", "firefly", ("app", "/var/www/html/storage/upload")),
+    "spliit": ("/opt/spliit", "spliit", None),
+}
+
+
+class Fail(Exception):
+    pass
+
+
+def log(msg, err=False):
+    print(msg, file=sys.stderr if err else sys.stdout, flush=True)
+    try:
+        subprocess.run(["/usr/bin/logger", "-t", "zrzuty-baz"] + (["-p", "daemon.err"] if err else [])
+                       + ["--", msg], timeout=10, check=False)
+    except OSError:
+        pass
+
+
+def ct(script, timeout=600):
+    """Run a shell script in CT 101 as root; return stdout or raise Fail."""
+    r = subprocess.run([PCT, "exec", CT, "--", "sh", "-c", script], capture_output=True,
+                       text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise Fail((r.stderr or r.stdout).strip().replace("\n", " ")[:300] or f"kod {r.returncode}")
+    return r.stdout
+
+
+def pull(src, dest):
+    r = subprocess.run([PCT, "pull", CT, src, dest], capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        raise Fail(f"pct pull {src}: {(r.stderr or r.stdout).strip()[:200]}")
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def fetch(staged, item, name):
+    """Pull CT file `staged` into DEST/item/name after a sha256 match; return host path."""
+    want = ct(f"sha256sum {staged}").split()[0]
+    folder = os.path.join(DEST, item)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.chmod(folder, 0o700)
+    tmp = os.path.join(folder, f".{name}.tmp")
+    pull(staged, tmp)
+    os.chmod(tmp, 0o600)
+    if sha256(tmp) != want:
+        os.remove(tmp)
+        raise Fail(f"{name}: suma sha256 po pct pull się nie zgadza")
+    final = os.path.join(folder, name)
+    os.replace(tmp, final)
+    return final
+
+
+def prune(item, prefix):
+    files = sorted(glob.glob(os.path.join(DEST, item, prefix + "_*")))
+    for old in files[:-KEEP]:
+        os.remove(old)
+
+
+def stamp(now):
+    return time.strftime("%Y%m%d_%H%M%S", time.localtime(now))
+
+
+def dump_vaultwarden(now):
+    line = ct(f"for f in {VW}/kopie/db_*.sqlite3; do [ -f \"$f\" ] && stat -c '%Y %n' \"$f\"; done "
+              "| sort -n | tail -n 1").strip()
+    if not line:
+        raise Fail("brak kopii vw-data/kopie/db_*.sqlite3 (vaultwarden-db-backup)")
+    mtime, src = line.split(" ", 1)
+    if now - int(mtime) > MAX_VW_AGE:
+        raise Fail(f"najnowsza kopia sejfu {os.path.basename(src)} jest starsza niż "
+                   f"{MAX_VW_AGE // 3600} h (vaultwarden-db-backup tej nocy nie zadziałał)")
+    name = os.path.basename(src)
+    path = fetch(src, "vaultwarden", name)
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        ok = con.execute("PRAGMA integrity_check").fetchone()[0]
+        users = con.execute("SELECT count(*) FROM users").fetchone()[0]
+        ciphers = con.execute("SELECT count(*) FROM ciphers").fetchone()[0]
+    finally:
+        con.close()
+    if ok != "ok" or users < 1:
+        os.remove(path)
+        raise Fail(f"kopia sejfu {name}: integrity_check={ok}, użytkownicy={users}")
+    staged = f"{STAGE}/vaultwarden-pliki_{stamp(now)}.tar.gz"
+    # attachments/ and sends/ (encrypted files) when present; an empty tar otherwise.
+    ct(f"cd {VW} && for d in attachments sends; do [ -d \"$d\" ] && echo \"$d\"; done "
+       f"| tar -czf - -T - > {staged}")
+    files = fetch(staged, "vaultwarden", os.path.basename(staged))
+    prune("vaultwarden", "db")
+    prune("vaultwarden", "vaultwarden-pliki")
+    return {"plik": f"vaultwarden/{name}", "bajty": os.path.getsize(path) + os.path.getsize(files),
+            "opis": f"sejf: integrity ok, wpisy {ciphers}"}
+
+
+def dump_postgres(item, now):
+    compose_dir, db, files_spec = STACKS[item]
+    dc = f"docker compose -f {compose_dir}/docker-compose.yml exec -T"
+    name = f"{item}_{stamp(now)}.dump"
+    staged = f"{STAGE}/{name}"
+    tables = ct(f"{dc} db sh -c 'pg_dump -U {db} -d {db} -Fc -f /tmp/zrzut.dump "
+                f"&& pg_restore --list /tmp/zrzut.dump | grep -c \"TABLE DATA\"' "
+                f"&& {dc} db cat /tmp/zrzut.dump > {staged} "
+                f"&& {dc} db rm -f /tmp/zrzut.dump").strip().splitlines()[-1]
+    if not tables.isdigit() or int(tables) < 1:
+        raise Fail(f"{name}: pg_restore --list nie widzi danych tabel ({tables[:80]})")
+    path = fetch(staged, item, name)
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        if f.read(5) != b"PGDMP":
+            os.remove(path)
+            raise Fail(f"{name}: plik nie jest zrzutem pg_dump")
+    prune(item, item)
+    if files_spec:
+        service, folder = files_spec
+        tname = f"{item}-pliki_{stamp(now)}.tar.gz"
+        ct(f"{dc} {service} tar -C {folder} -czf - . > {STAGE}/{tname}")
+        size += os.path.getsize(fetch(f"{STAGE}/{tname}", item, tname))
+        prune(item, f"{item}-pliki")
+    return {"plik": f"{item}/{name}", "bajty": size, "opis": f"tabele z danymi {tables}"}
+
+
+def write_state(state):
+    folder = os.path.dirname(STATE)
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    os.chmod(folder, 0o755)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
+def main():
+    now = time.time()
+    os.makedirs(DEST, mode=0o700, exist_ok=True)
+    os.chmod(DEST, 0o700)
+    items = {}
+    try:
+        ct(f"rm -rf {STAGE} && mkdir -m 700 {STAGE}")
+    except (Fail, subprocess.TimeoutExpired, OSError) as e:
+        items = {n: {"ok": False, "blad": f"CT 101 niedostępny: {e}"}
+                 for n in ("vaultwarden", *STACKS)}
+    if not items:
+        jobs = [("vaultwarden", lambda: dump_vaultwarden(now))]
+        jobs += [(n, (lambda n=n: dump_postgres(n, now))) for n in STACKS]
+        for name, job in jobs:
+            try:
+                items[name] = {"ok": True, **job()}
+                log(f"Zrzut {name}: {items[name]['plik']}, {items[name]['bajty']} B, "
+                    f"{items[name]['opis']}")
+            except (Fail, subprocess.TimeoutExpired, OSError, sqlite3.Error, ValueError) as e:
+                items[name] = {"ok": False, "blad": str(e)[:300]}
+                log(f"BŁĄD: zrzut {name}: {e}", err=True)
+        try:
+            ct(f"rm -rf {STAGE}", timeout=60)
+        except (Fail, subprocess.TimeoutExpired, OSError):
+            pass
+    bad = [n for n, v in items.items() if not v["ok"]]
+    state = {"ts": int(now), "wynik": "blad" if bad else "ok", "pozycje": items}
+    write_state(state)
+    if bad:
+        log(f"BŁĄD: zrzuty baz: nieudane {', '.join(bad)}", err=True)
+        return 1
+    log(f"Zrzuty baz OK: {', '.join(items)} w {DEST}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
