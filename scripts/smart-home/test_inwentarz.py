@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for inwentarz.py on small hand-made exports (HOM-267). Run: python3 scripts/smart-home/test_inwentarz.py"""
 import hashlib, hmac, json, os, stat, sys, tempfile, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import inwentarz as inv  # noqa: E402
@@ -125,6 +126,20 @@ class Secrets(unittest.TestCase):
     def test_aqara_sign_without_token(self):
         want = hashlib.md5("appid=a&keyid=k&nonce=n&time=1x".encode()).hexdigest()
         self.assertEqual(inv.aqara_sign(None, "a", "k", "n", "1", "X"), want)
+
+    def test_aqara_call_retries_429(self):
+        answers = [{"code": 429}, {"code": 429}, {"code": 0, "result": {"ok": 1}}]
+        sek = type("S", (), {"get": lambda self, k, d=None: d or "x"})()
+        with mock.patch.object(inv, "http_json", side_effect=lambda *a, **k: answers.pop(0)), \
+                mock.patch.object(inv.time, "sleep") as slept:
+            self.assertEqual(inv.aqara_call(sek, "query.scene.detail", {}, "t"), {"ok": 1})
+        self.assertEqual(slept.call_count, 2)
+
+    def test_aqara_call_gives_up_after_retries(self):
+        sek = type("S", (), {"get": lambda self, k, d=None: d or "x"})()
+        with mock.patch.object(inv, "http_json", return_value={"code": 429}), mock.patch.object(inv.time, "sleep"):
+            with self.assertRaises(inv.Blad):
+                inv.aqara_call(sek, "query.scene.detail", {}, "t", retry=(1,))
 
 
 class Cli(unittest.TestCase):
