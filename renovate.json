@@ -98,9 +98,9 @@
       "groupName": "Proxy wizjera EZVIZ"
     },
     {
-      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets i obrazu terminy Paperlessa (managerFilePatterns dodaje się do domyślnych wzorców).",
+      "description": "Menedżery dockerfile i pip_requirements tylko dla deploy/ezviz-proxy, deploy/beets, deploy/iphone-kopia i obrazu terminy Paperlessa (managerFilePatterns dodaje się do domyślnych wzorców).",
       "matchManagers": ["dockerfile", "pip_requirements"],
-      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/paperless/terminy/**"],
+      "matchFileNames": ["!deploy/ezviz-proxy/**", "!deploy/beets/**", "!deploy/iphone-kopia/**", "!deploy/paperless/terminy/**"],
       "enabled": false
     },
     {
