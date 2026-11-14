@@ -27,6 +27,19 @@
               label: Poczta
             - field: terminy
               label: Terminy
+    - Do zrobienia dla mnie:
+        icon: mdi-clipboard-check-outline
+        description: Co czeka na Ciebie · zadania, PR-y, terminy, zgody banków, aktualizacje · kliknij pozycję
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/dla-mnie
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
 
 - Multimedia:
     - Immich:
