@@ -17,5 +17,6 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [secrets](secrets.md) - secret files, tokens, docs/sekrety.md registry, vault, check_secrets.py
 * [agent-gate](agent-gate.md) - read-only gate for agents (Immich, Paperless, PVE API, HA), ports 8200–8204
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
+* [immich](immich.md) - Immich library in CT 101: storage, agent read access, duplicates (HOM-9)
 
-Other modules (Immich, HA/EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.
+Other modules (HA/EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.

@@ -3,7 +3,7 @@ type: Module
 description: What is backed up, when, and how to verify the night.
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-updated: 2026-11-14 (HOM-227, HOM-250)
+updated: 2026-11-14 (HOM-227, HOM-250, HOM-257)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -15,7 +15,7 @@ stale_after: 2027-02-11T00:00:00Z
 - vzdump job retention lives in `/etc/pve/jobs.cfg` (not in the repo); target daily 14, weekly 8, monthly 12; set by the owner (HOM-26), check with `pvesh get /cluster/backup`.
 - `ExecStopPost`: `pbs-poweroff` always powers ASUS off (waits up to 2 h for vzdump), then `vzdump-check`.
 - `vzdump-check` also runs daily 06:00 (`vzdump-check.timer`); exit 0 OK, 1 error/warning job or no vzdump, 2 pvesh failed.
-- NOT in vzdump: `/mnt/crucial` data (own pxar jobs above), `pve` host itself (files are in the repo), Dovecot indexes `/mnt/crucial/poczta-indeks` (rebuildable), Jellyfin cache.
+- NOT in vzdump: `/mnt/crucial` data (own pxar jobs above), `pve` host itself (files are in the repo), Dovecot indexes `/mnt/crucial/poczta-indeks` (rebuildable), Jellyfin cache, `/mnt/crucial/wymiana` (temporary friend shares, deleted after 30 days; `/opt/wymiana` is in vzdump, HOM-257).
 - `zrzuty-baz` (Python, pve root, `timeout 900`, never fatal): newest vault copy (< 3 h) + `attachments/`/`sends/` tar, `pg_dump -Fc` of Firefly and Spliit (+ Firefly `upload` volume tar) → `/mnt/crucial/zrzuty/<item>/` (host root 700/600; unreadable from unprivileged CT 101), staged in CT `/var/tmp/zrzuty-baz`, `pct pull` + sha256 match, keep 7 per kind. State without secrets `/mnt/crucial/zrzuty-stan/stan.json` (`ts`, `wynik`, `pozycje`) → Homepage tile „Zrzuty baz” (`/api/zrzuty`) and `vzdump-check` (missing/older than 01:55/failed item = exit 1). Input for offsite restic (HOM-251, `docs/kopia-poza-domem.md`). `/mnt/crucial/zrzuty` is in no pxar job (sources are in vzdump).
 - CT 101 cannot take snapshots (Crucial bind mount); vzdump is its protection.
 

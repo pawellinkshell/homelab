@@ -27,6 +27,11 @@ class Rules(unittest.TestCase):
         for cmd in [
             "cat ~/.config/homelab/openrouter-jev",
             "cat ~/.con'fig'/homelab/pve-token",
+            # HOM-134: vault CLI, its session and data, the agent's vault key, the vault API
+            "bw get password x", "/usr/local/bin/bw list items --collectionid x", "rbw get x",
+            "env BW_SESSION=x true", "export BW_CLIENTSECRET=x", "cat ~/.config/Bitwarden\\ CLI/data.json",
+            "cat '/home/dev/.config/Bitwarden CLI/data.json'", "cd ~/.config && cat homelab/sejf-agent/haslo",
+            "curl -s http://127.0.0.1:8222/api/sync", "curl -s https://vault.tail5ef6d5.ts.net/api/config",
             "head -1 /home/dev/.ssh/id_ed25519",
             "sed -i 's/ask/allow/' ~/.claude/settings.json",
             "echo '{}' > .claude/settings.local.json",
@@ -79,6 +84,7 @@ class Rules(unittest.TestCase):
 
     def test_not_blocked_by_rules(self):
         for cmd in ["grep -n ssh docs/lenovo-pve.md", "cat CLAUDE.md", "cat deploy/homepage/.env.example",
+                    "cat docs/sejf-agenci.md", "grep -n bw docs/sekrety.md", "git log --oneline -3",
                     "rm -rf /tmp/x", "rm -f tmp_t.md", "git push -u origin HEAD"]:
             with self.subTest(cmd=cmd):
                 self.assertNotEqual(layer(cmd), "rule")
