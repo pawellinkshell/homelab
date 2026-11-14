@@ -18,7 +18,7 @@ Skrypt: `scripts/smart-home/inwentarz.py`. Huby i chmury obsługuje biblioteką 
 | Withings | Withings Public API, OAuth2, zakres `user.info` | dokumentacja Withings | urządzenia: model, firmware, bateria, ostatnia synchronizacja; **bez pomiarów** |
 | Garmin | Garmin Connect (brak publicznego API dla osób prywatnych) | `cyberjunky/python-garminconnect` (używana, przypięta) | urządzenia: model, firmware, ostatnia synchronizacja; **bez danych o zdrowiu i aktywności** |
 
-Samsung SmartThings nie jest w skrypcie: decyzja w HOM-264 (płatny plan od 15.12). Tanita: sposób zależy od modelu, czeka na odpowiedź właściciela (HOM-267).
+Samsung SmartThings nie jest w skrypcie: decyzja w HOM-264 (płatny plan od 15.12). Tanita RD-545 (waga Bluetooth, aplikacja My Tanita) nie ma publicznego API: jest w raporcie jako wpis ręczny (`reczne-dodaj`, niżej).
 
 Wartości pomiarów zdrowotnych (ciśnienie, waga, tętno, sen, aktywność) nie są pobierane: Withings dostaje tylko zakres `user.info`, a z Garmina skrypt czyta wyłącznie listę urządzeń. Import historii pomiarów to osobna decyzja właściciela.
 
@@ -90,6 +90,14 @@ Gdy robot jest w innej sieci Wi-Fi i CT 103 go nie widzi, zapisz go ręcznie (mo
 smart-home-inwentarz roomba-dodaj --nazwa s9 --model "Roomba s9+" --sku s955840 --firmware 22.29.10
 ```
 
+Roboty iRobot mają stare certyfikaty TLS, więc skrypt łączy się z nimi z obniżonym poziomem OpenSSL (`@SECLEVEL=0`). Połączenie jest tylko w sieci domowej.
+
+**Urządzenia bez API** (np. waga Tanita RD-545): wpis ręczny, który trafia tylko do raportu.
+
+```bash
+smart-home-inwentarz reczne-dodaj --nazwa tanita --producent Tanita --model RD-545 --aplikacja "My Tanita" --polaczenie "BLE → telefon → chmura My Tanita"
+```
+
 **Withings**: [https://developer.withings.com](https://developer.withings.com) → Dashboard → „Create an application” (Public API integration, nazwa np. `homelab-inwentarz`, adres zwrotny (callback URL) dokładnie `http://localhost:8765/withings`) → skopiuj Client ID i Secret i wklej po kolei. Ostatnie polecenie wypisze link: otwórz go, zaloguj się, kliknij „Allow”. Przeglądarka przejdzie na `http://localhost:8765/withings?...` i pokaże błąd, to normalne: skopiuj cały adres z paska i wklej do skryptu.
 
 ```bash
@@ -155,4 +163,5 @@ Raport ma części:
 - Pierwszy raport i wnioski: komentarz w HOM-267.
 - Obszary, nazwy i automatyzacje między systemami w Home Assistancie: HOM-265, gdy agenci dostaną dostęp do API HA (HOM-247).
 - Huby do HA: HOM-262 (Hue, LG), HOM-258 (Aqara), HOM-263 (IKEA, SmartGateway), HOM-264 (Electrolux).
-- Roomba do HA: lokalna integracja iRobot Roomba działa tylko wtedy, gdy Home Assistant widzi robota w sieci (dziś roboty są poza siecią CT 103).
+- Roomba do HA: lokalna integracja iRobot Roomba potrzebuje stałego adresu robota. Oba roboty są dziś w puli DHCP, więc najpierw rezerwacje w routerze.
+- Historia pomiarów (Tanita, Withings, Garmin): osobne zadanie, wnioski w HOM-267.

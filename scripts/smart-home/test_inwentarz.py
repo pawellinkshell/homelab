@@ -234,6 +234,25 @@ class Cli(unittest.TestCase):
                 self.assertIn("brak kluczy", f.read())
             self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o600)
 
+    def test_manual_entry_listed_in_report(self):
+        with tempfile.TemporaryDirectory() as t:
+            sek = inv.Sekrety(t)
+            self.assertFalse(sek.configured("reczne"))
+            inv.reczne_add(sek, "tanita", "Tanita", "RD-545", "My Tanita", "BLE → telefon → chmura My Tanita")
+            self.assertTrue(sek.configured("reczne"))
+            raw = inv.reczne_export(sek)
+        d = inv.reczne_normalize(raw)["urzadzenia"][0]
+        self.assertEqual((d["model"], d["producent"], d["online"]), ("RD-545", "Tanita", None))
+        self.assertIn("RD-545", inv.report({"reczne": raw}))
+        with self.assertRaises(inv.Blad):
+            inv.reczne_add(sek, "Zła", "x", "y")
+
+    def test_roomba_tls_allows_robot_certificates(self):
+        rp = mock.Mock()
+        ctx = inv.roomba_tls(rp)
+        self.assertEqual(ctx.verify_mode, inv.ssl.CERT_NONE)
+        self.assertFalse(ctx.check_hostname)
+
 
 if __name__ == "__main__":
     unittest.main()

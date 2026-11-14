@@ -8,6 +8,8 @@ Usage: inwentarz.py [--sekrety DIR] [--katalog DIR] COMMAND
   roomba-paruj --ip IP --nazwa N   robot on its dock: run, then hold HOME on the robot ~2 s; saves BLID + password
   roomba-dodaj --nazwa N --model M [--sku S] [--firmware F]   manual entry for a robot CT 103 cannot reach
   withings-paruj [--callback URL]  prints the consent link; paste back the address the browser was sent to
+  reczne-dodaj --nazwa N --producent P --model M [--aplikacja A] [--polaczenie C]
+                               device without any API (e.g. a Bluetooth scale): listed in the report only
   garmin-paruj                 one login (e-mail, password, MFA prompted, never stored); saves tokens only
   eksport [SYSTEM ...]         export every configured system (or the named ones) to KATALOG/<date>/<system>.json
   raport [--wyjscie FILE]      Polish Markdown report from the newest export (stdout by default)
@@ -23,6 +25,7 @@ Systems and sources (stdlib only; libraries named are the references the API cal
   roomba     local MQTT 8883 via roombapy (pinned, venv)                      roomba-<n>-ip, -blid, -haslo, -opis
   withings   Withings Public API, OAuth2 scope user.info: devices only          withings-client-id, -client-secret, -refresh
   garmin     Garmin Connect via garminconnect (pinned, venv): devices only      garmin-tokeny/
+  reczne     manual entries, no network                                       reczne-<n>
 Roomba and Garmin need the venv VENV (requirements.txt next to this script); when it exists the tool
 re-runs itself with the venv Python. Health measurements are never requested or saved.
 Secrets: SEKRETY (default ~/.config/homelab/smart-home), dir 700, files 600; never printed.
@@ -36,13 +39,13 @@ import socket, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 SEKRETY = os.path.expanduser("~/.config/homelab/smart-home")
 KATALOG = os.path.expanduser("~/smart-home-inwentarz")
 VENV = os.path.expanduser("~/.local/share/smart-home-inwentarz/venv")
-SYSTEMS = ("hue", "dirigera", "lg", "electrolux", "aqara", "tuya", "roomba", "withings", "garmin")
+SYSTEMS = ("hue", "dirigera", "lg", "electrolux", "aqara", "tuya", "roomba", "withings", "garmin", "reczne")
 REQUIRED = {"hue": ("hue-key", "hue.pin", "hue-ip"), "dirigera": ("dirigera-token", "dirigera.pin", "dirigera-ip"),
             "lg": ("lg-pat",), "electrolux": ("electrolux-api-key", "electrolux-refresh-token"),
             "aqara": ("aqara-app-id", "aqara-key-id", "aqara-app-key", "aqara-refresh-token"),
             "tuya": ("tuya-api-key", "tuya-api-secret"), "roomba": (),
             "withings": ("withings-client-id", "withings-client-secret", "withings-refresh"),
-            "garmin": ("garmin-tokeny/garmin_tokens.json",)}
+            "garmin": ("garmin-tokeny/garmin_tokens.json",), "reczne": ()}
 SECRET_KEYS = {"local_key", "localKey", "key", "access_token", "refresh_token", "accessToken",
                "refreshToken", "password", "token"}
 LG_API_KEY = "v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3"  # public client key from pythinqconnect
@@ -96,6 +99,8 @@ class Sekrety:
     def configured(self, system):
         if system == "roomba":  # one set of files per robot
             return bool(roomba_names(self))
+        if system == "reczne":
+            return bool(reczne_names(self))
         return all(self.has(n) for n in REQUIRED[system])
 
 
@@ -629,6 +634,16 @@ ROOMBA_KEEP = ("name", "sku", "softwareVer", "batPct", "bin", "dock", "lastComma
 ROOMBA_MISSION = ("cycle", "phase", "error", "notReady", "nMssn", "mssnStrtTm", "mssnM", "initiator")
 
 
+def roomba_tls(rp):
+    """Like roombapy's context, plus @SECLEVEL=0: the robots' certificates fail OpenSSL 3 level 2 (tested 2026-11-14)."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # self-signed robot certificate; LAN only
+    ctx.set_ciphers("DEFAULT:!DH:@SECLEVEL=0")
+    ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+    return ctx
+
+
 def roomba_name(name):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name or ""):
         raise Blad("nazwa robota: małe litery, cyfry i myślniki, np. s9 albo braava")
@@ -657,7 +672,7 @@ def roomba_pair(sek, ip, name, wait=120):
               "przycisk HOME na robocie ok. 2 s, aż zagra sygnał (skrypt czeka 2 min) …", file=sys.stderr)
         end = time.monotonic() + wait
         while time.monotonic() < end:
-            pw = await rp.RoombaPassword(ip).get_password()
+            pw = await rp.RoombaPassword(ip, tls_context=roomba_tls(rp)).get_password()
             if pw:
                 return info, pw
             await asyncio.sleep(3)
@@ -685,7 +700,8 @@ def roomba_state(sek, name, wait=25):
     async def go():
         async with asyncio.timeout(wait + 20):
             async with rp.RoombaClient(sek.get(f"roomba-{name}-ip"), sek.get(f"roomba-{name}-blid"),
-                                       sek.get(f"roomba-{name}-haslo")) as c:
+                                       sek.get(f"roomba-{name}-haslo"),
+                                       transport=rp.TransportOptions(tls_context=roomba_tls(rp))) as c:
                 try:
                     async with asyncio.timeout(wait):
                         async for _ in c.watch():
@@ -713,6 +729,39 @@ def roomba_export(sek):
         rep = safe(out["errors"], f"roomba {name}", lambda: roomba_state(sek, name)) if paired else None
         out["robots"].append({"nazwa": name, "opis": opis, "sparowany": paired, "reported": rep})
     return out
+
+
+RECZNE_FILE = re.compile(r"reczne-([a-z0-9][a-z0-9-]*)")
+
+
+def reczne_names(sek):
+    try:
+        files = os.listdir(sek.path)
+    except OSError:
+        return []
+    return sorted({m.group(1) for f in files for m in [RECZNE_FILE.fullmatch(f)] if m and sek.has(f)})
+
+
+def reczne_add(sek, name, producer, model, app=None, link=None):
+    """Device with no API (e.g. Tanita RD-545: BLE → phone → My Tanita): kept so the report lists it."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name or ""):
+        raise Blad("nazwa: małe litery, cyfry i myślniki, np. tanita")
+    sek.put(f"reczne-{name}", json.dumps({"producent": producer, "model": model, "aplikacja": app,
+                                          "polaczenie": link}, ensure_ascii=False))
+    print(f"{name}: wpis ręczny zapisany.", file=sys.stderr)
+
+
+def reczne_export(sek):
+    return {"errors": [], "devices": [dict(json.loads(sek.get(f"reczne-{n}")), nazwa=n) for n in reczne_names(sek)]}
+
+
+def reczne_normalize(raw):
+    devices = [{"id": d.get("nazwa"), "nazwa": d.get("nazwa"), "typ": "wpis ręczny", "model": d.get("model"),
+                "producent": d.get("producent"), "firmware": None, "pokoj": None, "online": None, "bateria": None,
+                "aktualizacja": None,
+                "uwagi": ", ".join(x for x in (d.get("aplikacja"), d.get("polaczenie")) if x) or None}
+               for d in raw.get("devices") or []]
+    return {"urzadzenia": devices, "pokoje": [], "sceny": [], "automatyzacje": []}
 
 
 def czas(ts):
@@ -868,18 +917,19 @@ def garmin_normalize(raw):
 
 EXPORT = {"hue": hue_export, "dirigera": dirigera_export, "lg": lg_export, "electrolux": electrolux_export,
           "aqara": aqara_export, "tuya": tuya_export, "roomba": roomba_export, "withings": withings_export,
-          "garmin": garmin_export}
+          "garmin": garmin_export, "reczne": reczne_export}
 NORMALIZE = {"hue": hue_normalize, "dirigera": dirigera_normalize, "lg": lg_normalize,
              "electrolux": electrolux_normalize, "aqara": aqara_normalize, "tuya": tuya_normalize,
-             "roomba": roomba_normalize, "withings": withings_normalize, "garmin": garmin_normalize}
+             "roomba": roomba_normalize, "withings": withings_normalize, "garmin": garmin_normalize,
+             "reczne": reczne_normalize}
 LABEL = {"hue": "Philips Hue", "dirigera": "IKEA DIRIGERA", "lg": "LG ThinQ", "electrolux": "Electrolux",
          "aqara": "Aqara", "tuya": "SmartGateway (Tuya)", "roomba": "iRobot", "withings": "Withings",
-         "garmin": "Garmin"}
+         "garmin": "Garmin", "reczne": "Wpisy ręczne"}
 HA_PATH = {"hue": "integracja Philips Hue (lokalnie)", "dirigera": "Matter (multi-admin)",
            "lg": "integracja LG ThinQ (PAT)", "electrolux": "HACS Electrolux (tylko odczyt)",
            "aqara": "Matter z M3 (HOM-258)", "tuya": "Matter albo integracja Tuya",
            "roomba": "integracja iRobot Roomba (lokalnie, ta sama sieć)", "withings": "integracja Withings (chmura)",
-           "garmin": "brak oficjalnej integracji (HACS garmin_connect)"}
+           "garmin": "brak oficjalnej integracji (HACS garmin_connect)", "reczne": "brak API"}
 
 
 # ---------------------------------------------------------------- report
@@ -1043,7 +1093,8 @@ def cmd_export(sek, katalog, names):
     rc = 0
     for s in names or SYSTEMS:
         if not sek.configured(s):
-            miss = ", ".join(n for n in REQUIRED[s] if not sek.has(n)) or "robotów: roomba-paruj albo roomba-dodaj"
+            miss = ", ".join(n for n in REQUIRED[s] if not sek.has(n)) or {"roomba": "robotów: roomba-paruj albo roomba-dodaj",
+                                                                      "reczne": "wpisów: reczne-dodaj"}[s]
             print(f"{LABEL[s]}: pominięty (brak: {miss})", file=sys.stderr)
             continue
         try:
@@ -1079,6 +1130,11 @@ def main(argv=None):
     rd.add_argument("--firmware")
     sub.add_parser("withings-paruj").add_argument("--callback", default=WITHINGS_CALLBACK)
     sub.add_parser("garmin-paruj")
+    rr = sub.add_parser("reczne-dodaj")
+    for f in ("--nazwa", "--producent", "--model"):
+        rr.add_argument(f, required=True)
+    rr.add_argument("--aplikacja")
+    rr.add_argument("--polaczenie")
     sub.add_parser("eksport").add_argument("systemy", nargs="*", choices=SYSTEMS)
     sub.add_parser("raport").add_argument("--wyjscie")
     sub.add_parser("stan")
@@ -1099,6 +1155,8 @@ def main(argv=None):
             withings_pair(sek, a.callback)
         elif a.cmd == "garmin-paruj":
             garmin_pair(sek)
+        elif a.cmd == "reczne-dodaj":
+            reczne_add(sek, a.nazwa, a.producent, a.model, a.aplikacja, a.polaczenie)
         elif a.cmd == "eksport":
             return cmd_export(sek, a.katalog, a.systemy)
         elif a.cmd == "raport":
@@ -1117,6 +1175,9 @@ def main(argv=None):
                     robots = [f"{n} ({'lokalnie' if sek.has(f'roomba-{n}-haslo') else 'wpis ręczny'})"
                               for n in roomba_names(sek)]
                     print(f"{LABEL[s]:22} {'gotowy: ' + ', '.join(robots) if robots else 'brak robotów'}")
+                    continue
+                if s == "reczne":
+                    print(f"{LABEL[s]:22} {', '.join(reczne_names(sek)) or 'brak'}")
                     continue
                 miss = [n for n in REQUIRED[s] if not sek.has(n)]
                 print(f"{LABEL[s]:22} {'gotowy' if not miss else 'brak: ' + ', '.join(miss)}")
