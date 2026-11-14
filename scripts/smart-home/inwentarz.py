@@ -522,12 +522,18 @@ class Tuya:
         return r.get("result")
 
 
+def tuya_devices_path(row):
+    # Tuya signs the query with parameters sorted by key: last_row_key must come before size.
+    q = {"size": "100", **({"last_row_key": row} if row else {})}
+    return "/v1.0/iot-01/associated-users/devices?" + urllib.parse.urlencode(sorted(q.items()))
+
+
 def tuya_export(sek):
     tu = Tuya(sek)
     out = {"devices": [], "homes": {}, "errors": []}
     row = ""
     while True:
-        r = tu.call("GET", "/v1.0/iot-01/associated-users/devices?size=100" + (f"&last_row_key={row}" if row else ""))
+        r = tu.call("GET", tuya_devices_path(row))
         out["devices"] += r.get("devices") or []
         row = r.get("last_row_key")
         if not r.get("has_more") or not row:
@@ -604,8 +610,19 @@ def load(day_dir):
     return data
 
 
+def md_safe(x):
+    """Names go into Markdown tables: escape | and flatten newlines in every string."""
+    if isinstance(x, str):
+        return x.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+    if isinstance(x, list):
+        return [md_safe(v) for v in x]
+    if isinstance(x, dict):
+        return {k: md_safe(v) for k, v in x.items()}
+    return x
+
+
 def report(data, when=""):
-    norm = {s: NORMALIZE[s](raw) for s, raw in data.items() if "blad" not in raw}
+    norm = {s: md_safe(NORMALIZE[s](raw)) for s, raw in data.items() if "blad" not in raw}
     L = [f"# Inwentarz smart home{(' — ' + when) if when else ''}", ""]
     L += ["## Podsumowanie", "", "| System | Urządzenia | Online | Offline | Pokoje | Sceny | Automatyzacje | Do HA przez |",
           "|---|---|---|---|---|---|---|---|"]
@@ -730,8 +747,7 @@ def cmd_export(sek, katalog, names):
             continue
         try:
             raw = scrub(EXPORT[s](sek))
-            NORMALIZE[s](raw)  # fail early if the shape is unexpected
-            n = NORMALIZE[s](raw)
+            n = NORMALIZE[s](raw)  # fails early if the shape is unexpected
             print(f"{LABEL[s]}: {len(n['urzadzenia'])} urządzeń, {len(n['sceny'])} scen, "
                   f"{len(n['automatyzacje'])} automatyzacji", file=sys.stderr)
         except (Blad, OSError, ValueError, KeyError, TypeError) as e:
@@ -770,7 +786,9 @@ def main(argv=None):
             day = latest_dir(a.katalog)
             text = report(load(day), os.path.basename(day))
             if a.wyjscie:
-                with open(a.wyjscie, "w", encoding="utf-8") as f:
+                fd = os.open(a.wyjscie, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                os.fchmod(fd, 0o600)  # the report is a full map of the house
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
                     f.write(text)
             else:
                 sys.stdout.write(text)

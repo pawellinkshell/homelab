@@ -86,6 +86,13 @@ class Report(unittest.TestCase):
         self.assertIn("| Salon | 4 | Aqara, Philips Hue, SmartGateway (Tuya) |", r)
         self.assertNotIn("SECRET", r)
 
+    def test_pipe_in_name_does_not_break_table(self):
+        d = json.loads(json.dumps(DIRIGERA))
+        d["devices"][1]["attributes"]["customName"] = "Pilot | stary\nlinia"
+        r = inv.report({"dirigera": d})
+        self.assertIn("Pilot \\| stary linia", r)
+        self.assertNotIn("Pilot | stary", r)
+
 
 class Secrets(unittest.TestCase):
     def test_scrub_drops_keys(self):
@@ -110,6 +117,11 @@ class Secrets(unittest.TestCase):
         want = hmac.new(b"sec", ("cid" + "1" + "n" + want_str).encode(), hashlib.sha256).hexdigest().upper()
         self.assertEqual(tu.sign("GET", "/v1.0/token?grant_type=1", body, "1", "n", None), want)
 
+    def test_tuya_page_query_sorted_for_signing(self):
+        self.assertEqual(inv.tuya_devices_path(""), "/v1.0/iot-01/associated-users/devices?size=100")
+        self.assertEqual(inv.tuya_devices_path("R2"),
+                         "/v1.0/iot-01/associated-users/devices?last_row_key=R2&size=100")
+
     def test_aqara_sign_without_token(self):
         want = hashlib.md5("appid=a&keyid=k&nonce=n&time=1x".encode()).hexdigest()
         self.assertEqual(inv.aqara_sign(None, "a", "k", "n", "1", "X"), want)
@@ -123,6 +135,7 @@ class Cli(unittest.TestCase):
             self.assertEqual(inv.main(["--sekrety", t + "/s", "--katalog", t + "/k", "raport", "--wyjscie", out]), 0)
             with open(out, encoding="utf-8") as f:
                 self.assertIn("brak kluczy", f.read())
+            self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o600)
 
 
 if __name__ == "__main__":
