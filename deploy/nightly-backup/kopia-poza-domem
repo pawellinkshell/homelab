@@ -115,11 +115,20 @@ def restic_cmd(*args):
 def restic(*args, timeout=3600):
     r = subprocess.run(restic_cmd(*args), env=restic_env(), capture_output=True, text=True,
                        timeout=timeout, stdin=subprocess.DEVNULL)
-    return r.returncode, (r.stderr or r.stdout).strip()
+    return r.returncode, "\n".join(x for x in (clean(r.stdout), clean(r.stderr)) if x)
+
+
+def clean(text):
+    """Drop rclone NOTICE lines (shared Google client_id warning): they only hide the real
+    restic output and errors."""
+    return "\n".join(l for l in (text or "").splitlines()
+                     if l.strip() and " NOTICE:" not in l and not l.startswith("NOTICE:")).strip()
 
 
 def short(text, n=300):
-    return " ".join(text.split())[:n]
+    """Keep the tail: the error is the last thing restic prints."""
+    t = " ".join(clean(text).split())
+    return t if len(t) <= n else "…" + t[-(n - 1):]
 
 
 def missing_config():
