@@ -39,7 +39,8 @@ DOCKER_TIMEOUT = 180
 # stack: (container, probe file next to this script, check label)
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
                         "konwersja Gotenberg")}
-NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA"}
+NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA",
+            "wymiana": "brak testu smoke (HOM-257); sprawdź `docker compose ps` i https://wymiana.tail5ef6d5.ts.net/health"}
 
 
 def pve_op(op, stack):

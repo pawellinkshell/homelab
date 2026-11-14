@@ -14,7 +14,7 @@ OUT ACCEPT -dest 192.168.51.13 -p udp -dport 53 # DNS AdGuard
 OUT ACCEPT -dest 192.168.51.13 -p tcp -dport 53 # DNS AdGuard
 OUT ACCEPT -dest 192.168.51.1 -p udp -dport 53 # DNS fallback: router
 OUT ACCEPT -dest 192.168.51.1 -p tcp -dport 53 # DNS fallback: router
-OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8200:8204 # read-only gate (health, Immich, Paperless, PVE, HA)
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8200:8205 # read-only gate (health, Immich, Paperless, PVE, HA) + agent browser MCP
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8130 # exception: Paperless MCP, own read-only MCP token
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 22 # exception: ssh docker (deploys, panel screenshots)
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8100 # exception: Firefly for finance scripts with the owner token
