@@ -506,6 +506,21 @@ class Offsite(unittest.TestCase):
         ts = datetime.datetime.strptime(date, "%Y-%m-%d %H:%M").timestamp()
         return self.k.Run(clock=lambda: ts).run()
 
+    def test_short_keeps_tail_and_drops_notice(self):
+        notice = "2026/11/14 18:46:01 NOTICE: Google drive root 'x': Shared client_id in use\n"
+        out = self.k.short(notice + "x" * 500 + "\nCRITICAL: real error")
+        self.assertTrue(out.endswith("CRITICAL: real error"))
+        self.assertNotIn("NOTICE", out)
+        self.assertEqual(self.k.clean(notice), "")
+
+    def test_restic_returns_stdout_and_stderr(self):
+        self.k.restic_cmd = lambda *a: ["sh", "-c",
+            "echo 'created restic repository abc'; echo 'x NOTICE: client_id' >&2; echo oops >&2"]
+        code, out = self.k.restic("init")
+        self.assertIn("created restic repository abc", out)
+        self.assertIn("oops", out)
+        self.assertNotIn("NOTICE", out)
+
     def test_not_configured_is_not_an_error(self):
         self.assertEqual(self.run_at(), 0)
         st = self.state()

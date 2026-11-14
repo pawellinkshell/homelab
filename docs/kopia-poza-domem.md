@@ -174,6 +174,10 @@ Raz, po wdrożeniu skryptu. Agent nie widzi ani tokenu Google, ani hasła kopii.
 
 Do tego czasu przebieg o 05:00 tylko zapisuje „czeka na konfigurację” (kafelek ⚠️, `vzdump-check` ostrzeżenie, nie błąd).
 
+### Wspólny klucz rclone do Google Drive { #client-id }
+
+Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na wspólnym kluczu aplikacji (`client_id`) rclone dla Google Drive. Google wycofuje ten wspólny klucz w 2026 roku, więc w pewnym momencie kopia przestanie się logować i trzeba będzie założyć własny `client_id` w konsoli Google Cloud. Do tego czasu kopia działa bez zmian. Instrukcję własnego klucza przygotuje osobne zadanie w Linear; skrypt ukrywa to ostrzeżenie w dzienniku i na kafelku, żeby nie zasłaniało prawdziwych błędów.
+
 ### Gdzie widać wynik
 
 - Homepage, strona **Kopie i aktualizacje**, kafelek **Kopia poza domem**: ostatnia udana kopia, przy pierwszym wysłaniu procent, dodane dane, wynik niedzielnego przeglądu, wersje restic i rclone.
