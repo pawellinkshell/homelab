@@ -1,0 +1,73 @@
+# Szybki dysk sieciowy dla urządzeń w domu
+
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-15](https://linear.app/pawel-linkshell-homelab/issue/HOM-15), projekt „Multi-gig, SFP+ i szybki dysk sieciowy”. To badanie i rekomendacja, nie wdrożenie. Ceny są orientacyjne (przedziały z końca 2026 r., bez sprawdzania sklepów): przed zakupem sprawdź bieżące. Dane o dyskach pochodzą z API PVE (token tylko do odczytu) i `df` w CT 101; fizyczne zatoki laptopa trzeba obejrzeć.
+
+## Wymagania
+
+- Szybki, zawsze dostępny dysk w sieci domowej dla komputerów, telewizora i telefonów (pliki robocze, duże kopie, biblioteki).
+- Dostęp spoza domu przez Tailscale, bez otwierania portów.
+- Nie ryzykować istniejących danych, a zwłaszcza datastore PBS `wd12` z kopiami.
+- Nowe dane objęte kopią zapasową.
+
+## Stan obecny (odczyt tylko do odczytu)
+
+| Element | Stan |
+|---|---|
+| Lenovo L480, dysk systemowy | NVMe 512 GB (LENSE30512…), zdrowie `PASSED`, wskaźnik zużycia PVE `93`. `local-lvm` 374 GB, zajęte 24%; `local` 101 GB, zajęte 7% |
+| Lenovo L480, `/mnt/crucial` | Crucial X9 Pro USB, 2 TB (`/dev/sda1`, ext4): **947 GB zajęte, 801 GB wolne (55%)**. Immich, dokumenty, poczta, media |
+| Lenovo L480, wolne miejsca | PVE widzi tylko NVMe i Crucial. Laptop L480 ma oficjalnie jedno gniazdo M.2 2280 (zajęte) i zatokę 2,5" SATA 7 mm; w liście dysków PVE nie ma dysku SATA, więc zatoka **prawdopodobnie jest wolna**. Do potwierdzenia fizycznie (zdjęcie po zdjęciu pokrywy; wymaga wyłączenia hosta). Porty: 2 × USB-A 3.x i USB-C z Thunderbolt 3; zajęte są dwa (Crucial i karta sieciowa), którymi dokładnie, sprawdź przy otwieraniu |
+| ASUS N550JK | SSD 256 GB systemowy, WD12 USB 12 TB (`wd12`: 969 GB zajęte z 11,3 TB). **Włączony tylko ok. 01:55–04:47** na nocną kopię |
+| Sieć Lenovo | Przejściówka USB 2,5 GbE (UGREEN) w porcie 10G routera RT-AX89X; zaobserwowane 2500 Mb/s. Sufit transferu z Lenovo ok. **280 MB/s** |
+| Sieć w domu | Router RT-AX89X: 2 porty 10G (RJ45 i SFP+) oraz 8 × 1 GbE. Większość urządzeń: 1 GbE (ok. 110 MB/s) lub Wi-Fi 6 (realnie 50–100 MB/s). Switch multi-gig z SFP+ dopiero wybierany ([HOM-14](https://linear.app/pawel-linkshell-homelab/issue/HOM-14)), bez decyzji |
+
+Wniosek o szybkości: przy 1 GbE na kliencie ogranicza go kabel (ok. 110 MB/s), więc nawet dysk SATA (ok. 500 MB/s) nie jest wąskim gardłem. Przy 2,5 GbE sufitem jest 280 MB/s, nadal poniżej SATA. NVMe w obudowie USB (ok. 900 MB/s) daje zapas dopiero przy sieci 10 Gb/s po stronie Lenovo, czyli po zakupie adaptera Thunderbolt 3 → 10 GbE i switcha z HOM-14. **Kupowanie dysku szybszego niż SATA ma sens dopiero razem z siecią 10 GbE.**
+
+## Opcje
+
+| Opcja | Koszt orientacyjny | Szybkość realna | Zalety | Wady i ryzyko |
+|---|---|---|---|---|
+| **A. Wolne miejsce na Crucial** (801 GB wolne) | 0 zł | do ok. 280 MB/s (limit sieci) | zero zakupów, start od razu | ten sam dysk co Immich, dokumenty i poczta: konkurencja o USB i miejsce; jeden dysk USB to jeden punkt awarii dla wszystkiego; 801 GB szybko się kończy |
+| **B. SSD SATA 2,5" w zatoce L480** | 1 TB: 300–450 zł; 2 TB: 600–900 zł | ok. 500 MB/s (powyżej limitu 2,5 GbE) | osobny dysk, nie zajmuje portu USB, brak kabli, stabilny (SATA, nie USB) | wymaga otwarcia laptopa i wyłączenia hosta (przerwa w usługach, najlepiej poza oknem 01:30–05:00); trzeba potwierdzić, że zatoka jest wolna i jest w niej wspornik |
+| **C. SSD NVMe w obudowie USB 3.2 Gen2 (10 Gb/s)** | obudowa 80–150 zł + NVMe 1 TB 350–500 zł (2 TB 700–1000 zł) | do ok. 900 MB/s | bez otwierania laptopa; szybszy od SATA, gotowy na 10 GbE; można przenieść na inny host | kolejny dysk na USB (jak Crucial: zdarzają się resety UAS i nagrzewanie); zajmuje trzeci i ostatni port USB (wolny może być tylko jeden, patrz wyżej), a Thunderbolt jest potrzebny na adapter 10 GbE; kolejny kabel |
+| D. Wymiana lub powiększenie NVMe systemowego | 400–1000 zł | najszybszy | najmniej kabli | **odradzam**: ryzyko dla PVE i wszystkich gości, długi przestój, nie rozwiązuje dostępu po sieci |
+| E. Użycie WD12 (12 TB) | 0 zł | dysk USB HDD, ok. 150 MB/s | ogromna pojemność | **odrzucone**: ASUS działa tylko ok. 3 h w nocy, a na dysku są kopie PBS (jedyna kopia zapasowa całego homelabu). Nie ruszamy, nie współdzielimy |
+
+Adapter 10 GbE (tylko jeśli w HOM-14 powstanie switch z 10G): Thunderbolt 3 → 10 GbE RJ45/SFP+ dla L480 to ok. 500–900 zł. Zastąpiłby przejściówkę USB 2,5 GbE. Obecny port 10G routera zostaje alternatywą, jeśli switch nie powstanie. Nie wpływa na wybór dysku A/B/C, ale zmienia, czy opcja C ma sens.
+
+## Protokół i architektura
+
+- **SMB (Samba)**: działa w Windows, macOS, iOS (Pliki), Androidzie, telewizorach i Linuksie bez dodatków. NFS odpada (słabo na iPhone i Windows), WebDAV jest wolniejszy.
+- **Osobny kontener CT 106 `nas`** (Debian 13, unprivileged), tylko Samba; dysk dołączony przez `mp0` z `/mnt/szybki` na hoście. Dane nie siedzą w CT 101 (Docker), aby usługa i jej dane nie zależały od stosów aplikacji i ich aktualizacji.
+- **Adres:** pierwszy wolny statyczny po `.17`, czyli według mapy `.18` (do potwierdzenia przy wdrożeniu: mapa, rezerwacja na routerze, ARP; rezerwację zakłada właściciel). Nazwa `nas.home` z rezerwacji routera.
+- **Konta:** osobny użytkownik na osobę, hasła w sejfie Bitwarden, brak gościa. Podział: `wspolne` (cała rodzina), `prywatne-<osoba>`. Bez dostępu do `/mnt/crucial`.
+- **Zdalnie:** Tailscale na `pve` jest już routerem podsieci `192.168.51.0/24`, więc `smb://nas.home` (adres `.18` w tej sieci) działa przez tailnet bez dodatkowej konfiguracji (iPhone: Tailscale „On Demand”, w domowym Wi-Fi wyłączony, więc dostęp zdalny tylko w sieci komórkowej lub po włączeniu ręcznie). Port 445 nie jest wystawiany do internetu i nie używamy Funnel.
+- **Zabezpieczenia:** SMB 3 z podpisywaniem, minimalna wersja protokołu SMB3, brak NetBIOS, zapora PVE tylko dla LAN i tailnetu. Zasada „tylko LAN” jak dla reszty usług.
+
+## Kopia zapasowa
+
+- Dysk z danymi **nie wchodzi w `vzdump`** (bind mount, `backup=0` na `mp0`): kopia kontenera obejmuje tylko system i konfigurację Samby (małe).
+- Dane: nowy krok `pxar` w `immich-pbs-backup` (grupa `host/nas-auto`, retencja jak dokumenty: dzień 14, tydzień 8, miesiąc 12), w nocnym oknie na ASUS. Zajętość PBS: `wd12` ma 10,3 TB wolne, więc nawet 2 TB mieści się z dużym zapasem (dedup).
+- **Granica ochrony:** kopia jest raz na dobę, więc dane z ostatniego dnia mogą przepaść przy awarii dysku. To nie jest RAID: awaria dysku wymaga odtworzenia z PBS (godziny). Dla plików, które muszą przetrwać zawsze, trzymaj drugą kopię poza domem ([Kopia poza domem](kopia-poza-domem.md)).
+- Nie dotykać `wd12` ani w oknie backupu 01:55–05:00 (CLAUDE.md, karta `backup`).
+
+## Rekomendacja
+
+**Wariant B: SSD SATA 2 TB (ok. 600–900 zł) w zatoce L480, a w ramach tego samego kroku CT 106 `nas` z Sambą.** Powody:
+
+1. Osobny dysk nie konkuruje z Immichem i nie zwiększa liczby urządzeń USB (porty USB są prawie wszystkie zajęte: karta sieciowa i Crucial).
+2. 500 MB/s wystarczy: sufit sieci domowej to 110 MB/s (1 GbE) lub 280 MB/s (2,5 GbE Lenovo).
+3. Nie wymaga switcha z HOM-14: działa już na obecnej sieci, a po wdrożeniu 10 GbE nie ogranicza ponad 280–500 MB/s.
+4. Najtańsze rozwiązanie, które nie dzieli jednego dysku z krytycznymi danymi.
+
+**Ścieżka awaryjna:** jeśli zatoka 2,5" jest zajęta, brak wspornika lub właściciel nie chce otwierać laptopa, wariant C (NVMe 1–2 TB w obudowie USB 3.2 Gen2, razem 450–1100 zł). **Wariant A** (Crucial, 0 zł) tylko jako próba przed zakupem, na katalogu `/mnt/crucial/szybki`; potem przeniesienie na nowy dysk.
+
+NVMe 10 Gb/s (wariant C z 10 GbE) wróci do rozmowy dopiero po wyborze switcha w HOM-14.
+
+## Zakres wdrożenia (po decyzji właściciela, nowe zadanie)
+
+1. Właściciel kupuje dysk i (B) wyłącza host; agent przygotowuje `deploy/nas/` (konfiguracja Samby, `pct` z `mp0`), opis i testy.
+2. Rezerwacja `.18` na routerze (właściciel), wpis w mapie adresów.
+3. Kafelek Homepage, wiersz w `LXC_TILES` (`hoststats.py`) i „Systemy”.
+4. Backup: `backup=0` na `mp0`, krok `pxar` `host/nas-auto`, sprawdzenie po pierwszej nocy.
+5. Aktualizacje: `unattended-upgrades` w CT, Samba z repozytorium Debiana.
+6. Test szybkości: `iperf3` i kopiowanie 10 GB z komputera i z telefonu, w domu i przez Tailscale; sprawdzenie, że kopia w nocy działa.
