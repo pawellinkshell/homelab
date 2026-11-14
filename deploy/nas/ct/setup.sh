@@ -49,7 +49,7 @@ systemctl enable -q smbd
 systemctl restart smbd
 
 echo "== checks"
-ss -ltn | grep -q ':445 ' && echo "smbd listens on 445"
+if ss -ltn | grep -q ':445 '; then echo "smbd listens on 445"; else echo "FAIL: smbd not listening on 445"; exit 1; fi
 if ss -lun | grep -qE ':13[78] '; then echo "FAIL: NetBIOS ports open"; exit 1; fi
 if smbclient -N -L //127.0.0.1 -m SMB3 >/dev/null 2>&1; then echo "FAIL: guest listing works"; exit 1; fi
 echo "guest refused"

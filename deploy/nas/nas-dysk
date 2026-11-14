@@ -57,6 +57,16 @@ def mounts_of(dev):
     return found
 
 
+def holders_of(dev):
+    """Active non-partition children (LVM LV, RAID array, dm-crypt) on the disk or its partitions."""
+    found = []
+    for c in dev.get("children") or []:
+        if c.get("type") != "part":
+            found.append(f"{c.get('name')} ({c.get('type')})")
+        found += holders_of(c)
+    return found
+
+
 def protected_disks():
     """Disk names (sda, nvme0n1) under / and /mnt/crucial, resolved through LVM and partitions."""
     names = set()
@@ -84,6 +94,8 @@ def find_disk(serial, all_disks, protected):
         raise Odmowa(f"{d['path']} ({serial}) to dysk systemowy albo Crucial — nie ruszam")
     if mounts_of(d):
         raise Odmowa(f"{d['path']} ma zamontowane: {', '.join(mounts_of(d))} — nie ruszam")
+    if holders_of(d):
+        raise Odmowa(f"{d['path']} jest w użyciu (LVM/RAID/szyfrowanie): {', '.join(holders_of(d))} — nie ruszam")
     size = int(d.get("size") or 0)
     if not SIZE_MIN <= size <= SIZE_MAX:
         raise Odmowa(f"{d['path']} ma {size / 1e9:.0f} GB, oczekiwany dysk ok. 750 GB — nie ruszam")

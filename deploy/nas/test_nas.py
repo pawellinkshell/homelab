@@ -49,6 +49,15 @@ class FindDisk(unittest.TestCase):
     def test_mounted_disk_refused_even_if_unprotected(self):
         self.assertIn("zamontowane", self.refused("5000000000000001", [CRUCIAL], set()))
 
+    def test_unmounted_lvm_or_raid_member_refused(self):
+        lv = {"name": "vg-data", "path": "/dev/mapper/vg-data", "type": "lvm", "size": 1, "mountpoints": [None]}
+        pv = disk("sdc", "PV12345678", children=[{"name": "sdc1", "path": "/dev/sdc1", "type": "part",
+                                                  "size": 1, "mountpoints": [None], "children": [lv]}])
+        self.assertIn("w użyciu", self.refused("PV12345678", [pv]))
+        md = disk("sdd", "MD12345678", children=[{"name": "md0", "path": "/dev/md0", "type": "raid1",
+                                                  "size": 1, "mountpoints": [None]}])
+        self.assertIn("w użyciu", self.refused("MD12345678", [md]))
+
     def test_unknown_duplicate_or_short_serial(self):
         self.assertIn("0 dysków", self.refused("NOPE1234", [HDD]))
         self.assertIn("2 dysków", self.refused("WX11A1234567", [HDD, disk("sdc", "WX11A1234567")]))
