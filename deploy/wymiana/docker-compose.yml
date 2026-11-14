@@ -24,7 +24,8 @@ services:
       # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
       wud.tag.include: '^\d+\.\d+\.\d+-stable$$'
     restart: unless-stopped
-  # Raz na dobę kasuje z /mnt/crucial/wymiana pliki starsze niż 30 dni, potem puste foldery.
+  # Raz na dobę kasuje z /mnt/crucial/wymiana pliki starsze niż 30 dni, potem foldery puste od 30 dni
+  # (pusty folder może czekać na pliki od znajomego przez link z „allow create”).
   # ctime = czas zapisu na serwerze (klient go nie ustawi, w przeciwieństwie do mtime).
   # Wynik: `docker compose logs sprzatanie`.
   sprzatanie:
@@ -44,7 +45,7 @@ services:
         while true; do
           echo "$$(date -Iseconds) sprzątanie: pliki starsze niż 30 dni"
           find /srv -mindepth 1 -type f -ctime +30 -print -delete
-          find /srv -mindepth 1 -type d -empty -ctime +1 -print -delete
+          find /srv -mindepth 1 -type d -empty -ctime +30 -print -delete
           sleep 86400
         done
     labels:

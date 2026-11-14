@@ -27,7 +27,7 @@ Osobna instancja [FileBrowser Quantum](https://github.com/gtsteffaniak/filebrows
 
 Znajomy otwiera link w Safari lub dowolnej przeglądarce, wpisuje hasło i pobiera plik. Konto ani aplikacja nie są potrzebne. Po terminie link zwraca „nie znaleziono”.
 
-Pliki w `/mnt/crucial/wymiana` starsze niż **30 dni** kasuje kontener `sprzatanie` (raz na dobę, liczy się czas zapisu na serwerze). Wrażliwe pliki pakuj do archiwum z hasłem: każdy, kto ma link i hasło, pobierze plik.
+Pliki w `/mnt/crucial/wymiana` starsze niż **30 dni** kasuje kontener `sprzatanie` (raz na dobę, liczy się czas zapisu na serwerze); pusty folder znika po 30 dniach bez zmian, więc folder czekający na pliki od znajomego zostaje przez cały czas ważności linku. Wrażliwe pliki pakuj do archiwum z hasłem: każdy, kto ma link i hasło, pobierze plik.
 
 ## Bezpieczeństwo
 
