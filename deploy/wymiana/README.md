@@ -98,3 +98,7 @@ Stos z tego katalogu uruchomiony próbnie w CT 101 (katalog tymczasowy, osobny p
 - `sprzatanie` startuje i loguje przebieg; pliki testowe i instancja próbna usunięte.
 
 Do sprawdzenia po zalogowaniu węzła: link w Safari na iPhonie poza domem (sieć komórkowa), wygaśnięcie, brak dostępu do mediów.
+
+## Wdrożenie (2026-11-14)
+
+`/opt/wymiana` założony przez `ssh pve-op mkdir-app 101 wymiana`, pliki z gałęzi PR #249 (identyczne z `main` po scaleniu), konto `admin` według „Wdrożenie od zera” (hasło startowe nie trafiło do logów, zmienione przez API, zapisane w `admin-password`). `filebrowser` zdrowy, nasłuch tylko `127.0.0.1:8140`, montowania wyłącznie `/mnt/crucial/wymiana`, `/mnt/crucial/cache/wymiana` i `./data`; `sprzatanie` działa. Sidecar `tailscale` czeka na krok właściciela („Tailscale i Funnel”).
