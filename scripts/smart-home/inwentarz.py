@@ -5,6 +5,10 @@ Usage: inwentarz.py [--sekrety DIR] [--katalog DIR] COMMAND
   hue-paruj --ip IP            press the Hue Bridge link button, then run (polls 3 min); saves key + cert pin
   dirigera-paruj --ip IP       run, then press the action button on the DIRIGERA hub (polls 3 min)
   aqara-paruj --konto LOGIN    sends a code to the Aqara account; asks for it (hidden) and saves tokens
+  roomba-paruj --ip IP --nazwa N   robot on its dock: run, then hold HOME on the robot ~2 s; saves BLID + password
+  roomba-dodaj --nazwa N --model M [--sku S] [--firmware F]   manual entry for a robot CT 103 cannot reach
+  withings-paruj [--callback URL]  prints the consent link; paste back the address the browser was sent to
+  garmin-paruj                 one login (e-mail, password, MFA prompted, never stored); saves tokens only
   eksport [SYSTEM ...]         export every configured system (or the named ones) to KATALOG/<date>/<system>.json
   raport [--wyjscie FILE]      Polish Markdown report from the newest export (stdout by default)
   stan                         which systems are configured (file names only, never values)
@@ -16,21 +20,29 @@ Systems and sources (stdlib only; libraries named are the references the API cal
   electrolux Electrolux Group Developer API (electrolux-group-developer-sdk)  electrolux-api-key, electrolux-refresh-token
   aqara      Aqara Open API v3, query.linkage.* (ha-aqara-devices, opendoc)     aqara-app-id, aqara-key-id, aqara-app-key
   tuya       Tuya IoT OpenAPI, cloud project linked to Smart Life (tinytuya)  tuya-api-key, tuya-api-secret [tuya-region]
+  roomba     local MQTT 8883 via roombapy (pinned, venv)                      roomba-<n>-ip, -blid, -haslo, -opis
+  withings   Withings Public API, OAuth2 scope user.info: devices only          withings-client-id, -client-secret, -refresh
+  garmin     Garmin Connect via garminconnect (pinned, venv): devices only      garmin-tokeny/
+Roomba and Garmin need the venv VENV (requirements.txt next to this script); when it exists the tool
+re-runs itself with the venv Python. Health measurements are never requested or saved.
 Secrets: SEKRETY (default ~/.config/homelab/smart-home), dir 700, files 600; never printed.
 Hub certificates are self-signed: the SHA-256 of the certificate seen at pairing is pinned and
 checked before any request carries the key. Exports: KATALOG (default ~/smart-home-inwentarz),
 local keys (Tuya `local_key`) are removed before saving.
 """
-import argparse, base64, datetime, getpass, hashlib, hmac, http.client, json, os, re, secrets, socket
-import ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, asyncio, base64, datetime, getpass, hashlib, hmac, http.client, importlib, json, os, re, secrets
+import socket, ssl, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 SEKRETY = os.path.expanduser("~/.config/homelab/smart-home")
 KATALOG = os.path.expanduser("~/smart-home-inwentarz")
-SYSTEMS = ("hue", "dirigera", "lg", "electrolux", "aqara", "tuya")
+VENV = os.path.expanduser("~/.local/share/smart-home-inwentarz/venv")
+SYSTEMS = ("hue", "dirigera", "lg", "electrolux", "aqara", "tuya", "roomba", "withings", "garmin")
 REQUIRED = {"hue": ("hue-key", "hue.pin", "hue-ip"), "dirigera": ("dirigera-token", "dirigera.pin", "dirigera-ip"),
             "lg": ("lg-pat",), "electrolux": ("electrolux-api-key", "electrolux-refresh-token"),
             "aqara": ("aqara-app-id", "aqara-key-id", "aqara-app-key", "aqara-refresh-token"),
-            "tuya": ("tuya-api-key", "tuya-api-secret")}
+            "tuya": ("tuya-api-key", "tuya-api-secret"), "roomba": (),
+            "withings": ("withings-client-id", "withings-client-secret", "withings-refresh"),
+            "garmin": ("garmin-tokeny/garmin_tokens.json",)}
 SECRET_KEYS = {"local_key", "localKey", "key", "access_token", "refresh_token", "accessToken",
                "refreshToken", "password", "token"}
 LG_API_KEY = "v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3"  # public client key from pythinqconnect
@@ -82,6 +94,8 @@ class Sekrety:
         os.replace(tmp, self.p(name))
 
     def configured(self, system):
+        if system == "roomba":  # one set of files per robot
+            return bool(roomba_names(self))
         return all(self.has(n) for n in REQUIRED[system])
 
 
@@ -397,6 +411,7 @@ def aqara_sign(token, app_id, key_id, nonce, ts, app_key):
 
 
 AQARA_RETRY = (2, 5, 10, 20, 40)  # seconds; the Open API answers code 429 when the detail calls run too fast
+AQARA_GIVE_UP = 5  # detail calls in a row still at 429 after all retries: the quota is gone, stop
 
 
 def aqara_call(sek, intent, data, token=None, retry=AQARA_RETRY):
@@ -463,17 +478,26 @@ def aqara_export(sek):
         out["automations"] += [dict(a, positionId=a.get("positionId", pid)) for a in safe(
             out["errors"], f"automatyzacje {pid}", lambda: aqara_pages(sek, tok, "query.linkage.listByPositionId", {"positionId": pid}), [])]
     out["scene_detail"], out["automation_detail"] = {}, {}
-    for sc in out["scenes"]:  # which devices each scene drives (HOM-11: HA must not automate those)
-        sid = sc.get("sceneId")
-        out["scene_detail"][sid] = safe(out["errors"], f"scena {sid}",
-                                        lambda: aqara_call(sek, "query.scene.detail", {"sceneId": sid}, tok))
-        time.sleep(0.5)
-    for a in out["automations"]:
-        lid = a.get("linkageId")
-        out["automation_detail"][lid] = safe(out["errors"], f"automatyzacja {lid}",
-                                             lambda: aqara_call(sek, "query.linkage.detail", {"linkageId": lid}, tok))
-        time.sleep(0.5)
+    # which devices each scene drives (HOM-11: HA must not automate those)
+    aqara_details(sek, tok, out, "scene_detail", out["scenes"], "sceneId", "query.scene.detail", "scena")
+    aqara_details(sek, tok, out, "automation_detail", out["automations"], "linkageId", "query.linkage.detail",
+                  "automatyzacja")
     return out
+
+
+def aqara_details(sek, tok, out, key, rows, idkey, intent, label, give_up=AQARA_GIVE_UP):
+    """Detail calls one by one; stop after GIVE_UP calls in a row still at 429 after every retry."""
+    streak = 0
+    for row in rows:
+        rid = row.get(idkey)
+        before = len(out["errors"])
+        out[key][rid] = safe(out["errors"], f"{label} {rid}", lambda: aqara_call(sek, intent, {idkey: rid}, tok))
+        streak = streak + 1 if len(out["errors"]) > before and "kod 429" in out["errors"][-1] else 0
+        if streak >= give_up:
+            out["errors"].append(f"{label}: przerwane po {give_up} odmowach z rzędu (limit Aqary 429); "
+                                 "spróbuj później")
+            return
+        time.sleep(0.5)
 
 
 def aqara_normalize(raw):
@@ -583,15 +607,279 @@ def tuya_normalize(raw):
     return {"urzadzenia": devices, "pokoje": rooms, "sceny": scenes, "automatyzacje": autos}
 
 
+# ---------------------------------------------------------------- pinned dependencies (HOM-267)
+
+def need(module):
+    """Import a pinned third-party module (Roomba, Garmin); the rest of the tool is stdlib only."""
+    try:
+        return importlib.import_module(module)
+    except ImportError:
+        raise Blad(f"brak modułu {module}: zainstaluj zależności w {VENV} "
+                   "(docs/smart-home-inwentarz.md, „Zależności”)") from None
+
+
+def in_venv():
+    return os.path.realpath(sys.prefix) == os.path.realpath(VENV)
+
+
+# ---------------------------------------------------------------- iRobot Roomba / Braava
+
+ROOMBA_FILE = re.compile(r"roomba-([a-z0-9][a-z0-9-]*)-(blid|opis)")
+ROOMBA_KEEP = ("name", "sku", "softwareVer", "batPct", "bin", "dock", "lastCommand", "bbrun", "bbchg3")
+ROOMBA_MISSION = ("cycle", "phase", "error", "notReady", "nMssn", "mssnStrtTm", "mssnM", "initiator")
+
+
+def roomba_name(name):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name or ""):
+        raise Blad("nazwa robota: małe litery, cyfry i myślniki, np. s9 albo braava")
+    return name
+
+
+def roomba_names(sek):
+    try:
+        files = os.listdir(sek.path)
+    except OSError:
+        return []
+    return sorted({m.group(1) for f in files for m in [ROOMBA_FILE.fullmatch(f)] if m and sek.has(f)})
+
+
+def roomba_pair(sek, ip, name, wait=120):
+    """UDP discovery gives the BLID; the password comes once HOME is held on the robot (roombapy)."""
+    roomba_name(name)
+    rp = need("roombapy")
+
+    async def go():
+        async with rp.RoombaDiscovery() as d:
+            info = await d.get(ip)
+        if info is None:
+            raise Blad(f"robot {ip} nie odpowiada na UDP 5678: śpi albo jest w innej sieci Wi-Fi niż CT 103")
+        print(f"{info.robot_name}: {info.sku}, firmware {info.firmware}. Robot stoi na stacji: przytrzymaj "
+              "przycisk HOME na robocie ok. 2 s, aż zagra sygnał (skrypt czeka 2 min) …", file=sys.stderr)
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            pw = await rp.RoombaPassword(ip).get_password()
+            if pw:
+                return info, pw
+            await asyncio.sleep(3)
+        raise Blad("robot nie podał hasła; przytrzymaj HOME dłużej i uruchom ponownie")
+
+    info, pw = asyncio.run(go())
+    sek.put(f"roomba-{name}-ip", ip)
+    sek.put(f"roomba-{name}-blid", info.blid)
+    sek.put(f"roomba-{name}-haslo", pw)
+    sek.put(f"roomba-{name}-opis", json.dumps({"model": info.robot_name, "sku": info.sku, "firmware": info.firmware}))
+    print(f"Roomba {name}: BLID i hasło zapisane.", file=sys.stderr)
+
+
+def roomba_add(sek, name, model, sku=None, firmware=None):
+    """Manual entry for a robot CT 103 cannot reach (separate Wi-Fi): model, SKU, firmware from the app."""
+    roomba_name(name)
+    sek.put(f"roomba-{name}-opis", json.dumps({"model": model, "sku": sku, "firmware": firmware}))
+    print(f"Roomba {name}: wpis ręczny zapisany.", file=sys.stderr)
+
+
+def roomba_state(sek, name, wait=25):
+    """Local MQTT (TLS 8883): collect the reported shadow until battery and firmware arrive."""
+    rp = need("roombapy")
+
+    async def go():
+        async with asyncio.timeout(wait + 20):
+            async with rp.RoombaClient(sek.get(f"roomba-{name}-ip"), sek.get(f"roomba-{name}-blid"),
+                                       sek.get(f"roomba-{name}-haslo")) as c:
+                try:
+                    async with asyncio.timeout(wait):
+                        async for _ in c.watch():
+                            rep = (c.master_state.get("state") or {}).get("reported") or {}
+                            if "batPct" in rep and "softwareVer" in rep:
+                                break
+                except TimeoutError:
+                    pass
+                return dict((c.master_state.get("state") or {}).get("reported") or {})
+
+    try:
+        rep = asyncio.run(go())
+    except rp.RoombaError as e:
+        raise Blad(f"połączenie MQTT: {e}") from None
+    keep = {k: rep[k] for k in ROOMBA_KEEP if k in rep}
+    keep["cleanMissionStatus"] = {k: v for k, v in (rep.get("cleanMissionStatus") or {}).items() if k in ROOMBA_MISSION}
+    return keep
+
+
+def roomba_export(sek):
+    out = {"errors": [], "robots": []}
+    for name in roomba_names(sek):
+        opis = json.loads(sek.get(f"roomba-{name}-opis", "{}"))
+        paired = all(sek.has(f"roomba-{name}-{k}") for k in ("ip", "blid", "haslo"))
+        rep = safe(out["errors"], f"roomba {name}", lambda: roomba_state(sek, name)) if paired else None
+        out["robots"].append({"nazwa": name, "opis": opis, "sparowany": paired, "reported": rep})
+    return out
+
+
+def czas(ts):
+    """Epoch seconds or milliseconds → local date and time, or None."""
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return None
+    return datetime.datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts).strftime("%Y-%m-%d %H:%M")
+
+
+def roomba_normalize(raw):
+    devices = []
+    for r in raw.get("robots") or []:
+        o, rep = r.get("opis") or {}, r.get("reported")
+        if rep:
+            m = rep.get("cleanMissionStatus") or {}
+            notes = [f"faza {m['phase']}" if m.get("phase") else "",
+                     f"błąd {m['error']}" if m.get("error") else "",
+                     "pojemnik pełny" if (rep.get("bin") or {}).get("full") else "",
+                     f"ostatnia misja {czas(m.get('mssnStrtTm'))}" if czas(m.get("mssnStrtTm")) else ""]
+            online = True
+        elif r.get("sparowany"):
+            notes, online = ["brak połączenia MQTT"], False
+        else:
+            notes, online = ["wpis ręczny: robot poza zasięgiem CT 103"], None
+        rep = rep or {}
+        devices.append({"id": r.get("nazwa"), "nazwa": rep.get("name") or o.get("model") or r.get("nazwa"),
+                        "typ": "robot", "model": rep.get("sku") or o.get("sku") or o.get("model"),
+                        "producent": "iRobot", "firmware": rep.get("softwareVer") or o.get("firmware"),
+                        "pokoj": None, "online": online, "bateria": rep.get("batPct"), "aktualizacja": None,
+                        "uwagi": ", ".join(n for n in notes if n) or None})
+    return {"urzadzenia": devices, "pokoje": [], "sceny": [], "automatyzacje": []}
+
+
+# ---------------------------------------------------------------- Withings (devices only, never measurements)
+
+WITHINGS_AUTH = "https://account.withings.com/oauth2_user/authorize2"
+WITHINGS_API = "https://wbsapi.withings.net"
+WITHINGS_CALLBACK = "http://localhost:8765/withings"
+WITHINGS_DEVICE_KEEP = ("type", "model", "model_id", "battery", "fw", "network_status", "timezone",
+                        "first_session_date", "last_session_date", "hash_deviceid")
+
+
+def withings_url(client_id, callback, state):
+    q = {"response_type": "code", "client_id": client_id, "scope": "user.info", "redirect_uri": callback,
+         "state": state}
+    return WITHINGS_AUTH + "?" + urllib.parse.urlencode(q)
+
+
+def withings_code(pasted, state):
+    """The owner pastes the address the browser was sent to (the page itself need not load)."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(pasted.strip()).query)
+    if q.get("state", [""])[0] != state:
+        raise Blad("adres nie pasuje do tej próby (inny parametr state): uruchom withings-paruj ponownie")
+    if not q.get("code"):
+        raise Blad("w adresie nie ma parametru code: zgoda nie została udzielona")
+    return q["code"][0]
+
+
+def withings_token(sek, **grant):
+    r = http_json("POST", WITHINGS_API + "/v2/oauth2", body=dict(
+        action="requesttoken", client_id=sek.get("withings-client-id"),
+        client_secret=sek.get("withings-client-secret"), **grant), form=True) or {}
+    if r.get("status") != 0:
+        raise Blad(f"Withings oauth2: status {r.get('status')} {r.get('error') or ''}")
+    sek.put("withings-refresh", r["body"]["refresh_token"])  # rotates on every use
+    return r["body"]["access_token"]
+
+
+def withings_pair(sek, callback=WITHINGS_CALLBACK):
+    state = secrets.token_urlsafe(16)
+    print("1. Otwórz w przeglądarce (telefon albo komputer) i zaloguj się kontem Withings:\n\n"
+          + withings_url(sek.get("withings-client-id"), callback, state)
+          + "\n\n2. Po „Allow” przeglądarka przejdzie pod adres zaczynający się od " + callback
+          + ". Strona się nie otworzy, to normalne.\n3. Skopiuj cały adres z paska przeglądarki i wklej tutaj.",
+          file=sys.stderr)
+    code = withings_code(input("Adres: "), state)
+    withings_token(sek, grant_type="authorization_code", code=code, redirect_uri=callback)
+    print("Withings: token zapisany.", file=sys.stderr)
+
+
+def withings_export(sek):
+    tok = withings_token(sek, grant_type="refresh_token", refresh_token=sek.get("withings-refresh"))
+    r = http_json("POST", WITHINGS_API + "/v2/user", {"Authorization": f"Bearer {tok}"},
+                  {"action": "getdevice"}, form=True) or {}
+    if r.get("status") != 0:
+        raise Blad(f"Withings getdevice: status {r.get('status')} {r.get('error') or ''}")
+    return {"devices": [{k: d.get(k) for k in WITHINGS_DEVICE_KEEP}
+                        for d in (r.get("body") or {}).get("devices") or []]}
+
+
+def withings_normalize(raw):
+    devices = []
+    for d in raw.get("devices") or []:
+        sync = czas(d.get("last_session_date"))
+        devices.append({"id": d.get("hash_deviceid"), "nazwa": d.get("model"), "typ": d.get("type"),
+                        "model": d.get("model"), "producent": "Withings", "firmware": d.get("fw"), "pokoj": None,
+                        "online": None, "bateria": d.get("battery"), "aktualizacja": None,
+                        "uwagi": f"ostatnia synchronizacja {sync}" if sync else None})
+    return {"urzadzenia": devices, "pokoje": [], "sceny": [], "automatyzacje": []}
+
+
+# ---------------------------------------------------------------- Garmin Connect (devices only)
+
+GARMIN_DEVICE_KEEP = ("deviceId", "unitId", "displayName", "productDisplayName", "partNumber", "deviceTypeName",
+                      "currentFirmwareVersion", "deviceStatus", "primary", "lastSyncTime", "lastUploadTime")
+
+
+def garmin_dir(sek):
+    return sek.p("garmin-tokeny")
+
+
+def garmin_pair(sek):
+    """One interactive login (e-mail, password, MFA); only the tokens are kept, never the password."""
+    gc = need("garminconnect")
+    os.makedirs(garmin_dir(sek), mode=0o700, exist_ok=True)
+    os.chmod(sek.path, 0o700)
+    os.chmod(garmin_dir(sek), 0o700)
+    email = input("E-mail konta Garmin: ").strip()
+    g = gc.Garmin(email, getpass.getpass("Hasło Garmin (nie będzie widoczne ani zapisane): "),
+                  prompt_mfa=lambda: getpass.getpass("Kod MFA z e-maila albo aplikacji: ").strip())
+    g.login(garmin_dir(sek))
+    print("Garmin: tokeny zapisane w garmin-tokeny/.", file=sys.stderr)
+
+
+def garmin_export(sek):
+    gc = need("garminconnect")
+    g = gc.Garmin()
+    try:
+        g.login(garmin_dir(sek))
+        devices = g.get_devices() or []
+        last = g.get_device_last_used() or {}
+    except Exception as e:  # the library raises its own error types; report one Polish line instead
+        raise Blad(f"Garmin Connect: {type(e).__name__}: {str(e)[:200]}") from None
+    return {"devices": [{k: d.get(k) for k in GARMIN_DEVICE_KEEP if k in d} for d in devices],
+            "last_used": {k: last.get(k) for k in ("userDeviceId", "lastUsedDeviceName", "lastUsedDeviceUploadTime")}}
+
+
+def garmin_normalize(raw):
+    last = raw.get("last_used") or {}
+    devices = []
+    for d in raw.get("devices") or []:
+        sync = czas(d.get("lastSyncTime") or d.get("lastUploadTime"))
+        if not sync and last.get("userDeviceId") in (d.get("deviceId"), d.get("unitId")):
+            sync = czas(last.get("lastUsedDeviceUploadTime"))
+        devices.append({"id": d.get("deviceId") or d.get("unitId"),
+                        "nazwa": d.get("displayName") or d.get("productDisplayName"),
+                        "typ": d.get("deviceTypeName"), "model": d.get("productDisplayName") or d.get("partNumber"),
+                        "producent": "Garmin", "firmware": d.get("currentFirmwareVersion"), "pokoj": None,
+                        "online": None, "bateria": None, "aktualizacja": None,
+                        "uwagi": f"ostatnia synchronizacja {sync}" if sync else None})
+    return {"urzadzenia": devices, "pokoje": [], "sceny": [], "automatyzacje": []}
+
+
 EXPORT = {"hue": hue_export, "dirigera": dirigera_export, "lg": lg_export, "electrolux": electrolux_export,
-          "aqara": aqara_export, "tuya": tuya_export}
+          "aqara": aqara_export, "tuya": tuya_export, "roomba": roomba_export, "withings": withings_export,
+          "garmin": garmin_export}
 NORMALIZE = {"hue": hue_normalize, "dirigera": dirigera_normalize, "lg": lg_normalize,
-             "electrolux": electrolux_normalize, "aqara": aqara_normalize, "tuya": tuya_normalize}
+             "electrolux": electrolux_normalize, "aqara": aqara_normalize, "tuya": tuya_normalize,
+             "roomba": roomba_normalize, "withings": withings_normalize, "garmin": garmin_normalize}
 LABEL = {"hue": "Philips Hue", "dirigera": "IKEA DIRIGERA", "lg": "LG ThinQ", "electrolux": "Electrolux",
-         "aqara": "Aqara", "tuya": "SmartGateway (Tuya)"}
+         "aqara": "Aqara", "tuya": "SmartGateway (Tuya)", "roomba": "iRobot", "withings": "Withings",
+         "garmin": "Garmin"}
 HA_PATH = {"hue": "integracja Philips Hue (lokalnie)", "dirigera": "Matter (multi-admin)",
            "lg": "integracja LG ThinQ (PAT)", "electrolux": "HACS Electrolux (tylko odczyt)",
-           "aqara": "Matter z M3 (HOM-258)", "tuya": "Matter albo integracja Tuya"}
+           "aqara": "Matter z M3 (HOM-258)", "tuya": "Matter albo integracja Tuya",
+           "roomba": "integracja iRobot Roomba (lokalnie, ta sama sieć)", "withings": "integracja Withings (chmura)",
+           "garmin": "brak oficjalnej integracji (HACS garmin_connect)"}
 
 
 # ---------------------------------------------------------------- report
@@ -628,6 +916,10 @@ def md_safe(x):
     return x
 
 
+def battery(b):
+    return "" if b is None else f"{b} %" if isinstance(b, (int, float)) else str(b)
+
+
 def report(data, when=""):
     norm = {s: md_safe(NORMALIZE[s](raw)) for s, raw in data.items() if "blad" not in raw}
     L = [f"# Inwentarz smart home{(' — ' + when) if when else ''}", ""]
@@ -650,12 +942,13 @@ def report(data, when=""):
 
     L += ["", "## Co nie działa", ""]
     bad = [(s, d) for s, d in all_dev if d["online"] is False]
-    low = [(s, d) for s, d in all_dev if isinstance(d["bateria"], (int, float)) and d["bateria"] <= 20]
+    low = [(s, d) for s, d in all_dev if (isinstance(d["bateria"], (int, float)) and d["bateria"] <= 20)
+           or d["bateria"] == "low"]
     upd = [(s, d) for s, d in all_dev if d["aktualizacja"]]
     if not (bad or low or upd):
         L.append("Wszystkie urządzenia online, baterie powyżej 20 %, brak oczekujących aktualizacji.")
     for title, rows, extra in (("Offline / bez łączności", bad, lambda d: d.get("uwagi") or ""),
-                               ("Bateria ≤ 20 %", low, lambda d: f"{d['bateria']} %"),
+                               ("Bateria ≤ 20 %", low, lambda d: battery(d["bateria"])),
                                ("Czeka aktualizacja firmware", upd, lambda d: d.get("firmware") or "")):
         if rows:
             L += [f"### {title} ({len(rows)})", "", "| System | Urządzenie | Pokój | Uwagi |", "|---|---|---|---|"]
@@ -728,7 +1021,7 @@ def report(data, when=""):
               "| Nazwa | Typ | Model | Pokój | Online | Bateria | Firmware |", "|---|---|---|---|---|---|---|"]
         for d in sorted(n["urzadzenia"], key=lambda d: (d["pokoj"] or "~", d["nazwa"] or "")):
             on = {True: "tak", False: "**nie**", None: "?"}[d["online"]]
-            bat = "" if d["bateria"] is None else f"{d['bateria']} %"
+            bat = battery(d["bateria"])
             L.append(f"| {d['nazwa']} | {d['typ'] or ''} | {d['model'] or ''} | {d['pokoj'] or '—'} | {on} | {bat} | {d['firmware'] or ''} |")
         if n["automatyzacje"]:
             L += ["", f"Automatyzacje ({len(n['automatyzacje'])}): " + "; ".join(
@@ -750,7 +1043,8 @@ def cmd_export(sek, katalog, names):
     rc = 0
     for s in names or SYSTEMS:
         if not sek.configured(s):
-            print(f"{LABEL[s]}: pominięty (brak: {', '.join(n for n in REQUIRED[s] if not sek.has(n))})", file=sys.stderr)
+            miss = ", ".join(n for n in REQUIRED[s] if not sek.has(n)) or "robotów: roomba-paruj albo roomba-dodaj"
+            print(f"{LABEL[s]}: pominięty (brak: {miss})", file=sys.stderr)
             continue
         try:
             raw = scrub(EXPORT[s](sek))
@@ -775,6 +1069,16 @@ def main(argv=None):
     for name in ("hue-paruj", "dirigera-paruj"):  # hubs sit in the DHCP pool: the address is saved at pairing
         sub.add_parser(name).add_argument("--ip", required=True)
     sub.add_parser("aqara-paruj").add_argument("--konto", required=True)
+    rp = sub.add_parser("roomba-paruj")
+    rp.add_argument("--ip", required=True)
+    rp.add_argument("--nazwa", required=True)
+    rd = sub.add_parser("roomba-dodaj")
+    rd.add_argument("--nazwa", required=True)
+    rd.add_argument("--model", required=True)
+    rd.add_argument("--sku")
+    rd.add_argument("--firmware")
+    sub.add_parser("withings-paruj").add_argument("--callback", default=WITHINGS_CALLBACK)
+    sub.add_parser("garmin-paruj")
     sub.add_parser("eksport").add_argument("systemy", nargs="*", choices=SYSTEMS)
     sub.add_parser("raport").add_argument("--wyjscie")
     sub.add_parser("stan")
@@ -787,6 +1091,14 @@ def main(argv=None):
             dirigera_pair(sek, a.ip)
         elif a.cmd == "aqara-paruj":
             aqara_pair(sek, a.konto)
+        elif a.cmd == "roomba-paruj":
+            roomba_pair(sek, a.ip, a.nazwa)
+        elif a.cmd == "roomba-dodaj":
+            roomba_add(sek, a.nazwa, a.model, a.sku, a.firmware)
+        elif a.cmd == "withings-paruj":
+            withings_pair(sek, a.callback)
+        elif a.cmd == "garmin-paruj":
+            garmin_pair(sek)
         elif a.cmd == "eksport":
             return cmd_export(sek, a.katalog, a.systemy)
         elif a.cmd == "raport":
@@ -801,8 +1113,15 @@ def main(argv=None):
                 sys.stdout.write(text)
         elif a.cmd == "stan":
             for s in SYSTEMS:
+                if s == "roomba":
+                    robots = [f"{n} ({'lokalnie' if sek.has(f'roomba-{n}-haslo') else 'wpis ręczny'})"
+                              for n in roomba_names(sek)]
+                    print(f"{LABEL[s]:22} {'gotowy: ' + ', '.join(robots) if robots else 'brak robotów'}")
+                    continue
                 miss = [n for n in REQUIRED[s] if not sek.has(n)]
                 print(f"{LABEL[s]:22} {'gotowy' if not miss else 'brak: ' + ', '.join(miss)}")
+            if not in_venv() and not os.path.exists(os.path.join(VENV, "bin", "python3")):
+                print(f"{'zależności':22} brak {VENV} (potrzebne dla Roomby i Garmina)")
     except Blad as e:
         print(f"Błąd: {e}", file=sys.stderr)
         return 1
@@ -810,4 +1129,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    VPY = os.path.join(VENV, "bin", "python3")
+    if not in_venv() and os.path.exists(VPY):  # Roomba and Garmin need the pinned libraries
+        os.execv(VPY, [VPY, os.path.abspath(__file__)] + sys.argv[1:])
     sys.exit(main())
