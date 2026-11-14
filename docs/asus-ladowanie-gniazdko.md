@@ -50,7 +50,7 @@ Wszystkie testy poza oknem 01:15–05:00 i dopiero po zatwierdzeniu przez właś
 
 1. W HA: encje `switch.asus_zasilacz`, `binary_sensor.asus_ping` istnieją i poprawnie raportują (ASUS wyłączony → ping OFF).
 2. Test na sucho: z `input_boolean.asus_zasilacz_wstrzymaj` = ON automatyka wyłączania nie rusza gniazdka (sprawdź ślad); automatyka włączania nadal może je włączyć w oknie (to zamierzone, bezpieczne dla WoL).
-3. Ręcznie w ciągu dnia (za zgodą właściciela): gniazdko ON, WoL z `pve`, host wstaje i wyłączony ręcznie; ping OFF od 15 min → gniazdko ON zostaje do 07:00, potem OFF.
+3. Ręcznie w ciągu dnia (za zgodą właściciela): gniazdko ON, WoL z `pve`, host wstaje i wyłączony ręcznie; ping OFF od 15 min → gniazdko OFF po ok. 15 min od wyłączenia (w dzień warunek czasu pozwala; kontrola 07:00 to tylko zabezpieczenie).
 4. Pierwsza noc: wyłącznik wstrzymania OFF; rano `ssh pve-op logs pve immich-library-backup.service --since 1d` („Wyłączam ASUS”), `vzdump-check` zielony, gniazdko OFF od ok. 05:00 lub 07:00.
 5. Druga noc: powtórzenie; po trzech nocach ocena czasu przy 100%.
 6. Restart HA w dzień przy gniazdku OFF: gniazdko ma zostać OFF (warunek czasu blokuje włączenie poza oknem).
