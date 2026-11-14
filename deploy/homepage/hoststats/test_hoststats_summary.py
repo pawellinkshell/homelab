@@ -62,7 +62,7 @@ class Summary(unittest.TestCase):
         self.assertEqual(out["aktualizacje"], "🟢 wszystko aktualne")
         self.assertEqual(out["poczta"], "🟢 wszystkie konta zsynchronizowane")
         self.assertEqual({k: v["n"] for k, v in out["menu"].items()},
-                         {"Automatyzacje": 0, "Infrastruktura": 0, "Kopie i aktualizacje": 0})
+                         {"Start": 0, "Automatyzacje": 0, "Infrastruktura": 0, "Kopie i aktualizacje": 0})
 
     def test_pending_updates_are_not_a_warning(self):
         out = self.render(updates={"Lenovo PVE": "🟠 65 pakietów (8 bezp.)", "Immich": "🟠 server → v3.4.1"})

@@ -7,7 +7,12 @@
     ],
     "deny": [
       "Bash(ssh pve-op -*)",
-      "Bash(ssh -* pve-op*)"
+      "Bash(ssh -* pve-op*)",
+      "Bash(bw *)",
+      "Bash(*/bw *)",
+      "Bash(rbw *)",
+      "Read(~/.config/homelab/sejf-agent/**)",
+      "Read(~/.config/Bitwarden CLI/**)"
     ],
     "ask": [
       "Bash(ssh *-ask*)",

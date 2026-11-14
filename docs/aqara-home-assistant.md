@@ -1,0 +1,62 @@
+# Aqara M3 i Home Assistant: jak połączyć bez utraty scen
+
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-11](https://linear.app/pawel-linkshell-homelab/issue/HOM-11). To analiza i rekomendacja, nie wdrożenie. Na urządzeniach i w Home Assistancie niczego nie zmieniano. Agent nie ma dostępu do aplikacji Aqara Home, Apple Home ani do API Home Assistanta (token dla agentów czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)), więc punkty „do sprawdzenia” wykonuje właściciel w pilocie (niżej).
+
+## Warunek twardy
+
+W Aqara Home są setki scen i automatyzacji. **Żadna ścieżka nie może wymagać usunięcia urządzeń z huba M3, resetu huba ani przepinania czujników.** Sceny i automatyzacje Aqara odwołują się do urządzeń zapisanych w hubie: urządzenie usunięte z M3 i sparowane gdzie indziej to w Aqara nowe urządzenie, a każda scena, która go używała, traci wyzwalacz albo akcję.
+
+## Stan dziś
+
+- Hub **Aqara M3**: koordynator Zigbee wszystkich czujników i przełączników Aqara, router brzegowy Thread, kontroler i most Matter, nadajnik IR. Automatyzacje Aqara wykonuje lokalnie sam hub, jeśli ich wyzwalacze i akcje są lokalne.
+- Hub jest też w **Apple Home** (sposób dodania, HomeKit czy Matter, do sprawdzenia w pilocie: od tego zależy ryzyko dla automatyzacji w Apple Home).
+- **Home Assistant** (VM 100, `192.168.51.11`, [katalog usług](service-addresses.md)) nie ma dziś żadnej integracji Aqara. Ma tylko webhooki i czujniki z innych usług (raport poczty, terminy z dokumentów, wizjer EZVIZ). Czy jest zainstalowana aplikacja Matter Server: do sprawdzenia.
+
+## Porównanie ścieżek
+
+| Ścieżka | Sceny Aqara | Apple Home | Lokalnie (bez internetu) | Co widzi HA | Ocena |
+|---|---|---|---|---|---|
+| **A. Most Matter z M3** (Aqara: Hub M3 → Ustawienia → Ekosystemy Matter innych firm → kod parowania; HA: integracja Matter) | **zostają** — hub dalej jest koordynatorem, HA dostaje tylko dodatkowy dostęp | zostaje, jeśli M3 udostępnia most kilku kontrolerom naraz (Matter z założenia to umożliwia; dla M3 do potwierdzenia w pilocie) | tak | czujniki ruchu, kontaktronowe, temperatury i wilgotności, światła, gniazdka, klimatyzator przez IR jako termostat; wybrane sceny Aqara jako wirtualne gniazdko Matter | **rekomendowana** |
+| B. HomeKit Controller (HA: integracja HomeKit Device, kod HomeKit huba) | zostają | **traci**: urządzenie HomeKit ma tylko jednego kontrolera, trzeba usunąć M3 z Apple Home, więc giną automatyzacje w Apple Home, które go używają | tak | najwięcej atrybutów czujników; przyciski jako wyzwalacze automatyzacji | tylko gdy Apple Home przestaje być potrzebny |
+| C. Chmura Aqara (dodatek HACS „Aqara Devices” + Aqara Open API, konto deweloperskie) | zostają | zostaje | **nie**: wszystko przez serwery Aqara, limity zapytań API | dużo typów urządzeń, kamery i FP2 | zapas, gdy A nie pokaże jakiegoś urządzenia |
+| D. Zigbee od nowa (własny koordynator USB, ZHA lub Zigbee2MQTT) | **giną**: każde urządzenie trzeba usunąć z M3 i sparować w HA | traci urządzenia Aqara | tak | pełna kontrola | **odrzucona** — łamie warunek twardy |
+| E. Modyfikacja oprogramowania huba (np. AqaraGateway, XiaomiGateway3) | ryzyko utraty | ryzyko | tak | zależnie od projektu | **odrzucona** — M3 nie jest wspierany, zmiana na urządzeniu, utrata gwarancji |
+
+Ścieżki A i B można łączyć (społeczność tak robi), ale B nadal wymaga usunięcia huba z Apple Home, więc łączenie ma sens dopiero, gdy Apple Home nie jest potrzebny.
+
+## Ryzyka ścieżki A
+
+| Ryzyko | Skutek | Jak ograniczyć |
+|---|---|---|
+| M3 nie pozwala udostępnić mostu drugiemu kontrolerowi albo dodanie do HA odpina Apple Home | automatyzacje Apple Home przestają działać | pilot krok 1: zapisać, jak hub jest w Apple Home; po dodaniu do HA sprawdzić Apple Home; cofnięcie niżej |
+| Most Matter nie pokazuje części urządzeń lub atrybutów (bateria, czułość ruchu, zdarzenia przycisków, FP2, kamery) | HA widzi mniej niż Aqara | lista braków z pilota; dla brakujących: ścieżka C tylko do odczytu albo zostawić je w Aqara |
+| Matter wymaga IPv6 (multicast) w sieci domowej i aplikacji Matter Server w HA | parowanie się nie udaje | HA OS ma IPv6 włączone domyślnie; sprawdzić w HA: Ustawienia → System → Sieć |
+| Automatyzacje w HA zaczynają sterować tymi samymi urządzeniami co sceny Aqara | dwie automatyki walczą o jedno światło | zasada: **sceny i automatyzacje zostają w Aqara**; w HA na start tylko odczyt i powiadomienia, nowe automatyzacje HA tylko dla urządzeń, których Aqara nie steruje |
+| Firmware M3 starszy niż 4.3.4 | brak rozszerzonego mostu Matter (scen i IR) | aktualizacja huba w Aqara Home (sceny zostają, ale przed aktualizacją zrobić krok „kopia” niżej) |
+| Hub M3 padnie | ani Aqara, ani HA nie sterują urządzeniami | bez zmian względem dziś: to ryzyko istnieje już teraz |
+
+Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty ekranu listy scen i automatyzacji (Aqara Home → Automatyzacje) i sprawdzić, że konto Aqara ma włączoną kopię w chmurze huba (Hub M3 → Ustawienia → kopia i przywracanie, jeśli jest dostępna w danej wersji aplikacji). Pilot sceny nie dotyka, więc to tylko zabezpieczenie na wszelki wypadek.
+
+## Rekomendacja
+
+**Ścieżka A: most Matter z M3 do Home Assistanta jako dodatkowy kontroler.** Hub M3 zostaje jedynym koordynatorem Zigbee i jedynym miejscem scen; HA dostaje dostęp do tych samych urządzeń przez sieć lokalną. Apple Home zostaje bez zmian, jeśli pilot potwierdzi współdzielenie mostu. Ścieżki B i C to zapas: B dopiero po rezygnacji z Apple Home, C tylko dla urządzeń, których A nie pokaże. D i E odrzucone.
+
+## Pilot (właściciel, ok. 30 min, [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258))
+
+1. **Przed:** w Apple Home zapisać, czy M3 jest jako „Hub M3” (HomeKit) czy jako most Matter, i zrobić zrzut ekranu listy automatyzacji Apple Home. W Aqara Home zapisać wersję firmware M3 (wymagane co najmniej 4.3.4) i zrobić zrzuty listy scen.
+2. W HA: Ustawienia → Urządzenia i usługi → Dodaj integrację → **Matter** (doinstaluje aplikację Matter Server, jeśli jej nie ma).
+3. W Aqara Home: Hub M3 → Ustawienia → **Ekosystemy Matter innych firm** → wygenerować kod parowania. W aplikacji Home Assistant na iPhonie (z Bluetoothem): Ustawienia → Urządzenia i usługi → Dodaj urządzenie → Matter → wpisać kod.
+4. **Po:** w Aqara Home sceny i automatyzacje są na miejscu i działają (wyzwolić 2–3 ręcznie); w Apple Home urządzenia Aqara odpowiadają i automatyzacje są na liście; w HA pojawił się most z urządzeniami. Zapisać, których urządzeń lub atrybutów brakuje.
+
+## Cofnięcie
+
+- **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
+- **Ścieżka B (gdyby kiedyś):** usunąć hub w HA, dodać go ponownie w Apple Home kodem HomeKit; automatyzacje Apple Home trzeba odtworzyć ze zrzutów ekranu.
+- **Ścieżka C:** usunąć dodatek w HA i aplikację na koncie deweloperskim Aqara.
+
+## Źródła
+
+- Home Assistant: [integracja Matter](https://www.home-assistant.io/integrations/matter/) (wymaga aplikacji Matter Server na HA OS, IPv6 w sieci lokalnej, współdzielenie urządzeń między kontrolerami) i [HomeKit Device](https://www.home-assistant.io/integrations/homekit_controller/) („urządzenia HomeKit można sparować tylko z jednym kontrolerem naraz”).
+- Home Assistant: [Aqara w programie Works with Home Assistant](https://community.home-assistant.io/t/aqara-joins-works-with-home-assistant/766931) (M3 certyfikowany jako most Matter dla urządzeń Zigbee Aqara).
+- Przewodnik [Aqara Hub M3 jako most Matter w Home Assistant](https://privatehomelab.com/aqara-hub-m3-matter-bridge-home-assistant-local/) (firmware 4.3.4, sceny jako wirtualne gniazdko, braki atrybutów; źródło niezależne, do potwierdzenia w pilocie).
+- Dodatek społeczności [ha-aqara-devices](https://github.com/Darkdragon14/ha-aqara-devices) (ścieżka C, Aqara Open API).

@@ -20,22 +20,29 @@
   const SUMMARY = "http://192.168.51.12:8080/api/summary";
   let menu = {};
 
+  // Licznik w dowolnym elemencie (też „Więcej” i jego arkusz na telefonie, HOM-241).
+  function setBadge(el, info) {
+    let badge = el.querySelector(".hl-badge");
+    if (!info || !info.n) { if (badge) badge.remove(); return; }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "hl-badge";
+      el.appendChild(badge);
+    }
+    const text = String(info.n);
+    if (badge.textContent !== text) badge.textContent = text;
+    if (badge.dataset.level !== String(info.poziom)) badge.dataset.level = String(info.poziom);
+    const title = info.poziom === 2 ? "awaria" : info.poziom === 1 ? "do sprawdzenia" : "czeka";
+    if (badge.title !== title) badge.title = title;
+  }
+  window.hlSetBadge = setBadge;
+
   function paint() {
     document.querySelectorAll('#myTab button[role="tab"]').forEach((btn) => {
-      const info = menu[btn.id.replace(/-tab$/, "")];
-      let badge = btn.querySelector(".hl-badge");
-      if (!info || !info.n) { if (badge) badge.remove(); return; }
-      if (!badge) {
-        badge = document.createElement("span");
-        badge.className = "hl-badge";
-        btn.appendChild(badge);
-      }
-      const text = String(info.n);
-      if (badge.textContent !== text) badge.textContent = text;
-      if (badge.dataset.level !== String(info.poziom)) badge.dataset.level = String(info.poziom);
-      const title = info.poziom === 2 ? "awaria" : info.poziom === 1 ? "do sprawdzenia" : "czeka";
-      if (badge.title !== title) badge.title = title;
+      setBadge(btn, menu[btn.id.replace(/-tab$/, "")]);
     });
+    window.hlMenu = menu;
+    document.dispatchEvent(new Event("hl-menu"));
   }
 
   async function refresh() {
@@ -56,6 +63,189 @@
       const tabs = document.querySelectorAll('#myTab button[role="tab"]');
       if ([...tabs].some((b) => (menu[b.id.replace(/-tab$/, "")] || {}).n && !b.querySelector(".hl-badge"))) paint();
     }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+// Telefon (HOM-241): krótszy dolny pasek z „Więcej”, zwijane długie listy w kafelkach,
+// meta dla ikony na ekranie początkowym iPhone'a. Wygląd w custom.css (sekcja „Telefon”).
+// <html data-hl-tab> = otwarta strona, żeby CSS mógł zmienić tylko stronę Aplikacje.
+(function () {
+  const ROOT = document.documentElement;
+  const MORE = ["Automatyzacje", "Agenci", "Linki"]; // strony schowane w „Więcej” na telefonie
+  const FOLD_FROM = 5; // lista z tyloma wierszami lub więcej pokazuje 3 (custom.css)
+  const NO_FOLD = ["Stan homelabu"]; // podsumowanie na Start zawsze w całości
+  const SEARCH_BTN = "button.fixed.rounded-full.z-40"; // lupa szybkiego wyszukiwania Homepage
+  const SEARCH_ICON = 'url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/magnify.svg")';
+
+  function meta() {
+    [
+      ["apple-mobile-web-app-capable", "yes"],
+      ["apple-mobile-web-app-status-bar-style", "black"],
+      ["apple-mobile-web-app-title", "Homelab"],
+    ].forEach(([name, content]) => {
+      if (document.querySelector('meta[name="' + name + '"]')) return;
+      const m = document.createElement("meta");
+      m.name = name;
+      m.content = content;
+      document.head.appendChild(m);
+    });
+  }
+
+  function current() {
+    const b = document.querySelector('#myTab button[role="tab"][aria-selected="true"]');
+    return b ? b.id.replace(/-tab$/, "") : "";
+  }
+
+  function moreBadge() {
+    const menu = window.hlMenu || {};
+    let n = 0;
+    let poziom = 0;
+    MORE.forEach((t) => {
+      const i = menu[t];
+      if (i && i.n) { n += i.n; poziom = Math.max(poziom, i.poziom || 0); }
+    });
+    return { n, poziom };
+  }
+
+  function badge(el, info) {
+    if (window.hlSetBadge) window.hlSetBadge(el, info);
+  }
+
+  function closeSheet() {
+    ["hl-sheet", "hl-sheet-back"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+    const btn = document.getElementById("hl-more");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function sheetItem(label, icon, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hl-sheet-item";
+    b.style.setProperty("--hl-icon", icon);
+    const span = document.createElement("span");
+    span.textContent = label;
+    b.appendChild(span);
+    b.addEventListener("click", () => { closeSheet(); onClick(); });
+    return b;
+  }
+
+  function openSheet() {
+    closeSheet();
+    const back = document.createElement("div");
+    back.id = "hl-sheet-back";
+    back.addEventListener("click", closeSheet);
+    const sheet = document.createElement("div");
+    sheet.id = "hl-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-label", "Więcej stron");
+    const cur = current();
+    const menu = window.hlMenu || {};
+    MORE.forEach((t) => {
+      const tab = document.getElementById(t + "-tab");
+      if (!tab) return;
+      const icon = getComputedStyle(tab).getPropertyValue("--hl-icon").trim();
+      const item = sheetItem(t, icon, () => { tab.click(); window.scrollTo(0, 0); });
+      if (t === cur) item.setAttribute("aria-current", "page");
+      badge(item, menu[t]);
+      sheet.appendChild(item);
+    });
+    const search = document.querySelector(SEARCH_BTN);
+    if (search) sheet.appendChild(sheetItem("Szukaj w panelu", SEARCH_ICON, () => search.click()));
+    document.body.append(back, sheet);
+    document.getElementById("hl-more").setAttribute("aria-expanded", "true");
+    const first = sheet.querySelector("button");
+    if (first) first.focus();
+  }
+
+  function ensureMore() {
+    const tabs = document.getElementById("tabs");
+    if (!tabs || !document.getElementById("myTab")) return;
+    let btn = document.getElementById("hl-more");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "hl-more";
+      btn.type = "button";
+      btn.textContent = "Więcej";
+      btn.setAttribute("aria-haspopup", "dialog");
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", () => (document.getElementById("hl-sheet") ? closeSheet() : openSheet()));
+      tabs.appendChild(btn);
+    }
+    ROOT.classList.add("hl-more");
+    const active = MORE.includes(current());
+    if (btn.classList.contains("hl-active") !== active) btn.classList.toggle("hl-active", active);
+    badge(btn, moreBadge());
+  }
+
+  function foldLabel(li, btn) {
+    const list = li.querySelector(".service-container > .flex-col");
+    const n = list ? list.children.length : 0;
+    const text = li.dataset.hlFold === "open" ? "Zwiń" : "Pokaż wszystkie (" + n + ")";
+    if (btn.textContent !== text) btn.textContent = text;
+    btn.setAttribute("aria-expanded", li.dataset.hlFold === "open" ? "true" : "false");
+  }
+
+  function fold() {
+    document.querySelectorAll("li.service").forEach((li) => {
+      if (NO_FOLD.includes(li.dataset.name)) return;
+      const list = li.querySelector(".service-container > .flex-col");
+      let btn = li.querySelector(".hl-fold-btn");
+      if (!list || list.children.length < FOLD_FROM) {
+        if (btn) btn.remove();
+        if (li.dataset.hlFold) delete li.dataset.hlFold;
+        return;
+      }
+      if (!li.dataset.hlFold) li.dataset.hlFold = "closed";
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hl-fold-btn";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          li.dataset.hlFold = li.dataset.hlFold === "open" ? "closed" : "open";
+          foldLabel(li, btn);
+        });
+      }
+      // Zaraz pod listą, przed dodatkami innych skryptów (np. przełączniki w kafelku Claude).
+      const box = list.closest(".service-container") || list;
+      if (box.nextElementSibling !== btn) box.after(btn);
+      foldLabel(li, btn);
+    });
+  }
+
+  function update() {
+    const tab = current();
+    if (ROOT.dataset.hlTab !== tab) ROOT.dataset.hlTab = tab;
+    ensureMore();
+    fold();
+  }
+
+  let queued = false;
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; update(); });
+  }
+
+  function init() {
+    meta();
+    update();
+    document.addEventListener("hl-menu", schedule);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+    window.matchMedia("(max-width: 639.98px)").addEventListener("change", closeSheet);
+    // React przerysowuje menu i kafelki (zmiana strony, odświeżenie list) — poprawiamy po każdej zmianie.
+    new MutationObserver(schedule).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-selected"],
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

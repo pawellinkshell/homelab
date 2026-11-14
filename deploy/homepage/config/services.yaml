@@ -27,6 +27,19 @@
               label: Poczta
             - field: terminy
               label: Terminy
+    - Do zrobienia dla mnie:
+        icon: mdi-clipboard-check-outline
+        description: Co czeka na Ciebie · zadania, PR-y, terminy, zgody banków, aktualizacje · kliknij pozycję
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/dla-mnie
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
 
 - Multimedia:
     - Immich:
@@ -549,3 +562,8 @@
         icon: si-openrouter
         href: https://openrouter.ai/settings/keys
         description: Dostęp do Jev dla agentów · klucze z limitem wydatków i datą wygaśnięcia · zużycie w Activity
+    - Wymiana plików (FileBrowser):
+        icon: filebrowser.png
+        href: https://wymiana.tail5ef6d5.ts.net
+        description: Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach
+        siteMonitor: https://wymiana.tail5ef6d5.ts.net/health

@@ -1,0 +1,28 @@
+---
+type: Module
+description: Immich photo library in CT 101: storage, versions, read access for agents, duplicates (HOM-9).
+code_refs: [scripts/immich/**]
+docs: [docs/immich-duplikaty.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
+updated: 2026-11-14 (HOM-9)
+stale_after: 2027-02-11T00:00:00Z
+---
+# Immich
+
+## Facts
+- CT 101 `/opt/immich` (no app-deploy manifest, root-owned), `http://192.168.51.12:2283`; v3.3.6 on 2026-11-14. Power Tools `:8001` (`/opt/immich-power-tools`) logs in with the user's Immich account; its proxy returns 500 without a browser session, so agents cannot use it.
+- Storage: `/mnt/crucial/immich` (container `/data`); originals in `library/admin/<year>/<MM>/<DD>/` (697 GB, 163 987 files incl. `.xmp` on 2026-11-14), `encoded-video` 109 GB, `thumbs` 33 GB. `ssh docker` can read it (du/find only).
+- Backup: library to PBS group `host/immich-library-auto` after nightly vzdump (card `backup`).
+- Immich rejects identical files (same checksum) on upload: no exact copies exist. `+1`/`+2` in a filename = same name on the same day, almost always a different photo. Real duplicates = near-identical images found by the „Duplicate Detection” job (`GET /api/duplicates`).
+- Agent read access: no Immich key in CT 103 yet (`smoke-immich` dropped: smoke reads through the gate, HOM-247); gate port 8201 not deployed (HOM-247). HOM-9 asks for `~/.config/homelab/immich-duplikaty` (`duplicate.read`, `asset.read`, `album.read`, `server.statistics`).
+- Imports still pending: HOM-6, HOM-7, HOM-113. Duplicate cleanup waits for them.
+
+## Do
+1. Duplicate report: `python3 scripts/immich/duplikaty.py [--json out.json]` (GET only); tests `python3 -m unittest discover -s scripts/immich`.
+2. Update the numbers table in `docs/immich-duplikaty.md` after each measurement.
+
+## Don't
+- Never delete, trash or resolve duplicates as an agent without the owner's decision in HOM-9; never ask for a key with `*.delete`/`*.update` for a report.
+- Never read the Immich database directly (`docker exec … psql`) to get around a missing API key.
+
+## Check
+- `curl -s http://192.168.51.12:2283/api/server/version` (no auth).

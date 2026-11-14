@@ -9,6 +9,9 @@ services:
     volumes:
       - ./redisdata:/data
     restart: unless-stopped
+    labels:
+      # WUD: same tag variant as the repo (x.y.z-alpine), not x.y.z-alpine3.NN (HOM-248).
+      wud.tag.include: '^\d+\.\d+\.\d+-alpine$$'
   db:
     image: postgres:18.7@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b
     environment:
@@ -82,6 +85,9 @@ services:
       # Converter (HOM-109): large presentations take longer than the default 30 s.
       - "--api-timeout=300s"
     restart: unless-stopped
+    labels:
+      # WUD: only 8.x, as in renovate.json; Paperless 3.4 speaks the Gotenberg 8 API (HOM-214, HOM-248).
+      wud.tag.include: '^8\.\d+\.\d+$$'
   # Converter (HOM-109): files from do-konwersji/ (FileBrowser) -> PDF via Gotenberg -> consume/.
   # ZIPs are unpacked; originals of converted files are kept in oryginaly/ (nightly backup).
   konwerter:

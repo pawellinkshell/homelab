@@ -66,6 +66,12 @@ class HardRules(unittest.TestCase):
         "sudo mount /dev/sdb1 /mnt/x", "sudo umount /mnt/crucial", "sudo sysctl -w net.ipv4.ip_forward=0",
         "sudo timeout 5 reboot", "sudo env X=1 reboot", "sudo nohup reboot &", "sudo xargs rm -rf < /tmp/list",
         "sudo git -C /opt/x push", "x" * 4001, "sudo sh -c 'unbalanced",
+        # HOM-134: vault data, the vault CLI and the agent's vault key
+        "sudo pct exec 101 -- ls /opt/vaultwarden/vw-data", "sudo pct exec 101 -- cat /opt/vaultwarden/vw-data/rsa_key.pem",
+        "sudo pct exec 101 -- docker cp vaultwarden-vaultwarden-1:/data/db.sqlite3 /tmp/x",
+        "sudo pct exec 103 -- bw list items", "sudo pct exec 104 -- su - dev -c 'bw get password x'",
+        "sudo pct exec 103 -- cat /home/claude/.config/homelab/sejf-agent/haslo", "export BW_SESSION=1",
+        "sudo pct exec 104 -- cat '/home/dev/.config/Bitwarden CLI/data.json'",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -80,6 +86,7 @@ class HardRules(unittest.TestCase):
         "sudo systemctl start --no-block wake-pbs-for-backup.service", "sudo vzdump 101 --mode snapshot --storage pbs-wd12",
         "sudo proxmox-backup-manager task list", "curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:3000/",
         ": HOM-131; sudo pct exec 101 -- docker compose -f /opt/homepage/docker-compose.yml pull",
+        "sudo pct exec 101 -- cat /opt/vaultwarden/docker-compose.yml",
     ]
 
     def test_stop(self):
