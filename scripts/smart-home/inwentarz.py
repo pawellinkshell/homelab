@@ -396,14 +396,21 @@ def aqara_sign(token, app_id, key_id, nonce, ts, app_key):
     return hashlib.md5((parts + app_key).lower().encode()).hexdigest()
 
 
-def aqara_call(sek, intent, data, token=None):
+AQARA_RETRY = (2, 5, 10, 20, 40)  # seconds; the Open API answers code 429 when the detail calls run too fast
+
+
+def aqara_call(sek, intent, data, token=None, retry=AQARA_RETRY):
     app_id, key_id, app_key = sek.get("aqara-app-id"), sek.get("aqara-key-id"), sek.get("aqara-app-key")
-    nonce, ts = secrets.token_hex(8), str(int(time.time() * 1000))
-    h = {"Appid": app_id, "Keyid": key_id, "Nonce": nonce, "Time": ts, "Lang": "en",
-         "Sign": aqara_sign(token, app_id, key_id, nonce, ts, app_key)}
-    if token:
-        h["Accesstoken"] = token
-    r = http_json("POST", AQARA_BASE[sek.get("aqara-region", "eu")], h, {"intent": intent, "data": data})
+    for wait in list(retry) + [None]:
+        nonce, ts = secrets.token_hex(8), str(int(time.time() * 1000))
+        h = {"Appid": app_id, "Keyid": key_id, "Nonce": nonce, "Time": ts, "Lang": "en",
+             "Sign": aqara_sign(token, app_id, key_id, nonce, ts, app_key)}
+        if token:
+            h["Accesstoken"] = token
+        r = http_json("POST", AQARA_BASE[sek.get("aqara-region", "eu")], h, {"intent": intent, "data": data})
+        if r.get("code") != 429 or wait is None:
+            break
+        time.sleep(wait)
     if r.get("code") != 0:
         raise Blad(f"Aqara {intent}: kod {r.get('code')} {r.get('message') or r.get('msgDetails') or ''}")
     return r.get("result")
@@ -460,12 +467,12 @@ def aqara_export(sek):
         sid = sc.get("sceneId")
         out["scene_detail"][sid] = safe(out["errors"], f"scena {sid}",
                                         lambda: aqara_call(sek, "query.scene.detail", {"sceneId": sid}, tok))
-        time.sleep(0.25)
+        time.sleep(0.5)
     for a in out["automations"]:
         lid = a.get("linkageId")
         out["automation_detail"][lid] = safe(out["errors"], f"automatyzacja {lid}",
                                              lambda: aqara_call(sek, "query.linkage.detail", {"linkageId": lid}, tok))
-        time.sleep(0.25)
+        time.sleep(0.5)
     return out
 
 
