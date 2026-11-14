@@ -1,0 +1,579 @@
+#!/usr/bin/env python3
+"""HOM-228: move secrets between the vault and host files. Never prints a secret value.
+
+  sekret lista                                   item names the agent account sees (names only)
+  sekret pobierz <wpis> <plik> [--host H]        vault item -> file (mode 600), or one line NAME=value
+         [--zmienna NAME] [--pole P] [--nadpisz]  of an env file (--zmienna; keeps the file's mode)
+  sekret utworz <wpis> <plik> [--host H]         generate a value, save it as a new item in collection
+         [--zmienna NAME] [--rodzaj R]            „Agenci — wygenerowane”, then write it like pobierz
+         [--dlugosc N] [--nadpisz]
+
+<wpis> is the exact item name (registry column „Wpis w sejfie”, docs/sekrety.md). <plik> is an absolute
+path or ~/...; with --host it is a path on that SSH host (e.g. `docker` = CT 101), written over SSH stdin.
+--pole: haslo (login password, default; falls back to the note when the item has no password),
+notatka, uzytkownik, or pole:<name> for a custom field.
+
+The script is a small Bitwarden client in pure Python (no `bw`, no third-party modules): it logs in with
+the agent account's API key, derives the master key from `haslo` (PBKDF2-SHA256 only), decrypts the
+organization key and then only the items it needs. Key files and the SSH tunnel are the same as for
+scripts/sejf/sejf-dostep (~/.config/homelab/sejf-agent, tunnel via `--tunel`, default $SEJF_TUNEL or
+`docker`; CT 104 uses `--tunel sejf-tunel`).
+
+Exit: 0 done, 1 item missing, ambiguous or refused by the vault, 2 usage, 3 network or login,
+4 key files, 5 target file (exists, not writable), 6 decryption or unsupported KDF.
+"""
+import argparse
+import base64
+import hashlib
+import hmac
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import secrets
+import shlex
+import string
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+GEN_COLLECTION = "Agenci — wygenerowane"
+# Targets that would put the value on a terminal, a pipe or another process.
+BAD_TARGET = re.compile(r"^(-|/dev/|/proc/|/sys/|/run/user/)|\x00|\n")
+ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class Fail(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def _load_sejf_dostep():
+    path = os.path.join(HERE, "..", "sejf", "sejf-dostep")
+    loader = importlib.machinery.SourceFileLoader("sejf_dostep", path)
+    spec = importlib.util.spec_from_loader("sejf_dostep", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+sd = _load_sejf_dostep()
+_get = sd._get
+
+
+# --- AES-256 (FIPS-197), pure Python ----------------------------------------------------------
+def _xtime(a):
+    return ((a << 1) ^ 0x1B) & 0xFF if a & 0x80 else a << 1
+
+
+def _gmul(a, b):
+    r = 0
+    while b:
+        if b & 1:
+            r ^= a
+        a, b = _xtime(a), b >> 1
+    return r
+
+
+def _build_sbox():
+    inv = [0] * 256
+    for a in range(1, 256):
+        for b in range(1, 256):
+            if _gmul(a, b) == 1:
+                inv[a] = b
+                break
+    sbox = []
+    for a in range(256):
+        x = inv[a]
+        s = x
+        for _ in range(4):
+            x = ((x << 1) | (x >> 7)) & 0xFF
+            s ^= x
+        sbox.append(s ^ 0x63)
+    return sbox
+
+
+SBOX = _build_sbox()
+INV_SBOX = [0] * 256
+for _i, _v in enumerate(SBOX):
+    INV_SBOX[_v] = _i
+
+
+def _expand_key(key):
+    assert len(key) == 32
+    w = [list(key[i:i + 4]) for i in range(0, 32, 4)]
+    rcon = 1
+    for i in range(8, 60):
+        t = list(w[i - 1])
+        if i % 8 == 0:
+            t = [SBOX[b] for b in t[1:] + t[:1]]
+            t[0] ^= rcon
+            rcon = _xtime(rcon)
+        elif i % 8 == 4:
+            t = [SBOX[b] for b in t]
+        w.append([a ^ b for a, b in zip(w[i - 8], t)])
+    return [sum(w[r * 4:r * 4 + 4], []) for r in range(15)]
+
+
+def _add(s, k):
+    return [a ^ b for a, b in zip(s, k)]
+
+
+def _encrypt_block(rk, block):
+    s = _add(list(block), rk[0])
+    for rnd in range(1, 15):
+        s = [SBOX[b] for b in s]
+        s = [s[(i + 4 * (i % 4)) % 16] for i in range(16)]  # ShiftRows (column-major state)
+        if rnd != 14:
+            out = []
+            for c in range(4):
+                a = s[c * 4:c * 4 + 4]
+                out += [_gmul(a[0], 2) ^ _gmul(a[1], 3) ^ a[2] ^ a[3],
+                        a[0] ^ _gmul(a[1], 2) ^ _gmul(a[2], 3) ^ a[3],
+                        a[0] ^ a[1] ^ _gmul(a[2], 2) ^ _gmul(a[3], 3),
+                        _gmul(a[0], 3) ^ a[1] ^ a[2] ^ _gmul(a[3], 2)]
+            s = out
+        s = _add(s, rk[rnd])
+    return bytes(s)
+
+
+def _decrypt_block(rk, block):
+    s = _add(list(block), rk[14])
+    for rnd in range(13, -1, -1):
+        s = [s[(i - 4 * (i % 4)) % 16] for i in range(16)]  # InvShiftRows
+        s = [INV_SBOX[b] for b in s]
+        s = _add(s, rk[rnd])
+        if rnd:
+            out = []
+            for c in range(4):
+                a = s[c * 4:c * 4 + 4]
+                out += [_gmul(a[0], 14) ^ _gmul(a[1], 11) ^ _gmul(a[2], 13) ^ _gmul(a[3], 9),
+                        _gmul(a[0], 9) ^ _gmul(a[1], 14) ^ _gmul(a[2], 11) ^ _gmul(a[3], 13),
+                        _gmul(a[0], 13) ^ _gmul(a[1], 9) ^ _gmul(a[2], 14) ^ _gmul(a[3], 11),
+                        _gmul(a[0], 11) ^ _gmul(a[1], 13) ^ _gmul(a[2], 9) ^ _gmul(a[3], 14)]
+            s = out
+    return bytes(s)
+
+
+def aes_cbc_encrypt(key, iv, data):
+    pad = 16 - len(data) % 16
+    data += bytes([pad]) * pad
+    rk, prev, out = _expand_key(key), iv, b""
+    for i in range(0, len(data), 16):
+        prev = _encrypt_block(rk, bytes(a ^ b for a, b in zip(data[i:i + 16], prev)))
+        out += prev
+    return out
+
+
+def aes_cbc_decrypt(key, iv, data):
+    if not data or len(data) % 16:
+        raise Fail(6, "szyfrogram o złej długości")
+    rk, prev, out = _expand_key(key), iv, b""
+    for i in range(0, len(data), 16):
+        blk = data[i:i + 16]
+        out += bytes(a ^ b for a, b in zip(_decrypt_block(rk, blk), prev))
+        prev = blk
+    pad = out[-1]
+    if not 1 <= pad <= 16 or out[-pad:] != bytes([pad]) * pad:
+        raise Fail(6, "złe dopełnienie po odszyfrowaniu")
+    return out[:-pad]
+
+
+# --- Bitwarden key handling ---------------------------------------------------------------------
+def hkdf_expand(prk, info, length=32):
+    out, t, i = b"", b"", 1
+    while len(out) < length:
+        t = hmac.new(prk, t + info + bytes([i]), hashlib.sha256).digest()
+        out += t
+        i += 1
+    return out[:length]
+
+
+def master_key(password, email, kdf):
+    """Stretched master key (enc 32 B + mac 32 B). Only PBKDF2-SHA256 (kdf type 0) is supported."""
+    kind = _get(kdf, "kdf")
+    if kind not in (0, None):
+        raise Fail(6, f"konto agenta używa KDF typu {kind} (Argon2id); skrypt obsługuje tylko PBKDF2 — "
+                      "zmień KDF konta agenta na PBKDF2-SHA256")
+    iters = int(_get(kdf, "kdfIterations") or 600000)
+    mk = hashlib.pbkdf2_hmac("sha256", password.encode(), email.strip().lower().encode(), iters, 32)
+    return hkdf_expand(mk, b"enc") + hkdf_expand(mk, b"mac")
+
+
+def enc_decrypt(encstr, key):
+    """Decrypt a type-2 EncString (AES-256-CBC + HMAC-SHA256) with a 64-byte key."""
+    if not encstr:
+        return None
+    kind, _, rest = encstr.partition(".")
+    if kind != "2":
+        raise Fail(6, f"nieobsługiwany typ zaszyfrowanego pola: {kind}")
+    try:
+        iv, ct, mac = (base64.b64decode(p) for p in rest.split("|"))
+    except ValueError:
+        raise Fail(6, "uszkodzone zaszyfrowane pole")
+    if not hmac.compare_digest(hmac.new(key[32:], iv + ct, hashlib.sha256).digest(), mac):
+        raise Fail(6, "zły klucz (HMAC się nie zgadza): złe hasło konta agenta albo uszkodzony wpis")
+    return aes_cbc_decrypt(key[:32], iv, ct)
+
+
+def enc_encrypt(data, key):
+    if isinstance(data, str):
+        data = data.encode()
+    iv = os.urandom(16)
+    ct = aes_cbc_encrypt(key[:32], iv, data)
+    mac = hmac.new(key[32:], iv + ct, hashlib.sha256).digest()
+    return "2." + "|".join(base64.b64encode(x).decode() for x in (iv, ct, mac))
+
+
+def _der(buf, pos):
+    """(tag, value, next position) of one DER element."""
+    tag, ln = buf[pos], buf[pos + 1]
+    pos += 2
+    if ln & 0x80:
+        n = ln & 0x7F
+        ln = int.from_bytes(buf[pos:pos + n], "big")
+        pos += n
+    return tag, buf[pos:pos + ln], pos + ln
+
+
+def rsa_private_key(der):
+    """(n, d) from a PKCS#8 RSA private key."""
+    _, seq, _ = _der(der, 0)
+    _, _, p = _der(seq, 0)          # version
+    _, _, p = _der(seq, p)          # algorithm
+    _, octet, _ = _der(seq, p)      # privateKey
+    _, rsa, _ = _der(octet, 0)
+    ints, p = [], 0
+    while p < len(rsa) and len(ints) < 4:
+        _, v, p = _der(rsa, p)
+        ints.append(int.from_bytes(v, "big"))
+    _, n, _, d = ints
+    return n, d
+
+
+def _mgf1(seed, length, h):
+    out, c = b"", 0
+    while len(out) < length:
+        out += h(seed + c.to_bytes(4, "big")).digest()
+        c += 1
+    return out[:length]
+
+
+def rsa_oaep_decrypt(ct, n, d, h):
+    k = (n.bit_length() + 7) // 8
+    em = pow(int.from_bytes(ct, "big"), d, n).to_bytes(k, "big")
+    hl = h().digest_size
+    mseed, mdb = em[1:1 + hl], em[1 + hl:]
+    seed = bytes(a ^ b for a, b in zip(mseed, _mgf1(mdb, hl, h)))
+    db = bytes(a ^ b for a, b in zip(mdb, _mgf1(seed, k - hl - 1, h)))
+    rest = db[hl:].lstrip(b"\x00")
+    if em[0] != 0 or not hmac.compare_digest(db[:hl], h(b"").digest()) or rest[:1] != b"\x01":
+        raise Fail(6, "nie da się odszyfrować klucza organizacji")
+    return rest[1:]
+
+
+def org_key(encstr, private_key):
+    kind, _, b64 = encstr.partition(".")
+    h = {"3": hashlib.sha256, "4": hashlib.sha1}.get(kind)
+    if not h:
+        raise Fail(6, f"nieobsługiwany typ klucza organizacji: {kind}")
+    return rsa_oaep_decrypt(base64.b64decode(b64.split("|")[0]), *private_key, h)
+
+
+class Vault:
+    """Decrypted view of one /api/sync answer. Holds keys in memory only."""
+
+    def __init__(self, data, password, kdf):
+        profile = _get(data, "profile") or {}
+        self.email = _get(profile, "email") or ""
+        user_key = enc_decrypt(_get(profile, "key"), master_key(password, self.email, kdf))
+        if len(user_key) != 64:
+            raise Fail(6, "klucz konta ma złą długość")
+        priv = rsa_private_key(enc_decrypt(_get(profile, "privateKey"), user_key))
+        self.user_key = user_key
+        self.org_keys = {str(_get(o, "id")): org_key(_get(o, "key"), priv)
+                         for o in _get(profile, "organizations") or [] if _get(o, "key")}
+        self.collections = []
+        for c in _get(data, "collections") or []:
+            k = self.org_keys.get(str(_get(c, "organizationId")))
+            name = enc_decrypt(_get(c, "name"), k).decode() if k else ""
+            self.collections.append({"id": str(_get(c, "id")), "org": str(_get(c, "organizationId")),
+                                     "name": name, "readOnly": bool(_get(c, "readOnly"))})
+        self.ciphers = [c for c in _get(data, "ciphers") or [] if not _get(c, "deletedDate")]
+
+    def cipher_key(self, c):
+        org = _get(c, "organizationId")
+        key = self.org_keys.get(str(org)) if org else self.user_key
+        if key is None:
+            raise Fail(6, "brak klucza organizacji dla wpisu")
+        if _get(c, "key"):
+            key = enc_decrypt(_get(c, "key"), key)
+        return key
+
+    def name(self, c):
+        return enc_decrypt(_get(c, "name"), self.cipher_key(c)).decode()
+
+    def names(self):
+        cols = {c["id"]: c["name"] for c in self.collections}
+        out = []
+        for c in self.ciphers:
+            where = ", ".join(sorted(cols.get(str(x), "?") for x in _get(c, "collectionIds") or [])) or "—"
+            out.append((self.name(c), where))
+        return sorted(out)
+
+    def find(self, wpis):
+        hits = [c for c in self.ciphers if self.name(c) == wpis]
+        if not hits:
+            raise Fail(1, f"brak wpisu „{wpis}” w kolekcjach agenta (sprawdź nazwę: `sekret lista`)")
+        if len(hits) > 1:
+            raise Fail(1, f"wpis „{wpis}” występuje {len(hits)} razy; zostaw jeden")
+        return hits[0]
+
+    def value(self, c, pole):
+        key = self.cipher_key(c)
+        login = _get(c, "login") or {}
+        if pole.startswith("pole:"):
+            want = pole[5:]
+            for f in _get(c, "fields") or []:
+                if enc_decrypt(_get(f, "name"), key).decode() == want:
+                    v = enc_decrypt(_get(f, "value"), key)
+                    break
+            else:
+                raise Fail(1, f"wpis nie ma pola „{want}”")
+        elif pole == "haslo":
+            v = enc_decrypt(_get(login, "password"), key) or enc_decrypt(_get(c, "notes"), key)
+        elif pole == "notatka":
+            v = enc_decrypt(_get(c, "notes"), key)
+        elif pole == "uzytkownik":
+            v = enc_decrypt(_get(login, "username"), key)
+        else:
+            raise Fail(2, f"nieznane pole: {pole}")
+        v = (v or b"").decode().strip()
+        if not v:
+            raise Fail(1, f"wpis ma puste pole „{pole}”")
+        return v
+
+    def gen_collection(self):
+        hits = [c for c in self.collections if c["name"] == GEN_COLLECTION]
+        if not hits:
+            raise Fail(1, f"agent nie widzi kolekcji „{GEN_COLLECTION}” (właściciel jeszcze jej nie utworzył "
+                          "albo nie dał kontu agenta dostępu)")
+        if hits[0]["readOnly"]:
+            raise Fail(1, f"kolekcja „{GEN_COLLECTION}” jest tylko do odczytu dla agenta (ma być „Może edytować”)")
+        return hits[0]
+
+    def new_item(self, wpis, value, note):
+        col = self.gen_collection()
+        key = self.org_keys[col["org"]]
+        cipher = {"type": 1, "organizationId": col["org"], "name": enc_encrypt(wpis, key),
+                  "notes": enc_encrypt(note, key), "favorite": False, "reprompt": 0, "fields": [],
+                  "login": {"username": None, "password": enc_encrypt(value, key), "uris": [], "totp": None}}
+        return {"cipher": cipher, "collectionIds": [col["id"]]}
+
+
+# --- values and targets ------------------------------------------------------------------------
+def generate(rodzaj, dlugosc):
+    if rodzaj == "haslo":
+        alphabet = string.ascii_letters + string.digits
+        return "".join(secrets.choice(alphabet) for _ in range(dlugosc))
+    if rodzaj == "hex":
+        return secrets.token_hex(dlugosc)
+    if rodzaj == "base64":
+        return secrets.token_urlsafe(dlugosc)
+    raise Fail(2, f"nieznany rodzaj: {rodzaj}")
+
+
+def check_target(path, zmienna):
+    if BAD_TARGET.search(path) or not (path.startswith("/") or path.startswith("~/")):
+        raise Fail(2, f"cel {path!r}: podaj zwykły plik, ścieżka bezwzględna albo ~/… (bez /dev, /proc, -)")
+    if zmienna is not None and not ENV_NAME.match(zmienna):
+        raise Fail(2, f"zła nazwa zmiennej: {zmienna!r}")
+
+
+# Runs on the target host (locally or over SSH) with the value on stdin. Prints no value.
+WRITER = r'''
+import os, re, stat, sys, tempfile
+path, var, force = os.path.expanduser(sys.argv[1]), sys.argv[2], sys.argv[3] == "1"
+value = sys.stdin.read()
+def die(msg):
+    print("BŁĄD: " + msg, file=sys.stderr); sys.exit(5)
+if not value or "\n" in value or "\r" in value:
+    die("pusta wartość albo wartość z nową linią")
+d = os.path.dirname(path) or "."
+if not os.path.isdir(d):
+    die("brak katalogu " + d)
+try:
+    st = os.stat(path)
+except FileNotFoundError:
+    st = None
+if st is not None and not stat.S_ISREG(st.st_mode):
+    die(path + " nie jest zwykłym plikiem")
+if var:
+    old = open(path).read().splitlines(keepends=True) if st else []
+    rx = re.compile(r"^\s*(export\s+)?" + re.escape(var) + r"\s*=")
+    if re.fullmatch(r"[A-Za-z0-9_./+=:@,-]+", value):
+        line = var + "=" + value + "\n"
+    elif "'" not in value:
+        line = var + "='" + value + "'\n"
+    else:
+        die("wartość z apostrofem nie nadaje się do pliku .env")
+    hits = [i for i, l in enumerate(old) if rx.match(l)]
+    if hits and not force:
+        die(var + " już jest w " + path + " (--nadpisz, żeby zmienić)")
+    if len(hits) > 1:
+        die(var + " występuje w " + path + " " + str(len(hits)) + " razy")
+    if hits:
+        old[hits[0]] = line
+    else:
+        if old and not old[-1].endswith("\n"):
+            old[-1] += "\n"
+        old.append(line)
+    data = "".join(old)
+    mode = stat.S_IMODE(st.st_mode) if st else 0o600
+else:
+    if st is not None and st.st_size and not force:
+        die(path + " już istnieje (--nadpisz, żeby zastąpić)")
+    data, mode = value + "\n", 0o600
+fd, tmp = tempfile.mkstemp(dir=d, prefix=".sekret.")
+try:
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    if st is not None:
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except PermissionError:
+            pass
+    os.replace(tmp, path)
+except BaseException:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    raise
+print("zapisano " + path + (" (zmienna " + var + ")" if var else "") + ", prawa " + format(mode, "o"))
+'''
+
+
+def write_target(value, path, host=None, zmienna=None, force=False, runner=subprocess.run):
+    args = [path, zmienna or "", "1" if force else "0"]
+    if host:
+        cmd = ["ssh", host, "python3 -c " + shlex.quote(WRITER) + " " + " ".join(shlex.quote(a) for a in args)]
+    else:
+        cmd = [sys.executable, "-c", WRITER] + args
+    r = runner(cmd, input=value, text=True, capture_output=True)
+    out = (r.stdout.strip() + " " + r.stderr.strip()).strip()
+    if value in out:  # belt and braces: never echo a value
+        out = "(wyjście ukryte)"
+    if r.returncode:
+        raise Fail(5, f"zapis na {host or 'lokalnie'}: {out[:300] or 'kod ' + str(r.returncode)}")
+    return f"{host + ':' if host else ''}{out}"
+
+
+# --- vault I/O ---------------------------------------------------------------------------------
+def _post_json(url, path, body, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url + path, data=json.dumps(body).encode(), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = (json.load(e) or {}).get("message", "")
+        except Exception:
+            msg = ""
+        raise Fail(1, f"sejf odrzucił {path}: HTTP {e.code} {str(msg)[:200]}".strip())
+
+
+def open_vault(url):
+    cid, csec = sd.read_key(sd.KEY_DIR, "client_id"), sd.read_key(sd.KEY_DIR, "client_secret")
+    token = sd.login(url, cid, csec)
+    data = sd.sync(url, token)
+    email = _get(_get(data, "profile") or {}, "email") or ""
+    kdf = _post_json(url, "/identity/accounts/prelogin", {"email": email})
+    return Vault(data, sd.read_key(sd.KEY_DIR, "haslo"), kdf), token
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--tunel", default=os.environ.get("SEJF_TUNEL", "docker"),
+                    help="SSH host for the tunnel to the vault (default $SEJF_TUNEL or docker)")
+    ap.add_argument("--url", help="vault URL when a tunnel is already open (CT 103 only)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("lista", help="item names only")
+    for name in ("pobierz", "utworz"):
+        p = sub.add_parser(name)
+        p.add_argument("wpis")
+        p.add_argument("plik")
+        p.add_argument("--host", help="SSH host of the target file (e.g. docker = CT 101); default local")
+        p.add_argument("--zmienna", help="set NAME=value in an env file instead of writing the whole file")
+        p.add_argument("--nadpisz", action="store_true", help="replace an existing file or variable")
+        if name == "pobierz":
+            p.add_argument("--pole", default="haslo", help="haslo | notatka | uzytkownik | pole:<name>")
+        else:
+            p.add_argument("--rodzaj", default="haslo", choices=["haslo", "hex", "base64"])
+            p.add_argument("--dlugosc", type=int, default=32)
+    a = ap.parse_args(argv)
+
+    try:
+        if a.cmd != "lista":
+            check_target(a.plik, a.zmienna)
+            if a.cmd == "utworz" and not 16 <= a.dlugosc <= 256:
+                raise Fail(2, "--dlugosc: 16–256")
+        problems = sd.check_files(sd.KEY_DIR)
+        for p in problems:
+            print(f"BŁĄD: {p}", file=sys.stderr)
+        if problems:
+            return 4
+        tunnel = None
+        try:
+            if a.url:
+                url = a.url.rstrip("/")
+            else:
+                port = sd.free_port()
+                tunnel = sd.open_tunnel(a.tunel, port)
+                url = f"http://127.0.0.1:{port}"
+            try:
+                vault, token = open_vault(url)
+            except urllib.error.URLError as e:
+                raise Fail(3, f"sejf pod {url} nie odpowiada ({e.reason})")
+            if a.cmd == "lista":
+                for name, where in vault.names():
+                    print(f"{name}\t[{where}]")
+                print(f"wpisów: {len(vault.ciphers)}", file=sys.stderr)
+                return 0
+            if a.cmd == "pobierz":
+                value = vault.value(vault.find(a.wpis), a.pole)
+                print(f"OK: „{a.wpis}” → {write_target(value, a.plik, a.host, a.zmienna, a.nadpisz)}")
+                return 0
+            # utworz
+            if any(vault.name(c) == a.wpis for c in vault.ciphers):
+                raise Fail(1, f"wpis „{a.wpis}” już jest w sejfie; użyj `pobierz`")
+            value = generate(a.rodzaj, a.dlugosc)
+            target = f"{a.host + ':' if a.host else ''}{a.plik}" + (f" ({a.zmienna})" if a.zmienna else "")
+            note = f"Utworzone przez scripts/agent/sekret (HOM-228) konta {vault.email}. Gdzie leży: {target}"
+            _post_json(url, "/api/ciphers/create", vault.new_item(a.wpis, value, note), token)
+            print(f"OK: nowy wpis „{a.wpis}” w kolekcji „{GEN_COLLECTION}”")
+            try:
+                print(f"OK: → {write_target(value, a.plik, a.host, a.zmienna, a.nadpisz)}")
+            except Fail as e:
+                raise Fail(e.code, f"{e}; wpis w sejfie już jest, powtórz zapis: sekret pobierz '{a.wpis}' …")
+            return 0
+        finally:
+            if tunnel:
+                tunnel.terminate()
+                tunnel.wait(timeout=5)
+    except Fail as e:
+        print(f"BŁĄD: {e}", file=sys.stderr)
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

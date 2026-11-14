@@ -42,10 +42,25 @@ class Evaluate(unittest.TestCase):
                              "Ciphers": [{"OrganizationId": ORG, "CollectionIds": [COL]}]})
         self.assertTrue(ok)
 
-    def test_writable_collection(self):
+    def test_one_writable_collection_is_ok(self):
+        # HOM-228: „Agenci — wygenerowane” lets the agent store generated values.
+        cols = [{"id": COL, "readOnly": True, "hidePasswords": False},
+                {"id": "c2", "readOnly": False, "hidePasswords": False, "manage": False}]
+        ok, lines = sd.evaluate(sync(cols=cols))
+        self.assertTrue(ok, lines)
+        self.assertFalse(any(x.startswith("UWAGA: kolekcji") for x in lines))
+
+    def test_only_collection_writable(self):
         ok, lines = sd.evaluate(sync(cols=[{"id": COL, "readOnly": False, "hidePasswords": False}]))
         self.assertFalse(ok)
-        self.assertTrue(any("pozwala na zmiany" in x for x in lines))
+        self.assertTrue(any("jedyna kolekcja" in x for x in lines))
+
+    def test_two_writable_collections(self):
+        cols = [{"id": COL, "readOnly": False, "hidePasswords": False},
+                {"id": "c2", "readOnly": False, "hidePasswords": False}]
+        ok, lines = sd.evaluate(sync(cols=cols))
+        self.assertFalse(ok)
+        self.assertTrue(any("pozwalają na zmiany" in x for x in lines))
 
     def test_manage_collection(self):
         ok, _ = sd.evaluate(sync(cols=[{"id": COL, "readOnly": True, "hidePasswords": False, "manage": True}]))
