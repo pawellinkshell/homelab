@@ -1,0 +1,93 @@
+#!/bin/bash
+# Nightly iPhone backup on the ASUS host `pbs` (HOM-120), from iphone-kopia-noc.timer (02:05,
+# the ASUS is up only in the WoL window ~01:55–04:47).
+#  1. CT 201 iphone-kopia runs; `iphone-kopia` inside it makes one backup attempt (Wi-Fi or
+#     cable). Phone absent (exit 3) → retry every RETRY_S until the deadline; other error →
+#     one more try at the next slot.
+#  2. After a success: pxar copy of the WD12 directory to the local PBS, group
+#     host/iphone-auto (history: idevicebackup2 keeps only the latest state), then prune.
+#     Change detection "metadata" reads only files whose metadata changed.
+#  3. Always: security updates in the CT (its apt timers at 05:15/05:30 never fire, the ASUS
+#     is off then).
+# Exit 0 only when the backup and the PBS copy succeeded. Lenovo's power-off of the ASUS waits
+# for this unit (asus-poweroff-po-iphone).
+set -uo pipefail
+
+CT="${IKN_CT:-201}"
+SRC="${IKN_SRC:-/mnt/datastore/wd12/iphone-kopia}"
+WD12="${IKN_WD12:-/mnt/datastore/wd12}"
+DEADLINE="${IKN_DEADLINE:-04:15}"     # no new attempt after this (local time)
+RETRY_S="${IKN_RETRY_S:-1200}"
+PCT="${IKN_PCT:-/usr/sbin/pct}"
+PBC="${IKN_PBC:-/usr/bin/proxmox-backup-client}"
+MOUNTPOINT="${IKN_MOUNTPOINT:-mountpoint}"
+SLEEP="${IKN_SLEEP:-sleep}"
+NOW="${IKN_NOW:-date +%s}"            # tests replace the clock
+
+# History of the single-state backup (owner's plan in HOM-120): 7 daily, 4 weekly, 6 monthly.
+KEEP=(--keep-daily 7 --keep-weekly 4 --keep-monthly 6)
+
+now() { $NOW; }
+deadline="${IKN_DEADLINE_TS:-$(date -d "today $DEADLINE" +%s)}"
+rc=1
+
+if ! "$MOUNTPOINT" -q "$WD12"; then
+    echo "<3>BŁĄD: WD12 nie jest zamontowany w $WD12." >&2
+    exit 1
+fi
+if [[ ! -d "$SRC/lockdown" ]]; then
+    echo "<3>BŁĄD: brak $SRC/lockdown (iPhone niesparowany? README „Parowanie”)." >&2
+    exit 1
+fi
+
+if ! "$PCT" status "$CT" | grep -q running; then
+    echo "CT $CT nie działa, uruchamiam."
+    "$PCT" start "$CT" || { echo "<3>BŁĄD: nie mogę uruchomić CT $CT." >&2; exit 1; }
+    "$SLEEP" 20
+fi
+
+attempt=0 errors=0 result=1
+while :; do
+    attempt=$((attempt + 1))
+    echo "Próba $attempt."
+    "$PCT" exec "$CT" -- /usr/local/sbin/iphone-kopia
+    result=$?
+    case $result in
+        0) break ;;
+        3) echo "Telefonu nie ma w sieci (na ładowarce, Wi-Fi włączone?)." ;;
+        4) echo "<3>BŁĄD: szyfrowanie kopii wyłączone; bez ponawiania." >&2; break ;;
+        *) errors=$((errors + 1))
+           (( errors >= 2 )) && { echo "<3>BŁĄD: kopia nieudana dwa razy." >&2; break; } ;;
+    esac
+    if (( $(now) + RETRY_S > deadline )); then
+        echo "Koniec okna ($DEADLINE), bez kolejnej próby."
+        break
+    fi
+    "$SLEEP" "$RETRY_S"
+done
+
+if (( result == 0 )); then
+    # PBS_REPOSITORY and PBS_PASSWORD come from the unit's EnvironmentFile (never sourced here).
+    if [[ -z "${PBS_REPOSITORY:-}" || -z "${PBS_PASSWORD:-}" ]]; then
+        echo "<3>BŁĄD: brak PBS_REPOSITORY/PBS_PASSWORD (/etc/proxmox-backup/iphone-kopia.env); kopia bez historii w PBS." >&2
+    else
+        if "$PBC" backup iphone.pxar:"$SRC" \
+               --backup-type host --backup-id iphone-auto \
+               --change-detection-mode metadata --crypt-mode none \
+           && "$PBC" prune host/iphone-auto "${KEEP[@]}"; then
+            echo "Kopia iPhone'a w PBS: host/iphone-auto."
+            rc=0
+        else
+            echo "<3>BŁĄD: zapis do PBS (host/iphone-auto) nieudany." >&2
+        fi
+    fi
+elif (( result == 3 )); then
+    echo "<4>UWAGA: tej nocy brak kopii iPhone'a (telefon niewidoczny)." >&2
+fi
+
+echo "Poprawki bezpieczeństwa w CT $CT."
+if ! timeout 20m "$PCT" exec "$CT" -- sh -c \
+        'apt-get update -qq >/dev/null && unattended-upgrade' </dev/null; then
+    echo "<4>UWAGA: unattended-upgrade w CT $CT nieudane." >&2
+fi
+exit "$rc"

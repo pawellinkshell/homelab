@@ -49,6 +49,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Proxmox VE — Lenovo | Host Lenovo, węzeł `pve` | `192.168.51.10` | `8006` | [https://pve.home:8006](https://pve.home:8006) | Potwierdzony panel i alias `pve.home`; logowanie `root@pam` z 2FA TOTP |
 | Proxmox VE — ASUS | Host ASUS, węzeł `pbs` | `192.168.51.14` | `8006` | [https://192.168.51.14:8006](https://192.168.51.14:8006) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |
 | Proxmox Backup Server | ASUS, usługa PBS | `192.168.51.14` | `8007` | [https://192.168.51.14:8007](https://192.168.51.14:8007) | Potwierdzony panel; bez aliasu DNS (sprawdzone 2026-11-06) |
+| Kopia iPhone'a (libimobiledevice, netmuxd) | ASUS PVE, CT 201 `iphone-kopia` | `192.168.51.18` | — | Bez WWW; opis: [deploy/iphone-kopia](https://github.com/pawellinkshell/homelab/tree/main/deploy/iphone-kopia) | Tylko nocą (okno ASUS-a). Telefon wykrywany przez mDNS w tej samej sieci; dane na WD12 w `/mnt/datastore/wd12/iphone-kopia` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) |
 
 ## Infrastruktura i transfer
 
@@ -99,7 +100,8 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.15` | CT 103 `claude` | `BC:24:11:57:72:A8` | `claude` | Agent Claude Code; adres statyczny w PVE i rezerwacja |
 | `.16` | CT 104 `cezar` | `BC:24:11:96:C5:98` | `cezar` | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)); adres statyczny w PVE i rezerwacja; panel `http://cezar.home` z hasłem ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)) |
 | `.17` | CT 105 `gh-runner` | `BC:24:11:75:0A:A7` | `gh-runner` | Runner GitHub Actions (CI pull requestów) ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)); adres statyczny w PVE i rezerwacja; bez usług przychodzących. Do 2026-11-07 adres Zenbooka z Ollamą ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)) |
-| `.18`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.18` |
+| `.18` | CT 201 `iphone-kopia` (na ASUS-ie) | po utworzeniu CT | `iphone-kopia` | Kopia iPhone'a przez Wi-Fi ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)); działa tylko w nocnym oknie ASUS-a; adres statyczny w PVE, rezerwacja do dodania |
+| `.19`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.19` |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
 
 Źródło: lista rezerwacji routera i konfiguracja gości w PVE (2026-11-06). Adresy Tailscale (`100.x`) są osobną siecią; patrz [Dostęp zdalny](#dostęp-zdalny-tailscale).
@@ -125,6 +127,7 @@ Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` prze
 | `claude.home` | `192.168.51.15` | ✅ (przez router) | ✅ |
 | `cezar.home` | `192.168.51.16` | ✅ (przez router) | ✅ |
 | `gh-runner.home` | `192.168.51.17` | ✅ (przez router, po dodaniu rezerwacji) | ✅ |
+| `iphone-kopia.home` | `192.168.51.18` | ✅ (przez router, po dodaniu rezerwacji) | ✅ |
 
 Zgodność sprawdzona zapytaniami do obu serwerów 2026-11-06. Nazwy `docker.home` i `homeassistant.home` już nie istnieją (rezerwacje `.11` i `.12` noszą na routerze nazwy `ha` i `immich`).
 

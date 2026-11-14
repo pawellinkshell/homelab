@@ -164,6 +164,9 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Klucz sejfu agenta CT 104 (HOM-134) | CT 104 `/home/dev/.config/homelab/sejf-agent/client_id`, `/home/dev/.config/homelab/sejf-agent/client_secret`, `/home/dev/.config/homelab/sejf-agent/haslo` | konto `agent-ct104@sejf.home.arpa`, jak wyżej | Ty · jak wyżej | tak | `Vaultwarden — agent CT 104` (kolekcja `Infrastruktura`) |
 | Klucz tunelu do sejfu z CT 104 | CT 104 `/home/dev/.ssh/id_ed25519_sejf` | tylko przekierowanie na `127.0.0.1:8222` w CT 101 | `deploy/vaultwarden/tunel-ct104` · nowy klucz tym skryptem | — | — |
 | Kopia Immicha do PBS | `pve:/etc/proxmox-backup/immich-backup.env` | repozytorium i hasło PBS | Ty · nowe hasło konta PBS, wpis w pliku | tak | `PBS — konto kopii Immicha` |
+| Kopia iPhone'a do PBS (HOM-120) | `pbs:/etc/proxmox-backup/iphone-kopia.env` | token `iphone-kopia@pbs!asus`, `DatastorePowerUser` na `wd12` | Ty · `proxmox-backup-manager user generate-token`, wpis w pliku przez `read -rs` | tak | `PBS — token kopii iPhone'a` |
+| Hasło kopii iPhone'a (HOM-120) | tylko sejf; iOS szyfruje nim kopię w CT 201 | odczyt całej kopii telefonu | Ty · zmiana tylko na telefonie (wymaga resetu ustawień) | tak (bez niego kopia jest bezużyteczna) | `iPhone — hasło kopii` |
+| Webhook HA kopii iPhone'a (HOM-120) | CT 201 `/etc/iphone-kopia/ha.webhook` | zapis czasu ostatniej kopii w HA, tylko z LAN | Ty · nowy losowy ciąg w automatyzacji HA i w pliku | nie | — |
 
 Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, która go wprowadza.
 

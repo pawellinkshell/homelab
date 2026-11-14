@@ -545,7 +545,10 @@ CONTAINER_TILES = {
     "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
     "homepage": ["homepage", "hoststats", "wud", "docker-socket-proxy"],
 }
-LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105"}
+LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105",
+             "ct201": "201"}
+# CT na ASUS-ie (węzeł pbs): dane z raportu „pbs”, który przychodzi tylko nocą (HOM-120).
+LXC_ON_ASUS = {"201"}
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
 PINNED_BY = {"immich_postgres": "ustala Immich"}
 
@@ -670,15 +673,17 @@ def render_host_updates(host, sleeps):
 
 
 def render_lxc_updates(vmid):
-    rep = load_report("pve")
+    host = "pbs" if vmid in LXC_ON_ASUS else "pve"
+    rep = load_report(host)
     if not rep:
-        return {"stan": "⚠️ brak raportu z pve"}
-    g = rep.get("lxc", {}).get(vmid)
+        return {"stan": f"⚠️ brak raportu z {host}"}
+    g = (rep.get("lxc") or {}).get(vmid)
     if g is None:
         return {"stan": "⚪ kontener nie działa (brak danych)", "sprawdzono": f"raport {when(rep['ts'])}"}
     n, sec = g.get("count", 0), g.get("security", 0)
     stan = "✅ aktualny" if not n else f"🟠 {n_pkgs(n)}" + (f", w tym {sec} bezpieczeństwa" if sec else "")
-    if time.time() - rep.get("ts", 0) > REPORT_STALE:
+    # ASUS raportuje tylko w nocnym oknie, więc dzienny „stary raport” jest normalny.
+    if time.time() - rep.get("ts", 0) > (UU_STALE if host == "pbs" else REPORT_STALE):
         stan = f"⚠️ stary raport ({when(rep['ts'])}) · " + stan
     uu = g.get("unattended") or {}
     if uu.get("reboot_required"):
@@ -815,7 +820,7 @@ def systems_rows():
         r = render_updates(svc)
         ver = (r.get("wersja") or "").split(" · ")[0]
         rows.append((name, compact(r["stan"]) + (f" · {ver}" if ver and not ver.startswith("jądro") else "")))
-    lxc = (load_report("pve") or {}).get("lxc") or {}
+    lxc = {**((load_report("pbs") or {}).get("lxc") or {}), **((load_report("pve") or {}).get("lxc") or {})}
     for vmid in LXC_TILES.values():
         r = render_lxc_updates(vmid)
         name = f"CT {vmid} {(lxc.get(vmid) or {}).get('name') or ''}".strip()

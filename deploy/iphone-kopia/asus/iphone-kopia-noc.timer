@@ -1,0 +1,10 @@
+[Unit]
+Description=iPhone backup in the ASUS night window (WoL 01:55, HOM-120)
+
+[Timer]
+OnCalendar=*-*-* 02:05:00
+# Persistent=false: a daytime start of the ASUS (updates, service) must not trigger a backup.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
 code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-14 (HOM-234, HOM-250, HOM-240, HOM-239, HOM-233, HOM-174, HOM-241, HOM-164)
+updated: 2026-11-14 (HOM-120, HOM-240, HOM-239, HOM-233, HOM-174, HOM-164, HOM-241, HOM-250, HOM-234)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -15,7 +15,7 @@ stale_after: 2027-02-11T00:00:00Z
 - One full tile per host and app: updates and history are rows. `check_homepage.py` fails on a repeated tile name. Tile descriptions: no shell commands, no `*.ts.net` addresses (those go to bookmarks „Poza domem”). A component without its own UI (beets, Essentia) links to its docs.
 - Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
 - Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
-- Updates: two aggregate `dynamic-list` tiles, „Systemy” (`/api/updates/systemy`: hosts + one row per CT in `LXC_TILES`) and „Aplikacje” (`/api/updates/aplikacje`: WUD containers grouped by compose project, names in `STACK_NAMES`, plus AdGuard and HAOS). Per-service `/api/updates/<svc>` stays (stable). A new CT needs an `LXC_TILES` entry; `check_homepage.py` checks every `proxmoxType: lxc` tile has one. Thresholds and hosts are at the top of `hoststats.py`.
+- Updates: two aggregate `dynamic-list` tiles, „Systemy” (`/api/updates/systemy`: hosts + one row per CT in `LXC_TILES`) and „Aplikacje” (`/api/updates/aplikacje`: WUD containers grouped by compose project, names in `STACK_NAMES`, plus AdGuard and HAOS). Per-service `/api/updates/<svc>` stays (stable). A new CT needs an `LXC_TILES` entry; `check_homepage.py` checks every `proxmoxType: lxc` tile has one. Thresholds and hosts are at the top of `hoststats.py`. CTs on the ASUS are listed in `LXC_ON_ASUS` and read the `pbs` update report (staleness `UU_STALE`, ASUS sleeps by day). `config/proxmox.yaml` has a `pbs` instance (ASUS token) for `proxmoxNode: pbs` tiles (CT 201, HOM-120).
 - Agenci page: tiles „Bramka podglądu” (siteMonitor `:8200/zdrowie`, HOM-233) and „Przeglądarka agentów” (`:8205/zdrowie`, HOM-234). `Czynności agentów` (`/api/agenci`) shows lane 1–3 counters from the `agents` block of the pve update report (`deploy/update-report`, hourly); `Claude — limity` shows weekly „zezwól” prompts (`deploy/claude-usage`).
 - Kopie zapasowe group: tile „Zrzuty baz” (`/api/zrzuty`, HOM-250) reads `/mnt/crucial/zrzuty-stan/stan.json` (ro mount `/zrzuty-stan`, written by `zrzuty-baz` on pve).
 - Start tile „Do zrobienia dla mnie” (HOM-244): `dynamic-list` on `/api/dla-mnie` with `target: "{link}"` (every row is a link); sources Linear (`czeka-na-właściciela`), GitHub open non-draft PRs, terminy ≤7 d, bank consents ≤14 d, HA/AdGuard 🟠. Linear/GitHub read every 5 min by a thread with own read-only keys `HOSTSTATS_LINEAR_TOKEN`/`HOSTSTATS_GITHUB_TOKEN`; missing key = „⚪ brak klucza”, never an error. Start menu badge = `menu["Start"]` in `/api/summary`.

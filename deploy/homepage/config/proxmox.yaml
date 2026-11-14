@@ -5,3 +5,8 @@ pve:
   url: https://192.168.51.10:8006
   token: "{{HOMEPAGE_VAR_PVE_TOKEN_ID}}"
   secret: "{{HOMEPAGE_VAR_PVE_TOKEN_SECRET}}"
+# ASUS (węzeł pbs, HOM-120): CT 201 kopii iPhone'a; ASUS działa tylko nocą, w dzień brak stanu.
+pbs:
+  url: https://192.168.51.14:8006
+  token: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_ID}}"
+  secret: "{{HOMEPAGE_VAR_ASUS_PVE_TOKEN_SECRET}}"
