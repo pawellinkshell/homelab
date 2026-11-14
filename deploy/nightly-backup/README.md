@@ -62,6 +62,8 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `kopia-poza-domem` | `/usr/local/sbin/kopia-poza-domem` (kopia poza domem, opis niżej) | `0700` |
 | `kopia-poza-domem.service`, `kopia-poza-domem.timer` | `/etc/systemd/system/` (codziennie 05:00) | `0644` |
 | `kopia-poza-domem-narzedzia.service`, `kopia-poza-domem-narzedzia.timer` | `/etc/systemd/system/` (sobota 10:30 i 10 min po włączeniu) | `0644` |
+| `asus-zasilanie` | `/usr/local/sbin/asus-zasilanie` (przyciski „Włącz”/„Wyłącz” ASUS-a na Homepage, [HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272), opis w [ASUS: WoL i wyłączanie](../../docs/asus-pve-pbs.md#ręcznie-przyciski-na-homepage)) | `0700` |
+| `asus-zasilanie.service` | `/etc/systemd/system/` (działa stale, co 2 s sprawdza zlecenie od `claude-gate`) | `0644` |
 
 Tylko na hoście (nie w repo):
 
@@ -95,6 +97,8 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 ## Testy
 
 `python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1), kopia poza domem z udawanym resticiem (brak konfiguracji to nie błąd, hasło z prawami innymi niż 600 odrzucone, niezamontowany albo pusty Crucial = błąd, brak repozytorium, limit pasma i wykluczenia w poleceniu, niedzielny `prune` i `check`, nieczytelne pliki = ostrzeżenie, błąd nie kasuje daty ostatniej udanej kopii, instalacja narzędzi tylko przy zgodnej sumie, aktualizacja przez `self-update`, koniec przed 01:55).
+
+`python3 deploy/nightly-backup/test_asus_zasilanie.py`: przyciski ASUS-a (HOM-272) — zlecenie odebrane i usunięte, stare (> 2 min), nieznane i uszkodzone odrzucone, „Włącz” gdy ASUS już działa, udane i nieudane budzenie, „Wyłącz” gdy już wyłączony, przez `pve-op asus-poweroff`, odmowa pve-op po polsku (okno kopii, zadanie PBS), PBS nadal odpowiada po wyłączeniu.
 
 ## Zrzuty baz przed kopią poza domem (HOM-250)
 

@@ -3,7 +3,7 @@ type: Policy
 description: How the agent changes hosts without root shells.
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-updated: 2026-11-14 (HOM-228, HOM-251, HOM-134, HOM-233, HOM-223, HOM-212, HOM-182)
+updated: 2026-11-14 (HOM-228, HOM-272, HOM-251, HOM-134, HOM-233, HOM-223, HOM-212, HOM-182)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last
@@ -12,7 +12,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:55–04:47 for backup), CT 101 apps (Docker), CT 103 agent (192.168.51.15), CT 104 Cezar, CT 105 `gh-runner` (GitHub Actions runner; pve-op: status, restart the runner unit, apt-upgrade, snapshot).
 - `ssh pve-op <op>`: no toggle, mode `enforce`, logged, 40 changing ops per local day (`policy.toml` `[limits]`, resets at midnight; HOM-223). When used up: wait for midnight, never copy files via `ssh docker` instead. `ssh pve-op help` lists ops; `can-i <op> <args>` dry-checks.
 - Ops: status, logs, run listed oneshot units (incl. `kopia-poza-domem-narzedzia.service`, HOM-251), restart listed services, snapshots, `apt-upgrade` in CTs, `deploy <component>` (files from `origin/main` per `deploy/<c>/manifest.json`), `diag <target> config|disk|storage|snapshots|docker|sums`, `app-diff`/`app-deploy <stack>` for CT 101 (agent runs `scripts/smoke/wdroz.py <stack>` instead: deploy + smoke + `app-rollback` on failure), `mkdir-app 101 <name>`, stacks incl. `bramka` (agent gate, card `agent-gate`) and `wymiana` (file exchange, HOM-257), `asus-poweroff`.
-- Lane 2 `ssh pve|asus <command>` (owner's Homepage toggle Agenci → Claude, expires): claude-gate on the host judges it (hard rules → read list → Jev), logs it, snapshots the guest before the first change. `/etc/claude-gate/lane2-mode` = `shadow` → runs nothing. Read list = plainest form only (HOM-182): one line, no `$`, backtick, `\`, `#` (except a trailing `# HOM-xx`), heredoc or mixed quotes, nothing outside quotes but words, `; | && ||` and /dev/null redirects; any other form goes to Jev (+ snapshot).
+- Lane 2 `ssh pve|asus <command>` (owner's Homepage toggle Agenci → Claude, expires): claude-gate on the host judges it (hard rules → read list → Jev), logs it, snapshots the guest before the first change. `/etc/claude-gate/lane2-mode` = `shadow` → runs nothing. claude-gate also takes the owner's ASUS buttons (HOM-272): `POST /api/asus` only writes a request file to its state dir; root `asus-zasilanie` (card `backup`) runs it, claude-gate itself never gains power rights. Read list = plainest form only (HOM-182): one line, no `$`, backtick, `\`, `#` (except a trailing `# HOM-xx`), heredoc or mixed quotes, nothing outside quotes but words, `; | && ||` and /dev/null redirects; any other form goes to Jev (+ snapshot).
 - Lane 3 `ssh pve-ask|asus-ask <command>`: owner approves in Claude Code. `scp`, `rsync`, ssh options and IP forms always ask (managed settings, `deploy/claude-code`).
 
 ## Do

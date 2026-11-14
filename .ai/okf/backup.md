@@ -3,7 +3,7 @@ type: Module
 description: What is backed up, when, and how to verify the night.
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-updated: 2026-11-14 (HOM-251, HOM-120, HOM-257, HOM-227, HOM-250)
+updated: 2026-11-14 (HOM-272, HOM-251, HOM-120, HOM-257, HOM-227, HOM-250)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -19,10 +19,11 @@ stale_after: 2027-02-11T00:00:00Z
 - iPhone (HOM-120, `deploy/iphone-kopia`): ASUS timer `iphone-kopia-noc` 02:05 runs `idevicebackup2` over Wi-Fi in CT 201 (retries to 04:15), data on WD12 `/mnt/datastore/wd12/iphone-kopia` (bind mount, backup=0), then pxar → `host/iphone-auto` (7/4/6, token `iphone-kopia@pbs!asus`). ASUS poweroff key's forced command becomes `asus-poweroff-po-iphone` (waits ≤90 min for that unit). Not deployable via pve-op: owner installs on ASUS.
 - `zrzuty-baz` (Python, pve root, `timeout 900`, never fatal): newest vault copy (< 3 h) + `attachments/`/`sends/` tar, `pg_dump -Fc` of Firefly and Spliit (+ Firefly `upload` volume tar) → `/mnt/crucial/zrzuty/<item>/` (host root 700/600; unreadable from unprivileged CT 101), staged in CT `/var/tmp/zrzuty-baz`, `pct pull` + sha256 match, keep 7 per kind. State without secrets `/mnt/crucial/zrzuty-stan/stan.json` (`ts`, `wynik`, `pozycje`) → Homepage tile „Zrzuty baz” (`/api/zrzuty`) and `vzdump-check` (missing/older than 01:55/failed item = exit 1). Input for offsite restic (HOM-251, `docs/kopia-poza-domem.md`). `/mnt/crucial/zrzuty` is in no pxar job (sources are in vzdump).
 - Offsite (HOM-251, `kopia-poza-domem` in nightly-backup, `docs/kopia-poza-domem.md` „Wysyłka poza dom”): pve timer 05:00 → restic over rclone to Google Drive `rclone:gdrive:homelab-restic`, sources `/mnt/crucial/{immich,dokumenty,poczta,zrzuty}` minus Immich `thumbs`/`encoded-video`; upload limit `KOPIA_LIMIT_KIB` (default 1500 KiB/s, in unit), `RuntimeMaxSec=20h30min` (ends ~01:30, SIGTERM → SIGINT to restic, state `przerwane`, resumes next day). Retention 7/4/12, Sunday prune + `check --read-data-subset=0.5%`. Refuses unmounted/empty Crucial. `restic()` returns stdout+stderr with rclone NOTICE lines (shared client_id warning, retiring 2026) dropped; `short()` keeps the tail. Secrets owner-only `/etc/kopia-poza-domem/{haslo,rclone.conf}`; missing = `brak-konfiguracji`, exit 0. State `/mnt/crucial/zrzuty-stan/poza-domem.json` (+ `poza-domem-narzedzia.json`) → tile „Kopia poza domem” (`/api/poza-domem`) and `vzdump-check` (error: last run `blad` or no success > 30 h, except first upload). Tools: `kopia-poza-domem narzedzia` (Sat 10:30 + 10 min after timer start) installs pinned restic/rclone with sha256, then `self-update`/`selfupdate`.
+- Manual ASUS power (HOM-272): `asus-zasilanie.service` (root, pve, in nightly-backup) polls `/var/lib/claude-gate/asus-zadanie.json` every 2 s (written by claude-gate `POST /api/asus`, owner password; requests > 120 s old dropped). `wlacz` = run `wake-pbs-for-backup` script (not the unit, so vzdump-check never sees a day wake); `wylacz` = `pve-op asus-poweroff` (backup window, nightly units, vzdump, PBS tasks; counts toward the pve-op daily limit). Result `/run/asus-zasilanie/wynik.json` → claude-gate `GET /api/asus` → Homepage. Tests: `deploy/nightly-backup/test_asus_zasilanie.py`.
 - CT 101 cannot take snapshots (Crucial bind mount); vzdump is its protection.
 
 ## Do
-1. Change files in `deploy/nightly-backup/`, run `python3 deploy/nightly-backup/test_nightly_backup.py`.
+1. Change files in `deploy/nightly-backup/`, run `python3 deploy/nightly-backup/test_nightly_backup.py` (and `test_asus_zasilanie.py`).
 2. After merge, outside 01:55–04:47: `ssh pve-op deploy-diff nightly-backup`, then `deploy nightly-backup`.
 3. New app with data outside vzdump: add its own pxar step in `immich-pbs-backup` and a card line here.
 
