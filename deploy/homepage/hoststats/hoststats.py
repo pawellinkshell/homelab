@@ -15,6 +15,9 @@ z otwartym panelem mogła odczytać podsumowanie.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
+Do zrobienia dla mnie (HOM-244): GET /api/dla-mnie — co czeka na właściciela (Linear, GitHub, terminy,
+zgody banków, aktualizacje do kliknięcia); Linear i GitHub osobnymi kluczami tylko do odczytu.
+
 Sekrety czyta ze zmiennych środowiskowych (te same co Homepage, z .env):
 HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_TOKEN_*.
 Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor).
@@ -798,7 +801,8 @@ UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTA
 STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "vaultwarden": "Vaultwarden",
                "homepage": "Homepage", "ezviz-proxy": "Wizjer EZVIZ", "filebrowser": "FileBrowser",
                "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
-               "paperless": "Paperless-ngx", "poczta": "Poczta", "spliit": "Spliit"}
+               "paperless": "Paperless-ngx", "poczta": "Poczta", "spliit": "Spliit",
+               "wymiana": "Wymiana plików"}
 
 
 def compact(stan):
@@ -1224,6 +1228,197 @@ def agents_render(now=None):
             "tydzien": week}
 
 
+# --- do zrobienia dla mnie (HOM-244) ----------------------------------------------
+# Kafelek „Do zrobienia dla mnie” (strona Start): co czeka na właściciela, z pięciu źródeł, każda
+# pozycja z linkiem. Wynik: GET /api/dla-mnie (wiersze dla display: dynamic-list) i licznik
+# menu["Start"] w /api/summary. Linear i GitHub czyta wątek co 5 min osobnymi kluczami tylko do
+# odczytu (HOSTSTATS_LINEAR_TOKEN, HOSTSTATS_GITHUB_TOKEN w .env); bez klucza źródło jest pominięte.
+# Terminy, zgody banków i aktualizacje pochodzą z danych, które hoststats już ma.
+
+DLA_INTERVAL = 5 * 60        # s między odczytami Lineara i GitHuba
+DLA_SHOWN = 3                # tyle pozycji z jednego źródła pokazuje kafelek
+DLA_TERM_DAYS = 7            # terminy z dokumentów: po terminie i w ciągu tylu dni
+DLA_TITLE = 40               # znaków tytułu w wierszu
+LINEAR_API = "https://api.linear.app/graphql"
+LINEAR_LABEL = "czeka-na-właściciela"
+LINEAR_LIST = "https://linear.app/pawel-linkshell-homelab/team/HOM/active"
+GITHUB_HOME_REPO = "pawellinkshell/homelab"
+PAPERLESS_URL = "http://192.168.51.12:8000"
+IMPORTER_URL = "https://finanse.tail5ef6d5.ts.net:8443"
+UPDATES_PAGE = "http://192.168.51.12:3000/#kopie-i-aktualizacje"
+CLICK_UPDATES = (("homeassistant", "Home Assistant OS", "http://192.168.51.11/config/updates"),
+                 ("adguard", "AdGuard Home", "http://192.168.51.13"))
+DLA = {src: {"items": None, "ts": None, "error": None} for src in ("linear", "github")}
+_LINEAR_Q = "query($f: IssueFilter) { issues(filter: $f, first: 50) { nodes { identifier title url priority } } }"
+
+
+def _post_json(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "homelab-hoststats",
+                                          **headers})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return json.load(r)
+
+
+def linear_waiting(token):
+    """Open HOM issues labelled czeka-na-właściciela, urgent first (same filter as scripts/agent/owner-inbox)."""
+    f = {"team": {"key": {"eq": "HOM"}}, "labels": {"some": {"name": {"eqIgnoreCase": LINEAR_LABEL}}},
+         "state": {"type": {"nin": ["completed", "canceled"]}}}
+    data = _post_json(LINEAR_API, {"query": _LINEAR_Q, "variables": {"f": f}}, {"Authorization": token})
+    if data.get("errors"):
+        raise ValueError(str(data["errors"][0].get("message", "błąd Lineara"))[:120])
+    nodes = data["data"]["issues"]["nodes"]
+    nodes.sort(key=lambda i: (i.get("priority") or 9, int(i["identifier"].split("-")[1])))
+    return [{"nazwa": i["identifier"], "stan": i["title"], "link": i["url"]} for i in nodes]
+
+
+def github_waiting(token):
+    """Open, non-draft PRs of the homelab repo, oldest first: agents report a PR only when it waits on the owner."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{GITHUB_HOME_REPO}/pulls?state=open&per_page=50",
+                                 headers={"User-Agent": "homelab-hoststats", "Accept": "application/vnd.github+json",
+                                          "Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        pulls = json.load(r)
+    pulls = sorted((p for p in pulls if not p.get("draft")), key=lambda p: p["number"])
+    return [{"nazwa": f"#{p['number']}", "stan": p["title"], "link": p["html_url"]} for p in pulls]
+
+
+DLA_FETCH = {"linear": ("HOSTSTATS_LINEAR_TOKEN", linear_waiting), "github": ("HOSTSTATS_GITHUB_TOKEN", github_waiting)}
+
+
+def dla_refresh():
+    for src, (var, fetch) in DLA_FETCH.items():
+        token = os.environ.get(var, "").strip()
+        if not token:
+            continue
+        try:
+            items = fetch(token)
+            with LOCK:
+                DLA[src].update(items=items, ts=time.time(), error=None)
+        except Exception as e:  # the token is only in a request header, never in the exception text
+            with LOCK:
+                DLA[src]["error"] = f"{type(e).__name__}: {e}"[:120]
+
+
+def dla_collector():
+    while True:
+        dla_refresh()
+        time.sleep(DLA_INTERVAL)
+
+
+def _short(text):
+    text = " ".join(str(text or "?").split())
+    return text if len(text) <= DLA_TITLE else text[:DLA_TITLE - 1] + "…"
+
+
+def dla_remote(src, now):
+    """(note, items, level) for Linear or GitHub from the cache; note None = plain count."""
+    if not os.environ.get(DLA_FETCH[src][0], "").strip():
+        return "⚪ brak klucza (docs/sekrety.md)", [], 0
+    with LOCK:
+        items, ts, err = DLA[src]["items"], DLA[src]["ts"], DLA[src]["error"]
+    if items is None:
+        return (f"⚠️ błąd odczytu: {err}", [], 1) if err else ("⚪ czekam na pierwszy odczyt", [], 0)
+    if err:
+        return f"⚠️ błąd odczytu, lista z {when(ts)}", items, 1
+    return None, items, 0
+
+
+def dla_terms(now):
+    s = _term_json()
+    if not s or not s.get("ts"):
+        return "⚪ terminy z dokumentów nie wdrożone", [], 0
+    today = datetime.date.fromtimestamp(now)
+    until = (today + datetime.timedelta(days=DLA_TERM_DAYS)).isoformat()
+    items = sorted((s.get("po_terminie") or []) + (s.get("najblizsze") or []), key=lambda p: str(p.get("termin", "")))
+    rows, late = [], 0
+    for p in items:
+        termin = str(p.get("termin") or "")
+        if not termin or termin > until:
+            continue
+        overdue = termin < today.isoformat()
+        late += overdue
+        try:
+            d = f"{datetime.date.fromisoformat(termin):%d.%m}"
+        except ValueError:
+            d = "?"
+        co = " ".join(x for x in (p.get("akcja"), p.get("kwota")) if x)
+        text = f"{'⚠️ ' if overdue else ''}{co + ' — ' if co else ''}{p.get('tytul', '?')}"
+        link = f"{PAPERLESS_URL}/documents/{p['id']}/details" if p.get("id") else f"{PAPERLESS_URL}/documents"
+        rows.append({"nazwa": d, "stan": text, "link": link})
+    return (f"⚠️ {late} po terminie" if late else None), rows, 1 if late else 0
+
+
+def dla_consents(now):
+    s = _fin_json()
+    if not s or not s.get("ts"):
+        return "⚪ pobieranie z banków nie wdrożone", [], 0
+    rows, lvl = [], 0
+    for _, b in sorted((s.get("banki") or {}).items()):
+        days = fin_consent_days(b, now)
+        if b.get("zgoda_wygasla") or (days is not None and days < 0):
+            rows.append({"nazwa": b.get("nazwa", "?"), "stan": "⚠️ zgoda wygasła — połącz ponownie",
+                         "link": IMPORTER_URL})
+            lvl = 1
+        elif days is not None and days <= FIN_CONSENT_WARN:
+            rows.append({"nazwa": b.get("nazwa", "?"), "link": IMPORTER_URL,
+                         "stan": f"zgoda wygasa za {days} {plural(days, 'dzień', 'dni', 'dni')} — odnów"})
+    return None, rows, lvl
+
+
+def dla_updates(now):
+    rows = []
+    for svc, name, link in CLICK_UPDATES:
+        r = render_updates(svc) or {}
+        if "🟠" in r.get("stan", ""):
+            rows.append({"nazwa": name, "stan": f"dostępna {r.get('dostepna', '?')} — zainstaluj", "link": link})
+    return None, rows, 0
+
+
+DLA_SOURCES = (  # nazwa wiersza, link do pełnej listy, funkcja (now) -> (uwaga, pozycje, poziom)
+    ("Zadania HOM", LINEAR_LIST, lambda now: dla_remote("linear", now)),
+    ("Pull requesty", f"https://github.com/{GITHUB_HOME_REPO}/pulls", lambda now: dla_remote("github", now)),
+    ("Terminy z dokumentów", f"{PAPERLESS_URL}/documents", dla_terms),
+    ("Zgody banków", IMPORTER_URL, dla_consents),
+    ("Aktualizacje do kliknięcia", UPDATES_PAGE, dla_updates),
+)
+
+
+def dla_collect(now):
+    """[(name, list link, note, items, level)] for every source."""
+    out = []
+    for name, link, fn in DLA_SOURCES:
+        try:
+            note, items, lvl = fn(now)
+        except Exception as e:  # one broken source must not hide the others
+            note, items, lvl = f"⚠️ błąd: {type(e).__name__}", [], 1
+        out.append((name, link, note, items, lvl))
+    return out
+
+
+def dla_count(now=None):
+    """(waiting items, level) for the Start menu badge; level 1 = something overdue or expired."""
+    now = time.time() if now is None else now
+    got = dla_collect(now)
+    return sum(len(items) for *_, items, _ in got), max((lvl for *_, lvl in got), default=0)
+
+
+def dla_render(now=None):
+    now = time.time() if now is None else now
+    rows = []
+    for name, link, note, items, _ in dla_collect(now):
+        n = len(items)
+        if n:
+            head = f"🟠 {n} czeka" + (f" · {plain(note)}" if note else "")
+        else:
+            head = note or "✅ nic nie czeka"
+        rows.append({"nazwa": name, "stan": head, "link": link})
+        rows += [{"nazwa": f"·\u00a0{i['nazwa']}", "stan": _short(i["stan"]), "link": i["link"]} for i in items[:DLA_SHOWN]]
+        if n > DLA_SHOWN:
+            rows.append({"nazwa": "·", "stan": f"i {n - DLA_SHOWN} więcej", "link": link})
+    return {"pozycje": rows}
+
+
 # --- podsumowanie (HOM-138) ------------------------------------------------------
 # Jedna linia na obszar dla kafelka „Stan homelabu” (strona Start) i liczniki dla menu (custom.js).
 # Wynik: GET /api/summary. Poziom linii wynika ze znaków w gotowych opisach kafelków:
@@ -1339,6 +1534,7 @@ def summary_render(now=None):
         stan = f"{DOT[worst]} {'awaria' if worst == 2 else 'do sprawdzenia'}: " + ", ".join(a for a, l in areas if l)
     infra = max(h_lvl, n_lvl)
     auto = max(m_lvl, t_lvl)
+    d_n, d_lvl = dla_count(now)
     return {
         "stan": stan,
         "hosty": f"{DOT[h_lvl]} {h_txt}",
@@ -1350,6 +1546,7 @@ def summary_render(now=None):
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
         # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {
+            "Start": {"n": d_n, "poziom": d_lvl},
             "Automatyzacje": {"n": bool(m_lvl) + bool(t_lvl), "poziom": auto},
             "Infrastruktura": {"n": h_n + n_n, "poziom": infra},
             "Kopie i aktualizacje": {"n": (1 if b_lvl else 0) + u_n, "poziom": max(b_lvl, u_lvl)},
@@ -1374,6 +1571,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, term_render())
         if parts == ["api", "terminy", "ha"]:
             return self._send(200, term_ha())
+        if parts == ["api", "dla-mnie"]:
+            return self._send(200, dla_render())
         if parts == ["api", "agenci"]:
             return self._send(200, agents_render())
         if parts == ["api", "summary"]:
@@ -1426,4 +1625,5 @@ if __name__ == "__main__":
     db().close()
     threading.Thread(target=collector, daemon=True).start()
     threading.Thread(target=updates_collector, daemon=True).start()
+    threading.Thread(target=dla_collector, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

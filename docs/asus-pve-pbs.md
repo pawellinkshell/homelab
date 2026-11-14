@@ -122,7 +122,7 @@ Sekrety są tylko w `/opt/homepage/.env` w CT 101. Szczegóły: [`deploy/homepag
 
 N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys` pliku limitu ładowania `charge_control_end_threshold`; `asusctl` nie był zainstalowany. Limit ładowania nie został potwierdzony jako aktywny.
 
-**Plan:** sterować zasilaczem ASUS-a listwą/gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%).
+**Plan:** sterować zasilaczem ASUS-a gniazdkiem Aqara, żeby bateria nie wisiała stale na 100% (Lenovo ma limit 60%). Projekt i automatyka HA: [ASUS: ograniczenie ładowania gniazdkiem Aqara](asus-ladowanie-gniazdko.md) ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
 
 !!! warning "Konflikt z WoL"
     Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:55) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.

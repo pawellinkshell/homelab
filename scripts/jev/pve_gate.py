@@ -74,7 +74,11 @@ SECRET_PATHS = [
     (r"\.(git-credentials|netrc|npmrc|pypirc)\b|\.(bash|zsh|python)_history\b", "credential or history file"),
     (r"(?i)\bid_(rsa|ed25519|ecdsa|dsa)\b|\.(pem|key|kdbx|p12|pfx)\b", "key file"),
     (r"(?i)passw|secret|token|credential|api[_-]?key|authkey", "secret (by name)"),
-    (r"(^|/)sek(rety)?(/|\b)|/opt/vaultwarden/data", "application secrets"),
+    (r"(^|/)sek(rety)?(/|\b)", "application secrets"),
+    # HOM-134: vault data is /opt/vaultwarden/vw-data (the old pattern named a path that does not exist).
+    (r"vw-data|/opt/vaultwarden/data|rsa_key\.pem|vaultwarden\S*:/", "vault data (Vaultwarden)"),
+    (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
+     "agent vault key or vault CLI session (HOM-134)"),
     (r"/root(/|\b)", "root's home"),
     (r"(^|[^\w.])\.(config|docker|gnupg|aws|kube|local/share/keyrings)(/|\b)", "user config or credential directory"),
     (r"/g?shadow(-|\.bak)?(?=$|[\s'\";|)&])", "password hashes (copy)"),
@@ -147,6 +151,7 @@ ALWAYS = {
     "trap": "runs a command later (trap)", "function": "shell function definition",
     "printenv": "prints the environment (secrets)", "chattr": "file attributes", "setcap": "capabilities",
     "service": "service control", "nsenter": "enters a namespace (use `pct exec`)", "ssh": "ssh to another host", "pvenode": "Proxmox node config",
+    "bw": "vault CLI (prints vault values)", "rbw": "vault CLI (prints vault values)",
 }
 
 SYSTEMCTL_READ = {"status", "is-active", "is-enabled", "is-failed", "show", "cat", "list-units", "list-timers",

@@ -1,6 +1,6 @@
 # Udostępnianie plików znajomym bez otwierania portów
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). To badanie i rekomendacja, nie wdrożenie. **Decyzja właściciela (14 listopada 2026 r.): tak, Funnel tylko dla tej jednej instancji.** Wdrożenie: [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257). Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). Badanie i rekomendacja; wdrożenie opisuje [`deploy/wymiana`](https://github.com/pawellinkshell/homelab/tree/main/deploy/wymiana) (instrukcja „Jak wysłać plik znajomemu”). **Decyzja właściciela (14 listopada 2026 r.): tak, Funnel tylko dla tej jednej instancji.** Wdrożenie: [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257). Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
 
 ## Wymagania
 
@@ -46,7 +46,11 @@ Zgodność ze wzorcem Tailscale: usługa na `127.0.0.1`, własny węzeł `wymian
 
 Link w Safari działa bez aplikacji. Własny iPhone: Tailscale na „On Demand” wyłącza się w domu (HOM-59), ale przy Funnel to bez znaczenia, bo link otwiera się przez publiczny adres. Wgrywanie przez znajomego (przycisk wysyłania w udostępnionym folderze) wymaga wsparcia w Quantum; do potwierdzenia w PoC, w razie braku znajomy odsyła pliki innym kanałem.
 
-## Zakres wdrożenia (zadanie w Backlogu)
+## Wdrożenie (HOM-257)
+
+Stos [`deploy/wymiana`](https://github.com/pawellinkshell/homelab/tree/main/deploy/wymiana): FileBrowser Quantum (tylko `/mnt/crucial/wymiana`, port `8140` wyłącznie na `127.0.0.1`), kontener `sprzatanie` (kasuje pliki starsze niż 30 dni) i sidecar Tailscale `wymiana` z Funnel. Próba (PoC) potwierdziła w Quantum 2.0.2: hasło linku, termin ważności, limit pobrań, wgrywanie przez znajomego do udostępnionego folderu (opcja „allow create”) i odrzucanie ścieżek `../`. Szczegóły testu w README stosu. Do sprawdzenia po zalogowaniu węzła: link w Safari na iPhonie poza domem.
+
+## Zakres wdrożenia (pierwotny plan)
 
 1. `deploy/wymiana/` (compose: FileBrowser Quantum + sidecar Tailscale), katalog `/mnt/crucial/wymiana`, opis.
 2. Kafelek Homepage, backup (konfiguracja i `/var/lib/tailscale`; sama zawartość `wymiana` jest tymczasowa i może być poza backupem), automatyczne aktualizacje (Renovate + WUD).
