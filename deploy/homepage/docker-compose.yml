@@ -49,6 +49,8 @@ services:
       - /opt/paperless/stan:/dokumenty-stan:ro
       # Stan zrzutów baz (HOM-250): plik JSON skryptu zrzuty-baz na pve, bez sekretów, tylko do odczytu.
       - /mnt/crucial/zrzuty-stan:/zrzuty-stan:ro
+      # Stan zbieracza zdrowia (HOM-278): czasy pobrań i błędy, bez wartości zdrowotnych, tylko do odczytu.
+      - /mnt/crucial/zdrowie/stan:/zdrowie-stan:ro
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]

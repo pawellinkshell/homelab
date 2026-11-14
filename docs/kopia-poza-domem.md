@@ -144,7 +144,7 @@ Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje 
 
 | Ustawienie | Wartość | Jak zmienić |
 |---|---|---|
-| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB | lista `SOURCES` w skrypcie |
+| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | listy `SOURCES` i `OPTIONAL_SOURCES` w skrypcie |
 | Cel | Google Drive, folder `homelab-restic`, dostęp rclone tylko do plików, które sam utworzył (`drive.file`) | `KOPIA_REPO` (plan wyjścia niżej) |
 | Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
 | Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `RuntimeMaxSec` |
@@ -176,7 +176,124 @@ Do tego czasu przebieg o 05:00 tylko zapisuje „czeka na konfigurację” (kafe
 
 ### Wspólny klucz rclone do Google Drive { #client-id }
 
-Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na wspólnym kluczu aplikacji (`client_id`) rclone dla Google Drive. Google wycofuje ten wspólny klucz w 2026 roku, więc w pewnym momencie kopia przestanie się logować i trzeba będzie założyć własny `client_id` w konsoli Google Cloud. Do tego czasu kopia działa bez zmian. Instrukcję własnego klucza przygotuje osobne zadanie w Linear; skrypt ukrywa to ostrzeżenie w dzienniku i na kafelku, żeby nie zasłaniało prawdziwych błędów.
+Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na wspólnym kluczu aplikacji (`client_id`) rclone dla Google Drive. Google wycofuje ten wspólny klucz w 2026 roku, więc w pewnym momencie kopia przestanie się logować i trzeba założyć własny `client_id` w konsoli Google Cloud. Do tego czasu kopia działa bez zmian; skrypt ukrywa to ostrzeżenie w dzienniku i na kafelku, żeby nie zasłaniało prawdziwych błędów.
+
+**Kiedy:** dopiero po pierwszej udanej nocy kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251/kopia-poza-domem-timer-restic-na-pve-z-limitem-pasma-i-kontrola-po)), czyli gdy kafelek „Kopia poza domem” pokazuje ostatni sukces. Zmiana w trakcie pierwszego wysyłania ryzykuje przerwanie ok. 6 dób pracy.
+
+**Ważne: zakres dostępu.** Obecny token ma zakres `drive.file`, który widzi tylko pliki utworzone przez *ten sam* `client_id`. Nowy klucz nie zobaczy więc już wysłanych danych w `homelab-restic` i kopia zaczęłaby się od zera (ok. 6 dób). Żeby tego uniknąć, nowy token dostaje zakres `drive` (pełny dostęp do Dysku tego konta). Cena: szerszy dostęp w razie wycieku `rclone.conf` (plik jest `root:root 600`). Zostanie przy `drive.file` oznaczałoby wysłanie całości od nowa, dlatego ta instrukcja go nie opisuje.
+
+#### Krok 1. Projekt w konsoli Google Cloud
+
+1. Otwórz <https://console.cloud.google.com/projectcreate> (konto Google z 2 TB, to samo co dla kopii).
+2. Nazwa projektu: `homelab-rclone`, **Utwórz**. Poczekaj, aż projekt się utworzy i wybierz go na górnym pasku.
+
+#### Krok 2. Włącz Google Drive API
+
+1. Otwórz <https://console.cloud.google.com/apis/library/drive.googleapis.com> (z wybranym projektem `homelab-rclone`).
+2. Kliknij **Włącz**.
+
+#### Krok 3. Ekran zgody OAuth
+
+1. Otwórz <https://console.cloud.google.com/auth/overview> → **Rozpocznij** (Google Auth Platform).
+2. Nazwa aplikacji: `homelab-rclone`; adres e-mail pomocy: Twoje konto; **Dalej**.
+3. Odbiorcy: **Zewnętrzni** (External); **Dalej**. Dane kontaktowe: Twój e-mail; zaakceptuj zasady; **Utwórz**.
+4. **Dostęp do danych** (Data Access) → **Dodaj lub usuń zakresy** → zaznacz `https://www.googleapis.com/auth/drive` → **Aktualizuj** → **Zapisz**.
+5. **Odbiorcy** (Audience) → **Opublikuj aplikację** (Publish app) → **Potwierdź**. Status ma być **W produkcji** (In production).
+
+Publikacja jest konieczna: w trybie **Testowanie** Google unieważnia token odświeżania po 7 dniach i kopia przestałaby się logować. Aplikacja bez weryfikacji Google działa dla Twojego konta; przy logowaniu zobaczysz ostrzeżenie „Google nie zweryfikowało tej aplikacji” (krok 6: **Zaawansowane** → **Przejdź do homelab-rclone (niebezpieczne)**). To Twoja własna aplikacja, nie ma tu ryzyka.
+
+#### Krok 4. Klient OAuth typu Aplikacja na komputer
+
+1. Otwórz <https://console.cloud.google.com/auth/clients> → **Utwórz klienta**.
+2. Typ aplikacji: **Aplikacja na komputer** (Desktop app); nazwa `rclone-pve`; **Utwórz**.
+3. Skopiuj **Identyfikator klienta** i **Tajny klucz klienta** (możesz też pobrać JSON). Nie wklejaj ich do czatu ani do repozytorium; zapisz je w Vaultwardenie we wpisie `Kopia poza domem — klucz Google rclone`.
+
+#### Krok 5. Zatrzymaj bieżący przebieg i zrób kopię konfiguracji (na `pve`, jako root)
+
+Zatrzymanie jest bezpieczne: restic wznowi pracę następnego dnia. Komenda sprawdza też, czy kopia jest po udanej nocy.
+
+```bash
+systemctl stop kopia-poza-domem.service
+cat /mnt/crucial/zrzuty-stan/poza-domem.json
+cp -p /etc/kopia-poza-domem/rclone.conf /etc/kopia-poza-domem/rclone.conf.stary
+ls -l /etc/kopia-poza-domem/
+```
+
+W wyniku `poza-domem.json` sprawdź, że `ostatni_sukces` jest świeży. Jeśli nie, przerwij i wróć po udanej nocy.
+
+#### Krok 6. Nowy token na laptopie z przeglądarką
+
+Na laptopie jest rclone w wersji co najmniej 1.76 ([pobranie](https://rclone.org/downloads/)). Zmienne wpisujesz przez `read`, bez echa:
+
+```bash
+read -r -p "client_id: " GCID
+read -rs -p "client_secret: " GCSECRET; echo
+rclone authorize "drive" "$(printf '{"client_id":"%s","client_secret":"%s","scope":"drive"}' "$GCID" "$GCSECRET" | base64 -w0)"
+unset GCID GCSECRET
+```
+
+(macOS: `base64 | tr -d '\n'` zamiast `base64 -w0`.) Otworzy się przeglądarka: zaloguj się kontem z 2 TB i zaakceptuj ostrzeżenie o niezweryfikowanej aplikacji. Na końcu rclone wypisze blok między `Paste the following into your remote machine --->` a `<---End paste`; to jedna linia JSON tokenu (`{"access_token":…}`). Skopiuj tylko ją.
+
+#### Krok 7. Zapis do `rclone.conf` (na `pve`, jako root)
+
+Trzy osobne `read`, po jednym na sekret; nic nie trafia do historii powłoki ani do `ps`. Token wklej w całości (jedna linia) po komunikacie.
+
+```bash
+read -r -p "client_id: " GCID
+read -rs -p "client_secret: " GCSECRET; echo
+read -rs -p "token (JSON z rclone authorize): " GCTOKEN; echo
+export GCID GCSECRET GCTOKEN
+python3 - <<'PY'
+import configparser, os
+p = "/etc/kopia-poza-domem/rclone.conf"
+c = configparser.RawConfigParser()
+c.read(p)
+s = c["gdrive"]
+s["client_id"] = os.environ["GCID"]
+s["client_secret"] = os.environ["GCSECRET"]
+s["token"] = os.environ["GCTOKEN"]
+s["scope"] = "drive"
+with open(p, "w") as f:
+    c.write(f)
+os.chmod(p, 0o600)
+PY
+unset GCID GCSECRET GCTOKEN
+ls -l /etc/kopia-poza-domem/rclone.conf
+```
+
+Wynik: `-rw------- 1 root root`. Gdyby skrypt zgłosił `KeyError: 'gdrive'`, sekcja ma inną nazwę: sprawdź `grep '^\[' /etc/kopia-poza-domem/rclone.conf` (nie wyświetlaj całego pliku) i przekaż nazwę w HOM-269.
+
+#### Krok 8. Sprawdzenie połączenia
+
+```bash
+export RCLONE_CONFIG=/etc/kopia-poza-domem/rclone.conf
+/usr/local/bin/rclone lsd gdrive: 2>&1 | head -20
+/usr/local/bin/rclone size gdrive:homelab-restic 2>&1 | tail -5
+unset RCLONE_CONFIG
+```
+
+Oczekiwane: na liście jest katalog `homelab-restic`, `size` pokazuje dotychczasowy rozmiar repozytorium, a w wyniku **nie ma** linii `NOTICE` o wspólnym kluczu. Jeśli `homelab-restic` nie ma albo jest błąd logowania, wróć do poprzedniej konfiguracji i napisz w HOM-269:
+
+```bash
+cp -p /etc/kopia-poza-domem/rclone.conf.stary /etc/kopia-poza-domem/rclone.conf
+```
+
+#### Krok 9. Następna noc
+
+Przebieg o 05:00 ruszy sam. Następnego dnia sprawdź na `pve`:
+
+```bash
+cat /mnt/crucial/zrzuty-stan/poza-domem.json
+journalctl -u kopia-poza-domem.service --since "-26h" --no-pager | tail -30
+```
+
+Oczekiwane: `wynik` to `ok` (albo `przerwane` podczas wysyłania, które wznawia się dalej), `ostatni_sukces` ze świeżą datą, w dzienniku nie ma `NOTICE` ani błędów logowania (skrypt i tak ukrywa `NOTICE` z restic, więc kontrolą jest krok 8). Kafelek „Kopia poza domem” na Homepage zielony. Gdy wszystko się zgadza, możesz usunąć `rclone.conf.stary`:
+
+```bash
+rm /etc/kopia-poza-domem/rclone.conf.stary
+```
+
+Po zakończeniu agent przepisze ten fragment na stan „zrobione” i usunie z niego ostrzeżenie o wycofaniu klucza.
 
 ### Gdzie widać wynik
 

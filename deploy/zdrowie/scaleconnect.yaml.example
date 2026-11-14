@@ -1,0 +1,6 @@
+# SmartScaleConnect (HOM-278): My TANITA → lokalny plik CSV, bez wysyłania gdziekolwiek.
+# Prawdziwy plik: /opt/zdrowie/tanita-konfig/scaleconnect.yaml (600, właściciel 1000), tworzony
+# poleceniem z docs/zdrowie.md, nigdy w repo. LOGIN i HASLO to dane konta https://mytanita.eu
+sync_tanita:
+  from: tanita LOGIN HASLO
+  to: csv /wyjscie/tanita.csv
