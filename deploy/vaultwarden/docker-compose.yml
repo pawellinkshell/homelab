@@ -6,6 +6,9 @@ services:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=true
       - TS_SERVE_CONFIG=/config/serve.json
+    # HOM-134: vault API for agents in CT 103/104, only through an SSH tunnel to CT 101 (no LAN port).
+    ports:
+      - "127.0.0.1:8222:80"
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
