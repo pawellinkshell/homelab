@@ -1,6 +1,6 @@
 # Udostępnianie plików znajomym bez otwierania portów
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). To badanie i rekomendacja, nie wdrożenie. Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-16](https://linear.app/pawel-linkshell-homelab/issue/HOM-16). To badanie i rekomendacja, nie wdrożenie. **Decyzja właściciela (14 listopada 2026 r.): tak, Funnel tylko dla tej jednej instancji.** Wdrożenie: [HOM-257](https://linear.app/pawel-linkshell-homelab/issue/HOM-257). Opis funkcji zewnętrznych narzędzi pochodzi z ich dokumentacji i trzeba go potwierdzić w próbie (PoC) przed wdrożeniem.
 
 ## Wymagania
 
@@ -32,7 +32,7 @@ Dlaczego osobna, a nie obecny FileBrowser (`:8090`, gdzie leży `/mnt/crucial/me
 - Logowanie do panelu tylko dla mnie (silne hasło, brak rejestracji). Znajomi nie mają konta: dostają **link udostępniania** z hasłem, terminem ważności (np. 7 dni) i, jeśli wersja to wspiera, limitem pobrań. To do sprawdzenia w PoC.
 - Funnel działa przez Tailscale (połączenie wychodzące), więc router nie zmienia się. Znajomy otwiera `https://wymiana.tail5ef6d5.ts.net/...` w Safari, bez aplikacji.
 
-Zgodność ze wzorcem Tailscale: usługa na `127.0.0.1`, własny węzeł `wymiana` (sidecar Tailscale w Dockerze, obraz pod Renovate), kafelek Homepage, `/var/lib/tailscale` w backupie, wyłączone wygasanie klucza. **Odstępstwo od wzorca:** wzorzec mówi „never funnel”; tu Funnel jest celem i dotyczy wyłącznie tej jednej, odizolowanej instancji. Wymaga to zgody właściciela i włączenia Funnel w ACL tailnetu (`nodeAttrs` z `funnel`), czego agent nie zrobi sam.
+Zgodność ze wzorcem Tailscale: usługa na `127.0.0.1`, własny węzeł `wymiana` (sidecar Tailscale w Dockerze, obraz pod Renovate), kafelek Homepage, `/var/lib/tailscale` w backupie, wyłączone wygasanie klucza. **Odstępstwo od wzorca:** wzorzec mówi „never funnel”; tu Funnel jest celem i dotyczy wyłącznie tej jednej, odizolowanej instancji. Zgoda właściciela jest (14.11.2026, „tak, Funnel tylko dla tej instancji”). Zostaje włączenie Funnel w ACL tailnetu (`nodeAttrs` z `funnel`), czego agent nie zrobi sam.
 
 ### Ryzyka i środki zaradcze
 
