@@ -3,7 +3,7 @@ type: Policy
 description: How the agent changes hosts without root shells.
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-updated: 2026-11-14 (HOM-251, HOM-134, HOM-233, HOM-223, HOM-212, HOM-182)
+updated: 2026-11-14 (HOM-228, HOM-251, HOM-134, HOM-233, HOM-223, HOM-212, HOM-182)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last
@@ -18,7 +18,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Do
 - Prefer pve-op; else lane 2; lane 3 when lane 2 is in shadow or stopped the command (never rephrase to get past it). Add `# HOM-xx` to commands; one combined call: state before, change, verify.
 - Plain `ssh pve-op <op>`; options like `ssh -o …` are denied by managed settings.
-- Vault (HOM-134): `bw`/`rbw` and Read of `~/.config/homelab/sejf-agent` are denied in CT 103; lane 2 hard rules stop `bw`, `vw-data`, `sejf-agent`, `BW_*` session variables. Use the vault only via `scripts/sejf/` / HOM-228 script (`docs/sejf-agenci.md`).
+- Vault (HOM-134): `bw`/`rbw` and Read of `~/.config/homelab/sejf-agent` are denied in CT 103; lane 2 hard rules stop `bw`, `vw-data`, `sejf-agent`, `BW_*` session variables. Use the vault only via `scripts/sejf/sejf-dostep` and `scripts/agent/sekret` (HOM-228, `docs/sejf-agenci.md`).
 
 ## Don't
 - No workarounds when access is off: no `docker run -v /:/host` in CT 101, no `curl -k` to the PVE API (pin the key).
