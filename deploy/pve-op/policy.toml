@@ -42,8 +42,14 @@ read_units = [
     "immich-library-backup.timer",
     "vzdump-check.service",
     "vzdump-check.timer",
+    "kopia-poza-domem.service",
+    "kopia-poza-domem.timer",
+    "kopia-poza-domem-narzedzia.service",
+    "kopia-poza-domem-narzedzia.timer",
 ]
-run_units = ["update-report.service", "vzdump-check.service"]
+# kopia-poza-domem-narzedzia: install/update restic and rclone (HOM-251); the backup itself
+# runs only from its timer.
+run_units = ["update-report.service", "vzdump-check.service", "kopia-poza-domem-narzedzia.service"]
 restart_units = ["glances-api@192.168.51.10.service"]
 
 [targets.100]

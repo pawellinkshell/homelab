@@ -331,6 +331,22 @@
               label: Ostatnie zrzuty
             - field: pozycje
               label: Bazy
+    - Kopia poza domem:
+        icon: mdi-cloud-lock
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+        description: restic → Google Drive, szyfrowana · Immich, dokumenty, poczta, zrzuty baz · co dzień od 05:00 z limitem pasma
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/poza-domem
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Ostatnia kopia
+            - field: szczegoly
+              label: Szczegóły
+            - field: narzedzia
+              label: Wersje
     - Ostatni vzdump:
         icon: mdi-backup-restore
         href: https://pve.home:8006/#v1:0:=node%2Fpve

@@ -1,0 +1,23 @@
+[Unit]
+Description=Kopia poza domem: restic → Google Drive przez rclone (HOM-251)
+Documentation=https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
+After=network-online.target
+Wants=network-online.target
+WantsMountsFor=/mnt/crucial
+
+[Service]
+Type=oneshot
+# Limit wysyłania w KiB/s (1500 KiB/s ≈ 12 Mb/s). Zmiana: KOPIA_LIMIT_KIB tutaj (PR)
+# albo nakładka `systemctl edit kopia-poza-domem.service` (docs/kopia-poza-domem.md).
+Environment=KOPIA_LIMIT_KIB=1500
+ExecStart=/usr/local/sbin/kopia-poza-domem nocna
+# 3 = snapshot jest, ale część plików nieczytelna (ostrzeżenie w stanie i w vzdump-check)
+SuccessExitStatus=3
+# Start 05:00, koniec najpóźniej ok. 01:30, przed oknem nocnego backupu 01:55.
+# Pierwsze wysyłanie (ok. 700 GB) trwa kilka dób; przerwany restic wznawia następnego dnia.
+RuntimeMaxSec=20h30min
+# SIGTERM tylko do skryptu: przekazuje SIGINT do restica, który zapisuje indeks.
+KillMode=mixed
+TimeoutStopSec=180
+Nice=10
+IOSchedulingClass=idle

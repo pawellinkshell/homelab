@@ -1,0 +1,9 @@
+[Unit]
+Description=Codzienna kopia poza domem o 05:00, po nocnym backupie i oknie ASUS-a (HOM-251)
+
+[Timer]
+OnCalendar=*-*-* 05:00
+Persistent=false
+
+[Install]
+WantedBy=timers.target
