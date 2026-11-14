@@ -86,9 +86,15 @@ class Hook(unittest.TestCase):
         r = self.run_hook("job-start", "pbs-wd12")
         self.assertEqual(r.returncode, 0)
         self.assertIn("vaultwarden-db-backup", r.stdout)
+        self.assertIn("zrzuty-baz", r.stdout)
+
+    def test_dumps_run_after_vault_copy(self):
+        hook = read("immich-after-vzdump")
+        self.assertLess(hook.index("vaultwarden-db-backup}"), hook.index("zrzuty-baz}"))
 
     def test_job_start_failure_never_stops_vzdump(self):
-        env = {"PATH": "/usr/bin:/bin", "STOREID": "pbs-wd12", "VW_BACKUP": "/bin/false"}
+        env = {"PATH": "/usr/bin:/bin", "STOREID": "pbs-wd12", "VW_BACKUP": "/bin/false",
+               "ZRZUTY": "/bin/false"}
         r = subprocess.run(["bash", path("immich-after-vzdump"), "job-start"], env=env,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
@@ -145,6 +151,144 @@ class VaultwardenCopy(unittest.TestCase):
         r, _, _ = self.run_copy(cli_line="Something else")
         self.assertEqual(r.returncode, 1)
         self.assertIn("nieoczekiwany", r.stderr)
+
+
+def load_dumps():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("zrzuty_baz", path("zrzuty-baz"))
+    spec = importlib.util.spec_from_loader("zrzuty_baz", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+class Dumps(unittest.TestCase):
+    """zrzuty-baz with ct()/pull() faked over a temp dir that stands for the CT 101 disk."""
+
+    def setUp(self):
+        import sqlite3
+        import tempfile
+        self.zb = load_dumps()
+        self.tmp = tempfile.mkdtemp()
+        self.ctroot = os.path.join(self.tmp, "ct")
+        self.zb.DEST = os.path.join(self.tmp, "crucial", "zrzuty")
+        self.zb.STATE = os.path.join(self.tmp, "crucial", "zrzuty-stan", "stan.json")
+        self.zb.KEEP = 2
+        self.zb.log = lambda msg, err=False: self.logs.append(msg)
+        self.logs, self.calls = [], []
+        self.vw_age, self.tables, self.magic, self.pull_corrupt = 60, "12", b"PGDMP", False
+        kopie = self.ct_path(self.zb.VW + "/kopie")
+        os.makedirs(kopie)
+        con = sqlite3.connect(os.path.join(kopie, "db_20261114_010000.sqlite3"))
+        con.execute("CREATE TABLE users (uuid TEXT)")
+        con.execute("CREATE TABLE ciphers (uuid TEXT)")
+        con.execute("INSERT INTO users VALUES ('u')")
+        con.commit()
+        con.close()
+        self.zb.ct, self.zb.pull = self.fake_ct, self.fake_pull
+
+    def ct_path(self, p):
+        return os.path.join(self.ctroot, p.lstrip("/"))
+
+    def put(self, script, data):
+        target = script.rsplit("> ", 1)[1].split()[0]
+        with open(self.ct_path(target), "wb") as f:
+            f.write(data)
+
+    def fake_ct(self, script, timeout=600):
+        import hashlib
+        import time as t
+        self.calls.append(script)
+        if script.startswith("rm -rf") and "mkdir" in script:
+            os.makedirs(self.ct_path(self.zb.STAGE), exist_ok=True)
+            return ""
+        if "stat -c" in script:
+            src = self.zb.VW + "/kopie/db_20261114_010000.sqlite3"
+            return f"{int(t.time()) - self.vw_age} {src}\n"
+        if script.startswith("sha256sum "):
+            with open(self.ct_path(script.split()[1]), "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest() + "  x\n"
+        if "pg_dump" in script:
+            if not self.tables.isdigit():
+                raise self.zb.Fail("pg_dump: connection refused")
+            self.put(script, self.magic + b"dump")
+            return self.tables + "\n"
+        if "tar " in script:
+            self.put(script, b"tar")
+            return ""
+        return ""
+
+    def fake_pull(self, src, dest):
+        import shutil
+        shutil.copy(self.ct_path(src), dest)
+        if self.pull_corrupt:
+            with open(dest, "ab") as f:
+                f.write(b"x")
+
+    def state(self):
+        import json
+        with open(self.zb.STATE) as f:
+            return json.load(f)
+
+    def test_all_ok(self):
+        old = os.path.join(self.zb.DEST, "firefly")
+        os.makedirs(old)
+        for n in ("firefly_20261101_020000.dump", "firefly_20261102_020000.dump"):
+            open(os.path.join(old, n), "w").close()
+        self.assertEqual(self.zb.main(), 0, self.logs)
+        s = self.state()
+        self.assertEqual(s["wynik"], "ok")
+        self.assertEqual(sorted(s["pozycje"]), ["firefly", "spliit", "vaultwarden"])
+        self.assertIn("integrity ok", s["pozycje"]["vaultwarden"]["opis"])
+        self.assertEqual(os.stat(self.zb.DEST).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(os.path.dirname(self.zb.STATE)).st_mode & 0o777, 0o755)
+        vw = os.listdir(os.path.join(self.zb.DEST, "vaultwarden"))
+        self.assertIn("db_20261114_010000.sqlite3", vw)
+        self.assertTrue(any(n.startswith("vaultwarden-pliki_") for n in vw))
+        for n in vw:
+            p = os.path.join(self.zb.DEST, "vaultwarden", n)
+            self.assertEqual(os.stat(p).st_mode & 0o777, 0o600, n)
+        ff = sorted(os.listdir(old))
+        self.assertEqual(len([n for n in ff if n.endswith(".dump")]), 2)  # KEEP=2
+        self.assertNotIn("firefly_20261101_020000.dump", ff)
+        self.assertTrue(any(n.startswith("firefly-pliki_") for n in ff))
+        self.assertFalse(any(n.startswith("spliit-pliki") for n in
+                             os.listdir(os.path.join(self.zb.DEST, "spliit"))))
+        self.assertTrue(self.calls[-1].startswith("rm -rf"))
+
+    def test_stale_vault_copy_fails_only_vault(self):
+        self.vw_age = 5 * 3600
+        self.assertEqual(self.zb.main(), 1)
+        s = self.state()
+        self.assertEqual(s["wynik"], "blad")
+        self.assertIn("starsza", s["pozycje"]["vaultwarden"]["blad"])
+        self.assertTrue(s["pozycje"]["firefly"]["ok"])
+
+    def test_pg_dump_error_recorded(self):
+        self.tables = "x"
+        self.assertEqual(self.zb.main(), 1)
+        self.assertIn("connection refused", self.state()["pozycje"]["spliit"]["blad"])
+
+    def test_not_a_dump_is_removed(self):
+        self.magic = b"HELLO"
+        self.assertEqual(self.zb.main(), 1)
+        self.assertEqual([n for n in os.listdir(os.path.join(self.zb.DEST, "spliit"))
+                          if n.endswith(".dump")], [])
+
+    def test_checksum_mismatch(self):
+        self.pull_corrupt = True
+        self.assertEqual(self.zb.main(), 1)
+        self.assertIn("sha256", self.state()["pozycje"]["firefly"]["blad"])
+        self.assertEqual([n for n in os.listdir(os.path.join(self.zb.DEST, "firefly"))
+                          if n.startswith(".")], [])
+
+    def test_ct_down(self):
+        def down(script, timeout=600):
+            raise self.zb.Fail("CT 101 is not running")
+        self.zb.ct = down
+        self.assertEqual(self.zb.main(), 1)
+        self.assertTrue(all("niedostępny" in v["blad"] for v in self.state()["pozycje"].values()))
 
 
 class Wiring(unittest.TestCase):

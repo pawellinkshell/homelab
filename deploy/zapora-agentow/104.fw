@@ -1,0 +1,25 @@
+# HOM-247: CT 104 (Cezar, 192.168.51.16) may reach the LAN only through these doors.
+# Owner installs it on pve as /etc/pve/firewall/104.fw (deploy/zapora-agentow/README.md).
+# Incoming traffic is not filtered (panel cezar.home, cezar-api from CT 103, claude-gate to Jev).
+# Internet stays open (Claude, GitHub, OpenRouter, Tailscale). Check: python3 scripts/smoke/zapora.py
+# Tailscale in CT 104 is a tunnel this firewall cannot see into: the tailnet ACL decides there.
+[OPTIONS]
+
+enable: 1
+policy_in: ACCEPT
+policy_out: ACCEPT
+
+[RULES]
+
+OUT ACCEPT -dest 192.168.51.13 -p udp -dport 53 # DNS AdGuard
+OUT ACCEPT -dest 192.168.51.13 -p tcp -dport 53 # DNS AdGuard
+OUT ACCEPT -dest 192.168.51.1 -p udp -dport 53 # DNS fallback: router
+OUT ACCEPT -dest 192.168.51.1 -p tcp -dport 53 # DNS fallback: router
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8200:8205 # read-only gate (health, Immich, Paperless, PVE, HA) + agent browser MCP
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8130 # exception: Paperless MCP, own read-only MCP token
+OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op (deploy cezar, host-op workflow)
+OUT ACCEPT -dest 192.168.51.15 -p tcp -dport 8770 # CT 103 claude-usage-http: task costs for agent-eval grade.py
+OUT ACCEPT -dest 192.168.51.0/24 -p icmp # ping
+OUT REJECT -dest 192.168.51.0/24 -log info # rest of LAN: app ports, PVE 8006, HA, router and AdGuard UIs
+OUT REJECT -dest fe80::/10 # LAN IPv6 (off in the CT today): same rule
+OUT REJECT -dest fc00::/7 # LAN IPv6 (ULA)

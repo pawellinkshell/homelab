@@ -9,7 +9,8 @@ Uruchamiany na `pve` (root):
 
 Sprawdza WSZYSTKIE zadania vzdump od ostatniej 01:55 (start WoL), nie tylko najnowsze:
 późniejszy udany przebieg (np. ręczny) nie ukrywa nieudanej nocy. Zgłasza też błąd
-wake-pbs-for-backup.service z tej nocy (ASUS nie wstał).
+wake-pbs-for-backup.service z tej nocy (ASUS nie wstał) oraz brak lub błąd zrzutów baz
+z tej nocy (zrzuty-baz, HOM-250: /mnt/crucial/zrzuty-stan/stan.json).
 
 Kod wyjścia: 0 = wszystkie zadania tej nocy OK; 1 = któreś zadanie z błędem lub
 ostrzeżeniami, zadanie wciąż trwa, brak zadania tej nocy albo błąd WoL; 2 = nie da się
@@ -25,6 +26,7 @@ NIGHT_START = (1, 55)  # wake-pbs-for-backup.timer; początek „nocy” backupu
 TASK_LIMIT = 50        # ile ostatnich zadań vzdump pobrać z historii PVE
 LOG_LINES = 10         # ile linii z ERROR/WARN z logu zadania pokazać
 WAKE_UNIT = "wake-pbs-for-backup.service"
+DUMPS_STATE = "/mnt/crucial/zrzuty-stan/stan.json"  # zrzuty-baz (HOM-250), w hooku job-start
 
 
 def pvesh(path, *args):
@@ -139,6 +141,26 @@ def check(node, now, tasks, log_reader, wake=None):
     return code, out
 
 
+def dumps_check(now, state_path=DUMPS_STATE):
+    """Return (exit code, [log lines]) for this night's database dumps (zrzuty-baz)."""
+    since = night_start(now)
+    try:
+        with open(state_path) as f:
+            st = json.load(f)
+        ts = float(st["ts"])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return 1, [f"<3>BŁĄD zrzuty baz: brak stanu {state_path} ({e})"]
+    if ts < since:
+        return 1, [f"<3>BŁĄD zrzuty baz: ostatnie z {hhmm(ts)} — tej nocy nie powstały "
+                   f"(hook vzdump job-start, ssh pve-op logs pve vzdump --since 1d)"]
+    items = st.get("pozycje") or {}
+    bad = {n: v for n, v in items.items() if not (isinstance(v, dict) and v.get("ok"))}
+    if st.get("wynik") == "ok" and items and not bad:
+        return 0, [f"zrzuty baz OK: {', '.join(sorted(items))} z {hhmm(ts)}"]
+    return 1, [f"<3>BŁĄD zrzuty baz z {hhmm(ts)}: {n}: {(v or {}).get('blad', '?')}"
+               for n, v in sorted(bad.items())] or [f"<3>BŁĄD zrzuty baz z {hhmm(ts)}: brak pozycji"]
+
+
 def main():
     node = socket.gethostname()
     now = time.time()
@@ -149,6 +171,8 @@ def main():
         print(f"<3>BŁĄD vzdump-check: nie da się odczytać historii zadań PVE: {e}")
         return 2
     code, lines = check(node, now, tasks, problem_lines, wake_result())
+    d_code, d_lines = dumps_check(now)
+    code, lines = max(code, d_code), lines + d_lines
     for l in lines:
         print(l, flush=True)
     return code

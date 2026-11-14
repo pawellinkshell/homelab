@@ -7,7 +7,8 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Usługa | Adres dla agenta | Dane logowania dokłada bramka |
 |---|---|---|
 | Stan bramki (bez tokenu) | [http://192.168.51.12:8200/zdrowie](http://192.168.51.12:8200/zdrowie) | — |
-| Immich | `http://192.168.51.12:8201` | klucz API z samymi uprawnieniami `*.read` |
+| Testy zdrowia aplikacji (bez tokenu, [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)) | `http://192.168.51.12:8200/zdrowie/<usługa>`: `homepage`, `hoststats`, `immich`, `paperless`, `firefly`, `firefly-api`, `poczta`, `jellyfin`, `navidrome`, `spliit`, `filebrowser`, `homeassistant` | żadne: bramka usuwa `Authorization` i ciasteczka, każda nazwa to jedna stała ścieżka zdrowia, tylko `GET`/`HEAD` |
+| Immich | `http://192.168.51.12:8201` | klucz API z samymi uprawnieniami `*.read` oraz `asset.view` i `asset.download` (miniatury i oryginały, też tylko odczyt) |
 | Paperless-ngx | `http://192.168.51.12:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.12:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
 | Home Assistant (API) | `http://192.168.51.12:8204` | token użytkownika `bramka` (bez administratora) — **wstrzymane** do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247), do tego czasu `503` |
@@ -64,11 +65,24 @@ Testy: `python3 scripts/smoke/e2e.py` — dla każdej usługi „strona się otw
 
 ## Ograniczenia
 
-- **Agent z `ssh docker` może odczytać dane logowania bramki**: plik `/opt/bramka/.env` i zmienne kontenera (`docker inspect`). Dlatego bramka dostaje tylko klucze, które same nie pozwalają na zapis (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`). Token HA czeka na odcięcie agenta od tych danych, bo użytkownik HA zawsze może sterować urządzeniami. Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247).
-- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Reguły ruchu wychodzącego dla CT 103 i CT 104 (zapora PVE) to osobne zadanie ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): najpierw testy smoke i inne narzędzia agentów muszą korzystać z bramki. Do tego czasu chronią przede wszystkim konta tylko do odczytu.
+- **Agent z `ssh docker` może odczytać dane logowania bramki**: plik `/opt/bramka/.env` i zmienne kontenera (`docker inspect`). Dlatego bramka dostaje tylko klucze, które same nie pozwalają na zapis (Immich `*.read`, Paperless `view_*`, PVE `PVEAuditor`). Token HA czeka na odcięcie agenta od tych danych, bo użytkownik HA zawsze może sterować urządzeniami. Plan: [niżej](#plan-dane-logowania-bramki-poza-agentem).
+- **Agent może jeszcze ominąć bramkę**, bo porty usług w LAN są otwarte. Narzędzia agentów już korzystają z bramki (testy smoke, `paragony.py`, `pve-diag` Cezara; [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)). Reguły zapory PVE dla CT 103 i CT 104 są gotowe w [`deploy/zapora-agentow`](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md) (z planem testów) i czekają na włączenie przez właściciela. Wyjątki poza bramką: DNS, Paperless MCP `:8130`, `ssh docker` i Firefly `:8100` z CT 103, `ssh pve-op`. Do włączenia zapory chronią przede wszystkim konta tylko do odczytu.
+- **Tailscale w CT 104**: Cezar jest w tailnecie, a tam aplikacje mają własne węzły. Zapora PVE tego nie widzi; zamykają to reguły dostępu (ACL) w panelu Tailscale.
 - **Strony WWW** (nie API): Paperless, PVE i Home Assistant logują przeglądarkę własnym formularzem i ciasteczkiem sesji, a bramka ciasteczek nie przepuszcza. Przeglądarka agentów pokaże więc ich stronę logowania, a dane czyta się przez API. Czy interfejs Immicha zadziała z kluczem API bramki, sprawdzimy, gdy bramka dostanie klucz (test `immich strona` w `e2e.py`).
 - **PBS na ASUSie** nie jest w bramce: ASUS działa tylko ok. 01:55–04:47. Dopiszemy go, gdy agent będzie potrzebował podglądu kopii (token z rolą `Audit`).
 - Kolejne usługi (Firefly, Homepage, Spliit) — dopisanie portu w `deploy/bramka/Caddyfile`, testu w `scripts/smoke/smoke.py` i wiersza tutaj.
+
+## Plan: dane logowania bramki poza agentem
+
+Punkt 3 [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Agent ma w CT 101 grupę `docker`, a to w praktyce root w CT 101: odczyta `.env` należący do roota (`docker run -v /opt/bramka:/x`), zmienne kontenera (`docker inspect`, `docker exec`) i plik z sekretem zamontowany w kontenerze. Same uprawnienia pliku więc nie wystarczą. Dwie drogi:
+
+| | A. Bramka w osobnym kontenerze (zalecane) | B. Agent bez grupy `docker` w CT 101 |
+|---|---|---|
+| Co | nowy CT (np. `bramka`, adres z puli `.16–.99`), Caddy jako usługa systemowa; agent nie ma do niego ssh. Pliki z repo instaluje `ssh pve-op deploy bramka` (z `origin/main`), stan i logi przez `pve-op status/logs`. `.env` (600, root) zapisuje tylko właściciel przez `pct exec` i `read -rs` | bramka zostaje w CT 101; konto `claude` traci grupę `docker`; to, do czego agent używa dziś `ssh docker` (logi, `docker ps`, sprawdzanie konfiguracji, zrzuty panelu, polecenia Paperlessa), przechodzi na operacje `pve-op` |
+| Zmiany | nowy CT (kafelek, kopia w `vzdump`, `unattended-upgrades`), nowy komponent `pve-op`, reguły zapory na nowy adres | wiele procedur i skryptów agentów (`wdroz.py`, `zrzuty.py`, `paperless-konto.py`, opisy w `docs/`) |
+| Efekt | dane logowania bramki poza agentem; `ssh docker` zostaje do pracy z aplikacjami | agent nie ma już roota w CT 101, ale traci też szybką diagnostykę |
+
+Po wyborze i wdrożeniu: `.env` bramki z tokenem HA (punkt 4: użytkownik `bramka` bez administratora, token długoterminowy, `read -rs`) i test `smoke bramka` dla HA (odczyt ✅, trzy próby zapisu `403`).
 
 ## Wdrożenie
 
@@ -88,7 +102,7 @@ python3 scripts/smoke/wdroz.py bramka     # app-deploy + smoke, wycofanie przy b
 
 Kroki właściciela (klucze, których agent nie może utworzyć):
 
-1. **Immich**: [http://192.168.51.12:2283/user-settings?isOpen=api-keys](http://192.168.51.12:2283/user-settings?isOpen=api-keys) → „Nowy klucz API”, nazwa `bramka agentów`, uprawnienia: tylko pozycje kończące się na `.read`. Potem w CT 101 (`pct enter 101`):
+1. **Immich**: [http://192.168.51.12:2283/user-settings?isOpen=api-keys](http://192.168.51.12:2283/user-settings?isOpen=api-keys) → „Nowy klucz API”, nazwa `bramka agentów`, uprawnienia: tylko pozycje kończące się na `.read` oraz `asset.view` i `asset.download` (bez nich miniatura i oryginał dają `403`). Potem w CT 101 (`pct enter 101`):
 
     ```bash
     read -rs k; printf 'IMMICH_KLUCZ=%s\n' "$k" >> /opt/bramka/.env; unset k

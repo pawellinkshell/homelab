@@ -49,9 +49,47 @@
 	respond @nadpisanie "Bramka podglądu: tylko odczyt (nadpisanie metody zablokowane)" 403
 }
 
-# Health for Homepage and smoke; no data, no token.
+# Health check of one app through the gate (HOM-247): fixed path in, fixed path out, no query,
+# no credentials either way. Args: name, upstream host:port, upstream path.
+(zdrowie_aplikacji) {
+	handle /zdrowie/{args[0]} {
+		rewrite * {args[2]}?
+		reverse_proxy {args[1]} {
+			header_up Host {upstream_hostport}
+			# Home Assistant answers 400 to X-Forwarded-For from a proxy it does not trust.
+			header_up -X-Forwarded-*
+			header_down -Set-Cookie
+		}
+	}
+}
+
+# Health for Homepage and smoke; no token. /zdrowie is the gate itself. /zdrowie/<app> lets smoke
+# in CT 103 check apps it may not reach directly once the CT 103/104 egress firewall is on
+# (deploy/zapora-agentow): GET/HEAD only, the agent's Authorization and cookies are dropped, so
+# a health path cannot carry a credential to the app. Only the paths below exist.
 :8200 {
 	respond /zdrowie "ok" 200
+	@zapis not method GET HEAD
+	@polaczenie header Upgrade *
+	route /zdrowie/* {
+		respond @zapis "Bramka podglądu: tylko odczyt ({method} zablokowane)" 403
+		respond @polaczenie "Bramka podglądu: tylko odczyt (WebSocket zablokowany)" 403
+		request_header -Authorization
+		request_header -Cookie
+		import zdrowie_aplikacji homepage 192.168.51.12:3000 /
+		import zdrowie_aplikacji hoststats 192.168.51.12:8080 /api/summary
+		import zdrowie_aplikacji immich 192.168.51.12:2283 /api/server/ping
+		import zdrowie_aplikacji paperless 192.168.51.12:8000 /api/
+		import zdrowie_aplikacji firefly 192.168.51.12:8100 /login
+		import zdrowie_aplikacji firefly-api 192.168.51.12:8100 /api/v1/about
+		import zdrowie_aplikacji poczta 192.168.51.12:8110 /
+		import zdrowie_aplikacji jellyfin 192.168.51.12:8096 /health
+		import zdrowie_aplikacji navidrome 192.168.51.12:4533 /ping
+		import zdrowie_aplikacji spliit 192.168.51.12:8120 /api/health
+		import zdrowie_aplikacji filebrowser 192.168.51.12:8090 /
+		import zdrowie_aplikacji homeassistant 192.168.51.11:80 /manifest.json
+		respond "Bramka podglądu: nieznana usługa" 404
+	}
 	respond 404
 }
 
@@ -109,6 +147,8 @@
 		reverse_proxy 192.168.51.11:80 {
 			header_up -Cookie
 			header_up Authorization "Bearer {env.HA_TOKEN}"
+			# HA answers 400 to X-Forwarded-For from a proxy not in its trusted_proxies (HOM-247).
+			header_up -X-Forwarded-*
 			header_down -Set-Cookie
 		}
 	}

@@ -150,7 +150,6 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Webhook HA (raport poczty) | CT 101 `/opt/poczta/sekrety/odsiew/ha.webhook` | losowy adres webhooka | wdrożenie · nowy webhook w automatyzacji HA | nie | — |
 | Linear (odsiew, agenci, ocena) | CT 101 `/opt/poczta/sekrety/odsiew/linear`; CT 103 `~/.config/homelab/linear-token`; CT 104 `~/.config/homelab/linear-eval` | osobny klucz na użycie | Ty · nowy klucz w ustawieniach Lineara, zapis przez `read -rs` | nie (nowy klucz w ustawieniach Lineara) | — |
 | Token API Cezara | CT 103 `~/.config/homelab/cezar-api` | sesje w CT 103 → Cezar | Ty · nowe hasło: hash bcrypt w Caddy CT 104, hasło w CT 103 przez `read -rs` | nie | — |
-| Tokeny smoke (Immich, Paperless) | CT 103 `~/.config/homelab/smoke-immich`, `~/.config/homelab/smoke-paperless` | tylko odczyt | Ty · nowy klucz tylko do odczytu w aplikacji | nie | — |
 | Klucz Immicha do raportu duplikatów (HOM-9) | CT 103 `~/.config/homelab/immich-duplikaty` | tylko odczyt: `duplicate.read`, `asset.read`, `album.read`, `server.statistics` | Ty · nowy klucz w Immichu z tymi uprawnieniami, zapis przez `read -rs` | nie (nowy klucz w Immichu) | — |
 | Token MCP Paperlessa dla agentów | CT 103 `~/.config/homelab/paperless-mcp` (odpowiednik w `tokens.toml`) | tylko odczyt | agent przez `pve-op` · nowy wpis w `tokens.toml` | nie | — |
 | Token PVE agenta | CT 103 `~/.config/homelab/pve-token` | `claude-agent@pve!ro`, `PVEAuditor` | Ty · `pveum user token add` z tą samą rolą | nie | — |

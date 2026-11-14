@@ -1,0 +1,106 @@
+# Zapora dla agentów: CT 103 i CT 104 tylko przez bramkę (HOM-247)
+
+Agenci AI (CT 103 `claude`, CT 104 `cezar`) czytają aplikacje przez [bramkę podglądu](../../docs/bramka-podgladu.md). Bez zapory mogą ją ominąć, bo porty aplikacji w LAN są otwarte (Immich `:2283`, Paperless `:8000`, PVE `:8006`, Home Assistant). Te pliki to reguły zapory Proxmoxa dla ruchu **wychodzącego** z obu kontenerów do LAN. Internet zostaje otwarty (Claude, GitHub, Linear, OpenRouter), ruch przychodzący też.
+
+Zadanie: [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247). Reguły włącza właściciel na `pve`; agent ich nie włącza, bo błąd odciąłby działające sesje agentów.
+
+## Pliki
+
+| Plik | Na `pve` | Co robi |
+|---|---|---|
+| [`cluster.fw`](cluster.fw) | `/etc/pve/firewall/cluster.fw` | włącza zaporę PVE; ruch do hosta bez filtrowania (`policy_in: ACCEPT`) |
+| [`host.fw`](host.fw) | `/etc/pve/nodes/pve/host.fw` | zapora samego hosta `pve` wyłączona: filtrowane są tylko CT 103 i CT 104 |
+| [`103.fw`](103.fw) | `/etc/pve/firewall/103.fw` | reguły CT 103 |
+| [`104.fw`](104.fw) | `/etc/pve/firewall/104.fw` | reguły CT 104 |
+
+Filtrowane są tylko karty sieciowe z `firewall=1`. Ustawiamy je tylko w CT 103 i CT 104, więc inne maszyny (CT 101, VM 100, CT 105) działają jak dotąd.
+
+## Co jest dozwolone w LAN
+
+Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „połączenie odrzucone”, bez czekania). Odmowy trafiają do `/var/log/pve-firewall.log`.
+
+| Cel | CT 103 | CT 104 | Po co |
+|---|---|---|---|
+| AdGuard `192.168.51.13:53`, router `192.168.51.1:53` | ✅ | ✅ | DNS |
+| Bramka `192.168.51.12:8200–8205` | ✅ | ✅ | jedyna droga do Immicha, Paperlessa, API PVE i HA oraz przeglądarki agentów (`8205`); `8200` to testy zdrowia wszystkich aplikacji |
+| `pve` `192.168.51.10:22` | ✅ | ✅ | `ssh pve-op` (oba), pasy 2 i 3 `ssh pve` / `pve-ask` (CT 103) |
+| ping (ICMP) w LAN | ✅ | ✅ | diagnostyka |
+| **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
+| **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę. Decyzja, czy zostaje: [plan odcięcia danych logowania](../../docs/bramka-podgladu.md#plan-dane-logowania-bramki-poza-agentem) |
+| **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`scripts/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
+| ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
+| Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
+| CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
+
+Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Homepage i `hoststats` — Homepage ma zapisane dane logowania widżetów, Jellyfin, Navidrome, Spliit, File Browser, poczta), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera. IPv6 w LAN też jest zablokowany (dziś CT i tak go nie używają).
+
+## Ograniczenia
+
+- **`ssh docker` (CT 103)**: kto ma grupę `docker` w CT 101, ma w praktyce roota w CT 101 i stamtąd dociera do wszystkiego. Zapora zamyka drogę HTTP z CT 103, nie tę. Plan: [bramka-podgladu.md](../../docs/bramka-podgladu.md#plan-dane-logowania-bramki-poza-agentem).
+- **Tailscale w CT 104**: węzeł `cezar` jest w tailnecie. Ruch Tailscale to tunel, w który zapora PVE nie zagląda, a aplikacje w CT 101 mają w tailnecie własne węzły (Paperless `docs`, Firefly `finanse` i inne) oraz trasę do LAN. Tę drogę zamykają tylko reguły dostępu (ACL) w panelu Tailscale — osobne zadanie dla właściciela (link w HOM-247).
+
+## Wymagania przed włączeniem
+
+1. Bramka działa: `python3 scripts/smoke/smoke.py bramka` w CT 103 bez ❌.
+2. Testy smoke w nowej wersji (przez bramkę) wdrożone: `ssh pve-op deploy smoke`.
+3. Token bramki leży też w CT 104 (`~dev/.config/homelab/bramka-token`), inaczej `pve-diag` Cezara straci API PVE.
+4. Po konserwacji hosta ([HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49)), nie w trakcie.
+
+## Włączenie (właściciel, na `pve` jako root)
+
+Pliki pochodzą z `origin/main` w repo w CT 103 (wszystkie kroki w jednym bloku; każdy krok sprawdza poprzedni):
+
+```bash
+# 1. Stan przed: zapora PVE wyłączona, żadnego z tych plików jeszcze nie ma
+pve-firewall status; ls /etc/pve/firewall/ /etc/pve/nodes/pve/host.fw 2>&1
+pct exec 103 -- su - claude -c 'git -C ~/homelab fetch -q origin main'
+g() { pct exec 103 -- su - claude -c "git -C ~/homelab show origin/main:$1"; }
+
+# 2. Pliki reguł (bez efektu, dopóki karty nie mają firewall=1)
+g deploy/zapora-agentow/103.fw > /etc/pve/firewall/103.fw
+g deploy/zapora-agentow/104.fw > /etc/pve/firewall/104.fw
+g deploy/zapora-agentow/host.fw > /etc/pve/nodes/pve/host.fw
+g deploy/zapora-agentow/cluster.fw > /etc/pve/firewall/cluster.fw
+sleep 15; pve-firewall status
+pve-firewall compile 2>&1 | grep -c 'veth10[34]i0'
+
+# 3. Filtrowanie kart CT 103 i CT 104 (sieć kontenera mruga na kilka sekund)
+pct set 103 --net0 "$(pct config 103 | sed -n 's/^net0: //p'),firewall=1"
+pct set 104 --net0 "$(pct config 104 | sed -n 's/^net0: //p'),firewall=1"
+
+# 4. Sprawdzenie (plan testów niżej)
+g scripts/smoke/zapora.py | pct exec 103 -- python3 -
+g scripts/smoke/zapora.py | pct exec 104 -- python3 -
+```
+
+Oczekiwane: `pve-firewall status` → `Status: enabled/running`; `compile` → liczba większa od zera; obie tabele `zapora.py` bez ❌.
+
+## Plan testów
+
+| # | Test | Gdzie | Oczekiwane |
+|---|---|---|---|
+| 1 | `python3 scripts/smoke/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 14.11 dla CT 103: 13 takich portów |
+| 2 | to samo po włączeniu | CT 103, CT 104 | 0 ❌: drzwi z tabeli otwarte, reszta odrzucona |
+| 3 | `curl -sS -m 5 http://192.168.51.12:2283/api/server/ping` | CT 103 | `Connection refused` |
+| 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.12:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
+| 5 | `python3 /usr/local/lib/homelab-smoke/smoke.py` | CT 103 (użytkownik `claude`) | 0 ❌ (kafelek „Testy działania” zielony po następnym przebiegu) |
+| 6 | `ssh pve-op status 103`, `ssh docker true`, `cezar-api` z CT 103 | CT 103 | działają |
+| 7 | `pve-diag node` | CT 104 (użytkownik `dev`) | stan węzła (przez bramkę `:8203`) |
+| 8 | `curl -sS -m 5 https://api.github.com/zen` | CT 103, CT 104 | odpowiedź (internet otwarty) |
+| 9 | `grep -E 'veth10[34]' /var/log/pve-firewall.log \| tail` po dobie | `pve` | tylko odmowy, których się spodziewamy; nieoczekiwane → nowy wyjątek w tym pliku i w tabeli |
+
+Testy 3–8 agent wykonuje sam po włączeniu i wpisuje wynik do HOM-247.
+
+## Wycofanie
+
+Od razu, bez mrugnięcia sieci (zapora czyta zmiany w ok. 10 s):
+
+```bash
+sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/103.fw /etc/pve/firewall/104.fw
+```
+
+Całkiem: dodatkowo `sed -i 's/^enable: 1/enable: 0/' /etc/pve/firewall/cluster.fw` i `pct set 10x --net0 …` bez `,firewall=1`.
+
+## Zmiana reguł
+
+Zmiana w tym katalogu przez PR, potem właściciel kopiuje plik jak w kroku 2 (wystarczy `g deploy/zapora-agentow/103.fw > /etc/pve/firewall/103.fw`). `scripts/smoke/test_zapora.py` pilnuje, żeby `zapora.py` i pliki reguł mówiły to samo.

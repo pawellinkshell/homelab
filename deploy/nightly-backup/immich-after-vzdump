@@ -4,19 +4,23 @@
 # when the job aborted: immich-library-backup.service powers the ASUS off at the end
 # (ExecStopPost=pbs-poweroff), so the ASUS does not stay on after a failed night.
 # At the start of that job, first a consistent copy of the Vaultwarden database (HOM-227),
-# so this night's CT 101 backup holds it; a failure is logged and vzdump goes on.
+# so this night's CT 101 backup holds it, then dumps of the vault, Firefly and Spliit to
+# /mnt/crucial/zrzuty for the offsite copy (zrzuty-baz, HOM-250); a failure is logged and
+# vzdump goes on.
 set -u
 
 phase="${1:-}"
 
 if [[ "$phase" == "job-start" && "${STOREID:-}" == "pbs-wd12" ]]; then
   if [[ "${HOOK_DRY_RUN:-0}" == "1" ]]; then
-    echo "TEST OK: job-start dla pbs-wd12 uruchomiłby vaultwarden-db-backup"
+    echo "TEST OK: job-start dla pbs-wd12 uruchomiłby vaultwarden-db-backup i zrzuty-baz"
     exit 0
   fi
   # Bounded (the script's own steps time out at 120 s + 60 s) and never fatal: a non-zero
   # exit in job-start would abort the whole vzdump job.
   timeout 300 "${VW_BACKUP:-/usr/local/sbin/vaultwarden-db-backup}" || true
+  # Needs the vault copy made just above; small databases, minutes at most.
+  timeout 900 "${ZRZUTY:-/usr/local/sbin/zrzuty-baz}" || true
   exit 0
 fi
 
