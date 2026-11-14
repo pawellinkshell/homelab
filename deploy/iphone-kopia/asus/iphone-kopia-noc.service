@@ -1,0 +1,15 @@
+[Unit]
+Description=Nightly iPhone backup in CT 201 and PBS copy host/iphone-auto (HOM-120)
+After=pve-guests.service proxmox-backup-proxy.service
+Wants=proxmox-backup-proxy.service
+
+[Service]
+Type=oneshot
+# PBS_REPOSITORY, PBS_PASSWORD (token iphone-kopia@pbs!asus); owner creates it, mode 600.
+EnvironmentFile=-/etc/proxmox-backup/iphone-kopia.env
+ExecStart=/usr/local/sbin/iphone-kopia-noc
+# Deadline 04:15 for new attempts + one backup (max 150 min) + PBS copy; the ASUS power-off
+# waits at most 90 min for this unit, so a stuck run cannot keep the ASUS on all day.
+TimeoutStartSec=4h
+Nice=10
+IOSchedulingClass=idle

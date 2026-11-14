@@ -16,9 +16,15 @@
       "customType": "regex",
       "managerFilePatterns": ["/^deploy/paperless/terminy/Dockerfile$/", "/^deploy/poczta/Dockerfile$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG \\w+=(?<currentValue>\\S+)"]
+    },
+    {
+      "description": "netmuxd (kopia iPhone'a, HOM-120): wersja w setup.sh CT 201; po merge'u właściciel albo agent uruchamia setup.sh w CT ponownie.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^deploy/iphone-kopia/ct/setup\\.sh$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     }
   ],
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "automergeType": "pr",

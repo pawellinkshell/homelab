@@ -1,0 +1,17 @@
+[Unit]
+Description=netmuxd: iPhone over USB and Wi-Fi for libimobiledevice (HOM-120)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/srv/iphone
+
+[Service]
+# Unix socket /var/run/usbmuxd (default), mDNS discovery of _apple-mobdev2._tcp on the LAN,
+# USB enumeration at start (no uevents inside the CT: restart after plugging the cable).
+# Pairing records live on WD12, next to the backup, so they survive a CT rebuild.
+ExecStart=/usr/local/bin/netmuxd --plist-storage /srv/iphone/lockdown
+Environment=RUST_LOG=info
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

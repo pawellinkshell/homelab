@@ -1,0 +1,36 @@
+#!/bin/bash
+# Forced command of Lenovo's power-off key on the ASUS (HOM-120), instead of the bare
+# `systemctl poweroff --no-block` (deploy/nightly-backup/pbs-poweroff, docs/asus-pve-pbs.md).
+# Lenovo powers the ASUS off when its own chain ends (~04:47); the iPhone backup on the ASUS
+# may still run then. If iphone-kopia-noc.service is active, a transient unit waits for it
+# (at most WAIT_S) and then powers off; the SSH call returns at once either way.
+# No arguments are read from SSH: the key runs only this, with `--czekaj` set by itself.
+set -u
+
+UNIT="${APPI_UNIT:-iphone-kopia-noc.service}"
+WAIT_S="${APPI_WAIT_S:-5400}"
+SYSTEMCTL="${APPI_SYSTEMCTL:-systemctl}"
+SYSTEMD_RUN="${APPI_SYSTEMD_RUN:-systemd-run}"
+SLEEP="${APPI_SLEEP:-sleep}"
+
+if [[ "${1:-}" == "--czekaj" ]]; then
+    waited=0
+    while "$SYSTEMCTL" is-active -q "$UNIT" && (( waited < WAIT_S )); do
+        "$SLEEP" 30
+        waited=$((waited + 30))
+    done
+    if (( waited >= WAIT_S )); then
+        echo "<4>UWAGA: $UNIT działa ponad $((WAIT_S / 60)) min; wyłączam ASUS mimo to." >&2
+    fi
+    exec "$SYSTEMCTL" poweroff --no-block
+fi
+
+if "$SYSTEMCTL" is-active -q "$UNIT"; then
+    if "$SYSTEMD_RUN" --unit=asus-poweroff-po-iphone --collect --no-block \
+           /usr/local/sbin/asus-poweroff-po-iphone --czekaj >/dev/null 2>&1; then
+        echo "Kopia iPhone'a trwa; ASUS wyłączy się po niej (najpóźniej za $((WAIT_S / 60)) min)."
+        exit 0
+    fi
+    echo "<4>UWAGA: nie mogę zaplanować wyłączenia po kopii iPhone'a; wyłączam teraz." >&2
+fi
+exec "$SYSTEMCTL" poweroff --no-block

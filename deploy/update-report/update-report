@@ -265,8 +265,9 @@ def agents(now=None):
 def main():
     report = {"host": HOST, "ts": time.time(), "packages": host_packages(), "kernel": kernel(),
               "versions": versions()}
+    # CT na ASUS-ie (201 iphone-kopia, HOM-120) też: działa tylko w nocnym oknie.
+    report["lxc"] = lxc_guests()
     if HOST == "pve":
-        report["lxc"] = lxc_guests()
         report["adguard"] = adguard()
         report["homeassistant"] = homeassistant()
         report["agents"] = agents()

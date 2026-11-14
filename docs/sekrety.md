@@ -159,6 +159,9 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Klucz wdrożeniowy `pve-op` | `pve:/etc/pve-op/deploy_key` | tylko odczyt repo z GitHuba | Ty · nowy klucz, klucz publiczny w Deploy keys repo | — | — |
 | Klucze SSH agenta | CT 103 `~/.ssh/` | `ssh docker`, `pve-op` i pasy | agent · nowy klucz, klucz publiczny na hostach | — | — |
 | Kopia Immicha do PBS | `pve:/etc/proxmox-backup/immich-backup.env` | repozytorium i hasło PBS | Ty · nowe hasło konta PBS, wpis w pliku | tak | `PBS — konto kopii Immicha` |
+| Kopia iPhone'a do PBS (HOM-120) | `pbs:/etc/proxmox-backup/iphone-kopia.env` | token `iphone-kopia@pbs!asus`, `DatastorePowerUser` na `wd12` | Ty · `proxmox-backup-manager user generate-token`, wpis w pliku przez `read -rs` | tak | `PBS — token kopii iPhone'a` |
+| Hasło kopii iPhone'a (HOM-120) | tylko sejf; iOS szyfruje nim kopię w CT 201 | odczyt całej kopii telefonu | Ty · zmiana tylko na telefonie (wymaga resetu ustawień) | tak (bez niego kopia jest bezużyteczna) | `iPhone — hasło kopii` |
+| Webhook HA kopii iPhone'a (HOM-120) | CT 201 `/etc/iphone-kopia/ha.webhook` | zapis czasu ostatniej kopii w HA, tylko z LAN | Ty · nowy losowy ciąg w automatyzacji HA i w pliku | nie | — |
 
 Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, która go wprowadza.
 

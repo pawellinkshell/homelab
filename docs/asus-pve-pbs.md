@@ -49,7 +49,7 @@ Na `wd12` trafiają backupy vzdump z Lenovo i osobny backup plików Immicha. UUI
 
 WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. ASUS i WD12 są podłączone do tej samej listwy. Listwa musi pozostawiać zasilanie czuwania; po jej odcięciu WoL nie zadziała.
 
-Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host.
+Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service`, wyłączenie czeka na jej koniec, najwyżej 90 minut.
 
 ### Przepływ pracy ASUS-a
 
@@ -78,6 +78,7 @@ Skrypt Immicha nie weryfikuje wyniku wcześniejszego `vzdump`; przed uznaniem pe
 | Dokumenty (Paperless-ngx) | `/mnt/crucial/dokumenty` na Lenovo | Grupa `host/documents-auto`; po backupie Immicha, przed mediami, ze świeżym eksportem Paperlessa; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
 | Poczta (Maildir) | `/mnt/crucial/poczta` na Lenovo | Grupa `host/mail-auto`; po dokumentach, przed mediami; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
 | Filmy i muzyka | `/mnt/crucial/media` na Lenovo | Grupa `host/media-library-auto`; po backupie Immicha, `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
+| Kopia iPhone'a | CT 201 `iphone-kopia` na ASUS-ie, katalog `/mnt/datastore/wd12/iphone-kopia` | Grupa `host/iphone-auto`; po nocnej kopii telefonu przez Wi-Fi (02:05–04:15), `keep-daily=7`, `keep-weekly=4`, `keep-monthly=6` ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120), [`deploy/iphone-kopia`](https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md)) |
 
 ### Retencja kopii
 

@@ -1,0 +1,125 @@
+#!/bin/bash
+# One iPhone backup attempt in CT 201 (HOM-120). Started by iphone-kopia-noc on the ASUS host
+# (pct exec), which retries while the phone is absent. Also safe to run by hand.
+#
+# Exit codes: 0 backup done; 3 phone not found (retry later); 4 backup encryption is off
+# (never back up unencrypted: an unencrypted backup lacks passwords, Health and Wi-Fi and
+# leaves the data readable on WD12); 1 any other error.
+#
+# Writes $DATA/stan.json (last attempt, last success) and, after a success, POSTs to the Home
+# Assistant webhook in /etc/iphone-kopia/ha.webhook (owner creates it; absent = skip).
+set -uo pipefail
+
+DATA="${IK_DATA:-/srv/iphone}"
+WAIT_S="${IK_WAIT_S:-300}"            # how long one attempt waits for the phone to show up
+BACKUP_TIMEOUT="${IK_BACKUP_TIMEOUT:-150m}"
+WEBHOOK_FILE="${IK_WEBHOOK_FILE:-/etc/iphone-kopia/ha.webhook}"
+IDEVICE_ID="${IK_IDEVICE_ID:-idevice_id}"
+IDEVICEINFO="${IK_IDEVICEINFO:-ideviceinfo}"
+IDEVICEBACKUP2="${IK_IDEVICEBACKUP2:-idevicebackup2}"
+CURL="${IK_CURL:-curl}"
+SLEEP="${IK_SLEEP:-sleep}"
+MOUNTPOINT="${IK_MOUNTPOINT:-mountpoint}"
+UDID_FILE="${IK_UDID_FILE:-/etc/iphone-kopia/udid}"
+
+STAN="$DATA/stan.json"
+start=$(date +%s)
+
+log() { echo "$*"; }
+
+# stan.json keeps the last success across failed attempts.
+write_state() {  # wynik, polaczenie, opis
+    local last_ok="null"
+    if [[ -f "$STAN" ]]; then
+        last_ok=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("ostatnia_udana")))' "$STAN" 2>/dev/null || echo null)
+    fi
+    [[ "$1" == "ok" ]] && last_ok=$(date +%s)
+    python3 - "$STAN" "$1" "$2" "$3" "$last_ok" "$start" <<'PY'
+import json, os, sys, time
+path, wynik, pol, opis, last_ok, start = sys.argv[1:7]
+data = {"wynik": wynik, "polaczenie": pol or None, "opis": opis,
+        "ostatnia_proba": int(time.time()), "czas_s": int(time.time()) - int(start),
+        "ostatnia_udana": json.loads(last_ok)}
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(data, f, ensure_ascii=False)
+os.replace(tmp, path)
+PY
+}
+
+fail() {  # code, wynik, polaczenie, opis
+    log "$4" >&2
+    write_state "$2" "$3" "$4"
+    exit "$1"
+}
+
+if ! "$MOUNTPOINT" -q "$DATA"; then
+    echo "BŁĄD: $DATA nie jest zamontowany (WD12)." >&2
+    exit 1
+fi
+
+# The one paired phone: its record in $DATA/lockdown/<UDID>.plist (SystemConfiguration.plist
+# is the host's own identity). /etc/iphone-kopia/udid pins it if more devices get paired.
+if [[ -s "$UDID_FILE" ]]; then
+    UDID=$(tr -d '[:space:]' <"$UDID_FILE")
+else
+    mapfile -t recs < <(find "$DATA/lockdown" -maxdepth 1 -name '*.plist' ! -name SystemConfiguration.plist \
+                           -printf '%f\n' 2>/dev/null | sed 's/\.plist$//' | sort)
+    if [[ ${#recs[@]} -ne 1 ]]; then
+        fail 1 "blad" "" "BŁĄD: oczekuję jednego sparowanego iPhone'a w $DATA/lockdown, jest ${#recs[@]} (README „Parowanie”)."
+    fi
+    UDID=${recs[0]}
+fi
+
+# Cable first (faster, works after an iOS update breaks Wi-Fi), then Wi-Fi.
+conn=""
+deadline=$((start + WAIT_S))
+while :; do
+    if "$IDEVICE_ID" -l 2>/dev/null | grep -qx "$UDID"; then conn=usb; break; fi
+    if "$IDEVICE_ID" -n 2>/dev/null | grep -qx "$UDID"; then conn=wifi; break; fi
+    (( $(date +%s) >= deadline )) && break
+    "$SLEEP" 15
+done
+if [[ -z "$conn" ]]; then
+    fail 3 "brak_telefonu" "" "iPhone $UDID niewidoczny (ani kabel, ani Wi-Fi) przez ${WAIT_S} s."
+fi
+net=(); [[ "$conn" == wifi ]] && net=(-n)
+log "iPhone $UDID widoczny przez: $conn."
+
+enc=$("$IDEVICEINFO" "${net[@]}" -u "$UDID" -q com.apple.mobile.backup -k WillEncrypt 2>&1)
+if [[ "$enc" != "true" ]]; then
+    fail 4 "bez_szyfrowania" "$conn" "BŁĄD: szyfrowanie kopii wyłączone albo nieznane (WillEncrypt=$enc); nie robię kopii (README „Szyfrowanie”)."
+fi
+
+mkdir -p "$DATA/kopia"
+log "Start idevicebackup2 ($conn)."
+if ! timeout "$BACKUP_TIMEOUT" "$IDEVICEBACKUP2" "${net[@]}" -u "$UDID" backup "$DATA/kopia" </dev/null; then
+    fail 1 "blad" "$conn" "BŁĄD: idevicebackup2 zakończył się błędem albo przekroczył $BACKUP_TIMEOUT."
+fi
+
+# idevicebackup2 can exit 0 after a cancelled backup; require a fresh, readable result.
+dir="$DATA/kopia/$UDID"
+for f in Manifest.db Manifest.plist Status.plist; do
+    if [[ ! -s "$dir/$f" ]]; then
+        fail 1 "blad" "$conn" "BŁĄD: po kopii brak $dir/$f."
+    fi
+done
+if (( $(stat -c %Y "$dir/Status.plist") < start )); then
+    fail 1 "blad" "$conn" "BŁĄD: Status.plist nie zmienił się w tej próbie (kopia przerwana?)."
+fi
+if ! grep -qa 'IsEncrypted' "$dir/Manifest.plist"; then
+    fail 1 "blad" "$conn" "BŁĄD: Manifest.plist bez pola IsEncrypted."
+fi
+
+size=$(du -sh "$dir" 2>/dev/null | cut -f1)
+write_state "ok" "$conn" "Kopia gotowa, $size."
+log "Kopia gotowa ($conn, $size, $(( $(date +%s) - start )) s)."
+
+if [[ -s "$WEBHOOK_FILE" ]]; then
+    url=$(head -n1 "$WEBHOOK_FILE")
+    if ! "$CURL" -fsS -m 15 -o /dev/null -H 'Content-Type: application/json' \
+         --data "{\"wynik\":\"ok\",\"polaczenie\":\"$conn\",\"rozmiar\":\"$size\"}" "$url"; then
+        echo "UWAGA: webhook Home Assistanta nie odpowiedział (kopia jest)." >&2
+    fi
+fi
+exit 0

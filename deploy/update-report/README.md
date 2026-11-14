@@ -29,6 +29,8 @@ Raport trafia jako JSON (POST) do `hoststats` w CT 101: `http://192.168.51.12:80
 
 Na ASUS-ie timer działa tylko wtedy, gdy host jest włączony, czyli w nocnym oknie backupu. Kafelek ASUS-a pokazuje raport z ostatniego uruchomienia.
 
+Raport obu hostów zawiera działające kontenery LXC (`lxc`). Na ASUS-ie to CT 201 `iphone-kopia` (kopia iPhone'a, [HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)); jego wiersz w kafelku „Systemy” pokazuje stan z ostatniej nocy.
+
 ## Instalacja / aktualizacja
 
 Na `pve` po merge'u: `ssh pve-op deploy update-report` (bez przełącznika, według [`manifest.json`](manifest.json); [opis](../../docs/pve-op.md#wdrozenie-z-repo-deploy)). Ręcznie, np. na ASUS-ie:

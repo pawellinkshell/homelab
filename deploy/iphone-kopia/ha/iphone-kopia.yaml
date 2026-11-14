@@ -1,0 +1,41 @@
+# Home Assistant: last iPhone backup and an alert after 3 days without one (HOM-120).
+# The owner pastes each automation in the HA UI (Edit in YAML), see README „Powiadomienie w HA”.
+# Needs the helper input_datetime.iphone_kopia_ostatnia (date and time) and the phone's
+# notify action (same as in „Poczta - raport dzienny”).
+
+# --- automation 1: webhook from CT 201 after each successful backup ---
+alias: iPhone - kopia udana
+triggers:
+  - trigger: webhook
+    webhook_id: TU_WPISZ_LOSOWY_CIAG
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.iphone_kopia_ostatnia
+    data:
+      timestamp: "{{ now().timestamp() }}"
+mode: queued
+
+---
+# --- automation 2: daily check at 09:00 ---
+alias: iPhone - brak kopii od 3 dni
+triggers:
+  - trigger: time
+    at: "09:00:00"
+conditions:
+  - condition: template
+    value_template: >-
+      {{ now().timestamp()
+         - (state_attr('input_datetime.iphone_kopia_ostatnia', 'timestamp') | float(0))
+         > 3 * 86400 }}
+actions:
+  - action: notify.mobile_app_iphone
+    data:
+      title: "📱 Brak kopii iPhone'a od ponad 3 dni"
+      message: >-
+        Ostatnia udana: {{ states('input_datetime.iphone_kopia_ostatnia') }}.
+        Zostaw telefon na noc na ładowarce w domowym Wi-Fi.
+        Jeśli to nie pomoże: kabel do ASUS-a albo aktualizacja iOS zepsuła kopię przez Wi-Fi.
+mode: single

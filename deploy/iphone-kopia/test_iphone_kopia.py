@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Tests for the iPhone backup scripts (HOM-120) with fake tools; no phone, CT or PBS needed.
+
+Run: python3 deploy/iphone-kopia/test_iphone_kopia.py
+"""
+import json
+import os
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KOPIA = os.path.join(HERE, "ct", "iphone-kopia")
+NOC = os.path.join(HERE, "asus", "iphone-kopia-noc")
+POWEROFF = os.path.join(HERE, "asus", "asus-poweroff-po-iphone")
+UDID = "00008150-000A1B2C3D4E5F60"
+
+
+def fake(path, body):
+    with open(path, "w") as f:
+        f.write("#!/bin/bash\n" + body + "\n")
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+    return path
+
+
+class KopiaTest(unittest.TestCase):
+    """ct/iphone-kopia: one attempt inside CT 201."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.data = os.path.join(t, "data")
+        os.makedirs(os.path.join(self.data, "lockdown"))
+        open(os.path.join(self.data, "lockdown", f"{UDID}.plist"), "w").close()
+        open(os.path.join(self.data, "lockdown", "SystemConfiguration.plist"), "w").close()
+        self.calls = os.path.join(t, "calls")
+        self.env = dict(os.environ, IK_DATA=self.data, IK_WAIT_S="0", IK_SLEEP="true",
+                        IK_MOUNTPOINT="true", IK_UDID_FILE=os.path.join(t, "brak"),
+                        IK_WEBHOOK_FILE=os.path.join(t, "webhook"))
+        self.set_ids(usb="", wifi=UDID)
+        self.set_encrypt("true")
+        self.set_backup(ok=True)
+        self.env["IK_CURL"] = fake(os.path.join(t, "curl"), f'echo "curl $*" >> {self.calls}')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_ids(self, usb, wifi):
+        self.env["IK_IDEVICE_ID"] = fake(
+            os.path.join(self.tmp.name, "idevice_id"),
+            f'[[ "$1" == -l ]] && echo "{usb}"; [[ "$1" == -n ]] && echo "{wifi}"; exit 0')
+
+    def set_encrypt(self, value):
+        self.env["IK_IDEVICEINFO"] = fake(os.path.join(self.tmp.name, "ideviceinfo"), f'echo "{value}"')
+
+    def set_backup(self, ok, write=True):
+        d = os.path.join(self.data, "kopia", UDID)
+        body = f'echo "backup $*" >> {self.calls}\n'
+        if write:
+            body += (f'mkdir -p {d}; echo x > {d}/Manifest.db; echo x > {d}/Status.plist;'
+                     f' echo "<key>IsEncrypted</key><true/>" > {d}/Manifest.plist\n')
+        body += "exit 0" if ok else "exit 1"
+        self.env["IK_IDEVICEBACKUP2"] = fake(os.path.join(self.tmp.name, "idevicebackup2"), body)
+
+    def run_kopia(self):
+        return subprocess.run([KOPIA], env=self.env, capture_output=True, text=True, timeout=30)
+
+    def state(self):
+        with open(os.path.join(self.data, "stan.json")) as f:
+            return json.load(f)
+
+    def calls_text(self):
+        if not os.path.exists(self.calls):
+            return ""
+        with open(self.calls) as f:
+            return f.read()
+
+    def test_wifi_backup_ok(self):
+        r = self.run_kopia()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"backup -n -u {UDID} backup {self.data}/kopia", self.calls_text())
+        s = self.state()
+        self.assertEqual((s["wynik"], s["polaczenie"]), ("ok", "wifi"))
+        self.assertAlmostEqual(s["ostatnia_udana"], time.time(), delta=60)
+
+    def test_usb_preferred_without_network_flag(self):
+        self.set_ids(usb=UDID, wifi=UDID)
+        r = self.run_kopia()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"backup -u {UDID} backup", self.calls_text())
+        self.assertEqual(self.state()["polaczenie"], "usb")
+
+    def test_phone_absent_exit_3_keeps_last_success(self):
+        with open(os.path.join(self.data, "stan.json"), "w") as f:
+            json.dump({"ostatnia_udana": 1700000000}, f)
+        self.set_ids(usb="", wifi="")
+        r = self.run_kopia()
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(self.state()["wynik"], "brak_telefonu")
+        self.assertEqual(self.state()["ostatnia_udana"], 1700000000)
+        self.assertNotIn("backup", self.calls_text())
+
+    def test_unencrypted_refused(self):
+        self.set_encrypt("false")
+        r = self.run_kopia()
+        self.assertEqual(r.returncode, 4)
+        self.assertNotIn("backup", self.calls_text())
+
+    def test_backup_error(self):
+        self.set_backup(ok=False)
+        self.assertEqual(self.run_kopia().returncode, 1)
+        self.assertEqual(self.state()["wynik"], "blad")
+
+    def test_exit_0_without_fresh_result_is_error(self):
+        self.set_backup(ok=True, write=False)
+        self.assertEqual(self.run_kopia().returncode, 1)
+
+    def test_two_paired_devices_need_udid_file(self):
+        open(os.path.join(self.data, "lockdown", "inny.plist"), "w").close()
+        self.assertEqual(self.run_kopia().returncode, 1)
+        with open(self.env["IK_UDID_FILE"], "w") as f:
+            f.write(UDID + "\n")
+        self.assertEqual(self.run_kopia().returncode, 0)
+
+    def test_webhook_only_after_success(self):
+        with open(self.env["IK_WEBHOOK_FILE"], "w") as f:
+            f.write("http://192.168.51.11/api/webhook/x\n")
+        self.set_ids(usb="", wifi="")
+        self.run_kopia()
+        self.assertNotIn("curl", self.calls_text())
+        self.set_ids(usb="", wifi=UDID)
+        self.assertEqual(self.run_kopia().returncode, 0)
+        self.assertIn("curl", self.calls_text())
+
+
+class NocTest(unittest.TestCase):
+    """asus/iphone-kopia-noc: retries, PBS copy, CT updates."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.src = os.path.join(t, "src")
+        os.makedirs(os.path.join(self.src, "lockdown"))
+        self.calls = os.path.join(t, "calls")
+        self.results = os.path.join(t, "results")
+        self.env = dict(os.environ, IKN_SRC=self.src, IKN_WD12=t, IKN_MOUNTPOINT="true",
+                        IKN_SLEEP="true", IKN_RETRY_S="1200", PBS_REPOSITORY="x@pbs@localhost:wd12",
+                        PBS_PASSWORD="nie-sekret")
+        # Fake pct: `exec CT -- iphone-kopia` returns the next code from the results file.
+        self.env["IKN_PCT"] = fake(os.path.join(t, "pct"), f'''echo "pct $*" >> {self.calls}
+if [[ "$1" == status ]]; then echo "status: running"; exit 0; fi
+if [[ "$*" == *iphone-kopia* ]]; then
+  code=$(head -n1 {self.results}); sed -i 1d {self.results}; exit "${{code:-3}}"
+fi
+exit 0''')
+        self.env["IKN_PBC"] = fake(os.path.join(t, "pbc"), f'echo "pbc $*" >> {self.calls}')
+        self.window(attempts=10)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def window(self, attempts):
+        # Fake clock: each call moves one retry interval forward (the fake sleep does not wait).
+        now = int(time.time())
+        tick = os.path.join(self.tmp.name, "tick")
+        self.env["IKN_NOW"] = fake(os.path.join(self.tmp.name, "now"), f'''n=$(cat {tick} 2>/dev/null || echo 0)
+echo $((n + 1)) > {tick}
+echo $(({now} + n * 1200))''')
+        self.env["IKN_DEADLINE_TS"] = str(now + attempts * 1200 - 1)
+
+    def results_seq(self, *codes):
+        with open(self.results, "w") as f:
+            f.write("\n".join(str(c) for c in codes) + "\n")
+
+    def run_noc(self):
+        r = subprocess.run([NOC], env=self.env, capture_output=True, text=True, timeout=30)
+        calls = ""
+        if os.path.exists(self.calls):
+            with open(self.calls) as f:
+                calls = f.read()
+        return r, calls
+
+    def test_success_first_try_copies_to_pbs_and_updates_ct(self):
+        self.results_seq(0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"pbc backup iphone.pxar:{self.src} --backup-type host --backup-id iphone-auto", calls)
+        self.assertIn("--change-detection-mode metadata", calls)
+        self.assertIn("pbc prune host/iphone-auto --keep-daily 7 --keep-weekly 4 --keep-monthly 6", calls)
+        self.assertIn("unattended-upgrade", calls)
+        self.assertEqual(calls.count("iphone-kopia"), 1)
+
+    def test_absent_phone_retries_until_deadline(self):
+        self.results_seq(3, 3, 0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(calls.count("/usr/local/sbin/iphone-kopia"), 3)
+
+    def test_deadline_stops_retries_no_pbs_copy(self):
+        self.window(attempts=2)
+        self.results_seq(3, 3, 3, 3)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(calls.count("/usr/local/sbin/iphone-kopia"), 2)
+        self.assertNotIn("pbc", calls)
+        self.assertIn("unattended-upgrade", calls)
+
+    def test_encryption_off_no_retry(self):
+        self.results_seq(4, 0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(calls.count("/usr/local/sbin/iphone-kopia"), 1)
+
+    def test_two_errors_stop(self):
+        self.results_seq(1, 1, 0)
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(calls.count("/usr/local/sbin/iphone-kopia"), 2)
+
+    def test_missing_pbs_credentials_fail(self):
+        self.results_seq(0)
+        del self.env["PBS_PASSWORD"]
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("pbc", calls)
+
+    def test_unpaired_stops_early(self):
+        os.rmdir(os.path.join(self.src, "lockdown"))
+        r, calls = self.run_noc()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(calls, "")
+
+
+class PoweroffTest(unittest.TestCase):
+    """asus/asus-poweroff-po-iphone: Lenovo's power-off waits for the iPhone backup."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.calls = os.path.join(t, "calls")
+        self.active = os.path.join(t, "active")
+        self.env = dict(os.environ, APPI_SLEEP="true", APPI_WAIT_S="90")
+        self.env["APPI_SYSTEMCTL"] = fake(os.path.join(t, "systemctl"), f'''echo "systemctl $*" >> {self.calls}
+if [[ "$1" == is-active ]]; then
+  n=$(cat {self.active} 2>/dev/null || echo 0)
+  if (( n > 0 )); then echo $((n - 1)) > {self.active}; exit 0; fi
+  exit 3
+fi
+exit 0''')
+        self.env["APPI_SYSTEMD_RUN"] = fake(os.path.join(t, "systemd-run"), f'echo "run $*" >> {self.calls}')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_po(self, *args, active=0):
+        with open(self.active, "w") as f:
+            f.write(str(active))
+        r = subprocess.run([POWEROFF, *args], env=self.env, capture_output=True, text=True, timeout=30)
+        with open(self.calls) as f:
+            return r, f.read()
+
+    def test_idle_powers_off_now(self):
+        r, calls = self.run_po()
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("systemctl poweroff --no-block", calls)
+        self.assertNotIn("run ", calls)
+
+    def test_backup_running_defers(self):
+        r, calls = self.run_po(active=5)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("run --unit=asus-poweroff-po-iphone", calls)
+        self.assertNotIn("poweroff --no-block", calls)
+
+    def test_wait_mode_powers_off_after_unit_ends(self):
+        r, calls = self.run_po("--czekaj", active=2)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(calls.count("is-active"), 3)
+        self.assertIn("poweroff --no-block", calls)
+
+    def test_wait_mode_gives_up_after_limit(self):
+        r, calls = self.run_po("--czekaj", active=100)
+        self.assertIn("poweroff --no-block", calls)
+        self.assertEqual(calls.count("is-active"), 4)  # 90 s limit, 30 s steps
+        self.assertIn("UWAGA", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

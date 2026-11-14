@@ -1,0 +1,64 @@
+#!/bin/bash
+# One-time pairing of the iPhone with CT 201, run by the owner inside the CT (HOM-120).
+# Needs: the phone on the USB cable of the ASUS, unlocked; USB passed to the CT (README
+# „Kontener”). Steps: netmuxd pairs over USB (phone shows „Zaufać temu komputerowi?”),
+# Wi-Fi connections on (EnableWifiConnections), backup encryption on (owner types the
+# password; it goes to Vaultwarden, never to a file). Safe to run again.
+set -euo pipefail
+
+DATA=/srv/iphone
+REQ=/etc/iphone-kopia/requirements-narzedzia.txt
+
+echo "== 1/4 USB: restart netmuxd (it sees the cable only at start inside the CT)"
+systemctl restart netmuxd.service
+echo "Odblokuj iPhone'a. Gdy zapyta „Zaufać temu komputerowi?”, stuknij „Zaufaj” i wpisz kod."
+udid=""
+for _ in $(seq 1 60); do
+    udid=$(idevice_id -l 2>/dev/null | head -n1 || true)
+    if [[ -n "$udid" && -s "$DATA/lockdown/$udid.plist" ]]; then
+        break
+    fi
+    udid=""
+    sleep 5
+done
+if [[ -z "$udid" ]]; then
+    echo "BŁĄD: po 5 minutach brak sparowanego iPhone'a na USB." >&2
+    echo "Sprawdź: kabel, odblokowany telefon, journalctl -u netmuxd -n 50." >&2
+    exit 1
+fi
+echo "Sparowany: $udid"
+ideviceinfo -u "$udid" -k DeviceName
+ideviceinfo -u "$udid" -k ProductVersion
+
+echo "== 2/4 Wi-Fi: EnableWifiConnections=on (pymobiledevice3 w tymczasowym venv)"
+venv=$(mktemp -d)
+trap 'rm -rf "$venv"' EXIT
+python3 -m venv "$venv"
+"$venv/bin/pip" install -q --disable-pip-version-check \
+    "$(grep -m1 '^pymobiledevice3==' "$REQ")"
+"$venv/bin/pymobiledevice3" lockdown wifi-connections on --udid "$udid"
+"$venv/bin/pymobiledevice3" lockdown wifi-connections --udid "$udid"
+
+echo "== 3/4 Szyfrowanie kopii"
+enc=$(ideviceinfo -u "$udid" -q com.apple.mobile.backup -k WillEncrypt 2>/dev/null || true)
+if [[ "$enc" == "true" ]]; then
+    echo "Szyfrowanie już włączone (hasło jest w Vaultwardenie?)."
+else
+    echo "Wpisz nowe hasło kopii dwa razy. Najpierw zapisz je w Vaultwardenie: bez niego kopia jest bezużyteczna."
+    idevicebackup2 -u "$udid" -i encryption on
+fi
+[[ "$(ideviceinfo -u "$udid" -q com.apple.mobile.backup -k WillEncrypt)" == "true" ]]
+echo "Szyfrowanie: włączone."
+
+echo "== 4/4 Wi-Fi bez kabla"
+echo "Odłącz kabel. Sprawdzam przez 2 minuty, czy telefon jest widoczny przez Wi-Fi."
+for _ in $(seq 1 24); do
+    if idevice_id -n 2>/dev/null | grep -qx "$udid"; then
+        echo "OK: iPhone widoczny przez Wi-Fi."
+        exit 0
+    fi
+    sleep 5
+done
+echo "UWAGA: telefon jeszcze niewidoczny przez Wi-Fi. Podłącz go do ładowarki i zablokuj ekran;" >&2
+echo "iOS ogłasza się w sieci zwykle przy ładowaniu. Potem: idevice_id -n" >&2
+exit 2
