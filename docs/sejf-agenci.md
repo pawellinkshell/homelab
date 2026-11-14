@@ -9,7 +9,7 @@ Agent dostaje sekrety usług (tokeny API, klucze) z sejfu, a nie z poleceń `rea
 | Element | Ustawienie |
 |---|---|
 | Konta agentów | Osobne konto Vaultwardena na każdy kontener: `agent-ct103@sejf.home.arpa` (CT 103) i `agent-ct104@sejf.home.arpa` (CT 104). Adresy są umowne, poczta nie jest potrzebna |
-| Organizacja i kolekcja | Organizacja `Homelab`, rola **Użytkownik**, dostęp tylko do kolekcji `Agenci` z uprawnieniem **Może wyświetlać** (bez edycji, hasła widoczne) |
+| Organizacja i kolekcja | Organizacja `Homelab`, rola **Użytkownik**, dostęp tylko do kolekcji `Agenci` z uprawnieniem **Zobacz elementy** (bez edycji, hasła widoczne) |
 | Czego agent nie widzi | Twojego prywatnego sejfu i pozostałych kolekcji `Homelab` (Infrastruktura, Usługi — konta, Tokeny i klucze API) |
 | Klucz agenta | W kontenerze agenta katalog `~/.config/homelab/sejf-agent/` (prawa `700`): `client_id`, `client_secret` (klucz API konta) i `haslo` (hasło główne konta agenta, potrzebne do odszyfrowania). Pliki `600` |
 | Droga do sejfu | Sejf nadal nie ma portu w LAN. W CT 101 słucha tylko na `127.0.0.1:8222`; agent dochodzi tam tunelem SSH: z CT 103 przez `ssh docker`, z CT 104 osobnym kluczem, który pozwala wyłącznie na ten jeden tunel (`deploy/vaultwarden/tunel-ct104`) |
@@ -18,6 +18,88 @@ Agent dostaje sekrety usług (tokeny API, klucze) z sejfu, a nie z poleceń `rea
 | Kafelek i kopia | Bez zmian: Vaultwarden ma już kafelek, a konta agentów są w tej samej bazie, więc w nocnej kopii ([sejf: kopia i dostęp awaryjny](sejf-awaryjnie.md)) |
 
 Klucz API omija dwuetapowe logowanie, dlatego konto agenta ma tylko prawo podglądu jednej kolekcji. Hasło główne konta agenta nie otwiera Twojego sejfu: odszyfrowuje tylko to, co jest w `Agenci`.
+
+## Założenie kont agentów (jednorazowo)
+
+Robisz to w panelu sejfu ([https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net)), zalogowany jako właściciel organizacji `Homelab`. Powtórz kroki 2–8 dla każdego konta: `agent-ct103@sejf.home.arpa` i `agent-ct104@sejf.home.arpa`.
+
+### 1. Kolekcje (najpierw)
+
+Otwórz **Admin Console** (przełącznik produktów w lewym górnym rogu) → organizacja `Homelab` → **Kolekcje** → **+ Dodaj** → **Kolekcja**. Utwórz dwie kolekcje: `Agenci` i `Infrastruktura`. Bez nich nie da się ustawić dostępu w kroku 3 ani zapisać wpisu w kroku 5.
+
+### 2. Hasło konta agenta (przed utworzeniem konta)
+
+Hasło główne konta agenta zapisz w sejfie, zanim założysz konto: po rejestracji nie da się go odczytać ani odzyskać.
+
+1. W swoim sejfie dodaj wpis typu **Logowanie** o nazwie z [rejestru](sekrety.md#rejestr-sekretow): `Vaultwarden — agent CT 103` (albo `... CT 104`).
+2. Pole **Właściciel**: `Homelab`. Pole **Kolekcje**: zaznacz `Infrastruktura` (nie `Agenci`).
+3. W polu **Nazwa użytkownika** wpisz adres konta, w polu **Hasło** kliknij ikonę generatora, wygeneruj długie hasło i **zapisz wpis**.
+4. Jeśli zamknąłeś okno przed zapisem: **Narzędzia → Generator → Historia generatora** zawiera ostatnio wygenerowane hasła.
+
+### 3. Zaproszenie konta
+
+1. **Admin Console** → `Homelab` → **Użytkownicy** → **Invite members**.
+2. **Email**: adres konta agenta. Rola: **Użytkownik**.
+3. Dostęp do kolekcji: dodaj `Agenci` z uprawnieniem **Zobacz elementy**. Innych kolekcji nie zaznaczaj.
+4. Kliknij **Zapisz**.
+
+### 4. Rejestracja konta
+
+1. Otwórz okno prywatne przeglądarki i wejdź na adres panelu sejfu.
+2. Użyj linku z zaproszenia albo **Utwórz konto** z adresem agenta, i wklej hasło z wpisu z kroku 2.
+3. Zaloguj się na to konto.
+
+### 5. Potwierdzenie członka
+
+W oknie właściciela: **Admin Console** → **Użytkownicy** → zakładka **Wymaga potwierdzenia** → konto agenta → menu **⋮** → **Potwierdź użytkownika**. Dopiero po tym konto widzi kolekcję `Agenci`.
+
+### 6. Klucz API konta agenta
+
+W oknie prywatnym, zalogowany jako agent: **Ustawienia → Bezpieczeństwo → Klucze → Wyświetl klucz API** (podaj hasło konta). Zanotuj `client_id` i `client_secret`; zamknij okno po zapisie plików.
+
+### 7. Zapis kluczy na hoście agenta
+
+Wykonaj w konsoli kontenera: CT 103 jako użytkownik `claude`, CT 104 jako `dev`. Katalog:
+
+```bash
+mkdir -p ~/.config/homelab/sejf-agent && chmod 700 ~/.config/homelab/sejf-agent
+```
+
+client_id:
+
+```bash
+read -rs -p 'client_id: ' V; echo; printf '%s' "$V" > ~/.config/homelab/sejf-agent/client_id; chmod 600 ~/.config/homelab/sejf-agent/client_id; unset V
+```
+
+client_secret:
+
+```bash
+read -rs -p 'client_secret: ' V; echo; printf '%s' "$V" > ~/.config/homelab/sejf-agent/client_secret; chmod 600 ~/.config/homelab/sejf-agent/client_secret; unset V
+```
+
+hasło główne konta agenta:
+
+```bash
+read -rs -p 'hasło główne konta agenta: ' V; echo; printf '%s' "$V" > ~/.config/homelab/sejf-agent/haslo; chmod 600 ~/.config/homelab/sejf-agent/haslo; unset V
+```
+
+Każde polecenie pyta o jedną wartość; wpisany tekst nie pojawia się na ekranie ani w historii.
+
+### 8. Sprawdzenie
+
+CT 103 (jako `claude`):
+
+```bash
+python3 ~/homelab/scripts/sejf/sejf-dostep --tunel docker
+```
+
+CT 104 (jako `dev`; wcześniej musi działać tunel z kroku 3 poniżej w „Pierwsze uruchomienie”):
+
+```bash
+python3 ~/homelab/scripts/sejf/sejf-dostep --tunel sejf-tunel
+```
+
+Oczekiwany wynik: „OK: dostęp agenta zgodny z projektem”.
 
 ## Jak dodać sekret dla agenta
 
@@ -57,6 +139,6 @@ Od najszybszego:
 Kolejność (wykonuje agent, kroki właściciela są w prośbie „Dla właściciela” w HOM-134):
 
 1. Po merge'u PR właściciela: w CT 101 `docker-compose.yml` sejfu dostaje port `127.0.0.1:8222` (ręczne wdrożenie z kopią `.bak-pr<n>`, jak każda zmiana sejfu, [aktualizacje](aktualizacje.md)); ustawienia zarządzane CT 103 i bramki według ich instrukcji.
-2. Właściciel: zaproszenie kont agentów, rejestracja, klucze API do plików, potwierdzenie członków.
+2. Właściciel: kolekcje, zaproszenie kont agentów, rejestracja, potwierdzenie członków, klucze API do plików ([Założenie kont agentów](#założenie-kont-agentów-jednorazowo)).
 3. CT 104: `deploy/vaultwarden/tunel-ct104` na `pve` jako root (klucz tunelu, wpis z ograniczeniem w CT 101, test `/alive`).
 4. Sprawdzenie: `scripts/sejf/sejf-dostep --tunel docker` w CT 103 kończy się „OK: dostęp agenta zgodny z projektem”.
