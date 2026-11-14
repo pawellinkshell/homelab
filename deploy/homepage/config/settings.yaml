@@ -68,7 +68,7 @@ layout:
     style: row
     columns: 2
 
-  # --- Infrastruktura: hosty (z historią temperatury i baterii) i sieć ---
+  # --- Infrastruktura: hosty, sieć i wykresy ---
   Hosty:
     tab: Infrastruktura
     icon: mdi-server
@@ -77,6 +77,17 @@ layout:
   Sieć:
     tab: Infrastruktura
     icon: mdi-lan
+    style: row
+    columns: 2
+  # Wykresy (HOM-243): na żywo z Glances Lenovo, historia 24 h / 7 dni jako strony SVG z hoststats (iframe)
+  Na żywo — Lenovo:
+    tab: Infrastruktura
+    icon: mdi-chart-line
+    style: row
+    columns: 4
+  Wykresy — 24 h i 7 dni:
+    tab: Infrastruktura
+    icon: mdi-chart-timeline-variant
     style: row
     columns: 2
 

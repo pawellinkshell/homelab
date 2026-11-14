@@ -27,6 +27,7 @@ import base64
 import datetime
 import socket
 import struct
+import sys
 import json
 import os
 import re
@@ -37,6 +38,9 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # moduły obok, także przy imporcie z testów
+import wykresy  # noqa: E402 — wykresy historii 24 h / 7 dni (HOM-243)
 
 HOSTS = {
     "lenovo": {
@@ -273,6 +277,7 @@ def collector():
                 )
                 if ob:
                     measure_rate(con, host, data["ts"])
+                wykresy.record_disks(con, host, data)
                 with LOCK:
                     STATE[host].update(ok=data, last_ok=data["ts"], error=None)
             except Exception as e:  # host wyłączony, timeout, błąd API
@@ -1602,11 +1607,20 @@ def summary_render(now=None):
 
 # --- HTTP -----------------------------------------------------------------------
 
+def chart_page(path):
+    """Strona z wykresami historii dla widżetu iframe panelu (HOM-243)."""
+    limits = {"temp": (TEMP_WARM, TEMP_HOT), "batt": BATT_LOW, "lat": LATENCY_WARN, "disk": (DISK_WARN, DISK_CRIT)}
+    hosts = [(h, HOST_NAMES.get(h, h), cfg["sleeps"]) for h, cfg in HOSTS.items()]
+    return wykresy.page(path, db, limits, hosts, PANEL_ORIGIN)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parts = self.path.strip("/").split("/")
         if parts == ["health"]:
             return self._send(200, {"ok": True})
+        if parts[0] == "wykres":
+            return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
             return self._send(200, router_render())
         if parts == ["api", "poczta"]:
@@ -1660,6 +1674,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _send_raw(self, code, raw, headers):
+        self.send_response(code)
+        for k, v in headers.items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()

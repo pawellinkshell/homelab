@@ -246,12 +246,8 @@
               label: Maszyny i kontenery
             - field: temperatura
               label: Temperatura procesora
-            - field: temp_historia
-              label: Temperatura — 24 h · 7 dni
             - field: bateria
               label: Bateria
-            - field: bateria_historia
-              label: Bateria — 24 h · 7 dni
             - field: czas_na_baterii
               label: Czas pracy na baterii (szacunek)
             - field: dysk_systemowy
@@ -280,12 +276,8 @@
               label: Maszyny i kontenery
             - field: temperatura
               label: Temperatura procesora
-            - field: temp_historia
-              label: Temperatura — 24 h · 7 dni
             - field: bateria
               label: Bateria
-            - field: bateria_historia
-              label: Bateria — 24 h · 7 dni
             - field: czas_na_baterii
               label: Czas pracy na baterii (szacunek)
             - field: dysk_systemowy
@@ -323,6 +315,102 @@
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
+
+- Na żywo — Lenovo:
+    - Lenovo · procesor:
+        icon: mdi-cpu-64-bit
+        href: https://pve.home:8006
+        description: Obciążenie procesora, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: cpu
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · pamięć RAM:
+        icon: mdi-memory
+        href: https://pve.home:8006
+        description: Zajęta i wolna pamięć, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: memory
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · ruch sieciowy:
+        icon: mdi-swap-vertical
+        href: https://pve.home:8006
+        description: Karta USB 2,5 GbE · pobieranie i wysyłanie, ostatnie 2 min (Glances)
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: network:enx6c1ff7d340ad
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+    - Lenovo · temperatura:
+        icon: mdi-thermometer
+        href: https://pve.home:8006
+        description: Pakiet procesora, ostatnie 2 min (Glances) · 🟡 od 70 °C, 🔴 od 85 °C
+        widget:
+          type: glances
+          url: http://192.168.51.10:61208
+          username: glances
+          password: "{{HOMEPAGE_VAR_GLANCES_PASSWORD}}"
+          version: 4
+          metric: sensor:Package id 0
+          chart: true
+          refreshInterval: 3000
+          pointsLimit: 40
+
+- Wykresy — 24 h i 7 dni:
+    - Temperatura procesora:
+        icon: mdi-thermometer-lines
+        href: http://192.168.51.12:8080/wykres/temperatura
+        description: Lenovo i ASUS · 🟡 od 70 °C, 🔴 od 85 °C · ASUS ma dane tylko nocą
+        widget:
+          type: iframe
+          src: http://192.168.51.12:8080/wykres/temperatura
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Bateria:
+        icon: mdi-battery-clock
+        href: http://192.168.51.12:8080/wykres/bateria
+        description: Lenovo i ASUS · 🟡 praca na baterii, 🔴 poniżej 20 %
+        widget:
+          type: iframe
+          src: http://192.168.51.12:8080/wykres/bateria
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Internet:
+        icon: mdi-web-clock
+        href: http://192.168.51.12:8080/wykres/internet
+        description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 101
+        widget:
+          type: iframe
+          src: http://192.168.51.12:8080/wykres/internet
+          allowScrolling: "no"
+          loadingStrategy: lazy
+    - Zajętość dysków:
+        icon: mdi-harddisk
+        href: http://192.168.51.12:8080/wykres/dyski
+        description: Systemowy Lenovo, Crucial X9 Pro i WD 12 TB · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
+        widget:
+          type: iframe
+          src: http://192.168.51.12:8080/wykres/dyski
+          allowScrolling: "no"
+          loadingStrategy: lazy
 
 - Kopie zapasowe:
     - PBS · WD12:

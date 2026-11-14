@@ -11,8 +11,9 @@ Two sources:
   --zrodlo galaz   the config of this checkout (deploy/homepage/config), served by a
                    throwaway Homepage container (same image as the live one) next to
                    the live panel, with the live .env; no port is published.
-                   Tiles read a throwaway hoststats run from this checkout's hoststats.py
-                   on a copy of the live data (HOM-240), so new endpoints show up too.
+                   Tiles read a throwaway hoststats run from this checkout's hoststats/*.py
+                   on a copy of the live data (HOM-240), so new endpoints show up too;
+                   chart iframes (http://192.168.51.12:8080/wykres/..., HOM-243) point at it too.
                    Claude toggles and menu badges in custom.js fail there (CORS: :3000 only).
 
 Full height: Gotenberg has no full-page screenshot and Homepage scrolls inside
@@ -131,7 +132,7 @@ def wait_ready(name, url_cmd, what, tries=30):
     raise RuntimeError(f"{what} nie wstał w {tries} s")
 
 
-def start_preview(config_dir, hoststats_py, tag):
+def start_preview(config_dir, hoststats_dir, tag):
     """Copy this checkout's config to CT 101 and start Homepage on it, with this checkout's hoststats.
 
     hoststats runs from a copy of the live data dir (/opt/homepage/hoststats-data) and the
@@ -141,20 +142,24 @@ def start_preview(config_dir, hoststats_py, tag):
     with tarfile.open(fileobj=buf, mode="w") as tar:
         for f in sorted(os.listdir(config_dir)):
             tar.add(os.path.join(config_dir, f), arcname=f)
-        tar.add(hoststats_py, arcname="hs/hoststats.py")
+        for f in sorted(os.listdir(hoststats_dir)):  # hoststats.py and its modules, not the tests
+            if f.endswith(".py") and not f.startswith("test_"):
+                tar.add(os.path.join(hoststats_dir, f), arcname=f"hs/app/{f}")
     tmp = ssh("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
               data=buf.getvalue()).decode().strip()
     name, hs = f"hl-podglad-{tag}", f"hl-podglad-hs-{tag}"
     q = shlex.quote(tmp)
     try:
-        ssh(f"cp -a /opt/homepage/hoststats-data {q}/hs/data && mv {q}/hs/hoststats.py {q}/hs/app.py"
-            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g' {q}/*.yaml")
+        ssh(f"cp -a /opt/homepage/hoststats-data {q}/hs/data"
+            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://192.168.51.12:8080#http://{hs}:8080#g'"
+            f" {q}/*.yaml")
         hs_image = ssh("docker inspect -f '{{.Image}}' hoststats").decode().strip()
         mounts = " ".join(f"-v {src}:{dst}:ro" for src, dst in (
             ("/opt/poczta/stan", "/poczta-stan"), ("/opt/firefly/stan", "/finanse-stan"),
             ("/opt/paperless/stan", "/dokumenty-stan"), ("/etc/localtime", "/etc/localtime")))
         ssh(f"docker run -d --rm --name {hs} --network {NETWORK} --security-opt no-new-privileges"
-            f" --user 1000:1000 --read-only --env-file /opt/homepage/.env -v {q}/hs/app.py:/app/hoststats.py:ro"
+            f" --user 1000:1000 --read-only --env-file /opt/homepage/.env -e HOSTSTATS_PANEL_ORIGIN=http://{name}:3000"
+            f" -v {q}/hs/app:/app:ro"
             f" -v {q}/hs/data:/data {mounts} {hs_image} python -u /app/hoststats.py >/dev/null")
         image = ssh("docker inspect -f '{{.Image}}' homepage").decode().strip()
         ssh(f"docker run -d --rm --name {name} --network {NETWORK} --security-opt no-new-privileges"
@@ -253,7 +258,7 @@ def main():
         base = PANEL_URL
         if a.zrodlo == "galaz":
             preview, preview_hs, tmp = start_preview(
-                config_dir, os.path.join(repo_root, "deploy/homepage/hoststats/hoststats.py"), tag)
+                config_dir, os.path.join(repo_root, "deploy/homepage/hoststats"), tag)
             base = f"http://{preview}:3000"
         wait_ready(shot, "curl -sf http://localhost:3000/health", "Gotenberg")
         if preview:

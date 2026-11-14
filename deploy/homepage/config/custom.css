@@ -407,3 +407,10 @@
 .services-group.subgroup {
   margin-top: 0.5rem;
 }
+
+/* ---------- Wykresy historii (HOM-243): strony SVG z hoststats w widżecie iframe ---------- */
+/* Wysokość według liczby wykresów na stronie; bez tego Homepage daje 15 rem.
+   Po adresie, bo Homepage nie przekazuje do ramki pola `name`. */
+iframe[src*=":8080/wykres/"] { height: 10rem !important; }
+iframe[src*=":8080/wykres/internet"] { height: 8.5rem !important; }
+iframe[src*=":8080/wykres/dyski"] { height: 14rem !important; }
