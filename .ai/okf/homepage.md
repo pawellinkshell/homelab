@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
 code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-13 (HOM-240, HOM-239, HOM-233, HOM-174, HOM-164)
+updated: 2026-11-14 (HOM-241, HOM-240, HOM-239, HOM-233, HOM-174, HOM-164)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101
@@ -11,6 +11,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - CT 101 `/opt/homepage`, port 3000 bound to 192.168.51.12 only; `hoststats` container (port 8080) polls Glances and the PVE API every minute.
 - Pages are `tab`s in `config/settings.yaml` → `layout` (HOM-240, max 7): Start (Stan + bookmarks „Na co dzień”), Aplikacje, Automatyzacje, Infrastruktura, Kopie i aktualizacje (`#kopie-i-aktualizacje`), Agenci, Linki (incl. bookmarks „Poza domem (Tailscale)”). Tab button id = raw `"<name>-tab"` (CSS `[id="Kopie i aktualizacje-tab"]`); menu badge keys in `/api/summary` → `menu` = tab names. Menu look from `config/custom.css` (MDI pinned `@mdi/svg@7.4.47`); `custom.js` has the Claude toggles, badges and the redirect of old hashes `#kopie`, `#aktualizacje`, `#ai`.
+- Phone < 640 px (HOM-241): `custom.js` sets `<html data-hl-tab="<tab>">` and class `hl-more`, adds button `#hl-more` („Więcej”: Automatyzacje, Agenci, Linki, quicklaunch; badge = sum) to `#tabs`, folds `customapi` lists with ≥ 5 rows to 3 (`li.service[data-hl-fold]`, not „Stan homelabu”), injects `apple-mobile-web-app-*` meta. `custom.css` section „Telefon”: 4-column icon grid for Aplikacje services and bookmarks, resources widget hidden. Without JS: 7-item bar. 640–1023 px unchanged. Home-screen icon is Homepage's default `apple-touch-icon` (own icon would need a `public/images` mount in compose).
 - One full tile per host and app: updates and history are rows. `check_homepage.py` fails on a repeated tile name. Tile descriptions: no shell commands, no `*.ts.net` addresses (those go to bookmarks „Poza domem”). A component without its own UI (beets, Essentia) links to its docs.
 - Secrets: `{{HOMEPAGE_VAR_*}}` in config; values only in `/opt/homepage/.env` (600); every new variable goes with an empty value into `.env.example`.
 - Own read-only credentials: `homepage@pve!homepage` (PVEAuditor, both PVE), `homepage@pbs!homepage` (Audit), Glances user `glances`.
