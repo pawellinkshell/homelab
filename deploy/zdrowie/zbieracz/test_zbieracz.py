@@ -216,6 +216,61 @@ class TanitaTest(Tmp):
         self.assertTrue(rows[0].startswith("tanita basalmetabolism=1700i,bmi=22.1,"), rows[0])
         self.assertNotIn("heartrate", rows[0])                  # zero = not measured
 
+    def test_mytanita_export_is_charted_and_snapshot_wins(self):
+        inbox = os.path.join(self.tmp.name, "inbox", "tanita")
+        os.makedirs(inbox)
+        cols = ['Date', '"Weight (kg)"', 'BMI', '"Body Fat (%)"', '"Visc Fat"',
+                '"Muscle Quality"', '"Muscle mass - right arm"', '"Heart rate"']
+        path = os.path.join(inbox, "mytanita.csv")
+        with open(path, "w") as f:
+            f.write(",".join(cols) + "\n"
+                    '"2021-08-10 07:30:00",80.5,24.1,20.5,7.5,50.0,3.5,-\n'
+                    '"2026-11-09 07:00:00",99.9,30.0,30.0,9.0,-,-,-\n')
+        archiwum.import_export(self.root, "tanita", path)
+        rows = wykresy.tanita_points(self.root)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(rows[0].startswith(
+            "tanita bmi=24.1,bodyfat=20.5,jakosc_miesni=50.0,miesnie_prawa_reka=3.5,"
+            "visceralfat=7i,weight=80.5 "), rows[0])
+        self.assertNotIn("heartrate", rows[0])                  # '-' = not measured
+        self.write_csv(["2026-11-09 07:00:00,70.1,22.1,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n"])
+        zbieracz.pull_tanita(DAY)
+        rows = wykresy.tanita_points(self.root)
+        self.assertEqual(len(rows), 2)
+        self.assertIn("weight=70.1", rows[1])                   # API snapshot replaces export row
+
+
+class AppleTest(Tmp):
+    XML = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE HealthData [\n<!ELEMENT HealthData ANY>\n]>\n'
+           '<HealthData locale="pl_PL"><ExportDate value="2026-11-14 10:00:00 +0100"/>'
+           '<Record type="HKQuantityTypeIdentifierBloodPressureSystolic" sourceName="Withings" '
+           'unit="mmHg" startDate="2024-03-01 08:00:00 +0100" endDate="2024-03-01 08:00:00 +0100" value="120"/>'
+           '<Record type="HKQuantityTypeIdentifierBloodPressureDiastolic" sourceName="Withings" '
+           'unit="mmHg" startDate="2024-03-01 08:00:00 +0100" endDate="2024-03-01 08:00:00 +0100" value="80"/>'
+           '<Record type="HKQuantityTypeIdentifierStepCount" sourceName="iPhone" unit="count" '
+           'startDate="2024-03-01 08:00:00 +0100" endDate="2024-03-01 09:00:00 +0100" value="500"/>'
+           '<Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Withings" unit="lb" '
+           'startDate="2024-03-02 08:00:00 +0100" endDate="2024-03-02 08:00:00 +0100" value="200"/>'
+           '</HealthData>\n')
+
+    def test_apple_export_zip_gives_withings_history(self):
+        import zipfile
+        inbox = os.path.join(self.tmp.name, "inbox")
+        os.makedirs(inbox)
+        path = os.path.join(inbox, "eksport.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("apple_health_export/export.xml", self.XML)
+        archiwum.import_export(self.root, "apple", path)
+        rows = wykresy.apple_points(self.root)
+        ts = int(datetime.datetime(2024, 3, 1, 7, 0, tzinfo=datetime.timezone.utc).timestamp())
+        self.assertEqual(rows[0], f"apple,typ=cisnienie_rozkurczowe,zrodlo=Withings wartosc=80.0 {ts}")
+        self.assertEqual(rows[1], f"apple,typ=cisnienie_skurczowe,zrodlo=Withings wartosc=120.0 {ts}")
+        self.assertIn("typ=waga", rows[2])
+        self.assertIn("wartosc=90.718", rows[2])                 # lb → kg
+        self.assertEqual(len(rows), 3)                           # steps ignored
+        self.assertEqual(rows, wykresy.apple_points(self.root))
+        self.assertTrue(set(rows) <= set(wykresy.points(self.root)))
+
 
 class FakeGarmin:
     class ActivityDownloadFormat:

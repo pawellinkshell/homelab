@@ -9,14 +9,24 @@ Measurements:
   withings     tag typ=<name>, field wartosc          one point per Withings measure group
   tanita       fields per CSV column                   one point per weighing
   garmin_dzien fields from the daily summary/sleep/HRV  one point per day (local midnight)
+  apple        tag typ=<name>, zrodlo=<sourceName>, field wartosc
+               Withings history (blood pressure, heart rate, weight) from an Apple Health
+               export in apple/eksport/ (fallback while the Withings API is not authorised)
+
+Tanita rows come from SmartScaleConnect CSV snapshots and from My TANITA export CSVs in
+tanita/eksport/ (other column names, mapped to the same field names; snapshots win).
 """
 import base64
 import csv
 import datetime
 import io
 import json
+import os
+import re
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 import zoneinfo
 
 import archiwum
@@ -36,6 +46,27 @@ WITHINGS_TYPES = {
 TANITA_FLOAT = ["Weight", "BMI", "BodyFat", "BodyWater", "BoneMass", "MuscleMass",
                 "ProteinMass", "SkeletalMuscleMass"]
 TANITA_INT = ["MetabolicAge", "PhysiqueRating", "VisceralFat", "BasalMetabolism", "HeartRate"]
+
+# My TANITA export CSV column → SmartScaleConnect column (same field names in the database).
+TANITA_EXPORT = {
+    "Weight (kg)": "Weight", "BMI": "BMI", "Body Fat (%)": "BodyFat", "Visc Fat": "VisceralFat",
+    "Muscle Mass (kg)": "MuscleMass", "Bone Mass (kg)": "BoneMass", "BMR (kcal)": "BasalMetabolism",
+    "Metab Age": "MetabolicAge", "Body Water (%)": "BodyWater", "Physique Rating": "PhysiqueRating",
+    "Heart rate": "HeartRate",
+}
+# Export-only columns (quality score, segmental values): stored as floats under a slug.
+_SEGMENTS = {"right arm": "prawa_reka", "left arm": "lewa_reka", "right leg": "prawa_noga",
+             "left leg": "lewa_noga", "trunk": "tulow"}
+_SEGMENT_KIND = {"Muscle mass": "miesnie", "Muscle quality": "jakosc_miesni",
+                 "Body fat (%)": "tluszcz_proc"}
+
+# Apple Health record types kept from an export (Withings history fallback).
+APPLE_TYPES = {
+    "HKQuantityTypeIdentifierBloodPressureSystolic": "cisnienie_skurczowe",
+    "HKQuantityTypeIdentifierBloodPressureDiastolic": "cisnienie_rozkurczowe",
+    "HKQuantityTypeIdentifierHeartRate": "tetno",
+    "HKQuantityTypeIdentifierBodyMass": "waga",
+}
 
 # garmin_dzien: (archive name, path in the JSON, field name)
 GARMIN_FIELDS = [
@@ -115,8 +146,49 @@ def withings_points(root):
     return rows
 
 
+def _export_files(root, source, exts):
+    d = os.path.join(root, source, "eksport")
+    try:
+        names = sorted(os.listdir(d))
+    except FileNotFoundError:
+        return []
+    return [os.path.join(d, n) for n in names if n.lower().endswith(exts)]
+
+
+def _export_column(col):
+    if col in TANITA_EXPORT:
+        return TANITA_EXPORT[col]
+    if col == "Muscle Quality":
+        return "jakosc_miesni"
+    kind, _, seg = col.partition(" - ")
+    if kind in _SEGMENT_KIND and seg in _SEGMENTS:
+        return f"{_SEGMENT_KIND[kind]}_{_SEGMENTS[seg]}"
+    return None
+
+
+def _tanita_export_rows(path):
+    """My TANITA export → rows keyed like SmartScaleConnect CSV (missing values are '-')."""
+    with open(path, encoding="utf-8-sig") as f:
+        reader = csv.DictReader(io.StringIO(f.read()))
+        if "Date" not in (reader.fieldnames or []) or "Weight (kg)" not in reader.fieldnames:
+            return []
+        out = []
+        for r in reader:
+            row = {"Date": r.get("Date") or "", "User": ""}
+            for col, v in r.items():
+                key = _export_column(col or "")
+                if key and v not in (None, "", "-"):
+                    row[key] = v
+            out.append(row)
+        return out
+
+
 def tanita_points(root):
     seen = {}
+    for path in _export_files(root, "tanita", (".csv",)):
+        for r in _tanita_export_rows(path):
+            if r["Date"]:
+                seen[(r["Date"], "")] = r
     for _day, name, ext, path in archiwum.latest(root, "tanita"):
         if ext != "csv":
             continue
@@ -124,7 +196,7 @@ def tanita_points(root):
             for r in csv.DictReader(io.StringIO(f.read())):
                 if not r.get("Date"):
                     continue
-                seen[(r["Date"], r.get("User") or "")] = r     # newer files replace older rows
+                seen[(r["Date"], "")] = r     # newer files (and snapshots over exports) win
     rows = []
     for (date_s, user), r in sorted(seen.items()):
         ts = datetime.datetime.strptime(date_s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ).timestamp()
@@ -135,6 +207,9 @@ def tanita_points(root):
         for k in TANITA_INT:
             if r.get(k) not in (None, "", "0"):
                 fields[k.lower()] = int(float(r[k]))
+        for k, v in r.items():
+            if k and k[0].islower() and v not in (None, "", "-"):
+                fields[k] = float(v)
         if fields.get("weight"):
             rows.append(line("tanita", {"uzytkownik": user}, fields, ts))
     return rows
@@ -170,8 +245,51 @@ def garmin_points(root):
     return rows
 
 
+_APPLE_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ([+-]\d{4})$")
+
+
+def _apple_records(stream):
+    for _ev, el in ET.iterparse(stream, events=("end",)):
+        if el.tag == "Record":
+            typ = APPLE_TYPES.get(el.get("type"))
+            m = _APPLE_DATE.match(el.get("startDate") or "")
+            if typ and m and el.get("value"):
+                try:
+                    value = float(el.get("value"))
+                except ValueError:
+                    value = None
+                if value is not None:
+                    ts = datetime.datetime.strptime(" ".join(m.groups()), "%Y-%m-%d %H:%M:%S %z")
+                    if typ == "waga" and (el.get("unit") or "kg") == "lb":
+                        value = round(value * 0.45359237, 3)
+                    yield typ, el.get("sourceName") or "", int(ts.timestamp()), value
+        if el.tag in ("Record", "Workout", "ActivitySummary", "Correlation"):
+            el.clear()
+
+
+def apple_points(root):
+    """Apple Health export (zip or export.xml) → selected records; later exports win."""
+    seen = {}
+    for path in _export_files(root, "apple", (".zip", ".xml")):
+        if path.lower().endswith(".xml"):
+            with open(path, "rb") as f:
+                recs = list(_apple_records(f))
+        else:
+            with zipfile.ZipFile(path) as z:
+                member = next((n for n in z.namelist() if n.endswith("/export.xml")
+                               or n == "export.xml"), None)
+                if member is None:
+                    continue
+                with z.open(member) as f:
+                    recs = list(_apple_records(f))
+        for typ, src, ts, value in recs:
+            seen[(typ, src, ts)] = value
+    return [line("apple", {"typ": typ, "zrodlo": src}, {"wartosc": value}, ts)
+            for (typ, src, ts), value in sorted(seen.items())]
+
+
 def points(root):
-    return withings_points(root) + tanita_points(root) + garmin_points(root)
+    return withings_points(root) + tanita_points(root) + garmin_points(root) + apple_points(root)
 
 
 class Influx:

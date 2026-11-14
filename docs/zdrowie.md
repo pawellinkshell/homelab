@@ -29,8 +29,8 @@ Dodatkowo działa **garmin-grafana**: gotowe, rozbudowane pulpity Garmina (sen, 
 |---|---|---|
 | Garmin | podsumowanie dnia, sen, HRV, stres, tętno, oddech, SpO2, kroki, minuty intensywne, nawodnienie, gotowość treningowa, status treningowy, Body Battery, skład ciała, ciśnienie; każdy trening jako oryginalny plik FIT | z API dzień po dniu wstecz (agent uruchamia raz) + Twój eksport z konta Garmin |
 | Withings | wszystkie pomiary z oficjalnego API: waga, skład ciała, ciśnienie, tętno i inne | całość przy pierwszym pobraniu + Twój eksport „Pobierz moje dane” |
-| Tanita | wszystkie ważenia z My TANITA (SmartScaleConnect, tylko do pliku CSV) | całość przy każdym pobraniu + eksport CSV, jeśli strona go oferuje |
-| Apple Zdrowie (opcjonalnie) | eksport z iPhone'a, tylko do archiwum | jednorazowo |
+| Tanita | wszystkie ważenia z My TANITA (SmartScaleConnect, tylko do pliku CSV) | całość przy każdym pobraniu + eksport CSV z My TANITA (trafia też na wykresy, razem z pomiarami segmentowymi) |
+| Apple Zdrowie (opcjonalnie) | eksport z iPhone'a do archiwum; na wykresy trafiają ciśnienie, tętno i waga (np. historia z Withings zapisana w Apple Zdrowie) | jednorazowo |
 
 ## Konfiguracja { #konfiguracja }
 
@@ -43,6 +43,8 @@ Polecenia w CT 101 uruchamiasz z konsoli Lenovo: `pct enter 101`, potem `cd /opt
 1. Własna aplikacja deweloperska Withings tylko dla tego stosu: [https://developer.withings.com/dashboard/](https://developer.withings.com/dashboard/) → **Create an application** → **Public API integration**. Nazwa np. `homelab-zdrowie`, adres zwrotny (callback) dokładnie `http://localhost:8766/withings-zdrowie`.
 2. Identyfikator i sekret aplikacji zapisujesz w CT 101 przez `read -rs` (dwa osobne polecenia) do `/opt/zdrowie/sekrety/withings-client-id` i `/opt/zdrowie/sekrety/withings-client-secret`.
 3. `docker compose run --rm -it zbieracz withings-autoryzuj`: polecenie pokaże adres; otwierasz go w przeglądarce, logujesz się do Withings i zgadzasz. Przeglądarka przejdzie na `http://localhost:8766/…` i pokaże błąd: to normalne. Kopiujesz cały adres z paska i wklejasz w terminalu.
+
+Jeśli logowanie do Withings chwilowo nie działa (np. nie przychodzi SMS z kodem), historię ciśnienia możesz wczytać z eksportu Apple Zdrowie (aplikacja Withings zapisuje tam pomiary, gdy ma włączoną integrację). Bieżące pomiary i tak przyjdą z API Withings, kiedy zgoda zadziała.
 
 Dlaczego osobna aplikacja, a nie ta z inwentarza smart home ([HOM-267](https://linear.app/pawel-linkshell-homelab/issue/HOM-267)): Withings przy każdym odświeżeniu wydaje nowy klucz i unieważnia poprzedni. Dwa programy na jednej aplikacji i jednym koncie mogłyby sobie nawzajem unieważniać dostęp. Inwentarz ma też inny zakres (tylko lista urządzeń, `user.info`), a ten stos czyta pomiary (`user.metrics`).
 

@@ -50,6 +50,17 @@
      "resultFormat": "time_series",
      "query": "SELECT mean(\"weight\") FROM \"tanita\" WHERE $timeFilter GROUP BY time($__interval) fill(none)",
      "alias": "Tanita"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"apple\" WHERE \"typ\" = 'waga' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "Apple Zdrowie"
     }
    ],
    "fieldConfig": {
@@ -137,7 +148,7 @@
   {
    "id": 3,
    "type": "timeseries",
-   "title": "Ciśnienie (Withings)",
+   "title": "Ciśnienie (Withings, historia z Apple Zdrowie)",
    "datasource": {
     "type": "influxdb",
     "uid": "zdrowie_influxdb"
@@ -181,6 +192,28 @@
      "resultFormat": "time_series",
      "query": "SELECT mean(\"wartosc\") FROM \"withings\" WHERE \"typ\" = 'tetno' AND $timeFilter GROUP BY time($__interval) fill(none)",
      "alias": "tętno"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"apple\" WHERE \"typ\" = 'cisnienie_skurczowe' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "skurczowe (Apple)"
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "zdrowie_influxdb"
+     },
+     "rawQuery": true,
+     "resultFormat": "time_series",
+     "query": "SELECT mean(\"wartosc\") FROM \"apple\" WHERE \"typ\" = 'cisnienie_rozkurczowe' AND $timeFilter GROUP BY time($__interval) fill(none)",
+     "alias": "rozkurczowe (Apple)"
     }
    ],
    "fieldConfig": {
