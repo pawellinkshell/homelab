@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-14 (HOM-247, HOM-233)
+updated: 2026-11-14 (HOM-234, HOM-247, HOM-233)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
@@ -19,9 +19,10 @@ stale_after: 2027-02-11T00:00:00Z
 - Access log `/opt/bramka/logi/dostep.log` (JSON, 5×10 MiB); Caddy redacts Authorization.
 - PBS (ASUS `.14:8007`) not in the gate: the host runs only ~01:55–04:47; add when needed (`Audit` token, PBS CA inline).
 - Agent tools read through the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `scripts/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
-- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs, steps + test plan in its README). Not applied yet; until then CT 103/104 can reach app ports directly. Allowed LAN doors: DNS, 8200–8204, 8130, pve:22, ICMP; CT 103 also docker:22, Firefly 8100, asus:22, cezar:80. `scripts/smoke/zapora.py` probes them (run in the CT); `test_zapora.py` keeps the probe lists and the .fw rules in sync.
+- Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs, steps + test plan in its README). Not applied yet; until then CT 103/104 can reach app ports directly. Allowed LAN doors: DNS, 8200–8205 (8205 = agent browser), 8130, pve:22, ICMP; CT 103 also docker:22, Firefly 8100, asus:22, cezar:80. `scripts/smoke/zapora.py` probes them (run in the CT); `test_zapora.py` keeps the probe lists and the .fw rules in sync.
 - Bypasses the firewall cannot close: `ssh docker` (docker group = root in CT 101) and CT 104's Tailscale node (tailnet ACL). Credential isolation plan (A: gate in its own CT via pve-op deploy, recommended; B: agent out of the docker group): `docs/bramka-podgladu.md` „Plan: dane logowania bramki poza agentem”.
-- Web UIs (cookie login) do not work through the gate (HOM-234).
+- Web UIs (cookie login) show only their login page through the gate; the agent browser (HOM-234) reads them as the accessibility tree.
+- 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see agent-browser.
 
 ## Do
 1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `scripts/smoke/smoke.py` (copy to `deploy/smoke/`), a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.

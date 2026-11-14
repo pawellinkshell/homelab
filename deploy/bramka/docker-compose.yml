@@ -1,7 +1,7 @@
 # Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
-# 8204 Home Assistant.
+# 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234).
 # Sekrety tylko w ./.env (600), wzór: .env.example. Log zapytań: ./logi/dostep.log.
 name: bramka
 services:
@@ -28,6 +28,11 @@ services:
       - "192.168.51.12:8202:8202"
       - "192.168.51.12:8203:8203"
       - "192.168.51.12:8204:8204"
+      - "192.168.51.12:8205:8205"
+    networks:
+      default: {}
+      wewnetrzna:
+        ipv4_address: 10.205.0.2
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./logi:/logi
@@ -39,3 +44,49 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
+
+  # Przeglądarka dla agentów (HOM-234): Playwright MCP z Chromium. Tylko sieć wewnętrzna bez wyjścia;
+  # każde zapytanie idzie przez proxy bramki :8299, które przepuszcza tylko porty 8200–8204 bramki.
+  # Agenci sterują nią przez :8205 (token agenta). Profil tylko w pamięci, bez danych do kopii.
+  przegladarka:
+    image: mcr.microsoft.com/playwright/mcp:v0.0.85@sha256:cc70a6922ff856f3aba0fe97d0d94220dc9a7f367f6d332facc6d81d9a91e60e
+    labels:
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+    # Obraz uruchamia: node /app/cli.js --headless --browser chromium --no-sandbox; tu reszta opcji.
+    command:
+      - --port=8931
+      - --host=0.0.0.0
+      # Do serwera dochodzi tylko bramka (sieć wewnętrzna), stąd dowolna nazwa hosta.
+      - --allowed-hosts=*
+      - --isolated
+      - --proxy-server=http://10.205.0.2:8299
+      - --proxy-bypass=<-loopback>
+      - --block-service-workers
+      - --output-dir=/tmp/wyniki
+      - --viewport-size=1280x800
+      - --timeout-navigation=20000
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 1536m
+    pids_limit: 512
+    shm_size: 256m
+    tmpfs:
+      - /tmp
+      - /home/node:uid=1000,gid=1000,mode=0700
+    networks:
+      wewnetrzna:
+        ipv4_address: 10.205.0.3
+    restart: unless-stopped
+
+networks:
+  # Bez wyjścia: brak trasy do LAN i internetu, a mostek nie ma adresu (gateway_mode isolated),
+  # więc z kontenera nie widać też usług CT 101 nasłuchujących na wszystkich adresach.
+  wewnetrzna:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.205.0.0/29

@@ -83,7 +83,7 @@ Hasło do odczytu (właściciel, root w CT 101): `cat /opt/wymiana/admin-passwor
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/wymiana` (konfiguracja, baza z linkami, hasło, `ts-state` = tożsamość węzła Tailscale) leży na dysku CT 101, więc jest w nocnym `vzdump`. Zawartość `/mnt/crucial/wymiana` jest tymczasowa (max 30 dni) i celowo **nie** ma kopii.
-- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje nowe FileBrowser (tylko `-stable`), Alpine i Tailscale; WUD pokazuje stan na Homepage (wiersz „Wymiana plików” w kafelku „Aplikacje”). Stos nie jest w `[apps]` pve-op, więc wdrożenie ręczne według [Aktualizacji](../../docs/aktualizacje.md) („Procedura wdrożenia (agent)”).
+- Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje nowe FileBrowser (tylko `-stable`), Alpine i Tailscale; WUD pokazuje stan na Homepage (wiersz „Wymiana plików” w kafelku „Aplikacje”). Stos jest w `[apps]` pve-op: `ssh pve-op app-deploy wymiana` instaluje `docker-compose.yml` i `ts-config/serve.json` (manifest `manifest.json`); `data/config.yaml` zostaje ręcznie (katalog danych aplikacji, pve-op go odrzuca).
 
 ## Test (2026-11-14)
 
