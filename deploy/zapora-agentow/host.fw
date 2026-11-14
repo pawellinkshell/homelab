@@ -1,0 +1,5 @@
+# HOM-247: the firewall of the pve host itself stays off; only CT 103/104 are filtered.
+# Owner installs it on pve as /etc/pve/nodes/pve/host.fw (deploy/zapora-agentow/README.md).
+[OPTIONS]
+
+enable: 0

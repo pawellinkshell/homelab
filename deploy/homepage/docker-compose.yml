@@ -46,6 +46,8 @@ services:
       - /opt/firefly/stan:/finanse-stan:ro
       # Terminy z dokumentów (HOM-163): plik JSON kontenera terminy (Paperless), tylko do odczytu.
       - /opt/paperless/stan:/dokumenty-stan:ro
+      # Stan zrzutów baz (HOM-250): plik JSON skryptu zrzuty-baz na pve, bez sekretów, tylko do odczytu.
+      - /mnt/crucial/zrzuty-stan:/zrzuty-stan:ro
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]

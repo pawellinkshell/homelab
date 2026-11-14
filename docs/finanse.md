@@ -231,13 +231,12 @@ Co robi skrypt:
 Uruchomienie (w CT 103, z katalogu repo):
 
 ```bash
-read -rs PAPERLESS_TOKEN && export PAPERLESS_TOKEN
 read -rs FIREFLY_TOKEN && export FIREFLY_TOKEN
 python3 scripts/finanse/paragony.py --dokument 123 > ~/paragon-123.json
 python3 scripts/finanse/paragony.py --plik ~/paragon.jpg --bez-firefly
 ```
 
-`--dokument` to numer dokumentu z adresu w Paperlessie. `PAPERLESS_TOKEN` to token użytkownika Paperlessa z prawem odczytu dokumentu; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
+`--dokument` to numer dokumentu z adresu w Paperlessie. Skrypt pobiera go przez [bramkę podglądu](bramka-podgladu.md) (`:8202`, token agenta `~/.config/homelab/bramka-token`, HOM-247). `PAPERLESS_TOKEN` (token użytkownika Paperlessa z prawem odczytu) przełącza na sam Paperless pod `PAPERLESS_URL`, np. poza CT 103; `FIREFLY_TOKEN` to osobisty token dostępu z Firefly III (skrypt wysyła tylko zapytania odczytu). Bez `FIREFLY_TOKEN` albo z `--bez-firefly` skrypt pomija szukanie transakcji. `--model` zmienia model (domyślnie `sonnet`). Wynik zawiera prawdziwe zakupy, więc zapisuj go poza repo.
 
 Wynik to JSON:
 
