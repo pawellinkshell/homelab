@@ -5,3 +5,5 @@
 7c5d77bc8cc9fce22da879a50ec839cd21e75c3e:deploy/firefly/test_cron.py:generic-api-key:17
 # Fake token in the claude-gate lane test (HOM-131), replaced in the next commit.
 c97fbb6d7f2e4cbaf1434b8440a90318a2f09d12:deploy/claude-gate/test_claude_gate.py:curl-auth-header:152
+# Public LG ThinQ Connect client key, hardcoded in the official pythinqconnect SDK; not a secret (HOM-267).
+0f4b04579961ffb25dc7fd88c5da227da477003a:scripts/smart-home/inwentarz.py:generic-api-key:36
