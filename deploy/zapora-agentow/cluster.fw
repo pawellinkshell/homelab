@@ -1,0 +1,9 @@
+# HOM-247: turns the PVE firewall on for the datacenter so that guest rules (103.fw, 104.fw) apply.
+# Host input stays unfiltered (policy ACCEPT here, host firewall off in host.fw).
+# Only guests with firewall=1 on a network card are filtered: CT 103 and CT 104.
+# Owner installs it on pve as /etc/pve/firewall/cluster.fw (deploy/zapora-agentow/README.md).
+[OPTIONS]
+
+enable: 1
+policy_in: ACCEPT
+policy_out: ACCEPT
