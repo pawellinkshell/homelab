@@ -1,6 +1,6 @@
 # Kopia poza domem: zakres, szyfrowanie, rekomendacja
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-17](https://linear.app/pawel-linkshell-homelab/issue/HOM-17) (projekt „Kopia poza domem”). To badanie i rekomendacja. Wdrożony jest krok 1, [zrzuty baz](#zrzuty-baz) ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250)); wysyłka poza dom jeszcze nie działa. Ceny są orientacyjne i trzeba je sprawdzić przed zakupem.
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-17](https://linear.app/pawel-linkshell-homelab/issue/HOM-17) (projekt „Kopia poza domem”). To badanie i rekomendacja. Wdrożony jest krok 1, [zrzuty baz](#zrzuty-baz) ([HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250)), i krok 2, [wysyłka poza dom](#wysylka) ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)): skrypt i timer są gotowe, wysyłka ruszy po [konfiguracji przez właściciela](#konfiguracja-wlasciciel) (konto Google i hasło kopii). Ceny są orientacyjne i trzeba je sprawdzić przed zakupem.
 
 ## Problem
 
@@ -82,7 +82,7 @@ Jedno pytanie do właściciela, w komentarzu przy HOM-17. Po odpowiedzi powstaj�
 Wszystkie w projekcie „Kopia poza domem”, każde zawiera kafelek Homepage, kontrolę nocną i aktualizacje (zasady z `CLAUDE.md`).
 
 - Zrzuty Vaultwardena, Firefly i Spliit do katalogu na Crucial przed wysyłką: **zrobione**, [HOM-250](https://linear.app/pawel-linkshell-homelab/issue/HOM-250), opis niżej.
-- Timer `restic` na `pve` (skrypt w `deploy/`, `restic check`, retencja, limit pasma) i sprawdzenie po pierwszej nocy.
+- Timer `restic` na `pve` (skrypt w `deploy/`, `restic check`, retencja, limit pasma) i sprawdzenie po pierwszej nocy: **zrobione w repozytorium**, [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), opis [niżej](#wysylka); wysyłka czeka na konfigurację właściciela.
 - Test odtworzenia z samego wydruku klucza, wpis w rejestrze sekretów.
 
 ## Zrzuty baz { #zrzuty-baz }
@@ -133,3 +133,79 @@ rm /root/spliit.dump
 Po odtworzeniu na nowym CT 101 (pusty stos) najpierw `docker compose up -d db`, potem `pg_restore` jak wyżej, potem reszta stosu.
 
 Sejf: `pct push 101 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](sejf-awaryjnie.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 101 przy zatrzymanym Vaultwardenie.
+
+## Wysyłka poza dom { #wysylka }
+
+Krok 2 wdrożenia ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)). Skrypt `kopia-poza-domem` na `pve` co dzień o 05:00 wysyła dane z Cruciala programem restic przez rclone na Google Drive. Szczegóły techniczne: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/blob/main/deploy/nightly-backup/README.md) (sekcja „Kopia poza domem”).
+
+### Ustawienia na start
+
+Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje rekomendacje z tej strony. Każdą da się zmienić jednym PR-em.
+
+| Ustawienie | Wartość | Jak zmienić |
+|---|---|---|
+| Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB | lista `SOURCES` w skrypcie |
+| Cel | Google Drive, folder `homelab-restic`, dostęp rclone tylko do plików, które sam utworzył (`drive.file`) | `KOPIA_REPO` (plan wyjścia niżej) |
+| Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
+| Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `RuntimeMaxSec` |
+| Retencja | 7 dziennych, 4 tygodniowe, 12 miesięcznych | `KOPIA_KEEP_*` |
+| Przegląd | w niedzielę `forget --prune` i `restic check` z odczytem 0,5% danych (ok. 3,5 GB pobrania) | `KOPIA_DZIEN_PRZEGLADU`, `KOPIA_PRZEGLAD_DANYCH` |
+
+**Pierwsze wysłanie** ok. 715 GB przy 12 Mb/s trwa ok. 6 dób (codziennie 05:00–01:30). Przerwany przebieg nie traci pracy: następny pomija to, co już jest na Drive. Google pozwala wysłać 750 GB na dobę, limit jest daleko poniżej. Po pierwszym wysłaniu codzienny przyrost to setki MB, czyli minuty.
+
+Zmiana limitu bez PR (np. po teście prędkości łącza), na `pve` jako root:
+
+```bash
+systemctl edit kopia-poza-domem.service
+# w edytorze:
+# [Service]
+# Environment=KOPIA_LIMIT_KIB=3000
+```
+
+Wartość w KiB/s: Mb/s × 125 × 0,8 (zostaw 20% łącza wolne). Zmiana działa od następnego przebiegu. Gdy ustawisz nakładkę, wpisz wartość też w tabelę wyżej (PR), żeby repozytorium mówiło prawdę.
+
+### Konfiguracja przez właściciela { #konfiguracja-wlasciciel }
+
+Raz, po wdrożeniu skryptu. Agent nie widzi ani tokenu Google, ani hasła kopii. Dokładne kroki są w prośbie „Dla właściciela” w HOM-251; skrót:
+
+1. Hasło kopii (restic): wygeneruj w Vaultwardenie (wpis `Kopia poza domem — hasło restic`, co najmniej 32 znaki), **wydrukuj** i schowaj w zaklejonej kopercie poza domem. Na `pve` zapisz do `/etc/kopia-poza-domem/haslo` przez `read -rs`.
+2. Google Drive: na laptopie z przeglądarką `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"` (zakres `drive.file`), logowanie na koncie Google z 2 TB. Wynik (JSON tokenu) zapisz na `pve` do `/etc/kopia-poza-domem/rclone.conf` przez `read -rs`.
+3. `kopia-poza-domem init` na `pve` tworzy repozytorium.
+
+Do tego czasu przebieg o 05:00 tylko zapisuje „czeka na konfigurację” (kafelek ⚠️, `vzdump-check` ostrzeżenie, nie błąd).
+
+### Gdzie widać wynik
+
+- Homepage, strona **Kopie i aktualizacje**, kafelek **Kopia poza domem**: ostatnia udana kopia, przy pierwszym wysłaniu procent, dodane dane, wynik niedzielnego przeglądu, wersje restic i rclone.
+- `vzdump-check` (po nocnym backupie i o 06:00): błąd, gdy ostatni przebieg skończył się błędem albo od ponad 30 godzin nie ma udanej kopii (poza pierwszym wysłaniem).
+- Dziennik: `journalctl -u kopia-poza-domem.service` na `pve`.
+
+### Aktualizacje restic i rclone
+
+Skrypt instaluje przypięte wersje (restic 0.19.1, rclone 1.76.0) z wydań na GitHubie i sprawdza ich sumę SHA256 z repozytorium. Potem co sobotę o 10:30 `kopia-poza-domem-narzedzia.timer` uruchamia ich wbudowane aktualizacje (`restic self-update`, `rclone selfupdate`), które same sprawdzają podpis wydania. Wersje są na kafelku.
+
+### Odtworzenie { #odtworzenie }
+
+Na `pve` (albo na nowym komputerze z restic, rclone, plikiem `rclone.conf` z nowego `rclone authorize` i hasłem z wydruku), jako root:
+
+```bash
+export RESTIC_REPOSITORY=rclone:gdrive:homelab-restic
+export RESTIC_PASSWORD_FILE=/etc/kopia-poza-domem/haslo
+export RCLONE_CONFIG=/etc/kopia-poza-domem/rclone.conf
+restic snapshots                                   # lista kopii
+restic restore latest --target /mnt/odtworzenie --include /mnt/crucial/dokumenty
+restic restore latest --target /mnt/odtworzenie   # wszystko, ok. 715 GB
+```
+
+Bazy z `zrzuty/` wracają dalej jak w [Odtworzenie baz z zrzutów](#odtworzenie-baz-z-zrzutow). Bez wydrukowanego hasła kopia jest bezużyteczna; próbne odtworzenie z samego wydruku to osobne zadanie ([HOM-252](https://linear.app/pawel-linkshell-homelab/issue/HOM-252)).
+
+### Plan wyjścia na B2/Hetzner
+
+Gdy Drive zawiedzie (limity, blokada konta): nowy cel w `rclone.conf` (np. `b2`), kopia całego repozytorium jedną komendą, potem zmiana `KOPIA_REPO`:
+
+```bash
+RCLONE_CONFIG=/etc/kopia-poza-domem/rclone.conf rclone copy gdrive:homelab-restic b2:<kubelek>/homelab-restic --progress
+systemctl edit kopia-poza-domem.service   # Environment=KOPIA_REPO=rclone:b2:<kubelek>/homelab-restic
+```
+
+Hasło restica się nie zmienia, snapshoty zostają.

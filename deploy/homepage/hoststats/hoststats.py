@@ -12,7 +12,8 @@ a wiersze kafelków zbiorczych (HOM-240): GET /api/updates/systemy i /api/update
 Port 8080 jest opublikowany na 192.168.51.12, żeby hosty mogły wysłać raport, a przeglądarka
 z otwartym panelem mogła odczytać podsumowanie.
 
-Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty.
+Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
+GET /api/poza-domem.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
@@ -31,6 +32,7 @@ import datetime
 import html
 import socket
 import struct
+import sys
 import json
 import os
 import re
@@ -41,6 +43,9 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # moduły obok, także przy imporcie z testów
+import wykresy  # noqa: E402 — wykresy historii 24 h / 7 dni (HOM-243)
 
 HOSTS = {
     "lenovo": {
@@ -283,6 +288,14 @@ def collector():
                 with LOCK:
                     STATE[host]["error"] = f"{type(e).__name__}: {e}"[:200]
                     STATE[host]["ok"] = None
+        for host in HOSTS:  # historia dysków dla wykresów; błąd nie psuje odczytu hosta
+            try:
+                with LOCK:
+                    data = STATE[host]["ok"]
+                if data:
+                    wykresy.record_disks(con, host, data)
+            except Exception:
+                pass
         try:
             r = read_router()
             dns_ok = all(rc == 0 for rc, _ in r["dns"].values())
@@ -1129,6 +1142,66 @@ def dumps_render(now=None):
     return {"stan": stan, "pozycje": " · ".join(lines) or "—"}
 
 
+# --- kopia poza domem: restic → Google Drive (HOM-251) -----------------------------
+# Skrypt kopia-poza-domem na pve (05:00) zapisuje poza-domem.json i poza-domem-narzedzia.json
+# w tym samym katalogu co stan zrzutów (bez sekretów). Wynik: GET /api/poza-domem.
+
+OFFSITE_STALE = 30 * 3600    # s — udana kopia co dobę; starsza: kopia nie działa
+OFFSITE_RUN_MAX = 21 * 3600  # s — dłuższy przebieg „w toku” = przerwany bez zapisu stanu
+
+
+def _offsite_json(name):
+    try:
+        with open(os.path.join(DUMPS_DIR, name)) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def offsite_render(now=None):
+    now = time.time() if now is None else now
+    s = _offsite_json("poza-domem.json")
+    t = _offsite_json("poza-domem-narzedzia.json") or {}
+    vers = " · ".join(f"{n} {(t.get(n) or {}).get('wersja') or '?'}"
+                      + ("" if (t.get(n) or {}).get("ok", True) else " ❌")
+                      for n in ("restic", "rclone")) if t else "—"
+    if not s or not s.get("wynik"):
+        return {"stan": "⚪ nie wdrożona (deploy/nightly-backup)", "szczegoly": "—", "narzedzia": vers}
+    wynik, opis = s["wynik"], str(s.get("opis") or "")[:120]
+    last_ok, start = s.get("ostatni_sukces"), s.get("start") or 0
+    limit = f"limit {num((s.get('limit_kib') or 0) * 8 / 1000, 0)} Mb/s"
+    if wynik in ("brak-konfiguracji", "brak-repozytorium"):
+        return {"stan": "⚠️ czeka na konfigurację (HOM-251)", "szczegoly": opis or "—", "narzedzia": vers}
+    p = s.get("postep") or {}
+    run = (f"wysyła od {when(start)}: {num(p.get('procent') or 0, 1)}% z "
+           f"{gib(p.get('bajty_razem') or 0)}" if wynik == "w-toku" and p else
+           f"wysyła od {when(start)}" if wynik == "w-toku" else "")
+    if wynik == "blad":
+        stan = f"❌ błąd {when(s.get('ts') or start)}"
+        det = opis
+    elif not last_ok:
+        stan = "⏳ pierwsze wysyłanie" if now - start < OFFSITE_RUN_MAX + 6 * 3600 else \
+               f"❌ brak udanej kopii, ostatni przebieg {when(start)}"
+        det = run or (f"przerwane {when(s.get('ts') or start)}, wznowienie o 05:00"
+                      if wynik == "przerwane" else opis or "—")
+    elif now - last_ok > OFFSITE_STALE and not (wynik == "w-toku" and now - start < OFFSITE_RUN_MAX):
+        stan = f"❌ brak udanej kopii od {when(last_ok)}"
+        det = run or opis or wynik
+    else:
+        stan = (f"⚠️ {when(last_ok)}, część plików pominięta" if wynik == "ostrzezenie"
+                else f"✅ {when(last_ok)} · snapshot {s.get('snapshot') or '?'}")
+        added = s.get("dodane_bajty")
+        det = run or (f"dodane {size_txt(added)} z {gib(s.get('przetworzone_bajty') or 0)}"
+                      if added is not None else "—")
+        if wynik == "ostrzezenie":
+            det = opis
+    rev = s.get("przeglad") or {}
+    if rev.get("ts"):
+        det += f" · przegląd {when(rev['ts'])} {'✅' if rev.get('ok') else '❌'}"
+    return {"stan": stan, "szczegoly": f"{det} · {limit}", "narzedzia": vers}
+
+
 # --- dokumenty: terminy z Paperless (HOM-163) -----------------------------------------
 # Kontener terminy (/opt/paperless) zapisuje /opt/paperless/stan/terminy.json po każdym przebiegu;
 # katalog jest zamontowany tutaj tylko do odczytu. Wynik: GET /api/terminy.
@@ -1624,8 +1697,7 @@ def summary_render(now=None):
 # Szczegóły aktualizacji po kliknięciu wiersza: GET /szczegoly/<klucz> (prosta strona HTML).
 
 HOST_ROWS = (("stan", "Stan"), ("procesor", "Procesor"), ("pamiec", "Pamięć RAM"), ("goscie", "Maszyny i kontenery"),
-             ("temperatura", "Temperatura procesora"), ("temp_historia", "Temperatura — 24 h · 7 dni"),
-             ("bateria", "Bateria"), ("bateria_historia", "Bateria — 24 h · 7 dni"),
+             ("temperatura", "Temperatura procesora"), ("bateria", "Bateria"),
              ("czas_na_baterii", "Czas pracy na baterii (szacunek)"), ("dysk_systemowy", "Dysk systemowy (SSD hosta)"),
              ("dysk_danych", "Dysk WD 12 TB (USB) — kopie PBS"), ("lacze", "Sieć (karta · ruch teraz)"))
 BACKUP_WAKE = "01:55"
@@ -1902,11 +1974,20 @@ def details_html(key):
 
 # --- HTTP -----------------------------------------------------------------------
 
+def chart_page(path):
+    """Strona z wykresami historii dla widżetu iframe panelu (HOM-243)."""
+    limits = {"temp": (TEMP_WARM, TEMP_HOT), "batt": BATT_LOW, "lat": LATENCY_WARN, "disk": (DISK_WARN, DISK_CRIT)}
+    hosts = [(h, HOST_NAMES.get(h, h), cfg["sleeps"]) for h, cfg in HOSTS.items()]
+    return wykresy.page(path, db, limits, hosts, PANEL_ORIGIN)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parts = self.path.strip("/").split("/")
         if parts == ["health"]:
             return self._send(200, {"ok": True})
+        if parts[0] == "wykres":
+            return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
             return self._send(200, router_render())
         if parts == ["api", "poczta"]:
@@ -1915,6 +1996,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, fin_render())
         if parts == ["api", "zrzuty"]:
             return self._send(200, dumps_render())
+        if parts == ["api", "poza-domem"]:
+            return self._send(200, offsite_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
         if parts == ["api", "terminy", "wiersze"]:
@@ -1973,6 +2056,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _send_raw(self, code, raw, headers):
+        self.send_response(code)
+        for k, v in headers.items():
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()

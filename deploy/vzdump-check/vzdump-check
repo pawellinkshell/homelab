@@ -10,7 +10,8 @@ Uruchamiany na `pve` (root):
 Sprawdza WSZYSTKIE zadania vzdump od ostatniej 01:55 (start WoL), nie tylko najnowsze:
 późniejszy udany przebieg (np. ręczny) nie ukrywa nieudanej nocy. Zgłasza też błąd
 wake-pbs-for-backup.service z tej nocy (ASUS nie wstał) oraz brak lub błąd zrzutów baz
-z tej nocy (zrzuty-baz, HOM-250: /mnt/crucial/zrzuty-stan/stan.json).
+z tej nocy (zrzuty-baz, HOM-250: /mnt/crucial/zrzuty-stan/stan.json) i stan kopii poza
+domem (kopia-poza-domem, HOM-251: /mnt/crucial/zrzuty-stan/poza-domem.json).
 
 Kod wyjścia: 0 = wszystkie zadania tej nocy OK; 1 = któreś zadanie z błędem lub
 ostrzeżeniami, zadanie wciąż trwa, brak zadania tej nocy albo błąd WoL; 2 = nie da się
@@ -27,6 +28,9 @@ TASK_LIMIT = 50        # ile ostatnich zadań vzdump pobrać z historii PVE
 LOG_LINES = 10         # ile linii z ERROR/WARN z logu zadania pokazać
 WAKE_UNIT = "wake-pbs-for-backup.service"
 DUMPS_STATE = "/mnt/crucial/zrzuty-stan/stan.json"  # zrzuty-baz (HOM-250), w hooku job-start
+OFFSITE_STATE = "/mnt/crucial/zrzuty-stan/poza-domem.json"  # kopia-poza-domem (HOM-251), 05:00
+OFFSITE_MAX_AGE = 30 * 3600    # s; udana kopia co dobę (05:00), sprawdzenie 06:00 i ok. 04:00
+OFFSITE_RUN_MAX = 21 * 3600    # s; RuntimeMaxSec usługi + zapas: dłużej „w toku” = przerwana
 
 
 def pvesh(path, *args):
@@ -161,6 +165,42 @@ def dumps_check(now, state_path=DUMPS_STATE):
                for n, v in sorted(bad.items())] or [f"<3>BŁĄD zrzuty baz z {hhmm(ts)}: brak pozycji"]
 
 
+def offsite_check(now, state_path=OFFSITE_STATE):
+    """Return (exit code, [log lines]) for the offsite copy (kopia-poza-domem, HOM-251).
+
+    Not configured yet (owner secrets missing) is a warning, not an error. During the
+    first upload (no successful snapshot yet) a running or time-limited run is fine.
+    """
+    try:
+        with open(state_path) as f:
+            st = json.load(f)
+        wynik = st["wynik"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0, ["<4>OSTRZEŻENIE kopia poza domem: brak stanu (nie wdrożona albo nie było "
+                   "jeszcze przebiegu 05:00)"]
+    opis = st.get("opis") or ""
+    if wynik in ("brak-konfiguracji", "brak-repozytorium"):
+        return 0, [f"<4>OSTRZEŻENIE kopia poza domem nieskonfigurowana: {opis}"]
+    last_ok, start = st.get("ostatni_sukces"), st.get("start") or 0
+    if wynik == "blad":
+        return 1, [f"<3>BŁĄD kopia poza domem z {hhmm(st.get('ts') or start)}: {opis} "
+                   f"(ssh pve-op logs pve kopia-poza-domem.service --since 2d)"]
+    if not last_ok and wynik in ("w-toku", "przerwane") and now - start < OFFSITE_RUN_MAX + 6 * 3600:
+        pct = (st.get("postep") or {}).get("procent")
+        more = f", {pct}% bieżącego przebiegu" if pct is not None else ""
+        return 0, [f"kopia poza domem: pierwsze wysyłanie trwa (przebieg z {hhmm(start)}, "
+                   f"stan „{wynik}”{more})"]
+    if last_ok and now - last_ok <= OFFSITE_MAX_AGE:
+        if wynik == "ostrzezenie":
+            return 0, [f"<4>OSTRZEŻENIE kopia poza domem z {hhmm(last_ok)}: {opis}"]
+        return 0, [f"kopia poza domem OK: snapshot {st.get('snapshot', '?')} z {hhmm(last_ok)}"]
+    if last_ok and wynik == "w-toku" and now - start < OFFSITE_RUN_MAX:
+        return 0, [f"kopia poza domem: przebieg z {hhmm(start)} trwa, ostatnia udana {hhmm(last_ok)}"]
+    since = f"od {hhmm(last_ok)}" if last_ok else "nigdy"
+    return 1, [f"<3>BŁĄD kopia poza domem: brak udanej kopii {since}, stan „{wynik}” z "
+               f"{hhmm(st.get('ts') or start)} {opis}".rstrip()]
+
+
 def main():
     node = socket.gethostname()
     now = time.time()
@@ -172,7 +212,8 @@ def main():
         return 2
     code, lines = check(node, now, tasks, problem_lines, wake_result())
     d_code, d_lines = dumps_check(now)
-    code, lines = max(code, d_code), lines + d_lines
+    o_code, o_lines = offsite_check(now)
+    code, lines = max(code, d_code, o_code), lines + d_lines + o_lines
     for l in lines:
         print(l, flush=True)
     return code

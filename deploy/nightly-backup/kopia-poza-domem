@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""kopia-poza-domem — nightly offsite copy of Crucial data with restic over rclone (HOM-251).
+
+Plan and decisions: docs/kopia-poza-domem.md. Runs on pve as root.
+
+  kopia-poza-domem            (= `nocna`, kopia-poza-domem.timer 05:00) one backup run:
+                              restic backup of SOURCES, forget by retention, on CHECK_DAY
+                              also prune + check of a small data subset; state → STATE.
+  kopia-poza-domem init       one time, by the owner: create the restic repository.
+  kopia-poza-domem narzedzia  (kopia-poza-domem-narzedzia.timer) install the pinned restic
+                              and rclone if missing (sha256 checked), else update them with
+                              their own signed self-update; versions → TOOLS_STATE.
+  kopia-poza-domem stan       print the state file.
+
+Secrets (owner only, never in the repo): CONF_DIR/haslo (restic password) and
+CONF_DIR/rclone.conf (Google Drive OAuth token). Without them a run records
+"brak-konfiguracji" and exits 0, so nothing goes red before the owner sets them up.
+
+Upload is limited (KOPIA_LIMIT_KIB, KiB/s) in restic and in rclone. The unit stops the run
+before the next backup window (RuntimeMaxSec); restic resumes next night, uploaded data is
+reused. State without secrets (755/644) for Homepage (GET /api/poza-domem) and vzdump-check.
+
+Exit: 0 OK, not configured yet, or interrupted by the time limit; 1 error; 3 snapshot made
+but some files were unreadable (as restic).
+"""
+import bz2
+import hashlib
+import io
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+ENV = os.environ.get
+CONF_DIR = ENV("KOPIA_CONF", "/etc/kopia-poza-domem")
+PASSWORD_FILE = os.path.join(CONF_DIR, "haslo")
+RCLONE_CONF = os.path.join(CONF_DIR, "rclone.conf")
+REPO = ENV("KOPIA_REPO", "rclone:gdrive:homelab-restic")
+BIN_DIR = ENV("KOPIA_BIN", "/usr/local/bin")
+RESTIC = os.path.join(BIN_DIR, "restic")
+RCLONE = os.path.join(BIN_DIR, "rclone")
+CACHE = ENV("KOPIA_CACHE", "/var/cache/restic")
+STATE_DIR = ENV("KOPIA_STAN", "/mnt/crucial/zrzuty-stan")   # mounted read-only in hoststats
+STATE = os.path.join(STATE_DIR, "poza-domem.json")
+TOOLS_STATE = os.path.join(STATE_DIR, "poza-domem-narzedzia.json")
+CRUCIAL = ENV("KOPIA_CRUCIAL", "/mnt/crucial")
+# What goes offsite (docs/kopia-poza-domem.md, „Zakres rekomendowany”). Immich thumbs and
+# encoded-video are rebuilt by Immich from the originals (142 GB less to send).
+SOURCES = ["immich", "dokumenty", "poczta", "zrzuty"]
+EXCLUDES = ["/mnt/crucial/immich/thumbs", "/mnt/crucial/immich/encoded-video"]
+LIMIT_KIB = int(ENV("KOPIA_LIMIT_KIB", "1500"))
+KEEP = ["--keep-daily", ENV("KOPIA_KEEP_DAILY", "7"), "--keep-weekly", ENV("KOPIA_KEEP_WEEKLY", "4"),
+        "--keep-monthly", ENV("KOPIA_KEEP_MONTHLY", "12")]
+CHECK_DAY = int(ENV("KOPIA_DZIEN_PRZEGLADU", "7"))      # ISO weekday: prune + check (7 = Sunday)
+CHECK_SUBSET = ENV("KOPIA_PRZEGLAD_DANYCH", "0.5%")     # restic check --read-data-subset
+TAG = "nocna"
+NIGHT_UNIT = "immich-library-backup.service"            # pxar copies read Crucial too
+NIGHT_WAIT = int(ENV("KOPIA_CZEKAJ_S", "3600"))
+PROGRESS_EVERY = 600                                    # s between state writes while running
+NOT_CONFIGURED = ("brak-konfiguracji", "brak-repozytorium")
+# Pinned first install; later versions come from `restic self-update` (GPG-signed) and
+# `rclone selfupdate` (signed SHA256SUMS). Bump pins in the repo when the docs say so.
+PINS = {
+    "restic": ("0.19.1",
+               "https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2",
+               "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c"),
+    "rclone": ("1.76.0",
+               "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-amd64.zip",
+               "b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7"),
+}
+
+
+def log(msg, err=False):
+    print(("<3>" if err else "") + msg, flush=True)
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def restic_env():
+    return {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root",
+            "RESTIC_REPOSITORY": REPO, "RESTIC_PASSWORD_FILE": PASSWORD_FILE,
+            "RESTIC_CACHE_DIR": CACHE, "RCLONE_CONFIG": RCLONE_CONF,
+            "RCLONE_DRIVE_USE_TRASH": "false",
+            # --json progress defaults to 60 lines/s; one per minute is enough here
+            "RESTIC_PROGRESS_FPS": "0.0167"}
+
+
+def restic_cmd(*args):
+    rclone_args = f"serve restic --stdio --bwlimit {LIMIT_KIB}k:off"
+    return [RESTIC, "-o", f"rclone.program={RCLONE}", "-o", f"rclone.args={rclone_args}",
+            "--limit-upload", str(LIMIT_KIB), *args]
+
+
+def restic(*args, timeout=3600):
+    r = subprocess.run(restic_cmd(*args), env=restic_env(), capture_output=True, text=True,
+                       timeout=timeout, stdin=subprocess.DEVNULL)
+    return r.returncode, (r.stderr or r.stdout).strip()
+
+
+def short(text, n=300):
+    return " ".join(text.split())[:n]
+
+
+def missing_config():
+    """Return a Polish reason when a secret file is missing or too open, else None."""
+    for path in (PASSWORD_FILE, RCLONE_CONF):
+        try:
+            st = os.stat(path)
+        except OSError:
+            return f"brak {path} (czeka na właściciela, HOM-251)"
+        if st.st_mode & 0o077 or st.st_uid != os.geteuid() or st.st_size == 0:
+            return f"{path}: wymagany niepusty plik roota z prawami 600"
+    return None
+
+
+def is_mount(path):
+    return os.path.ismount(path)
+
+
+def sources_problem():
+    """Refuse to back up an unmounted or empty Crucial: empty snapshots would push the real
+    ones out of retention."""
+    if not is_mount(CRUCIAL):
+        return f"{CRUCIAL} nie jest zamontowany"
+    for s in SOURCES:
+        p = os.path.join(CRUCIAL, s)
+        try:
+            if not os.listdir(p):
+                return f"{p} jest pusty"
+        except OSError as e:
+            return f"{p}: {e.strerror or e}"
+    return None
+
+
+def wait_for_night_backup(now=time.monotonic, sleep=time.sleep):
+    end = now() + NIGHT_WAIT
+    while now() < end:
+        r = subprocess.run(["systemctl", "is-active", "--quiet", NIGHT_UNIT])
+        if r.returncode != 0:
+            return True
+        sleep(60)
+    return False
+
+
+class Run:
+    """One nightly run: keeps the state dict and writes it."""
+
+    def __init__(self, clock=time.time):
+        self.clock = clock
+        prev = read_json(STATE)
+        self.state = {"start": clock(), "ts": clock(), "wynik": "w-toku", "opis": "",
+                      "ostatni_sukces": prev.get("ostatni_sukces"),
+                      "przeglad": prev.get("przeglad"), "limit_kib": LIMIT_KIB,
+                      "repozytorium": REPO}
+        self.proc = None
+        self.stopped = False
+
+    def save(self, **kw):
+        self.state.update(kw, ts=self.clock())
+        write_json(STATE, self.state)
+
+    def on_term(self, *_):
+        # systemd RuntimeMaxSec / stop: let restic save its index, so the next run reuses
+        # what was uploaded (KillMode=mixed sends SIGTERM only to this process).
+        self.stopped = True
+        if self.proc and self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGINT)
+
+    def backup(self):
+        args = ["backup", "--json", "--tag", TAG, "--host", "pve", "--exclude-caches"]
+        for e in EXCLUDES:
+            args += ["--exclude", e]
+        args += [os.path.join(CRUCIAL, s) for s in SOURCES]
+        errfile = tempfile.TemporaryFile(mode="w+")  # a stderr pipe could fill and block restic
+        self.proc = subprocess.Popen(restic_cmd(*args), env=restic_env(), stdout=subprocess.PIPE,
+                                     stderr=errfile, text=True, stdin=subprocess.DEVNULL)
+        summary, errors, last_write = None, [], 0.0
+        for line in self.proc.stdout:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            kind = msg.get("message_type")
+            if kind == "status" and self.clock() - last_write >= PROGRESS_EVERY:
+                last_write = self.clock()
+                self.save(postep={"procent": round(100 * float(msg.get("percent_done") or 0), 1),
+                                  "bajty": msg.get("bytes_done", 0),
+                                  "bajty_razem": msg.get("total_bytes", 0)})
+            elif kind == "summary":
+                summary = msg
+            elif kind == "error" and len(errors) < 5:
+                err = msg.get("error")
+                text = err.get("message") if isinstance(err, dict) else err
+                errors.append(short(f"{msg.get('item', '')}: {text}", 200))
+        code = self.proc.wait()
+        errfile.seek(0)
+        stderr = errfile.read()[-4000:]
+        errfile.close()
+        return code, summary, errors, stderr
+
+    def run(self):
+        if not (os.access(RESTIC, os.X_OK) and os.access(RCLONE, os.X_OK)):
+            self.save(wynik="blad", opis="brak restic albo rclone w /usr/local/bin "
+                      "(kopia-poza-domem-narzedzia.service)")
+            return 1
+        why = missing_config()
+        if why:
+            self.save(wynik="brak-konfiguracji", opis=why)
+            log(f"kopia poza domem: nieskonfigurowana: {why}")
+            return 0
+        why = sources_problem()
+        if why:
+            self.save(wynik="blad", opis=why)
+            log(f"kopia poza domem: {why}", err=True)
+            return 1
+        if not wait_for_night_backup():
+            log(f"kopia poza domem: {NIGHT_UNIT} wciąż działa po {NIGHT_WAIT // 60} min, startuję mimo to")
+        self.save()
+        code, out = restic("cat", "config", timeout=600)
+        if code == 10:
+            self.save(wynik="brak-repozytorium",
+                      opis="repozytorium nie istnieje: właściciel uruchamia `kopia-poza-domem init`")
+            return 0
+        if code != 0:
+            self.save(wynik="blad", opis=f"repozytorium niedostępne: {short(out)}")
+            log(f"kopia poza domem: repozytorium niedostępne: {short(out)}", err=True)
+            return 1
+        restic("unlock", timeout=600)  # only stale locks of an interrupted run
+
+        signal.signal(signal.SIGTERM, self.on_term)
+        code, summary, errors, stderr = self.backup()
+        self.state.pop("postep", None)
+        if self.stopped:
+            self.save(wynik="przerwane", opis="przerwane limitem czasu przed oknem nocnym; "
+                      "następna noc wznawia wysyłanie")
+            log("kopia poza domem: przerwana limitem czasu, wznowienie następnej nocy")
+            return 0
+        if code not in (0, 3) or not summary:
+            self.save(wynik="blad", opis=f"restic backup kod {code}: {short(stderr) or '; '.join(errors)}")
+            log(f"kopia poza domem: restic backup kod {code}: {short(stderr)}", err=True)
+            return 1
+        done = {"snapshot": summary.get("snapshot_id", "")[:8],
+                "dodane_bajty": summary.get("data_added", 0),
+                "przetworzone_bajty": summary.get("total_bytes_processed", 0),
+                "pliki_nowe": summary.get("files_new", 0),
+                "czas_s": round(summary.get("total_duration", 0))}
+        wynik, opis = "ok", ""
+        if code == 3:
+            wynik, opis = "ostrzezenie", "nie wszystkie pliki dało się odczytać: " + "; ".join(errors)
+        self.save(wynik=wynik, opis=opis, ostatni_sukces=self.clock(), **done)
+        log(f"kopia poza domem: snapshot {done['snapshot']}, dodane {done['dodane_bajty']} B, "
+            f"{done['czas_s']} s" + (f"; {opis}" if opis else ""))
+
+        weekly = time.localtime(self.clock()).tm_wday + 1 == CHECK_DAY
+        fcode, fout = restic("forget", "--tag", TAG, "--host", "pve", *KEEP,
+                             *(["--prune"] if weekly else []), timeout=4 * 3600)
+        if fcode != 0:
+            self.save(wynik="blad", opis=f"restic forget kod {fcode}: {short(fout)}")
+            log(f"kopia poza domem: restic forget kod {fcode}: {short(fout)}", err=True)
+            return 1
+        if weekly:
+            ccode, cout = restic("check", f"--read-data-subset={CHECK_SUBSET}", timeout=4 * 3600)
+            self.save(przeglad={"ts": self.clock(), "ok": ccode == 0,
+                                "opis": "" if ccode == 0 else short(cout)})
+            if ccode != 0:
+                self.save(wynik="blad", opis=f"restic check kod {ccode}: {short(cout)}")
+                log(f"kopia poza domem: restic check kod {ccode}: {short(cout)}", err=True)
+                return 1
+            log(f"kopia poza domem: restic check OK ({CHECK_SUBSET} danych)")
+        return 3 if code == 3 else 0
+
+
+def init():
+    why = missing_config()
+    if why:
+        log(f"init: {why}", err=True)
+        return 1
+    code, out = restic("cat", "config", timeout=600)
+    if code == 0:
+        log(f"init: repozytorium {REPO} już istnieje, nic nie robię")
+        return 0
+    if code != 10:
+        log(f"init: repozytorium niedostępne (kod {code}): {short(out)}", err=True)
+        return 1
+    code, out = restic("init", timeout=600)
+    log(out)
+    return 0 if code == 0 else 1
+
+
+def version(binary):
+    try:
+        r = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=60)
+    except OSError:
+        return None
+    words = r.stdout.split()
+    # "restic 0.19.1 compiled with ..." / "rclone v1.76.0\n- os/version: ..."
+    return words[1].lstrip("v") if r.returncode == 0 and len(words) > 1 else None
+
+
+def fetch(url, sha):
+    with urllib.request.urlopen(url, timeout=300) as r:
+        data = r.read()
+    got = hashlib.sha256(data).hexdigest()
+    if got != sha:
+        raise ValueError(f"suma sha256 {url} = {got}, oczekiwana {sha}")
+    return data
+
+
+def install(name, opener=fetch):
+    ver, url, sha = PINS[name]
+    data = opener(url, sha)
+    if name == "restic":
+        binary = bz2.decompress(data)
+    else:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            binary = z.read(f"rclone-v{ver}-linux-amd64/rclone")
+    os.makedirs(BIN_DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=BIN_DIR, prefix=f".{name}-")
+    with os.fdopen(fd, "wb") as f:
+        f.write(binary)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, os.path.join(BIN_DIR, name))
+
+
+def tools(opener=fetch, runner=subprocess.run):
+    out, code = {"ts": time.time()}, 0
+    for name, path, update in (("restic", RESTIC, [RESTIC, "self-update"]),
+                               ("rclone", RCLONE, [RCLONE, "selfupdate"])):
+        try:
+            if not os.access(path, os.X_OK):
+                install(name, opener)
+                action = f"zainstalowany {PINS[name][0]} (sha256 zgodna)"
+            else:
+                before = version(path)
+                r = runner(update, capture_output=True, text=True, timeout=900)
+                if r.returncode != 0:
+                    raise RuntimeError(short(r.stderr or r.stdout))
+                after = version(path)
+                action = (f"zaktualizowany {before} → {after}" if before != after
+                          else f"aktualny {after}")
+            out[name] = {"wersja": version(path), "ok": True, "opis": action}
+            log(f"{name}: {action}")
+        except (OSError, ValueError, RuntimeError, KeyError, zipfile.BadZipFile,
+                subprocess.TimeoutExpired) as e:
+            code = 1
+            out[name] = {"wersja": version(path), "ok": False, "opis": short(str(e))}
+            log(f"{name}: błąd instalacji/aktualizacji: {short(str(e))}", err=True)
+    out["wynik"] = "ok" if code == 0 else "blad"
+    write_json(TOOLS_STATE, out)
+    return code
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "nocna"
+    if cmd == "nocna":
+        return Run().run()
+    if cmd == "init":
+        return init()
+    if cmd == "narzedzia":
+        return tools()
+    if cmd == "stan":
+        print(json.dumps(read_json(STATE), ensure_ascii=False, indent=1))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

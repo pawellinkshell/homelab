@@ -22,6 +22,10 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
                                                   pxar /mnt/crucial/media → host/media-library-auto + prune keep-daily=7, keep-weekly=4 (HOM-96)
              ExecStopPost  -pbs-poweroff          ZAWSZE: czekaj na koniec vzdump (maks. 2 h), SSH poweroff ASUS-a
              ExecStopPost  vzdump-check           (komponent vzdump-check) wynik vzdump w dzienniku
+05:00  kopia-poza-domem.timer (HOM-251) --> restic przez rclone → Google Drive, limit wysyłania
+       /mnt/crucial/{immich,dokumenty,poczta,zrzuty}, stan → zrzuty-stan/poza-domem.json
+       najpóźniej 01:30 koniec (RuntimeMaxSec), przerwane wysyłanie wznawia się następnego dnia
+sob. 10:30  kopia-poza-domem-narzedzia.timer --> instalacja (sha256) albo aktualizacja restic i rclone
 ```
 
 ## Co się dzieje z ASUS-em, gdy backup Immicha się nie uda
@@ -55,11 +59,16 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `pbs-poweroff` | `/usr/local/sbin/pbs-poweroff` | `0700` |
 | `immich-library-backup.service` | `/etc/systemd/system/immich-library-backup.service` | `0644` |
 | `immich-library-backup-vzdump-order.conf` | `/etc/systemd/system/immich-library-backup.service.d/vzdump-order.conf` | `0644` |
+| `kopia-poza-domem` | `/usr/local/sbin/kopia-poza-domem` (kopia poza domem, opis niżej) | `0700` |
+| `kopia-poza-domem.service`, `kopia-poza-domem.timer` | `/etc/systemd/system/` (codziennie 05:00) | `0644` |
+| `kopia-poza-domem-narzedzia.service`, `kopia-poza-domem-narzedzia.timer` | `/etc/systemd/system/` (sobota 10:30 i 10 min po włączeniu) | `0644` |
 
 Tylko na hoście (nie w repo):
 
 - `/etc/proxmox-backup/immich-backup.env` (`PBS_REPOSITORY`, dane logowania PBS) i `/root/.ssh/pbs-poweroff-auto` (klucz z wymuszonym poleceniem `poweroff` na ASUS-ie). Sekrety; nigdy ich nie wyświetlaj.
 - `/etc/vzdump.conf`: jedyna aktywna linia `script: /usr/local/sbin/immich-after-vzdump`.
+- `/etc/kopia-poza-domem/haslo` (hasło restica) i `/etc/kopia-poza-domem/rclone.conf` (token Google Drive): tworzy właściciel ([konfiguracja](../../docs/kopia-poza-domem.md#konfiguracja-wlasciciel)), root `600`. Sekrety; nigdy ich nie wyświetlaj.
+- `/usr/local/bin/restic`, `/usr/local/bin/rclone`: instaluje i aktualizuje `kopia-poza-domem narzedzia`; `/var/cache/restic`: pamięć podręczna restica.
 - `/etc/pve/jobs.cfg`: zadanie `vzdump` o 02:00 (zmiany w GUI PVE albo `pvesh`; harmonogram poza repozytorium, retencja opisana w [asus-pve-pbs.md](../../docs/asus-pve-pbs.md#retencja-kopii), [HOM-26](https://linear.app/pawel-linkshell-homelab/issue/HOM-26)).
 
 Dawny `immich-library-backup.timer` (04:00, wyłączony) nie jest w repo. `pve-op deploy` nie usuwa plików, więc przy wdrożeniu HOM-92 usuwa go agent z przełącznikiem `claude-gate` albo właściciel (poziom 3).
@@ -74,7 +83,7 @@ ssh pve-op deploy nightly-backup        # instalacja plików z origin/main
 ssh pve-op deploy-diff nightly-backup   # po instalacji: wszystkie pliki "same"
 ```
 
-Usługi są jednorazowe, więc nic nie jest restartowane; timer `wake-pbs-for-backup` zostaje włączony. Komponent musi być na liście `[deploy]` w `/etc/pve-op/policy.toml` na hoście (polityka `pve-op` jest instalowana osobno, poziom 3).
+Usługi są jednorazowe, więc nic nie jest restartowane; timery `wake-pbs-for-backup`, `kopia-poza-domem` i `kopia-poza-domem-narzedzia` zostają włączone. Ten ostatni 10 minut po włączeniu instaluje restic i rclone. Komponent musi być na liście `[deploy]` w `/etc/pve-op/policy.toml` na hoście (polityka `pve-op` jest instalowana osobno, poziom 3).
 
 Sprawdzenie po pierwszej nocy:
 
@@ -85,7 +94,7 @@ ssh pve-op logs pve vzdump-check.service --since 1d
 
 ## Testy
 
-`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1).
+`python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1), kopia poza domem z udawanym resticiem (brak konfiguracji to nie błąd, hasło z prawami innymi niż 600 odrzucone, niezamontowany albo pusty Crucial = błąd, brak repozytorium, limit pasma i wykluczenia w poleceniu, niedzielny `prune` i `check`, nieczytelne pliki = ostrzeżenie, błąd nie kasuje daty ostatniej udanej kopii, instalacja narzędzi tylko przy zgodnej sumie, aktualizacja przez `self-update`, koniec przed 01:55).
 
 ## Zrzuty baz przed kopią poza domem (HOM-250)
 
@@ -107,9 +116,20 @@ Ręcznie (poza oknem 01:55–05:00): `/usr/local/sbin/zrzuty-baz` na `pve`, kod 
 
 Odtworzenie bazy z zrzutu: [Kopia poza domem → Odtworzenie baz](../../docs/kopia-poza-domem.md#odtworzenie-baz-z-zrzutow).
 
+## Kopia poza domem (HOM-251)
+
+Plan, ustawienia na start, konfiguracja właściciela i odtworzenie: [Kopia poza domem](../../docs/kopia-poza-domem.md#wysylka). Tu tylko technika.
+
+- `kopia-poza-domem.timer` o 05:00 uruchamia `kopia-poza-domem nocna`: sprawdza narzędzia, pliki z sekretami (root, `600`, niepuste; ich brak = stan `brak-konfiguracji`, kod 0), czy `/mnt/crucial` jest zamontowany i źródła niepuste (inaczej puste snapshoty wypchnęłyby prawdziwe z retencji), czeka do 60 min, aż skończy się `immich-library-backup.service`, potem `restic cat config` (kod 10 = brak repozytorium, stan `brak-repozytorium`, kod 0), `restic unlock` (tylko stare blokady), `restic backup --json` z `--limit-upload` i rclone `--bwlimit <limit>k:off`, `restic forget` (7/4/12, tag `nocna`), w niedzielę z `--prune` i `restic check --read-data-subset=0.5%`.
+- Usługa ma `RuntimeMaxSec=20h30min`: o ok. 01:30 systemd wysyła SIGTERM tylko do skryptu (`KillMode=mixed`), skrypt przekazuje SIGINT resticowi (zapisuje indeks) i zapisuje stan `przerwane`. Kod 0: przy pierwszym wysyłaniu to normalne.
+- Kody: 0 OK, nieskonfigurowana albo przerwana; 1 błąd; 3 snapshot jest, ale część plików była nieczytelna (`SuccessExitStatus=3`, stan `ostrzezenie`).
+- Stan bez sekretów `/mnt/crucial/zrzuty-stan/poza-domem.json` (`644`, ten sam katalog co zrzuty, więc Homepage czyta go przez istniejące montowanie): `wynik` (`ok`, `ostrzezenie`, `blad`, `w-toku`, `przerwane`, `brak-konfiguracji`, `brak-repozytorium`), `opis`, `start`, `ts`, `ostatni_sukces`, `snapshot`, `dodane_bajty`, `przetworzone_bajty`, `postep` (co 10 min w trakcie), `przeglad`, `limit_kib`, `repozytorium`. Wersje narzędzi: `poza-domem-narzedzia.json`. Czytają je kafelek **Kopia poza domem** (`hoststats` `/api/poza-domem`) i `vzdump-check`.
+- `kopia-poza-domem narzedzia`: gdy `restic`/`rclone` nie ma w `/usr/local/bin`, pobiera przypiętą wersję (`PINS` w skrypcie) i instaluje ją tylko przy zgodnej sumie SHA256; gdy są, uruchamia `restic self-update` i `rclone selfupdate` (oba sprawdzają podpis wydania).
+- Ręcznie na `pve` (poza 01:55–05:00): `systemctl start --no-block kopia-poza-domem.service`, stan: `kopia-poza-domem stan`.
+
 ## Kopia i aktualizacje
 
-Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` (także `sqlite3` w `zrzuty-baz`) przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`. `pg_dump` i `pg_restore` pochodzą z obrazu `postgres` w stosach Firefly i Spliit, więc zawsze pasują do wersji bazy i aktualizują się z nim (Renovate). Nowych programów `zrzuty-baz` nie instaluje.
+Kopia: pliki są w repo; host `pve` nie jest w `vzdump`. Aktualizacje: `bash`, `proxmox-backup-client` i `python3` (także `sqlite3` w `zrzuty-baz`) przychodzą z aktualizacjami hosta `pve` ([Aktualizacje](../../docs/aktualizacje.md)); nowa wersja skryptów = PR i `pve-op deploy nightly-backup`. `pg_dump` i `pg_restore` pochodzą z obrazu `postgres` w stosach Firefly i Spliit, więc zawsze pasują do wersji bazy i aktualizują się z nim (Renovate). Nowych programów `zrzuty-baz` nie instaluje. `restic` i `rclone` (kopia poza domem) aktualizuje co sobotę `kopia-poza-domem-narzedzia.timer`, opis wyżej.
 
 ## Dokumenty (HOM-105)
 

@@ -420,5 +420,214 @@ class Wiring(unittest.TestCase):
             self.assertEqual(r.returncode, 0, name + r.stderr)
 
 
+def load_offsite():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("kopia_poza_domem", path("kopia-poza-domem"))
+    spec = importlib.util.spec_from_loader("kopia_poza_domem", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+FAKE_RESTIC = r"""#!/bin/sh
+# fake restic (HOM-251 tests): logs its args, behaviour from files next to it
+d=$(dirname "$0")
+echo "$*" >> "$d/args.log"
+case "$*" in
+  *" cat config"*) exit $(cat "$d/cat.code" 2>/dev/null || echo 0) ;;
+  *" backup "*)
+    echo '{"message_type":"status","percent_done":0.5,"bytes_done":5,"total_bytes":10}'
+    echo 'not json'
+    echo '{"message_type":"error","error":{"message":"permission denied"},"item":"/mnt/crucial/poczta/x"}'
+    echo '{"message_type":"summary","snapshot_id":"ab12cd34ef","data_added":1234,"total_bytes_processed":99,"files_new":3,"total_duration":42.4}'
+    exit $(cat "$d/backup.code" 2>/dev/null || echo 0) ;;
+esac
+exit 0
+"""
+
+
+class Offsite(unittest.TestCase):
+    """kopia-poza-domem (HOM-251) with a fake restic and a temp dir for /etc and Crucial."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self.k = load_offsite()
+        k, t = self.k, self.tmp
+        k.CONF_DIR = os.path.join(t, "etc")
+        k.PASSWORD_FILE = os.path.join(k.CONF_DIR, "haslo")
+        k.RCLONE_CONF = os.path.join(k.CONF_DIR, "rclone.conf")
+        k.BIN_DIR = os.path.join(t, "bin")
+        k.RESTIC = os.path.join(k.BIN_DIR, "restic")
+        k.RCLONE = os.path.join(k.BIN_DIR, "rclone")
+        k.STATE_DIR = os.path.join(t, "stan")
+        k.STATE = os.path.join(k.STATE_DIR, "poza-domem.json")
+        k.TOOLS_STATE = os.path.join(k.STATE_DIR, "poza-domem-narzedzia.json")
+        k.CRUCIAL = os.path.join(t, "crucial")
+        k.CACHE = os.path.join(t, "cache")
+        k.is_mount = lambda p: p == k.CRUCIAL
+        k.wait_for_night_backup = lambda: True
+        for s in k.SOURCES:
+            os.makedirs(os.path.join(k.CRUCIAL, s))
+            open(os.path.join(k.CRUCIAL, s, "plik"), "w").close()
+        os.makedirs(k.BIN_DIR)
+        for name in ("restic", "rclone"):
+            with open(os.path.join(k.BIN_DIR, name), "w") as f:
+                f.write(FAKE_RESTIC)
+            os.chmod(os.path.join(k.BIN_DIR, name), 0o755)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def configure(self):
+        os.makedirs(self.k.CONF_DIR, mode=0o700)
+        for p in (self.k.PASSWORD_FILE, self.k.RCLONE_CONF):
+            with open(p, "w") as f:
+                f.write("x")
+            os.chmod(p, 0o600)
+
+    def state(self):
+        import json
+        with open(self.k.STATE) as f:
+            return json.load(f)
+
+    def args(self):
+        with open(os.path.join(self.k.BIN_DIR, "args.log")) as f:
+            return f.read().splitlines()
+
+    def put(self, name, text):
+        with open(os.path.join(self.k.BIN_DIR, name), "w") as f:
+            f.write(text)
+
+    def run_at(self, date="2026-11-18 05:00"):  # a Wednesday
+        import datetime
+        ts = datetime.datetime.strptime(date, "%Y-%m-%d %H:%M").timestamp()
+        return self.k.Run(clock=lambda: ts).run()
+
+    def test_not_configured_is_not_an_error(self):
+        self.assertEqual(self.run_at(), 0)
+        st = self.state()
+        self.assertEqual(st["wynik"], "brak-konfiguracji")
+        self.assertIn("haslo", st["opis"])
+
+    def test_world_readable_password_refused(self):
+        self.configure()
+        os.chmod(self.k.PASSWORD_FILE, 0o644)
+        self.assertEqual(self.run_at(), 0)
+        self.assertIn("600", self.state()["opis"])
+
+    def test_unmounted_crucial_is_an_error(self):
+        self.configure()
+        self.k.is_mount = lambda p: False
+        self.assertEqual(self.run_at(), 1)
+        self.assertIn("nie jest zamontowany", self.state()["opis"])
+
+    def test_empty_source_is_an_error(self):
+        self.configure()
+        os.remove(os.path.join(self.k.CRUCIAL, "immich", "plik"))
+        self.assertEqual(self.run_at(), 1)
+        self.assertIn("immich jest pusty", self.state()["opis"])
+
+    def test_missing_repo(self):
+        self.configure()
+        self.put("cat.code", "10")
+        self.assertEqual(self.run_at(), 0)
+        self.assertEqual(self.state()["wynik"], "brak-repozytorium")
+
+    def test_ok_run(self):
+        self.configure()
+        self.assertEqual(self.run_at(), 0)
+        st = self.state()
+        self.assertEqual(st["wynik"], "ok")
+        self.assertEqual(st["snapshot"], "ab12cd34")
+        self.assertEqual(st["dodane_bajty"], 1234)
+        self.assertTrue(st["ostatni_sukces"])
+        self.assertNotIn("postep", st)
+        backup = [a for a in self.args() if " backup " in a][0]
+        self.assertIn("--limit-upload 1500", backup)
+        self.assertIn("--bwlimit 1500k:off", backup)
+        self.assertIn("--exclude /mnt/crucial/immich/thumbs", backup)
+        for s in self.k.SOURCES:
+            self.assertIn(os.path.join(self.k.CRUCIAL, s), backup)
+        forget = [a for a in self.args() if " forget " in a][0]
+        self.assertIn("--keep-daily 7", forget)
+        self.assertNotIn("--prune", forget)
+        self.assertFalse([a for a in self.args() if " check " in a])
+
+    def test_sunday_prunes_and_checks(self):
+        self.configure()
+        self.assertEqual(self.run_at("2026-11-22 05:00"), 0)
+        self.assertIn("--prune", [a for a in self.args() if " forget " in a][0])
+        self.assertIn("--read-data-subset=0.5%", [a for a in self.args() if " check " in a][0])
+        self.assertTrue(self.state()["przeglad"]["ok"])
+
+    def test_unreadable_files_warn(self):
+        self.configure()
+        self.put("backup.code", "3")
+        self.assertEqual(self.run_at(), 3)
+        st = self.state()
+        self.assertEqual(st["wynik"], "ostrzezenie")
+        self.assertIn("permission denied", st["opis"])
+        self.assertTrue(st["ostatni_sukces"])
+
+    def test_backup_failure_keeps_last_success(self):
+        self.configure()
+        self.run_at("2026-11-17 05:00")
+        first = self.state()["ostatni_sukces"]
+        self.put("backup.code", "1")
+        self.assertEqual(self.run_at(), 1)
+        st = self.state()
+        self.assertEqual(st["wynik"], "blad")
+        self.assertEqual(st["ostatni_sukces"], first)
+
+    def test_tools_install_checks_sha(self):
+        import bz2
+        import hashlib
+        import io
+        import json
+        import zipfile
+        os.remove(self.k.RESTIC)
+        os.remove(self.k.RCLONE)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("rclone-v1.76.0-linux-amd64/rclone", "#!/bin/sh\necho rclone v1.76.0\n")
+        blobs = {"restic": bz2.compress(b"#!/bin/sh\necho restic 0.19.1 compiled\n"),
+                 "rclone": buf.getvalue()}
+        self.k.PINS = {n: (v, n, hashlib.sha256(blobs[n]).hexdigest())
+                       for n, (v, _, _) in self.k.PINS.items()}
+
+        def opener(url, sha):
+            if hashlib.sha256(blobs[url]).hexdigest() != sha:
+                raise ValueError("sha")
+            return blobs[url]
+        self.assertEqual(self.k.tools(opener=opener), 0)
+        with open(self.k.TOOLS_STATE) as f:
+            st = json.load(f)
+        self.assertEqual(st["restic"]["wersja"], "0.19.1")
+        self.assertEqual(st["rclone"]["wersja"], "1.76.0")
+        os.remove(self.k.RESTIC)          # a tampered download installs nothing
+        blobs["restic"] = b"evil"
+        self.assertEqual(self.k.tools(opener=opener), 1)
+        self.assertFalse(os.path.exists(self.k.RESTIC))
+
+    def test_tools_self_update_when_present(self):
+        calls = []
+
+        def runner(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        self.assertEqual(self.k.tools(runner=runner), 0)
+        self.assertEqual([c[1] for c in calls], ["self-update", "selfupdate"])
+
+    def test_units_stop_before_backup_window(self):
+        self.assertIn("OnCalendar=*-*-* 05:00", read("kopia-poza-domem.timer"))
+        unit = read("kopia-poza-domem.service")
+        self.assertIn("RuntimeMaxSec=20h30min", unit)   # 05:00 + 20 h 30 min = 01:30 < 01:55
+        self.assertIn("KillMode=mixed", unit)
+        self.assertIn("Environment=KOPIA_LIMIT_KIB=", unit)
+
+
 if __name__ == "__main__":
     unittest.main()

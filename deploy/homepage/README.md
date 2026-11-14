@@ -29,7 +29,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Start | `/#start` | Stan, Na co dzień (skróty) | stan homelabu w jednym kafelku, pod nim skróty do aplikacji |
 | Aplikacje | `/#aplikacje` | Multimedia, Dom, Finanse, Dokumenty, poczta i hasła | aplikacje, z których się korzysta |
 | Automatyzacje | `/#automatyzacje` | Dokumenty i finanse, Poczta i muzyka, Kontrola | zadania, które działają same: import z banków, terminy, poczta, muzyka, testy, Renovate |
-| Infrastruktura | `/#infrastruktura` | Hosty, Sieć | stan hostów (z historią temperatury i baterii) i sieci |
+| Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów i sieci, wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump` i dwa kafelki zbiorcze aktualizacji |
 | Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
 | Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
@@ -67,8 +67,10 @@ Jak to jest zrobione:
 
 | Grupa | Kafelek | Źródło danych | Co pokazuje |
 |---|---|---|---|
-| Hosty | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz oraz min–maks z 24 h i 7 dni (pola `temp_historia`, `bateria_historia`); szacowany czas pracy na baterii; dysk systemowy i Crucial; łącze |
+| Hosty | Lenovo PVE | `hoststats` (API PVE `pve` + Glances `.10`) | stan, CPU, RAM, goście; temperatura i bateria teraz (historia jest na wykresach, zob. niżej); szacowany czas pracy na baterii; dysk systemowy i Crucial; łącze |
 | Hosty | ASUS PVE | `hoststats` (API PVE `pbs` + Glances `.14`) | jw.; dysk systemowy i WD12 |
+| Na żywo — Lenovo | Lenovo · procesor, pamięć RAM, ruch sieciowy, temperatura | widżet `glances` Homepage (`http://192.168.51.10:61208`, użytkownik `glances`, hasło `HOMEPAGE_VAR_GLANCES_PASSWORD`) | wykresy z ostatnich ok. 2 min, odczyt co 3 s, dopóki strona jest otwarta; Homepage nie zapisuje tych danych |
+| Wykresy — 24 h i 7 dni | Temperatura procesora, Bateria, Internet, Zajętość dysków | `hoststats` (`/wykres/<nazwa>`), widżet `iframe` | historia z bazy `hoststats`, zob. [Wykresy historii](#wykresy-historii) |
 | Sieć | Router ASUS RT-AX89X | `hoststats` (`/api/router`): HTTP do panelu, zapytania DNS do routera, TCP do `1.1.1.1:443` i `9.9.9.9:443` | panel, zapasowy DNS, internet i opóźnienie teraz; dostępność internetu 24 h i 7 dni |
 | Dokumenty i finanse | Import do Firefly III | `hoststats` (`/api/finanse`): plik stanu z `/opt/firefly/stan` (montowanie tylko do odczytu) | dzienne pobieranie z banków przez Enable Banking: godzina ostatniego pobrania, wynik każdego banku (liczba nowych transakcji albo błąd), data końca najbliższej zgody banku; ⚠️ 14 dni przed końcem zgody ([HOM-150](https://linear.app/pawel-linkshell-homelab/issue/HOM-150)) |
 | Dokumenty i finanse | Terminy z dokumentów | `hoststats` (`/api/terminy/wiersze`): plik stanu z `/opt/paperless/stan` (montowanie tylko do odczytu) | wiersz „Stan”, pod nim do 6 terminów z 30 dni i po terminie: data, tytuł dokumentu i kwota (bez kwoty: akcja); z tytułu znikają części nazwy pliku (rozszerzenie, przedrostek `poczta-`, daty, skróty typu `a347ec1bd8`, długie numery), a gdy nic nie zostaje, wiersz pokazuje „dokument <nr>”; kliknięcie otwiera dokument ([HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)); ⚠️ gdy termin minął, a dokument nie ma „Załatwione”; ❌ gdy odczyt terminów nie działa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)); te same dane jako liczby dla Home Assistanta: `/api/terminy/ha` ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)) |
@@ -103,9 +105,28 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 | Łącze sieciowe hosta | Wynegocjowana prędkość karty (Glances `network`) i bieżący ruch. 🟡 gdy prędkość < oczekiwanej: Lenovo `enx6c1ff7d340ad` 2,5 Gb/s (USB 2,5 GbE — port 10G routera), ASUS `nic0` 1 Gb/s |
 | Router — dostępność internetu | Odsetek minutowych pomiarów, w których odpowiedział `1.1.1.1:443` lub `9.9.9.9:443`; „bez internetu: ok. N min” = liczba nieudanych pomiarów. Router nie ma API tylko do odczytu, więc nie pokazujemy klientów, ruchu WAN ani Wi-Fi |
 | 🟢 / 🟡 / 🔴 dysk | < 80 % · 80–89 % · ≥ 90 % zajętości |
-| 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan; min/maks pokazują dane z okresów, gdy był włączony |
+| 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan |
 
-Min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
+Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
+
+### Wykresy historii
+
+[HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `http://192.168.51.12:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
+
+| Strona | Wykresy | Kolory |
+|---|---|---|
+| `temperatura` | Lenovo, ASUS: najwyższa temperatura w każdym odcinku | jak kafelek hosta: 🟢 < 70 °C · 🟡 70–84 °C · 🔴 ≥ 85 °C |
+| `bateria` | Lenovo, ASUS: najniższy poziom w każdym odcinku | 🟢 zasilacz · 🟡 praca na baterii · 🔴 < 20 % |
+| `internet` | opóźnienie (średnia) i pasek dostępności | 🟡 opóźnienie > 80 ms; pasek jak „Dostępność internetu”: 🟢 100 % · 🟡 ≥ 99 % · 🔴 mniej |
+| `dyski` | dysk systemowy Lenovo, Crucial X9 Pro, WD 12 TB | 🟢 < 80 % · 🟡 80–89 % · 🔴 ≥ 90 % |
+
+- Przełącznik „24 h · 7 dni” na górze wykresu to zwykły odnośnik (`?zakres=24h` albo `?zakres=7d`). Odcinek ma 5 min w widoku 24 h i 30 min w widoku 7 dni. Przerwa w linii oznacza brak odczytów (ASUS śpi w dzień).
+- Po prawej: wartość teraz (odczyt nie starszy niż 10 min, inaczej „uśpiony” albo „brak odczytu”) i zakres min–maks z wybranego okresu; przy dyskach zmiana w okresie.
+- Zajętość dysków `hoststats` zapisuje co 10 min w tabeli `disks` (historia 8 dni, jak temperatura i bateria). Dla WD 12 TB „teraz” to ostatni nocny odczyt.
+- Strona odświeża się sama co 5 min. Nagłówek `Content-Security-Policy` zabrania wczytywania czegokolwiek z zewnątrz i pozwala osadzić stronę tylko w panelu (`frame-ancestors`, adres z `HOSTSTATS_PANEL_ORIGIN`).
+- Wysokość ramek ustawia `config/custom.css` (sekcja „Wykresy historii”), osobno dla stron z 1, 2 i 3 wykresami.
+
+Testy: `python3 deploy/homepage/hoststats/test_wykresy.py`.
 
 Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://linear.app/pawel-linkshell-homelab/issue/HOM-133)) pokazuje blok `agents` z raportu aktualizacji `pve`: liczniki pasów 1–3 z dzisiaj i z 7 dni. Znaczenie liczników opisuje [Bramka pasa 2](../../docs/claude-gate.md#kafelek-na-homepage).
 

@@ -1,5 +1,5 @@
 {
-  "description": "Nightly backup on pve (HOM-92, HOM-96, HOM-105): wake the ASUS, vzdump hook, Immich library, Paperless documents (HOM-105), mail archive (HOM-123) and media backup to PBS, ASUS power-off; Vaultwarden database copy before vzdump (HOM-227); database dumps to /mnt/crucial/zrzuty for the offsite copy (HOM-250).",
+  "description": "Nightly backup on pve (HOM-92, HOM-96, HOM-105): wake the ASUS, vzdump hook, Immich library, Paperless documents (HOM-105), mail archive (HOM-123) and media backup to PBS, ASUS power-off; Vaultwarden database copy before vzdump (HOM-227); database dumps to /mnt/crucial/zrzuty for the offsite copy (HOM-250); nightly offsite copy with restic over rclone at 05:00 and weekly restic/rclone updates (HOM-251).",
   "targets": ["pve"],
   "files": [
     {"src": "wake-pbs-for-backup", "dest": "/usr/local/sbin/wake-pbs-for-backup", "mode": "0700"},
@@ -17,6 +17,15 @@
     {"src": "immich-library-backup.service",
      "dest": "/etc/systemd/system/immich-library-backup.service", "mode": "0644"},
     {"src": "immich-library-backup-vzdump-order.conf",
-     "dest": "/etc/systemd/system/immich-library-backup.service.d/vzdump-order.conf", "mode": "0644"}
+     "dest": "/etc/systemd/system/immich-library-backup.service.d/vzdump-order.conf", "mode": "0644"},
+    {"src": "kopia-poza-domem", "dest": "/usr/local/sbin/kopia-poza-domem", "mode": "0700"},
+    {"src": "kopia-poza-domem.service", "dest": "/etc/systemd/system/kopia-poza-domem.service", "mode": "0644"},
+    {"src": "kopia-poza-domem.timer", "dest": "/etc/systemd/system/kopia-poza-domem.timer", "mode": "0644",
+     "enable": ["kopia-poza-domem.timer"]},
+    {"src": "kopia-poza-domem-narzedzia.service",
+     "dest": "/etc/systemd/system/kopia-poza-domem-narzedzia.service", "mode": "0644"},
+    {"src": "kopia-poza-domem-narzedzia.timer",
+     "dest": "/etc/systemd/system/kopia-poza-domem-narzedzia.timer", "mode": "0644",
+     "enable": ["kopia-poza-domem-narzedzia.timer"]}
   ]
 }

@@ -39,6 +39,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./hoststats/hoststats.py:/app/hoststats.py:ro
+      - ./hoststats/wykresy.py:/app/wykresy.py:ro  # wykresy historii dla widżetów iframe (HOM-243)
       - ./hoststats-data:/data
       # Stan archiwum poczty (HOM-123): pliki JSON kontenera poczta, tylko do odczytu.
       - /opt/poczta/stan:/poczta-stan:ro
