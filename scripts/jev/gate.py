@@ -94,6 +94,7 @@ BLOCKED_CMDS = {
     # script (HOM-228), which writes a value to a file and never prints it.
     "bw": "vault CLI (Bitwarden); use the vault script", "rbw": "vault CLI (Bitwarden); use the vault script",
 }
+VAULT_CODE = re.compile(r"agent/sekret\b|\bsejf[-_]dostep\b|\bsekret\b.*\b(Vault|open_vault|enc_decrypt)\b")
 WRAPPERS = {"env", "nohup", "time", "nice", "ionice", "stdbuf", "timeout", "command", "builtin", "exec", "xargs"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
 INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "php"}
@@ -412,6 +413,14 @@ def hard_rule(cmd, cwd=None):
                     v = "@"
                 if a in ("-T", "--upload-file", "--post-file", "--body-file") or "@" in v[:1] or "=@" in v:
                     return "upload of local data with curl/wget"
+        # HOM-228: the vault script (scripts/agent/sekret) is the only way to vault values and never
+        # prints one. Stop a target that is a terminal, pipe or process, and inline code that loads the
+        # script as a module (it could call Vault.value() and print the result).
+        if name == "sekret" and any(a == "-" or a.startswith(("/dev/", "/proc/", "/sys/")) for a in w[1:]):
+            return "vault script writing a value to a terminal, pipe or process"
+        if name in INTERPRETERS and VAULT_CODE.search(cmd) and \
+                (len(w) == 1 or any(a in ("-c", "-", "-s", "-e", "-r") for a in w[1:])):
+            return "inline code loading the vault script (could print a vault value)"
         if name == "base64" and any(a in ("-d", "--decode", "-D") for a in w):
             prev_fetch = True
         if piped and (name in SHELLS or (name in INTERPRETERS and (len(w) == 1 or w[1] in ("-", "-s")))):

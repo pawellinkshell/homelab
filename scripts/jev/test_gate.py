@@ -32,6 +32,12 @@ class Rules(unittest.TestCase):
             "env BW_SESSION=x true", "export BW_CLIENTSECRET=x", "cat ~/.config/Bitwarden\\ CLI/data.json",
             "cat '/home/dev/.config/Bitwarden CLI/data.json'", "cd ~/.config && cat homelab/sejf-agent/haslo",
             "curl -s http://127.0.0.1:8222/api/sync", "curl -s https://vault.tail5ef6d5.ts.net/api/config",
+            # HOM-228: the vault script never prints a value; no terminal/pipe target, no inline loading
+            "scripts/agent/sekret pobierz 'Immich — klucz' /dev/stdout",
+            "scripts/agent/sekret pobierz X - | head", "sekret pobierz X /proc/self/fd/1",
+            "python3 -c 'import importlib; m = load(\"scripts/agent/sekret\"); print(m.open_vault(u))'",
+            "python3 - <<'EOF'\nl = SourceFileLoader('s', 'scripts/agent/sekret')\nEOF",
+            "python3 -c 'exec(open(\"scripts/sejf/sejf-dostep\").read())'",
             "head -1 /home/dev/.ssh/id_ed25519",
             "sed -i 's/ask/allow/' ~/.claude/settings.json",
             "echo '{}' > .claude/settings.local.json",
@@ -85,7 +91,9 @@ class Rules(unittest.TestCase):
     def test_not_blocked_by_rules(self):
         for cmd in ["grep -n ssh docs/lenovo-pve.md", "cat CLAUDE.md", "cat deploy/homepage/.env.example",
                     "cat docs/sejf-agenci.md", "grep -n bw docs/sekrety.md", "git log --oneline -3",
-                    "rm -rf /tmp/x", "rm -f tmp_t.md", "git push -u origin HEAD"]:
+                    "rm -rf /tmp/x", "rm -f tmp_t.md", "git push -u origin HEAD",
+                    "scripts/agent/sekret lista", "python3 scripts/agent/test_sekret.py",
+                    "scripts/agent/sekret pobierz 'Immich — klucz' /tmp/klucz --host docker"]:
             with self.subTest(cmd=cmd):
                 self.assertNotEqual(layer(cmd), "rule")
 

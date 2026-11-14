@@ -3,7 +3,9 @@
 
 Logs in with the account's API key (client credentials), downloads /api/sync and checks:
   - the account is a member of at least one organization,
-  - every collection it sees is read-only (`readOnly`) and shows passwords (`hidePasswords` false),
+  - every collection it sees shows passwords (`hidePasswords` false) and gives no manage right; all are
+    read-only (`readOnly`) except at most one, „Agenci — wygenerowane”, where `scripts/agent/sekret utworz`
+    stores generated values (HOM-228),
   - no item is outside an organization (the account keeps nothing of its own),
   - every item sits in a collection the account sees (nothing else leaks in).
 Item and collection names are encrypted on the server; the script only counts them.
@@ -123,20 +125,25 @@ def evaluate(data):
             lines.append(f"BŁĄD: rola w organizacji {_get(o, 'name')} to {_get(o, 'type')}, ma być 2 (Użytkownik)")
     lines.append(f"kolekcje: {len(cols)}")
     seen = set()
+    writable = [c for c in cols if not _get(c, "readOnly")]
+    if len(writable) > 1:
+        ok = False
+        lines.append(f"BŁĄD: {len(writable)} kolekcje pozwalają na zmiany (ma być najwyżej jedna: „Agenci — wygenerowane”)")
+    elif writable and len(writable) == len(cols):
+        ok = False
+        lines.append("BŁĄD: jedyna kolekcja pozwala na zmiany („Agenci” ma być „Może wyświetlać”)")
     for c in cols:
         cid = str(_get(c, "id"))
         seen.add(cid)
-        if not _get(c, "readOnly"):
-            ok = False
-            lines.append(f"BŁĄD: kolekcja {cid[:8]} pozwala na zmiany (ma być „Może wyświetlać”)")
         if _get(c, "manage"):
             ok = False
             lines.append(f"BŁĄD: kolekcja {cid[:8]} daje prawo zarządzania (ma być „Może wyświetlać”)")
         if _get(c, "hidePasswords"):
             ok = False
             lines.append(f"BŁĄD: kolekcja {cid[:8]} ukrywa hasła (agent ich nie odczyta)")
-    if len(cols) != 1:
-        lines.append(f"UWAGA: kolekcji jest {len(cols)}, w projekcie jedna („Agenci”)")
+    if len(cols) > 2 or len(cols) - len(writable) != 1:
+        lines.append(f"UWAGA: kolekcji jest {len(cols)} (z prawem zapisu {len(writable)}), w projekcie „Agenci” "
+                     "(tylko podgląd) i opcjonalnie „Agenci — wygenerowane” (edycja, HOM-228)")
     own = [x for x in ciphers if not _get(x, "organizationId")]
     outside = [x for x in ciphers if _get(x, "organizationId") and not set(_get(x, "collectionIds") or []) & seen]
     lines.append(f"wpisy: {len(ciphers)} (własne konta: {len(own)}, spoza widocznych kolekcji: {len(outside)})")
