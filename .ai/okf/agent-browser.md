@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Headless Chromium (Playwright MCP) for agents that sees only the read-only gate; how to look at a service page cheaply.
-code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py]
+code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-updated: 2026-11-14 (HOM-234)
+updated: 2026-11-14 (HOM-256)
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -15,7 +15,7 @@ stale_after: 2027-02-12T00:00:00Z
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
 - Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see agent-gate). Immich UI with the gate's API key: unverified until the gate has `IMMICH_KLUCZ`.
 - `browser_navigate` writes its snapshot to a file inside the container (`/tmp/wyniki`); call `browser_snapshot` (no `filename`) to get it inline.
-- E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. Not yet in the 30-min `smoke.json` tile: follow-up after HOM-247 changes `smoke.py`.
+- E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. `smoke.py` loads it as stack `przegladarka` (30-min `smoke.json` tile, `deploy/smoke` installs `e2e.py`). Known parked failures go under `oczekiwane` in `scripts/smoke/smoke.json` (FAIL shown as SKIP; now `immich strona`, broken gate key, HOM-247). Cezar (CT 104) gets the MCP server from `deploy/cezar/cezar-mcp-przegladarka` (run by `cezar-repo-sync`, needs `~dev/.config/homelab/bramka-token`) (HOM-256).
 
 ## Do
 1. Look at a page: `browser_navigate` → `browser_snapshot` (accessibility tree: roles, names, text, refs). Narrow with `target` (a ref or selector) or `depth` when the page is big.

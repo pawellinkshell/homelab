@@ -16,7 +16,7 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 - Usługa wywołuje `/usr/local/lib/homelab-smoke/renowacja.py`: wdraża stosy zmienione przez merge'e Renovate (`wdroz.py`: smoke, zdrowie kontenerów, konwersja Gotenberga, wycofanie), pisze wynik pod PR-em, przy ❌ zakłada zadanie w Linear i PR cofający. Opis: [docs/aktualizacje.md](../../docs/aktualizacje.md#automatyczne-wdro%C5%BCenie-po-mergeu-hom-213).
 - Stan: `/var/lib/homelab-renowacja/stan.json`. Okno backupu (01:30–05:00) skrypt pomija sam.
 
-`smoke.py`, `smoke.json`, `wdroz.py`, `renowacja.py` i `sonda_paperless_gotenberg.py` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj pliki tutaj.
+`smoke.py`, `smoke.json`, `e2e.py`, `wdroz.py`, `renowacja.py` i `sonda_paperless_gotenberg.py` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj pliki tutaj.
 
 ## Wdrożenie
 

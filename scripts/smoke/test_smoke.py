@@ -172,7 +172,7 @@ class Runner(unittest.TestCase):
     def test_known_objects_file_has_no_secrets(self):
         with open(os.path.join(smoke.HERE, "smoke.json"), encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual(set(data), {"immich", "paperless", "wylaczone"})
+        self.assertEqual(set(data), {"immich", "paperless", "wylaczone", "oczekiwane"})
         self.assertTrue(all(isinstance(v, str) for v in data["wylaczone"].values()))
 
     def test_disabled_stack_skips_without_calling(self):
@@ -187,6 +187,24 @@ class Runner(unittest.TestCase):
         self.assertEqual([r["result"] for r in res], ["SKIP", "PASS"])
         self.assertIn("nie wdrożony", res[0]["detail"])
         self.assertEqual(len(called), 1)
+
+    def test_expected_failure_is_skip_but_pass_stays_pass(self):
+        def bad():
+            raise smoke.Fail("klucz")
+
+        with mock.patch.dict(smoke.STACKS, {"a": [("x", bad), ("y", bad), ("z", lambda: "ok")]},
+                             clear=True), \
+                mock.patch.object(smoke, "config",
+                                  return_value={"oczekiwane": {"a": {"x": "HOM-247", "z": "HOM-247"}}}):
+            res = smoke.run(["a"])
+        self.assertEqual([r["result"] for r in res], ["SKIP", "FAIL", "PASS"])
+        self.assertIn("oczekiwany błąd (HOM-247)", res[0]["detail"])
+
+    def test_e2e_stack_is_listed_and_immich_page_is_expected_to_fail(self):
+        smoke.load_e2e()
+        labels = [label for label, _ in smoke.STACKS["przegladarka"]]
+        self.assertIn("immich strona", labels)
+        self.assertIn("immich strona", smoke.config()["oczekiwane"]["przegladarka"])
 
     def test_bad_config_file_means_no_config(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(smoke, "HERE", d):
