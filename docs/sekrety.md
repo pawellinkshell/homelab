@@ -40,7 +40,7 @@ Sprawy homelabu trzymaj w organizacji, a prywatne — w swoim sejfie. Dzięki te
 | `Infrastruktura` | `root@pam` obu Proxmoxów, PBS, router, konto Tailscale, kody odzyskiwania 2FA |
 | `Usługi — konta` | Loginy do aplikacji: Immich, Paperless, Firefly, Jellyfin, Navidrome, Home Assistant, webmail, AdGuard, File Browser, Cezar |
 | `Tokeny i klucze API` | Tokeny tworzone przez Ciebie dla usług: Proxmox, Enable Banking, OpenRouter, Linear, Last.fm, aplikacja Microsoft dla poczty |
-| `Agenci` | Na razie pusta. Po [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) — to, co agent może przeczytać |
+| `Agenci` | Tylko to, co agent ma przenieść na host dla usługi; konta agentów widzą wyłącznie tę kolekcję ([sejf dla agentów](sejf-agenci.md), [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134)) |
 
 ### 3. Foldery w prywatnym sejfie
 
@@ -115,6 +115,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Jellyfin | [http://192.168.51.12:8096](http://192.168.51.12:8096); `/opt/jellyfin/admin-password` | wdrożenie · Panel → Użytkownicy → Hasło | tak | `Jellyfin — admin` |
 | Navidrome | [http://192.168.51.12:4533](http://192.168.51.12:4533); `/opt/navidrome/admin-password` | wdrożenie · Ustawienia → Użytkownicy | tak | `Navidrome — admin` |
 | File Browser | [http://192.168.51.12:8090](http://192.168.51.12:8090); `/opt/filebrowser/admin-password` | wdrożenie · Ustawienia → Profil | tak | `File Browser — admin` |
+| Wymiana plików (FileBrowser „wymiana”, publiczny przez Funnel) | `https://wymiana.tail5ef6d5.ts.net`; `/opt/wymiana/admin-password` | wdrożenie · Ustawienia → Profil; panel jest publiczny, więc hasło min. 16 znaków, nigdzie indziej nieużywane | tak | `Wymiana plików — admin` |
 | Webmail (archiwum poczty) | [http://192.168.51.12:8110](http://192.168.51.12:8110); skrót w `/opt/poczta/webmail/sekrety/webmail.passwd`, ustawia `/opt/poczta/webmail-haslo` | Ty · ponownie `/opt/poczta/webmail-haslo` | tak | `Webmail — <login>` |
 | WUD (panel aktualizacji) | `/opt/homepage/wud.env` (`WUD_AUTH_ADMIN_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart WUD | tak | `WUD — admin` |
 | Glances | `/opt/homepage/.env` (`HOMEPAGE_VAR_GLANCES_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart Glances i Homepage | nie | — |
@@ -132,10 +133,11 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Tokeny PVE Lenovo, PVE ASUS, PBS dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_*_TOKEN_*`) | kafelki; `PVEAuditor` / PBS `Audit` | Ty · nowy token z tą samą rolą, wpis w `.env`, restart Homepage | tak | `Token PVE — homepage (tylko odczyt)` (3 wpisy) |
 | Token Paperless i Firefly dla Homepage | CT 101 `/opt/homepage/.env` (`HOMEPAGE_VAR_PAPERLESS_TOKEN`, `HOMEPAGE_VAR_FIREFLY_TOKEN`) | kafelki | wdrożenie · nowy token w aplikacji, restart Homepage | nie | — |
 | Token WUD dla hoststats | CT 101 `/opt/homepage/.env` (`HOSTSTATS_WUD_TOKEN`) | zakres `read` | wdrożenie · nowa wartość w obu plikach, restart WUD i Homepage | nie | — |
+| Klucze Linear i GitHub dla hoststats | CT 101 `/opt/homepage/.env` (`HOSTSTATS_LINEAR_TOKEN`, `HOSTSTATS_GITHUB_TOKEN`) | kafelek „Do zrobienia dla mnie”; Linear: osobisty klucz API tylko `Read`; GitHub: fine-grained token, tylko repo `homelab`, `Pull requests: Read` | Ty · nowy klucz w ustawieniach Lineara albo GitHuba, zapis przez `read -rs`, restart `hoststats` | nie (nowy klucz w panelu) | — |
 | Sekret sesji WUD | CT 101 `/opt/homepage/wud.env` (`WUD_AUTH_SESSION_SECRET`) | wewnętrzny | wdrożenie · nowa losowa wartość, restart WUD | nie | — |
 | Immich Power Tools | CT 101 `/opt/immich-power-tools/power-tools.env` | klucz API Immicha dla Power Tools | Ty · nowy klucz API w Immichu, wpis w pliku, `app-deploy immich-power-tools` | nie (nowy klucz w Immichu) | — |
 | Hasła baz danych i klucze aplikacji | CT 101 `/opt/immich/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env` | wewnętrzne (`DB_PASSWORD`, `PAPERLESS_SECRET_KEY`, `FIREFLY_APP_KEY`, …) | wdrożenie · nie zmieniaj bez potrzeby (zmiana wymaga też zmiany w bazie) | nie | — |
-| Klucze uwierzytelniania Tailscale sidecarów | CT 101 `/opt/jellyfin/.env`, `/opt/navidrome/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env`, `/opt/poczta/.env` (`TS_AUTHKEY`), stan w `ts-state/` | jednorazowe logowanie węzła | Ty (panel Tailscale) · tylko przy ponownym dołączaniu węzła | nie (po zalogowaniu niepotrzebne) | — |
+| Klucze uwierzytelniania Tailscale sidecarów | CT 101 `/opt/jellyfin/.env`, `/opt/navidrome/.env`, `/opt/paperless/.env`, `/opt/firefly/.env`, `/opt/spliit/.env`, `/opt/poczta/.env`, `/opt/wymiana/.env` (`TS_AUTHKEY`), stan w `ts-state/` | jednorazowe logowanie węzła | Ty (panel Tailscale) · tylko przy ponownym dołączaniu węzła | nie (po zalogowaniu niepotrzebne) | — |
 | Klucze EZVIZ (`EZVIZ_MEDIA_KEY`, hasło RTSP `ha`) | CT 101 `/opt/ezviz-proxy/.env` | podgląd wizjera w HA | Ty · z aplikacji EZVIZ, wpis w `.env` | tak | `EZVIZ — klucz wideo` |
 | Last.fm (Navidrome) | CT 101 `/opt/navidrome/.env` (`ND_LASTFM_APIKEY`, `ND_LASTFM_SECRET`) | okładki i scrobbling | Ty · nowy klucz na last.fm/api | tak | `Token Last.fm — Navidrome` |
 | Enable Banking: klucz prywatny i ID aplikacji | CT 101 `/opt/firefly/eb-private.pem`, `/opt/firefly/.env` (`ENABLE_BANKING_APP_ID`) | synchronizacja banku; kopia klucza już w sejfie | Ty · nowa aplikacja w panelu Enable Banking (procedura w `docs/finanse.md`) | tak | `Enable Banking — aplikacja Firefly` (klucz jako załącznik) |
@@ -149,6 +151,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Linear (odsiew, agenci, ocena) | CT 101 `/opt/poczta/sekrety/odsiew/linear`; CT 103 `~/.config/homelab/linear-token`; CT 104 `~/.config/homelab/linear-eval` | osobny klucz na użycie | Ty · nowy klucz w ustawieniach Lineara, zapis przez `read -rs` | nie (nowy klucz w ustawieniach Lineara) | — |
 | Token API Cezara | CT 103 `~/.config/homelab/cezar-api` | sesje w CT 103 → Cezar | Ty · nowe hasło: hash bcrypt w Caddy CT 104, hasło w CT 103 przez `read -rs` | nie | — |
 | Tokeny smoke (Immich, Paperless) | CT 103 `~/.config/homelab/smoke-immich`, `~/.config/homelab/smoke-paperless` | tylko odczyt | Ty · nowy klucz tylko do odczytu w aplikacji | nie | — |
+| Klucz Immicha do raportu duplikatów (HOM-9) | CT 103 `~/.config/homelab/immich-duplikaty` | tylko odczyt: `duplicate.read`, `asset.read`, `album.read`, `server.statistics` | Ty · nowy klucz w Immichu z tymi uprawnieniami, zapis przez `read -rs` | nie (nowy klucz w Immichu) | — |
 | Token MCP Paperlessa dla agentów | CT 103 `~/.config/homelab/paperless-mcp` (odpowiednik w `tokens.toml`) | tylko odczyt | agent przez `pve-op` · nowy wpis w `tokens.toml` | nie | — |
 | Token PVE agenta | CT 103 `~/.config/homelab/pve-token` | `claude-agent@pve!ro`, `PVEAuditor` | Ty · `pveum user token add` z tą samą rolą | nie | — |
 | Bramka podglądu: dane logowania usług (HOM-233) | CT 101 `/opt/bramka/.env` (`IMMICH_KLUCZ`, `PAPERLESS_TOKEN`, `PVE_TOKEN`, `HA_TOKEN`) | Immich klucz `*.read`, Paperless konto `bramka` (tylko `view_*`), PVE `bramka@pve!podglad` z `PVEAuditor`, HA token użytkownika `bramka` bez administratora (wstrzymany do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); narzędzia agenta ich nie dostają, ale agent z `ssh docker` może odczytać `.env` (odcięcie: HOM-247) | Ty (Immich, PVE; HA wstrzymane do HOM-247) / agent przez `ssh docker` (Paperless) · nowy klucz z tymi samymi uprawnieniami, wpis w `.env`, `docker compose up -d` | nie (nowy klucz tylko do odczytu) | — |
@@ -158,6 +161,9 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Subskrypcja Claude (sesje agentów) | CT 103 i CT 104 `~/.claude/.credentials.json` | logowanie Claude Code | Ty · `claude /login` | — | — |
 | Klucz wdrożeniowy `pve-op` | `pve:/etc/pve-op/deploy_key` | tylko odczyt repo z GitHuba | Ty · nowy klucz, klucz publiczny w Deploy keys repo | — | — |
 | Klucze SSH agenta | CT 103 `~/.ssh/` | `ssh docker`, `pve-op` i pasy | agent · nowy klucz, klucz publiczny na hostach | — | — |
+| Klucz sejfu agenta CT 103 (HOM-134) | CT 103 `~/.config/homelab/sejf-agent/client_id`, `~/.config/homelab/sejf-agent/client_secret`, `~/.config/homelab/sejf-agent/haslo` | konto `agent-ct103@sejf.home.arpa`: klucz API i hasło główne; tylko podgląd kolekcji `Agenci` ([sejf dla agentów](sejf-agenci.md)) | Ty · Zmień klucz API na koncie agenta, zapis przez `read -rs` | tak | `Vaultwarden — agent CT 103` (kolekcja `Infrastruktura`) |
+| Klucz sejfu agenta CT 104 (HOM-134) | CT 104 `/home/dev/.config/homelab/sejf-agent/client_id`, `/home/dev/.config/homelab/sejf-agent/client_secret`, `/home/dev/.config/homelab/sejf-agent/haslo` | konto `agent-ct104@sejf.home.arpa`, jak wyżej | Ty · jak wyżej | tak | `Vaultwarden — agent CT 104` (kolekcja `Infrastruktura`) |
+| Klucz tunelu do sejfu z CT 104 | CT 104 `/home/dev/.ssh/id_ed25519_sejf` | tylko przekierowanie na `127.0.0.1:8222` w CT 101 | `deploy/vaultwarden/tunel-ct104` · nowy klucz tym skryptem | — | — |
 | Kopia Immicha do PBS | `pve:/etc/proxmox-backup/immich-backup.env` | repozytorium i hasło PBS | Ty · nowe hasło konta PBS, wpis w pliku | tak | `PBS — konto kopii Immicha` |
 
 Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, która go wprowadza.
@@ -167,6 +173,6 @@ Wiersz dla każdego nowego sekretu dopisuje się w tym samym PR co zmianę, któ
 | Zadanie | Co da |
 |---|---|
 | [HOM-227](https://linear.app/pawel-linkshell-homelab/issue/HOM-227) | Kopia sejfu i zestaw awaryjny: co, gdy padnie Lenovo albo zapomnisz hasła |
-| [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) | Konto agenta z dostępem tylko do kolekcji `Agenci` |
+| [HOM-134](https://linear.app/pawel-linkshell-homelab/issue/HOM-134) | Konta agentów z dostępem tylko do kolekcji `Agenci` ([sejf dla agentów](sejf-agenci.md)) |
 | [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228) | Agent sam pobiera i zapisuje sekrety — zamiast poleceń `read -rs` dodajesz wpis w sejfie |
 | [Jedno logowanie](https://linear.app/pawel-linkshell-homelab/project/jedno-logowanie-i-podglad-dla-agentow-1739b0c2d223) | Mniej haseł do usług: logowanie passkeyem raz na urządzeniu |

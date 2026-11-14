@@ -40,15 +40,17 @@ Zasady układu:
 - **Kafelek bez własnej strony** (beets, Essentia) prowadzi do dokumentacji, nie do innej aplikacji.
 - Stare adresy `/#kopie`, `/#aktualizacje` i `/#ai` przekierowuje `custom.js`.
 
-- **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: lupa nad dolnym paskiem). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
+- **Szukanie:** zacznij pisać w dowolnym miejscu panelu (na telefonie: „Więcej” → „Szukaj w panelu”). Wyszukiwarka znajduje kafelki ze wszystkich stron, także po opisie.
 - **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
 - **Liczniki w menu:** liczba przy pozycji Automatyzacje, Infrastruktura lub Kopie i aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
-- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie.
+- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie; na telefonie zostaje sama wyszukiwarka.
+- **Na telefonie** (węższym niż 640 px, [HOM-241](https://linear.app/pawel-linkshell-homelab/issue/HOM-241)): dolny pasek ma Start, Aplikacje, Infra, Kopie i „Więcej” (Automatyzacje, Agenci, Linki, szukanie; licznik „Więcej” sumuje liczniki tych stron). Aplikacje i skróty „Na co dzień” to siatka ikon po 4 w rzędzie z nazwą i kropką stanu, bez opisów. Kafelek z listą od 5 wierszy pokazuje 3, resztę po „Pokaż wszystkie” (poza „Stan homelabu”). Tablet (640–1023 px) ma dolny pasek z 7 pozycjami.
+- **Ikona na ekranie początkowym iPhone'a:** Safari → Udostępnij → „Do ekranu początkowego”. Panel otwiera się wtedy bez paska Safari, pod nazwą „Homelab”.
 
 Jak to jest zrobione:
 
 - Strony to zakładki Homepage: każda grupa ma `tab` w `config/settings.yaml` → `layout`. Kolejność wpisów w `layout` to kolejność pozycji menu i grup na stronie.
-- Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
+- Menu boczne i dolny pasek robi `config/custom.css` z paska zakładek Homepage; przycisk „Więcej”, zwijanie list i znaczniki dla iPhone'a dokłada `config/custom.js`. Homepage nie jest modyfikowany: gdy po aktualizacji obrazu styl przestanie pasować, zakładki wracają na górę strony i panel działa dalej.
 - **Nowy kafelek** dodaj do istniejącej grupy. **Nowa grupa** musi dostać `tab` w `layout`, inaczej pokaże się na każdej stronie; pilnuje tego `scripts/checks/check_homepage.py`. Nowa strona potrzebuje też ikony w `custom.css` (`#<Nazwa>-tab`, a dla nazwy ze spacjami `[id="<Nazwa>-tab"]`) i najwyżej 7 pozycji w menu.
 
 ## Kafelki
@@ -71,6 +73,7 @@ Jak to jest zrobione:
 | Dokumenty i finanse | Terminy z dokumentów | `hoststats` (`/api/terminy`): plik stanu z `/opt/paperless/stan` (montowanie tylko do odczytu) | terminy z dokumentów Paperlessa na 30 dni i po terminie (data, akcja, kwota, tytuł); ⚠️ gdy termin minął, a dokument nie ma „Załatwione”; ❌ gdy odczyt terminów nie działa ([HOM-163](https://linear.app/pawel-linkshell-homelab/issue/HOM-163)); te same dane jako liczby dla Home Assistanta: `/api/terminy/ha` ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)) |
 | Poczta i muzyka | Poczta (archiwum) | `hoststats` (`/api/poczta`): pliki stanu z `/opt/poczta/stan` (montowanie tylko do odczytu) | stan każdego konta (WP, Gmail, Gmail 2, Gmail 3, Outlook, Hotmail; nieużywane konto: „— nieużywane”): liczba wiadomości, ostatnia udana synchronizacja, błąd; kontener nie działa ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); wiersz „Odsiew”: stan odsiewu, liczby etykiet z dzisiaj, raport ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)) |
 | Stan | Stan homelabu | `hoststats` (`/api/summary`) | jedna linia na obszar: hosty, sieć, kopia nocna, aktualizacje, poczta, terminy z dokumentów; 🟢 działa, 🟡 do sprawdzenia, 🔴 awaria. Czekające aktualizacje (🟠) nie zmieniają stanu ogólnego ([HOM-138](https://linear.app/pawel-linkshell-homelab/issue/HOM-138)) |
+| Stan | Do zrobienia dla mnie | `hoststats` (`/api/dla-mnie`): Linear i GitHub co 5 min osobnymi kluczami tylko do odczytu (`HOSTSTATS_LINEAR_TOKEN`, `HOSTSTATS_GITHUB_TOKEN`), terminy, zgody banków i raport aktualizacji z danych innych kafelków | co czeka na właściciela: zadania HOM z etykietą `czeka-na-właściciela`, otwarte PR-y (bez szkiców), terminy po terminie i w 7 dni, zgody banków wygasające w 14 dni, aktualizacje Home Assistant OS i AdGuard do kliknięcia; liczba i 3 pierwsze pozycje z każdego źródła, każda z linkiem. Bez klucza źródło pokazuje „⚪ brak klucza”, reszta działa ([HOM-244](https://linear.app/pawel-linkshell-homelab/issue/HOM-244)) |
 | Kopie zapasowe | PBS · WD12 | API PBS; dwa widżety w jednym kafelku (`widgets:`) | zajętość `wd12`, nieudane zadania 24 h, CPU, RAM; pod spodem czas ostatniej kopii każdej grupy (`admin/datastore/wd12/groups`) |
 | Aktualizacje | Systemy, Aplikacje | `hoststats` (`/api/updates/systemy`, `/api/updates/aplikacje`) | jeden wiersz na host, CT albo aplikację — zob. [Aktualizacje](#aktualizacje) |
 | Kopie zapasowe | Ostatni vzdump | API PVE Lenovo `nodes/pve/tasks` | wynik, start i koniec ostatniego `vzdump` |
@@ -116,7 +119,7 @@ Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://lin
 | Aktualizacje | wiersze kafelków „Systemy” i „Aplikacje” | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
 | Poczta | kafelek „Poczta (archiwum)” | ⚠️ → 🟡, ❌ → 🔴 |
 
-Pole `menu` zawiera liczniki dla pozycji menu: Automatyzacje (poczta i terminy z 🟡/🔴), Infrastruktura (hosty i sieć), Kopie i aktualizacje (kopia nocna i wiersze aktualizacji z 🟠/🟡). Klucz to nazwa zakładki. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
+Pole `menu` zawiera liczniki dla pozycji menu: Start (pozycje kafelka „Do zrobienia dla mnie”; 🟡 gdy coś jest po terminie albo zgoda banku wygasła), Automatyzacje (poczta i terminy z 🟡/🔴), Infrastruktura (hosty i sieć), Kopie i aktualizacje (kopia nocna i wiersze aktualizacji z 🟠/🟡). Klucz to nazwa zakładki. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
 
 Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia je też `run_checks.py`).
 
@@ -200,6 +203,6 @@ Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poz
 ## Uwagi
 
 - Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
-- `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40) są wersjonowane.
+- `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40; liczniki menu, HOM-138; telefon, HOM-241) są wersjonowane.
 - Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
 - Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.
