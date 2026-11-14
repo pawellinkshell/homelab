@@ -114,21 +114,35 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 | Ustawienie | Wartość |
 |---|---|
 | Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`, `deploy/poczta`, `deploy/paperless/terminy`, w nim też wersja Claude Code przez menedżer `custom.regex`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
-| Harmonogram | Sobota 06:00–09:59, przed oknem serwisowym o 10:00 |
+| Harmonogram | Sobota 06:00–13:59 (PR-y i automatyczny merge; od HOM-213 dłużej, żeby po każdym merge'u zdążyć z rebase'em następnych) |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
 | Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi), Firefly III (z Data Importerem; tagi `version-X.Y.Z`) |
 | Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
 | Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
 | Python (hoststats, konwerter i terminy Paperlessa, proxy wizjera, archiwum poczty, cron Firefly III) | Tylko wydania 3.13.x |
 | Gotenberg (Paperless) | Tylko 8.x: Paperless-ngx 3.4 woła API Gotenberga 8, a wersja 9 zmieniła trasy i pola. 13.11 Gotenberg 9.5 przeszedł smoke, ale psuł konwersję Office i e-maili; wycofany do 8.40 ([HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214)). Regułę zdejmujemy, gdy Paperless ogłosi obsługę Gotenberga 9 |
-| Merge | Zawsze właściciel. Bez automatycznego merge'a |
+| Merge | Automatycznie, sam Renovate po zielonym „Sprawdzenia PR”: poprawki, wersje pomocnicze, skróty i przypięcia obrazów w `docker-compose.yml` stosów z `[apps]` (homepage, navidrome, jellyfin, paperless, poczta, ezviz-proxy, bramka), wydanie co najmniej 3 dni po publikacji ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)). Reszta (wersje główne, Immich, Vaultwarden, Firefly, Spliit, beets, FileBrowser, `Dockerfile`, `requirements*.txt`): właściciel |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 
-Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dokumentacji lub `requirements.txt`) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić.
+Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dokumentacji lub `requirements.txt`) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić. Automatyczny merge czeka na ich zielony wynik (`platformAutomerge: false`: plan Free nie ma ochrony gałęzi, więc merge robi sam Renovate, a nie GitHub).
+
+### Automatyczne wdrożenie po merge'u ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213))
+
+`homelab-renowacja.timer` w CT 103 (komponent [`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)) co 30 min, o :20 i :50, uruchamia `renowacja.py`:
+
+1. Nic nie robi w oknie backupu: 01:30–05:00 (backup trwa 01:55–05:00, a wdrożenie do 20 min). Przed każdym stosem sprawdza zegar jeszcze raz: nie zaczyna wdrożenia później niż 30 min przed tym oknem ani po 40 min przebiegu. Pozostałe stosy czekają na następny przebieg.
+2. Szuka na `main` nowych commitów od `renovate[bot]`, niezależnie od tego, kto je scalił. Wersja główna po zgodzie w Dependency Dashboard i merge'u właściciela idzie tą samą drogą.
+3. Każdy zmieniony stos z `[apps]` wdraża raz, przez `wdroz.py` (wdrożenie, smoke, zdrowie kontenerów, dla Paperlessa konwersja w Gotenbergu; przy ❌ `app-rollback`).
+4. Wynik pisze pod każdym PR-em Renovate tego stosu: ✅ z wynikiem testów albo ❌.
+5. Przy ❌ zakłada zadanie w Linear z etykietą `czeka-na-właściciela` i prośbą „Dla właściciela”. Otwiera też PR cofający wersję w repo (scala właściciel, bo zmienia `docker-compose.yml`). Kolejne aktualizacje tego stosu nie są wdrażane, dopóki zadanie nie jest zamknięte. Gdy Linear nie odpowiada, stos i tak jest wstrzymany (w `stan.json` jako `brak-zadania`). Agent zakłada wtedy zadanie ręcznie i wpisuje jego numer do `stan.json`.
+6. Stosy spoza `[apps]` i zmiany w `Dockerfile` lub `requirements*.txt` (obraz budowany lokalnie, `app-deploy` go nie zbuduje) dostają tylko komentarz „wdrożenie ręczne”. Agent wdraża je według procedury niżej.
+7. Gdy `pve-op` jest zajęty albo odmawia, stos czeka na następny przebieg.
+
+Stan (ostatni sprawdzony commit, stosy czekające i wstrzymane): `/var/lib/homelab-renowacja/stan.json` w CT 103. Podgląd bez zmian: `python3 scripts/smoke/renowacja.py --sucho`. Log: `ssh pve-op logs 103 homelab-renowacja.service --since 1d`.
 
 ### Procedura wdrożenia (agent)
 
-Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). Nigdy w oknie backupu 01:55–05:00. `<stos>` to katalog w `deploy/` i `/opt/` w CT 101, `<pr>` to numer PR-a.
+Dotyczy stosów, których nie wdraża `renowacja` (punkt 6 wyżej). Po merge'u PR-a Renovate właściciel włącza dostęp do `pve` (claude-gate). Nigdy w oknie backupu 01:55–05:00. `<stos>` to katalog w `deploy/` i `/opt/` w CT 101, `<pr>` to numer PR-a.
 
 1. **Przed zmianą** — przeczytać informacje o wydaniu z opisu PR-a (szczególnie Immich: „breaking changes”). Zapisać identyfikatory obrazów: `pct exec 101 -- docker compose -f /opt/<stos>/docker-compose.yml images`.
 2. **Zabezpieczenie** (CT 101 nie ma migawek):
@@ -176,11 +190,11 @@ python3 scripts/smoke/wdroz.py homepage
 ```
 
 1. `ssh pve-op app-deploy <stos>` (pliki z `main`, `up -d`, stan kontenerów).
-2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`).
+2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`). Każda próba sprawdza też kontenery stosu przez `ssh docker` (❌ przy `unhealthy`, wciąż `health: starting` albo zatrzymanym kontenerze). Paperless dodatkowo konwertuje w Gotenbergu stronę HTML i plik tekstowy klientem samego Paperlessa (`scripts/smoke/sonda_paperless_gotenberg.py`, [HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)). To lekcja z [HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214): Gotenberg 9 działał, ale Paperless nie umiał z nim rozmawiać, a zwykły smoke tego nie widział. Bez dostępu `ssh docker` te testy dają ⏭️.
 3. ❌ w smoke albo komunikat `files installed, then …` z `app-deploy` (kontener nie wstał): `ssh pve-op app-rollback <stos>`, potem smoke jeszcze raz. Kod wyjścia 1, agent opisuje błąd w zgłoszeniu.
 4. Nic nie wdrożono, a smoke ma ❌: stos był zepsuty już wcześniej. Skrypt niczego nie wycofuje.
 
-`app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) dostaje tylko ostrzeżenie: dzwonek sprawdza się w Home Assistant.
+`app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) ma tylko test kontenerów: dzwonek sprawdza się w Home Assistant.
 
 Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 

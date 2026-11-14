@@ -1,5 +1,5 @@
 #!/bin/sh
-# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118, HOM-127, HOM-189): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
+# beets (HOM-104, HOM-115, HOM-116, HOM-117, HOM-118, HOM-127, HOM-189, HOM-184): co godzinę porządkuje nową muzykę z /inbox i przenosi ją do /music.
 #   /inbox/albumy/<folder albumu>/  -> import albumu (dopasowanie MusicBrainz)
 #   /inbox/single/...               -> import pojedynczych utworów (także w podfolderach)
 #   nagrania ze Spotify (Resona, HOM-189) gdziekolwiek w /inbox -> /inbox/nagrania/<wykonawca>/<album>/
@@ -12,13 +12,14 @@ set -uf  # -f: wzorce *.mp3 w $AUDIO trafiają do find, nie do powłoki
 AUDIO='-iname *.mp3 -o -iname *.flac -o -iname *.m4a -o -iname *.ogg -o -iname *.wma -o -iname *.opus'
 has_audio() { [ -n "$(find "$1" -type f \( $AUDIO \) -print -quit 2>/dev/null)" ]; }
 ARCHIVES='-iname *.rar -o -iname *.zip -o -iname *.7z'
-has_archive() { [ -n "$(find /inbox -type f \( $ARCHIVES \) -print -quit 2>/dev/null)" ]; }
+# /inbox/spotify: eksport danych ze Spotify (ZIP z JSON, HOM-184) dla `beet spotify`, nie album do rozpakowania.
+has_archive() { [ -n "$(find /inbox -path /inbox/spotify -prune -o -type f \( $ARCHIVES \) -print -quit 2>/dev/null)" ]; }
 # Archiwa (HOM-115, bsdtar z Dockerfile): paczki dzwonków do /dzwonki, reszta jako album do
 # /inbox/albumy/<nazwa archiwum>/. Rozpakowane archiwum trafia do /odlozone/archiwa (nic nie ginie).
 # Uszkodzone lub niepełne archiwum (część wieloczęściowego RAR) idzie w całości do
 # /odlozone/archiwa-uszkodzone, a to, co z niego wyszło, jest usuwane: urwane mp3 nie trafią do biblioteki.
 unpack() {
-  find /inbox -type f \( $ARCHIVES \) | while IFS= read -r a; do
+  find /inbox -path /inbox/spotify -prune -o -type f \( $ARCHIVES \) -print | while IFS= read -r a; do
     name=$(basename "$a"); name=${name%.*}
     case "$(printf %s "$name" | tr 'A-Z' 'a-z')" in
       *dzwonk*) dest="/dzwonki/$name" ;;
@@ -97,6 +98,11 @@ while :; do
     beet enrich --apply comps playlists </dev/null 2>&1 >/dev/null | grep -vE '^# '
     beet analysis --apply playlists </dev/null >/dev/null
     echo "$(date -Is) gotowe"
+  fi
+  # Playlisty ze Spotify i lista brakujących (HOM-184): co godzinę, także bez nowej muzyki (nowy eksport).
+  # Pliki zmieniają się tylko, gdy zmienia się treść.
+  if [ -d /inbox/spotify ]; then
+    beet spotify --apply </dev/null 2>&1 | grep -E '^(zapis|# utwory)|rror'
   fi
   sleep "${BEETS_INTERVAL:-3600}"
 done

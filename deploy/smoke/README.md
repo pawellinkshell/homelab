@@ -10,7 +10,13 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 - ❌ w testach to wynik dla kafelka, nie awaria usługi systemd (`SuccessExitStatus=1`).
 - Aplikacje skrypt sprawdza przez bramkę podglądu (HOM-247): zdrowie przez `:8200/zdrowie/<usługa>`, dane Immicha i Paperlessa przez `:8201`/`:8202` z tokenem agenta `~/.config/homelab/bramka-token` konta `claude`. Bezpośrednio tylko DNS i Paperless MCP `:8130`. Opis: [docs/aktualizacje.md](../../docs/aktualizacje.md#testy-dzia%C5%82ania-us%C5%82ug-hom-174-hom-194).
 
-`smoke.py` i `smoke.json` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj oba pliki tutaj.
+## Wdrożenie aktualizacji Renovate ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213))
+
+- `homelab-renowacja.timer` (co 30 min, o :20 i :50) uruchamia `homelab-renowacja.service` (oneshot, użytkownik `claude`: klucze `ssh pve-op` i `ssh docker`, `gh`, klucz Linear).
+- Usługa wywołuje `/usr/local/lib/homelab-smoke/renowacja.py`: wdraża stosy zmienione przez merge'e Renovate (`wdroz.py`: smoke, zdrowie kontenerów, konwersja Gotenberga, wycofanie), pisze wynik pod PR-em, przy ❌ zakłada zadanie w Linear i PR cofający. Opis: [docs/aktualizacje.md](../../docs/aktualizacje.md#automatyczne-wdro%C5%BCenie-po-mergeu-hom-213).
+- Stan: `/var/lib/homelab-renowacja/stan.json`. Okno backupu (01:30–05:00) skrypt pomija sam.
+
+`smoke.py`, `smoke.json`, `wdroz.py`, `renowacja.py` i `sonda_paperless_gotenberg.py` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj pliki tutaj.
 
 ## Wdrożenie
 
