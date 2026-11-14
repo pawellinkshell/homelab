@@ -40,6 +40,7 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 103 | CT | `claude` | Agent Claude Code (Remote Control), `192.168.51.15` |
 | 104 | CT | `cezar` | Cezar (zadania agentów), `192.168.51.16` |
 | 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
+| 106 | CT | `nas` | Dysk sieciowy (Samba) na dysku HDD 750 GB `/mnt/szybki`, `192.168.51.23` |
 
 Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105).
 
@@ -161,6 +162,20 @@ Sprawdzenia PR (`.github/workflows/pr-checks.yml`) działają na własnym runner
 
 Odebranie dostępu: GitHub → repo → Settings → Actions → Runners → usuń `gh-runner`; `pct stop 105`.
 
+### Dysk sieciowy (CT 106) { #dysk-sieciowy-ct-106 }
+
+Szybki dysk sieciowy dla domu według [badania HOM-15](szybki-dysk-sieciowy.md), na dysku właściciela zamiast zakupu ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)).
+
+| Element | Ustawienie |
+|---|---|
+| Dysk | HDD 2,5" 750 GB, 7200 obr./min; ext4 z etykietą `szybki`, `/mnt/szybki` w `/etc/fstab` po UUID z `nofail`. Przygotowanie: `nas-dysk` (wybór dysku tylko po numerze seryjnym, odmawia dla NVMe i Crucial) |
+| Kontener | CT 106 `nas`, Debian 13, unprivileged, `onboot=1`, 2 rdzenie, 1 GB RAM, dysk 4 GB, `192.168.51.23` (MAC `BC:24:11:4E:A5:06`), `nas.home`; dysk jako `mp0` → `/srv/szybki` z `backup=0` |
+| Samba | Tylko SMB3, podpisywanie obowiązkowe, bez gościa i NetBIOS, port 445 tylko z `192.168.51.0/24` (nftables); udziały `wspolne` (grupa `rodzina`), `prywatne-pawel`, `prywatne-wiktoria`; hasła tylko w sejfie |
+| Backup | System CT: nocny `vzdump`. Dane: krok `host/nas-auto` w `immich-pbs-backup` (rok wstecz). Zajętość > 85 % i błędy SMART zgłasza `vzdump-check` |
+| Aktualizacje | `unattended-upgrades` (security, ok. 05:30); Samba z repozytorium Debiana |
+
+Instalacja i hasła: [`deploy/nas`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nas).
+
 ### Home Assistant (VM 100)
 
 Instancja jest na razie pusta (bez integracji). Obecna automatyka domu żyje w Aqara Home (hub Aqara M3, setki scen i automatyzacji) i w Apple HomeKit. Przenosin do HA nie robić kosztem utraty scen Aqara — patrz projekt [Home Assistant i Aqara](https://linear.app/pawel-linkshell-homelab/project/home-assistant-i-aqara-deeb745b9a16) w Linear i [rekomendacja integracji](aqara-home-assistant.md) (HOM-11).
@@ -197,6 +212,7 @@ Linki usług: [Immich](http://192.168.51.12:2283) · [Immich Power Tools](http:/
 | Backup dokumentów | W tym samym skrypcie, po Immichu, przed mediami; najpierw eksport Paperlessa (`document_exporter`) do `dokumenty/eksport` przez `pct exec 101` | PBS datastore `wd12`; grupa `host/documents-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)) |
 | Backup poczty | W tym samym skrypcie, po dokumentach, przed mediami; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/mail-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)) |
 | Backup archiwum zdrowia | W tym samym skrypcie, po poczcie, przed mediami; tylko `/mnt/crucial/zdrowie/surowe`; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/zdrowie-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) |
+| Backup dysku sieciowego | W tym samym skrypcie, po archiwum zdrowia, przed mediami; `/mnt/szybki` (CT 106 `nas`) bez `lost+found`; brak wpisu w fstab = pominięty, dysk odłączony = błąd | PBS datastore `wd12`; grupa `host/nas-auto` | `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Backup filmów i muzyki | W tym samym skrypcie, po Immichu; pusty folder jest pomijany | PBS datastore `wd12`; grupa `host/media-library-auto` | `keep-daily=7`, `keep-weekly=4` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)) |
 
 Ostatni potwierdzony `vzdump` z 2026-11-06 zakończył się `OK` około 02:01 dla VM 100, CT 101 i CT 102. CT 103 powstał później tego dnia; zadanie ma `all=1`, więc obejmie go od przebiegu w nocy z 6 na 7.11 — do potwierdzenia w historii zadań. Backup Immicha z 2026-11-06 zakończył się około 04:47: przetworzył `836,555 GiB`, ponownie wykorzystał `836,364 GiB`, a do backupu miał `195,47 MiB`; skan trwał około 46 min 52 s. Po wdrożeniu hooka Immich nie ma stałej godziny startu. Szczegóły znajdują się w [spisie automatyzacji](automation-inventory.md).

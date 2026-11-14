@@ -563,7 +563,7 @@ CONTAINER_TILES = {
     "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
     "homepage": ["homepage", "hoststats", "wud", "docker-socket-proxy"],
 }
-LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105",
+LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105", "ct106": "106",
              "ct201": "201"}
 # CT na ASUS-ie (węzeł pbs): dane z raportu „pbs”, który przychodzi tylko nocą (HOM-120).
 LXC_ON_ASUS = {"201"}

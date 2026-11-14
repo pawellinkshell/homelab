@@ -21,5 +21,6 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [smart-home](smart-home.md) - hubs on the LAN (Aqara M3, Hue, DIRIGERA, Tuya, HomePod), Matter paths into HA, automation split
 * [zdrowie](zdrowie.md) - health data: Garmin, Withings, Tanita raw archive, Grafana :8150, HOM-278
 * [immich](immich.md) - Immich library in CT 101: storage, agent read access, duplicates (HOM-9)
+* [nas](nas.md) - network disk: CT 106 Samba, /mnt/szybki HDD, nas-dysk, SMART/usage check, HOM-281
 
 Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.
