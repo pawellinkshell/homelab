@@ -7,7 +7,7 @@
 name: zdrowie
 services:
   influxdb:
-    image: influxdb:1.11.8@sha256:64748ef240cae6b1675698db3e46031b8fe1ceef7eec8dd0d2edf653b37e0915
+    image: influxdb:1.13.2@sha256:ffa96366d916545608b8ae8dcc09d1efb5d792e4139096dfdcb1daf8789b211a
     environment:
       INFLUXDB_HTTP_AUTH_ENABLED: "true"
       INFLUXDB_DATA_INDEX_VERSION: tsi1
