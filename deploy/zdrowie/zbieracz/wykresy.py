@@ -166,6 +166,16 @@ def _export_column(col):
     return None
 
 
+def _num(v):
+    """Parse a CSV cell; None for empty or unparseable cells (never raise with the value)."""
+    if v in (None, "", "-"):
+        return None
+    try:
+        return float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+
+
 def _tanita_export_rows(path):
     """My TANITA export → rows keyed like SmartScaleConnect CSV (missing values are '-')."""
     with open(path, encoding="utf-8-sig") as f:
@@ -199,17 +209,20 @@ def tanita_points(root):
                 seen[(r["Date"], "")] = r     # newer files (and snapshots over exports) win
     rows = []
     for (date_s, user), r in sorted(seen.items()):
-        ts = datetime.datetime.strptime(date_s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ).timestamp()
+        try:
+            ts = datetime.datetime.strptime(date_s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ).timestamp()
+        except ValueError:
+            continue
         fields = {}
         for k in TANITA_FLOAT:
-            if r.get(k) not in (None, "", "0"):
-                fields[k.lower()] = float(r[k])
+            if _num(r.get(k)):
+                fields[k.lower()] = _num(r[k])
         for k in TANITA_INT:
-            if r.get(k) not in (None, "", "0"):
-                fields[k.lower()] = int(float(r[k]))
+            if _num(r.get(k)):
+                fields[k.lower()] = int(_num(r[k]))
         for k, v in r.items():
-            if k and k[0].islower() and v not in (None, "", "-"):
-                fields[k] = float(v)
+            if k and k[0].islower() and _num(v) is not None:
+                fields[k] = _num(v)
         if fields.get("weight"):
             rows.append(line("tanita", {"uzytkownik": user}, fields, ts))
     return rows

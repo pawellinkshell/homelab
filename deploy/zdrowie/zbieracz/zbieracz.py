@@ -393,8 +393,9 @@ def run_once(sources=None, now=None, pullers=None, influx=None):
         s["wykresy"] = {"ts": int(now), "punkty": rows, "blad": None}
     except Exception as e:
         ok_all = False
-        s["wykresy"] = {"ts": int(now), "punkty": None, "blad": f"{type(e).__name__}: {e}"[:200]}
-        log(f"wykresy: BŁĄD {type(e).__name__}: {e}")
+        # Only the exception type: a parse error message could quote a health value.
+        s["wykresy"] = {"ts": int(now), "punkty": None, "blad": type(e).__name__}
+        log(f"wykresy: BŁĄD {type(e).__name__}")
     save_state(s)
     return ok_all
 

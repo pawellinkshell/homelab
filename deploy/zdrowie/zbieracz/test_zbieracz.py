@@ -239,6 +239,15 @@ class TanitaTest(Tmp):
         self.assertEqual(len(rows), 2)
         self.assertIn("weight=70.1", rows[1])                   # API snapshot replaces export row
 
+    def test_bad_cells_are_skipped_not_raised(self):
+        self.write_csv(["2026-11-09 07:00:00,70.1,x,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n",
+                        "zła data,70.1,22.1,15.2,60.1,3.1,30,56.2,5,0,4,1700,0,0,,RD-545\n"])
+        zbieracz.pull_tanita(DAY)
+        rows = wykresy.tanita_points(self.root)
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn("bmi=", rows[0])
+        self.assertEqual(wykresy._num("72,5"), 72.5)
+
 
 class AppleTest(Tmp):
     XML = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE HealthData [\n<!ELEMENT HealthData ANY>\n]>\n'
@@ -373,7 +382,7 @@ class RebuildTest(Tmp):
         self.assertFalse(ok)
         s = zbieracz.load_state()
         self.assertIsNone(s["zrodla"]["tanita"]["blad"])
-        self.assertIn("refused", s["wykresy"]["blad"])
+        self.assertEqual(s["wykresy"]["blad"], "OSError")          # no message: could quote a value
 
 
 class LineProtocolTest(unittest.TestCase):
