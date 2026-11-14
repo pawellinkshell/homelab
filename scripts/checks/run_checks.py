@@ -21,6 +21,7 @@ Rules:
 - mail stack tests (deploy/poczta/test_*.py): deploy/poczta/**, scripts/jev/jev.py (copied there),
   deploy/homepage/hoststats/hoststats.py (tile line used by a test) or scripts/checks/** changed,
 - finance importer tests (scripts/finanse/test_*.py): scripts/finanse/** or scripts/checks/** changed,
+- smart home inventory tests (scripts/smart-home/test_*.py): scripts/smart-home/** or scripts/checks/** changed,
 - Firefly stack tests (deploy/firefly/test_*.py): deploy/firefly/** or scripts/checks/** changed,
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
@@ -69,6 +70,9 @@ POCZTA_TESTS = tuple(sorted(os.path.join(POCZTA_DIR, f) for f in os.listdir(POCZ
 FINANSE_DIR = os.path.join(CHECKS_DIR, "..", "finanse")
 FINANSE_TESTS = tuple(sorted(os.path.join(FINANSE_DIR, f) for f in os.listdir(FINANSE_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
+SMART_HOME_DIR = os.path.join(CHECKS_DIR, "..", "smart-home")
+SMART_HOME_TESTS = tuple(sorted(os.path.join(SMART_HOME_DIR, f) for f in os.listdir(SMART_HOME_DIR)
+                                if f.startswith("test_") and f.endswith(".py")))
 FIREFLY_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "firefly")
 FIREFLY_TESTS = tuple(sorted(os.path.join(FIREFLY_DIR, f) for f in os.listdir(FIREFLY_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
@@ -87,7 +91,7 @@ SECRETS_TESTS = os.path.join(CHECKS_DIR, "test_check_secrets.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
                "check_secrets.py", SECRETS_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + HOMEPAGE_SCRIPTS_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
-              + FINANSE_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
+              + FINANSE_TESTS + SMART_HOME_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
               + CLAUDE_USAGE_TESTS + SMOKE_TESTS)
 
 
@@ -149,6 +153,8 @@ def select(changed, removed):
                      for t in POCZTA_TESTS]
     if checks_changed or any(p.startswith("scripts/finanse/") for p in changed):
         selected += [(t, "scripts/finanse/ or scripts/checks/ changed") for t in FINANSE_TESTS]
+    if checks_changed or any(p.startswith("scripts/smart-home/") for p in changed):
+        selected += [(t, "scripts/smart-home/ or scripts/checks/ changed") for t in SMART_HOME_TESTS]
     if checks_changed or any(p.startswith("deploy/firefly/") for p in changed):
         selected += [(t, "deploy/firefly/ or scripts/checks/ changed") for t in FIREFLY_TESTS]
     if checks_changed or any(p.startswith("deploy/paperless/") for p in changed):
