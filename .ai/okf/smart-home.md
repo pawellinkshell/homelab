@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
-code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md]
-docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md]
-updated: 2026-11-14 (HOM-261)
+code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py]
+docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md]
+updated: 2026-11-14 (HOM-261, HOM-267)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Smart home (hubs → Home Assistant)
@@ -15,12 +15,16 @@ stale_after: 2027-02-11T00:00:00Z
 - Matter fabrics seen: Apple (Hue, DIRIGERA, HomePod); unknown B (Hue, DIRIGERA); unknown C (M3, SmartGateway); unknown D (M3 bridge + 2 Aqara Thread nodes). Four separate Thread networks and four Zigbee networks.
 - Hard rule (HOM-11): never re-pair Aqara devices off the M3; ~300 Aqara scenes depend on them.
 - Path per system: Hue = core Hue integration (local); Aqara, IKEA, SmartGateway = Matter multi-admin; LG = core LG ThinQ (PAT); Samsung = core SmartThings, paid Samsung plan from 2026-12-15 (recommended instead: power-metering plug); Electrolux = HACS "Electrolux Care Integration V2 (Not Official)", read only.
+- Inventory 2026-11-14 (`smart-home-inwentarz`, HOM-267; exports and report only in CT 103 `~/smart-home-inwentarz/`, never in the repo or Linear): ~155 physical devices. Hue 32 (24 offline), DIRIGERA 23, Aqara 118 = 92 own + 26 Hue copies via a dead Matter link, Tuya 53 = 11 + 42 orphan Aqara sub-devices, LG 1, Electrolux 2. Count Aqara only from the Aqara cloud. Findings: HOM-267 comment.
+- Aqara Open API rate-limits (code 429): a full export (~1,100 detail calls) can exhaust the quota for a while; the script retries with backoff and stops after 5 refusals in a row.
+- iRobot robots (Roomba s9+, Braava m6) and most Wi-Fi IoT are not reachable from CT 103 (separate Wi-Fi); `roomba-dodaj` records them by hand. Withings/Garmin: device lists only, never health values.
 - Split: in-system scenes stay in the vendor hub; HA owns cross-system automations, notifications and the dashboard; one automation owner per device.
 
 ## Do
 1. LAN inventory without tools: raw mDNS query from CT 103 (Python stdlib socket to 224.0.0.251:5353, PTR `_services._dns-sd._udp.local`, then `_matter._tcp`, `_hap._tcp`, `_meshcop._udp`); hostnames via `dig -x <ip> @192.168.51.1`.
 2. Matter fabric = the 16-hex prefix of a `_matter._tcp` instance name; HA (python-matter-server) uses small sequential node ids.
-3. Owner steps and phases: `docs/smart-home-plan.md`; Aqara pilot: HOM-258.
+3. Inventory: `smart-home-inwentarz stan|eksport|raport` (Roomba and Garmin need the venv from `scripts/smart-home/requirements.txt`, see the doc's „Zależności”).
+4. Owner steps and phases: `docs/smart-home-plan.md`; Aqara pilot: HOM-258.
 
 ## Don't
 - Never suggest HomeKit Controller for a hub already paired with Apple Home (one HomeKit controller only).

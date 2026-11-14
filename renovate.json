@@ -24,7 +24,7 @@
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     }
   ],
-  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/", "/^deploy/zdrowie/requirements\\.txt$/"] },
+  "pip_requirements": { "managerFilePatterns": ["/^deploy/ezviz-proxy/requirements\\.txt$/", "/^deploy/beets/essentia/requirements(-shazam)?\\.txt$/", "/^deploy/iphone-kopia/ct/requirements-narzedzia\\.txt$/", "/^deploy/zdrowie/requirements\\.txt$/", "/^scripts/smart-home/requirements\\.txt$/"] },
   "labels": ["aktualizacje", "renovate"],
   "automerge": false,
   "automergeType": "pr",

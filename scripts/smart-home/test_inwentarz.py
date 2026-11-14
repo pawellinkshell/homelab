@@ -142,6 +142,88 @@ class Secrets(unittest.TestCase):
                 inv.aqara_call(sek, "query.scene.detail", {}, "t", retry=(1,))
 
 
+class NoweSystemy(unittest.TestCase):
+    def test_roomba_manual_entry_and_names(self):
+        with tempfile.TemporaryDirectory() as t:
+            sek = inv.Sekrety(t)
+            self.assertFalse(sek.configured("roomba"))
+            inv.roomba_add(sek, "braava", "Braava jet m6", "m613840", "22.29.6")
+            self.assertTrue(sek.configured("roomba"))
+            self.assertEqual(inv.roomba_names(sek), ["braava"])
+            self.assertEqual(stat.S_IMODE(os.stat(sek.p("roomba-braava-opis")).st_mode), 0o600)
+            raw = inv.roomba_export(sek)  # manual only: no network call
+            d = inv.roomba_normalize(raw)["urzadzenia"][0]
+            self.assertEqual((d["model"], d["firmware"], d["online"]), ("m613840", "22.29.6", None))
+            self.assertIn("wpis ręczny", d["uwagi"])
+            with self.assertRaises(inv.Blad):
+                inv.roomba_add(sek, "Zły Robot", "x")
+
+    def test_roomba_reported_state(self):
+        raw = {"robots": [{"nazwa": "s9", "opis": {"model": "Roomba s9+"}, "sparowany": True, "reported": {
+            "name": "Roomba", "sku": "s955840", "softwareVer": "22.29.10", "batPct": 15, "bin": {"full": True},
+            "cleanMissionStatus": {"phase": "charge", "error": 0, "mssnStrtTm": 1763100000}}},
+            {"nazwa": "m6", "opis": {}, "sparowany": True, "reported": None}]}
+        s9, m6 = inv.roomba_normalize(raw)["urzadzenia"]
+        self.assertEqual((s9["online"], s9["bateria"], s9["model"]), (True, 15, "s955840"))
+        self.assertIn("pojemnik pełny", s9["uwagi"])
+        self.assertIn("ostatnia misja 2025-", s9["uwagi"])
+        self.assertEqual((m6["online"], m6["uwagi"]), (False, "brak połączenia MQTT"))
+
+    def test_withings_code_checks_state(self):
+        self.assertEqual(inv.withings_code("http://localhost:8765/withings?code=C1&state=S", "S"), "C1")
+        with self.assertRaises(inv.Blad):
+            inv.withings_code("http://localhost:8765/withings?code=C1&state=X", "S")
+        with self.assertRaises(inv.Blad):
+            inv.withings_code("http://localhost:8765/withings?error=access_denied&state=S", "S")
+        url = inv.withings_url("cid", inv.WITHINGS_CALLBACK, "S")
+        self.assertIn("scope=user.info&", url)  # devices only: no user.metrics
+
+    def test_withings_export_rotates_refresh_and_keeps_device_fields_only(self):
+        calls = []
+
+        def fake(method, url, headers=None, body=None, form=False):
+            calls.append((url, body.get("action")))
+            if url.endswith("/v2/oauth2"):
+                return {"status": 0, "body": {"access_token": "A", "refresh_token": "R2"}}
+            return {"status": 0, "body": {"devices": [{"type": "Blood Pressure Monitor", "model": "BPM Connect",
+                                                       "battery": "low", "deviceid": "SERIAL", "mac_address": "M",
+                                                       "last_session_date": 1763100000}]}}
+        with tempfile.TemporaryDirectory() as t:
+            sek = inv.Sekrety(t)
+            for k, v in (("withings-client-id", "c"), ("withings-client-secret", "s"), ("withings-refresh", "R1")):
+                sek.put(k, v)
+            with mock.patch.object(inv, "http_json", side_effect=fake):
+                raw = inv.withings_export(sek)
+            self.assertEqual(sek.get("withings-refresh"), "R2")
+        self.assertEqual([a for _, a in calls], ["requesttoken", "getdevice"])
+        self.assertNotIn("deviceid", raw["devices"][0])
+        self.assertNotIn("mac_address", raw["devices"][0])
+        r = inv.report({"withings": raw})
+        self.assertIn("Bateria ≤ 20 % (1)", r)
+        self.assertIn("| BPM Connect | Blood Pressure Monitor | BPM Connect | — | ? | low |", r)
+
+    def test_garmin_normalize_last_sync_from_last_used(self):
+        raw = {"devices": [{"deviceId": 7, "productDisplayName": "fēnix 7 Pro", "currentFirmwareVersion": "19.18"}],
+               "last_used": {"userDeviceId": 7, "lastUsedDeviceUploadTime": 1763100000000}}
+        d = inv.garmin_normalize(raw)["urzadzenia"][0]
+        self.assertEqual((d["model"], d["firmware"]), ("fēnix 7 Pro", "19.18"))
+        self.assertTrue(d["uwagi"].startswith("ostatnia synchronizacja 2025-"))
+
+    def test_missing_dependency_is_one_polish_line(self):
+        with self.assertRaises(inv.Blad) as e:
+            inv.need("modul_ktorego_nie_ma_hom267")
+        self.assertIn("Zależności", str(e.exception))
+
+    def test_aqara_details_give_up_after_streak(self):
+        out = {"errors": [], "scene_detail": {}}
+        rows = [{"sceneId": str(i)} for i in range(20)]
+        with mock.patch.object(inv, "aqara_call", side_effect=inv.Blad("Aqara x: kod 429 Request failed")), \
+                mock.patch.object(inv.time, "sleep"):
+            inv.aqara_details(None, "t", out, "scene_detail", rows, "sceneId", "query.scene.detail", "scena", 3)
+        self.assertEqual(len(out["scene_detail"]), 3)
+        self.assertIn("przerwane po 3", out["errors"][-1])
+
+
 class Cli(unittest.TestCase):
     def test_export_skips_unconfigured_and_report_reads_it(self):
         with tempfile.TemporaryDirectory() as t:
@@ -151,6 +233,25 @@ class Cli(unittest.TestCase):
             with open(out, encoding="utf-8") as f:
                 self.assertIn("brak kluczy", f.read())
             self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o600)
+
+    def test_manual_entry_listed_in_report(self):
+        with tempfile.TemporaryDirectory() as t:
+            sek = inv.Sekrety(t)
+            self.assertFalse(sek.configured("reczne"))
+            inv.reczne_add(sek, "tanita", "Tanita", "RD-545", "My Tanita", "BLE → telefon → chmura My Tanita")
+            self.assertTrue(sek.configured("reczne"))
+            raw = inv.reczne_export(sek)
+        d = inv.reczne_normalize(raw)["urzadzenia"][0]
+        self.assertEqual((d["model"], d["producent"], d["online"]), ("RD-545", "Tanita", None))
+        self.assertIn("RD-545", inv.report({"reczne": raw}))
+        with self.assertRaises(inv.Blad):
+            inv.reczne_add(sek, "Zła", "x", "y")
+
+    def test_roomba_tls_allows_robot_certificates(self):
+        rp = mock.Mock()
+        ctx = inv.roomba_tls(rp)
+        self.assertEqual(ctx.verify_mode, inv.ssl.CERT_NONE)
+        self.assertFalse(ctx.check_hostname)
 
 
 if __name__ == "__main__":
