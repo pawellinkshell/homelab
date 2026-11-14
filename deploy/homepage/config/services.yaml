@@ -82,6 +82,24 @@
         target: _blank
         description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
 
+    - Zdrowie:
+        icon: grafana.png
+        href: http://192.168.51.12:8150
+        description: "Zegarek Garmin, Withings i Tanita: surowe archiwum i wykresy w Grafanie · pobieranie codziennie 06:30 · CT 101 :8150"
+        siteMonitor: http://192.168.51.12:8150/api/health
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/zdrowie
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Pobieranie
+            - field: zrodla
+              label: Ostatnio OK
+            - field: wykresy
+              label: Wykresy
+
 - Finanse:
     - Firefly III:
         icon: firefly-iii.png

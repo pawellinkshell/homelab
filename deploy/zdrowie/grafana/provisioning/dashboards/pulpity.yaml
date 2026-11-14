@@ -1,0 +1,13 @@
+# Dashboards from files (HOM-278), mounted read-only from ./grafana/dashboards. zdrowie.json is
+# in the repo; the upstream garmin-grafana dashboards are downloaded at a pinned commit during
+# deploy (README, „Wdrożenie”).
+apiVersion: 1
+providers:
+  - name: zdrowie
+    orgId: 1
+    folder: ''
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana-pulpity

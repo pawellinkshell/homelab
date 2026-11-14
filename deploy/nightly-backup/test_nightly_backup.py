@@ -303,7 +303,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("wait-for-vzdump 7200", read("pbs-poweroff"))
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
-    def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0, mail_files=()):
+    def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0, mail_files=(),
+                   health_files=()):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
         tmp = tempfile.mkdtemp()
@@ -318,6 +319,9 @@ class Wiring(unittest.TestCase):
         for rel in mail_files:
             os.makedirs(os.path.dirname(os.path.join(crucial, "poczta", rel)), exist_ok=True)
             open(os.path.join(crucial, "poczta", rel), "w").close()
+        for rel in health_files:
+            os.makedirs(os.path.dirname(os.path.join(crucial, "zdrowie", rel)), exist_ok=True)
+            open(os.path.join(crucial, "zdrowie", rel), "w").close()
         calls = os.path.join(tmp, "calls")
         pct = os.path.join(tmp, "pct")
         with open(pct, "w") as f:
@@ -406,6 +410,30 @@ class Wiring(unittest.TestCase):
                                          fail_on="mail-auto")
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup poczty", out)
+        self.assertIn("--backup-id media-library-auto", calls[-2])
+
+    def test_health_archive_backed_up_before_media(self):   # HOM-278
+        rc, calls, out = self.run_backup(media_files=("muzyka/a.mp3",),
+                                         health_files=("surowe/garmin/2026/11/2026-11-10-sen.json",
+                                                       "do-importu/garmin/eksport.zip"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 6)
+        self.assertIn("health.pxar:", calls[2])
+        self.assertTrue(calls[2].split()[1].endswith("/zdrowie/surowe"), calls[2])
+        self.assertIn("--backup-id zdrowie-auto", calls[2])
+        self.assertIn("prune host/zdrowie-auto", calls[3])
+        self.assertIn("--keep-daily 14 --keep-weekly 8 --keep-monthly 12", calls[3])
+        self.assertIn("--backup-id media-library-auto", calls[4])
+
+    def test_health_skipped_when_empty_failure_does_not_skip_media(self):
+        rc, calls, out = self.run_backup()
+        self.assertIn("Zdrowie:", out)
+        self.assertFalse(any("zdrowie-auto" in c for c in calls))
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",),
+                                         health_files=("surowe/withings/2026/11/a.json",),
+                                         fail_on="zdrowie-auto")
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: backup archiwum zdrowia", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_no_secrets(self):
@@ -570,6 +598,15 @@ class Offsite(unittest.TestCase):
         self.assertIn("--keep-daily 7", forget)
         self.assertNotIn("--prune", forget)
         self.assertFalse([a for a in self.args() if " check " in a])
+
+    def test_health_archive_offsite_only_when_not_empty(self):   # HOM-278
+        health = os.path.join(self.k.CRUCIAL, "zdrowie", "surowe")
+        self.assertNotIn(health, self.k.backup_paths())          # missing: no refusal, not sent
+        os.makedirs(health)
+        self.assertNotIn(health, self.k.backup_paths())          # empty
+        self.assertIsNone(self.k.sources_problem())
+        open(os.path.join(health, "plik"), "w").close()
+        self.assertEqual(self.k.backup_paths()[-1], health)
 
     def test_sunday_prunes_and_checks(self):
         self.configure()
