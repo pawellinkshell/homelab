@@ -76,12 +76,50 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | **Vaultwarden** | **zostaje poza SSO** | ✅ | sejf przechowuje dane do naprawy SSO; nie może od niego zależeć. Hasło główne i tak jest potrzebne do odszyfrowania |
 | API maszynowe (hoststats, Paperless MCP, claude-usage) | bez zmian | — | tokeny, nie przeglądarka |
 
+## Konta osób
+
+> **Stan:** 15 listopada 2026 r. Decyzja właściciela ([HOM-280](https://linear.app/pawel-linkshell-homelab/issue/HOM-280)): w domu są dwie osoby. Właściciel ma konta administratora, Wiktoria ma osobne konto zwykłego użytkownika w każdej aplikacji, która to umożliwia. Konta Wiktorii zakłada właściciel; kroki są w HOM-280.
+
+Zasady:
+
+- **Hasła startowe tylko w Vaultwardenie**, w kolekcji `Wiktoria` organizacji `Homelab`: jeden wpis na aplikację, np. `Immich — Wiktoria`. Nigdy w repo, Linear, czacie ani logach. Wiktoria widzi tę kolekcję w swoim sejfie i zmienia hasło po pierwszym logowaniu tam, gdzie aplikacja na to pozwala.
+- **Agent nie zakłada kont sam.** Klucze agentów są tylko do odczytu, a sejf agentów nie ma jeszcze kolekcji z prawem zapisu (`Agenci — wygenerowane`, [HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)). Bez niej agent nie miałby gdzie bezpiecznie zapisać hasła.
+- **Login:** `wiktoria`; tam, gdzie aplikacja wymaga adresu e-mail (Immich, Firefly III, Vaultwarden), adres e-mail Wiktorii, ten sam wszędzie. Serwery nie wysyłają poczty, więc adres służy tylko do logowania.
+- **Dostęp spoza domu** idzie przez Tailscale. Vaultwarden działa wyłącznie przez Tailscale, więc iPhone Wiktorii musi być w tailnecie (zaproszenie w panelu Tailscale, tylko właściciel).
+- Po wdrożeniu jednego logowania ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) te konta zostaną podpięte do konta Wiktorii w Pocket ID.
+
+### Aplikacje z kontami
+
+| Aplikacja | Konto właściciela | Konto Wiktorii | Uprawnienia Wiktorii | Dane wspólne czy osobne | Jak założyć |
+|---|---|---|---|---|---|
+| Vaultwarden (sejf) | właściciel, administrator organizacji `Homelab` | e-mail Wiktorii; własne hasło główne, którego nikt poza nią nie zna | członek organizacji `Homelab` z rolą „Użytkownik”, tylko kolekcja `Wiktoria` | osobne: jej sejf jest prywatny; wspólna tylko kolekcja `Wiktoria` | zaproszenie do organizacji, ona sama zakłada konto, właściciel zatwierdza; tylko przez Tailscale |
+| Immich (zdjęcia) | administrator | e-mail Wiktorii | użytkownik (bez administratora); wymuszona zmiana hasła przy pierwszym logowaniu | osobne biblioteki; wspólne przez „Udostępnianie partnerowi” (w obie strony, wybór każdej osoby) i wspólne albumy | panel administracyjny → Użytkownicy; aplikacja Immich na iPhonie robi kopię jej zdjęć |
+| Jellyfin (filmy) | administrator | `wiktoria` | użytkownik bez administratora, bez usuwania plików; wszystkie biblioteki | wspólne biblioteki; osobna historia oglądania i „Ulubione” | Panel sterowania → Użytkownicy; na telewizorze Quick Connect |
+| Navidrome (muzyka) | administrator | `wiktoria` | użytkownik bez „Is admin” | wspólna biblioteka; osobne playlisty, ulubione i historia | Ustawienia → Użytkownicy; klienci Subsonic na iPhonie (np. play:Sub, Amperfy) logują się tym samym hasłem |
+| Home Assistant (dom) | administrator | `wiktoria` (osoba „Wiktoria”) | użytkownik bez „Administrator” | wspólny dom: te same urządzenia, sceny i wizjer; osobne panele i powiadomienia | Ustawienia → Osoby; aplikacja Home Assistant na iPhonie (obecność, powiadomienia z wizjera) |
+| Paperless-ngx (dokumenty) | superużytkownik | `wiktoria` | użytkownik bez „Superuser”; dokumenty, tagi, korespondenci, typy, ścieżki, widoki: widok, dodawanie, zmiana (bez usuwania) | osobne: dokumenty bez właściciela widzi każdy użytkownik, więc przed założeniem konta wszystkie dokumenty (15.11: 425 z 430 bez właściciela) dostają właściciela; wspólne udostępnia się pojedynczo („Uprawnienia” dokumentu) | Ustawienia → Użytkownicy i grupy |
+| Firefly III (finanse) | administrator, księga domowa | e-mail Wiktorii | zwykły użytkownik | osobne: Firefly III daje każdemu użytkownikowi osobną, pustą księgę; wspólne wydatki zostają w Spliit i tagu `wspólne z partnerką` | Opcje → Administracja → Zarządzanie użytkownikami → zaproszenie (link pokazuje się na ekranie) |
+| FileBrowser Quantum (wgrywanie mediów) | administrator | `wiktoria` | użytkownik bez administratora; tylko wgrywanie i podgląd, bez usuwania | wspólne: ten sam katalog `/mnt/crucial/media` (filmy i muzyka trafiają do Jellyfina i Navidrome) | Ustawienia → Zarządzanie użytkownikami |
+
+### Aplikacje bez konta Wiktorii
+
+| Aplikacja | Dlaczego bez konta | Jak jest chroniona |
+|---|---|---|
+| Homepage (panel) | nie ma kont | tylko sieć domowa i Tailscale; później forward auth ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)); panel „Dom” dla Wiktorii: [HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245) |
+| Spliit (rozliczenia) | nie ma kont: grupę otwiera, kto zna jej adres | sieć domowa i Tailscale; adres grupy ma też Wiktoria |
+| Wizjer EZVIZ (odtwarzacz go2rtc) | jedno wspólne hasło (`wizjer`), bez ról | sieć domowa; Wiktoria ogląda wizjer w Home Assistant swoim kontem |
+| Zdrowie (Grafana) | da się założyć konto „Viewer”, ale panel pokazuje tylko dane zdrowotne właściciela | sieć domowa i Tailscale, logowanie `admin`; konto dla Wiktorii tylko na życzenie właściciela |
+| Webmail (archiwum poczty) | skrzynki należą do właściciela | własne logowanie, sieć domowa i Tailscale |
+| Wymiana plików (Funnel) | publiczna w internecie; każde konto to dodatkowy cel ataku | właściciel tworzy link z hasłem i terminem, Wiktoria go dostaje |
+| Immich Power Tools | nie ma kont, działa na kluczu administratora Immicha | tylko sieć domowa; tylko dla właściciela |
+| Proxmox VE, PBS, AdGuard Home, Cezar, router | administracja domu | tylko właściciel (Proxmox `root@pam` z 2FA, Cezar z hasłem w Caddy) |
+
 ## Zaufane urządzenia
 
 - Zaufane urządzenie = takie, na którym zapisałeś passkey w Pocket ID (telefon, laptop). Sesja Pocket ID i sesje usług trwają długo (np. 30 dni), więc logujesz się rzadko i zawsze jednym dotknięciem.
 - Nowe urządzenie: jednorazowy link logowania z Pocket ID na zaufanym urządzeniu → dodanie passkeya.
 - Zgubione urządzenie: usunięcie jego passkeya i sesji w Pocket ID.
-- Partnerka: osobne konto w Pocket ID, tylko do usług, z których korzysta (np. Spliit).
+- Wiktoria: osobne konto w Pocket ID, podpięte do jej kont w aplikacjach (sekcja „Konta osób”).
 - Później (opcjonalnie): rozpoznawanie urządzeń z Tailscale (`tsidp`) — urządzenie w tailnecie jest zalogowane bez dotyku. Nie działa w domu przy wyłączonym Tailscale, więc nie zastępuje passkeyów.
 
 ## Bramka podglądu dla agentów
