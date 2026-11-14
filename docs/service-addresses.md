@@ -101,7 +101,9 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.16` | CT 104 `cezar` | `BC:24:11:96:C5:98` | `cezar` | Cezar + agenci CLI ([HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)); adres statyczny w PVE i rezerwacja; panel `http://cezar.home` z hasłem ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)) |
 | `.17` | CT 105 `gh-runner` | `BC:24:11:75:0A:A7` | `gh-runner` | Runner GitHub Actions (CI pull requestów) ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)); adres statyczny w PVE i rezerwacja; bez usług przychodzących. Do 2026-11-07 adres Zenbooka z Ollamą ([HOM-68](https://linear.app/pawel-linkshell-homelab/issue/HOM-68)) |
 | `.18` | CT 201 `iphone-kopia` (na ASUS-ie) | po utworzeniu CT | `iphone-kopia` | Kopia iPhone'a przez Wi-Fi ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)); działa tylko w nocnym oknie ASUS-a; adres statyczny w PVE, rezerwacja do dodania |
-| `.19`–`.99` | — | — | — | **Wolne** — następny adres dla serwera: `.19` |
+| `.19`–`.61` | — | — | — | **Wolne** — następny adres dla serwera: `.19` |
+| `.62` | Hub Aqara M3 | `18:C2:3C:41:79:C9` | `Aqara-Hub-M3-8F5B` | Koordynator Zigbee, router Thread, most Matter; adres spoza puli DHCP (rezerwacja lub adres ustawiony w hubie, do potwierdzenia); wykryty 2026-11-14 ([HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261), [Smart home](smart-home-plan.md)) |
+| `.63`–`.99` | — | — | — | Wolne |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
 
 Źródło: lista rezerwacji routera i konfiguracja gości w PVE (2026-11-06). Adresy Tailscale (`100.x`) są osobną siecią; patrz [Dostęp zdalny](#dostęp-zdalny-tailscale).

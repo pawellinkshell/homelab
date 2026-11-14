@@ -138,19 +138,17 @@
     - Terminy z dokumentów:
         icon: mdi-calendar-alert
         href: http://192.168.51.12:8000/view/1
-        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · po sprawie zaznacz w dokumencie „Załatwione”"
+        description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · wiersz otwiera dokument · po sprawie zaznacz w nim „Załatwione”"
         widget:
           type: customapi
-          url: http://hoststats:8080/api/terminy
+          url: http://hoststats:8080/api/terminy/wiersze
           refreshInterval: 300000
-          display: list
+          display: dynamic-list
           mappings:
-            - field: stan
-              label: Stan
-            - field: po_terminie
-              label: Po terminie
-            - field: najblizsze
-              label: Najbliższe
+            items: pozycje
+            name: nazwa
+            label: stan
+            target: "{link}"
     - Hasła do PDF-ów:
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
@@ -265,35 +263,15 @@
         href: https://192.168.51.14:8006
         description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
         widget:
+          # HOM-242: w dzień jedna linia („uśpiony · następny backup …”), nocą pełne wiersze z hoststats.
           type: customapi
-          url: http://hoststats:8080/api/asus
+          url: http://hoststats:8080/api/asus/wiersze
           refreshInterval: 60000
-          display: list
+          display: dynamic-list
           mappings:
-            - field: stan
-              label: Stan
-            - field: procesor
-              label: Procesor
-            - field: pamiec
-              label: Pamięć RAM
-            - field: goscie
-              label: Maszyny i kontenery
-            - field: temperatura
-              label: Temperatura procesora
-            - field: temp_historia
-              label: Temperatura — 24 h · 7 dni
-            - field: bateria
-              label: Bateria
-            - field: bateria_historia
-              label: Bateria — 24 h · 7 dni
-            - field: czas_na_baterii
-              label: Czas pracy na baterii (szacunek)
-            - field: dysk_systemowy
-              label: Dysk systemowy (SSD hosta)
-            - field: dysk_danych
-              label: Dysk WD 12 TB (USB) — kopie PBS
-            - field: lacze
-              label: Sieć (karta · ruch teraz)
+            items: pozycje
+            name: nazwa
+            label: stan
 
 - Sieć:
     - Router ASUS RT-AX89X:
@@ -328,27 +306,17 @@
     - PBS · WD12:
         icon: proxmox.png
         href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12 · ostatnia kopia każdej grupy · dane tylko nocą, gdy ASUS jest włączony
-        widgets:
-          - type: proxmoxbackupserver
-            hideErrors: true  # ASUS śpi w dzień; awarię kopii pokazuje „Ostatni vzdump” i „Stan homelabu”
-            url: https://192.168.51.14:8007
-            username: "{{HOMEPAGE_VAR_PBS_TOKEN_ID}}"
-            password: "{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
-            datastore: wd12
-          - type: customapi
-            hideErrors: true  # jw.
-            url: https://192.168.51.14:8007/api2/json/admin/datastore/wd12/groups
-            headers:
-              Authorization: "PBSAPIToken={{HOMEPAGE_VAR_PBS_TOKEN_ID}}:{{HOMEPAGE_VAR_PBS_TOKEN_SECRET}}"
-            refreshInterval: 300000
-            display: dynamic-list
-            mappings:
-              items: data
-              name: backup-id
-              label: last-backup
-              scale: 1000
-              format: relativeDate
+        description: Proxmox Backup Server · datastore wd12 · zajętość, weryfikacja i ostatnia kopia każdej grupy · w dzień dane z ostatniej nocy
+        widget:
+          # HOM-242: hoststats czyta PBS nocą, gdy ASUS działa, i pamięta wynik; w dzień pokazuje ostatnie dane.
+          type: customapi
+          url: http://hoststats:8080/api/pbs
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
     - Zrzuty baz:
         icon: mdi-database-export
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/kopia-poza-domem.md
@@ -390,16 +358,24 @@
     - Kopia iPhone'a:
         icon: mdi-cellphone-arrow-down
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/iphone-kopia/README.md
-        description: Zaszyfrowana kopia telefonu przez Wi-Fi co noc · CT 201 na ASUS-ie → WD12, historia w PBS (grupa iphone-auto) · stan tylko nocą
+        description: Zaszyfrowana kopia telefonu przez Wi-Fi co noc · CT 201 na ASUS-ie → WD12, historia w PBS (grupa iphone-auto)
         proxmoxNode: pbs
         proxmoxVMID: 201
         proxmoxType: lxc
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/pbs/grupa/iphone-auto
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Kopia w PBS
 
 - Aktualizacje:
     - Systemy:
         icon: mdi-server-network
         href: https://pve.home:8006
-        description: Hosty Proxmox i kontenery LXC · agent aktualizuje w oknie serwisowym (sobota 10:00) · łatki bezpieczeństwa same co noc
+        description: Hosty Proxmox i kontenery LXC · agent aktualizuje w oknie serwisowym (sobota 10:00) · łatki bezpieczeństwa same co noc · wiersz otwiera listę pakietów
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/systemy
@@ -409,10 +385,11 @@
             items: pozycje
             name: nazwa
             label: stan
+            target: "{link}"
     - Aplikacje:
         icon: mdi-docker
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md
-        description: Obrazy Docker w CT 101 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację
+        description: Obrazy Docker w CT 101 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację · wiersz otwiera obrazy stosu
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/aplikacje
@@ -422,6 +399,7 @@
             items: pozycje
             name: nazwa
             label: stan
+            target: "{link}"
 
 - Claude Code:
     - Claude:

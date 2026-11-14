@@ -18,6 +18,7 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [agent-gate](agent-gate.md) - read-only gate for agents (Immich, Paperless, PVE API, HA), ports 8200–8204
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
+* [smart-home](smart-home.md) - hubs on the LAN (Aqara M3, Hue, DIRIGERA, Tuya, HomePod), Matter paths into HA, automation split
 * [immich](immich.md) - Immich library in CT 101: storage, agent read access, duplicates (HOM-9)
 
-Other modules (HA/EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.
+Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.
