@@ -277,13 +277,20 @@ def collector():
                 )
                 if ob:
                     measure_rate(con, host, data["ts"])
-                wykresy.record_disks(con, host, data)
                 with LOCK:
                     STATE[host].update(ok=data, last_ok=data["ts"], error=None)
             except Exception as e:  # host wyłączony, timeout, błąd API
                 with LOCK:
                     STATE[host]["error"] = f"{type(e).__name__}: {e}"[:200]
                     STATE[host]["ok"] = None
+        for host in HOSTS:  # historia dysków dla wykresów; błąd nie psuje odczytu hosta
+            try:
+                with LOCK:
+                    data = STATE[host]["ok"]
+                if data:
+                    wykresy.record_disks(con, host, data)
+            except Exception:
+                pass
         try:
             r = read_router()
             dns_ok = all(rc == 0 for rc, _ in r["dns"].values())

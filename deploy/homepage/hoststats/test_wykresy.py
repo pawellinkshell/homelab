@@ -82,6 +82,21 @@ class Charts(unittest.TestCase):
         self.assertIn(f'stroke="{self.w.RED}" class="ln"', body)
         self.assertIn("na baterii", body)
 
+    def test_battery_value_yellow_while_discharging(self):
+        self.con.execute("UPDATE samples SET battery = 80, on_batt = 1 WHERE host = 'lenovo' AND ts = ?", (NOW,))
+        self.con.commit()
+        _, body, _ = self.get("/wykres/bateria")
+        self.assertIn(f'color:{self.w.YELLOW}">80 %', body)
+
+    def test_disk_line_joins_10_min_samples(self):
+        for k in range(6):
+            self.w._LAST_DISK.clear()
+            self.w.record_disks(self.con, "lenovo", {"fs_root": {"percent": 40 + k}, "fs_data": None}, now=NOW - 3600 + k * 600)
+        self.con.commit()
+        _, body, _ = self.get("/wykres/dyski")
+        svg = body.split("Lenovo — systemowy", 1)[1].split("</svg>")[0]
+        self.assertEqual(svg.count("M"), 6)  # pierwsza kreska + 5 odcinków, bez przerw
+
     def test_disks_sampled_every_10_min(self):
         fs = {"fs_root": {"percent": 41.0}, "fs_data": {"percent": 85.0}}
         self.assertTrue(self.w.record_disks(self.con, "lenovo", fs, now=NOW - 3600))

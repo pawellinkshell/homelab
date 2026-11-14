@@ -83,8 +83,8 @@ def _y(v, lo, hi):
     return round(H - 2 - (v - lo) / (hi - lo) * (H - 4), 1)
 
 
-def line_svg(points, nb, lo, hi, level, marks, label):
-    """Linia z kubełków; kolor odcinka = poziom punktu końcowego; przerwa przy braku danych."""
+def line_svg(points, nb, lo, hi, level, marks, label, gap=1):
+    """Linia z kubełków; kolor odcinka = poziom punktu końcowego; przerwa, gdy brak więcej niż `gap` kubełków."""
     out = [f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{html.escape(label)}">',
            f'<rect width="{W}" height="{H}" class="bg"/>']
     for value, lvl in marks:
@@ -97,7 +97,7 @@ def line_svg(points, nb, lo, hi, level, marks, label):
         b, v = p[0], p[1]
         x, y = round((b + 0.5) / nb * W, 1), _y(v, lo, hi)
         color = COLORS[level(p)]
-        if prev is None or b - prev[0] > 1:  # początek albo przerwa w danych: krótka kreska w miejscu punktu
+        if prev is None or b - prev[0] > gap:  # początek albo przerwa w danych: krótka kreska w miejscu punktu
             paths.setdefault(color, []).append(f"M{max(x - 1, 0)} {y}L{min(x + 1, W)} {y}")
         else:
             paths.setdefault(color, []).append(f"M{prev[1]} {prev[2]}L{x} {y}")
@@ -167,7 +167,8 @@ def page_battery(con, now, start, step, nb, limits, hosts):
         pts = bucketed(con, "samples", "MIN(battery), MAX(on_batt)", where + " AND battery IS NOT NULL", args, start, step)
         lo_, hi_ = span(con, "samples", "battery", where, args, start)
         cur = latest(con, "samples", "battery", where, args, now)
-        val = value(cur, " %", (RED if cur < low else GREEN) if cur is not None else GREY,
+        discharging = latest(con, "samples", "on_batt", where, args, now)
+        val = value(cur, " %", (RED if cur < low else YELLOW if discharging else GREEN) if cur is not None else GREY,
                     none="uśpiony" if sleeps else "brak odczytu")
         on_batt = sum(1 for p in pts if p[2])
         extra = (f" · {num(lo_)}–{num(hi_)} %" if lo_ is not None else " · brak danych") + (" · na baterii" if on_batt else "")
@@ -229,7 +230,7 @@ def page_disks(con, now, start, step, nb, limits, hosts):
         else:
             extra = ""
         out.append(block(name, val, extra, line_svg(pts, nb, 0, 100, lambda p: lvl(p[1]), ((warn, 1), (crit, 2)),
-                                                    f"Zajętość {name}")))
+                                                    f"Zajętość {name}", gap=DISK_EVERY // step + 1)))
     return out
 
 
