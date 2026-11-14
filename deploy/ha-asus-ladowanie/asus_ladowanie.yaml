@@ -1,0 +1,92 @@
+# HOM-20: ładowanie baterii ASUS-a przez gniazdko Aqara — propozycja dla Home Assistanta.
+# NIE jest wdrożona. Wklej do automations.yaml dopiero po zatwierdzeniu (docs/asus-ladowanie-gniazdko.md).
+# Zastąp encje: switch.asus_zasilacz (gniazdko Aqara, TYLKO zasilacz ASUS-a),
+# binary_sensor.asus_ping (integracja Ping, 192.168.51.14), binary_sensor.pbs_8007 (opcjonalnie: port PBS).
+#
+# Założenia: ASUS działa tylko ok. 01:55–04:47 i sam się wyłącza (pbs-poweroff).
+# Poza oknem baterii nic nie rozładowuje, więc bateria stoi na poziomie z końca okna.
+# Logika po czasie i stanie hosta, nie po % baterii (host jest wyłączony, % nieczytelny).
+
+input_boolean:
+  asus_zasilacz_wstrzymaj:   # ręczny bezpiecznik: ON = automatyka nie rusza gniazdka
+    name: ASUS zasilacz — wstrzymaj automatykę
+
+automation:
+  - id: asus_zasilacz_wlacz_przed_wol
+    alias: ASUS zasilacz — włącz przed oknem kopii
+    mode: single
+    trigger:
+      - platform: time
+        at: "01:20:00"            # 35 min przed WoL (01:55)
+      - platform: homeassistant   # HA wstał po restarcie
+        event: start
+      - platform: state           # gniazdko wyłączone ręcznie / po zaniku prądu
+        entity_id: switch.asus_zasilacz
+        to: "off"
+        for: "00:01:00"
+    condition:
+      - condition: time
+        after: "01:20:00"
+        before: "05:30:00"
+    action:
+      - service: switch.turn_on
+        target: {entity_id: switch.asus_zasilacz}
+
+  - id: asus_zasilacz_wylacz_po_backupie
+    alias: ASUS zasilacz — wyłącz po wyłączeniu hosta
+    mode: single
+    trigger:
+      - platform: state          # ASUS nie odpowiada na ping od 15 min
+        entity_id: binary_sensor.asus_ping
+        to: "off"
+        for: "00:15:00"
+      - platform: time          # sprawdzenie okresowe w ciągu dnia (gdyby wyzwalacz ominięto)
+        at: "07:00:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.asus_zasilacz_wstrzymaj
+        state: "off"
+      - condition: state        # host naprawdę wyłączony
+        entity_id: binary_sensor.asus_ping
+        state: "off"
+        for: "00:15:00"
+      - condition: time         # nigdy w oknie kopii 01:15–05:00 (pbs-poweroff czeka do 2 h)
+        after: "05:00:00"
+        before: "01:15:00"
+    action:
+      - service: switch.turn_off
+        target: {entity_id: switch.asus_zasilacz}
+
+  - id: asus_zasilacz_alarm_host_dziala
+    alias: ASUS zasilacz — alarm: host włączony po 06:30
+    trigger:
+      - platform: time
+        at: "06:30:00"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.asus_ping
+        state: "on"
+    action:
+      - service: notify.notify
+        data:
+          title: ASUS wciąż działa
+          message: >-
+            Po 06:30 ASUS odpowiada na ping. Gniazdko zostaje włączone (nie odcinam zasilacza
+            działającemu hostowi). Sprawdź pbs-poweroff i zadania PBS.
+
+  - id: asus_zasilacz_alarm_brak_wybudzenia
+    alias: ASUS zasilacz — alarm: brak wybudzenia
+    trigger:
+      - platform: time
+        at: "02:20:00"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.asus_ping
+        state: "off"
+    action:
+      - service: notify.notify
+        data:
+          title: ASUS nie wstał na backup
+          message: >-
+            O 02:20 ASUS nie odpowiada, mimo że gniazdko miało być włączone od 01:20.
+            Sprawdź gniazdko (switch.asus_zasilacz) i timer wake-pbs-for-backup.
