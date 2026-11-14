@@ -22,10 +22,10 @@ sk = importlib.util.module_from_spec(_spec)
 _loader.exec_module(sk)
 
 EMAIL = "Agent-CT103@sejf.home.arpa"
-PASSWORD = "haslo-testowe"
+MASTER = "haslo"
 KDF = {"kdf": 0, "kdfIterations": 1000}
 ORG, COL, GEN = "org-1", "col-agenci", "col-gen"
-SECRET = "tok3n-W4rtosc-XYZ"
+VALUE = "wartosc-testowa"
 
 
 # --- a throwaway RSA key (pure Python, test only) ----------------------------------------------
@@ -98,11 +98,11 @@ def _read(path):
 
 def fake_sync(gen=True, gen_readonly=False, extra=()):
     user_key, org_key = os.urandom(64), os.urandom(64)
-    mk = sk.master_key(PASSWORD, EMAIL, KDF)
+    mk = sk.master_key(MASTER, EMAIL, KDF)
     item_key = os.urandom(64)
     ciphers = [
         {"id": "c1", "organizationId": ORG, "collectionIds": [COL], "name": sk.enc_encrypt("Immich — klucz", org_key),
-         "login": {"password": sk.enc_encrypt(SECRET, org_key), "username": sk.enc_encrypt("api", org_key)},
+         "login": {"password": sk.enc_encrypt(VALUE, org_key), "username": sk.enc_encrypt("api", org_key)},
          "notes": sk.enc_encrypt("notatka", org_key),
          "fields": [{"name": sk.enc_encrypt("Drugi klucz", org_key), "value": sk.enc_encrypt("drugi", org_key)}]},
         # item with its own cipher key (newer clients)
@@ -178,14 +178,14 @@ class Crypto(unittest.TestCase):
 class VaultView(unittest.TestCase):
     def setUp(self):
         self.data, self.org_key = fake_sync()
-        self.v = sk.Vault(self.data, PASSWORD, KDF)
+        self.v = sk.Vault(self.data, MASTER, KDF)
 
     def test_names_skip_trash(self):
         self.assertEqual(self.v.names(), [("Immich — klucz", "Agenci"), ("Notatka — tylko", "Agenci")])
 
     def test_values(self):
         c = self.v.find("Immich — klucz")
-        self.assertEqual(self.v.value(c, "haslo"), SECRET)
+        self.assertEqual(self.v.value(c, "haslo"), VALUE)
         self.assertEqual(self.v.value(c, "uzytkownik"), "api")
         self.assertEqual(self.v.value(c, "notatka"), "notatka")
         self.assertEqual(self.v.value(c, "pole:Drugi klucz"), "drugi")
@@ -201,7 +201,7 @@ class VaultView(unittest.TestCase):
         self.assertEqual(c.exception.code, 1)
         data, _ = fake_sync(extra=[{"id": "d", "organizationId": ORG, "collectionIds": [COL], "name": "Immich — klucz"}])
         with self.assertRaises(sk.Fail) as c:
-            sk.Vault(data, PASSWORD, KDF).find("Immich — klucz")
+            sk.Vault(data, MASTER, KDF).find("Immich — klucz")
         self.assertIn("2 razy", str(c.exception))
 
     def test_new_item_is_encrypted_with_org_key(self):
@@ -215,7 +215,7 @@ class VaultView(unittest.TestCase):
 
     def test_gen_collection_missing_or_readonly(self):
         for kw in ({"gen": False}, {"gen_readonly": True}):
-            v = sk.Vault(fake_sync(**kw)[0], PASSWORD, KDF)
+            v = sk.Vault(fake_sync(**kw)[0], MASTER, KDF)
             with self.assertRaises(sk.Fail) as c:
                 v.new_item("x", "y", "z")
             self.assertEqual(c.exception.code, 1)
@@ -240,9 +240,9 @@ class Targets(unittest.TestCase):
 
     def test_file_mode_600_and_no_overwrite(self):
         p = os.path.join(self.d, "tok")
-        out = sk.write_target(SECRET, p)
-        self.assertNotIn(SECRET, out)
-        self.assertEqual(_read(p), SECRET + "\n")
+        out = sk.write_target(VALUE, p)
+        self.assertNotIn(VALUE, out)
+        self.assertEqual(_read(p), VALUE + "\n")
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
         with self.assertRaises(sk.Fail) as c:
             sk.write_target("inna", p)
@@ -253,7 +253,7 @@ class Targets(unittest.TestCase):
 
     def test_missing_dir_and_multiline(self):
         with self.assertRaises(sk.Fail):
-            sk.write_target(SECRET, os.path.join(self.d, "nie", "ma"))
+            sk.write_target(VALUE, os.path.join(self.d, "nie", "ma"))
         with self.assertRaises(sk.Fail):
             sk.write_target("a\nb", os.path.join(self.d, "x"))
 
@@ -263,18 +263,18 @@ class Targets(unittest.TestCase):
             f.write("A=1\n# komentarz\nTOKEN=stary\nB=2")
         os.chmod(p, 0o640)
         with self.assertRaises(sk.Fail):
-            sk.write_target(SECRET, p, zmienna="TOKEN")
-        sk.write_target(SECRET, p, zmienna="TOKEN", force=True)
+            sk.write_target(VALUE, p, zmienna="TOKEN")
+        sk.write_target(VALUE, p, zmienna="TOKEN", force=True)
         sk.write_target("a b$c", p, zmienna="NOWY")
-        self.assertEqual(_read(p), f"A=1\n# komentarz\nTOKEN={SECRET}\nB=2\nNOWY='a b$c'\n")
+        self.assertEqual(_read(p), f"A=1\n# komentarz\nTOKEN={VALUE}\nB=2\nNOWY='a b$c'\n")
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o640)
         with self.assertRaises(sk.Fail):
             sk.write_target("it's", p, zmienna="Z")
 
     def test_env_new_file_is_600(self):
         p = os.path.join(self.d, "nowy.env")
-        sk.write_target(SECRET, p, zmienna="X")
-        self.assertEqual(_read(p), f"X={SECRET}\n")
+        sk.write_target(VALUE, p, zmienna="X")
+        self.assertEqual(_read(p), f"X={VALUE}\n")
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o600)
 
     def test_remote_value_only_on_stdin(self):
@@ -284,10 +284,10 @@ class Targets(unittest.TestCase):
             seen.update(cmd=cmd, input=input)
             return subprocess.CompletedProcess(cmd, 0, "zapisano /opt/x/.env (zmienna T), prawa 600", "")
 
-        out = sk.write_target(SECRET, "/opt/x/.env", host="docker", zmienna="T", runner=runner)
+        out = sk.write_target(VALUE, "/opt/x/.env", host="docker", zmienna="T", runner=runner)
         self.assertEqual(seen["cmd"][:2], ["ssh", "docker"])
-        self.assertNotIn(SECRET, " ".join(seen["cmd"]))
-        self.assertEqual(seen["input"], SECRET)
+        self.assertNotIn(VALUE, " ".join(seen["cmd"]))
+        self.assertEqual(seen["input"], VALUE)
         self.assertTrue(out.startswith("docker:zapisano"))
 
     def test_remote_output_with_value_is_hidden(self):
@@ -295,8 +295,8 @@ class Targets(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 1, "", "echo " + input)
 
         with self.assertRaises(sk.Fail) as c:
-            sk.write_target(SECRET, "/opt/x", host="docker", runner=runner)
-        self.assertNotIn(SECRET, str(c.exception))
+            sk.write_target(VALUE, "/opt/x", host="docker", runner=runner)
+        self.assertNotIn(VALUE, str(c.exception))
 
     def test_generate(self):
         self.assertEqual(len(sk.generate("haslo", 32)), 32)
@@ -310,7 +310,7 @@ class Main(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.data, self.org_key = fake_sync()
         self.posted = []
-        vault = sk.Vault(self.data, PASSWORD, KDF)
+        vault = sk.Vault(self.data, MASTER, KDF)
         self.patches = [
             mock.patch.object(sk.sd, "check_files", return_value=[]),
             mock.patch.object(sk, "open_vault", return_value=(vault, "token")),
@@ -334,14 +334,14 @@ class Main(unittest.TestCase):
         code, out, _ = self.run_main("lista")
         self.assertEqual(code, 0)
         self.assertIn("Immich — klucz\t[Agenci]", out)
-        self.assertNotIn(SECRET, out)
+        self.assertNotIn(VALUE, out)
 
     def test_pobierz(self):
         p = os.path.join(self.tmp.name, "tok")
         code, out, err = self.run_main("pobierz", "Immich — klucz", p)
         self.assertEqual(code, 0, err)
-        self.assertNotIn(SECRET, out + err)
-        self.assertEqual(_read(p), SECRET + "\n")
+        self.assertNotIn(VALUE, out + err)
+        self.assertEqual(_read(p), VALUE + "\n")
 
     def test_pobierz_missing(self):
         code, _, err = self.run_main("pobierz", "Brak", os.path.join(self.tmp.name, "x"))
