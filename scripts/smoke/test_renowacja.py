@@ -207,6 +207,52 @@ class Pass(unittest.TestCase):
                                       linear_open=False)
         self.assertEqual((calls, st["wstrzymane"]), (["paperless"], {}))
 
+    def test_failed_rollback_no_revert_pr_and_ask_says_new_version(self):
+        self.state()
+        out = ("wdroz: smoke ma ❌ po wdrożeniu → wycofuję\n"
+               "wdroz: app-rollback nie zadziałał (kod 3): popraw ręcznie")
+        hist = [commit("c1", "x (#45)"), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/navidrome/docker-compose.yml"]},
+                                      wdroz=(1, out))
+        self.assertEqual(st["wstrzymane"], {"navidrome": "HOM-900"})
+        posts = [p for _, p, _ in fake.posts]
+        self.assertNotIn(f"repos/{r.REPO}/git/refs", posts)
+        self.assertNotIn(f"repos/{r.REPO}/pulls", posts)
+        title, desc, ask = self.linear.call_args[0]
+        self.assertIn("działa na nowej wersji", ask)
+        self.assertNotIn("wycofana w CT 101", ask)
+        self.assertNotIn("przywrócił", desc)
+        body = dict(fake.comments())["45"]
+        self.assertIn("wycofanie się nie udało", body)
+        self.assertNotIn("wycofany w CT 101", body)
+
+    def test_rollback_state(self):
+        self.assertEqual(r.rollback_state("x → wycofuję"), "ok")
+        self.assertEqual(r.rollback_state("x → wycofuję\napp-rollback nie zadziałał (kod 1)"),
+                         "failed")
+        self.assertIsNone(r.rollback_state("smoke ❌"))
+
+    def test_linear_down_after_max_tries_keeps_stack_pending(self):
+        entry = {"prs": [55], "commits": ["c1"], "files": ["deploy/homepage/docker-compose.yml"],
+                 "proby": r.MAX_TRIES - 1}
+        self.state(ostatni="c1", czeka={"homepage": entry})
+        fake = FakeGH([commit("c1", "")], {})
+        with mock.patch.object(r, "gh", side_effect=fake), \
+                mock.patch.object(r, "clock", return_value=DAY), \
+                mock.patch.object(r, "wdroz", return_value=(5, "git fetch failed")), \
+                mock.patch.object(r, "linear_issue", side_effect=r.Fail("Linear: boom")), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(r.main([]), 0)
+        self.assertIn("nie powstało", err.getvalue())
+        st = r.load()
+        self.assertEqual((fake.posts, list(st["czeka"])), ([], ["homepage"]))
+        self.assertEqual(st["czeka"]["homepage"]["proby"], r.MAX_TRIES)
+        # Linear back: the next pass files the issue and the stack leaves the queue
+        rc, calls, fake, st = self.go([commit("c1", "")], {}, wdroz=(5, "git fetch failed"))
+        self.assertTrue(self.linear.called)
+        self.assertEqual(st["czeka"], {})
+        self.assertTrue(dict(fake.comments())["55"].startswith("⚠️"))
+
     def test_no_revert_pr_when_files_changed_since(self):
         entry = {"prs": [1], "commits": ["c1"], "files": []}
         fake = FakeGH([], {"c1": ["deploy/homepage/docker-compose.yml"]})
