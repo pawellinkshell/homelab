@@ -85,6 +85,8 @@ smart-home-inwentarz raport --wyjscie ~/smart-home-inwentarz/raport.md
 
 Zrzuty: `~/smart-home-inwentarz/<data>/<system>.json` (katalog 700). Nie trafiają do repo: to pełna mapa domu.
 
+Aqara ma limit zapytań: przy setkach scen i automatyzacji odpowiada kodem 429. Skrypt czeka wtedy coraz dłużej (2, 5, 10, 20, 40 s) i ponawia, więc eksport Aqary trwa kilka do kilkunastu minut. Po pełnym przebiegu limit bywa wyczerpany na jakiś czas (nawet odświeżenie tokenu dostaje 429): kolejny eksport Aqary uruchom dopiero po godzinie.
+
 Raport ma części:
 
 - podsumowanie: liczba urządzeń, online/offline, pokoje, sceny, automatyzacje i droga do HA dla każdego systemu,

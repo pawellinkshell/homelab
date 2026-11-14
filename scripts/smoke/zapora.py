@@ -28,7 +28,7 @@ OPEN_BOTH = [(ADGUARD, 53, "DNS AdGuard"), (ROUTER, 53, "DNS router"),
 # Ports that answer on the LAN today and must be refused once the firewall is on.
 CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (APPS, 3000, "Homepage"),
                (APPS, 8080, "hoststats"), (APPS, 8096, "Jellyfin"), (APPS, 4533, "Navidrome"),
-               (APPS, 8090, "File Browser"), (APPS, 8110, "poczta"), (APPS, 8120, "Spliit"),
+               (APPS, 8090, "File Browser"), (APPS, 8110, "poczta"), (APPS, 8120, "Spliit"), (APPS, 8150, "Zdrowie (Grafana)"),
                (PVE, 8006, "PVE API"), (HA, 80, "Home Assistant"), (ADGUARD, 80, "AdGuard panel"),
                (ROUTER, 80, "panel routera")]
 EXPECT = {
