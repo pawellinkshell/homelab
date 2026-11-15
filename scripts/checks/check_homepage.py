@@ -11,7 +11,10 @@
 - żadna nazwa kafelka nie powtarza się (jeden pełny kafelek na host i aplikację, HOM-240),
 - każdy proxmoxVMID w services.yaml ma też proxmoxNode,
 - każda grupa z services.yaml i bookmarks.yaml ma w settings.yaml → layout wpis z `tab` (strona panelu),
-  a layout nie wymienia grup, których nie ma (HOM-137).
+  a layout nie wymienia grup, których nie ma (HOM-137),
+- kafelek aplikacji na stronach Media i pliki, Smart home, Finanse, Dokumenty i Zdrowie, który prowadzi
+  do sieci domowej albo tailnetu, ma `lan` (IP:port albo „brak”) i `tailscale` (*.tail5ef6d5.ts.net albo
+  „trasa”); format i zgodność z `href` sprawdzane na każdym kafelku z tymi polami (HOM-292, HOM-297).
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
 Bez PyYAML poza CI (zmienna CI nie ustawiona) skrypt wypisuje SKIP i kończy się kodem 0 (HOM-88):
@@ -22,6 +25,7 @@ import glob
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 try:
     import yaml
@@ -34,6 +38,10 @@ except ImportError:
 BASE = "deploy/homepage"
 UPDATE_TILES = ("http://hoststats:8080/api/updates/systemy", "http://hoststats:8080/api/updates/aplikacje")
 VAR_RE = re.compile(r"\{\{\s*(HOMEPAGE_VAR_[A-Z0-9_]+)\s*\}\}")
+APP_TABS = {"Media i pliki", "Smart home", "Finanse", "Dokumenty", "Zdrowie"}
+LAN_RE = re.compile(r"^(?:(?:https?|smb)://)?192\.168\.51\.\d{1,3}:\d{1,5}$")
+TS_RE = re.compile(r"^[a-z0-9-]+\.tail5ef6d5\.ts\.net(?::\d{1,5})?$")
+HOME_RE = re.compile(r"^https?://(?:192\.168\.51\.\d{1,3}|[a-z0-9-]+\.tail5ef6d5\.ts\.net)(?::\d+)?(?:/|$)")
 
 
 def lxc_tiles():
@@ -119,6 +127,50 @@ def check_layout(errors):
             errors.append(f"{BASE}/config/settings.yaml: layout ma grupę „{name}”, której nie ma w services.yaml ani bookmarks.yaml")
 
 
+def address_errors(layout, services):
+    """Adresy pod kafelkami aplikacji (HOM-292): pola `lan` i `tailscale`, które custom.js pokazuje pod opisem."""
+    errs = []
+    for group in services or []:
+        for gname, entries in group.items():
+            tab = (layout.get(gname) or {}).get("tab")
+            for entry in entries if isinstance(entries, list) else []:
+                for name, body in entry.items():
+                    if not isinstance(body, dict):
+                        continue
+                    href = str(body.get("href", ""))
+                    lan, ts = body.get("lan"), body.get("tailscale")
+                    links = (href, str(body.get("siteMonitor", "")))
+                    if tab in APP_TABS and any(HOME_RE.match(u) for u in links) and (not lan or not ts):
+                        errs.append(f"kafelek „{name}” (strona {tab}) nie ma `lan` albo `tailscale`: "
+                                    "dopisz adres w domu (IP:port) i adres Tailscale")
+                    if lan is None and ts is None:
+                        continue
+                    lan, ts = str(lan or ""), str(ts or "")
+                    if not (lan == "brak" or LAN_RE.match(lan)):
+                        errs.append(f"kafelek „{name}”: `lan: {lan}` — oczekiwane 192.168.51.x:port albo „brak”")
+                    if not (ts == "trasa" or TS_RE.match(ts)):
+                        errs.append(f"kafelek „{name}”: `tailscale: {ts}` — oczekiwane <nazwa>.tail5ef6d5.ts.net albo „trasa”")
+                    if lan == "brak" and ts == "trasa":
+                        errs.append(f"kafelek „{name}”: „brak” i „trasa” razem to brak jakiegokolwiek adresu")
+                    u = urlsplit(href)
+                    if LAN_RE.match(lan) and u.hostname and u.hostname.startswith("192.168.51."):
+                        want = f"{u.hostname}:{u.port or (443 if u.scheme == 'https' else 80)}"
+                        if re.sub(r"^[a-z]+://", "", lan) != want:
+                            errs.append(f"kafelek „{name}”: `lan: {lan}` nie zgadza się z href ({want})")
+                    if TS_RE.match(ts) and (u.hostname or "").endswith(".ts.net") and ts != u.netloc:
+                        errs.append(f"kafelek „{name}”: `tailscale: {ts}` nie zgadza się z href ({u.netloc})")
+    return errs
+
+
+def check_addresses(errors):
+    try:
+        load = lambda name: yaml.safe_load(open(f"{BASE}/config/{name}", encoding="utf-8").read()) or {}
+        layout, services = load("settings.yaml").get("layout") or {}, load("services.yaml")
+    except (OSError, yaml.YAMLError, AttributeError, TypeError):
+        return  # błąd składni jest zgłaszany osobno
+    errors += [f"{BASE}/config/services.yaml: {e}" for e in address_errors(layout, services)]
+
+
 def main():
     errors, used = [], {}
     for path in sorted(glob.glob(f"{BASE}/config/*.yaml")):
@@ -147,13 +199,14 @@ def main():
 
     check_tiles(errors)
     check_layout(errors)
+    check_addresses(errors)
 
     if errors:
         print("Homepage — błędy:")
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy.")
 
 
 if __name__ == "__main__":
