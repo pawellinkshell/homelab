@@ -28,6 +28,7 @@ import os
 import random
 import socket
 import struct
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -363,7 +364,22 @@ def poczta_webmail():
 
 
 def poczta_imap():
-    raise Skip("logowanie IMAP i lista folderów: Dovecot ma port tylko w sieci Dockera (następny krok HOM-174)")
+    """HOM-316: Dovecot has no port outside the Docker network (and must not get one), so the
+    check runs inside it: `doveadm mailbox list` as the webmail user through ssh docker (the
+    path of the weekly cleanup). It needs no password: the user name is the first field of
+    webmail.passwd and the hash is never read."""
+    cmd = ("U=$(cut -d: -f1 /opt/poczta/webmail/sekrety/webmail.passwd | head -1); "
+           "test -n \"$U\" && docker exec poczta-dovecot doveadm mailbox list -u \"$U\"")
+    try:
+        r = subprocess.run(["ssh", "docker", cmd], capture_output=True, text=True, timeout=TIMEOUT * 3)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Fail(f"ssh docker: {type(e).__name__}")
+    if r.returncode != 0:
+        raise Fail(f"Dovecot: doveadm mailbox list zakończone kodem {r.returncode}: {r.stderr.strip()[:120]}")
+    folders = [x for x in r.stdout.splitlines() if x.strip()]
+    if "INBOX" not in folders:
+        raise Fail(f"Dovecot: lista folderów bez INBOX ({len(folders)} pozycji)")
+    return f"Dovecot widzi {len(folders)} folderów"
 
 
 def simple(url, want_body=None, want_status=200):
