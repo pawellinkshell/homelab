@@ -31,7 +31,7 @@ Trial mode ("tryb próbny"): thresholds are provisional until the owner grades a
 Commands:
     odsiew.py loop            scan every $ODSIEW_CO_ILE s, report once a day; on $ODSIEW_PROBKA_DZIEN
                               the rule review and the weekly summary (default)
-    odsiew.py raz             one scan pass
+    odsiew.py raz             one scan pass (city break fares by hand: loty.py raz, HOM-282)
     odsiew.py raport [--wyslij]   print the report for the last 24 h; --wyslij pushes it
     odsiew.py zestawienie [--wyslij]   print the weekly summary for the last 7 days (HOM-170)
     odsiew.py subskrypcje [--skanuj [DNI]]   print the subscription list (HOM-202); --skanuj
@@ -72,6 +72,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
+import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
@@ -1928,6 +1929,32 @@ def przeglad_tygodniowy(db, now, ask=None, post=None):
     return {k: v for k, v in wynik.items() if k != "komentarz"}
 
 
+def czas_na_loty(db, now):
+    """True once per ISO week, on PROBKA_DZIEN after GODZINA_RAPORTU, until PRZEGLAD_PROBY
+    failed attempts that week (HOM-282). Without the Travelpayouts token: never."""
+    t = datetime.datetime.fromtimestamp(now)
+    tydzien = t.strftime("%G-W%V")
+    proby = json.loads(meta(db, "loty_proby") or "{}")
+    return (t.weekday() == PROBKA_DZIEN and t.strftime("%H:%M") >= GODZINA_RAPORTU
+            and meta(db, "loty_tydzien") != tydzien
+            and proby.get(tydzien, 0) < PRZEGLAD_PROBY and bool(loty.wczytaj_token()))
+
+
+def loty_tygodniowe(db, now, **kw):
+    """The loop's call: city break fares (loty.przebieg, ~6 min). An error is a failed attempt."""
+    tydzien = datetime.datetime.fromtimestamp(now).strftime("%G-W%V")
+    try:
+        wynik = loty.przebieg(STAN, now, **kw)
+    except Exception as e:  # noqa: BLE001 - the API or a bad answer; tried again next pass
+        wynik = {"ts": now, "blad": f"{type(e).__name__}: {e}"[:200]}
+    if wynik.get("blad"):
+        proby = json.loads(meta(db, "loty_proby") or "{}")
+        ustaw_meta(db, "loty_proby", json.dumps({tydzien: proby.get(tydzien, 0) + 1}))
+    else:
+        ustaw_meta(db, "loty_tydzien", tydzien)
+    return wynik
+
+
 def linia_przegladu(now):
     """The weekly summary line about this week's review, or None."""
     p = wczytaj_json(os.path.join(STAN, "przeglad-regul.json")) or {}
@@ -2073,6 +2100,8 @@ def petla():
                 rap = raport_dzienny(db, now)
             if wynik.get("blad") != "brak-klucza" and czas_na_przeglad(db, now):
                 wynik["przeglad"] = przeglad_tygodniowy(db, now)   # before the summary: its line
+            if czas_na_loty(db, now):   # before the summary: it shows the candidates
+                wynik["loty"] = loty_tygodniowe(db, now)
             if wynik.get("blad") != "brak-klucza" and czas_na_zestawienie(db, now):
                 wynik["zestawienie"] = zestawienie_tygodniowe(db, now)
         except Exception as e:  # keep the service alive; the error lands on the tile

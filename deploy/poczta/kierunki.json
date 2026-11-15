@@ -1,0 +1,25 @@
+{
+ "opis": "Kierunki city breaków (HOM-282): kody IATA miast (wszystkie lotniska miasta) i nazwy do zestawienia. loty.py pyta Travelpayouts o loty bezpośrednie z każdego lotniska w dojazdy.json do każdego z tych miast, na 3 miesiące naprzód. Więcej kierunków = więcej zapytań (lotniska × kierunki × 3 na tydzień, limit MAX_ZAPYTAN w loty.py).",
+ "kierunki": [
+  {"kod": "LIS", "miasto": "Lizbona"},
+  {"kod": "OPO", "miasto": "Porto"},
+  {"kod": "BCN", "miasto": "Barcelona"},
+  {"kod": "MAD", "miasto": "Madryt"},
+  {"kod": "AGP", "miasto": "Malaga"},
+  {"kod": "VLC", "miasto": "Walencja"},
+  {"kod": "PMI", "miasto": "Palma"},
+  {"kod": "ROM", "miasto": "Rzym"},
+  {"kod": "MIL", "miasto": "Mediolan"},
+  {"kod": "NAP", "miasto": "Neapol"},
+  {"kod": "VCE", "miasto": "Wenecja"},
+  {"kod": "PAR", "miasto": "Paryż"},
+  {"kod": "LON", "miasto": "Londyn"},
+  {"kod": "DUB", "miasto": "Dublin"},
+  {"kod": "EDI", "miasto": "Edynburg"},
+  {"kod": "AMS", "miasto": "Amsterdam"},
+  {"kod": "CPH", "miasto": "Kopenhaga"},
+  {"kod": "ATH", "miasto": "Ateny"},
+  {"kod": "NCE", "miasto": "Nicea"},
+  {"kod": "MLA", "miasto": "Malta"}
+ ]
+}
