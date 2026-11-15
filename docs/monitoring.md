@@ -26,7 +26,7 @@ Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`)
 
 ### Kopie
 
-Dane obu narzędzi leżą na dysku CT 101 (`/opt/homepage/beszel-data`, `/opt/homepage/gatus-data`), więc obejmuje je nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
+Dane obu narzędzi leżą na dysku CT 101 (`/opt/homepage/beszel-data`, `beszel-agent-data`, `gatus-data`), więc obejmuje je nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
 
 ## Dysk CT 101: polityka miejsca
 

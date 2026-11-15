@@ -130,6 +130,9 @@ services:
     env_file:
       - path: beszel-agent.env
         required: false
+    volumes:
+      # fingerprint = stała tożsamość systemu w hubie po restarcie (jak w oficjalnym compose)
+      - ./beszel-agent-data:/var/lib/beszel-agent
     read_only: true
     security_opt:
       - no-new-privileges:true

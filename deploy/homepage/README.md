@@ -187,7 +187,7 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
 ## Beszel i Gatus (HOM-249)
 
-Stos zawiera też dwa narzędzia monitoringu: Beszel (`beszel` + `beszel-agent`, port 8160, kontenery Dockera) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](beszel-agent.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000). Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
+Stos zawiera też dwa narzędzia monitoringu: Beszel (`beszel` + `beszel-agent`, port 8160, kontenery Dockera) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](beszel-agent.env.example)), dane `beszel-data/`, `beszel-agent-data/` i `gatus-data/` (uid 1000). Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
 
 ## Zrzuty panelu
 
