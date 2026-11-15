@@ -280,6 +280,11 @@ def _apple_records(stream):
             el.clear()
 
 
+# The XML inside the zip is named after the phone's language: "eksport.xml" on a Polish
+# iPhone (HOM-299). export_cda.xml (clinical documents) is a different format.
+APPLE_XML = ("export.xml", "eksport.xml")
+
+
 def apple_points(root):
     """Apple Health export (zip or export.xml) → selected records; later exports win."""
     seen = {}
@@ -289,8 +294,8 @@ def apple_points(root):
                 recs = list(_apple_records(f))
         else:
             with zipfile.ZipFile(path) as z:
-                member = next((n for n in z.namelist() if n.endswith("/export.xml")
-                               or n == "export.xml"), None)
+                member = next((n for n in z.namelist()
+                               if n.rsplit("/", 1)[-1] in APPLE_XML), None)
                 if member is None:
                     continue
                 with z.open(member) as f:
