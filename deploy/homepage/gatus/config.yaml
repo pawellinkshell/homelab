@@ -1,0 +1,158 @@
+# Gatus (HOM-249): historia dostępności usług. Sondy jak siteMonitor na kafelkach Homepage
+# plus hosty i DNS. Jedyne źródło konfiguracji: ten plik (pve-op app-deploy homepage).
+# Bez alertów: awarie widać na kafelku „Dostępność usług” i na stronie Gatusa (:8170).
+# Aplikacje sprawdzamy pod adresem w LAN (192.168.51.12), tak jak siteMonitor.
+storage:
+  type: sqlite
+  path: /data/gatus.db
+web:
+  port: 8080
+ui:
+  title: Dostępność usług · homelab
+  header: Dostępność usług
+
+endpoints:
+  - name: Homepage
+    group: Aplikacje
+    url: "http://192.168.51.12:3000"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: hoststats
+    group: Aplikacje
+    url: "http://192.168.51.12:8080/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Immich
+    group: Aplikacje
+    url: "http://192.168.51.12:2283"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Immich Power Tools
+    group: Aplikacje
+    url: "http://192.168.51.12:8001"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Jellyfin
+    group: Aplikacje
+    url: "http://192.168.51.12:8096"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Navidrome
+    group: Aplikacje
+    url: "http://192.168.51.12:4533"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: FileBrowser Quantum
+    group: Aplikacje
+    url: "http://192.168.51.12:8090"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Zdrowie (Grafana)
+    group: Aplikacje
+    url: "http://192.168.51.12:8150/api/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Firefly III
+    group: Aplikacje
+    url: "http://192.168.51.12:8100/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Rozliczenia (Spliit)
+    group: Aplikacje
+    url: "http://192.168.51.12:8120/api/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Paperless-ngx
+    group: Aplikacje
+    url: "http://192.168.51.12:8000"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Poczta (webmail)
+    group: Aplikacje
+    url: "http://192.168.51.12:8110"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Paperless dla Claude (MCP)
+    group: Aplikacje
+    url: "http://192.168.51.12:8130/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Beszel
+    group: Aplikacje
+    url: "http://192.168.51.12:8160/api/health"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Bramka podglądu
+    group: Agenci
+    url: "http://192.168.51.12:8200/zdrowie"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Przeglądarka agentów
+    group: Agenci
+    url: "http://192.168.51.12:8205/zdrowie"
+    interval: 2m
+    conditions: ["[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+
+  - name: Lenovo PVE
+    group: Hosty
+    url: "https://192.168.51.10:8006"
+    interval: 2m
+    client:
+      insecure: true  # samopodpisany certyfikat PVE; sprawdzamy tylko, czy panel odpowiada
+    conditions: ["[STATUS] < 500"]
+  - name: Home Assistant
+    group: Hosty
+    url: "http://192.168.51.11:8123"
+    interval: 2m
+    conditions: ["[STATUS] < 500"]
+  # ASUS pracuje tylko w oknie backupu (ok. 01:55–04:47). Poza nim sondy stoją w przerwie
+  # technicznej (04:50 + 21 h 5 min = 01:55), więc uśpiony ASUS nie liczy się jako awaria.
+  - name: ASUS PVE
+    group: Hosty
+    url: "https://192.168.51.14:8006"
+    interval: 2m
+    client:
+      insecure: true
+    maintenance-windows:
+      - start: "04:50"
+        duration: 21h5m
+        timezone: Europe/Warsaw
+    conditions: ["[STATUS] < 500"]
+  - name: Proxmox Backup Server
+    group: Hosty
+    url: "https://192.168.51.14:8007"
+    interval: 2m
+    client:
+      insecure: true
+    maintenance-windows:
+      - start: "04:50"
+        duration: 21h5m
+        timezone: Europe/Warsaw
+    conditions: ["[STATUS] < 500"]
+
+  - name: Router
+    group: Sieć
+    url: "http://192.168.51.1"
+    interval: 2m
+    conditions: ["[STATUS] < 500"]
+  - name: AdGuard (panel)
+    group: Sieć
+    url: "http://192.168.51.13"
+    interval: 2m
+    conditions: ["[STATUS] < 500"]
+  - name: AdGuard (DNS w domu)
+    group: Sieć
+    url: "192.168.51.13"
+    interval: 2m
+    dns:
+      query-name: "pve.home"
+      query-type: "A"
+    conditions: ["[DNS_RCODE] == NOERROR", "[BODY] == 192.168.51.10"]
+  - name: Internet (DNS przez AdGuard)
+    group: Sieć
+    url: "192.168.51.13"
+    interval: 5m
+    dns:
+      query-name: "github.com"
+      query-type: "A"
+    conditions: ["[DNS_RCODE] == NOERROR"]

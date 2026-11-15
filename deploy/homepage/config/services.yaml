@@ -243,6 +243,13 @@
               label: Pominięte
             - field: czas
               label: Stan z
+    - Dostępność usług:
+        icon: gatus.png
+        href: http://192.168.51.12:8170
+        description: Gatus · historia dostępności aplikacji, hostów i DNS co 2 min · ASUS tylko w oknie backupu
+        widget:
+          type: gatus
+          url: http://gatus:8080
     - Renovate:
         icon: si-renovatebot
         href: https://developer.mend.io/github/pawellinkshell/homelab
@@ -294,6 +301,12 @@
             items: pozycje
             name: nazwa
             label: stan
+
+    - Kontenery CT 101:
+        icon: beszel.png
+        href: http://192.168.51.12:8160
+        description: Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia
+        siteMonitor: http://192.168.51.12:8160/api/health
 
 - Sieć:
     - Router ASUS RT-AX89X:

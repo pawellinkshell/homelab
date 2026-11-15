@@ -137,6 +137,7 @@ Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://lin
 | Linia | Skąd | Kiedy 🟡 / 🔴 |
 |---|---|---|
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
+| Hosty: dysk CT 101 | `statvfs` katalogu danych `hoststats` (leży na dysku `/` CT 101), pole `dysk_ct101` (HOM-249) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#dysk-ct-101-polityka-miejsca) |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
 | Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
 | Aktualizacje | wiersze kafelków „Systemy” i „Aplikacje” | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
@@ -183,6 +184,10 @@ WUD 9 nie uruchomi się bez konta administratora:
 - `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
 
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
+
+## Beszel i Gatus (HOM-249)
+
+Stos zawiera też dwa narzędzia monitoringu: Beszel (`beszel` + `beszel-agent`, port 8160, kontenery Dockera) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](beszel-agent.env.example)), dane `beszel-data/`, `beszel-agent-data/` i `gatus-data/` (uid 1000). Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
 
 ## Zrzuty panelu
 
