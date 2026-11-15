@@ -3,7 +3,7 @@ type: Module
 description: Household ledger fed by banks, plus partner settlements.
 code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-updated: 2026-11-15 (HOM-147, HOM-247, HOM-237, HOM-216, HOM-185, HOM-171, HOM-217, HOM-225)
+updated: 2026-11-15 (HOM-309, HOM-147, HOM-247, HOM-237, HOM-216, HOM-185, HOM-171, HOM-217, HOM-225)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -13,7 +13,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Daily bank pull at 05:30 via Enable Banking (last 7 days, dedupe by bank id; pending transactions skipped). Connected: ING, Revolut, PayPal, VeloBank. Alior, PKO, Erste: CSV statements until connected (state 2026-11-12).
 - PayPal foreign-currency entries get PLN at the NBP mid rate and tag `kurs-szacowany`.
 - Tokens: `data-importer` (`/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN`), `homepage` (`/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN`).
-- Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (receipt reader via `claude -p`; Paperless via the agent gate :8202 with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank. Tests `test_*.py` there.
+- Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (receipt reader via `claude -p`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank. Tests `test_*.py` there.
 - Partner rules: tag `wspólne z partnerką` (set by owner), category „Rozliczenia z partnerką”; local rules file `~/.config/homelab/finanse.json` (not in repo).
 - Bills (HOM-147): `date` = first payment of the standing order (day 5 for Alior „previous working day” bills 12/13, since Firefly has no holiday shift), notes line 1 „Od … do …”/„Od …, bezterminowo”, end_date only on instalments (Firefly keeps listing pay dates past it; set bill inactive after last instalment). Own transfers Erste→Alior 6000 and Alior→PKO 3850 are recurrences 1–2, `active=false` on purpose (bank import brings them; active would duplicate). Bill rules 1–15, 89–92 checked vs full history 2026-11-15.
 - Spliit (`/opt/spliit`, :8120, Tailscale `rozliczenia`) computes who owes whom; Firefly never stores a fixed share.
