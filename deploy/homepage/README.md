@@ -123,11 +123,13 @@ Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poni
 | `temperatura` | Lenovo, ASUS: najwyższa temperatura w każdym odcinku | jak kafelek hosta: 🟢 < 70 °C · 🟡 70–84 °C · 🔴 ≥ 85 °C |
 | `bateria` | Lenovo, ASUS: najniższy poziom w każdym odcinku | 🟢 zasilacz · 🟡 praca na baterii · 🔴 < 20 % |
 | `internet` | opóźnienie (średnia) i pasek dostępności | 🟡 opóźnienie > 80 ms; pasek jak „Dostępność internetu”: 🟢 100 % · 🟡 ≥ 99 % · 🔴 mniej |
-| `dyski` | dysk systemowy Lenovo, Crucial X9 Pro, WD 12 TB | 🟢 < 80 % · 🟡 80–89 % · 🔴 ≥ 90 % |
+| `dyski` | dysk systemowy Lenovo i ASUS-a, Crucial X9 Pro, WD 12 TB | 🟢 < 80 % · 🟡 80–89 % · 🔴 ≥ 90 % |
+| `goscie` | jeden wiersz na każdy działający kontener (CT) i maszynę wirtualną (VM) na Lenovo i ASUS-ie | jak `dyski` |
 
 - Przełącznik „24 h · 7 dni” na górze wykresu to zwykły odnośnik (`?zakres=24h` albo `?zakres=7d`). Odcinek ma 5 min w widoku 24 h i 30 min w widoku 7 dni. Przerwa w linii oznacza brak odczytów (ASUS śpi w dzień).
 - Po prawej: wartość teraz (odczyt nie starszy niż 10 min, inaczej „uśpiony” albo „brak odczytu”) i zakres min–maks z wybranego okresu; przy dyskach zmiana w okresie.
-- Zajętość dysków `hoststats` zapisuje co 10 min w tabeli `disks` (historia 8 dni, jak temperatura i bateria). Dla WD 12 TB „teraz” to ostatni nocny odczyt.
+- Zajętość dysków `hoststats` zapisuje co 10 min w tabeli `disks` (historia 8 dni, jak temperatura i bateria). Dla dysków ASUS-a „teraz” to ostatni nocny odczyt.
+- Kafelek „Zajętość dysków” ma drugi przełącznik „Hosty · CT i VM” ([HOM-293](https://linear.app/pawel-linkshell-homelab/issue/HOM-293)): widok `goscie` w tej samej ramce. Zajętość CT pochodzi z listy gości w API PVE, zajętość VM z agenta QEMU (systemy plików na dyskach VM, bez obrazów tylko do odczytu). Wystarcza token tylko do odczytu `homepage@pve!homepage` (PVEAuditor). VM bez agenta nie ma wiersza. Gość, który był w okresie, a teraz nie działa, ma szary napis „wyłączony”; goście ASUS-a w dzień pokazują ostatni nocny odczyt.
 - Strona odświeża się sama co 5 min. Nagłówek `Content-Security-Policy` zabrania wczytywania czegokolwiek z zewnątrz i pozwala osadzić stronę tylko w panelu (`frame-ancestors`, adres z `HOSTSTATS_PANEL_ORIGIN`).
 - Wysokość ramek ustawia `config/custom.css` (sekcja „Wykresy historii”), osobno dla stron z 1, 2 i 3 wykresami.
 

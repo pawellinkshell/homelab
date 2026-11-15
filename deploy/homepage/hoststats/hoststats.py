@@ -26,7 +26,7 @@ zgody banków, aktualizacje do kliknięcia); Linear i GitHub osobnymi kluczami t
 
 Sekrety czyta ze zmiennych środowiskowych (te same co Homepage, z .env):
 HOMEPAGE_VAR_GLANCES_PASSWORD, HOMEPAGE_VAR_PVE_TOKEN_*, HOMEPAGE_VAR_ASUS_PVE_TOKEN_*.
-Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor).
+Tylko odczyt: Glances (sensors, fs) i PVE (PVEAuditor; zajętość CT z listy, VM z agenta QEMU, HOM-293).
 """
 import base64
 import datetime
@@ -140,6 +140,11 @@ def read_host(cfg):
         "uptime": st.get("uptime", 0),
         "vms": [(v["vmid"], v.get("status")) for v in vms],
         "cts": [(c["vmid"], c.get("status")) for c in cts],
+        # zajętość dysku działających gości dla wykresu „Zajętość dysków” (HOM-293); VM bez `disk`
+        # dostaje odczyt z agenta QEMU w read_vm_disks, tylko gdy wykres i tak zapisuje próbkę
+        "guests": [{"kind": kind, "vmid": g["vmid"], "name": g.get("name") or "", "disk": g.get("disk") or 0,
+                    "maxdisk": g.get("maxdisk") or 0}
+                   for kind, lst in (("ct", cts), ("vm", vms)) for g in lst if g.get("status") == "running"],
         "fs_root": fs.get("/"),
         "fs_data": fs.get(cfg["data_mount"]),
         "net_plugin": "network" in g,
@@ -150,6 +155,32 @@ def read_host(cfg):
             "tx_bps": (up.get("bytes_sent_rate_per_sec") or 0) * 8,
         } if up else None,
     }
+
+
+FS_SKIP = {"erofs", "squashfs", "iso9660", "tmpfs", "overlay"}  # obrazy tylko do odczytu i pamięć
+
+
+def read_vm_disks(cfg, guests):
+    """Uzupełnia `disk`/`maxdisk` VM-ów z agenta QEMU (get-fsinfo; PVEAuditor wystarcza).
+    Liczy tylko systemy plików na dyskach VM-a; bez agenta VM zostaje bez odczytu."""
+    tid, tsec = (os.environ.get(v, "") for v in cfg["token"])
+    auth = {"Authorization": f"PVEAPIToken={tid}={tsec}"}
+    base = f"https://{cfg['ip']}:8006/api2/json/nodes/{cfg['node']}"
+    for g in guests:
+        if g["kind"] != "vm" or g["disk"]:
+            continue
+        try:
+            fss = _get(f"{base}/qemu/{g['vmid']}/agent/get-fsinfo", auth)["data"]["result"]
+        except Exception:  # brak agenta, VM się uruchamia
+            continue
+        used = total = 0
+        for f in fss:
+            if f.get("disk") and f.get("type") not in FS_SKIP and f.get("total-bytes"):
+                used += f.get("used-bytes") or 0
+                total += f["total-bytes"]
+        if total:
+            g["disk"], g["maxdisk"] = used, total
+    return guests
 
 
 def dns_query(server, name, timeout=2.0):
@@ -293,7 +324,8 @@ def collector():
             try:
                 with LOCK:
                     data = STATE[host]["ok"]
-                if data:
+                if data and wykresy.disk_due(con, host, data.get("ts")):
+                    read_vm_disks(HOSTS[host], data.get("guests") or [])
                     wykresy.record_disks(con, host, data)
             except Exception:
                 pass

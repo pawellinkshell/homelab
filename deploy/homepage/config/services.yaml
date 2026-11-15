@@ -507,7 +507,7 @@
     - Zajętość dysków:
         icon: mdi-harddisk
         href: http://192.168.51.12:8080/wykres/dyski
-        description: Systemowy Lenovo, Crucial X9 Pro i WD 12 TB · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
+        description: Hosty (systemowe Lenovo i ASUS-a, Crucial X9 Pro, WD 12 TB) albo każdy działający CT i VM · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
         widget:
           type: iframe
           src: http://192.168.51.12:8080/wykres/dyski
