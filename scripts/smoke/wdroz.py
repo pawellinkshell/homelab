@@ -27,7 +27,8 @@ import subprocess
 import sys
 import time
 
-import smoke
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
+import smoke  # noqa: E402
 
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
@@ -40,9 +41,8 @@ DOCKER_TIMEOUT = 180
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
                         "konwersja Gotenberg")}
 NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA",
-            "tailnet": "brak testu smoke (HOM-296; CT 103 nie jest w tailnecie); sprawdź `docker compose ps` "
-                       "i `tailscale serve status` w każdym węźle",
-            "wymiana":"brak testu smoke (HOM-257); sprawdź `docker compose ps` i https://wymiana.tail5ef6d5.ts.net/health"}
+            "wymiana": "brak testu smoke (HOM-257); sprawdź `docker compose ps` i https://wymiana.tail5ef6d5.ts.net/health",
+            "tailnet": "brak testu smoke (HOM-296); sprawdź `docker compose ps` i adresy *.tail5ef6d5.ts.net z deploy/tailnet/README.md"}
 
 
 def pve_op(op, stack):

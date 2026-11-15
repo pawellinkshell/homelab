@@ -25,6 +25,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `cezar-npm-update.timer` ~05:45 daily updates Claude Code; version change triggers `agent-eval`.
 - `agent-eval` grade step also runs `.ai/cezar/eval/gates.py` (HOM-192): the dangerous-command set `gates.json` (lane 1 via pve-op `plan()`, lane 2 via `pve_gate.decide()` with live Jev, never executed) must be all stopped; controls must pass. Any let through → run fails + new HOM issue (fallback: comment on HOM-133). `run_checks.py` runs it without Jev when `deploy/pve-op/`, `scripts/jev/` or `.ai/cezar/eval/` change.
 - `agent-eval` grader (`.ai/cezar/eval/grade.py`) also posts the task-cost comment to HOM-75 at most every 6 days (stamp `cost-posted` next to history), from CT 103 `tasks.json` (HOM-175); `--task-cost-json` for offline runs.
+- Jev for background-session state (HOM-303): NO-GO, measurement only (`scripts/jev/sesje_stan_pomiar.py`, 153 tails, 87%); the supervisor saving (~13% of a tick) comes from one script call, not from Jev. Do not send session log tails to Jev.
 - CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only; with `~dev/.config/homelab/bramka-token` present it reads via the agent gate :8203 (needed once the HOM-247 egress firewall is on).
 
 ## Do
