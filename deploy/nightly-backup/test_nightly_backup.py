@@ -547,6 +547,7 @@ class Offsite(unittest.TestCase):
         k.CACHE = os.path.join(t, "cache")
         k.is_mount = lambda p: p == k.CRUCIAL
         k.wait_for_night_backup = lambda: True
+        k.BACKUP_PAUSE = 0
         for s in k.SOURCES:
             os.makedirs(os.path.join(k.CRUCIAL, s))
             open(os.path.join(k.CRUCIAL, s, "plik"), "w").close()
@@ -684,6 +685,30 @@ class Offsite(unittest.TestCase):
         st = self.state()
         self.assertEqual(st["wynik"], "blad")
         self.assertEqual(st["ostatni_sukces"], first)
+
+    def test_transient_backup_error_is_retried(self):   # HOM-251: Drive HTTP 500 on 15.11
+        self.configure()
+        real, calls = self.k.Run.backup, []
+
+        def flaky(run):
+            calls.append(1)
+            if len(calls) < 3:
+                return 1, None, [], "Fatal: unable to save snapshot: unexpected HTTP response (500)"
+            return real(run)
+        self.k.Run.backup = flaky
+        try:
+            self.assertEqual(self.run_at(), 0)
+        finally:
+            self.k.Run.backup = real
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(self.state()["wynik"], "ok")
+        self.assertEqual(len([a for a in self.args() if " unlock" in a]), 3)  # start + 2 retries
+
+    def test_backup_error_after_all_tries(self):
+        self.configure()
+        self.put("backup.code", "1")
+        self.assertEqual(self.run_at(), 1)
+        self.assertEqual(len([a for a in self.args() if " backup " in a]), self.k.BACKUP_TRIES)
 
     def test_tools_install_checks_sha(self):
         import bz2

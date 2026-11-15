@@ -63,7 +63,9 @@ CHECK_SUBSET = ENV("KOPIA_PRZEGLAD_DANYCH", "0.5%")     # restic check --read-da
 TAG = "nocna"
 NIGHT_UNIT = "immich-library-backup.service"            # pxar copies read Crucial too
 NIGHT_WAIT = int(ENV("KOPIA_CZEKAJ_S", "3600"))
-PROGRESS_EVERY = 600                                    # s between state writes while running
+BACKUP_TRIES = int(ENV("KOPIA_PROB", "3"))              # restic backup attempts per night
+BACKUP_PAUSE = int(ENV("KOPIA_PAUZA_S", "600"))         # s between attempts
+PROGRESS_EVERY = 600                                   # s between state writes while running
 NOT_CONFIGURED = ("brak-konfiguracji", "brak-repozytorium")
 # Pinned first install; later versions come from `restic self-update` (GPG-signed) and
 # `rclone selfupdate` (signed SHA256SUMS). Bump pins in the repo when the docs say so.
@@ -272,7 +274,17 @@ class Run:
         restic("unlock", timeout=600)  # only stale locks of an interrupted run
 
         signal.signal(signal.SIGTERM, self.on_term)
-        code, summary, errors, stderr = self.backup()
+        # Google Drive answers sporadic 5xx (HOM-251, 15.11: 500 after 21 min). restic reuses
+        # what was already uploaded, so a retry after a pause costs little.
+        for attempt in range(1, BACKUP_TRIES + 1):
+            code, summary, errors, stderr = self.backup()
+            if self.stopped or code in (0, 3) or attempt == BACKUP_TRIES:
+                break
+            log(f"kopia poza domem: restic backup kod {code}, próba {attempt}/{BACKUP_TRIES}: "
+                f"{short(stderr)}; ponawiam za {BACKUP_PAUSE // 60} min", err=True)
+            self.save(opis=f"próba {attempt}/{BACKUP_TRIES} nieudana, ponawiam: {short(stderr, 150)}")
+            time.sleep(BACKUP_PAUSE)
+            restic("unlock", timeout=600)
         self.state.pop("postep", None)
         if self.stopped:
             self.save(wynik="przerwane", opis="przerwane limitem czasu przed oknem nocnym; "

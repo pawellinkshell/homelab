@@ -300,6 +300,7 @@ Po zakończeniu agent przepisze ten fragment na stan „zrobione” i usunie z n
 - Homepage, strona **Kopie i aktualizacje**, kafelek **Kopia poza domem**: ostatnia udana kopia, przy pierwszym wysłaniu procent, dodane dane, wynik niedzielnego przeglądu, wersje restic i rclone.
 - `vzdump-check` (po nocnym backupie i o 06:00): błąd, gdy ostatni przebieg skończył się błędem albo od ponad 30 godzin nie ma udanej kopii (poza pierwszym wysłaniem).
 - Dziennik: `journalctl -u kopia-poza-domem.service` na `pve`.
+- Chwilowe błędy Google Drive (np. HTTP 500, 15.11 po 21 minutach): skrypt ponawia `restic backup` do 3 razy w ciągu nocy z 10 min przerwy (`KOPIA_PROB`, `KOPIA_PAUZA_S`); restic nie wysyła ponownie tego, co już poszło. Błąd w kafelku i w `vzdump-check` pojawia się dopiero po wyczerpaniu prób.
 
 ### Aktualizacje restic i rclone
 
