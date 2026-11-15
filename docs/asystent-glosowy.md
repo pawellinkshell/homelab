@@ -1,6 +1,6 @@
 # Asystent głosowy po polsku
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). To analiza i rekomendacja, nie wdrożenie. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
+> **Stan:** 15 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`deploy/glos`](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md) (Piper i Speech-to-Phrase w CT 101) czeka na merge i wdrożenie. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
 
 ## Stan dziś
 
@@ -36,7 +36,7 @@ Usługi STT i TTS mogą działać jako dodatki w VM 100 albo jako kontenery Dock
 
 | Opcja | Gdzie liczy | Polski | Czas (szacunek, i7-8550U) | RAM | Prywatność |
 |---|---|---|---|---|---|
-| **Speech-to-Phrase** | lokalnie | rozpoznaje tylko gotowe zdania („włącz …”, „jaka temperatura …”) i nazwy z HA. Polski jest na liście wersji 1.4 (Kaldi). Nowa wersja na razie go nie obsługuje | poniżej 1 s | ok. 0,3 GB | nagranie nie wychodzi z domu |
+| **Speech-to-Phrase** | lokalnie | rozpoznaje tylko gotowe zdania („włącz …”, „jaka temperatura …”) i nazwy z HA. Polski jest w wersji 1.4 (model Coqui STT `pl_PL-coqui`). Nowa wersja na razie go nie obsługuje. Wbudowanych polskich zdań jest mało, więc stos ma własne (`deploy/glos/zdania`) | poniżej 1 s | ok. 0,3 GB | nagranie nie wychodzi z domu |
 | **faster-whisper `small` (int8)** | lokalnie | rozumie dowolne zdania, ale myli odmiany i nazwy | 2–4 s | ok. 1 GB | nie wychodzi z domu |
 | faster-whisper `large-v3-turbo` (int8) | lokalnie | najlepszy lokalnie, dobrze radzi sobie z polskim | 6–12 s | ok. 2,5 GB | nie wychodzi z domu |
 | **Home Assistant Cloud** (Nabu Casa, Microsoft Azure) | chmura | bardzo dobry polski | 1–2 s | 0 | nagranie idzie do Azure przez Nabu Casa (bez zapisu według Nabu Casa) |
@@ -90,17 +90,34 @@ Wariant C to abonament za usługę, nie płatność za każde użycie AI. Mimo t
 
 Każdy krok to osobne zadanie HOM z PR. Wdrożenie w CT 101 według zasad repo: kafelek Homepage, backup, aktualizacje.
 
-1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](service-addresses.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski. Obraz `speech-to-phrase` przypięty do wersji 1.4.x i wyłączony z automatycznego scalania Renovate, dopóki nowsza wersja nie obsłuży polskiego (inaczej aktualizacja wyłączy polski).
+1. **Usługi lokalne:** kontenery `wyoming-piper` i `speech-to-phrase` w CT 101 (porty Wyoming tylko w LAN, wpis w [katalogu adresów](service-addresses.md)). W HA: integracja Wyoming i potok Assist „Polski (lokalnie)”, język polski. Obraz `speech-to-phrase` przypięty do wersji 1.4.x: Renovate (`allowedVersions`) i WUD proponują tylko poprawki 1.4.x, dopóki nowsza wersja nie obsłuży polskiego (inaczej aktualizacja wyłączy polski).
 2. **Test na iPhonie (tydzień):** 20 typowych poleceń po polsku (światła, rolety, temperatura, timer, „dobranoc”). Mierzymy odsetek trafień i czas odpowiedzi. Wybór głosu Piper po odsłuchu 2–3 głosów.
 3. **Ocena:** jeśli trafień jest mniej niż 80%, dodajemy faster-whisper `small` i mierzymy ponownie; jeśli dalej słabo, właściciel decyduje o miesiącu próbnym Nabu Casa.
 4. **Satelita:** zakup Voice PE do jednego pokoju, odpowiedzi przez jego głośnik albo przez HomePod mini (AirPlay).
-5. **Claude (opcjonalnie):** mała usługa pośrednia w CT 103 lub CT 104 z `claude -p`, bez narzędzi, limit np. 30 pytań na dobę; w HA jako drugi agent po intencjach lokalnych.
+5. **Claude:** projekt niżej, w sekcji „Claude dla pytań”; wdrożenie w [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315).
 
 ## Decyzje właściciela
 
-1. Czy zgadzasz się na wariant A (lokalny) i kolejność: najpierw pilot Aqara (HOM-258), potem pilot asystenta?
-2. Czy kupić Voice PE od razu, czy dopiero po teście na iPhonie (rekomendacja: po teście)?
-3. Czy Claude ma odpowiadać na pytania głosowe (krok 5)? Jeśli tak, ile pytań na dobę?
+Odpowiedzi z 15.11.2026 (komentarz w HOM-259):
+
+1. Wariant A (lokalny): Speech-to-Phrase, intencje HA i Piper w CT 101. Pilot Aqara (HOM-258) jest zakończony.
+2. Bez Voice PE. Odpowiedzi przez HomePod mini (AirPlay), mikrofonem jest iPhone z aplikacją HA.
+3. Claude z subskrypcji odpowiada tylko na pytania, bez sterowania domem, domyślnie 30 pytań na dobę.
+
+## Wyniki pilota
+
+Uzupełnimy po teście 20 poleceń z [README stosu](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
+
+## Claude dla pytań { #claude-dla-pytan }
+
+Projekt dla [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). Nie jest w stosie `glos`, bo wymaga nowego sekretu: tokenu subskrypcji Claude (`claude setup-token`).
+
+1. **Usługa pośrednia** w CT 101: kontener z Claude Code, który udaje API Ollamy. HA ma wbudowaną integrację Ollama jako agenta rozmowy, więc nie trzeba dodatków z HACS.
+2. **Bez sterowania:** w integracji „Kontroluj Home Assistant” = brak. Claude dostaje tylko tekst pytania, nie widzi encji, nie ma narzędzi (`claude -p` bez narzędzi) i nie ma tokenu HA.
+3. **Kolejność:** w potoku „Polski (lokalnie)” agentem jest Claude z opcją „Preferuj obsługę poleceń lokalnie”. Polecenia domowe obsługuje HA, do Claude'a trafia tylko to, czego intencje nie zrozumiały.
+4. **Limit:** licznik w usłudze, domyślnie 30 pytań na dobę. Potem odpowiedź „Dzienny limit pytań wyczerpany” bez wywołania Claude'a.
+5. **Odpowiedź:** po polsku, 1–3 zdania, bez formatowania, bo czyta ją Piper.
+6. **Ograniczenie:** Speech-to-Phrase rozpoznaje tylko zdania z szablonów, więc swobodnego pytania głosem nie zrozumie. Pytania do Claude'a działają od razu po wpisaniu w Assist; głosem dopiero z drugim potokiem na faster-whisper `small` (wariant B). Decyzja po wynikach pilota.
 
 ## Źródła
 

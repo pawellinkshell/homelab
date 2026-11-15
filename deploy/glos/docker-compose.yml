@@ -1,0 +1,51 @@
+# Asystent głosowy po polsku (HOM-259). CT 101: /opt/glos. Opis: deploy/glos/README.md.
+# Usługi Wyoming dla Home Assistanta (VM 100, integracja Wyoming), porty tylko w LAN:
+#   piper            tekst na mowę   192.168.51.12:10200
+#   speech-to-phrase mowa na tekst   192.168.51.12:10300
+# Dane (głosy, model mowy, wytrenowane zdania) w ./piper-data, ./s2p-models, ./s2p-train: vzdump CT 101,
+# a w razie straty pobierają się i trenują same przy starcie.
+services:
+  piper:
+    image: rhasspy/wyoming-piper:2.5.3@sha256:0f4598a8f8a984275f67c066d7cd96d26ef2601947d0372b8f32c82ae18fb7cd
+    # Głos domyślny; HA może w potoku Assist wybrać inny polski głos, Piper pobierze go sam do ./piper-data.
+    command: ["--voice", "${PIPER_GLOS:-pl_PL-gosia-medium}"]
+    ports:
+      - "192.168.51.12:10200:10200"
+    volumes:
+      - ./piper-data:/data
+    # Healthcheck jest w obrazie (wyoming_piper.health_check).
+    restart: unless-stopped
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+$$'
+  speech-to-phrase:
+    # Tylko 1.4.x: polski (model Coqui STT) ma wersja 1.4, nowa wersja (OHF-Voice/apps) jeszcze nie.
+    # Renovate i WUD patrzą tylko na 1.4.x (renovate.json, etykieta niżej).
+    image: rhasspy/wyoming-speech-to-phrase:1.4.3@sha256:e532f0dbc6b21285c4c784212003865b9167041927328a767cb0beb1a0beaa20
+    # Token długoterminowy HA (konto administratora: lista udostępnionych encji wymaga administratora) tylko w ./.env (600).
+    # Zdania trenuje z nazw encji udostępnionych dla Assist, obszarów i pięter; ponownie co godzinę, jeśli coś się zmieniło.
+    command:
+      - "--hass-websocket-uri"
+      - "${HA_WEBSOCKET:-ws://192.168.51.11/api/websocket}"
+      - "--hass-token"
+      - "${HA_TOKEN:-}"
+      - "--custom-sentences-dir"
+      - "/zdania"
+      - "--retrain-on-start"
+      - "--retrain-seconds"
+      - "3600"
+    ports:
+      - "192.168.51.12:10300:10300"
+    volumes:
+      - ./s2p-models:/models
+      - ./s2p-train:/train
+      - ./zdania:/zdania:ro
+    healthcheck:
+      # Wyoming „describe” → „info”. Serwer słucha dopiero po treningu, stąd długi start_period.
+      test: ["CMD", "/usr/src/.venv/bin/python3", "-c", "import socket; s = socket.create_connection(('127.0.0.1', 10300), 5); s.sendall(b'{\"type\": \"describe\"}\\n'); assert b'info' in s.recv(4096)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 15m
+      retries: 3
+    restart: unless-stopped
+    labels:
+      wud.tag.include: '^1\.4\.\d+$$'
