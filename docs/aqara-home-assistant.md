@@ -1,6 +1,6 @@
 # Aqara M3 i Home Assistant: jak połączyć bez utraty scen
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-11](https://linear.app/pawel-linkshell-homelab/issue/HOM-11). To analiza i rekomendacja, nie wdrożenie. Na urządzeniach i w Home Assistancie niczego nie zmieniano. Agent nie ma dostępu do aplikacji Aqara Home, Apple Home ani do API Home Assistanta (token dla agentów czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)), więc punkty „do sprawdzenia” wykonuje właściciel w pilocie (niżej).
+> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-11](https://linear.app/pawel-linkshell-homelab/issue/HOM-11). Analiza i rekomendacja; pilot z 15 listopada opisano niżej („Wynik pilota”). Agent nie ma dostępu do aplikacji Aqara Home, Apple Home ani do API Home Assistanta (token dla agentów czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)), więc punkty „do sprawdzenia” wykonuje właściciel w pilocie (niżej).
 
 ## Warunek twardy
 
@@ -9,7 +9,7 @@ W Aqara Home są setki scen i automatyzacji. **Żadna ścieżka nie może wymaga
 ## Stan dziś
 
 - Hub **Aqara M3**: koordynator Zigbee wszystkich czujników i przełączników Aqara, router brzegowy Thread, kontroler i most Matter, nadajnik IR. Automatyzacje Aqara wykonuje lokalnie sam hub, jeśli ich wyzwalacze i akcje są lokalne.
-- Hub jest też w **Apple Home** (sposób dodania, HomeKit czy Matter, do sprawdzenia w pilocie: od tego zależy ryzyko dla automatyzacji w Apple Home).
+- Hub jest też w **Apple Home** (przez HomeKit, potwierdzone 14.11 z sieci).
 - **Home Assistant** (VM 100, `192.168.51.11`, [katalog usług](service-addresses.md)) nie ma dziś żadnej integracji Aqara. Ma tylko webhooki i czujniki z innych usług (raport poczty, terminy z dokumentów, wizjer EZVIZ). Czy jest zainstalowana aplikacja Matter Server: do sprawdzenia.
 
 ## Porównanie ścieżek
@@ -53,8 +53,9 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
 - **M3 jest w HA przez Matter.** Hub M3 (firmware 4.5.90) ma nowego kontrolera: fabric `523FC0F81E11FC07`, node 1 (python-matter-server w HA). Drugi fabric `05FAD6D3D04D72B9` (Aqara Home) zostaje. W Aqara Home „Połączone ekosystemy” = 1 (wpis HA).
 - **Liczby:** integracja Matter w HA pokazuje 84 urządzenia (z samym mostem), Aqara Home 89 akcesoriów. Brakuje więc kilku urządzeń; lista wymaga zrzutu listy Matter z HA (agent nie ma jeszcze API HA, token bramki wstrzymany do HOM-247).
 - **Sceny Aqara działają** po dodaniu HA (właściciel, 15.11). Hub zostaje w Apple Home przez HomeKit.
-- **Nie klikać „Łączyć” przy Apple Home** w Ekosystemach Matter stron trzecich: M3 jest w Apple Home przez HomeKit, a drugie sparowanie mogłoby go zdublować.
-- Apple Home: urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
+- **Nie klikać „Łączyć” przy Apple Home** w Ekosystemy Matter innych firm: M3 jest w Apple Home przez HomeKit, a drugie sparowanie mogłoby go zdublować.
+- **Lista brakujących urządzeń: do uzupełnienia** po zrzucie listy urządzeń Matter z HA (prośba do właściciela w HOM-258).
+- Apple Home (automatyzacje na liście: niesprawdzone, czeka na HOM-289): urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
 - Nie parować ponownie urządzeń Aqara; kodów parowania ani danych Thread nie zapisujemy.
 
 ## Cofnięcie
