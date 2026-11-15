@@ -212,6 +212,12 @@ class Run:
         if self.proc and self.proc.poll() is None:
             self.proc.send_signal(signal.SIGINT)
 
+    def pause(self, seconds):
+        # sleeps in short steps so a stop request ends the wait at once
+        end = time.monotonic() + seconds
+        while not self.stopped and time.monotonic() < end:
+            time.sleep(max(0, min(5, end - time.monotonic())))
+
     def backup(self):
         args = ["backup", "--json", "--tag", TAG, "--host", "pve", "--exclude-caches"]
         for e in EXCLUDES:
@@ -283,7 +289,9 @@ class Run:
             log(f"kopia poza domem: restic backup kod {code}, próba {attempt}/{BACKUP_TRIES}: "
                 f"{short(stderr)}; ponawiam za {BACKUP_PAUSE // 60} min", err=True)
             self.save(opis=f"próba {attempt}/{BACKUP_TRIES} nieudana, ponawiam: {short(stderr, 150)}")
-            time.sleep(BACKUP_PAUSE)
+            self.pause(BACKUP_PAUSE)
+            if self.stopped:  # SIGTERM during the pause: no restic runs, nothing to interrupt
+                break
             restic("unlock", timeout=600)
         self.state.pop("postep", None)
         if self.stopped:

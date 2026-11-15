@@ -704,6 +704,31 @@ class Offsite(unittest.TestCase):
         self.assertEqual(self.state()["wynik"], "ok")
         self.assertEqual(len([a for a in self.args() if " unlock" in a]), 3)  # start + 2 retries
 
+    def test_stop_during_retry_pause(self):   # review C1: SIGTERM between tries
+        self.configure()
+        real, calls = self.k.Run.backup, []
+        real_sleep, runs = self.k.time.sleep, []
+
+        def failing(run):
+            runs.append(run)
+            calls.append(1)
+            return 1, None, [], "Fatal: unexpected HTTP response (500)"
+
+        def term_sleep(sec):
+            runs[0].on_term()
+        pause = self.k.BACKUP_PAUSE
+        self.k.BACKUP_PAUSE = 10
+        self.k.Run.backup = failing
+        self.k.time.sleep = term_sleep
+        try:
+            self.assertEqual(self.run_at(), 0)
+        finally:
+            self.k.Run.backup = real
+            self.k.time.sleep = real_sleep
+            self.k.BACKUP_PAUSE = pause
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.state()["wynik"], "przerwane")
+
     def test_backup_error_after_all_tries(self):
         self.configure()
         self.put("backup.code", "1")
