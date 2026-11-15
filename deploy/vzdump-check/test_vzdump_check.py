@@ -247,5 +247,63 @@ class Offsite(unittest.TestCase):
         self.assertTrue(lines[0].startswith("<4>"), lines)
 
 
+class Nas(unittest.TestCase):   # HOM-281
+    GOOD = {"smart_status": {"passed": True}, "power_on_time": {"hours": 1200},
+            "ata_smart_attributes": {"table": [{"id": 5, "raw": {"value": 0}},
+                                               {"id": 197, "raw": {"value": 0}}]},
+            "ata_smart_self_test_log": {"standard": {"table": [
+                {"type": {"string": "Extended offline"},
+                 "status": {"string": "Completed without error", "passed": True}}]}}}
+
+    def test_not_set_up_is_silent(self):
+        self.assertEqual(vc.nas_check(False, False, None, None), (0, []))
+
+    def test_ok(self):
+        code, lines = vc.nas_check(True, True, (40.0, 400.0), self.GOOD)
+        self.assertEqual(code, 0)
+        self.assertIn("dysk sieciowy OK", lines[0])
+
+    def test_unmounted(self):
+        code, lines = vc.nas_check(True, False, None, None)
+        self.assertEqual(code, 1)
+        self.assertIn("nie jest zamontowany", lines[0])
+
+    def test_over_85_percent(self):
+        code, lines = vc.nas_check(True, True, (86.0, 90.0), self.GOOD)
+        self.assertEqual(code, 1)
+        self.assertTrue(lines[0].startswith("<4>OSTRZEŻENIE"), lines)
+        self.assertEqual(len(lines), 1)
+
+    def test_reallocated_sectors(self):
+        smart = dict(self.GOOD, ata_smart_attributes={"table": [{"id": 5, "raw": {"value": 8}}]})
+        code, lines = vc.nas_check(True, True, (10.0, 600.0), smart)
+        self.assertEqual(code, 1)
+        self.assertIn("realokowane sektory 8", lines[0])
+
+    def test_failed_health_and_selftest(self):
+        smart = dict(self.GOOD, smart_status={"passed": False},
+                     ata_smart_self_test_log={"standard": {"table": [
+                         {"status": {"string": "Completed: read failure", "passed": False}}]}})
+        code, lines = vc.nas_check(True, True, (10.0, 600.0), smart)
+        self.assertEqual(code, 1)
+        self.assertIn("zdrowie FAILED", lines[0])
+        self.assertIn("read failure", lines[0])
+
+    def test_unreadable_smart(self):
+        code, lines = vc.nas_check(True, True, (10.0, 600.0), None)
+        self.assertEqual(code, 1)
+        self.assertIn("SMART nieczytelny", lines[-1])
+
+    def test_fstab_parsing(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("# UUID=x /mnt/szybki ext4\nUUID=a /mnt/crucial ext4 defaults 0 2\n")
+        self.assertFalse(vc.nas_in_fstab(f.name))
+        with open(f.name, "a") as g:
+            g.write("UUID=b /mnt/szybki ext4 defaults,nofail 0 2\n")
+        self.assertTrue(vc.nas_in_fstab(f.name))
+        os.unlink(f.name)
+
+
 if __name__ == "__main__":
     unittest.main()

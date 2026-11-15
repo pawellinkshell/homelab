@@ -20,6 +20,8 @@ Na końcu sprawdza zrzuty baz z tej nocy ([HOM-250](https://linear.app/pawel-lin
 
 Potem stan kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251), `kopia-poza-domem` w [`deploy/nightly-backup`](../nightly-backup/README.md)) z `/mnt/crucial/zrzuty-stan/poza-domem.json`. Błąd (kod 1, linia `BŁĄD kopia poza domem: …`): ostatni przebieg zakończony błędem albo brak udanej kopii od ponad 30 godzin. Bez błędu: brak stanu albo kopia jeszcze nieskonfigurowana (linia `OSTRZEŻENIE`, czeka na właściciela), pierwsze wysyłanie w toku lub przerwane limitem czasu (do 27 h od startu przebiegu), przebieg w toku przy udanej kopii sprzed mniej niż 54 h, nieczytelne pojedyncze pliki (`OSTRZEŻENIE`).
 
+Na końcu dysk sieciowy CT 106 `nas` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281), `/mnt/szybki`), tylko gdy ma wpis w `/etc/fstab`. Błąd (kod 1): dysk niezamontowany, SMART nieczytelny, zdrowie inne niż `PASSED`, realokowane, oczekujące lub nieodczytywalne sektory albo nieudany ostatni test SMART (`BŁĄD dysk sieciowy …`); zajętość powyżej 85 % (`OSTRZEŻENIE dysk sieciowy zajęty …`, też kod 1, żeby było widać). Dobry stan daje linię `dysk sieciowy OK: …`.
+
 ## Kiedy działa
 
 1. **Po backupie Immicha** — nakładka na `immich-library-backup.service` (`ExecStopPost=-…`). Uruchamia się po zakończeniu skryptu Immicha, czyli po końcu `vzdump` i po zleceniu wyłączenia ASUS-a. Wynik trafia do dziennika usługi Immicha. Znak `-` sprawia, że błąd `vzdump` nie oznacza backupu Immicha jako nieudanego.

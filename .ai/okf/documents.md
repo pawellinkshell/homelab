@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-15 (HOM-230, HOM-237, HOM-166, HOM-171, HOM-225)
+updated: 2026-11-15 (HOM-230, HOM-167, HOM-237, HOM-166, HOM-171, HOM-225)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
@@ -18,6 +18,7 @@ stale_after: 2027-02-11T00:00:00Z
 - MCP server (HOM-165): container `mcp` (`pvliesdonk/paperless-mcp` v3.0.0), `http://192.168.51.12:8130/mcp`, read only by three locks: Paperless account `mcp` with view perms only (`mcp-schemat.py` resets them), `PAPERLESS_MCP_TOOLS_ALLOW` (20 read tools), per-client bearer tokens in `sekrety/mcp/tokens.toml` (`ct103`, `ct104`). Stateless. Clients: CT 103 `claude` and CT 104 `dev` via `claude mcp add --scope user`. Jev cannot use MCP (decision model, no tools).
 - Deadlines (HOM-163): container `terminy` (`terminy/terminy.py`, account `terminy`, token `sekrety/terminy/token`) fills custom fields Termin/Akcja/Kwota/Załatwione by static rules, never overwrites a set field; state `stan/terminy.json` → hoststats tile, HA, daily phone report. `WERSJA_REGUL` bump = re-read documents without Termin.
 - Claude step (HOM-166): rules tag `do-claude` (kind usually with a deadline but none found, or no correspondent/type); `terminy/uzupelnij.py` runs Claude Code `claude -p` (Sonnet, no tools/settings/MCP, text on stdin) on the owner's subscription (HOM-215; never OpenRouter or an API key): token from `claude setup-token` in `sekrety/terminy/claude`, `TERMINY_CLAUDE_LIMIT` calls/day (default 30, shared with agents). Image is local (`terminy/Dockerfile`, Renovate bumps base + `ARG CLAUDE_CODE_VERSION`); app-deploy does not build: `docker compose build --pull terminy && up -d terminy`. Fills only empty things (title only while it equals the file name; creates a missing correspondent, matching auto), adds a note, tag → `uzupełnione-claude`; confidence < 0.75 or a question → no field writes, tag `do-decyzji`, „❓” lines in the daily report until the owner removes the tag. Switch `TERMINY_CLAUDE` in compose (`"0"` until the 20-doc sample `terminy.py claude-probka 20`).
+- OCR step (HOM-167, owner chose it over paperless-gpt in HOM-160): `terminy/ocr_ai.py`, documents tagged `ocr-ai` (workflow „OCR AI: zdjęcia i notatki”: `IMG_*`, `*.heic`, `consume/notatki`; or by hand) → archived PDF → first 5 pages as JPEG (`pdftoppm`, poppler-utils in the image) → `claude -p` stream-json with images, same token/env/flags as the Claude step → text on top of `content` above a marker line (Tesseract text kept below) + note, tag → `ocr-ai-gotowe`. Shares the daily call counter `wywolania` in `stan/claude.json` (`TERMINY_CLAUDE_LIMIT`); runs before the Claude step. Switch `TERMINY_OCR_AI` (`"0"` until the 10-doc comparison `terminy.py ocr-porownanie 10`, after the HOM-215 token fix). State `stan/ocr-ai.json`, key `ocr_ai` in `terminy.json`.
 - Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303).
 - Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, perms view/change_document, view_customfield, view_tag; workflow gives view on new docs; HOM-225: writes only empty URL field `Firefly` + tag `firefly`, script also creates them and saved view „Firefly: dokumenty z transakcją”; HOM-237: documentlink field `Ta sama transakcja`, filled with the other docs that share the `Firefly` URL) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
@@ -40,5 +41,5 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Check
 - `python3 scripts/smoke/smoke.py paperless` (API, search, MCP health, MCP 401 without token).
-- `docker compose exec -T terminy python /app/terminy.py raport` (no writes); Claude step: `jq .claude stan/terminy.json`.
+- `docker compose exec -T terminy python /app/terminy.py raport` (no writes); Claude step: `jq .claude stan/terminy.json`; OCR step: `jq .ocr_ai stan/terminy.json`.
 - `docker compose ps` in `/opt/paperless`; `ssh pve-op logs pve immich-library-backup.service --since 1d` for the documents step.

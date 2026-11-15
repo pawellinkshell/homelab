@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""nas-dysk — przygotowanie dysku dla CT 106 nas (HOM-281). Uruchamiany jako root na `pve`.
+
+  nas-dysk lista
+      Tylko odczyt: wszystkie dyski z numerem seryjnym, rozmiarem i złączem; chronione
+      (systemowy, Crucial) i zamontowane są oznaczone. Stąd bierze się numer seryjny.
+  nas-dysk sprawdz <NUMER_SERYJNY>
+      Tylko odczyt: który to dysk, SMART (zdrowie, realokacje, sektory oczekujące),
+      istniejące partycje i sygnatury. Niczego nie zmienia.
+  nas-dysk formatuj <NUMER_SERYJNY> --potwierdz <NUMER_SERYJNY>
+      USUWA WSZYSTKO z tego dysku: jedna partycja GPT, ext4 z etykietą „szybki”, wpis w
+      /etc/fstab po UUID (nofail), montowanie w /mnt/szybki, właściciel = root kontenera
+      (100000), na koniec start długiego testu SMART (wynik: `nas-dysk sprawdz`).
+
+Dysk wybiera się wyłącznie po numerze seryjnym (`lsblk -o SERIAL`), nigdy po /dev/sdX.
+Skrypt odmawia, gdy numer pasuje do więcej niż jednego dysku, do dysku systemowego, do
+dysku pod /mnt/crucial (Crucial X9 Pro) albo do dysku z czymkolwiek zamontowanym; przy
+formatowaniu także, gdy SMART nie jest dobry. Kod wyjścia: 0 OK, 1 odmowa/błąd.
+"""
+import json
+import os
+import subprocess
+import sys
+
+MOUNT = "/mnt/szybki"
+LABEL = "szybki"
+PROTECTED = ("/", "/mnt/crucial")          # dyski pod tymi punktami nie mogą być celem
+SIZE_MIN, SIZE_MAX = 500 * 10**9, 1100 * 10**9  # dysk właściciela: 750 GB
+CT_ROOT_UID = 100000                        # root kontenera unprivileged na hoście
+FSTAB = os.environ.get("NAS_FSTAB", "/etc/fstab")
+SMART_BAD_ATTRS = {5: "realokowane sektory", 197: "sektory oczekujące",
+                   198: "sektory nieodczytywalne offline"}
+
+
+class Odmowa(Exception):
+    pass
+
+
+def run(*cmd, check=True, inp=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, input=inp)
+    if check and r.returncode != 0:
+        raise Odmowa(f"{' '.join(cmd)}: kod {r.returncode}: {(r.stderr or r.stdout).strip()[:300]}")
+    return r
+
+
+def disks():
+    """All whole disks from lsblk (with children)."""
+    out = run("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,SERIAL,MODEL,TRAN,MOUNTPOINTS,FSTYPE,PKNAME").stdout
+    return [d for d in json.loads(out)["blockdevices"] if d.get("type") == "disk"]
+
+
+def mounts_of(dev):
+    """Every mount point on the disk or any of its children."""
+    found = [m for m in (dev.get("mountpoints") or []) if m]
+    for c in dev.get("children") or []:
+        found += mounts_of(c)
+    return found
+
+
+def holders_of(dev):
+    """Active non-partition children (LVM LV, RAID array, dm-crypt) on the disk or its partitions."""
+    found = []
+    for c in dev.get("children") or []:
+        if c.get("type") != "part":
+            found.append(f"{c.get('name')} ({c.get('type')})")
+        found += holders_of(c)
+    return found
+
+
+def protected_disks():
+    """Disk names (sda, nvme0n1) under / and /mnt/crucial, resolved through LVM and partitions."""
+    names = set()
+    for mp in PROTECTED:
+        r = run("findmnt", "-n", "-o", "SOURCE", mp, check=False)
+        src = r.stdout.strip()
+        if r.returncode != 0 or not src:
+            continue
+        r = run("lsblk", "-n", "-l", "-s", "-o", "NAME,TYPE", src, check=False)
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1] == "disk":
+                names.add(parts[0])
+    return names
+
+
+def find_disk(serial, all_disks, protected):
+    if not serial or len(serial) < 4:
+        raise Odmowa("podaj pełny numer seryjny dysku (lsblk -o SERIAL)")
+    hits = [d for d in all_disks if (d.get("serial") or "").strip() == serial]
+    if len(hits) != 1:
+        raise Odmowa(f"numer seryjny {serial} pasuje do {len(hits)} dysków (ma pasować do jednego)")
+    d = hits[0]
+    if d["name"] in protected:
+        raise Odmowa(f"{d['path']} ({serial}) to dysk systemowy albo Crucial — nie ruszam")
+    if mounts_of(d):
+        raise Odmowa(f"{d['path']} ma zamontowane: {', '.join(mounts_of(d))} — nie ruszam")
+    if holders_of(d):
+        raise Odmowa(f"{d['path']} jest w użyciu (LVM/RAID/szyfrowanie): {', '.join(holders_of(d))} — nie ruszam")
+    size = int(d.get("size") or 0)
+    if not SIZE_MIN <= size <= SIZE_MAX:
+        raise Odmowa(f"{d['path']} ma {size / 1e9:.0f} GB, oczekiwany dysk ok. 750 GB — nie ruszam")
+    return d
+
+
+def smart(path):
+    """SMART as a dict: {'ok': bool, 'zdrowie': str, 'atrybuty': {id: raw}, 'opis': [...]}.
+
+    USB bridges often need `-d sat`; try plain first, then sat.
+    """
+    data = None
+    for extra in ((), ("-d", "sat")):
+        r = run("smartctl", "-j", "-i", "-H", "-A", "-l", "selftest", *extra, path, check=False)
+        try:
+            data = json.loads(r.stdout)
+        except ValueError:
+            continue
+        if not (r.returncode & 0b11):   # bit 0: bad command line, bit 1: open failed
+            break
+        data = None
+    if data is None:
+        return {"ok": False, "zdrowie": "brak odczytu", "atrybuty": {}, "opis": ["SMART nieczytelny"]}
+    passed = (data.get("smart_status") or {}).get("passed")
+    attrs = {a["id"]: int((a.get("raw") or {}).get("value", 0))
+             for a in (data.get("ata_smart_attributes") or {}).get("table", [])}
+    opis = [f"model {data.get('model_name', '?')}, numer {data.get('serial_number', '?')}, "
+            f"{(data.get('power_on_time') or {}).get('hours', '?')} h pracy"]
+    bad = [f"{name}: {attrs[i]}" for i, name in SMART_BAD_ATTRS.items() if attrs.get(i, 0) > 0]
+    tests = (data.get("ata_smart_self_test_log") or {}).get("standard", {}).get("table") or []
+    if tests:
+        t = tests[0]
+        opis.append(f"ostatni test: {(t.get('type') or {}).get('string', '?')} → "
+                    f"{(t.get('status') or {}).get('string', '?')}")
+    else:
+        opis.append("brak testów w dzienniku SMART")
+    opis += bad
+    return {"ok": passed is True and not bad,
+            "zdrowie": "PASSED" if passed else ("FAILED" if passed is False else "nieznane"),
+            "atrybuty": attrs, "opis": opis}
+
+
+def describe(d):
+    print(f"Dysk: {d['path']} · {d.get('model') or '?'} · numer {d.get('serial')} · "
+          f"{int(d['size']) / 1e9:.0f} GB · {d.get('tran') or '?'}")
+    for c in d.get("children") or []:
+        print(f"  partycja {c['path']}: {c.get('fstype') or 'bez systemu plików'}, "
+              f"{int(c['size']) / 1e9:.0f} GB")
+    sig = run("wipefs", "-n", "-J", d["path"], check=False).stdout.strip()
+    n = len((json.loads(sig) if sig else {}).get("signatures", []))
+    print(f"  sygnatury na całym dysku: {n} (0 = wyczyszczony)")
+
+
+def lista():
+    prot = protected_disks()
+    for d in disks():
+        tag = "CHRONIONY" if d["name"] in prot else ("zamontowany" if mounts_of(d) else "kandydat")
+        print(f"{d['path']}\t{d.get('serial') or '-'}\t{int(d.get('size') or 0) / 1e9:.0f} GB\t"
+              f"{d.get('tran') or '?'}\t{d.get('model') or '?'}\t{tag}")
+    return 0
+
+
+def sprawdz(serial):
+    d = find_disk(serial, disks(), protected_disks())
+    describe(d)
+    s = smart(d["path"])
+    print(f"  SMART: {s['zdrowie']} · " + " · ".join(s["opis"]))
+    print("WYNIK: dysk gotowy do formatowania" if s["ok"] else "WYNIK: SMART niedobry — nie formatuję")
+    return 0 if s["ok"] else 1
+
+
+def fstab_line(uuid):
+    return (f"UUID={uuid} {MOUNT} ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2"
+            f"  # HOM-281 dysk CT 106 nas\n")
+
+
+def update_fstab(uuid, path=FSTAB):
+    with open(path) as f:
+        lines = f.readlines()
+    keep = [l for l in lines if not (l.split() and not l.startswith("#")
+                                     and len(l.split()) > 1 and l.split()[1] == MOUNT)]
+    keep.append(fstab_line(uuid))
+    tmp = path + ".nas-dysk"
+    with open(tmp, "w") as f:
+        f.writelines(keep)
+    os.replace(tmp, path)
+
+
+def formatuj(serial, confirm):
+    if confirm != serial:
+        raise Odmowa("--potwierdz musi powtórzyć ten sam numer seryjny")
+    if os.path.ismount(MOUNT):
+        raise Odmowa(f"{MOUNT} jest już zamontowany — nie formatuję drugi raz")
+    d = find_disk(serial, disks(), protected_disks())
+    describe(d)
+    s = smart(d["path"])
+    print(f"  SMART: {s['zdrowie']} · " + " · ".join(s["opis"]))
+    if not s["ok"]:
+        raise Odmowa("SMART niedobry — nie formatuję")
+    dev = d["path"]
+    print(f"== usuwam sygnatury i tablicę partycji z {dev}")
+    run("wipefs", "-a", dev)
+    run("sfdisk", "--quiet", dev, inp="label: gpt\n,,L\n")
+    run("udevadm", "settle")
+    part = [c for c in (disks_by_serial(serial).get("children") or []) if c.get("type") == "part"]
+    if len(part) != 1:
+        raise Odmowa(f"po partycjonowaniu oczekiwana 1 partycja, jest {len(part)}")
+    p = part[0]["path"]
+    print(f"== ext4 na {p} (etykieta {LABEL})")
+    run("mkfs.ext4", "-q", "-F", "-L", LABEL, "-m", "1", p)
+    uuid = run("blkid", "-s", "UUID", "-o", "value", p).stdout.strip()
+    if not uuid:
+        raise Odmowa("brak UUID nowego systemu plików")
+    update_fstab(uuid)
+    os.makedirs(MOUNT, exist_ok=True)
+    run("systemctl", "daemon-reload")
+    run("mount", MOUNT)
+    os.chown(MOUNT, CT_ROOT_UID, CT_ROOT_UID)
+    os.chmod(MOUNT, 0o755)
+    print(run("findmnt", "-n", "-o", "SOURCE,FSTYPE,OPTIONS", MOUNT).stdout.strip())
+    print(run("df", "-h", MOUNT).stdout.strip())
+    extra = () if smart_open_plain(dev) else ("-d", "sat")
+    r = run("smartctl", "-t", "long", *extra, dev, check=False)
+    est = [l for l in r.stdout.splitlines() if "complete after" in l or "Please wait" in l]
+    print("== długi test SMART uruchomiony: " + (est[0].strip() if est else "sprawdź `nas-dysk sprawdz`"))
+    print(f"WYNIK: {MOUNT} gotowy, UUID={uuid}")
+    return 0
+
+
+def disks_by_serial(serial):
+    for d in disks():
+        if (d.get("serial") or "").strip() == serial:
+            return d
+    raise Odmowa(f"dysk {serial} zniknął po partycjonowaniu")
+
+
+def smart_open_plain(dev):
+    return not (run("smartctl", "-i", dev, check=False).returncode & 0b11)
+
+
+def main(argv):
+    try:
+        if argv == ["lista"]:
+            return lista()
+        if len(argv) == 2 and argv[0] == "sprawdz":
+            return sprawdz(argv[1])
+        if len(argv) == 4 and argv[0] == "formatuj" and argv[2] == "--potwierdz":
+            return formatuj(argv[1], argv[3])
+        print(__doc__.strip(), file=sys.stderr)
+        return 1
+    except Odmowa as e:
+        print(f"ODMOWA: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

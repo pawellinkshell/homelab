@@ -87,30 +87,44 @@ def _token():
     return k
 
 
-def polecenie(system):
-    """Claude Code without tools, settings, MCP servers or a saved session: one answer only."""
-    return [CLAUDE, "-p", "--output-format", "json", "--model", MODEL, "--tools", "",
+def polecenie(system, model=None, obrazy=False):
+    """Claude Code without tools, settings, MCP servers or a saved session: one answer only.
+    obrazy=True (ocr_ai.py, HOM-167): the message on stdin is a stream-json user message with
+    image blocks, so the output is stream-json too (Claude Code requires both, plus --verbose)."""
+    wyjscie = ["--output-format", "stream-json", "--input-format", "stream-json", "--verbose"] if obrazy \
+        else ["--output-format", "json"]
+    return [CLAUDE, "-p", *wyjscie, "--model", model or MODEL, "--tools", "",
             "--system-prompt", system, "--setting-sources", "", "--strict-mcp-config",
             "--no-session-persistence"]
 
 
-def wolaj(system, tresc, timeout=180, run=subprocess.run):
-    """One Claude Code call on the subscription; the document goes in on stdin, never in argv.
-    Returns (answer text, API-price estimate in USD: not money spent)."""
-    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-           "HOME": os.environ.get("HOME", "/tmp"),
-           "CLAUDE_CODE_OAUTH_TOKEN": _token(),
-           "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
-    r = run(polecenie(system), input=tresc, capture_output=True, text=True, timeout=timeout, env=env)
-    try:
-        res = json.loads(r.stdout)
-    except ValueError as e:
-        raise ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout).strip()[:160]}") from e
+def srodowisko():
+    """The only environment the claude process gets: the subscription token, no API key."""
+    return {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "CLAUDE_CODE_OAUTH_TOKEN": _token(),
+            "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+
+
+def wynik(res):
+    """(answer text, cost) from Claude Code's result object, else ClaudeError."""
     if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
         # usage limit, expired token, outage: not the document's fault
         opis_ = res.get("result") if isinstance(res, dict) else None
         raise ClaudeError(f"Claude Code: {str(opis_ or res)[:160]}")
     return res["result"], float(res.get("total_cost_usd") or 0)
+
+
+def wolaj(system, tresc, timeout=180, run=subprocess.run):
+    """One Claude Code call on the subscription; the document goes in on stdin, never in argv.
+    Returns (answer text, API-price estimate in USD: not money spent)."""
+    r = run(polecenie(system), input=tresc, capture_output=True, text=True, timeout=timeout,
+            env=srodowisko())
+    try:
+        res = json.loads(r.stdout)
+    except ValueError as e:
+        raise ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout).strip()[:160]}") from e
+    return wynik(res)
 
 
 # --- prompt and answer ------------------------------------------------------------------

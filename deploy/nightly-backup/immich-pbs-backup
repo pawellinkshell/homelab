@@ -1,8 +1,9 @@
 #!/bin/bash
 # Back up the Immich library (/mnt/crucial/immich) to PBS and prune (HOM-92), then the
 # documents (/mnt/crucial/dokumenty, Paperless-ngx, HOM-105), the mail archive
-# (/mnt/crucial/poczta, HOM-123), the raw health archive (/mnt/crucial/zdrowie/surowe, HOM-278)
-# and the movies and music (/mnt/crucial/media, HOM-96), each to its own group. A documents, mail,
+# (/mnt/crucial/poczta, HOM-123), the raw health archive (/mnt/crucial/zdrowie/surowe, HOM-278),
+# the network disk of CT 106 nas (/mnt/szybki, HOM-281) and the movies and music
+# (/mnt/crucial/media, HOM-96), each to its own group. A documents, mail, network disk,
 # health or media failure does not skip the parts after it; the script exits 1 at the end if any part failed.
 # Runs from immich-library-backup.service, started by the vzdump hook. PBS_REPOSITORY and
 # the PBS password come from /etc/proxmox-backup/immich-backup.env (host only, not in repo).
@@ -120,6 +121,35 @@ elif "$PBC" backup \
   echo "Backup archiwum zdrowia i retencja zakończone."
 else
   echo "BŁĄD: backup archiwum zdrowia ($HEALTH) nie powiódł się." >&2
+  rc=1
+fi
+
+# HOM-281: the network disk of CT 106 nas (own HDD, /mnt/szybki; mp0 has backup=0, so vzdump
+# does not copy it). Not set up yet (no fstab entry) = skip; in fstab but not mounted = error
+# (the empty folder on the system disk must never replace the archive).
+NAS="${NB_NAS:-/mnt/szybki}"
+FSTAB="${NB_FSTAB:-/etc/fstab}"
+if ! grep -qE "^[^#]\S*\s+$NAS\s" "$FSTAB" 2>/dev/null; then
+  echo "Dysk sieciowy: $NAS nie jest skonfigurowany, pomijam."
+elif ! "$MOUNTPOINT" -q "$NAS"; then
+  echo "BŁĄD: dysk sieciowy $NAS nie jest zamontowany (odłączony?)." >&2
+  rc=1
+elif [[ -z "$(find "$NAS" -mindepth 2 -not -name lost+found -print -quit 2>/dev/null)" ]]; then
+  echo "Dysk sieciowy: $NAS pusty, pomijam."
+elif "$PBC" backup \
+     nas.pxar:"$NAS" \
+     --repository "$PBS_REPOSITORY" \
+     --backup-type host \
+     --backup-id nas-auto \
+     --crypt-mode none \
+     --exclude lost+found \
+   && "$PBC" prune \
+     host/nas-auto \
+     --repository "$PBS_REPOSITORY" \
+     "${KEEP_LONG[@]}"; then
+  echo "Backup dysku sieciowego i retencja zakończone."
+else
+  echo "BŁĄD: backup dysku sieciowego ($NAS) nie powiódł się." >&2
   rc=1
 fi
 

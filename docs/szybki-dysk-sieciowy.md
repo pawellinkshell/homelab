@@ -2,6 +2,8 @@
 
 > **Stan:** 14 listopada 2026 r. Zadanie: [HOM-15](https://linear.app/pawel-linkshell-homelab/issue/HOM-15), projekt „Multi-gig, SFP+ i szybki dysk sieciowy”. To badanie i rekomendacja, nie wdrożenie. Ceny są orientacyjne (przedziały z końca 2026 r., bez sprawdzania sklepów): przed zakupem sprawdź bieżące. Dane o dyskach pochodzą z API PVE (token tylko do odczytu) i `df` w CT 101; fizyczne zatoki laptopa trzeba obejrzeć.
 
+> **Decyzja i wdrożenie (15 listopada 2026 r., [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)):** zamiast kupować SSD właściciel daje własny dysk **HDD 2,5" 750 GB, 7200 obr./min**. Taki dysk (ok. 100–130 MB/s) wystarcza dla klientów na 1 GbE; przy 2,5 GbE jest wąskim gardłem, więc SSD z wariantu B zostaje na później. Uwaga fizyczna: zatoka L480 ma **7 mm**, a większość dysków 750 GB 7200 obr./min ma **9,5 mm** i się w niej nie zmieści; wtedy dysk idzie do obudowy USB 3 (wolny port: patrz HOM-281). Adres to `.23`, nie `.18` (`.18` dostał CT 201, `.21`–`.22` są proponowane dla pralki i suszarki). Wdrożenie: [Lenovo PVE, CT 106](lenovo-pve.md#dysk-sieciowy-ct-106), instalacja: [`deploy/nas`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nas).
+
 ## Wymagania
 
 - Szybki, zawsze dostępny dysk w sieci domowej dla komputerów, telewizora i telefonów (pliki robocze, duże kopie, biblioteki).
@@ -38,9 +40,9 @@ Adapter 10 GbE (tylko jeśli w HOM-14 powstanie switch z 10G): Thunderbolt 3 →
 
 - **SMB (Samba)**: działa w Windows, macOS, iOS (Pliki), Androidzie, telewizorach i Linuksie bez dodatków. NFS odpada (słabo na iPhone i Windows), WebDAV jest wolniejszy.
 - **Osobny kontener CT 106 `nas`** (Debian 13, unprivileged), tylko Samba; dysk dołączony przez `mp0` z `/mnt/szybki` na hoście. Dane nie siedzą w CT 101 (Docker), aby usługa i jej dane nie zależały od stosów aplikacji i ich aktualizacji.
-- **Adres:** pierwszy wolny statyczny po `.17`, czyli według mapy `.18` (do potwierdzenia przy wdrożeniu: mapa, rezerwacja na routerze, ARP; rezerwację zakłada właściciel). Nazwa `nas.home` z rezerwacji routera.
+- **Adres:** pierwszy wolny statyczny w chwili wdrożenia: `.23` (`.18`–`.20` zajęte, `.21`–`.22` proponowane dla pralki i suszarki; sprawdzone: mapa, rezerwacja na routerze, ARP; rezerwację zakłada właściciel). Nazwa `nas.home` z rezerwacji routera.
 - **Konta:** osobny użytkownik na osobę, hasła w sejfie Bitwarden, brak gościa. Podział: `wspolne` (cała rodzina), `prywatne-<osoba>`. Bez dostępu do `/mnt/crucial`.
-- **Zdalnie:** Tailscale na `pve` jest już routerem podsieci `192.168.51.0/24`, więc `smb://nas.home` (adres `.18` w tej sieci) działa przez tailnet bez dodatkowej konfiguracji (iPhone: Tailscale „On Demand”, w domowym Wi-Fi wyłączony, więc dostęp zdalny tylko w sieci komórkowej lub po włączeniu ręcznie). Port 445 nie jest wystawiany do internetu i nie używamy Funnel.
+- **Zdalnie:** Tailscale na `pve` jest już routerem podsieci `192.168.51.0/24`, więc `smb://nas.home` (adres `.23` w tej sieci) działa przez tailnet bez dodatkowej konfiguracji (iPhone: Tailscale „On Demand”, w domowym Wi-Fi wyłączony, więc dostęp zdalny tylko w sieci komórkowej lub po włączeniu ręcznie). Port 445 nie jest wystawiany do internetu i nie używamy Funnel.
 - **Zabezpieczenia:** SMB 3 z podpisywaniem, minimalna wersja protokołu SMB3, brak NetBIOS, zapora PVE tylko dla LAN i tailnetu. Zasada „tylko LAN” jak dla reszty usług.
 
 ## Kopia zapasowa
@@ -66,7 +68,7 @@ NVMe 10 Gb/s (wariant C z 10 GbE) wróci do rozmowy dopiero po wyborze switcha w
 ## Zakres wdrożenia (po decyzji właściciela, nowe zadanie)
 
 1. Właściciel kupuje dysk i (B) wyłącza host; agent przygotowuje `deploy/nas/` (konfiguracja Samby, `pct` z `mp0`), opis i testy.
-2. Rezerwacja `.18` na routerze (właściciel), wpis w mapie adresów.
+2. Rezerwacja `.23` na routerze (właściciel), wpis w mapie adresów.
 3. Kafelek Homepage, wiersz w `LXC_TILES` (`hoststats.py`) i „Systemy”.
 4. Backup: `backup=0` na `mp0`, krok `pxar` `host/nas-auto`, sprawdzenie po pierwszej nocy.
 5. Aktualizacje: `unattended-upgrades` w CT, Samba z repozytorium Debiana.

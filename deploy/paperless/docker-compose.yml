@@ -129,7 +129,11 @@ services:
       # pay-as-you-go API key. Token from `claude setup-token`: ./sekrety/terminy/claude.
       # Turned on by a PR after the 20-document sample (terminy.py claude-probka).
       TERMINY_CLAUDE: "0"
-      TERMINY_CLAUDE_LIMIT: "30"   # Claude calls per day: the subscription is shared with the agents
+      TERMINY_CLAUDE_LIMIT: "30"   # Claude calls per day, shared with ocr-ai: the subscription is shared with the agents
+      # OCR of handwriting and note photos (HOM-167, ocr_ai.py): documents tagged ocr-ai, page
+      # images to the same `claude -p`. Turned on by a PR after the 10-document comparison
+      # (terminy.py ocr-porownanie 10), once the token works (HOM-215).
+      TERMINY_OCR_AI: "0"
       HOME: /tmp                   # Claude Code writes its config here (tmpfs)
     labels:
       wud.watch: "false"  # local image; base image and Claude Code are updated by Renovate (Dockerfile)
@@ -141,6 +145,7 @@ services:
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
       - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
+      - ./terminy/ocr_ai.py:/app/ocr_ai.py:ro
       - ./sekrety/terminy:/sekrety:ro
       - ./stan:/stan
       - /etc/localtime:/etc/localtime:ro

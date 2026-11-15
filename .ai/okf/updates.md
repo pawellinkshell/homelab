@@ -3,13 +3,13 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-14 (HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
+updated: 2026-11-15 (HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
 
 ## Facts
-- LXC CT 101/102/103/104/105: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off.
+- LXC CT 101/102/103/104/105/106: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off. CT 106 nas (HOM-281) gets it from `deploy/nas/utworz-ct.sh`; add `106` to the uu manifest and pve-op policy only after the CT exists.
 - Docker images (CT 101): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–13:59. Renovate automerges itself (green „Sprawdzenia PR”, release ≥3 days old) patch/minor/digest/pin in `docker-compose.yml` of `[apps]` stacks; the owner merges the rest (majors, other stacks, Dockerfile, requirements); WUD shows status on Homepage. Images pinned as tag + `@sha256`. npm tools baked into a local image (Claude Code in `deploy/paperless/terminy/Dockerfile`, HOM-215): `custom.regex` manager on `# renovate: datasource=npm depName=…` + `ARG`; after merge `docker compose build --pull <svc>` (app-deploy does not build).
 - Renovate groups: Immich (server+ML), Vaultwarden, EZVIZ proxy, Firefly III, Zbieracz zdrowia (`deploy/zdrowie` Dockerfile + requirements). `garmin-fetch-data` is the one deliberate `latest@sha256` pin (card zdrowie). Python only 3.13.x. Major versions need approval in the Dependency Dashboard. Immich postgres and valkey are disabled.
 - Orange row in tile „Aplikacje” = (a) container older than `main` (merged, not deployed: `ssh pve-op diag 101 docker`), (b) a waiting Renovate PR, or (c) a WUD false alarm (other tag variant, or a version `renovate.json` blocks). Fix (c) with `wud.tag.include` mirroring Renovate (HOM-248).
