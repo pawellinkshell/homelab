@@ -89,6 +89,7 @@ po job-end / job-abort  Hook uruchamia Immich
   +--> pxar /mnt/crucial/dokumenty do host/documents-auto + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-105)
   +--> pxar /mnt/crucial/poczta do host/mail-auto + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-123, pusty folder = pominięty)
   +--> pxar /mnt/crucial/zdrowie/surowe do host/zdrowie-auto + prune keep-daily=14, keep-weekly=8, keep-monthly=12 (HOM-278, pusty folder = pominięty)
+  +--> pxar /mnt/szybki do host/nas-auto + prune jak wyżej (HOM-281, brak dysku w fstab = pominięty, odłączony = błąd)
   +--> pxar /mnt/crucial/media do host/media-library-auto + prune keep-daily=7, keep-weekly=4 (HOM-96, pusty folder = pominięty)
   |
   v
@@ -141,7 +142,7 @@ Adresy używane przez skrypt WoL — każdy cel jest osobnym wierszem:
 | Pole | Ostatni znany wynik |
 |---|---|
 | Źródło | `/mnt/crucial/immich` na Lenovo; wcześniej około 837 GiB |
-| Grupa PBS automatyczna | `host/immich-library-auto`; filmy i muzyka: `host/media-library-auto` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)); dokumenty: `host/documents-auto` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)); poczta: `host/mail-auto` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); archiwum zdrowia: `host/zdrowie-auto` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) |
+| Grupa PBS automatyczna | `host/immich-library-auto`; filmy i muzyka: `host/media-library-auto` ([HOM-96](https://linear.app/pawel-linkshell-homelab/issue/HOM-96)); dokumenty: `host/documents-auto` ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105)); poczta: `host/mail-auto` ([HOM-123](https://linear.app/pawel-linkshell-homelab/issue/HOM-123)); archiwum zdrowia: `host/zdrowie-auto` ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)); dysk sieciowy: `host/nas-auto` ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)) |
 | Ostatni rozmiar przetworzony (2026-11-06) | 836,555 GiB |
 | Dane wymagające backupu w ostatnim przebiegu | 195,47 MiB |
 | Dane ponownie użyte | 836,364 GiB (100,0%) |

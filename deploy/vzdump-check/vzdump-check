@@ -12,12 +12,15 @@ późniejszy udany przebieg (np. ręczny) nie ukrywa nieudanej nocy. Zgłasza te
 wake-pbs-for-backup.service z tej nocy (ASUS nie wstał) oraz brak lub błąd zrzutów baz
 z tej nocy (zrzuty-baz, HOM-250: /mnt/crucial/zrzuty-stan/stan.json) i stan kopii poza
 domem (kopia-poza-domem, HOM-251: /mnt/crucial/zrzuty-stan/poza-domem.json).
+Dysk sieciowy CT 106 nas (HOM-281, /mnt/szybki): zamontowany, zajętość do 85 %, SMART bez
+błędów (zdrowie, realokowane, oczekujące i nieodczytywalne sektory, ostatni test).
 
 Kod wyjścia: 0 = wszystkie zadania tej nocy OK; 1 = któreś zadanie z błędem lub
 ostrzeżeniami, zadanie wciąż trwa, brak zadania tej nocy albo błąd WoL; 2 = nie da się
 odczytać historii zadań. Niczego nie zmienia.
 """
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -30,6 +33,10 @@ WAKE_UNIT = "wake-pbs-for-backup.service"
 DUMPS_STATE = "/mnt/crucial/zrzuty-stan/stan.json"  # zrzuty-baz (HOM-250), w hooku job-start
 OFFSITE_STATE = "/mnt/crucial/zrzuty-stan/poza-domem.json"  # kopia-poza-domem (HOM-251), 05:00
 OFFSITE_MAX_AGE = 30 * 3600    # s; udana kopia co dobę (05:00), sprawdzenie 06:00 i ok. 04:00
+NAS_MOUNT = "/mnt/szybki"      # dysk CT 106 nas (HOM-281); brak wpisu w fstab = nie wdrożony
+NAS_FULL = 85                  # % zajętości, powyżej = błąd (czas na sprzątanie albo większy dysk)
+NAS_BAD_ATTRS = {5: "realokowane sektory", 197: "sektory oczekujące",
+                 198: "sektory nieodczytywalne"}
 OFFSITE_RUN_MAX = 21 * 3600    # s; RuntimeMaxSec usługi + zapas: dłużej „w toku” = przerwana
 
 
@@ -201,6 +208,78 @@ def offsite_check(now, state_path=OFFSITE_STATE):
                f"{hhmm(st.get('ts') or start)} {opis}".rstrip()]
 
 
+def nas_in_fstab(path="/etc/fstab"):
+    try:
+        with open(path) as f:
+            return any(l.split()[1] == NAS_MOUNT for l in f
+                       if len(l.split()) > 1 and not l.lstrip().startswith("#"))
+    except OSError:
+        return False
+
+
+def nas_smart(dev):
+    """smartctl JSON for the disk (USB bridges need -d sat); None when unreadable."""
+    for extra in ([], ["-d", "sat"]):
+        try:
+            r = subprocess.run(["smartctl", "-j", "-H", "-A", "-l", "selftest", *extra, dev],
+                               capture_output=True, text=True, timeout=60)
+            data = json.loads(r.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            continue
+        if not r.returncode & 0b11:
+            return data
+    return None
+
+
+def nas_disk():
+    """(/dev/sdX of the disk under NAS_MOUNT or None, (used %, free GB) or None)."""
+    try:
+        st = os.statvfs(NAS_MOUNT)
+        used = 100 * (1 - st.f_bavail / max(1, st.f_blocks - (st.f_bfree - st.f_bavail)))
+        usage = (used, st.f_bavail * st.f_frsize / 1e9)
+        src = subprocess.run(["findmnt", "-n", "-o", "SOURCE", NAS_MOUNT], capture_output=True,
+                             text=True, timeout=10).stdout.strip()
+        pk = subprocess.run(["lsblk", "-n", "-d", "-o", "PKNAME", src], capture_output=True,
+                            text=True, timeout=10).stdout.strip()
+        return (f"/dev/{pk}" if pk else None), usage
+    except (OSError, subprocess.TimeoutExpired):
+        return None, None
+
+
+def nas_check(in_fstab, mounted, usage, smart):
+    """Return (exit code, [log lines]) for the network disk of CT 106 nas (HOM-281)."""
+    if not in_fstab:
+        return 0, []
+    if not mounted:
+        return 1, [f"<3>BŁĄD dysk sieciowy: {NAS_MOUNT} nie jest zamontowany (odłączony? "
+                   f"ssh pve-op diag pve disk)"]
+    code, out = 0, []
+    used, free = usage if usage else (None, None)
+    if used is not None and used > NAS_FULL:
+        code = 1
+        out.append(f"<4>OSTRZEŻENIE dysk sieciowy zajęty w {used:.0f}% (> {NAS_FULL}%), "
+                   f"wolne {free:.0f} GB")
+    if smart is None:
+        return 1, out + ["<3>BŁĄD dysk sieciowy: SMART nieczytelny"]
+    passed = (smart.get("smart_status") or {}).get("passed")
+    attrs = {a.get("id"): int((a.get("raw") or {}).get("value", 0))
+             for a in (smart.get("ata_smart_attributes") or {}).get("table", [])}
+    bad = [f"{name} {attrs[i]}" for i, name in NAS_BAD_ATTRS.items() if attrs.get(i, 0) > 0]
+    tests = ((smart.get("ata_smart_self_test_log") or {}).get("standard") or {}).get("table") or []
+    last = tests[0] if tests else {}
+    test_ok = (last.get("status") or {}).get("passed", True)
+    if passed is not True or bad or not test_ok:
+        why = ([] if passed is True else ["zdrowie FAILED" if passed is False else "zdrowie nieznane"])
+        why += bad + ([] if test_ok else [f"test: {(last.get('status') or {}).get('string', '?')}"])
+        return 1, out + [f"<3>BŁĄD dysk sieciowy SMART: {', '.join(why)} — skopiuj dane i "
+                         f"wymień dysk"]
+    hours = (smart.get("power_on_time") or {}).get("hours", "?")
+    if code == 0:
+        out.append(f"dysk sieciowy OK: zajęty {used:.0f}%, SMART PASSED, {hours} h pracy"
+                   if used is not None else "dysk sieciowy OK: SMART PASSED")
+    return code, out
+
+
 def main():
     node = socket.gethostname()
     now = time.time()
@@ -213,7 +292,13 @@ def main():
     code, lines = check(node, now, tasks, problem_lines, wake_result())
     d_code, d_lines = dumps_check(now)
     o_code, o_lines = offsite_check(now)
-    code, lines = max(code, d_code, o_code), lines + d_lines + o_lines
+    n_code, n_lines = 0, []
+    if nas_in_fstab():
+        dev, usage = nas_disk()
+        n_code, n_lines = nas_check(True, os.path.ismount(NAS_MOUNT), usage,
+                                    nas_smart(dev) if dev else None)
+    code = max(code, d_code, o_code, n_code)
+    lines = lines + d_lines + o_lines + n_lines
     for l in lines:
         print(l, flush=True)
     return code

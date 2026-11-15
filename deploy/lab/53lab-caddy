@@ -1,0 +1,3 @@
+// CT 107 lab: unattended-upgrades also installs Caddy from its official repository (HOM-230).
+// File: /etc/apt/apt.conf.d/53lab-caddy
+Unattended-Upgrade::Origins-Pattern:: "site=dl.cloudsmith.io";
