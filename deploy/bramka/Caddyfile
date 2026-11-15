@@ -1,15 +1,16 @@
-# Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
+# Bramka podglądu dla agentów AI (HOM-233). CT 108 `bramka` (192.168.51.25, HOM-309):
+# /usr/local/lib/bramka. Opis: docs/bramka-podgladu.md.
 #
 # Each port is one service. A request passes only when all of these hold, in order:
 #   1. it comes from CT 103 (192.168.51.15) or CT 104 (192.168.51.16)        → else 403
 #   2. it carries "Authorization: Bearer <BRAMKA_TOKEN>"                       → else 401
 #   3. it reads: GET/HEAD, or a POST on the service's read list (search),
 #      and is not a protocol upgrade (WebSocket can carry writes)               → else 403
-#   4. the gate has the service's read-only credentials (./.env)              → else 503
+#   4. the gate has the service's read-only credentials (/etc/bramka/bramka.env) → else 503
 # The gate drops the agent's Authorization and cookies and adds its own read-only credential,
-# so agent tools never get a password or key. (An agent with `ssh docker` can still read ./.env
-# and the container environment; isolating them is HOM-247.) Every request lands in the access log
-# (./logi/dostep.log, JSON; the Authorization header is redacted by Caddy).
+# so agent tools never get a password or key. The credentials live in CT 108, where agents have
+# no account, no ssh and no Docker (HOM-309); /etc/bramka/bramka.env is root 0600. Every request
+# lands in the access log (/var/log/bramka/dostep.log in CT 108, JSON; Authorization redacted).
 #
 # The agent browser (HOM-234, container `przegladarka`, Playwright MCP) sits on an internal network
 # with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
@@ -234,8 +235,8 @@
 	@obcy not remote_ip 10.205.0.3
 	@bramka {
 		method GET HEAD POST
-		# Host of the requested URL (proxy request: GET http://192.168.51.12:8202/...).
-		header_regexp Host ^192\.168\.51\.12:820[0-4]$
+		# Host of the requested URL (proxy request: GET http://192.168.51.25:8202/...).
+		header_regexp Host ^192\.168\.51\.25:820[0-4]$
 	}
 	log {
 		output file /logi/dostep.log {
@@ -249,6 +250,6 @@
 		reverse_proxy @bramka 127.0.0.1:{http.request.port} {
 			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
 		}
-		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.12:8200–8204)" 403
+		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204)" 403
 	}
 }

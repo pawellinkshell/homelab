@@ -1,14 +1,35 @@
-# Bramka podglądu dla agentów (CT 101, `/opt/bramka`)
+# Bramka podglądu dla agentów (CT 108 `bramka`, `192.168.51.25`)
 
-Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API Proxmoxa i (wstrzymane do HOM-247) Home Assistanta **bez możliwości zapisu**; narzędzia agenta nie dostają haseł. Opis, adresy i kroki wdrożenia: [docs/bramka-podgladu.md](../../docs/bramka-podgladu.md). Zadanie: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
+Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API Proxmoxa i (wstrzymane do HOM-247) Home Assistanta **bez możliwości zapisu**; narzędzia agenta nie dostają haseł. Od [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309) bramka działa w osobnym CT bez konta agenta i bez `ssh`, więc agent nie odczyta jej danych logowania. Opis, adresy i klucze: [docs/bramka-podgladu.md](../../docs/bramka-podgladu.md). Zadanie: [HOM-233](https://linear.app/pawel-linkshell-homelab/issue/HOM-233).
 
 | Plik | Do czego |
 |---|---|
 | `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log; 8205 sterowanie przeglądarką agentów, 8299 jej proxy (HOM-234) |
-| `docker-compose.yml` | kontener `caddy` (tylko odczyt systemu plików, bez uprawnień) i `przegladarka` (Playwright MCP w sieci wewnętrznej bez wyjścia) |
-| `.env.example` | nazwy zmiennych; wartości tylko w `/opt/bramka/.env` (600) |
+| `docker-compose.yml` | kontener `caddy` (tylko odczyt systemu plików, bez uprawnień) i `przegladarka` (Playwright MCP w sieci wewnętrznej bez wyjścia); porty na `192.168.51.25` |
+| `bramka.service` | usługa systemd: `docker compose up` z `/usr/local/lib/bramka` i `/etc/bramka/bramka.env`; restart wczytuje nowy `.env` |
+| `53bramka-docker` | `unattended-upgrades` aktualizuje też Dockera z `download.docker.com` |
+| `manifest.json` | pliki dla `ssh pve-op deploy bramka` (z `origin/main`; bez `.env`) |
+| `utworz-ct.sh` | jednorazowo na `pve` (root): tworzy CT 108, uruchamia `ct/setup.sh`, kopiuje `.env` z CT 101, włącza `unattended-upgrades` |
+| `ct/setup.sh` | w CT: Docker z oficjalnego repozytorium, rotacja logów, wyłączony `ssh`, pliki i usługa |
+| `.env.example` | nazwy zmiennych; wartości tylko w `/etc/bramka/bramka.env` (root, `0600`) |
 | `paperless-konto.py` | konto Paperlessa `bramka` z samymi uprawnieniami `view_*` |
-| `manifest.json` | pliki dla `ssh pve-op app-deploy bramka` (bez `.env` i `logi/`) |
+
+## Instalacja (raz)
+
+Z CT 103 (konto `claude`), ścieżką 3 (`ssh pve-ask`, zatwierdza właściciel); skrypt działa jako root na `pve`:
+
+```bash
+cd ~/homelab && git fetch -q origin && git archive origin/main deploy/bramka deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom309; mkdir /tmp/hom309; tar -C /tmp/hom309 -xf -; sudo bash /tmp/hom309/deploy/bramka/utworz-ct.sh; rm -rf /tmp/hom309 # HOM-309'
+```
+
+Skrypt kończy się listą kluczy z `bramka.env` (tylko „set”/„empty”, bez wartości) i sprawdzeniem `http://192.168.51.25:8200/zdrowie`. Gdy nie ma ani `bramka.env`, ani `.env` dawnej bramki w CT 101, skrypt zatrzymuje się i podaje, jak wpisać klucze przez `read -rs`.
+
+## Zmiany i aktualizacje
+
+- Zmiana plików w repo (klasa C, łączy właściciel): `ssh pve-op deploy-diff bramka`, potem `ssh pve-op deploy bramka`.
+- Obrazy: PR-y Renovate (przypięte digesty), łączy właściciel. WUD nie widzi Dockera w CT 108.
+- System i Docker: `unattended-upgrades`.
+- Kopia: nocny `vzdump` (`all=1`).
 
 Test: `python3 scripts/smoke/smoke.py bramka` (każda usługa: odczyt działa, zapis dostaje `403`).
 Przeglądarka: `python3 scripts/smoke/e2e.py` (strony usług przez przeglądarkę, próby wyjścia poza bramkę odrzucone).

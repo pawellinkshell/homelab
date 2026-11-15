@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kategorie import Firefly  # noqa: E402
 
 PAPERLESS = os.environ.get("PAPERLESS_URL", "http://192.168.51.12:8000")
-PAPERLESS_BRAMKA = os.environ.get("PAPERLESS_BRAMKA_URL", "http://192.168.51.12:8202")
+PAPERLESS_BRAMKA = os.environ.get("PAPERLESS_BRAMKA_URL", "http://192.168.51.25:8202")
 CLAUDE = os.environ.get("PARAGONY_CLAUDE", os.path.expanduser("~/.local/bin/claude"))
 MODEL = "sonnet"
 READ_TIMEOUT = 300  # seconds for one receipt

@@ -1,0 +1,3 @@
+// CT 108 bramka: unattended-upgrades also installs Docker Engine from its official repository
+// (HOM-309). File: /etc/apt/apt.conf.d/53bramka-docker
+Unattended-Upgrade::Origins-Pattern:: "site=download.docker.com";
