@@ -1,5 +1,5 @@
 {
-  "description": "homelab-smoke in CT 103 (HOM-174): smoke checks of all stacks every 30 min, summary for the Homepage tile on 192.168.51.15:8770/smoke.json (served by claude-usage-http). homelab-renowacja (HOM-213): every 30 min deploys the stacks changed by Renovate merges through wdroz.py (smoke, rollback, PR comment, Linear issue on failure).",
+  "description": "homelab-smoke in CT 103 (HOM-174): smoke checks of all stacks every 30 min, summary for the Homepage tile on 192.168.51.15:8770/smoke.json (served by claude-usage-http). homelab-renowacja (HOM-213): every 30 min deploys the stacks changed by Renovate merges through wdroz.py (smoke, rollback, PR comment, Linear issue on failure). homelab-sprzatanie (HOM-249): Sunday 07:10 Docker image and build-cache cleanup in CT 101 over ssh docker, keeping each repository's rollback image.",
   "targets": ["103"],
   "files": [
     {"src": "smoke.py", "dest": "/usr/local/lib/homelab-smoke/smoke.py", "mode": "0644"},
@@ -13,6 +13,10 @@
      "enable": ["homelab-smoke.timer"]},
     {"src": "homelab-renowacja.service", "dest": "/etc/systemd/system/homelab-renowacja.service", "mode": "0644"},
     {"src": "homelab-renowacja.timer", "dest": "/etc/systemd/system/homelab-renowacja.timer", "mode": "0644",
-     "enable": ["homelab-renowacja.timer"]}
+     "enable": ["homelab-renowacja.timer"]},
+    {"src": "sprzatanie.py", "dest": "/usr/local/lib/homelab-smoke/sprzatanie.py", "mode": "0644"},
+    {"src": "homelab-sprzatanie.service", "dest": "/etc/systemd/system/homelab-sprzatanie.service", "mode": "0644"},
+    {"src": "homelab-sprzatanie.timer", "dest": "/etc/systemd/system/homelab-sprzatanie.timer", "mode": "0644",
+     "enable": ["homelab-sprzatanie.timer"]}
   ]
 }

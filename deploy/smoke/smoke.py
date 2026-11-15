@@ -210,6 +210,20 @@ def homepage_hoststats():
     return f"hoststats: {len(s)} pól podsumowania"
 
 
+CT101_DISK_WARN = 85  # % (HOM-249), the same threshold as hoststats
+
+
+def homepage_dysk():
+    s = get_json(f"{ZDROWIE}/hoststats")
+    d = s.get("dysk_ct101") if isinstance(s, dict) else None
+    if not d:
+        raise Skip("hoststats bez pola dysk_ct101 (stara wersja?)")
+    if d["procent"] >= CT101_DISK_WARN:
+        raise Fail(f"dysk CT 101 zajęty w {d['procent']} % (wolne {d['wolne_gb']} GB), "
+                   f"próg {CT101_DISK_WARN} %: docs/monitoring.md")
+    return f"{d['procent']} % zajęte, wolne {d['wolne_gb']} GB"
+
+
 def immich_ping():
     if get_json(f"{ZDROWIE}/immich").get("res") != "pong":
         raise Fail("Immich /api/server/ping: brak „pong”")
@@ -365,7 +379,10 @@ def simple(url, want_body=None, want_status=200):
 STACKS = {
     "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
                 ("router zgodny", router_same_answer)],
-    "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats)],
+    "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats),
+                 ("dysk CT 101", homepage_dysk),
+                 ("Beszel", simple(f"{ZDROWIE}/beszel")),
+                 ("Gatus", simple(f"{ZDROWIE}/gatus", b"UP"))],
     "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],
     # MCP stays direct: agents use it with their own MCP token (firewall exception, HOM-247).
     "paperless": [("API", paperless_api), ("wyszukiwanie", paperless_search),

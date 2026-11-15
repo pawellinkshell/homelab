@@ -1,0 +1,11 @@
+[Unit]
+Description=Sprzątanie Dockera w CT 101 w niedzielę rano, po sobotnim oknie Renovate (HOM-249)
+
+[Timer]
+# Renovate scala w sobotę 06:00–13:59, renowacja wdraża do wieczora; okno backupu 01:55–05:00.
+OnCalendar=Sun *-*-* 07:10
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
