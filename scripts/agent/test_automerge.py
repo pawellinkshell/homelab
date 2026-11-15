@@ -97,13 +97,32 @@ class UnitTest(unittest.TestCase):
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   "deploy/poczta/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
-                  "deploy//homepage/x"):
+                  "deploy//homepage/x", ".ai/okf-format.md", ".ai/cezar/eval/key.json",
+                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/okf/CLAUDE.md", ".ai/okf/../cezar/x.md",
+                  ".ai/okf/.claude/x.md", ".ai/okf/"):
             self.assertEqual(am.classify(p), "C", p)
             self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
         # one class C file sends a class A + B PR to the owner
         mixed = am.file_reasons([mod("docs/a.md"), mod("deploy/homepage/config/services.yaml"),
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
+
+    def test_okf_cards_are_class_a(self):
+        # HOM-285: an OKF card goes with class A or B code; the rest of .ai/ stays with the owner
+        for p in (".ai/okf/agent-workflow.md", ".ai/okf/index.md"):
+            self.assertEqual(am.classify(p), "A", p)
+        files = [mod("scripts/finanse/x.py"), mod(".ai/okf/finance.md")]
+        self.assertEqual(am.file_reasons(files), [])
+        self.assertEqual(am.pr_class(files), "A")
+        files = [mod("deploy/homepage/config/services.yaml"), mod(".ai/okf/homepage.md")]
+        tiles = {"deploy/homepage/config/services.yaml": "- Media:\n    - Jellyfin:\n        href: http://x\n"}
+        self.assertEqual(am.file_reasons(files, fetch_from(tiles, tiles)), [])
+        self.assertEqual(am.pr_class(files), "B")
+        r = am.file_reasons([mod(".ai/okf/cezar.md"), mod(".ai/cezar/workflows/pr-review.yaml")])
+        self.assertEqual(r, ["class C (owner only): .ai/cezar/workflows/pr-review.yaml"])
+        # a card is removed or renamed away only by the owner (same rule as class A)
+        r = am.file_reasons([mod(".ai/okf/nas.md", "removed")])
+        self.assertEqual(r, ["removal outside docs/: .ai/okf/nas.md"])
 
     def test_no_class(self):
         # not on any list: the owner merges (a new stack, the password vault, repo root files)
@@ -137,6 +156,10 @@ class UnitTest(unittest.TestCase):
         lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()
                  if l.strip() and not l.startswith("#")]
         owners = {l[0]: l[1:] for l in lines}
+        # the only pattern without an owner: OKF cards (HOM-285), after /.ai/ so it wins there
+        self.assertEqual(owners.pop("/.ai/okf/*.md"), [])
+        patterns = [l[0] for l in lines]
+        self.assertGreater(patterns.index("/.ai/okf/*.md"), patterns.index("/.ai/"))
         for pattern, who in owners.items():
             self.assertEqual(who, ["@pawellinkshell"], pattern)
         want = ({"/" + p for p in am.OWNER_ONLY_PREFIXES if p != ".claude/"}

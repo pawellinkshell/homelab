@@ -13,8 +13,9 @@ Every condition must hold, otherwise the script refuses and prints each reason:
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
-CLASS A (low risk): docs/**, README.md files, mkdocs.yml, scripts/** except
-the class C parts. A file removed or renamed away is allowed only under docs/.
+CLASS A (low risk): docs/**, README.md files, mkdocs.yml, OKF cards
+(.ai/okf/*.md, HOM-285), scripts/** except the class C parts. A file removed
+or renamed away is allowed only under docs/.
 
 CLASS B (app stacks in CT 101): deploy/<stack>/** for the stacks in APP_STACKS
 (Homepage config, app code and scripts, configs, manifest.json), together with
@@ -33,7 +34,7 @@ Removing hardening (`user:`, `read_only`, `:ro`) is not a script concern: those
 lines are in compose files, which the owner merges.
 
 CLASS C (owner only, wins over A and B): CLAUDE.md and CLAUDE.local.md in any
-directory, .claude/** in any directory, .ai/**,
+directory, .claude/** in any directory, .ai/** except the OKF cards,
 .github/**, scripts/agent/**, scripts/checks/**, scripts/jev/**,
 deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
 deploy/cezar/**, the components installed as root by `pve-op deploy`
@@ -83,6 +84,9 @@ OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
 # Agent instructions in any directory: Claude Code loads them where it works.
 OWNER_ONLY_NAMES = {"CLAUDE.md", "CLAUDE.local.md"}
 OWNER_ONLY_DIRS = {".claude"}
+# OKF cards leave class C (HOM-285, owner decision A in HOM-221): direct .md files only.
+# The rest of .ai/ (Cezar prompts, workflows, review matrices, eval keys) stays class C.
+OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 APP_STACKS = ("beets", "bramka", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
               "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta", "wymiana")
@@ -93,11 +97,12 @@ GREEN = {"success", "skipped", "neutral"}
 def classify(path):
     """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
     parts = path.split("/")
-    if (path in OWNER_ONLY_FILES or path.startswith(OWNER_ONLY_PREFIXES)
+    okf = OKF_CARD.fullmatch(path) is not None
+    if (path in OWNER_ONLY_FILES or (path.startswith(OWNER_ONLY_PREFIXES) and not okf)
             or parts[-1] in OWNER_ONLY_NAMES or OWNER_ONLY_DIRS & set(parts[:-1])
             or ".." in parts or "" in parts):
         return "C"
-    if path.startswith("docs/") or path == "mkdocs.yml":
+    if path.startswith("docs/") or path == "mkdocs.yml" or okf:
         return "A"
     if parts[0] == "deploy":
         return "B" if len(parts) > 2 and parts[1] in APP_STACKS else None

@@ -62,7 +62,7 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 | Klasa | Pliki | Kto merguje |
 |---|---|---|
-| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, `scripts/**` poza klasą C | agent |
+| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, `scripts/**` poza klasą C | agent |
 | **B** — stosy aplikacji w CT 101 | `deploy/<stos>/**` dla stosów z listy niżej, razem z plikami klasy A | agent, gdy nie trafi żadna odmowa |
 | **C** — zabezpieczenia | lista niżej | Ty |
 | poza klasami | reszta `deploy/` (nowy stos, `vaultwarden`), pliki w katalogu głównym repo | Ty |
@@ -90,7 +90,7 @@ Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a a
 
 Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
 
-- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**`, `.github/**`,
+- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**` poza kartami OKF (`.ai/okf/*.md`, te są w klasie A od [HOM-285](https://linear.app/pawel-linkshell-homelab/issue/HOM-285)), `.github/**`,
 - `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
 - `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
 - komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`,
