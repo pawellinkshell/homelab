@@ -1953,7 +1953,7 @@ def pbs_verify_line(groups):
 # Dostępność ASUS-a dla Gatusa (HOM-308): Gatus nie umie pominąć sondy poza godzinami (przerwa
 # techniczna wycisza tylko powiadomienia), więc pyta hoststats. Ten łączy się z portem PVE/PBS
 # i ocenia wynik względem okna nocnego backupu: uśpiony poza oknem = 200, brak odpowiedzi w oknie = 503.
-ASUS_IP = "192.168.51.14"
+ASUS_IP = HOSTS["asus"]["ip"]
 ASUS_PORTS = {"pve": 8006, "pbs": 8007}
 ASUS_AWAKE = ((2, 5), (4, 40))  # (godz., min) czasu lokalnego, kiedy ASUS na pewno działa (wstaje ok. 01:55)
 
