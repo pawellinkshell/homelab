@@ -80,7 +80,7 @@ Wynik przebiegu jest w `odsiew.json` pod kluczem `loty` (liczba zapytań, odpowi
 
 ## Kierunki z maili linii lotniczych
 
-Promocje z maili Wizz, LOT, Kiwi i Alert Bilecik dopisują trasy do jednego przebiegu cen lotów, żeby nie umknęła promocja na miasto spoza `kierunki.json` (HOM-284).
+Promocje z maili Wizz, LOT, Kiwi (i formalnie Alert Bilecik, który tras nie ma, patrz uwaga niżej) dopisują trasy do jednego przebiegu cen lotów, żeby nie umknęła promocja na miasto spoza `kierunki.json` (HOM-284).
 
 - **Nadawcy:** tylko adresy z drzewa reguł (`wizznews.com`, `travel@kiwi.com`, `alertbilecik.pl`, `mailing.lot.com`, `info.lot.com`; lista `NADAWCY_PROMO` w `loty.py`, test pilnuje zgodności z drzewem). Maile z etykietą `podroze` (własne rezerwacje) są pomijane.
 - **Tylko temat, tylko w domu:** z tematu brane są nazwy miast (także odmienione: „do Stambułu”, „z Krakowa”) albo kody lotnisk („WRO - BLQ”) i cena. Nazwy będące też zwykłymi słowami (Split, Kolonia, Palma, Porto, Sofia) liczą się tylko po przyimku, dwukropku albo myślniku („do Splitu”, „Kierunek Miesiąca: Porto”), więc „Split your payment” nic nie dopisze. Treść maila nie jest czytana i nic z maila nie idzie do AI ani poza dom; do Travelpayouts idą tylko kody lotnisk i miesiące, jak dla listy.
@@ -88,7 +88,7 @@ Promocje z maili Wizz, LOT, Kiwi i Alert Bilecik dopisują trasy do jednego prze
 - **Limity:** maile z ostatnich 14 dni, najwyżej 6 miast (najnowsze maile pierwsze), osobny budżet 60 zapytań na przebieg, poza limitem 400 dla listy. Miasto, które już jest w `kierunki.json`, nie dodaje zapytań.
 - **Ocena jak dla listy:** oferta z maila sama nie jest propozycją. Trasa przechodzi przez te same ceny Travelpayouts, medianę i próg okazji. Przy propozycji z takiej trasy w zestawieniu jest dopisek, np. „— z maila Wizz (w temacie 89 zł)”.
 
-Uwaga z archiwum (2026-11-15): tematy z miastem to rzadkość. LOT podaje je w „Kierunku Miesiąca” i nowych trasach, Kiwi w alertach cen, Wizz prawie nigdy („Lataj od 109 zł”). Alert Bilecik ma zawsze temat „Alert biletowy z <data>”, bez trasy, więc z samego tematu nic nie daje.
+Uwaga z archiwum (2026-11-15): tematy z miastem to rzadkość. LOT podaje je w „Kierunku Miesiąca” i nowych trasach, Kiwi w alertach cen, Wizz prawie nigdy („Lataj od 109 zł”). Alert Bilecik ma zawsze temat „Alert biletowy z <data>”, bez trasy, więc z samego tematu nic nie daje. Treść też nic nie da (HOM-298, sprawdzone lokalnie na 235 mailach z archiwum): Alert Bilecik to lista nowych biletów na koncerty i inne wydarzenia (nazwa, miasto wydarzenia, data), bez tras lotniczych i bez cen. Czytanie treści nie jest więc potrzebne i nie zostało dodane.
 
 ## Noclegi
 
