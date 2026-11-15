@@ -9,6 +9,8 @@
     {"src": "odsiew.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "jev.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "drzewo-regul.txt", "mode": "0644", "restart": ["odsiew"]},
+    {"src": "wyjazdy.py", "mode": "0644", "restart": ["odsiew"]},
+    {"src": "dojazdy.json", "mode": "0644", "restart": ["odsiew"]},
     {"src": "dovecot.conf", "mode": "0644", "restart": ["dovecot"]},
     {"src": "roundcube.php", "mode": "0644", "restart": ["webmail"]},
     {"src": "roundcube-plugin/wszystkie_foldery/wszystkie_foldery.php", "mode": "0644", "restart": ["webmail"]},

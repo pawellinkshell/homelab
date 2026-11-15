@@ -1,0 +1,34 @@
+---
+type: Module
+description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
+code_refs: [deploy/lab/**]
+docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
+updated: 2026-11-15 (HOM-230)
+stale_after: 2027-02-13T00:00:00Z
+---
+# lab.home: Caddy reverse proxy + own CA
+
+## Facts
+- CT 107 `lab`, `192.168.51.24`, MAC `BC:24:11:6C:07:24`, router name `lab` → `lab.home` (works in AdGuard and router). Debian 13, Caddy from `dl.cloudsmith.io` (apt), no Docker.
+- Owner decision 2026-11-15: no public domain, no public certificates; own CA installed on devices.
+- Naming: `https://lab.home:<old port>` → same backend port (Immich 2283, Paperless 8000, Power Tools 8001, FileBrowser 8090, Jellyfin 8096, Navidrome 4533, Firefly 8100, webmail 8110, Spliit 8120, Grafana 8150, go2rtc 1984, HA 8123 → `.11:80`). `https://lab.home` = static list page; `http://lab.home/homelab-ca.crt` = public root cert; other HTTP → redirect.
+- CA: root made by `ct/setup.sh` with openssl (EC P-256, 10 y, `nameConstraints` DNS `home` + IP `192.168.51.0/24`), `/etc/caddy/ca/root.{crt,key}` (key 0640 root:caddy); Caddy `pki` uses it, intermediate 7 d, leaf 12 h, auto-renewed. Never regenerate an existing root: every device would need the new one.
+- Old `http://` addresses, `*.home` aliases and Tailscale sidecars stay; app tiles switch only after the owner tested both iPhones.
+- Homepage stays on HTTP until HOM-245: its JS calls `http://` APIs (hoststats, claude-gate) and iframes, blocked on an https page.
+- App-side allow lists: Paperless `PAPERLESS_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` include `lab.home`; Firefly `TRUSTED_PROXIES "**"`; HA needs `use_x_forwarded_for` + `trusted_proxies: 192.168.51.24` (owner edits HA config).
+- Backup: CT in nightly vzdump (`all=1`); owner keeps a root key copy in Vaultwarden. Updates: unattended-upgrades security + `53lab-caddy` (`site=dl.cloudsmith.io`).
+- Passkeys (HOM-231) on a private CA without a public domain: unverified on iOS; HOM-231 tests first.
+
+## Do
+- First install: `utworz-ct.sh` via lane 3 `git archive … | ssh pve-ask` (README „Instalacja”).
+- Config change: edit `Caddyfile` (+ README table, `strona/index.html`), PR, then `ssh pve-op deploy-diff lab`, `ssh pve-op deploy lab`.
+- New service needing it: add the block with the service's own port; add `lab.home` to the app's host/CSRF allow list if it has one.
+
+## Don't
+- No AdGuard-only names (`*.lab.home` etc.): one router name, ports per service.
+- Never serve `/etc/caddy/ca` over HTTP; never copy `root.key` out of the CT except the owner's vault note.
+- No `tls_insecure_skip_verify` upstreams; PVE/PBS stay on their own HTTPS for now.
+
+## Check
+- `curl --cacert <(curl -s http://lab.home/homelab-ca.crt) -sI https://lab.home:2283 | head -1`
+- `ssh pve-op status 107 caddy.service`

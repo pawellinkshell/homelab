@@ -1,0 +1,119 @@
+# CT 107 `lab` (192.168.51.24, lab.home): one HTTPS entry to homelab services (HOM-230).
+# Own CA: the root is created by ct/setup.sh (openssl, nameConstraints: only names under
+# `home` and 192.168.51.0/24). Caddy signs a 7-day intermediate and 12-hour leaf certificates
+# with it and renews them itself.
+# Naming rule: a service keeps its old port number, only the host becomes https://lab.home.
+# Old http://192.168.51.x:<port> addresses stay unchanged; Caddy only adds a second way in.
+# Installed to /etc/caddy/Caddyfile by `ssh pve-op deploy lab` (deploy/lab/manifest.json).
+{
+	skip_install_trust
+	pki {
+		ca local {
+			name "Homelab CA"
+			intermediate_cn "Homelab CA - posredni"
+			root {
+				cert /etc/caddy/ca/root.crt
+				key /etc/caddy/ca/root.key
+			}
+		}
+	}
+}
+
+(lan) {
+	tls internal
+}
+
+# Plain HTTP: the root certificate for devices (public, not a secret) and a redirect.
+# /etc/caddy/lab holds only index.html and homelab-ca.crt; the key lives in /etc/caddy/ca.
+http://lab.home, http://192.168.51.24 {
+	handle /homelab-ca.crt {
+		root * /etc/caddy/lab
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		redir https://lab.home{uri}
+	}
+}
+
+# Start page: list of the HTTPS addresses. Homepage moves here with HOM-245: its toggles,
+# counters and charts call http:// APIs, which an https:// page may not load.
+https://lab.home {
+	import lan
+	root * /etc/caddy/lab
+	header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'"
+	file_server
+}
+
+# Immich (web; the iPhone app stays on http://immich.home:2283 until tested)
+https://lab.home:2283 {
+	import lan
+	reverse_proxy 192.168.51.12:2283
+}
+
+# Paperless-ngx (PAPERLESS_CSRF_TRUSTED_ORIGINS lists https://lab.home:8000)
+https://lab.home:8000 {
+	import lan
+	reverse_proxy 192.168.51.12:8000
+}
+
+# Immich Power Tools
+https://lab.home:8001 {
+	import lan
+	reverse_proxy 192.168.51.12:8001
+}
+
+# FileBrowser Quantum (media upload)
+https://lab.home:8090 {
+	import lan
+	reverse_proxy 192.168.51.12:8090
+}
+
+# Jellyfin
+https://lab.home:8096 {
+	import lan
+	reverse_proxy 192.168.51.12:8096
+}
+
+# Navidrome
+https://lab.home:4533 {
+	import lan
+	reverse_proxy 192.168.51.12:4533
+}
+
+# Firefly III (TRUSTED_PROXIES "**": links follow X-Forwarded-Proto and Host)
+https://lab.home:8100 {
+	import lan
+	reverse_proxy 192.168.51.12:8100
+}
+
+# Webmail (Roundcube)
+https://lab.home:8110 {
+	import lan
+	reverse_proxy 192.168.51.12:8110
+}
+
+# Spliit
+https://lab.home:8120 {
+	import lan
+	reverse_proxy 192.168.51.12:8120
+}
+
+# Zdrowie (Grafana)
+https://lab.home:8150 {
+	import lan
+	reverse_proxy 192.168.51.12:8150
+}
+
+# go2rtc doorbell player (its own password stays)
+https://lab.home:1984 {
+	import lan
+	reverse_proxy 192.168.51.12:1984
+}
+
+# Home Assistant: needs `http: use_x_forwarded_for: true` and `trusted_proxies: 192.168.51.24`
+# in configuration.yaml (owner step), otherwise HA answers 400.
+https://lab.home:8123 {
+	import lan
+	reverse_proxy 192.168.51.11:80
+}

@@ -67,6 +67,14 @@
         href: http://192.168.51.12:8090
         description: Wgrywanie filmów i muzyki · /mnt/crucial/media
         siteMonitor: http://192.168.51.12:8090
+    - Dysk sieciowy:
+        icon: mdi-nas
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/nas/README.md
+        description: Pliki domu · smb://nas.home · udziały wspólne i prywatne · HDD 750 GB w CT 106
+        ping: 192.168.51.23
+        proxmoxNode: pve
+        proxmoxVMID: 106
+        proxmoxType: lxc
 
 - Dom:
     - Home Assistant:
@@ -328,6 +336,14 @@
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
+    - HTTPS w domu (lab.home):
+        icon: caddy.png
+        href: https://lab.home
+        description: CT 107 · reverse proxy z własnym CA · https://lab.home:<port usługi> · 192.168.51.24
+        proxmoxNode: pve
+        proxmoxVMID: 107
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.24/homelab-ca.crt
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:

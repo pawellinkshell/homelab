@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab — adresy HTTPS</title>
+<style>
+  body { font: 16px/1.5 -apple-system, "Segoe UI", sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #1d2433; background: #f6f7f9; }
+  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
+  p.ok { color: #1b7f3b; margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  td { padding: .45rem .6rem; border-bottom: 1px solid #e3e6ea; }
+  td:first-child { font-weight: 600; }
+  a { color: #1f5fbf; text-decoration: none; }
+  small { color: #5b6473; }
+</style>
+</head>
+<body>
+<h1>Homelab — adresy HTTPS</h1>
+<p class="ok">Ta strona otworzyła się bez ostrzeżenia, więc certyfikat „Homelab CA” działa na tym urządzeniu.</p>
+<table>
+  <tr><td>Immich</td><td><a href="https://lab.home:2283">https://lab.home:2283</a></td></tr>
+  <tr><td>Paperless</td><td><a href="https://lab.home:8000">https://lab.home:8000</a></td></tr>
+  <tr><td>Jellyfin</td><td><a href="https://lab.home:8096">https://lab.home:8096</a></td></tr>
+  <tr><td>Navidrome</td><td><a href="https://lab.home:4533">https://lab.home:4533</a></td></tr>
+  <tr><td>Firefly III</td><td><a href="https://lab.home:8100">https://lab.home:8100</a></td></tr>
+  <tr><td>Spliit</td><td><a href="https://lab.home:8120">https://lab.home:8120</a></td></tr>
+  <tr><td>Webmail</td><td><a href="https://lab.home:8110">https://lab.home:8110</a></td></tr>
+  <tr><td>Zdrowie (Grafana)</td><td><a href="https://lab.home:8150">https://lab.home:8150</a></td></tr>
+  <tr><td>Home Assistant</td><td><a href="https://lab.home:8123">https://lab.home:8123</a></td></tr>
+  <tr><td>Wizjer (odtwarzacz)</td><td><a href="https://lab.home:1984/stream.html?src=drzwi_web">https://lab.home:1984</a></td></tr>
+  <tr><td>Wgrywanie mediów</td><td><a href="https://lab.home:8090">https://lab.home:8090</a></td></tr>
+  <tr><td>Immich Power Tools</td><td><a href="https://lab.home:8001">https://lab.home:8001</a></td></tr>
+</table>
+<p><small>Stare adresy <code>http://192.168.51.12:&lt;port&gt;</code> działają dalej. Certyfikat główny: <a href="http://lab.home/homelab-ca.crt">http://lab.home/homelab-ca.crt</a>. Opis: deploy/lab/README.md w repo homelab (HOM-230).</small></p>
+</body>
+</html>

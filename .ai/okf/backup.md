@@ -1,9 +1,9 @@
 ---
 type: Module
 description: What is backed up, when, and how to verify the night.
-code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**]
+code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, deploy/nas/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-updated: 2026-11-14 (HOM-272, HOM-251, HOM-120, HOM-257, HOM-227, HOM-250)
+updated: 2026-11-15 (HOM-281, HOM-272, HOM-251, HOM-120, HOM-257, HOM-227, HOM-250)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
@@ -11,10 +11,10 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - ASUS (192.168.51.14, PBS datastore `wd12`) is woken by WoL; window roughly 01:55–04:47. Outside it ASUS services do not answer (normal).
 - Timeline on `pve`: 01:55 `wake-pbs-for-backup.timer` → 02:00 `vzdump` job (`all=1`, new guests included) to `pbs-wd12`; hook `immich-after-vzdump` on `job-start` runs `vaultwarden-db-backup` (consistent vault DB copy, card `vaultwarden`), then `zrzuty-baz` (HOM-250, below), on `job-end`/`job-abort` starts `immich-library-backup.service`.
-- That service copies (pxar) to PBS: `/mnt/crucial/immich`, `/mnt/crucial/dokumenty` → `host/documents-auto` and `/mnt/crucial/poczta` → `host/mail-auto`, `/mnt/crucial/zdrowie/surowe` → `host/zdrowie-auto` (HOM-278) (KEEP_LONG: daily 14, weekly 8, monthly 12), `/mnt/crucial/media` → `host/media-library-auto` (KEEP_MEDIA: daily 7, weekly 4), HOM-26. Before documents it runs a fresh Paperless export.
+- That service copies (pxar) to PBS: `/mnt/crucial/immich`, `/mnt/crucial/dokumenty` → `host/documents-auto` and `/mnt/crucial/poczta` → `host/mail-auto`, `/mnt/crucial/zdrowie/surowe` → `host/zdrowie-auto` (HOM-278) (KEEP_LONG: daily 14, weekly 8, monthly 12), `/mnt/crucial/media` → `host/media-library-auto` (KEEP_MEDIA: daily 7, weekly 4), HOM-26. Before media: `/mnt/szybki` (CT 106 nas disk, HOM-281) → `host/nas-auto` (KEEP_LONG, `--exclude lost+found`); no fstab entry = skip, in fstab but unmounted = error (card `nas`). Before documents it runs a fresh Paperless export.
 - vzdump job retention lives in `/etc/pve/jobs.cfg` (not in the repo); target daily 14, weekly 8, monthly 12; set by the owner (HOM-26), check with `pvesh get /cluster/backup`.
 - `ExecStopPost`: `pbs-poweroff` always powers ASUS off (waits up to 2 h for vzdump), then `vzdump-check`.
-- `vzdump-check` also runs daily 06:00 (`vzdump-check.timer`); exit 0 OK, 1 error/warning job or no vzdump, 2 pvesh failed.
+- `vzdump-check` also runs daily 06:00 (`vzdump-check.timer`); exit 0 OK, 1 error/warning job or no vzdump, 2 pvesh failed. Also `nas_check` (HOM-281, only when `/mnt/szybki` is in fstab): unmounted, SMART not PASSED / sectors 5,197,198 > 0 / failed self-test, or usage > 85 % = exit 1.
 - NOT in vzdump: `/mnt/crucial` data (own pxar jobs above), `pve` host itself (files are in the repo), Dovecot indexes `/mnt/crucial/poczta-indeks` (rebuildable), Jellyfin cache, `/mnt/crucial/wymiana` (temporary friend shares, deleted after 30 days; `/opt/wymiana` is in vzdump, HOM-257).
 - iPhone (HOM-120, `deploy/iphone-kopia`): ASUS timer `iphone-kopia-noc` 02:05 runs `idevicebackup2` over Wi-Fi in CT 201 (retries to 04:15), data on WD12 `/mnt/datastore/wd12/iphone-kopia` (bind mount, backup=0), then pxar → `host/iphone-auto` (7/4/6, token `iphone-kopia@pbs!asus`). ASUS poweroff key's forced command becomes `asus-poweroff-po-iphone` (waits ≤90 min for that unit). Not deployable via pve-op: owner installs on ASUS.
 - `zrzuty-baz` (Python, pve root, `timeout 900`, never fatal): newest vault copy (< 3 h) + `attachments/`/`sends/` tar, `pg_dump -Fc` of Firefly and Spliit (+ Firefly `upload` volume tar) → `/mnt/crucial/zrzuty/<item>/` (host root 700/600; unreadable from unprivileged CT 101), staged in CT `/var/tmp/zrzuty-baz`, `pct pull` + sha256 match, keep 7 per kind. State without secrets `/mnt/crucial/zrzuty-stan/stan.json` (`ts`, `wynik`, `pozycje`) → Homepage tile „Zrzuty baz” (`/api/zrzuty`) and `vzdump-check` (missing/older than 01:55/failed item = exit 1). Input for offsite restic (HOM-251, `docs/kopia-poza-domem.md`). `/mnt/crucial/zrzuty` is in no pxar job (sources are in vzdump).

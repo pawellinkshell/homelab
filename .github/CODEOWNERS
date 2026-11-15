@@ -10,6 +10,8 @@ CLAUDE.local.md @pawellinkshell
 .claude/ @pawellinkshell
 /.ai/ @pawellinkshell
 /.github/ @pawellinkshell
+# OKF cards are class A (HOM-285): no owner. Only direct .md files; the rest of .ai/ stays above.
+/.ai/okf/*.md
 
 # Merge, review and check scripts; Jev gate
 /scripts/agent/ @pawellinkshell
@@ -30,6 +32,7 @@ CLAUDE.local.md @pawellinkshell
 /deploy/unattended-upgrades/ @pawellinkshell
 /deploy/claude-usage/ @pawellinkshell
 /deploy/smoke/ @pawellinkshell
+/deploy/lab/ @pawellinkshell
 
 # Renovate config and submodules
 /renovate.json @pawellinkshell

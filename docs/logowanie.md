@@ -2,6 +2,8 @@
 
 > **Stan:** 13 listopada 2026 r. — projekt, jeszcze nic nie jest wdrożone. Zadanie: [HOM-229](https://linear.app/pawel-linkshell-homelab/issue/HOM-229); projekt w Linear: „Jedno logowanie i podgląd dla agentów”.
 
+> **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
+
 ## Problem
 
 Każda usługa ma własny login i hasło. W domu wpisujesz je osobno w Immichu, Paperlessie, Firefly, Jellyfinie, Proxmoxie, webmailu i kilku panelach. Adresy to `192.168.51.12:8000`, bez HTTPS. Do tego agenci AI nie mają bezpiecznego sposobu, żeby obejrzeć usługę jak człowiek — tylko klucze API do pojedynczych testów.
@@ -139,7 +141,7 @@ Przeglądanie: Playwright (Chromium) w kontenerze, sterowany przez MCP. Agent cz
 |---|---|---|
 | 1 | Bramka podglądu dla agentów (obecne adresy) | — |
 | 2 | Przeglądarka dla agentów i testy E2E | 1 |
-| 3 | Reverse proxy Caddy z HTTPS i nazwami | decyzja o domenie |
+| 3 | Reverse proxy Caddy z HTTPS i własnym CA (`lab.home`) | — |
 | 4 | Pocket ID i OIDC w usługach | 3 |
 | 5 | Forward auth dla usług bez logowania | 4 |
 | 6 | Wyłączenie zbędnych sidecarów Tailscale i portów w LAN | 5, po tygodniu działania |
@@ -155,5 +157,5 @@ Zadania w Linear: [HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM
 
 ## Decyzje właściciela
 
-1. **Domena** — kupno domeny (np. `.pl` lub `.eu`) i strefa DNS w Cloudflare (darmowa, ma API dla certyfikatu). Prośba z krokami w [HOM-229](https://linear.app/pawel-linkshell-homelab/issue/HOM-229).
+1. **Certyfikaty** — decyzja 15.11.2026: bez domeny, własne CA w CT 107 `lab` (`lab.home`), certyfikat główny na urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)). Wcześniejsza prośba o domenę i Cloudflare jest nieaktualna.
 2. Vaultwarden, Home Assistant i webmail zostają z własnym logowaniem (rekomendacja; zmiana później jest możliwa).

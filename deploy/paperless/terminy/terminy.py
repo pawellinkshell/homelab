@@ -14,6 +14,8 @@ A field that already has a value is never changed: what the owner set in the UI 
                       of documents left for Claude
   terminy.py claude-probka [N]
                       no writes: Claude's proposals for N documents tagged do-claude (HOM-166)
+  terminy.py ocr-porownanie [N]
+                      no writes: Tesseract vs Claude text for N documents tagged ocr-ai (HOM-167)
 
 A document the rules leave without a deadline although it usually has one, or a document with
 no correspondent or no type, gets the tag `do-claude`; uzupelnij.py (HOM-166) reads those.
@@ -529,6 +531,11 @@ def krok(now=None, api=api):
         s.update({"ts": now, "co_ile": CO_ILE,
                   "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
                   "nowe": sum(1 for w in wyniki if w["zapisano"])})
+        # OCR by Claude (HOM-167) first: it shares the daily call counter with the Claude step
+        try:
+            s["ocr_ai"] = ocr_ai(now, api)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
+            s["ocr_ai"] = {"blad": f"{type(e).__name__}: {str(e)[:160]}"}
         # second step (HOM-166): its own errors stay in s["claude"], the rules keep working
         try:
             s["claude"] = claude(now, api)
@@ -548,9 +555,25 @@ def claude(now, api):
     return uzupelnij.krok(now, api)
 
 
+def ocr_ai(now, api):
+    import ocr_ai as o   # next to this file in the container (HOM-167)
+    return o.krok(now, api)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
-    if cmd == "claude-probka":
+    if cmd == "ocr-porownanie":
+        import ocr_ai as o
+        import uzupelnij
+        n = int(argv[2]) if len(argv) > 2 else 10
+        dzis = datetime.date.today()
+        wspolny = uzupelnij.wczytaj_stan(dzis)   # the comparison uses the shared daily limit too
+        try:
+            print(o.raport_porownania(o.przebieg(False, dzis, limit=n, stan=o.wczytaj_stan(dzis),
+                                                 wspolny=wspolny)))
+        finally:
+            zapisz_json(os.path.join(STAN, uzupelnij.STAN_PLIK), wspolny)
+    elif cmd == "claude-probka":
         import uzupelnij
         n = int(argv[2]) if len(argv) > 2 else 20
         print(uzupelnij.raport_probki(uzupelnij.przebieg(False, limit=n)))

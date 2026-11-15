@@ -510,6 +510,19 @@ class WeeklySummary(Base):
         r = self.o.zestawienie(self.db, NOW, {})
         self.assertEqual(r["message"], "Nic do zestawienia.\n\nTydzień: 0 wiadomości")
 
+    def test_city_break_section(self):
+        # HOM-172: proposals of the engine in stan/city-break.json, only with a hotel.
+        o = {"z": "WRO", "do": "LIS", "miasto": "Lizbona", "wylot": "2026-12-10",
+             "powrot": "2026-12-13", "cena_za_osobe": 300}
+        dane = self.o.wyjazdy.wczytaj_dojazdy()
+        p = self.o.wyjazdy.ocen(o, {"WRO": 900}, dane, {"cena": 600})
+        self.assertTrue(p["ok"], p["powod"])
+        self.o.wyjazdy.zapisz(self.o.STAN, [p], NOW - 3600)
+        msg = self.o.zestawienie(self.db, NOW, {})["message"]
+        self.assertTrue(msg.startswith("✈️ City break (1)\n• Lizbona (LIS), czw 10.12–nd 13.12, z Wrocławia"), msg)
+        self.o.wyjazdy.zapisz(self.o.STAN, [dict(p, nocleg=None)], NOW - 3600)
+        self.assertNotIn("City break", self.o.zestawienie(self.db, NOW, {})["message"])
+
     def test_sent_once_per_week_on_the_sample_day_and_retried(self):
         czytane = self.tydzien()
         pisz(os.path.join(self.tmp, "ha.webhook"), "http://192.168.51.11/api/webhook/abc\n")

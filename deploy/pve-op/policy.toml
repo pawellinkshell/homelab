@@ -14,7 +14,7 @@ mutating_per_day = 40
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "claude-usage", "smoke"]
+              "nightly-backup", "claude-usage", "smoke", "lab"]
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
@@ -100,6 +100,13 @@ kind = "ct"          # gh-runner: self-hosted GitHub Actions runner (HOM-212)
 read_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service", "nftables.service",
               "unattended-upgrades.service"]
 restart_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.107]
+kind = "ct"          # lab: Caddy reverse proxy + homelab CA, lab.home (HOM-230)
+read_units = ["caddy.service", "unattended-upgrades.service"]
+restart_units = ["caddy.service"]
 apt_upgrade = true
 snapshot = true
 

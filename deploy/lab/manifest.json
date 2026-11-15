@@ -1,0 +1,9 @@
+{
+  "description": "CT 107 lab: Caddy reverse proxy with the homelab CA (HOM-230). First install: utworz-ct.sh (owner, README.md). The CA key is created in the CT and never leaves it.",
+  "targets": ["107"],
+  "files": [
+    {"src": "Caddyfile", "dest": "/etc/caddy/Caddyfile", "mode": "0644", "restart": ["caddy.service"]},
+    {"src": "strona/index.html", "dest": "/etc/caddy/lab/index.html", "mode": "0644"},
+    {"src": "53lab-caddy", "dest": "/etc/apt/apt.conf.d/53lab-caddy", "mode": "0644"}
+  ]
+}
