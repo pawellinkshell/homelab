@@ -464,7 +464,7 @@ Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Rek
 | Pole | Wartość |
 |---|---|
 | Skrypt | [`deploy/poczta/sprzatanie.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/sprzatanie.py), usługa `sprzatanie` w `docker-compose.yml` (profil `reczne`: `up -d` jej nie uruchamia) |
-| Co robi w skrzynce | tylko przenosi wiadomość do Kosza przez IMAP (`MOVE`; bez niego `COPY` + `UID EXPUNGE` tylko tych wiadomości). Nigdy nie usuwa trwale, nie opróżnia Kosza, nie zmienia flag |
+| Co robi w skrzynce | tylko przenosi wiadomość do Kosza przez IMAP (`MOVE`; bez niego `COPY` + `UID EXPUNGE` tylko tych wiadomości). Nigdy nie usuwa trwale, nie opróżnia Kosza, nie zmienia flag. Folder zamyka `UNSELECT` zamiast `CLOSE`, bo `CLOSE` usunąłby też wiadomości oznaczone do usunięcia przez inny program. Gdy `UID EXPUNGE` się nie uda, zdejmuje znacznik „usunięta” |
 | Archiwum | tylko do odczytu; mbsync nie przenosi skasowań ze źródła (bez `PullGone`, `Expunge None`, `Remove None`), więc wiadomość zostaje w `/mnt/crucial/poczta` i w kopii nocnej `host/mail-auto` |
 | Plan i dziennik | `/opt/poczta/stan/sprzatanie/plan.json` i `dziennik.jsonl` (tylko w CT 101: Message-ID i domeny nadawców, bez treści) |
 
@@ -473,7 +473,7 @@ Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Rek
 Tylko domeny nadawców wymienione z nazwy w zatwierdzonej liście (`ZATWIERDZONE_A` i `ZATWIERDZONE_B` w skrypcie). Nowa domena wymaga nowej zgody właściciela w Linear i zmiany listy w PR.
 
 - **Lista A, szum:** 15 domen. Drzewo reguł nadal daje wiadomości etykietę `szum`.
-- **Lista B, martwe źródła:** 24 domeny spoza drzewa. Wiadomość masowa (nagłówki listy) i nigdy nieprzeczytana.
+- **Lista B, martwe źródła:** 24 pozycje z listy właściciela, w kodzie 25 domen (binance ma dwie). Spoza drzewa, więc `pilot.wp.pl` (dziś w drzewie) jest pomijane. Wiadomość masowa (nagłówki listy) i nigdy nieprzeczytana.
 
 Zawsze zostają w skrzynce:
 

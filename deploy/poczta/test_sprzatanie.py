@@ -40,6 +40,7 @@ class FakeImap:
         self.sep, self.capab, self.uv = sep, capab, uidvalidity
         self.wybrany, self.tylko_odczyt, self.log = None, None, []
         self.usuniete = set()
+        self.expunge_nie = False
 
     def capability(self):
         return "OK", [self.capab.encode()]
@@ -87,8 +88,10 @@ class FakeImap:
                     del f[u]
             return "OK", [None]
         if cmd == "STORE":
-            self.usuniete.update(uidy)
+            (self.usuniete.update if args[1].startswith("+") else self.usuniete.difference_update)(uidy)
             return "OK", [None]
+        if cmd == "EXPUNGE" and self.expunge_nie:
+            return "NO", [b"expunge failed"]
         if cmd == "EXPUNGE":
             for u in uidy:
                 if u in self.usuniete:
@@ -97,6 +100,11 @@ class FakeImap:
         raise AssertionError(cmd)
 
     def close(self):
+        self.log.append(("CLOSE", self.tylko_odczyt))
+        self.wybrany = None
+
+    def unselect(self):
+        self.log.append(("UNSELECT",))
         self.wybrany = None
 
     def logout(self):
@@ -243,6 +251,35 @@ class TestImap(Base):
         self.assertEqual(cmds, ["COPY", "STORE", "EXPUNGE"])
         self.assertEqual(imap.foldery["[Gmail]/Wszystkie"], {2: "<b@x>", 3: "<inny@x>"})
 
+    def test_write_run_never_sends_close(self):
+        # CLOSE after a read-write SELECT expunges every \Deleted message, also other clients'.
+        for capab, koniec in (("IMAP4rev1 MOVE UIDPLUS UNSELECT", [("UNSELECT",)]),
+                              ("IMAP4rev1 MOVE UIDPLUS", []),
+                              ("IMAP4rev1 UIDPLUS UNSELECT", [("UNSELECT",)])):
+            imap = self.imap(capab=capab)
+            self.s.przenies("gmail", [self.wpis(1, "<a@x>")], tak=True, imap=imap,
+                            wypisz=lambda *_: None)
+            self.assertNotIn("CLOSE", [e[0] for e in imap.log], capab)
+            self.assertEqual([e for e in imap.log if e[0] == "UNSELECT"], koniec, capab)
+            self.assertTrue(all(len(e) > 1 for e in imap.log if e[0] == "EXPUNGE"), capab)
+
+    def test_dry_run_closes_read_only(self):
+        imap = self.imap()
+        self.s.przenies("gmail", [self.wpis(1, "<a@x>")], tak=False, imap=imap,
+                        wypisz=lambda *_: None)
+        self.assertIn(("CLOSE", True), imap.log)
+
+    def test_failed_uid_expunge_removes_deleted_flag(self):
+        imap = self.imap(capab="IMAP4rev1 UIDPLUS")
+        imap.expunge_nie = True
+        wynik = self.s.przenies("gmail", [self.wpis(1, "<a@x>")], tak=True, imap=imap,
+                                wypisz=lambda *_: None)
+        self.assertEqual(wynik["blad-przeniesienia"], 1)
+        self.assertEqual(imap.usuniete, set())
+        self.assertIn(("STORE", "1", "-FLAGS.SILENT", "(\\Deleted)"), imap.log)
+        with open(self.s.DZIENNIK) as f:
+            self.assertFalse(json.loads(f.readline())["ok"])
+
     def test_without_move_or_uidplus_nothing_happens(self):
         imap = self.imap(capab="IMAP4rev1")
         with self.assertRaises(RuntimeError):
@@ -303,7 +340,7 @@ class TestBezpieczenstwo(unittest.TestCase):
             kod = f.read()
         self.assertNotRegex(kod, r"\.expunge\(|\.delete\(|\"DELETE\"|'DELETE'")
         self.assertEqual(re.findall(r'imap\.uid\("(\w+)"', kod),
-                         ["FETCH", "MOVE", "COPY", "STORE", "EXPUNGE", "SEARCH"])
+                         ["FETCH", "MOVE", "COPY", "STORE", "EXPUNGE", "STORE", "SEARCH"])
 
     def test_compose_service_is_manual_and_archive_read_only(self):
         with open(os.path.join(HERE, "docker-compose.yml")) as f:

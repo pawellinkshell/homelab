@@ -350,7 +350,21 @@ def przenies_uidy(imap, uidy, cel, capab):
         return False
     imap.uid("STORE", zbior, "+FLAGS.SILENT", "(\\Deleted)")
     typ, _ = imap.uid("EXPUNGE", zbior)
-    return typ == "OK"
+    if typ != "OK":
+        # Leave no \Deleted flag behind: a later expunge by any client would remove them.
+        imap.uid("STORE", zbior, "-FLAGS.SILENT", "(\\Deleted)")
+        return False
+    return True
+
+
+def zwolnij(imap, capab, zapis):
+    """Leave the selected folder. Never CLOSE after a read-write SELECT: CLOSE expunges every
+    message flagged \Deleted, also ones flagged by other clients. UNSELECT (RFC 3691) leaves
+    without expunge; without it the next SELECT or LOGOUT deselects without expunge too."""
+    if not zapis:
+        imap.close()          # read-only (EXAMINE): CLOSE never expunges
+    elif "UNSELECT" in capab:
+        imap.unselect()
 
 
 def dopisz(wpis):
@@ -411,7 +425,7 @@ def przenies(konto, wpisy, tak=False, imap=None, wypisz=print, now=time.time):
                             "uid": w["uid"], "plik": w["plik"], "msgid": w["msgid"],
                             "domena": w["domena"], "lista": w["lista"], "ok": ok})
                 wynik["przeniesione" if ok else "blad-przeniesienia"] += len(paczka)
-            imap.close()
+            zwolnij(imap, capab, tak)
     finally:
         try:
             imap.logout()
