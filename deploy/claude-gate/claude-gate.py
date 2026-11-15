@@ -301,7 +301,8 @@ def pve_op_view():
             s = json.load(f)
     except (OSError, ValueError):
         return {"tryb": "brak danych (pve-op nie zainstalowany albo jeszcze nie użyty)",
-                "dzis": "—", "ostatnie_1": "—", "ostatnie_2": "—", "ostatnie_3": "—"}
+                "dzis": "—", "ostatnie_1": "—", "ostatnie_2": "—", "ostatnie_3": "—",
+                "wersja": "—"}
     if s.get("disabled"):
         mode = "⛔ wyłączony (/etc/pve-op/disabled)"
     elif s.get("mode") == "enforce":
@@ -322,6 +323,13 @@ def pve_op_view():
             out[f"ostatnie_{i + 1}"] = f"{mark} {r.get('ts', '')} {who}: {str(r.get('request', ''))[:80]}"
         else:
             out[f"ostatnie_{i + 1}"] = "—"
+    su = s.get("self_update")
+    if isinstance(su, dict):  # pve-op self-update (HOM-286): last install from origin/main
+        mark = "✅" if su.get("rc") == 0 else "❌"
+        out["wersja"] = (f"{mark} {str(su.get('commit', ''))[:7]} · {su.get('ts', '')} · "
+                         f"{str(su.get('msg', ''))[:60]}")
+    else:
+        out["wersja"] = "— (jeszcze bez self-update)"
     return out
 
 

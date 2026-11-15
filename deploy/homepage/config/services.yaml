@@ -643,6 +643,8 @@
               label: Wcześniej
             - field: ostatnie_3
               label: Wcześniej
+            - field: wersja
+              label: Wersja (self-update)
     - Bramka pasa 2:
         icon: mdi-gate
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/claude-gate.md

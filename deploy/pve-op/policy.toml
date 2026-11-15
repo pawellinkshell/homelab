@@ -114,3 +114,10 @@ snapshot = true
 # unit -> check run before restart (defined in pve-op code). cezar-idle: no active Cezar run.
 "104:cezar.service" = "cezar-idle"
 "104:cezar-npm-update.service" = "cezar-idle"
+
+[self_update]
+# self-update: install pve-op and this file from origin/main (HOM-286). The file list is fixed
+# in code; the new version's tests run before the swap, the old files are kept and put back on
+# error. The PR merge is the approval (deploy/pve-op is class C, owner-merged). claude-gate stays
+# owner-installed. false = only the owner updates pve-op (by hand, deploy/pve-op/README.md).
+allowed = true

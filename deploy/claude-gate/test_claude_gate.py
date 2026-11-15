@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -253,6 +254,30 @@ class AsusButtons(unittest.TestCase):
             json.dump({"akcja": "wylacz", "stan": "odmowa", "komunikat": "Nie wyłączam.", "ts": 1}, f)
         code, body = self.call()
         self.assertEqual(body["wynik"]["stan"], "odmowa")
+
+
+class PveOpTile(unittest.TestCase):
+    """Tile pve-op: line „Wersja (self-update)” from summary.json (HOM-286)."""
+
+    def view(self, summary):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "summary.json")
+            if summary is not None:
+                with open(path, "w") as f:
+                    json.dump(summary, f)
+            with mock.patch.object(cg, "PVE_OP_SUMMARY", path):
+                return cg.pve_op_view()
+
+    def test_self_update_line(self):
+        base = {"mode": "enforce", "count_today": 1, "limit": 40, "recent": []}
+        self.assertEqual(self.view(base)["wersja"], "— (jeszcze bez self-update)")
+        ok = self.view({**base, "self_update": {"ts": "2026-11-15 14:02", "commit": "abcdef123456",
+                                                "rc": 0, "msg": "ok"}})["wersja"]
+        self.assertEqual(ok, "✅ abcdef1 · 2026-11-15 14:02 · ok")
+        bad = self.view({**base, "self_update": {"ts": "x", "commit": "abc", "rc": 1,
+                                                 "msg": "rolled back"}})["wersja"]
+        self.assertTrue(bad.startswith("❌ abc"))
+        self.assertEqual(self.view(None)["wersja"], "—")
 
 
 if __name__ == "__main__":

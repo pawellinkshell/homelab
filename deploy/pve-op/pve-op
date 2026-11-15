@@ -30,6 +30,10 @@ only logs changes):
                                         files unchanged since), then compose up -d and a state check
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
+  self-update-diff                      (read) what `self-update` would change, from origin/main
+  self-update                           install pve-op and policy.toml from origin/main (fixed
+                                        list in code): the new version's tests first, copy of the
+                                        old one, `help` check after the swap, roll back on error
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
@@ -40,7 +44,7 @@ Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing 
 /var/lib/pve-op/state.json (daily counter), /var/lib/pve-op-status/summary.json (Homepage tile,
 no command output), /run/pve-op.lock. Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
-(previous file versions).
+(previous file versions; self-update: backup/pve-op/).
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
 """
 import datetime as dt
@@ -89,14 +93,17 @@ LINES = re.compile(r"[1-9][0-9]{0,2}")
 
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
-READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff"}
+READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
+            "self-update-diff"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
+SELF_OPS = {"self-update", "self-update-diff"}
 # Lane per operation (HOM-126): 0 read, 1 change (closed list), 2 repo deploy (the PR merge is
 # the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
-         "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2}
+         "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
+         "self-update-diff": 0, "self-update": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
 
@@ -150,7 +157,7 @@ GIT_ENV = {**CHILD_ENV, "HOME": "/var/lib/pve-op", "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_SSH_COMMAND": f"ssh -i {DEPLOY_KEY} -o IdentitiesOnly=yes -o BatchMode=yes "
                               f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={KNOWN_HOSTS}"}
 # deny list for deploy (code; neither policy nor manifest can change it)
-DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate and pve-op itself: tier 3
+DEPLOY_DENY_COMPONENTS = {"pve-op", "claude-gate"}       # the gate (tier 3); pve-op: self-update
 DEST_PREFIXES = ("/usr/local/sbin/", "/usr/local/bin/", "/usr/local/lib/",
                  "/etc/systemd/system/", "/etc/caddy/", "/etc/apt/apt.conf.d/")
 DEST_DENY = re.compile(r".*(pve-op|claude-gate|sudoers|authorized_keys|\.ssh|python|jev-gate|"
@@ -166,6 +173,16 @@ FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
 MAX_FILES = 40
 MAX_TARGETS = 8
 MAX_BLOB = 1 << 20
+
+# --- self-update (tier 2, HOM-286) ----------------------------------------------------------
+# pve-op updates only itself and its policy, only from origin/main, only these files (code, not
+# policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
+SELF_FILES = (("deploy/pve-op/pve-op", "/usr/local/sbin/pve-op", "0755"),
+              ("deploy/pve-op/policy.toml", "/etc/pve-op/policy.toml", "0644"))
+SELF_TESTS = "deploy/pve-op/test_pve_op.py"  # run from a temp copy before the swap
+SELF_COMPONENT = "pve-op"                     # backups in BACKUP_DIR/pve-op/<time>-<commit>/
+SELF_TEST_TIMEOUT = 600
+SELF_CHECK_TIMEOUT = 60
 
 
 class Deny(Exception):
@@ -369,6 +386,12 @@ def plan(toks, pol, now):
         # plain mkdir (no -p) fails when the directory exists: only a new one is created
         p["commands"] = [in_guest(ct, ["mkdir", "-m", "0755", "--", path]),
                          in_guest(ct, ["chown", f"{APP_UID}:{APP_UID}", "--", path])]
+    elif op in SELF_OPS:
+        nargs(0)
+        if not pol.get("self_update", {}).get("allowed"):
+            raise Deny("self-update is off in the policy [self_update]")
+        p["target"] = "pve"
+        p["git"] = True
     elif op == "asus-poweroff":
         nargs(0)
         if not pol.get("asus", {}).get("poweroff"):
@@ -380,7 +403,7 @@ def plan(toks, pol, now):
 
     if op in APP_OPS or op == "app-rollback":
         p["target"] = APP_CT
-    elif op == "asus-poweroff":
+    elif op in ("asus-poweroff", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
     elif args and op not in ("recent", *DEPLOY_OPS):
         p["target"] = args[0]
@@ -599,13 +622,19 @@ def write_summary(entry, limit):
     """Mode, today's count and the last 3 operations, readable by claude-gate for Homepage."""
     try:
         with open(SUMMARY_FILE) as f:
-            recent = json.load(f).get("recent", [])
-    except (OSError, ValueError):
-        recent = []
+            prev = json.load(f)
+        recent, last_self = prev.get("recent", []), prev.get("self_update")
+    except (OSError, ValueError, AttributeError):
+        recent, last_self = [], None
     recent = (recent + [{k: entry.get(k) for k in ("ts", "caller", "request", "decision", "rc")}])[-3:]
     now = NOW or dt.datetime.now()
     out = {"mode": read_mode(), "disabled": os.path.exists(DISABLED_FILE),
            "count_today": count_today(now), "limit": limit, "recent": recent}
+    if entry.get("op") == "self-update" and entry.get("decision") == "executed":
+        last_self = {"ts": now.strftime("%Y-%m-%d %H:%M"), "commit": (entry.get("commit") or "")[:12],
+                     "rc": entry.get("rc"), "msg": str(entry.get("msg", ""))[:120]}
+    if last_self:
+        out["self_update"] = last_self
     os.makedirs(os.path.dirname(SUMMARY_FILE), exist_ok=True)
     os.chmod(os.path.dirname(SUMMARY_FILE), 0o755)  # claude-gate must traverse it (HOM-176)
     tmp = SUMMARY_FILE + ".tmp"
@@ -852,6 +881,122 @@ def deploy(p, pol, now, entry, mode):
             return finish(entry, rc, f"files installed, then failed: {' '.join(c)} (exit {rc}); "
                           f"previous files in {entry['backup']}")
     print(f"installed {len(changes)} file(s); previous versions in {entry['backup']}")
+    return finish(entry, 0, "ok")
+
+
+def self_check(src, path):
+    """Static checks of a new file before its tests run. Returns an error string or None."""
+    if path.endswith("policy.toml"):
+        try:
+            pol = tomllib.loads(src.decode())
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+            return f"policy.toml: {e}"
+        if not isinstance(pol.get("limits", {}).get("mutating_per_day"), int) \
+                or not isinstance(pol.get("targets"), dict):
+            return "policy.toml: [limits] mutating_per_day or [targets] missing"
+        return None
+    if not src.startswith(b"#!/usr/bin/python3"):
+        return "pve-op: no #!/usr/bin/python3 line"
+    try:
+        compile(src, "pve-op", "exec")
+    except (SyntaxError, ValueError) as e:
+        return f"pve-op: does not compile: {e}"
+    return None
+
+
+def self_tests(new, tests):
+    """Run the new version's test_pve_op.py from a fresh temp copy. Returns (ok, output tail)."""
+    os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
+    d = os.path.join(TMP_DIR, f"self-update-{os.getpid()}")
+    os.mkdir(d, 0o700)
+    try:
+        for path, data in [*new.items(), (SELF_TESTS, tests)]:
+            with open(os.path.join(d, os.path.basename(path)), "wb") as fh:
+                fh.write(data)
+        env = {**CHILD_ENV, "HOME": d, "TMPDIR": d}
+        try:
+            r = run(["python3", "-I", os.path.join(d, os.path.basename(SELF_TESTS))],
+                    SELF_TEST_TIMEOUT, capture=True, env=env)
+        except subprocess.TimeoutExpired:
+            return False, f"tests timed out after {SELF_TEST_TIMEOUT} s"
+        tail = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-15:]
+        return r.returncode == 0, "\n".join(tail)
+    finally:
+        for root, dirs, files in os.walk(d, topdown=False):
+            for n in files:
+                os.unlink(os.path.join(root, n))
+            for n in dirs:
+                os.rmdir(os.path.join(root, n))
+        os.rmdir(d)
+
+
+def self_update(p, now, entry, mode):
+    """self-update-diff (read) or self-update: pve-op and policy.toml from origin/main."""
+    apply = p["op"] == "self-update"
+    commit = fetch_main()
+    entry["commit"] = commit
+    print(f"pve-op: origin/main {commit[:12]}")
+    new, changes = {}, []  # changes: (dest, mode, new, old, old_mode)
+    for src, dest, fmode in SELF_FILES:
+        new[src] = blob(commit, src)
+        old, old_mode = read_current("pve", dest)
+        state = "new" if old is None else "changed" if old != new[src] else \
+            "mode" if old_mode != fmode else "same"
+        print(f"  {state:8} pve:{dest} ({fmode})")
+        if state != "same":
+            changes.append((dest, fmode, new[src], old, old_mode))
+    entry["changed"] = [f"pve:{d}" for d, *_ in changes]
+    if not changes:
+        print("nothing to do: pve-op and policy match origin/main")
+        return finish(entry, 0, "no changes")
+    if not apply:
+        return finish(entry, 0, f"{len(changes)} file(s) differ")
+    for src, data in new.items():
+        if why := self_check(data, src):
+            return finish(entry, 1, f"new version rejected: {why}; nothing installed")
+    ok, out = self_tests(new, blob(commit, SELF_TESTS))
+    print(out)
+    if not ok:
+        return finish(entry, 1, "new version rejected: its tests failed; nothing installed",
+                      tests="failed")
+    entry["tests"] = "ok"
+    if mode == "shadow":
+        print("shadow: tests passed, nothing installed")
+        return finish(entry, 0, "shadow", decision="shadow")
+
+    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    for dest, _, _, old, old_mode in changes:
+        if old is not None:
+            save_backup(SELF_COMPONENT, stamp, "pve", dest, old, old_mode)
+    entry["backup"] = os.path.join(BACKUP_DIR, SELF_COMPONENT, stamp)
+    done = []
+
+    def restore(why):
+        for dest, _, _, old, old_mode in reversed(done):
+            if old is None:
+                if os.path.lexists(host_path(dest)):
+                    os.unlink(host_path(dest))
+            else:
+                write_file("pve", dest, old, old_mode)
+        return finish(entry, 1, f"{why}; previous version restored (copy in {entry['backup']})",
+                      rolled_back=True)
+
+    try:
+        for c in changes:
+            done.append(c)
+            write_file("pve", c[0], c[2], c[1])
+    except OSError as e:
+        return restore(f"install failed: {type(e).__name__}: {e}")
+    # the installed binary must start and read the installed policy
+    try:
+        rc = run([host_path(SELF_FILES[0][1]), "help"], SELF_CHECK_TIMEOUT, capture=True).returncode
+    except (subprocess.TimeoutExpired, OSError):
+        rc = 124
+    if rc != 0:
+        return restore(f"installed version failed `pve-op help` (exit {rc})")
+    prune_backups(SELF_COMPONENT)
+    print(f"installed {len(changes)} file(s) from {commit[:12]}; previous versions in "
+          f"{entry['backup']}")
     return finish(entry, 0, "ok")
 
 
@@ -1182,6 +1327,7 @@ def show_help(pol):
     apps = pol.get("apps", {})
     print(f"App stacks (CT {apps.get('ct', '-')}): " + ", ".join(apps.get("stacks", [])))
     print("asus-poweroff: " + ("allowed" if pol.get("asus", {}).get("poweroff") else "off"))
+    print("self-update: " + ("allowed" if pol.get("self_update", {}).get("allowed") else "off"))
     print(f"\nMode: {read_mode()}; daily limit: {pol['limits']['mutating_per_day']}")
 
 
@@ -1257,6 +1403,8 @@ def main(argv=None, now=None):
             return guarded(entry, deploy, p, pol, now, entry, mode)
         if p["op"] in APP_OPS:
             return guarded(entry, app_deploy, p, pol, now, entry, mode)
+        if p["op"] in SELF_OPS:
+            return guarded(entry, self_update, p, now, entry, mode)
         if p["op"] == "app-rollback":
             return guarded(entry, app_rollback, p, pol, now, entry, mode)
         if p["op"] == "diag":
@@ -1317,6 +1465,9 @@ def can_i(toks, pol, now, entry):
         print(f"  precondition checked at run time: {p['precondition']}")
     for c in p["commands"]:
         print("  would run: " + " ".join(c))
+    if p["op"] in SELF_OPS:
+        print("  files (code): " + ", ".join(d for _, d, _ in SELF_FILES) +
+              "; tests of the new version run before the swap")
     return finish(entry, 0, f"lane {lane}", decision="checked", summary=False)
 
 

@@ -10,7 +10,7 @@ Opis, warstwy ochrony i model zagrożeń: [`docs/pve-op.md`](../../docs/pve-op.m
 | — | `/var/log/pve-op.jsonl`, `/var/lib/pve-op/state.json` | Log i licznik dzienny |
 | — | `/var/lib/pve-op-status/summary.json` (katalog `0755`, plik `0644`) | Podsumowanie dla kafelka pve-op (czyta `claude-gate`); `/var/lib/pve-op` zostaje `0700` ([HOM-176](https://linear.app/pawel-linkshell-homelab/issue/HOM-176)) |
 | — | `/etc/pve-op/deploy_key`, `/etc/pve-op/github_known_hosts` | Klucz wdrożeniowy GitHuba tylko do odczytu i klucz hosta `github.com` (dla `deploy`) |
-| — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` |
+| — | `/var/lib/pve-op/repo.git`, `/var/lib/pve-op/backup/` | Lustro `main` i poprzednie wersje plików po `deploy` i `self-update` (`backup/pve-op/`) |
 | `test_pve_op.py` | — (tylko w repo) | `python3 deploy/pve-op/test_pve_op.py` (też w `run_checks.py`) |
 | `../*/manifest.json` | — (czytane z `origin/main`) | Manifesty `deploy` i `app-deploy` (z kluczem `"ct"`); sprawdza je `scripts/checks/check_manifests.py` |
 
@@ -33,13 +33,15 @@ ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan 
 ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, HOM-174)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
+ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od origin/main
+ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia, powrót przy błędzie
 ```
 
 `deploy` wymaga jednorazowej konfiguracji (klucz wdrożeniowy, lustro repo): [docs/pve-op.md](../../docs/pve-op.md#wdrozenie-z-repo-deploy).
 
-## Aktualizacja `pve-op` i `policy.toml` (właściciel, poziom 3)
+## Aktualizacja `pve-op` i `policy.toml`
 
-Po merge'u PR ze zmianą w `deploy/pve-op/`, na `pve` jako root. Pierwsze polecenie pobiera `main` do lustra `pve-op`:
+Od HOM-286 po merge'u PR ze zmianą w `deploy/pve-op/` agent uruchamia `ssh pve-op self-update` ([opis](../../docs/pve-op.md#aktualizacja-samego-siebie-self-update)). Ręcznie (właściciel, poziom 3) tylko pierwszą wersję z `self-update`, albo gdy `self-update` jest wyłączony lub zepsuty. Na `pve` jako root; pierwsze polecenie pobiera `main` do lustra `pve-op`:
 
 ```bash
 pve-op deploy-diff update-report
