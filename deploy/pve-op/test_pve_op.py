@@ -922,6 +922,65 @@ APP_ATTACKS = [
 ]
 
 
+class Drift(DeployBase):
+    """drift (HOM-313): all components and stacks against origin/main in one read-only call."""
+
+    def drift(self, *extra):
+        rc, out = self.main("drift", *extra)
+        self.assertEqual(rc, 0, out)
+        return out
+
+    def rows(self):
+        data = json.loads(self.drift("json").strip().splitlines()[-1])
+        return data, {r["name"]: r for r in data["components"]}
+
+    def test_reports_oldest_undeployed_change_and_counts_nothing(self):
+        self.ur_commit("#!/bin/sh\necho v1\n")
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        before = self.main("diag", "pve", "sums")[0]
+        self.assertEqual(before, 0)
+        _, rows = self.rows()
+        self.assertEqual(rows["update-report"]["state"], "ok")
+        self.assertIsNone(rows["update-report"]["oldest"])
+        self.ur_commit("#!/bin/sh\necho v2\n")
+        first = self.sh("git", "-C", self.src, "log", "-1", "--format=%cI").strip()
+        self.ur_commit("#!/bin/sh\necho v3\n")
+        data, rows = self.rows()
+        r = rows["update-report"]
+        self.assertEqual((r["state"], r["kind"]), ("differs", "component"))
+        self.assertEqual(r["files"], ["pve:/usr/local/sbin/update-report"])
+        self.assertEqual(r["oldest"], first)         # v2, not v3: the first one not deployed
+        self.assertEqual(len(data["commit"]), 40)
+        self.assertIn("update-report", self.drift())
+        self.assertNotIn("count_today", self.last())
+        self.assertEqual(self.last()["mode"], "read")
+        with open(po.STATE_FILE) as f:
+            self.assertEqual(json.load(f)["count"], 1)    # only the deploy counted
+
+    def test_missing_manifest_is_an_error_row_not_a_crash(self):
+        self.ur_commit()
+        _, rows = self.rows()
+        self.assertEqual(rows["update-report"]["state"], "differs")   # never deployed
+        self.assertEqual(rows["glances"]["state"], "error")
+        self.assertIn("manifest", rows["glances"]["error"])
+        self.assertIn("homepage", rows)                               # stacks are listed too
+        self.assertEqual(rows["homepage"]["kind"], "stack")
+
+    def test_stack_drift_and_usage(self):
+        self.dirs[("101", "/opt/homepage")] = "1000"
+        self.ct[("101", "/opt/homepage/docker-compose.yml")] = (b"services: {}\n", "0644", "1000")
+        self.commit({"deploy/homepage/manifest.json": {"ct": "101", "files": [
+            ae("docker-compose.yml")]}, "deploy/homepage/docker-compose.yml": "services: {}\n"})
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["state"], "ok")
+        self.commit({"deploy/homepage/docker-compose.yml": "services: {a: {}}\n"})
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["state"], "differs")
+        self.assertEqual(self.main("drift", "x")[0], 2)
+        self.assertEqual(self.main("drift", "json", "x")[0], 2)
+
+
+
 class AppPlan(unittest.TestCase):
     def test_app_manifest_attacks_refused(self):
         for m in APP_ATTACKS:
