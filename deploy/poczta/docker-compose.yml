@@ -108,6 +108,10 @@ services:
       - ./sprzatanie.py:/app/sprzatanie.py:ro
       - ./poczta.py:/app/poczta.py:ro
       - ./odsiew.py:/app/odsiew.py:ro
+      - ./wyjazdy.py:/app/wyjazdy.py:ro
+      - ./dojazdy.json:/app/dojazdy.json:ro
+      - ./loty.py:/app/loty.py:ro
+      - ./kierunki.json:/app/kierunki.json:ro
       - ./jev.py:/app/jev.py:ro
       - ./drzewo-regul.txt:/app/drzewo-regul.txt:ro
       - ./sekrety:/sekrety
