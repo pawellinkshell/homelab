@@ -22,7 +22,9 @@ services:
     environment:
       # Exact browser address: the passkey RP ID is its host (lab.home), the origin keeps the port.
       APP_URL: https://lab.home:1411
-      # Only Caddy in CT 107 may set X-Forwarded-For (client IP in the audit log).
+      # Only Caddy in CT 107 may set X-Forwarded-For (client IP in the audit log). TRUST_PROXY takes
+      # true/false or a list of IPs/CIDRs (v2.19.3 backend/internal/common/env_config.go,
+      # TrustProxyConfig.UnmarshalText); "true" would trust every LAN client.
       TRUST_PROXY: 192.168.51.24
       ENCRYPTION_KEY: ${POCKET_ID_ENCRYPTION_KEY:?set in .env}
       ANALYTICS_DISABLED: "true"
