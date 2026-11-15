@@ -33,6 +33,7 @@ MCP_URL = os.environ.get("E2E_MCP_URL", "http://192.168.51.12:8205/mcp")
 GATE = "http://192.168.51.12"
 TIMEOUT = 20
 BUDGET = 150  # seconds for all page checks; homelab-smoke.service stops at 300 s for every stack
+RENDER_WAIT = 10  # seconds to wait for a client-side app to render something
 PROTOCOL = "2025-06-18"
 NO_CREDENTIAL = "brak danych logowania do usługi"
 REFUSED = "sięga tylko bramki"
@@ -179,7 +180,19 @@ def navigate(url):
     if is_error:
         return text, True
     snap, snap_error = c.call("browser_snapshot")
+    # Client-side apps (Immich, SvelteKit) render after the load event: the first snapshot is
+    # an empty tree. Snapshot again until the page has content (HOM-310).
+    deadline = time.monotonic() + RENDER_WAIT
+    while not snap_error and empty_snapshot(snap) and time.monotonic() < deadline:
+        time.sleep(1)
+        snap, snap_error = c.call("browser_snapshot")
     return snap if not snap_error else text + "\n" + snap, snap_error
+
+
+def empty_snapshot(text):
+    """True when the snapshot's accessibility tree has no nodes yet."""
+    m = re.search(r"```yaml\s*(.*?)```", text, re.S)
+    return m is not None and not m.group(1).strip()
 
 
 def strona(name):

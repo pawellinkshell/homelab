@@ -72,6 +72,24 @@ class Pages(unittest.TestCase):
         with self.assertRaises(smoke.Fail):
             run_with({url: (snap, False)}, e2e.strona("homeassistant"))
 
+    def test_client_side_app_is_snapshotted_again_until_rendered(self):
+        # HOM-310: Immich renders after load; the first snapshot is an empty tree.
+        url = e2e.STRONY["immich"][0]
+        empty = "### Page\n- Page URL: x\n### Snapshot\n```yaml\n\n```"
+        rendered = "### Page\n- Page Title: Login - Immich\n### Snapshot\n```yaml\n- heading \"Login\"\n```"
+        fake = FakeClient({url: (rendered, False)})
+        snaps = iter([empty, empty, rendered])
+        fake_call = fake.call
+        fake.call = lambda tool, args=None: (next(snaps), False) if tool == "browser_snapshot" \
+            else fake_call(tool, args)
+        with mock.patch.object(e2e.time, "sleep"), mock.patch.object(e2e, "client", return_value=fake):
+            self.assertIn("Login - Immich", e2e.strona("immich")())
+
+    def test_empty_snapshot(self):
+        self.assertTrue(e2e.empty_snapshot("```yaml\n\n```"))
+        self.assertFalse(e2e.empty_snapshot("```yaml\n- generic [ref=e3]\n```"))
+        self.assertFalse(e2e.empty_snapshot("Bramka podglądu: brak danych logowania do usługi"))
+
     def test_navigation_error_fails(self):
         url = e2e.STRONY["bramka"][0]
         with self.assertRaises(smoke.Fail):
