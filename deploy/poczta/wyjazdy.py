@@ -9,7 +9,7 @@ PROG and by at least MIN_OSZCZEDNOSC zł. The hotel is the same on both sides, s
 change the saving; it is in the total so the owner sees the whole price.
 
 Flight prices and medians come from Travelpayouts (HOM-282), hotels from `claude -p` with web
-search (HOM-283); both write stan/city-break.json, which the weekly summary (odsiew.py) reads
+search (noclegi.py, HOM-283); both write stan/city-break.json, which the weekly summary (odsiew.py) reads
 through sekcja(). Nothing here talks to the network or reads mail. Nothing is ever bought.
 
 CLI: python3 wyjazdy.py dojazdy [--noce N]   cheapest ground trip to each airport, for two
@@ -166,11 +166,15 @@ def wybierz(oferty, mediany, dane, noclegi=None, ile=MAX_PROPOZYCJI):
     return wynik[:ile]
 
 
-def zapisz(stan, propozycje, now):
-    """Write stan/city-break.json (the engine's output, read by sekcja())."""
+def zapisz(stan, propozycje, now, mediany=None):
+    """Write stan/city-break.json (the engine's output, read by sekcja()). `mediany`: the
+    candidates' route medians, so the hotel step (noclegi.py) can score them again."""
     sciezka = os.path.join(stan, PLIK_PROPOZYCJI)
+    dane = {"ts": now, "propozycje": propozycje}
+    if mediany is not None:
+        dane["mediany"] = mediany
     with open(sciezka + ".part", "w", encoding="utf-8") as f:
-        json.dump({"ts": now, "propozycje": propozycje}, f, ensure_ascii=False, indent=1)
+        json.dump(dane, f, ensure_ascii=False, indent=1)
     os.replace(sciezka + ".part", sciezka)
 
 
@@ -188,7 +192,8 @@ DOJAZDY_NAZWY = {"WRO": "Wrocławia", "KTW": "Katowic", "POZ": "Poznania", "KRK"
 
 
 def linie(p):
-    """Two summary lines for one proposal; the second lists the parts of the total."""
+    """Summary lines for one proposal: the trip, the parts of the total and, when the hotel
+    step found one (HOM-283), the hotel with its district and link."""
     o = p["oferta"]
     gdzie = o.get("miasto") or o["do"]
     noce = (_data(o["powrot"]) - _data(o["wylot"])).days
@@ -200,7 +205,13 @@ def linie(p):
               + (f" {o['przewoznik']}" if o.get("przewoznik") else ""),
               f"dojazd {_zl(p['dojazd'])} ({p['dojazd_jak']})", f"bagaż {_zl(p['bagaz'])}",
               f"transfer {_zl(p['transfer'])}", f"nocleg {noce} n. {_zl(p['nocleg'])}"]
-    return [pierwsza, "  " + " · ".join(czesci)]
+    out = [pierwsza, "  " + " · ".join(czesci)]
+    h = p.get("hotel")
+    if isinstance(h, dict) and h.get("nazwa") and h.get("link"):
+        gdzie_h = f", {h['dzielnica']}" if h.get("dzielnica") else ""
+        szac = "" if h.get("sprawdzona") else " (cena szacunkowa)"
+        out.append(f"  🏨 {h['nazwa']}{gdzie_h}{szac}: {h['link']}")
+    return out
 
 
 def sekcja(stan, now):

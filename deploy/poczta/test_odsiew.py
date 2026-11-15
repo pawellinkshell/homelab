@@ -1802,6 +1802,13 @@ class Deployment(unittest.TestCase):
         self.assertEqual(pliki["drzewo-regul.txt"].get("restart"), ["odsiew"])
         self.assertIn("- ./drzewo-regul.txt:/app/drzewo-regul.txt:ro", self.usluga("odsiew"))
 
+    def test_city_break_modules_are_installed_and_mounted(self):
+        with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+            pliki = {p["src"]: p for p in json.load(f)["files"]}
+        for plik in ("wyjazdy.py", "loty.py", "noclegi.py", "dojazdy.json", "kierunki.json"):
+            self.assertEqual(pliki[plik].get("restart"), ["odsiew"], plik)
+            self.assertIn(f"- ./{plik}:/app/{plik}:ro", self.usluga("odsiew"))
+
     def test_jev_copy_matches_the_source(self):
         with open(os.path.join(HERE, "jev.py"), "rb") as a, \
                 open(os.path.join(HERE, "..", "..", "scripts", "jev", "jev.py"), "rb") as b:

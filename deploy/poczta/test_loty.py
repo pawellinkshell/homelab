@@ -152,6 +152,7 @@ class Run(unittest.TestCase):
         self.assertEqual(w["kandydaci"], 1)
         with open(os.path.join(self.stan, wyjazdy.PLIK_PROPOZYCJI), encoding="utf-8") as f:
             zapis = json.load(f)
+        self.assertEqual(set(zapis["mediany"]["LIS"]), {"KTW", "WRO"})   # for the hotel step
         p = zapis["propozycje"][0]
         self.assertEqual((p["oferta"]["z"], p["oferta"]["do"], p["oferta"]["cena_za_osobe"]),
                          ("KTW", "LIS", 400))
