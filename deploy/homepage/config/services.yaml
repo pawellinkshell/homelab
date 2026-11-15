@@ -130,6 +130,10 @@
         description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
         lan: 192.168.51.12:1984
         tailscale: trasa
+    - Asystent głosowy:
+        icon: mdi-microphone-message
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
+        description: Polskie polecenia w aplikacji Home Assistant · rozpoznawanie mowy i głos lokalnie · bez własnej strony · lista zdań i test pilota
     - Plan smart home:
         icon: mdi-floor-plan
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/smart-home-plan.md

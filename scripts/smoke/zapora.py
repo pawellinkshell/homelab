@@ -34,12 +34,14 @@ CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (APPS, 3000, "
 EXPECT = {
     "192.168.51.15": {  # CT 103
         "open": OPEN_BOTH + [(APPS, 22, "ssh docker"), (APPS, 8100, "Firefly (skrypty finansowe)"),
+                             (APPS, 10200, "Piper (smoke glos)"), (APPS, 10300, "Speech-to-Phrase (smoke glos)"),
                              (CEZAR, 80, "cezar-api")],
         "closed": CLOSED_BOTH,
     },
     "192.168.51.16": {  # CT 104
         "open": OPEN_BOTH + [("192.168.51.15", 8770, "CT 103 koszty zadań (agent-eval)")],
-        "closed": CLOSED_BOTH + [(APPS, 22, "ssh docker"), (APPS, 8100, "Firefly")],
+        "closed": CLOSED_BOTH + [(APPS, 22, "ssh docker"), (APPS, 8100, "Firefly"),
+                                 (APPS, 10200, "Piper"), (APPS, 10300, "Speech-to-Phrase")],
     },
 }
 

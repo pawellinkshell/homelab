@@ -376,6 +376,28 @@ def simple(url, want_body=None, want_status=200):
     return check
 
 
+
+def wyoming(port, want):
+    """Wyoming `describe` → `info` (HOM-259): a JSON header line, then `data_length` bytes of JSON.
+    `want` must appear in the reply, e.g. a Polish voice or model."""
+    def check():
+        try:
+            with socket.create_connection((APPS, port), timeout=10) as s:
+                s.sendall(b'{"type": "describe", "data": {}}\n')
+                f = s.makefile("rb")
+                line = f.readline(65536)
+                header = json.loads(line or b"{}")
+                body = line + f.read(int(header.get("data_length") or 0))
+        except (OSError, ValueError) as e:
+            raise Fail(f"{APPS}:{port}: Wyoming nie odpowiada ({e})")
+        if header.get("type") != "info":
+            raise Fail(f"{APPS}:{port}: odpowiedź {header.get('type')!r} zamiast info")
+        if want not in body:
+            raise Fail(f"{APPS}:{port}: brak „{want.decode()}” w info")
+        return "info z " + want.decode()
+    return check
+
+
 STACKS = {
     "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
                 ("router zgodny", router_same_answer)],
@@ -395,6 +417,7 @@ STACKS = {
     "spliit": [("health", simple(f"{ZDROWIE}/spliit"))],
     "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
+    "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
     "bramka": [("zdrowie", simple(f"http://{APPS}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],

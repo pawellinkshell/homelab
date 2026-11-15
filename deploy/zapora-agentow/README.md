@@ -28,6 +28,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
 | **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę. Decyzja, czy zostaje: [plan odcięcia danych logowania](../../docs/bramka-podgladu.md#plan-dane-logowania-bramki-poza-agentem) |
 | **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`scripts/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
+| **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../glos/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
 | Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |

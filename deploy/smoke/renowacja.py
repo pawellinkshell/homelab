@@ -60,7 +60,7 @@ STATE_DIR = os.environ.get("STATE_DIRECTORY",
                            os.path.expanduser("~/.local/state/homelab-renowacja"))
 BOT = "renovate[bot]"
 # Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
-AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka"}
+AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka", "glos"}
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
 LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
