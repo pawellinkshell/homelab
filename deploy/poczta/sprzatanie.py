@@ -465,6 +465,7 @@ def pliki_archiwum(konto, folder):
 def szukaj_w_folderze(imap, folder_surowy, msgidy_):
     """Of the given Message-IDs, the set that exists in the folder (None if it cannot be selected).
 
+<<<<<<< HEAD
     One SELECT and a bulk header FETCH per folder: a SEARCH per message took ~1 s each on
     Gmail (HOM-173)."""
     typ, _ = imap.select(cytuj(folder_surowy), readonly=True)
@@ -477,6 +478,23 @@ def szukaj_w_folderze(imap, folder_surowy, msgidy_):
         return set(msgidy(imap, uidy).values()) & set(msgidy_)
     finally:
         imap.close()
+=======
+    One SELECT per folder, one SEARCH per message (HOM-173: SELECT per message took hours)."""
+    typ, _ = imap.select(cytuj(folder_surowy), readonly=True)
+    if typ != "OK":
+        return None
+    znalezione = set()
+    try:
+        for n, msgid in enumerate(msgidy_, 1):
+            typ, dane = imap.uid("SEARCH", "HEADER", "Message-ID", cytuj(msgid))
+            if typ == "OK" and dane and dane[0].split():
+                znalezione.add(msgid)
+            if n % 500 == 0:
+                print(f"  {folder_surowy}: {n}/{len(msgidy_)}", flush=True)
+    finally:
+        imap.close()
+    return znalezione
+>>>>>>> origin/main
 
 
 def sprawdz(konto, imap=None, wypisz=print):
