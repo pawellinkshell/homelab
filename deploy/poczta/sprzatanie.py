@@ -451,25 +451,35 @@ def dziennik():
         return []
 
 
-def w_archiwum(konto, folder, plik):
-    """The archive file is still there (flags in the name may have changed)."""
+def pliki_archiwum(konto, folder):
+    """Archive file names of a folder without the flag suffix (one listing per folder)."""
+    nazwy = set()
     for sub in ("cur", "new"):
-        katalog = os.path.join(POCZTA, konto, folder, sub)
         try:
-            if any(n.partition(":2,")[0] == plik for n in os.listdir(katalog)):
-                return True
+            nazwy.update(n.partition(":2,")[0] for n in os.listdir(os.path.join(POCZTA, konto, folder, sub)))
         except OSError:
             pass
-    return False
+    return nazwy
 
 
-def szukaj(imap, folder_surowy, msgid):
+def szukaj_w_folderze(imap, folder_surowy, msgidy_):
+    """Of the given Message-IDs, the set that exists in the folder (None if it cannot be selected).
+
+    One SELECT per folder, one SEARCH per message (HOM-173: SELECT per message took hours)."""
     typ, _ = imap.select(cytuj(folder_surowy), readonly=True)
     if typ != "OK":
         return None
-    typ, dane = imap.uid("SEARCH", "HEADER", "Message-ID", cytuj(msgid))
-    imap.close()
-    return bool(typ == "OK" and dane and dane[0].split())
+    znalezione = set()
+    try:
+        for n, msgid in enumerate(msgidy_, 1):
+            typ, dane = imap.uid("SEARCH", "HEADER", "Message-ID", cytuj(msgid))
+            if typ == "OK" and dane and dane[0].split():
+                znalezione.add(msgid)
+            if n % 500 == 0:
+                print(f"  {folder_surowy}: {n}/{len(msgidy_)}", flush=True)
+    finally:
+        imap.close()
+    return znalezione
 
 
 def sprawdz(konto, imap=None, wypisz=print):
@@ -481,15 +491,29 @@ def sprawdz(konto, imap=None, wypisz=print):
     imap = imap or polacz(konto)
     try:
         mapa = foldery(imap)
+        archiwum = {}
+        do_serwera = []
         for w in wpisy:
-            wynik["w-archiwum" if w_archiwum(konto, w["folder"], w["plik"]) else
-                  "BRAK-W-ARCHIWUM"] += 1
+            if w["folder"] not in archiwum:
+                archiwum[w["folder"]] = pliki_archiwum(konto, w["folder"])
+            wynik["w-archiwum" if w["plik"] in archiwum[w["folder"]] else "BRAK-W-ARCHIWUM"] += 1
             if '"' in w["msgid"] or "\\" in w["msgid"]:
                 wynik["nie-sprawdzone-na-serwerze"] += 1
                 continue
-            wynik["w-koszu" if szukaj(imap, w["kosz"], w["msgid"]) else "NIE-MA-W-KOSZU"] += 1
+            do_serwera.append(w)
+        kosze = {}
+        for kosz in {w["kosz"] for w in do_serwera}:
+            kosze[kosz] = szukaj_w_folderze(imap, kosz, sorted({w["msgid"] for w in do_serwera if w["kosz"] == kosz}))
+        zrodla = {}
+        for w in do_serwera:
             zrodlo = mapa.get(w["folder"], (None,))[0]
-            if zrodlo and szukaj(imap, zrodlo, w["msgid"]):
+            if zrodlo:
+                zrodla.setdefault(zrodlo, set()).add(w["msgid"])
+        znalezione_zrodlo = {z: szukaj_w_folderze(imap, z, sorted(ids)) for z, ids in zrodla.items()}
+        for w in do_serwera:
+            wynik["w-koszu" if w["msgid"] in (kosze[w["kosz"]] or ()) else "NIE-MA-W-KOSZU"] += 1
+            zrodlo = mapa.get(w["folder"], (None,))[0]
+            if zrodlo and w["msgid"] in (znalezione_zrodlo.get(zrodlo) or ()):
                 wynik["NADAL-W-FOLDERZE"] += 1
     finally:
         try:
