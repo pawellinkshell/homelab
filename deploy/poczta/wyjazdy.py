@@ -198,6 +198,19 @@ DOJAZDY_NAZWY = {"WRO": "Wrocławia", "KTW": "Katowic", "POZ": "Poznania", "KRK"
                  "BER": "Berlina", "PRG": "Pragi"}
 
 
+def z_maila(o):
+    """„ — z maila Wizz (w temacie od 89 zł)” when the route came from a promo mail (HOM-284),
+    else ""."""
+    if not o.get("z_maila"):
+        return ""
+    c = o.get("cena_w_mailu")
+    cena = ""
+    if isinstance(c, dict) and isinstance(c.get("kwota"), (int, float)):
+        kwota = f"{c['kwota']:g}" if c["kwota"] < 1000 else f"{round(c['kwota']):,}".replace(",", " ")
+        cena = f" (w temacie {kwota} {'€' if c.get('waluta') == 'EUR' else 'zł'})"
+    return f" — z maila {o['z_maila']}{cena}"
+
+
 def linie(p):
     """Summary lines for one proposal: the trip, the parts of the total and, when the hotel
     step found one (HOM-283), the hotel with its district and link."""
@@ -207,7 +220,8 @@ def linie(p):
     skad = DOJAZDY_NAZWY.get(o["z"], o["z"])
     pierwsza = (f"• {gdzie} ({o['do']}), {_dzien(o['wylot'])}–{_dzien(o['powrot'])}, z {skad}: "
                 f"{_zl(p['razem'])} dla {p['osoby']} os. (typowo {_zl(p['typowo'] + p['nocleg'])}, "
-                f"taniej o {_zl(p['oszczednosc'])}, {round(100 * p['procent'])}%)")
+                f"taniej o {_zl(p['oszczednosc'])}, {round(100 * p['procent'])}%)"
+                + z_maila(o))
     czesci = [f"lot {p['osoby']} × {_zl(o['cena_za_osobe'])}"
               + (f" {o['przewoznik']}" if o.get("przewoznik") else ""),
               f"dojazd {_zl(p['dojazd'])} ({p['dojazd_jak']})", f"bagaż {_zl(p['bagaz'])}",

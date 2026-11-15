@@ -13,11 +13,23 @@ The token is read from a file (TOKEN_PLIK, never in the repo) and sent in a head
 never lands in a URL or a log. Answers are kept in stan/travelpayouts.json for PAMIEC_S, so
 a repeated run in the same week does not ask again; at most MAX_ZAPYTAN requests per run.
 
+Mail signals (HOM-284): promo mail from airline senders in the rule tree (NADAWCY_PROMO)
+adds routes for one run. Only the subject is read, and only locally: city names or airport
+codes (MIASTA, LOTNISKA) and a price. A city outside kierunki.json becomes an extra destination
+for that run (from the origin named in the subject when it is in reach, else from every origin),
+with its own request budget MAX_ZAPYTAN_MAILE; offers on it carry "z_maila" (the airline), so the
+summary says „z maila Wizz”. The mail offer itself is never a proposal: the route goes through
+the same fares, medians and scoring as the list.
+
 CLI: python3 loty.py raz   one run now; prints the summary and the candidates
 """
+import contextlib
 import datetime
+import email.utils
 import json
 import os
+import re
+import sqlite3
 import statistics
 import sys
 import time
@@ -42,6 +54,80 @@ PRZERWA = 1.0                   # s between requests
 MIN_PROBEK = 5                  # fares needed for a route median
 KANDYDACI = 6                   # candidates kept for the hotel step (HOM-283)
 TIMEOUT = 30
+MAX_ZAPYTAN_MAILE = 60          # extra requests per run for routes from mail (HOM-284)
+SYGNALY_DNI = 14                # promo mail this recent counts
+MAX_SYGNALOW = 6                # extra destinations per run, newest mail first
+
+# Promo senders, as in deploy/poczta/drzewo-regul.txt (a test checks): an entry with "@" is one
+# address, else the domain and its subdomains. Value: the name in „z maila …”.
+NADAWCY_PROMO = {"wizznews.com": "Wizz", "travel@kiwi.com": "Kiwi", "alertbilecik.pl": "Alert Bilecik",
+                 "mailing.lot.com": "LOT", "info.lot.com": "LOT"}
+
+# Cities a subject may name: IATA city code → (name for the summary, regex of its Polish forms).
+# Polish cities are origins only (never a destination); the ones in dojazdy.json are in reach.
+MIASTA = {
+    # Poland
+    "WRO": ("Wrocław", r"wrocław\w*|wroclaw\w*"), "KTW": ("Katowice", r"katowic\w*"),
+    "POZ": ("Poznań", r"poznań|poznani\w*|poznan\w*"), "KRK": ("Kraków", r"krak[oó]w\w*"),
+    "WAW": ("Warszawa", r"warszaw\w*|modlin\w*"), "GDN": ("Gdańsk", r"gdańsk\w*|gdansk\w*"),
+    "LUZ": ("Lublin", r"lublin\w*"), "RZE": ("Rzeszów", r"rzesz[oó]w\w*"),
+    "SZZ": ("Szczecin", r"szczecin\w*"), "BZG": ("Bydgoszcz", r"bydgoszcz\w*"),
+    "LCJ": ("Łódź", r"łódź|łodzi"), "OSZ": ("Olsztyn", r"olsztyn\w*|szymany"),
+    # Abroad
+    "BER": ("Berlin", r"berlin\w*"), "PRG": ("Praga", r"prag[aię]|prad[zy]e"),
+    "LIS": ("Lizbona", r"lizbon\w*"), "OPO": ("Porto", r"porto"), "FAO": ("Faro", r"faro"),
+    "BCN": ("Barcelona", r"barcelon\w*"), "MAD": ("Madryt", r"madryt\w*|madryc\w*"),
+    "AGP": ("Malaga", r"malag\w*"), "VLC": ("Walencja", r"walencj\w*|valencia"),
+    "PMI": ("Palma", r"palm[aęiy]|majork\w*|majorce"), "ALC": ("Alicante", r"alicante"),
+    "SVQ": ("Sewilla", r"sewill\w*"), "TCI": ("Teneryfa", r"teneryf\w*"),
+    "LPA": ("Gran Canaria", r"gran canari\w*"),
+    "ROM": ("Rzym", r"rzym\w*"), "MIL": ("Mediolan", r"mediolan\w*"),
+    "NAP": ("Neapol", r"neapol\w*"), "VCE": ("Wenecja", r"wenecj\w*"),
+    "BLQ": ("Bolonia", r"boloni\w*|bologna"), "PSA": ("Piza", r"piz[aęy]|pizie"),
+    "FLR": ("Florencja", r"florencj\w*"), "BRI": ("Bari", r"bari"),
+    "CTA": ("Katania", r"katani\w*"), "PMO": ("Palermo", r"palermo"), "TRN": ("Turyn", r"turyn\w*"),
+    "PAR": ("Paryż", r"pary[żz]\w*"), "NCE": ("Nicea", r"nice[aięe]"),
+    "MRS": ("Marsylia", r"marsyli\w*"), "LYS": ("Lyon", r"lyon\w*"),
+    "LON": ("Londyn", r"londyn\w*"), "MAN": ("Manchester", r"manchester\w*"),
+    "LPL": ("Liverpool", r"liverpool\w*"), "EDI": ("Edynburg", r"edynburg\w*"),
+    "GLA": ("Glasgow", r"glasgow"), "DUB": ("Dublin", r"dublin\w*"),
+    "AMS": ("Amsterdam", r"amsterdam\w*"), "EIN": ("Eindhoven", r"eindhoven\w*"),
+    "BRU": ("Bruksela", r"bruksel\w*"), "CPH": ("Kopenhaga", r"kopenhag\w*"),
+    "OSL": ("Oslo", r"oslo"), "STO": ("Sztokholm", r"sztokholm\w*"),
+    "HEL": ("Helsinki", r"helsin\w*"), "RIX": ("Ryga", r"ryg[aię]|rydze"),
+    "TLL": ("Tallin", r"tallin\w*"), "VNO": ("Wilno", r"wiln\w*"),
+    "REK": ("Reykjavik", r"reykjav[ií]k\w*|rejkiawik\w*"),
+    "VIE": ("Wiedeń", r"wiede[ńn]|wiedni\w*"), "BUD": ("Budapeszt", r"budapeszt\w*"),
+    "MUC": ("Monachium", r"monachium"), "FRA": ("Frankfurt", r"frankfurt\w*"),
+    "HAM": ("Hamburg", r"hamburg\w*"), "CGN": ("Kolonia", r"koloni\w*"),
+    "GVA": ("Genewa", r"genew\w*"), "ZRH": ("Zurych", r"zurych\w*"),
+    "ATH": ("Ateny", r"aten\w*"), "SKG": ("Saloniki", r"salonik\w*"),
+    "MLA": ("Malta", r"malt[aęy]|malcie"), "LCA": ("Larnaka", r"larnak\w*"),
+    "PFO": ("Pafos", r"pafos\w*"), "IST": ("Stambuł", r"stambu\w*|istanbul"),
+    "TIA": ("Tirana", r"tiran\w*"), "SOF": ("Sofia", r"sofi[aięą]"),
+    "BUH": ("Bukareszt", r"bukareszt\w*"), "BEG": ("Belgrad", r"belgrad\w*"),
+    "SKP": ("Skopje", r"skopje"), "SPU": ("Split", r"split\w*"),
+    "DBV": ("Dubrownik", r"dubrownik\w*"), "ZAG": ("Zagrzeb", r"zagrzeb\w*"),
+    "KUT": ("Kutaisi", r"kutaisi"), "TBS": ("Tbilisi", r"tbilisi"), "TLV": ("Tel Awiw", r"tel awiw\w*"),
+}
+POLSKA = {"WRO", "KTW", "POZ", "KRK", "WAW", "GDN", "LUZ", "RZE", "SZZ", "BZG", "LCJ", "OSZ"}
+SKAD = POLSKA | {"BER", "PRG"}   # an origin is one of these; "do/z Belgradu" is a destination
+# Airport codes a subject may write (upper case, e.g. "WRO-BLQ") → city code.
+LOTNISKA = dict({k: k for k in MIASTA}, FCO="ROM", CIA="ROM", BGY="MIL", MXP="MIL", LIN="MIL",
+                CDG="PAR", ORY="PAR", BVA="PAR", LHR="LON", LGW="LON", STN="LON", LTN="LON",
+                SAW="IST", WMI="WAW", ARN="STO", NYO="STO", CRL="BRU", TFS="TCI", TFN="TCI",
+                OTP="BUH", TSF="VCE", CIY="ROM")
+_MIASTO = re.compile(r"(?<!\w)(?:" + "|".join(f"(?P<{k}>{w})" for k, (_, w) in MIASTA.items())
+                     + r")(?!\w)", re.IGNORECASE)
+_KOD = re.compile(r"(?<!\w)([A-Z]{3})(?![\w])")
+_TRASA = re.compile(r"^\s*(?:-|–|—|→|>|/)\s*$")      # what stands between "A – B"
+_Z = re.compile(r"(?:^|\W)(?:z|ze|from)\s+$", re.IGNORECASE)
+# City names that are also common words ("Split your payment", "Kolonie dla dzieci", "Palmy i
+# słońce", "Porto" wine, "Sofia" a name): they count only after a preposition, a colon or a dash.
+NIEJEDNOZNACZNE = ("split", "koloni", "palm", "porto", "sofi")
+_PRZYIMEK = re.compile(r"(?:(?:^|\W)(?:do|z|ze|w|we|na|to|from|in)|[:–—-])\s*$", re.IGNORECASE)
+_CENA = re.compile(r"(\d{1,3}(?:[ \u00a0]\d{3})*|\d+)(?:[.,](\d{1,2}))?\s*(zł|pln|€|eur(?:o)?)(?!\w)",
+                   re.IGNORECASE)
 
 # IATA airline codes seen from these airports; anything else is shown as the code.
 LINIE = {"W6": "Wizz Air", "FR": "Ryanair", "RK": "Ryanair UK", "LO": "LOT", "U2": "easyJet",
@@ -69,6 +155,86 @@ def wczytaj_token(plik=None):
             return f.read().strip() or None
     except OSError:
         return None
+
+
+def linia_promo(adres):
+    """The airline name for a promo sender address (lower case), or None."""
+    adres = (adres or "").strip().lower()
+    domena = adres.rpartition("@")[2]
+    for wpis, nazwa in NADAWCY_PROMO.items():
+        if ("@" in wpis and adres == wpis) or ("@" not in wpis and domena
+                                                and (domena == wpis or domena.endswith("." + wpis))):
+            return nazwa
+    return None
+
+
+def z_tematu(temat):
+    """{"z": origin city code or None, "do": [destination city codes], "cena": {"kwota", "waluta"}
+    or None} from one subject. Origin: a city after "z"/"ze", or the left side of "A – B" / "A-B".
+    The origin is a Polish city, Berlin or Prague (SKAD); Polish cities are never destinations."""
+    temat = temat or ""
+    trafienia = [(m.start(), m.end(), m.lastgroup) for m in _MIASTO.finditer(temat)
+                 if not m.group(0).lower().startswith(NIEJEDNOZNACZNE)
+                 or _PRZYIMEK.search(temat[:m.start()])]
+    trafienia += [(m.start(), m.end(), LOTNISKA[m.group(1)]) for m in _KOD.finditer(temat)
+                  if m.group(1) in LOTNISKA]
+    trafienia.sort()
+    z = None
+    for i, (a, b, kod) in enumerate(trafienia):
+        przed = temat[:a]
+        para = i + 1 < len(trafienia) and _TRASA.match(temat[b:trafienia[i + 1][0]])
+        if kod in SKAD and (_Z.search(przed) or para):
+            z = kod
+            break
+    do = []
+    for _, _, kod in trafienia:
+        if kod != z and kod not in POLSKA and kod not in do:
+            do.append(kod)
+    cena = None
+    m = _CENA.search(temat)
+    if m:
+        kwota = float(re.sub(r"\D", "", m.group(1)) + (f".{m.group(2)}" if m.group(2) else ""))
+        waluta = "EUR" if m.group(3).lower() in ("€", "eur", "euro") else "PLN"
+        cena = {"kwota": kwota, "waluta": waluta}
+    return {"z": z, "do": do, "cena": cena}
+
+
+def sygnaly(maile, lotniska):
+    """Extra routes from promo mail: [{"kod", "miasto", "z": [origins] or None (= every origin),
+    "linia", "cena"}], newest mail first, at most MAX_SYGNALOW destinations. `maile`: rows with
+    "od" (From header), "temat" and "ts"; `lotniska`: the origins in reach (dojazdy.json), a
+    subject's origin outside them (Gdańsk) means every origin. Nothing of the mail leaves this function but the
+    codes, the city name, the airline and the price."""
+    out = {}
+    for m in sorted(maile, key=lambda r: -(r.get("ts") or 0)):
+        linia = linia_promo(email.utils.parseaddr(m.get("od") or "")[1])
+        if not linia:
+            continue
+        t = z_tematu(m.get("temat"))
+        if t["z"] not in lotniska:
+            t["z"] = None
+        for kod in t["do"]:
+            if kod in out:   # an older mail on the same city: widen the origins only
+                stare = out[kod]["z"]
+                out[kod]["z"] = None if stare is None or t["z"] is None \
+                    else stare + [t["z"]] * (t["z"] not in stare)
+                continue
+            if len(out) < MAX_SYGNALOW:
+                out[kod] = {"kod": kod, "miasto": MIASTA[kod][0], "z": t["z"] and [t["z"]],
+                            "linia": linia, "cena": t["cena"]}
+    return list(out.values())
+
+
+def maile_promo(db, now):
+    """Rows {"od", "temat", "ts"} of odsiew.db mail from the last SYGNALY_DNI days from the promo
+    senders, without own bookings (label podroze). `db`: an sqlite3 connection to odsiew.db."""
+    wiersze = db.execute("SELECT od, temat, ts FROM maile WHERE ts >= ? AND temat IS NOT NULL "
+                         "AND COALESCE(etykieta, '') != 'podroze'", (now - SYGNALY_DNI * 86400,))
+    out = []
+    for od, temat, ts in wiersze:
+        if linia_promo(email.utils.parseaddr(od or "")[1]):
+            out.append({"od": od, "temat": temat, "ts": ts})
+    return out
 
 
 def miesiace(now, ile=MIESIACE):
@@ -133,6 +299,10 @@ def oferty(bilety, z, kierunek, od_dnia):
         o = {"z": z, "do": t.get("destination_airport") or t.get("destination") or kierunek["kod"],
              "miasto": kierunek["miasto"], "wylot": wylot, "powrot": powrot,
              "cena_za_osobe": round(cena, 2)}
+        if kierunek.get("z_maila"):   # HOM-284: the route came from a promo mail
+            o["z_maila"] = kierunek["z_maila"]
+            if kierunek.get("cena_w_mailu"):
+                o["cena_w_mailu"] = kierunek["cena_w_mailu"]
         if t.get("airline"):
             o["przewoznik"] = LINIE.get(t["airline"], t["airline"])
         if isinstance(t.get("link"), str) and t["link"].startswith("/"):
@@ -175,11 +345,28 @@ def _zapisz_pamiec(stan, pamiec, now):
     os.replace(sciezka + ".part", sciezka)
 
 
+def trasy(lotniska, kierunki, sygnaly=None):
+    """[(origin, destination dict, from mail)]: every origin × every listed city, then the mail
+    routes (HOM-284) for cities not on the list, each from its own origins."""
+    out = [(z, k, False) for z in lotniska for k in kierunki]
+    znane = {k["kod"] for k in kierunki}
+    for s in sygnaly or []:
+        if s["kod"] in znane or s["kod"] in lotniska:
+            continue
+        k = {"kod": s["kod"], "miasto": s["miasto"], "z_maila": s["linia"]}
+        if s.get("cena"):
+            k["cena_w_mailu"] = s["cena"]
+        skad = [z for z in s["z"] or [] if z in lotniska] or list(lotniska)   # GDN: from all
+        out += [(z, k, True) for z in skad]
+    return out
+
+
 def przebieg(stan=None, now=None, token=None, get=None, czekaj=time.sleep, dane=None,
-             kierunki=None):
+             kierunki=None, sygnaly=None):
     """One weekly run. Writes stan/city-break.json with the candidates (no hotel yet) unless
     the run failed; returns a summary for odsiew's state file. blad="brak-tokenu" when the
-    token file is missing (nothing was asked)."""
+    token file is missing (nothing was asked). `sygnaly`: extra routes from promo mail
+    (sygnaly(), HOM-284), asked within MAX_ZAPYTAN_MAILE."""
     stan = stan or STAN
     now = time.time() if now is None else now
     token = token or wczytaj_token()
@@ -190,35 +377,37 @@ def przebieg(stan=None, now=None, token=None, get=None, czekaj=time.sleep, dane=
     od_dnia = (datetime.date.fromtimestamp(now) + datetime.timedelta(days=MIN_DNI)).isoformat()
     pamiec = _pamiec(stan)
     wynik = {"ts": now, "zapytania": 0, "z_pamieci": 0, "pominiete": 0, "bledy": 0}
+    lista = trasy(dane["lotniska"], kierunki, sygnaly)
+    if sygnaly is not None:
+        wynik["z_maili"] = len({k["kod"] for _, k, mail in lista if mail})
+    pule = {False: 0, True: 0}   # requests sent: list routes, mail routes
     wszystkie, blad = [], None
-    for z in dane["lotniska"]:
-        for k in kierunki:
-            for m in miesiace(now):
-                klucz = f"{z}-{k['kod']}-{m}"
-                wpis = pamiec["wpisy"].get(klucz)
-                if isinstance(wpis, dict) and now - wpis.get("ts", 0) <= PAMIEC_S:
-                    wynik["z_pamieci"] += 1
-                    bilety = wpis.get("dane") or []
-                elif wynik["zapytania"] >= MAX_ZAPYTAN:
-                    wynik["pominiete"] += 1
+    for z, k, mail in lista:
+        for m in miesiace(now):
+            klucz = f"{z}-{k['kod']}-{m}"
+            wpis = pamiec["wpisy"].get(klucz)
+            if isinstance(wpis, dict) and now - wpis.get("ts", 0) <= PAMIEC_S:
+                wynik["z_pamieci"] += 1
+                bilety = wpis.get("dane") or []
+            elif pule[mail] >= (MAX_ZAPYTAN_MAILE if mail else MAX_ZAPYTAN):
+                wynik["pominiete"] += 1
+                continue
+            else:
+                if wynik["zapytania"]:
+                    czekaj(PRZERWA)
+                wynik["zapytania"] += 1
+                pule[mail] += 1
+                try:
+                    bilety = pobierz(z, k["kod"], m, token, get)
+                except TokenOdrzucony as e:
+                    blad = f"token odrzucony ({e})"
+                    break
+                except Exception as e:  # noqa: BLE001 - one route; the rest still count
+                    wynik["bledy"] += 1
+                    wynik["ostatni_blad"] = f"{klucz}: {type(e).__name__}: {e}"[:160]
                     continue
-                else:
-                    if wynik["zapytania"]:
-                        czekaj(PRZERWA)
-                    wynik["zapytania"] += 1
-                    try:
-                        bilety = pobierz(z, k["kod"], m, token, get)
-                    except TokenOdrzucony as e:
-                        blad = f"token odrzucony ({e})"
-                        break
-                    except Exception as e:  # noqa: BLE001 - one route; the rest still count
-                        wynik["bledy"] += 1
-                        wynik["ostatni_blad"] = f"{klucz}: {type(e).__name__}: {e}"[:160]
-                        continue
-                    pamiec["wpisy"][klucz] = {"ts": now, "dane": bilety}
-                wszystkie += oferty(bilety, z, k, od_dnia)
-            if blad:
-                break
+                pamiec["wpisy"][klucz] = {"ts": now, "dane": bilety}
+            wszystkie += oferty(bilety, z, k, od_dnia)
         if blad:
             break
     _zapisz_pamiec(stan, pamiec, now)
@@ -244,7 +433,13 @@ def przebieg(stan=None, now=None, token=None, get=None, czekaj=time.sleep, dane=
 
 def main(argv):
     if argv[:1] == ["raz"]:
-        wynik = przebieg()
+        try:   # read-only: the mail signals (HOM-284); without the database the list alone
+            with contextlib.closing(sqlite3.connect(
+                    f"file:{os.path.join(STAN, 'odsiew.db')}?mode=ro", uri=True)) as db:
+                syg = sygnaly(maile_promo(db, time.time()), wyjazdy.wczytaj_dojazdy()["lotniska"])
+        except sqlite3.Error:
+            syg = None
+        wynik = przebieg(sygnaly=syg)
         print(json.dumps(wynik, ensure_ascii=False))
         if not wynik.get("blad"):
             with open(os.path.join(STAN, wyjazdy.PLIK_PROPOZYCJI), encoding="utf-8") as f:
@@ -252,7 +447,8 @@ def main(argv):
                     o = p["oferta"]
                     print(f"  {o['miasto']} ({o['do']}) {o['wylot']}–{o['powrot']} z {o['z']}: "
                           f"{o['cena_za_osobe']} zł/os., transport {p['transport']} zł, "
-                          f"typowo {p['typowo']} zł z {p['typowo_z']}, taniej o {p['oszczednosc']} zł")
+                          f"typowo {p['typowo']} zł z {p['typowo_z']}, taniej o {p['oszczednosc']} zł"
+                          + wyjazdy.z_maila(o))
         return 1 if wynik.get("blad") else 0
     print(__doc__.strip().splitlines()[-1])
     return 2
