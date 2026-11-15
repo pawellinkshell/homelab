@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+"""sesje-stan: one line per background Claude session for the supervisor tick (HOM-305).
+
+The supervisor (`homelab-ea`) used to read each session's log with Opus to decide whether to
+stop it (HOM-303: ~13% of a ~512k-token tick). This script gives the same decision without a
+model and without Jev: it joins
+
+  1. `claude agents --json`                 live sessions (kind=background), status busy/idle
+  2. ~/.claude/jobs/<id>/state.json         harness state (working/blocked/done/stopped),
+                                            detail line, needsAsk, output.result, inFlight
+  3. ~/.claude/jobs/<id>/timeline.jsonl     last non-working entry (final report text)
+  4. the transcript (state.json linkScanPath): tail text and time of the last entry
+
+and prints, per session:
+
+    <id>  <state>  <age>  <name>  | <reason>
+
+States (what the supervisor does):
+    finished        the session ended its unit (report, handoff, nothing for the owner): stop it
+    asking-owner    ended and waits on the owner (merge, decision, secret, needsAsk): stop it,
+                    the ask is in Linear
+    working         harness says working and the transcript moved recently: leave it
+    limit-or-error  usage limit or API error message: leave it, it resumes after the reset
+    stalled         harness says working but the transcript has not moved for --stall minutes
+                    (permission prompt, hung command): read the log or ask the owner
+    uncertain       the rules do not decide: read the log (`claude logs <id>`)
+
+Age = time since the last transcript entry (user/assistant), not since the file changed
+(the harness appends cost records to finished sessions).
+
+Usage:
+    sesje-stan [--json] [--stall MIN] [--all [--hours H]]
+        --all   also jobs not listed by `claude agents` (stopped/finished), updated in the last H hours
+    sesje-stan score DATA.jsonl [--tail-only] [--verbose]
+        accuracy on the HOM-303 set (lines {id, name, cut, label, tail}); see docs/agent-handoff.md
+    sesje-stan ticks TRANSCRIPT.jsonl... [--since ISO]
+        cost of the supervisor ticks (calls, tokens, log reads) before/after using this script
+
+Exit 0 always for the listing (an unreadable source gives `uncertain`, never `finished`).
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CLAUDE = os.environ.get("SESJE_CLAUDE", str(HOME / ".local/bin/claude"))
+JOBS = Path(os.environ.get("SESJE_JOBS", HOME / ".claude/jobs"))
+STALL_MIN = 20
+TAIL_BYTES = 400_000
+TAIL_LINES = 40
+
+FINISHED_STATES = ("done", "stopped", "completed", "failed", "archived")
+STOP = ("finished", "asking-owner")
+
+# Rules. The owner/final patterns start from the HOM-303 baseline (scripts/jev/sesje_stan_pomiar.py).
+# Harness messages only (not tool output such as `gh run list --limit 4` or "Linear API error").
+LIMIT_RE = re.compile(r"(^|● )You'(ve|re) (hit|reached|out of) [^\n]{0,40}(limit|usage)|"
+                      r"(^|● )(API Error: \d|Claude AI usage limit)|overloaded_error|^Try again$",
+                      re.M)
+OWNER_RE = re.compile(
+    r"Dla właściciela|czeka-na-właściciela|awaits? (the |your )?(owner|merge)|owner ask|owner merge|"
+    r"awaiting (your|the owner)|czeka na (Ciebie|Twój|Twoją|Twoje|właściciela)|czeka już tylko na|"
+    r"Do zrobienia (przez|dla) Ciebie|Dla Ciebie|For you|Your side|Twoje kroki|Twój ruch|"
+    r"Owner-only|owner-only|owner has to|owner must|merge belongs to the owner|merge is yours|"
+    r"class C|klasy C|klasa C|needs? you\b|waits? (for|on) (the )?owner|ask (is )?parked|"
+    r"parked on (the )?owner|owner steps|kroki (dla )?właściciela|krok właściciela|"
+    r"Decision for you|Request for you|What you need to do|scal(enie)? (PR|przez Ciebie)|"
+    r"potrzebuję (od Ciebie|Twojej)|po Twojej stronie|ready for owner|owner (decision|reply)",
+    re.I)
+NO_OWNER_RE = re.compile(r"Owner asks:\*\* none|Nothing is left for the owner|nic nie musisz robić|"
+                         r"nie potrzebuję od Ciebie|nothing (left )?for the owner", re.I)
+FINAL_RE = re.compile(
+    r"archiv|zamykam (tę |swoją |własną )?sesję|kończę (tę )?sesję|closing (this|the|my) session|"
+    r"zatrzyma się sama|session (is )?(still )?open|claude stop|handed off|hand(ed)? over|"
+    r"nowa sesja: https|przejęła nowa sesja|Archiwizacja sesji|sesji nie zatrzymałem|"
+    r"nie mogłem (jej )?zatrzymać|archiwizuj|zarchiwizuj|session needs|"
+    r"HOM-\d+ (jest )?(zamknięt|closed|done)|zamknąłem HOM-|closed HOM-", re.I)
+
+
+def rules_tail(tail):
+    """Classifier on a transcript tail (the "● ..." lines of `claude logs`). Returns a state or None."""
+    lines = [x for x in tail.split("\n") if x.strip()]
+    if not lines:
+        return None
+    end = "\n".join(lines[-3:])
+    if LIMIT_RE.search(end):
+        return "limit-or-error"
+    recent = "\n".join(lines[-25:])
+    if FINAL_RE.search(recent):
+        if OWNER_RE.search(recent) and not NO_OWNER_RE.search(recent):
+            return "asking-owner"
+        return "finished"
+    return None
+
+
+def rules(harness, tail, age_s, stall_s=STALL_MIN * 60):
+    """Full classifier. harness: dict with state, detail, needsAsk, output, inFlight, report
+    (text of the last non-working timeline entry). Returns (state, reason)."""
+    h = harness or {}
+    st = (h.get("state") or "").lower()
+    detail = h.get("detail") or ""
+    out = h.get("output") or {}
+    result = out.get("result", "") if isinstance(out, dict) else str(out)
+    report = h.get("report") or ""
+    text = "\n".join(x for x in (detail, result, report) if x)
+    if LIMIT_RE.search(detail):
+        return "limit-or-error", f"detail: {detail[:60]}"
+    if h.get("needsAsk"):
+        return "asking-owner", "needsAsk set by the harness"
+    if st in FINISHED_STATES or st in ("blocked", "idle"):
+        if text and OWNER_RE.search(text) and not NO_OWNER_RE.search(text):
+            return "asking-owner", f"{st}: {detail[:60]}"
+        t = rules_tail(tail)
+        if t in ("asking-owner", "limit-or-error"):
+            return t, f"{st}, tail rule"
+        if st in FINISHED_STATES:
+            return "finished", f"{st}: {detail[:60]}"
+        if t == "finished":
+            return "finished", f"{st}, tail rule"
+        return "uncertain", f"{st} without a final report"
+    if st == "working":
+        t = rules_tail(tail)
+        if t == "limit-or-error":
+            return t, "working, limit message in tail"
+        tasks = ((h.get("inFlight") or {}).get("tasks") or 0) + ((h.get("inFlight") or {}).get("queued") or 0)
+        if age_s is not None and age_s > stall_s and not tasks:
+            # `working` can be stale after the final report (older CLI, HOM-303): the tail decides.
+            if t in STOP:
+                return t, f"working but quiet {fmt_age(age_s)}, final report in tail"
+            return "stalled", f"working, transcript quiet {fmt_age(age_s)}: {detail[:50]}"
+        return "working", detail[:70]
+    t = rules_tail(tail)
+    if t:
+        return t, f"no harness state, tail rule"
+    return "uncertain", "no harness state"
+
+
+# ---- sources ---------------------------------------------------------------------------
+
+def agents():
+    try:
+        r = subprocess.run([CLAUDE, "agents", "--json"], capture_output=True, text=True, timeout=20)
+        out = json.loads(r.stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return [a for a in out if isinstance(a, dict)] if isinstance(out, list) else None
+
+
+def read_json(p):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def last_report(job_dir):
+    """Detail + text of the last timeline entry that is not 'working' (final report or ask)."""
+    p = Path(job_dir) / "timeline.jsonl"
+    try:
+        with open(p, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 200_000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("state") == "working":
+            return ""      # the session went back to work after its last report
+        if e.get("state") != "stopped":
+            return f"{e.get('detail') or ''}\n{(e.get('text') or '')[-1500:]}"
+    return ""
+
+
+def _tool_line(block):
+    name = block.get("name", "?")
+    inp = block.get("input") or {}
+    arg = inp.get("command") or inp.get("file_path") or inp.get("pattern") or inp.get("description") or ""
+    return f"● {name}({str(arg).splitlines()[0][:150] if arg else ''})"
+
+
+def transcript_tail(path, n=TAIL_LINES):
+    """(tail text in `claude logs` style, unix time of the last user/assistant entry)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - TAIL_BYTES))
+            raw = f.read().decode("utf-8", "replace").splitlines()
+    except (OSError, TypeError):
+        return "", None
+    out, last_ts = [], None
+    for line in raw:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("type") not in ("user", "assistant"):
+            continue
+        ts = e.get("timestamp")
+        if ts:
+            last_ts = ts
+        content = (e.get("message") or {}).get("content")
+        if isinstance(content, str):
+            if e["type"] == "assistant":
+                out.append("● " + content)
+            continue
+        for b in content or []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "text" and e["type"] == "assistant":
+                out.append("● " + b.get("text", ""))
+            elif b.get("type") == "tool_use":
+                out.append(_tool_line(b))
+            elif b.get("type") == "tool_result":
+                c = b.get("content")
+                if isinstance(c, list):
+                    c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+                first = str(c or "").strip().splitlines()[:1]
+                out.append("  ⎿ " + (first[0][:150] if first else ""))
+    text = "\n".join("\n".join(out).split("\n")[-n:])
+    return text, parse_ts(last_ts)
+
+
+def parse_ts(ts):
+    if not ts:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def fmt_age(s):
+    if s is None:
+        return "?"
+    s = int(s)
+    if s < 3600:
+        return f"{s // 60}m"
+    if s < 86400:
+        return f"{s // 3600}h{(s % 3600) // 60:02d}"
+    return f"{s // 86400}d"
+
+
+def session_row(short_id, name, live_state, now, stall_s):
+    job = JOBS / short_id
+    st = read_json(job / "state.json") or {}
+    harness = dict(st)
+    if not harness.get("state") and live_state:
+        harness["state"] = live_state
+    harness["report"] = last_report(job)
+    tail, last = transcript_tail(st.get("linkScanPath"))
+    age = (now - last) if last else None
+    state, reason = rules(harness, tail, age, stall_s)
+    if not st and state in ("finished", "asking-owner"):
+        state, reason = "uncertain", "no state.json"      # never stop a session on missing data
+    return {"id": short_id, "name": name or st.get("name") or "", "state": state,
+            "age": fmt_age(age), "age_s": int(age) if age is not None else None,
+            "harness": harness.get("state"), "reason": reason}
+
+
+def listing(args):
+    now = time.time()
+    stall_s = args.stall * 60
+    live = agents()
+    rows, seen = [], set()
+    if live is None:
+        print("sesje-stan: `claude agents --json` failed; listing jobs only", file=sys.stderr)
+        live = []
+        args.all = True
+    for a in live:
+        if a.get("kind") != "background":
+            continue
+        sid = a.get("id") or str(a.get("sessionId", ""))[:8]
+        seen.add(sid)
+        rows.append(session_row(sid, a.get("name"), a.get("state"), now, stall_s))
+    if args.all and JOBS.is_dir():
+        for d in JOBS.iterdir():
+            if d.name in seen or not (d / "state.json").exists():
+                continue
+            if now - (d / "state.json").stat().st_mtime > args.hours * 3600:
+                continue
+            r = session_row(d.name, None, None, now, stall_s)
+            r["reason"] = "not live; " + r["reason"]
+            rows.append(r)
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return 0
+    if not rows:
+        print("no background sessions")
+    for r in rows:
+        print(f"{r['id']}  {r['state']:<14} {r['age']:>6}  {r['name']}  | {r['reason']}")
+    return 0
+
+
+# ---- evaluation on the HOM-303 set -----------------------------------------------------
+
+GOLD = {"done": "finished", "asking-owner": "asking-owner", "working": "working",
+        "crashed-or-limit": "limit-or-error"}
+FALLBACK = ("uncertain", "stalled")     # the supervisor reads the log: not a decision
+
+
+def eval_harness(item):
+    """Harness view at the cut point, rebuilt from the job directory (HOM-303 set).
+    mid:   the harness said `working` (timeline), last entry just now (age 0).
+    limit: the timeline entry carrying the limit message.
+    end:   the last timeline entry before `stopped` (what the supervisor saw before stopping
+           the session); the transcript is quiet (age above --stall)."""
+    job = JOBS / item["id"].split("-")[0]
+    if item["cut"] == "mid":
+        return {"state": "working"}, 0
+    try:
+        with open(job / "timeline.jsonl", encoding="utf-8") as f:
+            tl = [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        tl = []
+    if item["cut"] == "limit":
+        e = next((e for e in tl if LIMIT_RE.search(e.get("detail") or "")), {})
+        return {"state": "blocked", "detail": e.get("detail", "")}, 0
+    st = read_json(job / "state.json") or {}
+    live = [e for e in tl if e.get("state") != "stopped"]
+    last = live[-1] if live else {}
+    h = {"state": last.get("state") or st.get("state"), "detail": last.get("detail", ""),
+         "needsAsk": st.get("needsAsk"), "inFlight": None,
+         "output": st.get("output") if last.get("state") == "done" else None,
+         "report": "" if last.get("state") == "working" else f"{last.get('detail', '')}\n{last.get('text', '')[-1500:]}"}
+    # The session no longer writes to its transcript: on the supervisor's next tick it is
+    # quiet. Worst case for the 9 sessions interrupted mid-work (gold `working`): they must
+    # come out `stalled`, never finished/asking-owner.
+    age = 10 ** 6
+    return h, age
+
+
+def evaluate(args):
+    with open(args.data, encoding="utf-8") as f:
+        items = [json.loads(x) for x in f if x.strip()]
+    decided = right = stop_working = stop_right = 0
+    conf = {}
+    for it in items:
+        gold = GOLD[it["label"]]
+        if args.tail_only:
+            pred = rules_tail(it["tail"]) or "uncertain"
+        else:
+            h, age = eval_harness(it)
+            pred, _ = rules(h, it["tail"], age)
+        conf[(gold, pred)] = conf.get((gold, pred), 0) + 1
+        if pred in FALLBACK:
+            continue
+        decided += 1
+        right += pred == gold
+        stop_right += (pred in STOP) == (gold in STOP)
+        if gold == "working" and pred in STOP:
+            stop_working += 1
+            if args.verbose:
+                print("STOPS WORKING:", it["id"], repr(it["tail"][-300:]))
+        if args.verbose and pred != gold:
+            print(f"miss {it['id']} gold={gold} pred={pred}: {it['tail'][-160:]!r}")
+    n = len(items)
+    print(f"items {n}; decided (not uncertain/stalled) {decided} ({100 * decided / n:.0f}%); "
+          f"right {right}/{decided} ({100 * right / max(decided, 1):.1f}%); "
+          f"stop-or-leave right {stop_right}/{decided}; would stop a working session: {stop_working}")
+    golds = sorted({g for g, _ in conf})
+    preds = sorted({p for _, p in conf})
+    print("gold \\ pred".ljust(16) + "".join(p[:14].rjust(15) for p in preds))
+    for g in golds:
+        print(g.ljust(16) + "".join(str(conf.get((g, p), 0)).rjust(15) for p in preds))
+    ok = decided and right / decided >= 0.85 and stop_working == 0
+    return 0 if ok else 1
+
+
+# ---- supervisor tick cost ----------------------------------------------------------------
+
+TICK_PREFIX = "Supervisor tick"
+LOG_READ_RE = re.compile(r"claude logs|\.claude/projects/\S*\.jsonl|timeline\.jsonl")
+QUOTED_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
+RUN_SESJE_RE = re.compile(r"(^|[;&|(]\s*)\S*sesje-stan\b(?! *(score|ticks))")
+
+
+def _user_text(e):
+    c = (e.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list) and c and isinstance(c[0], dict) and c[0].get("type") == "text":
+        return c[0].get("text", "")
+    return None
+
+
+def tick_stats(paths, since=None):
+    """Per supervisor tick (from a "Supervisor tick" prompt to the next typed prompt):
+    model calls, tokens (input + cache read/write + output), log-read and sesje-stan calls."""
+    ticks = []
+    for path in paths:
+        cur, seen = None, set()
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if since and (e.get("timestamp") or "") < since:
+                    continue
+                if e.get("type") == "user":
+                    t = _user_text(e)
+                    if t is not None:
+                        cur = None
+                        if t.startswith(TICK_PREFIX):
+                            cur = {"at": e.get("timestamp"), "calls": 0, "tokens": 0, "log_reads": 0,
+                                   "log_tokens": 0, "sesje_stan": 0}
+                            ticks.append(cur)
+                    continue
+                if cur is None or e.get("type") != "assistant":
+                    continue
+                msg = e.get("message") or {}
+                # One API call is split into several entries (thinking, text, tool_use) with
+                # the same message id and usage: count it once.
+                key = msg.get("id") or e.get("requestId")
+                u = msg.get("usage") or {}
+                call_tokens = sum(u.get(k) or 0 for k in (
+                    "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
+                    "output_tokens"))
+                if key not in seen:
+                    seen.add(key)
+                    cur["calls"] += 1
+                    cur["tokens"] += call_tokens
+                for b in msg.get("content") or []:
+                    if not (isinstance(b, dict) and b.get("type") == "tool_use"):
+                        continue
+                    inp = b.get("input") or {}
+                    # Quoted text (a handoff prompt that mentions `claude logs`) is not a call.
+                    cmd = QUOTED_RE.sub("", str(inp.get("command") or inp.get("file_path") or ""))
+                    if RUN_SESJE_RE.search(cmd):
+                        cur["sesje_stan"] += 1
+                    elif LOG_READ_RE.search(cmd):
+                        # The result is read by the next call with the whole context: about
+                        # one call's worth of tokens.
+                        cur["log_reads"] += 1
+                        cur["log_tokens"] += call_tokens
+    return ticks
+
+
+def ticks_report(args):
+    ticks = tick_stats(args.transcripts, args.since)
+    if not ticks:
+        print("no supervisor ticks found")
+        return 1
+
+    def med(k):
+        v = sorted(t[k] for t in ticks)
+        return v[len(v) // 2]
+    n = len(ticks)
+    lr = sum(t["log_reads"] for t in ticks)
+    print(f"ticks {n} ({ticks[0]['at'][:16]} .. {ticks[-1]['at'][:16]}); median calls {med('calls')}, "
+          f"median tokens {med('tokens') / 1000:.0f}k; log reads {lr} in "
+          f"{sum(1 for t in ticks if t['log_reads'])} ticks ({lr / n:.2f}/tick, "
+          f"{100 * sum(t['log_tokens'] for t in ticks) / max(sum(t['tokens'] for t in ticks), 1):.0f}% of tokens); "
+          f"sesje-stan calls {sum(t['sesje_stan'] for t in ticks)}")
+    return 0
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["ticks"]:
+        ap = argparse.ArgumentParser(prog="sesje-stan ticks")
+        ap.add_argument("transcripts", nargs="+", help="supervisor transcript(s), ~/.claude/projects/*/<id>.jsonl")
+        ap.add_argument("--since", help="ISO time, e.g. 2026-11-16T00:00")
+        return ticks_report(ap.parse_args(argv[1:]))
+    if argv[:1] == ["score"]:
+        ap = argparse.ArgumentParser(prog="sesje-stan score")
+        ap.add_argument("data")
+        ap.add_argument("--tail-only", action="store_true", help="only the transcript-tail rules")
+        ap.add_argument("--verbose", action="store_true")
+        return evaluate(ap.parse_args(argv[1:]))
+    ap = argparse.ArgumentParser(prog="sesje-stan", description=__doc__.split("\n")[0])
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--stall", type=int, default=STALL_MIN, help="minutes without a transcript entry")
+    ap.add_argument("--all", action="store_true", help="also jobs not listed as live")
+    ap.add_argument("--hours", type=float, default=24)
+    return listing(ap.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
