@@ -54,7 +54,7 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
 - **Liczby:** integracja Matter w HA pokazuje 84 urządzenia (z samym mostem), Aqara Home 89 akcesoriów. Brakuje więc kilku urządzeń; lista wymaga zrzutu listy Matter z HA (agent nie ma jeszcze API HA, token bramki wstrzymany do HOM-247).
 - **Sceny Aqara działają** po dodaniu HA (właściciel, 15.11). Hub zostaje w Apple Home przez HomeKit.
 - **Nie klikać „Łączyć” przy Apple Home** w Ekosystemy Matter innych firm: M3 jest w Apple Home przez HomeKit, a drugie sparowanie mogłoby go zdublować.
-- **Lista brakujących urządzeń: do uzupełnienia** po zrzucie listy urządzeń Matter z HA (prośba do właściciela w HOM-258).
+- **Lista brakujących urządzeń: do uzupełnienia** po zrzucie listy urządzeń Matter z HA (HOM-290).
 - Apple Home (automatyzacje na liście: niesprawdzone, czeka na HOM-289): urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
 - Nie parować ponownie urządzeń Aqara; kodów parowania ani danych Thread nie zapisujemy.
 
