@@ -159,3 +159,72 @@ Ten sam zbiór 70 zadań, dokładnie te zapytania, które wysyła `triage.py` (t
 | Kryteria, zadania bez sekcji (68) | mediana 0.14, maksimum 0.53 |
 
 Trzecie pytanie w zapytaniu nie zmieniło wyników workflow ani „wymaga właściciela”. Dwie kolejności zostały mimo zgodności w pomiarze: to tani test na zadaniach spoza zbioru (koszt triage ok. $0.00005 za przebieg). Prawie żadne zadanie z historii nie ma sekcji „Kryteria akceptacji”, więc na tym zbiorze triage prawie zawsze daje `would-comment`. Dlatego najpierw tryb cienia: po ok. 20 nowych zadaniach porównujemy zapis z tym, co faktycznie było potrzebne, i dopiero wtedy decydujemy o egzekwowaniu (komentarz w Linearze i zatrzymanie przebiegu).
+
+## Stan sesji w tle dla nadzorcy (HOM-303)
+
+Pytanie: czy Jev może ocenić stan sesji w tle z końcówki jej logu, zamiast nadzorcy `homelab-ea` (Opus), który czyta logi przy każdym ticku?
+
+**Decyzja: NO-GO.** Jev rozpoznaje stan nieźle (87%), ale nie daje oszczędności, której nie dałby prosty skrypt bez Jev. Nic nie zostało wdrożone.
+
+### Zbiór
+
+153 końcówki logów (ostatnie 40 linii) z transkryptów 125 dawnych sesji w tle (`~/.claude/projects/*/<id>.jsonl`), po `redact()` i usunięciu adresów e-mail. Plik [`scripts/jev/data/sesje_stan.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/sesje_stan.jsonl), skrypt [`scripts/jev/sesje_stan_pomiar.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/sesje_stan_pomiar.py) (`run`, potem `report`).
+
+| Etykieta | Liczba | Skąd |
+| -- | -- | -- |
+| `asking-owner` (czeka na właściciela) | 70 | koniec sesji, ręczna etykieta |
+| `working` (pracuje) | 39 | 30 losowych punktów w środku sesji + 9 sesji przerwanych w trakcie |
+| `done` (skończona) | 32 | koniec sesji, ręczna etykieta |
+| `crashed-or-limit` (limit) | 12 | komunikat „You've hit your … limit” |
+| `waiting-on-approval-prompt` | 0 | patrz niżej |
+
+Czekanie na zgodę na polecenie nie zostawia śladu w transkrypcie. Taka sesja wygląda jak pracująca, a odróżnia ją tylko czas bez zmian. Tego stanu nie da się więc rozpoznać z końcówki logu, ani przez Jev, ani przez Opusa.
+
+### Wyniki
+
+| Wariant | Trafność | Stop albo zostaw* | Zatrzymałby pracującą sesję |
+| -- | -- | -- | -- |
+| Jev, wybór z 5 stanów, 40 linii | **133/153 (87%)** | 143/153 (93%) | 6 |
+| to samo, odwrócona kolejność opcji | 126/153 (82%) | 138/153 (90%) | 6 |
+| Jev, 15 linii | 126/153 (82%) | 134/153 (88%) | 6 |
+| Jev, trzy pytania tak/nie (skończona? właściciel? limit?) | 102/153 (67%) | 119/153 (78%) | 3 |
+| Reguły bez Jev (słowa kluczowe) | 79/91 (87%) przy 59% rozstrzygniętych | – | – |
+| Reguły, a Jev tylko gdy reguły nie wiedzą | 129/153 (84%) | – | – |
+
+\* Decyzja, którą nadzorca faktycznie podejmuje: zatrzymać (`done`, `asking-owner`) albo zostawić.
+
+Ten sam wybór przy odwróconej kolejności opcji: 145/153 (95%). Limit wykrywają reguły 12/12, Jev 11/12. Wynik reguł jest zawyżony, bo te same wzorce posłużyły jako wstępna propozycja etykiet.
+
+Próg pewności dla wariantu 40 linii (poniżej progu decyzja wraca do modelu):
+
+| Próg | Jev rozstrzyga | Trafnie | Zatrzymałby pracującą sesję |
+| -- | -- | -- | -- |
+| 0.5 | 134/153 (88%) | 90% | 6 |
+| 0.8 | 103/153 (67%) | 95% | 4 |
+| **0.9** | 78/153 (51%) | 97% | 2 |
+| 0.95 | 53/153 (35%) | 98% | 1 |
+
+Koszt pomiaru: 612 zapytań, ok. 2 100 tokenów wejścia na zapytanie, razem $0.047.
+
+### Ile kosztuje tick nadzorcy dziś
+
+81 ticków z transkryptu nadzorcy (14.11 14:10 – 15.11 16:50):
+
+| | Mediana na tick |
+| -- | -- |
+| Wywołania modelu | 5 |
+| Tokeny (prawie wyłącznie odczyt z cache kontekstu ok. 121 tys. na wywołanie) | 512 tys. |
+| Tekst wyników narzędzi | ok. 950 znaków |
+
+Logi sesji nadzorca czytał w 24 z 81 ticków, łącznie 45 wywołań, czyli średnio 0,56 wywołania na tick. To ok. 67 tys. tokenów na tick, ok. 13% kosztu ticka. Sam tekst logów jest mały. Koszt to kolejne wywołanie modelu z całym kontekstem nadzorcy.
+
+### Dlaczego NO-GO
+
+- **Oszczędność nie zależy od Jev.** Te ok. 13% to dodatkowe wywołanie modelu. Usunie je każdy skrypt, który poda stan sesji razem z listą `claude agents --json`. Jev nie zmniejsza kontekstu nadzorcy, a to on jest głównym kosztem.
+- **Przy bezpiecznym progu Jev rozstrzyga połowę.** Przy 0.9 decyduje o 51% sesji, resztę i tak musi przeczytać Opus. Przy 0.5 zatrzymałby 6 ze 153 sesji, które nie skończyły pracy.
+- **Szerszy zakres danych.** Końcówka logu to polecenia, ścieżki, treści z Lineara i odpowiedzi narzędzi. Do Jev wysyłamy dziś tylko tytuł zadania albo jedno polecenie.
+- **Stanu „czeka na zgodę” nie ma w logu.** Do tego potrzebny jest czas ostatniej zmiany, nie model.
+
+Co sprawdziliśmy przy okazji: 40 linii działa lepiej niż 15 (87% wobec 82%). Trzy pytania tak/nie są dużo słabsze od jednego wyboru (67%). Kolejność opcji zmienia wynik w 5% przypadków. Reguły przed Jev nie poprawiają wyniku (84%).
+
+Dalej bez Jev: skrypt dla nadzorcy, który w jednym wywołaniu łączy `claude agents --json` ze stanem i opisem z `~/.claude/jobs/<id>/state.json` (harness zapisuje je za darmo), regułą limitu i czasem ostatniej zmiany. To osobne zadanie.
