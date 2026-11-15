@@ -63,6 +63,8 @@ services:
       # City break proposals in the weekly summary (HOM-172): scoring and the ground cost table.
       - ./wyjazdy.py:/app/wyjazdy.py:ro
       - ./dojazdy.json:/app/dojazdy.json:ro
+      - ./loty.py:/app/loty.py:ro
+      - ./kierunki.json:/app/kierunki.json:ro
       - ./sekrety/odsiew:/sekrety:ro
       - ./stan:/stan
       - /mnt/crucial/poczta:/poczta:ro
