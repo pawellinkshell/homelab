@@ -78,6 +78,8 @@
 		request_header -Cookie
 		import zdrowie_aplikacji homepage 192.168.51.12:3000 /
 		import zdrowie_aplikacji hoststats 192.168.51.12:8080 /api/summary
+		import zdrowie_aplikacji beszel 192.168.51.12:8160 /api/health
+		import zdrowie_aplikacji gatus 192.168.51.12:8170 /health
 		import zdrowie_aplikacji immich 192.168.51.12:2283 /api/server/ping
 		import zdrowie_aplikacji paperless 192.168.51.12:8000 /api/
 		import zdrowie_aplikacji firefly 192.168.51.12:8100 /login

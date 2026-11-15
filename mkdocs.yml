@@ -61,6 +61,7 @@ nav:
       - Adresy i aliasy: service-addresses.md
       - Spis automatyzacji: automation-inventory.md
       - Aktualizacje: aktualizacje.md
+      - "Monitoring: kontenery, dostępność, dysk CT 101": monitoring.md
       - "Ocena: monitoring kontenerów i dostępności": monitoring-ocena.md
       - "Kopia poza domem (rekomendacja)": kopia-poza-domem.md
       - "Udostępnianie plików znajomym (rekomendacja)": udostepnianie-plikow.md

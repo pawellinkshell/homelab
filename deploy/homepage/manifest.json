@@ -1,5 +1,5 @@
 {
-  "description": "Homepage stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, wud.env (secrets), hoststats-data and wud-store (app data). Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
+  "description": "Homepage stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, wud.env (secrets), hoststats-data, wud-store, beszel-data, gatus-data (app data), beszel.env and beszel-agent.env. Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
@@ -11,6 +11,7 @@
     {"src": "config/custom.css", "mode": "0644"},
     {"src": "config/custom.js", "mode": "0644", "restart": ["homepage"]},
     {"src": "hoststats/hoststats.py", "mode": "0644", "restart": ["hoststats"]},
-    {"src": "hoststats/wykresy.py", "mode": "0644", "restart": ["hoststats"]}
+    {"src": "hoststats/wykresy.py", "mode": "0644", "restart": ["hoststats"]},
+    {"src": "gatus/config.yaml", "mode": "0644", "restart": ["gatus"]}
   ]
 }
