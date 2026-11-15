@@ -69,7 +69,7 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 ### Klasa B
 
-Stosy Docker Compose w CT 101: `beets`, `bramka`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`, `tailnet` (węzły Tailscale Serve, HOM-296), `wymiana`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
+Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`, `tailnet` (węzły Tailscale Serve, HOM-296), `wymiana`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
 
 Pliki, które decydują, co działa i do czego ma dostęp, zawsze merge'ujesz Ty. Skrypt nie czyta więc składni Compose, Dockera ani powłoki. Twoja decyzja z 2026-11-12: siedem rund recenzji HOM-132 znajdowało kolejne zapisy, których czytnik linia po linii nie widział (np. `${A:-..}` w ścieżce montowania).
 
@@ -93,7 +93,7 @@ Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
 - `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**` poza kartami OKF (`.ai/okf/*.md`, te są w klasie A od [HOM-285](https://linear.app/pawel-linkshell-homelab/issue/HOM-285)), `.github/**`,
 - `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
 - `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
-- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`,
+- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`, `deploy/bramka/**` (bramka podglądu w CT 108, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)),
 - konfiguracja Renovate, `.gitmodules`.
 
 Tę samą listę ma [`.github/CODEOWNERS`](https://github.com/pawellinkshell/homelab/blob/main/.github/CODEOWNERS); test pilnuje, żeby obie się zgadzały. GitHub Free nie egzekwuje `CODEOWNERS` w prywatnym repo, więc plik jest opisem zasady i zacznie działać, gdy repo dostanie ochronę gałęzi.

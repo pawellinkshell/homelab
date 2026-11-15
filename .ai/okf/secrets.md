@@ -3,7 +3,7 @@ type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
 code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/service-addresses.md]
-updated: 2026-11-14 (HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
+updated: 2026-11-15 (HOM-309, HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Secrets: registry, vault, agent rules
@@ -13,7 +13,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Registry: `docs/sekrety.md` „Rejestr sekretów” lists every secret file and account: where it lives, purpose, rights, whether it belongs in the vault, the vault item name.
 - `scripts/checks/check_secrets.py` runs on every change: each secret path in tracked files (stack `.env` and `<name>.env`, `admin-password`, `sekrety/…`, `~/.config/homelab/<name>`, claude-gate/pve-op/Caddy/PBS files under `/etc`) must appear in the registry. A directory counts when a file under it is listed. `~/` and `/home/claude/` are the same.
 - Vault: Vaultwarden in CT 101 (`/opt/vaultwarden`, https://vault.tail5ef6d5.ts.net). Organization „Homelab”, collections Infrastruktura / Usługi — konta / Tokeny i klucze API / Agenci; item name `<Usługa> — <konto lub rola>`; URI match = Host (all CT 101 apps share 192.168.51.12). Vault backup, restore, emergency kit: card `vaultwarden`.
-- Agent gate (HOM-233): app credentials live in CT 101 `/opt/bramka/.env`; agent tools use just `~/.config/homelab/bramka-token`, but `ssh docker` can still read the `.env` (isolation HOM-247, card `agent-gate`). The old smoke tokens `smoke-immich`/`smoke-paperless` are gone: smoke reads through the gate.
+- Agent gate (HOM-233): app credentials live in CT 108 `/etc/bramka/bramka.env` (root 0600, no agent access since HOM-309; owner writes via `pct exec 108`); agent tools use just `~/.config/homelab/bramka-token` (card `agent-gate`). The old smoke tokens `smoke-immich`/`smoke-paperless` are gone: smoke reads through the gate.
 - Agent vault access (HOM-134, `docs/sejf-agenci.md`): accounts `agent-ct103@sejf.home.arpa` / `agent-ct104@sejf.home.arpa`, org `Homelab`, role User, only collection `Agenci`, „Can view”. Keys: `~/.config/homelab/sejf-agent/{client_id,client_secret,haslo}` (dir 700, files 600). API reached only by SSH tunnel to CT 101 `127.0.0.1:8222`. Check: `scripts/sejf/sejf-dostep --tunel docker` (counts only).
 - Offsite copy (HOM-251): restic password `pve:/etc/kopia-poza-domem/haslo` must also exist printed outside the home (the vault is inside the backup); never in `Agenci`. Google Drive token `rclone.conf` next to it. Not matched by `check_secrets.py` (its `/etc` list is fixed), registered by hand.
 - Never in `Agenci`: claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins.

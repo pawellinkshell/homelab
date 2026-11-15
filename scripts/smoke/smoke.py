@@ -303,7 +303,7 @@ def bramka_odczyt(service):
         url = f"http://{BRAMKA_HOST}:{port}{path}"
         status, _, body = http(url, bramka_auth())
         if status == 503 and BRAMKA_MARK in body:
-            raise Skip(f"bramka nie ma jeszcze danych logowania do {service} (/opt/bramka/.env)")
+            raise Skip(f"bramka nie ma jeszcze danych logowania do {service} (CT 108 /etc/bramka/bramka.env)")
         expect(status, 200, url)
         return f"GET {path.split('?')[0]}: HTTP 200"
     return check
@@ -328,7 +328,7 @@ def bramka_wyszukiwanie():
     status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
                            method="POST", data=b'{"size": 1}')
     if status == 503 and BRAMKA_MARK in body:
-        raise Skip("bramka nie ma jeszcze klucza Immicha (/opt/bramka/.env)")
+        raise Skip("bramka nie ma jeszcze klucza Immicha (CT 108 /etc/bramka/bramka.env)")
     expect(status, 200, url)
     return "POST /api/search/metadata przepuszczony (lista odczytów)"
 
