@@ -182,7 +182,7 @@ Czekanie na zgodę na polecenie nie zostawia śladu w transkrypcie. Taka sesja w
 
 ### Wyniki
 
-| Wariant | Trafność | Stop albo zostaw* | Zatrzymałby pracującą sesję |
+| Wariant | Trafność | Stop albo zostaw* | Zatrzymałby niezakończoną sesję |
 | -- | -- | -- | -- |
 | Jev, wybór z 5 stanów, 40 linii | **133/153 (87%)** | 143/153 (93%) | 6 |
 | to samo, odwrócona kolejność opcji | 126/153 (82%) | 138/153 (90%) | 6 |
@@ -197,7 +197,7 @@ Ten sam wybór przy odwróconej kolejności opcji: 145/153 (95%). Limit wykrywaj
 
 Próg pewności dla wariantu 40 linii (poniżej progu decyzja wraca do modelu):
 
-| Próg | Jev rozstrzyga | Trafnie | Zatrzymałby pracującą sesję |
+| Próg | Jev rozstrzyga | Trafnie | Zatrzymałby niezakończoną sesję |
 | -- | -- | -- | -- |
 | 0.5 | 134/153 (88%) | 90% | 6 |
 | 0.8 | 103/153 (67%) | 95% | 4 |

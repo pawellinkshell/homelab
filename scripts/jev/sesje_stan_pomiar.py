@@ -15,7 +15,7 @@ Variants (each is one Decisions request per tail):
   c40rev  the same with the option order reversed (order bias)
   c15     choice, last 15 lines only
   atomic  three yes/no questions (finished? waits on owner? usage limit?)
-Baseline without Jev: rules() below (also used by scripts/agent/sesje-stan).
+Baseline without Jev: rules() below.
 """
 import json
 import os
