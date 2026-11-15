@@ -200,11 +200,12 @@ class Runner(unittest.TestCase):
         self.assertEqual([r["result"] for r in res], ["SKIP", "FAIL", "PASS"])
         self.assertIn("oczekiwany błąd (HOM-247)", res[0]["detail"])
 
-    def test_e2e_stack_is_listed_and_immich_page_is_expected_to_fail(self):
+    def test_e2e_stack_is_listed_and_immich_page_is_not_parked(self):
         smoke.load_e2e()
         labels = [label for label, _ in smoke.STACKS["przegladarka"]]
         self.assertIn("immich strona", labels)
-        self.assertIn("immich strona", smoke.config()["oczekiwane"]["przegladarka"])
+        # HOM-310: the page renders (Immich login), so the failure is no longer parked.
+        self.assertNotIn("immich strona", smoke.config()["oczekiwane"].get("przegladarka", {}))
 
     def test_bad_config_file_means_no_config(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(smoke, "HERE", d):
