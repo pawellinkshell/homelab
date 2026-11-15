@@ -83,6 +83,40 @@ services:
       wud.watch: "false"
     restart: unless-stopped
 
+  # Sprzątanie skrzynek źródłowych (HOM-173): uruchamiane ręcznie, nigdy przez `up -d`:
+  #   docker compose run --rm sprzatanie plan | przenies <konto> [--limit N] [--tak] | sprawdz <konto>
+  # Jedyny kod, który pisze do skrzynek u dostawców: tylko przeniesienie do Kosza przez IMAP,
+  # nigdy trwałe usunięcie. Archiwum tylko do odczytu; plan i dziennik w ./stan/sprzatanie
+  # (utwórz katalog jako uid 1000 przed pierwszym uruchomieniem). Sekrety jak w `poczta`
+  # (rw: Microsoft odświeża token). Opis: docs/poczta.md, „Sprzątanie skrzynek źródłowych”.
+  sprzatanie:
+    image: homelab/poczta:local
+    pull_policy: never
+    profiles: [reczne]
+    container_name: poczta-sprzatanie
+    user: "1000:1000"
+    entrypoint: ["python", "-u", "/app/sprzatanie.py"]
+    env_file:
+      - path: .env
+        required: false
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./sprzatanie.py:/app/sprzatanie.py:ro
+      - ./poczta.py:/app/poczta.py:ro
+      - ./odsiew.py:/app/odsiew.py:ro
+      - ./jev.py:/app/jev.py:ro
+      - ./drzewo-regul.txt:/app/drzewo-regul.txt:ro
+      - ./sekrety:/sekrety
+      - ./stan/sprzatanie:/wyniki
+      - /mnt/crucial/poczta:/poczta:ro
+      - /etc/localtime:/etc/localtime:ro
+    tmpfs:
+      - /tmp
+    labels:
+      wud.watch: "false"
+
   # Webmail (HOM-136): całe archiwum w przeglądarce, z wyszukiwaniem w treści.
   # Dovecot (IMAP) czyta Maildir TYLKO DO ODCZYTU; indeksy, listy UID i indeks pełnotekstowy
   # w /mnt/crucial/poczta-indeks (poza Maildir i poza backupem: odtwarzają się same).

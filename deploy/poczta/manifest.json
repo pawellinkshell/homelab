@@ -9,6 +9,7 @@
     {"src": "odsiew.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "jev.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "drzewo-regul.txt", "mode": "0644", "restart": ["odsiew"]},
+    {"src": "sprzatanie.py", "mode": "0644"},
     {"src": "wyjazdy.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "dojazdy.json", "mode": "0644", "restart": ["odsiew"]},
     {"src": "dovecot.conf", "mode": "0644", "restart": ["dovecot"]},
