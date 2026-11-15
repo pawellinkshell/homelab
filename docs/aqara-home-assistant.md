@@ -51,10 +51,22 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
 ## Wynik pilota (15.11.2026, [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258))
 
 - **M3 jest w HA przez Matter.** Hub M3 (firmware 4.5.90) ma nowego kontrolera: fabric `523FC0F81E11FC07`, node 1 (python-matter-server w HA). Drugi fabric `05FAD6D3D04D72B9` (Aqara Home) zostaje. W Aqara Home „Połączone ekosystemy” = 1 (wpis HA).
-- **Liczby:** integracja Matter w HA pokazuje 84 urządzenia (z samym mostem), Aqara Home 89 akcesoriów. Brakuje więc kilku urządzeń; lista wymaga zrzutu listy Matter z HA (agent nie ma jeszcze API HA, token bramki wstrzymany do HOM-247).
+- **Liczby:** integracja Matter w HA pokazuje 84 pozycje: most M3, 82 urządzenia i jedną scenę Aqara „Włącz gniazdka” (M3 wystawia ją jako przełącznik). Chmura Aqara (inwentarz z 14.11) ma 92 własne urządzenia, Aqara Home pokazuje 89 akcesoriów. W HA jest 83 z 92 (82 urządzenia + M3); porównanie modeli z listy HA (właściciel, 15.11) z eksportem chmury.
 - **Sceny Aqara działają** po dodaniu HA (właściciel, 15.11). Hub zostaje w Apple Home przez HomeKit.
 - **Nie klikać „Łączyć” przy Apple Home** w Ekosystemy Matter innych firm: M3 jest w Apple Home przez HomeKit, a drugie sparowanie mogłoby go zdublować.
-- **Lista brakujących urządzeń: do uzupełnienia** po zrzucie listy urządzeń Matter z HA (HOM-258).
+- **Brakuje 9 urządzeń; żadne nie jest urządzeniem Zigbee podpiętym do M3** (wszystkie 82 takie są w HA):
+
+  | Urządzenie (nazwa w Aqara) | Pomieszczenie | Dlaczego nie ma w HA |
+  |---|---|---|
+  | Hub M2 | Kuchnia | offline; most Matter wystawia tylko urządzenia M3 |
+  | Inteligentna wtyczka EU Router | Salon | podpięta do Huba M2 (offline), nie do M3 |
+  | Inteligentna wtyczka EU 2 Piwnica | Piwnica | podpięta do Huba M2 (offline), nie do M3 |
+  | Presence Sensor FP2 Bathroom | Łazienka | Wi‑Fi, poza M3, offline w chmurze |
+  | Door Lock | Hol | urządzenie Matter (nie Zigbee), offline w chmurze |
+  | Aqara Motion and Light Sensor P2 (2 szt.) | Gabinet, Kuchnia | urządzenia Matter po Thread; M3 jest ich kontrolerem, a most Matter nie przekazuje dalej urządzeń Matter |
+  | Sencor fan MOBILE, Fan | Mobile, Hol | wirtualne piloty IR, mostem Matter nie wychodzą |
+
+- **Co z nimi:** czujniki P2 można dodać do HA osobno przez Matter (multi-admin, sieć Thread M3; decyzja o sieci Thread w HOM-266). Hub M2 z dwiema wtyczkami, FP2 i zamek są offline: najpierw sprawdzić, czy są jeszcze używane. Wentylatory IR zostają w Aqara Home. 26 kopii lamp Hue w chmurze Aqara (martwe połączenie Matter) pomijamy: Hue jest w HA bezpośrednio.
 - Apple Home (automatyzacje na liście: niesprawdzone, czeka na HOM-289): urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
 - Nie parować ponownie urządzeń Aqara; kodów parowania ani danych Thread nie zapisujemy.
 
