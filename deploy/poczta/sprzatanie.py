@@ -290,7 +290,8 @@ def polacz(konto, imap_cls=imaplib.IMAP4_SSL):
     login = os.environ.get(f"POCZTA_{konto.upper()}_LOGIN", "").strip()
     if not login:
         raise RuntimeError(f"{konto}: brak loginu w .env")
-    imap = imap_cls(HOSTY[konto], 993, ssl_context=ssl.create_default_context())
+    # timeout: without it a silent server blocks a read forever (HOM-173, sprawdz hung 2 h)
+    imap = imap_cls(HOSTY[konto], 993, ssl_context=ssl.create_default_context(), timeout=120)
     if poczta.ACCOUNTS[konto] == "oauth":
         tok = poczta.token(konto)
         imap.authenticate("XOAUTH2", lambda _: f"user={login}\x01auth=Bearer {tok}\x01\x01".encode())
