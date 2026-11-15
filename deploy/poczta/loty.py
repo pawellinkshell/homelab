@@ -23,6 +23,7 @@ the same fares, medians and scoring as the list.
 
 CLI: python3 loty.py raz   one run now; prints the summary and the candidates
 """
+import contextlib
 import datetime
 import email.utils
 import json
@@ -121,6 +122,10 @@ _MIASTO = re.compile(r"(?<!\w)(?:" + "|".join(f"(?P<{k}>{w})" for k, (_, w) in M
 _KOD = re.compile(r"(?<!\w)([A-Z]{3})(?![\w])")
 _TRASA = re.compile(r"^\s*(?:-|–|—|→|>|/)\s*$")      # what stands between "A – B"
 _Z = re.compile(r"(?:^|\W)(?:z|ze|from)\s+$", re.IGNORECASE)
+# City names that are also common words ("Split your payment", "Kolonie dla dzieci", "Palmy i
+# słońce", "Porto" wine, "Sofia" a name): they count only after a preposition, a colon or a dash.
+NIEJEDNOZNACZNE = ("split", "koloni", "palm", "porto", "sofi")
+_PRZYIMEK = re.compile(r"(?:(?:^|\W)(?:do|z|ze|w|we|na|to|from|in)|[:–—-])\s*$", re.IGNORECASE)
 _CENA = re.compile(r"(\d{1,3}(?:[ \u00a0]\d{3})*|\d+)(?:[.,](\d{1,2}))?\s*(zł|pln|€|eur(?:o)?)(?!\w)",
                    re.IGNORECASE)
 
@@ -168,7 +173,9 @@ def z_tematu(temat):
     or None} from one subject. Origin: a city after "z"/"ze", or the left side of "A – B" / "A-B".
     The origin is a Polish city, Berlin or Prague (SKAD); Polish cities are never destinations."""
     temat = temat or ""
-    trafienia = [(m.start(), m.end(), m.lastgroup) for m in _MIASTO.finditer(temat)]
+    trafienia = [(m.start(), m.end(), m.lastgroup) for m in _MIASTO.finditer(temat)
+                 if not m.group(0).lower().startswith(NIEJEDNOZNACZNE)
+                 or _PRZYIMEK.search(temat[:m.start()])]
     trafienia += [(m.start(), m.end(), LOTNISKA[m.group(1)]) for m in _KOD.finditer(temat)
                   if m.group(1) in LOTNISKA]
     trafienia.sort()
@@ -427,9 +434,9 @@ def przebieg(stan=None, now=None, token=None, get=None, czekaj=time.sleep, dane=
 def main(argv):
     if argv[:1] == ["raz"]:
         try:   # read-only: the mail signals (HOM-284); without the database the list alone
-            db = sqlite3.connect(f"file:{os.path.join(STAN, 'odsiew.db')}?mode=ro", uri=True)
-            syg = sygnaly(maile_promo(db, time.time()), wyjazdy.wczytaj_dojazdy()["lotniska"])
-            db.close()
+            with contextlib.closing(sqlite3.connect(
+                    f"file:{os.path.join(STAN, 'odsiew.db')}?mode=ro", uri=True)) as db:
+                syg = sygnaly(maile_promo(db, time.time()), wyjazdy.wczytaj_dojazdy()["lotniska"])
         except sqlite3.Error:
             syg = None
         wynik = przebieg(sygnaly=syg)

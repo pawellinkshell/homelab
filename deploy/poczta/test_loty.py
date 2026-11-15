@@ -250,6 +250,12 @@ TEMATY = [
     ("Lataj od 109 zł tego lata ☀️✈️", None, [], {"kwota": 109.0, "waluta": "PLN"}),
     ("Wizz Air electronic invoice  DWAM-16648279  /  GDZZML", None, [], None),
     ("Polskie Linie Lotnicze LOT - Rejestracja konta", None, [], None),
+    # city names that are common words count only after a preposition, colon or dash
+    ("Split your payment with Kiwi.com", None, [], None),
+    ("Kolonie dla dzieci i palmy na plaży", None, [], None),
+    ("Sofia poleca porto do deseru", None, [], None),
+    ("Leć do Splitu i na Majorkę od 99 zł", None, ["SPU", "PMI"], {"kwota": 99.0, "waluta": "PLN"}),
+    ("Kierunek Miesiąca: Sofia", None, ["SOF"], None),
 ]
 
 
