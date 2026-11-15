@@ -3,7 +3,7 @@ type: Policy
 description: Pick a free address and keep DNS working.
 code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
-updated: 2026-11-15 (HOM-309, HOM-312, HOM-296, HOM-249, HOM-230, HOM-281, HOM-275, HOM-261, HOM-120, HOM-257, HOM-233, HOM-212, HOM-185, HOM-234)
+updated: 2026-11-15 (HOM-231, HOM-309, HOM-312, HOM-296, HOM-249, HOM-230, HOM-281, HOM-275, HOM-261, HOM-120, HOM-257, HOM-233, HOM-212, HOM-185, HOM-234)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Network and IP addresses: 192.168.51.0/24
@@ -15,7 +15,7 @@ stale_after: 2027-02-11T00:00:00Z
 - DHCP gives AdGuard `.13` as DNS and the router `.1` as fallback; internet must work without the Lenovo.
 - Both DNS servers must answer `*.home` identically: create the name as the host name in the router reservation, never as an AdGuard-only alias.
 - Tailnet names (`*.tail5ef6d5.ts.net`) and which apps stay on the subnet route: card `tailscale`.
-- Ports on CT 101 (`.12`): Homepage 3000, hoststats 8080, Immich 2283, Power Tools 8001, FileBrowser 8090, Navidrome 4533, Jellyfin 8096, Paperless 8000, Firefly 8100, Spliit 8120, Grafana zdrowia 8150 (HOM-278), Beszel 8160, Gatus 8170 (HOM-249), mail webmail 8110, Paperless MCP 8130 (agent gate 8200–8204 and agent browser MCP 8205 moved to `.25` CT 108, HOM-309), Wyoming Piper 10200 and Speech-to-Phrase 10300 (stack `glos`, LAN only, no auth, HOM-259); `127.0.0.1:8140` wymiana (local only). Tailscale sidecars give HTTPS names under `tail5ef6d5.ts.net`, tailnet only; the single Funnel (public) exception is node `wymiana` (HOM-257, owner 2026-11-14); any other Funnel needs a new owner decision.
+- Ports on CT 101 (`.12`): Homepage 3000, hoststats 8080, Immich 2283, Power Tools 8001, FileBrowser 8090, Navidrome 4533, Jellyfin 8096, Paperless 8000, Firefly 8100, Spliit 8120, Grafana zdrowia 8150 (HOM-278), Beszel 8160, Gatus 8170 (HOM-249), Pocket ID 1411 (only for Caddy `lab.home`, HOM-231), mail webmail 8110, Paperless MCP 8130 (agent gate 8200–8204 and agent browser MCP 8205 moved to `.25` CT 108, HOM-309), Wyoming Piper 10200 and Speech-to-Phrase 10300 (stack `glos`, LAN only, no auth, HOM-259); `127.0.0.1:8140` wymiana (local only). Tailscale sidecars give HTTPS names under `tail5ef6d5.ts.net`, tailnet only; the single Funnel (public) exception is node `wymiana` (HOM-257, owner 2026-11-14); any other Funnel needs a new owner decision.
 
 ## Do
 1. Check the address map and the router reservation list; check nothing answers (`arping`/ARP).

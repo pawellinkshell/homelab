@@ -853,7 +853,7 @@ UPDATE_TILES = {"lenovo", "asus", "adguard", "homeassistant", *LXC_TILES, *CONTA
 STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "vaultwarden": "Vaultwarden",
                "homepage": "Homepage", "ezviz-proxy": "Wizjer EZVIZ", "filebrowser": "FileBrowser",
                "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
-               "paperless": "Paperless-ngx", "poczta": "Poczta", "spliit": "Spliit",
+               "paperless": "Paperless-ngx", "pocket-id": "Pocket ID", "poczta": "Poczta", "spliit": "Spliit",
                "glos": "Asystent głosowy", "wymiana": "Wymiana plików", "zdrowie": "Zdrowie"}
 
 

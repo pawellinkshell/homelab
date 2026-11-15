@@ -431,6 +431,7 @@ STACKS = {
     "jellyfin": [("health", simple(f"{ZDROWIE}/jellyfin", b"Healthy"))],
     "navidrome": [("ping", simple(f"{ZDROWIE}/navidrome"))],
     "spliit": [("health", simple(f"{ZDROWIE}/spliit"))],
+    "pocket-id": [("healthz", simple(f"{ZDROWIE}/pocket-id", want_status=204))],
     "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
     "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
