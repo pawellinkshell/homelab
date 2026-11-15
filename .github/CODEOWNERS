@@ -33,6 +33,7 @@ CLAUDE.local.md @pawellinkshell
 /deploy/claude-usage/ @pawellinkshell
 /deploy/smoke/ @pawellinkshell
 /deploy/lab/ @pawellinkshell
+/deploy/bramka/ @pawellinkshell
 
 # Renovate config and submodules
 /renovate.json @pawellinkshell

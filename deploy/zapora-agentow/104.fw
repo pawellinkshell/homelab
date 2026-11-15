@@ -15,7 +15,7 @@ OUT ACCEPT -dest 192.168.51.13 -p udp -dport 53 # DNS AdGuard
 OUT ACCEPT -dest 192.168.51.13 -p tcp -dport 53 # DNS AdGuard
 OUT ACCEPT -dest 192.168.51.1 -p udp -dport 53 # DNS fallback: router
 OUT ACCEPT -dest 192.168.51.1 -p tcp -dport 53 # DNS fallback: router
-OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8200:8205 # read-only gate (health, Immich, Paperless, PVE, HA) + agent browser MCP
+OUT ACCEPT -dest 192.168.51.25 -p tcp -dport 8200:8205 # read-only gate in CT 108 (health, Immich, Paperless, PVE, HA) + agent browser MCP (HOM-309)
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8130 # exception: Paperless MCP, own read-only MCP token
 OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op (deploy cezar, host-op workflow)
 OUT ACCEPT -dest 192.168.51.15 -p tcp -dport 8770 # CT 103 claude-usage-http: task costs for agent-eval grade.py

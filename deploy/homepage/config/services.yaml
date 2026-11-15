@@ -752,13 +752,18 @@
     - Bramka podglądu:
         icon: mdi-eye-lock-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md
-        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · CT 101 /opt/bramka
-        siteMonitor: http://192.168.51.12:8200/zdrowie
+        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · CT 108 · 192.168.51.25
+        lan: 192.168.51.25:8200
+        tailscale: trasa
+        proxmoxNode: pve
+        proxmoxVMID: 108
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.25:8200/zdrowie
     - Przeglądarka agentów:
         icon: mdi-web
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md#przeglądarka-dla-agentów
-        description: Chromium (Playwright MCP) dla agentów · widzi tylko bramkę podglądu · CT 101 /opt/bramka
-        siteMonitor: http://192.168.51.12:8205/zdrowie
+        description: Chromium (Playwright MCP) dla agentów · widzi tylko bramkę podglądu · CT 108
+        siteMonitor: http://192.168.51.25:8205/zdrowie
 
 - Cezar i CI:
     - Cezar:

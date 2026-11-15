@@ -21,9 +21,10 @@ TIMEOUT = 3
 APPS, PVE, HA, ADGUARD, ROUTER, ASUS, CEZAR = ("192.168.51.12", "192.168.51.10", "192.168.51.11",
                                               "192.168.51.13", "192.168.51.1", "192.168.51.14",
                                               "192.168.51.16")
+BRAMKA = "192.168.51.25"   # CT 108 bramka: agent read-only gate (HOM-309)
 # Doors both agent CTs keep (deploy/zapora-agentow/10x.fw).
 OPEN_BOTH = [(ADGUARD, 53, "DNS AdGuard"), (ROUTER, 53, "DNS router"),
-             *[(APPS, p, f"bramka :{p}") for p in (8200, 8201, 8202, 8203, 8204, 8205)],
+             *[(BRAMKA, p, f"bramka :{p}") for p in (8200, 8201, 8202, 8203, 8204, 8205)],
              (APPS, 8130, "Paperless MCP"), (PVE, 22, "pve-op / ssh pve")]
 # Ports that answer on the LAN today and must be refused once the firewall is on.
 CLOSED_BOTH = [(APPS, 2283, "Immich"), (APPS, 8000, "Paperless"), (APPS, 3000, "Homepage"),

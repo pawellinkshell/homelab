@@ -43,8 +43,7 @@
         "deploy/jellyfin/docker-compose.yml",
         "deploy/paperless/docker-compose.yml",
         "deploy/poczta/docker-compose.yml",
-        "deploy/ezviz-proxy/docker-compose.yml",
-        "deploy/bramka/docker-compose.yml"
+        "deploy/ezviz-proxy/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "automerge": true,

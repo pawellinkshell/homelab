@@ -3,15 +3,15 @@ type: Module
 description: Headless Chromium (Playwright MCP) for agents that sees only the read-only gate; how to look at a service page cheaply.
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-updated: 2026-11-15 (HOM-256, HOM-310)
+updated: 2026-11-15 (HOM-309, HOM-256, HOM-310)
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Agent browser (Playwright MCP behind the gate)
 
 ## Facts
-- Container `przegladarka` in the gate stack `bramka` (CT 101 `/opt/bramka`), image `mcr.microsoft.com/playwright/mcp` pinned by digest (updated by Renovate only; WUD skips it with `wud.watch=false`: no WUD provider for `mcr.microsoft.com`, HOM-295). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
-- Drive it: MCP over HTTP `http://192.168.51.12:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
-- What it can open: only `http://192.168.51.12:8200`–`8204` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
+- Container `przegladarka` in the gate stack `bramka` (CT 108 `bramka`, 192.168.51.25, HOM-309), image `mcr.microsoft.com/playwright/mcp` pinned by digest (updated by owner-merged Renovate PRs + `ssh pve-op deploy bramka`; WUD in CT 101 does not see CT 108). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
+- Drive it: MCP over HTTP `http://192.168.51.25:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
+- What it can open: only `http://192.168.51.25:8200`–`8204` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
 - Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see agent-gate). Immich UI ignores `x-api-key`: the SvelteKit app checks its own auth cookie client-side and redirects to `/auth/login` (HOM-310), so the agent sees the Immich login page; read photos via `/api/...`.
 - `browser_navigate` writes its snapshot to a file inside the container (`/tmp/wyniki`); call `browser_snapshot` (no `filename`) to get it inline.
