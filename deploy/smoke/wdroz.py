@@ -27,7 +27,8 @@ import subprocess
 import sys
 import time
 
-import smoke
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
+import smoke  # noqa: E402
 
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
