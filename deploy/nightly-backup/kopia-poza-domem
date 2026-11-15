@@ -293,6 +293,8 @@ class Run:
             if self.stopped:  # SIGTERM during the pause: no restic runs, nothing to interrupt
                 break
             restic("unlock", timeout=600)
+            if self.stopped:  # SIGTERM during unlock: do not start another restic backup
+                break
         self.state.pop("postep", None)
         if self.stopped:
             self.save(wynik="przerwane", opis="przerwane limitem czasu przed oknem nocnym; "
