@@ -89,7 +89,7 @@ Automatyczne poprawki w CT: [`deploy/unattended-upgrades/install.sh 201`](../una
 Raz, przy włączonym ASUS-ie (włącz go ręcznie albo zrób to w oknie nocnym):
 
 1. iPhone kablem USB-C do ASUS-a, telefon odblokowany.
-2. Na ASUS-ie: `pct exec 201 -- iphone-kopia-paruj`.
+2. Na ASUS-ie: `pct exec 201 -- /usr/local/sbin/iphone-kopia-paruj` (pełna ścieżka: `pct exec` nie szuka w `/usr/local/sbin`).
 3. Na telefonie: „Zaufaj” i kod.
 4. Skrypt włącza połączenia przez Wi-Fi i pyta o **hasło kopii**. Najpierw zapisz je w sejfie (Vaultwarden, kolekcja `Infrastruktura`, wpis „iPhone — hasło kopii”). Bez hasła kopia jest bezużyteczna, a iOS nie pozwala go odzyskać; zmiana wymaga resetu ustawień telefonu.
 5. Odłącz kabel. Skrypt sprawdza, czy telefon widać przez Wi-Fi (`idevice_id -n`).
@@ -150,7 +150,7 @@ Po następnej udanej kopii pomocnik pokazuje jej czas. Alarm przychodzi o 09:00,
 
 ## Test odtwarzalności
 
-Na ASUS-ie: `pct exec 201 -- iphone-kopia-sprawdz`. Skrypt pyta o hasło kopii, odszyfrowuje manifest do katalogu tymczasowego, pokazuje liczbę plików według domen i odszyfrowuje historię połączeń. Na końcu ma być `TEST ODCZYTU: OK`. Wszystko, co zapisał, usuwa.
+Na ASUS-ie: `pct exec 201 -- /usr/local/sbin/iphone-kopia-sprawdz`. Skrypt pyta o hasło kopii, odszyfrowuje manifest do katalogu tymczasowego, pokazuje liczbę plików według domen i odszyfrowuje historię połączeń. Na końcu ma być `TEST ODCZYTU: OK`. Wszystko, co zapisał, usuwa.
 
 Pełne odtworzenie na telefon: `idevicebackup2 restore --system --settings /srv/iphone/kopia` (kablem) albo skopiuj `kopia/<UDID>` z PBS na Maca i odtwórz w Finderze.
 
