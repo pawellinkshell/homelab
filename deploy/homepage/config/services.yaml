@@ -315,6 +315,14 @@
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
+    - HTTPS w domu (lab.home):
+        icon: caddy.png
+        href: https://lab.home
+        description: CT 107 · reverse proxy z własnym CA · https://lab.home:<port usługi> · 192.168.51.24
+        proxmoxNode: pve
+        proxmoxVMID: 107
+        proxmoxType: lxc
+        siteMonitor: http://192.168.51.24/homelab-ca.crt
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:
