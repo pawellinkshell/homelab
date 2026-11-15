@@ -69,7 +69,7 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 ### Klasa B
 
-Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
+Stosy Docker Compose w CT 101: `beets`, `bramka`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`, `tailnet` (węzły Tailscale Serve, HOM-296), `wymiana`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
 
 Pliki, które decydują, co działa i do czego ma dostęp, zawsze merge'ujesz Ty. Skrypt nie czyta więc składni Compose, Dockera ani powłoki. Twoja decyzja z 2026-11-12: siedem rund recenzji HOM-132 znajdowało kolejne zapisy, których czytnik linia po linii nie widział (np. `${A:-..}` w ścieżce montowania).
 

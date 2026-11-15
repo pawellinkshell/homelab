@@ -120,17 +120,31 @@ Pliki i instalacja: [`deploy/unattended-upgrades`](https://github.com/pawellinks
 | Ustawienie | Wartość |
 |---|---|
 | Zakres | Pliki compose w `deploy/` (menedżer `docker-compose`); dla obrazów budowanych lokalnie także `Dockerfile` (`dockerfile`: `deploy/ezviz-proxy`, `deploy/beets`, `deploy/beets/essentia`, `deploy/poczta`, `deploy/paperless/terminy`, w nim też wersja Claude Code przez menedżer `custom.regex`) i `requirements*.txt` (`pip_requirements`: pyezvizapi, essentia-tensorflow, shazamio) |
-| Harmonogram | Sobota 06:00–13:59 (PR-y i automatyczny merge; od HOM-213 dłużej, żeby po każdym merge'u zdążyć z rebase'em następnych) |
+| Harmonogram | Sobota 06:00–13:59 (od HOM-213 dłużej, żeby po każdym merge'u zdążyć z rebase'em następnych). PR-y scalane automatycznie: nowe 06:00–08:59, merge 10:00–13:59, żeby Jev zdążył przeczytać informacje o wydaniu ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302)) |
 | Przypinanie | Tag + `@sha256`. Obrazy bez skrótu (Homepage, Immich Power Tools, Python) dostaną go w pierwszym PR „Pin dependencies” |
 | Grupy | Immich (serwer + ML, zawsze ta sama wersja), Vaultwarden (z Tailscale), proxy wizjera EZVIZ (obraz bazowy + pyezvizapi), Firefly III (z Data Importerem; tagi `version-X.Y.Z`) |
 | Wersje główne | PR dopiero po zaznaczeniu w zgłoszeniu „Renovate: przegląd aktualizacji obrazów” (Dependency Dashboard) |
 | Wyłączone | `ghcr.io/immich-app/postgres` i `valkey/valkey` — zmieniamy je tylko według informacji o wydaniu Immicha |
 | Python (hoststats, konwerter i terminy Paperlessa, proxy wizjera, archiwum poczty, cron Firefly III) | Tylko wydania 3.13.x |
 | Gotenberg (Paperless) | Tylko 8.x: Paperless-ngx 3.4 woła API Gotenberga 8, a wersja 9 zmieniła trasy i pola. 13.11 Gotenberg 9.5 przeszedł smoke, ale psuł konwersję Office i e-maili; wycofany do 8.40 ([HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214)). Regułę zdejmujemy, gdy Paperless ogłosi obsługę Gotenberga 9 |
-| Merge | Automatycznie, sam Renovate po zielonym „Sprawdzenia PR”: poprawki, wersje pomocnicze, skróty i przypięcia obrazów w `docker-compose.yml` stosów z `[apps]` (homepage, navidrome, jellyfin, paperless, poczta, ezviz-proxy, bramka), wydanie co najmniej 3 dni po publikacji ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)). Reszta (wersje główne, Immich, Vaultwarden, Firefly, Spliit, beets, FileBrowser, `Dockerfile`, `requirements*.txt`): właściciel |
+| Merge | Automatycznie, sam Renovate po zielonym „Sprawdzenia PR”: poprawki, wersje pomocnicze, skróty i przypięcia obrazów w `docker-compose.yml` stosów z `[apps]` (homepage, navidrome, jellyfin, paperless, poczta, ezviz-proxy, bramka), wydanie co najmniej 3 dni po publikacji ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)), zielony status `jev/informacje-o-wydaniu` ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302), niżej). Reszta (wersje główne, Immich, Vaultwarden, Firefly, Spliit, beets, FileBrowser, `Dockerfile`, `requirements*.txt`): właściciel |
 | Etykiety | `aktualizacje`, `renovate`; dodatkowo `immich`, `wersja-główna` |
 
 Sprawdzenia PR (mapa adresów, Homepage, gitleaks; MkDocs tylko przy zmianie dokumentacji lub `requirements.txt`) działają też na PR-ach Renovate. Nie dotyczą obrazów, więc powinny przechodzić. Automatyczny merge czeka na ich zielony wynik (`platformAutomerge: false`: plan Free nie ma ochrony gałęzi, więc merge robi sam Renovate, a nie GitHub).
+
+### Jev czyta informacje o wydaniu przed merge'em ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302))
+
+Ten sam przebieg `renowacja.py` (niżej) zaczyna od otwartych PR-ów Renovate z etykietą `automerge`. Dla każdego nowego commita PR-a Jev ocenia informacje o wydaniu z opisu PR-a (`scripts/smoke/notatki.py`): czy wymagają ręcznej migracji, zmiany konfiguracji albo formatu danych. Długie informacje idą w częściach po 6000 znaków, liczy się najwyższy wynik.
+
+| Wynik | Co się dzieje |
+|---|---|
+| poniżej 0.5 | status `jev/informacje-o-wydaniu` zielony, Renovate scala sam |
+| 0.5 lub więcej | status czerwony, PR staje się szkicem, komentarz z wynikiem i fragmentem. Renovate nie scala PR-a z czerwonym statusem, GitHub nie scala szkicu |
+| błąd Jev, brak klucza, brak `jev.py` | jak wyżej (zasada: w razie wątpliwości PR zostaje dla właściciela) |
+
+Właściciel przy wstrzymanym PR-ze: czyta informacje o wydaniu, klika „Ready for review” i scala (albo zamyka PR). Pomiar i próg: [docs/jev.md](jev.md#renovate-informacje-o-wydaniu-hom-302). Sprawdzenie jednego PR-a: `python3 scripts/smoke/notatki.py <numer>`.
+
+Ograniczenie: gdy `homelab-renowacja` nie działa, PR nie dostaje statusu i Renovate scala go jak przed HOM-302. Test po merge'u (niżej) działa wtedy jak dotąd.
 
 ### Automatyczne wdrożenie po merge'u ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213))
 

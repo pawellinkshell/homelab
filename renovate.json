@@ -35,7 +35,7 @@
   "commitMessagePrefix": "Aktualizacje:",
   "packageRules": [
     {
-      "description": "Automatyczny merge po zielonym „Sprawdzenia PR” (HOM-213): tylko obrazy w docker-compose.yml stosów, które pve-op app-deploy wdraża, a timer homelab-renowacja w CT 103 testuje (smoke, zdrowie kontenerów, konwersja Gotenberga) i w razie ❌ wycofuje. Wydania starsze niż 3 dni, żeby nie brać świeżo zepsutych.",
+      "description": "Automatyczny merge po zielonym „Sprawdzenia PR” (HOM-213): tylko obrazy w docker-compose.yml stosów, które pve-op app-deploy wdraża, a timer homelab-renowacja w CT 103 testuje (smoke, zdrowie kontenerów, konwersja Gotenberga) i w razie ❌ wycofuje. Wydania starsze niż 3 dni, żeby nie brać świeżo zepsutych. PR-y powstają w sobotę 06:00–08:59, merge 10:00–13:59: w tym czasie renowacja pyta Jev o informacje o wydaniu i czerwonym statusem jev/informacje-o-wydaniu (plus szkic) zostawia ryzykowne dla właściciela (HOM-302).",
       "matchManagers": ["docker-compose"],
       "matchFileNames": [
         "deploy/homepage/docker-compose.yml",
@@ -48,6 +48,8 @@
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "automerge": true,
+      "schedule": ["* 6-8 * * 6"],
+      "automergeSchedule": ["* 10-13 * * 6"],
       "minimumReleaseAge": "3 days",
       "addLabels": ["automerge"]
     },
