@@ -86,12 +86,12 @@ endpoints:
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Bramka podglądu
     group: Agenci
-    url: "http://192.168.51.12:8200/zdrowie"
+    url: "http://192.168.51.25:8200/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Przeglądarka agentów
     group: Agenci
-    url: "http://192.168.51.12:8205/zdrowie"
+    url: "http://192.168.51.25:8205/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
 

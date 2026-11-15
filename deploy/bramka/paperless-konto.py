@@ -3,7 +3,7 @@
 #   ssh docker 'cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell' < deploy/bramka/paperless-konto.py
 # Idempotent: creates missing items only. The account's permissions are reset to PERMS on every run,
 # so a permission added by hand in the UI disappears here (read-only stays read-only).
-# The token goes straight into /opt/bramka/.env (docs/bramka-podgladu.md, „Wdrożenie”).
+# The owner writes the token into CT 108 /etc/bramka/bramka.env (docs/bramka-podgladu.md, „Wdrożenie”).
 from django.contrib.auth.models import Permission, User
 from documents.models import Document, Workflow, WorkflowAction, WorkflowTrigger
 from guardian.shortcuts import assign_perm

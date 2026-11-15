@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """e2e.py: end-to-end smoke through the agent browser (HOM-234).
 
-The agent browser (Playwright MCP, container `przegladarka` in the gate stack, CT 101) opens each
+The agent browser (Playwright MCP, container `przegladarka` in the gate stack, CT 108) opens each
 service's start page through the agent gate and checks that an expected element is on the page.
 It also checks that the browser reaches nothing but the gate (internet, other LAN ports, HTTPS).
 
@@ -9,7 +9,7 @@ Usage (from CT 103 or CT 104, stdlib only, needs ~/.config/homelab/bramka-token)
     python3 scripts/smoke/e2e.py                 # every check
     python3 scripts/smoke/e2e.py --list
     python3 scripts/smoke/e2e.py --json
-    python3 scripts/smoke/e2e.py --pokaz http://192.168.51.12:8202/   # print the page snapshot
+    python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/   # print the page snapshot
     python3 scripts/smoke/e2e.py --zapisz PATH   # summary in the smoke.json tile format
 
 Results use smoke.py's format (PASS/FAIL/SKIP, `stack` = przegladarka), so smoke.py can list
@@ -29,8 +29,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke  # noqa: E402  (Fail, Skip, token, report, summary, save)
 
-MCP_URL = os.environ.get("E2E_MCP_URL", "http://192.168.51.12:8205/mcp")
-GATE = "http://192.168.51.12"
+MCP_URL = os.environ.get("E2E_MCP_URL", "http://192.168.51.25:8205/mcp")
+GATE = "http://192.168.51.25"     # CT 108 bramka (HOM-309)
 TIMEOUT = 20
 BUDGET = 150  # seconds for all page checks; homelab-smoke.service stops at 300 s for every stack
 RENDER_WAIT = 10  # seconds to wait for a client-side app to render something

@@ -22,11 +22,11 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | Cel | CT 103 | CT 104 | Po co |
 |---|---|---|---|
 | AdGuard `192.168.51.13:53`, router `192.168.51.1:53` | ✅ | ✅ | DNS |
-| Bramka `192.168.51.12:8200–8205` | ✅ | ✅ | jedyna droga do Immicha, Paperlessa, API PVE i HA oraz przeglądarki agentów (`8205`); `8200` to testy zdrowia wszystkich aplikacji |
+| Bramka `192.168.51.25:8200–8205` (CT 108) | ✅ | ✅ | jedyna droga do Immicha, Paperlessa, API PVE i HA oraz przeglądarki agentów (`8205`); `8200` to testy zdrowia wszystkich aplikacji |
 | `pve` `192.168.51.10:22` | ✅ | ✅ | `ssh pve-op` (oba), pasy 2 i 3 `ssh pve` / `pve-ask` (CT 103) |
 | ping (ICMP) w LAN | ✅ | ✅ | diagnostyka |
 | **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
-| **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę. Decyzja, czy zostaje: [plan odcięcia danych logowania](../../docs/bramka-podgladu.md#plan-dane-logowania-bramki-poza-agentem) |
+| **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę; od HOM-309 bramka i jej dane logowania są w osobnym CT 108, poza tą drogą |
 | **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`scripts/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
 | **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../glos/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
@@ -37,7 +37,7 @@ Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Home
 
 ## Ograniczenia
 
-- **`ssh docker` (CT 103)**: kto ma grupę `docker` w CT 101, ma w praktyce roota w CT 101 i stamtąd dociera do wszystkiego. Zapora zamyka drogę HTTP z CT 103, nie tę. Plan: [bramka-podgladu.md](../../docs/bramka-podgladu.md#plan-dane-logowania-bramki-poza-agentem).
+- **`ssh docker` (CT 103)**: kto ma grupę `docker` w CT 101, ma w praktyce roota w CT 101 i stamtąd dociera do wszystkiego. Zapora zamyka drogę HTTP z CT 103, nie tę. Dane logowania bramki są od HOM-309 w CT 108 (`.env` roota), więc ta droga ich nie odsłania; reszta CT 101 tak.
 - **Tailscale w CT 104**: węzeł `cezar` jest w tailnecie. Ruch Tailscale to tunel, w który zapora PVE nie zagląda, a aplikacje w CT 101 mają w tailnecie własne węzły (Paperless `docs`, Firefly `finanse` i inne) oraz trasę do LAN. Tę drogę zamykają tylko reguły dostępu (ACL) w panelu Tailscale — osobne zadanie dla właściciela (link w HOM-247).
 
 ## Wymagania przed włączeniem
@@ -83,7 +83,7 @@ Oczekiwane: `pve-firewall status` → `Status: enabled/running`; `compile` → l
 | 1 | `python3 scripts/smoke/zapora.py` przed włączeniem | CT 103, CT 104 | porty z listy „zamknięte” są otwarte (❌): to droga obejścia bramki, która zniknie. Wynik z 14.11 dla CT 103: 13 takich portów |
 | 2 | to samo po włączeniu | CT 103, CT 104 | 0 ❌: drzwi z tabeli otwarte, reszta odrzucona |
 | 3 | `curl -sS -m 5 http://192.168.51.12:2283/api/server/ping` | CT 103 | `Connection refused` |
-| 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.12:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
+| 4 | `curl -sS -m 5 -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.25:8201/api/server/ping` | CT 103 (użytkownik `claude`) | `{"res":"pong"}` |
 | 5 | `python3 /usr/local/lib/homelab-smoke/smoke.py` | CT 103 (użytkownik `claude`) | 0 ❌ (kafelek „Testy działania” zielony po następnym przebiegu) |
 | 6 | `ssh pve-op status 103`, `ssh docker true`, `cezar-api` z CT 103 | CT 103 | działają |
 | 7 | `pve-diag node` | CT 104 (użytkownik `dev`) | stan węzła (przez bramkę `:8203`) |

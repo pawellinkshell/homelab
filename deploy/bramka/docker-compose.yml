@@ -1,8 +1,10 @@
-# Bramka podglądu dla agentów AI (HOM-233). CT 101: /opt/bramka. Opis: docs/bramka-podgladu.md.
+# Bramka podglądu dla agentów AI (HOM-233). CT 108 `bramka` (192.168.51.25, HOM-309):
+# /usr/local/lib/bramka, uruchamia ją bramka.service (docker compose). Opis: docs/bramka-podgladu.md.
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
 # 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234).
-# Sekrety tylko w ./.env (600), wzór: .env.example. Log zapytań: ./logi/dostep.log.
+# Sekrety tylko w /etc/bramka/bramka.env (root, 600; bramka.service podaje go jako --env-file).
+# Log zapytań: /var/log/bramka/dostep.log. Agenci nie mają w CT 108 konta, ssh ani Dockera.
 name: bramka
 services:
   caddy:
@@ -16,26 +18,26 @@ services:
       XDG_CONFIG_HOME: /tmp
       XDG_DATA_HOME: /tmp
       # Bez tokenu agenta bramka nie wstaje (każde zapytanie miałoby pusty token).
-      BRAMKA_TOKEN: ${BRAMKA_TOKEN:?set in .env}
-      # Puste = usługa odpowiada 503 „brak danych logowania”, aż właściciel lub agent wpisze wartość.
+      BRAMKA_TOKEN: ${BRAMKA_TOKEN:?set in /etc/bramka/bramka.env}
+      # Puste = usługa odpowiada 503 „brak danych logowania”, aż właściciel wpisze wartość.
       IMMICH_KLUCZ: ${IMMICH_KLUCZ:-}
       PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
       PVE_TOKEN: ${PVE_TOKEN:-}
       HA_TOKEN: ${HA_TOKEN:-}
     ports:
-      - "192.168.51.12:8200:8200"
-      - "192.168.51.12:8201:8201"
-      - "192.168.51.12:8202:8202"
-      - "192.168.51.12:8203:8203"
-      - "192.168.51.12:8204:8204"
-      - "192.168.51.12:8205:8205"
+      - "192.168.51.25:8200:8200"
+      - "192.168.51.25:8201:8201"
+      - "192.168.51.25:8202:8202"
+      - "192.168.51.25:8203:8203"
+      - "192.168.51.25:8204:8204"
+      - "192.168.51.25:8205:8205"
     networks:
       default: {}
       wewnetrzna:
         ipv4_address: 10.205.0.2
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./logi:/logi
+      - /var/log/bramka:/logi
     tmpfs:
       - /tmp
     healthcheck:
