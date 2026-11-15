@@ -5,7 +5,9 @@ bez JavaScriptu i bez plików z internetu. Panel osadza ją widżetem `iframe`; 
 odświeża się co 5 min, a przełącznik „24 h · 7 dni” to zwykłe odnośniki.
 
 Nazwy: temperatura, bateria (Lenovo i ASUS), internet (opóźnienie i dostępność),
-dyski (systemowy Lenovo, Crucial, wd12). Zajętość dysków: tabela `disks`, próbka co 10 min
+dyski (systemowy Lenovo i ASUS-a, Crucial, wd12) i goscie (zajętość dysku każdego działającego CT i VM
+na Lenovo i ASUS-ie, HOM-293; przełącznik „Hosty · CT i VM” w tej samej ramce). Zajętość dysków:
+tabela `disks` (gość = mount `ct101`, `vm100`; nazwy w tabeli `guests`), próbka co 10 min
 (`record_disks` z pętli zbierającej hoststats). Progi kolorów podaje hoststats (`limits`),
 te same co w opisach kafelków.
 """
@@ -35,18 +37,31 @@ _LAST_DISK = {}
 def ensure(con):
     con.execute("CREATE TABLE IF NOT EXISTS disks (host TEXT, ts REAL, mount TEXT, percent REAL)")
     con.execute("CREATE INDEX IF NOT EXISTS disks_host_ts ON disks(host, mount, ts)")
+    con.execute("CREATE TABLE IF NOT EXISTS guests (host TEXT, mount TEXT, name TEXT, PRIMARY KEY (host, mount))")
+
+
+def disk_due(con, host, now=None):
+    """Czy minęło DISK_EVERY od ostatniej próbki hosta (po restarcie: ostatnia próbka z bazy)."""
+    now = now if now is not None else time.time()
+    ensure(con)
+    if host not in _LAST_DISK:
+        _LAST_DISK[host] = con.execute("SELECT MAX(ts) FROM disks WHERE host=?", (host,)).fetchone()[0] or 0
+    return now - _LAST_DISK[host] >= DISK_EVERY
 
 
 def record_disks(con, host, data, now=None):
-    """Zapisuje zajętość dysku systemowego i dysku danych hosta, najwyżej raz na DISK_EVERY."""
+    """Zapisuje zajętość dysku systemowego i dysku danych hosta oraz każdego działającego gościa
+    (`data["guests"]`: kind ct|vm, vmid, name, disk, maxdisk), najwyżej raz na DISK_EVERY."""
     now = now if now is not None else data.get("ts") or time.time()
-    ensure(con)
-    if host not in _LAST_DISK:  # po restarcie: ostatnia próbka z bazy
-        _LAST_DISK[host] = con.execute("SELECT MAX(ts) FROM disks WHERE host=?", (host,)).fetchone()[0] or 0
-    if now - _LAST_DISK[host] < DISK_EVERY:
+    if not disk_due(con, host, now):
         return False
     rows = [(host, now, key, f["percent"]) for key, f in (("system", data.get("fs_root")), ("data", data.get("fs_data")))
             if f and f.get("percent") is not None]
+    for g in data.get("guests") or ():
+        if g.get("maxdisk") and g.get("disk"):  # VM bez agenta QEMU: brak odczytu, nie 0 %
+            mount = f"{g['kind']}{g['vmid']}"
+            rows.append((host, now, mount, round(g["disk"] / g["maxdisk"] * 100, 2)))
+            con.execute("INSERT OR REPLACE INTO guests VALUES (?,?,?)", (host, mount, g.get("name") or ""))
     con.executemany("INSERT INTO disks VALUES (?,?,?,?)", rows)
     con.execute("DELETE FROM disks WHERE ts < ?", (now - RETENTION,))
     _LAST_DISK[host] = now
@@ -204,15 +219,18 @@ def page_internet(con, now, start, step, nb, limits, hosts):
     return out
 
 
-DISKS = (("lenovo", "system", "Lenovo — systemowy"), ("lenovo", "data", "Crucial X9 Pro"), ("asus", "data", "WD 12 TB (ASUS)"))
+DISKS = (("lenovo", "system", "Lenovo — systemowy"), ("lenovo", "data", "Crucial X9 Pro"),
+         ("asus", "system", "ASUS — systemowy"), ("asus", "data", "WD 12 TB (ASUS)"))
+
+
+def _disk_level(limits):
+    warn, crit = limits["disk"]
+    return lambda v: 2 if v >= crit else 1 if v >= warn else 0
 
 
 def page_disks(con, now, start, step, nb, limits, hosts):
     warn, crit = limits["disk"]
-
-    def lvl(v):
-        return 2 if v >= crit else 1 if v >= warn else 0
-
+    lvl = _disk_level(limits)
     ensure(con)
     out = []
     for host, mount, name in DISKS:
@@ -231,10 +249,52 @@ def page_disks(con, now, start, step, nb, limits, hosts):
             extra = ""
         out.append(block(name, val, extra, line_svg(pts, nb, 0, 100, lambda p: lvl(p[1]), ((warn, 1), (crit, 2)),
                                                     f"Zajętość {name}", gap=DISK_EVERY // step + 1)))
+    return [f'<div class="dk">{"".join(out)}</div>']
+
+
+def _guest_key(mount):
+    return (mount[:2] != "ct", int(mount[2:]) if mount[2:].isdigit() else 0)  # najpierw CT, potem VM, po numerze
+
+
+def page_guests(con, now, start, step, nb, limits, hosts):
+    """Jeden wiersz na gościa (CT/VM) widzianego w zakresie: nazwa, mały wykres, ostatnia wartość.
+    Gość bez próbki z ostatniego odczytu swojego hosta jest wyłączony (szary); ASUS śpi w dzień,
+    więc jego goście pokazują ostatni nocny odczyt."""
+    warn, crit = limits["disk"]
+    lvl = _disk_level(limits)
+    ensure(con)
+    out = []
+    for host, hname, _ in hosts:
+        mounts = [r[0] for r in con.execute(
+            "SELECT DISTINCT mount FROM disks WHERE host = ? AND ts >= ? AND (mount LIKE 'ct%' OR mount LIKE 'vm%')",
+            (host, start))]
+        if not mounts:
+            continue
+        last_host = con.execute("SELECT MAX(ts) FROM disks WHERE host = ? AND (mount LIKE 'ct%' OR mount LIKE 'vm%')",
+                                (host,)).fetchone()[0]
+        out.append(f'<div class="g">{html.escape(hname)}</div>')
+        for mount in sorted(mounts, key=_guest_key):
+            args = (host, mount)
+            pts = bucketed(con, "disks", "MAX(percent)", "AND host = ? AND mount = ?", args, start, step)
+            ts, cur = con.execute("SELECT ts, percent FROM disks WHERE host = ? AND mount = ? ORDER BY ts DESC LIMIT 1",
+                                  args).fetchone()
+            nm = con.execute("SELECT name FROM guests WHERE host = ? AND mount = ?", args).fetchone()
+            label = f"{mount[:2].upper()} {mount[2:]}" + (f" {nm[0]}" if nm and nm[0] else "")
+            if ts < last_host - DISK_EVERY / 2:
+                val = '<b class="none">wyłączony</b>'
+            else:
+                val = value(cur, " %", COLORS[lvl(cur)], digits=1)
+            svg = line_svg(pts, nb, 0, 100, lambda p: lvl(p[1]), ((warn, 1), (crit, 2)), f"Zajętość {label}",
+                           gap=DISK_EVERY // step + 1)
+            out.append(f'<div class="r"><span class="n">{html.escape(label)}</span>{svg}<span class="v">{val}</span></div>')
+    if not out:
+        out.append('<div class="c"><b class="none">brak danych o CT i VM</b></div>')
     return out
 
 
-PAGES = {"temperatura": page_temperature, "bateria": page_battery, "internet": page_internet, "dyski": page_disks}
+PAGES = {"temperatura": page_temperature, "bateria": page_battery, "internet": page_internet, "dyski": page_disks,
+         "goscie": page_guests}
+VIEWS = {"dyski": (("dyski", "Hosty"), ("goscie", "CT i VM")), "goscie": (("dyski", "Hosty"), ("goscie", "CT i VM"))}
 
 CSS = """
 html,body{margin:0;background:transparent;overflow:hidden}
@@ -253,6 +313,13 @@ svg.strip{height:10px;border-radius:2px}
 .bg{fill:rgb(148 163 184/.08)}
 .ln{fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .mark{stroke-width:1;stroke-dasharray:3 3;opacity:.45;vector-effect:non-scaling-stroke}
+nav .sp{flex:1}
+.dk svg{height:24px}
+.g{color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.04em;margin:2px 0 1px}
+.r{display:flex;align-items:center;gap:6px;height:18px;white-space:nowrap}
+.r .n{flex:0 0 38%;overflow:hidden;text-overflow:ellipsis}
+.r svg{flex:1;min-width:0;height:14px}
+.r .v{flex:0 0 auto;min-width:4.2em;text-align:right}
 .t{display:flex;justify-content:space-between;color:#64748b;font-size:10px}
 """.strip()
 
@@ -269,6 +336,9 @@ def render(name, rng, con, limits, hosts, now=None):
     nb = seconds // step
     blocks = PAGES[name](con, now, start, step, nb, limits, hosts)
     nav = "".join(f'<a href="?zakres={k}"{" class=on" if k == rng else ""}>{v[2]}</a>' for k, v in RANGES.items())
+    if name in VIEWS:  # widoki w tej samej ramce: zakres zostaje przy przełączeniu
+        nav += '<span class="sp"></span>' + "".join(
+            f'<a href="{k}?zakres={rng}"{" class=on" if k == name else ""}>{label}</a>' for k, label in VIEWS[name])
     ticks = f'<div class="t"><span>{tick(start, rng)}</span><span>{tick(start + seconds / 2, rng)}</span><span>teraz</span></div>'
     return (f'<!doctype html><html lang="pl"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'

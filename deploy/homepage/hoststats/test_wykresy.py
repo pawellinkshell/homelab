@@ -111,9 +111,68 @@ class Charts(unittest.TestCase):
         self.assertIn("zmiana +0,5 pkt", body)
         self.assertIn(">7,0 %<", body)
 
+    def test_guests_view(self):
+        def g(kind, vmid, name, disk, maxdisk=100):
+            return {"kind": kind, "vmid": vmid, "name": name, "disk": disk, "maxdisk": maxdisk}
+        self.w._LAST_DISK.clear()
+        self.w.record_disks(self.con, "lenovo", {"fs_root": {"percent": 40}, "fs_data": None,
+                                                 "guests": [g("ct", 101, "docker", 85), g("ct", 102, "adguard", 30),
+                                                            g("vm", 100, "homeassistant", 0)]}, now=NOW - 1200)
+        self.w.record_disks(self.con, "lenovo", {"fs_root": {"percent": 40}, "fs_data": None,
+                                                 "guests": [g("ct", 101, "docker", 92), g("vm", 100, "homeassistant", 20)]},
+                            now=NOW - 600)
+        self.w.record_disks(self.con, "asus", {"fs_root": {"percent": 55}, "fs_data": {"percent": 7},
+                                               "guests": [g("ct", 201, "iphone", 10)]}, now=NOW - 7 * 3600)
+        self.con.commit()
+        _, body, _ = self.get("/wykres/goscie?zakres=7d")
+        self.assertIn(f'color:{self.w.RED}">92,0 %', body)         # CT 101 ≥ 90 %
+        self.assertIn(">CT 102 adguard<", body)
+        self.assertIn("wyłączony", body)                              # CT 102 bez ostatniej próbki
+        self.assertIn(f'color:{self.w.GREEN}">20,0 %', body)          # VM 100 z agenta
+        self.assertIn(">10,0 %<", body)                               # ASUS: ostatni nocny odczyt
+        self.assertLess(body.index("CT 102"), body.index("VM 100"))   # najpierw CT
+        self.assertLess(body.index(">Lenovo<"), body.index(">ASUS<"))
+        self.assertIn('href="dyski?zakres=7d"', body)
+        self.assertIn('class=on>CT i VM', body)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM disks WHERE mount = 'vm100'").fetchone()[0], 1)
+        _, body, _ = self.get("/wykres/dyski")
+        self.assertIn("ASUS — systemowy", body)
+        self.assertIn(">55,0 %<", body)
+        self.assertIn('href="goscie?zakres=24h"', body)
+
+    def test_guests_empty(self):
+        _, body, _ = self.get("/wykres/goscie")
+        self.assertIn("brak danych o CT i VM", body)
+
     def test_unknown(self):
         self.assertEqual(self.get("/wykres/procesor")[0], 404)
         self.assertEqual(self.get("/wykres/temperatura?zakres=1r")[0], 404)
+
+
+class VmAgent(unittest.TestCase):
+    """VM disk usage comes from the QEMU guest agent; read-only images and missing agents are skipped."""
+
+    def test_read_vm_disks(self):
+        h = load("hoststats")
+        fsinfo = {"data": {"result": [
+            {"mountpoint": "/", "type": "erofs", "used-bytes": 200, "total-bytes": 200, "disk": [{"dev": "/dev/sda5"}]},
+            {"mountpoint": "/mnt/data", "type": "ext4", "used-bytes": 30, "total-bytes": 100, "disk": [{"dev": "/dev/sda8"}]},
+            {"mountpoint": "/tmp", "type": "ext4", "used-bytes": 1, "total-bytes": 10, "disk": []},
+        ]}}
+        guests = [{"kind": "vm", "vmid": 100, "disk": 0, "maxdisk": 999}, {"kind": "vm", "vmid": 300, "disk": 0, "maxdisk": 50},
+                  {"kind": "ct", "vmid": 101, "disk": 5, "maxdisk": 10}]
+
+        def fake(url, headers):
+            if "/qemu/100/agent/get-fsinfo" in url:
+                return fsinfo
+            raise urllib.error.HTTPError(url, 500, "No QEMU guest agent configured", None, None)
+
+        with mock.patch.object(h, "_get", side_effect=fake) as get:
+            h.read_vm_disks(h.HOSTS["lenovo"], guests)
+        self.assertEqual((guests[0]["disk"], guests[0]["maxdisk"]), (30, 100))
+        self.assertEqual(guests[1]["disk"], 0)                 # bez agenta: brak odczytu
+        self.assertEqual(guests[2]["disk"], 5)                 # CT: z listy PVE, bez agenta
+        self.assertEqual(get.call_count, 2)
 
 
 class Route(unittest.TestCase):
