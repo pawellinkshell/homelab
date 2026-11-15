@@ -28,6 +28,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Spliit | `https://lab.home:8120` | `http://192.168.51.12:8120` | |
 | Zdrowie (Grafana) | `https://lab.home:8150` | `http://192.168.51.12:8150` | |
 | Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.12:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
+| Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID; działa po włączeniu profilu `sso` ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../pocket-id/README.md#jedno-logowanie-forward-auth)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Hasło odtwarzacza bez zmian |
 | Home Assistant | `https://lab.home:8123` | `http://ha.home` | Działa dopiero po wpisie `trusted_proxies` w HA (niżej) |
 
@@ -115,6 +116,10 @@ Jeśli sekcja `http:` już jest, dopisz tylko te dwa klucze. Adres `https://ha.t
 ## Passkeys (HOM-231)
 
 Passkeys wymagają HTTPS bez błędów certyfikatu. Strona z certyfikatem od zaufanego własnego CA powinna to spełniać, ale nie ma oficjalnego potwierdzenia dla iOS bez publicznej domeny. W HOM-231 pierwszym krokiem jest test passkeya na `https://lab.home:<port>` na iPhonie i na Windowsie. Gdy się nie uda: logowanie kodem jednorazowym w Pocket ID albo powrót do decyzji o domenie.
+
+## Jedno logowanie (HOM-232)
+
+W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso` w jej bloku przed `reverse_proxy`. Na razie **żadna usługa go nie używa**: najpierw działający passkey właściciela i test na `https://lab.home:4180`. Opis i kolejność: [`deploy/pocket-id`](../pocket-id/README.md#jedno-logowanie-forward-auth).
 
 ## Kopia i przywracanie
 
