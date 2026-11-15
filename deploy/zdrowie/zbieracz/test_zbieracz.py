@@ -263,12 +263,19 @@ class AppleTest(Tmp):
            '</HealthData>\n')
 
     def test_apple_export_zip_gives_withings_history(self):
+        self._apple_zip("export.xml")
+
+    def test_apple_export_from_polish_iphone(self):            # HOM-299: eksport.xml inside
+        self._apple_zip("eksport.xml")
+
+    def _apple_zip(self, member):
         import zipfile
         inbox = os.path.join(self.tmp.name, "inbox")
         os.makedirs(inbox)
         path = os.path.join(inbox, "eksport.zip")
         with zipfile.ZipFile(path, "w") as z:
-            z.writestr("apple_health_export/export.xml", self.XML)
+            z.writestr("apple_health_export/export_cda.xml", "<ClinicalDocument/>")
+            z.writestr(f"apple_health_export/{member}", self.XML)
         archiwum.import_export(self.root, "apple", path)
         rows = wykresy.apple_points(self.root)
         ts = int(datetime.datetime(2024, 3, 1, 7, 0, tzinfo=datetime.timezone.utc).timestamp())
