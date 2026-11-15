@@ -888,6 +888,14 @@ class RuleReview(WeeklySummary):
                 self.assertEqual(self.o.loty_tygodniowe(self.db, p + 7 * 86400)["kandydaci"], 2)
             self.assertEqual(ok.call_args[0][0], self.o.STAN)
             self.assertFalse(self.o.czas_na_loty(self.db, p + 7 * 86400))      # done this week
+            # HOM-284: promo mail subjects from the database become extra routes
+            self.db.execute("INSERT INTO maile (klucz, od, temat, ts, etykieta) VALUES (?, ?, ?, ?, ?)",
+                            ("k-promo", "LOT <no-reply@mailing.lot.com>", "Kierunek Miesiąca: Bari",
+                             p + 13 * 86400, "szum"))
+            with mock.patch.object(self.o.loty, "przebieg", ok):
+                self.o.loty_tygodniowe(self.db, p + 14 * 86400)
+            self.assertEqual([(s["kod"], s["linia"], s["z"]) for s in ok.call_args[1]["sygnaly"]],
+                             [("BRI", "LOT", None)])
 
     def test_cli_prints_without_sending(self):
         post = mock.Mock()

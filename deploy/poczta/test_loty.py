@@ -191,12 +191,143 @@ class Run(unittest.TestCase):
         self.assertEqual(w["zapytania"], 2)
         self.assertEqual(w["pominiete"], len(DANE["lotniska"]) * len(KIERUNKI) * loty.MIESIACE - 2)
 
+    def test_mail_route_is_asked_and_tagged(self):
+        wk = weekendy("2026-12-01", 10)
+        self.trasy[("KTW", "NAP")] = [bilet(wk[2][0], wk[2][1], 300, do="NAP", z="KTW")] + \
+            [bilet(w, p, 900, do="NAP", z="KTW") for w, p in wk[3:9]]
+        syg = [{"kod": "NAP", "miasto": "Neapol", "z": ["KTW"], "linia": "Wizz",
+                "cena": {"kwota": 89.0, "waluta": "PLN"}}]
+        api = FakeApi(self.trasy)
+        w = self.run_(api, sygnaly=syg)
+        n = len(DANE["lotniska"]) * len(KIERUNKI) * loty.MIESIACE
+        self.assertEqual((w["zapytania"], w["z_maili"], w["kandydaci"]), (n + loty.MIESIACE, 1, 2))
+        self.assertTrue(all("destination=NAP" not in u or "origin=KTW" in u for u in api.urle))
+        with open(os.path.join(self.stan, wyjazdy.PLIK_PROPOZYCJI), encoding="utf-8") as f:
+            props = {p["oferta"]["do"]: p for p in json.load(f)["propozycje"]}
+        self.assertEqual(props["NAP"]["oferta"]["z_maila"], "Wizz")
+        self.assertNotIn("z_maila", props["LIS"]["oferta"])
+        self.assertEqual(wyjazdy.z_maila(props["NAP"]["oferta"]), " — z maila Wizz (w temacie 89 zł)")
+        self.assertEqual(wyjazdy.z_maila(props["LIS"]["oferta"]), "")
+
+    def test_mail_routes_have_their_own_limit(self):
+        syg = [{"kod": "NAP", "miasto": "Neapol", "z": None, "linia": "LOT", "cena": None}]
+        with mock.patch.object(loty, "MAX_ZAPYTAN_MAILE", 2):
+            w = self.run_(FakeApi(self.trasy), sygnaly=syg)
+        n = len(DANE["lotniska"]) * len(KIERUNKI) * loty.MIESIACE
+        self.assertEqual(w["zapytania"], n + 2)   # the list is asked in full
+        self.assertEqual(w["pominiete"], len(DANE["lotniska"]) * loty.MIESIACE - 2)
+
     def test_no_token_asks_nothing(self):
         api = FakeApi(self.trasy)
         with mock.patch.object(loty, "TOKEN_PLIK", os.path.join(self.stan, "brak")):
             w = loty.przebieg(self.stan, NOW, None, api, self.czekaj, DANE, KIERUNKI)
         self.assertEqual(w["blad"], "brak-tokenu")
         self.assertEqual(api.urle, [])
+
+
+# Real subject shapes from the archive (HOM-284), with what the parser must take from them.
+TEMATY = [
+    ("✈️ Z Gdańska bezpośrednio do Stambułu!", "GDN", ["IST"], None),
+    ("Loty w obie strony na trasie Wrocław – Tirana podrożały do 1248 zł. Czas zarezerwować bilety",
+     "WRO", ["TIA"], {"kwota": 1248.0, "waluta": "PLN"}),
+    ("✈️ NOWOŚĆ! Z Krakowa bezpośrednio do Rzymu, Madrytu i Barcelony!", "KRK", ["ROM", "MAD", "BCN"],
+     None),
+    ("Z Wawelu pod Wieżę Eiffla – leć z Krakowa do Paryża! ✈️", "KRK", ["PAR"], None),
+    ("🌊📸 Kierunek Miesiąca: Porto", None, ["OPO"], None),
+    ("Marzysz o słońcu? Wybierz Maltę! ☀️", None, ["MLA"], None),
+    ("✈️🏝️ Kierunek Miesiąca: Majorka", None, ["PMI"], None),
+    ("🇷🇸 Oferta specjalna na loty do/z Belgradu", None, ["BEG"], None),   # abroad: a destination
+    ("Rezerwacja: T6VRTJ. Czas na odprawę. WRO - BLQ", "WRO", ["BLQ"], None),
+    ("Czas się odprawić. BLQ-WRO 28/12/2016", None, ["BLQ"], None),
+    ("Z Berlina do Lizbony od 1 109,50 zł", "BER", ["LIS"], {"kwota": 1109.5, "waluta": "PLN"}),
+    # no city: nothing to add
+    ("WARSZAWA MODLIN OD 45 zł", None, [], {"kwota": 45.0, "waluta": "PLN"}),
+    ("✈️ SPRAWDŹ! Nowe bezpośrednie loty z Warszawy!", "WAW", [], None),
+    ("Loty z Polski już od 13 €!", None, [], {"kwota": 13.0, "waluta": "EUR"}),
+    ("Wybierz miejsce standardowe za 9 EURO! 💺✈️", None, [], {"kwota": 9.0, "waluta": "EUR"}),
+    ("🔥 Alert biletowy z 11 stycznia 2024", None, [], None),
+    ("PINK FRIDAY", None, [], None),
+    ("Lataj od 109 zł tego lata ☀️✈️", None, [], {"kwota": 109.0, "waluta": "PLN"}),
+    ("Wizz Air electronic invoice  DWAM-16648279  /  GDZZML", None, [], None),
+    ("Polskie Linie Lotnicze LOT - Rejestracja konta", None, [], None),
+]
+
+
+def mail(od, temat, ts=NOW):
+    return {"od": od, "temat": temat, "ts": ts}
+
+
+class Signals(unittest.TestCase):
+    def test_subjects(self):
+        for temat, z, do, cena in TEMATY:
+            with self.subTest(temat=temat):
+                self.assertEqual(loty.z_tematu(temat), {"z": z, "do": do, "cena": cena})
+
+    def test_city_table_is_consistent(self):
+        for kod, (nazwa, wzor) in loty.MIASTA.items():
+            self.assertRegex(kod, r"^[A-Z]{3}$")
+            self.assertEqual(loty.z_tematu(f"Leć do {nazwa}")["do"],
+                             [] if kod in loty.POLSKA else [kod], nazwa)   # the name matches itself
+        self.assertTrue(set(loty.LOTNISKA.values()) <= set(loty.MIASTA))
+        self.assertTrue(loty.SKAD >= set(DANE["lotniska"]) - {"POZ"})
+        for k in loty.wczytaj_kierunki():   # every listed city can come from a subject too
+            self.assertIn(k["kod"], loty.MIASTA)
+
+    def test_promo_senders_come_from_the_rule_tree(self):
+        with open(os.path.join(HERE, "drzewo-regul.txt"), encoding="utf-8") as f:
+            wpisy = {line.strip().lower() for line in f if line.strip() and not line.startswith(" ")}
+        for nadawca in loty.NADAWCY_PROMO:
+            self.assertIn(nadawca, wpisy)
+        jak = {"news@travel.wizznews.com": "Wizz", "noreply@wizznews.com": "Wizz",
+               "travel@kiwi.com": "Kiwi", "booking@kiwi.com": None, "a@alertbilecik.pl": "Alert Bilecik",
+               "no-reply@mailing.lot.com": "LOT", "x@info.lot.com": "LOT", "x@lot.com": None,
+               "x@notwizznews.com": None, "x@wizznews.com.evil.pl": None, "": None}
+        for adres, linia in jak.items():
+            self.assertEqual(loty.linia_promo(adres), linia, adres)
+
+    def test_signals_from_mail(self):
+        maile = [
+            mail("LOT <no-reply@mailing.lot.com>", "✈️ Z Gdańska prosto do Paryża", NOW - 86400),
+            mail("Wizz Air <news@travel.wizznews.com>", "Z Katowic do Paryża i Neapolu od 89 PLN"),
+            mail("Kiwi <travel@kiwi.com>", "Loty na trasie Wrocław – Tirana podrożały do 1248 zł",
+                 NOW - 3600),
+            mail("Ryanair <x@ryanairemail.pl>", "Z Wrocławia do Bolonii od 46 zł"),   # not a promo sender
+            mail("Kumpel <kumpel@gmail.com>", "Lecimy do Rzymu?"),
+        ]
+        syg = {s["kod"]: s for s in loty.sygnaly(maile, DANE["lotniska"])}
+        self.assertEqual(set(syg), {"PAR", "NAP", "TIA"})
+        self.assertEqual(syg["PAR"]["linia"], "Wizz")   # the newest mail names it
+        self.assertIsNone(syg["PAR"]["z"])               # the older one is from GDN: every origin
+        self.assertEqual(syg["NAP"], {"kod": "NAP", "miasto": "Neapol", "z": ["KTW"], "linia": "Wizz",
+                                      "cena": {"kwota": 89.0, "waluta": "PLN"}})
+        self.assertEqual((syg["TIA"]["z"], syg["TIA"]["linia"]), (["WRO"], "Kiwi"))
+        with mock.patch.object(loty, "MAX_SYGNALOW", 2):
+            self.assertEqual([s["kod"] for s in loty.sygnaly(maile, DANE["lotniska"])], ["PAR", "NAP"])
+
+    def test_routes_from_signals(self):
+        syg = [{"kod": "NAP", "miasto": "Neapol", "z": ["KTW"], "linia": "Wizz", "cena": None},
+               {"kod": "IST", "miasto": "Stambuł", "z": ["GDN"], "linia": "LOT", "cena": None},
+               {"kod": "LIS", "miasto": "Lizbona", "z": None, "linia": "LOT", "cena": None}]
+        trasy = loty.trasy(DANE["lotniska"], KIERUNKI, syg)
+        z_maila = [(z, k["kod"], k["z_maila"]) for z, k, mail in trasy if mail]
+        self.assertEqual(z_maila[0], ("KTW", "NAP", "Wizz"))
+        self.assertEqual({z for z, kod, _ in z_maila if kod == "IST"}, set(DANE["lotniska"]))
+        self.assertNotIn("LIS", [kod for _, kod, _ in z_maila])   # already on the list
+        self.assertEqual(len(trasy), len(DANE["lotniska"]) * (len(KIERUNKI) + 1) + 1)
+
+    def test_promo_mail_from_the_database(self):
+        import sqlite3
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE maile (klucz TEXT, od TEXT, temat TEXT, ts REAL, etykieta TEXT)")
+        db.executemany("INSERT INTO maile VALUES (?, ?, ?, ?, ?)", [
+            ("1", "LOT <no-reply@mailing.lot.com>", "Kierunek Miesiąca: Porto", NOW - 86400, "szum"),
+            ("2", "LOT <no-reply@info.lot.com>", "Twój bilet do Rzymu", NOW - 86400, "podroze"),
+            ("3", "Wizz <a@wizznews.com>", "Kierunek: Malta", NOW - 30 * 86400, "szum"),
+            ("4", "Bank <a@bank.pl>", "Lokata w Lizbonie", NOW, "informacja"),
+        ])
+        self.assertEqual(loty.maile_promo(db, NOW), [
+            {"od": "LOT <no-reply@mailing.lot.com>", "temat": "Kierunek Miesiąca: Porto",
+             "ts": NOW - 86400}])
 
 
 class Section(unittest.TestCase):

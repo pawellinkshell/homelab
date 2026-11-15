@@ -1953,6 +1953,9 @@ def loty_tygodniowe(db, now, **kw):
     """The loop's call: city break fares (loty.przebieg, ~6 min). An error is a failed attempt."""
     tydzien = datetime.datetime.fromtimestamp(now).strftime("%G-W%V")
     try:
+        if "sygnaly" not in kw:   # HOM-284: routes from promo mail subjects, parsed here
+            kw["sygnaly"] = loty.sygnaly(loty.maile_promo(db, now),
+                                         (kw.get("dane") or wyjazdy.wczytaj_dojazdy())["lotniska"])
         wynik = loty.przebieg(STAN, now, **kw)
     except Exception as e:  # noqa: BLE001 - the API or a bad answer; tried again next pass
         wynik = {"ts": now, "blad": f"{type(e).__name__}: {e}"[:200]}

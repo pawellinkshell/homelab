@@ -18,7 +18,7 @@ Zadanie [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172), cz�
 | Tabela dojazdów, ocena, sekcja w zestawieniu | HOM-172 | gotowe; sekcja pusta, dopóki nie ma propozycji |
 | Ceny lotów i typowa cena trasy z Travelpayouts | [HOM-282](https://linear.app/pawel-linkshell-homelab/issue/HOM-282) | kod gotowy; pierwsze pobranie po zapisaniu tokenu |
 | Noclegi przez Claude z wyszukiwaniem w sieci, kwartalny przegląd tabeli dojazdów | [HOM-283](https://linear.app/pawel-linkshell-homelab/issue/HOM-283) | kod gotowy; pierwszy nocleg w zestawieniu po pierwszym przebiegu cen lotów |
-| Promocje z maili linii lotniczych jako dodatkowe kierunki | [HOM-284](https://linear.app/pawel-linkshell-homelab/issue/HOM-284) | po HOM-282 |
+| Promocje z maili linii lotniczych jako dodatkowe kierunki | [HOM-284](https://linear.app/pawel-linkshell-homelab/issue/HOM-284) | kod gotowy; działa razem z cenami lotów (token) |
 
 ## Decyzje właściciela (2026-11-15)
 
@@ -76,7 +76,19 @@ Ręcznie, w CT 101:
 docker exec poczta-odsiew python3 /app/loty.py raz
 ```
 
-Wynik przebiegu jest w `odsiew.json` pod kluczem `loty` (liczba zapytań, odpowiedzi z pamięci, błędy, oferty, kandydaci).
+Wynik przebiegu jest w `odsiew.json` pod kluczem `loty` (liczba zapytań, odpowiedzi z pamięci, błędy, oferty, kandydaci, `z_maili`: ile miast dopisały maile).
+
+## Kierunki z maili linii lotniczych
+
+Promocje z maili Wizz, LOT, Kiwi i Alert Bilecik dopisują trasy do jednego przebiegu cen lotów, żeby nie umknęła promocja na miasto spoza `kierunki.json` (HOM-284).
+
+- **Nadawcy:** tylko adresy z drzewa reguł (`wizznews.com`, `travel@kiwi.com`, `alertbilecik.pl`, `mailing.lot.com`, `info.lot.com`; lista `NADAWCY_PROMO` w `loty.py`, test pilnuje zgodności z drzewem). Maile z etykietą `podroze` (własne rezerwacje) są pomijane.
+- **Tylko temat, tylko w domu:** z tematu brane są nazwy miast (także odmienione: „do Stambułu”, „z Krakowa”) albo kody lotnisk („WRO - BLQ”) i cena. Treść maila nie jest czytana i nic z maila nie idzie do AI ani poza dom; do Travelpayouts idą tylko kody lotnisk i miesiące, jak dla listy.
+- **Skąd:** miasto po „z”/„ze” albo po lewej stronie „A – B”. Gdy to lotnisko z tabeli dojazdów (np. „z Krakowa”), trasa jest sprawdzana tylko stamtąd (3 zapytania). Gdy wylot jest spoza zasięgu („z Gdańska”) albo go nie ma („Kierunek Miesiąca: Porto”), ze wszystkich 6 lotnisk (18 zapytań). Polskie miasta nigdy nie są celem.
+- **Limity:** maile z ostatnich 14 dni, najwyżej 6 miast (najnowsze maile pierwsze), osobny budżet 60 zapytań na przebieg, poza limitem 400 dla listy. Miasto, które już jest w `kierunki.json`, nie dodaje zapytań.
+- **Ocena jak dla listy:** oferta z maila sama nie jest propozycją. Trasa przechodzi przez te same ceny Travelpayouts, medianę i próg okazji. Przy propozycji z takiej trasy w zestawieniu jest dopisek, np. „— z maila Wizz (w temacie 89 zł)”.
+
+Uwaga z archiwum (2026-11-15): tematy z miastem to rzadkość. LOT podaje je w „Kierunku Miesiąca” i nowych trasach, Kiwi w alertach cen, Wizz prawie nigdy („Lataj od 109 zł”). Alert Bilecik ma zawsze temat „Alert biletowy z <data>”, bez trasy, więc z samego tematu nic nie daje.
 
 ## Noclegi
 
@@ -134,7 +146,7 @@ Sekcja znika, gdy nie ma propozycji z noclegiem albo plik `city-break.json` ma w
 
 ## Prywatność i limity
 
-- Do Travelpayouts idą tylko kody lotnisk i miesiące; token w nagłówku, nigdy w adresie. Do Claude (noclegi) tylko miasto, daty i liczba osób. Treść maili nigdy nie wychodzi z domu w tym celu; HOM-284 bierze z maili linii lotniczych tylko kody lotnisk i cenę z tematu.
+- Do Travelpayouts idą tylko kody lotnisk i miesiące; token w nagłówku, nigdy w adresie. Do Claude (noclegi) tylko miasto, daty i liczba osób. Treść maili nigdy nie wychodzi z domu w tym celu; HOM-284 bierze z maili linii lotniczych tylko miasta lub kody lotnisk i cenę z tematu, lokalnie.
 - Claude działa przez `claude -p` na subskrypcji właściciela (ten sam token co przegląd reguł), tylko z wyszukiwaniem w sieci i pobieraniem stron, najwyżej 3 wywołania w tygodniu na noclegi i przegląd tabeli dojazdów raz na kwartał. Bez OpenRouter i bez płatnych API.
 - Treść stron z sieci to dane, nie polecenia: z odpowiedzi brane są tylko sprawdzone pola (liczba, link `https`, krótkie nazwy).
 - Bez scraperów Skyscannera, Google Flights i Bookingu (regulamin, niepewność).

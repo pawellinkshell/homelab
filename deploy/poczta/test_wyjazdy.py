@@ -159,6 +159,15 @@ class Sekcja(unittest.TestCase):
         self.assertEqual(lines[1], "  lot 2 × 400 zł Wizz Air · dojazd 240 zł (pociąg) · bagaż 100 zł"
                                    " · transfer 80 zł · nocleg 3 n. 600 zł")
 
+    def test_mail_route_note(self):   # HOM-284
+        o = dict(OFERTA, z_maila="Wizz", cena_w_mailu={"kwota": 1248.0, "waluta": "PLN"})
+        p = wyjazdy.ocen(o, MEDIANY, DANE, {"cena": 600})
+        self.assertTrue(wyjazdy.linie(p)[0].endswith("36%) — z maila Wizz (w temacie 1 248 zł)"))
+        self.assertEqual(wyjazdy.z_maila(dict(o, cena_w_mailu={"kwota": 13, "waluta": "EUR"})),
+                         " — z maila Wizz (w temacie 13 €)")
+        self.assertEqual(wyjazdy.z_maila(dict(o, cena_w_mailu=None)), " — z maila Wizz")
+        self.assertEqual(wyjazdy.z_maila(OFERTA), "")
+
     def test_no_hotel_no_proposal_and_stale_or_broken_file(self):
         bez = wyjazdy.ocen(OFERTA, MEDIANY, DANE)
         z = wyjazdy.ocen(OFERTA, MEDIANY, DANE, {"cena": 600})
