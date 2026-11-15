@@ -1,0 +1,19 @@
+[Unit]
+Description=Cotygodniowe sprzątanie obrazów Dockera i pamięci budowania w CT 101 (HOM-249)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+# Konto claude: klucz `ssh docker` (CT 101, grupa docker). Zostaje obraz do wycofania każdego
+# repozytorium; usuwa obrazy nieużywane od 7 dni (stan pierwszego zauważenia w StateDirectory).
+Environment=HOME=/home/claude
+ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/sprzatanie.py
+StateDirectory=homelab-sprzatanie
+StateDirectoryMode=0750
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+TimeoutStartSec=1800

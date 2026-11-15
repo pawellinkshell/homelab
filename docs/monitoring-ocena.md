@@ -1,6 +1,6 @@
 # Ocena: monitoring kontenerów i historia dostępności
 
-> **Stan:** 14 listopada 2026 r. Zadanie: [HOM-246](https://linear.app/pawel-linkshell-homelab/issue/HOM-246) (część przebudowy panelu HOM-238). To ocena, nie wdrożenie.
+> **Stan:** 14 listopada 2026 r., pomiar po wdrożeniu 15 listopada. Zadanie: [HOM-246](https://linear.app/pawel-linkshell-homelab/issue/HOM-246) (część przebudowy panelu HOM-238). To ocena, nie wdrożenie.
 
 ## Problem
 
@@ -19,7 +19,7 @@ Wniosek: miejsca na dysku i w RAM jest mało. Dodatek ma kosztować kilkadziesi�
 
 ## Porównanie
 
-Koszty to **szacunki z dokumentacji projektów i typowych wdrożeń**, nie pomiar u nas (wdrożenia nie ma). Do zweryfikowania przy wdrożeniu przez `docker stats`.
+Koszty w tabeli to **szacunki z dokumentacji projektów i typowych wdrożeń**, sprzed wdrożenia. Pomiar u nas po wdrożeniu Beszel i Gatus: sekcja „Pomiar po wdrożeniu” niżej.
 
 | | Beszel | Uptime Kuma | Gatus | Rozszerzenie `hoststats` |
 |---|---|---|---|---|
@@ -36,6 +36,20 @@ Koszty to **szacunki z dokumentacji projektów i typowych wdrożeń**, nie pomia
 | Aktualizacje | obraz: Renovate + WUD; agent na hoście PVE to binarka, więc timer lub raport aktualizacji | obraz: Renovate + WUD | obraz: Renovate + WUD | razem z Homepage |
 | Dostęp do gniazda Dockera | agent w CT 101 czyta `docker.sock` (przez istniejący `docker-socket-proxy`, tylko odczyt) | nie | nie | już przez proxy |
 | Główne ryzyko | agenty na PVE (Lenovo, ASUS) to nowa powierzchnia ataku; ASUS śpi poza oknem 01:55–04:47 | najcięższy; konfiguracja poza repo | prostszy interfejs, wykresy skromniejsze | więcej własnego kodu do utrzymania |
+
+## Pomiar po wdrożeniu (15.11.2026, HOM-249)
+
+Beszel i Gatus wdrożone w CT 101 15.11.2026 ok. 01:52 ([HOM-249](https://linear.app/pawel-linkshell-homelab/issue/HOM-249)). Pomiar `docker stats --no-stream` kilka minut po starcie, przez `ssh docker`:
+
+| Kontener | RAM | CPU | Obraz na dysku | Dane |
+|---|---|---|---|---|
+| `beszel` (hub) | 36 MB | ok. 0 % | 48 MB | `beszel-data` 1,1 MB |
+| `beszel-agent` | 18 MB | ok. 0 % | 16 MB | `beszel-agent-data` < 1 MB |
+| `gatus` | 9 MB | ok. 0 % | 78 MB | `gatus-data` 1,9 MB |
+| `docker-socket-proxy` (był już wcześniej) | 8 MB | ok. 0 % | 66 MB | — |
+| **Razem nowe** | **63 MB** | pomijalne | **142 MB** | ok. 3 MB na start |
+
+Mieści się w szacunkach z tabeli wyżej. Stan CT 101 po wdrożeniu: RAM w użyciu 6,5 z 10 GB, dostępne 3,7 GB; dysk `/` 43 z 59 GB, **76 %** (po sprzątaniu 15.11, przed wdrożeniem było 90 %); obciążenie 1,2.
 
 ## Rekomendacja
 

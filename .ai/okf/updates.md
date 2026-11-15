@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-15 (HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
+updated: 2026-11-15 (HOM-249, HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -21,6 +21,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 - restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `deploy/nightly-backup/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
 - Smoke of all stacks every 30 min: `homelab-smoke.timer` in CT 103 (component `deploy/smoke`, copies of `scripts/smoke/smoke.py`+`e2e.py`+`smoke.json`, kept identical by a test) writes `/var/lib/claude-usage/smoke.json` → Homepage tile „Testy działania”. Stacks not deployed yet go under `"wylaczone"` in `smoke.json` (SKIP, not FAIL).
+- `homelab-sprzatanie.timer` in CT 103 (`deploy/smoke`, Sun 07:10, skips 01:30–05:00, HOM-249) runs `sprzatanie.py` over `ssh docker`: removes images unused by any container for ≥7 days (own first-seen state `/var/lib/homelab-sprzatanie/stan.json`; `until` filter = image age, so not used) and build cache >7 days, but keeps per used repository the newest older image (rollback for `app-rollback`/`renowacja`). `--sucho` = plan only, `--teraz` = no 7-day wait.
 - `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `deploy/iphone-kopia/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120).
 - CT 103 smart-home inventory (HOM-267): `roombapy` and `garminconnect` pinned in `scripts/smart-home/requirements.txt` (Renovate `pip_requirements`, owner merges); after merge the agent reinstalls the venv `~/.local/share/smart-home-inwentarz/venv` (`docs/smart-home-inwentarz.md`, „Zależności”). Note: the `pip_requirements` disable rule does not exempt `deploy/iphone-kopia/**`, so `requirements-narzedzia.txt` gets no Renovate PRs (HOM-274).
 - `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); loaded by `smoke.py` as stack `przegladarka` (HOM-256), so it runs in the timer and tile. `smoke.json` key `oczekiwane` (stack → check → reason) turns a known FAIL into SKIP.
