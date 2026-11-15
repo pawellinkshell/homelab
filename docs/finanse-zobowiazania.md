@@ -75,10 +75,20 @@ Zamknięte zobowiązania są w Firefly III nieaktywne, z saldem 0 i datą spłat
 
 Starsze raty (Credit Agricole 1075340010025979, Santander 820001540606, Millennium, Alior BLP0040514315; spłacone do 2022) zostały zwykłymi wydatkami.
 
+## Subskrypcje, zlecenia stałe i przelewy własne
+
+Stałe opłaty (raty, prąd, woda, internet, czynsz, ogrzewanie, podatki, ubezpieczenia) są w Firefly III jako [subskrypcje](http://192.168.51.12:8100/bills). Stan na 15.11.2026 ([HOM-147](https://linear.app/pawel-linkshell-homelab/issue/HOM-147)).
+
+- **Od kiedy i do kiedy:** pierwsza linia notatki subskrypcji, np. „Od 2025-11-01 do 2027-06-01 (ostatnia rata).” albo „Od 2024-08-04, bezterminowo.”. Druga linia: dzień płatności i co bank robi w dzień wolny.
+- **Data subskrypcji** w Firefly III to pierwsza płatność zlecenia. Wyjątek: czynsz i fundusz remontowy mają 5. zamiast 7. dnia, bo Alior płaci je w dzień wolny wcześniej, a Firefly III nie zna dni wolnych i pokazałby opłacony miesiąc jako nieopłacony.
+- **Data końca** jest ustawiona tylko przy ratach. Firefly III używa jej do przypomnień, ale dalej pokazuje kolejne terminy. Po ostatniej racie ustaw subskrypcję jako nieaktywną.
+- **Przelewy własne** (Erste → Alior 6000 zł 5. dnia, Alior → PKO 3850 zł 7. dnia na ratę hipoteki) są [transakcjami cyklicznymi](http://192.168.51.12:8100/recurring) z harmonogramem i obsługą weekendu. Są **nieaktywne celowo**: przelew przychodzi z wyciągu banku, a aktywna transakcja cykliczna dodałaby go drugi raz.
+- Transakcje łączy z subskrypcją reguła z grupy subskrypcji (numer umowy, odbiorca albo tytuł). Raty wyrównujące Ikano z konta Alior mają numer umowy w tytule, więc też trafiają na właściwą subskrypcję.
+
 ## Jak to działa w Firefly III
 
 - Zobowiązanie ma saldo początkowe równe kwocie kredytu. Każda rata to wypłata z konta na zobowiązanie, więc saldo maleje.
 - Przy ratach 0% bank zapłacił sklepowi, więc zakupu nie ma na żadnym koncie. Wydatkiem są raty.
 - Nowe raty trafiają na zobowiązanie same: reguła subskrypcji rozpoznaje numer umowy w opisie przelewu.
-- Nowy kredyt: załóż zobowiązanie (kwota, data, numer umowy w notatce), dodaj subskrypcję i regułę z numerem umowy, dopisz wiersz na tej stronie.
-- Po ostatniej racie: ustaw zobowiązanie jako nieaktywne, dopisz datę spłaty w notatce i przenieś wiersz do „Spłacone”.
+- Nowy kredyt: załóż zobowiązanie (kwota, data, numer umowy w notatce), dodaj subskrypcję (data = pierwsza rata, data końca, notatka „Od … do …”) i regułę z numerem umowy, dopisz wiersz na tej stronie.
+- Po ostatniej racie: ustaw zobowiązanie i jego subskrypcję jako nieaktywne, dopisz datę spłaty w notatce i przenieś wiersz do „Spłacone”.
