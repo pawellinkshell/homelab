@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unittest
@@ -332,6 +333,26 @@ class TestFoldery(Base):
     def test_trash_by_name_without_flag(self):
         self.assertEqual(self.s.kosz({"INBOX": ("INBOX", ""), "Trash": ("Trash", "\\HasNoChildren")}),
                          "Trash")
+
+
+class TestPolacz(Base):
+    def test_connection_has_timeout(self):
+        # Without a timeout a silent server hangs sprawdz forever (HOM-173).
+        zapis = {}
+
+        class Zapis:
+            def __init__(self, host, port, **kw):
+                zapis.update(kw)
+
+            def authenticate(self, *a):
+                pass
+
+        fake_poczta = mock.Mock(ACCOUNTS={"gmail": "oauth"})
+        fake_poczta.token.return_value = "T"
+        with mock.patch.dict(os.environ, {"POCZTA_GMAIL_LOGIN": "x@example.invalid"}), \
+                mock.patch.dict(sys.modules, {"poczta": fake_poczta}):
+            self.s.polacz("gmail", imap_cls=Zapis)
+        self.assertEqual(zapis["timeout"], 120)
 
 
 class TestBezpieczenstwo(unittest.TestCase):
