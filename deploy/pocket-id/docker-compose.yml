@@ -1,0 +1,41 @@
+# Pocket ID: logowanie passkeyami i dostawca OIDC dla usług domu (HOM-231, projekt
+# „Jedno logowanie i podgląd dla agentów”, docs/logowanie.md). CT 101: /opt/pocket-id.
+# Jedyny adres do używania: https://lab.home:1411 (Caddy w CT 107 z własnym CA, deploy/lab).
+# Port 1411 w LAN jest tylko dla Caddy i testu zdrowia: przez http:// passkeye nie działają
+# (przeglądarka wymaga HTTPS), a APP_URL i tak kieruje na https://lab.home:1411.
+# Baza SQLite i wgrane pliki w ./data (dysk CT 101, nocny vzdump). Sekret tylko w ./.env
+# (wzór .env.example): bez ENCRYPTION_KEY baza jest nieczytelna, więc .env i data/ idą razem.
+name: pocket-id
+services:
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v2.19.3@sha256:189e03bb73bb86d7108fe81cbe2237c408cff2176b14cd7a39cc12a2ee8b2762
+    # Entrypoint runs the binary directly when not root (no su-exec, no chown of /app/data).
+    user: "1000:1000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "192.168.51.12:1411:1411"
+    volumes:
+      - ./data:/app/data
+    environment:
+      # Exact browser address: the passkey RP ID is its host (lab.home), the origin keeps the port.
+      APP_URL: https://lab.home:1411
+      # Only Caddy in CT 107 may set X-Forwarded-For (client IP in the audit log).
+      TRUST_PROXY: 192.168.51.24
+      ENCRYPTION_KEY: ${POCKET_ID_ENCRYPTION_KEY:?set in .env}
+      ANALYTICS_DISABLED: "true"
+      # Updates come from Renovate + WUD; no own update banner.
+      VERSION_CHECK_DISABLED: "true"
+      TZ: Europe/Warsaw
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 90s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      # WUD: plain vX.Y.Z tags only (also published: latest, v2, next). $$ = a literal $ in compose.
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+    restart: unless-stopped
