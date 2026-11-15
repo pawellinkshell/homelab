@@ -1,7 +1,14 @@
-// Stare adresy stron sprzed HOM-240: /#kopie, /#aktualizacje → /#kopie-i-aktualizacje, /#ai → /#agenci.
+// Stare adresy stron: /#kopie, /#aktualizacje → /#kopie-i-aktualizacje, /#ai → /#agenci (HOM-240),
+// /#aplikacje → /#media-i-pliki, /#automatyzacje → /#dokumenty (HOM-292).
 // Homepage wybiera stronę z hasha tylko przy starcie, więc po podmianie klikamy jej przycisk w menu.
 (function () {
-  const OLD = { "#kopie": "Kopie i aktualizacje", "#aktualizacje": "Kopie i aktualizacje", "#ai": "Agenci" };
+  const OLD = {
+    "#kopie": "Kopie i aktualizacje",
+    "#aktualizacje": "Kopie i aktualizacje",
+    "#ai": "Agenci",
+    "#aplikacje": "Media i pliki",
+    "#automatyzacje": "Dokumenty",
+  };
   const tab = OLD[location.hash.toLowerCase()];
   if (!tab) return;
   history.replaceState(null, "", "#" + tab.toLowerCase().replace(/\s+/g, "-"));
@@ -13,8 +20,8 @@
   }, 100);
 })();
 
-// Liczniki przy pozycjach menu (HOM-138): ile spraw czeka na stronie Automatyzacje, Infrastruktura,
-// Kopie i aktualizacje.
+// Liczniki przy pozycjach menu (HOM-138, HOM-292): ile spraw czeka na stronie Start, Finanse,
+// Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje.
 // Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
 (function () {
   const SUMMARY = "http://192.168.51.12:8080/api/summary";
@@ -69,12 +76,13 @@
   else init();
 })();
 
-// Telefon (HOM-241): krótszy dolny pasek z „Więcej”, zwijane długie listy w kafelkach,
-// meta dla ikony na ekranie początkowym iPhone'a. Wygląd w custom.css (sekcja „Telefon”).
-// <html data-hl-tab> = otwarta strona, żeby CSS mógł zmienić tylko stronę Aplikacje.
+// Tablet i telefon (HOM-241, HOM-292): krótszy dolny pasek z „Więcej”, zwijane długie listy
+// w kafelkach, meta dla ikony na ekranie początkowym iPhone'a. Wygląd w custom.css.
+// <html data-hl-tab> = otwarta strona: kolor dziedziny i siatka ikon na stronie Media i pliki.
 (function () {
   const ROOT = document.documentElement;
-  const MORE = ["Automatyzacje", "Agenci", "Linki"]; // strony schowane w „Więcej” na telefonie
+  // Strony schowane w „Więcej” poniżej 1024 px; w pasku zostają Start, Media, Dom i Finanse.
+  const MORE = ["Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Linki"];
   const FOLD_FROM = 5; // lista z tyloma wierszami lub więcej pokazuje 3 (custom.css)
   const NO_FOLD = ["Stan homelabu"]; // podsumowanie na Start zawsze w całości
   const SEARCH_BTN = "button.fixed.rounded-full.z-40"; // lupa szybkiego wyszukiwania Homepage
@@ -238,7 +246,7 @@
     update();
     document.addEventListener("hl-menu", schedule);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
-    window.matchMedia("(max-width: 639.98px)").addEventListener("change", closeSheet);
+    window.matchMedia("(max-width: 1023.98px)").addEventListener("change", closeSheet);
     // React przerysowuje menu i kafelki (zmiana strony, odświeżenie list) — poprawiamy po każdej zmianie.
     new MutationObserver(schedule).observe(document.body, {
       childList: true,
@@ -246,6 +254,96 @@
       attributes: true,
       attributeFilter: ["aria-selected"],
     });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+// Adresy aplikacji (HOM-292): pod opisem kafelka adres w domu (IP:port) i adres Tailscale.
+// Dane: pola `lan` i `tailscale` kafelków w services.yaml, które Homepage oddaje w /api/services.
+// „trasa” = poza domem działa ten sam adres LAN przez trasę podsieci pve; „brak” = tylko Tailscale.
+(function () {
+  let addrs = null;
+
+  function collect(groups, out) {
+    (groups || []).forEach((g) => {
+      (g.services || []).forEach((s) => {
+        if (s.lan || s.tailscale) out[s.name] = { lan: String(s.lan || ""), ts: String(s.tailscale || "") };
+      });
+      collect(g.groups, out);
+    });
+    return out;
+  }
+
+  function link(text, href, cls, title) {
+    const el = document.createElement(href ? "a" : "span");
+    el.className = cls;
+    el.textContent = text;
+    el.title = title;
+    if (href) {
+      el.href = href;
+      el.target = "_blank";
+      el.rel = "noopener";
+      el.addEventListener("click", (e) => e.stopPropagation());
+    }
+    return el;
+  }
+
+  function lanHref(lan) {
+    return /^[a-z]+:\/\//.test(lan) ? lan : "http://" + lan;
+  }
+
+  function build(a) {
+    const box = document.createElement("div");
+    box.className = "hl-addr";
+    if (a.lan && a.lan !== "brak") {
+      box.appendChild(link(a.lan.replace(/^https?:\/\//, ""), lanHref(a.lan), "hl-addr-lan", "W domu: " + a.lan));
+    } else {
+      box.appendChild(link("tylko Tailscale", null, "hl-addr-lan hl-addr-none", "Ta aplikacja nie ma adresu w sieci domowej"));
+    }
+    if (a.ts === "trasa") {
+      box.appendChild(link("ten sam adres", null, "hl-addr-ts hl-addr-none",
+        "Tailscale: poza domem działa ten sam adres przez trasę podsieci pve"));
+    } else if (a.ts) {
+      const host = a.ts.replace(/^https?:\/\//, "");
+      box.appendChild(link(host, "https://" + host, "hl-addr-ts", "Tailscale: https://" + host));
+    }
+    box.dataset.key = a.lan + "|" + a.ts;
+    return box;
+  }
+
+  function paint() {
+    if (!addrs) return;
+    document.querySelectorAll("li.service[data-name]").forEach((li) => {
+      const a = addrs[li.dataset.name];
+      if (!a) return;
+      const card = li.querySelector(".service-card");
+      const title = card && card.querySelector(".service-title");
+      if (!title) return;
+      const old = card.querySelector(".hl-addr");
+      if (old && old.dataset.key === a.lan + "|" + a.ts && old.previousElementSibling === title) return;
+      if (old) old.remove();
+      title.after(build(a));
+    });
+  }
+
+  let queued = false;
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; paint(); });
+  }
+
+  async function init() {
+    try {
+      const r = await fetch("/api/services", { cache: "no-store" });
+      addrs = collect(await r.json(), {});
+    } catch (e) {
+      return; // bez danych panel działa jak dawniej, tylko bez adresów
+    }
+    paint();
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

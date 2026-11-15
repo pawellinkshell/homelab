@@ -1790,7 +1790,9 @@ def summary_render(now=None):
     else:
         stan = f"{DOT[worst]} {'awaria' if worst == 2 else 'do sprawdzenia'}: " + ", ".join(a for a, l in areas if l)
     infra = max(h_lvl, n_lvl)
-    auto = max(m_lvl, t_lvl)
+    docs = max(m_lvl, t_lvl)
+    f_lvl = level(fin_render(now)["stan"])
+    z_lvl = level(health_render(now)["stan"])
     d_n, d_lvl = dla_count(now)
     return {
         "stan": stan,
@@ -1805,7 +1807,9 @@ def summary_render(now=None):
         # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {
             "Start": {"n": d_n, "poziom": d_lvl},
-            "Automatyzacje": {"n": bool(m_lvl) + bool(t_lvl), "poziom": auto},
+            "Finanse": {"n": int(bool(f_lvl)), "poziom": f_lvl},
+            "Dokumenty": {"n": bool(m_lvl) + bool(t_lvl), "poziom": docs},
+            "Zdrowie": {"n": int(bool(z_lvl)), "poziom": z_lvl},
             "Infrastruktura": {"n": h_n + n_n, "poziom": infra},
             "Kopie i aktualizacje": {"n": (1 if b_lvl else 0) + u_n, "poziom": max(b_lvl, u_lvl)},
         },

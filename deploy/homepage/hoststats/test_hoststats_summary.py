@@ -64,7 +64,22 @@ class Summary(unittest.TestCase):
         self.assertEqual(out["aktualizacje"], "🟢 wszystko aktualne")
         self.assertEqual(out["poczta"], "🟢 wszystkie konta zsynchronizowane")
         self.assertEqual({k: v["n"] for k, v in out["menu"].items()},
-                         {"Start": 0, "Automatyzacje": 0, "Infrastruktura": 0, "Kopie i aktualizacje": 0})
+                         {"Start": 0, "Finanse": 0, "Dokumenty": 0, "Zdrowie": 0, "Infrastruktura": 0,
+                          "Kopie i aktualizacje": 0})
+
+    def test_finance_and_health_badges(self):
+        # HOM-292: Finanse i Zdrowie mają własne strony, więc i własne liczniki w menu
+        with mock.patch.object(self.h, "fin_render", return_value={"stan": "⚠️ pobrane 05:31 · zgoda banku do odnowienia"}), \
+             mock.patch.object(self.h, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
+            out = self.render()
+        self.assertEqual(out["menu"]["Finanse"], {"n": 1, "poziom": 1})
+        self.assertEqual(out["menu"]["Zdrowie"], {"n": 1, "poziom": 2})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")  # kafelek „Stan homelabu” bez zmian
+
+    def test_health_waiting_for_setup_is_not_a_badge(self):
+        with mock.patch.object(self.h, "health_render", return_value={"stan": "⚪ 1 źródło czeka na konfigurację"}):
+            out = self.render()
+        self.assertEqual(out["menu"]["Zdrowie"], {"n": 0, "poziom": 0})
 
     def test_pending_updates_are_not_a_warning(self):
         out = self.render(updates={"Lenovo PVE": "🟠 65 pakietów (8 bezp.)", "Immich": "🟠 server → v3.4.1"})

@@ -19,7 +19,7 @@ Dodatkowo działa **garmin-grafana**: gotowe, rozbudowane pulpity Garmina (sen, 
 |---|---|
 | Wykresy w domu | [http://192.168.51.12:8150](http://192.168.51.12:8150) (Grafana, konto `admin`) |
 | Wykresy poza domem | `https://zdrowie.tail5ef6d5.ts.net` (tylko z Tailscale) |
-| Stan pobierania | Homepage → Aplikacje → „Dom” → kafelek **Zdrowie**: kiedy ostatnio udało się pobrać każde źródło |
+| Stan pobierania | Homepage → Zdrowie → „Dane zdrowotne” → kafelek **Pobieranie danych zdrowotnych**: kiedy ostatnio udało się pobrać każde źródło |
 | Archiwum | `/mnt/crucial/zdrowie/surowe` na Lenovo |
 | Eksporty do wczytania | `/mnt/crucial/zdrowie/do-importu/garmin`, `…/withings`, `…/tanita`, `…/apple` |
 

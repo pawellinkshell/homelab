@@ -39,7 +39,7 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 
 ### Gdzie widać stan
 
-Kafelek **Import do Firefly III** na Homepage (grupa z Firefly III):
+Kafelek **Import do Firefly III** na Homepage (Finanse → Import z banków):
 
 | Pole | Co oznacza |
 |---|---|

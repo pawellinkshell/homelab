@@ -204,7 +204,7 @@ python3 scripts/smoke/wdroz.py homepage
 
 Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 
-**Kafelek „Testy działania”** (Homepage → Automatyzacje → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
+**Kafelek „Testy działania”** (Homepage → Infrastruktura → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 
 
 ## Faza 5: okno serwisowe hostów PVE i PBS

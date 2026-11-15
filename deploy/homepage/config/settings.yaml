@@ -5,10 +5,11 @@ headerStyle: clean
 hideVersion: true
 language: pl
 
-# Panel jak aplikacja (HOM-137, podział stron HOM-240): zakładki to strony, custom.css robi
-# z nich menu boczne (komputer) albo dolny pasek (telefon). Adres strony: /#start, /#aplikacje,
-# /#automatyzacje, /#infrastruktura, /#kopie-i-aktualizacje, /#agenci, /#linki.
-# Stare adresy /#kopie, /#aktualizacje i /#ai przekierowuje custom.js.
+# Panel jak aplikacja (HOM-137, podział stron HOM-240, dziedziny HOM-292): zakładki to strony,
+# custom.css robi z nich menu boczne (komputer) albo dolny pasek (tablet i telefon). Adres strony:
+# /#start, /#media-i-pliki, /#smart-home, /#finanse, /#dokumenty, /#zdrowie, /#infrastruktura,
+# /#kopie-i-aktualizacje, /#agenci, /#linki.
+# Stare adresy /#aplikacje, /#automatyzacje, /#kopie, /#aktualizacje i /#ai przekierowuje custom.js.
 fullWidth: true
 useEqualHeights: true
 statusStyle: dot
@@ -37,38 +38,58 @@ layout:
     style: row
     columns: 4
 
-  # --- Aplikacje: to, czego się używa; jeden kafelek na aplikację ---
-  Multimedia:
-    tab: Aplikacje
+  # --- Media i pliki: zdjęcia, filmy, muzyka i pliki ---
+  Zdjęcia, filmy i muzyka:
+    tab: Media i pliki
     icon: mdi-image-multiple
-  Dom:
-    tab: Aplikacje
-    icon: mdi-home-automation
-  Finanse:
-    tab: Aplikacje
-    icon: mdi-cash-multiple
-  Dokumenty, poczta i hasła:
-    tab: Aplikacje
-    icon: mdi-file-document-multiple
-
-  # --- Automatyzacje: zadania, które działają same (import, terminy, poczta, muzyka, testy) ---
-  Dokumenty i finanse:
-    tab: Automatyzacje
-    icon: mdi-file-cog-outline
+  Pliki:
+    tab: Media i pliki
+    icon: mdi-folder-multiple-outline
+  Porządek w muzyce:
+    tab: Media i pliki
+    icon: mdi-music-box-multiple-outline
     style: row
     columns: 2
-  Poczta i muzyka:
-    tab: Automatyzacje
-    icon: mdi-email-sync
+
+  # --- Smart home: Home Assistant, wizjer i plan sieci urządzeń ---
+  Dom:
+    tab: Smart home
+    icon: mdi-home-automation
     style: row
     columns: 3
-  Kontrola:
-    tab: Automatyzacje
-    icon: mdi-check-network-outline
+
+  # --- Finanse: budżet, rozliczenia i import z banków ---
+  Budżet i rozliczenia:
+    tab: Finanse
+    icon: mdi-cash-multiple
+    style: row
+    columns: 2
+  Import z banków:
+    tab: Finanse
+    icon: mdi-bank-transfer-in
     style: row
     columns: 2
 
-  # --- Infrastruktura: hosty, sieć i wykresy ---
+  # --- Dokumenty: Paperless, terminy, poczta i hasła ---
+  Dokumenty i terminy:
+    tab: Dokumenty
+    icon: mdi-file-document-multiple
+    style: row
+    columns: 2
+  Poczta i hasła:
+    tab: Dokumenty
+    icon: mdi-email-lock-outline
+    style: row
+    columns: 3
+
+  # --- Zdrowie: Garmin, Withings i Tanita ---
+  Dane zdrowotne:
+    tab: Zdrowie
+    icon: mdi-heart-pulse
+    style: row
+    columns: 2
+
+  # --- Infrastruktura: hosty, sieć, testy działania i wykresy ---
   Hosty:
     tab: Infrastruktura
     icon: mdi-server
@@ -77,6 +98,11 @@ layout:
   Sieć:
     tab: Infrastruktura
     icon: mdi-lan
+    style: row
+    columns: 2
+  Kontrola:
+    tab: Infrastruktura
+    icon: mdi-check-network-outline
     style: row
     columns: 2
   # Wykresy (HOM-243): na żywo z Glances Lenovo, historia 24 h / 7 dni jako strony SVG z hoststats (iframe)
