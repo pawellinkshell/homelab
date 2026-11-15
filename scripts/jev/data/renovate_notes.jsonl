@@ -1,0 +1,81 @@
+{"id": "pr27", "pr": 27, "manual": 0, "automerge_scope": false, "note": "pin digests, no notes"}
+{"id": "pr28", "pr": 28, "manual": 0, "automerge_scope": false, "note": "Immich 3.3.6 bug fixes"}
+{"id": "pr29", "pr": 29, "manual": 0, "automerge_scope": true, "note": "python patch, no notes"}
+{"id": "pr30", "pr": 30, "manual": 1, "automerge_scope": false, "note": "Vaultwarden 1.37.5 upgrade notes: invalid config values now stop startup"}
+{"id": "pr181", "pr": 181, "manual": 0, "automerge_scope": false, "note": "pin, Dockerfile"}
+{"id": "pr182", "pr": 182, "manual": 0, "automerge_scope": true, "note": "digest"}
+{"id": "pr183", "pr": 183, "manual": 0, "automerge_scope": true, "note": "redis digest"}
+{"id": "pr184", "pr": 184, "manual": 0, "automerge_scope": true, "note": "tailscale patch"}
+{"id": "pr185", "pr": 185, "manual": 0, "automerge_scope": false, "note": "tailscale patch"}
+{"id": "pr186", "pr": 186, "manual": 0, "automerge_scope": true, "note": "WUD 9.8.0 features, fixes"}
+{"id": "pr187", "pr": 187, "manual": 0, "automerge_scope": true, "note": "Homepage 2.8.0 features, fixes"}
+{"id": "pr188", "pr": 188, "manual": 0, "automerge_scope": true, "note": "Gotenberg 8.40 security fixes; ExifTool alias keys now 400 (borderline, Paperless does not use them)"}
+{"id": "pr189", "pr": 189, "manual": 0, "automerge_scope": false, "note": "Immich 3.4.0/3.4.1; removed deprecated API field (borderline)"}
+{"id": "pr190", "pr": 190, "manual": 0, "automerge_scope": true, "note": "nginx compare links only"}
+{"id": "pr191", "pr": 191, "manual": 0, "automerge_scope": true, "note": "postgres minor, no notes"}
+{"id": "pr192", "pr": 192, "manual": 0, "automerge_scope": false, "note": "python 3.14 -> 3.15 Dockerfile, no notes"}
+{"id": "pr193", "pr": 193, "manual": 0, "automerge_scope": true, "note": "redis compare links only"}
+{"id": "pr194", "pr": 194, "manual": 1, "automerge_scope": false, "note": "Gotenberg 9 major: routes renamed, flags removed, upgrade guide"}
+{"id": "pr255", "pr": 255, "manual": 0, "automerge_scope": false, "note": "Claude Code npm patch notes"}
+{"id": "pr256", "pr": 256, "manual": 0, "automerge_scope": false, "note": "beets linuxserver build"}
+{"id": "pr257", "pr": 257, "manual": 0, "automerge_scope": false, "note": "pyezvizapi 2.2.0 fixes"}
+{"id": "pr283", "pr": 283, "manual": 0, "automerge_scope": false, "note": "pyezvizapi 2.4.0, compat facade kept"}
+{"id": "pr284", "pr": 284, "manual": 1, "automerge_scope": false, "note": "Grafana 13.3: breaking changes, config.ini section renamed"}
+{"id": "pr285", "pr": 285, "manual": 0, "automerge_scope": false, "note": "InfluxDB 1.11 -> 1.13, no notes"}
+{"id": "pr286", "pr": 286, "manual": 1, "automerge_scope": false, "note": "InfluxDB 1.13 -> 2.9 major, no notes (HOM-278 known positive)"}
+{"id": "vaultwarden-1.37.4", "repo": "dani-garcia/vaultwarden", "tag": "1.37.4", "manual": 1, "note": "upgrade notes: IP_HEADER semantics for reverse proxies"}
+{"id": "homepage-v2.0.0", "repo": "gethomepage/homepage", "tag": "v2.0.0", "manual": 1, "note": "breaking: homepage auth"}
+{"id": "homepage-v1.8.0", "repo": "gethomepage/homepage", "tag": "v1.8.0", "manual": 1, "note": "[BREAKING] deprecated widget field removed"}
+{"id": "wud-9.0.0", "repo": "getwud/wud", "tag": "9.0.0", "manual": 1, "note": "anonymous auth removed, admin required"}
+{"id": "wud-8.0.0", "repo": "getwud/wud", "tag": "8.0.0", "manual": 1, "note": "registry env vars changed, state reset"}
+{"id": "wud-7.0.0", "repo": "getwud/wud", "tag": "7.0.0", "manual": 1, "note": "moved organization, image name"}
+{"id": "gotenberg-v8.32.0", "repo": "gotenberg/gotenberg", "tag": "v8.32.0", "manual": 1, "note": "SSRF defaults reverted, breaking vs 8.31"}
+{"id": "gotenberg-v8.31.0", "repo": "gotenberg/gotenberg", "tag": "v8.31.0", "manual": 1, "note": "SSRF hardening and webhook deny list (breaking)"}
+{"id": "grafana-v13.2.0", "repo": "grafana/grafana", "tag": "v13.2.0", "manual": 1, "note": "breaking changes section"}
+{"id": "immich-v3.1.0", "repo": "immich-app/immich", "tag": "v3.1.0", "manual": 1, "note": "breaking: drop iOS 14"}
+{"id": "immich-v3.0.0", "repo": "immich-app/immich", "tag": "v3.0.0", "manual": 1, "note": "major, migration guide"}
+{"id": "jellyfin-v12.0", "repo": "jellyfin/jellyfin", "tag": "v12.0", "manual": 1, "note": "legacy routes removed"}
+{"id": "navidrome-v0.64.0", "repo": "navidrome/navidrome", "tag": "v0.64.0", "manual": 1, "note": "IDs re-encoded, back up DB"}
+{"id": "navidrome-v0.61.0", "repo": "navidrome/navidrome", "tag": "v0.61.0", "manual": 1, "note": "Spotify config options removed"}
+{"id": "navidrome-v0.55.0", "repo": "navidrome/navidrome", "tag": "v0.55.0", "manual": 1, "note": "artist favourites lost, grouping changes"}
+{"id": "navidrome-v0.51.0", "repo": "navidrome/navidrome", "tag": "v0.51.0", "manual": 1, "note": "Last.fm shared key removed, own key needed"}
+{"id": "paperless-v3.0.0", "repo": "paperless-ngx/paperless-ngx", "tag": "v3.0.0", "manual": 1, "note": "major, breaking list"}
+{"id": "paperless-v2.20.7", "repo": "paperless-ngx/paperless-ngx", "tag": "v2.20.7", "manual": 1, "note": "breaking: storage path templates restricted"}
+{"id": "homepage-v2.5.0", "repo": "gethomepage/homepage", "tag": "v2.5.0", "manual": 0, "note": "hard negative: 'handle X breaking changes' = Homepage adapts"}
+{"id": "homepage-v1.10.0", "repo": "gethomepage/homepage", "tag": "v1.10.0", "manual": 0, "note": "hard negative: support Jellyfin breaking API"}
+{"id": "homepage-v1.9.0", "repo": "gethomepage/homepage", "tag": "v1.9.0", "manual": 0, "note": "hard negative"}
+{"id": "homepage-v1.4.6", "repo": "gethomepage/homepage", "tag": "v1.4.6", "manual": 0, "note": "hard negative"}
+{"id": "homepage-v1.4.3", "repo": "gethomepage/homepage", "tag": "v1.4.3", "manual": 0, "note": "hard negative"}
+{"id": "homepage-v1.4.1", "repo": "gethomepage/homepage", "tag": "v1.4.1", "manual": 0, "note": "hard negative"}
+{"id": "homepage-v1.3.2", "repo": "gethomepage/homepage", "tag": "v1.3.2", "manual": 0, "note": "hard negative"}
+{"id": "gotenberg-v8.35.0", "repo": "gotenberg/gotenberg", "tag": "v8.35.0", "manual": 0, "note": "hard negative: opt-in flags"}
+{"id": "gotenberg-v8.34.0", "repo": "gotenberg/gotenberg", "tag": "v8.34.0", "manual": 0, "note": "hard negative: 'breaking span continuity' bug fix"}
+{"id": "immich-v2.7.0", "repo": "immich-app/immich", "tag": "v2.7.0", "manual": 0, "note": "hard negative: heads-up about next major"}
+{"id": "paperless-v3.2.0", "repo": "paperless-ngx/paperless-ngx", "tag": "v3.2.0", "manual": 0, "note": "hard negative: internal dependency breaking change handled"}
+{"id": "paperless-v3.0.1", "repo": "paperless-ngx/paperless-ngx", "tag": "v3.0.1", "manual": 0, "note": "hard negative: 'non-breaking words'"}
+{"id": "paperless-v2.20.1", "repo": "paperless-ngx/paperless-ngx", "tag": "v2.20.1", "manual": 0, "note": "hard negative: allauth change handled"}
+{"id": "vaultwarden-1.37.3", "repo": "dani-garcia/vaultwarden", "tag": "1.37.3", "manual": 0, "note": "fixes"}
+{"id": "vaultwarden-1.35.6", "repo": "dani-garcia/vaultwarden", "tag": "1.35.6", "manual": 0, "note": "fixes"}
+{"id": "vaultwarden-1.34.2", "repo": "dani-garcia/vaultwarden", "tag": "1.34.2", "manual": 0, "note": "experimental S3 needs compile flag (opt-in)"}
+{"id": "firefly-v6.7.9", "repo": "firefly-iii/firefly-iii", "tag": "v6.7.9", "manual": 0, "note": "fixes"}
+{"id": "firefly-v6.7.2", "repo": "firefly-iii/firefly-iii", "tag": "v6.7.2", "manual": 0, "note": "fixes"}
+{"id": "firefly-v6.5.9", "repo": "firefly-iii/firefly-iii", "tag": "v6.5.9", "manual": 0, "note": "fixes"}
+{"id": "homepage-v2.1.0", "repo": "gethomepage/homepage", "tag": "v2.1.0", "manual": 0, "note": "fixes"}
+{"id": "homepage-v1.10.1", "repo": "gethomepage/homepage", "tag": "v1.10.1", "manual": 0, "note": "fixes"}
+{"id": "wud-9.2.0", "repo": "getwud/wud", "tag": "9.2.0", "manual": 0, "note": "features opt-in"}
+{"id": "wud-8.2.1", "repo": "getwud/wud", "tag": "8.2.1", "manual": 0, "note": "fixes"}
+{"id": "gotenberg-v9.5.1", "repo": "gotenberg/gotenberg", "tag": "v9.5.1", "manual": 0, "note": "fixes"}
+{"id": "gotenberg-v8.30.1", "repo": "gotenberg/gotenberg", "tag": "v8.30.1", "manual": 0, "note": "fixes"}
+{"id": "grafana-v13.0.12", "repo": "grafana/grafana", "tag": "v13.0.12", "manual": 0, "note": "fixes"}
+{"id": "grafana-v13.1.7", "repo": "grafana/grafana", "tag": "v13.1.7", "manual": 0, "note": "fixes"}
+{"id": "immich-v3.2.2", "repo": "immich-app/immich", "tag": "v3.2.2", "manual": 0, "note": "fixes"}
+{"id": "immich-v2.7.3", "repo": "immich-app/immich", "tag": "v2.7.3", "manual": 0, "note": "fixes"}
+{"id": "jellyfin-v12.4", "repo": "jellyfin/jellyfin", "tag": "v12.4", "manual": 0, "note": "fixes"}
+{"id": "jellyfin-v10.11.8", "repo": "jellyfin/jellyfin", "tag": "v10.11.8", "manual": 0, "note": "fixes"}
+{"id": "jellyfin-v10.11.1", "repo": "jellyfin/jellyfin", "tag": "v10.11.1", "manual": 0, "note": "automatic DB migration fixes"}
+{"id": "navidrome-v0.64.2", "repo": "navidrome/navidrome", "tag": "v0.64.2", "manual": 0, "note": "fixes, automatic migration"}
+{"id": "navidrome-v0.58.5", "repo": "navidrome/navidrome", "tag": "v0.58.5", "manual": 0, "note": "fixes"}
+{"id": "navidrome-v0.54.3", "repo": "navidrome/navidrome", "tag": "v0.54.3", "manual": 0, "note": "fixes"}
+{"id": "paperless-v3.4.2", "repo": "paperless-ngx/paperless-ngx", "tag": "v3.4.2", "manual": 0, "note": "fixes"}
+{"id": "paperless-v3.1.3", "repo": "paperless-ngx/paperless-ngx", "tag": "v3.1.3", "manual": 0, "note": "fixes"}
+{"id": "paperless-v2.20.15", "repo": "paperless-ngx/paperless-ngx", "tag": "v2.20.15", "manual": 0, "note": "fixes"}

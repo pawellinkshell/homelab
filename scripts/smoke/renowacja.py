@@ -5,6 +5,12 @@
     python3 scripts/smoke/renowacja.py --sucho    # dry run: what would be deployed, changes nothing
 
 One pass:
+0. Open Renovate PRs labelled `automerge`: Jev reads their release notes (notatki.py, HOM-302) once
+   per head commit and sets commit status `jev/informacje-o-wydaniu`: success below the threshold,
+   failure (+ PR comment, PR to draft) at or above it and on any Jev error. Renovate automerges only
+   on all-green statuses and GitHub never merges a draft, so the PR stays for the owner.
+   renovate.json opens these PRs Saturday 06:00–08:59 and automerges 10:00–13:59: several passes
+   score a new PR before Renovate may merge it.
 1. Never in the backup window (01:30–05:00: a deploy may take 20 min, the window is 01:55–05:00).
    Checked again before each stack: no deploy starts within LEAD of the window or after
    PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
@@ -71,6 +77,9 @@ MAX_TRIES = 6
 ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback
 ROLLBACK_FAILED = "app-rollback nie zadziałał"  # ... and it failed: CT 101 runs the new files
 OUT_LIMIT = 3500
+JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
+AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
+JEV_PROG_FALLBACK = 0.5                   # only for messages when notatki.py cannot load
 
 
 class Fail(Exception):
@@ -198,6 +207,90 @@ def linear_open(ident):
     """False when the issue is Done or Canceled (the hold on its stack ends)."""
     s = linear("query($id: String!) { issue(id: $id) { state { type } } }", {"id": ident})
     return s["issue"]["state"]["type"] not in ("completed", "canceled")
+
+
+# --- Jev reads release notes before Renovate automerges (HOM-302) -----------------------------
+def status(sha, st, description, dry):
+    if dry:
+        print(f"[status {sha[:8]}] {st}: {description}")
+        return
+    gh(f"repos/{REPO}/statuses/{sha}", "POST",
+       {"state": st, "context": JEV_CONTEXT, "description": description[:140]})
+
+
+def to_draft(p, dry):
+    """A draft cannot be merged: holds the PR even after Renovate rebases it (new head, no status)."""
+    if dry:
+        print(f"[PR #{p['number']}] → szkic")
+        return True
+    try:
+        gh("graphql", "POST", {"query": "mutation { convertPullRequestToDraft(input: "
+                                        f"{{pullRequestId: \"{p['node_id']}\"}}) "
+                                        "{ clientMutationId } }"})
+        return True
+    except (Fail, KeyError) as e:  # the red status still holds this head commit
+        print(f"renowacja: PR #{p['number']} nie przeszedł w szkic ({e})", file=sys.stderr)
+        return False
+
+
+def jev_pass(state, dry, ocena=None):
+    """Score every open Renovate automerge PR once per head commit.
+
+    Score < threshold → status success; score ≥ threshold, Jev error or missing key → failure,
+    PR comment and draft: Renovate does not automerge a PR with a red status, GitHub does not
+    merge a draft; the PR stays for the owner (mark it ready, merge)."""
+    try:
+        if HERE not in sys.path:  # python3 -I (the unit) does not add the script directory
+            sys.path.insert(0, HERE)
+        import notatki
+        PROG = notatki.PROG
+        ocena = ocena or notatki.ocena
+    except Exception as e:  # noqa: BLE001 — broken deploy (no jev.py): hold every PR
+        PROG, err = JEV_PROG_FALLBACK, e
+
+        def ocena(body):
+            raise err
+    seen = state.setdefault("jev", {})
+    prs = [p for p in gh(f"repos/{REPO}/pulls?state=open&per_page=100")
+           if (p.get("user") or {}).get("login") == BOT
+           and any(lb.get("name") == AUTOMERGE_LABEL for lb in p.get("labels") or [])]
+    for key in [k for k in seen if int(k) not in {p["number"] for p in prs}]:
+        del seen[key]
+    for p in prs:
+        num, sha = p["number"], p["head"]["sha"]
+        before = seen.get(str(num)) or {}
+        if before.get("sha") == sha:
+            continue
+        status(sha, "pending", "Jev czyta informacje o wydaniu", dry)
+        try:
+            score, where = ocena(p.get("body") or "")
+            verdict = "ok" if score < PROG else "stop"
+        except Exception as e:  # noqa: BLE001 — any Jev/key/parse error keeps the PR (fail-closed)
+            score, where, verdict = None, f"{type(e).__name__}: {str(e)[:200]}", "blad"
+        if verdict == "ok":
+            status(sha, "success", f"Jev {score:.2f} < {PROG}: bez ręcznych kroków", dry)
+        else:
+            status(sha, "failure", (f"Jev {score:.2f} ≥ {PROG}: możliwe ręczne kroki"
+                                    if score is not None else "Jev nie odpowiedział")
+                   + ", PR dla właściciela", dry)
+            drafted = p.get("draft") or to_draft(p, dry)
+            if before.get("wynik") != verdict:  # a rebase of a held PR: no second comment
+                what = (f"Jev ocenia, że informacje o wydaniu mogą wymagać ręcznej migracji, "
+                        f"zmiany konfiguracji albo formatu danych (wynik {score:.2f}, próg "
+                        f"{PROG}; fragment: „{where}”)" if verdict == "stop" else
+                        f"Jev nie ocenił informacji o wydaniu ({where})")
+                held = ("PR jest szkicem, Renovate nie scali go sam" if drafted else
+                        "PR nie przeszedł w szkic, czerwony status wstrzymuje tylko ten commit: "
+                        "po rebase Renovate może go scalić")
+                comment(num, f"{'⏸️' if verdict == 'stop' else '⚠️'} `renowacja`: {what}. "
+                             f"{held}. Decyzja właściciela: przeczytać informacje o wydaniu, "
+                             f"„Ready for review”, merge. Pomiar: docs/jev.md, „Renovate: "
+                             f"informacje o wydaniu” (HOM-302).", dry)
+        print(f"renowacja: PR #{num} {sha[:8]}: Jev {verdict}"
+              + (f" {score:.2f}" if score is not None else ""))
+        seen[str(num)] = {"sha": sha, "wynik": verdict}
+        if not dry:
+            save(state)
 
 
 # --- one pass ---------------------------------------------------------------------------------
@@ -328,6 +421,10 @@ def one_pass(now, dry=False):
         except (Fail, OSError, urllib.error.URLError, KeyError) as e:
             print(f"renowacja: stan {ident} nieznany ({e}); {stack} nadal wstrzymany",
                   file=sys.stderr)
+    try:
+        jev_pass(state, dry)
+    except Fail as e:  # GitHub down: no statuses this pass, deploys go on as before
+        print(f"renowacja: Jev/informacje o wydaniu pominięte ({e})", file=sys.stderr)
     commits, head = new_commits(state["ostatni"])
     pending = collect(commits, state["czeka"])
     state["ostatni"] = head

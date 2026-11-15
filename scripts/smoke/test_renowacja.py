@@ -31,6 +31,8 @@ class FakeGH:
         if method != "GET":
             self.posts.append((method, path, fields))
             return {"html_url": "https://github.com/x/pull/999"}
+        if path.startswith(f"repos/{r.REPO}/pulls?"):
+            return getattr(self, "pulls", [])
         if path.startswith(f"repos/{r.REPO}/commits?"):
             return self.history
         if path.startswith(f"repos/{r.REPO}/commits/"):
@@ -276,6 +278,102 @@ class Pass(unittest.TestCase):
         self.state(czeka={"x": {"prs": [1], "commits": ["a"], "files": []}})
         with open(os.path.join(self.tmp.name, "stan.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["czeka"]["x"]["prs"], [1])
+
+
+def pr(num, sha, labels=("automerge",), user=None, body="This PR contains x", draft=False):
+    return {"number": num, "node_id": f"PR_{num}", "head": {"sha": sha}, "draft": draft,
+            "user": {"login": user or r.BOT}, "labels": [{"name": n} for n in labels],
+            "body": body}
+
+
+class JevNotes(unittest.TestCase):
+    """HOM-302: Jev reads release notes of open automerge PRs and sets a commit status."""
+
+    def run_pass(self, pulls, ocena, state=None):
+        fake = FakeGH([], {})
+        fake.pulls = pulls
+        st = state if state is not None else {"ostatni": "old", "czeka": {}, "wstrzymane": {}}
+        with mock.patch.object(r, "gh", side_effect=fake), \
+                mock.patch.object(r, "save"), redirect_stdout(io.StringIO()):
+            r.jev_pass(st, False, ocena=ocena)
+        statuses = [(p.rsplit("/", 1)[1], f["state"]) for m, p, f in fake.posts if "/statuses/" in p]
+        self.drafts = [f["query"] for m, p, f in fake.posts if p == "graphql"]
+        return st, statuses, fake.comments()
+
+    def test_low_score_success_high_score_failure_and_comment(self):
+        scores = {"a": 0.1, "b": 0.8}
+        st, statuses, comments = self.run_pass(
+            [pr(1, "sha1", body="a"), pr(2, "sha2", body="b")],
+            lambda body: (scores[body], "### v2"))
+        self.assertEqual(statuses, [("sha1", "pending"), ("sha1", "success"),
+                                    ("sha2", "pending"), ("sha2", "failure")])
+        self.assertEqual([c[0] for c in comments], ["2"])
+        self.assertIn("0.80", comments[0][1])
+        self.assertEqual(st["jev"], {"1": {"sha": "sha1", "wynik": "ok"},
+                                     "2": {"sha": "sha2", "wynik": "stop"}})
+        self.assertEqual(len(self.drafts), 1)
+        self.assertIn('convertPullRequestToDraft(input: {pullRequestId: "PR_2"})', self.drafts[0])
+        self.assertIn("szkicem", comments[0][1])
+
+    def test_rebased_held_pr_is_red_again_without_second_comment(self):
+        st = {"jev": {"9": {"sha": "old", "wynik": "stop"}}}
+        st, statuses, comments = self.run_pass([pr(9, "new", draft=True)], lambda b: (0.9, ""),
+                                               state=st)
+        self.assertEqual(statuses[-1], ("new", "failure"))
+        self.assertEqual((comments, self.drafts), ([], []))
+
+    def test_failed_draft_says_so(self):
+        def fake(path, method="GET", fields=None):
+            if path == "graphql":
+                raise r.Fail("403")
+            if path.startswith(f"repos/{r.REPO}/pulls?"):
+                return [pr(10, "s10")]
+            return {}
+        with mock.patch.object(r, "gh", side_effect=fake), mock.patch.object(r, "save"), \
+                mock.patch.object(r, "comment") as c, \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            r.jev_pass({}, False, ocena=lambda b: (0.9, ""))
+        self.assertIn("nie przeszedł w szkic", c.call_args[0][1])
+
+    def test_jev_error_is_failure_fail_closed(self):
+        def boom(body):
+            raise OSError("no key file")
+        st, statuses, comments = self.run_pass([pr(3, "sha3")], boom)
+        self.assertEqual(statuses[-1], ("sha3", "failure"))
+        self.assertIn("nie ocenił", comments[0][1])
+        self.assertEqual(st["jev"]["3"]["wynik"], "blad")
+
+    def test_threshold_is_inclusive(self):
+        _, statuses, _ = self.run_pass([pr(4, "s4")], lambda b: (0.5, ""))
+        self.assertEqual(statuses[-1], ("s4", "failure"))
+
+    def test_same_head_scored_once_new_head_again(self):
+        calls = []
+
+        def ocena(body):
+            calls.append(body)
+            return 0.1, ""
+        st = {"jev": {"5": {"sha": "old", "wynik": "ok"}, "6": {"sha": "s6", "wynik": "ok"},
+                      "99": {"sha": "gone", "wynik": "stop"}}}
+        st, statuses, _ = self.run_pass([pr(5, "new"), pr(6, "s6")], ocena, state=st)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual({s for s, _ in statuses}, {"new"})
+        self.assertNotIn("99", st["jev"])  # closed PRs leave the state
+
+    def test_only_renovate_prs_with_automerge_label(self):
+        _, statuses, _ = self.run_pass(
+            [pr(7, "s7", labels=("renovate",)), pr(8, "s8", user="pawellinkshell")],
+            lambda b: (0.9, ""))
+        self.assertEqual(statuses, [])
+
+    def test_github_down_does_not_stop_deploys(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(r, "STATE_DIR", tmp), \
+                mock.patch.object(r, "jev_pass", side_effect=r.Fail("gh down")), \
+                mock.patch.object(r, "gh", side_effect=FakeGH([commit("h", "x")], {})), \
+                mock.patch.object(r, "clock", return_value=DAY), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(r.one_pass(DAY), 0)
+            self.assertEqual(r.load()["ostatni"], "h")
 
 
 if __name__ == "__main__":

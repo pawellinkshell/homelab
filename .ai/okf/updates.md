@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-15 (HOM-249, HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
+updated: 2026-11-15 (HOM-302, HOM-249, HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -17,6 +17,7 @@ stale_after: 2027-02-11T00:00:00Z
 - PVE/PBS hosts: pending-package report only; manual window Saturday 10:00 (ASUS first, Lenovo reboot last, only on new kernel).
 - HA OS (VM 100) and AdGuard (CT 102) use their own updaters; Claude Code and `cezar-npm-update` (05:45) update themselves.
 - `homelab-renowacja.timer` in CT 103 (`deploy/smoke`, :20/:50, skips 01:30–05:00) runs `renowacja.py`: new renovate[bot] commits on main → `wdroz.py <stack>` once per `[apps]` stack → result comment on each PR; on ❌ Linear issue (`czeka-na-właściciela`, owner ask) + revert PR + stack held until that issue closes. Other stacks or built images: PR comment "wdrożenie ręczne". Failed `app-rollback` (wdroz.py "app-rollback nie zadziałał") → no revert PR, ask says CT 101 runs the new version. Non-smoke wdroz.py exit 6× → agent issue; Linear down then → stack stays pending. Unit `TimeoutStartSec=7200` (40 min pass budget + wdroz 3600 s). State `/var/lib/homelab-renowacja/stan.json`; `--sucho` = dry run.
+- Jev before automerge (HOM-302, GO, docs/jev.md): each `renowacja` pass first scores open renovate[bot] PRs labelled `automerge` once per head SHA (`scripts/smoke/notatki.py`, copies `notatki.py` + `jev.py` in `deploy/smoke`, key `~/.config/homelab/openrouter-jev`): noul < 0.5 → commit status `jev/informacje-o-wydaniu` success; ≥ 0.5, Jev error or import failure → failure + draft + one PR comment (fail-closed). Renovate merges only all-green, GitHub never merges drafts. renovate.json automerge rule: PRs created Sat 06–08, merged 10–13 (time for passes). If the timer is down, PRs get no status and merge as before.
 - `wdroz.py` per attempt: smoke + container health over `ssh docker` (unhealthy/starting/exited = ❌) + probes (Paperless: real Gotenberg HTML + LibreOffice conversion with Paperless's own client, HOM-214 lesson).
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 - restic and rclone on pve (offsite copy, HOM-251): `kopia-poza-domem-narzedzia.timer` Sat 10:30 runs their signed self-update; first install from `PINS` in `deploy/nightly-backup/kopia-poza-domem` (sha256). Versions on tile „Kopia poza domem”.
