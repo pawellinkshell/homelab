@@ -75,6 +75,8 @@ class FakeImap:
                                 f"Message-ID: {f[u]}\r\n\r\n".encode()))
                     out.append(b")")
             return "OK", out
+        if cmd == "SEARCH" and args[0] == "ALL":
+            return "OK", [" ".join(str(u) for u in f).encode()]
         if cmd == "SEARCH":
             szukany = args[2].strip('"')
             return "OK", [" ".join(str(u) for u, m in f.items() if m == szukany).encode()]
