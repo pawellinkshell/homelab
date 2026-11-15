@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-15 (HOM-309, HOM-259, HOM-249, HOM-234, HOM-247, HOM-233)
+updated: 2026-11-15 (HOM-309, HOM-231, HOM-249, HOM-234, HOM-247, HOM-233, HOM-259)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
@@ -11,7 +11,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - CT 108 `bramka` (192.168.51.25, HOM-309): no agent account, ssh masked. Docker (download.docker.com) + `bramka.service` runs `docker compose` from `/usr/local/lib/bramka` with `/etc/bramka/bramka.env`; installed once by `deploy/bramka/utworz-ct.sh` (owner, lane 3), changes via `ssh pve-op deploy bramka`. Image `caddy:2.11.9-alpine` pinned by digest, read-only rootfs, user 1000, no caps.
 - Merge class C (`deploy/bramka/**` in automerge OWNER_ONLY_PREFIXES and CODEOWNERS; not in pve-op `[apps]`, Renovate automerge or renowacja AUTO): root installs it in a CT the agent cannot enter.
-- Ports on `192.168.51.25`: 8200 `/zdrowie` (no token, Homepage + smoke) and `/zdrowie/<app>` (HOM-247: one fixed upstream health path per app, snippet `zdrowie_aplikacji`; GET/HEAD only, Authorization/Cookie/X-Forwarded-* dropped, query stripped; names: homepage hoststats immich paperless firefly firefly-api poczta jellyfin navidrome spliit filebrowser homeassistant beszel gatus), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`).
+- Ports on `192.168.51.25`: 8200 `/zdrowie` (no token, Homepage + smoke) and `/zdrowie/<app>` (HOM-247: one fixed upstream health path per app, snippet `zdrowie_aplikacji`; GET/HEAD only, Authorization/Cookie/X-Forwarded-* dropped, query stripped; names: homepage hoststats immich paperless firefly firefly-api poczta jellyfin navidrome spliit filebrowser homeassistant beszel gatus pocket-id), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`).
 - Order per request: source IP .15/.16 else 403 → `Authorization: Bearer <BRAMKA_TOKEN>` else 401 → read method (GET/HEAD; Immich also POST `/api/search/{metadata,smart,random,statistics}`; method-override headers and `Upgrade`/WebSocket refused) else 403 → service credential present else 503.
 - The gate strips the agent's Authorization and Cookie, adds its own read-only credential, strips Set-Cookie. All 403/401/503 bodies start with „Bramka podglądu:” (smoke uses it to tell gate refusals from app errors).
 - Credentials in CT 108 `/etc/bramka/bramka.env` (root 0600; written only by the owner via `pct exec 108`, then `systemctl restart bramka.service`): `BRAMKA_TOKEN` (also CT 103 `~/.config/homelab/bramka-token`), `IMMICH_KLUCZ` (owner: `*.read` plus `asset.view`, `asset.download`, else thumbnails/originals 403), `PAPERLESS_TOKEN` (account `bramka`, view_* via `paperless-konto.py`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_TOKEN` (long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services; ON HOLD, stays empty until HOM-247). Empty value = 503, smoke SKIP.

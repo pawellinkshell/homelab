@@ -27,6 +27,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Webmail | `https://lab.home:8110` | `http://192.168.51.12:8110` | |
 | Spliit | `https://lab.home:8120` | `http://192.168.51.12:8120` | |
 | Zdrowie (Grafana) | `https://lab.home:8150` | `http://192.168.51.12:8150` | |
+| Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.12:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Hasło odtwarzacza bez zmian |
 | Home Assistant | `https://lab.home:8123` | `http://ha.home` | Działa dopiero po wpisie `trusted_proxies` w HA (niżej) |
 

@@ -105,6 +105,13 @@ https://lab.home:8150 {
 	reverse_proxy 192.168.51.12:8150
 }
 
+# Pocket ID (passkeys, OIDC; HOM-231). APP_URL is https://lab.home:1411: the passkey RP ID is
+# `lab.home`, so this name is the only way in; TRUST_PROXY in the stack trusts 192.168.51.24.
+https://lab.home:1411 {
+	import lan
+	reverse_proxy 192.168.51.12:1411
+}
+
 # go2rtc doorbell player (its own password stays)
 https://lab.home:1984 {
 	import lan

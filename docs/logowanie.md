@@ -4,6 +4,8 @@
 
 > **Zmiana 15 listopada 2026 r.:** właściciel zdecydował: **bez kupowania domeny i bez publicznych certyfikatów**. HTTPS daje własne CA w CT 107 `lab` (`https://lab.home:<port>`), certyfikat główny instalowany raz na naszych urządzeniach ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Poniższy wariant A z domeną i Cloudflare jest nieaktualny. Passkeys bez publicznej domeny trzeba najpierw sprawdzić na iPhonie (pierwszy krok [HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)).
 
+> **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). Żadna usługa nie jest jeszcze do niego podpięta; OIDC w usługach dopiero po udanym teście passkeya na iPhonie. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
+
 ## Problem
 
 Każda usługa ma własny login i hasło. W domu wpisujesz je osobno w Immichu, Paperlessie, Firefly, Jellyfinie, Proxmoxie, webmailu i kilku panelach. Adresy to `192.168.51.12:8000`, bez HTTPS. Do tego agenci AI nie mają bezpiecznego sposobu, żeby obejrzeć usługę jak człowiek — tylko klucze API do pojedynczych testów.
@@ -123,6 +125,14 @@ Zasady:
 - Zgubione urządzenie: usunięcie jego passkeya i sesji w Pocket ID.
 - Wiktoria: osobne konto w Pocket ID, podpięte do jej kont w aplikacjach (sekcja „Konta osób”).
 - Później (opcjonalnie): rozpoznawanie urządzeń z Tailscale (`tsidp`) — urządzenie w tailnecie jest zalogowane bez dotyku. Nie działa w domu przy wyłączonym Tailscale, więc nie zastępuje passkeyów.
+
+### Pocket ID: passkeye bez domeny { #pocket-id-passkeye-bez-domeny }
+
+- Adres: **tylko** `https://lab.home:1411`. Passkey jest przypisany do nazwy `lab.home` (RP ID, bez portu); pod adresem IP albo przez `http://` przeglądarka passkeya nie użyje.
+- Warunek na każdym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i włączony jako zaufany ([`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Bez tego Safari nie uzna strony za bezpieczną i passkey się nie zapisze.
+- Badanie (15.11.2026): specyfikacja WebAuthn nie wymaga publicznej domeny, a `lab.home` jest poprawną nazwą dla passkeya; nie znalazłem źródła, które potwierdza albo wyklucza to na iOS. Rozstrzyga test na iPhonie: pierwsze konto przez `https://lab.home:1411/setup`, passkey, wylogowanie i ponowne logowanie Face ID.
+- Jeśli passkey nie zadziała: logowanie kodem jednorazowym zostaje, a wybór domeny wraca do właściciela.
+- Dodanie urządzenia, odcięcie zgubionego i odzyskanie konta bez passkeya: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md).
 
 ## Bramka podglądu dla agentów
 
