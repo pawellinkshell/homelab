@@ -1,3 +1,49 @@
+// Świeży wygląd po wdrożeniu (HOM-300). Homepage podaje custom.css i custom.js bez Cache-Control
+// i bez wersji w adresie, więc Safari na iPhonie potrafi trzymać stary custom.css przy nowym
+// custom.js (białe kwadraty w pasku, sklejone adresy). Po załadowaniu strony pobieramy oba pliki
+// z rewalidacją (ETag; to też odświeża pamięć podręczną na następne wejście) i jeśli reguły CSS
+// różnią się od tych na stronie, wstawiamy świeże jako <style>, a stary arkusz wyłączamy.
+(function () {
+  const CSS = "/api/config/custom.css";
+  const JS = "/api/config/custom.js";
+
+  function rules(sheet) {
+    return Array.from(sheet.cssRules, (r) => r.cssText).join("\n");
+  }
+
+  async function check() {
+    fetch(JS, { cache: "no-cache" }).catch(() => {});
+    let text;
+    try {
+      const r = await fetch(CSS, { cache: "no-cache" });
+      if (!r.ok) return;
+      text = await r.text();
+    } catch (e) {
+      return;
+    }
+    const old = Array.from(document.styleSheets).find((s) => s.href && new URL(s.href).pathname === CSS);
+    if (!old || typeof CSSStyleSheet === "undefined") return;
+    try {
+      const fresh = new CSSStyleSheet();
+      fresh.replaceSync(text);
+      if (rules(fresh) === rules(old)) return;
+    } catch (e) {
+      return; // stara przeglądarka: zostaje to, co jest
+    }
+    let style = document.getElementById("hl-css-fresh");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "hl-css-fresh";
+      document.head.appendChild(style);
+    }
+    style.textContent = text;
+    old.disabled = true;
+  }
+
+  if (document.readyState === "complete") check();
+  else window.addEventListener("load", check);
+})();
+
 // Stare adresy stron: /#kopie, /#aktualizacje → /#kopie-i-aktualizacje, /#ai → /#agenci (HOM-240),
 // /#aplikacje → /#media-i-pliki, /#automatyzacje → /#dokumenty (HOM-292).
 // Homepage wybiera stronę z hasha tylko przy starcie, więc po podmianie klikamy jej przycisk w menu.
@@ -313,8 +359,11 @@
     return box;
   }
 
+  // Widżet tej samej usługi (np. „Terminy z dokumentów” przy Paperless) nie powtarza adresu
+  // (HOM-300): w grupie adres dostaje tylko pierwszy kafelek z danym adresem.
   function paint() {
     if (!addrs) return;
+    const seen = new Map();
     document.querySelectorAll("li.service[data-name]").forEach((li) => {
       const a = addrs[li.dataset.name];
       if (!a) return;
@@ -322,6 +371,14 @@
       const title = card && card.querySelector(".service-title");
       if (!title) return;
       const old = card.querySelector(".hl-addr");
+      const group = li.closest(".services-group") || document.body;
+      if (!seen.has(group)) seen.set(group, new Set());
+      const keys = seen.get(group);
+      if (keys.has(a.lan + "|" + a.ts)) {
+        if (old) old.remove();
+        return;
+      }
+      keys.add(a.lan + "|" + a.ts);
       if (old && old.dataset.key === a.lan + "|" + a.ts && old.previousElementSibling === title) return;
       if (old) old.remove();
       title.after(build(a));
