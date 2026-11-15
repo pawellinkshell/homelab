@@ -290,6 +290,7 @@ class Vault:
     def __init__(self, data, password, kdf):
         profile = _get(data, "profile") or {}
         self.email = _get(profile, "email") or ""
+        self.user_id = str(_get(profile, "id") or "")
         user_key = enc_decrypt(_get(profile, "key"), master_key(password, self.email, kdf))
         if len(user_key) != 64:
             raise Fail(6, "klucz konta ma złą długość")
@@ -369,7 +370,9 @@ class Vault:
     def new_item(self, wpis, value, note):
         col = self.gen_collection()
         key = self.org_keys[col["org"]]
-        cipher = {"type": 1, "organizationId": col["org"], "name": enc_encrypt(wpis, key),
+        # Vaultwarden >= 1.35 rejects a new item without encryptedFor = own user id (HTTP 422, HOM-228)
+        cipher = {"type": 1, "organizationId": col["org"], "encryptedFor": self.user_id,
+                  "name": enc_encrypt(wpis, key),
                   "notes": enc_encrypt(note, key), "favorite": False, "reprompt": 0, "fields": [],
                   "login": {"username": None, "password": enc_encrypt(value, key), "uris": [], "totp": None}}
         return {"cipher": cipher, "collectionIds": [col["id"]]}
