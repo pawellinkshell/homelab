@@ -3,9 +3,11 @@
 # Kopie i aktualizacje · Agenci · Linki.
 # Adresy (HOM-292): kafelek aplikacji ma `lan` (IP:port w domu albo „brak”) i `tailscale`
 # (nazwa *.tail5ef6d5.ts.net albo „trasa” = ten sam adres LAN przez trasę podsieci pve).
-# custom.js pokazuje je pod opisem; scripts/checks/check_homepage.py pilnuje, żeby były.
+# custom.js pokazuje je pod opisem; pilnuje ich test hoststats/test_adresy_kafelkow.py,
+# a po HOM-297 także scripts/checks/check_homepage.py przy każdym PR.
 # Każdy host i każda aplikacja ma najwyżej jeden pełny kafelek; aktualizacje i historia
-# to wiersze w kafelkach zbiorczych. Adresy spoza domu: bookmarks.yaml → „Poza domem”.
+# to wiersze w kafelkach zbiorczych. Zakładki „Poza domem” (bookmarks.yaml) to skróty do tych
+# samych adresów Tailscale; w opisach kafelków nie ma adresów *.ts.net.
 
 - Stan:
     - Stan homelabu:
