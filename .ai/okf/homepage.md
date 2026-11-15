@@ -3,7 +3,7 @@ type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
 code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-15 (HOM-296)
+updated: 2026-11-15 (HOM-296, HOM-292, HOM-293, HOM-249, HOM-230, HOM-281, HOM-278, HOM-272, HOM-243, HOM-251, HOM-242, HOM-120, HOM-240, HOM-239, HOM-233, HOM-174, HOM-164, HOM-241, HOM-250, HOM-234)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 101

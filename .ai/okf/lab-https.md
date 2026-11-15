@@ -3,7 +3,7 @@ type: Module
 description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 code_refs: [deploy/lab/**]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-updated: 2026-11-15 (HOM-296)
+updated: 2026-11-15 (HOM-296, HOM-230)
 stale_after: 2027-02-13T00:00:00Z
 ---
 # lab.home: Caddy reverse proxy + own CA
