@@ -63,6 +63,8 @@ services:
   zbieracz:
     build: .
     image: zdrowie-zbieracz:local
+    labels:
+      wud.watch: "false"  # obraz lokalny (HOM-295); bazowy obraz aktualizuje Renovate (Dockerfile)
     depends_on: [influxdb]
     user: "1000:1000"
     security_opt:
