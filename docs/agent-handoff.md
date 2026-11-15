@@ -146,6 +146,67 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 
 **Skończona sesja się archiwizuje** ([HOM-218](https://linear.app/pawel-linkshell-homelab/issue/HOM-218)). Gdy praca w sesji jest skończona (przekazana dalej, albo zostało już tylko czekanie na Ciebie zapisane w Linearze z etykietą `czeka-na-właściciela`), agent po ostatniej wiadomości archiwizuje własną sesję: sesja w tle przez `claude stop <własne id>`, sesja rozpoczęta przez Ciebie przez narzędzie `archive_session` z własnym identyfikatorem. Na claude.ai widzisz wtedy tylko sesje, które naprawdę pracują. Rozmowa zostaje w archiwum.
 
+## Stan sesji w tle dla nadzorcy ([HOM-305](https://linear.app/pawel-linkshell-homelab/issue/HOM-305))
+
+Nadzorca `homelab-ea` przy każdym ticku sprawdza, które sesje w tle skończyły pracę, i je zatrzymuje. Do tej pory czytał w tym celu logi sesji (`claude logs <id> | tail -40`). Każdy taki odczyt to kolejne wywołanie modelu z całym kontekstem nadzorcy. Skrypt `scripts/agent/sesje-stan` podaje stan każdej sesji w jednej linii, bez modelu i bez Jev:
+
+```
+5c31b441  working            0m  HOM-305 · impl · #1  | running tests
+bbbb2222  asking-owner     2h00  HOM-2 · ops · #1  | done: PR #9 czeka na Twój merge
+cccc3333  stalled          1h00  HOM-3 · impl · #1  | working, transcript quiet 1h00: Running ssh pve-op help
+```
+
+Kolumny: id, stan, wiek ostatniego wpisu w transkrypcie, nazwa, powód.
+
+| Stan | Znaczenie | Co robi nadzorca |
+| -- | -- | -- |
+| `finished` | sesja skończyła (raport, przekazanie) | `claude stop <id>` |
+| `asking-owner` | skończyła i czeka na Ciebie (merge, decyzja, sekret) | sprawdza prośbę w Linearze, `claude stop <id>` |
+| `working` | pracuje, transkrypt zmienił się niedawno | zostawia |
+| `limit-or-error` | limit 5 h, limit miesięczny albo błąd API | zostawia, sesja wróci po resecie |
+| `stalled` | harness mówi „pracuje”, ale transkrypt stoi dłużej niż 20 min (zwykle prośba o zgodę) | czyta log |
+| `uncertain` | reguły nie rozstrzygają | czyta log |
+
+Skąd skrypt bierze dane:
+
+- `claude agents --json`: żywe sesje w tle (sesje interaktywne pomija),
+- `~/.claude/jobs/<id>/state.json`: stan harnessu (`working`, `blocked`, `done`, `stopped`), opis (`detail`), `needsAsk`, wynik, zadania w toku,
+- `~/.claude/jobs/<id>/timeline.jsonl`: ostatni wpis inny niż `working`, czyli raport końcowy,
+- transkrypt sesji (`linkScanPath`): ostatnie 40 linii i czas ostatniego wpisu.
+
+Reguły po kolei: komunikat limitu w opisie → `limit-or-error`. `needsAsk` → `asking-owner`. Sesja skończona albo `blocked`: tekst o właścicielu („Dla właściciela”, „czeka na Twój merge”, „class C” itd.) → `asking-owner`, inaczej `finished`. Sesja `working`: świeża → `working`, a cicha dłużej niż `--stall` minut → `stalled`, chyba że końcówka logu zawiera raport końcowy (stan `working` bywa nieaktualny po raporcie). Świeżo pracującej sesji skrypt nigdy nie uznaje za skończoną. Brak `state.json` nigdy nie daje `finished`, a sesja `working` z nieczytelnym transkryptem dostaje `uncertain`.
+
+```
+scripts/agent/sesje-stan                    # żywe sesje w tle
+scripts/agent/sesje-stan --json             # to samo dla skryptów
+scripts/agent/sesje-stan --all --hours 12   # także zakończone z ostatnich 12 h
+scripts/agent/sesje-stan score PLIK.jsonl   # trafność na zbiorze z HOM-303
+scripts/agent/sesje-stan ticks TRANSKRYPT.jsonl [--since 2026-11-16T00:00]   # koszt ticków nadzorcy
+```
+
+### Trafność na zbiorze z HOM-303
+
+Zbiór: 153 końcówki logów ze 125 sesji (`scripts/jev/data/sesje_stan.jsonl` z [HOM-303](https://linear.app/pawel-linkshell-homelab/issue/HOM-303)). Dla każdej sesji skrypt odtwarza widok harnessu z `~/.claude/jobs/<id>/`: ostatni wpis osi czasu przed zatrzymaniem i cichy transkrypt (tak sesję widzi kolejny tick). Punkty ze środka sesji mają stan `working` i świeży wpis.
+
+| Wariant | Rozstrzyga | Trafnie | Stop albo zostaw | Zatrzymałby niezakończoną sesję |
+| -- | -- | -- | -- | -- |
+| **Skrypt (harness + log + czas)** | 126/153 (82%) | **113/126 (90%)** | 126/126 | **0** |
+| Same reguły na końcówce logu | 92/153 (60%) | 78/92 (85%) | 89/92 | 3 |
+
+„Rozstrzyga” liczy wszystko poza `stalled` i `uncertain`, bo wtedy nadzorca i tak czyta log. Pomyłki skryptu to głównie `finished` zamiast `asking-owner` i odwrotnie. Obie decyzje kończą się zatrzymaniem sesji, więc nie zmieniają tego, co robi nadzorca. Same reguły na logu zatrzymałyby 3 pracujące sesje, dlatego skrypt nie używa ich dla świeżo pracującej sesji. Wzorce wyjściowe pochodzą z HOM-303 i były dostrajane na tym samym zbiorze, więc wynik jest zawyżony.
+
+### Koszt ticka nadzorcy
+
+`sesje-stan ticks` na transkrypcie nadzorcy, te same 81 ticków co w HOM-303 (14.11 14:10 – 15.11 16:50). Jedno wywołanie modelu liczone raz (HOM-303 liczył osobno każdy blok odpowiedzi, stąd tam ok. 512 tys.):
+
+| | Przed (log czyta Opus) | Po (prognoza) |
+| -- | -- | -- |
+| Mediana tokenów na tick | 331 tys. | ok. 295 tys. |
+| Odczyty logów | 0,53 na tick | ok. 0,1 na tick (tylko `stalled` i `uncertain`, 18% sesji) |
+| Udział odczytów logów w tokenach | 12% | ok. 2% |
+
+Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa ok. 0,5 s i zwraca ok. 100 znaków na sesję. Pomiar „po” robi agent HOM-305 po zmianie promptu nadzorcy: `sesje-stan ticks <transkrypt homelab-ea> --since <czas zmiany>`.
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |
@@ -156,6 +217,7 @@ Sesja w tle zatrzymuje się na prośbie o zgodę, której nikt nie widzi. Tak ut
 | Log przekazań | `~/.local/state/claude-handoff/log.jsonl` |
 | Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
+| Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
 Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie.
@@ -193,4 +255,4 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`).
