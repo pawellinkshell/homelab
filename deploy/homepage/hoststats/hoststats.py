@@ -18,6 +18,7 @@ GET /api/poza-domem.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
+Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>.
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
 HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
 
@@ -1949,6 +1950,39 @@ def pbs_verify_line(groups):
     return f"⚪ sprawdzone {ok} z {n} ostatnich kopii" + (" (brak zadania weryfikacji)" if not ok else "")
 
 
+# Dostępność ASUS-a dla Gatusa (HOM-308): Gatus nie umie pominąć sondy poza godzinami (przerwa
+# techniczna wycisza tylko powiadomienia), więc pyta hoststats. Ten łączy się z portem PVE/PBS
+# i ocenia wynik względem okna nocnego backupu: uśpiony poza oknem = 200, brak odpowiedzi w oknie = 503.
+ASUS_IP = "192.168.51.14"
+ASUS_PORTS = {"pve": 8006, "pbs": 8007}
+ASUS_AWAKE = ((2, 5), (4, 40))  # (godz., min) czasu lokalnego, kiedy ASUS na pewno działa (wstaje ok. 01:55)
+
+
+def asus_in_window(ts):
+    t = time.localtime(ts)
+    now = (t.tm_hour, t.tm_min)
+    return ASUS_AWAKE[0] <= now < ASUS_AWAKE[1]
+
+
+def port_open(ip, port, timeout=2):
+    try:
+        with socket.create_connection((ip, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def asus_availability(service, now=None):
+    """(HTTP code, body) for GET /api/asus/dostepnosc/<pve|pbs>."""
+    now = time.time() if now is None else now
+    port = ASUS_PORTS[service]
+    if port_open(ASUS_IP, port):
+        return 200, {"stan": "działa", "port": port}
+    if asus_in_window(now):
+        return 503, {"stan": f"nie odpowiada w oknie backupu ({ASUS_IP}:{port})", "port": port}
+    return 200, {"stan": f"uśpiony · następny backup ok. {BACKUP_WAKE}", "port": port}
+
+
 def pbs_render():
     data = pbs_load()
     with LOCK:
@@ -2133,6 +2167,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, term_rows())
         if parts == ["api", "asus", "wiersze"]:
             return self._send(200, host_rows("asus"))
+        if len(parts) == 4 and parts[:3] == ["api", "asus", "dostepnosc"] and parts[3] in ASUS_PORTS:
+            return self._send(*asus_availability(parts[3]))
         if parts == ["api", "pbs"]:
             return self._send(200, pbs_render())
         if len(parts) == 4 and parts[:3] == ["api", "pbs", "grupa"]:

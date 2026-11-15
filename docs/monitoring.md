@@ -21,7 +21,9 @@ Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`)
 ### Gatus
 
 - Konfiguracja wyłącznie z repo: `deploy/homepage/gatus/config.yaml` (sondy jak `siteMonitor` na kafelkach + hosty, router, DNS AdGuard). Zmiana = PR, potem `app-deploy homepage` (restart `gatus`).
-- ASUS (PVE `:8006`, PBS `:8007`) ma przerwę techniczną 04:50–01:55, więc w dzień uśpiony ASUS nie liczy się jako awaria.
+- Każda sonda HTTP ma warunek `[CONNECTED] == true`. Bez niego brak połączenia (status 0) spełniał `[STATUS] < 500` i sonda była zielona mimo błędu ([HOM-308](https://linear.app/pawel-linkshell-homelab/issue/HOM-308)).
+- ASUS (PVE `:8006`, PBS `:8007`): Gatus pyta hoststats (`GET /api/asus/dostepnosc/pve` i `/pbs`), bo przerwa techniczna Gatusa wycisza tylko powiadomienia, a wynik i tak trafia do historii. hoststats łączy się z portem ASUS-a: działa → zielony; nie odpowiada poza oknem backupu → zielony z opisem „uśpiony”; nie odpowiada w oknie 02:05–04:40 → czerwony.
+- Home Assistant: sonda na `http://192.168.51.11` (port 80; 8123 jest zamknięty).
 - Bez powiadomień: awarie widać na kafelku i na stronie Gatusa.
 
 ### Kopie
