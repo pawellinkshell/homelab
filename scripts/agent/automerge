@@ -76,7 +76,7 @@ OWNER_ONLY_PREFIXES = (
     # installed as root by `pve-op deploy` (manifest.json with "targets")
     "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
     "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
-    "deploy/smoke/",
+    "deploy/smoke/", "deploy/lab/",
 )
 OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
                     ".renovaterc.json", ".gitmodules"}

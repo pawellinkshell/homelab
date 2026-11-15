@@ -56,8 +56,8 @@ services:
       PAPERLESS_OCR_LANGUAGE: pol+eng
       PAPERLESS_OCR_LANGUAGES: pol
       # Both ways in: LAN address and the Tailscale name (the sidecar proxies to webserver:8000).
-      PAPERLESS_ALLOWED_HOSTS: 192.168.51.12,docs.tail5ef6d5.ts.net,webserver,localhost
-      PAPERLESS_CSRF_TRUSTED_ORIGINS: http://192.168.51.12:8000,https://docs.tail5ef6d5.ts.net
+      PAPERLESS_ALLOWED_HOSTS: 192.168.51.12,docs.tail5ef6d5.ts.net,lab.home,webserver,localhost
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: http://192.168.51.12:8000,https://docs.tail5ef6d5.ts.net,https://lab.home:8000
       # Bulk import: subfolders of consume/ become tags (HOM-106).
       PAPERLESS_CONSUMER_RECURSIVE: "true"
       PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "true"

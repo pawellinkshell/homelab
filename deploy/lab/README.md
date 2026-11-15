@@ -1,0 +1,136 @@
+# HTTPS w domu: CT 107 `lab` i własne CA (`lab.home`)
+
+Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)). Decyzja właściciela z 15.11.2026: bez publicznych certyfikatów, wystarczy własny urząd certyfikacji (CA), zainstalowany raz na naszych urządzeniach.
+
+## Jak to działa
+
+- Mały kontener **CT 107 `lab`**, adres **`192.168.51.24`**, nazwa **`lab.home`** z rezerwacji na routerze. Nazwa działa w AdGuardzie i w routerze, więc także wtedy, gdy AdGuard nie działa ([zasada nazw `.home`](../../docs/service-addresses.md#dns-i-aliasy-home)).
+- W kontenerze działa **Caddy** (reverse proxy). Każda usługa ma **ten sam numer portu co dotąd**, zmienia się tylko początek adresu: `http://192.168.51.12:8000` → `https://lab.home:8000`.
+- **Własne CA:** certyfikat główny „Homelab CA (lab.home)” tworzy [`ct/setup.sh`](ct/setup.sh) (openssl, ważny 10 lat). Caddy podpisuje nim certyfikat pośredni (7 dni) i certyfikaty usług (12 godzin) i sam je odnawia.
+- **Ograniczenie nazw:** certyfikat główny może podpisać tylko nazwy w domenie `home` i adresy `192.168.51.0/24`. Nawet ktoś, kto ukradłby klucz, nie podrobi strony banku ani Google na urządzeniach, które ufają naszemu CA.
+- **Stare adresy działają dalej.** Caddy tylko dodaje drugą drogę; porty w CT 101, aliasy `*.home` i adresy Tailscale (`*.tail5ef6d5.ts.net`) zostają bez zmian.
+- **Poza domem:** przez Tailscale ten sam adres `https://lab.home:<port>`. Tailscale wysyła nazwy `home` do AdGuarda i routera i prowadzi ruch do `192.168.51.0/24` przez `pve`. iPhone w domu ma Tailscale wyłączony (On Demand), ale wtedy `lab.home` działa zwyczajnie przez Wi-Fi.
+
+## Adresy
+
+| Usługa | Nowy adres (HTTPS) | Stary adres (działa dalej) | Uwagi |
+|---|---|---|---|
+| Spis adresów | [https://lab.home](https://lab.home) | — | Strona ze spisem; otwiera się bez ostrzeżenia = certyfikat działa |
+| Certyfikat główny | [http://lab.home/homelab-ca.crt](http://lab.home/homelab-ca.crt) | — | Publiczny plik, nie sekret |
+| Immich | `https://lab.home:2283` | `http://immich.home:2283` | Aplikacja na iPhonie zostaje na starym adresie do testu |
+| Paperless-ngx | `https://lab.home:8000` | `http://192.168.51.12:8000` | Nowa nazwa dopisana w `PAPERLESS_ALLOWED_HOSTS` i `PAPERLESS_CSRF_TRUSTED_ORIGINS` |
+| Immich Power Tools | `https://lab.home:8001` | `http://192.168.51.12:8001` | |
+| FileBrowser (wgrywanie mediów) | `https://lab.home:8090` | `http://192.168.51.12:8090` | |
+| Jellyfin | `https://lab.home:8096` | `http://192.168.51.12:8096` | Telewizor zostaje na starym adresie |
+| Navidrome | `https://lab.home:4533` | `http://192.168.51.12:4533` | Klienci Subsonic zostają na starym adresie |
+| Firefly III | `https://lab.home:8100` | `http://192.168.51.12:8100` | |
+| Webmail | `https://lab.home:8110` | `http://192.168.51.12:8110` | |
+| Spliit | `https://lab.home:8120` | `http://192.168.51.12:8120` | |
+| Zdrowie (Grafana) | `https://lab.home:8150` | `http://192.168.51.12:8150` | |
+| Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Hasło odtwarzacza bez zmian |
+| Home Assistant | `https://lab.home:8123` | `http://ha.home` | Działa dopiero po wpisie `trusted_proxies` w HA (niżej) |
+
+Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Homepage przejdzie na `https://lab.home` razem z HOM-245: dziś jego przełączniki, liczniki i wykresy pobierają dane po `http://`, a strona `https://` tego nie wczyta.
+
+## Pliki
+
+| Plik | Gdzie trafia | Rola |
+|---|---|---|
+| [`utworz-ct.sh`](utworz-ct.sh) | uruchamiany na `pve` jako root | Tworzy CT 107 (stały MAC `BC:24:11:6C:07:24`), wgrywa pliki, uruchamia `ct/setup.sh` i instaluje `unattended-upgrades`; można go uruchomić ponownie, CA zostaje |
+| [`ct/setup.sh`](ct/setup.sh) | w CT 107 | Caddy z oficjalnego repozytorium, certyfikat główny (tylko gdy go nie ma), pliki, `caddy validate`, restart i sprawdzenie |
+| [`Caddyfile`](Caddyfile) | `/etc/caddy/Caddyfile` | Adresy i porty, CA |
+| [`strona/index.html`](strona/index.html) | `/etc/caddy/lab/index.html` | Spis adresów na `https://lab.home` |
+| [`53lab-caddy`](53lab-caddy) | `/etc/apt/apt.conf.d/53lab-caddy` | `unattended-upgrades` aktualizuje też Caddy |
+| [`manifest.json`](manifest.json) | — | Późniejsze zmiany: `ssh pve-op deploy lab` |
+
+W kontenerze: klucz i certyfikat główny w `/etc/caddy/ca/` (`root.key` 0640 `root:caddy`), kopia publicznego certyfikatu w `/etc/caddy/lab/homelab-ca.crt`, certyfikaty pośrednie i usług w `/var/lib/caddy/.local/share/caddy/`.
+
+## Instalacja (właściciel, raz)
+
+1. Rezerwacja na routerze: MAC `BC:24:11:6C:07:24` → `192.168.51.24`, nazwa `lab`.
+2. **Kontener** (agent z CT 103, pas 3 `ssh pve-ask`, zatwierdza właściciel), z plików z `origin/main`:
+
+   ```bash
+   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/lab deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom230; mkdir /tmp/hom230; tar -C /tmp/hom230 -xf -; sudo bash /tmp/hom230/deploy/lab/utworz-ct.sh; rm -rf /tmp/hom230 # HOM-230'
+   ```
+
+   Skrypt kończy się słowem `done`; wcześniej pokazuje odcisk `SHA256 Fingerprint=…` certyfikatu głównego. Agent wpisuje odcisk do HOM-230.
+3. Kopia klucza głównego w Vaultwardenie (tylko właściciel): `pct exec 107 -- cat /etc/caddy/ca/root.key`, skopiuj cały tekst razem z liniami `-----BEGIN/END PRIVATE KEY-----` do nowej notatki bezpiecznej „Homelab CA — klucz główny”, potem `clear`.
+
+## Certyfikat na urządzeniach
+
+Odcisk SHA-256 certyfikatu jest w komentarzu agenta w HOM-230. Porównaj go przed włączeniem zaufania.
+
+**iPhone / iPad** (oba telefony):
+
+1. W **Safari** (nie w Chrome) otwórz `http://lab.home/homelab-ca.crt` → „Zezwól”. Pojawi się „Pobrano profil”.
+2. Ustawienia → **Pobrano profil** (na górze listy; albo Ogólne → VPN i urządzenia zarządzane) → „Homelab CA (lab.home)” → **Zainstaluj** → kod telefonu → Zainstaluj.
+3. Ustawienia → Ogólne → To urządzenie → na samym dole **Ustawienia zaufania certyfikatów** → włącz **Homelab CA (lab.home)** → Kontynuuj. Bez tego kroku Safari odrzuca strony bez ostrzeżenia.
+4. Sprawdzenie: Safari → `https://lab.home` pokazuje zielone zdanie „certyfikat „Homelab CA” działa”.
+
+**macOS:** pobierz plik, potem w Terminalu:
+
+```bash
+curl -o ~/Downloads/homelab-ca.crt http://lab.home/homelab-ca.crt
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/Downloads/homelab-ca.crt
+```
+
+**Windows:** PowerShell jako administrator:
+
+```powershell
+curl.exe -o "$env:USERPROFILE\Downloads\homelab-ca.crt" http://lab.home/homelab-ca.crt
+Import-Certificate -FilePath "$env:USERPROFILE\Downloads\homelab-ca.crt" -CertStoreLocation Cert:\LocalMachine\Root
+```
+
+Edge i Chrome korzystają z magazynu systemu. Firefox: Ustawienia → Prywatność i bezpieczeństwo → Certyfikaty → „Wyświetl certyfikaty” → Organy certyfikacji → Importuj → zaznacz „Zaufaj temu CA przy identyfikacji witryn”.
+
+**Android:** pobierz `http://lab.home/homelab-ca.crt`, potem Ustawienia → Bezpieczeństwo → Więcej ustawień → Szyfrowanie i dane logowania → Zainstaluj certyfikat → **Certyfikat CA**. Chrome zaufa stronom; większość aplikacji (Android 7+) ignoruje certyfikaty dodane przez użytkownika, więc aplikacje zostają na starych adresach.
+
+**Telewizor:** nie da się dodać własnego CA. Jellyfin na telewizorze zostaje na `http://192.168.51.12:8096`.
+
+## Aplikacje na iPhonie
+
+Stan wiedzy przed testem na naszych telefonach; zmieniamy adres w aplikacji dopiero po udanym teście, stary adres zostaje zapisany.
+
+| Aplikacja | Własne CA | Uwagi |
+|---|---|---|
+| Safari | ✅ po włączeniu pełnego zaufania | |
+| Bitwarden (Vaultwarden) | ✅ z zaufanym CA | Vaultwarden zostaje przy Tailscale, bez zmian |
+| Home Assistant | do sprawdzenia | Korzysta z zaufania systemu; zgłaszane bywały problemy z łańcuchem certyfikatów. HA potrzebuje wpisu niżej |
+| Immich | do sprawdzenia | Część osób musiała włączyć w aplikacji „Allow self-signed SSL certificates”, mimo zaufanego CA |
+| Klienci Subsonic, Jellyfin | zostają na HTTP | |
+
+**Home Assistant za Caddy** — w `configuration.yaml` (dodatek File editor), potem Narzędzia deweloperskie → Sprawdź konfigurację → Uruchom ponownie:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 192.168.51.24
+```
+
+Jeśli sekcja `http:` już jest, dopisz tylko te dwa klucze. Bez tego `https://lab.home:8123` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
+
+## Passkeys (HOM-231)
+
+Passkeys wymagają HTTPS bez błędów certyfikatu. Strona z certyfikatem od zaufanego własnego CA powinna to spełniać, ale nie ma oficjalnego potwierdzenia dla iOS bez publicznej domeny. W HOM-231 pierwszym krokiem jest test passkeya na `https://lab.home:<port>` na iPhonie i na Windowsie. Gdy się nie uda: logowanie kodem jednorazowym w Pocket ID albo powrót do decyzji o domenie.
+
+## Kopia i przywracanie
+
+- CT 107 jest w nocnym `vzdump` (`all=1`): klucz główny, konfiguracja i certyfikaty. Druga kopia klucza: notatka w Vaultwardenie (krok 3 instalacji).
+- Przywracanie: odtwórz CT 107 z kopii w PBS; urządzenia dalej ufają temu samemu CA.
+- Gdy klucz przepadnie: `utworz-ct.sh` na nowym CT tworzy nowe CA, a certyfikat trzeba zainstalować ponownie na wszystkich urządzeniach (stary usuń: iPhone → Ogólne → VPN i urządzenia zarządzane).
+- Certyfikat główny wygasa w 2036 r. (data w wyniku `utworz-ct.sh`); wymiana = jak przy utracie klucza.
+
+## Aktualizacje
+
+- Debian: `unattended-upgrades` (poprawki bezpieczeństwa, ok. 05:30), wiersz „CT 107” w kafelku „Systemy”.
+- Caddy: z oficjalnego repozytorium `dl.cloudsmith.io`, instalowany przez `unattended-upgrades` dzięki [`53lab-caddy`](53lab-caddy). Nowa wersja pojawia się też w wierszu „CT 107”.
+- Certyfikaty pośrednie i usług Caddy odnawia sam.
+
+## Zmiany i sprawdzenie
+
+- Nowa usługa: blok w [`Caddyfile`](Caddyfile) z portem usługi, wiersz w tabeli wyżej i w [`strona/index.html`](strona/index.html); po scaleniu `ssh pve-op deploy-diff lab`, potem `ssh pve-op deploy lab`.
+- Gdy aplikacja odrzuca logowanie przez nową nazwę (błąd CSRF, „Host not allowed”), dopisz `lab.home` albo `https://lab.home:<port>` do jej listy dozwolonych adresów.
+- Stan: `ssh pve-op status 107 caddy.service`, `ssh pve-op logs 107 caddy.service`.
+- Z CT 103: `curl --cacert <(curl -s http://lab.home/homelab-ca.crt) -sI https://lab.home:2283 | head -1`.

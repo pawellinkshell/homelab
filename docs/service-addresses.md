@@ -61,6 +61,7 @@ Odnośniki z fragmentem `#v1:0:=...` prowadzą bezpośrednio do zasobu PVE przez
 | Agent Claude Code | Lenovo PVE, CT 103 `claude` | `192.168.51.15` (statycznie w PVE + rezerwacja na routerze) | Brak panelu WWW; dostęp przez Remote Control. Opis: [Lenovo PVE](lenovo-pve.md#agent-claude-code-ct-103) |
 | Cezar (zadania agentów) | Lenovo PVE, CT 104 `cezar` | `192.168.51.16` | `80` (Caddy z hasłem → Cezar `127.0.0.1:4321`) | [http://cezar.home](http://cezar.home) · Tailscale [https://cezar.tail5ef6d5.ts.net](https://cezar.tail5ef6d5.ts.net) | Cezar nie ma logowania — basic auth w Caddy ([HOM-60](https://linear.app/pawel-linkshell-homelab/issue/HOM-60)); obie drogi wymagają hasła. Opis: [Lenovo PVE](lenovo-pve.md#cezar-ct-104) |
 | Runner GitHub Actions (CI) | Lenovo PVE, CT 105 `gh-runner` | `192.168.51.17` | — | [Runnery w GitHubie](https://github.com/pawellinkshell/homelab/settings/actions/runners) | Bez portów przychodzących: runner sam łączy się z GitHubem (HTTPS, wychodząco); nftables blokuje sieć domową i Tailscale ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)). Opis: [Lenovo PVE](lenovo-pve.md#runner-github-actions-ct-105) |
+| HTTPS w domu — reverse proxy z własnym CA | Lenovo PVE, CT 107 `lab` (Caddy) | `192.168.51.24` · `lab.home` | `80` (certyfikat główny, przekierowanie), `443` i porty usług (HTTPS) | [https://lab.home](https://lab.home) (spis adresów) · certyfikat [http://lab.home/homelab-ca.crt](http://lab.home/homelab-ca.crt) | Usługa pod `https://lab.home:<ten sam port co dotąd>`, np. Immich `https://lab.home:2283`; stare adresy działają dalej. Certyfikat główny „Homelab CA (lab.home)” trzeba raz zainstalować na urządzeniu; podpisuje tylko nazwy `*.home` i adresy `192.168.51.0/24` ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), [opis](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)) |
 | WoL — broadcast LAN | Lenovo nadaje do sieci lokalnej | `192.168.51.255`, UDP `9` | Nie jest usługą HTTP |
 | ASUS WoL NIC | `nic0`, MAC `10:c3:7b:1b:fa:6a` | IP hosta: `192.168.51.14` | [Panel PVE ASUS](https://192.168.51.14:8006) |
 | Dysk Crucial X9 Pro | Lenovo PVE | `/mnt/crucial`; dane Immicha: `/mnt/crucial/immich` | Lokalny zasób — bez URL |
@@ -107,7 +108,8 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.20` | Braava jet m6 (iRobot) | `50:14:79:75:6D:C9` | `braava-m6` | Robot mopujący; `braava-m6.home`; jak wyżej ([HOM-275](https://linear.app/pawel-linkshell-homelab/issue/HOM-275)) |
 | `.21`–`.22` | — | — | — | Wolne; proponowane dla pralki i suszarki ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)), dlatego dysk sieciowy dostał `.23` |
 | `.23` | CT 106 `nas` | `BC:24:11:4E:A5:06` | `nas` | Dysk sieciowy (Samba, `smb://nas.home`) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)); adres statyczny i MAC ustawione w PVE przy tworzeniu CT; rezerwacja do dodania |
-| `.24`–`.61` | — | — | — | **Wolne** — następny adres dla serwera: `.24` |
+| `.24` | CT 107 `lab` | `BC:24:11:6C:07:24` | `lab` | Reverse proxy HTTPS z własnym CA (Caddy), `lab.home`; adres statyczny i MAC ustawione w PVE, rezerwacja na routerze ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
+| `.25`–`.61` | — | — | — | **Wolne** — następny adres dla serwera: `.25` |
 | `.62` | Hub Aqara M3 | `18:C2:3C:41:79:C9` | `Aqara-Hub-M3-8F5B` | Koordynator Zigbee, router Thread, most Matter; adres spoza puli DHCP (rezerwacja lub adres ustawiony w hubie, do potwierdzenia); wykryty 2026-11-14 ([HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261), [Smart home](smart-home-plan.md)) |
 | `.63`–`.99` | — | — | — | Wolne |
 | `.100`–`.254` | Pula DHCP | — | — | Urządzenia spoza homelabu; nie dokumentujemy ich |
@@ -139,6 +141,7 @@ Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` prze
 | `roomba-s9.home` | `192.168.51.19` | ✅ (przez router) | ✅ |
 | `braava-m6.home` | `192.168.51.20` | ✅ (przez router) | ✅ |
 | `nas.home` | `192.168.51.23` | ✅ (przez router, po dodaniu rezerwacji) | ✅ |
+| `lab.home` | `192.168.51.24` | ✅ (przez router, po dodaniu rezerwacji) | ✅ (po dodaniu rezerwacji) |
 
 Zgodność sprawdzona zapytaniami do obu serwerów 2026-11-06. Nazwy `docker.home` i `homeassistant.home` już nie istnieją (rezerwacje `.11` i `.12` noszą na routerze nazwy `ha` i `immich`).
 

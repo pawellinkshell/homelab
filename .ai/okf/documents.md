@@ -3,13 +3,13 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-15 (HOM-167, HOM-237, HOM-166, HOM-171, HOM-225)
+updated: 2026-11-15 (HOM-230, HOM-167, HOM-237, HOM-166, HOM-171, HOM-225)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
 
 ## Facts
-- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`. Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, terminy, mcp, tailscale. OCR `pol+eng`.
+- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`, HTTPS `https://lab.home:8000` via CT 107 (card `lab-https`; `lab.home` is in `PAPERLESS_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`). Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, terminy, mcp, tailscale. OCR `pol+eng`.
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (converter for ZIP/pptx/Pages → PDF), `do-druku` (ASN sticker PDFs).
 - Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag.
 - Workflow "PDF: zdejmij hasło" tries owner's password list; passwords are stored in plain text in the DB and in the export (same access level as the documents). Helper: `pdf-haslo` (reads via `read -rs`).
