@@ -355,5 +355,16 @@ class TestBezpieczenstwo(unittest.TestCase):
         self.assertIn("sprzatanie.py", pliki)
 
 
+    def test_compose_mounts_everything_odsiew_needs(self):
+        """sprzatanie imports odsiew.py: every /app mount of odsiew must be in sprzatanie too
+        (a missing wyjazdy/loty mount broke `przenies` with ModuleNotFoundError, HOM-173)."""
+        with open(os.path.join(HERE, "docker-compose.yml")) as f:
+            compose = f.read()
+        blok_s = compose.split("\n  sprzatanie:\n", 1)[1].split("\n  dovecot:\n", 1)[0]
+        blok_o = compose.split("\n  odsiew:\n", 1)[1].split("\n  sprzatanie:\n", 1)[0]
+        mont = lambda b: set(re.findall(r"- (\./[\w.-]+:/app/[\w.-]+:ro)", b))
+        brak = mont(blok_o) - mont(blok_s)
+        self.assertEqual(brak, set(), f"sprzatanie lacks mounts: {sorted(brak)}")
+
 if __name__ == "__main__":
     unittest.main()
