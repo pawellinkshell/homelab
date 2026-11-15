@@ -1708,9 +1708,41 @@ def summary_updates():
     return 0, 0, "wszystko aktualne"
 
 
+# Dysk systemowy CT 101 (HOM-249): obrazy Dockera rosną z każdą aktualizacją. Katalog danych
+# hoststats leży na tym dysku, więc statvfs("/data") = zajętość / CT 101. Powyżej progu linia
+# „hosty” w podsumowaniu żółknie, a smoke (pole dysk_ct101 w /api/summary) zgłasza błąd.
+CT101_DISK_WARN, CT101_DISK_CRIT = 85, 95  # %
+
+
+def ct101_disk(path="/data"):
+    try:
+        st = os.statvfs(path)
+    except OSError:
+        return None
+    size = st.f_blocks * st.f_frsize
+    if not size:
+        return None
+    free = st.f_bavail * st.f_frsize
+    return {"procent": round(100 * (size - free) / size, 1), "wolne_gb": round(free / 1e9, 1)}
+
+
+def summary_ct101_disk(d):
+    if d is None:
+        return 0, ""
+    p = d["procent"]
+    if p < CT101_DISK_WARN:
+        return 0, ""
+    lvl = 2 if p >= CT101_DISK_CRIT else 1
+    return lvl, f"dysk CT 101 {num(p)} % (wolne {num(d['wolne_gb'])} GB)"
+
+
 def summary_render(now=None):
     now = time.time() if now is None else now
     h_lvl, h_n, h_txt = summary_hosts()
+    disk = ct101_disk()
+    c_lvl, c_txt = summary_ct101_disk(disk)
+    if c_lvl:
+        h_lvl, h_n, h_txt = max(h_lvl, c_lvl), h_n + 1, f"{h_txt} · {c_txt}"
     n_lvl, n_n, n_txt = summary_network()
     b_lvl, b_txt = summary_backup(now)
     u_lvl, u_n, u_txt = summary_updates()
@@ -1736,6 +1768,7 @@ def summary_render(now=None):
         "aktualizacje": f"{DOT[u_lvl] if u_lvl or not u_n else '🟠'} {u_txt}",
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
+        "dysk_ct101": disk,
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
         # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {

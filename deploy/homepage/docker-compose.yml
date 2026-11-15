@@ -95,3 +95,60 @@ services:
       - no-new-privileges:true
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Beszel (HOM-249): historia CPU/RAM/sieci każdego kontenera Dockera w CT 101. Hub z interfejsem
+  # na :8160, dane (PocketBase/SQLite) w ./beszel-data, w nocnym vzdump CT 101. Pierwsze konto
+  # (admin) z beszel.env (600, wzór beszel.env.example), hasło generowane w CT 101, nie w repo.
+  beszel:
+    image: henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
+    container_name: beszel
+    restart: unless-stopped
+    ports:
+      - "192.168.51.12:8160:8090"
+    environment:
+      APP_URL: http://192.168.51.12:8160
+    env_file:
+      - path: beszel.env
+        required: false
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./beszel-data:/beszel_data
+
+  # Agent Beszela: czyta Dockera tylko przez docker-socket-proxy (bez gniazda, bez POST).
+  # Hub łączy się z nim po SSH w sieci stosu (beszel-agent:45876); KEY = klucz publiczny huba
+  # w beszel-agent.env (to nie sekret, ale pochodzi z danych huba, więc poza repo).
+  beszel-agent:
+    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+    container_name: beszel-agent
+    restart: unless-stopped
+    depends_on:
+      - docker-socket-proxy
+    environment:
+      LISTEN: "45876"
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+    env_file:
+      - path: beszel-agent.env
+        required: false
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+  # Gatus (HOM-249): historia dostępności usług, sondy jak siteMonitor na kafelkach.
+  # Konfiguracja tylko z repo (gatus/config.yaml), historia w SQLite ./gatus-data (vzdump CT 101).
+  gatus:
+    image: ghcr.io/twin/gatus:v5.38.0@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415
+    container_name: gatus
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "192.168.51.12:8170:8080"
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+      TZ: Europe/Warsaw
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./gatus/config.yaml:/config/config.yaml:ro
+      - ./gatus-data:/data

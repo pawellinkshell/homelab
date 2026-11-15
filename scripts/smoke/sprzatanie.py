@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Weekly Docker cleanup in CT 101 over `ssh docker` (HOM-249).
+
+Removes images no container uses for at least 7 days, except the rollback image: per
+repository that has a container, the newest unused image created before the newest image
+in use (the version `app-rollback` / renowacja would go back to). Then prunes the build
+cache unused for 7 days. Docker has no "last used" time, so the first time an image is
+seen unused is kept in a state file.
+
+Runs from `homelab-sprzatanie.timer` in CT 103 (Sunday 07:10, after the Saturday Renovate
+window). `--teraz` ignores the 7-day wait (one-off reclaim), `--sucho` only prints.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+
+STATE = "/var/lib/homelab-sprzatanie/stan.json"
+WAIT_DAYS = 7
+BACKUP_WINDOW = (dt.time(1, 30), dt.time(5, 0))  # same window renowacja skips
+
+
+def ssh(cmd, timeout=600):
+    r = subprocess.run(["ssh", "docker", cmd], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError(f"ssh docker {cmd!r}: {r.stderr.strip()[:300]}")
+    return r.stdout
+
+
+def repo_of(img):
+    # With the containerd image store, RepoTags may hold "repo@sha256:…" for digest pulls.
+    for ref in (img.get("RepoTags") or []) + (img.get("RepoDigests") or []):
+        ref = ref.split("@", 1)[0]
+        name, _, tag = ref.rpartition(":")
+        return name if name and "/" not in tag else ref
+    return None
+
+
+def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS):
+    """Return (remove, keep_rollback): lists of image dicts.
+
+    images: `docker image inspect` dicts; used_ids: image ids of all containers (any state);
+    first_unused: id -> ISO time the image was first seen unused (None = ignore the wait).
+    """
+    newest_used = {}
+    for img in images:
+        r = repo_of(img)
+        if img["Id"] in used_ids and r:
+            if r not in newest_used or img["Created"] > newest_used[r]:
+                newest_used[r] = img["Created"]
+    rollback = {}
+    for img in images:
+        r = repo_of(img)
+        if img["Id"] in used_ids or r not in newest_used:
+            continue
+        if img["Created"] < newest_used[r] and (r not in rollback
+                                                or img["Created"] > rollback[r]["Created"]):
+            rollback[r] = img
+    keep = {i["Id"] for i in rollback.values()}
+    remove = []
+    for img in images:
+        if img["Id"] in used_ids or img["Id"] in keep:
+            continue
+        if first_unused is not None:
+            seen = first_unused.get(img["Id"])
+            if not seen or now - dt.datetime.fromisoformat(seen) < dt.timedelta(days=wait_days):
+                continue
+        remove.append(img)
+    return remove, list(rollback.values())
+
+
+def update_state(state, images, used_ids, now):
+    """Remember when each image was first seen unused; forget used or gone ones."""
+    ids = {i["Id"] for i in images}
+    out = {k: v for k, v in state.items() if k in ids and k not in used_ids}
+    for i in images:
+        if i["Id"] not in used_ids:
+            out.setdefault(i["Id"], now.isoformat(timespec="seconds"))
+    return out
+
+
+def label(img):
+    tags = img.get("RepoTags") or []
+    name = tags[0] if tags else f"{repo_of(img) or '<brak>'}@{img['Id'][7:19]}"
+    return f"{name} ({img['Size'] / 1e9:.2f} GB, {img['Created'][:10]})"
+
+
+def rm_args(img):
+    # Every tag at once, so a multi-tag image goes in one call; untagged images by id.
+    # Digest refs ("repo@sha256:…") vanish with the last tag, so they are left out.
+    return [t for t in img.get("RepoTags") or [] if "@" not in t] or [img["Id"]]
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def save(path, data):
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def disk():
+    return ssh("df -h --output=pcent,avail / | tail -1").split()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--teraz", action="store_true", help="ignore the 7-day wait")
+    ap.add_argument("--sucho", action="store_true", help="dry run: print the plan only")
+    ap.add_argument("--stan", default=STATE)
+    a = ap.parse_args(argv)
+    now = dt.datetime.now()
+    if not a.teraz and BACKUP_WINDOW[0] <= now.time() < BACKUP_WINDOW[1]:
+        print("okno backupu, pomijam")
+        return 0
+    used = set(ssh("docker ps -aq --no-trunc | xargs -r docker inspect -f '{{.Image}}'").split())
+    ids = sorted(set(ssh("docker image ls -q --no-trunc").split()))
+    images = json.loads(ssh("docker image inspect " + " ".join(ids))) if ids else []
+    state = update_state(load(a.stan), images, used, now)
+    remove, keep = plan(images, used, None if a.teraz else state, now)
+    print("przed: dysk " + " wolne ".join(disk()))
+    for img in keep:
+        print(f"zostaje do wycofania: {label(img)}")
+    for img in remove:
+        print(f"{'usunąłbym' if a.sucho else 'usuwam'}: {label(img)}")
+    if a.sucho:
+        return 0
+    errors = 0
+    for img in remove:
+        try:
+            ssh("docker image rm " + " ".join(rm_args(img)))
+            state.pop(img["Id"], None)
+        except RuntimeError as e:  # e.g. a container started from it meanwhile
+            errors += 1
+            print(f"nie usunięto {label(img)}: {e}", file=sys.stderr)
+    cache = "docker builder prune -af" if a.teraz else f"docker builder prune -af --filter until={WAIT_DAYS * 24}h"
+    print(ssh(cache).strip().splitlines()[-1:] or "")
+    save(a.stan, state)
+    print("po: dysk " + " wolne ".join(disk()))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

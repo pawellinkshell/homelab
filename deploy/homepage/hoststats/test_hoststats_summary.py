@@ -36,14 +36,16 @@ class Summary(unittest.TestCase):
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
 
-    def render(self, hosts=None, router=None, updates=None, mail=None):
+    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
+        disk = disk or {"procent": 76.0, "wolne_gb": 14.2}
         updates = updates or {}
         with mock.patch.object(self.h, "render", side_effect=lambda host: hosts[host]), \
              mock.patch.object(self.h, "router_render", return_value=router or ROUTER_OK), \
              mock.patch.object(self.h, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
-             mock.patch.object(self.h, "mail_render", return_value=mail or MAIL_OK):
+             mock.patch.object(self.h, "mail_render", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h, "ct101_disk", return_value=disk):
             return self.h.summary_render(self.now)
 
     def test_level_and_plain(self):
@@ -109,6 +111,22 @@ class Summary(unittest.TestCase):
         out = self.render()
         self.assertEqual((out["stan"], out["menu"]["Kopie i aktualizacje"]),
                          ("🟡 do sprawdzenia: kopie", {"n": 1, "poziom": 1}))
+
+    def test_ct101_disk_field_and_warning(self):
+        out = self.render()
+        self.assertEqual(out["dysk_ct101"], {"procent": 76.0, "wolne_gb": 14.2})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")
+        out = self.render(disk={"procent": 87.0, "wolne_gb": 7.7})
+        self.assertEqual(out["stan"], "🟡 do sprawdzenia: hosty")
+        self.assertTrue(out["hosty"].endswith("· dysk CT 101 87 % (wolne 8 GB)"), out["hosty"])
+        self.assertEqual(out["menu"]["Infrastruktura"], {"n": 1, "poziom": 1})
+        out = self.render(disk={"procent": 96.0, "wolne_gb": 2.0})
+        self.assertTrue(out["stan"].startswith("🔴 awaria"))
+
+    def test_ct101_disk_reads_statvfs(self):
+        d = self.h.ct101_disk(self.tmp.name)
+        self.assertTrue(0 <= d["procent"] <= 100 and d["wolne_gb"] >= 0)
+        self.assertIsNone(self.h.ct101_disk("/nie/ma/takiego/katalogu"))
 
 
 class UpdateRows(unittest.TestCase):
@@ -191,7 +209,6 @@ class UpdateRows(unittest.TestCase):
     def test_history_row(self):
         self.assertEqual(self.h.history_label((48, 83, 10), (46, 83, 70), "°C"), "24 h 48–83 °C · 7 dni 46–83 °C")
         self.assertEqual(self.h.history_label((0, 0, 0), (0, 0, 0), "%"), "— brak danych")
-
 
 if __name__ == "__main__":
     unittest.main()
