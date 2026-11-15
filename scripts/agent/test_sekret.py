@@ -22,6 +22,7 @@ sk = importlib.util.module_from_spec(_spec)
 _loader.exec_module(sk)
 
 EMAIL = "Agent-CT103@sejf.home.arpa"
+USER_ID = "user-ct103"
 MASTER = "haslo"
 KDF = {"kdf": 0, "kdfIterations": 1000}
 ORG, COL, GEN = "org-1", "col-agenci", "col-gen"
@@ -116,7 +117,7 @@ def fake_sync(gen=True, gen_readonly=False, extra=()):
     if gen:
         cols.append({"id": GEN, "organizationId": ORG, "name": sk.enc_encrypt(sk.GEN_COLLECTION, org_key),
                      "readOnly": gen_readonly})
-    data = {"profile": {"email": EMAIL, "key": sk.enc_encrypt(user_key, mk),
+    data = {"profile": {"id": USER_ID, "email": EMAIL, "key": sk.enc_encrypt(user_key, mk),
                         "privateKey": sk.enc_encrypt(PKCS8, user_key),
                         "organizations": [{"id": ORG, "name": "Homelab", "type": 2,
                                            "key": "4." + base64.b64encode(oaep_encrypt(org_key, N, E)).decode()}]},
@@ -209,6 +210,7 @@ class VaultView(unittest.TestCase):
         self.assertEqual(body["collectionIds"], [GEN])
         c = body["cipher"]
         self.assertEqual(c["organizationId"], ORG)
+        self.assertEqual(c["encryptedFor"], USER_ID)
         self.assertNotIn("wartosc", str(body))
         self.assertEqual(sk.enc_decrypt(c["login"]["password"], self.org_key), b"wartosc")
         self.assertEqual(sk.enc_decrypt(c["name"], self.org_key), "Nowy — wpis".encode())
