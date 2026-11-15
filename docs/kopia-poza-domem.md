@@ -184,7 +184,7 @@ Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na 
 
 #### Krok 1. Projekt w konsoli Google Cloud
 
-1. Otwórz <https://console.cloud.google.com/projectcreate> (konto Google z 2 TB, to samo co dla kopii).
+1. Otwórz <https://console.cloud.google.com/projectcreate>. Projekt może należeć do dowolnego Twojego konta Google (u nas: konto „J”); konto z 2 TB, na które idzie kopia, wybierasz dopiero przy logowaniu w kroku 6.
 2. Nazwa projektu: `homelab-rclone`, **Utwórz**. Poczekaj, aż projekt się utworzy i wybierz go na górnym pasku.
 
 #### Krok 2. Włącz Google Drive API
@@ -198,15 +198,22 @@ Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na 
 2. Nazwa aplikacji: `homelab-rclone`; adres e-mail pomocy: Twoje konto; **Dalej**.
 3. Odbiorcy: **Zewnętrzni** (External); **Dalej**. Dane kontaktowe: Twój e-mail; zaakceptuj zasady; **Utwórz**.
 4. **Dostęp do danych** (Data Access) → **Dodaj lub usuń zakresy** → zaznacz `https://www.googleapis.com/auth/drive` → **Aktualizuj** → **Zapisz**.
-5. **Odbiorcy** (Audience) → **Opublikuj aplikację** (Publish app) → **Potwierdź**. Status ma być **W produkcji** (In production).
+5. **Elementy marki** (Branding): Google wymaga do publikacji strony głównej i polityki prywatności. Wpisz:
+   - **Strona główna aplikacji:** `https://pawellinkshell.github.io/`
+   - **Link do polityki prywatności aplikacji:** `https://pawellinkshell.github.io/prywatnosc.html`
+   - **Autoryzowane domeny** → **Dodaj domenę:** `pawellinkshell.github.io`
+   - logo i warunki korzystania zostaw puste (logo wymusza weryfikację); **Zapisz**.
+
+   Strona to publiczne repozytorium [`pawellinkshell.github.io`](https://github.com/pawellinkshell/pawellinkshell.github.io) z dwoma plikami (`index.html`, `prywatnosc.html`), bez żadnych informacji o homelabie. Bez tych pól przycisk **Opublikuj aplikację** jest wyszarzony.
+6. **Odbiorcy** (Audience) → odśwież stronę → **Opublikuj aplikację** (Publish app) → **Potwierdź**. Status ma być **W wersji produkcyjnej** (In production). Żółty komunikat „Twoja aplikacja wymaga weryfikacji” zignoruj: nie wysyłaj aplikacji do weryfikacji, bez niej działa do 100 kont. Użytkowników testowych nie dodawaj.
 
 Publikacja jest konieczna: w trybie **Testowanie** Google unieważnia token odświeżania po 7 dniach i kopia przestałaby się logować. Aplikacja bez weryfikacji Google działa dla Twojego konta; przy logowaniu zobaczysz ostrzeżenie „Google nie zweryfikowało tej aplikacji” (krok 6: **Zaawansowane** → **Przejdź do homelab-rclone (niebezpieczne)**). To Twoja własna aplikacja, nie ma tu ryzyka.
 
-#### Krok 4. Klient OAuth typu Aplikacja na komputer
+#### Krok 4. Klient OAuth typu Aplikacja komputerowa
 
 1. Otwórz <https://console.cloud.google.com/auth/clients> → **Utwórz klienta**.
-2. Typ aplikacji: **Aplikacja na komputer** (Desktop app); nazwa `rclone-pve`; **Utwórz**.
-3. Skopiuj **Identyfikator klienta** i **Tajny klucz klienta** (możesz też pobrać JSON). Nie wklejaj ich do czatu ani do repozytorium; zapisz je w Vaultwardenie we wpisie `Kopia poza domem — klucz Google rclone`.
+2. Typ aplikacji: **Aplikacja komputerowa** (Desktop app); nazwa `rclone-pve`; pola „Używaj tego klienta w przypadku agenta opartego na AI” nie zaznaczaj; **Utwórz**.
+3. Skopiuj **Identyfikator klienta** i **Tajny klucz klienta** (możesz też pobrać JSON). Nie wklejaj ich do czatu ani do repozytorium; zapisz je w Vaultwardenie: **Dodaj → Dane logowania**, nazwa `Kopia poza domem — klucz Google rclone`, identyfikator w polu „Nazwa użytkownika”, tajny klucz w polu „Hasło”, w Twoim prywatnym sejfie (nie w kolekcji agentów).
 
 #### Krok 5. Zatrzymaj bieżący przebieg i zrób kopię konfiguracji (na `pve`, jako root)
 
