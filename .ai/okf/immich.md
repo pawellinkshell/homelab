@@ -2,8 +2,8 @@
 type: Module
 description: Immich photo library in CT 101: storage, versions, read access for agents, duplicates (HOM-9).
 code_refs: [scripts/immich/**]
-docs: [docs/immich-duplikaty.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-updated: 2026-11-14 (HOM-9)
+docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
+updated: 2026-11-15 (HOM-121)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Immich
@@ -14,6 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Backup: library to PBS group `host/immich-library-auto` after nightly vzdump (card `backup`).
 - Immich rejects identical files (same checksum) on upload: no exact copies exist. `+1`/`+2` in a filename = same name on the same day, almost always a different photo. Real duplicates = near-identical images found by the „Duplicate Detection” job (`GET /api/duplicates`).
 - Agent read access: no Immich key in CT 103 yet (`smoke-immich` dropped: smoke reads through the gate, HOM-247); gate port 8201 not deployed (HOM-247). HOM-9 asks for `~/.config/homelab/immich-duplikaty` (`duplicate.read`, `asset.read`, `album.read`, `server.statistics`).
+- iPhone backup off-home (HOM-121, verified 2026-11-15): no Tailscale sidecar. Tailscale On Demand (cellular Always, home Wi-Fi Except On) + `pve` subnet route reaches `http://192.168.51.12:2283`; app has „Automatic URL switching” on (home Wi-Fi: local URL, external list: same LAN URL). App „Opcje kopii zapasowej”: photos over cellular ON, videos over cellular OFF (owner choice), album sync OFF. Uploads stuck off-home = check the cellular toggle first.
 - Imports still pending: HOM-6, HOM-7, HOM-113. Duplicate cleanup waits for them.
 
 ## Do

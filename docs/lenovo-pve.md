@@ -71,7 +71,9 @@ Po aktualizacji Immicha sprawdź, czy Power Tools nadal widzi sieć `immich_defa
 
 ### Klienci Immicha
 
-- iPhone: aplikacja Immich robi kopię zdjęć, adres serwera `http://immich.home:2283`; poza domem działa przez Tailscale i subnet router `pve` (On Demand: w sieci komórkowej zawsze, w domowym Wi-Fi wyłączony; [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale)).
+- iPhone: aplikacja Immich robi kopię zdjęć ([HOM-121](https://linear.app/pawel-linkshell-homelab/issue/HOM-121)). Bez sidecara Tailscale: poza domem ruch idzie przez Tailscale i subnet router `pve` na zwykły adres LAN. Tailscale ma tryb On Demand (sieć komórkowa: zawsze; domowe Wi-Fi: wyłączony, „Except On”; [Dostęp zdalny](service-addresses.md#dostęp-zdalny-tailscale)). Sprawdzone 2026-11-15 na LTE: tunel włącza się sam, `http://192.168.51.12:2283` odpowiada.
+    - Adres serwera: w aplikacji włączone „Automatic URL switching”; w domowym Wi-Fi adres lokalny `http://immich.home:2283`, na liście adresów zewnętrznych ten sam adres LAN (przez tunel).
+    - „Opcje kopii zapasowej”: **„Zdjęcia: używaj danych komórkowych” włączone** (przy wyłączonym wysyłka poza domem stoi; po włączeniu doszło 44 zdjęć). **Filmy przez dane komórkowe: wyłączone** (decyzja właściciela, filmy czekają na Wi-Fi). Synchronizacja albumów wyłączona.
 - Masowy import z komputera: oficjalny Immich CLI; archiwa Google Takeout były importowane narzędziem `immich-go`.
 
 ### claude-gate (host `pve`)
