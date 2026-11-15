@@ -219,6 +219,8 @@ def sekcja(stan, now):
         try:
             if isinstance(p, dict) and p.get("ok") and isinstance(p.get("nocleg"), (int, float)):
                 lines += linie(p)
+                if sum(1 for x in lines if x.startswith("•")) >= MAX_PROPOZYCJI:
+                    break   # the engine keeps more candidates than the summary shows
         except (KeyError, TypeError, ValueError):
             continue   # a malformed entry never breaks the summary
     if not lines:

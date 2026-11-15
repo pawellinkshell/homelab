@@ -869,6 +869,26 @@ class RuleReview(WeeklySummary):
         self.o.przeglad_tygodniowy(self.db, p + 7 * 86400, ok, lambda t: "brak-klucza-linear")
         self.assertFalse(self.o.czas_na_przeglad(self.db, p + 7 * 86400))     # no key: done
 
+    def test_city_break_fares_schedule(self):
+        p = self.PONIEDZIALEK
+        tok = os.path.join(self.tmp, "travelpayouts")
+        with mock.patch.object(self.o.loty, "TOKEN_PLIK", tok):
+            self.assertFalse(self.o.czas_na_loty(self.db, p))                  # no token: never
+            pisz(tok, "t")
+            self.assertFalse(self.o.czas_na_loty(self.db, p + 86400))          # Tuesday
+            self.assertTrue(self.o.czas_na_loty(self.db, p))
+            zly = mock.Mock(side_effect=OSError("sieć"))
+            with mock.patch.object(self.o.loty, "przebieg", zly):
+                for _ in range(self.o.PRZEGLAD_PROBY):
+                    self.assertTrue(self.o.czas_na_loty(self.db, p))
+                    self.assertIn("OSError", self.o.loty_tygodniowe(self.db, p)["blad"])
+            self.assertFalse(self.o.czas_na_loty(self.db, p))                  # 3 failures
+            ok = mock.Mock(return_value={"ts": p, "kandydaci": 2})
+            with mock.patch.object(self.o.loty, "przebieg", ok):
+                self.assertEqual(self.o.loty_tygodniowe(self.db, p + 7 * 86400)["kandydaci"], 2)
+            self.assertEqual(ok.call_args[0][0], self.o.STAN)
+            self.assertFalse(self.o.czas_na_loty(self.db, p + 7 * 86400))      # done this week
+
     def test_cli_prints_without_sending(self):
         post = mock.Mock()
         with mock.patch.object(self.o, "do_linear", post), \
