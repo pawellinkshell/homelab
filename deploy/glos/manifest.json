@@ -1,0 +1,8 @@
+{
+  "description": "Voice assistant stack in CT 101: Wyoming Piper + Speech-to-Phrase (pve-op app-deploy, HOM-259). Not here: .env, piper-data/, s2p-models/, s2p-train/.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "zdania/pl/homelab.yaml", "mode": "0644", "restart": ["speech-to-phrase"]}
+  ]
+}

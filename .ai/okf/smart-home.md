@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
-code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py]
-docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md]
-updated: 2026-11-15 (HOM-291, HOM-261, HOM-262, HOM-267, HOM-258)
+code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, deploy/glos/docker-compose.yml, deploy/glos/zdania/pl/homelab.yaml]
+docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md, deploy/glos/README.md]
+updated: 2026-11-15 (HOM-291, HOM-261, HOM-262, HOM-267, HOM-258, HOM-259)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Smart home (hubs → Home Assistant)
@@ -20,6 +20,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Inventory 2026-11-14 (`smart-home-inwentarz`, HOM-267; exports and report only in CT 103 `~/smart-home-inwentarz/`, never in the repo or Linear): ~155 physical devices. Hue 32 (24 offline), DIRIGERA 23, Aqara 118 = 92 own + 26 Hue copies via a dead Matter link, Tuya 53 = 11 + 42 orphan Aqara sub-devices, LG 1, Electrolux 2. Count Aqara only from the Aqara cloud. Findings: HOM-267 comment.
 - Aqara Open API rate-limits (code 429): a full export (~1,100 detail calls) can exhaust the quota for a while; the script retries with backoff and stops after 5 refusals in a row.
 - iRobot robots (Roomba s9+, Braava m6) and most Wi-Fi IoT are not reachable from CT 103 (separate Wi-Fi); `roomba-dodaj` records them by hand. Withings/Garmin: device lists only, never health values.
+- Voice assistant (HOM-259, owner 2026-11-15: variant A, no Voice PE, iPhone HA app as mic, HomePod mini "Kitchen" as AirPlay speaker via the Apple TV integration): stack `glos` in CT 101 `/opt/glos`, Wyoming Piper `:10200` (Polish voices gosia, darkman, mc_speech, bass, mls_6892) and Speech-to-Phrase `:10300` pinned to 1.4.x (newer lines lack Polish; model `pl_PL-coqui`, Coqui STT, not Kaldi). Built-in Polish templates are tiny, so `deploy/glos/zdania/pl/homelab.yaml` adds sentences copied from home-assistant/intents `tests/pl` (validate with hassil before a PR). HA matches area names literally: areas need locative aliases ("salonie"). s2p needs an admin HA token (`homeassistant/expose_entity/list` is admin-only) in `/opt/glos/.env`, vault item `Home Assistant — speech-to-phrase`. Claude for free questions: HOM-315 (new secret; s2p cannot transcribe free speech).
 - Split: in-system scenes stay in the vendor hub; HA owns cross-system automations, notifications and the dashboard; one automation owner per device.
 
 ## Do
@@ -27,6 +28,7 @@ stale_after: 2027-02-11T00:00:00Z
 2. Matter fabric = the 16-hex prefix of a `_matter._tcp` instance name; HA (python-matter-server) uses small sequential node ids.
 3. Inventory: `smart-home-inwentarz stan|eksport|raport` (Roomba and Garmin need the venv from `scripts/smart-home/requirements.txt`, see the doc's „Zależności”).
 4. Owner steps and phases: `docs/smart-home-plan.md`; Aqara pilot: HOM-258.
+5. Voice: `python3 scripts/smoke/smoke.py glos` (Wyoming `describe` → `info` with `pl`); new sentence → edit `zdania/pl/homelab.yaml`, `app-deploy glos` restarts s2p, which retrains (1–3 min).
 
 ## Don't
 - Never suggest HomeKit Controller for a hub already paired with Apple Home (one HomeKit controller only).
