@@ -1438,5 +1438,188 @@ class AppDeploy(DeployBase):
         self.assertIn("/usr/local/sbin/update-report (update-report)", out)
 
 
+class SelfUpdate(DeployBase):
+    """self-update (HOM-286): pve-op and policy.toml from origin/main, tests before the swap."""
+
+    BIN, POLICY = "/usr/local/sbin/pve-op", "/etc/pve-op/policy.toml"
+    TESTS = "/test_pve_op.py"
+
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(HERE, "policy.toml")) as f:
+            self.policy = f.read()
+
+    def self_commit(self, binary="#!/usr/bin/python3 -I\nprint('v2')\n", policy=None,
+                    tests="import sys\nsys.exit(0)\n"):
+        self.commit({"deploy/pve-op/pve-op": binary,
+                     "deploy/pve-op/policy.toml": self.policy if policy is None else policy,
+                     "deploy/pve-op/test_pve_op.py": tests})
+
+    def put(self, dest, content, mode=0o644):
+        path = self.host(dest)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content)
+        os.chmod(path, mode)
+
+    def read(self, dest):
+        with open(self.host(dest)) as f:
+            return f.read()
+
+    def old_install(self):
+        self.put(self.BIN, "#!/usr/bin/python3 -I\nprint('v1')\n", 0o755)
+        self.put(self.POLICY, "# old policy\n")
+
+    def test_file_list_is_fixed_in_code(self):
+        self.assertEqual([d for _, d, _ in po.SELF_FILES], [self.BIN, self.POLICY])
+        self.assertEqual([s for s, _, _ in po.SELF_FILES],
+                         ["deploy/pve-op/pve-op", "deploy/pve-op/policy.toml"])
+        self.assertIn("pve-op", po.DEPLOY_DENY_COMPONENTS)   # never through `deploy`
+        self.assertIn("claude-gate", po.DEPLOY_DENY_COMPONENTS)
+        self.assertTrue(POL["self_update"]["allowed"])
+
+    def test_install_with_tests_backup_and_tile(self):
+        self.old_install()
+        self.self_commit()
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v2')\n")
+        self.assertEqual(self.read(self.POLICY), self.policy)
+        self.assertEqual(os.stat(self.host(self.BIN)).st_mode & 0o7777, 0o755)
+        self.assertEqual(os.stat(self.host(self.POLICY)).st_mode & 0o7777, 0o644)
+        # the new version's tests ran first (isolated python, temp copy), then `help`
+        self.assertEqual(self.calls[0][:2], ["python3", "-I"])
+        self.assertTrue(self.calls[0][2].endswith(self.TESTS))
+        self.assertTrue(self.calls[0][2].startswith(po.TMP_DIR))
+        self.assertEqual(self.calls[1], [self.host(self.BIN), "help"])
+        self.assertEqual(os.listdir(po.TMP_DIR), [])  # temp copy removed
+        last = self.last()
+        self.assertEqual((last["op"], last["decision"], last["tests"]), ("self-update", "executed", "ok"))
+        self.assertEqual(last["changed"], ["pve:" + self.BIN, "pve:" + self.POLICY])
+        self.assertEqual(last["count_today"], 1)
+        with open(os.path.join(last["backup"], "pve" + self.BIN)) as f:
+            self.assertEqual(f.read(), "#!/usr/bin/python3 -I\nprint('v1')\n")
+        with open(os.path.join(last["backup"], "pve" + self.POLICY)) as f:
+            self.assertEqual(f.read(), "# old policy\n")
+        self.assertTrue(last["backup"].startswith(os.path.join(po.BACKUP_DIR, "pve-op")))
+        with open(po.SUMMARY_FILE) as f:
+            s = json.load(f)
+        self.assertEqual((s["self_update"]["commit"], s["self_update"]["rc"]),
+                         (last["commit"][:12], 0))
+        # later operations keep the self-update line on the tile
+        self.main("status", "104", "cezar.service")
+        with open(po.SUMMARY_FILE) as f:
+            self.assertEqual(json.load(f)["self_update"]["commit"], last["commit"][:12])
+
+        self.calls.clear()
+        rc, out = self.main("self-update")
+        self.assertEqual((rc, self.calls), (0, []), out)
+        self.assertIn("nothing to do", out)
+
+    def test_diff_reads_only(self):
+        self.old_install()
+        self.self_commit()
+        rc, out = self.main("self-update-diff")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("changed  pve:" + self.BIN, out)
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v1')\n")
+        self.assertEqual(self.calls, [])
+        self.assertNotIn("count_today", self.last())
+        self.assertEqual(self.last()["mode"], "read")
+
+    def test_failing_tests_install_nothing(self):
+        self.old_install()
+        self.self_commit()
+        self.fail.add(self.TESTS)
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("tests failed", self.last()["msg"])
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v1')\n")
+        self.assertEqual(self.read(self.POLICY), "# old policy\n")
+        self.assertEqual(len(self.calls), 1)  # no `help`, no install
+        self.assertFalse(os.path.exists(os.path.join(po.BACKUP_DIR, "pve-op")))
+
+    def test_failing_help_rolls_back(self):
+        self.put(self.BIN, "#!/usr/bin/python3 -I\nprint('v1')\n", 0o700)  # policy was missing
+        self.self_commit()
+        self.fail.add(" help")
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 1, out)
+        last = self.last()
+        self.assertTrue(last["rolled_back"])
+        self.assertIn("previous version restored", last["msg"])
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v1')\n")
+        self.assertEqual(os.stat(self.host(self.BIN)).st_mode & 0o7777, 0o700)
+        self.assertFalse(os.path.exists(self.host(self.POLICY)))  # new file removed again
+        with open(po.SUMMARY_FILE) as f:
+            self.assertEqual(json.load(f)["self_update"]["rc"], 1)
+
+    def test_bad_files_rejected_before_tests(self):
+        self.old_install()
+        for kw in ({"binary": "#!/usr/bin/python3 -I\ndef (:\n"},
+                   {"binary": "#!/bin/sh\nreboot\n"},
+                   {"policy": "[limits\n"},
+                   {"policy": "[limits]\nmutating_per_day = 5\n"}):
+            self.calls.clear()
+            self.self_commit(**kw)
+            rc, out = self.main("self-update")
+            self.assertEqual(rc, 1, (kw, out))
+            self.assertIn("new version rejected", self.last()["msg"])
+            self.assertEqual(self.calls, [])
+            self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v1')\n")
+
+    def test_shadow_runs_tests_installs_nothing(self):
+        self.old_install()
+        self.self_commit()
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        rc, out = self.main("self-update")
+        self.assertEqual((rc, self.last()["decision"]), (0, "shadow"), out)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.read(self.BIN), "#!/usr/bin/python3 -I\nprint('v1')\n")
+
+    def test_symlink_on_host_refused(self):
+        self.self_commit()
+        os.makedirs(self.host("/usr/local/sbin"))
+        os.symlink("/tmp/x", self.host(self.BIN))
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("symlink", self.last()["msg"])
+
+    def test_policy_switch_window_and_args(self):
+        rc, out = self.main("self-update", "x")
+        self.assertEqual(rc, 2, out)
+        rc, out = self.main("self-update", now=BACKUP)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("backup window", out)
+        with open(po.POLICY_FILE, "w") as f:
+            f.write(self.policy.replace("allowed = true", "allowed = false"))
+        rc, out = self.main("self-update")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("off in the policy", out)
+        rc, out = self.main("deploy", "pve-op")
+        self.assertEqual(rc, 3, out)
+
+    def test_can_i(self):
+        rc, out = self.main("can-i", "self-update")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lane 2", out)
+        self.assertIn(self.BIN, out)
+        self.assertEqual(self.calls, [])
+
+    def test_self_tests_real_python(self):
+        """The temp copy holds all three files side by side and is removed afterwards."""
+        new = {"deploy/pve-op/pve-op": b"x", "deploy/pve-op/policy.toml": b"y"}
+        check = (b"import os, sys\nh = os.path.dirname(os.path.abspath(__file__))\n"
+                 b"sys.exit(0 if sorted(os.listdir(h)) == ['policy.toml', 'pve-op', "
+                 b"'test_pve_op.py'] else 5)\n")
+        with mock.patch.object(po, "run", REAL_RUN):
+            self.assertEqual(po.self_tests(new, check)[0], True)
+            ok, tail = po.self_tests(new, b"raise SystemExit('boom')\n")
+            self.assertEqual(ok, False)
+            self.assertIn("boom", tail)
+        self.assertEqual(os.listdir(po.TMP_DIR), [])
+
+
 if __name__ == "__main__":
     unittest.main()
