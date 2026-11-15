@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for noclegi.py and its odsiew wiring (HOM-283).
+"""Unit tests for wyjazdy.py and its odsiew wiring (HOM-283).
 Run: python3 deploy/poczta/test_noclegi.py
 No network and no real Claude: a fake `claude` script answers and records what it was given."""
 import json
@@ -13,7 +13,6 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import noclegi  # noqa: E402
 import wyjazdy  # noqa: E402
 from test_odsiew import load, pisz  # noqa: E402
 from test_wyjazdy import DANE, OFERTA  # noqa: E402
@@ -41,13 +40,13 @@ def kandydaci(dane, n=4):
 
 class Answer(unittest.TestCase):
     def test_valid_hotel(self):
-        h = noclegi.odpowiedz("Here {you} go:\n" + json.dumps(HOTEL) + "\nNote: {check} it.")
+        h = wyjazdy.odpowiedz_noclegu("Here {you} go:\n" + json.dumps(HOTEL) + "\nNote: {check} it.")
         self.assertEqual((h["cena"], h["nazwa"], h["dzielnica"], h["zrodlo"], h["sprawdzona"]),
                          (840.0, "Casa do Bairro", "Alfama", "Booking.com", True))
-        self.assertFalse(noclegi.odpowiedz(json.dumps(dict(HOTEL, price_checked="yes")))["sprawdzona"])
+        self.assertFalse(wyjazdy.odpowiedz_noclegu(json.dumps(dict(HOTEL, price_checked="yes")))["sprawdzona"])
 
     def test_nothing_found(self):
-        self.assertIsNone(noclegi.odpowiedz('{"none": true, "reason": "sold out"}'))
+        self.assertIsNone(wyjazdy.odpowiedz_noclegu('{"none": true, "reason": "sold out"}'))
 
     def test_bad_answers_raise(self):
         for zle in (dict(HOTEL, price_pln="840"), dict(HOTEL, price_pln=True),
@@ -55,18 +54,18 @@ class Answer(unittest.TestCase):
                     dict(HOTEL, link="http://example.com/x"), dict(HOTEL, link="https://a b.com/x"),
                     dict(HOTEL, link="javascript:alert(1)"), dict(HOTEL, name=""), [1, 2]):
             with self.assertRaises(ValueError, msg=zle):
-                noclegi.odpowiedz(json.dumps(zle))
+                wyjazdy.odpowiedz_noclegu(json.dumps(zle))
         with self.assertRaises(ValueError):
-            noclegi.odpowiedz("no idea")
+            wyjazdy.odpowiedz_noclegu("no idea")
 
     def test_text_is_one_line_and_short(self):
-        h = noclegi.odpowiedz(json.dumps(dict(HOTEL, name="A\nB" + "x" * 300, district="\tStare\r")))
+        h = wyjazdy.odpowiedz_noclegu(json.dumps(dict(HOTEL, name="A\nB" + "x" * 300, district="\tStare\r")))
         self.assertNotIn("\n", h["nazwa"])
         self.assertEqual(len(h["nazwa"]), 100)
         self.assertEqual(h["dzielnica"], "Stare")
 
     def test_question_has_only_city_dates_and_people(self):
-        q = json.loads(noclegi.zapytanie(dict(OFERTA, link="https://x", przewoznik="W6"), 2))
+        q = json.loads(wyjazdy.zapytanie_noclegu(dict(OFERTA, link="https://x", przewoznik="W6"), 2))
         self.assertEqual(q, {"city": "Lizbona", "check_in": "2026-12-10", "check_out": "2026-12-13",
                              "nights": 3, "adults": 2})
 
@@ -87,7 +86,7 @@ class Pass(unittest.TestCase):
 
     def test_hotels_for_the_top_three_and_the_summary_shows_them(self):
         ask = mock.Mock(return_value=(json.dumps(HOTEL), {"cost": 0.1}))
-        w = noclegi.przebieg(self.stan, PON, ask, DANE)
+        w = wyjazdy.noclegi(self.stan, PON, ask, DANE)
         self.assertEqual((w["wywolania"], w["noclegi"], w["bledy"], w["zostalo"]), (3, 3, 0, 0))
         self.assertEqual(ask.call_args[0][2], ("WebSearch", "WebFetch"))
         plik = self.plik()
@@ -104,18 +103,18 @@ class Pass(unittest.TestCase):
 
     def test_budget_errors_and_retry(self):
         zly = mock.Mock(side_effect=RuntimeError("usage limit"))
-        w = noclegi.przebieg(self.stan, PON, zly, DANE, budzet=2)
+        w = wyjazdy.noclegi(self.stan, PON, zly, DANE, budzet=2)
         self.assertEqual((w["wywolania"], w["bledy"], w["zostalo"]), (2, 2, 3))
         self.assertIn("usage limit", w["ostatni_blad"])
         self.assertIsNone(wyjazdy.sekcja(self.stan, PON))
         szac = json.dumps(dict(HOTEL, price_checked=False))
         brak = mock.Mock(side_effect=[('{"none": true}', {}), (szac, {}),
                                       ("nie wiem", {})])
-        w = noclegi.przebieg(self.stan, PON, brak, DANE)
+        w = wyjazdy.noclegi(self.stan, PON, brak, DANE)
         self.assertEqual((w["brak"], w["noclegi"], w["bledy"], w["zostalo"]), (1, 1, 1, 1))
         plik = self.plik()["propozycje"]
         self.assertIsNone(plik[0]["hotel"])                      # nothing found: not asked again
-        self.assertEqual(noclegi.do_sprawdzenia(plik), [2])
+        self.assertEqual(wyjazdy.bez_noclegu(plik), [2])
         naglowek, lines = wyjazdy.sekcja(self.stan, PON)
         self.assertEqual(naglowek, "✈️ City break (1)")
         self.assertIn("Alfama (cena szacunkowa): https://", lines[2])
@@ -123,7 +122,7 @@ class Pass(unittest.TestCase):
     def test_without_the_file_nothing_is_asked(self):
         os.remove(os.path.join(self.stan, wyjazdy.PLIK_PROPOZYCJI))
         ask = mock.Mock()
-        self.assertIn("blad", noclegi.przebieg(self.stan, PON, ask, DANE))
+        self.assertIn("blad", wyjazdy.noclegi(self.stan, PON, ask, DANE))
         ask.assert_not_called()
 
 
@@ -213,7 +212,7 @@ class FakeClaude(unittest.TestCase):
         while self.o.czas_na_noclegi(self.db, PON) and passes < 10:
             self.o.noclegi_tygodniowe(self.db, PON)
             passes += 1
-        self.assertEqual(len(self.wywolania()), noclegi.MAX_WYWOLAN)
+        self.assertEqual(len(self.wywolania()), wyjazdy.NOCLEGI_WYWOLAN)
         self.assertEqual(passes, 1)
         # next week the budget is back
         self.o.ustaw_meta(self.db, "loty_tydzien", "2026-W48")
@@ -235,15 +234,15 @@ class GroundCosts(unittest.TestCase):
              "source": "http://a.pl/x"},                                      # not https
             {"airport": "BER", "option": "autobus", "field": "stale", "now": 40,
              "source": "https://flixbus.pl/x"}]}                               # new field ≤ 500
-        z = noclegi.odpowiedz_dojazdow(json.dumps(odp), DANE)
+        z = wyjazdy.odpowiedz_dojazdow(json.dumps(odp), DANE)
         self.assertEqual([(x["lotnisko"], x["pole"], x["bylo"], x["jest"]) for x in z],
                          [("KTW", "za_osobe", 60, 70.0), ("BER", "stale", 0, 40.0)])
-        kom = noclegi.komentarz_dojazdow("2027-Q1", z, "sonnet")
+        kom = wyjazdy.komentarz_dojazdow("2027-Q1", z, "sonnet")
         self.assertIn("KTW · pociąg · `za_osobe`: 60 → 70.0", kom)
         self.assertIn("tylko przez PR", kom)
 
     def test_question_is_our_table_without_notes(self):
-        q = json.loads(noclegi.zapytanie_dojazdow(wyjazdy.wczytaj_dojazdy()))
+        q = json.loads(wyjazdy.zapytanie_dojazdow(wyjazdy.wczytaj_dojazdy()))
         self.assertEqual(set(q["airports"]), {"WRO", "KTW", "POZ", "KRK", "BER", "PRG"})
         self.assertNotIn("zrodlo", json.dumps(q))
 

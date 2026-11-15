@@ -77,7 +77,6 @@ sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
-import noclegi  # noqa: E402  (city break hotels through Claude Code with web search, HOM-283)
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
@@ -1965,10 +1964,10 @@ def loty_tygodniowe(db, now, **kw):
     return wynik
 
 
-# City break hotels (HOM-283): after this week's fares run, at most noclegi.MAX_WYWOLAN Claude
+# City break hotels (HOM-283): after this week's fares run, at most wyjazdy.NOCLEGI_WYWOLAN Claude
 # Code calls with web search (meta noclegi_proby counts calls, not passes), so a failed call
 # is retried on a later pass only while the week's budget lasts. Only city, dates and the
-# number of people leave home (noclegi.zapytanie). Once a quarter the same call checks the
+# number of people leave home (wyjazdy.zapytanie_noclegu). Once a quarter the same call checks the
 # ground cost table and comments the validated proposals on the city break issue.
 NOCLEGI_MODEL = os.environ.get("ODSIEW_NOCLEGI_MODEL") or "sonnet"
 DOJAZDY_ZADANIE = os.environ.get("ODSIEW_DOJAZDY_ZADANIE", "aea94ff7-eb5b-409f-aad7-6c21b34d118a")
@@ -1984,7 +1983,7 @@ def _jest_token_claude():
 
 
 def _claude_w_sieci(system, tresc, narzedzia):
-    return zapytaj_claude(system, tresc, NOCLEGI_MODEL, noclegi.TIMEOUT, narzedzia=narzedzia)
+    return zapytaj_claude(system, tresc, NOCLEGI_MODEL, wyjazdy.NOCLEGI_TIMEOUT, narzedzia=narzedzia)
 
 
 def czas_na_noclegi(db, now):
@@ -1995,7 +1994,7 @@ def czas_na_noclegi(db, now):
     proby = json.loads(meta(db, "noclegi_proby") or "{}")
     return (t.weekday() == PROBKA_DZIEN and t.strftime("%H:%M") >= GODZINA_RAPORTU
             and meta(db, "loty_tydzien") == tydzien and meta(db, "noclegi_tydzien") != tydzien
-            and proby.get(tydzien, 0) < noclegi.MAX_WYWOLAN and _jest_token_claude())
+            and proby.get(tydzien, 0) < wyjazdy.NOCLEGI_WYWOLAN and _jest_token_claude())
 
 
 def noclegi_tygodniowe(db, now, ask=None):
@@ -2005,8 +2004,8 @@ def noclegi_tygodniowe(db, now, ask=None):
     proby = json.loads(meta(db, "noclegi_proby") or "{}")
     uzyte = proby.get(tydzien, 0)
     try:
-        wynik = noclegi.przebieg(STAN, now, ask or _claude_w_sieci,
-                                 budzet=noclegi.MAX_WYWOLAN - uzyte)
+        wynik = wyjazdy.noclegi(STAN, now, ask or _claude_w_sieci,
+                                 budzet=wyjazdy.NOCLEGI_WYWOLAN - uzyte)
     except Exception as e:  # noqa: BLE001 - a broken table or file; counted as a call
         wynik = {"ts": now, "blad": f"{type(e).__name__}: {e}"[:200]}
     wywolania = wynik.get("wywolania", 0) or (1 if wynik.get("blad") else 0)
@@ -2020,14 +2019,14 @@ def czas_na_dojazdy(db, now):
     """True once per quarter on PROBKA_DZIEN after GODZINA_RAPORTU, unless the table was
     checked this quarter (its `sprawdzono`), until PRZEGLAD_PROBY failed attempts."""
     t = datetime.datetime.fromtimestamp(now)
-    kw = noclegi.kwartal(now)
+    kw = wyjazdy.kwartal(now)
     proby = json.loads(meta(db, "dojazdy_proby") or "{}")
     if not (t.weekday() == PROBKA_DZIEN and t.strftime("%H:%M") >= GODZINA_RAPORTU
             and meta(db, "dojazdy_kwartal") != kw and proby.get(kw, 0) < PRZEGLAD_PROBY
             and _jest_token_claude()):
         return False
     try:
-        return not noclegi.dojazdy_aktualne(wyjazdy.wczytaj_dojazdy(), now)
+        return not wyjazdy.dojazdy_aktualne(wyjazdy.wczytaj_dojazdy(), now)
     except (OSError, ValueError):
         return False
 
@@ -2035,9 +2034,9 @@ def czas_na_dojazdy(db, now):
 def dojazdy_kwartalne(db, now, ask=None, post=None):
     """The loop's call: the ground cost table check, a comment on the city break issue and
     stan/dojazdy-przeglad.json. Never changes the table. A missing Linear key marks it done."""
-    kw = noclegi.kwartal(now)
+    kw = wyjazdy.kwartal(now)
     try:
-        zmiany, kom, usage = noclegi.przeglad_dojazdow(now, ask or _claude_w_sieci, NOCLEGI_MODEL)
+        zmiany, kom, usage = wyjazdy.przeglad_dojazdow(now, ask or _claude_w_sieci, NOCLEGI_MODEL)
         blad = (post or (lambda t: do_linear(t, DOJAZDY_ZADANIE)))(kom)
         wynik = {"kwartal": kw, "ts": now, "zmiany": zmiany, "linear": blad,
                  "zadanie": DOJAZDY_ZADANIE_REF, "koszt": usage.get("cost"), "komentarz": kom}
@@ -2285,7 +2284,7 @@ def main(argv):
         return 0 if wynik["linear"] in (None, "bez-wysylki") else 1
     if cmd == "noclegi":
         if "--dojazdy" in argv:
-            zmiany, kom, usage = noclegi.przeglad_dojazdow(time.time(), _claude_w_sieci, NOCLEGI_MODEL)
+            zmiany, kom, usage = wyjazdy.przeglad_dojazdow(time.time(), _claude_w_sieci, NOCLEGI_MODEL)
             print(kom)
             print(f"koszt: {usage.get('cost')}", file=sys.stderr)
             return 0

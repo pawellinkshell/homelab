@@ -1805,7 +1805,7 @@ class Deployment(unittest.TestCase):
     def test_city_break_modules_are_installed_and_mounted(self):
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
             pliki = {p["src"]: p for p in json.load(f)["files"]}
-        for plik in ("wyjazdy.py", "loty.py", "noclegi.py", "dojazdy.json", "kierunki.json"):
+        for plik in ("wyjazdy.py", "loty.py", "dojazdy.json", "kierunki.json"):
             self.assertEqual(pliki[plik].get("restart"), ["odsiew"], plik)
             self.assertIn(f"- ./{plik}:/app/{plik}:ro", self.usluga("odsiew"))
 

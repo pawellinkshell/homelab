@@ -14,7 +14,6 @@
     {"src": "dojazdy.json", "mode": "0644", "restart": ["odsiew"]},
     {"src": "loty.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "kierunki.json", "mode": "0644", "restart": ["odsiew"]},
-    {"src": "noclegi.py", "mode": "0644", "restart": ["odsiew"]},
     {"src": "dovecot.conf", "mode": "0644", "restart": ["dovecot"]},
     {"src": "roundcube.php", "mode": "0644", "restart": ["webmail"]},
     {"src": "roundcube-plugin/wszystkie_foldery/wszystkie_foldery.php", "mode": "0644", "restart": ["webmail"]},

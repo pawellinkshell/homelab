@@ -65,8 +65,6 @@ services:
       - ./dojazdy.json:/app/dojazdy.json:ro
       - ./loty.py:/app/loty.py:ro
       - ./kierunki.json:/app/kierunki.json:ro
-      # Hotels for the top candidates through Claude Code with web search (HOM-283).
-      - ./noclegi.py:/app/noclegi.py:ro
       - ./sekrety/odsiew:/sekrety:ro
       - ./stan:/stan
       - /mnt/crucial/poczta:/poczta:ro

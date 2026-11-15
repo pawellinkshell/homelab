@@ -6,7 +6,7 @@ Once a week (odsiew.py's loop, or `loty.py raz` by hand) this asks the Aviasales
 (dojazdy.json) to every destination city (kierunki.json), month by month for MIESIACE months.
 From the answers it builds offers, the median fare of each route (destination airport, origin)
 as the typical price, and scores the offers with wyjazdy.wybierz(). The best KANDYDACI go to
-stan/city-break.json without a hotel, with their route medians; noclegi.py (HOM-283) adds
+stan/city-break.json without a hotel, with their route medians; wyjazdy.noclegi() (HOM-283) adds
 the hotel and the weekly summary shows only candidates with one. Only airport codes and months leave home. Nothing is ever bought.
 
 The token is read from a file (TOKEN_PLIK, never in the repo) and sent in a header, so it

@@ -4,7 +4,7 @@ Zadanie [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172), cz�
 
 | Pole | Wartość |
 |---|---|
-| Kod | [`deploy/poczta/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/loty.py) (ceny lotów), [`noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/noclegi.py) (noclegi i przegląd tabeli dojazdów), testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_loty.py), [`test_noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_noclegi.py) |
+| Kod | [`deploy/poczta/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/loty.py) (ceny lotów); noclegi i przegląd tabeli dojazdów też w `wyjazdy.py`, testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_loty.py), [`test_noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_noclegi.py) |
 | Tabela dojazdów | [`deploy/poczta/dojazdy.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dojazdy.json), sprawdzona 2026-11-15 |
 | Kierunki | [`deploy/poczta/kierunki.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/kierunki.json): 20 miast |
 | Gdzie działa | kontener `poczta-odsiew` w CT 101 (ten sam co zestawienie tygodniowe) |
@@ -80,7 +80,7 @@ Wynik przebiegu jest w `odsiew.json` pod kluczem `loty` (liczba zapytań, odpowi
 
 ## Noclegi
 
-`noclegi.py` (HOM-283) w dniu zestawienia, po udanym przebiegu cen lotów i przed zestawieniem, dla **3 pierwszych kandydatów** (największa oszczędność) wywołuje Claude Code (`claude -p`, subskrypcja właściciela, model `sonnet`, zmienna `ODSIEW_NOCLEGI_MODEL`). Claude ma tylko dwa narzędzia: wyszukiwanie w sieci i pobieranie stron. Dostaje wyłącznie miasto, daty przyjazdu i wyjazdu, liczbę nocy i liczbę osób.
+`wyjazdy.noclegi()` (HOM-283) w dniu zestawienia, po udanym przebiegu cen lotów i przed zestawieniem, dla **3 pierwszych kandydatów** (największa oszczędność) wywołuje Claude Code (`claude -p`, subskrypcja właściciela, model `sonnet`, zmienna `ODSIEW_NOCLEGI_MODEL`). Claude ma tylko dwa narzędzia: wyszukiwanie w sieci i pobieranie stron. Dostaje wyłącznie miasto, daty przyjazdu i wyjazdu, liczbę nocy i liczbę osób.
 
 Szuka najtańszego sensownego noclegu: osobny pokój z łazienką (hotel, pensjonat albo całe mieszkanie), ocena co najmniej 8/10, w centrum albo blisko niego; bez sal wieloosobowych. Odpowiedź to jeden obiekt JSON: cena za cały pobyt dla wszystkich osób w złotych, nazwa, dzielnica, link `https` do oferty. Cena musi być liczbą od 50 do 30 000 zł, link musi zaczynać się od `https://`; inna odpowiedź jest odrzucana. Claude mówi też, czy widział tę cenę na dokładne daty; jeśli nie (cena z „od” albo za noc), w zestawieniu przy noclegu jest „(cena szacunkowa)”. Gdy Claude nic nie znajdzie, kandydat zostaje bez noclegu i nie jest pytany drugi raz.
 
