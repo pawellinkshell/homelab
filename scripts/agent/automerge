@@ -89,7 +89,7 @@ OWNER_ONLY_DIRS = {".claude"}
 OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 APP_STACKS = ("beets", "bramka", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
-              "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta", "wymiana")
+              "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta", "tailnet", "wymiana")
 GREEN = {"success", "skipped", "neutral"}
 
 
