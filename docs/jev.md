@@ -228,3 +228,44 @@ Logi sesji nadzorca czytał w 24 z 81 ticków, łącznie 45 wywołań, czyli śr
 Co sprawdziliśmy przy okazji: 40 linii działa lepiej niż 15 (87% wobec 82%). Trzy pytania tak/nie są dużo słabsze od jednego wyboru (67%). Kolejność opcji zmienia wynik w 5% przypadków. Reguły przed Jev nie poprawiają wyniku (84%).
 
 Dalej bez Jev: skrypt dla nadzorcy, który w jednym wywołaniu łączy `claude agents --json` ze stanem i opisem z `~/.claude/jobs/<id>/state.json` (harness zapisuje je za darmo), regułą limitu i czasem ostatniej zmiany. To osobne zadanie.
+
+## Renovate: informacje o wydaniu (HOM-302)
+
+Pytanie: czy informacje o wydaniu z PR-a Renovate wymagają od aktualizującego ręcznej pracy (migracji, zmiany konfiguracji, dostosowania do innego formatu danych lub API)? Jeśli tak, PR nie powinien się scalić sam ([HOM-302](https://linear.app/pawel-linkshell-homelab/issue/HOM-302)).
+
+**Zbiór, 81 informacji o wydaniu:** wszystkie 25 PR-ów Renovate z historii repo (opis PR-a taki, jak go napisał Renovate) i 56 wydań z GitHuba tych samych aplikacji (Immich, Vaultwarden, Gotenberg, Grafana, Homepage, Paperless-ngx, Jellyfin, Navidrome, Firefly III, WUD). Własna historia ma tylko 5 przypadków „wymaga pracy”, za mało na próg, stąd wydania z GitHuba. Ręczne etykiety: 22 „wymaga pracy”, 59 „nie wymaga”. Wśród 59 jest 13 trudnych: tekst ma słowo „breaking”, ale opisuje zmianę, którą aplikacja zrobiła sama (np. Homepage „handle Jellyfin breaking API changes”). #286 (InfluxDB 1.x → 2.9, [HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) jest w zbiorze jako znany przypadek „wymaga pracy”. Jego opis nie ma informacji o wydaniu, tylko tabelę wersji.
+
+Dane: [`scripts/jev/data/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/data/renovate_notes.jsonl), wyniki: [`scripts/jev/results/renovate_notes.jsonl`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/results/renovate_notes.jsonl). Powtórzenie: `python3 scripts/jev/renovate_notes.py run`, potem `report`. Teksty wydań są w pamięci podręcznej `~/.cache/homelab-jev/renovate/`, nie w repo.
+
+Sprawdzone pomysły (pytanie tak/nie po angielsku; „pomijane” = wymaga pracy, a wynik poniżej progu):
+
+| Wariant, próg 0.5 | Pominięte (z 22) | Fałszywe wstrzymania (z 59) | Pomaga? |
+| -- | -- | -- | -- |
+| Całe informacje w jednym zapytaniu (do 24 000 znaków) | 3 | 5 | punkt odniesienia |
+| **Części po 6000 znaków, liczy się najwyższy wynik** | **1** | **5** | **tak: 2 pominięte mniej, tyle samo fałszywych** |
+| Pytanie z wyjątkami (automatyczne migracje, opcje, poprawki się nie liczą; wersja główna się liczy), w częściach | 1 | 12 | nie: dwa razy więcej fałszywych |
+| Bez Jev: słowa „breaking”, „upgrade notes”, „migration guide” | 1 | 16 | nie: trzy razy więcej fałszywych |
+
+Wybrany wariant (części po 6000 znaków, pytanie bez wyjątków) przy różnych progach:
+
+| Próg | Pominięte (z 22) | Fałszywe wstrzymania (z 59) |
+| -- | -- | -- |
+| 0.1 | 0 | 33 (56%) |
+| 0.2 | 0 | 20 (34%) |
+| 0.3 | 1 | 10 (17%) |
+| **0.5** | **1** | **5 (8%)** |
+| 0.7 | 3 | 4 (7%) |
+
+- Pominięty przy 0.5: Immich 3.1.0, „breaking” to tylko koniec wsparcia iOS 14 w aplikacji (0.25). Dla nas bez znaczenia.
+- Fałszywe przy 0.5: Gotenberg 8.34 i 8.35 (nowe opcje, poprawki bezpieczeństwa), Gotenberg 8.40 z #188 (zmiana zachowania kluczy ExifTool, Paperless ich nie używa), Claude Code z #255, Homepage 1.3.2.
+- #286 (InfluxDB 2): 0.76, wstrzymany także bez informacji o wydaniu, z samej tabeli wersji 1.13 → 2.9. Wersje główne i tak nie scalają się same.
+- 10 PR-ów z naszej historii mieści się w dzisiejszym automatycznym scalaniu. Żaden nie wymagał pracy, Jev wstrzymałby jeden (#188).
+- Koszt pomiaru: 520 zapytań, 0.92 mln tokenów wejścia, $0.04. Jeden PR to 1–6 zapytań, poniżej $0.001.
+
+### Decyzja
+
+| Zadanie | Decyzja | Warunki |
+| -- | -- | -- |
+| HOM-302 Renovate, informacje o wydaniu | **GO** | Próg 0.5, części po 6000 znaków, najwyższy wynik. Krok w `renowacja.py` przed merge'em Renovate: status `jev/informacje-o-wydaniu`, przy wyniku ≥ 0.5 albo błędzie Jev status czerwony, PR jako szkic i komentarz. Opis: [aktualizacje](aktualizacje.md#jev-czyta-informacje-o-wydaniu-przed-mergeem-hom-302) |
+
+Spodziewany koszt dla właściciela: ok. 1 na 12 PR-ów scalanych automatycznie zostanie do ręcznego merge'u bez potrzeby. Pomiar powtarzamy po zmianie wersji Jev i po każdym przypadku, który Jev przepuścił, a który wymagał pracy (dopisać go do zbioru).
