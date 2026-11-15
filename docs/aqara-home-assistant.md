@@ -48,6 +48,15 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
 3. W Aqara Home: Hub M3 → Ustawienia → **Ekosystemy Matter innych firm** → wygenerować kod parowania. W aplikacji Home Assistant na iPhonie (z Bluetoothem): Ustawienia → Urządzenia i usługi → Dodaj urządzenie → Matter → wpisać kod.
 4. **Po:** w Aqara Home sceny i automatyzacje są na miejscu i działają (wyzwolić 2–3 ręcznie); w Apple Home urządzenia Aqara odpowiadają i automatyzacje są na liście; w HA pojawił się most z urządzeniami. Zapisać, których urządzeń lub atrybutów brakuje.
 
+## Wynik pilota (15.11.2026, [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258))
+
+- **M3 jest w HA przez Matter.** Hub M3 (firmware 4.5.90) ma nowego kontrolera: fabric `523FC0F81E11FC07`, node 1 (python-matter-server w HA). Drugi fabric `05FAD6D3D04D72B9` (Aqara Home) zostaje. W Aqara Home „Połączone ekosystemy” = 1 (wpis HA).
+- **Liczby:** integracja Matter w HA pokazuje 84 urządzenia (z samym mostem), Aqara Home 89 akcesoriów. Brakuje więc kilku urządzeń; lista wymaga zrzutu listy Matter z HA (agent nie ma jeszcze API HA, token bramki wstrzymany do HOM-247).
+- **Sceny Aqara działają** po dodaniu HA (właściciel, 15.11). Hub zostaje w Apple Home przez HomeKit.
+- **Nie klikać „Łączyć” przy Apple Home** w Ekosystemach Matter stron trzecich: M3 jest w Apple Home przez HomeKit, a drugie sparowanie mogłoby go zdublować.
+- Apple Home: urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
+- Nie parować ponownie urządzeń Aqara; kodów parowania ani danych Thread nie zapisujemy.
+
 ## Cofnięcie
 
 - **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
