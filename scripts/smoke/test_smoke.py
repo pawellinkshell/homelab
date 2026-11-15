@@ -135,6 +135,68 @@ class Tokens(unittest.TestCase):
             smoke.bramka_zapis("immich")()
 
 
+class FakeWyoming:
+    """Socket stand-in: records what was sent and replies with `reply` bytes."""
+    def __init__(self, reply):
+        self.reply, self.sent = reply, b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def sendall(self, data):
+        self.sent += data
+
+    def makefile(self, mode):
+        import io
+        return io.BytesIO(self.reply)
+
+
+def wyoming_reply(kind, data):
+    body = json.dumps(data).encode()
+    return json.dumps({"type": kind, "data_length": len(body)}).encode() + b"\n" + body
+
+
+class Wyoming(unittest.TestCase):
+    def run_check(self, reply, want=b"pl_PL"):
+        fake = FakeWyoming(reply)
+        with mock.patch.object(smoke.socket, "create_connection", return_value=fake) as conn:
+            result = smoke.wyoming(10200, want)()
+        conn.assert_called_once_with((smoke.APPS, 10200), timeout=10)
+        self.assertEqual(json.loads(fake.sent)["type"], "describe")
+        return result
+
+    def test_info_with_polish_voice_passes(self):
+        reply = wyoming_reply("info", {"tts": [{"voices": [{"name": "pl_PL-gosia-medium"}]}]})
+        self.assertIn("pl_PL", self.run_check(reply))
+
+    def test_info_without_polish_fails(self):
+        reply = wyoming_reply("info", {"tts": [{"voices": [{"name": "en_US-lessac-medium"}]}]})
+        with self.assertRaises(smoke.Fail):
+            self.run_check(reply)
+
+    def test_polish_only_after_header_counts(self):
+        """`pl` sits in the data part, which is read by data_length."""
+        reply = wyoming_reply("info", {"asr": [{"models": [{"languages": ["pl"]}]}]})
+        self.run_check(reply, want=b'"pl')
+
+    def test_wrong_type_fails(self):
+        with self.assertRaises(smoke.Fail):
+            self.run_check(wyoming_reply("error", {"text": "pl_PL"}))
+
+    def test_garbage_or_no_connection_fails(self):
+        with self.assertRaises(smoke.Fail):
+            self.run_check(b"not json\n")
+        with mock.patch.object(smoke.socket, "create_connection", side_effect=OSError("refused")):
+            with self.assertRaises(smoke.Fail):
+                smoke.wyoming(10300, b"pl")()
+
+    def test_glos_stack_checks_both_ports(self):
+        self.assertEqual([n for n, _ in smoke.STACKS["glos"]], ["Piper", "Speech-to-Phrase"])
+
+
 class Runner(unittest.TestCase):
     def test_results_and_exit_code(self):
         def ok():

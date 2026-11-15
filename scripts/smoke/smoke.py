@@ -376,7 +376,6 @@ def simple(url, want_body=None, want_status=200):
     return check
 
 
-
 def wyoming(port, want):
     """Wyoming `describe` → `info` (HOM-259): a JSON header line, then `data_length` bytes of JSON.
     `want` must appear in the reply, e.g. a Polish voice or model."""
