@@ -1,0 +1,20 @@
+[Unit]
+Description=Kontrola rozjazdu wdrożeń z main: jedno `pve-op drift`, wynik dla Homepage (HOM-313)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+# Klucz `ssh pve-op` konta claude; kontrola tylko czyta i niczego nie wdraża. Stare rozjazdy
+# (>24 h) zakładają jedno zadanie dla agentów (token Linear jak renowacja).
+Environment=HOME=/home/claude
+ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/drift.py --zapisz /var/lib/claude-usage/drift.json
+StateDirectory=claude-usage homelab-drift
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+TimeoutStartSec=900

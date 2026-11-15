@@ -11,7 +11,7 @@ SRC = os.path.join(HERE, "..", "..", "scripts", "smoke")
 class Copies(unittest.TestCase):
     def test_copies_match_scripts_smoke(self):
         for name in ("smoke.py", "smoke.json", "e2e.py", "wdroz.py", "renowacja.py",
-                     "sonda_paperless_gotenberg.py", "sprzatanie.py", "notatki.py"):
+                     "sonda_paperless_gotenberg.py", "sprzatanie.py", "notatki.py", "drift.py"):
             with open(os.path.join(HERE, name), "rb") as a, open(os.path.join(SRC, name), "rb") as b:
                 self.assertEqual(a.read(), b.read(), f"cp scripts/smoke/{name} deploy/smoke/")
         # HOM-302: notatki.py imports the Jev client from its own directory once deployed.
@@ -29,7 +29,8 @@ class Copies(unittest.TestCase):
                                 "sonda_paperless_gotenberg.py", "homelab-smoke.service",
                                 "homelab-smoke.timer", "homelab-renowacja.service",
                                 "homelab-renowacja.timer", "sprzatanie.py",
-                                "homelab-sprzatanie.service", "homelab-sprzatanie.timer"})
+                                "homelab-sprzatanie.service", "homelab-sprzatanie.timer",
+                                "drift.py", "homelab-drift.service", "homelab-drift.timer"})
         dests = {x["dest"] for x in m["files"] if x["src"].endswith(".py")}
         self.assertEqual({os.path.dirname(d) for d in dests}, {"/usr/local/lib/homelab-smoke"},
                          "renowacja.py runs wdroz.py, which imports smoke and reads the probe "

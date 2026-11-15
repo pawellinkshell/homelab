@@ -24,6 +24,9 @@ only logs changes):
   deploy-diff <component>               (read) what `deploy` would change, from origin/main
   deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
   app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
+  drift [json]                          (read) every `deploy` component and `app-deploy` stack against
+                                        origin/main in one call: which ones differ and the date of
+                                        the oldest change not deployed yet (HOM-313)
   app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
                                         in CT 101 (owner 1000), then compose up -d and a state check
   app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
@@ -91,17 +94,18 @@ SNAP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 SINCE = re.compile(r"([1-9][0-9]{0,2})([mhd])")
 LINES = re.compile(r"[1-9][0-9]{0,2}")
 
+DRIFT_HISTORY = 30                       # commits per file walked by `drift`
 LIMIT = None                             # daily limit from policy, for the summary
 NOW = None                               # request time set by main(), for the summary
 READ_OPS = {"help", "recent", "status", "logs", "deploy-diff", "diag", "app-diff",
-            "self-update-diff"}
+            "self-update-diff", "drift"}
 DEPLOY_OPS = {"deploy", "deploy-diff"}
 APP_OPS = {"app-deploy", "app-diff"}
 SELF_OPS = {"self-update", "self-update-diff"}
 # Lane per operation (HOM-126): 0 read, 1 change (closed list), 2 repo deploy (the PR merge is
 # the approval). Lane 3 = everything pve-op refuses: the owner with the claude-gate toggle.
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
-         "app-diff": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
+         "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
          "self-update-diff": 0, "self-update": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
@@ -331,6 +335,11 @@ def plan(toks, pol, now):
         apt = ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-q", "-y",
                "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
         p["commands"] = [in_guest(tname, [*apt, "update"]), in_guest(tname, [*apt, "upgrade"])]
+    elif op == "drift":
+        if len(args) > 1 or (args and args[0] != "json"):
+            raise Usage("drift [json]")
+        p["git"] = True
+        p["json"] = bool(args)
     elif op in DEPLOY_OPS:
         nargs(1)
         comp = args[0]
@@ -405,7 +414,7 @@ def plan(toks, pol, now):
         p["target"] = APP_CT
     elif op in ("asus-poweroff", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
-    elif args and op not in ("recent", *DEPLOY_OPS):
+    elif args and op not in ("recent", "drift", *DEPLOY_OPS):
         p["target"] = args[0]
     deny_list(p, now)
     return p
@@ -433,8 +442,8 @@ def deny_list(p, now):
         return
     if in_window(now, BACKUP_WINDOW):
         raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
-    if p["op"] in DEPLOY_OPS:
-        return  # targets come from the manifest; validate_manifest() checks them
+    if p["op"] in DEPLOY_OPS or p["op"] == "drift":
+        return  # targets come from the manifests; validate_manifest() checks them
     tname = p["target"]
     if tname is None:
         raise Deny("no target")
@@ -1105,6 +1114,77 @@ def app_deploy(p, pol, now, entry, mode):
     return finish(entry, 0, "ok")
 
 
+def git_oid(data):
+    """Git blob id of data (what `git rev-parse <commit>:<path>` prints)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def oldest_undeployed(commit, path, have):
+    """ISO date of the oldest origin/main commit of path newer than the deployed content.
+
+    `have` = deployed bytes (None: never deployed). The history of path is walked newest first
+    up to DRIFT_HISTORY commits; a deployed version not found there (hand edit, older) gives
+    the oldest commit listed. No history at all gives None."""
+    log = git("log", f"-n{DRIFT_HISTORY}", "--format=%H %cI", commit, "--", path).split("\n")
+    rows = [x.split(" ", 1) for x in log if x.strip()]
+    want = None if have is None else git_oid(have)
+    older = None
+    for h, when in rows:
+        if want is not None and git("rev-parse", f"{h}:{path}").strip() == want:
+            return older
+        older = when
+    return older
+
+
+def drift(p, pol, entry):
+    """Read-only: every deploy component and app stack against origin/main (HOM-313)."""
+    commit = fetch_main()
+    entry["commit"] = commit
+    items = [(c, None) for c in pol.get("deploy", {}).get("components", [])]
+    items += [(s, APP_CT) for s in pol.get("apps", {}).get("stacks", [])]
+    result = {"commit": commit, "at": NOW.strftime("%Y-%m-%dT%H:%M:%S"), "components": []}
+    for name, ct in items:
+        row = {"name": name, "kind": "stack" if ct else "component", "state": "ok",
+               "files": [], "oldest": None}
+        try:
+            m = load_manifest(commit, name)
+            if ct:
+                _, files = validate_app_manifest(m, name, pol)
+                targets = [ct]
+            else:
+                targets, files = validate_manifest(m, name, pol)
+            for t in targets:
+                for f in files:
+                    src = f"deploy/{name}/{f['src']}"
+                    new = blob(commit, src)
+                    old, old_mode, owner = read_owned(t, f["dest"])
+                    differs = old is None or old != new or old_mode != f["mode"] or \
+                        (bool(ct) and owner != APP_UID)
+                    if not differs:
+                        continue
+                    when = oldest_undeployed(commit, src, old)
+                    row["files"].append(f"{t}:{f['dest']}")
+                    if when and (row["oldest"] is None or when < row["oldest"]):
+                        row["oldest"] = when
+            if row["files"]:
+                row["state"] = "differs"
+        except (Deny, DeployError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+            row["state"], row["error"] = "error", str(e)[:200]
+        result["components"].append(row)
+    bad = [r for r in result["components"] if r["state"] != "ok"]
+    entry["changed"] = [r["name"] for r in bad]
+    if p["json"]:
+        print(json.dumps(result, sort_keys=True))
+    else:
+        print(f"origin/main {commit[:12]}")
+        for r in result["components"]:
+            extra = f" {len(r['files'])} file(s), oldest change {r['oldest']}" \
+                if r["state"] == "differs" else f" {r.get('error', '')}" if r["state"] == "error" else ""
+            print(f"  {r['state']:8} {r['name']}{extra}")
+        print(f"{len(result['components'])} item(s), {len(bad)} not matching origin/main")
+    return finish(entry, 0, f"{len(bad)} not matching", quiet=True)
+
+
 def compose_up(root, restarts, entry):
     """compose up -d, restarts, then wait until every service runs. None or (rc, why)."""
     steps = [app_compose(root, "up", "-d")] + [app_compose(root, "restart", x) for x in restarts]
@@ -1399,6 +1479,8 @@ def main(argv=None, now=None):
                 entry["count_today"] = bump_counter(now, pol["limits"]["mutating_per_day"])
             except Deny as e:
                 return finish(entry, 3, f"denied: {e}")
+        if p["op"] == "drift":
+            return guarded(entry, drift, p, pol, entry)
         if p["op"] in DEPLOY_OPS:
             return guarded(entry, deploy, p, pol, now, entry, mode)
         if p["op"] in APP_OPS:
