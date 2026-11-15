@@ -144,6 +144,15 @@ Gdy reguły nie znajdą terminu albo dokument bez terminu nie ma korespondenta l
 - Claude działa z Twojej subskrypcji Claude, bez płacenia za każde użycie. Ma limit 30 dokumentów na dobę, żeby nie zjadać limitów agentów.
 - Do Claude'a trafia tekst dokumentu (przez Claude Code, bez narzędzi). Kopie i oryginały zostają w domu.
 
+### Pismo ręczne i zdjęcia notatek
+
+Zwykły OCR (Tesseract) nie czyta pisma ręcznego. Takie dokumenty czyta Claude ([HOM-167](https://linear.app/pawel-linkshell-homelab/issue/HOM-167)). **Na razie wyłączone:** włączymy po naprawie tokenu subskrypcji ([HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215)) i po porównaniu na 10 dokumentach.
+
+- Działa dla dokumentów z tagiem **ocr-ai**. Paperless nadaje go sam zdjęciom z iPhone'a (pliki `IMG_…`, `.heic`) i wszystkiemu z folderu **notatki** w `do-importu`. Możesz też dodać tag ręcznie do dowolnego dokumentu.
+- Rozpoznany tekst trafia na górę treści dokumentu (szukanie go znajdzie) i do notatki „Tekst rozpoznany przez Claude …”. Stary tekst z OCR zostaje niżej. Tag zmienia się na **ocr-ai-gotowe**.
+- Claude czyta najwyżej 5 pierwszych stron dokumentu. Działa z Twojej subskrypcji i ma wspólny limit 30 wywołań na dobę z krokiem opisanym wyżej.
+- Do Claude'a trafiają obrazy stron (przez Claude Code, bez narzędzi). Kopie i oryginały zostają w domu.
+
 ## Home Assistant
 
 Home Assistant pokazuje liczniki Paperlessa i terminy z dokumentów, a gdy termin minie bez „Załatwione”, wysyła powiadomienie na iPhone'a ([HOM-164](https://linear.app/pawel-linkshell-homelab/issue/HOM-164)).

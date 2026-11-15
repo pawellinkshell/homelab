@@ -1,5 +1,5 @@
 # Paperless: custom fields, step tags and the service account for deadlines from documents
-# (HOM-163, Claude step HOM-166).
+# (HOM-163, Claude step HOM-166, OCR step HOM-167).
 # Run in CT 101:
 #   docker compose -f /opt/paperless/docker-compose.yml exec -T webserver python3 manage.py shell < terminy-schemat.py
 # Idempotent: creates missing items only. Existing items (also ones the owner edited in the UI) stay untouched,
@@ -28,8 +28,17 @@ ACCOUNT = "terminy"
 PERMS = ["view_document", "change_document", "view_customfield", "view_documenttype", "view_tag",
          "view_correspondent", "add_correspondent", "view_note", "add_note"]
 # Tags of the Claude step (HOM-166). Matching "none": only terminy.py and uzupelnij.py set them.
-TAGS = [("do-claude", "#9e9e9e"), ("uzupełnione-claude", "#7e57c2"), ("do-decyzji", "#ff9800")]
+TAGS = [("do-claude", "#9e9e9e"), ("uzupełnione-claude", "#7e57c2"), ("do-decyzji", "#ff9800"),
+        # OCR step (HOM-167): ocr-ai is set by the workflow below or by the owner, ocr_ai.py swaps it
+        ("ocr-ai", "#26a69a"), ("ocr-ai-gotowe", "#00796b")]
 WORKFLOW = "Terminy: dostęp do dokumentów"
+# Tags ocr-ai at consumption: iPhone photos (IMG_*, *.heic; consume folder, API upload, web
+# upload) and everything in the import folder consume/notatki. Paperless matches these
+# patterns case-insensitively; triggers of one workflow are alternatives.
+OCR_WORKFLOW = "OCR AI: zdjęcia i notatki"
+OCR_TRIGGERS = [{"filter_filename": "IMG_*", "sources": ["1", "2", "4"]},
+                {"filter_filename": "*.heic", "sources": ["1", "2", "4"]},
+                {"filter_path": "*/notatki/*", "sources": ["1"]}]
 VIEW = "Terminy otwarte"
 
 ids = {}
@@ -79,6 +88,19 @@ else:
     workflow.triggers.add(trigger)
     workflow.actions.add(action)
     print(f"created workflow {WORKFLOW}")
+
+# OCR step (HOM-167): which new documents get ocr-ai. Created once; the owner may edit it in the UI.
+if Workflow.objects.filter(name=OCR_WORKFLOW).exists():
+    print(f"exists  workflow {OCR_WORKFLOW}")
+else:
+    action = WorkflowAction.objects.create(type=WorkflowAction.WorkflowActionType.ASSIGNMENT)
+    action.assign_tags.add(Tag.objects.get(name="ocr-ai"))
+    workflow = Workflow.objects.create(name=OCR_WORKFLOW, order=1, enabled=True)
+    for spec in OCR_TRIGGERS:
+        workflow.triggers.add(WorkflowTrigger.objects.create(
+            type=WorkflowTrigger.WorkflowTriggerType.CONSUMPTION, **spec))
+    workflow.actions.add(action)
+    print(f"created workflow {OCR_WORKFLOW}")
 
 # A list for the owner: documents with a deadline that are not marked as done, nearest first.
 admin = User.objects.filter(is_superuser=True).order_by("id").first()
