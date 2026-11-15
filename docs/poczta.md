@@ -503,7 +503,7 @@ docker compose run --rm sprzatanie przenies gmail --domena wish.com --limit 20 -
 docker compose run --rm sprzatanie sprawdz gmail                          # archiwum, Kosz, folder źródłowy
 ```
 
-Połączenia IMAP mają limit czasu 120 s (HOM-173): wcześniej `sprawdz` na dużym koncie (Gmail, ok. 5 400 wiadomości) potrafił zawisnąć bez komunikatu. Przy dużych kontach uruchamiaj `sprawdz` z `timeout 900`.
+Połączenia IMAP mają limit czasu 120 s (HOM-173): wcześniej `sprawdz` na dużym koncie (Gmail, ok. 5 400 wiadomości) potrafił zawisnąć bez komunikatu: wykonywał zapytanie `SELECT` osobno dla każdej wiadomości (godziny). Teraz każdy folder jest wybierany raz, a postęp wypisywany co 500 wiadomości. Przy dużych kontach uruchamiaj `sprawdz` z `timeout 900`, np. `timeout 900 docker compose run --rm sprzatanie sprawdz gmail`.
 
 `przenies` bez `--tak` łączy się, dopasowuje i niczego nie przenosi. Już przeniesionych wiadomości (dziennik) nie wybiera ponownie. `sprawdz` kończy się kodem 1, gdy wiadomości brakuje w archiwum albo w Koszu albo nadal jest w folderze źródłowym.
 
