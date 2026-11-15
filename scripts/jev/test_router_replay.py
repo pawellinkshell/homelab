@@ -38,8 +38,8 @@ class Policy(unittest.TestCase):
 
 class State(unittest.TestCase):
     def test_redacts_and_strips_code(self):
-        st = rr.build_state("token=abcdef123456 ```sh\nrm -rf /\n```", [], "", 1, 0, "")
-        self.assertNotIn("abcdef123456", st["request"])
+        st = rr.build_state("token=xxxxxxxxxxxx ```sh\nrm -rf /\n```", [], "", 1, 0, "")
+        self.assertNotIn("xxxxxxxxxxxx", st["request"])
         self.assertIn("[code block (sh), 1 lines]", st["request"])
         self.assertEqual(st["session"]["depth"], "new session")
 
