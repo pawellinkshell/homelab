@@ -49,6 +49,21 @@
     - Hasła (Vaultwarden):
         - icon: vaultwarden.png
           href: https://vault.tail5ef6d5.ts.net
+    - Zdjęcia (Immich):
+        - icon: immich.png
+          href: https://immich.tail5ef6d5.ts.net
+    - Dom (Home Assistant):
+        - icon: home-assistant.png
+          href: https://ha.tail5ef6d5.ts.net
+    - Pliki (FileBrowser):
+        - icon: filebrowser.png
+          href: https://pliki.tail5ef6d5.ts.net
+    - Dostępność usług (Gatus):
+        - icon: gatus.png
+          href: https://status.tail5ef6d5.ts.net
+    - Kontenery (Beszel):
+        - icon: beszel.png
+          href: https://kontenery.tail5ef6d5.ts.net
 - Dokumentacja:
     - Spis homelabu:
         - abbr: DOC

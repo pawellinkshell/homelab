@@ -3,7 +3,7 @@ type: Module
 description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 code_refs: [deploy/lab/**]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-updated: 2026-11-15 (HOM-230)
+updated: 2026-11-15 (HOM-296)
 stale_after: 2027-02-13T00:00:00Z
 ---
 # lab.home: Caddy reverse proxy + own CA
@@ -15,7 +15,7 @@ stale_after: 2027-02-13T00:00:00Z
 - CA: root made by `ct/setup.sh` with openssl (EC P-256, 10 y, `nameConstraints` DNS `home` + IP `192.168.51.0/24`), `/etc/caddy/ca/root.{crt,key}` (key 0640 root:caddy); Caddy `pki` uses it, intermediate 7 d, leaf 12 h, auto-renewed. Never regenerate an existing root: every device would need the new one.
 - Old `http://` addresses, `*.home` aliases and Tailscale sidecars stay; app tiles switch only after the owner tested both iPhones.
 - Homepage stays on HTTP until HOM-245: its JS calls `http://` APIs (hoststats, claude-gate) and iframes, blocked on an https page.
-- App-side allow lists: Paperless `PAPERLESS_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` include `lab.home`; Firefly `TRUSTED_PROXIES "**"`; HA needs `use_x_forwarded_for` + `trusted_proxies: 192.168.51.24` (owner edits HA config).
+- App-side allow lists: Paperless `PAPERLESS_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` include `lab.home`; Firefly `TRUSTED_PROXIES "**"`; HA needs `use_x_forwarded_for` + `trusted_proxies: 192.168.51.24` (owner edits HA config); the `tailnet` node `ha` needs `192.168.51.12` there too (card `tailscale`).
 - Backup: CT in nightly vzdump (`all=1`); owner keeps a root key copy in Vaultwarden. Updates: unattended-upgrades security + `53lab-caddy` (`site=dl.cloudsmith.io`).
 - Passkeys (HOM-231) on a private CA without a public domain: unverified on iOS; HOM-231 tests first.
 

@@ -1,0 +1,62 @@
+# Tailnet names for apps without their own sidecar (HOM-296). CT 101: /opt/tailnet.
+# Each service is one Tailscale node with Tailscale Serve (tailnet only, never Funnel) that
+# proxies https://<name>.tail5ef6d5.ts.net to the app's LAN address. The apps themselves are
+# unchanged; LAN access never depends on these nodes. Login: one tagged auth key (tag:usluga)
+# in ./.env, used only while a node is logged out (TS_AUTH_ONCE). State: ./ts-state/<name>
+# on the CT 101 disk, in the nightly vzdump.
+name: tailnet
+
+# Shared settings; the image line stays in each service so Renovate sees every copy.
+x-tailscale: &tailscale
+  environment:
+    TS_STATE_DIR: /var/lib/tailscale
+    TS_USERSPACE: "true"
+    TS_SERVE_CONFIG: /config/serve.json
+    TS_AUTHKEY: ${TS_AUTHKEY:-}
+    TS_AUTH_ONCE: "true"
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  # Immich (immich stack) -> http://192.168.51.12:2283
+  immich:
+    <<: *tailscale
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: immich
+    volumes:
+      - ./ts-state/immich:/var/lib/tailscale
+      - ./ts-config/immich:/config:ro
+  # Home Assistant (VM 100) -> http://192.168.51.11:80. HA must trust 192.168.51.12 as a
+  # proxy (http: use_x_forwarded_for + trusted_proxies), otherwise it answers 400.
+  ha:
+    <<: *tailscale
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: ha
+    volumes:
+      - ./ts-state/ha:/var/lib/tailscale
+      - ./ts-config/ha:/config:ro
+  # FileBrowser Quantum (filebrowser stack) -> http://192.168.51.12:8090
+  pliki:
+    <<: *tailscale
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: pliki
+    volumes:
+      - ./ts-state/pliki:/var/lib/tailscale
+      - ./ts-config/pliki:/config:ro
+  # Gatus (homepage stack) -> http://192.168.51.12:8170; no login, so tailnet only.
+  status:
+    <<: *tailscale
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: status
+    volumes:
+      - ./ts-state/status:/var/lib/tailscale
+      - ./ts-config/status:/config:ro
+  # Beszel (homepage stack) -> http://192.168.51.12:8160
+  kontenery:
+    <<: *tailscale
+    image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: kontenery
+    volumes:
+      - ./ts-state/kontenery:/var/lib/tailscale
+      - ./ts-config/kontenery:/config:ro

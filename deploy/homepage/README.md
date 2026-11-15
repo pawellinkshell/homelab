@@ -89,7 +89,7 @@ Jak to jest zrobione:
 | Claude Code | Claude | `claude-gate` na `pve` (`/api/state`) + przełączniki z `custom.js` | dostęp agenta do `pve` i ASUS-a (włączony do / wyłączony), 3 ostatnie polecenia agenta (✅ wpuszczone, ⛔ odrzucone); przełączniki z hasłem właściciela — [`deploy/claude-gate`](../claude-gate/README.md) |
 | Dostęp do hostów | Bramka pasa 2 | `claude-gate` na `pve` (`/api/lane2`) | tryb (cień / ocenia i wykonuje), liczniki dnia (bez kliknięcia, zatrzymane, z kliknięciem), postęp trybu cienia i 3 ostatnie decyzje z warstwą — [Bramka pasa 2](../../docs/claude-gate.md) ([HOM-131](https://linear.app/pawel-linkshell-homelab/issue/HOM-131)) |
 | Usługi zewnętrzne | GitHub, Linear, Tailscale, OpenRouter | — (same linki) | repo i PR-y na GitHubie; aktywne zadania HOM w Linearze; konsola Tailscale i pobranie klienta; klucze OpenRouter (Jev, [HOM-72](https://linear.app/pawel-linkshell-homelab/issue/HOM-72)) |
-| Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu |
+| Poza domem (Tailscale) | Filmy, Muzyka, Finanse, Import, Rozliczenia, Dokumenty, Poczta, Hasła, Zdjęcia, Dom, Pliki, Dostępność usług, Kontenery | — (zakładki w `bookmarks.yaml`) | adresy `*.tail5ef6d5.ts.net` do użycia spoza domu |
 
 „Zasilanie: NA BATERII” oznacza zanik prądu albo odłączony zasilacz. Glances (psutil) raportuje „zasilacz” także wtedy, gdy limit ładowania trzyma baterię poniżej 100%.
 

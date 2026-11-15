@@ -109,7 +109,7 @@ http:
     - 192.168.51.24
 ```
 
-Jeśli sekcja `http:` już jest, dopisz tylko te dwa klucze. Bez tego `https://lab.home:8123` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
+Jeśli sekcja `http:` już jest, dopisz tylko te dwa klucze. Adres `https://ha.tail5ef6d5.ts.net` potrzebuje na tej liście także `192.168.51.12` ([tailnet](../tailnet/README.md)). Bez tego `https://lab.home:8123` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
 
 ## Passkeys (HOM-231)
 
