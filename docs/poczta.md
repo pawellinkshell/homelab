@@ -467,6 +467,7 @@ Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Rek
 | Co robi w skrzynce | tylko przenosi wiadomość do Kosza przez IMAP (`MOVE`; bez niego `COPY` + `UID EXPUNGE` tylko tych wiadomości). Nigdy nie usuwa trwale, nie opróżnia Kosza, nie zmienia flag. Folder zamyka `UNSELECT` zamiast `CLOSE`, bo `CLOSE` usunąłby też wiadomości oznaczone do usunięcia przez inny program. Gdy `UID EXPUNGE` się nie uda, zdejmuje znacznik „usunięta” |
 | Archiwum | tylko do odczytu; mbsync nie przenosi skasowań ze źródła (bez `PullGone`, `Expunge None`, `Remove None`), więc wiadomość zostaje w `/mnt/crucial/poczta` i w kopii nocnej `host/mail-auto` |
 | Plan i dziennik | `/opt/poczta/stan/sprzatanie/plan.json` i `dziennik.jsonl` (tylko w CT 101: Message-ID i domeny nadawców, bez treści) |
+| Moduły w kontenerze | `sprzatanie` importuje `odsiew.py`, więc montuje te same moduły co `odsiew` (`wyjazdy.py`, `loty.py`, `dojazdy.json`, `kierunki.json`); bez nich `przenies` kończy się `ModuleNotFoundError` (HOM-173) |
 
 ### Co trafia do Kosza
 
