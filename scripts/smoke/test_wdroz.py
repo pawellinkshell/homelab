@@ -2,7 +2,9 @@
 """Tests for scripts/smoke/wdroz.py (HOM-174). Run: python3 scripts/smoke/test_wdroz.py"""
 import io
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -146,6 +148,17 @@ class Checks(unittest.TestCase):
                 mock.patch.object(wdroz, "probe", return_value=FAIL[0]):
             self.assertTrue(wdroz.failed(wdroz.run_checks("paperless")))
             self.assertFalse(wdroz.failed(wdroz.run_checks("homepage")))
+
+
+class Isolated(unittest.TestCase):
+    def test_imports_smoke_under_python_I(self):
+        """renowacja runs `python3 -I wdroz.py`; -I leaves the script directory off sys.path (HOM-304)."""
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wdroz.py")
+        with tempfile.TemporaryDirectory() as cwd:
+            r = subprocess.run([sys.executable, "-I", script], cwd=cwd, capture_output=True,
+                               text=True, timeout=60)
+        self.assertNotIn("ModuleNotFoundError", r.stderr)
+        self.assertEqual(r.returncode, 2, r.stderr)  # usage: no stack given
 
 
 if __name__ == "__main__":
