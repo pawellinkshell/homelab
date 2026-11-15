@@ -414,6 +414,24 @@
               label: Pominięte
             - field: czas
               label: Stan z
+    - Zgodność wdrożeń:
+        icon: mdi-source-branch-check
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#kontrola-rozjazdu-wdrożeń-z-main
+        description: Komponenty hostów i stosy CT 101 kontra main, raz na dobę · CT 103
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/drift.json
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wynik
+              label: Wynik
+            - field: najstarsza
+              label: Najstarsza zmiana
+            - field: czas
+              label: Stan z
     - Dostępność usług:
         icon: gatus.png
         href: http://192.168.51.12:8170

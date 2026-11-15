@@ -221,6 +221,18 @@ Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wyco
 **Kafelek „Testy działania”** (Homepage → Infrastruktura → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 
 
+### Kontrola rozjazdu wdrożeń z main ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313))
+
+Po scaleniu PR zmiana trafia na host dopiero po `pve-op deploy` albo `app-deploy`. Żeby nic nie leżało niewdrożone niezauważone (15.11 cztery komponenty odstawały od `main`, m.in. `glances`, przez co kafelki CPU i RAM pokazywały „Błąd API”), raz na dobę działa kontrola:
+
+- `ssh pve-op drift` (tylko odczyt, jedno wywołanie, nie wlicza się do limitu zmian) porównuje wszystkie komponenty z listy `[deploy]` i stosy z `[apps]` z `origin/main`. Dla każdego rozjechanego podaje pliki i datę **najstarszej niewdrożonej zmiany** (commit zaraz po wersji, która leży na hoście). Wersja `drift json` zwraca to samo jako JSON. Kontrola nie działa w oknie backupu 01:55–04:47.
+- `homelab-drift.timer` w CT 103 (codziennie 09:40, [`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)) wywołuje `drift json` i zapisuje `/var/lib/claude-usage/drift.json`. Gdy `pve-op` jest zajęty inną operacją, ponawia po minucie (do 4 razy).
+- Kafelek **„Zgodność wdrożeń”** (Homepage → Infrastruktura → Kontrola): „wszystko zgodne z main” albo lista komponentów z datą najstarszej niewdrożonej zmiany.
+- Rozjazd dłuższy niż 24 h zakłada jedno zadanie w Linear dla agentów (etykiety Bug, agent, Obszar/lenovo-pve); dopóki jest otwarte, nowe nie powstaje. Nadzorca wdraża (`ssh pve-op deploy <komponent>`, `wdroz.py <stos>`) i zamyka zadanie. Kontrola **niczego nie wdraża sama**.
+- Zmiana zamierzenie niewdrożona (np. klasa C czeka na właściciela) zostaje na liście do czasu wdrożenia; zapisz to w zadaniu.
+
+Ręcznie: `ssh pve-op drift` (czytelna lista), `python3 /usr/local/lib/homelab-smoke/drift.py --sucho` w CT 103 (bez zapisu i zadania).
+
 ## Faza 5: okno serwisowe hostów PVE i PBS
 
 [HOM-45](https://linear.app/pawel-linkshell-homelab/issue/HOM-45). Hosty `pve` (Lenovo) i `pbs` (ASUS) aktualizujemy ręcznie, w **sobotę od 10:00**, po PR-ach Renovate z tego samego ranka. Liczbę oczekujących pakietów i stan jądra pokazują kafelki „Lenovo PVE” i „ASUS PVE/PBS” w sekcji Aktualizacje ([`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report)). Każde okno ma zgłoszenie „Okno serwisowe RRRR-MM-DD” w projekcie Linear „Utrzymanie”. Pierwsze to [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49) (2026-11-14).

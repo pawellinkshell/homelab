@@ -3,7 +3,7 @@ type: Module
 description: Who updates what, and the safe deploy path.
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-updated: 2026-11-15 (HOM-309, HOM-302, HOM-249, HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
+updated: 2026-11-15 (HOM-313, HOM-309, HOM-302, HOM-249, HOM-281, HOM-278, HOM-251, HOM-120, HOM-255, HOM-213, HOM-240, HOM-233, HOM-215, HOM-212, HOM-174, HOM-248, HOM-247, HOM-234, HOM-267)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported
@@ -27,6 +27,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `update-report` lists LXC on both hosts (ASUS: CT 201). CT 201 `iphone-kopia` gets `unattended-upgrade` from the nightly `iphone-kopia-noc` (its own 05:15/05:30 timers never fire, ASUS is off); netmuxd pinned in `deploy/iphone-kopia/ct/setup.sh` (Renovate regex manager, rerun setup.sh after merge), pip tools in `requirements-narzedzia.txt` (HOM-120).
 - CT 103 smart-home inventory (HOM-267): `roombapy` and `garminconnect` pinned in `scripts/smart-home/requirements.txt` (Renovate `pip_requirements`, owner merges); after merge the agent reinstalls the venv `~/.local/share/smart-home-inwentarz/venv` (`docs/smart-home-inwentarz.md`, „Zależności”). Note: the `pip_requirements` disable rule does not exempt `deploy/iphone-kopia/**`, so `requirements-narzedzia.txt` gets no Renovate PRs (HOM-274).
 - `scripts/smoke/e2e.py` (HOM-234): E2E through the agent browser (see agent-browser); loaded by `smoke.py` as stack `przegladarka` (HOM-256), so it runs in the timer and tile. `smoke.json` key `oczekiwane` (stack → check → reason) turns a known FAIL into SKIP.
+- Drift check (HOM-313): `homelab-drift.timer` in CT 103 (`deploy/smoke`, daily 09:40) runs ONE `ssh pve-op drift json` (read only, not counted; retries after 60 s when pve-op is busy) → `/var/lib/claude-usage/drift.json` → tile „Zgodność wdrożeń” (Infrastruktura → Kontrola). A component older than 24 h undeployed opens one agent Linear issue (labels Bug, agent, Obszar/lenovo-pve; none while the previous one is open, state `/var/lib/homelab-drift/stan.json`). The check never deploys; the supervisor deploys (`pve-op deploy`, `wdroz.py`). Merged `deploy/**` is NOT live until deployed: a drift row is the signal.
 
 ## Do
 1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys them, read its PR comment. Others: read release notes (Immich: breaking changes), then 2–4.

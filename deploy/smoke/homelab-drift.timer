@@ -1,0 +1,11 @@
+[Unit]
+Description=Kontrola rozjazdu wdrożeń raz na dobę, poza oknem backupu (HOM-313)
+
+[Timer]
+# Okno backupu 01:55–04:47 (pve-op odmawia). Rano wdrożenia z nocy już leżą na main.
+OnCalendar=*-*-* 09:40
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
