@@ -1,0 +1,12 @@
+{
+  "description": "Tailnet names for apps without their own sidecar (Tailscale Serve nodes immich, ha, pliki, status, kontenery) in CT 101 (pve-op app-deploy, HOM-296). Not here: .env (TS_AUTHKEY) and ts-state/.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "ts-config/immich/serve.json", "mode": "0644", "restart": ["immich"]},
+    {"src": "ts-config/ha/serve.json", "mode": "0644", "restart": ["ha"]},
+    {"src": "ts-config/pliki/serve.json", "mode": "0644", "restart": ["pliki"]},
+    {"src": "ts-config/status/serve.json", "mode": "0644", "restart": ["status"]},
+    {"src": "ts-config/kontenery/serve.json", "mode": "0644", "restart": ["kontenery"]}
+  ]
+}
