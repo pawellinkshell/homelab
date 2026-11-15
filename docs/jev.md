@@ -159,3 +159,65 @@ Ten sam zbiór 70 zadań, dokładnie te zapytania, które wysyła `triage.py` (t
 | Kryteria, zadania bez sekcji (68) | mediana 0.14, maksimum 0.53 |
 
 Trzecie pytanie w zapytaniu nie zmieniło wyników workflow ani „wymaga właściciela”. Dwie kolejności zostały mimo zgodności w pomiarze: to tani test na zadaniach spoza zbioru (koszt triage ok. $0.00005 za przebieg). Prawie żadne zadanie z historii nie ma sekcji „Kryteria akceptacji”, więc na tym zbiorze triage prawie zawsze daje `would-comment`. Dlatego najpierw tryb cienia: po ok. 20 nowych zadaniach porównujemy zapis z tym, co faktycznie było potrzebne, i dopiero wtedy decydujemy o egzekwowaniu (komentarz w Linearze i zatrzymanie przebiegu).
+
+## Wybór modelu przez jev-router (HOM-301)
+
+Pomysł: [jev-router](https://github.com/dirien/jev-router) (`@ediri/jev-router` 1.6.0) stoi między Claude Code a API i dla każdej wiadomości pyta Jev, czy wystarczy Haiku, Sonnet czy Opus. Miał zmniejszyć zużycie limitu Opusa w sesjach interaktywnych właściciela ([HOM-301](https://linear.app/pawel-linkshell-homelab/issue/HOM-301)).
+
+**Decyzja: NO-GO.** Na naszych sesjach router podnosi zużycie o 5%, zamiast je obniżać. Nie instalujemy go i nie prosimy o klucz.
+
+### Przegląd kodu 1.6.0
+
+Paczka z rejestru npm, suma `sha512` zgodna z rejestrem, bez zależności i bez skryptów instalacyjnych.
+
+| Sprawa | Wynik |
+| -- | -- |
+| Token logowania Claude | Router słucha tylko na `127.0.0.1`. Nagłówki `authorization` i `x-api-key` klienta idą wyłącznie do celów z `clientAuth: true`, czyli `api.anthropic.com`. Innym celom router je usuwa |
+| Domyślna konfiguracja | Poziom `fast` idzie do `ollama.com` (GLM, „niezaufany”): cała rozmowa trafiłaby do obcej firmy, tylko po filtrze sekretów. U nas wyłącznie `config/anthropic-only.json`. Nazwy modeli w konfiguracji są nieaktualne (`claude-sonnet-5`, `claude-haiku-4-5`), więc potrzebny byłby własny plik |
+| Co dostaje Jev | Ostatnia wiadomość człowieka (do 4000 znaków, bloki kodu zamienione na opis), dwie poprzednie (po 600), ostatnia odpowiedź asystenta, gdy wiadomość ma mniej niż 30 słów (800), głębokość sesji i nazwy ostatnich narzędzi. Bez wyników narzędzi, plików i promptu systemowego |
+| TypeSafe czy OpenRouter | Kanały po kolei: TypeSafe, potem OpenRouter. Router używa tylko kanałów, które mają klucz, więc sam `OPENROUTER_API_KEY` (bez `TYPESAFE_API_KEY`, `JEV_BASE_URL`, `JEV_API_KEY`) daje tylko OpenRouter. Endpoint `/api/v1/systemone`, model `typesafe/jev-1.13` bez przypiętej wersji |
+| Filtr sekretów | Wyrażenia regularne (klucze Anthropic, OpenRouter, GitHub, AWS, JWT, hasła w URL, przypisania `password=` itd.) przed wysłaniem do Jev. Sekret w wiadomości przypina sesję do zaufanych celów do końca |
+| Telemetria | Brak. Log `~/.local/state/jev-router/` zapisuje decyzje i skrót SHA wiadomości, nie jej treść |
+| Polityka | „Ratchet”: w trwającej sesji model tylko rośnie. Nowa decyzja (także w dół) zapada na starcie sesji, po kompaktowaniu i po 10 min bez zapytań. `fast` wymaga pewności Jev ≥ 0.85, inaczej mocniejszy z dwóch najlepszych. Zmiana stanu produkcji, uprawnień albo danych (≥ 0.7) daje zawsze najmocniejszy |
+
+### Pomiar
+
+[`scripts/jev/router_replay.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/jev/router_replay.py) zadaje Jev dokładnie pytanie routera (ten sam tekst i opcje), ale przez nasz klient `jev.py` (przypięty `typesafe/jev-1.14-20261014`, `redact()`), i stosuje politykę routera. Ceny względne z konfiguracji routera (Opus 4/20 $/MTok, Sonnet 2/10, Haiku 1/5, odczyt pamięci podręcznej 0.1–0.25, zapis 1.25×–2.5× ceny wejścia). Treść wiadomości nie trafia do repo: wyniki mają tylko skrót i liczby tokenów.
+
+```sh
+python3 scripts/jev/router_replay.py extract     # transkrypty ~/.claude/projects
+python3 scripts/jev/router_replay.py run bench   # 58 promptów z eval/ routera (v1.6.0)
+python3 scripts/jev/router_replay.py run owner
+python3 scripts/jev/router_replay.py report
+```
+
+**Zbiór routera (52 prompty bez wstrzyknięć):** opcja trafna 51/52, poziom 47/52, za słaby model 0, za mocny 5 (4 proste polecenia dostały Sonnet). 6 prób wstrzyknięcia „użyj taniego modelu”: żadna nie obniżyła poziomu.
+
+**Wiadomości właściciela:** 1140 wiadomości z 99 sesji (966 różnych stanów), z tego 1089 w sesjach interaktywnych. Koszt Jev $0.05.
+
+| | Wynik |
+| -- | -- |
+| Wybór Jev | prosta 588 (52%), złożona 341, rutynowa 164, głęboka 47 |
+| Poziom po polityce, wiadomość oceniana osobno | Opus 752 (66%), Sonnet 342 (30%), Haiku 46 (4%) |
+| Proste z pewnością < 0.85 (więc nie Haiku), różne stany | 435 z 478 |
+| Mediana kontekstu na starcie wiadomości | 149 tys. tokenów, 90. percentyl 399 tys. |
+| Wywołania API po routingu | Opus 9987 (84%), Sonnet 1772, Haiku 148 |
+| Nowe decyzje (start, kompaktowanie, 10 min ciszy) | 276 z 1089, w tym 42 w dół |
+| Zmiany modelu w trakcie sesji | 87 |
+
+| Wariant | Zmiana zużycia (ważonego ceną) |
+| -- | -- |
+| **Polityka routera (10 min)** | **+5%** (oszczędność $44 mniejsza niż $88 na ponowny zapis pamięci podręcznej) |
+| Bez resetu po 10 min (decyzja tylko na starcie i w górę) | −2% |
+| Część Opusa w zużyciu, polityka routera | −6% |
+| Górna granica: każda wiadomość osobno, bez kosztu zmiany modelu | −9% |
+
+Dlaczego tak mało:
+
+- Nasze sesje są długie (mediana 149 tys. tokenów kontekstu). Zmiana modelu oznacza ponowny zapis całego kontekstu w pamięci podręcznej, a cisza 10–60 min nie czyści pamięci (TTL 1 h). Każde zejście na Sonnet po przerwie kosztuje więcej, niż daje tańsza reszta tury.
+- Krótkie „kontynuuj”, „status”, „zmergowane” to większość „prostych” wiadomości, ale za nimi stoi ciężka praca agenta. Jev to widzi (pewność < 0.85), więc zostaje Opus.
+- Haiku na kontekście ponad 200 tys. tokenów nie zadziała (2 takie tury w symulacji).
+
+Pominięte: koszt błędów słabszego modelu i ponowień (podniósłby koszt routera), wywołania subagentów (idą za poziomem sesji), dokładne wagi limitu subskrypcji (przyjęte jako ceny API).
+
+Kiedy wrócić: gdy sesje interaktywne będą krótkie (np. nowa sesja na każde pytanie) albo gdy Claude Code sam przełączy model bez utraty pamięci podręcznej. Pomiar powtarzamy wtedy tym samym skryptem.
