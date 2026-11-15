@@ -6,8 +6,8 @@ Once a week (odsiew.py's loop, or `loty.py raz` by hand) this asks the Aviasales
 (dojazdy.json) to every destination city (kierunki.json), month by month for MIESIACE months.
 From the answers it builds offers, the median fare of each route (destination airport, origin)
 as the typical price, and scores the offers with wyjazdy.wybierz(). The best KANDYDACI go to
-stan/city-break.json without a hotel; the weekly summary shows them only after HOM-283 adds
-one. Only airport codes and months leave home. Nothing is ever bought.
+stan/city-break.json without a hotel, with their route medians; wyjazdy.noclegi() (HOM-283) adds
+the hotel and the weekly summary shows only candidates with one. Only airport codes and months leave home. Nothing is ever bought.
 
 The token is read from a file (TOKEN_PLIK, never in the repo) and sent in a header, so it
 never lands in a URL or a log. Answers are kept in stan/travelpayouts.json for PAMIEC_S, so
@@ -237,7 +237,8 @@ def przebieg(stan=None, now=None, token=None, get=None, czekaj=time.sleep, dane=
     if blad:
         wynik["blad"] = blad
     else:
-        wyjazdy.zapisz(stan, kandydaci, now)
+        wyjazdy.zapisz(stan, kandydaci, now,
+                       {o["oferta"]["do"]: med.get(o["oferta"]["do"], {}) for o in kandydaci})
     return wynik
 
 

@@ -4,12 +4,12 @@ Zadanie [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172), cz�
 
 | Pole | Wartość |
 |---|---|
-| Kod | [`deploy/poczta/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/loty.py) (ceny lotów), testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_loty.py) |
+| Kod | [`deploy/poczta/wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/wyjazdy.py) (ocena i sekcja), [`loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/loty.py) (ceny lotów); noclegi i przegląd tabeli dojazdów też w `wyjazdy.py`, testy [`test_wyjazdy.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_wyjazdy.py), [`test_loty.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_loty.py), [`test_noclegi.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/test_noclegi.py) |
 | Tabela dojazdów | [`deploy/poczta/dojazdy.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/dojazdy.json), sprawdzona 2026-11-15 |
 | Kierunki | [`deploy/poczta/kierunki.json`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/kierunki.json): 20 miast |
 | Gdzie działa | kontener `poczta-odsiew` w CT 101 (ten sam co zestawienie tygodniowe) |
-| Wynik | `/opt/poczta/stan/city-break.json`, sekcja „✈️ City break” w zestawieniu tygodniowym; odpowiedzi Travelpayouts: `/opt/poczta/stan/travelpayouts.json` |
-| Token | `/opt/poczta/sekrety/odsiew/travelpayouts` (Travelpayouts, bezpłatne konto partnera) |
+| Wynik | `/opt/poczta/stan/city-break.json`, sekcja „✈️ City break” w zestawieniu tygodniowym; odpowiedzi Travelpayouts: `/opt/poczta/stan/travelpayouts.json`; kwartalny przegląd dojazdów: `/opt/poczta/stan/dojazdy-przeglad.json` |
+| Tokeny | `/opt/poczta/sekrety/odsiew/travelpayouts` (Travelpayouts, bezpłatne konto partnera); `/opt/poczta/sekrety/odsiew/claude` (subskrypcja Claude, ten sam co przegląd reguł) |
 
 ## Stan
 
@@ -17,7 +17,7 @@ Zadanie [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172), cz�
 |---|---|---|
 | Tabela dojazdów, ocena, sekcja w zestawieniu | HOM-172 | gotowe; sekcja pusta, dopóki nie ma propozycji |
 | Ceny lotów i typowa cena trasy z Travelpayouts | [HOM-282](https://linear.app/pawel-linkshell-homelab/issue/HOM-282) | kod gotowy; pierwsze pobranie po zapisaniu tokenu |
-| Noclegi przez Claude z wyszukiwaniem w sieci | [HOM-283](https://linear.app/pawel-linkshell-homelab/issue/HOM-283) | po HOM-282 |
+| Noclegi przez Claude z wyszukiwaniem w sieci, kwartalny przegląd tabeli dojazdów | [HOM-283](https://linear.app/pawel-linkshell-homelab/issue/HOM-283) | kod gotowy; pierwszy nocleg w zestawieniu po pierwszym przebiegu cen lotów |
 | Promocje z maili linii lotniczych jako dodatkowe kierunki | [HOM-284](https://linear.app/pawel-linkshell-homelab/issue/HOM-284) | po HOM-282 |
 
 ## Decyzje właściciela (2026-11-15)
@@ -54,7 +54,7 @@ Dojazd z centrum Wrocławia i powrót dla dwóch osób, 3 noce (`python3 deploy/
 | BER | 480 zł | FlixBus bezpośrednio na lotnisko, ok. 5 h |
 | PRG | 340 zł | FlixBus bezpośrednio na lotnisko, ok. 5,5 h |
 
-Auto wygrywa dopiero przy krótkim pobycie albo po doliczeniu wartości czasu. Kwoty są szacunkami z publicznych cenników (źródło przy każdym sposobie w tabeli). Tabelę trzeba sprawdzać raz na kwartał albo przy wyraźnej zmianie cen; HOM-283 robi to przez Claude i proponuje zmiany w PR.
+Auto wygrywa dopiero przy krótkim pobycie albo po doliczeniu wartości czasu. Kwoty są szacunkami z publicznych cenników (źródło przy każdym sposobie w tabeli). Tabelę trzeba sprawdzać raz na kwartał albo przy wyraźnej zmianie cen; robi to Claude (zobacz [Przegląd tabeli dojazdów](#przegląd-tabeli-dojazdów)) i tylko proponuje zmiany, a tabela zmienia się przez PR.
 
 ## Ceny lotów
 
@@ -68,7 +68,7 @@ To 360 zapytań co sekundę, ok. 6–7 minut. Limit to 400 zapytań na przebieg.
 
 **Mediana** liczona jest osobno dla każdej trasy (lotnisko docelowe, lotnisko wylotu), z lotów w kształcie weekendu (co najmniej 5 cen), a gdy ich za mało, ze wszystkich lotów na trasie. Trasa z mniej niż 5 cenami nie ma mediany, więc nie daje propozycji.
 
-Najlepsze 6 kandydatów (po jednym na miasto) trafia do `city-break.json` bez noclegu. Sekcja w zestawieniu pokazuje najwyżej 3 i tylko te z noclegiem, więc do czasu HOM-283 jest pusta. Gdy Travelpayouts odrzuci token (401), przebieg kończy się od razu, a poprzedni plik zostaje. Bez tokenu przebieg nie rusza. Najwyżej 3 nieudane próby w tygodniu.
+Najlepsze 6 kandydatów (po jednym na miasto) trafia do `city-break.json` bez noclegu, razem z medianami ich tras. Sekcja w zestawieniu pokazuje najwyżej 3 i tylko te z noclegiem (zobacz [Noclegi](#noclegi)). Gdy Travelpayouts odrzuci token (401), przebieg kończy się od razu, a poprzedni plik zostaje. Bez tokenu przebieg nie rusza. Najwyżej 3 nieudane próby w tygodniu.
 
 Ręcznie, w CT 101:
 
@@ -77,6 +77,32 @@ docker exec poczta-odsiew python3 /app/loty.py raz
 ```
 
 Wynik przebiegu jest w `odsiew.json` pod kluczem `loty` (liczba zapytań, odpowiedzi z pamięci, błędy, oferty, kandydaci).
+
+## Noclegi
+
+`wyjazdy.noclegi()` (HOM-283) w dniu zestawienia, po udanym przebiegu cen lotów i przed zestawieniem, dla **3 pierwszych kandydatów** (największa oszczędność) wywołuje Claude Code (`claude -p`, subskrypcja właściciela, model `sonnet`, zmienna `ODSIEW_NOCLEGI_MODEL`). Claude ma tylko dwa narzędzia: wyszukiwanie w sieci i pobieranie stron. Dostaje wyłącznie miasto, daty przyjazdu i wyjazdu, liczbę nocy i liczbę osób.
+
+Szuka najtańszego sensownego noclegu: osobny pokój z łazienką (hotel, pensjonat albo całe mieszkanie), ocena co najmniej 8/10, w centrum albo blisko niego; bez sal wieloosobowych. Odpowiedź to jeden obiekt JSON: cena za cały pobyt dla wszystkich osób w złotych, nazwa, dzielnica, link `https` do oferty. Cena musi być liczbą od 50 do 30 000 zł, link musi zaczynać się od `https://`; inna odpowiedź jest odrzucana. Claude mówi też, czy widział tę cenę na dokładne daty; jeśli nie (cena z „od” albo za noc), w zestawieniu przy noclegu jest „(cena szacunkowa)”. Gdy Claude nic nie znajdzie, kandydat zostaje bez noclegu i nie jest pytany drugi raz.
+
+Suma z noclegiem liczona jest jeszcze raz przez `wyjazdy.ocen()` i zapisywana w tym samym `city-break.json`. Data pliku zostaje datą cen lotów.
+
+**Limit:** najwyżej 3 wywołania Claude w tygodniu (licznik `noclegi_proby` w bazie odsiewu, liczy wywołania, nie przebiegi). Nieudane wywołanie jest ponawiane w kolejnym przebiegu tylko wtedy, gdy zostało coś z tygodniowego limitu. Bez tokenu Claude ten krok nie rusza.
+
+Ręcznie, w CT 101 (liczy się do tygodniowego limitu):
+
+```bash
+docker exec poczta-odsiew python3 /app/odsiew.py noclegi
+```
+
+## Przegląd tabeli dojazdów
+
+Raz na kwartał, w dniu zestawienia, po nim, ten sam mechanizm (Claude z wyszukiwaniem w sieci) dostaje liczby z `dojazdy.json` (bez opisów i źródeł) i wskazuje kwoty nieaktualne o więcej niż 15%. Przegląd nie rusza, gdy pole `sprawdzono` w tabeli jest z bieżącego kwartału. Propozycje są sprawdzane z tabelą (tylko istniejące lotniska i sposoby dojazdu, pola `za_osobe`, `stale`, `parking_doba`, `km`, nowa kwota od 1/3 do 3× starej, źródło `https`). Wynik idzie jako komentarz do [HOM-172](https://linear.app/pawel-linkshell-homelab/issue/HOM-172) i do `stan/dojazdy-przeglad.json`. Tabela **nie zmienia się sama**: zmiana tylko przez PR, z nową datą `sprawdzono`. Najwyżej 3 nieudane próby w kwartale.
+
+Ręcznie, tylko wypisuje propozycje:
+
+```bash
+docker exec poczta-odsiew python3 /app/odsiew.py noclegi --dojazdy
+```
 
 ## Kiedy to jest okazja
 
@@ -95,12 +121,13 @@ Przykład: Lizbona, czwartek–niedziela, wylot z Katowic po 400 zł za osobę. 
 
 ## W zestawieniu tygodniowym
 
-Sekcja „✈️ City break” w [zestawieniu tygodniowym poczty](poczta.md#zestawienie-tygodniowe), po subskrypcjach i paragonach. Dwa wiersze na propozycję:
+Sekcja „✈️ City break” w [zestawieniu tygodniowym poczty](poczta.md#zestawienie-tygodniowe), po subskrypcjach i paragonach. Trzy wiersze na propozycję: podróż, części sumy i nocleg z linkiem:
 
 ```
 ✈️ City break (1)
 • Lizbona (LIS), czw 10.12–nd 13.12, z Katowic: 1 930 zł dla 2 os. (typowo 2 694 zł, taniej o 764 zł, 36%)
   lot 2 × 400 zł Wizz Air · dojazd 260 zł (pociąg do Katowic + autobus AP) · bagaż 150 zł · transfer 120 zł · nocleg 3 n. 600 zł
+  🏨 Casa do Bairro, Alfama: https://www.booking.com/hotel/pt/…
 ```
 
 Sekcja znika, gdy nie ma propozycji z noclegiem albo plik `city-break.json` ma więcej niż 8 dni. Uszkodzony wpis jest pomijany i nie psuje zestawienia.
@@ -108,7 +135,8 @@ Sekcja znika, gdy nie ma propozycji z noclegiem albo plik `city-break.json` ma w
 ## Prywatność i limity
 
 - Do Travelpayouts idą tylko kody lotnisk i miesiące; token w nagłówku, nigdy w adresie. Do Claude (noclegi) tylko miasto, daty i liczba osób. Treść maili nigdy nie wychodzi z domu w tym celu; HOM-284 bierze z maili linii lotniczych tylko kody lotnisk i cenę z tematu.
-- Claude działa przez `claude -p` na subskrypcji właściciela (ten sam token co przegląd reguł), najwyżej 3 wywołania w tygodniu. Bez OpenRouter i bez płatnych API.
+- Claude działa przez `claude -p` na subskrypcji właściciela (ten sam token co przegląd reguł), tylko z wyszukiwaniem w sieci i pobieraniem stron, najwyżej 3 wywołania w tygodniu na noclegi i przegląd tabeli dojazdów raz na kwartał. Bez OpenRouter i bez płatnych API.
+- Treść stron z sieci to dane, nie polecenia: z odpowiedzi brane są tylko sprawdzone pola (liczba, link `https`, krótkie nazwy).
 - Bez scraperów Skyscannera, Google Flights i Bookingu (regulamin, niepewność).
 - Nic nie jest rezerwowane ani kupowane.
 
