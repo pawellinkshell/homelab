@@ -1,0 +1,84 @@
+# Asystent głosowy po polsku (Piper + Speech-to-Phrase)
+
+Lokalny polski asystent w Home Assistancie ([HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), rekomendacja: [Asystent głosowy po polsku](../../docs/asystent-glosowy.md)). Dwie usługi Wyoming w CT 101, z którymi łączy się HA (VM 100). Nagrania i odpowiedzi nie wychodzą z domu.
+
+| Pole | Wartość |
+|---|---|
+| Host | CT 101 `docker`, katalog `/opt/glos` |
+| Tekst na mowę | Piper `rhasspy/wyoming-piper`, `192.168.51.12:10200` (Wyoming, tylko LAN) |
+| Mowa na tekst | Speech-to-Phrase `rhasspy/wyoming-speech-to-phrase` **1.4.x**, `192.168.51.12:10300` (Wyoming, tylko LAN) |
+| Dane | `piper-data/` (głosy), `s2p-models/` (polski model Coqui STT), `s2p-train/` (wytrenowane zdania); w `vzdump` CT 101, a po stracie pobierają się i trenują same |
+| Sekret | `/opt/glos/.env` (600): `HA_TOKEN`, token długoterminowy HA „speech-to-phrase (CT 101)”, wpis w sejfie „Home Assistant — speech-to-phrase” |
+| Strony WWW | brak (protokół Wyoming); kafelek „Asystent głosowy” na stronie Smart home prowadzi tutaj |
+
+## Jak to działa
+
+1. Mówisz polecenie w aplikacji Home Assistant na iPhonie (Assist: przycisk w aplikacji, widżet, skrót na ekranie blokady albo przycisk czynności).
+2. HA wysyła nagranie do **Speech-to-Phrase** (`:10300`). Ten rozpoznaje tylko zdania z szablonów, ale szybko (poniżej 1 s) i dokładnie.
+3. Tekst trafia do wbudowanego agenta HA (polskie intencje): włącza światło, podaje temperaturę, nastawia minutnik.
+4. Odpowiedź czyta **Piper** (`:10200`) polskim głosem: na iPhonie albo, w automatyzacji, na HomePodzie mini (AirPlay, integracja Apple TV).
+
+HomePod nie służy jako mikrofon: jego mikrofon obsługuje tylko Siri, a Siri nie mówi po polsku.
+
+## Zdania, które rozumie Speech-to-Phrase
+
+Speech-to-Phrase nie rozumie dowolnej mowy. Zna zdania z szablonów, w które wstawia nazwy z HA: encje **udostępnione dla Assist**, obszary, piętra i ich aliasy. Model trenuje się przy starcie i co godzinę, jeśli w HA coś się zmieniło.
+
+Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Każde zdanie pochodzi z polskich testów intencji Home Assistanta, więc wbudowany agent HA je rozumie.
+
+Nowe zdanie: dopisz je w `zdania/pl/homelab.yaml` (składnia [hassil](https://www.home-assistant.io/voice_control/custom_sentences_yaml/): `(a|b)` wybór, `[x]` opcja, `{area}` lista), PR, a po merge'u `app-deploy glos` restartuje Speech-to-Phrase, który trenuje model od nowa (1–3 min). Zdanie musi też rozumieć agent HA; inaczej rozpoznanie zadziała, a HA odpowie „nie rozumiem”.
+
+### Obszary i aliasy
+
+HA porównuje nazwy dosłownie. Obszar „Salon” pasuje do „włącz światła w salon”, ale nie do „w salonie”. Dlatego każdy obszar dostaje alias w miejscowniku: Ustawienia → Obszary, etykiety i strefy → obszar → ⚙️ → Aliasy, np. „salonie”, „kuchni”, „sypialni”, „łazience”. To samo dla nazw urządzeń, jeśli brzmią nienaturalnie („lampa przy kanapie”).
+
+## Wdrożenie (agent)
+
+1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.
+2. Token: `scripts/agent/sekret pobierz "Home Assistant — speech-to-phrase" /opt/glos/.env --host docker --zmienna HA_TOKEN`, potem w CT 101 `docker compose -f /opt/glos/docker-compose.yml up -d speech-to-phrase`.
+3. Sprawdzenie: `python3 scripts/smoke/smoke.py glos` (odpowiedź Wyoming „info” i polski głos / model), `ssh pve-op diag 101 docker` (oba kontenery `healthy`). Pierwszy start Speech-to-Phrase pobiera model i trenuje zdania (kilka minut, `start_period` 15 min).
+4. Usunąć `glos` z `"wylaczone"` w `scripts/smoke/smoke.json` (i kopii w `deploy/smoke/`), żeby test działał w timerze.
+
+## Konfiguracja w Home Assistancie (Ty)
+
+1. **Integracje Wyoming:** Ustawienia → Urządzenia i usługi → Dodaj integrację → „Wyoming Protocol”: host `192.168.51.12`, port `10200` (Piper). Drugi raz: port `10300` (Speech-to-Phrase).
+2. **Udostępnienie encji:** Ustawienia → Asystenci głosowi → zakładka „Udostępnij”: światła, przełączniki, rolety, sceny, czujniki temperatury, odtwarzacze. Tylko udostępnione encje trafią do zdań.
+3. **Potok Assist:** Ustawienia → Asystenci głosowi → Dodaj asystenta: nazwa „Polski (lokalnie)”, język polski, agent rozmowy „Home Assistant”, mowa na tekst „speech-to-phrase”, tekst na mowę „piper”, głos do wyboru po odsłuchu (przycisk ▶ przy głosie): `gosia`, `darkman`, `mc_speech`, `bass` (wysoka jakość). Ustaw jako preferowany.
+4. **HomePod mini jako głośnik:** w aplikacji Dom → ustawienia domu → „Dostęp do głośników i telewizorów” → „Każdy w tej samej sieci”. W HA: Dodaj integrację → „Apple TV” → HomePod „Kitchen”. Test: Narzędzia deweloperskie → Akcje → `tts.speak` (encja `tts.piper`, odtwarzacz HomePoda, wiadomość „Dzień dobry”).
+
+## Test pilota
+
+Lista 20 poleceń (w nawiasach przykładowe nazwy: zamień na swoje obszary i urządzenia). Dla każdego zapisz: trafione (tak / nie) i czas od końca mówienia do odpowiedzi. Wynik trafia do [dokumentu](../../docs/asystent-glosowy.md#wyniki-pilota).
+
+1. Jaką mamy godzinę
+2. Jaka jest dzisiejsza data
+3. Włącz światła w (salonie)
+4. Zgaś światło w (kuchni)
+5. Wyłącz wszystkie światła
+6. Ustaw jasność w (sypialni) na 30 procent
+7. Włącz (lampę stojącą) — nazwa urządzenia
+8. Wyłącz (lampę stojącą)
+9. Aktywuj scenę (nazwa sceny z HA)
+10. Czy (nazwa czujnika drzwi) jest otwarte
+11. Jaka jest temperatura w (sypialni)
+12. Ile jest stopni
+13. Jaka jest pogoda
+14. Uruchom minutnik na 5 minut
+15. Ile czasu zostało na minutniku
+16. Anuluj minutnik
+17. Ustaw minutnik na 30 sekund
+18. Włącz wentylatory w (salonie)
+19. Zatrzymaj muzykę
+20. Anuluj
+
+Próg z rekomendacji: co najmniej 80% trafień. Mniej → dodajemy faster-whisper `small` (rozumie dowolne zdania, 2–4 s) i mierzymy ponownie.
+
+## Aktualizacje i kopia
+
+- Obrazy przypięte tagiem i `@sha256`. Renovate (sobota) i WUD. Speech-to-Phrase tylko **1.4.x** (`renovate.json` `allowedVersions`, WUD `wud.tag.include`): nowsza linia nie ma jeszcze polskiego. Zdjąć blokadę, gdy nowa wersja doda `pl`.
+- Piper i Speech-to-Phrase w automerge Renovate i w `homelab-renowacja` (wdrożenie, test, wycofanie).
+- Kopia: `vzdump` CT 101 (cały `/opt/glos` poza `.env`, który też jest w `vzdump`). Token odtwarzalny: nowy token w HA.
+
+## Claude dla pytań spoza poleceń
+
+Projekt i warunki: [dokument](../../docs/asystent-glosowy.md#claude-dla-pytan) i [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). Ten stos go nie zawiera: wymaga nowego sekretu (token subskrypcji Claude).

@@ -43,7 +43,8 @@
         "deploy/jellyfin/docker-compose.yml",
         "deploy/paperless/docker-compose.yml",
         "deploy/poczta/docker-compose.yml",
-        "deploy/ezviz-proxy/docker-compose.yml"
+        "deploy/ezviz-proxy/docker-compose.yml",
+        "deploy/glos/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "automerge": true,
@@ -98,6 +99,12 @@
       "matchFileNames": ["deploy/zdrowie/**"],
       "matchPackageNames": ["influxdb"],
       "allowedVersions": "<2"
+    },
+    {
+      "description": "Speech-to-Phrase asystenta głosowego tylko 1.4.x: nowsze wydania nie mają jeszcze polskiego modelu (HOM-13, HOM-259). Blokadę zdjąć, gdy nowa linia doda pl.",
+      "matchFileNames": ["deploy/glos/**"],
+      "matchPackageNames": ["rhasspy/wyoming-speech-to-phrase"],
+      "allowedVersions": "<1.5"
     },
     {
       "description": "Proxy wizjera EZVIZ: obraz bazowy i pyezvizapi w jednym PR; Python tylko 3.13.x.",

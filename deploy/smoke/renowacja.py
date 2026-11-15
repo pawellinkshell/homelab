@@ -61,7 +61,7 @@ STATE_DIR = os.environ.get("STATE_DIRECTORY",
 BOT = "renovate[bot]"
 # Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
 # bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
-AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy"}
+AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "glos"}
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
 LEAD = dt.timedelta(minutes=30)          # no deploy starts later than 30 min before WINDOW
