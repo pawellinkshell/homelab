@@ -194,7 +194,7 @@ Każdy test kończy się wynikiem ✅, ❌ albo ⏭️. ⏭️ oznacza, że brak
 | Immich | ping serwera; miniatura i oryginał znanego zdjęcia (przez bramkę `:8201`) |
 | Paperless | API; wyszukanie znanego dokumentu (przez bramkę `:8202`); serwer MCP: zdrowie i `401` bez tokenu (HOM-165) |
 | Firefly III | formularz logowania; API odpowiada 401 JSON bez tokenu |
-| Poczta | webmail Roundcube; logowanie IMAP: następny krok |
+| Poczta | webmail Roundcube; IMAP: `doveadm mailbox list` w kontenerze Dovecota przez `ssh docker` (port Dovecota nie wychodzi z sieci Dockera) |
 | Jellyfin, Navidrome, Spliit, FileBrowser, Home Assistant | punkt zdrowia usługi |
 
 **Przez bramkę podglądu ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).** Testy aplikacji idą przez [bramkę podglądu](bramka-podgladu.md): punkty zdrowia przez port `8200` (`/zdrowie/<usługa>`, bez danych logowania), odczyt danych Immicha i Paperlessa przez porty `8201` i `8202` z tokenem agenta (`~/.config/homelab/bramka-token`). Osobnych tokenów smoke już nie ma. Bezpośrednio, poza bramką, idą tylko DNS (AdGuard, router) i serwer MCP Paperlessa (`8130`). Tak samo będzie po włączeniu [zapory dla agentów](https://github.com/pawellinkshell/homelab/blob/main/deploy/zapora-agentow/README.md).

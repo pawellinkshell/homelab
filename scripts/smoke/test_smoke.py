@@ -215,6 +215,24 @@ class Runner(unittest.TestCase):
             self.assertEqual(smoke.config(), {})
 
 
+class PocztaImap(unittest.TestCase):
+    def run_imap(self, rc, out):
+        r = mock.Mock(returncode=rc, stdout=out, stderr="err")
+        with mock.patch.object(smoke.subprocess, "run", return_value=r) as m:
+            return m, smoke.poczta_imap()
+
+    def test_pass_and_uses_ssh_docker_only(self):
+        m, d = self.run_imap(0, "INBOX\nSent\n")
+        self.assertIn("2 folderów", d)
+        self.assertEqual(m.call_args[0][0][:2], ["ssh", "docker"])
+
+    def test_fail_without_inbox_or_on_error(self):
+        with self.assertRaises(smoke.Fail):
+            self.run_imap(0, "Sent\n")
+        with self.assertRaises(smoke.Fail):
+            self.run_imap(1, "")
+
+
 class Summary(unittest.TestCase):
     RES = [{"stack": "a", "check": "x", "result": "PASS", "detail": ""},
            {"stack": "b", "check": "y", "result": "FAIL", "detail": "HTTP 502"},
