@@ -37,6 +37,8 @@ Każdy kanał w `mbsyncrc` ma `Sync PullNew PullFlags`, `Create Near`, `Remove N
 
 Treść wiadomości to dane z zewnątrz. W etapie 3 krok AI dostanie je bez narzędzi.
 
+Jedyny wyjątek to ręczne [sprzątanie skrzynek źródłowych](#sprzątanie-skrzynek-źródłowych) (HOM-173): osobny skrypt, który przenosi zatwierdzone reklamy do Kosza u dostawcy. Pobieranie się przez to nie zmienia.
+
 ## Webmail i wyszukiwanie
 
 Całe archiwum wszystkich kont w przeglądarce: [http://192.168.51.12:8110](http://192.168.51.12:8110) w domu, [https://poczta.tail5ef6d5.ts.net](https://poczta.tail5ef6d5.ts.net) poza domem (z włączonym Tailscale). iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu `192.168.51.12`.
@@ -453,6 +455,61 @@ chmod 600 /opt/poczta/sekrety/odsiew/linear && chown 1000:1000 /opt/poczta/sekre
 ```
 
 Sprawdzenie: `docker exec poczta-odsiew python /app/odsiew.py przeglad --wyslij` dodaje komentarz w [HOM-203](https://linear.app/pawel-linkshell-homelab/issue/HOM-203) i kończy się kodem 0.
+
+## Sprzątanie skrzynek źródłowych
+
+Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Reklamy i martwe źródła trafiają do Kosza w skrzynkach u dostawców (Gmail, WP i pozostałe). W archiwum zostają. Właściciel zatwierdził listę 15.11.2026.
+
+| Pole | Wartość |
+|---|---|
+| Skrypt | [`deploy/poczta/sprzatanie.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/poczta/sprzatanie.py), usługa `sprzatanie` w `docker-compose.yml` (profil `reczne`: `up -d` jej nie uruchamia) |
+| Co robi w skrzynce | tylko przenosi wiadomość do Kosza przez IMAP (`MOVE`; bez niego `COPY` + `UID EXPUNGE` tylko tych wiadomości). Nigdy nie usuwa trwale, nie opróżnia Kosza, nie zmienia flag |
+| Archiwum | tylko do odczytu; mbsync nie przenosi skasowań ze źródła (bez `PullGone`, `Expunge None`, `Remove None`), więc wiadomość zostaje w `/mnt/crucial/poczta` i w kopii nocnej `host/mail-auto` |
+| Plan i dziennik | `/opt/poczta/stan/sprzatanie/plan.json` i `dziennik.jsonl` (tylko w CT 101: Message-ID i domeny nadawców, bez treści) |
+
+### Co trafia do Kosza
+
+Tylko domeny nadawców wymienione z nazwy w zatwierdzonej liście (`ZATWIERDZONE_A` i `ZATWIERDZONE_B` w skrypcie). Nowa domena wymaga nowej zgody właściciela w Linear i zmiany listy w PR.
+
+- **Lista A, szum:** 15 domen. Drzewo reguł nadal daje wiadomości etykietę `szum`.
+- **Lista B, martwe źródła:** 24 domeny spoza drzewa. Wiadomość masowa (nagłówki listy) i nigdy nieprzeczytana.
+
+Zawsze zostają w skrzynce:
+
+- wiadomości z tematem o koncie: hasło, logowanie, rejestracja, aktywacja, potwierdzenie, kod, bezpieczeństwo, dostęp;
+- wszystko z grup drzewa (ludzie, rachunki, urzędy, podróże, paragony, praca) i od własnych adresów;
+- zawartość Kosza, Spamu, Wysłanych i Szkiców;
+- wiadomości bez Message-ID i nowsze niż zgoda właściciela (15.11.2026).
+
+### Jak skrypt znajduje wiadomość
+
+1. Nazwa pliku w Maildir ma numer UID mbsynca, a `.mbsyncstate` folderu zamienia go na UID serwera.
+2. `UIDVALIDITY` folderu na serwerze musi być ten sam, który zapisał mbsync.
+3. Message-ID pobrany z serwera (`BODY.PEEK`, bez oznaczania jako przeczytane) musi być taki jak w archiwum.
+
+Co się nie zgadza, zostaje w skrzynce i trafia do licznika.
+
+### Uruchomienie (CT 101, `ssh docker`)
+
+Raz przed pierwszym uruchomieniem: `mkdir -p /opt/poczta/stan/sprzatanie`.
+
+```bash
+cd /opt/poczta
+docker compose run --rm sprzatanie plan                                   # liczby wg listy, konta i domeny
+docker compose run --rm sprzatanie przenies gmail --domena wish.com --limit 20         # na sucho
+docker compose run --rm sprzatanie przenies gmail --domena wish.com --limit 20 --tak   # naprawdę
+docker compose run --rm sprzatanie sprawdz gmail                          # archiwum, Kosz, folder źródłowy
+```
+
+`przenies` bez `--tak` łączy się, dopasowuje i niczego nie przenosi. Już przeniesionych wiadomości (dziennik) nie wybiera ponownie. `sprawdz` kończy się kodem 1, gdy wiadomości brakuje w archiwum albo w Koszu albo nadal jest w folderze źródłowym.
+
+Kolejność: pierwsza partia 20 wiadomości z `wish.com` na jednym koncie Gmail, potem `sprawdz` po kolejnym przebiegu mbsync (5 min) i po nocnej kopii, dopiero potem reszta, konto po koncie.
+
+### Co widać potem
+
+- Gmail: wiadomość znika z „Wszystkich”, jest w Koszu. Gmail sam opróżnia Kosz po 30 dniach. Kosza Gmaila archiwum nie pobiera.
+- WP, Outlook, Hotmail: archiwum pobiera wszystkie foldery, więc przeniesiona wiadomość pojawi się w archiwum drugi raz, w folderze Kosza. Odsiew pomija Kosz.
+- Przywrócenie: w skrzynce u dostawcy przenieś wiadomość z Kosza z powrotem. Po opróżnieniu Kosza wiadomość jest już tylko w archiwum (webmail).
 
 ## Kafelek
 

@@ -3,7 +3,7 @@ type: Module
 description: Read-only local archive of private mailboxes with Jev triage and a daily report.
 code_refs: [deploy/poczta/**, docs/poczta.md]
 docs: [docs/poczta.md, deploy/poczta/README.md, docs/jev.md]
-updated: 2026-11-13 (HOM-224, HOM-216, HOM-26, HOM-202, HOM-201, HOM-171, HOM-217)
+updated: 2026-11-15 (HOM-173, HOM-224, HOM-216, HOM-26, HOM-202, HOM-201, HOM-171, HOM-217)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Mail: private mailbox archive, webmail, triage
@@ -12,6 +12,7 @@ stale_after: 2027-02-11T00:00:00Z
 - CT 101 `/opt/poczta`. `poczta` runs `mbsync` per account every 5 min (`POCZTA_CO_ILE`); errors back off 5 min → 6 h. Maildir in `/mnt/crucial/poczta/<account>/`.
 - Accounts: WP, Gmail, Outlook, Hotmail, optional Gmail 2/3. Only private mailboxes; never work mail. Gmail: only "All Mail"; others: all folders.
 - Read-only by design: every channel `Sync PullNew PullFlags`, `Remove None`, `Expunge None`.
+- Source cleanup (HOM-173): `sprzatanie.py`, compose service `sprzatanie` (profile `reczne`, run by hand: `docker compose run --rm sprzatanie plan|przenies <konto> [--domena D] [--limit N] [--tak]|sprawdz <konto>`). Only IMAP MOVE to the provider Trash (fallback COPY + UID EXPUNGE of those UIDs), never permanent delete. Only exact domains in `ZATWIERDZONE_A` (tree still says szum) and `ZATWIERDZONE_B` (outside the tree, bulk, unread); account subjects, groups, own mail, Trash/Spam/Sent and mail after 2026-11-15 stay. Match: Maildir `,U=` → `.mbsyncstate` far UID, UIDVALIDITY equal, server Message-ID equal. Plan + log in `stan/sprzatanie/` (create as uid 1000 first). WP/Outlook/Hotmail sync Trash, so moved mail appears again under Kosz in the archive.
 - Webmail: Roundcube over Dovecot, view/search only, :8110, Tailscale `poczta`; Dovecot indexes in `/mnt/crucial/poczta-indeks` (not backed up).
 - `odsiew` (container `poczta-odsiew`) every 10 min labels new mail: do-zrobienia, wazne, informacja, szum, podejrzane, niepewne, alert, wlasna, bez-oceny, plus tree labels ludzie, rachunki, urzedy, podroze, paragon, praca, and okazja (Jev: money without effort ≥ 0.85 lifts szum/informacja, HOM-169). Order: owner lists `/opt/poczta/stan/reguly.json`, then rule tree `deploy/poczta/drzewo-regul.txt` (HOM-168), then Jev (OpenRouter).
 - Rule tree: most specific sender (address, then longest domain, then file order), then exceptions on `temat` or `tresc` (first 1000 body chars; sender, then section; a sender's final label (szum/paragon/praca) never beats a section's →jev). szum/paragon/praca skip Jev (~62% of 2025-26 mail); groups still go to Jev (scam, action, ad). Safety exceptions in szum/paragon send bills, arrears, failed payments, policies, contract changes and security mail to Jev; a test enforces it. Broken file = empty tree + tile error.
@@ -27,7 +28,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Backup: `/mnt/crucial/poczta` nightly to PBS `host/mail-auto` (daily 14, weekly 8, monthly 12; HOM-26).
 
 ## Do
-1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`.
+1. Tests: `python3 deploy/poczta/test_odsiew.py` (also checks the shipped rule tree), `test_poczta.py`, `test_konfiguruj.py`, `test_sprzatanie.py`.
 2. New account in one PR: `mbsyncrc` block, `ACCOUNTS` in `poczta.py`, login in `.env.example`, `MAIL_ACCOUNTS` in `hoststats.py` + Homepage tile row, `namespace` in `dovecot.conf`, docs.
 3. Deploy after merge: `ssh pve-op app-diff poczta`, `ssh pve-op app-deploy poczta` (restarts `odsiew`; create `sekrety/odsiew`, `stan/raport`, `stan/dokumenty`, `/mnt/crucial/dokumenty/consume/poczta` and `jev.py` first, else Docker makes them root dirs).
 4. `deploy/poczta/jev.py` must stay identical to `scripts/jev/jev.py` (a test checks).
@@ -35,6 +36,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Don't
 - Never add a sender to szum/paragon/praca without the safety exceptions passing.
 - Never relax read-only flags or add send/delete to webmail.
+- Never add a domain to `ZATWIERDZONE_*` without a new owner approval in Linear; never give `sprzatanie.py` a delete or Trash-emptying path; never put message contents or people's addresses in Linear (counts per sender domain only).
 - Never put passwords or OAuth tokens in the repo; owner runs `poczta-konfiguruj`.
 - Do not add a work mailbox.
 
