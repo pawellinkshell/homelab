@@ -81,7 +81,7 @@ Opis krok po kroku: [Zdrowie](../../docs/zdrowie.md#konfiguracja). W skrócie: a
 ## Aktualizacje
 
 - Obrazy w `docker-compose.yml`: Renovate (PR do przejrzenia przez właściciela, ten stos nie ma automatycznego merge'a) i WUD na Homepage. `garmin-fetch-data` jest na `latest` z przypiętym skrótem, bo tylko ten obraz ma poprawkę logowania do Garmina z lipca 2026 (ostatnie wydanie z numerem, v0.5.0, nie loguje się); Renovate proponuje nowe skróty. Zamienić na numer wersji, gdy autor wyda poprawione wydanie.
-- `Dockerfile` (obraz bazowy, tylko Python 3.13.x) i `requirements.txt` (`garminconnect` z zależnościami): Renovate, grupa „Zbieracz zdrowia”. Po merge'u: pliki do `/opt/zdrowie`, `docker compose build --pull zbieracz && docker compose up -d zbieracz`.
+- `Dockerfile` (obraz bazowy, tylko Python 3.13.x) i `requirements.txt` (`garminconnect` z zależnościami): Renovate, grupa „Zbieracz zdrowia”. Po merge'u: pliki do `/opt/zdrowie`, `docker compose build --pull zbieracz && docker compose up -d zbieracz`. WUD pomija ten obraz lokalny (`wud.watch=false`).
 - System CT 101: `unattended-upgrades`.
 
 ## Prywatność

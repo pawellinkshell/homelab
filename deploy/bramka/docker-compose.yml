@@ -51,7 +51,8 @@ services:
   przegladarka:
     image: mcr.microsoft.com/playwright/mcp:v0.0.85@sha256:cc70a6922ff856f3aba0fe97d0d94220dc9a7f367f6d332facc6d81d9a91e60e
     labels:
-      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+      # WUD nie ma dostawcy dla mcr.microsoft.com ("Unsupported Registry", HOM-295); tag i digest aktualizuje Renovate.
+      wud.watch: "false"
     # Obraz uruchamia: node /app/cli.js --headless --browser chromium --no-sandbox; tu reszta opcji.
     command:
       - --port=8931
