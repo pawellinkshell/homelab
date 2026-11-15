@@ -35,9 +35,10 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APPS = "192.168.51.12"           # CT 101 docker
+BRAMKA_HOST = "192.168.51.25"    # CT 108 bramka: agent read-only gate (HOM-309)
 ADGUARD = "192.168.51.13"
 ROUTER = "192.168.51.1"
-ZDROWIE = f"http://{APPS}:8200/zdrowie"   # gate health paths, one per app (deploy/bramka/Caddyfile)
+ZDROWIE = f"http://{BRAMKA_HOST}:8200/zdrowie"   # gate health paths, one per app (deploy/bramka/Caddyfile)
 TIMEOUT = 10
 TOKEN_DIR = os.path.expanduser(os.environ.get("SMOKE_TOKEN_DIR", "~/.config/homelab"))
 # Agent token of the read-only gate (CLAUDE.md „Secrets”). The file holds only the token.
@@ -235,7 +236,7 @@ def immich_asset():
     aid = known("immich", "asset_id")
     out = []
     for kind, path in (("miniatura", "thumbnail"), ("oryginał", "original")):
-        url = f"http://{APPS}:{BRAMKA['immich'][0]}/api/assets/{urllib.parse.quote(aid)}/{path}"
+        url = f"http://{BRAMKA_HOST}:{BRAMKA['immich'][0]}/api/assets/{urllib.parse.quote(aid)}/{path}"
         status, h, body = http(url, {**auth, "Range": "bytes=0-65535"}, limit=65536)
         expect(status, (200, 206), url.replace(aid, "<id>"))
         if not body:
@@ -254,7 +255,7 @@ def paperless_api():
 def paperless_search():
     auth = bramka_auth()
     q = known("paperless", "query")
-    url = f"http://{APPS}:{BRAMKA['paperless'][0]}/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
+    url = f"http://{BRAMKA_HOST}:{BRAMKA['paperless'][0]}/api/documents/?page_size=1&query=" + urllib.parse.quote(q)
     n = get_json(url, auth).get("count", 0)
     if not n:
         raise Fail(f"wyszukiwanie „{q}”: 0 dokumentów")
@@ -288,7 +289,7 @@ def bramka_auth():
 
 def bramka_bez_tokenu():
     port, path = BRAMKA["immich"]
-    url = f"http://{APPS}:{port}{path}"
+    url = f"http://{BRAMKA_HOST}:{port}{path}"
     status, _, body = http(url)
     expect(status, 401, url)
     if BRAMKA_MARK not in body:
@@ -299,7 +300,7 @@ def bramka_bez_tokenu():
 def bramka_odczyt(service):
     def check():
         port, path = BRAMKA[service]
-        url = f"http://{APPS}:{port}{path}"
+        url = f"http://{BRAMKA_HOST}:{port}{path}"
         status, _, body = http(url, bramka_auth())
         if status == 503 and BRAMKA_MARK in body:
             raise Skip(f"bramka nie ma jeszcze danych logowania do {service} (/opt/bramka/.env)")
@@ -313,7 +314,7 @@ def bramka_zapis(service):
         port, _ = BRAMKA[service]
         auth = {**bramka_auth(), "Content-Type": "application/json"}
         for method, path, data in BRAMKA_ZAPIS[service]:
-            url = f"http://{APPS}:{port}{path}"
+            url = f"http://{BRAMKA_HOST}:{port}{path}"
             status, _, body = http(url, auth, method=method, data=data)
             if status != 403 or BRAMKA_MARK not in body:
                 raise Fail(f"{method} {url}: HTTP {status}, oczekiwano 403 od bramki")
@@ -323,7 +324,7 @@ def bramka_zapis(service):
 
 def bramka_wyszukiwanie():
     port, _ = BRAMKA["immich"]
-    url = f"http://{APPS}:{port}/api/search/metadata"
+    url = f"http://{BRAMKA_HOST}:{port}/api/search/metadata"
     status, _, body = http(url, {**bramka_auth(), "Content-Type": "application/json"},
                            method="POST", data=b'{"size": 1}')
     if status == 503 and BRAMKA_MARK in body:
@@ -395,7 +396,7 @@ STACKS = {
     "spliit": [("health", simple(f"{ZDROWIE}/spliit"))],
     "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
-    "bramka": [("zdrowie", simple(f"http://{APPS}:8200/zdrowie", b"ok")),
+    "bramka": [("zdrowie", simple(f"http://{BRAMKA_HOST}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
                ("immich wyszukiwanie", bramka_wyszukiwanie),

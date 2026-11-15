@@ -1,0 +1,21 @@
+# Agent read-only gate in CT 108 (HOM-309): Caddy + agent browser via docker compose.
+# Every start/restart recreates the containers, so a new /etc/bramka/bramka.env or Caddyfile
+# takes effect (`ssh pve-op restart 108 bramka.service`, or `deploy bramka` after a change).
+# --wait: the start fails unless caddy is healthy and the browser runs (pve-op sees the error).
+[Unit]
+Description=Bramka podglądu dla agentów (Caddy + przeglądarka, HOM-309)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/usr/local/lib/bramka
+ExecStartPre=/usr/bin/test -s /etc/bramka/bramka.env
+ExecStart=/usr/bin/docker compose --project-name bramka --env-file /etc/bramka/bramka.env -f /usr/local/lib/bramka/docker-compose.yml up -d --force-recreate --remove-orphans --wait --wait-timeout 180
+ExecStop=/usr/bin/docker compose --project-name bramka --env-file /etc/bramka/bramka.env -f /usr/local/lib/bramka/docker-compose.yml down
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
