@@ -388,6 +388,11 @@
         proxmoxVMID: 107
         proxmoxType: lxc
         siteMonitor: http://192.168.51.24/homelab-ca.crt
+    - Logowanie (Pocket ID):
+        icon: pocket-id.png
+        href: https://lab.home:1411
+        description: Passkeye i logowanie OIDC · CT 101 · tylko przez lab.home
+        siteMonitor: http://192.168.51.12:1411/healthz
 
 - Kontrola:
     - Testy działania:
