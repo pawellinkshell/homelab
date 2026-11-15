@@ -1,0 +1,51 @@
+{
+  "opis": "Koszty dojazdu z Wrocławia (centrum) na lotniska i z powrotem, dla silnika city breaków (HOM-172). Kwoty w PLN, w jedną stronę. za_osobe: bilet jednej osoby; stale: koszt na całe auto lub taksówkę; km: kilometry autem (koszt = km × auto.zl_za_km); parking_doba: za każdą rozpoczętą dobę od dnia wylotu do dnia powrotu. Szacunki z publicznych cenników i rozkładów; odświeżać raz na kwartał (HOM-283) albo przy wyraźnej zmianie cen.",
+  "sprawdzono": "2026-11-15",
+  "osoby": 2,
+  "auto": {"zl_za_km": 0.75, "uwagi": "paliwo ok. 7 l/100 km × ok. 6,30 zł plus zużycie auta"},
+  "zalozenia": {
+    "bagaz_za_sztuke": 150,
+    "bagaze": 1,
+    "bagaz_uwagi": "jedna walizka kabinowa 10 kg na dwie osoby, w obie strony (2 × 75 zł); mały plecak w cenie biletu",
+    "transfer_na_miejscu_za_osobe": 30,
+    "transfer_uwagi": "lotnisko docelowe – centrum, w jedną stronę; wyjątki w lotniska_docelowe",
+    "koszt_godziny": 0
+  },
+  "lotniska": {
+    "WRO": {"nazwa": "Wrocław", "opcje": [
+      {"sposob": "autobus MPK 106", "za_osobe": 6, "czas_min": 40, "zrodlo": "MPK Wrocław, bilet jednorazowy"},
+      {"sposob": "taksówka", "stale": 70, "czas_min": 25, "zrodlo": "Bolt/Uber centrum – lotnisko, szacunek"},
+      {"sposob": "auto + parking D", "km": 13, "parking_doba": 30, "czas_min": 25, "zrodlo": "airport.wroclaw.pl, rezerwacja online (szacunek)"}
+    ]},
+    "KTW": {"nazwa": "Katowice", "opcje": [
+      {"sposob": "pociąg do Katowic + autobus AP", "za_osobe": 65, "czas_min": 210, "zrodlo": "PKP Intercity/Polregio Wrocław – Katowice ok. 45 zł, autobus Katowice – Pyrzowice ok. 20 zł (szacunek)"},
+      {"sposob": "auto (A4, odcinek państwowy bez opłat) + parking", "km": 215, "parking_doba": 40, "czas_min": 140, "zrodlo": "parkingi prywatne przy lotnisku 25–60 zł/doba, P1 lotniska ok. 60 zł/doba"}
+    ]},
+    "POZ": {"nazwa": "Poznań", "opcje": [
+      {"sposob": "pociąg do Poznania + autobus 59", "za_osobe": 60, "czas_min": 180, "zrodlo": "PKP Intercity Wrocław – Poznań ok. 50 zł, ZTM Poznań ok. 6 zł (szacunek)"},
+      {"sposob": "auto (S5) + parking", "km": 185, "parking_doba": 35, "czas_min": 130, "zrodlo": "parkingi przy Ławicy (szacunek)"}
+    ]},
+    "KRK": {"nazwa": "Kraków", "opcje": [
+      {"sposob": "pociąg do Krakowa + pociąg na lotnisko", "za_osobe": 90, "czas_min": 250, "zrodlo": "PKP Intercity Wrocław – Kraków ok. 70 zł, Kraków Główny – Lotnisko 17 zł"},
+      {"sposob": "auto (A4, płatny odcinek Katowice – Kraków) + parking", "km": 275, "stale": 34, "parking_doba": 40, "czas_min": 170, "zrodlo": "opłata A4 Stalexport ok. 34 zł w jedną stronę, parkingi prywatne (szacunek)"}
+    ]},
+    "BER": {"nazwa": "Berlin", "opcje": [
+      {"sposob": "FlixBus bezpośrednio na lotnisko BER", "za_osobe": 120, "czas_min": 300, "zrodlo": "flixbus.pl, trasa Wrocław – Berlin Airport od ok. 30 USD, zwykle 25–35 EUR"},
+      {"sposob": "auto (A4/A18/A13) + parking", "km": 345, "parking_doba": 60, "czas_min": 230, "zrodlo": "parkingi BER ok. 12–17 EUR/doba (szacunek)"}
+    ]},
+    "PRG": {"nazwa": "Praga", "opcje": [
+      {"sposob": "FlixBus bezpośrednio na lotnisko PRG", "za_osobe": 85, "czas_min": 330, "zrodlo": "flixbus.pl, Wrocław – Praga Airport od ok. 19 EUR"},
+      {"sposob": "auto (S3/D11, winieta CZ) + parking", "km": 300, "stale": 25, "parking_doba": 45, "czas_min": 230, "zrodlo": "winieta 10-dniowa ok. 50 zł na dwa kierunki, parkingi przy PRG (szacunek)"}
+    ]}
+  },
+  "lotniska_docelowe": {
+    "BVA": {"nazwa": "Paryż-Beauvais", "transfer_za_osobe": 75},
+    "CRL": {"nazwa": "Bruksela-Charleroi", "transfer_za_osobe": 75},
+    "NYO": {"nazwa": "Sztokholm-Skavsta", "transfer_za_osobe": 85},
+    "TRF": {"nazwa": "Oslo-Torp", "transfer_za_osobe": 120},
+    "STN": {"nazwa": "Londyn-Stansted", "transfer_za_osobe": 60},
+    "LTN": {"nazwa": "Londyn-Luton", "transfer_za_osobe": 50},
+    "BGY": {"nazwa": "Mediolan-Bergamo", "transfer_za_osobe": 50},
+    "CIA": {"nazwa": "Rzym-Ciampino", "transfer_za_osobe": 30}
+  }
+}

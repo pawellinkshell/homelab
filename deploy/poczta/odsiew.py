@@ -71,6 +71,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # the stack installs from deploy/poczta alone (manifest.json).
 sys.path.insert(1, HERE)
 import jev  # noqa: E402
+import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
@@ -1191,6 +1192,9 @@ def zestawienie(db, now=None, czytane=None):
         sekcja(f"🆕 Nowi nadawcy bez reguły ({len(nowi)})",
                [f"• {d} ×{len(v)} ({etyk(v)})" if len(v) > 1 else f"• {d} ({etyk(v)})"
                 for d, v in nowi])
+    city = wyjazdy.sekcja(STAN, now)
+    if city:
+        sekcja(city[0], city[1], ile=2 * wyjazdy.MAX_PROPOZYCJI)
     przeglad = linia_przegladu(now)
     if przeglad:
         sekcja(przeglad, [])
