@@ -77,7 +77,7 @@ OWNER_ONLY_PREFIXES = (
     # installed as root by `pve-op deploy` (manifest.json with "targets")
     "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
     "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
-    "deploy/smoke/", "deploy/lab/",
+    "deploy/smoke/", "deploy/lab/", "deploy/bramka/",
 )
 OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
                     ".renovaterc.json", ".gitmodules"}
@@ -88,9 +88,9 @@ OWNER_ONLY_DIRS = {".claude"}
 # The rest of .ai/ (Cezar prompts, workflows, review matrices, eval keys) stays class C.
 OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
-APP_STACKS = ("beets", "bramka", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
-              "immich-power-tools", "jellyfin", "navidrome", "paperless", "pocket-id", "poczta", "tailnet",
-              "wymiana")
+# bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
+APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "homepage", "immich",
+              "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta", "pocket-id", "tailnet", "wymiana")
 GREEN = {"success", "skipped", "neutral"}
 
 

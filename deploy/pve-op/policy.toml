@@ -14,14 +14,15 @@ mutating_per_day = 40
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "claude-usage", "smoke", "lab"]
+              "nightly-backup", "claude-usage", "smoke", "lab", "bramka"]
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
 # CT 101 (deploy/<stack>/manifest.json with "ct": "101"). CT 101 is fixed in code; `.env`,
 # secrets and data directories are refused in code even if a manifest lists them.
 ct = "101"
-stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "bramka", "wymiana",
+# bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
+stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana",
           "tailnet", "pocket-id"]
 
 [asus]
@@ -108,6 +109,13 @@ snapshot = true
 kind = "ct"          # lab: Caddy reverse proxy + homelab CA, lab.home (HOM-230)
 read_units = ["caddy.service", "unattended-upgrades.service"]
 restart_units = ["caddy.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.108]
+kind = "ct"          # bramka: agent read-only gate (Caddy + agent browser, docker compose), HOM-309
+read_units = ["bramka.service", "docker.service", "unattended-upgrades.service"]
+restart_units = ["bramka.service"]   # recreates the containers: picks up a new bramka.env
 apt_upgrade = true
 snapshot = true
 

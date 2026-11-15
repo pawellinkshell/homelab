@@ -74,7 +74,7 @@ class Tokens(unittest.TestCase):
             with self.assertRaises(smoke.Fail):
                 smoke.paperless_search()
         self.assertEqual(seen["auth"], "Bearer tok")
-        self.assertTrue(seen["url"].startswith(f"http://{smoke.APPS}:8202/api/documents/"))
+        self.assertTrue(seen["url"].startswith(f"http://{smoke.BRAMKA_HOST}:8202/api/documents/"))
         self.assertIn("query=polisa%20OC", seen["url"])
 
     def test_app_checks_go_through_the_gate(self):
@@ -88,8 +88,8 @@ class Tokens(unittest.TestCase):
             raise smoke.Fail("stop")
         with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
-        allowed = (f"http://{smoke.APPS}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8130))
-        allowed = tuple(allowed)
+        allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204))
+        allowed += (f"http://{smoke.APPS}:8130/",)
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])
 
@@ -215,6 +215,24 @@ class Runner(unittest.TestCase):
             self.assertEqual(smoke.config(), {})
 
 
+class PocztaImap(unittest.TestCase):
+    def run_imap(self, rc, out):
+        r = mock.Mock(returncode=rc, stdout=out, stderr="err")
+        with mock.patch.object(smoke.subprocess, "run", return_value=r) as m:
+            return m, smoke.poczta_imap()
+
+    def test_pass_and_uses_ssh_docker_only(self):
+        m, d = self.run_imap(0, "INBOX\nSent\n")
+        self.assertIn("2 folderów", d)
+        self.assertEqual(m.call_args[0][0][:2], ["ssh", "docker"])
+
+    def test_fail_without_inbox_or_on_error(self):
+        with self.assertRaises(smoke.Fail):
+            self.run_imap(0, "Sent\n")
+        with self.assertRaises(smoke.Fail):
+            self.run_imap(1, "")
+
+
 class Summary(unittest.TestCase):
     RES = [{"stack": "a", "check": "x", "result": "PASS", "detail": ""},
            {"stack": "b", "check": "y", "result": "FAIL", "detail": "HTTP 502"},
@@ -239,8 +257,9 @@ class Summary(unittest.TestCase):
     def test_save_is_atomic_and_readable(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "smoke.json")
+            # load_e2e: no live agent browser in a unit test (it would add stack `przegladarka`).
             with mock.patch.dict(smoke.STACKS, {"a": [("x", lambda: "ok")]}, clear=True), \
-                    mock.patch("sys.stdout"):
+                    mock.patch.object(smoke, "load_e2e"), mock.patch("sys.stdout"):
                 self.assertEqual(smoke.main(["--zapisz", path]), 0)
             self.assertEqual(os.listdir(d), ["smoke.json"])
             self.assertEqual(os.stat(path).st_mode & 0o777, 0o644)

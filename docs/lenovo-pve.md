@@ -42,8 +42,9 @@ Trasa subnetu musi być zatwierdzona w konsoli administracyjnej Tailscale; po re
 | 105 | CT | `gh-runner` | Runner GitHub Actions (CI pull requestów), `192.168.51.17` |
 | 106 | CT | `nas` | Dysk sieciowy (Samba) na dysku HDD 750 GB `/mnt/szybki`, `192.168.51.23` |
 | 107 | CT | `lab` | HTTPS w domu: reverse proxy Caddy z własnym CA, `192.168.51.24`, `https://lab.home`; opis: [`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab) ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
+| 108 | CT | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów, tylko odczyt), `192.168.51.25`; opis: [Bramka podglądu](bramka-podgladu.md) ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
 
-Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105) · [CT 107](https://pve.home:8006/#v1:0:=lxc%2F107).
+Szybkie przejścia: [VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) · [CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) · [CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) · [CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) · [CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) · [CT 105](https://pve.home:8006/#v1:0:=lxc%2F105) · [CT 107](https://pve.home:8006/#v1:0:=lxc%2F107) · [CT 108](https://pve.home:8006/#v1:0:=lxc%2F108).
 
 CT 101 ma adres `192.168.51.12` z rezerwacji DHCP na routerze (MAC `BC:24:11:D0:93:04`; w PVE `net0` ma `ip=dhcp`). Docker publikował `2283/tcp` dla Immicha i `8001/tcp` dla Immich Power Tools. Vaultwarden działa przez osobny kontener Tailscale; zaobserwowany IPv4 sidecara: `100.85.228.12`. Dysk systemowy CT 101 (`local-lvm:vm-101-disk-0`) ma 60 GB; powiększony z 40 GB 2026-11-11, gdy po wdrożeniu Firefly III zajętość doszła do 93% ([HOM-128](https://linear.app/pawel-linkshell-homelab/issue/HOM-128)).
 
@@ -180,6 +181,20 @@ Szybki dysk sieciowy dla domu według [badania HOM-15](szybki-dysk-sieciowy.md),
 | Aktualizacje | `unattended-upgrades` (security, ok. 05:30); Samba z repozytorium Debiana |
 
 Instalacja i hasła: [`deploy/nas`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nas).
+
+### Bramka podglądu (CT 108) { #bramka-podgladu-ct-108 }
+
+Bramka, przez którą agenci czytają usługi tylko do odczytu ([Bramka podglądu](bramka-podgladu.md)). Osobny CT, żeby agent z `ssh docker` (CT 101) nie mógł odczytać jej danych logowania ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)).
+
+| Element | Ustawienie |
+|---|---|
+| Kontener | CT 108 `bramka`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1`, 2 rdzenie, 2 GB RAM, swap 512 MB, dysk 8 GB, `192.168.51.25` (MAC `BC:24:11:6C:08:25`), `bramka.home` |
+| Usługa | Docker z `download.docker.com`; `bramka.service` uruchamia `docker compose` z `/usr/local/lib/bramka` (pliki z repo przez `ssh pve-op deploy bramka`) i `/etc/bramka/bramka.env` (root, `0600`) |
+| Dostęp | Brak konta agenta i serwera `ssh` (zamaskowany). Agent: tylko porty `8200`–`8205` z tokenem oraz `ssh pve-op status/logs 108 bramka.service`. Właściciel: `pct enter 108` |
+| Backup | Nocny `vzdump` (`all=1`): `bramka.env` i log `/var/log/bramka`. Reszta jest w repo; odtworzenie: `deploy/bramka/utworz-ct.sh` |
+| Aktualizacje | Debian i Docker: `unattended-upgrades` (security + `download.docker.com`). Obrazy: PR-y Renovate (łączy właściciel), potem `ssh pve-op deploy bramka` |
+
+Instalacja: [`deploy/bramka`](https://github.com/pawellinkshell/homelab/tree/main/deploy/bramka).
 
 ### Home Assistant (VM 100)
 

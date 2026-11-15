@@ -9,7 +9,7 @@ HOME_DEV=/home/dev
 exec setpriv --reuid=dev --regid=dev --init-groups env HOME="$HOME_DEV" python3 -I -c '
 import json, os, tempfile
 path = os.path.join(os.environ["HOME"], ".claude.json")
-want = {"type": "http", "url": "http://192.168.51.12:8205/mcp",
+want = {"type": "http", "url": "http://192.168.51.25:8205/mcp",
         "headersHelper": "printf \x27{\"Authorization\":\"Bearer %s\"}\x27 \"$(cat ~/.config/homelab/bramka-token)\""}
 try:
     with open(path, encoding="utf-8") as f:
