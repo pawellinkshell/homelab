@@ -1,5 +1,9 @@
-# Układ (HOM-240): grupy są przypisane do zakładek (stron) w settings.yaml → layout.
-# Start · Aplikacje · Automatyzacje · Infrastruktura · Kopie i aktualizacje · Agenci · Linki.
+# Układ (HOM-240, dziedziny HOM-292): grupy są przypisane do zakładek (stron) w settings.yaml → layout.
+# Start · Media i pliki · Smart home · Finanse · Dokumenty · Zdrowie · Infrastruktura ·
+# Kopie i aktualizacje · Agenci · Linki.
+# Adresy (HOM-292): kafelek aplikacji ma `lan` (IP:port w domu albo „brak”) i `tailscale`
+# (nazwa *.tail5ef6d5.ts.net albo „trasa” = ten sam adres LAN przez trasę podsieci pve).
+# custom.js pokazuje je pod opisem; scripts/checks/check_homepage.py pilnuje, żeby były.
 # Każdy host i każda aplikacja ma najwyżej jeden pełny kafelek; aktualizacje i historia
 # to wiersze w kafelkach zbiorczych. Adresy spoza domu: bookmarks.yaml → „Poza domem”.
 
@@ -41,46 +45,79 @@
             label: stan
             target: "{link}"
 
-- Multimedia:
+- Zdjęcia, filmy i muzyka:
     - Immich:
         icon: immich.png
         href: http://192.168.51.12:2283
         description: Zdjęcia i filmy · biblioteka na Crucial X9 Pro
+        lan: 192.168.51.12:2283
+        tailscale: trasa
         siteMonitor: http://192.168.51.12:2283
     - Immich Power Tools:
         icon: mdi-image-filter-center-focus
         href: http://192.168.51.12:8001
         description: Narzędzia dodatkowe do Immicha
+        lan: 192.168.51.12:8001
+        tailscale: trasa
         siteMonitor: http://192.168.51.12:8001
     - Jellyfin:
         icon: jellyfin.png
         href: http://192.168.51.12:8096
         description: Filmy
+        lan: 192.168.51.12:8096
+        tailscale: movies.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8096
     - Navidrome:
         icon: navidrome.png
         href: http://192.168.51.12:4533
         description: Muzyka
+        lan: 192.168.51.12:4533
+        tailscale: music.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:4533
+
+- Pliki:
     - FileBrowser Quantum:
         icon: filebrowser.png
         href: http://192.168.51.12:8090
         description: Wgrywanie filmów i muzyki · /mnt/crucial/media
+        lan: 192.168.51.12:8090
+        tailscale: trasa
         siteMonitor: http://192.168.51.12:8090
     - Dysk sieciowy:
         icon: mdi-nas
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/nas/README.md
         description: Pliki domu · smb://nas.home · udziały wspólne i prywatne · HDD 750 GB w CT 106
+        lan: smb://192.168.51.23:445
+        tailscale: trasa
         ping: 192.168.51.23
         proxmoxNode: pve
         proxmoxVMID: 106
         proxmoxType: lxc
+    - Wymiana plików (FileBrowser):
+        icon: filebrowser.png
+        href: https://wymiana.tail5ef6d5.ts.net
+        description: Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach
+        lan: brak
+        tailscale: wymiana.tail5ef6d5.ts.net
+        siteMonitor: https://wymiana.tail5ef6d5.ts.net/health
+
+- Porządek w muzyce:
+    - beets:
+        icon: mdi-music-box-multiple
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#jak-dodać-nową-muzykę
+        description: Porządek w muzyce · nowe albumy wgrywaj przez FileBrowser · bez własnej strony
+    - Essentia:
+        icon: mdi-waveform
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#nastrój-i-style
+        description: Analiza dźwięku i rozpoznawanie utworów (Shazam) dla beets · bez własnej strony · playlisty „Nastrój” i „Tempo” w Navidrome
 
 - Dom:
     - Home Assistant:
         icon: home-assistant.png
         href: http://192.168.51.11
         description: Dom, wizjer i automatyzacje · VM 100
+        lan: 192.168.51.11:80
+        tailscale: trasa
         proxmoxNode: pve
         proxmoxVMID: 100
         proxmoxType: qemu
@@ -89,66 +126,41 @@
         href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
         description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
+        lan: 192.168.51.12:1984
+        tailscale: trasa
+    - Plan smart home:
+        icon: mdi-floor-plan
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/smart-home-plan.md
+        description: Huby, Thread, Matter i Zigbee · co jest w sieci i co spinamy w Home Assistancie
 
-    - Zdrowie:
-        icon: grafana.png
-        href: http://192.168.51.12:8150
-        description: "Zegarek Garmin, Withings i Tanita: surowe archiwum i wykresy w Grafanie · pobieranie codziennie 06:30 · CT 101 :8150"
-        siteMonitor: http://192.168.51.12:8150/api/health
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/zdrowie
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Pobieranie
-            - field: zrodla
-              label: Ostatnio OK
-            - field: wykresy
-              label: Wykresy
-
-- Finanse:
+- Budżet i rozliczenia:
     - Firefly III:
         icon: firefly-iii.png
         href: http://192.168.51.12:8100
         description: Finanse domowe
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/health
         widget:
           type: firefly
           url: http://192.168.51.12:8100
           key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
+          fields: ["networth"]
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
         href: http://192.168.51.12:8120
         description: Wspólne wydatki z partnerką
+        lan: 192.168.51.12:8120
+        tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
 
-- Dokumenty, poczta i hasła:
-    - Paperless-ngx:
-        icon: paperless-ngx.png
-        href: http://192.168.51.12:8000
-        description: Dokumenty
-        siteMonitor: http://192.168.51.12:8000
-        widget:
-          type: paperlessngx
-          url: http://192.168.51.12:8000
-          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
-    - Poczta (webmail):
-        icon: roundcube.png
-        href: http://192.168.51.12:8110
-        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt
-        siteMonitor: http://192.168.51.12:8110
-    - Vaultwarden:
-        icon: vaultwarden.png
-        href: https://vault.tail5ef6d5.ts.net
-        description: CT 101 · tylko przez Tailscale
-
-- Dokumenty i finanse:
+- Import z banków:
     - Import do Firefly III:
         icon: mdi-bank-transfer-in
         href: https://finanse.tail5ef6d5.ts.net:8443
-        description: Banki pobierają się same codziennie o 05:30 · wyciągi CSV ręcznie · tylko przez Tailscale
+        description: Banki pobierają się same codziennie o 05:30 · wyciągi CSV ręcznie
+        lan: brak
+        tailscale: finanse.tail5ef6d5.ts.net:8443
         widget:
           type: customapi
           url: http://hoststats:8080/api/finanse
@@ -161,10 +173,29 @@
               label: Banki
             - field: zgody
               label: Zgody banków
+    - Enable Banking — panel:
+        icon: mdi-bank
+        href: https://enablebanking.com/cp/applications
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku „Import do Firefly III”
+
+- Dokumenty i terminy:
+    - Paperless-ngx:
+        icon: paperless-ngx.png
+        href: http://192.168.51.12:8000
+        description: Dokumenty
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8000
+        widget:
+          type: paperlessngx
+          url: http://192.168.51.12:8000
+          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
     - Terminy z dokumentów:
         icon: mdi-calendar-alert
         href: http://192.168.51.12:8000/view/1
         description: "Polisy, raty, opłaty: terminy z treści dokumentów (reguły, bez AI) · wiersz otwiera dokument · po sprawie zaznacz w nim „Załatwione”"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
         widget:
           type: customapi
           url: http://hoststats:8080/api/terminy/wiersze
@@ -179,13 +210,24 @@
         icon: mdi-lock-open-variant
         href: http://192.168.51.12:8000/workflows
         description: "Paperless odblokowuje nimi PDF-y · PDF: zdejmij hasło → Akcje → Hasła"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
     - Paperless dla Claude (MCP):
         icon: mdi-robot-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/dokumenty.md#claude-i-dokumenty
-        description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · CT 101 :8130"
+        description: "Agenci Claude szukają i czytają dokumenty · tylko odczyt · token dla każdego klienta"
+        lan: 192.168.51.12:8130
+        tailscale: trasa
         siteMonitor: http://192.168.51.12:8130/health
 
-- Poczta i muzyka:
+- Poczta i hasła:
+    - Poczta (webmail):
+        icon: roundcube.png
+        href: http://192.168.51.12:8110
+        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt
+        lan: 192.168.51.12:8110
+        tailscale: poczta.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8110
     - Poczta (archiwum):
         icon: mdi-email-sync
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/poczta.md
@@ -213,54 +255,45 @@
               label: Hotmail
             - field: odsiew
               label: Odsiew
-    - beets:
-        icon: mdi-music-box-multiple
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#jak-dodać-nową-muzykę
-        description: Porządek w muzyce · nowe albumy wgrywaj przez FileBrowser · bez własnej strony
-    - Essentia:
-        icon: mdi-waveform
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/beets/README.md#nastrój-i-style
-        description: Analiza dźwięku i rozpoznawanie utworów (Shazam) dla beets · bez własnej strony · playlisty „Nastrój” i „Tempo” w Navidrome
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.tail5ef6d5.ts.net
+        description: Hasła · CT 101 · tylko przez Tailscale
+        lan: brak
+        tailscale: vault.tail5ef6d5.ts.net
 
-- Kontrola:
-    - Testy działania:
-        icon: mdi-check-network-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
-        description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
+- Dane zdrowotne:
+    - Grafana — zdrowie:
+        icon: grafana.png
+        href: http://192.168.51.12:8150
+        description: Wykresy z zegarka Garmin, wagi Withings i Tanity · login admin
+        lan: 192.168.51.12:8150
+        tailscale: zdrowie.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8150/api/health
+    - Pobieranie danych zdrowotnych:
+        icon: mdi-heart-pulse
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/zdrowie.md
+        description: Codziennie 06:30 · surowe archiwum na Crucialu, wykresy w Grafanie · tylko czasy pobrań, bez wartości
         widget:
           type: customapi
-          url: http://192.168.51.15:8770/smoke.json
+          url: http://hoststats:8080/api/zdrowie
           refreshInterval: 300000
           display: list
           mappings:
             - field: stan
-              label: Stan
-            - field: wynik
-              label: Wynik
-            - field: bledy
-              label: Błędy
-            - field: pominiete
-              label: Pominięte
-            - field: czas
-              label: Stan z
-    - Dostępność usług:
-        icon: gatus.png
-        href: http://192.168.51.12:8170
-        description: Gatus · historia dostępności aplikacji, hostów i DNS co 2 min · ASUS tylko w oknie backupu
-        widget:
-          type: gatus
-          url: http://gatus:8080
-    - Renovate:
-        icon: si-renovatebot
-        href: https://developer.mend.io/github/pawellinkshell/homelab
-        description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
-        siteMonitor: https://developer.mend.io
+              label: Pobieranie
+            - field: zrodla
+              label: Ostatnio OK
+            - field: wykresy
+              label: Wykresy
 
 - Hosty:
     - Lenovo PVE:
         icon: proxmox.png
         href: https://pve.home:8006
         description: Główny host usług · węzeł pve · 192.168.51.10
+        lan: https://192.168.51.10:8006
+        tailscale: trasa
         widget:
           type: customapi
           url: http://hoststats:8080/api/lenovo
@@ -291,6 +324,8 @@
         icon: proxmox.png
         href: https://192.168.51.14:8006
         description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
+        lan: https://192.168.51.14:8006
+        tailscale: trasa
         widget:
           # HOM-242: w dzień jedna linia („uśpiony · następny backup …”), nocą pełne wiersze z hoststats.
           type: customapi
@@ -301,11 +336,12 @@
             items: pozycje
             name: nazwa
             label: stan
-
     - Kontenery CT 101:
         icon: beszel.png
         href: http://192.168.51.12:8160
         description: Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia
+        lan: 192.168.51.12:8160
+        tailscale: trasa
         siteMonitor: http://192.168.51.12:8160/api/health
 
 - Sieć:
@@ -313,6 +349,8 @@
         icon: asus-router.png
         href: http://192.168.51.1
         description: Brama, DHCP i zapasowy DNS domu · 192.168.51.1 · pomiary z CT 101, bez logowania do routera
+        lan: 192.168.51.1:80
+        tailscale: trasa
         widget:
           type: customapi
           url: http://hoststats:8080/api/router
@@ -333,6 +371,8 @@
         icon: adguard-home.png
         href: http://192.168.51.13
         description: CT 102 · DNS · 192.168.51.13
+        lan: 192.168.51.13:80
+        tailscale: trasa
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
@@ -340,10 +380,43 @@
         icon: caddy.png
         href: https://lab.home
         description: CT 107 · reverse proxy z własnym CA · https://lab.home:<port usługi> · 192.168.51.24
+        lan: https://192.168.51.24:443
+        tailscale: trasa
         proxmoxNode: pve
         proxmoxVMID: 107
         proxmoxType: lxc
         siteMonitor: http://192.168.51.24/homelab-ca.crt
+
+- Kontrola:
+    - Testy działania:
+        icon: mdi-check-network-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md#wycofanie-po-nieudanym-smoke
+        description: Smoke wszystkich stosów co 30 min i po każdym wdrożeniu · CT 103
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/smoke.json
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: wynik
+              label: Wynik
+            - field: bledy
+              label: Błędy
+            - field: pominiete
+              label: Pominięte
+            - field: czas
+              label: Stan z
+    - Dostępność usług:
+        icon: gatus.png
+        href: http://192.168.51.12:8170
+        description: Gatus · historia dostępności aplikacji, hostów i DNS co 2 min · ASUS tylko w oknie backupu
+        lan: 192.168.51.12:8170
+        tailscale: trasa
+        widget:
+          type: gatus
+          url: http://gatus:8080
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:
@@ -446,6 +519,8 @@
         icon: proxmox.png
         href: https://192.168.51.14:8007
         description: Proxmox Backup Server · datastore wd12 · zajętość, weryfikacja i ostatnia kopia każdej grupy · w dzień dane z ostatniej nocy
+        lan: https://192.168.51.14:8007
+        tailscale: trasa
         widget:
           # HOM-242: hoststats czyta PBS nocą, gdy ASUS działa, i pamięta wynik; w dzień pokazuje ostatnie dane.
           type: customapi
@@ -555,6 +630,11 @@
             name: nazwa
             label: stan
             target: "{link}"
+    - Renovate:
+        icon: si-renovatebot
+        href: https://developer.mend.io/github/pawellinkshell/homelab
+        description: PR-y z nowymi obrazami (sobota 06:00–09:59) · panel Mend z logami zadań
+        siteMonitor: https://developer.mend.io
 
 - Claude Code:
     - Claude:
@@ -683,6 +763,8 @@
         icon: mdi-robot-outline
         href: http://cezar.home
         description: Zadania agentów w CT 104 · login i hasło · w domu i przez Tailscale
+        lan: 192.168.51.16:80
+        tailscale: cezar.tail5ef6d5.ts.net
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
@@ -715,16 +797,7 @@
         icon: tailscale.png
         href: https://tailscale.com/download
         description: Klient do wejścia do labu spoza domu (iPhone, laptop)
-    - Enable Banking — panel:
-        icon: mdi-bank
-        href: https://enablebanking.com/cp/applications
-        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku „Import do Firefly III”
     - OpenRouter — klucze:
         icon: si-openrouter
         href: https://openrouter.ai/settings/keys
         description: Dostęp do Jev dla agentów · klucze z limitem wydatków i datą wygaśnięcia · zużycie w Activity
-    - Wymiana plików (FileBrowser):
-        icon: filebrowser.png
-        href: https://wymiana.tail5ef6d5.ts.net
-        description: Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach
-        siteMonitor: https://wymiana.tail5ef6d5.ts.net/health

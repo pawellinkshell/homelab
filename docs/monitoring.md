@@ -7,7 +7,7 @@
 | Narzędzie | Adres | Co pokazuje | Kafelek Homepage |
 |---|---|---|---|
 | Beszel | [http://192.168.51.12:8160](http://192.168.51.12:8160) | CPU, RAM i sieć **każdego kontenera Dockera** w CT 101, z historią | „Kontenery CT 101” (Infrastruktura → Hosty) |
-| Gatus | [http://192.168.51.12:8170](http://192.168.51.12:8170) | historia dostępności aplikacji, hostów, routera i DNS (sonda co 2 min) | „Dostępność usług” (Automatyzacje → Kontrola) |
+| Gatus | [http://192.168.51.12:8170](http://192.168.51.12:8170) | historia dostępności aplikacji, hostów, routera i DNS (sonda co 2 min) | „Dostępność usług” (Infrastruktura → Kontrola) |
 
 Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`), więc wdraża je `pve-op app-deploy homepage`, a obrazy aktualizuje Renovate (automatyczne scalanie jak reszta stosu) i pokazuje WUD.
 
