@@ -8,6 +8,8 @@ After=network-online.target
 # Wants, not Requires: a missing /mnt/crucial must still reach ExecStopPost (ASUS off);
 # immich-pbs-backup reports it as an error.
 WantsMountsFor=/mnt/crucial/immich
+# HOM-281: network disk (fstab nofail); missing disk = error reported by immich-pbs-backup.
+WantsMountsFor=/mnt/szybki
 
 [Service]
 Type=oneshot

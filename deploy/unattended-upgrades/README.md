@@ -1,6 +1,6 @@
 # unattended-upgrades — poprawki bezpieczeństwa w kontenerach LXC
 
-Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`cezar`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) i CT 105 (`gh-runner`, od ([HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212))).
+Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`cezar`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) CT 105 (`gh-runner`, od [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)) i CT 106 (`nas`, od [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281); instalacja przy tworzeniu CT przez `deploy/nas/utworz-ct.sh`, do `manifest.json` i polityki pve-op trafi po utworzeniu CT).
 
 ## Zasady
 

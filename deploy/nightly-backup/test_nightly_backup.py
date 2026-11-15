@@ -297,6 +297,7 @@ class Wiring(unittest.TestCase):
         # "-" so a failed power-off does not skip the vzdump-check ExecStopPost after it
         self.assertIn("ExecStopPost=-/usr/local/sbin/pbs-poweroff", unit)
         self.assertIn("WantsMountsFor=/mnt/crucial/immich", unit)
+        self.assertIn("WantsMountsFor=/mnt/szybki", unit)   # HOM-281
         self.assertNotIn("RequiresMountsFor", unit)
         m = re.search(r"^TimeoutStopSec=(\d+)h(\d+)min$", unit, re.M)
         self.assertTrue(m and int(m.group(1)) * 60 + int(m.group(2)) > 120)
@@ -304,7 +305,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("ssh", read("immich-pbs-backup").replace("pbs-poweroff", ""))
 
     def run_backup(self, media_files=(), fail_on="", doc_files=(), pct_rc=0, mail_files=(),
-                   health_files=()):
+                   health_files=(), nas_files=None, nas_mounted=True):
         """Run immich-pbs-backup with a fake proxmox-backup-client; return (rc, calls, out)."""
         import tempfile
         tmp = tempfile.mkdtemp()
@@ -322,6 +323,19 @@ class Wiring(unittest.TestCase):
         for rel in health_files:
             os.makedirs(os.path.dirname(os.path.join(crucial, "zdrowie", rel)), exist_ok=True)
             open(os.path.join(crucial, "zdrowie", rel), "w").close()
+        nas = os.path.join(tmp, "szybki")
+        fstab = os.path.join(tmp, "fstab")
+        if nas_files is not None:   # HOM-281: None = disk not set up (no fstab entry)
+            with open(fstab, "w") as f:
+                f.write("# comment %s\nUUID=abc %s ext4 defaults,nofail 0 2\n" % (nas, nas))
+            os.makedirs(os.path.join(nas, "lost+found"))
+            for rel in nas_files:
+                os.makedirs(os.path.dirname(os.path.join(nas, rel)), exist_ok=True)
+                open(os.path.join(nas, rel), "w").close()
+        mp = os.path.join(tmp, "mountpoint")
+        with open(mp, "w") as f:
+            f.write('#!/bin/bash\n[[ "$2" == "%s" ]] && exit %d\nexit 0\n' % (nas, 0 if nas_mounted else 1))
+        os.chmod(mp, 0o755)
         calls = os.path.join(tmp, "calls")
         pct = os.path.join(tmp, "pct")
         with open(pct, "w") as f:
@@ -332,8 +346,8 @@ class Wiring(unittest.TestCase):
             f.write('#!/bin/bash\necho "$*" >> %s\n[[ -n "%s" && "$*" == *%s* ]] && exit 1\nexit 0\n'
                     % (calls, fail_on, fail_on or "NONE"))
         os.chmod(pbc, 0o755)
-        env = {**os.environ, "NB_CRUCIAL": crucial, "NB_PBC": pbc, "NB_MOUNTPOINT": "true",
-               "NB_PCT": pct,
+        env = {**os.environ, "NB_CRUCIAL": crucial, "NB_PBC": pbc, "NB_MOUNTPOINT": mp,
+               "NB_PCT": pct, "NB_NAS": nas, "NB_FSTAB": fstab,
                "PBS_REPOSITORY": "u@pbs!t@h:wd12"}
         r = subprocess.run(["bash", path("immich-pbs-backup")], capture_output=True, text=True, env=env)
         lines = open(calls).read().splitlines() if os.path.exists(calls) else []
@@ -434,6 +448,43 @@ class Wiring(unittest.TestCase):
                                          fail_on="zdrowie-auto")
         self.assertEqual(rc, 1)
         self.assertIn("BŁĄD: backup archiwum zdrowia", out)
+        self.assertIn("--backup-id media-library-auto", calls[-2])
+
+    def test_nas_backed_up_before_media(self):   # HOM-281
+        rc, calls, out = self.run_backup(media_files=("muzyka/a.mp3",),
+                                         nas_files=("wspolne/plan.pdf", "prywatne-pawel/a.txt"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(len(calls), 6)
+        self.assertIn("nas.pxar:", calls[2])
+        self.assertTrue(calls[2].split()[1].endswith("/szybki"), calls[2])
+        self.assertIn("--backup-id nas-auto", calls[2])
+        self.assertIn("--exclude lost+found", calls[2])
+        self.assertIn("prune host/nas-auto", calls[3])
+        self.assertIn("--keep-daily 14 --keep-weekly 8 --keep-monthly 12", calls[3])
+        self.assertIn("--backup-id media-library-auto", calls[4])
+
+    def test_nas_not_set_up_or_empty_is_skipped(self):
+        rc, calls, out = self.run_backup()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Dysk sieciowy:", out)
+        self.assertIn("nie jest skonfigurowany", out)
+        self.assertFalse(any("nas-auto" in c for c in calls))
+        rc, calls, out = self.run_backup(nas_files=())   # only empty lost+found
+        self.assertEqual(rc, 0, out)
+        self.assertIn("pusty", out)
+        self.assertFalse(any("nas-auto" in c for c in calls))
+
+    def test_nas_unmounted_or_failed_is_an_error_media_still_runs(self):
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), nas_files=("wspolne/a",),
+                                         nas_mounted=False)
+        self.assertEqual(rc, 1)
+        self.assertIn("nie jest zamontowany", out)
+        self.assertFalse(any("nas-auto" in c for c in calls))
+        self.assertIn("--backup-id media-library-auto", calls[-2])
+        rc, calls, out = self.run_backup(media_files=("filmy/x.mkv",), nas_files=("wspolne/a",),
+                                         fail_on="nas-auto")
+        self.assertEqual(rc, 1)
+        self.assertIn("BŁĄD: backup dysku sieciowego", out)
         self.assertIn("--backup-id media-library-auto", calls[-2])
 
     def test_no_secrets(self):
