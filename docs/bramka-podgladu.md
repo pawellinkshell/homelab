@@ -129,6 +129,6 @@ Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi 
 ## Kopia i aktualizacje
 
 - Kopia: `/opt/bramka` (`.env`, log) leży na dysku CT 101, który jest w nocnym `vzdump` (`all=1`). Konfiguracja jest w repo.
-- Aktualizacje: obrazy `caddy` i `playwright/mcp` przez Renovate (przypięty digest) i WUD; system CT 101 przez `unattended-upgrades`. Przeglądarka nie ma danych do kopii (profil tylko w pamięci).
+- Aktualizacje: obraz `caddy` przez Renovate (przypięty digest) i WUD; obraz `playwright/mcp` (rejestr `mcr.microsoft.com`, którego WUD nie obsługuje) tylko przez Renovate, a WUD go pomija (`wud.watch=false`, HOM-295), więc kafelek Aktualizacje nie pokazuje „błąd odczytu: przegladarka”; system CT 101 przez `unattended-upgrades`. Przeglądarka nie ma danych do kopii (profil tylko w pamięci).
 - Kafelek: Homepage, strona Agenci → „Bramka podglądu” (stan z portu `8200`).
 - Certyfikat CA Proxmoxa (publiczny, ważny do 2036-10-21) jest wpisany w `Caddyfile`. Po wymianie CA na `pve` (`pvecm updatecerts --force`) wpisz nowy z `GET /nodes/pve/certificates/info`.

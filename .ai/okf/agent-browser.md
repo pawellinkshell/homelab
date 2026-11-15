@@ -9,7 +9,7 @@ stale_after: 2027-02-12T00:00:00Z
 # Agent browser (Playwright MCP behind the gate)
 
 ## Facts
-- Container `przegladarka` in the gate stack `bramka` (CT 101 `/opt/bramka`), image `mcr.microsoft.com/playwright/mcp` pinned by digest (Renovate + WUD, tags `vX.Y.Z` only). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
+- Container `przegladarka` in the gate stack `bramka` (CT 101 `/opt/bramka`), image `mcr.microsoft.com/playwright/mcp` pinned by digest (updated by Renovate only; WUD skips it with `wud.watch=false`: no WUD provider for `mcr.microsoft.com`, HOM-295). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
 - Drive it: MCP over HTTP `http://192.168.51.12:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
 - What it can open: only `http://192.168.51.12:8200`–`8204` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
