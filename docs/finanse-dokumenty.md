@@ -76,6 +76,8 @@ Przejazd Bolt za 0,00 zł (opłacony karnetem) nie jest dokumentem. Mail Enea be
 
 Ten sam zakup bywa opisany dwa razy: przejazd Bolt opłacony kartą Curve albo Traficar przez Przelewy24 kartą Curve. Transakcja dostaje wtedy jeden dokument (ten, który pierwszy pasował), a drugi zostaje w Paperlessie bez odnośnika i **nie** trafia na listę do decyzji (stan `inny-dokument`). Zakup Curve bez transakcji (karta, której nie ma w Firefly, np. Citi) też nie jest do decyzji (stan `bez-transakcji`).
 
+Zdjęcia paragonów (skany z aplikacji Paperlessa) nie przychodzą z poczty: czyta je automat paragonów ([Finanse: paragony](finanse.md#automat-paragonów-etap-2), [HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)) i wpisuje na osobną listę (źródło `skan`). Dopasowanie jak Bolt: ta sama kwota, od 2 dni przed zakupem do 5 dni po nim; przy kilku wydatkach nazwa sklepu z paragonu w opisie (bez polskich znaków), potem najbliższa data. Paragon zapłacony gotówką bez wydatku nie jest do decyzji (`bez-transakcji`). Gdy wydatek ma już inny dokument (np. fakturę z poczty), skan dołącza do niego jako „Ta sama transakcja” (`inny-dokument`).
+
 Po dodaniu źródeł odsiew raz przegląda archiwum od 1.01.2025 jeszcze raz (`DOK_WERSJA`); dokumenty, które już są, pomija.
 
 ### Bezpieczeństwo

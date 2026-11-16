@@ -288,6 +288,139 @@ class AppleTest(Tmp):
         self.assertTrue(set(rows) <= set(wykresy.points(self.root)))
 
 
+class WithingsExport(Tmp):
+    """Health Mate „Download my data” zip (HOM-328); all values below are made up."""
+
+    def _zip(self, name="data_ABC_1.zip", **extra):
+        import zipfile
+        inbox = os.path.join(self.tmp.name, "inbox")
+        os.makedirs(inbox, exist_ok=True)
+        path = os.path.join(inbox, name)
+        files = {
+            "bp.csv": 'Date,"Heart rate",Systolic,Diastolic,Comments\n'
+                      '"2024-03-01 08:00:00",61,120,80,\n'
+                      '"2024-07-01 08:00:00",,121,81,\n'
+                      '"2024-07-02 08:00:00",62,,,\n'
+                      '"zła data",60,120,80,\n',
+            "weight.csv": 'Date,"Weight (kg)","Fat mass (kg)","Bone mass (kg)","Muscle mass (kg)",'
+                          '"Hydration (kg)",Comments\n'
+                          '"2023-01-05 07:30:00",80.5,,,,,\n'
+                          '"2023-01-05 07:30:00",80.25,,,,,\n'
+                          '"2023-01-06 07:30:00",x,,,,,\n',
+            "height.csv": 'Date,"Height (m)",Comments\n"2022-05-12 10:00:00",1.80,\n',
+            "other.csv": 'type,date,value,unit,position\n'
+                         '"QRS interval duration","2024-03-01 09:00:00",90,,\n'
+                         '"Atrial fibrillation result","2024-03-01 09:00:00",0,,\n'
+                         '"Nowy typ (test)","2024-03-01 09:00:00",5,,\n',
+            "aggregates_steps.csv": "date,value\n2022-05-01,1234\n",
+            "signal.csv": "date,type,frequency,duration,wearposition,signal\n"
+                          '2024-03-01T09:00:00+01:00,x,300,30,1,"1,2,3"\n',
+            "raw_tracker_steps.csv": "start,duration,value\n2022-05-01T10:00:00+02:00,[60],[10]\n",
+            "README.txt": "x",
+        }
+        files.update(extra)
+        with zipfile.ZipFile(path, "w") as z:
+            for n, body in files.items():
+                z.writestr(n, body)
+        return archiwum.import_export(self.root, "withings", path)[0]
+
+    @staticmethod
+    def _ts(*a):
+        return int(datetime.datetime(*a, tzinfo=wykresy.TZ).timestamp())
+
+    def test_export_csvs_are_charted_in_local_time(self):
+        self._zip()
+        rows = wykresy.withings_points(self.root)
+        ts = self._ts(2024, 3, 1, 8)
+        self.assertEqual(ts, int(datetime.datetime(2024, 3, 1, 7, tzinfo=datetime.timezone.utc)
+                                 .timestamp()))                  # CET = UTC+1
+        self.assertIn(f"withings,typ=cisnienie_skurczowe,zrodlo=eksport wartosc=120.0 {ts}", rows)
+        self.assertIn(f"withings,typ=cisnienie_rozkurczowe,zrodlo=eksport wartosc=80.0 {ts}", rows)
+        self.assertIn(f"withings,typ=tetno,zrodlo=eksport wartosc=61.0 {ts}", rows)
+        self.assertIn(f"withings,typ=cisnienie_skurczowe,zrodlo=eksport wartosc=121.0 "
+                      f"{self._ts(2024, 7, 1, 8)}", rows)            # CEST: summer time
+        self.assertIn(f"withings,typ=tetno,zrodlo=eksport wartosc=62.0 {self._ts(2024, 7, 2, 8)}",
+                      rows)
+        self.assertIn(f"withings,typ=waga,zrodlo=eksport wartosc=80.25 "
+                      f"{self._ts(2023, 1, 5, 7, 30)}", rows)        # same time twice: last wins
+        self.assertIn(f"withings,typ=wzrost,zrodlo=eksport wartosc=1.8 "
+                      f"{self._ts(2022, 5, 12, 10)}", rows)
+        t9 = self._ts(2024, 3, 1, 9)
+        self.assertIn(f"withings,typ=qrs,zrodlo=eksport wartosc=90.0 {t9}", rows)
+        self.assertIn(f"withings,typ=ekg_migotanie,zrodlo=eksport wartosc=0.0 {t9}", rows)
+        self.assertIn(f"withings,typ=nowy_typ_test,zrodlo=eksport wartosc=5.0 {t9}", rows)
+        self.assertIn(f"withings,typ=kroki,zrodlo=eksport wartosc=1234.0 "
+                      f"{self._ts(2022, 5, 1)}", rows)
+        # 6 bp + 1 waga + 1 wzrost + 3 other + 1 kroki; bad dates/values, ECG waveforms and
+        # tracker samples are not charted
+        self.assertEqual(len(rows), 6 + 1 + 1 + 3 + 1)
+        self.assertEqual(rows, wykresy.withings_points(self.root))
+        self.assertTrue(set(rows) <= set(wykresy.points(self.root)))
+
+    def test_api_wins_and_apple_copy_is_dropped(self):
+        self._zip()
+        ts = self._ts(2024, 3, 1, 8)
+        page = withings_page([group(1, ts, ts, [(10, 120, 0)])])
+        archiwum.save(self.root, "withings", datetime.date(2024, 3, 1), "getmeas_x_0", page)
+        apple = os.path.join(self.tmp.name, "apple.xml")
+        with open(apple, "w") as f:
+            f.write('<?xml version="1.0"?>\n<HealthData>'
+                    '<Record type="HKQuantityTypeIdentifierBloodPressureDiastolic" '
+                    'sourceName="Withings" unit="mmHg" startDate="2024-03-01 08:00:00 +0100" '
+                    'endDate="2024-03-01 08:00:00 +0100" value="80"/>'
+                    '<Record type="HKQuantityTypeIdentifierBloodPressureDiastolic" '
+                    'sourceName="Withings" unit="mmHg" startDate="2024-03-02 08:00:00 +0100" '
+                    'endDate="2024-03-02 08:00:00 +0100" value="79"/>'
+                    '<Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Zdrowie" '
+                    'unit="kg" startDate="2024-03-01 08:00:00 +0100" '
+                    'endDate="2024-03-01 08:00:00 +0100" value="70"/>'
+                    '</HealthData>\n')
+        archiwum.import_export(self.root, "apple", apple)
+        rows = wykresy.points(self.root)
+        sys_rows = [r for r in rows if r.startswith("withings,typ=cisnienie_skurczowe")
+                    and r.endswith(f" {ts}")]
+        self.assertEqual(sys_rows, [f"withings,typ=cisnienie_skurczowe,urzadzenie=dev1 "
+                                    f"wartosc=120.0 {ts}"])       # API, no export duplicate
+        self.assertIn(f"withings,typ=cisnienie_rozkurczowe,zrodlo=eksport wartosc=80.0 {ts}", rows)
+        apple_rows = [r for r in rows if r.startswith("apple,")]
+        self.assertEqual(len(apple_rows), 2)                     # Withings copy at ts dropped
+        self.assertTrue(any("zrodlo=Zdrowie" in r for r in apple_rows))
+        self.assertTrue(any(r.endswith(f" {ts + 86400}") for r in apple_rows))
+
+    def test_later_export_wins_and_rebuild_is_stable(self):
+        self._zip("data_ABC_1.zip")
+        self._zip("data_ABC_2.zip", **{"height.csv": 'Date,"Height (m)",Comments\n'
+                                                     '"2022-05-12 10:00:00",1.81,\n'})
+        rows = wykresy.withings_points(self.root)
+        self.assertEqual([r for r in rows if "typ=wzrost" in r],
+                         [f"withings,typ=wzrost,zrodlo=eksport wartosc=1.81 "
+                          f"{self._ts(2022, 5, 12, 10)}"])
+        a, b = FakeInflux(), FakeInflux()
+        wykresy.load(self.root, a, rebuild=True)
+        wykresy.load(self.root, b, rebuild=True)
+        self.assertEqual(a.points, b.points)
+        self.assertTrue(a.points)
+
+    def test_hand_copied_unstamped_export_is_oldest(self):
+        later = self._zip("data_ABC_9.zip", **{"height.csv": 'Date,"Height (m)",Comments\n'
+                                                             '"2022-05-12 10:00:00",1.82,\n'})
+        self.assertRegex(os.path.basename(later), r"^\d{8}T\d{6}Z-")
+        d = os.path.dirname(later)
+        first = self._zip("data_ABC_1.zip")          # 1.80, then moved to an unstamped name
+        os.rename(first, os.path.join(d, "data_ABC_1.zip"))
+        rows = [r for r in wykresy.withings_points(self.root) if "typ=wzrost" in r]
+        self.assertEqual(rows, [f"withings,typ=wzrost,zrodlo=eksport wartosc=1.82 "
+                                f"{self._ts(2022, 5, 12, 10)}"])
+
+    def test_zip_without_known_csvs_gives_nothing(self):
+        import zipfile
+        path = os.path.join(self.tmp.name, "inny.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("README.txt", "x")
+        archiwum.import_export(self.root, "withings", path)
+        self.assertEqual(wykresy.withings_points(self.root), [])
+
+
 class FakeGarmin:
     class ActivityDownloadFormat:
         ORIGINAL = "orig"

@@ -121,6 +121,8 @@ cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < 
 cd /opt/firefly && docker compose up -d dokumenty && docker compose exec dokumenty python /app/dokumenty.py proba
 ```
 
+Paragony ze skanów (HOM-331): drugą kolejkę `/opt/paperless/stan/paragony/kolejka.json` (źródło `skan`) zapisuje krok paragonów w kontenerze `terminy` Paperlessa; `dokumenty` montuje jej katalog tylko do odczytu jako `/kolejka-paragony`. Wpis ma już numer dokumentu, więc nie ma szukania po nazwie pliku. Paragon gotówkowy bez wydatku → `bez-transakcji`; wydatek z innym dokumentem → `inny-dokument`, a krok paragonów dopisuje skan do tej grupy polem „Firefly” (konto `dopasowanie` nie może zmieniać skanów właściciela). Katalog musi istnieć przed `up` (`install -d -o 1000 -g 1000 /opt/paperless/stan/paragony`, robi to wdrożenie Paperlessa).
+
 Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-op app-deploy paperless`. Testy: `python3 deploy/firefly/test_dokumenty.py`.
 
 ## Kopia zapasowa

@@ -133,6 +133,8 @@ services:
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/paperless-dopasowanie:/sekrety/paperless:ro
       - /opt/poczta/stan/dokumenty:/kolejka:ro
+      # Receipt scans read by the Paperless terminy container (HOM-331): kolejka.json, read only.
+      - /opt/paperless/stan/paragony:/kolejka-paragony:ro
       # State, the list for a manual decision (`dokumenty.py raport`) and the map for `nakladka`
       # (stan/nakladka/dokumenty.json).
       - ./stan:/stan
