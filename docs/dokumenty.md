@@ -43,6 +43,8 @@ Paperless czyta PDF-y, zdjęcia, pliki tekstowe, Word/Excel/PowerPoint, OpenDocu
 
 Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
 
+**Gdy Swift Paperless nie działa.** 16.11 aplikacja zgłosiła błąd wersji API (wysyła `version=3`, a serwer 3.4.2 przyjmuje 9–10). Zamiast niej: w iPhonie otwórz **Pliki** → **Skanuj dokumenty** → zapisz jako **PDF** → w Safari wejdź na Paperlessa (`http://192.168.51.12:8000` w domu, `https://docs.tail5ef6d5.ts.net` poza domem) i wgraj plik przyciskiem **Prześlij**.
+
 ## PDF-y z hasłem
 
 Wyciągi, PIT-y i inne PDF-y z hasłem Paperless odblokowuje sam ([HOM-110](https://linear.app/pawel-linkshell-homelab/issue/HOM-110)). Próbuje haseł z Twojej listy; gdy któreś pasuje, dokument dostaje drugą wersję bez hasła, którą da się przeszukiwać. Oryginał z hasłem zostaje jako pierwsza wersja.
@@ -71,7 +73,7 @@ Papier, który zostaje w domu, dostaje naklejkę z numerem i kodem QR, np. `ASN0
 **Jak archiwizować papier:**
 
 1. Naklej naklejkę na pierwszą stronę, w miejscu bez tekstu (najlepiej prawy górny róg).
-2. Zeskanuj dokument: Swift Paperless (**+** → **Skanuj**) albo skaner. Paperless sam wpisze ASN.
+2. Zeskanuj dokument: Swift Paperless (**+** → **Skanuj**) albo skaner. Paperless sam wpisze ASN. **Skan musi być PDF-em:** ze zdjęcia (JPG) Paperless nie odczyta kodu kreskowego, więc ASN się nie wpisze. Test 16.11: skan PDF z naklejką dał ASN=1 (dokument 589).
 3. Odłóż kartkę do segregatora **po kolei według numeru ASN**. Nie trzeba segregować tematycznie: porządek trzyma Paperless.
 
 **Segregatory:**

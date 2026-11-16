@@ -12,6 +12,8 @@ stale_after: 2027-02-11T00:00:00Z
 - CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`, HTTPS `https://lab.home:8000` via CT 107 (card `lab-https`; `lab.home` is in `PAPERLESS_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`; `192.168.51.25` = agent gate in CT 108, which passes the agent's Host on, HOM-312). Containers: webserver, db (Postgres 18), broker (Redis), tika, gotenberg, konwerter, terminy, mcp, tailscale. OCR `pol+eng`.
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (converter for ZIP/pptx/Pages → PDF), `do-druku` (ASN sticker PDFs).
 - Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag.
+- Scans must be PDF: photos/JPG get no barcode/ASN detection (test 16.11: doc 589, ASN=1).
+- Fallback if Swift Paperless fails (API version error 16.11: app sends version=3, server 3.4.2 accepts 9–10): iPhone Files → Scan Documents → PDF → upload in Safari via 'Prześlij'.
 - Workflow "PDF: zdejmij hasło" tries owner's password list; passwords are stored in plain text in the DB and in the export (same access level as the documents). Helper: `pdf-haslo` (reads via `read -rs`).
 - Types/tags set by `schemat.py` (creates only missing items); inbox tag `skrzynka`; filename format `rok/korespondent/typ – tytuł`.
 - Home Assistant (HOM-164): integration `paperless_ngx` with account `ha` (`ha-schemat.py`: 4 view perms, no staff, so `/api/status` 403 and HA diagnostic sensors unavailable by design), token `sekrety/ha/token`. Deadline sensors poll hoststats `GET :8080/api/terminy/ha` (REST in HA `configuration.yaml`, owner-managed; no agent access to HA).
