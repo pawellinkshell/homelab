@@ -126,7 +126,7 @@ Samsung ogłosił (4.11.2026), że po **15 grudnia 2026** obecna integracja prze
 |---|---|---|---|---|
 | 0 | Ten przegląd; poprawka mapy adresów (hub M3 na `.62`) | agent | — | [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261) |
 | 1 | **Szybkie i bez ryzyka:** Hue (**zrobione 15.11**, 45 urządzeń), integracja Matter w HA (**zrobione 15.11**, Matter Server), LG ThinQ (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)) | właściciel | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
-| 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258), potem DIRIGERA, potem SmartGateway (urządzenia Tuya przez integrację Tuya); po każdym sprawdzić Apple Home i aplikację producenta | właściciel, ok. 15 min na hub | — | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
+| 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258, **zrobione 15.11**), DIRIGERA (**zrobione 16.11**), SmartGateway (urządzenia Tuya przez integrację Tuya, **zrobione 16.11**); po każdym sprawdzony Apple Home i aplikacja producenta. Wynik: sekcja „Wynik etapu 2: DIRIGERA i Tuya” | właściciel, ok. 15 min na hub | zrobione | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
 | 3 | **AGD z chmury:** Electrolux (HACS), decyzja SmartThings, gniazdka pod pralką i suszarką | właściciel + agent | przed 15.12 | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
 | 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | 5 | **Porządki:** kanały spisane 16.11; SmartGateway Zigbee 11 → 20, preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
@@ -154,6 +154,24 @@ Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje 
 3. **LG ThinQ** (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)): w przeglądarce `https://connect-pat.lgthinq.com` → zalogować się kontem LG → utworzyć token (wszystkie uprawnienia odczytu i sterowania lodówką). HA → Dodaj integrację → **LG ThinQ** → wkleić token. Token nie trafia do repo ani na czat.
 
 Etap 2 (Aqara) opisuje [pilot HOM-258](aqara-home-assistant.md); DIRIGERA tak samo: kod parowania Matter z aplikacji IKEA, w aplikacji Home Assistant na iPhonie „Dodaj urządzenie → Matter”. Urządzenia SmartGateway idą przez integrację Tuya (Matter w Smart Life nie obejmuje Zigbee ani IR).
+
+## Wynik etapu 2: DIRIGERA i Tuya (HOM-263, 16.11.2026)
+
+Właściciel dodał 16.11 hub IKEA DIRIGERA do Home Assistanta przez Matter i konto Smart Life (SmartGateway) przez wbudowaną integrację Tuya. IKEA Home smart, aplikacja Dom (urządzenia IKEA) i Smart Life działają po zmianie jak przedtem.
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Fabric HA `523FC0F81E11FC07` na DIRIGERZE `.251` (mDNS, 16.11) | **jest** (węzeł 2; na M3 `.62` węzeł 1). DIRIGERA ma teraz trzech kontrolerów: Apple Home `5ECD28FFAF1A960F`, systemowy iOS `5142C51E5CEFF72F` i HA |
+| SmartGateway `.240` w Matter | nadal tylko Smart Life (`AADC8211D3FF1B01`); tak ma być, bo HA bierze jego urządzenia z chmury Tuya, nie przez Matter |
+| Urządzenia w HA → Matter | 84 → **106** (+22), 717 encji |
+| IKEA według inwentarza ([HOM-267](https://linear.app/pawel-linkshell-homelab/issue/HOM-267)) | 23 urządzenia, razem z kuchnią na Thread. W Matter przybyło 22 wpisy; jeśli jednym z nich jest most DIRIGERA, a jednym z 23 sam hub, to 21 urządzeń w HA wobec 22 w inwentarzu, czyli **prawdopodobnie brakuje jednego**. Agent nie ma dostępu do API HA, więc nie wskaże którego |
+| Tuya w HA (16.11, dane od właściciela) | 54 urządzenia = 42 wyłączone duchy Aqara + 12 włączonych (w inwentarzu 11 prawdziwych urządzeń; dodatkowy wpis to scena „Tap-to-Run”). Encje mają: hub „Matter ZigBee Hub HALL” (1), 3 naciskacze „Sharp” (po 1 encji: oczyszczanie i nawilżanie auto, tylko oczyszczanie, wyłącz) i scena „włącz światło Pro” (Tuya Scene). **Bez encji** (nie są wystawiane): pilot IR Pro i Remote Controller IR+RF w salonie, wentylator „Hue Tento Color Right Liv” (Fan Light), „Light ON/OFF/Fan OFF Left” oraz „Speed 1/2, 3/4, 5/6 – Left Fan”: to znany limit, że integracja Tuya nie wystawia pilotów IR i urządzeń uczonych przez IR. Obejście: sceny „Tap-to-Run” w Smart Life pojawiają się w HA jako encje Tuya Scene |
+
+Do sprawdzenia, gdy agent dostanie dostęp do HA ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)): lista urządzeń IKEA i Tuya w HA kontra inwentarz (wtedy dopisać brakujące tutaj i do karty OKF).
+
+**Uwaga: duchy Aqara pod Tuya.** Konto Smart Life ma 53 wpisy: 11 prawdziwych urządzeń Tuya i 42 stare wpisy urządzeń Aqara (głównie Wall Outlet H2 EU, do tego Wireless Remote Switch, Light Switch H2 EU i czujniki temperatury i wilgotności; wszystkie offline), kiedyś sparowanych z SmartGateway. Aplikacja Smart Life ich nie pokazuje („Urządzenie zostało usunięte”), ale chmura Tuya je wciąż zwraca, a integracja Tuya w HA kopiuje całe konto. HA pozwala je tylko **wyłączyć**, nie usunąć, więc właściciel wyłączył te encje zbiorczo (HA → Encje → filtr integracji Tuya). Wpisy zostaną w HA jako wyłączone, dopóki chmura Tuya je zwraca. Po usunięciu duchów w chmurze (porządki Tuya w [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266)) można je usunąć w HA.
+
+**Uwaga: mostek HomeKit „HA Aqara”.** Lista encji mostka powstaje z szablonu po `integration_entities('matter')` ([HOM-289](aqara-home-assistant.md#aqara-w-apple-home-przez-home-assistanta-hom-289)). Od 16.11 w Matter są też encje IKEA, więc szablon trzeba zawęzić do urządzeń Aqara (np. po producencie), inaczej IKEA pojawi się w Apple Home dwa razy: natywnie i przez mostek. Kopie Aqara pod Tuya muszą zostać wyłączone z tego samego powodu.
 
 ## Źródła
 
