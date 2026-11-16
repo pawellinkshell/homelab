@@ -151,7 +151,7 @@ Kolejno:
 1. Pobranie `main` do lustra (jak `deploy`). Pliki tylko jako obiekty git z `origin/main`, lista w kodzie: `deploy/pve-op/pve-op` → `/usr/local/sbin/pve-op` (`0755`), `deploy/pve-op/policy.toml` → `/etc/pve-op/policy.toml` (`0644`). Polityka ani manifest nie dopiszą innego pliku.
 2. Gdy oba pliki są takie jak w repo: koniec, „nothing to do”.
 3. Sprawdzenie nowej wersji: polityka musi się wczytać i mieć `[limits]` i `[targets]`, `pve-op` musi się skompilować i zaczynać od `#!/usr/bin/python3`.
-4. Testy nowej wersji: `test_pve_op.py` z tego samego commita, w kopii w `/var/lib/pve-op/tmp/` (katalog `0700`, usuwany po testach), limit 10 min. Błąd testów = nic nie zostaje podmienione.
+4. Testy nowej wersji: `test_pve_op.py` z tego samego commita, w kopii w `/var/lib/pve-op/tmp/` (katalog `0700`, usuwany po testach) o układzie repo: `deploy/pve-op/` oraz `deploy/<x>/manifest.json` każdego komponentu i stosu z nowej polityki, bo testy sprawdzają te manifesty ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309): bez nich `self-update` zawsze odrzucał nową wersję), limit 10 min. Błąd testów = nic nie zostaje podmienione.
 5. Tryb cienia kończy tutaj. W `enforce`: kopia obecnych plików w `/var/lib/pve-op/backup/pve-op/<czas>-<commit>/` (z `modes.txt`), podmiana (zapis do pliku tymczasowego i `rename`, bez linków symbolicznych na ścieżce).
 6. Sprawdzenie po podmianie: zainstalowany `pve-op help` musi się uruchomić i wczytać nową politykę. Błąd = kod przywraca poprzednie pliki z uprawnieniami i kończy z kodem 1.
 7. Wpis w logu (`commit`, `changed`, `tests`, `backup`, ewentualnie `rolled_back`) i na kafelku (wiersz „Wersja (self-update)”).

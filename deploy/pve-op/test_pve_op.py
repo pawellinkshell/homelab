@@ -1679,6 +1679,26 @@ class SelfUpdate(DeployBase):
             self.assertIn("boom", tail)
         self.assertEqual(os.listdir(po.TMP_DIR), [])
 
+    def test_self_tests_see_repo_manifests(self):
+        """HOM-309: the new tests read deploy/<x>/manifest.json next to deploy/pve-op/."""
+        new = {"deploy/pve-op/pve-op": b"x", "deploy/pve-op/policy.toml": b"y"}
+        check = (b"import os, sys\nh = os.path.dirname(os.path.abspath(__file__))\n"
+                 b"sys.exit(0 if open(os.path.join(h, '..', 'bramka', 'manifest.json')).read()"
+                 b" == '{}' else 5)\n")
+        with mock.patch.object(po, "run", REAL_RUN):
+            self.assertEqual(po.self_tests(new, check, {"deploy/bramka/manifest.json": b"{}"})[0],
+                             True)
+        self.assertEqual(os.listdir(po.TMP_DIR), [])
+
+    def test_self_manifests_from_policy(self):
+        self.commit({"deploy/smoke/manifest.json": "{}", "deploy/homepage/manifest.json": "[]"})
+        commit = po.fetch_main()
+        pol = b'[deploy]\ncomponents = ["smoke", "../x", "brak"]\n[apps]\nstacks = ["homepage"]\n'
+        self.assertEqual(po.self_manifests(commit, pol),
+                         {"deploy/smoke/manifest.json": b"{}",
+                          "deploy/homepage/manifest.json": b"[]"})
+        self.assertEqual(po.self_manifests(commit, b"not [toml"), {})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -913,18 +913,42 @@ def self_check(src, path):
     return None
 
 
-def self_tests(new, tests):
-    """Run the new version's test_pve_op.py from a fresh temp copy. Returns (ok, output tail)."""
+def self_manifests(commit, policy_src):
+    """deploy/<name>/manifest.json of every component and stack in the new policy, so the new
+    tests can check the repo manifests against it (HOM-309). Missing ones are left out: the
+    tests then fail on them."""
+    try:
+        pol = tomllib.loads(policy_src.decode())
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {}
+    names = [*pol.get("deploy", {}).get("components", []), *pol.get("apps", {}).get("stacks", [])]
+    out = {}
+    for name in names:
+        if not (isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", name)):
+            continue
+        path = f"deploy/{name}/manifest.json"
+        try:
+            out[path] = blob(commit, path)
+        except (Deny, DeployError):
+            pass
+    return out
+
+
+def self_tests(new, tests, manifests=None):
+    """Run the new version's test_pve_op.py from a fresh temp copy laid out like the repo
+    (deploy/pve-op/ plus deploy/<x>/manifest.json). Returns (ok, output tail)."""
     os.makedirs(TMP_DIR, mode=0o700, exist_ok=True)
     d = os.path.join(TMP_DIR, f"self-update-{os.getpid()}")
     os.mkdir(d, 0o700)
     try:
-        for path, data in [*new.items(), (SELF_TESTS, tests)]:
-            with open(os.path.join(d, os.path.basename(path)), "wb") as fh:
+        for path, data in [*new.items(), (SELF_TESTS, tests), *(manifests or {}).items()]:
+            dest = os.path.join(d, path)
+            os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
+            with open(dest, "wb") as fh:
                 fh.write(data)
         env = {**CHILD_ENV, "HOME": d, "TMPDIR": d}
         try:
-            r = run(["python3", "-I", os.path.join(d, os.path.basename(SELF_TESTS))],
+            r = run(["python3", "-I", os.path.join(d, SELF_TESTS)],
                     SELF_TEST_TIMEOUT, capture=True, env=env)
         except subprocess.TimeoutExpired:
             return False, f"tests timed out after {SELF_TEST_TIMEOUT} s"
@@ -963,7 +987,8 @@ def self_update(p, now, entry, mode):
     for src, data in new.items():
         if why := self_check(data, src):
             return finish(entry, 1, f"new version rejected: {why}; nothing installed")
-    ok, out = self_tests(new, blob(commit, SELF_TESTS))
+    ok, out = self_tests(new, blob(commit, SELF_TESTS),
+                         self_manifests(commit, new["deploy/pve-op/policy.toml"]))
     print(out)
     if not ok:
         return finish(entry, 1, "new version rejected: its tests failed; nothing installed",
