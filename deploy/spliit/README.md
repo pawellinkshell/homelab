@@ -7,8 +7,8 @@ Rozliczenia wspólnych wydatków z partnerką ([HOM-155](https://linear.app/pawe
 | Host | CT 101 `docker`, katalog `/opt/spliit` |
 | W domu | [http://192.168.51.12:8120](http://192.168.51.12:8120) |
 | Poza domem i dla partnerki | `https://rozliczenia.tail5ef6d5.ts.net` (Tailscale, sidecar `rozliczenia`; działa po zalogowaniu sidecara) |
-| Dane | `/opt/spliit/pgdata` (Postgres 18), `ts-state`; wszystko w `vzdump` CT 101 |
-| Kontenery | `app` (Spliit 1.30), `db` (Postgres), `tailscale` |
+| Dane | `/opt/spliit/pgdata` (Postgres 18), `paragony` (zdjęcia paragonów), `ts-state`; wszystko w `vzdump` CT 101 |
+| Kontenery | `app` (Spliit 1.30), `db` (Postgres), `nakladka` (nginx przed Spliit, HOM-332), `tailscale` |
 | Waluta domyślna | PLN |
 | Sekrety | `/opt/spliit/.env` (600): `SPLIIT_DBPASS`, `TS_AUTHKEY`; wzór w [`.env.example`](.env.example) |
 
@@ -19,7 +19,23 @@ Spliit nie ma kont ani haseł. Grupę otwiera każdy, kto zna jej adres (losowy 
 - Serwer jest dostępny wyłącznie w sieci domowej i w tailnecie. Nigdy Funnel ani przekierowanie portu na routerze.
 - Każde urządzenie w sieci domowej może założyć nową grupę, ale nie zobaczy istniejących bez ich adresu.
 - Adres grupy traktuj jak hasło: wysyłaj go tylko partnerce.
-- Wyłączone: załączniki do wydatków (wymagają magazynu S3) oraz odczyt paragonów i podpowiedzi kategorii (wymagają OpenAI). Paragony obsłuży osobne zadanie ([HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149)).
+- Wyłączone: odczyt paragonów i podpowiedzi kategorii (wymagają OpenAI) oraz dodawanie zdjęć z formularza wydatku (wymaga magazynu S3). Zdjęcia paragonów dodaje automat paragonów (sekcja „Zdjęcia paragonów”).
+
+## Zdjęcia paragonów (HOM-332)
+
+Przy wydatku z paragonu Spliit pokazuje w części „Documents” zdjęcie paragonu; partnerka widzi je przez węzeł `rozliczenia`, bez dostępu do Paperlessa.
+
+- Zdjęcia leżą w `/opt/spliit/paragony/` (pliki `<losowa nazwa>.jpg`, 16–64 znaki `A-Z a-z 0-9 _ -`). Zapisuje je tylko automat paragonów, i tylko dla paragonów wysłanych „Do Spliit”. Nazwa jest losowa, bo Spliit nie ma logowania.
+- Adres zdjęcia zapisany w Spliit: `https://rozliczenia.tail5ef6d5.ts.net/paragony/<nazwa>.jpg`.
+- Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) stoi przed Spliit na porcie LAN 8120 i w tailnecie. Wszystko przekazuje bez zmian do `app`, poza zdjęciami: `/paragony/<nazwa>` oraz `/_next/image?url=<adres zdjęcia>`. Spliit wyświetla zdjęcia przez optymalizator Next.js, który w gotowym obrazie przyjmuje tylko adresy wpisane przy budowaniu i nigdy adresów prywatnych; dla naszych zdjęć odpowiada więc `nakladka`. Obraz Spliit zostaje bez zmian.
+- Bez S3: zmienne `S3_*` w `docker-compose.yml` to zaślepki (Spliit wymaga ich przy włączonych dokumentach), a `nakladka` odrzuca `/api/s3-upload` (403). Dodanie zdjęcia ręcznie w formularzu wydatku kończy się błędem; to zamierzone.
+- Sprawdzenie (w CT 101, plik testowy `test-nakladki-0000000000000000.png`):
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code} %{content_type}\n' 'http://192.168.51.12:8120/_next/image?url=https%3A%2F%2Frozliczenia.tail5ef6d5.ts.net%2Fparagony%2Ftest-nakladki-0000000000000000.png&w=640&q=75'
+  ```
+
+  Oczekiwane: `200 image/png`. Inny host w `url` → 400 z samego Spliit.
 
 ## Tailscale (Ty)
 
@@ -41,18 +57,18 @@ Telefon z Tailscale wyłączonym w domu (iPhone z On Demand) otwiera w domu adre
 
 ## Kopia zapasowa
 
-Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`). Nic na `/mnt/crucial`, więc osobna kopia nie jest potrzebna. Dodatkowo każdą grupę można wyeksportować z aplikacji (lista wydatków → **Eksportuj**, JSON lub CSV).
+Całość (baza, `paragony`, stan Tailscale) leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`). Zdjęcia paragonów są kopiami z Paperlessa, więc w razie straty automat może je odtworzyć. Nic na `/mnt/crucial`, więc osobna kopia nie jest potrzebna. Dodatkowo każdą grupę można wyeksportować z aplikacji (lista wydatków → **Eksportuj**, JSON lub CSV).
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, Tailscale), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/spliit`, `docker compose up -d`; Spliit sam migruje bazę przy starcie (`prisma migrate deploy`).
+Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, nginx, Tailscale), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/spliit`, `docker compose up -d`; Spliit sam migruje bazę przy starcie (`prisma migrate deploy`).
 
 ## Wdrożenie od zera
 
 1. `/opt/spliit` z właścicielem 1000: `ssh pve-op mkdir-app 101 spliit` (albo z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/spliit`).
-2. Skopiuj `docker-compose.yml` i `ts-config/serve.json`; `mkdir -p pgdata ts-state` (755).
+2. Skopiuj `docker-compose.yml`, `ts-config/serve.json` i `nakladka/`; `mkdir -p pgdata ts-state paragony` (755).
 3. `.env` (600) według `.env.example`: `SPLIIT_DBPASS` z `openssl rand -hex 24` (hasło trafia do adresu URL bazy, więc tylko litery i cyfry).
-4. `docker compose up -d db app` (bez sidecara, dopóki `.env` nie ma `TS_AUTHKEY`); potem sekcja „Tailscale (Ty)”.
+4. `docker compose up -d db app nakladka` (bez sidecara, dopóki `.env` nie ma `TS_AUTHKEY`); potem sekcja „Tailscale (Ty)”.
 
 ## Test (2026-11-12)
 
