@@ -134,7 +134,41 @@ Zasady:
 - Warunek na każdym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i włączony jako zaufany ([`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)). Bez tego Safari nie uzna strony za bezpieczną i passkey się nie zapisze.
 - Badanie (15.11.2026): specyfikacja WebAuthn nie wymaga publicznej domeny, a `lab.home` jest poprawną nazwą dla passkeya; nie znalazłem źródła, które potwierdza albo wyklucza to na iOS. Rozstrzyga test na iPhonie: pierwsze konto przez `https://lab.home:1411/setup`, passkey, wylogowanie i ponowne logowanie Face ID.
 - Jeśli passkey nie zadziała: logowanie kodem jednorazowym zostaje, a wybór domeny wraca do właściciela.
-- Dodanie urządzenia, odcięcie zgubionego i odzyskanie konta bez passkeya: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md).
+- Wynik testu 16.11.2026: **działa** na iPhonie. Dodanie urządzenia, odcięcie zgubionego: sekcja [Urządzenia](#urzadzenia) niżej; odzyskanie konta bez passkeya: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md).
+
+## Urządzenia: dodanie nowego, odcięcie zgubionego { #urzadzenia }
+
+Test 16.11.2026: passkey na iPhonie działa pod `https://lab.home:1411` (Face ID, konto `pawel`). Konto powinno mieć **co najmniej dwa passkeye** (telefon + komputer), żeby utrata jednego urządzenia nie zamykała drogi do usług.
+
+Warunek na każdym nowym urządzeniu: certyfikat główny „Homelab CA” zainstalowany i zaufany (pobranie: `http://lab.home/homelab-ca.crt`, kroki dla iPhone'a, Maca i Windows: [`deploy/lab`](https://github.com/pawellinkshell/homelab/tree/main/deploy/lab)).
+
+**Dodanie urządzenia (np. komputer):**
+
+1. Na zaufanym urządzeniu (iPhone) otwórz `https://lab.home:1411`, **My Account** → **Login Code** (utwórz kod). Kod działa krótko i tylko raz.
+2. Na nowym urządzeniu otwórz `https://lab.home:1411`, **Sign In** → **Alternative Sign In Methods** → **Login Code**, wpisz kod.
+3. **My Account** → **Passkeys** → **Add Passkey**, potwierdź Touch ID / Windows Hello. Nadaj passkeyowi nazwę urządzenia (ołówek przy passkeyu), np. „MacBook”.
+4. Wyloguj się i zaloguj ponownie samym passkeyem.
+
+**Odcięcie zgubionego albo sprzedanego urządzenia:**
+
+1. Na innym zaufanym urządzeniu: **My Account** → **Passkeys** → usuń passkey tego urządzenia (stąd nazwy passkeyów).
+2. Usuń z tego urządzenia otwarte sesje usług tam, gdzie to możliwe (Immich: **Ustawienia konta → Urządzenia** → wyloguj). Bez passkeya urządzenie nie zaloguje się ponownie, gdy sesja wygaśnie.
+3. Passkey z iCloud (iPhone, Mac) jest też w pęku kluczy Apple: na innym urządzeniu Apple **Ustawienia → Hasła** → `lab.home` → usuń passkey; zgubiony iPhone dodatkowo wyrzuć z konta Apple (**Znajdź**).
+4. Usługi z lokalną sesją (np. aplikacja Immich) wyloguj w ich ustawieniach albo zmień hasło lokalnego konta.
+
+**Brak jakiegokolwiek passkeya:** jednorazowy link logowania z CT 101 — polecenie w notatce sejfu „Pocket ID — odzyskanie” i w [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#nowe-urządzenie-zgubione-urządzenie-odzyskanie).
+
+## OIDC w usługach: stan { #oidc-stan }
+
+Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie przez Pocket ID działa tylko pod adresem `https://lab.home:<port>`; stare adresy `http://192.168.51.12:<port>` logują dalej hasłem. Klient OIDC dla każdej usługi zakłada właściciel w Pocket ID (*Administration → OIDC Clients*), Client ID i sekret trafiają do `.env` stosu, nigdy do repo.
+
+| Usługa | Stan | Adres powrotu (callback) w Pocket ID | Konto awaryjne |
+|---|---|---|---|
+| FileBrowser | przygotowane ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)), czeka na klienta w Pocket ID | `https://lab.home:8090/api/auth/oidc/callback` | `admin` (sejf: `File Browser — admin`) |
+| Immich | następne | — | admin Immicha |
+| Paperless-ngx | następne | — | `admin` Paperlessa |
+| Jellyfin (wtyczka SSO) | później | — | konto lokalne Jellyfina |
+| Proxmox VE, PBS | później (realm OpenID obok `root@pam`) | — | `root@pam` z 2FA |
 
 ## Bramka podglądu dla agentów
 

@@ -7,6 +7,14 @@ services:
     image: gtstef/filebrowser:2.0.2-stable@sha256:de2b4c4d18485ea202ab2cdada5bd25d8f0b8ed071712c8216a67194c31285ae
     container_name: filebrowser
     user: "1000:1000"
+    # OIDC with Pocket ID (HOM-231): FILEBROWSER_OIDC_CLIENT_ID and FILEBROWSER_OIDC_CLIENT_SECRET,
+    # template .env.example. The homelab CA (http://lab.home/homelab-ca.crt) is added to the
+    # Go trust store through SSL_CERT_DIR, so https://lab.home:1411 verifies without disableVerifyTLS.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SSL_CERT_DIR: /etc/ssl/certs:/homelab-ca
     ports:
       - "192.168.51.12:8090:80"
     volumes:
@@ -18,6 +26,7 @@ services:
       # Arkusze naklejek ASN i rozdzielacz do wydruku, tworzy je skrypt w Paperless (HOM-162).
       - /mnt/crucial/dokumenty/do-druku:/do-druku
       - ./data:/home/filebrowser/data
+      - ./homelab-ca.crt:/homelab-ca/homelab-ca.crt:ro
       # Podglądy, archiwa i pliki tymczasowe: na Crucialu, nie na dysku CT 101 (60 GB).
       - /mnt/crucial/cache/filebrowser:/home/filebrowser/cache
     labels:
