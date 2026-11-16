@@ -159,6 +159,24 @@
         lan: 192.168.51.12:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
+    - Paragony:
+        icon: mdi-receipt-text-outline
+        href: http://192.168.51.12:8000/documents?document_type__id__in=2&sort=added&reverse=1
+        description: "Zdjęcia paragonów czyta Claude: pozycje i kategorie w notatce dokumentu, odnośnik w Firefly III · zła kategoria: notatka „kategoria: 3 = alkohol”"
+        lan: 192.168.51.12:8000
+        tailscale: docs.tail5ef6d5.ts.net
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/paragony
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: stan
+              label: Stan
+            - field: liczby
+              label: Zapisane
+            - field: dzis
+              label: Dziś
 
 - Import z banków:
     - Import do Firefly III:

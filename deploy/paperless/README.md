@@ -205,6 +205,33 @@ python3 deploy/paperless/terminy/test_ocr_ai.py                   # testy w repo
 
 Wbudowane AI Paperlessa 3.4 (ustawienia → AI) tylko podpowiada w oknie edycji, na żądanie: nie wypełnia pól własnych, nie zostawia notatki i nie podaje pewności, dlatego krok jest własnym skryptem.
 
+### Krok paragony: zdjęcia paragonów (HOM-331)
+
+`terminy/paragony_krok.py` w tym samym kontenerze czyta nowe skany paragonów przez Claude Code (jak krok ocr-ai: obrazy z `pdftoppm`, `--tools ""`), zapisuje pozycje i kategorie produktów w SQLite i przekazuje paragon do dopasowania w Firefly III. Reguły odczytu, schemat odpowiedzi i lista kategorii są w `terminy/paragon_odczyt.py`, wspólnym ze skryptem ręcznym `scripts/finanse/paragony.py`. Opis dla użytkownika: [`docs/finanse.md`](../../docs/finanse.md#automat-paragonów-etap-2).
+
+| Element | Opis |
+|---|---|
+| Włączenie | `TERMINY_PARAGONY: "1"` w `docker-compose.yml`; model `TERMINY_PARAGONY_MODEL` (domyślnie `sonnet`) |
+| Które dokumenty | typ „Rachunek/paragon” oraz bez typu, dodane w ostatnich 60 dniach, z „paragon fiskalny”, „PTU”, „niefiskalny” albo „faktura” blisko „data sprzedaży” w tekście OCR; bez tagu `poczta`; najnowsze najpierw, najwyżej 4 na przebieg |
+| Obrazy | strona w szerokości ~1000 px (do 300 dpi), długa strona w kawałkach 1150 px zachodzących o 80 px, najwyżej 10 obrazów i 3 strony |
+| Limit | wspólny dzienny licznik wywołań kroku Claude (`TERMINY_CLAUDE_LIMIT`, `stan/claude.json`): jeden paragon = jedno wywołanie |
+| Baza | `/opt/paperless/stan/paragony/paragony.sqlite`: tabele `paragony` (klucz: numer dokumentu), `pozycje`, `slownik` (kategoria dla nazwy produktu), `poprawki` (obsłużone notatki właściciela). Ponowny odczyt zastępuje pozycje dokumentu. Kwoty w groszach |
+| Zapis w Paperlessie | tag `paragon`, typ „Rachunek/paragon” tylko gdy pusty, notatka z podsumowaniem; nieudany zapis (np. 403) jest ponawiany w kolejnym przebiegu bez nowego odczytu |
+| Firefly III | `stan/paragony/kolejka.json` (źródło `skan`, numer dokumentu, data, kwota, słowo sklepu, gotówka) czyta tylko do odczytu kontener `dokumenty` w `/opt/firefly`. Wynik czyta krok tylko do odczytu z `/opt/firefly/stan/dokumenty.json` i sam wpisuje pole „Firefly” (tylko puste) i tag `firefly`: konto `dopasowanie` nie może zmieniać dokumentów dodanych przez właściciela |
+| Poprawki | notatka z linią `kategoria: <nr albo nazwa> = <kategoria>` w dokumencie z tagiem `paragon` zmienia słownik (źródło `wlasciciel`) i wszystkie pozycje o tej nazwie; odpowiedź notatką; każda notatka raz |
+| Nieudane próby | zła odpowiedź: po 3 próbach dokument jest pomijany (`proby` w `stan/paragony/paragony.json`); błąd Claude'a i limit nie są próbą |
+| Stan | `stan/paragony/paragony.json`; skrót w `terminy.json` pod kluczem `paragony` (hoststats `GET /api/paragony`, kafelek „Paragony”), linie 🧾 w raporcie dziennym |
+
+```bash
+cd /opt/paperless
+# katalog przed pierwszym startem kontenera dokumenty w /opt/firefly (inaczej Docker założy go jako root)
+install -d -o 1000 -g 1000 -m 755 stan/paragony
+# odczyt jednego dokumentu: bez zapisu (tymczasowa baza ze słownikiem), potem z zapisem
+docker compose exec -T terminy python /app/terminy.py paragon 586 --bez-zapisu
+docker compose exec -T terminy python /app/terminy.py paragon 586
+python3 deploy/paperless/terminy/test_paragony_krok.py            # testy w repo, Claude udawany
+```
+
 ## Serwer MCP (HOM-165)
 
 Agenci Claude (CT 103 i Cezar w CT 104) szukają i czytają dokumenty przez MCP. Tylko odczyt.
@@ -321,5 +348,6 @@ Dokumenty testowe usunięte (także z kosza).
 
 - Kopia: `/mnt/crucial/dokumenty` (także `oryginaly` i `do-konwersji`) co noc w grupie `host/documents-auto` na PBS `wd12`, poprzedzona świeżym eksportem Paperlessa ([nightly-backup](../nightly-backup/README.md#dokumenty-hom-105)). Baza i indeks w `vzdump` CT 101. Odtworzenie na czysto: eksport z PBS + `document_importer`.
 - Pola własne z terminami są w bazie Paperlessa (vzdump CT 101 i nocny eksport); `/opt/paperless/stan` i token w `sekrety/` obejmuje vzdump, a stan da się odtworzyć jednym przebiegiem.
+- Baza paragonów `/opt/paperless/stan/paragony/paragony.sqlite` (pozycje, słownik kategorii) jest w nocnym `vzdump` CT 101; odczyty da się powtórzyć z oryginałów w Paperlessie, poprawki właściciela tylko z kopii.
 - Serwer MCP nie ma danych; jego sekrety w `sekrety/mcp` obejmuje vzdump CT 101.
 - Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) i WUD w CT 101, także obraz konwertera, kontenera `terminy` i serwera MCP (`ghcr.io/pvliesdonk/paperless-mcp`, tylko wydania `vX.Y.Z`); oba skrypty nie mają zależności spoza Pythona. Postgres zmienia wersję główną tylko ręcznie (dump i przywrócenie); Renovate oznacza wersje główne do zatwierdzenia. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
