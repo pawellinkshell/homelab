@@ -76,8 +76,8 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
 
 Jak to działa:
 
-- HA widzi Aqarę przez most Matter M3 (pilot wyżej). Wszystkie encje integracji **Matter** w HA pochodzą dziś z M3, więc filtr „encje integracji Matter” = Aqara. Hue jest w HA przez integrację Hue, więc do filtra nie wpada.
-- HomeKit Bridge nie umie filtrować po integracji ani po urządzeniu, tylko po liście encji. Listę robi szablon niżej: właściciel wkleja go w HA (Narzędzia deweloperskie → Szablon), a wynik (gotowy YAML) dopisuje na końcu `configuration.yaml`. Listy encji nie trzymamy w repo: agent nie ma dostępu do HA, a lista zmienia się z urządzeniami. Lista jest stała: nowe urządzenie Aqara trafi do Apple Home dopiero po ponownym uruchomieniu szablonu i podmianie bloku. Gdy do integracji Matter dojdą inne huby (np. DIRIGERA, [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263)), ich encje trzeba z wyniku usunąć, bo są już w Apple Home natywnie.
+- HA widzi Aqarę przez most Matter M3 (pilot wyżej). Od 16.11 integracja **Matter** w HA ma też urządzenia IKEA DIRIGERA ([HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263)), a IKEA jest już w Apple Home natywnie. Dlatego szablon bierze z integracji Matter tylko encje urządzeń, których producent (pole „Producent” urządzenia w HA) zawiera „Aqara” albo „Lumi” (dawna nazwa firmy) ([HOM-325](https://linear.app/pawel-linkshell-homelab/issue/HOM-325)). Hue jest w HA przez integrację Hue, więc do filtra nie wpada.
+- HomeKit Bridge nie umie filtrować po integracji ani po urządzeniu, tylko po liście encji. Listę robi szablon niżej: właściciel wkleja go w HA (Narzędzia deweloperskie → Szablon), a wynik (gotowy YAML) dopisuje na końcu `configuration.yaml`. Listy encji nie trzymamy w repo: agent nie ma dostępu do HA, a lista zmienia się z urządzeniami. Lista jest stała: nowe urządzenie Aqara trafi do Apple Home dopiero po ponownym uruchomieniu szablonu i podmianie bloku. Encji innych producentów (IKEA i kolejne huby w Matter) nie trzeba usuwać ręcznie: szablon je pomija i w drugiej linii wyniku podaje, ilu encji jakiego producenta nie wziął. Jeśli w tej linii jest producent urządzenia Aqara (np. scena „Włącz gniazdka” z innym wpisem), dopisać jego nazwę małymi literami do `producenci_aqara` i uruchomić szablon ponownie.
 - Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Jeśli w wyniku trafi się przełącznik ustawień (np. dioda, blokada dziecięca), wystarczy usunąć jego linię przed wklejeniem. Przełącznik sceny Aqara „Włącz gniazdka” (M3 wystawia scenę jako przełącznik) zostaje celowo: Siri może ją uruchomić. Gdy szablon nie znajdzie żadnej encji, zamiast YAML-a wypisze błąd: pustego filtra nie wklejać, bo HomeKit Bridge wystawiłby wtedy wszystkie encje HA. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
 - Most nazywa się „HA Aqara”, działa w HA (VM 100, `192.168.51.11`) na porcie **21063** i ogłasza się przez mDNS w tej samej sieci co HomePod; HA OS nie ma zapory, więc nic nie trzeba otwierać. `advertise_ip` wymusza adres LAN (HA ma też wewnętrzne sieci Dockera).
 - **Nazwy** akcesoriów w Apple Home to nazwy encji z HA (z mostu M3, czyli jak w aplikacji Aqara). **Pomieszczeń** HomeKit Bridge nie przenosi: przy parowaniu Dom pyta o pokój dla każdego akcesorium (można przypisać od razu albo później). Siri działa po nazwie także bez pokoju.
@@ -90,18 +90,27 @@ Szablon (HA → Narzędzia deweloperskie → Szablon; wynik po prawej):
 {%- set domeny = ['light', 'switch', 'cover', 'fan', 'climate', 'lock', 'binary_sensor', 'sensor'] -%}
 {%- set klasy_sensor = ['temperature', 'humidity', 'illuminance', 'carbon_dioxide', 'pm25', 'pm10'] -%}
 {%- set klasy_binary = ['motion', 'occupancy', 'presence', 'door', 'window', 'opening', 'garage_door', 'moisture', 'smoke', 'gas', 'carbon_monoxide'] -%}
-{%- set ns = namespace(encje=[]) -%}
+{%- set producenci_aqara = ['aqara', 'lumi'] -%}
+{%- set ns = namespace(encje=[], pominieci=[], aqara=false) -%}
 {%- for e in integration_entities('matter') | sort -%}
   {%- set d = e.split('.')[0] -%}
   {%- set k = state_attr(e, 'device_class') -%}
+  {%- set p = (device_attr(e, 'manufacturer') or '-') | string -%}
+  {%- set ns.aqara = false -%}
+  {%- for a in producenci_aqara if a in p | lower -%}{%- set ns.aqara = true -%}{%- endfor -%}
   {%- if d in domeny and (d != 'sensor' or k in klasy_sensor) and (d != 'binary_sensor' or k in klasy_binary) -%}
-    {%- set ns.encje = ns.encje + [e] -%}
+    {%- if ns.aqara -%}
+      {%- set ns.encje = ns.encje + [e] -%}
+    {%- else -%}
+      {%- set ns.pominieci = ns.pominieci + [p] -%}
+    {%- endif -%}
   {%- endif -%}
 {%- endfor -%}
 {%- if ns.encje | count == 0 -%}
-BŁĄD: 0 encji. NIE WKLEJAĆ (pusty filtr = HomeKit wystawi wszystko, z duplikatami Hue).
+BŁĄD: 0 encji Aqara. NIE WKLEJAĆ (pusty filtr = HomeKit wystawi wszystko, z duplikatami Hue i IKEA).
 {%- else -%}
-# HOM-289: Aqara z HA do Apple Home. Encji: {{ ns.encje | count }} (limit HomeKit: 150 na most)
+# HOM-289, HOM-325: Aqara z HA do Apple Home. Encji: {{ ns.encje | count }} (limit HomeKit: 150 na most)
+# Pominięte (inny producent): {% for p in ns.pominieci | unique | sort %}{{ p }} {{ ns.pominieci | select('eq', p) | list | count }}{{ ', ' if not loop.last }}{% else %}brak{% endfor %}
 homekit:
   - name: HA Aqara
     port: 21063
