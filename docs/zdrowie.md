@@ -28,7 +28,7 @@ Dodatkowo działa **garmin-grafana**: gotowe, rozbudowane pulpity Garmina (sen, 
 | Źródło | Co | Historia |
 |---|---|---|
 | Garmin | podsumowanie dnia, sen, HRV, stres, tętno, oddech, SpO2, kroki, minuty intensywne, nawodnienie, gotowość treningowa, status treningowy, Body Battery, skład ciała, ciśnienie; każdy trening jako oryginalny plik FIT | z API dzień po dniu wstecz (agent uruchamia raz) + Twój eksport z konta Garmin |
-| Withings | wszystkie pomiary z oficjalnego API: waga, skład ciała, ciśnienie, tętno i inne | całość przy pierwszym pobraniu + Twój eksport „Pobierz moje dane” |
+| Withings | wszystkie pomiary z oficjalnego API: waga, skład ciała, ciśnienie, tętno i inne; z eksportu „Pobierz moje dane” na wykresy trafiają też wyniki EKG (QRS, PR, QT, QTc, migotanie, zastawki), HRV i dzienne kroki z opaski | całość przy pierwszym pobraniu + Twój eksport „Pobierz moje dane” (pierwszy wczytany 16.11.2026, [HOM-328](https://linear.app/pawel-linkshell-homelab/issue/HOM-328)) |
 | Tanita | wszystkie ważenia z My TANITA (SmartScaleConnect, tylko do pliku CSV) | całość przy każdym pobraniu + eksport CSV z My TANITA (trafia też na wykresy, razem z pomiarami segmentowymi) |
 | Apple Zdrowie (opcjonalnie) | eksport z iPhone'a do archiwum; na wykresy trafiają ciśnienie, tętno i waga (np. historia z Withings zapisana w Apple Zdrowie) | jednorazowo |
 
@@ -44,7 +44,7 @@ Polecenia w CT 101 uruchamiasz z konsoli Lenovo: `pct enter 101`, potem `cd /opt
 2. Identyfikator i sekret aplikacji zapisujesz w CT 101 przez `read -rs` (dwa osobne polecenia) do `/opt/zdrowie/sekrety/withings-client-id` i `/opt/zdrowie/sekrety/withings-client-secret`.
 3. `docker compose run --rm -it zbieracz withings-autoryzuj`: polecenie pokaże adres; otwierasz go w przeglądarce, logujesz się do Withings i zgadzasz. Przeglądarka przejdzie na `http://localhost:8766/…` i pokaże błąd: to normalne. Kopiujesz cały adres z paska i wklejasz w terminalu.
 
-Jeśli logowanie do Withings chwilowo nie działa (np. nie przychodzi SMS z kodem), historię ciśnienia możesz wczytać z eksportu Apple Zdrowie (aplikacja Withings zapisuje tam pomiary, gdy ma włączoną integrację). Bieżące pomiary i tak przyjdą z API Withings, kiedy zgoda zadziała.
+Jeśli logowanie do Withings chwilowo nie działa (np. nie przychodzi SMS z kodem), historię wczytasz z eksportu aplikacji Withings (patrz [Eksport Withings](#eksport-withings)) albo z eksportu Apple Zdrowie (aplikacja Withings zapisuje tam pomiary, gdy ma włączoną integrację). Bieżące pomiary i tak przyjdą z API Withings, kiedy zgoda zadziała.
 
 Dlaczego osobna aplikacja, a nie ta z inwentarza smart home ([HOM-267](https://linear.app/pawel-linkshell-homelab/issue/HOM-267)): Withings przy każdym odświeżeniu wydaje nowy klucz i unieważnia poprzedni. Dwa programy na jednej aplikacji i jednym koncie mogłyby sobie nawzajem unieważniać dostęp. Inwentarz ma też inny zakres (tylko lista urządzeń, `user.info`), a ten stos czyta pomiary (`user.metrics`).
 
@@ -77,6 +77,19 @@ API nie zawsze oddaje wszystko z lat wstecz, dlatego raz pobierasz pełne ekspor
 | Withings | aplikacja Withings → profil → ustawienia → **Pobierz moje dane** (Download my data); ZIP przychodzi mailem | `/mnt/crucial/zdrowie/do-importu/withings/` |
 | Tanita | [https://mytanita.eu](https://mytanita.eu): eksport pomiarów do CSV, jeśli strona go ma | `/mnt/crucial/zdrowie/do-importu/tanita/` |
 | Apple Zdrowie (opcjonalnie) | iPhone → Zdrowie → zdjęcie profilu → **Eksportuj wszystkie dane zdrowia** → AirDrop na Maca | `/mnt/crucial/zdrowie/do-importu/apple/` |
+
+### Eksport Withings { #eksport-withings }
+
+1. Aplikacja Withings (Health Mate) → **Profil** → ikona ustawień → **Pobierz moje dane** (Download my data). Withings wysyła mailem link do pliku `data_XXX_<liczba>.zip`.
+2. Plik wgrywasz jednym z dwóch sposobów:
+    - **FileBrowser** (najprościej, także z iPhone'a): [http://192.168.51.12:8090](http://192.168.51.12:8090) → źródło `media` → **Upload** do głównego folderu, potem w Linear zadanie dla agenta „wczytaj eksport Withings”. Agent przenosi plik do archiwum, sprawdza sumę kontrolną i usuwa go z `media`.
+    - **scp z Maca** wprost do skrzynki importu (zbieracz wczyta go sam o 06:30):
+
+      ```bash
+      scp ~/Downloads/data_XXX_123.zip root@192.168.51.10:/mnt/crucial/zdrowie/do-importu/withings/
+      ```
+
+3. Na wykresach pojawia się cała historia z eksportu: ciśnienie i tętno, waga, wyniki EKG. Gdy API Withings działa, przy tym samym pomiarze wygrywa API; kolejny eksport zastępuje wartości z poprzedniego (pomiar usunięty w aplikacji zostaje na wykresach ze starszego eksportu). Kopie pomiarów Withings z Apple Zdrowie nie są dublowane.
 
 Kopiowanie z Maca (przykład dla Garmina; nazwę pliku zmieniasz na swoją):
 

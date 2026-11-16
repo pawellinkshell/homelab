@@ -148,7 +148,7 @@
   {
    "id": 3,
    "type": "timeseries",
-   "title": "Ciśnienie (Withings, historia z Apple Zdrowie)",
+   "title": "Ciśnienie i tętno (Withings)",
    "datasource": {
     "type": "influxdb",
     "uid": "zdrowie_influxdb"
