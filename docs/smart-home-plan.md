@@ -10,6 +10,7 @@
 - **Jedyny zewnętrzny kontroler to Apple Home.** Nie ma żadnego obcego systemu (Alexa, Google, SmartThings są niepołączone).
 - **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu.
 - **Pralka i suszarka Samsung są w Home Assistancie lokalnie (16.11, LocalThings),** bez chmury i bez płatnego planu SmartThings, który Samsung wprowadza 15 grudnia 2026. HA wysyła na iPhone'a „Pranie skończone” i „Suszenie skończone” (sekcja „Wynik etapu 3”).
+- **Zmywarka Electrolux jest w Home Assistancie przez chmurę producenta (16.11, Electrolux Status).** HA wysyła „Zmywanie skończone”. Piekarnika integracja nie widzi (nie jest podłączony do aplikacji Electrolux).
 
 ## Co jest w sieci (14.11.2026)
 
@@ -23,7 +24,7 @@
 | **HomePod mini** („Kitchen”) | pula DHCP | AirPlay, HomeKit (czujnik temperatury i wilgotności), Matter, router brzegowy Thread Apple | centrum Apple Home |
 | Lodówka LG | w puli DHCP | — (tylko chmura LG) | integracja przez chmurę LG |
 | Pralka i suszarka Samsung | `.21` (`pralka.home`), `.22` (`suszarka.home`), rezerwacje od 16.11 | lokalnie OCF (CoAP po DTLS) | w HA przez LocalThings ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)) |
-| Zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | integracja przez chmurę producenta |
+| Zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | zmywarka w HA przez Electrolux Status ([HOM-333](https://linear.app/pawel-linkshell-homelab/issue/HOM-333)); piekarnika integracja nie widzi |
 | Wizjer EZVIZ DP2C | chmura EZVIZ | — | już w HA jako kamera ([HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)) |
 
 Adresy z puli DHCP mogą się zmieniać i to nie przeszkadza: Home Assistant znajduje huby po nazwie w sieci lokalnej (mDNS), nie po adresie. Hub M3 ma adres `.62` spoza puli (w mapie adresów).
@@ -107,7 +108,7 @@ Reguła na konflikty: jedno urządzenie, jeden „właściciel” automatyzacji.
 | **EZVIZ** (wizjer) | już jest (go2rtc, [HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)); opcjonalnie wbudowana integracja **EZVIZ** dla zdarzenia „dzwonek” | chmura | — | zdarzenie dzwonka w HA = powiadomienie z obrazem z kamery |
 | **LG** (lodówka) | wbudowana integracja **LG ThinQ** (od HA 2024.11), osobisty token z `connect-pat.lgthinq.com`. Przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288) | chmura (powiadomienia push) | brak huba | drzwi otwarte, temperatury, tryby |
 | **Samsung** (pralka, suszarka) | dodatek z HACS **LocalThings** (lokalnie, po adresie IP); wbudowana integracja SmartThings odpada (płatna od 15.12.2026) | sieć domowa | brak huba | stan, postęp, czas do końca, drzwi; powiadomienia o końcu prania i suszenia (16.11) |
-| **Electrolux** (zmywarka, piekarnik) | dodatek społeczności z HACS „Electrolux Care Integration V2 (Not Official)” | chmura | brak huba | nieoficjalny, zakres zależy od modelu. Na start tylko odczyt: stan, czas do końca, powiadomienie o końcu |
+| **Electrolux** (zmywarka, piekarnik) | dodatek społeczności z HACS „Electrolux Status” (albaintor), **zmywarka dodana 16.11** | chmura | brak huba | nieoficjalny, zakres zależy od modelu. Na start tylko odczyt: stan, czas do końca, powiadomienie o końcu |
 
 ### SmartThings: decyzja przed 15 grudnia 2026
 
@@ -130,7 +131,7 @@ Pierwotna rekomendacja to wariant 1. Okazało się jednak, że pralka i suszarka
 | 0 | Ten przegląd; poprawka mapy adresów (hub M3 na `.62`) | agent | — | [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261) |
 | 1 | **Szybkie i bez ryzyka:** Hue (**zrobione 15.11**, 45 urządzeń), integracja Matter w HA (**zrobione 15.11**, Matter Server), LG ThinQ (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)) | właściciel | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
 | 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258, **zrobione 15.11**), DIRIGERA (**zrobione 16.11**), SmartGateway (urządzenia Tuya przez integrację Tuya, **zrobione 16.11**); po każdym sprawdzony Apple Home i aplikacja producenta. Wynik: sekcja „Wynik etapu 2: DIRIGERA i Tuya” | właściciel, ok. 15 min na hub | zrobione | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
-| 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), Electrolux (HACS) | właściciel + agent | Electrolux w toku | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
+| 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), zmywarka Electrolux przez Electrolux Status (**zrobione 16.11**) | właściciel + agent | zrobione (piekarnik poza siecią) | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
 | 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | 5 | **Porządki:** kanały spisane 16.11; SmartGateway Zigbee 11 → 20, preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
@@ -143,7 +144,7 @@ Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje 
 | Dodanie HA jako kontrolera Matter odpina urządzenie od Apple Home | Siri i automatyzacje Apple przestają działać | Matter pozwala na kilku kontrolerów; po każdym hubie sprawdzić Apple Home; cofnięcie: usunąć HA z listy „ekosystemów” w aplikacji huba |
 | Most Matter pokazuje mniej niż aplikacja (bateria, zdarzenia przycisków, FP2) | HA widzi część urządzeń | lista braków z pilota; braki zostają w aplikacji producenta albo idą przez integrację chmurową tylko do odczytu |
 | Dwie automatyki sterują jednym urządzeniem | światła „walczą” | reguła „jeden właściciel automatyzacji” (wyżej) |
-| Integracje chmurowe (LG, Electrolux, SmartThings) bez internetu | brak stanu AGD | to tylko powiadomienia; nic krytycznego nie zależy od chmury |
+| Integracje chmurowe (LG, Electrolux) bez internetu | brak stanu AGD | to tylko powiadomienia; nic krytycznego nie zależy od chmury |
 | Dodatek Electrolux jest nieoficjalny | może przestać działać po zmianie API | tylko odczyt; zapas: gniazdko z pomiarem mocy |
 | Zmiana kanału Zigbee SmartGateway | urządzenia na baterie zostają offline | zrzut listy przed zmianą; budzenie przyciskiem; w ostateczności ponowne parowanie w Smart Life; cofnięcie: kanał z powrotem na 11 |
 | Łączenie sieci Thread Aqara z siecią Apple | ponowna konfiguracja M3, utrata scen, rozłączone urządzenia w Apple Home | nie łączymy (decyzja etapu 5) |
@@ -176,7 +177,7 @@ Do sprawdzenia, gdy agent dostanie dostęp do HA ([HOM-247](https://linear.app/p
 
 **Uwaga: mostek HomeKit „HA Aqara”.** Lista encji mostka powstaje z szablonu po `integration_entities('matter')` ([HOM-289](aqara-home-assistant.md#aqara-w-apple-home-przez-home-assistanta-hom-289)). Od 16.11 w Matter są też encje IKEA, więc szablon bierze tylko urządzenia, których producent to Aqara ([HOM-325](https://linear.app/pawel-linkshell-homelab/issue/HOM-325)); inaczej IKEA pojawiłaby się w Apple Home dwa razy: natywnie i przez mostek. Kopie Aqara pod Tuya muszą zostać wyłączone z tego samego powodu.
 
-## Wynik etapu 3: pralka i suszarka Samsung (HOM-264, 16.11.2026)
+## Wynik etapu 3: pralka, suszarka i zmywarka (HOM-264, 16.11.2026)
 
 Właściciel zarezerwował na routerze adresy `192.168.51.21` (pralka, `pralka.home`) i `192.168.51.22` (suszarka, `suszarka.home`), pobrał w HACS dodatek **LocalThings** 0.39.0 i dodał oba urządzenia po adresie IP („Ustawienia → Urządzenia i usługi → Dodaj integrację → LocalThings”). Automatyczny certyfikat zadziałał, klucz nie był potrzebny.
 
@@ -232,6 +233,50 @@ Dodatkowy wyzwalacz suszarki:
     to: "on"
 ```
 
+### Zmywarka Electrolux (HOM-333)
+
+Właściciel pobrał w HACS **Electrolux Status** 2.3.6 („Homeassistant Electrolux Status”) i zalogował się kontem z aplikacji My Electrolux, kod kraju `pl`. Integracja widzi jedno urządzenie: zmywarkę ComfortLift (obszar Kitchen, 31 encji, prefiks `electrolux_zmywarka_`). Piekarnika nie ma, bo nie jest podłączony do aplikacji. Gdyby kiedyś był: nadać mu nazwę w aplikacji, potem przy integracji „⋮ → Załaduj ponownie”.
+
+| Encja | W trakcie programu | Po programie / w spoczynku |
+|---|---|---|
+| `sensor.electrolux_zmywarka_cyclephase` | np. `Mainwash` | `Unavailable` |
+| `sensor.electrolux_zmywarka_timetoend` | minuty do końca, np. `28.0` | `unknown` |
+| `sensor.electrolux_zmywarka_connectivitystate` | `Connected` | `Disconnected` (zmywarka śpi) |
+| `sensor.electrolux_zmywarka_totalcyclecounter` | bez zmian | +1 po każdym programie |
+| `select.electrolux_zmywarka_userselections_programuid` | wybrany program, np. `Quick30` | ostatni program |
+
+Integracja nie ma stanu „koniec programu”, a faza cyklu znika, gdy zmywarka przechodzi w tryb offline. Dlatego automatyzacja reaguje na wzrost licznika cykli: w trakcie mycia licznik stoi, a rośnie po zakończeniu. Test 16.11 (program Quick30): powiadomienie przyszło po końcu programu.
+
+```yaml
+alias: Zmywanie skończone
+description: Powiadomienie na iPhone'a, gdy zmywarka skończy (Electrolux Status, HOM-264)
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: state
+    entity_id: sensor.electrolux_zmywarka_totalcyclecounter
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown]
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+  - condition: template
+    value_template: >-
+      {{ this.attributes.last_triggered is none or
+         (now() - this.attributes.last_triggered).total_seconds() > 1800 }}
+actions:
+  - action: notify.mobile_app_iphonejan
+    data:
+      title: Zmywanie skończone
+      message: Zmywarka skończyła, można wyjąć naczynia.
+      data:
+        push:
+          interruption-level: time-sensitive
+```
+
+Integracja działa przez chmurę Electrolux: bez internetu albo po zmianie API producenta powiadomienie nie przyjdzie. Nic innego od niej nie zależy.
+
 ## Źródła
 
 - Nasłuch mDNS z CT 103 (`_matter._tcp`, `_hap._tcp`, `_meshcop._udp`, `_hue._tcp`, `_ihsp._tcp`, `_aqara._tcp`) i nazwy z routera, 14.11.2026.
@@ -241,4 +286,4 @@ Dodatkowy wyzwalacz suszarki:
 - Hue Bridge Pro w HA: [poprawka wykrywania BSB003](https://github.com/home-assistant/core/pull/151411) (wrzesień 2025).
 - Kanały i sieci Thread (etap 5): forum Aqara: [dołączanie M3 do sieci Thread Apple](https://forum.aqara.com/t/join-m3-to-apple-thread/1070), [Thread 1.4 w hubach](https://forum.aqara.com/t/updating-hubs-to-support-thread-1-4/225527), [zmiana kanału Zigbee w M3](https://forum.aqara.com/t/changing-zigbee-channel-on-m3/208012); [recenzja M3 (The Review Bench, kwiecień 2026)](https://thereviewbench.com/reviews/aqara-m3-hub-review/); Tuya: [kiedy bramka zmienia kanał Zigbee](https://support.tuya.com/en/help/_detail/K9i6bvsgi445r).
 - Samsung lokalnie: [LocalThings](https://github.com/mbillow/localthings) (OCF, CoAP po DTLS; w domyślnej liście HACS).
-- Electrolux: [Electrolux Care Integration V2 (Not Official)](https://github.com/albaintor/homeassistant_electrolux_status).
+- Electrolux: [Electrolux Status (albaintor)](https://github.com/albaintor/homeassistant_electrolux_status).
