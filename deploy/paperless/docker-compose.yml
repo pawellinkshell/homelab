@@ -128,8 +128,8 @@ services:
       # Second step (HOM-166, HOM-215): Claude Code (`claude -p`, no tools) on the owner's Claude
       # subscription fills what the rules left empty in documents tagged do-claude; no
       # pay-as-you-go API key. Token from `claude setup-token`: ./sekrety/terminy/claude.
-      # Turned on by a PR after the 20-document sample (terminy.py claude-probka).
-      TERMINY_CLAUDE: "0"
+      # On since 2026-11-16 after the 20-document sample (terminy.py claude-probka, HOM-215).
+      TERMINY_CLAUDE: "1"
       TERMINY_CLAUDE_LIMIT: "30"   # Claude calls per day, shared with ocr-ai: the subscription is shared with the agents
       # OCR of handwriting and note photos (HOM-167, ocr_ai.py): documents tagged ocr-ai, page
       # images to the same `claude -p`. Turned on by a PR after the 10-document comparison

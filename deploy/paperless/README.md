@@ -151,7 +151,7 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 
 | Element | Opis |
 |---|---|
-| Włączenie | `TERMINY_CLAUDE` w `docker-compose.yml`: `"0"` wyłączony (tagowanie i tak działa), `"1"` po ocenie próbki, przez PR |
+| Włączenie | `TERMINY_CLAUDE` w `docker-compose.yml`: `"1"` włączony od 16.11.2026 po próbce 20 dokumentów ([HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215)); `"0"` wyłącza (tagowanie i tak działa), zmiana przez PR |
 | Wywołanie | Claude Code w obrazie `terminy` (`terminy/Dockerfile`): `claude -p --output-format json --model sonnet --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`, tekst dokumentu na wejściu standardowym, nigdy w argumentach. Bez narzędzi, ustawień i serwerów MCP |
 | Subskrypcja | z subskrypcji Claude właściciela, bez klucza API płatnego za użycie (decyzja właściciela 2026-11-13, [HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215)). Token z `claude setup-token` w `/opt/paperless/sekrety/terminy/claude` (600, uid 1000), przekazywany tylko do procesu `claude` jako `CLAUDE_CODE_OAUTH_TOKEN`. Bez pliku krok zgłasza błąd w stanie, reguły działają dalej |
 | Limit | `TERMINY_CLAUDE_LIMIT` (domyślnie 30 wywołań na dobę, także nieudanych), bo z tej samej subskrypcji korzystają agenci; najwyżej 15 dokumentów na przebieg, do 12 000 znaków tekstu na dokument. `koszt` w stanie to szacunek Claude Code według cennika API, a nie wydatek |
