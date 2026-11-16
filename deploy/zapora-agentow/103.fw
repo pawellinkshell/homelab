@@ -20,6 +20,7 @@ OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 22 # exception: ssh docker (deploys
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 8100 # exception: Firefly for finance scripts with the owner token
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 10200 # exception: Wyoming Piper, smoke glos (HOM-259)
 OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 10300 # exception: Wyoming Speech-to-Phrase, smoke glos (HOM-259)
+OUT ACCEPT -dest 192.168.51.12 -p tcp -dport 10301 # exception: Wyoming faster-whisper, smoke pytania (HOM-315)
 OUT ACCEPT -dest 192.168.51.10 -p tcp -dport 22 # pve-op, lanes 2 and 3 (ssh pve, pve-ask)
 OUT ACCEPT -dest 192.168.51.14 -p tcp -dport 22 # lanes 2 and 3 on ASUS (ssh asus, asus-ask)
 OUT ACCEPT -dest 192.168.51.16 -p tcp -dport 80 # Cezar: cezar-api
