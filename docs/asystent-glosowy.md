@@ -1,6 +1,6 @@
 # Asystent głosowy po polsku
 
-> **Stan:** 15 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`deploy/glos`](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md) (Piper i Speech-to-Phrase w CT 101) czeka na merge i wdrożenie. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
+> **Stan:** 16 listopada 2026 r. Analiza i rekomendacja: [HOM-13](https://linear.app/pawel-linkshell-homelab/issue/HOM-13). Pilot wariantu A: [HOM-259](https://linear.app/pawel-linkshell-homelab/issue/HOM-259), stos [`deploy/glos`](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md) (Piper i Speech-to-Phrase w CT 101) wdrożony 16.11.2026: Piper (`:10200`) i Speech-to-Phrase (`:10300`, polskie zdania wytrenowane z encji HA) działają, `smoke glos` zielony; czekają kliknięcia w HA i test 20 zdań. Fakty o produktach sprawdzone w sieci 14.11.2026 (źródła na końcu). Czasy odpowiedzi i zużycie RAM to szacunki: pilot je zmierzy.
 
 ## Stan dziś
 
