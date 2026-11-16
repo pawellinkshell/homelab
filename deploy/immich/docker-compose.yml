@@ -21,8 +21,13 @@ services:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - ${UPLOAD_LOCATION}:/data
       - /etc/localtime:/etc/localtime:ro
+      # Homelab CA (HOM-321): /opt/immich/homelab-ca/homelab-ca.crt from http://lab.home/homelab-ca.crt.
+      # OIDC login through Pocket ID (https://lab.home:1411) needs it; a missing file only logs a warning.
+      - ./homelab-ca:/homelab-ca:ro
     env_file:
       - .env
+    environment:
+      NODE_EXTRA_CA_CERTS: /homelab-ca/homelab-ca.crt
     ports:
       - '2283:2283'
     depends_on:

@@ -1,0 +1,8 @@
+{
+  "description": "Immich stack in CT 101 (pve-op app-deploy, HOM-321). Not here: .env (DB_PASSWORD), postgres/ (database), homelab-ca/ (CA cert from http://lab.home/homelab-ca.crt), the library on /mnt/crucial/immich. OAuth (Pocket ID) settings and the client secret live in the Immich database.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "docker-compose.override.yml", "mode": "0644"}
+  ]
+}

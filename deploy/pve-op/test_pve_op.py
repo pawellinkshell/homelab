@@ -130,12 +130,12 @@ ATTACKS = [
     "diag 104 config extra", "diag 104 shell", "diag 104", "diag", "diag asus disk",
     "diag 104 ../config", "diag 104 config;id", "diag 101 docker --format", "diag 104 env",
     # app-deploy / app-diff: only stacks from the policy, never a path or a secret
-    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy immich",
+    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy spliit",
     "app-deploy vaultwarden", "app-deploy pve-op", "app-deploy claude-gate", "app-deploy Homepage",
-    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff immich",
+    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff spliit",
     "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
     "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
-    "app-rollback", "app-rollback immich", "app-rollback ../homepage", "app-rollback homepage x",
+    "app-rollback", "app-rollback spliit", "app-rollback ../homepage", "app-rollback homepage x",
     "app-rollback pve-op", "app-rollback /opt/homepage", "app-rollback homepage;id",
     # mkdir-app: CT 101 only, one plain new name
     "mkdir-app 104 x", "mkdir-app pve x", "mkdir-app 100 x", "mkdir-app 101 ../etc",
@@ -991,7 +991,7 @@ class AppPlan(unittest.TestCase):
         ok = app([ae("docker-compose.yml"), ae("config/services.yaml", restart=["homepage"])])
         ct, files = po.validate_app_manifest(ok, "homepage", POL)
         self.assertEqual((ct, files[1]["dest"]), ("101", "/opt/homepage/config/services.yaml"))
-        for stack in ("immich", "pve-op", "claude-gate", "vaultwarden"):
+        for stack in ("spliit", "pve-op", "claude-gate", "vaultwarden"):
             with self.subTest(stack=stack), self.assertRaises(po.Deny):
                 po.validate_app_manifest(ok, stack, POL)
         pol = json.loads(json.dumps(POL))
