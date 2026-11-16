@@ -147,7 +147,8 @@ Na pytania 1–5 z HOM-17 nie ma jeszcze odpowiedzi, więc wdrożenie przyjmuje 
 | Zakres | `/mnt/crucial/immich` (bez `thumbs` i `encoded-video`, Immich odtwarza je z oryginałów), `dokumenty`, `poczta`, `zrzuty` (sejf, Firefly, Spliit); ok. 715 GB; do tego `zdrowie/surowe`, gdy niepuste ([HOM-278](https://linear.app/pawel-linkshell-homelab/issue/HOM-278)) | listy `SOURCES` i `OPTIONAL_SOURCES` w skrypcie |
 | Cel | Google Drive, folder `homelab-restic`, dostęp rclone tylko do plików, które sam utworzył (`drive.file`) | `KOPIA_REPO` (plan wyjścia niżej) |
 | Limit wysyłania | **1500 KiB/s, ok. 12 Mb/s**; pobieranie bez limitu | `KOPIA_LIMIT_KIB` w `kopia-poza-domem.service` albo nakładka (niżej) |
-| Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `RuntimeMaxSec` |
+| Godziny | start 05:00, po nocnym backupie i oknie ASUS-a (01:55–04:47); najpóźniej o 01:30 przebieg się kończy, żeby nie konkurować z backupem o 02:00 | `kopia-poza-domem.timer`, `TimeoutStartSec` |
+| Żądania do Drive | rclone najwyżej 8 żądań/s (`--tpslimit`), fragment wysyłki 32 MiB (paczka restica 16 MiB idzie jednym kawałkiem), 20 ponowień na poziomie żądania, restic 2 połączenia. Powód: Drive odrzuca za częste żądania, a rclone przekazuje to resticowi jako HTTP 500 (noce 15.11 i 16.11) | `KOPIA_TPS`, `KOPIA_DRIVE_CHUNK`, `KOPIA_POLACZENIA` |
 | Retencja | 7 dziennych, 4 tygodniowe, 12 miesięcznych | `KOPIA_KEEP_*` |
 | Przegląd | w niedzielę `forget --prune` i `restic check` z odczytem 0,5% danych (ok. 3,5 GB pobrania) | `KOPIA_DZIEN_PRZEGLADU`, `KOPIA_PRZEGLAD_DANYCH` |
 
@@ -174,11 +175,23 @@ Raz, po wdrożeniu skryptu. Agent nie widzi ani tokenu Google, ani hasła kopii.
 
 Do tego czasu przebieg o 05:00 tylko zapisuje „czeka na konfigurację” (kafelek ⚠️, `vzdump-check` ostrzeżenie, nie błąd).
 
+### Błędy Drive: HTTP 500 { #bledy-drive }
+
+Restic rozmawia z Drive przez `rclone serve restic`. Gdy rclone po swoich ponowieniach nie wyśle pliku, odpowiada resticowi zwykłym HTTP 500, a restic ponawia przez ok. 15 minut i kończy się `Fatal: unable to save snapshot: unexpected HTTP response (500)`. Tak skończyły się wszystkie próby 15.11 i 16.11, każda po 15–20 minutach i ok. 1,5 GB. Sam kod 500 nie mówi, co odrzucił Google.
+
+- Od HOM-251 (poprawka po 16.11) skrypt wypisuje w dzienniku linie `przyczyna: …`: pierwsze różne błędy rclone (`ERROR`), bez anulowanych wysyłek (`context canceled`, to skutek, nie przyczyna) i bez adresów sesji wysyłania. Pierwsza przyczyna jest też w `opis` na kafelku.
+- Odczyt dla agenta: `ssh pve-op logs pve kopia-poza-domem.service --since 1d`.
+- `rateLimitExceeded`, `userRateLimitExceeded`, `403`: limit żądań. Najczęściej to wspólny klucz rclone ([niżej](#client-id)); pomaga własny `client_id` i niższe `KOPIA_TPS`.
+- `storageQuotaExceeded`: brak miejsca na Dysku.
+- `invalid_grant`, `401`: token wygasł albo został cofnięty; właściciel robi nowy `rclone authorize` (krok 2 konfiguracji).
+
 ### Wspólny klucz rclone do Google Drive { #client-id }
 
 Przy każdym wywołaniu rclone wypisuje ostrzeżenie (`NOTICE`), że działa na wspólnym kluczu aplikacji (`client_id`) rclone dla Google Drive. Google wycofuje ten wspólny klucz w 2026 roku, więc w pewnym momencie kopia przestanie się logować i trzeba założyć własny `client_id` w konsoli Google Cloud. Do tego czasu kopia działa bez zmian; skrypt ukrywa to ostrzeżenie w dzienniku i na kafelku, żeby nie zasłaniało prawdziwych błędów.
 
 **Kiedy:** dopiero po pierwszej udanej nocy kopii poza domem ([HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251/kopia-poza-domem-timer-restic-na-pve-z-limitem-pasma-i-kontrola-po)), czyli gdy kafelek „Kopia poza domem” pokazuje ostatni sukces. Zmiana w trakcie pierwszego wysyłania ryzykuje przerwanie ok. 6 dób pracy.
+
+**Wyjątek: wspólny klucz blokuje pierwsze wysyłanie.** Gdy w dzienniku (`przyczyna: …`, [niżej](#bledy-drive)) albo na kafelku jest `rateLimitExceeded`, `userRateLimitExceeded` lub `403`, a snapshotu jeszcze nie ma (`ostatni_sukces` puste), zmień klucz od razu: nie ma czego tracić, a bez tego pierwsza noc nigdy się nie uda.
 
 **Ważne: zakres dostępu.** Obecny token ma zakres `drive.file`, który widzi tylko pliki utworzone przez *ten sam* `client_id`. Nowy klucz nie zobaczy więc już wysłanych danych w `homelab-restic` i kopia zaczęłaby się od zera (ok. 6 dób). Żeby tego uniknąć, nowy token dostaje zakres `drive` (pełny dostęp do Dysku tego konta). Cena: szerszy dostęp w razie wycieku `rclone.conf` (plik jest `root:root 600`). Zostanie przy `drive.file` oznaczałoby wysłanie całości od nowa, dlatego ta instrukcja go nie opisuje.
 

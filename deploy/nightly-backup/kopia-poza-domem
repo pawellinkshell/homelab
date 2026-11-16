@@ -17,7 +17,7 @@ CONF_DIR/rclone.conf (Google Drive OAuth token). Without them a run records
 "brak-konfiguracji" and exits 0, so nothing goes red before the owner sets them up.
 
 Upload is limited (KOPIA_LIMIT_KIB, KiB/s) in restic and in rclone. The unit stops the run
-before the next backup window (RuntimeMaxSec); restic resumes next night, uploaded data is
+before the next backup window (TimeoutStartSec); restic resumes next night, uploaded data is
 reused. State without secrets (755/644) for Homepage (GET /api/poza-domem) and vzdump-check.
 
 Exit: 0 OK, not configured yet, or interrupted by the time limit; 1 error; 3 snapshot made
@@ -28,6 +28,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -56,6 +57,13 @@ SOURCES = ["immich", "dokumenty", "poczta", "zrzuty"]
 OPTIONAL_SOURCES = ["zdrowie/surowe"]
 EXCLUDES = ["/mnt/crucial/immich/thumbs", "/mnt/crucial/immich/encoded-video"]
 LIMIT_KIB = int(ENV("KOPIA_LIMIT_KIB", "1500"))
+# Google Drive throttles requests per second, and rclone's shared client_id is a busy quota:
+# after its low-level retries rclone answers restic with a bare HTTP 500 (HOM-251, 15.11 and
+# 16.11, each try dead after 15-20 min of restic retrying). Fewer, larger requests: one Drive
+# chunk per 16 MiB restic pack, two restic connections (the line is limited anyway), a tps cap.
+TPS = ENV("KOPIA_TPS", "8")
+DRIVE_CHUNK = ENV("KOPIA_DRIVE_CHUNK", "32M")
+CONNECTIONS = ENV("KOPIA_POLACZENIA", "2")
 KEEP = ["--keep-daily", ENV("KOPIA_KEEP_DAILY", "7"), "--keep-weekly", ENV("KOPIA_KEEP_WEEKLY", "4"),
         "--keep-monthly", ENV("KOPIA_KEEP_MONTHLY", "12")]
 CHECK_DAY = int(ENV("KOPIA_DZIEN_PRZEGLADU", "7"))      # ISO weekday: prune + check (7 = Sunday)
@@ -111,9 +119,10 @@ def restic_env():
 
 
 def restic_cmd(*args):
-    rclone_args = f"serve restic --stdio --bwlimit {LIMIT_KIB}k:off"
+    rclone_args = (f"serve restic --stdio --bwlimit {LIMIT_KIB}k:off --tpslimit {TPS} "
+                   f"--drive-chunk-size {DRIVE_CHUNK} --low-level-retries 20")
     return [RESTIC, "-o", f"rclone.program={RCLONE}", "-o", f"rclone.args={rclone_args}",
-            "--limit-upload", str(LIMIT_KIB), *args]
+            "-o", f"rclone.connections={CONNECTIONS}", "--limit-upload", str(LIMIT_KIB), *args]
 
 
 def restic(*args, timeout=3600):
@@ -133,6 +142,39 @@ def short(text, n=300):
     """Keep the tail: the error is the last thing restic prints."""
     t = " ".join(clean(text).split())
     return t if len(t) <= n else "…" + t[-(n - 1):]
+
+
+def causes(text, n=3):
+    """First distinct rclone ERROR lines that are a cause, not a consequence: restic only says
+    "HTTP 500" and the cancelled uploads after its Fatal hide the Drive error (HOM-251).
+    Upload URLs (session ids) are cut, pack ids are folded so one error counts once."""
+    out, seen = [], set()
+    for line in clean(text).splitlines():
+        if " ERROR " not in line or "context canceled" in line:
+            continue
+        msg = re.sub(r"^rclone: \d{4}/\d\d/\d\d \d\d:\d\d:\d\d ", "", line.strip())
+        msg = re.sub(r"https?://\S+", "<url>", msg)
+        key = re.sub(r"[0-9a-f]{64}", "<id>", msg)
+        if key not in seen:
+            seen.add(key)
+            out.append(msg if len(msg) <= 300 else msg[:299] + "…")
+        if len(out) == n:
+            break
+    return out
+
+
+def headline(stderr, n=150):
+    """For the state file: the first cause when there is one, else restic's tail."""
+    first = next((l for l in stderr.splitlines() if l.startswith("przyczyna: ")), "")
+    if first:
+        return first if len(first) <= n else first[:n - 1] + "…"   # the cause is at the start
+    return short(stderr, n)
+
+
+def log_causes(stderr):
+    for line in stderr.splitlines():
+        if line.startswith("przyczyna: "):
+            log(f"kopia poza domem: {line}", err=True)
 
 
 def missing_config():
@@ -206,7 +248,7 @@ class Run:
         write_json(STATE, self.state)
 
     def on_term(self, *_):
-        # systemd RuntimeMaxSec / stop: let restic save its index, so the next run reuses
+        # systemd TimeoutStartSec / stop: let restic save its index, so the next run reuses
         # what was uploaded (KillMode=mixed sends SIGTERM only to this process).
         self.stopped = True
         if self.proc and self.proc.poll() is None:
@@ -246,8 +288,13 @@ class Run:
                 errors.append(short(f"{msg.get('item', '')}: {text}", 200))
         code = self.proc.wait()
         errfile.seek(0)
-        stderr = errfile.read()[-4000:]
+        full = errfile.read()
         errfile.close()
+        # The cause is near the start, the tail is restic's Fatal: keep both.
+        found = causes(full)
+        stderr = full[-4000:]
+        if found:
+            stderr = "\n".join(f"przyczyna: {c}" for c in found) + "\n" + stderr
         return code, summary, errors, stderr
 
     def run(self):
@@ -286,9 +333,10 @@ class Run:
             code, summary, errors, stderr = self.backup()
             if self.stopped or code in (0, 3) or attempt == BACKUP_TRIES:
                 break
+            log_causes(stderr)
             log(f"kopia poza domem: restic backup kod {code}, próba {attempt}/{BACKUP_TRIES}: "
                 f"{short(stderr)}; ponawiam za {BACKUP_PAUSE // 60} min", err=True)
-            self.save(opis=f"próba {attempt}/{BACKUP_TRIES} nieudana, ponawiam: {short(stderr, 150)}")
+            self.save(opis=f"próba {attempt}/{BACKUP_TRIES} nieudana, ponawiam: {headline(stderr)}")
             self.pause(BACKUP_PAUSE)
             if self.stopped:  # SIGTERM during the pause: no restic runs, nothing to interrupt
                 break
@@ -302,7 +350,8 @@ class Run:
             log("kopia poza domem: przerwana limitem czasu, wznowienie następnej nocy")
             return 0
         if code not in (0, 3) or not summary:
-            self.save(wynik="blad", opis=f"restic backup kod {code}: {short(stderr) or '; '.join(errors)}")
+            self.save(wynik="blad", opis=f"restic backup kod {code}: {headline(stderr, 300) or '; '.join(errors)}")
+            log_causes(stderr)
             log(f"kopia poza domem: restic backup kod {code}: {short(stderr)}", err=True)
             return 1
         done = {"snapshot": summary.get("snapshot_id", "")[:8],
