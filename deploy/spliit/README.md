@@ -21,7 +21,7 @@ Spliit nie ma kont ani haseł. Grupę otwiera każdy, kto zna jej adres (losowy 
 - Adres grupy traktuj jak hasło: wysyłaj go tylko partnerce.
 - Wyłączone: odczyt paragonów i podpowiedzi kategorii (wymagają OpenAI) oraz dodawanie zdjęć z formularza wydatku (wymaga magazynu S3). Zdjęcia paragonów dodaje automat paragonów (sekcja „Zdjęcia paragonów”).
 
-## Zdjęcia paragonów (HOM-332)
+## Zdjęcia paragonów (HOM-336, część HOM-332)
 
 Przy wydatku z paragonu Spliit pokazuje w części „Documents” zdjęcie paragonu; partnerka widzi je przez węzeł `rozliczenia`, bez dostępu do Paperlessa.
 
