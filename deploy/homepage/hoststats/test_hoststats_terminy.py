@@ -101,6 +101,18 @@ class DeadlinesTile(unittest.TestCase):
         self.render(blad="OSError: x")
         self.assertFalse(self.h.term_ha(NOW)["aktualne"])
 
+    def test_receipts_tile(self):
+        self.assertTrue(self.h.receipts_render(NOW)["stan"].startswith("⚪"))
+        p = {"wlaczone": True, "paragony": 12, "do_sprawdzenia": 0, "w_firefly": 5, "odczytane": 2, "blad": None}
+        self.render(paragony=p)
+        self.assertEqual(self.h.receipts_render(NOW), {"stan": "✅ odczytane, sumy się zgadzają",
+                                                       "liczby": "12 paragonów · 5 z transakcją w Firefly III",
+                                                       "dzis": "2 odczyty"})
+        self.render(paragony=dict(p, do_sprawdzenia=1))
+        self.assertEqual(self.h.receipts_render(NOW)["stan"], "⚠️ 1 do sprawdzenia (notatka w dokumencie)")
+        self.render(paragony=dict(p, blad="HTTPError: 403"))
+        self.assertEqual(self.h.receipts_render(NOW)["stan"], "⚠️ HTTPError: 403")
+
     def test_summary_line(self):
         self.render([], [item(2, "2026-11-01")])
         with mock.patch.object(self.h, "summary_hosts", return_value=(0, 0, "ok")), \

@@ -214,11 +214,58 @@ Zasady liczenia:
 
 ## Paragony: pozycje i kategorie produktów
 
-Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158), część [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149)): skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje, ani w Paperlessie, ani w Firefly III. Automat dla nowych zdjęć, zapis powiązania i widok miesięczny to kolejne etapy.
+Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Kolejne etapy: widok miesięczny (etap 3) i podział pozycji z partnerką w Spliit (etap 4, [HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)).
 
-Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie.
+Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie. Resztę robi automat.
 
-Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a transakcja w Firefly III dostaje odnośnik do dokumentu: [Finanse: paragony z poczty](finanse-dokumenty.md).
+Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a transakcja w Firefly III dostaje odnośnik do dokumentu: [Finanse: paragony z poczty](finanse-dokumenty.md). Automat paragonów ich nie czyta.
+
+### Automat paragonów (etap 2)
+
+Działa w usłudze `terminy` Paperlessa (CT 101, `/opt/paperless`), co 10 minut. Plik [`deploy/paperless/terminy/paragony_krok.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/terminy/paragony_krok.py).
+
+1. Bierze nowe dokumenty typu „Rachunek/paragon” i dokumenty bez typu z ostatnich 60 dni, w których tekst OCR ma „paragon fiskalny”, „PTU” albo „niefiskalny”, oraz faktury sprzedaży ze sklepu („faktura” blisko „data sprzedaży”, np. faktura do paragonu z Biedronki). Pomija dokumenty z poczty (tag `poczta`).
+2. Robi z dokumentu obrazy w pełnej szerokości. Długi paragon idzie w kilku zachodzących na siebie kawałkach, żeby drobny druk był czytelny.
+3. Daje obrazy do odczytu modelowi Claude (`sonnet`, subskrypcja usługi `terminy`, bez klucza API). Zdjęcie paragonu wychodzi więc do Anthropic (Twoja decyzja z 2026-11-11). Claude nie ma żadnych narzędzi, a odpowiedź jest sprawdzana z zamkniętym schematem, więc tekst na paragonie niczego nie zmieni. Jeden paragon to jedno wywołanie ze wspólnego limitu 30 dziennie; najwyżej 4 paragony na przebieg.
+4. Zapisuje paragon i pozycje w bazie `/opt/paperless/stan/paragony/paragony.sqlite`, pod numerem dokumentu z Paperlessa. Ponowny odczyt tego samego dokumentu zastępuje jego pozycje, nie dubluje ich.
+5. W Paperlessie: typ „Rachunek/paragon” (gdy dokument nie miał typu), tag `paragon` i notatka z podsumowaniem: sklep, data, suma, ponumerowane pozycje z kategoriami i „Do sprawdzenia”, gdy coś się nie zgadza.
+6. Wpisuje paragon na listę dla dopasowania z Firefly III (`kolejka.json` w tym samym katalogu). Usługa `dokumenty` w Firefly III szuka wydatku tak samo jak dla paragonów z poczty: [Finanse: paragony z poczty](finanse-dokumenty.md). Gdy znajdzie jeden, transakcja dostaje odnośnik do paragonu, a dokument w Paperlessie pole „Firefly” i tag `firefly`. Gdy pasuje kilka, paragon trafia na listę ręcznej decyzji. Paragon zapłacony gotówką bez wydatku w Firefly III nie jest błędem.
+
+Kiedy paragon jest „do sprawdzenia” (zapisany mimo to): suma pozycji różni się od sumy paragonu, brakuje daty, sumy, sklepu albo pozycji, kwota pozycji jest nieczytelna, data jest z przyszłości. Takie paragony z ostatnich dwóch dni są też w raporcie usługi `terminy` (linia 🧾). Kafelek „Paragony” na Homepage (grupa „Budżet i rozliczenia”) pokazuje liczby i błędy.
+
+**Zła kategoria produktu.** Dodaj w dokumencie notatkę z linią:
+
+```text
+kategoria: 3 = alkohol
+```
+
+Numer pozycji jest w notatce automatu; zamiast numeru może być nazwa pozycji, a kategoria może być skrócona, jeśli jednoznacznie wskazuje jedną z listy. W jednej notatce może być kilka linii. Automat zapamiętuje kategorię dla tej nazwy produktu w słowniku: poprawia ją we wszystkich zapisanych paragonach i używa na kolejnych. Odpowiada notatką „Kategorie zapamiętane w słowniku paragonów”. Słownik uczy się też sam: nazwa widziana pierwszy raz dostaje kategorię z odczytu i potem zawsze tę samą, a Twoja poprawka zawsze wygrywa.
+
+**Ponowny odczyt** jednego dokumentu (np. dokument nie był rozpoznany jako paragon), w CT 101:
+
+```bash
+docker compose -f /opt/paperless/docker-compose.yml exec terminy python /app/terminy.py paragon 586 --bez-zapisu
+docker compose -f /opt/paperless/docker-compose.yml exec terminy python /app/terminy.py paragon 586
+```
+
+Pierwsze polecenie tylko pokazuje odczyt. Drugie zapisuje go w bazie, w Paperlessie i na liście dla Firefly III. Każde zużywa jedno wywołanie z dziennego limitu.
+
+**Wyłączenie:** `TERMINY_PARAGONY: "0"` w `deploy/paperless/docker-compose.yml`. Model zmienia `TERMINY_PARAGONY_MODEL`.
+
+**Baza dla kolejnych etapów.** SQLite, kopia w nocnym `vzdump` CT 101. Kwoty w groszach.
+
+| Tabela | Zawartość |
+|---|---|
+| `paragony` | jeden wiersz na dokument (`dokument` = numer w Paperlessie): `sklep`, `data`, `godzina`, `suma_gr`, `waluta`, `platnosc`, `suma_pozycji_gr`, `do_sprawdzenia`, `powody`, `firefly_status`, `firefly_tx` (numer transakcji w Firefly III) |
+| `pozycje` | pozycje paragonu (`dokument`, `nr`): `nazwa`, `klucz` (nazwa bez wielkości liter i polskich znaków), `ilosc`, `jednostka`, `cena_jedn_gr`, `wartosc_gr`, `rabat_gr`, `kwota_gr` (po rabacie), `kategoria`, `kategoria_zrodlo` (`odczyt`, `slownik`, `wlasciciel`) |
+| `slownik` | `klucz` → `kategoria`, `zrodlo` (`odczyt` albo `wlasciciel`) |
+| `poprawki` | notatki z poprawkami, już obsłużone |
+
+Etap 3 (widok miesięczny) i etap 4 (podział z partnerką) czytają tę bazę tylko do odczytu.
+
+### Ręczny odczyt (etap 1)
+
+Skrypt [`scripts/finanse/paragony.py`](https://github.com/pawellinkshell/homelab/blob/main/scripts/finanse/paragony.py) czyta jeden paragon i pokazuje, co zostało kupione. Niczego nie zapisuje. Reguły odczytu i lista kategorii są wspólne z automatem (`deploy/paperless/terminy/paragon_odczyt.py`).
 
 Co robi skrypt:
 

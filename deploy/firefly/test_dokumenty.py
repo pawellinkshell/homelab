@@ -148,6 +148,52 @@ class NewSources(unittest.TestCase):
             self.assertTrue(d.valid_entry(entry(zrodlo=z, rodzaj=r)), z)
 
 
+def scan(dokument=586, data="2026-11-15", kwota=258.68, sklep="wilmat", gotowka=False):
+    return {"plik": f"paragon-{dokument}", "dokument": dokument, "zrodlo": "skan", "rodzaj": "paragon",
+            "data": data, "kwota": kwota, "sklep": sklep, "gotowka": gotowka}
+
+
+class Scans(unittest.TestCase):
+    """Receipt scans from the Paperless receipt step (HOM-331)."""
+
+    def test_valid_scan_shape(self):
+        self.assertTrue(d.valid_entry(scan()))
+        self.assertTrue(d.valid_entry(scan(sklep="")))
+        for bad in (scan(sklep="Żabka"), scan(sklep="a b"), dict(scan(), plik="paragon-587"),
+                    dict(scan(), gotowka="tak"), dict(scan(), rodzaj="rachunek"), scan(kwota=None),
+                    dict(scan(), plik="poczta-x.eml")):
+            self.assertFalse(d.valid_entry(bad), bad)
+
+    def test_shop_word_matches_polish_bank_text(self):
+        txs = [tx(1, "2026-11-15", 258.68, "Sklep Ogólny"), tx(2, "2026-11-16", 258.68, "WILMAT Kraków")]
+        self.assertEqual(d.match(scan(), txs)[0]["id"], "2")
+        txs = [tx(1, "2026-11-15", 12.48, "Kiosk"), tx(2, "2026-11-15", 12.48, "ŻABKA Z1234")]
+        self.assertEqual(d.match(scan(kwota=12.48, sklep="zabka"), txs)[0]["id"], "2")
+
+    def test_empty_shop_word_never_matches_every_text(self):
+        txs = [tx(1, "2026-11-15", 10.0, "A"), tx(2, "2026-11-15", 10.0, "B")]
+        t, reason, cands = d.match(scan(kwota=10.0, sklep=""), txs)
+        self.assertIsNone(t)
+        self.assertEqual(sorted(cands), ["1", "2"])
+
+    def test_run_uses_the_scans_document_and_its_rules(self):
+        writes = []
+        txs = [tx(1, "2026-11-15", 258.68, "Wilmat"),
+               tx(2, "2026-11-15", 50.0, "Wintel", url="http://192.168.51.12:8000/documents/9/details")]
+        q = [scan(), scan(dokument=587, kwota=1494.0, sklep="wintel", gotowka=True),
+             scan(dokument=590, kwota=50.0, sklep="wintel")]
+        state, _ = d.run(today=TODAY, queue=q, state={}, ff_token="f", pl_token="p",
+                         fetch=lambda start, end, token: txs,
+                         find=lambda name, token: self.fail("scans carry their document id"),
+                         write=lambda t, url, token: writes.append((t["id"], url)))
+        self.assertEqual(writes, [("1", "http://192.168.51.12:8000/documents/586/details")])
+        st = {k: (v["status"], v["dokument"]) for k, v in state["wpisy"].items()}
+        self.assertEqual(st, {"paragon-586": ("polaczono", 586), "paragon-587": ("bez-transakcji", 587),
+                              "paragon-590": ("inny-dokument", 590)})
+        self.assertEqual(state["wpisy"]["paragon-590"]["kandydaci"], ["2"])
+        self.assertEqual(state["do_decyzji"], [])
+
+
 class Run(unittest.TestCase):
     def setUp(self):
         self.writes = []

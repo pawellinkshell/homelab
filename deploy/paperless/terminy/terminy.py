@@ -16,6 +16,9 @@ A field that already has a value is never changed: what the owner set in the UI 
                       no writes: Claude's proposals for N documents tagged do-claude (HOM-166)
   terminy.py ocr-porownanie [N]
                       no writes: Tesseract vs Claude text for N documents tagged ocr-ai (HOM-167)
+  terminy.py paragon ID [--bez-zapisu]
+                      read receipt document ID again (HOM-331, paragony_krok.py): store, Paperless
+                      note; --bez-zapisu prints the note only and changes nothing
 
 A document the rules leave without a deadline although it usually has one, or a document with
 no correspondent or no type, gets the tag `do-claude`; uzupelnij.py (HOM-166) reads those.
@@ -531,7 +534,14 @@ def krok(now=None, api=api):
         s.update({"ts": now, "co_ile": CO_ILE,
                   "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
                   "nowe": sum(1 for w in wyniki if w["zapisano"])})
-        # OCR by Claude (HOM-167) first: it shares the daily call counter with the Claude step
+        # Receipts (HOM-331) first: a scan should be read within one pass; same call counter
+        try:
+            s["paragony"] = paragony(now, api)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
+            s["paragony"] = {"raport": [], "blad": f"{type(e).__name__}: {str(e)[:160]}"}
+        if s["paragony"].get("raport"):
+            s["raport"] = s["raport"] + ([""] if s["raport"] else []) + s["paragony"]["raport"]
+        # OCR by Claude (HOM-167): it shares the daily call counter with the Claude step
         try:
             s["ocr_ai"] = ocr_ai(now, api)
         except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
@@ -560,9 +570,17 @@ def ocr_ai(now, api):
     return o.krok(now, api)
 
 
+def paragony(now, api):
+    import paragony_krok   # next to this file in the container (HOM-331)
+    return paragony_krok.krok(now, api)
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
-    if cmd == "ocr-porownanie":
+    if cmd == "paragon" and len(argv) > 2:
+        import paragony_krok
+        print(paragony_krok.odczytaj_ponownie(int(argv[2]), zapis="--bez-zapisu" not in argv))
+    elif cmd == "ocr-porownanie":
         import ocr_ai as o
         import uzupelnij
         n = int(argv[2]) if len(argv) > 2 else 10
