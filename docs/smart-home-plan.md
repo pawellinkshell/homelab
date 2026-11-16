@@ -10,7 +10,7 @@
 - **Jedyny zewnętrzny kontroler to Apple Home.** Nie ma żadnego obcego systemu (Alexa, Google, SmartThings są niepołączone).
 - **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu.
 - **Pralka i suszarka Samsung są w Home Assistancie lokalnie (16.11, LocalThings),** bez chmury i bez płatnego planu SmartThings, który Samsung wprowadza 15 grudnia 2026. HA wysyła na iPhone'a „Pranie skończone” i „Suszenie skończone” (sekcja „Wynik etapu 3”).
-- **Zmywarka Electrolux jest w Home Assistancie przez chmurę producenta (16.11, Electrolux Status).** HA wysyła „Zmywanie skończone”. Piekarnika integracja nie widzi (nie jest podłączony do aplikacji Electrolux).
+- **Zmywarka Electrolux jest w Home Assistancie przez chmurę producenta (16.11, Electrolux Status).** HA wysyła „Zmywanie skończone”. Od 17.11 w HA jest też piekarnik: push „Piekarnik nagrzany”, „Pieczenie skończone”, „Potrawa gotowa”. Żeby piekarnik nie gubił Wi-Fi, trzeba było zmienić ustawienia 2,4 GHz na routerze (sekcja „Piekarnik Electrolux”).
 
 ## Co jest w sieci (14.11.2026)
 
@@ -24,7 +24,7 @@
 | **HomePod mini** („Kitchen”) | pula DHCP | AirPlay, HomeKit (czujnik temperatury i wilgotności), Matter, router brzegowy Thread Apple | centrum Apple Home |
 | Lodówka LG | w puli DHCP | — (tylko chmura LG) | integracja przez chmurę LG |
 | Pralka i suszarka Samsung | `.21` (`pralka.home`), `.22` (`suszarka.home`), rezerwacje od 16.11 | lokalnie OCF (CoAP po DTLS) | w HA przez LocalThings ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)) |
-| Zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | zmywarka w HA przez Electrolux Status ([HOM-333](https://linear.app/pawel-linkshell-homelab/issue/HOM-333)); piekarnika integracja nie widzi |
+| Zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | zmywarka ([HOM-333](https://linear.app/pawel-linkshell-homelab/issue/HOM-333)) i piekarnik ([HOM-334](https://linear.app/pawel-linkshell-homelab/issue/HOM-334)) w HA przez Electrolux Status |
 | Wizjer EZVIZ DP2C | chmura EZVIZ | — | już w HA jako kamera ([HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)) |
 
 Adresy z puli DHCP mogą się zmieniać i to nie przeszkadza: Home Assistant znajduje huby po nazwie w sieci lokalnej (mDNS), nie po adresie. Hub M3 ma adres `.62` spoza puli (w mapie adresów).
@@ -64,7 +64,7 @@ Stan 16.11.2026 ([HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 | IKEA DIRIGERA | nieznany (aplikacja nie pokazuje) | wspólna z Apple: MyHome1622209271, kanał nieznany | zostaje, nic nie zmieniamy |
 | HomePod mini | — | MyHome1622209271 (sieć Apple) | zostaje; to docelowa wspólna sieć Thread |
 
-**Kanały docelowe Zigbee: 15 (Aqara), 20 (SmartGateway), 25 (Hue).** Co 5 kanałów, wszystkie poza kanałem Wi-Fi 1. DIRIGERA sama wybiera kanał, a aplikacja IKEA go nie pokazuje ani nie pozwala zmienić. Nie ruszamy jej; jeśli urządzenia IKEA zaczną gubić połączenie, wrócimy do tematu.
+**Kanały docelowe Zigbee: 15 (Aqara), 20 (SmartGateway), 25 (Hue).** Co 5 kanałów, wszystkie poza kanałem Wi-Fi 1. **Uwaga (17.11):** Wi-Fi 2,4 GHz przeszło na kanał 6 ([HOM-334](https://linear.app/pawel-linkshell-homelab/issue/HOM-334), piekarnik). Kanał Wi-Fi 6 zachodzi na Zigbee 16–19, więc 15 i 20 leżą na jego brzegach, a obecny 11 jest już wolny. Przed zmianą kanałów sprawdzić, czy wrócić z Wi-Fi na 1, czy zmienić cele. DIRIGERA sama wybiera kanał, a aplikacja IKEA go nie pokazuje ani nie pozwala zmienić. Nie ruszamy jej; jeśli urządzenia IKEA zaczną gubić połączenie, wrócimy do tematu.
 
 ### Dlaczego tak
 
@@ -108,7 +108,7 @@ Reguła na konflikty: jedno urządzenie, jeden „właściciel” automatyzacji.
 | **EZVIZ** (wizjer) | już jest (go2rtc, [HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)); opcjonalnie wbudowana integracja **EZVIZ** dla zdarzenia „dzwonek” | chmura | — | zdarzenie dzwonka w HA = powiadomienie z obrazem z kamery |
 | **LG** (lodówka) | wbudowana integracja **LG ThinQ** (od HA 2024.11), osobisty token z `connect-pat.lgthinq.com`. Przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288) | chmura (powiadomienia push) | brak huba | drzwi otwarte, temperatury, tryby |
 | **Samsung** (pralka, suszarka) | dodatek z HACS **LocalThings** (lokalnie, po adresie IP); wbudowana integracja SmartThings odpada (płatna od 15.12.2026) | sieć domowa | brak huba | stan, postęp, czas do końca, drzwi; powiadomienia o końcu prania i suszenia (16.11) |
-| **Electrolux** (zmywarka, piekarnik) | dodatek społeczności z HACS „Electrolux Status” (albaintor), **zmywarka dodana 16.11** | chmura | brak huba | nieoficjalny, zakres zależy od modelu. Na start tylko odczyt: stan, czas do końca, powiadomienie o końcu |
+| **Electrolux** (zmywarka, piekarnik) | dodatek społeczności z HACS „Electrolux Status” (albaintor), **zmywarka dodana 16.11, piekarnik 17.11** | chmura | brak huba | nieoficjalny, zakres zależy od modelu. Na start tylko odczyt: stan, czas do końca, powiadomienie o końcu |
 
 ### SmartThings: decyzja przed 15 grudnia 2026
 
@@ -131,7 +131,7 @@ Pierwotna rekomendacja to wariant 1. Okazało się jednak, że pralka i suszarka
 | 0 | Ten przegląd; poprawka mapy adresów (hub M3 na `.62`) | agent | — | [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261) |
 | 1 | **Szybkie i bez ryzyka:** Hue (**zrobione 15.11**, 45 urządzeń), integracja Matter w HA (**zrobione 15.11**, Matter Server), LG ThinQ (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)) | właściciel | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
 | 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258, **zrobione 15.11**), DIRIGERA (**zrobione 16.11**), SmartGateway (urządzenia Tuya przez integrację Tuya, **zrobione 16.11**); po każdym sprawdzony Apple Home i aplikacja producenta. Wynik: sekcja „Wynik etapu 2: DIRIGERA i Tuya” | właściciel, ok. 15 min na hub | zrobione | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
-| 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), zmywarka Electrolux przez Electrolux Status (**zrobione 16.11**) | właściciel + agent | zrobione (piekarnik poza siecią) | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
+| 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), zmywarka (**zrobione 16.11**) i piekarnik (**zrobione 17.11**) Electrolux przez Electrolux Status | właściciel + agent | zrobione | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
 | 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | 5 | **Porządki:** kanały spisane 16.11; SmartGateway Zigbee 11 → 20, preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
@@ -235,7 +235,7 @@ Dodatkowy wyzwalacz suszarki:
 
 ### Zmywarka Electrolux (HOM-333)
 
-Właściciel pobrał w HACS **Electrolux Status** 2.3.6 („Homeassistant Electrolux Status”) i zalogował się kontem z aplikacji My Electrolux, kod kraju `pl`. Integracja widzi jedno urządzenie: zmywarkę ComfortLift (obszar Kitchen, 31 encji, prefiks `electrolux_zmywarka_`). Piekarnika nie ma, bo nie jest podłączony do aplikacji. Gdyby kiedyś był: nadać mu nazwę w aplikacji, potem przy integracji „⋮ → Załaduj ponownie”.
+Właściciel pobrał w HACS **Electrolux Status** 2.3.6 („Homeassistant Electrolux Status”) i zalogował się kontem z aplikacji My Electrolux, kod kraju `pl`. Integracja widziała wtedy jedno urządzenie: zmywarkę ComfortLift (obszar Kitchen, 31 encji, prefiks `electrolux_zmywarka_`). Piekarnik doszedł 17.11 (sekcja niżej).
 
 | Encja | W trakcie programu | Po programie / w spoczynku |
 |---|---|---|
@@ -275,7 +275,80 @@ actions:
           interruption-level: time-sensitive
 ```
 
-Integracja działa przez chmurę Electrolux: bez internetu albo po zmianie API producenta powiadomienie nie przyjdzie. Nic innego od niej nie zależy.
+Integracja działa przez chmurę Electrolux: bez internetu albo po zmianie API producenta powiadomienia nie przyjdą. Nic innego od niej nie zależy.
+
+### Piekarnik Electrolux (HOM-334)
+
+Piekarnik EOA9S31CX (z kamerą i sondą) jest w aplikacji My Electrolux od 17.11 i w HA ma 32 encje z prefiksem `electrolux_piekarnik_`. Po ponownym dodaniu piekarnika w aplikacji HA pokazywał stary stan, dopóki właściciel nie przeładował integracji: wiersz konta (adres e-mail) przy Electrolux Status, „⋮ → Załaduj ponownie”. Wiersz urządzenia nie ma tej opcji.
+
+| Encja | Co pokazuje |
+|---|---|
+| `sensor.electrolux_piekarnik_connectivitystate` | `Connected` / `Disconnected` |
+| `sensor.electrolux_piekarnik_displaytemperaturec` | temperatura w komorze |
+| `number.electrolux_piekarnik_targettemperaturec` | temperatura ustawiona |
+| `sensor.electrolux_piekarnik_timetoend` | czas do końca pieczenia (gdy ustawiony) |
+| `sensor.electrolux_piekarnik_foodprobeinsertionstate`, `…_displayfoodprobetemperaturec`, `number.…_targetfoodprobetemperaturec` | sonda: włożona, temperatura, cel |
+| `select.electrolux_piekarnik_program`, `binary_sensor.…_doorstate`, `switch.…_cavitylight`, `sensor.…_remotecontrol` | program, drzwi, oświetlenie, zdalne sterowanie |
+
+Zdalne uruchamianie z aplikacji działa tylko przy włączonym zdalnym sterowaniu na piekarniku (`remotecontrol` = `Enabled`). Automatyzacja tylko powiadamia, niczego nie włącza.
+
+**Wi-Fi.** Piekarnik stoi w metalowej zabudowie i ma słaby sygnał (aplikacja pokazuje na zmianę „Dobry” i „Słaby”). Łączył się na chwilę i znikał. Najpewniej rozłączał go router: „Pomocnik przesyłania” (Roaming assistant) wyrzuca klientów z sygnałem słabszym niż -70 dBm. Właściciel zmienił 17.11 ustawienia sieci 2,4 GHz na routerze ASUS RT-AX89X (5 GHz bez zmian):
+
+| Ustawienie (2,4 GHz) | Teraz |
+|---|---|
+| Profesjonalne → Pomocnik przesyłania | wyłączony (wcześniej włączony, próg -70 dBm) |
+| Ogólne → kanał | 6 na stałe (wcześniej 1) |
+| Ogólne → tryb 802.11ax / WiFi 6 | wyłączony |
+| Profesjonalne → OFDMA / 802.11ax MU-MIMO | wyłączone |
+| Profesjonalne → Wyraźne kształtowanie wiązki | wyłączone |
+
+Bez zmian zostały: WPA2-Personal AES, PMF wyłączone, TWT wyłączone, szerokość 20 MHz, Smart Connect wyłączony. Od tej zmiany piekarnik trzyma połączenie, także przy słabym sygnale. Jeśli znów zacznie się rozłączać, pomoże dopiero lepszy zasięg w kuchni (węzeł AiMesh albo punkt dostępowy). Zmiana kanału ma znaczenie dla planu kanałów Zigbee (sekcja „Etap 5”).
+
+Automatyzacja „Piekarnik” (zapisana przez właściciela 17.11) wysyła trzy powiadomienia: nagrzany (temperatura w komorze najwyżej 3°C poniżej ustawionej, cel co najmniej 50°C), koniec czasu pieczenia (`timetoend` spada do 0) i potrawa gotowa (sonda osiągnęła cel). Wyzwalacz szablonu działa tylko przy przejściu z fałszu na prawdę: jeśli warunek jest już spełniony przy zapisie, push nie przyjdzie, dopóki temperatura nie spadnie albo cel nie wzrośnie. Test 17.11 00:41: po podniesieniu celu do 200°C przyszło „Piekarnik nagrzany” przy 197°C.
+
+```yaml
+alias: Piekarnik
+description: Nagrzany, koniec czasu pieczenia, sonda (Electrolux Status, HOM-264)
+mode: queued
+triggers:
+  - trigger: template
+    id: nagrzany
+    value_template: >-
+      {% set t = states('sensor.electrolux_piekarnik_displaytemperaturec') | float(0) %}
+      {% set cel = states('number.electrolux_piekarnik_targettemperaturec') | float(0) %}
+      {{ states('sensor.electrolux_piekarnik_connectivitystate') == 'Connected'
+         and cel >= 50 and t >= cel - 3 }}
+  - trigger: state
+    id: koniec
+    entity_id: sensor.electrolux_piekarnik_timetoend
+  - trigger: template
+    id: sonda
+    value_template: >-
+      {% set cel = states('number.electrolux_piekarnik_targetfoodprobetemperaturec') | float(0) %}
+      {{ states('sensor.electrolux_piekarnik_foodprobeinsertionstate') not in ['Not Inserted', 'unknown', 'unavailable']
+         and cel > 0
+         and states('sensor.electrolux_piekarnik_displayfoodprobetemperaturec') | float(0) >= cel }}
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'koniec' or
+         (trigger.from_state.state | float(0) > 0 and trigger.to_state.state | float(-1) == 0) }}
+actions:
+  - action: notify.mobile_app_iphonejan
+    data:
+      title: >-
+        {{ {'nagrzany': 'Piekarnik nagrzany', 'koniec': 'Pieczenie skończone',
+            'sonda': 'Potrawa gotowa'}[trigger.id] }}
+      message: >-
+        {% if trigger.id == 'nagrzany' %}Piekarnik ma {{ states('sensor.electrolux_piekarnik_displaytemperaturec') | int }}°C, można wkładać.
+        {% elif trigger.id == 'koniec' %}Czas pieczenia minął.
+        {% else %}Środek potrawy ma {{ states('sensor.electrolux_piekarnik_displayfoodprobetemperaturec') | int }}°C.{% endif %}
+      data:
+        push:
+          interruption-level: time-sensitive
+```
+
+Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
 
 ## Źródła
 
