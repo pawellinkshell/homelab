@@ -64,7 +64,7 @@ Stan 16.11.2026 ([HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 | IKEA DIRIGERA | nieznany (aplikacja nie pokazuje) | wspólna z Apple: MyHome1622209271, kanał nieznany | zostaje, nic nie zmieniamy |
 | HomePod mini | — | MyHome1622209271 (sieć Apple) | zostaje; to docelowa wspólna sieć Thread |
 
-**Kanały docelowe Zigbee: 15 (Aqara), 20 (SmartGateway), 25 (Hue).** Co 5 kanałów, wszystkie poza kanałem Wi-Fi 1. **Uwaga (17.11):** Wi-Fi 2,4 GHz przeszło na kanał 6 ([HOM-334](https://linear.app/pawel-linkshell-homelab/issue/HOM-334), piekarnik). Kanał Wi-Fi 6 zachodzi na Zigbee 16–19, więc 15 i 20 leżą na jego brzegach, a obecny 11 jest już wolny. Przed zmianą kanałów sprawdzić, czy wrócić z Wi-Fi na 1, czy zmienić cele. DIRIGERA sama wybiera kanał, a aplikacja IKEA go nie pokazuje ani nie pozwala zmienić. Nie ruszamy jej; jeśli urządzenia IKEA zaczną gubić połączenie, wrócimy do tematu.
+**Kanały docelowe Zigbee: 15 (Aqara), 20 (SmartGateway), 25 (Hue).** Co 5 kanałów, wszystkie poza kanałem Wi-Fi 1. **Uwaga (17.11):** Wi-Fi 2,4 GHz przeszło na kanał 6 ([HOM-334](https://linear.app/pawel-linkshell-homelab/issue/HOM-334), piekarnik). Kanał Wi-Fi 6 zachodzi na Zigbee 16–19, więc 15 i 20 leżą na jego brzegach, a obecny 11 jest już wolny. Kanał 6 nie okazał się potrzebny ([HOM-335](https://linear.app/pawel-linkshell-homelab/issue/HOM-335)), więc najprościej wrócić z Wi-Fi na kanał 1 i zostawić cele bez zmian; zrobić to przed zmianą kanałów Zigbee. DIRIGERA sama wybiera kanał, a aplikacja IKEA go nie pokazuje ani nie pozwala zmienić. Nie ruszamy jej; jeśli urządzenia IKEA zaczną gubić połączenie, wrócimy do tematu.
 
 ### Dlaczego tak
 
@@ -292,7 +292,7 @@ Piekarnik EOA9S31CX (z kamerą i sondą) jest w aplikacji My Electrolux od 17.11
 
 Zdalne uruchamianie z aplikacji działa tylko przy włączonym zdalnym sterowaniu na piekarniku (`remotecontrol` = `Enabled`). Automatyzacja tylko powiadamia, niczego nie włącza.
 
-**Wi-Fi.** Piekarnik stoi w metalowej zabudowie i ma słaby sygnał (aplikacja pokazuje na zmianę „Dobry” i „Słaby”). Łączył się na chwilę i znikał. Najpewniej rozłączał go router: „Pomocnik przesyłania” (Roaming assistant) wyrzuca klientów z sygnałem słabszym niż -70 dBm. Właściciel zmienił 17.11 ustawienia sieci 2,4 GHz na routerze ASUS RT-AX89X (5 GHz bez zmian):
+**Wi-Fi.** Piekarnik stoi w metalowej zabudowie i ma słaby sygnał (aplikacja pokazuje na zmianę „Dobry” i „Słaby”). Łączył się na chwilę i znikał. Właściciel zmienił 17.11 ustawienia sieci 2,4 GHz na routerze ASUS RT-AX89X (5 GHz bez zmian). Pomogło dopiero wyłączenie trybu **802.11ax / WiFi 6** i **OFDMA / 802.11ax MU-MIMO** ([HOM-335](https://linear.app/pawel-linkshell-homelab/issue/HOM-335)). Wcześniejsze wyłączenie „Pomocnika przesyłania” i stały kanał 6 same nie pomogły. Piekarnik najpewniej źle znosi Wi-Fi 6 na 2,4 GHz.
 
 | Ustawienie (2,4 GHz) | Teraz |
 |---|---|
@@ -302,7 +302,7 @@ Zdalne uruchamianie z aplikacji działa tylko przy włączonym zdalnym sterowani
 | Profesjonalne → OFDMA / 802.11ax MU-MIMO | wyłączone |
 | Profesjonalne → Wyraźne kształtowanie wiązki | wyłączone |
 
-Bez zmian zostały: WPA2-Personal AES, PMF wyłączone, TWT wyłączone, szerokość 20 MHz, Smart Connect wyłączony. Od tej zmiany piekarnik trzyma połączenie, także przy słabym sygnale. Jeśli znów zacznie się rozłączać, pomoże dopiero lepszy zasięg w kuchni (węzeł AiMesh albo punkt dostępowy). Zmiana kanału ma znaczenie dla planu kanałów Zigbee (sekcja „Etap 5”).
+Bez zmian zostały: WPA2-Personal AES, PMF wyłączone, TWT wyłączone, szerokość 20 MHz, Smart Connect wyłączony. Od tej zmiany piekarnik trzyma połączenie, także przy słabym sygnale. Nie włączać z powrotem 802.11ax ani MU-MIMO na 2,4 GHz. Kanał 6 nie był potrzebny: Wi-Fi może wrócić na kanał 1, zgodnie z planem kanałów Zigbee (sekcja „Etap 5”); po takiej zmianie sprawdzić, czy piekarnik nadal jest „Connected”. Jeśli piekarnik znów zacznie się rozłączać, pomoże lepszy zasięg w kuchni (węzeł AiMesh albo punkt dostępowy).
 
 Automatyzacja „Piekarnik” (zapisana przez właściciela 17.11) wysyła trzy powiadomienia: nagrzany (temperatura w komorze najwyżej 3°C poniżej ustawionej, cel co najmniej 50°C), koniec czasu pieczenia (`timetoend` spada do 0) i potrawa gotowa (sonda osiągnęła cel). Wyzwalacz szablonu działa tylko przy przejściu z fałszu na prawdę: jeśli warunek jest już spełniony przy zapisie, push nie przyjdzie, dopóki temperatura nie spadnie albo cel nie wzrośnie. Test 17.11 00:41: po podniesieniu celu do 200°C przyszło „Piekarnik nagrzany” przy 197°C.
 
