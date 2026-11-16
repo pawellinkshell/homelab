@@ -67,12 +67,59 @@ Kopia: Aqara nie ma eksportu scen do pliku. Przed pilotem warto zrobić zrzuty e
   | Sencor fan MOBILE, Fan | Mobile, Hol | wirtualne piloty IR, mostem Matter nie wychodzą |
 
 - **Co z nimi:** czujniki P2 można dodać do HA osobno przez Matter (multi-admin, sieć Thread M3; decyzja o sieci Thread w HOM-266). Hub M2 z dwiema wtyczkami, FP2 i zamek są offline: najpierw sprawdzić, czy są jeszcze używane. Wentylatory IR zostają w Aqara Home. 26 kopii lamp Hue w chmurze Aqara (martwe połączenie Matter) pomijamy: Hue jest w HA bezpośrednio.
-- Apple Home (automatyzacje na liście: niesprawdzone, czeka na HOM-289): urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; osobne zadanie HOM-289.
+- Apple Home: urządzenia Aqara nie odpowiadały w aplikacji Dom już przed pilotem; rozwiązanie niżej („Aqara w Apple Home przez Home Assistanta”, HOM-289).
 - Nie parować ponownie urządzeń Aqara; kodów parowania ani danych Thread nie zapisujemy.
+
+## Aqara w Apple Home przez Home Assistanta ([HOM-289](https://linear.app/pawel-linkshell-homelab/issue/HOM-289))
+
+**Stan 16.11.2026:** w aplikacji Dom jest jeden dom i jeden hub domowy („Kitchen HomePod”). Mostek „Hall Hub M3” (80 akcesoriów) jest sparowany w tym domu, ale urządzenia Aqara nie odpowiadają. Sieć jest w porządku (M3 ogłasza HomeKit jako sparowany, HomePod działa). **Decyzja właściciela 16.11: wariant B.** Apple Home dostaje urządzenia Aqara z Home Assistanta przez integrację **HomeKit Bridge**, żeby Siri na HomePodzie nimi sterowała. Hue i IKEA DIRIGERA zostają w Apple Home bez zmian (natywnie, przez Matter), więc do HomeKit Bridge trafia **tylko Aqara**: bez duplikatów.
+
+Jak to działa:
+
+- HA widzi Aqarę przez most Matter M3 (pilot wyżej). Wszystkie encje integracji **Matter** w HA pochodzą dziś z M3, więc filtr „encje integracji Matter” = Aqara. Hue jest w HA przez integrację Hue, więc do filtra nie wpada.
+- HomeKit Bridge nie umie filtrować po integracji ani po urządzeniu, tylko po liście encji. Listę robi szablon niżej: właściciel wkleja go w HA (Narzędzia deweloperskie → Szablon), a wynik (gotowy YAML) dopisuje na końcu `configuration.yaml`. Listy encji nie trzymamy w repo: agent nie ma dostępu do HA, a lista zmienia się z urządzeniami. Lista jest stała: nowe urządzenie Aqara trafi do Apple Home dopiero po ponownym uruchomieniu szablonu i podmianie bloku. Gdy do integracji Matter dojdą inne huby (np. DIRIGERA, [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263)), ich encje trzeba z wyniku usunąć, bo są już w Apple Home natywnie.
+- Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Jeśli w wyniku trafi się przełącznik ustawień (np. dioda, blokada dziecięca), wystarczy usunąć jego linię przed wklejeniem. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
+- Most nazywa się „HA Aqara”, działa w HA (VM 100, `192.168.51.11`) na porcie **21063** i ogłasza się przez mDNS w tej samej sieci co HomePod; HA OS nie ma zapory, więc nic nie trzeba otwierać. `advertise_ip` wymusza adres LAN (HA ma też wewnętrzne sieci Dockera).
+- **Nazwy** akcesoriów w Apple Home to nazwy encji z HA (z mostu M3, czyli jak w aplikacji Aqara). **Pomieszczeń** HomeKit Bridge nie przenosi: przy parowaniu Dom pyta o pokój dla każdego akcesorium (można przypisać od razu albo później). Siri działa po nazwie także bez pokoju.
+- Kod parowania pokazuje HA w powiadomieniu (kod QR). **Nie zapisujemy go nigdzie** (repo, Linear, czat).
+- Po sparowaniu nowego mostu stary mostek „Hall Hub M3” usuwamy z aplikacji Dom (z jego 80 martwymi akcesoriami). Sam hub M3 i sceny Aqara nie zmieniają się; HomeKit na M3 zostaje tylko niesparowany. Automatyzacje Apple Home oparte o stare akcesoria Aqara przestaną istnieć (i tak nie działały); w razie potrzeby odtworzyć je na nowych akcesoriach.
+
+Szablon (HA → Narzędzia deweloperskie → Szablon; wynik po prawej):
+
+```jinja
+{%- set domeny = ['light', 'switch', 'cover', 'fan', 'climate', 'lock', 'binary_sensor', 'sensor'] -%}
+{%- set klasy_sensor = ['temperature', 'humidity', 'illuminance', 'carbon_dioxide', 'pm25', 'pm10'] -%}
+{%- set klasy_binary = ['motion', 'occupancy', 'presence', 'door', 'window', 'opening', 'garage_door', 'moisture', 'smoke', 'gas', 'carbon_monoxide'] -%}
+{%- set ns = namespace(encje=[]) -%}
+{%- for e in integration_entities('matter') | sort -%}
+  {%- set d = e.split('.')[0] -%}
+  {%- set k = state_attr(e, 'device_class') -%}
+  {%- if d in domeny and (d != 'sensor' or k in klasy_sensor) and (d != 'binary_sensor' or k in klasy_binary) -%}
+    {%- set ns.encje = ns.encje + [e] -%}
+  {%- endif -%}
+{%- endfor -%}
+# HOM-289: Aqara z HA do Apple Home. Encji: {{ ns.encje | count }} (limit HomeKit: 150 na most)
+homekit:
+  - name: HA Aqara
+    port: 21063
+    advertise_ip: 192.168.51.11
+    filter:
+      include_entities:
+{%- for e in ns.encje %}
+        - {{ e }}
+{%- endfor %}
+```
+
+Sprawdzenie (agent, z CT 103): w mDNS pojawia się usługa `_hap._tcp` z adresu `192.168.51.11`, port 21063, po sparowaniu z flagą `sf=0`.
+
+Cofnięcie: usunąć blok `homekit:` z `configuration.yaml`, zrestartować HA, w aplikacji Dom usunąć mostek „HA Aqara”.
+
+Uwaga poboczna (16.11): lampy Hue **Ensis** i **Aurelle** też pokazują w Dom „Brak odpowiedzi”. Najpewniej są wyłączone wyłącznikiem ściennym (lampa bez prądu nie odpowiada). Nie dotyczy Aqary i nie jest częścią HOM-289.
 
 ## Cofnięcie
 
 - **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
+- **HomeKit Bridge (HOM-289):** opis w sekcji wyżej.
 - **Ścieżka B (gdyby kiedyś):** usunąć hub w HA, dodać go ponownie w Apple Home kodem HomeKit; automatyzacje Apple Home trzeba odtworzyć ze zrzutów ekranu.
 - **Ścieżka C:** usunąć dodatek w HA i aplikację na koncie deweloperskim Aqara.
 
