@@ -37,6 +37,12 @@ Rules per source (SOURCES):
   before the due date (`zaliczka-raty` in the state).
 - "rozliczenie": settlement of fixed prepayments (Enea), no single payment of that amount:
   the first prepayment (text pattern `zaliczka`) 0-40 days after the mail.
+Receipt scans (HOM-331): the Paperless terminy container reads photographed receipts and lists
+them in SCAN_FILE (source "skan", key `paragon-<document id>`, purchase date, total, the shop word
+as name, cash or not). Rules of "paragon"; cash with no transaction → "bez-transakcji"; a
+candidate that already has a document → "inny-dokument" (the receipt step then joins the group
+through the Paperless field). The terminy container writes the Paperless side itself: account
+`dopasowanie` may not change documents the owner uploaded.
 
 Standard library only. Tokens come from files and are never logged.
 Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
@@ -54,11 +60,15 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 
 QUEUE_FILE = os.environ.get("DOKUMENTY_KOLEJKA", "/kolejka/dokumenty.json")
+# Receipt scans read by the Paperless terminy container (HOM-331, paragony_krok.py)
+SCAN_FILE = os.environ.get("DOKUMENTY_KOLEJKA_PARAGONY", "/kolejka-paragony/kolejka.json")
+SCAN = "skan"
 STATE_FILE = os.environ.get("DOKUMENTY_STAN", "/stan/dokumenty.json")
 FIREFLY = os.environ.get("DOKUMENTY_FIREFLY_URL", "http://app:8080")
 FIREFLY_LINK = os.environ.get("DOKUMENTY_FIREFLY_LINK", "http://192.168.51.12:8100")
@@ -142,13 +152,34 @@ def call(url, headers, method="GET", body=None, opener=urllib.request.urlopen):
 
 # --- queue and sources ---------------------------------------------------------------
 
+def valid_scan(e):
+    """A receipt scan from the Paperless receipt step (HOM-331): its own Paperless document id,
+    the shop word read from the receipt, cash or not."""
+    return (re.fullmatch(r"paragon-\d{1,9}", e.get("plik") or "") is not None
+            and e.get("plik") == f"paragon-{e.get('dokument')}" and e.get("rodzaj") == "paragon"
+            and isinstance(e.get("sklep"), str) and re.fullmatch(r"[a-z0-9]{0,20}", e["sklep"]) is not None
+            and isinstance(e.get("gotowka"), bool))
+
+
+def source(entry):
+    """The rules of an entry's source. A scan: the shop word from the receipt is the name
+    (never empty: an empty name would be in every text); cash → no transaction is fine; an
+    amount-and-date candidate that already has a document is the same purchase."""
+    if entry["zrodlo"] == SCAN:
+        return {"nazwa": entry["sklep"] or "\x00", "brak_ok": entry["gotowka"], "inny_ok": True}
+    return SOURCES[entry["zrodlo"]]
+
+
 def valid_entry(e):
-    """Queue entries come from mail parsing: accept only the expected shape."""
+    """Queue entries come from mail parsing or the receipt step: accept only the expected shape."""
     if not isinstance(e, dict):
         return False
     if not isinstance(e.get("plik"), str) or not re.fullmatch(r"[\w.-]{1,120}", e["plik"]):
         return False
-    if e.get("zrodlo") not in SOURCES or e.get("rodzaj") not in WINDOWS:
+    if e.get("zrodlo") == SCAN:
+        if not valid_scan(e):
+            return False
+    elif e.get("zrodlo") not in SOURCES or e.get("rodzaj") not in WINDOWS:
         return False
     try:
         datetime.date.fromisoformat(e.get("data", ""))
@@ -374,6 +405,13 @@ def instalment(entry, src, txs, due):
     return pool[0], "zaliczka-raty", [pool[0]["id"]]
 
 
+def fold(text):
+    """Lower-case ASCII of a transaction text: a shop word read from a receipt ("zabka") is
+    ASCII, the bank text may have Polish letters ("Żabka")."""
+    plain = unicodedata.normalize("NFKD", (text or "").replace("ł", "l").replace("Ł", "L"))
+    return plain.encode("ascii", "ignore").decode().lower()
+
+
 def hint(entry, src):
     """The text a transaction must contain: the mail's own key (digits only, e.g. the customer
     number in a standing order title) or the source name."""
@@ -384,7 +422,7 @@ def hint(entry, src):
 def match(entry, txs):
     """(transaction or None, reason, candidate ids). `txs` are flattened withdrawals.
     On a match the reason is "" or the way it was found ("zaliczka-raty")."""
-    src = SOURCES[entry["zrodlo"]]
+    src = source(entry)
     kind = entry["rodzaj"]
     day = datetime.date.fromisoformat(entry["data"])
     lo, hi = WINDOWS[kind]
@@ -408,6 +446,10 @@ def match(entry, txs):
             pool = [t for t in pool if hint(entry, src) in t["text"]]
     taken = [t for t in pool if t["url"]]
     pool = [t for t in pool if not t["url"]]
+    if entry["zrodlo"] == SCAN:
+        # the receipt step joins a scan to a taken candidate's group (writes data), so the
+        # amount alone is not enough: the shop word must be in the transaction text
+        taken = [t for t in taken if src["nazwa"] in fold(t["text"])]
     if not pool:
         if taken:
             return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
@@ -418,7 +460,7 @@ def match(entry, txs):
         first = min(days(t) for t in pool)
         pool = [t for t in pool if days(t) == first]
     elif len(pool) > 1:
-        named = [t for t in pool if src["nazwa"] in t["text"]]
+        named = [t for t in pool if src["nazwa"] in t["text"] or src["nazwa"] in fold(t["text"])]
         if named:
             pool = named
         if len(pool) > 1:
@@ -447,7 +489,7 @@ def due(entry, rec, today, new_rules=False):
 def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=None,
         fetch=fetch_withdrawals, find=paperless_id, write=write_link):
     today = today or datetime.date.today()
-    queue = read_queue() if queue is None else queue
+    queue = read_queue() + read_queue(SCAN_FILE) if queue is None else queue
     state = load_json(STATE_FILE, {}) if state is None else state
     recs = state.setdefault("wpisy", {})
     new_rules = state.get("wersja_regul") != RULES_VERSION
@@ -468,7 +510,7 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
             rec = recs.setdefault(e["plik"], {})
             rec.update(zrodlo=e["zrodlo"], data=e["data"], kwota=e.get("kwota"), rodzaj=e["rodzaj"])
             if not rec.get("dokument"):
-                rec["dokument"] = find(e["plik"], pl_token)
+                rec["dokument"] = e.get("dokument") or find(e["plik"], pl_token)
             if not rec["dokument"]:
                 # "od": the first run that saw the entry (the drop may be months after the mail)
                 waited = (today - datetime.date.fromisoformat(rec.setdefault("od", str(today)))).days
@@ -483,7 +525,7 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
                 continue
             tx, reason, cands = match(e, txs)
             if tx is None:
-                src = SOURCES[e["zrodlo"]]
+                src = source(e)
                 status = ("inny-dokument" if reason == "kandydat ma już inny odnośnik" and src.get("inny_ok")
                           else "bez-transakcji" if reason == "brak transakcji" and src.get("brak_ok")
                           else "do-decyzji")

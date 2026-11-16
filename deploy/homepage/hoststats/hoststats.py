@@ -21,6 +21,7 @@ poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>.
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
 HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
+Paragony (HOM-331): GET /api/paragony — liczby automatu paragonów z terminy.json.
 
 Do zrobienia dla mnie (HOM-244): GET /api/dla-mnie — co czeka na właściciela (Linear, GitHub, terminy,
 zgody banków, aktualizacje do kliknięcia); Linear i GitHub osobnymi kluczami tylko do odczytu.
@@ -2070,6 +2071,27 @@ def term_rows(now=None):
     return {"pozycje": rows}
 
 
+# --- paragony: automatic receipt reading (HOM-331) -------------------------------------
+# The terminy container also reads receipt scans (paragony_krok.py) and puts its counts into
+# terminy.json under "paragony". A stale file is reported by the deadlines tile. GET /api/paragony.
+
+def receipts_render(now=None):
+    s = _term_json() or {}
+    p = s.get("paragony") or {}
+    if not p.get("wlaczone"):
+        return {"stan": "⚪ automat paragonów wyłączony (docs/finanse.md)", "liczby": "—", "dzis": "—"}
+    n, chk, ff = (int(p.get(k) or 0) for k in ("paragony", "do_sprawdzenia", "w_firefly"))
+    if p.get("blad"):
+        stan = f"⚠️ {str(p['blad'])[:120]}"
+    elif chk:
+        stan = f"⚠️ {chk} do sprawdzenia (notatka w dokumencie)"
+    else:
+        stan = "✅ odczytane, sumy się zgadzają"
+    liczby = f"{n} {plural(n, 'paragon', 'paragony', 'paragonów')} · {ff} z transakcją w Firefly III"
+    dzis = int(p.get("odczytane") or 0)
+    return {"stan": stan, "liczby": liczby, "dzis": f"{dzis} {plural(dzis, 'odczyt', 'odczyty', 'odczytów')}"}
+
+
 DETAILS_BASE = os.environ.get("HOSTSTATS_PUBLIC", "http://192.168.51.12:8080")
 DETAIL_LABELS = (("stan", "Stan"), ("wersja", "Wersja"), ("dostepna", "Dostępna"), ("auto", "Auto-poprawki"),
                  ("okno", "Okno serwisowe"), ("sprawdzono", "Sprawdzono"))
@@ -2165,6 +2187,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, term_render())
         if parts == ["api", "terminy", "wiersze"]:
             return self._send(200, term_rows())
+        if parts == ["api", "paragony"]:
+            return self._send(200, receipts_render())
         if parts == ["api", "asus", "wiersze"]:
             return self._send(200, host_rows("asus"))
         if len(parts) == 4 and parts[:3] == ["api", "asus", "dostepnosc"] and parts[3] in ASUS_PORTS:
