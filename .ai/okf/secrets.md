@@ -3,7 +3,7 @@ type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
 code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/service-addresses.md]
-updated: 2026-11-15 (HOM-231, HOM-309, HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
+updated: 2026-11-16 (HOM-231, HOM-309, HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Secrets: registry, vault, agent rules
@@ -17,6 +17,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Agent vault access (HOM-134, `docs/sejf-agenci.md`): accounts `agent-ct103@sejf.home.arpa` / `agent-ct104@sejf.home.arpa`, org `Homelab`, role User, only collection `Agenci`, „Can view”. Keys: `~/.config/homelab/sejf-agent/{client_id,client_secret,haslo}` (dir 700, files 600). API reached only by SSH tunnel to CT 101 `127.0.0.1:8222`. Check: `scripts/sejf/sejf-dostep --tunel docker` (counts only).
 - Offsite copy (HOM-251): restic password `pve:/etc/kopia-poza-domem/haslo` must also exist printed outside the home (the vault is inside the backup); never in `Agenci`. Google Drive token `rclone.conf` next to it. Not matched by `check_secrets.py` (its `/etc` list is fixed), registered by hand.
 - Internal app keys are generated in place at install (`openssl rand` inside CT 101, value never leaves the host), e.g. `/opt/pocket-id/.env` `POCKET_ID_ENCRYPTION_KEY` (HOM-231): never rotate it (the DB becomes unreadable); vzdump keeps `.env` and `data/` together.
+- OIDC client secrets (HOM-231): the owner creates the client in Pocket ID (agent has no admin API key) and writes ID + secret with `read -rs` into the stack `.env` in CT 101; never in `Agenci`, one registry row per client.
 - Never in `Agenci`: claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins.
 - `bw` is never run directly (gates CT 104 + lane 2 hard rules, CT 103 managed settings) and is not installed.
 - `scripts/agent/sekret` (HOM-228): pure-Python Bitwarden client (PBKDF2 only, no `bw`, no pip modules). `lista` (names), `pobierz <wpis> <plik> [--host docker] [--zmienna NAME] [--pole …]` (file 600 / one `.env` line, value over SSH stdin), `utworz <wpis> <plik>` (generates, stores in collection `Agenci — wygenerowane`, then writes). Never prints a value; refuses `-`, `/dev`, `/proc`; never overwrites without `--nadpisz`. CT 104 gate stops it with such targets and stops inline code loading it (`python3 -c`/`-`). Vaultwarden ≥1.35 rejects a new item (HTTP 422, HTML body) without `encryptedFor` = own user id (`/api/sync` `profile.id`); the agents need „Edytuj elementy” on `Agenci — wygenerowane`.

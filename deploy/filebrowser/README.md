@@ -7,7 +7,7 @@ Od 2026-11-09 działa tu [FileBrowser Quantum](https://github.com/gtsteffaniak/f
 | Pole | Wartość |
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/filebrowser` |
-| Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN) |
+| Adres | [http://192.168.51.12:8090](http://192.168.51.12:8090) (tylko LAN); z HTTPS i logowaniem Pocket ID: `https://lab.home:8090` |
 | Obraz | `gtstef/filebrowser`, kanał stable (`X.Y.Z-stable`) |
 | Pliki | `/mnt/crucial/media` → `/srv` w kontenerze, źródło `media` (`filmy/`, `muzyka/`, `muzyka-do-importu/`) |
 | Import dokumentów | `/mnt/crucial/dokumenty/consume` → `/do-importu`, źródło `do-importu`; Paperless-ngx pobiera pliki i je usuwa, podfoldery stają się tagami ([HOM-106](https://linear.app/pawel-linkshell-homelab/issue/HOM-106), [instrukcja](../../docs/dokumenty.md)) |
@@ -52,6 +52,31 @@ Plik 2,3 GB wysłany z CT 103 przez API Quantum w kawałkach po 50 MB (tak samo 
 ## Migracja ze starego File Browsera
 
 Stary `filebrowser/filebrowser` v2.63 (zarchiwizowany 2026-09-01) zatrzymany. Jego konfiguracja i baza leżą w `/opt/filebrowser/old-v2.63/`. Można je usunąć po pierwszym udanym nocnym `vzdump` CT 101 po migracji. Konta nie były przenoszone: było tylko `admin`.
+
+## Logowanie przez Pocket ID (HOM-231)
+
+Pod adresem **`https://lab.home:8090`** (Caddy w CT 107) można logować się passkeyem przez [Pocket ID](../pocket-id/README.md) (przycisk OIDC na stronie logowania). Hasło konta `admin` działa dalej: to konto awaryjne (sejf: `File Browser — admin`). Pod `http://192.168.51.12:8090` OIDC nie zadziała (adres powrotu jest tylko pod `lab.home`).
+
+| Pole | Wartość |
+|---|---|
+| Klient w Pocket ID | nazwa `FileBrowser`, *Callback URL* `https://lab.home:8090/api/auth/oidc/callback`, PKCE wyłączone (FileBrowser go nie wysyła) |
+| Sekret | `/opt/filebrowser/.env` (600, `claude`): `FILEBROWSER_OIDC_CLIENT_ID`, `FILEBROWSER_OIDC_CLIENT_SECRET`; wzór [`.env.example`](.env.example) |
+| Konto | tworzy się przy pierwszym logowaniu, nazwa = nazwa użytkownika w Pocket ID (`pawel`); źródła z `defaultEnabled: true` |
+| Administrator | członkowie grupy `filebrowser_admin` w Pocket ID |
+| Certyfikat | `/opt/filebrowser/homelab-ca.crt` (z `http://lab.home/homelab-ca.crt`), w kontenerze przez `SSL_CERT_DIR`; bez niego FileBrowser nie pobierze konfiguracji z `https://lab.home:1411` |
+
+Wdrożenie (agent, `ssh docker`), gdy `.env` jest wypełniony:
+
+```bash
+cd /opt/filebrowser
+curl -s http://lab.home/homelab-ca.crt > homelab-ca.crt
+cp ~/homelab/deploy/filebrowser/docker-compose.yml .
+cp ~/homelab/deploy/filebrowser/data/config.yaml data/
+docker compose up -d
+docker logs filebrowser 2>&1 | grep -i 'auth methods\|oidc'
+```
+
+Bez `.env` FileBrowser też wstaje (OIDC z pustym klientem), ale logowanie przez Pocket ID zwróci błąd. Wyłączenie: `enabled: false` w bloku `oidc` w `config.yaml` i `docker compose up -d`.
 
 ## Kopia i aktualizacje
 

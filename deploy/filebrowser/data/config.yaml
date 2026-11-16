@@ -1,8 +1,11 @@
 # FileBrowser Quantum (HOM-100). W CT 101: /opt/filebrowser/data/config.yaml.
 # Bez sekretów: hasło administratora jest w bazie, klucz JWT generuje się sam.
+# OIDC (HOM-231): client ID i sekret z /opt/filebrowser/.env (FILEBROWSER_OIDC_CLIENT_ID/_SECRET).
 http:
   port: 80
   baseURL: "/"
+  # Behind Caddy in CT 107: the OIDC callback must be built from https://lab.home:8090.
+  trustProxyHeaders: true
 server:
   cacheDir: /home/filebrowser/cache
   cacheDirCleanup: true
@@ -40,3 +43,14 @@ auth:
       signup: false
     passkey:
       enabled: false
+    # Pocket ID (HOM-231). Password login stays on: local `admin` is the fallback account.
+    # Callback registered in Pocket ID: https://lab.home:8090/api/auth/oidc/callback
+    # New users are created on first login (username = Pocket ID username); members of the
+    # Pocket ID group `filebrowser_admin` become admins. The CA comes from SSL_CERT_DIR (compose).
+    oidc:
+      enabled: true
+      issuerUrl: "https://lab.home:1411"
+      scopes: "openid email profile groups"
+      userIdentifier: "preferred_username"
+      adminGroup: "filebrowser_admin"
+      disableVerifyTLS: false
