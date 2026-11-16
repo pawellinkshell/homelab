@@ -9,7 +9,7 @@
 - **Hub z AliExpressu („SmartGateway”, aplikacja Smart Life / Tuya) zostaje.** Działają na nim wentylatory sufitowe, pilot IR i naciskacze oczyszczacza Sharp (szczegóły niżej). Jego kanał Zigbee 11 nakłada się na kanał Wi-Fi 1, więc ma przejść na kanał 20 (sekcja „Etap 5: kanały radiowe i sieci Thread”).
 - **Jedyny zewnętrzny kontroler to Apple Home.** Nie ma żadnego obcego systemu (Alexa, Google, SmartThings są niepołączone).
 - **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu.
-- **Pilne do 15 grudnia 2026:** Samsung zmienia zasady integracji SmartThings z Home Assistantem; po tej dacie potrzebny będzie płatny plan Samsunga. Decyzja niżej, w sekcji SmartThings.
+- **Pralka i suszarka Samsung są w Home Assistancie lokalnie (16.11, LocalThings),** bez chmury i bez płatnego planu SmartThings, który Samsung wprowadza 15 grudnia 2026. HA wysyła na iPhone'a „Pranie skończone” i „Suszenie skończone” (sekcja „Wynik etapu 3”).
 
 ## Co jest w sieci (14.11.2026)
 
@@ -22,7 +22,8 @@
 | **Hub z AliExpressu/Temu** („SmartGateway”) | pula DHCP | tylko Matter i router brzegowy Thread „TMSthread” | **nie jest mostkiem w Apple Home**; w Matter udostępniony tylko aplikacji Smart Life (Tuya); adres `.240`, Zigbee kanał 11 |
 | **HomePod mini** („Kitchen”) | pula DHCP | AirPlay, HomeKit (czujnik temperatury i wilgotności), Matter, router brzegowy Thread Apple | centrum Apple Home |
 | Lodówka LG | w puli DHCP | — (tylko chmura LG) | integracja przez chmurę LG |
-| Pralka i suszarka Samsung, zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | integracja przez chmurę producenta |
+| Pralka i suszarka Samsung | `.21` (`pralka.home`), `.22` (`suszarka.home`), rezerwacje od 16.11 | lokalnie OCF (CoAP po DTLS) | w HA przez LocalThings ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)) |
+| Zmywarka i piekarnik Electrolux | w puli DHCP | — (tylko chmura producenta) | integracja przez chmurę producenta |
 | Wizjer EZVIZ DP2C | chmura EZVIZ | — | już w HA jako kamera ([HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)) |
 
 Adresy z puli DHCP mogą się zmieniać i to nie przeszkadza: Home Assistant znajduje huby po nazwie w sieci lokalnej (mDNS), nie po adresie. Hub M3 ma adres `.62` spoza puli (w mapie adresów).
@@ -105,7 +106,7 @@ Reguła na konflikty: jedno urządzenie, jeden „właściciel” automatyzacji.
 | **Apple Home** (HomePod mini) | nic nie przenosimy; integracja **HomeKit Bridge** wystawia do Apple Home urządzenia Aqara z HA (most „HA Aqara”, decyzja 16.11, [HOM-289](aqara-home-assistant.md#aqara-w-apple-home-przez-home-assistanta-hom-289)); Hue i DIRIGERA zostają natywnie; później ewentualnie inne encje (np. stan pralki, lodówki) | tak | **zostaje** | HomePod to też router brzegowy Thread i dostęp do domu poza domem. Do Apple Home wystawiać tylko to, czego tam jeszcze nie ma, inaczej pojawią się duplikaty |
 | **EZVIZ** (wizjer) | już jest (go2rtc, [HOM-114](https://linear.app/pawel-linkshell-homelab/issue/HOM-114)); opcjonalnie wbudowana integracja **EZVIZ** dla zdarzenia „dzwonek” | chmura | — | zdarzenie dzwonka w HA = powiadomienie z obrazem z kamery |
 | **LG** (lodówka) | wbudowana integracja **LG ThinQ** (od HA 2024.11), osobisty token z `connect-pat.lgthinq.com`. Przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288) | chmura (powiadomienia push) | brak huba | drzwi otwarte, temperatury, tryby |
-| **Samsung** (pralka, suszarka) | wbudowana integracja **SmartThings**; od 15.12.2026 tylko z płatnym planem Samsunga (niżej) | chmura | brak huba | HA 2026.11 pokazuje stan i postęp prania i suszenia |
+| **Samsung** (pralka, suszarka) | dodatek z HACS **LocalThings** (lokalnie, po adresie IP); wbudowana integracja SmartThings odpada (płatna od 15.12.2026) | sieć domowa | brak huba | stan, postęp, czas do końca, drzwi; powiadomienia o końcu prania i suszenia (16.11) |
 | **Electrolux** (zmywarka, piekarnik) | dodatek społeczności z HACS „Electrolux Care Integration V2 (Not Official)” | chmura | brak huba | nieoficjalny, zakres zależy od modelu. Na start tylko odczyt: stan, czas do końca, powiadomienie o końcu |
 
 ### SmartThings: decyzja przed 15 grudnia 2026
@@ -118,7 +119,9 @@ Samsung ogłosił (4.11.2026), że po **15 grudnia 2026** obecna integracja prze
 | 2. Płatny plan Samsunga + integracja SmartThings | ok. 5 USD/mies. | stan, program, postęp, czas do końca |
 | 3. Bez integracji | 0 zł | powiadomienia tylko z aplikacji SmartThings |
 
-**Rekomendacja: wariant 1.** Jest darmowy, lokalny i wystarcza do najczęstszego celu („pranie skończone”). Wymaga gniazdka do 16 A z pomiarem mocy przy pralce i przy suszarce (grzałka pobiera ok. 2 kW). Do wariantu 2 można wrócić później.
+Pierwotna rekomendacja to wariant 1. Okazało się jednak, że pralka i suszarka są na jednym gniazdku, więc z pomiaru mocy nie da się rozróżnić, które urządzenie skończyło.
+
+**Decyzja (16.11.2026): żaden z trzech wariantów, tylko LocalThings.** Dodatek z HACS rozmawia z pralką i suszarką bezpośrednio w sieci domowej, bez konta i bez chmury Samsunga, za 0 zł. Daje więcej niż wariant 1 (program, czas do końca, drzwi). Płatny plan Samsunga nie jest potrzebny; integrację SmartThings w HA można usunąć, gdy przestanie działać.
 
 ## Plan etapami
 
@@ -127,7 +130,7 @@ Samsung ogłosił (4.11.2026), że po **15 grudnia 2026** obecna integracja prze
 | 0 | Ten przegląd; poprawka mapy adresów (hub M3 na `.62`) | agent | — | [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261) |
 | 1 | **Szybkie i bez ryzyka:** Hue (**zrobione 15.11**, 45 urządzeń), integracja Matter w HA (**zrobione 15.11**, Matter Server), LG ThinQ (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)) | właściciel | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
 | 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258, **zrobione 15.11**), DIRIGERA (**zrobione 16.11**), SmartGateway (urządzenia Tuya przez integrację Tuya, **zrobione 16.11**); po każdym sprawdzony Apple Home i aplikacja producenta. Wynik: sekcja „Wynik etapu 2: DIRIGERA i Tuya” | właściciel, ok. 15 min na hub | zrobione | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
-| 3 | **AGD z chmury:** Electrolux (HACS), decyzja SmartThings, gniazdka pod pralką i suszarką | właściciel + agent | przed 15.12 | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
+| 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), Electrolux (HACS) | właściciel + agent | Electrolux w toku | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
 | 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | 5 | **Porządki:** kanały spisane 16.11; SmartGateway Zigbee 11 → 20, preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
@@ -173,6 +176,62 @@ Do sprawdzenia, gdy agent dostanie dostęp do HA ([HOM-247](https://linear.app/p
 
 **Uwaga: mostek HomeKit „HA Aqara”.** Lista encji mostka powstaje z szablonu po `integration_entities('matter')` ([HOM-289](aqara-home-assistant.md#aqara-w-apple-home-przez-home-assistanta-hom-289)). Od 16.11 w Matter są też encje IKEA, więc szablon bierze tylko urządzenia, których producent to Aqara ([HOM-325](https://linear.app/pawel-linkshell-homelab/issue/HOM-325)); inaczej IKEA pojawiłaby się w Apple Home dwa razy: natywnie i przez mostek. Kopie Aqara pod Tuya muszą zostać wyłączone z tego samego powodu.
 
+## Wynik etapu 3: pralka i suszarka Samsung (HOM-264, 16.11.2026)
+
+Właściciel zarezerwował na routerze adresy `192.168.51.21` (pralka, `pralka.home`) i `192.168.51.22` (suszarka, `suszarka.home`), pobrał w HACS dodatek **LocalThings** 0.39.0 i dodał oba urządzenia po adresie IP („Ustawienia → Urządzenia i usługi → Dodaj integrację → LocalThings”). Automatyczny certyfikat zadziałał, klucz nie był potrzebny.
+
+| Urządzenie | Model w HA | Encje | Najważniejsze |
+|---|---|---|---|
+| Pralka (obszar Hall) | `DA_WM_TP2_20_COMMON` | 44 | `sensor.hall_samsung_washer_da_wm_tp2_20_common_postep`, `…_stan_urzadzenia`, `…_czas_zakonczenia`, `binary_sensor.…_pracuje` |
+| Suszarka | `DA_WM_TP2_20_COMMON` | 28 | `sensor.samsung_dryer_da_wm_tp2_20_common_postep`, `…_stan_urzadzenia`, `binary_sensor.…_bez_zagniecen_aktywne` |
+
+Warunki działania:
+
+- Na pralce i suszarce musi być włączone „Zdalne sterowanie” (Remote Control); po zaniku prądu wyłącza się samo.
+- Pralki i suszarki nie wolno usuwać z aplikacji SmartThings: po usunięciu odłączają się od Wi-Fi.
+- Zmiana adresu: LocalThings śledzi urządzenie po DHCP, ale adresy są zarezerwowane, więc nie powinny się zmieniać.
+
+**Automatyzacje** (HA → Automatyzacje, wklejone przez „Edytuj w YAML”, test 16.11: oba powiadomienia doszły). Wyzwalacze: „Postęp” zmienia się na „Zakończono” albo „Stan urządzenia” przechodzi z „Aktywne” na „Bezczynny” na 1 minutę; suszarka także po włączeniu trybu „Bez zagnieceń”. Warunek blokuje drugie powiadomienie przez 30 minut, a `not_from` chroni przed fałszywym powiadomieniem po restarcie HA. Suszarka różni się tylko nazwą, encjami (`samsung_dryer_…`) i dodatkowym wyzwalaczem:
+
+```yaml
+alias: Pranie skończone
+description: Powiadomienie na iPhone'a, gdy pralka skończy (LocalThings, HOM-264)
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: state
+    entity_id: sensor.hall_samsung_washer_da_wm_tp2_20_common_postep
+    to: finish
+    not_from: [unavailable, unknown]
+  - trigger: state
+    entity_id: sensor.hall_samsung_washer_da_wm_tp2_20_common_stan_urzadzenia
+    from: active
+    to: idle
+    for: "00:01:00"
+conditions:
+  - condition: template
+    value_template: >-
+      {{ this.attributes.last_triggered is none or
+         (now() - this.attributes.last_triggered).total_seconds() > 1800 }}
+actions:
+  - action: notify.mobile_app_iphonejan
+    data:
+      title: Pranie skończone
+      message: Pralka skończyła, można wyjąć pranie.
+      data:
+        push:
+          interruption-level: time-sensitive
+```
+
+Dodatkowy wyzwalacz suszarki:
+
+```yaml
+  - trigger: state
+    entity_id: binary_sensor.samsung_dryer_da_wm_tp2_20_common_bez_zagniecen_aktywne
+    from: "off"
+    to: "on"
+```
+
 ## Źródła
 
 - Nasłuch mDNS z CT 103 (`_matter._tcp`, `_hap._tcp`, `_meshcop._udp`, `_hue._tcp`, `_ihsp._tcp`, `_aqara._tcp`) i nazwy z routera, 14.11.2026.
@@ -181,4 +240,5 @@ Do sprawdzenia, gdy agent dostanie dostęp do HA ([HOM-247](https://linear.app/p
 - IKEA: [DIRIGERA jako most Matter](https://www.ikea.com/gb/en/customer-service/knowledge/articles/2eg36928-3bd6-41b0-gd1d-2eg1c8d3g8e9.html); zgłoszenie o urządzeniach Thread za DIRIGERĄ: [home-assistant/core#160196](https://github.com/home-assistant/core/issues/160196).
 - Hue Bridge Pro w HA: [poprawka wykrywania BSB003](https://github.com/home-assistant/core/pull/151411) (wrzesień 2025).
 - Kanały i sieci Thread (etap 5): forum Aqara: [dołączanie M3 do sieci Thread Apple](https://forum.aqara.com/t/join-m3-to-apple-thread/1070), [Thread 1.4 w hubach](https://forum.aqara.com/t/updating-hubs-to-support-thread-1-4/225527), [zmiana kanału Zigbee w M3](https://forum.aqara.com/t/changing-zigbee-channel-on-m3/208012); [recenzja M3 (The Review Bench, kwiecień 2026)](https://thereviewbench.com/reviews/aqara-m3-hub-review/); Tuya: [kiedy bramka zmienia kanał Zigbee](https://support.tuya.com/en/help/_detail/K9i6bvsgi445r).
+- Samsung lokalnie: [LocalThings](https://github.com/mbillow/localthings) (OCF, CoAP po DTLS; w domyślnej liście HACS).
 - Electrolux: [Electrolux Care Integration V2 (Not Official)](https://github.com/albaintor/homeassistant_electrolux_status).
