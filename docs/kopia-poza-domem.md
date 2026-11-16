@@ -173,6 +173,8 @@ Raz, po wdrożeniu skryptu. Agent nie widzi ani tokenu Google, ani hasła kopii.
 2. Google Drive: na laptopie z przeglądarką `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"` (zakres `drive.file`), logowanie na koncie Google z 2 TB. Wynik (JSON tokenu) zapisz na `pve` do `/etc/kopia-poza-domem/rclone.conf` przez `read -rs`.
 3. `kopia-poza-domem init` na `pve` tworzy repozytorium.
 
+Klucz OAuth rclone (projekt `homelab-rclone-514818`, konto Google „J”) otworzysz z Homepage: strona **Kopie i aktualizacje**, kafelek **Klucz rclone (Google Cloud)** ([HOM-324](https://linear.app/pawel-linkshell-homelab/issue/HOM-324)). To tylko odnośnik do konsoli, bez żadnych danych dostępowych.
+
 Do tego czasu przebieg o 05:00 tylko zapisuje „czeka na konfigurację” (kafelek ⚠️, `vzdump-check` ostrzeżenie, nie błąd).
 
 ### Błędy Drive: HTTP 500 { #bledy-drive }

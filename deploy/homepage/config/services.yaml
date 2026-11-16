@@ -594,6 +594,10 @@
               label: Szczegóły
             - field: narzedzia
               label: Wersje
+    - Klucz rclone (Google Cloud):
+        icon: mdi-google-cloud
+        href: https://console.cloud.google.com/auth/clients?project=homelab-rclone-514818
+        description: Konsola Google Cloud · konto „J” · klucz OAuth rclone dla kopii poza domem · tylko odnośnik
     - Ostatni vzdump:
         icon: mdi-backup-restore
         href: https://pve.home:8006/#v1:0:=node%2Fpve
