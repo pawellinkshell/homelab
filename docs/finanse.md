@@ -224,7 +224,7 @@ Paragony i rachunki z poczty (Bolt, Uber, Enea) trafiają do Paperlessa same, a 
 
 Działa w usłudze `terminy` Paperlessa (CT 101, `/opt/paperless`), co 10 minut. Plik [`deploy/paperless/terminy/paragony_krok.py`](https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/terminy/paragony_krok.py).
 
-1. Bierze nowe dokumenty typu „Rachunek/paragon” i dokumenty bez typu z ostatnich 60 dni, w których tekst OCR ma „paragon fiskalny”, „PTU” albo „niefiskalny”, oraz faktury sprzedaży ze sklepu („faktura” blisko „data sprzedaży”, np. faktura do paragonu z Biedronki). Pomija dokumenty z poczty (tag `poczta`).
+1. Bierze dokumenty dodane w ostatnich 60 dniach: typu „Rachunek/paragon” oraz bez typu, jeśli tekst OCR ma „paragon fiskalny”, „PTU” albo „niefiskalny” albo jest fakturą sprzedaży ze sklepu („faktura” blisko „data sprzedaży”, np. faktura do paragonu z Biedronki). Pomija dokumenty z poczty (tag `poczta`).
 2. Robi z dokumentu obrazy w pełnej szerokości. Długi paragon idzie w kilku zachodzących na siebie kawałkach, żeby drobny druk był czytelny.
 3. Daje obrazy do odczytu modelowi Claude (`sonnet`, subskrypcja usługi `terminy`, bez klucza API). Zdjęcie paragonu wychodzi więc do Anthropic (Twoja decyzja z 2026-11-11). Claude nie ma żadnych narzędzi, a odpowiedź jest sprawdzana z zamkniętym schematem, więc tekst na paragonie niczego nie zmieni. Jeden paragon to jedno wywołanie ze wspólnego limitu 30 dziennie; najwyżej 4 paragony na przebieg.
 4. Zapisuje paragon i pozycje w bazie `/opt/paperless/stan/paragony/paragony.sqlite`, pod numerem dokumentu z Paperlessa. Ponowny odczyt tego samego dokumentu zastępuje jego pozycje, nie dubluje ich.

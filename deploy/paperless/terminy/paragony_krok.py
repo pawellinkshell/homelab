@@ -60,7 +60,7 @@ FIREFLY_LINK = os.environ.get("TERMINY_FIREFLY_LINK", "http://192.168.51.12:8100
 BAZA, KOLEJKA, STAN_PLIK = "paragony.sqlite", "kolejka.json", "paragony.json"
 NA_PRZEBIEG = 4          # receipts read per pass at most
 MAX_PROB = 3             # failed attempts before a document is left alone
-OKNO = 60                # days: a document without a type is a candidate this long after it was added
+OKNO = 60                # days: a document is a candidate this long after it was added
 SZER = 1000              # px width of a receipt image
 WYS = 1150               # px height of one image (≈1.15 MP: Claude's native size, nothing is scaled down)
 ZAKLADKA = 80            # px the slices of a long receipt overlap
@@ -375,11 +375,13 @@ POLA_LISTY = "id,title,document_type,tags,content"
 
 
 def kandydaci(ids, dzis, api=t.api):
-    """Documents to read, newest first: type receipt, or no type, added in the last OKNO days
-    and receipt or sales-invoice words in the OCR text (WZOR). Mail documents never."""
+    """Documents added in the last OKNO days, newest first: type receipt, or no type and
+    receipt or sales-invoice words in the OCR text (WZOR). Mail documents never."""
     znalezione = {}
     od = (dzis - datetime.timedelta(days=OKNO)).isoformat()
-    zapytania = [f"document_type__id={ids['typ']}"] + [
+    # the type query is windowed too: no backfill of old receipts on the shared daily limit
+    # (an older one: `terminy.py paragon ID`)
+    zapytania = [f"document_type__id={ids['typ']}&added__date__gt={od}"] + [
         f"document_type__isnull=1&added__date__gt={od}&content__icontains={urllib.parse.quote(s)}"
         for s in ("paragon", "ptu", "faktura")]
     for z in zapytania:
@@ -454,8 +456,7 @@ def z_firefly(db, ids, api=t.api, stan_ff=None):
         tx = w.get("tx") if status == "polaczono" else None
         if status == "inny-dokument" and len(kand) == 1:
             tx = kand[0]   # the transaction already has another document: join its group
-        if tx is not None and not str(tx).isdigit():
-            tx = None
+        tx = str(tx) if tx is not None and str(tx).isdigit() else None   # TEXT column: compare as text
         with db:
             db.execute("UPDATE paragony SET firefly_status = ?, firefly_tx = ?, firefly_powod = ? WHERE dokument = ?",
                        (status, tx, w.get("powod") or "", r["dokument"]))

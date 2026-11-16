@@ -176,6 +176,23 @@ class Scans(unittest.TestCase):
         self.assertIsNone(t)
         self.assertEqual(sorted(cands), ["1", "2"])
 
+    def test_taken_candidate_of_another_shop_is_not_the_same_purchase(self):
+        # a 12,00 zł receipt next to a linked 12,00 zł card payment in another shop
+        txs = [tx(1, "2026-11-14", 12.0, "Apteka", url="http://192.168.51.12:8000/documents/9/details")]
+        self.assertEqual(d.match(scan(kwota=12.0, sklep="zabka", gotowka=True), txs)[1], "brak transakcji")
+        self.assertEqual(d.match(scan(kwota=12.0, sklep="", gotowka=True), txs)[1], "brak transakcji")
+        txs = [tx(1, "2026-11-14", 12.0, "ŻABKA Z12", url="http://192.168.51.12:8000/documents/9/details")]
+        self.assertEqual(d.match(scan(kwota=12.0, sklep="zabka"), txs)[1:], ("kandydat ma już inny odnośnik", ["1"]))
+
+    def test_run_cash_and_card_with_a_foreign_taken_candidate(self):
+        txs = [tx(1, "2026-11-14", 12.0, "Apteka", url="http://192.168.51.12:8000/documents/9/details")]
+        state, _ = d.run(today=TODAY, queue=[scan(kwota=12.0, sklep="zabka", gotowka=True),
+                                             scan(dokument=591, kwota=12.0, sklep="zabka")],
+                         state={}, ff_token="f", pl_token="p", fetch=lambda start, end, token: txs,
+                         find=lambda name, token: None, write=lambda t, url, token: self.fail("no write"))
+        st = {k: v["status"] for k, v in state["wpisy"].items()}
+        self.assertEqual(st, {"paragon-586": "bez-transakcji", "paragon-591": "do-decyzji"})
+
     def test_run_uses_the_scans_document_and_its_rules(self):
         writes = []
         txs = [tx(1, "2026-11-15", 258.68, "Wilmat"),

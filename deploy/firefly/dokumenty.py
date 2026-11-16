@@ -446,6 +446,10 @@ def match(entry, txs):
             pool = [t for t in pool if hint(entry, src) in t["text"]]
     taken = [t for t in pool if t["url"]]
     pool = [t for t in pool if not t["url"]]
+    if entry["zrodlo"] == SCAN:
+        # the receipt step joins a scan to a taken candidate's group (writes data), so the
+        # amount alone is not enough: the shop word must be in the transaction text
+        taken = [t for t in taken if src["nazwa"] in fold(t["text"])]
     if not pool:
         if taken:
             return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]

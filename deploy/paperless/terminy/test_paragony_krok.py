@@ -77,6 +77,8 @@ class Api:
                 out = [d for d in out if d["document_type"] == int(q["document_type__id"])]
             if q.get("document_type__isnull") == "1":
                 out = [d for d in out if not d["document_type"]]
+            if "added__date__gt" in q:
+                out = [d for d in out if d.get("added", "2026-11-15") > q["added__date__gt"]]
             if "content__icontains" in q:
                 out = [d for d in out if q["content__icontains"].lower() in d["content"].lower()]
             if "tags__id__all" in q:
@@ -263,6 +265,7 @@ class Przebieg(Baza):
         self.api.docs[591] = dict(self.api.docs[588], id=591,
                                   content="FAKTURA ORYGINAŁ nr 78/11\nData sprzedaży: 2026-11-16\nBIEDRONKA")
         self.api.docs[592] = dict(self.api.docs[588], id=592, content="Faktura VAT za energię. Zapłać do 20.11")
+        self.api.docs[300] = dict(self.api.docs[586], id=300, added="2026-01-02")   # old: only by hand
         self.assertEqual([d["id"] for d in k.kandydaci(IDS, DZIS, self.api)], [591, 587, 586])
 
     def test_new_receipts_are_read_stored_and_written_once(self):
