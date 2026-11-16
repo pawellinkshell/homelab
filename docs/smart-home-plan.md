@@ -1,12 +1,12 @@
 # Smart home: co jest w sieci i jak spiąć wszystko w Home Assistancie
 
-> **Stan:** 14 listopada 2026 r., poprawiony 15 listopada o ustalenia z aplikacji i z etapu 1 ([HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262)). Zadanie: [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261). To przegląd i plan: agent niczego nie zmieniał na hubach, w aplikacjach ani w Home Assistancie. Zmiany w HA zrobił właściciel 15.11 (etap 1: Hue i Matter). Agent nie ma dostępu do aplikacji producentów ani do API Home Assistanta (token czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)). Inwentaryzacja pochodzi z nasłuchu sieci domowej (mDNS: ogłoszenia urządzeń Matter, HomeKit, Thread) i z nazw urządzeń na routerze.
+> **Stan:** 14 listopada 2026 r., poprawiony 15 listopada o ustalenia z aplikacji i z etapu 1 ([HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262)), 16 listopada o kanały radiowe i plan etapu 5 ([HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266)). Zadanie: [HOM-261](https://linear.app/pawel-linkshell-homelab/issue/HOM-261). To przegląd i plan: agent niczego nie zmieniał na hubach, w aplikacjach ani w Home Assistancie. Zmiany w HA zrobił właściciel 15.11 (etap 1: Hue i Matter). Agent nie ma dostępu do aplikacji producentów ani do API Home Assistanta (token czeka na [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)). Inwentaryzacja pochodzi z nasłuchu sieci domowej (mDNS: ogłoszenia urządzeń Matter, HomeKit, Thread) i z nazw urządzeń na routerze.
 
 ## W skrócie
 
 - **Home Assistant 14.11 nie sterował żadnym urządzeniem domowym.** Nie było go w żadnej sieci Matter, a z rzeczy domowych miał tylko podgląd wizjera EZVIZ. Od 15.11 ma integrację Philips Hue (45 urządzeń) i integrację Matter z Matter Serverem (etap 1). Huba Aqara M3 i SmartGateway nikt jeszcze do niego nie dodał; same się nie pojawią.
 - **Huby są w porządku i zostają** (Hue Bridge Pro, Aqara M3, IKEA DIRIGERA, HomePod mini). Każdy z nich umie udostępnić swoje urządzenia przez **Matter** kolejnemu „kontrolerowi”, czyli Home Assistantowi, bez odbierania ich aplikacji producenta i Apple Home. To główna droga.
-- **Hub z AliExpressu („SmartGateway”, aplikacja Smart Life / Tuya) zostaje.** Działają na nim wentylatory sufitowe, pilot IR i naciskacze oczyszczacza Sharp (szczegóły niżej). Do ustalenia zostaje tylko jego kanał Zigbee 11, który nakłada się na kanał Wi-Fi 1 ([HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266)).
+- **Hub z AliExpressu („SmartGateway”, aplikacja Smart Life / Tuya) zostaje.** Działają na nim wentylatory sufitowe, pilot IR i naciskacze oczyszczacza Sharp (szczegóły niżej). Jego kanał Zigbee 11 nakłada się na kanał Wi-Fi 1, więc ma przejść na kanał 20 (sekcja „Etap 5: kanały radiowe i sieci Thread”).
 - **Jedyny zewnętrzny kontroler to Apple Home.** Nie ma żadnego obcego systemu (Alexa, Google, SmartThings są niepołączone).
 - **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu.
 - **Pilne do 15 grudnia 2026:** Samsung zmienia zasady integracji SmartThings z Home Assistantem; po tej dacie potrzebny będzie płatny plan Samsunga. Decyzja niżej, w sekcji SmartThings.
@@ -40,15 +40,49 @@ Alexa, Google i SmartThings nie są połączone z żadnym hubem (sprawdzone w Hu
 
 Urządzenia Matter mogą mieć co najmniej 5 kontrolerów naraz, więc dodanie Home Assistanta nikomu niczego nie odbiera.
 
-**Trzy osobne sieci Thread** (HA widzi je w Ustawienia → Thread, 15.11) i **cztery sieci Zigbee** (Hue kanał 25, SmartGateway kanał 11, Aqara, IKEA; dwóch ostatnich lokalne API nie podaje):
+**Trzy osobne sieci Thread, nie cztery** (HA widzi je w Ustawienia → Thread, 15.11; aplikacja IKEA pokazuje to samo 16.11) i **cztery sieci Zigbee** (Hue, Aqara, IKEA, SmartGateway; kanały w sekcji „Etap 5”):
 
 - **MyHome1622209271:** DIRIGERA i HomePod mini „Kitchen” (dwa routery brzegowe). Sieć IKEA i sieć Apple to jedna sieć.
 - **AqaraHome-7d25:** Aqara M3.
 - **TMSthread_9c6f:** OpenThread na SmartGateway.
 
-To nie jest błąd: każdy hub trzyma swoje urządzenia. Sieci nie pomagają sobie nawzajem, a cztery sieci Zigbee na 2,4 GHz obok Wi-Fi mogą sobie przeszkadzać; kanał 11 SmartGateway nakłada się na kanał Wi-Fi 1. W HA nie ustawiamy preferowanej sieci Thread, dopóki nie zdecyduje [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) (kandydat: MyHome1622209271). Porządki: etap 5.
+To nie jest błąd: każdy hub trzyma swoje urządzenia. Sieci nie pomagają sobie nawzajem, a cztery sieci Zigbee na 2,4 GHz obok Wi-Fi mogą sobie przeszkadzać. Decyzje o kanałach i o łączeniu sieci Thread: sekcja „Etap 5: kanały radiowe i sieci Thread”.
 
 **Czy Zigbee to był dobry wybór?** Tak. Zigbee jest lokalne, oszczędza baterie czujników i ma najwięcej tanich urządzeń. Nic nie trzeba wymieniać. Nowe urządzenia warto kupować z Matter (po Thread albo z hubem, który mostkuje je do Matter), bo wtedy od razu trafiają do Apple Home i do Home Assistanta.
+
+## Etap 5: kanały radiowe i sieci Thread
+
+Stan 16.11.2026 ([HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266)), dane ze zrzutów aplikacji od właściciela. Wi-Fi 2,4 GHz, Zigbee i Thread dzielą to samo pasmo. Nasza sieć Wi-Fi `pajaczek` (router ASUS) stoi na **kanale 1, 20 MHz**, czyli 2401–2423 MHz. To zasłania kanały Zigbee/Thread **11–14**. Sąsiedzi są słabi (−75…−95 dBm) i siedzą na kanałach Wi-Fi 4, 7–9 i 11.
+
+| Sieć | Zigbee teraz | Thread teraz | Decyzja |
+|---|---|---|---|
+| Hue Bridge Pro | 25 ✅ | — | zostaje |
+| Aqara M3 | 15 ✅ | 11 ❌ (AqaraHome-7d25, 3 urządzenia: 2× czujnik P2, zamek) | Zigbee zostaje; Thread na razie zostaje (niżej) |
+| SmartGateway | 11 ❌ | osobna sieć TMSthread_9c6f, kanał nieznany; urządzenia huba to Zigbee i IR, więc najpewniej pusta | **Zigbee 11 → 20**; sieć Thread zostaje, nie łączymy |
+| IKEA DIRIGERA | nieznany (aplikacja nie pokazuje) | wspólna z Apple: MyHome1622209271, kanał nieznany | zostaje, nic nie zmieniamy |
+| HomePod mini | — | MyHome1622209271 (sieć Apple) | zostaje; to docelowa wspólna sieć Thread |
+
+**Kanały docelowe Zigbee: 15 (Aqara), 20 (SmartGateway), 25 (Hue).** Co 5 kanałów, wszystkie poza kanałem Wi-Fi 1. DIRIGERA sama wybiera kanał, a aplikacja IKEA go nie pokazuje ani nie pozwala zmienić. Nie ruszamy jej; jeśli urządzenia IKEA zaczną gubić połączenie, wrócimy do tematu.
+
+### Dlaczego tak
+
+- **SmartGateway Zigbee 11 → 20.** To jedyna zmiana kanału, którą da się zrobić w aplikacji (Smart Life → hub → „Modyfikuj”). Kanał 20 (2450 MHz) leży poza naszym Wi-Fi; nakłada się tylko na słabych sąsiadów na kanałach Wi-Fi 7–9. Ryzyko: koordynator Zigbee ogłasza nowy kanał i urządzenia zasilane z sieci przechodzą same. Urządzenia na baterie śpią i mogą przegapić ogłoszenie. Wtedy trzeba je obudzić (przycisk), a w najgorszym razie sparować od nowa w Smart Life. Na tym hubie urządzeń jest niewiele (wentylatory, pilot IR, naciskacze Sharp), więc koszt jest mały. Automatyzacje w chmurze Tuya zostają, dopóki urządzenie nie zostanie usunięte; ponowne parowanie może je zepsuć, dlatego przed zmianą robimy zrzut listy automatyzacji. Zmiana kanału Wi-Fi zamiast Zigbee nie wchodzi w grę: dotknęłaby wszystkich urządzeń Wi-Fi w domu.
+- **Aqara Zigbee 15 zostaje.** Kanał jest dobry. Aplikacja Aqara nie ma zmiany kanału (tylko przez zgłoszenie do pomocy technicznej Aqara), a użytkownicy forum piszą, że po zmianie trzeba parować urządzenia od nowa. Przy ~300 scenach to zakazane (zasada HOM-11).
+- **Aqara Thread 11 na razie zostaje.** To zły kanał (środek naszego Wi-Fi), ale są w nim tylko 3 urządzenia. Zmiany nie da się zrobić w aplikacji; zmiana przez pomoc techniczną Aqara grozi ponownym parowaniem czujników P2 i zamka, a sceny Aqara z nich korzystają. Zmieniamy dopiero, gdy te urządzenia zaczną gubić połączenie, i tylko gdy Aqara potwierdzi na piśmie, że urządzenia przejdą same (bez parowania).
+- **Nie łączymy M3 z siecią Apple.** Aqara nie daje opcji „dołącz do innej sieci Thread” po pierwszej konfiguracji. Dane sieci Apple M3 pobiera z pęku kluczy iOS tylko przy dodawaniu huba. Jedyne opisane sposoby to usunąć hub i dodać go od nowa (wszystkie sceny i urządzenia M3 do odtworzenia) albo przenosić urządzenia ręcznie. Recenzja z kwietnia 2026 r. (firmware 4.2.18) opisuje, że M3 nie dołączył do sieci HomePoda i trzeba było go konfigurować od nowa. Thread 1.4 w M3 nie jest potwierdzony przez Aqarę (tylko pojedyncze relacje z forum). Ryzyko dla Apple Home jest realne, a korzyść (3 urządzenia w jednej siatce) mała.
+- **Nie łączymy SmartGateway z siecią Apple.** Smart Life nie ma takiej opcji, a urządzenia huba to Zigbee i IR, więc sieć TMSthread jest najpewniej pusta i połączenie nic nie da. Pusta sieć Thread prawie nie przeszkadza.
+- **Sieć Apple zostaje, jak jest.** HomePod sam wybiera kanał i nie da się go zmienić. DIRIGERA już w niej jest.
+- **Preferowana sieć Thread w HA: MyHome1622209271.** Ustawienie jej w HA nic nie zmienia po stronie Apple (aplikacja HA na iPhonie kopiuje dane sieci z pęku kluczy do HA). Dzięki temu nowe urządzenia Thread dodawane przez HA trafią do sieci Apple i nie powstanie czwarta sieć. Dane sieci (klucz) zostają w HA i w iOS; nigdzie ich nie wklejamy.
+- **Nowe urządzenia Thread** dodawać przez Apple Home albo HA (sieć MyHome), nie przez aplikację Aqara ani Smart Life.
+- **Hue Bridge Pro** ma adres `.127` z puli DHCP. Rezerwacja nie jest potrzebna: integracja Hue w HA znajduje mostek przez mDNS i sama poprawia adres, gdy się zmieni.
+
+### Kroki dla właściciela: etap 5 (od najmniej ryzykownych)
+
+Pełne kroki są w komentarzu „Dla właściciela” w [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266). Kolejność:
+
+1. **HA: preferowana sieć Thread = MyHome1622209271** (bez ryzyka; Apple Home niczego nie widzi).
+2. **SmartGateway: zrzut listy urządzeń i automatyzacji w Smart Life**, potem **kanał Zigbee 11 → 20**, potem sprawdzenie wszystkich urządzeń (wentylatory, naciskacze, pilot IR) i automatyzacji z włącznikiem Aqara.
+3. **Aqara Thread:** nic nie robić. Wrócić do tematu tylko, gdy czujniki P2 albo zamek będą gubić połączenie.
 
 ## Zasada podziału pracy
 
@@ -95,7 +129,7 @@ Samsung ogłosił (4.11.2026), że po **15 grudnia 2026** obecna integracja prze
 | 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258), potem DIRIGERA, potem SmartGateway (urządzenia Tuya przez integrację Tuya); po każdym sprawdzić Apple Home i aplikację producenta | właściciel, ok. 15 min na hub | — | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
 | 3 | **AGD z chmury:** Electrolux (HACS), decyzja SmartThings, gniazdka pod pralką i suszarką | właściciel + agent | przed 15.12 | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
 | 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
-| 5 | **Porządki:** kanały Zigbee (Hue, Aqara, IKEA) z dala od kanałów Wi-Fi, kanał Zigbee SmartGateway (zostaje), ewentualne połączenie sieci Thread | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
+| 5 | **Porządki:** kanały spisane 16.11; SmartGateway Zigbee 11 → 20, preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
 Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje w YAML w repo), gdy dostanie dostęp do HA: token tylko do odczytu przez bramkę ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)) albo przeglądarkę agentów ([HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234)). Zmiany w HA (zapis) wymagają osobnej decyzji właściciela, bo HA nie ma roli „tylko odczyt”.
 
@@ -108,6 +142,8 @@ Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje 
 | Dwie automatyki sterują jednym urządzeniem | światła „walczą” | reguła „jeden właściciel automatyzacji” (wyżej) |
 | Integracje chmurowe (LG, Electrolux, SmartThings) bez internetu | brak stanu AGD | to tylko powiadomienia; nic krytycznego nie zależy od chmury |
 | Dodatek Electrolux jest nieoficjalny | może przestać działać po zmianie API | tylko odczyt; zapas: gniazdko z pomiarem mocy |
+| Zmiana kanału Zigbee SmartGateway | urządzenia na baterie zostają offline | zrzut listy przed zmianą; budzenie przyciskiem; w ostateczności ponowne parowanie w Smart Life; cofnięcie: kanał z powrotem na 11 |
+| Łączenie sieci Thread Aqara z siecią Apple | ponowna konfiguracja M3, utrata scen, rozłączone urządzenia w Apple Home | nie łączymy (decyzja etapu 5) |
 | Lenovo (HA) leży | brak panelu i automatyzacji między systemami | sceny w hubach i Apple Home działają dalej; HA w nocnym `vzdump` |
 
 ## Kroki dla właściciela: etap 1 (Hue i Matter wykonane 15.11, LG w HOM-288)
@@ -126,4 +162,5 @@ Etap 2 (Aqara) opisuje [pilot HOM-258](aqara-home-assistant.md); DIRIGERA tak sa
 - SmartThings: [zmiany integracji z Home Assistantem](https://community.smartthings.com/t/changes-to-the-smartthings-integration-for-home-assistant-what-s-happening-and-what-you-need-to-do/311942) (4.11.2026; daty 2.12 i 15.12.2026).
 - IKEA: [DIRIGERA jako most Matter](https://www.ikea.com/gb/en/customer-service/knowledge/articles/2eg36928-3bd6-41b0-gd1d-2eg1c8d3g8e9.html); zgłoszenie o urządzeniach Thread za DIRIGERĄ: [home-assistant/core#160196](https://github.com/home-assistant/core/issues/160196).
 - Hue Bridge Pro w HA: [poprawka wykrywania BSB003](https://github.com/home-assistant/core/pull/151411) (wrzesień 2025).
+- Kanały i sieci Thread (etap 5): forum Aqara: [dołączanie M3 do sieci Thread Apple](https://forum.aqara.com/t/join-m3-to-apple-thread/1070), [Thread 1.4 w hubach](https://forum.aqara.com/t/updating-hubs-to-support-thread-1-4/225527), [zmiana kanału Zigbee w M3](https://forum.aqara.com/t/changing-zigbee-channel-on-m3/208012); [recenzja M3 (The Review Bench, kwiecień 2026)](https://thereviewbench.com/reviews/aqara-m3-hub-review/); Tuya: [kiedy bramka zmienia kanał Zigbee](https://support.tuya.com/en/help/_detail/K9i6bvsgi445r).
 - Electrolux: [Electrolux Care Integration V2 (Not Official)](https://github.com/albaintor/homeassistant_electrolux_status).
