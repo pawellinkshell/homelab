@@ -6,6 +6,8 @@
 
 > **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). Żadna usługa nie jest jeszcze do niego podpięta; OIDC w usługach dopiero po udanym teście passkeya na iPhonie. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
+> **Forward auth, 15 listopada 2026 r.:** przygotowane, wyłączone ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera, Homepage i Cezara, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth). Żadna usługa nie wymaga logowania przed udanym testem passkeya.
+
 ## Problem
 
 Każda usługa ma własny login i hasło. W domu wpisujesz je osobno w Immichu, Paperlessie, Firefly, Jellyfinie, Proxmoxie, webmailu i kilku panelach. Adresy to `192.168.51.12:8000`, bez HTTPS. Do tego agenci AI nie mają bezpiecznego sposobu, żeby obejrzeć usługę jak człowiek — tylko klucze API do pojedynczych testów.

@@ -23,6 +23,25 @@
 	tls internal
 }
 
+# Forward auth (HOM-232): one login through Pocket ID for services without their own login.
+# Usage inside a site, before reverse_proxy: `import sso`. Caddy asks oauth2-proxy (pocket-id stack,
+# profile "sso") about the session cookie; 2xx = pass with X-Auth-Request-* headers, 401 = go to
+# the login on lab.home:4180, which returns to this address after Pocket ID. Not imported by any
+# service yet: services switch only after the owner's passkey works (deploy/pocket-id/README.md).
+# Machine API exceptions go in front of it per site: `@maszyna remote_ip <ip>` +
+# `handle @maszyna { reverse_proxy ... }`, the rest in `handle { import sso; reverse_proxy ... }`.
+(sso) {
+	forward_auth 192.168.51.12:4180 {
+		uri /oauth2/auth
+		header_up X-Real-IP {remote_host}
+		copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Groups
+		@brak_sesji status 401
+		handle_response @brak_sesji {
+			redir https://lab.home:4180/oauth2/start?rd={scheme}://{hostport}{uri} 302
+		}
+	}
+}
+
 # Plain HTTP: the root certificate for devices (public, not a secret) and a redirect.
 # /etc/caddy/lab holds only index.html and homelab-ca.crt; the key lives in /etc/caddy/ca.
 http://lab.home, http://192.168.51.24 {
@@ -123,4 +142,20 @@ https://lab.home:1984 {
 https://lab.home:8123 {
 	import lan
 	reverse_proxy 192.168.51.11:80
+}
+
+# Login for forward auth (HOM-232): oauth2-proxy callback (/oauth2/*) and a test page that
+# shows who is logged in. Answers 502 until profile "sso" of the pocket-id stack runs.
+https://lab.home:4180 {
+	import lan
+	handle /oauth2/* {
+		reverse_proxy 192.168.51.12:4180 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		import sso
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Zalogowano: {http.request.header.X-Auth-Request-Email}" 200
+	}
 }

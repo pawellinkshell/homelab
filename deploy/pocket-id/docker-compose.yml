@@ -41,3 +41,59 @@ services:
       # WUD: plain vX.Y.Z tags only (also published: latest, v2, next). $$ = a literal $ in compose.
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
     restart: unless-stopped
+
+  # Forward auth (HOM-232): Caddy in CT 107 asks oauth2-proxy (/oauth2/auth) before letting a
+  # browser into a service without its own login; oauth2-proxy logs in through Pocket ID (OIDC).
+  # Off until the owner has a working passkey and created the OIDC client: profile "sso" starts
+  # only with COMPOSE_PROFILES=sso in .env (deploy/pocket-id/README.md „Jedno logowanie”).
+  # Stateless: the session lives in an encrypted cookie on lab.home (all ports share it).
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+    profiles: ["sso"]
+    depends_on:
+      - pocket-id
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "192.168.51.12:4180:4180"
+    volumes:
+      # Root of the homelab CA (public; http://lab.home/homelab-ca.crt): OIDC discovery and the
+      # token call go to https://lab.home:1411, which only this CA signs.
+      - ./homelab-ca.crt:/etc/homelab-ca.crt:ro
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_PROVIDER_DISPLAY_NAME: Pocket ID
+      OAUTH2_PROXY_OIDC_ISSUER_URL: https://lab.home:1411
+      OAUTH2_PROXY_PROVIDER_CA_FILES: /etc/homelab-ca.crt
+      OAUTH2_PROXY_CLIENT_ID: ${SSO_CLIENT_ID:-}
+      OAUTH2_PROXY_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      OAUTH2_PROXY_COOKIE_SECRET: ${SSO_COOKIE_SECRET:-}
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_SCOPE: openid email profile groups
+      OAUTH2_PROXY_OIDC_GROUPS_CLAIM: groups
+      # Who may log in is decided in Pocket ID (client „Allowed User Groups”), not here.
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      # One callback for every service: lab.home:4180 (Caddy). The session cookie is set for the
+      # host lab.home, which browsers send to every port, so one login covers all lab.home:<port>.
+      OAUTH2_PROXY_REDIRECT_URL: https://lab.home:4180/oauth2/callback
+      OAUTH2_PROXY_COOKIE_DOMAINS: lab.home
+      OAUTH2_PROXY_WHITELIST_DOMAINS: "lab.home:*"
+      OAUTH2_PROXY_COOKIE_NAME: _lab_sso
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_COOKIE_EXPIRE: 720h
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      # X-Forwarded-* from Caddy (rd= and the client IP in the log); redirects stay inside lab.home.
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_UPSTREAMS: static://202
+      OAUTH2_PROXY_SHOW_DEBUG_ON_ERROR: "false"
+    # Distroless image (no shell, no curl): health is GET /ping from Gatus and smoke, no healthcheck.
+    labels:
+      wud.tag.include: '^v\d+\.\d+\.\d+$$'
+    restart: unless-stopped
