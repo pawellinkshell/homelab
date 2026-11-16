@@ -63,14 +63,49 @@ ZATWIERDZONE_A = frozenset((
     "infopigula.pl", "eu.temuemail.com", "m1.email.samsung.com", "info.glovoapp.com",
     "alertbilecik.pl", "news.caffenero.com", "mail.adobe.com", "update.strava.com",
     "vangraaf.com", "timcatering.pl", "eu-shop.temuemail.com", "insideapple.apple.com",
-    "emea.garmin.com", "risescience.com", "selections.aliexpress.com"))
+    "emea.garmin.com", "risescience.com", "selections.aliexpress.com",
+    # HOM-287, owner approval 2026-11-16 (whole dry list, sensitive categories excluded)
+    "mail.xing.com", "duolingo.com", "facebookmail.com", "medium.com", "cambly.com",
+    "substack.com", "helion.pl", "glassdoor.com", "update.pyszne.pl", "spotify.com",
+    "quora.com", "kinonh.pl", "npp.run", "news.douglas.pl", "komoot.de", "empatify.pl",
+    "news.email.ikea.pl", "sg.booking.com", "klubprzedsiebiorczosci.pl", "yanosik.pl",
+    "beautynews.douglas.pl", "educative.io", "snyk.io", "eyeshield.com", "travel.wizznews.com",
+    "newsletteryeuro.sg.im4.pl", "dietly.pl", "mailing.doz.pl", "mailing.lot.com",
+    "kombinatkonopny.pl", "discover.pinterest.com", "nvgaming.nvidia.com",
+    "mail.aliexpress.com", "deals.aliexpress.com", "aliexpress.com", "renex.pl",
+    "members.netflix.com", "mail.my.mediamarkt.pl", "moyaexpress.pl",
+    "newarrival.aliexpress.com", "e.iqos.com", "marketing.electrolux.com", "clearly.eu",
+    "ifttt.com", "siepomaga.pl", "mail.packtpub.com", "t.mail.coursera.org",
+    "news.philips-hue.com", "mail.free-now.com", "notino.pl", "kiwi.com",
+    "mkt.getyourguide.com", "email.deporvillage.com", "explore.pinterest.com",
+    "email.philips-hue.com", "priority.facebookmail.com", "marketing.couchsurfing.com",
+    "mp1.tripadvisor.com", "me.vangraaf.com", "brave.courses", "join.netflix.com",
+    "notice.aqara.com", "inspire.pinterest.com", "mail.instagram.com", "mail.nordvpn.com",
+    "mailing.traficar.pl", "doz.pl", "coupert.com", "devjssummit.pl", "ratemytrail.com",
+    "gravityblankets.pl", "ecom1.logitech.com", "irobot.pl", "bialystokbiega.pl",
+    "service.tiktok.com", "first-backer.com", "ideas.pinterest.com", "mail.omevo.com",
+    "e.linkedin.com", "strava.com", "pledgebox.com", "news.omio.com", "email.heygen.com",
+    "learn.heygen.com", "novodom.pl", "messaging.logitech.com", "pmail.levenger.com",
+    "rides-marketing.bolt.eu", "info.rankomat.pl", "m.mail.coursera.org", "nedm.asus.com"))
 ZATWIERDZONE_B = frozenset((
     "wish.com", "send.grammarly.com", "n.buyvip.com", "brainmd.com", "mailing.grono.net.pl",
     "meetup.com", "friscomail.pl", "pilot.wp.pl", "tme.eu", "info-dnia.pl", "codecademy.com",
     "huel.com", "mail.wolt.com", "mz-store.co.uk", "news.edarling.pl", "comms.evernote.com",
     "thesleepdoctor.com", "nozbe.com", "mailersp1.binance.com", "mailersp2.binance.com",
     "deallx.pl", "4developers.org.pl", "yourkit.com", "skarbnicanarodowa.pl",
-    "e.circlekextra.pl"))
+    "e.circlekextra.pl",
+    # HOM-287, owner approval 2026-11-16 (whole dry list, sensitive categories excluded)
+    "twitter.com", "indiegogo.com", "n.westwing.pl", "additudemag.com", "amenclinics.com",
+    "bounces.infopraca.pl", "mailer.netflix.com", "pluralsight.com", "email.huel.com",
+    "email.meetup.com", "eu.ph.mc.philips.com", "abfoto.pl", "e.informit.net", "tactiq.io",
+    "implebot.net", "nl.westwingnow.pl", "pcadvisors.pl", "sleep.me", "e.gallup.com",
+    "postman.com", "kanbanprzykawie.pl", "marketing.allegro.pl", "news-luxoft.com", "vitay.pl",
+    "email.withings.com", "news.tradeinn.com", "send.booksy.com", "mail.xmind.net",
+    "n.infopraca.pl", "slot.org.pl", "elitehrv.com", "bizagi.com", "travis-ci.org",
+    "codeschool.com", "duka.com", "make.com", "newsletter.elfadistrelec.com",
+    "mail.beehiiv.com", "promos.pluralsight.com", "email2.gog.com", "player.pl", "fitline.com",
+    "polar.com", "newsletter.seat.pl", "securitymag.pl", "yamatooo.net", "axence.net",
+    "payscale.com", "cuisine-des-pros.com", "mail.grammarly.com", "progrupa.com", "docker.com"))
 
 HOSTY = {"wp": "imap.wp.pl", "gmail": "imap.gmail.com", "gmail2": "imap.gmail.com",
          "gmail3": "imap.gmail.com", "outlook": "outlook.office365.com",
@@ -360,7 +395,7 @@ def przenies_uidy(imap, uidy, cel, capab):
 
 def zwolnij(imap, capab, zapis):
     """Leave the selected folder. Never CLOSE after a read-write SELECT: CLOSE expunges every
-    message flagged \Deleted, also ones flagged by other clients. UNSELECT (RFC 3691) leaves
+    message flagged \\Deleted, also ones flagged by other clients. UNSELECT (RFC 3691) leaves
     without expunge; without it the next SELECT or LOGOUT deselects without expunge too."""
     if not zapis:
         imap.close()          # read-only (EXAMINE): CLOSE never expunges
