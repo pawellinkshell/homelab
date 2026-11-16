@@ -78,7 +78,7 @@ Jak to działa:
 
 - HA widzi Aqarę przez most Matter M3 (pilot wyżej). Wszystkie encje integracji **Matter** w HA pochodzą dziś z M3, więc filtr „encje integracji Matter” = Aqara. Hue jest w HA przez integrację Hue, więc do filtra nie wpada.
 - HomeKit Bridge nie umie filtrować po integracji ani po urządzeniu, tylko po liście encji. Listę robi szablon niżej: właściciel wkleja go w HA (Narzędzia deweloperskie → Szablon), a wynik (gotowy YAML) dopisuje na końcu `configuration.yaml`. Listy encji nie trzymamy w repo: agent nie ma dostępu do HA, a lista zmienia się z urządzeniami. Lista jest stała: nowe urządzenie Aqara trafi do Apple Home dopiero po ponownym uruchomieniu szablonu i podmianie bloku. Gdy do integracji Matter dojdą inne huby (np. DIRIGERA, [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263)), ich encje trzeba z wyniku usunąć, bo są już w Apple Home natywnie.
-- Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Jeśli w wyniku trafi się przełącznik ustawień (np. dioda, blokada dziecięca), wystarczy usunąć jego linię przed wklejeniem. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
+- Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Jeśli w wyniku trafi się przełącznik ustawień (np. dioda, blokada dziecięca), wystarczy usunąć jego linię przed wklejeniem. Przełącznik sceny Aqara „Włącz gniazdka” (M3 wystawia scenę jako przełącznik) zostaje celowo: Siri może ją uruchomić. Gdy szablon nie znajdzie żadnej encji, zamiast YAML-a wypisze błąd: pustego filtra nie wklejać, bo HomeKit Bridge wystawiłby wtedy wszystkie encje HA. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
 - Most nazywa się „HA Aqara”, działa w HA (VM 100, `192.168.51.11`) na porcie **21063** i ogłasza się przez mDNS w tej samej sieci co HomePod; HA OS nie ma zapory, więc nic nie trzeba otwierać. `advertise_ip` wymusza adres LAN (HA ma też wewnętrzne sieci Dockera).
 - **Nazwy** akcesoriów w Apple Home to nazwy encji z HA (z mostu M3, czyli jak w aplikacji Aqara). **Pomieszczeń** HomeKit Bridge nie przenosi: przy parowaniu Dom pyta o pokój dla każdego akcesorium (można przypisać od razu albo później). Siri działa po nazwie także bez pokoju.
 - Kod parowania pokazuje HA w powiadomieniu (kod QR). **Nie zapisujemy go nigdzie** (repo, Linear, czat).
@@ -98,6 +98,9 @@ Szablon (HA → Narzędzia deweloperskie → Szablon; wynik po prawej):
     {%- set ns.encje = ns.encje + [e] -%}
   {%- endif -%}
 {%- endfor -%}
+{%- if ns.encje | count == 0 -%}
+BŁĄD: 0 encji. NIE WKLEJAĆ (pusty filtr = HomeKit wystawi wszystko, z duplikatami Hue).
+{%- else -%}
 # HOM-289: Aqara z HA do Apple Home. Encji: {{ ns.encje | count }} (limit HomeKit: 150 na most)
 homekit:
   - name: HA Aqara
@@ -108,6 +111,7 @@ homekit:
 {%- for e in ns.encje %}
         - {{ e }}
 {%- endfor %}
+{%- endif %}
 ```
 
 Sprawdzenie (agent, z CT 103): w mDNS pojawia się usługa `_hap._tcp` z adresu `192.168.51.11`, port 21063, po sparowaniu z flagą `sf=0`.
