@@ -459,7 +459,7 @@ Sprawdzenie: `docker exec poczta-odsiew python /app/odsiew.py przeglad --wyslij`
 
 ## Sprzątanie skrzynek źródłowych
 
-Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Reklamy i martwe źródła trafiają do Kosza w skrzynkach u dostawców (Gmail, WP i pozostałe). W archiwum zostają. Właściciel zatwierdził listę 15.11.2026.
+Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Reklamy i martwe źródła trafiają do Kosza w skrzynkach u dostawców (Gmail, WP i pozostałe). W archiwum zostają. Właściciel zatwierdził listę 15.11.2026, a resztę domen (91 w A, 52 w B, bez kategorii wrażliwych) 16.11.2026 w [HOM-287](https://linear.app/pawel-linkshell-homelab/issue/HOM-287).
 
 | Pole | Wartość |
 |---|---|
@@ -473,8 +473,8 @@ Zadanie [HOM-173](https://linear.app/pawel-linkshell-homelab/issue/HOM-173). Rek
 
 Tylko domeny nadawców wymienione z nazwy w zatwierdzonej liście (`ZATWIERDZONE_A` i `ZATWIERDZONE_B` w skrypcie). Nowa domena wymaga nowej zgody właściciela w Linear i zmiany listy w PR.
 
-- **Lista A, szum:** 15 domen. Drzewo reguł nadal daje wiadomości etykietę `szum`.
-- **Lista B, martwe źródła:** 24 pozycje z listy właściciela, w kodzie 25 domen (binance ma dwie). Spoza drzewa, więc `pilot.wp.pl` (dziś w drzewie) jest pomijane. Wiadomość masowa (nagłówki listy) i nigdy nieprzeczytana.
+- **Lista A, szum:** 106 domen (15 z HOM-173 i 91 z HOM-287). Drzewo reguł nadal daje wiadomości etykietę `szum`.
+- **Lista B, martwe źródła:** 77 domen (25 z HOM-173, w tym dwie binance, i 52 z HOM-287). Spoza drzewa, więc `pilot.wp.pl` (dziś w drzewie) jest pomijane. Wiadomość masowa (nagłówki listy) i nigdy nieprzeczytana.
 
 Zawsze zostają w skrzynce:
 
