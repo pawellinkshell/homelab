@@ -593,6 +593,26 @@ class Offsite(unittest.TestCase):
         self.assertNotIn("NOTICE", out)
         self.assertEqual(self.k.clean(notice), "")
 
+    def test_causes_skip_cancelled_uploads_and_urls(self):   # HOM-251 16.11
+        pid = "fa44cec3f46a29701de1619541f30102f7db74ffe835b3226baa6f5726094aa4"
+        text = "\n".join([
+            "rclone: 2026/11/16 05:00:01 NOTICE: Google drive root 'x': Shared client_id",
+            f"Save(<data/{pid[:10]}>) returned error, retrying after 1s: unexpected HTTP response (500)",
+            f"rclone: 2026/11/16 05:01:02 ERROR : data/fa/{pid}: Post request put error: googleapi: "
+            "Error 403: Rate Limit Exceeded, rateLimitExceeded",
+            f"rclone: 2026/11/16 05:02:02 ERROR : data/fa/{pid.replace('a', 'b')}: Post request put "
+            "error: googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded",
+            "rclone: 2026/11/16 05:15:52 ERROR : data/fa/x: Post \"https://www.googleapis.com/upload/"
+            "drive/v3/files?upload_id=ABC&session_crd=X\": context canceled",
+            '{"message_type":"exit_error","code":1,"message":"Fatal: unable to save snapshot"}'])
+        found = self.k.causes(text)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("ERROR : data/fa/"))
+        self.assertIn("rateLimitExceeded", found[0])
+        stderr = "przyczyna: " + found[0] + "\n" + "x" * 500 + " Fatal"
+        self.assertIn("rateLimitExceeded", self.k.headline(stderr, 300))
+        self.assertTrue(self.k.headline("tail Fatal").endswith("Fatal"))
+
     def test_restic_returns_stdout_and_stderr(self):
         self.k.restic_cmd = lambda *a: ["sh", "-c",
             "echo 'created restic repository abc'; echo 'x NOTICE: client_id' >&2; echo oops >&2"]
@@ -643,6 +663,9 @@ class Offsite(unittest.TestCase):
         backup = [a for a in self.args() if " backup " in a][0]
         self.assertIn("--limit-upload 1500", backup)
         self.assertIn("--bwlimit 1500k:off", backup)
+        self.assertIn("--tpslimit 8", backup)
+        self.assertIn("--drive-chunk-size 32M", backup)
+        self.assertIn("rclone.connections=2", backup)
         self.assertIn("--exclude /mnt/crucial/immich/thumbs", backup)
         for s in self.k.SOURCES:
             self.assertIn(os.path.join(self.k.CRUCIAL, s), backup)
@@ -804,7 +827,8 @@ class Offsite(unittest.TestCase):
     def test_units_stop_before_backup_window(self):
         self.assertIn("OnCalendar=*-*-* 05:00", read("kopia-poza-domem.timer"))
         unit = read("kopia-poza-domem.service")
-        self.assertIn("RuntimeMaxSec=20h30min", unit)   # 05:00 + 20 h 30 min = 01:30 < 01:55
+        self.assertIn("TimeoutStartSec=20h30min", unit)   # 05:00 + 20 h 30 min = 01:30 < 01:55
+        self.assertNotIn("\nRuntimeMaxSec", unit)          # ignored with Type=oneshot
         self.assertIn("KillMode=mixed", unit)
         self.assertIn("Environment=KOPIA_LIMIT_KIB=", unit)
 

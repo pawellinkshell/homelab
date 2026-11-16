@@ -15,7 +15,9 @@ ExecStart=/usr/local/sbin/kopia-poza-domem nocna
 SuccessExitStatus=3
 # Start 05:00, koniec najpóźniej ok. 01:30, przed oknem nocnego backupu 01:55.
 # Pierwsze wysyłanie (ok. 700 GB) trwa kilka dób; przerwany restic wznawia następnego dnia.
-RuntimeMaxSec=20h30min
+# Type=oneshot ignoruje RuntimeMaxSec (systemd w dzienniku 14.11), limit daje TimeoutStartSec:
+# po nim SIGTERM jak przy stop (HOM-251).
+TimeoutStartSec=20h30min
 # SIGTERM tylko do skryptu: przekazuje SIGINT do restica, który zapisuje indeks.
 KillMode=mixed
 TimeoutStopSec=180
