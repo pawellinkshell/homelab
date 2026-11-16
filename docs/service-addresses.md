@@ -111,7 +111,8 @@ Tak samo dla gości PVE z `ip=dhcp` i z adresem ustawionym statycznie w PVE: rez
 | `.18` | CT 201 `iphone-kopia` (na ASUS-ie) | po utworzeniu CT | `iphone-kopia` | Kopia iPhone'a przez Wi-Fi ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)); działa tylko w nocnym oknie ASUS-a; adres statyczny w PVE, rezerwacja do dodania |
 | `.19` | Roomba s9+ (iRobot) | `50:14:79:6B:4C:D9` | `roomba-s9` | Robot sprzątający; `roomba-s9.home`; lokalne MQTT `8883` dla inwentarza i integracji iRobot w HA; rezerwacja na routerze ([HOM-275](https://linear.app/pawel-linkshell-homelab/issue/HOM-275)) |
 | `.20` | Braava jet m6 (iRobot) | `50:14:79:75:6D:C9` | `braava-m6` | Robot mopujący; `braava-m6.home`; jak wyżej ([HOM-275](https://linear.app/pawel-linkshell-homelab/issue/HOM-275)) |
-| `.21`–`.22` | — | — | — | Wolne; proponowane dla pralki i suszarki ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)), dlatego dysk sieciowy dostał `.23` |
+| `.21` | Pralka Samsung | na routerze | `pralka` | `pralka.home`; Wi-Fi IoT, z CT 103 niedostępna; dla integracji LocalThings w HA; rezerwacja na routerze ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)) |
+| `.22` | Suszarka Samsung | na routerze | `suszarka` | `suszarka.home`; jak wyżej ([HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264)) |
 | `.23` | CT 106 `nas` | `BC:24:11:4E:A5:06` | `nas` | Dysk sieciowy (Samba, `smb://nas.home`) ([HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281)); adres statyczny i MAC ustawione w PVE przy tworzeniu CT; rezerwacja do dodania |
 | `.24` | CT 107 `lab` | `BC:24:11:6C:07:24` | `lab` | Reverse proxy HTTPS z własnym CA (Caddy), `lab.home`; adres statyczny i MAC ustawione w PVE, rezerwacja na routerze ([HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230)) |
 | `.25` | CT 108 `bramka` | `BC:24:11:6C:08:25` | `bramka` | Bramka podglądu dla agentów (Caddy + przeglądarka agentów), porty `8200`–`8205`; adres statyczny i MAC ustawione w PVE przy tworzeniu CT, rezerwacja do dodania ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)) |
@@ -146,6 +147,8 @@ Urządzenia z włączonym Tailscale (także w domu) wysyłają nazwy `home` prze
 | `iphone-kopia.home` | `192.168.51.18` | ✅ (przez router, po dodaniu rezerwacji) | ✅ |
 | `roomba-s9.home` | `192.168.51.19` | ✅ (przez router) | ✅ |
 | `braava-m6.home` | `192.168.51.20` | ✅ (przez router) | ✅ |
+| `pralka.home` | `192.168.51.21` | ✅ (przez router) | ✅ |
+| `suszarka.home` | `192.168.51.22` | ✅ (przez router) | ✅ |
 | `nas.home` | `192.168.51.23` | ✅ (przez router, po dodaniu rezerwacji) | ✅ |
 | `lab.home` | `192.168.51.24` | ✅ (przez router, po dodaniu rezerwacji) | ✅ (po dodaniu rezerwacji) |
 
