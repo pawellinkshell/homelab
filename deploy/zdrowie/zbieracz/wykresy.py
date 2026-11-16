@@ -7,11 +7,16 @@ same measurement, tags and timestamp.
 
 Measurements:
   withings     tag typ=<name>, field wartosc          one point per Withings measure group
+               API points carry tag urzadzenie; points from the Health Mate „Download my data”
+               zip in withings/eksport/ carry tag zrodlo=eksport and are skipped when the API
+               has the same type and time (HOM-328)
   tanita       fields per CSV column                   one point per weighing
   garmin_dzien fields from the daily summary/sleep/HRV  one point per day (local midnight)
   apple        tag typ=<name>, zrodlo=<sourceName>, field wartosc
                Withings history (blood pressure, heart rate, weight) from an Apple Health
-               export in apple/eksport/ (fallback while the Withings API is not authorised)
+               export in apple/eksport/ (fallback while the Withings API is not authorised);
+               records written by Withings are skipped when Withings data has the same type
+               and time (the Withings export or API is the original)
 
 Tanita rows come from SmartScaleConnect CSV snapshots and from My TANITA export CSVs in
 tanita/eksport/ (other column names, mapped to the same field names; snapshots win).
@@ -118,7 +123,8 @@ def _load_json(path):
         return json.loads(f.read().decode("utf-8"))
 
 
-def withings_points(root):
+def _withings_api(root):
+    """Withings API pages → {(typ, deviceid, ts): value}; the latest edit of a group wins."""
     groups = {}
     for _day, name, ext, path in archiwum.latest(root, "withings"):
         if ext != "json" or not name.startswith("getmeas"):
@@ -130,7 +136,7 @@ def withings_points(root):
                 continue
             if gid not in groups or (g.get("modified") or 0) >= (groups[gid].get("modified") or 0):
                 groups[gid] = g
-    rows = []
+    out = {}
     for gid, g in sorted(groups.items()):
         if g.get("deleted"):
             continue
@@ -140,10 +146,104 @@ def withings_points(root):
             if t is None or val is None:
                 continue
             value = round(val * 10 ** (m.get("unit") or 0), 6)
-            rows.append(line("withings", {"typ": WITHINGS_TYPES.get(t, f"typ_{t}"),
-                                          "urzadzenie": g.get("deviceid") or ""},
-                             {"wartosc": float(value)}, g["date"]))
-    return rows
+            out[(WITHINGS_TYPES.get(t, f"typ_{t}"), g.get("deviceid") or "", int(g["date"]))] = \
+                float(value)
+    return out
+
+
+# Health Mate „Download my data” zip (HOM-328). Times are local (Europe/Warsaw), checked
+# against the same readings in Apple Health. Column → type, per CSV file in the zip.
+WITHINGS_EXPORT_COLUMNS = {
+    "bp.csv": {"Systolic": "cisnienie_skurczowe", "Diastolic": "cisnienie_rozkurczowe",
+               "Heart rate": "tetno"},
+    "weight.csv": {"Weight (kg)": "waga", "Fat mass (kg)": "masa_tluszczu",
+                   "Bone mass (kg)": "masa_kosci", "Muscle mass (kg)": "masa_miesni",
+                   "Hydration (kg)": "woda"},
+    "height.csv": {"Height (m)": "wzrost"},
+}
+# other.csv (type,date,value,unit,position): ECG and HRV results of the watch / BPM Core.
+WITHINGS_EXPORT_OTHER = {
+    "QRS interval duration": "qrs", "PR interval duration": "pr", "QT interval duration": "qt",
+    "Corrected QT interval duration": "qtc", "Atrial fibrillation result": "ekg_migotanie",
+    "Valvular heart disease result": "ekg_zastawki", "HR RMS SD": "hrv_rmssd",
+    "HR SD NN": "hrv_sdnn", "HR PNN 50": "hrv_pnn50",
+}
+# aggregates_<name>.csv (date,value): one value per day, stored at local midnight.
+WITHINGS_EXPORT_DAILY = {
+    "aggregates_steps.csv": "kroki", "aggregates_distance.csv": "dystans_m",
+    "aggregates_elevation.csv": "pietra", "aggregates_calories_earned.csv": "kcal_aktywne",
+    "aggregates_calories_passive.csv": "kcal_pasywne",
+}
+# Not charted: raw_tracker_* (intraday tracker samples), signal.csv (raw ECG waveforms),
+# activities.csv, account/user/devices/note/user_survey. They stay in the archived zip.
+
+
+def _slug(s):
+    s = s.lower().translate(str.maketrans("ąćęłńóśźż", "acelnoszz"))
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+
+
+def _local_ts(s, fmt="%Y-%m-%d %H:%M:%S"):
+    try:
+        return int(datetime.datetime.strptime(s.strip(), fmt).replace(tzinfo=TZ).timestamp())
+    except (AttributeError, ValueError):
+        return None
+
+
+def _withings_export_zip(z):
+    """Yield (typ, ts, value) from one Health Mate export zip. Bad cells are skipped."""
+    members = {n.rsplit("/", 1)[-1]: n for n in z.namelist()}
+
+    def rows(name):
+        if name not in members:
+            return []
+        return csv.DictReader(io.StringIO(z.read(members[name]).decode("utf-8-sig")))
+
+    for name, cols in WITHINGS_EXPORT_COLUMNS.items():
+        for r in rows(name):
+            ts = _local_ts(r.get("Date") or "")
+            if ts is None:
+                continue
+            for col, typ in cols.items():
+                v = _num(r.get(col))
+                if v is not None:
+                    yield typ, ts, v
+    for r in rows("other.csv"):
+        ts, v, typ = _local_ts(r.get("date") or ""), _num(r.get("value")), r.get("type") or ""
+        if ts is not None and v is not None and typ:
+            yield WITHINGS_EXPORT_OTHER.get(typ) or _slug(typ), ts, v
+    for name, typ in WITHINGS_EXPORT_DAILY.items():
+        for r in rows(name):
+            ts, v = _local_ts(r.get("date") or "", "%Y-%m-%d"), _num(r.get("value"))
+            if ts is not None and v is not None:
+                yield typ, ts, v
+
+
+def _withings_export(root):
+    """All Withings export zips → {(typ, ts): value}; later files (by name) win."""
+    out = {}
+    for path in _export_files(root, "withings", (".zip",)):
+        with zipfile.ZipFile(path) as z:
+            for typ, ts, v in _withings_export_zip(z):
+                out[(typ, ts)] = v
+    return out
+
+
+def _withings_all(root):
+    """API points plus export points the API does not have: {(typ, tags, ts): value}."""
+    api = _withings_api(root)
+    have = {(typ, ts) for typ, _dev, ts in api}
+    out = {(typ, (("urzadzenie", dev),), ts): v for (typ, dev, ts), v in api.items()}
+    for (typ, ts), v in _withings_export(root).items():
+        if (typ, ts) not in have:
+            out[(typ, (("zrodlo", "eksport"),), ts)] = v
+    return out
+
+
+def withings_points(root, data=None):
+    data = _withings_all(root) if data is None else data
+    return [line("withings", {"typ": typ, **dict(tags)}, {"wartosc": v}, ts)
+            for (typ, tags, ts), v in sorted(data.items())]
 
 
 def _export_files(root, source, exts):
@@ -285,8 +385,10 @@ def _apple_records(stream):
 APPLE_XML = ("export.xml", "eksport.xml")
 
 
-def apple_points(root):
-    """Apple Health export (zip or export.xml) → selected records; later exports win."""
+def apple_points(root, withings=frozenset()):
+    """Apple Health export (zip or export.xml) → selected records; later exports win.
+    `withings` = {(typ, ts)} already charted from Withings: records written by the Withings
+    app with the same type and time are skipped (no double line on the charts)."""
     seen = {}
     for path in _export_files(root, "apple", (".zip", ".xml")):
         if path.lower().endswith(".xml"):
@@ -301,13 +403,17 @@ def apple_points(root):
                 with z.open(member) as f:
                     recs = list(_apple_records(f))
         for typ, src, ts, value in recs:
+            if (typ, ts) in withings and "withings" in src.lower():
+                continue
             seen[(typ, src, ts)] = value
     return [line("apple", {"typ": typ, "zrodlo": src}, {"wartosc": value}, ts)
             for (typ, src, ts), value in sorted(seen.items())]
 
 
 def points(root):
-    return withings_points(root) + tanita_points(root) + garmin_points(root) + apple_points(root)
+    w = _withings_all(root)
+    return (withings_points(root, w) + tanita_points(root) + garmin_points(root)
+            + apple_points(root, {(typ, ts) for typ, _tags, ts in w}))
 
 
 class Influx:
