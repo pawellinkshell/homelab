@@ -89,7 +89,7 @@ API nie zawsze oddaje wszystko z lat wstecz, dlatego raz pobierasz pełne ekspor
       scp ~/Downloads/data_XXX_123.zip root@192.168.51.10:/mnt/crucial/zdrowie/do-importu/withings/
       ```
 
-3. Na wykresach pojawia się cała historia z eksportu: ciśnienie i tętno, waga, wyniki EKG. Gdy API Withings działa, przy tym samym pomiarze wygrywa API; kolejny eksport zastępuje wartości z poprzedniego. Kopie pomiarów Withings z Apple Zdrowie nie są dublowane.
+3. Na wykresach pojawia się cała historia z eksportu: ciśnienie i tętno, waga, wyniki EKG. Gdy API Withings działa, przy tym samym pomiarze wygrywa API; kolejny eksport zastępuje wartości z poprzedniego (pomiar usunięty w aplikacji zostaje na wykresach ze starszego eksportu). Kopie pomiarów Withings z Apple Zdrowie nie są dublowane.
 
 Kopiowanie z Maca (przykład dla Garmina; nazwę pliku zmieniasz na swoją):
 

@@ -401,6 +401,17 @@ class WithingsExport(Tmp):
         self.assertEqual(a.points, b.points)
         self.assertTrue(a.points)
 
+    def test_hand_copied_unstamped_export_is_oldest(self):
+        later = self._zip("data_ABC_9.zip", **{"height.csv": 'Date,"Height (m)",Comments\n'
+                                                             '"2022-05-12 10:00:00",1.82,\n'})
+        self.assertRegex(os.path.basename(later), r"^\d{8}T\d{6}Z-")
+        d = os.path.dirname(later)
+        first = self._zip("data_ABC_1.zip")          # 1.80, then moved to an unstamped name
+        os.rename(first, os.path.join(d, "data_ABC_1.zip"))
+        rows = [r for r in wykresy.withings_points(self.root) if "typ=wzrost" in r]
+        self.assertEqual(rows, [f"withings,typ=wzrost,zrodlo=eksport wartosc=1.82 "
+                                f"{self._ts(2022, 5, 12, 10)}"])
+
     def test_zip_without_known_csvs_gives_nothing(self):
         import zipfile
         path = os.path.join(self.tmp.name, "inny.zip")

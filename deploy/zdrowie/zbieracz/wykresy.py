@@ -220,7 +220,7 @@ def _withings_export_zip(z):
 
 
 def _withings_export(root):
-    """All Withings export zips → {(typ, ts): value}; later files (by name) win."""
+    """All Withings export zips → {(typ, ts): value}; later imports win."""
     out = {}
     for path in _export_files(root, "withings", (".zip",)):
         with zipfile.ZipFile(path) as z:
@@ -246,12 +246,18 @@ def withings_points(root, data=None):
             for (typ, tags, ts), v in sorted(data.items())]
 
 
+_EXPORT_STAMP = re.compile(r"^\d{8}T\d{6}Z-")
+
+
 def _export_files(root, source, exts):
     d = os.path.join(root, source, "eksport")
     try:
         names = sorted(os.listdir(d))
     except FileNotFoundError:
         return []
+    # Oldest first, so later exports win. archiwum.import_export prefixes the import stamp;
+    # a file without it (copied by hand, HOM-328) counts as older than every stamped one.
+    names = sorted(names, key=lambda n: (bool(_EXPORT_STAMP.match(n)), n))
     return [os.path.join(d, n) for n in names if n.lower().endswith(exts)]
 
 
