@@ -16,6 +16,12 @@ A background session (started by scripts/agent/handoff) acts on it itself; in th
 session the decision is also shown as a warning. A background session cannot run /compact,
 so `compact` becomes `handoff` there.
 
+Weekly limit (HOM-340): on every check, whatever the context size, the `limit_tydzien` reading
+is sampled into its own history and forecast to the weekly reset (week_forecast); a change of
+state is logged and told once per session (the owner also gets a Polish warning).
+scripts/agent/handoff reads the same forecast through week_status(): while it is `over`, only
+--urgent sessions start, and they run on Sonnet.
+
 Progress mode (agents call it at each stage; the format is in the OKF card token-economy):
     python3 .claude/hooks/limit-guard.py progress <stage> [--criteria 3/5] [--issue HOM-xx]
 
@@ -33,8 +39,9 @@ from zoneinfo import ZoneInfo
 HOME = os.path.expanduser("~")
 USAGE = os.environ.get("LIMIT_GUARD_USAGE", "/var/lib/claude-usage/usage.json")
 HANDOFF_LOG = os.environ.get("HANDOFF_LOG", os.path.join(HOME, ".local/state/claude-handoff/log.jsonl"))
-STATE_DIR = os.path.join(HOME, ".cache/claude-limit-guard")
-LOG = os.path.join(HOME, ".local/state/claude-limit-guard/decisions.jsonl")
+STATE_DIR = os.environ.get("LIMIT_GUARD_STATE", os.path.join(HOME, ".cache/claude-limit-guard"))
+LOG = os.environ.get("LIMIT_GUARD_LOG",
+                     os.path.join(HOME, ".local/state/claude-limit-guard/decisions.jsonl"))
 TZ = ZoneInfo("Europe/Warsaw")
 CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
@@ -54,6 +61,15 @@ UNIT_MIN = 60            # minutes for a whole unit when the session has no usab
 MIN_PROGRESS = 15        # below this the session's own pace is not trusted
 JEV_TIMEOUT = 8          # s; the hook timeout in settings.json is 20 s
 
+# Weekly limit (HOM-340): projected % at the weekly reset; from WEEK_FULL on, handoff starts
+# only urgent sessions and moves Opus to Sonnet (scripts/agent/handoff).
+WEEK_FULL = 100          # projected % at the reset that counts as "over"
+WEEK_DAYS = 7            # length of the weekly window (start = reset - 7 days)
+WEEK_WINDOW_H = 24       # trend from the readings of the last 24 h ...
+WEEK_MIN_SPAN_H = 6      # ... spanning at least 6 h and 3 readings, else the week's average pace
+WEEK_MAX_AGE = 2 * 3600  # s; an older usage.json gives no weekly forecast (as in handoff)
+WEEK_KEEP = 8 * 86400    # s of weekly readings kept
+
 # Stage → progress %. "implement" grows with the checked acceptance criteria up to "tests".
 STAGES = {"plan": 5, "implement": 15, "tests": 45, "pr": 55, "ci": 65, "review": 75,
           "merge": 85, "deploy": 92, "done": 100}
@@ -72,6 +88,19 @@ WARN_PL = {
                "Po bieżącym kroku: /compact albo nowa sesja.",
     "handoff": "Strażnik limitu: limit 5 h skończy się przed końcem zadania ({why}). "
                "Po bieżącym kroku: checkpoint i przekazanie (handoff).",
+}
+WEEK_MESSAGES = {
+    "over": ("Limit guard (HOM-340): the weekly limit will reach 100% before its reset ({why}). "
+             "scripts/agent/handoff now starts only --urgent sessions and runs them on Sonnet. "
+             "Finish this unit economically (read ranges, no subagents, no extra review rounds); "
+             "park non-urgent next steps in Linear instead of handing off."),
+    "ok": ("Limit guard (HOM-340): the weekly forecast is back under 100% ({why}); handoff "
+           "works as usual."),
+}
+WEEK_WARN_PL = {
+    "over": "Strażnik limitu: limit tygodniowy dojdzie do 100% przed odnowieniem ({why}). "
+            "Nowe sesje w tle startują tylko pilne (--urgent) i na Sonnecie.",
+    "ok": "Strażnik limitu: prognoza limitu tygodniowego znów poniżej 100% ({why}).",
 }
 
 
@@ -98,8 +127,10 @@ def parse_usage(text, now):
     return int(pct), reset.timestamp()
 
 
-def sample(now, history_path):
-    """Append the current usage.json reading to the history (once per file write); return readings."""
+def sample(now, history_path, key="limit_5h", keep=HISTORY_KEEP, usage=None, max_age=USAGE_MAX_AGE):
+    """Append the current usage.json `key` reading to the history (once per file write);
+    return readings."""
+    usage = usage or USAGE
     readings = []
     try:
         with open(history_path) as f:
@@ -107,13 +138,14 @@ def sample(now, history_path):
     except (OSError, ValueError):
         readings = []
     try:
-        mtime = os.path.getmtime(USAGE)
-        if now - mtime <= USAGE_MAX_AGE and not any(r.get("ts") == mtime for r in readings):
-            with open(USAGE) as f:
-                parsed = parse_usage(json.load(f).get("limit_5h", ""), mtime)
+        mtime = os.path.getmtime(usage)
+        if now - mtime <= max_age and not any(r.get("ts") == mtime for r in readings):
+            with open(usage) as f:
+                parsed = parse_usage(json.load(f).get(key, ""), mtime)
             if parsed:
                 readings.append({"ts": mtime, "pct": parsed[0], "reset": parsed[1]})
-                readings = [r for r in readings if now - r["ts"] <= HISTORY_KEEP]
+                readings = [r for r in readings if now - r["ts"] <= keep]
+                os.makedirs(os.path.dirname(history_path), exist_ok=True)
                 tmp = history_path + ".tmp"
                 with open(tmp, "w") as f:
                     f.write("".join(json.dumps(r) + "\n" for r in readings))
@@ -142,6 +174,69 @@ def forecast(readings, now):
     if rate > 0:
         to_full = max(0.0, (100 - last["pct"]) / rate - (now - last["ts"]) / 60)
     return {"pct": last["pct"], "rate": round(rate, 3), "to_full": to_full, "to_reset": to_reset}
+
+
+def week_forecast(readings, now):
+    """Weekly limit forecast (HOM-340): {pct, rate (%/h), source, to_reset (h), to_full (h or None),
+    projected (% at the reset), state 'ok'|'over'} or None without a fresh reading.
+    Rate: least-squares trend of the last 24 h of the same week (>= 3 readings over >= 6 h),
+    else the average pace since the week started (one reading is enough)."""
+    if not readings or now - readings[-1]["ts"] > WEEK_MAX_AGE:
+        return None
+    last = readings[-1]
+    to_reset = (last["reset"] - now) / 3600
+    if to_reset <= 0:
+        return None
+    win = [r for r in readings if now - r["ts"] <= WEEK_WINDOW_H * 3600
+           and abs(r["reset"] - last["reset"]) < 3600]
+    if len(win) >= MIN_READINGS and (win[-1]["ts"] - win[0]["ts"]) / 3600 >= WEEK_MIN_SPAN_H:
+        xs = [(r["ts"] - win[0]["ts"]) / 3600 for r in win]
+        ys = [r["pct"] for r in win]
+        mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+        sxx = sum((x - mx) ** 2 for x in xs)
+        rate = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx else 0.0
+        source = "trend"
+    else:
+        elapsed = WEEK_DAYS * 24 - (last["reset"] - last["ts"]) / 3600
+        rate = last["pct"] / elapsed if elapsed > 1 else 0.0
+        source = "average"
+    rate = max(rate, 0.0)
+    gone = (now - last["ts"]) / 3600
+    projected = last["pct"] + rate * (to_reset + gone)
+    to_full = max(0.0, (100 - last["pct"]) / rate - gone) if rate > 0 else None
+    return {"pct": last["pct"], "rate": round(rate, 3), "source": source,
+            "to_reset": round(to_reset, 1), "to_full": None if to_full is None else round(to_full, 1),
+            "projected": round(projected), "reset": last["reset"],
+            "state": "over" if last["pct"] >= 100 or projected >= WEEK_FULL else "ok"}
+
+
+def week_why(fw):
+    reset = datetime.fromtimestamp(fw["reset"], TZ).strftime("%d.%m %H:%M")
+    return "%d%% used, %.2f%%/h (%s), about %d%% at the reset %s" % (
+        fw["pct"], fw["rate"], fw["source"], fw["projected"], reset)
+
+
+def week_status(now, usage=None, source="hook"):
+    """Sample the weekly reading, forecast it and log a change of state (HOM-340).
+    Shared state: STATE_DIR/week.json (last forecast). Never raises; None without data."""
+    try:
+        readings = sample(now, os.path.join(STATE_DIR, "week-history.jsonl"), key="limit_tydzien",
+                          keep=WEEK_KEEP, usage=usage, max_age=WEEK_MAX_AGE)
+        fw = week_forecast(readings, now)
+        if fw is None:
+            return None
+        path = os.path.join(STATE_DIR, "week.json")
+        prev = read_json(path, {}).get("state")
+        write_json(path, {**fw, "ts": now})
+        if fw["state"] != prev:
+            log({"ts": datetime.fromtimestamp(now, TZ).isoformat(timespec="seconds"),
+                 "kind": "week", "used_pct": fw["pct"], "rate_h": fw["rate"],
+                 "rate_source": fw["source"], "projected": fw["projected"],
+                 "to_reset_h": fw["to_reset"], "decision": "week-" + fw["state"],
+                 "source": source, "why": week_why(fw)})
+        return fw
+    except Exception:  # noqa: BLE001 — a guard never fails on its own error
+        return None
 
 
 # --- Progress ---
@@ -290,6 +385,7 @@ def hook(data, now):
     os.makedirs(STATE_DIR, exist_ok=True)
     prune(now)
     readings = sample(now, os.path.join(STATE_DIR, "usage-history.jsonl"))
+    week = week_hook(st, week_status(now))
     ctx = last_context(data["transcript_path"])
     fc = forecast(readings, now)
     prog = read_json(os.path.join(STATE_DIR, "progress", sid + ".json"), None)
@@ -305,20 +401,45 @@ def hook(data, now):
     changed = decision != st.get("decision")
     st["decision"] = decision
     write_json(state_path, st)
+    event = data.get("hook_event_name") or "PostToolUse"
     if not changed or decision is None:
-        return None
+        return merge_week(None, week, background, event)
     log({"ts": datetime.fromtimestamp(now, TZ).isoformat(timespec="seconds"), "session": sid[:8],
          "background": background, "context": ctx, "used_pct": fc and fc["pct"],
          "rate": fc and fc["rate"], "to_full": fc and fc["to_full"] and round(fc["to_full"]),
          "to_reset": fc and round(fc["to_reset"]), "progress": pct, "need_min": round(need),
          "decision": decision, "source": source, "why": why})
     if decision == "continue":
-        return None
-    event = data.get("hook_event_name") or "PostToolUse"
+        return merge_week(None, week, background, event)
     out = {"hookSpecificOutput": {"hookEventName": event,
                                   "additionalContext": MESSAGES[decision].format(why=why)}}
     if not background:
         out["systemMessage"] = WARN_PL[decision].format(why=why)
+    return merge_week(out, week, background, event)
+
+
+def week_hook(st, fw):
+    """Per-session change of the weekly state: (state, why) to announce once, else None.
+    A session starts as 'ok', so only 'over' and a later return to 'ok' are announced."""
+    if fw is None:
+        return None
+    prev = st.get("week", "ok")
+    st["week"] = fw["state"]
+    return (fw["state"], week_why(fw)) if fw["state"] != prev else None
+
+
+def merge_week(out, week, background, event):
+    """Add the weekly note (context for the agent, Polish warning in the owner's session)."""
+    if not week:
+        return out
+    state, why = week
+    out = out or {"hookSpecificOutput": {"hookEventName": event, "additionalContext": ""}}
+    hso = out["hookSpecificOutput"]
+    hso["additionalContext"] = "\n".join(
+        x for x in (hso["additionalContext"], WEEK_MESSAGES[state].format(why=why)) if x)
+    if not background:
+        out["systemMessage"] = " ".join(
+            x for x in (out.get("systemMessage"), WEEK_WARN_PL[state].format(why=why)) if x)
     return out
 
 

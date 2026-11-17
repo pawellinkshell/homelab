@@ -52,6 +52,8 @@ class HandoffTest(unittest.TestCase):
                     "FAKE_ARGS": str(self.tmp / "args"),
                     "FAKE_AGENTS": str(self.tmp / "agents.json"),
                     "HANDOFF_USAGE_FILE": str(self.tmp / "usage.json"),
+                    "LIMIT_GUARD_STATE": str(self.tmp / "lg"),
+                    "LIMIT_GUARD_LOG": str(self.tmp / "lg/decisions.jsonl"),
                     "CLAUDE_CODE_SESSION_ID": "me000000-0000"}
 
     def run_h(self, *args, **env):
@@ -291,6 +293,49 @@ class HandoffTest(unittest.TestCase):
         old = 1_000_000_000
         os.utime(u, (old, old))  # stale file is ignored
         self.assertEqual(self.run_h("--check").returncode, 0)
+
+    def week_usage(self, pct):
+        # The week started 121 h ago and resets in 47 h (as on 2026-11-17).
+        import datetime as dt
+        reset = (dt.datetime.now() + dt.timedelta(hours=47)).strftime("czw %d.%m %H:%M")
+        (self.tmp / "usage.json").write_text(json.dumps(
+            {"limit_5h": "10% · odnowienie 21:10", "limit_tydzien": f"{pct}% · odnowienie {reset}"}))
+
+    def decisions(self):
+        p = self.tmp / "lg/decisions.jsonl"
+        return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+
+    def test_weekly_limit_refuses_non_urgent(self):
+        self.week_usage(87)
+        r = self.run_h("--issue", "HOM-82", "--model", "opus", "Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 9)
+        self.assertIn("weekly Claude limit", r.stderr)
+        self.assertIn("--urgent", r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+        d = [x for x in self.decisions() if x["kind"] == "handoff"]
+        self.assertEqual((d[0]["decision"], d[0]["issue"]), ("refused", "HOM-82"))
+        self.assertEqual(self.run_h("--check").returncode, 9)
+
+    def test_weekly_limit_urgent_runs_on_sonnet(self):
+        self.week_usage(87)
+        r = self.run_h("--issue", "HOM-82", "--urgent", "--model", "opus",
+                       "Continue HOM-82: roll back the broken deploy")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--model sonnet", (self.tmp / "args").read_text())
+        self.assertEqual(self.log()[0]["model"], "sonnet")
+        self.assertEqual([x["decision"] for x in self.decisions() if x["kind"] == "handoff"],
+                         ["urgent-sonnet"])
+
+    def test_weekly_limit_ok_or_off(self):
+        self.week_usage(40)
+        r = self.run_h("--check")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("week 40%", r.stdout)
+        self.week_usage(87)
+        r = self.run_h("--issue", "HOM-82", "--model", "opus", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_WEEK_GUARD="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--model opus", (self.tmp / "args").read_text())
 
     def test_check_ok(self):
         r = self.run_h("--check")

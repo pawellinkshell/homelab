@@ -119,6 +119,61 @@ class NeedTest(unittest.TestCase):
         self.assertAlmostEqual(need, lg.UNIT_MIN * 0.35)
 
 
+H = 3600
+WRESET = NOW + 47 * H  # the weekly limit resets in 47 h: the week started 121 h ago
+
+
+def week(pcts, step_h=1.0, end=NOW, reset=WRESET):
+    n = len(pcts)
+    return [{"ts": end - (n - 1 - i) * step_h * H, "pct": p, "reset": reset} for i, p in enumerate(pcts)]
+
+
+class WeekForecastTest(unittest.TestCase):
+    def test_incident_2026_11_17(self):
+        # 87% after 121 h of the week, one reading: average 0.72 %/h → about 121% at the reset.
+        fw = lg.week_forecast(week([87]), NOW)
+        self.assertEqual((fw["source"], fw["state"]), ("average", "over"))
+        self.assertAlmostEqual(fw["rate"], 0.719, places=2)
+        self.assertEqual(fw["projected"], 121)
+        self.assertAlmostEqual(fw["to_full"], 18.1, delta=0.2)
+
+    def test_average_under_the_limit(self):
+        fw = lg.week_forecast(week([50]), NOW)  # 0.41 %/h × 47 h → 69%
+        self.assertEqual((fw["state"], fw["projected"]), ("ok", 69))
+
+    def test_threshold(self):
+        # 0.5 %/h trend over 10 h, 47 h left: 76.5 + 23.5 = 100 → over; a bit flatter → ok.
+        over = lg.week_forecast(week([71.5 + 0.5 * i for i in range(11)]), NOW)
+        self.assertEqual((over["source"], over["projected"], over["state"]), ("trend", 100, "over"))
+        ok = lg.week_forecast(week([71.5 + 0.45 * i for i in range(11)]), NOW)
+        self.assertEqual(ok["state"], "ok")
+
+    def test_quiet_trend_beats_a_busy_start(self):
+        # High average (87% in 121 h) but no growth in the last 10 h: trend says ok.
+        fw = lg.week_forecast(week([87] * 11), NOW)
+        self.assertEqual((fw["source"], fw["rate"], fw["state"], fw["to_full"]), ("trend", 0.0, "ok", None))
+
+    def test_short_span_falls_back_to_average(self):
+        fw = lg.week_forecast(week([86, 86, 87], step_h=1), NOW)  # 2 h < 6 h
+        self.assertEqual(fw["source"], "average")
+
+    def test_previous_week_ignored(self):
+        old = week([95, 97, 99], step_h=3, end=NOW - 10 * H, reset=NOW - 9 * H)
+        fw = lg.week_forecast(old + week([2], reset=NOW + 159 * H), NOW)
+        self.assertEqual((fw["source"], fw["state"]), ("average", "ok"))
+
+    def test_full_or_no_data(self):
+        self.assertEqual(lg.week_forecast(week([100]), NOW)["state"], "over")
+        self.assertIsNone(lg.week_forecast([], NOW))
+        self.assertIsNone(lg.week_forecast(week([50], end=NOW - 3 * H), NOW))  # stale
+        self.assertIsNone(lg.week_forecast(week([50], reset=NOW - 60), NOW))  # reset passed
+
+    def test_parse_weekly_value(self):
+        pct, reset = lg.parse_usage("87% · odnowienie czw 19.11 14:59", NOW)
+        self.assertEqual((pct, datetime.fromtimestamp(reset, lg.TZ).strftime("%d.%m %H:%M")),
+                         (87, "19.11 14:59"))
+
+
 class HookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -129,7 +184,7 @@ class HookTest(unittest.TestCase):
         self.state = os.path.join(self.tmp, ".cache/claude-limit-guard")
         self.transcript = os.path.join(self.tmp, "t.jsonl")
 
-    def setup_usage(self, pcts, ctx=300_000, reset_in_min=200):
+    def setup_usage(self, pcts, ctx=300_000, reset_in_min=200, week=None):
         now = time.time()
         reset = now + reset_in_min * 60
         os.makedirs(self.state, exist_ok=True)
@@ -139,7 +194,11 @@ class HookTest(unittest.TestCase):
         hhmm = datetime.fromtimestamp(reset, lg.TZ).strftime("%H:%M")
         day = datetime.fromtimestamp(reset, lg.TZ).strftime("pt %d.%m ")
         with open(self.env["LIMIT_GUARD_USAGE"], "w") as f:
-            json.dump({"limit_5h": "%d%% · odnowienie %s%s" % (pcts[-1], day, hhmm)}, f)
+            data = {"limit_5h": "%d%% · odnowienie %s%s" % (pcts[-1], day, hhmm)}
+            if week is not None:  # (pct, hours to the weekly reset)
+                wr = datetime.fromtimestamp(now + week[1] * 3600, lg.TZ).strftime("czw %d.%m %H:%M")
+                data["limit_tydzien"] = "%d%% · odnowienie %s" % (week[0], wr)
+            json.dump(data, f)
         ts = datetime.fromtimestamp(now - 30, timezone.utc).isoformat().replace("+00:00", "Z")
         with open(self.transcript, "w") as f:
             f.write(json.dumps({"type": "assistant", "timestamp": ts, "message": {"usage": {
@@ -216,6 +275,34 @@ class HookTest(unittest.TestCase):
         out = self.run_hook(event="UserPromptSubmit")
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertEqual(self.decisions()[0]["source"], "default: Jev unavailable")
+
+    def test_week_over_warns_owner_once_small_context_too(self):
+        self.setup_usage([30, 30, 31, 31], ctx=50_000, week=(87, 47))
+        out = self.run_hook()
+        self.assertIn("weekly limit will reach 100%", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("limit tygodniowy", out["systemMessage"])
+        self.unthrottle()
+        self.assertIsNone(self.run_hook())  # same state: no repeat
+        self.assertIsNotNone(self.run_hook(sid="other"))  # each session hears it once
+        week_log = [d for d in self.decisions() if d.get("kind") == "week"]
+        self.assertEqual(len(week_log), 1)  # the shared state changed once
+        self.assertEqual((week_log[0]["decision"], week_log[0]["projected"]), ("week-over", 121))
+        with open(os.path.join(self.state, "week.json")) as f:
+            self.assertEqual(json.load(f)["state"], "over")
+
+    def test_week_with_five_hour_decision_background(self):
+        self.setup_usage([10, 27, 43, 60], week=(87, 47))
+        with open(self.env["HANDOFF_LOG"], "w") as f:
+            f.write(json.dumps({"result": "started", "id": "bg123456"}) + "\n")
+        out = self.run_hook(sid="bg123456-aaaa")
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("scripts/agent/handoff for the rest", ctx)
+        self.assertIn("HOM-340", ctx)
+        self.assertNotIn("systemMessage", out)
+
+    def test_week_ok_is_silent(self):
+        self.setup_usage([30, 30, 31, 31], ctx=50_000, week=(40, 47))
+        self.assertIsNone(self.run_hook())
 
     def test_cezar_and_broken_input(self):
         self.setup_usage([10, 27, 43, 60])
