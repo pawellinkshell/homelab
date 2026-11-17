@@ -70,6 +70,8 @@ class Api:
         if metoda == "GET" and m:
             return {"original_checksum": self.docs[int(m.group(1))].get("sha", "")}
         m = re.match(r"/api/documents/(\d+)/\?fields=(.*)", sciezka)
+        if metoda == "GET" and m and int(m.group(1)) not in self.docs:
+            raise urllib.error.HTTPError(sciezka, 404, "Not Found", None, None)
         if metoda == "GET" and m:
             d = self.docs[int(m.group(1))]
             return {f: d.get(f) for f in m.group(2).split(",")} | {"id": d["id"]}
@@ -317,6 +319,31 @@ class Przebieg(Baza):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM pozycje WHERE dokument = 591").fetchone()[0], 0)
         self.run_(Claude())                 # not retried
         self.assertEqual(self.db.execute("SELECT czy_paragon FROM paragony WHERE dokument = 591").fetchone()[0], 0)
+
+    def test_two_new_copies_in_one_pass_are_read_once(self):
+        for i in (587, 591):
+            self.api.docs[i] = dict(self.api.docs.get(587), id=i, sha="abc")
+        c = Claude(odczyt(), odczyt(), odczyt(), odczyt())
+        self.run_(c, limit=4)
+        rows = {r[0]: (r[1], r[2]) for r in self.db.execute(
+            "SELECT dokument, czy_paragon, duplikat_z FROM paragony WHERE dokument IN (587, 591)")}
+        self.assertEqual(sorted(v[0] for v in rows.values()), [0, 1])
+        self.assertEqual(c.wywolania, 2)   # 586 and one of the pair
+
+    def test_deleted_original_leaves_the_page_and_the_copy_becomes_the_receipt(self):
+        self.api.docs[590] = dict(self.api.docs[587], id=590, sha="abc")
+        self.api.docs[591] = dict(self.api.docs[587], id=591, sha="abc", added="2026-11-16")
+        k.zapisz(self.db, 590, odczyt(), [], TERAZ)
+        self.db.execute("UPDATE paragony SET suma_kontrolna = 'abc' WHERE dokument = 590")
+        self.db.commit()
+        self.run_(Claude(odczyt(), odczyt(), odczyt(), odczyt()), limit=4)
+        self.assertEqual(self.db.execute("SELECT czy_paragon, duplikat_z FROM paragony WHERE dokument = 591"
+                                         ).fetchone()[:], (0, 590))
+        del self.api.docs[590]                       # the owner deletes the original
+        self.run_(Claude(odczyt(), odczyt(), odczyt(), odczyt()), limit=4)
+        r = {x[0]: (x[1], x[2]) for x in self.db.execute("SELECT dokument, czy_paragon, usuniety FROM paragony")}
+        self.assertEqual(r[590], (0, 1))
+        self.assertEqual(r[591][0], 1)               # read as a normal receipt
 
     def test_old_rows_get_checksum_and_later_copy_is_marked(self):
         self.api.docs[591] = dict(self.api.docs[587], id=591)

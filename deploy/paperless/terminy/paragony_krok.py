@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS paragony (
   firefly_status TEXT, firefly_tx TEXT, firefly_powod TEXT, -- from dokumenty.py; firefly_tx = group id
   firefly_zapisano INTEGER NOT NULL DEFAULT 0,
   suma_kontrolna TEXT,                  -- sha256 of the original file (Paperless metadata), HOM-338
+  usuniety INTEGER,                     -- 1: deleted in Paperless (404/trash), stored as czy_paragon = 0
   duplikat_z INTEGER                    -- same original as this document: stored as czy_paragon = 0
 );
 CREATE TABLE IF NOT EXISTS pozycje (
@@ -145,7 +146,7 @@ def baza(path=None):
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMAT)
     kolumny = {r[1] for r in db.execute("PRAGMA table_info(paragony)")}
-    for kol, typ in (("suma_kontrolna", "TEXT"), ("duplikat_z", "INTEGER")):   # databases from before HOM-338
+    for kol, typ in (("suma_kontrolna", "TEXT"), ("duplikat_z", "INTEGER"), ("usuniety", "INTEGER")):   # databases from before HOM-338
         if kol not in kolumny:
             db.execute(f"ALTER TABLE paragony ADD COLUMN {kol} {typ}")
     db.execute("INSERT OR REPLACE INTO meta VALUES ('wersja', ?)", (str(WERSJA_BAZY),))
@@ -590,7 +591,7 @@ def duplikat(db, doc_id, suma, teraz):
         return None
     wiersz = db.execute("SELECT dokument FROM paragony WHERE suma_kontrolna = ? AND duplikat_z IS NULL"
                         " AND dokument != ? AND czy_paragon = 1 ORDER BY dokument LIMIT 1", (suma, doc_id)).fetchone()
-    if not wiersz or wiersz[0] > doc_id:
+    if not wiersz:
         return None
     with db:
         db.execute("INSERT INTO paragony (dokument, czy_paragon, do_sprawdzenia, powody, uwagi, odczytano,"
@@ -600,6 +601,30 @@ def duplikat(db, doc_id, suma, teraz):
                    (doc_id, f"Duplikat dokumentu {wiersz[0]} (ta sama suma kontrolna oryginału)", teraz, suma, wiersz[0]))
         db.execute("DELETE FROM pozycje WHERE dokument = ?", (doc_id,))
     return wiersz[0]
+
+
+def sprawdz_usuniete(db, api=t.api, limit=60):
+    """Receipts whose document the owner deleted in Paperless (404; trash also answers 404) leave
+    the page: czy_paragon = 0, usuniety = 1. A copy that was marked a duplicate of it is dropped
+    from the table, so the next pass reads it as a normal receipt. Returns error texts."""
+    bledy = []
+    for (d,) in db.execute("SELECT dokument FROM paragony WHERE czy_paragon = 1 ORDER BY dokument DESC LIMIT ?",
+                           (limit,)).fetchall():
+        try:
+            api("GET", f"/api/documents/{d}/?fields=id")
+            continue
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                bledy.append(f"sprawdzenie #{d}: HTTP {e.code}")
+                continue
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            bledy.append(f"sprawdzenie #{d}: {type(e).__name__}: {str(e)[:80]}")
+            continue
+        with db:
+            db.execute("UPDATE paragony SET czy_paragon = 0, usuniety = 1, do_sprawdzenia = 0,"
+                       " uwagi = 'Dokument usunięty w Paperlessie' WHERE dokument = ?", (d,))
+            db.execute("DELETE FROM paragony WHERE duplikat_z = ?", (d,))
+    return bledy
 
 
 def sprawdz_duplikaty(db, teraz, api=t.api, limit=20):
@@ -642,6 +667,7 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
     bledy = []
     proby = stan.setdefault("proby", {})
     ids = nazwy(api)
+    bledy += sprawdz_usuniete(db, api)
     bledy += sprawdz_duplikaty(db, teraz, api)
     znane = {r[0]: r[1] for r in db.execute("SELECT dokument, paperless_zapisano FROM paragony")}
     for doc_id in [k for k, v in znane.items() if not v]:   # read, but Paperless refused the write
