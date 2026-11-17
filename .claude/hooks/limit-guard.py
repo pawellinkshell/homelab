@@ -69,6 +69,7 @@ WEEK_WINDOW_H = 24       # trend from the readings of the last 24 h ...
 WEEK_MIN_SPAN_H = 6      # ... spanning at least 6 h and 3 readings, else the week's average pace
 WEEK_MAX_AGE = 2 * 3600  # s; an older usage.json gives no weekly forecast (as in handoff)
 WEEK_KEEP = 8 * 86400    # s of weekly readings kept
+WEEK_MIN_ELAPSED_H = 24  # no "over" in the first day of a week (pace of a few busy hours is noise)
 
 # Stage → progress %. "implement" grows with the checked acceptance criteria up to "tests".
 STAGES = {"plan": 5, "implement": 15, "tests": 45, "pr": 55, "ci": 65, "review": 75,
@@ -201,13 +202,15 @@ def week_forecast(readings, now):
         rate = last["pct"] / elapsed if elapsed > 1 else 0.0
         source = "average"
     rate = max(rate, 0.0)
+    elapsed_h = WEEK_DAYS * 24 - to_reset
     gone = (now - last["ts"]) / 3600
     projected = last["pct"] + rate * (to_reset + gone)
     to_full = max(0.0, (100 - last["pct"]) / rate - gone) if rate > 0 else None
     return {"pct": last["pct"], "rate": round(rate, 3), "source": source,
             "to_reset": round(to_reset, 1), "to_full": None if to_full is None else round(to_full, 1),
             "projected": round(projected), "reset": last["reset"],
-            "state": "over" if last["pct"] >= 100 or projected >= WEEK_FULL else "ok"}
+            "state": "over" if last["pct"] >= 100 or (
+                projected >= WEEK_FULL and elapsed_h >= WEEK_MIN_ELAPSED_H) else "ok"}
 
 
 def week_why(fw):

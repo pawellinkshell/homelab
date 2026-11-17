@@ -162,6 +162,14 @@ class WeekForecastTest(unittest.TestCase):
         fw = lg.week_forecast(old + week([2], reset=NOW + 159 * H), NOW)
         self.assertEqual((fw["source"], fw["state"]), ("average", "ok"))
 
+    def test_first_day_never_over(self):
+        # 8% in the first 6 h → ~215% projected, but the week is too young to cut sessions.
+        fw = lg.week_forecast(week([8], reset=NOW + 162 * H), NOW)
+        self.assertEqual((fw["source"], fw["state"]), ("average", "ok"))
+        self.assertGreater(fw["projected"], 200)
+        fw = lg.week_forecast(week([8 + 0.8 * i for i in range(11)], reset=NOW + 138 * H), NOW)
+        self.assertEqual(fw["state"], "over")  # 30 h in, the trend still says > 100%
+
     def test_full_or_no_data(self):
         self.assertEqual(lg.week_forecast(week([100]), NOW)["state"], "over")
         self.assertIsNone(lg.week_forecast([], NOW))
