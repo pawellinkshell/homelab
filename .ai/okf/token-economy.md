@@ -3,7 +3,7 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-17 (HOM-341, HOM-345, HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
+updated: 2026-11-17 (HOM-341, HOM-344, HOM-345, HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -30,7 +30,8 @@ stale_after: 2027-02-11T00:00:00Z
 - Record progress at each stage (`limit-guard.py progress …`); act on a limit-guard decision at once, after the current step.
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
-- Trim output (`tail`, `head`, `grep -n`), read file ranges. Linear via `scripts/agent/linear` (≈ 1.5k chars) rather than MCP (ToolSearch schema load ≈ 13k chars each time). Read OKF cards before docs.
+- Trim output (`tail`, `head`, `grep -n`), read file ranges. Read OKF cards before docs.
+- **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 - Memory index `MEMORY.md` is loaded by every session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).
 
