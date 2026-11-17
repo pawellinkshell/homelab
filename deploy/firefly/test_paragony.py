@@ -334,9 +334,13 @@ class Kontrakt(Baza):
         self.assertTrue(w["ok"])
         self.assertEqual(p.zdrowie()[0], 200)
         self.assertEqual(p.zdrowie(time.time() + p.TEST_WAZNY + 1)[0], 503)
+        self.assertIn("ok", p.stan_kontraktu())
         self.spliit.grupy = {}
         self.assertFalse(p.kontrakt_do_stanu(self.spliit)["ok"])
-        self.assertEqual(p.zdrowie()[0], 503)
+        status, tekst = p.zdrowie()
+        self.assertEqual(status, 503)
+        self.assertNotIn("Grupa", tekst)          # no details without login
+        self.assertIn("nie istnieje", p.stan_kontraktu())
 
 
 if __name__ == "__main__":

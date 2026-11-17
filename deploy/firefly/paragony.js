@@ -27,6 +27,7 @@
     const tr = el("tr");
     const nazwa = el("td", p.nazwa);
     if (p.ilosc && p.ilosc !== 1) nazwa.append(el("span", " × " + p.ilosc, "m"));
+    if (p.kategoria) nazwa.append(el("br"), el("small", p.kategoria, "m"));
     tr.append(nazwa, el("td", zl(p.kwota), "k"));
     const td = el("td");
     if (p.rabat) {

@@ -615,11 +615,25 @@ def zdrowie(now=None):
             k = json.load(f)
     except (OSError, ValueError):
         return 503, "brak wyniku testu kontraktu Spliit"
+    # No details here (no login): the error text is on the page and in the container log.
     if not k.get("ok"):
-        return 503, "test kontraktu Spliit: " + str(k.get("opis"))
+        return 503, "test kontraktu Spliit nie przeszedł " + str(k.get("kiedy"))
     if now - float(k.get("ts") or 0) > TEST_WAZNY:
         return 503, "test kontraktu Spliit nieaktualny (ostatni " + str(k.get("kiedy")) + ")"
     return 200, "ok " + str(k.get("kiedy"))
+
+
+def stan_kontraktu():
+    """One line for the list page (behind login): the last contract test with its error."""
+    try:
+        with open(os.path.join(STAN, "kontrakt.json"), encoding="utf-8") as f:
+            k = json.load(f)
+    except (OSError, ValueError):
+        return "<p class=ost>Test Spliit jeszcze nie przeszedł ani razu.</p>"
+    if k.get("ok"):
+        return f"<p class=m>Test Spliit: ok ({html.escape(str(k.get('kiedy')))}).</p>"
+    return (f"<p class=ost>Test Spliit nie przeszedł ({html.escape(str(k.get('kiedy')))}): "
+            f"{html.escape(str(k.get('opis')))}. Wysyłka do Spliit może nie działać.</p>")
 
 
 def tlo():
@@ -693,7 +707,7 @@ def strona_listy(db, dbp, host):
     tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
               + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
-                  f"{html.escape(PARTNERKA)} i wyślij do Spliit.</p>" + tabela)
+                  f"{html.escape(PARTNERKA)} i wyślij do Spliit.</p>" + tabela + stan_kontraktu())
 
 
 def strona_paragonu(db, dbp, doc_id, host):
