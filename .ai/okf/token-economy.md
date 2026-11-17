@@ -30,7 +30,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `grep -n`), read file ranges. Read OKF cards before docs.
-- **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a ToolSearch schema load of a Linear MCP tool ≈ 13k chars (413 loads/week ≈ 30 USD of carried context), `save_issue` returns the whole issue; the CLI does the same in ≈ 1.5k chars. Do not run ToolSearch for Linear tools for `get`, `list`, `comments`, `comment`, `create`, `update` (state, labels, assignee, priority, parent, relations, links, due), `label-create`. MCP stays for documents, projects, milestones, status updates, attachments with uploads and when the CLI fails (`linear --help` first; missing operation → `linear gql`).
+- **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 - Memory index `MEMORY.md` is loaded by every session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).
 
