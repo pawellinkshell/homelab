@@ -1,0 +1,59 @@
+import json, glob, os, sys, time, statistics as st, collections
+P = {'opus': (4, 20, 5, 8, .2), 'fable': (8, 40, 10, 16, .2), 'sonnet': (2, 10, 2.5, 4, .1), 'haiku': (1, 5, 1.25, 2, .05)}
+cut = time.time() - 7 * 86400
+since = sys.argv[1] if len(sys.argv) > 1 else None  # ISO date lower bound
+res = collections.defaultdict(list)
+for f in glob.glob(os.path.expanduser('~/.claude/projects/*/*.jsonl')):
+    if os.path.getmtime(f) < cut:
+        continue
+    seen = set(); cls = None; calls = []; user_prompts = 0
+    for l in open(f, errors='ignore'):
+        try:
+            d = json.loads(l)
+        except Exception:
+            continue
+        if d.get('isSidechain'):
+            continue
+        t = d.get('type')
+        if t == 'user' and cls is None and not d.get('isMeta'):
+            c = d['message'].get('content')
+            if isinstance(c, list):
+                c = ' '.join(x.get('text', '') for x in c if isinstance(x, dict))
+            c = (c or '').strip()
+            if not c or c.startswith('<'):
+                continue
+            if c.startswith('Session HOM-'):
+                cls = 'handoff'
+            elif 'homelab-ea' in c[:300] or c.startswith('/loop'):
+                cls = 'supervisor'
+            else:
+                cls = 'owner'
+        if t == 'user' and not d.get('isMeta') and d.get('userType') == 'external' and not d.get('toolUseResult'):
+            user_prompts += 1
+        if t == 'assistant':
+            m = d.get('message', {}); u = m.get('usage')
+            ts = d.get('timestamp', '')
+            if not u or (since and ts < since):
+                continue
+            k = (m.get('id'), d.get('requestId'))
+            if k in seen:
+                continue
+            seen.add(k)
+            mod = m.get('model', '')
+            fam = next((x for x in P if x in mod), None)
+            if not fam:
+                continue
+            p = P[fam]
+            cc = u.get('cache_creation') or {}
+            w1 = cc.get('ephemeral_1h_input_tokens', 0); w5 = cc.get('ephemeral_5m_input_tokens', u.get('cache_creation_input_tokens', 0) - w1)
+            cost = (u.get('input_tokens', 0) * p[0] + u.get('output_tokens', 0) * p[1] + w5 * p[2] + w1 * p[3] + u.get('cache_read_input_tokens', 0) * p[4]) / 1e6
+            ctx = u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0)
+            calls.append((cost, u.get('output_tokens', 0), ctx))
+    if calls and cls:
+        res[cls].append((len(calls), sum(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls], user_prompts))
+for cls, rows in res.items():
+    n = sum(r[0] for r in rows); cost = sum(r[1] for r in rows); out = sum(r[2] for r in rows)
+    ctxs = [c for r in rows for c in r[3]]
+    print(f"{cls}: sessions={len(rows)} calls={n} cost=${cost:.0f} $/call={cost/n:.4f} out/call={out/n:.0f} "
+          f"calls/session med={st.median(r[0] for r in rows):.0f} mean={n/len(rows):.1f} ctx_med={st.median(ctxs)/1000:.0f}k "
+          f"owner_prompts={sum(r[4] for r in rows)} calls/prompt={n/max(1,sum(r[4] for r in rows)):.1f}")
