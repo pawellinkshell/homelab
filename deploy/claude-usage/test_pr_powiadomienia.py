@@ -126,7 +126,8 @@ class OkfMerge(unittest.TestCase):
                 return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True)
             g("init", "-q", "-b", "main")
             g("config", "user.email", "t@t"), g("config", "user.name", "t")
-            with open(os.path.join(d, ".gitattributes"), "w") as f:
+            attrs = os.path.join(d, "..", os.path.basename(d) + ".attrs")
+            with open(attrs, "w") as f:  # global attributes file: the branches have no .gitattributes
                 f.write("*.md merge=okf\n")
             body = "\n".join("line %d" % i for i in range(20))
             path = os.path.join(d, "c.md")
@@ -147,7 +148,9 @@ class OkfMerge(unittest.TestCase):
             self.assertNotEqual(plain.returncode, 0)  # both changed the date: plain git conflicts
             g("merge", "--abort")
             driver = "python3 %s okf-merge %%O %%A %%B" % os.path.join(HERE, "pr-powiadomienia")
-            r = g("-c", "merge.okf.driver=" + driver, "merge", "--no-edit", "main")
+            r = g("-c", "core.attributesFile=" + attrs, "-c", "merge.okf.driver=" + driver,
+                  "merge", "--no-edit", "main")
+            os.remove(attrs)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             with open(path) as f:
                 text = f.read()

@@ -267,7 +267,12 @@ def autofix(pr, main):
             return False, "main moved"
         if git(["worktree", "add", "-q", "--detach", wt, "origin/" + branch]).returncode:
             return False, "worktree"
-        r = git(["-c", "merge.okf.driver=" + driver, "-c", "merge.okf.name=OKF updated date",
+        # The PR side may predate .gitattributes: give the attribute through a global file too.
+        attrs = os.path.join(STATE_DIR, "okf.gitattributes")
+        with open(attrs, "w") as f:
+            f.write(".ai/okf/*.md merge=okf\n")
+        r = git(["-c", "core.attributesFile=" + attrs,
+                 "-c", "merge.okf.driver=" + driver, "-c", "merge.okf.name=OKF updated date",
                  "merge", "--no-edit", "-m", "Merge origin/main into %s (auto, HOM-351)" % branch,
                  "origin/main"], cwd=wt)
         if r.returncode:
@@ -345,6 +350,7 @@ def main(argv):
             entry.setdefault("autofix", {})[str(p["number"])] = why
             if ok:
                 fixed.append(p["number"])
+            write_json(state_path, state)  # a killed run must not retry the same PRs forever
         open_numbers = {p["number"] for p in open_prs}
         state["autofix"] = {k: v for k, v in tried.items() if int(k) in open_numbers}
         write_json(state_path, state)
