@@ -40,7 +40,10 @@ class GuardTest(unittest.TestCase):
 
     def test_allowed(self):
         for c in ["claude agents", "claude agents --json", "claude -p 'list the ps output'", "ls",
-                  "echo claude ps", "ps aux | grep claude", "claude logs abc", "claude psx", "claude --bg ps-tool"]:
+                  "echo claude ps", "ps aux | grep claude", "claude logs abc", "claude psx", "claude --bg ps-tool",
+                  "git commit -m 'Deny `claude ps` and `claude -p ps`'",
+                  "gh pr edit 1 --body \"Hook for `claude ps`; (claude ps) too\"",
+                  "cat > f <<'EOF'\nuse `claude ps` or (claude ps)\nEOF\nls"]:
             self.assertFalse(self.denied(c), c)
 
     def test_bad_input_passes(self):
