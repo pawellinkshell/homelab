@@ -1,7 +1,7 @@
 ---
 type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
-code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
+code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/handoff-cost, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
 updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
@@ -17,6 +17,7 @@ stale_after: 2027-02-11T00:00:00Z
 - App/RC sessions run effort high (the app picker overrides `effortLevel`); per-request output is the same as medium (606 vs 645 tokens), so measure before forcing (HOM-347).
 - HOM-347 (2026-11-17): CT 103 `~/.claude/settings.json` `env` caps `BASH_MAX_OUTPUT_LENGTH=15000`, `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=12000` (new sessions only). Forcing `CLAUDE_CODE_EFFORT_LEVEL=medium` for app sessions awaits the owner. Baseline 10–17.11 (before): owner sessions 0.073 USD/request, 68 requests/session, 8.9 requests per owner prompt; handoffs 0.040 USD/request, 30 requests/session median. After-measure 2026-11-24, owner decision and measure tracked in HOM-349 (same method, window from 11-17 15:00): `python3 -I deploy/claude-usage/session-cost 2026-11-17T15:00` (UTC).
 - `claude ps` does not exist: it starts a new session with the prompt „ps” (~69/week). List sessions with `scripts/agent/sesje-stan` or `claude agents`.
+- Handoff model (HOM-343, skill `model-routing`): `research` without design decisions and `deploy` with a written plan → `--model sonnet` (agent-eval Sonnet cases PASS 11-08, 11-15); design choices or a deploy off-plan → opus. Sonnet session that hits one → checkpoint + handoff `--model opus`. Measure: `scripts/agent/handoff-cost --since D --until D` (first-10-call share, USD/session by model, domain, state block; baseline 11-10..17: 154 sessions, 1.65 USD/session, first 10 = 23%).
 - HOM-346 hooks: PreToolUse Bash `.claude/hooks/claude-ps-guard.py` denies `claude ps` / `claude -p ps` (also path-prefixed, after `;`/`&&`/`|`/`$(`) with a pointer to `sesje-stan` / `claude agents`; SessionStart `claude-path.py` appends `~/.local/bin` to PATH via `$CLAUDE_ENV_FILE` when `claude` is not on PATH (background sessions from `handoff`). Tests: `test_claude_ps_guard.py`.
 - Session start: chat ≈ 50–77k tokens (harness, tools, claude.ai connectors, skill list, CLAUDE.md, MEMORY.md); handoff ≈ 34k. Only CLAUDE.md, MEMORY.md, skills and connectors are ours to cut.
 - Cache guard (`.claude/hooks/cache-guard.py`, HOM-179): blocks the first prompt after > 55 min idle in a > 100k session.
