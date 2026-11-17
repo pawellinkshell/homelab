@@ -234,7 +234,9 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 | Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
-Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie.
+Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie, 9 limit tygodniowy (HOM-340).
+
+**Limit tygodniowy (HOM-340).** `handoff` pyta strażnika limitu (`.claude/hooks/limit-guard.py`) o prognozę limitu tygodniowego z `usage.json` (`limit_tydzien`): tempo z ostatnich 24 h (co najmniej 6 h odczytów), a bez nich średnie tempo od początku tygodnia. Gdy prognoza mówi „100% przed odnowieniem”, nowe sesje startują tylko z `--urgent` (zepsute wdrożenie, czerwony `main`, wycofanie zmian, prośba właściciela) i zawsze na Sonnecie zamiast Opusa; pozostałe kończą się kodem 9, a następny krok czeka w Linear. Każda decyzja trafia do `~/.local/state/claude-limit-guard/decisions.jsonl`. W sesji właściciela strażnik pokazuje ostrzeżenie raz na zmianę stanu. Wyłączenie: `HANDOFF_WEEK_GUARD=0`.
 
 ## Linear, gdy claude.ai nie działa (HOM-210)
 
