@@ -106,7 +106,9 @@ CREATE TABLE IF NOT EXISTS paragony (
   uwagi TEXT, model TEXT, odczytano TEXT NOT NULL,         -- odczytano: ISO time
   paperless_zapisano INTEGER NOT NULL DEFAULT 0,
   firefly_status TEXT, firefly_tx TEXT, firefly_powod TEXT, -- from dokumenty.py; firefly_tx = group id
-  firefly_zapisano INTEGER NOT NULL DEFAULT 0
+  firefly_zapisano INTEGER NOT NULL DEFAULT 0,
+  suma_kontrolna TEXT,                  -- sha256 of the original file (Paperless metadata), HOM-338
+  duplikat_z INTEGER                    -- same original as this document: stored as czy_paragon = 0
 );
 CREATE TABLE IF NOT EXISTS pozycje (
   dokument INTEGER NOT NULL REFERENCES paragony(dokument) ON DELETE CASCADE,
@@ -142,6 +144,10 @@ def baza(path=None):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMAT)
+    kolumny = {r[1] for r in db.execute("PRAGMA table_info(paragony)")}
+    for kol, typ in (("suma_kontrolna", "TEXT"), ("duplikat_z", "INTEGER")):   # databases from before HOM-338
+        if kol not in kolumny:
+            db.execute(f"ALTER TABLE paragony ADD COLUMN {kol} {typ}")
     db.execute("INSERT OR REPLACE INTO meta VALUES ('wersja', ?)", (str(WERSJA_BAZY),))
     db.commit()
     try:
@@ -572,6 +578,47 @@ def poprawki(db, ids, teraz, api=t.api):
 
 # --- pass -------------------------------------------------------------------------------
 
+def suma_kontrolna(doc_id, api=t.api):
+    """sha256 of the document's original file, '' when Paperless does not say."""
+    return (api("GET", f"/api/documents/{doc_id}/metadata/") or {}).get("original_checksum") or ""
+
+
+def duplikat(db, doc_id, suma, teraz):
+    """A document with the same original as an already read receipt (the lowest id is the
+    original): store it as a duplicate, no reading. Returns the original's id or None."""
+    if not suma:
+        return None
+    wiersz = db.execute("SELECT dokument FROM paragony WHERE suma_kontrolna = ? AND duplikat_z IS NULL"
+                        " AND dokument != ? AND czy_paragon = 1 ORDER BY dokument LIMIT 1", (suma, doc_id)).fetchone()
+    if not wiersz or wiersz[0] > doc_id:
+        return None
+    with db:
+        db.execute("INSERT INTO paragony (dokument, czy_paragon, do_sprawdzenia, powody, uwagi, odczytano,"
+                   " paperless_zapisano, suma_kontrolna, duplikat_z) VALUES (?,0,0,'[]',?,?,1,?,?)"
+                   " ON CONFLICT(dokument) DO UPDATE SET czy_paragon=0, do_sprawdzenia=0, uwagi=excluded.uwagi,"
+                   " suma_kontrolna=excluded.suma_kontrolna, duplikat_z=excluded.duplikat_z",
+                   (doc_id, f"Duplikat dokumentu {wiersz[0]} (ta sama suma kontrolna oryginału)", teraz, suma, wiersz[0]))
+        db.execute("DELETE FROM pozycje WHERE dokument = ?", (doc_id,))
+    return wiersz[0]
+
+
+def sprawdz_duplikaty(db, teraz, api=t.api, limit=20):
+    """Receipts read before HOM-338 have no checksum: fill it in and mark later copies.
+    Returns error texts."""
+    bledy = []
+    for (d,) in db.execute("SELECT dokument FROM paragony WHERE suma_kontrolna IS NULL AND czy_paragon = 1"
+                           " ORDER BY dokument LIMIT ?", (limit,)).fetchall():
+        try:
+            suma = suma_kontrolna(d, api)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            bledy.append(f"suma kontrolna #{d}: {type(e).__name__}: {str(e)[:80]}")
+            continue
+        with db:
+            db.execute("UPDATE paragony SET suma_kontrolna = ? WHERE dokument = ?", (suma, d))
+        duplikat(db, d, suma, teraz)
+    return bledy
+
+
 def czytaj(doc_id, db, ids, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.pobierz, obrazy=obrazy, zapis=True):
     """Read one document and store the reading; with zapis also the Paperless writes.
     Raises o.StronyError/ValueError (the document's fault) or u.ClaudeError (not its fault)."""
@@ -595,6 +642,7 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
     bledy = []
     proby = stan.setdefault("proby", {})
     ids = nazwy(api)
+    bledy += sprawdz_duplikaty(db, teraz, api)
     znane = {r[0]: r[1] for r in db.execute("SELECT dokument, paperless_zapisano FROM paragony")}
     for doc_id in [k for k, v in znane.items() if not v]:   # read, but Paperless refused the write
         rec = db.execute("SELECT * FROM paragony WHERE dokument = ?", (doc_id,)).fetchone()
@@ -610,6 +658,13 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
         if wspolny["wywolania"] >= u.LIMIT:
             bledy.append(f"dzienny limit wywołań Claude ({u.LIMIT}) wyczerpany")
             break
+        try:
+            suma = suma_kontrolna(d["id"], api)
+            if duplikat(db, d["id"], suma, teraz):
+                continue   # a second copy of a read receipt: no reading
+        except (urllib.error.URLError, OSError, ValueError, sqlite3.Error) as e:
+            bledy.append(f"#{d['id']}: suma kontrolna: {type(e).__name__}: {str(e)[:80]}")
+            suma = ""
         wspolny["wywolania"] += 1   # before the call: a failed call also uses the subscription
         try:
             rec, _, koszt = czytaj(d["id"], db, ids, dzis, teraz, api, wolaj, pobierz, obrazy)
@@ -621,6 +676,9 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
             bledy.append(f"#{d['id']}: {type(e).__name__}: {str(e)[:120]}")
             continue
         proby.pop(str(d["id"]), None)
+        if suma:
+            with db:
+                db.execute("UPDATE paragony SET suma_kontrolna = ? WHERE dokument = ?", (suma, d["id"]))
         stan["koszt"] = stan.get("koszt", 0.0) + koszt
         stan["odczytane"] = stan.get("odczytane", 0) + 1
     try:
