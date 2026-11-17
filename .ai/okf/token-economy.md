@@ -2,8 +2,8 @@
 type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
-docs: [docs/model-routing.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-15 (HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
+docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
+updated: 2026-11-17 (HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -13,6 +13,9 @@ stale_after: 2027-02-11T00:00:00Z
 - An unpinned model drifts: on 2026-11-10 the default became Fable 5.2 (2.5× Opus price). Always pass a model.
 - Each request re-reads the whole context. Cache read is cheap (0.1×), cache write is not (1.25–2×). Cache TTL is 1 hour, per model.
 - Cost drivers found: contexts of 150–860k tokens (85% of cost above 100k); resuming after > 1 h idle rewrites the whole context (63×, 142 USD in a week); 12 reviews on one PR (76 USD).
+- Audit 2026-11-17 (HOM-339, `docs/audyt-tokenow-2026-11.md`): since 11-14 CT 103 ≈ 110 USD/day API-price, no request > 200k; cost = handoffs 57% (first 10 requests = 24% of a handoff), supervisor `homelab-ea` 20% (≈ 22 USD/day), owner chat 21%; Cezar ≈ 178 USD/week, 18 of 80 FAILs only commit language (R8/R1). Weekly limit was 86% on Tue 11-17 (reset Thu 15:00); limit-guard watches only the 5 h window (HOM-340). Follow-ups HOM-340..348.
+- App/RC sessions run effort high (the app picker overrides `effortLevel`); per-request output is the same as medium (606 vs 645 tokens), so measure before forcing (HOM-347).
+- `claude ps` does not exist: it starts a new session with the prompt „ps” (~69/week). List sessions with `scripts/agent/sesje-stan` or `claude agents`.
 - Session start: chat ≈ 50–77k tokens (harness, tools, claude.ai connectors, skill list, CLAUDE.md, MEMORY.md); handoff ≈ 34k. Only CLAUDE.md, MEMORY.md, skills and connectors are ours to cut.
 - Cache guard (`.claude/hooks/cache-guard.py`, HOM-179): blocks the first prompt after > 55 min idle in a > 100k session.
 - Limit guard (`.claude/hooks/limit-guard.py`, HOM-183), PostToolUse + UserPromptSubmit, at most every 2 min per session, contexts > 100k only. Forecast: least-squares rate of `usage.json` readings (same 5 h window, last hour, ≥ 3 readings over ≥ 10 min; history in `~/.cache/claude-limit-guard/usage-history.jsonl`). Need: the session's own pace (elapsed × (100 − p)/p, from 15% and 10 min) else 60 min × (100 − p)/100. Rule in `decide()`, thresholds at the top of the file: continue if usage is flat, if the limit hits ≤ 50 min before its reset (the cache outlives the wait) or if time to 100% ≥ 1.25 × need; < 0.75 × need → `compact` below 60% progress, `handoff` from 60%; between → Jev (8 s, no retry; failure → `compact`). Background sessions turn `compact` into `handoff`; the owner's session also gets a warning. Emitted once per change; every change logged to `~/.local/state/claude-limit-guard/decisions.jsonl` (ts, %, rate, to_full, to_reset, progress, need, decision, source).
@@ -26,7 +29,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Record progress at each stage (`limit-guard.py progress …`); act on a limit-guard decision at once, after the current step.
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
-- Trim output (`tail`, `head`, `grep -n`), read file ranges, Linear with `fields`. Read OKF cards before docs.
+- Trim output (`tail`, `head`, `grep -n`), read file ranges. Linear via `scripts/agent/linear` (≈ 1.5k chars) rather than MCP (ToolSearch schema load ≈ 13k chars each time). Read OKF cards before docs.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 
 ## Don't
