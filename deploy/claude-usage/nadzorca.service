@@ -1,0 +1,17 @@
+[Unit]
+Description=Nadzorca sesji w tle: tick skryptem, Claude tylko przy decyzji (HOM-341)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GH_NO_UPDATE_NOTIFIER=1
+# Off until /home/claude/.local/state/nadzorca/wlaczony exists (kill switch: remove it).
+ExecStart=/usr/local/bin/nadzorca tick
+# handoff-par starts background Claude sessions; they must outlive this oneshot.
+KillMode=process
+NoNewPrivileges=yes
+TimeoutStartSec=900

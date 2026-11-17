@@ -1,0 +1,10 @@
+[Unit]
+Description=Tick nadzorcy sesji w tle co 20 min (HOM-341)
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/20
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
