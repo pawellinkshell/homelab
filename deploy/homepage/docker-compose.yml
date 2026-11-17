@@ -15,6 +15,23 @@ services:
     volumes:
       - ./config:/app/config
 
+  # Panel „Dom” dla rodziny (HOM-245): ten sam obraz, osobna konfiguracja ./dom (same skróty do
+  # aplikacji i linia stanu z hoststats /api/dom). Bez .env: nie używa żadnych sekretów.
+  # Adres: https://lab.home:3001 (Caddy w CT 107) i http://192.168.51.12:3001 w LAN.
+  # Logowanie grupą admin lub rodzina (Pocket ID) dopiero po włączeniu forward auth (HOM-317).
+  homepage-dom:
+    image: ghcr.io/gethomepage/homepage:v2.8.0@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+    container_name: homepage-dom
+    restart: unless-stopped
+    ports:
+      - "192.168.51.12:3001:3000"
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.12:3001,lab.home:3001"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./dom:/app/config
+
   # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox
   # i kafelków aktualizacji. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
   # Port opublikowany na 192.168.51.12 dla raportów update-report z pve i ASUS-a

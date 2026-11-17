@@ -1,0 +1,74 @@
+# Panel „Dom” (HOM-245): wszystkie aplikacje dla rodziny (decyzja właściciela 15.11.2026),
+# bez narzędzi administratora. Grupy muszą mieć wpis w settings.yaml → layout.
+# Bez widżetów z danymi aplikacji: tylko linia stanu z hoststats (/api/dom, sondy Gatusa).
+# Adresy: https://lab.home:<port> (Caddy w CT 107; certyfikat „Homelab CA” na iPhonie Wiktorii),
+# Home Assistant po http (przez lab.home odpowiada 400 do kroku właściciela w HOM-230),
+# Vaultwarden tylko przez Tailscale.
+
+- Stan:
+    - Czy wszystko działa:
+        icon: mdi-heart-pulse
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/dom
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: stan
+              label: Aplikacje
+
+- Zdjęcia, filmy i muzyka:
+    - Zdjęcia:
+        icon: immich.png
+        href: https://lab.home:2283
+        description: Immich
+    - Filmy:
+        icon: jellyfin.png
+        href: https://lab.home:8096
+        description: Jellyfin
+    - Muzyka:
+        icon: navidrome.png
+        href: https://lab.home:4533
+        description: Navidrome
+
+- Dom:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: http://192.168.51.11
+        description: Światła, urządzenia, wizjer
+    - Wizjer:
+        icon: mdi-doorbell-video
+        href: https://lab.home:1984/stream.html?src=drzwi_web
+        description: Drzwi na żywo (ok. 15 s)
+
+- Pieniądze i dokumenty:
+    - Rozliczenia:
+        icon: mdi-account-cash
+        href: https://lab.home:8120
+        description: Spliit · wspólne wydatki
+    - Finanse:
+        icon: firefly-iii.png
+        href: https://lab.home:8100
+        description: Firefly III
+    - Dokumenty:
+        icon: paperless-ngx.png
+        href: https://lab.home:8000
+        description: Paperless-ngx
+
+- Pliki i hasła:
+    - Wgrywanie filmów i muzyki:
+        icon: mdi-folder-upload
+        href: https://lab.home:8090
+        description: FileBrowser
+    - Dysk sieciowy:
+        icon: mdi-nas
+        href: smb://nas.home
+        description: Pliki domu · aplikacja Pliki
+    - Hasła:
+        icon: vaultwarden.png
+        href: https://vault.tail5ef6d5.ts.net
+        description: Vaultwarden · przez Tailscale
+    - Moje konto:
+        icon: pocket-id.png
+        href: https://lab.home:1411
+        description: Pocket ID · passkeye

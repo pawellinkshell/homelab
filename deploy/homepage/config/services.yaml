@@ -426,6 +426,11 @@
         icon: mdi-shield-key
         href: https://lab.home:4180
         description: oauth2-proxy przed usługami bez logowania · stos pocket-id · wyłączone do testu passkeya (HOM-232)
+    - Panel Dom:
+        icon: mdi-home-heart
+        href: https://lab.home:3001
+        description: Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 101 (HOM-245)
+        siteMonitor: http://192.168.51.12:3001
 
 - Kontrola:
     - Testy działania:

@@ -3,7 +3,7 @@ type: Module
 description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 (lab.home).
 code_refs: [deploy/lab/**]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-updated: 2026-11-15 (HOM-232, HOM-231, HOM-296, HOM-230)
+updated: 2026-11-17 (HOM-245, HOM-232, HOM-231, HOM-296, HOM-230)
 stale_after: 2027-02-13T00:00:00Z
 ---
 # lab.home: Caddy reverse proxy + own CA
@@ -11,19 +11,19 @@ stale_after: 2027-02-13T00:00:00Z
 ## Facts
 - CT 107 `lab`, `192.168.51.24`, MAC `BC:24:11:6C:07:24`, router name `lab` → `lab.home` (works in AdGuard and router). Debian 13, Caddy from `dl.cloudsmith.io` (apt), no Docker.
 - Owner decision 2026-11-15: no public domain, no public certificates; own CA installed on devices.
-- Naming: `https://lab.home:<old port>` → same backend port (Immich 2283, Paperless 8000, Power Tools 8001, FileBrowser 8090, Jellyfin 8096, Navidrome 4533, Firefly 8100, webmail 8110, Spliit 8120, Grafana 8150, go2rtc 1984, HA 8123 → `.11:80`; Pocket ID 1411, new port, HOM-231). `https://lab.home` = static list page; `http://lab.home/homelab-ca.crt` = public root cert; other HTTP → redirect.
+- Naming: `https://lab.home:<old port>` → same backend port (Immich 2283, Paperless 8000, Power Tools 8001, FileBrowser 8090, Jellyfin 8096, Navidrome 4533, Firefly 8100, webmail 8110, Spliit 8120, Grafana 8150, go2rtc 1984, HA 8123 → `.11:80`; Pocket ID 1411, new port, HOM-231; family panel „Dom” 3001, HOM-245). `https://lab.home` = static list page; `http://lab.home/homelab-ca.crt` = public root cert; other HTTP → redirect.
 - CA: root made by `ct/setup.sh` with openssl (EC P-256, 10 y, `nameConstraints` DNS `home` + IP `192.168.51.0/24`), `/etc/caddy/ca/root.{crt,key}` (key 0640 root:caddy); Caddy `pki` uses it, intermediate 7 d, leaf 12 h, auto-renewed. Never regenerate an existing root: every device would need the new one.
 - Old `http://` addresses, `*.home` aliases and Tailscale sidecars stay; app tiles switch only after the owner tested both iPhones.
-- Homepage stays on HTTP until HOM-245: its JS calls `http://` APIs (hoststats, claude-gate) and iframes, blocked on an https page.
+- Admin Homepage (:3000) stays on HTTP: its JS calls `http://` APIs (hoststats, claude-gate) and iframes, blocked on an https page; moving it behind `import sso admin` is HOM-337. Family panel `https://lab.home:3001` (HOM-245) has no browser API calls.
 - App-side allow lists: Paperless `PAPERLESS_ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` include `lab.home`; Firefly `TRUSTED_PROXIES "**"`; HA needs `use_x_forwarded_for` + `trusted_proxies: 192.168.51.24` (owner edits HA config); the `tailnet` node `ha` needs `192.168.51.12` there too (card `tailscale`).
 - Backup: CT in nightly vzdump (`all=1`); owner keeps a root key copy in Vaultwarden. Updates: unattended-upgrades security + `53lab-caddy` (`site=dl.cloudsmith.io`).
 - Passkeys (HOM-231): Pocket ID `APP_URL=https://lab.home:1411`, RP ID = `lab.home` (no port). WebAuthn needs a trusted cert (root installed + enabled in iOS Certificate Trust Settings) and a domain RP ID (never an IP): `https://192.168.51.24:1411` or `http://` cannot use passkeys. Research 2026-11-15: spec allows a non-public name, no source confirms or rules out iOS; the owner's iPhone test decides. Fallback: Pocket ID login code; else domain decision returns to the owner.
-- Forward auth (HOM-232): snippet `(sso)` = `forward_auth 192.168.51.12:4180` (oauth2-proxy, pocket-id stack, compose profile `sso`, off until `COMPOSE_PROFILES=sso` in `.env`); 401 → `https://lab.home:4180/oauth2/start?rd=…`. Cookie `_lab_sso` for host `lab.home` covers every port. `lab.home:4180` = callback + test page. No service imports `sso` until the owner's passkey works; plan, machine-API exceptions and port closing: `deploy/pocket-id/README.md` „Jedno logowanie”.
+- Forward auth (HOM-232, groups HOM-245): snippet `(sso)` takes one argument, Pocket ID groups comma-separated without spaces (`import sso admin` | `import sso admin,rodzina`) → `uri /oauth2/auth?allowed_groups=<groups>`; 403 = logged in, wrong group (Polish text). `forward_auth 192.168.51.12:4180` (oauth2-proxy, pocket-id stack, compose profile `sso`, off until `COMPOSE_PROFILES=sso` in `.env`); 401 → `https://lab.home:4180/oauth2/start?rd=…`. Cookie `_lab_sso` for host `lab.home` covers every port. `lab.home:4180` = callback + test page. No service imports `sso` until the owner's passkey works; plan, machine-API exceptions and port closing: `deploy/pocket-id/README.md` „Jedno logowanie”.
 
 ## Do
 - First install: `utworz-ct.sh` via lane 3 `git archive … | ssh pve-ask` (README „Instalacja”).
 - Config change: edit `Caddyfile` (+ README table, `strona/index.html`), PR, then `ssh pve-op deploy-diff lab`, `ssh pve-op deploy lab`.
-- Protect a service with SSO: `import sso` before `reverse_proxy`; machine callers first via `@maszyna remote_ip` + `handle`. Close the LAN port only after a week.
+- Protect a service with SSO: `import sso <groups>` before `reverse_proxy` (never without the argument: `{args[0]}` would be empty); machine callers first via `@maszyna remote_ip` + `handle`. Close the LAN port only after a week.
 - New service needing it: add the block with the service's own port; add `lab.home` to the app's host/CSRF allow list if it has one.
 
 ## Don't
