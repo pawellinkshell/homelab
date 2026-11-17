@@ -1793,8 +1793,28 @@ def polecenie_claude(system, model=PRZEGLAD_MODEL, narzedzia=()):
             "--no-session-persistence"]
 
 
+def zapisz_uzycie(katalog, usluga, res, model=None):
+    """HOM-348: append one JSONL line (ts, service, model, tokens, total_cost_usd) of a finished
+    Claude Code call to <katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them. Never
+    raises: a full disk must not fail the call. tokens = input + cache writes + output."""
+    try:
+        u = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+        mu = res.get("modelUsage")
+        if isinstance(mu, dict) and mu:
+            model = next(iter(mu))
+        linia = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                 "service": usluga, "model": model or "",
+                 "tokens": sum(int(u.get(k) or 0) for k in
+                               ("input_tokens", "cache_creation_input_tokens", "output_tokens")),
+                 "total_cost_usd": float(res.get("total_cost_usd") or 0)}
+        with open(os.path.join(katalog, "claude-koszty.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(linia, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 - logging only
+        pass
+
+
 def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, run=subprocess.run,
-                   narzedzia=()):
+                   narzedzia=(), usluga="poczta-odsiew"):
     """One Claude Code call on the subscription; the sample goes in on stdin, never in argv.
     Returns (answer text, {"cost": API-price estimate in USD, not money spent})."""
     try:
@@ -1816,6 +1836,7 @@ def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, r
     if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
         opis = res.get("result") if isinstance(res, dict) else None
         raise RuntimeError(f"Claude Code: {str(opis or res)[:160]}")
+    zapisz_uzycie(STAN, usluga, res, model)
     return res["result"], {"cost": res.get("total_cost_usd")}
 
 
@@ -1990,7 +2011,8 @@ def _jest_token_claude():
 
 
 def _claude_w_sieci(system, tresc, narzedzia):
-    return zapytaj_claude(system, tresc, NOCLEGI_MODEL, wyjazdy.NOCLEGI_TIMEOUT, narzedzia=narzedzia)
+    return zapytaj_claude(system, tresc, NOCLEGI_MODEL, wyjazdy.NOCLEGI_TIMEOUT, narzedzia=narzedzia,
+                          usluga="poczta-noclegi")
 
 
 def czas_na_noclegi(db, now):
