@@ -286,6 +286,13 @@ Zasady:
 - Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
 
+Dla Wiki (iPhone z Tailscale, dostęp tylko do węzła `rozliczenia`):
+
+1. Włącz Tailscale.
+2. Otwórz grupę w Spliit: [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) (link do grupy z zakładek albo ostatnio otwieranych grup).
+3. Wydatek z paragonu ma tytuł „sklep data”. Po otwarciu widać: ile przypada na Ciebie, zdjęcie paragonu (dotknij, żeby powiększyć) i w notatce listę pozycji: wspólne (po połowie), tylko Twoje i tylko płacącego.
+4. Coś się nie zgadza? Daj znać płacącemu, która pozycja. Nie poprawiaj kwot w Spliit: następne wysłanie paragonu ze strony Paragony nadpisze wydatek.
+
 Szczegóły techniczne: [deploy/firefly/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md) („Paragony → Spliit”).
 
 ### Ręczny odczyt (etap 1)
