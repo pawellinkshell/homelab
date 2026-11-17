@@ -1,0 +1,873 @@
+#!/usr/bin/env python3
+"""Receipts page „Paragony”: split receipt items with the partner and send them to Spliit
+(HOM-332, stage 4 of HOM-149). Container `paragony` of the Firefly stack, stdlib only.
+
+The page lives behind Firefly's login: `nakladka` (nginx) passes /homelab/paragony/ here only
+with a valid Firefly session (auth_request → /profile), so it is the owner's alone, at home
+(LAN :8100) and over Tailscale (`finanse`). This server has no published port.
+
+Data:
+- receipts and items: the store of the Paperless receipt step (HOM-331, paragony_krok.py),
+  /paragony-baza/paragony.sqlite, read only; photos /paragony-baza/zdjecia/<document>.jpg;
+- own store /stan/podzial.sqlite: the choice per item (wspólne / tylko ja / tylko partnerka),
+  the suggestion per product name (last choice wins; a new product → wspólne) and what was sent
+  to Spliit (expense id, photo name).
+
+Split (podzial): the receipt total is what was paid. Item amounts already carry their own
+discounts; lines of category „rabaty i kupony” and any gap between the items and the total are
+spread over everyone in proportion to their items. Amounts in grosze; the partner's share is
+rounded down, so the rounding remainder stays with the payer (the owner).
+
+„Do Spliit”: the photo is copied to /spliit-paragony/<random name>.jpg (= /opt/spliit/paragony,
+served by Spliit's `nakladka` as https://rozliczenia.tail5ef6d5.ts.net/paragony/<name>, so the
+partner sees it through the `rozliczenia` node only), then Spliit's tRPC API (the contract its
+own UI uses, superjson body {"json": …}) creates the expense with an id minted here and stored
+first, or updates it when sent again: one expense per receipt, BY_AMOUNT split in grosze, paid
+by the owner, items in the notes. The Spliit group is a secret: /sekrety/spliit (`grupa=`).
+A receipt with any shared or partner item gets the Firefly tag „wspólne z partnerką” on its
+linked transaction (from the receipt step's Firefly link), now or once the link appears.
+
+Contract test (`paragony.py kontrakt`, also hourly in the service): in a separate test group
+(`test=` in the secret) create, read, update, read, delete an expense with a document, and load
+the test photo through /_next/image. The result is /stan/kontrakt.json; /zdrowie answers 200
+only while the last test passed (Gatus → Homepage), so a Spliit update that changes the
+contract shows up red.
+
+Usage: paragony.py [serwer] | kontrakt | grupa-testowa | wyslij DOKUMENT
+"""
+import datetime
+import hashlib
+import html
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import struct
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+BAZA_PARAGONOW = os.environ.get("PARAGONY_BAZA", "/paragony-baza/paragony.sqlite")
+ZDJECIA = os.environ.get("PARAGONY_ZDJECIA", "/paragony-baza/zdjecia")
+SPLIIT_ZDJECIA = os.environ.get("PARAGONY_SPLIIT_ZDJECIA", "/spliit-paragony")
+STAN = os.environ.get("PARAGONY_STAN", "/stan")
+SPLIIT = os.environ.get("PARAGONY_SPLIIT_URL", "http://192.168.51.12:8120")
+SPLIIT_PUBLICZNY = "https://rozliczenia.tail5ef6d5.ts.net"   # fixed: nakladka of Spliit matches this host
+SPLIIT_LAN = os.environ.get("PARAGONY_SPLIIT_LAN", "http://192.168.51.12:8120")
+FIREFLY = os.environ.get("PARAGONY_FIREFLY_URL", "http://app:8080")
+PAPERLESS_LAN = os.environ.get("PARAGONY_PAPERLESS_LAN", "http://192.168.51.12:8000")
+PAPERLESS_TS = os.environ.get("PARAGONY_PAPERLESS_TS", "https://docs.tail5ef6d5.ts.net")
+SEKRET_SPLIIT = os.environ.get("PARAGONY_SEKRET_SPLIIT", "/sekrety/spliit")
+SEKRET_FIREFLY = os.environ.get("PARAGONY_SEKRET_FIREFLY", "/sekrety/firefly")
+JS = os.environ.get("PARAGONY_JS", "/app/paragony.js")
+PARTNERKA = os.environ.get("PARAGONY_PARTNERKA", "Wika")      # label on the page
+PREFIX = "/homelab/paragony"
+PORT = int(os.environ.get("PARAGONY_PORT", "8080"))
+TAG = "wspólne z partnerką"
+RABATY = "rabaty i kupony"        # category of receipt-wide discounts (paragon_odczyt.DISCOUNTS)
+WYBORY = ("w", "j", "k")          # wspólne, tylko ja, tylko partnerka
+DOMYSLNY = "w"
+CO_ILE_FIREFLY = 600              # s between checks for Firefly links of sent receipts
+CO_ILE_TEST = 3600                # s between contract tests
+TEST_WAZNY = 3 * 3600             # s: an older passed test makes /zdrowie red as well
+TEST_ZDJECIE = "test-paragony-0000000000000000.png"
+NOTATKA_MAX = 5000
+TIMEOUT = 30
+ALFABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+# Receipt category → Spliit category id (seeded categories of Spliit; 0 = General).
+KATEGORIE_SPLIIT = {
+    "alkohol": 10, "gastronomia": 8, "chemia domowa": 14, "kosmetyki i higiena": 14,
+    "dom i wyposażenie": 14, "paliwo i auto": 31, "leki i zdrowie": 25, "odzież i obuwie": 21,
+    "elektronika": 12, "zwierzęta": 17, "dziecko": 20, "usługi": 19,
+}
+SPOZYWCZE = {"pieczywo", "nabiał i jaja", "mięso i wędliny", "ryby", "owoce i warzywa",
+             "produkty sypkie i przetwory", "mrożonki", "dania gotowe", "słodycze i przekąski",
+             "napoje", "kawa i herbata"}
+SCHEMAT = """
+CREATE TABLE IF NOT EXISTS wybory (
+  dokument INTEGER NOT NULL, nr INTEGER NOT NULL, klucz TEXT NOT NULL, wybor TEXT NOT NULL,
+  PRIMARY KEY (dokument, nr));
+CREATE TABLE IF NOT EXISTS podpowiedzi (klucz TEXT PRIMARY KEY, wybor TEXT NOT NULL, zmieniono TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS wyslane (
+  dokument INTEGER PRIMARY KEY,
+  expense_id TEXT NOT NULL,          -- minted here before the first create: a retry never duplicates
+  zdjecie TEXT NOT NULL,             -- file name in /opt/spliit/paragony
+  stan TEXT NOT NULL,                -- nowy (create not confirmed yet) | wyslano
+  kwota_gr INTEGER, ja_gr INTEGER, partnerka_gr INTEGER,
+  wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT);
+"""
+blokada = threading.Lock()
+
+
+class Blad(Exception):
+    """An error the page shows to the owner as it is (Polish)."""
+
+
+class SpliitBlad(Blad):
+    def __init__(self, tekst, kod=None):
+        super().__init__(tekst)
+        self.kod = kod
+
+
+def log(tekst):
+    print(f"{datetime.datetime.now():%F %T} paragony: {tekst}", flush=True)
+
+
+def zl(gr):
+    znak = "-" if gr < 0 else ""
+    return f"{znak}{abs(gr) // 100},{abs(gr) % 100:02d} zł"
+
+
+def teraz():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def nowe_id(n=21):
+    return "".join(secrets.choice(ALFABET) for _ in range(n))
+
+
+# --- stores ---------------------------------------------------------------------------------
+
+def baza_paragonow(path=None):
+    """Read-only connection to the receipt step's store (it may be written meanwhile)."""
+    path = path or BAZA_PARAGONOW
+    if not os.path.exists(path):
+        raise Blad("Brak bazy paragonów: automat paragonów (HOM-331) jeszcze nic nie zapisał.")
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def baza(path=None):
+    path = path or os.path.join(STAN, "podzial.sqlite")
+    db = sqlite3.connect(path, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.executescript(SCHEMAT)
+    return db
+
+
+def paragony(dbp, db, limit=200):
+    """Receipts newest first, with the Spliit state."""
+    wysl = {r["dokument"]: dict(r) for r in db.execute("SELECT * FROM wyslane")}
+    out = []
+    for r in dbp.execute("SELECT p.*, (SELECT COUNT(*) FROM pozycje z WHERE z.dokument = p.dokument) n"
+                         " FROM paragony p WHERE czy_paragon = 1"
+                         " ORDER BY COALESCE(NULLIF(data, ''), substr(odczytano, 1, 10)) DESC, dokument DESC"
+                         " LIMIT ?", (limit,)):
+        out.append(dict(r, wyslane=wysl.get(r["dokument"])))
+    return out
+
+
+def paragon(dbp, doc_id):
+    rec = dbp.execute("SELECT * FROM paragony WHERE dokument = ? AND czy_paragon = 1", (doc_id,)).fetchone()
+    if not rec:
+        raise Blad(f"Nie ma odczytanego paragonu #{doc_id}.")
+    poz = [dict(r) for r in dbp.execute("SELECT * FROM pozycje WHERE dokument = ? ORDER BY nr", (doc_id,))]
+    return dict(rec), poz
+
+
+def wybory(db, doc_id, pozycje):
+    """{nr: choice}: saved for this receipt, else the suggestion for the product, else wspólne."""
+    zapisane = {r["nr"]: r["wybor"] for r in db.execute("SELECT nr, wybor FROM wybory WHERE dokument = ?", (doc_id,))}
+    out = {}
+    for p in pozycje:
+        if p["kategoria"] == RABATY:
+            continue
+        if p["nr"] in zapisane:
+            out[p["nr"]] = zapisane[p["nr"]]
+        else:
+            r = db.execute("SELECT wybor FROM podpowiedzi WHERE klucz = ?", (p["klucz"],)).fetchone()
+            out[p["nr"]] = r["wybor"] if r else DOMYSLNY
+    return out
+
+
+def zapisz_wybory(db, doc_id, pozycje, nowe):
+    """Store the choices of a receipt and remember them as suggestions for the product names."""
+    znane = {p["nr"]: p for p in pozycje if p["kategoria"] != RABATY}
+    with db:
+        for nr, w in nowe.items():
+            nr = int(nr)
+            if nr not in znane or w not in WYBORY:
+                raise Blad(f"Zły wybór dla pozycji {nr}.")
+            db.execute("INSERT OR REPLACE INTO wybory VALUES (?,?,?,?)", (doc_id, nr, znane[nr]["klucz"], w))
+            db.execute("INSERT OR REPLACE INTO podpowiedzi VALUES (?,?,?)", (znane[nr]["klucz"], w, teraz()))
+
+
+# --- split ----------------------------------------------------------------------------------
+
+def podzial(rec, pozycje, wyb):
+    """Amounts in grosze: {"kwota", "ja", "partnerka", "sumy": {w, j, k}, "rabat"}.
+    kwota = the receipt total (sum of items when the total is missing); rabat = kwota minus the
+    items with a choice (receipt-wide discounts and reading gaps), spread proportionally."""
+    sumy = dict.fromkeys(WYBORY, 0)
+    for p in pozycje:
+        if p["kategoria"] == RABATY:
+            continue
+        sumy[wyb.get(p["nr"], DOMYSLNY)] += p["kwota_gr"] or 0
+    baza_ = sum(sumy.values())
+    kwota = rec.get("suma_gr") or sum(p["kwota_gr"] or 0 for p in pozycje)
+    if baza_ <= 0 or kwota <= 0:
+        raise Blad("Paragon bez kwoty do podziału.")
+    # partner: her own items plus half of the shared ones, scaled to what was paid; rounded down
+    partnerka = (2 * sumy["k"] + sumy["w"]) * kwota // (2 * baza_)
+    partnerka = max(0, min(kwota, partnerka))
+    return {"kwota": kwota, "ja": kwota - partnerka, "partnerka": partnerka, "sumy": sumy,
+            "rabat": kwota - baza_}
+
+
+def kategoria_spliit(pozycje):
+    sumy = {}
+    for p in pozycje:
+        if (p["kwota_gr"] or 0) <= 0:
+            continue
+        k = 9 if p["kategoria"] in SPOZYWCZE else KATEGORIE_SPLIIT.get(p["kategoria"], 0)
+        sumy[k] = sumy.get(k, 0) + p["kwota_gr"]
+    return max(sumy, key=lambda k: (sumy[k], -k)) if sumy else 0
+
+
+def data_paragonu(rec):
+    d = rec.get("data") or (rec.get("odczytano") or "")[:10]
+    try:
+        return datetime.date.fromisoformat(d)
+    except ValueError:
+        return datetime.date.today()
+
+
+def tytul(rec):
+    sklep = re.sub(r"\s+", " ", (rec.get("sklep") or "Paragon")).strip()[:150] or "Paragon"
+    return f"{sklep} {data_paragonu(rec):%d.%m.%Y}"
+
+
+def notatka(rec, pozycje, wyb, podz, ja, partnerka, url):
+    """Notes of the Spliit expense: the split and the items by choice, then the photo link."""
+    linie = [f"Paragon: {rec.get('sklep') or '?'}, {data_paragonu(rec):%d.%m.%Y}, {zl(podz['kwota'])}, płaci {ja}.",
+             f"Podział: {ja} {zl(podz['ja'])}, {partnerka} {zl(podz['partnerka'])}."]
+    for kod, naglowek in (("w", "Wspólne (po połowie)"), ("k", f"Tylko {partnerka}"), ("j", f"Tylko {ja}")):
+        lista = [p for p in pozycje if p["kategoria"] != RABATY and wyb.get(p["nr"], DOMYSLNY) == kod]
+        if lista:
+            linie += ["", naglowek + ":"] + [f"- {p['nazwa']} {zl(p['kwota_gr'] or 0)}" for p in lista]
+    if podz["rabat"]:
+        linie += ["", f"Rabaty na cały paragon i różnice: {zl(podz['rabat'])} (podzielone proporcjonalnie)."]
+    stopka = ["", f"Zdjęcie paragonu: {url}"]
+    tekst = "\n".join(linie)
+    zapas = NOTATKA_MAX - len("\n".join(stopka)) - 2
+    if len(tekst) > zapas:
+        tekst = tekst[:zapas - 2] + " …"
+    return tekst + "\n" + "\n".join(stopka)
+
+
+# --- images ---------------------------------------------------------------------------------
+
+def wymiary(dane):
+    """(width, height) of a JPEG or PNG."""
+    if dane[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", dane[16:24])
+    if dane[:2] != b"\xff\xd8":
+        raise Blad("Zdjęcie paragonu nie jest JPEG-iem.")
+    i = 2
+    while i + 4 <= len(dane):
+        if dane[i] != 0xFF:
+            break
+        m = dane[i + 1]
+        if m == 0xFF:
+            i += 1
+            continue
+        if m in (0xD8, 0x01) or 0xD0 <= m <= 0xD7:
+            i += 2
+            continue
+        dl = struct.unpack(">H", dane[i + 2:i + 4])[0]
+        if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            h, w = struct.unpack(">HH", dane[i + 5:i + 9])
+            return w, h
+        i += 2 + dl
+    raise Blad("Nie da się odczytać wymiarów zdjęcia paragonu.")
+
+
+def png_1x1():
+    def blok(typ, dane):
+        return struct.pack(">I", len(dane)) + typ + dane + struct.pack(">I", zlib.crc32(typ + dane))
+    return (b"\x89PNG\r\n\x1a\n" + blok(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + blok(b"IDAT", zlib.compress(b"\x00\xff\xff\xff")) + blok(b"IEND", b""))
+
+
+def zapisz_plik(sciezka, dane):
+    tmp = sciezka + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(dane)
+    os.chmod(tmp, 0o644)       # nginx in Spliit's nakladka reads it as another user
+    os.replace(tmp, sciezka)
+
+
+def skopiuj_zdjecie(doc_id, nazwa):
+    """Copy the receipt photo to Spliit's folder; returns (url, width, height)."""
+    zrodlo = os.path.join(ZDJECIA, f"{doc_id}.jpg")
+    if not os.path.exists(zrodlo):
+        raise Blad("Zdjęcie paragonu jeszcze nie gotowe (automat paragonów robi je co 10 minut).")
+    with open(zrodlo, "rb") as f:
+        dane = f.read()
+    w, h = wymiary(dane)
+    cel = os.path.join(SPLIIT_ZDJECIA, nazwa)
+    try:
+        with open(cel, "rb") as f:
+            taki_sam = hashlib.sha256(f.read()).digest() == hashlib.sha256(dane).digest()
+    except FileNotFoundError:
+        taki_sam = False
+    if not taki_sam:
+        zapisz_plik(cel, dane)
+    return f"{SPLIIT_PUBLICZNY}/paragony/{nazwa}", w, h
+
+
+# --- Spliit (tRPC) --------------------------------------------------------------------------
+
+def trpc(sciezka, wejscie, mutacja=False, opener=urllib.request.urlopen):
+    """One tRPC call (superjson without meta); returns result.data.json."""
+    body = json.dumps({"json": wejscie}).encode()
+    if mutacja:
+        req = urllib.request.Request(f"{SPLIIT}/api/trpc/{sciezka}", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+    else:
+        q = urllib.parse.urlencode({"input": body.decode()})
+        req = urllib.request.Request(f"{SPLIIT}/api/trpc/{sciezka}?{q}")
+    req.add_header("Accept", "application/json")
+    try:
+        with opener(req, timeout=TIMEOUT) as r:
+            d = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read() or b"{}").get("error", {}).get("json", {})
+        except ValueError:
+            err = {}
+        kod = (err.get("data") or {}).get("code")
+        raise SpliitBlad(f"Spliit {sciezka}: HTTP {e.code} {kod or ''} {str(err.get('message') or '')[:200]}".strip(),
+                         kod)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise SpliitBlad(f"Spliit nie odpowiada: {type(e).__name__}: {str(e)[:120]}")
+    try:
+        return d["result"]["data"]["json"]
+    except (KeyError, TypeError):
+        raise SpliitBlad(f"Spliit {sciezka}: nieznana odpowiedź")
+
+
+def grupa(gid, opener=urllib.request.urlopen):
+    g = trpc("groups.get", {"groupId": gid}, opener=opener).get("group")
+    if not g:
+        raise Blad("Grupa Spliit z pliku sekretu nie istnieje.")
+    return g
+
+
+def uczestnicy(g, konf):
+    """(owner participant, partner participant) of the group: names from the secret (`ja=`,
+    `partnerka=`), else the partner is the one whose name starts like PARTNERKA."""
+    osoby = g.get("participants") or []
+    po_nazwie = {p["name"]: p for p in osoby}
+    if konf.get("ja") and konf.get("partnerka"):
+        ja, ona = po_nazwie.get(konf["ja"]), po_nazwie.get(konf["partnerka"])
+    else:
+        ona = next((p for p in osoby if p["name"].lower().startswith(PARTNERKA.lower()[:3])), None)
+        reszta = [p for p in osoby if p is not ona]
+        ja = reszta[0] if ona and len(reszta) == 1 else None
+    if not ja or not ona:
+        raise Blad("Nie wiem, kto w grupie Spliit to właściciel, a kto partnerka (wpisz ja= i partnerka= w sekrecie).")
+    return ja, ona
+
+
+def wydatek(rec, pozycje, wyb, podz, ja, ona, dokument):
+    """expenseFormValues of Spliit 1.30 (src/lib/schemas.ts)."""
+    placi = [{"participant": ja["id"], "shares": podz["ja"]}] if podz["ja"] > 0 else []
+    if podz["partnerka"] > 0:
+        placi.append({"participant": ona["id"], "shares": podz["partnerka"]})
+    return {"expenseDate": data_paragonu(rec).isoformat(), "title": tytul(rec),
+            "category": kategoria_spliit(pozycje), "amount": podz["kwota"], "paidBy": ja["id"],
+            "paidFor": placi, "splitMode": "BY_AMOUNT", "saveDefaultSplittingOptions": False,
+            "isReimbursement": False, "documents": [dokument], "recurrenceRule": "NONE",
+            "notes": notatka(rec, pozycje, wyb, podz, ja["name"], ona["name"], dokument["url"])}
+
+
+def pobierz_wydatek(gid, eid, opener=urllib.request.urlopen):
+    try:
+        return trpc("groups.expenses.get", {"groupId": gid, "expenseId": eid}, opener=opener)["expense"]
+    except SpliitBlad as e:
+        if e.kod == "NOT_FOUND":
+            return None
+        raise
+
+
+def zapisz_wydatek(gid, eid, wartosci, opener=urllib.request.urlopen):
+    """Create the expense with our id, or update it when it exists. The document keeps its id
+    in Spliit (create gives it a new one), so a second send never adds a second photo."""
+    istniejacy = pobierz_wydatek(gid, eid, opener)
+    if istniejacy is None:
+        trpc("groups.expenses.create", {"groupId": gid, "expenseId": eid, "expenseFormValues": wartosci},
+             mutacja=True, opener=opener)
+        return "utworzono"
+    docs = istniejacy.get("documents") or []
+    for d in wartosci["documents"]:
+        stary = next((x for x in docs if x.get("url") == d["url"]), None)
+        if stary:
+            d["id"] = stary["id"]
+    trpc("groups.expenses.update", {"groupId": gid, "expenseId": eid, "expenseFormValues": wartosci},
+         mutacja=True, opener=opener)
+    return "poprawiono"
+
+
+# --- Firefly --------------------------------------------------------------------------------
+
+def firefly(sciezka, metoda="GET", body=None, opener=urllib.request.urlopen):
+    req = urllib.request.Request(f"{FIREFLY}/api/v1/{sciezka}", method=metoda,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Bearer " + czytaj_plik(SEKRET_FIREFLY),
+                                          "Accept": "application/json", "Content-Type": "application/json"})
+    with opener(req, timeout=TIMEOUT) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def oznacz_w_firefly(tx_id, opener=urllib.request.urlopen):
+    """Add TAG to the transaction group (single split only; the existing tags go along).
+    Returns True when the tag is there."""
+    g = firefly(f"transactions/{int(tx_id)}", opener=opener).get("data") or {}
+    splity = (g.get("attributes") or {}).get("transactions") or []
+    if len(splity) != 1:
+        return False
+    t = splity[0]
+    tagi = [str(x) for x in t.get("tags") or []]
+    if TAG in tagi:
+        return True
+    firefly(f"transactions/{int(tx_id)}", "PUT",
+            {"apply_rules": False, "fire_webhooks": False,
+             "transactions": [{"transaction_journal_id": str(t["transaction_journal_id"]), "tags": tagi + [TAG]}]},
+            opener=opener)
+    return True
+
+
+def tagi_firefly(db, dbp, opener=urllib.request.urlopen):
+    """Sent receipts with the partner's share whose transaction is linked now: tag it."""
+    for r in db.execute("SELECT dokument FROM wyslane WHERE stan = 'wyslano' AND firefly_tag = 0"
+                        " AND partnerka_gr > 0").fetchall():
+        tx = dbp.execute("SELECT firefly_tx FROM paragony WHERE dokument = ?", (r["dokument"],)).fetchone()
+        if not tx or not tx["firefly_tx"]:
+            continue
+        try:
+            if oznacz_w_firefly(tx["firefly_tx"], opener):
+                with db:
+                    db.execute("UPDATE wyslane SET firefly_tag = 1 WHERE dokument = ?", (r["dokument"],))
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+            log(f"Firefly #{r['dokument']}: {type(e).__name__}: {str(e)[:120]}")
+
+
+# --- send -----------------------------------------------------------------------------------
+
+def czytaj_plik(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def konfiguracja(path=None):
+    """key=value lines of the Spliit secret: grupa, test, optional ja, partnerka."""
+    try:
+        tekst = czytaj_plik(path or SEKRET_SPLIIT)
+    except OSError:
+        raise Blad("Brak pliku z grupą Spliit (/opt/firefly/sekrety/spliit).")
+    konf = {}
+    for linia in tekst.splitlines():
+        if "=" in linia and not linia.lstrip().startswith("#"):
+            k, v = linia.split("=", 1)
+            konf[k.strip()] = v.strip()
+    return konf
+
+
+def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
+    """„Do Spliit” for one receipt with its saved choices. Returns a summary for the page."""
+    with blokada:
+        konf = konfiguracja()
+        if not konf.get("grupa"):
+            raise Blad("W pliku sekretu Spliit brak grupa=.")
+        rec, poz = paragon(dbp, doc_id)
+        wyb = wybory(db, doc_id, poz)
+        podz = podzial(rec, poz, wyb)
+        g = grupa(konf["grupa"], opener)
+        ja, ona = uczestnicy(g, konf)
+        w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
+        if not w:
+            with db:
+                db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (?,?,?, 'nowy')",
+                           (doc_id, nowe_id(), secrets.token_urlsafe(24) + ".jpg"))
+            w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
+        url, szer, wys = skopiuj_zdjecie(doc_id, w["zdjecie"])
+        dokument = {"id": nowe_id(), "url": url, "width": szer, "height": wys}
+        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wydatek(rec, poz, wyb, podz, ja, ona, dokument), opener)
+        with db:
+            db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
+                       " blad = NULL WHERE dokument = ?",
+                       (podz["kwota"], podz["ja"], podz["partnerka"], teraz(), doc_id))
+        tag = None
+        if podz["partnerka"] > 0 and rec.get("firefly_tx"):
+            try:
+                tag = oznacz_w_firefly(rec["firefly_tx"], opener)
+                if tag:
+                    with db:
+                        db.execute("UPDATE wyslane SET firefly_tag = 1 WHERE dokument = ?", (doc_id,))
+            except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+                log(f"Firefly #{doc_id}: {type(e).__name__}: {str(e)[:120]}")
+        log(f"#{doc_id}: Spliit {wynik}")
+        return {"wynik": wynik, "podzial": podz, "firefly_tag": tag, "expense_id": w["expense_id"],
+                "ja": ja["name"], "partnerka": ona["name"]}
+
+
+# --- contract test --------------------------------------------------------------------------
+
+def kontrakt(opener=urllib.request.urlopen):
+    """Create, read, update, read, delete an expense with a document in the test group, and
+    load the test photo through Spliit's /_next/image. Raises on any difference."""
+    konf = konfiguracja()
+    gid = konf.get("test")
+    if not gid:
+        raise Blad("W pliku sekretu Spliit brak test= (grupa testowa).")
+    g = grupa(gid, opener)
+    osoby = g.get("participants") or []
+    if len(osoby) < 2:
+        raise Blad("Grupa testowa potrzebuje dwóch uczestników.")
+    sciezka = os.path.join(SPLIIT_ZDJECIA, TEST_ZDJECIE)
+    if not os.path.exists(sciezka):
+        zapisz_plik(sciezka, png_1x1())
+    url = f"{SPLIIT_PUBLICZNY}/paragony/{TEST_ZDJECIE}"
+    eid = nowe_id()
+
+    def wartosci(kwota, a):
+        return {"expenseDate": datetime.date.today().isoformat(), "title": "Test paragonów (HOM-332)",
+                "category": 9, "amount": kwota, "paidBy": osoby[0]["id"],
+                "paidFor": [{"participant": osoby[0]["id"], "shares": a},
+                            {"participant": osoby[1]["id"], "shares": kwota - a}],
+                "splitMode": "BY_AMOUNT", "saveDefaultSplittingOptions": False, "isReimbursement": False,
+                "documents": [{"id": nowe_id(), "url": url, "width": 1, "height": 1}],
+                "recurrenceRule": "NONE", "notes": "Test kontraktu tRPC, usuwany od razu."}
+
+    def sprawdz(e, kwota, a):
+        udzialy = {p["participantId"]: p["shares"] for p in e.get("paidFor") or []}
+        if e.get("amount") != kwota or udzialy.get(osoby[0]["id"]) != a or udzialy.get(osoby[1]["id"]) != kwota - a:
+            raise Blad(f"Spliit zapisał inne kwoty niż wysłane ({e.get('amount')} zamiast {kwota}).")
+        if e.get("splitMode") != "BY_AMOUNT" or [d.get("url") for d in e.get("documents") or []] != [url]:
+            raise Blad("Spliit zapisał inny podział albo inne zdjęcie.")
+
+    try:
+        if zapisz_wydatek(gid, eid, wartosci(1234, 617), opener) != "utworzono":
+            raise Blad("Nowy identyfikator wydatku już istniał.")
+        e = pobierz_wydatek(gid, eid, opener)
+        if not e:
+            raise Blad("Utworzony wydatek nie istnieje.")
+        sprawdz(e, 1234, 617)
+        if zapisz_wydatek(gid, eid, wartosci(2001, 1001), opener) != "poprawiono":
+            raise Blad("Poprawka utworzyła drugi wydatek.")
+        e = pobierz_wydatek(gid, eid, opener)
+        sprawdz(e, 2001, 1001)
+    finally:
+        try:
+            trpc("groups.expenses.delete", {"groupId": gid, "expenseId": eid}, mutacja=True, opener=opener)
+        except SpliitBlad:
+            pass
+    if pobierz_wydatek(gid, eid, opener) is not None:
+        raise Blad("Usunięty wydatek nadal istnieje.")
+    q = urllib.parse.urlencode({"url": url, "w": 640, "q": 75})
+    try:
+        with opener(urllib.request.Request(f"{SPLIIT}/_next/image?{q}"), timeout=TIMEOUT) as r:
+            typ = r.headers.get("Content-Type", "")
+    except (urllib.error.URLError, OSError) as e:
+        raise Blad(f"/_next/image: {type(e).__name__}: {str(e)[:120]}")
+    if not typ.startswith("image/"):
+        raise Blad(f"/_next/image: {typ} zamiast obrazu")
+    return "create, get, update, get, delete i /_next/image działają"
+
+
+def grupa_testowa(opener=urllib.request.urlopen):
+    """Create the test group of the contract test once; returns its id (for `test=`)."""
+    g = {"name": "Test paragonów", "currency": "zł", "currencyCode": "PLN",
+         "information": "Grupa testu kontraktu strony paragonów (HOM-332). Wydatki znikają same.",
+         "participants": [{"name": "Test A"}, {"name": "Test B"}]}
+    return trpc("groups.create", {"groupFormValues": g}, mutacja=True, opener=opener)["groupId"]
+
+
+def kontrakt_do_stanu(opener=urllib.request.urlopen):
+    try:
+        wynik = {"ok": True, "opis": kontrakt(opener)}
+    except Exception as e:   # noqa: BLE001 — any failure is a red contract
+        wynik = {"ok": False, "opis": f"{type(e).__name__}: {str(e)[:300]}"}
+    wynik["ts"] = time.time()
+    wynik["kiedy"] = teraz()
+    path = os.path.join(STAN, "kontrakt.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(wynik, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+    log(f"kontrakt: {'OK' if wynik['ok'] else 'BŁĄD'} {wynik['opis']}")
+    return wynik
+
+
+def zdrowie(now=None):
+    """(status, text) for /zdrowie: 200 while the last contract test passed and is recent."""
+    now = time.time() if now is None else now
+    try:
+        with open(os.path.join(STAN, "kontrakt.json"), encoding="utf-8") as f:
+            k = json.load(f)
+    except (OSError, ValueError):
+        return 503, "brak wyniku testu kontraktu Spliit"
+    if not k.get("ok"):
+        return 503, "test kontraktu Spliit: " + str(k.get("opis"))
+    if now - float(k.get("ts") or 0) > TEST_WAZNY:
+        return 503, "test kontraktu Spliit nieaktualny (ostatni " + str(k.get("kiedy")) + ")"
+    return 200, "ok " + str(k.get("kiedy"))
+
+
+def tlo():
+    """Background: contract test hourly, Firefly tags every CO_ILE_FIREFLY s."""
+    nastepny_test = 0
+    while True:
+        if time.time() >= nastepny_test:
+            kontrakt_do_stanu()
+            nastepny_test = time.time() + CO_ILE_TEST
+        try:
+            db, dbp = baza(), baza_paragonow()
+            try:
+                tagi_firefly(db, dbp)
+            finally:
+                db.close()
+                dbp.close()
+        except (Blad, sqlite3.Error, OSError) as e:
+            log(f"tło: {type(e).__name__}: {str(e)[:160]}")
+        time.sleep(CO_ILE_FIREFLY)
+
+
+# --- page -----------------------------------------------------------------------------------
+
+STYL = """
+:root{color-scheme:light dark;--t:#1f2937;--m:#6b7280;--b:#e5e7eb;--a:#2563eb;--bg:#fff;--c:#f9fafb}
+@media(prefers-color-scheme:dark){:root{--t:#e5e7eb;--m:#9ca3af;--b:#374151;--a:#60a5fa;--bg:#111827;--c:#1f2937}}
+body{font:15px/1.4 system-ui,sans-serif;margin:0;color:var(--t);background:var(--bg)}
+main{max-width:1100px;margin:0 auto;padding:12px}
+a{color:var(--a)}h1{font-size:1.3em;margin:.3em 0}.m{color:var(--m)}.ost{color:#b45309}
+table{border-collapse:collapse;width:100%}td,th{padding:6px 4px;border-bottom:1px solid var(--b);text-align:left;vertical-align:top}
+td.k,th.k{text-align:right;white-space:nowrap}
+.uklad{display:flex;gap:16px;flex-wrap:wrap}.zdj{flex:0 1 340px}.zdj img{width:100%;border:1px solid var(--b)}
+.poz{flex:1 1 480px}
+.w{display:inline-flex;border:1px solid var(--b);border-radius:6px;overflow:hidden}
+.w label{padding:4px 8px;cursor:pointer;white-space:nowrap}.w input{display:none}
+.w input:checked+span{font-weight:600;color:var(--a)}
+.w label:has(input:checked){background:var(--c)}
+.suma{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--b);padding:10px 0;margin-top:8px}
+button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--a);background:var(--a);color:#fff;cursor:pointer}
+button.d{background:transparent;color:var(--a)}button:disabled{opacity:.5}
+#komunikat{margin-left:8px}
+"""
+
+
+def strona(tytul_, tresc, js=False):
+    skrypt = f'<script src="{PREFIX}/paragony.js" defer></script>' if js else ""
+    return ("<!doctype html><html lang=pl><head><meta charset=utf-8>"
+            "<meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{html.escape(tytul_)}</title><style>{STYL}</style>{skrypt}</head>"
+            f"<body><main>{tresc}</main></body></html>")
+
+
+def linki(host):
+    ts = host.endswith(".ts.net")
+    return {"paperless": PAPERLESS_TS if ts else PAPERLESS_LAN, "spliit": SPLIIT_PUBLICZNY if ts else SPLIIT_LAN}
+
+
+def strona_listy(db, dbp, host):
+    wiersze = []
+    for r in paragony(dbp, db):
+        w = r["wyslane"]
+        if w and w["stan"] == "wyslano":
+            stan = f"w Spliit ({html.escape(zl(w['partnerka_gr'] or 0))} {html.escape(PARTNERKA)})"
+        else:
+            stan = '<span class="m">nie wysłany</span>'
+        uwaga = ' <span class="ost" title="do sprawdzenia">⚠</span>' if r["do_sprawdzenia"] else ""
+        wiersze.append(
+            f"<tr><td>{html.escape(data_paragonu(r).strftime('%d.%m.%Y'))}</td>"
+            f"<td><a href='{PREFIX}/{r['dokument']}'>{html.escape(r['sklep'] or '?')}</a>{uwaga}</td>"
+            f"<td class=k>{html.escape(zl(r['suma_gr'] or 0))}</td><td class=k>{r['n']}</td><td>{stan}</td></tr>")
+    tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
+              + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
+    return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
+                  f"{html.escape(PARTNERKA)} i wyślij do Spliit.</p>" + tabela)
+
+
+def strona_paragonu(db, dbp, doc_id, host):
+    rec, poz = paragon(dbp, doc_id)
+    wyb = wybory(db, doc_id, poz)
+    w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
+    l = linki(host)
+    dane = {"dokument": doc_id, "partnerka": PARTNERKA, "prefix": PREFIX,
+            "pozycje": [{"nr": p["nr"], "nazwa": p["nazwa"], "ilosc": p["ilosc"], "kwota": p["kwota_gr"],
+                         "kategoria": p["kategoria"], "rabat": p["kategoria"] == RABATY,
+                         "wybor": wyb.get(p["nr"])} for p in poz],
+            "wyslano": dict(w) if w else None}
+    try:
+        dane["podzial"] = podzial(rec, poz, wyb)
+    except Blad as e:
+        dane["blad"] = str(e)
+    powody = json.loads(rec.get("powody") or "[]")
+    ostrz = (f"<p class=ost>Do sprawdzenia: {html.escape('; '.join(powody))}</p>" if rec.get("do_sprawdzenia") else "")
+    firefly_ = (f"<a href='/transactions/show/{int(rec['firefly_tx'])}'>transakcja w Firefly</a>"
+                if rec.get("firefly_tx") else "<span class=m>bez transakcji w Firefly (jeszcze)</span>")
+    zdj = (f"<img src='{PREFIX}/zdjecie/{doc_id}.jpg' alt='zdjęcie paragonu'>"
+           if os.path.exists(os.path.join(ZDJECIA, f"{doc_id}.jpg")) else "<p class=m>Zdjęcie jeszcze nie gotowe.</p>")
+    tresc = (f"<p><a href='{PREFIX}/'>← Paragony</a></p>"
+             f"<h1>{html.escape(rec.get('sklep') or '?')} · {data_paragonu(rec):%d.%m.%Y} · {html.escape(zl(rec.get('suma_gr') or 0))}</h1>"
+             f"<p><a href='{l['paperless']}/documents/{doc_id}/details'>dokument w Paperless</a> · {firefly_}"
+             f" · <a href='{l['spliit']}/'>Spliit</a></p>{ostrz}"
+             f"<div class=uklad><div class=zdj>{zdj}</div><div class=poz><table id=pozycje></table>"
+             "<div class=suma><div id=podsumowanie></div><p><button class=d id=zapisz>Zapisz wybór</button> "
+             "<button id=wyslij>Do Spliit</button><span id=komunikat></span></p></div></div></div>"
+             "<script type='application/json' id=dane>"
+             + json.dumps(dane, ensure_ascii=False).replace("<", "\\u003c") + "</script>")
+    return strona(f"Paragon {rec.get('sklep') or ''}", tresc, js=True)
+
+
+class Obsluga(BaseHTTPRequestHandler):
+    server_version = "paragony"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):   # no access log with paths in docker logs
+        pass
+
+    def odpowiedz(self, status, tresc, typ="text/html; charset=utf-8", naglowki=None):
+        dane = tresc if isinstance(tresc, bytes) else tresc.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(dane)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self';"
+                         " frame-ancestors 'none'; form-action 'self'")
+        for k, v in (naglowki or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(dane)
+
+    def json_(self, status, obj):
+        self.odpowiedz(status, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def sciezka(self):
+        p = urllib.parse.urlsplit(self.path).path
+        return p[len(PREFIX):] if p.startswith(PREFIX) else None
+
+    def do_GET(self):
+        p = self.sciezka()
+        host = self.headers.get("Host", "")
+        try:
+            if p == "/zdrowie":
+                status, tekst = zdrowie()
+                return self.odpowiedz(status, tekst, "text/plain; charset=utf-8")
+            if p in ("", None):
+                return self.odpowiedz(301, "", naglowki={"Location": PREFIX + "/"})
+            if p == "/paragony.js":
+                with open(JS, "rb") as f:
+                    return self.odpowiedz(200, f.read(), "application/javascript; charset=utf-8")
+            m = re.fullmatch(r"/zdjecie/(\d{1,9})\.jpg", p)
+            if m:
+                with open(os.path.join(ZDJECIA, f"{int(m.group(1))}.jpg"), "rb") as f:
+                    return self.odpowiedz(200, f.read(), "image/jpeg")
+            db, dbp = baza(), baza_paragonow()
+            try:
+                if p == "/":
+                    return self.odpowiedz(200, strona_listy(db, dbp, host))
+                m = re.fullmatch(r"/(\d{1,9})", p)
+                if m:
+                    return self.odpowiedz(200, strona_paragonu(db, dbp, int(m.group(1)), host))
+            finally:
+                db.close()
+                dbp.close()
+            self.odpowiedz(404, strona("Nie ma", "<p>Nie ma takiej strony.</p>"))
+        except FileNotFoundError:
+            self.odpowiedz(404, strona("Nie ma", "<p>Nie ma takiego pliku.</p>"))
+        except Blad as e:
+            self.odpowiedz(404, strona("Paragony", f"<p><a href='{PREFIX}/'>← Paragony</a></p><p>{html.escape(str(e))}</p>"))
+        except (sqlite3.Error, OSError) as e:
+            log(f"GET: {type(e).__name__}: {str(e)[:160]}")
+            self.odpowiedz(503, strona("Paragony", "<p>Baza paragonów chwilowo niedostępna, spróbuj za chwilę.</p>"))
+
+    def do_POST(self):
+        p = self.sciezka()
+        # Same-origin JSON only: the custom header forces a CORS preflight that never succeeds here.
+        if (self.headers.get("X-Paragony") != "1" or "application/json" not in self.headers.get("Content-Type", "")
+                or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"):
+            return self.json_(403, {"blad": "Zła prośba."})
+        m = re.fullmatch(r"/(\d{1,9})/(podglad|zapisz|wyslij)", p or "")
+        if not m:
+            return self.json_(404, {"blad": "Nie ma."})
+        doc_id, co = int(m.group(1)), m.group(2)
+        try:
+            dl = int(self.headers.get("Content-Length") or 0)
+            if dl > 100_000:
+                raise Blad("Za duża prośba.")
+            body = json.loads(self.rfile.read(dl) or b"{}")
+            nowe = body.get("wybory") or {}
+            if not isinstance(nowe, dict):
+                raise Blad("Zły wybór.")
+            db, dbp = baza(), baza_paragonow()
+            try:
+                rec, poz = paragon(dbp, doc_id)
+                if co == "podglad":
+                    wyb = dict(wybory(db, doc_id, poz))
+                    for k, v in nowe.items():
+                        if v in WYBORY:
+                            wyb[int(k)] = v
+                    return self.json_(200, {"podzial": podzial(rec, poz, wyb)})
+                zapisz_wybory(db, doc_id, poz, nowe)
+                if co == "zapisz":
+                    return self.json_(200, {"podzial": podzial(rec, poz, wybory(db, doc_id, poz))})
+                return self.json_(200, wyslij(doc_id, db, dbp))
+            finally:
+                db.close()
+                dbp.close()
+        except Blad as e:
+            if co == "wyslij":
+                self._zapisz_blad(doc_id, str(e))
+            self.json_(400, {"blad": str(e)})
+        except (ValueError, sqlite3.Error, OSError, urllib.error.URLError, KeyError) as e:
+            log(f"POST {co} #{doc_id}: {type(e).__name__}: {str(e)[:160]}")
+            self.json_(500, {"blad": f"Błąd: {type(e).__name__}. Szczegóły w logu kontenera paragony."})
+
+    def _zapisz_blad(self, doc_id, tekst):
+        try:
+            db = baza()
+            with db:
+                db.execute("UPDATE wyslane SET blad = ? WHERE dokument = ?", (tekst[:300], doc_id))
+            db.close()
+        except sqlite3.Error:
+            pass
+
+
+def main(argv):
+    co = argv[1] if len(argv) > 1 else "serwer"
+    if co == "kontrakt":
+        w = kontrakt_do_stanu()
+        print(("OK " if w["ok"] else "BŁĄD ") + w["opis"])
+        return 0 if w["ok"] else 1
+    if co == "grupa-testowa":
+        print(grupa_testowa())
+        return 0
+    if co == "wyslij" and len(argv) == 3:
+        db, dbp = baza(), baza_paragonow()
+        print(json.dumps(wyslij(int(argv[2]), db, dbp), ensure_ascii=False))
+        return 0
+    if co == "serwer":
+        os.makedirs(STAN, exist_ok=True)
+        baza().close()
+        threading.Thread(target=tlo, daemon=True).start()
+        log(f"strona na :{PORT}{PREFIX}/")
+        ThreadingHTTPServer(("0.0.0.0", PORT), Obsluga).serve_forever()
+        return 0
+    print(__doc__.strip().splitlines()[-1])
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

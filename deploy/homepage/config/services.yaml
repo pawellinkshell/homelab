@@ -168,10 +168,11 @@
         siteMonitor: http://192.168.51.12:8120/api/health
     - Paragony:
         icon: mdi-receipt-text-outline
-        href: http://192.168.51.12:8000/documents?document_type__id__in=2&sort=added&reverse=1
-        description: "Zdjęcia paragonów czyta Claude: pozycje i kategorie w notatce dokumentu, odnośnik w Firefly III · zła kategoria: notatka „kategoria: 3 = alkohol”"
-        lan: 192.168.51.12:8000
-        tailscale: docs.tail5ef6d5.ts.net
+        href: http://192.168.51.12:8100/homelab/paragony/
+        description: "Zdjęcia paragonów czyta Claude (pozycje i kategorie) · tu wybierasz, co wspólne z Wiką, i wysyłasz do Spliit · zła kategoria: notatka „kategoria: 3 = alkohol” w Paperless"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/homelab/paragony/zdrowie
         widget:
           type: customapi
           url: http://hoststats:8080/api/paragony

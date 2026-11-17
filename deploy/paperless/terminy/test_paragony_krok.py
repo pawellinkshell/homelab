@@ -256,6 +256,9 @@ class Przebieg(Baza):
             {"id": 590, "document_type": 1, "content": "PARAGON FISKALNY"},       # invoice type set
         ])
         self.stan, self.wspolny = {}, {"wywolania": 0}
+        stare = k.zdjecie
+        k.zdjecie = lambda dane, run=None: b"\xff\xd8\xffzdjecie"
+        self.addCleanup(setattr, k, "zdjecie", stare)
 
     def run_(self, claude, **kw):
         return k.przebieg(self.db, self.stan, self.wspolny, DZIS, TERAZ, self.api, claude, pobierz,
@@ -403,6 +406,74 @@ class Krok(unittest.TestCase):
     def test_shop_word(self):
         self.assertEqual(k.slowo_sklepu("Sklep Żabka Polska"), "zabka")
         self.assertEqual(k.slowo_sklepu("??"), "")
+
+
+class Zdjecia(Baza):
+    """Receipt photos for stage 4 (HOM-332)."""
+
+    def setUp(self):
+        super().setUp()
+        k.KATALOG = self.tmp.name
+        stare = k.zdjecie
+        self.addCleanup(setattr, k, "zdjecie", stare)
+
+    def test_pdf_first_page_one_jpeg_full_width(self):
+        wolane = []
+
+        def run(cmd, **kw):
+            wolane.append(cmd)
+            with open(cmd[-1] + ".jpg", "wb") as f:
+                f.write(b"\xff\xd8\xffzdjecie")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        self.assertEqual(k.zdjecie(b"%PDF-1.7 x", run), b"\xff\xd8\xffzdjecie")
+        cmd = wolane[0]
+        self.assertEqual(cmd[cmd.index("-scale-to-x") + 1], "1000")
+        self.assertEqual((cmd[cmd.index("-f") + 1], cmd[cmd.index("-l") + 1]), ("1", "1"))
+        self.assertIn("-singlefile", cmd)
+
+    def test_jpeg_as_is_other_files_refused(self):
+        self.assertEqual(k.zdjecie(b"\xff\xd8\xffabc"), b"\xff\xd8\xffabc")
+        with self.assertRaises(k.o.StronyError):
+            k.zdjecie(b"\x89PNG\r\n\x1a\nabc")
+
+    def test_failed_render_is_the_documents_fault(self):
+        with self.assertRaises(k.o.StronyError):
+            k.zdjecie(b"%PDF-1.7 x", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "zły"))
+
+    def test_missing_photos_written_once_errors_counted(self):
+        k.zapisz(self.db, 586, odczyt(), [], TERAZ)
+        k.zapisz(self.db, 587, odczyt(), [], TERAZ)
+        k.zapisz(self.db, 588, odczyt(czy_paragon=False, pozycje=[]), [], TERAZ)
+        pobrane = []
+
+        def pobierz_(i):
+            pobrane.append(i)
+            return b"%PDF-1.7 " + str(i).encode()
+
+        def zdjecie(dane, run=None):
+            if dane.endswith(b"586"):
+                raise k.o.StronyError("zły plik")
+            return b"\xff\xd8\xff" + dane[-3:]
+        k.zdjecie = zdjecie
+        stan = {}
+        bledy = k.zdjecia(self.db, stan, pobierz_)
+        self.assertEqual(pobrane, [587, 586])          # newest first, not the non-receipt
+        self.assertEqual(len(bledy), 1)
+        with open(os.path.join(self.tmp.name, "zdjecia", "587.jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"\xff\xd8\xff587")
+        self.assertEqual(oct(os.stat(os.path.join(self.tmp.name, "zdjecia", "587.jpg")).st_mode & 0o777), "0o644")
+        for _ in range(3):
+            k.zdjecia(self.db, stan, pobierz_)
+        self.assertEqual(pobrane, [587, 586, 586, 586])   # 587 kept; 586 tried MAX_PROB times
+        self.assertEqual(stan["proby_zdjec"], {"586": 3})
+
+    def test_limit_per_pass(self):
+        for i in range(10):
+            k.zapisz(self.db, 600 + i, odczyt(), [], TERAZ)
+        k.zdjecie = lambda dane, run=None: b"\xff\xd8\xff"
+        pobrane = []
+        k.zdjecia(self.db, {}, lambda i: pobrane.append(i) or b"x", limit=4)
+        self.assertEqual(pobrane, [609, 608, 607, 606])
 
 
 if __name__ == "__main__":

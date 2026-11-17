@@ -125,9 +125,33 @@ Paragony ze skanów (HOM-331): drugą kolejkę `/opt/paperless/stan/paragony/kol
 
 Odsiew i schemat Paperlessa instaluje `ssh pve-op app-deploy poczta` i `ssh pve-op app-deploy paperless`. Testy: `python3 deploy/firefly/test_dokumenty.py`.
 
+## Paragony → Spliit (HOM-332)
+
+Kontener `paragony` ([`paragony.py`](paragony.py), [`paragony.js`](paragony.js)) to strona [/homelab/paragony/](http://192.168.51.12:8100/homelab/paragony/) w nakładce Firefly: w domu `http://192.168.51.12:8100/homelab/paragony/`, poza domem `https://finanse.tail5ef6d5.ts.net/homelab/paragony/`. Bez zalogowania do Firefly nakładka odsyła na stronę logowania (`auth_request` jak przy `dokumenty.json`), więc strona jest tylko Twoja. Kontener nie ma własnego portu.
+
+- **Dane:** paragony i pozycje z bazy kroku paragonów Paperlessa (HOM-331, `/opt/paperless/stan/paragony/paragony.sqlite`, tylko odczyt); zdjęcia paragonów (`zdjecia/<numer dokumentu>.jpg`, pierwsza strona skanu, 1000 px) robi ten sam krok co 10 minut. Własny stan: `/opt/firefly/stan/paragony/podzial.sqlite` (wybory, podpowiedzi, wysłane wydatki) i `kontrakt.json` (wynik testu Spliit).
+- **Podział:** każda pozycja: wspólne / tylko ja / tylko Wika. Nowy produkt → wspólne; produkt już spotkany → ostatni wybór dla tej samej nazwy. Kwoty pozycji mają już swoje rabaty; rabaty na cały paragon (kategoria „rabaty i kupony”) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie. Kwoty w groszach; udział Wiki zaokrąglony w dół, reszta zostaje u płacącego.
+- **Do Spliit:** zdjęcie trafia do `/opt/spliit/paragony/<losowa nazwa>.jpg` (nakładka Spliit podaje je pod `https://rozliczenia.tail5ef6d5.ts.net/paragony/…`), potem wydatek przez API tRPC Spliit (`groups.expenses.create`/`update`): kwota paragonu, podział „według kwot” w groszach, płaci właściciel, pozycje w notatce. Identyfikator wydatku powstaje przed pierwszym wysłaniem i zostaje w bazie, więc ponowne wysłanie poprawia ten sam wydatek (to samo zdjęcie, bez duplikatu).
+- **Firefly:** paragon z udziałem Wiki dostaje tag `wspólne z partnerką` na połączonej transakcji (bez transakcji z podziałem), od razu albo do 10 minut po tym, jak krok paragonów połączy go z transakcją. Token: ten sam `dokumenty-dopasowanie`.
+- **Grupa Spliit:** plik `/opt/firefly/sekrety/spliit` (600, uid 1000), linie `grupa=<id grupy z Wiką>`, `test=<id grupy testowej>`; opcjonalnie `ja=` i `partnerka=` (nazwy uczestników, gdy nie da się ich zgadnąć: partnerka to osoba o imieniu zaczynającym się od „Wik”, ja — druga osoba). Identyfikator grupy działa jak hasło, więc nie ma go w repozytorium ani w Linear.
+- **Test kontraktu:** co godzinę (i ręcznie `docker compose exec paragony python /app/paragony.py kontrakt`) w grupie testowej: utworzenie, odczyt, poprawka, odczyt i usunięcie wydatku ze zdjęciem testowym oraz pobranie zdjęcia przez `/_next/image`. Wynik pod `/homelab/paragony/zdrowie` (bez logowania, sama linia `ok …` albo opis błędu): 200 albo 503. Sprawdza go Gatus („Paragony → Spliit”), więc aktualizacja Spliit, która zmieni API, pokaże się na czerwono, zanim zepsuje wysyłkę.
+
+Wdrożenie (agent, `ssh docker`; katalogi przed `up`):
+
+```bash
+install -d -m 755 /opt/firefly/stan/paragony /opt/spliit/paragony
+cd /opt/firefly && (umask 077; touch sekrety/spliit) && docker compose up -d paragony nakladka
+# grupa testowa (raz) i grupa z Wiką: identyfikatory tylko do pliku, bez wyświetlania
+TEST=$(docker compose exec -T paragony python /app/paragony.py grupa-testowa)
+(umask 077; printf 'grupa=%s\ntest=%s\n' "$GRUPA" "$TEST" > sekrety/spliit)
+docker compose exec paragony python /app/paragony.py kontrakt
+```
+
+Testy: `python3 deploy/firefly/test_paragony.py`.
+
 ## Kopia zapasowa
 
-Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`). Nic na `/mnt/crucial`, więc osobna kopia nie jest potrzebna.
+Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), także stan strony paragonów (`stan/paragony`) i zdjęcia dla Spliit (`/opt/spliit/paragony`). Nic na `/mnt/crucial`, więc osobna kopia nie jest potrzebna.
 
 ## Aktualizacje
 
@@ -136,7 +160,7 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 ## Wdrożenie od zera
 
 1. `/opt/firefly` z właścicielem 1000 (z `pve`: `pct exec 101 -- install -d -o 1000 -g 1000 /opt/firefly`).
-2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
+2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `paragony.py`, `paragony.js`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
 5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
