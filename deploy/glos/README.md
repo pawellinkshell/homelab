@@ -6,6 +6,7 @@ Lokalny polski asystent w Home Assistancie ([HOM-259](https://linear.app/pawel-l
 |---|---|
 | Host | CT 101 `docker`, katalog `/opt/glos` |
 | Tekst na mowę | Piper `rhasspy/wyoming-piper`, `192.168.51.12:10200` (Wyoming, tylko LAN) |
+| Tempo mowy | `--length-scale` = `PIPER_TEMPO` w `/opt/glos/.env`, domyślnie `0.8` (1 = naturalne, mniej = szybciej; HOM-355) |
 | Mowa na tekst | Speech-to-Phrase `rhasspy/wyoming-speech-to-phrase` **1.4.x**, `192.168.51.12:10300` (Wyoming, tylko LAN) |
 | Dane | `piper-data/` (głosy), `s2p-models/` (polski model Coqui STT), `s2p-train/` (wytrenowane zdania); w `vzdump` CT 101, a po stracie pobierają się i trenują same |
 | Sekret | `/opt/glos/.env` (600): `HA_TOKEN`, token długoterminowy HA „speech-to-phrase (CT 101)”, wpis w sejfie „Home Assistant — speech-to-phrase” |
