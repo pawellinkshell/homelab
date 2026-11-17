@@ -3,7 +3,7 @@ type: Module
 description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-updated: 2026-11-14 (HOM-227, HOM-250, HOM-134)
+updated: 2026-11-14
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Vaultwarden: the only vault

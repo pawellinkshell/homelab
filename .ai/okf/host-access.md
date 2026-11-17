@@ -3,7 +3,7 @@ type: Policy
 description: How the agent changes hosts without root shells.
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-updated: 2026-11-16 (HOM-321, HOM-313, HOM-231, HOM-309, HOM-296, HOM-286, HOM-230, HOM-228, HOM-272, HOM-251, HOM-134, HOM-233, HOM-223, HOM-212, HOM-182, HOM-259)
+updated: 2026-11-16
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last

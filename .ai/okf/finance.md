@@ -3,7 +3,7 @@ type: Module
 description: Household ledger fed by banks, plus partner settlements.
 code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-updated: 2026-11-17 (HOM-332, HOM-331, HOM-309, HOM-147, HOM-247, HOM-237, HOM-216, HOM-185, HOM-171, HOM-217, HOM-225)
+updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Finance: Firefly III, Data Importer, Spliit

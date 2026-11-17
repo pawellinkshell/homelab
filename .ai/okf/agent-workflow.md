@@ -1,9 +1,9 @@
 ---
 type: Workflow
 description: The path every change takes and the limits on it.
-code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**]
+code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**, deploy/claude-usage/pr-powiadomienia, .gitattributes]
 docs: [docs/pr-review.md, docs/agent-handoff.md]
-updated: 2026-11-15 (HOM-231, HOM-309, HOM-233, HOM-236, HOM-235, HOM-222, HOM-220, HOM-218, HOM-212, HOM-211, HOM-210, HOM-190, HOM-183, HOM-198, HOM-153)
+updated: 2026-11-15
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -27,6 +27,7 @@ stale_after: 2027-02-11T00:00:00Z
 
 - Owner inbox (HOM-220): background session „Właściciel · do zrobienia” (Sonnet) shows the owner's to-do list. Source: open issues with label `czeka-na-właściciela`, each one's latest comment starting `**Dla właściciela**` (sections Co / Po co (1 sentence) / Kroki (numbered) / Jak sprawdzić / Co agent zrobi potem; no `docs/` refs). `scripts/agent/owner-inbox`: `list`, `show`, `lint` (exit 1 on a bad/missing ask), `check -` (draft), `sweep`/`watch` (NEW/CHANGED/GONE vs `~/.local/state/owner-inbox/state.json`; the session runs `watch` under Monitor and pushes a phone notification per NEW), `done HOM-xx --note` (remove label, comment „Właściciel: zrobione”, print NEXT: SendMessage the live `HOM-xx ·` session or a handoff command; the issue stays on the wake list until `woke`), `ensure` (user crontab, every 10 min: starts the session when asks exist and none is live), `start --replace` (after 12 displays, `list` or `show`, the session replaces itself; a wake-only state never starts it), `install-cron`. The session stops itself when the list is empty.
 - PR watch (`.claude/hooks/pr-watch.py`, HOM-197), PostToolUse + UserPromptSubmit: every hook call writes a heartbeat for the session's branch (hook `cwd`) and, at most every 90 s, starts a detached scan (`git ls-remote` main; on a move seq+1, the last merged PR, and a fast-forward of the hook's checkout when clean on main; `gh pr list` open PRs with `mergeable`, UNKNOWN polled again). A session whose branch has an open PR gets one context note per merge (clean / CONFLICTS + what to do), silent on its first look unless conflicting. A CONFLICTING PR with no heartbeat on its branch for 30 min → `handoff --model sonnet` to resolve it, once per main SHA, a refusal retried after 15 min; Renovate skipped. State `~/.cache/claude-pr-watch/state.json`, log `~/.local/state/claude-pr-watch/log.jsonl`.
+- PR timer (HOM-351, `deploy/claude-usage/pr-powiadomienia`, `pr-powiadomienia.timer` every 5 min in CT 103, no session needed): a CONFLICTING non-Renovate PR without a live heartbeat gets one plain `git merge origin/main` per main SHA in a temp worktree with the `okf` merge driver (`.gitattributes`: newer `updated:` date wins), `run_checks.py`, plain push; on failure the in-process pr-watch `scan` hands it off (handoff-par when present). iPhone notices via HA webhook (`~/.config/homelab/ha-pr.webhook`): merged (once per PR, Renovate skipped), auto-fixed, conflict (once per main SHA), red CI (once per head SHA, not draft, no live heartbeat). State/log `~/.local/state/pr-powiadomienia/`; `pr-powiadomienia --proba` = dry run. OKF `updated:` is a bare date (`check_okf.py` enforces); sessions may set `git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"`.
 
 ## Do
 0. At each stage (plan, implement, tests, pr, ci, review, merge, deploy, done): `python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx` (limit guard, card token-economy).

@@ -3,7 +3,7 @@ type: Module
 description: Network disk for the home: CT 106 nas (Samba) on the owner's 750 GB HDD at /mnt/szybki.
 code_refs: [deploy/nas/**]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
-updated: 2026-11-15 (HOM-281)
+updated: 2026-11-15
 stale_after: 2027-02-13T00:00:00Z
 ---
 # NAS: CT 106 Samba on /mnt/szybki

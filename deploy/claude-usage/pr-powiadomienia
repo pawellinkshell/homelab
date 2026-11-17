@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""PR notifications without a live session (HOM-351). Run by pr-powiadomienia.timer every 5 min.
+
+1. Runs the scan of the PR watch hook (`.claude/hooks/pr-watch.py`, HOM-197) in-process, so a
+   CONFLICTING PR with no live session on its branch gets `handoff --model sonnet --domain
+   conflict` once per main SHA (Renovate skipped, refusals retried after 15 min, exit 8 =
+   duplicate session refused by handoff itself). With the parallel override the scan calls
+   ~/.local/bin/handoff-par when it exists.
+   Before that, auto-fix: a CONFLICTING non-Renovate PR with no live session on its branch gets
+   one deterministic `git merge origin/main` per main SHA in a temporary worktree (no Claude),
+   with the `okf` merge driver (newer `updated:` date in OKF cards wins), then `run_checks.py`,
+   then a plain push. Only when that fails does the scan hand the PR off.
+2. Sends iPhone notifications through a Home Assistant webhook (URL only in a secret file):
+   - a merged PR: once per PR (Renovate merges skipped: renowacja reports those, HOM-213);
+   - a PR fixed automatically: once per main SHA;
+   - a PR to fix: CONFLICTING once per main SHA; red CI on the head once per head SHA, only
+     when no session heartbeat on the branch is younger than 30 min (that session owns its CI)
+     and the PR is not a draft.
+   A notification counts as sent only after the webhook answered; failures are retried on the
+   next run. More than MAX_SINGLE pending notifications go out as one summary.
+
+State: ~/.local/state/pr-powiadomienia/stan.json, log: log.jsonl next to it (no URL, no secret).
+`pr-powiadomienia --proba` prints what would be sent and changes nothing.
+`pr-powiadomienia okf-merge %O %A %B` is the git merge driver for `.ai/okf/*.md`:
+    git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
+"""
+import datetime as dt
+import shutil
+import tempfile
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HOME = os.path.expanduser("~")
+REPO = os.environ.get("PR_POW_REPO", os.path.join(HOME, "homelab"))
+GH = os.environ.get("GH", os.path.join(HOME, ".local/bin/gh"))
+STATE_DIR = os.environ.get("PR_POW_DIR", os.path.join(HOME, ".local/state/pr-powiadomienia"))
+WEBHOOK_FILE = os.environ.get("PR_POW_WEBHOOK", os.path.join(HOME, ".config/homelab/ha-pr.webhook"))
+HANDOFF_PAR = os.path.join(HOME, ".local/bin/handoff-par")
+
+MAX_SINGLE = 3                 # more pending notifications than this → one summary
+MERGED_LIMIT = 30              # merged PRs fetched per run
+SEEN_KEEP = 300                # merged PR numbers remembered
+CHECKS_TIMEOUT = 600           # s for run_checks.py in the auto-fix worktree
+UPDATED = re.compile(r"^updated:[ \t]*(\d{4}-\d{2}-\d{2})[^\n]*$", re.M)
+CI_RED = ("failure", "timed_out", "startup_failure", "action_required")
+LIVE_MIN = 30                  # same meaning as in pr-watch; overwritten from it when loaded
+SKIP_AUTHORS = ("app/renovate", "renovate[bot]", "renovate")
+
+
+# --- helpers ---
+
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def log(entry):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(os.path.join(STATE_DIR, "log.jsonl"), "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def gh_json(args):
+    r = subprocess.run([GH] + args, cwd=REPO, capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("gh: " + r.stderr.strip()[:200])
+    return json.loads(r.stdout or "null")
+
+
+def load_pr_watch():
+    """The PR watch hook from the main checkout (synced to origin/main by its own scan)."""
+    path = os.path.join(REPO, ".claude/hooks/pr-watch.py")
+    loader = importlib.machinery.SourceFileLoader("pr_watch", path)
+    spec = importlib.util.spec_from_loader("pr_watch", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    if os.path.exists(HANDOFF_PAR) and not os.environ.get("PR_WATCH_HANDOFF"):
+        mod.HANDOFF = HANDOFF_PAR  # owner override 2026-11-14: parallel background sessions
+    return mod
+
+
+# --- decisions (pure) ---
+
+def author(pr):
+    return (pr.get("author") or {}).get("login", "")
+
+
+def ci_state(runs, sha):
+    """'red' / 'green' / None (no run or one still running) for a head SHA.
+
+    The newest finished run decides (a re-run or an `edited` run replaces an older result);
+    any unfinished run of the SHA means: not judged yet. Cancelled runs are skipped (superseded)."""
+    mine = [r for r in runs if r.get("headSha") == sha]
+    if not mine or any(r.get("status") != "completed" for r in mine):
+        return None
+    done = sorted((r for r in mine if r.get("conclusion") != "cancelled"),
+                  key=lambda r: r.get("createdAt", ""))
+    if not done:
+        return None
+    return "red" if done[-1].get("conclusion") in CI_RED else "green"
+
+
+def live(heartbeats, branch, now):
+    return now - (heartbeats.get(branch) or {}).get("ts", 0) < LIVE_MIN * 60
+
+
+def conflict_note(pr, watch_state, heartbeats, now):
+    if author(pr) in SKIP_AUTHORS:
+        return "Renovate przebuduje PR sam."
+    if live(heartbeats, pr["headRefName"], now):
+        return "Sesja na tej gałęzi dostała notatkę i naprawia."
+    t = (watch_state.get("handoffs") or {}).get(str(pr["number"])) or {}
+    if t.get("main") == watch_state.get("main") and t.get("ok"):
+        return "Uruchomiono sesję naprawy (sonnet, conflict)."
+    if not re.search(r"HOM-\d+", pr.get("title", "")):
+        return "Brak HOM-xx w tytule: sesja naprawy nie ruszy sama."
+    return "Sesja naprawy jeszcze nie ruszyła (ponowienie za 15 min)."
+
+
+def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, fixed=()):
+    """List of notifications [{key, pr, kind, title, message, url}] not sent yet.
+
+    `fixed`: PR numbers this run fixed by merging main (no conflict notice for them)."""
+    out = []
+    seen = set(state.get("merged") or [])
+    for p in sorted(merged, key=lambda p: p["number"]):
+        if p["number"] in seen or author(p) in SKIP_AUTHORS:
+            continue
+        out.append({"key": "merged:%d" % p["number"], "pr": p["number"], "kind": "merged",
+                    "title": "✅ Scalony PR #%d" % p["number"], "message": p["title"],
+                    "url": p.get("url", "")})
+    sent = state.get("open") or {}
+    for p in sorted(open_prs, key=lambda p: p["number"]):
+        n, mark = p["number"], sent.get(str(p["number"])) or {}
+        if n in fixed and main and mark.get("konflikt") != main:
+            out.append({"key": "naprawiono:%d:%s" % (n, main), "pr": n, "kind": "naprawiono",
+                        "title": "🛠️ PR #%d naprawiony automatycznie" % n,
+                        "message": "%s\nScalono main %s, sprawdzenia przeszły, push wysłany." % (
+                            p["title"], main[:7]),
+                        "url": p.get("url", "")})
+        elif p.get("mergeable") == "CONFLICTING" and main and mark.get("konflikt") != main:
+            out.append({"key": "konflikt:%d:%s" % (n, main), "pr": n, "kind": "konflikt",
+                        "title": "🔧 PR #%d do naprawy: konflikt z main" % n,
+                        "message": "%s\n%s" % (p["title"], conflict_note(p, watch_state, heartbeats, now)),
+                        "url": p.get("url", "")})
+        sha = p.get("headRefOid") or ""
+        if (sha and not p.get("isDraft") and mark.get("ci") != sha
+                and ci_state(runs, sha) == "red" and not live(heartbeats, p["headRefName"], now)):
+            out.append({"key": "ci:%d:%s" % (n, sha), "pr": n, "kind": "ci",
+                        "title": "🔧 PR #%d do naprawy: czerwone CI" % n,
+                        "message": "%s\nCommit %s, brak żywej sesji na gałęzi %s." % (
+                            p["title"], sha[:7], p["headRefName"]),
+                        "url": p.get("url", "")})
+    return out
+
+
+def batches(items):
+    """One webhook payload per item, or a single summary when there are too many."""
+    if len(items) <= MAX_SINGLE:
+        return [([i], {"title": i["title"], "message": i["message"], "url": i["url"]}) for i in items]
+    merged = sum(1 for i in items if i["kind"] == "merged")
+    auto = sum(1 for i in items if i["kind"] == "naprawiono")
+    fix = len(items) - merged - auto
+    head = []
+    if merged:
+        head.append("scalone: %d" % merged)
+    if auto:
+        head.append("naprawione same: %d" % auto)
+    if fix:
+        head.append("do naprawy: %d" % fix)
+    lines = [i["title"].split(" ", 1)[1] + ": " + i["message"].split("\n", 1)[0][:70] for i in items]
+    return [(items, {"title": "PR-y: " + ", ".join(head), "message": "\n".join(lines),
+                     "url": items[0]["url"].rsplit("/pull/", 1)[0] + "/pulls" if items[0]["url"] else ""})]
+
+
+def record(state, items, open_numbers):
+    """Mark items as sent; forget marks of PRs that are no longer open."""
+    seen = list(state.get("merged") or [])
+    marks = {k: v for k, v in (state.get("open") or {}).items() if int(k) in open_numbers}
+    for i in items:
+        if i["kind"] == "merged":
+            seen.append(i["pr"])
+        elif i["kind"] in ("konflikt", "naprawiono"):
+            marks.setdefault(str(i["pr"]), {})["konflikt"] = i["key"].split(":")[2]
+        else:
+            marks.setdefault(str(i["pr"]), {})["ci"] = i["key"].split(":")[2]
+    state["merged"] = sorted(set(seen))[-SEEN_KEEP:]
+    state["open"] = marks
+    return state
+
+
+# --- OKF merge driver ---
+
+def okf_merge_text(base, ours, theirs):
+    """The three versions with every `updated:` date set to the newest of ours/theirs."""
+    dates = [m.group(1) for t in (ours, theirs) for m in [UPDATED.search(t)] if m]
+    if not dates:
+        return base, ours, theirs
+    line = "updated: " + max(dates)
+    return tuple(UPDATED.sub(line, t, count=1) for t in (base, ours, theirs))
+
+
+def okf_merge(base_path, ours_path, theirs_path):
+    """git merge driver: normalise the `updated:` line, then a normal 3-way `git merge-file`."""
+    texts = []
+    for p in (base_path, ours_path, theirs_path):
+        with open(p, encoding="utf-8") as f:
+            texts.append(f.read())
+    base, ours, theirs = okf_merge_text(*texts)
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for name, text in (("base", base), ("ours", ours), ("theirs", theirs)):
+            paths.append(os.path.join(d, name))
+            with open(paths[-1], "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run(["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
+                            paths[1], paths[0], paths[2]])
+        shutil.copyfile(paths[1], ours_path)
+    return 0 if r.returncode == 0 else 1
+
+
+# --- side effects ---
+
+def git(args, cwd=REPO, timeout=120):
+    return subprocess.run(["git"] + args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+def autofix_candidates(state, open_prs, main, heartbeats, now):
+    """CONFLICTING non-Renovate PRs with no live session, not tried yet for this main."""
+    tried = state.get("autofix") or {}
+    return [p for p in open_prs
+            if p.get("mergeable") == "CONFLICTING" and main and author(p) not in SKIP_AUTHORS
+            and not live(heartbeats, p["headRefName"], now)
+            and (tried.get(str(p["number"])) or {}).get("main") != main]
+
+
+def autofix(pr, main):
+    """Merge origin/main into the PR branch in a temp worktree, run checks, push. (ok, why)."""
+    branch = pr["headRefName"]
+    driver = "%s %s okf-merge %%O %%A %%B" % (sys.executable, os.path.abspath(__file__))
+    wt = os.path.join(STATE_DIR, "wt-%d" % pr["number"])
+    try:
+        if os.path.exists(wt):
+            git(["worktree", "remove", "--force", wt])
+        if git(["fetch", "-q", "origin", "main", branch], timeout=120).returncode:
+            return False, "fetch"
+        if git(["rev-parse", "origin/main"]).stdout.strip() != main:
+            return False, "main moved"
+        if git(["worktree", "add", "-q", "--detach", wt, "origin/" + branch]).returncode:
+            return False, "worktree"
+        r = git(["-c", "merge.okf.driver=" + driver, "-c", "merge.okf.name=OKF updated date",
+                 "merge", "--no-edit", "-m", "Merge origin/main into %s (auto, HOM-351)" % branch,
+                 "origin/main"], cwd=wt)
+        if r.returncode:
+            git(["merge", "--abort"], cwd=wt)
+            return False, "conflict"
+        r = subprocess.run([sys.executable, "scripts/checks/run_checks.py"], cwd=wt,
+                           capture_output=True, text=True, timeout=CHECKS_TIMEOUT)
+        if r.returncode:
+            return False, "checks"
+        if git(["push", "-q", "origin", "HEAD:refs/heads/" + branch], cwd=wt).returncode:
+            return False, "push"
+        return True, "ok"
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, type(e).__name__
+    finally:
+        if os.path.exists(wt):
+            git(["worktree", "remove", "--force", wt])
+
+def webhook_url():
+    try:
+        with open(WEBHOOK_FILE, encoding="utf-8") as f:
+            url = f.read().strip()
+    except OSError:
+        return None, "brak-webhooka"
+    if not re.match(r"https?://[^\s/]+/api/webhook/\S+$", url):
+        return None, "zły adres webhooka"
+    return url, None
+
+
+def send(url, payload, post=None):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        (post or urllib.request.urlopen)(req, timeout=15).close()
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return "webhook: %s" % type(e).__name__  # never the URL: it holds the webhook id
+    return None
+
+
+def main(argv):
+    if argv[1:2] == ["okf-merge"] and len(argv) == 5:
+        return okf_merge(*argv[2:5])
+    proba = "--proba" in argv
+    now = time.time()
+    entry = {"ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    global LIVE_MIN, SKIP_AUTHORS
+    pw, watch_state, heartbeats = None, {}, {}
+    try:
+        pw = load_pr_watch()
+        LIVE_MIN, SKIP_AUTHORS = pw.LIVE_MIN, tuple(pw.SKIP_AUTHORS)
+        heartbeats = pw.read_json(os.path.join(pw.STATE_DIR, "heartbeats.json"), {})
+    except Exception as e:  # noqa: BLE001 — notifications still work without the hook
+        entry["scan_error"] = type(e).__name__
+    state_path = os.path.join(STATE_DIR, "stan.json")
+    state = read_json(state_path, {})
+    try:
+        r = git(["ls-remote", "origin", "refs/heads/main"], timeout=60)
+        main_sha = (r.stdout.split() or [None])[0]
+        merged = gh_json(["pr", "list", "--state", "merged", "--limit", str(MERGED_LIMIT),
+                          "--json", "number,title,author,url"])
+        open_prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
+                            "number,title,headRefName,headRefOid,mergeable,author,isDraft,url"])
+        runs = gh_json(["run", "list", "--limit", "100", "--json",
+                        "headSha,status,conclusion,createdAt"])
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        entry["error"] = str(e)[:200]
+        log(entry)
+        return 1
+    fixed = []
+    if not proba:
+        tried = state.setdefault("autofix", {})
+        for p in autofix_candidates(state, open_prs, main_sha, heartbeats, now):
+            ok, why = autofix(p, main_sha)
+            tried[str(p["number"])] = {"main": main_sha, "ok": ok, "why": why}
+            entry.setdefault("autofix", {})[str(p["number"])] = why
+            if ok:
+                fixed.append(p["number"])
+        open_numbers = {p["number"] for p in open_prs}
+        state["autofix"] = {k: v for k, v in tried.items() if int(k) in open_numbers}
+        write_json(state_path, state)
+    if pw is not None:
+        try:
+            if fixed and not proba:  # GitHub may still say CONFLICTING: no handoff for these
+                ws = pw.read_json(pw.STATE, {})
+                hs = ws.setdefault("handoffs", {})
+                for n in fixed:
+                    hs[str(n)] = {"main": main_sha, "ts": now, "ok": True, "auto": True}
+                pw.write_json(pw.STATE, ws)
+            if not proba:
+                entry["scan"] = pw.scan(now)  # handoff of conflicting PRs (HOM-197 logic)
+            watch_state = pw.read_json(pw.STATE, {})
+        except Exception as e:  # noqa: BLE001
+            entry["scan_error"] = type(e).__name__
+    if "merged" not in state:  # first run: what is merged already is not news
+        state["merged"] = sorted(p["number"] for p in merged)
+    items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed)
+    if proba:
+        for i in items:
+            print("%s | %s | %s" % (i["key"], i["title"], i["message"].replace("\n", " / ")))
+        return 0
+    open_numbers = {p["number"] for p in open_prs}
+    done = []
+    if items:
+        url, err = webhook_url()
+        if err:
+            entry["webhook"] = err
+        else:
+            for group, payload in batches(items):
+                err = send(url, payload)
+                if err:
+                    entry["webhook"] = err
+                    break
+                done.extend(group)
+    write_json(state_path, record(state, done, open_numbers))
+    entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
+                 sent=[i["key"] for i in done])
+    if items or entry.get("scan_error") or entry.get("autofix"):
+        log(entry)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

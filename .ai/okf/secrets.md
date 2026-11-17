@@ -3,7 +3,7 @@ type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
 code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/service-addresses.md]
-updated: 2026-11-16 (HOM-231, HOM-309, HOM-228, HOM-251, HOM-247, HOM-227, HOM-233, HOM-235, HOM-134)
+updated: 2026-11-16
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Secrets: registry, vault, agent rules

@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-17 (HOM-332, HOM-331, HOM-215, HOM-312, HOM-230, HOM-167, HOM-237, HOM-166, HOM-171, HOM-225)
+updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx

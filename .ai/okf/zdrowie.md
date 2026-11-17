@@ -3,7 +3,7 @@ type: Module
 description: Health data (Garmin, Withings, Tanita): append-only raw archive plus rebuildable charts.
 code_refs: [deploy/zdrowie/**, docs/zdrowie.md]
 docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
-updated: 2026-11-16 (HOM-328)
+updated: 2026-11-16
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Health: zbieracz, raw archive, InfluxDB + Grafana

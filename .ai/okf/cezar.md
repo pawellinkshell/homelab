@@ -3,7 +3,7 @@ type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-15 (HOM-309, HOM-302, HOM-228, HOM-256, HOM-301)
+updated: 2026-11-15
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104

@@ -1,0 +1,10 @@
+[Unit]
+Description=Powiadomienia o PR i samonaprawa konfliktów co 5 min (HOM-351)
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*:02/5
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

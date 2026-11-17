@@ -1,0 +1,20 @@
+[Unit]
+Description=Powiadomienia o PR (scalone, do naprawy) i samonaprawa konfliktów bez żywej sesji (HOM-351)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GH_NO_UPDATE_NOTIFIER=1
+# Adres webhooka HA tylko w /home/claude/.config/homelab/ha-pr.webhook (bez pliku: brak wysyłki,
+# powiadomienia czekają). Stan i log: /home/claude/.local/state/pr-powiadomienia/.
+ExecStart=/usr/local/bin/pr-powiadomienia
+# handoff(-par) starts background Claude sessions; they must outlive this oneshot.
+KillMode=process
+NoNewPrivileges=yes
+# Samonaprawa: merge + run_checks.py (do 600 s na PR) + push.
+TimeoutStartSec=1800

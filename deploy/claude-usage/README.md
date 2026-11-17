@@ -106,3 +106,31 @@ python3 deploy/claude-usage/test_nadzorca.py
 ```
 
 Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claude-usage/`.
+
+## Powiadomienia o PR (HOM-351)
+
+`pr-powiadomienia.timer` co 5 min (:02, :07, …) uruchamia `/usr/local/bin/pr-powiadomienia` jako użytkownik `claude`. Działa bez żywej sesji Claude:
+
+1. **Samonaprawa konfliktu.** PR z `mergeable=CONFLICTING` (bez Renovate, bez sesji pracującej na gałęzi w ostatnich 30 min) dostaje raz na stan `main` zwykły `git merge origin/main` w tymczasowym katalogu roboczym `~/.local/state/pr-powiadomienia/wt-<nr>`. Karty OKF scala sterownik `okf` (`.gitattributes`): przy różnych datach `updated:` bierze nowszą. Potem `scripts/checks/run_checks.py` i zwykły push (nigdy force). Katalog roboczy jest zawsze usuwany.
+2. **Sesja naprawy.** Gdy samonaprawa się nie uda, skan strażnika PR (`.claude/hooks/pr-watch.py`, ten sam kod co w sesjach) uruchamia `handoff --model sonnet --domain conflict` raz na stan `main` (przez `~/.local/bin/handoff-par`, jeśli jest). Odmowa (np. inna sesja ma to zadanie, exit 8) jest ponawiana po 15 min.
+3. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 PR do naprawy (konflikt: raz na stan `main`; czerwone CI: raz na commit, gdy PR nie jest szkicem i na gałęzi nie pracuje żadna sesja). Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
+
+Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
+
+Stan: `~/.local/state/pr-powiadomienia/stan.json`, dziennik: `log.jsonl` obok (bez adresu webhooka).
+
+```bash
+pr-powiadomienia --proba                 # co zostałoby wysłane, bez zmian
+tail -5 ~/.local/state/pr-powiadomienia/log.jsonl
+systemctl list-timers pr-powiadomienia.timer
+```
+
+Sterownik merge'a dla kart OKF w zwykłym klonie (sesje):
+
+```bash
+git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
+```
+
+Wyłączenie: `ssh pve-op` nie ma operacji `stop`; do czasu jej dodania właściciel: `pct exec 103 -- systemctl disable --now pr-powiadomienia.timer`.
+
+Kopia: stan jest w nocnym `vzdump` CT 103 i odtwarza się sam (pierwszy przebieg bez stanu nie wysyła starych scaleń). Aktualizacje: tylko biblioteka standardowa Pythona i `gh` (aktualizacja jak dotąd), nowe wersje przez `ssh pve-op deploy claude-usage`.
