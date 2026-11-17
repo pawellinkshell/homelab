@@ -141,6 +141,34 @@ services:
       - /etc/localtime:/etc/localtime:ro
     command: ["python", "-u", "/app/dokumenty.py"]
     restart: unless-stopped
+  # Receipts page „Paragony” (HOM-332): split receipt items with the partner, „Do Spliit”, tag
+  # „wspólne z partnerką”. No port: `nakladka` serves it at /homelab/paragony/ behind the Firefly
+  # login. Hourly Spliit contract test, result at /homelab/paragony/zdrowie (Gatus).
+  paragony:
+    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    depends_on:
+      - app
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    volumes:
+      - ./paragony.py:/app/paragony.py:ro
+      - ./paragony.js:/app/paragony.js:ro
+      # The Firefly PAT of `dokumenty` (tags) and the Spliit group file (grupa=, test=; 600, uid 1000).
+      - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
+      - ./sekrety/spliit:/sekrety/spliit:ro
+      # Receipt store and photos of the Paperless receipt step (HOM-331), read only.
+      - /opt/paperless/stan/paragony:/paragony-baza:ro
+      # Photos for Spliit expenses, served by Spliit's `nakladka` (HOM-336).
+      - /opt/spliit/paragony:/spliit-paragony
+      # Choices, suggestions, sent expenses (podzial.sqlite) and the contract test result.
+      - ./stan/paragony:/stan
+      - /etc/localtime:/etc/localtime:ro
+    command: ["python", "-u", "/app/paragony.py"]
+    restart: unless-stopped
   # Overlay (HOM-225): nginx in front of Firefly III for LAN and Tailscale. Passes everything to app:8080
   # and adds /homelab/dokumenty.js to HTML pages: column „Dokument” on transaction lists and a button
   # on the transaction page (map from dokumenty.py). Own port: LAN works without Tailscale.

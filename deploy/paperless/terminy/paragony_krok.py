@@ -31,7 +31,8 @@ the schema (paragon_odczyt.clean). Paperless writes: type when empty, tags added
 field `Firefly` only when empty. Nothing is deleted.
 
 Off unless TERMINY_PARAGONY=1. Stage 3 (monthly view) and 4 (split with the partner, Spliit)
-read BAZA (tables documented in docs/finanse.md „Paragony”).
+read BAZA (tables documented in docs/finanse.md „Paragony”); stage 4 also reads the receipt
+photos this step writes to ZDJECIA.
 """
 import base64
 import datetime
@@ -58,6 +59,12 @@ KATALOG = os.environ.get("TERMINY_PARAGONY_KATALOG") or os.path.join(t.STAN, "pa
 FIREFLY_STAN = os.environ.get("TERMINY_FIREFLY_STAN", "/firefly-stan/dokumenty.json")
 FIREFLY_LINK = os.environ.get("TERMINY_FIREFLY_LINK", "http://192.168.51.12:8100")
 BAZA, KOLEJKA, STAN_PLIK = "paragony.sqlite", "kolejka.json", "paragony.json"
+# Photo of each receipt for stage 4 (HOM-332): ZDJECIA/<document id>.jpg, first page ZDJECIE_SZER
+# px wide, no Claude call. Read by the receipts page of the Firefly stack (copied to Spliit only
+# when the receipt is sent there).
+ZDJECIA = "zdjecia"
+ZDJECIE_SZER = 1000
+ZDJECIA_NA_PRZEBIEG = 6
 NA_PRZEBIEG = 4          # receipts read per pass at most
 MAX_PROB = 3             # failed attempts before a document is left alone
 OKNO = 60                # days: a document is a candidate this long after it was added
@@ -291,6 +298,56 @@ def obrazy(dane, run=subprocess.run):
     if not out:
         raise o.StronyError("dokument bez stron")
     return out
+
+
+def zdjecie(dane, run=subprocess.run):
+    """One JPEG of the receipt's first page, ZDJECIE_SZER px wide (the photo shown in Spliit,
+    HOM-332). Paperless gives the archived PDF; a JPEG original goes as it is."""
+    m = o.rodzaj(dane)
+    if m == "image/jpeg":
+        return dane
+    if m != "application/pdf":
+        raise o.StronyError("plik nie jest PDF-em ani JPEG-iem")
+    with tempfile.TemporaryDirectory(prefix="zdjecie-") as d:
+        pdf, cel = os.path.join(d, "dok.pdf"), os.path.join(d, "z")
+        with open(pdf, "wb") as f:
+            f.write(dane)
+        r = run(["pdftoppm", "-jpeg", "-jpegopt", "quality=80", "-scale-to-x", str(ZDJECIE_SZER),
+                 "-scale-to-y", "-1", "-f", "1", "-l", "1", "-singlefile", pdf, cel],
+                capture_output=True, text=True, timeout=180)
+        if r.returncode != 0 or not os.path.exists(cel + ".jpg"):
+            raise o.StronyError(f"pdftoppm kod {r.returncode}: {(r.stderr or '').strip()[:120]}")
+        with open(cel + ".jpg", "rb") as f:
+            return f.read()
+
+
+def zdjecia(db, stan, pobierz=o.pobierz, limit=ZDJECIA_NA_PRZEBIEG):
+    """Write the missing receipt photos (newest first, at most limit per pass; a document that
+    failed MAX_PROB times is left alone). Module-level `zdjecie` is looked up at call time (tests).
+    Returns a list of error texts."""
+    katalog = os.path.join(KATALOG, ZDJECIA)
+    os.makedirs(katalog, exist_ok=True)
+    proby = stan.setdefault("proby_zdjec", {})
+    bledy, zrobione = [], 0
+    for (doc_id,) in db.execute("SELECT dokument FROM paragony WHERE czy_paragon = 1"
+                                " ORDER BY dokument DESC").fetchall():
+        sciezka = os.path.join(katalog, f"{doc_id}.jpg")
+        if os.path.exists(sciezka) or proby.get(str(doc_id), 0) >= MAX_PROB:
+            continue
+        if zrobione >= limit:
+            break
+        zrobione += 1
+        try:
+            obraz = zdjecie(pobierz(doc_id))
+            with open(sciezka + ".tmp", "wb") as f:
+                f.write(obraz)
+            os.chmod(sciezka + ".tmp", 0o644)
+            os.replace(sciezka + ".tmp", sciezka)
+            proby.pop(str(doc_id), None)
+        except (o.StronyError, OSError, urllib.error.URLError, subprocess.SubprocessError) as e:
+            proby[str(doc_id)] = proby.get(str(doc_id), 0) + 1
+            bledy.append(f"zdjęcie #{doc_id}: {type(e).__name__}: {str(e)[:120]}")
+    return bledy
 
 
 def wiadomosc(obrazy_):
@@ -571,6 +628,7 @@ def przebieg(db, stan, wspolny, dzis, teraz, api=t.api, wolaj=wolaj, pobierz=o.p
     except (urllib.error.URLError, OSError, ValueError, KeyError, sqlite3.Error) as e:
         bledy.append(f"poprawki: {type(e).__name__}: {str(e)[:120]}")
     zapisz_kolejke(kolejka(db))
+    bledy += zdjecia(db, stan, pobierz)
     try:
         z_firefly(db, ids, api)
     except (urllib.error.URLError, OSError, ValueError, KeyError, sqlite3.Error) as e:
