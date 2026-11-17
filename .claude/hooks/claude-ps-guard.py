@@ -17,15 +17,33 @@ MSG = ("`claude ps` nie istnieje: CLI uruchamia nową sesję z promptem „ps”
        "Stan sesji w tle: `scripts/agent/sesje-stan` albo `claude agents`.")
 
 
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\s*\2\s*$", re.S | re.M)
 QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\"", re.S)
+SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+
+
+def substitutions(text):
+    """Bash still runs $(...) and backtick spans inside double quotes and unquoted heredocs."""
+    return "".join("\n" + (m.group(1) or m.group(2) or "") + "\n" for m in SUBST.finditer(text))
+
+
+def _heredoc(m):
+    quoted = m.group(1) != ""
+    return "" if quoted else substitutions(m.group(3))
+
+
+def _quoted(m):
+    text = m.group(0)
+    if text[0] == "'":
+        return "ps" if text[1:-1] == "ps" else "Q"
+    return "ps" if text[1:-1] == "ps" else "Q" + substitutions(text)
 
 
 def strip_text(cmd):
-    """Drop heredoc bodies and quoted strings (commit messages, PR bodies) so that `claude ps`
-    mentioned in text is not a command; a quoted bare "ps" stays (claude -p 'ps')."""
-    cmd = HEREDOC.sub("", cmd)
-    return QUOTED.sub(lambda m: "ps" if m.group(0)[1:-1] == "ps" else "Q", cmd)
+    """Drop what bash does not execute (single-quoted strings, quoted heredoc bodies, plain text in
+    double quotes and unquoted heredocs), keep command substitutions; a quoted bare "ps" stays."""
+    cmd = HEREDOC.sub(_heredoc, cmd)
+    return QUOTED.sub(_quoted, cmd)
 
 
 def is_claude_ps(cmd):

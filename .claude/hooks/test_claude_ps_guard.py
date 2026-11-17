@@ -35,14 +35,17 @@ class GuardTest(unittest.TestCase):
 
     def test_denied(self):
         for c in ["claude ps", "claude -p ps", "claude -p 'ps'", "claude --print ps", "~/.local/bin/claude ps",
-                  "cd /x && claude ps", "echo a; claude -p ps | head", "claude ps\n", "x=$(claude ps)"]:
+                  "cd /x && claude ps", "echo a; claude -p ps | head", "claude ps\n", "x=$(claude ps)",
+                  "gh pr edit 1 --body \"see `claude ps`\"", "echo \"$(claude ps)\"",
+                  "cat <<EOF\nrun `claude ps`\nEOF", "cat <<EOF\nrun $(claude -p ps)\nEOF"]:
             self.assertTrue(self.denied(c), c)
 
     def test_allowed(self):
         for c in ["claude agents", "claude agents --json", "claude -p 'list the ps output'", "ls",
                   "echo claude ps", "ps aux | grep claude", "claude logs abc", "claude psx", "claude --bg ps-tool",
                   "git commit -m 'Deny `claude ps` and `claude -p ps`'",
-                  "gh pr edit 1 --body \"Hook for `claude ps`; (claude ps) too\"",
+                  "gh pr edit 1 --body 'Hook for `claude ps`; (claude ps) too'",
+                  "echo \"claude ps in text\"",
                   "cat > f <<'EOF'\nuse `claude ps` or (claude ps)\nEOF\nls"]:
             self.assertFalse(self.denied(c), c)
 
