@@ -31,7 +31,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID; działa po włączeniu profilu `sso` ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../pocket-id/README.md#jedno-logowanie-forward-auth)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Hasło odtwarzacza bez zmian |
 | Panel „Dom” (Homepage rodziny) | `https://lab.home:3001` | `http://192.168.51.12:3001` | Same skróty do aplikacji; po HOM-317 logowanie grupą `admin` lub `rodzina` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
-| Home Assistant | `https://lab.home:8123` | `http://ha.home` | Działa dopiero po wpisie `trusted_proxies` w HA (niżej) |
+| Home Assistant | `https://lab.home:8123` | `http://ha.home` | Caddy nie wysyła nagłówka `X-Forwarded-For` (niżej) |
 
 Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Panel admina Homepage zostaje na `http://192.168.51.12:3000`: jego przełączniki, liczniki i wykresy pobierają dane po `http://`, a strona `https://` tego nie wczyta. Panel rodziny „Dom” (HOM-245) nie ma takich wywołań, więc działa pod `https://lab.home:3001`.
 
@@ -103,16 +103,7 @@ Stan wiedzy przed testem na naszych telefonach; zmieniamy adres w aplikacji dopi
 | Immich | do sprawdzenia | Część osób musiała włączyć w aplikacji „Allow self-signed SSL certificates”, mimo zaufanego CA |
 | Klienci Subsonic, Jellyfin | zostają na HTTP | |
 
-**Home Assistant za Caddy** — w `configuration.yaml` (dodatek File editor), potem Narzędzia deweloperskie → Sprawdź konfigurację → Uruchom ponownie:
-
-```yaml
-http:
-  use_x_forwarded_for: true
-  trusted_proxies:
-    - 192.168.51.24
-```
-
-Jeśli sekcja `http:` już jest, dopisz tylko te dwa klucze. Adres `https://ha.tail5ef6d5.ts.net` potrzebuje na tej liście także `192.168.51.12` ([tailnet](../tailnet/README.md)). Bez tego `https://lab.home:8123` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
+**Home Assistant za Caddy** (HOM-230) — Caddy nie wysyła do HA nagłówka `X-Forwarded-For` (`header_up -X-Forwarded-For` w `Caddyfile`). Działający HA odrzucał ten nagłówek („not set-up for reverse proxies”, odpowiedź 400) mimo poprawnej sekcji `http:` z `use_x_forwarded_for: true` i `trusted_proxies` w `configuration.yaml` (sprawdzone 17.11). Skutek: HA widzi każde zapytanie przez `https://lab.home:8123` jako pochodzące z `192.168.51.24`, także w dzienniku logowań. Wpisy `trusted_proxies` w HA mogą zostać; `https://ha.tail5ef6d5.ts.net` korzysta z wpisu `192.168.51.12` ([tailnet](../tailnet/README.md)). `http://ha.home` działa bez zmian.
 
 ## Passkeys (HOM-231)
 

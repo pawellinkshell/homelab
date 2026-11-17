@@ -145,11 +145,14 @@ https://lab.home:1984 {
 	reverse_proxy 192.168.51.12:1984
 }
 
-# Home Assistant: needs `http: use_x_forwarded_for: true` and `trusted_proxies: 192.168.51.24`
-# in configuration.yaml (owner step), otherwise HA answers 400.
+# Home Assistant: the running HA ignores `use_x_forwarded_for` from configuration.yaml
+# (HOM-230: correct file, still "not set-up for reverse proxies" -> 400), so Caddy does
+# not send X-Forwarded-For; HA then sees every request as coming from 192.168.51.24.
 https://lab.home:8123 {
 	import lan
-	reverse_proxy 192.168.51.11:80
+	reverse_proxy 192.168.51.11:80 {
+		header_up -X-Forwarded-For
+	}
 }
 
 # Login for forward auth (HOM-232): oauth2-proxy callback (/oauth2/*) and a test page that
