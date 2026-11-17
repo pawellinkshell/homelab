@@ -283,6 +283,17 @@ Zasady:
 - Wspólne pozycje dzielą się po połowie. Rabat na cały paragon (np. kupon) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie do pozycji każdego z Was.
 - Kwoty liczone są w groszach. Udział Wiki jest zaokrąglany w dół, więc grosz z zaokrąglenia zostaje u Ciebie (płacącego).
 - Paragon z udziałem Wiki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
+
+### Podsumowanie miesiąca (etap 3)
+
+Na liście paragonów kliknij **Podsumowanie miesiąca →** (w domu [http://192.168.51.12:8100/homelab/paragony/miesiac](http://192.168.51.12:8100/homelab/paragony/miesiac)). Strona pokazuje bieżący miesiąc (albo ostatni z paragonami), a u góry są odnośniki do poprzednich miesięcy. Dla wybranego miesiąca widzisz:
+
+- liczbę paragonów, ich sumę i część Wiki z paragonów wysłanych do Spliit,
+- wydatki według kategorii produktów z udziałem w procentach (rabaty na cały paragon jako osobna, ujemna pozycja),
+- sklepy: ile paragonów i za ile,
+- 15 najczęściej kupowanych produktów (ile razy i za ile; ten sam produkt pod tą samą nazwą).
+
+Paragon liczy się do miesiąca z daty na paragonie; gdy daty nie odczytano, do miesiąca odczytu.
 - Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
 
