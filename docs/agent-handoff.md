@@ -71,6 +71,16 @@ Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze s
 - kolejne przekazanie zawsze z modelem: `--model <opus|sonnet> --issue HOM-xx --domain <rodzaj>`;
 - etapy dla strażnika limitu: `plan`, `implement`, `tests`, `pr`, `ci`, `review`, `merge`, `deploy`, `done` (test pilnuje, żeby lista zgadzała się z `limit-guard.py`).
 
+**Stan zadania od skryptu** ([HOM-343](https://linear.app/pawel-linkshell-homelab/issue/HOM-343)). Według audytu z HOM-339 pierwsze 10 wywołań sesji przekazanej to ok. 24% jej kosztu. Sesja szukała wtedy sama pamięci, komentarzy w Linearze i worktree. Teraz skrypt zbiera to raz, przed startem, i dokleja za wstępem:
+
+- tytuł i status zadania w Linearze (przez `scripts/agent/linear`);
+- opis zadania, tylko dla sesji `#1` (przycięty do 2500 znaków);
+- ostatni komentarz, który nie jest prośbą „Dla właściciela” (przycięty do 1500 znaków), i informację, że po nim przyszła prośba do Ciebie;
+- plik pamięci zadania (najpierw po nazwie `hom-xx-…`, inaczej po treści);
+- gałąź zadania i jej lokalny worktree.
+
+Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta tylko wtedy, gdy jej potrzebuje. Gdy Linear nie odpowiada, blok o tym mówi, a sesja czyta zadanie sama. Przekazanie nie jest wtedy blokowane.
+
 **2. Treść od sesji przekazującej.** Agent pisze ją po angielsku i trzyma się zasad:
 
 1. **Jedna jednostka pracy.** Jedna sesja to jeden PR albo jeden krok (rozpoznanie, wdrożenie). Większą pracę dzieli na kolejne sesje i od razu pisze, co jest w tej, a co w następnej.

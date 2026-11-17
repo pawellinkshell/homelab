@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""handoff-cost: start cost of handed-off sessions in CT 103 (HOM-343).
+
+Audit HOM-339 found the first 10 API calls of a session started by scripts/agent/handoff
+(memory, Linear, cards, worktree lookup) to be ~24% of its cost. HOM-343 puts the issue
+state in the handoff prompt and moves research/deploy to Sonnet; this script measures
+the effect: for the sessions started in a window, the share of the first N calls, USD
+per session, split by model, by domain and by whether the prompt had the state block.
+
+A handed-off session is one whose first user prompt starts with "Session HOM-".
+Calls are counted once per (message.id, requestId) and priced like
+deploy/claude-usage/task-cost (API prices, an estimate; the subscription covers it).
+Subagent transcripts are left out. Read-only.
+
+Usage:
+    scripts/agent/handoff-cost --since 2026-11-10 --until 2026-11-17   # before
+    scripts/agent/handoff-cost --since 2026-11-18 --until 2026-11-25   # after
+    scripts/agent/handoff-cost --since 2026-11-10 --json
+"""
+import argparse
+import collections
+import datetime as dt
+import glob
+import importlib.util
+import json
+import os
+import re
+import sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PROJECTS = os.environ.get("CU_PROJECTS", os.path.expanduser("~/.claude/projects"))
+STATE_MARK = "Issue state, collected by handoff"
+TITLE_RE = re.compile(r"^Session (HOM-\d+) · (\w+) · #(\d+)")
+
+
+def task_cost():
+    path = str(REPO / "deploy/claude-usage/task-cost")
+    loader = SourceFileLoader("task_cost", path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("task_cost", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def prompt_text(msg):
+    c = msg.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+    return ""
+
+
+def sessions(projects, line_usd):
+    """sessionId -> {"prompt", "calls": [(ts, model, usd)]} over all main transcripts."""
+    out = collections.defaultdict(lambda: {"prompt": None, "calls": []})
+    seen = set()
+    for path in glob.glob(os.path.join(projects, "**", "*.jsonl"), recursive=True):
+        if "/subagents/" in path:
+            continue
+        with open(path, errors="replace") as f:
+            for raw in f:
+                try:
+                    e = json.loads(raw)
+                except ValueError:
+                    continue
+                sid, msg = e.get("sessionId"), e.get("message")
+                if not sid or not isinstance(msg, dict) or e.get("isSidechain"):
+                    continue
+                s = out[sid]
+                if e.get("type") == "user" and s["prompt"] is None:
+                    text = prompt_text(msg)
+                    if text.strip():
+                        s["prompt"] = text
+                u = msg.get("usage")
+                if e.get("type") != "assistant" or not isinstance(u, dict):
+                    continue
+                key = (msg.get("id"), e.get("requestId"))
+                model = msg.get("model") or "?"
+                if key in seen or model == "<synthetic>":
+                    continue
+                seen.add(key)
+                s["calls"].append((e.get("timestamp", ""), model, line_usd(model, u) or 0.0))
+    return out
+
+
+def short(model):
+    for k in ("opus", "sonnet", "haiku", "fable"):
+        if k in model:
+            return k
+    return model
+
+
+def build(all_sessions, since, until, first=10):
+    rows = []
+    for sid, s in all_sessions.items():
+        m = TITLE_RE.match(s["prompt"] or "")
+        if not m or not s["calls"]:
+            continue
+        calls = sorted(s["calls"])
+        start = calls[0][0][:10]
+        if not (since <= start < until):
+            continue
+        models = collections.Counter(c[1] for c in calls)
+        rows.append({"session": sid, "issue": m.group(1), "domain": m.group(2), "start": start,
+                     "model": short(models.most_common(1)[0][0]), "calls": len(calls),
+                     "usd": sum(c[2] for c in calls), "first_usd": sum(c[2] for c in calls[:first]),
+                     "state_block": STATE_MARK in s["prompt"]})
+    return rows
+
+
+def summary(rows):
+    n, usd, first = len(rows), sum(r["usd"] for r in rows), sum(r["first_usd"] for r in rows)
+    return {"sessions": n, "usd": round(usd, 2), "usd_per_session": round(usd / n, 2) if n else 0,
+            "first_share": round(first / usd, 3) if usd else 0}
+
+
+def report(rows, first):
+    groups = {"all": rows}
+    for key in ("model", "domain", "state_block"):
+        for v in sorted({str(r[key]) for r in rows}):
+            groups[f"{key}={v}"] = [r for r in rows if str(r[key]) == v]
+    return {k: summary(v) for k, v in groups.items()} | {"first_calls": first}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Start cost of handed-off sessions (HOM-343).")
+    ap.add_argument("--since", required=True, help="first start day, YYYY-MM-DD")
+    ap.add_argument("--until", default="9999-12-31", help="day after the last, YYYY-MM-DD")
+    ap.add_argument("--first", type=int, default=10, help="calls counted as the start (10)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    for d in (a.since, a.until):
+        dt.date.fromisoformat(d)
+    rows = build(sessions(PROJECTS, task_cost().line_usd), a.since, a.until, a.first)
+    rep = report(rows, a.first)
+    if a.json:
+        print(json.dumps({"window": [a.since, a.until], "groups": rep}, indent=1))
+        return 0
+    print(f"handed-off sessions started {a.since} .. {a.until} (API-price estimate)")
+    print(f"{'group':<22}{'sessions':>9}{'USD':>9}{'USD/sess':>10}{f'first {a.first}':>10}")
+    for k, v in rep.items():
+        if k != "first_calls":
+            print(f"{k:<22}{v['sessions']:>9}{v['usd']:>9.2f}{v['usd_per_session']:>10.2f}"
+                  f"{v['first_share']:>10.0%}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
