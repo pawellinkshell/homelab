@@ -693,6 +693,20 @@ class RuleReview(WeeklySummary):
         self.o.PRZEGLAD_TOKEN_PLIK = p
         self.addCleanup(setattr, self.o, "PRZEGLAD_TOKEN_PLIK", stary)
 
+    def test_cost_line_appended_to_state(self):
+        # HOM-348: one JSONL line per call; the hotels step is its own service
+        self._token()
+        stary = self.o.STAN
+        self.o.STAN = self.tmp
+        self.addCleanup(setattr, self.o, "STAN", stary)
+        run, _ = self._run(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.02, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 9999, "output_tokens": 5}, "modelUsage": {"claude-sonnet-5-5": {}}}))
+        self.o.zapytaj_claude("SYS", "x", run=run)
+        self.o.zapytaj_claude("SYS", "x", run=run, usluga="poczta-noclegi")
+        with open(os.path.join(self.tmp, "claude-koszty.jsonl")) as f:
+            e = [json.loads(x) for x in f]
+        self.assertEqual([x["service"] for x in e], ["poczta-odsiew", "poczta-noclegi"])
+        self.assertEqual((e[0]["tokens"], e[0]["total_cost_usd"]), (115, 0.02))
+
     def test_claude_code_subscription_call(self):
         # HOM-224: Claude Code on the subscription, no tools, the sample only on stdin
         self._token()

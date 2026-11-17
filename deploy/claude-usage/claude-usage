@@ -6,6 +6,9 @@ Writes one flat JSON (strings only, for Homepage customapi) with:
     endpoint `/usage` in Claude Code uses, with the login token of the `claude` account;
   - tokens today / last 7 days of Claude Code sessions in CT 103 (local transcripts);
   - tokens and cost today / last 7 days of Cezar runs in CT 104 (cezar-api GET /runs);
+  - tokens and cost today / last 7 days of the `claude -p` services in CT 101 (HOM-348): Paperless
+    terminy and OCR, mail odsiew and hotels, voice questions; each appends a JSONL line to
+    claude-koszty.jsonl in its state dir, read here with `ssh docker cat`;
   - owner approval prompts ("zezwól" clicks) today / last 7 days (HOM-133): Bash calls in the
     local transcripts that match an `ask` rule of /etc/claude-code/managed-settings.json.
 
@@ -31,6 +34,9 @@ HOME = os.path.expanduser("~")
 CREDENTIALS = os.environ.get("CU_CREDENTIALS", os.path.join(HOME, ".claude/.credentials.json"))
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.join(HOME, ".claude/projects"))
 CEZAR_API = os.environ.get("CU_CEZAR_API", os.path.join(HOME, ".local/bin/cezar-api"))
+SSH_HOST = os.environ.get("CU_SSH_HOST", "docker")
+SERVICE_LOGS = os.environ.get("CU_SERVICE_LOGS", " ".join(
+    "/opt/%s/stan/claude-koszty.jsonl" % d for d in ("paperless", "poczta", "pytania"))).split()
 OUT = os.environ.get("CU_OUT", "/var/lib/claude-usage/usage.json")
 MANAGED = os.environ.get("CU_MANAGED", "/etc/claude-code/managed-settings.json")
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
@@ -195,6 +201,36 @@ def cezar_runs(now):
     return day, wk
 
 
+def service_lines():
+    """JSONL lines of the services' cost logs in CT 101; a missing file (service not deployed or
+    not called yet) is just skipped."""
+    cmd = "for f in %s; do [ -r \"$f\" ] && tail -n 5000 \"$f\"; done; true" % " ".join(SERVICE_LOGS)
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, cmd],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise RuntimeError("ssh exit %d" % r.returncode)
+    return r.stdout.splitlines()
+
+
+def service_usage(now, lines):
+    """([tokens, cost] today, [tokens, cost] 7 days) of claude -p services; bad lines skipped."""
+    today, week = now.date(), now - dt.timedelta(days=7)
+    day, wk = [0, 0.0], [0, 0.0]
+    for line in lines:
+        try:
+            e = json.loads(line)
+            t = dt.datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).astimezone(TZ)
+            n, c = int(e.get("tokens") or 0), float(e.get("total_cost_usd") or 0)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if t < week:
+            continue
+        for acc in ([day, wk] if t.date() == today else [wk]):
+            acc[0] += n
+            acc[1] += c
+    return day, wk
+
+
 def summary(now):
     out = dict.fromkeys(("limit_5h", "limit_tydzien", "kredyty"), NO_DATA)
     u = None
@@ -232,6 +268,13 @@ def summary(now):
     except Exception as e:  # noqa: BLE001
         print("cezar-api: %s" % type(e).__name__, file=sys.stderr)
         out["cezar_ct104"] = NO_DATA
+    try:
+        d, w = service_usage(now, service_lines())
+        out["uslugi_ct101"] = "dziś %s, %s USD · 7 dni %s, %s USD" % (
+            tokens(d[0]), pl_num(d[1], 2), tokens(w[0]), pl_num(w[1], 2))
+    except Exception as e:  # noqa: BLE001
+        print("service logs: %s" % type(e).__name__, file=sys.stderr)
+        out["uslugi_ct101"] = NO_DATA
     out["aktualizacja"] = now.strftime("%H:%M")
     return out
 

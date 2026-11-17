@@ -23,6 +23,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `docker-compose.yml`, `Dockerfile`, `serwer.py` | repozytorium, `ssh pve-op app-deploy pytania` | zmiana `serwer.py` restartuje kontener `pytania` |
 | `sekrety/claude` | token z `claude setup-token` (`sk-ant-oat01-…`), sejf `Agenci`, wpis „Token Claude — pytania” | `0600`, uid 1000; agent przenosi go `scripts/agent/sekret pobierz` |
 | `stan/licznik.json` | serwer | licznik dzienny |
+| `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny, `total_cost_usd` (kafelek „Claude: limity”, HOM-348) |
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
 | `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` |
 

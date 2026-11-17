@@ -14,6 +14,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import serwer  # noqa: E402
 
 
+class Koszty(unittest.TestCase):
+    def test_cost_line_appended_beside_counter(self):
+        # HOM-348
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda argv, **kw: subprocess.CompletedProcess(argv, 0, json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.02, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 9999, "output_tokens": 5}, "modelUsage": {"claude-sonnet-5-5": {}}}), "")  # noqa: E731
+            with mock.patch.object(serwer, "LICZNIK", os.path.join(d, "licznik.json")), \
+                    mock.patch.object(serwer, "token", return_value="t"):
+                serwer.wolaj("x", run=run)
+            with open(os.path.join(d, "claude-koszty.jsonl")) as f:
+                e = json.loads(f.read())
+        self.assertEqual((e["service"], e["tokens"], e["total_cost_usd"]), ("pytania", 115, 0.02))
+
+
 class Licznik(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

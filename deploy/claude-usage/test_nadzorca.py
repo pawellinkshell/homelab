@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Tests for nadzorca (HOM-341). Run: python3 deploy/claude-usage/test_nadzorca.py"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("nadzorca", os.path.join(HERE, "nadzorca"))
+spec = importlib.util.spec_from_loader("nadzorca", loader)
+nz = importlib.util.module_from_spec(spec)
+loader.exec_module(nz)
+
+NOW = dt.datetime(2026, 11, 17, 12, 0, tzinfo=dt.timezone.utc)
+
+
+def sess(sid, state, name, reason=""):
+    return {"id": sid, "name": name, "state": state, "age": "5m", "reason": reason}
+
+
+class FakeLinear:
+    def __init__(self, parked=(), open_=()):
+        self._parked, self._open = set(parked), list(open_)
+        self.detail_calls = []
+
+    def parked(self, issue):
+        return issue in self._parked
+
+    def open_issues(self, limit=50):
+        return list(self._open)
+
+    def details(self, issue):
+        self.detail_calls.append(issue)
+        for i in self._open:
+            if i["issue"] == issue:
+                return {**i, "description": "d", "last_comment": "c"}
+        return {"issue": issue, "title": "?", "updatedAt": "", "labels": [], "description": "",
+                "last_comment": ""}
+
+
+def iss(n, upd="2026-11-17T10:00:00Z", labels=()):
+    return {"issue": f"HOM-{n}", "title": f"t{n}", "updatedAt": upd, "state": "Todo",
+            "labels": list(labels)}
+
+
+class FakeActs:
+    def __init__(self, check=0, start_codes=None):
+        self.stopped, self.parked, self.started = [], [], []
+        self._check, self._start = check, start_codes or {}
+
+    def stop(self, sid):
+        self.stopped.append(sid)
+        return True
+
+    def park(self, issue, ask):
+        self.parked.append((issue, ask))
+        return ""
+
+    def check(self):
+        return self._check, "ok"
+
+    def start(self, s):
+        self.started.append(s["issue"])
+        return self._start.get(s["issue"], 0), "msg"
+
+    def log_tail(self, sid):
+        return "log of " + sid
+
+
+class NoModel:
+    def __call__(self, prompt, model):
+        raise AssertionError("model must not be called")
+
+
+class Model:
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+
+    def __call__(self, prompt, model):
+        self.calls.append((prompt, model))
+        return nz.parse_reply(json.dumps(self.reply)), 0.05
+
+
+def state():
+    d = tempfile.mkdtemp()
+    return nz.State(os.path.join(d, "state.json"))
+
+
+FULL = [sess(f"w{i}", "working", f"HOM-{i} · impl · #1") for i in range(1, 5)]
+
+
+class TickTest(unittest.TestCase):
+    def test_nothing_changed_no_model(self):
+        rec = nz.tick(FULL, FakeLinear(open_=[iss(9)]), state(), FakeActs(), NOW, NoModel())
+        self.assertEqual(rec["summary"], "bez zmian")
+        self.assertIsNone(rec["model"])
+
+    def test_ignore_list_and_finished_stop_without_model(self):
+        ss = FULL[:3] + [sess("ea", "stalled", "homelab-ea"), sess("f1", "finished", "HOM-7 · ops · #1")]
+        acts = FakeActs(check=7)
+        rec = nz.tick(ss, FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.stopped, ["f1"])
+        self.assertIn("exit 7", rec["notes"][0])
+
+    def test_asking_owner_parked_is_stopped_without_model(self):
+        ss = FULL[:3] + [sess("a1", "asking-owner", "HOM-8 · impl · #2")]
+        acts = FakeActs(check=7)
+        nz.tick(ss, FakeLinear(parked={"HOM-8"}), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.stopped, ["a1"])
+
+    def test_asking_owner_unparked_goes_to_sonnet_and_parks(self):
+        ss = FULL[:3] + [sess("a1", "asking-owner", "HOM-8 · impl · #2", "PR #9 merge")]
+        m = Model({"sessions": [{"id": "a1", "action": "stop", "ask": "**Dla właściciela**\nx"}],
+                   "summary": "zatrzymana HOM-8"})
+        acts = FakeActs(check=7)
+        rec = nz.tick(ss, FakeLinear(), state(), acts, NOW, m)
+        self.assertEqual(m.calls[0][1], "sonnet")
+        self.assertEqual(acts.parked, [("HOM-8", "**Dla właściciela**\nx")])
+        self.assertEqual(acts.stopped, ["a1"])
+        self.assertEqual(rec["cost_usd"], 0.05)
+
+    def test_stalled_uses_opus_with_log_and_leave_snoozes(self):
+        ss = FULL[:3] + [sess("s1", "stalled", "HOM-5 · impl · #1")]
+        st = state()
+        m = Model({"sessions": [{"id": "s1", "action": "leave"}]})
+        nz.tick(ss, FakeLinear(), st, FakeActs(check=7), NOW, m)
+        self.assertEqual(m.calls[0][1], "opus")
+        self.assertIn("log of s1", m.calls[0][0])
+        self.assertIn("s1", st.d["snooze"])
+        # next tick within the snooze: no model
+        nz.tick(ss, FakeLinear(), st, FakeActs(check=7), NOW + dt.timedelta(minutes=20), NoModel())
+
+    def test_free_slot_starts_candidate_and_skips_rest(self):
+        st = state()
+        lin = FakeLinear(open_=[iss(1), iss(20), iss(21), iss(22, labels=[nz.WAIT_LABEL])])
+        m = Model({"start": [{"issue": "HOM-20", "model": "sonnet", "domain": "docs", "prompt": "Do it."}],
+                   "skip": [{"issue": "HOM-21", "reason": "waits on merge"}], "summary": "start HOM-20"})
+        acts = FakeActs()
+        rec = nz.tick(FULL[:3], lin, st, acts, NOW, m)
+        prompt = m.calls[0][0]
+        self.assertIn("HOM-20", prompt)
+        self.assertNotIn("HOM-22", prompt)        # waiting label
+        self.assertNotIn("- HOM-1 ", prompt)      # live
+        self.assertEqual(acts.started, ["HOM-20"])
+        self.assertEqual(rec["started"], ["HOM-20 docs sonnet"])
+        self.assertEqual(st.d["skip"]["HOM-21"]["upd"], "2026-11-17T10:00:00Z")
+        # same Linear state next tick: HOM-20 now live, HOM-21 skipped → no model
+        ss = FULL[:3] + [sess("n", "working", "HOM-20 · docs · #1")]
+        nz.tick(ss, lin, st, FakeActs(), NOW, NoModel())
+        # skip expires after SKIP_H even without an update
+        m3 = Model({"skip": [{"issue": "HOM-21", "reason": "still waits"}]})
+        nz.tick(ss[:3], lin, st, FakeActs(), NOW + dt.timedelta(hours=13), m3)
+        self.assertEqual(len(m3.calls), 1)
+        # HOM-21 updated → candidate again
+        lin._open[2] = iss(21, upd="2026-11-17T11:00:00Z")
+        m2 = Model({"skip": [{"issue": "HOM-21", "reason": "still waits"}]})
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW, m2)
+        self.assertEqual(len(m2.calls), 1)
+
+    def test_start_limited_to_free_slots_and_candidates(self):
+        lin = FakeLinear(open_=[iss(20), iss(21)])
+        m = Model({"start": [{"issue": "HOM-20", "model": "opus", "domain": "impl", "prompt": "a"},
+                             {"issue": "HOM-21", "model": "opus", "domain": "impl", "prompt": "b"},
+                             {"issue": "HOM-99", "model": "opus", "domain": "impl", "prompt": "c"}]})
+        acts = FakeActs()
+        nz.tick(FULL[:3], lin, state(), acts, NOW, m)
+        self.assertEqual(acts.started, ["HOM-20"])
+
+    def test_exit7_stops_starting_exit8_skips(self):
+        lin = FakeLinear(open_=[iss(20), iss(21), iss(22)])
+        st = state()
+        m = Model({"start": [{"issue": f"HOM-{n}", "model": "sonnet", "domain": "ops", "prompt": "x"}
+                             for n in (20, 21, 22)]})
+        acts = FakeActs(start_codes={"HOM-20": 8, "HOM-21": 7})
+        rec = nz.tick(FULL[:1], lin, st, acts, NOW, m)
+        self.assertEqual(acts.started, ["HOM-20", "HOM-21"])
+        self.assertIn("HOM-20", st.d["skip"])
+        self.assertNotIn("HOM-21", st.d["skip"])
+        self.assertEqual(rec["started"], [])
+
+    def test_queue_first_and_removed_after_start(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-50", "prompt": "deploy after merge"}]
+        lin = FakeLinear(open_=[iss(20, upd="2026-11-17T11:00:00Z"), iss(50)])
+        m = Model({"start": [{"issue": "HOM-50", "model": "sonnet", "domain": "deploy", "prompt": "x"}]})
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW, m)
+        self.assertLess(m.calls[0][0].index("HOM-50"), m.calls[0][0].index("HOM-20"))
+        self.assertIn("deploy after merge", m.calls[0][0])
+        self.assertEqual(st.d["kolejka"], [])
+
+    def test_skipped_queue_item_waits(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-50", "prompt": ""}]
+        lin = FakeLinear(open_=[iss(50)])
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW, Model({"skip": [{"issue": "HOM-50", "reason": "r"}]}))
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW + dt.timedelta(hours=1), NoModel())
+        self.assertEqual(st.d["kolejka"][0]["issue"], "HOM-50")
+
+    def test_closed_queue_item_dropped_and_unknown_upd_skip_holds(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-60", "prompt": ""}]
+        lin = FakeLinear(open_=[iss(61)])
+        lin.details = lambda issue: (_ for _ in ()).throw(RuntimeError("boom"))
+        m = Model({"skip": [{"issue": "HOM-61", "reason": "r"}]})
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW, m)
+        self.assertEqual(st.d["kolejka"], [])                 # HOM-60 not open any more
+        self.assertIsNone(st.d["skip"]["HOM-61"]["upd"])      # details failed
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW + dt.timedelta(hours=1), NoModel())
+
+    def test_model_error_is_logged(self):
+        def bad(prompt, model):
+            raise ValueError("no JSON object in the reply")
+        rec = nz.tick(FULL[:3], FakeLinear(open_=[iss(20)]), state(), FakeActs(), NOW, bad)
+        self.assertIn("model:", rec["notes"][0])
+
+    def test_unparked_asking_owner_holds_slot(self):
+        ss = FULL[:3] + [sess("a1", "asking-owner", "HOM-8 · impl · #2")]
+        m = Model({"sessions": [{"id": "a1", "action": "leave"}]})
+        nz.tick(ss, FakeLinear(open_=[iss(20)]), state(), FakeActs(), NOW, m)
+        self.assertIn("Free slots: 0", m.calls[0][0])
+        self.assertNotIn("HOM-20", m.calls[0][0])
+
+    def test_check_not_ok_no_candidates(self):
+        rec = nz.tick(FULL[:2], FakeLinear(open_=[iss(20)]), state(), FakeActs(check=4), NOW, NoModel())
+        self.assertIn("exit 4", rec["notes"][0])
+
+
+class ParseTest(unittest.TestCase):
+    def test_parse_drops_invalid(self):
+        r = nz.parse_reply('Sure:\n{"sessions":[{"id":"a","action":"kill"}],'
+                           '"start":[{"issue":"HOM-1","model":"fable","domain":"impl","prompt":"x"},'
+                           '{"issue":"HOM-2","model":"opus","domain":"impl","prompt":" "},'
+                           '{"issue":"HOM-3","model":"opus","domain":"impl","prompt":"go"}],'
+                           '"skip":[{"issue":"bad"}]}')
+        self.assertEqual(r["sessions"], [])
+        self.assertEqual([s["issue"] for s in r["start"]], ["HOM-3"])
+        self.assertEqual(r["skip"], [])
+
+    def test_parse_no_json(self):
+        with self.assertRaises(ValueError):
+            nz.parse_reply("nothing")
+
+    def test_ask_model_command(self):
+        seen = {}
+
+        def runner(cmd, stdin=None, timeout=0):
+            seen["cmd"] = cmd
+            return 0, json.dumps({"result": '{"summary":"bez zmian"}', "total_cost_usd": 0.01}), ""
+        reply, cost = nz.ask_model("p", "sonnet", runner)
+        for flag in ("-p", "--strict-mcp-config", "--no-session-persistence", "--tools"):
+            self.assertIn(flag, seen["cmd"])
+        self.assertEqual(seen["cmd"][seen["cmd"].index("--model") + 1], "sonnet")
+        self.assertEqual((reply["summary"], cost), ("bez zmian", 0.01))
+
+    def test_start_appends_tail(self):
+        seen = {}
+
+        def runner(cmd, stdin=None, timeout=0):
+            seen["cmd"] = cmd
+            return 0, "ok", ""
+        nz.Actions(runner=runner).start({"issue": "HOM-1", "model": "opus", "domain": "impl",
+                                         "prompt": "Do X."})
+        self.assertTrue(seen["cmd"][-1].startswith("Do X. Owner override 2026-11-14"))
+        self.assertIn("--issue", seen["cmd"])
+
+    def test_koszt(self):
+        recs = [{"ts": "2026-11-17T10:00:00Z", "model": None},
+                {"ts": "2026-11-17T10:20:00Z", "model": "sonnet", "cost_usd": 0.1},
+                {"ts": "2026-11-17T10:40:00Z", "model": "opus", "cost_usd": 0.3, "dry_run": True},
+                {"ts": "2026-11-01T10:00:00Z", "model": "opus", "cost_usd": 9}]
+        out = nz.koszt(recs, 7, NOW)
+        self.assertEqual(list(out), ["2026-11-17"])
+        self.assertEqual(out["2026-11-17"][:2], [2, 1])
+        self.assertAlmostEqual(out["2026-11-17"][2], 0.1)
+
+
+if __name__ == "__main__":
+    unittest.main()

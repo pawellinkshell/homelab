@@ -207,6 +207,10 @@ Zbiór: 153 końcówki logów ze 125 sesji (`scripts/jev/data/sesje_stan.jsonl` 
 
 Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa ok. 0,5 s i zwraca ok. 100 znaków na sesję. Pomiar „po” robi agent HOM-305 po zmianie promptu nadzorcy: `sesje-stan ticks <transkrypt homelab-ea> --since <czas zmiany>`.
 
+### Nadzorca jako skrypt ([HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341))
+
+Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |

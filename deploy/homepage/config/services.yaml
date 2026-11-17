@@ -745,6 +745,8 @@
               label: Tokeny CT 103
             - field: cezar_ct104
               label: Cezar CT 104 (wycena API)
+            - field: uslugi_ct101
+              label: Usługi claude -p CT 101 (wycena API)
             - field: klikniecia
               label: Kliknięcia „zezwól”
             - field: aktualizacja
