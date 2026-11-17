@@ -40,10 +40,15 @@ Guards (exit codes):
        blocked -> owner ask: Linear label czeka-na-właściciela, then other work;
        idle    -> `claude logs <id>`: final report -> `claude stop <id>`, retry once;
                   a question to the owner -> as blocked
+    9  weekly limit (HOM-340): the forecast of .claude/hooks/limit-guard.py says the weekly
+       limit reaches 100% before its reset; only --urgent sessions start, and any session
+       started while the forecast is "over" runs on Sonnet instead of Opus. The decision is
+       logged to the limit-guard decisions.jsonl. HANDOFF_WEEK_GUARD=0 turns this guard off.
 Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
 """
 import argparse
 import datetime as dt
+import importlib.util
 import json
 import os
 import re
@@ -62,6 +67,7 @@ DAILY_LIMIT = int(os.environ.get("HANDOFF_DAILY_LIMIT", "10"))
 USAGE = Path(os.environ.get("HANDOFF_USAGE_FILE", "/var/lib/claude-usage/usage.json"))
 MAX_5H = int(os.environ.get("HANDOFF_MAX_5H", "85"))
 USAGE_MAX_AGE = 2 * 3600            # s; an older usage file is ignored
+WEEK_GUARD = os.environ.get("HANDOFF_WEEK_GUARD", "1") != "0"
 ACTIVE = ("working", "blocked")     # background states that still use the limit
 FINISHED = ("done", "stopped", "completed", "failed", "archived")
 REPO = Path(__file__).resolve().parents[2]
@@ -240,13 +246,45 @@ def usage_5h():
         return None
 
 
+def limit_guard():
+    """The limit-guard hook module (weekly forecast, decisions log), or None if it fails to load."""
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "limit_guard", REPO / ".claude/hooks/limit-guard.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:  # noqa: BLE001 — a guard never blocks on its own failure
+        return None
+
+
+def week():
+    """(module, forecast) of the weekly limit (HOM-340); forecast None when unknown or off."""
+    if not WEEK_GUARD:
+        return None, None
+    lg = limit_guard()
+    return lg, (lg.week_status(time.time(), usage=str(USAGE), source="handoff") if lg else None)
+
+
+def week_log(lg, fw, decision, issue, model):
+    if lg is None or fw is None:
+        return
+    try:
+        lg.log({"ts": dt.datetime.now().isoformat(timespec="seconds"), "kind": "handoff",
+                "issue": issue, "model": model, "used_pct": fw["pct"],
+                "projected": fw["projected"], "decision": decision, "source": "handoff",
+                "why": lg.week_why(fw)})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def log(entry):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def guards(now, issue=""):
+def guards(now, issue="", urgent=False, wk=(None, None)):
     """Return (exit_code, message); 0 means a handoff is allowed."""
     if KILL_SWITCH.exists():
         return 3, f"handoff disabled ({KILL_SWITCH} exists)"
@@ -264,7 +302,14 @@ def guards(now, issue=""):
     pct = usage_5h()
     if pct is not None and pct >= MAX_5H:
         return 7, f"5-hour Claude limit at {pct}% (>= {MAX_5H}%); hand off after it resets"
-    return 0, f"ok ({n}/{DAILY_LIMIT} today, 5 h limit {'?' if pct is None else f'{pct}%'})"
+    lg, fw = wk
+    wtxt = "?" if fw is None else f"{fw['pct']}%, about {fw['projected']}% at the reset"
+    if fw is not None and fw["state"] == "over" and not urgent:
+        return 9, (f"weekly Claude limit: {lg.week_why(fw)}. Only --urgent sessions start until "
+                   "the forecast drops under 100% or the limit resets; park the next step in "
+                   "Linear (agent checkpoint) and archive this session")
+    return 0, (f"ok ({n}/{DAILY_LIMIT} today, 5 h limit {'?' if pct is None else f'{pct}%'}, "
+               f"week {wtxt})")
 
 
 def find_rc_url(sid, wait=30):
@@ -332,6 +377,9 @@ def main(argv=None):
     ap.add_argument("--domain", default="impl", choices=DOMAINS,
                     help="kind of work, part of the session title (HOM-218); default impl")
     ap.add_argument("--check", action="store_true", help="only check the guards")
+    ap.add_argument("--urgent", action="store_true",
+                    help="start even when the weekly forecast is over 100%% (HOM-340): broken "
+                         "deploy, red main, rollback, an owner request; still runs on Sonnet")
     ap.add_argument("--tree", nargs="?", const="", default=None, metavar="HOM-xx",
                     help="print the session chains from the log (optionally for one issue)")
     ap.add_argument("--model", default="opus", choices=["opus", "sonnet", "haiku"],
@@ -349,8 +397,11 @@ def main(argv=None):
         print("handoff: --issue must look like HOM-123", file=sys.stderr)
         return 2
 
-    code, msg = guards(now, a.issue)
+    wk = week()
+    code, msg = guards(now, a.issue, a.urgent, wk)
     if a.check or code:
+        if code == 9 and not a.check:
+            week_log(*wk, "refused", a.issue, a.model)
         print(f"handoff: {msg}", file=sys.stderr if code else sys.stdout)
         return code
 
@@ -368,6 +419,12 @@ def main(argv=None):
 
     # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
     cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
+    if wk[1] is not None and wk[1]["state"] == "over":
+        week_log(*wk, "urgent" + ("-sonnet" if a.model == "opus" else ""), a.issue, a.model)
+        if a.model == "opus":
+            print("handoff: weekly limit forecast over 100%: model opus -> sonnet (HOM-340)",
+                  file=sys.stderr)
+            a.model = "sonnet"
     cmd += ["--model", a.model]
     start = start_line(a.issue, seq, issue_branches(a.issue))
     cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + prompt)

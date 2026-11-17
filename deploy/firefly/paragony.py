@@ -662,7 +662,7 @@ STYL = """
 @media(prefers-color-scheme:dark){:root{--t:#e5e7eb;--m:#9ca3af;--b:#374151;--a:#60a5fa;--bg:#111827;--c:#1f2937}}
 body{font:15px/1.4 system-ui,sans-serif;margin:0;color:var(--t);background:var(--bg)}
 main{max-width:1100px;margin:0 auto;padding:12px}
-a{color:var(--a)}h1{font-size:1.3em;margin:.3em 0}.m{color:var(--m)}.ost{color:#b45309}
+a{color:var(--a)}h1{font-size:1.3em;margin:.3em 0}h2{font-size:1.1em;margin:1em 0 .3em}.m{color:var(--m)}.ost{color:#b45309}
 table{border-collapse:collapse;width:100%}td,th{padding:6px 4px;border-bottom:1px solid var(--b);text-align:left;vertical-align:top}
 td.k,th.k{text-align:right;white-space:nowrap}
 .uklad{display:flex;gap:16px;flex-wrap:wrap}.zdj{flex:0 1 340px}.zdj img{width:100%;border:1px solid var(--b)}
@@ -707,7 +707,8 @@ def strona_listy(db, dbp, host):
     tabela = ("<table><tr><th>Data</th><th>Sklep</th><th class=k>Suma</th><th class=k>Pozycje</th><th>Spliit</th></tr>"
               + "".join(wiersze) + "</table>") if wiersze else "<p class=m>Brak odczytanych paragonów.</p>"
     return strona("Paragony", "<h1>Paragony</h1><p class=m>Wybierz paragon, zaznacz pozycje wspólne z "
-                  f"{html.escape(PARTNERKA)} i wyślij do Spliit.</p>" + tabela + stan_kontraktu())
+                  f"{html.escape(PARTNERKA)} i wyślij do Spliit. <a href='{PREFIX}/miesiac'>Podsumowanie miesiąca →</a></p>"
+                  + tabela + stan_kontraktu())
 
 
 def strona_paragonu(db, dbp, doc_id, host):
@@ -740,6 +741,98 @@ def strona_paragonu(db, dbp, doc_id, host):
              "<script type='application/json' id=dane>"
              + json.dumps(dane, ensure_ascii=False).replace("<", "\\u003c") + "</script>")
     return strona(f"Paragon {rec.get('sklep') or ''}", tresc, js=True)
+
+
+# --- month view (HOM-352) ------------------------------------------------------------------
+
+DZIEN = "COALESCE(NULLIF(p.data, ''), substr(p.odczytano, 1, 10))"
+MIESIACE_PL = ("styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień",
+               "wrzesień", "październik", "listopad", "grudzień")
+TOP_PRODUKTY = 15
+
+
+def miesiace(dbp):
+    """Months (YYYY-MM) that have read receipts, newest first."""
+    return [r[0] for r in dbp.execute(
+        f"SELECT DISTINCT substr({DZIEN}, 1, 7) m FROM paragony p WHERE czy_paragon = 1 ORDER BY m DESC")
+        if re.fullmatch(r"\d{4}-\d{2}", r[0] or "")]
+
+
+def nazwa_miesiaca(m):
+    rok, mies = m.split("-")
+    return f"{MIESIACE_PL[int(mies) - 1]} {rok}"
+
+
+def podsumowanie(dbp, db, miesiac):
+    """Totals of one month: categories, shops, most bought products, partner's part sent to Spliit."""
+    rec = [dict(r) for r in dbp.execute(
+        f"SELECT p.dokument, p.sklep, p.suma_gr FROM paragony p WHERE czy_paragon = 1 AND {DZIEN} LIKE ?",
+        (miesiac + "-%",))]
+    docs = [r["dokument"] for r in rec]
+    znaki = ",".join("?" * len(docs))
+    kategorie, produkty = {}, {}
+    if docs:
+        for r in dbp.execute(f"SELECT nazwa, klucz, kwota_gr, kategoria FROM pozycje WHERE dokument IN ({znaki})"
+                             " ORDER BY dokument, nr",
+                             docs):
+            kwota = r["kwota_gr"] or 0
+            kategorie[r["kategoria"]] = kategorie.get(r["kategoria"], 0) + kwota
+            if r["kategoria"] == RABATY:
+                continue
+            pr = produkty.setdefault(r["klucz"], {"nazwa": r["nazwa"], "razy": 0, "gr": 0})
+            pr["razy"] += 1
+            pr["gr"] += kwota
+    sklepy = {}
+    for r in rec:
+        nazwa = re.sub(r"\s+", " ", r["sklep"] or "").strip() or "?"
+        s = sklepy.setdefault(nazwa.casefold(), {"nazwa": nazwa, "n": 0, "gr": 0})
+        s["n"] += 1
+        s["gr"] += r["suma_gr"] or 0
+    partnerka = 0
+    if docs:
+        partnerka = db.execute(f"SELECT COALESCE(SUM(partnerka_gr), 0) FROM wyslane WHERE stan = 'wyslano'"
+                               f" AND dokument IN ({znaki})", docs).fetchone()[0]
+    return {
+        "miesiac": miesiac, "paragony": len(rec), "suma_gr": sum(r["suma_gr"] or 0 for r in rec),
+        "pozycje_gr": sum(kategorie.values()), "partnerka_gr": partnerka,
+        "kategorie": sorted(kategorie.items(), key=lambda k: (-k[1], k[0])),
+        "sklepy": sorted(sklepy.values(), key=lambda k: (-k["gr"], k["nazwa"])),
+        "produkty": sorted(produkty.values(), key=lambda k: (-k["razy"], -k["gr"], k["nazwa"]))[:TOP_PRODUKTY],
+    }
+
+
+def strona_miesiaca(db, dbp, miesiac=None):
+    lista = miesiace(dbp)
+    if not lista:
+        return strona("Paragony: miesiąc", f"<p><a href='{PREFIX}/'>← Paragony</a></p>"
+                      "<p class=m>Brak odczytanych paragonów.</p>")
+    if miesiac not in lista:
+        miesiac = lista[0]
+    d = podsumowanie(dbp, db, miesiac)
+    wybor = " · ".join(f"<b>{html.escape(nazwa_miesiaca(m))}</b>" if m == miesiac else
+                       f"<a href='{PREFIX}/miesiac?m={m}'>{html.escape(nazwa_miesiaca(m))}</a>" for m in lista[:12])
+    baza_ = d["pozycje_gr"] or 1
+
+    def proc(gr):
+        return f"{round(100 * gr / baza_)}%" if d["pozycje_gr"] > 0 and gr > 0 else ""
+
+    kat = "".join(f"<tr><td>{html.escape(k)}</td><td class=k>{html.escape(zl(gr))}</td><td class=k>{proc(gr)}</td></tr>"
+                  for k, gr in d["kategorie"])
+    skl = "".join(f"<tr><td>{html.escape(s['nazwa'])}</td><td class=k>{s['n']}</td>"
+                  f"<td class=k>{html.escape(zl(s['gr']))}</td></tr>" for s in d["sklepy"])
+    prod = "".join(f"<tr><td>{html.escape(x['nazwa'])}</td><td class=k>{x['razy']}</td>"
+                   f"<td class=k>{html.escape(zl(x['gr']))}</td></tr>" for x in d["produkty"])
+    tresc = (f"<p><a href='{PREFIX}/'>← Paragony</a></p>"
+             f"<h1>Paragony: {html.escape(nazwa_miesiaca(miesiac))}</h1><p class=m>{wybor}</p>"
+             f"<p>{d['paragony']} paragonów, razem <b>{html.escape(zl(d['suma_gr']))}</b>"
+             f" · część {html.escape(PARTNERKA)} wysłana do Spliit: {html.escape(zl(d['partnerka_gr']))}</p>"
+             "<h2>Kategorie produktów</h2><table><tr><th>Kategoria</th><th class=k>Kwota</th><th class=k>Udział</th></tr>"
+             f"{kat}</table>"
+             "<h2>Sklepy</h2><table><tr><th>Sklep</th><th class=k>Paragony</th><th class=k>Kwota</th></tr>"
+             f"{skl}</table>"
+             f"<h2>Najczęściej kupowane</h2><table><tr><th>Produkt</th><th class=k>Ile razy</th><th class=k>Kwota</th></tr>"
+             f"{prod or '<tr><td class=m colspan=3>Brak pozycji.</td></tr>'}</table>")
+    return strona(f"Paragony: {nazwa_miesiaca(miesiac)}", tresc)
 
 
 class Obsluga(BaseHTTPRequestHandler):
@@ -792,6 +885,9 @@ class Obsluga(BaseHTTPRequestHandler):
             try:
                 if p == "/":
                     return self.odpowiedz(200, strona_listy(db, dbp, host))
+                if p == "/miesiac":
+                    m = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("m", [""])[0]
+                    return self.odpowiedz(200, strona_miesiaca(db, dbp, m if re.fullmatch(r"\d{4}-\d{2}", m) else None))
                 m = re.fullmatch(r"/(\d{1,9})", p)
                 if m:
                     return self.odpowiedz(200, strona_paragonu(db, dbp, int(m.group(1)), host))

@@ -211,6 +211,52 @@ class Wybory(Baza):
         self.assertEqual([r["dokument"] for r in p.paragony(self.dbp, self.db)], [590])
 
 
+class Miesiac(Baza):
+    """HOM-352: month view."""
+
+    def setUp(self):
+        super().setUp()
+        w = sqlite3.connect(os.path.join(self.dir.name, "paragony.sqlite"))
+        w.executescript("""
+            INSERT INTO paragony VALUES (591, 1, 'Sklep  A', '2026-11-02', 600, 0, '[]', '2026-11-02T10:00:00', NULL);
+            INSERT INTO paragony VALUES (592, 1, 'Sklep B', '', 300, 0, '[]', '2026-10-30T10:00:00', NULL);
+            INSERT INTO pozycje VALUES (591, 1, 'MLEKO', 'mleko', 1, 600, 'nabiał i jaja');
+            INSERT INTO pozycje VALUES (592, 1, 'Chleb', 'chleb', 1, 300, 'pieczywo');
+        """)
+        w.commit()
+        w.close()
+        self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan, partnerka_gr) VALUES"
+                        " (590, 'e', 'z', 'wyslano', 700), (591, 'f', 'z', 'nowy', 300)")
+
+    def test_months_newest_first_date_from_read_time(self):
+        self.assertEqual(p.miesiace(self.dbp), ["2026-11", "2026-10"])
+
+    def test_totals(self):
+        d = p.podsumowanie(self.dbp, self.db, "2026-11")
+        self.assertEqual((d["paragony"], d["suma_gr"], d["pozycje_gr"], d["partnerka_gr"]), (2, 2000, 2000, 700))
+        self.assertEqual(d["kategorie"][0], ("nabiał i jaja", 1601))
+        self.assertIn(("rabaty i kupony", -101), d["kategorie"])
+        self.assertEqual([(s["nazwa"], s["n"], s["gr"]) for s in d["sklepy"]], [("Sklep A", 2, 2000)])
+        self.assertEqual(d["produkty"][0], {"nazwa": "Mleko", "razy": 2, "gr": 1601})
+        self.assertNotIn("Rabat", [x["nazwa"] for x in d["produkty"]])
+
+    def test_page_defaults_to_latest_and_escapes(self):
+        t = p.strona_miesiaca(self.db, self.dbp, "1999-01")
+        self.assertIn("listopad 2026", t)
+        self.assertIn("miesiac?m=2026-10", t)
+        self.assertIn("20,00 zł", t)
+        t = p.strona_miesiaca(self.db, self.dbp, "2026-10")
+        self.assertIn("Chleb", t)
+        self.assertNotIn("Szampon", t)
+
+    def test_empty_store(self):
+        self.db.execute("DELETE FROM wyslane")
+        pusta = sqlite3.connect(":memory:")
+        pusta.row_factory = sqlite3.Row
+        pusta.executescript("CREATE TABLE paragony (dokument, czy_paragon, sklep, data, suma_gr, odczytano);")
+        self.assertIn("Brak odczytanych", p.strona_miesiaca(self.db, pusta))
+
+
 class Wyslij(Baza):
     def test_create_then_update_same_expense_and_document(self):
         _, pozycje = p.paragon(self.dbp, 590)
