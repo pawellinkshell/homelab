@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""Supervisor tick as a script (HOM-341): replaces the long-lived `homelab-ea` session.
+
+A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
+  1. reads background sessions from `scripts/agent/sesje-stan --json` (HOM-305), skipping
+     the ignore list (owner/supervisor sessions);
+  2. acts without a model where the rule is clear: `finished` → `claude stop`; `asking-owner`
+     whose issue already has the label czeka-na-właściciela and a „Dla właściciela” comment →
+     `claude stop`; `working`, `limit-or-error` → leave;
+  3. if fewer than PAR (4) sessions are live and `handoff-par --check` is ok, collects
+     candidate issues: the queue file first, then Linear (backlog/unstarted/started, without
+     czeka-na-właściciela, not live, not skipped since their last update);
+  4. only when something needs a decision (asking-owner without a parked ask, stalled or
+     uncertain session, new candidates for a free slot) runs one short `claude -p` without
+     tools, settings or MCP: Sonnet, Opus only when a stalled/uncertain session's log has to
+     be judged. The model answers in JSON; the script stops sessions, parks asks in Linear
+     and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
+
+Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
+
+    nadzorca tick [--dry-run]      # one tick; --dry-run: decide (model too) but act on nothing
+    nadzorca stan [-n 20]          # last ticks, one line each
+    nadzorca koszt [--days 7]      # model calls and USD per day (HOM-341 measurement)
+    nadzorca kolejka [add HOM-xx [prompt] | rm HOM-xx]   # issues to start first
+    nadzorca odblokuj HOM-xx       # forget a skip so the next tick sees the issue again
+
+The timer does nothing until ON_FILE exists (owner turns off the old homelab-ea cron first);
+removing ON_FILE is the kill switch. Exit codes: 0 ok (also: off, nothing to do), 1 error.
+"""
+import argparse
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+HOME = os.path.expanduser("~")
+REPO = os.environ.get("NADZORCA_REPO", os.path.join(HOME, "homelab"))
+SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", os.path.join(REPO, "scripts/agent/sesje-stan"))
+LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
+OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
+CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
+HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
+STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))
+ON_FILE = os.environ.get("NADZORCA_ON", os.path.join(STATE_DIR, "wlaczony"))
+PAR = int(os.environ.get("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4")))
+IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
+WAIT_LABEL = "czeka-na-właściciela"
+ASK_MARK = "Dla właściciela"
+SNOOZE_MIN = 60          # a stalled/uncertain session the model chose to leave: ask again after
+SKIP_H = 12              # a skipped issue comes back after this, or at once when it is updated
+MAX_CANDIDATES = 6       # issues shown to the model per tick
+TEXT_CAP = 1500          # chars of description / last comment / log tail per item
+MODELS = {"sonnet", "opus"}
+DOMAINS = {"research", "impl", "ci", "review", "conflict", "deploy", "docs", "ops"}
+TAIL = ("Owner override 2026-11-14: up to 4 background sessions run in parallel; for any further "
+        "handoff on this issue use ~/.local/bin/handoff-par. Other sessions work on other issues in "
+        "parallel: keep your PR to your own files, merge origin/main before push. When this issue is "
+        "done or only waits on the owner (ask parked in Linear), checkpoint and archive yourself; do "
+        "not start other issues: the supervisor (nadzorca timer, HOM-341) starts the next one.")
+ISSUE_RE = re.compile(r"\bHOM-\d+\b")
+
+SYSTEM = """You are the homelab supervisor's decision step (HOM-341). A script did everything \
+mechanical; you decide only the items below. You have no tools: answer with ONE JSON object and \
+nothing else:
+{"sessions": [{"id": "<id>", "action": "stop" | "leave", "ask": "<Polish owner ask or empty>"}],
+ "start": [{"issue": "HOM-xx", "model": "sonnet" | "opus", "domain": "<domain>", "prompt": "<English>"}],
+ "skip": [{"issue": "HOM-xx", "reason": "<short English>"}],
+ "summary": "<Polish, at most 2 lines: what to stop/start, or 'bez zmian'>"}
+Rules (owner order 2026-11-14: keep up to 4 background issue sessions running, never idle):
+- Session asking the owner or blocked on an approval prompt: action stop. If its issue has no \
+parked ask (see the item), write "ask": one Polish Linear comment, first line **Dla właściciela**, \
+then **Co:**, **Po co:** (one sentence), **Kroki:** (numbered, full commands, secrets only via \
+read -rs), **Jak sprawdzić:**, **Co agent zrobi potem:**. The script adds the label.
+- Stalled or uncertain session that is still making progress: leave (asked again in 60 min). \
+Finished: stop with empty ask.
+- Start at most the number of free slots, from the candidates only, queue items first. Skip an \
+issue that waits on the owner (merge, click, secret, decision), on a date, on ASUS daytime, or \
+that edits the same files as a live session; not HOM-240..245 while HOM-240 runs. Every \
+candidate that cannot start now for another reason than free slots goes to skip (it comes back \
+after 12 h or when the issue changes); leave out candidates that only lack a slot.
+- prompt: what to do now in 1-4 English sentences (the script appends the standard tail). \
+model: sonnet for docs/research/ops/simple checks, opus for code or design. domain: one of \
+research, impl, ci, review, conflict, deploy, docs, ops."""
+
+
+# ---------- helpers ----------
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_iso(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def cap(text, n=TEXT_CAP):
+    text = (text or "").strip()
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def issue_of(name):
+    m = ISSUE_RE.search(name or "")
+    return m.group(0) if m else None
+
+
+def ignored(name):
+    return any((name or "").startswith(p) for p in IGNORE)
+
+
+def run(cmd, stdin=None, timeout=120):
+    """(exit code, stdout, stderr); never raises for a failing command."""
+    try:
+        p = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout, p.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, "", str(e)
+
+
+def load_linear():
+    loader = SourceFileLoader("linear_mod", LINEAR)
+    mod = module_from_spec(spec_from_loader("linear_mod", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+class State:
+    """state.json: skip {issue: {upd, until}}, snooze {session id: until}, kolejka [{issue, prompt}]."""
+
+    def __init__(self, path=None):
+        self.path = path or os.path.join(STATE_DIR, "state.json")
+        try:
+            with open(self.path) as f:
+                self.d = json.load(f)
+        except (OSError, ValueError):
+            self.d = {}
+        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", [])):
+            self.d.setdefault(k, v)
+
+    def save(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, self.path)
+
+
+# ---------- Linear ----------
+
+class Linear:
+    def __init__(self, gql):
+        self.gql = gql
+
+    def parked(self, issue):
+        """True if the issue has the wait label and a „Dla właściciela” comment."""
+        q = """query($id: String!) { issue(id: $id) { labels { nodes { name } }
+          comments(first: 50) { nodes { body } } } }"""
+        i = self.gql(q, {"id": issue})["issue"]
+        labels = {n["name"] for n in i["labels"]["nodes"]}
+        return WAIT_LABEL in labels and any(ASK_MARK in (c["body"] or "")
+                                             for c in i["comments"]["nodes"])
+
+    def open_issues(self, limit=50):
+        q = """query($f: IssueFilter, $n: Int) { issues(filter: $f, first: $n, orderBy: updatedAt) {
+          nodes { identifier title updatedAt state { name } labels { nodes { name } } } } }"""
+        f = {"team": {"key": {"eq": "HOM"}},
+             "state": {"type": {"in": ["backlog", "unstarted", "started"]}}}
+        nodes = self.gql(q, {"f": f, "n": limit})["issues"]["nodes"]
+        return [{"issue": n["identifier"], "title": n["title"], "updatedAt": n["updatedAt"],
+                 "state": n["state"]["name"], "labels": [lb["name"] for lb in n["labels"]["nodes"]]}
+                for n in nodes]
+
+    def details(self, issue):
+        q = """query($id: String!) { issue(id: $id) { identifier title updatedAt description
+          state { name } labels { nodes { name } } comments(first: 100) { nodes { createdAt body } } } }"""
+        i = self.gql(q, {"id": issue})["issue"]
+        comments = sorted(i["comments"]["nodes"], key=lambda c: c["createdAt"])
+        return {"issue": i["identifier"], "title": i["title"], "updatedAt": i["updatedAt"],
+                "state": i["state"]["name"], "labels": [lb["name"] for lb in i["labels"]["nodes"]],
+                "description": cap(i.get("description")),
+                "last_comment": cap(comments[-1]["body"]) if comments else ""}
+
+
+# ---------- the tick ----------
+
+def plan_sessions(sessions, linear, state, t):
+    """Split live sessions into mechanical stops and items for the model.
+    Returns (stops, decide, busy): stops = [(id, issue, why)], decide = [item], busy = ids."""
+    stops, decide, busy = [], [], []
+    snooze = state.d["snooze"]
+    for s in sessions:
+        if ignored(s.get("name")):
+            continue
+        sid, st, issue = s["id"], s["state"], issue_of(s.get("name"))
+        if st == "finished":
+            stops.append((sid, issue, "finished"))
+            continue
+        if st == "asking-owner":
+            if issue and linear.parked(issue):
+                stops.append((sid, issue, "asking-owner, ask parked"))
+            else:
+                decide.append({**s, "issue": issue, "need": "asking-owner without a parked ask"})
+            continue
+        busy.append(sid)
+        if st in ("stalled", "uncertain"):
+            until = snooze.get(sid)
+            if until and parse_iso(until) > t:
+                continue
+            decide.append({**s, "issue": issue, "need": f"{st}: judge the log tail"})
+    return stops, decide, busy
+
+
+def candidates(linear, state, live_issues, limit=MAX_CANDIDATES, t=None):
+    """Queue first, then Linear open issues; drop live, waiting and unchanged-skipped ones."""
+    skip, out, seen = state.d["skip"], [], set(live_issues)
+    t = t or now()
+
+    def skipped(issue, upd):
+        e = skip.get(issue)
+        return bool(e) and e.get("upd") == upd and parse_iso(e["until"]) > t
+    open_ = {i["issue"]: i for i in linear.open_issues()}
+    queue = [q for q in state.d["kolejka"] if q["issue"] not in seen
+             and not skipped(q["issue"], (open_.get(q["issue"]) or {}).get("updatedAt"))]
+    for q in queue:
+        seen.add(q["issue"])
+        out.append({"issue": q["issue"], "queue_prompt": q.get("prompt", ""), "queue": True})
+    for i in sorted(open_.values(), key=lambda i: i["updatedAt"], reverse=True):
+        if i["issue"] in seen or WAIT_LABEL in i["labels"]:
+            continue
+        if skipped(i["issue"], i["updatedAt"]):
+            continue
+        seen.add(i["issue"])
+        out.append({"issue": i["issue"], "queue": False})
+    return out[:limit]
+
+
+def skip_entry(cand, t):
+    return {"upd": cand.get("updatedAt"), "until": iso(t + dt.timedelta(hours=SKIP_H))}
+
+
+def pick_model(decide):
+    return "opus" if any(d["state"] in ("stalled", "uncertain") for d in decide) else "sonnet"
+
+
+def build_prompt(decide, cands, free, live):
+    parts = [f"Free slots: {free} of {PAR}. Live sessions: " +
+             (", ".join(f"{s.get('name')} ({s['state']})" for s in live) or "none") + "."]
+    if decide:
+        parts.append("\n## Sessions to decide")
+        for d in decide:
+            parts.append(f"- id {d['id']} | {d.get('name')} | {d['state']} {d.get('age', '')} | "
+                         f"need: {d['need']} | reason: {d.get('reason', '')}")
+            if d.get("log"):
+                parts.append(f"  log tail:\n{d['log']}")
+    if cands:
+        parts.append("\n## Candidate issues (start or skip each)")
+        for c in cands:
+            head = f"- {c['issue']}" + (" [QUEUE]" if c.get("queue") else "")
+            parts.append(f"{head} | {c.get('state', '')} | [{','.join(c.get('labels', []))}] | "
+                         f"{c.get('title', '')}")
+            if c.get("queue_prompt"):
+                parts.append(f"  queue note: {c['queue_prompt']}")
+            parts.append(f"  description: {c.get('description', '')}")
+            parts.append(f"  last comment: {c.get('last_comment', '')}")
+    return "\n".join(parts)
+
+
+def ask_model(prompt, model, runner=run):
+    """One `claude -p` without tools, settings, MCP or a saved session. Returns (reply, cost)."""
+    cmd = [CLAUDE, "-p", "--model", model, "--output-format", "json", "--tools", "",
+           "--system-prompt", SYSTEM, "--setting-sources", "", "--strict-mcp-config",
+           "--no-session-persistence"]
+    code, out, err = runner(cmd, stdin=prompt, timeout=600)
+    if code != 0:
+        raise RuntimeError(f"claude -p exit {code}: {cap(err or out, 300)}")
+    meta = json.loads(out)
+    return parse_reply(meta.get("result", "")), meta.get("total_cost_usd")
+
+
+def parse_reply(text):
+    """The JSON object in the model's answer, normalised; invalid entries are dropped."""
+    a, b = text.find("{"), text.rfind("}")
+    if a < 0 or b <= a:
+        raise ValueError("no JSON object in the reply")
+    r = json.loads(text[a: b + 1])
+    sessions = [s for s in r.get("sessions", []) if isinstance(s, dict) and s.get("id")
+                and s.get("action") in ("stop", "leave")]
+    start = [s for s in r.get("start", []) if isinstance(s, dict) and ISSUE_RE.fullmatch(s.get("issue", ""))
+             and s.get("model") in MODELS and s.get("domain") in DOMAINS and (s.get("prompt") or "").strip()]
+    skip = [s for s in r.get("skip", []) if isinstance(s, dict) and ISSUE_RE.fullmatch(s.get("issue", ""))]
+    return {"sessions": sessions, "start": start, "skip": skip, "summary": str(r.get("summary", ""))[:300]}
+
+
+class Actions:
+    """Side effects, one method each, so tests and --dry-run can replace them."""
+
+    def __init__(self, gql_mod=None, runner=run, dry=False):
+        self.lin, self.runner, self.dry = gql_mod, runner, dry
+
+    def stop(self, sid):
+        if self.dry:
+            return True
+        return self.runner([CLAUDE, "stop", sid])[0] == 0
+
+    def park(self, issue, ask):
+        """Comment + label. Returns a note about the owner-inbox check (empty if fine)."""
+        note = ""
+        code, out, err = self.runner([OWNER_INBOX, "check", "-"], stdin=ask)
+        if code != 0:
+            note = f"owner-inbox check: {cap(out or err, 200)}"
+        if self.dry:
+            return note
+        self.lin.cmd_comment(argparse.Namespace(id=issue, text=ask, file=None))
+        self.lin.cmd_update(argparse.Namespace(id=issue, title=None, file=None, state=None,
+                                               add_label=[WAIT_LABEL], remove_label=None, assignee=None))
+        return note
+
+    def check(self):
+        code, out, err = self.runner([HANDOFF, "--check"])
+        return code, (out or err).strip()
+
+    def start(self, s):
+        if self.dry:
+            return 0, "dry-run"
+        code, out, err = self.runner([HANDOFF, "--model", s["model"], "--issue", s["issue"],
+                                      "--domain", s["domain"], s["prompt"].strip() + " " + TAIL])
+        return code, (out or err).strip()
+
+    def log_tail(self, sid):
+        code, out, _ = self.runner([CLAUDE, "logs", sid])
+        return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
+
+
+def tick(sessions, linear, state, act, t=None, model_call=ask_model):
+    """One supervisor tick. Returns the log record (dict)."""
+    t = t or now()
+    rec = {"ts": iso(t), "stopped": [], "started": [], "skipped": [], "notes": [], "model": None,
+           "cost_usd": None}
+    stops, decide, busy = plan_sessions(sessions, linear, state, t)
+    for sid, issue, why in stops:
+        if act.stop(sid):
+            rec["stopped"].append(f"{sid} {issue or '?'} ({why})")
+    live = [s for s in sessions if s["id"] in busy]
+    live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
+    free = PAR - len(busy)
+    cands = []
+    if free > 0:
+        code, msg = act.check()
+        if code == 0:
+            cands = candidates(linear, state, live_issues, t=t)
+        else:
+            rec["notes"].append(f"handoff --check exit {code}: {cap(msg, 160)}")
+    if not decide and not cands:
+        rec["summary"] = "bez zmian" if not rec["stopped"] else f"zatrzymane: {len(rec['stopped'])}"
+        return rec
+    for d in decide:
+        if d["state"] in ("stalled", "uncertain"):
+            d["log"] = act.log_tail(d["id"])
+    for c in cands:
+        try:
+            c.update(linear.details(c["issue"]))
+        except Exception as e:  # noqa: BLE001 - a missing issue must not stop the tick
+            c["description"] = f"(error: {e})"
+    model = pick_model(decide)
+    rec["model"] = model
+    reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live), model)
+    decided = {d["id"]: d for d in decide}
+    for s in reply["sessions"]:
+        d = decided.get(s["id"])
+        if not d:
+            continue
+        if s["action"] == "leave":
+            state.d["snooze"][s["id"]] = iso(t + dt.timedelta(minutes=SNOOZE_MIN))
+            continue
+        if (s.get("ask") or "").strip() and d.get("issue"):
+            note = act.park(d["issue"], s["ask"])
+            if note:
+                rec["notes"].append(f"{d['issue']}: {note}")
+        if act.stop(s["id"]):
+            rec["stopped"].append(f"{s['id']} {d.get('issue') or '?'} ({d['state']})")
+    allowed = {c["issue"]: c for c in cands}
+    for s in reply["start"][:max(free, 0)]:
+        if s["issue"] not in allowed:
+            continue
+        code, msg = act.start(s)
+        if code == 0:
+            rec["started"].append(f"{s['issue']} {s['domain']} {s['model']}")
+            state.d["kolejka"] = [q for q in state.d["kolejka"] if q["issue"] != s["issue"]]
+            continue
+        rec["notes"].append(f"{s['issue']}: handoff exit {code}: {cap(msg, 160)}")
+        if code == 7:
+            break
+        state.d["skip"][s["issue"]] = skip_entry(allowed[s["issue"]], t)
+    for s in reply["skip"]:
+        c = allowed.get(s["issue"])
+        if c:
+            state.d["skip"][s["issue"]] = skip_entry(c, t)
+            rec["skipped"].append(f"{s['issue']}: {cap(s.get('reason', ''), 80)}")
+    rec["summary"] = reply["summary"]
+    return rec
+
+
+# ---------- commands ----------
+
+def cmd_tick(a):
+    if not os.path.exists(ON_FILE) and not a.force:
+        print(f"off: {ON_FILE} missing")
+        return 0
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(os.path.join(STATE_DIR, "lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("another tick is running")
+            return 0
+        code, out, err = run([SESJE_STAN, "--json"])
+        if code != 0:
+            print(f"sesje-stan exit {code}: {cap(err, 300)}", file=sys.stderr)
+            return 1
+        sessions = json.loads(out or "[]")
+        lin = load_linear()
+        state = State()
+        rec = tick(sessions, Linear(lin.gql), state, Actions(lin, dry=a.dry_run))
+        rec["dry_run"] = a.dry_run
+        if not a.dry_run:
+            state.save()
+        with open(os.path.join(STATE_DIR, "dziennik.jsonl"), "a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        print(line(rec))
+    return 0
+
+
+def line(rec):
+    bits = [rec["ts"][:16], rec.get("model") or "-",
+            f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
+            rec.get("summary", "")]
+    for k in ("stopped", "started", "skipped", "notes"):
+        if rec.get(k):
+            bits.append(f"{k}: " + "; ".join(rec[k]))
+    return " | ".join(b for b in bits if b)
+
+
+def read_log():
+    try:
+        with open(os.path.join(STATE_DIR, "dziennik.jsonl")) as f:
+            return [json.loads(x) for x in f if x.strip()]
+    except OSError:
+        return []
+
+
+def cmd_stan(a):
+    for rec in read_log()[-a.n:]:
+        print(line(rec))
+    return 0
+
+
+def koszt(recs, days, t=None):
+    """{day: [ticks, model calls, USD]} for the last `days` days."""
+    t = t or now()
+    since = iso(t - dt.timedelta(days=days))
+    out = {}
+    for r in recs:
+        if r["ts"] < since or r.get("dry_run"):
+            continue
+        d = out.setdefault(r["ts"][:10], [0, 0, 0.0])
+        d[0] += 1
+        if r.get("model"):
+            d[1] += 1
+            d[2] += r.get("cost_usd") or 0.0
+    return out
+
+
+def cmd_koszt(a):
+    for day, (ticks, calls, usd) in sorted(koszt(read_log(), a.days).items()):
+        print(f"{day}  ticks {ticks:3}  model {calls:3}  {usd:6.2f} USD")
+    return 0
+
+
+def cmd_kolejka(a):
+    state = State()
+    q = state.d["kolejka"]
+    if a.op == "add":
+        if not a.issue or not ISSUE_RE.fullmatch(a.issue):
+            print("usage: nadzorca kolejka add HOM-xx [prompt]", file=sys.stderr)
+            return 1
+        q[:] = [x for x in q if x["issue"] != a.issue] + [{"issue": a.issue, "prompt": a.prompt or ""}]
+        state.d["skip"].pop(a.issue, None)
+    elif a.op == "rm":
+        q[:] = [x for x in q if x["issue"] != a.issue]
+    state.save()
+    for x in q:
+        print(f"{x['issue']}  {x['prompt']}")
+    return 0
+
+
+def cmd_odblokuj(a):
+    state = State()
+    state.d["skip"].pop(a.issue, None)
+    state.save()
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="nadzorca", description="Supervisor tick (HOM-341)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("tick")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--force", action="store_true", help="run even without the ON file")
+    s.set_defaults(fn=cmd_tick)
+    s = sub.add_parser("stan")
+    s.add_argument("-n", type=int, default=20)
+    s.set_defaults(fn=cmd_stan)
+    s = sub.add_parser("koszt")
+    s.add_argument("--days", type=int, default=7)
+    s.set_defaults(fn=cmd_koszt)
+    s = sub.add_parser("kolejka")
+    s.add_argument("op", nargs="?", choices=["add", "rm"])
+    s.add_argument("issue", nargs="?")
+    s.add_argument("prompt", nargs="?")
+    s.set_defaults(fn=cmd_kolejka)
+    s = sub.add_parser("odblokuj")
+    s.add_argument("issue")
+    s.set_defaults(fn=cmd_odblokuj)
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

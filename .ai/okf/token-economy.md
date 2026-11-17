@@ -1,9 +1,9 @@
 ---
 type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
-code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
+code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-17 (HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
+updated: 2026-11-17 (HOM-341, HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -22,6 +22,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Work cursor (`.claude/hooks/kursor.py`, HOM-219), PostToolUse + UserPromptSubmit: keyed by the Claude Code process (pid + start; survives `/clear`), state `~/.local/state/claude-kursor/`. A bare „kontynuuj”/„dalej”/„continue” (≤ 80 chars, optional HOM-xx) gets this window's issue, branch, dir and last agent sentence, plus other live windows; no cursor → list them and ask, never guess. Issue only from a Bash command (first match) or a Linear call's id fields, never from edited/read file text; else the branch issue, only on a branch change.
 - PR watch hook (`.claude/hooks/pr-watch.py`, HOM-197, details in agent-workflow): the hook itself has no network and costs a few ms; the scan runs detached at most every 90 s. Its context note is one short line unless the PR conflicts.
 - Supervisor tick (HOM-303/305): `homelab-ea` tick median 331k tokens (3 calls, deduped per API call); reading session logs = 0.53 calls/tick, 12% of tokens. `scripts/agent/sesje-stan` replaces `claude agents --json` + log reads: one line per background session (finished / asking-owner / working / limit-or-error / stalled / uncertain) from state.json, timeline, transcript age; read the log only for stalled/uncertain. Score on the HOM-303 set: 90% where it decides (82%), never stops a fresh `working` session. `sesje-stan ticks` measures tick cost.
+- Supervisor as a script (HOM-341): `nadzorca.timer` (CT 103, every 20 min, `deploy/claude-usage/nadzorca`) replaces the `homelab-ea` session. No model when nothing changed; finished and parked asking-owner sessions are stopped by the script. One `claude -p` without tools/settings/MCP only for a decision (asking-owner without a parked ask, stalled/uncertain, free slot + candidates): Sonnet, Opus only to judge a stalled/uncertain log tail; the model answers JSON, the script acts (`handoff-par`, `linear`). Skips expire after 12 h or on issue update; `nadzorca kolejka` = start-first queue. Off unless `~/.local/state/nadzorca/wlaczony` exists. Trial decision call 11-17: Sonnet 0.04 USD (old tick ≈ 0.3 USD). Target ≤ 5 USD/day: `nadzorca koszt`.
 - Progress file: `~/.cache/claude-limit-guard/progress/<session id>.json` = `{"stage", "criteria": [done, total], "issue", "started", "ts"}`, written only by `python3 .claude/hooks/limit-guard.py progress <stage> [--criteria d/t] [--issue HOM-xx]` (needs `CLAUDE_CODE_SESSION_ID`; a new `--issue` restarts the pace). Stages → %: plan 5, implement 15 (+ criteria share up to 45), tests 45, pr 55, ci 65, review 75, merge 85, deploy 92, done 100.
 
 ## Do
