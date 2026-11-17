@@ -207,6 +207,7 @@ def plan_sessions(sessions, linear, state, t):
             if issue and linear.parked(issue):
                 stops.append((sid, issue, "asking-owner, ask parked"))
             else:
+                busy.append(sid)  # holds its slot until the model stops it
                 decide.append({**s, "issue": issue, "need": "asking-owner without a parked ask"})
             continue
         busy.append(sid)
@@ -225,10 +226,15 @@ def candidates(linear, state, live_issues, limit=MAX_CANDIDATES, t=None):
 
     def skipped(issue, upd):
         e = skip.get(issue)
-        return bool(e) and e.get("upd") == upd and parse_iso(e["until"]) > t
+        if not e or parse_iso(e["until"]) <= t:
+            return False
+        # an unknown update time on either side (details failed) keeps the skip until it expires
+        return upd is None or e.get("upd") is None or e.get("upd") == upd
     open_ = {i["issue"]: i for i in linear.open_issues()}
+    # queued issues that are no longer open (done, canceled) leave the queue
+    state.d["kolejka"] = [q for q in state.d["kolejka"] if q["issue"] in open_]
     queue = [q for q in state.d["kolejka"] if q["issue"] not in seen
-             and not skipped(q["issue"], (open_.get(q["issue"]) or {}).get("updatedAt"))]
+             and not skipped(q["issue"], open_[q["issue"]]["updatedAt"])]
     for q in queue:
         seen.add(q["issue"])
         out.append({"issue": q["issue"], "queue_prompt": q.get("prompt", ""), "queue": True})
@@ -371,7 +377,12 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
             c["description"] = f"(error: {e})"
     model = pick_model(decide)
     rec["model"] = model
-    reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live), model)
+    try:
+        reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live), model)
+    except (RuntimeError, ValueError) as e:
+        rec["notes"].append(f"model: {cap(str(e), 200)}")
+        rec["summary"] = "błąd decyzji modelu"
+        return rec
     decided = {d["id"]: d for d in decide}
     for s in reply["sessions"]:
         d = decided.get(s["id"])

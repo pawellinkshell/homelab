@@ -184,7 +184,7 @@ class TickTest(unittest.TestCase):
     def test_queue_first_and_removed_after_start(self):
         st = state()
         st.d["kolejka"] = [{"issue": "HOM-50", "prompt": "deploy after merge"}]
-        lin = FakeLinear(open_=[iss(20)])
+        lin = FakeLinear(open_=[iss(20, upd="2026-11-17T11:00:00Z"), iss(50)])
         m = Model({"start": [{"issue": "HOM-50", "model": "sonnet", "domain": "deploy", "prompt": "x"}]})
         nz.tick(FULL[:3], lin, st, FakeActs(), NOW, m)
         self.assertLess(m.calls[0][0].index("HOM-50"), m.calls[0][0].index("HOM-20"))
@@ -198,6 +198,30 @@ class TickTest(unittest.TestCase):
         nz.tick(FULL[:3], lin, st, FakeActs(), NOW, Model({"skip": [{"issue": "HOM-50", "reason": "r"}]}))
         nz.tick(FULL[:3], lin, st, FakeActs(), NOW + dt.timedelta(hours=1), NoModel())
         self.assertEqual(st.d["kolejka"][0]["issue"], "HOM-50")
+
+    def test_closed_queue_item_dropped_and_unknown_upd_skip_holds(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-60", "prompt": ""}]
+        lin = FakeLinear(open_=[iss(61)])
+        lin.details = lambda issue: (_ for _ in ()).throw(RuntimeError("boom"))
+        m = Model({"skip": [{"issue": "HOM-61", "reason": "r"}]})
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW, m)
+        self.assertEqual(st.d["kolejka"], [])                 # HOM-60 not open any more
+        self.assertIsNone(st.d["skip"]["HOM-61"]["upd"])      # details failed
+        nz.tick(FULL[:3], lin, st, FakeActs(), NOW + dt.timedelta(hours=1), NoModel())
+
+    def test_model_error_is_logged(self):
+        def bad(prompt, model):
+            raise ValueError("no JSON object in the reply")
+        rec = nz.tick(FULL[:3], FakeLinear(open_=[iss(20)]), state(), FakeActs(), NOW, bad)
+        self.assertIn("model:", rec["notes"][0])
+
+    def test_unparked_asking_owner_holds_slot(self):
+        ss = FULL[:3] + [sess("a1", "asking-owner", "HOM-8 · impl · #2")]
+        m = Model({"sessions": [{"id": "a1", "action": "leave"}]})
+        nz.tick(ss, FakeLinear(open_=[iss(20)]), state(), FakeActs(), NOW, m)
+        self.assertIn("Free slots: 0", m.calls[0][0])
+        self.assertNotIn("HOM-20", m.calls[0][0])
 
     def test_check_not_ok_no_candidates(self):
         rec = nz.tick(FULL[:2], FakeLinear(open_=[iss(20)]), state(), FakeActs(check=4), NOW, NoModel())
