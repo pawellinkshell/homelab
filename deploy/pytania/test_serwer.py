@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Tests for serwer.py (HOM-315). Stdlib only: python3 -m unittest deploy/pytania/test_serwer.py"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import serwer  # noqa: E402
+
+
+class Licznik(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.plik = os.path.join(self.dir.name, "licznik.json")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_counts_up_to_limit_then_refuses(self):
+        wyniki = [serwer.zuzyj(self.plik, limit=3, dzien="2026-11-17") for _ in range(4)]
+        self.assertEqual(wyniki, [(True, 1), (True, 2), (True, 3), (False, 4)])
+        with open(self.plik) as f:
+            self.assertEqual(json.load(f), {"dzien": "2026-11-17", "liczba": 3})
+
+    def test_new_day_resets(self):
+        serwer.zuzyj(self.plik, limit=1, dzien="2026-11-17")
+        self.assertEqual(serwer.zuzyj(self.plik, limit=1, dzien="2026-11-17"), (False, 2))
+        self.assertEqual(serwer.zuzyj(self.plik, limit=1, dzien="2026-11-18"), (True, 1))
+
+    def test_broken_file_starts_at_zero(self):
+        with open(self.plik, "w") as f:
+            f.write("[nie json")
+        self.assertEqual(serwer.zuzyj(self.plik, limit=30, dzien="2026-11-17"), (True, 1))
+
+    def test_default_limit_is_30(self):
+        self.assertEqual(serwer.LIMIT, 30)
+
+
+class Zapytanie(unittest.TestCase):
+    def test_last_user_question_only(self):
+        self.assertEqual(serwer.zapytanie([{"role": "system", "content": "HA prompt"},
+                                           {"role": "user", "content": " co to jest kumkwat? "}]),
+                         "co to jest kumkwat?")
+
+    def test_history_kept_short_and_labelled(self):
+        msgs = [{"role": "user", "content": f"p{i}"} if i % 2 == 0 else
+                {"role": "assistant", "content": f"o{i}"} for i in range(10)]
+        msgs.append({"role": "user", "content": "ostatnie"})
+        t = serwer.zapytanie(msgs)
+        self.assertTrue(t.endswith("Pytanie: ostatnie"))
+        self.assertNotIn("p0", t)
+        self.assertIn("Asystent: o9", t)
+        self.assertEqual(t.count("\n"), serwer.HISTORIA + 2)
+
+    def test_no_user_question(self):
+        self.assertIsNone(serwer.zapytanie([{"role": "system", "content": "x"}]))
+        self.assertIsNone(serwer.zapytanie([{"role": "user", "content": "a"},
+                                            {"role": "assistant", "content": "b"}]))
+        self.assertIsNone(serwer.zapytanie([{"role": "user", "content": "  "}]))
+
+    def test_tool_messages_dropped(self):
+        t = serwer.zapytanie([{"role": "tool", "content": "sekret"}, {"role": "user", "content": "ile?"}])
+        self.assertEqual(t, "ile?")
+
+
+class DoCzytania(unittest.TestCase):
+    def test_strips_markdown(self):
+        self.assertEqual(serwer.do_czytania("**Kumkwat** to _owoc_.\n- mały\n- [link](http://x)"),
+                         "Kumkwat to owoc. mały link")
+
+    def test_long_answer_cut_at_sentence(self):
+        t = serwer.do_czytania("Zdanie pierwsze. " * 100)
+        self.assertLessEqual(len(t), serwer.MAKS_ODPOWIEDZ)
+        self.assertTrue(t.endswith("."))
+
+
+class Claude(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.tok = os.path.join(self.dir.name, "claude")
+        with open(self.tok, "w") as f:
+            f.write("sk-ant-oat01-test\n")
+        p = mock.patch.object(serwer, "TOKEN_PLIK", self.tok)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(self.dir.cleanup)
+
+    def run_ok(self, *a, **kw):
+        self.kw = kw
+        self.args = a[0]
+        return subprocess.CompletedProcess(a[0], 0, json.dumps({"result": "Około trzech godzin."}), "")
+
+    def test_no_tools_token_only_question_on_stdin(self):
+        self.assertEqual(serwer.wolaj("ile trwa lot?", run=self.run_ok), "Około trzech godzin.")
+        i = self.args.index("--tools")
+        self.assertEqual(self.args[i + 1], "")
+        self.assertIn("--strict-mcp-config", self.args)
+        self.assertNotIn("ile trwa lot?", " ".join(self.args))
+        self.assertEqual(self.kw["input"], "ile trwa lot?")
+        self.assertEqual(set(self.kw["env"]), {"PATH", "HOME", "CLAUDE_CODE_OAUTH_TOKEN", "DISABLE_AUTOUPDATER",
+                                               "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"})
+        self.assertEqual(self.kw["env"]["CLAUDE_CODE_OAUTH_TOKEN"], "sk-ant-oat01-test")
+
+    def test_error_result_raises(self):
+        def run(*a, **kw):
+            return subprocess.CompletedProcess(a[0], 1, json.dumps({"is_error": True, "result": "limit"}), "")
+        with self.assertRaises(serwer.ClaudeError):
+            serwer.wolaj("x", run=run)
+
+    def test_missing_token(self):
+        with self.assertRaises(serwer.ClaudeError):
+            serwer.token(os.path.join(self.dir.name, "brak"))
+
+
+class Odpowiedz(unittest.TestCase):
+    Q = [{"role": "user", "content": "co to jest kumkwat"}]
+
+    def test_over_limit_does_not_call_claude(self):
+        wolaj = mock.Mock()
+        self.assertEqual(serwer.odpowiedz(self.Q, wolaj_=wolaj, zuzyj_=lambda: (False, 31)),
+                         serwer.LIMIT_TEKST)
+        wolaj.assert_not_called()
+
+    def test_answer(self):
+        t = serwer.odpowiedz(self.Q, wolaj_=lambda q: "Mały **cytrus**.", zuzyj_=lambda: (True, 1))
+        self.assertEqual(t, "Mały cytrus.")
+
+    def test_timeout_and_error(self):
+        def timeout(q):
+            raise subprocess.TimeoutExpired("claude", 1)
+
+        def blad(q):
+            raise serwer.ClaudeError("401")
+        self.assertEqual(serwer.odpowiedz(self.Q, wolaj_=timeout, zuzyj_=lambda: (True, 1)), serwer.CZAS_TEKST)
+        self.assertEqual(serwer.odpowiedz(self.Q, wolaj_=blad, zuzyj_=lambda: (True, 1)), serwer.BLAD_TEKST)
+
+    def test_no_question_uses_no_quota(self):
+        zuzyj = mock.Mock()
+        serwer.odpowiedz([], zuzyj_=zuzyj)
+        zuzyj.assert_not_called()
+
+
+class Http(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = serwer.http.server.ThreadingHTTPServer(("127.0.0.1", 0), serwer.Obsluga)
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def get(self, path):
+        with urllib.request.urlopen(self.url + path, timeout=5) as r:
+            return r.status, r.read()
+
+    def post(self, path, obj):
+        req = urllib.request.Request(self.url + path, json.dumps(obj).encode(),
+                                     {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.headers.get("Content-Type"), r.read()
+
+    def test_root_and_tags(self):
+        self.assertEqual(self.get("/"), (200, b"Ollama is running"))
+        _, body = self.get("/api/tags")
+        self.assertEqual(json.loads(body)["models"][0]["model"], "claude:latest")
+
+    def test_unknown_path_404(self):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.get("/api/pull")
+        self.assertEqual(e.exception.code, 404)
+
+    def test_chat_stream(self):
+        with mock.patch.object(serwer, "odpowiedz", return_value="Odpowiedź."):
+            status, ctype, body = self.post("/api/chat", {"model": "claude:latest",
+                                                          "messages": [{"role": "user", "content": "?"}]})
+        linie = [json.loads(x) for x in body.splitlines()]
+        self.assertEqual(ctype, "application/x-ndjson")
+        self.assertEqual(linie[0]["message"], {"role": "assistant", "content": "Odpowiedź."})
+        self.assertFalse(linie[0]["done"])
+        self.assertTrue(linie[-1]["done"])
+        self.assertEqual(linie[-1]["done_reason"], "stop")
+
+    def test_chat_no_stream(self):
+        with mock.patch.object(serwer, "odpowiedz", return_value="Tak."):
+            _, ctype, body = self.post("/api/chat", {"messages": [{"role": "user", "content": "?"}],
+                                                     "stream": False})
+        d = json.loads(body)
+        self.assertTrue(d["done"])
+        self.assertEqual(d["message"]["content"], "Tak.")
+
+    def test_empty_chat_loads_without_quota(self):
+        with mock.patch.object(serwer, "odpowiedz") as o:
+            _, _, body = self.post("/api/chat", {"model": "claude:latest", "messages": []})
+        o.assert_not_called()
+        self.assertTrue(json.loads(body)["done"])
+
+    def test_bad_json_400(self):
+        req = urllib.request.Request(self.url + "/api/chat", b"{nie", {"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(e.exception.code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

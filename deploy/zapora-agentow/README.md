@@ -29,6 +29,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | **Wyjątek:** `ssh docker` `192.168.51.12:22` | ✅ | ❌ | wdrożenia i zrzuty panelu z CT 103. Uwaga: grupa `docker` w CT 101 to pełny dostęp do CT 101, więc ta droga omija zaporę; od HOM-309 bramka i jej dane logowania są w osobnym CT 108, poza tą drogą |
 | **Wyjątek:** Firefly `192.168.51.12:8100` | ✅ | ❌ | skrypty finansowe (`scripts/finanse`) z Twoim tokenem podanym przez `read -rs`. Bramka nie może dać Firefly tylko do odczytu (tokeny Firefly mają pełny dostęp), a agent bez tokenu widzi tylko stronę logowania |
 | **Wyjątek:** asystent głosowy `192.168.51.12:10200` i `:10300` | ✅ | ❌ | test `smoke glos` pyta Piper i Speech-to-Phrase o opis (Wyoming `describe`). Protokół Wyoming nie ma haseł ani HTTP, więc bramka go nie przeniesie; usługi tylko zamieniają tekst na mowę i mowę na tekst, a przez Wyoming nie da się dostać do HA ([stos](../glos/README.md)) |
+| **Wyjątek:** Whisper `192.168.51.12:10301` | ✅ | ❌ | test `smoke pytania` pyta Whisper o opis (Wyoming `describe`); jak Piper: tylko mowa na tekst, bez drogi do HA. Port pytań do Claude'a `:11434` zostaje zamknięty: smoke czyta listę modeli przez bramkę (`/zdrowie/pytania`), więc agent nie zużyje dziennego limitu ([stos](../pytania/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
 | Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |

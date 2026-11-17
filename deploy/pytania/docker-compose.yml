@@ -1,0 +1,56 @@
+# Pytania do Claude'a z asystenta głosowego (HOM-315). CT 101: /opt/pytania. Opis: deploy/pytania/README.md.
+# Dla Home Assistanta (VM 100), porty tylko w LAN:
+#   claude   udaje API Ollamy (integracja Ollama w HA)   192.168.51.12:11434
+#   whisper  mowa na tekst dla dowolnych pytań (Wyoming)  192.168.51.12:10301
+# Polecenia domowe dalej rozpoznaje HA lokalnie („Preferuj obsługę poleceń lokalnie”); do Claude'a
+# idzie tylko to, czego HA nie zna. Claude nie ma narzędzi ani tokenu HA: tylko odpowiada.
+# Stos „glos” (Piper, Speech-to-Phrase) jest osobno i zostaje bez zmian.
+services:
+  claude:
+    build: .
+    image: homelab/pytania:local
+    container_name: pytania
+    user: "1000:1000"
+    environment:
+      TZ: Europe/Warsaw
+      HOME: /tmp
+      PYTANIA_LIMIT: "${PYTANIA_LIMIT:-30}"    # pytań do Claude'a na dobę; potem odpowiedź o limicie
+      PYTANIA_MODEL: "${PYTANIA_MODEL:-haiku}"  # szybki model: odpowiedź czyta Piper
+    ports:
+      - "192.168.51.12:11434:11434"
+    volumes:
+      - ./serwer.py:/app/serwer.py:ro
+      # Token subskrypcji (`claude setup-token`, sk-ant-oat01-…) w ./sekrety/claude (600, uid 1000).
+      # Bez niego serwer działa, a każde pytanie dostaje odpowiedź o błędzie.
+      - ./sekrety:/sekrety:ro
+      - ./stan:/stan                            # licznik dzienny licznik.json
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+    labels:
+      wud.watch: "false"  # obraz lokalny; obraz bazowy i Claude Code aktualizuje Renovate (Dockerfile)
+    restart: unless-stopped
+
+  whisper:
+    # faster-whisper: dowolna mowa na tekst (Speech-to-Phrase rozumie tylko zdania z szablonów).
+    # Model small-int8 (~0,5 GB RAM) pobiera się sam do ./whisper-data przy pierwszym starcie.
+    image: rhasspy/wyoming-whisper:3.8.1@sha256:ba6fcb6056ebe237d15a325381763a80af2fc8fcedaa04f6a714a7375eb20d80
+    command: ["--model", "${WHISPER_MODEL:-small-int8}", "--language", "pl", "--stt-library", "faster-whisper",
+              "--cpu-threads", "2", "--vad-filter"]
+    ports:
+      - "192.168.51.12:10301:10300"
+    volumes:
+      - ./whisper-data:/data
+    mem_limit: 1536m
+    restart: unless-stopped
+    labels:
+      wud.tag.include: '^\d+\.\d+\.\d+$$'

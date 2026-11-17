@@ -855,7 +855,7 @@ STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "
                "homepage": "Homepage", "ezviz-proxy": "Wizjer EZVIZ", "filebrowser": "FileBrowser",
                "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
                "paperless": "Paperless-ngx", "pocket-id": "Pocket ID", "poczta": "Poczta", "spliit": "Spliit",
-               "glos": "Asystent głosowy", "wymiana": "Wymiana plików", "zdrowie": "Zdrowie"}
+               "glos": "Asystent głosowy", "pytania": "Pytania do Claude'a", "wymiana": "Wymiana plików", "zdrowie": "Zdrowie"}
 
 
 def compact(stan):

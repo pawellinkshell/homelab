@@ -196,6 +196,10 @@ class Wyoming(unittest.TestCase):
     def test_glos_stack_checks_both_ports(self):
         self.assertEqual([n for n, _ in smoke.STACKS["glos"]], ["Piper", "Speech-to-Phrase"])
 
+    def test_pytania_reads_only_the_free_model_list(self):
+        # HOM-315: /api/chat would spend one of the 30 daily questions
+        self.assertEqual([n for n, _ in smoke.STACKS["pytania"]], ["model claude", "Whisper"])
+
 
 class Runner(unittest.TestCase):
     def test_results_and_exit_code(self):

@@ -134,6 +134,13 @@
         icon: mdi-microphone-message
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
         description: Polskie polecenia w aplikacji Home Assistant · rozpoznawanie mowy i głos lokalnie · bez własnej strony · lista zdań i test pilota
+    - Pytania do Claude'a:
+        icon: mdi-chat-question
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/pytania/README.md
+        description: Asystent głosowy odpowiada na ogólne pytania przez Claude'a z subskrypcji · bez sterowania domem · do 30 pytań na dobę
+        lan: 192.168.51.12:11434
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:11434/api/tags
     - Plan smart home:
         icon: mdi-floor-plan
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/smart-home-plan.md

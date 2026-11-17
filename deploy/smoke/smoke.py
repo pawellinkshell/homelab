@@ -435,6 +435,9 @@ STACKS = {
     "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
     "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
+    # HOM-315: only the free model list via the gate; /api/chat would spend a question of the daily quota.
+    "pytania": [("model claude", simple(f"{ZDROWIE}/pytania", b'"claude:latest"')),
+                ("Whisper", wyoming(10301, b'"pl'))],
     "bramka": [("zdrowie", simple(f"http://{BRAMKA_HOST}:8200/zdrowie", b"ok")),
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
