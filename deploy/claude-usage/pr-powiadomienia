@@ -273,7 +273,7 @@ def autofix(pr, main):
         if r.returncode:
             git(["merge", "--abort"], cwd=wt)
             return False, "conflict"
-        r = subprocess.run([sys.executable, "scripts/checks/run_checks.py"], cwd=wt,
+        r = subprocess.run([sys.executable, "scripts/checks/run_checks.py", "--base", "origin/main"], cwd=wt,
                            capture_output=True, text=True, timeout=CHECKS_TIMEOUT)
         if r.returncode:
             return False, "checks"
