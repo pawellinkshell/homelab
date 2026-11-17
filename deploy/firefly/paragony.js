@@ -1,0 +1,122 @@
+// Receipt page of `paragony` (HOM-332): choices per item, live split, save, „Do Spliit”.
+// The data comes embedded as JSON (#dane); every amount shown in the summary is computed by
+// the server (POST …/podglad), so the page and Spliit never disagree.
+"use strict";
+(function () {
+  const dane = JSON.parse(document.getElementById("dane").textContent);
+  const base = dane.prefix + "/" + dane.dokument + "/";
+  const etykiety = { w: "wspólne", j: "tylko ja", k: "tylko " + dane.partnerka };
+  const wybory = {};
+  const zl = (gr) => {
+    const z = gr < 0 ? "-" : "";
+    gr = Math.abs(gr || 0);
+    return z + Math.floor(gr / 100) + "," + String(gr % 100).padStart(2, "0") + " zł";
+  };
+  const el = (tag, tekst, klasa) => {
+    const e = document.createElement(tag);
+    if (tekst !== undefined) e.textContent = tekst;
+    if (klasa) e.className = klasa;
+    return e;
+  };
+
+  const tabela = document.getElementById("pozycje");
+  const naglowek = el("tr");
+  naglowek.append(el("th", "Pozycja"), el("th", "Kwota", "k"), el("th", "Dla kogo"));
+  tabela.append(naglowek);
+  for (const p of dane.pozycje) {
+    const tr = el("tr");
+    const nazwa = el("td", p.nazwa);
+    if (p.ilosc && p.ilosc !== 1) nazwa.append(el("span", " × " + p.ilosc, "m"));
+    if (p.kategoria) nazwa.append(el("br"), el("small", p.kategoria, "m"));
+    tr.append(nazwa, el("td", zl(p.kwota), "k"));
+    const td = el("td");
+    if (p.rabat) {
+      td.append(el("span", "rabat na cały paragon, dzielony proporcjonalnie", "m"));
+    } else {
+      wybory[p.nr] = p.wybor;
+      const grupa = el("span", undefined, "w");
+      for (const kod of ["w", "j", "k"]) {
+        const label = el("label");
+        const input = el("input");
+        input.type = "radio";
+        input.name = "p" + p.nr;
+        input.value = kod;
+        input.checked = p.wybor === kod;
+        input.addEventListener("change", () => {
+          wybory[p.nr] = kod;
+          wyslij("podglad");
+        });
+        label.append(input, el("span", etykiety[kod]));
+        grupa.append(label);
+      }
+      td.append(grupa);
+    }
+    tr.append(td);
+    tabela.append(tr);
+  }
+
+  const podsumowanie = document.getElementById("podsumowanie");
+  const komunikat = document.getElementById("komunikat");
+  const przyciski = [document.getElementById("zapisz"), document.getElementById("wyslij")];
+
+  function pokaz(podz, blad) {
+    podsumowanie.replaceChildren();
+    if (blad) {
+      podsumowanie.append(el("p", blad, "ost"));
+      return;
+    }
+    const s = podz.sumy;
+    podsumowanie.append(
+      el("p", "Wspólne " + zl(s.w) + " · tylko ja " + zl(s.j) + " · tylko " + dane.partnerka + " " + zl(s.k) +
+        (podz.rabat ? " · rabaty i różnice " + zl(podz.rabat) : "")),
+      el("p", "Razem " + zl(podz.kwota) + ": ja " + zl(podz.ja) + ", " + dane.partnerka + " " + zl(podz.partnerka)));
+  }
+
+  function stanWyslania(w) {
+    if (!w) return "";
+    if (w.stan === "wyslano") return "W Spliit od " + (w.wyslano || "").replace("T", " ") + (w.firefly_tag ? ", tag w Firefly." : ".");
+    return w.blad ? "Ostatnia próba: " + w.blad : "";
+  }
+
+  let licznik = 0;
+  async function wyslij(co) {
+    const moj = ++licznik;
+    if (co !== "podglad") {
+      przyciski.forEach((b) => (b.disabled = true));
+      komunikat.textContent = co === "wyslij" ? "Wysyłam do Spliit…" : "Zapisuję…";
+    }
+    try {
+      const r = await fetch(base + co, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-Paragony": "1" },
+        body: JSON.stringify({ wybory }),
+      });
+      const d = await r.json().catch(() => ({ blad: "Zła odpowiedź serwera (" + r.status + ")." }));
+      if (moj !== licznik && co === "podglad") return;
+      if (!r.ok) {
+        if (co === "podglad") pokaz(null, d.blad);
+        else komunikat.textContent = d.blad || "Błąd " + r.status;
+        return;
+      }
+      pokaz(d.podzial);
+      if (co === "zapisz") komunikat.textContent = "Zapisano.";
+      if (co === "wyslij") {
+        komunikat.textContent = (d.wynik === "utworzono" ? "Dodano do Spliit" : "Poprawiono w Spliit") +
+          ": " + d.partnerka + " " + zl(d.podzial.partnerka) + "." +
+          (d.firefly_tag ? " Tag w Firefly dodany." : d.podzial.partnerka > 0 ? " Tag w Firefly dojdzie, gdy paragon połączy się z transakcją." : "");
+        przyciski[1].textContent = "Popraw w Spliit";
+      }
+    } catch (e) {
+      komunikat.textContent = "Brak połączenia: " + e.message;
+    } finally {
+      if (co !== "podglad") przyciski.forEach((b) => (b.disabled = false));
+    }
+  }
+
+  przyciski[0].addEventListener("click", () => wyslij("zapisz"));
+  przyciski[1].addEventListener("click", () => wyslij("wyslij"));
+  if (dane.wyslano && dane.wyslano.stan === "wyslano") przyciski[1].textContent = "Popraw w Spliit";
+  komunikat.textContent = stanWyslania(dane.wyslano);
+  pokaz(dane.podzial, dane.blad);
+})();

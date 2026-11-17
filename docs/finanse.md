@@ -214,7 +214,7 @@ Zasady liczenia:
 
 ## Paragony: pozycje i kategorie produktów
 
-Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Kolejne etapy: widok miesięczny (etap 3) i podział pozycji z partnerką w Spliit (etap 4, [HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)).
+Projekt [HOM-149](https://linear.app/pawel-linkshell-homelab/issue/HOM-149). Etap 1 ([HOM-158](https://linear.app/pawel-linkshell-homelab/issue/HOM-158)): ręczny odczyt jednego paragonu skryptem. Etap 2 ([HOM-331](https://linear.app/pawel-linkshell-homelab/issue/HOM-331)): automat, który sam czyta nowe zdjęcia paragonów i zapisuje pozycje. Etap 4 ([HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332)): podział pozycji z Wiką i wysyłka do Spliit, niżej. Kolejny etap: widok miesięczny (etap 3).
 
 Jak dodać paragon: w aplikacji Paperlessa na iPhonie **+** → **Skanuj** ([Dokumenty: jak dodawać](dokumenty.md)). Oryginał zostaje w Paperlessie. Resztę robi automat.
 
@@ -262,6 +262,38 @@ Pierwsze polecenie tylko pokazuje odczyt. Drugie zapisuje go w bazie, w Paperles
 | `poprawki` | notatki z poprawkami, już obsłużone |
 
 Etap 3 (widok miesięczny) i etap 4 (podział z partnerką) czytają tę bazę tylko do odczytu.
+
+Automat zapisuje też zdjęcie każdego paragonu (pierwsza strona skanu, JPEG o szerokości 1000 px) w `/opt/paperless/stan/paragony/zdjecia/<numer dokumentu>.jpg`, najwyżej 6 na przebieg. Z nich korzysta etap 4.
+
+### Podział z Wiką w Spliit (etap 4)
+
+Strona **Paragony**: w domu [http://192.168.51.12:8100/homelab/paragony/](http://192.168.51.12:8100/homelab/paragony/), poza domem [https://finanse.tail5ef6d5.ts.net/homelab/paragony/](https://finanse.tail5ef6d5.ts.net/homelab/paragony/); prowadzi tam kafelek „Paragony” na Homepage. Strona jest częścią Firefly III: wymaga zalogowania do Firefly, więc widzisz ją tylko Ty.
+
+Jak podzielić paragon:
+
+1. Zeskanuj paragon w Paperlessie jak zwykle. Po kilku minutach (automat działa co 10 minut) paragon jest na liście, ze zdjęciem.
+2. Otwórz paragon z listy. Obok zdjęcia są pozycje, przy każdej trzy przyciski: **wspólne**, **tylko ja**, **tylko Wika**.
+3. Ustaw wybór przy pozycjach, które nie są wspólne. Na dole strona od razu liczy, ile płaci Wika.
+4. Kliknij **Do Spliit**. Wydatek pojawia się w grupie Spliit z Wiką: tytuł „sklep data”, kwota paragonu, podział według kwot, płacisz Ty, lista pozycji w notatce i zdjęcie paragonu.
+5. Pomyłka? Zmień wybór i kliknij **Popraw w Spliit**. Strona poprawia ten sam wydatek, nie dodaje drugiego.
+
+Zasady:
+
+- Nowy produkt jest domyślnie wspólny. Produkt, który już był, dostaje Twój ostatni wybór dla tej samej nazwy. **Zapisz wybór** zapamiętuje wybory bez wysyłania.
+- Wspólne pozycje dzielą się po połowie. Rabat na cały paragon (np. kupon) i różnica między sumą pozycji a sumą paragonu dzielą się proporcjonalnie do pozycji każdego z Was.
+- Kwoty liczone są w groszach. Udział Wiki jest zaokrąglany w dół, więc grosz z zaokrąglenia zostaje u Ciebie (płacącego).
+- Paragon z udziałem Wiki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
+- Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
+- Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
+
+Dla Wiki (iPhone z Tailscale, dostęp tylko do węzła `rozliczenia`):
+
+1. Włącz Tailscale.
+2. Otwórz grupę w Spliit: [https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net) (link do grupy z zakładek albo ostatnio otwieranych grup).
+3. Wydatek z paragonu ma tytuł „sklep data”. Po otwarciu widać: ile przypada na Ciebie, zdjęcie paragonu (dotknij, żeby powiększyć) i w notatce listę pozycji: wspólne (po połowie), tylko Twoje i tylko płacącego.
+4. Coś się nie zgadza? Daj znać płacącemu, która pozycja. Nie poprawiaj kwot w Spliit: następne wysłanie paragonu ze strony Paragony nadpisze wydatek.
+
+Szczegóły techniczne: [deploy/firefly/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md) („Paragony → Spliit”).
 
 ### Ręczny odczyt (etap 1)
 

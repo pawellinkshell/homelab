@@ -64,6 +64,11 @@ endpoints:
     url: "http://192.168.51.12:8120/api/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Paragony → Spliit
+    group: Aplikacje
+    url: "http://192.168.51.12:8100/homelab/paragony/zdrowie"
+    interval: 5m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Logowanie (Pocket ID)
     group: Aplikacje
     url: "http://192.168.51.12:1411/healthz"

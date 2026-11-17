@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Unit tests for paragony.py (HOM-332): python3 deploy/firefly/test_paragony.py"""
+import importlib.util
+import io
+import json
+import os
+import sqlite3
+import struct
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("paragony", os.path.join(HERE, "paragony.py"))
+p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p)
+
+
+def jpeg(w, h):
+    """Minimal JPEG header: SOI, APP0, SOF0 with the size."""
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 11, 8, h, w, 1) + b"\x01\x11\x00"
+    return b"\xff\xd8" + app0 + sof + b"\xff\xd9"
+
+
+def poz(nr, kwota, kategoria="nabiał i jaja", nazwa=None):
+    nazwa = nazwa or f"Produkt {nr}"
+    return {"nr": nr, "nazwa": nazwa, "klucz": nazwa.lower(), "ilosc": 1, "kwota_gr": kwota, "kategoria": kategoria}
+
+
+class Odpowiedz(io.BytesIO):
+    def __init__(self, dane, typ="application/json"):
+        super().__init__(dane)
+        self.headers = {"Content-Type": typ}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeSpliit:
+    """In-memory Spliit tRPC: groups.get, expenses get/create/update/delete, /_next/image."""
+
+    def __init__(self):
+        self.grupy = {"G": [{"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}]}
+        self.wydatki = {}
+        self.wywolania = []
+
+    def blad(self, url, kod, code):
+        body = json.dumps({"error": {"json": {"message": code, "data": {"code": code}}}}).encode()
+        return urllib.error.HTTPError(url, kod, code, {}, io.BytesIO(body))
+
+    def __call__(self, req, timeout=None):
+        u = urllib.parse.urlsplit(req.full_url)
+        if u.path == "/_next/image":
+            return Odpowiedz(b"\x89PNG", "image/png")
+        proc = u.path.rsplit("/", 1)[1]
+        if req.data is not None:
+            wej = json.loads(req.data)["json"]
+        else:
+            wej = json.loads(urllib.parse.parse_qs(u.query)["input"][0])["json"]
+        self.wywolania.append(proc)
+        if proc == "groups.get":
+            osoby = self.grupy.get(wej["groupId"])
+            return Odpowiedz(json.dumps({"result": {"data": {"json": {"group": osoby and {"participants": osoby}}}}}).encode())
+        e = self.wydatki.get(wej.get("expenseId"))
+        if proc == "groups.expenses.get":
+            if not e:
+                raise self.blad(req.full_url, 404, "NOT_FOUND")
+            wynik = {"expense": e}
+        elif proc == "groups.expenses.create":
+            v = wej["expenseFormValues"]
+            assert len(wej["expenseId"]) == 21
+            assert sum(x["shares"] for x in v["paidFor"]) == v["amount"]
+            self.wydatki[wej["expenseId"]] = self.zapis(v, [dict(d, id="nowe" + str(len(self.wydatki))) for d in v["documents"]])
+            wynik = {"expenseId": wej["expenseId"]}
+        elif proc == "groups.expenses.update":
+            v = wej["expenseFormValues"]
+            self.wydatki[wej["expenseId"]] = self.zapis(v, v["documents"])
+            wynik = {"expenseId": wej["expenseId"]}
+        elif proc == "groups.expenses.delete":
+            self.wydatki.pop(wej["expenseId"], None)
+            wynik = {}
+        else:
+            raise AssertionError(proc)
+        return Odpowiedz(json.dumps({"result": {"data": {"json": wynik}}}).encode())
+
+    @staticmethod
+    def zapis(v, docs):
+        return {"amount": v["amount"], "splitMode": v["splitMode"], "notes": v["notes"], "title": v["title"],
+                "paidFor": [{"participantId": x["participant"], "shares": x["shares"]} for x in v["paidFor"]],
+                "documents": docs, "category": v["category"]}
+
+
+class Podzial(unittest.TestCase):
+    def test_shared_half_and_own_items(self):
+        pozycje = [poz(1, 1000), poz(2, 600), poz(3, 400)]
+        d = p.podzial({"suma_gr": 2000}, pozycje, {1: "w", 2: "k", 3: "j"})
+        self.assertEqual((d["ja"], d["partnerka"], d["rabat"]), (900, 1100, 0))
+
+    def test_receipt_discount_spread_and_remainder_to_payer(self):
+        pozycje = [poz(1, 1001), poz(2, 500), poz(3, -101, p.RABATY)]
+        d = p.podzial({"suma_gr": 1400}, pozycje, {1: "w", 2: "k"})
+        # partner: (500 + 1001/2) / 1501 of 1400 = 933.13… → 933, payer keeps the rest
+        self.assertEqual((d["kwota"], d["partnerka"], d["ja"], d["rabat"]), (1400, 933, 467, -101))
+
+    def test_all_mine_and_all_hers(self):
+        pozycje = [poz(1, 333), poz(2, 667)]
+        self.assertEqual(p.podzial({"suma_gr": 1000}, pozycje, {1: "j", 2: "j"})["partnerka"], 0)
+        self.assertEqual(p.podzial({"suma_gr": 1000}, pozycje, {1: "k", 2: "k"})["ja"], 0)
+
+    def test_missing_total_uses_items(self):
+        d = p.podzial({"suma_gr": None}, [poz(1, 501), poz(2, -100, p.RABATY)], {1: "w"})
+        self.assertEqual((d["kwota"], d["partnerka"], d["ja"]), (401, 200, 201))
+
+    def test_no_amount_refused(self):
+        with self.assertRaises(p.Blad):
+            p.podzial({"suma_gr": 0}, [poz(1, 0)], {1: "w"})
+
+    def test_category_by_largest_amount(self):
+        self.assertEqual(p.kategoria_spliit([poz(1, 500), poz(2, 900, "alkohol")]), 10)
+        self.assertEqual(p.kategoria_spliit([poz(1, 500), poz(2, 400, "chemia domowa"), poz(3, 200, "kosmetyki i higiena")]), 14)
+        self.assertEqual(p.kategoria_spliit([poz(1, 100, "inne")]), 0)
+
+    def test_notes_list_choices_and_fit(self):
+        pozycje = [poz(1, 1000, nazwa="Mleko"), poz(2, 500, nazwa="Szampon"), poz(3, -100, p.RABATY)]
+        wyb = {1: "w", 2: "k"}
+        d = p.podzial({"suma_gr": 1400}, pozycje, wyb)
+        n = p.notatka({"sklep": "Sklep", "data": "2026-11-16"}, pozycje, wyb, d, "Jan", "Wiktoria", "https://x/paragony/a.jpg")
+        self.assertIn("Wspólne (po połowie):\n- Mleko 10,00 zł", n)
+        self.assertIn("Tylko Wiktoria:\n- Szampon 5,00 zł", n)
+        self.assertTrue(n.endswith("Zdjęcie paragonu: https://x/paragony/a.jpg"))
+        dlugie = [poz(i, 100, nazwa="X" * 150) for i in range(1, 60)]
+        n = p.notatka({"sklep": "S"}, dlugie, {}, p.podzial({"suma_gr": 5900}, dlugie, {}), "J", "W", "u")
+        self.assertLessEqual(len(n), p.NOTATKA_MAX)
+        self.assertTrue(n.endswith("Zdjęcie paragonu: u"))
+
+
+class Obrazy(unittest.TestCase):
+    def test_jpeg_and_png_size(self):
+        self.assertEqual(p.wymiary(jpeg(1000, 2345)), (1000, 2345))
+        self.assertEqual(p.wymiary(p.png_1x1()), (1, 1))
+
+    def test_not_an_image(self):
+        with self.assertRaises(p.Blad):
+            p.wymiary(b"%PDF-1.7")
+
+
+class Baza(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        d = self.dir.name
+        for nazwa in ("STAN", "ZDJECIA", "SPLIIT_ZDJECIA"):
+            os.makedirs(os.path.join(d, nazwa))
+            old = getattr(p, nazwa)
+            setattr(p, nazwa, os.path.join(d, nazwa))
+            self.addCleanup(setattr, p, nazwa, old)
+        sek = os.path.join(d, "spliit")
+        with open(sek, "w") as f:
+            f.write("# grupa z partnerką\ngrupa=G\ntest=G\n")
+        old = p.SEKRET_SPLIIT
+        p.SEKRET_SPLIIT = sek
+        self.addCleanup(setattr, p, "SEKRET_SPLIIT", old)
+        sciezka = os.path.join(d, "paragony.sqlite")
+        w = sqlite3.connect(sciezka)
+        w.executescript("""
+            CREATE TABLE paragony (dokument INTEGER PRIMARY KEY, czy_paragon INTEGER, sklep TEXT, data TEXT,
+              suma_gr INTEGER, do_sprawdzenia INTEGER, powody TEXT, odczytano TEXT, firefly_tx TEXT);
+            CREATE TABLE pozycje (dokument INTEGER, nr INTEGER, nazwa TEXT, klucz TEXT, ilosc REAL,
+              kwota_gr INTEGER, kategoria TEXT);
+            INSERT INTO paragony VALUES (590, 1, 'Sklep A', '2026-11-16', 1400, 0, '[]', '2026-11-16T10:00:00', NULL);
+            INSERT INTO paragony VALUES (589, 0, NULL, NULL, NULL, 0, '[]', '2026-11-16T10:00:00', NULL);
+            INSERT INTO pozycje VALUES (590, 1, 'Mleko', 'mleko', 1, 1001, 'nabiał i jaja');
+            INSERT INTO pozycje VALUES (590, 2, 'Szampon', 'szampon', 1, 500, 'kosmetyki i higiena');
+            INSERT INTO pozycje VALUES (590, 3, 'Rabat', 'rabat', 1, -101, 'rabaty i kupony');
+        """)
+        w.commit()
+        w.close()
+        self.dbp = p.baza_paragonow(sciezka)
+        self.db = p.baza(os.path.join(p.STAN, "podzial.sqlite"))
+        self.addCleanup(self.dbp.close)
+        self.addCleanup(self.db.close)
+        with open(os.path.join(p.ZDJECIA, "590.jpg"), "wb") as f:
+            f.write(jpeg(1000, 2000))
+        self.spliit = FakeSpliit()
+
+
+class Wybory(Baza):
+    def test_default_shared_then_suggestion_from_last_choice(self):
+        rec, pozycje = p.paragon(self.dbp, 590)
+        self.assertEqual(p.wybory(self.db, 590, pozycje), {1: "w", 2: "w"})
+        p.zapisz_wybory(self.db, 590, pozycje, {"2": "k"})
+        self.assertEqual(p.wybory(self.db, 590, pozycje), {1: "w", 2: "k"})
+        self.db.execute("DELETE FROM wybory")
+        self.assertEqual(p.wybory(self.db, 590, pozycje)[2], "k")   # suggestion by product name
+
+    def test_bad_choice_refused(self):
+        _, pozycje = p.paragon(self.dbp, 590)
+        for zle in ({"2": "x"}, {"3": "w"}, {"9": "w"}):
+            with self.assertRaises(p.Blad):
+                p.zapisz_wybory(self.db, 590, pozycje, zle)
+
+    def test_not_a_receipt(self):
+        with self.assertRaises(p.Blad):
+            p.paragon(self.dbp, 589)
+        self.assertEqual([r["dokument"] for r in p.paragony(self.dbp, self.db)], [590])
+
+
+class Wyslij(Baza):
+    def test_create_then_update_same_expense_and_document(self):
+        _, pozycje = p.paragon(self.dbp, 590)
+        p.zapisz_wybory(self.db, 590, pozycje, {"2": "k"})
+        w = p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertEqual(w["wynik"], "utworzono")
+        self.assertEqual(list(self.spliit.wydatki), [w["expense_id"]])
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual(e["amount"], 1400)
+        self.assertEqual({x["participantId"]: x["shares"] for x in e["paidFor"]}, {"pj": 467, "pw": 933})
+        self.assertEqual(e["category"], 9)
+        url = e["documents"][0]["url"]
+        nazwa = url.rsplit("/", 1)[1]
+        self.assertRegex(url, r"^https://rozliczenia\.tail5ef6d5\.ts\.net/paragony/[A-Za-z0-9_-]{16,64}\.jpg$")
+        self.assertEqual(e["documents"][0]["width"], 1000)
+        sciezka = os.path.join(p.SPLIIT_ZDJECIA, nazwa)
+        self.assertEqual(os.stat(sciezka).st_mode & 0o777, 0o644)
+
+        p.zapisz_wybory(self.db, 590, pozycje, {"2": "w"})
+        w2 = p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertEqual((w2["wynik"], w2["expense_id"]), ("poprawiono", w["expense_id"]))
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual(len(self.spliit.wydatki), 1)
+        self.assertEqual(e["documents"][0]["id"], "nowe0")              # document kept, not re-added
+        self.assertEqual(e["documents"][0]["url"], url)
+        self.assertEqual(sum(x["shares"] for x in e["paidFor"]), 1400)
+        self.assertEqual(os.listdir(p.SPLIIT_ZDJECIA), [nazwa])
+
+    def test_retry_after_lost_create_reuses_id(self):
+        # first create reached Spliit but the answer was lost: the stored id finds it
+        self.db.execute("INSERT INTO wyslane (dokument, expense_id, zdjecie, stan) VALUES (590, ?, ?, 'nowy')",
+                        ("A" * 21, "B" * 32 + ".jpg"))
+        self.db.commit()
+        self.spliit.wydatki["A" * 21] = {"documents": [], "paidFor": []}
+        w = p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertEqual((w["wynik"], w["expense_id"]), ("poprawiono", "A" * 21))
+        self.assertEqual(len(self.spliit.wydatki), 1)
+
+    def test_only_mine_omits_partner(self):
+        _, pozycje = p.paragon(self.dbp, 590)
+        p.zapisz_wybory(self.db, 590, pozycje, {"1": "j", "2": "j"})
+        w = p.wyslij(590, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual(e["paidFor"], [{"participantId": "pj", "shares": 1400}])
+
+    def test_missing_photo_and_missing_group(self):
+        os.remove(os.path.join(p.ZDJECIA, "590.jpg"))
+        with self.assertRaisesRegex(p.Blad, "Zdjęcie"):
+            p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.spliit.grupy = {}
+        with self.assertRaisesRegex(p.Blad, "nie istnieje"):
+            p.wyslij(590, self.db, self.dbp, self.spliit)
+
+    def test_participants_by_names_in_secret(self):
+        g = {"participants": [{"id": "a", "name": "Ola"}, {"id": "b", "name": "Ewa"}]}
+        with self.assertRaises(p.Blad):
+            p.uczestnicy(g, {})
+        ja, ona = p.uczestnicy(g, {"ja": "Ewa", "partnerka": "Ola"})
+        self.assertEqual((ja["id"], ona["id"]), ("b", "a"))
+
+
+class Firefly(Baza):
+    def test_tag_added_once_with_existing_tags(self):
+        wyslane = []
+
+        def opener(req, timeout=None):
+            if req.get_method() == "PUT":
+                wyslane.append(json.loads(req.data))
+                return Odpowiedz(b"{}")
+            tags = ["stary"] + ([p.TAG] if wyslane else [])
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [
+                {"transaction_journal_id": 77, "tags": tags}]}}}).encode())
+
+        sek = os.path.join(self.dir.name, "pat")
+        with open(sek, "w") as f:
+            f.write("tok\n")
+        old = p.SEKRET_FIREFLY
+        p.SEKRET_FIREFLY = sek
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", old)
+        self.assertTrue(p.oznacz_w_firefly("12", opener))
+        self.assertTrue(p.oznacz_w_firefly("12", opener))
+        self.assertEqual(len(wyslane), 1)
+        self.assertEqual(wyslane[0]["transactions"], [{"transaction_journal_id": "77", "tags": ["stary", p.TAG]}])
+        self.assertFalse(wyslane[0]["apply_rules"])
+
+    def test_split_transaction_not_touched(self):
+        def opener(req, timeout=None):
+            self.assertEqual(req.get_method(), "GET")
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [{}, {}]}}}).encode())
+        sek = os.path.join(self.dir.name, "pat")
+        with open(sek, "w") as f:
+            f.write("tok")
+        old = p.SEKRET_FIREFLY
+        p.SEKRET_FIREFLY = sek
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", old)
+        self.assertFalse(p.oznacz_w_firefly(5, opener))
+
+
+class Kontrakt(Baza):
+    def test_contract_passes_and_cleans_up(self):
+        self.assertIn("działają", p.kontrakt(self.spliit))
+        self.assertEqual(self.spliit.wydatki, {})
+        self.assertTrue(os.path.exists(os.path.join(p.SPLIIT_ZDJECIA, p.TEST_ZDJECIE)))
+        self.assertRegex(p.TEST_ZDJECIE, r"^[A-Za-z0-9_-]{16,64}\.png$")
+
+    def test_contract_detects_changed_amounts_and_deletes(self):
+        orig = self.spliit.zapis
+
+        def zle(v, docs):
+            e = orig(v, docs)
+            e["amount"] = v["amount"] * 100
+            return e
+        self.spliit.zapis = zle
+        with self.assertRaisesRegex(p.Blad, "inne kwoty"):
+            p.kontrakt(self.spliit)
+        self.assertEqual(self.spliit.wydatki, {})
+
+    def test_health(self):
+        self.assertEqual(p.zdrowie()[0], 503)
+        w = p.kontrakt_do_stanu(self.spliit)
+        self.assertTrue(w["ok"])
+        self.assertEqual(p.zdrowie()[0], 200)
+        self.assertEqual(p.zdrowie(time.time() + p.TEST_WAZNY + 1)[0], 503)
+        self.assertIn("ok", p.stan_kontraktu())
+        self.spliit.grupy = {}
+        self.assertFalse(p.kontrakt_do_stanu(self.spliit)["ok"])
+        status, tekst = p.zdrowie()
+        self.assertEqual(status, 503)
+        self.assertNotIn("Grupa", tekst)          # no details without login
+        self.assertIn("nie istnieje", p.stan_kontraktu())
+
+
+if __name__ == "__main__":
+    unittest.main()

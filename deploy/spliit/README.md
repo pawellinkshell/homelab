@@ -25,7 +25,7 @@ Spliit nie ma kont ani haseł. Grupę otwiera każdy, kto zna jej adres (losowy 
 
 Przy wydatku z paragonu Spliit pokazuje w części „Documents” zdjęcie paragonu; partnerka widzi je przez węzeł `rozliczenia`, bez dostępu do Paperlessa.
 
-- Zdjęcia leżą w `/opt/spliit/paragony/` (pliki `<losowa nazwa>.jpg`, 16–64 znaki `A-Z a-z 0-9 _ -`). Zapisuje je tylko automat paragonów, i tylko dla paragonów wysłanych „Do Spliit”. Nazwa jest losowa, bo Spliit nie ma logowania.
+- Zdjęcia leżą w `/opt/spliit/paragony/` (pliki `<losowa nazwa>.jpg`, 16–64 znaki `A-Z a-z 0-9 _ -`). Zapisuje je tylko strona Paragony (kontener `paragony` w stosie Firefly, [HOM-332](https://linear.app/pawel-linkshell-homelab/issue/HOM-332), [opis](../firefly/README.md)), i tylko dla paragonów wysłanych „Do Spliit”; jest tam też zdjęcie `test-paragony-0000000000000000.png` testu kontraktu. Nazwa jest losowa, bo Spliit nie ma logowania.
 - Adres zdjęcia zapisany w Spliit: `https://rozliczenia.tail5ef6d5.ts.net/paragony/<nazwa>.jpg`.
 - Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) stoi przed Spliit na porcie LAN 8120 i w tailnecie. Wszystko przekazuje bez zmian do `app`, poza zdjęciami: `/paragony/<nazwa>` oraz `/_next/image?url=<adres zdjęcia>`. Spliit wyświetla zdjęcia przez optymalizator Next.js, który w gotowym obrazie przyjmuje tylko adresy wpisane przy budowaniu i nigdy adresów prywatnych; dla naszych zdjęć odpowiada więc `nakladka`. Obraz Spliit zostaje bez zmian.
 - Bez S3: zmienne `S3_*` w `docker-compose.yml` to zaślepki (Spliit wymaga ich przy włączonych dokumentach), a `nakladka` odrzuca `/api/s3-upload` (403). Dodanie zdjęcia ręcznie w formularzu wydatku kończy się błędem; to zamierzone.
