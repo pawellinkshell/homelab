@@ -25,7 +25,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `stan/licznik.json` | serwer | licznik dzienny |
 | `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny, `total_cost_usd` (kafelek „Claude: limity”, HOM-348) |
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
-| `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` |
+| `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `medium-int8`), `WHISPER_WATKI` (4), `WHISPER_BEAM` (1; więcej = dokładniej, wolniej) |
 
 Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, potem `ssh pve-op app-deploy pytania` i w CT 101 `cd /opt/pytania && docker compose build --pull && docker compose up -d`.
 
