@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/handoff-cost (HOM-343) on fixture transcripts."""
+import importlib.util
+import json
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+PATH = str(Path(__file__).resolve().with_name("handoff-cost"))
+_loader = SourceFileLoader("handoff_cost", PATH)
+hc = importlib.util.module_from_spec(importlib.util.spec_from_loader("handoff_cost", _loader))
+_loader.exec_module(hc)
+
+OPUS = "claude-opus-5-5"
+
+
+def user(sid, text):
+    return {"type": "user", "sessionId": sid, "message": {"role": "user", "content": text}}
+
+
+def call(sid, n, ts, out_tokens, model=OPUS):
+    return {"type": "assistant", "sessionId": sid, "requestId": f"r{n}", "timestamp": ts,
+            "message": {"id": f"m{sid}{n}", "model": model,
+                        "usage": {"output_tokens": out_tokens}}}
+
+
+class HandoffCostTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        lines = [user("a", "Session HOM-9 · research · #1: research work on HOM-9 ...\n\n"
+                      "Issue state, collected by handoff at ...")]
+        lines += [call("a", i, f"2026-11-18T10:{i:02d}:00Z", 1000) for i in range(12)]
+        lines.append(call("a", 0, "2026-11-18T10:00:00Z", 1000))   # duplicate line: counted once
+        lines += [user("b", "hello, owner chat"), call("b", 0, "2026-11-18T09:00:00Z", 5000)]
+        lines += [user("c", [{"type": "text", "text": "Session HOM-8 · deploy · #2: x"}]),
+                  call("c", 0, "2026-11-10T09:00:00Z", 1000, "claude-sonnet-5-5")]
+        (self.dir / "p").mkdir()
+        (self.dir / "p" / "s.jsonl").write_text(
+            "\n".join(json.dumps(l) for l in lines) + "\nnot json\n")
+        sub = self.dir / "p" / "a" / "subagents"
+        sub.mkdir(parents=True)
+        (sub / "x.jsonl").write_text(json.dumps(call("a", 99, "2026-11-18T11:00:00Z", 10**6)) + "\n")
+
+    def rows(self, since, until):
+        return hc.build(hc.sessions(str(self.dir), hc.task_cost().line_usd), since, until)
+
+    def test_first_calls_share_and_filters(self):
+        rows = self.rows("2026-11-18", "2026-11-25")
+        self.assertEqual(len(rows), 1)  # owner chat, subagent and the earlier session are out
+        r = rows[0]
+        self.assertEqual((r["issue"], r["domain"], r["model"], r["calls"]),
+                         ("HOM-9", "research", "opus", 12))
+        self.assertTrue(r["state_block"])
+        self.assertAlmostEqual(r["usd"], 12 * 1000 * 20 / 1e6)
+        rep = hc.report(rows, 10)
+        self.assertAlmostEqual(rep["all"]["first_share"], 10 / 12, places=3)
+        self.assertEqual(rep["state_block=True"]["sessions"], 1)
+
+    def test_list_content_prompt(self):
+        rows = self.rows("2026-11-01", "2026-11-11")
+        self.assertEqual([(r["issue"], r["domain"], r["model"]) for r in rows],
+                         [("HOM-8", "deploy", "sonnet")])
+
+
+if __name__ == "__main__":
+    unittest.main()
