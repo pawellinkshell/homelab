@@ -18,6 +18,12 @@ Preamble (HOM-222): a first session with no pushed branch of the issue is told t
 start fresh (issue + new worktree), any other one to resume from the checkpoint and
 the branch found by `git ls-remote`. It also bounds other issues to comments the
 prompt asks for, names the --model of the next handoff and the limit-guard stages.
+
+Issue state (HOM-343): after the preamble comes a block with what a new session used
+to fetch itself: issue title and status, the description (first session only), the
+last comment that is not an owner ask (trimmed), the memory file of the issue, the
+branch and its local worktree. Linear is read with scripts/agent/linear; when that
+fails, the block says so and the session reads the issue itself.
 How to write the prompt after it: docs/agent-handoff.md.
 
 Usage:
@@ -102,8 +108,8 @@ def start_line(issue, seq, branches):
     The old preamble always said "resume", also to a first session with nothing to resume."""
     fresh = (f"Start from the issue (description, Agent notes, acceptance criteria) and your "
              f"own worktree from origin/main under .claude/worktrees/{issue.lower()}. ")
-    resume = (f"Resume from the checkpoint: the latest agent checkpoint comment on {issue} "
-              "in Linear (not an owner ask), the memory directory")
+    resume = (f"Resume from the checkpoint: the last {issue} comment that is not an owner ask "
+              "and the memory file, both in the issue state below,")
     if branches is None and seq > 1:
         return (f"{resume} and the branch of {issue} if one is pushed (otherwise take a new "
                 "worktree from origin/main). ")
@@ -130,6 +136,116 @@ def preamble(name, issue, domain, parent_label, start):
         f"Record progress at each stage ({', '.join(STAGES)}) for the limit guard (HOM-183): "
         f"python3 .claude/hooks/limit-guard.py progress <stage> --issue {issue}.\n\n"
     )
+
+# Issue state in the prompt (HOM-343): the first ~10 calls of a handed-off session
+# (memory, Linear, worktree lookup) were 24% of its cost (audit HOM-339). handoff
+# collects that state once and the new session does not fetch it again.
+LINEAR = os.environ.get("HANDOFF_LINEAR", str(REPO / "scripts/agent/linear"))
+MEMORY_DIR = Path(os.environ.get(
+    "HANDOFF_MEMORY_DIR",
+    HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", re.sub(
+        r"/\.claude/worktrees/[^/]+$", "", str(REPO))) / "memory"))  # worktrees share it
+COMMENT_MAX = 1500                  # chars of the last comment in the prompt
+DESCRIPTION_MAX = 2500              # chars of the description (first session only)
+OWNER_ASK = "**Dla właściciela**"
+_STATE_Q = """query($id: String!) { issue(id: $id) { title description state { name }
+  comments(first: 50) { nodes { createdAt body user { name } } } } }"""
+
+
+def trim(text, limit):
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[:limit].rstrip() + f" […] (trimmed, {len(text)} chars)"
+
+
+def quote(text):
+    return "\n".join("  > " + l if l else "  >" for l in text.splitlines())
+
+
+def linear_state(issue):
+    """(issue dict, None) from Linear, or (None, reason) when the CLI fails."""
+    try:
+        r = subprocess.run([LINEAR, "gql", _STATE_Q, "--vars", json.dumps({"id": issue})],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, str(e)[:120]
+    if r.returncode:
+        return None, (r.stderr.strip() or f"rc {r.returncode}")[-160:]
+    try:
+        return json.loads(r.stdout)["issue"], None
+    except (ValueError, KeyError, TypeError):
+        return None, "unparsable answer"
+
+
+def memory_files(issue):
+    """Memory files of the issue: by name (hom-343-*.md) first, else by content."""
+    if not MEMORY_DIR.is_dir():
+        return []
+    name = re.compile(rf"(^|[-_]){issue.lower()}([-_.])")
+    files = sorted(p for p in MEMORY_DIR.glob("*.md") if p.name != "MEMORY.md")
+    hits = [p for p in files if name.search(p.name.lower())]
+    if not hits:
+        word = re.compile(rf"\b{issue}\b")
+        hits = [p for p in files if word.search(p.read_text(errors="replace"))]
+    return [str(p) for p in hits[:3]]
+
+
+def worktrees(branches):
+    """Local worktree paths of the issue branches (`git worktree list --porcelain`)."""
+    if not branches:
+        return []
+    try:
+        r = subprocess.run([GIT, "worktree", "list", "--porcelain"], cwd=REPO,
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    out, path = [], None
+    for l in r.stdout.splitlines() if not r.returncode else []:
+        if l.startswith("worktree "):
+            path = l[9:]
+        elif l.startswith("branch refs/heads/") and l[18:] in branches and path:
+            out.append(f"{path} ({l[18:]})")
+    return out
+
+
+def issue_state(issue, seq, branches, now):
+    """Block appended after the preamble: what the session would otherwise fetch itself."""
+    lines = [f"Issue state, collected by handoff at {now:%Y-%m-%d %H:%M}. Use it; do not fetch "
+             "it again (no Linear get/comments, memory search or worktree lookup for it). "
+             "Fetch more only for something this block lacks."]
+    i, err = linear_state(issue)
+    if i is None:
+        lines.append(f"- Linear: unavailable ({err}); read the issue with scripts/agent/linear.")
+    else:
+        lines.append(f"- Linear: {issue} „{i.get('title', '')}”, status "
+                     f"{(i.get('state') or {}).get('name', '?')}.")
+        if seq == 1 and i.get("description"):
+            lines.append("- Description:\n" + quote(trim(i["description"], DESCRIPTION_MAX)))
+        cs = sorted((i.get("comments") or {}).get("nodes") or [], key=lambda c: c["createdAt"])
+        work = [c for c in cs if not c.get("body", "").lstrip().startswith(OWNER_ASK)]
+        last = work[-1] if work else None
+        if last:
+            who = (last.get("user") or {}).get("name", "?")
+            lines.append(f"- Last comment ({last['createdAt'][:16].replace('T', ' ')}, {who}):\n"
+                         + quote(trim(last["body"], COMMENT_MAX)))
+        else:
+            lines.append("- Comments: none" + (" besides owner asks." if cs else "."))
+        asks = [c for c in cs if c not in work and (not last or c["createdAt"] > last["createdAt"])]
+        if asks:
+            lines.append(f"- Open owner ask since {asks[-1]['createdAt'][:10]}: check in Linear "
+                         "whether the owner answered before acting on it.")
+    mem = memory_files(issue)
+    lines.append(f"- Memory file: {', '.join(mem)}." if mem
+                 else f"- Memory file: none for {issue} yet.")
+    if branches is None:
+        lines.append("- Branch: unknown (git ls-remote failed).")
+    else:
+        lines.append(f"- Branch: {', '.join(branches)}." if branches else "- Branch: none pushed.")
+        wt = worktrees(branches)
+        if branches:
+            lines.append(f"- Worktree: {', '.join(wt)}." if wt
+                         else "- Worktree: none on this host; create one under .claude/worktrees/.")
+    return "\n".join(lines) + "\n\n"
+
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 RC_URL = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
@@ -426,8 +542,10 @@ def main(argv=None):
                   file=sys.stderr)
             a.model = "sonnet"
     cmd += ["--model", a.model]
-    start = start_line(a.issue, seq, issue_branches(a.issue))
-    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + prompt)
+    branches = issue_branches(a.issue)
+    start = start_line(a.issue, seq, branches)
+    state = issue_state(a.issue, seq, branches, now)
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + prompt)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,

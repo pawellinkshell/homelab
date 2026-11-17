@@ -19,8 +19,15 @@ esac
 
 FAKE_GIT = """#!/bin/sh
 [ -n "$FAKE_GIT_FAIL" ] && exit 128
+if [ "$1" = worktree ]; then cat "$FAKE_WORKTREES" 2>/dev/null; exit 0; fi
 cat "$FAKE_HEADS" 2>/dev/null
 exit 0
+"""
+
+# Linear CLI stand-in (HOM-343): answer from $FAKE_LINEAR, or fail like the real one.
+FAKE_LINEAR = """#!/bin/sh
+[ -f "$FAKE_LINEAR" ] || { echo "linear: no key file" >&2; exit 4; }
+cat "$FAKE_LINEAR"
 """
 
 
@@ -42,10 +49,18 @@ class HandoffTest(unittest.TestCase):
         git = self.tmp / "git"
         git.write_text(FAKE_GIT)
         git.chmod(0o755)
+        lin = self.tmp / "linear"
+        lin.write_text(FAKE_LINEAR)
+        lin.chmod(0o755)
+        (self.tmp / "mem").mkdir()
         self.env = {**os.environ,
                     "HANDOFF_CLAUDE": str(fake),
                     "HANDOFF_GIT": str(git),
                     "FAKE_HEADS": str(self.tmp / "heads"),
+                    "FAKE_WORKTREES": str(self.tmp / "worktrees"),
+                    "HANDOFF_LINEAR": str(lin),
+                    "FAKE_LINEAR": str(self.tmp / "linear.json"),
+                    "HANDOFF_MEMORY_DIR": str(self.tmp / "mem"),
                     "HANDOFF_DISABLED_FILE": str(self.tmp / "disabled"),
                     "HANDOFF_LOG": str(self.tmp / "log.jsonl"),
                     "HANDOFF_DAILY_LIMIT": "2",
@@ -135,6 +150,63 @@ class HandoffTest(unittest.TestCase):
         p = self.prompt_of(2)
         self.assertIn("Resume from the checkpoint", p)
         self.assertIn("the branch of HOM-82 if one is pushed", p)
+
+    def linear_answer(self, comments, description="## Cel\n\nTaniej."):
+        nodes = [{"createdAt": ts, "body": b, "user": {"name": "agent"}} for ts, b in comments]
+        (self.tmp / "linear.json").write_text(json.dumps({"issue": {
+            "title": "Tańszy start", "description": description,
+            "state": {"name": "In Progress"}, "comments": {"nodes": nodes}}}))
+
+    def test_issue_state_first_session(self):
+        # HOM-343: the new session gets the issue state instead of fetching it
+        self.linear_answer([])
+        (self.tmp / "mem" / "hom-82-deploy.md").write_text("x")
+        (self.tmp / "mem" / "hom-820-other.md").write_text("HOM-820")
+        (self.tmp / "mem" / "MEMORY.md").write_text("HOM-82")
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("Issue state, collected by handoff", p)
+        self.assertIn("do not fetch it again", p)
+        self.assertIn("- Linear: HOM-82 „Tańszy start”, status In Progress.", p)
+        self.assertIn("- Description:\n  > ## Cel\n  >\n  > Taniej.", p)
+        self.assertIn("- Comments: none.", p)
+        self.assertIn("hom-82-deploy.md", p)
+        self.assertNotIn("hom-820", p)
+        self.assertNotIn("MEMORY.md", p)
+        self.assertIn("- Branch: none pushed.", p)
+        self.assertTrue(p.endswith("\n\nImplement HOM-82 now"))
+
+    def test_issue_state_resume(self):
+        self.linear_answer([
+            ("2026-11-17T10:00:00Z", "Checkpoint 1"),
+            ("2026-11-17T12:00:00Z", "Checkpoint 2: PR #9 green " + "x" * 3000),
+            ("2026-11-17T13:00:00Z", "**Dla właściciela**\n**Co:** merge"),
+        ])
+        (self.tmp / "mem" / "notes.md").write_text("see HOM-82 for PR 9")
+        (self.tmp / "heads").write_text("b2\trefs/heads/hom-82-deploy\n")
+        (self.tmp / "worktrees").write_text(
+            "worktree /r\nHEAD 1\nbranch refs/heads/main\n\n"
+            "worktree /r/.claude/worktrees/hom-82\nHEAD 2\nbranch refs/heads/hom-82-deploy\n")
+        self.run_h("--issue", "HOM-82", "--domain", "research", "Research HOM-82 options")
+        self.run_h("--issue", "HOM-82", "--domain", "ci", "Fix CI of the HOM-82 PR")
+        p = self.prompt_of(2)
+        self.assertIn("Last comment (2026-11-17 12:00, agent):\n  > Checkpoint 2: PR #9", p)
+        self.assertIn("(trimmed, ", p)
+        self.assertLess(len(p), 4500)
+        self.assertNotIn("Checkpoint 1", p)
+        self.assertNotIn("- Description", p)  # only the first session gets it
+        self.assertIn("Open owner ask since 2026-11-17", p)
+        self.assertIn("- Memory file: " + str(self.tmp / "mem" / "notes.md"), p)
+        self.assertIn("- Branch: hom-82-deploy.", p)
+        self.assertIn("- Worktree: /r/.claude/worktrees/hom-82 (hom-82-deploy).", p)
+
+    def test_issue_state_when_linear_fails(self):
+        # no answer file: the fake CLI fails; the handoff still starts
+        r = self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = self.prompt_of()
+        self.assertIn("- Linear: unavailable (linear: no key file); read the issue", p)
+        self.assertIn("- Memory file: none for HOM-82 yet.", p)
 
     def test_stages_match_limit_guard(self):
         guard = literal(HANDOFF.resolve().parents[2] / ".claude/hooks/limit-guard.py", "STAGES")

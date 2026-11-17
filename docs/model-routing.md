@@ -17,6 +17,9 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | Rozmowa z właścicielem, planowanie, kod, wdrożenia na hostach | CT 103, sesja główna | Opus | ocena sytuacji, dostęp root |
 | Sesja z przekazania: kod, `deploy/`, `.ai/`, `scripts/`, `CLAUDE.md` | CT 103, `scripts/agent/handoff` | Opus (przypięty domyślnie) | jakość implementacji |
 | Sesja z przekazania: tylko `docs/` lub tekst w Linear | CT 103, `handoff --model sonnet` | Sonnet | tekst, bez ryzyka w kodzie |
+| Sesja z przekazania `--domain research` bez decyzji projektowych: zebrać fakty, zmierzyć, porównać, odpowiedzieć na zamknięte pytanie | CT 103, `handoff --model sonnet --domain research` | Sonnet | sam odczyt, jak przypadki backup i snapshot w `agent-eval` (PASS na Sonnecie 8.11 i 15.11); HOM-343: research na Opusie 2,88 USD na sesję, na Sonnecie 0,45 |
+| Sesja z przekazania `--domain deploy` z gotowym planem: PR scalony, kroki wdrożenia i sprawdzenia spisane w zadaniu albo w checkpoincie | CT 103, `handoff --model sonnet --domain deploy` | Sonnet | wykonuje spisane kroki (HOM-343) |
+| Research, który wybiera rozwiązanie (architektura, kompromisy, plan dla innych), albo wdrożenie bez spisanych kroków lub ze zmianą planu | CT 103, `handoff --model opus` | Opus | ocena sytuacji |
 | Sprawdzenie stanu (usługa, przebieg, plik) | bez agenta: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | brak | 0 tokenów |
 | Sprawdzenie, które wymaga agenta (tylko odczyt) | podagent z modelem Haiku | Haiku | odczyt, bez decyzji |
 | `homelab-pr`: implementacja i recenzja | Cezar | Opus | kod i recenzja kodu |
@@ -29,6 +32,8 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | `agent-eval`: przypadek code | Cezar | Opus | ten sam model co `homelab-pr` |
 | Kroki-polecenia (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | brak | deterministyczne, 0 tokenów |
 | Bramka poleceń i triage | Jev (OpenRouter) | Jev | ułamki centa |
+
+Przy przekazaniu do Sonneta prompt nazywa zamknięte pytanie albo miejsce planu (PR, komentarz-checkpoint). Gdy sesja na Sonnecie trafi na decyzję projektową albo na nieudany krok wdrożenia, którego plan nie obejmuje, zapisuje checkpoint i przekazuje pracę z `--model opus` zamiast improwizować (HOM-343).
 
 ## Gdzie nie oszczędzamy
 
