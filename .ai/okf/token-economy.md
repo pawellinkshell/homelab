@@ -3,7 +3,7 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-17 (HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
+updated: 2026-11-17 (HOM-345, HOM-339, HOM-305, HOM-219, HOM-218, HOM-183, HOM-185, HOM-175, HOM-197)
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -31,6 +31,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `grep -n`), read file ranges. Linear via `scripts/agent/linear` (≈ 1.5k chars) rather than MCP (ToolSearch schema load ≈ 13k chars each time). Read OKF cards before docs.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
+- Memory index `MEMORY.md` is loaded by every session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).
 
 ## Don't
 - No long-lived chat sessions across days. No Cezar `quick-task` for a status check.
