@@ -31,6 +31,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Do not switch model mid-session (new cache). Pick it at start.
 - Trim output (`tail`, `head`, `grep -n`), read file ranges. Linear via `scripts/agent/linear` (≈ 1.5k chars) rather than MCP (ToolSearch schema load ≈ 13k chars each time). Read OKF cards before docs.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
+- Memory index `MEMORY.md` is loaded by every session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).
 
 ## Don't
 - No long-lived chat sessions across days. No Cezar `quick-task` for a status check.
