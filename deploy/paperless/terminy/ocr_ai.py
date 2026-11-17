@@ -150,7 +150,7 @@ def wolaj(system, tresc, timeout=300, run=subprocess.run):
             res = d
     if res is None:
         raise u.ClaudeError(f"Claude Code kod {r.returncode}: {(r.stderr or r.stdout or '').strip()[:160]}")
-    return u.wynik(res)
+    return u.wynik(res, "paperless-ocr")
 
 
 def tekst(odp):

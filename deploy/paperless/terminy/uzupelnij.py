@@ -106,12 +106,33 @@ def srodowisko():
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
-def wynik(res):
+def zapisz_uzycie(katalog, usluga, res, model=None):
+    """HOM-348: append one JSONL line (ts, service, model, tokens, total_cost_usd) of a finished
+    Claude Code call to <katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them. Never
+    raises: a full disk must not fail the call. tokens = input + cache writes + output."""
+    try:
+        u = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+        mu = res.get("modelUsage")
+        if isinstance(mu, dict) and mu:
+            model = next(iter(mu))
+        linia = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                 "service": usluga, "model": model or "",
+                 "tokens": sum(int(u.get(k) or 0) for k in
+                               ("input_tokens", "cache_creation_input_tokens", "output_tokens")),
+                 "total_cost_usd": float(res.get("total_cost_usd") or 0)}
+        with open(os.path.join(katalog, "claude-koszty.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(linia, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 - logging only
+        pass
+
+
+def wynik(res, usluga="paperless-terminy"):
     """(answer text, cost) from Claude Code's result object, else ClaudeError."""
     if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
         # usage limit, expired token, outage: not the document's fault
         opis_ = res.get("result") if isinstance(res, dict) else None
         raise ClaudeError(f"Claude Code: {str(opis_ or res)[:160]}")
+    zapisz_uzycie(t.STAN, usluga, res, MODEL)
     return res["result"], float(res.get("total_cost_usd") or 0)
 
 
