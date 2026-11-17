@@ -170,6 +170,23 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 | Jellyfin (wtyczka SSO) | później | — | konto lokalne Jellyfina |
 | Proxmox VE, PBS | później (realm OpenID obok `root@pam`) | — | `root@pam` z 2FA |
 
+## Grupy i panele { #grupy-i-panele }
+
+Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`deploy/lab/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/lab/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
+
+| Grupa w Pocket ID | Kto | Panel admina `http://192.168.51.12:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
+|---|---|---|---|---|---|
+| `admin` | właściciel | tak | tak | tak | tak |
+| `rodzina` | Wiktoria | nie | tak | tak | nie |
+
+Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin, Navidrome, Home Assistant, wizjer, Spliit, Firefly III, Paperless-ngx, FileBrowser, dysk sieciowy, Vaultwarden, Pocket ID) i jedna linia „wszystko działa / coś nie działa”. Bez stanu hostów, agentów, kopii, aktualizacji i bez danych z aplikacji; to, co Wiktoria widzi w środku aplikacji, zależy od jej konta (sekcja „Konta osób” wyżej). Opis panelu: [`deploy/homepage/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/homepage/README.md#panel-dom).
+
+Stan 17.11.2026:
+
+- Panel „Dom” działa bez logowania, jak każdy adres w domowej sieci; nie pokazuje żadnych danych, więc nie odsłania niczego poza listą skrótów. Logowanie grupą włącza się razem z jednym logowaniem ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)).
+- Panel admina zostaje tylko w domowej sieci po `http://`, jak dotąd. Logowanie grupą `admin` wymaga przeniesienia go na HTTPS (liczniki, przyciski Claude'a i wykresy wołają dziś adresy `http://`) i zamknięcia portu `3000` w LAN: [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337).
+- Grupy i konto `wiktoria` w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey Wiktorii zapisuje się na jej iPhonie pod `https://lab.home:1411`.
+
 ## Bramka podglądu dla agentów
 
 Agenci (sesje w CT 103, Cezar w CT 104) mają widzieć usługi jak człowiek, ale **nie mogą niczego zmienić**. Dwie warstwy, niezależne od SSO — można je wdrożyć wcześniej:

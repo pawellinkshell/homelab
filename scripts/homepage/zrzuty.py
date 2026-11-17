@@ -8,7 +8,7 @@ files are removed at the end, also on error.
 
 Two sources:
   --zrodlo panel   the running panel (http://192.168.51.12:3000), default
-  --zrodlo galaz   the config of this checkout (deploy/homepage/config), served by a
+  --zrodlo galaz   the config of this checkout (deploy/homepage/config, or dom/ with --panel dom), served by a
                    throwaway Homepage container (same image as the live one) next to
                    the live panel, with the live .env; no port is published.
                    Tiles read a throwaway hoststats run from this checkout's hoststats/*.py
@@ -22,13 +22,16 @@ page in an iframe of the wanted width and writes the content height into
 document.title; Gotenberg prints a PDF and the height is read back from its /Title.
 The screenshot then uses that height.
 
+--panel dom (HOM-245): the family panel „Dom” (deploy/homepage/dom, live on :3001); it has no
+tabs, so it is one page named „Dom”.
+
 Optional --linear HOM-xx: upload the images to Linear (scripts/agent/linear key) and
 post them as one comment on the issue; the PR description links that comment.
 Not committed to git on purpose: the pages show balances, document names and mail
 counts, and git history cannot be cleaned without force push; a Linear comment can.
 
 Usage:
-  python3 scripts/homepage/zrzuty.py [--zrodlo panel|galaz] [--strony start,ai]
+  python3 scripts/homepage/zrzuty.py [--zrodlo panel|galaz] [--panel admin|dom] [--strony start,ai]
       [--szerokosci 1440,390] [--wyjscie DIR] [--czekaj 7] [--linear HOM-xx]
 """
 import argparse
@@ -44,6 +47,7 @@ import unicodedata
 
 SSH = ["ssh", "docker"]
 PANEL_URL = "http://192.168.51.12:3000"
+PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", "http://192.168.51.12:3001")}
 NETWORK = "homepage_default"
 GOTENBERG_FALLBACK = "gotenberg/gotenberg:8.40.0"
 MAX_HEIGHT = 12000
@@ -220,6 +224,7 @@ def markdown(files, urls):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--zrodlo", choices=["panel", "galaz"], default="panel")
+    ap.add_argument("--panel", choices=sorted(PANELS), default="admin", help="admin (:3000) albo dom (:3001, HOM-245)")
     ap.add_argument("--strony", help="np. start,ai (domyślnie wszystkie z settings.yaml)")
     ap.add_argument("--szerokosci", default="1440,390")
     ap.add_argument("--wyjscie", help="katalog na pliki (domyślnie ./zrzuty-homepage/<czas>)")
@@ -229,9 +234,9 @@ def main():
 
     repo_root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                                check=True).stdout.strip()
-    config_dir = os.path.join(repo_root, "deploy/homepage/config")
+    config_dir = os.path.join(repo_root, PANELS[a.panel][0])
     with open(os.path.join(config_dir, "settings.yaml"), encoding="utf-8") as fh:
-        tabs = tabs_from_settings(fh.read())
+        tabs = tabs_from_settings(fh.read()) or ["Dom"]  # panel without tabs = one page
     if a.strony:
         wanted = {s.strip().lower() for s in a.strony.split(",")}
         known = {slug(t) for t in tabs} | {t.lower() for t in tabs}
@@ -255,7 +260,7 @@ def main():
         image = image or GOTENBERG_FALLBACK
         ssh(f"docker run -d --rm --name {shot} --network {NETWORK} --security-opt no-new-privileges"
             f" {shlex.quote(image)} >/dev/null")
-        base = PANEL_URL
+        base = PANELS[a.panel][1]
         if a.zrodlo == "galaz":
             preview, preview_hs, tmp = start_preview(
                 config_dir, os.path.join(repo_root, "deploy/homepage/hoststats"), tag)

@@ -22,6 +22,7 @@ Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>.
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
 HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
 Paragony (HOM-331): GET /api/paragony — liczby automatu paragonów z terminy.json.
+Panel „Dom” (HOM-245): GET /api/dom — jedna linia stanu aplikacji rodziny z sond Gatusa.
 
 Do zrobienia dla mnie (HOM-244): GET /api/dla-mnie — co czeka na właściciela (Linear, GitHub, terminy,
 zgody banków, aktualizacje do kliknięcia); Linear i GitHub osobnymi kluczami tylko do odczytu.
@@ -1234,6 +1235,48 @@ def health_render(now=None):
     return {"stan": stan, "zrodla": " · ".join(t for t, _ in lines), "wykresy": wykresy}
 
 
+# --- panel „Dom” dla rodziny (HOM-245) ----------------------------------------------
+# Jedna linia „wszystko działa / coś nie działa” dla drugiego panelu Homepage (deploy/homepage/dom).
+# Źródło: ostatni wynik sond Gatusa (ten sam stos, sieć compose), tylko aplikacje z panelu „Dom”;
+# bez hostów, agentów, kopii i aktualizacji. Wynik: GET /api/dom.
+
+GATUS_URL = os.environ.get("HOSTSTATS_GATUS_URL", "http://gatus:8080")
+# Nazwa sondy w gatus/config.yaml → nazwa aplikacji na panelu „Dom”.
+DOM_APPS = {
+    "Immich": "Zdjęcia",
+    "Jellyfin": "Filmy",
+    "Navidrome": "Muzyka",
+    "FileBrowser Quantum": "Wgrywanie",
+    "Home Assistant": "Dom",
+    "Rozliczenia (Spliit)": "Rozliczenia",
+    "Firefly III": "Finanse",
+    "Paperless-ngx": "Dokumenty",
+    "Logowanie (Pocket ID)": "Logowanie",
+}
+
+
+def dom_render(statuses=None):
+    """Linia stanu panelu „Dom”: 🟢 wszystko działa, 🔴 lista niedziałających, ⚪ brak danych."""
+    if statuses is None:
+        try:
+            statuses = _get(f"{GATUS_URL}/api/v1/endpoints/statuses", {})
+        except (OSError, ValueError):
+            return {"stan": "⚪ Brak danych o stanie aplikacji"}
+    seen, down = 0, []
+    for ep in statuses if isinstance(statuses, list) else []:
+        label = DOM_APPS.get(ep.get("name")) if isinstance(ep, dict) else None
+        results = (ep.get("results") or []) if label else []
+        if not results:
+            continue
+        seen += 1
+        if not results[-1].get("success"):
+            down.append(label)
+    if not seen:
+        return {"stan": "⚪ Brak danych o stanie aplikacji"}
+    if down:
+        return {"stan": "🔴 Nie działa: " + ", ".join(sorted(set(down)))}
+    return {"stan": "🟢 Wszystko działa"}
+
 # --- kopia poza domem: restic → Google Drive (HOM-251) -----------------------------
 # Skrypt kopia-poza-domem na pve (05:00) zapisuje poza-domem.json i poza-domem-narzedzia.json
 # w tym samym katalogu co stan zrzutów (bez sekretów). Wynik: GET /api/poza-domem.
@@ -2181,6 +2224,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, dumps_render())
         if parts == ["api", "zdrowie"]:
             return self._send(200, health_render())
+        if parts == ["api", "dom"]:
+            return self._send(200, dom_render())
         if parts == ["api", "poza-domem"]:
             return self._send(200, offsite_render())
         if parts == ["api", "terminy"]:

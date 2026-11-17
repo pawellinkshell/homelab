@@ -1,7 +1,7 @@
 # Homepage — panel startowy homelabu
 
 Konfiguracja [Homepage](https://gethomepage.dev) działającego w CT 101 `docker` w katalogu `/opt/homepage`.
-Panel: <http://192.168.51.12:3000>.
+Panel: <http://192.168.51.12:3000>. Panel rodziny „Dom”: <https://lab.home:3001> (sekcja [Panel „Dom”](#panel-dom)).
 
 ## Zasady
 
@@ -191,6 +191,16 @@ WUD 9 nie uruchomi się bez konta administratora:
 - `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
 
 Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
+
+## Panel „Dom” { #panel-dom }
+
+Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)): kontener `homepage-dom` w tym stosie, konfiguracja w [`dom/`](dom/), port `3001` (`http://192.168.51.12:3001`), adres dla ludzi `https://lab.home:3001` (Caddy w CT 107). Na iPhonie: Safari → Udostępnij → „Do ekranu początkowego”, nazwa „Dom”.
+
+- **Co jest:** skróty do wszystkich aplikacji dla rodziny (decyzja właściciela 15.11.2026) dużymi ikonami i jedna linia „🟢 Wszystko działa / 🔴 Nie działa: …”. Linia pochodzi z `hoststats` (`GET /api/dom`): ostatni wynik sond Gatusa tylko dla aplikacji z tego panelu; nazwy sond są w `DOM_APPS` w `hoststats.py` (test pilnuje, że są w `gatus/config.yaml`).
+- **Czego nie ma:** hostów, agentów, kopii, aktualizacji, liczników, przełączników Claude'a, widżetów z danymi aplikacji (saldo, liczby dokumentów) i narzędzi administratora (Immich Power Tools, Beszel, Gatus, Proxmox). Poza panelem zostają też aplikacje z danymi tylko właściciela: webmail (jego skrzynki), Grafana zdrowia, wymiana plików.
+- **Kto widzi:** po włączeniu jednego logowania ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) blok `lab.home:3001` dostaje `import sso admin,rodzina`; grupy w [`docs/logowanie.md`](../../docs/logowanie.md#grupy-i-panele). Do tego czasu panel otwiera każdy w domowej sieci, ale pokazuje tylko skróty, a każda aplikacja ma własne konto.
+- **Nowa aplikacja dla rodziny:** kafelek w `dom/services.yaml` (bez widżetu z danymi), a gdy ma sondę Gatusa, wpis w `DOM_APPS`.
+- Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 101 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
 
 ## Beszel i Gatus (HOM-249)
 
