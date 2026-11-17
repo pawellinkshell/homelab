@@ -54,9 +54,10 @@ Kafelek pokazuje 59,4 mln tokenów w CT 103 i 30,2 mln w Cezarze w ciągu 7 dni.
 
 Od 10 do 17.11 suma w CT 103 dzieliła się tak:
 
-- **odczyt cache: ok. 43%** — cały kontekst jest czytany przy każdym wywołaniu
+- **odczyt cache: ok. 39%** — cały kontekst jest czytany przy każdym wywołaniu
 - **zapis cache: ok. 37%** — każdy nowy token kontekstu jest zapisywany raz, po 2× cenie wejścia przy TTL 1 h, a cały kontekst jest zapisywany ponownie po bezczynności lub zmianie modelu
-- **wyjście: ok. 23%**, w tym myślenie (thinking): 27% tokenów wyjścia
+- **wyjście: ok. 24%**, w tym myślenie (thinking): 27% tokenów wyjścia
+- wejście bez cache: poniżej 1%
 
 Dźwignią jest więc **rozmiar kontekstu × liczba wywołań**, a nie długość odpowiedzi.
 
@@ -219,8 +220,8 @@ Kolejność według zysku i ryzyka. „Klasa” oznacza klasę zmiany w repozyto
 | # | Zmiana | Zysk | Ryzyko | Klasa | Zadanie |
 |---|---|---|---|---|---|
 | 1 | Limit tygodniowy w `limit-guard` i `handoff-par`: wyhamowanie nowych sesji, Sonnet zamiast Opusa i pierwszeństwo dla zadań pilnych, gdy prognoza mówi „koniec przed odnowieniem” | chroni przed przestojem do czwartku | niskie | C | [HOM-340](https://linear.app/pawel-linkshell-homelab/issue/HOM-340) |
-| 2 | Nadzorca bez stałej sesji: tick jako skrypt (`sesje-stan` z timera), Claude uruchamiany tylko wtedy, gdy jest decyzja do podjęcia, w krótkiej sesji na Sonnecie z małym kontekstem | ok. 15–20 USD na dobę (ok. 13% całości) | średnie: trzeba odtworzyć logikę kolejki | C | [HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341) |
-| 3 | Sprawdzenie języka commitów (angielski, `HOM-xx`) w `run_checks.py` i w CI, przed recenzją Cezara | ok. 18 recenzji FAIL tygodniowo mniej, mniej poprawek i zastępczych PR | niskie | C | [HOM-342](https://linear.app/pawel-linkshell-homelab/issue/HOM-342) |
+| 2 | Nadzorca bez stałej sesji: tick jako skrypt (`sesje-stan` z timera), Claude uruchamiany tylko wtedy, gdy jest decyzja do podjęcia, w krótkiej sesji na Sonnecie z małym kontekstem | ok. 15–20 USD na dobę (14–18% kosztu CT 103) | średnie: trzeba odtworzyć logikę kolejki | C | [HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341) |
+| 3 | Sprawdzenie języka commitów (angielski, `HOM-xx`) w `run_checks.py` i w CI, przed recenzją Cezara | ok. 18 recenzji FAIL mniej na 5 dni (stan od 12.11), mniej poprawek i zastępczych PR | niskie | C | [HOM-342](https://linear.app/pawel-linkshell-homelab/issue/HOM-342) |
 | 4 | Tańszy start sesji przekazanej: prompt `handoff` zawiera już stan (ostatni komentarz Linear, plik pamięci, ścieżkę worktree), a sesja nie szuka go sama; Sonnet dla `research` bez decyzji projektowych i dla `deploy` z gotowym planem | ok. 5–10 USD na dobę | niskie–średnie: Sonnet musi przejść ocenę `agent-eval` | C | [HOM-343](https://linear.app/pawel-linkshell-homelab/issue/HOM-343) |
 | 5 | Linear przez `scripts/agent/linear` zamiast MCP w sesjach (reguła w karcie i w `CLAUDE.md`), MCP tylko do rzeczy, których CLI nie umie | ok. 4 USD na dobę, krótszy kontekst | niskie | A (karta) / C (`CLAUDE.md`) | [HOM-344](https://linear.app/pawel-linkshell-homelab/issue/HOM-344) |
 | 6 | Porządki w `MEMORY.md`: usunięcie wpisów „DONE” i duplikatów, jedna linia ≤ 120 znaków na wpis, stan spraw w Linear; cel ≤ 9 tys. znaków | ok. 2–3 USD na dobę, każda sesja | niskie | pamięć agenta (poza repo) | [HOM-345](https://linear.app/pawel-linkshell-homelab/issue/HOM-345) |
@@ -257,6 +258,6 @@ Kolejność według zysku i ryzyka. „Klasa” oznacza klasę zmiany w repozyto
 
 - **Koszt zadań:** `http://192.168.51.15:8770/tasks.json` (timer `task-cost`, codziennie) i cotygodniowy komentarz w HOM-75.
 - **Limity:** kafelek „Claude: limity” (`/var/lib/claude-usage/usage.json`) oraz `~/.local/state/claude-limit-guard/decisions.jsonl`.
-- **Nadzorca:** `scripts/agent/sesje-stan ticks --since <data>`.
+- **Nadzorca:** `scripts/agent/sesje-stan ticks <transkrypcje nadzorcy>.jsonl --since <data>`.
 - **Cezar:** `cezar-api GET "/runs?limit=100"` (`costUsd`, `workflow`, `status`).
 - **Następny audyt:** tydzień po wdrożeniu punktów 1–4, w tych samych podziałach (klasa, kontekst, domena), żeby porównać z liczbami z tego raportu.
