@@ -63,8 +63,11 @@ class Base(unittest.TestCase):
         self.env = mock.patch.multiple(cu, CREDENTIALS=self.creds, PROJECTS=os.path.dirname(self.projects),
                                        CEZAR_API=self.cezar, OUT=self.out, MANAGED=self.managed)
         self.env.start()
+        self.lines = mock.patch.object(cu, "service_lines", return_value=[])
+        self.lines.start()
 
     def tearDown(self):
+        self.lines.stop()
         self.env.stop()
         self.tmp.cleanup()
 
@@ -105,6 +108,24 @@ class SummaryTest(Base):
         self.assertEqual(s["limit_5h"], cu.NO_DATA)
         self.assertEqual(s["limit_tydzien"], "72% · odnowienie czw 12.11 14:59")
         self.assertEqual(s["kredyty"], "14,74 / 15,69 USD (94%)")
+
+    def test_services_summed_today_and_week(self):
+        def e(ts, n, c, svc="pytania"):
+            return json.dumps({"ts": ts, "service": svc, "model": "haiku", "tokens": n, "total_cost_usd": c})
+        lines = [e("2026-11-08T20:00:00+00:00", 1000, 0.01), e("2026-11-08T21:00:00Z", 2000, 0.02, "paperless-ocr"),
+                 e("2026-11-04T10:00:00+00:00", 3000, 0.5), e("2026-10-01T10:00:00+00:00", 9, 9.0),
+                 "garbage", json.dumps({"ts": "x"})]
+        with mock.patch.object(cu, "service_lines", return_value=lines), \
+                mock.patch.object(cu, "fetch_usage", return_value=USAGE):
+            s = cu.summary(NOW)
+        self.assertEqual(s["uslugi_ct101"], "dziś 3 tys., 0,03 USD · 7 dni 6 tys., 0,53 USD")
+
+    def test_services_failure_only_affects_its_line(self):
+        with mock.patch.object(cu, "service_lines", side_effect=RuntimeError("ssh exit 255")), \
+                mock.patch.object(cu, "fetch_usage", return_value=USAGE), mock.patch("sys.stderr"):
+            s = cu.summary(NOW)
+        self.assertEqual(s["uslugi_ct101"], cu.NO_DATA)
+        self.assertEqual(s["limit_5h"], "6% · odnowienie 22:39")
 
     def test_cezar_failure_only_affects_its_line(self):
         with open(self.cezar, "w") as f:

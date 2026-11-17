@@ -4,7 +4,8 @@
 The Linear MCP connector goes through claude.ai. When claude.ai has an outage the
 connector times out while Linear itself works (2026-11-13). This script talks to
 api.linear.app directly with the agent's own key, so work in Linear goes on.
-The connector stays the first choice; use this when it returns errors.
+Since HOM-344 this CLI is the first choice (a Linear MCP schema load costs ~13k chars per
+session); the connector is for what the CLI cannot do.
 
 Key: personal API key `claude-ct103` (Read + Write, team HOM only), created by the
 owner; file ~/.config/homelab/linear-token (mode 600), override LINEAR_TOKEN_FILE.
@@ -20,6 +21,11 @@ Usage:
                                 [--project P] [--state S] [--assignee me]
     scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
                                 [--title T] [-f FILE] [--assignee me]
+    (create and update also take: --parent HOM-x --priority 0-4 --due YYYY-MM-DD
+     --blocked-by HOM-x --blocks HOM-x --related HOM-x --duplicate-of HOM-x (repeatable;
+     update --unlink HOM-x removes every relation to that issue) --link URL or URL|title (repeatable))
+    scripts/agent/linear comments HOM-174 [--last N]
+    scripts/agent/linear label-create NAME [--parent GROUP] [--color #rrggbb]
     scripts/agent/linear gql 'query { viewer { name } }' [--vars JSON]
 
 --state takes a state name (Todo, In Progress, Done, ...) or, in `list`, a state type
@@ -149,7 +155,7 @@ def viewer_id():
 
 _ISSUE_FIELDS = """identifier title url priority updatedAt
   state { name type } labels { nodes { name parent { name } } }
-  project { name } assignee { name } parent { identifier }"""
+  project { name } assignee { name } parent { identifier } dueDate"""
 
 
 def _labels(issue):
@@ -161,8 +167,14 @@ def _line(i):
     return f'{i["identifier"]}\t{i["state"]["name"]}\t[{labels}]\t{i["title"]}'
 
 
+_INVERSE = {"blocks": "blocked by", "related": "related", "duplicate": "duplicated by"}
+
+
 def cmd_get(a):
-    q = f"query($id: String!) {{ issue(id: $id) {{ {_ISSUE_FIELDS} description }} }}"
+    q = (f"query($id: String!) {{ issue(id: $id) {{ {_ISSUE_FIELDS} description "
+         f"relations {{ nodes {{ type relatedIssue {{ identifier }} }} }} "
+         f"inverseRelations {{ nodes {{ type issue {{ identifier }} }} }} "
+         f"attachments {{ nodes {{ url title }} }} }} }}")
     i = gql(q, {"id": a.id})["issue"]
     if a.json:
         return print(json.dumps(i, ensure_ascii=False, indent=1))
@@ -172,6 +184,15 @@ def cmd_get(a):
           f'Assignee: {(i.get("assignee") or {}).get("name", "-")}')
     if i.get("parent"):
         print(f'Parent: {i["parent"]["identifier"]}')
+    if i.get("dueDate"):
+        print(f'Due: {i["dueDate"]}')
+    rel = [f'{r["type"]} {r["relatedIssue"]["identifier"]}' for r in i["relations"]["nodes"]]
+    rel += [f'{_INVERSE.get(r["type"], r["type"] + " of")} {r["issue"]["identifier"]}'
+            for r in i["inverseRelations"]["nodes"]]
+    if rel:
+        print("Relations: " + ", ".join(rel))
+    for at in i["attachments"]["nodes"]:
+        print(f'Link: {at["url"]} {at.get("title") or ""}'.rstrip())
     print(i["url"])
     print()
     print(i.get("description") or "")
@@ -205,7 +226,10 @@ def cmd_comments(a):
     q = """query($id: String!) { issue(id: $id) { comments(first: 100) { nodes {
       createdAt body user { name } parent { id } } } } }"""
     nodes = gql(q, {"id": a.id})["issue"]["comments"]["nodes"]
-    for c in sorted(nodes, key=lambda c: c["createdAt"]):
+    nodes = sorted(nodes, key=lambda c: c["createdAt"])
+    if a.last:
+        nodes = nodes[-a.last:]
+    for c in nodes:
         who = (c.get("user") or {}).get("name", "?")
         reply = " (reply)" if c.get("parent") else ""
         print(f'--- {c["createdAt"][:16]} {who}{reply}')
@@ -236,6 +260,61 @@ def cmd_comment(a):
     print(r["comment"]["url"])
 
 
+def _common(a, inp):
+    if a.parent:
+        inp["parentId"] = _issue_uuid(a.parent)
+    if a.priority is not None:
+        inp["priority"] = a.priority
+    if a.due:
+        inp["dueDate"] = a.due
+
+
+# (option, relation type, swap direction); "blocked by X" is "X blocks me"
+_REL_OPTS = (("blocks", "blocks", False), ("blocked_by", "blocks", True),
+             ("related", "related", False), ("duplicate_of", "duplicate", False))
+
+
+def _relations(a, ident):
+    """Apply --blocks/--blocked-by/--related/--duplicate-of/--unlink to issue `ident`."""
+    q = "mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }"
+    for attr, typ, swap in _REL_OPTS:
+        for other in getattr(a, attr, None) or []:
+            me, o = _issue_uuid(ident), _issue_uuid(other)
+            src, dst = (o, me) if swap else (me, o)
+            gql(q, {"i": {"issueId": src, "relatedIssueId": dst, "type": typ}})
+    for other in getattr(a, "unlink", None) or []:
+        res = gql("""query($id: String!) { issue(id: $id) { relations { nodes { id relatedIssue { identifier } } }
+          inverseRelations { nodes { id issue { identifier } } } } }""", {"id": ident})["issue"]
+        ids = [r["id"] for r in res["relations"]["nodes"] if r["relatedIssue"]["identifier"] == other]
+        ids += [r["id"] for r in res["inverseRelations"]["nodes"] if r["issue"]["identifier"] == other]
+        if not ids:
+            raise Fail(2, f"no relation between {ident} and {other}")
+        for rid in ids:
+            gql("mutation($id: String!) { issueRelationDelete(id: $id) { success } }", {"id": rid})
+
+
+def _links(a, ident):
+    for spec in getattr(a, "link", None) or []:
+        url, _, title = spec.partition("|")
+        if not url.startswith("http"):
+            raise Fail(2, f"--link wants URL or URL|title, got {spec!r}")
+        q = "mutation($i: AttachmentCreateInput!) { attachmentCreate(input: $i) { success } }"
+        gql(q, {"i": {"issueId": _issue_uuid(ident), "url": url, "title": title or url}})
+
+
+def cmd_label_create(a):
+    inp = {"teamId": team()["id"], "name": a.name}
+    if a.parent:
+        inp["parentId"] = next((lb["id"] for lb in team()["labels"]["nodes"]
+                                if lb.get("isGroup") and lb["name"].lower() == a.parent.lower()), None)
+        if not inp["parentId"]:
+            raise Fail(2, f"unknown label group {a.parent!r}")
+    if a.color:
+        inp["color"] = a.color
+    q = "mutation($i: IssueLabelCreateInput!) { issueLabelCreate(input: $i) { success issueLabel { name } } }"
+    print(gql(q, {"i": inp})["issueLabelCreate"]["issueLabel"]["name"])
+
+
 def cmd_create(a):
     inp = {"teamId": team()["id"], "title": a.title}
     desc = _text(a.description, a.file)
@@ -249,8 +328,11 @@ def cmd_create(a):
         inp["stateId"] = state_id(a.state)
     if a.assignee:
         inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
+    _common(a, inp)
     q = "mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { identifier url } } }"
     i = gql(q, {"i": inp})["issueCreate"]["issue"]
+    _relations(a, i["identifier"])
+    _links(a, i["identifier"])
     print(f'{i["identifier"]} {i["url"]}')
 
 
@@ -268,8 +350,14 @@ def cmd_update(a):
         inp["removedLabelIds"] = [label_id(n) for n in a.remove_label]
     if a.assignee:
         inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
-    if not inp:
+    _common(a, inp)
+    extra = any(getattr(a, k, None) for k in ("blocks", "blocked_by", "related", "duplicate_of", "unlink", "link"))
+    if not inp and not extra:
         raise Fail(2, "nothing to update")
+    _relations(a, a.id)
+    _links(a, a.id)
+    if not inp:
+        return print(f"{a.id} ok")
     q = (f"mutation($id: String!, $i: IssueUpdateInput!) {{ issueUpdate(id: $id, input: $i) "
          f"{{ success issue {{ {_ISSUE_FIELDS} }} }} }}")
     print(_line(gql(q, {"id": a.id, "i": inp})["issueUpdate"]["issue"]))
@@ -278,6 +366,15 @@ def cmd_update(a):
 def cmd_gql(a):
     variables = json.loads(a.vars) if a.vars else None
     print(json.dumps(gql(a.query, variables), ensure_ascii=False, indent=1))
+
+
+def _extras(s):
+    s.add_argument("--parent", metavar="HOM-x")
+    s.add_argument("--priority", type=int, choices=range(5), help="0 none, 1 urgent .. 4 low")
+    s.add_argument("--due", metavar="YYYY-MM-DD")
+    for opt in ("blocks", "blocked-by", "related", "duplicate-of"):
+        s.add_argument("--" + opt, action="append", metavar="HOM-x")
+    s.add_argument("--link", action="append", metavar="URL[|title]")
 
 
 def parser():
@@ -299,6 +396,7 @@ def parser():
 
     s = sub.add_parser("comments")
     s.add_argument("id")
+    s.add_argument("--last", type=int, help="only the newest N comments")
     s.set_defaults(fn=cmd_comments)
 
     s = sub.add_parser("comment")
@@ -315,6 +413,7 @@ def parser():
     s.add_argument("--project")
     s.add_argument("--state")
     s.add_argument("--assignee", help="'me' or a user id")
+    _extras(s)
     s.set_defaults(fn=cmd_create)
 
     s = sub.add_parser("update")
@@ -325,7 +424,15 @@ def parser():
     s.add_argument("--add-label", action="append")
     s.add_argument("--remove-label", action="append")
     s.add_argument("--assignee", help="'me' or a user id")
+    s.add_argument("--unlink", action="append", metavar="HOM-x", help="remove relations to this issue")
+    _extras(s)
     s.set_defaults(fn=cmd_update)
+
+    s = sub.add_parser("label-create")
+    s.add_argument("name")
+    s.add_argument("--parent", help="label group name")
+    s.add_argument("--color")
+    s.set_defaults(fn=cmd_label_create)
 
     s = sub.add_parser("gql")
     s.add_argument("query")

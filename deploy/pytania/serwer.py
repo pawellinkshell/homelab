@@ -111,6 +111,26 @@ def srodowisko():
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
+def zapisz_uzycie(katalog, usluga, res, model=None):
+    """HOM-348: append one JSONL line (ts, service, model, tokens, total_cost_usd) of a finished
+    Claude Code call to <katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them. Never
+    raises: a full disk must not fail the call. tokens = input + cache writes + output."""
+    try:
+        u = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+        mu = res.get("modelUsage")
+        if isinstance(mu, dict) and mu:
+            model = next(iter(mu))
+        linia = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                 "service": usluga, "model": model or "",
+                 "tokens": sum(int(u.get(k) or 0) for k in
+                               ("input_tokens", "cache_creation_input_tokens", "output_tokens")),
+                 "total_cost_usd": float(res.get("total_cost_usd") or 0)}
+        with open(os.path.join(katalog, "claude-koszty.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(linia, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001 - logging only
+        pass
+
+
 def wolaj(tresc, run=subprocess.run, timeout=TIMEOUT):
     """One Claude Code call; the question goes in on stdin, never in argv."""
     r = run(polecenie(), input=tresc, capture_output=True, text=True, timeout=timeout,
@@ -122,6 +142,7 @@ def wolaj(tresc, run=subprocess.run, timeout=TIMEOUT):
     if not isinstance(res, dict) or res.get("is_error") or not isinstance(res.get("result"), str):
         opis = res.get("result") if isinstance(res, dict) else res
         raise ClaudeError(f"Claude Code: {str(opis)[:160]}")
+    zapisz_uzycie(os.path.dirname(LICZNIK), "pytania", res, MODEL)
     return res["result"]
 
 

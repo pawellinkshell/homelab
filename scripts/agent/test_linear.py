@@ -33,7 +33,10 @@ PROJECTS = {"projects": {"nodes": [{"id": "p-auto", "name": "Autonomiczny flow a
 ISSUE = {"identifier": "HOM-1", "title": "T", "url": "https://linear.app/x/HOM-1", "priority": 0,
          "updatedAt": "2026-11-13T00:00:00Z", "state": {"name": "Todo", "type": "unstarted"},
          "labels": {"nodes": [{"name": "backup", "parent": {"name": "Obszar"}}]},
-         "project": None, "assignee": None, "parent": None, "description": "opis"}
+         "project": None, "assignee": None, "parent": None, "description": "opis", "dueDate": None,
+         "relations": {"nodes": [{"type": "blocks", "relatedIssue": {"identifier": "HOM-2"}}]},
+         "inverseRelations": {"nodes": [{"type": "blocks", "issue": {"identifier": "HOM-3"}}]},
+         "attachments": {"nodes": [{"url": "https://x/pr/1", "title": "PR"}]}}
 
 
 class LinearTest(unittest.TestCase):
@@ -67,12 +70,14 @@ class LinearTest(unittest.TestCase):
         return [v for q, v in self.calls if match in q][-1]
 
     def test_get_prints_issue(self):
-        self.respond("description }", {"data": {"issue": ISSUE}})
+        self.respond("description relations", {"data": {"issue": ISSUE}})
         code, out, _ = self.run_cli("get", "HOM-1")
         self.assertEqual(code, 0)
         self.assertIn("HOM-1: T", out)
         self.assertIn("Labels: Obszar/backup", out)
         self.assertIn("opis", out)
+        self.assertIn("Relations: blocks HOM-2, blocked by HOM-3", out)
+        self.assertIn("Link: https://x/pr/1 PR", out)
 
     def test_list_filter_state_type_name_label_project(self):
         self.respond("issues(filter", {"data": {"issues": {"nodes": [ISSUE], "pageInfo": {"hasNextPage": True}}}})
@@ -132,6 +137,41 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("nothing to update", err)
 
+    def test_update_relations_parent_priority_links(self):
+        self.respond("issue(id", {"data": {"issue": {"id": "u-x"}}})
+        self.respond("issueRelationCreate", {"data": {"issueRelationCreate": {"success": True}}})
+        self.respond("attachmentCreate", {"data": {"attachmentCreate": {"success": True}}})
+        self.respond("issueUpdate", {"data": {"issueUpdate": {"success": True, "issue": ISSUE}}})
+        code, _, _ = self.run_cli("update", "HOM-1", "--parent", "HOM-5", "--priority", "2",
+                                  "--blocked-by", "HOM-7", "--link", "https://x/pr/2|PR 2")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.last_vars("issueUpdate")["i"], {"parentId": "u-x", "priority": 2})
+        self.assertEqual(self.last_vars("issueRelationCreate")["i"],
+                         {"issueId": "u-x", "relatedIssueId": "u-x", "type": "blocks"})
+        self.assertEqual(self.last_vars("attachmentCreate")["i"]["title"], "PR 2")
+        code, _, err = self.run_cli("update", "HOM-1", "--link", "nope")
+        self.assertEqual(code, 2)
+
+    def test_unlink_and_label_create_and_comments_last(self):
+        self.respond("relations { nodes { id", {"data": {"issue": {
+            "relations": {"nodes": [{"id": "r1", "relatedIssue": {"identifier": "HOM-9"}}]},
+            "inverseRelations": {"nodes": [{"id": "r2", "issue": {"identifier": "HOM-9"}}]}}}})
+        self.respond("issueRelationDelete", {"data": {"issueRelationDelete": {"success": True}}})
+        self.assertEqual(self.run_cli("update", "HOM-1", "--unlink", "HOM-9")[0], 0)
+        self.assertEqual([v["id"] for q, v in self.calls if "issueRelationDelete" in q], ["r1", "r2"])
+        self.assertEqual(self.run_cli("update", "HOM-1", "--unlink", "HOM-8")[0], 2)
+        self.respond("issueLabelCreate", {"data": {"issueLabelCreate": {"success": True,
+                                                                       "issueLabel": {"name": "nowa"}}}})
+        code, out, _ = self.run_cli("label-create", "nowa", "--parent", "Obszar")
+        self.assertEqual((code, out.strip()), (0, "nowa"))
+        self.assertEqual(self.last_vars("issueLabelCreate")["i"]["parentId"], "l-obszar")
+        self.respond("comments(first", {"data": {"issue": {"comments": {"nodes": [
+            {"createdAt": "2026-11-01T00:00", "body": "old", "user": None, "parent": None},
+            {"createdAt": "2026-11-02T00:00", "body": "new", "user": None, "parent": None}]}}}})
+        out = self.run_cli("comments", "HOM-1", "--last", "1")[1]
+        self.assertIn("new", out)
+        self.assertNotIn("old", out)
+
     def test_comment_from_file_and_empty(self):
         self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
         self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
@@ -147,7 +187,7 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_api_error_exit_3(self):
-        self.respond("description }", {"errors": [{"message": "Entity not found: Issue"}]})
+        self.respond("description relations", {"errors": [{"message": "Entity not found: Issue"}]})
         code, _, err = self.run_cli("get", "HOM-404")
         self.assertEqual(code, 3)
         self.assertIn("Entity not found", err)

@@ -246,6 +246,19 @@ class Wywolanie(unittest.TestCase):
             return subprocess.CompletedProcess(argv, code, stdout, "err")
         return run, calls
 
+    def test_koszt_dopisany_do_dziennika(self):
+        # HOM-348: one JSONL line per call in the state dir; cache reads not counted
+        stary = u.t.STAN
+        u.t.STAN = self.tmp.name
+        self.addCleanup(setattr, u.t, "STAN", stary)
+        run, _ = self.run_(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.02, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 9999, "output_tokens": 5}, "modelUsage": {"claude-sonnet-5-5": {}}}))
+        u.wolaj("SYS", "x", run=run)
+        with open(os.path.join(self.tmp.name, "claude-koszty.jsonl")) as f:
+            e = json.loads(f.read())
+        self.assertEqual((e["service"], e["model"], e["tokens"], e["total_cost_usd"]),
+                         ("paperless-terminy", "claude-sonnet-5-5", 115, 0.02))
+        self.assertIn("ts", e)
+
     def test_bez_narzedzi_tekst_tylko_na_stdin(self):
         run, calls = self.run_(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.004}))
         self.assertEqual(u.wolaj("SYS", "<document>TAJNE</document>", run=run), ("{}", 0.004))

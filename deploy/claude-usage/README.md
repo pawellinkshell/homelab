@@ -8,6 +8,9 @@ Podsumowanie zużycia Claude dla kafelka **Agenci → Claude — limity** na Hom
 | Kredyty (realny koszt): dodatkowe kredyty, wykorzystane / limit miesięczny | jak wyżej (`extra_usage`) |
 | Tokeny CT 103 (dziś, 7 dni) | Transkrypcje sesji `~/.claude/projects/**/*.jsonl` |
 | Cezar CT 104 (tokeny i koszt, dziś, 7 dni) | `cezar-api GET /runs` (`tokensUsed`, `costUsd`) |
+| Usługi `claude -p` CT 101 (tokeny i koszt, dziś, 7 dni) | `claude-koszty.jsonl` w katalogu stanu usługi (`/opt/paperless/stan`, `/opt/poczta/stan`, `/opt/pytania/stan`), czytane przez `ssh docker` ([HOM-348](https://linear.app/pawel-linkshell-homelab/issue/HOM-348)) |
+
+Dziennik kosztów usług: każde wywołanie `claude -p` (Paperless `paperless-terminy` i `paperless-ocr`, poczta `poczta-odsiew` i `poczta-noclegi`, `pytania`) dopisuje jedną linię JSON: `ts`, `service`, `model`, `tokens` (wejście + zapis do cache + wyjście), `total_cost_usd` z `--output-format json`. Błąd zapisu nie psuje wywołania. Brak pliku (usługa jeszcze nie wdrożona albo nie wołana) jest pomijany. USD to wycena API, subskrypcja je pokrywa.
 
 Tylko „Kredyty (realny koszt)” to pieniądze ponad subskrypcję. USD przy Cezarze („wycena API”) to jego `costUsd`: wycena tokenów po cenniku API, którą subskrypcja pokrywa ([HOM-175](https://linear.app/pawel-linkshell-homelab/issue/HOM-175)).
 
@@ -64,9 +67,34 @@ Kolejne wersje: `ssh pve-op deploy claude-usage` (komponent w `deploy/pve-op/pol
 
 Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych tokenów (test `test_prices_match_cezar_turns`). Haiku przyjęty proporcjonalnie, bez próbki. Subskrypcja pokrywa całe to zużycie. Realny wydatek to tylko dodatkowe kredyty (extra usage) z kafelka.
 
+## Nadzorca sesji w tle (HOM-341)
+
+`nadzorca` zastępuje stałą sesję `homelab-ea`. Timer `nadzorca.timer` co 20 min uruchamia `nadzorca tick` jako użytkownik `claude`:
+
+1. `scripts/agent/sesje-stan --json` podaje sesje w tle. Pomija „Kontynuuj zadania”, „homelab-ea” i „Właściciel · do zrobienia”.
+2. Bez modelu: `finished` → `claude stop`. `asking-owner`, gdy zadanie ma już etykietę `czeka-na-właściciela` i komentarz „Dla właściciela” → `claude stop`. `working`, `limit-or-error` → zostają.
+3. Gdy żyje mniej niż 4 sesje i `handoff-par --check` zwraca 0: kandydaci. Najpierw kolejka (`nadzorca kolejka`), potem otwarte zadania z Lineara bez `czeka-na-właściciela`, bez żywej sesji, bez świeżego pominięcia.
+4. Model tylko wtedy, gdy jest coś do rozstrzygnięcia: `asking-owner` bez prośby w Linearze, `stalled` albo `uncertain`, kandydaci na wolne miejsce. Jedno krótkie `claude -p` bez narzędzi, ustawień i MCP: **Sonnet**, a **Opus** tylko wtedy, gdy trzeba ocenić końcówkę logu sesji `stalled`/`uncertain`. Model odpowiada JSON-em, a skrypt wykonuje: zatrzymuje sesje, dodaje prośbę i etykietę w Linearze, startuje zadania przez `handoff-par` (z tym samym stałym zakończeniem polecenia co dotąd).
+5. Kod 7 z `handoff-par` (limit 5 h) → koniec startów w tym ticku. Kod 8 (zadanie ma żywą sesję) → zadanie pominięte.
+
+Pominięte zadanie wraca po 12 h albo od razu, gdy zmieni się w Linearze. Sesja `stalled` zostawiona przez model wraca do oceny po 60 min. Tick bez zmian nie woła modelu.
+
+Stan i dziennik: `~/.local/state/nadzorca/` (`state.json`, `dziennik.jsonl`). Włącznik: plik `~/.local/state/nadzorca/wlaczony`. Bez niego timer nic nie robi, a usunięcie pliku zatrzymuje nadzorcę.
+
+```bash
+nadzorca stan                    # ostatnie ticki, po jednej linii
+nadzorca koszt --days 7          # ticki, wywołania modelu i USD na dzień
+nadzorca kolejka add HOM-xx "co zrobić najpierw"   # zadanie do startu przed resztą
+nadzorca kolejka rm HOM-xx
+nadzorca odblokuj HOM-xx         # zapomnij pominięcie
+nadzorca tick --dry-run --force  # próba: decyzja (z modelem), bez działań
+```
+
+Pomiar: przed zmianą `homelab-ea` kosztował ok. 22 USD na dobę (HOM-339). Próba 17.11 z dwoma wolnymi miejscami: jedno wywołanie Sonneta za 0,04 USD. Cel: najwyżej 5 USD na dobę (`nadzorca koszt`).
+
 ## Kopia i aktualizacje
 
-- Kopia: brak danych do kopiowania; `usage.json` powstaje co 5 min od nowa, `tasks.json` codziennie (pamięć podręczna przebiegów odtwarza się sama). Skrypt i unity są w repo, CT 103 jest w nocnym `vzdump`.
+- Kopia: brak danych do kopiowania (stan nadzorcy odtwarza się sam); `usage.json` powstaje co 5 min od nowa, `tasks.json` codziennie (pamięć podręczna przebiegów odtwarza się sama). Skrypt i unity są w repo, CT 103 jest w nocnym `vzdump`.
 - Aktualizacje: Python i system przez `unattended-upgrades` w CT 103; skrypt z repo przez `pve-op deploy claude-usage`. Brak obrazów Docker i pakietów spoza apt.
 
 ## Testy
@@ -74,6 +102,7 @@ Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych toke
 ```bash
 python3 deploy/claude-usage/test_claude_usage.py
 python3 deploy/claude-usage/test_task_cost.py
+python3 deploy/claude-usage/test_nadzorca.py
 ```
 
 Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claude-usage/`.
