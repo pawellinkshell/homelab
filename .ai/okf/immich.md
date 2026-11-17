@@ -3,7 +3,7 @@ type: Module
 description: Immich photo library in CT 101: storage, versions, read access for agents, duplicates (HOM-9).
 code_refs: [scripts/immich/**, deploy/immich/**]
 docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-updated: 2026-11-16 (HOM-321, HOM-121)
+updated: 2026-11-16
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Immich

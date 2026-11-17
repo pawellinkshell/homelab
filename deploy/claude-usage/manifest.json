@@ -1,5 +1,5 @@
 {
-  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed.",
+  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff.",
   "targets": [
     "103"
   ],
@@ -67,6 +67,24 @@
       "mode": "0644",
       "enable": [
         "nadzorca.timer"
+      ]
+    },
+    {
+      "src": "pr-powiadomienia",
+      "dest": "/usr/local/bin/pr-powiadomienia",
+      "mode": "0755"
+    },
+    {
+      "src": "pr-powiadomienia.service",
+      "dest": "/etc/systemd/system/pr-powiadomienia.service",
+      "mode": "0644"
+    },
+    {
+      "src": "pr-powiadomienia.timer",
+      "dest": "/etc/systemd/system/pr-powiadomienia.timer",
+      "mode": "0644",
+      "enable": [
+        "pr-powiadomienia.timer"
       ]
     }
   ]

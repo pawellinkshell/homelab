@@ -109,6 +109,10 @@ def validate(cards, links, tracked):
         missing = [k for k in REQUIRED if not fm.get(k)]
         if missing:
             errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
+        if fm.get("updated") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fm["updated"]):
+            # HOM-351: a bare date; the issue list made every PR conflict on this line
+            errors.append(f"{where}: updated must be a bare date YYYY-MM-DD "
+                          f"(issue IDs live in git log): {fm['updated']}")
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
         if fm.get("stale_after") and not parse_instant(fm["stale_after"]):

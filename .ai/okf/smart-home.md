@@ -3,7 +3,7 @@ type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
 code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, deploy/glos/docker-compose.yml, deploy/glos/zdania/pl/homelab.yaml, deploy/pytania/serwer.py, deploy/pytania/docker-compose.yml]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md, deploy/glos/README.md, deploy/pytania/README.md]
-updated: 2026-11-17 (HOM-335, HOM-334, HOM-315, HOM-333, HOM-330, HOM-325, HOM-263, HOM-289, HOM-266, HOM-291, HOM-261, HOM-262, HOM-267, HOM-258, HOM-259)
+updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Smart home (hubs → Home Assistant)

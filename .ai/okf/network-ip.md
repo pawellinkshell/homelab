@@ -3,7 +3,7 @@ type: Policy
 description: Pick a free address and keep DNS working.
 code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
-updated: 2026-11-17 (HOM-245, HOM-315, HOM-264, HOM-231, HOM-309, HOM-312, HOM-296, HOM-249, HOM-230, HOM-281, HOM-275, HOM-261, HOM-120, HOM-257, HOM-233, HOM-212, HOM-185, HOM-234)
+updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Network and IP addresses: 192.168.51.0/24

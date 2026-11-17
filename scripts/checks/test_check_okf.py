@@ -13,7 +13,7 @@ type: Module
 description: Test card.
 code_refs: [deploy/foo/**, docs/foo.md]
 docs: [docs/foo.md]
-updated: 2026-11-13 (HOM-185)
+updated: 2026-11-13
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Foo
@@ -50,6 +50,10 @@ class Validate(unittest.TestCase):
     def test_missing_type(self):
         errs = c.validate(cards(CARD.replace("type: Module\n", "")), ["foo"], self.tracked)
         self.assertTrue(any("type" in e for e in errs))
+
+    def test_updated_with_issue_list_fails(self):
+        errs = c.validate(cards(CARD.replace("updated: 2026-11-13", "updated: 2026-11-13 (HOM-1)")), ["foo"], self.tracked)
+        self.assertTrue(any("bare date" in e for e in errs))
 
     def test_too_long(self):
         errs = c.validate(cards(CARD + "x\n" * 60), ["foo"], self.tracked)

@@ -12,7 +12,7 @@ type: Module | Workflow | Policy      # OKF: the only required key
 description: one sentence: what the card is for
 code_refs: [paths or globs this card covers]
 docs: [owner docs with the full story]
-updated: YYYY-MM-DD (HOM-xx)
+updated: YYYY-MM-DD                 # bare date, no issue list
 stale_after: YYYY-MM-DDT00:00:00Z     # OKF lifecycle: re-check the card by then
 ---
 # <Title>
@@ -26,7 +26,7 @@ stale_after: YYYY-MM-DDT00:00:00Z     # OKF lifecycle: re-check the card by then
 Rules:
 - Facts, not history. No changelog, no issue narratives; Linear keeps those.
 - One fact in one card. Link another card by id (`see agent-workflow`) instead of copying.
-- A PR that changes a file in a card's `code_refs` updates the card in the same PR (bump `updated`). Nothing in the card changed (pure refactor, test only): add the line `OKF-unchanged: <id>` to a commit message.
+- A PR that changes a file in a card's `code_refs` updates the card in the same PR (set `updated` to today, a bare date: issue IDs live in git log; an issue list made every PR conflict on this line, HOM-351; `check_okf.py` rejects it). Merges resolve a clash of two dates with the `okf` merge driver (`.gitattributes`, newer date wins; see agent-workflow). Nothing in the card changed (pure refactor, test only): add the line `OKF-unchanged: <id>` to a commit message.
 - After checking a card against the code, move `stale_after` about 90 days ahead.
 - When a card grows past 60 lines, split it.
 - Never secrets; names of tokens and paths only.

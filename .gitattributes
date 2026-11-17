@@ -1,0 +1,3 @@
+# HOM-351: OKF card frontmatter merges with the okf driver (newer `updated:` date wins).
+# Without the driver configured git falls back to the normal text merge.
+.ai/okf/*.md merge=okf

@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-17 (HOM-315, HOM-309, HOM-231, HOM-249, HOM-234, HOM-247, HOM-233, HOM-259)
+updated: 2026-11-17
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
