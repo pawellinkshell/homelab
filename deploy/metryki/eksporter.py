@@ -313,7 +313,7 @@ def loop(fn, every, key):
         start = time.time()
         try:
             fn()
-        except (OSError, RuntimeError, ValueError, socket.timeout) as e:
+        except Exception as e:  # noqa: BLE001 - a dead thread would freeze the metrics silently
             with LOCK:
                 STATE["errors"][key] += 1
             print(f"{key}: {e}", flush=True)

@@ -86,9 +86,9 @@
       "groupName": "Vaultwarden"
     },
     {
-      "description": "hoststats, konwerter Paperlessa, archiwum poczty, cron Firefly III i zbieracz zdrowia: tylko wydania poprawkowe Pythona 3.13.",
+      "description": "hoststats, konwerter Paperlessa, archiwum poczty, cron Firefly III, zbieracz zdrowia i metryki stosów: tylko wydania poprawkowe Pythona 3.13.",
       "matchPackageNames": ["python"],
-      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/poczta/**", "deploy/firefly/**", "deploy/zdrowie/**", "deploy/pytania/**"],
+      "matchFileNames": ["deploy/homepage/**", "deploy/paperless/**", "deploy/poczta/**", "deploy/firefly/**", "deploy/zdrowie/**", "deploy/pytania/**", "deploy/metryki/**"],
       "allowedVersions": "/^3\\.13\\./"
     },
     {

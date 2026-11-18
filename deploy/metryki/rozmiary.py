@@ -96,7 +96,10 @@ def main():
     os.nice(19)
     while True:
         if not in_quiet():
-            run_once()
+            try:
+                run_once()
+            except OSError as e:  # output not writable: retry on the next slot, do not restart-loop the walk
+                print(f"rozmiary: zapis nieudany: {e}", flush=True)
             time.sleep(INTERVAL)
         else:
             time.sleep(600)
