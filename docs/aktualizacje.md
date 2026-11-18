@@ -233,6 +233,21 @@ Po scaleniu PR zmiana trafia na host dopiero po `pve-op deploy` albo `app-deploy
 
 Ręcznie: `ssh pve-op drift` (czytelna lista), `python3 /usr/local/lib/homelab-smoke/drift.py --sucho` w CT 103 (bez zapisu i zadania).
 
+## Node.js, pyright i claude-hud w CT 103 (HOM-374)
+
+Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików).
+
+| Warstwa | Skąd | Aktualizacja |
+|---|---|---|
+| Node.js (LTS 22, wymóg claude-hud: ≥ 22.18) | `nodejs.org/dist`, suma SHA-256 z `SHASUMS256.txt` | codziennie 05:25, najnowsze 22.x LTS, stara wersja jest usuwana |
+| `pyright` (wtyczka `pyright-lsp`) | npm, `~/.local/bin/pyright` | codziennie 05:25, `pyright@latest` |
+| claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
+
+- Wpis w crontabie konta `claude` (instalacja jednorazowa, wykonana 2026-11-18): `25 5 * * * /home/claude/homelab/scripts/agent/node-update >> ~/.local/state/node-update.log 2>&1`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud]`).
+- `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. Cezara w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty.
+- Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
+- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, ostatnie linie `~/.local/state/node-update.log`.
+
 ## Faza 5: okno serwisowe hostów PVE i PBS
 
 [HOM-45](https://linear.app/pawel-linkshell-homelab/issue/HOM-45). Hosty `pve` (Lenovo) i `pbs` (ASUS) aktualizujemy ręcznie, w **sobotę od 10:00**, po PR-ach Renovate z tego samego ranka. Liczbę oczekujących pakietów i stan jądra pokazują kafelki „Lenovo PVE” i „ASUS PVE/PBS” w sekcji Aktualizacje ([`update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report)). Każde okno ma zgłoszenie „Okno serwisowe RRRR-MM-DD” w projekcie Linear „Utrzymanie”. Pierwsze to [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49) (2026-11-14).
