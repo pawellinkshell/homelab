@@ -17,6 +17,11 @@ a = sys.argv[1:]
 if a[:2] == ["pr", "view"]: print(open(d + "/pr.json").read())
 elif a[:2] == ["pr", "comment"]:
     open(d + "/comment", "w").write(sys.stdin.read()); print("https://github.com/o/r/pull/87#issuecomment-1")
+elif a[0] == "api" and "issues/87/comments" in " ".join(a):
+    f = d + "/existing.jsonl"
+    print(open(f).read() if os.path.exists(f) else "", end="")
+elif a[0] == "api" and "PATCH" in a:
+    open(d + "/patched", "w").write(a[3] + "|" + sys.stdin.read())
 elif a[0] == "api":
     open(d + "/statuses", "a").write(" ".join(a[1:]) + "\n")
     if os.environ.get("FAKE_STATUS_403"): print("HTTP 403", file=sys.stderr); sys.exit(1)
@@ -97,6 +102,37 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("Recenzja Cezara: PASS", comment)
         self.assertIn("VERDICT: pass", comment)
         self.assertIn("sha=%s verdict=pass" % SHA, comment)
+
+    def test_repeat_result_updates_not_duplicates(self):
+        """HOM-373: --result run again for the same SHA edits the comment, posts none."""
+        old = {"id": 555, "html_url": "https://github.com/o/r/pull/87#issuecomment-555",
+               "body": "old <!-- cezar-pr-review run=run1-0000 sha=%s verdict=fail -->" % SHA}
+        (self.tmp / "existing.jsonl").write_text(json.dumps(old) + "\n")
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1-0000")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertTrue((self.tmp / "patched").read_text().startswith(
+            "repos/{owner}/{repo}/issues/comments/555|"))
+        self.assertIn("Recenzja Cezara: PASS", (self.tmp / "patched").read_text())
+
+    def test_same_run_leaves_comment_unedited(self):
+        marker = "<!-- cezar-pr-review run=run1-0000 sha=%s verdict=pass -->" % SHA
+        old = {"id": 5, "html_url": "https://github.com/o/r/pull/87#issuecomment-5", "body": "x " + marker}
+        (self.tmp / "existing.jsonl").write_text(json.dumps(old) + "\n")
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1-0000")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "comment").exists())
+        self.assertFalse((self.tmp / "patched").exists())
+
+    def test_other_sha_gets_new_comment(self):
+        old = {"id": 1, "html_url": "u", "body": "<!-- cezar-pr-review run=x sha=%s verdict=fail -->" % ("b" * 40)}
+        (self.tmp / "existing.jsonl").write_text(json.dumps(old) + "\n")
+        (self.tmp / "posted.json").write_text("{}")
+        self.run_pr("--result", "run1-0000")
+        self.assertTrue((self.tmp / "comment").exists())
+        self.assertFalse((self.tmp / "patched").exists())
 
     def test_model_default_for_code(self):
         self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
