@@ -68,14 +68,17 @@ SSH_HOSTS = {"101": "docker", "109": "krytyczne"}  # manifest "ct" → ssh alias
 
 
 def ssh_host(stack):
-    """ssh alias of the CT that runs <stack>: deploy/<stack>/manifest.json "ct", default 101."""
-    path = os.path.join(HERE, "..", "..", "deploy", stack, "manifest.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            ct = str(json.load(f).get("ct", "101"))
-    except (OSError, ValueError):
-        ct = "101"
-    return SSH_HOSTS.get(ct, "docker")
+    """ssh alias of the CT that runs <stack>: deploy/<stack>/manifest.json "ct", default 101.
+
+    The manifest comes from this checkout (scripts/smoke) or, for the installed copy in
+    /usr/local/lib/homelab-smoke (homelab-renowacja), from the checkout in ~/homelab."""
+    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+        try:
+            with open(os.path.join(root, "deploy", stack, "manifest.json"), encoding="utf-8") as f:
+                return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), "docker")
+        except (OSError, ValueError):
+            continue
+    return "docker"
 
 
 def docker(args, stdin=None, host="docker"):
