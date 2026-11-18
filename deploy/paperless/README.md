@@ -87,7 +87,7 @@ Każdy nowy dokument, zanim Paperless zrobi OCR, przechodzi przez skrypt `pre-co
 | Reguła | Co robi |
 |---|---|
 | Obraz > 9 Mpx (≈ A4 w 300 dpi) | zmniejsza do 9 Mpx, JPEG jakość 80; tylko jeśli plik wychodzi mniejszy |
-| Strona skanu z iPhone'a (Pliki → Skanuj dokumenty: 1 piksel = 1 punkt, ok. 72 ppi, strona ~74 × 111 cm) | zmienia rozmiar strony tak, by obraz miał 300 ppi; piksele bez zmian. Paperless renderuje wtedy stronę do OCR w ~7 Mpx zamiast 116 Mpx ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)) |
+| Strona skanu z iPhone'a (Pliki → Skanuj dokumenty: 1 piksel = 1 punkt, ok. 72 ppi, strona ~74 × 111 cm) | zmienia rozmiar strony tak, by obraz miał 300 ppi; piksele bez zmian. Paperless renderuje wtedy stronę do OCR w ~7 Mpx zamiast 116 Mpx ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)). Dotyczy każdej strony, którą w całości zajmuje obraz poniżej 150 ppi: np. skan A4 w 100 dpi dostanie stronę ok. 1/3 A4 (ten sam obraz i OCR, mniejszy wymiar przy druku) |
 | Zdjęcie JPG > 9 Mpx | zmniejsza do 9 Mpx, zachowuje EXIF (obrót, data) |
 
 - Paperless 3.4 zapisuje plik po skrypcie jako oryginał, więc zmniejszone są i oryginał, i archiwum. Suma kontrolna dokumentu dotyczy pliku po zmianie: ponowne wgranie tego samego skanu z iPhone'a nie pokaże ostrzeżenia o duplikacie.

@@ -111,7 +111,9 @@ def shrink_pdf(src, dst):
                 if raw.objgen not in seen:
                     seen[raw.objgen] = ((w, h), (w, h))
                     target = downscaled_size(w, h)
-                    if target and w * h <= DECODE_LIMIT:
+                    # Masks and transparency would be lost in a plain JPEG: leave such images.
+                    masked = any(k in raw for k in ("/ImageMask", "/SMask", "/Mask"))
+                    if target and not masked and w * h <= DECODE_LIMIT:
                         try:
                             im = PdfImage(raw).as_pil_image()
                             im = im.convert("L" if im.mode in ("L", "1", "LA") else "RGB")
@@ -124,7 +126,7 @@ def shrink_pdf(src, dst):
                                 raw.Width, raw.Height = im.size
                                 raw.ColorSpace = Name.DeviceGray if im.mode == "L" else Name.DeviceRGB
                                 raw.BitsPerComponent = 8
-                                for k in ("/DecodeParms", "/SMask", "/Mask", "/Decode"):
+                                for k in ("/DecodeParms", "/Decode"):
                                     if k in raw:
                                         del raw[k]
                                 seen[raw.objgen] = ((w, h), im.size)
@@ -166,11 +168,12 @@ def shrink_jpeg(src, dst):
         target = downscaled_size(*im.size)
         if not target:
             return []
-        exif = im.info.get("exif")
         small = im.convert("L" if im.mode in ("L", "1") else "RGB").resize(target, Image.LANCZOS)
         kwargs = {"quality": JPEG_QUALITY, "optimize": True}
-        if exif:
-            kwargs["exif"] = exif  # keeps the Orientation tag and the date taken
+        # EXIF keeps the Orientation tag and the date taken; ICC keeps the colours.
+        for key in ("exif", "icc_profile"):
+            if im.info.get(key):
+                kwargs[key] = im.info[key]
         small.save(dst, "JPEG", **kwargs)
         return [f"photo {im.size[0]}x{im.size[1]} -> {target[0]}x{target[1]}"]
 
@@ -219,8 +222,9 @@ def main(argv):
     if not path or not os.path.isfile(path):
         log("no DOCUMENT_WORKING_PATH, nothing to do")
         return 0
-    tmpdir = tempfile.mkdtemp(prefix="zmniejsz-", dir=os.path.dirname(path))
+    tmpdir = None
     try:
+        tmpdir = tempfile.mkdtemp(prefix="zmniejsz-", dir=os.path.dirname(path))
         out = os.path.join(tmpdir, "out")
         changes, written = process(path, out)
         for c in changes:
@@ -230,7 +234,8 @@ def main(argv):
     except Exception as e:  # fail-open: never block an import
         log(f"error, file left as it is: {e!r}")
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
     return 0
 
 

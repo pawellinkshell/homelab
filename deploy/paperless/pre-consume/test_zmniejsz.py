@@ -142,6 +142,33 @@ class FilesTest(unittest.TestCase):
             with pikepdf.open(self.p("out.pdf")) as pdf:
                 self.assertEqual(float(pdf.pages[0].MediaBox[2]), 4032)
 
+    def test_image_with_soft_mask_keeps_it(self):
+        _image_pdf(self.p("in.pdf"), 4032, 3024, 4032, 3024)
+        with pikepdf.open(self.p("in.pdf"), allow_overwriting_input=True) as pdf:
+            img = next(iter(pdf.pages[0].images.values()))
+            img.SMask = pdf.make_stream(b"\xff" * 16, Width=4, Height=4, BitsPerComponent=8,
+                                        ColorSpace=pikepdf.Name.DeviceGray)
+            pdf.save(self.p("in.pdf"))
+        z.process(self.p("in.pdf"), self.p("out.pdf"))  # page size may change, the image may not
+        if os.path.exists(self.p("out.pdf")):
+            with pikepdf.open(self.p("out.pdf")) as pdf:
+                img = next(iter(pdf.pages[0].images.values()))
+                self.assertEqual(int(img.Width), 4032)
+                self.assertIn("/SMask", img)
+
+    def test_main_fails_open_when_scratch_dir_is_gone(self):
+        os.environ["DOCUMENT_WORKING_PATH"] = self.p("in.pdf")
+        try:
+            _image_pdf(self.p("in.pdf"), 100, 100, 100, 100)
+            orig = z.tempfile.mkdtemp
+            z.tempfile.mkdtemp = lambda **kw: (_ for _ in ()).throw(OSError("read-only"))
+            try:
+                self.assertEqual(z.main(["zmniejsz.py"]), 0)
+            finally:
+                z.tempfile.mkdtemp = orig
+        finally:
+            del os.environ["DOCUMENT_WORKING_PATH"]
+
     def test_large_photo(self):
         with open(self.p("in.jpg"), "wb") as f:
             f.write(_jpeg(4032, 3024))
