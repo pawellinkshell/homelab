@@ -28,11 +28,11 @@ ssh pve-op deploy-diff cezar        # co różni CT 104 od origin/main
 ssh pve-op deploy cezar             # instalacja według deploy/cezar/manifest.json
 ssh pve-op can-i app-deploy homepage   # pas i powód, bez wykonania (HOM-130)
 ssh pve-op diag 101 docker          # odczyt: config, disk, storage, snapshots, docker, sums
-ssh pve-op app-diff homepage        # co różni /opt/homepage w CT 101 od origin/main
+ssh pve-op app-diff homepage        # co różni /opt/homepage w CT stosu (manifest "ct") od origin/main
 ssh pve-op drift                    # wszystkie komponenty i stosy naraz, z datą najstarszej niewdrożonej zmiany (HOM-313)
 ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan kontenerów
 ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, HOM-174)
-ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000)
+ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
 ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od origin/main
 ssh pve-op self-update              # instalacja obu z origin/main: testy, kopia, powrót przy błędzie

@@ -60,7 +60,9 @@ HOSTS = {
     "pve": {"label": "Lenovo PVE (root)", "check_from": {"127.0.0.1", "192.168.51.10"}},
     "asus": {"label": "ASUS PVE/PBS (root)", "check_from": {"192.168.51.14"}},
 }
-ALLOWED_ORIGINS = {"http://192.168.51.12:3000"}  # Homepage (custom.js wysyła polecenia z przeglądarki)
+# Homepage (custom.js wysyła polecenia z przeglądarki): CT 101 i CT 109 `krytyczne` na czas
+# przenosin panelu (HOM-359); stary adres znika po etapie 9 planu.
+ALLOWED_ORIGINS = {"http://192.168.51.12:3000", "http://192.168.51.26:3000"}
 MAX_MINUTES = 24 * 60
 RECENT_MAX = 30
 PBKDF2_ITER = 200_000

@@ -18,9 +18,11 @@ components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdum
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
-# CT 101 (deploy/<stack>/manifest.json with "ct": "101"). CT 101 is fixed in code; `.env`,
-# secrets and data directories are refused in code even if a manifest lists them.
-ct = "101"
+# the CT named by deploy/<stack>/manifest.json ("ct": "101" or "109"). The code allows only
+# CT 101 and CT 109 (HOM-359: CT 109 `krytyczne` for panel, login and vault); `cts` can only
+# narrow that. `.env`, secrets and data directories are refused in code even if a manifest
+# lists them.
+cts = ["101", "109"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich"]
@@ -116,6 +118,12 @@ snapshot = true
 kind = "ct"          # bramka: agent read-only gate (Caddy + agent browser, docker compose), HOM-309
 read_units = ["bramka.service", "docker.service", "unattended-upgrades.service"]
 restart_units = ["bramka.service"]   # recreates the containers: picks up a new bramka.env
+apt_upgrade = true
+snapshot = true
+
+[targets.109]
+kind = "ct"          # krytyczne (HOM-359): Homepage, Gatus, Beszel, Pocket ID, Vaultwarden; night only (code)
+read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
 apt_upgrade = true
 snapshot = true
 

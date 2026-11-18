@@ -3,14 +3,14 @@ type: Policy
 description: Pick a free address and keep DNS working.
 code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
-updated: 2026-11-17
+updated: 2026-11-18
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Network and IP addresses: 192.168.51.0/24
 
 ## Facts
 - `.1` router ASUS RT-AX89X (gateway, DHCP, fallback DNS); `.2`–`.9` never used; `.16`–`.99` free pool for new servers; `.100`–`.254` DHCP pool; `.255` broadcast (WoL).
-- Map: `.10` pve, `.11` VM 100 HA (`ha.home`), `.12` CT 101 docker (`immich.home`), `.13` CT 102 AdGuard, `.14` ASUS pbs+PBS, `.15` CT 103 claude, `.16` CT 104 cezar, `.17` CT 105 gh-runner, `.18` CT 201 iphone-kopia on the ASUS (HOM-120), `.19` Roomba s9+ (`roomba-s9.home`), `.20` Braava m6 (`braava-m6.home`) (IoT robots needing a fixed address for HA, HOM-275), `.21` Samsung washer (`pralka.home`), `.22` Samsung dryer (`suszarka.home`) (router reservations 2026-11-16, LocalThings in HA, HOM-264), `.23` CT 106 nas (`nas.home`, SMB 445, fixed MAC `BC:24:11:4E:A5:06` set at `pct create`, HOM-281), `.24` CT 107 lab (`lab.home`, HTTPS proxy, card `lab-https`, HOM-230), `.25` CT 108 bramka (agent gate, ports 8200–8206, fixed MAC `BC:24:11:6C:08:25`, HOM-309). `.62` Aqara Hub M3 (outside the DHCP pool, not a server; skip it when allocating). Next free: `.26` (check the map, it may have moved).
+- Map: `.10` pve, `.11` VM 100 HA (`ha.home`), `.12` CT 101 docker (`immich.home`), `.13` CT 102 AdGuard, `.14` ASUS pbs+PBS, `.15` CT 103 claude, `.16` CT 104 cezar, `.17` CT 105 gh-runner, `.18` CT 201 iphone-kopia on the ASUS (HOM-120), `.19` Roomba s9+ (`roomba-s9.home`), `.20` Braava m6 (`braava-m6.home`) (IoT robots needing a fixed address for HA, HOM-275), `.21` Samsung washer (`pralka.home`), `.22` Samsung dryer (`suszarka.home`) (router reservations 2026-11-16, LocalThings in HA, HOM-264), `.23` CT 106 nas (`nas.home`, SMB 445, fixed MAC `BC:24:11:4E:A5:06` set at `pct create`, HOM-281), `.24` CT 107 lab (`lab.home`, HTTPS proxy, card `lab-https`, HOM-230), `.25` CT 108 bramka (agent gate, ports 8200–8206, fixed MAC `BC:24:11:6C:08:25`, HOM-309), `.26` CT 109 krytyczne (planned, fixed MAC `BC:24:11:6C:09:26`, router reservation pending, HOM-359). `.62` Aqara Hub M3 (outside the DHCP pool, not a server; skip it when allocating). Next free: `.27` (check the map, it may have moved).
 - Every used static address in `.10`–`.99` has a DHCP reservation on the router (agent has no router access).
 - DHCP gives AdGuard `.13` as DNS and the router `.1` as fallback; internet must work without the Lenovo.
 - Both DNS servers must answer `*.home` identically: create the name as the host name in the router reservation, never as an AdGuard-only alias.

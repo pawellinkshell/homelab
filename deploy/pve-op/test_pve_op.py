@@ -288,13 +288,13 @@ class Fuzz(unittest.TestCase):
             self.assertEqual(p["commands"], [], text)
         if p["op"] in po.APP_OPS:
             self.assertIn(p["stack"], POL["apps"]["stacks"], text)
-            self.assertEqual((p["commands"], p["target"]), ([], "101"), text)
+            self.assertEqual((p["commands"], p["target"]), ([], po.APP_TARGET), text)
         if p["op"] == "asus-poweroff":
             self.assertEqual(p["commands"], [po.ASUS_POWEROFF], text)
             self.assertEqual(p["precondition"], "pbs-idle", text)
             return
         if p["op"] == "mkdir-app":
-            self.assertEqual(p["target"], "101", text)
+            self.assertIn(p["target"], po.APP_CTS, text)
             self.assertRegex(p["commands"][0][-1], r"^/opt/[a-z0-9][a-z0-9-]{0,39}$", text)
             self.assertEqual(p["commands"][0][4:-1], ["mkdir", "-m", "0755", "--"], text)
             return
@@ -919,6 +919,9 @@ APP_ATTACKS = [
     app([]), app([ae("x%d" % i) for i in range(41)]), app([ae("x")], post="rm -rf /"),
     app([ae("x")], targets=["pve"]), {"ct": "104", "files": [ae("x")]},
     {"ct": 101, "files": [ae("x")]}, {"files": [ae("x")]}, ["101"], app("x"),
+    {"ct": "102", "files": [ae("x")]}, {"ct": "108", "files": [ae("x")]},
+    {"ct": 109, "files": [ae("x")]}, {"ct": ["101"], "files": [ae("x")]},
+    {"ct": "109 ", "files": [ae("x")]}, {"ct": "", "files": [ae("x")]},
 ]
 
 
@@ -995,12 +998,34 @@ class AppPlan(unittest.TestCase):
             with self.subTest(stack=stack), self.assertRaises(po.Deny):
                 po.validate_app_manifest(ok, stack, POL)
         pol = json.loads(json.dumps(POL))
-        pol["apps"]["ct"] = "104"  # policy cannot move apps out of CT 101
+        pol["apps"]["cts"] = ["104"]  # policy cannot move apps out of CT 101/109
         with self.assertRaises(po.Deny):
             po.validate_app_manifest(ok, "homepage", pol)
-        pol["apps"] = {"ct": "101", "stacks": ["pve-op"]}
+        pol["apps"]["cts"] = "101"    # not a list
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest(ok, "homepage", pol)
+        pol["apps"] = {"cts": ["101"], "stacks": ["pve-op"]}
         with self.assertRaises(po.Deny):
             po.validate_app_manifest(ok, "pve-op", pol)
+
+    def test_app_manifest_ct109(self):
+        """HOM-359: a stack may live in CT 109 when code, policy cts and [targets.109] agree."""
+        m = {"ct": "109", "files": [ae("docker-compose.yml")]}
+        ct, files = po.validate_app_manifest(m, "homepage", POL)
+        self.assertEqual((ct, files[0]["dest"]), ("109", "/opt/homepage/docker-compose.yml"))
+        pol = json.loads(json.dumps(POL))
+        pol["apps"]["cts"] = ["101"]  # the policy can narrow the code list
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest(m, "homepage", pol)
+        self.assertEqual(po.validate_app_manifest(app([ae("x")]), "homepage", pol)[0], "101")
+        pol = json.loads(json.dumps(POL))
+        del pol["targets"]["109"]     # no policy target: refused
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest(m, "homepage", pol)
+        pol = json.loads(json.dumps(POL))
+        pol["apps"]["cts"] = ["101", "109", "104"]  # code wins: 104 is never an app CT
+        with self.assertRaises(po.Deny):
+            po.validate_app_manifest({"ct": "104", "files": [ae("x")]}, "homepage", pol)
 
     def test_repo_app_manifests_valid(self):
         for stack in POL["apps"]["stacks"]:
@@ -1024,6 +1049,12 @@ class AppPlan(unittest.TestCase):
                                        "/opt/firefly"],
                                       ["pct", "exec", "101", "--", "chown", "1000:1000", "--",
                                        "/opt/firefly"]],
+            "diag 109 docker": [["pct", "exec", "109", "--", "docker", "ps", "-a", "--format",
+                                 "{{.Names}}\t{{.Image}}\t{{.Status}}"]],
+            "mkdir-app 109 homepage": [["pct", "exec", "109", "--", "mkdir", "-m", "0755", "--",
+                                        "/opt/homepage"],
+                                       ["pct", "exec", "109", "--", "chown", "1000:1000", "--",
+                                        "/opt/homepage"]],
             "asus-poweroff": [po.ASUS_POWEROFF],
             "app-deploy homepage": [],
             "app-diff navidrome": [],
@@ -1037,13 +1068,19 @@ class AppPlan(unittest.TestCase):
         self.assertTrue(plan("app-deploy homepage")["mutating"])
         self.assertFalse(plan("app-diff homepage")["mutating"])
         self.assertTrue(plan("app-rollback homepage")["mutating"])
-        self.assertEqual(plan("app-rollback homepage", NOON)["target"], "101")
+        self.assertEqual(plan("app-rollback homepage", NOON)["target"], po.APP_TARGET)
+        for text in ("diag 108 docker", "mkdir-app 108 x", "mkdir-app 102 x"):
+            with self.subTest(text=text), self.assertRaises(po.Deny):
+                plan(text, NOON)
 
     def test_ct101_by_day_only_for_one_stack_and_new_dir(self):
-        self.assertEqual(plan("app-deploy homepage", NOON)["target"], "101")
+        self.assertEqual(plan("app-deploy homepage", NOON)["target"], po.APP_TARGET)
         self.assertTrue(plan("mkdir-app 101 x", NOON)["mutating"])
-        with self.assertRaises(po.Deny):
-            plan("apt-upgrade 101", NOON)  # everything else in CT 101 stays night only
+        self.assertTrue(plan("mkdir-app 109 x", NOON)["mutating"])
+        for text in ("apt-upgrade 101", "apt-upgrade 109"):
+            with self.subTest(text=text), self.assertRaises(po.Deny):
+                plan(text, NOON)  # everything else in an app CT stays night only
+        self.assertTrue(plan("apt-upgrade 109", NIGHT)["mutating"])
         for text in ("app-deploy homepage", "mkdir-app 101 x", "asus-poweroff",
                      "diag 104 config", "app-diff homepage"):
             with self.subTest(text=text), self.assertRaises(po.Deny):
@@ -1408,6 +1445,51 @@ class AppDeploy(DeployBase):
         rc, out = self.main("app-rollback", "homepage")
         self.assertEqual(rc, 3, out)
         self.assertIn("already rolled back", out)
+
+    def test_ct109_deploy_and_rollback(self):
+        """HOM-359: manifest "ct": "109" puts the stack into CT 109; rollback follows the record."""
+        self.dirs[("109", "/opt/homepage")] = "1000"
+        self.commit({"deploy/homepage/manifest.json": {"ct": "109", "files": [
+            ae("docker-compose.yml")]}, "deploy/homepage/docker-compose.yml": "services: {}\n"})
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("CT 109:/opt/homepage", out)
+        self.assertEqual(self.ct[("109", "/opt/homepage/docker-compose.yml")][0], b"services: {}\n")
+        self.assertNotIn(("101", "/opt/homepage/docker-compose.yml"), self.ct)
+        self.assertTrue(all(c[2] == "109" for c in self.calls if c[0] == "pct"))
+        self.assertEqual(self.last()["target"], "109")
+        with open(os.path.join(self.last()["backup"], "files.json")) as f:
+            self.assertEqual(json.load(f)["ct"], "109")
+        self.calls.clear()
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(("109", "/opt/homepage/docker-compose.yml"), self.ct)
+        self.assertTrue(all(c[2] == "109" for c in self.calls if c[0] == "pct"))
+        self.assertEqual(self.last()["target"], "109")
+
+    def test_rollback_record_without_ct_is_ct101(self):
+        self.deployed()
+        rec = os.path.join(self.last()["backup"], "files.json")
+        with open(rec) as f:
+            data = json.load(f)
+        data.pop("ct")                # written before HOM-359
+        with open(rec, "w") as f:
+            json.dump(data, f)
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.last()["target"], "101")
+
+    def test_rollback_record_bad_ct_refused(self):
+        self.deployed()
+        rec = os.path.join(self.last()["backup"], "files.json")
+        for bad in ("104", 101, "../101"):
+            with open(rec) as f:
+                data = json.load(f)
+            data["ct"] = bad
+            with open(rec, "w") as f:
+                json.dump(data, f)
+            with self.subTest(ct=bad):
+                self.assertEqual(self.main("app-rollback", "homepage")[0], 3)
 
     def test_rollback_refuses_changed_files_old_deploys_and_nothing(self):
         self.assertEqual(self.main("app-rollback", "homepage")[0], 3)  # never deployed
