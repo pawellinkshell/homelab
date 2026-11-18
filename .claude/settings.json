@@ -1,4 +1,8 @@
 {
+  "statusLine": {
+    "type": "command",
+    "command": "$HOME/.local/bin/node $HOME/.local/share/claude-hud/hud.mjs"
+  },
   "hooks": {
     "UserPromptSubmit": [
       {

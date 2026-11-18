@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# HOM-374: Node.js (LTS line NODE_MAJOR), pyright (npm) and claude-hud (pinned commit) for
+# the `claude` account in CT 103, all under ~/.local (the account has no sudo).
+# Daily from the user crontab (docs/agent-node.md); safe to rerun. Not run as root.
+set -euo pipefail
+
+NODE_MAJOR=22                                   # Node >= 22.18 needed by claude-hud
+HUD_COMMIT=9d2b6fa4df43c8ced61c0c23956fd291551726ac   # v0.15.3; change only in a PR
+BASE="$HOME/.local/share"
+BIN="$HOME/.local/bin"
+mkdir -p "$BASE/node" "$BIN"
+log() { echo "node-update: $*"; }
+
+node_update() {
+  local arch dist ver current tmp
+  case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) log "unknown arch"; exit 1 ;; esac
+  ver=$(curl -fsS https://nodejs.org/dist/index.json | python3 -I -c '
+import json, sys
+m = sys.argv[1]
+for x in json.load(sys.stdin):
+    if x["version"].startswith("v" + m + ".") and x["lts"]:
+        print(x["version"]); break' "$NODE_MAJOR")
+  [ -n "$ver" ] || { log "no LTS v$NODE_MAJOR found"; exit 1; }
+  current=$(readlink "$BASE/node/current" 2>/dev/null || true)
+  if [ "$current" = "$BASE/node/$ver" ] && [ -x "$BASE/node/$ver/bin/node" ]; then
+    log "node $ver is current"; return
+  fi
+  tmp=$(mktemp -d)
+  dist="node-$ver-linux-$arch.tar.xz"
+  curl -fsS -o "$tmp/$dist" "https://nodejs.org/dist/$ver/$dist"
+  curl -fsS -o "$tmp/SHASUMS256.txt" "https://nodejs.org/dist/$ver/SHASUMS256.txt"
+  (cd "$tmp" && grep " $dist\$" SHASUMS256.txt | sha256sum -c - >/dev/null)
+  mkdir "$tmp/x" && tar -xJf "$tmp/$dist" -C "$tmp/x" --strip-components=1
+  rm -rf "$BASE/node/$ver"; mv "$tmp/x" "$BASE/node/$ver"
+  ln -sfn "$BASE/node/$ver" "$BASE/node/current"
+  for b in node npm npx; do ln -sfn "$BASE/node/current/bin/$b" "$BIN/$b"; done
+  find "$BASE/node" -mindepth 1 -maxdepth 1 -type d ! -name "$ver" -exec rm -rf {} +
+  rm -rf "$tmp"
+  log "node $ver installed"
+}
+
+pyright_update() {
+  PATH="$BIN:$PATH" npm install -g --prefix "$HOME/.local" --no-fund --no-audit \
+    --loglevel=error pyright@latest
+  log "pyright $("$BIN/pyright" --version 2>&1 | head -1)"
+}
+
+hud_update() {
+  local dest="$BASE/claude-hud" tmp
+  if [ -f "$dest/.commit" ] && [ "$(cat "$dest/.commit")" = "$HUD_COMMIT" ]; then
+    log "claude-hud $HUD_COMMIT is current"; return
+  fi
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/hud.tgz" \
+    "https://codeload.github.com/jarrodwatts/claude-hud/tar.gz/$HUD_COMMIT"
+  mkdir "$tmp/x" && tar -xzf "$tmp/hud.tgz" -C "$tmp/x" --strip-components=1
+  echo "$HUD_COMMIT" > "$tmp/x/.commit"
+  rm -rf "$dest"; mv "$tmp/x" "$dest"
+  rm -rf "$tmp"
+  log "claude-hud $HUD_COMMIT installed"
+}
+
+case "${1:-all}" in
+  node) node_update ;;
+  pyright) node_update; pyright_update ;;
+  hud) hud_update ;;
+  all) node_update; pyright_update; hud_update ;;
+  *) echo "usage: node-update [all|node|pyright|hud]" >&2; exit 2 ;;
+esac
