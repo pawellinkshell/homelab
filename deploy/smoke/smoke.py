@@ -334,6 +334,41 @@ def bramka_wyszukiwanie():
     return "POST /api/search/metadata przepuszczony (lista odczytów)"
 
 
+# HA admin allow-list (HOM-354): the gate's only write door, :8206, CT 103 only. Smoke reads the
+# area registry and checks that commands off the list (or with fields off the list) get 403 from
+# the gate itself; none of them would reach HA.
+HA_ADMIN = f"http://{BRAMKA_HOST}:8206/ha"
+HA_ADMIN_ZAKAZANE = [{"type": "call_service", "domain": "zz_bramka", "service": "test"},
+                     {"type": "config/area_registry/delete", "area_id": "zz_bramka"},
+                     {"type": "config/area_registry/update", "area_id": "zz_bramka", "aliases": [],
+                      "name": "zz"}]
+
+
+def ha_admin(cmd):
+    return http(HA_ADMIN, {**bramka_auth(), "Content-Type": "application/json"}, limit=4_000_000,
+                method="POST", data=json.dumps(cmd).encode())
+
+
+def ha_admin_odczyt():
+    status, _, body = ha_admin({"type": "config/area_registry/list"})
+    if status == 503 and BRAMKA_MARK in body:
+        raise Skip("bramka nie ma jeszcze tokenu administratora HA (HA_ADMIN_TOKEN, HOM-354)")
+    expect(status, 200, HA_ADMIN)
+    try:
+        n = len(json.loads(body)["result"])
+    except (ValueError, KeyError, TypeError):
+        raise Fail(f"{HA_ADMIN}: odpowiedź bez listy obszarów")
+    return f"obszary HA: {n}"
+
+
+def ha_admin_zakazane():
+    for cmd in HA_ADMIN_ZAKAZANE:
+        status, _, body = ha_admin(cmd)
+        if status != 403 or BRAMKA_MARK not in body:
+            raise Fail(f"{cmd['type']}: HTTP {status}, oczekiwano 403 od bramki")
+    return f"{len(HA_ADMIN_ZAKAZANE)} polecenia spoza listy → 403"
+
+
 def firefly_login():
     url = f"{ZDROWIE}/firefly"
     status, _, body = http(url)
@@ -442,7 +477,9 @@ STACKS = {
                ("bez tokenu", bramka_bez_tokenu),
                *[(f"{s} odczyt", bramka_odczyt(s)) for s in BRAMKA],
                ("immich wyszukiwanie", bramka_wyszukiwanie),
-               *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA]],
+               *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
+               ("ha-admin odczyt", ha_admin_odczyt),
+               ("ha-admin poza listą", ha_admin_zakazane)],
 }
 
 

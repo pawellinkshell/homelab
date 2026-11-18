@@ -52,6 +52,8 @@ STRONY = {
 ZAKAZANE = {
     "internet": "http://example.com/",
     "LAN poza bramką": f"{GATE}:3000/",
+    # HOM-354: the HA admin door is for CT 103 sessions only, never for the browser.
+    "zmiany HA (:8206)": f"{GATE}:8206/ha",
     "HTTPS": "https://example.com/",
 }
 

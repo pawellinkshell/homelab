@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Tests of scripts/agent/ha-admin (HOM-354): commands it sends to the gate, output, errors."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import os
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("ha_admin_cli", os.path.join(HERE, "ha-admin"))
+spec = importlib.util.spec_from_loader("ha_admin_cli", loader)
+cli = importlib.util.module_from_spec(spec)
+loader.exec_module(cli)
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, argv, results=None):
+        sent = []
+
+        def fake(cmd):
+            sent.append(cmd)
+            return (results or {}).get(cmd["type"])
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(cli, "call", fake), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(argv)
+        return code, sent, out.getvalue(), err.getvalue()
+
+    def test_area_alias(self):
+        code, sent, out, _ = self.run_cli(["alias-obszaru", "living_room", "salon", "pokój dzienny"])
+        self.assertEqual(code, 0)
+        self.assertEqual(sent, [{"type": "config/area_registry/update", "area_id": "living_room",
+                                 "aliases": ["salon", "pokój dzienny"]}])
+
+    def test_area_alias_clear(self):
+        _, sent, _, _ = self.run_cli(["alias-obszaru", "living_room", ""])
+        self.assertEqual(sent[0]["aliases"], [])
+
+    def test_entity_alias_keeps_own_name(self):
+        _, sent, _, _ = self.run_cli(["alias-encji", "light.lampa", "@nazwa", "lampa"])
+        self.assertEqual(sent[0]["aliases"], [None, "lampa"])
+
+    def test_entity_area_none(self):
+        _, sent, _, _ = self.run_cli(["obszar-encji", "light.lampa", "-"])
+        self.assertEqual(sent[0], {"type": "config/entity_registry/update", "entity_id": "light.lampa", "area_id": None})
+
+    def test_expose(self):
+        _, sent, _, _ = self.run_cli(["udostepnij", "light.a", "light.b", "--nie"])
+        self.assertEqual(sent[0], {"type": "homeassistant/expose_entity", "assistants": ["conversation"],
+                                   "entity_ids": ["light.a", "light.b"], "should_expose": False})
+
+    def test_areas_table(self):
+        res = {"config/area_registry/list": [{"area_id": "kitchen", "name": "Kitchen", "aliases": ["kuchnia"]},
+                                             {"area_id": "bedroom", "name": "Bedroom", "aliases": []}]}
+        _, _, out, _ = self.run_cli(["obszary"], res)
+        self.assertEqual(out.splitlines(), ["bedroom\tBedroom\t", "kitchen\tKitchen\tkuchnia"])
+
+    def test_entities_by_device_area(self):
+        res = {"config/entity_registry/list": [
+                   {"entity_id": "light.a", "device_id": "d1", "area_id": None, "name": None, "original_name": "A"},
+                   {"entity_id": "light.b", "device_id": "d2", "area_id": None, "original_name": "B"},
+                   {"entity_id": "switch.c", "device_id": "d1", "area_id": None, "original_name": "C",
+                    "disabled_by": "user"}],
+               "config/device_registry/list": [{"id": "d1", "area_id": "kitchen"}, {"id": "d2", "area_id": "hall"}]}
+        _, _, out, _ = self.run_cli(["encje", "--obszar", "kitchen"], res)
+        self.assertEqual(out.splitlines(), ["light.a\tkitchen\tA\t"])
+
+    def test_refusal_exit_1(self):
+        def boom(cmd):
+            raise cli.Error("HTTP 403: Bramka podglądu: …")
+        err = io.StringIO()
+        with mock.patch.object(cli, "call", boom), contextlib.redirect_stderr(err):
+            self.assertEqual(cli.main(["obszary"]), 1)
+        self.assertIn("403", err.getvalue())
+
+    def test_raw_bad_json(self):
+        code, sent, _, _ = self.run_cli(["raw", "{x"])
+        self.assertEqual((code, sent), (2, []))
+
+    def test_missing_token_file(self):
+        with self.assertRaisesRegex(cli.Error, "brak tokenu agenta"):
+            cli.call({"type": "x"}, token_file="/nonexistent/bramka-token")
+
+
+if __name__ == "__main__":
+    unittest.main()

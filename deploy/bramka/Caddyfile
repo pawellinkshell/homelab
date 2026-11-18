@@ -16,6 +16,8 @@
 # with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
 # only. Agents drive the browser through :8205 (same source and token rules).
 #
+# Exception: :8206 writes to Home Assistant through an allow-list (HOM-354, block above :8299).
+#
 # The credentials are read-only in the apps themselves (Immich key with *.read only, Paperless
 # account `bramka` with view_* only, PVE token with PVEAuditor). The method filter is the second
 # lock, for apps that change data on a POST we did not foresee.
@@ -224,6 +226,37 @@
 				# MCP streams tool results (SSE): pass them on at once.
 				flush_interval -1
 			}
+		}
+	}
+}
+
+# Home Assistant configuration changes (HOM-354): the one write door of the gate. Only CT 103
+# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204 only) with
+# the agent token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
+# each websocket command against its allow-list (area/entity aliases, entity area, Assist
+# exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.
+# Writes and refusals: /var/log/bramka/ha-admin.log.
+:8206 {
+	@obcy not remote_ip 192.168.51.15
+	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	@polaczenie header Upgrade *
+	log {
+		output file /logi/dostep.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+	route {
+		respond @obcy "Bramka podglądu: zmiany w HA tylko z CT 103" 403
+		respond @bez_tokenu "Bramka podglądu: brak tokenu agenta" 401
+		respond @polaczenie "Bramka podglądu: WebSocket zablokowany" 403
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy ha-admin:8080 {
+			header_up -Cookie
+			header_up -X-Forwarded-*
 		}
 	}
 }

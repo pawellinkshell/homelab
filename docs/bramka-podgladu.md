@@ -12,6 +12,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Paperless-ngx | `http://192.168.51.25:8202` | token konta `bramka` (tylko `view_*`) |
 | Proxmox VE Lenovo (API) | `http://192.168.51.25:8203` | token `bramka@pve!podglad`, rola `PVEAuditor` |
 | Home Assistant (API) | `http://192.168.51.25:8204` | token użytkownika `bramka` (bez administratora) — **wstrzymane** do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247), do tego czasu `503` |
+| Zmiany w Home Assistant (tylko CT 103) | `http://192.168.51.25:8206/ha` (`POST`, polecenie WebSocket HA jako JSON; narzędzie `scripts/agent/ha-admin`) | token administratora HA — tylko operacje z listy, patrz [niżej](#zmiany-w-home-assistant) ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bez tokenu `503` |
 | Przeglądarka dla agentów (MCP) | `http://192.168.51.25:8205/mcp` | — (przeglądarka otwiera tylko porty 8200–8204, patrz [niżej](#przeglądarka-dla-agentów)) |
 
 Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
@@ -46,6 +47,36 @@ ssh pve-op logs 108 bramka.service
 ```
 
 Właściciel (na `pve`): `pct exec 108 -- grep -c '"status":403' /var/log/bramka/dostep.log`.
+
+## Zmiany w Home Assistant
+
+Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracji ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)). To jedyny port bramki, który zapisuje.
+
+- **Kto**: tylko sesje Claude'a w CT 103 (`192.168.51.15`), z tokenem agenta. CT 104 (Cezar) i przeglądarka agentów dostają odmowę (przeglądarka sięga tylko portów `8200`–`8204`).
+- **Jak**: `POST http://192.168.51.25:8206/ha` z jednym poleceniem [WebSocket HA](https://developers.home-assistant.io/docs/api/websocket) w JSON, np. `{"type": "config/area_registry/update", "area_id": "living_room", "aliases": ["salon"]}`. Kontener `ha-admin` w CT 108 sprawdza polecenie i wysyła je do HA z tokenem administratora `HA_ADMIN_TOKEN`, którego agent nigdy nie widzi.
+- **Dozwolone** (wszystko inne, także dodatkowe pola, → `403` „Bramka podglądu: …”):
+
+| Polecenie | Pola | Do czego |
+|---|---|---|
+| `config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`, `homeassistant/expose_entity/list` | — | odczyt obszarów, urządzeń, encji i tego, co widzi Assist |
+| `config/area_registry/update` | `area_id`, `aliases` | aliasy obszaru (nazwy dla asystenta głosowego, np. „salon”) |
+| `config/entity_registry/update` | `entity_id`, `aliases` i/lub `area_id` | aliasy encji, przypisanie encji do obszaru |
+| `homeassistant/expose_entity` | `assistants` = `["conversation"]`, `entity_ids`, `should_expose` | udostępnienie encji dla Assist (tylko lokalny asystent, nigdy Alexa ani Google) |
+
+- **Nie da się**: zmienić nazwy, usunąć ani utworzyć obszaru, wywołać usługi (np. włączyć światła), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
+- **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
+- **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.
+
+Narzędzie agenta (CT 103):
+
+```bash
+scripts/agent/ha-admin obszary                          # area_id, nazwa, aliasy
+scripts/agent/ha-admin encje --obszar living_room --domena light
+scripts/agent/ha-admin alias-obszaru living_room salon "pokój dzienny"
+scripts/agent/ha-admin alias-encji light.lampa @nazwa "lampa stojąca"
+scripts/agent/ha-admin obszar-encji light.lampa living_room
+scripts/agent/ha-admin udostepnij light.lampa
+```
 
 ## Przeglądarka dla agentów
 

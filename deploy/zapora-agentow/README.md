@@ -23,6 +23,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 |---|---|---|---|
 | AdGuard `192.168.51.13:53`, router `192.168.51.1:53` | ✅ | ✅ | DNS |
 | Bramka `192.168.51.25:8200–8205` (CT 108) | ✅ | ✅ | jedyna droga do Immicha, Paperlessa, API PVE i HA oraz przeglądarki agentów (`8205`); `8200` to testy zdrowia wszystkich aplikacji |
+| Bramka `192.168.51.25:8206` (CT 108) | ✅ | ❌ | zmiany konfiguracji Home Assistant przez listę dozwolonych operacji, tylko sesje Claude'a w CT 103 ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354)); bramka i tak wpuszcza tu tylko CT 103 |
 | `pve` `192.168.51.10:22` | ✅ | ✅ | `ssh pve-op` (oba), pasy 2 i 3 `ssh pve` / `pve-ask` (CT 103) |
 | ping (ICMP) w LAN | ✅ | ✅ | diagnostyka |
 | **Wyjątek:** Paperless MCP `192.168.51.12:8130` | ✅ | ✅ | agenci szukają dokumentów przez MCP; MCP ma własny token na każdy CT i sam działa tylko do odczytu, więc bramka nic by nie dodała |
