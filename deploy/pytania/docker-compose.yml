@@ -3,7 +3,7 @@
 #   claude   udaje API Ollamy (integracja Ollama w HA)   192.168.51.12:11434
 #   whisper  mowa na tekst dla dowolnych pytań (Wyoming)  192.168.51.12:10301
 # Polecenia domowe dalej rozpoznaje HA lokalnie („Preferuj obsługę poleceń lokalnie”); do Claude'a
-# idzie tylko to, czego HA nie zna. Claude nie ma tokenu HA; przy poleceniach tylko wybiera narzędzie (HOM-376), wykonuje je HA.
+# idzie tylko to, czego HA nie zna. Claude nie ma narzędzi ani tokenu HA: tylko odpowiada.
 # Stos „glos” (Piper, Speech-to-Phrase) jest osobno i zostaje bez zmian.
 services:
   claude:
