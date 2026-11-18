@@ -226,6 +226,22 @@ def homepage_dysk():
     return f"{d['procent']} % zajęte, wolne {d['wolne_gb']} GB"
 
 
+CT101_MEM_WARN = 85  # % (HOM-358), the same threshold as hoststats
+
+
+def homepage_pamiec():
+    s = get_json(f"{ZDROWIE}/hoststats")
+    if not isinstance(s, dict) or "pamiec_ct101" not in s:
+        raise Skip("hoststats bez pola pamiec_ct101 (stara wersja?)")
+    m = s["pamiec_ct101"]
+    if not m:
+        raise Skip("hoststats: brak świeżego odczytu pamięci CT 101 z PVE")
+    if m["procent"] >= CT101_MEM_WARN:
+        raise Fail(f"pamięć CT 101 zajęta w {m['procent']} % ({m['uzyte_gib']} z {m['limit_gib']} GiB), "
+                   f"próg {CT101_MEM_WARN} %: docs/monitoring.md")
+    return f"{m['procent']} % zajęte ({m['uzyte_gib']} z {m['limit_gib']} GiB)"
+
+
 def immich_ping():
     if get_json(f"{ZDROWIE}/immich").get("res") != "pong":
         raise Fail("Immich /api/server/ping: brak „pong”")
@@ -457,6 +473,7 @@ STACKS = {
                 ("router zgodny", router_same_answer)],
     "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats),
                  ("dysk CT 101", homepage_dysk),
+                 ("pamięć CT 101", homepage_pamiec),
                  ("Beszel", simple(f"{ZDROWIE}/beszel")),
                  ("Gatus", simple(f"{ZDROWIE}/gatus", b"UP"))],
     "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],

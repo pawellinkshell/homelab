@@ -30,6 +30,34 @@ Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`)
 
 Dane obu narzędzi leżą na dysku CT 101 (`/opt/homepage/beszel-data`, `beszel-agent-data`, `gatus-data`), więc obejmuje je nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
 
+## Pamięć CT 101: limity kontenerów
+
+> Zadanie: [HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358).
+
+**Co się stało 18.11.2026.** CT 101 ma 10 GiB RAM i 512 MiB swapu. Przed 12:22 kontenery zajmowały razem ok. 8,7 GB (Beszel). O 12:22:25 Paperless zaczął przyjmować wgrany przez stronę „Zeskanowany dokument.pdf”: 1 strona, 1,6 MB, ale obraz 2118 × 3153 px zapisany jako 72 dpi, czyli strona 74 × 111 cm. Odczyt kodów kreskowych (ASN, `TAG:`) renderuje każdą stronę w 300 dpi, więc z tej strony powstał obraz 8825 × 13 138 px (116 Mpx). Sam ten krok zajmuje ok. 1,6 GB (pomiar w kontenerze testowym z limitem 3 GB: 1,61 GB, 18 s). Razem z resztą przekroczyło to 10 GiB, swap zapełnił się w 100 % i CT 101 przestał odpowiadać; Beszel nie zapisał już żadnej próbki po 12:22. Krok paragonu w `terminy` nie zdążył się uruchomić. OCR tego samego pliku (OCRmyPDF z czyszczeniem, prostowaniem i obracaniem) bierze tylko 0,33 GB. Tak zapisuje strony iPhone (Pliki → Skanuj dokumenty).
+
+**Poprawka w Paperlessie.** Kody kreskowe szuka teraz w 150 dpi (`PAPERLESS_CONSUMER_BARCODE_DPI`): ta sama strona ma 29 Mpx, a naklejka ASN z dokumentu 589 nadal się czyta. OCR odrzuca strony powyżej 150 Mpx (`PAPERLESS_OCR_MAX_IMAGE_PIXELS`) zamiast zajmować pamięć.
+
+**Limity (`mem_limit` w plikach compose).** Wartość = szczyt z Beszela (15–18.11) albo z pomiaru + zapas. Gdy kontener dojdzie do limitu, jądro zabija proces w **tym** kontenerze, a reszta CT 101 działa dalej. Suma limitów trzech ciężkich stosów: 9,75 GiB (< 10 GiB).
+
+| Kontener | Szczyt | Limit |
+|---|---|---|
+| `paperless-webserver` | ~1 GB bez pracy, +1,6 GB przy dużym skanie | 3 GiB |
+| `paperless-terminy` | 88 MB (+ `claude -p`, `pdftoppm`) | 768 MiB |
+| `paperless-gotenberg` | 344 MB | 768 MiB |
+| `paperless-tika` | 290 MB | 768 MiB |
+| `immich_server` | 1,26 GB | 2 GiB |
+| `immich_machine_learning` | 329 MB (modele CLIP i twarzy ok. 1 GB) | 1,25 GiB |
+| `jellyfin` | 295 MB (transkodowanie na iGPU) | 1,25 GiB |
+| `pytania-whisper` (HOM-355), `pytania` | 1,2 GB, 0,1 GB | 1,5 GiB, 512 MiB (już były) |
+| `essentia` (beets) | 1,23 GB | 3 GiB (już był) |
+
+Bez limitu zostały małe kontenery (bazy, Redis, Tailscale, Homepage, Grafana, poczta). Każdy nowy ciężki kontener dostaje `mem_limit` od razu. Kontenery testowe uruchamiamy zawsze z `--memory`.
+
+**Jak sprawdzić, czy kontener zabił limit:** `docker inspect -f '{{.State.OOMKilled}}' <kontener>`; zużycie teraz: `docker stats --no-stream`; historia: Beszel (strona kontenera, wykres pamięci).
+
+**Alarm.** Gdy pamięć CT 101 (wartość z PVE, bez pamięci podręcznej, czyli to samo co w panelu Proxmoxa) przekroczy **85 %**, linia „hosty” na kafelku „Stan homelabu” żółknie (≥ 95 % czerwona), a „Testy działania” pokazują błąd `homepage: pamięć CT 101`. Źródło: `hoststats` (`/api/summary` → `pamiec_ct101`, odczyt z PVE co minutę) + smoke co 30 min.
+
 ## Dysk CT 101: polityka miejsca
 
 Stan 15.11.2026: dysk systemowy CT 101 ma 59 GB i był zajęty w 90 %. Prawie całość to obrazy Dockera (40,7 GB) i pamięć podręczna budowania (6 GB).

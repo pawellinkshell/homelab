@@ -70,11 +70,21 @@ services:
       PAPERLESS_CONSUMER_ENABLE_BARCODES: "true"
       PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE: "true"
       PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE: "true"
+      # HOM-358: iPhone scans (Files → Scan Documents) store the page image as 72 dpi, so a page is
+      # ~74 × 111 cm and the barcode pass at the default 300 dpi rendered 116 Mpx (~1.6 GB) and froze
+      # CT 101. At 150 dpi the same page is 29 Mpx; the ASN label of doc 589 still reads (tested).
+      PAPERLESS_CONSUMER_BARCODE_DPI: 150
+      # Guard for OCR: pages above 150 Mpx fail with an error instead of eating memory
+      # (18.11 scan: 116 Mpx at 300 dpi, OCR peak 0.33 GB). Downscaling stored scans: HOM-361.
+      PAPERLESS_OCR_MAX_IMAGE_PIXELS: 150000000
       # Readable files in media/ without Paperless (HOM-107): year/correspondent/type – title.pdf
       PAPERLESS_FILENAME_FORMAT: '{{ created_year }}/{{ correspondent or "bez-korespondenta" }}/{% if document_type %}{{ document_type }} – {% endif %}{{ title }}'
       # Share CT 101 (4 cores) with Immich and Jellyfin.
       PAPERLESS_TASK_WORKERS: 1
       PAPERLESS_THREADS_PER_WORKER: 2
+    # Memory limit (HOM-358): 18.11 a 1-page scan with a 116 Mpx page (barcode pass at 300 dpi, ~1.6 GB)
+    # on top of ~1 GB idle froze all of CT 101. Above the limit the kernel kills only this container.
+    mem_limit: 3g
     restart: unless-stopped
   gotenberg:
     image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
@@ -85,6 +95,7 @@ services:
       - "--chromium-allow-list=^file:///tmp/.*"
       # Converter (HOM-109): large presentations take longer than the default 30 s.
       - "--api-timeout=300s"
+    mem_limit: 768m  # HOM-358: peak 344 MB (Beszel 15–18.11)
     restart: unless-stopped
     labels:
       # WUD: only 8.x, as in renovate.json; Paperless 3.4 speaks the Gotenberg 8 API (HOM-214, HOM-248).
@@ -124,6 +135,7 @@ services:
       - webserver
     user: "1000:1000"
     command: ["loop"]
+    mem_limit: 768m  # HOM-358: peak 88 MB + claude -p and pdftoppm slices
     environment:
       # Second step (HOM-166, HOM-215): Claude Code (`claude -p`, no tools) on the owner's Claude
       # subscription fills what the rules left empty in documents tagged do-claude; no
@@ -202,6 +214,7 @@ services:
     restart: unless-stopped
   tika:
     image: apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb
+    mem_limit: 768m  # HOM-358: peak 290 MB; JVM heap defaults to 1/4 of the limit
     restart: unless-stopped
   tailscale:
     image: tailscale/tailscale:v1.104.7@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4

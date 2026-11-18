@@ -38,4 +38,6 @@ services:
       - ./config:/config
       - /mnt/crucial/cache/jellyfin:/cache
       - /mnt/crucial/media/filmy:/media/filmy:ro
+    # HOM-358: peak 295 MB; transcoding runs on the iGPU (QSV), ffmpeg counts towards the limit.
+    mem_limit: 1280m
     restart: unless-stopped
