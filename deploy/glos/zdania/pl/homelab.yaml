@@ -19,6 +19,8 @@ intents:
       - sentences:
           - "(włącz|zapal|wyłącz|zgaś) (światło|światła) w {area}"
           - "(włącz|zapal|wyłącz|zgaś) {area} światła"
+          # Bez pokoju (HOM-371): HA wstawia obszar satelity albo pyta o pokój; zdania w ../../ha-zdania/pl/.
+          - "(zgaś|zapal) [to|te] (światło|światła)"
   HomelabWszystkieSwiatla:
     data:
       - sentences:
