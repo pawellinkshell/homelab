@@ -1,0 +1,83 @@
+# Metryki każdego kontenera i stosu w CT 101 (HOM-360). CT 101: /opt/metryki. Opis: deploy/metryki/README.md.
+# Wyjście: http://192.168.51.12:8180/metrics (format Prometheusa, bez sekretów), zbiera magazyn poza CT 101.
+# Stos nie ma własnych danych do kopii: ./rozmiary to wynik pomiaru, odtwarza się sam po starcie.
+services:
+  # Dostęp do API Dockera tylko do odczytu: lista kontenerów, statystyki, /system/df, /info.
+  # Bez portu i w sieci wewnętrznej: /containers/<id>/json (Env z sekretami) nie wychodzi poza stos.
+  metryki-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: metryki-proxy
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: "1"
+      SYSTEM: "1"
+      INFO: "1"
+      POST: "0"
+    networks: [wewnetrzna]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Eksporter: co 15 s RAM, CPU, sieć, I/O i procesy każdego kontenera, co 30 min zajętość dysku
+  # (wolumeny, obrazy, warstwy) z /system/df, plus rozmiary katalogów od metryki-rozmiary.
+  metryki:
+    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    container_name: metryki
+    restart: unless-stopped
+    user: "1000:1000"
+    mem_limit: 128m
+    command: ["python", "-u", "-I", "/app/eksporter.py"]
+    labels:
+      # WUD: tylko wydania 3.13.x, tak jak w renovate.json (HOM-50). $$ = znak $ w compose.
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    depends_on: [metryki-proxy]
+    environment:
+      DOCKER_HOST: tcp://metryki-proxy:2375
+      PORT: "9180"
+    ports:
+      - "192.168.51.12:8180:9180"
+    networks: [wewnetrzna, lan]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./eksporter.py:/app/eksporter.py:ro
+      - ./rozmiary:/rozmiary:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9180/zdrowie', timeout=5)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  # Rozmiary /opt/<stos> i katalogów danych z /mnt/crucial co 6 h (poza oknem backupu 01:00–05:30).
+  # Bez sieci i tylko do odczytu: widzi pliki aplikacji (w tym .env), więc nie może ich nigdzie wysłać.
+  # Root tylko z DAC_READ_SEARCH (przejście przez katalogi 700 innych użytkowników), bez innych uprawnień.
+  metryki-rozmiary:
+    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    container_name: metryki-rozmiary
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["python", "-u", "-I", "/app/rozmiary.py"]
+    labels:
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./rozmiary.py:/app/rozmiary.py:ro
+      - ./rozmiary:/rozmiary
+      - /etc/localtime:/etc/localtime:ro
+      - /opt:/host/opt:ro
+      - /mnt/crucial:/host/mnt/crucial:ro
+
+networks:
+  wewnetrzna:
+    internal: true
+  lan: {}

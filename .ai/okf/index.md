@@ -23,6 +23,7 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [zdrowie](zdrowie.md) - health data: Garmin, Withings, Tanita raw archive, Grafana :8150, HOM-278
 * [immich](immich.md) - Immich library in CT 101: storage, agent read access, duplicates (HOM-9)
 * [tailscale](tailscale.md) - *.ts.net names for apps: sidecars, `tailnet` stack (immich, ha, pliki, status, kontenery), subnet route
+* [monitoring](monitoring.md) - per-stack/per-container metrics of CT 101 (stack `metryki` :8180), Beszel/Gatus pointers, store in CT 109
 * [nas](nas.md) - network disk: CT 106 Samba, /mnt/szybki HDD, nas-dysk, SMART/usage check, HOM-281
 
 Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.
