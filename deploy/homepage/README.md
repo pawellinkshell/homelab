@@ -160,14 +160,14 @@ Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia 
 Grupa „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42), od [HOM-240](https://linear.app/pawel-linkshell-homelab/issue/HOM-240) dwa kafelki zbiorcze) jest na stronie Kopie i aktualizacje:
 
 - **Systemy** (`GET /api/updates/systemy`): wiersz na host Proxmox (stan pakietów, restart, wersja PVE) i na każdy CT z `LXC_TILES` (pakiety; auto-poprawki tylko, gdy coś jest nie tak).
-- **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
+- **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 i CT 109 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
 
 Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera stronę szczegółów `http://192.168.51.26:8080/szczegoly/<pozycja>` (`lenovo`, `asus`, `ct101`…, `stos-<projekt>`, `adguard`, `homeassistant`): pełna lista czekających pakietów albo obrazów stosu ([HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)). Szczegóły jednej usługi (wersja obecna i dostępna, lista pakietów) są dalej pod `GET /api/updates/<usługa>` (np. `ct101`, `lenovo`, `immich`). Te adresy zostają bez zmian, bo czytają je inne narzędzia. Dane pochodzą z trzech źródeł:
 
 | Źródło | Kafelki | Jak |
 |---|---|---|
 | Raporty [`update-report`](../update-report/README.md) z hostów | Systemy (hosty i CT), w Aplikacjach: AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Wiersz CT dopisuje „auto-poprawki”, gdy [`unattended-upgrades`](../unattended-upgrades/README.md) ma ostrzeżenie (wyłączone, błąd) |
-| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
+| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 i CT 109 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. Kontenery CT 109 widzi osobny WUD ze stosu [`wud-krytyczne`](../wud-krytyczne/README.md) (`http://192.168.51.26:8190`, token `HOSTSTATS_WUD_KRYTYCZNE_TOKEN`, [HOM-368](https://linear.app/pawel-linkshell-homelab/issue/HOM-368)); `hoststats` łączy oba odczyty, a wiersz „What's Up Docker (CT 109)” ostrzega, gdy drugi WUD nie odpowiada. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
 | GitHub (wydania) | Aplikacje: AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
 | Oznaczenie | Znaczenie |
@@ -209,10 +209,10 @@ Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; a
 
 ## Zrzuty panelu
 
-Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker` (CT 101) i `ssh krytyczne` (CT 109):
+Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker`:
 
 ```bash
-# działający panel (192.168.51.26:3000, CT 109)
+# działający panel (192.168.51.26:3000)
 python3 scripts/homepage/zrzuty.py
 # wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
 python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-240
@@ -221,8 +221,8 @@ python3 scripts/homepage/zrzuty.py --strony start,ai --szerokosci 390
 ```
 
 - Pliki trafiają do `zrzuty-homepage/<data-czas>/` (`<strona>-<szerokość>.jpg`), zmienia to `--wyjscie`.
-- W CT 103 nie ma przeglądarki. Skrypt uruchamia w CT 101 tymczasowy kontener Gotenberg (ten sam obraz co w Paperless, nic nie jest pobierane, z `--memory`), który po LAN odwołuje się do panelu w CT 109. Obrazy wracają przez `ssh`. Na koniec, także po błędzie, skrypt usuwa kontenery, sieć i pliki tymczasowe. Nic nie zależy od sieci `homepage_default` w CT 101.
-- `--zrodlo galaz` kopiuje `deploy/homepage/config` z bieżącej gałęzi do katalogu tymczasowego w CT 109 (`ssh krytyczne`) i uruchamia tam tymczasowy Homepage oraz `hoststats` z kodu gałęzi, na własnej sieci Dockera i z `--memory` (384 m i 128 m; CT 109 ma 2 GiB). Obraz, `.env` i dane `hoststats` (kopia `/opt/homepage/hoststats-data`) pochodzą z żywego panelu w CT 109 ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367), [HOM-369](https://linear.app/pawel-linkshell-homelab/issue/HOM-369)). Podgląd jest chwilowo opublikowany na `192.168.51.26`, porty 39000–39900 (Homepage) i o jeden wyższy (`hoststats`), żeby Gotenberg w CT 101 go widział. Przełączniki kafelka Claude w podglądzie nie działają (claude-gate przyjmuje tylko adres `:3000`), liczniki w menu też nie. To nie błąd.
+- W CT 103 nie ma przeglądarki. Skrypt uruchamia w CT 101 tymczasowy kontener Gotenberg (ten sam obraz co w Paperless, nic nie jest pobierane) w sieci `homepage_default`, a obrazy wracają przez `ssh`. Na koniec, także po błędzie, usuwa kontenery i pliki tymczasowe.
+- `--zrodlo galaz` kopiuje `deploy/homepage/config` z bieżącej gałęzi do katalogu tymczasowego w CT 101 i uruchamia obok tymczasowy Homepage (ten sam obraz i ten sam `.env` co panel, bez publikowania portu). Przełączniki kafelka Claude w podglądzie nie działają (claude-gate przyjmuje tylko adres `:3000`), liczniki w menu też nie. To nie błąd.
 - `--linear HOM-xx` wysyła zrzuty jako jeden komentarz do zadania w Linear; opis PR linkuje ten komentarz. Zrzuty celowo nie trafiają do repo: widać na nich saldo, nazwy dokumentów i liczby wiadomości, a komentarz w Linear da się usunąć, historii git nie.
 - Pełna wysokość: Gotenberg nie robi zrzutu całej strony, a Homepage przewija treść w `#inner_wrapper`. Skrypt najpierw mierzy wysokość strony w ramce o danej szerokości, potem robi zrzut o tej wysokości. Jedna strona w dwóch szerokościach to ok. 30 s.
 

@@ -700,7 +700,7 @@
     - Aplikacje:
         icon: mdi-docker
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md
-        description: Obrazy Docker w CT 101 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację · wiersz otwiera obrazy stosu
+        description: Obrazy Docker w CT 101 i CT 109 (Renovate i WUD), AdGuard i Home Assistant · jeden wiersz na aplikację · wiersz otwiera obrazy stosu
         widget:
           type: customapi
           url: http://hoststats:8080/api/updates/aplikacje
