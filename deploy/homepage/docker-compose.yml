@@ -48,6 +48,8 @@ services:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     ports:
       - "192.168.51.12:8080:8080"
+    environment:
+      WUD_KRYTYCZNE_URL: http://192.168.51.26:8190  # drugi WUD, w CT 109 (HOM-368)
     env_file:
       - path: .env
         required: false

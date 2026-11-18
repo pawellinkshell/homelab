@@ -590,6 +590,7 @@ REPORT_DIR = os.environ.get("HOSTSTATS_REPORTS", "/data/reports")
 REPORT_MAX = 512 * 1024           # B — limit wielkości raportu
 REPORT_STALE = 3 * 3600           # s — raport z pve starszy niż to: ostrzeżenie (timer co godzinę)
 WUD_URL = os.environ.get("WUD_URL", "http://wud:3000")
+WUD_KRYTYCZNE_URL = os.environ.get("WUD_KRYTYCZNE_URL", "")  # drugi WUD, w CT 109 (HOM-368); pusty = wyłączony
 WUD_INTERVAL = 10 * 60            # s między odczytami WUD
 GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
 GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
@@ -608,7 +609,7 @@ LXC_ON_ASUS = {"201"}
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
 PINNED_BY = {"immich_postgres": "ustala Immich"}
 
-UPD = {"wud": None, "wud_ts": None, "wud_error": None, "github": {}, "github_ts": 0}
+UPD = {"wud": None, "wud_ts": None, "wud_error": None, "wud109": None, "wud109_ts": None, "wud109_error": None, "github": {}, "github_ts": 0}
 
 
 def load_report(host):
@@ -650,6 +651,18 @@ def updates_collector():
         except Exception as e:
             with LOCK:
                 UPD["wud_error"] = f"{type(e).__name__}: {e}"[:200]
+        if WUD_KRYTYCZNE_URL:
+            try:
+                req = urllib.request.Request(
+                    f"{WUD_KRYTYCZNE_URL}/api/containers",
+                    headers={"Authorization": f"Bearer {os.environ.get('HOSTSTATS_WUD_KRYTYCZNE_TOKEN', '')}"})
+                with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                    items = json.load(r)
+                with LOCK:
+                    UPD.update(wud109={c.get("name"): c for c in items}, wud109_ts=time.time(), wud109_error=None)
+            except Exception as e:
+                with LOCK:
+                    UPD["wud109_error"] = f"{type(e).__name__}: {e}"[:200]
         try:
             task = read_vzdump()
             with LOCK:
@@ -860,7 +873,7 @@ STACK_NAMES = {"immich": "Immich", "immich-power-tools": "Immich Power Tools", "
                "firefly": "Firefly III", "jellyfin": "Jellyfin", "navidrome": "Navidrome",
                "paperless": "Paperless-ngx", "pocket-id": "Pocket ID", "poczta": "Poczta", "spliit": "Spliit",
                "glos": "Asystent głosowy", "pytania": "Pytania do Claude'a", "wymiana": "Wymiana plików", "zdrowie": "Zdrowie",
-               "metryki": "Metryki stosów"}
+               "metryki": "Metryki stosów", "wud-krytyczne": "WUD (CT 109)"}
 
 
 def compact(stan):
@@ -923,7 +936,13 @@ def apps_items():
         if err:
             rows.append(("What's Up Docker", f"⚠️ nie odpowiada · dane z {when(ts)}", None))
         stacks = {}
-        for name, c in wud.items():
+        with LOCK:
+            wud109, err109 = UPD["wud109"], UPD["wud109_error"]
+        if WUD_KRYTYCZNE_URL and wud109 is None:
+            rows.append(("WUD (CT 109)", f"⚠️ brak danych z CT 109 ({err109 or 'pierwszy odczyt'})", None))
+        elif err109:
+            rows.append(("WUD (CT 109)", "⚠️ nie odpowiada · dane sprzed chwili", None))
+        for name, c in {**wud, **(wud109 or {})}.items():
             # Bez projektu compose to kontener jednorazowy (np. podgląd zrzutów), nie stos z repo.
             project = (c.get("labels") or {}).get("com.docker.compose.project")
             if project:
@@ -2190,7 +2209,7 @@ def update_details(key):
     if key.startswith("stos-"):
         project = key[5:]
         with LOCK:
-            wud = UPD["wud"] or {}
+            wud = {**(UPD["wud"] or {}), **(UPD["wud109"] or {})}
         items = sorted((n, c) for n, c in wud.items()
                        if (c.get("labels") or {}).get("com.docker.compose.project") == project)
         if not items:

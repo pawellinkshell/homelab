@@ -1,0 +1,48 @@
+# What's Up Docker dla CT 109 krytyczne (HOM-368). CT 109: /opt/wud-krytyczne. Opis: README.md.
+# Sprawdza, czy są nowsze wersje obrazów kontenerów w CT 109 (Homepage, Gatus, Pocket ID… po przenosinach,
+# HOM-359). Nic nie aktualizuje (bez triggerów). hoststats w CT 101 czyta API tokenem tylko do odczytu
+# i dokłada wiersze do kafelka „Aplikacje”.
+services:
+  wud-krytyczne:
+    image: getwud/wud:9.8.0@sha256:5a45a94c2c3e9c26e052c62bbc5bef9f945e3f7826dc446b5c71586a1238ed40
+    container_name: wud-krytyczne
+    restart: unless-stopped
+    mem_limit: 192m
+    depends_on: [docker-socket-proxy]
+    environment:
+      WUD_WATCHER_LOCAL_HOST: docker-socket-proxy
+      WUD_WATCHER_LOCAL_PORT: "2375"
+      WUD_WATCHER_LOCAL_CRON: "47 */6 * * *"
+    env_file:
+      - path: wud.env
+        required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
+    ports:
+      - "192.168.51.26:8190:3000"  # API za tokenem; czyta je hoststats z CT 101
+    networks: [wewnetrzna, lan]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./wud-store:/store
+      - /etc/localtime:/etc/localtime:ro
+
+  # Dostęp do API Dockera tylko do odczytu, bez portu i w sieci wewnętrznej.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: wud-krytyczne-proxy
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      INFO: "1"
+      POST: "0"
+    networks: [wewnetrzna]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+networks:
+  wewnetrzna:
+    internal: true
+  lan:

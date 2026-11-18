@@ -25,7 +25,7 @@ components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdum
 cts = ["101", "109"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
-          "tailnet", "pocket-id", "immich", "metryki"]
+          "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
