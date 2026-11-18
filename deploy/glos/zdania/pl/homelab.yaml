@@ -1,106 +1,142 @@
-# Własne polskie zdania dla Speech-to-Phrase 1.4.x (HOM-259), katalog /zdania/pl w kontenerze.
-#
-# Speech-to-Phrase rozpoznaje tylko zdania z szablonów. Polski zestaw wbudowany w 1.4.3 ma ich bardzo
-# mało: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz|wyłącz {nazwa}”.
-# Ten plik dokłada typowe polecenia. Każde zdanie jest wzięte z polskich testów intencji Home Assistanta
-# (github.com/home-assistant/intents, tests/pl), żeby tekst z rozpoznania zrozumiał wbudowany agent HA.
-# Nazwy intencji poniżej służą tylko porządkowi: Speech-to-Phrase przekazuje do HA sam tekst.
-#
-# Listy {area}, {name}, {floor} biorą się z HA (nazwy i aliasy obszarów, pięter i encji udostępnionych
-# dla Assist); {brightness}, {minutes}, {seconds}, {hours}, {position} to zakresy liczb z Speech-to-Phrase.
-# Polskie końcówki: HA porównuje nazwę obszaru dosłownie, więc „w salonie” działa, gdy obszar „Salon”
-# ma alias „salonie” (README, „Obszary i aliasy”).
-#
-# Po zmianie: app-deploy glos restartuje speech-to-phrase, a ten trenuje model od nowa (1–3 min).
+# GENEROWANY z deploy/glos/slownik/pl.yaml przez deploy/glos/generuj.py (HOM-375). Nie edytuj ręcznie:
+# zmień słownik i uruchom generator.
 language: pl
+lists:
+  agd:
+    values:
+    - in: pralka
+      out: pralka
+    - in: suszarka
+      out: suszarka
+    - in: zmywarka
+      out: zmywarka
+    - in: piekarnik
+      out: piekarnik
+  agd_dop:
+    values:
+    - in: pralki
+      out: pralka
+    - in: suszarki
+      out: suszarka
+    - in: zmywarki
+      out: zmywarka
+    - in: piekarnika
+      out: piekarnik
 intents:
-  HomelabSwiatlaWObszarze:
+  HomelabSwiatlaWPokoju:
     data:
-      - sentences:
-          - "(włącz|zapal|wyłącz|zgaś) (światło|światła) w {area}"
-          - "(włącz|zapal|wyłącz|zgaś) {area} światła"
-          # Bez pokoju (HOM-371): HA wstawia obszar satelity albo pyta o pokój; zdania w ../../ha-zdania/pl/.
-          - "(zgaś|zapal) [to|te] (światło|światła)"
-  HomelabWszystkieSwiatla:
+    - sentences:
+      - (włącz|zapal|wyłącz|zgaś) (światło|światła) (w|na) {area}
+      - (zgaś|zapal) {area} światła
+      - (włącz|wyłącz) {area} światła
+  HomelabSwiatlaTuITam:
     data:
-      - sentences:
-          - "(wyłącz|zgaś) wszystkie światła [wszędzie]"
-          - "(wyłącz|zgaś) światła w domu"
-  HomelabNazwaWObszarze:
+    - sentences:
+      - (zgaś|zapal) [to|te] (światło|światła)
+      - (włącz|wyłącz) [to|te] (światło|światła)
+  HomelabSwiatlaWDomu:
     data:
-      - sentences:
-          - "(włącz|zapal|wyłącz|zgaś) {name} w {area}"
-        requires_context:
-          domain:
-            - light
-            - switch
-            - fan
-            - media_player
-            - input_boolean
-  HomelabWentylatory:
-    data:
-      - sentences:
-          - "(włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}"
+    - sentences:
+      - (wyłącz|zgaś) światła w domu
+      - (wyłącz|zgaś) wszystkie światła w domu
   HomelabJasnosc:
     data:
-      - sentences:
-          - "ustaw (jasność|światła) w {area} na {brightness} procent"
-          - "ustaw jasność w {area} na (maksymalnie|minimalnie)"
-          - "ustaw jasność na {brightness} procent"
-      - sentences:
-          - "ustaw jasność {name} na {brightness} procent"
-        requires_context:
-          domain: light
+    - sentences:
+      - ustaw jasność w {area} na {brightness} procent
+      - ustaw jasność światła w {area} na {brightness} procent
+      - ustaw jasność na {brightness} procent
+  HomelabBarwa:
+    data:
+    - sentences:
+      - ustaw kolor światła w {area} na {color}
+      - ustaw światło w {area} na {color}
+      - ustaw kolor na {color}
+  HomelabWentylatory:
+    data:
+    - sentences:
+      - (włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}
+      - ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent
+  HomelabUrzadzeniePoNazwie:
+    data:
+    - sentences:
+      - (włącz|wyłącz) {name}
+      requires_context:
+        domain:
+        - switch
+        - fan
+        - media_player
+        - input_boolean
+  HomelabUrzadzenieWPokoju:
+    data:
+    - sentences:
+      - (włącz|wyłącz) {name} w {area}
+      requires_context:
+        domain:
+        - switch
+        - fan
+        - media_player
+        - input_boolean
   HomelabRolety:
     data:
-      - sentences:
-          - "(otwórz|zamknij) (rolety|żaluzje|zasłony) w {area}"
-      - sentences:
-          - "(otwórz|zamknij|odsłoń|zasłoń) {name}"
-        requires_context:
-          domain: cover
-  HomelabSceny:
+    - sentences:
+      - (otwórz|zamknij) (rolety|żaluzje|zasłony) w {area}
+  HomelabPytanieAgd:
     data:
-      - sentences:
-          - "aktywuj scenę {name}"
-          - "scena {name}"
-        requires_context:
-          domain: scene
-      - sentences:
-          - "uruchom skrypt {name}"
-        requires_context:
-          domain: script
-  HomelabStan:
-    data:
-      - sentences:
-          - "czy {name} jest (włączony|włączona|włączone|wyłączony|wyłączona|wyłączone)"
-          - "czy {name} jest (otwarty|otwarta|otwarte|zamknięty|zamknięta|zamknięte)"
-          - "(jaki jest stan|stan) {name}"
+    - sentences:
+      - czy {agd} pracuje
+      - czy {agd} jest włączon(a|y)
+      - jaki jest stan {agd_dop}
   HomelabTemperatura:
     data:
-      - sentences:
-          - "jaka jest temperatura [w {area}]"
-          - "ile jest stopni [w {area}]"
-          - "czy jest ciepło [w {area}]"
-  HomelabPogoda:
+    - sentences:
+      - jaka jest temperatura [w {area}]
+      - ile jest stopni [w {area}]
+  HomelabWilgotnosc:
     data:
-      - sentences:
-          - "jaka jest pogoda"
-          - "jaką mamy pogodę"
-  HomelabMinutnik:
+    - sentences:
+      - jaka jest wilgotność [w {area}]
+  HomelabOknaOtwarte:
     data:
-      - sentences:
-          - "(uruchom|ustaw) minutnik na {minutes} (minut|minuty)"
-          - "(uruchom|ustaw) minutnik na jedną minutę"
-          - "(uruchom|ustaw) minutnik na {seconds} sekund"
-          - "(uruchom|ustaw) minutnik na jedną godzinę"
-          - "(uruchom|ustaw) minutnik na {hours} (godzin|godziny)"
-          - "anuluj [mój] minutnik"
-          - "status minutnika"
-          - "ile czasu zostało na [moim] minutniku"
+    - sentences:
+      - czy (jest otwarte okno|są otwarte okna)
+      - czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}
+  HomelabDrzwiStan:
+    data:
+    - sentences:
+      - czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)
+      requires_context:
+        domain:
+        - binary_sensor
+        - cover
+  HomelabSceny:
+    data:
+    - sentences:
+      - aktywuj scenę {name}
+      - scena {name}
+      requires_context:
+        domain: scene
   HomelabMuzyka:
     data:
-      - sentences:
-          - "zatrzymaj (muzykę|odtwarzanie)"
-          - "przestań grać"
-          - "ustaw głośność na {brightness} procent"
+    - sentences:
+      - zatrzymaj (muzykę|odtwarzanie)
+      - wznów (muzykę|odtwarzanie)
+      - (następny|poprzedni) utwór
+      - przestań grać
+      - ustaw głośność na {volume} procent
+  HomelabMinutnik:
+    data:
+    - sentences:
+      - (uruchom|ustaw) minutnik na {timer_minutes} (minut|minuty)
+      - (uruchom|ustaw) minutnik na jedną minutę
+      - (uruchom|ustaw) minutnik na {timer_seconds} sekund
+      - (uruchom|ustaw) minutnik na jedną godzinę
+      - (uruchom|ustaw) minutnik na {timer_hours} (godzin|godziny)
+      - anuluj [mój] minutnik
+      - ile czasu zostało na [moim] minutniku
+  HomelabCzas:
+    data:
+    - sentences:
+      - (jaką mamy godzinę|która jest godzina)
+      - (jaka jest dzisiejsza data|jaki jest dzisiaj dzień)
+      - (jaka jest pogoda|jaką mamy pogodę)
+      - anuluj

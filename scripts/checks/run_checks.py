@@ -26,6 +26,7 @@ Rules:
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
 - voice questions stack tests (deploy/pytania/test_*.py): deploy/pytania/** or scripts/checks/** changed,
+- voice dictionary tests (deploy/glos/test_slownik.py, hassil; HOM-375): deploy/glos/**, docs/asystent-glosowy.md or scripts/checks/** changed,
 - container metrics stack tests (deploy/metryki/test_*.py): deploy/metryki/** or scripts/checks/** changed,
 - agent gate tests (deploy/bramka/test_*.py, HA admin allow-list): deploy/bramka/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
@@ -91,6 +92,7 @@ CLAUDE_USAGE_TESTS = tuple(sorted(os.path.join(CLAUDE_USAGE_DIR, f) for f in os.
 PYTANIA_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "pytania")
 PYTANIA_TESTS = tuple(sorted(os.path.join(PYTANIA_DIR, f) for f in os.listdir(PYTANIA_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
+GLOS_TESTS = (os.path.join(CHECKS_DIR, "..", "..", "deploy", "glos", "test_slownik.py"),)
 METRYKI_DIR = os.path.join(CHECKS_DIR, "..", "..", "deploy", "metryki")
 METRYKI_TESTS = tuple(sorted(os.path.join(METRYKI_DIR, f) for f in os.listdir(METRYKI_DIR)
                              if f.startswith("test_") and f.endswith(".py")))
@@ -109,7 +111,7 @@ ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_
                "check_secrets.py", SECRETS_TESTS, HOMEPAGE_CHECK_TESTS, "check_commits.py", COMMITS_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + HOMEPAGE_SCRIPTS_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + SMART_HOME_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
-              + CLAUDE_USAGE_TESTS + PYTANIA_TESTS + METRYKI_TESTS + BRAMKA_TESTS + SMOKE_TESTS)
+              + CLAUDE_USAGE_TESTS + PYTANIA_TESTS + GLOS_TESTS + METRYKI_TESTS + BRAMKA_TESTS + SMOKE_TESTS)
 
 
 def git(*args):
@@ -183,6 +185,8 @@ def select(changed, removed):
         selected += [(t, "deploy/claude-usage/ or scripts/checks/ changed") for t in CLAUDE_USAGE_TESTS]
     if checks_changed or any(p.startswith("deploy/pytania/") for p in changed):
         selected += [(t, "deploy/pytania/ or scripts/checks/ changed") for t in PYTANIA_TESTS]
+    if checks_changed or any(p.startswith("deploy/glos/") or p == "docs/asystent-glosowy.md" for p in changed):
+        selected += [(t, "deploy/glos/, docs/asystent-glosowy.md or scripts/checks/ changed") for t in GLOS_TESTS]
     if checks_changed or any(p.startswith("deploy/metryki/") for p in changed):
         selected += [(t, "deploy/metryki/ or scripts/checks/ changed") for t in METRYKI_TESTS]
     if checks_changed or any(p.startswith("deploy/bramka/") for p in changed):
