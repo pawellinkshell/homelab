@@ -129,6 +129,28 @@ Cofnięcie: usunąć blok `homekit:` z `configuration.yaml`, zrestartować HA, w
 
 Uwaga poboczna (16.11): lampy Hue **Ensis** i **Aurelle** też pokazują w Dom „Brak odpowiedzi”. Najpewniej są wyłączone wyłącznikiem ściennym (lampa bez prądu nie odpowiada). Nie dotyczy Aqary i nie jest częścią HOM-289.
 
+## Światła pomieszczeń z odcinaniem zasilania ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357))
+
+Lampy Hue są zasilane przez przekaźniki Aqara. Gdy światło jest wyłączone, przekaźnik też ma być wyłączony (lampy nie pobierają prądu w czuwaniu). W każdym pomieszczeniu jest jedno światło „Światło <pokój>” (pomocnik szablonu, opis w [bramka-podgladu.md](bramka-podgladu.md)). Assist widzi tylko te światła; same przekaźniki Aqara (wszystkie, także te od wentylatorów i grzałki), lampy Hue z tabeli i grupy pomieszczeń Hue są przed nim ukryte.
+
+Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, które lampy wracają do sieci; przekaźniki potem wyłączone):
+
+| Światło | Przekaźnik (encja `light.…`) | Lampy |
+| --- | --- | --- |
+| Światło jadalnia | `aqara_light_switch_h2_eu` (H2 „Kitchen”) | Hue Ensis górna i dolna |
+| Światło kuchnia | `aqara_light_switch_h2_eu_2` (H2 „Kitchen”), `aqara_light_switch_h2_eu_10` (H2 „Cabinets Kitchen”) | 5 Hue (Color Spot 1 i prawy, Pillar Spot 2, 3 i lewy) + 8 IKEA pod szafkami |
+| Światło łazienka | `aqara_light_switch_h2_eu_4` (H2 „Bathroom”) | Hue Struana |
+| Światło salon | `aqara_light_switch_h2_eu_7` (H2 „Main Living Room”) | 5 Hue Centris (środek + 4 spoty) |
+| Światło balkon | `aqara_light_switch_h2_eu_9` (H2 „Balcony”) | Hue Pillar Spot |
+| Światło pokój pracy | `aqara_wall_switch_eu`, `aqara_wall_switch_eu_2` | Hue Tento Color, Hue Color 2 |
+| Światło sypialnia | `aqara_wall_switch_eu_3`, `aqara_wall_switch_eu_4` | Hue Tento Color, Hue Color 3 |
+| Światło przedpokój | `aqara_single_switch_module_t1_6` (T1 „Aurelle”) | Hue Aurelle duża i mała |
+
+- Przekaźniki bez lamp Hue (zasilają coś innego): H2 `_3` (łazienka), H2 `_8` (salon), T1 `_2` („TV Living Room”), T1 `_8` („Entry Door Hall”). T1 `_1`, `_3` (stoły w pokoju do pracy) i `_7` (lustro w łazience) były włączone i nie zostały przełączone.
+- Lampy bez przekaźnika z mapy (zostają widoczne dla Assist): Hue Color 1 i Tento Color lewa/prawa w salonie, IKEA Tradfri w pokoju do pracy.
+- Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka), „Point Living Room” (wentylatory sufitowe w salonie).
+- Włączenie: przekaźnik od razu, lampy świecą ~1 s później (ustawienie Hue po włączeniu zasilania: ostatni stan, włączone); HA widzi lampy po ~15 s.
+
 ## Cofnięcie
 
 - **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
