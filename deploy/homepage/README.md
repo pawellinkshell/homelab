@@ -99,7 +99,7 @@ Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kole
 
 ## Zbieracz `hoststats`
 
-Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.12`, żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.26` (CT 109), żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
 
 | Oznaczenie | Znaczenie |
 |---|---|

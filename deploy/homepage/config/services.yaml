@@ -575,7 +575,7 @@
     - Internet:
         icon: mdi-web-clock
         href: http://192.168.51.26:8080/wykres/internet
-        description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 101
+        description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 109
         widget:
           type: iframe
           src: http://192.168.51.26:8080/wykres/internet
