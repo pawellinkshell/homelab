@@ -354,6 +354,19 @@ class RoomLight(Base):
         self.assertEqual([x["op"] for x in self.log_lines()],
                          ["config_entries/get"] * 2 + ["config/entity_registry/update"] * 3)
 
+    def test_get_states_only_lights(self):
+        self.ha.result = [
+            {"entity_id": "light.hue_a", "state": "unavailable", "last_changed": "t",
+             "attributes": {"friendly_name": "Hue A", "xy_color": [0.1, 0.2]}},
+            {"entity_id": "camera.drzwi", "state": "idle", "attributes": {"access_token": "sekret"}},
+            {"entity_id": "device_tracker.telefon", "state": "home", "attributes": {"latitude": 52.1}}]
+        status, body = self.post({"type": "get_states"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["result"], [{"entity_id": "light.hue_a", "state": "unavailable",
+                                                      "last_changed": "t",
+                                                      "attributes": {"friendly_name": "Hue A"}}])
+        self.assertNotIn("sekret", body)
+
     def test_room_light_create(self):
         self.ha.result = [{"entry_id": "X", "title": "Światło kuchnia"}]
         cmd = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",

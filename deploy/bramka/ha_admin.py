@@ -354,7 +354,7 @@ def room_light_create(token, fields):
         st, done = ha_rest(token, "POST", f"{base}/{fid}", opts)
         if st != 200 or not isinstance(done, dict) or done.get("type") != "create_entry":
             raise WsError(f"formularz light: HTTP {st} {str(done)[:300]}")
-    except WsError as e:
+    except (WsError, OSError) as e:
         ha_rest(token, "DELETE", f"{base}/{fid}")
         return {"success": False, "error": {"code": "flow", "message": str(e)}}
     entry = done.get("result") or {}
@@ -371,6 +371,13 @@ def room_light_delete(token, fields):
     if st != 200:
         return {"success": False, "error": {"code": "delete", "message": f"HTTP {st} {str(res)[:200]}"}}
     return {"success": True, "result": {"entry_id": eid, "title": entry.get("title"), **(res or {})}}
+
+
+def light_states(states):
+    """get_states narrowed to lights: other entities carry camera tokens, GPS and the like."""
+    return [{"entity_id": s.get("entity_id"), "state": s.get("state"), "last_changed": s.get("last_changed"),
+             "attributes": {"friendly_name": (s.get("attributes") or {}).get("friendly_name")}}
+            for s in states or [] if isinstance(s, dict) and str(s.get("entity_id", "")).startswith("light.")]
 
 
 CUSTOM = {"bramka/swiatlo_pomieszczenia": room_light_create,
@@ -473,7 +480,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(422, {"error": err})
         if write:
             record({"op": op, **target, "pola": fields, "status": 200})
-        return self.reply(200, {"result": msg.get("result")})
+        result = msg.get("result")
+        if op == "get_states":
+            result = light_states(result)
+        return self.reply(200, {"result": result})
 
 
 def main():

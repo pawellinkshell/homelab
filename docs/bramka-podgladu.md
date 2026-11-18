@@ -58,7 +58,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 
 | Polecenie | Pola | Do czego |
 |---|---|---|
-| `config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`, `homeassistant/expose_entity/list`, `get_states` | — | odczyt obszarów, urządzeń, encji, ich stanów i tego, co widzi Assist |
+| `config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`, `homeassistant/expose_entity/list`, `get_states` | — | odczyt obszarów, urządzeń, encji, tego, co widzi Assist, i stanów świateł (`get_states` bramka zawęża do `light.…`: stan i nazwa, bez innych atrybutów) |
 | `config_entries/get` | `domain` = `template` | lista pomocników szablonu (światła pomieszczeń) |
 | `config/area_registry/update` | `area_id`, `aliases` | aliasy obszaru (nazwy dla asystenta głosowego, np. „salon”) |
 | `config/entity_registry/update` | `entity_id`, `aliases`, `area_id` i/lub `name` | aliasy i nazwa encji, przypisanie encji do obszaru |
