@@ -1,0 +1,20 @@
+# GENEROWANY z deploy/glos/slownik/pl.yaml przez deploy/glos/generuj.py (HOM-375). Nie edytuj ręcznie:
+# zmień słownik i uruchom generator.
+HomelabPytajOPokoj:
+  speech:
+    text: W którym pokoju?
+HomelabAgd:
+  speech:
+    text: '{% set n = agd if agd is defined else agd_dop %}{% set e = {''pralka'': ''sensor.hall_samsung_washer_da_wm_tp2_20_common_stan_urzadzenia'',
+      ''suszarka'': ''sensor.samsung_dryer_da_wm_tp2_20_common_stan_urzadzenia'', ''zmywarka'': ''sensor.electrolux_zmywarka_appliancestate'',
+      ''piekarnik'': ''sensor.electrolux_piekarnik_appliancestate''}[n] %}{% set o = {''pralka'': [''pracuje'',
+      ''nie pracuje''], ''suszarka'': [''pracuje'', ''nie pracuje''], ''zmywarka'': [''pracuje'', ''nie pracuje''],
+      ''piekarnik'': [''jest włączony'', ''jest wyłączony'']}[n] %}{% if e and states(e) not in [''unknown'', ''unavailable'']
+      %}{{ n | capitalize }} {{ o[0] if states(e) | lower in [''on'', ''active'', ''running'', ''run'', ''washing'',
+      ''drying'', ''cooking'', ''heating''] else o[1] }}.{% else %}Nie znam stanu: {{ n }}.{% endif %}'
+HomelabWilgotnosc:
+  speech:
+    text: '{% set a = area_id(area) %}{% set ids = (area_entities(a) | select(''match'', ''sensor[.]'') | select(''is_state_attr'',
+      ''device_class'', ''humidity'') | reject(''is_state'', ''unavailable'') | reject(''is_state'', ''unknown'')
+      | list) if a else [] %}{% if ids %}Wilgotność: {{ states(ids[0]) | float | round(0) | int }} procent.{% else
+      %}Nie znam wilgotności w tym pokoju.{% endif %}'

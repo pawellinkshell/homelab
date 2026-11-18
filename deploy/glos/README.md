@@ -25,9 +25,19 @@ HomePod nie służy jako mikrofon: jego mikrofon obsługuje tylko Siri, a Siri n
 
 Speech-to-Phrase nie rozumie dowolnej mowy. Zna zdania z szablonów, w które wstawia nazwy z HA: encje **udostępnione dla Assist**, obszary, piętra i ich aliasy. Model trenuje się przy starcie i co godzinę, jeśli w HA coś się zmieniło.
 
-Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Każde zdanie pochodzi z polskich testów intencji Home Assistanta, więc wbudowany agent HA je rozumie.
+Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Wszystkie zdania powstają ze słownika (niżej) i są sprawdzane testem, więc wbudowany agent HA je rozumie.
 
-Nowe zdanie: dopisz je w `zdania/pl/homelab.yaml` (składnia [hassil](https://www.home-assistant.io/voice_control/custom_sentences_yaml/): `(a|b)` wybór, `[x]` opcja, `{area}` lista), PR, a po merge'u `app-deploy glos` restartuje Speech-to-Phrase, który trenuje model od nowa (1–3 min). Zdanie musi też rozumieć agent HA; inaczej rozpoznanie zadziała, a HA odpowie „nie rozumiem”.
+### Słownik: jedno źródło (HOM-375)
+
+Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent HA. Dlatego pliki zdań nie są edytowane ręcznie. Jedyne źródło to [`slownik/pl.yaml`](slownik/pl.yaml): synonimy czasowników, pokoje z miejscownikiem, nazwy urządzeń, AGD i kategorie poleceń, każda z zdaniami przykładowymi. Generator `python3 deploy/glos/generuj.py` tworzy z niego:
+
+- `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
+- `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD);
+- `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność);
+
+Test `test_slownik.py` (`python3 deploy/glos/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
+
+Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](https://www.home-assistant.io/voice_control/custom_sentences_yaml/): `(a|b)` wybór, `[x]` opcja, `{area}` lista, `<wlacz>` synonimy czasownika), uruchom generator i test, PR. Po merge'u `app-deploy glos` restartuje Speech-to-Phrase, który trenuje model od nowa (1–3 min); pliki `ha-zdania/` trzeba wgrać do HA (niżej). Własną intencję HA dodawaj w `ha:` tylko, gdy wbudowana nie istnieje.
 
 ### Obszary i aliasy
 
@@ -40,16 +50,9 @@ Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal
 - „Zgaś / zapal światło w kuchni” działa jak „wyłącz / włącz”.
 - „Zgaś / zapal światło” bez pokoju: jeśli urządzenie (satelita) ma obszar, HA go wstawia; telefon nie ma obszaru, więc HA odpowiada pytaniem „W którym pokoju?” (intencja `HomelabPytajOPokoj`, nie zgaduje).
 
-Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100): skopiuj plik do `/config/custom_sentences/pl/homelab.yaml` (dodatek „File editor” albo „Studio Code Server”), dopisz do `configuration.yaml` odpowiedź na pytanie o pokój i zrestartuj HA (Narzędzia deweloperskie → Uruchom ponownie → Szybkie ponowne uruchomienie):
+Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100): skopiuj `ha-zdania/pl/homelab.yaml` do `/config/custom_sentences/pl/homelab.yaml`, a `ha-zdania/intent_script.yaml` do `/config/intent_script.yaml` (w `configuration.yaml` linia `intent_script: !include intent_script.yaml`), potem szybkie ponowne uruchomienie HA. W `slownik/pl.yaml` (`agd`) pole `encja` wskazuje encję stanu AGD (pralka i suszarka: `stan_urzadzenia` Samsunga, zmywarka i piekarnik: `appliancestate` Electroluxa). Gdy encja jest niedostępna, odpowiedź to „Nie znam stanu”. Stanów na żywo agent nie odczyta (brama `ha-admin` zwraca tylko światła): pierwszy test głosowy robi właściciel.
 
-```yaml
-intent_script:
-  HomelabPytajOPokoj:
-    speech:
-      text: "W którym pokoju?"
-```
-
-Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza lokalnie `hassil` (zdania z pokojem, bez pokoju i z obszarem satelity).
+Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza `test_slownik.py`.
 
 ## Wdrożenie (agent)
 

@@ -1,7 +1,7 @@
 ---
 type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
-code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, deploy/glos/docker-compose.yml, deploy/glos/zdania/pl/homelab.yaml, deploy/glos/ha-zdania/pl/homelab.yaml, deploy/pytania/serwer.py, deploy/pytania/docker-compose.yml]
+code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, deploy/glos/docker-compose.yml, deploy/glos/slownik/pl.yaml, deploy/glos/generuj.py, deploy/glos/test_slownik.py, deploy/glos/zdania/pl/homelab.yaml, deploy/glos/ha-zdania/pl/homelab.yaml, deploy/pytania/serwer.py, deploy/pytania/docker-compose.yml]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md, deploy/glos/README.md, deploy/pytania/README.md]
 updated: 2026-11-18
 stale_after: 2027-02-11T00:00:00Z
@@ -37,7 +37,7 @@ stale_after: 2027-02-11T00:00:00Z
 3. Inventory: `smart-home-inwentarz stan|eksport|raport` (Roomba and Garmin need the venv from `scripts/smart-home/requirements.txt`, see the doc's „Zależności”).
 4. Owner steps and phases: `docs/smart-home-plan.md`; Aqara pilot: HOM-258.
 5. Free questions: `python3 scripts/smoke/smoke.py pytania`; count today: `ssh docker 'cat /opt/pytania/stan/licznik.json; docker logs pytania 2>&1 | grep pytanie | tail'`; Dockerfile/CLI bump → `app-deploy pytania` then `docker compose build --pull claude && docker compose up -d` in `/opt/pytania`.
-6. Voice: `python3 scripts/smoke/smoke.py glos` (Wyoming `describe` → `info` with `pl`); new sentence → edit `zdania/pl/homelab.yaml`, `app-deploy glos` restarts s2p, which retrains (1–3 min).
+6. Voice: `python3 scripts/smoke/smoke.py glos` (Wyoming `describe` → `info` with `pl`); new sentence → edit the single source `deploy/glos/slownik/pl.yaml` (HOM-375: examples + templates), run `python3 deploy/glos/generuj.py` (writes `zdania/pl/homelab.yaml` for s2p, `ha-zdania/pl/homelab.yaml` + `ha-zdania/intent_script.yaml` for HA; never hand-edit them); `deploy/glos/test_slownik.py` (hassil + built-in HA pl intents, auto-venv; in `run_checks`) requires every example to match an intent on both sides; `app-deploy glos` restarts s2p, which retrains (1–3 min). The HA files are copied to VM 100 by the owner or `ha-admin`.
 
 ## Don't
 - Never suggest HomeKit Controller for a hub already paired with Apple Home (one HomeKit controller only).
