@@ -1,0 +1,292 @@
+# Słownik poleceń głosowych po polsku (HOM-375): JEDNO źródło dla Speech-to-Phrase i agenta HA.
+# Z tego pliku `python3 deploy/glos/generuj.py` tworzy:
+#   - deploy/glos/zdania/pl/homelab.yaml     (Speech-to-Phrase: zdania, które rozpoznaje mowa),
+#   - deploy/glos/ha-zdania/pl/homelab.yaml  (HA custom_sentences: tylko to, czego wbudowany agent nie zna),
+#   - intent_script.yaml z odpowiedziami własnych intencji HA.
+# Pliki wynikowe edytuje tylko generator. Test `deploy/glos/test_slownik.py` (hassil + wbudowane polskie
+# intencje HA) wymaga, żeby KAŻDE zdanie z `przyklady` trafiło w intencję po obu stronach.
+# Składnia szablonów: hassil: (a|b) wybór, [x] opcja, {lista} wartość z HA, <regula> = czasowniki niżej.
+language: pl
+
+# Synonimy czasowników: <regula> w szablonie zamienia się na (a|b|c).
+czasowniki:
+  wlacz: [włącz, zapal]
+  wylacz: [wyłącz, zgaś]
+
+# Pokoje: nazwa obszaru w HA (mianownik) i miejscownik. HA porównuje nazwy dosłownie, więc miejscownik
+# musi być aliasem obszaru (krok 4 w README; `ha-admin` / Ustawienia → Obszary). Test używa obu form.
+pokoje:
+  - {nazwa: Salon, miejscownik: salonie}
+  - {nazwa: Kuchnia, miejscownik: kuchni}
+  - {nazwa: Jadalnia, miejscownik: jadalni}
+  - {nazwa: Łazienka, miejscownik: łazience}
+  - {nazwa: Balkon, miejscownik: balkonie}
+  - {nazwa: Pracownia, miejscownik: pracowni}
+  - {nazwa: Sypialnia, miejscownik: sypialni}
+  - {nazwa: Przedpokój, miejscownik: przedpokoju}
+
+# Nazwy urządzeń, jakich HA ma słuchać (nazwa lub alias encji udostępnionej dla Assist). `domena` mówi
+# testowi, jakiego typu jest encja. Zmiana nazwy w HA = zmiana tu.
+urzadzenia:
+  - {nazwa: wentylator sufitowy, domena: fan}
+  - {nazwa: oczyszczacz, domena: switch}
+  - {nazwa: gniazdko biurko, domena: switch}
+  - {nazwa: HomePod, domena: media_player}
+  - {nazwa: kino, domena: scene}
+  - {nazwa: wieczór, domena: scene}
+  - {nazwa: drzwi balkonowe, domena: binary_sensor}
+  - {nazwa: drzwi wejściowe, domena: binary_sensor}
+
+# Stany encji AGD, które znaczą „pracuje” (reszta = „nie pracuje”).
+stany_pracy: ["on", active, running, run, washing, drying, cooking, heating]
+
+# AGD: pytania o stan. `encja` to encja stanu (ids z rejestru HA, HOM-375); pusta = odpowiedź „nie znam stanu”.
+# Samsung `stan_urzadzenia`: idle/active/pause; Electrolux `appliancestate`: RUNNING, IDLE, OFF… (porównanie małymi literami).
+agd:
+  - {nazwa: pralka, dopelniacz: pralki, encja: sensor.hall_samsung_washer_da_wm_tp2_20_common_stan_urzadzenia, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: suszarka, dopelniacz: suszarki, encja: sensor.samsung_dryer_da_wm_tp2_20_common_stan_urzadzenia, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: zmywarka, dopelniacz: zmywarki, encja: sensor.electrolux_zmywarka_appliancestate, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: piekarnik, dopelniacz: piekarnika, encja: sensor.electrolux_piekarnik_appliancestate, praca: "jest włączony", spoczynek: "jest wyłączony"}
+
+# Kategorie. Pola:
+#   tytul       opis kategorii
+#   zdania      szablony dla Speech-to-Phrase: intencja (etykieta), szablony, opcjonalnie kontekst
+#   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst
+#   przyklady   zdania, które muszą działać: tekst, intencja (oczekiwana w HA), opcjonalnie domena
+#               (typ encji dla {name}) i kontekst (np. area: obszar satelity)
+kategorie:
+  - id: swiatla
+    tytul: Światła
+    zdania:
+      - intencja: SwiatlaWPokoju
+        szablony:
+          - "(włącz|zapal|wyłącz|zgaś) (światło|światła) (w|na) {area}"
+          - "(zgaś|zapal) {area} światła"
+          - "(włącz|wyłącz) {area} światła"
+      - intencja: SwiatlaTuITam
+        szablony:
+          - "(zgaś|zapal) [to|te] (światło|światła)"
+          - "(włącz|wyłącz) [to|te] (światło|światła)"
+      - intencja: SwiatlaWDomu
+        szablony:
+          - "(wyłącz|zgaś) światła w domu"
+          - "(wyłącz|zgaś) wszystkie światła w domu"
+    ha:
+      - intencja: HassTurnOff
+        szablony: ["zgaś (światło|światła) (w|na) {area}", "zgaś {area} światła"]
+        sloty: {domain: light}
+      - intencja: HassTurnOn
+        szablony: ["zapal (światło|światła) (w|na) {area}", "zapal {area} światła"]
+        sloty: {domain: light}
+      # Bez pokoju: tylko gdy urządzenie (satelita) ma obszar; telefon go nie ma.
+      - intencja: HassTurnOff
+        szablony: ["zgaś [to|te] (światło|światła)"]
+        sloty: {domain: light}
+        kontekst: {area: {slot: true}}
+      - intencja: HassTurnOn
+        szablony: ["zapal [to|te] (światło|światła)"]
+        sloty: {domain: light}
+        kontekst: {area: {slot: true}}
+      # Bez pokoju i bez obszaru: pytanie o pokój (odpowiedź z intent_script, patrz README).
+      - intencja: HomelabPytajOPokoj
+        szablony: ["(zgaś|zapal) [to|te] (światło|światła)"]
+    przyklady:
+      - {tekst: "włącz światło w salonie", intencja: HassTurnOn}
+      - {tekst: "włącz światło w pracowni", intencja: HassTurnOn}
+      - {tekst: "zapal światło w kuchni", intencja: HassTurnOn}
+      - {tekst: "zapal światła w łazience", intencja: HassTurnOn}
+      - {tekst: "wyłącz światło w sypialni", intencja: HassTurnOff}
+      - {tekst: "zgaś światło na balkonie", intencja: HassTurnOff}
+      - {tekst: "zgaś światło w przedpokoju", intencja: HassTurnOff}
+      - {tekst: "wyłącz światło w jadalni", intencja: HassTurnOff}
+      - {tekst: "zgaś światło", intencja: HassTurnOff, kontekst: {area: Kuchnia}}
+      - {tekst: "zapal światło", intencja: HassTurnOn, kontekst: {area: Kuchnia}}
+      - {tekst: "zgaś światło", intencja: HomelabPytajOPokoj}
+      - {tekst: "włącz światło", intencja: HassTurnOn, kontekst: {area: Kuchnia}}
+      - {tekst: "wyłącz światła w domu", intencja: HassTurnOff}
+
+  - id: jasnosc-barwa
+    tytul: Jasność i barwa
+    zdania:
+      - intencja: Jasnosc
+        szablony:
+          - "ustaw jasność w {area} na {brightness} procent"
+          - "ustaw jasność światła w {area} na {brightness} procent"
+          - "ustaw jasność na {brightness} procent"
+      - intencja: Barwa
+        szablony:
+          - "ustaw kolor światła w {area} na {color}"
+          - "ustaw światło w {area} na {color}"
+          - "ustaw kolor na {color}"
+    przyklady:
+      - {tekst: "ustaw jasność w salonie na 30 procent", intencja: HassLightSet}
+      - {tekst: "ustaw jasność w pracowni na 80 procent", intencja: HassLightSet}
+      - {tekst: "ustaw jasność na 50 procent", intencja: HassLightSet, kontekst: {area: Sypialnia}}
+      - {tekst: "ustaw kolor światła w sypialni na czerwony", intencja: HassLightSet}
+      - {tekst: "ustaw kolor na niebieski", intencja: HassLightSet, kontekst: {area: Salon}}
+
+  - id: wentylatory
+    tytul: Wentylatory sufitowe
+    zdania:
+      - intencja: Wentylatory
+        szablony:
+          - "(włącz|wyłącz) (wentylatory|wentylator|wiatraki|wiatrak) w {area}"
+          - "ustaw (wentylator|wentylatory) w {area} na {fan_speed} procent"
+    przyklady:
+      - {tekst: "włącz wentylatory w salonie", intencja: HassTurnOn}
+      - {tekst: "wyłącz wentylator w salonie", intencja: HassTurnOff}
+      - {tekst: "ustaw wentylator w salonie na 50 procent", intencja: HassFanSetSpeed}
+
+  - id: gniazdka-urzadzenia
+    tytul: Gniazdka, oczyszczacz i inne urządzenia po nazwie
+    zdania:
+      - intencja: UrzadzeniePoNazwie
+        szablony:
+          - "(włącz|wyłącz) {name}"
+        kontekst: {domain: [switch, fan, media_player, input_boolean]}
+      - intencja: UrzadzenieWPokoju
+        szablony:
+          - "(włącz|wyłącz) {name} w {area}"
+        kontekst: {domain: [switch, fan, media_player, input_boolean]}
+    przyklady:
+      - {tekst: "włącz oczyszczacz", intencja: HassTurnOn, domena: switch}
+      - {tekst: "wyłącz oczyszczacz", intencja: HassTurnOff, domena: switch}
+      - {tekst: "włącz gniazdko biurko", intencja: HassTurnOn, domena: switch}
+      - {tekst: "wyłącz gniazdko biurko", intencja: HassTurnOff, domena: switch}
+      - {tekst: "włącz wentylator sufitowy", intencja: HassTurnOn, domena: fan}
+
+  - id: rolety
+    tytul: Rolety (jeśli są w HA)
+    zdania:
+      - intencja: Rolety
+        szablony:
+          - "(otwórz|zamknij) (rolety|żaluzje|zasłony) w {area}"
+    przyklady:
+      - {tekst: "otwórz rolety w salonie", intencja: HassTurnOn}
+      - {tekst: "zamknij rolety w sypialni", intencja: HassTurnOff}
+
+  - id: agd
+    tytul: Pralka, suszarka, zmywarka, piekarnik
+    zdania:
+      - intencja: PytanieAgd
+        szablony:
+          - "czy {agd} pracuje"
+          - "czy {agd} jest włączon(a|y)"
+          - "jaki jest stan {agd_dop}"
+    ha:
+      - intencja: HomelabAgd
+        szablony:
+          - "czy {agd} pracuje"
+          - "czy {agd} jest włączon(a|y)"
+          - "jaki jest stan {agd_dop}"
+    przyklady:
+      - {tekst: "czy pralka pracuje", intencja: HomelabAgd}
+      - {tekst: "czy suszarka jest włączona", intencja: HomelabAgd}
+      - {tekst: "czy piekarnik jest włączony", intencja: HomelabAgd}
+      - {tekst: "jaki jest stan zmywarki", intencja: HomelabAgd}
+
+  - id: temperatura
+    tytul: Temperatura i wilgotność
+    zdania:
+      - intencja: Temperatura
+        szablony:
+          - "jaka jest temperatura [w {area}]"
+          - "ile jest stopni [w {area}]"
+      - intencja: Wilgotnosc
+        szablony:
+          - "jaka jest wilgotność [w {area}]"
+    ha:
+      - intencja: HomelabWilgotnosc
+        szablony: ["jaka jest wilgotność w {area}"]
+      - intencja: HomelabWilgotnosc
+        szablony: ["jaka jest wilgotność"]
+        kontekst: {area: {slot: true}}
+    przyklady:
+      - {tekst: "jaka jest temperatura w sypialni", intencja: HassClimateGetTemperature}
+      - {tekst: "ile jest stopni w salonie", intencja: HassClimateGetTemperature}
+      - {tekst: "jaka jest wilgotność w łazience", intencja: HomelabWilgotnosc}
+      - {tekst: "jaka jest wilgotność", intencja: HomelabWilgotnosc, kontekst: {area: Salon}}
+
+  - id: okna-drzwi
+    tytul: Okna i drzwi
+    zdania:
+      - intencja: OknaOtwarte
+        szablony:
+          - "czy (jest otwarte okno|są otwarte okna)"
+          - "czy (jest otwarte|są otwarte) (okno|okna|drzwi) w {area}"
+      - intencja: DrzwiStan
+        szablony:
+          - "czy {name} (jest|są) (otwarte|zamknięte|otwarty|zamknięty)"
+        kontekst: {domain: [binary_sensor, cover]}
+    przyklady:
+      - {tekst: "czy jest otwarte okno", intencja: HassGetState}
+      - {tekst: "czy są otwarte okna", intencja: HassGetState}
+      - {tekst: "czy drzwi balkonowe są otwarte", intencja: HassGetState, domena: binary_sensor}
+      - {tekst: "czy drzwi wejściowe są zamknięte", intencja: HassGetState, domena: binary_sensor}
+
+  - id: sceny
+    tytul: Sceny
+    zdania:
+      - intencja: Sceny
+        szablony:
+          - "aktywuj scenę {name}"
+          - "scena {name}"
+        kontekst: {domain: scene}
+    przyklady:
+      - {tekst: "aktywuj scenę kino", intencja: HassTurnOn, domena: scene}
+      - {tekst: "scena wieczór", intencja: HassTurnOn, domena: scene}
+
+  - id: muzyka
+    tytul: Muzyka na HomePodzie
+    zdania:
+      - intencja: Muzyka
+        szablony:
+          - "zatrzymaj (muzykę|odtwarzanie)"
+          - "wznów (muzykę|odtwarzanie)"
+          - "(następny|poprzedni) utwór"
+          - "przestań grać"
+          - "ustaw głośność na {volume} procent"
+    przyklady:
+      - {tekst: "zatrzymaj muzykę", intencja: HassMediaPause, kontekst: {area: Kuchnia}}
+      - {tekst: "wznów muzykę", intencja: HassMediaUnpause, kontekst: {area: Kuchnia}}
+      - {tekst: "następny utwór", intencja: HassMediaNext, kontekst: {area: Kuchnia}}
+      - {tekst: "poprzedni utwór", intencja: HassMediaPrevious, kontekst: {area: Kuchnia}}
+      - {tekst: "ustaw głośność na 30 procent", intencja: HassSetVolume, kontekst: {area: Kuchnia}}
+
+  - id: minutniki
+    tytul: Minutniki
+    zdania:
+      - intencja: Minutnik
+        szablony:
+          - "(uruchom|ustaw) minutnik na {timer_minutes} (minut|minuty)"
+          - "(uruchom|ustaw) minutnik na jedną minutę"
+          - "(uruchom|ustaw) minutnik na {timer_seconds} sekund"
+          - "(uruchom|ustaw) minutnik na jedną godzinę"
+          - "(uruchom|ustaw) minutnik na {timer_hours} (godzin|godziny)"
+          - "anuluj [mój] minutnik"
+          - "ile czasu zostało na [moim] minutniku"
+    przyklady:
+      - {tekst: "ustaw minutnik na 5 minut", intencja: HassStartTimer}
+      - {tekst: "uruchom minutnik na 30 sekund", intencja: HassStartTimer}
+      - {tekst: "ustaw minutnik na 2 godziny", intencja: HassStartTimer}
+      - {tekst: "anuluj minutnik", intencja: HassCancelTimer}
+      - {tekst: "ile czasu zostało na minutniku", intencja: HassTimerStatus}
+
+  - id: czas-pogoda
+    tytul: Godzina, data i pogoda
+    zdania:
+      - intencja: Czas
+        szablony:
+          - "(jaką mamy godzinę|która jest godzina)"
+          - "(jaka jest dzisiejsza data|jaki jest dzisiaj dzień)"
+          - "(jaka jest pogoda|jaką mamy pogodę)"
+          - "anuluj"
+    przyklady:
+      - {tekst: "jaką mamy godzinę", intencja: HassGetCurrentTime}
+      - {tekst: "która jest godzina", intencja: HassGetCurrentTime}
+      - {tekst: "jaka jest dzisiejsza data", intencja: HassGetCurrentDate}
+      - {tekst: "jaka jest pogoda", intencja: HassGetWeather}
+      - {tekst: "anuluj", intencja: HassNevermind}
+
+# Rozbudowa skryptem (HOM-376): dopisuj elementy na końcu list `przyklady` i `szablony` (jedno zdanie = jeden
+# wpis `{tekst, intencja}`), synonimy do `czasowniki`; potem generuj.py i test_slownik.py.
