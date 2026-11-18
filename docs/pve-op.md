@@ -13,7 +13,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 3. **Lista dozwolonych** (`/etc/pve-op/policy.toml`, z repo): które cele, które usługi i jakie operacje.
 4. **Lista zakazanych** (w kodzie, polityka jej nie zmienia), sprawdzana po dopasowaniu listy dozwolonych:
     - okno backupu **01:55–04:47**: żadna operacja, także odczyt;
-    - CT 101 (wszystkie aplikacje) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
+    - CT 101 (aplikacje), CT 109 `krytyczne` (panel, logowanie, sejf; [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)) i CT 102 (DNS całej sieci): zmiany tylko w nocy **23:00–06:00**. Wyjątki: snapshot, `app-deploy` jednego stosu i `mkdir-app` ([dlaczego](#stosy-dockera-w-ct-101-app-deploy));
     - usługi chronione nigdy nie są uruchamiane ani restartowane: `claude-gate`, `pve-op`, `claude-rc` (sesja agenta), `ssh`/`sshd`, sieć, klaster i proxy PVE, `pve-firewall`, `lxc`, PBS;
     - VM (Home Assistant): tylko snapshot i odczyt (`diag 100 config`, `diag 100 snapshots`);
     - `pct`/`qm` tylko `exec` i `snapshot`, a w `diag` także `config` i `listsnapshot` (nigdy `destroy`, `rollback`, `delsnapshot`, `stop`, `set`);
@@ -27,7 +27,7 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 |---|---|---|---|---|
 | `help`, `recent [N]` | 0 | Ujawnienie listy operacji i logu `pve-op` (log nie zawiera wyjścia poleceń) | — | Brak; działa też w oknie backupu |
 | `can-i <op> <arg…>` | 0 | Nic: te same sprawdzenia co prawdziwe wywołanie (także manifest z `origin/main`), wypisuje pas i powód, **niczego nie wykonuje** | — | Nie liczy się do limitu, nie trafia na kafelek; w logu jako `checked` |
-| `diag <cel> config\|disk\|storage\|snapshots\|docker\|sums` | 0 | Ujawnienie konfiguracji gościa, zajętości dysków, listy kontenerów i sum plików. **Bez sekretów:** z `config` kod usuwa opis, komentarze, `args` (VM), `lxc.environment` oraz klucze z `pass`, `secret`, `token`, `key`, `cookie`, `cred` w nazwie; `docker` pokazuje tylko nazwę, obraz i stan; `sums` tylko skróty SHA-256 | — | `config`, `snapshots`: CT i VM; `disk`: `pve` i CT; `storage`: `pve`; `docker`: CT 101; `sums`: `pve` i CT; poza oknem backupu |
+| `diag <cel> config\|disk\|storage\|snapshots\|docker\|sums` | 0 | Ujawnienie konfiguracji gościa, zajętości dysków, listy kontenerów i sum plików. **Bez sekretów:** z `config` kod usuwa opis, komentarze, `args` (VM), `lxc.environment` oraz klucze z `pass`, `secret`, `token`, `key`, `cookie`, `cred` w nazwie; `docker` pokazuje tylko nazwę, obraz i stan; `sums` tylko skróty SHA-256 | — | `config`, `snapshots`: CT i VM; `disk`: `pve` i CT; `storage`: `pve`; `docker`: CT 101 i 109; `sums`: `pve` i CT; poza oknem backupu |
 | `status <cel> <usługa>` | 0 | Ujawnienie stanu usługi | — | Usługa z listy odczytu celu; poza oknem backupu |
 | `logs <cel> <usługa> [--since 30m, 2h, 1d] [--lines N]` | 0 | Dziennik usługi może zawierać dane wrażliwe (np. adresy, nazwy plików); agent je zobaczy | — | Usługi z listy odczytu (bez usług z sekretami w logach); maks. 500 linii; poza oknem backupu |
 | `run-unit <cel> <usługa>` | 1 | Jednorazowa usługa zrobi to, co zawsze robi: `update-report` wyśle raport, `cezar-repo-sync` pobierze `main`, `cezar-npm-update` zaktualizuje CLI agentów, `kopia-poza-domem-narzedzia` zainstaluje albo zaktualizuje restic i rclone (HOM-251) | Zwykle nie trzeba; skutki jak przy uruchomieniu z timera | Tylko usługi z `run_units`; `cezar-npm-update` tylko bez aktywnego przebiegu Cezara; limit dzienny |
@@ -39,11 +39,11 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `drift [json]` | 0 | Pobranie `main`; jedno wywołanie porównuje wszystkie komponenty `[deploy]` i stosy `[apps]` z hostami: które się różnią i data najstarszej niewdrożonej zmiany (bez treści plików); `json` daje wynik dla kontroli dobowej ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313)) | — | Poza oknem backupu; nie liczy się do limitu; błąd jednego komponentu nie przerywa reszty |
 | `app-deploy <stos>` | 1 | Plik z repo psuje stos (zły `docker-compose.yml`, zła konfiguracja). Przerwa tylko w tym stosie: `up -d` odtwarza zmienione kontenery, `restart` usług z manifestu | Tak: przy błędzie `docker compose config` kod sam przywraca poprzednie pliki; poprzednie wersje w `/var/lib/pve-op/backup/app-<stos>/` | Pliki tylko z `origin/main` według manifestu, nigdy `.env`, sekrety ani katalogi danych (lista w kodzie), właściciel 1000, także w dzień, limit dzienny ([szczegóły](#stosy-dockera-w-ct-101-app-deploy)) |
 | `app-rollback <stos>` | 1 | Przywraca pliki sprzed ostatniego `app-deploy` stosu, potem `up -d`. Przerwa tylko w tym stosie | Tak: `app-deploy` tych samych plików | Tylko najnowsze wdrożenie, do 24 h, tylko pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; także w dzień ([szczegóły](#wycofanie-app-rollback)) |
-| `mkdir-app 101 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
+| `mkdir-app 101\|109 <nazwa>` | 1 | Pusty katalog `/opt/<nazwa>` (właściciel 1000) | Tak, właściciel usuwa pusty katalog | Tylko CT 101 i CT 109, tylko nowy katalog (`mkdir` bez `-p` kończy się błędem, gdy istnieje); limit dzienny |
 | `asus-poweroff` | 1 | ASUS się wyłącza; PBS i węzeł `pbs` niedostępne do następnego WoL | Tak, WoL (timer `wake-pbs-for-backup` co noc albo właściciel) | Tylko gdy nie działa usługa nocnego backupu, `vzdump` na `pve` ani zadanie PBS ([szczegóły](#asus-asus-poweroff)); poza oknem backupu; limit dzienny |
 | `self-update-diff` | 0 | Pobranie `main`; agent widzi, czy `pve-op` i `policy.toml` na `pve` różnią się od repo (bez treści) | — | `[self_update] allowed = true` w polityce; poza oknem backupu; nie liczy się do limitu |
 | `self-update` | 2 | Nowa wersja `pve-op` albo polityki (po merge'u) ma błąd; kod działa jako root, więc **zatwierdzeniem jest merge PR** (`deploy/pve-op` to klasa C, scala tylko właściciel) | Tak: kod sam przywraca poprzednie pliki, gdy instalacja albo `pve-op help` po podmianie się nie uda; kopie w `/var/lib/pve-op/backup/pve-op/` | Tylko 2 pliki z listy w kodzie, tylko z `origin/main`; przed podmianą testy nowej wersji; poza oknem backupu; limit dzienny ([szczegóły](#aktualizacja-samego-siebie-self-update)) |
-| `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101 i 102 tylko w nocy; limit dzienny |
+| `apt-upgrade <ct>` | 1 | Nowa wersja pakietu może zmienić działanie usługi; restart usług przez skrypty pakietów (w CT 101 np. Docker = przerwa we wszystkich aplikacjach) | Częściowo: snapshot przed aktualizacją (zalecany krok planu) i rollback przez właściciela | Tylko CT z `apt_upgrade`; tylko `upgrade` (bez `dist-upgrade`, bez usuwania pakietów), zachowanie lokalnych plików konfiguracji; CT 101, 102 i 109 tylko w nocy; limit dzienny |
 
 Polecenia spoza listy idą przez [bramkę pasa 2](claude-gate.md) (`ssh pve`, przy włączonym przełączniku) albo do kliknięcia właściciela (`ssh pve-ask`).
 
@@ -167,33 +167,36 @@ ssh pve-op app-diff homepage     # które pliki różnią się od main (new / ch
 ssh pve-op app-deploy homepage   # instalacja, docker compose up -d, restart z manifestu, stan
 ssh pve-op app-rollback homepage # wycofanie ostatniego app-deploy (HOM-174)
 ssh pve-op mkdir-app 101 firefly # katalog /opt/firefly dla nowego stosu (tylko nowy)
+ssh pve-op mkdir-app 109 homepage # to samo w CT 109 `krytyczne` (HOM-359)
 ```
 
 Agent nie woła `app-deploy` wprost, tylko `python3 scripts/smoke/wdroz.py <stos>`: wdrożenie, smoke, a przy błędzie `app-rollback` ([docs/aktualizacje.md](aktualizacje.md#wycofanie-po-nieudanym-smoke)).
 
-**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Stosy: `homepage`, `navidrome`, `jellyfin`, `paperless`, `poczta`, `ezviz-proxy`, `bramka`, `wymiana`, `tailnet`, `glos`. Bez manifestu (na razie ręcznie): `immich`, `immich-power-tools` i `vaultwarden` (katalogi należą do roota), `beets` (zmiany w toku, HOM-118), `filebrowser` (konfiguracja w katalogu danych).
+**Manifest stosu.** `deploy/<stos>/manifest.json` z kluczem `"ct": "101"` albo `"ct": "109"` (zamiast `targets`): lista plików (`src` względem `deploy/<stos>/`, `mode`, opcjonalnie `restart`: usługi compose do restartu, gdy plik się zmienił). Cel to zawsze `/opt/<stos>/<src>`. Stos musi być na liście `[apps]` w `policy.toml`. Stosy: `homepage`, `navidrome`, `jellyfin`, `paperless`, `poczta`, `ezviz-proxy`, `bramka`, `wymiana`, `tailnet`, `glos`. Bez manifestu (na razie ręcznie): `immich`, `immich-power-tools` i `vaultwarden` (katalogi należą do roota), `beets` (zmiany w toku, HOM-118), `filebrowser` (konfiguracja w katalogu danych).
 
 **Ograniczenia w kodzie:**
 
-- tylko CT 101 i tylko istniejący katalog `/opt/<stos>`, który należy do UID 1000 i nie jest linkiem symbolicznym (nowy katalog: `mkdir-app`);
+- tylko CT 101 albo CT 109 (lista w kodzie; `[apps] cts` w `policy.toml` może ją tylko zawęzić, a gość musi mieć wpis `[targets.<ct>]`) i tylko istniejący katalog `/opt/<stos>`, który należy do UID 1000 i nie jest linkiem symbolicznym (nowy katalog: `mkdir-app`);
 - nigdy: `.env` i podobne (każda część ścieżki z `.env`, `secret`, `sekret`, `pass`, `haslo`, `token`, `credential`, `cookie`, `private`, `.ssh`, `.git`, pliki `.key`, `.pem`, `.db`, `.sqlite`…), pliki ukryte, `README`/`*.md`, `manifest.json`;
 - nigdy katalogi danych: `data` i `*data`, `*-state`, `*-store`, `*cache`, `db`, `postgres`, `logs`, `library`, `upload`, `media`, `export`, `consume`, `stan`, `backup`…;
 - pliki dostają właściciela `1000:1000` i uprawnienia z manifestu (bez setuid, bez zapisu dla wszystkich); ścieżka w CT musi się rozwiązywać sama na siebie (`realpath`);
 - obrazy nie są budowane (`Dockerfile` w manifeście nic nie przebuduje); nowy obraz z rejestru `up -d` pobierze sam.
 
+**CT 101 czy CT 109 (HOM-359).** Gdzie działa stos, mówi jego manifest (`"ct"`), a nie polityka: przeniesienie stosu do CT 109 `krytyczne` to zmiana manifestu w PR klasy B, bez zmiany `pve-op`. `app-deploy` loguje prawdziwy CT dopiero po odczycie manifestu (w planie cel to `apps`), a `files.json` zapisuje CT, więc `app-rollback` cofa w tym samym gościu, nawet gdy manifest zmienił się później (stary rekord bez `ct` = CT 101). `diag 109 sums` pokazuje tylko stosy z `"ct": "109"`.
+
 **Przebieg:** pobranie `main` → walidacja manifestu → katalog stosu → porównanie treści, uprawnień i właściciela → (cień: tylko wypis) → kopia starych plików do `/var/lib/pve-op/backup/app-<stos>/` → zapis → `docker compose config -q` (błąd zapisu albo konfiguracji: przywrócenie poprzednich plików, bez restartu) → `up -d` → `restart` usług z manifestu → do 60 s czekania, aż każdy kontener stosu ma stan `running` (inaczej kod 1 i ścieżka kopii). `docker compose` działa w katalogu stosu, jak ręczne `cd /opt/<stos> && docker compose …`, więc czyta `.env` i `docker-compose.override.yml`, ale ich nie wypisuje.
 
 ### Wycofanie (`app-rollback`)
 
-[HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174). `app-deploy` zapisuje obok kopii plików `files.json`: commit, usługi do restartu i dla każdego zainstalowanego pliku jego ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. `app-rollback <stos>`:
+[HOM-174](https://linear.app/pawel-linkshell-homelab/issue/HOM-174). `app-deploy` zapisuje obok kopii plików `files.json`: commit, CT, usługi do restartu i dla każdego zainstalowanego pliku jego ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. `app-rollback <stos>`:
 
 - bierze tylko najnowszy katalog kopii stosu; odmawia, gdy jest starszy niż 24 h, gdy nie ma `files.json` albo gdy był już wycofany (znacznik `rolled-back`);
 - sprawdza każdą ścieżkę z `files.json` tymi samymi regułami co `app-deploy` (tylko `/opt/<stos>/`, bez `..`, bez sekretów); zmieniony rekord nie wyprowadzi zapisu poza stos;
-- odmawia, gdy którykolwiek plik w CT 101 ma inną treść niż wdrożona (ktoś go zmienił po wdrożeniu): wtedy wycofanie ręczne;
+- odmawia, gdy którykolwiek plik w CT stosu ma inną treść niż wdrożona (ktoś go zmienił po wdrożeniu): wtedy wycofanie ręczne;
 - usuwa pliki, które wdrożenie dodało, przywraca poprzednie z ich uprawnieniami (właściciel 1000), zapisuje znacznik, potem `docker compose config -q`, `up -d`, restart usług z rekordu i sprawdzenie stanu jak w `app-deploy`;
 - w trybie cienia tylko wypisuje plan.
 
-**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy`, `app-rollback` (to samo w drugą stronę) i `mkdir-app` (nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków.
+**Okno nocne CT 101 (decyzja z HOM-130).** Reguła „CT 101 tylko w nocy” chroni wszystkie aplikacje naraz: `apt-upgrade` i restart Dockera zatrzymują wszystkie stosy. `app-deploy` dotyka jednego stosu: przerwa obejmuje tylko kontenery tego stosu, a przy błędnym pliku poprzednia wersja wraca od razu albo leży w kopii. Dlatego `app-deploy`, `app-rollback` (to samo w drugą stronę) i `mkdir-app` (nic nie zatrzymuje) działają także w dzień. Okno backupu 01:55–04:47 obowiązuje bez wyjątków. CT 109 ma tę samą regułę: panel, logowanie i sejf nie powinny znikać w dzień przez `apt-upgrade`.
 
 **Uwaga:** konto `claude` w CT 101 jest w grupie `docker`, więc i tak może zmieniać pliki w `/opt`. `app-deploy` nie odbiera tej możliwości, ale daje wdrożeniom z repo log, kopię poprzednich plików, sprawdzenie stanu i brak kliknięcia. Zmian spoza `main` (np. przed merge'em) `app-deploy` nie wdroży; `app-diff` pokaże je jako `changed`.
 

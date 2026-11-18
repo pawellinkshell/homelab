@@ -256,6 +256,31 @@ class AsusButtons(unittest.TestCase):
         self.assertEqual(body["wynik"]["stan"], "odmowa")
 
 
+class Cors(unittest.TestCase):
+    """CORS only for the Homepage origins: CT 101 and CT 109 `krytyczne` (HOM-359)."""
+
+    def setUp(self):
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), cg.Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def allow(self, origin):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.srv.server_address[1]}/api/asus",
+                                     method="OPTIONS", headers={"Origin": origin})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.headers.get("Access-Control-Allow-Origin")
+
+    def test_homepage_origins_only(self):
+        for origin in ("http://192.168.51.12:3000", "http://192.168.51.26:3000"):
+            self.assertEqual(self.allow(origin), origin)
+        for origin in ("http://192.168.51.26:3001", "https://192.168.51.26:3000",
+                       "http://192.168.51.15:3000", "http://evil.example", "null"):
+            self.assertIsNone(self.allow(origin), origin)
+
+
 class PveOpTile(unittest.TestCase):
     """Tile pve-op: line „Wersja (self-update)” from summary.json (HOM-286)."""
 
