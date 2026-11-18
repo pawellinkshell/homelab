@@ -209,10 +209,10 @@ Stos zawiera też dwa narzędzia monitoringu: Beszel (`beszel` + `beszel-agent`,
 
 ## Zrzuty panelu
 
-Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker`:
+Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker` (CT 101) i `ssh krytyczne` (CT 109):
 
 ```bash
-# działający panel (192.168.51.12:3000)
+# działający panel (192.168.51.26:3000, CT 109)
 python3 scripts/homepage/zrzuty.py
 # wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
 python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-240
@@ -221,8 +221,8 @@ python3 scripts/homepage/zrzuty.py --strony start,ai --szerokosci 390
 ```
 
 - Pliki trafiają do `zrzuty-homepage/<data-czas>/` (`<strona>-<szerokość>.jpg`), zmienia to `--wyjscie`.
-- W CT 103 nie ma przeglądarki. Skrypt uruchamia w CT 101 tymczasowy kontener Gotenberg (ten sam obraz co w Paperless, nic nie jest pobierane) w sieci `homepage_default`, a obrazy wracają przez `ssh`. Na koniec, także po błędzie, usuwa kontenery i pliki tymczasowe.
-- `--zrodlo galaz` kopiuje `deploy/homepage/config` z bieżącej gałęzi do katalogu tymczasowego w CT 101 i uruchamia obok tymczasowy Homepage (ten sam obraz i ten sam `.env` co panel, bez publikowania portu). Przełączniki kafelka Claude w podglądzie nie działają (claude-gate przyjmuje tylko adres `:3000`), liczniki w menu też nie. To nie błąd.
+- W CT 103 nie ma przeglądarki. Skrypt uruchamia w CT 101 tymczasowy kontener Gotenberg (ten sam obraz co w Paperless, nic nie jest pobierane, z `--memory`), który po LAN odwołuje się do panelu w CT 109. Obrazy wracają przez `ssh`. Na koniec, także po błędzie, skrypt usuwa kontenery, sieć i pliki tymczasowe. Nic nie zależy od sieci `homepage_default` w CT 101.
+- `--zrodlo galaz` kopiuje `deploy/homepage/config` z bieżącej gałęzi do katalogu tymczasowego w CT 109 (`ssh krytyczne`) i uruchamia tam tymczasowy Homepage oraz `hoststats` z kodu gałęzi, na własnej sieci Dockera i z `--memory` (384 m i 128 m; CT 109 ma 2 GiB). Obraz, `.env` i dane `hoststats` (kopia `/opt/homepage/hoststats-data`) pochodzą z żywego panelu w CT 109 ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367), [HOM-369](https://linear.app/pawel-linkshell-homelab/issue/HOM-369)). Podgląd jest chwilowo opublikowany na `192.168.51.26`, porty 39000–39900 (Homepage) i o jeden wyższy (`hoststats`), żeby Gotenberg w CT 101 go widział. Przełączniki kafelka Claude w podglądzie nie działają (claude-gate przyjmuje tylko adres `:3000`), liczniki w menu też nie. To nie błąd.
 - `--linear HOM-xx` wysyła zrzuty jako jeden komentarz do zadania w Linear; opis PR linkuje ten komentarz. Zrzuty celowo nie trafiają do repo: widać na nich saldo, nazwy dokumentów i liczby wiadomości, a komentarz w Linear da się usunąć, historii git nie.
 - Pełna wysokość: Gotenberg nie robi zrzutu całej strony, a Homepage przewija treść w `#inner_wrapper`. Skrypt najpierw mierzy wysokość strony w ramce o danej szerokości, potem robi zrzut o tej wysokości. Jedna strona w dwóch szerokościach to ok. 30 s.
 
