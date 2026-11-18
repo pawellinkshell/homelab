@@ -33,6 +33,24 @@ Nowe zdanie: dopisz je w `zdania/pl/homelab.yaml` (składnia [hassil](https://ww
 
 HA porównuje nazwy dosłownie. Obszar „Salon” pasuje do „włącz światła w salon”, ale nie do „w salonie”. Dlatego każdy obszar dostaje alias w miejscowniku: Ustawienia → Obszary, etykiety i strefy → obszar → ⚙️ → Aliasy, np. „salonie”, „kuchni”, „sypialni”, „łazience”. To samo dla nazw urządzeń, jeśli brzmią nienaturalnie („lampa przy kanapie”).
 
+### Zgaś i zapal światło (HOM-371)
+
+Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal”. Takie zdanie trafiało do Claude'a (`pytania`), który nie steruje światłami. Plik [`ha-zdania/pl/homelab.yaml`](ha-zdania/pl/homelab.yaml) uczy agenta HA tych słów (intencje `HassTurnOff` / `HassTurnOn`, domena `light`); te same zdania są w `zdania/pl/homelab.yaml`, żeby Speech-to-Phrase ich nie odrzucił.
+
+- „Zgaś / zapal światło w kuchni” działa jak „wyłącz / włącz”.
+- „Zgaś / zapal światło” bez pokoju: jeśli urządzenie (satelita) ma obszar, HA go wstawia; telefon nie ma obszaru, więc HA odpowiada pytaniem „W którym pokoju?” (intencja `HomelabPytajOPokoj`, nie zgaduje).
+
+Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100): skopiuj plik do `/config/custom_sentences/pl/homelab.yaml` (dodatek „File editor” albo „Studio Code Server”), dopisz do `configuration.yaml` odpowiedź na pytanie o pokój i zrestartuj HA (Narzędzia deweloperskie → Uruchom ponownie → Szybkie ponowne uruchomienie):
+
+```yaml
+intent_script:
+  HomelabPytajOPokoj:
+    speech:
+      text: "W którym pokoju?"
+```
+
+Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza lokalnie `hassil` (zdania z pokojem, bez pokoju i z obszarem satelity).
+
 ## Wdrożenie (agent)
 
 1. Merge PR (właściciel: compose i lista stosów w pve-op), potem `ssh pve-op self-update` (nowa lista stosów) i `ssh pve-op app-deploy glos`.
