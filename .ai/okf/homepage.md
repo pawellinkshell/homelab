@@ -39,7 +39,7 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Look changes (HOM-239, HOM-238 rebuild)
 - Before changing the look (`custom.css`, `custom.js`, `layout`, tile text): use skill `frontend-design`, but the panel is a daily tool used mostly on iPhone: legibility, density and one consistent system over novelty; only CSS/JS on top of Homepage, no fork.
-- Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px, ~30 s per page; `--panel dom` = family panel, HOM-245); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names).
+- Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px, ~30 s per page; `--panel dom` = family panel, HOM-245); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names). Preview runs in CT 109 (`ssh krytyczne`, throwaway containers with `--memory`, config/.env/hoststats data from live /opt/homepage there, published on 192.168.51.26:39000+); Gotenberg stays in CT 101 and reaches it over LAN (HOM-369). Needs the HOM-367 cutover.
 - Preview: toggles and menu badges fail there (CORS `:3000` only) — expected.
 
 ## Do

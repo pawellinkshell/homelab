@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Screenshots of every Homepage page at laptop and iPhone width (HOM-239).
 
-Runs in CT 103 (no browser there). Everything heavy happens in CT 101 over `ssh docker`:
-a throwaway Gotenberg container (same image as Paperless, nothing pulled) on network
-`homepage_default` renders the pages; images stream back over ssh. Containers and temp
-files are removed at the end, also on error.
+Runs in CT 103 (no browser there). The browser is a throwaway Gotenberg container in CT 101
+over `ssh docker` (same image as Paperless, nothing pulled, default bridge, no shared network);
+it reaches the panel over the LAN. Images stream back over ssh. Containers and temp files are
+removed at the end, also on error.
 
 Two sources:
-  --zrodlo panel   the running panel (http://192.168.51.26:3000), default
+  --zrodlo panel   the running panel (http://192.168.51.26:3000, CT 109), default
   --zrodlo galaz   the config of this checkout (deploy/homepage/config, or dom/ with --panel dom), served by a
-                   throwaway Homepage container (same image as the live one) next to
-                   the live panel, with the live .env; no port is published.
+                   throwaway Homepage container in CT 109 (`ssh krytyczne`; same image, live .env
+                   and hoststats data from /opt/homepage there, own Docker network, --memory limits),
+                   published on 192.168.51.26:39000-39900 for the duration of the run.
                    Tiles read a throwaway hoststats run from this checkout's hoststats/*.py
                    on a copy of the live data (HOM-240), so new endpoints show up too;
                    chart iframes (http://192.168.51.26:8080/wykres/..., HOM-243) point at it too.
@@ -45,10 +46,11 @@ import sys
 import tarfile
 import unicodedata
 
-SSH = ["ssh", "docker"]
-PANEL_URL = "http://192.168.51.26:3000"
-PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", "http://192.168.51.26:3001")}
-NETWORK = "homepage_default"
+SSH = ["ssh", "docker"]  # CT 101: Gotenberg (Paperless image), the shared browser
+SSH_PANEL = ["ssh", "krytyczne"]  # CT 109: live panel, its config, .env and hoststats data (HOM-367)
+PANEL_HOST = "192.168.51.26"
+PANEL_URL = f"http://{PANEL_HOST}:3000"
+PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", f"http://{PANEL_HOST}:3001")}
 GOTENBERG_FALLBACK = "gotenberg/gotenberg:8.40.0"
 MAX_HEIGHT = 12000
 
@@ -107,10 +109,11 @@ def height_from_pdf(data):
     return None
 
 
-def ssh(cmd, data=None, check=True):
-    r = subprocess.run(SSH + [cmd], input=data, capture_output=True)
+def ssh(cmd, data=None, check=True, host=None):
+    host = host or SSH
+    r = subprocess.run(host + [cmd], input=data, capture_output=True)
     if check and r.returncode != 0:
-        raise RuntimeError(f"ssh docker: {cmd[:80]}… → {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
+        raise RuntimeError(f"ssh {host[-1]}: {cmd[:80]}… → {r.returncode}: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout
 
 
@@ -137,10 +140,13 @@ def wait_ready(name, url_cmd, what, tries=30):
 
 
 def start_preview(config_dir, hoststats_dir, tag):
-    """Copy this checkout's config to CT 101 and start Homepage on it, with this checkout's hoststats.
+    """Copy this checkout's config to CT 109 and start Homepage + hoststats there from it.
 
-    hoststats runs from a copy of the live data dir (/opt/homepage/hoststats-data) and the
-    same read-only state mounts as the live one; the config is rewritten to point at it.
+    Everything comes from the live panel in CT 109 (/opt/homepage: .env, hoststats-data, same
+    images), on a throwaway Docker network, both containers with --memory (CT 109 has 2 GiB).
+    Homepage and hoststats are published on a random-ish port of the CT 109 LAN address so that
+    Gotenberg in CT 101 reaches them over the LAN; nothing depends on a Docker network in CT 101.
+    Returns (name, hs, net, tmp, base_url); name/hs/net/tmp are for cleanup.
     """
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
@@ -149,33 +155,50 @@ def start_preview(config_dir, hoststats_dir, tag):
         for f in sorted(os.listdir(hoststats_dir)):  # hoststats.py and its modules, not the tests
             if f.endswith(".py") and not f.startswith("test_"):
                 tar.add(os.path.join(hoststats_dir, f), arcname=f"hs/app/{f}")
-    tmp = ssh("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
+    run = lambda cmd, **kw: ssh(cmd, host=SSH_PANEL, **kw)  # noqa: E731
+    tmp = run("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
               data=buf.getvalue()).decode().strip()
-    name, hs = f"hl-podglad-{tag}", f"hl-podglad-hs-{tag}"
+    name, hs, net = f"hl-podglad-{tag}", f"hl-podglad-hs-{tag}", f"hl-podglad-{tag}"
+    port = 39000 + int(tag) % 900
+    base = f"http://{PANEL_HOST}:{port}"
+    hs_url = f"http://{PANEL_HOST}:{port + 1}"
     q = shlex.quote(tmp)
     try:
-        ssh(f"cp -a /opt/homepage/hoststats-data {q}/hs/data"
-            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://192.168.51.26:8080#http://{hs}:8080#g'"
+        run(f"cp -a /opt/homepage/hoststats-data {q}/hs/data"
+            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://{PANEL_HOST}:8080#{hs_url}#g'"
             f" {q}/*.yaml")
-        hs_image = ssh("docker inspect -f '{{.Image}}' hoststats").decode().strip()
-        mounts = " ".join(f"-v {src}:{dst}:ro" for src, dst in (
-            ("/opt/poczta/stan", "/poczta-stan"), ("/opt/firefly/stan", "/finanse-stan"),
-            ("/opt/paperless/stan", "/dokumenty-stan"), ("/etc/localtime", "/etc/localtime")))
-        ssh(f"docker run -d --rm --name {hs} --network {NETWORK} --security-opt no-new-privileges"
-            f" --user 1000:1000 --read-only --env-file /opt/homepage/.env -e HOSTSTATS_PANEL_ORIGIN=http://{name}:3000"
-            f" -v {q}/hs/app:/app:ro"
-            f" -v {q}/hs/data:/data {mounts} {hs_image} python -u /app/hoststats.py >/dev/null")
-        image = ssh("docker inspect -f '{{.Image}}' homepage").decode().strip()
-        ssh(f"docker run -d --rm --name {name} --network {NETWORK} --security-opt no-new-privileges"
-            f" -e PUID=$(id -u) -e PGID=$(id -g) -e HOMEPAGE_ALLOWED_HOSTS={name}:3000"
+        hs_image = run("docker inspect -f '{{.Image}}' hoststats").decode().strip()
+        wud = run("docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' hoststats"
+                  " | grep -E '^(WUD_URL|HOSTSTATS_[A-Z_]+)=' | grep -v '^HOSTSTATS_PANEL_ORIGIN='").decode().split()
+        envs = " ".join(f"-e {shlex.quote(e)}" for e in wud)
+        run(f"docker network create {net} >/dev/null")
+        run(f"docker run -d --rm --name {hs} --network {net} --memory 128m --security-opt no-new-privileges"
+            f" --user 1000:1000 --read-only --env-file /opt/homepage/.env {envs}"
+            f" -e HOSTSTATS_PANEL_ORIGIN={base} -p {PANEL_HOST}:{port + 1}:8080"
+            f" -v {q}/hs/app:/app:ro -v {q}/hs/data:/data -v /etc/localtime:/etc/localtime:ro"
+            f" {hs_image} python -u /app/hoststats.py >/dev/null")
+        image = run("docker inspect -f '{{.Image}}' homepage").decode().strip()
+        run(f"docker run -d --rm --name {name} --network {net} --memory 384m --security-opt no-new-privileges"
+            f" -e PUID=$(id -u) -e PGID=$(id -g) -e HOMEPAGE_ALLOWED_HOSTS={PANEL_HOST}:{port}"
+            f" -p {PANEL_HOST}:{port}:3000"
             f" --env-file /opt/homepage/.env -v {q}:/app/config {image} >/dev/null")
-        wait_ready(hs, "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')\"",
-                   "Podgląd hoststats")
+        for _ in range(30):
+            r = subprocess.run(SSH_PANEL + [f"curl -sf {hs_url}/health >/dev/null && echo ok"], capture_output=True)
+            if b"ok" in r.stdout:
+                break
+            subprocess.run(SSH_PANEL + ["sleep 1"], capture_output=True)
+        else:
+            raise RuntimeError("Podgląd hoststats nie wstał w 30 s")
     except BaseException:
-        # main() only learns tmp from the return value, so clean up here on failure.
-        ssh(f"docker rm -f {name} {hs} >/dev/null 2>&1; rm -rf {q}", check=False)
+        # main() only learns the names from the return value, so clean up here on failure.
+        cleanup_preview(name, hs, net, tmp)
         raise
-    return name, hs, tmp
+    return name, hs, net, tmp, base
+
+
+def cleanup_preview(name, hs, net, tmp):
+    ssh(f"docker rm -f {name} {hs} >/dev/null 2>&1; docker network rm {net} >/dev/null 2>&1;"
+        f" rm -rf {shlex.quote(tmp)}", check=False, host=SSH_PANEL)
 
 
 def load_linear(repo_root):
@@ -253,21 +276,20 @@ def main():
 
     tag = f"{os.getpid()}"
     shot = f"hl-zrzuty-{tag}"
-    preview, preview_hs, tmp = None, None, None
+    preview = None
     files = []
     try:
         image = ssh("docker inspect -f '{{.Config.Image}}' paperless-gotenberg-1 2>/dev/null || true").decode().strip()
         image = image or GOTENBERG_FALLBACK
-        ssh(f"docker run -d --rm --name {shot} --network {NETWORK} --security-opt no-new-privileges"
+        ssh(f"docker run -d --rm --name {shot} --memory 768m --security-opt no-new-privileges"
             f" {shlex.quote(image)} >/dev/null")
         base = PANELS[a.panel][1]
         if a.zrodlo == "galaz":
-            preview, preview_hs, tmp = start_preview(
-                config_dir, os.path.join(repo_root, "deploy/homepage/hoststats"), tag)
-            base = f"http://{preview}:3000"
+            preview = start_preview(config_dir, os.path.join(repo_root, "deploy/homepage/hoststats"), tag)
+            base = preview[4]
         wait_ready(shot, "curl -sf http://localhost:3000/health", "Gotenberg")
         if preview:
-            wait_ready(shot, f"curl -sf {base}/", "Podgląd Homepage", tries=60)
+            wait_ready(shot, f"curl -sf {base}/", "Podgląd Homepage (z CT 101 po LAN)", tries=60)
 
         for t in tabs:
             url = f"{base}/#{slug(t)}"
@@ -294,10 +316,9 @@ def main():
                 files.append(path)
                 print(f"{path}  ({w}×{h}, {len(img) // 1024} KB)", flush=True)
     finally:
-        names = " ".join(n for n in (shot, preview, preview_hs) if n)
-        ssh(f"docker rm -f {names} >/dev/null 2>&1; true", check=False)
-        if tmp:
-            ssh(f"rm -rf {shlex.quote(tmp)}", check=False)
+        ssh(f"docker rm -f {shot} >/dev/null 2>&1; true", check=False)
+        if preview:
+            cleanup_preview(*preview[:4])
 
     if a.linear:
         branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True,
