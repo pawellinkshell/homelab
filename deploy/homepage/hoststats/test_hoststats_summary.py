@@ -243,6 +243,21 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(rows["AdGuard Home"], "🟠 0.107.60 → 0.107.61")
         self.assertEqual(rows["Home Assistant OS"], "✅ 16.2")
 
+    def test_apps_ct109(self):
+        """HOM-368: containers from the second WUD (CT 109) get their own stack rows."""
+        self.h.UPD.update(wud109={
+            "homepage": {"labels": {"com.docker.compose.project": "homepage"}, "updateAvailable": True,
+                         "updateKind": {"kind": "tag", "remoteValue": "v1.9"}}},
+            wud109_ts=1, wud109_error=None)
+        try:
+            rows = dict(self.h.apps_rows())
+            self.assertEqual(rows["Homepage"], "🟠 homepage → v1.9")
+            self.assertEqual(rows["Immich"], "🟠 server → v3.4.1")      # CT 101 rows stay
+            self.h.UPD["wud109_error"] = "URLError"
+            self.assertIn("What's Up Docker (CT 109)", dict(self.h.apps_rows()))
+        finally:
+            self.h.UPD.update(wud109=None, wud109_ts=None, wud109_error=None)
+
     def test_endpoint_shape(self):
         out = self.h.render_apps()["pozycje"]
         self.assertEqual(out[-1]["nazwa"], "Sprawdzono")

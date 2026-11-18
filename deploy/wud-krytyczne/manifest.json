@@ -1,0 +1,7 @@
+{
+  "description": "What's Up Docker for CT 109 (pve-op app-deploy, HOM-368): read-only docker-socket-proxy, API on 192.168.51.26:8190 behind a read token. Not here: wud.env (secrets), wud-store (app data).",
+  "ct": "109",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"}
+  ]
+}

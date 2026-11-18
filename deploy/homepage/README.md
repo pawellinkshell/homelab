@@ -160,14 +160,14 @@ Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia 
 Grupa „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/issue/HOM-42), od [HOM-240](https://linear.app/pawel-linkshell-homelab/issue/HOM-240) dwa kafelki zbiorcze) jest na stronie Kopie i aktualizacje:
 
 - **Systemy** (`GET /api/updates/systemy`): wiersz na host Proxmox (stan pakietów, restart, wersja PVE) i na każdy CT z `LXC_TILES` (pakiety; auto-poprawki tylko, gdy coś jest nie tak).
-- **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
+- **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 i CT 109 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
 
 Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera stronę szczegółów `http://192.168.51.26:8080/szczegoly/<pozycja>` (`lenovo`, `asus`, `ct101`…, `stos-<projekt>`, `adguard`, `homeassistant`): pełna lista czekających pakietów albo obrazów stosu ([HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)). Szczegóły jednej usługi (wersja obecna i dostępna, lista pakietów) są dalej pod `GET /api/updates/<usługa>` (np. `ct101`, `lenovo`, `immich`). Te adresy zostają bez zmian, bo czytają je inne narzędzia. Dane pochodzą z trzech źródeł:
 
 | Źródło | Kafelki | Jak |
 |---|---|---|
 | Raporty [`update-report`](../update-report/README.md) z hostów | Systemy (hosty i CT), w Aplikacjach: AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Wiersz CT dopisuje „auto-poprawki”, gdy [`unattended-upgrades`](../unattended-upgrades/README.md) ma ostrzeżenie (wyłączone, błąd) |
-| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
+| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 i CT 109 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. Kontenery CT 109 widzi osobny WUD ze stosu [`wud-krytyczne`](../wud-krytyczne/README.md) (`http://192.168.51.26:8190`, token `HOSTSTATS_WUD_KRYTYCZNE_TOKEN`, [HOM-368](https://linear.app/pawel-linkshell-homelab/issue/HOM-368)); `hoststats` łączy oba odczyty, a wiersz „What's Up Docker (CT 109)” ostrzega, gdy drugi WUD nie odpowiada. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
 | GitHub (wydania) | Aplikacje: AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
 | Oznaczenie | Znaczenie |

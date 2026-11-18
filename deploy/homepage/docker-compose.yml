@@ -58,6 +58,8 @@ services:
     environment:
       # WUD w stosie metryki CT 101 (HOM-367); token tylko do odczytu HOSTSTATS_WUD_TOKEN w .env.
       WUD_URL: http://192.168.51.12:8190
+      # Drugi WUD, w CT 109 (stos wud-krytyczne, HOM-368); token HOSTSTATS_WUD_KRYTYCZNE_TOKEN w .env.
+      WUD_KRYTYCZNE_URL: http://192.168.51.26:8190
       # Pliki stanu aplikacji CT 101 (poczta, bank, terminy, zrzuty, zdrowie) z metryki-stan;
       # kopia w ./hoststats-data/stan, czytniki wskazują jej katalogi (HOM-367).
       HOSTSTATS_STAN_URL: http://192.168.51.12:8185/stan.json
