@@ -1,7 +1,7 @@
 # Homepage — panel startowy homelabu
 
-Konfiguracja [Homepage](https://gethomepage.dev) działającego w CT 101 `docker` w katalogu `/opt/homepage`.
-Panel: <http://192.168.51.12:3000>. Panel rodziny „Dom”: <https://lab.home:3001> (sekcja [Panel „Dom”](#panel-dom)).
+Konfiguracja [Homepage](https://gethomepage.dev) działającego w CT 109 `krytyczne` (`192.168.51.26`, `ssh krytyczne`) w katalogu `/opt/homepage`, od [HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367). Panel działa także wtedy, gdy CT 101 z aplikacjami stoi.
+Panel: <http://192.168.51.26:3000>. Panel rodziny „Dom”: <https://lab.home:3001> (sekcja [Panel „Dom”](#panel-dom)).
 
 ## Zasady
 
@@ -49,7 +49,7 @@ Zasady układu:
 - **Zwijanie:** kliknięcie nagłówka grupy zwija ją i rozwija.
 - **Kolor strony:** Smart home, Finanse, Dokumenty i Zdrowie mają własny kolor ikony w menu i nazw grup (bursztyn, zieleń, błękit, róż), żeby od razu było widać, na której stronie jesteś.
 - **Liczniki w menu:** liczba przy pozycji Start, Finanse, Dokumenty, Zdrowie, Infrastruktura lub Kopie i aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
-- Pasek u góry (procesor, pamięć i dysk CT 101 oraz wyszukiwarka internetowa) jest na każdej stronie; na telefonie zostaje sama wyszukiwarka.
+- Pasek u góry (procesor, pamięć i dysk CT 109, w którym działa panel, od HOM-367; pamięć i dysk CT 101 są w linii „hosty” kafelka „Stan homelabu”, oraz wyszukiwarka internetowa) jest na każdej stronie; na telefonie zostaje sama wyszukiwarka.
 - **Na telefonie i tablecie** (węższym niż 1024 px, [HOM-241](https://linear.app/pawel-linkshell-homelab/issue/HOM-241), [HOM-292](https://linear.app/pawel-linkshell-homelab/issue/HOM-292)): dolny pasek ma Start, Media, Dom, Finanse i „Więcej” (Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje, Agenci, Linki, szukanie; licznik „Więcej” sumuje liczniki tych stron). Na tablecie „Więcej” otwiera panel z prawej strony. Na telefonie (węższym niż 640 px) dodatkowo: Media i pliki oraz skróty „Na co dzień” to siatka ikon po 4 w rzędzie z nazwą i kropką stanu, bez opisów i adresów; kafelek z listą od 5 wierszy pokazuje 3, resztę po „Pokaż wszystkie” (poza „Stan homelabu”).
 - **Ikona na ekranie początkowym iPhone'a:** Safari → Udostępnij → „Do ekranu początkowego”. Panel otwiera się wtedy bez paska Safari, pod nazwą „Homelab”.
 
@@ -99,7 +99,7 @@ Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kole
 
 ## Zbieracz `hoststats`
 
-Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.12`, żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.26` (CT 109), żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
 
 | Oznaczenie | Znaczenie |
 |---|---|
@@ -116,7 +116,7 @@ Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poni
 
 ### Wykresy historii
 
-[HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `http://192.168.51.12:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
+[HOM-243](https://linear.app/pawel-linkshell-homelab/issue/HOM-243). `hoststats` rysuje wykresy sam, jako SVG w małej stronie HTML ([`hoststats/wykresy.py`](hoststats/wykresy.py)): bez JavaScriptu, bez bibliotek i bez niczego z internetu. Panel osadza stronę widżetem `iframe` z `http://192.168.51.26:8080/wykres/<nazwa>`, więc przeglądarka musi widzieć ten adres (w domu tak; przez Tailscale tylko z włączonym Tailscale).
 
 | Strona | Wykresy | Kolory |
 |---|---|---|
@@ -144,14 +144,14 @@ Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://lin
 | Linia | Skąd | Kiedy 🟡 / 🔴 |
 |---|---|---|
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
-| Hosty: dysk CT 101 | `statvfs` katalogu danych `hoststats` (leży na dysku `/` CT 101), pole `dysk_ct101` (HOM-249) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#dysk-ct-101-polityka-miejsca) |
+| Hosty: dysk CT 101 | PVE API, lista gości (`disk`/`maxdisk` CT 101), pole `dysk_ct101` (HOM-249, od HOM-367 z PVE, bo `hoststats` działa w CT 109) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#dysk-ct-101-polityka-miejsca) |
 | Hosty: pamięć CT 101 | PVE API `nodes/<węzeł>/lxc` (`mem`/`maxmem` CT 101, ten sam odczyt co kafelek Lenovo), pole `pamiec_ct101` (HOM-358) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#pamięć-ct-101-limity-kontenerów) |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
 | Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
 | Aktualizacje | wiersze kafelków „Systemy” i „Aplikacje” | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
 | Poczta | kafelek „Poczta (archiwum)” | ⚠️ → 🟡, ❌ → 🔴 |
 
-Pole `menu` zawiera liczniki dla pozycji menu: Start (pozycje kafelka „Do zrobienia dla mnie”; 🟡 gdy coś jest po terminie albo zgoda banku wygasła), Finanse (stan importu z banków z 🟡/🔴), Dokumenty (poczta i terminy z 🟡/🔴), Zdrowie (pobieranie danych zdrowotnych z 🟡/🔴), Infrastruktura (hosty i sieć), Kopie i aktualizacje (kopia nocna i wiersze aktualizacji z 🟠/🟡). Klucz to nazwa zakładki. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.12:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.12:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
+Pole `menu` zawiera liczniki dla pozycji menu: Start (pozycje kafelka „Do zrobienia dla mnie”; 🟡 gdy coś jest po terminie albo zgoda banku wygasła), Finanse (stan importu z banków z 🟡/🔴), Dokumenty (poczta i terminy z 🟡/🔴), Zdrowie (pobieranie danych zdrowotnych z 🟡/🔴), Infrastruktura (hosty i sieć), Kopie i aktualizacje (kopia nocna i wiersze aktualizacji z 🟠/🟡). Klucz to nazwa zakładki. Czyta je `custom.js` w przeglądarce prosto z `http://192.168.51.26:8080/api/summary`, dlatego ten jeden adres odpowiada z nagłówkiem CORS dla panelu (`HOSTSTATS_PANEL_ORIGIN`, domyślnie `http://192.168.51.26:3000`). Gdy `hoststats` nie odpowiada, liczniki znikają.
 
 Testy: `python3 deploy/homepage/hoststats/test_hoststats_summary.py` (uruchamia je też `run_checks.py`).
 
@@ -162,12 +162,12 @@ Grupa „Aktualizacje” ([HOM-42](https://linear.app/pawel-linkshell-homelab/is
 - **Systemy** (`GET /api/updates/systemy`): wiersz na host Proxmox (stan pakietów, restart, wersja PVE) i na każdy CT z `LXC_TILES` (pakiety; auto-poprawki tylko, gdy coś jest nie tak).
 - **Aplikacje** (`GET /api/updates/aplikacje`): wiersz na stos Docker w CT 101 (kontenery WUD pogrupowane po `com.docker.compose.project`, nazwy w `STACK_NAMES`), AdGuard Home i Home Assistant OS. „✅ aktualne” albo „🟠 kontener → wersja”.
 
-Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera stronę szczegółów `http://192.168.51.12:8080/szczegoly/<pozycja>` (`lenovo`, `asus`, `ct101`…, `stos-<projekt>`, `adguard`, `homeassistant`): pełna lista czekających pakietów albo obrazów stosu ([HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)). Szczegóły jednej usługi (wersja obecna i dostępna, lista pakietów) są dalej pod `GET /api/updates/<usługa>` (np. `ct101`, `lenovo`, `immich`). Te adresy zostają bez zmian, bo czytają je inne narzędzia. Dane pochodzą z trzech źródeł:
+Oba kafelki kończą się wierszem „Sprawdzono”. Kliknięcie wiersza otwiera stronę szczegółów `http://192.168.51.26:8080/szczegoly/<pozycja>` (`lenovo`, `asus`, `ct101`…, `stos-<projekt>`, `adguard`, `homeassistant`): pełna lista czekających pakietów albo obrazów stosu ([HOM-242](https://linear.app/pawel-linkshell-homelab/issue/HOM-242)). Szczegóły jednej usługi (wersja obecna i dostępna, lista pakietów) są dalej pod `GET /api/updates/<usługa>` (np. `ct101`, `lenovo`, `immich`). Te adresy zostają bez zmian, bo czytają je inne narzędzia. Dane pochodzą z trzech źródeł:
 
 | Źródło | Kafelki | Jak |
 |---|---|---|
 | Raporty [`update-report`](../update-report/README.md) z hostów | Systemy (hosty i CT), w Aplikacjach: AdGuard Home, Home Assistant OS | Host wysyła `POST /api/report/<host>` co godzinę. `hoststats` przyjmuje raport `pve` tylko z `192.168.51.10`, a `pbs` tylko z `192.168.51.14` (inaczej 403). Zapis w `hoststats-data/reports/`. Wiersz CT dopisuje „auto-poprawki”, gdy [`unattended-upgrades`](../unattended-upgrades/README.md) ma ostrzeżenie (wyłączone, błąd) |
-| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 | Kontener `wud` w tym stosie co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://wud:3000/api/containers` |
+| What's Up Docker (WUD) | Aplikacje: wszystkie stosy Docker w CT 101 | Kontener `wud` w stosie [`metryki`](../metryki/README.md) w CT 101 co 6 h sprawdza w rejestrach nowsze wersje obrazów działających kontenerów. `hoststats` co 10 min czyta `http://192.168.51.12:8190/api/containers` |
 | GitHub (wydania) | Aplikacje: AdGuard Home, Home Assistant OS | `releases/latest` repozytoriów `AdGuardTeam/AdGuardHome` i `home-assistant/operating-system`, co 6 h, bez tokenu |
 
 | Oznaczenie | Znaczenie |
@@ -187,7 +187,7 @@ Kafelek „Renovate” ([HOM-48](https://linear.app/pawel-linkshell-homelab/issu
 
 WUD 9 nie uruchomi się bez konta administratora:
 
-- dane konta są w `/opt/homepage/wud.env` (chmod 600, wzór w [`wud.env.example`](wud.env.example)) i tylko kontener `wud` czyta ten plik;
+- dane konta są w CT 101 w `/opt/metryki/wud.env` (chmod 600, wzór w [`wud.env.example`](../metryki/wud.env.example)) i tylko kontener `wud` czyta ten plik;
 - przy pierwszym wdrożeniu agent wygenerował wartości na hoście (`openssl rand`) i ich nie wypisał;
 - `hoststats` czyta API tokenem WUD z zakresem `read` (`HOSTSTATS_WUD_TOKEN` w `.env`), utworzonym przez `POST /api/profile/tokens`.
 
@@ -195,24 +195,24 @@ Kopie plików sprzed wdrożenia w CT 101 mają sufiks `.bak-hom42`.
 
 ## Panel „Dom” { #panel-dom }
 
-Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)): kontener `homepage-dom` w tym stosie, konfiguracja w [`dom/`](dom/), port `3001` (`http://192.168.51.12:3001`), adres dla ludzi `https://lab.home:3001` (Caddy w CT 107). Na iPhonie: Safari → Udostępnij → „Do ekranu początkowego”, nazwa „Dom”.
+Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)): kontener `homepage-dom` w tym stosie, konfiguracja w [`dom/`](dom/), port `3001` (`http://192.168.51.26:3001`), adres dla ludzi `https://lab.home:3001` (Caddy w CT 107). Na iPhonie: Safari → Udostępnij → „Do ekranu początkowego”, nazwa „Dom”.
 
 - **Co jest:** skróty do wszystkich aplikacji dla rodziny (decyzja właściciela 15.11.2026) dużymi ikonami i jedna linia „🟢 Wszystko działa / 🔴 Nie działa: …”. Linia pochodzi z `hoststats` (`GET /api/dom`): ostatni wynik sond Gatusa tylko dla aplikacji z tego panelu; nazwy sond są w `DOM_APPS` w `hoststats.py` (test pilnuje, że są w `gatus/config.yaml`).
 - **Czego nie ma:** hostów, agentów, kopii, aktualizacji, liczników, przełączników Claude'a, widżetów z danymi aplikacji (saldo, liczby dokumentów) i narzędzi administratora (Immich Power Tools, Beszel, Gatus, Proxmox). Poza panelem zostają też aplikacje z danymi tylko właściciela: webmail (jego skrzynki), Grafana zdrowia, wymiana plików.
 - **Kto widzi:** po włączeniu jednego logowania ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) blok `lab.home:3001` dostaje `import sso admin,rodzina`; grupy w [`docs/logowanie.md`](../../docs/logowanie.md#grupy-i-panele). Do tego czasu panel otwiera każdy w domowej sieci, ale pokazuje tylko skróty, a każda aplikacja ma własne konto.
 - **Nowa aplikacja dla rodziny:** kafelek w `dom/services.yaml` (bez widżetu z danymi), a gdy ma sondę Gatusa, wpis w `DOM_APPS`.
-- Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 101 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
+- Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 109 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
 
 ## Beszel i Gatus (HOM-249)
 
-Stos zawiera też dwa narzędzia monitoringu: Beszel (`beszel` + `beszel-agent`, port 8160, kontenery Dockera) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](beszel-agent.env.example)), dane `beszel-data/`, `beszel-agent-data/` i `gatus-data/` (uid 1000). Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
+Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; agent `beszel-agent` w stosie `metryki` w CT 101, `192.168.51.12:45876`) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/metryki`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../metryki/beszel-agent.env.example)) i `beszel-agent-data/`. Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).
 
 ## Zrzuty panelu
 
 Każdy PR, który zmienia wygląd panelu, ma zrzuty wszystkich stron w szerokości laptopa (1440 px) i iPhone'a (390 px), na całą wysokość strony ([HOM-239](https://linear.app/pawel-linkshell-homelab/issue/HOM-239)). Robi je skrypt [`scripts/homepage/zrzuty.py`](../../scripts/homepage/zrzuty.py), uruchamiany w CT 103 (agent) albo z dowolnej kopii repo z dostępem `ssh docker`:
 
 ```bash
-# działający panel (192.168.51.12:3000)
+# działający panel (192.168.51.26:3000)
 python3 scripts/homepage/zrzuty.py
 # wersja z bieżącej gałęzi, przed scaleniem, i wysyłka do zadania w Linear
 python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-240
@@ -228,7 +228,7 @@ python3 scripts/homepage/zrzuty.py --strony start,ai --szerokosci 390
 
 ## Wdrożenie zmian
 
-Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `wud.env`):
+Po merge'u do `main` agent wdraża stos sam, bez kliknięć ([pve-op `app-deploy`](../../docs/pve-op.md#stosy-dockera-w-ct-101-app-deploy), HOM-130; pliki według [`manifest.json`](manifest.json), bez `.env` i `beszel.env`; `app-deploy` wybiera CT według pola `"ct": "109"`):
 
 ```bash
 ssh pve-op app-diff homepage
@@ -238,17 +238,17 @@ ssh pve-op app-deploy homepage
 Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
 
 ```bash
-scp docker-compose.yml .env.example wud.env.example docker:/opt/homepage/
-scp config/*.yaml config/custom.css config/custom.js docker:/opt/homepage/config/
-scp hoststats/hoststats.py docker:/opt/homepage/hoststats/
-ssh docker 'cd /opt/homepage && docker compose config -q && docker compose up -d'
+scp docker-compose.yml .env.example krytyczne:/opt/homepage/
+scp config/*.yaml config/custom.css config/custom.js krytyczne:/opt/homepage/config/
+scp hoststats/hoststats.py krytyczne:/opt/homepage/hoststats/
+ssh krytyczne 'cd /opt/homepage && docker compose config -q && docker compose up -d'
 ```
 
 Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poza układem stron w `settings.yaml` (zob. „Uwagi”); zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
 
 ## Uwagi
 
-- Port jest powiązany tylko z `192.168.51.12`; adres CT 101 trzyma rezerwacja DHCP na routerze.
+- Porty są powiązane tylko z `192.168.51.26`; adres CT 109 jest statyczny w PVE, z rezerwacją na routerze.
 - `docker.yaml` i `kubernetes.yaml` to puste pliki domyślne tworzone przez Homepage — nie są wersjonowane. `custom.css` (menu boczne i dolny pasek, HOM-137) i `custom.js` (przełączniki kafelka Claude, HOM-40; liczniki menu, HOM-138; telefon, HOM-241) są wersjonowane.
 - Po zmianie `custom.css` lub `custom.js` odśwież stronę w przeglądarce (Ctrl+F5).
-- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh docker 'cd /opt/homepage && docker compose restart homepage'`.
+- Po zmianie `layout` w `settings.yaml` Homepage potrafi przez chwilę podawać stary układ (grupa pod złą stroną). Dlatego `app-deploy` restartuje Homepage po zmianie `settings.yaml` (wpis `restart` w `manifest.json`). Po ręcznym `scp`: `ssh krytyczne 'cd /opt/homepage && docker compose restart homepage'`.

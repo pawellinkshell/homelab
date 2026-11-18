@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = 1_800_000_000.0
 LIMITS = {"temp": (70, 85), "batt": 20, "lat": 80, "disk": (80, 90)}
 HOSTS = [("lenovo", "Lenovo", False), ("asus", "ASUS", True)]
-ORIGIN = "http://192.168.51.12:3000"
+ORIGIN = "http://192.168.51.26:3000"
 
 
 def load(name):

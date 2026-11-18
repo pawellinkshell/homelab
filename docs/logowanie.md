@@ -174,7 +174,7 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`deploy/lab/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/lab/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
 
-| Grupa w Pocket ID | Kto | Panel admina `http://192.168.51.12:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
+| Grupa w Pocket ID | Kto | Panel admina `http://192.168.51.26:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
 |---|---|---|---|---|---|
 | `admin` | właściciel | tak | tak | tak | tak |
 | `rodzina` | Wiktoria | nie | tak | tak | nie |

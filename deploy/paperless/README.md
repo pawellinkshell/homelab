@@ -303,7 +303,7 @@ Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opi
 |---|---|
 | Konto | `ha` z `ha-schemat.py` (Django shell; tworzy brakujące, uprawnienia zawsze resetuje do listy w skrypcie): `view_document`, `view_tag`, `view_correspondent`, `view_documenttype`, bez hasła i bez `staff` (czujniki stanu `/api/status` → 403, celowo). Workflow **„Home Assistant: podgląd liczników”** daje kontu podgląd każdego nowego dokumentu |
 | Token | `/opt/paperless/sekrety/ha/token` (700/600); wartość tylko tam i w konfiguracji integracji w HA |
-| Terminy | HA czyta `GET http://192.168.51.12:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy usługa `terminy` stoi albo zgłasza błąd). Przed pierwszym przebiegiem `terminy` liczby są `null` |
+| Terminy | HA czyta `GET http://192.168.51.26:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy usługa `terminy` stoi albo zgłasza błąd). Przed pierwszym przebiegiem `terminy` liczby są `null` |
 
 ```bash
 cd /opt/paperless

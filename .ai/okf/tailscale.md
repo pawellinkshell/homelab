@@ -15,7 +15,7 @@ stale_after: 2027-02-13T00:00:00Z
 - Sidecar pattern: `tailscale/tailscale` image pinned by digest, `TS_USERSPACE=true`, `TS_SERVE_CONFIG=/config/serve.json` (`${TS_CERT_DOMAIN}:443`), `TS_AUTHKEY` from `.env` + `TS_AUTH_ONCE=true`, state in `./ts-state` (CT 101 vzdump).
 - `tailnet` nodes log in with one reusable tagged key `tag:usluga` (tagged nodes never expire). Tag owners/ACL and keys: owner only.
 - HA behind any proxy needs `http: use_x_forwarded_for` + `trusted_proxies` (`192.168.51.24` lab, `192.168.51.12` tailnet); else 400.
-- No name on purpose (HOM-296 decision): Homepage (HTTPS page cannot embed `http://192.168.51.12:8080` charts), PVE, PBS, router, AdGuard, `lab.home`, go2rtc viewer, Immich Power Tools, Paperless MCP, Samba.
+- No name on purpose (HOM-296 decision): Homepage (HTTPS page cannot embed `http://192.168.51.26:8080` charts), PVE, PBS, router, AdGuard, `lab.home`, go2rtc viewer, Immich Power Tools, Paperless MCP, Samba.
 - Owner's iPhone: Tailscale off on home Wi-Fi (On Demand); `*.ts.net` at home needs Tailscale switched on manually.
 
 ## Do

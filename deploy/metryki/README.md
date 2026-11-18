@@ -11,8 +11,12 @@ Wyjście: `http://192.168.51.12:8180/metrics` (format Prometheusa, tylko liczby 
 | `metryki-proxy` | `docker-socket-proxy` tylko do odczytu (lista kontenerów, statystyki, `/system/df`, `/info`) | gniazdo Dockera `ro`, bez portu, tylko sieć wewnętrzna stosu |
 | `metryki` | `eksporter.py`: co 15 s statystyki każdego kontenera, co 30 min zajętość wolumenów, obrazów i warstw | port `192.168.51.12:8180`, bez plików hosta, tylko odczyt, bez uprawnień |
 | `metryki-rozmiary` | `rozmiary.py`: co 6 h rozmiar `/opt/<stos>` i katalogów danych w `/mnt/crucial` (poza oknem backupu 01:00–05:30, ok. 30 s) | `/opt` i `/mnt/crucial` tylko do odczytu, **bez sieci** |
+| `metryki-stan` | `stan.py` ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): pliki stanu aplikacji CT 101 (poczta, bank, terminy, zrzuty baz, kopia poza domem, zdrowie) dla hoststats w CT 109 jako jeden `GET /stan.json`; stała lista małych plików JSON, nic więcej | katalogi `stan` tylko do odczytu, port `192.168.51.12:8185`; `/stan.json` tylko dla `192.168.51.26`, `/zdrowie` dla każdego |
+| `wud` | What's Up Docker: nowsze wersje obrazów kontenerów CT 101 (przeniesiony ze stosu `homepage`, HOM-367); kafelek „Aplikacje” czyta go z CT 109 | port `192.168.51.12:8190` za kontem administratora (`wud.env`, 600) |
+| `docker-socket-proxy` | `docker-socket-proxy` tylko do odczytu dla `wud` i `beszel-agent` (kontenery, obrazy, `/info`) | gniazdo Dockera `ro`, bez portu, sieć wewnętrzna `obrazy` |
+| `beszel-agent` | agent Beszela: CPU, RAM i sieć kontenerów CT 101 dla huba w CT 109 | port `192.168.51.12:45876`, przyjmuje tylko klucz huba (`beszel-agent.env`, 600) |
 
-Podział jest celowy: kontener z dostępem do plików (w tym `.env` innych stosów) nie ma sieci, a kontener z portem nie widzi plików. Wszystkie trzy mają `mem_limit`.
+Podział jest celowy: kontener z dostępem do plików (w tym `.env` innych stosów) nie ma sieci, a kontener z portem nie widzi plików (`metryki-stan` widzi tylko katalogi `stan` i wysyła stałą listę plików). Wszystkie kontenery mają `mem_limit`.
 
 ## Wdrożenie
 
@@ -25,11 +29,12 @@ Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": �
 
 ## Kopia i aktualizacje
 
-- Kopia: stos nie ma danych. `rozmiary/rozmiary.json` to wynik pomiaru, powstaje sam po starcie. Historia metryk będzie w magazynie w CT 109.
+- Kopia: `wud-store` i `beszel-agent-data` w nocnym `vzdump` CT 101. `rozmiary/rozmiary.json` to wynik pomiaru, powstaje sam po starcie. Historia metryk będzie w magazynie w CT 109.
 - Aktualizacje: obrazy przez Renovate (scala sam, jak inne stosy `[apps]`) i WUD; skrypty to sama biblioteka standardowa Pythona, nowe wersje przez `wdroz.py metryki` po merge'u; system CT 101 przez `unattended-upgrades`.
 
 ## Testy
 
 ```bash
 python3 deploy/metryki/test_metryki.py
+python3 deploy/metryki/test_stan.py
 ```

@@ -45,7 +45,7 @@ fi
 runuser -u runner -- "$dir/bin/Runner.Listener" --version
 
 echo "== LAN blocked, internet open (as runner)"
-if runuser -u runner -- curl -s -m 5 -o /dev/null http://192.168.51.12:3000; then
+if runuser -u runner -- curl -s -m 5 -o /dev/null http://192.168.51.12:2283; then
     echo "FAIL: runner reaches CT 101"; exit 1
 fi
 runuser -u runner -- curl -fsS -m 10 -o /dev/null https://api.github.com && echo "github OK"
