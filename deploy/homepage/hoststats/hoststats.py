@@ -143,6 +143,9 @@ def read_host(cfg):
         "uptime": st.get("uptime", 0),
         "vms": [(v["vmid"], v.get("status")) for v in vms],
         "cts": [(c["vmid"], c.get("status")) for c in cts],
+        # pamięć CT 101 (HOM-358): PVE `mem` bez pamięci podręcznej, jak w panelu Proxmoxa
+        "ct101_mem": next(((c.get("mem") or 0, c.get("maxmem") or 0, c.get("swap") or 0, c.get("maxswap") or 0)
+                           for c in cts if str(c.get("vmid")) == "101" and c.get("status") == "running"), None),
         # zajętość dysku działających gości dla wykresu „Zajętość dysków” (HOM-293); VM bez `disk`
         # dostaje odczyt z agenta QEMU w read_vm_disks, tylko gdy wykres i tak zapisuje próbkę
         "guests": [{"kind": kind, "vmid": g["vmid"], "name": g.get("name") or "", "disk": g.get("disk") or 0,
@@ -1813,6 +1816,37 @@ def summary_ct101_disk(d):
     return lvl, f"dysk CT 101 {num(p)} % (wolne {num(d['wolne_gb'])} GB)"
 
 
+# Pamięć CT 101 (HOM-358): 18.11 jeden skan w Paperlessie zabrał resztę RAM-u i CT 101 stanął.
+# Odczyt z PVE API (to samo co kafelek Lenovo, co minutę); próg jak dla dysku. Pole pamiec_ct101
+# w /api/summary czyta też smoke, więc przekroczenie widać na kafelku „Testy działania”.
+CT101_MEM_WARN, CT101_MEM_CRIT = 85, 95  # %
+CT101_MEM_STALE = 10 * 60  # starszy odczyt nie liczy się do progu
+
+
+def ct101_mem(now=None):
+    now = time.time() if now is None else now
+    with LOCK:
+        d = STATE.get("lenovo", {}).get("ok")
+    m = d and d.get("ct101_mem")
+    if not m or not m[1] or now - d["ts"] > CT101_MEM_STALE:
+        return None
+    used, total, swap, maxswap = m
+    return {"procent": round(100 * used / total, 1), "uzyte_gib": round(used / 2**30, 1),
+            "limit_gib": round(total / 2**30, 1),
+            "swap_procent": round(100 * swap / maxswap, 1) if maxswap else None}
+
+
+def summary_ct101_mem(m):
+    if m is None:
+        return 0, ""
+    p = m["procent"]
+    if p < CT101_MEM_WARN:
+        return 0, ""
+    lvl = 2 if p >= CT101_MEM_CRIT else 1
+    swap = f", swap {num(m['swap_procent'])} %" if m.get("swap_procent") is not None else ""
+    return lvl, f"pamięć CT 101 {num(p)} % ({num(m['uzyte_gib'], 1)} z {num(m['limit_gib'])} GiB{swap})"
+
+
 def summary_render(now=None):
     now = time.time() if now is None else now
     h_lvl, h_n, h_txt = summary_hosts()
@@ -1820,6 +1854,10 @@ def summary_render(now=None):
     c_lvl, c_txt = summary_ct101_disk(disk)
     if c_lvl:
         h_lvl, h_n, h_txt = max(h_lvl, c_lvl), h_n + 1, f"{h_txt} · {c_txt}"
+    mem = ct101_mem(now)
+    r_lvl, r_txt = summary_ct101_mem(mem)
+    if r_lvl:
+        h_lvl, h_n, h_txt = max(h_lvl, r_lvl), h_n + 1, f"{h_txt} · {r_txt}"
     n_lvl, n_n, n_txt = summary_network()
     b_lvl, b_txt = summary_backup(now)
     u_lvl, u_n, u_txt = summary_updates()
@@ -1848,6 +1886,7 @@ def summary_render(now=None):
         "poczta": f"{DOT[m_lvl]} {plain(mail)}",
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         "dysk_ct101": disk,
+        "pamiec_ct101": mem,
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
         # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {

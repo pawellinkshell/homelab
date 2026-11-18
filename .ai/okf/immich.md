@@ -3,12 +3,13 @@ type: Module
 description: Immich photo library in CT 101: storage, versions, read access for agents, duplicates (HOM-9).
 code_refs: [scripts/immich/**, deploy/immich/**]
 docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-updated: 2026-11-16
+updated: 2026-11-18
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Immich
 
 ## Facts
+- Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): `immich_server` 2g (peak 1.26 GB), `immich_machine_learning` 1280m (peak 0.33 GB; models ~1 GB loaded).
 - CT 101 `/opt/immich`, `http://192.168.51.12:2283`; v3.3.6 running on 2026-11-16 (main pins v3.4.1, not deployed yet). HOM-321: `deploy/immich/manifest.json` + `immich` in pve-op `[apps]` (class C); `app-deploy immich` works only after the owner's one-time `chown 1000:1000 /opt/immich` (+ compose files); `.env` and `postgres/` stay root. Not in renowacja `AUTO`: Renovate updates are deployed by hand.
 - OIDC (HOM-321, `deploy/immich/README.md`): Pocket ID login only under `https://lab.home:2283` (callbacks `/auth/login`, `/user-settings`); settings + client secret in the Immich DB (admin UI), not `.env`. `immich_server` trusts the homelab CA via `NODE_EXTRA_CA_CERTS=/homelab-ca/homelab-ca.crt` (`./homelab-ca` dir, agent fills it over `ssh docker`). v3.4.1 code: first OIDC login matches by `sub`, then by email (no `email_verified` check) and links automatically; password login is independent. Keep „Auto register” off so an email mismatch fails instead of creating an empty account.
 - Power Tools `:8001` (`/opt/immich-power-tools`) logs in with the user's Immich account; its proxy returns 500 without a browser session, so agents cannot use it.

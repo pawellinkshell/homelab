@@ -3,12 +3,13 @@ type: Module
 description: Media stack in CT 101 on `/mnt/crucial/media`.
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-updated: 2026-11-16
+updated: 2026-11-18
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
 
 ## Facts
+- Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): Jellyfin 1280m (peak 0.3 GB, QSV transcoding); essentia 3g.
 - Jellyfin `/opt/jellyfin`, :8096, Tailscale `movies`; films `/mnt/crucial/media/filmy` read-only; Intel QSV transcoding via `/dev/dri/renderD128`; cache `/mnt/crucial/cache/jellyfin` (no backup, rebuildable).
 - Navidrome `/opt/navidrome`, :4533, Tailscale `music`; music `/mnt/crucial/media/muzyka` read-only; rescans hourly (`ND_SCANSCHEDULE=1h`), purges missing files. Last.fm integration exists (see Navidrome README).
 - beets `/opt/beets`: image `homelab/beets:local` (built locally), config `config/config.yaml` from the repo, db `config/library.db`; runs as 1000:1000.

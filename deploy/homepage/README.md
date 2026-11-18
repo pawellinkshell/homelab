@@ -145,6 +145,7 @@ Kafelek **Agenci → Czynności agentów** (`/api/agenci`, [HOM-133](https://lin
 |---|---|---|
 | Hosty | kafelki hostów: stan, goście, temperatura, bateria, dyski, łącze | każde pole z 🟡/⚠️ albo 🔴; uśpiony ASUS jest w porządku |
 | Hosty: dysk CT 101 | `statvfs` katalogu danych `hoststats` (leży na dysku `/` CT 101), pole `dysk_ct101` (HOM-249) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#dysk-ct-101-polityka-miejsca) |
+| Hosty: pamięć CT 101 | PVE API `nodes/<węzeł>/lxc` (`mem`/`maxmem` CT 101, ten sam odczyt co kafelek Lenovo), pole `pamiec_ct101` (HOM-358) | 🟡 ≥ 85 %, 🔴 ≥ 95 %; opis: [Monitoring](../../docs/monitoring.md#pamięć-ct-101-limity-kontenerów) |
 | Sieć | kafelek routera: internet, DNS routera, panel | jw. |
 | Kopia nocna | ostatnie zadanie `vzdump` | 🔴 zadanie nieudane; 🟡 kopia z ostrzeżeniami (`WARNINGS`), ostatnia udana kopia starsza niż 36 h albo brak odczytu z PVE od 30 min |
 | Aktualizacje | wiersze kafelków „Systemy” i „Aplikacje” | 🟡 stary raport albo brak danych; 🟠 czekające aktualizacje to stan zwykły |
