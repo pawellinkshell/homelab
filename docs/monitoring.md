@@ -6,16 +6,16 @@
 
 | Narzędzie | Adres | Co pokazuje | Kafelek Homepage |
 |---|---|---|---|
-| Beszel | [http://192.168.51.12:8160](http://192.168.51.12:8160) | CPU, RAM i sieć **każdego kontenera Dockera** w CT 101, z historią | „Kontenery CT 101” (Infrastruktura → Hosty) |
-| Gatus | [http://192.168.51.12:8170](http://192.168.51.12:8170) | historia dostępności aplikacji, hostów, routera i DNS (sonda co 2 min) | „Dostępność usług” (Infrastruktura → Kontrola) |
+| Beszel | [http://192.168.51.26:8160](http://192.168.51.26:8160) | CPU, RAM i sieć **każdego kontenera Dockera** w CT 101, z historią | „Kontenery CT 101” (Infrastruktura → Hosty) |
+| Gatus | [http://192.168.51.26:8170](http://192.168.51.26:8170) | historia dostępności aplikacji, hostów, routera i DNS (sonda co 2 min) | „Dostępność usług” (Infrastruktura → Kontrola) |
 
-Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`), więc wdraża je `pve-op app-deploy homepage`, a obrazy aktualizuje Renovate (automatyczne scalanie jak reszta stosu) i pokazuje WUD.
+Oba działają w stosie Homepage w CT 109 „krytyczne” (`deploy/homepage/docker-compose.yml`, od [HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)), więc widać je także wtedy, gdy CT 101 stoi. Wdraża je `pve-op app-deploy homepage`, a obrazy aktualizuje Renovate (automatyczne scalanie jak reszta stosu). Część, która musi widzieć Dockera CT 101 (agent Beszela, WUD, `docker-socket-proxy`), jest w stosie `metryki` w CT 101.
 
 ### Beszel
 
-- Hub (`beszel`, port 8160) i agent (`beszel-agent`) w sieci stosu. Agent czyta Dockera **tylko przez `docker-socket-proxy`** (bez gniazda Dockera, bez zapisu), kontener agenta jest tylko do odczytu.
-- Hub łączy się z agentem po SSH w sieci stosu; klucz huba leży w `/opt/homepage/beszel-data/id_ed25519`, a jego część publiczna w `/opt/homepage/beszel-agent.env` (`KEY=`).
-- Konto: `admin@homelab.home`. Hasło wygenerowano w CT 101 i jest tylko w `/opt/homepage/beszel.env` (600). Odczyt w CT 101: `grep -m1 '^USER_PASSWORD=' /opt/homepage/beszel.env | cut -d= -f2-`. Zmiana hasła: w Beszelu (ustawienia konta); plik `beszel.env` działa tylko przy pierwszym starcie.
+- Hub (`beszel`, port 8160) w CT 109, agent (`beszel-agent`, port `192.168.51.12:45876`) w stosie `metryki` w CT 101. Agent czyta Dockera **tylko przez `docker-socket-proxy`** (bez gniazda Dockera, bez zapisu), kontener agenta jest tylko do odczytu.
+- Hub łączy się z agentem po SSH na `192.168.51.12:45876` (system „CT 101” w Beszelu ma adres `192.168.51.12`); klucz huba leży w CT 109 w `/opt/homepage/beszel-data/id_ed25519`, a jego część publiczna w CT 101 w `/opt/metryki/beszel-agent.env` (`KEY=`).
+- Konto: `admin@homelab.home`. Hasło jest tylko w `/opt/homepage/beszel.env` (600) w CT 109. Odczyt w CT 109: `grep -m1 '^USER_PASSWORD=' /opt/homepage/beszel.env | cut -d= -f2-`. Zmiana hasła: w Beszelu (ustawienia konta); plik `beszel.env` działa tylko przy pierwszym starcie.
 - Agentów na hostach PVE nie ma (poza zakresem; hosty pokazuje `hoststats`).
 
 ### Gatus
@@ -28,7 +28,7 @@ Oba działają w stosie Homepage w CT 101 (`deploy/homepage/docker-compose.yml`)
 
 ### Kopie
 
-Dane obu narzędzi leżą na dysku CT 101 (`/opt/homepage/beszel-data`, `beszel-agent-data`, `gatus-data`), więc obejmuje je nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
+Dane obu narzędzi leżą na dysku CT 109 (`/opt/homepage/beszel-data`, `gatus-data`), a dane agenta na dysku CT 101 (`/opt/metryki/beszel-agent-data`); oba CT obejmuje nocny `vzdump`. Strata = tylko historia wykresów; konfiguracja Gatusa jest w repo.
 
 ## Metryki każdego stosu i kontenera
 

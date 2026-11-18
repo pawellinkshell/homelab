@@ -1,6 +1,8 @@
 # Metryki każdego kontenera i stosu w CT 101 (HOM-360). CT 101: /opt/metryki. Opis: deploy/metryki/README.md.
 # Wyjście: http://192.168.51.12:8180/metrics (format Prometheusa, bez sekretów), zbiera magazyn poza CT 101.
-# Stos nie ma własnych danych do kopii: ./rozmiary to wynik pomiaru, odtwarza się sam po starcie.
+# Dane: wud-store i beszel-agent-data (vzdump CT 101); ./rozmiary to wynik pomiaru, odtwarza się sam.
+# Od HOM-367 tu też WUD, jego docker-socket-proxy i agent Beszela (patrzą na Dockera CT 101) oraz
+# metryki-stan: pliki stanu aplikacji dla hoststats w CT 109.
 services:
   # Dostęp do API Dockera tylko do odczytu: lista kontenerów, statystyki, /system/df, /info.
   # Bez portu i w sieci wewnętrznej: /containers/<id>/json (Env z sekretami) nie wychodzi poza stos.
@@ -77,7 +79,110 @@ services:
       - /opt:/host/opt:ro
       - /mnt/crucial:/host/mnt/crucial:ro
 
+  # Pliki stanu aplikacji CT 101 dla hoststats w CT 109 (HOM-367): stała lista małych plików JSON
+  # (to, co pokazują kafelki), tylko do odczytu; /stan.json tylko dla 192.168.51.26, /zdrowie dla każdego.
+  metryki-stan:
+    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    container_name: metryki-stan
+    restart: unless-stopped
+    user: "1000:1000"
+    mem_limit: 64m
+    command: ["python", "-u", "-I", "/app/stan.py"]
+    labels:
+      wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
+    environment:
+      PORT: "9185"
+      STAN_KLIENCI: "192.168.51.26"
+    ports:
+      - "192.168.51.12:8185:9185"
+    networks: [lan]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./stan.py:/app/stan.py:ro
+      - /opt/poczta/stan:/stan/poczta:ro
+      - /opt/firefly/stan:/stan/finanse:ro
+      - /opt/paperless/stan:/stan/dokumenty:ro
+      - /mnt/crucial/zrzuty-stan:/stan/zrzuty:ro
+      - /mnt/crucial/zdrowie/stan:/stan/zdrowie:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9185/zdrowie', timeout=3)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  # What's Up Docker (przeniesiony ze stosu homepage, HOM-367): sprawdza nowsze wersje obrazów
+  # kontenerów CT 101, nic nie aktualizuje. hoststats w CT 109 czyta http://192.168.51.12:8190/api/containers
+  # (HOSTSTATS_WUD_TOKEN w .env stosu homepage). Konto administratora w wud.env (600, wzór wud.env.example).
+  wud:
+    image: getwud/wud:9.8.0@sha256:5a45a94c2c3e9c26e052c62bbc5bef9f945e3f7826dc446b5c71586a1238ed40
+    container_name: wud
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on: [docker-socket-proxy]
+    environment:
+      WUD_WATCHER_LOCAL_HOST: docker-socket-proxy
+      WUD_WATCHER_LOCAL_PORT: "2375"
+      WUD_WATCHER_LOCAL_CRON: "17 */6 * * *"
+    env_file:
+      - path: wud.env
+        required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
+    ports:
+      - "192.168.51.12:8190:3000"
+    networks: [obrazy, lan]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./wud-store:/store
+      - /etc/localtime:/etc/localtime:ro
+
+  # Dostęp do API Dockera tylko do odczytu dla WUD i agenta Beszela (lista kontenerów i obrazów).
+  # Bez portu i w sieci wewnętrznej, jak metryki-proxy.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      INFO: "1"
+      POST: "0"
+    networks: [obrazy]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # Agent Beszela (przeniesiony ze stosu homepage, HOM-367): hub w CT 109 łączy się po SSH na
+  # 192.168.51.12:45876; agent przyjmuje tylko klucz huba (KEY w beszel-agent.env, 600).
+  beszel-agent:
+    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+    container_name: beszel-agent
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on: [docker-socket-proxy]
+    environment:
+      LISTEN: "45876"
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+    env_file:
+      - path: beszel-agent.env
+        required: false
+    ports:
+      - "192.168.51.12:45876:45876"
+    networks: [obrazy, lan]
+    volumes:
+      # fingerprint = stała tożsamość systemu w hubie po restarcie (jak w oficjalnym compose)
+      - ./beszel-agent-data:/var/lib/beszel-agent
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
 networks:
+  obrazy:
+    internal: true
   wewnetrzna:
     internal: true
   lan: {}

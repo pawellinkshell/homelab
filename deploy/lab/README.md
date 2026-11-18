@@ -30,10 +30,10 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.12:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
 | Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID; działa po włączeniu profilu `sso` ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../pocket-id/README.md#jedno-logowanie-forward-auth)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Hasło odtwarzacza bez zmian |
-| Panel „Dom” (Homepage rodziny) | `https://lab.home:3001` | `http://192.168.51.12:3001` | Same skróty do aplikacji; po HOM-317 logowanie grupą `admin` lub `rodzina` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
+| Panel „Dom” (Homepage rodziny) | `https://lab.home:3001` | `http://192.168.51.26:3001` (CT 109) | Same skróty do aplikacji; po HOM-317 logowanie grupą `admin` lub `rodzina` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | Home Assistant | `https://lab.home:8123` | `http://ha.home` | Caddy nie wysyła nagłówka `X-Forwarded-For` (niżej) |
 
-Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Panel admina Homepage zostaje na `http://192.168.51.12:3000`: jego przełączniki, liczniki i wykresy pobierają dane po `http://`, a strona `https://` tego nie wczyta. Panel rodziny „Dom” (HOM-245) nie ma takich wywołań, więc działa pod `https://lab.home:3001`.
+Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Panel admina Homepage zostaje na `http://192.168.51.26:3000`: jego przełączniki, liczniki i wykresy pobierają dane po `http://`, a strona `https://` tego nie wczyta. Panel rodziny „Dom” (HOM-245) nie ma takich wywołań, więc działa pod `https://lab.home:3001`.
 
 ## Pliki
 

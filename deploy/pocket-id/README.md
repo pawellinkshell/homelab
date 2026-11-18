@@ -59,7 +59,7 @@ Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, p�
 |---|---|---|---|
 | Spliit | `import sso admin,rodzina` w bloku `lab.home:8120` | brak | port `192.168.51.12:8120` i sidecar Tailscale `rozliczenia` omijają logowanie |
 | Odtwarzacz wizjera (go2rtc) | `import sso admin,rodzina` w bloku `lab.home:1984`; hasło `wizjer` zostaje jako druga warstwa | RTSP `8554` dla Home Assistanta (nie przez Caddy) | port `192.168.51.12:1984` (Homepage osadza odtwarzacz) |
-| Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.12:3001` (pokazuje tylko skróty, bez danych) |
+| Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.26:3001` (pokazuje tylko skróty, bez danych) |
 | Homepage (panel admina) | `import sso admin` po przeniesieniu na HTTPS: dziś woła `http://` API, które strona `https://` blokuje ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | `hoststats` i inne API wołane z serwera Homepage (`192.168.51.12`) i z `192.168.51.10` | port `3000` |
 | Cezar | nowy blok `lab.home:<port>` do CT 104 z `import sso admin` zamiast hasła w przeglądarce | API `/api/v1` agentów z CT 103 zostaje na `http://cezar.home` z hasłem agenta | `cezar.home:80` dla przeglądarki |
 

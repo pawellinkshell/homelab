@@ -7,16 +7,17 @@
 | Kontener | CT 109 `krytyczne`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1` |
 | Zasoby | 2 rdzenie, 2 GiB RAM + 512 MiB swap, dysk 16 GB (`local-lvm`) |
 | Adres | `192.168.51.26`, MAC `BC:24:11:6C:09:26`, `krytyczne.home` (rezerwacja na routerze) |
-| Oprogramowanie | Docker Engine z repozytorium docker.com, rotacja logów kontenerów (10 MB × 3) |
+| Oprogramowanie | Docker Engine z repozytorium docker.com, rotacja logów kontenerów (10 MB × 3), `live-restore` |
 | Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-homelab-agent` tylko z `192.168.51.15`; w CT 103 `ssh krytyczne`. SSH tylko kluczem, bez roota |
 | Kopia | nocny `vzdump` (`all=1`) |
-| Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate + WUD po przeniesieniu stosów |
+| Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate (WUD widzi tylko Dockera CT 101, osobne zadanie) |
 | Panel | kafelek „Usługi krytyczne (CT 109)” w grupie „Hosty”, wiersz „CT 109” w „Systemy” |
 
 ## Etapy
 
 1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
-2. i dalej: przenosiny stosów (Homepage, `homepage-dom`, `hoststats`, Gatus, Beszel, Pocket ID + oauth2-proxy, Vaultwarden) przez `ssh pve-op app-deploy <stos>` z `"ct": "109"` w `manifest.json` stosu. Plan w HOM-359. Przed przenosinami: `"live-restore": true` w `/etc/docker/daemon.json`, żeby nocna aktualizacja Dockera nie restartowała kontenerów.
+2. Panel bez danych użytkownika ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): stos `homepage` (Homepage, `homepage-dom`, `hoststats`, Gatus, hub Beszela) z `"ct": "109"`. To, co musi widzieć Dockera CT 101 (WUD, `docker-socket-proxy`, agent Beszela), i pliki stanu aplikacji dla `hoststats` (`metryki-stan`, `192.168.51.12:8185`) są w stosie [`metryki`](../metryki/README.md) w CT 101. `ct/setup.sh` włącza `"live-restore": true` w `/etc/docker/daemon.json` (nocna aktualizacja Dockera nie restartuje kontenerów); zmiana wymaga ponownego kroku 1 instalacji.
+3. Pocket ID + oauth2-proxy i Vaultwarden: osobny etap z zapowiedzianą przerwą (HOM-359).
 
 ## Instalacja (raz)
 

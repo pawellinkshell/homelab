@@ -126,6 +126,15 @@ class Checks(unittest.TestCase):
             self.assertEqual(r["result"], want, rc_out)
         self.assertIn("label=com.docker.compose.project=homepage", d.call_args[0][0])
 
+    def test_host_follows_manifest_ct(self):
+        self.assertEqual(wdroz.ssh_host("homepage"), "krytyczne")
+        self.assertEqual(wdroz.ssh_host("paperless"), "docker")
+        self.assertEqual(wdroz.ssh_host("brak-takiego-stosu"), "docker")
+        r, d = self.res(wdroz.health, "homepage", (0, UP))
+        self.assertEqual(d.call_args[1]["host"], "krytyczne")
+        r, d = self.res(wdroz.health, "homepage", (255, "no route"))
+        self.assertIn("ssh krytyczne", r["detail"])
+
     def test_remote_command_is_shell_quoted(self):
         with mock.patch.object(wdroz.subprocess, "run") as r:
             r.return_value = mock.Mock(returncode=0, stdout="", stderr="")

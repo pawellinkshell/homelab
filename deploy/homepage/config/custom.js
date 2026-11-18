@@ -70,7 +70,7 @@
 // Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje.
 // Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
 (function () {
-  const SUMMARY = "http://192.168.51.12:8080/api/summary";
+  const SUMMARY = "http://192.168.51.26:8080/api/summary";
   let menu = {};
 
   // Licznik w dowolnym elemencie (też „Więcej” i jego arkusz na telefonie, HOM-241).

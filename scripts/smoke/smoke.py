@@ -242,6 +242,20 @@ def homepage_pamiec():
     return f"{m['procent']} % zajęte ({m['uzyte_gib']} z {m['limit_gib']} GiB)"
 
 
+STAN_MAX_AGE = 10 * 60  # s; hoststats copies CT 101 state files every minute (HOM-367)
+
+
+def homepage_stan():
+    s = get_json(f"{ZDROWIE}/hoststats")
+    if not isinstance(s, dict) or not s.get("kopia_stanu"):
+        raise Skip("hoststats bez kopii plików stanu z CT 101 (stara wersja?)")
+    k = s["kopia_stanu"]
+    if k.get("wiek_s") is None or k["wiek_s"] > STAN_MAX_AGE:
+        raise Fail(f"pliki stanu z CT 101 nieświeże (wiek {k.get('wiek_s')} s, błąd: {k.get('blad') or 'brak'}); "
+                   "metryki-stan w CT 101: deploy/metryki/README.md")
+    return f"kopia sprzed {k['wiek_s']} s"
+
+
 def immich_ping():
     if get_json(f"{ZDROWIE}/immich").get("res") != "pong":
         raise Fail("Immich /api/server/ping: brak „pong”")
@@ -474,6 +488,7 @@ STACKS = {
     "homepage": [("panel", homepage_page), ("hoststats", homepage_hoststats),
                  ("dysk CT 101", homepage_dysk),
                  ("pamięć CT 101", homepage_pamiec),
+                 ("pliki stanu z CT 101", homepage_stan),
                  ("Beszel", simple(f"{ZDROWIE}/beszel")),
                  ("Gatus", simple(f"{ZDROWIE}/gatus", b"UP"))],
     "immich": [("ping", immich_ping), ("znane zdjęcie", immich_asset)],
