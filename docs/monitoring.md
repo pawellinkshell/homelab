@@ -32,7 +32,7 @@ Dane obu narzędzi leżą na dysku CT 101 (`/opt/homepage/beszel-data`, `beszel-
 
 ## Metryki każdego stosu i kontenera
 
-> Zadanie: [HOM-360](https://linear.app/pawel-linkshell-homelab/issue/HOM-360). Stos: [deploy/metryki](../deploy/metryki/README.md).
+> Zadanie: [HOM-360](https://linear.app/pawel-linkshell-homelab/issue/HOM-360). Stos: [deploy/metryki](https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md).
 
 Proxmox pokazuje tylko sumę dla całego CT 101, a w nim działa ok. 70 kontenerów w 19 stosach. Beszel pokazuje CPU, RAM i sieć kontenerów, ale bez I/O dysku, bez zajętości dysku i bez sumy per stos. Dlatego w CT 101 działa stos `metryki`, który co 15 s mierzy każdy kontener, a wynik wystawia pod `http://192.168.51.12:8180/metrics`. Stos to grupa kontenerów z jednego pliku compose (etykieta `com.docker.compose.project`), np. `paperless` = 9 kontenerów.
 
