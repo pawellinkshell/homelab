@@ -159,6 +159,21 @@ class TestSlownik(unittest.TestCase):
         for a in self.s["agd"]:
             self.assertTrue(a["dopelniacz"] and a["nazwa"])
 
+    def test_agd_ma_encje_stanu_w_intent_script(self):
+        """Pusta encja = HomelabAgd zawsze odpowiada „Nie znam stanu” (błąd z przeglądu HOM-375)."""
+        import re
+        import yaml
+        sciezka = os.path.join(HERE, "ha-zdania", "intent_script.yaml")
+        with open(sciezka, encoding="utf-8") as f:
+            tekst = yaml.safe_load(f)["HomelabAgd"]["speech"]["text"]
+        for a in self.s["agd"]:
+            self.assertRegex(a["encja"] or "", r"^sensor\.[a-z0-9_]+$", f"{a['nazwa']}: brak encji stanu")
+            self.assertIn(f"'{a['nazwa']}': '{a['encja']}'", tekst)
+        self.assertNotIn("'': ''", tekst)
+        self.assertIn("states(e) | lower in", tekst)
+        for stan in ("active", "running"):
+            self.assertIn(stan, self.s["stany_pracy"])
+
 
 if __name__ == "__main__":
     unittest.main()

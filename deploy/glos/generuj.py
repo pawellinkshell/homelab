@@ -83,7 +83,7 @@ def buduj_intent_script(slownik):
             "{% set e = {" + mapa + "}[n] %}"
             "{% set o = {" + opisy + "}[n] %}"
             "{% if e and states(e) not in ['unknown', 'unavailable'] %}"
-            "{{ n | capitalize }} {{ o[0] if states(e) in [" + praca + "] else o[1] }}."
+            "{{ n | capitalize }} {{ o[0] if states(e) | lower in [" + praca + "] else o[1] }}."
             "{% else %}Nie znam stanu: {{ n }}.{% endif %}")}},
         "HomelabWilgotnosc": {"speech": {"text": (
             "{% set a = area_id(area) %}"

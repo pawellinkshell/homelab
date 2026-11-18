@@ -38,14 +38,15 @@ urzadzenia:
   - {nazwa: drzwi wejściowe, domena: binary_sensor}
 
 # Stany encji AGD, które znaczą „pracuje” (reszta = „nie pracuje”).
-stany_pracy: ["on", running, run, washing, drying, cooking, heating]
+stany_pracy: ["on", active, running, run, washing, drying, cooking, heating]
 
-# AGD: pytania o stan. `encja` to encja stanu (po HOM-247 sprawdzić z HA); pusta = odpowiedź „nie znam stanu”.
+# AGD: pytania o stan. `encja` to encja stanu (ids z rejestru HA, HOM-375); pusta = odpowiedź „nie znam stanu”.
+# Samsung `stan_urzadzenia`: idle/active/pause; Electrolux `appliancestate`: RUNNING, IDLE, OFF… (porównanie małymi literami).
 agd:
-  - {nazwa: pralka, dopelniacz: pralki, encja: null, praca: "pracuje", spoczynek: "nie pracuje"}
-  - {nazwa: suszarka, dopelniacz: suszarki, encja: null, praca: "pracuje", spoczynek: "nie pracuje"}
-  - {nazwa: zmywarka, dopelniacz: zmywarki, encja: null, praca: "pracuje", spoczynek: "nie pracuje"}
-  - {nazwa: piekarnik, dopelniacz: piekarnika, encja: null, praca: "jest włączony", spoczynek: "jest wyłączony"}
+  - {nazwa: pralka, dopelniacz: pralki, encja: sensor.hall_samsung_washer_da_wm_tp2_20_common_stan_urzadzenia, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: suszarka, dopelniacz: suszarki, encja: sensor.samsung_dryer_da_wm_tp2_20_common_stan_urzadzenia, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: zmywarka, dopelniacz: zmywarki, encja: sensor.electrolux_zmywarka_appliancestate, praca: "pracuje", spoczynek: "nie pracuje"}
+  - {nazwa: piekarnik, dopelniacz: piekarnika, encja: sensor.electrolux_piekarnik_appliancestate, praca: "jest włączony", spoczynek: "jest wyłączony"}
 
 # Kategorie. Pola:
 #   tytul       opis kategorii
