@@ -1,0 +1,34 @@
+---
+type: Module
+description: Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
+code_refs: [deploy/metryki/**, docs/monitoring.md]
+docs: [docs/monitoring.md, deploy/metryki/README.md]
+updated: 2026-11-18
+stale_after: 2027-02-16T00:00:00Z
+---
+# Monitoring: metrics per stack and container in CT 101
+
+## Facts
+- Live views today: Beszel :8160 (CPU/RAM/net per container, no disk I/O, no stack sums) and Gatus :8170, both in the homepage stack (card homepage). PVE itself only shows the whole CT.
+- Stack `metryki` in CT 101 (`/opt/metryki`, `pve-op app-deploy metryki`): three containers, all with `mem_limit`.
+  - `metryki-proxy`: own tecnativa docker-socket-proxy, `CONTAINERS SYSTEM INFO`, `POST=0`, only on internal network `wewnetrzna` (no port). Never publish it: `/containers/<id>/json` carries Env secrets.
+  - `metryki`: `eksporter.py` (stdlib, python 3.13 alpine, uid 1000, read_only, cap_drop ALL), `GET /metrics` + `GET /zdrowie` on `192.168.51.12:8180`. Stats every 15 s from `/containers/<id>/stats?one-shot=true` (~14 ms each, 70 containers < 1 s); `/system/df` every 30 min (~2 s). Never calls container inspect.
+  - `metryki-rozmiary`: `rozmiary.py`, `network_mode: none`, root with only `DAC_READ_SEARCH`, `/opt` and `/mnt/crucial` mounted ro under `/host`; du-like totals (blocks, hard links once, one filesystem) of `/opt/<dir>` and `/mnt/crucial` dirs down to depth 4, every 6 h, skips 01:00–05:30; ~27 s per run. Output `./rozmiary/rozmiary.json` (not in manifest, rebuilt).
+- Metrics (prefix `ct101_`, labels `kontener`, `stos` = `com.docker.compose.project`, `bez-stosu` if none): `kontener_dziala`, `kontener_pamiec_bajty` (usage − inactive_file = `docker stats`), `kontener_pamiec_rss_bajty`, `kontener_limit_pamieci_bajty` (only if below CT RAM), `kontener_cpu_sekundy_total`, `kontener_procesy`, `kontener_dysk_{odczyt,zapis}_bajty_total`, `kontener_siec_{odebrane,wyslane}_bajty_total` (absent for containers sharing another's netns, e.g. behind a Tailscale sidecar: traffic shows on the sidecar), `stos_dysk_bajty{rodzaj}`, `katalog_danych_bajty{sciezka,stosy,liczony}`, `zbieracz_ostatni_odczyt_sekundy{zrodlo}`, `zbieracz_bledy_total`.
+- `stos_dysk_bajty` kinds: `opt` (/opt/<stack>), `dane` (bind dirs outside /opt used by that stack only), `dane_wspolne` (dirs shared by stacks, counted in each), `wolumeny`, `obrazy` (an image used by two stacks counts in both), `warstwy` (SizeRw). A bind source that is an ancestor of another stack's source (immich mounts all of `/mnt/crucial`, filebrowser `/mnt/crucial/media`) is never counted in a stack.
+- No peak in the exporter: peak = `max_over_time` in the store.
+- Storage + Grafana dashboard: CT 109 `krytyczne` (HOM-359), not built yet; plan VictoriaMetrics scraping `:8180` every 30 s, retention 1 year, `up == 0` = collector down.
+
+## Do
+- First deploy: `ssh pve-op mkdir-app 101 metryki`, then `python3 scripts/smoke/wdroz.py metryki` (or `ssh pve-op app-diff metryki` + `app-deploy metryki`).
+- Code change: edit `deploy/metryki/*.py`, run `python3 deploy/metryki/test_metryki.py`.
+- Manual run on the host (no proxy): `DOCKER_HOST=unix:///var/run/docker.sock PORT=19180 python3 -I eksporter.py`.
+
+## Don't
+- Don't give `metryki-rozmiary` a network or `metryki` the data mounts: the split keeps file access away from the port.
+- Don't add container inspect calls or Env-derived labels.
+- Don't run test containers without `--memory` (HOM-355).
+
+## Check
+- `curl -s http://192.168.51.12:8180/zdrowie` → 200 `{"stats_wiek_s": <60}`.
+- `curl -s http://192.168.51.12:8180/metrics | grep -c '^ct101_kontener_pamiec_bajty'` ≈ number of running containers.

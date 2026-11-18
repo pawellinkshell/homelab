@@ -90,7 +90,7 @@ OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
-              "immich-power-tools", "jellyfin", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
+              "immich-power-tools", "jellyfin", "metryki", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
               "tailnet", "wymiana")
 GREEN = {"success", "skipped", "neutral"}
 
