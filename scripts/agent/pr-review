@@ -314,6 +314,43 @@ def head_of(run):
     return (m.group(1) if m else ""), (int(pr.group(1)) if pr else 0)
 
 
+def post_comment(number, sha, body):
+    """HOM-373: at most one review comment per SHA. A repeated call (a retried `--result`)
+    updates the existing marker comment instead of adding a duplicate. Returns its URL."""
+    prefix = "<!-- cezar-pr-review "
+    existing = None
+    r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/issues/%d/comments" % number,
+                        "--jq", ".[] | {id, html_url, body} | tojson"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("pr-review: cannot list PR comments, not posting (avoids a duplicate): "
+              + r.stderr.strip(), file=sys.stderr)
+        return None
+    for line in r.stdout.splitlines():
+        try:
+            c = json.loads(line)
+        except ValueError:
+            continue
+        if prefix in c.get("body", "") and (" sha=%s " % sha) in c["body"]:
+            existing = c  # the last one wins
+    if existing:
+        marker = body[body.rindex(prefix):]
+        if marker in existing["body"]:  # same run and verdict: leave it unedited (the reviewer
+            return existing.get("html_url")  # needs an unedited comment, includesCreatedEdit)
+        r = subprocess.run([GH, "api", "-X", "PATCH", "repos/{owner}/{repo}/issues/comments/%s" % existing["id"],
+                            "-F", "body=@-"], input=body, capture_output=True, text=True)
+        if r.returncode:
+            print("pr-review: gh comment update failed: " + r.stderr.strip(), file=sys.stderr)
+            return None
+        return existing.get("html_url")
+    r = subprocess.run([GH, "pr", "comment", str(number), "--body-file", "-"],
+                       input=body, capture_output=True, text=True)
+    if r.returncode:
+        print("pr-review: gh pr comment failed: " + r.stderr.strip(), file=sys.stderr)
+        return None
+    return (r.stdout.strip().splitlines() or [None])[-1]
+
+
 def report(run_id, comment=True):
     run = wait(run_id)
     sha, number = head_of(run)
@@ -334,12 +371,7 @@ def report(run_id, comment=True):
                MARKER.format(run=run["id"], sha=sha, verdict=verdict)))
     url = None
     if comment and number:
-        r = subprocess.run([GH, "pr", "comment", str(number), "--body-file", "-"],
-                           input=body, capture_output=True, text=True)
-        if r.returncode:
-            print("pr-review: gh pr comment failed: " + r.stderr.strip(), file=sys.stderr)
-        else:
-            url = (r.stdout.strip().splitlines() or [None])[-1]
+        url = post_comment(number, sha, body)
     set_status(sha, "success" if verdict == "pass" else "failure",
                "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], cost),
                url if url and url.startswith("https://") else None)
