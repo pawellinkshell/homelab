@@ -54,5 +54,7 @@ pct config "$CTID" | grep -E '^(hostname|cores|memory|swap|rootfs|net0|onboot|un
 pct exec "$CTID" -- systemctl is-active docker.service ssh.service
 pct exec "$CTID" -- id claude
 pct exec "$CTID" -- getent hosts krytyczne.home || echo "WARN: krytyczne.home does not resolve in the CT"
-pct exec "$CTID" -- ping -c1 -W2 192.168.51.1 >/dev/null && echo "gateway OK"
+pct exec "$CTID" -- ping -c1 -W2 192.168.51.1 >/dev/null && echo "gateway OK" || echo "WARN: no ping to the gateway"
+echo "== host key for CT 103 known_hosts (alias krytyczne)"
+pct exec "$CTID" -- cat /etc/ssh/ssh_host_ed25519_key.pub | awk -v ip="$IP" '{print "krytyczne,krytyczne.home," ip, $1, $2}'
 echo "done: agent checks 'ssh krytyczne true' from CT 103 next (README.md, \"Instalacja\" step 2)"
