@@ -4,12 +4,17 @@
 Home Assistant's built-in Ollama integration is the conversation agent; this server pretends to
 be Ollama with one model, `claude`, and answers each question with `claude -p` on the owner's
 Claude subscription (CLAUDE_CODE_OAUTH_TOKEN, no pay-as-you-go API key). Claude gets no tools,
-no settings, no MCP servers and no HA token: it only answers, it never controls the home.
+no settings, no MCP servers and no HA token. It never controls the home itself (HOM-376): when
+HA sends its tools (Ollama option "Control Home Assistant"), Claude only picks a tool and its
+arguments as JSON, the reply carries them as message.tool_calls, HA runs them and sends the result
+back (role "tool"), and Claude phrases a short confirmation. Each such takeover is appended to
+/stan/przejecia.jsonl (command, tools, arguments, result; never plain questions).
 
 Endpoints: GET / and /api/version (liveness), GET /api/tags, /api/ps, POST /api/show,
 POST /api/chat (NDJSON stream or one object). Everything else: 404.
 
-A daily counter (default 30, PYTANIA_LIMIT) in /stan/licznik.json caps Claude calls; over the cap
+A daily counter (default 30, PYTANIA_LIMIT) in /stan/licznik.json caps Claude calls (questions and
+commands; the tool-result round trip of a command is not counted again); over the cap
 the answer is LIMIT_TEKST and Claude is not called. Every question logs "pytanie n/limit".
 Stdlib only; Claude Code comes from the image (Dockerfile).
 """
@@ -29,6 +34,9 @@ LIMIT = int(os.environ.get("PYTANIA_LIMIT", "30"))
 TIMEOUT = int(os.environ.get("PYTANIA_TIMEOUT", "40"))
 TOKEN_PLIK = os.environ.get("PYTANIA_TOKEN", "/sekrety/claude")
 LICZNIK = os.environ.get("PYTANIA_LICZNIK", "/stan/licznik.json")
+PRZEJECIA = os.environ.get("PYTANIA_PRZEJECIA", "/stan/przejecia.jsonl")
+MAKS_SYSTEM = 12000     # HA's own prompt (areas, entities) is sent along only when tools are present
+MAKS_WYNIK = 300        # characters of one tool result kept in the takeover log
 HISTORIA = 6            # earlier messages (user + assistant) sent along with the question
 MAKS_ZNAKOW = 2000      # per message; HA sends short spoken or typed text
 MAKS_CIALO = 1 << 20    # request body limit (HA's system prompt can be long; we ignore it)
@@ -44,7 +52,18 @@ linków i adresów. Liczby i jednostki zapisuj tak, jak się je czyta. Nie steru
 widzisz urządzeń; gdy ktoś prosi o sterowanie, powiedz, że tym zajmuje się Home Assistant.
 Gdy nie znasz aktualnych danych (pogoda, kursy, wyniki), powiedz to jednym zdaniem."""
 
+SYSTEM_NARZEDZIA = """Jesteś domowym asystentem głosowym i sterujesz domem przez narzędzia Home Assistanta.
+Dostajesz opis domu, listę narzędzi (JSON Schema) i rozmowę. Odpowiadasz WYŁĄCZNIE jednym obiektem JSON,
+bez markdown i bez tekstu poza nim, w jednej z dwóch postaci:
+{"tool_calls": [{"name": "<narzędzie z listy>", "arguments": {...}}]}  gdy użytkownik chce coś zrobić w domu
+albo sprawdzić stan urządzenia (użyj dokładnie nazw i argumentów z listy; kilka wywołań naraz jest dozwolone);
+{"odpowiedz": "<tekst>"}  gdy to zwykłe pytanie, polecenia nie da się wykonać albo trzeba potwierdzić wynik.
+Tekst odpowiedzi: po polsku, jedno do trzech krótkich zdań do czytania na głos, bez markdown, list i emoji.
+Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie wywołuj ich ponownie: w {"odpowiedz": ...}
+potwierdź krótko, co zrobiono, albo powiedz, że się nie udało."""
+
 _blokada = threading.Lock()
+_blokada_dziennika = threading.Lock()
 
 
 def log(tekst):
@@ -96,10 +115,10 @@ def token(plik=None):
     return t
 
 
-def polecenie(model=MODEL):
+def polecenie(model=MODEL, system=None):
     """Claude Code without tools, settings, MCP servers or a saved session: one answer only."""
     return [CLAUDE, "-p", "--output-format", "json", "--model", model, "--tools", "",
-            "--system-prompt", SYSTEM, "--setting-sources", "", "--strict-mcp-config",
+            "--system-prompt", system or SYSTEM, "--setting-sources", "", "--strict-mcp-config",
             "--no-session-persistence"]
 
 
@@ -131,9 +150,9 @@ def zapisz_uzycie(katalog, usluga, res, model=None):
         pass
 
 
-def wolaj(tresc, run=subprocess.run, timeout=TIMEOUT):
+def wolaj(tresc, system=None, run=subprocess.run, timeout=TIMEOUT):
     """One Claude Code call; the question goes in on stdin, never in argv."""
-    r = run(polecenie(), input=tresc, capture_output=True, text=True, timeout=timeout,
+    r = run(polecenie(system=system), input=tresc, capture_output=True, text=True, timeout=timeout,
             env=srodowisko())
     try:
         res = json.loads(r.stdout)
@@ -208,6 +227,158 @@ def odpowiedz(wiadomosci, wolaj_=None, zuzyj_=None):
     return t or BLAD_TEKST
 
 
+# --- commands: tool calling (HOM-376) ---------------------------------------------------
+
+def narzedzia(d):
+    """HA's tools from the /api/chat body as {name: spec}; empty when HA sent none."""
+    wynik = {}
+    for t in d.get("tools") if isinstance(d.get("tools"), list) else []:
+        f = t.get("function") if isinstance(t, dict) else None
+        if isinstance(f, dict) and isinstance(f.get("name"), str):
+            wynik[f["name"]] = f
+    return wynik
+
+
+def _argumenty(a):
+    if isinstance(a, str):   # some clients send arguments as a JSON string
+        try:
+            a = json.loads(a)
+        except ValueError:
+            return {}
+    return a if isinstance(a, dict) else {}
+
+
+def _wywolania(m):
+    """[(name, arguments)] from an assistant message in Ollama format."""
+    w = []
+    for c in m.get("tool_calls") or []:
+        f = c.get("function") if isinstance(c, dict) else None
+        if isinstance(f, dict) and isinstance(f.get("name"), str):
+            w.append((f["name"], _argumenty(f.get("arguments"))))
+    return w
+
+
+def _tekst_dowolny(m):
+    c = m.get("content") if isinstance(m, dict) else None
+    return c.strip() if isinstance(c, str) else ""
+
+
+def ostatnie_polecenie(wiadomosci):
+    """Index of the last user message, or None."""
+    for i in range(len(wiadomosci) - 1, -1, -1):
+        m = wiadomosci[i]
+        if m.get("role") == "user" and tekst_wiadomosci(m):
+            return i
+    return None
+
+
+def zapytanie_narzedzia(wiadomosci, spec):
+    """Prompt for a request that carries tools: HA's description of the home, the tool specs and
+    the conversation since the last user command, including earlier tool calls and results."""
+    system = next((_tekst_dowolny(m) for m in wiadomosci
+                   if m.get("role") == "system" and _tekst_dowolny(m)), "")
+    i = ostatnie_polecenie(wiadomosci)
+    if i is None:
+        return None
+    wczesniej = [m for m in wiadomosci[:i] if m.get("role") in ("user", "assistant")
+                 and tekst_wiadomosci(m)][-HISTORIA:]
+    kto = {"user": "Użytkownik", "assistant": "Asystent"}
+    czesci = [f"Opis domu od Home Assistanta:\n{system[:MAKS_SYSTEM]}" if system else "",
+              "Narzędzia:\n" + json.dumps(list(spec.values()), ensure_ascii=False)]
+    if wczesniej:
+        czesci.append("Wcześniej w rozmowie:\n" + "\n".join(
+            f"{kto[m['role']]}: {tekst_wiadomosci(m)}" for m in wczesniej))
+    czesci.append(f"Polecenie: {tekst_wiadomosci(wiadomosci[i])}")
+    for m in wiadomosci[i + 1:]:
+        if m.get("role") == "assistant":
+            for n, a in _wywolania(m):
+                czesci.append(f"Asystent wywołał: {json.dumps({'name': n, 'arguments': a}, ensure_ascii=False)}")
+        elif m.get("role") == "tool":
+            czesci.append(f"Narzędzie: {_tekst_dowolny(m)[:MAKS_ZNAKOW]}")
+    return "\n\n".join(c for c in czesci if c)
+
+
+def rozbierz(tekst, spec):
+    """Claude's JSON → (tool_calls [(name, args)], text). Unknown tools are dropped; text that is
+    not JSON is taken as the plain answer."""
+    t = (tekst or "").strip()
+    a, b = t.find("{"), t.rfind("}")
+    try:
+        obj = json.loads(t[a:b + 1]) if 0 <= a < b else None
+    except ValueError:
+        obj = None
+    if not isinstance(obj, dict):
+        return [], t
+    w = []
+    for c in obj.get("tool_calls") if isinstance(obj.get("tool_calls"), list) else []:
+        if isinstance(c, dict) and c.get("name") in spec:
+            w.append((c["name"], _argumenty(c.get("arguments"))))
+    o = obj.get("odpowiedz")
+    return w, o if isinstance(o, str) else ""
+
+
+def zapisz_przejecie(wiadomosci, plik=None):
+    """Append the finished takeover (command, tool calls with their results) to the JSONL log.
+    Called with the messages of the round trip, when HA has returned the tool results. Never raises."""
+    try:
+        plik = plik or PRZEJECIA
+        i = ostatnie_polecenie(wiadomosci)
+        narz, wyniki = [], []
+        for m in wiadomosci[i + 1:]:
+            if m.get("role") == "assistant":
+                narz += _wywolania(m)
+            elif m.get("role") == "tool":
+                wyniki.append(_tekst_dowolny(m)[:MAKS_WYNIK])
+        if not narz:
+            return
+        linia = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                 "polecenie": tekst_wiadomosci(wiadomosci[i]),
+                 "narzedzia": [{"name": n, "arguments": a, "wynik": wyniki[k] if k < len(wyniki) else ""}
+                               for k, (n, a) in enumerate(narz)]}
+        with _blokada_dziennika, open(plik, "a", encoding="utf-8") as f:
+            f.write(json.dumps(linia, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001 - logging only
+        log(f"przejęcie: nie zapisano dziennika: {e}")
+
+
+def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
+    """One /api/chat request that carries tools → the assistant message (Ollama format); never raises.
+    First request of a command: takes one unit from the daily counter. After the tool results
+    (last message has role "tool") the confirmation is not counted again, and the takeover is logged."""
+    wolaj_ = wolaj_ or wolaj
+    zuzyj_ = zuzyj_ or zuzyj
+    wiadomosci = [m for m in d.get("messages", []) if isinstance(m, dict)]
+    tresc = zapytanie_narzedzia(wiadomosci, spec)
+    if tresc is None:
+        return {"role": "assistant", "content": "Nie usłyszałem polecenia."}
+    po_narzedziach = wiadomosci[-1].get("role") == "tool"
+    if po_narzedziach:
+        n = None
+        zapisz_przejecie(wiadomosci)
+    else:
+        wolno, n = zuzyj_()
+        if not wolno:
+            log(f"polecenie {n}/{LIMIT}: limit wyczerpany, bez Claude'a")
+            return {"role": "assistant", "content": LIMIT_TEKST}
+    etykieta = "potwierdzenie" if po_narzedziach else f"pytanie {n}/{LIMIT}"
+    log(f"{etykieta}: {len(tresc)} znaków do Claude'a, {len(spec)} narzędzi")
+    try:
+        w, t = rozbierz(wolaj_(tresc, SYSTEM_NARZEDZIA), spec)
+    except subprocess.TimeoutExpired:
+        log(f"{etykieta}: przekroczony czas {TIMEOUT} s")
+        return {"role": "assistant", "content": CZAS_TEKST}
+    except (ClaudeError, OSError) as e:
+        log(f"{etykieta}: błąd: {e}")
+        return {"role": "assistant", "content": BLAD_TEKST}
+    if w and not po_narzedziach:
+        log(f"{etykieta}: narzędzia {', '.join(x for x, _ in w)}")
+        return {"role": "assistant", "content": "",
+                "tool_calls": [{"function": {"name": x, "arguments": a}} for x, a in w]}
+    t = do_czytania(t)
+    log(f"{etykieta}: odpowiedź {len(t)} znaków")
+    return {"role": "assistant", "content": t or BLAD_TEKST}
+
+
 # --- Ollama API -------------------------------------------------------------------------
 
 def teraz():
@@ -226,12 +397,12 @@ def tagi():
 
 def pokaz():
     return {"modelfile": "", "parameters": "", "template": "", "details": SZCZEGOLY,
-            "model_info": {}, "capabilities": ["completion"], "modified_at": "2026-11-17T00:00:00Z"}
+            "model_info": {}, "capabilities": ["completion", "tools"], "modified_at": "2026-11-17T00:00:00Z"}
 
 
-def kawalek(tekst, koniec=False):
+def kawalek(tekst, koniec=False, wiadomosc=None):
     d = {"model": MODEL_NAZWA, "created_at": teraz(),
-         "message": {"role": "assistant", "content": tekst}, "done": koniec}
+         "message": wiadomosc or {"role": "assistant", "content": tekst}, "done": koniec}
     if koniec:
         d.update(done_reason="stop", total_duration=0, load_duration=0, prompt_eval_count=0,
                  prompt_eval_duration=0, eval_count=0, eval_duration=0)
@@ -307,12 +478,16 @@ class Obsluga(http.server.BaseHTTPRequestHandler):
         if not wiadomosci:   # HA may "load" the model with an empty chat
             self._json(kawalek("", koniec=True))
             return
-        tekst = odpowiedz(wiadomosci)
+        spec = narzedzia(d)
+        if spec:
+            msg = rozmowa_narzedzia(d, spec)
+        else:
+            msg = {"role": "assistant", "content": odpowiedz(wiadomosci)}
         if d.get("stream", True) is False:
-            self._json(kawalek(tekst, koniec=True))
+            self._json(kawalek("", koniec=True, wiadomosc=msg))
             return
         linie = b"".join(json.dumps(x, ensure_ascii=False).encode() + b"\n"
-                         for x in (kawalek(tekst), kawalek("", koniec=True)))
+                         for x in (kawalek("", wiadomosc=msg), kawalek("", koniec=True)))
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Content-Length", str(len(linie)))

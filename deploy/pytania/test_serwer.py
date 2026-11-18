@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for serwer.py (HOM-315). Stdlib only: python3 -m unittest deploy/pytania/test_serwer.py"""
+import functools
 import json
 import os
 import subprocess
@@ -157,6 +158,144 @@ class Odpowiedz(unittest.TestCase):
         zuzyj = mock.Mock()
         serwer.odpowiedz([], zuzyj_=zuzyj)
         zuzyj.assert_not_called()
+
+
+TOOLS = [{"type": "function", "function": {"name": "HassLightSet", "description": "Set a light",
+          "parameters": {"type": "object", "properties": {"name": {"type": "string"},
+                                                          "brightness": {"type": "integer"}}}}}]
+
+
+class Narzedzia(unittest.TestCase):
+    """HOM-376: tool calling round trip against a mock Claude (no network, no subscription)."""
+    SPEC = {"HassLightSet": TOOLS[0]["function"]}
+    CMD = [{"role": "system", "content": "Areas: pracownia"},
+           {"role": "user", "content": "przygaś trochę w pracowni"}]
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.log = os.path.join(self.dir.name, "przejecia.jsonl")
+        p = mock.patch.object(serwer, "PRZEJECIA", self.log)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def odpowiedz_claude(self, tekst):
+        self.prompty = []
+
+        def wolaj(tresc, system=None):
+            self.prompty.append((tresc, system))
+            return tekst
+        return wolaj
+
+    def test_specs_only_valid(self):
+        self.assertEqual(list(serwer.narzedzia({"tools": TOOLS + [{"x": 1}, "a"]})), ["HassLightSet"])
+        self.assertEqual(serwer.narzedzia({}), {})
+
+    def test_command_returns_tool_calls_and_counts_once(self):
+        zuzyj = mock.Mock(return_value=(True, 5))
+        w = self.odpowiedz_claude('{"tool_calls": [{"name": "HassLightSet", "arguments": {"name": "pracownia", "brightness": 30}}]}')
+        m = serwer.rozmowa_narzedzia({"messages": self.CMD}, self.SPEC, wolaj_=w, zuzyj_=zuzyj)
+        self.assertEqual(m["tool_calls"], [{"function": {"name": "HassLightSet",
+                                                         "arguments": {"name": "pracownia", "brightness": 30}}}])
+        zuzyj.assert_called_once()
+        self.assertIn("Areas: pracownia", self.prompty[0][0])
+        self.assertIn("HassLightSet", self.prompty[0][0])
+        self.assertEqual(self.prompty[0][1], serwer.SYSTEM_NARZEDZIA)
+        self.assertFalse(os.path.exists(self.log))   # logged only after the result
+
+    def test_round_trip_logs_takeover_and_is_not_counted(self):
+        msgs = self.CMD + [{"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "HassLightSet", "arguments": {"name": "pracownia", "brightness": 30}}}]},
+            {"role": "tool", "content": '{"success": true}'}]
+        zuzyj = mock.Mock()
+        w = self.odpowiedz_claude('{"tool_calls": [{"name": "HassLightSet", "arguments": {}}], "odpowiedz": "Przygaszone."}')
+        m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=w, zuzyj_=zuzyj)
+        zuzyj.assert_not_called()
+        self.assertEqual(m, {"role": "assistant", "content": "Przygaszone."})   # no second tool loop
+        self.assertIn('Narzędzie: {"success": true}', self.prompty[0][0])
+        with open(self.log, encoding="utf-8") as f:
+            e = json.loads(f.read())
+        self.assertEqual(e["polecenie"], "przygaś trochę w pracowni")
+        self.assertEqual(e["narzedzia"], [{"name": "HassLightSet", "wynik": '{"success": true}',
+                                           "arguments": {"name": "pracownia", "brightness": 30}}])
+
+    def test_plain_question_with_tools_is_not_logged(self):
+        w = self.odpowiedz_claude('{"odpowiedz": "Mały cytrus."}')
+        m = serwer.rozmowa_narzedzia({"messages": [{"role": "user", "content": "co to kumkwat"}]},
+                                     self.SPEC, wolaj_=w, zuzyj_=lambda: (True, 1))
+        self.assertEqual(m, {"role": "assistant", "content": "Mały cytrus."})
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_unknown_tool_dropped_and_non_json_is_text(self):
+        self.assertEqual(serwer.rozbierz('{"tool_calls": [{"name": "Rm", "arguments": {}}]}', self.SPEC), ([], ""))
+        self.assertEqual(serwer.rozbierz("Zwykły tekst.", self.SPEC), ([], "Zwykły tekst."))
+        self.assertEqual(serwer.rozbierz('```json\n{"odpowiedz": "ok"}\n```', self.SPEC), ([], "ok"))
+        self.assertEqual(serwer.rozbierz('{"tool_calls": [{"name": "HassLightSet", "arguments": "{\\"name\\": \\"a\\"}"}]}',
+                                         self.SPEC), ([("HassLightSet", {"name": "a"})], ""))
+
+    def test_over_limit_no_claude(self):
+        w = mock.Mock()
+        m = serwer.rozmowa_narzedzia({"messages": self.CMD}, self.SPEC, wolaj_=w, zuzyj_=lambda: (False, 31))
+        self.assertEqual(m["content"], serwer.LIMIT_TEKST)
+        w.assert_not_called()
+
+    def test_claude_error(self):
+        def blad(t, s=None):
+            raise serwer.ClaudeError("x")
+        m = serwer.rozmowa_narzedzia({"messages": self.CMD}, self.SPEC, wolaj_=blad, zuzyj_=lambda: (True, 1))
+        self.assertEqual(m["content"], serwer.BLAD_TEKST)
+
+    def test_system_prompt_flag(self):
+        self.assertIn(serwer.SYSTEM_NARZEDZIA, serwer.polecenie(system=serwer.SYSTEM_NARZEDZIA))
+        self.assertIn(serwer.SYSTEM, serwer.polecenie())
+
+
+class Atrapa(unittest.TestCase):
+    """Real HTTP + real subprocess: a fake `claude` script stands in for Claude Code."""
+
+    def test_full_round_trip_over_http(self):
+        with tempfile.TemporaryDirectory() as d:
+            fake = os.path.join(d, "claude")
+            with open(fake, "w") as f:
+                f.write("#!/usr/bin/env python3\nimport json, sys\n"
+                        "t = sys.stdin.read()\n"
+                        "if 'Narzędzie:' in t:\n    r = {'odpowiedz': 'Gotowe.'}\n"
+                        "else:\n    r = {'tool_calls': [{'name': 'HassLightSet', 'arguments': {'name': 'pracownia', 'brightness': 30}}]}\n"
+                        "print(json.dumps({'result': json.dumps(r), 'is_error': False}))\n")
+            os.chmod(fake, 0o755)
+            tok = os.path.join(d, "tok")
+            with open(tok, "w") as f:
+                f.write("t")
+            patches = [mock.patch.object(serwer, "CLAUDE", fake), mock.patch.object(serwer, "TOKEN_PLIK", tok),
+                       mock.patch.object(serwer, "LICZNIK", os.path.join(d, "licznik.json")),
+                       mock.patch.object(serwer, "zuzyj", functools.partial(serwer.zuzyj, os.path.join(d, "licznik.json"))),
+                       mock.patch.object(serwer, "PRZEJECIA", os.path.join(d, "przejecia.jsonl"))]
+            for p in patches:
+                p.start()
+            srv = serwer.http.server.ThreadingHTTPServer(("127.0.0.1", 0), serwer.Obsluga)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                def post(msgs):
+                    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/chat",
+                                                 json.dumps({"model": "claude:latest", "messages": msgs, "tools": TOOLS,
+                                                             "stream": False}).encode(),
+                                                 {"Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=20) as r:
+                        return json.loads(r.read())
+                cmd = [{"role": "user", "content": "przygaś trochę w pracowni"}]
+                m1 = post(cmd)["message"]
+                self.assertEqual(m1["tool_calls"][0]["function"]["name"], "HassLightSet")
+                m2 = post(cmd + [m1, {"role": "tool", "content": "ok"}])["message"]
+                self.assertEqual(m2["content"], "Gotowe.")
+                with open(os.path.join(d, "licznik.json")) as f:
+                    self.assertEqual(json.load(f)["liczba"], 1)
+                with open(os.path.join(d, "przejecia.jsonl")) as f:
+                    self.assertEqual(len(f.readlines()), 1)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                for p in patches:
+                    p.stop()
 
 
 class Http(unittest.TestCase):
