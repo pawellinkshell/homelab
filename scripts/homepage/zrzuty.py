@@ -319,3 +319,13 @@ def main():
         ssh(f"docker rm -f {shot} >/dev/null 2>&1; true", check=False)
         if preview:
             cleanup_preview(*preview[:4])
+
+    if a.linear:
+        branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True,
+                                cwd=repo_root).stdout.strip()
+        src = f"gałąź {branch}" if a.zrodlo == "galaz" else "działający panel"
+        print("Komentarz w Linear:", upload_to_linear(files, a.linear, src, repo_root))
+
+
+if __name__ == "__main__":
+    main()
