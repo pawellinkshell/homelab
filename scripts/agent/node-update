@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # HOM-374: Node.js (LTS line NODE_MAJOR), pyright (npm) and claude-hud (pinned commit) for
 # the `claude` account in CT 103, all under ~/.local (the account has no sudo).
-# Daily from the user crontab (docs/agent-node.md); safe to rerun. Not run as root.
+# Daily from the user crontab (docs/aktualizacje.md); safe to rerun. Not run as root.
 set -euo pipefail
+[ "$(id -u)" -ne 0 ] || { echo "node-update: run as the claude account, not root" >&2; exit 1; }
 
 NODE_MAJOR=22                                   # Node >= 22.18 needed by claude-hud
 HUD_COMMIT=9d2b6fa4df43c8ced61c0c23956fd291551726ac   # v0.15.3; change only in a PR
 BASE="$HOME/.local/share"
 BIN="$HOME/.local/bin"
+export PATH="$BIN:$PATH"                        # cron has no ~/.local/bin; pyright needs node
+TMP=""
+trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
 mkdir -p "$BASE/node" "$BIN"
 log() { echo "node-update: $*"; }
 
@@ -25,7 +29,7 @@ for x in json.load(sys.stdin):
   if [ "$current" = "$BASE/node/$ver" ] && [ -x "$BASE/node/$ver/bin/node" ]; then
     log "node $ver is current"; return
   fi
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d); TMP=$tmp
   dist="node-$ver-linux-$arch.tar.xz"
   curl -fsS -o "$tmp/$dist" "https://nodejs.org/dist/$ver/$dist"
   curl -fsS -o "$tmp/SHASUMS256.txt" "https://nodejs.org/dist/$ver/SHASUMS256.txt"
@@ -35,12 +39,12 @@ for x in json.load(sys.stdin):
   ln -sfn "$BASE/node/$ver" "$BASE/node/current"
   for b in node npm npx; do ln -sfn "$BASE/node/current/bin/$b" "$BIN/$b"; done
   find "$BASE/node" -mindepth 1 -maxdepth 1 -type d ! -name "$ver" -exec rm -rf {} +
-  rm -rf "$tmp"
+  rm -rf "$tmp"; TMP=""
   log "node $ver installed"
 }
 
 pyright_update() {
-  PATH="$BIN:$PATH" npm install -g --prefix "$HOME/.local" --no-fund --no-audit \
+  npm install -g --prefix "$HOME/.local" --no-fund --no-audit \
     --loglevel=error pyright@latest
   log "pyright $("$BIN/pyright" --version 2>&1 | head -1)"
 }
@@ -50,13 +54,13 @@ hud_update() {
   if [ -f "$dest/.commit" ] && [ "$(cat "$dest/.commit")" = "$HUD_COMMIT" ]; then
     log "claude-hud $HUD_COMMIT is current"; return
   fi
-  tmp=$(mktemp -d)
+  tmp=$(mktemp -d); TMP=$tmp
   curl -fsSL -o "$tmp/hud.tgz" \
     "https://codeload.github.com/jarrodwatts/claude-hud/tar.gz/$HUD_COMMIT"
   mkdir "$tmp/x" && tar -xzf "$tmp/hud.tgz" -C "$tmp/x" --strip-components=1
   echo "$HUD_COMMIT" > "$tmp/x/.commit"
   rm -rf "$dest"; mv "$tmp/x" "$dest"
-  rm -rf "$tmp"
+  rm -rf "$tmp"; TMP=""
   log "claude-hud $HUD_COMMIT installed"
 }
 

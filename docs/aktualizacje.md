@@ -244,7 +244,7 @@ Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i ak
 | claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
 
 - Wpis w crontabie konta `claude` (instalacja jednorazowa, wykonana 2026-11-18): `25 5 * * * /home/claude/homelab/scripts/agent/node-update >> ~/.local/state/node-update.log 2>&1`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud]`).
-- `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych.
+- `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. Cezara w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty.
 - Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
 - Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, ostatnie linie `~/.local/state/node-update.log`.
 
