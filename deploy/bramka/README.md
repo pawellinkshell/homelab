@@ -4,7 +4,8 @@ Caddy, przez który agenci AI z CT 103 i CT 104 czytają Immich, Paperless, API 
 
 | Plik | Do czego |
 |---|---|
-| `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log; 8205 sterowanie przeglądarką agentów, 8299 jej proxy (HOM-234) |
+| `Caddyfile` | porty 8200–8204, filtr metod, wstawianie danych logowania, log; 8205 sterowanie przeglądarką agentów, 8299 jej proxy (HOM-234); 8206 zmiany w HA (tylko CT 103, HOM-354) |
+| `ha_admin.py` | kontener `ha-admin`: zmiany konfiguracji Home Assistant tylko z listy dozwolonych operacji (aliasy, obszar encji, udostępnianie dla Assist, odczyt rejestrów), WebSocket HA z tokenem administratora; log zmian `/var/log/bramka/ha-admin.log` (HOM-354) |
 | `docker-compose.yml` | kontener `caddy` (tylko odczyt systemu plików, bez uprawnień) i `przegladarka` (Playwright MCP w sieci wewnętrznej bez wyjścia); porty na `192.168.51.25` |
 | `bramka.service` | usługa systemd: `docker compose up` z `/usr/local/lib/bramka` i `/etc/bramka/bramka.env`; restart wczytuje nowy `.env` |
 | `53bramka-docker` | `unattended-upgrades` aktualizuje też Dockera z `download.docker.com` |
@@ -32,4 +33,5 @@ Skrypt kończy się listą kluczy z `bramka.env` (tylko „set”/„empty”, b
 - Kopia: nocny `vzdump` (`all=1`).
 
 Test: `python3 scripts/smoke/smoke.py bramka` (każda usługa: odczyt działa, zapis dostaje `403`).
+Zmiany w HA: `python3 deploy/bramka/test_ha_admin.py` (lista dozwolonych operacji, na podróbce HA), na żywo testy `ha-admin` w `smoke.py bramka`.
 Przeglądarka: `python3 scripts/smoke/e2e.py` (strony usług przez przeglądarkę, próby wyjścia poza bramkę odrzucone).

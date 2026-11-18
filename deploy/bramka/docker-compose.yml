@@ -2,7 +2,8 @@
 # /usr/local/lib/bramka, uruchamia ją bramka.service (docker compose). Opis: docs/bramka-podgladu.md.
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
-# 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234).
+# 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234), 8206 zmiany w HA
+# przez listę dozwolonych operacji (ha-admin, tylko CT 103, HOM-354).
 # Sekrety tylko w /etc/bramka/bramka.env (root, 600; bramka.service podaje go jako --env-file).
 # Log zapytań: /var/log/bramka/dostep.log. Agenci nie mają w CT 108 konta, ssh ani Dockera.
 name: bramka
@@ -31,6 +32,7 @@ services:
       - "192.168.51.25:8203:8203"
       - "192.168.51.25:8204:8204"
       - "192.168.51.25:8205:8205"
+      - "192.168.51.25:8206:8206"
     networks:
       default: {}
       wewnetrzna:
@@ -42,6 +44,34 @@ services:
       - /tmp
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8200/zdrowie"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # Zmiany konfiguracji Home Assistant (HOM-354): tylko operacje z listy w ha_admin.py (aliasy
+  # obszarów i encji, obszar encji, udostępnianie dla Assist, odczyt rejestrów), przez WebSocket HA
+  # z tokenem administratora HA_ADMIN_TOKEN. Bez opublikowanego portu: dochodzi do niego tylko
+  # Caddy (:8206). Każda zmiana i odmowa → /var/log/bramka/ha-admin.log.
+  ha-admin:
+    image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    command: ["python3", "-I", "/app/ha_admin.py"]
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      BRAMKA_TOKEN: ${BRAMKA_TOKEN:?set in /etc/bramka/bramka.env}
+      # Puste = 503 „brak danych logowania”, aż właściciel wpisze token administratora HA.
+      HA_ADMIN_TOKEN: ${HA_ADMIN_TOKEN:-}
+    volumes:
+      - ./ha_admin.py:/app/ha_admin.py:ro
+      - /var/log/bramka:/logi
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/zdrowie', timeout=4)"]
       interval: 30s
       timeout: 5s
       retries: 3

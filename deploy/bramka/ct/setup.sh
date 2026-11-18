@@ -40,6 +40,7 @@ echo "== files"
 install -d -m 0755 /usr/local/lib/bramka
 install -m 0644 docker-compose.yml /usr/local/lib/bramka/docker-compose.yml
 install -m 0644 Caddyfile /usr/local/lib/bramka/Caddyfile
+install -m 0644 ha_admin.py /usr/local/lib/bramka/ha_admin.py
 install -m 0644 bramka.service /etc/systemd/system/bramka.service
 install -d -m 0700 -o root -g root /etc/bramka
 install -d -m 0750 -o 1000 -g 1000 /var/log/bramka   # Caddy runs as 1000 in its container

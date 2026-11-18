@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""ha-admin: change Home Assistant configuration through the agent gate (HOM-354).
+
+Talks to http://192.168.51.25:8206/ha (CT 108, CT 103 only) with the agent token
+~/.config/homelab/bramka-token. The gate holds the HA admin token and allows only: area and
+entity aliases, an entity's area, Assist exposure, and registry reads. Every change lands in the
+gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
+
+    ha-admin obszary                               # area_id, name, aliases
+    ha-admin urzadzenia [--obszar AREA]            # device_id, area, name
+    ha-admin encje [--obszar AREA] [--domena light] [--wszystkie]
+    ha-admin udostepnione                          # entities exposed to Assist
+    ha-admin alias-obszaru AREA ALIAS...           # sets the full alias list ('' clears it)
+    ha-admin alias-encji ENTITY ALIAS...           # full list; '@nazwa' keeps the entity's own name
+    ha-admin obszar-encji ENTITY AREA|-            # '-' = no area of its own (device area applies)
+    ha-admin udostepnij ENTITY... [--nie]          # expose to Assist (conversation) or stop
+    ha-admin raw '{"type": "config/area_registry/list"}'
+Exit: 0 ok, 1 gate/HA refused, 2 usage.
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+URL = os.environ.get("HA_ADMIN_URL", "http://192.168.51.25:8206/ha")
+TOKEN_FILE = os.path.expanduser(os.environ.get("BRAMKA_TOKEN_FILE", "~/.config/homelab/bramka-token"))
+
+
+class Error(Exception):
+    pass
+
+
+def call(cmd, url=URL, token_file=TOKEN_FILE):
+    try:
+        with open(token_file, encoding="utf-8") as f:
+            token = f.read().strip()
+    except OSError as e:
+        raise Error(f"brak tokenu agenta {token_file}: {e.strerror}")
+    req = urllib.request.Request(url, data=json.dumps(cmd).encode(), method="POST", headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+        "User-Agent": "homelab-ha-admin"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())["result"]
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:500]
+        raise Error(f"HTTP {e.code}: {body}")
+    except (OSError, ValueError, KeyError) as e:
+        raise Error(f"{url}: {type(e).__name__}: {e}")
+
+
+def table(rows):
+    for r in rows:
+        print("\t".join("" if v is None else (", ".join("@nazwa" if a is None else a for a in v)
+                                               if isinstance(v, list) else str(v)) for v in r))
+
+
+def entity_area(e, devices):
+    return e.get("area_id") or devices.get(e.get("device_id"), {}).get("area_id")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="ha-admin", description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("obszary")
+    s = sub.add_parser("urzadzenia")
+    s.add_argument("--obszar")
+    s = sub.add_parser("encje")
+    s.add_argument("--obszar")
+    s.add_argument("--domena")
+    s.add_argument("--wszystkie", action="store_true", help="także wyłączone i ukryte")
+    sub.add_parser("udostepnione")
+    s = sub.add_parser("alias-obszaru")
+    s.add_argument("area")
+    s.add_argument("aliasy", nargs="+")
+    s = sub.add_parser("alias-encji")
+    s.add_argument("entity")
+    s.add_argument("aliasy", nargs="+")
+    s = sub.add_parser("obszar-encji")
+    s.add_argument("entity")
+    s.add_argument("area")
+    s = sub.add_parser("udostepnij")
+    s.add_argument("entities", nargs="+")
+    s.add_argument("--nie", action="store_true")
+    s = sub.add_parser("raw")
+    s.add_argument("json")
+    a = p.parse_args(argv)
+    try:
+        if a.cmd == "obszary":
+            table((x["area_id"], x["name"], x.get("aliases") or [])
+                  for x in sorted(call({"type": "config/area_registry/list"}), key=lambda x: x["area_id"]))
+        elif a.cmd == "urzadzenia":
+            devs = call({"type": "config/device_registry/list"})
+            table((d["id"], d.get("area_id"), d.get("name_by_user") or d.get("name"))
+                  for d in devs if not a.obszar or d.get("area_id") == a.obszar)
+        elif a.cmd == "encje":
+            ents = call({"type": "config/entity_registry/list"})
+            devices = {}
+            if a.obszar:
+                devices = {d["id"]: d for d in call({"type": "config/device_registry/list"})}
+            rows = []
+            for e in ents:
+                if not a.wszystkie and (e.get("disabled_by") or e.get("hidden_by")):
+                    continue
+                if a.domena and not e["entity_id"].startswith(a.domena + "."):
+                    continue
+                area = entity_area(e, devices) if a.obszar else e.get("area_id")
+                if a.obszar and area != a.obszar:
+                    continue
+                rows.append((e["entity_id"], area, e.get("name") or e.get("original_name"), e.get("aliases") or []))
+            table(sorted(rows))
+        elif a.cmd == "udostepnione":
+            res = call({"type": "homeassistant/expose_entity/list"})
+            table(sorted((eid, ",".join(k for k, v in (st or {}).items() if v))
+                         for eid, st in (res.get("exposed_entities") or {}).items()
+                         if (st or {}).get("conversation")))
+        elif a.cmd == "alias-obszaru":
+            aliases = [x for x in a.aliasy if x]
+            call({"type": "config/area_registry/update", "area_id": a.area, "aliases": aliases})
+            print(f"{a.area}: aliasy {aliases}")
+        elif a.cmd == "alias-encji":
+            aliases = [None if x == "@nazwa" else x for x in a.aliasy if x]
+            call({"type": "config/entity_registry/update", "entity_id": a.entity, "aliases": aliases})
+            print(f"{a.entity}: aliasy {aliases}")
+        elif a.cmd == "obszar-encji":
+            area = None if a.area == "-" else a.area
+            call({"type": "config/entity_registry/update", "entity_id": a.entity, "area_id": area})
+            print(f"{a.entity}: obszar {area}")
+        elif a.cmd == "udostepnij":
+            call({"type": "homeassistant/expose_entity", "assistants": ["conversation"],
+                  "entity_ids": a.entities, "should_expose": not a.nie})
+            print(f"{'ukryte przed' if a.nie else 'udostępnione dla'} Assist: {', '.join(a.entities)}")
+        elif a.cmd == "raw":
+            try:
+                cmd = json.loads(a.json)
+            except ValueError as e:
+                print(f"ha-admin: niepoprawny JSON: {e}", file=sys.stderr)
+                return 2
+            print(json.dumps(call(cmd), ensure_ascii=False, indent=1))
+    except Error as e:
+        print(f"ha-admin: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

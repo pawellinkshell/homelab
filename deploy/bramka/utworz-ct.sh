@@ -40,7 +40,7 @@ echo "== Docker and gate files (ct/setup.sh)"
 pct exec "$CTID" -- rm -rf /root/bramka-setup
 pct exec "$CTID" -- mkdir -p /root/bramka-setup
 pct push "$CTID" ct/setup.sh /root/bramka-setup/setup.sh --perms 0755
-for f in docker-compose.yml Caddyfile bramka.service 53bramka-docker; do
+for f in docker-compose.yml Caddyfile ha_admin.py bramka.service 53bramka-docker; do
   pct push "$CTID" "$f" "/root/bramka-setup/$f" --perms 0644
 done
 pct exec "$CTID" -- /root/bramka-setup/setup.sh

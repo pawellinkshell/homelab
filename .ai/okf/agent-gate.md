@@ -1,9 +1,9 @@
 ---
 type: Module
-description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials.
-code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py]
+description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials; plus the allow-listed HA admin door :8206.
+code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-17
+updated: 2026-11-18
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
@@ -11,11 +11,12 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - CT 108 `bramka` (192.168.51.25, HOM-309): no agent account, ssh masked. Docker (download.docker.com) + `bramka.service` runs `docker compose` from `/usr/local/lib/bramka` with `/etc/bramka/bramka.env`; installed once by `deploy/bramka/utworz-ct.sh` (owner, lane 3), changes via `ssh pve-op deploy bramka`. Image `caddy:2.11.9-alpine` pinned by digest, read-only rootfs, user 1000, no caps.
 - Merge class C (`deploy/bramka/**` in automerge OWNER_ONLY_PREFIXES and CODEOWNERS; not in pve-op `[apps]`, Renovate automerge or renowacja AUTO): root installs it in a CT the agent cannot enter.
-- Ports on `192.168.51.25`: 8200 `/zdrowie` (no token, Homepage + smoke) and `/zdrowie/<app>` (HOM-247: one fixed upstream health path per app, snippet `zdrowie_aplikacji`; GET/HEAD only, Authorization/Cookie/X-Forwarded-* dropped, query stripped; names: homepage hoststats immich paperless firefly firefly-api poczta jellyfin navidrome spliit filebrowser homeassistant beszel gatus pocket-id pytania), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`).
+- Ports on `192.168.51.25`: 8200 `/zdrowie` (no token, Homepage + smoke) and `/zdrowie/<app>` (HOM-247: one fixed upstream health path per app, snippet `zdrowie_aplikacji`; GET/HEAD only, Authorization/Cookie/X-Forwarded-* dropped, query stripped; names: homepage hoststats immich paperless firefly firefly-api poczta jellyfin navidrome spliit filebrowser homeassistant beszel gatus pocket-id pytania), 8201 Immich, 8202 Paperless, 8203 PVE API (`https://192.168.51.10:8006`, TLS pinned to the PVE root CA inlined as `trust_der`, valid to 2036-10-21), 8204 Home Assistant (`192.168.51.11:80`), 8206 HA admin allow-list (below).
 - Order per request: source IP .15/.16 else 403 → `Authorization: Bearer <BRAMKA_TOKEN>` else 401 → read method (GET/HEAD; Immich also POST `/api/search/{metadata,smart,random,statistics}`; method-override headers and `Upgrade`/WebSocket refused) else 403 → service credential present else 503.
 - The gate strips the agent's Authorization and Cookie, adds its own read-only credential, strips Set-Cookie. All 403/401/503 bodies start with „Bramka podglądu:” (smoke uses it to tell gate refusals from app errors).
-- Credentials in CT 108 `/etc/bramka/bramka.env` (root 0600; written only by the owner via `pct exec 108`, then `systemctl restart bramka.service`): `BRAMKA_TOKEN` (also CT 103 `~/.config/homelab/bramka-token`), `IMMICH_KLUCZ` (owner: `*.read` plus `asset.view`, `asset.download`, else thumbnails/originals 403), `PAPERLESS_TOKEN` (account `bramka`, view_* via `paperless-konto.py`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_TOKEN` (long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services; ON HOLD, stays empty until HOM-247). Empty value = 503, smoke SKIP.
+- Credentials in CT 108 `/etc/bramka/bramka.env` (root 0600; written only by the owner via `pct exec 108`, then `systemctl restart bramka.service`): `BRAMKA_TOKEN` (also CT 103 `~/.config/homelab/bramka-token`), `IMMICH_KLUCZ` (owner: `*.read` plus `asset.view`, `asset.download`, else thumbnails/originals 403), `PAPERLESS_TOKEN` (account `bramka`, view_* via `paperless-konto.py`), `PVE_TOKEN` (owner: `bramka@pve!podglad`, PVEAuditor), `HA_ADMIN_TOKEN` (HA admin long-lived token, only for :8206; HOM-354), `HA_TOKEN` (long-lived token of non-admin user `bramka`; HA has no read-only role, any user can call services; ON HOLD, stays empty until HOM-247). Empty value = 503, smoke SKIP.
 - Until HOM-309 the gate ran in CT 101, where `ssh docker` could read its `.env`; keys from then are read-only (rotation optional). Now no agent path reaches the credentials; the HA token still waits for HOM-247 (egress firewall).
+- 8206 HA admin (HOM-354, owner 2026-11-18): the gate's only write door. Caddy: source CT 103 only (not 104, not 127.0.0.1; :8299 regex keeps the browser on 8200–8204), agent token, no Upgrade, body ≤64 KB → container `ha-admin` (`deploy/bramka/ha_admin.py`, python alpine, stdlib, read-only, user 1000, no published port) `POST /ha` with one HA websocket command as JSON. Allow-list `OPERACJE`: `config/{area,device,entity}_registry/list`, `homeassistant/expose_entity/list`, `config/area_registry/update` (area_id+aliases), `config/entity_registry/update` (entity_id + aliases and/or area_id), `homeassistant/expose_entity` (assistants exactly `["conversation"]`). Unknown type or extra field 403, bad value 400, then `HA_ADMIN_TOKEN` empty 503, HA error 422, HA down/token rejected 502. Writes and refusals → `/var/log/bramka/ha-admin.log` (JSON, no tokens; reads not logged). Agent CLI `scripts/agent/ha-admin` (obszary, encje, alias-obszaru, alias-encji, obszar-encji, udostepnij, raw).
 - Access log CT 108 `/var/log/bramka/dostep.log` (JSON, 5×10 MiB); Caddy redacts Authorization.
 - PBS (ASUS `.14:8007`) not in the gate: the host runs only ~01:55–04:47; add when needed (`Audit` token, PBS CA inline).
 - Agent tools read through the gate (HOM-247): smoke (all app checks via 8200/8201/8202; direct only DNS and Paperless MCP :8130), `scripts/finanse/paragony.py` (Paperless via 8202 unless PAPERLESS_TOKEN), `pve-diag` in CT 104 (8203 when `~/.config/homelab/bramka-token` exists, else direct). `scripts/smoke/test_smoke.py` fails if a smoke HTTP check leaves the allowed ports.
@@ -31,11 +32,12 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Don't
 - Never point an agent tool or smoke check at an app port directly; use the gate (the firewall will refuse it). New exception = rule in `deploy/zapora-agentow/10x.fw` + `zapora.py` + README row, owner installs.
-- Never give the gate a credential that can write (HA token included) before HOM-247; the method filter is the second lock, not the first.
+- Never give the gate a credential that can write (HA_TOKEN on :8204 included) before HOM-247; the method filter is the second lock, not the first. Sole exception: `HA_ADMIN_TOKEN`, used only by `ha-admin` behind its allow-list (owner 2026-11-18, HOM-354).
+- Never widen `OPERACJE` in `ha_admin.py` (services, automations, restart, users, add-ons, renames, deletes) without a new owner decision; never let :8206 accept CT 104 or the browser proxy.
 - Never try to read `bramka.env` or give the agent an account, ssh or Docker access in CT 108; key presence is visible only in the `utworz-ct.sh` output (set/empty).
 - Never add a POST to the allowlist unless the app documents it as read-only (search).
 - Never ship `.env`/`.pem` through the manifest; inline public certs.
 
 ## Check
-- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark).
+- `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt` (⏭️ while HA_ADMIN_TOKEN empty) and `ha-admin poza listą` 403.
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.

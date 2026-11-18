@@ -88,7 +88,7 @@ class Tokens(unittest.TestCase):
             raise smoke.Fail("stop")
         with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
-        allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204))
+        allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/",)
         self.assertTrue(urls)
         self.assertEqual([u for u in urls if not u.startswith(allowed)], [])

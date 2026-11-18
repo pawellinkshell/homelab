@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""ha_admin.py: allow-listed Home Assistant admin service of the agent gate (HOM-354).
+
+Runs in CT 108 (container `ha-admin`, docker network only); Caddy :8206 lets in only CT 103 with
+the agent token. The agent sends one websocket command of Home Assistant as JSON:
+
+    POST /ha   {"type": "config/area_registry/update", "area_id": "living_room", "aliases": ["salon"]}
+
+The service checks the command against OPERACJE (type and every field), then runs it over the HA
+websocket API (ws://192.168.51.11/api/websocket) with the admin token HA_ADMIN_TOKEN, which never
+leaves CT 108. Anything else is refused with 403 („Bramka podglądu: …”). Every write and every
+refusal lands in /logi/ha-admin.log (JSON lines: op, target, fields; never a token).
+
+Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
+422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
+rejected; 503 HA_ADMIN_TOKEN empty. GET /zdrowie = "ok" (container health, no HA call).
+Stdlib only.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import logging.handlers
+import os
+import re
+import socket
+import struct
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MARK = "Bramka podglądu"
+HA_HOST = os.environ.get("HA_HOST", "192.168.51.11")
+HA_PORT = int(os.environ.get("HA_PORT", "80"))
+LOG_PATH = os.environ.get("HA_ADMIN_LOG", "/logi/ha-admin.log")
+TIMEOUT = 15
+MAX_BODY = 64 * 1024
+MAX_MESSAGE = 32 * 1024 * 1024  # entity registry of a large home is a few MiB
+
+ID = re.compile(r"^[a-z0-9_]{1,100}$")
+ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]{1,200}$")
+
+
+def is_id(v):
+    return isinstance(v, str) and bool(ID.match(v))
+
+
+def is_entity_id(v):
+    return isinstance(v, str) and bool(ENTITY_ID.match(v))
+
+
+def is_alias(v):
+    return isinstance(v, str) and 0 < len(v.strip()) <= 100 and "\n" not in v
+
+
+def aliases(v):
+    return isinstance(v, list) and len(v) <= 30 and all(is_alias(a) for a in v)
+
+
+def entity_aliases(v):
+    # HA keeps null in an entity's alias list for "the entity's own name"; keep it writable.
+    return isinstance(v, list) and len(v) <= 30 and all(a is None or is_alias(a) for a in v)
+
+
+def area_or_none(v):
+    return v is None or is_id(v)
+
+
+def only_conversation(v):
+    # Assist only; never the cloud assistants (Alexa, Google).
+    return v == ["conversation"]
+
+
+def entity_ids(v):
+    return isinstance(v, list) and 0 < len(v) <= 200 and all(is_entity_id(e) for e in v)
+
+
+def is_bool(v):
+    return isinstance(v, bool)
+
+
+# type → (validators of allowed fields, required fields, write?). Nothing else passes.
+OPERACJE = {
+    "config/area_registry/list": ({}, (), False),
+    "config/device_registry/list": ({}, (), False),
+    "config/entity_registry/list": ({}, (), False),
+    "homeassistant/expose_entity/list": ({}, (), False),
+    "config/area_registry/update": ({"area_id": is_id, "aliases": aliases}, ("area_id", "aliases"), True),
+    "config/entity_registry/update": ({"entity_id": is_entity_id, "aliases": entity_aliases,
+                                       "area_id": area_or_none}, ("entity_id",), True),
+    "homeassistant/expose_entity": ({"assistants": only_conversation, "entity_ids": entity_ids,
+                                     "should_expose": is_bool},
+                                    ("assistants", "entity_ids", "should_expose"), True),
+}
+TARGET_FIELDS = ("area_id", "entity_id", "entity_ids")
+
+
+class Refused(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def check(cmd):
+    """Validates one command; returns (type, fields, write). Raises Refused."""
+    if not isinstance(cmd, dict):
+        raise Refused(400, "oczekiwano obiektu JSON z polem type")
+    op = cmd.get("type")
+    if op not in OPERACJE:
+        raise Refused(403, f"operacja {str(op)[:80]!r} poza listą dozwolonych")
+    allowed, required, write = OPERACJE[op]
+    fields = {k: v for k, v in cmd.items() if k != "type"}
+    extra = sorted(set(fields) - set(allowed))
+    if extra:
+        raise Refused(403, f"{op}: pola {', '.join(e[:40] for e in extra)} niedozwolone")
+    missing = [f for f in required if f not in fields]
+    if missing:
+        raise Refused(400, f"{op}: brak pól {', '.join(missing)}")
+    if op == "config/entity_registry/update" and len(fields) < 2:
+        raise Refused(400, f"{op}: podaj aliases lub area_id")
+    for k, v in fields.items():
+        if not allowed[k](v):
+            raise Refused(400, f"{op}: niepoprawna wartość pola {k}")
+    return op, fields, write
+
+
+# --- minimal websocket client (RFC 6455, client side, text frames) ---------------------------
+
+class WsError(Exception):
+    pass
+
+
+class Ws:
+    GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+    def __init__(self, host, port, path="/api/websocket", timeout=TIMEOUT):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        key = base64.b64encode(os.urandom(16))
+        req = (f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
+               f"Connection: Upgrade\r\nSec-WebSocket-Key: {key.decode()}\r\n"
+               "Sec-WebSocket-Version: 13\r\n\r\n").encode()
+        self.sock.sendall(req)
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise WsError("HA zamknął połączenie przy otwieraniu WebSocket")
+            head += chunk
+            if len(head) > 16384:
+                raise WsError("za długi nagłówek odpowiedzi HA")
+        head, self.buf = head.split(b"\r\n\r\n", 1)
+        lines = head.decode("latin-1").split("\r\n")
+        if " 101 " not in lines[0] + " ":
+            raise WsError(f"HA: {lines[0][:80]}")
+        accept = base64.b64encode(hashlib.sha1(key + self.GUID).digest()).decode()
+        hdrs = {k.strip().lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
+        if hdrs.get("sec-websocket-accept") != accept:
+            raise WsError("HA: zły Sec-WebSocket-Accept")
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise WsError("HA zamknął połączenie")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def _send_frame(self, opcode, payload):
+        mask = os.urandom(4)
+        n = len(payload)
+        if n < 126:
+            head = struct.pack("!BB", 0x80 | opcode, 0x80 | n)
+        elif n < 65536:
+            head = struct.pack("!BBH", 0x80 | opcode, 0x80 | 126, n)
+        else:
+            head = struct.pack("!BBQ", 0x80 | opcode, 0x80 | 127, n)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(head + mask + masked)
+
+    def send(self, obj):
+        self._send_frame(0x1, json.dumps(obj).encode())
+
+    def recv(self):
+        parts, size = [], 0
+        while True:
+            b1, b2 = self._read(2)
+            fin, opcode, n = b1 & 0x80, b1 & 0x0F, b2 & 0x7F
+            if n == 126:
+                n = struct.unpack("!H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack("!Q", self._read(8))[0]
+            mask = self._read(4) if b2 & 0x80 else None
+            size += n
+            if size > MAX_MESSAGE:
+                raise WsError("za duża odpowiedź HA")
+            data = self._read(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            if opcode == 0x9:      # ping
+                self._send_frame(0xA, data)
+                continue
+            if opcode == 0xA:      # pong
+                continue
+            if opcode == 0x8:
+                raise WsError("HA zamknął WebSocket")
+            parts.append(data)
+            if fin:
+                return json.loads(b"".join(parts))
+
+    def close(self):
+        try:
+            self._send_frame(0x8, b"")
+        except OSError:
+            pass
+        self.sock.close()
+
+
+def ha_call(token, cmd, host=HA_HOST, port=HA_PORT):
+    """One authenticated websocket session, one command. Returns the HA result message."""
+    ws = Ws(host, port)
+    try:
+        if ws.recv().get("type") != "auth_required":
+            raise WsError("HA: nie poprosił o uwierzytelnienie")
+        ws.send({"type": "auth", "access_token": token})
+        auth = ws.recv()
+        if auth.get("type") != "auth_ok":
+            raise WsError("HA odrzucił token administratora (auth_invalid)")
+        ws.send({"id": 1, **cmd})
+        while True:
+            msg = ws.recv()
+            if msg.get("id") == 1 and msg.get("type") == "result":
+                return msg
+    finally:
+        ws.close()
+
+
+# --- HTTP side ------------------------------------------------------------------------------
+
+LOCK = threading.Lock()   # one HA command at a time: writes stay ordered, HA sees one session
+log = logging.getLogger("ha-admin")
+
+
+def setup_log(path=LOG_PATH):
+    log.setLevel(logging.INFO)
+    handlers = [logging.StreamHandler(sys.stdout)]   # docker logs of ha-admin
+    try:
+        handlers.append(logging.handlers.RotatingFileHandler(path, maxBytes=5 * 1024 * 1024, backupCount=5))
+    except OSError as e:
+        print(f"ha-admin: log {path} niedostępny ({e}); tylko stdout", flush=True)
+    for h in handlers:
+        h.setFormatter(logging.Formatter("%(message)s"))
+        log.addHandler(h)
+
+
+def record(entry):
+    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **entry}
+    log.info(json.dumps(entry, ensure_ascii=False))
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "bramka-ha-admin"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):  # Caddy logs every request; keep stdout for the audit lines
+        pass
+
+    def reply(self, status, obj):
+        body = (json.dumps(obj, ensure_ascii=False) if not isinstance(obj, str) else obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json" if not isinstance(obj, str)
+                         else "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def refuse(self, status, message):
+        self.reply(status, f"{MARK}: {message}")
+
+    def do_GET(self):
+        if self.path == "/zdrowie":
+            return self.reply(200, "ok")
+        self.refuse(404, "tylko POST /ha")
+
+    def do_HEAD(self):
+        self.refuse(405, "tylko POST /ha")
+
+    def _other(self):
+        self.refuse(405, "tylko POST /ha")
+
+    do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _other
+
+    def do_POST(self):
+        if self.path != "/ha":
+            return self.refuse(404, "tylko POST /ha")
+        agent = os.environ.get("BRAMKA_TOKEN", "")
+        got = self.headers.get("Authorization", "")
+        if not agent or not hmac.compare_digest(got.encode(), f"Bearer {agent}".encode()):
+            return self.refuse(401, "brak tokenu agenta")
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n <= 0 or n > MAX_BODY:
+            return self.refuse(400, f"treść JSON 1 B–{MAX_BODY // 1024} KiB")
+        try:
+            cmd = json.loads(self.rfile.read(n))
+        except ValueError:
+            return self.refuse(400, "niepoprawny JSON")
+        try:
+            op, fields, write = check(cmd)
+        except Refused as e:
+            op = cmd.get("type") if isinstance(cmd, dict) else None
+            record({"op": str(op)[:80], "status": e.status, "odmowa": str(e)})
+            return self.refuse(e.status, str(e))
+        target = {k: fields[k] for k in TARGET_FIELDS if k in fields}
+        token = os.environ.get("HA_ADMIN_TOKEN", "")
+        if not token:
+            return self.refuse(503, "brak danych logowania do usługi (HA_ADMIN_TOKEN)")
+        try:
+            with LOCK:
+                msg = ha_call(token, {"type": op, **fields})
+        except (OSError, WsError, ValueError) as e:
+            if write:
+                record({"op": op, **target, "pola": fields, "status": 502, "blad": str(e)[:200]})
+            return self.refuse(502, f"Home Assistant: {str(e)[:200]}")
+        if not msg.get("success"):
+            err = msg.get("error") or {}
+            if write:
+                record({"op": op, **target, "pola": fields, "status": 422, "blad": err})
+            return self.reply(422, {"error": err})
+        if write:
+            record({"op": op, **target, "pola": fields, "status": 200})
+        return self.reply(200, {"result": msg.get("result")})
+
+
+def main():
+    setup_log()
+    port = int(os.environ.get("PORT", "8080"))
+    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    print(f"ha-admin: :{port} → HA {HA_HOST}:{HA_PORT}, token administratora "
+          f"{'ustawiony' if os.environ.get('HA_ADMIN_TOKEN') else 'pusty (503)'}", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
