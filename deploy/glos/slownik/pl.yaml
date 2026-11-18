@@ -2,7 +2,7 @@
 # Z tego pliku `python3 deploy/glos/generuj.py` tworzy:
 #   - deploy/glos/zdania/pl/homelab.yaml     (Speech-to-Phrase: zdania, które rozpoznaje mowa),
 #   - deploy/glos/ha-zdania/pl/homelab.yaml  (HA custom_sentences: tylko to, czego wbudowany agent nie zna),
-#   - tabelę „Ściągawka” w docs/asystent-glosowy.md (między znacznikami).
+#   - intent_script.yaml z odpowiedziami własnych intencji HA.
 # Pliki wynikowe edytuje tylko generator. Test `deploy/glos/test_slownik.py` (hassil + wbudowane polskie
 # intencje HA) wymaga, żeby KAŻDE zdanie z `przyklady` trafiło w intencję po obu stronach.
 # Składnia szablonów: hassil: (a|b) wybór, [x] opcja, {lista} wartość z HA, <regula> = czasowniki niżej.
@@ -21,7 +21,7 @@ pokoje:
   - {nazwa: Jadalnia, miejscownik: jadalni}
   - {nazwa: Łazienka, miejscownik: łazience}
   - {nazwa: Balkon, miejscownik: balkonie}
-  - {nazwa: Pokój pracy, miejscownik: pokoju pracy}
+  - {nazwa: Pracownia, miejscownik: pracowni}
   - {nazwa: Sypialnia, miejscownik: sypialni}
   - {nazwa: Przedpokój, miejscownik: przedpokoju}
 
@@ -91,7 +91,7 @@ kategorie:
         szablony: ["(zgaś|zapal|włącz|wyłącz) [to|te] (światło|światła)"]
     przyklady:
       - {tekst: "włącz światło w salonie", intencja: HassTurnOn}
-      - {tekst: "włącz światło w pokoju pracy", intencja: HassTurnOn}
+      - {tekst: "włącz światło w pracowni", intencja: HassTurnOn}
       - {tekst: "zapal światło w kuchni", intencja: HassTurnOn}
       - {tekst: "zapal światła w łazience", intencja: HassTurnOn}
       - {tekst: "wyłącz światło w sypialni", intencja: HassTurnOff}
@@ -118,7 +118,7 @@ kategorie:
           - "ustaw kolor na {color}"
     przyklady:
       - {tekst: "ustaw jasność w salonie na 30 procent", intencja: HassLightSet}
-      - {tekst: "ustaw jasność w pokoju pracy na 80 procent", intencja: HassLightSet}
+      - {tekst: "ustaw jasność w pracowni na 80 procent", intencja: HassLightSet}
       - {tekst: "ustaw jasność na 50 procent", intencja: HassLightSet, kontekst: {area: Sypialnia}}
       - {tekst: "ustaw kolor światła w sypialni na czerwony", intencja: HassLightSet}
       - {tekst: "ustaw kolor na niebieski", intencja: HassLightSet, kontekst: {area: Salon}}
@@ -285,3 +285,6 @@ kategorie:
       - {tekst: "jaka jest dzisiejsza data", intencja: HassGetCurrentDate}
       - {tekst: "jaka jest pogoda", intencja: HassGetWeather}
       - {tekst: "anuluj", intencja: HassNevermind}
+
+# Rozbudowa skryptem (HOM-376): dopisuj elementy na końcu list `przyklady` i `szablony` (jedno zdanie = jeden
+# wpis `{tekst, intencja}`), synonimy do `czasowniki`; potem generuj.py i test_slownik.py.

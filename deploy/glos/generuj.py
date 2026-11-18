@@ -5,7 +5,6 @@ Wejście:  deploy/glos/slownik/pl.yaml
 Wyjście:  deploy/glos/zdania/pl/homelab.yaml       (Speech-to-Phrase)
           deploy/glos/ha-zdania/pl/homelab.yaml    (HA custom_sentences)
           deploy/glos/ha-zdania/intent_script.yaml (odpowiedzi własnych intencji HA)
-          tabela „Ściągawka” w docs/asystent-glosowy.md (między znacznikami)
 
 Użycie: python3 deploy/glos/generuj.py          # zapisuje pliki
         python3 deploy/glos/generuj.py --check  # kod wyjścia 1, gdy pliki różnią się od słownika
@@ -22,9 +21,6 @@ SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
 S2P_OUT = os.path.join(HERE, "zdania", "pl", "homelab.yaml")
 HA_OUT = os.path.join(HERE, "ha-zdania", "pl", "homelab.yaml")
 SCRIPT_OUT = os.path.join(HERE, "ha-zdania", "intent_script.yaml")
-DOC = os.path.join(HERE, "..", "..", "docs", "asystent-glosowy.md")
-DOC_BEGIN = "<!-- SCIAGAWKA:POCZATEK (generuj.py, HOM-375) -->"
-DOC_END = "<!-- SCIAGAWKA:KONIEC -->"
 
 HEADER = ("# GENEROWANY z deploy/glos/slownik/pl.yaml przez deploy/glos/generuj.py (HOM-375). Nie edytuj ręcznie:\n"
           "# zmień słownik i uruchom generator.\n")
@@ -103,30 +99,12 @@ def dump(dane, naglowek=HEADER):
     return naglowek + yaml.safe_dump(dane, allow_unicode=True, sort_keys=False, width=110)
 
 
-def sciagawka(slownik):
-    wiersze = []
-    for kat in slownik["kategorie"]:
-        zdania = [p["tekst"] for p in kat["przyklady"]]
-        wiersze.append("| %s | %s |" % (kat["tytul"], "; ".join("„%s”" % z for z in zdania)))
-    return ("%s\n| Co | Przykładowe zdania |\n|---|---|\n%s\n%s" % (DOC_BEGIN, "\n".join(wiersze), DOC_END))
-
-
-def zaktualizuj_doc(tresc, slownik):
-    blok = sciagawka(slownik)
-    if DOC_BEGIN not in tresc:
-        return tresc
-    return re.sub(re.escape(DOC_BEGIN) + r".*?" + re.escape(DOC_END), lambda _: blok, tresc, flags=re.S)
-
-
 def wszystko(slownik):
     """Zwraca {ścieżka: zawartość} dla plików generowanych."""
-    with open(DOC, encoding="utf-8") as f:
-        doc = f.read()
     return {
         S2P_OUT: dump(buduj_s2p(slownik)),
         HA_OUT: dump(buduj_ha(slownik)),
         SCRIPT_OUT: dump(buduj_intent_script(slownik)),
-        DOC: zaktualizuj_doc(doc, slownik),
     }
 
 

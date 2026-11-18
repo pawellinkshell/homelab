@@ -26,7 +26,7 @@ Rules:
 - Paperless stack tests (deploy/paperless/**/test_*.py): deploy/paperless/** or scripts/checks/** changed,
 - claude-usage tests (deploy/claude-usage/test_*.py): deploy/claude-usage/** or scripts/checks/** changed,
 - voice questions stack tests (deploy/pytania/test_*.py): deploy/pytania/** or scripts/checks/** changed,
-- voice dictionary tests (deploy/glos/test_slownik.py, hassil; HOM-375): deploy/glos/**, docs/asystent-glosowy.md or scripts/checks/** changed,
+- voice dictionary tests (deploy/glos/test_slownik.py, hassil; HOM-375): deploy/glos/**, scripts/checks/** changed,
 - container metrics stack tests (deploy/metryki/test_*.py): deploy/metryki/** or scripts/checks/** changed,
 - agent gate tests (deploy/bramka/test_*.py, HA admin allow-list): deploy/bramka/** or scripts/checks/** changed,
 - agent eval grader tests: .ai/cezar/eval/**, .ai/cezar/workflows/agent-eval.yaml or scripts/checks/** changed,
@@ -185,8 +185,8 @@ def select(changed, removed):
         selected += [(t, "deploy/claude-usage/ or scripts/checks/ changed") for t in CLAUDE_USAGE_TESTS]
     if checks_changed or any(p.startswith("deploy/pytania/") for p in changed):
         selected += [(t, "deploy/pytania/ or scripts/checks/ changed") for t in PYTANIA_TESTS]
-    if checks_changed or any(p.startswith("deploy/glos/") or p == "docs/asystent-glosowy.md" for p in changed):
-        selected += [(t, "deploy/glos/, docs/asystent-glosowy.md or scripts/checks/ changed") for t in GLOS_TESTS]
+    if checks_changed or any(p.startswith("deploy/glos/") for p in changed):
+        selected += [(t, "deploy/glos/, scripts/checks/ changed") for t in GLOS_TESTS]
     if checks_changed or any(p.startswith("deploy/metryki/") for p in changed):
         selected += [(t, "deploy/metryki/ or scripts/checks/ changed") for t in METRYKI_TESTS]
     if checks_changed or any(p.startswith("deploy/bramka/") for p in changed):

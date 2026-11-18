@@ -25,7 +25,7 @@ HomePod nie służy jako mikrofon: jego mikrofon obsługuje tylko Siri, a Siri n
 
 Speech-to-Phrase nie rozumie dowolnej mowy. Zna zdania z szablonów, w które wstawia nazwy z HA: encje **udostępnione dla Assist**, obszary, piętra i ich aliasy. Model trenuje się przy starcie i co godzinę, jeśli w HA coś się zmieniło.
 
-Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Każde zdanie pochodzi z polskich testów intencji Home Assistanta, więc wbudowany agent HA je rozumie.
+Wbudowany polski zestaw wersji 1.4.3 jest ubogi: „anuluj”, „jaką mamy godzinę”, „jaka jest dzisiejsza data” i „włącz / wyłącz {nazwa}”. Dlatego stos ma własny plik [`zdania/pl/homelab.yaml`](zdania/pl/homelab.yaml): światła w pokoju, wszystkie światła, jasność, rolety, sceny, skrypty, stan urządzenia, temperatura, pogoda, minutniki, muzyka i głośność. Wszystkie zdania powstają ze słownika (niżej) i są sprawdzane testem, więc wbudowany agent HA je rozumie.
 
 ### Słownik: jedno źródło (HOM-375)
 
@@ -34,7 +34,6 @@ Zdanie działa tylko wtedy, gdy znają je oba elementy: Speech-to-Phrase i agent
 - `zdania/pl/homelab.yaml`: Speech-to-Phrase (montowany do kontenera);
 - `ha-zdania/pl/homelab.yaml`: własne zdania agenta HA, tylko to, czego wbudowany agent nie zna (zgaś / zapal, wilgotność, AGD);
 - `ha-zdania/intent_script.yaml`: odpowiedzi własnych intencji (pytanie o pokój, AGD, wilgotność);
-- tabelę „Ściągawka” w [docs/asystent-glosowy.md](../../docs/asystent-glosowy.md#sciagawka).
 
 Test `test_slownik.py` (`python3 deploy/glos/test_slownik.py`, w `run_checks.py`; sam tworzy venv z `hassil`, `home-assistant-intents`, `pyyaml`) sprawdza, że pliki zgadzają się ze słownikiem i że **każde zdanie przykładowe** trafia w oczekiwaną intencję: w wbudowanych polskich intencjach HA plus `ha-zdania`, oraz w szablonach Speech-to-Phrase. Zdanie spoza przykładów nie wchodzi.
 

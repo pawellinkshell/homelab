@@ -104,29 +104,6 @@ Odpowiedzi z 15.11.2026 (komentarz w HOM-259):
 2. Bez Voice PE. Odpowiedzi przez HomePod mini (AirPlay), mikrofonem jest iPhone z aplikacją HA.
 3. Claude z subskrypcji odpowiada tylko na pytania, bez sterowania domem, domyślnie 30 pytań na dobę.
 
-## Ściągawka: co możesz powiedzieć { #sciagawka }
-
-Zdanie działa tylko wtedy, gdy znają je oba elementy: rozpoznawanie mowy (Speech-to-Phrase) i agent HA. Dlatego wszystkie zdania pochodzą z jednego słownika (`deploy/glos/slownik/pl.yaml`, [HOM-375](https://linear.app/pawel-linkshell-homelab/issue/HOM-375)), a test sprawdza, że każde poniższe zdanie trafia w intencję po obu stronach. Zdanie spoza tabeli może nie zadziałać. Pokoje: salon, kuchnia, jadalnia, łazienka, balkon, pokój pracy, sypialnia, przedpokój („w salonie”, „w kuchni”, „w pokoju pracy”…). Czasowniki: „włącz / zapal”, „wyłącz / zgaś”.
-
-<!-- SCIAGAWKA:POCZATEK (generuj.py, HOM-375) -->
-| Co | Przykładowe zdania |
-|---|---|
-| Światła | „włącz światło w salonie”; „włącz światło w pokoju pracy”; „zapal światło w kuchni”; „zapal światła w łazience”; „wyłącz światło w sypialni”; „zgaś światło na balkonie”; „zgaś światło w przedpokoju”; „wyłącz światło w jadalni”; „zgaś światło”; „zapal światło”; „zgaś światło”; „wyłącz światła w domu” |
-| Jasność i barwa | „ustaw jasność w salonie na 30 procent”; „ustaw jasność w pokoju pracy na 80 procent”; „ustaw jasność na 50 procent”; „ustaw kolor światła w sypialni na czerwony”; „ustaw kolor na niebieski” |
-| Wentylatory sufitowe | „włącz wentylatory w salonie”; „wyłącz wentylator w salonie”; „ustaw wentylator w salonie na 50 procent” |
-| Gniazdka, oczyszczacz i inne urządzenia po nazwie | „włącz oczyszczacz”; „wyłącz oczyszczacz”; „włącz gniazdko biurko”; „wyłącz gniazdko biurko”; „włącz wentylator sufitowy” |
-| Rolety (jeśli są w HA) | „otwórz rolety w salonie”; „zamknij rolety w sypialni” |
-| Pralka, suszarka, zmywarka, piekarnik | „czy pralka pracuje”; „czy suszarka jest włączona”; „czy piekarnik jest włączony”; „jaki jest stan zmywarki” |
-| Temperatura i wilgotność | „jaka jest temperatura w sypialni”; „ile jest stopni w salonie”; „jaka jest wilgotność w łazience”; „jaka jest wilgotność” |
-| Okna i drzwi | „czy jest otwarte okno”; „czy są otwarte okna”; „czy drzwi balkonowe są otwarte”; „czy drzwi wejściowe są zamknięte” |
-| Sceny | „aktywuj scenę kino”; „scena wieczór” |
-| Muzyka na HomePodzie | „zatrzymaj muzykę”; „wznów muzykę”; „następny utwór”; „poprzedni utwór”; „ustaw głośność na 30 procent” |
-| Minutniki | „ustaw minutnik na 5 minut”; „uruchom minutnik na 30 sekund”; „ustaw minutnik na 2 godziny”; „anuluj minutnik”; „ile czasu zostało na minutniku” |
-| Godzina, data i pogoda | „jaką mamy godzinę”; „która jest godzina”; „jaka jest dzisiejsza data”; „jaka jest pogoda”; „anuluj” |
-<!-- SCIAGAWKA:KONIEC -->
-
-Tabela jest generowana: nie edytuj jej ręcznie (zmiana: słownik i `python3 deploy/glos/generuj.py`).
-
 ## Wyniki pilota
 
 Uzupełnimy po teście 20 poleceń z [README stosu](https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md#test-pilota): odsetek trafień, czas odpowiedzi, wybrany głos Piper i zdania, których brakowało. Próg: 80% trafień.
