@@ -158,10 +158,36 @@ class Summary(unittest.TestCase):
         out = self.render(disk={"procent": 96.0, "wolne_gb": 2.0})
         self.assertTrue(out["stan"].startswith("🔴 awaria"))
 
-    def test_ct101_disk_reads_statvfs(self):
-        d = self.h.ct101_disk(self.tmp.name)
-        self.assertTrue(0 <= d["procent"] <= 100 and d["wolne_gb"] >= 0)
-        self.assertIsNone(self.h.ct101_disk("/nie/ma/takiego/katalogu"))
+    def test_ct101_disk_from_pve_guest(self):
+        # HOM-367: hoststats in CT 109 reads CT 101's rootfs from the PVE guest list, not statvfs
+        guests = [{"kind": "ct", "vmid": 109, "disk": 1, "maxdisk": 2},
+                  {"kind": "ct", "vmid": 101, "disk": 76 * 10**9, "maxdisk": 100 * 10**9}]
+        self.h.STATE["lenovo"]["ok"] = {"ts": self.now - 60, "guests": guests}
+        self.assertEqual(self.h.ct101_disk(self.now), {"procent": 76.0, "wolne_gb": 24.0})
+        self.assertIsNone(self.h.ct101_disk(self.now + 3600))           # stale read
+        self.h.STATE["lenovo"]["ok"] = {"ts": self.now, "guests": guests[:1]}
+        self.assertIsNone(self.h.ct101_disk(self.now))                  # CT 101 not running
+
+    def test_stan_copy(self):
+        root = os.path.join(self.tmp.name, "kopia")
+        n = self.h.stan_save({"czas": 1, "pliki": {
+            "poczta/wp.json": {"wiadomosci": 3}, "zdrowie/stan.json": None,
+            "../x.json": {"zle": 1}, "poczta/../../x.json": {}, "inne/a.json": {}, "poczta/a.db": {}}}, root)
+        self.assertEqual(n, 1)
+        with open(os.path.join(root, "poczta", "wp.json")) as f:
+            self.assertEqual(json.load(f), {"wiadomosci": 3})
+        self.assertEqual(sorted(os.listdir(root)), ["poczta"])
+        self.h.stan_save({"pliki": {"poczta/wp.json": None}}, root)    # null removes the old copy
+        self.assertEqual(os.listdir(os.path.join(root, "poczta")), [])
+        with self.assertRaises(ValueError):
+            self.h.stan_save({"blad": "x"}, root)
+
+    def test_stan_age(self):
+        with mock.patch.object(self.h, "STAN_URL", ""):
+            self.assertIsNone(self.h.stan_age(self.now))
+        with mock.patch.object(self.h, "STAN_URL", "http://x/stan.json"), \
+             mock.patch.dict(self.h.STAN, {"ts": self.now - 90, "error": None}):
+            self.assertEqual(self.h.stan_age(self.now), {"wiek_s": 90, "blad": None})
 
 
 class UpdateRows(unittest.TestCase):
@@ -237,11 +263,11 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(out[-1]["nazwa"], "Sprawdzono")
         self.assertTrue(all(set(r) == {"nazwa", "stan", "link"} for r in out))
         links = {r["nazwa"]: r["link"] for r in out}   # HOM-242: every row opens its details
-        self.assertEqual(links["Immich"], "http://192.168.51.12:8080/szczegoly/stos-immich")
-        self.assertEqual(links["AdGuard Home"], "http://192.168.51.12:8080/szczegoly/adguard")
+        self.assertEqual(links["Immich"], "http://192.168.51.26:8080/szczegoly/stos-immich")
+        self.assertEqual(links["AdGuard Home"], "http://192.168.51.26:8080/szczegoly/adguard")
         self.assertEqual(links["Sprawdzono"], self.h.UPDATES_DOC)
         sys_links = {r["nazwa"]: r["link"] for r in self.h.render_systems()["pozycje"]}
-        self.assertEqual(sys_links["CT 102 adguard"], "http://192.168.51.12:8080/szczegoly/ct102")
+        self.assertEqual(sys_links["CT 102 adguard"], "http://192.168.51.26:8080/szczegoly/ct102")
 
     def test_details_page(self):
         page = self.h.details_html("lenovo")

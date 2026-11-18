@@ -1,12 +1,17 @@
+# Stos panelu w CT 109 „krytyczne” (192.168.51.26, HOM-359 etap 2 = HOM-367): Homepage, panel „Dom”,
+# hoststats, Gatus i hub Beszela działają, nawet gdy CT 101 z aplikacjami stoi. WUD,
+# docker-socket-proxy i agent Beszela patrzą na Dockera CT 101, więc są w stosie metryki w CT 101.
+# Każdy kontener ma mem_limit: CT 109 ma 2 GiB (HOM-358).
 services:
   homepage:
     image: ghcr.io/gethomepage/homepage:v2.8.0@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
     container_name: homepage
     restart: unless-stopped
+    mem_limit: 384m
     ports:
-      - "192.168.51.12:3000:3000"
+      - "192.168.51.26:3000:3000"
     environment:
-      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.12:3000"
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3000"
     env_file:
       - path: .env
         required: false
@@ -17,16 +22,17 @@ services:
 
   # Panel „Dom” dla rodziny (HOM-245): ten sam obraz, osobna konfiguracja ./dom (same skróty do
   # aplikacji i linia stanu z hoststats /api/dom). Bez .env: nie używa żadnych sekretów.
-  # Adres: https://lab.home:3001 (Caddy w CT 107) i http://192.168.51.12:3001 w LAN.
+  # Adres: https://lab.home:3001 (Caddy w CT 107) i http://192.168.51.26:3001 w LAN.
   # Logowanie grupą admin lub rodzina (Pocket ID) dopiero po włączeniu forward auth (HOM-317).
   homepage-dom:
     image: ghcr.io/gethomepage/homepage:v2.8.0@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
     container_name: homepage-dom
     restart: unless-stopped
+    mem_limit: 256m
     ports:
-      - "192.168.51.12:3001:3000"
+      - "192.168.51.26:3001:3000"
     environment:
-      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.12:3001,lab.home:3001"
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3001,lab.home:3001"
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -34,22 +40,35 @@ services:
 
   # Zbieracz stanu hostów (temperatura, bateria, min/max z historii) dla kafelków Proxmox
   # i kafelków aktualizacji. Homepage pyta http://hoststats:8080/api/... w sieci stosu.
-  # Port opublikowany na 192.168.51.12 dla raportów update-report z pve i ASUS-a
-  # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta)
-  # oraz dla liczników w menu panelu (przeglądarka czyta GET /api/summary, HOM-138).
+  # Port opublikowany na 192.168.51.26 dla raportów update-report z pve i ASUS-a
+  # (POST /api/report/<host>; hoststats przyjmuje raport wyłącznie z adresu danego hosta),
+  # dla liczników w menu panelu (przeglądarka czyta GET /api/summary, HOM-138) i dla Home Assistanta.
   hoststats:
     image: python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
     container_name: hoststats
     restart: unless-stopped
     user: "1000:1000"
+    mem_limit: 128m
     command: ["python", "-u", "/app/hoststats.py"]
     labels:
       # WUD: tylko wydania 3.13.x, tak jak w renovate.json (HOM-50). $$ = znak $ w compose.
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     ports:
-      - "192.168.51.12:8080:8080"
+      - "192.168.51.26:8080:8080"
     environment:
-      WUD_KRYTYCZNE_URL: http://192.168.51.26:8190  # drugi WUD, w CT 109 (HOM-368)
+      # WUD w stosie metryki CT 101 (HOM-367); token tylko do odczytu HOSTSTATS_WUD_TOKEN w .env.
+      WUD_URL: http://192.168.51.12:8190
+      # Drugi WUD, w CT 109 (stos wud-krytyczne, HOM-368); token HOSTSTATS_WUD_KRYTYCZNE_TOKEN w .env.
+      WUD_KRYTYCZNE_URL: http://192.168.51.26:8190
+      # Pliki stanu aplikacji CT 101 (poczta, bank, terminy, zrzuty, zdrowie) z metryki-stan;
+      # kopia w ./hoststats-data/stan, czytniki wskazują jej katalogi (HOM-367).
+      HOSTSTATS_STAN_URL: http://192.168.51.12:8185/stan.json
+      HOSTSTATS_STAN_KOPIA: /data/stan
+      HOSTSTATS_POCZTA: /data/stan/poczta
+      HOSTSTATS_FINANSE: /data/stan/finanse
+      HOSTSTATS_DOKUMENTY: /data/stan/dokumenty
+      HOSTSTATS_ZRZUTY: /data/stan/zrzuty
+      HOSTSTATS_ZDROWIE: /data/stan/zdrowie
     env_file:
       - path: .env
         required: false
@@ -60,16 +79,6 @@ services:
       - ./hoststats/hoststats.py:/app/hoststats.py:ro
       - ./hoststats/wykresy.py:/app/wykresy.py:ro  # wykresy historii dla widżetów iframe (HOM-243)
       - ./hoststats-data:/data
-      # Stan archiwum poczty (HOM-123): pliki JSON kontenera poczta, tylko do odczytu.
-      - /opt/poczta/stan:/poczta-stan:ro
-      # Stan dziennego pobierania z banków (HOM-150): plik JSON kontenera bank-sync, tylko do odczytu.
-      - /opt/firefly/stan:/finanse-stan:ro
-      # Terminy z dokumentów (HOM-163): plik JSON kontenera terminy (Paperless), tylko do odczytu.
-      - /opt/paperless/stan:/dokumenty-stan:ro
-      # Stan zrzutów baz (HOM-250): plik JSON skryptu zrzuty-baz na pve, bez sekretów, tylko do odczytu.
-      - /mnt/crucial/zrzuty-stan:/zrzuty-stan:ro
-      # Stan zbieracza zdrowia (HOM-278): czasy pobrań i błędy, bez wartości zdrowotnych, tylko do odczytu.
-      - /mnt/crucial/zdrowie/stan:/zdrowie-stan:ro
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
@@ -77,55 +86,19 @@ services:
       timeout: 5s
       retries: 3
 
-  # What's Up Docker — sprawdza, czy są nowsze wersje obrazów działających kontenerów.
-  # Nic nie aktualizuje (bez triggerów). Interfejs i API tylko w sieci stosu:
-  # hoststats czyta http://wud:3000/api/containers tokenem tylko do odczytu (HOSTSTATS_WUD_TOKEN w .env).
-  # WUD 9 wymaga konta administratora — dane w osobnym wud.env (600), wzór: wud.env.example.
-  wud:
-    image: getwud/wud:9.8.0@sha256:5a45a94c2c3e9c26e052c62bbc5bef9f945e3f7826dc446b5c71586a1238ed40
-    container_name: wud
-    restart: unless-stopped
-    depends_on:
-      - docker-socket-proxy
-    environment:
-      WUD_WATCHER_LOCAL_HOST: docker-socket-proxy
-      WUD_WATCHER_LOCAL_PORT: "2375"
-      WUD_WATCHER_LOCAL_CRON: "17 */6 * * *"
-    env_file:
-      - path: wud.env
-        required: false  # bez niego WUD 9 sam odmówi startu z czytelnym błędem; CI nie ma tego pliku
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ./wud-store:/store
-      - /etc/localtime:/etc/localtime:ro
-
-  # Dostęp do API Dockera tylko do odczytu (lista kontenerów i obrazów) — WUD nie dostaje gniazda.
-  docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
-    container_name: docker-socket-proxy
-    restart: unless-stopped
-    environment:
-      CONTAINERS: "1"
-      IMAGES: "1"
-      INFO: "1"
-      POST: "0"
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-
   # Beszel (HOM-249): historia CPU/RAM/sieci każdego kontenera Dockera w CT 101. Hub z interfejsem
-  # na :8160, dane (PocketBase/SQLite) w ./beszel-data, w nocnym vzdump CT 101. Pierwsze konto
-  # (admin) z beszel.env (600, wzór beszel.env.example), hasło generowane w CT 101, nie w repo.
+  # na :8160, dane (PocketBase/SQLite) w ./beszel-data, w nocnym vzdump CT 109. Agent działa w CT 101
+  # (stos metryki, 192.168.51.12:45876); hub łączy się z nim po SSH. Pierwsze konto (admin)
+  # z beszel.env (600, wzór beszel.env.example), hasło generowane na hoście, nie w repo.
   beszel:
     image: henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
     container_name: beszel
     restart: unless-stopped
+    mem_limit: 128m
     ports:
-      - "192.168.51.12:8160:8090"
+      - "192.168.51.26:8160:8090"
     environment:
-      APP_URL: http://192.168.51.12:8160
+      APP_URL: http://192.168.51.26:8160
     env_file:
       - path: beszel.env
         required: false
@@ -134,37 +107,16 @@ services:
     volumes:
       - ./beszel-data:/beszel_data
 
-  # Agent Beszela: czyta Dockera tylko przez docker-socket-proxy (bez gniazda, bez POST).
-  # Hub łączy się z nim po SSH w sieci stosu (beszel-agent:45876); KEY = klucz publiczny huba
-  # w beszel-agent.env (to nie sekret, ale pochodzi z danych huba, więc poza repo).
-  beszel-agent:
-    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
-    container_name: beszel-agent
-    restart: unless-stopped
-    depends_on:
-      - docker-socket-proxy
-    environment:
-      LISTEN: "45876"
-      DOCKER_HOST: tcp://docker-socket-proxy:2375
-    env_file:
-      - path: beszel-agent.env
-        required: false
-    volumes:
-      # fingerprint = stała tożsamość systemu w hubie po restarcie (jak w oficjalnym compose)
-      - ./beszel-agent-data:/var/lib/beszel-agent
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-
   # Gatus (HOM-249): historia dostępności usług, sondy jak siteMonitor na kafelkach.
-  # Konfiguracja tylko z repo (gatus/config.yaml), historia w SQLite ./gatus-data (vzdump CT 101).
+  # Konfiguracja tylko z repo (gatus/config.yaml), historia w SQLite ./gatus-data (vzdump CT 109).
   gatus:
     image: ghcr.io/twin/gatus:v5.38.0@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415
     container_name: gatus
     restart: unless-stopped
     user: "1000:1000"
+    mem_limit: 128m
     ports:
-      - "192.168.51.12:8170:8080"
+      - "192.168.51.26:8170:8080"
     environment:
       GATUS_CONFIG_PATH: /config/config.yaml
       TZ: Europe/Warsaw

@@ -7,10 +7,10 @@ Pięć węzłów Tailscale w CT 101 (`/opt/tailnet`), które dają aplikacjom ad
 | `immich` | [https://immich.tail5ef6d5.ts.net](https://immich.tail5ef6d5.ts.net) | `http://192.168.51.12:2283` | Immich |
 | `ha` | [https://ha.tail5ef6d5.ts.net](https://ha.tail5ef6d5.ts.net) | `http://192.168.51.11:80` | Home Assistant (VM 100) |
 | `pliki` | [https://pliki.tail5ef6d5.ts.net](https://pliki.tail5ef6d5.ts.net) | `http://192.168.51.12:8090` | FileBrowser Quantum |
-| `status` | [https://status.tail5ef6d5.ts.net](https://status.tail5ef6d5.ts.net) | `http://192.168.51.12:8170` | Gatus (dostępność usług) |
-| `kontenery` | [https://kontenery.tail5ef6d5.ts.net](https://kontenery.tail5ef6d5.ts.net) | `http://192.168.51.12:8160` | Beszel (kontenery CT 101) |
+| `status` | [https://status.tail5ef6d5.ts.net](https://status.tail5ef6d5.ts.net) | `http://192.168.51.26:8170` | Gatus w CT 109 (dostępność usług) |
+| `kontenery` | [https://kontenery.tail5ef6d5.ts.net](https://kontenery.tail5ef6d5.ts.net) | `http://192.168.51.26:8160` | Beszel w CT 109 (kontenery CT 101) |
 
-Tylko tailnet, bez Funnel. Pozostałe aplikacje (Homepage, Proxmox, PBS, router, AdGuard, `lab.home`, wizjer, Immich Power Tools) zostają przy trasie podsieci `pve`; uzasadnienie w HOM-296. Homepage nie dostał nazwy, bo strona HTTPS nie może osadzać wykresów z `http://192.168.51.12:8080`.
+Tylko tailnet, bez Funnel. Pozostałe aplikacje (Homepage, Proxmox, PBS, router, AdGuard, `lab.home`, wizjer, Immich Power Tools) zostają przy trasie podsieci `pve`; uzasadnienie w HOM-296. Homepage nie dostał nazwy, bo strona HTTPS nie może osadzać wykresów z `http://192.168.51.26:8080`.
 
 | Pole | Wartość |
 |---|---|

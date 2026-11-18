@@ -7,13 +7,13 @@ a throwaway Gotenberg container (same image as Paperless, nothing pulled) on net
 files are removed at the end, also on error.
 
 Two sources:
-  --zrodlo panel   the running panel (http://192.168.51.12:3000), default
+  --zrodlo panel   the running panel (http://192.168.51.26:3000), default
   --zrodlo galaz   the config of this checkout (deploy/homepage/config, or dom/ with --panel dom), served by a
                    throwaway Homepage container (same image as the live one) next to
                    the live panel, with the live .env; no port is published.
                    Tiles read a throwaway hoststats run from this checkout's hoststats/*.py
                    on a copy of the live data (HOM-240), so new endpoints show up too;
-                   chart iframes (http://192.168.51.12:8080/wykres/..., HOM-243) point at it too.
+                   chart iframes (http://192.168.51.26:8080/wykres/..., HOM-243) point at it too.
                    Claude toggles and menu badges in custom.js fail there (CORS: :3000 only).
 
 Full height: Gotenberg has no full-page screenshot and Homepage scrolls inside
@@ -46,8 +46,8 @@ import tarfile
 import unicodedata
 
 SSH = ["ssh", "docker"]
-PANEL_URL = "http://192.168.51.12:3000"
-PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", "http://192.168.51.12:3001")}
+PANEL_URL = "http://192.168.51.26:3000"
+PANELS = {"admin": ("deploy/homepage/config", PANEL_URL), "dom": ("deploy/homepage/dom", "http://192.168.51.26:3001")}
 NETWORK = "homepage_default"
 GOTENBERG_FALLBACK = "gotenberg/gotenberg:8.40.0"
 MAX_HEIGHT = 12000
@@ -155,7 +155,7 @@ def start_preview(config_dir, hoststats_dir, tag):
     q = shlex.quote(tmp)
     try:
         ssh(f"cp -a /opt/homepage/hoststats-data {q}/hs/data"
-            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://192.168.51.12:8080#http://{hs}:8080#g'"
+            f" && sed -i 's#http://hoststats:8080#http://{hs}:8080#g; s#http://192.168.51.26:8080#http://{hs}:8080#g'"
             f" {q}/*.yaml")
         hs_image = ssh("docker inspect -f '{{.Image}}' hoststats").decode().strip()
         mounts = " ".join(f"-v {src}:{dst}:ro" for src, dst in (

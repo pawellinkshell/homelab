@@ -11,7 +11,7 @@ Zbiera:
     AdGuard Home (CT 102) i system Home Assistant OS (VM 100, przez qemu-guest-agent),
     oraz dzienny zapis czynności agentów z 7 dni (HOM-133): pas 1 z /var/log/pve-op.jsonl,
     pas 2–3 z /var/lib/claude-gate/decisions.jsonl (tylko liczniki, bez treści poleceń).
-Wynik wysyła (POST JSON) do hoststats w CT 101: http://192.168.51.12:8080/api/report/<host>.
+Wynik wysyła (POST JSON) do hoststats w CT 109: http://192.168.51.26:8080/api/report/<host>.
 """
 import datetime
 import json
@@ -24,7 +24,7 @@ import time
 import urllib.request
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else socket.gethostname()
-TARGET = os.environ.get("UPDATE_REPORT_URL", "http://192.168.51.12:8080/api/report/")
+TARGET = os.environ.get("UPDATE_REPORT_URL", "http://192.168.51.26:8080/api/report/")
 APT_CACHE = "/var/cache/apt/pkgcache.bin"  # czas ostatniego apt-get update
 APT_MAX_AGE = 12 * 3600      # odśwież listy apt (host i kontenery), jeśli starsze niż 12 h
 

@@ -181,7 +181,7 @@ W Home Assistancie: Ustawienia → Urządzenia i usługi → Dodaj integrację �
 ```yaml
 # Terminy z dokumentów Paperlessa (HOM-164): homelab docs/dokumenty.md, „Home Assistant”
 rest:
-  - resource: http://192.168.51.12:8080/api/terminy/ha
+  - resource: http://192.168.51.26:8080/api/terminy/ha
     scan_interval: 600
     sensor:
       - name: Dokumenty po terminie

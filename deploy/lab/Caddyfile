@@ -176,5 +176,5 @@ https://lab.home:4180 {
 # goes in when HOM-317 turns forward auth on (until then: like every LAN address, no login).
 https://lab.home:3001 {
 	import lan
-	reverse_proxy 192.168.51.12:3001
+	reverse_proxy 192.168.51.26:3001
 }

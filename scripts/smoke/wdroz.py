@@ -14,13 +14,15 @@ code passes through, and a pve-op code of 1 becomes DEPLOY_FAILED (5). Stacks wi
 checks only get a warning. The agent runs this instead of a bare
 app-deploy (CLAUDE.md: class B → deploy and verify).
 
-Each smoke attempt also checks the stack's containers over `ssh docker` (HOM-213): a container
+Each smoke attempt also checks the stack's containers over SSH to the stack's CT (HOM-213;
+manifest "ct": 101 → `ssh docker`, 109 → `ssh krytyczne`, HOM-367): a container
 "(unhealthy)" or still "(health: starting)" is ❌ (while only "starting" fails, up to
 STARTING_EXTRA more attempts follow: slow healthchecks and migrations), and stacks in PROBES run a probe script inside
 a container (Paperless: a real Gotenberg conversion with Paperless's own client, the lesson of
-HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without `ssh docker`
+HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without SSH access
 these checks are ⏭️.
 """
+import json
 import os
 import shlex
 import subprocess
@@ -64,10 +66,27 @@ def pve_op(op, stack):
     return r.returncode, out
 
 
-def docker(args, stdin=None):
-    """(rc, output) of a command run over `ssh docker` (CT 101); rc 255 = no SSH access."""
+SSH_HOSTS = {"101": "docker", "109": "krytyczne"}  # manifest "ct" → ssh alias (HOM-367)
+
+
+def ssh_host(stack):
+    """ssh alias of the CT that runs <stack>: deploy/<stack>/manifest.json "ct", default 101.
+
+    The manifest comes from this checkout (scripts/smoke) or, for the installed copy in
+    /usr/local/lib/homelab-smoke (homelab-renowacja), from the checkout in ~/homelab."""
+    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+        try:
+            with open(os.path.join(root, "deploy", stack, "manifest.json"), encoding="utf-8") as f:
+                return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), "docker")
+        except (OSError, ValueError):
+            continue
+    return "docker"
+
+
+def docker(args, stdin=None, host="docker"):
+    """(rc, output) of a command run over `ssh <host>` (docker = CT 101); rc 255 = no SSH access."""
     try:
-        r = subprocess.run(["ssh", "docker", shlex.join(args)], input=stdin, capture_output=True,
+        r = subprocess.run(["ssh", host, shlex.join(args)], input=stdin, capture_output=True,
                            text=True, timeout=DOCKER_TIMEOUT)
     except subprocess.TimeoutExpired:
         return 124, f"brak odpowiedzi po {DOCKER_TIMEOUT} s"
@@ -82,11 +101,12 @@ def result(stack, label, ok, detail):
 
 def health(stack):
     """Container health of the compose project <stack> (/opt/<stack>)."""
+    host = ssh_host(stack)
     rc, out = docker(["docker", "ps", "-a", "--filter",
                       f"label=com.docker.compose.project={stack}",
-                      "--format", "{{.Names}}\t{{.Status}}"])
+                      "--format", "{{.Names}}\t{{.Status}}"], host=host)
     if rc == 255:
-        return result(stack, "kontenery", "SKIP", f"brak `ssh docker`: {out[:100]}")
+        return result(stack, "kontenery", "SKIP", f"brak `ssh {host}`: {out[:100]}")
     if rc != 0:
         return result(stack, "kontenery", "FAIL", f"docker ps (kod {rc}): {out[:150]}")
     rows = [x.split("\t", 1) for x in out.splitlines() if "\t" in x]
@@ -103,9 +123,10 @@ def probe(stack):
     container, name, label = PROBES[stack]
     with open(os.path.join(HERE, name), encoding="utf-8") as f:
         code = f.read()
-    rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code)
+    host = ssh_host(stack)
+    rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code, host=host)
     if rc == 255:
-        return result(stack, label, "SKIP", f"brak `ssh docker`: {out[:100]}")
+        return result(stack, label, "SKIP", f"brak `ssh {host}`: {out[:100]}")
     return result(stack, label, "PASS" if rc == 0 else "FAIL", (out or f"kod {rc}")[-200:])
 
 

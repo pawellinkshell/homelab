@@ -24,12 +24,18 @@ SRC
 apt-get update -qq
 apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
 install -m 0644 53krytyczne-docker /etc/apt/apt.conf.d/53krytyczne-docker
-# Container logs: rotate.
-if [ ! -s /etc/docker/daemon.json ]; then
-  printf '{\n  "log-driver": "json-file",\n  "log-opts": {"max-size": "10m", "max-file": "3"}\n}\n' \
-    > /etc/docker/daemon.json
-  systemctl restart docker
+# Container logs: rotate. live-restore (HOM-367): the nightly Docker update restarts dockerd
+# without stopping the containers (panel, login). Both options reload with SIGHUP, no restart.
+DAEMON_JSON='{
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "10m", "max-file": "3"},
+  "live-restore": true
+}'
+if [ "$(cat /etc/docker/daemon.json 2>/dev/null)" != "$DAEMON_JSON" ]; then
+  printf '%s\n' "$DAEMON_JSON" > /etc/docker/daemon.json
+  systemctl reload docker
 fi
+docker info --format 'live-restore {{.LiveRestoreEnabled}}'
 systemctl enable docker.service >/dev/null 2>&1
 docker version --format 'docker {{.Server.Version}}'
 docker compose version --short | sed 's/^/compose /'

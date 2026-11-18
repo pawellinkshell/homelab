@@ -58,7 +58,7 @@ Robi ją właściciel, bo token rejestracji daje prawo dodania runnera do repo. 
 ## Sprawdzenie
 
 - `ssh pve-op status 105 actions.runner.pawellinkshell-homelab.gh-runner.service`
-- Zapora: `pct exec 105 -- runuser -u runner -- curl -m 5 http://192.168.51.12:3000` kończy się błędem, a `curl -sI https://api.github.com` działa.
+- Zapora: `pct exec 105 -- runuser -u runner -- curl -m 5 http://192.168.51.12:2283` (Immich w CT 101) kończy się błędem, a `curl -sI https://api.github.com` działa.
 - Kafelek „Runner GitHub Actions” (strona Agenci) prowadzi do listy runnerów w GitHubie.
 
 ## Wyłączenie
