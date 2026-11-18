@@ -50,7 +50,7 @@ Wbudowany polski agent HA zna „włącz / wyłącz”, ale nie „zgaś / zapal
 - „Zgaś / zapal światło w kuchni” działa jak „wyłącz / włącz”.
 - „Zgaś / zapal światło” bez pokoju: jeśli urządzenie (satelita) ma obszar, HA go wstawia; telefon nie ma obszaru, więc HA odpowiada pytaniem „W którym pokoju?” (intencja `HomelabPytajOPokoj`, nie zgaduje).
 
-Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100): skopiuj `ha-zdania/pl/homelab.yaml` do `/config/custom_sentences/pl/homelab.yaml`, a `ha-zdania/intent_script.yaml` do `/config/intent_script.yaml` (w `configuration.yaml` linia `intent_script: !include intent_script.yaml`), potem szybkie ponowne uruchomienie HA. W `slownik/pl.yaml` (`agd`) pole `encja` AGD jest puste do czasu sprawdzenia encji w HA (HOM-247): do tego czasu pralka i spółka odpowiadają „Nie znam stanu”.
+Wdrożenie w HA to krok właściciela (agent nie zapisuje plików w VM 100): skopiuj `ha-zdania/pl/homelab.yaml` do `/config/custom_sentences/pl/homelab.yaml`, a `ha-zdania/intent_script.yaml` do `/config/intent_script.yaml` (w `configuration.yaml` linia `intent_script: !include intent_script.yaml`), potem szybkie ponowne uruchomienie HA. W `slownik/pl.yaml` (`agd`) pole `encja` wskazuje encję stanu AGD (pralka i suszarka: `stan_urzadzenia` Samsunga, zmywarka i piekarnik: `appliancestate` Electroluxa). Gdy encja jest niedostępna, odpowiedź to „Nie znam stanu”. Stanów na żywo agent nie odczyta (brama `ha-admin` zwraca tylko światła): pierwszy test głosowy robi właściciel.
 
 Test: Ustawienia → Asystenci głosowi → ⋮ → Debuguj, albo Assist (ikona czatu), tekst „Zgaś światło w kuchni” i „Zgaś światło”. Składnię sprawdza `test_slownik.py`.
 
