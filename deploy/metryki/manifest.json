@@ -1,9 +1,10 @@
 {
-  "description": "Per-container and per-stack metrics of CT 101 (pve-op app-deploy, HOM-360): own read-only docker-socket-proxy, exporter on 192.168.51.12:8180, sizer without network. Not here: rozmiary/ (measurement output, rebuilt after start).",
+  "description": "Per-container and per-stack metrics of CT 101 (pve-op app-deploy, HOM-360): own read-only docker-socket-proxy, exporter on 192.168.51.12:8180, sizer without network. Since HOM-367 also WUD (:8190), its docker-socket-proxy and beszel-agent (:45876, hub in CT 109), and metryki-stan (:8185, state files for hoststats in CT 109). Not here: rozmiary/ (measurement output, rebuilt after start), wud.env and beszel-agent.env (secrets), wud-store and beszel-agent-data (app data).",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "eksporter.py", "mode": "0644", "restart": ["metryki"]},
-    {"src": "rozmiary.py", "mode": "0644", "restart": ["metryki-rozmiary"]}
+    {"src": "rozmiary.py", "mode": "0644", "restart": ["metryki-rozmiary"]},
+    {"src": "stan.py", "mode": "0644", "restart": ["metryki-stan"]}
   ]
 }

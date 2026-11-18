@@ -10,7 +10,7 @@ stale_after: 2027-02-16T00:00:00Z
 
 ## Facts
 - Live views today: Beszel :8160 (CPU/RAM/net per container, no disk I/O, no stack sums) and Gatus :8170, both in the homepage stack (card homepage). PVE itself only shows the whole CT.
-- Stack `metryki` in CT 101 (`/opt/metryki`, `pve-op app-deploy metryki`): three containers, all with `mem_limit`.
+- Stack `metryki` in CT 101 (`/opt/metryki`, `pve-op app-deploy metryki`): every container has `mem_limit`. Since HOM-367 it also holds the CT 101 side of the panel in CT 109 (card homepage): `metryki-stan` (`stan.py`, `:8185`, `GET /stan.json` only for `192.168.51.26`, whitelist `PLIKI` of state files, read-only mounts), `wud` (`:8190`, `wud.env` 600, `wud-store`), its `docker-socket-proxy` (`CONTAINERS IMAGES INFO`, internal network `obrazy`) and `beszel-agent` (`:45876`, `beszel-agent.env` 600, `beszel-agent-data`). Tests: `python3 deploy/metryki/test_stan.py`.
   - `metryki-proxy`: own tecnativa docker-socket-proxy, `CONTAINERS SYSTEM INFO`, `POST=0`, only on internal network `wewnetrzna` (no port). Never publish it: `/containers/<id>/json` carries Env secrets.
   - `metryki`: `eksporter.py` (stdlib, python 3.13 alpine, uid 1000, read_only, cap_drop ALL), `GET /metrics` + `GET /zdrowie` on `192.168.51.12:8180`. Stats every 15 s from `/containers/<id>/stats?one-shot=true` (~14 ms each, 70 containers < 1 s); `/system/df` every 30 min (~2 s). Never calls container inspect.
   - `metryki-rozmiary`: `rozmiary.py`, `network_mode: none`, root with only `DAC_READ_SEARCH`, `/opt` and `/mnt/crucial` mounted ro under `/host`; du-like totals (blocks, hard links once, one filesystem) of `/opt/<dir>` and `/mnt/crucial` dirs down to depth 4, every 6 h, skips 01:00–05:30; ~27 s per run. Output `./rozmiary/rozmiary.json` (not in manifest, rebuilt).
@@ -26,6 +26,7 @@ stale_after: 2027-02-16T00:00:00Z
 
 ## Don't
 - Don't give `metryki-rozmiary` a network or `metryki` the data mounts: the split keeps file access away from the port.
+- Don't widen `metryki-stan` beyond its whitelist or client list: it is the only CT 101 file view CT 109 gets.
 - Don't add container inspect calls or Env-derived labels.
 - Don't run test containers without `--memory` (HOM-355).
 

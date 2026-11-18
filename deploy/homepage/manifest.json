@@ -1,6 +1,6 @@
 {
-  "description": "Homepage stack in CT 101 (pve-op app-deploy, HOM-130). Not here: .env, wud.env (secrets), hoststats-data, wud-store, beszel-data, beszel-agent-data, gatus-data (app data), beszel.env and beszel-agent.env. Family panel „Dom” (HOM-245) = container homepage-dom with config dir dom/. Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
-  "ct": "101",
+  "description": "Homepage stack in CT 109 krytyczne since HOM-367 (pve-op app-deploy, HOM-130): Homepage, homepage-dom, hoststats, Gatus, Beszel hub; WUD and beszel-agent live in stack metryki (CT 101). Not here: .env (secrets), hoststats-data, beszel-data, gatus-data (app data), beszel.env. Family panel „Dom” (HOM-245) = container homepage-dom with config dir dom/. Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
+  "ct": "109",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "config/services.yaml", "mode": "0644"},

@@ -370,11 +370,11 @@
             label: stan
     - Kontenery CT 101:
         icon: beszel.png
-        href: http://192.168.51.12:8160
+        href: http://192.168.51.26:8160
         description: Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia
-        lan: 192.168.51.12:8160
+        lan: 192.168.51.26:8160
         tailscale: kontenery.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8160/api/health
+        siteMonitor: http://192.168.51.26:8160/api/health
     - Metryki stosów CT 101:
         icon: mdi-chart-box-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md
@@ -383,7 +383,7 @@
     - Usługi krytyczne (CT 109):
         icon: mdi-shield-home-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/krytyczne/README.md
-        description: Panel, logowanie i sejf niezależne od CT 101 · przenosiny w toku · CT 109 · 192.168.51.26
+        description: Panel, hoststats, Gatus i Beszel niezależne od CT 101 · logowanie i sejf w kolejnym etapie · CT 109
         ping: 192.168.51.26
         proxmoxNode: pve
         proxmoxVMID: 109
@@ -443,8 +443,8 @@
     - Panel Dom:
         icon: mdi-home-heart
         href: https://lab.home:3001
-        description: Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 101 (HOM-245)
-        siteMonitor: http://192.168.51.12:3001
+        description: Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 109 (HOM-245)
+        siteMonitor: http://192.168.51.26:3001
 
 - Kontrola:
     - Testy działania:
@@ -487,9 +487,9 @@
               label: Stan z
     - Dostępność usług:
         icon: gatus.png
-        href: http://192.168.51.12:8170
+        href: http://192.168.51.26:8170
         description: Gatus · historia dostępności aplikacji, hostów i DNS co 2 min · ASUS tylko w oknie backupu
-        lan: 192.168.51.12:8170
+        lan: 192.168.51.26:8170
         tailscale: status.tail5ef6d5.ts.net
         widget:
           type: gatus
@@ -556,38 +556,38 @@
 - Wykresy — 24 h i 7 dni:
     - Temperatura procesora:
         icon: mdi-thermometer-lines
-        href: http://192.168.51.12:8080/wykres/temperatura
+        href: http://192.168.51.26:8080/wykres/temperatura
         description: Lenovo i ASUS · 🟡 od 70 °C, 🔴 od 85 °C · ASUS ma dane tylko nocą
         widget:
           type: iframe
-          src: http://192.168.51.12:8080/wykres/temperatura
+          src: http://192.168.51.26:8080/wykres/temperatura
           allowScrolling: "no"
           loadingStrategy: lazy
     - Bateria:
         icon: mdi-battery-clock
-        href: http://192.168.51.12:8080/wykres/bateria
+        href: http://192.168.51.26:8080/wykres/bateria
         description: Lenovo i ASUS · 🟡 praca na baterii, 🔴 poniżej 20 %
         widget:
           type: iframe
-          src: http://192.168.51.12:8080/wykres/bateria
+          src: http://192.168.51.26:8080/wykres/bateria
           allowScrolling: "no"
           loadingStrategy: lazy
     - Internet:
         icon: mdi-web-clock
-        href: http://192.168.51.12:8080/wykres/internet
+        href: http://192.168.51.26:8080/wykres/internet
         description: Opóźnienie do 1.1.1.1 i 9.9.9.9 (🟡 powyżej 80 ms) i dostępność co minutę, pomiar z CT 101
         widget:
           type: iframe
-          src: http://192.168.51.12:8080/wykres/internet
+          src: http://192.168.51.26:8080/wykres/internet
           allowScrolling: "no"
           loadingStrategy: lazy
     - Zajętość dysków:
         icon: mdi-harddisk
-        href: http://192.168.51.12:8080/wykres/dyski
+        href: http://192.168.51.26:8080/wykres/dyski
         description: Hosty (systemowe Lenovo i ASUS-a, Crucial X9 Pro, WD 12 TB) albo każdy działający CT i VM · 🟡 od 80 %, 🔴 od 90 % · próbka co 10 min
         widget:
           type: iframe
-          src: http://192.168.51.12:8080/wykres/dyski
+          src: http://192.168.51.26:8080/wykres/dyski
           allowScrolling: "no"
           loadingStrategy: lazy
 

@@ -3,7 +3,8 @@
 # Każda sonda HTTP ma [CONNECTED] == true: bez niego brak połączenia (status 0) przechodzi
 # warunek [STATUS] < 500 i sonda jest zielona (HOM-308).
 # Bez alertów: awarie widać na kafelku „Dostępność usług” i na stronie Gatusa (:8170).
-# Aplikacje sprawdzamy pod adresem w LAN (192.168.51.12), tak jak siteMonitor.
+# Aplikacje sprawdzamy pod adresem w LAN (CT 101: 192.168.51.12, panel w CT 109: 192.168.51.26),
+# tak jak siteMonitor.
 storage:
   type: sqlite
   path: /data/gatus.db
@@ -16,17 +17,17 @@ ui:
 endpoints:
   - name: Homepage
     group: Aplikacje
-    url: "http://192.168.51.12:3000"
+    url: "http://192.168.51.26:3000"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Panel Dom
     group: Aplikacje
-    url: "http://192.168.51.12:3001"
+    url: "http://192.168.51.26:3001"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: hoststats
     group: Aplikacje
-    url: "http://192.168.51.12:8080/health"
+    url: "http://192.168.51.26:8080/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Immich
@@ -96,9 +97,20 @@ endpoints:
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Beszel
     group: Aplikacje
-    url: "http://192.168.51.12:8160/api/health"
+    url: "http://192.168.51.26:8160/api/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  # Pliki stanu CT 101 dla hoststats w CT 109 (stos metryki, HOM-367); WUD tamże.
+  - name: Pliki stanu CT 101
+    group: Aplikacje
+    url: "http://192.168.51.12:8185/zdrowie"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
+  - name: WUD
+    group: Aplikacje
+    url: "http://192.168.51.12:8190"
+    interval: 5m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   - name: Bramka podglądu
     group: Agenci
     url: "http://192.168.51.25:8200/zdrowie"
@@ -127,12 +139,12 @@ endpoints:
   # 200 = działa albo śpi poza oknem, 503 = nie odpowiada w oknie (02:05–04:40).
   - name: ASUS PVE
     group: Hosty
-    url: "http://192.168.51.12:8080/api/asus/dostepnosc/pve"
+    url: "http://192.168.51.26:8080/api/asus/dostepnosc/pve"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: Proxmox Backup Server
     group: Hosty
-    url: "http://192.168.51.12:8080/api/asus/dostepnosc/pbs"
+    url: "http://192.168.51.26:8080/api/asus/dostepnosc/pbs"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
 

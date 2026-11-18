@@ -14,7 +14,7 @@
 | Immich | CT 101 | [http://192.168.51.12:2283](http://192.168.51.12:2283) |
 | Immich Power Tools | CT 101 | [http://192.168.51.12:8001](http://192.168.51.12:8001) |
 | Vaultwarden | CT 101 / Tailscale | [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) — tylko przez Tailscale |
-| Homepage | CT 101 | [http://192.168.51.12:3000](http://192.168.51.12:3000) |
+| Homepage | CT 109 | [http://192.168.51.26:3000](http://192.168.51.26:3000) |
 | AdGuard | CT 102 | [http://192.168.51.13](http://192.168.51.13) |
 | Agent Claude Code | CT 103 | `192.168.51.15` — bez panelu WWW |
 | Cezar (agenci) | CT 104 | `192.168.51.16` — panel tylko przez tunel SSH |

@@ -6,7 +6,7 @@
     cpu: true
     memory: true
     disk: /
-    label: CT 101 · docker
+    label: CT 109 · panel
 
 - search:
     provider: duckduckgo

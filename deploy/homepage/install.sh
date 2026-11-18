@@ -18,4 +18,4 @@ docker compose pull homepage
 docker compose up -d
 docker compose ps
 
-echo "Homepage wdrożony. Panel: http://192.168.51.12:3000"
+echo "Homepage wdrożony. Panel: http://192.168.51.26:3000"

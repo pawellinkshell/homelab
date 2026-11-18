@@ -9,8 +9,12 @@ Aktualizacje (HOM-42): przyjmuje raporty update-report z hostów PVE
 (POST /api/report/<host>, tylko z adresu danego hosta), czyta obrazy z What's Up
 Docker i najnowsze wydania z GitHuba; opisy dla kafelków: GET /api/updates/<usługa>,
 a wiersze kafelków zbiorczych (HOM-240): GET /api/updates/systemy i /api/updates/aplikacje.
-Port 8080 jest opublikowany na 192.168.51.12, żeby hosty mogły wysłać raport, a przeglądarka
-z otwartym panelem mogła odczytać podsumowanie.
+Port 8080 jest opublikowany na 192.168.51.26 (CT 109, HOM-367), żeby hosty mogły wysłać raport,
+a przeglądarka z otwartym panelem mogła odczytać podsumowanie.
+
+Pliki stanu aplikacji z CT 101 (HOM-367): wątek stan_collector co minutę pobiera
+HOSTSTATS_STAN_URL (metryki-stan w CT 101) i zapisuje pliki w HOSTSTATS_STAN_KOPIA; czytniki
+poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej montowane katalogi.
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
 Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
@@ -589,7 +593,7 @@ REPORT_SOURCES = {"pve": "192.168.51.10", "pbs": "192.168.51.14"}  # host raport
 REPORT_DIR = os.environ.get("HOSTSTATS_REPORTS", "/data/reports")
 REPORT_MAX = 512 * 1024           # B — limit wielkości raportu
 REPORT_STALE = 3 * 3600           # s — raport z pve starszy niż to: ostrzeżenie (timer co godzinę)
-WUD_URL = os.environ.get("WUD_URL", "http://wud:3000")
+WUD_URL = os.environ.get("WUD_URL", "http://192.168.51.12:8190")  # WUD w stosie metryki CT 101 (HOM-367)
 WUD_INTERVAL = 10 * 60            # s między odczytami WUD
 GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
 GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
@@ -599,8 +603,8 @@ CONTAINER_TILES = {
     "immich": ["immich_server", "immich_machine_learning", "immich_postgres", "immich_redis"],
     "immich-power-tools": ["immich_power_tools"],
     "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
-    "homepage": ["homepage", "hoststats", "wud", "docker-socket-proxy"],
 }
+# Stos homepage działa w CT 109 (HOM-367): WUD widzi tylko CT 101, obrazy panelu aktualizuje Renovate.
 LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105", "ct106": "106",
              "ct107": "107", "ct108": "108", "ct109": "109", "ct201": "201"}
 # CT na ASUS-ie (węzeł pbs): dane z raportu „pbs”, który przychodzi tylko nocą (HOM-120).
@@ -1519,7 +1523,7 @@ LINEAR_LIST = "https://linear.app/pawel-linkshell-homelab/team/HOM/active"
 GITHUB_HOME_REPO = "pawellinkshell/homelab"
 PAPERLESS_URL = "http://192.168.51.12:8000"
 IMPORTER_URL = "https://finanse.tail5ef6d5.ts.net:8443"
-UPDATES_PAGE = "http://192.168.51.12:3000/#kopie-i-aktualizacje"
+UPDATES_PAGE = "http://192.168.51.26:3000/#kopie-i-aktualizacje"
 CLICK_UPDATES = (("homeassistant", "Home Assistant OS", "http://192.168.51.11/config/updates"),
                  ("adguard", "AdGuard Home", "http://192.168.51.13"))
 DLA = {src: {"items": None, "ts": None, "error": None} for src in ("linear", "github")}
@@ -1702,7 +1706,7 @@ def dla_render(now=None):
 VZDUMP = {"task": None, "ts": None, "error": None}
 VZDUMP_STALE = 36 * 3600  # nocne zadanie 02:00; starsza ostatnia kopia = noc bez kopii
 VZDUMP_READ_STALE = 30 * 60  # tyle bez udanego odczytu z PVE (odczyt co 10 min) to ostrzeżenie
-PANEL_ORIGIN = os.environ.get("HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.12:3000")
+PANEL_ORIGIN = os.environ.get("HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.26:3000")
 DOT = ("🟢", "🟡", "🔴")
 HOST_NAMES = {"lenovo": "Lenovo", "asus": "ASUS"}
 HOST_CHECKS = (("stan", ""), ("goscie", "goście: "), ("temperatura", "temperatura "), ("bateria", "bateria "),
@@ -1789,22 +1793,24 @@ def summary_updates():
     return 0, 0, "wszystko aktualne"
 
 
-# Dysk systemowy CT 101 (HOM-249): obrazy Dockera rosną z każdą aktualizacją. Katalog danych
-# hoststats leży na tym dysku, więc statvfs("/data") = zajętość / CT 101. Powyżej progu linia
-# „hosty” w podsumowaniu żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2).
+# Dysk systemowy CT 101 (HOM-249): obrazy Dockera rosną z każdą aktualizacją. Od HOM-367 hoststats
+# działa w CT 109, więc zajętość / CT 101 to `disk`/`maxdisk` gościa 101 z API PVE (odczyt Lenovo
+# co minutę, ten sam co wykres „Zajętość dysków”). Powyżej progu linia „hosty” w podsumowaniu
+# żółknie; pole dysk_ct101 w /api/summary czyta też smoke (HOM-249, część 2).
 CT101_DISK_WARN, CT101_DISK_CRIT = 85, 95  # %
 
 
-def ct101_disk(path="/data"):
-    try:
-        st = os.statvfs(path)
-    except OSError:
+def ct101_disk(now=None):
+    now = time.time() if now is None else now
+    with LOCK:
+        d = STATE.get("lenovo", {}).get("ok")
+    if not d or now - d["ts"] > CT101_MEM_STALE:
         return None
-    size = st.f_blocks * st.f_frsize
-    if not size:
+    g = next((g for g in d.get("guests") or () if g.get("kind") == "ct" and str(g.get("vmid")) == "101"), None)
+    if not g or not g.get("maxdisk"):
         return None
-    free = st.f_bavail * st.f_frsize
-    return {"procent": round(100 * (size - free) / size, 1), "wolne_gb": round(free / 1e9, 1)}
+    size, used = g["maxdisk"], g.get("disk") or 0
+    return {"procent": round(100 * used / size, 1), "wolne_gb": round((size - used) / 1e9, 1)}
 
 
 def summary_ct101_disk(d):
@@ -1851,7 +1857,7 @@ def summary_ct101_mem(m):
 def summary_render(now=None):
     now = time.time() if now is None else now
     h_lvl, h_n, h_txt = summary_hosts()
-    disk = ct101_disk()
+    disk = ct101_disk(now)
     c_lvl, c_txt = summary_ct101_disk(disk)
     if c_lvl:
         h_lvl, h_n, h_txt = max(h_lvl, c_lvl), h_n + 1, f"{h_txt} · {c_txt}"
@@ -1888,6 +1894,7 @@ def summary_render(now=None):
         "terminy": f"{DOT[t_lvl]} {plain(terms)}",
         "dysk_ct101": disk,
         "pamiec_ct101": mem,
+        "kopia_stanu": stan_age(now),  # pliki stanu z CT 101 (HOM-367); smoke: wiek < 10 min
         # liczniki przy pozycjach menu: n = ile spraw, poziom 0 = informacja, 1 = do sprawdzenia, 2 = awaria
         # (klucz = nazwa zakładki w settings.yaml → layout, HOM-240)
         "menu": {
@@ -2175,7 +2182,7 @@ def receipts_render(now=None):
     return {"stan": stan, "liczby": liczby, "dzis": f"{dzis} {plural(dzis, 'odczyt', 'odczyty', 'odczytów')}"}
 
 
-DETAILS_BASE = os.environ.get("HOSTSTATS_PUBLIC", "http://192.168.51.12:8080")
+DETAILS_BASE = os.environ.get("HOSTSTATS_PUBLIC", "http://192.168.51.26:8080")
 DETAIL_LABELS = (("stan", "Stan"), ("wersja", "Wersja"), ("dostepna", "Dostępna"), ("auto", "Auto-poprawki"),
                  ("okno", "Okno serwisowe"), ("sprawdzono", "Sprawdzono"))
 UPDATES_DOC = "https://github.com/pawellinkshell/homelab/blob/main/docs/aktualizacje.md"
@@ -2356,8 +2363,73 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# --- pliki stanu z CT 101 (HOM-367) ------------------------------------------
+# hoststats działa w CT 109 i nie widzi /opt/<aplikacja>/stan ani /mnt/crucial. metryki-stan w CT 101
+# podaje stałą listę plików jako {"czas", "pliki": {"<katalog>/<plik>": JSON albo null}}; tu kopia
+# trafia do STAN_KOPIA/<katalog>/<plik> (null = plik usunięty), a HOSTSTATS_POCZTA itd. wskazują
+# te katalogi. Gdy CT 101 nie odpowiada, kopia zostaje: kafelki same pokażą stare czasy.
+
+STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
+STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
+STAN_INTERVAL = 60  # s
+STAN_KATALOGI = {"poczta", "finanse", "dokumenty", "zrzuty", "zdrowie"}
+STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
+STAN = {"ts": None, "error": None}
+
+
+def stan_save(bundle, root=None):
+    """Write the files of one bundle; return how many were written. Unknown keys are skipped."""
+    root = root or STAN_KOPIA
+    files = bundle.get("pliki") if isinstance(bundle, dict) else None
+    if not isinstance(files, dict):
+        raise ValueError("brak pola pliki")
+    n = 0
+    for key, value in files.items():
+        d, _, name = str(key).partition("/")
+        if d not in STAN_KATALOGI or not STAN_PLIK.match(name):
+            continue
+        path = os.path.join(root, d, name)
+        if value is None:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            continue
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(value, f, ensure_ascii=False)
+        os.replace(tmp, path)
+        n += 1
+    return n
+
+
+def stan_collector():
+    while True:
+        try:
+            stan_save(_get(STAN_URL, {}))
+            with LOCK:
+                STAN.update(ts=time.time(), error=None)
+        except Exception as e:  # noqa: BLE001 — każdy błąd to tylko stara kopia
+            with LOCK:
+                STAN["error"] = str(e)[:200]
+        time.sleep(STAN_INTERVAL)
+
+
+def stan_age(now=None):
+    """For /api/summary: None without STAN_URL, else age of the last good copy and the last error."""
+    if not STAN_URL:
+        return None
+    now = time.time() if now is None else now
+    with LOCK:
+        ts, err = STAN["ts"], STAN["error"]
+    return {"wiek_s": int(now - ts) if ts else None, "blad": err}
+
+
 if __name__ == "__main__":
     db().close()
+    if STAN_URL:
+        threading.Thread(target=stan_collector, daemon=True).start()
     threading.Thread(target=collector, daemon=True).start()
     threading.Thread(target=updates_collector, daemon=True).start()
     threading.Thread(target=dla_collector, daemon=True).start()
