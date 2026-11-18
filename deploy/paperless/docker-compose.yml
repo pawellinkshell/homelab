@@ -40,6 +40,8 @@ services:
       - /mnt/crucial/dokumenty/eksport:/usr/src/paperless/export
       # ASN labels and the separator page (HOM-162): the script and its output for FileBrowser "do-druku".
       - ./asn/naklejki_asn.py:/usr/src/paperless/scripts/naklejki_asn.py:ro
+      # HOM-361: shrinks new scans before OCR (see PAPERLESS_PRE_CONSUME_SCRIPT below).
+      - ./pre-consume/zmniejsz.py:/usr/src/paperless/scripts/zmniejsz.py:ro
       - /mnt/crucial/dokumenty/do-druku:/usr/src/paperless/do-druku
     environment:
       USERMAP_UID: 1000
@@ -75,8 +77,13 @@ services:
       # CT 101. At 150 dpi the same page is 29 Mpx; the ASN label of doc 589 still reads (tested).
       PAPERLESS_CONSUMER_BARCODE_DPI: 150
       # Guard for OCR: pages above 150 Mpx fail with an error instead of eating memory
-      # (18.11 scan: 116 Mpx at 300 dpi, OCR peak 0.33 GB). Downscaling stored scans: HOM-361.
+      # (18.11 scan: 116 Mpx at 300 dpi, OCR peak 0.33 GB). New scans are shrunk first: HOM-361.
       PAPERLESS_OCR_MAX_IMAGE_PIXELS: 150000000
+      # HOM-361: every new document passes pre-consume/zmniejsz.py before OCR. Images above 9 Mpx
+      # -> 9 Mpx JPEG q80 (only if smaller); iPhone pages drawn at 72 ppi (1 px = 1 pt) -> page
+      # size at 300 ppi, pixels unchanged (116 Mpx render -> 6.7 Mpx). Paperless stores the result
+      # as the original. Fail-open: errors, encrypted and signed PDFs leave the file as it is.
+      PAPERLESS_PRE_CONSUME_SCRIPT: /usr/src/paperless/scripts/zmniejsz.py
       # Readable files in media/ without Paperless (HOM-107): year/correspondent/type – title.pdf
       PAPERLESS_FILENAME_FORMAT: '{{ created_year }}/{{ correspondent or "bez-korespondenta" }}/{% if document_type %}{{ document_type }} – {% endif %}{{ title }}'
       # Share CT 101 (4 cores) with Immich and Jellyfin.
