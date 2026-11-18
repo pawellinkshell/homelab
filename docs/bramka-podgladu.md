@@ -58,12 +58,21 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 
 | Polecenie | Pola | Do czego |
 |---|---|---|
-| `config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`, `homeassistant/expose_entity/list` | — | odczyt obszarów, urządzeń, encji i tego, co widzi Assist |
+| `config/area_registry/list`, `config/device_registry/list`, `config/entity_registry/list`, `homeassistant/expose_entity/list`, `get_states` | — | odczyt obszarów, urządzeń, encji, ich stanów i tego, co widzi Assist |
+| `config_entries/get` | `domain` = `template` | lista pomocników szablonu (światła pomieszczeń) |
 | `config/area_registry/update` | `area_id`, `aliases` | aliasy obszaru (nazwy dla asystenta głosowego, np. „salon”) |
-| `config/entity_registry/update` | `entity_id`, `aliases` i/lub `area_id` | aliasy encji, przypisanie encji do obszaru |
+| `config/entity_registry/update` | `entity_id`, `aliases`, `area_id` i/lub `name` | aliasy i nazwa encji, przypisanie encji do obszaru |
+| `call_service` | `domain` = `light`, `service` = `turn_on`/`turn_off`, `target` = `{"entity_id": [light.…]}` | włączenie lub wyłączenie świateł i przekaźników (bez jasności, koloru i innych danych; [HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)) |
+| `bramka/swiatlo_pomieszczenia` | `nazwa` („Światło …”), `przekazniki`, `lampy` (encje `light.…`) | światło pomieszczenia: pomocnik szablonu światła, który bramka buduje sama (niżej) |
+| `bramka/swiatlo_pomieszczenia/usun` | `entry_id` | usunięcie pomocnika, tylko z tytułem „Światło …” |
 | `homeassistant/expose_entity` | `assistants` = `["conversation"]`, `entity_ids`, `should_expose` | udostępnienie encji dla Assist (tylko lokalny asystent, nigdy Alexa ani Google) |
 
-- **Nie da się**: zmienić nazwy, usunąć ani utworzyć obszaru, wywołać usługi (np. włączyć światła), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
+- **Nie da się**: zmienić nazwy, usunąć ani utworzyć obszaru, wywołać innej usługi niż włącz/wyłącz światło (np. zamek, gniazdko, scena), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
+- **Światło pomieszczenia** ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)): lampy Hue są zasilane przez przekaźniki Aqara. Agent podaje tylko nazwę i encje; bramka sama tworzy przez kreator HA (Ustawienia → Pomocnicy → Szablon → Światło) światło, które:
+  - **włącza**: przekaźniki → (gdy były wyłączone) 2 s → czeka do 30 s, aż lampy Hue wrócą do sieci → włącza lampy;
+  - **wyłącza**: tylko przekaźniki (lampy zachowują stan „włączone”, więc klawisz ścienny dalej je zapala);
+  - **jest włączone**, gdy działa któryś przekaźnik i nie wszystkie lampy są wyłączone.
+  Agent nie wysyła własnych akcji ani szablonów, więc przez ten port nie uruchomi niczego poza światłami.
 - **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
 - **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.
 
@@ -76,6 +85,12 @@ scripts/agent/ha-admin alias-obszaru living_room salon "pokój dzienny"
 scripts/agent/ha-admin alias-encji light.lampa @nazwa "lampa stojąca"
 scripts/agent/ha-admin obszar-encji light.lampa living_room
 scripts/agent/ha-admin udostepnij light.lampa
+scripts/agent/ha-admin nazwa-encji light.aqara_1 "Przekaźnik salon"
+scripts/agent/ha-admin stany --domena light --wzor hue
+scripts/agent/ha-admin swiatlo wylacz light.aqara_1
+scripts/agent/ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.aqara_1 --lampa light.hue_1 --lampa light.hue_2
+scripts/agent/ha-admin swiatla-pomieszczen               # entry_id, tytuł
+scripts/agent/ha-admin usun-swiatlo-pomieszczenia ENTRY_ID
 ```
 
 ## Przeglądarka dla agentów

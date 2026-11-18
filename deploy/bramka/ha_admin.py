@@ -11,6 +11,12 @@ websocket API (ws://192.168.51.11/api/websocket) with the admin token HA_ADMIN_T
 leaves CT 108. Anything else is refused with 403 („Bramka podglądu: …”). Every write and every
 refusal lands in /logi/ha-admin.log (JSON lines: op, target, fields; never a token).
 
+Room lights (HOM-357): Hue bulbs sit behind Aqara relays. `bramka/swiatlo_pomieszczenia` builds a
+template light helper (HA config flow over REST) from a name and entity lists only; the gate
+writes every template and action itself, so the agent never sends free-form actions or Jinja.
+On = relays on, wait for the Hue lamps, lamps on; off = relays off (the wall key keeps working).
+Deleting is limited to template entries whose title starts with ROOM_PREFIX.
+
 Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
 422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
 rejected; 503 HA_ADMIN_TOKEN empty. GET /zdrowie = "ok" (container health, no HA call).
@@ -29,6 +35,7 @@ import struct
 import sys
 import threading
 import time
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MARK = "Bramka podglądu"
@@ -81,6 +88,37 @@ def is_bool(v):
     return isinstance(v, bool)
 
 
+def name_or_none(v):
+    # None = back to the integration's own name.
+    return v is None or (is_alias(v) and not set(v) & set("{}%#"))
+
+
+def light_ids(lo, hi):
+    def ok(v):
+        return (isinstance(v, list) and lo <= len(v) <= hi and len(set(v)) == len(v)
+                and all(is_entity_id(e) and e.startswith("light.") for e in v))
+    return ok
+
+
+def light_target(v):
+    # light.turn_on/turn_off on named light entities only: no area/device/label targets, no data.
+    return isinstance(v, dict) and set(v) == {"entity_id"} and light_ids(1, 50)(v["entity_id"])
+
+
+ROOM_PREFIX = "Światło "
+ROOM_MARK = "{# bramka HOM-357: światło pomieszczenia #}"
+ENTRY_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
+
+
+def room_name(v):
+    return (isinstance(v, str) and v.startswith(ROOM_PREFIX) and len(v.strip()) > len(ROOM_PREFIX)
+            and len(v) <= 60 and "\n" not in v and not set(v) & set("{}%#"))
+
+
+def is_entry_id(v):
+    return isinstance(v, str) and bool(ENTRY_ID.match(v))
+
+
 # type → (validators of allowed fields, required fields, write?). Nothing else passes.
 OPERACJE = {
     "config/area_registry/list": ({}, (), False),
@@ -88,13 +126,21 @@ OPERACJE = {
     "config/entity_registry/list": ({}, (), False),
     "homeassistant/expose_entity/list": ({}, (), False),
     "config/area_registry/update": ({"area_id": is_id, "aliases": aliases}, ("area_id", "aliases"), True),
+    "get_states": ({}, (), False),
+    "config_entries/get": ({"domain": lambda v: v == "template"}, ("domain",), False),
     "config/entity_registry/update": ({"entity_id": is_entity_id, "aliases": entity_aliases,
-                                       "area_id": area_or_none}, ("entity_id",), True),
+                                       "area_id": area_or_none, "name": name_or_none},
+                                      ("entity_id",), True),
+    "call_service": ({"domain": lambda v: v == "light", "service": lambda v: v in ("turn_on", "turn_off"),
+                      "target": light_target}, ("domain", "service", "target"), True),
+    "bramka/swiatlo_pomieszczenia": ({"nazwa": room_name, "przekazniki": light_ids(1, 4),
+                                      "lampy": light_ids(1, 30)}, ("nazwa", "przekazniki", "lampy"), True),
+    "bramka/swiatlo_pomieszczenia/usun": ({"entry_id": is_entry_id}, ("entry_id",), True),
     "homeassistant/expose_entity": ({"assistants": only_conversation, "entity_ids": entity_ids,
                                      "should_expose": is_bool},
                                     ("assistants", "entity_ids", "should_expose"), True),
 }
-TARGET_FIELDS = ("area_id", "entity_id", "entity_ids")
+TARGET_FIELDS = ("area_id", "entity_id", "entity_ids", "target", "nazwa", "entry_id")
 
 
 class Refused(Exception):
@@ -119,10 +165,12 @@ def check(cmd):
     if missing:
         raise Refused(400, f"{op}: brak pól {', '.join(missing)}")
     if op == "config/entity_registry/update" and len(fields) < 2:
-        raise Refused(400, f"{op}: podaj aliases lub area_id")
+        raise Refused(400, f"{op}: podaj aliases, area_id lub name")
     for k, v in fields.items():
         if not allowed[k](v):
             raise Refused(400, f"{op}: niepoprawna wartość pola {k}")
+    if op == "bramka/swiatlo_pomieszczenia" and set(fields["przekazniki"]) & set(fields["lampy"]):
+        raise Refused(400, f"{op}: encja jednocześnie przekaźnikiem i lampą")
     return op, fields, write
 
 
@@ -237,6 +285,98 @@ def ha_call(token, cmd, host=HA_HOST, port=HA_PORT):
         ws.close()
 
 
+# --- room lights (HOM-357): template light helpers via the HA config flow (REST) -------------
+
+def ha_rest(token, method, path, body=None, host=None, port=None):
+    """One REST call to HA with the admin token. Returns (status, parsed JSON or None)."""
+    c = http.client.HTTPConnection(host or HA_HOST, port or HA_PORT, timeout=TIMEOUT)
+    try:
+        data = json.dumps(body).encode() if body is not None else None
+        c.request(method, path, body=data, headers={"Authorization": f"Bearer {token}",
+                                                    "Content-Type": "application/json"})
+        r = c.getresponse()
+        raw = r.read(MAX_BODY * 16)
+    finally:
+        c.close()
+    if r.status == 401:
+        raise WsError("HA odrzucił token administratora (REST 401)")
+    try:
+        return r.status, json.loads(raw) if raw else None
+    except ValueError:
+        return r.status, None
+
+
+def room_light_options(nazwa, przekazniki, lampy):
+    """Template light options. Entity ids are regex-checked, so json.dumps gives safe Jinja lists."""
+    p, l = json.dumps(przekazniki), json.dumps(lampy)
+    return {
+        "name": nazwa,
+        # On while a relay is on and some lamp is not reported off (unavailable = still joining).
+        "state": (f"{ROOM_MARK}{{{{ {p} | select('is_state', 'on') | list | count > 0 and "
+                  f"{l} | reject('is_state', 'off') | list | count > 0 }}}}"),
+        "turn_on": [
+            {"variables": {"bylo_wlaczone": f"{{{{ {p} | reject('is_state', 'on') | list | count == 0 }}}}"}},
+            {"action": "light.turn_on", "target": {"entity_id": przekazniki}},
+            {"if": [{"condition": "template", "value_template": "{{ not bylo_wlaczone }}"}],
+             "then": [{"delay": {"seconds": 2}}]},
+            {"wait_template": f"{{{{ {l} | select('is_state', 'unavailable') | list | count == 0 }}}}",
+             "timeout": "00:00:30", "continue_on_timeout": True},
+            {"action": "light.turn_on", "target": {"entity_id": lampy}, "continue_on_error": True},
+        ],
+        # Relays only: Hue keeps its own on state, so the wall key lights the lamps again.
+        "turn_off": [{"action": "light.turn_off", "target": {"entity_id": przekazniki}}],
+    }
+
+
+def template_entries(token):
+    msg = ha_call(token, {"type": "config_entries/get", "domain": "template"})
+    if not msg.get("success"):
+        raise WsError(f"config_entries/get: {msg.get('error')}")
+    return msg.get("result") or []
+
+
+def room_light_create(token, fields):
+    """Config flow template → light. Returns an HA-like result message."""
+    if any(e.get("title") == fields["nazwa"] for e in template_entries(token)):
+        return {"success": False, "error": {"code": "exists", "message": f"{fields['nazwa']} już istnieje"}}
+    base = "/api/config/config_entries/flow"
+    st, flow = ha_rest(token, "POST", base, {"handler": "template", "show_advanced_options": False})
+    if st != 200 or not isinstance(flow, dict) or flow.get("type") != "menu":
+        return {"success": False, "error": {"code": "flow", "message": f"start: HTTP {st} {str(flow)[:200]}"}}
+    fid = flow.get("flow_id")
+    if not ENTRY_ID.match(str(fid)):
+        return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany flow_id"}}
+    try:
+        st, form = ha_rest(token, "POST", f"{base}/{fid}", {"next_step_id": "light"})
+        if st != 200 or not isinstance(form, dict) or form.get("step_id") != "light":
+            raise WsError(f"menu → light: HTTP {st} {str(form)[:200]}")
+        opts = room_light_options(fields["nazwa"], fields["przekazniki"], fields["lampy"])
+        st, done = ha_rest(token, "POST", f"{base}/{fid}", opts)
+        if st != 200 or not isinstance(done, dict) or done.get("type") != "create_entry":
+            raise WsError(f"formularz light: HTTP {st} {str(done)[:300]}")
+    except WsError as e:
+        ha_rest(token, "DELETE", f"{base}/{fid}")
+        return {"success": False, "error": {"code": "flow", "message": str(e)}}
+    entry = done.get("result") or {}
+    return {"success": True, "result": {"entry_id": entry.get("entry_id"), "title": entry.get("title")}}
+
+
+def room_light_delete(token, fields):
+    eid = fields["entry_id"]
+    entry = next((e for e in template_entries(token) if e.get("entry_id") == eid), None)
+    if not entry or not str(entry.get("title", "")).startswith(ROOM_PREFIX):
+        return {"success": False, "error": {"code": "not_allowed",
+                                            "message": f"tylko pomocnik szablonu z tytułem „{ROOM_PREFIX}…”"}}
+    st, res = ha_rest(token, "DELETE", f"/api/config/config_entries/entry/{eid}")
+    if st != 200:
+        return {"success": False, "error": {"code": "delete", "message": f"HTTP {st} {str(res)[:200]}"}}
+    return {"success": True, "result": {"entry_id": eid, "title": entry.get("title"), **(res or {})}}
+
+
+CUSTOM = {"bramka/swiatlo_pomieszczenia": room_light_create,
+          "bramka/swiatlo_pomieszczenia/usun": room_light_delete}
+
+
 # --- HTTP side ------------------------------------------------------------------------------
 
 LOCK = threading.Lock()   # one HA command at a time: writes stay ordered, HA sees one session
@@ -321,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(503, "brak danych logowania do usługi (HA_ADMIN_TOKEN)")
         try:
             with LOCK:
-                msg = ha_call(token, {"type": op, **fields})
+                msg = CUSTOM[op](token, fields) if op in CUSTOM else ha_call(token, {"type": op, **fields})
         except (OSError, WsError, ValueError) as e:
             if write:
                 record({"op": op, **target, "pola": fields, "status": 502, "blad": str(e)[:200]})

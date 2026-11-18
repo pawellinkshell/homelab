@@ -50,6 +50,29 @@ class Cli(unittest.TestCase):
         self.assertEqual(sent[0], {"type": "homeassistant/expose_entity", "assistants": ["conversation"],
                                    "entity_ids": ["light.a", "light.b"], "should_expose": False})
 
+    def test_rename_and_light(self):
+        _, sent, _, _ = self.run_cli(["nazwa-encji", "light.aqara_1", "-"])
+        self.assertEqual(sent[0], {"type": "config/entity_registry/update", "entity_id": "light.aqara_1", "name": None})
+        _, sent, _, _ = self.run_cli(["swiatlo", "wylacz", "light.aqara_1"])
+        self.assertEqual(sent[0], {"type": "call_service", "domain": "light", "service": "turn_off",
+                                   "target": {"entity_id": ["light.aqara_1"]}})
+
+    def test_room_light(self):
+        code, sent, out, _ = self.run_cli(
+            ["swiatlo-pomieszczenia", "Światło salon", "--przekaznik", "light.r", "--lampa", "light.h1",
+             "--lampa", "light.h2"],
+            {"bramka/swiatlo_pomieszczenia": {"entry_id": "E1", "title": "Światło salon"}})
+        self.assertEqual(code, 0)
+        self.assertEqual(sent[0], {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
+                                   "przekazniki": ["light.r"], "lampy": ["light.h1", "light.h2"]})
+        self.assertIn("E1", out)
+
+    def test_states_filter(self):
+        states = [{"entity_id": "light.aqara_1", "state": "on", "attributes": {"friendly_name": "T1"}},
+                  {"entity_id": "sensor.x", "state": "1", "attributes": {}}]
+        _, _, out, _ = self.run_cli(["stany", "--domena", "light"], {"get_states": states})
+        self.assertEqual(out, "light.aqara_1\ton\tT1\n")
+
     def test_areas_table(self):
         res = {"config/area_registry/list": [{"area_id": "kitchen", "name": "Kitchen", "aliases": ["kuchnia"]},
                                              {"area_id": "bedroom", "name": "Bedroom", "aliases": []}]}
