@@ -45,7 +45,7 @@ Strona Paperlessa działa też w Safari na telefonie, bez aplikacji.
 
 **Gdy Swift Paperless nie działa.** 16.11 aplikacja zgłosiła błąd wersji API (wysyła `version=3`, a serwer 3.4.2 przyjmuje 9–10). Zamiast niej: w iPhonie otwórz **Pliki** → **Skanuj dokumenty** → zapisz jako **PDF** → w Safari wejdź na Paperlessa (`http://192.168.51.12:8000` w domu, `https://docs.tail5ef6d5.ts.net` poza domem) i wgraj plik przyciskiem **Prześlij**.
 
-**Skan z Plików jest w porządku.** iPhone zapisuje stronę skanu z „Skanuj dokumenty” jako bardzo duży obraz (strona ok. 74 × 111 cm). 18.11 taki jednostronicowy paragon zawiesił CT 101, bo Paperless szukał kodów kreskowych w 300 dpi ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)). Teraz szuka ich w 150 dpi (naklejki ASN nadal się czytają), a kontener Paperlessa ma limit pamięci, więc nic nie trzeba zmieniać w telefonie. Zmniejszanie zapisanych skanów: [HOM-361](https://linear.app/pawel-linkshell-homelab/issue/HOM-361).
+**Skan z Plików jest w porządku.** iPhone zapisuje stronę skanu z „Skanuj dokumenty” jako bardzo duży obraz (strona ok. 74 × 111 cm). 18.11 taki jednostronicowy paragon zawiesił CT 101, bo Paperless szukał kodów kreskowych w 300 dpi ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)). Teraz szuka ich w 150 dpi (naklejki ASN nadal się czytają), a kontener Paperlessa ma limit pamięci, więc nic nie trzeba zmieniać w telefonie. Od 18.11 Paperless przy imporcie sam poprawia rozmiar strony takiego skanu do zwykłego (np. A4) i zmniejsza zdjęcia powyżej 9 Mpx, więc nowe skany są mniejsze, a OCR szybszy ([HOM-361](https://linear.app/pawel-linkshell-homelab/issue/HOM-361)). Starych dokumentów to nie zmienia.
 
 ## PDF-y z hasłem
 

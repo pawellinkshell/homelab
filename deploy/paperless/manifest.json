@@ -6,6 +6,7 @@
     {"src": "konwerter/konwerter.py", "mode": "0644", "restart": ["konwerter"]},
     {"src": "schemat.py", "mode": "0644"},
     {"src": "asn/naklejki_asn.py", "mode": "0644", "restart": ["webserver"]},
+    {"src": "pre-consume/zmniejsz.py", "mode": "0755", "restart": ["webserver"]},
     {"src": "terminy-schemat.py", "mode": "0644"},
     {"src": "ha-schemat.py", "mode": "0644"},
     {"src": "mcp-schemat.py", "mode": "0644"},

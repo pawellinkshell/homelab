@@ -1,6 +1,6 @@
 # Paperless-ngx
 
-Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), projekt „Dokumenty”). Przyjmuje PDF-y, skany i zdjęcia dokumentów, pliki tekstowe, Office (docx, xlsx, odt) i e-maile (eml). Każdy dokument jest przeszukiwalny po treści, także po polsku. Oryginał zostaje bez zmian; obok powstaje archiwalny PDF/A z warstwą tekstu.
+Archiwum dokumentów z OCR ([HOM-105](https://linear.app/pawel-linkshell-homelab/issue/HOM-105), projekt „Dokumenty”). Przyjmuje PDF-y, skany i zdjęcia dokumentów, pliki tekstowe, Office (docx, xlsx, odt) i e-maile (eml). Każdy dokument jest przeszukiwalny po treści, także po polsku. Oryginał zostaje bez zmian (poza zmniejszeniem dużych skanów przy imporcie, [niżej](#mniejsze-skany-hom-361)); obok powstaje archiwalny PDF/A z warstwą tekstu.
 
 | Pole | Wartość |
 |---|---|
@@ -79,6 +79,22 @@ docker compose exec -u 1000 webserver python3 /usr/src/paperless/scripts/naklejk
 Testy jednostkowe (numeracja, układ arkusza, plik stanu): `python3 deploy/paperless/asn/test_naklejki_asn.py`.
 
 Test 2026-11-12 w kontenerze: arkusze L4731 i L7651 oraz rozdzielacz zamienione z powrotem na obraz (300 DPI) i odczytane przez zxing. Wszystkie 189 i 65 kodów czytelne, zarówno z całej strony, jak i z każdej naklejki osobno; w odstępach między naklejkami nie ma tuszu (numer nie wychodzi poza naklejkę). Margines wokół kodu 1,5 mm: przy 1 mm odczyt z całej strony gubił 35 kodów. Numer ma czcionkę dopasowaną do miejsca obok kodu, w dwóch liniach („ASN” nad „00042”), bo tak wychodzi większy niż w jednej linii.
+
+## Mniejsze skany (HOM-361)
+
+Każdy nowy dokument, zanim Paperless zrobi OCR, przechodzi przez skrypt `pre-consume/zmniejsz.py` (`PAPERLESS_PRE_CONSUME_SCRIPT`, kontener `webserver`). Działa dla każdej drogi importu: `consume`, przycisk **Prześlij**, Swift Paperless, API, poczta.
+
+| Reguła | Co robi |
+|---|---|
+| Obraz > 9 Mpx (≈ A4 w 300 dpi) | zmniejsza do 9 Mpx, JPEG jakość 80; tylko jeśli plik wychodzi mniejszy |
+| Strona skanu z iPhone'a (Pliki → Skanuj dokumenty: 1 piksel = 1 punkt, ok. 72 ppi, strona ~74 × 111 cm) | zmienia rozmiar strony tak, by obraz miał 300 ppi; piksele bez zmian. Paperless renderuje wtedy stronę do OCR w ~7 Mpx zamiast 116 Mpx ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)). Dotyczy każdej strony, którą w całości zajmuje obraz poniżej 150 ppi: np. skan A4 w 100 dpi dostanie stronę ok. 1/3 A4 (ten sam obraz i OCR, mniejszy wymiar przy druku) |
+| Zdjęcie JPG > 9 Mpx | zmniejsza do 9 Mpx, zachowuje EXIF (obrót, data) |
+
+- Paperless 3.4 zapisuje plik po skrypcie jako oryginał, więc zmniejszone są i oryginał, i archiwum. Suma kontrolna dokumentu dotyczy pliku po zmianie: ponowne wgranie tego samego skanu z iPhone'a nie pokaże ostrzeżenia o duplikacie.
+- Nie rusza: PDF-ów zaszyfrowanych i podpisanych cyfrowo, stron z adnotacjami, zwykłych skanów A4 (300 dpi), PDF-ów tekstowych, plików innych niż PDF/JPG. Przy błędzie zostawia plik bez zmian i import idzie dalej (log `zmniejsz:` w `docker compose logs webserver`).
+- Kody kreskowe (ASN, `PATCHT`) Paperless czyta **przed** skryptem, dlatego zostaje `PAPERLESS_CONSUMER_BARCODE_DPI: 150`.
+- Istniejących dokumentów nie przetwarzamy: zysk to ~25 MB z ~175 MB (badanie w HOM-361).
+- Ręcznie, na kopii: `docker compose exec -T webserver /usr/src/paperless/scripts/zmniejsz.py WEJ.pdf WYJ.pdf` (wypisuje zmiany, oryginału nie dotyka). Testy: `python3 deploy/paperless/pre-consume/test_zmniejsz.py` (pełne w obrazie Paperlessa, polecenie w nagłówku pliku).
 
 ## Schemat porządku (HOM-107)
 
