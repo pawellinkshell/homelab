@@ -3,7 +3,8 @@
 
 Talks to http://192.168.51.25:8206/ha (CT 108, CT 103 only) with the agent token
 ~/.config/homelab/bramka-token. The gate holds the HA admin token and allows only: area and
-entity aliases, an entity's area, Assist exposure, and registry reads. Every change lands in the
+entity aliases, an entity's name and area, Assist exposure, registry and state reads, and (HOM-357)
+light.turn_on/off on light entities plus gate-built "room light" template helpers. Every change lands in the
 gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
 
     ha-admin obszary                               # area_id, name, aliases
@@ -14,6 +15,12 @@ gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
     ha-admin alias-encji ENTITY ALIAS...           # full list; '@nazwa' keeps the entity's own name
     ha-admin obszar-encji ENTITY AREA|-            # '-' = no area of its own (device area applies)
     ha-admin udostepnij ENTITY... [--nie]          # expose to Assist (conversation) or stop
+    ha-admin nazwa-encji ENTITY NAZWA|-            # '-' = back to the integration's own name
+    ha-admin stany [--domena light] [--wzor aqara]   # entity_id, state, friendly_name
+    ha-admin swiatlo wlacz|wylacz LIGHT...         # light.turn_on/turn_off, no data (HOM-357)
+    ha-admin swiatla-pomieszczen                   # gate-made template lights (entry_id, title)
+    ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.a [--przekaznik …] --lampa light.h…
+    ha-admin usun-swiatlo-pomieszczenia ENTRY_ID   # only titles „Światło …”
     ha-admin raw '{"type": "config/area_registry/list"}'
 Exit: 0 ok, 1 gate/HA refused, 2 usage.
 """
@@ -84,6 +91,22 @@ def main(argv=None):
     s = sub.add_parser("udostepnij")
     s.add_argument("entities", nargs="+")
     s.add_argument("--nie", action="store_true")
+    s = sub.add_parser("nazwa-encji")
+    s.add_argument("entity")
+    s.add_argument("nazwa")
+    s = sub.add_parser("stany")
+    s.add_argument("--domena")
+    s.add_argument("--wzor", help="fragment entity_id lub nazwy")
+    s = sub.add_parser("swiatlo")
+    s.add_argument("akcja", choices=("wlacz", "wylacz"))
+    s.add_argument("entities", nargs="+")
+    sub.add_parser("swiatla-pomieszczen")
+    s = sub.add_parser("swiatlo-pomieszczenia")
+    s.add_argument("nazwa")
+    s.add_argument("--przekaznik", action="append", required=True)
+    s.add_argument("--lampa", action="append", required=True)
+    s = sub.add_parser("usun-swiatlo-pomieszczenia")
+    s.add_argument("entry_id")
     s = sub.add_parser("raw")
     s.add_argument("json")
     a = p.parse_args(argv)
@@ -132,6 +155,36 @@ def main(argv=None):
             call({"type": "homeassistant/expose_entity", "assistants": ["conversation"],
                   "entity_ids": a.entities, "should_expose": not a.nie})
             print(f"{'ukryte przed' if a.nie else 'udostępnione dla'} Assist: {', '.join(a.entities)}")
+        elif a.cmd == "nazwa-encji":
+            name = None if a.nazwa == "-" else a.nazwa
+            call({"type": "config/entity_registry/update", "entity_id": a.entity, "name": name})
+            print(f"{a.entity}: nazwa {name}")
+        elif a.cmd == "stany":
+            rows = []
+            for st in call({"type": "get_states"}):
+                eid, name = st["entity_id"], (st.get("attributes") or {}).get("friendly_name") or ""
+                if a.domena and not eid.startswith(a.domena + "."):
+                    continue
+                if a.wzor and a.wzor.lower() not in (eid + " " + name).lower():
+                    continue
+                rows.append((eid, st.get("state"), name))
+            table(sorted(rows))
+        elif a.cmd == "swiatlo":
+            service = "turn_on" if a.akcja == "wlacz" else "turn_off"
+            call({"type": "call_service", "domain": "light", "service": service,
+                  "target": {"entity_id": a.entities}})
+            print(f"light.{service}: {', '.join(a.entities)}")
+        elif a.cmd == "swiatla-pomieszczen":
+            table(sorted((e.get("entry_id"), e.get("title"), e.get("state"))
+                         for e in call({"type": "config_entries/get", "domain": "template"})
+                         if str(e.get("title", "")).startswith("Światło ")))
+        elif a.cmd == "swiatlo-pomieszczenia":
+            res = call({"type": "bramka/swiatlo_pomieszczenia", "nazwa": a.nazwa,
+                        "przekazniki": a.przekaznik, "lampy": a.lampa})
+            print(f"{res.get('title')}: entry_id {res.get('entry_id')}")
+        elif a.cmd == "usun-swiatlo-pomieszczenia":
+            res = call({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": a.entry_id})
+            print(f"usunięto {res.get('title')} ({a.entry_id})")
         elif a.cmd == "raw":
             try:
                 cmd = json.loads(a.json)

@@ -338,7 +338,10 @@ def bramka_wyszukiwanie():
 # area registry and checks that commands off the list (or with fields off the list) get 403 from
 # the gate itself; none of them would reach HA.
 HA_ADMIN = f"http://{BRAMKA_HOST}:8206/ha"
-HA_ADMIN_ZAKAZANE = [{"type": "call_service", "domain": "zz_bramka", "service": "test"},
+HA_ADMIN_ZAKAZANE = [{"type": "call_service", "domain": "light", "service": "turn_on",
+                      "target": {"entity_id": ["light.zz_bramka"]}, "service_data": {"brightness": 1}},
+                     {"type": "call_service", "domain": "lock", "service": "unlock",
+                      "target": {"entity_id": ["lock.zz_bramka"]}, "return_response": False},
                      {"type": "config/area_registry/delete", "area_id": "zz_bramka"},
                      {"type": "config/area_registry/update", "area_id": "zz_bramka", "aliases": [],
                       "name": "zz"}]

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +27,7 @@ class FakeHA:
 
     def __init__(self, token=ADMIN, success=True, big=False):
         self.token, self.success, self.big = token, success, big
+        self.result = None   # overrides the default result (area list)
         self.commands = []
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
@@ -102,6 +103,8 @@ class FakeHA:
                                  "error": {"code": "not_found", "message": "Area not found"}})
                 return
             result = [{"area_id": "living_room", "name": "Living room", "aliases": []}]
+            if self.result is not None:
+                result = self.result
             if self.big:
                 result = [{"entity_id": f"light.x{i}", "name": "x" * 50} for i in range(3000)]
             self.send(conn, {"id": cmd["id"], "type": "event", "event": {}}, ping=True)
@@ -172,7 +175,7 @@ class AllowList(Base):
         self.assertEqual(self.ha.commands, [{"id": 1, "type": "config/area_registry/list"}])
 
     def test_unknown_operation_403(self):
-        for op in ("call_service", "config/area_registry/delete", "config/area_registry/create",
+        for op in ("config/area_registry/delete", "config/area_registry/create",
                    "config/entity_registry/remove", "auth/delete_refresh_token", "homeassistant/restart",
                    "config/device_registry/update", "execute_script", None, 5):
             status, body = self.post({"type": op, "domain": "light", "service": "turn_on"})
@@ -211,7 +214,7 @@ class AllowList(Base):
         status, body = self.post(cmd)
         self.assertEqual(status, 200, body)
         self.assertEqual(self.ha.commands[0], {"id": 1, **cmd})
-        self.post({"type": "call_service"})
+        self.post({"type": "homeassistant/restart"})
         lines = self.log_lines()
         self.assertEqual(lines[0]["op"], "config/area_registry/update")
         self.assertEqual(lines[0]["area_id"], "living_room")
@@ -243,6 +246,198 @@ class AllowList(Base):
         self.assertEqual(len(json.loads(body)["result"]), 3000)
 
 
+class FakeRest:
+    """REST side of HA: config entry flow for template helpers, entry delete."""
+
+    def __init__(self, final="create_entry"):
+        self.calls, self.final = [], final
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def answer(self, status, obj):
+                body = json.dumps(obj).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def handle_any(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if n else None
+                outer.calls.append((self.command, self.path, body, self.headers.get("Authorization")))
+                if self.headers.get("Authorization") != f"Bearer {ADMIN}":
+                    return self.answer(401, {"message": "unauthorized"})
+                if self.command == "DELETE":
+                    return self.answer(200, {"require_restart": False})
+                if self.path.endswith("/flow"):
+                    return self.answer(200, {"type": "menu", "flow_id": "abc123", "step_id": "user"})
+                if body == {"next_step_id": "light"}:
+                    return self.answer(200, {"type": "form", "flow_id": "abc123", "step_id": "light"})
+                if outer.final == "create_entry":
+                    return self.answer(200, {"type": "create_entry", "result": {
+                        "entry_id": "E1", "title": body["name"]}})
+                return self.answer(400, {"message": "bad"})
+
+            do_POST = do_DELETE = handle_any
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class RoomLight(Base):
+    """HOM-357: light on/off, rename, state reads, template room lights."""
+
+    def setUp(self):
+        super().setUp()
+        self.rest = FakeRest()
+        real = ha_admin.ha_rest
+        self.rp = mock.patch.object(ha_admin, "ha_rest", lambda token, method, path, body=None:
+                                    real(token, method, path, body, "127.0.0.1", self.rest.srv.server_address[1]))
+        self.rp.start()
+
+    def tearDown(self):
+        self.rp.stop()
+        self.rest.stop()
+        super().tearDown()
+
+    def test_light_service_allowed_and_logged(self):
+        cmd = {"type": "call_service", "domain": "light", "service": "turn_off",
+               "target": {"entity_id": ["light.aqara_1", "light.aqara_2"]}}
+        self.assertEqual(self.post(cmd)[0], 200)
+        self.assertEqual(self.ha.commands[0], {"id": 1, **cmd})
+        line = self.log_lines()[0]
+        self.assertEqual((line["op"], line["target"], line["status"]),
+                         ("call_service", {"entity_id": ["light.aqara_1", "light.aqara_2"]}, 200))
+
+    def test_light_service_limits(self):
+        forbidden = [  # extra fields: 403
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "service_data": {"brightness": 1}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"]}, "return_response": True}]
+        bad = [  # bad values: 400
+            {"type": "call_service", "domain": "switch", "service": "turn_off", "target": {"entity_id": ["switch.a"]}},
+            {"type": "call_service", "domain": "lock", "service": "unlock", "target": {"entity_id": ["lock.a"]}},
+            {"type": "call_service", "domain": "light", "service": "toggle", "target": {"entity_id": ["light.a"]}},
+            {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"entity_id": ["switch.a"]}},
+            {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"area_id": ["salon"]}},
+            {"type": "call_service", "domain": "light", "service": "turn_on",
+             "target": {"entity_id": ["light.a"], "area_id": ["salon"]}},
+            {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"entity_id": "light.a"}},
+            {"type": "call_service", "domain": "light", "service": "turn_on", "target": {"entity_id": []}},
+            {"type": "call_service", "domain": "light", "service": "turn_on"}]
+        for cmd in forbidden:
+            self.assertEqual(self.post(cmd)[0], 403, cmd)
+        for cmd in bad:
+            self.assertEqual(self.post(cmd)[0], 400, cmd)
+        self.assertEqual(self.ha.commands, [])
+
+    def test_reads_and_rename(self):
+        self.assertEqual(self.post({"type": "get_states"})[0], 200)
+        self.assertEqual(self.post({"type": "config_entries/get", "domain": "template"})[0], 200)
+        self.assertEqual(self.post({"type": "config_entries/get", "domain": "hue"})[0], 400)
+        self.assertEqual(self.post({"type": "config_entries/get"})[0], 400)
+        self.assertEqual(self.post({"type": "config/entity_registry/update", "entity_id": "light.aqara_1",
+                                    "name": "Przekaźnik salon"})[0], 200)
+        self.assertEqual(self.post({"type": "config/entity_registry/update", "entity_id": "light.aqara_1",
+                                    "name": None})[0], 200)
+        self.assertEqual(self.post({"type": "config/entity_registry/update", "entity_id": "light.aqara_1",
+                                    "name": "{{ 1 }}"})[0], 400)
+        self.assertEqual(len(self.ha.commands), 4)
+        self.assertEqual([x["op"] for x in self.log_lines()],
+                         ["config_entries/get"] * 2 + ["config/entity_registry/update"] * 3)
+
+    def test_get_states_only_lights(self):
+        self.ha.result = [
+            {"entity_id": "light.hue_a", "state": "unavailable", "last_changed": "t",
+             "attributes": {"friendly_name": "Hue A", "xy_color": [0.1, 0.2]}},
+            {"entity_id": "camera.drzwi", "state": "idle", "attributes": {"access_token": "sekret"}},
+            {"entity_id": "device_tracker.telefon", "state": "home", "attributes": {"latitude": 52.1}}]
+        status, body = self.post({"type": "get_states"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["result"], [{"entity_id": "light.hue_a", "state": "unavailable",
+                                                      "last_changed": "t",
+                                                      "attributes": {"friendly_name": "Hue A"}}])
+        self.assertNotIn("sekret", body)
+
+    def test_room_light_create(self):
+        self.ha.result = [{"entry_id": "X", "title": "Światło kuchnia"}]
+        cmd = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
+               "przekazniki": ["light.aqara_1"], "lampy": ["light.hue_a", "light.hue_b"]}
+        status, body = self.post(cmd)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["result"], {"entry_id": "E1", "title": "Światło salon"})
+        self.assertEqual(self.ha.commands, [{"id": 1, "type": "config_entries/get", "domain": "template"}])
+        steps = [(m, path, b) for m, path, b, _ in self.rest.calls]
+        self.assertEqual(steps[0], ("POST", "/api/config/config_entries/flow",
+                                    {"handler": "template", "show_advanced_options": False}))
+        self.assertEqual(steps[1], ("POST", "/api/config/config_entries/flow/abc123", {"next_step_id": "light"}))
+        opts = steps[2][2]
+        self.assertEqual(set(opts), {"name", "state", "turn_on", "turn_off"})
+        self.assertTrue(opts["state"].startswith(ha_admin.ROOM_MARK))
+        self.assertIn('["light.aqara_1"]', opts["state"])
+        self.assertEqual(opts["turn_off"], [{"action": "light.turn_off",
+                                             "target": {"entity_id": ["light.aqara_1"]}}])
+        actions = [a.get("action") for a in opts["turn_on"] if "action" in a]
+        self.assertEqual(actions, ["light.turn_on", "light.turn_on"])
+        self.assertEqual(opts["turn_on"][-1]["target"]["entity_id"], ["light.hue_a", "light.hue_b"])
+        line = self.log_lines()[0]
+        self.assertEqual((line["op"], line["nazwa"], line["status"]),
+                         ("bramka/swiatlo_pomieszczenia", "Światło salon", 200))
+
+    def test_room_light_exists_and_flow_error(self):
+        self.ha.result = [{"entry_id": "X", "title": "Światło salon"}]
+        cmd = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
+               "przekazniki": ["light.aqara_1"], "lampy": ["light.hue_a"]}
+        status, body = self.post(cmd)
+        self.assertEqual(status, 422)
+        self.assertEqual(json.loads(body)["error"]["code"], "exists")
+        self.assertEqual(self.rest.calls, [])
+        self.ha.result = []
+        self.rest.final = "error"
+        self.assertEqual(self.post(cmd)[0], 422)
+        self.assertEqual(self.rest.calls[-1][0:2], ("DELETE", "/api/config/config_entries/flow/abc123"))
+
+    def test_room_light_validation(self):
+        base = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
+                "przekazniki": ["light.aqara_1"], "lampy": ["light.hue_a"]}
+        bad = [{"nazwa": "Salon"}, {"nazwa": "Światło "}, {"nazwa": "Światło {{ x }}"},
+               {"przekazniki": []}, {"przekazniki": ["switch.a"]}, {"lampy": ["light.aqara_1"]},
+               {"lampy": ["light.a", "light.a"]}, {"przekazniki": "light.aqara_1"},
+               {"lampy": ["light.x' ~ states('y') ~ '"]}]
+        for change in bad:
+            self.assertEqual(self.post({**base, **change})[0], 400, change)
+        self.assertEqual(self.post({**base, "turn_on": []})[0], 403)
+        self.assertEqual(self.ha.commands, [])
+        self.assertEqual(self.rest.calls, [])
+
+    def test_room_light_delete_only_own(self):
+        self.ha.result = [{"entry_id": "E1", "title": "Światło salon"},
+                          {"entry_id": "E2", "title": "Temperatura średnia"}]
+        self.assertEqual(self.post({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": "E1"})[0], 200)
+        self.assertEqual(self.rest.calls[-1][0:2], ("DELETE", "/api/config/config_entries/entry/E1"))
+        n = len(self.rest.calls)
+        for eid in ("E2", "E9"):
+            status, body = self.post({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": eid})
+            self.assertEqual(status, 422, body)
+        self.assertEqual(self.post({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": "../x"})[0], 400)
+        self.assertEqual(len(self.rest.calls), n)
+
+    def test_options_render_valid_structure(self):
+        o = ha_admin.room_light_options("Światło salon", ["light.r1", "light.r2"], ["light.h1"])
+        self.assertEqual(o["turn_off"][0]["target"]["entity_id"], ["light.r1", "light.r2"])
+        wait = next(a for a in o["turn_on"] if "wait_template" in a)
+        self.assertTrue(wait["continue_on_timeout"])
+        self.assertEqual(o["state"].count("{{"), 1)
+
+
 class Gate(Base):
     def test_agent_token_required(self):
         self.assertEqual(self.post({"type": "config/area_registry/list"}, token=None)[0], 401)
@@ -255,7 +450,7 @@ class Gate(Base):
             self.assertEqual(status, 503)
             self.assertIn("brak danych logowania", body)
             # The allow-list still answers first, so smoke can test it before the token exists.
-            self.assertEqual(self.post({"type": "call_service"})[0], 403)
+            self.assertEqual(self.post({"type": "homeassistant/restart"})[0], 403)
 
     def test_ha_rejects_token_502(self):
         self.ha.token = "other"
