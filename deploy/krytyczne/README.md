@@ -1,0 +1,36 @@
+# CT 109 `krytyczne` — usługi krytyczne niezależne od CT 101
+
+[HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359). Po awarii pamięci CT 101 ([HOM-358](https://linear.app/pawel-linkshell-homelab/issue/HOM-358)) panel, przełączniki agentów, sejf i logowanie padły razem z aplikacjami. CT 109 ma je od tego oddzielić.
+
+| | |
+|---|---|
+| Kontener | CT 109 `krytyczne`, Debian 13, unprivileged, `nesting=1`, `keyctl=1`, `onboot=1` |
+| Zasoby | 2 rdzenie, 2 GiB RAM + 512 MiB swap, dysk 16 GB (`local-lvm`) |
+| Adres | `192.168.51.26`, MAC `BC:24:11:6C:09:26`, `krytyczne.home` (rezerwacja na routerze) |
+| Oprogramowanie | Docker Engine z repozytorium docker.com, rotacja logów kontenerów (10 MB × 3) |
+| Dostęp agenta | konto `claude` (grupa `docker`), klucz `claude@ct103-homelab-agent` tylko z `192.168.51.15`; w CT 103 `ssh krytyczne`. SSH tylko kluczem, bez roota |
+| Kopia | nocny `vzdump` (`all=1`) |
+| Aktualizacje | `unattended-upgrades` (tylko security + Docker, `53krytyczne-docker`); obrazy: Renovate + WUD po przeniesieniu stosów |
+| Panel | kafelek „Usługi krytyczne (CT 109)” w grupie „Hosty”, wiersz „CT 109” w „Systemy” |
+
+## Etapy
+
+1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
+2. i dalej: przenosiny stosów (Homepage, `homepage-dom`, `hoststats`, Gatus, Beszel, Pocket ID + oauth2-proxy, Vaultwarden) przez `ssh pve-op app-deploy <stos>` z `"ct": "109"` w `manifest.json` stosu. Plan w HOM-359. Przed przenosinami: `"live-restore": true` w `/etc/docker/daemon.json`, żeby nocna aktualizacja Dockera nie restartowała kontenerów.
+
+## Instalacja (raz)
+
+1. Z CT 103, ścieżką 3 (`ssh pve-ask`, zatwierdza właściciel; przełącznik Agenci → Claude musi być włączony); skrypt działa jako root na `pve`:
+
+   ```bash
+   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/krytyczne deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom359; mkdir /tmp/hom359; tar -C /tmp/hom359 -xf -; sudo bash /tmp/hom359/deploy/krytyczne/utworz-ct.sh; rm -rf /tmp/hom359 # HOM-359'
+   ```
+
+   Skrypt jest idempotentny: istniejący CT 109 tylko konfiguruje ponownie. Na końcu wypisuje klucz hosta.
+2. W CT 103 klucz hosta z wyjścia skryptu do `~/.ssh/known_hosts`, wpis `Host krytyczne` w `~/.ssh/config` (`HostName 192.168.51.26`, `User claude`, `IdentityFile ~/.ssh/id_ed25519`, `StrictHostKeyChecking yes`), potem `ssh krytyczne 'docker ps'`.
+3. Po pierwszej nocy: `ssh pve-op logs pve vzdump-check.service --since 1d` (CT 109 w zadaniu `vzdump`).
+
+## Zmiany
+
+- Konfiguracja aktualizacji: `ssh pve-op deploy-diff unattended-upgrades`, potem `deploy unattended-upgrades` (cel `109` w `manifest.json`).
+- Pliki z `ct/setup.sh`: ponowne uruchomienie kroku 1.

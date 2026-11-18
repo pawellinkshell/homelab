@@ -380,6 +380,14 @@
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md
         description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
         siteMonitor: http://192.168.51.12:8180/zdrowie
+    - Usługi krytyczne (CT 109):
+        icon: mdi-shield-home-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/krytyczne/README.md
+        description: Panel, logowanie i sejf niezależne od CT 101 · przenosiny w toku · CT 109 · 192.168.51.26
+        ping: 192.168.51.26
+        proxmoxNode: pve
+        proxmoxVMID: 109
+        proxmoxType: lxc
 
 - Sieć:
     - Router ASUS RT-AX89X:
