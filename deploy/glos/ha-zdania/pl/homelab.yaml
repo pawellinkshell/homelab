@@ -54,7 +54,7 @@ intents:
   HomelabPytajOPokoj:
     data:
     - sentences:
-      - (zgaś|zapal|włącz|wyłącz) [to|te] (światło|światła)
+      - (zgaś|zapal) [to|te] (światło|światła)
   HomelabAgd:
     data:
     - sentences:

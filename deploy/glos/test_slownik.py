@@ -11,27 +11,40 @@ Wymaga PyYAML, hassil i home-assistant-intents. Brak: skrypt sam tworzy venv w
 ~/.cache/homelab-glos-venv (albo $HOMELAB_GLOS_VENV) i uruchamia się w nim ponownie.
 """
 import os
+import shutil
 import subprocess
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WYMAGANE = ("pyyaml>=6,<7", "hassil", "home-assistant-intents")
+# Wersje przypięte do tego, co niesie HA 2026.11 (VM 100). Podbicie: razem z aktualizacją HA, w tym PR
+# (sprawdź wersje `hassil` i `home-assistant-intents` w manifeście jądra HA) i ponowny przebieg testu.
+WYMAGANE = ("pyyaml==6.0.3", "hassil==3.12.1", "home-assistant-intents==2026.10.27")
 
 
 def _w_venv():
+    """Venv powstaje w katalogu tymczasowym i trafia na miejsce dopiero po udanym `pip install`."""
     venv = os.environ.get("HOMELAB_GLOS_VENV") or os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "homelab-glos-venv")
     python = os.path.join(venv, "bin", "python")
-    if not os.path.exists(python):
-        subprocess.run([sys.executable, "-m", "venv", venv], check=True)
-        subprocess.run([python, "-m", "pip", "install", "-q", *WYMAGANE], check=True)
+    sprawdz = [python, "-c", "import yaml, hassil, home_assistant_intents"]
+    if not (os.path.exists(python) and subprocess.run(sprawdz, capture_output=True).returncode == 0):
+        shutil.rmtree(venv, ignore_errors=True)
+        tmp = venv + ".tmp-%d" % os.getpid()
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(os.path.dirname(venv), exist_ok=True)
+        try:
+            subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
+            subprocess.run([os.path.join(tmp, "bin", "python"), "-m", "pip", "install", "-q", *WYMAGANE], check=True)
+            os.rename(tmp, venv)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
     os.execv(python, [python, "-I", os.path.abspath(__file__), *sys.argv[1:]])
 
 
 try:
     import yaml
-    from hassil import Intents, recognize_all
+    from hassil import Intents, recognize_best
     from hassil.intents import TextSlotList
     from home_assistant_intents import get_intents
 except ImportError:
@@ -60,6 +73,9 @@ def intents_z(dane, wbudowane):
     return Intents.from_dict(d)
 
 
+METADANE = "hass_custom_sentence"
+
+
 def ha_intents(ha, wbudowane):
     """Wbudowane intencje HA z dołożonymi własnymi (tak ładuje je agent HA)."""
     d = {"language": wbudowane["language"],
@@ -68,7 +84,9 @@ def ha_intents(ha, wbudowane):
          "expansion_rules": wbudowane.get("expansion_rules", {}),
          "skip_words": wbudowane.get("skip_words", [])}
     for nazwa, blok in ha["intents"].items():
-        d["intents"].setdefault(nazwa, {"data": []})["data"].extend(blok["data"])
+        # Jak w HA: własne zdania mają pierwszeństwo przed wbudowanymi (metadane hass_custom_sentence).
+        wlasne = [{**b, "metadata": {**b.get("metadata", {}), METADANE: True}} for b in blok["data"]]
+        d["intents"].setdefault(nazwa, {"data": []})["data"].extend(wlasne)
     return Intents.from_dict(d)
 
 
@@ -83,15 +101,15 @@ def listy_slotow(s):
     }
 
 
-def dopasuj(intents, slot_lists, tekst, kontekst):
-    wyniki = recognize_all(tekst, intents, slot_lists=slot_lists, intent_context=kontekst or None) or []
-    return [r.intent.name for r in wyniki]
+def dopasuj(intents, slot_lists, tekst, kontekst, ha=False):
+    """Nazwa intencji, która wygrywa (dla HA: z pierwszeństwem własnych zdań); None = brak dopasowania."""
+    wynik = recognize_best(tekst, intents, slot_lists=slot_lists, intent_context=kontekst or None,
+                           best_metadata_key=METADANE if ha else None, best_slot_name="name" if ha else None)
+    return wynik.intent.name if wynik else None
 
 
 def kontekst_przykladu(s, p):
     ctx = dict(p.get("kontekst") or {})
-    if "area" in ctx:
-        ctx["area"] = ctx["area"]
     if p.get("domena"):
         ctx["domain"] = p["domena"]
     return ctx
@@ -114,16 +132,16 @@ class TestSlownik(unittest.TestCase):
         for kat in self.s["kategorie"]:
             for p in kat["przyklady"]:
                 ctx = kontekst_przykladu(self.s, p)
-                trafione = dopasuj(self.ha_i, self.sl, p["tekst"], ctx)
-                self.assertIn(p["intencja"], trafione,
-                              f"HA nie rozumie „{p['tekst']}” jako {p['intencja']} (kontekst {ctx}); trafione: {trafione}")
+                wygrywa = dopasuj(self.ha_i, self.sl, p["tekst"], ctx, ha=True)
+                self.assertEqual(p["intencja"], wygrywa,
+                                 f"HA rozumie „{p['tekst']}” (kontekst {ctx}) jako {wygrywa}, a nie {p['intencja']}")
 
     def test_przyklady_w_mowie(self):
         for kat in self.s["kategorie"]:
             for p in kat["przyklady"]:
                 ctx = kontekst_przykladu(self.s, p)
                 trafione = dopasuj(self.s2p_i, self.sl, p["tekst"], ctx)
-                self.assertTrue(trafione, f"Speech-to-Phrase nie zna „{p['tekst']}” (kontekst {ctx})")
+                self.assertIsNotNone(trafione, f"Speech-to-Phrase nie zna „{p['tekst']}” (kontekst {ctx})")
 
     def test_czasowniki_i_pokoje_w_przykladach(self):
         tekst = " ".join(p["tekst"] for k in self.s["kategorie"] for p in k["przyklady"])
@@ -134,8 +152,8 @@ class TestSlownik(unittest.TestCase):
             self.assertIn(p["miejscownik"], tekst, f"pokój „{p['nazwa']}” nie ma przykładu")
 
     def test_zdanie_spoza_slownika_nie_wchodzi(self):
-        self.assertEqual(dopasuj(self.s2p_i, self.sl, "opowiedz mi dowcip", {}), [])
-        self.assertEqual(dopasuj(self.ha_i, self.sl, "opowiedz mi dowcip", {}), [])
+        self.assertIsNone(dopasuj(self.s2p_i, self.sl, "opowiedz mi dowcip", {}))
+        self.assertIsNone(dopasuj(self.ha_i, self.sl, "opowiedz mi dowcip", {}, ha=True))
 
     def test_agd_ma_wpis_w_slownikach(self):
         for a in self.s["agd"]:

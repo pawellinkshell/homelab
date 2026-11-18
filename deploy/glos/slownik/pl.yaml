@@ -48,7 +48,7 @@ agd:
   - {nazwa: piekarnik, dopelniacz: piekarnika, encja: null, praca: "jest włączony", spoczynek: "jest wyłączony"}
 
 # Kategorie. Pola:
-#   tytul       nagłówek w ściągawce
+#   tytul       opis kategorii
 #   zdania      szablony dla Speech-to-Phrase: intencja (etykieta), szablony, opcjonalnie kontekst
 #   ha          WŁASNE intencje HA, tylko gdy wbudowany agent czegoś nie zna: intencja, szablony, sloty, kontekst
 #   przyklady   zdania, które muszą działać: tekst, intencja (oczekiwana w HA), opcjonalnie domena
@@ -88,7 +88,7 @@ kategorie:
         kontekst: {area: {slot: true}}
       # Bez pokoju i bez obszaru: pytanie o pokój (odpowiedź z intent_script, patrz README).
       - intencja: HomelabPytajOPokoj
-        szablony: ["(zgaś|zapal|włącz|wyłącz) [to|te] (światło|światła)"]
+        szablony: ["(zgaś|zapal) [to|te] (światło|światła)"]
     przyklady:
       - {tekst: "włącz światło w salonie", intencja: HassTurnOn}
       - {tekst: "włącz światło w pracowni", intencja: HassTurnOn}
@@ -101,6 +101,7 @@ kategorie:
       - {tekst: "zgaś światło", intencja: HassTurnOff, kontekst: {area: Kuchnia}}
       - {tekst: "zapal światło", intencja: HassTurnOn, kontekst: {area: Kuchnia}}
       - {tekst: "zgaś światło", intencja: HomelabPytajOPokoj}
+      - {tekst: "włącz światło", intencja: HassTurnOn, kontekst: {area: Kuchnia}}
       - {tekst: "wyłącz światła w domu", intencja: HassTurnOff}
 
   - id: jasnosc-barwa

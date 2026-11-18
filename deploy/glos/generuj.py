@@ -38,7 +38,7 @@ def rozwin(szablon, slownik):
     return re.sub(r"<(\w+)>", zamien, szablon)
 
 
-def _intents(wpisy, slownik, klucz, nazwa):
+def _intents(slownik, klucz):
     """Zbiera wpisy kategorii do słownika intents; `klucz` = 'zdania' albo 'ha'."""
     out = {}
     for kat in slownik["kategorie"]:
@@ -63,12 +63,12 @@ def listy(slownik):
 
 def buduj_s2p(slownik):
     return {"language": slownik["language"], "lists": listy(slownik),
-            "intents": _intents(None, slownik, "zdania", "s2p")}
+            "intents": _intents(slownik, "zdania")}
 
 
 def buduj_ha(slownik):
     return {"language": slownik["language"], "lists": listy(slownik),
-            "intents": _intents(None, slownik, "ha", "ha")}
+            "intents": _intents(slownik, "ha")}
 
 
 def buduj_intent_script(slownik):
