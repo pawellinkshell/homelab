@@ -30,6 +30,7 @@ services:
       NODE_EXTRA_CA_CERTS: /homelab-ca/homelab-ca.crt
     ports:
       - '2283:2283'
+    mem_limit: 2g  # HOM-358: peak 1.26 GB (Beszel 15–18.11)
     depends_on:
       - redis
       - database
@@ -47,6 +48,7 @@ services:
     #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
     volumes:
       - model-cache:/cache
+    mem_limit: 1280m  # HOM-358: peak 329 MB; CLIP + face models loaded ~1 GB
     env_file:
       - .env
     restart: always

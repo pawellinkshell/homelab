@@ -36,7 +36,7 @@ class Summary(unittest.TestCase):
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
 
-    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None):
+    def render(self, hosts=None, router=None, updates=None, mail=None, disk=None, mem=None):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
         disk = disk or {"procent": 76.0, "wolne_gb": 14.2}
         updates = updates or {}
@@ -45,7 +45,8 @@ class Summary(unittest.TestCase):
              mock.patch.object(self.h, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
              mock.patch.object(self.h, "mail_render", return_value=mail or MAIL_OK), \
-             mock.patch.object(self.h, "ct101_disk", return_value=disk):
+             mock.patch.object(self.h, "ct101_disk", return_value=disk), \
+             mock.patch.object(self.h, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
 
     def test_level_and_plain(self):
@@ -126,6 +127,25 @@ class Summary(unittest.TestCase):
         out = self.render()
         self.assertEqual((out["stan"], out["menu"]["Kopie i aktualizacje"]),
                          ("🟡 do sprawdzenia: kopie", {"n": 1, "poziom": 1}))
+
+    def test_ct101_mem_from_pve_and_warning(self):
+        # HOM-358: PVE `mem` of CT 101 (no page cache) from the Lenovo read; stale read = no alarm
+        gib = 2**30
+        self.h.STATE["lenovo"]["ok"] = {"ts": self.now - 60, "ct101_mem": (int(9.2 * gib), 10 * gib, 512 * 2**20, gib)}
+        m = self.h.ct101_mem(self.now)
+        self.assertEqual(m, {"procent": 92.0, "uzyte_gib": 9.2, "limit_gib": 10.0, "swap_procent": 50.0})
+        self.assertIsNone(self.h.ct101_mem(self.now + 3600))
+        self.h.STATE["lenovo"]["ok"] = {"ts": self.now, "ct101_mem": None}
+        self.assertIsNone(self.h.ct101_mem(self.now))
+        out = self.render(mem={"procent": 60.0, "uzyte_gib": 6.0, "limit_gib": 10.0, "swap_procent": 1.0})
+        self.assertEqual(out["stan"], "🟢 wszystko działa")
+        self.assertEqual(out["pamiec_ct101"]["procent"], 60.0)
+        out = self.render(mem=m)
+        self.assertEqual(out["stan"], "🟡 do sprawdzenia: hosty")
+        self.assertTrue(out["hosty"].endswith("· pamięć CT 101 92 % (9,2 z 10 GiB, swap 50 %)"), out["hosty"])
+        self.assertEqual(out["menu"]["Infrastruktura"], {"n": 1, "poziom": 1})
+        out = self.render(mem=dict(m, procent=97.0))
+        self.assertTrue(out["stan"].startswith("🔴 awaria"))
 
     def test_ct101_disk_field_and_warning(self):
         out = self.render()
