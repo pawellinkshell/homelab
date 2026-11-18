@@ -1,0 +1,39 @@
+# Własne zdania Home Assistanta (HOM-371): „zgaś / zapal światło”. Plik trafia do /config/custom_sentences/pl/
+# w VM 100 (README, „Zgaś i zapal światło”). Wbudowany polski agent zna „włącz / wyłącz”, nie zna „zgaś / zapal”.
+# Te same zdania są w ../../zdania/pl/homelab.yaml (Speech-to-Phrase), żeby rozpoznanie ich nie odrzuciło.
+language: pl
+intents:
+  HassTurnOff:
+    data:
+      - sentences:
+          - "zgaś (światło|światła) w {area}"
+          - "zgaś {area} światła"
+        slots:
+          domain: light
+      # Bez pokoju: tylko gdy urządzenie (satelita) ma przypisany obszar; HA go wstawia, telefon nie ma.
+      - sentences:
+          - "zgaś [to|te] (światło|światła)"
+        slots:
+          domain: light
+        requires_context:
+          area:
+            slot: true
+  HassTurnOn:
+    data:
+      - sentences:
+          - "zapal (światło|światła) w {area}"
+          - "zapal {area} światła"
+        slots:
+          domain: light
+      - sentences:
+          - "zapal [to|te] (światło|światła)"
+        slots:
+          domain: light
+        requires_context:
+          area:
+            slot: true
+  # Bez pokoju i bez obszaru urządzenia: pytanie o pokój (odpowiedź z intent_script, README).
+  HomelabPytajOPokoj:
+    data:
+      - sentences:
+          - "(zgaś|zapal) [to|te] (światło|światła)"
