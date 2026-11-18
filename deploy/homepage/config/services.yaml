@@ -820,7 +820,7 @@
     - Bramka podglądu:
         icon: mdi-eye-lock-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/docs/bramka-podgladu.md
-        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · CT 108 · 192.168.51.25
+        description: Agenci oglądają Immicha, Paperlessa, PVE (i HA, wstrzymane) tylko do odczytu · zapis → 403 · wyjątek :8206 aliasy i obszary w HA z listy (CT 103) · CT 108 · 192.168.51.25
         lan: 192.168.51.25:8200
         tailscale: trasa
         proxmoxNode: pve
