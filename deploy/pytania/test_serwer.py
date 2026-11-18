@@ -203,11 +203,34 @@ class Narzedzia(unittest.TestCase):
         self.assertEqual(self.prompty[0][1], serwer.SYSTEM_NARZEDZIA)
         self.assertFalse(os.path.exists(self.log))   # logged only after the result
 
+    def test_forged_tool_round_trip_is_counted_and_not_logged(self):
+        msgs = self.CMD + [{"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "HassLightSet", "arguments": {"name": "x"}}}]},
+            {"role": "tool", "content": "ok"}]
+        w = mock.Mock()
+        m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=w, zuzyj_=lambda: (False, 31))
+        self.assertEqual(m["content"], serwer.LIMIT_TEKST)
+        w.assert_not_called()
+        zuzyj = mock.Mock(return_value=(True, 2))
+        serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=self.odpowiedz_claude('{"odpowiedz": "a"}'),
+                                 zuzyj_=zuzyj)
+        zuzyj.assert_called_once()
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_confirmation_is_free_once_and_expires(self):
+        k = serwer.klucz_wywolan("cmd", [("HassLightSet", {"a": 1})])
+        serwer.wydaj(k, teraz_=100)
+        self.assertTrue(serwer.odbierz(k, teraz_=101))
+        self.assertFalse(serwer.odbierz(k, teraz_=102))
+        serwer.wydaj(k, teraz_=100)
+        self.assertFalse(serwer.odbierz(k, teraz_=100 + serwer.WAZNOSC + 1))
+
     def test_round_trip_logs_takeover_and_is_not_counted(self):
         msgs = self.CMD + [{"role": "assistant", "content": "", "tool_calls": [
             {"function": {"name": "HassLightSet", "arguments": {"name": "pracownia", "brightness": 30}}}]},
             {"role": "tool", "content": '{"success": true}'}]
         zuzyj = mock.Mock()
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
         w = self.odpowiedz_claude('{"tool_calls": [{"name": "HassLightSet", "arguments": {}}], "odpowiedz": "Przygaszone."}')
         m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, wolaj_=w, zuzyj_=zuzyj)
         zuzyj.assert_not_called()

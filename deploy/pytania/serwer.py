@@ -19,6 +19,7 @@ the answer is LIMIT_TEKST and Claude is not called. Every question logs "pytanie
 Stdlib only; Claude Code comes from the image (Dockerfile).
 """
 import datetime
+import hashlib
 import http.server
 import json
 import os
@@ -26,6 +27,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 MODEL_NAZWA = "claude:latest"
 CLAUDE = os.environ.get("CLAUDE_BIN", "claude")
@@ -64,6 +66,8 @@ potwierdź krótko, co zrobiono, albo powiedz, że się nie udało."""
 
 _blokada = threading.Lock()
 _blokada_dziennika = threading.Lock()
+_wydane = {}            # key of an issued tool call → expiry (monotonic); one free confirmation each
+WAZNOSC = 300           # seconds the confirmation of an issued tool call stays free
 
 
 def log(tekst):
@@ -341,17 +345,49 @@ def zapisz_przejecie(wiadomosci, plik=None):
         log(f"przejęcie: nie zapisano dziennika: {e}")
 
 
+def klucz_wywolan(polecenie, wywolania):
+    return hashlib.sha256(json.dumps([polecenie, wywolania], ensure_ascii=False, sort_keys=True)
+                          .encode()).hexdigest()
+
+
+def klucz_rozmowy(wiadomosci):
+    """Key of the command and the tool calls that follow it in a request."""
+    i = ostatnie_polecenie(wiadomosci)
+    w = []
+    for m in wiadomosci[i + 1:]:
+        if m.get("role") == "assistant":
+            w += _wywolania(m)
+    return klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), w)
+
+
+def wydaj(klucz, teraz_=None):
+    t = teraz_ if teraz_ is not None else time.monotonic()
+    with _blokada:
+        for k in [k for k, v in _wydane.items() if v < t]:
+            del _wydane[k]
+        _wydane[klucz] = t + WAZNOSC
+
+
+def odbierz(klucz, teraz_=None):
+    """True once per issued key, while it has not expired."""
+    t = teraz_ if teraz_ is not None else time.monotonic()
+    with _blokada:
+        return _wydane.pop(klucz, 0) >= t
+
+
 def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
     """One /api/chat request that carries tools → the assistant message (Ollama format); never raises.
     First request of a command: takes one unit from the daily counter. After the tool results
-    (last message has role "tool") the confirmation is not counted again, and the takeover is logged."""
+    (last message has role "tool") the confirmation is free and the takeover is logged, but only
+    when this server issued exactly those tool calls a moment ago; a forged request is counted
+    like a new command (the client's message shape alone never skips the limit)."""
     wolaj_ = wolaj_ or wolaj
     zuzyj_ = zuzyj_ or zuzyj
     wiadomosci = [m for m in d.get("messages", []) if isinstance(m, dict)]
     tresc = zapytanie_narzedzia(wiadomosci, spec)
     if tresc is None:
         return {"role": "assistant", "content": "Nie usłyszałem polecenia."}
-    po_narzedziach = wiadomosci[-1].get("role") == "tool"
+    po_narzedziach = wiadomosci[-1].get("role") == "tool" and odbierz(klucz_rozmowy(wiadomosci))
     if po_narzedziach:
         n = None
         zapisz_przejecie(wiadomosci)
@@ -371,6 +407,7 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
         log(f"{etykieta}: błąd: {e}")
         return {"role": "assistant", "content": BLAD_TEKST}
     if w and not po_narzedziach:
+        wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[ostatnie_polecenie(wiadomosci)]), w))
         log(f"{etykieta}: narzędzia {', '.join(x for x, _ in w)}")
         return {"role": "assistant", "content": "",
                 "tool_calls": [{"function": {"name": x, "arguments": a}} for x, a in w]}
