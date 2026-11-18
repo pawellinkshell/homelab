@@ -14,8 +14,8 @@
 | Panel | kafelek „Usługi krytyczne (CT 109)” w grupie „Hosty”, wiersz „CT 109” w „Systemy” |
 
 ## Etapy
+
 1. Utworzenie CT (ten katalog, [HOM-366](https://linear.app/pawel-linkshell-homelab/issue/HOM-366)); CT 109 utworzony 18.11.2026.
-1. Utworzenie CT (ten katalog).
 2. i dalej: przenosiny stosów (Homepage, `homepage-dom`, `hoststats`, Gatus, Beszel, Pocket ID + oauth2-proxy, Vaultwarden) przez `ssh pve-op app-deploy <stos>` z `"ct": "109"` w `manifest.json` stosu. Plan w HOM-359. Przed przenosinami: `"live-restore": true` w `/etc/docker/daemon.json`, żeby nocna aktualizacja Dockera nie restartowała kontenerów.
 
 ## Instalacja (raz)
