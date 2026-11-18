@@ -44,7 +44,9 @@ NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawd
             "wymiana": "brak testu smoke (HOM-257); sprawdź `docker compose ps` i https://wymiana.tail5ef6d5.ts.net/health",
             "tailnet": "brak testu smoke (HOM-296); sprawdź `docker compose ps` i adresy *.tail5ef6d5.ts.net z deploy/tailnet/README.md",
             "metryki": "brak testu smoke (HOM-360; zbieracz bez strony, stan widzi magazyn w CT 109); "
-                       "sprawdź healthcheck kontenera `metryki` i http://192.168.51.12:8180/zdrowie"}
+                       "sprawdź healthcheck kontenera `metryki` i http://192.168.51.12:8180/zdrowie",
+            "wud-krytyczne": "brak testu smoke (HOM-368; API za tokenem, stos w CT 109); "
+                             "sprawdź `docker compose ps` w CT 109 i wiersz „WUD (CT 109)” w kafelku „Aplikacje”"}
 
 
 def pve_op(op, stack):

@@ -228,7 +228,7 @@ class UpdateRows(unittest.TestCase):
             self.assertEqual(rows["Homepage"], "🟠 homepage → v1.9")
             self.assertEqual(rows["Immich"], "🟠 server → v3.4.1")      # CT 101 rows stay
             self.h.UPD["wud109_error"] = "URLError"
-            self.assertIn("WUD (CT 109)", dict(self.h.apps_rows()))
+            self.assertIn("What's Up Docker (CT 109)", dict(self.h.apps_rows()))
         finally:
             self.h.UPD.update(wud109=None, wud109_ts=None, wud109_error=None)
 

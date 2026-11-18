@@ -939,9 +939,9 @@ def apps_items():
         with LOCK:
             wud109, err109 = UPD["wud109"], UPD["wud109_error"]
         if WUD_KRYTYCZNE_URL and wud109 is None:
-            rows.append(("WUD (CT 109)", f"⚠️ brak danych z CT 109 ({err109 or 'pierwszy odczyt'})", None))
+            rows.append(("What's Up Docker (CT 109)", f"⚠️ brak danych z CT 109 ({err109 or 'pierwszy odczyt'})", None))
         elif err109:
-            rows.append(("WUD (CT 109)", "⚠️ nie odpowiada · dane sprzed chwili", None))
+            rows.append(("What's Up Docker (CT 109)", f"⚠️ nie odpowiada · dane z {when(UPD['wud109_ts'])}", None))
         for name, c in {**wud, **(wud109 or {})}.items():
             # Bez projektu compose to kontener jednorazowy (np. podgląd zrzutów), nie stos z repo.
             project = (c.get("labels") or {}).get("com.docker.compose.project")

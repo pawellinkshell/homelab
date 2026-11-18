@@ -22,6 +22,6 @@ Port 8190 jest otwarty w LAN, bo CT 109 jest nieuprzywilejowany i nie ma `iptabl
 2. W CT 109 (`ssh krytyczne`): `/opt/wud-krytyczne/wud.env` według `wud.env.example` (hasło i sekret sesji z `openssl rand`, chmod 600).
 3. `ssh pve-op app-deploy wud-krytyczne`.
 4. Token `read` przez `POST /api/profile/tokens` (jak dla WUD w CT 101), zapis w `/opt/homepage/.env` w CT 101 jako `HOSTSTATS_WUD_KRYTYCZNE_TOKEN`, potem `ssh pve-op app-deploy homepage` (restart `hoststats`).
-5. Kontrola: kafelek „Aplikacje” ma wiersz „WUD (CT 109)” ze stanem ✅.
+5. Kontrola: kafelek „Aplikacje” ma wiersz stosu „WUD (CT 109)” ze stanem ✅.
 
 Po przeniesieniu stosu `homepage` do CT 109 jego WUD (`wud` w tym stosie) trzeba ze stosu wyjąć, a WUD dla CT 101 postawić osobno; ten stos zostaje wtedy źródłem dla CT 109.
