@@ -173,6 +173,9 @@ class TestProjection(Base):
         ev += self.seq(("REVIEW_PASS", "HOM-7", None, {"pr": 1, "run": "r"}),
                        ("CHECK_PASSED", "HOM-7", None, {"oracle": "syntax"}))
         self.assertEqual(zd.project(ev, "HOM-7")["state"], "review-pass")  # a pass never moves it back
+        red_ci = self.seq(("CI_FAILED", "HOM-8", None, {"pr": 2, "sha": "a"}),
+                          ("CHECK_PASSED", "HOM-8", None, {"oracle": "syntax"}))
+        self.assertEqual(zd.project(red_ci, "HOM-8")["state"], "check-failed")  # local pass ≠ green CI
 
     def test_stan_cli(self):
         self.cli("dodaj", "RUN_STARTED", "--issue", "HOM-3", "--session", "j1", "--source", "handoff")

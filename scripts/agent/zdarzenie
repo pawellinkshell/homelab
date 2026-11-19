@@ -18,7 +18,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie lista [--issue HOM-xx] [-n 20]
     zdarzenie typy                      # the event types with their meaning
 
-Callers (handoff, nadzorca, pr-review, automerge) run `dodaj` through a wrapper that never
+Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
 fails them: a ledger error is a warning on stderr, the caller goes on.
 
 Exit codes: 0 ok, 2 bad usage or unknown type, 3 ledger write/read error, 4 no events.
@@ -46,6 +46,9 @@ TYPES = {
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_PASSED": (None, "an oracle of the Verifiability Matrix passed (data: oracle, kind; HOM-394)"),
     "CHECK_FAILED": ("check-failed", "an oracle of the Verifiability Matrix failed (data: oracle, kind, failed)"),
+    "CI_FAILED": ("check-failed", "CI on a PR head is red (data: pr, sha, run; once per head SHA)"),
+    "AUTOFIX_STARTED": (None, "pr-powiadomienia handed red CI to a fix session (data: attempt)"),
+    "AUTOFIX_GAVE_UP": ("waiting-owner", "red CI fix sessions gave up; the owner was asked"),
     "REVIEW_PASS": ("review-pass", "pr-review verdict PASS"),
     "REVIEW_FAIL": ("review-fail", "pr-review verdict FAIL"),
     "MERGE_REFUSED": ("waiting-owner-merge", "automerge refused the PR; the owner merges"),
@@ -141,7 +144,7 @@ def project(events, issue):
     """Current state of one issue as a fold over its events (no I/O)."""
     st = {"issue": issue, "state": "unknown", "since": None, "last": None, "events": 0,
           "runs": 0, "live_sessions": [], "prs": {}, "violations": [], "owner_asks": 0, "checks": {}}
-    live, seen_runs = [], set()
+    live, seen_runs, set_by = [], set(), None
     for e in events:
         if e.get("issue") != issue:
             continue
@@ -150,7 +153,7 @@ def project(events, issue):
         st["last"] = {"type": t, "ts": e.get("ts"), "source": e.get("source")}
         new = TYPES[t][0]
         if new:
-            st["state"], st["since"] = new, e.get("ts")
+            st["state"], st["since"], set_by = new, e.get("ts"), t
         sid = e.get("session")
         if t == "RUN_STARTED":
             st["runs"] += 1
@@ -161,7 +164,8 @@ def project(events, issue):
         elif t in ("CHECK_PASSED", "CHECK_FAILED") and d.get("oracle"):
             st["checks"][d["oracle"]] = "pass" if t == "CHECK_PASSED" else "fail"
             # HOM-394: the last failing oracle passing again ends the check-failed state.
-            if (t == "CHECK_PASSED" and st["state"] == "check-failed"
+            # A check-failed set by CI_FAILED (red CI on GitHub) is left alone.
+            if (t == "CHECK_PASSED" and st["state"] == "check-failed" and set_by == "CHECK_FAILED"
                     and "fail" not in st["checks"].values()):
                 st["state"], st["since"] = "checks-passed", e.get("ts")
         elif t == "OWNER_ASKED":
