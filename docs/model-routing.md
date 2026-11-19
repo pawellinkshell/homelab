@@ -30,6 +30,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | `host-op`: weryfikacja i raport | Cezar, `model: sonnet` w kroku | Sonnet | sam odczyt |
 | `agent-eval`: przypadki backup i snapshot | Cezar, `model: sonnet` w kroku | Sonnet | ten sam model co `pve-diagnoza` |
 | `agent-eval`: przypadek code | Cezar | Opus | ten sam model co `homelab-pr` |
+| `graf-proba`: suchy test grafu (HOM-388) | Cezar, `model: haiku` w węźle | Haiku | przepisuje podany werdykt, bez oceny |
 | Kroki-polecenia (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | brak | deterministyczne, 0 tokenów |
 | Bramka poleceń i triage | Jev (OpenRouter) | Jev | ułamki centa |
 
