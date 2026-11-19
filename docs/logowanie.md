@@ -91,7 +91,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
 | Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
 | Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
-| Cezar | `https://lab.home:4321` (`http://cezar.home`) | Pocket ID, potem basic auth `pawel` | `Cezar — panel` | tak (grupa `admin`) + hasło Caddy | `deploy/cezar/cezar-set-password` (domyślnie `pawel`); faktyczny login **do potwierdzenia** |
+| Cezar | `http://cezar.home` (przez Pocket ID tylko `https://lab.home:4321`) | basic auth `pawel`; przez lab.home najpierw Pocket ID | `Cezar — panel` | tak (grupa `admin`) + hasło Caddy | `deploy/cezar/cezar-set-password` (domyślnie `pawel`); faktyczny login **do potwierdzenia** |
 | Immich | `http://192.168.51.12:2283` | **do potwierdzenia** (Immich loguje e-mailem; rejestr: `admin`) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
 | Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `deploy/jellyfin/README.md` |
 | Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `deploy/navidrome/README.md` |
@@ -101,8 +101,8 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | Home Assistant | `http://192.168.51.11` | **do potwierdzenia** | `Home Assistant — <użytkownik>` | nie | rejestr sekretów |
 | FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | przygotowane (OIDC, HOM-231) | `deploy/filebrowser/README.md` |
 | Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `deploy/wymiana/README.md` |
-| Wizjer EZVIZ | `https://lab.home:1984` | Pocket ID, potem `wizjer` | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
-| Spliit | `https://lab.home:8120` | Pocket ID | — | tak (HOM-317) | Caddyfile `deploy/lab` |
+| Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
+| Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |
 | Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `deploy/pocket-id/README.md` |
 | Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
 | AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |

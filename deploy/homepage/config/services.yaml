@@ -127,7 +127,7 @@
         icon: mdi-doorbell-video
         href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
-        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: Pocket ID, potem wizjer"
+        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: wizjer · przez lab.home: Pocket ID"
         lan: 192.168.51.12:1984
         tailscale: trasa
     - Asystent głosowy:
@@ -162,7 +162,7 @@
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
         href: http://192.168.51.12:8120
-        description: "Wspólne wydatki z partnerką · login: Pocket ID"
+        description: "Wspólne wydatki z partnerką · login: brak w LAN · przez lab.home: Pocket ID"
         lan: 192.168.51.12:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
@@ -851,7 +851,7 @@
     - Cezar:
         icon: mdi-robot-outline
         href: http://cezar.home
-        description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: Pocket ID, potem pawel"
+        description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: pawel · przez lab.home: Pocket ID"
         lan: 192.168.51.16:80
         tailscale: cezar.tail5ef6d5.ts.net
         proxmoxNode: pve
