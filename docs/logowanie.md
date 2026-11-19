@@ -6,7 +6,7 @@
 
 > **Pocket ID, 15 listopada 2026 r.:** stos [`deploy/pocket-id`](https://github.com/pawellinkshell/homelab/tree/main/deploy/pocket-id) pod adresem `https://lab.home:1411` ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)). Żadna usługa nie jest jeszcze do niego podpięta; OIDC w usługach dopiero po udanym teście passkeya na iPhonie. Sekcja [Pocket ID: passkeye bez domeny](#pocket-id-passkeye-bez-domeny) niżej.
 
-> **Forward auth, 15 listopada 2026 r.:** przygotowane, wyłączone ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera, Homepage i Cezara, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth). Żadna usługa nie wymaga logowania przed udanym testem passkeya.
+> **Forward auth:** przygotowane 15 listopada 2026 r. ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)), włączane w [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317) dla Spliit, wizjera, panelu „Dom” i Cezara (`https://lab.home:4321`). Caddy w CT 107 pyta **oauth2-proxy** (stos `pocket-id`, profil `sso`) o sesję Pocket ID; jedno logowanie obejmuje wszystkie adresy `https://lab.home:<port>`. Wybór oauth2-proxy zamiast TinyAuth, plan dla Spliit, wizjera, Homepage i Cezara, wyjątki dla API i włączenie: [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#jedno-logowanie-forward-auth).
 
 ## Problem
 
@@ -183,7 +183,7 @@ Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin,
 
 Stan 17.11.2026:
 
-- Panel „Dom” działa bez logowania, jak każdy adres w domowej sieci; nie pokazuje żadnych danych, więc nie odsłania niczego poza listą skrótów. Logowanie grupą włącza się razem z jednym logowaniem ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)).
+- Panel „Dom” pod `https://lab.home:3001` wymaga jednego logowania z grupą `admin` albo `rodzina` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)); stary adres `http://192.168.51.26:3001` działa bez logowania (pokazuje tylko skróty, bez danych).
 - Panel admina zostaje tylko w domowej sieci po `http://`, jak dotąd. Logowanie grupą `admin` wymaga przeniesienia go na HTTPS (liczniki, przyciski Claude'a i wykresy wołają dziś adresy `http://`) i zamknięcia portu `3000` w LAN: [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337).
 - Grupy i konto `wiktoria` w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey Wiktorii zapisuje się na jej iPhonie pod `https://lab.home:1411`.
 

@@ -74,6 +74,12 @@ class TestSelection(unittest.TestCase):
         self.assertTrue({"manifests", "deploy-docs", "paperless-tests"} <= o)
         self.assertIn("deploy/paperless/terminy/test_terminy.py", scripts(["deploy/paperless/terminy/x.py"]))
 
+    def test_service_folders(self):
+        self.assertIn("service-facts", oracles(["foo.txt"]))  # HOM-380: always
+        self.assertNotIn("service-folder-tests", oracles(["foo.txt"]))
+        self.assertIn("service-folder-tests", oracles([".ai/cezar/services/paperless/card.md"]))
+        self.assertIn("service-folder-tests", oracles(["scripts/okf/service_facts.py"]))
+
     def test_poczta_by_shared_files(self):
         self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
         self.assertIn("poczta-tests", oracles(["deploy/homepage/hoststats/hoststats.py"]))

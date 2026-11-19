@@ -10,7 +10,7 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [updates](updates.md) - unattended-upgrades, Renovate, WUD, deploy of image updates
 * [network-ip](network-ip.md) - new static IP, DNS `*.home`, address map, ports
 * [media](media.md) - Jellyfin, Navidrome, beets, music import, Spotify recordings (Resona)
-* [documents](documents.md) - Paperless-ngx, consume folders, ASN, document backup
+* [documents](documents.md) - moved: Paperless is now a service folder (see below)
 * [mail](mail.md) - mailbox archive, webmail, odsiew triage, daily report
 * [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse
 * [vaultwarden](vaultwarden.md) - vault in CT 101: nightly DB copy, restore, /admin, emergency access
@@ -25,5 +25,11 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 * [tailscale](tailscale.md) - *.ts.net names for apps: sidecars, `tailnet` stack (immich, ha, pliki, status, kontenery), subnet route
 * [monitoring](monitoring.md) - per-stack/per-container metrics of CT 101 (stack `metryki` :8180), Beszel/Gatus pointers, store in CT 109
 * [nas](nas.md) - network disk: CT 106 Samba, /mnt/szybki HDD, nas-dysk, SMART/usage check, HOM-281
+
+## Service folders
+
+One folder per service in `.ai/cezar/services/<service>/` (HOM-380): read `card.md`; `generated.md` next to it holds the facts computed from `deploy/<service>/`. Domains: `.ai/cezar/domains/`.
+
+* [paperless](../cezar/services/paperless/card.md) - Paperless-ngx, consume folders, ASN, terminy/Claude/receipt steps, MCP, document backup
 
 Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.

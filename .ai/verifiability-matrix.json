@@ -7,10 +7,12 @@
     "secrets": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_secrets.py"], "what": "every secret path has a row in docs/sekrety.md"},
     "commits": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_commits.py"], "what": "English commit messages with HOM-xx (HOM-342)"},
     "syntax": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_syntax.py"], "what": "changed Python compiles, shell passes bash -n, JSON parses, YAML parses (tab lint without PyYAML)"},
+    "service-facts": {"kind": "static", "stage": "checks", "run": ["scripts/okf/service_facts.py"], "what": "service folders (HOM-380): generated.md equals the facts from deploy/<service>/, Homepage and backup scripts; invariants.yaml holds"},
     "links": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_links.py"], "what": "relative Markdown links resolve"},
     "homepage": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
     "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (docs/** or *.md) in the same PR; skipped for Renovate"},
+    "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_*.py"], "what": "service folder scripts (scripts/okf)"},
     "check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_*.py"], "what": "unit tests of the checks themselves"},
     "okf-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_okf.py"], "what": "check_okf.py tests"},
     "homepage-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_homepage.py"], "what": "check_homepage.py tests"},
@@ -45,7 +47,7 @@
       "id": "any",
       "name": "every change",
       "paths": ["*"],
-      "static": ["ip-map", "okf", "secrets", "commits", "syntax"],
+      "static": ["ip-map", "okf", "secrets", "commits", "syntax", "service-facts"],
       "behavioral": {"none": "repo-wide rules have no runtime; the behavioral oracles come from the specific types below"},
       "cross": ["pr-review"],
       "review": ["run_checks.py on the head passes: every static and behavioral oracle of the matrix for the PR's change types (run it, quote the summary)"]
@@ -76,6 +78,15 @@
       "behavioral": ["okf-check-tests"],
       "cross": ["pr-review"],
       "review": ["Every changed OKF card fact matches the code at HEAD (file:line), and `updated:` is the date of the change"]
+    },
+    {
+      "id": "service-folder",
+      "name": "Cezar service folder or domain (HOM-380)",
+      "paths": [".ai/cezar/services/*", ".ai/cezar/domains/*", "scripts/okf/*"],
+      "static": ["service-facts", "syntax"],
+      "behavioral": ["service-folder-tests"],
+      "cross": ["pr-review"],
+      "review": ["generated.md is only regenerated (`scripts/okf/service_facts.py --write <service>`), never edited by hand; card.md facts match deploy/<service>/"]
     },
     {
       "id": "checks",

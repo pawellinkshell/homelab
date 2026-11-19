@@ -286,6 +286,16 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 - **Ustawienia CT 103** (`~/.claude/settings.json`, poza repo): Opus z poziomem `medium`, automatyczne kompaktowanie przy ok. 200 tys. tokenów, ukryte zbędne skille. Konektory Gmail, Drive i Claude Docs są wyłączone dla projektu homelab (włączysz je przez `/mcp`).
 - **Review**: najwyżej 5 przebiegów `pr-review` na PR, potem decyzja właściciela.
 
+## Ścieżki zadania przed startem ([HOM-391](https://linear.app/pawel-linkshell-homelab/issue/HOM-391))
+
+`scripts/agent/affected-paths HOM-xx` podaje, które pliki repo zmieni zadanie, zanim ruszy sesja. Bez modelu, zawsze ten sam wynik dla tego samego tekstu:
+
+- ścieżki wpisane w opis i „Agent notes” (istniejące albo nowy plik w istniejącym katalogu, sama nazwa pliku, gdy jest jedna w repo);
+- mapa usług: nazwa stosu z `deploy/` albo karty OKF jako słowo (zwykłe słowa, np. `nas`, `media`, `lab`, tylko w `kodzie`);
+- karta OKF, do której należy znaleziona ścieżka.
+
+Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `AFFECTED_PATHS` w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nadzorca użyje tego przed startem zadania w kolejnym kroku.
+
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo).
