@@ -244,7 +244,11 @@ def plan(grupy, s, zgloszone, sprawdzarka):
         if wpis is None:
             reszta.append((tekst, g["licz"], powod))
             continue
-        ha_zna, mowa_zna = sprawdzarka.zna(s, wpis["przyklad"])
+        try:
+            ha_zna, mowa_zna = sprawdzarka.zna(s, wpis["przyklad"])
+        except Exception:  # noqa: BLE001 - one odd command must not stop the week
+            reszta.append((tekst, g["licz"], "hassil nie przetworzył zdania"))
+            continue
         if ha_zna and mowa_zna:
             reszta.append((tekst, g["licz"], "już w słowniku: sprawdź, czy pliki HA są wgrane (HOM-375)"))
             continue
@@ -256,7 +260,10 @@ def plan(grupy, s, zgloszone, sprawdzarka):
             kat["ha"].append(wpis["ha"])
         else:
             wpis = {**wpis, "ha": None}
-        bledy = sprawdzarka.bledy(proba)
+        try:
+            bledy = sprawdzarka.bledy(proba)
+        except Exception as e:  # noqa: BLE001 - e.g. a template hassil cannot parse
+            bledy = [f"hassil: {type(e).__name__}"]
         if bledy:
             reszta.append((tekst, g["licz"], "test hassil nie przechodzi: " + "; ".join(bledy[:3])))
             continue
@@ -398,9 +405,10 @@ def pobierz_dziennik():
     return r.stdout
 
 
-def _sprawdz(r, co):
+def _sprawdz(r, co, tresc=True):
+    """Raise on failure; tresc=False keeps stderr out (it may quote command texts: the log has counts only)."""
     if r.returncode != 0:
-        raise RuntimeError(f"{co}: kod {r.returncode}: {r.stderr.strip()[-300:]}")
+        raise RuntimeError(f"{co}: kod {r.returncode}" + (f": {r.stderr.strip()[-300:]}" if tresc else ""))
     return r.stdout.strip()
 
 
@@ -437,16 +445,16 @@ def otworz_pr(issue, s_nowy, dopisane, tyg):
         tekst = f.read()
     with open(SLOWNIK, "w", encoding="utf-8") as f:
         f.write(wstaw_blok(tekst, blok_kategorii(kategoria(s_nowy))))
-    _sprawdz(run([sys.executable, os.path.join(HERE, "generuj.py")], cwd=REPO), "generuj.py")
-    _sprawdz(run([sys.executable, os.path.join(HERE, "test_slownik.py")], cwd=REPO, timeout=900), "test_slownik.py")
+    _sprawdz(run([sys.executable, os.path.join(HERE, "generuj.py")], cwd=REPO), "generuj.py", tresc=False)
+    _sprawdz(run([sys.executable, os.path.join(HERE, "test_slownik.py")], cwd=REPO, timeout=900), "test_slownik.py",
+             tresc=False)
     zmiany = _sprawdz(run(["git", "-C", REPO, "status", "--porcelain"]), "git status")
     ha_zmiana = "ha-zdania/" in zmiany
     _sprawdz(run(["git", "-C", REPO, "add", "deploy/glos"]), "git add")
     msg = (f"Voice: dictionary entries from the takeover log, week {tyg} ({issue})\n\n"
            f"{len(dopisane)} repeated commands Claude took over, added to category przejecia by\n"
            "deploy/glos/przejecia.py (HOM-378); generated files from generuj.py.\n\n"
-           "OKF-unchanged: smart-home\n\n"
-           "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n")
+           "OKF-unchanged: smart-home\n")
     _sprawdz(run(["git", "-C", REPO, "commit", "-q", "-F", "-"], input=msg), "git commit")
     _sprawdz(run(["git", "-C", REPO, "push", "-q", "-u", "origin", galaz], timeout=120), "git push")
     url = _sprawdz(run(["gh", "pr", "create", "--base", "main", "--head", galaz,
@@ -487,7 +495,10 @@ def tryb_cron():
                  "test_slownik.py na origin/main")
         return subprocess.run([py, "-I", skrypt, "--uruchom"], cwd=wt).returncode
     finally:
+        galaz = run(["git", "-C", wt, "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
         run(["git", "-C", GLOWNE, "worktree", "remove", "--force", wt])
+        if galaz.endswith("-slownik-przejecia"):  # pushed already; the PR session makes its own worktree
+            run(["git", "-C", GLOWNE, "branch", "-D", galaz])
 
 
 def uruchom(dziennik_tekst, proba, teraz=None):

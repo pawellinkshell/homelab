@@ -3,6 +3,7 @@
 Run by test_slownik.py (it imports these classes, so CI runs them with the hassil venv):
   python3 deploy/glos/test_slownik.py
 """
+import copy
 import datetime
 import json
 import os
@@ -55,7 +56,9 @@ class TestPrzejecia(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import generuj
+        # Plan against the base dictionary: the fixtures must stay "new" after real weekly additions.
         cls.s = generuj.wczytaj()
+        cls.s["kategorie"] = [k for k in cls.s["kategorie"] if k.get("id") != przejecia.KATEGORIA]
         cls.spr = przejecia.Sprawdzarka()
         cls.grupy = przejecia.grupuj(przejecia.wczytaj_dziennik(DZIENNIK), TERAZ)
         cls.dop, cls.reszta, cls.s_nowy = przejecia.plan(cls.grupy, cls.s, {}, cls.spr)
@@ -95,6 +98,8 @@ class TestPrzejecia(unittest.TestCase):
         import yaml
         with open(przejecia.SLOWNIK, encoding="utf-8") as f:
             tekst = f.read()
+        # Base file without a `przejecia` block from earlier weeks (the block is replaced, so drop it first).
+        tekst = przejecia.wstaw_blok(tekst, "") if "  - id: przejecia\n" in tekst else tekst
         blok = przejecia.blok_kategorii(przejecia.kategoria(self.s_nowy))
         nowy = przejecia.wstaw_blok(tekst, blok)
         self.assertTrue(nowy.startswith(tekst[:200]))
@@ -134,6 +139,7 @@ class TestPrzejecia(unittest.TestCase):
                 mock.patch.object(przejecia, "otworz_pr", return_value=("https://x/pull/1", True)) as pr, \
                 mock.patch.object(przejecia, "skomentuj") as kom, \
                 mock.patch.object(przejecia, "przekaz", return_value=0) as prz, \
+                mock.patch("generuj.wczytaj", side_effect=lambda: copy.deepcopy(self.s)), \
                 mock.patch.object(przejecia, "log") as log:
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
             zad.assert_called_once_with("2026-W48", 3, 4)
@@ -152,6 +158,20 @@ class TestPrzejecia(unittest.TestCase):
             zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
             przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
             zad.assert_not_called(); pr.assert_not_called(); kom.assert_not_called()
+
+    def test_blad_hassil_jednego_polecenia_idzie_na_liste(self):
+        class Zepsuta:
+            def zna(self, s, p):
+                raise ValueError("parse")
+        dop, reszta, _ = przejecia.plan(self.grupy, self.s, {}, Zepsuta())
+        self.assertEqual(dop, [])
+        self.assertIn("hassil nie przetworzył zdania", {p for _, _, p in reszta})
+
+    def test_blad_kroku_bez_tresci(self):
+        r = przejecia.subprocess.CompletedProcess([], 1, "", "HA rozumie „zgaś lampkę w kuchni”")
+        with self.assertRaises(RuntimeError) as e:
+            przejecia._sprawdz(r, "test_slownik.py", tresc=False)
+        self.assertNotIn("lampkę", str(e.exception))
 
     def test_opis_pr_zamyka_zadanie(self):
         t = przejecia.opis_pr("HOM-999", self.dop, True)
