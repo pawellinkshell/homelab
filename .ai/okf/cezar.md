@@ -13,7 +13,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
 - Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows we ship are a linear `steps` list; `onFail` jumps back. A `graph:` key inside a v1 file is silently ignored, but a file with top-level `version: 2` + `nodes`/`edges` is a graph workflow (HOM-387, see Capabilities).
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
-- `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`).
+- `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`). The header may also carry `V: <type> | <row>` lines (Verifiability Matrix, HOM-394) that the reviewer grades as rows V1..Vn.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
 - `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see agent-browser) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
