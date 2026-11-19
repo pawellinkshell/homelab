@@ -12,7 +12,7 @@ stale_after: 2027-02-11T00:00:00Z
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
 - Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`; not injected into runs yet.
-- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows are a linear `steps` list; `onFail` jumps back; `graph:` is silently ignored.
+- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows we ship are a linear `steps` list; `onFail` jumps back. A `graph:` key inside a v1 file is silently ignored, but a file with top-level `version: 2` + `nodes`/`edges` is a graph workflow (HOM-387, see Capabilities).
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
 - `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`).
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
@@ -31,6 +31,16 @@ stale_after: 2027-02-11T00:00:00Z
 - Jev for background-session state (HOM-303): NO-GO, measurement only (`scripts/jev/sesje_stan_pomiar.py`, 153 tails, 87%); the supervisor saving (~13% of a tick) comes from one script call, not from Jev. Do not send session log tails to Jev.
 - CT 104 has no SSH keys to pve/ASUS/CT 101, no Docker; `pve-diag` (PVEAuditor token) is read-only; with `~dev/.config/homelab/bramka-token` present it reads via the agent gate `192.168.51.25:8203` (CT 108, HOM-309) (needed once the HOM-247 egress firewall is on).
 
+## Capabilities of installed Cezar 0.20.0 (HOM-387)
+Evidence: `cezar-api GET /health|/config|/workflows|/webhooks|/runs` on CT 104, plus the published package `@open-mercato/cezar@0.20.0` (`npm pack`, read in a scratch dir). Nothing was run or changed on hosts.
+| Item | Verdict | Evidence / workaround |
+|---|---|---|
+| Workflow graphs | **yes, untested** | Built-ins `fix-ci`, `review-council`, `implement-review-pr` carry a `graph` (nodes agent, check, loop, fork, join, if, gate.human, dispatch, github.*, notify.webhook; edges `from`→`to`). `dist/workflows/load.js`: a file with `version: 2` + `nodes` + `edges` loads as a graph. The old „graph ignored” came from a `graph:` key in a v1 file. Runs already keep `graphState`. HOM-388 |
+| Webhook / event at run end | **yes, off** | `CEZ_WEBHOOKS=1` + restart enables per-project receivers: `task.attention_required`, `review_ready`, `finished`, `failed`, `cancelled` (signed JSON, outbox with retries). Now `GET /webhooks` → 409, `capabilities.webhooks=false`. No start or PR event. Also graph node `notify.webhook` and SSE `GET /events`. Workaround: poll `GET /runs` into the ledger. HOM-389 |
+| CPU/RAM limit per run | **partial** | RAM only: workspace `resources.memoryLimitMb` (null now) samples the run's process-tree RSS and pauses it (resumable); not cgroups, no CPU. Peaks recorded per run (`peakRssBytes`, `peakProcCount`). Hard limit only `MemoryMax=6G` on the unit. Workaround: set `memoryLimitMb`; CPU via `CPUQuota=`. HOM-390 |
+| `affected_paths` before start | **no** | No such field in run or workflow schema; `diffStat` appears during the run, `impact` is post-hoc review. Workaround: own deterministic script (issue → paths, CODEOWNERS class) before `POST /runs`. HOM-391 |
+| Budget and retry limit per task | **partial** | Retries: `onFail.max` (default 2) and graph `loop.max`, per workflow, not per issue. Budget: `budgetUsd` only for dispatch/fork children; a top-level run has none; `overBudget` parks at turn end. Workaround: dispatcher counts runs and `costUsd` per issue in the ledger. HOM-392 |
+
 ## Do
 1. Read results yourself: `cezar-api runs | head`, `cezar-api show <id>`; never ask the owner.
 2. Task in Linear needs „Kryteria akceptacji”; prompts in `.ai/cezar/` are English.
@@ -39,7 +49,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Don't
 - Never enable `tailscale funnel` for Cezar; port 4321 stays on 127.0.0.1.
 - Never give CT 104 broader tokens than minimal; one token per service.
-- Do not rely on `graph:` in workflow files.
+- Do not put a `graph:` key into a v1 (`steps`) file; graphs are `version: 2` files only, not yet tried here (HOM-388).
 
 ## Check
 - `cezar-api runs | head -5` (state, workflow, cost); see also `agent-workflow` for review limits.
