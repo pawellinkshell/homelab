@@ -49,7 +49,6 @@ ROOT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "README.md", "mkdocs.yml", "renova
 # they count only as `code` or inside a path.
 ASCII_WORDS = {"nas", "lab", "smoke", "krytyczne", "zdrowie", "backup", "updates", "media",
                "mail", "documents", "secrets", "finance", "monitoring", "tailscale"}
-CLASS_ORDER = {"A": 0, "B": 1, "C": 2, "owner": 2}
 URL_RE = re.compile(r"\w+://\S+")
 CODE_RE = re.compile(r"`([^`\n]+)`")
 PATH_RE = re.compile(r"(?<![\w@.:/-])((?:[\w.-]+/)+[\w.*-]*)")
@@ -65,7 +64,14 @@ def load(name, path):
 
 
 def classify_fn():
-    return load("automerge_mod", HERE / "automerge").classify
+    """automerge's rule for one path: classify(), then class B files the owner merges anyway
+    (compose, Dockerfile, *.env.example, ts-config/: runtime_file())."""
+    am = load("automerge_mod", HERE / "automerge")
+
+    def classify(path):
+        cls = am.classify(path)
+        return "owner" if cls == "B" and am.runtime_file(path) else cls
+    return classify
 
 
 def tracked(repo):
@@ -146,6 +152,9 @@ def words(text):
 
 
 def class_of(path, classify):
+    # A whole-stack glob (deploy/<stack>/**) is graded by its directory, so B for an app
+    # stack, although the stack also holds owner-only files: the issue named the stack,
+    # not a compose file. A named compose/.env.example/Dockerfile path is "owner".
     probe = path.split("*")[0]
     probe = probe + "x" if probe.endswith("/") or not probe else probe
     return classify(probe) or "owner"
@@ -184,7 +193,8 @@ def compute(text, repo=REPO, classify=None):
             add(card, f"okf:{hit[0]}")
     paths = [{"path": p, "class": class_of(p, classify), "new": e["new"], "source": e["source"]}
              for p, e in sorted(found.items())]
-    overall = (max((p["class"] for p in paths), key=CLASS_ORDER.get) if paths else "unknown")
+    got = {p["class"] for p in paths}
+    overall = next((c for c in ("C", "owner", "B", "A") if c in got), "unknown")
     return {"paths": paths, "class": overall}
 
 

@@ -33,6 +33,8 @@ FILES = {
     "scripts/finanse/import.py": "",
     "deploy/jellyfin/docker-compose.yml": "",
     "deploy/jellyfin/README.md": "",
+    "deploy/jellyfin/.env.example": "",
+    "deploy/jellyfin/Dockerfile": "",
     "deploy/homepage/config/services.yaml": "",
     "deploy/nas/README.md": "",
     "deploy/nightly-backup/run.sh": "",
@@ -130,6 +132,18 @@ class Classes(Base):
         paths, cls = self.run_("Stos `vaultwarden` i deploy/nightly-backup/run.sh")
         self.assertEqual(paths["deploy/vaultwarden/**"]["class"], "owner")
         self.assertEqual(paths["deploy/nightly-backup/run.sh"]["class"], "C")
+        self.assertEqual(cls, "C")
+
+    def test_runtime_files_of_app_stack_are_owner(self):
+        paths, cls = self.run_("Zmiana deploy/jellyfin/docker-compose.yml, deploy/jellyfin/.env.example, "
+                               "deploy/jellyfin/Dockerfile i deploy/jellyfin/README.md")
+        for f in ("docker-compose.yml", ".env.example", "Dockerfile"):
+            self.assertEqual(paths["deploy/jellyfin/" + f]["class"], "owner", f)
+        self.assertEqual(paths["deploy/jellyfin/README.md"]["class"], "B")
+        self.assertEqual(cls, "owner")
+
+    def test_c_wins_over_owner_regardless_of_order(self):
+        _, cls = self.run_("deploy/jellyfin/.env.example i scripts/agent/linear")
         self.assertEqual(cls, "C")
 
     def test_docs_only_is_a(self):
