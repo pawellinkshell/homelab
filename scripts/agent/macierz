@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""macierz: executability matrix of open HOM issues, before the supervisor starts any (HOM-382).
+
+Code, not a model, decides which issues may start. For every open issue (Linear states
+backlog/unstarted/started) the matrix gives `executable: true/false`, a status and the reasons:
+
+    blocked   label czeka-na-właściciela                                  (rule owner-wait)
+              a `blocked by` issue not Done/Canceled and no merged PR of it in the ledger
+                                                                          (rule blocked-by)
+              an unmerged PR of the issue already had REVIEW_LIMIT (5) reviews in the ledger
+                                                                          (rule retry-limit)
+    running   a live background session works on the issue               (rule running)
+    queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
+              or the affected paths of another live session's issue     (rule collision-session)
+    ready     none of the above: executable
+
+Affected paths come from scripts/agent/affected-paths (HOM-391): paths named in the issue text
+and `deploy/<stack>/**`; only when there are none, the `code_refs` of the OKF cards and service
+folders the issue names (collision_paths). Top-level directories and cards found only because they
+cover another path do not count. An issue without paths cannot collide (note no-paths).
+
+The decision `evaluate(inputs)` is a pure function: no clock, no I/O, input order does not matter
+(same inputs = same output, tested). `gather()` reads the inputs:
+Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --json`, the ledger
+(`scripts/agent/zdarzenie`).
+
+    macierz [HOM-x ...] [--json]            # all open issues, or only these rows
+    macierz --inputs FILE [--json]          # decide from saved inputs (replay, tests)
+    macierz --save-inputs FILE              # also write the gathered inputs
+    macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
+
+--log writes an event only when the row differs from the issue's last ledger event (a
+TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows.
+Exit codes: 0 ok, 2 bad usage, 3 an input could not be read (nothing decided).
+"""
+import argparse
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LINEAR = os.environ.get("MACIERZ_LINEAR", str(HERE / "linear"))
+SESJE_STAN = os.environ.get("MACIERZ_SESJE_STAN", str(HERE / "sesje-stan"))
+AFFECTED = os.environ.get("MACIERZ_AFFECTED", str(HERE / "affected-paths"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
+GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
+WAIT_LABEL = "czeka-na-właściciela"
+REVIEW_LIMIT = 5                     # CLAUDE.md: at most 5 pr-review runs per PR
+DONE_STATES = ("completed", "canceled")
+LIVE_STATES = ("working", "stalled", "uncertain", "limit-or-error", "asking-owner")
+IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
+ISSUE_RE = re.compile(r"HOM-\d{1,5}")
+RULES = ("owner-wait", "blocked-by", "retry-limit", "running", "collision-pr", "collision-session")
+BLOCKING = {"owner-wait", "blocked-by", "retry-limit"}
+
+
+def load(name, path):
+    loader = SourceFileLoader(name, str(path))
+    mod = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def num(issue):
+    return int(issue.split("-")[1])
+
+
+# ---------- paths ----------
+
+def _wild(p):
+    return any(c in p for c in "*?[")
+
+
+def _base(p):
+    return re.split(r"[*?\[]", p, maxsplit=1)[0]
+
+
+def overlap(a, b):
+    """True when two repo paths/dirs/globs can name a common file (over-approximates)."""
+    a = a if _wild(a) else a.rstrip("/")
+    b = b if _wild(b) else b.rstrip("/")
+    wa, wb = _wild(a), _wild(b)
+    if not wa and not wb:
+        return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+    if wa and wb:
+        x, y = _base(a), _base(b)
+        return x.startswith(y) or y.startswith(x)
+    if wb:
+        a, b = b, a                          # a: the glob, b: the plain path
+    base = _base(a)
+    return (fnmatch.fnmatchcase(b, a) or (b + "/").startswith(base) or base.startswith(b + "/"))
+
+
+def collisions(paths_a, paths_b):
+    """Sorted pairs (a, b) that overlap."""
+    return sorted((x, y) for x in set(paths_a) for y in set(paths_b) if overlap(x, y))
+
+
+# ---------- the decision (pure) ----------
+
+def pr_issues(pr):
+    """Issues a PR belongs to: `Closes HOM-x` in title/body, or hom-x in the branch name."""
+    text = f'{pr.get("title") or ""}\n{pr.get("body") or ""}'
+    got = set(re.findall(r"(?i)\b(?:closes|fixes|resolves)\s+(HOM-\d+)", text))
+    got |= {f"HOM-{n}" for n in re.findall(r"(?i)(?<![a-z0-9])hom-(\d+)(?!\d)", pr.get("headRefName") or "")}
+    return {i.upper() for i in got}
+
+
+def project(events, issue):
+    """Ledger facts the matrix needs: {pr: [reviews, merged]} for one issue (fold, no I/O)."""
+    prs, seen = {}, set()
+    for e in events:
+        if e.get("issue") != issue:
+            continue
+        d = e.get("data") or {}
+        pr = d.get("pr")
+        if pr is None:
+            continue
+        p = prs.setdefault(str(pr), {"reviews": 0, "merged": False})
+        if e.get("type") in ("REVIEW_PASS", "REVIEW_FAIL"):
+            run = d.get("run")
+            if run and (str(pr), run) in seen:
+                continue
+            seen.add((str(pr), run))
+            p["reviews"] += 1
+        elif e.get("type") == "PR_MERGED":
+            p["merged"] = True
+    return prs
+
+
+def live_sessions(sessions):
+    """{issue: [session ids]} of live background issue sessions."""
+    out = {}
+    for s in sessions:
+        name = s.get("name") or ""
+        if any(name.startswith(p) for p in IGNORE) or s.get("state") not in LIVE_STATES:
+            continue
+        m = ISSUE_RE.search(name)
+        if m:
+            out.setdefault(m.group(0), []).append(str(s.get("id")))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def priority_rank(p):
+    """Linear priority 1 urgent .. 4 low, 0 none → 1..5 (lower starts first)."""
+    return p if isinstance(p, int) and 1 <= p <= 4 else 5
+
+
+def evaluate(inputs):
+    """inputs = {issues, prs, sessions, events, paths} → {"rows": [...]}, sorted by issue number.
+
+    issues:   [{issue, title, state, labels, priority, blocked_by: [{issue, state_type}]}]
+    prs:      [{number, title, body, headRefName, files: [path]}]   (open PRs)
+    sessions: [{id, name, state}]                                    (sesje-stan --json)
+    events:   [ledger events]                                        (file order)
+    paths:    {issue: [path]}                                        (affected paths)
+    """
+    issues = sorted(inputs.get("issues", []), key=lambda i: num(i["issue"]))
+    prs = sorted(inputs.get("prs", []), key=lambda p: int(p["number"]))
+    events = inputs.get("events", [])
+    paths = {k: sorted(set(v)) for k, v in (inputs.get("paths") or {}).items()}
+    live = live_sessions(inputs.get("sessions", []))
+    rows = []
+    for i in issues:
+        iid, reasons, notes = i["issue"], [], []
+
+        def why(rule, detail):
+            reasons.append({"rule": rule, "detail": detail})
+        if WAIT_LABEL in (i.get("labels") or []):
+            why("owner-wait", f"etykieta {WAIT_LABEL}")
+        for dep in sorted(i.get("blocked_by") or [], key=lambda d: num(d["issue"])):
+            if dep.get("state_type") in DONE_STATES:
+                continue
+            if any(p["merged"] for p in project(events, dep["issue"]).values()):
+                continue
+            why("blocked-by", f'{dep["issue"]} ({dep.get("state") or dep.get("state_type") or "?"})')
+        for pr, p in sorted(project(events, iid).items(), key=lambda kv: int(kv[0])):
+            if not p["merged"] and p["reviews"] >= REVIEW_LIMIT:
+                why("retry-limit", f'PR #{pr}: {p["reviews"]}/{REVIEW_LIMIT} recenzji')
+        if iid in live:
+            why("running", "żywa sesja " + ", ".join(live[iid]))
+        own = paths.get(iid, [])
+        if not own:
+            notes.append("no-paths")
+        for pr in prs:
+            if iid in pr_issues(pr):
+                continue
+            hit = collisions(own, pr.get("files") or [])
+            if hit:
+                who = ",".join(sorted(pr_issues(pr), key=num)) or "?"
+                why("collision-pr", f'PR #{pr["number"]} ({who}): {hit[0][1]}')
+        for other in sorted(live, key=num):
+            if other == iid:
+                continue
+            hit = collisions(own, paths.get(other, []))
+            if hit:
+                why("collision-session", f"sesja {other}: {hit[0][1]}")
+        rules = {r["rule"] for r in reasons}
+        status = ("blocked" if rules & BLOCKING else "running" if "running" in rules
+                  else "queue" if rules else "ready")
+        rows.append({"issue": iid, "title": i.get("title") or "", "executable": not reasons,
+                     "status": status, "reasons": reasons, "notes": notes, "paths": own,
+                     "priority": priority_rank(i.get("priority"))})
+    return {"rows": rows}
+
+
+def key(row):
+    """What a ledger event records about a row; equal keys = no new event."""
+    return {"status": row["status"], "reasons": [f'{r["rule"]}: {r["detail"]}' for r in row["reasons"]]}
+
+
+def changes(rows, events):
+    """Ledger events (type, issue, data) for rows whose decision differs from the last event."""
+    last = {}
+    for e in events:
+        if e.get("issue"):
+            last[e["issue"]] = e
+    out = []
+    for r in rows:
+        if r["status"] == "running":
+            continue
+        etype = "TASK_READY" if r["executable"] else "TASK_BLOCKED"
+        e = last.get(r["issue"])
+        if e and e.get("type") == etype and (e.get("data") or {}).get("key") == key(r):
+            continue
+        out.append((etype, r["issue"], {"key": key(r)}))
+    return out
+
+
+# ---------- inputs (I/O) ----------
+
+ISSUES_Q = """query($f: IssueFilter, $n: Int, $after: String) {
+  issues(filter: $f, first: $n, after: $after) {
+    nodes { identifier title description priority updatedAt state { name type }
+      labels { nodes { name } }
+      inverseRelations { nodes { type issue { identifier state { name type } } } } }
+    pageInfo { hasNextPage endCursor } } }"""
+
+
+def linear_issues(gql, limit=200):
+    f = {"team": {"key": {"eq": "HOM"}}, "state": {"type": {"in": ["backlog", "unstarted", "started"]}}}
+    out, after = [], None
+    while len(out) < limit:
+        res = gql(ISSUES_Q, {"f": f, "n": 50, "after": after})["issues"]
+        for n in res["nodes"]:
+            out.append({
+                "issue": n["identifier"], "title": n["title"], "description": n.get("description") or "",
+                "priority": n.get("priority"), "updatedAt": n.get("updatedAt"),
+                "state": n["state"]["name"], "state_type": n["state"]["type"],
+                "labels": sorted(lb["name"] for lb in n["labels"]["nodes"]),
+                "blocked_by": [{"issue": r["issue"]["identifier"], "state": r["issue"]["state"]["name"],
+                                "state_type": r["issue"]["state"]["type"]}
+                               for r in n["inverseRelations"]["nodes"] if r["type"] == "blocks"]})
+        if not res["pageInfo"]["hasNextPage"]:
+            break
+        after = res["pageInfo"]["endCursor"]
+    return out
+
+
+def open_prs():
+    cmd = [GH, "pr", "list", "--state", "open", "--limit", "100",
+           "--json", "number,title,body,headRefName,files"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError("gh pr list: " + (r.stderr or r.stdout).strip()[:300])
+    return [{"number": p["number"], "title": p.get("title") or "", "body": p.get("body") or "",
+             "headRefName": p.get("headRefName") or "",
+             "files": sorted(f["path"] for f in (p.get("files") or []))} for p in json.loads(r.stdout)]
+
+
+def sessions_now():
+    r = subprocess.run([sys.executable, SESJE_STAN, "--json"], capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError("sesje-stan: " + (r.stderr or r.stdout).strip()[:300])
+    return [{"id": s.get("id"), "name": s.get("name"), "state": s.get("state")}
+            for s in json.loads(r.stdout or "[]")]
+
+
+def collision_paths(found):
+    """The paths of one affected-paths result that count for collisions (pure).
+
+    Precise first: paths named in the text and `deploy/<stack>/**` of a named stack. Only when
+    there are none, the code_refs of the named OKF cards and service folders (a card word such as
+    „Cezar” in passing would otherwise queue every Cezar issue). Never a card added only because it
+    covers another path (okf:…), never a top-level directory (`scripts/`, `deploy/**`)."""
+    def has(p, prefixes):
+        return any(s.startswith(x) for s in p["source"] for x in prefixes)
+    strong = [p["path"] for p in found if has(p, ("text", "stack:"))]
+    weak = [p["path"] for p in found if has(p, ("card:", "service:"))]
+    return sorted({p for p in (strong or weak) if "/" in _base(p).rstrip("/")
+                   or (not _wild(p) and not p.endswith("/") and "." in p)})
+
+
+def affected(issues):
+    """{issue: [path]} via affected-paths compute() and collision_paths()."""
+    ap = load("affected_paths_mod", AFFECTED)
+    classify = ap.classify_fn()
+    return {i["issue"]: collision_paths(ap.compute(f'{i["title"]}\n{i.get("description") or ""}',
+                                                   classify=classify)["paths"])
+            for i in issues}
+
+
+def gather(sessions=None, gql=None):
+    """All inputs of evaluate(). Raises RuntimeError when one cannot be read."""
+    try:
+        gql = gql or load("linear_mod", LINEAR).gql
+        issues = linear_issues(gql)
+    except Exception as e:  # noqa: BLE001 - linear raises its own Fail type
+        raise RuntimeError(f"Linear: {e}") from e
+    sessions = sessions if sessions is not None else sessions_now()
+    sessions = [{"id": s.get("id"), "name": s.get("name"), "state": s.get("state")} for s in sessions]
+    events, _ = load("zdarzenie_mod", ZDARZENIE).read()
+    paths = affected(issues)
+    for i in issues:
+        i.pop("description", None)  # paths already hold what the text says; keeps inputs small
+    return {"issues": issues, "prs": open_prs(), "sessions": sessions, "events": events, "paths": paths}
+
+
+def log_changes(rows, events, source="macierz"):
+    """Write the changed rows to the ledger. A failure only warns. Returns the count written."""
+    n = 0
+    for etype, issue, data in changes(rows, events):
+        cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--issue", issue, "--source", source,
+               "--data", json.dumps(data, ensure_ascii=False)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            err = (r.stderr or r.stdout).strip() if r.returncode else ""
+        except (OSError, subprocess.SubprocessError) as e:
+            err = str(e)
+        if err:
+            print(f"macierz: ledger {etype} {issue}: {err[:200]}", file=sys.stderr)
+        else:
+            n += 1
+    return n
+
+
+# ---------- CLI ----------
+
+def fmt(r):
+    why = "; ".join(f'{x["rule"]}: {x["detail"]}' for x in r["reasons"])
+    notes = f' [{",".join(r["notes"])}]' if r["notes"] else ""
+    return f'{r["issue"]:<8} {r["status"]:<8} P{r["priority"]} {why or "-"}{notes}'
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="macierz", description=__doc__.split("\n")[0])
+    p.add_argument("issues", nargs="*", help="only these rows (HOM-xx)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--inputs", help="decide from a saved inputs JSON file")
+    p.add_argument("--save-inputs", help="write the gathered inputs to this file")
+    p.add_argument("--log", action="store_true", help="ledger events for changed rows")
+    a = p.parse_args(argv)
+    for i in a.issues:
+        if not ISSUE_RE.fullmatch(i):
+            p.error(f"issue must look like HOM-123, got {i}")
+    if a.inputs:
+        inputs = json.loads(Path(a.inputs).read_text(encoding="utf-8"))
+    else:
+        try:
+            inputs = gather()
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+            print(f"macierz: input: {e}", file=sys.stderr)
+            return 3
+    if a.save_inputs:
+        Path(a.save_inputs).write_text(json.dumps(inputs, ensure_ascii=False, indent=1), encoding="utf-8")
+    rows = evaluate(inputs)["rows"]
+    if a.log:
+        log_changes(rows, inputs.get("events", []))
+    if a.issues:
+        rows = [r for r in rows if r["issue"] in a.issues]
+    if a.json:
+        print(json.dumps({"rows": rows}, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            print(fmt(r))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

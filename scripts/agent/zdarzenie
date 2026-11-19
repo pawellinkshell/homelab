@@ -11,7 +11,7 @@ One line = one event:
 background job id (`claude agents`); pr-review and automerge pass the caller's
 CLAUDE_CODE_SESSION_ID; null when there is none (nadzorca decisions). No implicit default.
 The file is only ever appended to, under an exclusive flock, one write() per line. Readers
-(`stan`, `lista`, HOM-382 matrix, HOM-384 replay) skip lines they cannot parse.
+(`stan`, `lista`, HOM-382 matrix `scripts/agent/macierz`, HOM-384 replay) skip lines they cannot parse.
 
     zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON] [k=v ...]
     zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
@@ -44,6 +44,7 @@ ISSUE_RE = re.compile(r"HOM-\d{1,5}")
 # The only place event types are defined. type -> (state it moves the issue to or None, meaning)
 TYPES = {
     "TASK_READY": ("ready", "the issue can start (matrix/supervisor saw it free)"),
+    "TASK_BLOCKED": ("blocked", "the matrix (HOM-382) found the issue not executable (data: key)"),
     "TASK_SKIPPED": ("skipped", "the supervisor chose not to start the issue now"),
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_PASSED": (None, "an oracle of the Verifiability Matrix passed (data: oracle, kind; HOM-394)"),

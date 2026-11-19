@@ -58,10 +58,36 @@ def iss(n, upd="2026-11-17T10:00:00Z", labels=()):
             "labels": list(labels)}
 
 
+class AllReady(dict):
+    """Matrix stub: every issue executable unless set otherwise (HOM-382)."""
+
+    def get(self, issue, default=None):
+        return dict.get(self, issue, {"issue": issue, "executable": True, "status": "ready",
+                                      "priority": 5, "paths": [], "reasons": []})
+
+    def __getitem__(self, issue):
+        return self.get(issue)
+
+
+def row(issue, executable=True, priority=5, paths=(), status=None):
+    return {"issue": issue, "executable": executable, "priority": priority, "paths": list(paths),
+            "status": status or ("ready" if executable else "blocked"), "reasons": []}
+
+
 class FakeActs:
-    def __init__(self, check=0, start_codes=None):
+    def __init__(self, check=0, start_codes=None, matrix=None):
         self.stopped, self.parked, self.started = [], [], []
         self._check, self._start = check, start_codes or {}
+        self._matrix = AllReady(matrix or {})
+        self.matrix_logged = []
+
+    def matrix(self, sessions):
+        if isinstance(self._matrix.get("boom"), Exception):
+            raise self._matrix.get("boom")
+        return self._matrix, []
+
+    def log_matrix(self, rows, events):
+        self.matrix_logged.append(len(rows))
 
     def stop(self, sid):
         self.stopped.append(sid)
@@ -275,6 +301,74 @@ class TickTest(unittest.TestCase):
     def test_check_not_ok_no_candidates(self):
         rec = nz.tick(FULL[:2], FakeLinear(open_=[iss(20)]), state(), FakeActs(check=4), NOW, NoModel())
         self.assertIn("exit 4", rec["notes"][0])
+
+
+class MatrixTest(unittest.TestCase):
+    """HOM-382: candidates only from executable rows; the script orders the starts."""
+
+    def start(self, n):
+        return {"issue": f"HOM-{n}", "model": "opus", "domain": "impl", "prompt": "x"}
+
+    def test_not_executable_never_a_candidate(self):
+        lin = FakeLinear(open_=[iss(20), iss(21)])
+        acts = FakeActs(matrix={"HOM-21": row("HOM-21", executable=False)})
+        m = Model({"start": [self.start(20), self.start(21)]})
+        rec = nz.tick(FULL[:2], lin, state(), acts, NOW, m)
+        self.assertNotIn("HOM-21", m.calls[0][0])
+        self.assertEqual(acts.started, ["HOM-20"])
+        self.assertEqual(rec["matrix"]["ready"], 0)  # AllReady holds only HOM-21 explicitly
+        self.assertEqual(acts.matrix_logged, [1])
+
+    def test_queue_item_not_executable_waits_in_queue(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-50", "prompt": ""}]
+        acts = FakeActs(matrix={"HOM-50": row("HOM-50", executable=False)})
+        nz.tick(FULL[:3], FakeLinear(open_=[iss(50)]), st, acts, NOW, NoModel())
+        self.assertEqual(st.d["kolejka"][0]["issue"], "HOM-50")
+
+    def test_matrix_error_fails_closed(self):
+        acts = FakeActs(matrix={"boom": RuntimeError("Linear down")})
+        rec = nz.tick(FULL[:2], FakeLinear(open_=[iss(20)]), state(), acts, NOW, NoModel())
+        self.assertIn("macierz: Linear down", rec["notes"][0])
+        self.assertEqual(acts.started, [])
+
+    def test_priority_beats_model_order_model_breaks_ties(self):
+        lin = FakeLinear(open_=[iss(20), iss(21), iss(22)])
+        acts = FakeActs(matrix={"HOM-20": row("HOM-20", priority=4), "HOM-21": row("HOM-21", priority=2),
+                                "HOM-22": row("HOM-22", priority=4)})
+        m = Model({"start": [self.start(22), self.start(20), self.start(21)]})
+        nz.tick([], lin, state(), acts, NOW, m)
+        self.assertEqual(acts.started, ["HOM-21", "HOM-22", "HOM-20"])
+
+    def test_queue_beats_priority(self):
+        st = state()
+        st.d["kolejka"] = [{"issue": "HOM-50", "prompt": ""}]
+        acts = FakeActs(matrix={"HOM-20": row("HOM-20", priority=1)})
+        m = Model({"start": [self.start(20), self.start(50)]})
+        nz.tick(FULL[:3], FakeLinear(open_=[iss(20), iss(50)]), st, acts, NOW, m)
+        self.assertEqual(acts.started, ["HOM-50"])
+
+    def test_collision_between_starts_in_one_tick(self):
+        lin = FakeLinear(open_=[iss(20), iss(21), iss(22)])
+        acts = FakeActs(matrix={"HOM-20": row("HOM-20", paths=["deploy/homepage/**"]),
+                                "HOM-21": row("HOM-21", paths=["deploy/homepage/config/services.yaml"]),
+                                "HOM-22": row("HOM-22", paths=["docs/x.md"])})
+        m = Model({"start": [self.start(20), self.start(21), self.start(22)]})
+        rec = nz.tick(FULL[:2], lin, state(), acts, NOW, m)
+        self.assertEqual(acts.started, ["HOM-20", "HOM-22"])
+        self.assertTrue(any("HOM-21: kolejka" in n for n in rec["notes"]))
+
+    def test_overlap_same_as_macierz(self):
+        mac = os.path.join(HERE, "..", "..", "scripts", "agent", "macierz")
+        ld = importlib.machinery.SourceFileLoader("macierz_t", mac)
+        mz = importlib.util.module_from_spec(importlib.util.spec_from_loader("macierz_t", ld))
+        ld.exec_module(mz)
+        paths = ["deploy/homepage/**", "deploy/homepage/config/services.yaml", "deploy/homepage",
+                 "deploy/home/x", "scripts/agent/", "scripts/agent/macierz", "docs/*.md", "docs/a.md",
+                 ".ai/okf/cezar.md", "CLAUDE.md", "deploy/*/README.md", "deploy/cezar/README.md"]
+        for a in paths:
+            for b in paths:
+                self.assertEqual(nz.overlap(a, b), mz.overlap(a, b), (a, b))
 
 
 class ParseTest(unittest.TestCase):
