@@ -51,7 +51,7 @@
     - Immich:
         icon: immich.png
         href: http://192.168.51.12:2283
-        description: Zdjęcia i filmy · biblioteka na Crucial X9 Pro
+        description: "Zdjęcia i filmy · biblioteka na Crucial X9 Pro · login: do potwierdzenia"
         lan: 192.168.51.12:2283
         tailscale: immich.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:2283
@@ -65,14 +65,14 @@
     - Jellyfin:
         icon: jellyfin.png
         href: http://192.168.51.12:8096
-        description: Filmy
+        description: "Filmy · login: admin"
         lan: 192.168.51.12:8096
         tailscale: movies.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8096
     - Navidrome:
         icon: navidrome.png
         href: http://192.168.51.12:4533
-        description: Muzyka
+        description: "Muzyka · login: admin"
         lan: 192.168.51.12:4533
         tailscale: music.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:4533
@@ -81,7 +81,7 @@
     - FileBrowser Quantum:
         icon: filebrowser.png
         href: http://192.168.51.12:8090
-        description: Wgrywanie filmów i muzyki · /mnt/crucial/media
+        description: "Wgrywanie filmów i muzyki · /mnt/crucial/media · login: admin"
         lan: 192.168.51.12:8090
         tailscale: pliki.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8090
@@ -98,7 +98,7 @@
     - Wymiana plików (FileBrowser):
         icon: filebrowser.png
         href: https://wymiana.tail5ef6d5.ts.net
-        description: Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach
+        description: "Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach · login: admin"
         lan: brak
         tailscale: wymiana.tail5ef6d5.ts.net
         siteMonitor: https://wymiana.tail5ef6d5.ts.net/health
@@ -117,7 +117,7 @@
     - Home Assistant:
         icon: home-assistant.png
         href: http://192.168.51.11
-        description: Dom, wizjer i automatyzacje · VM 100
+        description: "Dom, wizjer i automatyzacje · VM 100 · login: do potwierdzenia"
         lan: 192.168.51.11:80
         tailscale: ha.tail5ef6d5.ts.net
         proxmoxNode: pve
@@ -127,7 +127,7 @@
         icon: mdi-doorbell-video
         href: http://192.168.51.12:1984/stream.html?src=drzwi_web
         target: _blank
-        description: Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login wizjer
+        description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: Pocket ID, potem wizjer"
         lan: 192.168.51.12:1984
         tailscale: trasa
     - Asystent głosowy:
@@ -150,7 +150,7 @@
     - Firefly III:
         icon: firefly-iii.png
         href: http://192.168.51.12:8100
-        description: Finanse domowe
+        description: "Finanse domowe · login: e-mail właściciela"
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/health
@@ -162,7 +162,7 @@
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
         href: http://192.168.51.12:8120
-        description: Wspólne wydatki z partnerką
+        description: "Wspólne wydatki z partnerką · login: Pocket ID"
         lan: 192.168.51.12:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
@@ -214,7 +214,7 @@
     - Paperless-ngx:
         icon: paperless-ngx.png
         href: http://192.168.51.12:8000
-        description: Dokumenty
+        description: "Dokumenty · login: admin"
         lan: 192.168.51.12:8000
         tailscale: docs.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8000
@@ -256,7 +256,7 @@
     - Poczta (webmail):
         icon: roundcube.png
         href: http://192.168.51.12:8110
-        description: Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt
+        description: "Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · login: do potwierdzenia"
         lan: 192.168.51.12:8110
         tailscale: poczta.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8110
@@ -290,7 +290,7 @@
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
-        description: Hasła · CT 101 · tylko przez Tailscale
+        description: "Hasła · CT 101 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
         lan: brak
         tailscale: vault.tail5ef6d5.ts.net
 
@@ -298,7 +298,7 @@
     - Grafana — zdrowie:
         icon: grafana.png
         href: http://192.168.51.12:8150
-        description: Wykresy z zegarka Garmin, wagi Withings i Tanity · login admin
+        description: "Wykresy z zegarka Garmin, wagi Withings i Tanity · login: admin"
         lan: 192.168.51.12:8150
         tailscale: zdrowie.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8150/api/health
@@ -323,7 +323,7 @@
     - Lenovo PVE:
         icon: proxmox.png
         href: https://pve.home:8006
-        description: Główny host usług · węzeł pve · 192.168.51.10
+        description: "Główny host usług · węzeł pve · 192.168.51.10 · login: root@pam"
         lan: https://192.168.51.10:8006
         tailscale: trasa
         widget:
@@ -355,7 +355,7 @@
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
-        description: Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą
+        description: "Host kopii zapasowych z PBS · węzeł pbs · 192.168.51.14 · włączany nocą · login: root@pam"
         lan: https://192.168.51.14:8006
         tailscale: trasa
         widget:
@@ -371,7 +371,7 @@
     - Kontenery CT 101:
         icon: beszel.png
         href: http://192.168.51.26:8160
-        description: Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia
+        description: "Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia · login: admin@homelab.home"
         lan: 192.168.51.26:8160
         tailscale: kontenery.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.26:8160/api/health
@@ -393,7 +393,7 @@
     - Router ASUS RT-AX89X:
         icon: asus-router.png
         href: http://192.168.51.1
-        description: Brama, DHCP i zapasowy DNS domu · 192.168.51.1 · pomiary z CT 101, bez logowania do routera
+        description: "Brama, DHCP i zapasowy DNS domu · 192.168.51.1 · pomiary z CT 101 · login: admin"
         lan: 192.168.51.1:80
         tailscale: trasa
         widget:
@@ -415,7 +415,7 @@
     - AdGuard Home:
         icon: adguard-home.png
         href: http://192.168.51.13
-        description: CT 102 · DNS · 192.168.51.13
+        description: "CT 102 · DNS · 192.168.51.13 · login: admin"
         lan: 192.168.51.13:80
         tailscale: trasa
         proxmoxNode: pve
@@ -434,17 +434,17 @@
     - Logowanie (Pocket ID):
         icon: pocket-id.png
         href: https://lab.home:1411
-        description: Passkeye i logowanie OIDC · CT 101 · tylko przez lab.home
+        description: "Passkeye i logowanie OIDC · CT 101 · tylko przez lab.home · login: pawel (passkey)"
         siteMonitor: http://192.168.51.12:1411/healthz
     - Jedno logowanie (forward auth):
         icon: mdi-shield-key
         href: https://lab.home:4180
-        description: oauth2-proxy przed Spliit, wizjerem, panelem Dom i Cezarem pod lab.home · stos pocket-id (HOM-317)
+        description: "oauth2-proxy przed Spliit, wizjerem, panelem Dom i Cezarem pod lab.home · stos pocket-id (HOM-317) · login: Pocket ID"
         siteMonitor: http://192.168.51.12:4180/ping
     - Panel Dom:
         icon: mdi-home-heart
         href: https://lab.home:3001
-        description: Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 109 (HOM-245)
+        description: "Panel rodziny · same skróty do aplikacji i linia stanu · drugi Homepage w CT 109 (HOM-245) · login: Pocket ID"
         siteMonitor: http://192.168.51.26:3001
 
 - Kontrola:
@@ -596,7 +596,7 @@
     - PBS · WD12:
         icon: proxmox.png
         href: https://192.168.51.14:8007
-        description: Proxmox Backup Server · datastore wd12 · zajętość, weryfikacja i ostatnia kopia każdej grupy · w dzień dane z ostatniej nocy
+        description: "Proxmox Backup Server · datastore wd12 · zajętość, weryfikacja i ostatnia kopia każdej grupy · w dzień dane z ostatniej nocy · login: root@pam"
         lan: https://192.168.51.14:8007
         tailscale: trasa
         widget:
@@ -851,7 +851,7 @@
     - Cezar:
         icon: mdi-robot-outline
         href: http://cezar.home
-        description: Zadania agentów w CT 104 · login i hasło · w domu i przez Tailscale
+        description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: Pocket ID, potem pawel"
         lan: 192.168.51.16:80
         tailscale: cezar.tail5ef6d5.ts.net
         proxmoxNode: pve

@@ -43,7 +43,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Preview: toggles and menu badges fail there (CORS `:3000` only) — expected.
 
 ## Do
-1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`).
+1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`); own login → `· login: <login>` at the end, quoted (`: ` breaks YAML), as in docs/logowanie.md „Gdzie jaki login”, not on panel Dom (HOM-407).
 2. New group → add `tab` in `settings.yaml` → `layout`; new page also needs an icon in `custom.css` (`#<Name>-tab`), a short bar label if the name is long, and a place in the bar or in `MORE` (`custom.js`) plus the `li:has(...)` hide list in `custom.css`.
    New app tile → `lan` + `tailscale` (see Facts).
 3. Local checks: `python3 scripts/checks/run_checks.py` (`check_homepage.py` needs PyYAML).
