@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+"""kopia-zdarzenie: one step event of the nightly backup chain (HOM-386).
+
+    kopia-zdarzenie KROK [WYNIK] [OPIS]
+
+KROK: wybudzenie | vzdump | kopia | sprawdzenie | poza-domem. WYNIK: start | ok | przerwane |
+blad; without it the result comes from systemd's ExecStopPost variables (SERVICE_RESULT
+success → ok, timeout → przerwane, anything else → blad, EXIT_STATUS in OPIS).
+
+Appends one JSON line to /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl (KOPIA_ZDARZENIA_PLIK)
+under flock. The agent ledger in CT 103 (scripts/agent/zdarzenia-hostow) reads the file over
+`ssh docker` (CT 101 already sees zrzuty-stan) and checks that every night has all steps.
+`noc` is the date the night started: local time minus 1 h 45 min, so the offsite copy that
+starts at 05:00 and may end at 01:30 the next day stays in its own night.
+
+Never fails its caller: every error is one line on stderr, exit 0. When zrzuty-stan is
+missing (/mnt/crucial not mounted) nothing is written; the missing step is the signal.
+"""
+import datetime as dt
+import fcntl
+import json
+import os
+import sys
+
+PLIK = os.environ.get("KOPIA_ZDARZENIA_PLIK", "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl")
+KROKI = ("wybudzenie", "vzdump", "kopia", "sprawdzenie", "poza-domem")
+WYNIKI = ("start", "ok", "przerwane", "blad")
+NOC_PRZESUNIECIE = dt.timedelta(hours=1, minutes=45)
+
+
+def wynik_z_systemd(env):
+    r = env.get("SERVICE_RESULT")
+    if not r:
+        return None, ""
+    if r == "success":
+        return "ok", ""
+    opis = ("%s %s" % (r, env.get("EXIT_STATUS", ""))).strip()
+    return ("przerwane" if r == "timeout" else "blad"), opis
+
+
+def zdarzenie(krok, wynik, opis="", teraz=None):
+    teraz = teraz or dt.datetime.now().astimezone()
+    noc = (teraz - NOC_PRZESUNIECIE).date().isoformat()
+    ts = teraz.isoformat(timespec="seconds")
+    e = {"v": 1, "id": "%s:%s:%s" % (ts, krok, wynik), "ts": ts, "noc": noc,
+         "krok": krok, "wynik": wynik}
+    if opis:
+        e["opis"] = opis[:200]
+    return e
+
+
+def dopisz(e, plik=PLIK):
+    if not os.path.isdir(os.path.dirname(plik)):
+        raise OSError("brak katalogu %s (Crucial niezamontowany?)" % os.path.dirname(plik))
+    linia = (json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n").encode()
+    fd = os.open(plik, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, linia)
+    finally:
+        os.close(fd)
+
+
+def main(argv=None, env=None):
+    argv = sys.argv[1:] if argv is None else argv
+    env = os.environ if env is None else env
+    if not argv or argv[0] not in KROKI:
+        print("kopia-zdarzenie: KROK musi być jednym z %s" % ", ".join(KROKI), file=sys.stderr)
+        return 0
+    krok, opis = argv[0], " ".join(argv[2:])
+    if len(argv) > 1:
+        wynik = argv[1]
+    else:
+        wynik, opis = wynik_z_systemd(env)
+    if wynik not in WYNIKI:
+        print("kopia-zdarzenie: %s: brak wyniku (argument albo SERVICE_RESULT)" % krok,
+              file=sys.stderr)
+        return 0
+    try:
+        dopisz(zdarzenie(krok, wynik, opis))
+    except OSError as e:
+        print("kopia-zdarzenie: %s %s nie zapisane: %s" % (krok, wynik, e), file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001 - a ledger line must never fail a backup step
+        print("kopia-zdarzenie: %s" % e, file=sys.stderr)
+    sys.exit(0)

@@ -113,14 +113,19 @@ Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claud
 
 1. **Samonaprawa konfliktu.** PR z `mergeable=CONFLICTING` (bez Renovate, bez sesji pracującej na gałęzi w ostatnich 30 min) dostaje raz na stan `main` zwykły `git merge origin/main` w tymczasowym katalogu roboczym `~/.local/state/pr-powiadomienia/wt-<nr>`. Karty OKF scala sterownik `okf` (`.gitattributes`, a dla starszych gałęzi bez tego pliku także globalny plik atrybutów timera): przy różnych datach `updated:` bierze nowszą. Potem `scripts/checks/run_checks.py` i zwykły push (nigdy force). Katalog roboczy jest zawsze usuwany.
 2. **Sesja naprawy.** Gdy samonaprawa się nie uda, skan strażnika PR (`.claude/hooks/pr-watch.py`, ten sam kod co w sesjach) uruchamia `handoff --model sonnet --domain conflict` raz na stan `main` (przez `~/.local/bin/handoff-par`, jeśli jest). Odmowa (np. inna sesja ma to zadanie, exit 8) jest ponawiana po 15 min.
-3. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 PR do naprawy (konflikt: raz na stan `main`; czerwone CI: raz na commit, gdy PR nie jest szkicem i na gałęzi nie pracuje żadna sesja). Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
+3. **Czerwone CI wraca do agenta (HOM-397).** PR, który nie jest szkicem ani PR-em Renovate, a ostatni zakończony przebieg CI jego commita jest czerwony:
+   - sesja pracująca na gałęzi (ślad z ostatnich 30 min) dostaje notatkę z przyciętym logiem błędu (`gh run view --log-failed`, ostatnie 60 linii), raz na commit;
+   - bez żywej sesji: `handoff --model sonnet --domain ci` z logiem i poleceniem naprawy, raz na commit, najwyżej jedna nowa sesja na przebieg timera; odmowa jest ponawiana po 15 min, a sesja, która po 3 h zostawiła ten sam czerwony commit, liczy się jako nieudana próba;
+   - po 3 nieudanych próbach na tym samym PR (zielone CI zeruje licznik; albo gdy w tytule nie ma HOM-xx): etykieta `czeka-na-właściciela` i komentarz „Dla właściciela” w zadaniu, powiadomienie na telefon, bez kolejnych prób.
+   W dzienniku zdarzeń (`zdarzenie lista`): `CI_FAILED` (raz na commit), `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`.
+4. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 konflikt z `main` (raz na stan `main`), 🛑 agent poddał się na czerwonym CI (raz na PR), 🟢 PR gotowy do scalenia (CI zielone, bez konfliktu, recenzja PASS tego commita w dzienniku zdarzeń od co najmniej 10 min, czyli automerge go nie wziął; raz na commit). Samo czerwone CI nie wysyła powiadomienia. Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
 
 Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
 
 Stan: `~/.local/state/pr-powiadomienia/stan.json`, dziennik: `log.jsonl` obok (bez adresu webhooka).
 
 ```bash
-pr-powiadomienia --proba                 # co zostałoby wysłane, bez zmian
+pr-powiadomienia --proba                 # co zostałoby wysłane i co z czerwonym CI, bez zmian
 tail -5 ~/.local/state/pr-powiadomienia/log.jsonl
 systemctl list-timers pr-powiadomienia.timer
 ```
