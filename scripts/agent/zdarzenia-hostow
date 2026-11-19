@@ -21,7 +21,7 @@ Nights before the first backup event in the ledger are not judged (recording not
     zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
-    zdarzenia-hostow cykl                      # both imports; after 07:30 also today's night
+    zdarzenia-hostow cykl                      # both imports, yesterday's night, after 07:30 today's
     zdarzenia-hostow install-cron              # user crontab line, every 15 min (CT 103)
 
 Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
@@ -287,10 +287,20 @@ def cmd_cykl(a, events):
         except Fail as e:
             print("zdarzenia-hostow: %s" % e, file=sys.stderr)
             rc = 3
-    if dt.datetime.now().time() >= CHECK_AT:
-        a.noc = None
+    for noc in nights_to_judge(dt.datetime.now()):
+        a.noc = noc
         rc = max(rc, cmd_noc(a, events))
     return rc
+
+
+def nights_to_judge(now):
+    """Yesterday always (catches a day CT 103 or cron was down), today after CHECK_AT.
+
+    Judging a night twice is harmless: violations are written once per rule and night."""
+    out = [(now.date() - dt.timedelta(days=1)).isoformat()]
+    if now.time() >= CHECK_AT:
+        out.append(now.date().isoformat())
+    return out
 
 
 def cmd_install_cron(a, events):

@@ -132,6 +132,11 @@ class Judge(unittest.TestCase):
         self.assertEqual([e["data"]["rule"] for e in out], ["noc-kompletna"])
         self.assertIn("wybudzenie", out[0]["data"]["detail"])
 
+    def test_nights_to_judge(self):
+        self.assertEqual(zh.nights_to_judge(dt.datetime(2026, 11, 21, 7, 0)), ["2026-11-20"])
+        self.assertEqual(zh.nights_to_judge(dt.datetime(2026, 11, 21, 7, 30)),
+                         ["2026-11-20", "2026-11-21"])
+
     def test_once_per_rule_and_night(self):
         ev = full_night("2026-11-20", kopia="blad")
         out = zh.judge(ev, "2026-11-20")
