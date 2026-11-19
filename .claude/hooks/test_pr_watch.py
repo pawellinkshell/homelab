@@ -25,6 +25,16 @@ def state(seq, mergeable, branch="b1", number=7, last="#9 (Docs)"):
 
 
 class NoteTest(unittest.TestCase):
+    def test_ci_note_once_per_sha(self):
+        notes = {"b1": {"pr": 7, "sha": "a" * 40, "run": 11, "log": "E: boom"}}
+        note, mark = pw.ci_note(notes, {}, "b1")
+        self.assertIn("CI is red on your PR #7", note)
+        self.assertIn("E: boom", note)
+        self.assertEqual(mark, "a" * 40)
+        self.assertEqual(pw.ci_note(notes, {"b1#ci": "a" * 40}, "b1"), (None, None))
+        self.assertEqual(pw.ci_note(notes, {}, "other"), (None, None))
+        self.assertEqual(pw.ci_note({}, {}, "b1"), (None, None))
+
     def test_first_look_silent_unless_conflict(self):
         self.assertEqual(pw.pending_note(state(0, "MERGEABLE"), {}, "b1"), (None, "0:7:MERGEABLE"))
         note, mark = pw.pending_note(state(0, "CONFLICTING"), {}, "b1")
@@ -157,6 +167,18 @@ class ProcessTest(unittest.TestCase):
             lines = f.readlines()
         self.assertEqual(len(lines), 2)
         self.assertIn("--model sonnet --issue HOM-197 --domain conflict Resolve the merge conflict in PR #7", lines[-1])
+
+    def test_red_ci_note_reaches_the_session_once(self):
+        self.prs("MERGEABLE")
+        self.scan()
+        self.assertIsNone(self.hook())
+        with open(os.path.join(self.dir, "ci-notes.json"), "w") as f:
+            json.dump({"b1": {"pr": 7, "sha": "c" * 40, "run": 5, "log": "assert 1 == 2"}}, f)
+        note = self.hook()
+        self.assertIn("CI is red on your PR #7", note)
+        self.assertIn("assert 1 == 2", note)
+        self.assertIsNone(self.hook())  # once per head SHA
+        self.assertIsNone(self.hook(sid="s1"))
 
     def test_main_checkout_fast_forwarded(self):
         git("checkout", "-q", "main", cwd=self.repo)

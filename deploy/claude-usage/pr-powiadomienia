@@ -13,9 +13,21 @@
 2. Sends iPhone notifications through a Home Assistant webhook (URL only in a secret file):
    - a merged PR: once per PR (Renovate merges skipped: renowacja reports those, HOM-213);
    - a PR fixed automatically: once per main SHA;
-   - a PR to fix: CONFLICTING once per main SHA; red CI on the head once per head SHA, only
-     when no session heartbeat on the branch is younger than 30 min (that session owns its CI)
-     and the PR is not a draft.
+   - a PR to fix: CONFLICTING once per main SHA;
+   - red CI given up (HOM-397): once per PR, after AUTOFIX_MAX fix sessions did not turn it green;
+   - a green PR ready to merge (HOM-397): MERGEABLE, CI green on the head, a REVIEW_PASS of that
+     head in the event ledger at least READY_AFTER_MIN old (automerge had its chance); once per SHA.
+   No phone notice for red CI itself: it goes back to an agent (3.).
+3. Red CI back to an agent (HOM-397), non-draft non-Renovate PRs whose head's newest finished
+   run is red (CI_FAILED in the ledger once per head SHA):
+   - a live session on the branch (heartbeat < 30 min) gets a context note with the trimmed
+     `gh run view --log-failed` through pr-watch's `ci-notes.json`, once per head SHA;
+   - otherwise `handoff --model sonnet --domain ci` with the log and a fix order, once per head
+     SHA (AUTOFIX_STARTED); a refusal is retried after CIFIX_RETRY_MIN; a fix session that left
+     the same red head for CIFIX_STALE_H counts as failed and the next attempt starts;
+   - after AUTOFIX_MAX attempts on the PR (or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
+     `czeka-na-właściciela` + a „Dla właściciela” comment on the issue, a phone notice; no more
+     tries on that PR.
    A notification counts as sent only after the webhook answered; failures are retried on the
    next run. More than MAX_SINGLE pending notifications go out as one summary.
 
@@ -53,6 +65,19 @@ UPDATED = re.compile(r"^updated:[ \t]*(\d{4}-\d{2}-\d{2})[^\n]*$", re.M)
 CI_RED = ("failure", "timed_out", "startup_failure", "action_required")
 LIVE_MIN = 30                  # same meaning as in pr-watch; overwritten from it when loaded
 SKIP_AUTHORS = ("app/renovate", "renovate[bot]", "renovate")
+AUTOFIX_MAX = 3                # CI fix sessions per PR before the owner is asked (HOM-397)
+CIFIX_RETRY_MIN = 15           # a refused CI fix handoff is retried after this
+CIFIX_STALE_H = 3              # a fix session that left the same red head this long has failed
+READY_AFTER_MIN = 10           # a REVIEW_PASS this old on an open PR: automerge did not take it
+HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
+LOG_LINES = 60                 # tail of the failed log handed to the fixer
+LOG_CHARS = 3000
+OWNER_LABEL = "czeka-na-właściciela"
+LINEAR = os.environ.get("PR_POW_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
+LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
+HOM = re.compile(r"HOM-\d+")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 # --- helpers ---
@@ -136,10 +161,11 @@ def conflict_note(pr, watch_state, heartbeats, now):
     return "Sesja naprawy jeszcze nie ruszyła (ponowienie za 15 min)."
 
 
-def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, fixed=()):
+def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, fixed=(), passes=None):
     """List of notifications [{key, pr, kind, title, message, url}] not sent yet.
 
-    `fixed`: PR numbers this run fixed by merging main (no conflict notice for them)."""
+    `fixed`: PR numbers this run fixed by merging main (no conflict notice for them).
+    `passes`: {(pr, sha): epoch of the first REVIEW_PASS} from the event ledger."""
     out = []
     seen = set(state.get("merged") or [])
     for p in sorted(merged, key=lambda p: p["number"]):
@@ -163,12 +189,21 @@ def pending(state, merged, open_prs, runs, main, watch_state, heartbeats, now, f
                         "message": "%s\n%s" % (p["title"], conflict_note(p, watch_state, heartbeats, now)),
                         "url": p.get("url", "")})
         sha = p.get("headRefOid") or ""
-        if (sha and not p.get("isDraft") and mark.get("ci") != sha
-                and ci_state(runs, sha) == "red" and not live(heartbeats, p["headRefName"], now)):
-            out.append({"key": "ci:%d:%s" % (n, sha), "pr": n, "kind": "ci",
-                        "title": "🔧 PR #%d do naprawy: czerwone CI" % n,
-                        "message": "%s\nCommit %s, brak żywej sesji na gałęzi %s." % (
-                            p["title"], sha[:7], p["headRefName"]),
+        gave_up = ((state.get("cifix") or {}).get(str(n)) or {}).get("gave_up")
+        if gave_up and mark.get("poddanie") != gave_up:
+            m = HOM.search(p.get("title", ""))
+            why = ("%d próby naprawy nie pomogły. Prośba w %s." % (AUTOFIX_MAX, m.group(0)) if m
+                   else "Brak HOM-xx w tytule: agent nie naprawi sam.")
+            out.append({"key": "poddanie:%d:%s" % (n, gave_up), "pr": n, "kind": "poddanie",
+                        "title": "🛑 PR #%d: czerwone CI, agent się poddał" % n,
+                        "message": "%s\n%s" % (p["title"], why), "url": p.get("url", "")})
+        t = (passes or {}).get((n, sha))
+        if (sha and t is not None and now - t >= READY_AFTER_MIN * 60 and mark.get("gotowy") != sha
+                and not p.get("isDraft") and author(p) not in SKIP_AUTHORS
+                and p.get("mergeable") == "MERGEABLE" and ci_state(runs, sha) == "green"):
+            out.append({"key": "gotowy:%d:%s" % (n, sha), "pr": n, "kind": "gotowy",
+                        "title": "🟢 PR #%d gotowy do scalenia" % n,
+                        "message": "%s\nCI zielone, recenzja PASS (commit %s)." % (p["title"], sha[:7]),
                         "url": p.get("url", "")})
     return out
 
@@ -179,12 +214,15 @@ def batches(items):
         return [([i], {"title": i["title"], "message": i["message"], "url": i["url"]}) for i in items]
     merged = sum(1 for i in items if i["kind"] == "merged")
     auto = sum(1 for i in items if i["kind"] == "naprawiono")
-    fix = len(items) - merged - auto
+    ready = sum(1 for i in items if i["kind"] == "gotowy")
+    fix = len(items) - merged - auto - ready
     head = []
     if merged:
         head.append("scalone: %d" % merged)
     if auto:
         head.append("naprawione same: %d" % auto)
+    if ready:
+        head.append("gotowe: %d" % ready)
     if fix:
         head.append("do naprawy: %d" % fix)
     lines = [i["title"].split(" ", 1)[1] + ": " + i["message"].split("\n", 1)[0][:70] for i in items]
@@ -201,11 +239,112 @@ def record(state, items, open_numbers):
             seen.append(i["pr"])
         elif i["kind"] in ("konflikt", "naprawiono"):
             marks.setdefault(str(i["pr"]), {})["konflikt"] = i["key"].split(":")[2]
-        else:
-            marks.setdefault(str(i["pr"]), {})["ci"] = i["key"].split(":")[2]
+        else:  # poddanie, gotowy
+            marks.setdefault(str(i["pr"]), {})[i["kind"]] = i["key"].split(":")[2]
     state["merged"] = sorted(set(seen))[-SEEN_KEEP:]
     state["open"] = marks
     return state
+
+
+# --- red CI back to an agent (HOM-397, pure) ---
+
+def red_prs(open_prs, runs):
+    """Non-draft, non-Renovate open PRs whose head SHA has red CI."""
+    return [p for p in sorted(open_prs, key=lambda p: p["number"])
+            if p.get("headRefOid") and not p.get("isDraft") and author(p) not in SKIP_AUTHORS
+            and ci_state(runs, p["headRefOid"]) == "red"]
+
+
+def red_run(runs, sha):
+    """databaseId of the newest finished red run of `sha` (None when unknown)."""
+    done = sorted((r for r in runs if r.get("headSha") == sha and r.get("conclusion") in CI_RED),
+                  key=lambda r: r.get("createdAt", ""))
+    return done[-1].get("databaseId") if done else None
+
+
+def ci_plan(state, open_prs, runs, heartbeats, now):
+    """[(pr, action)] for red CI; action: 'note' (live session), 'handoff' or 'give_up'."""
+    out, fix = [], state.get("cifix") or {}
+    for p in red_prs(open_prs, runs):
+        n, sha = p["number"], p["headRefOid"]
+        rec = fix.get(str(n)) or {}
+        if rec.get("gave_up"):
+            continue  # the owner was asked once; they decide
+        if live(heartbeats, p["headRefName"], now):
+            if rec.get("noted") != sha:
+                out.append((p, "note"))
+            continue
+        if rec.get("sha") == sha:
+            wait = CIFIX_STALE_H * 3600 if rec.get("ok") else CIFIX_RETRY_MIN * 60
+            if now - rec.get("ts", 0) < wait:
+                continue
+        if not HOM.search(p.get("title", "")) or rec.get("attempts", 0) >= AUTOFIX_MAX:
+            out.append((p, "give_up"))
+        else:
+            out.append((p, "handoff"))
+    return out
+
+
+def trim_log(text):
+    """Tail of `gh run view --log-failed`: no job/step columns, timestamps or colour codes."""
+    lines = []
+    for line in ANSI.sub("", text or "").splitlines():
+        parts = line.split("\t", 2)
+        body = parts[2] if len(parts) == 3 else line
+        body = re.sub(r"^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z ?", "", body).rstrip()
+        if body:
+            lines.append(body)
+    return "\n".join(lines[-LOG_LINES:])[-LOG_CHARS:]
+
+
+def fix_prompt(p, issue, run_id, attempt, log_text):
+    b = p["headRefName"]
+    return ("CI is red on PR #%d (branch %s, %s), head %s, run %s. CI fix attempt %d of %d (HOM-397). "
+            "Work in the branch's worktree under .claude/worktrees/ (or add one for origin/%s), find "
+            "the cause (skill systematic-debugging; full log: `gh run view %s --log-failed`), fix "
+            "it, `python3 scripts/checks/run_checks.py --all`, push, wait for CI (`gh run list "
+            "--branch %s`). Green: a short Linear note; a new pr-review only if the PR had one and "
+            "the fix changes code. Do not touch other PRs or issues. Then stop.\n\n"
+            "Failed log (trimmed):\n```\n%s\n```"
+            % (p["number"], b, issue, p["headRefOid"][:7], run_id, attempt, AUTOFIX_MAX, b, run_id,
+               b, log_text or "(no log)"))
+
+
+def owner_ask(p, rec):
+    """„Dla właściciela” comment (HOM-220 shape) when the CI fix sessions gave up."""
+    n, b = p["number"], p["headRefName"]
+    return ("**Dla właściciela**\n\n"
+            "**Co:** CI na PR #%d (gałąź `%s`) jest czerwone po %d sesjach naprawy; agent nie "
+            "próbuje dalej.\n\n"
+            "**Po co:** żeby PR mógł przejść recenzję i zostać scalony.\n\n"
+            "**Kroki:**\n"
+            "1. Otwórz %s i zobacz ostatni czerwony przebieg w zakładce Checks.\n"
+            "2. Zdecyduj: poprawisz sam, agent ma spróbować jeszcze raz (napisz to w komentarzu) "
+            "albo PR do zamknięcia.\n\n"
+            "**Jak sprawdzić:** w zakładce Checks PR #%d ostatni przebieg jest zielony.\n\n"
+            "**Co agent zrobi potem:** po Twojej decyzji w komentarzu wznowi pracę nad PR."
+            % (n, b, rec.get("attempts", 0), p.get("url", ""), n))
+
+
+def review_passes(path=None):
+    """{(pr, sha): epoch of the first REVIEW_PASS} from the event ledger (HOM-379)."""
+    out = {}
+    try:
+        with open(path or LEDGER, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    if e.get("type") != "REVIEW_PASS":
+                        continue
+                    d = e.get("data") or {}
+                    key = (int(d["pr"]), str(d["sha"]))
+                    t = dt.datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).timestamp()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                out[key] = min(t, out.get(key, t))
+    except OSError:
+        pass
+    return out
 
 
 # --- OKF merge driver ---
@@ -291,6 +430,100 @@ def autofix(pr, main):
         if os.path.exists(wt):
             git(["worktree", "remove", "--force", wt])
 
+def zdarzenie(etype, issue, **data):
+    """One event in the factory ledger (HOM-379); a failure never changes the run."""
+    cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "pr-powiadomienia",
+           "--data", json.dumps(data, ensure_ascii=False)] + (["--issue", issue] if issue else [])
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=15).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def failed_log(run_id):
+    if not run_id:
+        return ""
+    try:
+        r = subprocess.run([GH, "run", "view", str(run_id), "--log-failed"], cwd=REPO,
+                           capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return trim_log(r.stdout) if r.returncode == 0 else ""
+
+
+def ask_owner(issue, body):
+    """„Dla właściciela” comment + label on the Linear issue. True when both went through."""
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".md", dir=STATE_DIR, delete=False) as f:
+            f.write(body)
+        try:
+            ok = subprocess.run([LINEAR, "comment", issue, "-f", f.name], cwd=REPO,
+                                capture_output=True, timeout=60).returncode == 0
+            ok = ok and subprocess.run([LINEAR, "update", issue, "--add-label", OWNER_LABEL],
+                                       cwd=REPO, capture_output=True, timeout=60).returncode == 0
+        finally:
+            os.remove(f.name)
+        return ok
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes_path):
+    """Red CI back to an agent (HOM-397). Returns {pr: what happened} for the log."""
+    fix = state.setdefault("cifix", {})
+    did, started = {}, 0
+    for p in red_prs(open_prs, runs):
+        rec = fix.setdefault(str(p["number"]), {})
+        if rec.get("failed") != p["headRefOid"]:
+            m = HOM.search(p.get("title", ""))
+            zdarzenie("CI_FAILED", m and m.group(0), pr=p["number"], sha=p["headRefOid"],
+                      run=red_run(runs, p["headRefOid"]))
+            rec["failed"] = p["headRefOid"]
+    notes = read_json(notes_path, {}) if notes_path else {}
+    for p, action in ci_plan(state, open_prs, runs, heartbeats, now):
+        n, sha, b = p["number"], p["headRefOid"], p["headRefName"]
+        rec, m = fix.setdefault(str(n), {}), HOM.search(p.get("title", ""))
+        issue, run_id = m and m.group(0), red_run(runs, sha)
+        if action == "note":
+            if not notes_path:
+                continue
+            notes[b] = {"pr": n, "sha": sha, "run": run_id, "log": failed_log(run_id)}
+            rec["noted"] = sha
+            did[str(n)] = "note"
+        elif action == "handoff":
+            if started >= HANDOFFS_PER_RUN:
+                continue  # the next run takes it: no burst of sessions after a red main
+            attempt = rec.get("attempts", 0) + 1
+            prompt = fix_prompt(p, issue, run_id, attempt, failed_log(run_id))
+            try:
+                rc = subprocess.run([handoff, "--model", "sonnet", "--issue", issue, "--domain", "ci",
+                                     prompt], cwd=REPO, capture_output=True, text=True,
+                                    timeout=120).returncode
+            except (OSError, subprocess.SubprocessError):
+                rc = -1
+            rec.update(sha=sha, ts=now, ok=rc == 0)
+            if rc == 0:
+                rec["attempts"] = attempt
+                started += 1
+                zdarzenie("AUTOFIX_STARTED", issue, pr=n, sha=sha, run=run_id, attempt=attempt)
+            did[str(n)] = "handoff:%d" % rc
+        else:
+            ok = ask_owner(issue, owner_ask(p, rec)) if issue else True
+            rec.update(sha=sha, ts=now, ok=False)  # a failed ask is retried after CIFIX_RETRY_MIN
+            if ok:
+                rec["gave_up"] = sha
+                zdarzenie("AUTOFIX_GAVE_UP", issue, pr=n, sha=sha, attempts=rec.get("attempts", 0),
+                          why="limit" if issue else "no-issue")
+            did[str(n)] = "give_up" if ok else "give_up:linear-failed"
+    if notes_path:
+        branches = {p["headRefName"] for p in open_prs}
+        write_json(notes_path, {k: v for k, v in notes.items() if k in branches})
+    open_numbers = {str(p["number"]) for p in open_prs}
+    state["cifix"] = {k: v for k, v in fix.items() if k in open_numbers}
+    return did
+
+
 def webhook_url():
     try:
         with open(WEBHOOK_FILE, encoding="utf-8") as f:
@@ -336,7 +569,7 @@ def main(argv):
         open_prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
                             "number,title,headRefName,headRefOid,mergeable,author,isDraft,url"])
         runs = gh_json(["run", "list", "--limit", "100", "--json",
-                        "headSha,status,conclusion,createdAt"])
+                        "databaseId,headSha,status,conclusion,createdAt"])
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
         entry["error"] = str(e)[:200]
         log(entry)
@@ -367,9 +600,23 @@ def main(argv):
             watch_state = pw.read_json(pw.STATE, {})
         except Exception as e:  # noqa: BLE001
             entry["scan_error"] = type(e).__name__
+    if proba:
+        for p, action in ci_plan(state, open_prs, runs, heartbeats, now):
+            print("cifix:%d | %s" % (p["number"], action))
+    else:
+        try:
+            handoff = pw.HANDOFF if pw else os.path.join(REPO, "scripts/agent/handoff")
+            notes = os.path.join(pw.STATE_DIR, "ci-notes.json") if pw else None
+            cifix = ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes)
+        except Exception as e:  # noqa: BLE001 — notifications go on without the CI loop
+            cifix = {"error": type(e).__name__}
+        if cifix:
+            entry["cifix"] = cifix
+        write_json(state_path, state)
     if "merged" not in state:  # first run: what is merged already is not news
         state["merged"] = sorted(p["number"] for p in merged)
-    items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed)
+    items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed,
+                    review_passes())
     if proba:
         for i in items:
             print("%s | %s | %s" % (i["key"], i["title"], i["message"].replace("\n", " / ")))
@@ -390,7 +637,7 @@ def main(argv):
     write_json(state_path, record(state, done, open_numbers))
     entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
                  sent=[i["key"] for i in done])
-    if items or entry.get("scan_error") or entry.get("autofix"):
+    if items or entry.get("scan_error") or entry.get("autofix") or entry.get("cifix"):
         log(entry)
     return 0
 

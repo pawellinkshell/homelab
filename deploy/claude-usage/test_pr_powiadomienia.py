@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Tests for pr-powiadomienia (HOM-351). Run: python3 deploy/claude-usage/test_pr_powiadomienia.py"""
+import datetime as dt
 import importlib.machinery
 import importlib.util
+import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -61,15 +65,31 @@ class Pending(unittest.TestCase):
         self.assertEqual(self.keys(st, open_prs=prs), [])
         self.assertEqual(pp.pending(st, [], prs, [], "n" * 40, {}, {}, NOW)[0]["kind"], "konflikt")
 
-    def test_red_ci_once_per_sha_not_when_live_or_draft(self):
+    def test_red_ci_alone_sends_nothing_gave_up_once(self):
         prs = [pr(6, sha="a")]
         runs = [run("a", "failure")]
-        self.assertEqual(self.keys({}, open_prs=prs, runs=runs), ["ci:6:a"])
-        hb = {"hom-6": {"ts": NOW - 60}}
-        self.assertEqual(self.keys({}, open_prs=prs, runs=runs, hb=hb), [])
-        self.assertEqual(self.keys({}, open_prs=[pr(6, sha="a", draft=True)], runs=runs), [])
-        st = pp.record({}, pp.pending({}, [], prs, runs, MAIN, {}, {}, NOW), {6})
+        self.assertEqual(self.keys({}, open_prs=prs, runs=runs), [])  # goes to an agent instead
+        st = {"cifix": {"6": {"gave_up": "a", "attempts": 3}}}
+        items = pp.pending(st, [], prs, runs, MAIN, {}, {}, NOW)
+        self.assertEqual([i["key"] for i in items], ["poddanie:6:a"])
+        self.assertIn("HOM-6", items[0]["message"])
+        st = pp.record(st, items, {6})
         self.assertEqual(self.keys(st, open_prs=prs, runs=runs), [])
+
+    def test_ready_after_pass_once_per_sha(self):
+        prs = [pr(6, sha="a")]
+        runs = [run("a", "success")]
+        old = {(6, "a"): NOW - pp.READY_AFTER_MIN * 60}
+        items = pp.pending({}, [], prs, runs, MAIN, {}, {}, NOW, passes=old)
+        self.assertEqual([i["key"] for i in items], ["gotowy:6:a"])
+        st = pp.record({}, items, {6})
+        self.assertEqual(pp.pending(st, [], prs, runs, MAIN, {}, {}, NOW, passes=old), [])
+        fresh = {(6, "a"): NOW - 60}  # automerge may still take it
+        self.assertEqual(pp.pending({}, [], prs, runs, MAIN, {}, {}, NOW, passes=fresh), [])
+        for p, r in ((pr(6, "CONFLICTING", sha="a"), runs), (pr(6, sha="a", draft=True), runs),
+                     (pr(6, sha="a"), [run("a", "failure")]), (pr(6, sha="b"), runs)):
+            items = pp.pending({}, [], [p], r, MAIN, {}, {}, NOW, passes=old)
+            self.assertNotIn("gotowy", [i["kind"] for i in items])
 
     def test_fixed_replaces_conflict_and_suppresses_it(self):
         prs = [pr(7, "CONFLICTING")]
@@ -109,6 +129,166 @@ class Autofix(unittest.TestCase):
         st = {"autofix": {"4": {"main": MAIN}}}
         hb = {"hom-5": {"ts": NOW}}
         self.assertEqual([p["number"] for p in pp.autofix_candidates(st, prs, MAIN, hb, NOW)], [1])
+
+
+def red(sha, rid=11):
+    return dict(run(sha, "failure"), databaseId=rid)
+
+
+class CiPlan(unittest.TestCase):
+    def actions(self, st, prs, runs, hb=None, now=NOW):
+        return [(p["number"], a) for p, a in pp.ci_plan(st, prs, runs, hb or {}, now)]
+
+    def test_who_gets_what(self):
+        prs = [pr(1, sha="a"), pr(2, sha="b", draft=True), pr(3, sha="c", who=BOT), pr(4, sha="d"),
+               pr(5, sha="e")]
+        runs = [red("a"), red("b"), red("c"), run("d", "success"), red("e")]
+        hb = {"hom-5": {"ts": NOW - 60}}
+        self.assertEqual(self.actions({}, prs, runs, hb), [(1, "handoff"), (5, "note")])
+        st = {"cifix": {"5": {"noted": "e"}}}
+        self.assertEqual(self.actions(st, prs, runs, hb), [(1, "handoff")])  # noted once per SHA
+
+    def test_once_per_sha_retry_stale_and_limit(self):
+        prs, runs = [pr(1, sha="a")], [red("a")]
+        st = {"cifix": {"1": {"sha": "a", "ts": NOW - 60, "ok": True, "attempts": 1}}}
+        self.assertEqual(self.actions(st, prs, runs), [])
+        stale = NOW + pp.CIFIX_STALE_H * 3600
+        self.assertEqual(self.actions(st, prs, runs, now=stale), [(1, "handoff")])
+        st["cifix"]["1"].update(ok=False)  # refused: retried after CIFIX_RETRY_MIN
+        self.assertEqual(self.actions(st, prs, runs), [])
+        self.assertEqual(self.actions(st, prs, runs, now=NOW + pp.CIFIX_RETRY_MIN * 60), [(1, "handoff")])
+        st = {"cifix": {"1": {"sha": "z", "ok": True, "attempts": pp.AUTOFIX_MAX}}}
+        self.assertEqual(self.actions(st, prs, runs), [(1, "give_up")])
+        st["cifix"]["1"]["gave_up"] = "a"
+        self.assertEqual(self.actions(st, prs, runs), [])
+        no_issue = dict(pr(2, sha="a"), title="Bez numeru")
+        self.assertEqual(self.actions({}, [no_issue], runs), [(2, "give_up")])
+
+    def test_trim_log(self):
+        text = "\n".join("build\tstep\t2026-11-19T10:00:%02d.1234567Z \x1b[31mline %d\x1b[0m" % (i % 60, i)
+                         for i in range(200))
+        out = pp.trim_log(text)
+        self.assertEqual(out.splitlines()[-1], "line 199")
+        self.assertEqual(len(out.splitlines()), pp.LOG_LINES)
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("2026-11-19T", out)
+        self.assertLessEqual(len(pp.trim_log("x" * 9000)), pp.LOG_CHARS)
+
+    def test_owner_ask_shape(self):
+        ask = pp.owner_ask(pr(4), {"attempts": 3})
+        for part in ("**Dla właściciela**", "**Co:**", "**Po co:**", "**Kroki:**", "1. ",
+                     "**Jak sprawdzić:**", "**Co agent zrobi potem:**", "https://github.com/o/r/pull/4"):
+            self.assertIn(part, ask)
+        self.assertNotIn("docs/", ask)
+        inbox = os.path.join(HERE, "../../scripts/agent/owner-inbox")
+        r = subprocess.run([sys.executable, inbox, "check", "-"], input=ask, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_review_passes(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write('{"type": "REVIEW_PASS", "ts": "2026-11-19T10:00:00+01:00", "data": {"pr": 7, "sha": "s"}}\n')
+            f.write('{"type": "REVIEW_PASS", "ts": "2026-11-19T11:00:00+01:00", "data": {"pr": 7, "sha": "s"}}\n')
+            f.write('{"type": "REVIEW_FAIL", "ts": "2026-11-19T10:00:00+01:00", "data": {"pr": 8, "sha": "t"}}\n')
+            f.write("garbage\n")
+        try:
+            passes = pp.review_passes(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(list(passes), [(7, "s")])
+        self.assertEqual(passes[(7, "s")], dt.datetime(2026, 11, 19, 9, tzinfo=dt.timezone.utc).timestamp())
+
+
+class CiFix(unittest.TestCase):
+    """ci_fix with fake handoff, linear and zdarzenie scripts."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.calls = os.path.join(self.d, "calls")
+        for name, rc in (("handoff", "${HANDOFF_RC:-0}"), ("linear", "0"), ("zdarzenie", "0"), ("gh", "0")):
+            path = os.path.join(self.d, name)
+            with open(path, "w") as f:
+                f.write('#!/bin/sh\necho "%s $*" >> %s\n[ "%s" = gh ] && printf "j\\ts\\t2026-11-19T10:00:00Z boom\\n"\nexit %s\n'
+                        % (name, self.calls, name, rc))
+            os.chmod(path, 0o755)
+        self.saved = (pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, sys.executable)
+        pp.LINEAR, pp.GH, pp.STATE_DIR = os.path.join(self.d, "linear"), os.path.join(self.d, "gh"), self.d
+        pp.ZDARZENIE = os.path.join(self.d, "zdarzenie")
+        self.notes = os.path.join(self.d, "ci-notes.json")
+
+    def tearDown(self):
+        pp.LINEAR, pp.ZDARZENIE, pp.GH, pp.STATE_DIR, _ = self.saved
+        shutil.rmtree(self.d)
+
+    def lines(self, who):
+        with open(self.calls) as f:
+            return [line for line in f.read().splitlines() if line.startswith(who + " ")]
+
+    def fix(self, st, prs, runs, hb=None, now=NOW):
+        # zdarzenie is called as `python3 ZDARZENIE ...`: run the fake through sh instead
+        orig = pp.sys.executable
+        pp.sys.executable = "/bin/sh"
+        try:
+            return pp.ci_fix(st, prs, runs, hb or {}, now, os.path.join(self.d, "handoff"), self.notes)
+        finally:
+            pp.sys.executable = orig
+
+    def test_three_attempts_then_owner(self):
+        st, sha = {}, iter("abcd")
+        for attempt in (1, 2, 3):
+            s = next(sha)
+            did = self.fix(st, [pr(9, sha=s)], [red(s)])
+            self.assertEqual(did, {"9": "handoff:0"})
+            self.assertEqual(st["cifix"]["9"]["attempts"], attempt)
+            self.assertEqual(self.fix(st, [pr(9, sha=s)], [red(s)]), {})  # once per head SHA
+        h = self.lines("handoff")
+        self.assertEqual(len(h), 3)
+        self.assertIn("--model sonnet --issue HOM-9 --domain ci CI is red on PR #9", h[0])
+        self.assertIn("attempt 3 of 3", h[2])
+        with open(self.calls) as f:
+            self.assertIn("boom", f.read())  # the trimmed log is in the prompt
+        did = self.fix(st, [pr(9, sha="d")], [red("d")])
+        self.assertEqual(did, {"9": "give_up"})
+        self.assertEqual(st["cifix"]["9"]["gave_up"], "d")
+        self.assertEqual(len(self.lines("linear")), 2)
+        self.assertIn("--add-label czeka-na-właściciela", self.lines("linear")[1])
+        self.assertEqual(self.fix(st, [pr(9, sha="e")], [red("e")]), {})  # no more tries
+        z = self.lines("zdarzenie")
+        self.assertEqual(sum("dodaj CI_FAILED" in x for x in z), 5)
+        self.assertEqual(sum("dodaj AUTOFIX_STARTED" in x for x in z), 3)
+        self.assertEqual(sum("dodaj AUTOFIX_GAVE_UP" in x for x in z), 1)
+        self.assertTrue(all("--issue HOM-9" in x for x in z))
+
+    def test_refused_handoff_is_not_an_attempt(self):
+        st = {}
+        os.environ["HANDOFF_RC"] = "8"
+        try:
+            self.assertEqual(self.fix(st, [pr(9, sha="a")], [red("a")]), {"9": "handoff:8"})
+        finally:
+            del os.environ["HANDOFF_RC"]
+        self.assertNotIn("attempts", st["cifix"]["9"])
+        self.assertEqual(self.lines("zdarzenie")[-1].split()[2], "CI_FAILED")
+
+    def test_one_handoff_per_run(self):
+        st = {}
+        prs, runs = [pr(8, sha="a"), pr(9, sha="b")], [red("a"), red("b")]
+        self.assertEqual(self.fix(st, prs, runs), {"8": "handoff:0"})
+        self.assertEqual(self.fix(st, prs, runs), {"9": "handoff:0"})
+
+    def test_live_session_gets_note(self):
+        hb = {"hom-9": {"ts": NOW - 60}}
+        st = {}
+        self.assertEqual(self.fix(st, [pr(9, sha="a")], [red("a", 42)], hb), {"9": "note"})
+        with open(self.notes) as f:
+            notes = json.load(f)
+        self.assertEqual(notes["hom-9"]["sha"], "a")
+        self.assertEqual(notes["hom-9"]["run"], 42)
+        self.assertIn("boom", notes["hom-9"]["log"])
+        self.assertEqual(self.lines("handoff") if os.path.exists(self.calls) else [], [])
+        self.assertEqual(self.fix(st, [pr(9, sha="a")], [red("a", 42)], hb), {})
+        self.fix(st, [], [])  # PR closed: note and state forgotten
+        with open(self.notes) as f:
+            self.assertEqual(json.load(f), {})
+        self.assertEqual(st["cifix"], {})
 
 
 CARD = "---\ntype: Module\nupdated: %s\n---\n# T\n\n%s\n"

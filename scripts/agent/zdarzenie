@@ -18,7 +18,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie lista [--issue HOM-xx] [-n 20]
     zdarzenie typy                      # the event types with their meaning
 
-Callers (handoff, nadzorca, pr-review, automerge) run `dodaj` through a wrapper that never
+Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
 fails them: a ledger error is a warning on stderr, the caller goes on.
 
 Exit codes: 0 ok, 2 bad usage or unknown type, 3 ledger write/read error, 4 no events.
@@ -45,7 +45,10 @@ TYPES = {
     "TASK_SKIPPED": ("skipped", "the supervisor chose not to start the issue now"),
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_FAILED": ("check-failed", "local checks or CI failed"),
-    "REVIEW_PASS": ("review-pass", "pr-review verdict PASS"),
+    "CI_FAILED": ("check-failed", "CI on a PR head is red (data: pr, sha, run; once per head SHA)"),
+    "AUTOFIX_STARTED": (None, "pr-powiadomienia handed red CI to a fix session (data: attempt)"),
+    "AUTOFIX_GAVE_UP": ("waiting-owner", "red CI fix sessions gave up; the owner was asked"),
+    "REVIEW_PASS":("review-pass", "pr-review verdict PASS"),
     "REVIEW_FAIL": ("review-fail", "pr-review verdict FAIL"),
     "MERGE_REFUSED": ("waiting-owner-merge", "automerge refused the PR; the owner merges"),
     "OWNER_ASKED": ("waiting-owner", "an owner ask was parked in Linear"),
