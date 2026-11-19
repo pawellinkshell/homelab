@@ -1,0 +1,25 @@
+# Paperless domain agent (HOM-380). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: paperless
+domain: documents
+model: sonnet          # pinned (skill model-routing); opus for design work
+effort: medium
+context:
+  - .ai/cezar/services/paperless/card.md
+  - .ai/cezar/services/paperless/generated.md
+  - .ai/cezar/domains/documents.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - paperless-mcp     # http://192.168.51.12:8130/mcp, client token ct103/ct104, read tools only
+    - bramka            # agent gate 192.168.51.25:8202 (Paperless API, read only)
+    - smoke             # python3 scripts/smoke/smoke.py paperless
+  host:
+    - ssh pve-op app-diff paperless
+    - ssh pve-op app-deploy paperless
+    - ssh pve-op logs
+write_paths: [deploy/paperless/**, docs/dokumenty.md, .ai/cezar/services/paperless/card.md, .ai/cezar/services/paperless/generated.md]
+never:
+  - send document text to Jev or any non-Claude model
+  - add write tools to MCP or change/add/delete perms to the mcp account
+  - read or print .env, sekrety/ or the PDF password list

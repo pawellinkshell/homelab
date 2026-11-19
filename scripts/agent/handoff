@@ -77,6 +77,7 @@ WEEK_GUARD = os.environ.get("HANDOFF_WEEK_GUARD", "1") != "0"
 ACTIVE = ("working", "blocked")     # background states that still use the limit
 FINISHED = ("done", "stopped", "completed", "failed", "archived")
 REPO = Path(__file__).resolve().parents[2]
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
 MIN_PROMPT = 20
 ISSUE_RE = r"HOM-\d{1,5}"
 # Kind of work, the middle part of the session title (HOM-218).
@@ -394,6 +395,22 @@ def week_log(lg, fw, decision, issue, model):
         pass
 
 
+def zdarzenie(etype, issue=None, session=None, **data):
+    """HOM-379: one event in the factory ledger (scripts/agent/zdarzenie). A failure only
+    warns on stderr; it never changes this script's result."""
+    cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "handoff",
+           "--data", json.dumps(data, ensure_ascii=False)]
+    cmd += ["--issue", issue] if issue else []
+    cmd += ["--session", session] if session else []
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        err = r.stderr.strip() if r.returncode else ""
+    except (OSError, subprocess.SubprocessError) as e:
+        err = str(e)
+    if err:
+        print("handoff: ledger %s: %s" % (etype, err[:200]), file=sys.stderr)
+
+
 def log(entry):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a") as f:
@@ -560,6 +577,8 @@ def main(argv=None):
                     if x.get("id") == sid and x.get("sessionId")), sid)
     url = find_rc_url(sid)
     log({**entry, "result": "started", "id": sid, "session": session, "url": url})
+    zdarzenie("RUN_STARTED", a.issue, sid, domain=a.domain, seq=seq, model=a.model,
+              parent=parent, session_uuid=session, name=name)
     print(json.dumps({"id": sid, "name": name, "url": url}, ensure_ascii=False))
     return 0
 

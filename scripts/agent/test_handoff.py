@@ -40,6 +40,12 @@ def literal(path, var):
     raise AssertionError(f"{var} not found in {path}")
 
 
+def ledger(path):
+    """Events written to the HOM-379 ledger during a test."""
+    p = Path(path)
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+
 class HandoffTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -69,6 +75,7 @@ class HandoffTest(unittest.TestCase):
                     "HANDOFF_USAGE_FILE": str(self.tmp / "usage.json"),
                     "LIMIT_GUARD_STATE": str(self.tmp / "lg"),
                     "LIMIT_GUARD_LOG": str(self.tmp / "lg/decisions.jsonl"),
+                    "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
                     "CLAUDE_CODE_SESSION_ID": "me000000-0000"}
 
     def run_h(self, *args, **env):
@@ -99,6 +106,18 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(e["result"], "started")
         self.assertEqual((e["domain"], e["seq"], e["parent"]), ("impl", 1, "me000000-0000"))
         self.assertEqual(e["session"], "abc123")  # not in `claude agents`: short id
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")  # HOM-379
+        self.assertEqual((z["type"], z["issue"], z["session"], z["source"]),
+                         ("RUN_STARTED", "HOM-82", "abc123", "handoff"))
+        self.assertEqual((z["data"]["parent"], z["data"]["model"], z["data"]["seq"]),
+                         ("me000000-0000", "opus", 1))
+
+    def test_ledger_failure_does_not_break_start(self):
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
+                       ZDARZENIA_PLIK="/proc/nope/zdarzenia.jsonl")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("handoff: ledger RUN_STARTED", r.stderr)
+        self.assertEqual(self.log()[0]["result"], "started")
 
     def prompt_of(self, n=1):
         """Prompt passed to the n-th `claude --bg` call."""

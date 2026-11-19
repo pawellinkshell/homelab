@@ -79,7 +79,7 @@ Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych toke
 
 Pominięte zadanie wraca po 12 h albo od razu, gdy zmieni się w Linearze. Sesja `stalled` zostawiona przez model wraca do oceny po 60 min. Tick bez zmian nie woła modelu.
 
-Stan i dziennik: `~/.local/state/nadzorca/` (`state.json`, `dziennik.jsonl`). Włącznik: plik `~/.local/state/nadzorca/wlaczony`. Bez niego timer nic nie robi, a usunięcie pliku zatrzymuje nadzorcę.
+Stan i dziennik: `~/.local/state/nadzorca/` (`state.json`, `dziennik.jsonl`). Decyzje trafiają też do dziennika zdarzeń fabryki (HOM-379, `~/homelab/scripts/agent/zdarzenie`): zatrzymana sesja, prośba do właściciela, pominięte zadanie; nie przy `--dry-run`. Włącznik: plik `~/.local/state/nadzorca/wlaczony`. Bez niego timer nic nie robi, a usunięcie pliku zatrzymuje nadzorcę.
 
 ```bash
 nadzorca stan                    # ostatnie ticki, po jednej linii
