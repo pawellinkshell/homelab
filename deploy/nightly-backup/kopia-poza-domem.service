@@ -10,7 +10,10 @@ Type=oneshot
 # Limit wysyłania w KiB/s (1500 KiB/s ≈ 12 Mb/s). Zmiana: KOPIA_LIMIT_KIB tutaj (PR)
 # albo nakładka `systemctl edit kopia-poza-domem.service` (docs/kopia-poza-domem.md).
 Environment=KOPIA_LIMIT_KIB=1500
+# HOM-386: step events (timeout = przerwane, not an error) for the ledger (kopia-zdarzenie never fails; "-" ignores a missing binary).
+ExecStartPre=-/usr/local/sbin/kopia-zdarzenie poza-domem start
 ExecStart=/usr/local/sbin/kopia-poza-domem nocna
+ExecStopPost=-/usr/local/sbin/kopia-zdarzenie poza-domem
 # 3 = snapshot jest, ale część plików nieczytelna (ostrzeżenie w stanie i w vzdump-check)
 SuccessExitStatus=3
 # Start 05:00, koniec najpóźniej ok. 01:30, przed oknem nocnego backupu 01:55.

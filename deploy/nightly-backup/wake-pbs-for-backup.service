@@ -5,4 +5,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+# HOM-386: step events for the ledger (kopia-zdarzenie never fails; "-" ignores a missing binary).
+ExecStartPre=-/usr/local/sbin/kopia-zdarzenie wybudzenie start
 ExecStart=/usr/local/sbin/wake-pbs-for-backup
+ExecStopPost=-/usr/local/sbin/kopia-zdarzenie wybudzenie
