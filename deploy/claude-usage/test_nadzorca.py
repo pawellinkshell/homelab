@@ -13,6 +13,18 @@ loader = importlib.machinery.SourceFileLoader("nadzorca", os.path.join(HERE, "na
 spec = importlib.util.spec_from_loader("nadzorca", loader)
 nz = importlib.util.module_from_spec(spec)
 loader.exec_module(nz)
+# HOM-379: ledger events of every test go to a temp file, through this checkout's script
+LEDGER_DIR = tempfile.mkdtemp()
+os.environ["ZDARZENIA_PLIK"] = os.path.join(LEDGER_DIR, "zdarzenia.jsonl")
+nz.ZDARZENIE = os.path.join(HERE, "..", "..", "scripts", "agent", "zdarzenie")
+
+
+def ledger_events():
+    try:
+        with open(os.environ["ZDARZENIA_PLIK"]) as f:
+            return [json.loads(x) for x in f]
+    except FileNotFoundError:
+        return []
 
 NOW = dt.datetime(2026, 11, 17, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -93,6 +105,43 @@ FULL = [sess(f"w{i}", "working", f"HOM-{i} · impl · #1") for i in range(1, 5)]
 
 
 class TickTest(unittest.TestCase):
+    def setUp(self):
+        try:
+            os.remove(os.environ["ZDARZENIA_PLIK"])
+        except FileNotFoundError:
+            pass
+
+    def test_ledger_stop_park_skip(self):
+        ss = FULL[:2] + [sess("f1", "finished", "HOM-7 · ops · #1"),
+                         sess("a1", "asking-owner", "HOM-8 · impl · #2", "PR #9 merge")]
+        m = Model({"sessions": [{"id": "a1", "action": "stop", "ask": "**Dla właściciela**\nx"}],
+                   "start": [], "skip": [{"issue": "HOM-9", "reason": "czeka na HOM-8"}]})
+        nz.tick(ss, FakeLinear(open_=[iss(9)]), state(), FakeActs(), NOW, m)
+        got = [(e["type"], e["issue"], e["session"], e["source"]) for e in ledger_events()]
+        self.assertEqual(got, [("SESSION_STOPPED", "HOM-7", "f1", "nadzorca"),
+                               ("OWNER_ASKED", "HOM-8", "a1", "nadzorca"),
+                               ("SESSION_STOPPED", "HOM-8", "a1", "nadzorca"),
+                               ("TASK_SKIPPED", "HOM-9", None, "nadzorca")])
+
+    def test_ledger_not_written_in_dry_run(self):
+        acts = FakeActs(check=7)
+        acts.dry = True
+        nz.tick(FULL[:3] + [sess("f1", "finished", "HOM-7 · ops · #1")], FakeLinear(), state(),
+                acts, NOW, NoModel())
+        self.assertEqual(acts.stopped, ["f1"])
+        self.assertEqual(ledger_events(), [])
+
+    def test_ledger_failure_does_not_break_tick(self):
+        old = os.environ["ZDARZENIA_PLIK"]
+        os.environ["ZDARZENIA_PLIK"] = "/proc/nope/z.jsonl"
+        try:
+            acts = FakeActs(check=7)
+            rec = nz.tick(FULL[:3] + [sess("f1", "finished", "HOM-7 · ops · #1")], FakeLinear(),
+                          state(), acts, NOW, NoModel())
+        finally:
+            os.environ["ZDARZENIA_PLIK"] = old
+        self.assertEqual(acts.stopped, ["f1"])
+        self.assertEqual(rec["stopped"], ["f1 HOM-7 (finished)"])
     def test_nothing_changed_no_model(self):
         rec = nz.tick(FULL, FakeLinear(open_=[iss(9)]), state(), FakeActs(), NOW, NoModel())
         self.assertEqual(rec["summary"], "bez zmian")

@@ -51,6 +51,24 @@ MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
 NOT_COUNTED = {"cancelled", "canceled"}  # stopped before review: no verdict, no full cost
 LIMIT_RE = re.compile(r"hit your [\w -]*limit", re.I)  # HOM-153: Claude usage-limit error
 INTERRUPTED = 7
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN",
+                           os.path.join(os.path.dirname(os.path.realpath(__file__)), "zdarzenie"))
+
+
+def zdarzenie(etype, issue=None, session=None, **data):
+    """HOM-379: one event in the factory ledger (scripts/agent/zdarzenie). A failure only
+    warns on stderr; it never changes this script's result."""
+    cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "pr-review",
+           "--data", json.dumps(data, ensure_ascii=False)]
+    cmd += ["--issue", issue] if issue else []
+    cmd += ["--session", session] if session else []
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        err = r.stderr.strip() if r.returncode else ""
+    except (OSError, subprocess.SubprocessError) as e:
+        err = str(e)
+    if err:
+        print("pr-review: ledger %s: %s" % (etype, err[:200]), file=sys.stderr)
 
 
 def die(code, msg):
@@ -375,6 +393,10 @@ def report(run_id, comment=True):
     set_status(sha, "success" if verdict == "pass" else "failure",
                "%s (przebieg %s, $%.2f)" % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], cost),
                url if url and url.startswith("https://") else None)
+    issue = re.search(r"\bCloses (HOM-\d+)\b", run.get("task") or "")
+    zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
+              os.environ.get("CLAUDE_CODE_SESSION_ID"), pr=number, sha=sha, run=run["id"],
+              cost_usd=cost)
     print(body)
     print("\nverdict=%s run=%s sha=%s pr=%d" % (verdict, run["id"], sha, number))
     return 0 if verdict == "pass" else 1
