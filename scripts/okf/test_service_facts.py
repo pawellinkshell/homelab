@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Tests for miniyaml.py and service_facts.py (HOM-380)."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import miniyaml  # noqa: E402
+import service_facts as sf  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+COMPOSE = """# comment
+services:
+  web:
+    image: example/web:1.2.3@sha256:abc
+    ports:
+      - "192.168.51.12:8000:8000"
+    volumes:
+      - ./data:/data
+      - /mnt/crucial/foo/media:/media:ro
+      - ./sekrety/web:/sekrety:ro
+    environment:
+      SECRET: ${FOO_SECRET:?set in .env}
+      DPI: 150
+      TOOLS_ALLOW: >-
+        list_a,get_b,
+        search_c
+    mem_limit: 1g
+    read_only: true
+  ts:
+    image: tailscale/tailscale:v1.0.0
+    hostname: foo
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+"""
+ENV_EXAMPLE = "# comment\nFOO_SECRET=do-not-print-me\nTS_AUTHKEY=\n"
+SERVICES_YAML = """- Grupa:
+    - Foo:
+        href: http://192.168.51.12:8000
+        widget:
+          type: customapi
+    - Inne:
+        href: http://192.168.51.12:9999
+    - Zdalnie:
+        tailscale: foo.tail0.ts.net
+"""
+BACKUP = '''FOO="$CRUCIAL/foo"
+pct exec 101 -- docker compose -f /opt/foo/docker-compose.yml \\
+  exec -T web exporter ../export
+"$PBC" backup \\
+  foo.pxar:"$FOO" \\
+  --backup-id foo-auto \\
+'''
+INVARIANTS = """service: foo
+invariants:
+  - id: dpi
+    check:
+      kind: env_equals
+      container: web
+      name: DPI
+      value: "150"
+  - id: ro
+    check:
+      kind: env_items_exclude
+      container: web
+      name: TOOLS_ALLOW
+      pattern: "^(create|delete)_"
+  - id: mem
+    check:
+      kind: key_set
+      containers: [web]
+      key: mem_limit
+  - id: ports
+    check:
+      kind: ports_bound_to
+      ip: 192.168.51.12
+"""
+
+
+def write(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class MiniYaml(unittest.TestCase):
+    def test_subset(self):
+        d = miniyaml.loads(COMPOSE)
+        web = d["services"]["web"]
+        self.assertEqual(web["ports"], ["192.168.51.12:8000:8000"])
+        self.assertEqual(web["environment"]["DPI"], 150)
+        self.assertEqual(web["environment"]["TOOLS_ALLOW"], "list_a,get_b, search_c")
+        self.assertIs(web["read_only"], True)
+        self.assertEqual(d["services"]["ts"]["environment"], ["TS_AUTHKEY=${TS_AUTHKEY:-}"])
+
+    def test_flow_and_seq_of_maps(self):
+        d = miniyaml.loads("a: [x, 'y, z']\nb: {k: v}\nc:\n- n: 1\n  m: [2]\n- |\n  line\n")
+        self.assertEqual(d, {"a": ["x", "y, z"], "b": {"k": "v"}, "c": [{"n": 1, "m": [2]}, "line\n"]})
+
+    def test_unsupported_raises(self):
+        with self.assertRaises(ValueError):
+            miniyaml.loads("a: &anchor x\n")
+
+    def test_matches_pyyaml_on_repo_files(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("no PyYAML (CI has it)")
+        for rel in ("deploy/paperless/docker-compose.yml", sf.HOMEPAGE_SERVICES,
+                    ".ai/cezar/services/paperless/invariants.yaml", ".ai/cezar/services/paperless/agent.yaml",
+                    ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/domains/documents.yaml"):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                text = f.read()
+            self.assertEqual(miniyaml.loads(text), yaml.safe_load(text), rel)
+
+
+class Generate(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        write(self.root, "deploy/foo/docker-compose.yml", COMPOSE)
+        write(self.root, "deploy/foo/.env.example", ENV_EXAMPLE)
+        write(self.root, "deploy/foo/manifest.json", '{"ct": "101", "files": [{"src": "docker-compose.yml"}]}')
+        write(self.root, sf.HOMEPAGE_SERVICES, SERVICES_YAML)
+        write(self.root, "deploy/nightly-backup/backup", BACKUP)
+        write(self.root, ".ai/cezar/services/foo/invariants.yaml", INVARIANTS)
+
+    def test_facts(self):
+        out = sf.generate("foo", self.root)
+        self.assertIn("`example/web`", out)
+        self.assertNotIn("1.2.3", out)
+        self.assertNotIn("sha256", out)
+        self.assertIn("192.168.51.12:8000 → 8000", out)
+        self.assertIn("`/mnt/crucial/foo/media` (ro)", out)
+        self.assertIn("`FOO_SECRET` (required)", out)
+        self.assertIn("„Grupa” → „Foo” (widget `customapi`)", out)
+        self.assertIn("„Grupa” → „Zdalnie”", out)
+        self.assertNotIn("Inne", out)
+        self.assertIn("PBS `host/foo-auto`", out)
+        self.assertIn("`exporter` in container `web`", out)
+        self.assertIn("CT 101", out)
+
+    def test_image_tag_bump_keeps_output(self):
+        # HOM-380 review: Renovate bumps tags and digests without regenerating generated.md.
+        before = sf.generate("foo", self.root)
+        write(self.root, "deploy/foo/docker-compose.yml",
+              COMPOSE.replace("web:1.2.3@sha256:abc", "web:1.3.0@sha256:def").replace("v1.0.0", "v1.1.0"))
+        self.assertEqual(sf.generate("foo", self.root), before)
+        self.assertEqual(sf.image_ref("localhost:5000/a/b:1.2@sha256:x"), "localhost:5000/a/b")
+
+    def test_drift_fails_only_when_inputs_change(self):
+        write(self.root, ".ai/cezar/services/foo/generated.md", "stale\n")
+        old_root = sf.ROOT
+        sf.ROOT = self.root
+        self.addCleanup(setattr, sf, "ROOT", old_root)
+        cases = ((["docs/x.md"], 0), (["deploy/foo/docker-compose.yml"], 1),
+                 ([sf.HOMEPAGE_SERVICES], 1), ([".ai/cezar/services/foo/card.md"], 1), (None, 1))
+        for changed, rc in cases:
+            with unittest.mock.patch.object(sf, "changed_since", return_value=changed and set(changed)):
+                self.assertEqual(sf.main(["foo"]), rc, changed)
+        with unittest.mock.patch.object(sf, "changed_since", return_value={"deploy/foo/docker-compose.yml"}), \
+                unittest.mock.patch.dict(os.environ, {"PR_AUTHOR": "renovate[bot]"}):
+            self.assertEqual(sf.main(["foo"]), 0)
+
+    def test_never_prints_env_values(self):
+        self.assertNotIn("do-not-print-me", sf.generate("foo", self.root))
+
+    def test_uncovered_crucial_folder(self):
+        write(self.root, "deploy/nightly-backup/backup", "")
+        self.assertIn("No nightly copy found for: `/mnt/crucial/foo`", sf.generate("foo", self.root))
+
+    def test_invariants_hold(self):
+        self.assertEqual(sf.check_invariants("foo", self.root), [])
+
+    def test_invariants_break(self):
+        bad = (COMPOSE.replace("DPI: 150", "DPI: 300").replace("get_b,", "get_b,create_x,")
+               .replace("    mem_limit: 1g\n", "").replace('"192.168.51.12:8000:8000"', '"8000:8000"'))
+        write(self.root, "deploy/foo/docker-compose.yml", bad)
+        errs = sf.check_invariants("foo", self.root)
+        self.assertEqual(len(errs), 4, errs)
+        self.assertTrue(any("create_x" in e for e in errs))
+
+
+class Repo(unittest.TestCase):
+    def test_repo_generated_md_up_to_date(self):
+        for s in sf.service_folders():
+            with open(os.path.join(ROOT, sf.SERVICES_DIR, s, "generated.md"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
+            self.assertEqual(sf.check_invariants(s), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

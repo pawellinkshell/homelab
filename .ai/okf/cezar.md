@@ -1,7 +1,7 @@
 ---
 type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
-code_refs: [deploy/cezar/**, .ai/cezar/**, scripts/jev/**]
+code_refs: [deploy/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
 updated: 2026-11-19
 stale_after: 2027-02-11T00:00:00Z
@@ -11,6 +11,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
+- Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`; not injected into runs yet.
 - Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows we ship are a linear `steps` list; `onFail` jumps back. A `graph:` key inside a v1 file is silently ignored, but a file with top-level `version: 2` + `nodes`/`edges` is a graph workflow (HOM-387, see Capabilities).
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
 - `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`).
