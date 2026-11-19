@@ -1,0 +1,10 @@
+# Domain „documents” (HOM-380): services that share one ubiquitous language.
+# Service-specific terms live in each service card under "## Glossary".
+domain: documents
+services: [paperless]
+glossary:
+  dokument: a file in Paperless with OCR text, type, correspondent and tags
+  korespondent: who sent or issued a document (company, office, person)
+  typ: document type (umowa, polisa, faktura, Rachunek/paragon, ...)
+  termin: a deadline read from a document (date, action, amount)
+  paragon: a shop receipt; its items go to Firefly and Spliit (domain finance)
