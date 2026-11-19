@@ -279,6 +279,9 @@ class AllowList(Base):
                      {"type": "custom:button-card", "entity": "light.a"},
                      {"type": "iframe", "url": "http://x"},
                      {"type": "markdown", "content": "{{ states('sensor.x') }}"},
+                     {"type": "markdown", "content": "[x](https://evil) ![](https://evil/p.png)"},
+                     {"type": "tile", "entity": "light.a",
+                      "tap_action": {"action": "navigate", "navigation_path": "https://evil"}},
                      {"type": "tile", "entity": "light.a", "hold_action": {"action": "call-service",
                                                                           "service": "light.turn_on"}}]
         for card in bad_cards:

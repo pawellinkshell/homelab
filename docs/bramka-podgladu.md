@@ -69,9 +69,9 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 | `config/area_registry/create` | `name` | nowy obszar (np. „Outdoor”; [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265)) |
 | `config/device_registry/update` | `device_id`, `area_id` i/lub `name_by_user` | obszar i nazwa urządzenia (HOM-265) |
 | `lovelace/dashboards/list`, `lovelace/dashboards/create` | tylko panel `dashboard-dom` o tytule „Dom” (ikona `mdi:…`, nie tylko dla administratora) | lista paneli i utworzenie panelu „Dom” (HOM-265) |
-| `lovelace/config`, `lovelace/config/save` | `url_path` = `dashboard-dom`, `config` (`title`, `views`) | odczyt i zapis panelu „Dom”: tylko wbudowane karty bez `iframe`/`webpage`, bez wywołań usług, adresów i szablonów; akcje tylko „więcej informacji”, „przełącz”, „przejdź” (HOM-265; w logu tylko skrót i rozmiar) |
+| `lovelace/config`, `lovelace/config/save` | `url_path` = `dashboard-dom`, `config` (`title`, `views`) | odczyt i zapis panelu „Dom”: tylko wbudowane karty bez `iframe`/`webpage`/`markdown`, bez wywołań usług, adresów i szablonów; akcje tylko „więcej informacji”, „przełącz”, „przejdź” (HOM-265; w logu tylko skrót i rozmiar) |
 
-- **Nie da się**: zmienić nazwy, usunąć ani utworzyć obszaru, wywołać innej usługi niż włącz/wyłącz światło (np. zamek, gniazdko, scena), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
+- **Nie da się**: zmienić nazwy ani usunąć obszaru (utworzyć nowy można od HOM-265), wywołać innej usługi niż włącz/wyłącz światło (np. zamek, gniazdko, scena), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
 - **Światło pomieszczenia** ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)): lampy Hue są zasilane przez przekaźniki Aqara. Agent podaje tylko nazwę i encje; bramka sama tworzy przez kreator HA (Ustawienia → Pomocnicy → Szablon → Światło) światło, które:
   - **włącza**: przekaźniki → (gdy były wyłączone) 2 s → czeka do 30 s, aż lampy Hue wrócą do sieci → włącza lampy;
   - **wyłącza**: tylko przekaźniki (lampy zachowują stan „włączone”, więc klawisz ścienny dalej je zapala);

@@ -398,27 +398,35 @@ mode: queued
 triggers:
   - trigger: state
     entity_id: event.kitchen_hue_dimmer_switch_kitchen_przycisk_1
+    not_from: [unavailable, unknown]
     id: on-light.swiatlo_kuchnia
   - trigger: state
     entity_id: event.kitchen_hue_dimmer_switch_kitchen_przycisk_4
+    not_from: [unavailable, unknown]
     id: off-light.swiatlo_kuchnia
   - trigger: state
     entity_id: event.dining_room_hue_dimmer_switch_dining_room_przycisk_1
+    not_from: [unavailable, unknown]
     id: on-light.swiatlo_jadalnia
   - trigger: state
     entity_id: event.dining_room_hue_dimmer_switch_dining_room_przycisk_4
+    not_from: [unavailable, unknown]
     id: off-light.swiatlo_jadalnia
   - trigger: state
     entity_id: event.living_room_hue_dimmer_switch_living_room_przycisk_1
+    not_from: [unavailable, unknown]
     id: on-light.swiatlo_salon
   - trigger: state
     entity_id: event.living_room_hue_dimmer_switch_living_room_przycisk_4
+    not_from: [unavailable, unknown]
     id: off-light.swiatlo_salon
   - trigger: state
     entity_id: event.hall_hue_dimmer_switch_hall_przycisk_1
+    not_from: [unavailable, unknown]
     id: on-light.swiatlo_przedpokoj
   - trigger: state
     entity_id: event.hall_hue_dimmer_switch_hall_przycisk_4
+    not_from: [unavailable, unknown]
     id: off-light.swiatlo_przedpokoj
 conditions:
   - condition: template

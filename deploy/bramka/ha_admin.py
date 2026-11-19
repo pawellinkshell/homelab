@@ -131,7 +131,7 @@ ACTION_KEYS = ("tap_action", "hold_action", "double_tap_action", "icon_tap_actio
                "icon_double_tap_action")
 BANNED_KEYS = {"perform_action", "service", "service_data", "data", "target", "url", "confirmation"}
 CARD_TYPE = re.compile(r"^[a-z]+(-[a-z]+)*$")   # no "custom:…" cards
-BANNED_TYPES = {"iframe", "webpage"}
+BANNED_TYPES = {"iframe", "webpage", "markdown"}   # markdown: free links and images
 
 
 def is_device_id(v):
@@ -147,7 +147,7 @@ def only_dashboard(v):
 
 
 def safe_dashboard(v, depth=0):
-    """Dashboard config (HOM-265): built-in card types only (no custom or iframe cards), taps only
+    """Dashboard config (HOM-265): built-in card types only (no custom, iframe or markdown cards), taps only
     more-info/toggle/navigate/none, no service calls, URLs or templates. A dashboard never acts by
     itself; this keeps a tap on it to what a plain tile does."""
     if depth > 12:
@@ -161,7 +161,8 @@ def safe_dashboard(v, depth=0):
                 return False
             if k in ACTION_KEYS:
                 if not (isinstance(x, dict) and x.get("action") in SAFE_ACTIONS
-                        and set(x) <= {"action", "navigation_path"} and safe_dashboard(x, depth + 1)):
+                        and set(x) <= {"action", "navigation_path"} and safe_dashboard(x, depth + 1)
+                        and str(x.get("navigation_path", "/")).startswith("/")):
                     return False
             elif not safe_dashboard(x, depth + 1):
                 return False
