@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/affected-paths on a fake repo, no network (HOM-391)."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPT = Path(__file__).with_name("affected-paths")
+
+
+def load():
+    loader = importlib.machinery.SourceFileLoader("affected_paths", str(SCRIPT))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("affected_paths", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+AP = load()
+
+FILES = {
+    "CLAUDE.md": "",
+    "docs/index.md": "",
+    "docs/media.md": "",
+    "scripts/agent/automerge": "",
+    "scripts/agent/linear": "",
+    "scripts/checks/run_checks.py": "",
+    "scripts/finanse/import.py": "",
+    "deploy/jellyfin/docker-compose.yml": "",
+    "deploy/jellyfin/README.md": "",
+    "deploy/homepage/config/services.yaml": "",
+    "deploy/nas/README.md": "",
+    "deploy/nightly-backup/run.sh": "",
+    "deploy/vaultwarden/docker-compose.yml": "",
+    ".ai/okf/index.md": "",
+    ".ai/okf/media.md": "---\ntype: Module\ncode_refs: [deploy/jellyfin/**, docs/media.md]\n---\n",
+    ".ai/okf/agent-workflow.md": "---\ncode_refs: [scripts/agent/**, scripts/checks/**]\n---\n",
+    ".ai/okf/nas.md": "---\ncode_refs: [deploy/nas/**]\n---\n",
+    ".ai/okf/finance.md": "---\ncode_refs: [scripts/finanse/**]\n---\n",
+}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        for name, body in FILES.items():
+            p = self.repo / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(body, encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_(self, text):
+        res = AP.compute(text, repo=self.repo)
+        return {p["path"]: p for p in res["paths"]}, res["class"]
+
+
+class Explicit(Base):
+    def test_existing_file_and_dir(self):
+        paths, cls = self.run_("Zmiana w `scripts/agent/` i deploy/homepage/config/services.yaml.")
+        self.assertIn("scripts/agent", {p.rstrip("/") for p in paths})
+        self.assertEqual(paths["deploy/homepage/config/services.yaml"]["class"], "B")
+        self.assertEqual(cls, "C")
+
+    def test_new_file_in_existing_dir(self):
+        paths, _ = self.run_("Nowy skrypt scripts/agent/affected-paths.")
+        self.assertTrue(paths["scripts/agent/affected-paths"]["new"])
+        self.assertEqual(paths["scripts/agent/affected-paths"]["class"], "C")
+
+    def test_unknown_dir_and_urls_dropped(self):
+        paths, cls = self.run_("Zobacz https://linear.app/x/issue/HOM-1/abc i foo/bar/baz.py.")
+        self.assertEqual(paths, {})
+        self.assertEqual(cls, "unknown")
+
+    def test_bare_unique_name_and_root_file(self):
+        paths, _ = self.run_("Testy w `run_checks.py`, reguła w CLAUDE.md.")
+        self.assertIn("scripts/checks/run_checks.py", paths)
+        self.assertEqual(paths["CLAUDE.md"]["class"], "C")
+
+    def test_bare_ambiguous_name_skipped(self):
+        paths, _ = self.run_("Popraw README.md.")
+        self.assertNotIn("deploy/jellyfin/README.md", paths)
+        self.assertNotIn("deploy/nas/README.md", paths)
+
+    def test_linear_escapes(self):
+        paths, _ = self.run_("Plik scripts/checks/run\\_checks.py")
+        self.assertIn("scripts/checks/run_checks.py", paths)
+
+    def test_parent_escape_rejected(self):
+        paths, _ = self.run_("Plik scripts/../CLAUDE.md")
+        self.assertEqual(paths, {})
+
+
+class ServiceMap(Base):
+    def test_stack_word_and_card(self):
+        paths, cls = self.run_("Jellyfin nie transkoduje.")
+        self.assertEqual(paths["deploy/jellyfin/**"]["source"], ["stack:jellyfin"])
+        self.assertIn("okf:deploy/jellyfin/**", paths[".ai/okf/media.md"]["source"])
+        self.assertEqual(cls, "B")
+
+    def test_common_word_needs_code(self):
+        paths, _ = self.run_("Dla nas to ważne, media też.")
+        self.assertEqual(paths, {})
+        paths, _ = self.run_("Dysk `nas` i karta `media`.")
+        self.assertIn("deploy/nas/**", paths)
+        self.assertIn("docs/media.md", paths)
+
+    def test_card_id_word(self):
+        paths, _ = self.run_("Import w module finance.")
+        self.assertNotIn("scripts/finanse/**", paths)  # finance is a common word
+        paths, _ = self.run_("Moduł `finance`.")
+        self.assertEqual(paths["scripts/finanse/**"]["class"], "A")
+
+    def test_card_only_when_path_inside_refs(self):
+        paths, _ = self.run_("Plik deploy/homepage/config/services.yaml")
+        self.assertNotIn(".ai/okf/agent-workflow.md", paths)
+        paths, _ = self.run_("Plik scripts/agent/linear")
+        self.assertIn(".ai/okf/agent-workflow.md", paths)
+
+
+class Classes(Base):
+    def test_owner_and_root_installed(self):
+        paths, cls = self.run_("Stos `vaultwarden` i deploy/nightly-backup/run.sh")
+        self.assertEqual(paths["deploy/vaultwarden/**"]["class"], "owner")
+        self.assertEqual(paths["deploy/nightly-backup/run.sh"]["class"], "C")
+        self.assertEqual(cls, "C")
+
+    def test_docs_only_is_a(self):
+        _, cls = self.run_("Opis w docs/index.md")
+        self.assertEqual(cls, "A")
+
+    def test_deterministic(self):
+        text = "Jellyfin, scripts/agent/linear, `nas`, run_checks.py"
+        self.assertEqual(AP.compute(text, repo=self.repo), AP.compute(text, repo=self.repo))
+
+
+class Cli(Base):
+    def call(self, argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(AP, "REPO", self.repo), mock.patch.dict(os.environ, env or {}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = AP.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def text_file(self, body):
+        f = self.repo / "issue.txt"
+        f.write_text(body, encoding="utf-8")
+        return str(f)
+
+    def test_json_output(self):
+        code, out, _ = self.call(["HOM-1", "--text", self.text_file("Jellyfin"), "--json"])
+        self.assertEqual(code, 0)
+        res = json.loads(out)
+        self.assertEqual(res["issue"], "HOM-1")
+        self.assertEqual(res["class"], "B")
+
+    def test_bad_issue(self):
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
+            AP.main(["X-1", "--text", "-"])
+        self.assertEqual(e.exception.code, 2)
+
+    def test_linear_failure_exit_3(self):
+        with mock.patch.object(AP, "issue_text", side_effect=RuntimeError("down")):
+            code, _, err = self.call(["HOM-1"])
+        self.assertEqual(code, 3)
+        self.assertIn("down", err)
+
+    def test_log_missing_ledger_warns(self):
+        with mock.patch.object(AP, "ZDARZENIE", str(self.repo / "nope")):
+            code, _, err = self.call(["HOM-1", "--text", self.text_file("Jellyfin"), "--log"],
+                                     env={"AFFECTED_PATHS_LOG_CMD": ""})
+        self.assertEqual(code, 0)
+        self.assertIn("no ledger", err)
+
+    def test_log_custom_command(self):
+        sink = self.repo / "sink.txt"
+        cmd = self.repo / "fake-ledger"
+        cmd.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > " + str(sink) + "\n")
+        cmd.chmod(0o755)
+        code, _, err = self.call(["HOM-1", "--text", self.text_file("Jellyfin"), "--log"],
+                                 env={"AFFECTED_PATHS_LOG_CMD": str(cmd)})
+        self.assertEqual((code, err), (0, ""))
+        args = sink.read_text().split("\n")
+        self.assertEqual(args[:2], ["dodaj", "AFFECTED_PATHS"])
+        data = json.loads(args[args.index("--data") + 1])
+        self.assertEqual(data["class"], "B")
+        self.assertIn("deploy/jellyfin/**", data["paths"])
+        self.assertEqual(args[args.index("--issue") + 1], "HOM-1")
+
+    def test_log_failure_never_fails(self):
+        code, _, err = self.call(["HOM-1", "--text", self.text_file("Jellyfin"), "--log"],
+                                 env={"AFFECTED_PATHS_LOG_CMD": "false"})
+        self.assertEqual(code, 0)
+        self.assertIn("ledger", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

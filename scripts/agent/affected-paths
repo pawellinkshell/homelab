@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""affected-paths: repo paths a HOM issue will touch, before a run starts (HOM-391).
+
+Deterministic, no model. Sources, in this order:
+  1. explicit paths in the issue text (title, description incl. „Agent notes”):
+     tokens like `deploy/homepage/config/services.yaml`, `scripts/agent/`, `CLAUDE.md`;
+     kept when the path, its directory or a glob over it exists in the repo
+     (a new file in an existing directory counts: "new": true); a bare file name
+     (`run_checks.py`) counts when exactly one tracked file has that name;
+  2. the service map: a word equal to a `deploy/<stack>` name or an OKF card id
+     (`.ai/okf/<id>.md`) adds `deploy/<stack>/**` or the card's `code_refs`.
+     Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
+  3. OKF cards: every card whose `code_refs` cover a found path is added too
+     (the card changes in the same PR, check_okf.py).
+The set over-approximates on purpose: an extra path can only make the class stricter.
+Each path gets its merge class from scripts/agent/automerge `classify()` (CODEOWNERS
+list): A, B, C or "owner" (in no class: the owner merges). The run's class is the
+strictest one: C/owner > B > A; "unknown" when no path was found.
+
+    affected-paths HOM-391 [--json] [--log]     # issue text via scripts/agent/linear
+    affected-paths [HOM-x] --text FILE          # issue text from a file ('-' = stdin)
+
+--log writes one AFFECTED_PATHS event to the factory ledger (HOM-379,
+scripts/agent/zdarzenie or AFFECTED_PATHS_LOG_CMD). The ledger is optional: when the
+command is missing or fails, a warning goes to stderr and the result stands.
+
+Exit codes: 0 ok, 2 bad usage, 3 Linear read failed.
+"""
+import argparse
+import fnmatch
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = Path(os.environ.get("AFFECTED_PATHS_REPO", HERE.parents[1]))
+LINEAR = os.environ.get("AFFECTED_PATHS_LINEAR", str(HERE / "linear"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
+ISSUE_RE = re.compile(r"HOM-\d{1,5}")
+ROOT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "README.md", "mkdocs.yml", "renovate.json",
+              "renovate.json5", ".gitmodules", ".gitattributes")
+# Service or card names that are also everyday words (PL „nas” = us, „krytyczne” = critical):
+# they count only as `code` or inside a path.
+ASCII_WORDS = {"nas", "lab", "smoke", "krytyczne", "zdrowie", "backup", "updates", "media",
+               "mail", "documents", "secrets", "finance", "monitoring", "tailscale"}
+CLASS_ORDER = {"A": 0, "B": 1, "C": 2, "owner": 2}
+URL_RE = re.compile(r"\w+://\S+")
+CODE_RE = re.compile(r"`([^`\n]+)`")
+PATH_RE = re.compile(r"(?<![\w@.:/-])((?:[\w.-]+/)+[\w.*-]*)")
+BARE_RE = re.compile(r"(?<![\w/.-])([\w-]+\.(?:py|sh|md|ya?ml|json5?|toml|conf))(?![\w/-])")
+WORD_RE = re.compile(r"[a-z][a-z0-9-]+")
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def classify_fn():
+    return load("automerge_mod", HERE / "automerge").classify
+
+
+def tracked(repo):
+    out = subprocess.run(["git", "-C", str(repo), "ls-files"], capture_output=True, text=True)
+    if out.returncode == 0 and out.stdout.strip():
+        return sorted(out.stdout.split())
+    return sorted(str(p.relative_to(repo)) for p in repo.rglob("*")
+                  if p.is_file() and ".git" not in p.parts)
+
+
+def cards(repo):
+    """OKF card id -> code_refs (list of paths/globs)."""
+    res = {}
+    for f in sorted((repo / ".ai/okf").glob("*.md")):
+        if f.stem in ("index", "log"):
+            continue
+        m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
+        if m:
+            res[f.stem] = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()]
+    return res
+
+
+def stacks(files):
+    return sorted({f.split("/")[1] for f in files if f.startswith("deploy/") and f.count("/") >= 2})
+
+
+def matches(ref, files):
+    """Files covered by a path, a directory ('x/') or a glob ('x/**')."""
+    ref = ref.rstrip("/") if not any(c in ref for c in "*?[") else ref
+    if any(c in ref for c in "*?["):
+        base = ref.split("**")[0]
+        return [f for f in files if fnmatch.fnmatchcase(f, ref) or (ref.endswith("/**") and f.startswith(base))]
+    return [f for f in files if f == ref or f.startswith(ref + "/")]
+
+
+def covered(path, ref, files):
+    """True when every file of `path` lies inside `ref` (a new file: inside its directory)."""
+    pf = set(matches(path, files))
+    if pf:
+        return pf <= set(matches(ref, files))
+    base = ref.split("*")[0].rstrip("/")
+    return ("*" in ref or ref.endswith("/")) and path.startswith(base + "/")
+
+
+def clean(text):
+    text = text.replace("\\_", "_").replace("\\*", "*")
+    return URL_RE.sub(" ", text)
+
+
+def explicit(text, files):
+    """(path, new) for path-like tokens that exist or sit in an existing directory."""
+    dirs = {f.rsplit("/", 1)[0] for f in files if "/" in f}
+    found = {}
+    for tok in PATH_RE.findall(text):
+        tok = tok.strip(".,;:)(").removeprefix("./")
+        if not tok or ".." in tok.split("/") or tok.startswith("/"):
+            continue
+        if matches(tok, files):
+            found.setdefault(tok, False)
+        elif "/" in tok and not tok.endswith("/") and tok.rsplit("/", 1)[0] in dirs:
+            found.setdefault(tok, True)
+    names = {}
+    for f in files:
+        names.setdefault(f.rsplit("/", 1)[-1], []).append(f)
+    for tok in BARE_RE.findall(text):
+        if len(names.get(tok, [])) == 1 and tok not in ROOT_FILES:
+            found.setdefault(names[tok][0], False)
+    for name in ROOT_FILES:
+        if re.search(r"(?<![\w/.-])" + re.escape(name) + r"(?![\w/-])", text) and name in files:
+            found.setdefault(name, False)
+    return found
+
+
+def words(text):
+    code = " ".join(CODE_RE.findall(text)).lower()
+    plain = CODE_RE.sub(" ", text).lower()
+    return set(WORD_RE.findall(code)), set(WORD_RE.findall(plain))
+
+
+def class_of(path, classify):
+    probe = path.split("*")[0]
+    probe = probe + "x" if probe.endswith("/") or not probe else probe
+    return classify(probe) or "owner"
+
+
+def compute(text, repo=REPO, classify=None):
+    classify = classify or classify_fn()
+    files = tracked(repo)
+    card_refs = cards(repo)
+    text = clean(text)
+    found = {}  # path -> {"new": bool, "source": [..]}
+
+    def add(path, source, new=False):
+        e = found.setdefault(path, {"new": new, "source": []})
+        e["new"] = e["new"] and new
+        if source not in e["source"]:
+            e["source"].append(source)
+
+    for path, new in explicit(text, files).items():
+        add(path, "text", new)
+    in_code, in_plain = words(text)
+    for st in stacks(files):
+        if st in in_code or (st in in_plain and st not in ASCII_WORDS):
+            add(f"deploy/{st}/**", f"stack:{st}")
+    for cid, refs in card_refs.items():
+        if cid in in_code or (cid in in_plain and cid not in ASCII_WORDS):
+            for ref in refs:
+                if matches(ref, files):
+                    add(ref, f"card:{cid}")
+    for cid, refs in card_refs.items():
+        card = f".ai/okf/{cid}.md"
+        if card in found:
+            continue
+        hit = [p for p in found if any(covered(p, r, files) for r in refs)]
+        if hit:
+            add(card, f"okf:{hit[0]}")
+    paths = [{"path": p, "class": class_of(p, classify), "new": e["new"], "source": e["source"]}
+             for p, e in sorted(found.items())]
+    overall = (max((p["class"] for p in paths), key=CLASS_ORDER.get) if paths else "unknown")
+    return {"paths": paths, "class": overall}
+
+
+def issue_text(issue):
+    r = subprocess.run([sys.executable, LINEAR, "get", issue, "--json"],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[:300])
+    i = json.loads(r.stdout)
+    return f'{i.get("title") or ""}\n{i.get("description") or ""}'
+
+
+def log_event(issue, result):
+    """Optional ledger write (HOM-379). Never fails the caller."""
+    data = json.dumps({"class": result["class"], "paths": [p["path"] for p in result["paths"]]},
+                      ensure_ascii=False)
+    custom = os.environ.get("AFFECTED_PATHS_LOG_CMD")
+    if custom:
+        cmd = shlex.split(custom)
+    elif Path(ZDARZENIE).exists():
+        cmd = [sys.executable, ZDARZENIE]
+    else:
+        print("affected-paths: no ledger (HOM-379 zdarzenie missing); not logged", file=sys.stderr)
+        return False
+    cmd += ["dodaj", "AFFECTED_PATHS", "--source", "affected-paths", "--data", data]
+    cmd += ["--issue", issue] if issue else []
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        err = ((r.stderr or r.stdout).strip() or "exit %d" % r.returncode) if r.returncode else ""
+    except (OSError, subprocess.SubprocessError) as e:
+        err = str(e)
+    if err:
+        print("affected-paths: ledger: %s" % err[:200], file=sys.stderr)
+    return not err
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="affected-paths", description=__doc__.split("\n")[0])
+    p.add_argument("issue", nargs="?", help="HOM-xx (text read from Linear unless --text)")
+    p.add_argument("--text", help="issue text from a file ('-' = stdin)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--log", action="store_true", help="write an AFFECTED_PATHS ledger event")
+    a = p.parse_args(argv)
+    if a.issue and not ISSUE_RE.fullmatch(a.issue):
+        p.error("issue must look like HOM-123")
+    if a.text:
+        text = sys.stdin.read() if a.text == "-" else Path(a.text).read_text(encoding="utf-8")
+    elif a.issue:
+        try:
+            text = issue_text(a.issue)
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            print(f"affected-paths: Linear read failed: {e}", file=sys.stderr)
+            return 3
+    else:
+        p.error("give HOM-xx or --text")
+    res = {"issue": a.issue, **compute(text)}
+    if a.log:
+        log_event(a.issue, res)
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    else:
+        print(f'{a.issue or "-"}: class {res["class"]}, {len(res["paths"])} paths')
+        for x in res["paths"]:
+            new = " (new)" if x["new"] else ""
+            print(f'  {x["class"]:5} {x["path"]}{new}  [{", ".join(x["source"])}]')
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
