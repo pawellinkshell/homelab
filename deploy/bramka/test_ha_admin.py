@@ -175,9 +175,10 @@ class AllowList(Base):
         self.assertEqual(self.ha.commands, [{"id": 1, "type": "config/area_registry/list"}])
 
     def test_unknown_operation_403(self):
-        for op in ("config/area_registry/delete", "config/area_registry/create",
+        for op in ("config/area_registry/delete", "config/device_registry/remove_config_entry",
                    "config/entity_registry/remove", "auth/delete_refresh_token", "homeassistant/restart",
-                   "config/device_registry/update", "execute_script", None, 5):
+                   "lovelace/dashboards/delete", "lovelace/config/delete", "config/automation/config",
+                   "execute_script", None, 5):
             status, body = self.post({"type": op, "domain": "light", "service": "turn_on"})
             self.assertEqual(status, 403, op)
             self.assertTrue(body.startswith("Bramka podglądu:"), body)
@@ -238,6 +239,63 @@ class AllowList(Base):
         self.assertEqual(self.post({"type": "homeassistant/expose_entity", "assistants": ["conversation"],
                                     "entity_ids": ["light.lampa_1"], "should_expose": True})[0], 200)
         self.assertEqual(len(self.ha.commands), 3)
+
+    def test_device_area_and_new_area(self):
+        dev = "0123456789abcdef0123456789abcdef"
+        self.assertEqual(self.post({"type": "config/device_registry/update", "device_id": dev,
+                                    "area_id": "kitchen"})[0], 200)
+        self.assertEqual(self.post({"type": "config/area_registry/create", "name": "Outdoor"})[0], 200)
+        self.assertEqual(self.post({"type": "config/device_registry/update", "device_id": dev,
+                                    "area_id": "kitchen", "disabled_by": "user"})[0], 403)
+        self.assertEqual(self.post({"type": "config/device_registry/update", "device_id": dev,
+                                    "name_by_user": "Gniazdko lodówki"})[0], 200)
+        self.assertEqual(self.post({"type": "config/device_registry/update", "device_id": dev,
+                                    "labels": ["x"], "area_id": "kitchen"})[0], 403)
+        self.assertEqual(self.post({"type": "config/area_registry/create", "name": "Out", "icon": "mdi:x"})[0], 403)
+        for bad in ({"type": "config/device_registry/update", "device_id": "XYZ", "area_id": "kitchen"},
+                    {"type": "config/device_registry/update", "device_id": dev},
+                    {"type": "config/device_registry/update", "device_id": dev, "name_by_user": "{{ x }}"},
+                    {"type": "config/area_registry/create", "name": "{{ x }}"},
+                    {"type": "config/area_registry/create", "name": ""}):
+            self.assertEqual(self.post(bad)[0], 400, bad)
+        self.assertEqual(len(self.ha.commands), 3)
+        self.assertEqual(self.log_lines()[0]["device_id"], dev)
+
+    def test_dashboard_only_dom_and_safe(self):
+        view = {"title": "Dom", "type": "sections", "sections": [{"type": "grid", "cards": [
+            {"type": "heading", "heading": "Kuchnia"},
+            {"type": "tile", "entity": "light.swiatlo_kuchnia", "features": [{"type": "light-brightness"}],
+             "tap_action": {"action": "toggle"}},
+            {"type": "area", "area": "kitchen", "navigation_path": "/dashboard-dom/kuchnia"}]}]}
+        ok = {"type": "lovelace/config/save", "url_path": "dashboard-dom", "config": {"views": [view]}}
+        self.assertEqual(self.post(ok)[0], 200)
+        self.assertEqual(self.post({"type": "lovelace/config", "url_path": "dashboard-dom"})[0], 200)
+        self.assertEqual(self.post({"type": "lovelace/dashboards/create", "url_path": "dashboard-dom",
+                                    "title": "Dom", "icon": "mdi:home", "show_in_sidebar": True,
+                                    "require_admin": False})[0], 200)
+        bad_cards = [{"type": "tile", "entity": "lock.drzwi",
+                      "tap_action": {"action": "perform-action", "perform_action": "lock.unlock"}},
+                     {"type": "button", "tap_action": {"action": "url", "url_path": "https://x"}},
+                     {"type": "custom:button-card", "entity": "light.a"},
+                     {"type": "iframe", "url": "http://x"},
+                     {"type": "markdown", "content": "{{ states('sensor.x') }}"},
+                     {"type": "tile", "entity": "light.a", "hold_action": {"action": "call-service",
+                                                                          "service": "light.turn_on"}}]
+        for card in bad_cards:
+            cmd = {"type": "lovelace/config/save", "url_path": "dashboard-dom",
+                   "config": {"views": [{"cards": [card]}]}}
+            self.assertEqual(self.post(cmd)[0], 400, card)
+        for bad in ({"type": "lovelace/config/save", "url_path": "lovelace", "config": {"views": [view]}},
+                    {"type": "lovelace/config", "url_path": "dashboard-energy"},
+                    {"type": "lovelace/dashboards/create", "url_path": "dashboard-dom", "title": "Inny"},
+                    {"type": "lovelace/dashboards/create", "url_path": "dashboard-dom", "title": "Dom",
+                     "require_admin": True},
+                    {"type": "lovelace/config/save", "url_path": "dashboard-dom", "config": {"views": []}}):
+            self.assertEqual(self.post(bad)[0], 400, bad)
+        self.assertEqual(len(self.ha.commands), 3)
+        line = self.log_lines()[0]
+        self.assertEqual(line["pola"]["url_path"], "dashboard-dom")
+        self.assertNotIn("config", line["pola"])
 
     def test_large_result(self):
         self.ha.big = True

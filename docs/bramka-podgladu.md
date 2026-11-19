@@ -66,6 +66,10 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 | `bramka/swiatlo_pomieszczenia` | `nazwa` („Światło …”), `przekazniki`, `lampy` (encje `light.…`) | światło pomieszczenia: pomocnik szablonu światła, który bramka buduje sama (niżej) |
 | `bramka/swiatlo_pomieszczenia/usun` | `entry_id` | usunięcie pomocnika, tylko z tytułem „Światło …” |
 | `homeassistant/expose_entity` | `assistants` = `["conversation"]`, `entity_ids`, `should_expose` | udostępnienie encji dla Assist (tylko lokalny asystent, nigdy Alexa ani Google) |
+| `config/area_registry/create` | `name` | nowy obszar (np. „Outdoor”; [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265)) |
+| `config/device_registry/update` | `device_id`, `area_id` i/lub `name_by_user` | obszar i nazwa urządzenia (HOM-265) |
+| `lovelace/dashboards/list`, `lovelace/dashboards/create` | tylko panel `dashboard-dom` o tytule „Dom” (ikona `mdi:…`, nie tylko dla administratora) | lista paneli i utworzenie panelu „Dom” (HOM-265) |
+| `lovelace/config`, `lovelace/config/save` | `url_path` = `dashboard-dom`, `config` (`title`, `views`) | odczyt i zapis panelu „Dom”: tylko wbudowane karty bez `iframe`/`webpage`, bez wywołań usług, adresów i szablonów; akcje tylko „więcej informacji”, „przełącz”, „przejdź” (HOM-265; w logu tylko skrót i rozmiar) |
 
 - **Nie da się**: zmienić nazwy, usunąć ani utworzyć obszaru, wywołać innej usługi niż włącz/wyłącz światło (np. zamek, gniazdko, scena), ruszyć automatyzacji, dodatków, użytkowników ani zrestartować HA.
 - **Światło pomieszczenia** ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)): lampy Hue są zasilane przez przekaźniki Aqara. Agent podaje tylko nazwę i encje; bramka sama tworzy przez kreator HA (Ustawienia → Pomocnicy → Szablon → Światło) światło, które:
@@ -91,6 +95,10 @@ scripts/agent/ha-admin swiatlo wylacz light.aqara_1
 scripts/agent/ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.aqara_1 --lampa light.hue_1 --lampa light.hue_2
 scripts/agent/ha-admin swiatla-pomieszczen               # entry_id, tytuł
 scripts/agent/ha-admin usun-swiatlo-pomieszczenia ENTRY_ID
+scripts/agent/ha-admin nowy-obszar Outdoor
+scripts/agent/ha-admin obszar-urzadzenia DEVICE_ID kitchen      # „-” = bez obszaru
+scripts/agent/ha-admin nazwa-urzadzenia DEVICE_ID "Gniazdko lodówki"
+scripts/agent/ha-admin panel-dom --zapisz panel.json        # panel „Dom” (tworzy, jeśli go nie ma)
 ```
 
 ## Przeglądarka dla agentów

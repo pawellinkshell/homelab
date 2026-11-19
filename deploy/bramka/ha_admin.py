@@ -17,6 +17,11 @@ writes every template and action itself, so the agent never sends free-form acti
 On = relays on, wait for the Hue lamps, lamps on; off = relays off (the wall key keeps working).
 Deleting is limited to template entries whose title starts with ROOM_PREFIX.
 
+Areas and the „Dom” dashboard (HOM-265): new area by name, device area and name_by_user, and one
+Lovelace dashboard (`dashboard-dom`). Its config is checked recursively (safe_dashboard): built-in
+card types without iframe/webpage, no service calls, URLs, confirmations or Jinja; tap actions
+only more-info/toggle/navigate/none. The log keeps only the sha256 and size of a saved config.
+
 Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
 422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
 rejected; 503 HA_ADMIN_TOKEN empty. GET /zdrowie = "ok" (container health, no HA call).
@@ -119,6 +124,64 @@ def is_entry_id(v):
     return isinstance(v, str) and bool(ENTRY_ID.match(v))
 
 
+DEVICE_ID = re.compile(r"^[0-9a-f]{32}$")
+DASHBOARD = "dashboard-dom"   # HOM-265: the only dashboard the gate may create, read and save
+SAFE_ACTIONS = {"more-info", "toggle", "navigate", "none"}
+ACTION_KEYS = ("tap_action", "hold_action", "double_tap_action", "icon_tap_action", "icon_hold_action",
+               "icon_double_tap_action")
+BANNED_KEYS = {"perform_action", "service", "service_data", "data", "target", "url", "confirmation"}
+CARD_TYPE = re.compile(r"^[a-z]+(-[a-z]+)*$")   # no "custom:…" cards
+BANNED_TYPES = {"iframe", "webpage"}
+
+
+def is_device_id(v):
+    return isinstance(v, str) and bool(DEVICE_ID.match(v))
+
+
+def area_name(v):
+    return is_alias(v) and len(v) <= 50 and not set(v) & set("{}%#")
+
+
+def only_dashboard(v):
+    return v == DASHBOARD
+
+
+def safe_dashboard(v, depth=0):
+    """Dashboard config (HOM-265): built-in card types only (no custom or iframe cards), taps only
+    more-info/toggle/navigate/none, no service calls, URLs or templates. A dashboard never acts by
+    itself; this keeps a tap on it to what a plain tile does."""
+    if depth > 12:
+        return False
+    if isinstance(v, dict):
+        t = v.get("type")
+        if t is not None and not (isinstance(t, str) and CARD_TYPE.match(t) and t not in BANNED_TYPES):
+            return False
+        for k, x in v.items():
+            if k in BANNED_KEYS:
+                return False
+            if k in ACTION_KEYS:
+                if not (isinstance(x, dict) and x.get("action") in SAFE_ACTIONS
+                        and set(x) <= {"action", "navigation_path"} and safe_dashboard(x, depth + 1)):
+                    return False
+            elif not safe_dashboard(x, depth + 1):
+                return False
+        return True
+    if isinstance(v, list):
+        return len(v) <= 500 and all(safe_dashboard(x, depth + 1) for x in v)
+    if isinstance(v, str):
+        return len(v) <= 300 and "{{" not in v and "{%" not in v
+    return v is None or isinstance(v, (bool, int, float))
+
+
+def dashboard_config(v):
+    return isinstance(v, dict) and set(v) <= {"title", "views"} and isinstance(v.get("views"), list) \
+        and 0 < len(v["views"]) <= 20 and safe_dashboard(v)
+
+
+def dashboard_icon(v):
+    return isinstance(v, str) and bool(re.match(r"^mdi:[a-z0-9-]{1,60}$", v))
+
+
 # type → (validators of allowed fields, required fields, write?). Nothing else passes.
 OPERACJE = {
     "config/area_registry/list": ({}, (), False),
@@ -136,11 +199,24 @@ OPERACJE = {
     "bramka/swiatlo_pomieszczenia": ({"nazwa": room_name, "przekazniki": light_ids(1, 4),
                                       "lampy": light_ids(1, 30)}, ("nazwa", "przekazniki", "lampy"), True),
     "bramka/swiatlo_pomieszczenia/usun": ({"entry_id": is_entry_id}, ("entry_id",), True),
+    # HOM-265: areas named like Aqara rooms, every device in its room, the „Dom” dashboard.
+    "config/area_registry/create": ({"name": area_name}, ("name",), True),
+    "config/device_registry/update": ({"device_id": is_device_id, "area_id": area_or_none,
+                                       "name_by_user": name_or_none}, ("device_id",), True),
+    "lovelace/dashboards/list": ({}, (), False),
+    "lovelace/dashboards/create": ({"url_path": only_dashboard, "title": lambda v: v == "Dom",
+                                    "icon": dashboard_icon, "show_in_sidebar": is_bool,
+                                    "require_admin": lambda v: v is False},
+                                   ("url_path", "title"), True),
+    "lovelace/config": ({"url_path": only_dashboard}, ("url_path",), False),
+    "lovelace/config/save": ({"url_path": only_dashboard, "config": dashboard_config},
+                             ("url_path", "config"), True),
     "homeassistant/expose_entity": ({"assistants": only_conversation, "entity_ids": entity_ids,
                                      "should_expose": is_bool},
                                     ("assistants", "entity_ids", "should_expose"), True),
 }
-TARGET_FIELDS = ("area_id", "entity_id", "entity_ids", "target", "nazwa", "entry_id")
+TARGET_FIELDS = ("area_id", "entity_id", "entity_ids", "target", "nazwa", "entry_id", "device_id", "url_path",
+                 "name")
 
 
 class Refused(Exception):
@@ -166,6 +242,8 @@ def check(cmd):
         raise Refused(400, f"{op}: brak pól {', '.join(missing)}")
     if op == "config/entity_registry/update" and len(fields) < 2:
         raise Refused(400, f"{op}: podaj aliases, area_id lub name")
+    if op == "config/device_registry/update" and len(fields) < 2:
+        raise Refused(400, f"{op}: podaj area_id lub name_by_user")
     for k, v in fields.items():
         if not allowed[k](v):
             raise Refused(400, f"{op}: niepoprawna wartość pola {k}")
@@ -463,6 +541,12 @@ class Handler(BaseHTTPRequestHandler):
             record({"op": str(op)[:80], "status": e.status, "odmowa": str(e)})
             return self.refuse(e.status, str(e))
         target = {k: fields[k] for k in TARGET_FIELDS if k in fields}
+        if op == "lovelace/config/save":   # log the dashboard by hash, not 60 KB of cards
+            raw = json.dumps(fields["config"], sort_keys=True).encode()
+            fields_log = {"url_path": fields["url_path"], "sha256": hashlib.sha256(raw).hexdigest()[:16],
+                          "bajty": len(raw)}
+        else:
+            fields_log = fields
         token = os.environ.get("HA_ADMIN_TOKEN", "")
         if not token:
             return self.refuse(503, "brak danych logowania do usługi (HA_ADMIN_TOKEN)")
@@ -471,15 +555,15 @@ class Handler(BaseHTTPRequestHandler):
                 msg = CUSTOM[op](token, fields) if op in CUSTOM else ha_call(token, {"type": op, **fields})
         except (OSError, WsError, ValueError) as e:
             if write:
-                record({"op": op, **target, "pola": fields, "status": 502, "blad": str(e)[:200]})
+                record({"op": op, **target, "pola": fields_log, "status": 502, "blad": str(e)[:200]})
             return self.refuse(502, f"Home Assistant: {str(e)[:200]}")
         if not msg.get("success"):
             err = msg.get("error") or {}
             if write:
-                record({"op": op, **target, "pola": fields, "status": 422, "blad": err})
+                record({"op": op, **target, "pola": fields_log, "status": 422, "blad": err})
             return self.reply(422, {"error": err})
         if write:
-            record({"op": op, **target, "pola": fields, "status": 200})
+            record({"op": op, **target, "pola": fields_log, "status": 200})
         result = msg.get("result")
         if op == "get_states":
             result = light_states(result)

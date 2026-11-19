@@ -8,7 +8,8 @@
 - **Huby są w porządku i zostają** (Hue Bridge Pro, Aqara M3, IKEA DIRIGERA, HomePod mini). Każdy z nich umie udostępnić swoje urządzenia przez **Matter** kolejnemu „kontrolerowi”, czyli Home Assistantowi, bez odbierania ich aplikacji producenta i Apple Home. To główna droga.
 - **Hub z AliExpressu („SmartGateway”, aplikacja Smart Life / Tuya) zostaje.** Działają na nim wentylatory sufitowe, pilot IR i naciskacze oczyszczacza Sharp (szczegóły niżej). Jego kanał Zigbee 11 zostaje: od 17.11 Wi-Fi stoi na kanale 6, więc 11 jest wolny (sekcja „Etap 5: kanały radiowe i sieci Thread”, decyzja 19.11).
 - **Jedyny zewnętrzny kontroler to Apple Home.** Nie ma żadnego obcego systemu (Alexa, Google, SmartThings są niepołączone).
-- **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu.
+- **Zasada podziału pracy:** sceny i automatyzacje wewnątrz jednego systemu zostają tam, gdzie są (zwłaszcza ~300 w Aqara). Home Assistant robi to, czego żaden hub sam nie zrobi: automatyzacje między systemami, powiadomienia o sprzętach AGD, jeden panel z kafelkami dla całego domu. Każde urządzenie ma jednego właściciela automatyzacji.
+- **Panel „Dom” w HA (etap 4, 19.11):** obszary jak w Aqara, kafelki per pomieszczenie, widok AGD; ściemniacze Hue sterują światłami pomieszczeń z HA (sekcja „Wynik etapu 4”).
 - **Pralka i suszarka Samsung są w Home Assistancie lokalnie (16.11, LocalThings),** bez chmury i bez płatnego planu SmartThings, który Samsung wprowadza 15 grudnia 2026. HA wysyła na iPhone'a „Pranie skończone” i „Suszenie skończone” (sekcja „Wynik etapu 3”).
 - **Zmywarka Electrolux jest w Home Assistancie przez chmurę producenta (16.11, Electrolux Status).** HA wysyła „Zmywanie skończone”. Od 17.11 w HA jest też piekarnik: push „Piekarnik nagrzany”, „Pieczenie skończone”, „Potrawa gotowa”. Żeby piekarnik nie gubił Wi-Fi, trzeba było zmienić ustawienia 2,4 GHz na routerze (sekcja „Piekarnik Electrolux”).
 
@@ -132,10 +133,10 @@ Pierwotna rekomendacja to wariant 1. Okazało się jednak, że pralka i suszarka
 | 1 | **Szybkie i bez ryzyka:** Hue (**zrobione 15.11**, 45 urządzeń), integracja Matter w HA (**zrobione 15.11**, Matter Server), LG ThinQ (przeniesione do [HOM-288](https://linear.app/pawel-linkshell-homelab/issue/HOM-288)) | właściciel | — | [HOM-262](https://linear.app/pawel-linkshell-homelab/issue/HOM-262) |
 | 2 | **Matter z hubów:** Aqara M3 (pilot HOM-258, **zrobione 15.11**), DIRIGERA (**zrobione 16.11**), SmartGateway (urządzenia Tuya przez integrację Tuya, **zrobione 16.11**); po każdym sprawdzony Apple Home i aplikacja producenta. Wynik: sekcja „Wynik etapu 2: DIRIGERA i Tuya” | właściciel, ok. 15 min na hub | zrobione | [HOM-258](https://linear.app/pawel-linkshell-homelab/issue/HOM-258), [HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263) |
 | 3 | **AGD:** pralka i suszarka Samsung lokalnie przez LocalThings (**zrobione 16.11**, bez planu SmartThings), zmywarka (**zrobione 16.11**) i piekarnik (**zrobione 17.11**) Electrolux przez Electrolux Status | właściciel + agent | zrobione | [HOM-264](https://linear.app/pawel-linkshell-homelab/issue/HOM-264) |
-| 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge | agent (po dostępie do HA) + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
+| 4 | **HA jako mózg domu:** pomieszczenia (te same nazwy co w Aqara), panel „Dom” z kafelkami per pomieszczenie, powiadomienia (pranie, zmywarka, drzwi lodówki, dzwonek), pierwsze automatyzacje między systemami, opcjonalnie HomeKit Bridge. **19.11:** obszary i panel przygotowane, automatyzacja ściemniaczy Hue i decyzja o HomeKit Bridge spisane (sekcja „Wynik etapu 4”) | agent + właściciel | — | [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265); łączy się z panelem „Dom” dla rodziny ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
 | 5 | **Porządki (zrobione 19.11):** kanały spisane 16.11; Wi-Fi zostaje na kanale 6, kanały Zigbee bez zmian (SmartGateway 11), preferowana sieć Thread w HA = MyHome; sieci Thread nie łączymy (sekcja „Etap 5”) | właściciel + agent | — | [HOM-266](https://linear.app/pawel-linkshell-homelab/issue/HOM-266) |
 
-Agent może przejąć większość etapu 4 (pomieszczenia, panel, automatyzacje w YAML w repo), gdy dostanie dostęp do HA: token tylko do odczytu przez bramkę ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)) albo przeglądarkę agentów ([HOM-234](https://linear.app/pawel-linkshell-homelab/issue/HOM-234)). Zmiany w HA (zapis) wymagają osobnej decyzji właściciela, bo HA nie ma roli „tylko odczyt”.
+Agent zmienia HA tylko przez bramkę `ha-admin` i tylko operacjami z jej listy ([HOM-354](https://linear.app/pawel-linkshell-homelab/issue/HOM-354), obszary i panel „Dom” od [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265)). Każde poszerzenie tej listy to decyzja właściciela (scalenie PR). Automatyzacje wkleja właściciel.
 
 ## Ryzyka
 
@@ -349,6 +350,97 @@ actions:
 ```
 
 Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
+
+## Wynik etapu 4: pomieszczenia, panel „Dom” i pierwsza automatyzacja ([HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265), 19.11.2026)
+
+Agent zmienia HA przez bramkę `ha-admin` (port 8206, [bramka-podgladu.md](bramka-podgladu.md)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `scripts/smart-home/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).
+
+### Pomieszczenia
+
+Obszary w HA mają te same nazwy co pokoje w Aqara („My Home Aqara”): Living room, Kitchen, Dining room, Hall, Working room, Bedroom, Bathroom, Balcony, a do tego nowy **Outdoor** (2 czujniki temperatury na zewnątrz).
+
+Skąd obszar:
+
+- **Aqara:** numer seryjny urządzenia w HA to identyfikator z Aqara bez `lumi.`, więc pokój pochodzi z inwentarza Aqara. Pokój „Mobile” w Aqara nie jest miejscem; wtedy pokój wynika z końcówki nazwy („… Kitchen”). Urządzenia Aqara bez własnej nazwy w HA dostają nazwę z Aqara.
+- **IKEA (DIRIGERA):** lampy pod szafkami → Kitchen; Tradfri w pokoju do pracy zostaje w Working room.
+- **AGD:** pralka i suszarka → Hall (tam stoją, gniazdko „Wall Outlet Washing Machine Hall”), zmywarka i piekarnik → Kitchen.
+- **Hue i Tuya** miały obszary już wcześniej.
+
+Wynik planu 19.11: 108 zmian. Bez obszaru zostają tylko usługi (HA, Matter Server, LocalThings, Electrolux Status, strefy Hue itp.), telefony i scena Aqara „Włącz gniazdka”. Wyłączone duchy Tuya (42) pomija.
+
+### Panel „Dom”
+
+Adres: `http://192.168.51.11/dashboard-dom` (pozycja „Dom” w menu bocznym HA i w aplikacji Home Assistant na iPhonie). Tylko wbudowane karty (widok „sekcje”, nagłówek, kafelek), bez dodatków z HACS.
+
+- **Widok „Dom”:** po jednej sekcji na pomieszczenie. Nagłówek z temperaturą i wilgotnością; kafelki „Światło” (światło pomieszczenia z [HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357), razem z przekaźnikiem), rolety i ogrzewanie. Dotknięcie nagłówka otwiera pokój.
+- **Widok pokoju:** Światła (pojedyncze lampy z jasnością), Rolety i urządzenia, Gniazdka, Czujniki (drzwi, zalanie, ruch, temperatura).
+- **Widok „AGD”:** postęp i koniec pralki, suszarki, zmywarki i piekarnika.
+- **Pomijane:** przekaźniki Aqara (zasilają lampy Hue albo Roombę, suszarkę do butów, wentylatory; kafelek obok światła pomieszczenia tylko by mylił), grupy pomieszczeń Hue i encje diagnostyczne.
+
+Panel jest w HA pod tym samym adresem, więc nie dostaje osobnego kafelka w Homepage; kafelek Home Assistant już jest. Panel dla rodziny z innymi usługami to [HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245).
+
+Odtworzenie po zmianach w domu (nowe urządzenie, nowy pokój): `python3 scripts/smart-home/dom.py plan`, potem `obszary --zapisz` i `panel --zapisz`. Ręczne zmiany panelu w HA skrypt nadpisuje.
+
+### Jeden właściciel automatyzacji na urządzenie
+
+Każde urządzenie ma jeden system, który nim steruje automatycznie. Sceny i automatyzacje Aqara zostają w Aqara. HA dostaje tylko to, czego Aqara nie zrobi albo co przestało działać.
+
+**Pierwsza automatyzacja między systemami: ściemniacze Hue → światła pomieszczeń.** W Aqara jest 8 automatyzacji „Włącz/Wyłącz przełącznik światła”: długie przytrzymanie przycisku 1 (wł.) albo 4 (wył.) ściemniacza Hue w przedpokoju, salonie, jadalni i kuchni uruchamia scenę z przekaźnikiem. Wyzwalaczem są kopie ściemniaczy Hue w Aqara przez Matter, które już nie odpowiadają, więc te automatyzacje nie działają. HA widzi ściemniacze przez integrację Hue i steruje „Światłem <pokój>” (lampy i przekaźnik razem), więc przejmuje tę rolę. Po wklejeniu automatyzacji w HA właściciel wyłącza te 8 automatyzacji w Aqara; właścicielem przekaźników zostaje HA.
+
+Krótkie naciśnięcia zostają w Hue (jasność, sceny lamp). Automatyzacja reaguje tylko na `long_press`.
+
+```yaml
+alias: Ściemniacze Hue → światła pomieszczeń
+description: >-
+  Przytrzymanie przycisku 1 włącza, przycisku 4 wyłącza światło pomieszczenia
+  (lampy Hue i przekaźnik Aqara). Zastępuje 8 automatyzacji Aqara (HOM-265).
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: event.kitchen_hue_dimmer_switch_kitchen_przycisk_1
+    id: on-light.swiatlo_kuchnia
+  - trigger: state
+    entity_id: event.kitchen_hue_dimmer_switch_kitchen_przycisk_4
+    id: off-light.swiatlo_kuchnia
+  - trigger: state
+    entity_id: event.dining_room_hue_dimmer_switch_dining_room_przycisk_1
+    id: on-light.swiatlo_jadalnia
+  - trigger: state
+    entity_id: event.dining_room_hue_dimmer_switch_dining_room_przycisk_4
+    id: off-light.swiatlo_jadalnia
+  - trigger: state
+    entity_id: event.living_room_hue_dimmer_switch_living_room_przycisk_1
+    id: on-light.swiatlo_salon
+  - trigger: state
+    entity_id: event.living_room_hue_dimmer_switch_living_room_przycisk_4
+    id: off-light.swiatlo_salon
+  - trigger: state
+    entity_id: event.hall_hue_dimmer_switch_hall_przycisk_1
+    id: on-light.swiatlo_przedpokoj
+  - trigger: state
+    entity_id: event.hall_hue_dimmer_switch_hall_przycisk_4
+    id: off-light.swiatlo_przedpokoj
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type == 'long_press' }}"
+actions:
+  - action: "light.turn_{{ trigger.id.split('-')[0] }}"
+    target:
+      entity_id: "{{ trigger.id.split('-', 1)[1] }}"
+```
+
+Sprawdzenie: przytrzymać przycisk 1 ściemniacza w kuchni przez ~1 s; „Światło kuchnia” w panelu „Dom” zmienia się na włączone, lampy świecą. Przycisk 4 wyłącza. Ślad: HA → Automatyzacje → ta automatyzacja → Ślady.
+
+Powiadomienia z planu etapu: pranie, suszenie, zmywanie i piekarnik działają od etapu 3. Drzwi lodówki i dzwonek nie mają jeszcze czujnika w HA; to osobne zadanie, gdy taki czujnik się pojawi.
+
+### HomeKit Bridge: decyzja
+
+Zostaje wariant B z [HOM-289](https://linear.app/pawel-linkshell-homelab/issue/HOM-289) i szablon z [HOM-325](https://linear.app/pawel-linkshell-homelab/issue/HOM-325) ([aqara-home-assistant.md](aqara-home-assistant.md)): przez most „HA Aqara” do Apple Home idą tylko urządzenia Aqara. Hue i IKEA są w Apple Home natywnie przez swoje huby.
+
+- **Światła pomieszczeń HA („Światło <pokój>”) nie idą do Apple Home.** Lampy Hue i przekaźniki Aqara już tam są; trzecia kopia tego samego światła dawałaby duplikaty w Siri i w pokojach Dom.
+- **Panel „Dom” i automatyzacje HA nie potrzebują mostu:** działają w HA i w aplikacji Home Assistant.
+- **Nowe urządzenia Aqara:** po dodaniu urządzenia ponownie wygenerować listę encji szablonem z HOM-325 (lista jest statyczna).
+- Pełny most (wszystkie encje HA) odrzucony: limit 150 encji na most, duplikaty Hue/IKEA i drugi właściciel tych samych urządzeń w Apple Home.
 
 ## Źródła
 
