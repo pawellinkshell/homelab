@@ -6,7 +6,8 @@ skipped), or the given paths, or every tracked file with --all:
 - Python (*.py or a python shebang): compiles (compile(), nothing written),
 - shell (*.sh or a sh/bash shebang): `bash -n`,
 - JSON (*.json): parses,
-- YAML (*.yml, *.yaml): parses with PyYAML when installed (GitHub CI has it); without it only
+- YAML (*.yml, *.yaml): parses with PyYAML when installed (custom tags such as `!include` accepted,
+  not resolved; GitHub CI has PyYAML); without it only
   a lint: no tab in indentation (YAML forbids it). The output says which one ran.
 
 Usage: python3 scripts/checks/check_syntax.py [--base main] [--all] [PATH ...]
@@ -19,9 +20,16 @@ import subprocess
 import sys
 
 try:
-    import yaml  # noqa: F401
+    import yaml
 except ImportError:
     yaml = None
+
+if yaml is not None:
+    class TagLoader(yaml.SafeLoader):
+        """SafeLoader that accepts any tag (HA `!include`, `!secret`, mkdocs `!!python/name:`):
+        syntax is checked, tags are never resolved or executed."""
+
+    TagLoader.add_multi_constructor("", lambda loader, suffix, node: None)
 
 
 def git(*args):
@@ -84,7 +92,7 @@ def check(path):
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             if yaml is not None:
-                list(yaml.safe_load_all(text))
+                list(yaml.load_all(text, Loader=TagLoader))  # SafeLoader subclass
             else:
                 for n, line in enumerate(text.splitlines(), 1):
                     lead = line[:len(line) - len(line.lstrip(" \t"))]

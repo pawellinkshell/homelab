@@ -128,8 +128,17 @@ class TestSyntax(unittest.TestCase):
         self.assertIsNone(check_syntax.check(self.put("d.sh", "echo ok\n")))
         self.assertIsNotNone(check_syntax.check(self.put("run", "#!/bin/bash\nfi\n")))
         self.assertIsNotNone(check_syntax.check(self.put("e.json", "{,}")))
-        self.assertIn("tab", check_syntax.check(self.put("f.yaml", "a:\n\tb: 1\n")) or "tab")
+        err = check_syntax.check(self.put("f.yaml", "a:\n\tb: 1\n"))
+        self.assertIsNotNone(err)  # PyYAML error with PyYAML, tab lint without it
+        if check_syntax.yaml is None:
+            self.assertIn("tab", err)
+        self.assertIsNone(check_syntax.check(self.put("h.yaml", "a:\n  b: 1\n")))
+        self.assertIsNone(check_syntax.check(self.put("i.yaml", "p: !include_dir_named x\nq: !!python/name:m.f\n")))
         self.assertIsNone(check_syntax.check(self.put("g.txt", "def (:")))
+
+    def test_yaml_lint_without_pyyaml(self):
+        with mock.patch.object(check_syntax, "yaml", None):
+            self.assertIn("tab", check_syntax.check(self.put("f.yaml", "a:\n\tb: 1\n")))
 
     def test_cli_exit(self):
         bad = self.put("b.py", "def (:\n")
