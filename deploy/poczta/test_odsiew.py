@@ -1564,6 +1564,116 @@ class Documents(Base):
         self.assertIn("klucz", {r[1] for r in nowa.execute("PRAGMA table_info(dokumenty)")})
 
 
+class Attachments(Base):
+    """HOM-108: document PDFs of any company to consume/poczta/zalaczniki."""
+
+    def setUp(self):
+        super().setUp()
+        self.consume = os.path.join(self.tmp, "consume")
+        os.makedirs(self.consume)
+        self.o.DOKUMENTY_DIR = self.consume
+
+    def decide(self, q, state, retries=1):
+        return odp("informacja")
+
+    def pdf_mail(self, od, zalaczniki, temat="Dokumenty", msgid=None, konto="wp", wiek=600,
+                 tresc="W załączeniu dokument."):
+        import email.message
+        msg = email.message.EmailMessage()
+        msg["From"], msg["Subject"] = od, temat
+        if msgid:
+            msg["Message-ID"] = msgid
+        msg.set_content(tresc)
+        for nazwa, dane in zalaczniki:
+            msg.add_attachment(dane, maintype="application", subtype="pdf", filename=nazwa)
+        self.n += 1
+        d = os.path.join(self.tmp, "poczta", konto, "INBOX", "cur")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, f"170000{self.n}.M{self.n}.host:2,S")
+        pisz(path, bytes(msg))
+        os.utime(path, (NOW - wiek, NOW - wiek))
+        return path
+
+    def pliki(self):
+        d = os.path.join(self.consume, "zalaczniki")
+        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def test_file_name_decides(self):
+        p = self.o.zalacznik_pasuje
+        for nazwa in ("Faktura_VAT_12_2026.pdf", "FV_2026_11_3.pdf", "fav_1_2_3.pdf", "e-faktura.pdf",
+                      "invoice.pdf", "polisa-123.pdf", "Policy_KMHP_1.pdf", "zestawienie_oplat_11.pdf",
+                      "Zaświadczenie ING.pdf", "uchwała 3_2026.pdf", "PIT-11_.pdf", "harmonogram.pdf",
+                      "wezwanie_do_zaplaty-P-1.pdf", "plinv1_taxinvoice.pdf", "korekta 2.pdf"):
+            self.assertTrue(p("sklep.pl", nazwa), nazwa)
+        for nazwa in ("Warunki reklamacji.pdf", "Regulamin.pdf", "OWU.pdf", "karta produktu OC.pdf",
+                      "KID.pdf", "cennik usług.pdf", "klauzula informacyjna.pdf",
+                      "informacja o dystrybutorze ubezpieczeń.pdf", "formularz_odstapienia.pdf",
+                      "promocja.pdf", "oferta osobista.pdf", "wzor wypowiedzenia.pdf",
+                      "regulamin efaktura.pdf", "zakupy.pdf", "1234.pdf", "", "barometrmaj2026.pdf",
+                      "fundusze.pdf", "nota_prawna_informacja.pdf"):
+            self.assertFalse(p("sklep.pl", nazwa), nazwa)
+        # senders whose every PDF is a document, except terms
+        self.assertTrue(p("pacjent.gov.pl", "3fa85f64-5717.pdf"))
+        self.assertTrue(p("mail.inma.com.pl", "załącznik.pdf"))
+        self.assertFalse(p("inma.com.pl", "regulamin.pdf"))
+        self.assertFalse(p("xinma.com.pl", "załącznik.pdf"))
+
+    def test_pass_drops_company_pdfs_once(self):
+        self.o.ustaw_meta(self.db, "zalaczniki_od", NOW - 86400)
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura 1.pdf", b"%PDF-1.4 F1"),
+                                                   ("Regulamin.pdf", b"%PDF-1.4 R"),
+                                                   ("faktura.pdf", b"nie pdf")], msgid="<a@sklep.pl>")
+        # the same invoice again in another mailbox and in a reminder: one file
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura 1.pdf", b"%PDF-1.4 F1")],
+                      msgid="<a@sklep.pl>", konto="gmail")
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("faktura-kopia.pdf", b"%PDF-1.4 F1")], msgid="<b@sklep.pl>")
+        # a person, own address, an old mail, a known finance source: nothing here
+        self.pdf_mail("Jan <jan@gmail.com>", [("faktura.pdf", b"%PDF-1.4 J")])
+        self.pdf_mail("Ja <ja@wp.pl>", [("faktura.pdf", b"%PDF-1.4 W")])
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura stara.pdf", b"%PDF-1.4 S")], wiek=3 * 86400)
+        self.pdf_mail("Enea <powiadomienia@ebok.enea.pl>", [("faktura.pdf", b"%PDF-1.4 E")],
+                      temat="Wiadomość z ENEA", tresc=Documents.ENEA_NALEZNOSC)
+        with mock.patch.dict(os.environ, {"POCZTA_WP_LOGIN": "ja@wp.pl"}):
+            out = self.o.przebieg(self.db, NOW, self.decide)
+        self.assertEqual(out.get("zalaczniki"), 1, out)
+        dzien = time.strftime("%Y%m%d", time.localtime(NOW - 600))
+        self.assertEqual(len(self.pliki()), 1)
+        self.assertRegex(self.pliki()[0], rf"^poczta-sklep\.pl-{dzien}-[0-9a-f]{{10}}\.pdf$")
+        with open(os.path.join(self.consume, "zalaczniki", self.pliki()[0]), "rb") as f:
+            self.assertEqual(f.read(), b"%PDF-1.4 F1")
+        self.assertIsNone(self.o.przebieg(self.db, NOW + 600, self.decide).get("zalaczniki"))
+
+    def test_noise_skipped(self):
+        self.o.ustaw_meta(self.db, "zalaczniki_od", NOW - 86400)
+        pisz(os.path.join(self.tmp, "drzewo.txt"), "[szum]\nreklama.pl\n")
+        with mock.patch.object(self.o, "DRZEWO_PLIK", os.path.join(self.tmp, "drzewo.txt")):
+            self.pdf_mail("R <x@reklama.pl>", [("faktura.pdf", b"%PDF-1.4 X")])
+            self.o.przebieg(self.db, NOW, self.decide)
+            self.assertEqual(self.o.skanuj_zalaczniki(self.db, NOW - 86400), {})
+        self.assertEqual(self.pliki(), [])
+
+    def test_first_pass_starts_now_and_switch_off(self):
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")])
+        self.o.przebieg(self.db, NOW, self.decide)
+        self.assertEqual(self.pliki(), [])   # forward only: mail from before the first pass
+        self.assertEqual(float(self.o.meta(self.db, "zalaczniki_od")), NOW)
+        with mock.patch.object(self.o, "ZAL_WLACZONE", False):
+            self.assertFalse(self.o.zalaczniki_wlaczone())
+
+    def test_cli_dry_run_then_write(self):
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], konto="gmail",
+                      wiek=30 * 86400)
+        self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
+        od = NOW - 60 * 86400
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od), {"sklep.pl": 1, "ubezp.pl": 1})
+        self.assertEqual(self.pliki(), [])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM zalaczniki").fetchone()[0], 0)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"sklep.pl": 1, "ubezp.pl": 1})
+        self.assertEqual(len(self.pliki()), 2)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {})
+
+
 class StatusAndSample(Base):
     def test_status_file_keeps_last_report(self):
         self.mail(temat="A")

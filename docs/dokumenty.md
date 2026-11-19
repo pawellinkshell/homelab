@@ -22,6 +22,13 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
   - ZIP-y, prezentacje `.pptx` i pliki, których Paperless nie czyta, wgrywaj do **do-konwersji** (niżej).
   - Zdjęcie dokumentu przetwarza się dłużej niż PDF (OCR całego obrazu, nawet kilka minut). W tym czasie kolejne pliki czekają w kolejce.
 
+## Z poczty
+
+Dokumenty z maili trafiają do Paperlessa same, z tagiem `poczta`:
+
+- paragony i rachunki znanych nadawców (Bolt, Uber, Enea i inne) z tagiem `paragon` albo `rachunki`, z odnośnikiem w Firefly: [Finanse: paragony z poczty](finanse-dokumenty.md);
+- PDF-y od firm, które wyglądają na dokument (faktury, polisy, wyciągi, zaświadczenia, decyzje, uchwały wspólnoty, e-recepty), z tagiem `zalaczniki` ([HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108)). Regulaminy, OWU i reklamy zostają w poczcie. Szczegóły: [Poczta](poczta.md), „Dokumenty PDF od firm do Paperlessa”.
+
 ## Archiwa ZIP i nietypowe pliki: folder do-konwersji
 
 Paperless czyta PDF-y, zdjęcia, pliki tekstowe, Word/Excel/PowerPoint, OpenDocument, RTF i e-maile. Resztę wgraj w FileBrowserze do źródła **do-konwersji** ([HOM-109](https://linear.app/pawel-linkshell-homelab/issue/HOM-109)). Konwerter zamienia plik na PDF i oddaje go do Paperlessa; podfoldery dalej stają się tagami.
