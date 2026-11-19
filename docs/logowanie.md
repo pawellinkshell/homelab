@@ -82,6 +82,44 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 | **Vaultwarden** | **zostaje poza SSO** | ✅ | sejf przechowuje dane do naprawy SSO; nie może od niego zależeć. Hasło główne i tak jest potrzebne do odszyfrowania |
 | API maszynowe (hoststats, Paperless MCP, claude-usage) | bez zmian | — | tokeny, nie przeglądarka |
 
+## Gdzie jaki login { #gdzie-jaki-login }
+
+> **Stan:** 19 listopada 2026 r. ([HOM-407](https://linear.app/pawel-linkshell-homelab/issue/HOM-407)). Tylko loginy, **nigdy hasła**. Źródło prawdy dla dopisków „· login: …” na kafelkach panelu admina Homepage (`http://192.168.51.26:3000`); panel „Dom” (rodzina) loginów właściciela nie pokazuje. Loginy sprawdzone w repo i konfiguracji (kolumna „Źródło”); gdzie się nie dało: „do potwierdzenia” (jedna zbiorcza prośba w HOM-407). Nazwy wpisów w sejfie: [rejestr sekretów](sekrety.md#rejestr-sekretow).
+
+| Usługa | Adres | Login właściciela | Wpis w Vaultwardenie | Za Pocket ID? | Źródło |
+|---|---|---|---|---|---|
+| Proxmox VE (Lenovo) | `https://pve.home:8006` | `root@pam` (z TOTP) | `Proxmox Lenovo — root@pam` | nie (realm OpenID później) | rejestr sekretów |
+| Proxmox VE (ASUS) | `https://192.168.51.14:8006` | `root@pam` | `Proxmox ASUS — root@pam` | nie | rejestr sekretów |
+| Proxmox Backup Server | `https://192.168.51.14:8007` | `root@pam` | `PBS — root@pam` | nie | rejestr sekretów |
+| Cezar | `http://cezar.home` (przez Pocket ID tylko `https://lab.home:4321`) | basic auth `pawel`; przez lab.home najpierw Pocket ID | `Cezar — panel` | tak (grupa `admin`) + hasło Caddy | `deploy/cezar/cezar-set-password` (domyślnie `pawel`); faktyczny login **do potwierdzenia** |
+| Immich | `http://192.168.51.12:2283` | **do potwierdzenia** (Immich loguje e-mailem; rejestr: `admin`) | `Immich — admin` | nie (OIDC następny, HOM-321) | rejestr sekretów |
+| Jellyfin | `http://192.168.51.12:8096` | `admin` | `Jellyfin — admin` | nie | `deploy/jellyfin/README.md` |
+| Navidrome | `http://192.168.51.12:4533` | `admin` | `Navidrome — admin` | nie | `deploy/navidrome/README.md` |
+| Paperless-ngx | `http://192.168.51.12:8000` | `admin` | `Paperless — admin` | nie | `deploy/paperless/README.md` |
+| Firefly III | `http://192.168.51.12:8100` | e-mail właściciela | `Firefly — admin` | nie | `deploy/firefly/README.md` |
+| Vaultwarden | `https://vault.tail5ef6d5.ts.net` | e-mail właściciela, **do potwierdzenia** | — (hasło główne tylko w głowie i na papierze) | nie, celowo | `docs/sejf-awaryjnie.md` |
+| Home Assistant | `http://192.168.51.11` | **do potwierdzenia** | `Home Assistant — <użytkownik>` | nie | rejestr sekretów |
+| FileBrowser Quantum | `http://192.168.51.12:8090` | `admin` | `File Browser — admin` | przygotowane (OIDC, HOM-231) | `deploy/filebrowser/README.md` |
+| Wymiana plików (Funnel) | `https://wymiana.tail5ef6d5.ts.net` | `admin` | `Wymiana plików — admin` | nie | `deploy/wymiana/README.md` |
+| Wizjer EZVIZ | `http://192.168.51.12:1984` (przez Pocket ID tylko `https://lab.home:1984`) | `wizjer`; przez lab.home najpierw Pocket ID | `Wizjer — odtwarzacz` | tak (grupy `admin`, `rodzina`) + hasło odtwarzacza | `deploy/ezviz-proxy/README.md` |
+| Spliit | `http://192.168.51.12:8120` (przez Pocket ID tylko `https://lab.home:8120`) | brak loginu w LAN; przez lab.home Pocket ID | — | tak, tylko pod lab.home (HOM-317) | Caddyfile `deploy/lab` |
+| Panel „Dom” | `https://lab.home:3001` | Pocket ID | — | tak (HOM-317, HOM-245) | `deploy/pocket-id/README.md` |
+| Pocket ID | `https://lab.home:1411` | `pawel` (passkey) | `Pocket ID — odzyskanie` (notatka) | to jest logowanie | sekcja „Urządzenia” wyżej |
+| AdGuard Home | `http://192.168.51.13` | `admin` | `AdGuard — admin` | nie | rejestr sekretów |
+| Router ASUS | `http://192.168.51.1` | `admin` | `Router ASUS — admin` | nie | rejestr sekretów |
+| Webmail (archiwum poczty) | `http://192.168.51.12:8110` | **do potwierdzenia** | `Webmail — <login>` | nie | rejestr sekretów |
+| Grafana — zdrowie | `http://192.168.51.12:8150` | `admin` | `Zdrowie — Grafana` | nie | `deploy/zdrowie` |
+| Beszel | `http://192.168.51.26:8160` | `admin@homelab.home` | `Beszel — …` | nie | rejestr sekretów |
+| WUD | CT 101 / CT 109 | `admin` | `WUD — admin` | nie | `wud.env.example` |
+
+### Propozycja ujednolicenia (bez zmiany kont)
+
+Dziś loginy to `root@pam`, `admin`, `pawel`, e-mail i `wizjer`. Propozycja do decyzji właściciela, niczego nie zmieniamy:
+
+1. **Tam, gdzie jest OIDC lub forward auth, loguj się Pocket ID** (`pawel`, passkey); lokalne konto `admin` zostaje awaryjne. Kolejność: Immich (HOM-321), FileBrowser, Paperless, Jellyfin, Proxmox/PBS.
+2. **Nowe konta własne właściciela nazywać `pawel`** (Jellyfin, Navidrome, Paperless, FileBrowser mają dziś `admin`); `admin` zostaje konto awaryjne z hasłem w sejfie. Aplikacje wymagające e-maila (Immich, Firefly, Vaultwarden): ten sam adres wszędzie.
+3. **Nie zmieniać** `root@pam` (Proxmox, PBS) ani hasła odtwarzacza `wizjer` (drugi poziom po Pocket ID).
+
 ## Konta osób
 
 > **Stan:** 15 listopada 2026 r. Decyzja właściciela ([HOM-280](https://linear.app/pawel-linkshell-homelab/issue/HOM-280)): w domu są dwie osoby. Właściciel ma konta administratora, Wiktoria ma osobne konto zwykłego użytkownika w każdej aplikacji, która to umożliwia. Konta Wiktorii zakłada właściciel; kroki są w HOM-280.
