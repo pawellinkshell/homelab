@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -40,8 +41,28 @@ def read(root, rel):
 
 
 def image_ref(image):
-    """Drop the digest: the tag is the fact, the digest changes on every rebuild."""
-    return str(image).split("@", 1)[0]
+    """Image name without tag and digest: Renovate bumps both, and it does not regenerate
+    generated.md (HOM-380 review). The version stays in docker-compose.yml."""
+    name = str(image).split("@", 1)[0]
+    last = name.rsplit("/", 1)[-1]
+    return name[:len(name) - len(last)] + last.split(":", 1)[0]
+
+
+def inputs_of(service):
+    """Repo path prefixes generated.md of a service is computed from."""
+    return (f"deploy/{service}/", HOMEPAGE_SERVICES, BACKUP_DIR + "/", "scripts/okf/",
+            f"{SERVICES_DIR}/{service}/")
+
+
+def changed_since(base, root=ROOT):
+    """Changed paths vs the merge base with base, plus untracked; None when git cannot tell."""
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, text=True).stdout
+    try:
+        mb = git("merge-base", base, "HEAD").strip()
+        return set(git("diff", "--name-only", mb).split()) | set(git("ls-files", "--others", "--exclude-standard").split())
+    except (subprocess.CalledProcessError, OSError):
+        return None
 
 
 def env_names(env):
@@ -145,7 +166,7 @@ def generate(service, root=ROOT):
     out.append(f"- Host: CT {ct}, `/opt/{service}` (manifest `{deploy}/manifest.json`, `ssh pve-op app-deploy {service}`)"
                if ct else f"- Host: no `ct` in `{deploy}/manifest.json`")
     out.append(f"- Containers ({len(services)}): " + ", ".join(f"`{n}`" for n in services))
-    out += ["", "## Containers", "", "| container | image | ports (host → container) | mem_limit | read_only |",
+    out += ["", "## Containers", "", "| container | image (version: compose) | ports (host → container) | mem_limit | read_only |",
             "|---|---|---|---|---|"]
     endpoints, ts_names, crucial = [], [], set()
     for name, svc in services.items():
@@ -273,11 +294,15 @@ def main(argv=None):
     ap.add_argument("--write", action="store_true", help="regenerate instead of checking")
     ap.add_argument("services", nargs="*", help="service folders (default: all)")
     args = ap.parse_args(argv)
-    names = args.services or service_folders()
-    errors = []
+    names = args.services or service_folders(ROOT)
+    # Drift fails only a change that touches the inputs (HOM-380 review): a Renovate PR or a
+    # PR elsewhere must not fail on a file it never touched; it gets a warning instead.
+    changed = None if args.write else changed_since(os.environ.get("CEZ_BASE") or "main", ROOT)
+    renovate = os.environ.get("PR_AUTHOR") == "renovate[bot]"
+    errors, warnings = [], []
     for s in names:
         path = os.path.join(ROOT, SERVICES_DIR, s, "generated.md")
-        want = generate(s)
+        want = generate(s, ROOT)
         if args.write:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(want)
@@ -285,9 +310,13 @@ def main(argv=None):
             continue
         have = read(ROOT, f"{SERVICES_DIR}/{s}/generated.md")
         if have != want:
-            errors.append(f"{SERVICES_DIR}/{s}/generated.md differs from deploy/{s}/ "
-                          f"(run: python3 scripts/okf/service_facts.py --write {s})")
-        errors += check_invariants(s)
+            msg = (f"{SERVICES_DIR}/{s}/generated.md differs from deploy/{s}/ "
+                   f"(run: python3 scripts/okf/service_facts.py --write {s})")
+            touched = changed is None or any(p.startswith(inputs_of(s)) for p in changed)
+            (warnings if renovate or not touched else errors).append(msg)
+        errors += check_invariants(s, ROOT)
+    for w in warnings:
+        print("WARN " + w)
     for e in errors:
         print("FAIL " + e)
     if not args.write and not errors:

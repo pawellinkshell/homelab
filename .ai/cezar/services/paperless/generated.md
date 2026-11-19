@@ -7,17 +7,17 @@
 
 ## Containers
 
-| container | image | ports (host → container) | mem_limit | read_only |
+| container | image (version: compose) | ports (host → container) | mem_limit | read_only |
 |---|---|---|---|---|
-| `broker` | `redis:8.10.3-alpine` | - | - | - |
-| `db` | `postgres:18.7` | - | - | - |
-| `webserver` | `ghcr.io/paperless-ngx/paperless-ngx:3.4.2` | 192.168.51.12:8000 → 8000 | 3g | - |
-| `gotenberg` | `gotenberg/gotenberg:8.40.0` | - | 768m | - |
-| `konwerter` | `python:3.13.18-alpine3.24` | - | - | yes |
-| `terminy` | `homelab/paperless-terminy:local` (built from `./terminy`) | - | 768m | yes |
-| `mcp` | `ghcr.io/pvliesdonk/paperless-mcp:v3.0.0` | 192.168.51.12:8130 → 8000 | - | yes |
-| `tika` | `apache/tika:3.3.3.0` | - | 768m | - |
-| `tailscale` | `tailscale/tailscale:v1.104.7` | - | - | - |
+| `broker` | `redis` | - | - | - |
+| `db` | `postgres` | - | - | - |
+| `webserver` | `ghcr.io/paperless-ngx/paperless-ngx` | 192.168.51.12:8000 → 8000 | 3g | - |
+| `gotenberg` | `gotenberg/gotenberg` | - | 768m | - |
+| `konwerter` | `python` | - | - | yes |
+| `terminy` | `homelab/paperless-terminy` (built from `./terminy`) | - | 768m | yes |
+| `mcp` | `ghcr.io/pvliesdonk/paperless-mcp` | 192.168.51.12:8130 → 8000 | - | yes |
+| `tika` | `apache/tika` | - | 768m | - |
+| `tailscale` | `tailscale/tailscale` | - | - | - |
 
 - Tailnet names: `docs`
 

@@ -37,7 +37,7 @@ Generated facts (containers, images, ports, mounts, env names, tiles, backup): `
 1. Deploy: `ssh pve-op app-diff paperless`, `app-deploy paperless` (manifest exists; the deploy README still describes manual `ssh docker` copy).
 2. Types/tags: `docker compose exec -T webserver python3 manage.py shell < schemat.py`.
    `terminy-schemat.py` the same way, before the first `terminy` pass of a version that needs new tags.
-3. Keep `data` and `ts-state` at mode 755 (Postgres fails with umask 077).
+3. Keep `data` and `ts-state` at mode 755 (Postgres fails with umask 077); `/opt/paperless/.env` stays 600.
 4. Owner may delete laptop originals only after the first successful nightly documents backup; confirm it in Linear.
 
 ## Don't

@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -132,7 +133,8 @@ class Generate(unittest.TestCase):
 
     def test_facts(self):
         out = sf.generate("foo", self.root)
-        self.assertIn("`example/web:1.2.3`", out)
+        self.assertIn("`example/web`", out)
+        self.assertNotIn("1.2.3", out)
         self.assertNotIn("sha256", out)
         self.assertIn("192.168.51.12:8000 → 8000", out)
         self.assertIn("`/mnt/crucial/foo/media` (ro)", out)
@@ -143,6 +145,28 @@ class Generate(unittest.TestCase):
         self.assertIn("PBS `host/foo-auto`", out)
         self.assertIn("`exporter` in container `web`", out)
         self.assertIn("CT 101", out)
+
+    def test_image_tag_bump_keeps_output(self):
+        # HOM-380 review: Renovate bumps tags and digests without regenerating generated.md.
+        before = sf.generate("foo", self.root)
+        write(self.root, "deploy/foo/docker-compose.yml",
+              COMPOSE.replace("web:1.2.3@sha256:abc", "web:1.3.0@sha256:def").replace("v1.0.0", "v1.1.0"))
+        self.assertEqual(sf.generate("foo", self.root), before)
+        self.assertEqual(sf.image_ref("localhost:5000/a/b:1.2@sha256:x"), "localhost:5000/a/b")
+
+    def test_drift_fails_only_when_inputs_change(self):
+        write(self.root, ".ai/cezar/services/foo/generated.md", "stale\n")
+        old_root = sf.ROOT
+        sf.ROOT = self.root
+        self.addCleanup(setattr, sf, "ROOT", old_root)
+        cases = ((["docs/x.md"], 0), (["deploy/foo/docker-compose.yml"], 1),
+                 ([sf.HOMEPAGE_SERVICES], 1), ([".ai/cezar/services/foo/card.md"], 1), (None, 1))
+        for changed, rc in cases:
+            with unittest.mock.patch.object(sf, "changed_since", return_value=changed and set(changed)):
+                self.assertEqual(sf.main(["foo"]), rc, changed)
+        with unittest.mock.patch.object(sf, "changed_since", return_value={"deploy/foo/docker-compose.yml"}), \
+                unittest.mock.patch.dict(os.environ, {"PR_AUTHOR": "renovate[bot]"}):
+            self.assertEqual(sf.main(["foo"]), 0)
 
     def test_never_prints_env_values(self):
         self.assertNotIn("do-not-print-me", sf.generate("foo", self.root))
