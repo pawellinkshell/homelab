@@ -221,6 +221,21 @@ Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa o
 
 Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
 
+### Dziennik zdarzeń fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379))
+
+Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
+
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+
+```bash
+~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
+~/homelab/scripts/agent/zdarzenie stan HOM-379 --json
+~/homelab/scripts/agent/zdarzenie lista -n 30           # ostatnie zdarzenia
+~/homelab/scripts/agent/zdarzenie typy
+```
+
+Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów (HOM-382) i odtwarzanie (HOM-384).
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |
@@ -232,6 +247,7 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 | Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
 | Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
+| Dziennik zdarzeń fabryki (HOM-379) | `~/.local/state/homelab/zdarzenia.jsonl`, `~/homelab/scripts/agent/zdarzenie stan HOM-xx` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
 Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie, 9 limit tygodniowy (HOM-340).

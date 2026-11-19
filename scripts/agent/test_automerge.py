@@ -64,6 +64,12 @@ def review_run(sha=SHA, pr=87, status="done", verdict="done", created="2026-11-0
             "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}
 
 
+def ledger(path):
+    """Events written to the HOM-379 ledger during a test."""
+    p = Path(path)
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+
 class UnitTest(unittest.TestCase):
     def test_class_a(self):
         for p in ("docs/index.md", "docs/notatki-proxmox/x.md", "README.md", "mkdocs.yml",
@@ -354,7 +360,8 @@ class EndToEndTest(unittest.TestCase):
                     "AUTOMERGE_GH": str(self.tmp / "gh"),
                     "AUTOMERGE_CEZAR": str(self.tmp / "cezar-api"),
                     "AUTOMERGE_DISABLED_FILE": str(self.tmp / "disabled"),
-                    "AUTOMERGE_LOG": str(self.tmp / "log.jsonl")}
+                    "AUTOMERGE_LOG": str(self.tmp / "log.jsonl"),
+                    "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl")}
         self.fixture(pr={"number": 87, "state": "OPEN", "isDraft": False,
                          "body": "Poprawka opisu.\n\nCloses HOM-86",
                          "headRefName": "pawellinkshell/hom-86-x", "headRefOid": SHA,
@@ -389,6 +396,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("HOM-86", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "A")
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")  # HOM-379
+        self.assertEqual((z["type"], z["issue"], z["data"]["pr"], z["data"]["cls"]),
+                         ("PR_MERGED", "HOM-86", 87, "A"))
+
+    def test_ledger_failure_does_not_break_merge(self):
+        r = self.run_am(ZDARZENIA_PLIK="/proc/nope/z.jsonl")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("automerge: ledger PR_MERGED", r.stderr)
 
     def test_check_does_not_merge(self):
         r = self.run_am("--check")
@@ -403,6 +418,10 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("class C (owner only): deploy/cezar/README.md", r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["result"], "refused")
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")
+        self.assertEqual((z["type"], z["issue"]), ("MERGE_REFUSED", "HOM-86"))
+        self.run_am("--check")  # a check never writes an event
+        self.assertEqual(len(ledger(self.tmp / "zdarzenia.jsonl")), 1)
 
     def class_b(self, head):
         name = "deploy/homepage/config/settings.yaml"

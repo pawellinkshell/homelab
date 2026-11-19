@@ -49,7 +49,7 @@ EVENTS = ('data: {"type": "item.completed", "item": {"kind": "message", "text": 
 
 def run_rec(status="done", verdict="done"):
     return [{"id": "run1-0000", "workflow": "pr-review", "status": status, "costUsd": 0.4,
-             "task": "PR: #87\nHead: %s\nBase: origin/main\n" % SHA,
+             "task": "PR: #87\nHead: %s\nBase: origin/main\n\n## PR body\nCloses HOM-86\n" % SHA,
              "steps": [{"id": "review", "status": "done"}, {"id": "verdict", "status": verdict}]}]
 
 
@@ -69,6 +69,12 @@ def prior(i, sha, verdict="failed", pr=87, status="failed", api_pr=True):
     return r
 
 
+def ledger(path):
+    """Events written to the HOM-379 ledger during a test."""
+    p = Path(path)
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+
 class PrReviewTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -85,7 +91,8 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "issue.md").write_text("HOM-86\n\n## Kryteria akceptacji\n\n* A1: x\n")
         self.env = {**os.environ, "FAKE_DIR": str(self.tmp), "PR_REVIEW_POLL": "0",
                     "PR_REVIEW_GH": str(self.tmp / "gh"),
-                    "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api")}
+                    "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
+                    "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl")}
 
     def run_pr(self, *args):
         return subprocess.run([str(PR_REVIEW), *args], capture_output=True, text=True, env=self.env)
@@ -102,6 +109,9 @@ class PrReviewTest(unittest.TestCase):
         self.assertIn("Recenzja Cezara: PASS", comment)
         self.assertIn("VERDICT: pass", comment)
         self.assertIn("sha=%s verdict=pass" % SHA, comment)
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")  # HOM-379
+        self.assertEqual((z["type"], z["issue"], z["source"]), ("REVIEW_PASS", "HOM-86", "pr-review"))
+        self.assertEqual((z["data"]["pr"], z["data"]["sha"]), (87, SHA))
 
     def test_repeat_result_updates_not_duplicates(self):
         """HOM-373: --result run again for the same SHA edits the comment, posts none."""
@@ -165,6 +175,14 @@ class PrReviewTest(unittest.TestCase):
         (self.tmp / "posted.json").write_text("{}")  # run already started: GET /runs = runs.json
         self.run_pr("--result", "run1")
         self.assertIn("state=failure", self.statuses()[-1])
+        self.assertEqual([z["type"] for z in ledger(self.tmp / "zdarzenia.jsonl")], ["REVIEW_FAIL"])
+
+    def test_ledger_failure_keeps_verdict(self):
+        r = subprocess.run([str(PR_REVIEW), "87", "--issue-file", str(self.tmp / "issue.md")],
+                           capture_output=True, text=True,
+                           env={**self.env, "ZDARZENIA_PLIK": "/proc/nope/z.jsonl"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("pr-review: ledger REVIEW_PASS", r.stderr)
 
     def test_missing_status_permission_only_warns(self):
         self.env["FAKE_STATUS_403"] = "1"

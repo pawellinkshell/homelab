@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""zdarzenie: append-only event ledger of the agent factory (HOM-379).
+
+One JSONL file in CT 103 (ZDARZENIA_PLIK, default ~/.local/state/homelab/zdarzenia.jsonl).
+One line = one event:
+
+    {"v": 1, "ts": "2026-11-19T18:50:00+01:00", "type": "RUN_STARTED", "issue": "HOM-379",
+     "session": "a1b2c3d4", "source": "handoff", "data": {...}}
+
+`session` is the session the event is about: for RUN_STARTED and SESSION_STOPPED the
+background job id (`claude agents`); pr-review and automerge pass the caller's
+CLAUDE_CODE_SESSION_ID; null when there is none (nadzorca decisions). No implicit default.
+The file is only ever appended to, under an exclusive flock, one write() per line. Readers
+(`stan`, `lista`, HOM-382 matrix, HOM-384 replay) skip lines they cannot parse.
+
+    zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON] [k=v ...]
+    zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
+    zdarzenie lista [--issue HOM-xx] [-n 20]
+    zdarzenie typy                      # the event types with their meaning
+
+Callers (handoff, nadzorca, pr-review, automerge) run `dodaj` through a wrapper that never
+fails them: a ledger error is a warning on stderr, the caller goes on.
+
+Exit codes: 0 ok, 2 bad usage or unknown type, 3 ledger write/read error, 4 no events.
+"""
+import argparse
+import datetime as dt
+import errno
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+
+PATH = os.environ.get("ZDARZENIA_PLIK",
+                      os.path.expanduser("~/.local/state/homelab/zdarzenia.jsonl"))
+LOCK_WAIT = 5.0  # s
+VERSION = 1
+ISSUE_RE = re.compile(r"HOM-\d{1,5}")
+
+# The only place event types are defined. type -> (state it moves the issue to or None, meaning)
+TYPES = {
+    "TASK_READY": ("ready", "the issue can start (matrix/supervisor saw it free)"),
+    "TASK_SKIPPED": ("skipped", "the supervisor chose not to start the issue now"),
+    "RUN_STARTED": ("running", "handoff started a background session for the issue"),
+    "CHECK_FAILED": ("check-failed", "local checks or CI failed"),
+    "REVIEW_PASS": ("review-pass", "pr-review verdict PASS"),
+    "REVIEW_FAIL": ("review-fail", "pr-review verdict FAIL"),
+    "MERGE_REFUSED": ("waiting-owner-merge", "automerge refused the PR; the owner merges"),
+    "OWNER_ASKED": ("waiting-owner", "an owner ask was parked in Linear"),
+    "PR_MERGED": ("merged", "the PR was merged"),
+    "DEPLOYED": ("deployed", "the change was deployed"),
+    "SESSION_STOPPED": (None, "a background session was stopped"),
+    "INVARIANT_VIOLATED": (None, "a rule of the factory was broken (data: rule, detail)"),
+}
+
+
+class LedgerError(Exception):
+    pass
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def make(etype, issue=None, session=None, source=None, data=None, ts=None):
+    if etype not in TYPES:
+        raise ValueError("unknown event type %r (zdarzenie typy)" % etype)
+    if issue is not None and not ISSUE_RE.fullmatch(issue):
+        raise ValueError("issue must look like HOM-123, got %r" % issue)
+    if data is not None and not isinstance(data, dict):
+        raise ValueError("data must be a JSON object")
+    return {"v": VERSION, "ts": ts or now(), "type": etype, "issue": issue,
+            "session": session or None, "source": source or None, "data": data or {}}
+
+
+def append(event, path=None):
+    """Append one event line under an exclusive lock. Never truncates or rewrites."""
+    path = path or PATH
+    line = (json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n").encode()
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    except OSError as e:
+        raise LedgerError("open %s: %s" % (path, e))
+    try:
+        end = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as e:
+                if e.errno not in (errno.EAGAIN, errno.EACCES) or time.monotonic() > end:
+                    raise LedgerError("lock %s: %s" % (path, e))
+                time.sleep(0.05)
+        # a torn last line (crash mid-write elsewhere) must not swallow this event
+        size = os.fstat(fd).st_size
+        if size:
+            with open(path, "rb") as f:
+                f.seek(size - 1)
+                if f.read(1) != b"\n":
+                    line = b"\n" + line
+        n = os.write(fd, line)
+        if n != len(line):
+            raise LedgerError("short write to %s (%d of %d bytes)" % (path, n, len(line)))
+    except OSError as e:
+        raise LedgerError("write %s: %s" % (path, e))
+    finally:
+        os.close(fd)  # releases the lock
+    return event
+
+
+def read(path=None):
+    """All parseable events, in file order, and the count of skipped lines."""
+    path = path or PATH
+    out, bad = [], 0
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                if not raw.strip():
+                    continue
+                try:
+                    e = json.loads(raw)
+                except ValueError:
+                    bad += 1
+                    continue
+                if isinstance(e, dict) and e.get("type") in TYPES:
+                    out.append(e)
+                else:
+                    bad += 1
+    except FileNotFoundError:
+        return [], 0
+    except OSError as e:
+        raise LedgerError("read %s: %s" % (path, e))
+    return out, bad
+
+
+def project(events, issue):
+    """Current state of one issue as a fold over its events (no I/O)."""
+    st = {"issue": issue, "state": "unknown", "since": None, "last": None, "events": 0,
+          "runs": 0, "live_sessions": [], "prs": {}, "violations": [], "owner_asks": 0}
+    live = []
+    for e in events:
+        if e.get("issue") != issue:
+            continue
+        t, d = e["type"], e.get("data") or {}
+        st["events"] += 1
+        st["last"] = {"type": t, "ts": e.get("ts"), "source": e.get("source")}
+        new = TYPES[t][0]
+        if new:
+            st["state"], st["since"] = new, e.get("ts")
+        sid = e.get("session")
+        if t == "RUN_STARTED":
+            st["runs"] += 1
+            if sid and sid not in live:
+                live.append(sid)
+        elif t == "SESSION_STOPPED" and sid in live:
+            live.remove(sid)
+        elif t == "OWNER_ASKED":
+            st["owner_asks"] += 1
+        elif t == "INVARIANT_VIOLATED":
+            st["violations"].append({"ts": e.get("ts"), "rule": d.get("rule"),
+                                     "detail": d.get("detail")})
+        pr = d.get("pr")
+        if pr is not None and t in ("REVIEW_PASS", "REVIEW_FAIL", "MERGE_REFUSED", "PR_MERGED"):
+            p = st["prs"].setdefault(str(pr), {"reviews": [], "merged": False})
+            if t in ("REVIEW_PASS", "REVIEW_FAIL"):
+                p["reviews"].append("pass" if t == "REVIEW_PASS" else "fail")
+            elif t == "PR_MERGED":
+                p["merged"] = True
+    st["live_sessions"] = live
+    return st
+
+
+def parse_kv(pairs):
+    out = {}
+    for p in pairs:
+        k, sep, v = p.partition("=")
+        if not sep or not k:
+            raise ValueError("data must be key=value, got %r" % p)
+        out[k] = int(v) if re.fullmatch(r"-?\d{1,15}", v) else v
+    return out
+
+
+def cmd_dodaj(a):
+    data = {}
+    if a.data:
+        data = json.loads(a.data)
+        if not isinstance(data, dict):
+            raise ValueError("--data must be a JSON object")
+    data.update(parse_kv(a.kv))
+    e = make(a.type, a.issue, a.session, a.source, data)
+    append(e)
+    return 0
+
+
+def fmt(e):
+    d = e.get("data") or {}
+    extra = " ".join("%s=%s" % (k, d[k]) for k in sorted(d))
+    return "%s  %-18s %-8s %-10s %s" % ((e.get("ts") or "")[:19], e["type"], e.get("issue") or "-",
+                                        e.get("source") or "-", extra)
+
+
+def cmd_stan(a):
+    events, bad = read()
+    st = project(events, a.issue)
+    if a.json:
+        print(json.dumps(st, ensure_ascii=False, indent=2))
+    else:
+        if not st["events"]:
+            print("%s: no events in %s" % (a.issue, PATH))
+        else:
+            print("%s  %s since %s  (%d events, %d runs, last %s from %s)"
+                  % (a.issue, st["state"], (st["since"] or "-")[:16], st["events"], st["runs"],
+                     st["last"]["type"], st["last"]["source"] or "-"))
+            if st["live_sessions"]:
+                print("  live sessions: " + ", ".join(st["live_sessions"]))
+            for n, p in sorted(st["prs"].items()):
+                print("  PR #%s: reviews %s%s" % (n, ",".join(p["reviews"]) or "-",
+                                                  ", merged" if p["merged"] else ""))
+            for v in st["violations"]:
+                print("  violation %s: %s %s" % ((v["ts"] or "")[:16], v["rule"], v["detail"] or ""))
+    if bad:
+        print("(skipped %d unreadable lines)" % bad, file=sys.stderr)
+    return 0 if st["events"] else 4
+
+
+def cmd_lista(a):
+    events, bad = read()
+    if a.issue:
+        events = [e for e in events if e.get("issue") == a.issue]
+    for e in events[-a.n:]:
+        print(fmt(e))
+    if bad:
+        print("(skipped %d unreadable lines)" % bad, file=sys.stderr)
+    return 0
+
+
+def cmd_typy(a):
+    for t, (state, meaning) in TYPES.items():
+        print("%-18s %-20s %s" % (t, state or "-", meaning))
+    return 0
+
+
+def issue_arg(s):
+    if not ISSUE_RE.fullmatch(s):
+        raise argparse.ArgumentTypeError("issue must look like HOM-123")
+    return s
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("dodaj", help="append one event")
+    p.add_argument("type")
+    p.add_argument("kv", nargs="*", help="data as key=value")
+    p.add_argument("--issue", type=issue_arg)
+    p.add_argument("--session")
+    p.add_argument("--source")
+    p.add_argument("--data", help="data as a JSON object (key=value pairs are merged in)")
+    p.set_defaults(fn=cmd_dodaj)
+    p = sub.add_parser("stan", help="current state of an issue from its events")
+    p.add_argument("issue", type=issue_arg)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_stan)
+    p = sub.add_parser("lista", help="last events")
+    p.add_argument("--issue", type=issue_arg)
+    p.add_argument("-n", type=int, default=20)
+    p.set_defaults(fn=cmd_lista)
+    p = sub.add_parser("typy", help="event types")
+    p.set_defaults(fn=cmd_typy)
+    a = ap.parse_args(argv)
+    try:
+        return a.fn(a)
+    except ValueError as e:
+        print("zdarzenie: %s" % e, file=sys.stderr)
+        return 2
+    except LedgerError as e:
+        print("zdarzenie: %s" % e, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

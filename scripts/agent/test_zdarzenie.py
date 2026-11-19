@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/zdarzenie (HOM-379)."""
+import importlib.machinery
+import importlib.util
+import json
+import multiprocessing
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "zdarzenie"
+_loader = importlib.machinery.SourceFileLoader("zdarzenie", str(SCRIPT))
+_spec = importlib.util.spec_from_loader("zdarzenie", _loader)
+zd = importlib.util.module_from_spec(_spec)
+_loader.exec_module(zd)
+
+
+def _writer(path, n, tag):
+    for i in range(n):
+        zd.append(zd.make("TASK_READY", "HOM-1", data={"w": tag, "i": i, "pad": "x" * 2000}), path)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "sub", "zdarzenia.jsonl")
+        self.env = {**os.environ, "ZDARZENIA_PLIK": self.path}
+        self.env.pop("CLAUDE_CODE_SESSION_ID", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cli(self, *args, **env):
+        return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True,
+                              text=True, env={**self.env, **env})
+
+    def lines(self):
+        with open(self.path) as f:
+            return [json.loads(x) for x in f]
+
+
+class TestAppend(Base):
+    def test_dodaj_writes_one_json_line(self):
+        r = self.cli("dodaj", "RUN_STARTED", "--issue", "HOM-7", "--session", "abc",
+                     "--source", "handoff", "--data", '{"model": "opus"}', "seq=2", "domain=impl")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [e] = self.lines()
+        self.assertEqual(e["v"], 1)
+        self.assertEqual((e["type"], e["issue"], e["session"], e["source"]),
+                         ("RUN_STARTED", "HOM-7", "abc", "handoff"))
+        self.assertEqual(e["data"], {"model": "opus", "seq": 2, "domain": "impl"})
+        self.assertRegex(e["ts"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
+
+    def test_session_only_when_given(self):
+        self.cli("dodaj", "REVIEW_PASS", "--issue", "HOM-7", CLAUDE_CODE_SESSION_ID="s-1")
+        self.assertIsNone(self.lines()[0]["session"])
+
+    def test_never_overwrites(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write('{"old": true}\n')
+        for t in ("TASK_READY", "PR_MERGED"):
+            self.assertEqual(self.cli("dodaj", t, "--issue", "HOM-7").returncode, 0)
+        with open(self.path) as f:
+            raw = f.read().splitlines()
+        self.assertEqual(raw[0], '{"old": true}')
+        self.assertEqual([json.loads(x).get("type") for x in raw[1:]], ["TASK_READY", "PR_MERGED"])
+
+    def test_torn_last_line_does_not_swallow_event(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write('{"type": "TASK_RE')
+        self.cli("dodaj", "DEPLOYED", "--issue", "HOM-7")
+        events, bad = zd.read(self.path)
+        self.assertEqual([e["type"] for e in events], ["DEPLOYED"])
+        self.assertEqual(bad, 1)
+
+    def test_unknown_type_is_an_error(self):
+        r = self.cli("dodaj", "SOMETHING", "--issue", "HOM-7")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown event type", r.stderr)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_bad_issue_and_data(self):
+        self.assertEqual(self.cli("dodaj", "TASK_READY", "--issue", "hom-7").returncode, 2)
+        self.assertEqual(self.cli("dodaj", "TASK_READY", "--data", "[1]").returncode, 2)
+        self.assertEqual(self.cli("dodaj", "TASK_READY", "novalue").returncode, 2)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_unwritable_path_exit_3(self):
+        r = self.cli("dodaj", "TASK_READY", ZDARZENIA_PLIK="/proc/nope/zdarzenia.jsonl")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("zdarzenie:", r.stderr)
+
+    def test_concurrent_writers_keep_every_line_whole(self):
+        procs = [multiprocessing.Process(target=_writer, args=(self.path, 50, w)) for w in range(4)]
+        os.makedirs(os.path.dirname(self.path))
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join()
+        events, bad = zd.read(self.path)
+        self.assertEqual(bad, 0)
+        self.assertEqual(len(events), 200)
+        for w in range(4):
+            self.assertEqual([e["data"]["i"] for e in events if e["data"]["w"] == w], list(range(50)))
+
+    def test_types_in_one_place(self):
+        r = self.cli("typy")
+        self.assertEqual(r.returncode, 0)
+        for t in ("TASK_READY", "RUN_STARTED", "CHECK_FAILED", "REVIEW_PASS", "REVIEW_FAIL",
+                  "PR_MERGED", "DEPLOYED", "SESSION_STOPPED", "INVARIANT_VIOLATED"):
+            self.assertIn(t, zd.TYPES)
+            self.assertIn(t, r.stdout)
+
+
+class TestProjection(Base):
+    def seq(self, *events):
+        out = []
+        for i, (t, issue, sid, data) in enumerate(events):
+            out.append(zd.make(t, issue, sid, "test", data, ts="2026-11-19T10:%02d:00+01:00" % i))
+        return out
+
+    def test_fold(self):
+        ev = self.seq(
+            ("TASK_READY", "HOM-5", None, {}),
+            ("RUN_STARTED", "HOM-5", "j1", {"model": "opus"}),
+            ("RUN_STARTED", "HOM-6", "j9", {}),
+            ("REVIEW_FAIL", "HOM-5", None, {"pr": 40}),
+            ("REVIEW_PASS", "HOM-5", None, {"pr": 40}),
+            ("MERGE_REFUSED", "HOM-5", None, {"pr": 40}),
+            ("SESSION_STOPPED", "HOM-5", "j1", {"why": "finished"}),
+            ("INVARIANT_VIOLATED", "HOM-5", None, {"rule": "max-5-reviews", "detail": "6th"}),
+        )
+        st = zd.project(ev, "HOM-5")
+        self.assertEqual(st["state"], "waiting-owner-merge")
+        self.assertEqual(st["since"], "2026-11-19T10:05:00+01:00")
+        self.assertEqual(st["events"], 7)
+        self.assertEqual(st["runs"], 1)
+        self.assertEqual(st["live_sessions"], [])
+        self.assertEqual(st["prs"], {"40": {"reviews": ["fail", "pass"], "merged": False}})
+        self.assertEqual(st["violations"][0]["rule"], "max-5-reviews")
+        self.assertEqual(st["last"]["type"], "INVARIANT_VIOLATED")
+        ev += self.seq(("PR_MERGED", "HOM-5", None, {"pr": 40}), ("DEPLOYED", "HOM-5", None, {}))
+        st = zd.project(ev, "HOM-5")
+        self.assertEqual(st["state"], "deployed")
+        self.assertTrue(st["prs"]["40"]["merged"])
+        self.assertEqual(zd.project(ev, "HOM-6")["live_sessions"], ["j9"])
+        self.assertEqual(zd.project(ev, "HOM-99")["state"], "unknown")
+
+    def test_stan_cli(self):
+        self.cli("dodaj", "RUN_STARTED", "--issue", "HOM-3", "--session", "j1", "--source", "handoff")
+        self.cli("dodaj", "REVIEW_PASS", "--issue", "HOM-3", "pr=12")
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        with open(self.path, "a") as f:
+            f.write("not json\n")
+        r = self.cli("stan", "HOM-3", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        st = json.loads(r.stdout)
+        self.assertEqual((st["state"], st["live_sessions"], st["prs"]["12"]["reviews"]),
+                         ("review-pass", ["j1"], ["pass"]))
+        self.assertIn("skipped 1", r.stderr)
+        r = self.cli("stan", "HOM-3")
+        self.assertIn("HOM-3  review-pass", r.stdout)
+        self.assertIn("PR #12: reviews pass", r.stdout)
+        self.assertEqual(self.cli("stan", "HOM-4").returncode, 4)
+
+    def test_lista(self):
+        for i in range(3):
+            self.cli("dodaj", "TASK_READY", "--issue", "HOM-%d" % (i + 1))
+        r = self.cli("lista", "-n", "2")
+        self.assertEqual(len(r.stdout.splitlines()), 2)
+        r = self.cli("lista", "--issue", "HOM-1")
+        self.assertIn("HOM-1", r.stdout)
+        self.assertNotIn("HOM-2", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
