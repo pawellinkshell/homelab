@@ -130,6 +130,8 @@ def backup_facts(root, crucial_dirs, stack):
     facts = []
     d = os.path.join(root, BACKUP_DIR)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not os.path.isfile(os.path.join(d, name)):
+            continue  # e.g. __pycache__ left by tests (HOM-386)
         text = read(root, f"{BACKUP_DIR}/{name}")
         if text is None or name.startswith("test_") or name.endswith((".md", ".json")):
             continue
