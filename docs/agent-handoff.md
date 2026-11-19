@@ -236,6 +236,23 @@ Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_ST
 
 Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów (HOM-382) i odtwarzanie (HOM-384).
 
+#### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
+
+Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` z crona konta `claude` co 15 minut (`zdarzenia-hostow install-cron`, raz). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
+
+- **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
+- **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
+
+Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Po 07:30 zbieracz ocenia dzisiejszą noc: brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, agent, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
+
+```bash
+~/homelab/scripts/agent/zdarzenie historia poczta       # historia wdrożeń stosu (wersje, SHA, wyniki)
+~/homelab/scripts/agent/zdarzenie historia              # wszystkie stosy i komponenty
+~/homelab/scripts/agent/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
+~/homelab/scripts/agent/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
+~/homelab/scripts/agent/zdarzenia-hostow noc 2026-11-20 --dry-run
+```
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |

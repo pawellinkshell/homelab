@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""zdarzenia-hostow: deploys and the nightly backup chain into the event ledger (HOM-386).
+
+Two sources, both read-only and already allowed to the agent (no new host access):
+  - `ssh pve-op recent 999`: pve-op's own log (JSON lines, not counted, not logged itself).
+    Executed deploy / app-deploy / app-rollback / self-update entries become DEPLOY_STARTED +
+    DEPLOYED | DEPLOY_FAILED (+ ROLLED_BACK when pve-op restored the previous files) or
+    ROLLED_BACK, data: stos, op, sha, wersja (short sha), obrazy (images of the stack at that
+    commit, from the local git), zmiany, rc, msg. "nothing to do", shadow and denied are no deploy.
+  - `ssh docker cat /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: step lines written on pve by
+    kopia-zdarzenie (deploy/nightly-backup) → BACKUP_STEP_STARTED | DONE | FAILED (noc, krok, wynik).
+Every imported event carries data.id; an id already in the ledger is skipped, so the import
+can run any number of times.
+
+Invariant „każda noc ma komplet kroków” (zdarzenie.NIGHT_STEPS), judged on events only: a
+missing step = INVARIANT_VIOLATED rule `noc-kompletna`, a step with an error = rule
+`noc-bez-bledow` (data: noc, detail), each once per night. Then one Linear agent issue (labels
+Bug, agent, Obszar/backup); while it is open, later nights are added to it as comments.
+Nights before the first backup event in the ledger are not judged (recording not started).
+
+    zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
+    zdarzenia-hostow kopie [--dry-run]         # import backup steps
+    zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
+    zdarzenia-hostow cykl                      # both imports; after 07:30 also today's night
+    zdarzenia-hostow install-cron              # user crontab line, every 15 min (CT 103)
+
+Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
+"""
+import argparse
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+_loader = importlib.machinery.SourceFileLoader("zdarzenie", str(HERE / "zdarzenie"))
+_spec = importlib.util.spec_from_loader("zdarzenie", _loader)
+zd = importlib.util.module_from_spec(_spec)
+_loader.exec_module(zd)
+
+SOURCE = "zdarzenia-hostow"
+PLIK_KOPII = "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl"
+SSH_TIMEOUT = 60
+DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback")
+CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:00
+STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
+                           os.path.expanduser("~/.local/state/homelab/zdarzenia-hostow.json")))
+CRON_LINE = ("*/15 * * * * %s cykl >> ~/.local/state/homelab/zdarzenia-hostow.log 2>&1"
+             % (Path.home() / "homelab/scripts/agent/zdarzenia-hostow"))
+LABELS = ["Bug", "agent", "Obszar/backup"]
+STAMP_RE = re.compile(r"/(\d{8}-\d{6})-[0-9a-f]{7}$")
+
+
+class Fail(Exception):
+    pass
+
+
+def ssh(*args):
+    try:
+        r = subprocess.run(["ssh", *args], capture_output=True, text=True, timeout=SSH_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        raise Fail("ssh %s: %s" % (args[0], e))
+    if r.returncode != 0:
+        raise Fail("ssh %s: exit %d: %s" % (args[0], r.returncode, (r.stderr or "").strip()[:200]))
+    return r.stdout
+
+
+def json_lines(text):
+    out = []
+    for raw in text.splitlines():
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
+
+
+def known_ids(events):
+    return {(e.get("data") or {}).get("id") for e in events} - {None}
+
+
+# --- deploys -------------------------------------------------------------------------------
+def images(sha, stos):
+    """Images of deploy/<stos>/docker-compose.yml at sha in the local repo; [] when unknown."""
+    try:
+        r = subprocess.run(["git", "-C", str(REPO), "show", "%s:deploy/%s/docker-compose.yml"
+                            % (sha, stos)], capture_output=True, text=True, timeout=10)
+    except (subprocess.TimeoutExpired, OSError):
+        return []
+    if r.returncode:
+        return []
+    found = [m.strip("\"'") for m in re.findall(r"^\s*image:\s*(\S+)", r.stdout, re.M)]
+    return list(dict.fromkeys(found))
+
+
+def started_ts(entry):
+    """Start of the install: the backup stamp (YYYYmmdd-HHMMSS) with the entry's offset."""
+    m = STAMP_RE.search(entry.get("backup") or "")
+    ts = entry.get("ts") or ""
+    if not m:
+        return ts
+    try:
+        end = dt.datetime.fromisoformat(ts)
+        start = dt.datetime.strptime(m.group(1), "%Y%m%d-%H%M%S").replace(tzinfo=end.tzinfo)
+    except ValueError:
+        return ts
+    return start.isoformat(timespec="seconds") if start <= end else ts
+
+
+def deploy_events(entry, image_fn=images):
+    """pve-op log entry → ledger events (list, maybe empty)."""
+    op = entry.get("op")
+    if (op not in DEPLOY_OPS or entry.get("decision") != "executed"
+            or entry.get("mode") != "enforce"):
+        return []
+    rc, msg = entry.get("rc"), entry.get("msg") or ""
+    changed = entry.get("changed") or []
+    if rc == 0 and not changed and op != "app-rollback":
+        return []  # nothing to do
+    stos = entry.get("stack") or entry.get("component") or entry.get("target") or "pve-op"
+    if op == "self-update":
+        stos = "pve-op"
+    sha = entry.get("commit") or ""
+    base = "pve-op:%s:%s" % (entry.get("ts"), entry.get("request"))
+    data = {"stos": stos, "op": op, "sha": sha, "wersja": sha[:7], "zmiany": len(changed),
+            "rc": rc, "msg": msg[:200], "caller": entry.get("caller")}
+    if op == "app-deploy" and sha:
+        obr = image_fn(sha, stos)
+        if obr:
+            data["obrazy"] = obr
+
+    def ev(t, ts, suffix):
+        return zd.make(t, source=SOURCE, ts=ts, data={**data, "id": base + ":" + suffix})
+
+    if op == "app-rollback":
+        return [ev("ROLLED_BACK", entry.get("ts"), "rolled")] if rc == 0 else [
+            ev("DEPLOY_FAILED", entry.get("ts"), "failed")]
+    out = [ev("DEPLOY_STARTED", started_ts(entry), "started")]
+    if rc == 0:
+        out.append(ev("DEPLOYED", entry.get("ts"), "done"))
+    else:
+        out.append(ev("DEPLOY_FAILED", entry.get("ts"), "failed"))
+        if "restored" in msg:
+            out.append(ev("ROLLED_BACK", entry.get("ts"), "rolled"))
+    return out
+
+
+# --- backup steps --------------------------------------------------------------------------
+STEP_TYPES = {"start": "BACKUP_STEP_STARTED", "ok": "BACKUP_STEP_DONE",
+              "przerwane": "BACKUP_STEP_DONE", "blad": "BACKUP_STEP_FAILED"}
+
+
+def backup_event(line):
+    t = STEP_TYPES.get(line.get("wynik"))
+    if not t or not line.get("id") or line.get("krok") not in zd.NIGHT_STEPS:
+        return None
+    data = {k: line[k] for k in ("id", "noc", "krok", "wynik", "opis") if line.get(k)}
+    return zd.make(t, source=SOURCE, ts=line.get("ts"), data=data)
+
+
+def importuj(new, events, dry):
+    seen = known_ids(events)
+    n = 0
+    for e in new:
+        if e is None or e["data"]["id"] in seen:
+            continue
+        seen.add(e["data"]["id"])
+        n += 1
+        if dry:
+            print(zd.fmt(e))
+        else:
+            zd.append(e)
+            events.append(e)
+    return n
+
+
+def cmd_wdrozenia(a, events):
+    log = json_lines(ssh("pve-op", "recent", "999"))
+    new = [e for entry in log for e in deploy_events(entry)]
+    print("wdrozenia: %d nowych zdarzeń" % importuj(new, events, a.dry_run))
+    return 0
+
+
+def cmd_kopie(a, events):
+    # a missing file (nightly-backup not deployed yet) is no error: nothing to import
+    lines = json_lines(ssh("docker", "if [ -f %s ]; then cat %s; fi" % (PLIK_KOPII, PLIK_KOPII)))
+    print("kopie: %d nowych zdarzeń" % importuj([backup_event(x) for x in lines], events, a.dry_run))
+    return 0
+
+
+# --- invariant -----------------------------------------------------------------------------
+def judge(events, noc):
+    """INVARIANT_VIOLATED events (not yet in the ledger) for night `noc`; None = not judged."""
+    nights = [(e.get("data") or {}).get("noc") for e in events if e["type"] in zd.BACKUP_TYPES]
+    nights = [x for x in nights if x]
+    if not nights or min(nights) > noc:
+        return None
+    v = zd.night(events, noc)
+    done = {((e.get("data") or {}).get("rule"), (e.get("data") or {}).get("noc"))
+            for e in events if e["type"] == "INVARIANT_VIOLATED"}
+    out = []
+    for rule, steps in (("noc-kompletna", v["brak"]), ("noc-bez-bledow", v["bledy"])):
+        if steps and (rule, noc) not in done:
+            out.append(zd.make("INVARIANT_VIOLATED", source=SOURCE, data={
+                "rule": rule, "noc": noc, "detail": ", ".join(steps)}))
+    return out
+
+
+def describe(noc, violations, v):
+    lines = "\n".join("- `%s`: %s" % ((x["data"]["rule"]), x["data"]["detail"]) for x in violations)
+    kroki = ", ".join("%s=%s" % kv for kv in v["kroki"].items()) or "brak zdarzeń"
+    return ("Niezmiennik nocnej kopii (HOM-386) złamany w nocy %s:\n\n%s\n\nKroki z dziennika: %s.\n\n"
+            "Co zrobić: `scripts/agent/zdarzenie noc %s`, potem przyczyna w hoście "
+            "(`ssh pve-op logs pve <jednostka>`: wake-pbs-for-backup, immich-library-backup, "
+            "vzdump-check, kopia-poza-domem; karta OKF `backup`). Brak wszystkich kroków bywa "
+            "też awarią zapisu `kopia-zdarzenie` (Crucial niezamontowany) albo importu "
+            "(`zdarzenia-hostow kopie`)." % (noc, lines, kroki, noc))
+
+
+def notify(noc, violations, v, dry, issue_fn=None, open_fn=None, comment_fn=None):
+    """One open Linear issue at a time: new one, or a comment on the one still open."""
+    body = describe(noc, violations, v)
+    if dry:
+        print("[powiadomienie]\n" + body)
+        return None
+    if issue_fn is None:
+        sys.path.insert(0, str(REPO / "scripts/smoke"))
+        import renowacja
+        issue_fn, open_fn = renowacja.linear_issue, renowacja.linear_open
+
+        def comment_fn(ident, text):
+            iid = renowacja.linear("query($id: String!) { issue(id: $id) { id } }",
+                                   {"id": ident})["issue"]["id"]
+            renowacja.linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) "
+                             "{ success } }", {"i": {"issueId": iid, "body": text}})
+    try:
+        st = json.loads(STAN.read_text())
+    except (OSError, ValueError):
+        st = {}
+    if st.get("zadanie") and open_fn(st["zadanie"]):
+        comment_fn(st["zadanie"], body)
+        return st["zadanie"]
+    ident, url = issue_fn("Nocna kopia %s: niezmiennik złamany" % noc, body, labels=LABELS)
+    STAN.parent.mkdir(parents=True, exist_ok=True)
+    STAN.write_text(json.dumps({"zadanie": ident, "url": url, "noc": noc}) + "\n")
+    return ident
+
+
+def cmd_noc(a, events):
+    noc = a.noc or dt.date.today().isoformat()
+    out = judge(events, noc)
+    if out is None:
+        print("noc %s: nie oceniam (brak wcześniejszych zdarzeń kopii w dzienniku)" % noc)
+        return 0
+    v = zd.night(events, noc)
+    if not out:
+        print("noc %s: %s" % (noc, "OK, komplet kroków" if not (v["brak"] or v["bledy"])
+                              else "złamanie już zapisane"))
+        return 1 if (v["brak"] or v["bledy"]) else 0
+    for e in out:
+        print(zd.fmt(e))
+        if not a.dry_run:
+            zd.append(e)
+            events.append(e)
+    try:
+        ident = notify(noc, out, v, a.dry_run)
+        if ident:
+            print("powiadomienie: %s" % ident)
+    except Exception as e:  # noqa: BLE001 - the violation is in the ledger; tell, do not lose it
+        print("zdarzenia-hostow: powiadomienie nie wyszło: %s" % e, file=sys.stderr)
+    return 1
+
+
+def cmd_cykl(a, events):
+    rc = 0
+    for fn in (cmd_wdrozenia, cmd_kopie):
+        try:
+            fn(a, events)
+        except Fail as e:
+            print("zdarzenia-hostow: %s" % e, file=sys.stderr)
+            rc = 3
+    if dt.datetime.now().time() >= CHECK_AT:
+        a.noc = None
+        rc = max(rc, cmd_noc(a, events))
+    return rc
+
+
+def cmd_install_cron(a, events):
+    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+    lines = cur.stdout.splitlines() if cur.returncode == 0 else []
+    if any("zdarzenia-hostow cykl" in x for x in lines):
+        print("zdarzenia-hostow: cron line already installed")
+        return 0
+    (Path.home() / ".local/state/homelab").mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["crontab", "-"], input="\n".join(lines + [CRON_LINE]) + "\n",
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise Fail("crontab: %s" % r.stderr.strip())
+    print("zdarzenia-hostow: cron line installed")
+    return 0
+
+
+def night_arg(s):
+    try:
+        dt.date.fromisoformat(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError("night must be YYYY-MM-DD")
+    return s
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cykl", cmd_cykl),
+                     ("install-cron", cmd_install_cron)):
+        p = sub.add_parser(name)
+        p.add_argument("--dry-run", action="store_true")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("noc")
+    p.add_argument("noc", nargs="?", type=night_arg)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_noc)
+    a = ap.parse_args(argv)
+    try:
+        events, _ = zd.read()
+        return a.fn(a, events)
+    except (Fail, zd.LedgerError) as e:
+        print("zdarzenia-hostow: %s" % e, file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
