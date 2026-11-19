@@ -92,6 +92,7 @@
 		import zdrowie_aplikacji navidrome 192.168.51.12:4533 /ping
 		import zdrowie_aplikacji spliit 192.168.51.12:8120 /api/health
 		import zdrowie_aplikacji pocket-id 192.168.51.12:1411 /healthz
+		import zdrowie_aplikacji sso 192.168.51.12:4180 /ping
 		import zdrowie_aplikacji pytania 192.168.51.12:11434 /api/tags
 		import zdrowie_aplikacji filebrowser 192.168.51.12:8090 /
 		import zdrowie_aplikacji homeassistant 192.168.51.11:80 /manifest.json

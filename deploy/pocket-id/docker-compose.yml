@@ -90,6 +90,9 @@ services:
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       # X-Forwarded-* from Caddy (rd= and the client IP in the log); redirects stay inside lab.home.
       OAUTH2_PROXY_REVERSE_PROXY: "true"
+      # Only Caddy in CT 107 may send X-Forwarded-*; the return address (X-Auth-Request-Redirect)
+      # is checked against WHITELIST_DOMAINS either way (HOM-317).
+      OAUTH2_PROXY_TRUSTED_PROXY_IPS: 192.168.51.24/32
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_UPSTREAMS: static://202
       OAUTH2_PROXY_SHOW_DEBUG_ON_ERROR: "false"
