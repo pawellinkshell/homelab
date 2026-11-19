@@ -7,18 +7,23 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
   2. acts without a model where the rule is clear: `finished` → `claude stop`; `asking-owner`
      whose issue already has the label czeka-na-właściciela and a „Dla właściciela” comment →
      `claude stop`; `working`, `limit-or-error` → leave;
-  3. if fewer than PAR (4) sessions are live and `handoff-par --check` is ok, collects
-     candidate issues: the queue file first, then Linear (backlog/unstarted/started, without
-     czeka-na-właściciela, not live, not skipped since their last update);
+  3. if fewer than PAR (4) sessions are live and `handoff-par --check` is ok, runs the
+     executability matrix (HOM-382, `scripts/agent/macierz`: blocked_by, owner label, review
+     limit, file collisions with open PRs and live sessions) and collects candidate issues only
+     from its `executable: true` rows: the queue file first, then Linear, not skipped since their
+     last update. Matrix error → no starts this tick (fail closed);
   4. only when something needs a decision (asking-owner without a parked ask, stalled or
      uncertain session, new candidates for a free slot) runs one short `claude -p` without
      tools, settings or MCP: Sonnet, Opus only when a stalled/uncertain session's log has to
      be judged. The model answers in JSON; the script stops sessions, parks asks in Linear
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
+     The script orders the starts: queue position, then Linear priority; the model's order only
+     breaks a tie. A start whose paths cross an issue started earlier in the same tick waits.
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
 Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
-OWNER_ASKED, TASK_SKIPPED (starts are logged by handoff as RUN_STARTED); never in --dry-run.
+OWNER_ASKED, TASK_SKIPPED, the matrix rows that changed as TASK_READY / TASK_BLOCKED (starts are
+logged by handoff as RUN_STARTED); never in --dry-run.
 
     nadzorca tick [--dry-run]      # one tick; --dry-run: decide (model too) but act on nothing
     nadzorca stan [-n 20]          # last ticks, one line each
@@ -32,6 +37,7 @@ removing ON_FILE is the kill switch. Exit codes: 0 ok (also: off, nothing to do)
 import argparse
 import datetime as dt
 import fcntl
+import fnmatch
 import json
 import os
 import re
@@ -46,6 +52,7 @@ SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", os.path.join(REPO, "scripts/a
 LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
 OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
+MACIERZ = os.environ.get("NADZORCA_MACIERZ", os.path.join(REPO, "scripts/agent/macierz"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
 STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))
@@ -81,11 +88,12 @@ then **Co:**, **Po co:** (one sentence), **Kroki:** (numbered, full commands, se
 read -rs), **Jak sprawdzić:**, **Co agent zrobi potem:**. The script adds the label.
 - Stalled or uncertain session that is still making progress: leave (asked again in 60 min). \
 Finished: stop with empty ask.
-- Start at most the number of free slots, from the candidates only, queue items first. Skip an \
-issue that waits on the owner (merge, click, secret, decision), on a date, on ASUS daytime, or \
-that edits the same files as a live session; not HOM-240..245 while HOM-240 runs. Every \
-candidate that cannot start now for another reason than free slots goes to skip (it comes back \
-after 12 h or when the issue changes); leave out candidates that only lack a slot.
+- Every candidate already passed the executability matrix (code checked dependencies, the \
+owner label, the review limit and file collisions). Put every candidate you would start in \
+"start", in your preferred order; the script starts them by queue position, then priority (P1 \
+first), so your order only breaks a tie. Skip only for what the matrix cannot see: a wait on the \
+owner stated in the text, a date, ASUS daytime; not HOM-240..245 while HOM-240 runs. Skipped \
+issues come back after 12 h or when the issue changes.
 - prompt: what to do now in 1-4 English sentences (the script appends the standard tail). \
 model: sonnet for docs/research/ops/simple checks, opus for code or design. domain: one of \
 research, impl, ci, review, conflict, deploy, docs, ops."""
@@ -184,12 +192,13 @@ class Linear:
 
     def open_issues(self, limit=50):
         q = """query($f: IssueFilter, $n: Int) { issues(filter: $f, first: $n, orderBy: updatedAt) {
-          nodes { identifier title updatedAt state { name } labels { nodes { name } } } } }"""
+          nodes { identifier title updatedAt priority state { name } labels { nodes { name } } } } }"""
         f = {"team": {"key": {"eq": "HOM"}},
              "state": {"type": {"in": ["backlog", "unstarted", "started"]}}}
         nodes = self.gql(q, {"f": f, "n": limit})["issues"]["nodes"]
         return [{"issue": n["identifier"], "title": n["title"], "updatedAt": n["updatedAt"],
-                 "state": n["state"]["name"], "labels": [lb["name"] for lb in n["labels"]["nodes"]]}
+                 "priority": n.get("priority"), "state": n["state"]["name"],
+                 "labels": [lb["name"] for lb in n["labels"]["nodes"]]}
                 for n in nodes]
 
     def details(self, issue):
@@ -233,10 +242,15 @@ def plan_sessions(sessions, linear, state, t):
     return stops, decide, busy
 
 
-def candidates(linear, state, live_issues, limit=MAX_CANDIDATES, t=None):
-    """Queue first, then Linear open issues; drop live, waiting and unchanged-skipped ones."""
+def candidates(linear, state, live_issues, matrix, limit=MAX_CANDIDATES, t=None):
+    """Queue first, then Linear open issues; only matrix rows with executable: true (HOM-382);
+    drop live, waiting and unchanged-skipped ones. Each candidate gets `rank` and `paths`."""
     skip, out, seen = state.d["skip"], [], set(live_issues)
     t = t or now()
+
+    def ok(issue):
+        row = matrix.get(issue)
+        return bool(row and row.get("executable"))
 
     def skipped(issue, upd):
         e = skip.get(issue)
@@ -247,19 +261,49 @@ def candidates(linear, state, live_issues, limit=MAX_CANDIDATES, t=None):
     open_ = {i["issue"]: i for i in linear.open_issues()}
     # queued issues that are no longer open (done, canceled) leave the queue
     state.d["kolejka"] = [q for q in state.d["kolejka"] if q["issue"] in open_]
-    queue = [q for q in state.d["kolejka"] if q["issue"] not in seen
+    queue = [q for q in state.d["kolejka"] if q["issue"] not in seen and ok(q["issue"])
              and not skipped(q["issue"], open_[q["issue"]]["updatedAt"])]
-    for q in queue:
+    for n, q in enumerate(queue):
         seen.add(q["issue"])
-        out.append({"issue": q["issue"], "queue_prompt": q.get("prompt", ""), "queue": True})
-    for i in sorted(open_.values(), key=lambda i: i["updatedAt"], reverse=True):
-        if i["issue"] in seen or WAIT_LABEL in i["labels"]:
-            continue
-        if skipped(i["issue"], i["updatedAt"]):
-            continue
+        out.append({"issue": q["issue"], "queue_prompt": q.get("prompt", ""), "queue": True,
+                    "rank": [n, 0]})
+    rest = [i for i in open_.values() if i["issue"] not in seen and WAIT_LABEL not in i["labels"]
+            and ok(i["issue"]) and not skipped(i["issue"], i["updatedAt"])]
+    # deterministic: priority first, then the most recently updated
+    rest.sort(key=lambda i: i["updatedAt"], reverse=True)
+    rest.sort(key=lambda i: matrix[i["issue"]].get("priority", 5))
+    for i in rest:
         seen.add(i["issue"])
-        out.append({"issue": i["issue"], "queue": False})
+        out.append({"issue": i["issue"], "queue": False,
+                    "rank": [len(queue), matrix[i["issue"]].get("priority", 5)]})
+    for c in out:
+        c["paths"] = list(matrix[c["issue"]].get("paths") or [])
     return out[:limit]
+
+
+def start_order(starts, allowed):
+    """The model's starts, ordered by the script: rank (queue position, priority), then the
+    model's own order only within a tie. Starts outside the candidates are dropped."""
+    picked = [(allowed[s["issue"]]["rank"], n, s) for n, s in enumerate(starts) if s["issue"] in allowed]
+    return [s for _, _, s in sorted(picked, key=lambda x: (x[0], x[1]))]
+
+
+def overlap(a, b):
+    """Same rule as macierz.overlap (HOM-382), kept here so the tick needs no import for it."""
+    def wild(p):
+        return any(c in p for c in "*?[")
+
+    def base(p):
+        return re.split(r"[*?\[]", p, maxsplit=1)[0]
+    a = a if wild(a) else a.rstrip("/")
+    b = b if wild(b) else b.rstrip("/")
+    if not wild(a) and not wild(b):
+        return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+    if wild(a) and wild(b):
+        return base(a).startswith(base(b)) or base(b).startswith(base(a))
+    if wild(b):
+        a, b = b, a
+    return fnmatch.fnmatchcase(b, a) or (b + "/").startswith(base(a)) or base(a).startswith(b + "/")
 
 
 def skip_entry(cand, t):
@@ -283,7 +327,8 @@ def build_prompt(decide, cands, free, live):
     if cands:
         parts.append("\n## Candidate issues (start or skip each)")
         for c in cands:
-            head = f"- {c['issue']}" + (" [QUEUE]" if c.get("queue") else "")
+            head = f"- {c['issue']}" + (" [QUEUE]" if c.get("queue") else "") + \
+                (f" P{c['rank'][1]}" if c.get("rank") and not c.get("queue") else "")
             parts.append(f"{head} | {c.get('state', '')} | [{','.join(c.get('labels', []))}] | "
                          f"{c.get('title', '')}")
             if c.get("queue_prompt"):
@@ -354,6 +399,20 @@ class Actions:
                                       "--domain", s["domain"], s["prompt"].strip() + " " + TAIL])
         return code, (out or err).strip()
 
+    def matrix(self, sessions):
+        """HOM-382: ({issue: row}, ledger events) from scripts/agent/macierz. Raises on error."""
+        mod = SourceFileLoader("macierz_mod", MACIERZ)
+        m = module_from_spec(spec_from_loader("macierz_mod", mod))
+        mod.exec_module(m)
+        self._macierz = m
+        inputs = m.gather(sessions=sessions, gql=self.lin.gql if self.lin else None)
+        return {r["issue"]: r for r in m.evaluate(inputs)["rows"]}, inputs["events"]
+
+    def log_matrix(self, rows, events):
+        if self.dry or not getattr(self, "_macierz", None):
+            return 0
+        return self._macierz.log_changes(list(rows.values()), events, source="nadzorca")
+
     def log_tail(self, sid):
         code, out, _ = self.runner([CLAUDE, "logs", sid])
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
@@ -377,7 +436,16 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     if free > 0:
         code, msg = act.check()
         if code == 0:
-            cands = candidates(linear, state, live_issues, t=t)
+            try:
+                matrix, events = act.matrix(sessions)
+            except Exception as e:  # noqa: BLE001 - fail closed: no matrix, no starts
+                matrix = None
+                rec["notes"].append(f"macierz: {cap(str(e), 200)}")
+            if matrix is not None:
+                act.log_matrix(matrix, events)
+                rec["matrix"] = {st: sum(1 for r in matrix.values() if r["status"] == st)
+                                 for st in ("ready", "queue", "blocked", "running")}
+                cands = candidates(linear, state, live_issues, matrix, t=t)
         else:
             rec["notes"].append(f"handoff --check exit {code}: {cap(msg, 160)}")
     if not decide and not cands:
@@ -416,11 +484,19 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
             rec["stopped"].append(f"{s['id']} {d.get('issue') or '?'} ({d['state']})")
             ledger("SESSION_STOPPED", d.get("issue"), s["id"], why=d["state"])
     allowed = {c["issue"]: c for c in cands}
-    for s in reply["start"][:max(free, 0)]:
-        if s["issue"] not in allowed:
+    taken, slots = [], max(free, 0)   # paths of issues started in this tick
+    for s in start_order(reply["start"], allowed):
+        if slots <= 0:
+            break
+        mine = allowed[s["issue"]].get("paths") or []
+        hit = [o for o, paths in taken if any(overlap(a, b) for a in mine for b in paths)]
+        if hit:
+            rec["notes"].append(f"{s['issue']}: kolejka, kolizja z {hit[0]} (start w tym ticku)")
             continue
         code, msg = act.start(s)
         if code == 0:
+            slots -= 1
+            taken.append((s["issue"], mine))
             rec["started"].append(f"{s['issue']} {s['domain']} {s['model']}")
             state.d["kolejka"] = [q for q in state.d["kolejka"] if q["issue"] != s["issue"]]
             continue

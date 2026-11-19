@@ -44,6 +44,10 @@ FILES = {
     ".ai/okf/agent-workflow.md": "---\ncode_refs: [scripts/agent/**, scripts/checks/**]\n---\n",
     ".ai/okf/nas.md": "---\ncode_refs: [deploy/nas/**]\n---\n",
     ".ai/okf/finance.md": "---\ncode_refs: [scripts/finanse/**]\n---\n",
+    "deploy/paperless/docker-compose.yml": "",
+    "docs/dokumenty.md": "",
+    ".ai/cezar/services/paperless/card.md": "---\ncode_refs: [deploy/paperless/**, docs/dokumenty.md]\n---\n",
+    ".ai/cezar/services/paperless/agent.yaml": "",
 }
 
 
@@ -119,6 +123,13 @@ class ServiceMap(Base):
         self.assertNotIn("scripts/finanse/**", paths)  # finance is a common word
         paths, _ = self.run_("Moduł `finance`.")
         self.assertEqual(paths["scripts/finanse/**"]["class"], "A")
+
+    def test_service_folder_card(self):  # HOM-382
+        paths, _ = self.run_("Paperless: nowy krok `paperless`.")
+        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["service:paperless"])
+        self.assertIn("service:paperless", paths["docs/dokumenty.md"]["source"])
+        paths, _ = self.run_("Popraw docs/dokumenty.md")
+        self.assertEqual(paths[".ai/cezar/services/paperless/card.md"]["source"], ["okf:docs/dokumenty.md"])
 
     def test_card_only_when_path_inside_refs(self):
         paths, _ = self.run_("Plik deploy/homepage/config/services.yaml")

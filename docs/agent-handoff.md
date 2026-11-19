@@ -219,13 +219,13 @@ Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa o
 
 ### Nadzorca jako skrypt ([HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341))
 
-Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
+Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Kandydatów do startu wybiera kod, nie model: tylko zadania wykonywalne według macierzy (niżej). Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
 
 ### Dziennik zdarzeń fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379))
 
 Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
 
-Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
 
 ```bash
 ~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
@@ -294,8 +294,30 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 - mapa usług: nazwa stosu z `deploy/` albo karty OKF jako słowo (zwykłe słowa, np. `nas`, `media`, `lab`, tylko w `kodzie`);
 - karta OKF, do której należy znaleziona ścieżka.
 
-Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `AFFECTED_PATHS` w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nadzorca użyje tego przed startem zadania w kolejnym kroku.
+Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `AFFECTED_PATHS` w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nazwa folderu usługi (`.ai/cezar/services/<usługa>/`) dodaje jego kartę i jej `code_refs`.
+
+## Macierz wykonywalności ([HOM-382](https://linear.app/pawel-linkshell-homelab/issue/HOM-382))
+
+`scripts/agent/macierz` mówi dla każdego otwartego zadania, czy może ruszyć (`executable`), i dlaczego nie. Decyduje kod, bez modelu; te same wejścia dają ten sam wynik. Wejścia: Linear (zadania, etykiety, relacje „blocked by”), otwarte PR-y z plikami (`gh pr list`), żywe sesje (`sesje-stan --json`) i dziennik zdarzeń.
+
+| Status | Kiedy |
+|---|---|
+| `blocked` | etykieta `czeka-na-właściciela`; zadanie „blocked by” nie jest Done ani Canceled i w dzienniku nie ma jego zmergowanego PR; niezmergowany PR zadania miał już 5 recenzji |
+| `running` | zadanie ma żywą sesję |
+| `queue` | ścieżki zadania przecinają się z plikami otwartego PR innego zadania albo ze ścieżkami zadania żywej sesji |
+| `ready` | nic z powyższych |
+
+Ścieżki dają `affected-paths`: najpierw te wpisane w tekst i stosy z `deploy/`; dopiero gdy ich nie ma, `code_refs` wymienionej karty OKF lub folderu usługi. Katalogi najwyższego poziomu (`scripts/`, `deploy/**`) się nie liczą. Zadanie bez ścieżek nie koliduje (uwaga `no-paths`).
+
+```bash
+~/homelab/scripts/agent/macierz                 # wszystkie otwarte zadania
+~/homelab/scripts/agent/macierz HOM-382 --json  # jeden wiersz
+~/homelab/scripts/agent/macierz --save-inputs /tmp/wej.json   # zapisz wejścia
+~/homelab/scripts/agent/macierz --inputs /tmp/wej.json        # odtwórz decyzję
+```
+
+Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
 
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci).

@@ -10,7 +10,9 @@ Deterministic, no model. Sources, in this order:
   2. the service map: a word equal to a `deploy/<stack>` name or an OKF card id
      (`.ai/okf/<id>.md`) adds `deploy/<stack>/**` or the card's `code_refs`.
      Common Polish/English words (ASCII_WORDS) count only in backticks or as a path;
-  3. OKF cards: every card whose `code_refs` cover a found path is added too
+     A service folder name (`.ai/cezar/services/<name>/`, HOM-380) adds its card.md and the
+     card's `code_refs` (source service:<name>);
+  3. OKF and service cards: every card whose `code_refs` cover a found path is added too
      (the card changes in the same PR, check_okf.py).
 The set over-approximates on purpose: an extra path can only make the class stricter.
 Each path gets its merge class from scripts/agent/automerge `classify()` (CODEOWNERS
@@ -91,6 +93,16 @@ def cards(repo):
         m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
         if m:
             res[f.stem] = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()]
+    return res
+
+
+def services(repo):
+    """Service folder name -> (card path, code_refs) from .ai/cezar/services/<name>/card.md (HOM-380)."""
+    res = {}
+    for f in sorted((repo / ".ai/cezar/services").glob("*/card.md")):
+        m = re.search(r"^code_refs:\s*\[(.*)\]\s*$", f.read_text(encoding="utf-8"), re.M)
+        refs = [r.strip().strip("'\"") for r in m.group(1).split(",") if r.strip()] if m else []
+        res[f.parent.name] = (str(f.relative_to(repo)), refs)
     return res
 
 
@@ -184,8 +196,15 @@ def compute(text, repo=REPO, classify=None):
             for ref in refs:
                 if matches(ref, files):
                     add(ref, f"card:{cid}")
-    for cid, refs in card_refs.items():
-        card = f".ai/okf/{cid}.md"
+    svc = services(repo)
+    for name, (card, refs) in svc.items():
+        if name in in_code or (name in in_plain and name not in ASCII_WORDS):
+            add(card, f"service:{name}")
+            for ref in refs:
+                if matches(ref, files):
+                    add(ref, f"service:{name}")
+    every = [(f".ai/okf/{cid}.md", refs) for cid, refs in card_refs.items()] + list(svc.values())
+    for card, refs in every:
         if card in found:
             continue
         hit = [p for p in found if any(covered(p, r, files) for r in refs)]
