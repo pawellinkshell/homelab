@@ -14,7 +14,8 @@ The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
 CLASS A (low risk): docs/**, README.md files, mkdocs.yml, OKF cards
-(.ai/okf/*.md, HOM-285), scripts/** except the class C parts. A file removed
+(.ai/okf/*.md, HOM-285), Cezar service cards
+(.ai/cezar/services/*/card.md and generated.md, HOM-400), scripts/** except the class C parts. A file removed
 or renamed away is allowed only under docs/.
 
 CLASS B (app stacks in CT 101): deploy/<stack>/** for the stacks in APP_STACKS
@@ -34,7 +35,7 @@ Removing hardening (`user:`, `read_only`, `:ro`) is not a script concern: those
 lines are in compose files, which the owner merges.
 
 CLASS C (owner only, wins over A and B): CLAUDE.md and CLAUDE.local.md in any
-directory, .claude/** in any directory, .ai/** except the OKF cards,
+directory, .claude/** in any directory, .ai/** except the OKF cards and Cezar service cards,
 .github/**, scripts/agent/**, scripts/checks/**, scripts/jev/**,
 deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
 deploy/cezar/**, the components installed as root by `pve-op deploy`
@@ -88,6 +89,9 @@ OWNER_ONLY_DIRS = {".claude"}
 # OKF cards leave class C (HOM-285, owner decision A in HOM-221): direct .md files only.
 # The rest of .ai/ (Cezar prompts, workflows, review matrices, eval keys) stays class C.
 OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
+# Cezar service folders (HOM-400, owner decision 2026-11-19 in HOM-380): only card.md and
+# generated.md are class A; agent.yaml, invariants.yaml, events.yaml stay class C.
+SERVICE_CARD = re.compile(r"\.ai/cezar/services/[^/]+/(card|generated)\.md")
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
@@ -100,7 +104,7 @@ GREEN = {"success", "skipped", "neutral"}
 def classify(path):
     """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
     parts = path.split("/")
-    okf = OKF_CARD.fullmatch(path) is not None
+    okf = (OKF_CARD.fullmatch(path) or SERVICE_CARD.fullmatch(path)) is not None
     if (path in OWNER_ONLY_FILES or (path.startswith(OWNER_ONLY_PREFIXES) and not okf)
             or parts[-1] in OWNER_ONLY_NAMES or OWNER_ONLY_DIRS & set(parts[:-1])
             or ".." in parts or "" in parts):

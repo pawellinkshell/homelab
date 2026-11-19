@@ -130,6 +130,21 @@ class UnitTest(unittest.TestCase):
         r = am.file_reasons([mod(".ai/okf/nas.md", "removed")])
         self.assertEqual(r, ["removal outside docs/: .ai/okf/nas.md"])
 
+    def test_cezar_service_cards_are_class_a(self):
+        # HOM-400: card.md and generated.md of a service folder are class A, the rest stays C
+        for p in (".ai/cezar/services/paperless/card.md", ".ai/cezar/services/paperless/generated.md"):
+            self.assertEqual(am.classify(p), "A", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [])
+        for p in (".ai/cezar/services/paperless/agent.yaml", ".ai/cezar/services/paperless/invariants.yaml",
+                  ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/services/paperless/CLAUDE.md",
+                  ".ai/cezar/services/paperless/sub/card.md", ".ai/cezar/services/card.md",
+                  ".ai/cezar/services/paperless/card.md.bak", ".ai/cezar/services/../x/card.md",
+                  ".ai/cezar/workflows/card.md"):
+            self.assertEqual(am.classify(p), "C", p)
+        r = am.file_reasons([mod(".ai/cezar/services/paperless/card.md"),
+                             mod(".ai/cezar/services/paperless/agent.yaml")])
+        self.assertEqual(r, ["class C (owner only): .ai/cezar/services/paperless/agent.yaml"])
+
     def test_no_class(self):
         # not on any list: the owner merges (a new stack, the password vault, repo root files)
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
@@ -163,9 +178,10 @@ class UnitTest(unittest.TestCase):
                  if l.strip() and not l.startswith("#")]
         owners = {l[0]: l[1:] for l in lines}
         # the only pattern without an owner: OKF cards (HOM-285), after /.ai/ so it wins there
-        self.assertEqual(owners.pop("/.ai/okf/*.md"), [])
-        patterns = [l[0] for l in lines]
-        self.assertGreater(patterns.index("/.ai/okf/*.md"), patterns.index("/.ai/"))
+        for free in ("/.ai/okf/*.md", "/.ai/cezar/services/*/card.md",
+                     "/.ai/cezar/services/*/generated.md"):  # service cards: HOM-400
+            self.assertEqual(owners.pop(free), [])
+            self.assertGreater([l[0] for l in lines].index(free), [l[0] for l in lines].index("/.ai/"))
         for pattern, who in owners.items():
             self.assertEqual(who, ["@pawellinkshell"], pattern)
         want = ({"/" + p for p in am.OWNER_ONLY_PREFIXES if p != ".claude/"}
