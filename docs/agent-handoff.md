@@ -86,7 +86,7 @@ Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta t
 1. **Jedna jednostka pracy.** Jedna sesja to jeden PR albo jeden krok (rozpoznanie, wdrożenie). Większą pracę dzieli na kolejne sesje i od razu pisze, co jest w tej, a co w następnej.
 2. **Odsyła, nie przepisuje.** Opis zadania, „Agent notes” i kryteria akceptacji są w Linearze; treść mówi, co z nich jest teraz do zrobienia.
 3. **Wyjątki od zakresu wprost.** Jeśli sesja ma dopisać komentarz w innym zadaniu, treść wymienia, w których i co (np. „comment the „Dla właściciela” ask on HOM-6 and HOM-121”).
-4. **Klasa C z góry.** Gdy pliki do zmiany są w klasie C (`CLAUDE.md`, `.claude/**`, `.ai/**` poza kartami OKF, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`), treść mówi, że cały PR scalasz Ty, i każe wydzielić do osobnego PR to, co może wejść bez Ciebie (np. `docs/`).
+4. **Klasa C z góry.** Gdy pliki do zmiany są w klasie C (`CLAUDE.md`, `.claude/**`, `.ai/**` poza kartami OKF i kartami usług Cezara, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`), treść mówi, że cały PR scalasz Ty, i każe wydzielić do osobnego PR to, co może wejść bez Ciebie (np. `docs/`).
 5. **Decyzje podjęte.** Wybór mechanizmu (timer systemd, cron użytkownika, sesja z narzędziem Monitor, krok Cezara) treść podaje albo wskazuje wartość domyślną. Sesja nie powinna zgadywać.
 6. **Tylko wykonalne mechanizmy.** Narzędzia sesji (SendMessage, powiadomienie na telefon, Monitor) działają tylko wewnątrz sesji Claude, nie w skrypcie ani w timerze. Treść mówi, kto je wywołuje.
 7. **Linki.** Do zadań w Linearze pełne linki; bez odsyłania Ciebie do `docs/`.
