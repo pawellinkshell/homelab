@@ -140,7 +140,7 @@ def project(events, issue):
     """Current state of one issue as a fold over its events (no I/O)."""
     st = {"issue": issue, "state": "unknown", "since": None, "last": None, "events": 0,
           "runs": 0, "live_sessions": [], "prs": {}, "violations": [], "owner_asks": 0}
-    live = []
+    live, seen_runs = [], set()
     for e in events:
         if e.get("issue") != issue:
             continue
@@ -165,7 +165,9 @@ def project(events, issue):
         pr = d.get("pr")
         if pr is not None and t in ("REVIEW_PASS", "REVIEW_FAIL", "MERGE_REFUSED", "PR_MERGED"):
             p = st["prs"].setdefault(str(pr), {"reviews": [], "merged": False})
-            if t in ("REVIEW_PASS", "REVIEW_FAIL"):
+            run = d.get("run")
+            if t in ("REVIEW_PASS", "REVIEW_FAIL") and not (run and (pr, run) in seen_runs):
+                seen_runs.add((pr, run))  # `pr-review --result` may report one run twice
                 p["reviews"].append("pass" if t == "REVIEW_PASS" else "fail")
             elif t == "PR_MERGED":
                 p["merged"] = True

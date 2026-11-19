@@ -130,16 +130,17 @@ class TestProjection(Base):
             ("TASK_READY", "HOM-5", None, {}),
             ("RUN_STARTED", "HOM-5", "j1", {"model": "opus"}),
             ("RUN_STARTED", "HOM-6", "j9", {}),
-            ("REVIEW_FAIL", "HOM-5", None, {"pr": 40}),
-            ("REVIEW_PASS", "HOM-5", None, {"pr": 40}),
+            ("REVIEW_FAIL", "HOM-5", None, {"pr": 40, "run": "r1"}),
+            ("REVIEW_FAIL", "HOM-5", None, {"pr": 40, "run": "r1"}),
+            ("REVIEW_PASS", "HOM-5", None, {"pr": 40, "run": "r2"}),
             ("MERGE_REFUSED", "HOM-5", None, {"pr": 40}),
             ("SESSION_STOPPED", "HOM-5", "j1", {"why": "finished"}),
             ("INVARIANT_VIOLATED", "HOM-5", None, {"rule": "max-5-reviews", "detail": "6th"}),
         )
         st = zd.project(ev, "HOM-5")
         self.assertEqual(st["state"], "waiting-owner-merge")
-        self.assertEqual(st["since"], "2026-11-19T10:05:00+01:00")
-        self.assertEqual(st["events"], 7)
+        self.assertEqual(st["since"], "2026-11-19T10:06:00+01:00")
+        self.assertEqual(st["events"], 8)
         self.assertEqual(st["runs"], 1)
         self.assertEqual(st["live_sessions"], [])
         self.assertEqual(st["prs"], {"40": {"reviews": ["fail", "pass"], "merged": False}})
