@@ -78,6 +78,9 @@ services:
       OAUTH2_PROXY_OIDC_GROUPS_CLAIM: groups
       # Who may log in is decided in Pocket ID (client „Allowed User Groups”), not here.
       OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      # Pocket ID cannot verify emails (no mail server), so every id_token has email_verified=false;
+      # access is decided by groups, not by the email address (HOM-317).
+      OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL: "true"
       # One callback for every service: lab.home:4180 (Caddy). The session cookie is set for the
       # host lab.home, which browsers send to every port, so one login covers all lab.home:<port>.
       OAUTH2_PROXY_REDIRECT_URL: https://lab.home:4180/oauth2/callback
