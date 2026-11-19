@@ -1,0 +1,163 @@
+"""Tests of the weekly takeover-log step (HOM-378, przejecia.py), on fixtures.
+
+Run by test_slownik.py (it imports these classes, so CI runs them with the hassil venv):
+  python3 deploy/glos/test_slownik.py
+"""
+import datetime
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import przejecia  # noqa: E402
+
+TERAZ = datetime.datetime(2026, 11, 23, 5, 40, tzinfo=datetime.timezone.utc)
+
+
+def wpis(tekst, narzedzia, dni_temu=1, wynik='{"success": true}'):
+    ts = (TERAZ - datetime.timedelta(days=dni_temu)).isoformat(timespec="seconds")
+    return json.dumps({"ts": ts, "polecenie": tekst,
+                       "narzedzia": [{"name": n, "arguments": a, "wynik": wynik} for n, a in narzedzia]},
+                      ensure_ascii=False)
+
+
+PRZYCIEMNIJ = [("HassLightSet", {"area": "Sypialnia", "brightness": 30})]
+LAMPKA = [("HassTurnOff", {"name": "lampka", "area": "Kuchnia", "domain": ["light"]})]
+ZNANE = [("HassTurnOn", {"area": "Salon", "domain": ["light"]})]
+OCZYSZCZACZ = [("HassTurnOn", {"name": "oczyszczacz"})]
+
+DZIENNIK = "\n".join([
+    wpis("Przyciemnij światło w sypialni.", PRZYCIEMNIJ, 1),
+    wpis("przyciemnij  światło w sypialni", PRZYCIEMNIJ, 3),
+    wpis("przyciemnij światło w sypialni", PRZYCIEMNIJ, 10),        # outside the 7-day window
+    wpis("Zgaś lampkę w kuchni", LAMPKA, 2),
+    wpis("zgaś lampkę w kuchni!", LAMPKA, 4),
+    wpis("odpal oczyszczacz", OCZYSZCZACZ, 1),
+    wpis("odpal oczyszczacz", OCZYSZCZACZ, 2),
+    wpis("włącz światło w salonie", ZNANE, 1),                      # already in the dictionary
+    wpis("włącz światło w salonie", ZNANE, 2),
+    wpis("co dziś w kalendarzu", [("GetLiveContext", {})], 1),       # tool outside the dictionary
+    wpis("co dziś w kalendarzu", [("GetLiveContext", {})], 2),
+    wpis("zgaś wszystko i włącz radio", [("HassTurnOff", {"area": "Salon"}), ("HassTurnOn", {"name": "radio"})], 1),
+    wpis("zgaś wszystko i włącz radio", [("HassTurnOff", {"area": "Salon"}), ("HassTurnOn", {"name": "radio"})], 2),
+    wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 1, wynik='{"error": "no entity"}'),
+    wpis("wyłącz piec", [("HassTurnOff", {"name": "piec"})], 2, wynik='{"error": "no entity"}'),
+    wpis("opowiedz dowcip i zgaś światło", [("HassTurnOff", {"area": "Salon"})], 1),   # single
+    "to nie jest json",
+])
+
+
+class TestPrzejecia(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import generuj
+        cls.s = generuj.wczytaj()
+        cls.spr = przejecia.Sprawdzarka()
+        cls.grupy = przejecia.grupuj(przejecia.wczytaj_dziennik(DZIENNIK), TERAZ)
+        cls.dop, cls.reszta, cls.s_nowy = przejecia.plan(cls.grupy, cls.s, {}, cls.spr)
+
+    def test_grupowanie_okno_i_normalizacja(self):
+        self.assertEqual(self.grupy["przyciemnij światło w sypialni"]["licz"], 2)
+        self.assertEqual(self.grupy["zgaś lampkę w kuchni"]["licz"], 2)
+        self.assertEqual(self.grupy["opowiedz dowcip i zgaś światło"]["licz"], 1)
+
+    def test_powtorzone_znane_intencje_do_slownika(self):
+        teksty = {t: w for t, _, w in self.dop}
+        self.assertIn("przyciemnij światło w sypialni", teksty)
+        self.assertIn("zgaś lampkę w kuchni", teksty)
+        self.assertIn("odpal oczyszczacz", teksty)
+        w = teksty["przyciemnij światło w sypialni"]
+        self.assertEqual(w["zdanie"]["szablony"], ["przyciemnij światło w {area}"])
+        self.assertEqual(w["ha"]["sloty"], {"brightness": 30})
+        w = teksty["zgaś lampkę w kuchni"]
+        self.assertEqual(w["ha"]["szablony"], ["zgaś lampkę w {area}"])
+        self.assertEqual(w["ha"]["sloty"], {"name": "lampka", "domain": "light"})
+        w = teksty["odpal oczyszczacz"]
+        self.assertEqual(w["zdanie"]["szablony"], ["odpal {name}"])
+        self.assertEqual(w["przyklad"]["domena"], "switch")
+
+    def test_reszta_do_listy(self):
+        powody = {t: p for t, _, p in self.reszta}
+        self.assertIn("już w słowniku", powody["włącz światło w salonie"])
+        self.assertIn("spoza słownika", powody["co dziś w kalendarzu"])
+        self.assertIn("kilka wywołań", powody["zgaś wszystko i włącz radio"])
+        self.assertIn("błąd", powody["wyłącz piec"])
+        self.assertNotIn("opowiedz dowcip i zgaś światło", powody)
+
+    def test_slownik_po_dopisaniu_przechodzi(self):
+        self.assertEqual(self.spr.bledy(self.s_nowy), [])
+
+    def test_blok_yaml_wstawiony_i_zamieniony(self):
+        import yaml
+        with open(przejecia.SLOWNIK, encoding="utf-8") as f:
+            tekst = f.read()
+        blok = przejecia.blok_kategorii(przejecia.kategoria(self.s_nowy))
+        nowy = przejecia.wstaw_blok(tekst, blok)
+        self.assertTrue(nowy.startswith(tekst[:200]))
+        self.assertIn(przejecia.ZNACZNIK, nowy)
+        dane = yaml.safe_load(nowy)
+        self.assertEqual(dane["kategorie"][-1], przejecia.kategoria(self.s_nowy))
+        self.assertEqual(dane["kategorie"][:-1], self.s["kategorie"])
+        # Second week: the block is replaced, not duplicated; everything else stays byte for byte.
+        s2 = yaml.safe_load(nowy)
+        przejecia.kategoria(s2)["przyklady"].append({"tekst": "x", "intencja": "HassTurnOn"})
+        drugi = przejecia.wstaw_blok(nowy, przejecia.blok_kategorii(przejecia.kategoria(s2)))
+        self.assertEqual(drugi.count("  - id: przejecia"), 1)
+        self.assertEqual(yaml.safe_load(drugi)["kategorie"][-1], przejecia.kategoria(s2))
+        self.assertEqual(drugi.replace(przejecia.blok_kategorii(przejecia.kategoria(s2)), ""),
+                         nowy.replace(blok, ""))
+
+    def test_zgloszone_pomijane_i_pusto_nic(self):
+        zgl = {t: "2026-11-16" for t in self.grupy}
+        dop, reszta, _ = przejecia.plan(self.grupy, self.s, zgl, self.spr)
+        self.assertEqual((dop, reszta), ([], []))
+
+    def test_pusty_dziennik_nic_nie_robi(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(przejecia, "STAN", os.path.join(d, "stan.json")), \
+                mock.patch.object(przejecia, "utworz_zadanie") as zad, \
+                mock.patch.object(przejecia, "otworz_pr") as pr, \
+                mock.patch.object(przejecia, "skomentuj") as kom:
+            for tekst in ("", wpis("opowiedz dowcip", [("HassTurnOn", {"area": "Salon"})], 1)):
+                self.assertEqual(przejecia.uruchom(tekst, proba=False, teraz=TERAZ), 0)
+            zad.assert_not_called(); pr.assert_not_called(); kom.assert_not_called()
+            self.assertFalse(os.path.exists(os.path.join(d, "stan.json")))
+
+    def test_przebieg_tworzy_zadanie_pr_i_pamieta(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(przejecia, "STAN", os.path.join(d, "stan.json")), \
+                mock.patch.object(przejecia, "utworz_zadanie", return_value="HOM-999") as zad, \
+                mock.patch.object(przejecia, "otworz_pr", return_value=("https://x/pull/1", True)) as pr, \
+                mock.patch.object(przejecia, "skomentuj") as kom, \
+                mock.patch.object(przejecia, "przekaz", return_value=0) as prz, \
+                mock.patch.object(przejecia, "log") as log:
+            przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
+            zad.assert_called_once_with("2026-W48", 3, 4)
+            pr.assert_called_once()
+            prz.assert_called_once_with("HOM-999", "https://x/pull/1", True)
+            tekst = kom.call_args[0][1]
+            self.assertIn("https://x/pull/1", tekst)
+            self.assertIn("„co dziś w kalendarzu” ×2", tekst)
+            # Logs carry counts only, never command texts.
+            for c in log.call_args_list:
+                self.assertNotIn("sypialni", c[0][0])
+                self.assertNotIn("kalendarz", c[0][0])
+            stan = przejecia.wczytaj_stan(os.path.join(d, "stan.json"))
+            self.assertEqual(len(stan["zgloszone"]), 7)
+            # Next run in the same week: nothing new, nothing happens.
+            zad.reset_mock(); pr.reset_mock(); kom.reset_mock()
+            przejecia.uruchom(DZIENNIK, proba=False, teraz=TERAZ)
+            zad.assert_not_called(); pr.assert_not_called(); kom.assert_not_called()
+
+    def test_opis_pr_zamyka_zadanie(self):
+        t = przejecia.opis_pr("HOM-999", self.dop, True)
+        self.assertIn("Closes HOM-999", t)
+        self.assertIn("ha-zdania/", t)
+
+    def test_cron_tylko_raz_w_tygodniu(self):
+        self.assertTrue(przejecia.CRON.startswith("40 6 * * 1 "))
+        self.assertIn("origin/main:deploy/glos/przejecia.py", przejecia.CRON)
