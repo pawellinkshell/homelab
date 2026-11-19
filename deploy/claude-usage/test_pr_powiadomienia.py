@@ -268,6 +268,16 @@ class CiFix(unittest.TestCase):
         self.assertNotIn("attempts", st["cifix"]["9"])
         self.assertEqual(self.lines("zdarzenie")[-1].split()[2], "CI_FAILED")
 
+    def test_green_head_resets_attempts(self):
+        st = {}
+        self.fix(st, [pr(9, sha="a")], [red("a")])
+        self.fix(st, [pr(9, sha="b")], [red("b")])
+        self.assertEqual(st["cifix"]["9"]["attempts"], 2)
+        self.fix(st, [pr(9, sha="c")], [run("c", "success")])  # fixed: those were not failures
+        self.assertEqual(st["cifix"]["9"]["attempts"], 0)
+        self.assertEqual(self.fix(st, [pr(9, sha="d")], [red("d")]), {"9": "handoff:0"})
+        self.assertEqual(st["cifix"]["9"]["attempts"], 1)
+
     def test_one_handoff_per_run(self):
         st = {}
         prs, runs = [pr(8, sha="a"), pr(9, sha="b")], [red("a"), red("b")]

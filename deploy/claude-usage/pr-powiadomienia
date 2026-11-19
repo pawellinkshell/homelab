@@ -25,7 +25,7 @@
    - otherwise `handoff --model sonnet --domain ci` with the log and a fix order, once per head
      SHA (AUTOFIX_STARTED); a refusal is retried after CIFIX_RETRY_MIN; a fix session that left
      the same red head for CIFIX_STALE_H counts as failed and the next attempt starts;
-   - after AUTOFIX_MAX attempts on the PR (or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
+   - after AUTOFIX_MAX attempts on the PR (a green head resets the count; or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
      `czeka-na-właściciela` + a „Dla właściciela” comment on the issue, a phone notice; no more
      tries on that PR.
    A notification counts as sent only after the webhook answered; failures are retried on the
@@ -430,6 +430,7 @@ def autofix(pr, main):
         if os.path.exists(wt):
             git(["worktree", "remove", "--force", wt])
 
+
 def zdarzenie(etype, issue, **data):
     """One event in the factory ledger (HOM-379); a failure never changes the run."""
     cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "pr-powiadomienia",
@@ -480,6 +481,11 @@ def ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes_path):
             zdarzenie("CI_FAILED", m and m.group(0), pr=p["number"], sha=p["headRefOid"],
                       run=red_run(runs, p["headRefOid"]))
             rec["failed"] = p["headRefOid"]
+    for p in open_prs:  # a green head: the fixes so far worked, only failed ones count
+        rec = fix.get(str(p["number"]))
+        if (rec and rec.get("attempts") and not rec.get("gave_up") and p.get("headRefOid")
+                and ci_state(runs, p["headRefOid"]) == "green"):
+            rec["attempts"] = 0
     notes = read_json(notes_path, {}) if notes_path else {}
     for p, action in ci_plan(state, open_prs, runs, heartbeats, now):
         n, sha, b = p["number"], p["headRefOid"], p["headRefName"]

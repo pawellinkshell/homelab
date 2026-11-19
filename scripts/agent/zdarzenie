@@ -48,7 +48,7 @@ TYPES = {
     "CI_FAILED": ("check-failed", "CI on a PR head is red (data: pr, sha, run; once per head SHA)"),
     "AUTOFIX_STARTED": (None, "pr-powiadomienia handed red CI to a fix session (data: attempt)"),
     "AUTOFIX_GAVE_UP": ("waiting-owner", "red CI fix sessions gave up; the owner was asked"),
-    "REVIEW_PASS":("review-pass", "pr-review verdict PASS"),
+    "REVIEW_PASS": ("review-pass", "pr-review verdict PASS"),
     "REVIEW_FAIL": ("review-fail", "pr-review verdict FAIL"),
     "MERGE_REFUSED": ("waiting-owner-merge", "automerge refused the PR; the owner merges"),
     "OWNER_ASKED": ("waiting-owner", "an owner ask was parked in Linear"),
