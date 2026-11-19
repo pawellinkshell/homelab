@@ -1,6 +1,7 @@
 name: pve-diagnoza
 description: Question about Proxmox state (backup, guest, tasks) → answer from pve-diag → review of the evidence (PASS/FAIL matrix), no repo changes, no PR (HOM-54, HOM-70).
-# HOM-70, HOM-79: file workflows are linear `steps` with `onFail` (Cezar ignores `graph:` in files).
+# HOM-70, HOM-79: a v1 file (linear `steps` with `onFail`); a `graph:` key here would be silently dropped.
+# Graphs need a `version: 2` file with `nodes` + `edges` (HOM-388, see graf-proba.yaml).
 # The answer and the review go to files in the worktree's git dir: outside the repo, shared between steps.
 steps:
   - id: triage

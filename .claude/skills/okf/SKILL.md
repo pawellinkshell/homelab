@@ -3,6 +3,6 @@ name: okf
 description: Read the short OKF knowledge card for a homelab module before reading docs or code, and update it in the same PR. Use at the start of any task that touches a module, host, service or agent workflow.
 ---
 
-1. Open `.ai/okf/index.md`; read only the cards whose hook matches the task. Go to `docs/` or code only for detail a card lacks, by range.
+1. Open `.ai/okf/index.md`; read only the cards whose hook matches the task. A service with a folder (`.ai/cezar/services/<service>/`): read its `card.md` and `generated.md`; after a `deploy/<service>/` change run `python3 scripts/okf/service_facts.py --write <service>`. Go to `docs/` or code only for detail a card lacks, by range.
 2. Changing a file in a card's `code_refs`: update the card in the same PR (set `updated` to today's bare date `YYYY-MM-DD`, no issue IDs), or add `OKF-unchanged: <id>` to the commit message when nothing in it changed. `run_checks.py` enforces this.
 3. Card wrong or past `stale_after`: fix it, move `stale_after` ~90 days ahead, say so in the PR. No card for the module: write one (`.ai/okf-format.md`, max 60 lines) and add it to the index.

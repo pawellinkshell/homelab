@@ -31,9 +31,31 @@ Rules:
 - When a card grows past 60 lines, split it.
 - Never secrets; names of tokens and paths only.
 
+## Moved cards
+
+A card whose content moved keeps a pointer file: frontmatter `type`, `description`, `moved_to: <repo path>`, `updated`, and one line naming the new place. No `code_refs` or `stale_after`; it is never stale and never drifts.
+
+## Service folders (HOM-380)
+
+Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deploy/<service>/`, English). A domain agent reads it instead of the whole repo. Cross-cutting cards (agent-workflow, host-access, network-ip, backup, secrets, token-economy) stay in `.ai/okf/`.
+
+| File | Written by | Content |
+|---|---|---|
+| `card.md` | hand | OKF card as above, max 60 lines, plus frontmatter `service: <service>` and `domain: <domain>`, and a `## Glossary` section (terms of the service, one line each). Card id `services/<service>` (waiver `OKF-unchanged: services/<service>`). |
+| `generated.md` | `scripts/okf/service_facts.py --write <service>` | Facts computed from `deploy/<service>/` (compose, `manifest.json`, `.env.example` names, never values), Homepage tiles that hit its ports or tailnet name, nightly backup lines for its `/mnt/crucial` folders. Image names without tags or digests (Renovate bumps them without running checks). Never edit by hand. |
+| `invariants.yaml` | hand | `service:` and `invariants:` list of `{id, why, check: {kind, ...}}`. Kinds: `env_equals {container, name, value}`, `env_items_exclude {container, name, pattern}`, `key_set {containers, key}` (dotted `environment.NAME` allowed), `ports_bound_to {ip}`. |
+| `events.yaml` | hand | `service:`, `emits:` `{name, carrier, consumers}`, `consumes:` `{name, carrier, producer}`. Names `<service>.<noun>.<past verb>`; carrier = what carries it today (file, folder, API). |
+| `agent.yaml` | hand | `service`, `domain`, `model`, `effort`, `context` (files to load), `workflows`, `tools` (`read`, `host`), `write_paths`, `never`. |
+
+A domain shared by several services is a thin file `.ai/cezar/domains/<domain>.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`.
+
+The YAML files use the subset `scripts/okf/miniyaml.py` reads (no anchors, no multi-line flow or quoted scalars), so the checks run without PyYAML. List each `card.md` in `index.md` under „Service folders”.
+
 ## Checks
 
-`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches. It warns when `stale_after` is within 14 days, or past on an untouched card.
+`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches. It warns when `stale_after` is within 14 days, or past on an untouched card. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
+
+`scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule always fails.
 
 ## Use
 
