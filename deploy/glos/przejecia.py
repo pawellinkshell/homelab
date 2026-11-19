@@ -410,7 +410,7 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
     try:
         out = _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "create",
                             "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg}", "-f", f.name,
-                            "--label", "smart-home", "--label", "Improvement", "--state", "Todo",
+                            "--label", "Obszar/smart-home", "--label", "Improvement", "--state", "Todo",
                             "--related", "HOM-378"]), "linear create")
     finally:
         os.unlink(f.name)
