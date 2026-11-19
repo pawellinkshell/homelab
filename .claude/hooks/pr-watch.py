@@ -14,6 +14,9 @@ on main (merged hooks and cards reach new sessions). Lists open PRs with their `
 so UNKNOWN is polled again on the next scan). A CONFLICTING PR whose branch has no session
 heartbeat in the last LIVE_MIN minutes is handed off (`scripts/agent/handoff --model sonnet`)
 once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs are skipped.
+
+Red CI (HOM-397): `pr-powiadomienia` writes CI_NOTES {branch: {pr, sha, run, log}} for a red PR
+whose branch has a live session; the hook adds that note (trimmed failed log) once per head SHA.
 """
 import fcntl
 import json
@@ -26,6 +29,7 @@ import time
 HOME = os.path.expanduser("~")
 STATE_DIR = os.environ.get("PR_WATCH_DIR", os.path.join(HOME, ".cache/claude-pr-watch"))
 STATE = os.path.join(STATE_DIR, "state.json")
+CI_NOTES = os.path.join(STATE_DIR, "ci-notes.json")
 REPO = os.environ.get("PR_WATCH_REPO") or os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
 GH = os.environ.get("PR_WATCH_GH", os.path.join(HOME, ".local/bin/gh"))
@@ -96,6 +100,17 @@ def pending_note(state, seen, branch):
     return None, mark
 
 
+def ci_note(notes, seen, branch):
+    """(note, mark) for red CI on this branch's PR (HOM-397), once per head SHA."""
+    n = (notes or {}).get(branch)
+    if not n or not n.get("sha") or seen.get(branch + "#ci") == n["sha"]:
+        return None, None
+    return ("PR watch (HOM-397): CI is red on your PR #%s (head %s, run %s). Fix it now in this "
+            "worktree: find the cause, fix, `python3 scripts/checks/run_checks.py --all`, push, wait "
+            "for CI (`gh run list --branch %s`). Failed log (trimmed):\n```\n%s\n```"
+            % (n.get("pr"), n["sha"][:7], n.get("run"), branch, n.get("log") or "(no log)")), n["sha"]
+
+
 # --- Hook ---
 
 def branch_of(cwd):
@@ -138,7 +153,12 @@ def hook(data, now):
     note, mark = pending_note(read_json(STATE, {}), seen, branch)
     if mark:
         seen[branch] = mark
+    cnote, cmark = ci_note(read_json(CI_NOTES, {}), seen, branch)
+    if cmark:
+        seen[branch + "#ci"] = cmark
+    if mark or cmark:
         write_json(seen_path, seen)
+    note = "\n\n".join(x for x in (note, cnote) if x)
     if not note:
         return None
     event = data.get("hook_event_name") or "PostToolUse"

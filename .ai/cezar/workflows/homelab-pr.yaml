@@ -1,6 +1,7 @@
 name: homelab-pr
 description: HOM task from Linear → change following CLAUDE.md → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → draft PR from the task view.
-# HOM-70, HOM-79: file workflows are linear `steps` with `onFail` (Cezar ignores `graph:` in files).
+# HOM-70, HOM-79: a v1 file (linear `steps` with `onFail`); a `graph:` key here would be silently dropped.
+# Graphs need a `version: 2` file with `nodes` + `edges` (HOM-388, see graf-proba.yaml).
 # The reviewer writes its matrix and verdict to cezar-review.md in the worktree's git dir:
 # outside the diff, and read by `implement` on the next round.
 steps:

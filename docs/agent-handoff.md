@@ -221,6 +221,38 @@ Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa o
 
 Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
 
+### Dziennik zdarzeń fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379))
+
+Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
+
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+
+```bash
+~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
+~/homelab/scripts/agent/zdarzenie stan HOM-379 --json
+~/homelab/scripts/agent/zdarzenie lista -n 30           # ostatnie zdarzenia
+~/homelab/scripts/agent/zdarzenie typy
+```
+
+Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów (HOM-382) i odtwarzanie (HOM-384).
+
+#### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
+
+Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` z crona konta `claude` co 15 minut (`zdarzenia-hostow install-cron`, raz). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
+
+- **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
+- **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
+
+Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, agent, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
+
+```bash
+~/homelab/scripts/agent/zdarzenie historia poczta       # historia wdrożeń stosu (wersje, SHA, wyniki)
+~/homelab/scripts/agent/zdarzenie historia              # wszystkie stosy i komponenty
+~/homelab/scripts/agent/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
+~/homelab/scripts/agent/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
+~/homelab/scripts/agent/zdarzenia-hostow noc 2026-11-20 --dry-run
+```
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |
@@ -232,6 +264,7 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 | Drzewo sesji | `~/homelab/scripts/agent/handoff --tree [HOM-xx]` |
 | Lista sesji | `~/.local/bin/claude agents --json` |
 | Stan sesji w tle (jedna linia na sesję) | `~/homelab/scripts/agent/sesje-stan` |
+| Dziennik zdarzeń fabryki (HOM-379) | `~/.local/state/homelab/zdarzenia.jsonl`, `~/homelab/scripts/agent/zdarzenie stan HOM-xx` |
 | Zatrzymać sesję w tle | `~/.local/bin/claude stop <id>` |
 
 Limit dzienny zmienia zmienna `HANDOFF_DAILY_LIMIT`, próg limitu 5 h: `HANDOFF_MAX_5H`. Kody wyjścia: 2 błędne wywołanie (np. brak `--issue`), 3 wyłącznik, 4 limit dzienny, 5 błąd startu, 6 inna sesja z przekazania pracuje, 7 limit 5 h, 8 inna żywa sesja ma to samo zadanie, 9 limit tygodniowy (HOM-340).
@@ -266,10 +299,20 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 - **Strażnik limitu** (`.claude/hooks/limit-guard.py`, HOM-183): po każdym narzędziu (najwyżej co 2 min) w sesji z kontekstem ponad 100 tys. tokenów prognozuje, za ile minut limit 5 h dojdzie do 100% (odczyty `claude-usage` z ostatniej godziny), i porównuje to z czasem potrzebnym na dokończenie zadania (z pliku postępu sesji). Gdy limit skończy się wcześniej, a cache nie przetrwa czekania na odnowienie, dokłada decyzję: przed PR `/compact`, od PR wzwyż przekazanie (handoff). Sesja w tle wykonuje ją sama (zamiast `/compact` robi handoff), w Twojej sesji pojawia się ostrzeżenie. Przypadki graniczne rozstrzyga Jev (8 s, inaczej `compact`). Każda zmiana decyzji trafia do `~/.local/state/claude-limit-guard/decisions.jsonl`; progi są w jednym miejscu na początku skryptu.
 - **Kursor pracy** (`.claude/hooks/kursor.py`, [HOM-219](https://linear.app/pawel-linkshell-homelab/issue/HOM-219)): po `/clear` sesja ma nowy identyfikator, ale okno (proces Claude Code) zostaje. Po każdym narzędziu hook zapisuje dla okna zadanie HOM, nad którym agent pracuje: z polecenia Bash (pierwsze wystąpienie: temat commita, `--issue`, nazwa gałęzi lub worktree) albo z identyfikatora zadania w wywołaniu Linear. Treść edytowanych i czytanych plików się nie liczy. Gdy żadne nie pada, zadanie z gałęzi, na którą agent właśnie przeszedł. Do tego gałąź, katalog i transkrypt (`~/.local/state/claude-kursor/<pid>.json`). Krótkie „kontynuuj”, „dalej” albo „continue” dostaje w kontekście kursor tego okna: zadanie, gałąź, katalog i ostatnie zdanie agenta przed `/clear`, oraz listę innych żywych okien z ich zadaniami. „kontynuuj HOM-xx” wznawia wskazane zadanie i ostrzega, gdy pracuje nad nim inne okno (wtedy SendMessage zamiast drugiej pracy). Bez kursora agent wypisuje otwarte kursory i pyta jednym zdaniem, które wznowić; nie zgaduje.
 - **Strażnik konfliktów PR** (`.claude/hooks/pr-watch.py`, HOM-197): gdy jakikolwiek PR trafi do `main`, każda sesja, której gałąź ma otwarty PR, dostaje przy najbliższym narzędziu krótką informację: co zostało scalone i czy jej PR dalej się scala, czy ma konflikt (wtedy od razu `git merge origin/main`, sprawdzenia, push). Skan działa w tle najwyżej co 90 s, bez sieci w samym hooku. PR z konfliktem, którego żadna sesja nie pilnuje od 30 min, trafia przez `handoff` (Sonnet) do nowej sesji, raz na stan `main`; PR Renovate są pomijane. Po każdym scaleniu skan przewija też główny katalog `/home/claude/homelab` do `main` (tylko gdy jest czysty i stoi na `main`), żeby nowe sesje miały aktualne hooki i karty.
-- **Powiadomienia i samonaprawa PR bez żywej sesji** (`pr-powiadomienia.timer` w CT 103, HOM-351): co 5 min ten sam skan działa też wtedy, gdy żadna sesja nie pracuje. PR w konflikcie (bez Renovate, bez żywej sesji na gałęzi) najpierw dostaje raz na stan `main` zwykły `git merge origin/main` w tymczasowym katalogu, bez Claude; konflikt samej daty `updated:` w kartach OKF rozstrzyga sterownik `okf` (nowsza data). Gdy merge i `run_checks.py` przejdą, idzie zwykły push (bez force); gdy nie, PR dostaje sesję naprawy (`handoff --model sonnet --domain conflict`). Na iPhone'a przez webhook Home Assistanta przychodzi: scalony PR (raz na PR, bez Renovate), PR naprawiony automatycznie, PR do naprawy (konflikt: raz na stan `main`; czerwone CI: raz na commit, gdy na gałęzi nie pracuje żadna sesja). Opis i wdrożenie: [deploy/claude-usage](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#powiadomienia-o-pr-hom-351).
+- **Powiadomienia i samonaprawa PR bez żywej sesji** (`pr-powiadomienia.timer` w CT 103, HOM-351): co 5 min ten sam skan działa też wtedy, gdy żadna sesja nie pracuje. PR w konflikcie (bez Renovate, bez żywej sesji na gałęzi) najpierw dostaje raz na stan `main` zwykły `git merge origin/main` w tymczasowym katalogu, bez Claude; konflikt samej daty `updated:` w kartach OKF rozstrzyga sterownik `okf` (nowsza data). Gdy merge i `run_checks.py` przejdą, idzie zwykły push (bez force); gdy nie, PR dostaje sesję naprawy (`handoff --model sonnet --domain conflict`). Na iPhone'a przez webhook Home Assistanta przychodzi: scalony PR (raz na PR, bez Renovate), PR naprawiony automatycznie, konflikt (raz na stan `main`), poddanie się na czerwonym CI i PR gotowy do scalenia (CI zielone, recenzja PASS). Czerwone CI wraca do agenta (HOM-397): sesja na gałęzi dostaje notatkę z logiem błędu, a bez sesji rusza `handoff --model sonnet --domain ci` z logiem, raz na commit; po 3 nieudanych próbach na tym samym PR zadanie dostaje etykietę `czeka-na-właściciela` i prośbę „Dla właściciela”. Opis i wdrożenie: [deploy/claude-usage](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md#powiadomienia-o-pr-hom-351).
 - **Ustawienia CT 103** (`~/.claude/settings.json`, poza repo): Opus z poziomem `medium`, automatyczne kompaktowanie przy ok. 200 tys. tokenów, ukryte zbędne skille. Konektory Gmail, Drive i Claude Docs są wyłączone dla projektu homelab (włączysz je przez `/mcp`).
 - **Review**: najwyżej 5 przebiegów `pr-review` na PR, potem decyzja właściciela.
 
+## Ścieżki zadania przed startem ([HOM-391](https://linear.app/pawel-linkshell-homelab/issue/HOM-391))
+
+`scripts/agent/affected-paths HOM-xx` podaje, które pliki repo zmieni zadanie, zanim ruszy sesja. Bez modelu, zawsze ten sam wynik dla tego samego tekstu:
+
+- ścieżki wpisane w opis i „Agent notes” (istniejące albo nowy plik w istniejącym katalogu, sama nazwa pliku, gdy jest jedna w repo);
+- mapa usług: nazwa stosu z `deploy/` albo karty OKF jako słowo (zwykłe słowa, np. `nas`, `media`, `lab`, tylko w `kodzie`);
+- karta OKF, do której należy znaleziona ścieżka.
+
+Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `AFFECTED_PATHS` w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nadzorca użyje tego przed startem zadania w kolejnym kroku.
+
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo).

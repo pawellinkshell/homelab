@@ -4,3 +4,5 @@ Description=Wynik nocnych zadań vzdump i WoL ASUS-a z historii PVE (HOM-21, HOM
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/vzdump-check
+# HOM-386: step „sprawdzenie” for the ledger (binary from nightly-backup; "-" = optional).
+ExecStopPost=-/usr/local/sbin/kopia-zdarzenie sprawdzenie

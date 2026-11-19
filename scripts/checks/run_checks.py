@@ -33,6 +33,10 @@ Rules:
 - hook tests: cache guard, limit guard, PR watch (.claude/hooks/test_*.py): .claude/hooks/** or scripts/checks/** changed,
 - OKF cards (check_okf.py: format, index, code_refs drift, stale_after): any change,
 - OKF check tests (scripts/checks/test_check_okf.py): .ai/okf/** or scripts/checks/** changed,
+- service folders (scripts/okf/service_facts.py, HOM-380: generated.md equals the facts computed
+  from deploy/<service>/, Homepage and backup scripts; invariants.yaml rules hold): always,
+- service folder tests (scripts/okf/test_*.py): .ai/cezar/services/**, .ai/cezar/domains/**,
+  scripts/okf/** or scripts/checks/** changed,
 - secrets registry (check_secrets.py: every secret path in the repo has a row in docs/sekrety.md): any change,
 - commit language (check_commits.py, HOM-342: English subject/body, HOM-xx in every non-merge commit of base..HEAD): always,
 - commit check tests (scripts/checks/test_check_commits.py): scripts/checks/** changed,
@@ -104,10 +108,15 @@ SMOKE_DIRS = (os.path.join(CHECKS_DIR, "..", "smoke"), os.path.join(CHECKS_DIR, 
 SMOKE_TESTS = tuple(sorted(os.path.join(d, f) for d in SMOKE_DIRS for f in os.listdir(d)
                            if f.startswith("test_") and f.endswith(".py")))
 OKF_TESTS = os.path.join(CHECKS_DIR, "test_check_okf.py")
+OKF_SCRIPTS_DIR = os.path.join(CHECKS_DIR, "..", "okf")
+SERVICE_FACTS = os.path.join(OKF_SCRIPTS_DIR, "service_facts.py")
+OKF_SCRIPTS_TESTS = tuple(sorted(os.path.join(OKF_SCRIPTS_DIR, f) for f in os.listdir(OKF_SCRIPTS_DIR)
+                                 if f.startswith("test_") and f.endswith(".py")))
 SECRETS_TESTS = os.path.join(CHECKS_DIR, "test_check_secrets.py")
 HOMEPAGE_CHECK_TESTS = os.path.join(CHECKS_DIR, "test_check_homepage.py")
 COMMITS_TESTS = os.path.join(CHECKS_DIR, "test_check_commits.py")
 ALL_CHECKS = (("check_ip_map.py", "check_homepage.py", "check_links.py", "check_manifests.py", "check_okf.py", OKF_TESTS,
+               SERVICE_FACTS) + OKF_SCRIPTS_TESTS + (
                "check_secrets.py", SECRETS_TESTS, HOMEPAGE_CHECK_TESTS, "check_commits.py", COMMITS_TESTS,
                PVE_OP_TESTS, CLAUDE_GATE_TESTS) + HOSTSTATS_TESTS + AGENT_TESTS + HOMEPAGE_SCRIPTS_TESTS + (HOST_OP_TESTS, EVAL_TESTS, GATES_TESTS) + JEV_TESTS
               + FINANSE_TESTS + SMART_HOME_TESTS + FIREFLY_TESTS + POCZTA_TESTS + PAPERLESS_TESTS + HOOK_TESTS
@@ -143,7 +152,8 @@ def select(changed, removed):
     """Return [(check script, reason)] for the given changes."""
     checks_changed = any(p.startswith("scripts/checks/") for p in changed)
     selected = [("check_ip_map.py", "always"), ("check_okf.py", "always: code_refs drift needs every change"),
-                ("check_secrets.py", "always: a secret path can appear in any file")]
+                ("check_secrets.py", "always: a secret path can appear in any file"),
+                (SERVICE_FACTS, "always: service facts come from deploy/, Homepage and backup scripts")]
     selected.append(("check_commits.py", "always: commit messages are English with HOM-xx (HOM-342)"))
     if checks_changed:
         selected.append((SECRETS_TESTS, "scripts/checks/ changed"))
@@ -203,6 +213,10 @@ def select(changed, removed):
         selected += [(t, ".claude/hooks/ or scripts/checks/ changed") for t in HOOK_TESTS]
     if checks_changed or any(p.startswith(".ai/okf/") for p in changed):
         selected.append((OKF_TESTS, ".ai/okf/ or scripts/checks/ changed"))
+    if checks_changed or any(p.startswith((".ai/cezar/services/", ".ai/cezar/domains/", "scripts/okf/"))
+                             for p in changed):
+        selected += [(t, ".ai/cezar/services|domains/, scripts/okf/ or scripts/checks/ changed")
+                     for t in OKF_SCRIPTS_TESTS]
     return selected
 
 

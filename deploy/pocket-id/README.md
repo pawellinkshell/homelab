@@ -1,6 +1,6 @@
 # Pocket ID: logowanie passkeyami
 
-[Pocket ID](https://pocket-id.org) to dostawca tożsamości (OIDC), który loguje **tylko passkeyami** (Face ID, Touch ID, Windows Hello). Usługi domu, które umieją OIDC, będą logować przez niego ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), plan: [Jedno logowanie](../../docs/logowanie.md)). Na razie działa sam Pocket ID: żadna usługa nie jest jeszcze do niego podpięta. Jedno logowanie dla usług bez własnego logowania (forward auth, [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) jest przygotowane w tym stosie, wyłączone — sekcja [niżej](#jedno-logowanie-forward-auth).
+[Pocket ID](https://pocket-id.org) to dostawca tożsamości (OIDC), który loguje **tylko passkeyami** (Face ID, Touch ID, Windows Hello). Usługi domu, które umieją OIDC, będą logować przez niego ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231), plan: [Jedno logowanie](../../docs/logowanie.md)). Na razie działa sam Pocket ID: żadna usługa nie jest jeszcze do niego podpięta. Jedno logowanie dla usług bez własnego logowania (forward auth, [HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)) działa w tym stosie po włączeniu ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) — sekcja [niżej](#jedno-logowanie-forward-auth).
 
 | Pole | Wartość |
 |---|---|
@@ -49,9 +49,9 @@ Agent przygotował katalog, `data/` i `.env` w CT 101; po merge'u PR robi `ssh p
 
 ## Jedno logowanie (forward auth)
 
-Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, później panel admina Homepage i Cezar) zasłania jedno logowanie przez Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Stan: **przygotowane, wyłączone**. Żadna usługa nie wymaga jeszcze logowania; włączenie dopiero po udanym teście passkeya (wyżej, „Pierwsze uruchomienie”).
+Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, później panel admina Homepage i Cezar) zasłania jedno logowanie przez Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232)). Stan ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)): Caddy zasłania Spliit, odtwarzacz wizjera, panel „Dom” i Cezara (`https://lab.home:4321`), gdy tylko działa profil `sso`; kolejność włączenia niżej. Stare adresy `http://192.168.51.12:<port>` działają bez logowania do zamknięcia portów (tydzień po włączeniu).
 
-**Jak działa:** przeglądarka otwiera `https://lab.home:8120` → Caddy w CT 107 pyta **oauth2-proxy** (ten stos, port `4180`), czy jest sesja → brak sesji: przekierowanie na `https://lab.home:4180` → Pocket ID (Face ID) → powrót na `https://lab.home:8120`. Sesja to zaszyfrowane ciasteczko dla nazwy `lab.home`; przeglądarka wysyła je na każdy port, więc jedno logowanie wystarcza dla wszystkich usług pod `lab.home` (30 dni).
+**Jak działa:** przeglądarka otwiera `https://lab.home:8120` → Caddy w CT 107 pyta **oauth2-proxy** (ten stos, port `4180`), czy jest sesja → brak sesji: Caddy pobiera od oauth2-proxy przekierowanie do Pocket ID (Face ID), adres powrotu przekazuje w nagłówku `X-Auth-Request-Redirect` (Caddy nie umie zakodować adresu w `?rd=`, który gubił wszystko po pierwszym `&`) → powrót przez `https://lab.home:4180/oauth2/callback` na `https://lab.home:8120`. Sesja to zaszyfrowane ciasteczko dla nazwy `lab.home`; przeglądarka wysyła je na każdy port, więc jedno logowanie wystarcza dla wszystkich usług pod `lab.home` (30 dni).
 
 **Dlaczego oauth2-proxy, a nie TinyAuth:** TinyAuth wylicza domenę ciasteczka, obcinając pierwszy człon nazwy, i zakłada osobne subdomeny usług; u nas wszystko jest pod jedną nazwą `lab.home` z różnymi portami, więc wyszłoby ciasteczko dla całej domeny `home`. oauth2-proxy ma wprost ustawianą domenę ciasteczka (`lab.home`), listę dozwolonych powrotów (`lab.home:*`), jeden adres powrotu z Pocket ID, PKCE i dojrzałą obsługę `forward_auth` w Caddy. Jeden mały kontener bez bazy.
 
@@ -61,16 +61,17 @@ Usługi bez własnego logowania (Spliit, odtwarzacz wizjera, panel „Dom”, p�
 | Odtwarzacz wizjera (go2rtc) | `import sso admin,rodzina` w bloku `lab.home:1984`; hasło `wizjer` zostaje jako druga warstwa | RTSP `8554` dla Home Assistanta (nie przez Caddy) | port `192.168.51.12:1984` (Homepage osadza odtwarzacz) |
 | Panel „Dom” (Homepage rodziny) | `import sso admin,rodzina` w bloku `lab.home:3001` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) | brak | port `192.168.51.26:3001` (pokazuje tylko skróty, bez danych) |
 | Homepage (panel admina) | `import sso admin` po przeniesieniu na HTTPS: dziś woła `http://` API, które strona `https://` blokuje ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) | `hoststats` i inne API wołane z serwera Homepage (`192.168.51.12`) i z `192.168.51.10` | port `3000` |
-| Cezar | nowy blok `lab.home:<port>` do CT 104 z `import sso admin` zamiast hasła w przeglądarce | API `/api/v1` agentów z CT 103 zostaje na `http://cezar.home` z hasłem agenta | `cezar.home:80` dla przeglądarki |
+| Cezar | blok `https://lab.home:4321` do CT 104 z `import sso admin`; hasło Caddy w CT 104 na razie zostaje jako druga warstwa | API `/api/v1` agentów z CT 103 zostaje na `http://cezar.home` z hasłem agenta | `cezar.home:80` dla przeglądarki |
 
 Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10` + `handle @maszyna { reverse_proxy … }`, reszta w `handle { import sso … }` (wzór w [`deploy/lab/Caddyfile`](../lab/Caddyfile)). Porty w LAN zamykamy dopiero po tygodniu działania logowania; w Dockerze port opublikowany na `192.168.51.12` widzi cała sieć, więc ograniczenie do CT 107 wymaga reguły zapory (`DOCKER-USER`) albo zapory z [HOM-49](https://linear.app/pawel-linkshell-homelab/issue/HOM-49).
 
-### Włączenie (po udanym teście passkeya)
+### Włączenie
 
 1. Właściciel w Pocket ID: *Administration → OIDC Clients → Add OIDC Client*, nazwa `Jedno logowanie (forward auth)`, *Callback URLs* `https://lab.home:4180/oauth2/callback`, *PKCE* włączone; *Allowed User Groups*: `admin` i `rodzina` (grupy z `docs/logowanie.md`, „Grupy i panele”; kto nie jest w żadnej, nie zaloguje się wcale). Client ID i Client Secret zapisuje w `/opt/pocket-id/.env` (`SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`) przez `read -rs`.
-2. Agent w CT 101: `SSO_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`), `COMPOSE_PROFILES=sso` w `.env`, certyfikat główny do `/opt/pocket-id/homelab-ca.crt` (`curl -s http://lab.home/homelab-ca.crt`), potem `ssh pve-op app-deploy pocket-id` i `ssh pve-op deploy lab`.
+2. Agent w CT 101 (zrobione 19.11.2026): `SSO_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`) w `.env`, certyfikat główny w `/opt/pocket-id/homelab-ca.crt` (`curl -s http://lab.home/homelab-ca.crt`, odcisk SHA-256 porównany z HOM-230: `6A:3B:BD:53:…:09:05`). Po kroku 1: `COMPOSE_PROFILES=sso`, `ssh pve-op app-deploy pocket-id`, `curl -s http://192.168.51.12:4180/ping` = `OK`.
 3. Test: `https://lab.home:4180` → Face ID → strona „Zalogowano: <e-mail>”. Potem drugie urządzenie.
-4. Usługi po kolei (PR na każdą: `import sso <grupy>` w `deploy/lab/Caddyfile`, np. `import sso admin` albo `import sso admin,rodzina`, smoke i Gatus na `/ping`), a po tygodniu zamknięcie starych portów.
+4. Usługi ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317), jeden PR): `import sso admin,rodzina` dla Spliit (`8120`), wizjera (`1984`) i panelu „Dom” (`3001`), `import sso admin` dla Cezara (`4321`); Gatus „Jedno logowanie (oauth2-proxy)”, kafelek i smoke (`/zdrowie/sso` w bramce) na `/ping`. Merge PR dopiero po kroku 3, potem `ssh pve-op deploy lab` i `ssh pve-op deploy bramka`.
+5. Po tygodniu: zamknięcie starych portów (niżej).
 
 **Awaria Pocket ID albo oauth2-proxy:** usługi z `import sso` pod `lab.home` przestają się otwierać (502 albo pętla logowania). Do czasu zamknięcia portów działają stare adresy `http://192.168.51.12:<port>`; potem wyłączenie: usunąć `import sso` z bloku i `ssh pve-op deploy lab`.
 

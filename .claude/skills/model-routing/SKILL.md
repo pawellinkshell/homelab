@@ -28,6 +28,7 @@ Owner decision 2026-11-08. Owner-facing copy (Polish): `docs/model-routing.md`; 
 | `host-op` verify and report | Cezar, step `model: sonnet` | sonnet | read-only check |
 | `agent-eval` cases backup, snapshot | Cezar, step `model: sonnet` | sonnet | mirror `pve-diagnoza` |
 | `agent-eval` case code | Cezar | opus | mirror `homelab-pr` |
+| `graf-proba` (dry graph probe, HOM-388) | Cezar, node `model: haiku` | haiku | echoes a canned verdict, no judgment |
 | Command steps (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | none | deterministic |
 | Command gate, triage | Jev (OpenRouter) | Jev | fractions of a cent |
 

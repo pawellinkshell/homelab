@@ -80,6 +80,11 @@ endpoints:
     url: "http://192.168.51.12:1411/healthz"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Jedno logowanie (oauth2-proxy)
+    group: Aplikacje
+    url: "http://192.168.51.12:4180/ping"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]
   - name: Paperless-ngx
     group: Aplikacje
     url: "http://192.168.51.12:8000"

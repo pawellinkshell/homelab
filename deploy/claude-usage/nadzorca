@@ -17,6 +17,8 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
+Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
+OWNER_ASKED, TASK_SKIPPED (starts are logged by handoff as RUN_STARTED); never in --dry-run.
 
     nadzorca tick [--dry-run]      # one tick; --dry-run: decide (model too) but act on nothing
     nadzorca stan [-n 20]          # last ticks, one line each
@@ -43,6 +45,7 @@ REPO = os.environ.get("NADZORCA_REPO", os.path.join(HOME, "homelab"))
 SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", os.path.join(REPO, "scripts/agent/sesje-stan"))
 LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
 OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
 STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))
@@ -123,6 +126,17 @@ def run(cmd, stdin=None, timeout=120):
         return p.returncode, p.stdout, p.stderr
     except (OSError, subprocess.TimeoutExpired) as e:
         return 127, "", str(e)
+
+
+def zdarzenie(etype, issue=None, session=None, **data):
+    """HOM-379: one event in the factory ledger. A failure only warns; the tick goes on."""
+    cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "nadzorca",
+           "--data", json.dumps(data, ensure_ascii=False)]
+    cmd += ["--issue", issue] if issue else []
+    cmd += ["--session", session] if session else []
+    code, _, err = run(cmd, timeout=15)
+    if code != 0:
+        print(f"nadzorca: ledger {etype}: exit {code} {cap(err, 200)}", file=sys.stderr)
 
 
 def load_linear():
@@ -351,9 +365,11 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     rec = {"ts": iso(t), "stopped": [], "started": [], "skipped": [], "notes": [], "model": None,
            "cost_usd": None}
     stops, decide, busy = plan_sessions(sessions, linear, state, t)
+    ledger = (lambda *a, **k: None) if getattr(act, "dry", False) else zdarzenie
     for sid, issue, why in stops:
         if act.stop(sid):
             rec["stopped"].append(f"{sid} {issue or '?'} ({why})")
+            ledger("SESSION_STOPPED", issue, sid, why=why)
     live = [s for s in sessions if s["id"] in busy]
     live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
     free = PAR - len(busy)
@@ -393,10 +409,12 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
             continue
         if (s.get("ask") or "").strip() and d.get("issue"):
             note = act.park(d["issue"], s["ask"])
+            ledger("OWNER_ASKED", d["issue"], s["id"], note=note)
             if note:
                 rec["notes"].append(f"{d['issue']}: {note}")
         if act.stop(s["id"]):
             rec["stopped"].append(f"{s['id']} {d.get('issue') or '?'} ({d['state']})")
+            ledger("SESSION_STOPPED", d.get("issue"), s["id"], why=d["state"])
     allowed = {c["issue"]: c for c in cands}
     for s in reply["start"][:max(free, 0)]:
         if s["issue"] not in allowed:
@@ -410,11 +428,13 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
         if code == 7:
             break
         state.d["skip"][s["issue"]] = skip_entry(allowed[s["issue"]], t)
+        ledger("TASK_SKIPPED", s["issue"], reason=f"handoff exit {code}")
     for s in reply["skip"]:
         c = allowed.get(s["issue"])
         if c:
             state.d["skip"][s["issue"]] = skip_entry(c, t)
             rec["skipped"].append(f"{s['issue']}: {cap(s.get('reason', ''), 80)}")
+            ledger("TASK_SKIPPED", s["issue"], reason=cap(s.get("reason", ""), 200))
     rec["summary"] = reply["summary"]
     return rec
 
