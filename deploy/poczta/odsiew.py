@@ -38,6 +38,10 @@ Commands:
                               reads DNI days of archive first (default 3 years)
     odsiew.py dokumenty [--skanuj]   documents for finance (HOM-171): counts per source;
                               --skanuj reads the archive since 2025 and drops missing documents
+    odsiew.py zalaczniki [RRRR-MM-DD] [--zapisz]   document PDFs of any company (HOM-108):
+                              counts per sender domain; with a date (or --zapisz, default
+                              2025-01-01) reads the archive since then: a dry run, --zapisz drops
+                              the PDFs into consume/poczta/zalaczniki
     odsiew.py przeglad [--wyslij]   weekly rule review by Claude (HOM-201): print the proposals;
                               --wyslij also comments on the Linear issue and writes the state file
     odsiew.py noclegi [--dojazdy]   city break hotels now (HOM-283): Claude with web search for the
@@ -52,6 +56,7 @@ Commands:
                               same sample)
     odsiew.py status          print the status file
 """
+import collections
 import csv
 import datetime
 import email
@@ -251,6 +256,8 @@ def baza():
         zdarzenie TEXT, ts REAL, kwota REAL, temat TEXT)""")   # HOM-202
     db.execute("""CREATE TABLE IF NOT EXISTS dokumenty (id TEXT PRIMARY KEY, zrodlo TEXT,
         ts REAL, plik TEXT, rodzaj TEXT, kwota REAL, termin TEXT)""")   # HOM-171
+    db.execute("""CREATE TABLE IF NOT EXISTS zalaczniki (sha TEXT PRIMARY KEY, msgid TEXT,
+        ts REAL, plik TEXT, domena TEXT)""")   # HOM-108
     if "klucz" not in {r[1] for r in db.execute("PRAGMA table_info(dokumenty)")}:
         db.execute("ALTER TABLE dokumenty ADD COLUMN klucz TEXT")   # HOM-216: match hint
     db.commit()
@@ -635,6 +642,13 @@ def przebieg(db, now=None, decide=None, puls=None):
     # Mails Jev could not label yet are scanned again (flags may have renamed the file).
     ponow = {r["klucz"] for r in db.execute(
         "SELECT klucz FROM maile WHERE etykieta = 'bez-oceny' AND proby < ?", (MAX_PROB,))}
+    zal_od = None
+    if zalaczniki_wlaczone():   # HOM-108: forward only, from the first enabled pass
+        zal_od = meta(db, "zalaczniki_od")
+        if zal_od is None:
+            zal_od = now
+            ustaw_meta(db, "zalaczniki_od", zal_od)
+        zal_od = float(zal_od)
     licznik = "jev_" + dzien(now)
     uzyte = int(meta(db, licznik, 0))
     z_rzedu = 0
@@ -677,6 +691,13 @@ def przebieg(db, now=None, decide=None, puls=None):
             elif not wlasna:
                 reg = wg_drzewa(mail, drzewo)
                 zrodlo = "drzewo" if reg else "jev"
+            if not wlasna and reg != "szum" and zal_od is not None and ts >= zal_od:
+                try:   # HOM-108: document PDFs of any company
+                    n = len(zapisz_zalaczniki(db, ts, mail, path))
+                    if n:
+                        out["zalaczniki"] = out.get("zalaczniki", 0) + n
+                except Exception as e:  # noqa: BLE001 - a malformed mail must not block the pass
+                    out["blad"] = f"załączniki: {type(e).__name__}: {e}"[:200]
         if mail is None:
             row.update(etykieta="bez-oceny", zrodlo="blad", proby=1)
         elif reg in BEZ_JEV and not wlasna:
@@ -1689,6 +1710,128 @@ def lista_dokumentow(db):
                          GROUP BY zrodlo, rodzaj ORDER BY zrodlo, rodzaj""").fetchall()
 
 
+# --- PDF documents from any company (HOM-108) -------------------------------------
+# Beyond the known finance sources above: a PDF attachment from a company whose file name
+# looks like a document (invoice, policy, statement, certificate, decision, resolution, tax
+# form) goes to consume/poczta/zalaczniki, so Paperless tags it "poczta" + "zalaczniki" and its
+# own content rules set type and area. Measured on the archive 2026-11-19: of 2,065 distinct
+# PDFs most are terms, product sheets, price lists and adverts (Allegro alone sent 600 "terms
+# of returns"), so the file name decides, plus a few senders whose every PDF is a document.
+# Forward only from the first enabled pass (meta zalaczniki_od); history by the CLI after the
+# owner decides. Dedup by SHA-256 of the PDF: the same file in two mails or mailboxes goes once.
+ZAL_WLACZONE = os.environ.get("ODSIEW_ZALACZNIKI", "1") != "0"
+ZAL_FOLDER = "zalaczniki"
+ZAL_NADAWCY = (   # every PDF of these senders is a document (names like "załącznik.pdf", uuids)
+    "inma.com.pl", "integrummanagement.pl",   # flat administration: resolutions, ballots
+    "pacjent.gov.pl",                          # IKP: prescriptions, referrals
+    "pl.orange.com",                           # invoice + its "zalacznik" breakdown
+)
+ZAL_TAK = re.compile(
+    r"faktur|invoice|(?<![a-z])(fv|fav|fkv|fs)(?![a-z])|paragon|rachun|(?<![a-z])nota(?![a-z])|korekt"
+    r"|proforma|polis|(?<![a-z])policy(?![a-z])|wyci[ąa]g|zestawienie[ _-]op[łl]at|harmonogram"
+    r"|za[śs]wiadcz|decyzj|uchwa[łl]|(?<![a-z])pit[ _-]?\d|wezwani|wypowiedzeni|(?<![a-z])umow[ay](?![a-z])"
+    r"|potwierdzenie[ _-](przelewu|wp[łl]aty|zap[łl]aty)", re.I)
+ZAL_NIE = re.compile(
+    r"regulamin|warunk|(?<![a-z])owu(?![a-z])|ipid|karta[ _-]produktu|(?<![a-z])kid(?![a-z])|klauzul"
+    r"|polityk|informac|obowi[ąa]z|cennik|taryf|tabel[ai][ _-]op[łl]at|formularz|wz[oó]r|pouczeni"
+    r"|gwarancj|broszur|promocj|ofert|katalog|newsletter|barometr|wykaz[ _-]zmian|list[ _-]of[ _-]changes"
+    r"|przewodnik|instrukcj|jak[ _-]czyta|privacy|terms", re.I)
+
+
+def zalacznik_pasuje(domena, nazwa):
+    """True when a PDF attachment of a company sender is a document worth keeping."""
+    nazwa = nazwa or ""
+    if ZAL_NIE.search(nazwa):
+        return False
+    if any(domena == d or domena.endswith("." + d) for d in ZAL_NADAWCY):
+        return True
+    return bool(ZAL_TAK.search(nazwa))
+
+
+def zalaczniki_maila(mail, msg):
+    """[(file name, bytes)] of the document PDFs of one company mail, else []."""
+    domena = (mail["adres"] or "").rpartition("@")[2].lower()
+    if not domena or DOMENY_PRYWATNE.search(domena):
+        return []   # people and own mailboxes: private correspondence stays out (owner decides)
+    out = []
+    for part in msg.iter_attachments():
+        nazwa = part.get_filename() or ""
+        if part.get_content_type() != "application/pdf" and not nazwa.lower().endswith(".pdf"):
+            continue
+        if not zalacznik_pasuje(domena, nazwa):
+            continue
+        dane = part.get_payload(decode=True) or b""
+        if isinstance(dane, bytes) and dane.startswith(b"%PDF"):
+            out.append((nazwa, dane))
+    return out
+
+
+def zalaczniki_wlaczone():
+    return ZAL_WLACZONE and dokumenty_wlaczone()
+
+
+def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None):
+    """Drop the document PDFs of one mail into consume/poczta/zalaczniki. Returns
+    [(domain, file name)] of new files. zapisz=False: a dry run that writes nothing and
+    remembers the hashes in the set `proba` instead."""
+    if dokument(mail):
+        return []   # a known finance source (HOM-171) has its own folder and queue
+    with open(path, "rb") as f:
+        raw = f.read(DOK_MAX + 1)
+    if len(raw) > DOK_MAX or (b"pdf" not in raw.lower()):
+        return []
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    domena = mail["adres"].rpartition("@")[2].lower()
+    nowe = []
+    for _nazwa, dane in zalaczniki_maila(mail, msg):
+        sha = hashlib.sha256(dane).hexdigest()
+        if (proba is not None and sha in proba) or \
+                db.execute("SELECT 1 FROM zalaczniki WHERE sha = ?", (sha,)).fetchone():
+            continue
+        plik = f"poczta-{re.sub(r'[^a-z0-9.-]', '', domena)[:40]}-{datetime.date.fromtimestamp(ts):%Y%m%d}-{sha[:10]}.pdf"
+        nowe.append((domena, plik))
+        if not zapisz:
+            if proba is not None:
+                proba.add(sha)
+            continue
+        cel = os.path.join(katalog or DOKUMENTY_DIR, ZAL_FOLDER)
+        os.makedirs(cel, exist_ok=True)
+        _zapisz_plik(os.path.join(cel, plik), dane)
+        db.execute("INSERT INTO zalaczniki (sha, msgid, ts, plik, domena) VALUES (?, ?, ?, ?, ?)",
+                   (sha, (mail.get("msgid") or "")[:300], ts, plik, domena))
+        db.commit()
+    return nowe
+
+
+def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None):
+    """Read the archive since od_ts (the CLI): {domain: new PDFs}. Without zapisz a dry run.
+    Tree noise and the owner's noise list are skipped like in the pass."""
+    licz = collections.Counter()
+    wlasne, drzewo = wlasne_adresy(), drzewo_z_pliku()[0]
+    reguly = wczytaj_json(os.path.join(STAN, "reguly.json")) or {}
+    widziane, proba = set(), set()
+    for _klucz, _konto, _folder, path, ts in nowe_pliki(od_ts, set()):
+        if puls:
+            puls()
+        try:
+            mail = wczytaj_mail(path)
+        except Exception:  # noqa: BLE001 - one unreadable file must not end the scan
+            continue
+        if mail["adres"] in wlasne or (mail["msgid"] and mail["msgid"] in widziane):
+            continue
+        if mail["msgid"]:
+            widziane.add(mail["msgid"])
+        if (regula(mail["adres"], reguly) or wg_drzewa(mail, drzewo)) == "szum":
+            continue
+        try:
+            nowe = zapisz_zalaczniki(db, ts, mail, path, zapisz=zapisz, proba=proba)
+        except Exception:  # noqa: BLE001 - a malformed mail must not end the scan
+            continue
+        for domena, _plik in nowe:
+            licz[domena] += 1
+    return licz
+
+
 # --- weekly rule review (HOM-201) -------------------------------------------------
 # Once a week, on the summary day, Claude (OpenRouter chat API, no tools) reads the tree's
 # noise from the week and the new bulk senders only Jev labelled, and says which noise looks
@@ -2305,6 +2448,26 @@ def main(argv):
         for r in lista_dokumentow(db):
             print(f"{r['zrodlo']:6} {r['rodzaj']:16} {r['n']:5}  ostatni "
                   f"{datetime.date.fromtimestamp(r['ostatni'])}")
+        return 0
+    if cmd == "zalaczniki":   # HOM-108
+        od = next((a for a in argv[1:] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", a)), None)
+        zapisz = "--zapisz" in argv
+        if zapisz and not zalaczniki_wlaczone():
+            print(f"brak katalogu {DOKUMENTY_DIR} albo ODSIEW_ZALACZNIKI=0", file=sys.stderr)
+            return 1
+        if od or zapisz:
+            od_ts = datetime.datetime.fromisoformat(od or "2025-01-01").timestamp()
+            licz = skanuj_zalaczniki(db, od_ts, zapisz=zapisz)
+            for domena, n in licz.most_common():
+                print(f"{n:5}  {domena}")
+            print(f"{'zapisano' if zapisz else 'próba, nic nie zapisano'}: {sum(licz.values())} PDF",
+                  file=sys.stderr)
+            return 0
+        od_m = meta(db, "zalaczniki_od")
+        print(f"od: {datetime.date.fromtimestamp(float(od_m)) if od_m else 'jeszcze nie włączone'}")
+        for r in db.execute("""SELECT domena, COUNT(*) AS n, MAX(ts) AS ostatni FROM zalaczniki
+                               GROUP BY domena ORDER BY n DESC"""):
+            print(f"{r['n']:5}  {r['domena']}  ostatni {datetime.date.fromtimestamp(r['ostatni'])}")
         return 0
     if cmd == "przeglad":
         wynik = przeglad_regul(db, time.time(), wyslij="--wyslij" in argv)

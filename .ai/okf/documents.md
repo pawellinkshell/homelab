@@ -3,7 +3,7 @@ type: Module
 description: OCR archive of documents with import folders, ASN barcodes and nightly export.
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-updated: 2026-11-18
+updated: 2026-11-19
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Documents: Paperless-ngx
@@ -26,6 +26,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Pre-consume (HOM-361): `pre-consume/zmniejsz.py` as `PAPERLESS_PRE_CONSUME_SCRIPT` in `webserver`, every import path. Images > 9 Mpx → 9 Mpx JPEG q80 only if smaller; page whose largest image matches the page size (±3 %) at < 150 ppi (iPhone 1 px = 1 pt) → MediaBox + content scaled to 300 ppi, pixels kept; JPEG photos > 9 Mpx downscaled with EXIF. Skips encrypted (141 originals) and signed PDFs, pages with `/Annots`; fail-open (exit 0, file untouched). Paperless 3.4 stores the post-script working copy as the original and checksums it, so a re-upload of a shrunk scan is not flagged as a duplicate. Runs after the barcode pass, so `PAPERLESS_CONSUMER_BARCODE_DPI: 150` stays. Existing documents not reprocessed (gain ~25 MB, research comment in HOM-361).
 - Counts: Django `Document.objects` includes versions (Paperless 3.x); the API lists root documents only (2026-11-13: 435 vs 303).
 - Mail documents (HOM-171): odsiew drops receipts/bills into `consume/poczta/{paragon,rachunki}` (tags `poczta` + label). Account `dopasowanie` (`dopasowanie-schemat.py`, perms view/change_document, view_customfield, view_tag; workflow gives view on new docs; HOM-225: writes only empty URL field `Firefly` + tag `firefly`, script also creates them and saved view „Firefly: dokumenty z transakcją”; HOM-237: documentlink field `Ta sama transakcja`, filled with the other docs that share the `Firefly` URL) is used by Firefly's `dokumenty` container; token in `/opt/firefly/sekrety/paperless-dopasowanie`.
+- Company PDFs from mail (HOM-108): odsiew drops them into `consume/poczta/zalaczniki` (tags `poczta` + `zalaczniki`); type/area by the schema's content rules. Rule and CLI: card `mail`.
 - Secrets: `/opt/paperless/.env` (`PAPERLESS_SECRET_KEY`, `PAPERLESS_DBPASS`, `TS_AUTHKEY`), 600.
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 

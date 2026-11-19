@@ -213,6 +213,16 @@ Po zmianie pytań, progów lub drzewa reguł: `docker exec poczta-odsiew python 
 
 Paragony i rachunki od znanych nadawców (Bolt, Uber, Enea) odsiew zapisuje też do Paperlessa (`consume/poczta`), a stos Firefly dopisuje odnośnik do transakcji ([HOM-171](https://linear.app/pawel-linkshell-homelab/issue/HOM-171)). Opis: [Finanse: paragony z poczty](finanse-dokumenty.md). Liczby według źródła: `docker exec poczta-odsiew python /app/odsiew.py dokumenty` (z `--skanuj` dodatkowo przegląda archiwum od 2025 i dopisuje brakujące dokumenty).
 
+#### Dokumenty PDF od firm do Paperlessa
+
+Od [HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108) odsiew zapisuje też inne dokumenty z maili do Paperlessa, bez osobnego hasła do Gmaila: czyta lokalne archiwum. Do `consume/poczta/zalaczniki` trafia PDF z maila **firmy**, gdy jego nazwa wygląda na dokument (faktura, polisa, wyciąg, zestawienie opłat, harmonogram, zaświadczenie, decyzja, uchwała, PIT, wezwanie, umowa), a nie na regulamin, OWU, kartę produktu, cennik, klauzulę czy reklamę. Od kilku nadawców bierze każdy PDF: zarządca mieszkania (Inma, Integrum), pacjent.gov.pl, faktury Orange. Paperless nadaje tagi `poczta` i `zalaczniki`, a typ i obszar (np. `ubezpieczenia`) według swoich reguł.
+
+- Pomijane: maile od ludzi (skrzynki Gmail, WP, Outlook…), Twoje własne, szum z drzewa reguł i list, paragony znanych źródeł (te idą do `consume/poczta/paragon|rachunki`, wyżej).
+- Ten sam PDF (np. faktura w dwóch skrzynkach albo w przypomnieniu) trafia raz: odsiew pamięta sumę kontrolną.
+- Tylko nowa poczta, od pierwszego przebiegu po wdrożeniu. Oryginał maila zostaje w archiwum poczty i w webmailu.
+- Liczby według nadawcy: `docker exec poczta-odsiew python /app/odsiew.py zalaczniki`. Próba na archiwum (nic nie zapisuje): `... zalaczniki 2025-01-01`; zapis historii: `... zalaczniki 2025-01-01 --zapisz` (tylko po decyzji właściciela).
+- Wyłączenie: `ODSIEW_ZALACZNIKI=0` w `/opt/poczta/.env`, potem `docker compose up -d odsiew`.
+
 ### Tryb próbny
 
 Progi (działanie i oszustwo od 0,7, alert konta i reklama od 0,85) są wstępne. Próg reklamy pochodzi z pomiaru na 32 wiadomościach: reklamy dostały 0,95–0,99, zwroty, anulowane subskrypcje, regulaminy i alerty 0,02–0,20. Próg alertu pochodzi z pomiaru na 49 wiadomościach z pierwszego raportu: alerty i kody dostały 0,94–0,99, faktury, zwroty i wiadomości od ludzi 0,06–0,45. Próg okazji (0,85) pochodzi z pomiaru na 90 wiadomościach z archiwum: wygasające punkty dostały 0,96, zwrot 0,90, fałszywe trafienia 0,53–0,72, a polecenia znajomych, pożyczki, kredyty i rabaty do 0,13. Jev był mierzony na zadaniach homelabu, nie na poczcie, dlatego raport ma dopisek „tryb próbny”. Po kilku dniach poczty:
