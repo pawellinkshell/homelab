@@ -16,6 +16,8 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON] [k=v ...]
     zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
     zdarzenie lista [--issue HOM-xx] [-n 20]
+    zdarzenie historia [STOS] [-n 30] [--json]   # deploy history of a stack (HOM-386)
+    zdarzenie noc YYYY-MM-DD [--json]   # backup steps of one night and what is missing
     zdarzenie typy                      # the event types with their meaning
 
 Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
@@ -57,7 +59,21 @@ TYPES = {
     "DEPLOYED": ("deployed", "the change was deployed"),
     "SESSION_STOPPED": (None, "a background session was stopped"),
     "INVARIANT_VIOLATED": (None, "a rule of the factory was broken (data: rule, detail)"),
+    # HOM-386: what we deploy and run ourselves; no issue, data.stos / data.noc instead.
+    # Written by zdarzenia-hostow from `ssh pve-op recent` and the pve backup step file.
+    "DEPLOY_STARTED": (None, "pve-op started deploy/app-deploy/self-update (data: stos, op, sha, wersja)"),
+    "DEPLOY_FAILED": (None, "that deploy ended with an error (data: stos, op, sha, rc, msg)"),
+    "ROLLED_BACK": (None, "previous files of a stack/component are back (app-rollback or pve-op restore)"),
+    "BACKUP_STEP_STARTED": (None, "a step of the nightly backup chain started (data: noc, krok)"),
+    "BACKUP_STEP_DONE": (None, "a backup step ended ok (data: noc, krok, wynik ok|przerwane)"),
+    "BACKUP_STEP_FAILED": (None, "a backup step ended with an error (data: noc, krok, opis)"),
 }
+DEPLOY_TYPES = ("DEPLOY_STARTED", "DEPLOYED", "DEPLOY_FAILED", "ROLLED_BACK")
+BACKUP_TYPES = ("BACKUP_STEP_STARTED", "BACKUP_STEP_DONE", "BACKUP_STEP_FAILED")
+# Steps every night must have (HOM-386). None = a start is enough (the offsite copy runs
+# from 05:00 for up to 20 h, so at check time it has only started).
+NIGHT_STEPS = {"wybudzenie": "end", "vzdump": "end", "kopia": "end", "sprawdzenie": "end",
+               "poza-domem": None}
 
 
 class LedgerError(Exception):
@@ -186,6 +202,36 @@ def project(events, issue):
     return st
 
 
+def deploy_history(events, stos=None):
+    """Deploy events of one stack/component (or all), sorted by time: the history replay."""
+    out = [e for e in events if e["type"] in DEPLOY_TYPES
+           and (stos is None or (e.get("data") or {}).get("stos") == stos)]
+    return sorted(out, key=lambda e: e.get("ts") or "")
+
+
+def night(events, noc):
+    """Fold the backup step events of night `noc` (YYYY-MM-DD) into its verdict.
+
+    Returns {"noc", "kroki": {krok: last result}, "brak": [...], "bledy": [...]}; a step is
+    complete when it has DONE or FAILED (or, for steps with None in NIGHT_STEPS, any event)."""
+    kroki = {}
+    for e in events:
+        d = e.get("data") or {}
+        if e["type"] not in BACKUP_TYPES or d.get("noc") != noc:
+            continue
+        k = d.get("krok")
+        if e["type"] == "BACKUP_STEP_STARTED":
+            kroki.setdefault(k, "start")
+        elif e["type"] == "BACKUP_STEP_FAILED":
+            kroki[k] = "blad"
+        else:
+            kroki[k] = d.get("wynik") or "ok"
+    brak = [k for k, need in NIGHT_STEPS.items()
+            if k not in kroki or (need == "end" and kroki[k] == "start")]
+    bledy = [k for k in NIGHT_STEPS if kroki.get(k) == "blad"]
+    return {"noc": noc, "kroki": kroki, "brak": brak, "bledy": bledy}
+
+
 def parse_kv(pairs):
     out = {}
     for p in pairs:
@@ -254,6 +300,35 @@ def cmd_lista(a):
     return 0
 
 
+def cmd_historia(a):
+    events, bad = read()
+    hist = deploy_history(events, a.stos)
+    if a.json:
+        print(json.dumps(hist[-a.n:], ensure_ascii=False, indent=2))
+    for e in ([] if a.json else hist[-a.n:]):
+        d = e.get("data") or {}
+        print("%s  %-14s %-12s %-12s %-8s %s" % (
+            (e.get("ts") or "")[:19], e["type"], d.get("stos") or "-", d.get("op") or "-",
+            (d.get("sha") or "-")[:7], d.get("msg") or " ".join(d.get("obrazy") or [])))
+    if bad:
+        print("(skipped %d unreadable lines)" % bad, file=sys.stderr)
+    return 0 if hist else 4
+
+
+def cmd_noc(a):
+    events, bad = read()
+    v = night(events, a.noc)
+    if a.json:
+        print(json.dumps(v, ensure_ascii=False, indent=2))
+    else:
+        print("noc %s: %s" % (a.noc, ", ".join("%s=%s" % kv for kv in v["kroki"].items()) or "brak zdarzeń"))
+        if v["brak"]:
+            print("  brak kroków: " + ", ".join(v["brak"]))
+        if v["bledy"]:
+            print("  kroki z błędem: " + ", ".join(v["bledy"]))
+    return 0 if v["kroki"] else 4
+
+
 def cmd_typy(a):
     for t, (state, meaning) in TYPES.items():
         print("%-18s %-20s %s" % (t, state or "-", meaning))
@@ -263,6 +338,14 @@ def cmd_typy(a):
 def issue_arg(s):
     if not ISSUE_RE.fullmatch(s):
         raise argparse.ArgumentTypeError("issue must look like HOM-123")
+    return s
+
+
+def night_arg(s):
+    try:
+        dt.date.fromisoformat(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError("night must be YYYY-MM-DD")
     return s
 
 
@@ -285,6 +368,15 @@ def main(argv=None):
     p.add_argument("--issue", type=issue_arg)
     p.add_argument("-n", type=int, default=20)
     p.set_defaults(fn=cmd_lista)
+    p = sub.add_parser("historia", help="deploy history of a stack/component (HOM-386)")
+    p.add_argument("stos", nargs="?")
+    p.add_argument("-n", type=int, default=30)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_historia)
+    p = sub.add_parser("noc", help="backup steps of one night (HOM-386)")
+    p.add_argument("noc", type=night_arg)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_noc)
     p = sub.add_parser("typy", help="event types")
     p.set_defaults(fn=cmd_typy)
     a = ap.parse_args(argv)

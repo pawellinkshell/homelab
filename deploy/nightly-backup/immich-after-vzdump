@@ -9,6 +9,9 @@
 # vzdump goes on.
 set -u
 
+# HOM-386: vzdump step events for the ledger; bounded, never fatal.
+zdarzenie() { timeout 10 "${KOPIA_ZDARZENIE:-/usr/local/sbin/kopia-zdarzenie}" vzdump "$@" || true; }
+
 phase="${1:-}"
 
 if [[ "$phase" == "job-start" && "${STOREID:-}" == "pbs-wd12" ]]; then
@@ -16,6 +19,7 @@ if [[ "$phase" == "job-start" && "${STOREID:-}" == "pbs-wd12" ]]; then
     echo "TEST OK: job-start dla pbs-wd12 uruchomiłby vaultwarden-db-backup i zrzuty-baz"
     exit 0
   fi
+  zdarzenie start
   # Bounded (the script's own steps time out at 120 s + 60 s) and never fatal: a non-zero
   # exit in job-start would abort the whole vzdump job.
   timeout 300 "${VW_BACKUP:-/usr/local/sbin/vaultwarden-db-backup}" || true
@@ -30,6 +34,7 @@ if [[ ( "$phase" == "job-end" || "$phase" == "job-abort" ) && "${STOREID:-}" == 
     exit 0
   fi
 
+  if [[ "$phase" == "job-end" ]]; then zdarzenie ok; else zdarzenie blad job-abort; fi
   /usr/bin/logger -t immich-vzdump-hook \
     "Zadanie vzdump dla pbs-wd12 zakończone ($phase); uruchamiam backup Immicha."
 

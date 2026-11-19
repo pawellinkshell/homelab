@@ -25,7 +25,7 @@ Na końcu dysk sieciowy CT 106 `nas` ([HOM-281](https://linear.app/pawel-linkshe
 ## Kiedy działa
 
 1. **Po backupie Immicha** — nakładka na `immich-library-backup.service` (`ExecStopPost=-…`). Uruchamia się po zakończeniu skryptu Immicha, czyli po końcu `vzdump` i po zleceniu wyłączenia ASUS-a. Wynik trafia do dziennika usługi Immicha. Znak `-` sprawia, że błąd `vzdump` nie oznacza backupu Immicha jako nieudanego.
-2. **Codziennie o 06:00** — `vzdump-check.timer` (`Persistent=true`). Działa także wtedy, gdy hook `vzdump` w ogóle nie uruchomił backupu Immicha. Przy błędzie `vzdump-check.service` kończy się stanem `failed`.
+2. **Codziennie o 06:00** — `vzdump-check.timer` (`Persistent=true`). Działa także wtedy, gdy hook `vzdump` w ogóle nie uruchomił backupu Immicha. Przy błędzie `vzdump-check.service` kończy się stanem `failed`. Po każdym uruchomieniu jednostka zapisuje krok `sprawdzenie` dla dziennika agentów (`kopia-zdarzenie` z [`nightly-backup`](../nightly-backup/README.md#zdarzenia-kroków-dla-dziennika-hom-386), HOM-386).
 
 Na Homepage kafelek **Kopie zapasowe → Ostatni vzdump** (API PVE, pole „Wynik”) pokazuje tylko ostatnie zadanie. Nieudane wcześniejsze zadanie z tej samej nocy widać tylko w dzienniku `vzdump-check` (zmiana kafelka poza zakresem HOM-103).
 

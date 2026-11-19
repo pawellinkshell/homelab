@@ -65,6 +65,7 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `kopia-poza-domem.service`, `kopia-poza-domem.timer` | `/etc/systemd/system/` (codziennie 05:00) | `0644` |
 | `kopia-poza-domem-narzedzia.service`, `kopia-poza-domem-narzedzia.timer` | `/etc/systemd/system/` (sobota 10:30 i 10 min po włączeniu) | `0644` |
 | `asus-zasilanie` | `/usr/local/sbin/asus-zasilanie` (przyciski „Włącz”/„Wyłącz” ASUS-a na Homepage, [HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272), opis w [ASUS: WoL i wyłączanie](../../docs/asus-pve-pbs.md#ręcznie-przyciski-na-homepage)) | `0700` |
+| `kopia-zdarzenie` | `/usr/local/sbin/kopia-zdarzenie` (zdarzenia kroków dla dziennika agentów, opis niżej) | `0755` |
 | `asus-zasilanie.service` | `/etc/systemd/system/` (działa stale, co 2 s sprawdza zlecenie od `claude-gate`) | `0644` |
 
 Tylko na hoście (nie w repo):
@@ -96,9 +97,25 @@ ssh pve-op logs pve immich-library-backup.service --since 1d   # "Wynik backupu 
 ssh pve-op logs pve vzdump-check.service --since 1d
 ```
 
+## Zdarzenia kroków dla dziennika (HOM-386)
+
+Każdy krok łańcucha dopisuje jedną linię JSON do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl` przez `kopia-zdarzenie KROK [WYNIK]`:
+
+| Krok | Skąd | Zdarzenia |
+|---|---|---|
+| `wybudzenie` | `wake-pbs-for-backup.service` (`ExecStartPre`, `ExecStopPost`) | start, ok/blad |
+| `vzdump` | hook `immich-after-vzdump` (`job-start`, `job-end`, `job-abort`) | start, ok, blad |
+| `kopia` | `immich-library-backup.service` (przed `pbs-poweroff`) | start, ok/blad |
+| `sprawdzenie` | `vzdump-check.service` o 06:00 ([`deploy/vzdump-check`](../vzdump-check/README.md)) | ok/blad |
+| `poza-domem` | `kopia-poza-domem.service` | start, ok/przerwane/blad |
+
+Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → ok, `timeout` → przerwane, inne → blad). Pole `noc` to data początku nocy (czas minus 1 h 45 min), więc kopia poza domem kończąca się o 01:30 zostaje w swojej nocy. Skrypt nigdy nie psuje kroku: błąd to linia w dzienniku systemd i kod 0; bez zamontowanego Crucial nic nie zapisuje (brak kroku to sygnał). Plik czyta z CT 103 `scripts/agent/zdarzenia-hostow` (przez `ssh docker`), sprawdza komplet kroków i przy braku albo błędzie zakłada zadanie: [agent-handoff.md](../../docs/agent-handoff.md#wdrożenia-i-nocna-kopia-w-dzienniku-hom-386). Wdrożyć najpierw `nightly-backup`, potem `vzdump-check` (jego jednostka woła `kopia-zdarzenie`; brak pliku jest ignorowany).
+
 ## Testy
 
 `python3 deploy/nightly-backup/test_nightly_backup.py`: wzorzec procesu `vzdump` (zadanie z harmonogramu, ręczne, bez fałszywych trafień na `vzdump-check` i `wait-for-vzdump`), limit czasu `wait-for-vzdump`, fazy hooka (`job-start` → kopia Vaultwardena, której błąd nie zatrzymuje `vzdump`), kopia Vaultwardena (przeniesienie do `kopie/`, prawa, retencja, błąd przy pustej bazie i nieoczekiwanym wyniku CLI), zrzuty baz (komplet plików, prawa 700/600, retencja, stara kopia sejfu, błąd `pg_dump`, plik bez nagłówka `PGDMP`, niezgodna suma po `pct pull`, CT 101 niedostępny), powiązanie `ExecStopPost`, składnia bash, brak sekretów, backup mediów po Immichu (pusty folder pominięty, błąd = kod 1), kopia poza domem z udawanym resticiem (brak konfiguracji to nie błąd, hasło z prawami innymi niż 600 odrzucone, niezamontowany albo pusty Crucial = błąd, brak repozytorium, limit pasma i wykluczenia w poleceniu, niedzielny `prune` i `check`, nieczytelne pliki = ostrzeżenie, błąd nie kasuje daty ostatniej udanej kopii, instalacja narzędzi tylko przy zgodnej sumie, aktualizacja przez `self-update`, koniec przed 01:55).
+
+`python3 scripts/agent/test_zdarzenia_hostow.py`: `kopia-zdarzenie` (granica nocy, wynik z systemd, prawa 644, nigdy kod błędu), podpięcie w jednostkach i hooku.
 
 `python3 deploy/nightly-backup/test_asus_zasilanie.py`: przyciski ASUS-a (HOM-272) — zlecenie odebrane i usunięte, stare (> 2 min), nieznane i uszkodzone odrzucone, „Włącz” gdy ASUS już działa, udane i nieudane budzenie, „Wyłącz” gdy już wyłączony, przez `pve-op asus-poweroff`, odmowa pve-op po polsku (okno kopii, zadanie PBS), PBS nadal odpowiada po wyłączeniu.
 
