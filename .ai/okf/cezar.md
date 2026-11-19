@@ -11,7 +11,8 @@ stale_after: 2027-02-11T00:00:00Z
 ## Facts
 - CT 104 `cezar`, 192.168.51.16 (`cezar.home`); Caddy :80 with basic auth → Cezar `127.0.0.1:4321`. Hosted mode `CEZ_REMOTE=1`, terminal off. Agent effort `medium` (`CLAUDE_CODE_EFFORT_LEVEL`).
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
-- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval`. File workflows we ship are a linear `steps` list; `onFail` jumps back. A `graph:` key inside a v1 file is silently ignored, but a file with top-level `version: 2` + `nodes`/`edges` is a graph workflow (HOM-387, see Capabilities).
+- Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval` are v1 files (linear `steps`, `onFail` jumps back); `graf-proba` is a `version: 2` graph (HOM-388). A `graph:` key inside a v1 file is silently dropped; a graph needs a file with top-level `version: 2` + `nodes` + `edges`.
+- Graph workflows (HOM-388, probe 2026-11-19 on 0.20.0, runs `1ff9124f` pass, `33b39922` fail, 0.012 USD): validate a draft without writing via `cezar-api POST /workflows/parse '{"yaml": "..."}'`. A run keeps the walk in `GET /runs/<id>` → `graphState.taken` (`node.port->next`), `outputs` (agent `summary`/`verdict`/`costUsd`, check `exitCode`/`output`, `if` `result`/`value`) and `loops`. `loop.max: N` = N repeats. The run's `steps` list only agent/check/`if` nodes and their status says nothing about the branch (the `if` step is `done` on both ports): judge a graph run by `status` and `graphState`, never by a step being `done`. `POST /runs` with inline `steps` takes v1 only.
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
 - `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`).
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
@@ -34,7 +35,7 @@ stale_after: 2027-02-11T00:00:00Z
 Evidence: `cezar-api GET /health|/config|/workflows|/webhooks|/runs` on CT 104, plus the published package `@open-mercato/cezar@0.20.0` (`npm pack`, read in a scratch dir). Nothing was run or changed on hosts.
 | Item | Verdict | Evidence / workaround |
 |---|---|---|
-| Workflow graphs | **yes, untested** | Built-ins `fix-ci`, `review-council`, `implement-review-pr` carry a `graph` (nodes agent, check, loop, fork, join, if, gate.human, dispatch, github.*, notify.webhook; edges `from`→`to`). `dist/workflows/load.js`: a file with `version: 2` + `nodes` + `edges` loads as a graph. The old „graph ignored” came from a `graph:` key in a v1 file. Runs already keep `graphState`. HOM-388 |
+| Workflow graphs | **yes, tested** (HOM-388: `graf-proba`, start→agent→if→loop→end, both branches) | Built-ins `fix-ci`, `review-council`, `implement-review-pr` carry a `graph` (nodes agent, check, loop, fork, join, if, gate.human, dispatch, github.*, notify.webhook; edges `from`→`to`). `dist/workflows/load.js`: a file with `version: 2` + `nodes` + `edges` loads as a graph. The old „graph ignored” came from a `graph:` key in a v1 file. Runs already keep `graphState`. HOM-388 |
 | Webhook / event at run end | **yes, off** | `CEZ_WEBHOOKS=1` + restart enables per-project receivers: `task.attention_required`, `review_ready`, `finished`, `failed`, `cancelled` (signed JSON, outbox with retries). Now `GET /webhooks` → 409, `capabilities.webhooks=false`. No start or PR event. Also graph node `notify.webhook` and SSE `GET /events`. Workaround: poll `GET /runs` into the ledger. HOM-389 |
 | CPU/RAM limit per run | **partial** | RAM only: workspace `resources.memoryLimitMb` (null now) samples the run's process-tree RSS and pauses it (resumable); not cgroups, no CPU. Peaks recorded per run (`peakRssBytes`, `peakProcCount`). Hard limit only `MemoryMax=6G` on the unit. Workaround: set `memoryLimitMb`; CPU via `CPUQuota=`. HOM-390 |
 | `affected_paths` before start | **no** | No such field in run or workflow schema; `diffStat` appears during the run, `impact` is post-hoc review. Workaround: own deterministic script (issue → paths, CODEOWNERS class) before `POST /runs`. HOM-391 |
@@ -48,7 +49,9 @@ Evidence: `cezar-api GET /health|/config|/workflows|/webhooks|/runs` on CT 104, 
 ## Don't
 - Never enable `tailscale funnel` for Cezar; port 4321 stays on 127.0.0.1.
 - Never give CT 104 broader tokens than minimal; one token per service.
-- Do not put a `graph:` key into a v1 (`steps`) file; graphs are `version: 2` files only, not yet tried here (HOM-388).
+- Do not put a `graph:` key into a v1 (`steps`) file; graphs are `version: 2` files only (HOM-388).
+- Do not convert `pr-review` or `host-op` to a graph: `scripts/agent/automerge` trusts a done `verdict` step, which a graph does not guarantee, and `host-op` guards root. Graph candidate: `homelab-pr` (HOM-388 decision; `pve-diagnoza`, `agent-eval` stay linear).
+- Do not save graphs into CT 104 with `POST /workflows/graph` except as a probe that you delete at once (`DELETE /workflows/<name>`): an untracked file there would block `cezar-repo-sync` when main adds the same path.
 
 ## Check
 - `cezar-api runs | head -5` (state, workflow, cost); see also `agent-workflow` for review limits.
