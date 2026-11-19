@@ -153,6 +153,30 @@ class TestProjection(Base):
         self.assertEqual(zd.project(ev, "HOM-6")["live_sessions"], ["j9"])
         self.assertEqual(zd.project(ev, "HOM-99")["state"], "unknown")
 
+    def test_oracle_checks(self):
+        """HOM-394: per-oracle results; the last failing oracle passing ends check-failed."""
+        ev = self.seq(
+            ("RUN_STARTED", "HOM-7", "j1", {}),
+            ("CHECK_PASSED", "HOM-7", None, {"oracle": "syntax", "kind": "static"}),
+            ("CHECK_FAILED", "HOM-7", None, {"oracle": "agent-tests", "kind": "behavioral"}),
+            ("CHECK_FAILED", "HOM-7", None, {"oracle": "links", "kind": "static"}),
+        )
+        st = zd.project(ev, "HOM-7")
+        self.assertEqual(st["state"], "check-failed")
+        self.assertEqual(st["checks"], {"syntax": "pass", "agent-tests": "fail", "links": "fail"})
+        ev += self.seq(("CHECK_PASSED", "HOM-7", None, {"oracle": "agent-tests"}))
+        self.assertEqual(zd.project(ev, "HOM-7")["state"], "check-failed")
+        ev += self.seq(("CHECK_PASSED", "HOM-7", None, {"oracle": "links"}))
+        st = zd.project(ev, "HOM-7")
+        self.assertEqual(st["state"], "checks-passed")
+        self.assertEqual(set(st["checks"].values()), {"pass"})
+        ev += self.seq(("REVIEW_PASS", "HOM-7", None, {"pr": 1, "run": "r"}),
+                       ("CHECK_PASSED", "HOM-7", None, {"oracle": "syntax"}))
+        self.assertEqual(zd.project(ev, "HOM-7")["state"], "review-pass")  # a pass never moves it back
+        red_ci = self.seq(("CI_FAILED", "HOM-8", None, {"pr": 2, "sha": "a"}),
+                          ("CHECK_PASSED", "HOM-8", None, {"oracle": "syntax"}))
+        self.assertEqual(zd.project(red_ci, "HOM-8")["state"], "check-failed")  # local pass ≠ green CI
+
     def test_stan_cli(self):
         self.cli("dodaj", "RUN_STARTED", "--issue", "HOM-3", "--session", "j1", "--source", "handoff")
         self.cli("dodaj", "REVIEW_PASS", "--issue", "HOM-3", "pr=12")

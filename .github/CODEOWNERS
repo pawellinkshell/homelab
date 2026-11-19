@@ -12,6 +12,9 @@ CLAUDE.local.md @pawellinkshell
 /.github/ @pawellinkshell
 # OKF cards are class A (HOM-285): no owner. Only direct .md files; the rest of .ai/ stays above.
 /.ai/okf/*.md
+# Cezar service cards are class A too (HOM-400): only card.md and generated.md; agent.yaml, invariants.yaml, events.yaml stay owned.
+/.ai/cezar/services/*/card.md
+/.ai/cezar/services/*/generated.md
 
 # Merge, review and check scripts; Jev gate
 /scripts/agent/ @pawellinkshell
