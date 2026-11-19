@@ -27,6 +27,11 @@ no PR comment, the commit status stays pending, exit 7, and it does not count to
 MAX_RUNS. Cezar resumes such a run itself with a `continue-N` step; `--result` then takes the
 verdict from that last step's review text (the `verdict` check step never runs there).
 
+HOM-394: the review rows of the Verifiability Matrix (.ai/verifiability-matrix.json, read from
+origin/main so a PR cannot weaken its own oracles) for the change types of the PR's files go into
+the task header as `V: <type> | <row>` lines; the reviewer grades them as rows V1..Vn.
+PR_REVIEW_MATRIX=<file> reads another matrix, PR_REVIEW_MATRIX=none sends no V rows.
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
@@ -45,6 +50,8 @@ CEZAR = os.environ.get("PR_REVIEW_CEZAR", os.path.expanduser("~/.local/bin/cezar
 WORKFLOW = "pr-review"
 POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
 TIMEOUT = int(os.environ.get("PR_REVIEW_TIMEOUT", "2400"))
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
+MATRIX_FILE = ".ai/verifiability-matrix.json"
 MARKER = "<!-- cezar-pr-review run={run} sha={sha} verdict={verdict} -->"
 ACTIVE = {"queued", "pending", "running", "waiting", "starting"}
 MAX_RUNS = 5  # owner 2026-11-13 (HOM-186); enforced here since HOM-180
@@ -116,6 +123,35 @@ def review_model(files):
     if paths and len(paths) < 100 and all(p.startswith("docs/") for p in paths):
         return "sonnet"
     return "opus"
+
+
+def matrix_rows(files):
+    """HOM-394: header lines `V: <type> | <row>` for the PR's change types. The matrix comes
+    from origin/main (or PR_REVIEW_MATRIX); a missing or broken matrix only warns: no V rows.
+    gh lists at most 100 files, so a list that long takes the rows of every type."""
+    src = os.environ.get("PR_REVIEW_MATRIX")
+    if src == "none":
+        return ""
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "checks"))
+        import matrix
+        if src:
+            m = matrix.load(src)
+        else:
+            subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
+                           timeout=60)
+            r = subprocess.run(["git", "-C", ROOT, "show", "origin/main:" + MATRIX_FILE],
+                               capture_output=True, text=True, timeout=30)
+            if r.returncode:
+                raise RuntimeError("origin/main has no %s" % MATRIX_FILE)
+            m = matrix.load(text=r.stdout)
+        paths = [f.get("path", "") for f in files or []]
+        types = m["types"] if len(paths) >= 100 else matrix.types_for(m, paths)
+        rows = matrix.review_rows(types)
+    except Exception as e:  # noqa: BLE001 - review still runs with rows A, R, C
+        print("pr-review: no matrix V rows: %s" % e, file=sys.stderr)
+        return ""
+    return "".join("V: %s | %s\n" % (tid, " ".join(row.split())) for tid, row in rows)
 
 
 def build_task(pr, issue_text, incremental="", header=""):
@@ -226,11 +262,12 @@ def start(number, issue_file, owner_approved=False):
         die(2, "issue file is empty")
     runs = check_limits(number, pr["headRefOid"], owner_approved)
     header = incremental_header(runs[-1]) if runs else ""
+    vrows = matrix_rows(pr.get("files"))
     # No previous head SHA → no trusted header → full review; the block would only mislead.
     incremental = incremental_section(runs[-1], pr["headRefOid"]) if header else ""
     title += " run %d" % (len(runs) + 1)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
-    body = {"title": title, "task": build_task(pr, issue_text, incremental, header), "workflow": WORKFLOW,
+    body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows), "workflow": WORKFLOW,
             "runner": "claude"}
     model = review_model(pr.get("files"))
     body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one

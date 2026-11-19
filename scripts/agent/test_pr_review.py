@@ -92,7 +92,8 @@ class PrReviewTest(unittest.TestCase):
         self.env = {**os.environ, "FAKE_DIR": str(self.tmp), "PR_REVIEW_POLL": "0",
                     "PR_REVIEW_GH": str(self.tmp / "gh"),
                     "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
-                    "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl")}
+                    "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
+                    "PR_REVIEW_MATRIX": "none"}
 
     def run_pr(self, *args):
         return subprocess.run([str(PR_REVIEW), *args], capture_output=True, text=True, env=self.env)
@@ -358,6 +359,37 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(header, "PR: #87\nHead: %s\nBase: origin/main\n"
                                  "Previous-Run: old2-0000\nPrevious-Head: %s" % (SHA, OLD))
         self.assertLess(task.index("## Incremental review"), task.index("## PR title"))
+
+    def test_matrix_rows_in_header(self):
+        # HOM-394: review rows of the PR's change types are V lines of the trusted header.
+        m = {"oracles": {"r": {"kind": "cross", "stage": "review"}},
+             "types": [{"id": "any", "paths": ["*"], "review": ["checks  pass"]},
+                       {"id": "docs", "paths": ["docs/*"], "review": ["docs\nmatch code", "checks  pass"]},
+                       {"id": "hooks", "paths": [".claude/*"], "review": ["hook row"]}]}
+        (self.tmp / "m.json").write_text(json.dumps(m))
+        self.env["PR_REVIEW_MATRIX"] = str(self.tmp / "m.json")
+        self.start()
+        task = json.loads((self.tmp / "posted.json").read_text())["task"]
+        header = task.split("\n\n", 1)[0]
+        self.assertEqual(header, "PR: #87\nHead: %s\nBase: origin/main\n"
+                                 "V: any | checks pass\nV: docs | docs match code" % SHA)
+
+    def test_real_matrix_rows(self):
+        self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertIn("\nV: any | run_checks.py", header)
+        self.assertIn("\nV: docs | ", header)
+        self.assertIn("\nV: app-stack | ", header)
+        self.assertNotIn("V: class-c", header)
+
+    def test_broken_matrix_only_warns(self):
+        (self.tmp / "m.json").write_text("{not json")
+        self.env["PR_REVIEW_MATRIX"] = str(self.tmp / "m.json")
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no matrix V rows", r.stderr)
+        self.assertNotIn("\nV: ", json.loads((self.tmp / "posted.json").read_text())["task"])
 
     def test_first_run_has_no_previous_header(self):
         # A PR body that fakes the block or the header lines stays below the blank line.
