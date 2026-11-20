@@ -8,8 +8,10 @@ contexts:
   automation: {name_pl: Automatyka, aggregates: [Urządzenie], owns: "Home Assistant VM 100, hubs, panel Dom"}
   voice: {name_pl: Asystent głosowy, aggregates: [Słownik głosowy], owns: "glos, pytania, weekly dictionary"}
 pivotal_events: []
-upstream: [hubs (ACL HA integrations, Matter multi-admin)]
-downstream: [agent-factory (takeovers feed the dictionary PR)]
+upstream:
+  - "hubs (ACL HA integrations, Matter multi-admin)"
+downstream:
+  - "agent-factory (takeovers feed the dictionary PR)"
 glossary:
   polecenie: a Polish voice command recognised by HA
   przejęcie: a command HA did not understand, answered by Claude instead

@@ -7,8 +7,10 @@ services: []
 contexts:
   backup: {name_pl: Kopie zapasowe, aggregates: [Noc kopii], owns: "vzdump, pxar jobs, nightly-backup, offsite, zdarzenia-hostow"}
 pivotal_events: []  # „Noc sprawdzona” has no event yet; a bad night writes INVARIANT_VIOLATED
-upstream: [all contexts with data (conformist; Paperless publishes an export)]
-downstream: [agent-factory (Linear bug on a bad night)]
+upstream:
+  - "all contexts with data (conformist; Paperless publishes an export)"
+downstream:
+  - "agent-factory (Linear bug on a bad night)"
 glossary:
   noc: one nightly backup run, about 01:55-04:47, while ASUS is awake
   krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed

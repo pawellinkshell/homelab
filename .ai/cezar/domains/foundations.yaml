@@ -8,8 +8,11 @@ contexts:
   identity: {name_pl: Tożsamość i sekrety, aggregates: [Sekret, Konto], owns: "Pocket ID, forward auth, Vaultwarden, lab CA"}
   network: {name_pl: Sieć i nazwy, aggregates: [Adres IP], owns: "AdGuard, router reservations, Tailscale"}
 pivotal_events: []
-upstream: [router (owner only), Tailscale admin (owner only)]
-downstream: [all apps (OHS OIDC and forward auth)]
+upstream:
+  - "router (owner only)"
+  - "Tailscale admin (owner only)"
+downstream:
+  - "all apps (OHS OIDC and forward auth)"
 glossary:
   sekret: a token, password or key; never in the repo; only the owner creates it
   token usługi: one token per service, minimal permissions, read-only where possible

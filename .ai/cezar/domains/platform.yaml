@@ -9,8 +9,11 @@ contexts:
   updates: {name_pl: Aktualizacje, aggregates: [Aktualizacja], owns: "Renovate, WUD, unattended-upgrades, homelab-renowacja"}
   host-access: {name_pl: Dostęp do hostów, aggregates: [Polecenie], owns: "pve-op, claude-gate, agent gate"}
 pivotal_events: [DEPLOYED]
-upstream: [Renovate (conformist + ACL Jev), agent-factory (customer)]
-downstream: [all contexts with stacks]
+upstream:
+  - "Renovate (conformist + ACL Jev)"
+  - "agent-factory (customer)"
+downstream:
+  - "all contexts with stacks"
 glossary:
   wdrożenie: one pve-op deploy or app-deploy of a stack at a git SHA, followed by a smoke test
   smoke: the post-deploy check; failure means rollback
