@@ -204,5 +204,53 @@ class TestProjection(Base):
         self.assertNotIn("HOM-2", r.stdout)
 
 
+class TestOwnerWaits(Base):
+    """HOM-441: factory.owner_ask.answered and the wait statistics."""
+
+    def ans(self, issue, waited, ts="2026-11-19T10:00:00+01:00"):
+        return zd.make(zd.ANSWERED, issue, None, "nadzorca",
+                       {"how": "label", "since": "x", "waited_min": waited}, ts=ts)
+
+    def test_type_known_and_projected(self):
+        self.assertIn(zd.ANSWERED, zd.TYPES)
+        self.assertIn("OWNER_ASKED", zd.TYPES)  # old type keeps working
+        ev = [zd.make("OWNER_ASKED", "HOM-5", None, "nadzorca", {}, ts="2026-11-19T09:00:00+01:00"),
+              self.ans("HOM-5", 60)]
+        st = zd.project(ev, "HOM-5")
+        self.assertEqual((st["state"], st["owner_asks"], st["owner_answers"]),
+                         ("owner-answered", 1, 1))
+
+    def test_median_and_longest(self):
+        ev = [self.ans("HOM-1", 30), self.ans("HOM-2", 600), self.ans("HOM-3", 90),
+              self.ans("HOM-4", 120), zd.make("OWNER_ASKED", "HOM-9", data={"waited_min": 9999}),
+              self.ans("HOM-5", None)]
+        w = zd.owner_waits(ev)
+        self.assertEqual(w, {"n": 4, "median_min": 105.0, "max_min": 600, "max_issue": "HOM-2"})
+        self.assertEqual(zd.owner_waits([])["median_min"], None)
+        self.assertEqual(zd.owner_waits(ev[:3])["median_min"], 90)
+
+    def test_since_filter(self):
+        import datetime as dt
+        ev = [self.ans("HOM-1", 30, ts="2026-10-01T10:00:00+02:00"),
+              self.ans("HOM-2", 50, ts="2026-11-19T10:00:00+01:00")]
+        since = dt.datetime(2026, 11, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(zd.owner_waits(ev, since)["n"], 1)
+
+    def test_fmt_min(self):
+        self.assertEqual([zd.fmt_min(x) for x in (None, 45, 210, 3024)],
+                         ["-", "45 min", "3,5 h", "2,1 dni"])
+
+    def test_cli(self):
+        self.assertEqual(self.cli("czekanie").returncode, 4)
+        r = self.cli("dodaj", zd.ANSWERED, "--issue", "HOM-3", "--source", "nadzorca",
+                     "how=label", "waited_min=120")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.cli("czekanie", "--days", "0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("mediana 2,0 h", r.stdout)
+        self.assertIn("(HOM-3)", r.stdout)
+        self.assertIn(zd.ANSWERED, self.cli("typy").stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

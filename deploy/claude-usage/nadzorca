@@ -24,10 +24,18 @@ Nothing changed → no model call. Every tick appends one line to dziennik.jsonl
 Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
 OWNER_ASKED, TASK_SKIPPED, the matrix rows that changed as TASK_READY / TASK_BLOCKED (starts are
 logged by handoff as RUN_STARTED); never in --dry-run.
+Owner answers (HOM-441): every tick reads the open issues labelled czeka-na-właściciela and keeps
+them in state.json `czeka` {issue: since} (since = the latest „Dla właściciela” comment, else the
+first tick that saw the label). When an issue leaves that list and Linear shows the label removed
+(how=label) or the issue closed (how=closed), the tick writes factory.owner_ask.answered with
+since and waited_min. Owner comments alone are not a signal: the agents and the owner share one
+Linear user. `nadzorca stan` ends with the median and the longest wait (30 days) and the asks
+waiting now; `nadzorca czekanie [--days N]` prints only that.
 
     nadzorca tick [--dry-run]      # one tick; --dry-run: decide (model too) but act on nothing
     nadzorca stan [-n 20]          # last ticks, one line each
     nadzorca koszt [--days 7]      # model calls and USD per day (HOM-341 measurement)
+    nadzorca czekanie [--days 30]  # owner answer times: median, longest, waiting now (HOM-441)
     nadzorca kolejka [add HOM-xx [prompt] | rm HOM-xx]   # issues to start first
     nadzorca odblokuj HOM-xx       # forget a skip so the next tick sees the issue again
 
@@ -73,6 +81,7 @@ TAIL = ("Owner override 2026-11-14: up to 4 background sessions run in parallel;
         "done or only waits on the owner (ask parked in Linear), checkpoint and archive yourself; do "
         "not start other issues: the supervisor (nadzorca timer, HOM-341) starts the next one.")
 ISSUE_RE = re.compile(r"\bHOM-\d+\b")
+ANSWERED = "factory.owner_ask.answered"   # HOM-441, type defined in scripts/agent/zdarzenie
 
 SYSTEM = """You are the homelab supervisor's decision step (HOM-341). A script did everything \
 mechanical; you decide only the items below. You have no tools: answer with ONE JSON object and \
@@ -154,8 +163,16 @@ def load_linear():
     return mod
 
 
+def load_zdarzenie():
+    loader = SourceFileLoader("zdarzenie_mod", ZDARZENIE)
+    mod = module_from_spec(spec_from_loader("zdarzenie_mod", loader))
+    loader.exec_module(mod)
+    return mod
+
+
 class State:
-    """state.json: skip {issue: {upd, until}}, snooze {session id: until}, kolejka [{issue, prompt}]."""
+    """state.json: skip {issue: {upd, until}}, snooze {session id: until}, kolejka [{issue, prompt}],
+    czeka {issue: since} (open owner asks, HOM-441)."""
 
     def __init__(self, path=None):
         self.path = path or os.path.join(STATE_DIR, "state.json")
@@ -164,7 +181,7 @@ class State:
                 self.d = json.load(f)
         except (OSError, ValueError):
             self.d = {}
-        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", [])):
+        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", []), ("czeka", {})):
             self.d.setdefault(k, v)
 
     def save(self):
@@ -190,6 +207,32 @@ class Linear:
         return WAIT_LABEL in labels and any(ASK_MARK in (c["body"] or "")
                                              for c in i["comments"]["nodes"])
 
+    def waiting(self):
+        """{issue: time of the latest „Dla właściciela” comment or None} for open issues with
+        the wait label (HOM-441)."""
+        q = """query($f: IssueFilter) { issues(filter: $f, first: 100) { nodes { identifier
+          comments(first: 100) { nodes { createdAt body } } } } }"""
+        f = {"team": {"key": {"eq": "HOM"}},
+             "labels": {"some": {"name": {"eqIgnoreCase": WAIT_LABEL}}},
+             "state": {"type": {"nin": ["completed", "canceled"]}}}
+        out = {}
+        for n in self.gql(q, {"f": f})["issues"]["nodes"]:
+            asks = [c["createdAt"] for c in n["comments"]["nodes"]
+                    if (c["body"] or "").lstrip().startswith("**" + ASK_MARK)
+                    or (c["body"] or "").lstrip().startswith(ASK_MARK)]
+            out[n["identifier"]] = max(asks) if asks else None
+        return out
+
+    def wait_status(self, issue):
+        """Why an issue left the waiting list: "label" (label removed), "closed", or None."""
+        q = """query($id: String!) { issue(id: $id) { state { type } labels { nodes { name } } } }"""
+        i = self.gql(q, {"id": issue})["issue"]
+        if WAIT_LABEL not in {n["name"] for n in i["labels"]["nodes"]}:
+            return "label"
+        if i["state"]["type"] in ("completed", "canceled"):
+            return "closed"
+        return None
+
     def open_issues(self, limit=50):
         q = """query($f: IssueFilter, $n: Int) { issues(filter: $f, first: $n, orderBy: updatedAt) {
           nodes { identifier title updatedAt priority state { name } labels { nodes { name } } } } }"""
@@ -213,6 +256,56 @@ class Linear:
 
 
 # ---------- the tick ----------
+
+def track_waits(linear, state, ledger, t, rec):
+    """HOM-441: remember open owner asks; an ask that is gone → one ANSWERED event.
+    A Linear error leaves the state as it was (the answer is seen on a later tick)."""
+    czeka = state.d["czeka"]
+    try:
+        now_waiting = linear.waiting()
+    except Exception as e:  # noqa: BLE001 - never stops the tick
+        rec["notes"].append(f"czekanie: {cap(str(e), 160)}")
+        return
+    for issue, ask_at in now_waiting.items():
+        czeka.setdefault(issue, ask_at or iso(t))
+    for issue in sorted(set(czeka) - set(now_waiting)):
+        try:
+            how = linear.wait_status(issue)
+        except Exception as e:  # noqa: BLE001
+            rec["notes"].append(f"czekanie {issue}: {cap(str(e), 120)}")
+            continue
+        if not how:
+            continue  # still labelled and open (beyond the first 100?): keep waiting
+        since = czeka.pop(issue)
+        try:
+            waited = max(0, round((t - parse_iso(since)).total_seconds() / 60))
+        except (ValueError, TypeError):
+            waited = None
+        ledger(ANSWERED, issue, how=how, since=since, waited_min=waited)
+        rec.setdefault("answered", []).append(f"{issue} ({how}, {waited} min)")
+
+
+def wait_report(events, czeka, t, days=30, zd=None):
+    """One Polish line: median and longest owner wait in the last `days` days, asks waiting now."""
+    zd = zd or load_zdarzenie()
+    w = zd.owner_waits(events, t - dt.timedelta(days=days) if days else None)
+    head = f"czekanie na właściciela ({days} dni): " if days else "czekanie na właściciela: "
+    if w["n"]:
+        head += (f"odpowiedzi {w['n']}, mediana {zd.fmt_min(w['median_min'])}, najdłużej "
+                 f"{zd.fmt_min(w['max_min'])} ({w['max_issue'] or '-'})")
+    else:
+        head += "brak odpowiedzi"
+    ages = []
+    for issue, since in czeka.items():
+        try:
+            ages.append(((t - parse_iso(since)).total_seconds() / 60, issue))
+        except (ValueError, TypeError):
+            continue
+    if ages:
+        m, issue = max(ages)
+        head += f"; czeka teraz {len(ages)}, najdłużej {zd.fmt_min(m)} ({issue})"
+    return head
+
 
 def plan_sessions(sessions, linear, state, t):
     """Split live sessions into mechanical stops and items for the model.
@@ -429,6 +522,7 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
         if act.stop(sid):
             rec["stopped"].append(f"{sid} {issue or '?'} ({why})")
             ledger("SESSION_STOPPED", issue, sid, why=why)
+    track_waits(linear, state, ledger, t, rec)
     live = [s for s in sessions if s["id"] in busy]
     live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
     free = PAR - len(busy)
@@ -549,7 +643,7 @@ def line(rec):
     bits = [rec["ts"][:16], rec.get("model") or "-",
             f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
             rec.get("summary", "")]
-    for k in ("stopped", "started", "skipped", "notes"):
+    for k in ("stopped", "started", "skipped", "answered", "notes"):
         if rec.get(k):
             bits.append(f"{k}: " + "; ".join(rec[k]))
     return " | ".join(b for b in bits if b)
@@ -566,6 +660,17 @@ def read_log():
 def cmd_stan(a):
     for rec in read_log()[-a.n:]:
         print(line(rec))
+    return cmd_czekanie(argparse.Namespace(days=30))
+
+
+def cmd_czekanie(a):
+    try:
+        zd = load_zdarzenie()
+        events, _ = zd.read()
+    except Exception as e:  # noqa: BLE001 - no ledger, no report line
+        print(f"czekanie: dziennik niedostępny: {cap(str(e), 160)}", file=sys.stderr)
+        return 0
+    print(wait_report(events, State().d["czeka"], now(), a.days, zd))
     return 0
 
 
@@ -628,6 +733,9 @@ def main(argv=None):
     s = sub.add_parser("koszt")
     s.add_argument("--days", type=int, default=7)
     s.set_defaults(fn=cmd_koszt)
+    s = sub.add_parser("czekanie")
+    s.add_argument("--days", type=int, default=30, help="0 = all")
+    s.set_defaults(fn=cmd_czekanie)
     s = sub.add_parser("kolejka")
     s.add_argument("op", nargs="?", choices=["add", "rm"])
     s.add_argument("issue", nargs="?")
