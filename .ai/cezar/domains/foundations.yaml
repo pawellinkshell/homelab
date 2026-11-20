@@ -1,0 +1,21 @@
+# Domain „Fundamenty” (HOM-439, event storming HOM-438): generic.
+# Configuration, not a model: identity, secrets, addresses and names.
+domain: foundations
+name_pl: Fundamenty
+type: generic
+services: []
+contexts:
+  identity: {name_pl: Tożsamość i sekrety, aggregates: [Sekret, Konto], owns: "Pocket ID, forward auth, Vaultwarden, lab CA"}
+  network: {name_pl: Sieć i nazwy, aggregates: [Adres IP], owns: "AdGuard, router reservations, Tailscale"}
+pivotal_events: []
+upstream:
+  - "router (owner only)"
+  - "Tailscale admin (owner only)"
+downstream:
+  - "all apps (OHS OIDC and forward auth)"
+glossary:
+  sekret: a token, password or key; never in the repo; only the owner creates it
+  token usługi: one token per service, minimal permissions, read-only where possible
+  rezerwacja: a router DHCP reservation; gives the *.home name; needed before a static IP is used
+  adres: a static IP, first free in .16-.99 of 192.168.51.0/24
+  klucz dostępu: a passkey login through Pocket ID

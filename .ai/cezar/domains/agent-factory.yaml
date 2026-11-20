@@ -1,0 +1,68 @@
+# Domain „Fabryka agentów” (HOM-439, event storming HOM-438): core.
+# Agents turn Linear issues into merged, deployed changes. Shared kernel: the event ledger.
+domain: agent-factory
+name_pl: Fabryka agentów
+type: core
+services: []
+contexts:
+  planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: "scripts/agent/macierz, nadzorca, affected-paths"}
+  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, Cezar runs"}
+  verification: {name_pl: Weryfikacja zmian, aggregates: [PullRequest], owns: "run_checks.py, verifiability matrix, pr-review"}
+  integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: "scripts/agent/automerge, CODEOWNERS"}
+  knowledge: {name_pl: Wiedza (OKF), aggregates: [Karta], owns: ".ai/okf, service cards"}
+  ai-capacity: {name_pl: Pojemność AI, aggregates: [Okno limitu], owns: "limit guard, weekly limit (HOM-443)"}
+pivotal_events: [PR_MERGED]
+upstream:
+  - "Linear (conformist)"
+  - "GitHub (conformist)"
+downstream:
+  - "platform (OHS pve-op)"
+  - "all contexts (ACL claude-gate, agent gate)"
+glossary:
+  zadanie: a Linear HOM issue; the unit of work; one live session at most
+  sesja: one Claude Code run on one issue, started by handoff with an explicit model
+  dziennik: the append-only event ledger (scripts/agent/zdarzenie); source of truth for what the factory did
+  macierz: executability matrix; decides ready, queue, running or blocked per issue
+  wyrocznia: an oracle in the verifiability matrix (static, behavioral or cross check)
+  klasa: merge class A (automerge), B (app stack, then deploy) or C (owner only), from paths
+  recenzja: one pr-review run; PASS or FAIL; at most 5 per PR
+  przekazanie: handoff of the next unit to a fresh session
+  czeka-na-właściciela: Linear label; the task waits on an owner click, secret, merge or decision
+  karta: an OKF card; short facts a session reads before the code
+  okno limitu: a Claude subscription usage window (5-hour or weekly)
+# Process invariants of the core domain (HOM-439). Not machine-checked here: each names
+# the code that enforces it today. Service invariants checked against compose stay in
+# .ai/cezar/services/<service>/invariants.yaml.
+invariants:
+  - id: start-only-executable
+    aggregate: Zadanie
+    rule: A session starts on an issue only when the matrix says ready; label czeka-na-właściciela blocks it.
+    enforced_by: scripts/agent/macierz (decides ready or blocked)
+  - id: one-live-session
+    aggregate: Zadanie
+    rule: At most one live session per issue (handoff exit 8).
+    enforced_by: scripts/agent/handoff (exit 8)
+  - id: explicit-model
+    aggregate: Sesja
+    rule: Every session and Cezar step names its model; never the CLI default.
+    enforced_by: CLAUDE.md rule; scripts/agent/handoff always passes --model (default opus)
+  - id: no-handoff-red-ci
+    aggregate: Sesja
+    rule: No handoff while the session's CI is red.
+    enforced_by: CLAUDE.md rule; not checked in code
+  - id: merge-class-from-paths
+    aggregate: PullRequest
+    rule: The merge class (A, B, C) comes from the changed paths; class C is merged only by the owner.
+    enforced_by: scripts/agent/automerge classify(), .github/CODEOWNERS
+  - id: review-limit
+    aggregate: PullRequest
+    rule: At most 5 pr-review runs per PR, never twice on the same SHA.
+    enforced_by: scripts/agent/pr-review
+  - id: merge-needs-pass
+    aggregate: PullRequest
+    rule: Merge only through automerge, after green CI and REVIEW_PASS of the head SHA.
+    enforced_by: scripts/agent/automerge
+  - id: ledger-append-only
+    aggregate: Dziennik
+    rule: The event ledger is only appended to, never rewritten; unknown types are refused.
+    enforced_by: scripts/agent/zdarzenie (flock, TYPES)

@@ -1,0 +1,20 @@
+# Domain „Dom” (HOM-439, event storming HOM-438): supporting.
+# Home Assistant is ready-made; the dictionary, takeovers and questions are our own.
+domain: home
+name_pl: Dom
+type: supporting
+services: []
+contexts:
+  automation: {name_pl: Automatyka, aggregates: [Urządzenie], owns: "Home Assistant VM 100, hubs, panel Dom"}
+  voice: {name_pl: Asystent głosowy, aggregates: [Słownik głosowy], owns: "glos, pytania, weekly dictionary"}
+pivotal_events: []
+upstream:
+  - "hubs (ACL HA integrations, Matter multi-admin)"
+downstream:
+  - "agent-factory (takeovers feed the dictionary PR)"
+glossary:
+  polecenie: a Polish voice command recognised by HA
+  przejęcie: a command HA did not understand, answered by Claude instead
+  słownik: the Polish voice phrase list; new phrases only through a PR with a dictionary test
+  pytanie: a free question to the assistant, answered by Claude
+  pokój: an HA area; lights are named „Światło <pokój>”

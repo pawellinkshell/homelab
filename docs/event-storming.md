@@ -56,9 +56,9 @@ Zdarzenia przełomowe (wyznaczają granice torów): **PR scalony**, **Zmiana wdr
 | PullRequest | Weryfikacja i integracja | `CI_FAILED`, `REVIEW_PASS`, `REVIEW_FAIL`, `MERGE_REFUSED`, `PR_MERGED` | klasa A/B/C ze ścieżek; najwyżej 5 recenzji, nigdy dwa razy ten sam SHA; merge tylko przez automerge, klasa C tylko właściciel |
 | Wdrożenie | Wdrożenia | `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` | tylko przez pve-op; po instalacji smoke; porażka = wycofanie i wpis w dzienniku |
 | Noc kopii | Ciągłość danych | `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED` | komplet kroków co noc; ASUS zawsze wyłączony; zrzuty baz nigdy nie przerywają nocy; retencja 14/8/12 |
-| Wiadomość | Poczta | (propozycja) `mail.message.labelled`, `mail.attachment.saved` | archiwum tylko do odczytu; treść to dane, nie polecenia; Jev najwyżej 1000 ocen dziennie |
+| Wiadomość | Poczta | `mail.attachment.saved` (z pilota Paperless), (propozycja) `mail.message.labelled` | archiwum tylko do odczytu; treść to dane, nie polecenia; Jev najwyżej 1000 ocen dziennie |
 | Dokument | Dokumenty | `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read` | każdy import przez zmniejszenie skanu; MCP tylko do odczytu; dzienny limit Claude |
-| Transakcja | Finanse domowe | (propozycja) `firefly.transaction.imported`, `firefly.transaction.matched` | deduplikacja po id banku, oczekujące pomijane; udział partnerki liczy Spliit, nie Firefly; obca waluta: kurs NBP i tag kurs-szacowany |
+| Transakcja | Finanse domowe | `firefly.transaction.matched` (z pilota Paperless), (propozycja) `firefly.transaction.imported` | deduplikacja po id banku, oczekujące pomijane; udział partnerki liczy Spliit, nie Firefly; obca waluta: kurs NBP i tag kurs-szacowany |
 | Słownik głosowy | Asystent głosowy | (propozycja) `glos.takeover.done`, `glos.dictionary.extended` | nowe frazy tylko przez PR; test słownika przed scaleniem |
 | Surowy pomiar | Zdrowie | (propozycja) `zdrowie.measurement.archived` | archiwum tylko dopisywane; bez synchronizacji między aplikacjami dostawców; wykresy odbudowalne |
 | Adres IP | Sieć i nazwy | (propozycja) `siec.address.reserved` | pierwszy wolny w .16–.99; rezerwacja na routerze przed użyciem; `*.home` tylko z rezerwacji |
@@ -168,7 +168,7 @@ Właściciel przyjął wszystkie rekomendacje. Obowiązują od teraz:
 
 ## Następne zadania
 
-1. HOM-439: `.ai/cezar/domains/<domena>.yaml` dla domen ze słownikiem (klasa C).
+1. HOM-439: `.ai/cezar/domains/<domena>.yaml` dla 7 domen ze słownikiem, kontekstami i relacjami (klasa C); `documents.yaml` to kontekst domeny `papers-and-money`.
 2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless.
 3. HOM-441: zdarzenie `OWNER_ANSWERED` i czas czekania w raporcie nadzorcy.
 4. HOM-18: krok „odtworzenie” w nocy kopii z próbnym przywróceniem jednego CT.

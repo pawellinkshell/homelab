@@ -1,0 +1,19 @@
+# Domain „Ciągłość danych” (HOM-439, event storming HOM-438): supporting.
+# The nightly backup chain on Lenovo PVE, ASUS PBS and offsite, and its checks.
+domain: data-continuity
+name_pl: Ciągłość danych
+type: supporting
+services: []
+contexts:
+  backup: {name_pl: Kopie zapasowe, aggregates: [Noc kopii], owns: "vzdump, pxar jobs, nightly-backup, offsite, zdarzenia-hostow"}
+pivotal_events: []  # „Noc sprawdzona” has no event yet; a bad night writes INVARIANT_VIOLATED
+upstream:
+  - "all contexts with data (conformist; Paperless publishes an export)"
+downstream:
+  - "agent-factory (Linear bug on a bad night)"
+glossary:
+  noc: one nightly backup run, about 01:55-04:47, while ASUS is awake
+  krok: one step of the night (wake, dumps, vzdump, pxar, offsite, shutdown); started, done or failed
+  noc sprawdzona: the night has every step done without error (invariants noc-kompletna, noc-bez-bledow)
+  retencja: kept copies, 14 daily / 8 weekly / 12 monthly
+  odtworzenie: a restore test of one guest from PBS (HOM-18); not yet an event
