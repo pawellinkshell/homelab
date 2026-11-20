@@ -322,7 +322,7 @@ function renderMatrix(){
 function renderMism(){
   const kinds={'okf-vs-code':'karta ≠ kod/host','no-schedule':'bez harmonogramu','manual-to-automate':'ręczne → do automatyzacji','other':'inne'};
   const ms=DATA.mismatches.filter(x=>state.areas[x.area]&&qmatch(x.desc,x.kind,areaName(x.area)));
-  $('#mism').innerHTML=`<table><tr><th>#</th><th>Obszar</th><th>Rodzaj</th><th>Waga</th><th>Opis</th><th>Zadanie</th><th></th></tr>${ms.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(areaName(x.area))}</td><td>${kinds[x.kind]||x.kind}</td><td class="sev-${x.severity}">${{high:'wysoka',med:'średnia',low:'niska'}[x.severity]}</td><td>${esc(x.desc)}</td><td class="mono">${esc(x.issue||'')}</td><td>${cbtn('mism:'+x.id,'Rozbieżność: '+x.desc.slice(0,60),x.issue)}</td></tr>`).join('')}</table>`;
+  $('#mism').innerHTML=`<table><tr><th>#</th><th>Obszar</th><th>Rodzaj</th><th>Waga</th><th>Opis</th><th>Zadanie</th><th></th></tr>${ms.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(areaName(x.area))}</td><td>${kinds[x.kind]||x.kind}</td><td class="sev-${x.severity}">${{high:'wysoka',med:'średnia',low:'niska'}[x.severity]}</td><td>${esc(x.desc)}</td><td>${x.issue?`<a href="https://linear.app/pawel-linkshell-homelab/issue/${esc(x.issue)}" target="_blank" rel="noopener">${esc(x.issue)}</a>`:''}</td><td>${cbtn('mism:'+x.id,'Rozbieżność: '+x.desc.slice(0,60),x.issue)}</td></tr>`).join('')}</table>`;
 }
 
 /* ---------- dial (doba) ---------- */

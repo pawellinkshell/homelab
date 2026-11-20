@@ -3175,21 +3175,24 @@
    "desc": "Karta: owner-inbox ensure w crontabie co 10 min, ale crontab -l konta claude go nie zawiera (jest node-update, glos-przejecia, zdarzenia-hostow, archiwizuj). Do potwierdzenia.",
    "severity": "high",
    "area": "sesje-agentow",
-   "id": "R03"
+   "id": "R03",
+   "issue": "HOM-418"
   },
   {
    "kind": "okf-vs-code",
    "desc": "handoff-par jest w ~/.local/bin (881 B), ale nie w repo; nadzorca i docs od niego zależą, brak źródła pod kontrolą wersji.",
    "severity": "med",
    "area": "sesje-agentow",
-   "id": "R04"
+   "id": "R04",
+   "issue": "HOM-418"
   },
   {
    "kind": "no-schedule",
    "desc": "User crontab (node-update, zdarzenia-hostow, archiwizuj, glos-przejecia) nie ma manifestu w repo, tylko komentarze HOM.",
    "severity": "low",
    "area": "sesje-agentow",
-   "id": "R05"
+   "id": "R05",
+   "issue": "HOM-418"
   },
   {
    "kind": "other",
@@ -3210,7 +3213,8 @@
    "desc": "pve-op drift nie porównuje deploy/claude-gate; pominięta instalacja jest cicha (HOM-412), tylko ręczne przypomnienie.",
    "severity": "med",
    "area": "dostep-do-hostow",
-   "id": "R08"
+   "id": "R08",
+   "issue": "HOM-420"
   },
   {
    "kind": "manual-to-automate",
@@ -3224,7 +3228,8 @@
    "desc": "Cron archiwizacji 04:20 jest tylko w crontab CT 103, brak pliku w repo (deploy); nie odtworzysz go z repo.",
    "severity": "med",
    "area": "cezar",
-   "id": "R10"
+   "id": "R10",
+   "issue": "HOM-418"
   },
   {
    "kind": "okf-vs-code",
@@ -3245,7 +3250,8 @@
    "desc": "Zapora: 103.fw dopuszcza 8200:8205 i 8206 zgodnie z kartą; czy zastosowana na hoście, niezweryfikowane.",
    "severity": "low",
    "area": "bramka-agentow",
-   "id": "R13"
+   "id": "R13",
+   "issue": "HOM-247"
   },
   {
    "kind": "other",
@@ -3287,7 +3293,8 @@
    "desc": "Harmonogram vzdump (02:00, retencja) jest tylko w /etc/pve/jobs.cfg, poza repo; brak testu zgodności z kartą.",
    "severity": "med",
    "area": "kopie",
-   "id": "R19"
+   "id": "R19",
+   "issue": "HOM-418"
   },
   {
    "kind": "other",
@@ -3308,21 +3315,24 @@
    "desc": "Karta: requirements-narzedzia.txt (iphone-kopia) bez PR-ów, ale renovate.json ma je we wzorcu i wyjątek !deploy/iphone-kopia/**. Karta nieaktualna.",
    "severity": "med",
    "area": "aktualizacje",
-   "id": "R22"
+   "id": "R22",
+   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
    "desc": "deploy/unattended-upgrades/manifest.json targets 101-105,109: brak 106 nas, 107 lab, 108 bramka (konfig tylko przy utworz-ct.sh).",
    "severity": "med",
    "area": "aktualizacje",
-   "id": "R23"
+   "id": "R23",
+   "issue": "HOM-420"
   },
   {
    "kind": "manual-to-automate",
    "desc": "Poza auto-merge: immich, firefly, spliit, zdrowie, vaultwarden, filebrowser, pocket-id, beets, tailnet, wymiana: owner merge i ręczne wdroz.py.",
    "severity": "med",
    "area": "aktualizacje",
-   "id": "R24"
+   "id": "R24",
+   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3357,21 +3367,24 @@
    "desc": "Karta opisuje krok OCR AI jako działający, a docker-compose.yml ma TERMINY_OCR_AI=0 (wyłączony do PR).",
    "severity": "med",
    "area": "paperless",
-   "id": "R29"
+   "id": "R29",
+   "issue": "HOM-419"
   },
   {
    "kind": "okf-vs-code",
    "desc": "deploy/paperless/README.md nadal opisuje ręczne kopiowanie przez ssh docker, mimo manifestu i app-deploy (karta to potwierdza).",
    "severity": "low",
    "area": "paperless",
-   "id": "R30"
+   "id": "R30",
+   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
    "desc": "Obraz terminy buduje się ręcznie (build --pull); app-deploy go nie przebudowuje po zmianie Dockerfile.",
    "severity": "low",
    "area": "paperless",
-   "id": "R31"
+   "id": "R31",
+   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3406,14 +3419,16 @@
    "desc": "firefly, spliit bez manifest.json i poza [apps] pve-op: wdrożenie ręczne przez ssh docker; nie w renowacja AUTO.",
    "severity": "med",
    "area": "finanse",
-   "id": "R36"
+   "id": "R36",
+   "issue": "HOM-417"
   },
   {
    "kind": "okf-vs-code",
    "desc": "Karta finance nie podaje harmonogramu cron.py (03:00); kontener cron tylko na liście.",
    "severity": "low",
    "area": "finanse",
-   "id": "R37"
+   "id": "R37",
+   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
@@ -3427,21 +3442,24 @@
    "desc": "Karta: działa v3.3.6, main przypina v3.4.1 (deploy/immich/docker-compose.yml), niewdrożone; stan hosta niezweryfikowany.",
    "severity": "med",
    "area": "immich",
-   "id": "R39"
+   "id": "R39",
+   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
    "desc": "immich poza renowacja AUTO: aktualizacje Renovate wdrażane ręcznie.",
    "severity": "med",
    "area": "immich",
-   "id": "R40"
+   "id": "R40",
+   "issue": "HOM-420"
   },
   {
    "kind": "other",
    "desc": "immich-power-tools bez manifest.json, poza pve-op [apps]; wdrożenie ręczne.",
    "severity": "low",
    "area": "immich",
-   "id": "R41"
+   "id": "R41",
+   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3455,28 +3473,32 @@
    "desc": "beets i filebrowser bez manifest.json i poza [apps] pve-op: wdrożenie ręczne (ssh docker). Mają tylko README/compose.",
    "severity": "med",
    "area": "media",
-   "id": "R43"
+   "id": "R43",
+   "issue": "HOM-417"
   },
   {
    "kind": "okf-vs-code",
    "desc": "Karta media nie wspomina wymiana ani ezviz-proxy; wymiana ma manifest, ale nie ma jej w renowacja AUTO.",
    "severity": "low",
    "area": "media",
-   "id": "R44"
+   "id": "R44",
+   "issue": "HOM-419"
   },
   {
    "kind": "okf-vs-code",
    "desc": "beets zdjęty z WUD (wud.watch=false), aktualizacje tylko Renovate + ręczny build; ping Navidrome niezweryfikowany.",
    "severity": "low",
    "area": "media",
-   "id": "R45"
+   "id": "R45",
+   "issue": "HOM-419"
   },
   {
    "kind": "other",
    "desc": "vaultwarden: brak manifest.json i brak w pve-op [apps]; wdrożenie ręczne. HOM-359 planuje przeniesienie do CT 109.",
    "severity": "med",
    "area": "vaultwarden",
-   "id": "R46"
+   "id": "R46",
+   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3490,7 +3512,8 @@
    "desc": "zdrowie bez manifest.json i poza pve-op [apps]: wdrożenie ręczne (karta to potwierdza).",
    "severity": "med",
    "area": "zdrowie",
-   "id": "R48"
+   "id": "R48",
+   "issue": "HOM-417"
   },
   {
    "kind": "manual-to-automate",
@@ -3504,7 +3527,8 @@
    "desc": "Brak karty OKF dla SSO: wiedza tylko w deploy/pocket-id/README.md; HOM-359 planuje przeniesienie do CT 109.",
    "severity": "med",
    "area": "sso",
-   "id": "R50"
+   "id": "R50",
+   "issue": "HOM-419"
   },
   {
    "kind": "other",
@@ -3525,21 +3549,24 @@
    "desc": "docs/lenovo-pve.md:205 mówi, że HA jest pusty (bez integracji); karta i inne docs: Hue, Matter, Tuya, LG, Samsung wdrożone",
    "severity": "med",
    "area": "dom-ha",
-   "id": "R53"
+   "id": "R53",
+   "issue": "HOM-419"
   },
   {
    "kind": "other",
    "desc": "Karta smart-home nie wspomina pakietu deploy/ha-asus-ladowanie (HOM-20, niewdrożony); brak terminu wdrożenia",
    "severity": "low",
    "area": "dom-ha",
-   "id": "R54"
+   "id": "R54",
+   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
    "desc": "Automatyki HA (Ściemniacze, Pranie, Zmywarka, Piekarnik) wkleja właściciel w UI; bramka nie ma automations, YAML tylko w docs",
    "severity": "med",
    "area": "dom-ha",
-   "id": "R55"
+   "id": "R55",
+   "issue": "HOM-421"
   },
   {
    "kind": "manual-to-automate",
@@ -3553,28 +3580,32 @@
    "desc": "Brak osobnej kopii HA (tylko vzdump VM 100); karta nie opisuje backupu ani odtwarzania HA. Konfig HomeKit Bridge tylko w HA",
    "severity": "low",
    "area": "dom-ha",
-   "id": "R57"
+   "id": "R57",
+   "issue": "HOM-419"
   },
   {
    "kind": "other",
    "desc": "Cron pon 06:40 instalowany ręcznie (przejecia.py --zainstaluj-cron), nie w repo/manifeście; obecność wpisu w CT 103 niezweryfikowana",
    "severity": "med",
    "area": "glos",
-   "id": "R58"
+   "id": "R58",
+   "issue": "HOM-418"
   },
   {
    "kind": "manual-to-automate",
    "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; deploy/glos/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
    "severity": "med",
    "area": "glos",
-   "id": "R59"
+   "id": "R59",
+   "issue": "HOM-421"
   },
   {
    "kind": "okf-vs-code",
    "desc": "Karta: ha-zdania kopiuje owner lub ha-admin, ale OPERACJE w ha_admin.py nie mają zapisu plików custom_sentences",
    "severity": "low",
    "area": "glos",
-   "id": "R60"
+   "id": "R60",
+   "issue": "HOM-421"
   },
   {
    "kind": "other",
@@ -3595,21 +3626,24 @@
    "kind": "okf-vs-code",
    "severity": "med",
    "desc": "Klasa B w scripts/agent/automerge (APP_STACKS) obejmuje beets, filebrowser, firefly, immich-power-tools, a pve-op [apps] stacks ich nie ma: agent może scalić PR, ale nie może go wdrożyć (ręczne wdrożenie).",
-   "id": "R63"
+   "id": "R63",
+   "issue": "HOM-417"
   },
   {
    "area": "aktualizacje",
    "kind": "manual-to-automate",
    "severity": "med",
    "desc": "Stosy bez manifest.json (firefly, spliit, zdrowie, vaultwarden, beets, filebrowser, immich-power-tools) wdraża się ręcznie (wdroz.py lub właściciel); brak drift i app-rollback.",
-   "id": "R64"
+   "id": "R64",
+   "issue": "HOM-417"
   },
   {
    "area": "sesje-agentow",
    "kind": "no-schedule",
    "severity": "med",
    "desc": "Crontab CT 103 (node-update 05:25, przejęcia pon 06:40, zdarzenia-hostow co 15 min, archiwizuj 04:20) nie ma pliku w repo: po odtworzeniu CT 103 harmonogramy trzeba odtworzyć z pamięci.",
-   "id": "R65"
+   "id": "R65",
+   "issue": "HOM-418"
   }
  ],
  "presets": [
