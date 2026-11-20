@@ -1,9 +1,9 @@
 ---
 type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
-code_refs: [deploy/homepage/**, scripts/homepage/**, .claude/skills/frontend-design/**]
+code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-updated: 2026-11-19
+updated: 2026-11-20
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 109
@@ -36,11 +36,11 @@ stale_after: 2027-02-11T00:00:00Z
 - Tile „HTTPS w domu (lab.home)” (group „Sieć”, CT 107, HOM-230) links `https://lab.home`; siteMonitor on `http://192.168.51.24/homelab-ca.crt`. Next to it „Logowanie (Pocket ID)” (HOM-231) links `https://lab.home:1411`, siteMonitor `http://192.168.51.12:1411/healthz` (204); Gatus probes the same path. „Jedno logowanie (forward auth)” (HOM-317) links `https://lab.home:4180`, siteMonitor and Gatus `http://192.168.51.12:4180/ping` (200 `OK`). The admin Homepage itself stays on HTTP (card `lab-https`); tile „Panel Dom” (group „Sieć”) links the family panel.
 - Family panel „Dom” (HOM-245): container `homepage-dom` (same pinned image, no `.env`), config `dom/` (own `settings.yaml`, `services.yaml`, `custom.css`, `custom.js`; manifest restarts `homepage-dom` on settings/js), port 3001, `https://lab.home:3001`, `HOMEPAGE_ALLOWED_HOSTS` lists both. Only app shortcuts as big icons (CSS grid, 3 per row on phone) + tile „Czy wszystko działa” = `customapi` on hoststats `GET /api/dom` (last Gatus result of the probes in `DOM_APPS`; 🟢/🔴 list/⚪). Never add data widgets, host/agent/backup/update tiles or browser calls to `http://` APIs there. `check_homepage.py` checks only `config/`; `test_hoststats_dom.py` checks `DOM_APPS` names against `gatus/config.yaml`. Access: groups `admin`/`rodzina` via `import sso admin,rodzina` after HOM-317; admin panel behind `import sso admin` is HOM-337 (needs HTTPS for summary, gate and chart iframes, then close :3000).
 - Disk colours: green <80 %, yellow 80–89 %, red ≥90 %. ASUS "uśpiony" outside the backup window is normal.
+- Audit map (HOM-415): static `audyt/index.html` mounted ro at `/app/public/audyt` (tile „Audyt”, group „Stan”); built by `python3 scripts/audyt/buduj.py` from curated `scripts/audyt/audyt.json` + timers, policy `[apps]`, manifests, tiles, address table, OKF index; `--sprawdz` fails when stale. Rebuild when you change those sources or a finding is fixed (edit `audyt.json`), deploy restarts homepage.
 
 ## Look changes (HOM-239, HOM-238 rebuild)
 - Before changing the look (`custom.css`, `custom.js`, `layout`, tile text): use skill `frontend-design`, but the panel is a daily tool used mostly on iPhone: legibility, density and one consistent system over novelty; only CSS/JS on top of Homepage, no fork.
-- Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px, ~30 s per page; `--panel dom` = family panel, HOM-245); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names). Preview runs in CT 109 (`ssh krytyczne`, throwaway containers with `--memory`, config/.env/hoststats data from live /opt/homepage there, published on 192.168.51.26:39000+); Gotenberg stays in CT 101 and reaches it over LAN (HOM-369). Needs the HOM-367 cutover.
-- Preview: toggles and menu badges fail there (CORS `:3000` only) — expected.
+- Screenshots: `python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx` (all pages, 1440 + 390 px, ~30 s per page; `--panel dom` = family panel, HOM-245); look at them yourself, then link the Linear comment in the PR. Never commit screenshots (balances, document names). Preview runs in CT 109 (`ssh krytyczne`, throwaway containers with `--memory`, config/.env/hoststats data from live /opt/homepage there, published on 192.168.51.26:39000+); Gotenberg stays in CT 101 and reaches it over LAN (HOM-369). Needs the HOM-367 cutover. Preview: toggles and menu badges fail there (CORS `:3000` only), expected.
 
 ## Do
 1. New tile → existing group in `config/services.yaml` (link, description, `proxmoxNode`/`proxmoxVMID`); own login → `· login: <login>` at the end, quoted (`: ` breaks YAML), as in docs/logowanie.md „Gdzie jaki login”, not on panel Dom (HOM-407).

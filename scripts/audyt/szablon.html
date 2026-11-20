@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audyt homelaba — mapa workflowów, automatyzacji i bramek (HOM-415)</title>
+<style>
+/* Design: „szafa serwerowa nocą” — granatowy atrament, trzy lampki sygnałowe (auto / hybryda / ręcznie)
+   jako jedyny kolorowy kod; wyrazisty element to tarcza doby w nagłówku. Bez zewnętrznych fontów (LAN). */
+:root{--bg:#121a24;--panel:#1a2533;--panel2:#22303f;--line:#2b3b4e;--txt:#dde6ef;--mut:#8597ab;--auto:#3cc6a0;--hybrid:#e9b44c;--manual:#ee6a5f;--acc:#8fb8ff;
+  --head:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+h1,h3,h4,nav.tabs button{font-family:var(--head)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+header{padding:14px 18px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center}
+header h1{font-size:26px;margin:0 0 6px;font-weight:600;letter-spacing:.01em}
+header .meta{color:var(--mut);font-size:13px;max-width:72ch}
+header .lead{max-width:72ch;margin:0 0 6px}
+#dial{width:210px;height:210px}
+#dial text{font-family:var(--head)}
+@media (max-width:700px){header{grid-template-columns:1fr}#dial{margin:auto}}
+.layout{display:grid;grid-template-columns:290px 1fr;min-height:calc(100vh - 50px)}
+aside{border-right:1px solid var(--line);padding:12px;background:var(--panel);overflow:auto;max-height:calc(100vh - 50px);position:sticky;top:0}
+aside h3{font-size:14px;font-weight:600;color:var(--mut);margin:16px 0 6px}
+aside label{display:flex;gap:6px;align-items:center;padding:2px 0;cursor:pointer;font-size:13px}
+aside label .cnt{margin-left:auto;color:var(--mut);font-size:11px}
+.presets button,.btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin:2px 2px 2px 0;cursor:pointer;font-size:12px}
+.presets button:hover,.btn:hover{border-color:var(--acc)}
+.presets button.on{border-color:var(--acc);background:#1e3a5f}
+main{padding:0 0 260px 0;min-width:0}
+nav.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 12px;background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+nav.tabs button{background:none;border:none;color:var(--mut);padding:10px 12px;cursor:pointer;font-size:13px;border-bottom:2px solid transparent}
+nav.tabs button.on{color:var(--txt);border-bottom-color:var(--acc)}
+section.view{display:none;padding:14px 18px}
+section.view.on{display:block}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.k-auto{background:var(--auto)}.k-hybrid{background:var(--hybrid)}.k-manual{background:var(--manual)}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--mut);margin-right:4px}
+.pill.auto{color:var(--auto);border-color:#14532d}.pill.hybrid{color:var(--hybrid);border-color:#78350f}.pill.manual{color:var(--manual);border-color:#7f1d1d}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.card h4{margin:0 0 4px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card .sub{color:var(--mut);font-size:12px}
+.steps{margin:6px 0 0;padding:0;list-style:none}
+.steps li{display:flex;gap:8px;align-items:flex-start;padding:3px 0;border-top:1px dashed #232934}
+.steps li .dot{margin-top:5px}
+.steps li .when{color:var(--mut);font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}
+.cmt{cursor:pointer;color:var(--mut);font-size:11px;margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 6px;background:none}
+.cmt:hover{color:var(--acc);border-color:var(--acc)}
+.has-cmt{outline:1px solid var(--acc)}
+/* graph */
+#graphWrap{position:relative;border:1px solid var(--line);border-radius:8px;background:#0f1620;overflow:hidden}
+#graph{width:100%;height:640px;display:block;cursor:grab;touch-action:none}
+.legend{position:absolute;left:10px;bottom:8px;background:rgba(22,26,33,.92);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:11px}
+.legend span{display:inline-flex;align-items:center;gap:4px;margin-right:10px}
+.zoom{position:absolute;right:10px;top:10px}
+#tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;max-width:360px;display:none;z-index:50}
+/* timeline */
+.tl{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 10px 10px 170px;overflow-x:auto}
+.tl .row{position:relative;height:24px;border-top:1px solid #20262f}
+.tl .row .lbl{position:absolute;left:-162px;width:156px;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;top:3px}
+.tl .ev{position:absolute;top:4px;height:16px;border-radius:3px;font-size:10px;line-height:16px;padding:0 3px;color:#0b0d11;white-space:nowrap;overflow:hidden;cursor:default;min-width:4px}
+.tl .axis{position:relative;height:18px;font-size:10px;color:var(--mut)}
+.tl .axis span{position:absolute;transform:translateX(-50%)}
+.tl .band{position:absolute;top:0;bottom:0;background:rgba(96,165,250,.07);border-left:1px dashed #1e3a5f;border-right:1px dashed #1e3a5f;pointer-events:none}
+/* lifecycle */
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.flow .st{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;width:170px;cursor:pointer}
+.flow .st.sel{border-color:var(--acc)}
+.flow .st b{display:block;font-size:13px}
+.flow .arrow{align-self:center;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:500;font-size:12px}
+.sev-high{color:#f87171}.sev-med{color:#fbbf24}.sev-low{color:var(--mut)}
+/* prompt */
+#promptBox{position:fixed;left:290px;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px 18px;z-index:20}
+#promptBox textarea{width:100%;height:150px;background:#0f1620;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+#promptBox .bar{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+#promptBox .bar b{font-size:13px}
+#copied{color:var(--auto);font-size:12px;display:none}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;width:min(520px,92vw)}
+dialog textarea{width:100%;height:110px;background:#0f1620;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px}
+.cmtlist div{font-size:12px;border-top:1px solid var(--line);padding:4px 0;display:flex;gap:6px}
+.cmtlist div span{flex:1}
+input[type=search]{width:100%;background:#0f1620;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.muted{color:var(--mut)}
+.note{font-size:12px;color:var(--mut);margin:4px 0 10px}
+@media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}#promptBox{left:0}}
+</style>
+</head>
+<body>
+<header>
+  <svg id="dial" viewBox="-110 -110 220 220" role="img" aria-label="Doba homelaba: zadania na tarczy 24-godzinnej"></svg>
+  <div>
+    <h1>Jak działa homelab</h1>
+    <p class="lead">Co uruchamia się samo, co robi agent, a co czeka na Ciebie. Tarcza obok to doba: kreski to zadania o stałej godzinie, łuk to okno pracy ASUS-a z kopiami.</p>
+    <div class="meta" id="hdrMeta"></div>
+  </div>
+</header>
+<div class="layout">
+<aside>
+  <h3>Widoki (presety)</h3>
+  <div class="presets" id="presets"></div>
+  <h3>Szukaj</h3>
+  <input type="search" id="q" placeholder="np. vzdump, Paperless, token…">
+  <h3>Rodzaj automatyzacji</h3>
+  <div id="kinds"></div>
+  <h3>Obszary <button class="btn" id="allA">wszystkie</button><button class="btn" id="noA">żaden</button></h3>
+  <div id="areas"></div>
+  <h3>Typy połączeń (graf)</h3>
+  <div id="ctypes"></div>
+  <h3>Twoje komentarze (<span id="cmtN">0</span>)</h3>
+  <div class="cmtlist" id="cmtList"><div class="muted">Kliknij „+ uwaga” przy kroku, węzeł grafu lub rozbieżność.</div></div>
+</aside>
+<main>
+  <nav class="tabs" id="tabs"></nav>
+  <section class="view" id="v-graf">
+    <p class="note">Graf połączeń: hosty, usługi, agenci i źródła zewnętrzne. Przeciągnij tło, kółko = przybliżenie, najechanie = szczegóły, klik = uwaga. Filtry z lewej działają na krawędzie i węzły.</p>
+    <div id="graphWrap">
+      <svg id="graph"></svg>
+      <div class="zoom"><button class="btn" data-z="1.2">+</button><button class="btn" data-z="0.83">−</button><button class="btn" data-z="0">reset</button></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </section>
+  <section class="view" id="v-czas">
+    <p class="note">Co i kiedy się uruchamia (czas lokalny, Europe/Warsaw). Pasmo niebieskie = okno pracy ASUS (~01:55–04:47). Zadania „ciągłe” (kontenery, co N min) jako pasek na całą dobę.</p>
+    <div style="margin-bottom:8px"><button class="btn" id="tlDay">Doba</button><button class="btn" id="tlWeek">Tydzień</button></div>
+    <div class="tl" id="tl"></div>
+    <h3 style="margin-top:18px">Bez harmonogramu (uruchamiane ręcznie lub zdarzeniem)</h3>
+    <div id="tlNone"></div>
+  </section>
+  <section class="view" id="v-cykl">
+    <p class="note">Cykl życia zmiany i aplikacji: od zadania w Linear do codziennego użytkowania. Kliknij etap, żeby zobaczyć szczegóły, warunki i bramki.</p>
+    <div class="flow" id="flow"></div>
+    <div id="flowDetail" style="margin-top:12px"></div>
+  </section>
+  <section class="view" id="v-bramki">
+    <p class="note">Bramki: co zatrzymuje zmianę lub polecenie, kto je przepuszcza.</p>
+    <div id="gates" class="grid2"></div>
+  </section>
+  <section class="view" id="v-wf">
+    <p class="note">Wszystkie workflowy wg obszaru. Kropka: <span class="dot k-auto"></span> automatyczny, <span class="dot k-hybrid"></span> hybrydowy (agent + właściciel), <span class="dot k-manual"></span> ręczny.</p>
+    <div id="wf"></div>
+  </section>
+  <section class="view" id="v-mapa">
+    <p class="note">Macierz pokrycia: dla każdej aplikacji/hosta — kafelek Homepage, kopia, aktualizacje, wdrożenie, monitoring.</p>
+    <div id="matrix"></div>
+  </section>
+  <section class="view" id="v-adresy">
+    <p class="note">Adresy usług w LAN i nazwy w Tailscale (z docs/service-addresses.md przy każdym przebudowaniu strony).</p>
+    <div id="addr"></div>
+    <h3 style="margin-top:18px">Karty OKF (wiedza dla agentów)</h3>
+    <div id="okf"></div>
+  </section>
+  <section class="view" id="v-roz">
+    <p class="note">Rozbieżności: karta OKF vs kod/host, zadania bez harmonogramu, ręczne kroki do zautomatyzowania. Kolumna „Zadanie” = utworzone zadanie HOM.</p>
+    <div id="mism"></div>
+  </section>
+</main>
+</div>
+<div id="promptBox">
+  <div class="bar"><b>Prompt dla agenta</b><span class="muted" style="font-size:12px">— powstaje z filtrów i Twoich uwag</span><button class="btn" id="copy" style="margin-left:auto">Kopiuj prompt</button><span id="copied">Skopiowano!</span></div>
+  <textarea id="prompt" readonly></textarea>
+</div>
+<div id="tip"></div>
+<dialog id="dlg">
+  <form method="dialog">
+    <b id="dlgT"></b><div class="muted mono" id="dlgS" style="margin:4px 0 8px"></div>
+    <textarea id="dlgX" placeholder="Twoja uwaga, pytanie albo polecenie dla agenta…"></textarea>
+    <div style="text-align:right;margin-top:8px"><button class="btn" value="cancel">Anuluj</button><button class="btn" id="dlgOk" value="ok">Zapisz</button></div>
+  </form>
+</dialog>
+<script>
+const DATA = __DATA__;
+const KINDS = {auto:'automatyczny',hybrid:'hybrydowy (agent + właściciel)',manual:'ręczny'};
+const CTYPES = {api:['#3b82f6','API / HTTP',''],ssh:['#10b981','SSH / polecenie','6,3'],token:['#f97316','token (nazwa)','8,4'],deploy:['#a855f7','wdrożenie / pliki','4,4'],file:['#6b7280','plik / dysk','2,3'],schedule:['#ee6a5f','harmonogram / zdarzenie','1,4']};
+const LAYERS = DATA.layers;
+const DEFAULTS = {areas:Object.fromEntries(DATA.areas.map(a=>[a.id,true])),kinds:{auto:true,hybrid:true,manual:true},ctypes:Object.fromEntries(Object.keys(CTYPES).map(k=>[k,true])),q:'',tab:'graf',tl:'day'};
+const state = JSON.parse(JSON.stringify(DEFAULTS));
+state.comments=[]; state.preset=null; state.flowSel=0;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const areaName=id=>(DATA.areas.find(a=>a.id===id)||{name:id}).name;
+const qmatch=(...t)=>!state.q||t.join(' ').toLowerCase().includes(state.q.toLowerCase());
+function wfKind(w){const k=new Set(w.steps.map(s=>s.kind));return k.has('manual')&&!k.has('auto')?'manual':(k.size===1?[...k][0]:'hybrid')}
+function wfVisible(a,w){return state.areas[a.id]&&w.steps.some(s=>state.kinds[s.kind])&&qmatch(a.name,w.name,w.schedule,w.source,w.host,...w.steps.map(s=>s.name+' '+s.when))}
+
+/* ---------- sidebar ---------- */
+function buildSidebar(){
+  $('#hdrMeta').textContent=`Stan na ${DATA.meta.date} (repo ${DATA.meta.commit}, HOM-415): ${DATA.areas.length} obszarów, ${DATA.areas.reduce((n,a)=>n+a.workflows.length,0)} workflowów, ${DATA.timeline.length} harmonogramów, ${DATA.mismatches.length} rozbieżności.`;
+  $('#presets').innerHTML=DATA.presets.map((p,i)=>`<button data-p="${i}" title="${esc(p.desc)}">${esc(p.name)}</button>`).join('');
+  $('#presets').onclick=e=>{const i=e.target.dataset.p;if(i==null)return;applyPreset(+i)};
+  const cnt={auto:0,hybrid:0,manual:0};DATA.areas.forEach(a=>a.workflows.forEach(w=>w.steps.forEach(s=>cnt[s.kind]=(cnt[s.kind]||0)+1)));
+  $('#kinds').innerHTML=Object.entries(KINDS).map(([k,v])=>`<label><input type="checkbox" data-k="${k}" checked><span class="dot k-${k}"></span>${v}<span class="cnt">${cnt[k]} kroków</span></label>`).join('');
+  $('#kinds').onchange=e=>{state.kinds[e.target.dataset.k]=e.target.checked;state.preset=null;updateAll()};
+  $('#areas').innerHTML=DATA.groups.map(g=>`<div class="muted" style="font-size:11px;margin-top:6px">${esc(g.name)}</div>`+DATA.areas.filter(a=>a.group===g.id).map(a=>`<label><input type="checkbox" data-a="${a.id}" checked>${esc(a.name)}<span class="cnt">${a.workflows.length}</span></label>`).join('')).join('');
+  $('#areas').onchange=e=>{state.areas[e.target.dataset.a]=e.target.checked;state.preset=null;updateAll()};
+  $('#allA').onclick=()=>{for(const k in state.areas)state.areas[k]=true;state.preset=null;updateAll()};
+  $('#noA').onclick=()=>{for(const k in state.areas)state.areas[k]=false;state.preset=null;updateAll()};
+  $('#ctypes').innerHTML=Object.entries(CTYPES).map(([k,[c,l,d]])=>`<label><input type="checkbox" data-c="${k}" checked><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="${c}" stroke-width="2" stroke-dasharray="${d}"/></svg>${l}</label>`).join('');
+  $('#ctypes').onchange=e=>{state.ctypes[e.target.dataset.c]=e.target.checked;updateAll()};
+  $('#q').oninput=e=>{state.q=e.target.value;updateAll()};
+  const tabs=[['graf','Graf połączeń'],['czas','Oś czasu'],['cykl','Cykl życia'],['bramki','Bramki'],['wf','Workflowy'],['mapa','Pokrycie'],['adresy','Adresy i Tailscale'],['roz','Rozbieżności']];
+  $('#tabs').innerHTML=tabs.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+  $('#tabs').onclick=e=>{if(e.target.dataset.t){state.tab=e.target.dataset.t;updateAll()}};
+  $('#tlDay').onclick=()=>{state.tl='day';updateAll()};$('#tlWeek').onclick=()=>{state.tl='week';updateAll()};
+  $('#copy').onclick=()=>{navigator.clipboard.writeText($('#prompt').value).then(()=>{$('#copied').style.display='inline';setTimeout(()=>$('#copied').style.display='none',1400)})};
+}
+function applyPreset(i){
+  const p=DATA.presets[i];state.preset=i;
+  for(const k in state.areas)state.areas[k]=!p.areas||p.areas.includes(k);
+  state.kinds={auto:true,hybrid:true,manual:true};if(p.kinds){for(const k in state.kinds)state.kinds[k]=p.kinds.includes(k)}
+  if(p.tab)state.tab=p.tab;updateAll();
+}
+function syncSidebar(){
+  document.querySelectorAll('#areas input').forEach(i=>i.checked=state.areas[i.dataset.a]);
+  document.querySelectorAll('#kinds input').forEach(i=>i.checked=state.kinds[i.dataset.k]);
+  document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',+b.dataset.p===state.preset));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===state.tab));
+  document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+state.tab));
+  $('#tlDay').classList.toggle('on',state.tl==='day');$('#tlWeek').classList.toggle('on',state.tl==='week');
+}
+
+/* ---------- comments ---------- */
+let dlgTarget=null;
+function openComment(target,label,sub){dlgTarget={target,label,sub};$('#dlgT').textContent=label;$('#dlgS').textContent=sub||'';const ex=state.comments.find(c=>c.target===target);$('#dlgX').value=ex?ex.text:'';$('#dlg').showModal();}
+$('#dlg').addEventListener('close',()=>{if($('#dlg').returnValue!=='ok'||!dlgTarget)return;const t=$('#dlgX').value.trim();state.comments=state.comments.filter(c=>c.target!==dlgTarget.target);if(t)state.comments.push({...dlgTarget,text:t});updateAll();});
+function renderComments(){
+  $('#cmtN').textContent=state.comments.length;
+  $('#cmtList').innerHTML=state.comments.length?state.comments.map((c,i)=>`<div><span><b>${esc(c.label)}</b>: ${esc(c.text.slice(0,80))}</span><button class="cmt" data-d="${i}">usuń</button></div>`).join(''):'<div class="muted">Kliknij „+ uwaga” przy kroku, węzeł grafu lub rozbieżność.</div>';
+  $('#cmtList').onclick=e=>{if(e.target.dataset.d!=null){state.comments.splice(+e.target.dataset.d,1);updateAll()}};
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;openComment(b.dataset.cm,b.dataset.cl,b.dataset.cs)});
+const cbtn=(t,l,s)=>`<button class="cmt" data-cm="${esc(t)}" data-cl="${esc(l)}" data-cs="${esc(s||'')}">${state.comments.some(c=>c.target===t)?'✎ uwaga':'+ uwaga'}</button>`;
+
+/* ---------- graph ---------- */
+let view={x:0,y:0,k:1};
+function nodeAreas(id){const s=new Set();DATA.edges.forEach(e=>{if(e.from===id||e.to===id)e.areas.forEach(a=>s.add(a))});return s}
+function renderGraph(){
+  const svg=$('#graph');const W=svg.clientWidth||1100;
+  const edges=DATA.edges.filter(e=>state.ctypes[e.type]&&e.areas.some(a=>state.areas[a])&&qmatch(e.from,e.to,e.label,DATA.nodes[e.from]?.label,DATA.nodes[e.to]?.label));
+  const used=new Set();edges.forEach(e=>{used.add(e.from);used.add(e.to)});
+  const pos={};const per=Math.max(4,Math.floor((W-140)/120));const bands=[];let y0=0;
+  LAYERS.forEach((L,li)=>{const ids=Object.keys(DATA.nodes).filter(n=>DATA.nodes[n].layer===L.id&&used.has(n)).sort((a,b)=>DATA.nodes[a].label.localeCompare(DATA.nodes[b].label,'pl'));
+    const rows=Math.max(1,Math.ceil(ids.length/per));const bh=rows*54+30;bands.push({y:y0,h:bh,name:L.name});
+    ids.forEach((n,i)=>{const r=Math.floor(i/per),inRow=Math.min(per,ids.length-r*per),c=i%per;const step=(W-140)/inRow;pos[n]={x:120+step*(c+.5),y:y0+34+r*54+(c%2?8:-2)}});y0+=bh;});
+  const H=Math.max(y0,300);svg.style.height=H+'px';
+  let h=`<defs>${Object.entries(CTYPES).map(([k,[c]])=>`<marker id="ah-${k}" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="${c}"/></marker>`).join('')}</defs><g transform="translate(${view.x},${view.y}) scale(${view.k})">`;
+  bands.forEach((B,li)=>{h+=`<rect x="-2000" y="${B.y}" width="${W+4000}" height="${B.h}" fill="${li%2?'#141e2a':'#101822'}"/><text x="8" y="${B.y+15}" fill="#8597ab" font-size="12">${esc(B.name)}</text>`});
+  edges.forEach(e=>{const a=pos[e.from],b=pos[e.to];if(!a||!b)return;const [c,,d]=CTYPES[e.type];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2-30;
+    h+=`<path d="M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}" fill="none" stroke="${c}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="${d}" marker-end="url(#ah-${e.type})" data-tip="${esc(DATA.nodes[e.from]?.label+' → '+DATA.nodes[e.to]?.label+': '+e.label+' ['+e.areas.map(areaName).join(', ')+']')}"/>`});
+  Object.entries(pos).forEach(([id,p])=>{const n=DATA.nodes[id];const w=Math.max(70,n.label.length*6.6+14);const cm=state.comments.some(c=>c.target==='node:'+id);
+    h+=`<g class="nd" data-n="${id}" transform="translate(${p.x-w/2},${p.y-14})" style="cursor:pointer"><rect width="${w}" height="28" rx="6" fill="${n.color}" stroke="${cm?'#8fb8ff':'#000'}" stroke-width="${cm?2:1}"/><text x="${w/2}" y="18" text-anchor="middle" font-size="11.5" fill="#111">${esc(n.label)}</text></g>`});
+  svg.innerHTML=h+'</g>';
+  $('#legend').innerHTML=Object.entries(CTYPES).map(([k,[c,l,d]])=>`<span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="${c}" stroke-width="2" stroke-dasharray="${d}"/></svg>${l}</span>`).join('')+`<br>${edges.length} połączeń, ${Object.keys(pos).length} węzłów`;
+}
+(function graphEvents(){
+  const svg=$('#graph');let drag=null;
+  svg.addEventListener('mousedown',e=>{if(e.target.closest('.nd'))return;drag={x:e.clientX-view.x,y:e.clientY-view.y};svg.style.cursor='grabbing'});
+  window.addEventListener('mousemove',e=>{if(drag){view.x=e.clientX-drag.x;view.y=e.clientY-drag.y;renderGraph()}
+    const t=e.target.closest&&e.target.closest('[data-tip],.nd');const tip=$('#tip');
+    if(t){let s;if(t.classList.contains('nd')){const n=DATA.nodes[t.dataset.n];s=`<b>${esc(n.label)}</b><br>${esc(n.desc||'')}<br><span class="muted">obszary: ${[...nodeAreas(t.dataset.n)].map(areaName).join(', ')}</span>`}else s=esc(t.dataset.tip);tip.innerHTML=s;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+12)+'px'}else tip.style.display='none'});
+  window.addEventListener('mouseup',()=>{drag=null;svg.style.cursor='grab'});
+  svg.addEventListener('wheel',e=>{e.preventDefault();view.k*=e.deltaY<0?1.1:.9;renderGraph()},{passive:false});
+  svg.addEventListener('click',e=>{const g=e.target.closest('.nd');if(g){const n=DATA.nodes[g.dataset.n];openComment('node:'+g.dataset.n,n.label,n.desc)}});
+  document.querySelector('.zoom').onclick=e=>{const z=+e.target.dataset.z;if(isNaN(z))return;if(z===0)view={x:0,y:0,k:1};else view.k*=z;renderGraph()};
+})();
+
+/* ---------- timeline ---------- */
+function renderTimeline(){
+  const ev=DATA.timeline.filter(t=>state.areas[t.area]&&state.kinds[t.kind]&&qmatch(t.name,t.when,t.host));
+  const week=state.tl==='week';const span=week?7*1440:1440;const W=week?1400:1100;
+  const X=m=>m/span*W;
+  let ax='';if(week){['pon','wt','śr','czw','pt','sob','nd'].forEach((d,i)=>ax+=`<span style="left:${X(i*1440+720)}px">${d}</span>`)}else for(let hh=0;hh<=24;hh+=2)ax+=`<span style="left:${X(hh*60)}px">${String(hh).padStart(2,'0')}:00</span>`;
+  let rows='';
+  ev.forEach(t=>{let bars='';const col=t.kind==='auto'?'#3cc6a0':t.kind==='hybrid'?'#e9b44c':'#ee6a5f';
+    const days=week?(t.days||[0,1,2,3,4,5,6]):[0];
+    days.forEach(d=>{const base=week?d*1440:0;
+      if(t.every){bars+=`<div class="ev" style="left:${X(base)}px;width:${X(1440)-1}px;background:${col}55;color:#e6e9ef">co ${t.every} min</div>`}
+      else (t.at||[]).forEach(([hh,mm])=>{const m=hh*60+mm;const dur=t.dur||20;bars+=`<div class="ev" style="left:${X(base+m)}px;width:${Math.max(X(dur),week?3:28)}px;background:${col}" title="${esc(t.name+' — '+t.when)}">${week?'':String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')}</div>`})});
+    rows+=`<div class="row" title="${esc(t.name+' — '+t.when+' — '+t.host+' — '+t.source)}"><div class="lbl">${esc(t.name)}</div>${bars}</div>`});
+  let bands='';const days=week?7:1;for(let d=0;d<days;d++)bands+=`<div class="band" style="left:${170+X(d*1440+115)}px;width:${X(172)}px"></div>`;
+  $('#tl').innerHTML=`<div style="position:relative;width:${W}px">${'' }<div class="axis">${ax}</div>${rows||'<div class="muted">Brak zadań dla filtrów.</div>'}</div>`;
+  $('#tl').insertAdjacentHTML('afterbegin',bands);
+  const none=[];DATA.areas.forEach(a=>a.workflows.forEach(w=>{if(wfVisible(a,w)&&/(ręcz|zdarzen|przy PR|na żądanie|manual|event|brak)/i.test(w.schedule+' '+w.trigger))none.push([a,w])}));
+  $('#tlNone').innerHTML=none.map(([a,w])=>`<span class="pill ${wfKind(w)}" title="${esc(w.schedule)}">${esc(a.name)}: ${esc(w.name)}</span>`).join(' ')||'<span class="muted">—</span>';
+}
+
+/* ---------- lifecycle ---------- */
+function renderFlow(){
+  $('#flow').innerHTML=DATA.lifecycle.map((s,i)=>`${i?'<span class="arrow">→</span>':''}<div class="st ${i===state.flowSel?'sel':''}" data-i="${i}"><b>${i+1}. ${esc(s.name)}</b><span class="pill ${s.kind}">${KINDS[s.kind].split(' ')[0]}</span><div class="sub muted" style="font-size:11px;margin-top:3px">${esc(s.short)}</div></div>`).join('');
+  $('#flow').onclick=e=>{const st=e.target.closest('.st');if(st){state.flowSel=+st.dataset.i;updateAll()}};
+  const s=DATA.lifecycle[state.flowSel];
+  $('#flowDetail').innerHTML=`<div class="card"><h4>${esc(s.name)} <span class="pill ${s.kind}">${KINDS[s.kind]}</span>${cbtn('cykl:'+s.name,'Cykl: '+s.name,s.short)}</h4><div>${esc(s.desc)}</div>
+   <ul class="steps">${s.points.map(p=>`<li><span class="dot k-${p.kind}"></span><div>${esc(p.name)}<div class="when">${esc(p.when)}</div></div></li>`).join('')}</ul>
+   ${s.gates?.length?`<div style="margin-top:6px">Bramki: ${s.gates.map(g=>`<span class="pill">${esc(g)}</span>`).join('')}</div>`:''}<div class="sub mono" style="margin-top:6px">${esc(s.source||'')}</div></div>`;
+}
+
+/* ---------- gates ---------- */
+function renderGates(){
+  $('#gates').innerHTML=DATA.gates.filter(g=>qmatch(g.name,g.desc,...(g.rows||[]).flat())).map(g=>`<div class="card"><h4>${esc(g.name)}${cbtn('gate:'+g.name,'Bramka: '+g.name,g.source)}</h4><div>${esc(g.desc)}</div>
+   ${g.rows?`<table style="margin-top:6px">${g.rows.map((r,i)=>`<tr>${r.map(c=>i===0&&g.head?`<th>${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`:''}<div class="sub mono" style="margin-top:6px">${esc(g.source||'')}</div></div>`).join('');
+}
+
+/* ---------- workflows ---------- */
+function renderWf(){
+  let h='';DATA.areas.forEach(a=>{if(!state.areas[a.id])return;const ws=a.workflows.filter(w=>wfVisible(a,w));if(!ws.length&&state.q)return;
+    h+=`<h3 style="margin:16px 0 6px">${esc(a.name)} <span class="muted" style="font-size:12px;font-weight:400">${esc(a.card||'')}</span></h3><p class="note">${esc(a.summary)}</p><div class="grid2">`;
+    ws.forEach(w=>{const k=wfKind(w);h+=`<div class="card"><h4><span class="dot k-${k}"></span>${esc(w.name)}<span class="pill">${esc(w.trigger)}</span></h4><div class="sub">Kiedy: ${esc(w.schedule)}. Gdzie: ${esc(w.host)}.</div><div class="sub mono">${esc(w.source)}</div>
+      <ul class="steps">${w.steps.filter(s=>state.kinds[s.kind]).map((s,i)=>`<li class="${state.comments.some(c=>c.target===`step:${a.id}/${w.id}/${i}`)?'has-cmt':''}"><span class="dot k-${s.kind}"></span><div style="flex:1">${esc(s.name)}<div class="when">${esc(s.when)}</div></div>${cbtn(`step:${a.id}/${w.id}/${i}`,`${a.name} › ${w.name} › ${s.name}`,w.source)}</li>`).join('')}</ul></div>`});
+    h+='</div>'});
+  $('#wf').innerHTML=h||'<p class="muted">Brak workflowów dla filtrów.</p>';
+}
+function renderMatrix(){
+  const m=DATA.coverage;const cell=v=>v===true?'<span style="color:#3cc6a0">✔</span>':v===false?'<span style="color:#ee6a5f">✘</span>':`<span class="sev-med">${esc(v)}</span>`;
+  $('#matrix').innerHTML=`<table><tr>${m.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${m.rows.filter(r=>qmatch(...r.map(String))).map(r=>`<tr>${r.map((c,i)=>i===0?`<td><b>${esc(c)}</b></td>`:`<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+function renderMism(){
+  const kinds={'okf-vs-code':'karta ≠ kod/host','no-schedule':'bez harmonogramu','manual-to-automate':'ręczne → do automatyzacji','other':'inne'};
+  const ms=DATA.mismatches.filter(x=>state.areas[x.area]&&qmatch(x.desc,x.kind,areaName(x.area)));
+  $('#mism').innerHTML=`<table><tr><th>#</th><th>Obszar</th><th>Rodzaj</th><th>Waga</th><th>Opis</th><th>Zadanie</th><th></th></tr>${ms.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(areaName(x.area))}</td><td>${kinds[x.kind]||x.kind}</td><td class="sev-${x.severity}">${{high:'wysoka',med:'średnia',low:'niska'}[x.severity]}</td><td>${esc(x.desc)}</td><td>${x.issue?`<a href="https://linear.app/pawel-linkshell-homelab/issue/${esc(x.issue)}" target="_blank" rel="noopener">${esc(x.issue)}</a>`:''}</td><td>${cbtn('mism:'+x.id,'Rozbieżność: '+x.desc.slice(0,60),x.issue)}</td></tr>`).join('')}</table>`;
+}
+
+/* ---------- dial (doba) ---------- */
+function renderDial(){
+  const ang=m=>m/1440*2*Math.PI-Math.PI/2,pt=(m,r)=>[Math.cos(ang(m))*r,Math.sin(ang(m))*r];
+  const arc=(a,b,r)=>{const[x1,y1]=pt(a,r),[x2,y2]=pt(b,r);return `M${x1},${y1} A${r},${r} 0 ${b-a>720?1:0} 1 ${x2},${y2}`};
+  let h=`<circle r="100" fill="#1a2533" stroke="#2b3b4e"/><path d="${arc(115,287,92)}" stroke="#8fb8ff" stroke-opacity=".35" stroke-width="10" fill="none"><title>Okno ASUS ~01:55–04:47 (kopie)</title></path>`;
+  for(let hh=0;hh<24;hh++){const[x1,y1]=pt(hh*60,hh%6?84:78),[x2,y2]=pt(hh*60,88);h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#4a5d73"/>`;if(hh%6===0){const[x,y]=pt(hh*60,66);h+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="#8597ab">${hh}</text>`}}
+  const ev=DATA.timeline.filter(t=>state.areas[t.area]&&state.kinds[t.kind]);let rings=0;
+  ev.forEach((t,i)=>{const col=t.kind==='auto'?'#3cc6a0':t.kind==='hybrid'?'#e9b44c':'#ee6a5f';
+    if(t.every){rings++;const r=20+rings*5;if(r<50)h+=`<circle r="${r}" fill="none" stroke="${col}" stroke-opacity=".35" stroke-dasharray="2,${Math.max(2,t.every/6)}"><title>${esc(t.name+' — '+t.when)}</title></circle>`;return}
+    (t.at||[]).forEach(([hh,mm])=>{const m=hh*60+mm;const[x1,y1]=pt(m,52),[x2,y2]=pt(m,t.days&&t.days.length<7?70:76);h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.4" stroke-linecap="round"><title>${esc(t.name+' — '+t.when+' ('+t.host+')')}</title></line>`})});
+  const now=new Date();const nm=now.getHours()*60+now.getMinutes();const[nx,ny]=pt(nm,96);
+  h+=`<line x1="0" y1="0" x2="${nx}" y2="${ny}" stroke="#dde6ef" stroke-width="1.5"/><circle r="3" fill="#dde6ef"/><text y="104" text-anchor="middle" font-size="0"> </text>`;
+  $('#dial').innerHTML=h;
+}
+function renderAddr(){
+  const rows=DATA.addresses.filter(a=>qmatch(a.name,a.host,a.ip,a.port,a.tailscale.join(' ')));
+  $('#addr').innerHTML=`<table><tr><th>Usługa</th><th>Gdzie działa</th><th>Adres</th><th>Port</th><th>Tailscale</th></tr>${rows.map(a=>`<tr><td><b>${esc(a.name)}</b></td><td>${esc(a.host)}</td><td class="mono">${esc(a.ip)}</td><td class="mono">${esc(a.port)}</td><td class="mono">${esc(a.tailscale.join(', '))}</td></tr>`).join('')}</table>`;
+  $('#okf').innerHTML=DATA.okf.map(c=>`<span class="pill" title="${esc(c.desc)}">${esc(c.name)}</span>`).join(' ');
+}
+
+/* ---------- prompt ---------- */
+function updatePrompt(){
+  const parts=[];const offA=DATA.areas.filter(a=>!state.areas[a.id]);const onA=DATA.areas.filter(a=>state.areas[a.id]);
+  let scope='cały homelab';
+  if(offA.length&&onA.length)scope=onA.length<=offA.length?`obszary: ${onA.map(a=>a.name).join(', ')}`:`cały homelab bez: ${offA.map(a=>a.name).join(', ')}`;
+  if(!onA.length)scope='(żaden obszar nie jest wybrany)';
+  const offK=Object.keys(KINDS).filter(k=>!state.kinds[k]);
+  parts.push(`Kontekst: audyt homelaba HOM-415 (repo homelab, stan ${DATA.meta.commit}). Zakres: ${scope}.`);
+  if(offK.length)parts.push(`Interesują mnie tylko kroki: ${Object.keys(KINDS).filter(k=>state.kinds[k]).map(k=>KINDS[k]).join(', ')||'—'}.`);
+  if(state.q)parts.push(`Skup się na: „${state.q}”.`);
+  if(state.preset!=null)parts.push(`Widok: ${DATA.presets[state.preset].name} — ${DATA.presets[state.preset].desc}.`);
+  if(state.comments.length){parts.push('\nMoje uwagi:');state.comments.forEach(c=>parts.push(`\n**${c.label}**${c.sub?` (${c.sub})`:''}:\n${c.text}`))}
+  else parts.push('\n(Brak uwag — dodaj je przyciskami „+ uwaga” albo klikając węzeł grafu.)');
+  if(state.comments.length)parts.push('\nDla każdej uwagi: sprawdź kartę OKF i kod, utwórz lub zaktualizuj zadanie HOM (po polsku, z „Kryteria akceptacji”), bez zmian na hostach poza procesem PR.');
+  $('#prompt').value=parts.join('\n');
+}
+function updateAll(){syncSidebar();renderDial();renderAddr();renderComments();if(state.tab==='graf')renderGraph();renderTimeline();renderFlow();renderGates();renderWf();renderMatrix();renderMism();updatePrompt();}
+buildSidebar();updateAll();window.addEventListener('resize',()=>state.tab==='graf'&&renderGraph());
+</script>
+</body>
+</html>

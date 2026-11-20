@@ -19,6 +19,8 @@ services:
       - no-new-privileges:true
     volumes:
       - ./config:/app/config
+      # Audyt homelaba (HOM-415): statyczna strona z scripts/audyt/buduj.py, adres /audyt/index.html.
+      - ./audyt:/app/public/audyt:ro
 
   # Panel „Dom” dla rodziny (HOM-245): ten sam obraz, osobna konfiguracja ./dom (same skróty do
   # aplikacji i linia stanu z hoststats /api/dom). Bez .env: nie używa żadnych sekretów.
