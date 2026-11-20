@@ -34,9 +34,19 @@ def sess(sid, state, name, reason=""):
 
 
 class FakeLinear:
-    def __init__(self, parked=(), open_=()):
+    def __init__(self, parked=(), open_=(), waiting=None, status=None):
         self._parked, self._open = set(parked), list(open_)
         self.detail_calls = []
+        self._waiting = waiting if isinstance(waiting, Exception) else dict(waiting or {})
+        self._status = dict(status or {})
+
+    def waiting(self):
+        if isinstance(self._waiting, Exception):
+            raise self._waiting
+        return dict(self._waiting)
+
+    def wait_status(self, issue):
+        return self._status.get(issue)
 
     def parked(self, issue):
         return issue in self._parked
@@ -301,6 +311,71 @@ class TickTest(unittest.TestCase):
     def test_check_not_ok_no_candidates(self):
         rec = nz.tick(FULL[:2], FakeLinear(open_=[iss(20)]), state(), FakeActs(check=4), NOW, NoModel())
         self.assertIn("exit 4", rec["notes"][0])
+
+
+class WaitTest(unittest.TestCase):
+    """HOM-441: owner answers in the ledger and the wait report."""
+
+    def setUp(self):
+        try:
+            os.remove(os.environ["ZDARZENIA_PLIK"])
+        except FileNotFoundError:
+            pass
+
+    def answered(self):
+        return [e for e in ledger_events() if e["type"] == nz.ANSWERED]
+
+    def test_label_seen_then_removed_writes_one_event(self):
+        st = state()
+        lin = FakeLinear(waiting={"HOM-5": "2026-11-17T09:00:00Z", "HOM-6": None})
+        nz.tick(FULL, lin, st, FakeActs(), NOW, NoModel())
+        self.assertEqual(st.d["czeka"], {"HOM-5": "2026-11-17T09:00:00Z",
+                                         "HOM-6": "2026-11-17T12:00:00Z"})
+        self.assertEqual(self.answered(), [])
+        later = NOW + dt.timedelta(hours=2)
+        lin = FakeLinear(waiting={"HOM-6": None}, status={"HOM-5": "label"})
+        rec = nz.tick(FULL, lin, st, FakeActs(), later, NoModel())
+        got = self.answered()
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]["issue"], got[0]["source"], got[0]["data"]),
+                         ("HOM-5", "nadzorca", {"how": "label", "since": "2026-11-17T09:00:00Z",
+                                                "waited_min": 300}))
+        self.assertEqual(rec["answered"], ["HOM-5 (label, 300 min)"])
+        self.assertEqual(st.d["czeka"], {"HOM-6": "2026-11-17T12:00:00Z"})
+        nz.tick(FULL, lin, st, FakeActs(), later, NoModel())   # no repeat
+        self.assertEqual(len(self.answered()), 1)
+
+    def test_closed_issue_and_unknown_status(self):
+        st = state()
+        st.d["czeka"] = {"HOM-7": "2026-11-17T11:00:00Z", "HOM-8": "2026-11-17T11:00:00Z"}
+        nz.tick(FULL, FakeLinear(status={"HOM-7": "closed"}), st, FakeActs(), NOW, NoModel())
+        self.assertEqual([(e["issue"], e["data"]["how"]) for e in self.answered()],
+                         [("HOM-7", "closed")])
+        self.assertEqual(list(st.d["czeka"]), ["HOM-8"])   # still labelled: keeps waiting
+
+    def test_linear_error_keeps_state_and_dry_run_writes_nothing(self):
+        st = state()
+        st.d["czeka"] = {"HOM-7": "2026-11-17T11:00:00Z"}
+        rec = nz.tick(FULL, FakeLinear(waiting=RuntimeError("down")), st, FakeActs(), NOW,
+                      NoModel())
+        self.assertEqual(st.d["czeka"], {"HOM-7": "2026-11-17T11:00:00Z"})
+        self.assertTrue(any(n.startswith("czekanie:") for n in rec["notes"]))
+        acts = FakeActs()
+        acts.dry = True
+        nz.tick(FULL, FakeLinear(status={"HOM-7": "label"}), st, acts, NOW, NoModel())
+        self.assertEqual(self.answered(), [])
+
+    def test_report_median_longest_and_now(self):
+        def ev(issue, w):
+            return {"type": nz.ANSWERED, "issue": issue, "ts": "2026-11-16T10:00:00+01:00",
+                    "data": {"waited_min": w}}
+        events = [ev("HOM-1", 30), ev("HOM-2", 600), ev("HOM-3", 90),
+                  dict(ev("HOM-4", 99999), ts="2026-09-01T10:00:00+02:00")]
+        line = nz.wait_report(events, {"HOM-9": "2026-11-15T12:00:00Z"}, NOW, 30)
+        self.assertEqual(line, "czekanie na właściciela (30 dni): odpowiedzi 3, mediana 1,5 h, "
+                               "najdłużej 10,0 h (HOM-2); czeka teraz 1, najdłużej 2,0 dni (HOM-9)")
+        self.assertEqual(nz.wait_report([], {}, NOW, 30),
+                         "czekanie na właściciela (30 dni): brak odpowiedzi")
 
 
 class MatrixTest(unittest.TestCase):

@@ -31,7 +31,7 @@ Zdarzenia przełomowe (wyznaczają granice torów): **PR scalony**, **Zmiana wdr
 
 | Domena | Zdarzenia (w kolejności) |
 |---|---|
-| Fabryka agentów | Zadanie utworzone · Zadanie gotowe `TASK_READY` · Zadanie zablokowane `TASK_BLOCKED` · Sesja uruchomiona `RUN_STARTED` · PR otwarty · Wyrocznia spełniona/niespełniona `CHECK_PASSED`/`CHECK_FAILED` · CI czerwone `CI_FAILED` · Autonaprawa rozpoczęta/poddana · Recenzja zaliczona/odrzucona `REVIEW_PASS`/`REVIEW_FAIL` · Prośba do właściciela zaparkowana `OWNER_ASKED` · Merge odrzucony `MERGE_REFUSED` · **PR scalony** `PR_MERGED` · **Zmiana wdrożona** `DEPLOYED` · Karta OKF zaktualizowana · Sesja zatrzymana `SESSION_STOPPED` · Praca przekazana |
+| Fabryka agentów | Zadanie utworzone · Zadanie gotowe `TASK_READY` · Zadanie zablokowane `TASK_BLOCKED` · Sesja uruchomiona `RUN_STARTED` · PR otwarty · Wyrocznia spełniona/niespełniona `CHECK_PASSED`/`CHECK_FAILED` · CI czerwone `CI_FAILED` · Autonaprawa rozpoczęta/poddana · Recenzja zaliczona/odrzucona `REVIEW_PASS`/`REVIEW_FAIL` · Prośba do właściciela zaparkowana `OWNER_ASKED` · Właściciel odpowiedział `factory.owner_ask.answered` · Merge odrzucony `MERGE_REFUSED` · **PR scalony** `PR_MERGED` · **Zmiana wdrożona** `DEPLOYED` · Karta OKF zaktualizowana · Sesja zatrzymana `SESSION_STOPPED` · Praca przekazana |
 | Platforma | Operacja pve-op dozwolona/odrzucona · Przełącznik bramki włączony · Wdrożenie rozpoczęte `DEPLOY_STARTED` · Wdrożenie nieudane `DEPLOY_FAILED` · Smoke zaliczony · Poprzednia wersja przywrócona `ROLLED_BACK` · Łatki bezpieczeństwa zainstalowane · Aktualizacja zaproponowana (Renovate) · Aktualizacja oceniona przez Jev · Aktualizacja scalona · Aktualizacja wdrożona lub wycofana · Wersja major czeka na właściciela |
 | Ciągłość danych | ASUS wybudzony · Kopia sejfu zrobiona · Zrzuty baz zrobione · Eksport dokumentów gotowy · vzdump zakończony · Kopie pxar wysłane · Kopia iPhone'a zrobiona · Kopia poza domem wysłana · ASUS wyłączony · **Noc sprawdzona / niekompletna** |
 | Papiery i pieniądze | **Transakcje pobrane z banku** · Wiadomość pobrana · Wiadomość oceniona · Okazja wykryta · Raport dzienny wysłany · Załącznik zapisany · Skan przesłany · **Dokument przyjęty** · Termin odczytany · Paragon odczytany · Dokument dopasowany do transakcji · Rachunek zaplanowany · Wydatek wspólny przekazany do Spliit · Rozliczenie z partnerką wyliczone |
@@ -143,7 +143,7 @@ flowchart LR
 
 1. **Brak zdarzenia „Odtworzenie sprawdzone”.** Noc dowodzi, że kopia powstała, nie że da się odtworzyć dane. Test odtworzenia (HOM-18) czeka na przełącznik ASUS.
 2. **Stan zadania w dwóch źródłach:** statusy i etykiety Linear oraz dziennik.
-3. **Brak zdarzenia „Właściciel odpowiedział”.** Jest `OWNER_ASKED` bez pary; nie da się zmierzyć czekania ani wznowić pracy automatycznie.
+3. **Zdarzenie „Właściciel odpowiedział” tylko po etykiecie.** Od HOM-441 nadzorca zapisuje `factory.owner_ask.answered` (zdjęta etykieta albo zamknięte zadanie) i liczy czas czekania. Sam komentarz właściciela nie jest sygnałem: agenci i właściciel mają w Linearze jedno konto.
 4. **Integracja domowa przez pliki i odpytywanie.** Paperless nie wypycha zdarzeń; webhooki Cezara wyłączone (HOM-389).
 5. **Okno subskrypcji AI bez właściciela.** Agenci, terminy, paragony i przejęcia głosu biorą z tego samego okna.
 6. **Trzy konwencje nazw zdarzeń:** `TASK_READY`, polskie kroki nocy, `paperless.document.consumed`.
@@ -170,7 +170,7 @@ Właściciel przyjął wszystkie rekomendacje. Obowiązują od teraz:
 
 1. HOM-439: `.ai/cezar/domains/<domena>.yaml` dla domen ze słownikiem (klasa C).
 2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless.
-3. HOM-441: zdarzenie `OWNER_ANSWERED` i czas czekania w raporcie nadzorcy.
+3. HOM-441 (zrobione): zdarzenie `factory.owner_ask.answered` i czas czekania w raporcie nadzorcy.
 4. HOM-18: krok „odtworzenie” w nocy kopii z próbnym przywróceniem jednego CT.
 5. HOM-442: mapowanie starych typów dziennika na przyjętą konwencję nazw (sama konwencja jest już w karcie `agent-workflow`).
 6. HOM-443: kontekst „Pojemność AI”, zdarzenia okna limitu w dzienniku.
