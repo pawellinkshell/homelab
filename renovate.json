@@ -60,7 +60,8 @@
         "deploy/ezviz-proxy/docker-compose.yml",
         "deploy/glos/docker-compose.yml",
         "deploy/pytania/docker-compose.yml",
-        "deploy/metryki/docker-compose.yml"
+        "deploy/metryki/docker-compose.yml",
+        "deploy/wiedza/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "automerge": true,

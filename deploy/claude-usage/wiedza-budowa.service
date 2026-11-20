@@ -1,0 +1,20 @@
+[Unit]
+Description=Wiedza: strona kart OKF z origin/main do CT 101 (HOM-453)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/wiedza-budowa
+StateDirectory=wiedza
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# git fetch writes refs and objects of the shared clone; nothing else in /home.
+ReadWritePaths=/home/claude/homelab/.git
+TimeoutStartSec=300

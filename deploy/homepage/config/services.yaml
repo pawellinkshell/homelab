@@ -857,6 +857,16 @@
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
+    - Wiedza agentów:
+        icon: mdi-graph-outline
+        href: https://lab.home:8175
+        description: "Karty OKF jako graf i czytnik · domeny, zaufanie, przeterminowane · odświeżane co 30 min · login: Pocket ID"
+        lan: 192.168.51.12:8175
+        tailscale: trasa
+        siteMonitor: http://192.168.51.12:8175/zdrowie
+        proxmoxNode: pve
+        proxmoxVMID: 101
+        proxmoxType: lxc
     - Runner GitHub Actions:
         icon: github.png
         href: https://github.com/pawellinkshell/homelab/settings/actions/runners

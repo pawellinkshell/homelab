@@ -1,0 +1,8 @@
+{
+  "description": "Wiedza (HOM-453): nginx serving the OKF card page on 192.168.51.12:8175, read-only, no root. Not here: strona/ (built and copied by wiedza-budowa in CT 103 every 30 min).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "nginx.conf", "mode": "0644", "restart": ["wiedza"]}
+  ]
+}

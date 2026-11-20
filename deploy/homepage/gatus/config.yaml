@@ -55,6 +55,11 @@ endpoints:
     url: "http://192.168.51.12:8090"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Wiedza agentów
+    group: Aplikacje
+    url: "http://192.168.51.12:8175/zdrowie"
+    interval: 5m
+    conditions: ["[STATUS] == 200", "[BODY] == pat(ok *)", "[RESPONSE_TIME] < 5000"]
   - name: Zdrowie (Grafana)
     group: Aplikacje
     url: "http://192.168.51.12:8150/api/health"

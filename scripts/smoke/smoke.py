@@ -504,6 +504,9 @@ STACKS = {
     "pocket-id": [("healthz", simple(f"{ZDROWIE}/pocket-id", want_status=204)),
                   ("jedno logowanie", simple(f"{ZDROWIE}/sso", b"OK"))],
     "filebrowser": [("strona", simple(f"{ZDROWIE}/filebrowser"))],
+    # HOM-453: build stamp ("ok <sha> ...") and the page itself, both through the gate.
+    "wiedza": [("budowa", simple(f"{ZDROWIE}/wiedza", b"ok ")),
+               ("strona", simple(f"{ZDROWIE}/wiedza-strona", b"Wiedza"))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
     "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
     # HOM-315: only the free model list via the gate; /api/chat would spend a question of the daily quota.

@@ -1,0 +1,9 @@
+[Unit]
+Description=Wiedza: budowanie strony kart OKF co 30 min (HOM-453)
+
+[Timer]
+OnCalendar=*-*-* *:07/30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

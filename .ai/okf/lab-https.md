@@ -4,7 +4,7 @@ description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 
 domain: foundations
 code_refs: [deploy/lab/**]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-13T00:00:00Z
 ---
 # lab.home: Caddy reverse proxy + own CA
@@ -12,7 +12,7 @@ stale_after: 2027-02-13T00:00:00Z
 ## Facts
 - CT 107 `lab`, `192.168.51.24`, MAC `BC:24:11:6C:07:24`, router name `lab` → `lab.home` (works in AdGuard and router). Debian 13, Caddy from `dl.cloudsmith.io` (apt), no Docker.
 - Owner decision 2026-11-15: no public domain, no public certificates; own CA installed on devices.
-- Naming: `https://lab.home:<old port>` → same backend port (Immich 2283, Paperless 8000, Power Tools 8001, FileBrowser 8090, Jellyfin 8096, Navidrome 4533, Firefly 8100, webmail 8110, Spliit 8120, Grafana 8150, go2rtc 1984, HA 8123 → `.11:80`; Pocket ID 1411, new port, HOM-231; family panel „Dom” 3001, HOM-245; Cezar 4321 → `.16:80`, HOM-317). `https://lab.home` = static list page; `http://lab.home/homelab-ca.crt` = public root cert; other HTTP → redirect.
+- Naming: `https://lab.home:<old port>` → same backend port (Immich 2283, Paperless 8000, Power Tools 8001, FileBrowser 8090, Jellyfin 8096, Navidrome 4533, Firefly 8100, webmail 8110, Spliit 8120, Grafana 8150, go2rtc 1984, HA 8123 → `.11:80`; Pocket ID 1411, new port, HOM-231; family panel „Dom” 3001, HOM-245; Cezar 4321 → `.16:80`, HOM-317; Wiedza 8175, `import sso admin`, HOM-453). `https://lab.home` = static list page; `http://lab.home/homelab-ca.crt` = public root cert; other HTTP → redirect.
 - CA: root made by `ct/setup.sh` with openssl (EC P-256, 10 y, `nameConstraints` DNS `home` + IP `192.168.51.0/24`), `/etc/caddy/ca/root.{crt,key}` (key 0640 root:caddy); Caddy `pki` uses it, intermediate 7 d, leaf 12 h, auto-renewed. Never regenerate an existing root: every device would need the new one.
 - Old `http://` addresses, `*.home` aliases (card [network-ip](network-ip.md)) and Tailscale sidecars stay; app tiles switch only after the owner tested both iPhones.
 - Admin Homepage (:3000, card [homepage](homepage.md)) stays on HTTP: its JS calls `http://` APIs (hoststats, claude-gate) and iframes, blocked on an https page; moving it behind `import sso admin` is HOM-337. Family panel `https://lab.home:3001` (HOM-245) has no browser API calls; its backend is `192.168.51.26:3001` (CT 109, HOM-367).

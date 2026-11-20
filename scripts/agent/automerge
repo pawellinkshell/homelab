@@ -96,7 +96,7 @@ SERVICE_CARD = re.compile(r"\.ai/cezar/services/[^/]+/(card|generated)\.md")
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
               "immich-power-tools", "jellyfin", "metryki", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
-              "tailnet", "wud-krytyczne", "wymiana")
+              "tailnet", "wiedza", "wud-krytyczne", "wymiana")
 GREEN = {"success", "skipped", "neutral"}
 
 
