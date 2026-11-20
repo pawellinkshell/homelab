@@ -203,6 +203,14 @@ Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pa
 - **Nowa aplikacja dla rodziny:** kafelek w `dom/services.yaml` (bez widżetu z danymi), a gdy ma sondę Gatusa, wpis w `DOM_APPS`.
 - Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 109 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
 
+## Audyt (HOM-415) { #audyt }
+
+Kafelek „Audyt” w grupie „Stan” otwiera mapę homelaba: http://192.168.51.26:3000/audyt/index.html. Strona pokazuje, co działa samo, co robi agent i co czeka na właściciela: obszary z przepływami (każdy krok oznaczony jako automatyczny, mieszany albo ręczny), oś czasu doby i tygodnia, cykl zmiany od zadania w Linear do użycia, bramki (klasy PR, pve-op, claude-gate), pokrycie kafelkiem, wdrożeniem i aktualizacjami, adresy z Tailscale oraz listę rozbieżności między kartami OKF a kodem.
+
+- **Gdzie działa:** statyczny plik `audyt/index.html` w kontenerze `homepage` (montowany tylko do odczytu w `/app/public/audyt`). Bez nowego kontenera, portu i zależności od claude.ai; działa w LAN i przez trasę Tailscale jak reszta panelu.
+- **Odświeżenie danych:** `python3 scripts/audyt/buduj.py` składa stronę z [`scripts/audyt/audyt.json`](../../scripts/audyt/audyt.json) (obszary, przepływy, rozbieżności), timerów w `deploy/**`, `[apps]` z `deploy/pve-op/policy.toml`, manifestów, kafelków z `config/services.yaml`, tabeli adresów z [`docs/service-addresses.md`](../../docs/service-addresses.md) i indeksu kart OKF. `--sprawdz` kończy się błędem, gdy strona w repo jest nieaktualna. Po zmianie: PR, potem `ssh pve-op app-deploy homepage` (manifest restartuje Homepage, bo Next.js czyta listę plików publicznych przy starcie).
+- **Kopia i aktualizacje:** plik pochodzi z repo; vzdump CT 109 obejmuje `/opt/homepage/audyt`. Aktualizacje razem z obrazem Homepage (Renovate i WUD).
+
 ## Beszel i Gatus (HOM-249)
 
 Stos zawiera też dwa narzędzia monitoringu: Beszel (hub `beszel`, port 8160; agent `beszel-agent` w stosie `metryki` w CT 101, `192.168.51.12:45876`) i Gatus (`gatus`, port 8170, historia dostępności, konfiguracja w [`gatus/config.yaml`](gatus/config.yaml)). Agent Beszela czyta Dockera przez `docker-socket-proxy`, jak WUD. Pliki poza repo: `beszel.env` (pierwsze konto, wzór [`beszel.env.example`](beszel.env.example)), dane `beszel-data/` i `gatus-data/` (uid 1000); w CT 101 w `/opt/metryki`: `beszel-agent.env` (klucz publiczny huba, wzór [`beszel-agent.env.example`](../metryki/beszel-agent.env.example)) i `beszel-agent-data/`. Opis i polityka miejsca na dysku: [Monitoring](../../docs/monitoring.md).

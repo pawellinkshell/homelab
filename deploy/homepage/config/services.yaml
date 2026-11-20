@@ -46,6 +46,12 @@
             name: nazwa
             label: stan
             target: "{link}"
+    - Audyt:
+        icon: mdi-map-search-outline
+        href: http://192.168.51.26:3000/audyt/index.html
+        description: Mapa homelaba · co działa samo, co robi agent, co czeka na Ciebie · harmonogramy, bramki, adresy, rozbieżności
+        lan: 192.168.51.26:3000
+        tailscale: trasa
 
 - Zdjęcia, filmy i muzyka:
     - Immich:

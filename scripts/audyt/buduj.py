@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Build the homelab audit map (HOM-415): one self-contained HTML page for the Homepage tile „Audyt”.
+
+Inputs (all from the repo, nothing from hosts):
+- scripts/audyt/audyt.json   curated audit: areas, workflows, steps (auto/hybrid/manual), gates,
+                             lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
+- deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
+- deploy/*/manifest.json, deploy/pve-op/policy.toml [apps] stacks   -> coverage: how each part deploys
+- deploy/homepage/config/services.yaml   -> coverage: Homepage tile
+- docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
+- .ai/okf/index.md   -> list of OKF cards
+- scripts/audyt/szablon.html   page template; the data replaces the __DATA__ marker
+
+Output: deploy/homepage/audyt/index.html (served by Homepage from /app/public/audyt, see
+deploy/homepage/README.md „Audyt”).
+
+Usage (repo root):
+    python3 scripts/audyt/buduj.py            # rebuild the page
+    python3 scripts/audyt/buduj.py --sprawdz  # exit 1 when the committed page is stale
+Refresh: edit audyt.json when a workflow changes (same PR as the change), timers and addresses
+are read on every build.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+OUT = ROOT / "deploy/homepage/audyt/index.html"
+DAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
+DAY_PL = ["pon", "wt", "śr", "czw", "pt", "sob", "nd"]
+
+
+def parse_calendar(spec):
+    """OnCalendar subset used in deploy/: '[Dow ]*-*-* HH:MM[:SS]' and '*:MM/N'.
+
+    Returns dict(at=[[h, m]], days=[...]|None, every=N|None) or None when unknown."""
+    spec = spec.strip()
+    m = re.fullmatch(r"\*:(\d+)/(\d+)", spec)
+    if m:
+        return {"every": int(m.group(2)), "offset": int(m.group(1)), "at": [], "days": None}
+    m = re.fullmatch(r"(?:([A-Z][a-z]{2}(?:,[A-Z][a-z]{2})*) )?\*-\*-\* (\d{1,2}):(\d{2})(?::\d{2})?", spec)
+    if m:
+        days = [DAYS[d] for d in m.group(1).split(",")] if m.group(1) else None
+        return {"every": None, "at": [[int(m.group(2)), int(m.group(3))]], "days": days}
+    return None
+
+
+def parse_span(val):
+    m = re.fullmatch(r"(\d+)\s*(min|m|h|s)", val.strip())
+    if not m:
+        return None
+    n, unit = int(m.group(1)), m.group(2)
+    return n * 60 if unit == "h" else (max(n // 60, 1) if unit == "s" else n)
+
+
+def timer_entries(meta):
+    """One timeline entry per timer file; *.timer.conf drop-ins override the stock timer."""
+    out = []
+    for path in sorted(ROOT.glob("deploy/**/*.timer")) + sorted(ROOT.glob("deploy/**/*.timer.conf")) \
+            + sorted(ROOT.glob("deploy/**/*-time.conf")):
+        rel = path.relative_to(ROOT).as_posix()
+        name = path.name.replace(".timer.conf", ".timer").replace("-time.conf", ".timer")
+        cal, every = [], None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("OnCalendar="):
+                val = line.split("=", 1)[1]
+                if val:
+                    cal.append(val)
+                else:
+                    cal = []      # empty OnCalendar= resets the stock value in a drop-in
+            elif line.startswith("OnUnitActiveSec="):
+                every = parse_span(line.split("=", 1)[1])
+        info = meta.get(name, {})
+        entry = {"id": name, "name": info.get("name", name), "area": info.get("area", "inne"),
+                 "kind": info.get("kind", "auto"), "host": info.get("host", "?"), "source": rel,
+                 "dur": info.get("dur", 15), "when": ", ".join(cal) or (f"co {every} min" if every else "?")}
+        if every:
+            entry.update(every=every, at=[], days=None)
+        parsed = [parse_calendar(c) for c in cal]
+        if any(p is None for p in parsed):
+            entry["unparsed"] = True
+        for p in filter(None, parsed):
+            if p["every"]:
+                entry["every"] = p["every"]
+            entry.setdefault("at", [])
+            entry["at"] = entry.get("at", []) + p["at"]
+            entry["days"] = p["days"]
+        out.append(entry)
+    # a drop-in (*-time.conf, *.timer.conf) replaces the stock timer of the same name
+    merged = {}
+    for e in out:
+        if e["id"] in merged and not e.get("at") and not e.get("every"):
+            continue
+        merged[e["id"]] = e
+    for e in merged.values():
+        e["when"] = describe(e)
+    return list(merged.values())
+
+
+def describe(e):
+    if e.get("every"):
+        return f"co {e['every']} min"
+    times = ", ".join(f"{h:02d}:{m:02d}" for h, m in e.get("at", []))
+    if e.get("days"):
+        return f"{'/'.join(DAY_PL[d] for d in e['days'])} {times}"
+    return f"codziennie {times}" if times else e.get("when", "?")
+
+
+def app_stacks():
+    text = (ROOT / "deploy/pve-op/policy.toml").read_text(encoding="utf-8")
+    m = re.search(r"\[apps\].*?stacks\s*=\s*\[(.*?)\]", text, re.S)
+    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+
+
+def deploy_components():
+    text = (ROOT / "deploy/pve-op/pve-op").read_text(encoding="utf-8")
+    comps = []
+    for mf in sorted(ROOT.glob("deploy/*/manifest.json")):
+        data = json.loads(mf.read_text(encoding="utf-8"))
+        if "targets" in data:
+            comps.append(mf.parent.name)
+    return comps, text
+
+
+def coverage(cfg):
+    stacks = set(app_stacks())
+    comps, _ = deploy_components()
+    services = (ROOT / "deploy/homepage/config/services.yaml").read_text(encoding="utf-8").lower()
+    rows = []
+    for d in sorted(p for p in (ROOT / "deploy").iterdir() if p.is_dir()):
+        name = d.name
+        over = cfg.get(name, {})
+        if over.get("skip"):
+            continue
+        mf = d / "manifest.json"
+        ct = "?"
+        if mf.exists():
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            ct = data.get("ct") or ",".join(data.get("targets", [])) or "?"
+        if name in stacks:
+            how = f"app-deploy (CT {ct})"
+        elif name in comps:
+            how = f"pve-op deploy ({ct})"
+        else:
+            how = over.get("deploy", "ręcznie")
+        tile = over.get("tile")
+        if tile is None:
+            keys = [name] + over.get("tile_keys", [])
+            tile = any(k.lower() in services for k in keys)
+        compose = (d / "docker-compose.yml").exists()
+        updates = over.get("updates", "Renovate + WUD" if compose else "—")
+        rows.append([name, over.get("what", ""), tile, how, over.get("backup", "vzdump nocny"),
+                     updates, over.get("monitoring", "—")])
+    return {"head": ["deploy/", "Co to", "Kafelek", "Wdrożenie", "Kopia", "Aktualizacje", "Monitoring"],
+            "rows": rows}
+
+
+def strip_md(cell):
+    cell = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cell)
+    return cell.replace("`", "").replace("**", "").strip()
+
+
+def addresses():
+    rows, in_table = [], False
+    for line in (ROOT / "docs/service-addresses.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("| Usługa | Host"):
+            in_table = True
+            continue
+        if in_table:
+            if not line.startswith("|"):
+                break
+            cells = [strip_md(c) for c in line.strip().strip("|").split("|")]
+            if set(cells[0]) <= set("-: "):
+                continue
+            name, host, ip, port = (cells + [""] * 4)[:4]
+            ts = re.findall(r"Tailscale (?:sidecar|węzeł) ([a-z0-9-]+)", ip)
+            rows.append({"name": name, "host": host, "ip": ip, "port": port, "tailscale": ts})
+    return rows
+
+
+def okf_cards():
+    cards = []
+    for line in (ROOT / ".ai/okf/index.md").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\* \[([^\]]+)\]\(([^)]+)\) - (.*)", line)
+        if m:
+            cards.append({"name": m.group(1), "path": m.group(2), "desc": m.group(3)})
+    return cards
+
+
+def commit():
+    try:
+        return subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%h|%cs"],
+                              capture_output=True, text=True, check=True).stdout.strip().split("|")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return ["?", "?"]
+
+
+def build():
+    data = json.loads((HERE / "audyt.json").read_text(encoding="utf-8"))
+    timers = timer_entries(data.pop("timer_meta", {}))
+    data["timeline"] = timers + data.pop("timeline_extra", [])
+    data["coverage"] = coverage(data.pop("coverage_meta", {}))
+    data["addresses"] = addresses()
+    data["okf"] = okf_cards()
+    area_ids = {a["id"] for a in data["areas"]}
+    for t in data["timeline"]:
+        if t["area"] not in area_ids:
+            raise SystemExit(f"timeline {t['id']}: unknown area {t['area']} (add it to timer_meta)")
+    for e in data["edges"]:
+        for n in (e["from"], e["to"]):
+            if n not in data["nodes"]:
+                raise SystemExit(f"edge {e['from']}->{e['to']}: unknown node {n}")
+    # the date comes from the audit data, not from the build, so a rebuild without changes is identical
+    data["meta"]["commit"] = data["meta"].get("commit", "?")
+    page = (HERE / "szablon.html").read_text(encoding="utf-8")
+    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return page.replace("__DATA__", blob)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--sprawdz", action="store_true", help="exit 1 when the committed page is stale")
+    args = ap.parse_args()
+    html = build()
+    if args.sprawdz:
+        if not OUT.exists() or OUT.read_text(encoding="utf-8") != html:
+            print(f"{OUT.relative_to(ROOT)} is stale: run python3 scripts/audyt/buduj.py", file=sys.stderr)
+            return 1
+        print("audit page up to date")
+        return 0
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(html, encoding="utf-8")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(html) // 1024} KiB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
