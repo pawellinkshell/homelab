@@ -3,7 +3,7 @@ type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -19,7 +19,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - Archive (HOM-410): Cezar never archives runs itself. `scripts/cezar/archiwizuj [--godziny 24] [--tak]` (dry run by default) archives done/failed/cancelled runs finished ≥ 24 h ago via `POST /runs/<id>/archive`; cron CT 103 daily 04:20, log `~/.local/state/cezar-archiwizuj.log`. Archived runs stay in `GET /runs` (`archived: true`), so `pr-review` run counting is unchanged; undo with body `{"archived": false}`. Most `failed` runs are pr-review verdict FAIL, not crashes.
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
-- `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see agent-browser) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
+- `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see [agent-browser](agent-browser.md)) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
 - Jev measurements (docs/jev.md, HOM-72 method): `scripts/jev/renovate_notes.py run|report` (HOM-302) scores 81 labelled release notes (`scripts/jev/data/renovate_notes.jsonl`, answers cached in `scripts/jev/results/`); question and chunking are imported from `scripts/smoke/notatki.py`, so the measurement and the renowacja step stay identical.
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
 - Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`, and (HOM-228) `sekret` with a `-`/`/dev`/`/proc` target or loaded as inline code.

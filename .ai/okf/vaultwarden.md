@@ -3,7 +3,7 @@ type: Module
 description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-updated: 2026-11-14
+generated: {by: claude-code/homelab, at: 2026-11-14T00:00:00Z}
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Vaultwarden: the only vault
@@ -13,7 +13,7 @@ stale_after: 2027-02-12T00:00:00Z
 - Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 101 disk, so in nightly vzdump.
 - Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`.
 - Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 101` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
-- Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card `backup`.
+- Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card [backup](backup.md).
 - Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
 - `/admin` disabled (no `ADMIN_TOKEN`, no `config.json`), checked 2026-11-14. No SMTP, `INVITATIONS_ALLOWED` default (true): an org invite to a new address is auto-accepted and that address can register despite `SIGNUPS_ALLOWED=false`; the owner then confirms the member.
 - Agent access (HOM-134, `docs/sejf-agenci.md`): sidecar publishes `127.0.0.1:8222` in CT 101 only (no LAN port); CT 103 tunnels via `ssh docker`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"` (`deploy/vaultwarden/tunel-ct104`, run on pve as root).
@@ -21,7 +21,7 @@ stale_after: 2027-02-12T00:00:00Z
 
 ## Do
 1. Restore / emergency steps: `docs/sejf-awaryjnie.md` (Polish, owner-facing).
-2. Change the copy: edit `deploy/nightly-backup/vaultwarden-db-backup`, run `python3 deploy/nightly-backup/test_nightly_backup.py`, deploy per card `backup`.
+2. Change the copy: edit `deploy/nightly-backup/vaultwarden-db-backup`, run `python3 deploy/nightly-backup/test_nightly_backup.py`, deploy per card [backup](backup.md).
 
 ## Don't
 - Never read, copy out or log `vw-data` files beyond a throwaway restore test that is deleted afterwards (`rsa_key.pem` signs sessions).

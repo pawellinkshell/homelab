@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for check_okf.py (HOM-185)."""
+"""Tests for check_okf.py (HOM-185, OKF v0.3: HOM-450)."""
 import datetime as dt
 import os
 import shutil
@@ -15,7 +15,7 @@ type: Module
 description: Test card.
 code_refs: [deploy/foo/**, docs/foo.md]
 docs: [docs/foo.md]
-updated: 2026-11-13
+generated: {by: claude-code/homelab, at: 2026-11-13T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Foo
@@ -53,9 +53,25 @@ class Validate(unittest.TestCase):
         errs = c.validate(cards(CARD.replace("type: Module\n", "")), ["foo"], self.tracked)
         self.assertTrue(any("type" in e for e in errs))
 
-    def test_updated_with_issue_list_fails(self):
-        errs = c.validate(cards(CARD.replace("updated: 2026-11-13", "updated: 2026-11-13 (HOM-1)")), ["foo"], self.tracked)
-        self.assertTrue(any("bare date" in e for e in errs))
+    def test_v02_updated_fails(self):
+        errs = c.validate(cards(CARD.replace("generated:", "updated: 2026-11-13\ngenerated:")), ["foo"], self.tracked)
+        self.assertTrue(any("'updated' is OKF v0.2" in e for e in errs), errs)
+
+    def test_generated_needs_instant_and_actor(self):
+        bad = CARD.replace("claude-code/homelab, at: 2026-11-13T00:00:00Z", "claude, at: 2026-11-13")
+        errs = c.validate(cards(bad), ["foo"], self.tracked)
+        self.assertTrue(any("generated.by must be an actor" in e for e in errs), errs)
+        self.assertTrue(any("generated.at must be" in e for e in errs), errs)
+        errs = c.validate(cards(CARD.replace(", at: 2026-11-13T00:00:00Z", "")), ["foo"], self.tracked)
+        self.assertTrue(any("generated.at" in e for e in errs), errs)
+
+    def test_verified_and_status(self):
+        ok = CARD.replace("stale_after", "verified:\n  - {by: \"human:pawel\", at: 2026-11-14T10:00:00Z}\nstale_after")
+        self.assertEqual(c.validate(cards(ok), ["foo"], self.tracked), [])
+        errs = c.validate(cards(CARD.replace("stale_after", "verified: {by: human:pawel}\nstale_after")), ["foo"], self.tracked)
+        self.assertTrue(any("verified[0] needs by and at" in e for e in errs), errs)
+        errs = c.validate(cards(CARD.replace("stale_after", "status: old\nstale_after")), ["foo"], self.tracked)
+        self.assertTrue(any("status must be one of" in e for e in errs), errs)
 
     def test_too_long(self):
         errs = c.validate(cards(CARD + "x\n" * 60), ["foo"], self.tracked)
@@ -110,8 +126,9 @@ class Staleness(unittest.TestCase):
 MOVED = """---
 type: Module
 description: Moved.
-moved_to: .ai/cezar/services/foo/card.md
-updated: 2026-11-19
+status: deprecated
+superseded_by: ../cezar/services/foo/card.md
+generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 ---
 # Moved
 """
@@ -137,7 +154,9 @@ class ServiceFolders(unittest.TestCase):
         tracked = ["deploy/foo/a.py", "docs/foo.md", ".ai/cezar/services/foo/card.md"]
         self.assertEqual(c.validate(cards(MOVED, "old"), ["old"], tracked), [])
         errs = c.validate(cards(MOVED, "old"), ["old"], tracked[:2])
-        self.assertTrue(any("moved_to" in e for e in errs))
+        self.assertTrue(any("superseded_by resolves to no file" in e for e in errs), errs)
+        errs = c.validate(cards(MOVED.replace("status: deprecated\n", ""), "old"), ["old"], tracked)
+        self.assertTrue(any("superseded_by needs status: deprecated" in e for e in errs), errs)
         self.assertEqual(c.staleness(cards(MOVED, "old"), {"old"}, NOW), ([], []))
         self.assertEqual(c.drift(["deploy/foo/a.py"], cards(MOVED, "old"), set())[0], [])
 
@@ -182,10 +201,48 @@ class ServiceFolders(unittest.TestCase):
         self.assertEqual(c.index_links(root), ["a", "services/foo"])
 
 
+class Bundle(ServiceFolders):
+    """OKF v0.3 bundle rules (HOM-450)."""
+
+    def test_resolve(self):
+        self.assertEqual(c.resolve(".ai/okf/a.md", "b.md"), ".ai/okf/b.md")
+        self.assertEqual(c.resolve(".ai/okf/a.md", "../cezar/services/foo/card.md#x"), ".ai/cezar/services/foo/card.md")
+        self.assertEqual(c.resolve(".ai/okf/a.md", "/okf/b.md"), ".ai/okf/b.md")
+
+    def files(self):
+        f = self.folder()
+        f[".ai/index.md"] = '---\nokf_version: "0.3"\n---\n* [Cards](okf/index.md)\n'
+        f[".ai/okf/index.md"] = "* [x](x.md) - x\n"
+        return f
+
+    def test_valid_bundle(self):
+        self.assertEqual(c.validate_bundle([], self.make(self.files())), [])
+
+    def test_root_version_and_sub_index(self):
+        f = self.files()
+        f[".ai/index.md"] = "* [Cards](okf/index.md)\n"
+        f[".ai/okf/index.md"] = "---\ntype: Index\n---\n* [x](x.md)\n"
+        f[".ai/okf/log.md"] = "## yesterday\n"
+        errs = c.validate_bundle([], self.make(f))
+        self.assertTrue(any("okf_version" in e for e in errs), errs)
+        self.assertTrue(any("index.md below the bundle root has no frontmatter" in e for e in errs), errs)
+        self.assertTrue(any("log heading" in e for e in errs), errs)
+
+    def test_broken_body_link(self):
+        f = self.files()
+        f[".ai/okf/x.md"] = CARD + "See [y](y.md), [web](https://e.x/a.md), `[c](c.md)`.\n"
+        errs = c.validate_bundle([], self.make(f))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("y.md -> .ai/okf/y.md", errs[0])
+
+
 class RepoCards(unittest.TestCase):
     def test_repo_cards_valid(self):
         tracked = c.git("ls-files").splitlines()
         self.assertEqual(c.validate(c.load_cards(), c.index_links(), tracked), [])
+
+    def test_repo_bundle_valid(self):
+        self.assertEqual(c.validate_bundle(c.git("ls-files").splitlines()), [])
 
     def test_repo_service_folders_valid(self):
         self.assertEqual(c.validate_services(), [])

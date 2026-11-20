@@ -3,18 +3,18 @@ type: Policy
 description: Pick a free address and keep DNS working.
 code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
-updated: 2026-11-18
+generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Network and IP addresses: 192.168.51.0/24
 
 ## Facts
 - `.1` router ASUS RT-AX89X (gateway, DHCP, fallback DNS); `.2`–`.9` never used; `.16`–`.99` free pool for new servers; `.100`–`.254` DHCP pool; `.255` broadcast (WoL).
-- Map: `.10` pve, `.11` VM 100 HA (`ha.home`), `.12` CT 101 docker (`immich.home`), `.13` CT 102 AdGuard, `.14` ASUS pbs+PBS, `.15` CT 103 claude, `.16` CT 104 cezar, `.17` CT 105 gh-runner, `.18` CT 201 iphone-kopia on the ASUS (HOM-120), `.19` Roomba s9+ (`roomba-s9.home`), `.20` Braava m6 (`braava-m6.home`) (IoT robots needing a fixed address for HA, HOM-275), `.21` Samsung washer (`pralka.home`), `.22` Samsung dryer (`suszarka.home`) (router reservations 2026-11-16, LocalThings in HA, HOM-264), `.23` CT 106 nas (`nas.home`, SMB 445, fixed MAC `BC:24:11:4E:A5:06` set at `pct create`, HOM-281), `.24` CT 107 lab (`lab.home`, HTTPS proxy, card `lab-https`, HOM-230), `.25` CT 108 bramka (agent gate, ports 8200–8206, fixed MAC `BC:24:11:6C:08:25`, HOM-309), `.26` CT 109 krytyczne (`krytyczne.home`, fixed MAC `BC:24:11:6C:09:26`, reservation 2026-11-18, HOM-359). `.62` Aqara Hub M3 (outside the DHCP pool, not a server; skip it when allocating). Next free: `.27` (check the map, it may have moved).
+- Map: `.10` pve, `.11` VM 100 HA (`ha.home`), `.12` CT 101 docker (`immich.home`), `.13` CT 102 AdGuard, `.14` ASUS pbs+PBS, `.15` CT 103 claude, `.16` CT 104 cezar, `.17` CT 105 gh-runner, `.18` CT 201 iphone-kopia on the ASUS (HOM-120), `.19` Roomba s9+ (`roomba-s9.home`), `.20` Braava m6 (`braava-m6.home`) (IoT robots needing a fixed address for HA, HOM-275), `.21` Samsung washer (`pralka.home`), `.22` Samsung dryer (`suszarka.home`) (router reservations 2026-11-16, LocalThings in HA, HOM-264), `.23` CT 106 nas (`nas.home`, SMB 445, fixed MAC `BC:24:11:4E:A5:06` set at `pct create`, HOM-281), `.24` CT 107 lab (`lab.home`, HTTPS proxy, card [lab-https](lab-https.md), HOM-230), `.25` CT 108 bramka (agent gate, ports 8200–8206, fixed MAC `BC:24:11:6C:08:25`, HOM-309), `.26` CT 109 krytyczne (`krytyczne.home`, fixed MAC `BC:24:11:6C:09:26`, reservation 2026-11-18, HOM-359). `.62` Aqara Hub M3 (outside the DHCP pool, not a server; skip it when allocating). Next free: `.27` (check the map, it may have moved).
 - Every used static address in `.10`–`.99` has a DHCP reservation on the router (agent has no router access).
 - DHCP gives AdGuard `.13` as DNS and the router `.1` as fallback; internet must work without the Lenovo.
 - Both DNS servers must answer `*.home` identically: create the name as the host name in the router reservation, never as an AdGuard-only alias.
-- Tailnet names (`*.tail5ef6d5.ts.net`) and which apps stay on the subnet route: card `tailscale`.
+- Tailnet names (`*.tail5ef6d5.ts.net`) and which apps stay on the subnet route: card [tailscale](tailscale.md).
 - Ports on CT 109 (`.26`, since HOM-367): Homepage 3000, family panel „Dom” 3001 (container `homepage-dom`, HOM-245), hoststats 8080, Beszel 8160, Gatus 8170 (HOM-249).
 - Ports on CT 101 (`.12`): Immich 2283, Power Tools 8001, FileBrowser 8090, Navidrome 4533, Jellyfin 8096, Paperless 8000, Firefly 8100, Spliit 8120, Grafana zdrowia 8150 (HOM-278), metrics exporter 8180 (stack `metryki`, LAN only, no auth, HOM-360), state files for hoststats 8185 (only `.26`), WUD 8190, Beszel agent 45876 (stack `metryki`, HOM-367), Pocket ID 1411 (only for Caddy `lab.home`, HOM-231), mail webmail 8110, Paperless MCP 8130 (agent gate 8200–8204 and agent browser MCP 8205 moved to `.25` CT 108, HOM-309; HA admin allow-list 8206 there, HOM-354), Wyoming Piper 10200 and Speech-to-Phrase 10300 (stack `glos`, LAN only, no auth, HOM-259), Ollama-compatible Claude 11434 and faster-whisper 10301 (stack `pytania`, LAN only, no auth, HOM-315); `127.0.0.1:8140` wymiana (local only). Tailscale sidecars give HTTPS names under `tail5ef6d5.ts.net`, tailnet only; the single Funnel (public) exception is node `wymiana` (HOM-257, owner 2026-11-14); any other Funnel needs a new owner decision.
 

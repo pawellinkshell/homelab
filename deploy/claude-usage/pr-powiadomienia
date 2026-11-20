@@ -8,7 +8,7 @@
    ~/.local/bin/handoff-par when it exists.
    Before that, auto-fix: a CONFLICTING non-Renovate PR with no live session on its branch gets
    one deterministic `git merge origin/main` per main SHA in a temporary worktree (no Claude),
-   with the `okf` merge driver (newer `updated:` date in OKF cards wins), then `run_checks.py`,
+   with the `okf` merge driver (newer `generated:` line in OKF cards wins), then `run_checks.py`,
    then a plain push. Only when that fails does the scan hand the PR off.
 2. Sends iPhone notifications through a Home Assistant webhook (URL only in a secret file):
    - a merged PR: once per PR (Renovate merges skipped: renowacja reports those, HOM-213);
@@ -33,7 +33,7 @@
 
 State: ~/.local/state/pr-powiadomienia/stan.json, log: log.jsonl next to it (no URL, no secret).
 `pr-powiadomienia --proba` prints what would be sent and changes nothing.
-`pr-powiadomienia okf-merge %O %A %B` is the git merge driver for `.ai/okf/*.md`:
+`pr-powiadomienia okf-merge %O %A %B` is the git merge driver for `.ai/okf/*.md` and service `card.md`:
     git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
 """
 import datetime as dt
@@ -61,7 +61,8 @@ MAX_SINGLE = 3                 # more pending notifications than this → one su
 MERGED_LIMIT = 30              # merged PRs fetched per run
 SEEN_KEEP = 300                # merged PR numbers remembered
 CHECKS_TIMEOUT = 600           # s for run_checks.py in the auto-fix worktree
-UPDATED = re.compile(r"^updated:[ \t]*(\d{4}-\d{2}-\d{2})[^\n]*$", re.M)
+UPDATED = re.compile(r"^updated:[ \t]*(\d{4}-\d{2}-\d{2})[^\n]*$", re.M)  # OKF v0.2 cards on old branches
+GENERATED = re.compile(r"^generated:[ \t]*\{[^\n]*\bat:[ \t]*\"?(\d{4}-\d{2}-\d{2}[^,}\"\s]*)[^\n]*$", re.M)
 CI_RED = ("failure", "timed_out", "startup_failure", "action_required")
 LIVE_MIN = 30                  # same meaning as in pr-watch; overwritten from it when loaded
 SKIP_AUTHORS = ("app/renovate", "renovate[bot]", "renovate")
@@ -350,12 +351,18 @@ def review_passes(path=None):
 # --- OKF merge driver ---
 
 def okf_merge_text(base, ours, theirs):
-    """The three versions with every `updated:` date set to the newest of ours/theirs."""
-    dates = [m.group(1) for t in (ours, theirs) for m in [UPDATED.search(t)] if m]
-    if not dates:
-        return base, ours, theirs
-    line = "updated: " + max(dates)
-    return tuple(UPDATED.sub(line, t, count=1) for t in (base, ours, theirs))
+    """The three versions with the OKF v0.3 `generated: {by, at}` line (or the v0.2
+    `updated:` date) set to the one with the newest date of ours/theirs (HOM-450)."""
+    texts = (base, ours, theirs)
+    found = [m for t in (ours, theirs) for m in [GENERATED.search(t)] if m]
+    if found:
+        line = max(found, key=lambda m: m.group(1)).group(0)
+        texts = tuple(GENERATED.sub(lambda _m: line, t, count=1) for t in texts)
+    dates = [m.group(1) for t in texts[1:] for m in [UPDATED.search(t)] if m]
+    if dates:
+        line = "updated: " + max(dates)
+        texts = tuple(UPDATED.sub(line, t, count=1) for t in texts)
+    return texts
 
 
 def okf_merge(base_path, ours_path, theirs_path):
@@ -409,9 +416,9 @@ def autofix(pr, main):
         # The PR side may predate .gitattributes: give the attribute through a global file too.
         attrs = os.path.join(STATE_DIR, "okf.gitattributes")
         with open(attrs, "w") as f:
-            f.write(".ai/okf/*.md merge=okf\n")
+            f.write(".ai/okf/*.md merge=okf\n.ai/cezar/services/*/card.md merge=okf\n")
         r = git(["-c", "core.attributesFile=" + attrs,
-                 "-c", "merge.okf.driver=" + driver, "-c", "merge.okf.name=OKF updated date",
+                 "-c", "merge.okf.driver=" + driver, "-c", "merge.okf.name=OKF generated date",
                  "merge", "--no-edit", "-m", "Merge origin/main into %s (auto, HOM-351)" % branch,
                  "origin/main"], cwd=wt)
         if r.returncode:

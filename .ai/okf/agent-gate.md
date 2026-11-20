@@ -3,7 +3,7 @@ type: Module
 description: Read-only Caddy gate through which agents read Immich, Paperless, the PVE API (and HA, on hold) without holding app credentials; plus the allow-listed HA admin door :8206.
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-updated: 2026-11-19
+generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)
@@ -23,7 +23,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Egress firewall for CT 103/104: `deploy/zapora-agentow/` (PVE `103.fw`/`104.fw`, `cluster.fw` enable + policy ACCEPT, `host.fw` enable 0; owner installs, steps + test plan in its README). Not applied yet; until then CT 103/104 can reach app ports directly. Allowed LAN doors: DNS, 8200–8205 (8205 = agent browser), 8130, pve:22, ICMP; CT 103 also docker:22, Firefly 8100, Wyoming 10200/10300 (smoke `glos`, HOM-259), asus:22, cezar:80. `scripts/smoke/zapora.py` probes them (run in the CT); `test_zapora.py` keeps the probe lists and the .fw rules in sync.
 - Bypasses the firewall cannot close: `ssh docker` (docker group = root in CT 101, reaches app data, no longer the gate credentials) and CT 104's Tailscale node (tailnet ACL).
 - Web UIs (cookie login, Immich too: its web app ignores `x-api-key`, HOM-310) show only their login page through the gate; the agent browser (HOM-234) reads them as the accessibility tree.
-- 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see agent-browser.
+- 8205 = agent browser MCP, 127.0.0.1 = its proxy :8299 (sources allowed besides .15/.16); see [agent-browser](agent-browser.md).
 
 ## Do
 1. New service without a gate credential: one `import zdrowie_aplikacji <name> <host:port> <path>` line under :8200 and `f"{ZDROWIE}/<name>"` in smoke. New service with one: add a port block in `Caddyfile` (import `wejscie`, `@zapis`, `@brak_danych`, `route { import odmowy … }`), a `BRAMKA`/`BRAMKA_ZAPIS` entry in `scripts/smoke/smoke.py` (copy to `deploy/smoke/`), a row in `docs/bramka-podgladu.md`, port in `docs/service-addresses.md` and `network-ip` card.

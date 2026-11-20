@@ -3,7 +3,7 @@ type: Policy
 description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..12 in HOM-178.
 code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/handoff-cost, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
@@ -43,7 +43,7 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Don't
 - No long-lived chat sessions across days. No Cezar `quick-task` for a status check.
-- No review rounds beyond 5 per PR (see agent-workflow).
+- No review rounds beyond 5 per PR (see [agent-workflow](agent-workflow.md)).
 
 ## Check
 - Cost per HOM task (HOM-175): `http://192.168.51.15:8770/tasks.json` (CT 103 `task-cost.timer`, daily); weekly in HOM-75 („Koszt zadań agentów”). USD there is an API-price estimate, not spend; real spend = extra-usage credits only.

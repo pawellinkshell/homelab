@@ -3,7 +3,7 @@ type: Module
 description: Media stack in CT 101 on `/mnt/crucial/media`.
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-updated: 2026-11-18
+generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)

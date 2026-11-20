@@ -1,6 +1,6 @@
 # OKF cards
 
-Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only the cards the task touches.
+Format: [okf-format.md](../okf-format.md) (OKF v0.3, bundle root `.ai/`, see [.ai/index.md](../index.md)). Read this list, then only the cards the task touches.
 
 * [agent-workflow](agent-workflow.md) - any change: PR, CI, Cezar review (max 5 runs), automerge, handoff
 * [host-access](host-access.md) - anything on `pve`, ASUS, CT 101/103/104: pve-op, toggle, limits

@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""Check the OKF knowledge cards in .ai/okf/ (OKF v0.2, HOM-185) and the Cezar
+"""Check the OKF knowledge cards in .ai/okf/ (OKF v0.3, HOM-450) and the Cezar
 service folders .ai/cezar/services/<service>/ (HOM-380; card id services/<service>).
+The bundle root is .ai/ (root index.md with okf_version "0.3").
 
 Errors:
-- a card without frontmatter or without a required key (type, description,
-  code_refs, docs, updated, stale_after), or over 60 lines,
+- a card without frontmatter (YAML mapping) or without a required key (type,
+  description, code_refs, docs, generated with by and at, stale_after), or over 60 lines,
+- the v0.2 key `updated` (replaced by generated.at) or `moved_to` (replaced by
+  status: deprecated + superseded_by),
+- generated.at not a UTC instant YYYY-MM-DDTHH:MM:SSZ, an actor that is neither
+  <producer>/<version> nor <scheme>:<id>, a verified event without by and at,
+- a status outside draft/stable/deprecated, a deprecated card without a
+  superseded_by that resolves to a file, superseded_by without status deprecated,
+- a relative .md link in a card body that resolves to no file,
+- the bundle root .ai/index.md without okf_version "0.3", an index.md below it with
+  frontmatter, a log.md with frontmatter or a date heading other than YYYY-MM-DD,
 - a card missing from index.md, or an index link to a missing card,
 - a code_refs entry that matches no tracked file,
 - a changed file (vs --base) inside a card's code_refs while that card did not
   change, unless a commit in the range carries "OKF-unchanged: <id>" (or "all"),
 - a card past stale_after that the change touches (the card or its code_refs).
-- a moved card (key moved_to) without type, description, updated, or pointing nowhere,
 - a service folder without its five files (card.md, generated.md, invariants.yaml,
   events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
   the folder name, a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
   the service, or a domain file listing a service without a folder.
 Warnings: stale_after within 14 days, or past it on cards the change does not touch.
 
-No network, no third-party modules: the frontmatter is the flat subset of YAML
-the cards use (key: value, key: [a, b]).
+No network, no third-party modules: the frontmatter is read with
+scripts/okf/miniyaml.py (the YAML subset the cards use, one-line flow mappings included).
 """
 import argparse
 import datetime as dt
 import fnmatch
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -37,9 +47,18 @@ SERVICES_DIR = ".ai/cezar/services"
 DOMAINS_DIR = ".ai/cezar/domains"
 SERVICE_FILES = ("card.md", "generated.md", "invariants.yaml", "events.yaml", "agent.yaml")
 SERVICE_PREFIX = "services/"
-MOVED_REQUIRED = ("type", "description", "moved_to", "updated")
+BUNDLE = ".ai"
+OKF_VERSION = "0.3"
+DEPRECATED_REQUIRED = ("type", "description", "superseded_by", "generated")
 RESERVED = ("index.md", "log.md")
-REQUIRED = ("type", "description", "code_refs", "docs", "updated", "stale_after")
+REQUIRED = ("type", "description", "code_refs", "docs", "generated", "stale_after")
+STATUSES = ("draft", "stable", "deprecated")
+V02_KEYS = {"updated": "generated: {by: <actor>, at: YYYY-MM-DDTHH:MM:SSZ}",
+            "moved_to": "status: deprecated + superseded_by: <relative path>"}
+GENERATED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+ACTOR = re.compile(r"^([^\s/:]+/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+)$")
+LINK = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 MAX_LINES = 60
 WARN_DAYS = 14
 WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
@@ -49,28 +68,27 @@ def git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
 
 
-def parse_value(raw):
-    raw = raw.strip()
-    if raw.startswith("[") and raw.endswith("]"):
-        return [x.strip() for x in raw[1:-1].split(",") if x.strip()]
-    return raw
+def split_frontmatter(text):
+    """Return (frontmatter text or None, body, line number where the body starts)."""
+    lines = text.split("\n")
+    if not lines or lines[0].rstrip("\r") != "---" or "---" not in lines[1:]:
+        return None, text, 1
+    end = lines.index("---", 1)
+    return "\n".join(lines[1:end]), "\n".join(lines[end + 1:]), end + 2
 
 
 def parse_card(text):
     """Return (frontmatter dict or None, error or None)."""
-    lines = text.split("\n")
-    if not lines or lines[0] != "---" or "---" not in lines[1:]:
+    block, _, _ = split_frontmatter(text)
+    if block is None:
         return None, "no frontmatter block (--- ... ---)"
-    end = lines.index("---", 1)
-    fm = {}
-    for line in lines[1:end]:
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if ":" not in line or line.startswith(" "):
-            return None, f"unparsed frontmatter line: {line!r}"
-        key, val = line.split(":", 1)
-        fm[key.strip()] = parse_value(val)
-    return fm, None
+    try:
+        fm = miniyaml.loads(block) if block.strip() else {}
+    except ValueError as e:
+        return None, f"frontmatter does not parse as YAML: {e}"
+    if not isinstance(fm, dict):
+        return None, "frontmatter is not a YAML mapping"
+    return {k: (v if isinstance(v, (list, dict)) or v is None else str(v)) for k, v in fm.items()}, None
 
 
 def parse_instant(value):
@@ -191,7 +209,48 @@ def validate_services(root=ROOT):
     return errors
 
 
-def validate(cards, links, tracked):
+def resolve(where, target):
+    """Repo path of an OKF path field or link target written in file `where` (OKF v0.3:
+    relative to the file's directory, a leading / from the bundle root .ai/)."""
+    target = target.split("#", 1)[0]
+    if target.startswith("/"):
+        return posixpath.normpath(BUNDLE + target)
+    return posixpath.normpath(posixpath.join(posixpath.dirname(where), target))
+
+
+def exists(path, tracked, root=ROOT):
+    return path in tracked or os.path.exists(os.path.join(root, path))
+
+
+def check_actor(where, field, value, errors):
+    if not isinstance(value, str) or not ACTOR.match(value):
+        errors.append(f"{where}: {field} must be an actor <producer>/<version> or "
+                      f"<scheme>:<id> (e.g. claude-code/homelab, human:pawel): {value}")
+
+
+def check_events(where, fm, errors):
+    """generated (one event) and verified (a list, or one mapping) in OKF v0.3 form."""
+    gen = fm.get("generated")
+    if gen is not None:
+        if not isinstance(gen, dict):
+            errors.append(f"{where}: generated must be a mapping {{by: <actor>, at: <instant>}}")
+        else:
+            check_actor(where, "generated.by", gen.get("by"), errors)
+            at = gen.get("at")
+            if at is not None and not GENERATED_AT.fullmatch(str(at)):
+                errors.append(f"{where}: generated.at must be YYYY-MM-DDTHH:MM:SSZ: {at}")
+    ver = fm.get("verified")
+    if ver is not None:
+        for i, ev in enumerate(ver if isinstance(ver, list) else [ver]):
+            if not isinstance(ev, dict) or not ev.get("by") or not ev.get("at"):
+                errors.append(f"{where}: verified[{i}] needs by and at")
+                continue
+            check_actor(where, f"verified[{i}].by", ev["by"], errors)
+            if not parse_instant(str(ev["at"])):
+                errors.append(f"{where}: verified[{i}].at is not an ISO 8601 instant: {ev['at']}")
+
+
+def validate(cards, links, tracked, root=ROOT):
     errors = []
     if links is None:
         errors.append(f"{CARDS_DIR}/index.md is missing")
@@ -201,27 +260,33 @@ def validate(cards, links, tracked):
         if err:
             errors.append(f"{where}: {err}")
             continue
-        if fm.get("moved_to"):
-            # a pointer to a card's new place (HOM-380): no code_refs, no staleness
-            missing = [k for k in MOVED_REQUIRED if not fm.get(k)]
-            if missing:
-                errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
-            if fm["moved_to"] not in tracked:
-                errors.append(f"{where}: moved_to points to an untracked file: {fm['moved_to']}")
-            if n > MAX_LINES:
-                errors.append(f"{where}: {n} lines, limit {MAX_LINES}")
-            if cid not in links:
-                errors.append(f"{where}: not listed in {CARDS_DIR}/index.md")
-            continue
-        missing = [k for k in REQUIRED if not fm.get(k)]
-        if missing:
-            errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
-        if fm.get("updated") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fm["updated"]):
-            # HOM-351: a bare date; the issue list made every PR conflict on this line
-            errors.append(f"{where}: updated must be a bare date YYYY-MM-DD "
-                          f"(issue IDs live in git log): {fm['updated']}")
+        for key, repl in V02_KEYS.items():
+            if key in fm:
+                errors.append(f"{where}: '{key}' is OKF v0.2; use {repl}")
+        check_events(where, fm, errors)
+        status = fm.get("status")
+        if status is not None and status not in STATUSES:
+            errors.append(f"{where}: status must be one of {', '.join(STATUSES)}: {status}")
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
+        if cid not in links:
+            errors.append(f"{where}: not listed in {CARDS_DIR}/index.md")
+        sup = fm.get("superseded_by")
+        if sup and status != "deprecated":
+            errors.append(f"{where}: superseded_by needs status: deprecated")
+        if status == "deprecated":
+            # a pointer to the card's new place (HOM-380, HOM-450): no code_refs, no staleness
+            missing = [k for k in DEPRECATED_REQUIRED if not fm.get(k)]
+            if missing:
+                errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
+            if sup and not exists(resolve(where, str(sup)), tracked, root):
+                errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
+            continue
+        missing = [k for k in REQUIRED if not fm.get(k)]
+        if isinstance(fm.get("generated"), dict):
+            missing += [f"generated.{k}" for k in ("by", "at") if not fm["generated"].get(k)]
+        if missing:
+            errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
         if fm.get("stale_after") and not parse_instant(fm["stale_after"]):
             errors.append(f"{where}: stale_after is not an ISO 8601 instant: {fm['stale_after']}")
         refs = fm.get("code_refs") or []
@@ -231,11 +296,59 @@ def validate(cards, links, tracked):
         for ref in refs:
             if not any(matches(p, ref) for p in tracked):
                 errors.append(f"{where}: code_refs entry matches no tracked file: {ref}")
-        if cid not in links:
-            errors.append(f"{where}: not listed in {CARDS_DIR}/index.md")
     for link in links:
         if link not in cards:
             errors.append(f"{CARDS_DIR}/index.md: link to missing card {card_file(link)}")
+    return errors
+
+
+def body_links(where, text, tracked, root=ROOT):
+    """Errors for relative .md links in a body that resolve to no file."""
+    errors = []
+    _, body, first = split_frontmatter(text)
+    in_code = False
+    for i, line in enumerate(body.split("\n"), first):
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+        if in_code:
+            continue
+        for target in LINK.findall(re.sub(r"`[^`]*`", "", line)):
+            if SCHEME.match(target) or target.startswith("#"):
+                continue
+            path = resolve(where, target)
+            if path.split("#")[0].endswith(".md") and not exists(path, tracked, root):
+                errors.append(f"{where}:{i}: link resolves to no file: {target} -> {path}")
+    return errors
+
+
+def validate_bundle(tracked, root=ROOT):
+    """OKF v0.3 bundle rules for .ai/: root index, sub-indexes, log.md, body links."""
+    errors = []
+    rpath = os.path.join(root, BUNDLE, "index.md")
+    if not os.path.exists(rpath):
+        errors.append(f"{BUNDLE}/index.md (bundle root) is missing")
+    else:
+        with open(rpath, encoding="utf-8") as f:
+            fm, err = parse_card(f.read())
+        if err or str((fm or {}).get("okf_version")) != OKF_VERSION:
+            errors.append(f"{BUNDLE}/index.md: frontmatter needs okf_version: \"{OKF_VERSION}\"")
+    files = [f"{CARDS_DIR}/{n}" for n in sorted(os.listdir(os.path.join(root, CARDS_DIR))) if n.endswith(".md")]
+    files += [card_file(SERVICE_PREFIX + s) for s in service_names(root)]
+    files += [f"{BUNDLE}/index.md"]
+    for path in files:
+        full = os.path.join(root, path)
+        if not os.path.exists(full):
+            continue
+        with open(full, encoding="utf-8") as f:
+            text = f.read()
+        name = posixpath.basename(path)
+        if name in RESERVED and path != f"{BUNDLE}/index.md" and split_frontmatter(text)[0] is not None:
+            errors.append(f"{path}: {name} below the bundle root has no frontmatter (OKF v0.3)")
+        if name == "log.md":
+            for h in re.findall(r"^## (.+)$", text, re.M):
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h.strip()):
+                    errors.append(f"{path}: log heading must be ## YYYY-MM-DD: {h}")
+        errors += body_links(path, text, tracked, root)
     return errors
 
 
@@ -267,7 +380,7 @@ def drift(changed, cards, waived):
 def staleness(cards, touched, now):
     errors, warnings = [], []
     for cid, (fm, _, _) in cards.items():
-        t = parse_instant(fm.get("stale_after", "")) if fm else None
+        t = parse_instant(fm.get("stale_after") or "") if fm and fm.get("status") != "deprecated" else None
         if not t:
             continue
         msg = f"{card_file(cid)}: stale_after {fm['stale_after']}"
@@ -296,7 +409,7 @@ def main():
     args = ap.parse_args()
     cards = load_cards()
     tracked = git("ls-files").splitlines()
-    errors = validate(cards, index_links(), tracked) + validate_services()
+    errors = validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
     changed, waived = changed_since(args.base)
     if os.environ.get("PR_AUTHOR") == "renovate[bot]":
         changed = []
