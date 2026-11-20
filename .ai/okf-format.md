@@ -47,7 +47,7 @@ Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deplo
 | `events.yaml` | hand | `service:`, `emits:` `{name, carrier, consumers}`, `consumes:` `{name, carrier, producer}`. Names `<service>.<noun>.<past verb>`; carrier = what carries it today (file, folder, API). |
 | `agent.yaml` | hand | `service`, `domain`, `model`, `effort`, `context` (files to load), `workflows`, `tools` (`read`, `host`), `write_paths`, `never`. |
 
-A domain shared by several services is a thin file `.ai/cezar/domains/<domain>.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`.
+A domain shared by several services is a thin file `.ai/cezar/domains/<domain>.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`. Domains from the event storming (HOM-438/439, `docs/event-storming.md`) add `name_pl`, `type` (core, supporting, generic), `contexts` (key → `name_pl`, `aggregates`, `owns` or `file`), `pivotal_events`, `upstream`, `downstream`, optional `relations`; `services: []` until their service folders exist. A context file such as `documents.yaml` names its domain in `parent:`.
 
 The YAML files use the subset `scripts/okf/miniyaml.py` reads (no anchors, no multi-line flow or quoted scalars), so the checks run without PyYAML. List each `card.md` in `index.md` under „Service folders”.
 

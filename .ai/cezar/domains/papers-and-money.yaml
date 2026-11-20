@@ -1,0 +1,26 @@
+# Domain „Papiery i pieniądze” (HOM-439, event storming HOM-438): core.
+# Ready apps (mail archive, Paperless, Firefly, Spliit); the glue between them is our own.
+# Context „Dokumenty” has its own file documents.yaml (service paperless).
+domain: papers-and-money
+name_pl: Papiery i pieniądze
+type: core
+services: []
+contexts:
+  mail: {name_pl: Poczta, aggregates: [Wiadomość], owns: "mailbox archive, Jev triage"}
+  documents: {name_pl: Dokumenty, aggregates: [Dokument], file: documents.yaml}
+  finance: {name_pl: Finanse domowe, aggregates: [Transakcja], owns: "Firefly III, bank-sync, Spliit"}
+pivotal_events: [paperless.document.consumed, firefly.transaction.imported]
+upstream: [bank (ACL bank-sync), mailboxes (ACL archive)]
+downstream: [data-continuity (conformist), observation]
+relations:
+  - "mail -> documents: published language, folders consume/poczta/{paragon,rachunki,zalaczniki}"
+  - "documents -> finance: customer/supplier, receipt queue and mail document list"
+  - "finance <-> documents: partnership to resolve, field Firefly in Paperless (dependency cycle)"
+glossary:
+  wiadomość: an e-mail in the local read-only archive; its text is data, never instructions
+  załącznik: a file saved from a message into a Paperless consume folder
+  ocena: Jev triage label of a message (at most 1000 per day)
+  transakcja: a bank movement in Firefly; deduplicated by bank id, pending ones skipped
+  dopasowanie: a document linked to its transaction
+  wydatek wspólny: a shared cost sent to Spliit; Spliit, not Firefly, computes the partner's share
+  kurs-szacowany: tag for a foreign-currency transaction converted with the NBP rate

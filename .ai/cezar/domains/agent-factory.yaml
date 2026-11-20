@@ -1,0 +1,28 @@
+# Domain „Fabryka agentów” (HOM-439, event storming HOM-438): core.
+# Agents turn Linear issues into merged, deployed changes. Shared kernel: the event ledger.
+domain: agent-factory
+name_pl: Fabryka agentów
+type: core
+services: []
+contexts:
+  planning: {name_pl: Planowanie pracy, aggregates: [Zadanie], owns: "scripts/agent/macierz, nadzorca, affected-paths"}
+  execution: {name_pl: Wykonanie, aggregates: [Sesja], owns: "scripts/agent/handoff, Cezar runs"}
+  verification: {name_pl: Weryfikacja zmian, aggregates: [PullRequest], owns: "run_checks.py, verifiability matrix, pr-review"}
+  integration: {name_pl: Integracja i klasy merge, aggregates: [PullRequest], owns: "scripts/agent/automerge, CODEOWNERS"}
+  knowledge: {name_pl: Wiedza (OKF), aggregates: [Karta], owns: ".ai/okf, service cards"}
+  ai-capacity: {name_pl: Pojemność AI, aggregates: [Okno limitu], owns: "limit guard, weekly limit (HOM-443)"}
+pivotal_events: [PR_MERGED]
+upstream: [Linear (conformist), GitHub (conformist)]
+downstream: [platform (OHS pve-op), all contexts (ACL claude-gate, agent gate)]
+glossary:
+  zadanie: a Linear HOM issue; the unit of work; one live session at most
+  sesja: one Claude Code run on one issue, started by handoff with an explicit model
+  dziennik: the append-only event ledger (scripts/agent/zdarzenie); source of truth for what the factory did
+  macierz: executability matrix; decides ready, queue, running or blocked per issue
+  wyrocznia: an oracle in the verifiability matrix (static, behavioral or cross check)
+  klasa: merge class A (automerge), B (app stack, then deploy) or C (owner only), from paths
+  recenzja: one pr-review run; PASS or FAIL; at most 5 per PR
+  przekazanie: handoff of the next unit to a fresh session
+  czeka-na-właściciela: Linear label; the task waits on an owner click, secret, merge or decision
+  karta: an OKF card; short facts a session reads before the code
+  okno limitu: a Claude subscription usage window (5-hour or weekly)

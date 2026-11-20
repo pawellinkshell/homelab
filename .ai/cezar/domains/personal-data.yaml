@@ -1,0 +1,16 @@
+# Domain „Dane osobiste” (HOM-439, event storming HOM-438): generic.
+# Mostly ready-made apps; we keep raw data and rebuildable views.
+domain: personal-data
+name_pl: Dane osobiste
+type: generic
+services: []
+contexts:
+  health: {name_pl: Zdrowie, aggregates: [Surowy pomiar], owns: "Garmin, Withings, Tanita archive"}
+  media: {name_pl: Zdjęcia i media, aggregates: [Zdjęcie, Utwór], owns: "Immich, Jellyfin, media stack"}
+pivotal_events: []
+upstream: [vendor apps (ACL; no sync between vendors)]
+downstream: [data-continuity (conformist)]
+glossary:
+  surowy pomiar: a vendor measurement kept append-only; charts are rebuilt from it
+  grupa duplikatów: Immich photos judged the same; the owner resolves, agents only measure
+  utwór: a music file in the media library, tagged before import

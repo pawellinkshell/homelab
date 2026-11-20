@@ -1,0 +1,20 @@
+# Domain „Platforma” (HOM-439, event storming HOM-438): supporting.
+# Own tools the factory needs to change hosts safely.
+domain: platform
+name_pl: Platforma
+type: supporting
+services: []
+contexts:
+  deployments: {name_pl: Wdrożenia, aggregates: [Wdrożenie], owns: "pve-op deploy/app-deploy, deploy/smoke/wdroz.py"}
+  updates: {name_pl: Aktualizacje, aggregates: [Aktualizacja], owns: "Renovate, WUD, unattended-upgrades, homelab-renowacja"}
+  host-access: {name_pl: Dostęp do hostów, aggregates: [Polecenie], owns: "pve-op, claude-gate, agent gate"}
+pivotal_events: [DEPLOYED]
+upstream: [Renovate (conformist + ACL Jev), agent-factory (customer)]
+downstream: [all contexts with stacks]
+glossary:
+  wdrożenie: one pve-op deploy or app-deploy of a stack at a git SHA, followed by a smoke test
+  smoke: the post-deploy check; failure means rollback
+  wycofanie: rollback to the previous version after a failed deploy
+  pas: host-access lane 1 (pve-op), 2 (claude-gate, owner toggle) or 3 (owner approval)
+  przełącznik: the owner's claude-gate toggle that opens lane 2
+  major: a major image update; always waits for the owner
