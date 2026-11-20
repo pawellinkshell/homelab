@@ -26,6 +26,7 @@
     {"src": "audyt/przypadki.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/harmonogram.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/luki.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/homepage.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/lib/mermaid-1.js", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/lib/mermaid-2.js", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/lib/mermaid-3.js", "mode": "0644", "restart": ["homepage"]},
