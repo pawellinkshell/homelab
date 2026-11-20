@@ -1690,6 +1690,21 @@ class Attachments(Base):
         self.assertEqual(len(self.pliki()), 2)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {})
 
+    def test_already_in_paperless_skipped(self):
+        import hashlib
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
+        self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
+        pisz(self.o.ZAL_ZNANE_PLIK, "41 objects imported\n" + hashlib.md5(b"%PDF-1.4 F").hexdigest()
+             + "\n" + hashlib.sha256(b"%PDF-1.4 P").hexdigest() + "\n")
+        od = NOW - 60 * 86400
+        self.pdf_mail("Bank <x@bank.pl>", [("wyciag.pdf", b"%PDF-1.4 W")], wiek=30 * 86400)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od), {"bank.pl": 1})   # MD5 and SHA-256
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM zalaczniki").fetchone()[0], 0)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"bank.pl": 1})
+        self.assertEqual(len(self.pliki()), 1)
+        self.assertEqual(self.db.execute(
+            "SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0], 2)
+
     def test_backfill_in_daily_batches(self):
         for i in range(5):
             self.pdf_mail("Sklep <faktury@sklep.pl>", [(f"Faktura {i}.pdf", f"%PDF-1.4 F{i}".encode())],

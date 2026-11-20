@@ -1780,6 +1780,27 @@ def zalaczniki_wlaczone():
     return ZAL_WLACZONE and dokumenty_wlaczone()
 
 
+# Checksums of the documents already in Paperless (its `checksum` field, one per line: SHA-256
+# in Paperless 2.x, MD5 in older ones), dumped before the archive backfill: such a PDF is
+# remembered as present, not dropped again.
+ZAL_ZNANE_PLIK = os.path.join(STAN, "zalaczniki-w-paperless.txt")
+_znane_cache = {"klucz": None, "md5": frozenset()}
+
+
+def zalaczniki_znane():
+    try:
+        st = os.stat(ZAL_ZNANE_PLIK)
+    except OSError:
+        return frozenset()
+    klucz = (ZAL_ZNANE_PLIK, st.st_mtime, st.st_size)
+    if _znane_cache["klucz"] != klucz:
+        with open(ZAL_ZNANE_PLIK, encoding="utf-8") as f:
+            md5 = frozenset(w.strip().lower() for w in f
+                            if re.fullmatch(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{64}", w.strip()))
+        _znane_cache.update(klucz=klucz, md5=md5)
+    return _znane_cache["md5"]
+
+
 def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None):
     """Drop the document PDFs of one mail into consume/poczta/zalaczniki. Returns
     [(domain, file name)] of new files. zapisz=False: a dry run that writes nothing and
@@ -1793,10 +1814,19 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None)
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     domena = mail["adres"].rpartition("@")[2].lower()
     nowe = []
+    znane = zalaczniki_znane()
     for _nazwa, dane in zalaczniki_maila(mail, msg):
         sha = hashlib.sha256(dane).hexdigest()
         if (proba is not None and sha in proba) or \
                 db.execute("SELECT 1 FROM zalaczniki WHERE sha = ?", (sha,)).fetchone():
+            continue
+        if sha in znane or hashlib.md5(dane).hexdigest() in znane:   # already in Paperless  # noqa: S324
+            if zapisz:
+                db.execute("INSERT INTO zalaczniki (sha, msgid, ts, plik, domena) VALUES (?, ?, ?, ?, ?)",
+                           (sha, (mail.get("msgid") or "")[:300], ts, "w-paperless", domena))
+                db.commit()
+            elif proba is not None:
+                proba.add(sha)
             continue
         plik = f"poczta-{re.sub(r'[^a-z0-9.-]', '', domena)[:40]}-{datetime.date.fromtimestamp(ts):%Y%m%d}-{sha[:10]}.pdf"
         nowe.append((domena, plik))
@@ -2523,8 +2553,10 @@ def main(argv):
         h = meta(db, "zalaczniki_historia")
         if h:
             print(f"historia: {h}")
+        jest = db.execute("SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0]
+        print(f"już w Paperlessie (pominięte): {jest}, sumy z Paperlessa: {len(zalaczniki_znane())}")
         for r in db.execute("""SELECT domena, COUNT(*) AS n, MAX(ts) AS ostatni FROM zalaczniki
-                               GROUP BY domena ORDER BY n DESC"""):
+                               WHERE plik != 'w-paperless' GROUP BY domena ORDER BY n DESC"""):
             print(f"{r['n']:5}  {r['domena']}  ostatni {datetime.date.fromtimestamp(r['ostatni'])}")
         return 0
     if cmd == "przeglad":
