@@ -9,3 +9,5 @@ c97fbb6d7f2e4cbaf1434b8440a90318a2f09d12:deploy/claude-gate/test_claude_gate.py:
 0f4b04579961ffb25dc7fd88c5da227da477003a:scripts/smart-home/inwentarz.py:generic-api-key:36
 # Fake token in the router replay redaction test (HOM-301), replaced in the next commit.
 c00887d467eb43f7252eec7f9e67f2e95139c356:scripts/jev/test_router_replay.py:generic-api-key:41
+# Minified upstream Mermaid 12.3.0 code (m.keyCount,v=m.atlasCount), not a secret (HOM-422). A Mermaid bump rewrites the parts: add the new fingerprint.
+8c2f52329d649bce210168be60181b5a4b390f65:deploy/homepage/audyt/lib/mermaid-5.js:generic-api-key:3
