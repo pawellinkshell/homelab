@@ -1104,35 +1104,35 @@
      "Dwa źródła vzdump: kafelek „Ostatni vzdump” pyta API PVE sam, hoststats liczy to samo z innymi progami",
      "Kopie i aktualizacje",
      "endpoint hoststats /api/vzdump dla kafelka",
-     "czeka na miejsce w Linear"
+     "HOM-444"
     ],
     [
      "P6",
      "Zakładki „Poza domem (Tailscale)” bez 3 nazw (zdrowie, cezar, wymiana); CI tego nie sprawdza",
      "Linki",
      "dodać zakładki + reguła w check_homepage",
-     "czeka na miejsce w Linear"
+     "HOM-445"
     ],
     [
      "P7",
      "Panel „Dom”: skróty raz przez lab.home (HTTPS, SSO), raz po IP i HTTP (HA), raz tylko przez Tailscale (hasła)",
      "dom/services.yaml",
      "jedna droga: lab.home, test bez http:// i IP",
-     "czeka na miejsce w Linear"
+     "HOM-446"
     ],
     [
      "P8",
      "Mapa kafelków (ta tabela) i tabela w README pisane ręcznie, zestarzeją się",
      "audyt, README",
      "mapa składana przez buduj.py z services.yaml, --sprawdz w CI",
-     "czeka na miejsce w Linear"
+     "HOM-447"
     ],
     [
      "P9",
      "hoststats.py: 2456 linii, ~30 endpointów, 5 wątków w jednym pliku; każda zmiana kafelka dotyka tego pliku",
      "hoststats",
      "podział na moduły dziedzinowe bez zmiany API",
-     "czeka na miejsce w Linear"
+     "HOM-448"
     ],
     [
      "—",
@@ -1175,13 +1175,13 @@
    "wiersze": [
     [
      "config/services.yaml",
-     "kafelki (77) w 24 grupach; pola lan, tailscale, proxmox*, siteMonitor, widget",
+     "kafelki (77) w 22 grupach; pola lan, tailscale, proxmox*, siteMonitor, widget",
      "Homepage sam przeładowuje",
      "check_homepage.py"
     ],
     [
      "config/settings.yaml",
-     "layout: grupa → tab (10 stron), quicklaunch, motyw",
+     "layout: grupa → tab (11 zakładek), quicklaunch, motyw",
      "restart homepage",
      "check_homepage.py"
     ],
@@ -1204,7 +1204,7 @@
      "—"
     ],
     [
-     "config/custom.css (508 l.)",
+     "config/custom.css (509 l.)",
      "menu boczne, dolny pasek, kolory stron, wysokości ramek",
      "przeładowanie + rewalidacja w custom.js",
      "—"
@@ -1235,7 +1235,7 @@
     ],
     [
      "gatus/config.yaml",
-     "29 sond w 4 grupach (Aplikacje, Agenci, Hosty, Sieć)",
+     "30 sond w 4 grupach (Aplikacje, Agenci, Hosty, Sieć)",
      "restart gatus",
      "test_hoststats_dom.py, test_hoststats_asus_gatus.py"
     ],
