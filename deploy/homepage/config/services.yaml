@@ -881,19 +881,19 @@
     - Ciemna fabryka:
         icon: mdi-factory
         href: http://192.168.51.26:3000/audyt/fabryka.html
-        description: Droga zmiany: Linear → sesja → PR → CI → przegląd → merge → wdrożenie, z bramkami i prośbami do Ciebie
+        description: "Droga zmiany: Linear → sesja → PR → CI → przegląd → merge → wdrożenie, z bramkami i prośbami do Ciebie"
         lan: 192.168.51.26:3000
         tailscale: trasa
     - Przypadki użycia:
         icon: mdi-transit-connection-variant
         href: http://192.168.51.26:3000/audyt/przypadki.html
-        description: Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba
+        description: "Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba"
         lan: 192.168.51.26:3000
         tailscale: trasa
     - Harmonogram:
         icon: mdi-calendar-clock
         href: http://192.168.51.26:3000/audyt/harmonogram.html
-        description: Doba i tydzień: co startuje o której, na którym hoście
+        description: "Doba i tydzień: co startuje o której, na którym hoście"
         lan: 192.168.51.26:3000
         tailscale: trasa
     - Luki i rozbieżności:
@@ -911,7 +911,7 @@
     - Pełna mapa:
         icon: mdi-map-search-outline
         href: http://192.168.51.26:3000/audyt/index.html
-        description: Wszystko na jednej stronie: obszary, warstwy, bramki, adresy, rozbieżności
+        description: "Wszystko na jednej stronie: obszary, warstwy, bramki, adresy, rozbieżności"
         lan: 192.168.51.26:3000
         tailscale: trasa
 
