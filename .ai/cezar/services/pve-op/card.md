@@ -1,0 +1,36 @@
+---
+type: Module
+description: pve-op service card (deploy/pve-op on pve): deploy and host-operation events, rules and agent profile; facts stay in OKF card host-access.
+service: pve-op
+domain: platform
+code_refs: [.ai/cezar/services/pve-op/events.yaml, .ai/cezar/services/pve-op/invariants.yaml, .ai/cezar/services/pve-op/agent.yaml]
+docs: [deploy/pve-op/README.md, docs/claude-gate.md]
+updated: 2026-11-20
+stale_after: 2027-02-18T00:00:00Z
+---
+# pve-op (service card)
+
+Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-access`) of domain platform. Host stack on `pve` (no containers, no `manifest.json`: `ssh pve-op self-update` installs it). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- Ops, lanes, limits and self-update live in OKF card `host-access`; this card does not copy them.
+- Every call is one JSON line in `/var/log/pve-op.jsonl` (decision, op, args, rc, msg). CT 103 `zdarzenia-hostow` reads it via `ssh pve-op recent 999` and imports executed deploy, app-deploy and self-update as ledger types `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` (old names; mapping HOM-442). Denied, shadow and nothing-to-do calls are not imported.
+- Pivotal event „Zmiana wdrożona” = `deployments.change.deployed` (ledger `DEPLOYED`).
+- Smoke after an app deploy is run by `scripts/smoke/wdroz.py` in CT 103, not by pve-op; its result is not an event yet.
+- Daily counter and Homepage view: `/var/lib/pve-op/state.json`, `/var/lib/pve-op-status/summary.json` (served by claude-gate).
+
+## Do
+1. Read card `host-access` before a change in `deploy/pve-op/`; after the owner merge: `self-update-diff`, `self-update`.
+2. A new op that changes a host: decide whether `zdarzenia-hostow` should import it and add the event here.
+
+## Don't
+- Never list an event without `status: proposed` unless code writes its carrier.
+- Never deploy past pve-op (no `ssh docker` copies when the daily limit is used up).
+
+## Check
+- `python3 deploy/pve-op/test_pve_op.py`; `scripts/agent/zdarzenie historia <stack>`.
+
+## Glossary
+- op: one pve-op operation; read ops are free, changing ops count toward the daily limit.
+- komponent / stos: a host component (`deploy <c>`, files per manifest) / an app stack in a CT (`app-deploy <s>`).
+- wycofanie: rollback to the copy in `/var/lib/pve-op/backup/` after a failed deploy.

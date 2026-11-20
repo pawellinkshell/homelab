@@ -3,12 +3,12 @@
 domain: platform
 name_pl: Platforma
 type: supporting
-services: []
+services: [pve-op]
 contexts:
   deployments: {name_pl: Wdrożenia, aggregates: [Wdrożenie], owns: "pve-op deploy/app-deploy, deploy/smoke/wdroz.py"}
   updates: {name_pl: Aktualizacje, aggregates: [Aktualizacja], owns: "Renovate, WUD, unattended-upgrades, homelab-renowacja"}
   host-access: {name_pl: Dostęp do hostów, aggregates: [Polecenie], owns: "pve-op, claude-gate, agent gate"}
-pivotal_events: [DEPLOYED]
+pivotal_events: [deployments.change.deployed]  # ledger DEPLOYED today (HOM-442 maps)
 upstream:
   - "Renovate (conformist + ACL Jev)"
   - "agent-factory (customer)"

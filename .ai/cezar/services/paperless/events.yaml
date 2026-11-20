@@ -21,6 +21,6 @@ consumes:
   - name: scan.uploaded
     carrier: folder /mnt/crucial/dokumenty/consume, web upload, iPhone scan
     producer: owner
-  - name: firefly.transaction.matched
+  - name: finance.transaction.matched
     carrier: file /opt/firefly/stan/dokumenty.json (ro mount /firefly-stan in terminy)
     producer: firefly

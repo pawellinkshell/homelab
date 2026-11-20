@@ -1,0 +1,25 @@
+# Platform domain agent for pve-op (HOM-440). Permissions and safety: owner merge only (class C;
+# deploy/pve-op/** is class C in CODEOWNERS). Not wired into Cezar yet.
+service: pve-op
+domain: platform
+model: opus            # pinned (skill model-routing): host-access code is security-relevant
+effort: medium
+context:
+  - .ai/cezar/services/pve-op/card.md
+  - .ai/cezar/services/pve-op/generated.md
+  - .ai/okf/host-access.md
+  - .ai/cezar/domains/platform.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - ledger            # scripts/agent/zdarzenie historia [stack]
+  host:
+    - ssh pve-op help
+    - ssh pve-op can-i
+    - ssh pve-op self-update-diff
+    - ssh pve-op self-update   # only after an owner merge
+write_paths: [deploy/pve-op/**, .ai/okf/host-access.md, .ai/cezar/services/pve-op/card.md, .ai/cezar/services/pve-op/generated.md]
+never:
+  - widen policy.toml (ops, guests, limits) without an owner decision
+  - install or restart claude-gate (owner only)
+  - use ssh options or a workaround when an op is denied

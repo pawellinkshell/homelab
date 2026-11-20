@@ -2,7 +2,8 @@
 """Generate and check generated.md of the Cezar service folders (HOM-380).
 
 For every folder .ai/cezar/services/<service>/ the facts in generated.md are
-computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example),
+computed from deploy/<service>/ (docker-compose.yml, manifest.json, .env.example; a host stack
+without docker-compose.yml lists its manifest files and timers instead, HOM-440),
 the Homepage tiles (deploy/homepage/config/services.yaml) and the nightly backup
 scripts (deploy/nightly-backup/). Names only: .env.example values are never read
 into the output.
@@ -152,11 +153,59 @@ def backup_facts(root, crucial_dirs, stack):
     return sorted(set(facts))
 
 
+def on_calendar(texts):
+    """OnCalendar values of a timer unit and its drop-ins, in order (an empty value resets, as in systemd)."""
+    values = []
+    for text in texts:
+        for m in re.finditer(r"^OnCalendar=(.*)$", text or "", re.M):
+            values = values + [m.group(1).strip()] if m.group(1).strip() else []
+    return values
+
+
+def generate_host(service, root=ROOT):
+    """generated.md of a host stack: files a pve-op `deploy` installs, no containers (HOM-440)."""
+    deploy = f"deploy/{service}"
+    manifest = json.loads(read(root, f"{deploy}/manifest.json") or "{}")
+    out = [HEADER.format(s=service), f"# {service}: generated facts", "", "## Stack"]
+    files = manifest.get("files") or []
+    if manifest:
+        targets = ", ".join(f"`{t}`" for t in manifest.get("targets") or []) or "none"
+        out.append(f"- Host stack (no `docker-compose.yml`): targets {targets} (manifest `{deploy}/manifest.json`, "
+                   f"`ssh pve-op deploy {service}`)")
+    else:
+        out.append(f"- Host stack (no `docker-compose.yml`, no `manifest.json`): installed by its own procedure "
+                   f"(`{deploy}/README.md`)")
+    out += ["", "## Deployed files", ""]
+    if files:
+        out += ["| file | destination | mode | enables |", "|---|---|---|---|"]
+        out += [f"| `{f['src']}` | `{f.get('dest', '-')}` | {f.get('mode', '-')} | "
+                f"{', '.join(f'`{u}`' for u in f.get('enable') or []) or '-'} |" for f in files]
+    else:
+        d = os.path.join(root, deploy)
+        names = sorted(n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n))
+                       and not n.startswith("test_") and not n.endswith(".md")) if os.path.isdir(d) else []
+        out.append("- Files in the folder: " + (", ".join(f"`{n}`" for n in names) or "none"))
+    out += ["", "## Timers", ""]
+    timers = []
+    for f in files:
+        if str(f.get("src", "")).endswith(".timer"):
+            unit = os.path.basename(str(f.get("dest") or f["src"]))
+            dropins = [read(root, f"{deploy}/{g['src']}") for g in files
+                       if str(g.get("dest", "")).startswith(f"/etc/systemd/system/{unit}.d/")]
+            when = on_calendar([read(root, f"{deploy}/{f['src']}")] + dropins)
+            timers.append(f"- `{unit}`: " + (", ".join(f"`{w}`" for w in when) or "no OnCalendar"))
+    out += timers or ["- none"]
+    out += ["", "## Backup", "", f"- Host files: the source is `{deploy}/` in git (the host itself is not in vzdump)"]
+    return "\n".join(out) + "\n"
+
+
 def generate(service, root=ROOT):
     deploy = f"deploy/{service}"
     compose_text = read(root, f"{deploy}/docker-compose.yml")
     if compose_text is None:
-        raise SystemExit(f"FAIL {deploy}/docker-compose.yml missing: a service folder needs its deploy stack")
+        if not os.path.isdir(os.path.join(root, deploy)):
+            raise SystemExit(f"FAIL {deploy}/ missing: a service folder needs its deploy stack")
+        return generate_host(service, root)
     compose = miniyaml.loads(compose_text) or {}
     manifest = json.loads(read(root, f"{deploy}/manifest.json") or "{}")
     env_example = read(root, f"{deploy}/.env.example") or ""
@@ -252,7 +301,10 @@ def check_invariants(service, root=ROOT):
     if text is None:
         return [f"{rel} missing"]
     rules = (miniyaml.loads(text) or {}).get("invariants") or []
-    compose = miniyaml.loads(read(root, f"deploy/{service}/docker-compose.yml") or "") or {}
+    compose_text = read(root, f"deploy/{service}/docker-compose.yml")
+    if rules and compose_text is None:
+        return [f"{rel}: every check kind reads deploy/{service}/docker-compose.yml, which a host stack lacks"]
+    compose = miniyaml.loads(compose_text or "") or {}
     services = compose.get("services") or {}
     errors = []
     for rule in rules:
