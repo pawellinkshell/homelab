@@ -1,5 +1,5 @@
 {
-  "description": "Homepage stack in CT 109 krytyczne since HOM-367 (pve-op app-deploy, HOM-130): Homepage, homepage-dom, hoststats, Gatus, Beszel hub; WUD and beszel-agent live in stack metryki (CT 101). Not here: .env (secrets), hoststats-data, beszel-data, gatus-data (app data), beszel.env. Audit map (HOM-415) = audyt/index.html, built by scripts/audyt/buduj.py, served from /app/public/audyt (restart: Next.js lists public files at start). Family panel „Dom” (HOM-245) = container homepage-dom with config dir dom/. Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
+  "description": "Homepage stack in CT 109 krytyczne since HOM-367 (pve-op app-deploy, HOM-130): Homepage, homepage-dom, hoststats, Gatus, Beszel hub; WUD and beszel-agent live in stack metryki (CT 101). Not here: .env (secrets), hoststats-data, beszel-data, gatus-data (app data), beszel.env. Audit (HOM-415, HOM-422) = audyt/index.html (full map) plus small pages audyt/*.html (use cases are #variants of przypadki.html) and Mermaid in parts audyt/lib/mermaid-N.js (each part < 1 MiB for pve-op; scripts/audyt/mermaid.py), all built by scripts/audyt/buduj.py, served from /app/public/audyt (restart: Next.js lists public files at start). Family panel „Dom” (HOM-245) = container homepage-dom with config dir dom/. Homepage reloads config/*.yaml and custom.css by itself; settings.yaml restarts it because a changed layout (pages) can be served stale (HOM-137).",
   "ct": "109",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
@@ -19,6 +19,19 @@
     {"src": "hoststats/hoststats.py", "mode": "0644", "restart": ["hoststats"]},
     {"src": "hoststats/wykresy.py", "mode": "0644", "restart": ["hoststats"]},
     {"src": "gatus/config.yaml", "mode": "0644", "restart": ["gatus"]},
-    {"src": "audyt/index.html", "mode": "0644", "restart": ["homepage"]}
+    {"src": "audyt/index.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/kontekst.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/kontenery.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/fabryka.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/przypadki.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/harmonogram.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/luki.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-1.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-2.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-3.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-4.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-5.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-6.js", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/lib/mermaid-7.js", "mode": "0644", "restart": ["homepage"]}
   ]
 }

@@ -4850,5 +4850,1123 @@
    "what": "Grafana zdrowia",
    "deploy": "ręcznie (brak manifestu)"
   }
- }
+ },
+ "strony": {
+  "kontekst": {
+   "tytul": "Kontekst",
+   "opis": "Homelab z lotu ptaka, jak poziom 1 modelu C4: kto z niego korzysta i z jakimi usługami spoza domu rozmawia. Strzałka pokazuje, kto zaczyna rozmowę, a jej kolor mówi, czy robi to człowiek, czy maszyna."
+  },
+  "kontenery": {
+   "tytul": "Kontenery",
+   "opis": "Poziom 2 modelu C4: maszyny, kontenery LXC i maszyna wirtualna z adresami w sieci 192.168.51.0/24 oraz to, kto z kim się łączy. Linie są zebrane z połączeń opisanych w audycie; przy linii stoi rodzaj połączenia i ich liczba."
+  },
+  "fabryka": {
+   "tytul": "Ciemna fabryka",
+   "opis": "Droga jednej zmiany od pomysłu w Linear do działającej usługi. Większość etapów agenci robią sami; sześciokąty to bramki, które zatrzymują zmianę, a czerwone pola to miejsca, gdzie potrzebny jesteś Ty."
+  },
+  "przypadki": {
+   "tytul": "Przypadki użycia",
+   "opis": "Sześć typowych sytuacji, każda z własnym diagramem sekwencji (kliknij kartę): kto co robi i w jakiej kolejności. Tło kroku pokazuje, czy dzieje się samo, robi to agent z Twoją zgodą, czy czeka na Ciebie."
+  },
+  "harmonogram": {
+   "tytul": "Harmonogram",
+   "opis": "Co dzieje się o której godzinie: noc należy do kopii zapasowych, rano przychodzą aktualizacje i kontrole. Timery są czytane z plików w deploy/, więc zmiana godziny w repo od razu zmienia ten wykres po przebudowie."
+  },
+  "luki": {
+   "tytul": "Luki i rozbieżności",
+   "opis": "Miejsca, gdzie opis w kartach OKF nie zgadza się z kodem, brakuje harmonogramu albo krok wciąż robi się ręcznie. Wykres pokazuje rodzaje luk, tabela pod nim pozwala filtrować po obszarze i wadze. Naprawy idą osobnymi zadaniami."
+  }
+ },
+ "kontekst": {
+  "osoby": [
+   {
+    "id": "owner",
+    "nazwa": "Właściciel",
+    "opis": "zleca zadania, zatwierdza klasę C, podaje sekrety, testuje"
+   },
+   {
+    "id": "rodzina",
+    "nazwa": "Rodzina",
+    "opis": "panel Dom, zdjęcia, filmy, muzyka"
+   }
+  ],
+  "system": {
+   "nazwa": "Homelab",
+   "opis": "Lenovo PVE i ASUS PBS: aplikacje, agenci, kopie zapasowe, dom"
+  },
+  "relacje_osob": [
+   {
+    "z": "owner",
+    "do": "homelab",
+    "opis": "panel, aplikacje, głos, kroki z próśb"
+   },
+   {
+    "z": "owner",
+    "do": "linear",
+    "opis": "pomysły, odpowiedzi na prośby"
+   },
+   {
+    "z": "owner",
+    "do": "github",
+    "opis": "merge klasy C"
+   },
+   {
+    "z": "rodzina",
+    "do": "homelab",
+    "opis": "panel Dom, Immich, Jellyfin"
+   },
+   {
+    "z": "homelab",
+    "do": "owner",
+    "opis": "powiadomienia na iPhone, raporty"
+   }
+  ],
+  "zewnetrzne": {
+   "linear": {
+    "nazwa": "Linear",
+    "opis": "zadania HOM i prośby do właściciela",
+    "relacja": "zadania, komentarze, etykiety",
+    "kierunek": "z"
+   },
+   "github": {
+    "nazwa": "GitHub",
+    "opis": "repozytorium, PR, Actions",
+    "relacja": "PR, CI, merge",
+    "kierunek": "z"
+   },
+   "renovate": {
+    "nazwa": "Renovate",
+    "opis": "bot aktualizacji obrazów",
+    "relacja": "PR z nowymi obrazami",
+    "kierunek": "do",
+    "przez": "github"
+   },
+   "tailscale": {
+    "nazwa": "Tailscale",
+    "opis": "tailnet, adresy *.ts.net",
+    "relacja": "dostęp spoza domu",
+    "kierunek": "z"
+   },
+   "offsite": {
+    "nazwa": "Google Drive",
+    "opis": "kopia poza domem (restic)",
+    "relacja": "zaszyfrowana kopia co noc",
+    "kierunek": "z"
+   },
+   "claude": {
+    "nazwa": "Claude",
+    "opis": "subskrypcja Anthropic",
+    "relacja": "sesje agentów, terminy, pytania głosowe",
+    "kierunek": "z"
+   },
+   "gmail": {
+    "nazwa": "Gmail",
+    "opis": "skrzynki pocztowe",
+    "relacja": "poczta, tylko odczyt",
+    "kierunek": "z"
+   },
+   "openrouter": {
+    "nazwa": "OpenRouter",
+    "opis": "model dla Jeva",
+    "relacja": "klasyfikacja poczty i poleceń",
+    "kierunek": "z"
+   },
+   "bank": {
+    "nazwa": "Banki",
+    "opis": "Enable Banking (GoCardless)",
+    "relacja": "transakcje",
+    "kierunek": "z"
+   },
+   "garmin": {
+    "nazwa": "Garmin",
+    "opis": "dane z zegarka",
+    "relacja": "dane zdrowotne",
+    "kierunek": "z"
+   },
+   "withings": {
+    "nazwa": "Withings",
+    "opis": "waga, ciśnienie",
+    "relacja": "dane zdrowotne",
+    "kierunek": "z"
+   }
+  },
+  "urzadzenia": {
+   "nazwa": "Urządzenia domowe",
+   "relacja": "sterowanie (Matter, lokalnie, chmura Tuya)",
+   "kierunek": "z"
+  }
+ },
+ "kontenery": [
+  {
+   "id": "router",
+   "nazwa": "Router",
+   "adres": "192.168.51.1",
+   "maszyna": "siec",
+   "co": "DHCP, rezerwacje adresów",
+   "zawiera": [
+    "router"
+   ]
+  },
+  {
+   "id": "pve",
+   "nazwa": "Lenovo PVE (host)",
+   "adres": "192.168.51.10",
+   "maszyna": "lenovo",
+   "co": "Proxmox VE, pve-op, claude-gate, timery kopii",
+   "zawiera": [
+    "pve",
+    "pve-op",
+    "claude-gate"
+   ]
+  },
+  {
+   "id": "vm100",
+   "nazwa": "VM 100 Home Assistant",
+   "adres": "192.168.51.11",
+   "maszyna": "lenovo",
+   "co": "HA OS, automatyzacje, głos",
+   "zawiera": [
+    "vm100",
+    "ha"
+   ]
+  },
+  {
+   "id": "ct101",
+   "nazwa": "CT 101 aplikacje",
+   "adres": "192.168.51.12",
+   "maszyna": "lenovo",
+   "co": "stosy Docker: Immich, Paperless, poczta, Firefly, media, SSO, głos",
+   "zawiera": [
+    "ct101",
+    "paperless",
+    "immich",
+    "poczta",
+    "firefly",
+    "spliit",
+    "pocket-id",
+    "navidrome",
+    "jellyfin",
+    "vaultwarden",
+    "zdrowie",
+    "oauth2-proxy",
+    "whisper",
+    "glos",
+    "pytania",
+    "wud"
+   ]
+  },
+  {
+   "id": "ct102",
+   "nazwa": "CT 102 AdGuard",
+   "adres": "192.168.51.13",
+   "maszyna": "lenovo",
+   "co": "DNS dla całej sieci",
+   "zawiera": [
+    "adguard"
+   ]
+  },
+  {
+   "id": "ct103",
+   "nazwa": "CT 103 agent Claude",
+   "adres": "192.168.51.15",
+   "maszyna": "lenovo",
+   "co": "sesje agentów, nadzorca, handoff, automerge, smoke",
+   "zawiera": [
+    "ct103",
+    "nadzorca",
+    "handoff",
+    "automerge"
+   ]
+  },
+  {
+   "id": "ct104",
+   "nazwa": "CT 104 Cezar",
+   "adres": "192.168.51.16",
+   "maszyna": "lenovo",
+   "co": "workflowy agentów, pr-review, Jev",
+   "zawiera": [
+    "ct104",
+    "cezar",
+    "jev"
+   ]
+  },
+  {
+   "id": "ct105",
+   "nazwa": "CT 105 runner CI",
+   "adres": "192.168.51.17",
+   "maszyna": "lenovo",
+   "co": "GitHub Actions, bez dostępu do LAN",
+   "zawiera": [
+    "ct105",
+    "gh-runner"
+   ]
+  },
+  {
+   "id": "ct106",
+   "nazwa": "CT 106 NAS",
+   "adres": "192.168.51.23",
+   "maszyna": "lenovo",
+   "co": "Samba, dysk HDD",
+   "zawiera": []
+  },
+  {
+   "id": "ct107",
+   "nazwa": "CT 107 lab.home",
+   "adres": "192.168.51.24",
+   "maszyna": "lenovo",
+   "co": "Caddy, własne CA, HTTPS",
+   "zawiera": [
+    "ct107"
+   ]
+  },
+  {
+   "id": "ct108",
+   "nazwa": "CT 108 bramka agentów",
+   "adres": "192.168.51.25",
+   "maszyna": "lenovo",
+   "co": "odczyt Immich, Paperless, PVE, HA dla agentów",
+   "zawiera": [
+    "ct108",
+    "bramka"
+   ]
+  },
+  {
+   "id": "ct109",
+   "nazwa": "CT 109 krytyczne",
+   "adres": "192.168.51.26",
+   "maszyna": "lenovo",
+   "co": "Homepage, hoststats, Gatus, Beszel",
+   "zawiera": [
+    "homepage"
+   ]
+  },
+  {
+   "id": "asus",
+   "nazwa": "ASUS PBS",
+   "adres": "192.168.51.14",
+   "maszyna": "asus",
+   "co": "Proxmox Backup Server, działa tylko nocą",
+   "zawiera": [
+    "asus",
+    "pbs"
+   ]
+  },
+  {
+   "id": "ct201",
+   "nazwa": "CT 201 kopia iPhone'a",
+   "adres": "192.168.51.18",
+   "maszyna": "asus",
+   "co": "libimobiledevice, netmuxd",
+   "zawiera": []
+  }
+ ],
+ "maszyny": {
+  "lenovo": "Lenovo (Proxmox VE)",
+  "asus": "ASUS (nocą)",
+  "siec": "Sieć domowa"
+ },
+ "fabryka": {
+  "wezly": [
+   {
+    "id": "pomysl",
+    "etap": "Pomysł i zadanie"
+   },
+   {
+    "id": "sesja",
+    "etap": "Sesja agenta"
+   },
+   {
+    "id": "zmiana",
+    "etap": "Zmiana i PR"
+   },
+   {
+    "id": "ci",
+    "etap": "CI"
+   },
+   {
+    "id": "ci_ok",
+    "tekst": "CI zielone?",
+    "rodzaj": "auto",
+    "ksztalt": "romb"
+   },
+   {
+    "id": "naprawa",
+    "tekst": "Naprawa CI<br/>pr-powiadomienia, do 3 prób",
+    "rodzaj": "hybrid"
+   },
+   {
+    "id": "review",
+    "etap": "Przegląd pr-review"
+   },
+   {
+    "id": "pass",
+    "tekst": "PASS dla SHA?",
+    "rodzaj": "auto",
+    "ksztalt": "romb"
+   },
+   {
+    "id": "piaty",
+    "tekst": "Piąty FAIL<br/>decyzja właściciela",
+    "rodzaj": "manual"
+   },
+   {
+    "id": "klasa",
+    "tekst": "Klasa PR?",
+    "rodzaj": "auto",
+    "ksztalt": "romb"
+   },
+   {
+    "id": "automerge",
+    "tekst": "automerge<br/>squash przypięty do SHA",
+    "rodzaj": "auto"
+   },
+   {
+    "id": "prosba",
+    "tekst": "Prośba „Dla właściciela”<br/>merge klasy C lub compose",
+    "rodzaj": "manual"
+   },
+   {
+    "id": "wdrozenie",
+    "etap": "Wdrożenie"
+   },
+   {
+    "id": "smoke",
+    "etap": "Smoke i weryfikacja"
+   },
+   {
+    "id": "dziala",
+    "tekst": "Działa?",
+    "rodzaj": "auto",
+    "ksztalt": "romb"
+   },
+   {
+    "id": "rollback",
+    "tekst": "app-rollback<br/>i nowa poprawka",
+    "rodzaj": "auto"
+   },
+   {
+    "id": "checkpoint",
+    "tekst": "Checkpoint<br/>komentarz w Linear, pamięć, push",
+    "rodzaj": "auto"
+   },
+   {
+    "id": "przekazanie",
+    "tekst": "handoff albo archiwum sesji",
+    "rodzaj": "auto",
+    "ksztalt": "koniec"
+   }
+  ],
+  "krawedzie": [
+   [
+    "pomysl",
+    "sesja",
+    ""
+   ],
+   [
+    "sesja",
+    "zmiana",
+    ""
+   ],
+   [
+    "zmiana",
+    "ci",
+    ""
+   ],
+   [
+    "ci",
+    "ci_ok",
+    ""
+   ],
+   [
+    "ci_ok",
+    "naprawa",
+    "nie"
+   ],
+   [
+    "naprawa",
+    "ci",
+    ""
+   ],
+   [
+    "ci_ok",
+    "review",
+    "tak"
+   ],
+   [
+    "review",
+    "pass",
+    ""
+   ],
+   [
+    "pass",
+    "zmiana",
+    "FAIL, poprawki"
+   ],
+   [
+    "pass",
+    "piaty",
+    "5 × FAIL"
+   ],
+   [
+    "pass",
+    "klasa",
+    "PASS"
+   ],
+   [
+    "klasa",
+    "automerge",
+    "A lub B"
+   ],
+   [
+    "klasa",
+    "prosba",
+    "C"
+   ],
+   [
+    "automerge",
+    "wdrozenie",
+    ""
+   ],
+   [
+    "prosba",
+    "wdrozenie",
+    "po merge"
+   ],
+   [
+    "wdrozenie",
+    "smoke",
+    ""
+   ],
+   [
+    "smoke",
+    "dziala",
+    ""
+   ],
+   [
+    "dziala",
+    "rollback",
+    "nie"
+   ],
+   [
+    "rollback",
+    "zmiana",
+    ""
+   ],
+   [
+    "dziala",
+    "checkpoint",
+    "tak"
+   ],
+   [
+    "checkpoint",
+    "przekazanie",
+    ""
+   ]
+  ]
+ },
+ "przypadki": [
+  {
+   "id": "nowa-usluga",
+   "tytul": "Nowy pomysł → nowa usługa",
+   "opis": "Od pomysłu właściciela do działającej usługi z kafelkiem, kopią i aktualizacjami. Nowy docker-compose.yml to zawsze klasa C, więc merge i rezerwację adresu robi właściciel.",
+   "uczestnicy": [
+    [
+     "W",
+     "Właściciel"
+    ],
+    [
+     "L",
+     "Linear"
+    ],
+    [
+     "A",
+     "Agent CT 103"
+    ],
+    [
+     "G",
+     "GitHub i CI"
+    ],
+    [
+     "C",
+     "Cezar pr-review"
+    ],
+    [
+     "P",
+     "pve-op"
+    ],
+    [
+     "H",
+     "Homepage"
+    ]
+   ],
+   "kroki": [
+    [
+     "W",
+     "L",
+     "opisuje pomysł w czacie albo w zadaniu",
+     "manual"
+    ],
+    [
+     "A",
+     "L",
+     "zakłada HOM-xx z kryteriami akceptacji i planem",
+     "auto"
+    ],
+    [
+     "A",
+     "A",
+     "compose, kafelek, kopia, aktualizacje, docs w jednym PR",
+     "auto"
+    ],
+    [
+     "A",
+     "G",
+     "PR z Closes HOM-xx",
+     "auto"
+    ],
+    [
+     "G",
+     "A",
+     "Sprawdzenia PR zielone",
+     "auto"
+    ],
+    [
+     "A",
+     "C",
+     "pr-review dla head SHA",
+     "auto"
+    ],
+    [
+     "C",
+     "A",
+     "PASS (najwyżej 5 przebiegów)",
+     "auto"
+    ],
+    [
+     "A",
+     "L",
+     "„Dla właściciela”: merge PR i rezerwacja IP na routerze",
+     "hybrid"
+    ],
+    [
+     "W",
+     "G",
+     "scala PR klasy C, dodaje rezerwację DHCP",
+     "manual"
+    ],
+    [
+     "A",
+     "P",
+     "ssh pve-op app-deploy stos",
+     "auto"
+    ],
+    [
+     "P",
+     "A",
+     "kontenery działają, smoke OK",
+     "auto"
+    ],
+    [
+     "A",
+     "H",
+     "sprawdza kafelek i adres (200)",
+     "auto"
+    ],
+    [
+     "A",
+     "L",
+     "po pierwszej nocy sprawdza kopię i zamyka zadanie",
+     "hybrid"
+    ]
+   ]
+  },
+  {
+   "id": "aktualizacja-obrazu",
+   "tytul": "Aktualizacja obrazu (Renovate)",
+   "opis": "W sobotę Renovate proponuje nowe obrazy, a renowacja w CT 103 wdraża je i sprawdza. Wersje główne i stosy spoza listy [apps] zostają dla właściciela.",
+   "uczestnicy": [
+    [
+     "R",
+     "Renovate"
+    ],
+    [
+     "G",
+     "GitHub i CI"
+    ],
+    [
+     "N",
+     "renowacja CT 103"
+    ],
+    [
+     "J",
+     "Jev"
+    ],
+    [
+     "P",
+     "pve-op"
+    ],
+    [
+     "W",
+     "Właściciel"
+    ]
+   ],
+   "kroki": [
+    [
+     "R",
+     "G",
+     "sobota 06:00–08:59: PR z obrazem starszym niż 3 dni",
+     "auto"
+    ],
+    [
+     "G",
+     "G",
+     "Sprawdzenia PR",
+     "auto"
+    ],
+    [
+     "N",
+     "J",
+     "ocena informacji o wydaniu",
+     "auto"
+    ],
+    {
+     "blok": "alt",
+     "warunek": "ryzyko poniżej 0,5",
+     "kroki": [
+      [
+       "R",
+       "G",
+       "merge 10:00–13:59 (nie-major, stosy [apps])",
+       "auto"
+      ],
+      [
+       "N",
+       "P",
+       "co 30 min: wdroz.py, app-deploy, smoke 3 razy",
+       "auto"
+      ]
+     ],
+     "inaczej": [
+      {
+       "warunek": "ryzykowne albo wersja główna",
+       "kroki": [
+        [
+         "N",
+         "W",
+         "szkic PR i czerwony status do decyzji",
+         "manual"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "blok": "opt",
+     "warunek": "smoke albo zdrowie kontenera ❌",
+     "kroki": [
+      [
+       "N",
+       "P",
+       "app-rollback, revert PR, nowe zadanie",
+       "auto"
+      ],
+      [
+       "N",
+       "W",
+       "komentarz w PR, stos wstrzymany do decyzji",
+       "hybrid"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nocna-kopia",
+   "tytul": "Nocna kopia zapasowa",
+   "opis": "Każdej nocy Lenovo budzi ASUS-a, robi kopie wszystkich gości i danych, a potem go usypia. Rano kontrola sprawdza noc, a zaszyfrowana kopia trafia poza dom.",
+   "uczestnicy": [
+    [
+     "T",
+     "Timery pve"
+    ],
+    [
+     "S",
+     "ASUS"
+    ],
+    [
+     "B",
+     "PBS WD12"
+    ],
+    [
+     "I",
+     "CT 201 iPhone"
+    ],
+    [
+     "D",
+     "Google Drive"
+    ],
+    [
+     "H",
+     "Homepage"
+    ],
+    [
+     "W",
+     "Właściciel"
+    ]
+   ],
+   "kroki": [
+    [
+     "T",
+     "S",
+     "01:55 Wake-on-LAN, czeka na PBS :8007",
+     "auto"
+    ],
+    [
+     "T",
+     "T",
+     "hak job-start: kopia sejfu i zrzuty baz",
+     "auto"
+    ],
+    [
+     "T",
+     "B",
+     "02:00 vzdump all=1: wszystkie CT i VM",
+     "auto"
+    ],
+    [
+     "I",
+     "B",
+     "02:05 kopia iPhone'a przez Wi-Fi",
+     "auto"
+    ],
+    [
+     "T",
+     "B",
+     "pxar: Immich, dokumenty, poczta, zdrowie, media, NAS",
+     "auto"
+    ],
+    [
+     "T",
+     "S",
+     "pbs-poweroff po kopii",
+     "auto"
+    ],
+    [
+     "T",
+     "D",
+     "05:00 restic przez rclone (w niedzielę prune i check)",
+     "auto"
+    ],
+    [
+     "T",
+     "H",
+     "06:00 vzdump-check: wynik nocy na kafelkach",
+     "auto"
+    ],
+    [
+     "W",
+     "H",
+     "rano rzut oka na kafelek kopii",
+     "manual"
+    ],
+    [
+     "W",
+     "B",
+     "test odtworzenia, od czasu do czasu",
+     "manual"
+    ]
+   ]
+  },
+  {
+   "id": "dokument-z-maila",
+   "tytul": "Dokument z maila → Paperless → Firefly",
+   "opis": "Rachunek z poczty sam trafia do archiwum dokumentów i do transakcji w Firefly. Właściciel decyduje tylko wtedy, gdy Claude nie jest pewny, i dzieli paragony.",
+   "uczestnicy": [
+    [
+     "M",
+     "Gmail"
+    ],
+    [
+     "O",
+     "Poczta CT 101"
+    ],
+    [
+     "J",
+     "Jev"
+    ],
+    [
+     "P",
+     "Paperless"
+    ],
+    [
+     "T",
+     "terminy i Claude"
+    ],
+    [
+     "F",
+     "Firefly"
+    ],
+    [
+     "W",
+     "Właściciel"
+    ]
+   ],
+   "kroki": [
+    [
+     "M",
+     "O",
+     "co 5 min mbsync, tylko odczyt",
+     "auto"
+    ],
+    [
+     "O",
+     "J",
+     "co 10 min: reguły, drzewo, potem Jev nadaje etykietę",
+     "auto"
+    ],
+    [
+     "O",
+     "P",
+     "PDF od ludzi, rachunki i bilety do consume/poczta",
+     "auto"
+    ],
+    [
+     "P",
+     "P",
+     "OCR, kody ASN, tagi",
+     "auto"
+    ],
+    [
+     "T",
+     "P",
+     "co 10 min: termin, kwota, typ i korespondent",
+     "auto"
+    ],
+    [
+     "T",
+     "F",
+     "kolejka paragonów",
+     "auto"
+    ],
+    [
+     "F",
+     "P",
+     "co 30 min dopasowanie do transakcji (link i tag firefly)",
+     "auto"
+    ],
+    {
+     "blok": "opt",
+     "warunek": "Claude nie jest pewny",
+     "kroki": [
+      [
+       "W",
+       "P",
+       "decyzja w tagu do-decyzji",
+       "manual"
+      ]
+     ]
+    },
+    [
+     "W",
+     "F",
+     "podział paragonu i wysłanie do Spliit",
+     "manual"
+    ]
+   ]
+  },
+  {
+   "id": "polecenie-na-hoscie",
+   "tytul": "Polecenie agenta na hoście",
+   "opis": "Agent zmienia hosty trzema torami: najpierw zamknięta lista operacji pve-op, potem claude-gate po włączeniu przełącznika, a na końcu zgoda właściciela. Zatrzymanego polecenia agent nie przeformułowuje.",
+   "uczestnicy": [
+    [
+     "A",
+     "Agent CT 103"
+    ],
+    [
+     "O",
+     "pve-op (tor 1)"
+    ],
+    [
+     "G",
+     "claude-gate (tory 2 i 3)"
+    ],
+    [
+     "J",
+     "Jev"
+    ],
+    [
+     "W",
+     "Właściciel"
+    ],
+    [
+     "H",
+     "Host pve albo ASUS"
+    ]
+   ],
+   "kroki": [
+    [
+     "A",
+     "O",
+     "ssh pve-op can-i operacja",
+     "auto"
+    ],
+    {
+     "blok": "alt",
+     "warunek": "operacja jest na liście pve-op",
+     "kroki": [
+      [
+       "A",
+       "O",
+       "ssh pve-op operacja # HOM-xx",
+       "auto"
+      ],
+      [
+       "O",
+       "H",
+       "wykonuje (limit 40 zmian na dobę)",
+       "auto"
+      ]
+     ],
+     "inaczej": [
+      {
+       "warunek": "poza listą, przełącznik włączony",
+       "kroki": [
+        [
+         "A",
+         "G",
+         "ssh pve polecenie # HOM-xx",
+         "hybrid"
+        ],
+        [
+         "G",
+         "J",
+         "ocena polecenia spoza listy odczytu",
+         "auto"
+        ],
+        [
+         "G",
+         "H",
+         "snapshot gościa, wykonanie, dziennik",
+         "auto"
+        ]
+       ]
+      },
+      {
+       "warunek": "tor 2 zatrzymał, tryb shadow albo wyłączony",
+       "kroki": [
+        [
+         "A",
+         "G",
+         "ssh pve-ask: kroki z kontrolą przed i po",
+         "hybrid"
+        ],
+        [
+         "G",
+         "W",
+         "prośba o zgodę",
+         "manual"
+        ],
+        [
+         "W",
+         "G",
+         "zatwierdza",
+         "manual"
+        ],
+        [
+         "G",
+         "H",
+         "wykonanie",
+         "auto"
+        ]
+       ]
+      }
+     ]
+    },
+    [
+     "H",
+     "A",
+     "wynik i wpis w dzienniku zdarzeń",
+     "auto"
+    ]
+   ]
+  },
+  {
+   "id": "prosba-do-wlasciciela",
+   "tytul": "Prośba do właściciela",
+   "opis": "Gdy agent potrzebuje kliknięcia, sekretu albo decyzji, nie czeka bezczynnie. Zostawia jeden komentarz „Dla właściciela” z krokami, a sam bierze następne zadanie.",
+   "uczestnicy": [
+    [
+     "A",
+     "Agent CT 103"
+    ],
+    [
+     "L",
+     "Linear"
+    ],
+    [
+     "S",
+     "Sesja „Właściciel · do zrobienia”"
+    ],
+    [
+     "H",
+     "Homepage"
+    ],
+    [
+     "W",
+     "Właściciel"
+    ]
+   ],
+   "kroki": [
+    [
+     "A",
+     "A",
+     "owner-inbox check: Co, Po co, Kroki, Jak sprawdzić",
+     "auto"
+    ],
+    [
+     "A",
+     "L",
+     "komentarz „Dla właściciela” i etykieta czeka-na-właściciela",
+     "auto"
+    ],
+    [
+     "A",
+     "S",
+     "„nowa prośba HOM-xx” (albo cron co 10 min)",
+     "auto"
+    ],
+    [
+     "S",
+     "W",
+     "powiadomienie na iPhone",
+     "auto"
+    ],
+    [
+     "H",
+     "W",
+     "kafelek „Do zrobienia dla mnie”",
+     "auto"
+    ],
+    [
+     "A",
+     "A",
+     "bierze następne odblokowane zadanie",
+     "auto"
+    ],
+    [
+     "W",
+     "L",
+     "wykonuje kroki i zdejmuje etykietę",
+     "manual"
+    ],
+    [
+     "A",
+     "L",
+     "sprawdza wynik i robi „Co agent zrobi potem”",
+     "hybrid"
+    ]
+   ]
+  }
+ ]
 }

@@ -146,6 +146,13 @@ layout:
     style: row
     columns: 2
 
+  # --- Audyt: małe strony z diagramami, jak działa homelab (HOM-422) ---
+  Audyt homelaba:
+    tab: Audyt
+    icon: mdi-map-search-outline
+    style: row
+    columns: 3
+
   # --- Linki: usługi zewnętrzne, adresy spoza domu i dokumentacja (bookmarks.yaml) ---
   Usługi zewnętrzne:
     tab: Linki

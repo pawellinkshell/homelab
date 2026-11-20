@@ -11,12 +11,17 @@ Inputs (all from the repo, nothing from hosts):
 - .ai/okf/index.md   -> list of OKF cards
 - scripts/audyt/szablon.html   page template; the data replaces the __DATA__ marker
 
-Output: deploy/homepage/audyt/index.html (served by Homepage from /app/public/audyt, see
-deploy/homepage/README.md „Audyt”).
+- scripts/audyt/strony.py + strona.html   small pages with Mermaid diagrams (HOM-422): context,
+                             containers, dark factory, use cases, schedule, gaps; extra pages from
+                             scripts/audyt/strony/*.json
+
+Output: deploy/homepage/audyt/index.html (full map) and deploy/homepage/audyt/<page>.html (served by
+Homepage from /app/public/audyt, see deploy/homepage/README.md „Audyt”). Mermaid itself is vendored
+by scripts/audyt/mermaid.py into deploy/homepage/audyt/lib/.
 
 Usage (repo root):
     python3 scripts/audyt/buduj.py            # rebuild the page
-    python3 scripts/audyt/buduj.py --sprawdz  # exit 1 when the committed page is stale
+    python3 scripts/audyt/buduj.py --sprawdz  # exit 1 when a committed page or the Mermaid copy is stale
 Refresh: edit audyt.json when a workflow changes (same PR as the change), timers and addresses
 are read on every build.
 """
@@ -27,9 +32,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import mermaid
+import strony
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / "deploy/homepage/audyt/index.html"
+OUT_DIR = OUT.parent
+# keys of audyt.json used only by the small pages (HOM-422), kept out of the full map
+PAGE_KEYS = ("strony", "kontekst", "kontenery", "maszyny", "fabryka", "przypadki")
 DAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
 DAY_PL = ["pon", "wt", "śr", "czw", "pt", "sob", "nd"]
 
@@ -200,7 +211,9 @@ def commit():
 
 
 def build():
+    """Return {path: html} for the full map (index.html) and every small page (HOM-422)."""
     data = json.loads((HERE / "audyt.json").read_text(encoding="utf-8"))
+    pages_data = {k: data.pop(k) for k in PAGE_KEYS}
     timers = timer_entries(data.pop("timer_meta", {}))
     data["timeline"] = timers + data.pop("timeline_extra", [])
     data["coverage"] = coverage(data.pop("coverage_meta", {}))
@@ -218,23 +231,39 @@ def build():
     data["meta"]["commit"] = data["meta"].get("commit", "?")
     page = (HERE / "szablon.html").read_text(encoding="utf-8")
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    return page.replace("__DATA__", blob)
+    out = {OUT: page.replace("__DATA__", blob)}
+    small = dict(data, **pages_data)
+    meta = {"date": data["meta"]["date"], "mermaid": mermaid.load_pin()["wersja"]}
+    template = (HERE / "strona.html").read_text(encoding="utf-8")
+    pages = strony.all_pages(small, data["timeline"])
+    for name, html in strony.render(pages, meta, template, mermaid.script_tags()).items():
+        out[OUT_DIR / name] = html
+    return out
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sprawdz", action="store_true", help="exit 1 when the committed page is stale")
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("--sprawdz", action="store_true", help="exit 1 when a committed page is stale")
     args = ap.parse_args()
-    html = build()
+    pages = build()
     if args.sprawdz:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != html:
-            print(f"{OUT.relative_to(ROOT)} is stale: run python3 scripts/audyt/buduj.py", file=sys.stderr)
+        stale = [p for p, html in pages.items() if not p.exists() or p.read_text(encoding="utf-8") != html]
+        orphans = sorted(set(OUT_DIR.glob("*.html")) - set(pages))
+        problems = [f"{p.relative_to(ROOT)} is stale: run python3 scripts/audyt/buduj.py" for p in stale]
+        problems += [f"{p.relative_to(ROOT)} is no longer generated: remove it" for p in orphans]
+        problems += mermaid.check(mermaid.load_pin())
+        for p in problems:
+            print(p, file=sys.stderr)
+        if problems:
             return 1
-        print("audit page up to date")
+        print(f"audit pages up to date ({len(pages)})")
         return 0
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(html, encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(html) // 1024} KiB)")
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for path, html in pages.items():
+        path.write_text(html, encoding="utf-8")
+    print(f"wrote {len(pages)} pages to {OUT_DIR.relative_to(ROOT)}")
+    for p in mermaid.check(mermaid.load_pin()):
+        print(p, file=sys.stderr)
     return 0
 
 

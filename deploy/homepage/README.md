@@ -35,6 +35,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów i sieci, testy działania, dostępność usług, wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump`, dwa kafelki zbiorcze aktualizacji i Renovate |
 | Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
+| Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, ciemna fabryka, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |
 | Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
 
 Zasady układu:
@@ -50,7 +51,7 @@ Zasady układu:
 - **Kolor strony:** Smart home, Finanse, Dokumenty i Zdrowie mają własny kolor ikony w menu i nazw grup (bursztyn, zieleń, błękit, róż), żeby od razu było widać, na której stronie jesteś.
 - **Liczniki w menu:** liczba przy pozycji Start, Finanse, Dokumenty, Zdrowie, Infrastruktura lub Kopie i aktualizacje mówi, ile spraw tam czeka. Szary: czekające aktualizacje. Żółty: do sprawdzenia. Czerwony: awaria.
 - Pasek u góry (procesor, pamięć i dysk CT 109, w którym działa panel, od HOM-367; pamięć i dysk CT 101 są w linii „hosty” kafelka „Stan homelabu”, oraz wyszukiwarka internetowa) jest na każdej stronie; na telefonie zostaje sama wyszukiwarka.
-- **Na telefonie i tablecie** (węższym niż 1024 px, [HOM-241](https://linear.app/pawel-linkshell-homelab/issue/HOM-241), [HOM-292](https://linear.app/pawel-linkshell-homelab/issue/HOM-292)): dolny pasek ma Start, Media, Dom, Finanse i „Więcej” (Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje, Agenci, Linki, szukanie; licznik „Więcej” sumuje liczniki tych stron). Na tablecie „Więcej” otwiera panel z prawej strony. Na telefonie (węższym niż 640 px) dodatkowo: Media i pliki oraz skróty „Na co dzień” to siatka ikon po 4 w rzędzie z nazwą i kropką stanu, bez opisów i adresów; kafelek z listą od 5 wierszy pokazuje 3, resztę po „Pokaż wszystkie” (poza „Stan homelabu”).
+- **Na telefonie i tablecie** (węższym niż 1024 px, [HOM-241](https://linear.app/pawel-linkshell-homelab/issue/HOM-241), [HOM-292](https://linear.app/pawel-linkshell-homelab/issue/HOM-292)): dolny pasek ma Start, Media, Dom, Finanse i „Więcej” (Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje, Agenci, Audyt, Linki, szukanie; licznik „Więcej” sumuje liczniki tych stron). Na tablecie „Więcej” otwiera panel z prawej strony. Na telefonie (węższym niż 640 px) dodatkowo: Media i pliki oraz skróty „Na co dzień” to siatka ikon po 4 w rzędzie z nazwą i kropką stanu, bez opisów i adresów; kafelek z listą od 5 wierszy pokazuje 3, resztę po „Pokaż wszystkie” (poza „Stan homelabu”).
 - **Ikona na ekranie początkowym iPhone'a:** Safari → Udostępnij → „Do ekranu początkowego”. Panel otwiera się wtedy bez paska Safari, pod nazwą „Homelab”.
 
 Jak to jest zrobione:
@@ -203,13 +204,25 @@ Drugi Homepage z tego samego obrazu dla rodziny ([HOM-245](https://linear.app/pa
 - **Nowa aplikacja dla rodziny:** kafelek w `dom/services.yaml` (bez widżetu z danymi), a gdy ma sondę Gatusa, wpis w `DOM_APPS`.
 - Bez `.env` i sekretów. Kopia: konfiguracja w repo, kontener nie ma danych (vzdump CT 109 i tak obejmuje `/opt/homepage/dom`). Aktualizacje: ten sam przypięty obraz co panel admina (Renovate zmienia oba wpisy w `docker-compose.yml`, WUD widzi kontener `homepage-dom`).
 
-## Audyt (HOM-415) { #audyt }
+## Audyt (HOM-415, HOM-422) { #audyt }
 
-Kafelek „Audyt” w grupie „Stan” otwiera mapę homelaba: http://192.168.51.26:3000/audyt/index.html. Strona pokazuje, co działa samo, co robi agent i co czeka na właściciela: obszary z przepływami (każdy krok oznaczony jako automatyczny, mieszany albo ręczny), oś czasu doby i tygodnia, cykl zmiany od zadania w Linear do użycia, bramki (klasy PR, pve-op, claude-gate), pokrycie kafelkiem, wdrożeniem i aktualizacjami, adresy z Tailscale oraz listę rozbieżności między kartami OKF a kodem.
+Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden temat: dwa, trzy zdania wstępu, diagram i legendę (automatyczne, hybrydowe, ręczne) z paskiem udziału.
 
-- **Gdzie działa:** statyczny plik `audyt/index.html` w kontenerze `homepage` (montowany tylko do odczytu w `/app/public/audyt`). Bez nowego kontenera, portu i zależności od claude.ai; działa w LAN i przez trasę Tailscale jak reszta panelu.
-- **Odświeżenie danych:** `python3 scripts/audyt/buduj.py` składa stronę z [`scripts/audyt/audyt.json`](../../scripts/audyt/audyt.json) (obszary, przepływy, rozbieżności), timerów w `deploy/**`, `[apps]` z `deploy/pve-op/policy.toml`, manifestów, kafelków z `config/services.yaml`, tabeli adresów z [`docs/service-addresses.md`](../../docs/service-addresses.md) i indeksu kart OKF. `--sprawdz` kończy się błędem, gdy strona w repo jest nieaktualna. Po zmianie: PR, potem `ssh pve-op app-deploy homepage` (manifest restartuje Homepage, bo Next.js czyta listę plików publicznych przy starcie).
-- **Kopia i aktualizacje:** plik pochodzi z repo; vzdump CT 109 obejmuje `/opt/homepage/audyt`. Aktualizacje razem z obrazem Homepage (Renovate i WUD).
+| Kafelek | Strona | Co pokazuje |
+|---|---|---|
+| Kontekst | `audyt/kontekst.html` | C4 poziom 1: rodzina, właściciel, homelab i usługi spoza domu |
+| Kontenery i adresy | `audyt/kontenery.html` | C4 poziom 2: maszyny, CT i VM z adresami, Tailscale, kto z kim się łączy, tabela adresów |
+| Ciemna fabryka | `audyt/fabryka.html` | Linear → sesja → PR → CI → przegląd Cezara → merge A/B/C → `pve-op` → sprawdzenie → przekazanie sesji, z bramkami i prośbami do właściciela |
+| Przypadki użycia | `audyt/przypadki.html` (każdy przypadek pod `#id`, np. `przypadki.html#nocna-kopia`) | po jednym diagramie sekwencji: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba do właściciela |
+| Harmonogram | `audyt/harmonogram.html` | doba (wykres Gantta według hostów) i tydzień, zadania co kilka minut |
+| Luki i rozbieżności | `audyt/luki.html` | rodzaje luk, obszary z ich liczbą, lista z filtrem |
+| Pełna mapa | `audyt/index.html` | dawna jedna strona ([HOM-415](https://linear.app/pawel-linkshell-homelab/issue/HOM-415)): wszystko naraz |
+
+- **Gdzie działa:** statyczne pliki w `deploy/homepage/audyt/` w kontenerze `homepage` (katalog montowany tylko do odczytu w `/app/public/audyt`). Bez nowego kontenera i portu; działa w LAN i przez trasę Tailscale jak reszta panelu.
+- **Diagramy:** Mermaid rysuje je w przeglądarce z kopii w repo, bez CDN. Kopia leży w częściach `audyt/lib/mermaid-1.js` … `mermaid-7.js`, bo pve-op wdraża pliki do 1 MiB; strona skleja je w jeden skrypt. Licencja MIT jest na początku `mermaid-1.js`. Za szeroki diagram otwiera się w pełnym rozmiarze z przewijaniem; przycisk „Dopasuj do okna” pokazuje całość.
+- **Odświeżenie danych:** `python3 scripts/audyt/buduj.py` składa wszystkie strony z [`scripts/audyt/audyt.json`](../../scripts/audyt/audyt.json) (obszary, przepływy, kontekst C4, kontenery, ciemna fabryka, przypadki użycia, rozbieżności), timerów w `deploy/**`, `[apps]` z `deploy/pve-op/policy.toml`, manifestów, kafelków, tabeli adresów z [`docs/service-addresses.md`](../../docs/service-addresses.md) i indeksu kart OKF. Wspólny szablon stron to `scripts/audyt/strona.html`, strony buduje `scripts/audyt/strony.py`. Strona z innego zadania to plik `scripts/audyt/strony/<nazwa>.json` (tytuł, kolejność, opis, diagramy, tabele). `--sprawdz` kończy się błędem, gdy strona w repo jest nieaktualna, w katalogu leży stary plik albo kopia Mermaida nie zgadza się z przypiętą wersją. Po zmianie: PR, potem `ssh pve-op app-deploy homepage` (manifest restartuje Homepage, bo Next.js czyta listę plików publicznych przy starcie; nowy plik strony trzeba dopisać do `manifest.json`, który przyjmuje najwyżej 40 plików).
+- **Aktualizacja Mermaida:** wersja jest przypięta w [`scripts/audyt/mermaid.json`](../../scripts/audyt/mermaid.json). Po zmianie wersji (ręcznie albo przez Renovate) `python3 scripts/audyt/mermaid.py` pobiera paczkę z rejestru npm, sprawdza jej sumę `integrity` i zapisuje nowe części `lib/mermaid-N.js`; `mermaid.py --sprawdz` porównuje sklejone części z sumą sha256 z `mermaid.json`. Do tego czasu `buduj.py --sprawdz` i CI są czerwone, więc nieaktualna kopia nie przejdzie po cichu. Gitleaks bierze fragment zminifikowanego kodu za klucz; po podbiciu wersji dopisz nowy odcisk do `.gitleaksignore` (jak dla 12.3.0).
+- **Kopia i aktualizacje:** pliki pochodzą z repo; vzdump CT 109 obejmuje `/opt/homepage/audyt`. Obraz Homepage aktualizują Renovate i WUD, Mermaida jak wyżej.
 
 ## Beszel i Gatus (HOM-249)
 
