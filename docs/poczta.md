@@ -213,14 +213,19 @@ Po zmianie pytań, progów lub drzewa reguł: `docker exec poczta-odsiew python 
 
 Paragony i rachunki od znanych nadawców (Bolt, Uber, Enea) odsiew zapisuje też do Paperlessa (`consume/poczta`), a stos Firefly dopisuje odnośnik do transakcji ([HOM-171](https://linear.app/pawel-linkshell-homelab/issue/HOM-171)). Opis: [Finanse: paragony z poczty](finanse-dokumenty.md). Liczby według źródła: `docker exec poczta-odsiew python /app/odsiew.py dokumenty` (z `--skanuj` dodatkowo przegląda archiwum od 2025 i dopisuje brakujące dokumenty).
 
-#### Dokumenty PDF od firm do Paperlessa
+#### Dokumenty PDF z poczty do Paperlessa
 
-Od [HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108) odsiew zapisuje też inne dokumenty z maili do Paperlessa, bez osobnego hasła do Gmaila: czyta lokalne archiwum. Do `consume/poczta/zalaczniki` trafia PDF z maila **firmy**, gdy jego nazwa wygląda na dokument (faktura, polisa, wyciąg, zestawienie opłat, harmonogram, zaświadczenie, decyzja, uchwała, PIT, wezwanie, umowa), a nie na regulamin, OWU, kartę produktu, cennik, klauzulę czy reklamę. Od kilku nadawców bierze każdy PDF: zarządca mieszkania (Inma, Integrum), pacjent.gov.pl, faktury Orange. Paperless nadaje tagi `poczta` i `zalaczniki`, a typ i obszar (np. `ubezpieczenia`) według swoich reguł.
+Od [HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108) odsiew zapisuje też inne dokumenty z maili do Paperlessa, bez osobnego hasła do Gmaila: czyta lokalne archiwum. Do `consume/poczta/zalaczniki` trafia PDF z maila **firmy**, gdy jego nazwa wygląda na dokument (faktura, polisa, wyciąg, zestawienie opłat, harmonogram, zaświadczenie, decyzja, uchwała, PIT, wezwanie, umowa, bilet), a nie na regulamin, OWU, kartę produktu, cennik, klauzulę czy reklamę. Od kilku nadawców bierze każdy PDF: zarządca mieszkania (Inma, Integrum), pacjent.gov.pl, faktury Orange, bilety Koleo i Intercity. Od **ludzi** (skrzynki Gmail, WP, Outlook…) bierze każdy PDF poza regulaminem, cennikiem czy reklamą (decyzja właściciela z 20.11.2026). Paperless nadaje tagi `poczta` i `zalaczniki`, a typ i obszar (np. `ubezpieczenia`) według swoich reguł.
 
-- Pomijane: maile od ludzi (skrzynki Gmail, WP, Outlook…), Twoje własne, szum z drzewa reguł i list, paragony znanych źródeł (te idą do `consume/poczta/paragon|rachunki`, wyżej).
-- Ten sam PDF (np. faktura w dwóch skrzynkach albo w przypomnieniu) trafia raz: odsiew pamięta sumę kontrolną.
-- Tylko nowa poczta, od pierwszego przebiegu po wdrożeniu. Oryginał maila zostaje w archiwum poczty i w webmailu.
-- Liczby według nadawcy: `docker exec poczta-odsiew python /app/odsiew.py zalaczniki`. Próba na archiwum (nic nie zapisuje): `... zalaczniki 2025-01-01`; zapis historii: `... zalaczniki 2025-01-01 --zapisz` (tylko po decyzji właściciela).
+- Pomijane: Twoje własne maile, szum z drzewa reguł i list, paragony znanych źródeł (te idą do `consume/poczta/paragon|rachunki`, wyżej).
+- Ten sam PDF (np. faktura w dwóch skrzynkach albo w przypomnieniu) trafia raz: odsiew pamięta sumę kontrolną. Pomija też PDF-y, które już są w Paperlessie, według listy sum kontrolnych w `/opt/poczta/stan/zalaczniki-w-paperless.txt`. Listę tworzy się przed importem historii:
+
+  ```bash
+  cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell -c "from documents.models import Document; print('\n'.join(Document.global_objects.values_list('checksum', flat=True)))" > /opt/poczta/stan/zalaczniki-w-paperless.txt
+  ```
+
+- Nowa poczta od pierwszego przebiegu po wdrożeniu. Historię archiwum odsiew dokłada porcjami, raz dziennie, od najstarszych maili, żeby nie zalać kolejki opisów Claude w Paperlessie (limit 30 dziennie). Oryginał maila zostaje w archiwum poczty i w webmailu.
+- Liczby według nadawcy: `docker exec poczta-odsiew python /app/odsiew.py zalaczniki`. Próba na archiwum (nic nie zapisuje): `... zalaczniki 2025-01-01`; historia porcjami: `... zalaczniki 2010-01-01 --dziennie 30` (stan widać w `... zalaczniki`, `--dziennie 0` przerywa); wszystko naraz: `... zalaczniki 2010-01-01 --zapisz`.
 - Wyłączenie: `ODSIEW_ZALACZNIKI=0` w `/opt/poczta/.env`, potem `docker compose up -d odsiew`.
 
 ### Tryb próbny

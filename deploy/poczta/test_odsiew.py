@@ -1617,6 +1617,17 @@ class Attachments(Base):
         self.assertTrue(p("mail.inma.com.pl", "załącznik.pdf"))
         self.assertFalse(p("inma.com.pl", "regulamin.pdf"))
         self.assertFalse(p("xinma.com.pl", "załącznik.pdf"))
+        # train tickets (owner 2026-11-20): by sender and by name
+        self.assertTrue(p("koleo.pl", "a1b2c3.pdf"))
+        self.assertTrue(p("bilet.intercity.pl", "123456.pdf"))
+        self.assertTrue(p("sklep.pl", "Bilet_KRK-WAW.pdf"))
+        self.assertTrue(p("polregio.pl", "eTicket 42.pdf"))
+        self.assertFalse(p("koleo.pl", "regulamin przewozu.pdf"))
+        # a person: every PDF except obvious noise
+        self.assertTrue(p("gmail.com", "skan.pdf", osoba=True))
+        self.assertTrue(p("wp.pl", "1234.pdf", osoba=True))
+        self.assertFalse(p("gmail.com", "Regulamin.pdf", osoba=True))
+        self.assertFalse(p("gmail.com", "skan.pdf"))
 
     def test_pass_drops_company_pdfs_once(self):
         self.o.ustaw_meta(self.db, "zalaczniki_od", NOW - 86400)
@@ -1627,19 +1638,21 @@ class Attachments(Base):
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura 1.pdf", b"%PDF-1.4 F1")],
                       msgid="<a@sklep.pl>", konto="gmail")
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("faktura-kopia.pdf", b"%PDF-1.4 F1")], msgid="<b@sklep.pl>")
-        # a person, own address, an old mail, a known finance source: nothing here
-        self.pdf_mail("Jan <jan@gmail.com>", [("faktura.pdf", b"%PDF-1.4 J")])
+        # a person: any PDF but noise (owner 2026-11-20)
+        self.pdf_mail("Jan <jan@gmail.com>", [("skan.pdf", b"%PDF-1.4 J"), ("regulamin.pdf", b"%PDF-1.4 JR")])
+        # own address, an old mail, a known finance source: nothing here
         self.pdf_mail("Ja <ja@wp.pl>", [("faktura.pdf", b"%PDF-1.4 W")])
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura stara.pdf", b"%PDF-1.4 S")], wiek=3 * 86400)
         self.pdf_mail("Enea <powiadomienia@ebok.enea.pl>", [("faktura.pdf", b"%PDF-1.4 E")],
                       temat="Wiadomość z ENEA", tresc=Documents.ENEA_NALEZNOSC)
         with mock.patch.dict(os.environ, {"POCZTA_WP_LOGIN": "ja@wp.pl"}):
             out = self.o.przebieg(self.db, NOW, self.decide)
-        self.assertEqual(out.get("zalaczniki"), 1, out)
+        self.assertEqual(out.get("zalaczniki"), 2, out)
         dzien = time.strftime("%Y%m%d", time.localtime(NOW - 600))
-        self.assertEqual(len(self.pliki()), 1)
-        self.assertRegex(self.pliki()[0], rf"^poczta-sklep\.pl-{dzien}-[0-9a-f]{{10}}\.pdf$")
-        with open(os.path.join(self.consume, "zalaczniki", self.pliki()[0]), "rb") as f:
+        self.assertEqual(len(self.pliki()), 2)
+        self.assertRegex(self.pliki()[0], rf"^poczta-gmail\.com-{dzien}-[0-9a-f]{{10}}\.pdf$")
+        self.assertRegex(self.pliki()[1], rf"^poczta-sklep\.pl-{dzien}-[0-9a-f]{{10}}\.pdf$")
+        with open(os.path.join(self.consume, "zalaczniki", self.pliki()[1]), "rb") as f:
             self.assertEqual(f.read(), b"%PDF-1.4 F1")
         self.assertIsNone(self.o.przebieg(self.db, NOW + 600, self.decide).get("zalaczniki"))
 
@@ -1665,13 +1678,53 @@ class Attachments(Base):
         self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], konto="gmail",
                       wiek=30 * 86400)
         self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
+        self.pdf_mail("Ja <ja@wp.pl>", [("skan.pdf", b"%PDF-1.4 W")], wiek=30 * 86400)   # own: out
         od = NOW - 60 * 86400
+        own = mock.patch.dict(os.environ, {"POCZTA_WP_LOGIN": "ja@wp.pl"})
+        own.start()
+        self.addCleanup(own.stop)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od), {"sklep.pl": 1, "ubezp.pl": 1})
         self.assertEqual(self.pliki(), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM zalaczniki").fetchone()[0], 0)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"sklep.pl": 1, "ubezp.pl": 1})
         self.assertEqual(len(self.pliki()), 2)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {})
+
+    def test_already_in_paperless_skipped(self):
+        import hashlib
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
+        self.pdf_mail("Ubezp <x@ubezp.pl>", [("polisa.pdf", b"%PDF-1.4 P")], wiek=30 * 86400)
+        pisz(self.o.ZAL_ZNANE_PLIK, "41 objects imported\n" + hashlib.md5(b"%PDF-1.4 F").hexdigest()
+             + "\n" + hashlib.sha256(b"%PDF-1.4 P").hexdigest() + "\n")
+        od = NOW - 60 * 86400
+        self.pdf_mail("Bank <x@bank.pl>", [("wyciag.pdf", b"%PDF-1.4 W")], wiek=30 * 86400)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od), {"bank.pl": 1})   # MD5 and SHA-256
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM zalaczniki").fetchone()[0], 0)
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"bank.pl": 1})
+        self.assertEqual(len(self.pliki()), 1)
+        self.assertEqual(self.db.execute(
+            "SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0], 2)
+
+    def test_backfill_in_daily_batches(self):
+        for i in range(5):
+            self.pdf_mail("Sklep <faktury@sklep.pl>", [(f"Faktura {i}.pdf", f"%PDF-1.4 F{i}".encode())],
+                          wiek=(40 - i) * 86400)
+        self.assertIsNone(self.o.historia_zalacznikow(self.db, NOW))   # not set
+        od = time.strftime("%Y-%m-%d", time.localtime(NOW - 60 * 86400))
+        self.assertEqual(self.o.main(["zalaczniki", od, "--dziennie", "2"]), 0)
+        self.assertEqual(self.o.historia_zalacznikow(self.db, NOW), 2)
+        self.assertIsNone(self.o.historia_zalacznikow(self.db, NOW + 60))   # once a day
+        with open(os.path.join(self.consume, "zalaczniki", self.pliki()[0]), "rb") as f:
+            self.assertIn(f.read(), (b"%PDF-1.4 F0", b"%PDF-1.4 F1"))   # oldest first
+        self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 86400), 2)
+        self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 2 * 86400), 1)
+        h = json.loads(self.o.meta(self.db, "zalaczniki_historia"))
+        self.assertEqual((h["razem"], bool(h.get("koniec"))), (5, True))
+        self.assertIsNone(self.o.historia_zalacznikow(self.db, NOW + 3 * 86400))
+        self.assertEqual(len(self.pliki()), 5)
+        self.assertEqual(self.o.main(["zalaczniki", "--dziennie", "0"]), 0)
+        self.assertIsNone(self.o.meta(self.db, "zalaczniki_historia"))
+        self.assertEqual(self.o.main(["zalaczniki", "--dziennie", "3"]), 2)   # needs a date
 
 
 class StatusAndSample(Base):

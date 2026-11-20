@@ -27,7 +27,7 @@ iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu 
 Dokumenty z maili trafiają do Paperlessa same, z tagiem `poczta`:
 
 - paragony i rachunki znanych nadawców (Bolt, Uber, Enea i inne) z tagiem `paragon` albo `rachunki`, z odnośnikiem w Firefly: [Finanse: paragony z poczty](finanse-dokumenty.md);
-- PDF-y od firm, które wyglądają na dokument (faktury, polisy, wyciągi, zaświadczenia, decyzje, uchwały wspólnoty, e-recepty), z tagiem `zalaczniki` ([HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108)). Regulaminy, OWU i reklamy zostają w poczcie. Szczegóły: [Poczta](poczta.md), „Dokumenty PDF od firm do Paperlessa”.
+- PDF-y z poczty z tagiem `zalaczniki`: od firm, gdy wyglądają na dokument (faktury, polisy, wyciągi, zaświadczenia, decyzje, uchwały wspólnoty, e-recepty, bilety kolejowe), i wszystkie PDF-y od ludzi ([HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108)). Regulaminy, OWU i reklamy zostają w poczcie. Szczegóły: [Poczta](poczta.md), „Dokumenty PDF z poczty do Paperlessa”.
 
 ## Archiwa ZIP i nietypowe pliki: folder do-konwersji
 

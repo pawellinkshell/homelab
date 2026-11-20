@@ -38,10 +38,11 @@ Commands:
                               reads DNI days of archive first (default 3 years)
     odsiew.py dokumenty [--skanuj]   documents for finance (HOM-171): counts per source;
                               --skanuj reads the archive since 2025 and drops missing documents
-    odsiew.py zalaczniki [RRRR-MM-DD] [--zapisz]   document PDFs of any company (HOM-108):
+    odsiew.py zalaczniki [RRRR-MM-DD] [--zapisz]   document PDFs from mail (HOM-108):
                               counts per sender domain; with a date (or --zapisz, default
                               2025-01-01) reads the archive since then: a dry run, --zapisz drops
-                              the PDFs into consume/poczta/zalaczniki
+                              the PDFs into consume/poczta/zalaczniki; DATE --dziennie N: the loop
+                              drops about N a day, oldest first, until done (0 stops)
     odsiew.py przeglad [--wyslij]   weekly rule review by Claude (HOM-201): print the proposals;
                               --wyslij also comments on the Linear issue and writes the state file
     odsiew.py noclegi [--dojazdy]   city break hotels now (HOM-283): Claude with web search for the
@@ -1717,20 +1718,24 @@ def lista_dokumentow(db):
 # own content rules set type and area. Measured on the archive 2026-11-19: of 2,065 distinct
 # PDFs most are terms, product sheets, price lists and adverts (Allegro alone sent 600 "terms
 # of returns"), so the file name decides, plus a few senders whose every PDF is a document.
-# Forward only from the first enabled pass (meta zalaczniki_od); history by the CLI after the
-# owner decides. Dedup by SHA-256 of the PDF: the same file in two mails or mailboxes goes once.
+# Owner decision 2026-11-20: also every PDF from a person (a mailbox provider domain, not own
+# addresses) and train tickets; only obvious noise (ZAL_NIE) stays out. Paperless rules and the
+# Claude step classify; the tag "zalaczniki" lets the owner filter them.
+# Forward only from the first enabled pass (meta zalaczniki_od); history by the CLI.
+# Dedup by SHA-256 of the PDF: the same file in two mails or mailboxes goes once.
 ZAL_WLACZONE = os.environ.get("ODSIEW_ZALACZNIKI", "1") != "0"
 ZAL_FOLDER = "zalaczniki"
 ZAL_NADAWCY = (   # every PDF of these senders is a document (names like "załącznik.pdf", uuids)
     "inma.com.pl", "integrummanagement.pl",   # flat administration: resolutions, ballots
     "pacjent.gov.pl",                          # IKP: prescriptions, referrals
     "pl.orange.com",                           # invoice + its "zalacznik" breakdown
+    "koleo.pl", "intercity.pl",                # train tickets (owner 2026-11-20)
 )
 ZAL_TAK = re.compile(
     r"faktur|invoice|(?<![a-z])(fv|fav|fkv|fs)(?![a-z])|paragon|rachun|(?<![a-z])nota(?![a-z])|korekt"
     r"|proforma|polis|(?<![a-z])policy(?![a-z])|wyci[ąa]g|zestawienie[ _-]op[łl]at|harmonogram"
     r"|za[śs]wiadcz|decyzj|uchwa[łl]|(?<![a-z])pit[ _-]?\d|wezwani|wypowiedzeni|(?<![a-z])umow[ay](?![a-z])"
-    r"|potwierdzenie[ _-](przelewu|wp[łl]aty|zap[łl]aty)", re.I)
+    r"|potwierdzenie[ _-](przelewu|wp[łl]aty|zap[łl]aty)|bilet|ticket", re.I)
 ZAL_NIE = re.compile(
     r"regulamin|warunk|(?<![a-z])owu(?![a-z])|ipid|karta[ _-]produktu|(?<![a-z])kid(?![a-z])|klauzul"
     r"|polityk|informac|obowi[ąa]z|cennik|taryf|tabel[ai][ _-]op[łl]at|formularz|wz[oó]r|pouczeni"
@@ -1738,27 +1743,32 @@ ZAL_NIE = re.compile(
     r"|przewodnik|instrukcj|jak[ _-]czyta|privacy|terms", re.I)
 
 
-def zalacznik_pasuje(domena, nazwa):
-    """True when a PDF attachment of a company sender is a document worth keeping."""
+def zalacznik_pasuje(domena, nazwa, osoba=False):
+    """True when a PDF attachment is a document worth keeping. osoba: the sender is a person
+    (mailbox provider domain), whose every PDF counts except obvious noise."""
     nazwa = nazwa or ""
     if ZAL_NIE.search(nazwa):
         return False
+    if osoba:
+        return True
     if any(domena == d or domena.endswith("." + d) for d in ZAL_NADAWCY):
         return True
     return bool(ZAL_TAK.search(nazwa))
 
 
 def zalaczniki_maila(mail, msg):
-    """[(file name, bytes)] of the document PDFs of one company mail, else []."""
+    """[(file name, bytes)] of the document PDFs of one mail, else []. Own addresses are
+    skipped by the callers."""
     domena = (mail["adres"] or "").rpartition("@")[2].lower()
-    if not domena or DOMENY_PRYWATNE.search(domena):
-        return []   # people and own mailboxes: private correspondence stays out (owner decides)
+    if not domena:
+        return []
+    osoba = bool(DOMENY_PRYWATNE.search(domena))
     out = []
     for part in msg.iter_attachments():
         nazwa = part.get_filename() or ""
         if part.get_content_type() != "application/pdf" and not nazwa.lower().endswith(".pdf"):
             continue
-        if not zalacznik_pasuje(domena, nazwa):
+        if not zalacznik_pasuje(domena, nazwa, osoba):
             continue
         dane = part.get_payload(decode=True) or b""
         if isinstance(dane, bytes) and dane.startswith(b"%PDF"):
@@ -1768,6 +1778,27 @@ def zalaczniki_maila(mail, msg):
 
 def zalaczniki_wlaczone():
     return ZAL_WLACZONE and dokumenty_wlaczone()
+
+
+# Checksums of the documents already in Paperless (its `checksum` field, one per line: SHA-256
+# in Paperless 2.x, MD5 in older ones), dumped before the archive backfill: such a PDF is
+# remembered as present, not dropped again.
+ZAL_ZNANE_PLIK = os.path.join(STAN, "zalaczniki-w-paperless.txt")
+_znane_cache = {"klucz": None, "md5": frozenset()}
+
+
+def zalaczniki_znane():
+    try:
+        st = os.stat(ZAL_ZNANE_PLIK)
+    except OSError:
+        return frozenset()
+    klucz = (ZAL_ZNANE_PLIK, st.st_mtime, st.st_size)
+    if _znane_cache["klucz"] != klucz:
+        with open(ZAL_ZNANE_PLIK, encoding="utf-8") as f:
+            md5 = frozenset(w.strip().lower() for w in f
+                            if re.fullmatch(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{64}", w.strip()))
+        _znane_cache.update(klucz=klucz, md5=md5)
+    return _znane_cache["md5"]
 
 
 def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None):
@@ -1783,10 +1814,19 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None)
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     domena = mail["adres"].rpartition("@")[2].lower()
     nowe = []
+    znane = zalaczniki_znane()
     for _nazwa, dane in zalaczniki_maila(mail, msg):
         sha = hashlib.sha256(dane).hexdigest()
         if (proba is not None and sha in proba) or \
                 db.execute("SELECT 1 FROM zalaczniki WHERE sha = ?", (sha,)).fetchone():
+            continue
+        if sha in znane or hashlib.md5(dane).hexdigest() in znane:   # already in Paperless  # noqa: S324
+            if zapisz:
+                db.execute("INSERT INTO zalaczniki (sha, msgid, ts, plik, domena) VALUES (?, ?, ?, ?, ?)",
+                           (sha, (mail.get("msgid") or "")[:300], ts, "w-paperless", domena))
+                db.commit()
+            elif proba is not None:
+                proba.add(sha)
             continue
         plik = f"poczta-{re.sub(r'[^a-z0-9.-]', '', domena)[:40]}-{datetime.date.fromtimestamp(ts):%Y%m%d}-{sha[:10]}.pdf"
         nowe.append((domena, plik))
@@ -1803,14 +1843,18 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None)
     return nowe
 
 
-def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None):
-    """Read the archive since od_ts (the CLI): {domain: new PDFs}. Without zapisz a dry run.
-    Tree noise and the owner's noise list are skipped like in the pass."""
+def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None):
+    """Read the archive since od_ts, oldest mail first: {domain: new PDFs}. Without zapisz a
+    dry run. With limit: stop at the first mail that reaches that many new PDFs (the daily
+    backfill batch; one mail's PDFs stay together). Tree noise and the owner's noise list are
+    skipped like in the pass."""
     licz = collections.Counter()
     wlasne, drzewo = wlasne_adresy(), drzewo_z_pliku()[0]
     reguly = wczytaj_json(os.path.join(STAN, "reguly.json")) or {}
     widziane, proba = set(), set()
-    for _klucz, _konto, _folder, path, ts in nowe_pliki(od_ts, set()):
+    for _klucz, _konto, _folder, path, ts in sorted(nowe_pliki(od_ts, set()), key=lambda x: x[4]):
+        if limit is not None and sum(licz.values()) >= limit:
+            break
         if puls:
             puls()
         try:
@@ -1830,6 +1874,27 @@ def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None):
         for domena, _plik in nowe:
             licz[domena] += 1
     return licz
+
+
+# The archive backfill goes in daily batches (owner 2026-11-20): Paperless's Claude step has a
+# daily limit and a backlog, so a few hundred PDFs at once would flood it. The CLI sets meta
+# zalaczniki_historia {"od", "dziennie"}; the loop drops one batch per day, oldest mail first,
+# and marks it finished ("koniec") after the first batch smaller than the limit.
+def historia_zalacznikow(db, now, puls=None):
+    """One daily backfill batch when one is due. Returns the PDFs written, or None."""
+    m = meta(db, "zalaczniki_historia")
+    if not m or not zalaczniki_wlaczone():
+        return None
+    h = json.loads(m)
+    if h.get("koniec") or not h.get("dziennie") or h.get("dzien") == dzien(now):
+        return None
+    n = sum(skanuj_zalaczniki(db, float(h["od"]), zapisz=True, puls=puls,
+                              limit=int(h["dziennie"])).values())
+    h.update(dzien=dzien(now), razem=int(h.get("razem", 0)) + n)
+    if n < int(h["dziennie"]):
+        h["koniec"] = dzien(now)
+    ustaw_meta(db, "zalaczniki_historia", json.dumps(h))
+    return n
 
 
 # --- weekly rule review (HOM-201) -------------------------------------------------
@@ -2363,6 +2428,12 @@ def petla():
             except Exception as e:  # noqa: BLE001
                 print(f"odsiew: skan dokumentów: {type(e).__name__}: {e}"[:200], flush=True)
             wynik = przebieg(db, now, puls=puls_stanu())
+            try:   # HOM-108: one archive batch a day while a backfill is set
+                n = historia_zalacznikow(db, now, puls_stanu())
+                if n is not None:
+                    print(f"odsiew: historia załączników: {n} PDF", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"odsiew: historia załączników: {type(e).__name__}: {e}"[:200], flush=True)
             # no report before the Jev key exists: it would only say "nothing important"
             if wynik.get("blad") != "brak-klucza" and czas_na_raport(db, now):
                 rap = raport_dzienny(db, now)
@@ -2455,6 +2526,20 @@ def main(argv):
         if zapisz and not zalaczniki_wlaczone():
             print(f"brak katalogu {DOKUMENTY_DIR} albo ODSIEW_ZALACZNIKI=0", file=sys.stderr)
             return 1
+        if "--dziennie" in argv:   # daily backfill batches, written by the loop
+            i = argv.index("--dziennie")
+            n = int(argv[i + 1]) if i + 1 < len(argv) and argv[i + 1].isdigit() else -1
+            if n < 0 or (n and not od):
+                print("użycie: zalaczniki RRRR-MM-DD --dziennie N (0 kończy)", file=sys.stderr)
+                return 2
+            if n:
+                ustaw_meta(db, "zalaczniki_historia", json.dumps(
+                    {"od": datetime.datetime.fromisoformat(od).timestamp(), "dziennie": n}))
+            else:
+                db.execute("DELETE FROM meta WHERE k = ?", ("zalaczniki_historia",))
+                db.commit()
+            print(f"historia: {f'{n} PDF dziennie od {od}' if n else 'wyłączona'}", file=sys.stderr)
+            return 0
         if od or zapisz:
             od_ts = datetime.datetime.fromisoformat(od or "2025-01-01").timestamp()
             licz = skanuj_zalaczniki(db, od_ts, zapisz=zapisz)
@@ -2465,8 +2550,13 @@ def main(argv):
             return 0
         od_m = meta(db, "zalaczniki_od")
         print(f"od: {datetime.date.fromtimestamp(float(od_m)) if od_m else 'jeszcze nie włączone'}")
+        h = meta(db, "zalaczniki_historia")
+        if h:
+            print(f"historia: {h}")
+        jest = db.execute("SELECT COUNT(*) FROM zalaczniki WHERE plik = 'w-paperless'").fetchone()[0]
+        print(f"już w Paperlessie (pominięte): {jest}, sumy z Paperlessa: {len(zalaczniki_znane())}")
         for r in db.execute("""SELECT domena, COUNT(*) AS n, MAX(ts) AS ostatni FROM zalaczniki
-                               GROUP BY domena ORDER BY n DESC"""):
+                               WHERE plik != 'w-paperless' GROUP BY domena ORDER BY n DESC"""):
             print(f"{r['n']:5}  {r['domena']}  ostatni {datetime.date.fromtimestamp(r['ostatni'])}")
         return 0
     if cmd == "przeglad":
