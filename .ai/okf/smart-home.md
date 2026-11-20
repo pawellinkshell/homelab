@@ -1,12 +1,15 @@
 ---
 type: Module
 description: Smart home hubs on the LAN, how each reaches Home Assistant, and the rules for automations across them.
+domain: home
 code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, scripts/smart-home/dom.py, deploy/glos/docker-compose.yml, deploy/glos/slownik/pl.yaml, deploy/glos/generuj.py, deploy/glos/test_slownik.py, deploy/glos/przejecia.py, deploy/glos/zdania/pl/homelab.yaml, deploy/glos/ha-zdania/pl/homelab.yaml, deploy/pytania/serwer.py, deploy/pytania/docker-compose.yml]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md, deploy/glos/README.md, deploy/pytania/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Smart home (hubs → Home Assistant)
+
+Service folder (events, rules, agent profile): [glos](../cezar/services/glos/card.md).
 
 ## Facts
 - HA: VM 100 `192.168.51.11:80`, 2026.11.0 on 2026-11-14. Agents read and change HA only through the gate `ha-admin` :8206 allow-list (HOM-354, card [agent-gate](agent-gate.md)); gate 8204 read token still on hold (HOM-247).

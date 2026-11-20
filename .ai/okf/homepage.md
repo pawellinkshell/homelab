@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Start panel with one tile per host and app, host stats and aggregate update tiles.
+domain: platform
 code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
@@ -10,7 +11,7 @@ stale_after: 2027-02-11T00:00:00Z
 
 ## Facts
 - CT 109 `krytyczne` `/opt/homepage` since HOM-367 (`ssh krytyczne`, manifest `"ct": "109"`, `wdroz.py` checks containers there), ports 3000/3001/8080/8160/8170 bound to 192.168.51.26 only; `hoststats` polls Glances and the PVE API every minute. Every container has `mem_limit` (CT 109 = 2 GiB). Old stopped copy in CT 101 `/opt/homepage` only until cutover is verified.
-- CT 101 side lives in stack `metryki` (card monitoring): WUD `:8190` (hoststats `WUD_URL`), `docker-socket-proxy`, `beszel-agent` `:45876`, and `metryki-stan` `:8185` serving whitelisted CT 101 state JSON (mail, bank, terms, screenshots, health) only to `.26`; hoststats `stan_collector` mirrors it every 60 s into `/data/stan/<dir>` (env `HOSTSTATS_STAN_URL`, `/api/summary` → `kopia_stanu` age, smoke fails >10 min). New state file for a tile = add it to `PLIKI` in `deploy/metryki/stan.py` and `STAN_KATALOGI`.
+- CT 101 side lives in stack `metryki` (card [monitoring](monitoring.md)): WUD `:8190` (card [updates](updates.md)) (hoststats `WUD_URL`), `docker-socket-proxy`, `beszel-agent` `:45876`, and `metryki-stan` `:8185` serving whitelisted CT 101 state JSON (mail, bank, terms, screenshots, health) only to `.26`; hoststats `stan_collector` mirrors it every 60 s into `/data/stan/<dir>` (env `HOSTSTATS_STAN_URL`, `/api/summary` → `kopia_stanu` age, smoke fails >10 min). New state file for a tile = add it to `PLIKI` in `deploy/metryki/stan.py` and `STAN_KATALOGI`.
 - Pages are `tab`s in `config/settings.yaml` → `layout` (HOM-240; domain pages HOM-292): Start (Stan + bookmarks „Na co dzień”), Media i pliki (`#media-i-pliki`), Smart home (`#smart-home`), Finanse, Dokumenty (incl. mail and Vaultwarden), Zdrowie, Infrastruktura (incl. group Kontrola), Kopie i aktualizacje (`#kopie-i-aktualizacje`, incl. Renovate), Agenci, Linki (incl. bookmarks „Poza domem (Tailscale)”). Tab button id = raw `"<name>-tab"` (CSS `[id="Smart home-tab"]`); menu badge keys in `/api/summary` → `menu` = tab names (Start, Finanse, Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje). Menu look from `config/custom.css` (MDI pinned `@mdi/svg@7.4.47`); domain colour per page (`--hl-tint` on the tab, `html[data-hl-tab]` → `--hl-accent` on group names): Smart home amber, Finanse emerald, Dokumenty sky, Zdrowie rose. `custom.js` has the Claude toggles, badges and the redirect of old hashes `#kopie`, `#aktualizacje`, `#ai`, `#aplikacje` (→ Media i pliki), `#automatyzacje` (→ Dokumenty).
 - Below 1024 px (HOM-241, HOM-292): `custom.js` sets `<html data-hl-tab="<tab>">` and class `hl-more`, adds button `#hl-more` („Więcej”: `MORE` = Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje, Agenci, Linki, quicklaunch; badge = sum) to `#tabs`; bar = Start, Media, Dom, Finanse, Więcej. Phone < 640 px only: folds `customapi` lists with ≥ 5 rows to 3 (`li.service[data-hl-fold]`, not „Stan homelabu”), 4-column icon grid for Media i pliki services and bookmarks, resources widget hidden. `custom.js` also injects `apple-mobile-web-app-*` meta. Without JS: bar with all 10 pages. Home-screen icon is Homepage's default `apple-touch-icon` (own icon would need a `public/images` mount in compose).
 - One full tile per host and app: updates and history are rows. `check_homepage.py` fails on a repeated tile name. Tile descriptions: no shell commands, no addresses.
@@ -52,8 +53,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Don't
 - Never `source .env` (a syntax error prints the secret); read one variable with `grep -m1 '^NAME=' .env | cut -d= -f2-`.
 - Never paste a value with quotes into `.env`: it breaks YAML and every tile at once.
-- No group without `tab` (shows on every page).
-- Homepage links to docs; do not copy doc text into tiles.
+- No group without `tab` (shows on every page); tiles link to docs, never copy doc text into them.
 
 ## Check
 - `curl -s http://192.168.51.26:3000 | head -c 200`; after layout change hard-refresh (Ctrl+F5).

@@ -5,7 +5,7 @@ service: pve-op
 domain: platform
 code_refs: [.ai/cezar/services/pve-op/events.yaml, .ai/cezar/services/pve-op/invariants.yaml, .ai/cezar/services/pve-op/agent.yaml]
 docs: [deploy/pve-op/README.md, docs/claude-gate.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # pve-op (service card)
@@ -13,14 +13,14 @@ stale_after: 2027-02-18T00:00:00Z
 Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-access`) of domain platform. Host stack on `pve` (no containers, no `manifest.json`: `ssh pve-op self-update` installs it). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Ops, lanes, limits and self-update live in OKF card `host-access`; this card does not copy them.
+- Ops, lanes, limits and self-update live in card [host-access](../../../okf/host-access.md); this card does not copy them.
 - Every call is one JSON line in `/var/log/pve-op.jsonl` (decision, op, args, rc, msg). CT 103 `zdarzenia-hostow` reads it via `ssh pve-op recent 999` and imports executed deploy, app-deploy and self-update as ledger types `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` (old names; mapping HOM-442). Denied, shadow and nothing-to-do calls are not imported.
 - Pivotal event „Zmiana wdrożona” = `deployments.change.deployed` (ledger `DEPLOYED`).
 - Smoke after an app deploy is run by `scripts/smoke/wdroz.py` in CT 103, not by pve-op; its result is not an event yet.
 - Daily counter and Homepage view: `/var/lib/pve-op/state.json`, `/var/lib/pve-op-status/summary.json` (served by claude-gate).
 
 ## Do
-1. Read card `host-access` before a change in `deploy/pve-op/`; after the owner merge: `self-update-diff`, `self-update`.
+1. Read card [host-access](../../../okf/host-access.md) before a change in `deploy/pve-op/`; after the owner merge: `self-update-diff`, `self-update`.
 2. A new op that changes a host: decide whether `zdarzenia-hostow` should import it and add the event here.
 
 ## Don't

@@ -236,6 +236,57 @@ class Bundle(ServiceFolders):
         self.assertIn("y.md -> .ai/okf/y.md", errs[0])
 
 
+class Domains(ServiceFolders):
+    """Domain sections, orphans and trust tiers (HOM-451)."""
+
+    def card(self, dom, body=""):
+        return CARD.replace("description: Test card.\n", f"description: Test card.\ndomain: {dom}\n") + body
+
+    def files(self):
+        return {".ai/cezar/domains/things.yaml": "domain: things\nservices: []\n",
+                ".ai/cezar/domains/sub.yaml": "domain: sub\nparent: things\nservices: []\n",
+                ".ai/okf/a.md": self.card("things", "See [b](b.md).\n"),
+                ".ai/okf/b.md": self.card("sub", "See [a](a.md).\n"),
+                ".ai/okf/q.md": self.card("cross-cutting", "[a](a.md) [b](b.md) [c](c.md)\n"),
+                ".ai/okf/c.md": self.card("things"),
+                ".ai/okf/index.md": "## Cross-cutting\n\n* [q](q.md)\n\n## Things (`things`)\n\n"
+                                    "* [a](a.md)\n* [b](b.md)\n* [c](c.md)\n"}
+
+    def test_sections_follow_parent(self):
+        root = self.make(self.files())
+        self.assertEqual(c.domain_sections(root)["sub"], "things")
+        self.assertEqual(c.index_sections(root), {"q": "cross-cutting", "a": "things", "b": "things", "c": "things"})
+        self.assertEqual(c.validate_domains(c.load_cards(root), root), [])
+
+    def test_wrong_section_and_missing_domain(self):
+        f = self.files()
+        f[".ai/okf/index.md"] = "## Cross-cutting\n\n* [a](a.md)\n"
+        f[".ai/okf/c.md"] = CARD
+        f[".ai/okf/b.md"] = self.card("nowhere")
+        root = self.make(f)
+        errs = c.validate_domains(c.load_cards(root), root)
+        self.assertTrue(any("a.md: listed in index section `cross-cutting`" in e for e in errs), errs)
+        self.assertTrue(any("c.md: frontmatter needs 'domain" in e for e in errs), errs)
+        self.assertTrue(any("domain nowhere has no" in e for e in errs), errs)
+
+    def test_orphans_ignore_cross_cutting_links(self):
+        root = self.make(self.files())
+        warns = c.orphans(c.load_cards(root), root)
+        self.assertEqual(len(warns), 1, warns)
+        self.assertIn(".ai/okf/c.md: orphan", warns[0])
+
+    def test_trust_tiers(self):
+        fresh = CARD.replace("stale_after", "verified: [{by: 'human:pawel', at: 2026-11-14T00:00:00Z}]\nstale_after")
+        old = CARD.replace("stale_after", "verified: [{by: 'human:pawel', at: 2026-11-01T00:00:00Z}]\nstale_after")
+        all_cards = {**cards(fresh, "f"), **cards(old, "o"), **cards(MOVED, "m"), **cards()}
+        self.assertEqual(c.trust_tiers(all_cards), {"verified": 1, "unverified": 2, "deprecated": 1})
+
+    def test_guide_without_code_refs(self):
+        guide = CARD.replace("type: Module", "type: Guide").replace("[deploy/foo/**, docs/foo.md]", "[]")
+        self.assertEqual(c.validate(cards(guide), ["foo"], []), [])
+        self.assertTrue(c.validate(cards(guide.replace("Guide", "Module")), ["foo"], []))
+
+
 class RepoCards(unittest.TestCase):
     def test_repo_cards_valid(self):
         tracked = c.git("ls-files").splitlines()
@@ -246,6 +297,11 @@ class RepoCards(unittest.TestCase):
 
     def test_repo_service_folders_valid(self):
         self.assertEqual(c.validate_services(), [])
+
+    def test_repo_domains_and_no_orphans(self):
+        cards_ = c.load_cards()
+        self.assertEqual(c.validate_domains(cards_), [])
+        self.assertEqual(c.orphans(cards_), [])
 
 
 if __name__ == "__main__":

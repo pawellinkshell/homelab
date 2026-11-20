@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
+domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
@@ -15,7 +16,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Graph workflows (HOM-388, probe 2026-11-19 on 0.20.0, runs `1ff9124f` pass, `33b39922` fail, 0.012 USD): validate a draft without writing via `cezar-api POST /workflows/parse '{"yaml": "..."}'`. A run keeps the walk in `GET /runs/<id>` → `graphState.taken` (`node.port->next`), `outputs` (agent `summary`/`verdict`/`costUsd`, check `exitCode`/`output`, `if` `result`/`value`) and `loops`. `loop.max: N` = N repeats. The run's `steps` list only agent/check/`if` nodes and their status says nothing about the branch (the `if` step is `done` on both ports): judge a graph run by `status` and `graphState`, never by a step being `done`. `POST /runs` with inline `steps` takes v1 only.
 - Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`; not injected into runs yet.
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
-- `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see `agent-workflow`). The header may also carry `V: <type> | <row>` lines (Verifiability Matrix, HOM-394) that the reviewer grades as rows V1..Vn.
+- `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see [agent-workflow](agent-workflow.md)). The header may also carry `V: <type> | <row>` lines (Verifiability Matrix, HOM-394) that the reviewer grades as rows V1..Vn.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - Archive (HOM-410): Cezar never archives runs itself. `scripts/cezar/archiwizuj [--godziny 24] [--tak]` (dry run by default) archives done/failed/cancelled runs finished ≥ 24 h ago via `POST /runs/<id>/archive`; cron CT 103 daily 04:20, log `~/.local/state/cezar-archiwizuj.log`. Archived runs stay in `GET /runs` (`archived: true`), so `pr-review` run counting is unchanged; undo with body `{"archived": false}`. Most `failed` runs are pr-review verdict FAIL, not crashes.
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
@@ -56,4 +57,4 @@ Evidence: `cezar-api GET /health|/config|/workflows|/webhooks|/runs` on CT 104, 
 - Do not save graphs into CT 104 with `POST /workflows/graph` except as a probe that you delete at once (`DELETE /workflows/<name>`): an untracked file there would block `cezar-repo-sync` when main adds the same path.
 
 ## Check
-- `cezar-api runs | head -5` (state, workflow, cost); see also `agent-workflow` for review limits.
+- `cezar-api runs | head -5` (state, workflow, cost); see also [agent-workflow](agent-workflow.md) for review limits.

@@ -1,6 +1,7 @@
 ---
 type: Policy
 description: Pick a free address and keep DNS working.
+domain: foundations
 code_refs: [docs/service-addresses.md]
 docs: [docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}

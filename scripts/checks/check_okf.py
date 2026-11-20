@@ -59,6 +59,8 @@ GENERATED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 ACTOR = re.compile(r"^([^\s/:]+/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+)$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+CROSS_CUTTING = "cross-cutting"
+SECTION = re.compile(r"^## .*\(`([a-z0-9-]+)`\)\s*$|^## (Cross-cutting)\s*$")
 MAX_LINES = 60
 WARN_DAYS = 14
 WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
@@ -282,7 +284,8 @@ def validate(cards, links, tracked, root=ROOT):
             if sup and not exists(resolve(where, str(sup)), tracked, root):
                 errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
             continue
-        missing = [k for k in REQUIRED if not fm.get(k)]
+        required = [k for k in REQUIRED if not (k == "code_refs" and fm.get("type") == "Guide")]
+        missing = [k for k in required if not fm.get(k)]
         if isinstance(fm.get("generated"), dict):
             missing += [f"generated.{k}" for k in ("by", "at") if not fm["generated"].get(k)]
         if missing:
@@ -352,6 +355,112 @@ def validate_bundle(tracked, root=ROOT):
     return errors
 
 
+def domain_sections(root=ROOT):
+    """{domain: index section} from .ai/cezar/domains/*.yaml; a domain file with `parent`
+    (e.g. documents -> papers-and-money) lives in its parent's section. Plus cross-cutting."""
+    out = {CROSS_CUTTING: CROSS_CUTTING}
+    ddir = os.path.join(root, DOMAINS_DIR)
+    for name in sorted(os.listdir(ddir)) if os.path.isdir(ddir) else []:
+        if name.endswith(".yaml"):
+            try:
+                data = miniyaml.load(os.path.join(ddir, name)) or {}
+            except ValueError:
+                continue
+            if isinstance(data, dict):
+                out[name[:-5]] = str(data.get("parent") or name[:-5])
+    return out
+
+
+def index_sections(root=ROOT):
+    """{card id: index section domain} from the `## <name> (`<domain>`)` headings (HOM-451)."""
+    path = os.path.join(root, CARDS_DIR, "index.md")
+    if not os.path.exists(path):
+        return {}
+    out, section = {}, None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("## "):
+                m = SECTION.match(line.rstrip("\n"))
+                section = (m.group(1) or CROSS_CUTTING) if m else None
+                continue
+            for target in re.findall(r"\]\(([^)\s#]+)\)", line):
+                cid = card_id(posixpath.normpath(posixpath.join(CARDS_DIR, target)))
+                if cid and section:
+                    out.setdefault(cid, section)
+    return out
+
+
+def validate_domains(cards, root=ROOT):
+    """Errors: a card without a known `domain`, or listed outside its domain's index section."""
+    errors = []
+    sections = domain_sections(root)
+    placed = index_sections(root)
+    for cid, (fm, _, err) in cards.items():
+        if err or fm is None:
+            continue
+        where, dom = card_file(cid), fm.get("domain")
+        if not dom:
+            errors.append(f"{where}: frontmatter needs 'domain: <name>' "
+                          f"({DOMAINS_DIR}/<name>.yaml or {CROSS_CUTTING})")
+            continue
+        if dom not in sections:
+            errors.append(f"{where}: domain {dom} has no {DOMAINS_DIR}/{dom}.yaml")
+            continue
+        if cid in placed and placed[cid] != sections[dom]:
+            errors.append(f"{where}: listed in index section `{placed[cid]}`, "
+                          f"but its domain {dom} belongs in section `{sections[dom]}`")
+    return errors
+
+
+def inbound_links(cards, root=ROOT):
+    """{card id: set of card ids linking to it}, from card bodies only; indexes and
+    cross-cutting entry points (quickstart) do not count."""
+    inbound = {cid: set() for cid in cards}
+    for cid, (fm, _, _) in cards.items():
+        if (fm or {}).get("domain") == CROSS_CUTTING:
+            continue
+        where = card_file(cid)
+        with open(os.path.join(root, where), encoding="utf-8") as f:
+            _, body, _ = split_frontmatter(f.read())
+        for target in LINK.findall(re.sub(r"`[^`]*`", "", body)):
+            if SCHEME.match(target) or target.startswith("#"):
+                continue
+            other = card_id(resolve(where, target))
+            if other in inbound and other != cid:
+                inbound[other].add(cid)
+    return inbound
+
+
+def orphans(cards, root=ROOT):
+    """Warnings for cards no other card links to (index.md does not count; HOM-451). Entry
+    points (domain cross-cutting) and deprecated cards are exempt."""
+    inbound = inbound_links(cards, root)
+    return [f"{card_file(cid)}: orphan, no other card links to it (add a link from a related card)"
+            for cid, (fm, _, _) in sorted(cards.items())
+            if fm and not inbound[cid] and fm.get("domain") != CROSS_CUTTING
+            and fm.get("status") != "deprecated"]
+
+
+def trust_tiers(cards):
+    """Counts like vault-lint trust_tier_counts: verified (a verified event with at >=
+    generated.at, OKF v0.3), unverified, deprecated."""
+    counts = {"verified": 0, "unverified": 0, "deprecated": 0}
+    for fm, _, _ in cards.values():
+        if not fm:
+            continue
+        if fm.get("status") == "deprecated":
+            counts["deprecated"] += 1
+            continue
+        gen = parse_instant(str((fm.get("generated") or {}).get("at") or "")) \
+            if isinstance(fm.get("generated"), dict) else None
+        ver = fm.get("verified") or []
+        ats = [parse_instant(str(e.get("at"))) for e in (ver if isinstance(ver, list) else [ver])
+               if isinstance(e, dict) and e.get("at")]
+        ok = gen and any(a and a >= gen for a in ats)
+        counts["verified" if ok else "unverified"] += 1
+    return counts
+
+
 def owners(path, cards):
     return [cid for cid, (fm, _, _) in cards.items()
             if fm and isinstance(fm.get("code_refs"), list)
@@ -409,13 +518,15 @@ def main():
     args = ap.parse_args()
     cards = load_cards()
     tracked = git("ls-files").splitlines()
-    errors = validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
+    errors = (validate(cards, index_links(), tracked) + validate_bundle(tracked) + validate_services()
+              + validate_domains(cards))
     changed, waived = changed_since(args.base)
     if os.environ.get("PR_AUTHOR") == "renovate[bot]":
         changed = []
     d_err, touched = drift(changed, cards, waived)
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
     errors += d_err + s_err
+    warnings += orphans(cards)
     for w in warnings:
         print("WARN " + w)
     for e in errors:
@@ -423,7 +534,8 @@ def main():
     if errors:
         return 1
     print(f"OK   {len(cards)} OKF cards valid ({len(service_names())} service folders); "
-          f"{len(touched)} touched by this change")
+          f"{len(touched)} touched by this change; trust tiers "
+          + ", ".join(f"{k} {v}" for k, v in trust_tiers(cards).items()))
     return 0
 
 

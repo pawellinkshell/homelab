@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Moved: the Paperless-ngx card is now the service folder .ai/cezar/services/paperless/.
+domain: papers-and-money
 status: deprecated
 superseded_by: ../cezar/services/paperless/card.md
 generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}

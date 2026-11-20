@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Health data (Garmin, Withings, Tanita): append-only raw archive plus rebuildable charts.
+domain: personal-data
 code_refs: [deploy/zdrowie/**, docs/zdrowie.md]
 docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-16T00:00:00Z}
