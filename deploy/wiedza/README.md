@@ -23,13 +23,17 @@ ssh pve-op self-update                 # polityka pve-op z nowym stosem „wiedz
 ssh pve-op deploy claude-usage         # wiedza-budowa + timer w CT 103
 ssh pve-op mkdir-app 101 wiedza        # /opt/wiedza (właściciel claude)
 /usr/local/bin/wiedza-budowa --force   # pierwsza strona; tworzy /opt/wiedza/strona
-python3 scripts/smoke/wdroz.py wiedza  # wdrożenie stosu + smoke, przy błędzie wycofanie
-ssh pve-op deploy lab                  # https://lab.home:8175
 ssh pve-op deploy bramka               # /zdrowie/wiedza dla smoke i przeglądarki agentów
 ssh pve-op deploy smoke
+python3 scripts/smoke/wdroz.py wiedza  # wdrożenie stosu + smoke, przy błędzie wycofanie
+ssh pve-op deploy lab                  # https://lab.home:8175
+python3 scripts/smoke/wdroz.py homepage  # kafelek „Wiedza agentów” i wpis w Gatusie (CT 109)
 ```
 
-Kolejność ma znaczenie. `strona/` musi powstać przed `app-deploy`. Inaczej Docker założy ją jako root i kopiowanie z CT 103 się nie uda.
+Kolejność ma znaczenie:
+
+- `strona/` musi powstać przed `app-deploy`. Inaczej Docker założy ją jako root i kopiowanie z CT 103 się nie uda.
+- Bramka i smoke muszą być wdrożone przed `wdroz.py wiedza`. Smoke sprawdza stronę przez bramkę; bez trasy `/zdrowie/wiedza` dostaje 404 i wycofuje wdrożenie.
 
 ## Kopia zapasowa i aktualizacje
 
