@@ -2,6 +2,8 @@
 
 Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **propozycja, nic nie wdrożono** (ASUS i gniazdko nie były dotykane). Automatyka w HA (pakiet `packages/asus_ladowanie.yaml`): [`deploy/ha-asus-ladowanie/asus_ladowanie.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/ha-asus-ladowanie/asus_ladowanie.yaml).
 
+Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HOM-402)): aliasy z dwukropkiem w pakiecie są w cudzysłowie (bez tego parser YAML odrzucał cały plik). Pakiet nie jest jeszcze wdrożony w HA, więc przed wdrożeniem trzeba uruchomić `python3 scripts/checks/check_syntax.py --all` z PyYAML.
+
 ## Problem i ograniczenia
 
 - N550JK nie ma limitu ładowania (`charge_control_end_threshold`), bateria stoi na 100% ([ASUS — bateria](asus-pve-pbs.md#bateria)).

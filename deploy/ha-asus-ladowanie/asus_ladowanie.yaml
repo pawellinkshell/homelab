@@ -62,7 +62,7 @@ automation:
         target: {entity_id: switch.asus_zasilacz}
 
   - id: asus_zasilacz_alarm_host_dziala
-    alias: ASUS zasilacz — alarm: host włączony po 06:30
+    alias: "ASUS zasilacz — alarm: host włączony po 06:30"
     trigger:
       - platform: time
         at: "06:30:00"
@@ -79,7 +79,7 @@ automation:
             działającemu hostowi). Sprawdź pbs-poweroff i zadania PBS.
 
   - id: asus_zasilacz_alarm_brak_wybudzenia
-    alias: ASUS zasilacz — alarm: brak wybudzenia
+    alias: "ASUS zasilacz — alarm: brak wybudzenia"
     trigger:
       - platform: time
         at: "02:20:00"
