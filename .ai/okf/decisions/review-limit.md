@@ -1,0 +1,26 @@
+---
+type: Decision
+title: At most 5 review runs per PR
+description: pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.
+domain: agent-factory
+status: stable
+governance: constraint
+generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+sources:
+  - {id: HOM-186, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-186"}
+  - {id: HOM-180, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-180"}
+  - {id: pr-review, resource: docs/pr-review.md}
+---
+# Decision: At most 5 review runs per PR
+
+Decided 2026-11-13 by the owner.
+
+## Context
+PR #126 took 12 reviews (76 USD); a cut to 2 left real findings open.
+
+## Decision
+At most 5 `pr-review` runs per PR. After the fifth FAIL: record open findings in Linear and ask the owner. Never re-review the same SHA or replace a FAIL without code changes.
+
+## Consequences
+- Enforced by `scripts/agent/pr-review` (exit 5 at the limit, exit 6 on a reviewed SHA).
+- Flow: [agent-workflow](../agent-workflow.md), [pr-loop](../policies/pr-loop.md).

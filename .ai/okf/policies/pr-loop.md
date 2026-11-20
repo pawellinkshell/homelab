@@ -1,0 +1,28 @@
+---
+type: Policy
+title: Own the PR until it is green and reviewed
+description: After every push: wait for CI, fix it yourself, review the head, keep the branch conflict-free, never force-push.
+domain: agent-factory
+status: stable
+governance: constraint
+generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+sources:
+  - {id: HOM-84, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-84"}
+  - {id: HOM-86, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-86"}
+  - {id: pr-review, resource: docs/pr-review.md}
+---
+# Policy: Own the PR until it is green and reviewed
+
+## Rules
+- Read CI with `gh run list --branch <b> --limit 1 --json status,conclusion,headSha`; `gh pr checks` fails with the agent PAT, never loop on it.
+- Red CI → `gh run view <id> --log-failed`, fix, push, repeat. Report a PR only when green (or with what only the owner can fix, with evidence).
+- Green → `scripts/agent/pr-review` on that head, every PR, also class C. Limit: [review-limit](../decisions/review-limit.md).
+- Conflicts: check open PRs about every 20–30 min (`git merge-tree --write-tree --name-only origin/main origin/<b>`; `mergeable` can be stale). Fix with `git merge origin/main` in your worktree, `run_checks.py --base origin/main`, plain push.
+- Never `--force`/amend pushed commits (auto mode denies it). Reword = new branch from main + `git merge --squash` + new PR.
+- Commit subjects in English with HOM-xx (review row R8 checks every commit).
+
+## Why
+The owner found red PRs reported as done (#62, #69) and skipped reviews on class C PRs (#197–#199); conflicts piled up while PRs waited for the owner.
+
+## Check
+- `gh run list --branch <b> --limit 1` is `success` on the PR head and a REVIEW_PASS for that SHA exists.
