@@ -96,6 +96,10 @@
 		import zdrowie_aplikacji pytania 192.168.51.12:11434 /api/tags
 		import zdrowie_aplikacji filebrowser 192.168.51.12:8090 /
 		import zdrowie_aplikacji homeassistant 192.168.51.11:80 /manifest.json
+		# Wiedza (HOM-453): /zdrowie/wiedza = build stamp; wiedza-strona = the whole page (static, no data
+		# beyond the agent cards in the repo), so the agent browser can look at it.
+		import zdrowie_aplikacji wiedza 192.168.51.12:8175 /zdrowie
+		import zdrowie_aplikacji wiedza-strona 192.168.51.12:8175 /
 		respond "Bramka podglądu: nieznana usługa" 404
 	}
 	respond 404

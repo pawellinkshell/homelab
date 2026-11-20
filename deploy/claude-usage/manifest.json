@@ -1,5 +1,5 @@
 {
-  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397).",
+  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397). wiedza-budowa (HOM-453): every 30 min, the OKF card page from origin/main to /opt/wiedza/strona in CT 101 (stack wiedza).",
   "targets": [
     "103"
   ],
@@ -85,6 +85,24 @@
       "mode": "0644",
       "enable": [
         "pr-powiadomienia.timer"
+      ]
+    },
+    {
+      "src": "wiedza-budowa",
+      "dest": "/usr/local/bin/wiedza-budowa",
+      "mode": "0755"
+    },
+    {
+      "src": "wiedza-budowa.service",
+      "dest": "/etc/systemd/system/wiedza-budowa.service",
+      "mode": "0644"
+    },
+    {
+      "src": "wiedza-budowa.timer",
+      "dest": "/etc/systemd/system/wiedza-budowa.timer",
+      "mode": "0644",
+      "enable": [
+        "wiedza-budowa.timer"
       ]
     }
   ]

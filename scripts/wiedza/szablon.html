@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiedza homelaba</title>
+<style>
+/* „Wiedza” (HOM-453): graph and reader of the OKF cards from .ai/. Everything inline:
+   works on the LAN without internet, no CDN, no external fonts. Colours = domains. */
+:root{--bg:#121a24;--panel:#1a2533;--panel2:#22303f;--line:#2b3b4e;--txt:#dde6ef;--mut:#8fa1b5;--acc:#8fb8ff;--ok:#3cc6a0;--warn:#e9b44c;
+  --head:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+@media (prefers-color-scheme:light){:root{--bg:#f4f6f9;--panel:#ffffff;--panel2:#eef2f7;--line:#d3dbe5;--txt:#17212c;--mut:#5a6878;--acc:#1f5fbf;--ok:#11815f;--warn:#9a6700}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+header{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-family:var(--head);font-size:22px;margin:0;font-weight:600}
+header .meta{color:var(--mut);font-size:12px}
+.uklad{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) minmax(320px,38%);min-height:0}
+aside,#czytnik{overflow:auto;padding:12px 14px;background:var(--panel)}
+aside{border-right:1px solid var(--line)}
+#czytnik{border-left:1px solid var(--line)}
+aside h2{font-family:var(--head);font-size:13px;font-weight:600;color:var(--mut);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+aside label{display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0;cursor:pointer}
+aside label .ile{margin-left:auto;color:var(--mut);font-size:11px}
+input[type=search],select{width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.kropka{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+#przeterminowane a,#lista a{display:block;color:var(--txt);text-decoration:none;font-size:13px;padding:2px 0}
+#przeterminowane a:hover,#lista a:hover{color:var(--acc)}
+#przeterminowane .data{color:var(--warn);font-size:11px;margin-left:4px}
+#graf{position:relative;min-width:0;min-height:0}
+#graf svg{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#graf .legenda{position:absolute;left:10px;bottom:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:11px;color:var(--mut);max-width:calc(100% - 20px)}
+#graf .legenda span{display:inline-flex;align-items:center;gap:4px;margin-right:10px}
+.wezel text{font-size:11px;fill:var(--txt);pointer-events:none;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.wezel circle{cursor:pointer}
+.wezel.wybrany circle{stroke:var(--acc)!important;stroke-width:4px}
+.wezel.przygaszony{opacity:.15}
+.krawedz{stroke:var(--line);stroke-width:1.2}
+.krawedz.zastapiona{stroke:var(--warn);stroke-dasharray:5 4}
+.krawedz.wyrozniona{stroke:var(--acc);stroke-width:2}
+.krawedz.przygaszona{opacity:.1}
+#czytnik h2{font-family:var(--head);font-size:20px;margin:6px 0}
+#czytnik h3{font-size:15px;margin:16px 0 6px}
+#czytnik a{color:var(--acc)}
+#czytnik pre{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px;overflow:auto}
+#czytnik code{background:var(--panel2);border-radius:4px;padding:0 3px}
+#czytnik pre code{background:none;padding:0}
+#czytnik table{border-collapse:collapse;font-size:13px;width:100%}
+#czytnik th,#czytnik td{border:1px solid var(--line);padding:3px 6px;text-align:left;vertical-align:top}
+#czytnik ul,#czytnik ol{padding-left:20px}
+.znaczki{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.znaczek{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:1px 8px;color:var(--mut)}
+.znaczek.verified{color:var(--ok);border-color:var(--ok)}
+.znaczek.stale{color:var(--warn);border-color:var(--warn)}
+.opis{color:var(--mut)}
+.pusto{color:var(--mut);margin-top:40px}
+@media (max-width:900px){
+  .uklad{display:block}
+  aside,#czytnik{border:none;border-bottom:1px solid var(--line)}
+  #graf{height:70vh}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wiedza homelaba</h1>
+  <span class="meta">Karty OKF z <code>.ai/</code>, gałąź <code>main</code> @ <code>__SHA__</code>, zbudowano __CZAS__</span>
+</header>
+<div class="uklad">
+  <aside>
+    <input type="search" id="szukaj" placeholder="Szukaj karty…" aria-label="Szukaj karty">
+    <h2>Domeny</h2>
+    <div id="domeny"></div>
+    <h2>Typ</h2>
+    <select id="typ" aria-label="Typ karty"><option value="">wszystkie</option></select>
+    <h2>Przeterminowane</h2>
+    <div id="przeterminowane"></div>
+    <h2>Karty</h2>
+    <div id="lista"></div>
+  </aside>
+  <div id="graf">
+    <svg id="svg" role="img" aria-label="Graf kart wiedzy"><g id="scena"><g id="krawedzie"></g><g id="wezly"></g></g></svg>
+    <div class="legenda" id="legenda"></div>
+  </div>
+  <section id="czytnik" aria-live="polite"><p class="pusto">Wybierz kartę w grafie albo na liście.</p></section>
+</div>
+<script id="dane" type="application/json">__DANE__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("dane").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const kolor = Object.fromEntries(D.domeny.map(d => [d.id, d.kolor]));
+const nazwa = Object.fromEntries(D.domeny.map(d => [d.id, d.nazwa]));
+const karta = Object.fromEntries(D.karty.map(k => [k.id, k]));
+const dzis = new Date().toISOString().slice(0, 10);
+D.karty.forEach(k => { if (k.waznosc && k.waznosc < dzis) k.przeterminowana = true; });
+const stan = {domeny: new Set(D.domeny.map(d => d.id)), typ: "", szukaj: "", wybrana: null};
+const el = (tag, attrs = {}, ns) => { const e = ns ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); return e; };
+
+/* filters */
+const domenyBox = document.getElementById("domeny");
+D.domeny.forEach(d => {
+  const l = el("label"); const c = el("input", {type: "checkbox"}); c.checked = true;
+  c.addEventListener("change", () => { c.checked ? stan.domeny.add(d.id) : stan.domeny.delete(d.id); odswiez(); });
+  const k = el("span", {class: "kropka"}); k.style.background = d.kolor;
+  const ile = el("span", {class: "ile"}); ile.textContent = D.karty.filter(x => x.domena === d.id).length;
+  l.append(c, k, document.createTextNode(d.nazwa), ile); domenyBox.append(l);
+});
+const typy = [...new Set(D.karty.map(k => k.typ).filter(Boolean))].sort();
+const typSel = document.getElementById("typ");
+typy.forEach(t => { const o = el("option", {value: t}); o.textContent = t; typSel.append(o); });
+typSel.addEventListener("change", () => { stan.typ = typSel.value; odswiez(); });
+document.getElementById("szukaj").addEventListener("input", e => { stan.szukaj = e.target.value.toLowerCase(); odswiez(); });
+const przet = D.karty.filter(k => k.przeterminowana);
+const przetBox = document.getElementById("przeterminowane");
+if (!przet.length) przetBox.innerHTML = '<span class="opis">brak</span>';
+przet.forEach(k => { const a = el("a", {href: "#karta=" + k.id}); a.textContent = k.tytul;
+  const s = el("span", {class: "data"}); s.textContent = k.waznosc; a.append(s); przetBox.append(a); });
+document.getElementById("legenda").innerHTML = D.domeny.map(d =>
+  `<span><i class="kropka" style="background:${d.kolor}"></i>${d.nazwa}</span>`).join("") +
+  '<span>obwódka zielona = sprawdzona, przerywana pomarańczowa = zastąpiona przez</span>';
+
+const widoczna = k => stan.domeny.has(k.domena) && (!stan.typ || k.typ === stan.typ) &&
+  (!stan.szukaj || (k.id + " " + k.tytul + " " + k.opis).toLowerCase().includes(stan.szukaj));
+
+/* graph: own small force layout (no library) */
+const svg = document.getElementById("svg"), scena = document.getElementById("scena");
+const W = () => svg.clientWidth || 800, H = () => svg.clientHeight || 600;
+const stopien = {}; D.krawedzie.forEach(e => { stopien[e.z] = (stopien[e.z] || 0) + 1; stopien[e.do] = (stopien[e.do] || 0) + 1; });
+const domIdx = Object.fromEntries(D.domeny.map((d, i) => [d.id, i]));
+const N = D.karty.map((k, i) => {
+  const a = 2 * Math.PI * (domIdx[k.domena] || 0) / D.domeny.length;
+  return {k, x: Math.cos(a) * 250 + (i % 7) * 9, y: Math.sin(a) * 250 + (i % 5) * 9, vx: 0, vy: 0,
+          r: 6 + Math.min(10, Math.sqrt(stopien[k.id] || 0) * 2.2)};
+});
+const byId = Object.fromEntries(N.map(n => [n.k.id, n]));
+const E = D.krawedzie.filter(e => byId[e.z] && byId[e.do]).map(e => ({...e, a: byId[e.z], b: byId[e.do]}));
+const kG = document.getElementById("krawedzie"), wG = document.getElementById("wezly");
+E.forEach(e => { e.el = el("line", {class: "krawedz " + e.rodzaj}, true); kG.append(e.el); });
+N.forEach(n => {
+  const g = el("g", {class: "wezel", tabindex: "0"}, true);
+  const c = el("circle", {r: n.r}, true);
+  c.style.fill = kolor[n.k.domena] || "#777";
+  c.style.stroke = n.k.zaufanie === "verified" ? "var(--ok)" : "var(--bg)";
+  c.style.strokeWidth = n.k.zaufanie === "verified" ? 3 : 1.5;
+  if (n.k.zaufanie === "deprecated") c.style.opacity = .45;
+  const t = el("text", {x: n.r + 3, y: 4}, true); t.textContent = n.k.id.replace(/^services\//, "");
+  const tip = el("title", {}, true); tip.textContent = n.k.tytul + " — " + n.k.opis;
+  g.append(c, t, tip); n.el = g; wG.append(g);
+  g.addEventListener("click", ev => { ev.stopPropagation(); location.hash = "karta=" + n.k.id; });
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter") location.hash = "karta=" + n.k.id; });
+  g.addEventListener("pointerdown", ev => { ev.stopPropagation(); przeciagany = n; n.staly = true; });
+});
+
+let cieplo = 1, przeciagany = null;
+function krok() {
+  const aktywne = N.filter(n => n.widoczny);
+  for (let i = 0; i < aktywne.length; i++) for (let j = i + 1; j < aktywne.length; j++) {
+    const a = aktywne[i], b = aktywne[j]; let dx = a.x - b.x, dy = a.y - b.y; let d2 = dx * dx + dy * dy || 1;
+    if (d2 > 160000) continue; const f = 900 / d2; dx *= f; dy *= f; a.vx += dx; a.vy += dy; b.vx -= dx; b.vy -= dy;
+  }
+  E.forEach(e => { if (!e.a.widoczny || !e.b.widoczny) return;
+    const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1, f = (d - 90) * 0.012;
+    e.a.vx += dx / d * f; e.a.vy += dy / d * f; e.b.vx -= dx / d * f; e.b.vy -= dy / d * f; });
+  aktywne.forEach(n => { const a = 2 * Math.PI * (domIdx[n.k.domena] || 0) / D.domeny.length;
+    n.vx += (Math.cos(a) * 160 - n.x) * 0.004; n.vy += (Math.sin(a) * 160 - n.y) * 0.004;
+    if (n.staly) { n.vx = n.vy = 0; return; }
+    n.x += Math.max(-20, Math.min(20, n.vx * cieplo)); n.y += Math.max(-20, Math.min(20, n.vy * cieplo)); n.vx *= .5; n.vy *= .5; });
+  rysuj(); cieplo *= 0.985; if (cieplo > 0.02) requestAnimationFrame(krok);
+}
+function rysuj() {
+  E.forEach(e => { e.el.setAttribute("x1", e.a.x); e.el.setAttribute("y1", e.a.y); e.el.setAttribute("x2", e.b.x); e.el.setAttribute("y2", e.b.y); });
+  N.forEach(n => n.el.setAttribute("transform", `translate(${n.x},${n.y})`));
+}
+/* pan and zoom */
+let widok = {x: 0, y: 0, s: 1}, przesuw = null;
+const zastosuj = () => scena.setAttribute("transform", `translate(${W() / 2 + widok.x},${H() / 2 + widok.y}) scale(${widok.s})`);
+const doSceny = ev => { const r = svg.getBoundingClientRect();
+  return {x: (ev.clientX - r.left - W() / 2 - widok.x) / widok.s, y: (ev.clientY - r.top - H() / 2 - widok.y) / widok.s}; };
+svg.addEventListener("pointerdown", ev => { przesuw = {x: ev.clientX - widok.x, y: ev.clientY - widok.y}; });
+window.addEventListener("pointermove", ev => {
+  if (przeciagany) { const p = doSceny(ev); przeciagany.x = p.x; przeciagany.y = p.y; rysuj(); }
+  else if (przesuw) { widok.x = ev.clientX - przesuw.x; widok.y = ev.clientY - przesuw.y; zastosuj(); } });
+window.addEventListener("pointerup", () => { przeciagany = null; przesuw = null; });
+svg.addEventListener("wheel", ev => { ev.preventDefault(); const f = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+  widok.s = Math.max(.2, Math.min(4, widok.s * f)); zastosuj(); }, {passive: false});
+window.addEventListener("resize", zastosuj);
+
+/* list, reader, highlighting */
+function odswiez() {
+  N.forEach(n => { n.widoczny = widoczna(n.k); n.el.style.display = n.widoczny ? "" : "none"; });
+  E.forEach(e => { e.el.style.display = e.a.widoczny && e.b.widoczny ? "" : "none"; });
+  const lista = document.getElementById("lista"); lista.innerHTML = "";
+  D.karty.filter(widoczna).sort((a, b) => a.tytul.localeCompare(b.tytul, "pl")).forEach(k => {
+    const a = el("a", {href: "#karta=" + k.id}); a.textContent = k.tytul; a.title = k.opis; lista.append(a); });
+  podswietl(); cieplo = Math.max(cieplo, .4); requestAnimationFrame(krok);
+}
+function podswietl() {
+  const w = stan.wybrana, sasiedzi = new Set([w]);
+  E.forEach(e => { if (e.z === w) sasiedzi.add(e.do); if (e.do === w) sasiedzi.add(e.z); });
+  N.forEach(n => { n.el.classList.toggle("wybrany", n.k.id === w); n.el.classList.toggle("przygaszony", !!w && !sasiedzi.has(n.k.id)); });
+  E.forEach(e => { const on = !!w && (e.z === w || e.do === w); e.el.classList.toggle("wyrozniona", on); e.el.classList.toggle("przygaszona", !!w && !on); });
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function pokaz(id) {
+  const k = karta[id], box = document.getElementById("czytnik");
+  stan.wybrana = k ? id : null; podswietl();
+  if (!k) { box.innerHTML = '<p class="pusto">Wybierz kartę w grafie albo na liście.</p>'; return; }
+  const zaufanie = {verified: "sprawdzona", unverified: "niesprawdzona", deprecated: "zastąpiona"}[k.zaufanie];
+  const wchodzace = D.krawedzie.filter(e => e.do === id && e.rodzaj === "link").map(e => e.z);
+  box.innerHTML = `<div class="znaczki"><span class="znaczek"><i class="kropka" style="background:${kolor[k.domena]}"></i> ${esc(nazwa[k.domena] || k.domena)}</span>` +
+    `<span class="znaczek">${esc(k.typ)}</span><span class="znaczek ${k.zaufanie}">${zaufanie}</span>` +
+    (k.przeterminowana ? `<span class="znaczek stale">przeterminowana od ${esc(k.waznosc)}</span>` : `<span class="znaczek">ważna do ${esc(k.waznosc || "?")}</span>`) +
+    `</div><p class="opis">${esc(k.opis)}</p>${k.html}` +
+    `<h3>Linki do tej karty</h3><p>${wchodzace.length ? wchodzace.map(z => `<a href="#karta=${esc(z)}">${esc(karta[z].tytul)}</a>`).join(", ") : '<span class="opis">brak</span>'}</p>` +
+    `<p class="opis">Plik: <a href="https://github.com/pawellinkshell/homelab/blob/main/${esc(k.plik)}" target="_blank" rel="noopener"><code>${esc(k.plik)}</code></a>, wygenerowano ${esc(k.wygenerowano)}</p>`;
+  box.scrollTop = 0;
+}
+const zHash = () => { const m = decodeURIComponent(location.hash).match(/^#karta=(.+)$/); pokaz(m ? m[1] : null); };
+window.addEventListener("hashchange", zHash);
+document.getElementById("svg").addEventListener("click", () => { if (stan.wybrana) location.hash = ""; });
+zastosuj(); odswiez(); zHash();
+</script>
+</body>
+</html>

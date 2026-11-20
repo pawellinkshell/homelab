@@ -23,6 +23,7 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review, automerge, hand
 | Token, password, secret file | [secrets](secrets.md), [vaultwarden](vaultwarden.md) |
 | Agent reads a service API or page | [agent-gate](agent-gate.md), [agent-browser](agent-browser.md) |
 | Cezar workflow, pr-review run | [cezar](cezar.md) |
+| See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |
 | Nightly backup, restore, offsite | [backup](backup.md), [nas](nas.md), service folder [nightly-backup](../cezar/services/nightly-backup/card.md) |
 | Image or OS update, Renovate PR | [updates](updates.md) |

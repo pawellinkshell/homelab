@@ -189,6 +189,13 @@ https://lab.home:3001 {
 	reverse_proxy 192.168.51.26:3001
 }
 
+# Wiedza (HOM-453): OKF cards of the agents as a graph and reader, owner only.
+https://lab.home:8175 {
+	import lan
+	import sso admin
+	reverse_proxy 192.168.51.12:8175
+}
+
 # Cezar (CT 104) in the browser, owner only (HOM-317). The basic-auth password of CT 104's Caddy
 # stays as a second layer; agents keep using http://cezar.home/api/v1 with their own login.
 https://lab.home:4321 {

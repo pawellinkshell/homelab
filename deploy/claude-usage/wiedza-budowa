@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# wiedza-budowa (HOM-453): build the „Wiedza” OKF page from origin/main and copy it to CT 101.
+#   wiedza-budowa            build only when origin/main moved since the last copy
+#   wiedza-budowa --force    build and copy anyway
+# Files come from the git object (git archive), never from the shared working tree. The page goes
+# to /opt/wiedza/strona in CT 101 over `ssh docker` (claude owns /opt/wiedza), served by deploy/wiedza.
+set -euo pipefail
+
+REPO=${WIEDZA_REPO:-$HOME/homelab}
+STATE=${STATE_DIRECTORY:-$HOME/.local/state/wiedza}
+TARGET=${WIEDZA_CEL:-docker}
+DEST=${WIEDZA_KATALOG:-/opt/wiedza/strona}
+force=0
+[ "${1:-}" = "--force" ] && force=1
+
+mkdir -p "$STATE"
+git -C "$REPO" fetch -q origin main
+sha=$(git -C "$REPO" rev-parse "${WIEDZA_REF:-origin/main}")   # WIEDZA_REF: tests only
+if [ "$force" = 0 ] && [ "$(cat "$STATE/sha" 2>/dev/null || true)" = "$sha" ]; then
+    exit 0
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/src" "$work/out"
+git -C "$REPO" archive "$sha" .ai scripts/wiedza scripts/checks scripts/okf | tar -x -C "$work/src"
+python3 -I "$work/src/scripts/wiedza/zbuduj.py" --root "$work/src" --out "$work/out" --sha "$sha"
+
+# New files go to a side folder first, then replace the old ones by rename (no half-written page).
+tar -C "$work/out" -cf - index.html zdrowie | ssh -o BatchMode=yes "$TARGET" \
+    "set -e; mkdir -p $DEST/.nowa; tar -x -C $DEST/.nowa --no-same-owner; chmod 644 $DEST/.nowa/*; \
+     mv -f $DEST/.nowa/index.html $DEST/index.html; mv -f $DEST/.nowa/zdrowie $DEST/zdrowie; rmdir $DEST/.nowa"
+echo "$sha" > "$STATE/sha"
+echo "wiedza-budowa: ${sha:0:7} -> $TARGET:$DEST"
