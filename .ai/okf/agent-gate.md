@@ -4,7 +4,7 @@ description: Read-only Caddy gate through which agents read Immich, Paperless, t
 domain: platform
 code_refs: [deploy/bramka/**, deploy/zapora-agentow/**, scripts/smoke/smoke.py, scripts/smoke/zapora.py, scripts/agent/ha-admin]
 docs: [docs/bramka-podgladu.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent gate (bramka podglądu)

@@ -242,9 +242,10 @@ def render(data, sha, now):
         page = f.read()
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     stamp = now.strftime("%Y-%m-%d %H:%M UTC")
-    return (page.replace("__DANE__", blob)
-                .replace("__SHA__", html.escape(sha[:7] or "?"))
-                .replace("__CZAS__", stamp))
+    # card data last, so tokens inside cards are never replaced
+    return (page.replace("__SHA__", html.escape(sha[:7] or "?"))
+                .replace("__CZAS__", stamp)
+                .replace("__DANE__", blob))
 
 
 def main(argv=None):

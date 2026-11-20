@@ -38,6 +38,7 @@ input[type=search],select{width:100%;background:var(--panel2);color:var(--txt);b
 .wezel circle{cursor:pointer}
 .wezel.wybrany circle{stroke:var(--acc)!important;stroke-width:4px}
 .wezel.przygaszony{opacity:.15}
+.znak-stale{fill:#d62728;stroke:var(--bg);stroke-width:1;pointer-events:none}
 .krawedz{stroke:var(--line);stroke-width:1.2}
 .krawedz.zastapiona{stroke:var(--warn);stroke-dasharray:5 4}
 .krawedz.wyrozniona{stroke:var(--acc);stroke-width:2}
@@ -120,9 +121,11 @@ const przetBox = document.getElementById("przeterminowane");
 if (!przet.length) przetBox.innerHTML = '<span class="opis">brak</span>';
 przet.forEach(k => { const a = el("a", {href: "#karta=" + k.id}); a.textContent = k.tytul;
   const s = el("span", {class: "data"}); s.textContent = k.waznosc; a.append(s); przetBox.append(a); });
-document.getElementById("legenda").innerHTML = D.domeny.map(d =>
-  `<span><i class="kropka" style="background:${d.kolor}"></i>${d.nazwa}</span>`).join("") +
-  '<span>obwódka zielona = sprawdzona, przerywana pomarańczowa = zastąpiona przez</span>';
+const legenda = document.getElementById("legenda");
+D.domeny.forEach(d => { const s = el("span"), i = el("i", {class: "kropka"});
+  i.style.background = d.kolor; s.append(i, d.nazwa); legenda.append(s); });
+legenda.append(Object.assign(el("span"), {textContent:
+  "obwódka zielona = sprawdzona, czerwona kropka = przeterminowana, przerywana pomarańczowa = zastąpiona przez"}));
 
 const widoczna = k => stan.domeny.has(k.domena) && (!stan.typ || k.typ === stan.typ) &&
   (!stan.szukaj || (k.id + " " + k.tytul + " " + k.opis).toLowerCase().includes(stan.szukaj));
@@ -150,7 +153,9 @@ N.forEach(n => {
   if (n.k.zaufanie === "deprecated") c.style.opacity = .45;
   const t = el("text", {x: n.r + 3, y: 4}, true); t.textContent = n.k.id.replace(/^services\//, "");
   const tip = el("title", {}, true); tip.textContent = n.k.tytul + " — " + n.k.opis;
-  g.append(c, t, tip); n.el = g; wG.append(g);
+  g.append(c, t, tip);
+  if (n.k.przeterminowana) g.append(el("circle", {class: "znak-stale", cx: n.r * .7, cy: -n.r * .7, r: 3.5}, true));
+  n.el = g; wG.append(g);
   g.addEventListener("click", ev => { ev.stopPropagation(); location.hash = "karta=" + n.k.id; });
   g.addEventListener("keydown", ev => { if (ev.key === "Enter") location.hash = "karta=" + n.k.id; });
   g.addEventListener("pointerdown", ev => { ev.stopPropagation(); przeciagany = n; n.staly = true; });
@@ -220,7 +225,7 @@ function pokaz(id) {
     `<p class="opis">Plik: <a href="https://github.com/pawellinkshell/homelab/blob/main/${esc(k.plik)}" target="_blank" rel="noopener"><code>${esc(k.plik)}</code></a>, wygenerowano ${esc(k.wygenerowano)}</p>`;
   box.scrollTop = 0;
 }
-const zHash = () => { const m = decodeURIComponent(location.hash).match(/^#karta=(.+)$/); pokaz(m ? m[1] : null); };
+const zHash = () => { const m = (() => { try { return decodeURIComponent(location.hash); } catch { return ""; } })().match(/^#karta=(.+)$/); pokaz(m ? m[1] : null); };
 window.addEventListener("hashchange", zHash);
 document.getElementById("svg").addEventListener("click", () => { if (stan.wybrana) location.hash = ""; });
 zastosuj(); odswiez(); zHash();
