@@ -1,0 +1,37 @@
+---
+type: Guide
+title: Quickstart
+description: Task → card map; open this first, then read only the cards your task touches.
+domain: cross-cutting
+code_refs: []
+docs: [CLAUDE.md, .ai/okf-format.md]
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+stale_after: 2027-02-18T00:00:00Z
+---
+# Quickstart: which card for which task
+
+Every task: [agent-workflow](agent-workflow.md) (PR, CI, review, automerge, handoff) and [token-economy](token-economy.md) (model, session length).
+
+| Task | Card |
+|---|---|
+| Run a command on `pve`, ASUS or a CT; deploy a stack | [host-access](host-access.md), service folder [pve-op](../cezar/services/pve-op/card.md) |
+| New app or CT: tile, backup, updates | [homepage](homepage.md), [backup](backup.md), [updates](updates.md) |
+| Static IP, DNS name, port | [network-ip](network-ip.md) |
+| HTTPS address `lab.home:<port>` | [lab-https](lab-https.md) |
+| Login, passkeys, OIDC, `import sso` | [sso](sso.md) |
+| Remote access `*.ts.net` | [tailscale](tailscale.md) |
+| Token, password, secret file | [secrets](secrets.md), [vaultwarden](vaultwarden.md) |
+| Agent reads a service API or page | [agent-gate](agent-gate.md), [agent-browser](agent-browser.md) |
+| Cezar workflow, pr-review run | [cezar](cezar.md) |
+| Metrics, health checks, Gatus | [monitoring](monitoring.md) |
+| Nightly backup, restore, offsite | [backup](backup.md), [nas](nas.md), service folder [nightly-backup](../cezar/services/nightly-backup/card.md) |
+| Image or OS update, Renovate PR | [updates](updates.md) |
+| Mail archive, triage, mail reports | [mail](mail.md), service folder [poczta](../cezar/services/poczta/card.md) |
+| Documents, scans, Paperless | service folder [paperless](../cezar/services/paperless/card.md) |
+| Money, bank sync, receipts, Spliit | [finance](finance.md), service folder [firefly](../cezar/services/firefly/card.md) |
+| Photos | [immich](immich.md) |
+| Films, music | [media](media.md) |
+| Health data | [zdrowie](zdrowie.md) |
+| Home Assistant, hubs, voice | [smart-home](smart-home.md), service folder [glos](../cezar/services/glos/card.md) |
+
+Domains and their cards: [index](index.md). Card format: [okf-format](../okf-format.md).

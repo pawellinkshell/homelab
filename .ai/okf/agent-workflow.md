@@ -1,12 +1,15 @@
 ---
 type: Workflow
 description: The path every change takes and the limits on it.
+domain: agent-factory
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**, .ai/verifiability-matrix.json, deploy/claude-usage/pr-powiadomienia, .gitattributes]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
+
+Related: [cezar](cezar.md) (pr-review runs), [token-economy](token-economy.md) (model, session length, handoff cost).
 
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.

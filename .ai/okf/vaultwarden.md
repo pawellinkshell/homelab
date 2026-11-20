@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
+domain: foundations
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
 generated: {by: claude-code/homelab, at: 2026-11-14T00:00:00Z}

@@ -5,12 +5,13 @@ description: Agent-facing knowledge of the homelab (hosts, services, agent workf
 ---
 # Entry points
 
-* [OKF cards](okf/index.md) - start here: one card per module, aspect or workflow, with a one-line hook each
+* [Quickstart](okf/quickstart.md) - start here: task → card map
+* [OKF cards](okf/index.md) - every card by domain, with a one-line hook each
 * [Card format](okf-format.md) - how cards are written and checked (OKF v0.3 profile of this repo)
 
 # Service folders
 
-* [paperless](cezar/services/paperless/card.md) - Paperless-ngx service folder: card, generated facts, invariants, events, agent
+One folder per service (`cezar/services/<service>/`: card, generated facts, invariants, events, agent), listed in [OKF cards](okf/index.md) under its domain, e.g. [paperless](cezar/services/paperless/card.md).
 
 # Domains
 

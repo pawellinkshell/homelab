@@ -3,7 +3,7 @@ type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and of the Cezar service folders.
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 ---
-# OKF cards: format (HOM-179, HOM-185, HOM-450)
+# OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451)
 
 Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring `docs/`, code and Linear history. Cards are English (agent-facing, HOM-76); `docs/` stays the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md, §8.1 allows `title` and `description` next to `okf_version` in the root index). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
 
@@ -13,9 +13,10 @@ File `.ai/okf/<id>.md`, at most 60 lines (about 1k tokens). `index.md` and `log.
 
 ```markdown
 ---
-type: Module | Workflow | Policy      # OKF: the only required key
+type: Module | Workflow | Policy | Guide   # OKF: the only required key
 description: one sentence: what the card is for
-code_refs: [paths or globs this card covers]
+domain: <domain>                      # .ai/cezar/domains/<domain>.yaml, or cross-cutting
+code_refs: [paths or globs this card covers]   # may be [] on a Guide
 docs: [owner docs with the full story]
 generated: {by: claude-code/homelab, at: YYYY-MM-DDTHH:MM:SSZ}   # last content change
 stale_after: YYYY-MM-DDT00:00:00Z     # OKF lifecycle: re-check the card by then
@@ -36,6 +37,8 @@ Rules:
 - A PR that changes a file in a card's `code_refs` updates the card in the same PR and sets `generated.at` to now (issue IDs live in git log; an issue list made every PR conflict on this line, HOM-351). Merges resolve a clash of two `generated:` lines with the `okf` merge driver (`.gitattributes`, newer one wins; see [agent-workflow](okf/agent-workflow.md)). Nothing in the card changed (pure refactor, test only): add the line `OKF-unchanged: <id>` to a commit message.
 - After checking a card against the code, move `stale_after` about 90 days ahead (optionally add a `verified` event).
 - When a card grows past 60 lines, split it.
+- Layout by domain (HOM-451): `domain` names one of the 7 event-storming domains (a context file such as `documents` counts under its `parent`), or `cross-cutting` for entry points (`quickstart`). `.ai/okf/index.md` has one section per domain, heading `## <name_pl> (`<domain>`)` plus `## Cross-cutting`; list a card in its domain's section. A new card also gets a row in [quickstart](okf/quickstart.md) when it answers a new kind of task.
+- Link a new card from at least one related card (not only from the index or `quickstart`): a card without such a link is an orphan in the knowledge graph.
 - Never secrets; names of tokens and paths only.
 
 ## Moved cards
@@ -56,16 +59,16 @@ Each service gets a folder `.ai/cezar/services/<service>/` (folder name = `deplo
 
 A domain shared by several services is a thin file `.ai/cezar/domains/<domain>.yaml`: `domain:`, `services: [..]`, `glossary:` (term: one-line meaning). Service-specific terms stay in the card's `## Glossary`. Domains from the event storming (HOM-438/439, `docs/event-storming.md`) add `name_pl`, `type` (core, supporting, generic), `contexts` (key → `name_pl`, `aggregates`, `owns` or `file`), `pivotal_events`, `upstream`, `downstream`, optional `relations` and, for core domains, process `invariants` (`id`, `aggregate`, `rule`, `enforced_by`; documented, not machine-checked); `services: []` until their service folders exist. A context file such as `documents.yaml` names its domain in `parent:`.
 
-The YAML files use the subset `scripts/okf/miniyaml.py` reads (no anchors, no multi-line flow or quoted scalars), so the checks run without PyYAML. List each `card.md` in `index.md` under „Service folders”.
+The YAML files use the subset `scripts/okf/miniyaml.py` reads (no anchors, no multi-line flow or quoted scalars), so the checks run without PyYAML. List each `card.md` in `index.md` in its domain's section, marked „service folder”.
 
 ## Checks
 
-`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, the v0.2 keys `updated` and `moved_to`, a `generated`/`verified` event without an actor and a UTC instant, a `status` outside the list, a `superseded_by` or relative `.md` body link that resolves to no file, `.ai/index.md` without `okf_version: "0.3"`, a sub-`index.md` or `log.md` with frontmatter, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches. It warns when `stale_after` is within 14 days, or past on an untouched card. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
+`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, the v0.2 keys `updated` and `moved_to`, a `generated`/`verified` event without an actor and a UTC instant, a `status` outside the list, a `superseded_by` or relative `.md` body link that resolves to no file, `.ai/index.md` without `okf_version: "0.3"`, a sub-`index.md` or `log.md` with frontmatter, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches, a card without a known `domain` or listed outside its domain's index section. It warns when `stale_after` is within 14 days, or past on an untouched card, and on an orphan card (no link from another card; indexes, `cross-cutting` cards and deprecated cards do not count). The OK line ends with trust tiers (like knowledge-compiler `vault-lint`): verified (a `verified` event at or after `generated.at`), unverified, deprecated. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
 
 `scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule always fails.
 
 ## Use
 
-- `.ai/okf/index.md` lists every card with a one-line hook. Read the index, then only the cards the task touches.
+- Start with [quickstart](okf/quickstart.md) (task → card); `.ai/okf/index.md` lists every card by domain with a one-line hook. Read only the cards the task touches.
 - Read `docs/` or code only for the detail a card does not give, and use ranges (`grep -n`, `sed -n a,bp`).
 - Skill: `.claude/skills/okf/SKILL.md`.

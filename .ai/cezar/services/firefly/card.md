@@ -5,7 +5,7 @@ service: firefly
 domain: papers-and-money
 code_refs: [.ai/cezar/services/firefly/events.yaml, .ai/cezar/services/firefly/invariants.yaml, .ai/cezar/services/firefly/agent.yaml]
 docs: [docs/finanse.md, deploy/firefly/README.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # Firefly III (service card)
@@ -13,13 +13,13 @@ stale_after: 2027-02-18T00:00:00Z
 Context „Finanse domowe” (`finance`) of domain papers-and-money. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Stack facts (bank-sync, dokumenty, paragony, nakladka, Spliit) live in OKF card `finance`; this card does not copy them.
+- Stack facts (bank-sync, dokumenty, paragony, nakladka, Spliit) live in card [finance](../../../okf/finance.md); this card does not copy them.
 - Pivotal event „Transakcje pobrane z banku” = `finance.transactions.imported`: bank-sync at 05:30 writes `/opt/firefly/stan/eb-sync.json` after each pull (Homepage tile). Its consumers read the state file or poll the Firefly API; nothing is pushed.
 - Matching (`finance.transaction.matched`): `dokumenty` every 30 min reads the mail queue and the receipt queue, writes `external_url`, the Paperless field `Firefly` and `stan/dokumenty.json`.
-- No `manifest.json`: deploy by `ssh docker` (card `finance`), so no pve-op deploy event is recorded for this stack.
+- No `manifest.json`: deploy by `ssh docker` (card [finance](../../../okf/finance.md)), so no pve-op deploy event is recorded for this stack.
 
 ## Do
-1. Read card `finance` before a change in `deploy/firefly/`; update facts there, not here.
+1. Read card [finance](../../../okf/finance.md) before a change in `deploy/firefly/`; update facts there, not here.
 2. A new carrier between Firefly and another service: add it to `events.yaml` here and to the other service's folder.
 
 ## Don't

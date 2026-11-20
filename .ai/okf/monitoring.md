@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Per-container and per-stack metrics of CT 101 (stack `metryki`), what each metric means, where storage and dashboard go.
+domain: platform
 code_refs: [deploy/metryki/**, docs/monitoring.md]
 docs: [docs/monitoring.md, deploy/metryki/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}

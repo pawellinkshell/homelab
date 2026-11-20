@@ -1,6 +1,7 @@
 ---
 type: Module
 description: Headless Chromium (Playwright MCP) for agents that sees only the read-only gate; how to look at a service page cheaply.
+domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
 generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}

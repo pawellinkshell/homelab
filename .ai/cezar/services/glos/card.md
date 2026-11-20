@@ -5,7 +5,7 @@ service: glos
 domain: home
 code_refs: [.ai/cezar/services/glos/events.yaml, .ai/cezar/services/glos/invariants.yaml, .ai/cezar/services/glos/agent.yaml]
 docs: [docs/asystent-glosowy.md, deploy/glos/README.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # Głos (service card)
@@ -13,13 +13,13 @@ stale_after: 2027-02-18T00:00:00Z
 Context „Asystent głosowy” (`voice`) of domain home. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Stack facts (Piper, Speech-to-Phrase, dictionary `slownik/pl.yaml`, generated sentence files, HA side) live in OKF card `smart-home`; this card does not copy them.
+- Stack facts (Piper, Speech-to-Phrase, dictionary `slownik/pl.yaml`, generated sentence files, HA side) live in card [smart-home](../../../okf/smart-home.md); this card does not copy them.
 - Takeovers come from stack `pytania` (no service folder yet): every command Assist did not know and Claude executed is a line in `/opt/pytania/stan/przejecia.jsonl` (`voice.takeover.recorded`).
 - `przejecia.py` (cron CT 103, Monday 06:40) turns repeated takeovers into one HOM issue + dictionary PR (`voice.dictionary.extended`); nothing new = no event.
 - Recognised and unrecognised commands stay inside the HA Assist pipeline; no log we read, so those events are proposed only.
 
 ## Do
-1. Read card `smart-home` before a change in `deploy/glos/`; edit only `slownik/pl.yaml`, then `python3 deploy/glos/generuj.py`.
+1. Read card [smart-home](../../../okf/smart-home.md) before a change in `deploy/glos/`; edit only `slownik/pl.yaml`, then `python3 deploy/glos/generuj.py`.
 2. Run `deploy/glos/test_slownik.py` (also in `run_checks`) before a PR.
 
 ## Don't

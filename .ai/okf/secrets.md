@@ -1,6 +1,7 @@
 ---
 type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
+domain: foundations
 code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
 docs: [docs/sekrety.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-16T00:00:00Z}

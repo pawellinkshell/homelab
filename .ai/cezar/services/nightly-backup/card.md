@@ -5,7 +5,7 @@ service: nightly-backup
 domain: data-continuity
 code_refs: [.ai/cezar/services/nightly-backup/events.yaml, .ai/cezar/services/nightly-backup/invariants.yaml, .ai/cezar/services/nightly-backup/agent.yaml]
 docs: [deploy/nightly-backup/README.md, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md]
-updated: 2026-11-20
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # Noc kopii (service card)
@@ -13,13 +13,13 @@ stale_after: 2027-02-18T00:00:00Z
 Context „Kopie zapasowe” (`backup`) of domain data-continuity. Host stack on `pve` (no containers): `generated.md` lists the files `ssh pve-op deploy nightly-backup` installs and the timers. Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Chain, retention and step order live in OKF card `backup`; this card does not copy them.
+- Chain, retention and step order live in card [backup](../../../okf/backup.md); this card does not copy them.
 - Step events exist: `kopia-zdarzenie KROK [WYNIK]` appends to `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`; CT 103 `zdarzenia-hostow` imports them as ledger types `BACKUP_STEP_STARTED|DONE|FAILED` (old names; mapping HOM-442). Steps: wybudzenie, vzdump, kopia, sprawdzenie (from `deploy/vzdump-check`), poza-domem.
 - „Noc sprawdzona” (`backup.night.checked`) is proposed: nothing writes a positive verdict. Today `zdarzenia-hostow` judges each night and writes only the bad side, `INVARIANT_VIOLATED` `noc-kompletna` / `noc-bez-bledow` plus a Linear bug; `scripts/agent/zdarzenie noc DATE` shows a night.
 - `invariants.yaml` has no compose checks (host stack); its `documented` list names what enforces each night rule.
 
 ## Do
-1. Read card `backup` before a change in `deploy/nightly-backup/`; deploy only outside 01:55–05:00.
+1. Read card [backup](../../../okf/backup.md) before a change in `deploy/nightly-backup/`; deploy only outside 01:55–05:00.
 2. A new step: call `kopia-zdarzenie <krok>` in its unit, add the step to `zdarzenie.NIGHT_STEPS` and to `events.yaml`.
 
 ## Don't

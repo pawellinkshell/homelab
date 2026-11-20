@@ -1,12 +1,15 @@
 ---
 type: Policy
 description: How the agent changes hosts without root shells.
+domain: platform
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last
+
+Service folder (events, rules, agent profile): [pve-op](../cezar/services/pve-op/card.md).
 
 ## Facts
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:55–04:47 for backup), CT 101 apps (Docker), CT 109 `krytyczne` (192.168.51.26, created by `deploy/krytyczne/utworz-ct.sh`, HOM-359: Docker; panel, login, vault move in stage 2+; night-only deploys like CT 101; agent `ssh krytyczne` = account `claude` in group docker, like `ssh docker`), CT 103 agent (192.168.51.15), CT 104 Cezar, CT 105 `gh-runner` (GitHub Actions runner; pve-op: status, restart the runner unit, apt-upgrade, snapshot), CT 107 `lab` (Caddy + homelab CA, card [lab-https](lab-https.md); pve-op: `deploy lab`, restart `caddy.service`, apt-upgrade, snapshot), CT 108 `bramka` (agent gate, 192.168.51.25, HOM-309; no agent account or ssh; pve-op: `deploy bramka`, status/logs/restart `bramka.service`, apt-upgrade, snapshot).

@@ -1,12 +1,15 @@
 ---
 type: Module
 description: Household ledger fed by banks, plus partner settlements.
+domain: papers-and-money
 code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Finance: Firefly III, Data Importer, Spliit
+
+Service folder (events, rules, agent profile): [firefly](../cezar/services/firefly/card.md).
 
 ## Facts
 - Firefly III in CT 101 `/opt/firefly`: LAN :8100, Tailscale `finanse` (:443 Firefly, :8443 Data Importer; importer has no LAN port). Containers: app, importer, db (Postgres 18), cron, bank-sync, dokumenty, nakladka, tailscale. LAN :8100 and Tailscale :443 go through `nakladka` (nginx → app:8080). Currency PLN.
