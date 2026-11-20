@@ -1,0 +1,18 @@
+# Decisions
+
+Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `sources` point to docs or the HOM issue. Class C: propose changes in a PR.
+
+* [task-state-source](task-state-source.md) - What the agent factory did lives in the event ledger; Linear is plan and conversation.
+* [event-names](event-names.md) - New event types are named <context>.<noun>.<past verb> in English; old types get a mapping.
+* [core-domains](core-domains.md) - Agent factory and Papers-and-money are the core domains; they get invariants and events first.
+* [ai-capacity-context](ai-capacity-context.md) - A small context Pojemność AI tracks subscription limit windows for the matrix, deadlines and voice takeovers.
+* [agent-per-domain](agent-per-domain.md) - Start with one agent per domain; a context gets its own agent only when its card outgrows the budget or tasks collide.
+* [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
+* [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; no branch protection.
+* [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
+* [ai-subscription-only](ai-subscription-only.md) - AI work runs on the Claude subscription (claude -p); no pay-as-you-go keys, except Jev on OpenRouter.
+* [review-limit](review-limit.md) - pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.
+* [language-split](language-split.md) - Owner-facing text is Polish; agent-facing text (prompts, cards, memory, commits) is English.
+* [model-routing](model-routing.md) - Use the cheapest model that keeps quality per task kind; Opus for code, host ops and class C reviews.
+* [card-classes](card-classes.md) - Agents merge OKF cards and service card.md/generated.md themselves; decisions/ and policies/ stay with the owner.
+* [knowledge-tools](knowledge-tools.md) - okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compiler and openwiki are not deployed.

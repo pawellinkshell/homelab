@@ -24,6 +24,12 @@
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
     },
     {
+      "description": "okf (okf-agent-memory, HOM-452): wersja w scripts/agent/node-update; skrypt sprawdza sumę z checksums.txt wydania i instaluje ją w CT 103 o 05:25. Klasa C: scala właściciel.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/agent/node-update$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+_VERSION=(?<currentValue>\\S+)"]
+    },
+    {
       "description": "Mermaid stron audytu (HOM-422): wersja w scripts/audyt/mermaid.json. Renovate zmienia tylko numer; CI jest czerwone, dopóki ktoś nie uruchomi na gałęzi PR python3 scripts/audyt/mermaid.py (pobiera nowe części lib/mermaid-N.js) i nie dopisze nowego odcisku gitleaks do .gitleaksignore.",
       "customType": "regex",
       "managerFilePatterns": ["/^scripts/audyt/mermaid\\.json$/"],

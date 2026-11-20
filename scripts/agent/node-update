@@ -7,6 +7,10 @@ set -euo pipefail
 
 NODE_MAJOR=22                                   # Node >= 22.18 needed by claude-hud
 HUD_COMMIT=9d2b6fa4df43c8ced61c0c23956fd291551726ac   # v0.15.3; change only in a PR
+# okf (okf-agent-memory) for search and the MCP server `okf mcp .ai` (HOM-452); Renovate bumps it.
+# renovate: datasource=github-releases depName=okf-memory/okf-agent-memory
+OKF_VERSION=v0.8.0
+OKF_URL="https://github.com/okf-memory/okf-agent-memory/releases/download"
 BASE="$HOME/.local/share"
 BIN="$HOME/.local/bin"
 export PATH="$BIN:$PATH"                        # cron has no ~/.local/bin; pyright needs node
@@ -64,10 +68,31 @@ hud_update() {
   log "claude-hud $HUD_COMMIT installed"
 }
 
+okf_update() {
+  local arch name tmp current sum
+  case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) log "unknown arch"; exit 1 ;; esac
+  current=$("$BIN/okf" version 2>/dev/null | awk '{print $3}' || true)
+  if [ "$current" = "$OKF_VERSION" ]; then
+    log "okf $OKF_VERSION is current"; return
+  fi
+  name="okf-linux-$arch"
+  tmp=$(mktemp -d); TMP=$tmp
+  curl -fsSL -o "$tmp/$name" "$OKF_URL/$OKF_VERSION/$name"
+  curl -fsSL -o "$tmp/checksums.txt" "$OKF_URL/$OKF_VERSION/checksums.txt"
+  # checksums.txt names the file bin/<name>
+  sum=$(grep -E "^[0-9a-f]{64} +(bin/)?$name\$" "$tmp/checksums.txt" | head -1 | cut -d' ' -f1)
+  [ -n "$sum" ] || { log "no checksum for $name in $OKF_VERSION"; exit 1; }
+  echo "$sum  $tmp/$name" | sha256sum -c - >/dev/null
+  install -m 0755 "$tmp/$name" "$BIN/okf"
+  rm -rf "$tmp"; TMP=""
+  log "okf $OKF_VERSION installed"
+}
+
 case "${1:-all}" in
   node) node_update ;;
   pyright) node_update; pyright_update ;;
   hud) hud_update ;;
-  all) node_update; pyright_update; hud_update ;;
-  *) echo "usage: node-update [all|node|pyright|hud]" >&2; exit 2 ;;
+  okf) okf_update ;;
+  all) node_update; pyright_update; hud_update; okf_update ;;
+  *) echo "usage: node-update [all|node|pyright|hud|okf]" >&2; exit 2 ;;
 esac

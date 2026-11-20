@@ -20,6 +20,8 @@ case "$url" in
   */SHASUMS256.txt) cp "$STUB/SHASUMS256.txt" "$out" ;;
   */node-*.tar.xz) cp "$STUB/node.tar.xz" "$out" ;;
   *claude-hud*) cp "$STUB/hud.tgz" "$out" ;;
+  */okf-agent-memory/*/checksums.txt) cp "$STUB/okf-checksums.txt" "$out" ;;
+  */okf-agent-memory/*/okf-linux-*) cp "$STUB/okf" "$out" ;;
   *) echo "stub curl: $url" >&2; exit 22 ;;
 esac
 """
@@ -102,6 +104,31 @@ class NodeUpdate(unittest.TestCase):
         r = self.run_script("pyright")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("pyright 1.2.3", r.stdout)
+
+    def okf_stub(self, bad=False):
+        okf = self.stub / "okf"
+        okf.write_text("#!/bin/sh\necho \"okf version $OKF_FAKE (OKF v0.2 specification)\"\n")
+        h = "0" * 64 if bad else hashlib.sha256(okf.read_bytes()).hexdigest()
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
+        (self.stub / "okf-checksums.txt").write_text(f"{'1' * 64}  bin/okf-darwin-{arch}\n{h}  bin/okf-linux-{arch}\n")
+
+    def test_okf_installed_then_skipped(self):
+        """HOM-452: pinned okf binary, checked against the release checksums.txt."""
+        self.okf_stub()
+        r = self.run_script("okf")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.home / ".local/bin/okf").exists())
+        pinned = [ln.split("=", 1)[1] for ln in SCRIPT.read_text().splitlines() if ln.startswith("OKF_VERSION=")][0]
+        env = {"HOME": str(self.home), "STUB": str(self.stub), "OKF_FAKE": pinned,
+               "PATH": f"{self.stub}:/usr/bin:/bin", "TMPDIR": self.tmp.name}
+        r = subprocess.run([str(SCRIPT), "okf"], env=env, capture_output=True, text=True)
+        self.assertIn("is current", r.stdout)
+
+    def test_okf_checksum_mismatch_aborts(self):
+        self.okf_stub(bad=True)
+        r = self.run_script("okf")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.home / ".local/bin/okf").exists())
 
     def test_bad_argument(self):
         self.assertEqual(self.run_script("zle").returncode, 2)
