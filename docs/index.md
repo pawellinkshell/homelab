@@ -130,7 +130,7 @@ Incydent niedostępności Lenovo PVE i ręczny restart 2026-11-06 opisano w [pro
 
 -   **Odtworzyć architekturę**
 
-    [Mapa hostów i przepływ danych](architecture.md)
+    [Mapa hostów i przepływ danych](architecture.md) · [Domeny i zdarzenia](event-storming.md)
 
 -   **Sprawdzić, co jest w planach**
 

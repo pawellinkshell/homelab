@@ -48,6 +48,7 @@ markdown_extensions:
 nav:
   - Panel homelabu: index.md
   - Architektura: architecture.md
+  - Event storming (domeny): event-storming.md
   - Lenovo L480:
       - Węzeł PVE: notatki-proxmox/lenovo-wezel-pve.md
       - Centrum danych: notatki-proxmox/lenovo-centrum-danych.md
