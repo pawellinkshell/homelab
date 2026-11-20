@@ -75,6 +75,11 @@
       }
     ]
   },
+  "enabledMcpjsonServers": ["okf"],
+  "permissions": {
+    "allow": ["mcp__okf__okf_search", "mcp__okf__okf_show", "mcp__okf__okf_validate"],
+    "deny": ["mcp__okf__okf_create", "mcp__okf__okf_update", "mcp__okf__okf_relate"]
+  },
   "enabledPlugins": {
     "session-report@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true,

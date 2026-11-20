@@ -233,7 +233,7 @@ Po scaleniu PR zmiana trafia na host dopiero po `pve-op deploy` albo `app-deploy
 
 Ręcznie: `ssh pve-op drift` (czytelna lista), `python3 /usr/local/lib/homelab-smoke/drift.py --sucho` w CT 103 (bez zapisu i zadania).
 
-## Node.js, pyright i claude-hud w CT 103 (HOM-374)
+## Node.js, pyright, claude-hud i okf w CT 103 (HOM-374, HOM-452)
 
 Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i aktualizuje je skrypt [`scripts/agent/node-update`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/node-update) (apt nie widzi tych plików).
 
@@ -242,11 +242,12 @@ Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i ak
 | Node.js (LTS 22, wymóg claude-hud: ≥ 22.18) | `nodejs.org/dist`, suma SHA-256 z `SHASUMS256.txt` | codziennie 05:25, najnowsze 22.x LTS, stara wersja jest usuwana |
 | `pyright` (wtyczka `pyright-lsp`) | npm, `~/.local/bin/pyright` | codziennie 05:25, `pyright@latest` |
 | claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
+| `okf` (okf-agent-memory: wyszukiwarka kart wiedzy agentów i serwer MCP) | wydanie GitHub przypięte w skrypcie (`OKF_VERSION`), suma SHA-256 z `checksums.txt` wydania | Renovate otwiera PR z nową wersją (klasa C, scala właściciel); po merge'u skrypt instaluje ją o 05:25 |
 
-- Wpis w crontabie konta `claude` (instalacja jednorazowa, wykonana 2026-11-18): `25 5 * * * /home/claude/homelab/scripts/agent/node-update >> ~/.local/state/node-update.log 2>&1`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud]`).
+- Wpis w crontabie konta `claude` (instalacja jednorazowa, wykonana 2026-11-18): `25 5 * * * /home/claude/homelab/scripts/agent/node-update >> ~/.local/state/node-update.log 2>&1`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud|okf]`).
 - `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. Cezara w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty.
 - Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
-- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, ostatnie linie `~/.local/state/node-update.log`.
+- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, ostatnie linie `~/.local/state/node-update.log`.
 
 ## Faza 5: okno serwisowe hostów PVE i PBS
 
