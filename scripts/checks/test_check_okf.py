@@ -236,6 +236,88 @@ class Bundle(ServiceFolders):
         self.assertIn("y.md -> .ai/okf/y.md", errs[0])
 
 
+DECISION = """---
+type: Decision
+description: Test decision.
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+sources:
+  - {id: es, resource: docs/foo.md}
+  - {id: HOM-1, resource: "https://linear.app/x/issue/HOM-1"}
+---
+# Decision
+"""
+
+
+class Memory(ServiceFolders):
+    """Agent memory sub-bundles decisions/ and policies/ (HOM-452)."""
+    tracked = ["docs/foo.md"]
+
+    def test_ids_and_paths(self):
+        self.assertEqual(c.card_id(".ai/okf/decisions/foo.md"), "decisions/foo")
+        self.assertEqual(c.card_file("policies/foo"), ".ai/okf/policies/foo.md")
+        self.assertIsNone(c.card_id(".ai/okf/decisions/index.md"))
+        self.assertIsNone(c.card_id(".ai/okf/other/foo.md"))
+
+    def test_valid_decision(self):
+        self.assertEqual(c.validate(cards(DECISION, "decisions/foo"), ["decisions/foo"], self.tracked), [])
+
+    def test_type_and_sources(self):
+        errs = c.validate(cards(DECISION, "policies/foo"), ["policies/foo"], self.tracked)
+        self.assertTrue(any("has type: Policy" in e for e in errs), errs)
+        errs = c.validate(cards(DECISION, "decisions/foo"), ["decisions/foo"], [])
+        self.assertTrue(any("resource is no tracked file: docs/foo.md" in e for e in errs), errs)
+        bad = DECISION.replace("  - {id: es, resource: docs/foo.md}\n", "  - {id: es}\n")
+        errs = c.validate(cards(bad, "decisions/foo"), ["decisions/foo"], self.tracked)
+        self.assertTrue(any("sources[0] needs id and resource" in e for e in errs), errs)
+        no_src = DECISION.split("sources:")[0] + "---\n# D\n"
+        errs = c.validate(cards(no_src, "decisions/foo"), ["decisions/foo"], self.tracked)
+        self.assertTrue(any("missing frontmatter keys: sources" in e for e in errs), errs)
+
+    def test_listed_in_folder_index(self):
+        errs = c.validate(cards(DECISION, "decisions/foo"), [], self.tracked)
+        self.assertTrue(any("not listed in .ai/okf/decisions/index.md" in e for e in errs), errs)
+        root = self.make({".ai/okf/index.md": "* [d](decisions/index.md)\n",
+                          ".ai/okf/decisions/index.md": "* [foo](foo.md) - x\n",
+                          ".ai/okf/decisions/foo.md": DECISION})
+        self.assertEqual(c.index_links(root), ["decisions/foo"])
+        self.assertIn("decisions/foo", c.load_cards(root))
+        self.assertNotIn("decisions/index", c.load_cards(root))
+
+    def test_bundle_checks_memory_links(self):
+        f = {".ai/index.md": '---\nokf_version: "0.3"\n---\n', ".ai/okf/x.md": CARD,
+             ".ai/okf/decisions/index.md": "---\ntype: Index\n---\n",
+             ".ai/okf/decisions/foo.md": DECISION + "See [gone](../gone.md).\n"}
+        errs = c.validate_bundle([], self.make(f))
+        self.assertTrue(any("decisions/index.md: index.md below" in e for e in errs), errs)
+        self.assertTrue(any("gone.md -> .ai/okf/gone.md" in e for e in errs), errs)
+
+
+class Scorecard(unittest.TestCase):
+    """Advisory okf-agent-memory scorecard (HOM-452): summary lines only, never an error."""
+
+    def fake(self, body):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        path = os.path.join(d, "okf")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_summary_lines(self):
+        out = self.fake("echo 'warn  x.md: orphan'\necho 'OKF v0.2 check: 3 concept(s)'\n"
+                        "echo 'Quality Scorecard: Grade C (Score: 70/100)'\necho '  - 1 broken link(s)'\nexit 1\n")
+        lines = c.scorecard(out)
+        self.assertEqual(len(lines), 3, lines)
+        self.assertTrue(all(ln.startswith("okf scorecard (advisory): ") for ln in lines))
+
+    def test_missing_or_off(self):
+        self.assertEqual(c.scorecard("/nonexistent/okf"), [])
+        os.environ["OKF_SCORECARD"] = "0"
+        self.addCleanup(os.environ.pop, "OKF_SCORECARD", None)
+        self.assertEqual(c.scorecard(self.fake("echo 'OKF v0.2'\n")), [])
+
+
 class Domains(ServiceFolders):
     """Domain sections, orphans and trust tiers (HOM-451)."""
 

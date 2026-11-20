@@ -24,7 +24,14 @@ Errors:
   events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
   the folder name, a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
   the service, or a domain file listing a service without a folder.
-Warnings: stale_after within 14 days, or past it on cards the change does not touch.
+- agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
+  decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
+  generated or sources (list of {id, resource}; a resource without a URI scheme must be
+  a tracked repo path), or missing from its folder's index.md; code_refs, docs and
+  stale_after are optional there, but checked like any card when present.
+Warnings: stale_after within 14 days, or past it on cards the change does not touch; the
+summary of `okf validate .ai --scorecard` when the pinned okf binary is installed (CT 103,
+HOM-452; OKF_SCORECARD=0 turns it off).
 
 No network, no third-party modules: the frontmatter is read with
 scripts/okf/miniyaml.py (the YAML subset the cards use, one-line flow mappings included).
@@ -64,6 +71,15 @@ SECTION = re.compile(r"^## .*\(`([a-z0-9-]+)`\)\s*$|^## (Cross-cutting)\s*$")
 MAX_LINES = 60
 WARN_DAYS = 14
 WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
+# Agent memory (HOM-452): owner decisions and durable agent rules, one sub-bundle each.
+MEMORY_DIRS = {"decisions": "Decision", "policies": "Policy"}
+MEMORY_REQUIRED = ("type", "description", "generated", "sources")
+
+
+def memory_dir(cid):
+    """The memory folder of a card id (decisions/policies), or None."""
+    head = cid.split("/")[0] if "/" in cid else None
+    return head if head in MEMORY_DIRS else None
 
 
 def git(*args):
@@ -120,6 +136,9 @@ def card_id(path):
     if path.startswith(CARDS_DIR + "/") and path.endswith(".md") and path.count("/") == 2:
         return path[len(CARDS_DIR) + 1:-3]
     parts = path.split("/")
+    if (path.startswith(CARDS_DIR + "/") and path.endswith(".md") and len(parts) == 4
+            and parts[2] in MEMORY_DIRS and parts[3] not in RESERVED):
+        return f"{parts[2]}/{parts[3][:-3]}"
     if path.startswith(SERVICES_DIR + "/") and len(parts) == 5 and parts[4] == "card.md":
         return SERVICE_PREFIX + parts[3]
     return None
@@ -145,6 +164,11 @@ def load_cards(root=ROOT):
         if not name.endswith(".md") or name in RESERVED:
             continue
         cards[name[:-3]] = _read_card(os.path.join(d, name))
+    for sub in MEMORY_DIRS:
+        sd = os.path.join(d, sub)
+        for name in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
+            if name.endswith(".md") and name not in RESERVED:
+                cards[f"{sub}/{name[:-3]}"] = _read_card(os.path.join(sd, name))
     for s in service_names(root):
         path = os.path.join(root, card_file(SERVICE_PREFIX + s))
         if os.path.exists(path):
@@ -160,6 +184,11 @@ def index_links(root=ROOT):
         text = f.read()
     links = re.findall(r"\]\(([^)/]+)\.md\)", text)
     links += [SERVICE_PREFIX + s for s in re.findall(r"\]\(\.\./cezar/services/([^)/]+)/card\.md\)", text)]
+    for sub in MEMORY_DIRS:  # a memory card is listed in its own folder's index.md
+        sub_index = os.path.join(root, CARDS_DIR, sub, "index.md")
+        if os.path.exists(sub_index):
+            with open(sub_index, encoding="utf-8") as f:
+                links += [f"{sub}/{x}" for x in re.findall(r"\]\(([^)/]+)\.md\)", f.read())]
     return links
 
 
@@ -272,7 +301,8 @@ def validate(cards, links, tracked, root=ROOT):
         if n > MAX_LINES:
             errors.append(f"{where}: {n} lines, limit {MAX_LINES}: split the card")
         if cid not in links:
-            errors.append(f"{where}: not listed in {CARDS_DIR}/index.md")
+            mem = memory_dir(cid)
+            errors.append(f"{where}: not listed in {CARDS_DIR}/{mem + '/' if mem else ''}index.md")
         sup = fm.get("superseded_by")
         if sup and status != "deprecated":
             errors.append(f"{where}: superseded_by needs status: deprecated")
@@ -284,8 +314,11 @@ def validate(cards, links, tracked, root=ROOT):
             if sup and not exists(resolve(where, str(sup)), tracked, root):
                 errors.append(f"{where}: superseded_by resolves to no file: {sup} -> {resolve(where, str(sup))}")
             continue
-        required = [k for k in REQUIRED if not (k == "code_refs" and fm.get("type") == "Guide")]
+        mem = memory_dir(cid)
+        required = MEMORY_REQUIRED if mem else [k for k in REQUIRED if not (k == "code_refs" and fm.get("type") == "Guide")]
         missing = [k for k in required if not fm.get(k)]
+        if mem:
+            errors += check_memory(where, mem, fm, tracked, root)
         if isinstance(fm.get("generated"), dict):
             missing += [f"generated.{k}" for k in ("by", "at") if not fm["generated"].get(k)]
         if missing:
@@ -302,6 +335,26 @@ def validate(cards, links, tracked, root=ROOT):
     for link in links:
         if link not in cards:
             errors.append(f"{CARDS_DIR}/index.md: link to missing card {card_file(link)}")
+    return errors
+
+
+def check_memory(where, mem, fm, tracked, root=ROOT):
+    """Decision/Policy rules (HOM-452): type matches the folder, sources point somewhere."""
+    errors = []
+    if fm.get("type") != MEMORY_DIRS[mem]:
+        errors.append(f"{where}: a card in {mem}/ has type: {MEMORY_DIRS[mem]}")
+    sources = fm.get("sources")
+    if sources is None:
+        return errors
+    if not isinstance(sources, list) or not sources:
+        return errors + [f"{where}: sources must be a list of {{id, resource}}"]
+    for i, src in enumerate(sources):
+        if not isinstance(src, dict) or not src.get("id") or not src.get("resource"):
+            errors.append(f"{where}: sources[{i}] needs id and resource")
+            continue
+        res = str(src["resource"])
+        if not SCHEME.match(res) and not exists(res.split("#")[0], tracked, root):
+            errors.append(f"{where}: sources[{i}] resource is no tracked file: {res}")
     return errors
 
 
@@ -336,6 +389,10 @@ def validate_bundle(tracked, root=ROOT):
         if err or str((fm or {}).get("okf_version")) != OKF_VERSION:
             errors.append(f"{BUNDLE}/index.md: frontmatter needs okf_version: \"{OKF_VERSION}\"")
     files = [f"{CARDS_DIR}/{n}" for n in sorted(os.listdir(os.path.join(root, CARDS_DIR))) if n.endswith(".md")]
+    for sub in MEMORY_DIRS:
+        sd = os.path.join(root, CARDS_DIR, sub)
+        if os.path.isdir(sd):
+            files += [f"{CARDS_DIR}/{sub}/{n}" for n in sorted(os.listdir(sd)) if n.endswith(".md")]
     files += [card_file(SERVICE_PREFIX + s) for s in service_names(root)]
     files += [f"{BUNDLE}/index.md"]
     for path in files:
@@ -512,6 +569,23 @@ def changed_since(base):
     return sorted(set(changed)), waived
 
 
+def scorecard(binary=None):
+    """Advisory lines from `okf validate .ai --scorecard` (okf-agent-memory, HOM-452), never
+    errors. Empty when the pinned binary is missing (GitHub CI) or OKF_SCORECARD=0. The tool
+    reads OKF v0.2, so its date and `generated.md` complaints are noise; the grade is a trend."""
+    binary = binary or os.environ.get("OKF_BIN") or os.path.expanduser("~/.local/bin/okf")
+    if os.environ.get("OKF_SCORECARD") == "0" or not os.access(binary, os.X_OK):
+        return []
+    try:
+        r = subprocess.run([binary, "validate", os.path.join(ROOT, BUNDLE), "--scorecard"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"okf scorecard skipped: {e}"]
+    lines = [ln.strip() for ln in (r.stdout + r.stderr).splitlines()]
+    keep = [ln for ln in lines if ln.startswith(("OKF v", "Quality Scorecard", "•", "-"))]
+    return ["okf scorecard (advisory): " + ln for ln in keep]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", default=os.environ.get("CEZ_BASE") or "main")
@@ -527,6 +601,7 @@ def main():
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
     errors += d_err + s_err
     warnings += orphans(cards)
+    warnings += scorecard()
     for w in warnings:
         print("WARN " + w)
     for e in errors:
