@@ -902,6 +902,12 @@
         description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
         lan: 192.168.51.26:3000
         tailscale: trasa
+    - Panel Homepage:
+        icon: mdi-view-dashboard-outline
+        href: http://192.168.51.26:3000/audyt/homepage.html
+        description: Jak zbudowany jest panel, skąd kafelki biorą dane, mapa kafelków z filtrem
+        lan: 192.168.51.26:3000
+        tailscale: trasa
     - Pełna mapa:
         icon: mdi-map-search-outline
         href: http://192.168.51.26:3000/audyt/index.html
