@@ -59,6 +59,7 @@
 #Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/server.svg"); }
 [id="Kopie i aktualizacje-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/backup-restore.svg"); }
 #Agenci-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/robot-outline.svg"); }
+#Audyt-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/map-search-outline.svg"); }
 #Linki-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/link-variant.svg"); }
 
 /* Kolor dziedziny (HOM-292): Smart home bursztyn, Finanse zieleń, Dokumenty błękit, Zdrowie róż.
@@ -281,7 +282,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
 }
 @media (max-width: 1023.98px) {
   /* Dolny pasek: Start, Media, Dom, Finanse + „Więcej” (Dokumenty, Zdrowie, Infrastruktura,
-     Kopie i aktualizacje, Agenci, Linki, szukanie) */
+     Kopie i aktualizacje, Agenci, Audyt, Linki, szukanie) */
   html.hl-more #tabs {
     display: flex;
     gap: 0.125rem;
@@ -290,7 +291,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
     flex: 4 1 0;
     min-width: 0;
   }
-  html.hl-more #myTab li:has(#Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Linki-tab) {
+  html.hl-more #myTab li:has(#Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Audyt-tab, #Linki-tab) {
     display: none;
   }
   html.hl-more #myTab button[role="tab"],
