@@ -1,8 +1,9 @@
 ---
 type: Module
 description: Moved: the Paperless-ngx card is now the service folder .ai/cezar/services/paperless/.
-moved_to: .ai/cezar/services/paperless/card.md
-updated: 2026-11-19
+status: deprecated
+superseded_by: ../cezar/services/paperless/card.md
+generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
 ---
 # Documents: moved
 

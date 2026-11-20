@@ -3,7 +3,7 @@ type: Module
 description: Headless Chromium (Playwright MCP) for agents that sees only the read-only gate; how to look at a service page cheaply.
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-updated: 2026-11-18
+generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -13,7 +13,7 @@ stale_after: 2027-02-12T00:00:00Z
 - Drive it: MCP over HTTP `http://192.168.51.25:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
 - What it can open: only `http://192.168.51.25:8200`–`8204` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”), including the HA admin door :8206 (HOM-354; e2e probe „zmiany HA (:8206)”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
-- Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see agent-gate). Immich UI ignores `x-api-key`: the SvelteKit app checks its own auth cookie client-side and redirects to `/auth/login` (HOM-310), so the agent sees the Immich login page; read photos via `/api/...`.
+- Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see [agent-gate](agent-gate.md)). Immich UI ignores `x-api-key`: the SvelteKit app checks its own auth cookie client-side and redirects to `/auth/login` (HOM-310), so the agent sees the Immich login page; read photos via `/api/...`.
 - `browser_navigate` writes its snapshot to a file inside the container (`/tmp/wyniki`); call `browser_snapshot` (no `filename`) to get it inline.
 - E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. `smoke.py` loads it as stack `przegladarka` (30-min `smoke.json` tile, `deploy/smoke` installs `e2e.py`). Known parked failures go under `oczekiwane` in `scripts/smoke/smoke.json` (FAIL shown as SKIP; empty since HOM-310). Client-side apps render after load: `navigate()` re-snapshots up to `RENDER_WAIT` (10 s) while the tree is empty; MCP users do the same (wait, then `browser_snapshot`). Cezar (CT 104) gets the MCP server from `deploy/cezar/cezar-mcp-przegladarka` (run by `cezar-repo-sync`, needs `~dev/.config/homelab/bramka-token`) (HOM-256).
 

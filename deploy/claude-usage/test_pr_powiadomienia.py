@@ -301,13 +301,25 @@ class CiFix(unittest.TestCase):
         self.assertEqual(st["cifix"], {})
 
 
-CARD = "---\ntype: Module\nupdated: %s\n---\n# T\n\n%s\n"
+CARD = "---\ntype: Module\ngenerated: {by: claude-code/homelab, at: %sT00:00:00Z}\n---\n# T\n\n%s\n"
+CARD_V02 = "---\ntype: Module\nupdated: %s\n---\n# T\n\n%s\n"
+GEN = "generated: {by: claude-code/homelab, at: %sT00:00:00Z}\n"
 
 
 class OkfMerge(unittest.TestCase):
-    def test_dates_normalised(self):
-        b, o, t = pp.okf_merge_text(CARD % ("2026-11-10 (HOM-1)", "a"), CARD % ("2026-11-17", "a"),
+    def test_generated_normalised(self):
+        b, o, t = pp.okf_merge_text(CARD % ("2026-11-10", "a"), CARD % ("2026-11-17", "a"),
                                     CARD % ("2026-11-15", "a"))
+        self.assertTrue(all(GEN % "2026-11-17" in x for x in (b, o, t)))
+
+    def test_newest_by_kept(self):
+        theirs = (CARD % ("2026-11-18", "a")).replace("claude-code/homelab", "service-facts/1")
+        b, o, t = pp.okf_merge_text(CARD % ("2026-11-10", "a"), CARD % ("2026-11-17", "a"), theirs)
+        self.assertTrue(all("{by: service-facts/1, at: 2026-11-18T00:00:00Z}" in x for x in (b, o, t)))
+
+    def test_v02_dates_normalised(self):
+        b, o, t = pp.okf_merge_text(CARD_V02 % ("2026-11-10 (HOM-1)", "a"), CARD_V02 % ("2026-11-17", "a"),
+                                    CARD_V02 % ("2026-11-15", "a"))
         self.assertTrue(all("updated: 2026-11-17\n" in x for x in (b, o, t)))
 
     def test_driver_in_git_merge(self):
@@ -344,7 +356,7 @@ class OkfMerge(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             with open(path) as f:
                 text = f.read()
-            self.assertIn("updated: 2026-11-17\n", text)
+            self.assertIn(GEN % "2026-11-17", text)
             self.assertIn("line 18 pr", text)
             self.assertIn("line 2 main", text)
 
