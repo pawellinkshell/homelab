@@ -1,5 +1,5 @@
 {
- "opis": "Mermaid dla stron audytu (HOM-422). Nową wersję wpisuje się w \"wersja\" (ręcznie albo z raportu aktualizacji; Renovate po osobnym PR właściciela), potem: python3 scripts/audyt/mermaid.py",
+ "opis": "Mermaid dla stron audytu (HOM-422). Renovate (customManagers w renovate.json) podbija \"wersja\"; potem na gałęzi PR: python3 scripts/audyt/mermaid.py",
  "wersja": "12.3.0",
  "integrity": "sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw==",
  "sha256": "336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3",
