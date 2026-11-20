@@ -5,7 +5,7 @@ generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450)
 
-Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring `docs/`, code and Linear history. Cards are English (agent-facing, HOM-76); `docs/` stays the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/okf/blob/main/SPEC.md). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
+Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring `docs/`, code and Linear history. Cards are English (agent-facing, HOM-76); `docs/` stays the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md, §8.1 allows `title` and `description` next to `okf_version` in the root index). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
 
 ## Card format
 
