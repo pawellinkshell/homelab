@@ -1717,10 +1717,14 @@ class Attachments(Base):
         with open(os.path.join(self.consume, "zalaczniki", self.pliki()[0]), "rb") as f:
             self.assertIn(f.read(), (b"%PDF-1.4 F0", b"%PDF-1.4 F1"))   # oldest first
         self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 86400), 2)
-        self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 2 * 86400), 1)
+        with mock.patch.object(self.o, "_zapisz_plik", side_effect=OSError("dysk pełny")):
+            self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 2 * 86400), 0)
+        h = json.loads(self.o.meta(self.db, "zalaczniki_historia"))
+        self.assertEqual((h["bledy"], h.get("koniec")), ({"OSError": 1}, None))   # not finished
+        self.assertEqual(self.o.historia_zalacznikow(self.db, NOW + 3 * 86400), 1)
         h = json.loads(self.o.meta(self.db, "zalaczniki_historia"))
         self.assertEqual((h["razem"], bool(h.get("koniec"))), (5, True))
-        self.assertIsNone(self.o.historia_zalacznikow(self.db, NOW + 3 * 86400))
+        self.assertIsNone(self.o.historia_zalacznikow(self.db, NOW + 4 * 86400))
         self.assertEqual(len(self.pliki()), 5)
         self.assertEqual(self.o.main(["zalaczniki", "--dziennie", "0"]), 0)
         self.assertIsNone(self.o.meta(self.db, "zalaczniki_historia"))

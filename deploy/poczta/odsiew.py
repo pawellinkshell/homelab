@@ -1843,10 +1843,11 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None)
     return nowe
 
 
-def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None):
+def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None, bledy=None):
     """Read the archive since od_ts, oldest mail first: {domain: new PDFs}. Without zapisz a
     dry run. With limit: stop at the first mail that reaches that many new PDFs (the daily
-    backfill batch; one mail's PDFs stay together). Tree noise and the owner's noise list are
+    backfill batch; one mail's PDFs stay together). bledy: a Counter that gets the mails that
+    failed (unreadable, write error). Tree noise and the owner's noise list are
     skipped like in the pass."""
     licz = collections.Counter()
     wlasne, drzewo = wlasne_adresy(), drzewo_z_pliku()[0]
@@ -1869,7 +1870,9 @@ def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None):
             continue
         try:
             nowe = zapisz_zalaczniki(db, ts, mail, path, zapisz=zapisz, proba=proba)
-        except Exception:  # noqa: BLE001 - a malformed mail must not end the scan
+        except Exception as e:  # noqa: BLE001 - a malformed mail must not end the scan
+            if bledy is not None:
+                bledy[type(e).__name__] += 1
             continue
         for domena, _plik in nowe:
             licz[domena] += 1
@@ -1879,7 +1882,8 @@ def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None):
 # The archive backfill goes in daily batches (owner 2026-11-20): Paperless's Claude step has a
 # daily limit and a backlog, so a few hundred PDFs at once would flood it. The CLI sets meta
 # zalaczniki_historia {"od", "dziennie"}; the loop drops one batch per day, oldest mail first,
-# and marks it finished ("koniec") after the first batch smaller than the limit.
+# and marks it finished ("koniec") after the first batch smaller than the limit that had no
+# failed mail (a write error, e.g. a full disk, must not end the backfill silently).
 def historia_zalacznikow(db, now, puls=None):
     """One daily backfill batch when one is due. Returns the PDFs written, or None."""
     m = meta(db, "zalaczniki_historia")
@@ -1888,10 +1892,11 @@ def historia_zalacznikow(db, now, puls=None):
     h = json.loads(m)
     if h.get("koniec") or not h.get("dziennie") or h.get("dzien") == dzien(now):
         return None
+    bledy = collections.Counter()
     n = sum(skanuj_zalaczniki(db, float(h["od"]), zapisz=True, puls=puls,
-                              limit=int(h["dziennie"])).values())
-    h.update(dzien=dzien(now), razem=int(h.get("razem", 0)) + n)
-    if n < int(h["dziennie"]):
+                              limit=int(h["dziennie"]), bledy=bledy).values())
+    h.update(dzien=dzien(now), razem=int(h.get("razem", 0)) + n, bledy=dict(bledy))
+    if n < int(h["dziennie"]) and not bledy:
         h["koniec"] = dzien(now)
     ustaw_meta(db, "zalaczniki_historia", json.dumps(h))
     return n
