@@ -128,7 +128,7 @@
 (function () {
   const ROOT = document.documentElement;
   // Strony schowane w „Więcej” poniżej 1024 px; w pasku zostają Start, Media, Dom i Finanse.
-  const MORE = ["Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Linki"];
+  const MORE = ["Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Audyt", "Linki"];
   const FOLD_FROM = 5; // lista z tyloma wierszami lub więcej pokazuje 3 (custom.css)
   const NO_FOLD = ["Stan homelabu"]; // podsumowanie na Start zawsze w całości
   const SEARCH_BTN = "button.fixed.rounded-full.z-40"; // lupa szybkiego wyszukiwania Homepage

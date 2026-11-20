@@ -1,7 +1,7 @@
 {
  "tytul": "Panel Homepage",
  "kolejnosc": 70,
- "opis": "Jak zbudowany jest panel: pliki w deploy/homepage, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich 77 kafelków z filtrem i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
+ "opis": "Jak zbudowany jest panel: pliki w deploy/homepage, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich 77 kafelków (bez stron audytu) z filtrem i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
  "diagramy": [
   {
    "tytul": "Kontenery (C4): kto z kim rozmawia",

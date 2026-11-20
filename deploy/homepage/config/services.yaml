@@ -1,6 +1,6 @@
 # Układ (HOM-240, dziedziny HOM-292): grupy są przypisane do zakładek (stron) w settings.yaml → layout.
 # Start · Media i pliki · Smart home · Finanse · Dokumenty · Zdrowie · Infrastruktura ·
-# Kopie i aktualizacje · Agenci · Linki.
+# Kopie i aktualizacje · Agenci · Audyt · Linki.
 # Adresy (HOM-292): kafelek aplikacji ma `lan` (IP:port w domu albo „brak”) i `tailscale`
 # (nazwa *.tail5ef6d5.ts.net albo „trasa” = ten sam adres LAN przez trasę podsieci pve).
 # custom.js pokazuje je pod opisem; pilnuje ich test hoststats/test_adresy_kafelkow.py,
@@ -46,12 +46,6 @@
             name: nazwa
             label: stan
             target: "{link}"
-    - Audyt:
-        icon: mdi-map-search-outline
-        href: http://192.168.51.26:3000/audyt/index.html
-        description: Mapa homelaba · co działa samo, co robi agent, co czeka na Ciebie · harmonogramy, bramki, adresy, rozbieżności
-        lan: 192.168.51.26:3000
-        tailscale: trasa
 
 - Zdjęcia, filmy i muzyka:
     - Immich:
@@ -870,6 +864,56 @@
         proxmoxNode: pve
         proxmoxVMID: 105
         proxmoxType: lxc
+
+- Audyt homelaba:
+    - Kontekst:
+        icon: mdi-account-group-outline
+        href: http://192.168.51.26:3000/audyt/kontekst.html
+        description: C4 poziom 1 · kto korzysta z homelaba i z jakimi usługami spoza domu rozmawia
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Kontenery i adresy:
+        icon: mdi-server-network
+        href: http://192.168.51.26:3000/audyt/kontenery.html
+        description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Ciemna fabryka:
+        icon: mdi-factory
+        href: http://192.168.51.26:3000/audyt/fabryka.html
+        description: Droga zmiany: Linear → sesja → PR → CI → przegląd → merge → wdrożenie, z bramkami i prośbami do Ciebie
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Przypadki użycia:
+        icon: mdi-transit-connection-variant
+        href: http://192.168.51.26:3000/audyt/przypadki.html
+        description: Sześć przebiegów krok po kroku: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Harmonogram:
+        icon: mdi-calendar-clock
+        href: http://192.168.51.26:3000/audyt/harmonogram.html
+        description: Doba i tydzień: co startuje o której, na którym hoście
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Luki i rozbieżności:
+        icon: mdi-alert-decagram-outline
+        href: http://192.168.51.26:3000/audyt/luki.html
+        description: Gdzie opis nie zgadza się z kodem, brakuje harmonogramu albo krok jest ręczny · z filtrem
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Panel Homepage:
+        icon: mdi-view-dashboard-outline
+        href: http://192.168.51.26:3000/audyt/homepage.html
+        description: Jak zbudowany jest panel, skąd kafelki biorą dane, mapa kafelków z filtrem
+        lan: 192.168.51.26:3000
+        tailscale: trasa
+    - Pełna mapa:
+        icon: mdi-map-search-outline
+        href: http://192.168.51.26:3000/audyt/index.html
+        description: Wszystko na jednej stronie: obszary, warstwy, bramki, adresy, rozbieżności
+        lan: 192.168.51.26:3000
+        tailscale: trasa
 
 - Usługi zewnętrzne:
     - GitHub — repo homelab:

@@ -7,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import buduj  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 class CalendarTest(unittest.TestCase):
     def test_daily_time(self):
@@ -31,6 +33,82 @@ class CalendarTest(unittest.TestCase):
         self.assertEqual(buduj.parse_span("2h"), 120)
         self.assertEqual(buduj.parse_span("900s"), 15)
         self.assertIsNone(buduj.parse_span("soon"))
+
+
+class PagesTest(unittest.TestCase):
+    """The small audit pages (HOM-422)."""
+
+    @classmethod
+    def setUpClass(cls):
+        # the built pages (FreshnessTest proves they match the sources)
+        import json
+        import re
+        cls.pages = []
+        for f in sorted((ROOT / "deploy/homepage/audyt").glob("*.html")):
+            m = re.search(r'<script id="dane" type="application/json">(.*?)</script>', f.read_text(encoding="utf-8"), re.S)
+            if m:
+                cls.pages.append(json.loads(m.group(1).replace("<\\/", "</")))
+        assert len(cls.pages) >= 6, "audit pages missing"
+
+    def test_intro_has_two_or_three_sentences(self):
+        import strony
+        for p in self.pages:
+            texts = [(p["plik"], p["opis"])] + [(k, v["opis"]) for k, v in (p.get("warianty") or {}).items()]
+            for name, text in texts:
+                self.assertIn(strony.sentences(text), (2, 3), f"{name}: {text}")
+
+    def test_every_page_has_a_diagram(self):
+        for p in self.pages:
+            self.assertTrue(p.get("diagramy"), p["plik"])
+            for v in (p.get("warianty") or {}).values():
+                self.assertTrue(v.get("diagramy"), v["tytul"])
+
+    def test_case_links_point_to_variants(self):
+        cases = next(p for p in self.pages if p["plik"] == "przypadki.html")
+        for sub in cases["podstrony"]:
+            name, _, cid = sub["plik"].partition("#")
+            self.assertEqual(name, "przypadki.html")
+            self.assertIn(cid, cases["warianty"])
+
+    def test_every_page_file_is_deployed(self):
+        import json
+        manifest = json.loads((ROOT / "deploy/homepage/manifest.json").read_text(encoding="utf-8"))
+        srcs = {f["src"] for f in manifest["files"]}
+        for f in sorted((ROOT / "deploy/homepage/audyt").rglob("*")):
+            if f.is_file():
+                self.assertIn(f.relative_to(ROOT / "deploy/homepage").as_posix(), srcs)
+        self.assertLessEqual(len(manifest["files"]), 40)  # pve-op MAX_FILES
+
+
+class EscapeTest(unittest.TestCase):
+    def test_msg_has_no_statement_separators(self):
+        import strony
+        out = strony.msg("a; b #1\nc")
+        self.assertNotIn(";", out.replace("#35;", ""))
+        self.assertNotIn("\n", out)
+
+    def test_quote(self):
+        import strony
+        self.assertEqual(strony.q('a "b"'), "a #quot;b#quot;")
+
+
+class MermaidTest(unittest.TestCase):
+    def test_vendored_parts_match_pin(self):
+        import mermaid
+        self.assertEqual(mermaid.check(mermaid.load_pin()), [])
+
+    def test_split_round_trip(self):
+        import json
+        import mermaid
+        text = "x" * 2_000_000 + "ż\"\\"
+        chunks = mermaid.split(text)
+        self.assertEqual("".join(chunks), text)
+        self.assertTrue(all(len(json.dumps(c, ensure_ascii=False).encode()) < mermaid.MAX_PART for c in chunks))
+
+    def test_render_inserts_script_tags(self):
+        import strony
+        out = strony.render([{"plik": "a.html", "tytul": "A"}], {}, "__DANE__<!--__MERMAID__-->", "<s>")
+        self.assertTrue(out["a.html"].endswith("<s>"))
 
 
 class FreshnessTest(unittest.TestCase):
