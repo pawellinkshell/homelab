@@ -45,7 +45,7 @@ invariants:
   - id: explicit-model
     aggregate: Sesja
     rule: Every session and Cezar step names its model; never the CLI default.
-    enforced_by: scripts/agent/handoff (--model required)
+    enforced_by: CLAUDE.md rule; scripts/agent/handoff always passes --model (default opus)
   - id: no-handoff-red-ci
     aggregate: Sesja
     rule: No handoff while the session's CI is red.
