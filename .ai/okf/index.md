@@ -31,5 +31,10 @@ Format: [okf-format.md](../okf-format.md) (OKF v0.2). Read this list, then only 
 One folder per service in `.ai/cezar/services/<service>/` (HOM-380): read `card.md`; `generated.md` next to it holds the facts computed from `deploy/<service>/`. Domains: `.ai/cezar/domains/`.
 
 * [paperless](../cezar/services/paperless/card.md) - Paperless-ngx, consume folders, ASN, terminy/Claude/receipt steps, MCP, document backup
+* [poczta](../cezar/services/poczta/card.md) - mail archive: events (fetched, labelled, attachment saved, document queue, report), agent profile; facts in `mail`
+* [firefly](../cezar/services/firefly/card.md) - Firefly III: events (bank import, matching, Spliit), agent profile; facts in `finance`
+* [nightly-backup](../cezar/services/nightly-backup/card.md) - nightly backup chain on pve: step events, night rules, timers; facts in `backup`
+* [pve-op](../cezar/services/pve-op/card.md) - pve-op: deploy and host-operation events, rules; facts in `host-access`
+* [glos](../cezar/services/glos/card.md) - voice: takeovers, weekly dictionary PR events; facts in `smart-home`
 
 Other modules (EZVIZ, AdGuard): no card yet; read `docs/` by range and add the card in the same PR.

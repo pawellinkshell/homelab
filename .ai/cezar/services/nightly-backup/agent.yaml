@@ -1,0 +1,24 @@
+# Backup domain agent (HOM-440). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: nightly-backup
+domain: data-continuity
+model: sonnet          # pinned (skill model-routing); opus for design work
+effort: medium
+context:
+  - .ai/cezar/services/nightly-backup/card.md
+  - .ai/cezar/services/nightly-backup/generated.md
+  - .ai/okf/backup.md
+  - .ai/cezar/domains/data-continuity.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - ledger            # scripts/agent/zdarzenie noc YYYY-MM-DD
+  host:
+    - ssh pve-op deploy-diff nightly-backup
+    - ssh pve-op deploy nightly-backup
+    - ssh pve-op logs
+write_paths: [deploy/nightly-backup/**, deploy/vzdump-check/**, docs/asus-pve-pbs.md, docs/kopia-poza-domem.md, .ai/okf/backup.md, .ai/cezar/services/nightly-backup/card.md, .ai/cezar/services/nightly-backup/generated.md]
+never:
+  - touch hosts or ASUS power between 01:55 and 05:00
+  - show /etc/proxmox-backup/immich-backup.env or the pbs-poweroff key
+  - use RequiresMountsFor= in the backup unit (ExecStopPost would not run)

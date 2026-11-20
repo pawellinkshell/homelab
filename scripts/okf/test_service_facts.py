@@ -187,6 +187,39 @@ class Generate(unittest.TestCase):
         self.assertTrue(any("create_x" in e for e in errs))
 
 
+class HostStack(unittest.TestCase):
+    """HOM-440: a stack without docker-compose.yml (nightly-backup, pve-op)."""
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        write(self.root, "deploy/bar/manifest.json", """{"targets": ["pve"], "files": [
+          {"src": "skrypt", "dest": "/usr/local/sbin/skrypt", "mode": "0700"},
+          {"src": "x.timer", "dest": "/etc/systemd/system/x.timer", "mode": "0644", "enable": ["x.timer"]},
+          {"src": "time.conf", "dest": "/etc/systemd/system/x.timer.d/time.conf", "mode": "0644"}]}""")
+        write(self.root, "deploy/bar/x.timer", "[Timer]\nOnCalendar=*-*-* 01:45:00\n")
+        write(self.root, "deploy/bar/time.conf", "[Timer]\nOnCalendar=\nOnCalendar=*-*-* 01:55:00\n")
+        write(self.root, "deploy/baz/narzedzie", "#!/bin/sh\n")
+        write(self.root, "deploy/baz/test_narzedzie.py", "")
+        write(self.root, ".ai/cezar/services/bar/invariants.yaml", "service: bar\ninvariants: []\n")
+
+    def test_facts(self):
+        out = sf.generate("bar", self.root)
+        self.assertIn("targets `pve`", out)
+        self.assertIn("| `skrypt` | `/usr/local/sbin/skrypt` | 0700 | - |", out)
+        self.assertIn("- `x.timer`: `*-*-* 01:55:00`", out)  # the drop-in reset wins
+        self.assertNotIn("01:45", out)
+        self.assertIn("Files in the folder: `narzedzie`", sf.generate("baz", self.root))
+
+    def test_missing_stack_fails(self):
+        with self.assertRaises(SystemExit):
+            sf.generate("nic", self.root)
+
+    def test_invariants_need_compose(self):
+        self.assertEqual(sf.check_invariants("bar", self.root), [])
+        write(self.root, ".ai/cezar/services/bar/invariants.yaml", INVARIANTS.replace("foo", "bar"))
+        self.assertEqual(len(sf.check_invariants("bar", self.root)), 1)
+
+
 class Repo(unittest.TestCase):
     def test_repo_generated_md_up_to_date(self):
         for s in sf.service_folders():

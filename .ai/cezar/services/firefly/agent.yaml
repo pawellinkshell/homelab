@@ -1,0 +1,24 @@
+# Finance domain agent (HOM-440). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: firefly
+domain: papers-and-money
+model: sonnet          # pinned (skill model-routing); opus for design work
+effort: medium
+context:
+  - .ai/cezar/services/firefly/card.md
+  - .ai/cezar/services/firefly/generated.md
+  - .ai/okf/finance.md
+  - .ai/cezar/domains/papers-and-money.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py firefly
+  host:
+    - ssh docker        # no manifest.json: copy compose files, docker compose up -d (card finance)
+write_paths: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance.md, .ai/cezar/services/firefly/card.md, .ai/cezar/services/firefly/generated.md]
+never:
+  - change amounts, categories, descriptions or an existing external_url
+  - store a fixed partner share in Firefly (Spliit computes it)
+  - write a Spliit group id, receipt amounts or items into the repo, Linear or a PR
+  - expose the importer on the LAN
+  - read or print .env, bank keys or sekrety/

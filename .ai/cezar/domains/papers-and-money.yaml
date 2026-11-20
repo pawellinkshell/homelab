@@ -4,12 +4,12 @@
 domain: papers-and-money
 name_pl: Papiery i pieniądze
 type: core
-services: []
+services: [poczta, firefly]
 contexts:
   mail: {name_pl: Poczta, aggregates: [Wiadomość], owns: "mailbox archive, Jev triage"}
   documents: {name_pl: Dokumenty, aggregates: [Dokument], file: documents.yaml}
   finance: {name_pl: Finanse domowe, aggregates: [Transakcja], owns: "Firefly III, bank-sync, Spliit"}
-pivotal_events: [paperless.document.consumed, firefly.transaction.imported]  # the second is proposed (HOM-440)
+pivotal_events: [paperless.document.consumed, finance.transactions.imported]  # catalogs: services/*/events.yaml (HOM-440)
 upstream:
   - "bank (ACL bank-sync)"
   - "mailboxes (ACL archive)"

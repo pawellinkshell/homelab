@@ -1,0 +1,36 @@
+---
+type: Module
+description: Voice stack service card (deploy/glos): Polish dictionary and takeover events, rules and agent profile; facts stay in OKF card smart-home.
+service: glos
+domain: home
+code_refs: [.ai/cezar/services/glos/events.yaml, .ai/cezar/services/glos/invariants.yaml, .ai/cezar/services/glos/agent.yaml]
+docs: [docs/asystent-glosowy.md, deploy/glos/README.md]
+updated: 2026-11-20
+stale_after: 2027-02-18T00:00:00Z
+---
+# Głos (service card)
+
+Context „Asystent głosowy” (`voice`) of domain home. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- Stack facts (Piper, Speech-to-Phrase, dictionary `slownik/pl.yaml`, generated sentence files, HA side) live in OKF card `smart-home`; this card does not copy them.
+- Takeovers come from stack `pytania` (no service folder yet): every command Assist did not know and Claude executed is a line in `/opt/pytania/stan/przejecia.jsonl` (`voice.takeover.recorded`).
+- `przejecia.py` (cron CT 103, Monday 06:40) turns repeated takeovers into one HOM issue + dictionary PR (`voice.dictionary.extended`); nothing new = no event.
+- Recognised and unrecognised commands stay inside the HA Assist pipeline; no log we read, so those events are proposed only.
+
+## Do
+1. Read card `smart-home` before a change in `deploy/glos/`; edit only `slownik/pl.yaml`, then `python3 deploy/glos/generuj.py`.
+2. Run `deploy/glos/test_slownik.py` (also in `run_checks`) before a PR.
+
+## Don't
+- Never hand-edit the generated sentence files (`zdania/`, `ha-zdania/`).
+- Never list an event without `status: proposed` unless code writes its carrier.
+- Never print takeover command texts into logs (counts only); phrases reach only the dictionary PR and its weekly issue.
+
+## Check
+- `python3 scripts/smoke/smoke.py glos`; `deploy/glos/przejecia.py --proba` (dry run).
+
+## Glossary
+- przejęcie: a command HA did not understand, executed by Claude through `pytania`.
+- słownik: `deploy/glos/slownik/pl.yaml`, the single source of Polish voice phrases.
+- s2p: Speech-to-Phrase, the closed-vocabulary speech recogniser; retrains on deploy.

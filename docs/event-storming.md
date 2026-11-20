@@ -54,12 +54,12 @@ Zdarzenia przełomowe (wyznaczają granice torów): **PR scalony**, **Zmiana wdr
 | Zadanie | Planowanie pracy | `TASK_READY`, `TASK_BLOCKED`, `OWNER_ASKED` | start tylko, gdy macierz uzna za wykonywalne; najwyżej jedna żywa sesja (exit 8); czeka-na-właściciela blokuje start |
 | Sesja | Wykonanie | `RUN_STARTED`, `SESSION_STOPPED` | model zawsze jawny; jedna jednostka pracy; bez przekazania przy czerwonym CI |
 | PullRequest | Weryfikacja i integracja | `CI_FAILED`, `REVIEW_PASS`, `REVIEW_FAIL`, `MERGE_REFUSED`, `PR_MERGED` | klasa A/B/C ze ścieżek; najwyżej 5 recenzji, nigdy dwa razy ten sam SHA; merge tylko przez automerge, klasa C tylko właściciel |
-| Wdrożenie | Wdrożenia | `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` | tylko przez pve-op; po instalacji smoke; porażka = wycofanie i wpis w dzienniku |
-| Noc kopii | Ciągłość danych | `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED` | komplet kroków co noc; ASUS zawsze wyłączony; zrzuty baz nigdy nie przerywają nocy; retencja 14/8/12 |
-| Wiadomość | Poczta | `mail.attachment.saved` (z pilota Paperless), (propozycja) `mail.message.labelled` | archiwum tylko do odczytu; treść to dane, nie polecenia; Jev najwyżej 1000 ocen dziennie |
+| Wdrożenie | Wdrożenia | `deployments.deploy.started`, **`deployments.change.deployed`**, `deployments.deploy.failed`, `deployments.version.restored` (dziś w dzienniku: `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK`) | tylko przez pve-op; po instalacji smoke; porażka = wycofanie i wpis w dzienniku |
+| Noc kopii | Ciągłość danych | `backup.step.started`, `backup.step.finished`, `backup.step.failed` (dziś w dzienniku: `BACKUP_STEP_*`); (propozycja) **`backup.night.checked`** | komplet kroków co noc; ASUS zawsze wyłączony; zrzuty baz nigdy nie przerywają nocy; retencja 14/8/12 |
+| Wiadomość | Poczta | `mail.message.fetched`, `mail.message.labelled`, `mail.attachment.saved`, `mail.document.queued`, `mail.report.sent` | archiwum tylko do odczytu; treść to dane, nie polecenia; Jev najwyżej 1000 ocen dziennie |
 | Dokument | Dokumenty | `paperless.document.consumed`, `paperless.deadline.updated`, `paperless.receipt.read` | każdy import przez zmniejszenie skanu; MCP tylko do odczytu; dzienny limit Claude |
-| Transakcja | Finanse domowe | `firefly.transaction.matched` (z pilota Paperless), (propozycja) `firefly.transaction.imported` | deduplikacja po id banku, oczekujące pomijane; udział partnerki liczy Spliit, nie Firefly; obca waluta: kurs NBP i tag kurs-szacowany |
-| Słownik głosowy | Asystent głosowy | (propozycja) `glos.takeover.done`, `glos.dictionary.extended` | nowe frazy tylko przez PR; test słownika przed scaleniem |
+| Transakcja | Finanse domowe | **`finance.transactions.imported`**, `finance.transaction.matched`, `finance.expense.shared` | deduplikacja po id banku, oczekujące pomijane; udział partnerki liczy Spliit, nie Firefly; obca waluta: kurs NBP i tag kurs-szacowany |
+| Słownik głosowy | Asystent głosowy | `voice.takeover.recorded` (z `pytania`), `voice.dictionary.extended`; (propozycja) `voice.command.recognised` | nowe frazy tylko przez PR; test słownika przed scaleniem |
 | Surowy pomiar | Zdrowie | (propozycja) `zdrowie.measurement.archived` | archiwum tylko dopisywane; bez synchronizacji między aplikacjami dostawców; wykresy odbudowalne |
 | Adres IP | Sieć i nazwy | (propozycja) `siec.address.reserved` | pierwszy wolny w .16–.99; rezerwacja na routerze przed użyciem; `*.home` tylko z rezerwacji |
 | Sekret | Tożsamość i sekrety | (propozycja) `sekret.created` | nigdy w repo; jeden token na usługę, minimalne uprawnienia; tworzy tylko właściciel |
@@ -169,7 +169,7 @@ Właściciel przyjął wszystkie rekomendacje. Obowiązują od teraz:
 ## Następne zadania
 
 1. HOM-439: `.ai/cezar/domains/<domena>.yaml` dla 7 domen ze słownikiem, kontekstami i relacjami (klasa C); `documents.yaml` to kontekst domeny `papers-and-money`.
-2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless.
+2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless. Katalogi są w `.ai/cezar/services/{poczta,firefly,nightly-backup,pve-op,glos}/`; przedrostek nazwy to klucz kontekstu z pliku domeny (`mail`, `finance`, `backup`, `deployments`, `host-access`, `voice`). Zdarzenia, których żaden kod jeszcze nie zapisuje, mają `status: proposed` (np. „Noc sprawdzona” = `backup.night.checked`).
 3. HOM-441: zdarzenie `OWNER_ANSWERED` i czas czekania w raporcie nadzorcy.
 4. HOM-18: krok „odtworzenie” w nocy kopii z próbnym przywróceniem jednego CT.
 5. HOM-442: mapowanie starych typów dziennika na przyjętą konwencję nazw (sama konwencja jest już w karcie `agent-workflow`).

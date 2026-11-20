@@ -3,7 +3,7 @@
 domain: home
 name_pl: Dom
 type: supporting
-services: []
+services: [glos]
 contexts:
   automation: {name_pl: Automatyka, aggregates: [Urządzenie], owns: "Home Assistant VM 100, hubs, panel Dom"}
   voice: {name_pl: Asystent głosowy, aggregates: [Słownik głosowy], owns: "glos, pytania, weekly dictionary"}
