@@ -264,6 +264,16 @@ class KonwerterTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(new))
         self.assertTrue(os.path.isdir(bledy))
 
+    def test_mount_source_kept(self):
+        # consume/poczta is mounted into poczta-odsiew: it stays, its empty subfolders go
+        poczta, zal = os.path.join(k.OUT_DIR, "poczta"), os.path.join(k.OUT_DIR, "poczta", "zalaczniki")
+        os.makedirs(zal)
+        for d in (zal, poczta):
+            os.utime(d, (0, 0))
+        k.remove_empty_dirs(10**10)
+        self.assertTrue(os.path.isdir(poczta))
+        self.assertFalse(os.path.exists(zal))
+
     def test_junk_deleted(self):
         self.put("folder/.DS_Store")
         self.put("Thumbs.db")

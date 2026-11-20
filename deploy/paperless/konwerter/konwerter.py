@@ -43,6 +43,10 @@ ZIP_MAX_FILES = int(os.environ.get("KONWERTER_ZIP_MAX_FILES", "20000"))
 MAX_TRANSIENT = int(os.environ.get("KONWERTER_MAX_TRANSIENT", "10"))
 
 ERR_DIR_NAME = "_bledy"
+# consume/ subfolders that are bind-mount sources of other containers (HOM-108): removing one
+# leaves that container on a deleted directory, so poczta-odsiew silently stopped dropping
+# receipts and mail PDFs. They stay even when empty; their own empty subfolders may go.
+KEEP_OUT = frozenset(n for n in os.environ.get("KONWERTER_ZOSTAW", "poczta").split(",") if n)
 ERR_SUFFIX = ".blad.txt"
 
 # Paperless 3.4 parsers (get_supported_file_extensions(), checked 2026-11-09), minus OOXML:
@@ -315,7 +319,7 @@ def scan(seen, now=None):
 
 def remove_empty_dirs(now):
     """Remove empty subfolders untouched for 10 minutes, in the input (except _bledy) and
-    in consume/ (Paperless leaves the tag folders behind)."""
+    in consume/ (Paperless leaves the tag folders behind; KEEP_OUT stays)."""
     for top in (IN_DIR, OUT_DIR):
         # mtimes before any removal: removing a child updates its parent's mtime.
         mtimes = {}
@@ -327,7 +331,10 @@ def remove_empty_dirs(now):
                     mtimes[os.path.join(root, d)] = os.stat(os.path.join(root, d)).st_mtime
                 except OSError:
                     pass
+        keep = {os.path.join(OUT_DIR, n) for n in KEEP_OUT} if top == OUT_DIR else set()
         for path in sorted(mtimes, key=len, reverse=True):
+            if path in keep:
+                continue
             try:
                 if now - mtimes[path] > 600 and not os.listdir(path):
                     os.rmdir(path)
