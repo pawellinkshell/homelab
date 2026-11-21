@@ -610,6 +610,9 @@ LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct
              "ct107": "107", "ct108": "108", "ct109": "109", "ct201": "201"}
 # CT na ASUS-ie (węzeł pbs): dane z raportu „pbs”, który przychodzi tylko nocą (HOM-120).
 LXC_ON_ASUS = {"201"}
+# CT celowo wyłączone do czasu zadania (HOM-425): wiersz „Systemy” mówi „w przygotowaniu”, nie „nie działa”.
+# Usuń wpis, gdy CT ruszy (CT 106 NAS: HOM-281).
+LXC_PLANNED = {"106": "HOM-281"}
 # Obrazy, których wersję wyznacza inna aplikacja — nie liczymy ich jako aktualizacji.
 PINNED_BY = {"immich_postgres": "ustala Immich"}
 
@@ -752,6 +755,9 @@ def render_lxc_updates(vmid):
         return {"stan": f"⚠️ brak raportu z {host}"}
     g = (rep.get("lxc") or {}).get(vmid)
     if g is None:
+        if vmid in LXC_PLANNED:
+            return {"stan": f"⚪ w przygotowaniu, celowo wyłączony ({LXC_PLANNED[vmid]})",
+                    "sprawdzono": f"raport {when(rep['ts'])}"}
         return {"stan": "⚪ kontener nie działa (brak danych)", "sprawdzono": f"raport {when(rep['ts'])}"}
     n, sec = g.get("count", 0), g.get("security", 0)
     stan = "✅ aktualny" if not n else f"🟠 {n_pkgs(n)}" + (f", w tym {sec} bezpieczeństwa" if sec else "")

@@ -60,10 +60,8 @@
         icon: mdi-folder-upload
         href: https://lab.home:8090
         description: FileBrowser
-    - Dysk sieciowy:
-        icon: mdi-nas
-        href: smb://nas.home
-        description: Pliki domu · aplikacja Pliki
+    # HOM-425: „Dysk sieciowy” (smb://nas.home, „Pliki domu · aplikacja Pliki”) wraca po HOM-281;
+    # do tego czasu CT 106 jest wyłączony i skrót nic by nie otworzył.
     - Hasła:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
