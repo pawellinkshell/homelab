@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/agent/zdarzenia-hostow, the HOM-386 parts of zdarzenie and
 deploy/nightly-backup/kopia-zdarzenie."""
+import contextlib
 import datetime as dt
+import io
 import importlib.machinery
 import importlib.util
 import json
@@ -260,6 +262,52 @@ class KopiaZdarzenie(unittest.TestCase):
         hook = (REPO / "deploy/nightly-backup/immich-after-vzdump").read_text()
         self.assertIn('if [[ "$phase" == "job-end" ]]; then zdarzenie ok; else zdarzenie blad '
                       'job-abort; fi', hook)
+
+
+class InstallCron(unittest.TestCase):
+    """HOM-411: --dry-run only prints the line; the crontab stays as it was."""
+
+    def run_cmd(self, argv, crontab=""):
+        calls = []
+
+        def fake_run(cmd, input=None, **kw):
+            calls.append((cmd, input))
+            return subprocess.CompletedProcess(cmd, 0, stdout=crontab, stderr="")
+
+        orig, orig_home = zh.subprocess.run, os.environ.get("HOME")
+        zh.subprocess.run = fake_run
+        with tempfile.TemporaryDirectory() as home:
+            os.environ["HOME"] = home
+            try:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = zh.cmd_install_cron(zh.argparse.Namespace(dry_run="--dry-run" in argv), [])
+                out = buf.getvalue()
+            finally:
+                zh.subprocess.run = orig
+                os.environ["HOME"] = orig_home
+        return rc, out, calls
+
+    def test_dry_run_does_not_write(self):
+        rc, out, calls = self.run_cmd(["--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertFalse([c for c in calls if c[0] == ["crontab", "-"]])
+        self.assertIn(zh.CRON_LINE, out)
+        self.assertIn("would install", out)
+        self.assertNotIn("line installed", out)
+
+    def test_dry_run_when_already_installed(self):
+        rc, out, calls = self.run_cmd(["--dry-run"], crontab=zh.CRON_LINE + "\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("already installed", out)
+        self.assertFalse([c for c in calls if c[0] == ["crontab", "-"]])
+
+    def test_install_writes(self):
+        rc, out, calls = self.run_cmd([], crontab="0 1 * * * other\n")
+        writes = [c for c in calls if c[0] == ["crontab", "-"]]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0][1], "0 1 * * * other\n" + zh.CRON_LINE + "\n")
+        self.assertIn("cron line installed", out)
 
 
 if __name__ == "__main__":
