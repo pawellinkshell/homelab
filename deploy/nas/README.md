@@ -12,7 +12,7 @@ Wdrożenie [szybkiego dysku sieciowego](../../docs/szybki-dysk-sieciowy.md) ([HO
 | Kopia | System CT: nocny `vzdump`. Dane: `host/nas-auto` w `immich-pbs-backup` (14 dni, 8 tygodni, 12 miesięcy) |
 | Kontrola | `vzdump-check` (po nocnym backupie i o 06:00): dysk zamontowany, SMART dobry, zajętość do 85 % |
 | Aktualizacje | `unattended-upgrades` (tylko security, ok. 05:30), Samba z repozytorium Debiana |
-| Panel | Kafelek „Dysk sieciowy” (Media i pliki → Pliki) i wiersz CT 106 w „Systemy”; skrót na panelu „Dom”. Do [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281) CT jest wyłączony: kafelek „w przygotowaniu” bez `ping` i stanu PVE, wiersz „w przygotowaniu” (`LXC_PLANNED` w `hoststats.py`), skrótu „Dom” nie ma ([HOM-425](https://linear.app/pawel-linkshell-homelab/issue/HOM-425)) |
+| Panel | Kafelek „Dysk sieciowy” (strona Aplikacje) i wiersz CT 106 w „Systemy” |
 
 ## Pliki
 
