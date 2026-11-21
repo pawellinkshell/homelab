@@ -337,11 +337,22 @@ Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny 
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
-## Wdrożenie (CT 101, `ssh docker`)
+## Wdrożenie (CT 101)
+
+Zmiany plików z repo wdraża `pve-op` według `manifest.json` (HOM-130):
+
+```bash
+ssh pve-op app-diff paperless      # co się zmieni
+ssh pve-op app-deploy paperless    # kopiuje pliki z manifestu i restartuje wskazane kontenery
+```
+
+`app-deploy` nie buduje obrazów: po zmianie `terminy/Dockerfile` trzeba w `/opt/paperless` uruchomić `docker compose build --pull terminy && docker compose up -d terminy`. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
+
+Pierwsze uruchomienie (`ssh docker`; pliki z manifestu najpierw wdrożyć `app-deploy`):
 
 ```bash
 cd /opt/paperless                        # katalog założony przez root, własność claude
-# docker-compose.yml, ts-config/serve.json i schemat.py z repo; .env według .env.example (umask 077)
+# .env według .env.example (umask 077)
 mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
 chmod 755 data ts-state                  # przy umask 077 Postgres nie startuje (niżej)
 mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
