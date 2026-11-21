@@ -1,9 +1,9 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and of the Cezar service folders.
-generated: {by: claude-code/homelab, at: 2026-11-21T00:52:52Z}
+generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 ---
-# OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
+# OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451)
 
 Minimal, agent-facing knowledge cards in `.ai/okf/`: one card per module, aspect or workflow. Goal: an agent reads one short card instead of exploring `docs/`, code and Linear history. Cards are English (agent-facing, HOM-76); `docs/` stays the owner-facing Polish source. The cards follow the Open Knowledge Format v0.3 (spec: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md, §8.1 allows `title` and `description` next to `okf_version` in the root index). The bundle root is `.ai/`: `.ai/index.md` carries `okf_version: "0.3"` and lists the entry points.
 
@@ -65,25 +65,9 @@ The YAML files use the subset `scripts/okf/miniyaml.py` reads (no anchors, no mu
 
 `.ai/okf/decisions/<x>.md` (`type: Decision`, card id `decisions/<x>`) records an owner decision; `.ai/okf/policies/<x>.md` (`type: Policy`, id `policies/<x>`) a durable agent rule from owner feedback. Required keys: `type` (must match the folder), `description`, `generated`, `sources` (list of `{id, resource}`; resource = HOM issue URL or a tracked repo file). Optional `title`, `domain`, `status`, `governance: constraint`. Body: Decision = Context/Decision/Consequences; Policy = Rules/Why/Check. Each folder has an `index.md` (no frontmatter) listing its cards; `.ai/okf/index.md` links both. Both folders are class C: a session proposes a new or changed card in a PR (distill-session), never writes it directly; local Claude memory keeps only current task state. `okf search --for-path <file> .ai` (okf-agent-memory) returns Module, Decision and Policy cards that govern a file.
 
-## Claims with evidence in code (HOM-455)
-
-A fact that changes with the code (version, flag, schedule, port, list; at most ~5 per card) can carry evidence: a footnote `[^c-<id>]` after the fact and a `sources` entry with the same id (OKF v0.3 §5.1, no footnote definition line), a GitHub URL with a line range and the hash of those lines:
-
-```yaml
-sources:
-  - {id: c-immich-pin, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L12-L14", x-homelab-sha: "a1b2c3d4e5f6"}
-```
-
-`x-homelab-sha` = first 12 hex of sha256 over the lines, trailing whitespace stripped, joined by `\n`. An id starting with `c-` is a claim and needs `x-homelab-sha` (and the reverse); other `sources` (memory cards) are untouched. States: `ok`; `moved` (same hash at another range of the same file); `stale` (the code under the evidence changed: re-check the fact); `missing` (file or range gone).
-
-- `python3 scripts/okf/claims.py check [CARD ...] [--json]`: state of every claim (default all cards; exit 1 when one is not ok).
-- `claims.py fix [CARD ...]`: rewrite the range of moved claims.
-- `claims.py pin CARD ID`: after checking the fact against the new code, store the new hash (fix the fact first if it changed).
-- `claims.py verify CARD [--by ACTOR]`: only when every claim is ok, append a `verified` event to the card and `factory.okf_card.verified` (data: card, claims, sha) to the ledger; a ledger error only warns.
-
 ## Checks
 
-`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, the v0.2 keys `updated` and `moved_to`, a `generated`/`verified` event without an actor and a UTC instant, a `status` outside the list, a `superseded_by` or relative `.md` body link that resolves to no file, `.ai/index.md` without `okf_version: "0.3"`, a sub-`index.md` or `log.md` with frontmatter, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches, a card without a known `domain` or listed outside its domain's index section, a `[^c-…]` footnote without its claim source or the reverse, a bad claim resource, and a `stale` or `missing` claim when the change touches its evidence file or its card (never for `PR_AUTHOR=renovate[bot]`). It warns on a claim not `ok` that the change does not touch (always for Renovate), on a `moved` claim, when `stale_after` is within 14 days, or past on an untouched card, and on an orphan card (no link from another card; indexes, `cross-cutting` cards and deprecated cards do not count) and prints the advisory `okf validate .ai --scorecard` summary when `~/.local/bin/okf` exists (`OKF_SCORECARD=0` turns it off). The OK line ends with trust tiers (like knowledge-compiler `vault-lint`): verified (a `verified` event at or after `generated.at`), unverified, deprecated. Memory cards fail on a type that does not match the folder, missing `sources`, a non-URL resource that is not a tracked file, or a card missing from the folder index. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
+`scripts/checks/check_okf.py` (run by `run_checks.py`) fails on: missing frontmatter keys above, the v0.2 keys `updated` and `moved_to`, a `generated`/`verified` event without an actor and a UTC instant, a `status` outside the list, a `superseded_by` or relative `.md` body link that resolves to no file, `.ai/index.md` without `okf_version: "0.3"`, a sub-`index.md` or `log.md` with frontmatter, a card over 60 lines, a card missing from `index.md`, a `code_refs` entry that matches no file, a changed file whose card did not change (no `OKF-unchanged`), a card past `stale_after` that the change touches, a card without a known `domain` or listed outside its domain's index section. It warns when `stale_after` is within 14 days, or past on an untouched card, and on an orphan card (no link from another card; indexes, `cross-cutting` cards and deprecated cards do not count) and prints the advisory `okf validate .ai --scorecard` summary when `~/.local/bin/okf` exists (`OKF_SCORECARD=0` turns it off). The OK line ends with trust tiers (like knowledge-compiler `vault-lint`): verified (a `verified` event at or after `generated.at`), unverified, deprecated. Memory cards fail on a type that does not match the folder, missing `sources`, a non-URL resource that is not a tracked file, or a card missing from the folder index. For service folders it also fails on a missing one of the five files, a YAML file that does not parse or lacks `service: <folder>`, and a card `domain` without `.ai/cezar/domains/<domain>.yaml` listing the service.
 
 `scripts/okf/service_facts.py` (run by `run_checks.py` on every change) fails when `generated.md` differs from what `deploy/` gives (fix: `python3 scripts/okf/service_facts.py --write <service>`) and the change (diff against `CEZ_BASE` or `main`) touches its inputs (`deploy/<service>/`, Homepage `services.yaml`, `deploy/nightly-backup/`, `scripts/okf/`, the service folder); otherwise, and always for `PR_AUTHOR=renovate[bot]`, it only warns. A broken `invariants.yaml` rule always fails.
 
