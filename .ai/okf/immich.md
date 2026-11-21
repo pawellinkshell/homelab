@@ -2,7 +2,7 @@
 type: Module
 description: Immich photo library in CT 101: storage, versions, read access for agents, duplicates (HOM-9).
 domain: personal-data
-code_refs: [scripts/immich/**, deploy/immich/**]
+code_refs: [scripts/immich/**, deploy/immich/**, deploy/immich-power-tools/**]
 docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
 generated: {by: claude-code/homelab, at: 2026-11-21T00:00:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
