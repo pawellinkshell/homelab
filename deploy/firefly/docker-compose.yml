@@ -23,7 +23,7 @@ services:
       retries: 10
     restart: unless-stopped
   app:
-    image: fireflyiii/core:version-6.7.9@sha256:d51ab6a3a7b91a5c892441578e0da7f2935f84f36bd1151fc3833acc6e060871
+    image: fireflyiii/core:version-6.7.9@sha256:1cb7e7bc050323e7b97a2cae2de1f48ac492d2b048fb092cdcc6f020417aea56
     depends_on:
       db:
         condition: service_healthy
@@ -57,7 +57,7 @@ services:
       SEND_TELEMETRY: "false"
     restart: unless-stopped
   importer:
-    image: fireflyiii/data-importer:version-2.3.5@sha256:59f2f26ddf6eb55e84ce0d571259c9aabd6ddfcc23dd4d3825ab01ad79e34930
+    image: fireflyiii/data-importer:version-2.3.5@sha256:ed964a235ed215d3b7f314d73122e2bb9adb9577889face56b72c1f5ddbd67eb
     depends_on:
       - app
     labels:
