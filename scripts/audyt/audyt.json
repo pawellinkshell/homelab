@@ -3311,14 +3311,6 @@
    "id": "R21"
   },
   {
-   "kind": "okf-vs-code",
-   "desc": "Karta: requirements-narzedzia.txt (iphone-kopia) bez PR-ów, ale renovate.json ma je we wzorcu i wyjątek !deploy/iphone-kopia/**. Karta nieaktualna.",
-   "severity": "med",
-   "area": "aktualizacje",
-   "id": "R22",
-   "issue": "HOM-419"
-  },
-  {
    "kind": "manual-to-automate",
    "desc": "deploy/unattended-upgrades/manifest.json targets 101-105,109: brak 106 nas, 107 lab, 108 bramka (konfig tylko przy utworz-ct.sh).",
    "severity": "med",
@@ -3361,22 +3353,6 @@
    "severity": "low",
    "area": "monitoring",
    "id": "R28"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "Karta opisuje krok OCR AI jako działający, a docker-compose.yml ma TERMINY_OCR_AI=0 (wyłączony do PR).",
-   "severity": "med",
-   "area": "paperless",
-   "id": "R29",
-   "issue": "HOM-419"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "deploy/paperless/README.md nadal opisuje ręczne kopiowanie przez ssh docker, mimo manifestu i app-deploy (karta to potwierdza).",
-   "severity": "low",
-   "area": "paperless",
-   "id": "R30",
-   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
@@ -3423,27 +3399,11 @@
    "issue": "HOM-417"
   },
   {
-   "kind": "okf-vs-code",
-   "desc": "Karta finance nie podaje harmonogramu cron.py (03:00); kontener cron tylko na liście.",
-   "severity": "low",
-   "area": "finanse",
-   "id": "R37",
-   "issue": "HOM-419"
-  },
-  {
    "kind": "manual-to-automate",
    "desc": "Importy CSV (Alior, PKO, Erste) i odnowienie zgody banków są ręczne, brak przypomnienia.",
    "severity": "low",
    "area": "finanse",
    "id": "R38"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "Karta: działa v3.3.6, main przypina v3.4.1 (deploy/immich/docker-compose.yml), niewdrożone; stan hosta niezweryfikowany.",
-   "severity": "med",
-   "area": "immich",
-   "id": "R39",
-   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
@@ -3477,22 +3437,6 @@
    "issue": "HOM-417"
   },
   {
-   "kind": "okf-vs-code",
-   "desc": "Karta media nie wspomina wymiana ani ezviz-proxy; wymiana ma manifest, ale nie ma jej w renowacja AUTO.",
-   "severity": "low",
-   "area": "media",
-   "id": "R44",
-   "issue": "HOM-419"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "beets zdjęty z WUD (wud.watch=false), aktualizacje tylko Renovate + ręczny build; ping Navidrome niezweryfikowany.",
-   "severity": "low",
-   "area": "media",
-   "id": "R45",
-   "issue": "HOM-419"
-  },
-  {
    "kind": "other",
    "desc": "vaultwarden: brak manifest.json i brak w pve-op [apps]; wdrożenie ręczne. HOM-359 planuje przeniesienie do CT 109.",
    "severity": "med",
@@ -3523,14 +3467,6 @@
    "id": "R49"
   },
   {
-   "kind": "okf-vs-code",
-   "desc": "Brak karty OKF dla SSO: wiedza tylko w deploy/pocket-id/README.md; HOM-359 planuje przeniesienie do CT 109.",
-   "severity": "med",
-   "area": "sso",
-   "id": "R50",
-   "issue": "HOM-419"
-  },
-  {
    "kind": "other",
    "desc": "Stare porty (Spliit 8120, wizjer 1984, Homepage 3000) omijają SSO do zamknięcia po tygodniu; sidecar Tailscale rozliczenia też.",
    "severity": "med",
@@ -3543,22 +3479,6 @@
    "severity": "low",
    "area": "sso",
    "id": "R52"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "docs/lenovo-pve.md:205 mówi, że HA jest pusty (bez integracji); karta i inne docs: Hue, Matter, Tuya, LG, Samsung wdrożone",
-   "severity": "med",
-   "area": "dom-ha",
-   "id": "R53",
-   "issue": "HOM-419"
-  },
-  {
-   "kind": "other",
-   "desc": "Karta smart-home nie wspomina pakietu deploy/ha-asus-ladowanie (HOM-20, niewdrożony); brak terminu wdrożenia",
-   "severity": "low",
-   "area": "dom-ha",
-   "id": "R54",
-   "issue": "HOM-419"
   },
   {
    "kind": "manual-to-automate",
@@ -3574,14 +3494,6 @@
    "severity": "low",
    "area": "dom-ha",
    "id": "R56"
-  },
-  {
-   "kind": "no-schedule",
-   "desc": "Brak osobnej kopii HA (tylko vzdump VM 100); karta nie opisuje backupu ani odtwarzania HA. Konfig HomeKit Bridge tylko w HA",
-   "severity": "low",
-   "area": "dom-ha",
-   "id": "R57",
-   "issue": "HOM-419"
   },
   {
    "kind": "other",
@@ -4382,6 +4294,11 @@
   }
  ],
  "timer_meta": {
+  "wiedza-budowa.timer": {
+   "name": "Wiedza: budowa grafu kart OKF",
+   "area": "monitoring",
+   "host": "CT 103"
+  },
   "vzdump-check.timer": {
    "name": "vzdump-check (sprawdzenie kopii)",
    "area": "kopie",
