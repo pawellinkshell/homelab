@@ -4,7 +4,7 @@ description: Start panel with one tile per host and app, host stats and aggregat
 domain: platform
 code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T12:41:29Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Homepage: dashboard in CT 109
