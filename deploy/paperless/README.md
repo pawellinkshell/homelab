@@ -337,11 +337,13 @@ Wzorzec jak w [Navidrome](../navidrome/README.md#tailscale): sidecar ma własny 
 
 iPhone w domu ma Tailscale wyłączony (On Demand), więc w domu używaj adresu LAN.
 
-## Wdrożenie (CT 101, `ssh docker`)
+## Wdrożenie (CT 101)
+
+Pliki z repo (lista w `manifest.json`: `docker-compose.yml`, skrypty `terminy/`, `schemat.py`, `ts-config/serve.json` i inne) wdraża `ssh pve-op app-deploy paperless`, nie ręczne kopiowanie. Po zmianie `terminy/Dockerfile` obraz trzeba zbudować ręcznie (`app-deploy` nie buduje). Pierwsze założenie stosu na czystym CT 101 (`ssh docker`):
 
 ```bash
 cd /opt/paperless                        # katalog założony przez root, własność claude
-# docker-compose.yml, ts-config/serve.json i schemat.py z repo; .env według .env.example (umask 077)
+# pliki z repo wdroży app-deploy; .env według .env.example (umask 077)
 mkdir -p data ts-state                   # pgdata i redisdata tworzą kontenery
 chmod 755 data ts-state                  # przy umask 077 Postgres nie startuje (niżej)
 mkdir -p /mnt/crucial/dokumenty/{media,consume,eksport}
