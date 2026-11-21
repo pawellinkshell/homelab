@@ -19,7 +19,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie historia [STOS] [-n 30] [--json]   # deploy history of a stack (HOM-386)
     zdarzenie noc YYYY-MM-DD [--json]   # backup steps of one night and what is missing
     zdarzenie czekanie [--days 30] [--json]   # owner answer times: median, longest (HOM-441)
-    zdarzenie typy                      # the event types with their meaning
+    zdarzenie typy [--json]             # the event types, their meaning and new name (HOM-442)
 
 Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
 fails them: a ledger error is a warning on stderr, the caller goes on.
@@ -80,6 +80,47 @@ TYPES = {
     "BACKUP_STEP_FAILED": (None, "a backup step ended with an error (data: noc, krok, opis)"),
 }
 ANSWERED = "factory.owner_ask.answered"
+
+# HOM-442: names of the old (UPPER_CASE) types in the convention <context>.<noun>.<past verb>
+# (decision .ai/okf/decisions/event-names.md). A reading aid only: old types stay what is
+# written and read, never renamed in place, so old ledger lines keep their meaning. Contexts
+# are keys of .ai/cezar/domains/*.yaml, except `factory` for factory-wide events (owner asks,
+# invariants; as factory.owner_ask.answered from HOM-441); names used in .ai/cezar/services/*/events.yaml
+# (`ledger:` field) must match this table (test). Every type added to TYPES from now on is
+# named in the new convention and is not listed here.
+NEW_NAMES = {
+    "TASK_READY": "planning.task.released",
+    "TASK_BLOCKED": "planning.task.blocked",
+    "TASK_SKIPPED": "planning.task.skipped",
+    "RUN_STARTED": "execution.run.started",
+    "SESSION_STOPPED": "execution.session.stopped",
+    "CHECK_PASSED": "verification.check.passed",
+    "CHECK_FAILED": "verification.check.failed",
+    "CI_FAILED": "verification.ci.failed",
+    "AUTOFIX_STARTED": "verification.autofix.started",
+    "AUTOFIX_GAVE_UP": "verification.autofix.abandoned",
+    "REVIEW_PASS": "verification.review.passed",
+    "REVIEW_FAIL": "verification.review.failed",
+    "MERGE_REFUSED": "integration.merge.refused",
+    "PR_MERGED": "integration.pr.merged",
+    "OWNER_ASKED": "factory.owner_ask.posted",
+    "INVARIANT_VIOLATED": "factory.invariant.violated",
+    "DEPLOYED": "deployments.change.deployed",
+    "DEPLOY_STARTED": "deployments.deploy.started",
+    "DEPLOY_FAILED": "deployments.deploy.failed",
+    "ROLLED_BACK": "deployments.version.restored",
+    "BACKUP_STEP_STARTED": "backup.step.started",
+    "BACKUP_STEP_DONE": "backup.step.finished",
+    "BACKUP_STEP_FAILED": "backup.step.failed",
+}
+NAME_RE = re.compile(r"^[a-z][a-z-]*\.[a-z][a-z_]*\.[a-z][a-z_]*$")
+
+
+def new_name(etype):
+    """The <context>.<noun>.<past verb> name of a type (itself when already new)."""
+    return NEW_NAMES.get(etype, etype)
+
+
 DEPLOY_TYPES = ("DEPLOY_STARTED", "DEPLOYED", "DEPLOY_FAILED", "ROLLED_BACK")
 BACKUP_TYPES = ("BACKUP_STEP_STARTED", "BACKUP_STEP_DONE", "BACKUP_STEP_FAILED")
 # Steps every night must have (HOM-386). None = a start is enough (the offsite copy runs
@@ -397,8 +438,14 @@ def cmd_czekanie(a):
 
 
 def cmd_typy(a):
+    if a.json:
+        print(json.dumps([{"type": t, "name": new_name(t), "state": state, "meaning": meaning}
+                          for t, (state, meaning) in TYPES.items()], ensure_ascii=False))
+        return 0
+    print("%-26s %-34s %-20s %s" % ("TYPE", "NAME (HOM-442)", "STATE", "MEANING"))
     for t, (state, meaning) in TYPES.items():
-        print("%-26s %-20s %s" % (t, state or "-", meaning))
+        name = new_name(t)
+        print("%-26s %-34s %-20s %s" % (t, "=" if name == t else name, state or "-", meaning))
     return 0
 
 
@@ -448,7 +495,8 @@ def main(argv=None):
     p.add_argument("--days", type=int, default=30, help="0 = all")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_czekanie)
-    p = sub.add_parser("typy", help="event types")
+    p = sub.add_parser("typy", help="event types with their <context>.<noun>.<past verb> name")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_typy)
     a = ap.parse_args(argv)
     try:
