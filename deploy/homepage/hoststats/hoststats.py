@@ -18,7 +18,7 @@ poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej mon
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
 Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
-GET /api/poza-domem.
+GET /api/poza-domem. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczyt i progi co linia kopii w /api/summary.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
@@ -1796,6 +1796,18 @@ def summary_backup(now):
     return 0, f"nocna kopia OK · koniec {when(end)}"
 
 
+def vzdump_render(now=None):
+    """Tile „Ostatni vzdump” (HOM-444): the same read and thresholds as the summary line."""
+    now = time.time() if now is None else now
+    lvl, txt = summary_backup(now)
+    with LOCK:
+        task = VZDUMP["task"] or {}
+    start, end = task.get("starttime"), task.get("endtime")
+    return {"stan": f"{DOT[lvl]} {txt}", "poziom": lvl,
+            "wynik": str(task.get("status") or "—")[:80] if end else ("w toku" if start else "—"),
+            "start": when(start) if start else "—", "koniec": when(end) if end else "—"}
+
+
 def summary_updates():
     pending, problems, flagged = 0, 0, 0
     rows = update_rows()
@@ -2294,6 +2306,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, dom_render())
         if parts == ["api", "poza-domem"]:
             return self._send(200, offsite_render())
+        if parts == ["api", "vzdump"]:
+            return self._send(200, vzdump_render())
         if parts == ["api", "terminy"]:
             return self._send(200, term_render())
         if parts == ["api", "terminy", "wiersze"]:
