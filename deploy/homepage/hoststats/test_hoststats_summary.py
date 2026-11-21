@@ -287,5 +287,33 @@ class UpdateRows(unittest.TestCase):
         self.assertEqual(self.h.history_label((0, 0, 0), (0, 0, 0), "%"), "— brak danych")
 
 
+class VzdumpTile(unittest.TestCase):
+    """GET /api/vzdump (HOM-444): the tile uses the summary's read and thresholds."""
+    setUp = Summary.setUp
+
+    def test_ok_matches_summary(self):
+        out = self.h.vzdump_render(self.now)
+        self.assertEqual(out["poziom"], 0)
+        self.assertEqual(out["wynik"], "OK")
+        self.assertEqual(out["stan"], "🟢 " + self.h.summary_backup(self.now)[1])
+        self.assertNotEqual(out["koniec"], "—")
+
+    def test_failed_and_running(self):
+        self.h.VZDUMP["task"] = {"status": "job errors", "starttime": self.now - 7200, "endtime": self.now - 7000}
+        out = self.h.vzdump_render(self.now)
+        self.assertEqual((out["poziom"], out["wynik"]), (2, "job errors"))
+        self.assertTrue(out["stan"].startswith("🔴 nocna kopia nieudana"))
+        self.h.VZDUMP["task"] = {"status": None, "starttime": self.now - 60}
+        out = self.h.vzdump_render(self.now)
+        self.assertEqual((out["poziom"], out["wynik"], out["koniec"]), (0, "w toku", "—"))
+
+    def test_stale_and_no_read(self):
+        self.h.VZDUMP["task"]["endtime"] = self.now - 40 * 3600
+        self.assertEqual(self.h.vzdump_render(self.now)["poziom"], 1)
+        self.h.VZDUMP.update(task=None, error="URLError: x")
+        out = self.h.vzdump_render(self.now)
+        self.assertEqual((out["poziom"], out["wynik"], out["start"]), (1, "—", "—"))
+
+
 if __name__ == "__main__":
     unittest.main()
