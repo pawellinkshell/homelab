@@ -83,6 +83,14 @@ class Deploys(unittest.TestCase):
         ev = zh.deploy_events({**DEPLOY, "rc": 5, "msg": "files installed, then failed"}, no_images)
         self.assertEqual([e["type"] for e in ev], ["DEPLOY_STARTED", "DEPLOY_FAILED"])
 
+    def test_failed_after_install_with_rc_3_or_4(self):
+        # pve-op logs these as executed (is-active exits 3 for an inactive unit)
+        for rc in (3, 4):
+            ev = zh.deploy_events({**DEPLOY, "decision": "executed", "rc": rc,
+                                   "msg": "files installed, then failed: systemctl is-active"},
+                                  no_images)
+            self.assertEqual([e["type"] for e in ev], ["DEPLOY_STARTED", "DEPLOY_FAILED"], rc)
+
     def test_rollback_and_component_and_self_update(self):
         ev = zh.deploy_events({**DEPLOY, "op": "app-rollback", "request": "app-rollback poczta",
                                "changed": []}, no_images)

@@ -902,7 +902,7 @@ def deploy(p, pol, now, entry, mode):
         rc = run(c, TIMEOUTS["restart"]).returncode
         if rc != 0:
             return finish(entry, rc, f"files installed, then failed: {' '.join(c)} (exit {rc}); "
-                          f"previous files in {entry['backup']}")
+                          f"previous files in {entry['backup']}", decision="executed")
     print(f"installed {len(changes)} file(s); previous versions in {entry['backup']}")
     return finish(entry, 0, "ok")
 
@@ -1149,7 +1149,7 @@ def app_deploy(p, pol, now, entry, mode):
     if failed:
         rc, why = failed
         return finish(entry, rc, f"files installed, then {why}; previous files in {backup} "
-                      f"(app-rollback {stack})")
+                      f"(app-rollback {stack})", decision="executed")
     print(f"installed {len(changes)} file(s); previous versions in {backup}")
     return finish(entry, 0, "ok")
 
@@ -1324,7 +1324,8 @@ def app_rollback(p, pol, now, entry, mode):
         return finish(entry, 1, "previous files restored, but docker compose config failed")
     failed = compose_up(ct, root, restarts, entry)
     if failed:
-        return finish(entry, failed[0], f"previous files restored, then {failed[1]}")
+        return finish(entry, failed[0], f"previous files restored, then {failed[1]}",
+                      decision="executed")
     print(f"rolled back {len(files)} file(s) of {stamp}")
     return finish(entry, 0, "rolled back")
 
@@ -1341,7 +1342,8 @@ def diag(p, entry):
         if r.stderr:
             sys.stderr.write(r.stderr[-500:])
         rc = rc or r.returncode
-    return finish(entry, rc, "ok" if rc == 0 else f"command exit {rc}", quiet=True)
+    return finish(entry, rc, "ok" if rc == 0 else f"command exit {rc}", decision="executed",
+                  quiet=True)
 
 
 def diag_sums(tname, pol):
@@ -1634,6 +1636,9 @@ def execute(p, entry):
 
 
 def finish(entry, rc, msg, decision=None, quiet=False, summary=True, **extra):
+    # Default: rc 2/3/4 are pve-op's own refusals (usage, policy, precondition). Once a
+    # command ran (files installed, unit restarted) callers pass decision="executed", so a
+    # failed deploy whose last step exited 3 or 4 is not logged as a refusal.
     decision = decision or ("denied" if rc in (2, 3, 4) else "executed")
     if not quiet and rc != 0:
         print(f"pve-op: {msg}", file=sys.stderr)

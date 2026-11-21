@@ -702,7 +702,7 @@ class DeployBase(unittest.TestCase):
                 elif sub[0] == "ps":
                     out = "".join(f"{x} {self.state.get(x, 'running')}\n" for x in self.services)
         if any(" ".join(argv).endswith(x) for x in self.fail):
-            rc = 1
+            rc = getattr(self, "fail_rc", 1)
         if not text and isinstance(out, str):
             out = out.encode()
         return mock.Mock(returncode=rc, stdout=out, stderr="" if text else b"")
@@ -855,6 +855,19 @@ class Deploy(DeployBase):
         self.assertIn("previous files in", out)
         with open(os.path.join(self.last()["backup"], "104/etc/caddy/Caddyfile")) as f:
             self.assertEqual(f.read(), "old\n")
+
+    def test_failed_after_install_with_rc_3_or_4_is_executed_not_denied(self):
+        # is-active exits 3 for an inactive unit: a failed deploy, not a refusal
+        m = {"targets": ["104"], "files": [
+            fe("/etc/caddy/Caddyfile", src="Caddyfile", restart=["caddy.service"])]}
+        for i, rc_fail in enumerate((3, 4)):
+            self.commit({"deploy/cezar/manifest.json": m,
+                         "deploy/cezar/Caddyfile": f":80{i}\n"})
+            self.fail, self.fail_rc = {"is-active --quiet -- caddy.service"}, rc_fail
+            rc, out = self.main("deploy", "cezar")
+            self.assertEqual(rc, rc_fail, out)
+            self.assertEqual(self.last()["decision"], "executed")
+            self.assertIn("files installed, then failed", self.last()["msg"])
 
     def test_night_only_and_backup_window(self):
         m = {"targets": ["101"], "files": [fe("/etc/apt/apt.conf.d/20x", src="20x")]}
@@ -1545,6 +1558,22 @@ class AppDeploy(DeployBase):
         rc, out = self.main("app-deploy", "homepage")
         self.assertEqual(rc, 1, out)
         self.assertIn("docker compose up -d", out)
+
+    def test_failed_up_with_rc_3_is_executed_not_denied(self):
+        self.hp_commit()
+        self.fail, self.fail_rc = {"up -d"}, 3
+        rc, out = self.main("app-deploy", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(self.last()["decision"], "executed")
+        self.deployed_rollback_rc3()
+
+    def deployed_rollback_rc3(self):
+        self.fail = set()
+        self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
+        self.fail, self.fail_rc = {"up -d"}, 3
+        rc, out = self.main("app-rollback", "homepage")
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(self.last()["decision"], "executed")
 
     def test_can_i_validates_the_manifest(self):
         self.hp_commit()
