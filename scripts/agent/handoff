@@ -47,8 +47,9 @@ Guards (exit codes):
        idle    -> `claude logs <id>`: final report -> `claude stop <id>`, retry once;
                   a question to the owner -> as blocked
     9  weekly limit (HOM-340): the forecast of .claude/hooks/limit-guard.py says the weekly
-       limit reaches 100% before its reset; only --urgent sessions start, and any session
-       started while the forecast is "over" runs on Sonnet instead of Opus. The decision is
+       limit reaches 100% before its reset; only --urgent or --on-demand sessions start.
+       --urgent (an incident) runs on Sonnet instead of Opus; --on-demand (the owner asked
+       for the session, HOM-458) keeps the --model it was given. The decision is
        logged to the limit-guard decisions.jsonl. HANDOFF_WEEK_GUARD=0 turns this guard off.
 Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
 """
@@ -438,7 +439,7 @@ def guards(now, issue="", urgent=False, wk=(None, None)):
     lg, fw = wk
     wtxt = "?" if fw is None else f"{fw['pct']}%, about {fw['projected']}% at the reset"
     if fw is not None and fw["state"] == "over" and not urgent:
-        return 9, (f"weekly Claude limit: {lg.week_why(fw)}. Only --urgent sessions start until "
+        return 9, (f"weekly Claude limit: {lg.week_why(fw)}. Only --urgent or --on-demand sessions start until "
                    "the forecast drops under 100% or the limit resets; park the next step in "
                    "Linear (agent checkpoint) and archive this session")
     return 0, (f"ok ({n}/{DAILY_LIMIT} today, 5 h limit {'?' if pct is None else f'{pct}%'}, "
@@ -512,7 +513,10 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="only check the guards")
     ap.add_argument("--urgent", action="store_true",
                     help="start even when the weekly forecast is over 100%% (HOM-340): broken "
-                         "deploy, red main, rollback, an owner request; still runs on Sonnet")
+                         "deploy, red main, rollback; still runs on Sonnet")
+    ap.add_argument("--on-demand", action="store_true",
+                    help="start even when the weekly forecast is over 100%% because the owner "
+                         "asked for it (HOM-458); keeps --model, logged as on-demand")
     ap.add_argument("--tree", nargs="?", const="", default=None, metavar="HOM-xx",
                     help="print the session chains from the log (optionally for one issue)")
     ap.add_argument("--model", default="opus", choices=["opus", "sonnet", "haiku"],
@@ -531,7 +535,7 @@ def main(argv=None):
         return 2
 
     wk = week()
-    code, msg = guards(now, a.issue, a.urgent, wk)
+    code, msg = guards(now, a.issue, a.urgent or a.on_demand, wk)
     if a.check or code:
         if code == 9 and not a.check:
             week_log(*wk, "refused", a.issue, a.model)
@@ -552,7 +556,9 @@ def main(argv=None):
 
     # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
     cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
-    if wk[1] is not None and wk[1]["state"] == "over":
+    if wk[1] is not None and wk[1]["state"] == "over" and a.on_demand:
+        week_log(*wk, "on-demand", a.issue, a.model)
+    elif wk[1] is not None and wk[1]["state"] == "over":
         week_log(*wk, "urgent" + ("-sonnet" if a.model == "opus" else ""), a.issue, a.model)
         if a.model == "opus":
             print("handoff: weekly limit forecast over 100%: model opus -> sonnet (HOM-340)",

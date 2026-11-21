@@ -20,7 +20,7 @@ Weekly limit (HOM-340): on every check, whatever the context size, the `limit_ty
 is sampled into its own history and forecast to the weekly reset (week_forecast); a change of
 state is logged and told once per session (the owner also gets a Polish warning).
 scripts/agent/handoff reads the same forecast through week_status(): while it is `over`, only
---urgent sessions start, and they run on Sonnet.
+--urgent sessions (on Sonnet) and --on-demand sessions (owner asked, HOM-458) start.
 
 Progress mode (agents call it at each stage; the format is in the OKF card token-economy):
     python3 .claude/hooks/limit-guard.py progress <stage> [--criteria 3/5] [--issue HOM-xx]
@@ -92,7 +92,7 @@ WARN_PL = {
 }
 WEEK_MESSAGES = {
     "over": ("Limit guard (HOM-340): the weekly limit will reach 100% before its reset ({why}). "
-             "scripts/agent/handoff now starts only --urgent sessions and runs them on Sonnet. "
+             "scripts/agent/handoff now starts only --urgent sessions (on Sonnet) and --on-demand ones (owner asked). "
              "Finish this unit economically (read ranges, no subagents, no extra review rounds); "
              "park non-urgent next steps in Linear instead of handing off."),
     "ok": ("Limit guard (HOM-340): the weekly forecast is back under 100% ({why}); handoff "
@@ -100,7 +100,7 @@ WEEK_MESSAGES = {
 }
 WEEK_WARN_PL = {
     "over": "Strażnik limitu: limit tygodniowy dojdzie do 100% przed odnowieniem ({why}). "
-            "Nowe sesje w tle startują tylko pilne (--urgent) i na Sonnecie.",
+            "Nowe sesje w tle startują tylko pilne (--urgent, na Sonnecie) albo na Twoją prośbę (--on-demand).",
     "ok": "Strażnik limitu: prognoza limitu tygodniowego znów poniżej 100% ({why}).",
 }
 
