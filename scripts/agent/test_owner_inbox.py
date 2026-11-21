@@ -237,6 +237,9 @@ class OwnerInboxTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--name") + 1], "Właściciel · do zrobienia")
         self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")
         self.assertIn("PushNotification", cmd[-1])
+        # HOM-467: the session starts in the main checkout, not in the worktree the timer uses.
+        self.assertEqual(run.call_args[1]["cwd"], self.m.MAIN)
+        self.assertEqual(self.m.MAIN, Path.home() / "homelab")
 
 
 if __name__ == "__main__":
