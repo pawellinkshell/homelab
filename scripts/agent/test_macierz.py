@@ -182,6 +182,31 @@ class PathsTest(unittest.TestCase):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_exhausted_window_blocks_all_but_running(self):
+        inp = copy.deepcopy(BASE)
+        inp["events"].append({"v": 1, "ts": "2026-11-20T10:00:00+01:00", "issue": None,
+                              "type": "ai-capacity.window.exhausted", "session": None,
+                              "source": "pojemnosc",
+                              "data": {"okno": "5h", "pct": 100, "reset": "2026-11-20T12:00+01:00"}})
+        inp["now"] = 1795165200.0  # 2026-11-20 10:00 +01:00, before the reset
+        got = rows(inp)
+        self.assertEqual(got["HOM-1"]["status"], "blocked")
+        self.assertIn("capacity", rules(got["HOM-1"]))
+        self.assertIn("limit 5 h wyczerpany", got["HOM-1"]["reasons"][0]["detail"])
+        self.assertFalse(any(r["executable"] for r in got.values()))
+        self.assertEqual(got["HOM-7"]["status"], "running")
+        self.assertNotIn("capacity", rules(got["HOM-7"]))
+        # no TASK_BLOCKED per issue only because of the window
+        before = {e[1] for e in mz.changes(list(rows(copy.deepcopy(BASE)).values()), BASE["events"])}
+        self.assertEqual({e[1] for e in mz.changes(list(got.values()), BASE["events"])}, before)
+        # reset passed: the window no longer blocks, even before its renewed event
+        inp["now"] = 1795165200.0 + 3 * 3600
+        self.assertTrue(rows(inp)["HOM-4"]["executable"])
+        # renewed event: not blocked, without `now` too
+        inp.pop("now")
+        inp["events"].append(dict(inp["events"][-1], type="ai-capacity.window.renewed"))
+        self.assertTrue(rows(inp)["HOM-4"]["executable"])
+
     def test_changes_only_when_decision_differs(self):
         rs = mz.evaluate(copy.deepcopy(BASE))["rows"]
         first = mz.changes(rs, [])

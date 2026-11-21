@@ -172,6 +172,6 @@ Właściciel przyjął wszystkie rekomendacje. Obowiązują od teraz:
 2. HOM-440: `events.yaml` dla poczty, Firefly, nocy kopii, pve-op i głosu, wzorem Paperless. Katalogi są w `.ai/cezar/services/{poczta,firefly,nightly-backup,pve-op,glos}/`; przedrostek nazwy to klucz kontekstu z pliku domeny (`mail`, `finance`, `backup`, `deployments`, `host-access`, `voice`). Zdarzenia, których żaden kod jeszcze nie zapisuje, mają `status: proposed` (np. „Noc sprawdzona” = `backup.night.checked`).
 3. HOM-441 (zrobione): zdarzenie `factory.owner_ask.answered` i czas czekania w raporcie nadzorcy.
 4. HOM-18: krok „odtworzenie” w nocy kopii z próbnym przywróceniem jednego CT.
-5. HOM-442: mapowanie starych typów dziennika na przyjętą konwencję nazw (sama konwencja jest już w karcie `agent-workflow`).
+5. HOM-442: mapowanie starych typów dziennika na przyjętą konwencję nazw — zrobione: `zdarzenie typy` i tabela w karcie `agent-workflow`; stare wpisy zostają bez zmian.
 6. HOM-443: kontekst „Pojemność AI”, zdarzenia okna limitu w dzienniku.
 7. HOM-401: naprawa i odszumienie `TASK_BLOCKED`.
