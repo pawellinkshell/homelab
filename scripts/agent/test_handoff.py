@@ -417,6 +417,16 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual([x["decision"] for x in self.decisions() if x["kind"] == "handoff"],
                          ["urgent-sonnet"])
 
+    def test_weekly_limit_on_demand_keeps_model(self):
+        self.week_usage(87)
+        r = self.run_h("--issue", "HOM-82", "--on-demand", "--model", "opus",
+                       "Continue HOM-82: the owner asked for this session")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--model opus", (self.tmp / "args").read_text())
+        self.assertEqual(self.log()[0]["model"], "opus")
+        self.assertEqual([x["decision"] for x in self.decisions() if x["kind"] == "handoff"],
+                         ["on-demand"])
+
     def test_weekly_limit_ok_or_off(self):
         self.week_usage(40)
         r = self.run_h("--check")
