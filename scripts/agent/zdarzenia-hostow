@@ -22,7 +22,7 @@ Nights before the first backup event in the ledger are not judged (recording not
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
     zdarzenia-hostow cykl                      # both imports, yesterday's night, after 07:30 today's
-    zdarzenia-hostow install-cron              # user crontab line, every 15 min (CT 103)
+    zdarzenia-hostow install-cron [--dry-run]  # user crontab line, every 15 min (CT 103)
 
 Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
 """
@@ -308,6 +308,9 @@ def cmd_install_cron(a, events):
     lines = cur.stdout.splitlines() if cur.returncode == 0 else []
     if any("zdarzenia-hostow cykl" in x for x in lines):
         print("zdarzenia-hostow: cron line already installed")
+        return 0
+    if a.dry_run:
+        print("zdarzenia-hostow: would install (dry run):\n%s" % CRON_LINE)
         return 0
     (Path.home() / ".local/state/homelab").mkdir(parents=True, exist_ok=True)
     r = subprocess.run(["crontab", "-"], input="\n".join(lines + [CRON_LINE]) + "\n",
