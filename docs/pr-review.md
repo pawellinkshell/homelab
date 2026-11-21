@@ -117,14 +117,14 @@ Repo jest prywatne, a GitHub Free nie ma dla niego ochrony gałęzi. Strażnikie
 
 ## Etykiety PR (HOM-462)
 
-Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, stan recenzji i to, co czeka na wdrożenie. Nadaje je `scripts/agent/pr-etykiety <PR>` (`--dry-run` tylko wypisuje). Uruchamiają go: hook po `gh pr create`, `pr-review` po wyniku, `automerge` po scaleniu i workflow `pr-etykiety.yml` na runnerze w CT 105.
+Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, stan recenzji i to, co czeka na wdrożenie. Nadaje je `scripts/agent/pr-etykiety <PR>` (`--dry-run` tylko wypisuje). Uruchamiają go: hook po `gh pr create`, `pr-review` po wyniku, `automerge` po scaleniu. Workflow `.github/workflows/pr-etykiety.yml` (runner w CT 105, przy każdym pushu i scaleniu) dodaje właściciel po scaleniu HOM-462; dopóki go nie ma, sam nowy push nie zdejmuje etykiety `recenzja:*` — zrobi to dopiero kolejne uruchomienie skryptu.
 
 | Grupa | Etykiety | Skąd |
 |---|---|---|
 | Klasa | `klasa:A`, `klasa:B`, `klasa:C` | pliki PR i reguły `automerge`; `klasa:C` = scala właściciel |
 | Obszar | `obszar:<karta>` | karta OKF, której `code_refs` albo `docs` obejmują plik |
 | Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
-| Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; nowy push bez recenzji zdejmuje etykietę |
+| Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
 | Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
 | Wdrożenie | `do-wdrożenia` → `wdrożone` | scalony PR ze zmianą w `deploy/<x>/`; agent przełącza `--wdrozone` po wdrożeniu i sprawdzeniu |
 
