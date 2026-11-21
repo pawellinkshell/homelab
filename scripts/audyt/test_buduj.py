@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import buduj  # noqa: E402
+import kafelki  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -109,6 +110,46 @@ class MermaidTest(unittest.TestCase):
         import strony
         out = strony.render([{"plik": "a.html", "tytul": "A"}], {}, "__DANE__<!--__MERMAID__-->", "<s>")
         self.assertTrue(out["a.html"].endswith("<s>"))
+
+
+class TileMapTest(unittest.TestCase):
+    """The tile map on „Panel Homepage” follows services.yaml (HOM-447)."""
+
+    SERVICES = "# c\n- Stan:\n    - Audyt:\n        href: x\n    # - Stary:\n- Hosty:\n    - \"CT 101\":\n"
+    SETTINGS = "title: x\nlayout:\n  Stan:\n    tab: Start\n  Hosty:\n    style: row\n    tab: Infra\nother:\n  Z:\n    tab: no\n"
+
+    def test_parse(self):
+        self.assertEqual(kafelki.tiles(self.SERVICES), [("Stan", "Audyt"), ("Hosty", "CT 101")])
+        self.assertEqual(kafelki.tabs(self.SETTINGS), {"Stan": "Start", "Hosty": "Infra"})
+
+    def test_rows_in_panel_order(self):
+        rows = kafelki.rows({"Hosty / CT 101": ["b"], "Stan / Audyt": ["a"]}, self.SERVICES, self.SETTINGS)
+        self.assertEqual(rows, [["Start", "Stan", "Audyt", "a"], ["Infra", "Hosty", "CT 101", "b"]])
+
+    def test_drift_stops_the_build(self):
+        with self.assertRaises(SystemExit) as e:
+            kafelki.rows({"Stan / Audyt": ["a"], "Stan / Stary": ["x"]}, self.SERVICES, self.SETTINGS)
+        self.assertIn("„Hosty / CT 101” has no entry", str(e.exception))
+        self.assertIn("„Stan / Stary” is not a tile", str(e.exception))
+
+    def test_real_config_matches_yaml(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("no PyYAML (CI has it)")
+        services = yaml.safe_load(kafelki.SERVICES.read_text(encoding="utf-8"))
+        want = [(g, t) for grp in services for g, ts in grp.items() for item in ts for t in item]
+        self.assertEqual(kafelki.tiles(kafelki.SERVICES.read_text(encoding="utf-8")), want)
+        layout = yaml.safe_load(kafelki.SETTINGS.read_text(encoding="utf-8"))["layout"]
+        self.assertEqual(kafelki.tabs(kafelki.SETTINGS.read_text(encoding="utf-8")),
+                         {g: v["tab"] for g, v in layout.items() if "tab" in v})
+
+    def test_page_lists_every_tile(self):
+        PagesTest.setUpClass()
+        page = [p for p in PagesTest.pages if p.get("tytul") == "Panel Homepage"][0]
+        table = page["tabele"][0]
+        tiles = kafelki.tiles(kafelki.SERVICES.read_text(encoding="utf-8"))
+        self.assertEqual([tuple(r[1:3]) for r in table["wiersze"]], tiles)
 
 
 class FreshnessTest(unittest.TestCase):

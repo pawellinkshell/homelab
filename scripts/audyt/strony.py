@@ -9,12 +9,15 @@ Each page is a dict rendered by strona.html (client side, same file for every pa
 Extra pages from other issues: scripts/audyt/strony/<name>.json with the same keys (tytul, kolejnosc,
 opis required); when scripts/audyt/strony/<name>.html exists it is used as the template instead and
 `/*__DANE__*/` is replaced by the page JSON plus "nav" and `<!--__MERMAID__-->` by the script tags of
-the vendored Mermaid parts.
+the vendored Mermaid parts. A table with "opisy_kafelkow" instead of "wiersze" gets its rows from the
+Homepage config (kafelki.py, HOM-447).
 """
 import json
 import re
 from collections import Counter, OrderedDict
 from pathlib import Path
+
+import kafelki
 
 HERE = Path(__file__).resolve().parent
 EXTRA = HERE / "strony"
@@ -379,7 +382,7 @@ def page_luki(data):
 def extra_pages():
     pages = []
     for path in sorted(EXTRA.glob("*.json")) if EXTRA.is_dir() else []:
-        p = json.loads(path.read_text(encoding="utf-8"))
+        p = kafelki.fill(json.loads(path.read_text(encoding="utf-8")))
         for key in ("tytul", "kolejnosc", "opis"):
             if key not in p:
                 raise SystemExit(f"{path.relative_to(HERE.parents[1])}: missing key {key}")

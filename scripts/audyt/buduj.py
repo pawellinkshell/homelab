@@ -6,7 +6,8 @@ Inputs (all from the repo, nothing from hosts):
                              lifecycle, mismatches, graph nodes/edges, extra schedules (cron, containers)
 - deploy/**/*.timer, *.timer.conf   systemd schedules (OnCalendar, OnUnitActiveSec) -> timeline
 - deploy/*/manifest.json, deploy/pve-op/policy.toml [apps] stacks   -> coverage: how each part deploys
-- deploy/homepage/config/services.yaml   -> coverage: Homepage tile
+- deploy/homepage/config/services.yaml   -> coverage: Homepage tile; tile map of „Panel Homepage”
+                             (with settings.yaml tabs, kafelki.py, HOM-447)
 - docs/service-addresses.md   -> address table (service, host, IP, port, Tailscale)
 - .ai/okf/index.md   -> list of OKF cards
 - scripts/audyt/szablon.html   page template; the data replaces the __DATA__ marker
