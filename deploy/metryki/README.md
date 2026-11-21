@@ -2,7 +2,7 @@
 
 Zbieracz metryk **każdego kontenera i stosu** w CT 101 ([HOM-360](https://linear.app/pawel-linkshell-homelab/issue/HOM-360)): pamięć, CPU, ruch sieciowy, odczyt i zapis dysku, zajętość dysku. Proxmox pokazuje tylko sumę dla całego CT, a Beszel nie ma I/O dysku, zajętości ani sumy per stos. Pełny opis i znaczenie liczb: [docs/monitoring.md](../../docs/monitoring.md#metryki-każdego-stosu-i-kontenera).
 
-Wyjście: `http://192.168.51.12:8180/metrics` (format Prometheusa, tylko liczby i nazwy, bez sekretów) i `http://192.168.51.12:8180/zdrowie`. `GET /zdrowie/<projekt compose>` ([HOM-424](https://linear.app/pawel-linkshell-homelab/issue/HOM-424)) zwraca 200, gdy wszystkie kontenery stosu działają i żaden nie jest `unhealthy`, 503, gdy któryś stoi albo lista jest starsza niż minuta, i 404 dla nieznanego stosu. Tak Homepage sprawdza stosy CT 101 słuchające tylko na `127.0.0.1` (kafelek „Wymiana plików”). Sam stos nie ma strony: wykresy i tabelę stosów pokaże pulpit Grafany w CT 109 „krytyczne” (osobny krok po [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)).
+Wyjście: `http://192.168.51.12:8180/metrics` (format Prometheusa, tylko liczby i nazwy, bez sekretów) i `http://192.168.51.12:8180/zdrowie`. `GET /zdrowie/<projekt compose>` ([HOM-424](https://linear.app/pawel-linkshell-homelab/issue/HOM-424)) zwraca 200, gdy wszystkie kontenery stosu działają i żaden nie jest `unhealthy`, 503, gdy któryś stoi albo lista jest starsza niż minuta, i 404 dla nieznanego stosu. Parametr `?uslugi=a,b` wymaga też, żeby każda z tych usług compose miała kontener (kontener, którego nie ma, nie jest „zatrzymany”, więc bez tego sonda by go nie zauważyła). Tak Homepage sprawdza stosy CT 101 słuchające tylko na `127.0.0.1` (kafelek „Wymiana plików”). Sam stos nie ma strony: wykresy i tabelę stosów pokaże pulpit Grafany w CT 109 „krytyczne” (osobny krok po [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)).
 
 ## Kontenery
 
@@ -25,7 +25,7 @@ ssh pve-op mkdir-app 101 metryki   # tylko pierwszy raz
 python3 scripts/smoke/wdroz.py metryki
 ```
 
-Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": …}` poniżej 60; `curl -s http://192.168.51.12:8180/zdrowie/wymiana` → 200 `"ok": true`.
+Sprawdzenie: `curl -s http://192.168.51.12:8180/zdrowie` → `{"stats_wiek_s": …}` poniżej 60; `curl -s 'http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale'` → 200 `"ok": true` (503 z `brakujace_uslugi`, dopóki sidecar Tailscale nie działa).
 
 ## Kopia i aktualizacje
 
