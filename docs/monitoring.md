@@ -20,7 +20,7 @@ Oba działają w stosie Homepage w CT 109 „krytyczne” (`deploy/homepage/dock
 
 ### Gatus
 
-- Konfiguracja wyłącznie z repo: `deploy/homepage/gatus/config.yaml` (sondy jak `siteMonitor` na kafelkach + hosty, router, DNS AdGuard). Zmiana = PR, potem `app-deploy homepage` (restart `gatus`).
+- Konfiguracja wyłącznie z repo: `deploy/homepage/gatus/config.yaml` (sondy jak `siteMonitor` na kafelkach + hosty, router, DNS AdGuard). Każda usługa z kafelkiem ma sondę ([HOM-426](https://linear.app/pawel-linkshell-homelab/issue/HOM-426)); usługi bez HTTP w LAN (asystent głosowy na Wyoming, Vaultwarden tylko w tailnecie) Gatus i kafelek sprawdzają przez `http://192.168.51.12:8180/zdrowie/<stos>?uslugi=…` (metryki CT 101: każdy kontener stosu działa). Zmiana = PR, potem `app-deploy homepage` (restart `gatus`).
 - Każda sonda HTTP ma warunek `[CONNECTED] == true`. Bez niego brak połączenia (status 0) spełniał `[STATUS] < 500` i sonda była zielona mimo błędu ([HOM-308](https://linear.app/pawel-linkshell-homelab/issue/HOM-308)).
 - ASUS (PVE `:8006`, PBS `:8007`): Gatus pyta hoststats (`GET /api/asus/dostepnosc/pve` i `/pbs`), bo przerwa techniczna Gatusa wycisza tylko powiadomienia, a wynik i tak trafia do historii. hoststats łączy się z portem ASUS-a: działa → zielony; nie odpowiada poza oknem backupu → zielony z opisem „uśpiony”; nie odpowiada w oknie 02:05–04:40 → czerwony.
 - Home Assistant: sonda na `http://192.168.51.11` (port 80; 8123 jest zamknięty).

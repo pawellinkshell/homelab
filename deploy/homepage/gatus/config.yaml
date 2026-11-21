@@ -121,6 +121,48 @@ endpoints:
     url: "http://192.168.51.12:8190"
     interval: 5m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
+  # HOM-426: usługi z kafelkiem, które nie miały sondy. Login (401) = działa, stąd < 500.
+  # Stosy bez HTTP w LAN (Wyoming, tylko tailnet) pytamy o kontenery w metrykach CT 101.
+  - name: Wizjer EZVIZ
+    group: Aplikacje
+    url: "http://192.168.51.12:1984/"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
+  - name: Asystent głosowy
+    group: Aplikacje
+    url: "http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
+  - name: Vaultwarden
+    group: Aplikacje
+    url: "http://192.168.51.12:8180/zdrowie/vaultwarden?uslugi=vaultwarden,tailscale"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
+  - name: Pytania do Claude'a
+    group: Aplikacje
+    url: "http://192.168.51.12:11434/api/tags"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Metryki stosów CT 101
+    group: Aplikacje
+    url: "http://192.168.51.12:8180/zdrowie"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
+  - name: WUD (CT 109)
+    group: Aplikacje
+    url: "http://192.168.51.26:8190"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
+  - name: Cezar
+    group: Agenci
+    url: "http://192.168.51.16/"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
+  - name: HTTPS w domu (lab.home)
+    group: Sieć
+    url: "http://192.168.51.24/homelab-ca.crt"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Bramka podglądu
     group: Agenci
     url: "http://192.168.51.25:8200/zdrowie"
