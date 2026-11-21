@@ -93,7 +93,11 @@ class UnitTest(unittest.TestCase):
     def test_class_c(self):
         for p in ("CLAUDE.md", ".claude/skills/model-routing/SKILL.md", ".claude/settings.json",
                   ".ai/cezar/workflows/pr-review.yaml", ".github/workflows/a.yml", ".github/CODEOWNERS",
-                  "scripts/agent/automerge", "scripts/agent/test_automerge.py",
+                  "scripts/agent/automerge", "scripts/agent/test_automerge.py", "scripts/agent/zdarzenie",
+                  "scripts/checks/check_okf.py", "scripts/agent/sub/test_x.py", "scripts/agent/test_x.sh",
+                  ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md", ".ai/cezar/services/s/agent.yaml",
+                  ".ai/cezar/services/s/invariants.yaml", ".ai/verifiability-matrix.json",
+                  ".ai/cezar/domains/sub/x.yaml", ".ai/cezar/domains/../workflows/x.yaml",
                   "scripts/checks/run_checks.py", "scripts/jev/jev.py", "scripts/jev/README.md",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
                   "deploy/claude-code/managed-settings.json", "deploy/cezar/README.md",
@@ -103,7 +107,7 @@ class UnitTest(unittest.TestCase):
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   "deploy/poczta/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
-                  "deploy//homepage/x", ".ai/okf-format.md", ".ai/cezar/eval/key.json",
+                  "deploy//homepage/x", ".ai/okf-format.md.bak", ".ai/cezar/eval/key.json",
                   ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/okf/CLAUDE.md", ".ai/okf/../cezar/x.md",
                   ".ai/okf/.claude/x.md", ".ai/okf/"):
             self.assertEqual(am.classify(p), "C", p)
@@ -130,13 +134,28 @@ class UnitTest(unittest.TestCase):
         r = am.file_reasons([mod(".ai/okf/nas.md", "removed")])
         self.assertEqual(r, ["removal outside docs/: .ai/okf/nas.md"])
 
+    def test_hom460_free_files_are_class_a(self):
+        # HOM-460: tests, the OKF format guide, domain glossaries and event catalogues
+        for p in ("scripts/agent/test_handoff.py", "scripts/checks/test_check_okf.py",
+                  ".ai/okf-format.md", ".ai/cezar/domains/agent-factory.yaml",
+                  ".ai/cezar/services/paperless/events.yaml"):
+            self.assertEqual(am.classify(p), "A", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [])
+        # the guard of the class lists and the scripts under test stay with the owner
+        for p in ("scripts/agent/test_automerge.py", "scripts/agent/handoff", "scripts/checks/run_checks.py",
+                  "scripts/jev/test_jev.py", "scripts/agent/test_x/conftest.py",
+                  "scripts/checks/../agent/test_x.py", ".ai/cezar/services/paperless/events.yaml.bak"):
+            self.assertEqual(am.classify(p), "C", p)
+        self.assertEqual(am.file_reasons([mod("scripts/agent/test_handoff.py"), mod("scripts/agent/handoff")]),
+                         ["class C (owner only): scripts/agent/handoff"])
+
     def test_cezar_service_cards_are_class_a(self):
         # HOM-400: card.md and generated.md of a service folder are class A, the rest stays C
         for p in (".ai/cezar/services/paperless/card.md", ".ai/cezar/services/paperless/generated.md"):
             self.assertEqual(am.classify(p), "A", p)
             self.assertEqual(am.file_reasons([mod(p)]), [])
         for p in (".ai/cezar/services/paperless/agent.yaml", ".ai/cezar/services/paperless/invariants.yaml",
-                  ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/services/paperless/CLAUDE.md",
+                  ".ai/cezar/services/paperless/CLAUDE.md",
                   ".ai/cezar/services/paperless/sub/card.md", ".ai/cezar/services/card.md",
                   ".ai/cezar/services/paperless/card.md.bak", ".ai/cezar/services/../x/card.md",
                   ".ai/cezar/workflows/card.md"):
@@ -177,11 +196,22 @@ class UnitTest(unittest.TestCase):
         lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()
                  if l.strip() and not l.startswith("#")]
         owners = {l[0]: l[1:] for l in lines}
-        # the only pattern without an owner: OKF cards (HOM-285), after /.ai/ so it wins there
+        # patterns without an owner: OKF cards (HOM-285), after /.ai/ so they win there
+        order = [l[0] for l in lines]
         for free in ("/.ai/okf/*.md", "/.ai/cezar/services/*/card.md",
-                     "/.ai/cezar/services/*/generated.md"):  # service cards: HOM-400
+                     "/.ai/cezar/services/*/generated.md",  # service cards: HOM-400
+                     "/.ai/okf-format.md", "/.ai/cezar/domains/*.yaml",
+                     "/.ai/cezar/services/*/events.yaml"):  # HOM-460
             self.assertEqual(owners.pop(free), [])
-            self.assertGreater([l[0] for l in lines].index(free), [l[0] for l in lines].index("/.ai/"))
+            self.assertGreater(order.index(free), order.index("/.ai/"))
+        for free, owned in (("/scripts/agent/test_*.py", "/scripts/agent/"),
+                            ("/scripts/checks/test_*.py", "/scripts/checks/")):  # HOM-460
+            self.assertEqual(owners.pop(free), [])
+            self.assertGreater(order.index(free), order.index(owned))
+        # the guard of these lists stays with the owner, after the free test pattern
+        self.assertGreater(order.index("/scripts/agent/test_automerge.py"),
+                           order.index("/scripts/agent/test_*.py"))
+        self.assertEqual(owners.pop("/scripts/agent/test_automerge.py"), ["@pawellinkshell"])
         for pattern, who in owners.items():
             self.assertEqual(who, ["@pawellinkshell"], pattern)
         want = ({"/" + p for p in am.OWNER_ONLY_PREFIXES if p != ".claude/"}

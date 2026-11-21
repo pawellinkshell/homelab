@@ -15,11 +15,19 @@ CLAUDE.local.md @pawellinkshell
 # Cezar service cards are class A too (HOM-400): only card.md and generated.md; agent.yaml, invariants.yaml, events.yaml stay owned.
 /.ai/cezar/services/*/card.md
 /.ai/cezar/services/*/generated.md
+# HOM-460: the OKF format guide, domain glossaries and service event catalogues are class A.
+/.ai/okf-format.md
+/.ai/cezar/domains/*.yaml
+/.ai/cezar/services/*/events.yaml
 
 # Merge, review and check scripts; Jev gate
 /scripts/agent/ @pawellinkshell
 /scripts/checks/ @pawellinkshell
 /scripts/jev/ @pawellinkshell
+# HOM-460: tests of those scripts are class A, except the test that guards these lists.
+/scripts/agent/test_*.py
+/scripts/checks/test_*.py
+/scripts/agent/test_automerge.py @pawellinkshell
 
 # Agent permissions on hosts
 /deploy/pve-op/ @pawellinkshell
