@@ -1,0 +1,10 @@
+[Unit]
+Description=Pojemnosc agentow co 5 min (HOM-443)
+
+[Timer]
+OnCalendar=*:1/5
+Persistent=false
+Unit=ct103-zadanie@pojemnosc.service
+
+[Install]
+WantedBy=timers.target

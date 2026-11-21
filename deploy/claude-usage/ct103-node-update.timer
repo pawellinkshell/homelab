@@ -1,0 +1,10 @@
+[Unit]
+Description=Node.js: aktualizacja codziennie 05:25 (HOM-374)
+
+[Timer]
+OnCalendar=*-*-* 05:25:00
+Persistent=true
+Unit=ct103-zadanie@node-update.service
+
+[Install]
+WantedBy=timers.target

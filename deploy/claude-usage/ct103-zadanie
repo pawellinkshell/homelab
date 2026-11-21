@@ -1,0 +1,41 @@
+#!/bin/bash
+# ct103-zadanie <job> (HOM-418): one scheduled job of user claude in CT 103, started by
+# ct103-zadanie@<job>.timer. Replaces the user crontab: every job runs from the detached
+# worktree kept at origin/main, so the repo is the only source. Output goes to the journal:
+#   journalctl -u ct103-zadanie@<job> -n 50
+set -u
+WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
+MAIN="$HOME/homelab"
+
+usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|lista}" >&2; exit 2; }
+[ $# -eq 1 ] || usage
+
+# Bring the worktree to origin/main; one updater at a time. A failed update keeps the
+# previous checkout and says so (the job still runs).
+odswiez() {
+  if [ ! -d "$WT" ]; then
+    git -C "$MAIN" fetch -q origin main && git -C "$MAIN" worktree add -q --detach "$WT" origin/main || return 1
+  fi
+  (
+    flock -w 120 9 || { echo "ct103-zadanie: worktree lock busy" >&2; exit 1; }
+    git -C "$WT" fetch -q origin main && git -C "$WT" checkout -q --detach origin/main
+  ) 9>"$HOME/.cache/ct103-zadanie.lock" || echo "ct103-zadanie: worktree update failed, using $(git -C "$WT" rev-parse --short HEAD 2>/dev/null)" >&2
+}
+
+case "$1" in
+  lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
+  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox) ;;
+  *) usage ;;
+esac
+mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
+odswiez
+cd "$WT" || exit 1
+echo "ct103-zadanie $1 @ $(git rev-parse --short HEAD)"
+case "$1" in
+  node-update)      cd "$WT" && exec scripts/agent/node-update ;;
+  glos-przejecia)   cd "$WT" && exec python3 deploy/glos/przejecia.py --cron ;;
+  zdarzenia-hostow) cd "$WT" && exec scripts/agent/zdarzenia-hostow cykl ;;
+  cezar-archiwizuj) cd "$WT" && exec python3 scripts/cezar/archiwizuj --tak ;;
+  pojemnosc)        cd "$WT" && exec scripts/agent/pojemnosc zapisz ;;
+  owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
+esac

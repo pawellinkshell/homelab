@@ -1,0 +1,10 @@
+[Unit]
+Description=Zdarzenia hostow co 15 min (HOM-386)
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=false
+Unit=ct103-zadanie@zdarzenia-hostow.service
+
+[Install]
+WantedBy=timers.target

@@ -244,10 +244,10 @@ Konto `claude` w CT 103 nie ma `sudo`, więc narzędzia stoją w `~/.local` i ak
 | claude-hud (pasek stanu) | commit przypięty w skrypcie (`HUD_COMMIT`) | tylko przez PR, bez automatu |
 | `okf` (okf-agent-memory: wyszukiwarka kart wiedzy agentów i serwer MCP) | wydanie GitHub przypięte w skrypcie (`OKF_VERSION`), suma SHA-256 z `checksums.txt` wydania | Renovate otwiera PR z nową wersją (klasa C, scala właściciel); po merge'u skrypt instaluje ją o 05:25 |
 
-- Wpis w crontabie konta `claude` (instalacja jednorazowa, wykonana 2026-11-18): `25 5 * * * /home/claude/homelab/scripts/agent/node-update >> ~/.local/state/node-update.log 2>&1`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud|okf]`).
+- Harmonogram: timer `ct103-node-update` (05:25) z `deploy/claude-usage` (HOM-418), wcześniej wpis w crontabie konta `claude`. Skrypt można uruchomić ręcznie (`scripts/agent/node-update [all|node|pyright|hud|okf]`).
 - `statusLine` w `.claude/settings.json` uruchamia `~/.local/bin/node ~/.local/share/claude-hud/hud.mjs`. claude-hud nie ma zależności ani zapytań sieciowych. Ustawienie jest w repo, więc dotyczy też sesji poza CT 103 (np. Cezara w CT 104); bez `~/.local/bin/node` pasek stanu jest po prostu pusty.
 - Zmiana wersji claude-hud: nowy commit w `HUD_COMMIT` po przejrzeniu zmian (klasa C).
-- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, ostatnie linie `~/.local/state/node-update.log`.
+- Sprawdzenie: `~/.local/bin/node -v`, `~/.local/bin/pyright --version`, `~/.local/bin/okf version`, `journalctl -u ct103-zadanie@node-update -n 30`.
 
 ## Faza 5: okno serwisowe hostów PVE i PBS
 

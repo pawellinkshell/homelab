@@ -41,14 +41,14 @@ Nowe zdanie: dopisz szablon i przykład w `slownik/pl.yaml` (składnia [hassil](
 
 ### Co tydzień: zdania z dziennika przejęć (HOM-378)
 
-Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (cron użytkownika `claude`) czyta ten dziennik przez `ssh docker`, bierze ostatnie 7 dni i grupuje polecenia po tekście.
+Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polski (Claude)”), trafiają do dziennika `/opt/pytania/stan/przejecia.jsonl` ([HOM-376](https://linear.app/pawel-linkshell-homelab/issue/HOM-376)). W poniedziałek o 6:40 skrypt [`przejecia.py`](przejecia.py) w CT 103 (timer `ct103-glos-przejecia` z `deploy/claude-usage`, HOM-418) czyta ten dziennik przez `ssh docker`, bierze ostatnie 7 dni i grupuje polecenia po tekście.
 
 - Polecenie powtórzone **co najmniej 2 razy**, wykonane jednym narzędziem HA, którego intencję słownik już zna (np. `HassTurnOn`, `HassLightSet`), dostaje szablon i przykład w kategorii `przejecia` w `slownik/pl.yaml`. Pokój zamienia się na `{area}`, urządzenie ze słownika na `{name}`, reszta argumentów idzie do `sloty`. Wpis wchodzi tylko, gdy hassil potwierdzi: HA daje tę intencję, Speech-to-Phrase zna zdanie, a wszystkie inne przykłady dalej przechodzą.
 - Pozostałe powtórzone polecenia (nowa intencja, kilka narzędzi naraz, błąd HA, zdanie już w słowniku) trafiają do komentarza z listą. Pojedyncze są pomijane.
 - Gdy jest coś nowego: jedno zadanie HOM na tydzień, PR `Closes HOM-n` ze słownikiem i plikami z `generuj.py`, komentarz z listą, a PR przejmuje sesja Sonnet (CI, przegląd, scalenie, `app-deploy glos`, prośba o wgranie `ha-zdania/` do HA, jeśli się zmieniły). Brak nowych pozycji: nic się nie dzieje.
-- Każde polecenie jest zgłaszane raz (pamięć 90 dni w `~/.local/state/glos-przejecia/stan.json` w CT 103). W logu crona (`~/.local/state/glos-przejecia/log`) są tylko liczby, bez treści poleceń.
+- Każde polecenie jest zgłaszane raz (pamięć 90 dni w `~/.local/state/glos-przejecia/stan.json` w CT 103). W dzienniku `journalctl -u ct103-zadanie@glos-przejecia` są tylko liczby, bez treści poleceń.
 
-Ręcznie: `python3 deploy/glos/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Instalacja wpisu cron: `python3 deploy/glos/przejecia.py --zainstaluj-cron` (raz, bez roota). Cron bierze skrypt zawsze z `origin/main` i pracuje w świeżym worktree. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
+Ręcznie: `python3 deploy/glos/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Timer uruchamia `przejecia.py --cron` z worktree na `origin/main`, a skrypt pracuje w świeżym worktree. Dawny wpis cron (`--zainstaluj-cron`) nie jest już używany. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
 
 ### Obszary i aliasy
 

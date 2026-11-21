@@ -1,0 +1,17 @@
+[Unit]
+Description=Zadanie CT 103 %i z repo (HOM-418)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=claude
+Group=claude
+Environment=HOME=/home/claude
+Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/ct103-zadanie %i
+# owner-inbox starts a background claude session that must outlive this unit.
+KillMode=process
+NoNewPrivileges=yes
+ProtectSystem=full
+TimeoutStartSec=1800
