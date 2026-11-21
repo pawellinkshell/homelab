@@ -44,7 +44,7 @@ services:
     # faster-whisper: dowolna mowa na tekst (Speech-to-Phrase rozumie tylko zdania z szablonów).
     # Model medium-int8 (~0,9 GB RAM; small-int8 mylił słowa) pobiera się sam do ./whisper-data przy pierwszym
     # starcie. Szybkość (HOM-355): 4 wątki i beam 1 (domyślnie 5) zamiast ~8 s na 5 s nagrania.
-    image: rhasspy/wyoming-whisper:3.8.1@sha256:ba6fcb6056ebe237d15a325381763a80af2fc8fcedaa04f6a714a7375eb20d80
+    image: rhasspy/wyoming-whisper:3.9.0@sha256:3cc01f646c8b149fe47b2a5e8bfaf31866e1bc18faffadb26c9b8be58cbe5703
     command: ["--model", "${WHISPER_MODEL:-medium-int8}", "--language", "pl", "--stt-library", "faster-whisper",
               "--cpu-threads", "${WHISPER_WATKI:-4}", "--beam-size", "${WHISPER_BEAM:-1}", "--vad-filter"]
     ports:
