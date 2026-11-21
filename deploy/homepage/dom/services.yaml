@@ -2,8 +2,8 @@
 # bez narzędzi administratora. Grupy muszą mieć wpis w settings.yaml → layout.
 # Bez widżetów z danymi aplikacji: tylko linia stanu z hoststats (/api/dom, sondy Gatusa).
 # Adresy: https://lab.home:<port> (Caddy w CT 107; certyfikat „Homelab CA” na iPhonie Wiktorii),
-# Home Assistant po http (przez lab.home odpowiada 400 do kroku właściciela w HOM-230),
-# Vaultwarden tylko przez Tailscale.
+# także Home Assistant (lab.home:8123, HOM-446); wyjątek: Vaultwarden tylko przez Tailscale.
+# Test: hoststats/test_dom_linki.py (bez http:// i IP).
 
 - Stan:
     - Czy wszystko działa:
