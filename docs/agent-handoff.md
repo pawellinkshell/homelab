@@ -225,7 +225,7 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 
 Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
 
-Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`), `scripts/okf/claims.py verify` (`factory.okf_card.verified`: wszystkie twierdzenia karty OKF zgodne z kodem, HOM-455). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
 
 ```bash
 ~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
