@@ -1,5 +1,5 @@
 {
-  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397). wiedza-budowa (HOM-453): every 30 min, the OKF card page from origin/main to /opt/wiedza/strona in CT 101 (stack wiedza). ct103-zadanie (HOM-418): the scheduled jobs of user claude (node-update, glos-przejecia, zdarzenia-hostow, cezar-archiwizuj, pojemnosc, owner-inbox ensure) as ct103-<job>.timer instead of the user crontab, run from the main-ro worktree at origin/main.",
+  "description": "claude-usage in CT 103 (HOM-94): Claude limits and token summary every 5 min, served on 192.168.51.15:8770 for the Homepage tile; task-cost (HOM-175): daily cost per HOM task in tasks.json for the weekly agent-eval report. nadzorca (HOM-341): supervisor tick every 20 min, claude -p only when a decision is needed. pr-powiadomienia (HOM-351): every 5 min, iPhone notice via HA webhook for merged PRs and PRs to fix, auto-merge of main into conflicting PRs, conflict handoff; red CI back to a fix session, max 3 per PR (HOM-397). wiedza-budowa (HOM-453): every 30 min, the OKF card page from origin/main to /opt/wiedza/strona in CT 101 (stack wiedza). ct103-zadanie (HOM-418): the scheduled jobs of user claude (node-update, glos-przejecia, zdarzenia-hostow, cezar-archiwizuj, pojemnosc, owner-inbox ensure) as ct103-<job>.timer instead of the user crontab, run from the main-ro worktree at origin/main; a drop-in lets zdarzenia-hostow exit 1 (broken night already recorded) without failing the unit (HOM-472).",
   "targets": [
     "103"
   ],
@@ -138,6 +138,11 @@
       "enable": [
         "ct103-zdarzenia-hostow.timer"
       ]
+    },
+    {
+      "src": "ct103-zadanie-zdarzenia-hostow.conf",
+      "dest": "/etc/systemd/system/ct103-zadanie@zdarzenia-hostow.service.d/wynik.conf",
+      "mode": "0644"
     },
     {
       "src": "ct103-cezar-archiwizuj.timer",
