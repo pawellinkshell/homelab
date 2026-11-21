@@ -7,7 +7,7 @@ Reads the Docker API only through the stack's own read-only docker-socket-proxy:
 and the JSON written by rozmiary.py (sizes of /opt/<stack> and data dirs).
 Never calls /containers/<id>/json (inspect): its Env carries secrets.
 
-Serves GET /metrics and GET /zdrowie on PORT. Standard library only.
+Serves GET /metrics, GET /zdrowie and GET /zdrowie/<compose project> (HOM-424) on PORT. Standard library only.
 """
 
 import http.client
@@ -86,6 +86,7 @@ def parse_container(c):
         "name": names[0].lstrip("/"),
         "stack": labels.get("com.docker.compose.project") or NO_STACK,
         "running": c.get("State") == "running",
+        "unhealthy": "(unhealthy)" in (c.get("Status") or ""),
         "image_id": c.get("ImageID", ""),
         "mounts": mounts,
     }
@@ -272,6 +273,18 @@ def render(state, sizes_doc, host_mem=None, now=None):
     return "\n".join(lines) + "\n"
 
 
+def stack_health(containers, stack, age, max_age):
+    """GET /zdrowie/<stack> (HOM-424): (code, body). 200 = every container of the compose project runs
+    and none is unhealthy; 503 = one is down or the list is stale; 404 = no such project."""
+    cs = [c for c in containers if c["stack"] == stack]
+    if not cs:
+        return 404, {"stos": stack, "ok": False, "blad": "brak stosu"}
+    down = sorted(c["name"] for c in cs if not c["running"] or c.get("unhealthy"))
+    ok = not down and age < max_age
+    return (200 if ok else 503), {"stos": stack, "ok": ok, "kontenery": len(cs), "niedzialajace": down,
+                                  "stats_wiek_s": round(age)}
+
+
 # ---------- loops ----------
 
 def read_sizes():
@@ -343,6 +356,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             code = 200 if age < 4 * STATS_EVERY else 503
             body = json.dumps({"stats_wiek_s": round(age)}).encode()
             ctype = "application/json"
+        elif self.path.startswith("/zdrowie/") and self.path.count("/") == 2:
+            with LOCK:
+                containers, age = list(STATE["containers"]), time.time() - STATE["stats_time"]
+            code, doc = stack_health(containers, self.path.split("/")[2], age, 4 * STATS_EVERY)
+            body = json.dumps(doc, ensure_ascii=False).encode()
+            ctype = "application/json; charset=utf-8"
         else:
             code, body, ctype = 404, b"", "text/plain"
         self.send_response(code)
