@@ -64,6 +64,15 @@
     - Kontenery (Beszel):
         - icon: beszel.png
           href: https://kontenery.tail5ef6d5.ts.net
+    - Zdrowie (Grafana):
+        - icon: grafana.png
+          href: https://zdrowie.tail5ef6d5.ts.net
+    - Wymiana plików (FileBrowser):
+        - icon: filebrowser.png
+          href: https://wymiana.tail5ef6d5.ts.net
+    - Cezar:
+        - icon: mdi-robot-outline
+          href: https://cezar.tail5ef6d5.ts.net
 - Dokumentacja:
     - Spis homelabu:
         - abbr: DOC

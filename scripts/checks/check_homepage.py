@@ -14,7 +14,9 @@
   a layout nie wymienia grup, których nie ma (HOM-137),
 - kafelek aplikacji na stronach Media i pliki, Smart home, Finanse, Dokumenty i Zdrowie, który prowadzi
   do sieci domowej albo tailnetu, ma `lan` (IP:port albo „brak”) i `tailscale` (*.tail5ef6d5.ts.net albo
-  „trasa”); format i zgodność z `href` sprawdzane na każdym kafelku z tymi polami (HOM-292, HOM-297).
+  „trasa”); format i zgodność z `href` sprawdzane na każdym kafelku z tymi polami (HOM-292, HOM-297),
+- każdy adres `tailscale: <nazwa>.tail5ef6d5.ts.net[:port]` z kafelków ma zakładkę https://<ten adres>
+  w grupie „Poza domem (Tailscale)” w bookmarks.yaml (HOM-445).
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
 Bez PyYAML poza CI (zmienna CI nie ustawiona) skrypt wypisuje SKIP i kończy się kodem 0 (HOM-88):
@@ -162,13 +164,40 @@ def address_errors(layout, services):
     return errs
 
 
+AWAY_GROUP = "Poza domem (Tailscale)"
+
+
+def bookmark_errors(services, bookmarks):
+    """Zakładki „Poza domem” (HOM-445): każdy adres `tailscale: <nazwa>.ts.net` z kafelków ma zakładkę
+    https://<ten adres> w grupie AWAY_GROUP w bookmarks.yaml."""
+    want = {}
+    for node in walk(services or []):
+        if isinstance(node, dict):
+            for name, body in node.items():
+                ts = str(body.get("tailscale", "")) if isinstance(body, dict) else ""
+                if TS_RE.match(ts):
+                    want.setdefault(ts, name)
+    have = set()
+    for group in bookmarks or []:
+        for entry in (group.get(AWAY_GROUP) or []) if isinstance(group, dict) else []:
+            for body in entry.values() if isinstance(entry, dict) else []:
+                for item in body if isinstance(body, list) else []:
+                    u = urlsplit(str((item or {}).get("href", "")))
+                    if u.scheme == "https":
+                        have.add(u.netloc)
+    return [f"brak zakładki https://{ts} (kafelek „{name}”) w grupie „{AWAY_GROUP}”"
+            for ts, name in sorted(want.items()) if ts not in have]
+
+
 def check_addresses(errors):
     try:
         load = lambda name: yaml.safe_load(open(f"{BASE}/config/{name}", encoding="utf-8").read()) or {}
         layout, services = load("settings.yaml").get("layout") or {}, load("services.yaml")
+        bookmarks = load("bookmarks.yaml")
     except (OSError, yaml.YAMLError, AttributeError, TypeError):
         return  # błąd składni jest zgłaszany osobno
     errors += [f"{BASE}/config/services.yaml: {e}" for e in address_errors(layout, services)]
+    errors += [f"{BASE}/config/bookmarks.yaml: {e}" for e in bookmark_errors(services, bookmarks)]
 
 
 def main():
@@ -206,7 +235,7 @@ def main():
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy, adresy Tailscale mają zakładki.")
 
 
 if __name__ == "__main__":
