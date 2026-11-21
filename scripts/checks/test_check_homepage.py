@@ -64,5 +64,30 @@ class AddressRule(unittest.TestCase):
         self.assertEqual(self.errs({"href": "https://github.com"}), [])
 
 
+@unittest.skipIf(yaml is None, "PyYAML missing")
+class BookmarkRule(unittest.TestCase):
+    """Zakładki „Poza domem” (HOM-445)."""
+
+    SERVICES = [{"Dom": [{"App": {"tailscale": "app.tail5ef6d5.ts.net"}},
+                         {"Port": {"tailscale": "app.tail5ef6d5.ts.net:8443"}},
+                         {"Trasa": {"tailscale": "trasa"}}]}]
+
+    def marks(self, *hrefs, group="Poza domem (Tailscale)"):
+        return [{group: [{f"B{i}": [{"href": h}]} for i, h in enumerate(hrefs)]}]
+
+    def test_all_present(self):
+        marks = self.marks("https://app.tail5ef6d5.ts.net", "https://app.tail5ef6d5.ts.net:8443/x")
+        self.assertEqual(ch.bookmark_errors(self.SERVICES, marks), [])
+
+    def test_missing_port_variant(self):
+        errs = ch.bookmark_errors(self.SERVICES, self.marks("https://app.tail5ef6d5.ts.net"))
+        self.assertEqual(len(errs), 1)
+        self.assertIn("app.tail5ef6d5.ts.net:8443", errs[0])
+
+    def test_other_group_does_not_count(self):
+        marks = self.marks("https://app.tail5ef6d5.ts.net", "https://app.tail5ef6d5.ts.net:8443", group="Linki")
+        self.assertEqual(len(ch.bookmark_errors(self.SERVICES, marks)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
