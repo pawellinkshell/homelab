@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 export DEBIAN_FRONTEND=noninteractive
 
 # renovate: datasource=github-releases depName=jkcoxson/netmuxd
-NETMUXD_VERSION=v0.4.3
+NETMUXD_VERSION=v0.4.4
 DATA=/srv/iphone   # bind mount of /mnt/datastore/wd12/iphone-kopia (WD12 on the ASUS)
 
 echo "== data mount"
