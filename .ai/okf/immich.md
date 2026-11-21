@@ -5,11 +5,11 @@ domain: personal-data
 code_refs: [scripts/immich/**, deploy/immich/**, deploy/immich-power-tools/**]
 docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
 generated: {by: claude-code/homelab, at: 2026-11-21T00:00:00Z}
-verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
+verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}, {by: claude-code/homelab, at: 2026-11-21T23:30:48Z}]
 stale_after: 2027-02-11T00:00:00Z
 sources:
-  - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "d5ec5193a266"}
-  - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L45", x-homelab-sha: "e4ef160f52ea"}
+  - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "f22c0c554e7d"}
+  - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L45", x-homelab-sha: "f9c7c228eda8"}
   - {id: c-mem-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L33", x-homelab-sha: "dd4a336f61d3"}
   - {id: c-mem-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L51", x-homelab-sha: "5a4b9f0be8e3"}
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "9f49ceb438e2"}
@@ -18,7 +18,7 @@ sources:
 
 ## Facts
 - Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): `immich_server` 2g[^c-mem-server] (peak 1.26 GB), `immich_machine_learning` 1280m[^c-mem-ml] (peak 0.33 GB; models ~1 GB loaded).
-- CT 101 `/opt/immich`, `http://192.168.51.12:2283`; v3.4.1 running (verified on the host 2026-11-21, matches the pin in `deploy/immich/docker-compose.yml`[^c-server][^c-ml]). HOM-321: `deploy/immich/manifest.json` + `immich` in pve-op `[apps]` (class C); `app-deploy immich` works only after the owner's one-time `chown 1000:1000 /opt/immich` (+ compose files); `.env` and `postgres/` stay root. Not in renowacja `AUTO`[^c-auto]: Renovate updates are deployed by hand.
+- CT 101 `/opt/immich`, `http://192.168.51.12:2283`; pin v3.4.2 in `deploy/immich/docker-compose.yml`[^c-server][^c-ml] (Renovate #470, 2026-11-21); host still runs v3.4.1 (`/api/server/version`, 2026-11-22) until the manual deploy (HOM-457 found the gap). HOM-321: `deploy/immich/manifest.json` + `immich` in pve-op `[apps]` (class C); `app-deploy immich` works only after the owner's one-time `chown 1000:1000 /opt/immich` (+ compose files); `.env` and `postgres/` stay root. Not in renowacja `AUTO`[^c-auto]: Renovate updates are deployed by hand.
 - OIDC (HOM-321, `deploy/immich/README.md`): Pocket ID login only under `https://lab.home:2283` (callbacks `/auth/login`, `/user-settings`); settings + client secret in the Immich DB (admin UI), not `.env`. `immich_server` trusts the homelab CA via `NODE_EXTRA_CA_CERTS=/homelab-ca/homelab-ca.crt` (`./homelab-ca` dir, agent fills it over `ssh docker`). v3.4.1 code: first OIDC login matches by `sub`, then by email (no `email_verified` check) and links automatically; password login is independent. Keep „Auto register” off so an email mismatch fails instead of creating an empty account.
 - Power Tools `:8001` (`/opt/immich-power-tools`) logs in with the user's Immich account; its proxy returns 500 without a browser session, so agents cannot use it.
 - Storage: `/mnt/crucial/immich` (container `/data`); originals in `library/admin/<year>/<MM>/<DD>/` (697 GB, 163 987 files incl. `.xmp` on 2026-11-14), `encoded-video` 109 GB, `thumbs` 33 GB. `ssh docker` can read it (du/find only).
