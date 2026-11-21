@@ -1,7 +1,7 @@
 {
  "tytul": "Panel Homepage",
  "kolejnosc": 70,
- "opis": "Jak zbudowany jest panel: pliki w deploy/homepage, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich 77 kafelków (bez stron audytu) z filtrem i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
+ "opis": "Jak zbudowany jest panel: pliki w deploy/homepage, dwa kontenery panelu i hoststats w CT 109, skąd każdy kafelek bierze dane, przyciski, które coś wykonują, porty i logowanie. Na dole mapa wszystkich kafelków z filtrem (kolejność i nazwy z services.yaml, HOM-447) i lista problemów do uporządkowania. Stan na 2026-11-20 (HOM-423).",
  "diagramy": [
   {
    "tytul": "Kontenery (C4): kto z kim rozmawia",
@@ -50,11 +50,8 @@
     "Kto utrzymuje (wdrożenie · aktualizacje)",
     "Stan 20.11"
    ],
-   "wiersze": [
-    [
-     "Start",
-     "Stan",
-     "Stan homelabu",
+   "opisy_kafelkow": {
+    "Stan / Stan homelabu": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -64,10 +61,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Start",
-     "Stan",
-     "Do zrobienia dla mnie",
+    "Stan / Do zrobienia dla mnie": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -77,23 +71,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Start",
-     "Stan",
-     "Audyt",
-     "homepage (audyt)",
-     "CT 109 krytyczne",
-     "3000",
-     "tylko link (strona statyczna /audyt)",
-     "—",
-     "—",
-     "scripts/audyt/buduj.py + app-deploy homepage",
-     "—"
-    ],
-    [
-     "Media i pliki",
-     "Zdjęcia, filmy i muzyka",
-     "Immich",
+    "Zdjęcia, filmy i muzyka / Immich": [
      "immich",
      "CT 101 docker",
      "2283",
@@ -103,10 +81,7 @@
      "app-deploy immich · Renovate (auto)",
      "✅"
     ],
-    [
-     "Media i pliki",
-     "Zdjęcia, filmy i muzyka",
-     "Immich Power Tools",
+    "Zdjęcia, filmy i muzyka / Immich Power Tools": [
      "immich-power-tools",
      "CT 101 docker",
      "8001",
@@ -116,10 +91,7 @@
      "immich-power-tools: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
     ],
-    [
-     "Media i pliki",
-     "Zdjęcia, filmy i muzyka",
-     "Jellyfin",
+    "Zdjęcia, filmy i muzyka / Jellyfin": [
      "jellyfin",
      "CT 101 docker",
      "8096",
@@ -129,10 +101,7 @@
      "app-deploy jellyfin · Renovate (auto)",
      "✅"
     ],
-    [
-     "Media i pliki",
-     "Zdjęcia, filmy i muzyka",
-     "Navidrome",
+    "Zdjęcia, filmy i muzyka / Navidrome": [
      "navidrome",
      "CT 101 docker",
      "4533",
@@ -142,10 +111,7 @@
      "app-deploy navidrome · Renovate (auto)",
      "✅"
     ],
-    [
-     "Media i pliki",
-     "Pliki",
-     "FileBrowser Quantum",
+    "Pliki / FileBrowser Quantum": [
      "filebrowser",
      "CT 101 docker",
      "8090",
@@ -155,10 +121,7 @@
      "filebrowser: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
     ],
-    [
-     "Media i pliki",
-     "Pliki",
-     "Dysk sieciowy",
+    "Pliki / Dysk sieciowy": [
      "nas",
      "CT 106 nas",
      "445",
@@ -168,10 +131,7 @@
      "ręcznie (CT 106) · OS: brak unattended (HOM-420)",
      "❌ CT 106 nie działa"
     ],
-    [
-     "Media i pliki",
-     "Pliki",
-     "Wymiana plików (FileBrowser)",
+    "Pliki / Wymiana plików (FileBrowser)": [
      "wymiana",
      "CT 101 docker",
      "Funnel",
@@ -181,10 +141,7 @@
      "app-deploy wymiana · Renovate",
      "❌ siteMonitor 500 (CT 109 nie widzi tailnetu)"
     ],
-    [
-     "Media i pliki",
-     "Porządek w muzyce",
-     "beets",
+    "Porządek w muzyce / beets": [
      "beets",
      "—",
      "—",
@@ -194,10 +151,7 @@
      "ręcznie (bez manifestu, HOM-417)",
      "—"
     ],
-    [
-     "Media i pliki",
-     "Porządek w muzyce",
-     "Essentia",
+    "Porządek w muzyce / Essentia": [
      "beets",
      "—",
      "—",
@@ -207,10 +161,7 @@
      "ręcznie (bez manifestu, HOM-417)",
      "—"
     ],
-    [
-     "Smart home",
-     "Dom",
-     "Home Assistant",
+    "Dom / Home Assistant": [
      "—",
      "VM 100 HAOS",
      "80",
@@ -220,10 +171,7 @@
      "HAOS: klik w HA (wiersz w „Aplikacje”)",
      "✅"
     ],
-    [
-     "Smart home",
-     "Dom",
-     "Wizjer EZVIZ",
+    "Dom / Wizjer EZVIZ": [
      "ezviz-proxy",
      "CT 101 docker",
      "1984",
@@ -233,10 +181,7 @@
      "app-deploy ezviz-proxy · Renovate (auto)",
      "⚪ brak sondy"
     ],
-    [
-     "Smart home",
-     "Dom",
-     "Asystent głosowy",
+    "Dom / Asystent głosowy": [
      "glos",
      "CT 101 docker",
      "10200/10300",
@@ -246,10 +191,7 @@
      "app-deploy glos · Renovate",
      "⚪ brak sondy"
     ],
-    [
-     "Smart home",
-     "Dom",
-     "Pytania do Claude'a",
+    "Dom / Pytania do Claude'a": [
      "pytania",
      "CT 101 docker",
      "11434",
@@ -259,10 +201,7 @@
      "app-deploy pytania · Renovate (auto)",
      "✅"
     ],
-    [
-     "Smart home",
-     "Dom",
-     "Plan smart home",
+    "Dom / Plan smart home": [
      "—",
      "—",
      "—",
@@ -272,10 +211,7 @@
      "—",
      "—"
     ],
-    [
-     "Finanse",
-     "Budżet i rozliczenia",
-     "Firefly III",
+    "Budżet i rozliczenia / Firefly III": [
      "firefly",
      "CT 101 docker",
      "8100",
@@ -285,10 +221,7 @@
      "firefly: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
     ],
-    [
-     "Finanse",
-     "Budżet i rozliczenia",
-     "Rozliczenia (Spliit)",
+    "Budżet i rozliczenia / Rozliczenia (Spliit)": [
      "spliit",
      "CT 101 docker",
      "8120",
@@ -298,10 +231,7 @@
      "spliit: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
     ],
-    [
-     "Finanse",
-     "Budżet i rozliczenia",
-     "Paragony",
+    "Budżet i rozliczenia / Paragony": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -311,10 +241,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Finanse",
-     "Import z banków",
-     "Import do Firefly III",
+    "Import z banków / Import do Firefly III": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -324,10 +251,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Finanse",
-     "Import z banków",
-     "Enable Banking — panel",
+    "Import z banków / Enable Banking — panel": [
      "—",
      "zewnętrzny",
      "—",
@@ -337,10 +261,7 @@
      "—",
      "—"
     ],
-    [
-     "Dokumenty",
-     "Dokumenty i terminy",
-     "Paperless-ngx",
+    "Dokumenty i terminy / Paperless-ngx": [
      "paperless",
      "CT 101 docker",
      "8000",
@@ -350,10 +271,7 @@
      "app-deploy paperless · Renovate (auto)",
      "✅"
     ],
-    [
-     "Dokumenty",
-     "Dokumenty i terminy",
-     "Terminy z dokumentów",
+    "Dokumenty i terminy / Terminy z dokumentów": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -363,10 +281,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Dokumenty",
-     "Dokumenty i terminy",
-     "Hasła do PDF-ów",
+    "Dokumenty i terminy / Hasła do PDF-ów": [
      "paperless",
      "CT 101 docker",
      "8000",
@@ -376,10 +291,7 @@
      "app-deploy paperless · Renovate (auto)",
      "—"
     ],
-    [
-     "Dokumenty",
-     "Dokumenty i terminy",
-     "Paperless dla Claude (MCP)",
+    "Dokumenty i terminy / Paperless dla Claude (MCP)": [
      "paperless (mcp)",
      "CT 101 docker",
      "8130",
@@ -389,10 +301,7 @@
      "app-deploy paperless · Renovate (auto)",
      "✅"
     ],
-    [
-     "Dokumenty",
-     "Poczta i hasła",
-     "Poczta (webmail)",
+    "Poczta i hasła / Poczta (webmail)": [
      "poczta",
      "CT 101 docker",
      "8110",
@@ -402,10 +311,7 @@
      "app-deploy poczta · Renovate (auto)",
      "✅"
     ],
-    [
-     "Dokumenty",
-     "Poczta i hasła",
-     "Poczta (archiwum)",
+    "Poczta i hasła / Poczta (archiwum)": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -415,10 +321,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Dokumenty",
-     "Poczta i hasła",
-     "Vaultwarden",
+    "Poczta i hasła / Vaultwarden": [
      "vaultwarden",
      "CT 101 docker",
      "Tailscale",
@@ -428,10 +331,7 @@
      "ręcznie (bez manifestu, HOM-417) · Renovate",
      "⚪ brak sondy"
     ],
-    [
-     "Zdrowie",
-     "Dane zdrowotne",
-     "Grafana — zdrowie",
+    "Dane zdrowotne / Grafana — zdrowie": [
      "zdrowie",
      "CT 101 docker",
      "8150",
@@ -441,10 +341,7 @@
      "zdrowie: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
     ],
-    [
-     "Zdrowie",
-     "Dane zdrowotne",
-     "Pobieranie danych zdrowotnych",
+    "Dane zdrowotne / Pobieranie danych zdrowotnych": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -454,10 +351,7 @@
      "app-deploy homepage · obraz: Renovate",
      "⚪ 1 źródło czeka na konfigurację"
     ],
-    [
-     "Infrastruktura",
-     "Hosty",
-     "Lenovo PVE",
+    "Hosty / Lenovo PVE": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -467,10 +361,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Hosty",
-     "ASUS PVE",
+    "Hosty / ASUS PVE": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -480,36 +371,27 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Monitoring",
-     "Kontenery CT 101",
-     "homepage (beszel)",
-     "CT 109 krytyczne",
-     "8160",
-     "siteMonitor (Beszel w CT 109, agent w CT 101)",
-     "serwer: Homepage",
+    "Hosty / Aplikacje (CT 101)": [
      "—",
-     "app-deploy homepage · obraz: Renovate",
-     "✅"
-    ],
-    [
-     "Infrastruktura",
-     "Monitoring",
-     "Metryki stosów CT 101",
-     "metryki",
      "CT 101 docker",
-     "8180",
-     "siteMonitor (HTTP)",
-     "serwer: Homepage",
      "—",
-     "app-deploy metryki · Renovate (auto)",
-     "✅"
+     "status PVE (proxmoxVMID) + ping .12",
+     "serwer: Homepage → PVE API",
+     "HOMEPAGE_VAR_PVE_TOKEN_*",
+     "właściciel (CT) · OS: unattended",
+     "—"
     ],
-    [
-     "Infrastruktura",
-     "Hosty",
-     "Usługi krytyczne (CT 109)",
+    "Hosty / Agenci (CT 103)": [
+     "—",
+     "CT 103 claude",
+     "—",
+     "status PVE (proxmoxVMID) + ping .15",
+     "serwer: Homepage → PVE API",
+     "HOMEPAGE_VAR_PVE_TOKEN_*",
+     "właściciel (CT) · OS: unattended",
+     "—"
+    ],
+    "Hosty / Usługi krytyczne (CT 109)": [
      "krytyczne",
      "CT 109 krytyczne",
      "—",
@@ -519,10 +401,7 @@
      "właściciel (CT) · OS: unattended",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "Router ASUS RT-AX89X",
+    "Sieć / Router ASUS RT-AX89X": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -532,10 +411,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "AdGuard Home",
+    "Sieć / AdGuard Home": [
      "—",
      "CT 102 adguard",
      "80",
@@ -545,10 +421,7 @@
      "OS: unattended · AdGuard: klik (wiersz w „Aplikacje”)",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "HTTPS w domu (lab.home)",
+    "Sieć / HTTPS w domu (lab.home)": [
      "lab",
      "CT 107 lab",
      "—",
@@ -558,10 +431,7 @@
      "pve-op deploy lab · OS: brak unattended (HOM-420)",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "Logowanie (Pocket ID)",
+    "Sieć / Logowanie (Pocket ID)": [
      "pocket-id",
      "CT 101 docker",
      "1411",
@@ -571,10 +441,7 @@
      "app-deploy pocket-id · Renovate (auto)",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "Jedno logowanie (forward auth)",
+    "Sieć / Jedno logowanie (forward auth)": [
      "pocket-id",
      "CT 101 docker",
      "4180",
@@ -584,10 +451,7 @@
      "app-deploy pocket-id · Renovate (auto)",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Sieć",
-     "Panel Dom",
+    "Sieć / Panel Dom": [
      "homepage (dom)",
      "CT 109 krytyczne",
      "3001",
@@ -597,10 +461,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Kontrola",
-     "Testy działania",
+    "Kontrola / Testy działania": [
      "smoke",
      "CT 103 claude",
      "8770",
@@ -610,10 +471,7 @@
      "pve-op deploy smoke",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Kontrola",
-     "Zgodność wdrożeń",
+    "Kontrola / Zgodność wdrożeń": [
      "smoke",
      "CT 103 claude",
      "8770",
@@ -623,10 +481,7 @@
      "pve-op deploy smoke",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Monitoring",
-     "Dostępność usług",
+    "Monitoring / Dostępność usług": [
      "homepage (gatus)",
      "CT 109 krytyczne",
      "8170",
@@ -636,10 +491,27 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Na żywo — Lenovo",
-     "Lenovo · procesor",
+    "Monitoring / Kontenery CT 101": [
+     "homepage (beszel)",
+     "CT 109 krytyczne",
+     "8160",
+     "siteMonitor (Beszel w CT 109, agent w CT 101)",
+     "serwer: Homepage",
+     "—",
+     "app-deploy homepage · obraz: Renovate",
+     "✅"
+    ],
+    "Monitoring / Metryki stosów CT 101": [
+     "metryki",
+     "CT 101 docker",
+     "8180",
+     "siteMonitor (HTTP)",
+     "serwer: Homepage",
+     "—",
+     "app-deploy metryki · Renovate (auto)",
+     "✅"
+    ],
+    "Na żywo — Lenovo / Lenovo · procesor": [
      "glances",
      "pve (Lenovo)",
      "61208",
@@ -649,10 +521,7 @@
      "pve-op deploy glances",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Na żywo — Lenovo",
-     "Lenovo · pamięć RAM",
+    "Na żywo — Lenovo / Lenovo · pamięć RAM": [
      "glances",
      "pve (Lenovo)",
      "61208",
@@ -662,10 +531,7 @@
      "pve-op deploy glances",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Na żywo — Lenovo",
-     "Lenovo · ruch sieciowy",
+    "Na żywo — Lenovo / Lenovo · ruch sieciowy": [
      "glances",
      "pve (Lenovo)",
      "61208",
@@ -675,10 +541,7 @@
      "pve-op deploy glances",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Na żywo — Lenovo",
-     "Lenovo · temperatura",
+    "Na żywo — Lenovo / Lenovo · temperatura": [
      "glances",
      "pve (Lenovo)",
      "61208",
@@ -688,10 +551,7 @@
      "pve-op deploy glances",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Wykresy — 24 h i 7 dni",
-     "Temperatura procesora",
+    "Wykresy — 24 h i 7 dni / Temperatura procesora": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -701,10 +561,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Wykresy — 24 h i 7 dni",
-     "Bateria",
+    "Wykresy — 24 h i 7 dni / Bateria": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -714,10 +571,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Wykresy — 24 h i 7 dni",
-     "Internet",
+    "Wykresy — 24 h i 7 dni / Internet": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -727,10 +581,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Infrastruktura",
-     "Wykresy — 24 h i 7 dni",
-     "Zajętość dysków",
+    "Wykresy — 24 h i 7 dni / Zajętość dysków": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -740,10 +591,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "PBS · WD12",
+    "Kopie zapasowe / PBS · WD12": [
      "homepage (hoststats)",
      "ASUS pbs",
      "8007",
@@ -753,10 +601,7 @@
      "app-deploy homepage · obraz: Renovate",
      "⚪ brak zadania weryfikacji"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "Zrzuty baz",
+    "Kopie zapasowe / Zrzuty baz": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -766,10 +611,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "Kopia poza domem",
+    "Kopie zapasowe / Kopia poza domem": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -779,10 +621,7 @@
      "app-deploy homepage · obraz: Renovate",
      "❌ błąd restic (HOM-251)"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "Klucz rclone (Google Cloud)",
+    "Kopie zapasowe / Klucz rclone (Google Cloud)": [
      "—",
      "zewnętrzny",
      "—",
@@ -792,10 +631,7 @@
      "właściciel",
      "—"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "Ostatni vzdump",
+    "Kopie zapasowe / Ostatni vzdump": [
      "—",
      "pve (Lenovo)",
      "8006",
@@ -805,10 +641,7 @@
      "—",
      "✅"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Kopie zapasowe",
-     "Kopia iPhone'a",
+    "Kopie zapasowe / Kopia iPhone'a": [
      "iphone-kopia",
      "CT 201 (ASUS)",
      "8080",
@@ -818,10 +651,7 @@
      "ręcznie (ASUS) · pip ręcznie",
      "✅"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Aktualizacje",
-     "Systemy",
+    "Aktualizacje / Systemy": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -831,10 +661,7 @@
      "app-deploy homepage · obraz: Renovate",
      "⚪ CT 106: brak danych"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Aktualizacje",
-     "Aplikacje",
+    "Aktualizacje / Aplikacje": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -844,10 +671,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Kopie i aktualizacje",
-     "Aktualizacje",
-     "Renovate",
+    "Aktualizacje / Renovate": [
      "—",
      "zewnętrzny",
      "—",
@@ -857,10 +681,7 @@
      "—",
      "✅"
     ],
-    [
-     "Agenci",
-     "Claude Code",
-     "Claude",
+    "Claude Code / Claude": [
      "claude-gate",
      "pve (Lenovo)",
      "8765",
@@ -870,10 +691,7 @@
      "właściciel (klasa C)",
      "✅"
     ],
-    [
-     "Agenci",
-     "Claude Code",
-     "Claude — limity",
+    "Claude Code / Claude — limity": [
      "claude-usage",
      "CT 103 claude",
      "8770",
@@ -883,10 +701,7 @@
      "pve-op deploy claude-usage",
      "✅"
     ],
-    [
-     "Agenci",
-     "Dostęp do hostów",
-     "Czynności agentów",
+    "Dostęp do hostów / Czynności agentów": [
      "homepage (hoststats)",
      "CT 109 krytyczne",
      "8080",
@@ -896,10 +711,7 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    [
-     "Agenci",
-     "Dostęp do hostów",
-     "pve-op",
+    "Dostęp do hostów / pve-op": [
      "claude-gate",
      "pve (Lenovo)",
      "8765",
@@ -909,10 +721,7 @@
      "właściciel (klasa C)",
      "✅"
     ],
-    [
-     "Agenci",
-     "Dostęp do hostów",
-     "Bramka pasa 2",
+    "Dostęp do hostów / Bramka pasa 2": [
      "claude-gate",
      "pve (Lenovo)",
      "8765",
@@ -922,10 +731,7 @@
      "właściciel (klasa C)",
      "✅"
     ],
-    [
-     "Agenci",
-     "Dostęp do hostów",
-     "Bramka podglądu",
+    "Dostęp do hostów / Bramka podglądu": [
      "bramka",
      "CT 108 bramka",
      "8200",
@@ -935,10 +741,7 @@
      "pve-op deploy",
      "✅"
     ],
-    [
-     "Agenci",
-     "Dostęp do hostów",
-     "Przeglądarka agentów",
+    "Dostęp do hostów / Przeglądarka agentów": [
      "bramka",
      "CT 108 bramka",
      "8205",
@@ -948,10 +751,7 @@
      "pve-op deploy",
      "✅"
     ],
-    [
-     "Agenci",
-     "Cezar i CI",
-     "Cezar",
+    "Cezar i CI / Cezar": [
      "cezar",
      "CT 104 cezar",
      "80",
@@ -961,10 +761,17 @@
      "pve-op deploy cezar · npm: cezar-npm-update",
      "✅"
     ],
-    [
-     "Agenci",
-     "Cezar i CI",
-     "Runner GitHub Actions",
+    "Cezar i CI / Wiedza agentów": [
+     "wiedza",
+     "CT 101 docker",
+     "8175",
+     "siteMonitor (HTTP /zdrowie) + status PVE",
+     "serwer: Homepage",
+     "HOMEPAGE_VAR_PVE_TOKEN_*",
+     "app-deploy wiedza · budowa co 30 min (claude-usage)",
+     "—"
+    ],
+    "Cezar i CI / Runner GitHub Actions": [
      "gh-runner",
      "CT 105 gh-runner",
      "—",
@@ -974,10 +781,87 @@
      "ręcznie · runner aktualizuje się sam",
      "✅"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "GitHub — repo homelab",
+    "Audyt homelaba / Kontekst": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Kontenery i adresy": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Ciemna fabryka": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Przypadki użycia": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Harmonogram": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Luki i rozbieżności": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Panel Homepage": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Audyt homelaba / Pełna mapa": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
+    "Usługi zewnętrzne / GitHub — repo homelab": [
      "—",
      "zewnętrzny",
      "—",
@@ -987,10 +871,7 @@
      "—",
      "—"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "GitHub — pull requesty",
+    "Usługi zewnętrzne / GitHub — pull requesty": [
      "—",
      "zewnętrzny",
      "—",
@@ -1000,10 +881,7 @@
      "—",
      "—"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "Linear — zadania HOM",
+    "Usługi zewnętrzne / Linear — zadania HOM": [
      "—",
      "zewnętrzny",
      "—",
@@ -1013,10 +891,7 @@
      "—",
      "—"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "Tailscale — konsola",
+    "Usługi zewnętrzne / Tailscale — konsola": [
      "—",
      "zewnętrzny",
      "—",
@@ -1026,10 +901,7 @@
      "—",
      "—"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "Tailscale — połącz się",
+    "Usługi zewnętrzne / Tailscale — połącz się": [
      "—",
      "zewnętrzny",
      "—",
@@ -1039,10 +911,7 @@
      "—",
      "—"
     ],
-    [
-     "Linki",
-     "Usługi zewnętrzne",
-     "OpenRouter — klucze",
+    "Usługi zewnętrzne / OpenRouter — klucze": [
      "—",
      "zewnętrzny",
      "—",
@@ -1052,7 +921,7 @@
      "—",
      "—"
     ]
-   ],
+   },
    "filtr": true,
    "filtr_kolumny": [
     0,
@@ -1175,7 +1044,7 @@
    "wiersze": [
     [
      "config/services.yaml",
-     "kafelki (77) w 22 grupach; pola lan, tailscale, proxmox*, siteMonitor, widget",
+     "kafelki w grupach (mapa kafelków na tej stronie); pola lan, tailscale, proxmox*, siteMonitor, widget",
      "Homepage sam przeładowuje",
      "check_homepage.py"
     ],
