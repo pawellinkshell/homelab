@@ -9,6 +9,9 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
                                                                           (rule blocked-by)
               an unmerged PR of the issue already had REVIEW_LIMIT (5) reviews in the ledger
                                                                           (rule retry-limit)
+              a Claude limit window (5 h or weekly) is exhausted: last ledger event
+              ai-capacity.window.exhausted and its reset not passed (rule capacity, HOM-443;
+              every issue that is not running; events from scripts/agent/pojemnosc)
     running   a live background session works on the issue               (rule running)
     queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
               or the affected paths of another live session's issue     (rule collision-session)
@@ -20,7 +23,7 @@ folders the issue names (collision_paths). Top-level directories and cards found
 cover another path do not count. An issue without paths cannot collide (note no-paths).
 
 The decision `evaluate(inputs)` is a pure function: no clock, no I/O, input order does not matter
-(same inputs = same output, tested). `gather()` reads the inputs:
+(same inputs = same output, tested); the time for the capacity rule is the input `now` (epoch s). `gather()` reads the inputs:
 Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --json`, the ledger
 (`scripts/agent/zdarzenie`).
 
@@ -30,7 +33,9 @@ Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --js
     macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
 
 --log writes an event only when the row differs from the issue's last ledger event (a
-TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows.
+TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows. The capacity rule is left out of
+that key: the window event already records it, and one exhausted window must not write a
+TASK_BLOCKED for every open issue.
 Exit codes: 0 ok, 2 bad usage, 3 an input could not be read (nothing decided).
 """
 import argparse
@@ -41,6 +46,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -50,6 +56,7 @@ LINEAR = os.environ.get("MACIERZ_LINEAR", str(HERE / "linear"))
 SESJE_STAN = os.environ.get("MACIERZ_SESJE_STAN", str(HERE / "sesje-stan"))
 AFFECTED = os.environ.get("MACIERZ_AFFECTED", str(HERE / "affected-paths"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
+POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", str(HERE / "pojemnosc"))
 GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
 WAIT_LABEL = "czeka-na-właściciela"
 REVIEW_LIMIT = 5                     # CLAUDE.md: at most 5 pr-review runs per PR
@@ -57,8 +64,10 @@ DONE_STATES = ("completed", "canceled")
 LIVE_STATES = ("working", "stalled", "uncertain", "limit-or-error", "asking-owner")
 IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
-RULES = ("owner-wait", "blocked-by", "retry-limit", "running", "collision-pr", "collision-session")
-BLOCKING = {"owner-wait", "blocked-by", "retry-limit"}
+RULES = ("owner-wait", "blocked-by", "retry-limit", "capacity", "running", "collision-pr",
+         "collision-session")
+BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "capacity"}
+WINDOW_PL = {"5h": "limit 5 h", "tydzien": "limit tygodniowy"}
 
 
 def load(name, path):
@@ -66,6 +75,16 @@ def load(name, path):
     mod = module_from_spec(spec_from_loader(name, loader))
     loader.exec_module(mod)
     return mod
+
+
+_POJ = []
+
+
+def pojemnosc():
+    """scripts/agent/pojemnosc as a module (pure state/exhausted), loaded once."""
+    if not _POJ:
+        _POJ.append(load("pojemnosc_mod", POJEMNOSC))
+    return _POJ[0]
 
 
 def num(issue):
@@ -161,12 +180,15 @@ def evaluate(inputs):
     sessions: [{id, name, state}]                                    (sesje-stan --json)
     events:   [ledger events]                                        (file order)
     paths:    {issue: [path]}                                        (affected paths)
+    now:      epoch s; without it an exhausted window counts until its renewed event
     """
     issues = sorted(inputs.get("issues", []), key=lambda i: num(i["issue"]))
     prs = sorted(inputs.get("prs", []), key=lambda p: int(p["number"]))
     events = inputs.get("events", [])
     paths = {k: sorted(set(v)) for k, v in (inputs.get("paths") or {}).items()}
     live = live_sessions(inputs.get("sessions", []))
+    poj = pojemnosc()
+    full = poj.exhausted(poj.state(events), inputs.get("now", float("-inf")))
     rows = []
     for i in issues:
         iid, reasons, notes = i["issue"], [], []
@@ -186,6 +208,9 @@ def evaluate(inputs):
                 why("retry-limit", f'PR #{pr}: {p["reviews"]}/{REVIEW_LIMIT} recenzji')
         if iid in live:
             why("running", "żywa sesja " + ", ".join(live[iid]))
+        else:
+            for okno, reset in full:
+                why("capacity", f'{WINDOW_PL.get(okno, okno)} wyczerpany, odnowienie {reset or "?"}')
         own = paths.get(iid, [])
         if not own:
             notes.append("no-paths")
@@ -212,8 +237,11 @@ def evaluate(inputs):
 
 
 def key(row):
-    """What a ledger event records about a row; equal keys = no new event."""
-    return {"status": row["status"], "reasons": [f'{r["rule"]}: {r["detail"]}' for r in row["reasons"]]}
+    """What a ledger event records about a row, without the capacity rule; equal keys = no new event."""
+    reasons = [r for r in row["reasons"] if r["rule"] != "capacity"]
+    rules = {r["rule"] for r in reasons}
+    status = "blocked" if rules & BLOCKING else "queue" if rules else "ready"
+    return {"status": status, "reasons": [f'{r["rule"]}: {r["detail"]}' for r in reasons]}
 
 
 def changes(rows, events):
@@ -226,11 +254,12 @@ def changes(rows, events):
     for r in rows:
         if r["status"] == "running":
             continue
-        etype = "TASK_READY" if r["executable"] else "TASK_BLOCKED"
+        k = key(r)
+        etype = "TASK_BLOCKED" if k["reasons"] else "TASK_READY"
         e = last.get(r["issue"])
-        if e and e.get("type") == etype and (e.get("data") or {}).get("key") == key(r):
+        if e and e.get("type") == etype and (e.get("data") or {}).get("key") == k:
             continue
-        out.append((etype, r["issue"], {"key": key(r)}))
+        out.append((etype, r["issue"], {"key": k}))
     return out
 
 
@@ -320,7 +349,8 @@ def gather(sessions=None, gql=None):
     paths = affected(issues)
     for i in issues:
         i.pop("description", None)  # paths already hold what the text says; keeps inputs small
-    return {"issues": issues, "prs": open_prs(), "sessions": sessions, "events": events, "paths": paths}
+    return {"issues": issues, "prs": open_prs(), "sessions": sessions, "events": events, "paths": paths,
+            "now": time.time()}
 
 
 def log_changes(rows, events, source="macierz"):
