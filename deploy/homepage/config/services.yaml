@@ -120,6 +120,7 @@
         description: "Dom, wizjer i automatyzacje · VM 100 · login: do potwierdzenia"
         lan: 192.168.51.11:80
         tailscale: ha.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.11/
         proxmoxNode: pve
         proxmoxVMID: 100
         proxmoxType: qemu
@@ -130,10 +131,15 @@
         description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: wizjer · przez lab.home: Pocket ID"
         lan: 192.168.51.12:1984
         tailscale: trasa
+        siteMonitor: http://192.168.51.12:1984/
     - Asystent głosowy:
         icon: mdi-microphone-message
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
         description: Polskie polecenia w aplikacji Home Assistant · rozpoznawanie mowy i głos lokalnie · bez własnej strony · lista zdań i test pilota
+        lan: 192.168.51.12:10300
+        tailscale: trasa
+        # Wyoming to nie HTTP: stan kontenerów piper i speech-to-phrase z metryk CT 101 (HOM-426).
+        siteMonitor: http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase
     - Pytania do Claude'a:
         icon: mdi-chat-question
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/pytania/README.md
@@ -293,6 +299,8 @@
         description: "Hasła · CT 101 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
         lan: brak
         tailscale: vault.tail5ef6d5.ts.net
+        # Tylko tailnet, którego CT 109 nie widzi: stan kontenerów z metryk CT 101 (HOM-426).
+        siteMonitor: http://192.168.51.12:8180/zdrowie/vaultwarden?uslugi=vaultwarden,tailscale
 
 - Dane zdrowotne:
     - Grafana — zdrowie:
@@ -418,6 +426,7 @@
         description: "CT 102 · DNS · 192.168.51.13 · login: admin"
         lan: 192.168.51.13:80
         tailscale: trasa
+        siteMonitor: http://192.168.51.13/
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
@@ -848,6 +857,7 @@
         description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: pawel · przez lab.home: Pocket ID"
         lan: 192.168.51.16:80
         tailscale: cezar.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.16/
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc

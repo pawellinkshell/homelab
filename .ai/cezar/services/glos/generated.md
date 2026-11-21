@@ -35,7 +35,7 @@ generated: {by: service-facts/1}
 
 ## Homepage tiles
 
-- none
+- „Dom” → „Asystent głosowy”: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
 
 ## Backup
 
