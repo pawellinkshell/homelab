@@ -202,7 +202,7 @@
     {
      "id": "owner-inbox",
      "name": "Skrzynka właściciela (Właściciel · do zrobienia)",
-     "trigger": "cron",
+     "trigger": "timer",
      "schedule": "co 10 min (ensure)",
      "host": "CT 103",
      "source": "scripts/agent/owner-inbox",
@@ -210,7 +210,7 @@
       {
        "name": "ensure: start sesji Sonnet, gdy są prośby i brak żywej",
        "kind": "auto",
-       "when": "cron konta claude (w crontab nie widać wpisu)"
+       "when": "timer ct103-owner-inbox co 10 min (HOM-418)"
       },
       {
        "name": "Wykonanie kroków z prośby, owner-inbox done",
@@ -222,7 +222,7 @@
     {
      "id": "zdarzenia-hostow",
      "name": "Import zdarzeń hostów do dziennika",
-     "trigger": "cron",
+     "trigger": "timer",
      "schedule": "co 15 min",
      "host": "CT 103",
      "source": "scripts/agent/zdarzenia-hostow",
@@ -414,7 +414,7 @@
     {
      "id": "cezar-archiwizacja",
      "name": "Archiwizacja runów",
-     "trigger": "cron",
+     "trigger": "timer",
      "schedule": "codziennie 04:20",
      "host": "CT 103",
      "source": "scripts/cezar/archiwizuj",
@@ -829,7 +829,7 @@
     {
      "id": "narzedzia",
      "name": "node/npm/pip i hosty",
-     "trigger": "cron",
+     "trigger": "timer",
      "schedule": "node-update 05:25; cezar-npm-update 05:45; update-report co 1 h",
      "host": "CT 103, CT 104, pve",
      "source": "scripts/agent/node-update, deploy/cezar/cezar-npm-update.timer, deploy/update-report/update-report.timer",
@@ -1823,7 +1823,7 @@
     {
      "id": "przejecia-tygodniowe",
      "name": "Tygodniowa aktualizacja słownika z przejęć (HOM-378)",
-     "trigger": "cron",
+     "trigger": "timer",
      "schedule": "pon 06:40",
      "host": "CT 103",
      "source": "deploy/glos/przejecia.py, deploy/pytania/serwer.py",
@@ -4388,6 +4388,36 @@
    "name": "Nadzorca sesji",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-zdarzenia-hostow.timer": {
+   "name": "Dziennik zdarzeń hostów",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-cezar-archiwizuj.timer": {
+   "name": "Cezar: archiwizacja przebiegów",
+   "area": "cezar",
+   "host": "CT 103"
+  },
+  "ct103-node-update.timer": {
+   "name": "Aktualizacja Node (CT 103)",
+   "area": "aktualizacje",
+   "host": "CT 103"
+  },
+  "ct103-glos-przejecia.timer": {
+   "name": "Słownik głosowy z przejęć",
+   "area": "glos",
+   "host": "CT 103"
+  },
+  "ct103-pojemnosc.timer": {
+   "name": "Pojemność sesji agentów",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-owner-inbox.timer": {
+   "name": "Właściciel: start sesji do próśb",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [
@@ -4422,64 +4452,6 @@
     ]
    ],
    "dur": 172
-  },
-  {
-   "id": "cron-zdarzenia",
-   "name": "Dziennik zdarzeń hostów",
-   "area": "sesje-agentow",
-   "kind": "auto",
-   "host": "CT 103 (crontab)",
-   "source": "scripts/agent/zdarzenia-hostow",
-   "when": "co 15 min",
-   "every": 15
-  },
-  {
-   "id": "cron-archiwizuj",
-   "name": "Cezar: archiwizacja przebiegów",
-   "area": "cezar",
-   "kind": "auto",
-   "host": "CT 103 (crontab)",
-   "source": "scripts/cezar/archiwizuj",
-   "when": "codziennie 04:20",
-   "at": [
-    [
-     4,
-     20
-    ]
-   ]
-  },
-  {
-   "id": "cron-node",
-   "name": "Aktualizacja Node (CT 103)",
-   "area": "aktualizacje",
-   "kind": "auto",
-   "host": "CT 103 (crontab)",
-   "source": "scripts/agent/node-update",
-   "when": "codziennie 05:25",
-   "at": [
-    [
-     5,
-     25
-    ]
-   ]
-  },
-  {
-   "id": "cron-przejecia",
-   "name": "Słownik głosowy z przejęć",
-   "area": "glos",
-   "kind": "auto",
-   "host": "CT 103 (crontab)",
-   "source": "deploy/glos/przejecia.py",
-   "when": "pon 06:40",
-   "at": [
-    [
-     6,
-     40
-    ]
-   ],
-   "days": [
-    0
-   ]
   },
   {
    "id": "renovate-okno",
