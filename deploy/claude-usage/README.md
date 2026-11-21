@@ -140,3 +140,26 @@ git config merge.okf.driver "/usr/local/bin/pr-powiadomienia okf-merge %O %A %B"
 Wyłączenie: `ssh pve-op` nie ma operacji `stop`; do czasu jej dodania właściciel: `pct exec 103 -- systemctl disable --now pr-powiadomienia.timer`.
 
 Kopia: stan jest w nocnym `vzdump` CT 103 i odtwarza się sam (pierwszy przebieg bez stanu nie wysyła starych scaleń). Aktualizacje: tylko biblioteka standardowa Pythona i `gh` (aktualizacja jak dotąd), nowe wersje przez `ssh pve-op deploy claude-usage`.
+
+## Harmonogramy CT 103 (HOM-418)
+
+Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer w tym katalogu, wdrażany przez `ssh pve-op deploy claude-usage`, więc `ssh pve-op drift` pokazuje różnicę między repo a hostem.
+
+| Timer | Kiedy | Polecenie (z worktree `main-ro` na `origin/main`) |
+| --- | --- | --- |
+| `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
+| `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `deploy/glos/przejecia.py --cron` (HOM-378) |
+| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386) |
+| `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
+| `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zapisz` (HOM-443) |
+| `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
+
+Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
+
+```bash
+systemctl list-timers 'ct103-*'
+journalctl -u ct103-zadanie@zdarzenia-hostow -n 30
+ct103-zadanie lista
+```
+
+Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Polecenia `install-cron` w skryptach są przestarzałe (usunięcie: osobne zadanie, klasa C). `handoff-par` i harmonogram `vzdump` mają osobne zadania.

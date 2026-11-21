@@ -1,0 +1,10 @@
+[Unit]
+Description=Skrzynka wlasciciela: ensure co 10 min (HOM-220)
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=false
+Unit=ct103-zadanie@owner-inbox.service
+
+[Install]
+WantedBy=timers.target

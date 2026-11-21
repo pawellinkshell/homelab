@@ -1,0 +1,10 @@
+[Unit]
+Description=Glos: slownik z przejec w poniedzialek 06:40 (HOM-378)
+
+[Timer]
+OnCalendar=Mon *-*-* 06:40:00
+Persistent=true
+Unit=ct103-zadanie@glos-przejecia.service
+
+[Install]
+WantedBy=timers.target

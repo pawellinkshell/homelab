@@ -132,7 +132,7 @@ Prośba nie odsyła do dokumentacji: wszystko, czego potrzebujesz, jest w niej. 
 | Załatwione | Piszesz w skrzynce „zrobione HOM-xx” (przy decyzji od razu z odpowiedzią, np. „zrobione HOM-172: tak, tak, WRO i KTW”). Sesja sprawdza efekt według „Jak sprawdzić”, zdejmuje etykietę, dopisuje w zadaniu komentarz „Właściciel: zrobione” i budzi agenta, który czekał (wiadomość do jego sesji albo nowa sesja przez `handoff`). |
 | Nie teraz | „pomiń HOM-xx”: pozycja zostaje na liście. |
 | Pusta lista | Sesja pisze „Nic do zrobienia.” i sama się archiwizuje. |
-| Start | `cron` użytkownika `claude` w CT 103 co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nowa prośba jest więc w skrzynce najpóźniej po ok. 10 min. |
+| Start | Timer `ct103-owner-inbox` w CT 103 (z `deploy/claude-usage`, HOM-418) co 10 min uruchamia `owner-inbox ensure`: gdy są prośby, a skrzynki nie ma, startuje ją (model Sonnet). Nowa prośba jest więc w skrzynce najpóźniej po ok. 10 min. |
 | Długa sesja | Po 12 wyświetleniach (lista albo pojedyncza prośba) skrzynka startuje swoją następczynię i sama się zatrzymuje, żeby kontekst był mały. |
 
 Polecenia (CT 103, konto `claude`, katalog `~/homelab`):
@@ -141,7 +141,7 @@ Polecenia (CT 103, konto `claude`, katalog `~/homelab`):
 |---|---|
 | Lista, jak w skrzynce | `scripts/agent/owner-inbox list` |
 | Czy prośby mają dobry kształt | `scripts/agent/owner-inbox lint` |
-| Wpis w `cron` (raz) | `scripts/agent/owner-inbox install-cron` |
+| Harmonogram | timer `ct103-owner-inbox`, wdrażany przez `ssh pve-op deploy claude-usage` |
 | Uruchomić skrzynkę teraz | `scripts/agent/owner-inbox start` |
 | Stan i log | `~/.local/state/owner-inbox/state.json`, `~/.local/state/owner-inbox/ensure.log` |
 
@@ -241,7 +241,7 @@ Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów
 
 #### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
 
-Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` z crona konta `claude` co 15 minut (`zdarzenia-hostow install-cron`, raz). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
+Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (z `deploy/claude-usage`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
 
 - **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
