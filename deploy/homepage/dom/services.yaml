@@ -34,7 +34,7 @@
 - Dom:
     - Home Assistant:
         icon: home-assistant.png
-        href: http://192.168.51.11
+        href: https://lab.home:8123
         description: Światła, urządzenia, wizjer
     - Wizjer:
         icon: mdi-doorbell-video
