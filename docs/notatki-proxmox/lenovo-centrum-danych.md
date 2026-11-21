@@ -53,7 +53,7 @@
 | ASUS N550JK | Host kopii; Ethernet 1 Gb/s; WoL MAC `10:c3:7b:1b:fa:6a` |
 | WD USB 12 TB | PBS datastore `wd12` na ASUS-ie |
 | WoL ASUS-a | Codziennie 01:55 (potwierdzone 2026-11-06) |
-| `vzdump` | Codziennie 02:00; wszystkie VM/CT (`all=1`): VM 100, CT 101–104; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-26) |
+| `vzdump` | Codziennie 02:00; wszystkie VM/CT (`all=1`): VM 100, CT 101–104; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-26). Kopia definicji w repo: `scripts/audyt/vzdump.json`, zgodność z hostem: `python3 scripts/audyt/vzdump.py` (HOM-468) |
 | Backup biblioteki Immicha | Po zakończeniu `vzdump` przez hook; `host/immich-library-auto`; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-26) |
 | Backup dokumentów | Po backupie Immicha, przed mediami; eksport Paperlessa, potem `/mnt/crucial/dokumenty` → `host/documents-auto`; `keep-daily=14`, `keep-weekly=8`, `keep-monthly=12` (HOM-105) |
 | Backup filmów i muzyki | Po backupie Immicha; `/mnt/crucial/media` → `host/media-library-auto`; `keep-daily=7`, `keep-weekly=4` (HOM-96) |
