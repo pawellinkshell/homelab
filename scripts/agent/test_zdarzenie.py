@@ -117,6 +117,48 @@ class TestAppend(Base):
             self.assertIn(t, zd.TYPES)
             self.assertIn(t, r.stdout)
 
+    def test_new_names_hom442(self):
+        # every old UPPER_CASE type has a new name; every other type already is one
+        for t in zd.TYPES:
+            if t in zd.NEW_NAMES:
+                self.assertRegex(t, r"^[A-Z_]+$")
+            else:
+                self.assertRegex(t, zd.NAME_RE, "new types use <context>.<noun>.<past verb>")
+        self.assertLessEqual(set(zd.NEW_NAMES), set(zd.TYPES))
+        names = [zd.new_name(t) for t in zd.TYPES]
+        self.assertEqual(len(names), len(set(names)), "two types share a new name")
+        for n in names:
+            self.assertRegex(n, zd.NAME_RE)
+            self.assertNotIn(n, zd.TYPES.keys() - {n}, "a new name is an old type")
+        r = self.cli("typy", "--json")
+        rows = {x["type"]: x["name"] for x in json.loads(r.stdout)}
+        self.assertEqual(rows["PR_MERGED"], "integration.pr.merged")
+        self.assertEqual(rows[zd.ANSWERED], zd.ANSWERED)
+
+    def test_new_names_match_service_events(self):
+        # `ledger: OLD` in a service events.yaml names the same event as NEW_NAMES[OLD]
+        root = SCRIPT.parents[2] / ".ai" / "cezar" / "services"
+        seen = 0
+        for f in sorted(root.glob("*/events.yaml")):
+            name = None
+            for line in f.read_text().splitlines():
+                s = line.strip()
+                if s.startswith("- name:"):
+                    name = s.split(":", 1)[1].strip()
+                elif s.startswith("ledger:") and name:
+                    old = s.split(":", 1)[1].strip()
+                    self.assertIn(old, zd.TYPES, f)
+                    self.assertEqual(zd.new_name(old), name, "%s: %s" % (f.parent.name, old))
+                    seen += 1
+        self.assertGreater(seen, 0)
+
+    def test_old_lines_stay_readable(self):
+        # no rename in place: a line written with an old type is read and projected as before
+        zd.append(zd.make("PR_MERGED", issue="HOM-1", source="t"), self.path)
+        events, bad = zd.read(self.path)
+        self.assertEqual((bad, events[-1]["type"]), (0, "PR_MERGED"))
+        self.assertEqual(zd.project(events, "HOM-1")["state"], "merged")
+
 
 class TestProjection(Base):
     def seq(self, *events):
