@@ -115,6 +115,26 @@ Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-hea
 
 Repo jest prywatne, a GitHub Free nie ma dla niego ochrony gałęzi. Strażnikiem jest więc skrypt i zasada w `CLAUDE.md`, nie GitHub.
 
+## Etykiety PR (HOM-462)
+
+Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, stan recenzji i to, co czeka na wdrożenie. Nadaje je `scripts/agent/pr-etykiety <PR>` (`--dry-run` tylko wypisuje). Uruchamiają go: hook po `gh pr create`, `pr-review` po wyniku, `automerge` po scaleniu. Workflow `.github/workflows/pr-etykiety.yml` (runner w CT 105, przy każdym pushu i scaleniu) dodaje właściciel po scaleniu HOM-462; dopóki go nie ma, sam nowy push nie zdejmuje etykiety `recenzja:*` — zrobi to dopiero kolejne uruchomienie skryptu.
+
+| Grupa | Etykiety | Skąd |
+|---|---|---|
+| Klasa | `klasa:A`, `klasa:B`, `klasa:C` | pliki PR i reguły `automerge`; `klasa:C` = scala właściciel |
+| Obszar | `obszar:<karta>` | karta OKF, której `code_refs` albo `docs` obejmują plik |
+| Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
+| Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
+| Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
+| Wdrożenie | `do-wdrożenia` → `wdrożone` | scalony PR ze zmianą w `deploy/<x>/`; agent przełącza `--wdrozone` po wdrożeniu i sprawdzeniu |
+
+Gotowe filtry:
+
+- kolejka do scalenia przez właściciela: [`is:open label:klasa:C label:recenzja:pass`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Aklasa%3AC+label%3Arecenzja%3Apass),
+- scalone, a niewdrożone: [`is:merged label:do-wdrożenia`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Amerged+label%3Ado-wdro%C5%BCenia),
+- utknęły na recenzji: [`is:open label:recenzja:fail`](https://github.com/pawellinkshell/homelab/pulls?q=is%3Aopen+label%3Arecenzja%3Afail),
+- jeden temat: np. [`label:obszar:okf`](https://github.com/pawellinkshell/homelab/pulls?q=label%3Aobszar%3Aokf).
+
 ## Wyłącznik i log (CT 103, konto `claude`)
 
 | Co | Polecenie |
