@@ -71,6 +71,12 @@
       "addLabels": ["automerge"]
     },
     {
+      "description": "Skróty obrazów (digest, pinDigest) nie mają daty wydania. Od Renovate 42 domyślne minimumReleaseAgeBehaviour=timestamp-required trzyma je bez końca na statusie renovate/stability-days, więc nigdy nie łączą się same (HOM-470, PR #464). Brak daty nie blokuje (w stosach z automerge'em smoke i wycofanie robi dalej homelab-renowacja).",
+      "matchManagers": ["docker-compose"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
       "description": "Wersje główne czekają na zatwierdzenie w Dependency Dashboard.",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true,

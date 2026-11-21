@@ -4,21 +4,21 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-21T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T16:40:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: 2027-02-11T00:00:00Z
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
   - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L66-L71", x-homelab-sha: "8e7bef25f2b2"}
   - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "c30fdd148565"}
-  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L134", x-homelab-sha: "b005bb9620e6"}
+  - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L140", x-homelab-sha: "b005bb9620e6"}
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "9f49ceb438e2"}
 ---
 # Updates: every layer updated automatically or reported
 
 ## Facts
 - LXC CT 101/102/103/104/105/106/108/109: `unattended-upgrades`, only `trixie-security`; apt lists 05:15, install 05:30; never auto-reboot; removal off. CT 106 nas (HOM-281) gets it from `deploy/nas/utworz-ct.sh`; add `106` to the uu manifest and pve-op policy only after the CT exists. CT 108 bramka (HOM-309) gets it from `deploy/bramka/utworz-ct.sh`, plus `53bramka-docker` (Docker from download.docker.com). CT 109 krytyczne (HOM-359) the same from `deploy/krytyczne/utworz-ct.sh` with `53krytyczne-docker`; `109` is in the uu manifest.
-- Docker images (CT 101; CT 108 gate: owner-merged Renovate PRs, then `ssh pve-op deploy bramka`, no WUD): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–13:59.[^c-schedule] Renovate automerges itself (green „Sprawdzenia PR”, release ≥3 days old)[^c-automerge] patch/minor/digest/pin in `docker-compose.yml` of `[apps]` stacks; the owner merges the rest (majors, other stacks, Dockerfile, requirements); WUD (CT 101: `wud` in stack `metryki`; CT 109: own `wud-krytyczne` stack, API `192.168.51.26:8190` behind a read token, HOM-368; hoststats merges both) shows status on Homepage. Images pinned as tag + `@sha256`. npm tools baked into a local image (Claude Code in `deploy/paperless/terminy/Dockerfile`, HOM-215; also `deploy/poczta`, `deploy/pytania` HOM-315): `custom.regex` manager on `# renovate: datasource=npm depName=…` + `ARG`; after merge `docker compose build --pull <svc>` (app-deploy does not build).
+- Docker images (CT 101; CT 108 gate: owner-merged Renovate PRs, then `ssh pve-op deploy bramka`, no WUD): Renovate PRs from `deploy/*/docker-compose.yml` (and Dockerfile, requirements); Saturday 06:00–13:59.[^c-schedule] Renovate automerges itself (green „Sprawdzenia PR”, release ≥3 days old; digests have no release date, so `minimumReleaseAgeBehaviour: timestamp-optional` keeps them from pending forever, HOM-470)[^c-automerge] patch/minor/digest/pin in `docker-compose.yml` of `[apps]` stacks; the owner merges the rest (majors, other stacks, Dockerfile, requirements); WUD (CT 101: `wud` in stack `metryki`; CT 109: own `wud-krytyczne` stack, API `192.168.51.26:8190` behind a read token, HOM-368; hoststats merges both) shows status on Homepage. Images pinned as tag + `@sha256`. npm tools baked into a local image (Claude Code in `deploy/paperless/terminy/Dockerfile`, HOM-215; also `deploy/poczta`, `deploy/pytania` HOM-315): `custom.regex` manager on `# renovate: datasource=npm depName=…` + `ARG`; after merge `docker compose build --pull <svc>` (app-deploy does not build).
 - Renovate groups: Immich (server+ML), Vaultwarden, EZVIZ proxy, Firefly III, Zbieracz zdrowia (`deploy/zdrowie` Dockerfile + requirements). `garmin-fetch-data` is the one deliberate `latest@sha256` pin (card zdrowie). Python only 3.13.x. Major versions need approval in the Dependency Dashboard. Immich postgres and valkey are disabled.
 - Orange row in tile „Aplikacje” = (a) container older than `main` (merged, not deployed: `ssh pve-op diag 101 docker`), (b) a waiting Renovate PR, or (c) a WUD false alarm (other tag variant, or a version `renovate.json` blocks). Fix (c) with `wud.tag.include` mirroring Renovate (HOM-248).
 - Renovate pins: `influxdb` in `deploy/zdrowie` stays `<2` (garmin-grafana and charts use the 1.x API; 2.x/3.x only as a separate task, HOM-278). `rhasspy/wyoming-speech-to-phrase` in `deploy/glos` stays `<1.5` (WUD `^1\.4\.\d+$`): newer lines have no Polish (HOM-259).
