@@ -32,7 +32,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Finanse | `/#finanse` | Budżet i rozliczenia, Import z banków | Firefly III (z wartością netto), Spliit, import z banków i panel Enable Banking |
 | Dokumenty | `/#dokumenty` | Dokumenty i terminy, Poczta i hasła | Paperless, terminy z dokumentów, hasła do PDF-ów, poczta (webmail i archiwum), Vaultwarden |
 | Zdrowie | `/#zdrowie` | Dane zdrowotne | Grafana z danymi zdrowotnymi i stan pobierania z Garmina, Withings i Tanity |
-| Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów i sieci, testy działania, dostępność usług, wykresy na żywo i historia 24 h / 7 dni |
+| Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Monitoring, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów (Lenovo, ASUS, CT 101, CT 103, CT 109) i sieci, testy działania, monitoring (Gatus, Beszel, metryki stosów), wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump`, dwa kafelki zbiorcze aktualizacji i Renovate |
 | Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
 | Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, ciemna fabryka, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |

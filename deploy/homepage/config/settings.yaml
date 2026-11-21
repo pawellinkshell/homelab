@@ -89,7 +89,7 @@ layout:
     style: row
     columns: 2
 
-  # --- Infrastruktura: hosty, sieć, testy działania i wykresy ---
+  # --- Infrastruktura: hosty, sieć, testy działania, monitoring i wykresy ---
   Hosty:
     tab: Infrastruktura
     icon: mdi-server
@@ -105,6 +105,12 @@ layout:
     icon: mdi-check-network-outline
     style: row
     columns: 2
+  # HOM-427: narzędzia monitoringu osobno od hostów (Gatus, Beszel, metryki stosów)
+  Monitoring:
+    tab: Infrastruktura
+    icon: mdi-monitor-eye
+    style: row
+    columns: 3
   # Wykresy (HOM-243): na żywo z Glances Lenovo, historia 24 h / 7 dni jako strony SVG z hoststats (iframe)
   Na żywo — Lenovo:
     tab: Infrastruktura

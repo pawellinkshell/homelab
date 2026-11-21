@@ -120,6 +120,7 @@
         description: "Dom, wizjer i automatyzacje · VM 100 · login: do potwierdzenia"
         lan: 192.168.51.11:80
         tailscale: ha.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.11/
         proxmoxNode: pve
         proxmoxVMID: 100
         proxmoxType: qemu
@@ -130,10 +131,15 @@
         description: "Kliknij, by zobaczyć drzwi na żywo (budzi wizjer, ok. 15 s) · login: wizjer · przez lab.home: Pocket ID"
         lan: 192.168.51.12:1984
         tailscale: trasa
+        siteMonitor: http://192.168.51.12:1984/
     - Asystent głosowy:
         icon: mdi-microphone-message
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/glos/README.md
         description: Polskie polecenia w aplikacji Home Assistant · rozpoznawanie mowy i głos lokalnie · bez własnej strony · lista zdań i test pilota
+        lan: 192.168.51.12:10300
+        tailscale: trasa
+        # Wyoming to nie HTTP: stan kontenerów piper i speech-to-phrase z metryk CT 101 (HOM-426).
+        siteMonitor: http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase
     - Pytania do Claude'a:
         icon: mdi-chat-question
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/pytania/README.md
@@ -293,6 +299,8 @@
         description: "Hasła · CT 101 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
         lan: brak
         tailscale: vault.tail5ef6d5.ts.net
+        # Tylko tailnet, którego CT 109 nie widzi: stan kontenerów z metryk CT 101 (HOM-426).
+        siteMonitor: http://192.168.51.12:8180/zdrowie/vaultwarden?uslugi=vaultwarden,tailscale
 
 - Dane zdrowotne:
     - Grafana — zdrowie:
@@ -368,18 +376,22 @@
             items: pozycje
             name: nazwa
             label: stan
-    - Kontenery CT 101:
-        icon: beszel.png
-        href: http://192.168.51.26:8160
-        description: "Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia · login: admin@homelab.home"
-        lan: 192.168.51.26:8160
-        tailscale: kontenery.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.26:8160/api/health
-    - Metryki stosów CT 101:
-        icon: mdi-chart-box-outline
-        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md
-        description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
-        siteMonitor: http://192.168.51.12:8180/zdrowie
+    - Aplikacje (CT 101):
+        icon: docker.png
+        href: https://pve.home:8006/#v1:0:=lxc%2F101
+        description: "CT 101 docker · prawie wszystkie aplikacje (stosy w /opt) · 192.168.51.12"
+        ping: 192.168.51.12
+        proxmoxNode: pve
+        proxmoxVMID: 101
+        proxmoxType: lxc
+    - Agenci (CT 103):
+        icon: claude-ai.png
+        href: https://pve.home:8006/#v1:0:=lxc%2F103
+        description: "CT 103 claude · agenci Claude Code, testy działania, zgodność wdrożeń · 192.168.51.15"
+        ping: 192.168.51.15
+        proxmoxNode: pve
+        proxmoxVMID: 103
+        proxmoxType: lxc
     - Usługi krytyczne (CT 109):
         icon: mdi-shield-home-outline
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/krytyczne/README.md
@@ -418,6 +430,7 @@
         description: "CT 102 · DNS · 192.168.51.13 · login: admin"
         lan: 192.168.51.13:80
         tailscale: trasa
+        siteMonitor: http://192.168.51.13/
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
@@ -486,6 +499,7 @@
               label: Najstarsza zmiana
             - field: czas
               label: Stan z
+- Monitoring:
     - Dostępność usług:
         icon: gatus.png
         href: http://192.168.51.26:8170
@@ -495,6 +509,18 @@
         widget:
           type: gatus
           url: http://gatus:8080
+    - Kontenery CT 101:
+        icon: beszel.png
+        href: http://192.168.51.26:8160
+        description: "Beszel · CPU, RAM i sieć każdego kontenera Dockera, historia · login: admin@homelab.home"
+        lan: 192.168.51.26:8160
+        tailscale: kontenery.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.26:8160/api/health
+    - Metryki stosów CT 101:
+        icon: mdi-chart-box-outline
+        href: https://github.com/pawellinkshell/homelab/blob/main/deploy/metryki/README.md
+        description: RAM, CPU, sieć, I/O i dysk każdego stosu i kontenera · zbieracz dla pulpitu w CT 109 · bez własnej strony
+        siteMonitor: http://192.168.51.12:8180/zdrowie
 
 - Na żywo — Lenovo:
     - Lenovo · procesor:
@@ -848,6 +874,7 @@
         description: "Zadania agentów w CT 104 · w domu i przez Tailscale · login: pawel · przez lab.home: Pocket ID"
         lan: 192.168.51.16:80
         tailscale: cezar.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.16/
         proxmoxNode: pve
         proxmoxVMID: 104
         proxmoxType: lxc
