@@ -5,7 +5,7 @@ service: pve-op
 domain: platform
 code_refs: [.ai/cezar/services/pve-op/events.yaml, .ai/cezar/services/pve-op/invariants.yaml, .ai/cezar/services/pve-op/agent.yaml]
 docs: [deploy/pve-op/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T02:40:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # pve-op (service card)
@@ -14,7 +14,7 @@ Contexts „Wdrożenia” (`deployments`) and „Dostęp do hostów” (`host-ac
 
 ## Facts
 - Ops, lanes, limits and self-update live in card [host-access](../../../okf/host-access.md); this card does not copy them.
-- Every call is one JSON line in `/var/log/pve-op.jsonl` (decision, op, args, rc, msg). CT 103 `zdarzenia-hostow` reads it via `ssh pve-op recent 999` and imports executed deploy, app-deploy and self-update as ledger types `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` (old names; mapping HOM-442). Denied, shadow and nothing-to-do calls are not imported.
+- Every call is one JSON line in `/var/log/pve-op.jsonl` (decision, op, args, rc, msg). CT 103 `zdarzenia-hostow` reads it via `ssh pve-op recent 999` and imports executed deploy, app-deploy and self-update as ledger types `DEPLOY_STARTED`, `DEPLOYED`, `DEPLOY_FAILED`, `ROLLED_BACK` (old names; mapping HOM-442). Denied, shadow and nothing-to-do calls are not imported. Decision `denied` (rc 2/3/4) means pve-op refused before running anything; once files are installed or a command ran, a failure with any rc (also 3 from `systemctl is-active`) is `executed`, so it becomes `DEPLOY_FAILED`.
 - Pivotal event „Zmiana wdrożona” = `deployments.change.deployed` (ledger `DEPLOYED`).
 - Smoke after an app deploy is run by `scripts/smoke/wdroz.py` in CT 103, not by pve-op; its result is not an event yet.
 - Daily counter and Homepage view: `/var/lib/pve-op/state.json`, `/var/lib/pve-op-status/summary.json` (served by claude-gate).
