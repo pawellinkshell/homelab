@@ -91,8 +91,8 @@ Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a a
 
 Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
 
-- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**` poza kartami OKF i kartami usług Cezara (`.ai/okf/*.md`, `.ai/cezar/services/*/card.md`, `generated.md`; karty OKF są w klasie A od [HOM-285](https://linear.app/pawel-linkshell-homelab/issue/HOM-285), karty usług od HOM-400), `.github/**`,
-- `scripts/agent/**`, `scripts/checks/**`, `scripts/jev/**`,
+- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**` poza kartami OKF i kartami usług Cezara (`.ai/okf/*.md`, `.ai/cezar/services/*/card.md`, `generated.md`; karty OKF są w klasie A od [HOM-285](https://linear.app/pawel-linkshell-homelab/issue/HOM-285), karty usług od HOM-400) oraz poza `.ai/okf-format.md`, `.ai/cezar/domains/*.yaml` i `.ai/cezar/services/*/events.yaml` (klasa A od HOM-460), `.github/**`,
+- `scripts/agent/**`, `scripts/checks/**` poza testami `test_*.py` w tych katalogach (oprócz `scripts/agent/test_automerge.py`; klasa A od HOM-460), `scripts/jev/**`,
 - `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
 - komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`, `deploy/bramka/**` (bramka podglądu w CT 108, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)),
 - konfiguracja Renovate, `.gitmodules`.

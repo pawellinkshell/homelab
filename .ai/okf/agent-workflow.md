@@ -4,7 +4,7 @@ description: The path every change takes and the limits on it.
 domain: agent-factory
 code_refs: [scripts/agent/**, .github/workflows/**, scripts/checks/**, .ai/verifiability-matrix.json, deploy/claude-usage/pr-powiadomienia, .gitattributes]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-11-21T01:10:07Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T01:23:05Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
