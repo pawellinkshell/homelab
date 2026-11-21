@@ -7,7 +7,7 @@ Reads the Docker API only through the stack's own read-only docker-socket-proxy:
 and the JSON written by rozmiary.py (sizes of /opt/<stack> and data dirs).
 Never calls /containers/<id>/json (inspect): its Env carries secrets.
 
-Serves GET /metrics, GET /zdrowie and GET /zdrowie/<compose project> (HOM-424) on PORT. Standard library only.
+Serves GET /metrics, GET /zdrowie and GET /zdrowie/<compose project>[?uslugi=a,b] (HOM-424) on PORT. Standard library only.
 """
 
 import http.client
@@ -85,6 +85,7 @@ def parse_container(c):
         "id": c.get("Id", ""),
         "name": names[0].lstrip("/"),
         "stack": labels.get("com.docker.compose.project") or NO_STACK,
+        "service": labels.get("com.docker.compose.service") or "",
         "running": c.get("State") == "running",
         "unhealthy": "(unhealthy)" in (c.get("Status") or ""),
         "image_id": c.get("ImageID", ""),
@@ -273,16 +274,18 @@ def render(state, sizes_doc, host_mem=None, now=None):
     return "\n".join(lines) + "\n"
 
 
-def stack_health(containers, stack, age, max_age):
-    """GET /zdrowie/<stack> (HOM-424): (code, body). 200 = every container of the compose project runs
-    and none is unhealthy; 503 = one is down or the list is stale; 404 = no such project."""
+def stack_health(containers, stack, age, max_age, required=()):
+    """GET /zdrowie/<stack>[?uslugi=a,b] (HOM-424): (code, body). 200 = every container of the compose
+    project runs, none is unhealthy and every required compose service has a container; 503 = one is
+    down or missing, or the list is stale; 404 = no such project."""
     cs = [c for c in containers if c["stack"] == stack]
     if not cs:
         return 404, {"stos": stack, "ok": False, "blad": "brak stosu"}
     down = sorted(c["name"] for c in cs if not c["running"] or c.get("unhealthy"))
-    ok = not down and age < max_age
+    missing = sorted(set(required) - {c.get("service") for c in cs})
+    ok = not down and not missing and age < max_age
     return (200 if ok else 503), {"stos": stack, "ok": ok, "kontenery": len(cs), "niedzialajace": down,
-                                  "stats_wiek_s": round(age)}
+                                  "brakujace_uslugi": missing, "stats_wiek_s": round(age)}
 
 
 # ---------- loops ----------
@@ -356,10 +359,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             code = 200 if age < 4 * STATS_EVERY else 503
             body = json.dumps({"stats_wiek_s": round(age)}).encode()
             ctype = "application/json"
-        elif self.path.startswith("/zdrowie/") and self.path.count("/") == 2:
+        elif self.path.startswith("/zdrowie/") and urllib.parse.urlsplit(self.path).path.count("/") == 2:
+            url = urllib.parse.urlsplit(self.path)
+            required = [x for v in urllib.parse.parse_qs(url.query).get("uslugi", []) for x in v.split(",") if x]
             with LOCK:
                 containers, age = list(STATE["containers"]), time.time() - STATE["stats_time"]
-            code, doc = stack_health(containers, self.path.split("/")[2], age, 4 * STATS_EVERY)
+            code, doc = stack_health(containers, url.path.split("/")[2], age, 4 * STATS_EVERY, required)
             body = json.dumps(doc, ensure_ascii=False).encode()
             ctype = "application/json; charset=utf-8"
         else:

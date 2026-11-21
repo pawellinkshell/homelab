@@ -12,9 +12,12 @@ import eksporter  # noqa: E402
 import rozmiary  # noqa: E402
 
 
-def cont(cid, name, stack, mounts=(), state="running", image="sha256:a", status="Up 2 days"):
+def cont(cid, name, stack, mounts=(), state="running", image="sha256:a", status="Up 2 days", service=""):
+    labels = {"com.docker.compose.project": stack} if stack else {}
+    if service:
+        labels["com.docker.compose.service"] = service
     return {"Id": cid, "Names": ["/" + name], "State": state, "Status": status, "ImageID": image,
-            "Labels": {"com.docker.compose.project": stack} if stack else {},
+            "Labels": labels,
             "Mounts": [{"Type": t, ("Source" if t == "bind" else "Name"): v} for t, v in mounts]}
 
 
@@ -77,13 +80,20 @@ class StackHealthTest(unittest.TestCase):
     """GET /zdrowie/<stack> (HOM-424)."""
 
     def cs(self, *extra):
-        base = [cont("1", "wymiana-filebrowser-1", "wymiana"), cont("2", "wymiana-tailscale-1", "wymiana"),
+        base = [cont("1", "wymiana-filebrowser-1", "wymiana", service="filebrowser"),
+                cont("2", "wymiana-sprzatanie-1", "wymiana", service="sprzatanie"),
                 cont("3", "inny", "inny", state="exited")]
         return [eksporter.parse_container(c) for c in base + list(extra)]
 
     def test_all_running(self):
         code, doc = eksporter.stack_health(self.cs(), "wymiana", 10, 60)
         self.assertEqual((code, doc["ok"], doc["kontenery"], doc["niedzialajace"]), (200, True, 2, []))
+
+    def test_required_service_missing(self):
+        code, doc = eksporter.stack_health(self.cs(), "wymiana", 10, 60, ["filebrowser", "tailscale"])
+        self.assertEqual((code, doc["brakujace_uslugi"]), (503, ["tailscale"]))
+        ts = cont("6", "wymiana-tailscale-1", "wymiana", service="tailscale")
+        self.assertEqual(eksporter.stack_health(self.cs(ts), "wymiana", 10, 60, ["filebrowser", "tailscale"])[0], 200)
 
     def test_down_or_unhealthy(self):
         code, doc = eksporter.stack_health(self.cs(cont("4", "wymiana-x", "wymiana", state="exited")), "wymiana", 10, 60)

@@ -101,7 +101,7 @@
         description: "Pliki dla znajomych · linki z hasłem i terminem · publiczna przez Tailscale Funnel · pliki znikają po 30 dniach · login: admin"
         lan: brak
         tailscale: wymiana.tail5ef6d5.ts.net
-        siteMonitor: http://192.168.51.12:8180/zdrowie/wymiana
+        siteMonitor: http://192.168.51.12:8180/zdrowie/wymiana?uslugi=filebrowser,tailscale
 
 - Porządek w muzyce:
     - beets:
