@@ -19,7 +19,6 @@ files) and hands the PR to a Sonnet session (CI, pr-review, automerge, `app-depl
 Usage:
   przejecia.py --cron                      the weekly run (fresh worktree from origin/main, then the real run)
   przejecia.py --proba [--plik F]          dry run: print the plan (with texts, terminal only), change nothing
-  przejecia.py --zainstaluj-cron           add the weekly line to the crontab of user claude in CT 103
 Exit 0 also when there is nothing to do. Needs PyYAML + hassil: runs in test_slownik.py's venv.
 """
 import argparse
@@ -42,10 +41,6 @@ PROG = 2
 PAMIEC_DNI = 90
 KATEGORIA = "przejecia"
 ZNACZNIK = "# Rozbudowa skryptem"
-CRON = ("40 6 * * 1 export PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin; cd /home/claude/homelab && git fetch -q origin main && mkdir -p ~/.local/state/glos-przejecia"
-        " && git show origin/main:deploy/glos/przejecia.py > ~/.local/state/glos-przejecia/przejecia.py"
-        " && python3 ~/.local/state/glos-przejecia/przejecia.py --cron"
-        " >> ~/.local/state/glos-przejecia/log 2>&1 # HOM-378")
 
 
 def log(msg):
@@ -542,18 +537,6 @@ def uruchom(dziennik_tekst, proba, teraz=None):
     return 0
 
 
-def zainstaluj_cron():
-    cur = run(["crontab", "-l"])
-    stare = cur.stdout if cur.returncode == 0 else ""
-    if "przejecia.py --cron" in stare:
-        log("wpis cron już jest")
-        return 0
-    r = run(["crontab", "-"], input=stare + ("" if not stare or stare.endswith("\n") else "\n") + CRON + "\n")
-    _sprawdz(r, "crontab")
-    log("wpis cron dodany (poniedziałek 06:40)")
-    return 0
-
-
 def _w_venv():
     """Re-run under test_slownik.py's venv when hassil is missing (create it with test_slownik.py)."""
     try:
@@ -576,12 +559,9 @@ def main(argv=None):
     g.add_argument("--cron", action="store_true", help="weekly run: worktree from origin/main + --uruchom")
     g.add_argument("--uruchom", action="store_true", help="real run in the current checkout (called by --cron)")
     g.add_argument("--proba", action="store_true", help="dry run, prints the plan")
-    g.add_argument("--zainstaluj-cron", action="store_true")
     ap.add_argument("--plik", help="log file instead of ssh docker (with --proba)")
     a = ap.parse_args(argv)
     try:
-        if a.zainstaluj_cron:
-            return zainstaluj_cron()
         if a.cron:
             return tryb_cron()
         _w_venv()

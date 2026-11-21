@@ -162,4 +162,10 @@ journalctl -u ct103-zadanie@zdarzenia-hostow -n 30
 ct103-zadanie lista
 ```
 
-Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Polecenia `install-cron` w skryptach są przestarzałe (usunięcie: osobne zadanie, klasa C). `handoff-par` i harmonogram `vzdump` mają osobne zadania.
+Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i wpis w `manifest.json`. Dawne polecenia `install-cron` usunięto (HOM-467). Harmonogram `vzdump` sprawdza `python3 scripts/audyt/vzdump.py` (HOM-468).
+
+`handoff-par` (nadpisanie właściciela: do 4 sesji naraz, limit dzienny 100) jest w `scripts/agent/handoff-par` (HOM-467). `~/.local/bin/handoff-par` to dowiązanie do pliku w worktree `main-ro`, które zakłada się raz:
+
+```bash
+ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
+```

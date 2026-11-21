@@ -178,6 +178,3 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("Closes HOM-999", t)
         self.assertIn("ha-zdania/", t)
 
-    def test_cron_tylko_raz_w_tygodniu(self):
-        self.assertTrue(przejecia.CRON.startswith("40 6 * * 1 "))
-        self.assertIn("origin/main:deploy/glos/przejecia.py", przejecia.CRON)
