@@ -6,7 +6,7 @@
 # a w razie straty pobierają się i trenują same przy starcie.
 services:
   piper:
-    image: rhasspy/wyoming-piper:2.5.4@sha256:333622ab9e4bcd00c80a37219b90a1a9d6aa3fd1ad34e0a6e3bddd36ee999efd
+    image: rhasspy/wyoming-piper:2.5.3@sha256:0f4598a8f8a984275f67c066d7cd96d26ef2601947d0372b8f32c82ae18fb7cd
     # Głos domyślny; HA może w potoku Assist wybrać inny polski głos, Piper pobierze go sam do ./piper-data.
     # Tempo mowy (HOM-355): --length-scale < 1 = szybciej (1 = naturalne), w .env PIPER_TEMPO.
     command: ["--voice", "${PIPER_GLOS:-pl_PL-gosia-medium}", "--length-scale", "${PIPER_TEMPO:-0.8}"]

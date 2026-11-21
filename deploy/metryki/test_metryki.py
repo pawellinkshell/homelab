@@ -12,8 +12,8 @@ import eksporter  # noqa: E402
 import rozmiary  # noqa: E402
 
 
-def cont(cid, name, stack, mounts=(), state="running", image="sha256:a"):
-    return {"Id": cid, "Names": ["/" + name], "State": state, "ImageID": image,
+def cont(cid, name, stack, mounts=(), state="running", image="sha256:a", status="Up 2 days"):
+    return {"Id": cid, "Names": ["/" + name], "State": state, "Status": status, "ImageID": image,
             "Labels": {"com.docker.compose.project": stack} if stack else {},
             "Mounts": [{"Type": t, ("Source" if t == "bind" else "Name"): v} for t, v in mounts]}
 
@@ -71,6 +71,29 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(out["immich"], {"wolumeny": 5, "obrazy": 100, "warstwy": 7})
         self.assertEqual(out["homepage"], {"obrazy": 100, "warstwy": 1})
         self.assertEqual(out["firefly"], {"wolumeny": 7})
+
+
+class StackHealthTest(unittest.TestCase):
+    """GET /zdrowie/<stack> (HOM-424)."""
+
+    def cs(self, *extra):
+        base = [cont("1", "wymiana-filebrowser-1", "wymiana"), cont("2", "wymiana-tailscale-1", "wymiana"),
+                cont("3", "inny", "inny", state="exited")]
+        return [eksporter.parse_container(c) for c in base + list(extra)]
+
+    def test_all_running(self):
+        code, doc = eksporter.stack_health(self.cs(), "wymiana", 10, 60)
+        self.assertEqual((code, doc["ok"], doc["kontenery"], doc["niedzialajace"]), (200, True, 2, []))
+
+    def test_down_or_unhealthy(self):
+        code, doc = eksporter.stack_health(self.cs(cont("4", "wymiana-x", "wymiana", state="exited")), "wymiana", 10, 60)
+        self.assertEqual((code, doc["niedzialajace"]), (503, ["wymiana-x"]))
+        sick = cont("5", "wymiana-y", "wymiana", status="Up 1 hour (unhealthy)")
+        self.assertEqual(eksporter.stack_health(self.cs(sick), "wymiana", 10, 60)[1]["niedzialajace"], ["wymiana-y"])
+
+    def test_stale_and_unknown(self):
+        self.assertEqual(eksporter.stack_health(self.cs(), "wymiana", 61, 60)[0], 503)
+        self.assertEqual(eksporter.stack_health(self.cs(), "brak", 10, 60)[0], 404)
 
 
 class DataDirsTest(unittest.TestCase):
