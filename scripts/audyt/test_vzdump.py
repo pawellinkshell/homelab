@@ -53,6 +53,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_plik({"data": [host()]}), 0)
         self.assertEqual(self.run_plik([host(storage="local")]), 1)
         self.assertEqual(self.run_plik({"brak": 1}), 3)
+        self.assertEqual(self.run_plik(["x"]), 3)
 
 
 if __name__ == "__main__":

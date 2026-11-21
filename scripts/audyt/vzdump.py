@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 WZOR = HERE / "vzdump.json"
 CONF = Path(os.path.expanduser("~/.config/homelab"))
 HOST = "192.168.51.10:8006"
-POMIJANE = {"id", "next-run", "comment"}
+POMIJANE = {"id", "next-run"}
 
 
 def klucz(job):
@@ -69,6 +69,8 @@ def main(argv=None):
         if a.plik:
             dane = json.loads(Path(a.plik).read_text())
             jobs = dane["data"] if isinstance(dane, dict) else dane
+            if not isinstance(jobs, list) or not all(isinstance(j, dict) for j in jobs):
+                raise ValueError("expected a list of job objects")
         else:
             jobs = z_api()
     except (OSError, ValueError, KeyError, RuntimeError) as e:

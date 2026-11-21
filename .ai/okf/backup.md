@@ -4,7 +4,7 @@ description: What is backed up, when, and how to verify the night.
 domain: data-continuity
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, deploy/nas/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-11-19T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T14:46:28Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
