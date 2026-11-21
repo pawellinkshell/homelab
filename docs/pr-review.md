@@ -63,7 +63,7 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 | Klasa | Pliki | Kto merguje |
 |---|---|---|
-| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, karty usług Cezara `.ai/cezar/services/*/card.md` i `generated.md` (HOM-400), `scripts/**` poza klasą C | agent |
+| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, karty usług Cezara `.ai/cezar/services/*/card.md` i `generated.md` (HOM-400), testy `scripts/agent/test_*.py` i `scripts/checks/test_*.py` poza `test_automerge.py`, `.ai/okf-format.md`, słowniki domen `.ai/cezar/domains/*.yaml` i zdarzenia usług `.ai/cezar/services/*/events.yaml` (HOM-460), `scripts/**` poza klasą C | agent |
 | **B** — stosy aplikacji w CT 101 | `deploy/<stos>/**` dla stosów z listy niżej, razem z plikami klasy A | agent, gdy nie trafi żadna odmowa |
 | **C** — zabezpieczenia | lista niżej | Ty |
 | poza klasami | reszta `deploy/` (nowy stos, `vaultwarden`), pliki w katalogu głównym repo | Ty |

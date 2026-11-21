@@ -15,7 +15,10 @@ push after the check makes GitHub reject it.
 
 CLASS A (low risk): docs/**, README.md files, mkdocs.yml, OKF cards
 (.ai/okf/*.md, HOM-285), Cezar service cards
-(.ai/cezar/services/*/card.md and generated.md, HOM-400), scripts/** except the class C parts. A file removed
+(.ai/cezar/services/*/card.md and generated.md, HOM-400), scripts/** except the class C parts,
+and (HOM-460) tests scripts/agent/test_*.py and scripts/checks/test_*.py except
+scripts/agent/test_automerge.py, .ai/okf-format.md, .ai/cezar/domains/*.yaml and
+.ai/cezar/services/*/events.yaml. A file removed
 or renamed away is allowed only under docs/.
 
 CLASS B (app stacks in CT 101): deploy/<stack>/** for the stacks in APP_STACKS
@@ -92,6 +95,12 @@ OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
 # Cezar service folders (HOM-400, owner decision 2026-11-19 in HOM-380): only card.md and
 # generated.md are class A; agent.yaml, invariants.yaml, events.yaml stay class C.
 SERVICE_CARD = re.compile(r"\.ai/cezar/services/[^/]+/(card|generated)\.md")
+# HOM-460 (owner, 2026-11-21): files that run nothing and grant nothing leave class C too:
+# tests of the agent and check scripts (not test_automerge.py, which guards these lists),
+# the OKF format guide, the domain glossaries and the service event catalogues.
+FREE = re.compile(r"scripts/(agent|checks)/test_[A-Za-z0-9_]+\.py|\.ai/okf-format\.md"
+                  r"|\.ai/cezar/domains/[^/]+\.yaml|\.ai/cezar/services/[^/]+/events\.yaml")
+FREE_EXCEPT = {"scripts/agent/test_automerge.py"}
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
@@ -104,7 +113,8 @@ GREEN = {"success", "skipped", "neutral"}
 def classify(path):
     """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
     parts = path.split("/")
-    okf = (OKF_CARD.fullmatch(path) or SERVICE_CARD.fullmatch(path)) is not None
+    okf = bool(OKF_CARD.fullmatch(path) or SERVICE_CARD.fullmatch(path)
+               or (FREE.fullmatch(path) and path not in FREE_EXCEPT))
     if (path in OWNER_ONLY_FILES or (path.startswith(OWNER_ONLY_PREFIXES) and not okf)
             or parts[-1] in OWNER_ONLY_NAMES or OWNER_ONLY_DIRS & set(parts[:-1])
             or ".." in parts or "" in parts):
