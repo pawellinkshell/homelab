@@ -130,7 +130,7 @@ services:
   # `poczta`. Logowanie: plik ./webmail/sekrety/webmail.passwd (skrypt ./webmail-haslo).
   # Sieć `webmail` jest osobna: kontenery mbsync i odsiewu nie widzą Dovecota.
   dovecot:
-    image: dovecot/dovecot:2.4.5@sha256:43c14def08a57f25107593cbcf64a0a6fbae84a7b9de7aa038513c9b21e91914
+    image: dovecot/dovecot:2.4.5@sha256:a2e908c9a93698f3923104ea5be7f4beacde9586242aff5d8059599d0042c62a
     container_name: poczta-dovecot
     user: "1000:1000"  # vmail w obrazie; ten sam uid co pliki Maildir
     read_only: true
