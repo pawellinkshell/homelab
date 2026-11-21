@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""pr-etykiety: GitHub labels on a PR from its files, review and Linear issue (HOM-462).
+
+Groups (each group is computed from one source; a group whose source is unreachable is left
+as it is):
+  klasa:A|B|C           merge class from classify() in scripts/agent/automerge; klasa:C means
+                        the owner merges (class C files, files in no class, stack runtime files,
+                        removals outside docs/)
+  obszar:<card>         OKF card (.ai/okf/*.md or .ai/cezar/services/*/card.md) whose code_refs
+                        or docs cover a changed file, the most specific pattern wins; OKF tooling
+                        and the card files themselves map to their card (tooling: obszar:okf)
+  rodzaj:feature|bug|improvement|docs   from the labels of the `Closes HOM-xx` issue in Linear
+  czeka-na-właściciela  the Linear issue has that label
+  recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
+                        without a new review removes the label
+  do-wdrożenia|wdrożone a merged PR that changes deploy/<x>/ with a manifest.json; the agent
+                        switches it with --wdrozone after `pve-op` deploy and verification
+
+Usage:
+    scripts/agent/pr-etykiety 481 482          # compute and set
+    scripts/agent/pr-etykiety 481 --dry-run    # print only
+    scripts/agent/pr-etykiety 481 --wdrozone   # deployed and verified: do-wdrożenia -> wdrożone
+    scripts/agent/pr-etykiety 481 --bez-linear # GitHub Actions: no Linear token
+    scripts/agent/pr-etykiety 470 471 --drift /tmp/drift.json   # deployed per `pve-op drift json`
+Exit codes: 0 done, 1 a PR failed (others still processed), 2 bad usage.
+"""
+import argparse
+import fnmatch
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+GH = os.environ.get("PR_ETYKIETY_GH") or os.environ.get("GH_BIN") or (
+    str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
+LINEAR = os.environ.get("PR_ETYKIETY_LINEAR", str(HERE / "linear"))
+
+_loader = importlib.machinery.SourceFileLoader("automerge_mod", str(HERE / "automerge"))
+_spec = importlib.util.spec_from_loader("automerge_mod", _loader)
+am = importlib.util.module_from_spec(_spec)
+_loader.exec_module(am)
+
+CZEKA = "czeka-na-właściciela"
+DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
+PREFIXES = {"klasa": "klasa:", "obszar": "obszar:", "rodzaj": "rodzaj:", "recenzja": "recenzja:"}
+COLORS = {"klasa:A": "0e8a16", "klasa:B": "fbca04", "klasa:C": "d93f0b",
+          "recenzja:pass": "0e8a16", "recenzja:fail": "b60205",
+          CZEKA: "d876e3", DO_WDROZENIA: "f9d0c4", WDROZONE: "5319e7"}
+DESCRIPTIONS = {
+    "klasa:A": "Agent scala sam (docs, skrypty, karty OKF)",
+    "klasa:B": "Agent scala sam i wdraża stos w CT 101",
+    "klasa:C": "Scala tylko właściciel",
+    "recenzja:pass": "Recenzja Cezara PASS dla bieżącego commita",
+    "recenzja:fail": "Recenzja Cezara FAIL dla bieżącego commita",
+    CZEKA: "Zgłoszenie w Linear czeka na właściciela",
+    DO_WDROZENIA: "Scalone, wdrożenie jeszcze nie sprawdzone",
+    WDROZONE: "Scalone, wdrożone i sprawdzone",
+}
+RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement"),
+          ("dokumentacja", "docs")]
+MARKER = re.compile(r"<!-- cezar-pr-review run=\S+ sha=([0-9a-f]+) verdict=(\w+) -->")
+OKF_TOOLING = re.compile(r"scripts/okf/.*|scripts/checks/(test_)?check_okf\.py|\.ai/okf-format\.md"
+                         r"|\.ai/okf/(index|quickstart)\.md|\.ai/okf/(decisions|policies)/.*")
+ALIAS = {"index": "okf", "quickstart": "okf"}  # the bundle entry cards
+LIST = re.compile(r"^(code_refs|docs):\s*\[(.*)\]\s*$", re.M)
+
+
+# ---------- pure functions (tested) ----------
+
+def card_patterns(root=REPO):
+    """[(card name, pattern)] from the front matter of the OKF and service cards."""
+    out = []
+    files = [(p.stem, p) for p in sorted((root / ".ai/okf").glob("*.md"))]
+    files += [(p.parent.name, p) for p in sorted((root / ".ai/cezar/services").glob("*/card.md"))]
+    for name, path in files:
+        name = ALIAS.get(name, name)
+        text = path.read_text(encoding="utf-8")
+        head = text.split("\n---", 2)[0] if text.startswith("---") else ""
+        if re.search(r"^status:\s*deprecated", head, re.M):
+            continue
+        for m in LIST.finditer(head):
+            for pat in m.group(2).split(","):
+                pat = pat.strip().strip("'\"")
+                if pat:
+                    out.append((name, pat))
+    return out
+
+
+def _literal(pat):
+    return len(re.split(r"[*?\[]", pat, maxsplit=1)[0])
+
+
+def area_of(path, patterns):
+    """Card for one path: the card file itself, OKF tooling, or the most specific pattern."""
+    m = re.fullmatch(r"\.ai/okf/([^/]+)\.md", path)
+    if m and m.group(1) not in ("index", "quickstart"):
+        return m.group(1)
+    m = re.fullmatch(r"\.ai/cezar/services/([^/]+)/[^/]+", path)
+    if m:
+        return m.group(1)
+    if OKF_TOOLING.fullmatch(path):
+        return "okf"
+    best, score = None, -1
+    for name, pat in patterns:
+        exact = pat == path
+        if exact or fnmatch.fnmatchcase(path, pat) or (pat.endswith("/**") and path.startswith(pat[:-2])):
+            s = 10_000 if exact else _literal(pat)
+            if s > score:
+                best, score = name, s
+    return best
+
+
+def klasa(files):
+    """'A', 'B' or 'C' (owner merges) from GitHub PR file entries."""
+    cls = set()
+    for f in files:
+        name = f["filename"]
+        c = am.classify(name)
+        if c is None or c == "C" or (c == "B" and am.runtime_file(name)):
+            c = "C"
+        if f.get("status") == "removed" and not name.startswith("docs/"):
+            c = "C"
+        if f.get("previous_filename") and not f["previous_filename"].startswith("docs/"):
+            c = "C"
+        cls.add(c)
+    if not cls or "C" in cls:
+        return "C"
+    return "B" if "B" in cls else "A"
+
+
+def rodzaj(issue_labels):
+    names = {n.split("/")[-1] for n in issue_labels}
+    for linear, label in RODZAJ:
+        if linear in names:
+            return label
+    return None
+
+
+def recenzja(comments, sha):
+    """'pass' / 'fail' from the latest marker for this SHA, else None."""
+    verdict = None
+    for body in comments:
+        for m in MARKER.finditer(body or ""):
+            if sha.startswith(m.group(1)) or m.group(1).startswith(sha):
+                verdict = m.group(2).lower()
+    return verdict if verdict in ("pass", "fail") else None
+
+
+def deploy_dirs(files, root=REPO):
+    out = set()
+    for f in files:
+        parts = f["filename"].split("/")
+        if parts[0] == "deploy" and len(parts) > 2 and (root / "deploy" / parts[1] / "manifest.json").exists():
+            out.add(parts[1])
+    return out
+
+
+def deployed(dirs, drift):
+    """True when `pve-op drift json` lists every deploy dir as a component or stack in state ok."""
+    if not drift or not dirs:
+        return False
+    state = {c.get("name"): c.get("state") for c in drift.get("components", [])}
+    return all(state.get(d) == "ok" for d in dirs)
+
+
+def desired(pr, files, comments, issue_labels, patterns, wdrozone=False, root=REPO, drift=None):
+    """{group: set(labels)} for the groups that could be computed. issue_labels None = unknown."""
+    out = {"klasa": {"klasa:" + klasa(files)}}
+    areas = {a for a in (area_of(f["filename"], patterns) for f in files) if a}
+    out["obszar"] = {"obszar:" + a for a in areas}
+    v = recenzja(comments, pr["headRefOid"])
+    out["recenzja"] = {"recenzja:" + v} if v else set()
+    if issue_labels is not None:
+        r = rodzaj(issue_labels)
+        out["rodzaj"] = {"rodzaj:" + r} if r else set()
+        out["czeka"] = {CZEKA} if any(n.split("/")[-1] == CZEKA for n in issue_labels) else set()
+    current = {l["name"] for l in pr.get("labels", [])}
+    dirs = deploy_dirs(files, root)
+    if pr.get("state") == "MERGED" and dirs:
+        done = wdrozone or WDROZONE in current or deployed(dirs, drift)
+        out["wdrozenie"] = {WDROZONE} if done else {DO_WDROZENIA}
+    elif wdrozone:
+        out["wdrozenie"] = {WDROZONE}
+    return out
+
+
+def in_group(label, group):
+    if group in PREFIXES:
+        return label.startswith(PREFIXES[group])
+    if group == "czeka":
+        return label == CZEKA
+    if group == "wdrozenie":
+        return label in (DO_WDROZENIA, WDROZONE)
+    return False
+
+
+def plan(current, want):
+    """(add, remove) label lists: groups in `want` are set exactly, others untouched."""
+    add, remove = set(), set()
+    for group, labels in want.items():
+        have = {l for l in current if in_group(l, group)}
+        add |= labels - have
+        remove |= have - labels
+    return sorted(add), sorted(remove)
+
+
+# ---------- GitHub and Linear ----------
+
+def gh(*args, input=None):
+    r = subprocess.run([GH, *args], capture_output=True, text=True, input=input, timeout=60)
+    if r.returncode:
+        raise RuntimeError("gh %s: %s" % (" ".join(args[:3]), r.stderr.strip()[:300]))
+    return r.stdout
+
+
+def gh_pages(path):
+    out = []
+    for line in gh("api", "--paginate", path, "--jq", ".[] | @json").splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
+
+
+def issue_labels(body):
+    m = re.search(r"\b(?:Closes|Fixes|Resolves)\s+(HOM-\d+)\b", body or "", re.I)
+    if not m:
+        return []
+    q = '{ issue(id: "%s") { labels { nodes { name parent { name } } } } }' % m.group(1)
+    r = subprocess.run([sys.executable, LINEAR, "gql", q], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        return None
+    try:
+        nodes = json.loads(r.stdout)["issue"]["labels"]["nodes"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return [(n["parent"]["name"] + "/" if n.get("parent") else "") + n["name"] for n in nodes]
+
+
+def ensure_labels(names, existing):
+    for n in names:
+        if n in existing:
+            continue
+        color = COLORS.get(n) or ("1d76db" if n.startswith("obszar:") else "c5def5")
+        desc = DESCRIPTIONS.get(n) or ("Karta OKF %s" % n[7:] if n.startswith("obszar:") else
+                                       "Rodzaj zgłoszenia w Linear")
+        gh("label", "create", n, "--color", color, "--description", desc, "--force")
+        existing.add(n)
+
+
+def run_one(number, args, patterns, existing):
+    pr = json.loads(gh("pr", "view", str(number), "--json", "number,state,headRefOid,body,labels"))
+    files = gh_pages("repos/{owner}/{repo}/pulls/%d/files?per_page=100" % number)
+    comments = [c.get("body", "") for c in gh_pages("repos/{owner}/{repo}/issues/%d/comments?per_page=100" % number)]
+    labels = None if args.bez_linear else issue_labels(pr.get("body"))
+    want = desired(pr, files, comments, labels, patterns, args.wdrozone, drift=args.drift_data)
+    current = {l["name"] for l in pr["labels"]}
+    add, remove = plan(current, want)
+    line = " ".join(["#%d" % number] + ["+" + a for a in add] + ["-" + r for r in remove]) \
+        if add or remove else "#%d bez zmian" % number
+    if labels is None and not args.bez_linear:
+        line += " (Linear niedostępny: rodzaj i czeka bez zmian)"
+    if args.dry_run:
+        print(line + " (dry-run)")
+        return
+    ensure_labels(add, existing)
+    if add:
+        gh("api", "-X", "POST", "repos/{owner}/{repo}/issues/%d/labels" % number, "--input", "-",
+           input=json.dumps({"labels": add}))
+    for r in remove:
+        gh("api", "-X", "DELETE", "repos/{owner}/{repo}/issues/%d/labels/%s"
+           % (number, urllib.parse.quote(r, safe="")))
+    print(line)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("pr", type=int, nargs="+")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--wdrozone", action="store_true", help="deployed and verified")
+    ap.add_argument("--drift", metavar="FILE", help="`ssh pve-op drift json` output ('-' = run it): "
+                    "a merged PR whose deploy dirs are all `ok` becomes wdrożone")
+    ap.add_argument("--bez-linear", action="store_true", help="skip Linear (rodzaj, czeka)")
+    args = ap.parse_args(argv)
+    args.drift_data = None
+    if args.drift:
+        try:
+            text = (subprocess.run(["ssh", "pve-op", "drift", "json"], capture_output=True, text=True,
+                                   timeout=600).stdout if args.drift == "-" else Path(args.drift).read_text())
+            args.drift_data = json.loads(text)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            print("pr-etykiety: drift unreadable (%s); wdrożenie from labels only" % e, file=sys.stderr)
+    patterns = card_patterns()
+    existing = set()
+    if not args.dry_run:
+        existing = {l["name"] for l in json.loads(gh("label", "list", "--limit", "500", "--json", "name"))}
+    rc = 0
+    for n in args.pr:
+        try:
+            run_one(n, args, patterns, existing)
+        except (RuntimeError, ValueError, subprocess.SubprocessError) as e:
+            print("pr-etykiety: #%d: %s" % (n, e), file=sys.stderr)
+            rc = 1
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

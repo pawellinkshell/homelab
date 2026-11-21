@@ -69,6 +69,7 @@ from pathlib import Path
 
 HOME = Path.home()
 GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
+ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(Path(__file__).resolve().parent / "pr-etykiety"))
 CEZAR = os.environ.get("AUTOMERGE_CEZAR", str(HOME / ".local/bin/cezar-api"))
 KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
                                   HOME / ".config/homelab/automerge-disabled"))
@@ -407,6 +408,18 @@ def zdarzenie(etype, issue=None, session=None, **data):
         print("automerge: ledger %s: %s" % (etype, err[:200]), file=sys.stderr)
 
 
+def etykiety(number, *extra):
+    """HOM-462: refresh the PR labels; best effort, never changes the exit code."""
+    try:
+        r = subprocess.run([sys.executable, ETYKIETY, str(number), *extra], capture_output=True,
+                           text=True, timeout=120, env={**os.environ, "PR_ETYKIETY_GH": GH})
+        out = (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        out = "pr-etykiety: %s" % e
+    if out:
+        print(out[-500:], file=sys.stderr)
+
+
 def log(entry):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     entry["ts"] = dt.datetime.now().isoformat(timespec="seconds")
@@ -465,6 +478,7 @@ def main():
         print("automerge: class B: deploy and verify %s (`ssh pve-op app-deploy <stack>`; "
               "a stack without manifest.json is deployed by the owner)." % ", ".join(stacks))
     log({**entry, "result": "merged", "issue": issue})
+    etykiety(a.pr)
     zdarzenie("PR_MERGED", issue, os.environ.get("CLAUDE_CODE_SESSION_ID"), pr=a.pr, sha=sha,
               cls=cls, review_run=run_id)
 

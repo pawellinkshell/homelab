@@ -46,6 +46,7 @@ import sys
 import time
 
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
+ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-etykiety"))
 CEZAR = os.environ.get("PR_REVIEW_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
 WORKFLOW = "pr-review"
 POLL = int(os.environ.get("PR_REVIEW_POLL", "20"))
@@ -406,6 +407,18 @@ def post_comment(number, sha, body):
     return (r.stdout.strip().splitlines() or [None])[-1]
 
 
+def etykiety(number, *extra):
+    """HOM-462: refresh the PR labels; best effort, never changes the exit code."""
+    try:
+        r = subprocess.run([sys.executable, ETYKIETY, str(number), *extra], capture_output=True,
+                           text=True, timeout=120, env={**os.environ, "PR_ETYKIETY_GH": GH})
+        out = (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        out = "pr-etykiety: %s" % e
+    if out:
+        print(out[-500:], file=sys.stderr)
+
+
 def report(run_id, comment=True):
     run = wait(run_id)
     sha, number = head_of(run)
@@ -434,6 +447,8 @@ def report(run_id, comment=True):
     zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
               os.environ.get("CLAUDE_CODE_SESSION_ID"), pr=number, sha=sha, run=run["id"],
               cost_usd=cost)
+    if comment and number:
+        etykiety(number)
     print(body)
     print("\nverdict=%s run=%s sha=%s pr=%d" % (verdict, run["id"], sha, number))
     return 0 if verdict == "pass" else 1
