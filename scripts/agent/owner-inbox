@@ -34,7 +34,6 @@ Usage:
     owner-inbox ensure              start the inbox session when asks exist and none is alive
     owner-inbox start [--replace]   start the inbox session (--replace: called from the inbox
                                     session itself, which then stops itself)
-    owner-inbox install-cron        add `ensure` every 10 min to the user crontab (CT 103, user claude)
     owner-inbox check FILE|-        shape check of a draft comment before posting it
 
 State: ~/.local/state/owner-inbox/state.json (last sweep, renders, wake list).
@@ -57,6 +56,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 HOME = Path.home()
+MAIN = Path(os.environ.get("OWNER_INBOX_MAIN", str(HOME / "homelab")))
 CLAUDE = os.environ.get("OWNER_INBOX_CLAUDE", str(HOME / ".local/bin/claude"))
 STATE = Path(os.environ.get("OWNER_INBOX_STATE", HOME / ".local/state/owner-inbox/state.json"))
 LABEL = "czeka-na-właściciela"
@@ -290,7 +290,8 @@ def start(replace=False):
         return 0
     cmd = [CLAUDE, "--bg", "--remote-control", TITLE, "--name", TITLE,
            "--permission-mode", "auto", "--model", MODEL, PROMPT]
-    r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+    # The main checkout, not REPO: the timer runs this file from the main-ro worktree (HOM-418).
+    r = subprocess.run(cmd, cwd=MAIN, capture_output=True, text=True)
     if r.returncode:
         raise Fail(5, f"claude --bg failed (rc {r.returncode}): {(r.stdout + r.stderr)[-300:]}")
     st = load_state()
@@ -454,27 +455,6 @@ def cmd_ensure(a):
     return start()
 
 
-CRON_LINE = ("*/10 * * * * [ -x $HOME/homelab/scripts/agent/owner-inbox ] && "
-             "$HOME/homelab/scripts/agent/owner-inbox ensure >> $HOME/.local/state/owner-inbox/ensure.log 2>&1"
-             "  # HOM-220 owner inbox")
-
-
-def cmd_install_cron(a):
-    """Add the ensure line to the user's crontab once (CT 103, user claude; no root)."""
-    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    lines = cur.stdout.splitlines() if cur.returncode == 0 else []
-    if any("owner-inbox ensure" in x for x in lines):
-        print("owner-inbox: cron line already installed")
-        return 0
-    (HOME / ".local/state/owner-inbox").mkdir(parents=True, exist_ok=True)
-    new = "\n".join(lines + [CRON_LINE]) + "\n"
-    r = subprocess.run(["crontab", "-"], input=new, capture_output=True, text=True)
-    if r.returncode:
-        raise Fail(2, f"crontab failed: {r.stderr.strip()}")
-    print("owner-inbox: cron line installed")
-    return 0
-
-
 def cmd_start(a):
     return start(replace=a.replace)
 
@@ -494,7 +474,6 @@ def parser():
     s = sub.add_parser("done"); s.add_argument("id"); s.add_argument("--note"); s.set_defaults(fn=cmd_done)
     s = sub.add_parser("woke"); s.add_argument("id"); s.set_defaults(fn=cmd_woke)
     s = sub.add_parser("ensure"); s.set_defaults(fn=cmd_ensure)
-    s = sub.add_parser("install-cron"); s.set_defaults(fn=cmd_install_cron)
     s = sub.add_parser("start"); s.add_argument("--replace", action="store_true"); s.set_defaults(fn=cmd_start)
     return p
 

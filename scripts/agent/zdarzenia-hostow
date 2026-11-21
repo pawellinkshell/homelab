@@ -22,7 +22,7 @@ Nights before the first backup event in the ledger are not judged (recording not
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
     zdarzenia-hostow cykl                      # both imports, yesterday's night, after 07:30 today's
-    zdarzenia-hostow install-cron [--dry-run]  # user crontab line, every 15 min (CT 103)
+    # schedule: timer ct103-zdarzenia-hostow, every 15 min (deploy/claude-usage, HOM-418)
 
 Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
 """
@@ -51,8 +51,6 @@ DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback")
 CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:00
 STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
                            os.path.expanduser("~/.local/state/homelab/zdarzenia-hostow.json")))
-CRON_LINE = ("*/15 * * * * %s cykl >> ~/.local/state/homelab/zdarzenia-hostow.log 2>&1"
-             % (Path.home() / "homelab/scripts/agent/zdarzenia-hostow"))
 LABELS = ["Bug", "agent", "Obszar/backup"]
 STAMP_RE = re.compile(r"/(\d{8}-\d{6})-[0-9a-f]{7}$")
 
@@ -303,24 +301,6 @@ def nights_to_judge(now):
     return out
 
 
-def cmd_install_cron(a, events):
-    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    lines = cur.stdout.splitlines() if cur.returncode == 0 else []
-    if any("zdarzenia-hostow cykl" in x for x in lines):
-        print("zdarzenia-hostow: cron line already installed")
-        return 0
-    if a.dry_run:
-        print("zdarzenia-hostow: would install (dry run):\n%s" % CRON_LINE)
-        return 0
-    (Path.home() / ".local/state/homelab").mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(["crontab", "-"], input="\n".join(lines + [CRON_LINE]) + "\n",
-                       capture_output=True, text=True)
-    if r.returncode:
-        raise Fail("crontab: %s" % r.stderr.strip())
-    print("zdarzenia-hostow: cron line installed")
-    return 0
-
-
 def night_arg(s):
     try:
         dt.date.fromisoformat(s)
@@ -332,8 +312,7 @@ def night_arg(s):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cykl", cmd_cykl),
-                     ("install-cron", cmd_install_cron)):
+    for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cykl", cmd_cykl)):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
         p.set_defaults(fn=fn)

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Owner override (2026-11-14): run scripts/agent/handoff with up to HANDOFF_PARALLEL
+(default 4) background handoff sessions at once instead of one. All other guards stay
+(kill switch, duplicate issue = exit 8, 5 h limit >= 85 % = exit 7). Daily limit 100 (owner 2026-11-14).
+
+In the repo since HOM-467 (was only in ~/.local/bin). Install in CT 103 once:
+    ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
+2026-11-21: the shared main checkout can sit on an old branch; handoff is loaded from the
+detached worktree main-ro, moved to origin/main first (HOM-458: --on-demand was missing).
+"""
+import importlib.util
+import os
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+
+os.environ.setdefault("HANDOFF_DAILY_LIMIT", "100")
+PAR = int(os.environ.get("HANDOFF_PARALLEL", "4"))
+WT = os.environ.get("HANDOFF_PAR_WORKTREE", os.path.expanduser("~/homelab/.claude/worktrees/main-ro"))
+
+
+def handoff_path():
+    if os.path.isdir(WT):
+        subprocess.run(["git", "-C", WT, "fetch", "-q", "origin", "main"], check=False)
+        subprocess.run(["git", "-C", WT, "checkout", "-q", "--detach", "origin/main"], check=False)
+        return os.path.join(WT, "scripts/agent/handoff")
+    return os.path.expanduser("~/homelab/scripts/agent/handoff")
+
+
+def load(path):
+    loader = SourceFileLoader("handoff_mod", path)
+    spec = importlib.util.spec_from_loader("handoff_mod", loader)
+    m = importlib.util.module_from_spec(spec)
+    loader.exec_module(m)
+    orig = m.active_handoffs
+
+    def active(live=None):
+        busy = orig(live)
+        return busy if len(busy) >= PAR else []
+    m.active_handoffs = active
+    return m
+
+
+if __name__ == "__main__":
+    sys.exit(load(handoff_path()).main())

@@ -48,7 +48,7 @@ Polecenia, których Assist nie znał i które wykonał Claude (asystent „Polsk
 - Gdy jest coś nowego: jedno zadanie HOM na tydzień, PR `Closes HOM-n` ze słownikiem i plikami z `generuj.py`, komentarz z listą, a PR przejmuje sesja Sonnet (CI, przegląd, scalenie, `app-deploy glos`, prośba o wgranie `ha-zdania/` do HA, jeśli się zmieniły). Brak nowych pozycji: nic się nie dzieje.
 - Każde polecenie jest zgłaszane raz (pamięć 90 dni w `~/.local/state/glos-przejecia/stan.json` w CT 103). W dzienniku `journalctl -u ct103-zadanie@glos-przejecia` są tylko liczby, bez treści poleceń.
 
-Ręcznie: `python3 deploy/glos/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Timer uruchamia `przejecia.py --cron` z worktree na `origin/main`, a skrypt pracuje w świeżym worktree. Dawny wpis cron (`--zainstaluj-cron`) nie jest już używany. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
+Ręcznie: `python3 deploy/glos/przejecia.py --proba` (plan bez zmian, z treścią na ekranie; `--plik F` zamiast `ssh docker`). Timer uruchamia `przejecia.py --cron` z worktree na `origin/main`, a skrypt pracuje w świeżym worktree. Testy: `test_przejecia.py`, uruchamiane przez `test_slownik.py`.
 
 ### Obszary i aliasy
 
