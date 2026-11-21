@@ -29,7 +29,10 @@ Errors:
   generated or sources (list of {id, resource}; a resource without a URI scheme must be
   a tracked repo path), or missing from its folder's index.md; code_refs, docs and
   stale_after are optional there, but checked like any card when present.
-Warnings: stale_after within 14 days, or past it on cards the change does not touch; the
+- claims (HOM-455, scripts/okf/claims.py): a [^c-..] footnote without a sources entry with
+  x-homelab-sha or the reverse, a bad resource; a claim not ok (changed, moved, missing) when
+  the change touches its card or its evidence file.
+Warnings: a claim not ok that the change does not touch (always for Renovate); stale_after within 14 days, or past it on cards the change does not touch; the
 summary of `okf validate .ai --scorecard` when the pinned okf binary is installed (CT 103,
 HOM-452; OKF_SCORECARD=0 turns it off).
 
@@ -48,6 +51,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "okf"))
 import miniyaml  # noqa: E402
+import claims as claims_mod  # noqa: E402
 
 CARDS_DIR = ".ai/okf"
 SERVICES_DIR = ".ai/cezar/services"
@@ -569,6 +573,24 @@ def changed_since(base):
     return sorted(set(changed)), waived
 
 
+def claim_check(cards, changed, root=ROOT, repo=None):
+    """Claims with code evidence (HOM-455, scripts/okf/claims.py). Returns (errors, warnings).
+    A footnote without a claim (or the reverse) or a bad resource always fails. A claim that is
+    not ok (changed, moved, missing) fails when the change touches its card or its evidence
+    file; otherwise (and for Renovate, whose changed list is empty) it only warns."""
+    errors, warnings = [], []
+    paths = [card_file(cid) for cid in sorted(cards)]
+    paths = [p for p in paths if os.path.isfile(os.path.join(root, p))]
+    results, errors = claims_mod.check(paths, root, repo)
+    touched = set(changed)
+    for r in results:
+        if r["state"] == "ok":
+            continue
+        hit = r["card"] in touched or r["path"] in touched
+        (errors if hit else warnings).append("claim " + claims_mod.describe(r))
+    return errors, warnings
+
+
 def scorecard(binary=None):
     """Advisory lines from `okf validate .ai --scorecard` (okf-agent-memory, HOM-452), never
     errors. Empty when the pinned binary is missing (GitHub CI) or OKF_SCORECARD=0. The tool
@@ -599,7 +621,9 @@ def main():
         changed = []
     d_err, touched = drift(changed, cards, waived)
     s_err, warnings = staleness(cards, touched, dt.datetime.now(dt.timezone.utc))
-    errors += d_err + s_err
+    c_err, c_warn = claim_check(cards, changed, repo=claims_mod.repo_url())
+    errors += d_err + s_err + c_err
+    warnings += c_warn
     warnings += orphans(cards)
     warnings += scorecard()
     for w in warnings:
