@@ -26,7 +26,7 @@
   {
    "tytul": "Panel „Dom” → Gatus i Home Assistant",
    "opis": "Panel rodziny za logowaniem Pocket ID; stan aplikacji z sond Gatus. Home Assistant czyta z hoststats terminy dla swoich czujników.",
-   "mermaid": "sequenceDiagram\n  autonumber\n  actor R as Rodzina (telefon)\n  participant K as Caddy lab.home (CT 107)\n  participant O as oauth2-proxy + Pocket ID (CT 101)\n  participant D as homepage-dom :3001 (CT 109)\n  participant S as hoststats /api/dom\n  participant G as Gatus :8170\n  participant HA as Home Assistant .11\n  R->>K: https://lab.home:3001\n  K->>O: forward auth (grupy admin, rodzina)\n  O-->>K: 202 albo przekierowanie do logowania passkey\n  K->>D: reverse_proxy 192.168.51.26:3001\n  D->>S: customapi „Czy wszystko działa”\n  S->>G: GET /api/v1/endpoints/statuses\n  G->>HA: sonda HTTP :80 (co minutę, niezależnie)\n  S-->>D: 🟢 wszystko działa / 🔴 lista aplikacji (DOM_APPS)\n  R->>HA: klik „Home Assistant” → http://192.168.51.11 (bez lab.home, P7)\n  Note over HA,S: w drugą stronę HA czyta GET :8080/api/terminy/ha (czujniki REST, HOM-164)\n"
+   "mermaid": "sequenceDiagram\n  autonumber\n  actor R as Rodzina (telefon)\n  participant K as Caddy lab.home (CT 107)\n  participant O as oauth2-proxy + Pocket ID (CT 101)\n  participant D as homepage-dom :3001 (CT 109)\n  participant S as hoststats /api/dom\n  participant G as Gatus :8170\n  participant HA as Home Assistant .11\n  R->>K: https://lab.home:3001\n  K->>O: forward auth (grupy admin, rodzina)\n  O-->>K: 202 albo przekierowanie do logowania passkey\n  K->>D: reverse_proxy 192.168.51.26:3001\n  D->>S: customapi „Czy wszystko działa”\n  S->>G: GET /api/v1/endpoints/statuses\n  G->>HA: sonda HTTP :80 (co minutę, niezależnie)\n  S-->>D: 🟢 wszystko działa / 🔴 lista aplikacji (DOM_APPS)\n  R->>HA: klik „Home Assistant” → https://lab.home:8123 (HOM-446)\n  Note over HA,S: w drugą stronę HA czyta GET :8080/api/terminy/ha (czujniki REST, HOM-164)\n"
   },
   {
    "tytul": "Zmiana kafelka: od PR do panelu",
@@ -482,7 +482,7 @@
     ],
     [
      "Infrastruktura",
-     "Hosty",
+     "Monitoring",
      "Kontenery CT 101",
      "homepage (beszel)",
      "CT 109 krytyczne",
@@ -495,7 +495,7 @@
     ],
     [
      "Infrastruktura",
-     "Hosty",
+     "Monitoring",
      "Metryki stosów CT 101",
      "metryki",
      "CT 101 docker",
@@ -625,7 +625,7 @@
     ],
     [
      "Infrastruktura",
-     "Kontrola",
+     "Monitoring",
      "Dostępność usług",
      "homepage (gatus)",
      "CT 109 krytyczne",
