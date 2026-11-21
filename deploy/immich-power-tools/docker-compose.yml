@@ -1,7 +1,7 @@
 services:
   power-tools:
     container_name: immich_power_tools
-    image: ghcr.io/immich-power-tools/immich-power-tools:0.25.0@sha256:85af8a9f116cfb626dcda491a49616baf90108fe428a885df5ab68bd7cddb291
+    image: ghcr.io/immich-power-tools/immich-power-tools:v0.26.0@sha256:a089be108f86d157ac8e078ddf47de2a2564dcb09b3d4bdd8c91f0074f25bef8
     env_file:
       - /opt/immich/.env
       - power-tools.env
