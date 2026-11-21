@@ -88,13 +88,11 @@
     - Dysk sieciowy:
         icon: mdi-nas
         href: https://github.com/pawellinkshell/homelab/blob/main/deploy/nas/README.md
-        description: Pliki domu · smb://nas.home · udziały wspólne i prywatne · HDD 750 GB w CT 106
+        # HOM-425: CT 106 celowo wyłączony do HOM-281 (dysk), więc bez ping i stanu PVE, żeby kafelek nie
+        # świecił jak awaria. Po HOM-281: przywróć ping 192.168.51.23 i proxmoxNode/VMID 106/Type lxc.
+        description: "W przygotowaniu (HOM-281, czeka na dysk) · pliki domu · smb://nas.home · HDD 750 GB w CT 106"
         lan: smb://192.168.51.23:445
         tailscale: trasa
-        ping: 192.168.51.23
-        proxmoxNode: pve
-        proxmoxVMID: 106
-        proxmoxType: lxc
     - Wymiana plików (FileBrowser):
         icon: filebrowser.png
         href: https://wymiana.tail5ef6d5.ts.net
