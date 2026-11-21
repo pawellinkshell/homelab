@@ -4,7 +4,7 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md, scripts/smoke/**, deploy/smoke/**]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T19:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Updates: every layer updated automatically or reported

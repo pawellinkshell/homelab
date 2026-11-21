@@ -4,7 +4,7 @@ description: Immich photo library in CT 101: storage, versions, read access for 
 domain: personal-data
 code_refs: [scripts/immich/**, deploy/immich/**]
 docs: [docs/immich-duplikaty.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
-generated: {by: claude-code/homelab, at: 2026-11-18T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-21T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Immich

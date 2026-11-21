@@ -4294,6 +4294,11 @@
   }
  ],
  "timer_meta": {
+  "wiedza-budowa.timer": {
+   "name": "Wiedza: budowa grafu kart OKF",
+   "area": "monitoring",
+   "host": "CT 103"
+  },
   "vzdump-check.timer": {
    "name": "vzdump-check (sprawdzenie kopii)",
    "area": "kopie",
