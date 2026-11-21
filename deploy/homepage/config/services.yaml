@@ -120,6 +120,7 @@
         description: "Dom, wizjer i automatyzacje · VM 100 · login: do potwierdzenia"
         lan: 192.168.51.11:80
         tailscale: ha.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.11/
         proxmoxNode: pve
         proxmoxVMID: 100
         proxmoxType: qemu
@@ -425,6 +426,7 @@
         description: "CT 102 · DNS · 192.168.51.13 · login: admin"
         lan: 192.168.51.13:80
         tailscale: trasa
+        siteMonitor: http://192.168.51.13/
         proxmoxNode: pve
         proxmoxVMID: 102
         proxmoxType: lxc
