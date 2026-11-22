@@ -1,0 +1,10 @@
+[Unit]
+Description=Strażnik łącza Lenovo → router co minutę (HOM-475)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

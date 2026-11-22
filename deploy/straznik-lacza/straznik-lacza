@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""straznik-lacza — strażnik łącza Lenovo → router (HOM-475).
+
+Uruchamiany co minutę przez straznik-lacza.timer na `pve` (root). 22.11.2026 karta USB
+2,5 GbE (RTL8156B, sterownik r8152) zawisła po cichu na 3,5 h: bez utraty nośnej, bez resetu
+USB w dzienniku jądra; mostek vmbr0 działał dalej, więc wszystko wewnątrz hosta było zielone,
+a z sieci domowej nic nie było widać. Pomógł dopiero restart hosta.
+
+Co robi:
+  1. ping routera (CELE) przez mostek vmbr0; odpowiedź = łącze OK;
+  2. po PROG kolejnych nieudanych przebiegach (ok. 3 min) zapisuje do dziennika stan karty
+     (ip -s link, ethtool, lsusb -t, koniec dziennika jądra), potem naprawia krokami:
+       link      ip link down/up portu i ponowne dołączenie do vmbr0,
+       sterownik unbind/bind interfejsu USB w jego sterowniku (r8152),
+       usb       ponowna enumeracja całego urządzenia USB (authorized 0/1);
+     między krokami PRZERWA_S, po ostatnim kroku drabina rusza od nowa dopiero po
+     PRZERWA_DRABINY_S; najwyżej LIMIT_DZIENNY akcji na dobę. Nigdy nie restartuje hosta.
+  3. po powrocie łącza: wpis z czasem przerwy i krokami (który krok pomógł).
+
+Port karty bierze z `bridge-ports` mostka vmbr0 w /etc/network/interfaces, nie z nazwy
+wpisanej w kodzie. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok `link`.
+
+Kod wyjścia: 0 = łącze OK, 1 = brak odpowiedzi routera, 2 = błąd konfiguracji (brak mostka
+albo portów). Stan: /var/lib/straznik-lacza/stan.json.
+  straznik-lacza            jeden przebieg (timer)
+  straznik-lacza --proba    sprawdzenie bez naprawy i bez zapisu stanu
+  straznik-lacza --stan     wypisz stan
+"""
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import time
+
+MOST = os.environ.get("STRAZNIK_MOST", "vmbr0")
+INTERFACES = os.environ.get("STRAZNIK_INTERFACES", "/etc/network/interfaces")
+SYS = os.environ.get("STRAZNIK_SYS", "/sys")
+STAN = os.environ.get("STRAZNIK_STAN", "/var/lib/straznik-lacza/stan.json")
+CELE = ["192.168.51.1"]        # router; adresy na tym samym hoście (AdGuard .13) nic nie mówią o karcie
+PROG = 3                       # kolejne nieudane przebiegi (co minutę) przed pierwszą naprawą
+KROKI = ["link", "sterownik", "usb"]
+PRZERWA_S = 180                # między krokami drabiny
+PRZERWA_DRABINY_S = 3600       # po ostatnim kroku: kolejna drabina dopiero po godzinie
+LIMIT_DZIENNY = 6              # akcji naprawczych na dobę (lokalną)
+CZEKAJ_NA_KARTE_S = 30         # po unbind/authorized: ile czekać, aż interfejs wróci
+HISTORIA = 20                  # ile ostatnich przerw trzymać w stanie
+
+sleep = time.sleep
+
+
+def run(cmd, timeout=20):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+
+
+def log(level, msg):
+    """level: 3 err, 4 warning, 6 info (prefiks sd-daemon, journald ustawia priorytet)."""
+    for line in str(msg).splitlines() or [""]:
+        print(f"<{level}>{line}", flush=True)
+
+
+# --- konfiguracja mostka ---------------------------------------------------------------
+
+STANZA = ("iface", "auto", "allow-", "source", "mapping", "rename")
+
+
+def porty_mostu(tekst, most=MOST):
+    """bridge-ports mostka z pliku interfaces (ifupdown2); bez `none`."""
+    porty, w_moscie = [], False
+    for raw in tekst.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        slowa = line.split()
+        if slowa[0].startswith(STANZA):
+            w_moscie = slowa[0] == "iface" and len(slowa) > 1 and slowa[1] == most
+            continue
+        if w_moscie and slowa[0] in ("bridge-ports", "bridge_ports"):
+            porty += [p for p in slowa[1:] if p != "none"]
+    return porty
+
+
+# --- sysfs ------------------------------------------------------------------------------
+
+def sciezka(*czesci):
+    return os.path.join(SYS, *czesci)
+
+
+def istnieje(port):
+    return os.path.exists(sciezka("class", "net", port))
+
+
+def w_moscie(port, most=MOST):
+    return os.path.exists(sciezka("class", "net", most, "brif", port))
+
+
+def nosna(port):
+    try:
+        with open(sciezka("class", "net", port, "carrier")) as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return None
+
+
+def usb_karty(port):
+    """(interfejs USB np. '2-1:1.0', sterownik np. 'r8152') albo None, gdy port nie jest na USB."""
+    dev = sciezka("class", "net", port, "device")
+    if not os.path.exists(dev):
+        return None
+    if os.path.basename(os.path.realpath(os.path.join(dev, "subsystem"))) != "usb":
+        return None
+    intf = os.path.basename(os.path.realpath(dev))
+    drv = os.path.join(dev, "driver")
+    sterownik = os.path.basename(os.path.realpath(drv)) if os.path.exists(drv) else None
+    return {"interfejs": intf, "sterownik": sterownik}
+
+
+def urzadzenie_usb(interfejs):
+    """'2-1:1.0' → '2-1' (urządzenie, do którego należy interfejs)."""
+    return interfejs.split(":", 1)[0]
+
+
+def zapisz_sys(plik, wartosc):
+    with open(plik, "w") as f:
+        f.write(wartosc)
+
+
+# --- sprawdzenie --------------------------------------------------------------------------
+
+def ping(cel, most=MOST):
+    rc, _ = run(["ping", "-n", "-q", "-c", "3", "-i", "0.5", "-W", "2", "-I", most, cel], timeout=15)
+    return rc == 0
+
+
+def lacze_ok(cele=CELE):
+    return any(ping(c) for c in cele)
+
+
+def diagnostyka(porty):
+    """Stan karty do dziennika (przed każdą naprawą)."""
+    cmds = []
+    for p in porty:
+        cmds += [["ip", "-s", "-d", "link", "show", "dev", p], ["ethtool", p]]
+    cmds += [["ip", "neigh", "show", "dev", MOST], ["lsusb", "-t"], ["journalctl", "-k", "-n", "30", "--no-pager", "-o", "short-iso"]]
+    for c in cmds:
+        rc, out = run(c)
+        log(6, f"diag $ {' '.join(c)} (rc {rc})")
+        for line in out.splitlines()[-40:]:
+            log(6, f"diag   {line}")
+
+
+# --- naprawa ------------------------------------------------------------------------------
+
+def dolacz(port, most=MOST):
+    """Port z powrotem w moście i włączony."""
+    if istnieje(port) and not w_moscie(port, most):
+        run(["ip", "link", "set", "dev", port, "master", most])
+    run(["ip", "link", "set", "dev", port, "up"])
+
+
+def czekaj_na(port):
+    for _ in range(CZEKAJ_NA_KARTE_S):
+        if istnieje(port):
+            return True
+        sleep(1)
+    return istnieje(port)
+
+
+def krok_link(port, usb):
+    if not istnieje(port):
+        return False, f"{port} nie istnieje"
+    run(["ip", "link", "set", "dev", port, "down"])
+    sleep(2)
+    dolacz(port)
+    return True, "ip link down/up"
+
+
+def krok_sterownik(port, usb):
+    if not usb or not usb.get("sterownik"):
+        return False, "brak interfejsu USB lub sterownika"
+    drv = sciezka("bus", "usb", "drivers", usb["sterownik"])
+    try:  # karta mogła już odpiąć się od sterownika; bind i tak próbujemy
+        zapisz_sys(os.path.join(drv, "unbind"), usb["interfejs"])
+    except OSError:
+        pass
+    sleep(2)
+    zapisz_sys(os.path.join(drv, "bind"), usb["interfejs"])
+    if not czekaj_na(port):
+        return True, f"{usb['sterownik']} unbind/bind {usb['interfejs']}: {port} nie wrócił"
+    dolacz(port)
+    return True, f"{usb['sterownik']} unbind/bind {usb['interfejs']}"
+
+
+def krok_usb(port, usb):
+    if not usb:
+        return False, "port nie jest na USB"
+    urz = urzadzenie_usb(usb["interfejs"])
+    plik = sciezka("bus", "usb", "devices", urz, "authorized")
+    if not os.path.exists(plik):
+        return False, f"brak {plik}"
+    zapisz_sys(plik, "0")
+    sleep(2)
+    zapisz_sys(plik, "1")
+    if not czekaj_na(port):
+        return True, f"USB {urz} authorized 0/1: {port} nie wrócił"
+    dolacz(port)
+    return True, f"USB {urz} authorized 0/1"
+
+
+AKCJE = {"link": krok_link, "sterownik": krok_sterownik, "usb": krok_usb}
+
+
+# --- stan ---------------------------------------------------------------------------------
+
+def wczytaj(plik=None):
+    plik = plik or STAN
+    try:
+        with open(plik) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def zapisz(stan, plik=None):
+    plik = plik or STAN
+    os.makedirs(os.path.dirname(plik), exist_ok=True)
+    tmp = plik + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(stan, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, plik)
+
+
+def czas(ts):
+    return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def minuty(s):
+    return f"{s / 60:.0f} min" if s >= 60 else f"{s:.0f} s"
+
+
+def nastepny_krok(stan, teraz):
+    """Indeks kroku do wykonania teraz albo None (przerwa, limit)."""
+    dzien = dt.date.fromtimestamp(teraz).isoformat()
+    if stan.get("akcje_dzien") != dzien:
+        stan["akcje_dzien"], stan["akcje_dzis"] = dzien, 0
+    if stan["akcje_dzis"] >= LIMIT_DZIENNY:
+        return None
+    ost = stan.get("ostatnia_akcja")
+    krok = stan.get("krok", 0)
+    if ost is None:
+        return 0
+    if krok >= len(KROKI):
+        if teraz - ost < PRZERWA_DRABINY_S:
+            return None
+        stan["krok"] = 0
+        return 0
+    return krok if teraz - ost >= PRZERWA_S else None
+
+
+def przebieg(stan, teraz, porty, ok, proba=False):
+    """Jeden przebieg na stanie (mutuje `stan`). Zwraca kod wyjścia."""
+    if ok:
+        if stan.get("bledy", 0) >= PROG or stan.get("kroki"):
+            od = stan.get("od", teraz)
+            wpis = {"od": czas(od), "do": czas(teraz), "kroki": stan.get("kroki", [])}
+            log(4, f"łącze wróciło po {minuty(teraz - od)} (od {wpis['od']}); "
+                   f"kroki: {', '.join(k['krok'] for k in wpis['kroki']) or 'brak'}")
+            stan["historia"] = (stan.get("historia", []) + [wpis])[-HISTORIA:]
+        elif stan.get("bledy"):
+            log(6, f"łącze OK po {stan['bledy']} nieudanym sprawdzeniu")
+        elif not stan.get("ostatni_ok"):
+            log(6, f"łącze OK: router odpowiada przez {MOST} ({', '.join(porty)})")
+        for k in ("bledy", "od", "krok", "kroki", "ostatnia_akcja"):
+            stan.pop(k, None)
+        stan["ostatni_ok"] = czas(teraz)
+        for p in porty:   # zapamiętaj urządzenie USB na wypadek, gdy karta zniknie
+            u = usb_karty(p)
+            if u:
+                stan.setdefault("usb", {})[p] = u
+        return 0
+
+    stan["bledy"] = stan.get("bledy", 0) + 1
+    stan.setdefault("od", teraz)
+    if stan["bledy"] < PROG:
+        log(4, f"router nie odpowiada ({stan['bledy']}/{PROG})")
+        return 1
+    krok = nastepny_krok(stan, teraz)
+    if krok is None:
+        if stan["bledy"] % 30 == 0:
+            log(3, f"brak łącza od {czas(stan['od'])}; czekam (akcji dziś: "
+                   f"{stan.get('akcje_dzis', 0)}/{LIMIT_DZIENNY})")
+        return 1
+    nazwa = KROKI[krok]
+    log(3, f"brak łącza do routera od {czas(stan['od'])} ({stan['bledy']} sprawdzeń); "
+           f"nośna: {', '.join(f'{p}={nosna(p)}' for p in porty)}; krok {krok + 1}/{len(KROKI)}: {nazwa}")
+    if proba:
+        log(6, "--proba: bez naprawy")
+        return 1
+    diagnostyka(porty)
+    wyniki = []
+    for p in porty:
+        usb = usb_karty(p) or stan.get("usb", {}).get(p)
+        try:
+            zrobione, opis = AKCJE[nazwa](p, usb)
+        except OSError as e:
+            zrobione, opis = True, f"błąd: {e}"
+        log(4 if zrobione else 6, f"{nazwa} {p}: {opis}" + ("" if zrobione else " (pominięte)"))
+        wyniki.append(zrobione)
+    stan["krok"] = krok + 1
+    stan["ostatnia_akcja"] = teraz
+    if any(wyniki):
+        stan["akcje_dzis"] = stan.get("akcje_dzis", 0) + 1
+        stan.setdefault("kroki", []).append({"krok": nazwa, "czas": czas(teraz)})
+    return 1
+
+
+def main(argv):
+    if "--stan" in argv:
+        print(json.dumps(wczytaj(), ensure_ascii=False, indent=1))
+        return 0
+    proba = "--proba" in argv
+    try:
+        with open(INTERFACES) as f:
+            porty = porty_mostu(f.read())
+    except OSError as e:
+        log(3, f"straznik-lacza: nie da się odczytać {INTERFACES}: {e}")
+        return 2
+    if not porty:
+        log(3, f"straznik-lacza: {MOST} nie ma bridge-ports w {INTERFACES}")
+        return 2
+    stan = wczytaj()
+    kod = przebieg(stan, time.time(), porty, lacze_ok(), proba)
+    if proba:
+        log(6, f"--proba: łącze {'OK' if kod == 0 else 'BRAK'}; porty {porty}; "
+               f"USB {[usb_karty(p) for p in porty]}")
+    else:
+        zapisz(stan)
+    return kod
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

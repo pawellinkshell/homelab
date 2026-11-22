@@ -1,0 +1,14 @@
+[Unit]
+Description=Strażnik łącza Lenovo → router: ping, diagnostyka i naprawa karty USB (HOM-475)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/straznik-lacza
+StateDirectory=straznik-lacza
+TimeoutStartSec=150
+# Root z CAP_NET_ADMIN i zapisem do /sys (unbind/bind, authorized); bez ProtectKernelTunables.
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

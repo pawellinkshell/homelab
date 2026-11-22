@@ -98,6 +98,7 @@ ssh pve-op deploy cezar        # instalacja, daemon-reload, restart usług z man
 | `cezar` | CT 104 | restart `cezar` (tylko bez aktywnego przebiegu) i `caddy` przy zmianie ich plików; timery `cezar-npm-update`, `cezar-repo-sync` |
 | `update-report` | `pve` | timer `update-report` |
 | `glances` | `pve` | restart `glances-api@192.168.51.10` |
+| `straznik-lacza` | `pve` | timer `straznik-lacza` (co minutę, [HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)) |
 | `vzdump-check` | `pve` | timer `vzdump-check`; nakładka na `immich-library-backup.service` bez restartu |
 | `nightly-backup` | `pve` | timer `wake-pbs-for-backup`; hook `vzdump`, usługa i skrypty backupu Immicha, wyłączanie ASUS-a; bez restartu (usługi jednorazowe) |
 | `bramka` | CT 108 | bramka podglądu agentów ([HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)): pliki w `/usr/local/lib/bramka`, restart `bramka.service` (`docker compose up`) przy zmianie stosu; `bramka.env` w CT zapisuje tylko właściciel |
