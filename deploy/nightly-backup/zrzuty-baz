@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""zrzuty-baz — consistent dumps of the CT 101 databases to /mnt/crucial/zrzuty (HOM-250).
+"""zrzuty-baz — consistent dumps of the CT 101 and CT 109 databases to /mnt/crucial/zrzuty (HOM-250).
 
-Step 1 of the offsite backup (docs/kopia-poza-domem.md): the databases live inside the
-CT 101 disk, which only vzdump (one image) backs up, so the offsite upload (restic, HOM-251)
+Step 1 of the offsite backup (docs/kopia-poza-domem.md): the databases live inside CT disks,
+which only vzdump (one image each) backs up, so the offsite upload (restic, HOM-251)
 needs them as plain files on Crucial. Called by the vzdump hook (immich-after-vzdump,
 phase job-start for pbs-wd12) right after vaultwarden-db-backup.
 
-Per item, all via `pct exec 101` and `pct pull` (runs on pve as root):
+Per item, all via `pct exec` and `pct pull` (runs on pve as root); the vault is in CT 109
+`krytyczne` since HOM-370, Firefly and Spliit in CT 101:
   - vaultwarden: the newest vw-data/kopie/db_*.sqlite3 (made by vaultwarden-db-backup
     minutes earlier, must be < MAX_VW_AGE old) + tar of attachments/ and sends/;
   - firefly, spliit: `pg_dump -Fc` in the db container, checked with `pg_restore --list`;
     firefly also gets a tar of the upload volume (attachments).
-Every file is staged in CT 101 /var/tmp/zrzuty-baz (700), pulled to the host, checked
+Every file is staged in its CT's /var/tmp/zrzuty-baz (700), pulled to the host, checked
 against its sha256 in the CT, then moved into /mnt/crucial/zrzuty/<item>/ (700/600 root
-on the host, so CT 101 users cannot read it: the CT is unprivileged). The newest KEEP
+on the host, so CT users cannot read it: the CTs are unprivileged). The newest KEEP
 files per kind stay; PBS and restic keep the older ones.
 
 State without secrets for Homepage and vzdump-check: /mnt/crucial/zrzuty-stan/stan.json
@@ -31,11 +32,12 @@ import sys
 import time
 
 PCT = os.environ.get("NB_PCT", "/usr/sbin/pct")
-CT = "101"
+CT_APPS = "101"                 # Firefly, Spliit
+CT_VW = "109"                   # Vaultwarden (krytyczne, HOM-370)
 DEST = os.environ.get("ZRZUTY_DIR", "/mnt/crucial/zrzuty")
 STATE = os.environ.get("ZRZUTY_STAN", "/mnt/crucial/zrzuty-stan/stan.json")
 KEEP = int(os.environ.get("ZRZUTY_KEEP", "7"))
-STAGE = "/var/tmp/zrzuty-baz"   # in CT 101
+STAGE = "/var/tmp/zrzuty-baz"   # in each CT
 MAX_VW_AGE = 3 * 3600           # s; the vault copy is made at the same job-start
 VW = "/opt/vaultwarden/vw-data"
 STACKS = {  # item: (compose dir, db user = db name, tar of a container dir or None)
@@ -57,17 +59,17 @@ def log(msg, err=False):
         pass
 
 
-def ct(script, timeout=600):
-    """Run a shell script in CT 101 as root; return stdout or raise Fail."""
-    r = subprocess.run([PCT, "exec", CT, "--", "sh", "-c", script], capture_output=True,
+def ct(script, timeout=600, ctid=CT_APPS):
+    """Run a shell script in CT `ctid` as root; return stdout or raise Fail."""
+    r = subprocess.run([PCT, "exec", ctid, "--", "sh", "-c", script], capture_output=True,
                        text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         raise Fail((r.stderr or r.stdout).strip().replace("\n", " ")[:300] or f"kod {r.returncode}")
     return r.stdout
 
 
-def pull(src, dest):
-    r = subprocess.run([PCT, "pull", CT, src, dest], capture_output=True, text=True, timeout=600)
+def pull(src, dest, ctid=CT_APPS):
+    r = subprocess.run([PCT, "pull", ctid, src, dest], capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         raise Fail(f"pct pull {src}: {(r.stderr or r.stdout).strip()[:200]}")
 
@@ -80,14 +82,14 @@ def sha256(path):
     return h.hexdigest()
 
 
-def fetch(staged, item, name):
+def fetch(staged, item, name, ctid=CT_APPS):
     """Pull CT file `staged` into DEST/item/name after a sha256 match; return host path."""
-    want = ct(f"sha256sum {staged}").split()[0]
+    want = ct(f"sha256sum {staged}", ctid=ctid).split()[0]
     folder = os.path.join(DEST, item)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     os.chmod(folder, 0o700)
     tmp = os.path.join(folder, f".{name}.tmp")
-    pull(staged, tmp)
+    pull(staged, tmp, ctid=ctid)
     os.chmod(tmp, 0o600)
     if sha256(tmp) != want:
         os.remove(tmp)
@@ -109,7 +111,7 @@ def stamp(now):
 
 def dump_vaultwarden(now):
     line = ct(f"for f in {VW}/kopie/db_*.sqlite3; do [ -f \"$f\" ] && stat -c '%Y %n' \"$f\"; done "
-              "| sort -n | tail -n 1").strip()
+              "| sort -n | tail -n 1", ctid=CT_VW).strip()
     if not line:
         raise Fail("brak kopii vw-data/kopie/db_*.sqlite3 (vaultwarden-db-backup)")
     mtime, src = line.split(" ", 1)
@@ -117,7 +119,7 @@ def dump_vaultwarden(now):
         raise Fail(f"najnowsza kopia sejfu {os.path.basename(src)} jest starsza niż "
                    f"{MAX_VW_AGE // 3600} h (vaultwarden-db-backup tej nocy nie zadziałał)")
     name = os.path.basename(src)
-    path = fetch(src, "vaultwarden", name)
+    path = fetch(src, "vaultwarden", name, ctid=CT_VW)
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         ok = con.execute("PRAGMA integrity_check").fetchone()[0]
@@ -131,8 +133,8 @@ def dump_vaultwarden(now):
     staged = f"{STAGE}/vaultwarden-pliki_{stamp(now)}.tar.gz"
     # attachments/ and sends/ (encrypted files) when present; an empty tar otherwise.
     ct(f"cd {VW} && for d in attachments sends; do [ -d \"$d\" ] && echo \"$d\"; done "
-       f"| tar -czf - -T - > {staged}")
-    files = fetch(staged, "vaultwarden", os.path.basename(staged))
+       f"| tar -czf - -T - > {staged}", ctid=CT_VW)
+    files = fetch(staged, "vaultwarden", os.path.basename(staged), ctid=CT_VW)
     prune("vaultwarden", "db")
     prune("vaultwarden", "vaultwarden-pliki")
     return {"plik": f"vaultwarden/{name}", "bajty": os.path.getsize(path) + os.path.getsize(files),
@@ -182,26 +184,32 @@ def main():
     os.makedirs(DEST, mode=0o700, exist_ok=True)
     os.chmod(DEST, 0o700)
     items = {}
-    try:
-        ct(f"rm -rf {STAGE} && mkdir -m 700 {STAGE}")
-    except (Fail, subprocess.TimeoutExpired, OSError) as e:
-        items = {n: {"ok": False, "blad": f"CT 101 niedostępny: {e}"}
-                 for n in ("vaultwarden", *STACKS)}
-    if not items:
-        jobs = [("vaultwarden", lambda: dump_vaultwarden(now))]
-        jobs += [(n, (lambda n=n: dump_postgres(n, now))) for n in STACKS]
-        for name, job in jobs:
-            try:
-                items[name] = {"ok": True, **job()}
-                log(f"Zrzut {name}: {items[name]['plik']}, {items[name]['bajty']} B, "
-                    f"{items[name]['opis']}")
-            except (Fail, subprocess.TimeoutExpired, OSError, sqlite3.Error, ValueError) as e:
-                items[name] = {"ok": False, "blad": str(e)[:300]}
-                log(f"BŁĄD: zrzut {name}: {e}", err=True)
+    jobs = []
+    # One CT down fails only its own items (HOM-370: vault in CT 109, Firefly and Spliit in CT 101).
+    for ctid, names in ((CT_VW, ("vaultwarden",)), (CT_APPS, tuple(STACKS))):
         try:
-            ct(f"rm -rf {STAGE}", timeout=60)
+            ct(f"rm -rf {STAGE} && mkdir -m 700 {STAGE}", ctid=ctid)
+        except (Fail, subprocess.TimeoutExpired, OSError) as e:
+            items.update({n: {"ok": False, "blad": f"CT {ctid} niedostępny: {e}"} for n in names})
+            continue
+        if ctid == CT_VW:
+            jobs.append((ctid, "vaultwarden", lambda: dump_vaultwarden(now)))
+        else:
+            jobs += [(ctid, n, (lambda n=n: dump_postgres(n, now))) for n in names]
+    for _, name, job in jobs:
+        try:
+            items[name] = {"ok": True, **job()}
+            log(f"Zrzut {name}: {items[name]['plik']}, {items[name]['bajty']} B, "
+                f"{items[name]['opis']}")
+        except (Fail, subprocess.TimeoutExpired, OSError, sqlite3.Error, ValueError) as e:
+            items[name] = {"ok": False, "blad": str(e)[:300]}
+            log(f"BŁĄD: zrzut {name}: {e}", err=True)
+    for ctid in sorted({c for c, _, _ in jobs}):
+        try:
+            ct(f"rm -rf {STAGE}", timeout=60, ctid=ctid)
         except (Fail, subprocess.TimeoutExpired, OSError):
             pass
+    items = {n: items[n] for n in ("vaultwarden", *STACKS) if n in items}
     bad = [n for n, v in items.items() if not v["ok"]]
     state = {"ts": int(now), "wynik": "blad" if bad else "ok", "pozycje": items}
     write_state(state)

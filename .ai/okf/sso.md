@@ -11,9 +11,9 @@ stale_after: 2027-02-18T00:00:00Z
 # SSO: Pocket ID and forward auth
 
 ## Facts
-- Pocket ID (HOM-231): stack `pocket-id` in CT 101 `/opt/pocket-id`, only at `https://lab.home:1411` (passkey RP ID is `lab.home`, no port; IP or `http://` cannot use passkeys). LAN port `192.168.51.12:1411` is for Caddy and `/healthz` only. Owner account `pawel`; Wiktoria's account exists, onboarding waits on her (HOM-408).
-- Data `/opt/pocket-id/data` (SQLite, WAL) + `.env` (`POCKET_ID_ENCRYPTION_KEY`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`); backup = nightly vzdump of CT 101 ([backup](backup.md)); `data/` is useless without its `.env`.
-- Forward auth (HOM-232, live since HOM-317, 2026-11-19): oauth2-proxy in the same stack, compose profile `sso` (`COMPOSE_PROFILES=sso` in `.env`), `192.168.51.12:4180`; callback and test page `https://lab.home:4180`; `/ping` = `OK` (Gatus, tile, smoke `/zdrowie/sso` in bramka). Caddy side (snippet `(sso)`, groups, `X-Auth-Request-Redirect`): card [lab-https](lab-https.md).
+- Pocket ID (HOM-231): stack `pocket-id` in CT 109 `krytyczne` `/opt/pocket-id` (moved from CT 101, HOM-370), only at `https://lab.home:1411` (passkey RP ID is `lab.home`, no port; IP or `http://` cannot use passkeys). LAN port `192.168.51.26:1411` is for Caddy and `/healthz` only. Owner account `pawel`; Wiktoria's account exists, onboarding waits on her (HOM-408).
+- Data `/opt/pocket-id/data` (SQLite, WAL) + `.env` (`POCKET_ID_ENCRYPTION_KEY`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`); backup = nightly vzdump of CT 109 ([backup](backup.md)); `data/` is useless without its `.env`.
+- Forward auth (HOM-232, live since HOM-317, 2026-11-19): oauth2-proxy in the same stack, compose profile `sso` (`COMPOSE_PROFILES=sso` in `.env`), `192.168.51.26:4180`; callback and test page `https://lab.home:4180`; `/ping` = `OK` (Gatus, tile, smoke `/zdrowie/sso` in bramka). Caddy side (snippet `(sso)`, groups, `X-Auth-Request-Redirect`): card [lab-https](lab-https.md).
 - Behind `import sso`: Spliit 8120, wizjer 1984, panel Dom 3001 (`admin,rodzina`), Cezar 4321 (`admin`). Admin Homepage :3000 stays HTTP without SSO (HOM-337).
 - Groups in Pocket ID: `admin` (owner), `rodzina` (Wiktoria). Logged in without a group = 403 „Brak dostępu”.
 - Pocket ID always sends `email_verified=false` → oauth2-proxy needs `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL` (PR #430); access is decided by group, not email.
@@ -31,5 +31,5 @@ stale_after: 2027-02-18T00:00:00Z
 - No TinyAuth: it derives the cookie domain by dropping the first label (`home`).
 
 ## Check
-- `curl -s http://192.168.51.12:1411/healthz` and `curl -s http://192.168.51.12:4180/ping`
-- `ssh docker 'cd /opt/pocket-id && docker compose ps'`
+- `curl -s http://192.168.51.26:1411/healthz` and `curl -s http://192.168.51.26:4180/ping`
+- `ssh krytyczne 'cd /opt/pocket-id && docker compose ps'`

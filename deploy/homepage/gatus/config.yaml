@@ -82,12 +82,12 @@ endpoints:
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Logowanie (Pocket ID)
     group: Aplikacje
-    url: "http://192.168.51.12:1411/healthz"
+    url: "http://192.168.51.26:1411/healthz"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Jedno logowanie (oauth2-proxy)
     group: Aplikacje
-    url: "http://192.168.51.12:4180/ping"
+    url: "http://192.168.51.26:4180/ping"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]
   - name: Paperless-ngx
@@ -135,7 +135,8 @@ endpoints:
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: Vaultwarden
     group: Aplikacje
-    url: "http://192.168.51.12:8180/zdrowie/vaultwarden?uslugi=vaultwarden,tailscale"
+    # CT 109 (HOM-370): no LAN port; Docker network sejf-zdrowie, alias of the Tailscale sidecar.
+    url: "http://sejf/alive"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: Pytania do Claude'a

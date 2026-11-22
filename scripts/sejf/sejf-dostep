@@ -14,8 +14,8 @@ Key files (mode 600, directory 700), written by the owner with `read -rs`:
   ~/.config/homelab/sejf-agent/client_id, client_secret   (personal API key of the agent account)
   ~/.config/homelab/sejf-agent/haslo                       (master password; not used here, only checked)
 
-The vault has no LAN port: the API is on 127.0.0.1:8222 in CT 101 and reached through an SSH tunnel.
-  scripts/sejf/sejf-dostep --tunel docker        # CT 103 (ssh alias docker)
+The vault has no LAN port: the API is on 127.0.0.1:8222 in CT 109 (HOM-370) and reached through an SSH tunnel.
+  scripts/sejf/sejf-dostep --tunel krytyczne    # CT 103 (ssh alias krytyczne)
   scripts/sejf/sejf-dostep --tunel sejf-tunel    # CT 104 (deploy/vaultwarden/tunel-ct104)
   scripts/sejf/sejf-dostep --url http://127.0.0.1:8222   # tunnel already open (CT 103 only: the CT 104
                                                          # gate stops 127.0.0.1:8222 on the command line)

@@ -1,6 +1,6 @@
 {
-  "description": "Pocket ID (passkeys, OIDC) in CT 101 (pve-op app-deploy, HOM-231). Not here: .env (POCKET_ID_ENCRYPTION_KEY), data/ (SQLite database, uploads).",
-  "ct": "101",
+  "description": "Pocket ID (passkeys, OIDC) + oauth2-proxy in CT 109 krytyczne since HOM-370 (pve-op app-deploy, HOM-231). Not here: .env (POCKET_ID_ENCRYPTION_KEY, SSO_*), data/ (SQLite database, uploads), homelab-ca.crt.",
+  "ct": "109",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"}
   ]

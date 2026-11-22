@@ -194,7 +194,7 @@ Warunek na każdym nowym urządzeniu: certyfikat główny „Homelab CA” zains
 3. Passkey z iCloud (iPhone, Mac) jest też w pęku kluczy Apple: na innym urządzeniu Apple **Ustawienia → Hasła** → `lab.home` → usuń passkey; zgubiony iPhone dodatkowo wyrzuć z konta Apple (**Znajdź**).
 4. Usługi z lokalną sesją (np. aplikacja Immich) wyloguj w ich ustawieniach albo zmień hasło lokalnego konta.
 
-**Brak jakiegokolwiek passkeya:** jednorazowy link logowania z CT 101 — polecenie w notatce sejfu „Pocket ID — odzyskanie” i w [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#nowe-urządzenie-zgubione-urządzenie-odzyskanie).
+**Brak jakiegokolwiek passkeya:** jednorazowy link logowania z CT 109 — polecenie w notatce sejfu „Pocket ID — odzyskanie” i w [`deploy/pocket-id/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/pocket-id/README.md#nowe-urządzenie-zgubione-urządzenie-odzyskanie).
 
 ## OIDC w usługach: stan { #oidc-stan }
 

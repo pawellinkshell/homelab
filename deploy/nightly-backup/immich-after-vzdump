@@ -4,7 +4,7 @@
 # when the job aborted: immich-library-backup.service powers the ASUS off at the end
 # (ExecStopPost=pbs-poweroff), so the ASUS does not stay on after a failed night.
 # At the start of that job, first a consistent copy of the Vaultwarden database (HOM-227),
-# so this night's CT 101 backup holds it, then dumps of the vault, Firefly and Spliit to
+# so this night's CT 109 backup holds it, then dumps of the vault, Firefly and Spliit to
 # /mnt/crucial/zrzuty for the offsite copy (zrzuty-baz, HOM-250); a failure is logged and
 # vzdump goes on.
 set -u

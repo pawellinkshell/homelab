@@ -15,7 +15,7 @@ Rozmiary zmierzone 14.11.2026 (tylko do odczytu, `ssh docker`, `du` w `/mnt/cruc
 | Biblioteka Immicha (zdjęcia, filmy) | `/mnt/crucial/immich` | **848 GB** | nie, to jedyny egzemplarz | **tak**, najważniejsze i największe |
 | Paperless (dokumenty + eksport) | `/mnt/crucial/dokumenty` | ok. 1 GB | nie | **tak** |
 | Archiwum poczty | `/mnt/crucial/poczta` | 9 GB | częściowo (Gmail/IMAP, ale nie wszystkie konta) | **tak** |
-| Vaultwarden (sejf haseł) | `/opt` w CT 101 (w vzdump) | poniżej 1 GB | nie | **tak**, wymaga zrzutu (patrz niżej) |
+| Vaultwarden (sejf haseł) | `/opt` w CT 109 (w vzdump) | poniżej 1 GB | nie | **tak**, wymaga zrzutu (patrz niżej) |
 | Firefly III, Spliit (bazy) | kontenery w CT 101 | poniżej 1 GB | nie | **tak**, wymaga zrzutu |
 | Konfiguracja usług (`/opt/*`, CT 101) | CT 101 rootfs | kilka GB | tak z repozytorium, poza sekretami i bazami | sekrety i bazy tak |
 | Repozytorium `homelab` | GitHub | małe | tak, ma kopię na GitHubie | już poza domem |
@@ -132,7 +132,7 @@ rm /root/spliit.dump
 
 Po odtworzeniu na nowym CT 101 (pusty stos) najpierw `docker compose up -d db`, potem `pg_restore` jak wyżej, potem reszta stosu.
 
-Sejf: `pct push 101 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](sejf-awaryjnie.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 101 przy zatrzymanym Vaultwardenie.
+Sejf (CT 109 od HOM-370): `pct push 109 /mnt/crucial/zrzuty/vaultwarden/db_RRRRMMDD_GGMMSS.sqlite3 /opt/vaultwarden/vw-data/kopie/db_RRRRMMDD_GGMMSS.sqlite3` i dalej jak w [Sejf → Sama baza](sejf-awaryjnie.md#odtwarzanie). Załączniki: `tar -C /opt/vaultwarden/vw-data -xzf vaultwarden-pliki_….tar.gz` w CT 101 przy zatrzymanym Vaultwardenie.
 
 ## Wysyłka poza dom { #wysylka }
 

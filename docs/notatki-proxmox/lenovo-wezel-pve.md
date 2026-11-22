@@ -9,7 +9,7 @@
 |---|---|
 | Węzeł Lenovo PVE `pve` | [Otwórz panel PVE](https://pve.home:8006/#v1:0:=node%2Fpve) |
 | VM 100 — Home Assistant | [Otwórz VM 100](https://pve.home:8006/#v1:0:=qemu%2F100) |
-| CT 101 — Docker / Immich / Vaultwarden | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
+| CT 101 — Docker / Immich | [Otwórz CT 101](https://pve.home:8006/#v1:0:=lxc%2F101) |
 | CT 102 — AdGuard | [Otwórz CT 102](https://pve.home:8006/#v1:0:=lxc%2F102) |
 | CT 103 — Claude (agent) | [Otwórz CT 103](https://pve.home:8006/#v1:0:=lxc%2F103) |
 | CT 104 — Cezar (agenci) | [Otwórz CT 104](https://pve.home:8006/#v1:0:=lxc%2F104) |
@@ -31,7 +31,7 @@
 | Tailscale | Subnet router `192.168.51.0/24`, `--ssh`, `--accept-dns=false` |
 | Bateria | Limit ładowania 60% |
 | VM 100 | Home Assistant; objęta `vzdump` |
-| CT 101 | Docker; Immich i Vaultwarden |
+| CT 101 | Docker; Immich i aplikacje (Vaultwarden i Pocket ID od HOM-370 w CT 109) |
 | CT 102 | AdGuard; objęty `vzdump` |
 | CT 103 | Agent Claude Code, `192.168.51.15`; objęty `vzdump` (`all=1`) |
 | CT 104 | Cezar + agenci CLI, `192.168.51.16`; objęty `vzdump` (`all=1`) |
@@ -39,7 +39,7 @@
 
 `vmbr0` używa fizycznego interfejsu USB Ethernet `enx6c1ff7d340ad` (MAC `6c:1f:f7:d3:40:ad`); `nic0` nie istnieje jako urządzenie i nie jest portem bridge. Ostatnia kontrola po restarcie: link 2,5 Gb/s full duplex, driver `r8152`, link wykryty, RX/TX errors `0`; log poprzedniego rozruchu nie zawierał pasujących wpisów o zaniku linku lub resecie tego adaptera.
 
-CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/vaultwarden`, `/opt/paperless` (dokumenty, HOM-105), `/opt/firefly` (finanse, HOM-124), `/opt/spliit` (rozliczenia, HOM-155), `/opt/zdrowie` (Garmin, Withings, Tanita, HOM-278), `/opt/wymiana` (pliki dla znajomych przez Tailscale Funnel, HOM-257), `/opt/glos` (asystent głosowy: Piper i Speech-to-Phrase, HOM-259), `/opt/ezviz-proxy` (podgląd wizjera dla Home Assistanta, HOM-114), `/opt/tailnet` (adresy `*.ts.net` dla Immicha, HA, FileBrowsera, Gatusa i Beszela, HOM-296) i inne z [opisu Lenovo PVE](../lenovo-pve.md). Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
+CT 101 ma adres `192.168.51.12`. Stosy compose: `/opt/immich`, `/opt/immich-power-tools`, `/opt/paperless` (dokumenty, HOM-105), `/opt/firefly` (finanse, HOM-124), `/opt/spliit` (rozliczenia, HOM-155), `/opt/zdrowie` (Garmin, Withings, Tanita, HOM-278), `/opt/wymiana` (pliki dla znajomych przez Tailscale Funnel, HOM-257), `/opt/glos` (asystent głosowy: Piper i Speech-to-Phrase, HOM-259), `/opt/ezviz-proxy` (podgląd wizjera dla Home Assistanta, HOM-114), `/opt/tailnet` (adresy `*.ts.net` dla Immicha, HA, FileBrowsera, Gatusa i Beszela, HOM-296) i inne z [opisu Lenovo PVE](../lenovo-pve.md). Vaultwarden działa tylko przez Tailscale: [https://vault.tail5ef6d5.ts.net](https://vault.tail5ef6d5.ts.net) (sidecar `100.85.228.12`).
 
 ## Crucial i Immich
 

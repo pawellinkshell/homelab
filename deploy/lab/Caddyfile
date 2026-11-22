@@ -34,7 +34,7 @@
 # Machine API exceptions go in front of it per site: `@maszyna remote_ip <ip>` +
 # `handle @maszyna { reverse_proxy ... }`, the rest in `handle { import sso <groups>; reverse_proxy ... }`.
 (sso) {
-	forward_auth 192.168.51.12:4180 {
+	forward_auth 192.168.51.26:4180 {
 		uri /oauth2/auth?allowed_groups={args[0]}
 		header_up X-Real-IP {remote_host}
 		copy_headers X-Auth-Request-User X-Auth-Request-Email X-Auth-Request-Groups
@@ -45,7 +45,7 @@
 		@brak_sesji status 401
 		handle_response @brak_sesji {
 			rewrite * /oauth2/start
-			reverse_proxy 192.168.51.12:4180 {
+			reverse_proxy 192.168.51.26:4180 {
 				header_up X-Auth-Request-Redirect {scheme}://{hostport}{http.request.orig_uri}
 				header_up X-Real-IP {remote_host}
 			}
@@ -145,7 +145,7 @@ https://lab.home:8150 {
 # `lab.home`, so this name is the only way in; TRUST_PROXY in the stack trusts 192.168.51.24.
 https://lab.home:1411 {
 	import lan
-	reverse_proxy 192.168.51.12:1411
+	reverse_proxy 192.168.51.26:1411
 }
 
 # go2rtc doorbell player: one login (HOM-317) and its own password `wizjer` as a second layer
@@ -170,7 +170,7 @@ https://lab.home:8123 {
 https://lab.home:4180 {
 	import lan
 	handle /oauth2/* {
-		reverse_proxy 192.168.51.12:4180 {
+		reverse_proxy 192.168.51.26:4180 {
 			header_up X-Real-IP {remote_host}
 		}
 	}

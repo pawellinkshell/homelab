@@ -1,10 +1,10 @@
 #!/bin/bash
 # Consistent copy of the Vaultwarden SQLite database right before the nightly vzdump (HOM-227).
 # Called by the vzdump hook (immich-after-vzdump, phase job-start for pbs-wd12). vzdump copies
-# the CT 101 disk while Vaultwarden runs, so db.sqlite3 + WAL in that copy may be torn; the file
+# the CT 109 disk while Vaultwarden runs, so db.sqlite3 + WAL in that copy may be torn; the file
 # made here is a single self-consistent database that the same vzdump then backs up.
 #
-# Steps, all in CT 101 via pct exec:
+# Steps, all in CT 109 via pct exec:
 #   1. `vaultwarden backup` (built-in CLI, VACUUM INTO) writes vw-data/db_<UTC time>.sqlite3;
 #   2. every vw-data/db_*.sqlite3 moves to vw-data/kopie/ (mode 700, root), checked with
 #      PRAGMA integrity_check and a non-empty users table;
@@ -14,7 +14,7 @@ set -u
 
 # Overridable only for tests (test_nightly_backup.py).
 PCT="${NB_PCT:-/usr/sbin/pct}"
-CT="101"
+CT="109"   # krytyczne (HOM-370; CT 101 before)
 DIR="/opt/vaultwarden"
 KEEP="${VW_KEEP:-7}"
 
@@ -27,7 +27,7 @@ out="$(timeout 120 "$PCT" exec "$CT" -- docker compose -f "$DIR/docker-compose.y
 name="$(sed -n "s|^Backup to 'data/\(db_[0-9_]*\.sqlite3\)' was successful$|\1|p" <<<"$out")"
 [[ -n "$name" ]] || fail "BŁĄD: nieoczekiwany wynik vaultwarden backup: ${out//$'\n'/ }"
 
-# Runs in CT 101 (python3 from Debian). argv: data dir, new file name, how many copies to keep.
+# Runs in CT 109 (python3 from Debian). argv: data dir, new file name, how many copies to keep.
 read -r -d '' PY <<'EOF'
 import glob, os, sqlite3, sys
 data, name, keep = sys.argv[1], sys.argv[2], int(sys.argv[3])

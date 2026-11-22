@@ -1,18 +1,21 @@
 #!/bin/bash
-# HOM-134: SSH tunnel from CT 104 (user dev) to the vault API in CT 101 (127.0.0.1:8222).
+# HOM-134: SSH tunnel from CT 104 (user dev) to the vault API in CT 109 krytyczne (127.0.0.1:8222;
+# CT 101 until HOM-370).
 # Run on pve as root. Idempotent: run again to check or repair.
 #   1. key ~/.ssh/id_ed25519_sejf for dev in CT 104 (made here, never leaves CT 104)
-#   2. its public key in CT 101 /home/claude/.ssh/authorized_keys, limited to one port forward:
+#   2. its public key in CT 109 /home/claude/.ssh/authorized_keys, limited to one port forward:
 #      restrict,port-forwarding,permitopen="127.0.0.1:8222",command="/bin/false" (no shell, no other port)
-#   3. CT 101 host key in dev's ~/.ssh/known_hosts_sejf and Host `sejf-tunel` in dev's ~/.ssh/config
+#   3. CT 109 host key in dev's ~/.ssh/known_hosts_sejf and Host `sejf-tunel` in dev's ~/.ssh/config
+#      (an existing `sejf-tunel` entry gets its HostName set to $VAULT_HOST)
 #   4. test: tunnel up, GET /alive answers 200
-# Remove access: delete the line ending in "dev@ct104-sejf" from CT 101 /home/claude/.ssh/authorized_keys.
+# Remove access: delete the line ending in "dev@ct104-sejf" from CT 109 /home/claude/.ssh/authorized_keys
+# (and from CT 101, where it lived before HOM-370).
 set -euo pipefail
 
 CT_AGENT=104
-CT_VAULT=101
+CT_VAULT=109
 AGENT_USER=dev
-VAULT_HOST=192.168.51.12
+VAULT_HOST=192.168.51.26
 TAG="dev@ct104-sejf"
 OPTS='restrict,port-forwarding,permitopen="127.0.0.1:8222",command="/bin/false"'
 AK=/home/claude/.ssh/authorized_keys
@@ -47,7 +50,8 @@ as_agent "printf '%s %s\n' $VAULT_HOST '$HOSTKEY' > ~/.ssh/known_hosts_sejf && c
   grep -q '^Host sejf-tunel\$' ~/.ssh/config || printf '%s\n' '' 'Host sejf-tunel' \
     '    HostName $VAULT_HOST' '    User claude' '    IdentityFile ~/.ssh/id_ed25519_sejf' '    IdentitiesOnly yes' \
     '    UserKnownHostsFile ~/.ssh/known_hosts_sejf' '    StrictHostKeyChecking yes' '    ExitOnForwardFailure yes' \
-    >> ~/.ssh/config"
+    >> ~/.ssh/config
+  sed -i '/^Host sejf-tunel\$/,/^Host /s/^    HostName .*/    HostName $VAULT_HOST/' ~/.ssh/config"
 
 echo "4/4 test tunelu"
 CODE=$(as_agent 'ssh -N -L 127.0.0.1:18222:127.0.0.1:8222 sejf-tunel & P=$!; sleep 3
