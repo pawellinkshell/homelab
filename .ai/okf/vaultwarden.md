@@ -4,7 +4,7 @@ description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, rest
 domain: foundations
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-generated: {by: claude-code/homelab, at: 2026-11-14T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-22T15:39:16Z}
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Vaultwarden: the only vault

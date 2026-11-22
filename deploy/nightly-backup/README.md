@@ -10,7 +10,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 01:55  wake-pbs-for-backup.timer --> WoL, czekaj na PBS :8007 (maks. 15 min)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
-         --> vaultwarden-db-backup              pct exec 101: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
+         --> vaultwarden-db-backup              pct exec 109: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
          --> zrzuty-baz (HOM-250)               sejf + pg_dump Firefly i Spliit → /mnt/crucial/zrzuty, stan → zrzuty-stan/stan.json
        hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
          --> systemctl start --no-block immich-library-backup.service

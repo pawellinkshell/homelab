@@ -4,7 +4,7 @@ description: HTTPS for LAN services through Caddy with the homelab CA in CT 107 
 domain: foundations
 code_refs: [deploy/lab/**]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-22T15:39:16Z}
 stale_after: 2027-02-13T00:00:00Z
 ---
 # lab.home: Caddy reverse proxy + own CA
