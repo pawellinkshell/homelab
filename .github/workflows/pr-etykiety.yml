@@ -1,0 +1,39 @@
+name: Etykiety PR
+
+# HOM-462: klasa, obszar, recenzja i wdrożenie na każdym PR (rodzaj i czeka-na-właściciela
+# dokłada agent z Linear). Skrypt zawsze z main, nie z gałęzi PR: PR nie zmieni tego, co
+# dostaje token z prawem zapisu.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Numery PR (spacje)
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-etykiety-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  etykiety:
+    name: Etykiety PR
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: pr-etykiety
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ETYKIETY_GH: gh
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: python3 scripts/agent/pr-etykiety $PR --bez-linear
