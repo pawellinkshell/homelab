@@ -2,7 +2,13 @@
 # plus hosty i DNS. Jedyne źródło konfiguracji: ten plik (pve-op app-deploy homepage).
 # Każda sonda HTTP ma [CONNECTED] == true: bez niego brak połączenia (status 0) przechodzi
 # warunek [STATUS] < 500 i sonda jest zielona (HOM-308).
-# Bez alertów: awarie widać na kafelku „Dostępność usług” i na stronie Gatusa (:8170).
+# Awarie widać na kafelku „Dostępność usług” i na stronie Gatusa (:8170). Jedyny alert (HOM-475):
+# „Router” czerwony dłużej niż ok. 10 min = Lenovo bez łącza do routera, przez webhook Home
+# Assistanta (VM 100 na tym samym hoście, więc dochodzi także bez łącza) na telefon i do dzwonka HA.
+# Gdy łącza nie ma, push na telefon nie wyjdzie (HA bez internetu); zostaje wpis w dzwonku HA,
+# a powiadomienie o powrocie łącza (send-on-resolved) dochodzi już normalnie.
+# Adres webhooka: GATUS_HA_WEBHOOK w /opt/homepage/.env (docker-compose.yml). Pusty = Gatus
+# pomija dostawcę „custom” i alert (ostrzeżenie w dzienniku), sondy działają dalej.
 # Aplikacje sprawdzamy pod adresem w LAN (CT 101: 192.168.51.12, panel w CT 109: 192.168.51.26),
 # tak jak siteMonitor.
 storage:
@@ -10,6 +16,18 @@ storage:
   path: /data/gatus.db
 web:
   port: 8080
+alerting:
+  custom:
+    url: "${GATUS_HA_WEBHOOK}"
+    method: "POST"
+    headers:
+      Content-Type: application/json
+    body: |
+      {"title": "[ALERT_TRIGGERED_OR_RESOLVED]", "message": "[ALERT_DESCRIPTION]: sonda [ENDPOINT_NAME] ([ENDPOINT_URL]) w Gatusie. Strażnik łącza na pve próbuje naprawić kartę USB sam.", "url": "http://192.168.51.26:8170"}
+    placeholders:
+      ALERT_TRIGGERED_OR_RESOLVED:
+        TRIGGERED: "🔴 Lenovo bez łącza do routera"
+        RESOLVED: "🟢 Lenovo: łącze do routera wróciło"
 ui:
   title: Dostępność usług · homelab
   header: Dostępność usług
@@ -206,6 +224,14 @@ endpoints:
     url: "http://192.168.51.1"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
+    # HOM-475: 5 kolejnych błędów co 2 min ≈ 10 min; strażnik łącza na pve (deploy/straznik-lacza)
+    # zaczyna naprawę karty już po ok. 3 min, więc alert znaczy: sama naprawa nie pomogła.
+    alerts:
+      - type: custom
+        failure-threshold: 5
+        success-threshold: 2
+        send-on-resolved: true
+        description: "Lenovo bez łącza do routera"
   - name: AdGuard (panel)
     group: Sieć
     url: "http://192.168.51.13"

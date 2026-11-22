@@ -4359,6 +4359,11 @@
    "area": "monitoring",
    "host": "pve"
   },
+  "straznik-lacza.timer": {
+   "name": "Strażnik łącza do routera",
+   "area": "monitoring",
+   "host": "pve"
+  },
   "cezar-repo-sync.timer": {
    "name": "Cezar: synchronizacja repo",
    "area": "cezar",

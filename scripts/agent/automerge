@@ -43,7 +43,8 @@ directory, .claude/** in any directory, .ai/** except the OKF cards and Cezar se
 deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
 deploy/cezar/**, the components installed as root by `pve-op deploy`
 (deploy/nightly-backup, glances, update-report, vzdump-check,
-unattended-upgrades, claude-usage, smoke), Renovate config, .gitmodules. Any other
+unattended-upgrades, claude-usage, smoke, lab, bramka, straznik-lacza),
+Renovate config, .gitmodules. Any other
 path (other deploy/ directories, files in the repo root) is in no class and
 also goes to the owner. .github/CODEOWNERS lists class C; a test keeps the two
 in step. This script lives in scripts/agent/, so a PR that widens a class
@@ -83,7 +84,7 @@ OWNER_ONLY_PREFIXES = (
     # installed as root by `pve-op deploy` (manifest.json with "targets")
     "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
     "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
-    "deploy/smoke/", "deploy/lab/", "deploy/bramka/",
+    "deploy/smoke/", "deploy/lab/", "deploy/bramka/", "deploy/straznik-lacza/",
 )
 OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
                     ".renovaterc.json", ".gitmodules"}

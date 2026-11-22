@@ -14,7 +14,7 @@ mutating_per_day = 40
 # Components that `deploy` may install from origin/main (deploy/<name>/manifest.json).
 # pve-op and claude-gate are refused in code (tier 3) even if listed here.
 components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
-              "nightly-backup", "claude-usage", "smoke", "lab", "bramka"]
+              "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza"]
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
@@ -50,6 +50,8 @@ read_units = [
     "kopia-poza-domem.timer",
     "kopia-poza-domem-narzedzia.service",
     "kopia-poza-domem-narzedzia.timer",
+    "straznik-lacza.service",
+    "straznik-lacza.timer",
 ]
 # kopia-poza-domem-narzedzia: install/update restic and rclone (HOM-251); the backup itself
 # runs only from its timer.

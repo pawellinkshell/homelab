@@ -24,7 +24,7 @@ Oba działają w stosie Homepage w CT 109 „krytyczne” (`deploy/homepage/dock
 - Każda sonda HTTP ma warunek `[CONNECTED] == true`. Bez niego brak połączenia (status 0) spełniał `[STATUS] < 500` i sonda była zielona mimo błędu ([HOM-308](https://linear.app/pawel-linkshell-homelab/issue/HOM-308)).
 - ASUS (PVE `:8006`, PBS `:8007`): Gatus pyta hoststats (`GET /api/asus/dostepnosc/pve` i `/pbs`), bo przerwa techniczna Gatusa wycisza tylko powiadomienia, a wynik i tak trafia do historii. hoststats łączy się z portem ASUS-a: działa → zielony; nie odpowiada poza oknem backupu → zielony z opisem „uśpiony”; nie odpowiada w oknie 02:05–04:40 → czerwony.
 - Home Assistant: sonda na `http://192.168.51.11` (port 80; 8123 jest zamknięty).
-- Bez powiadomień: awarie widać na kafelku i na stronie Gatusa.
+- Powiadomienia: awarie widać na kafelku i na stronie Gatusa. Jedyny alert: „Router” czerwony przez ok. 10 min (5 sprawdzeń) → „Lenovo bez łącza do routera” przez webhook Home Assistanta (`GATUS_HA_WEBHOOK` w `/opt/homepage/.env`), także po powrocie łącza ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). W trakcie awarii push na telefon nie wyjdzie (HA na tym samym hoście nie ma internetu); zostaje wpis w dzwonku HA. Konfiguracja webhooka: [`deploy/straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza#alert-dla-właściciela).
 
 ### Kopie
 

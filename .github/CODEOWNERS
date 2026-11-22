@@ -45,6 +45,7 @@ CLAUDE.local.md @pawellinkshell
 /deploy/smoke/ @pawellinkshell
 /deploy/lab/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
+/deploy/straznik-lacza/ @pawellinkshell
 
 # Renovate config and submodules
 /renovate.json @pawellinkshell

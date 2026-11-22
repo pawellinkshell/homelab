@@ -90,6 +90,7 @@ Lenovo L480 — PVE pve
 | `/usr/local/sbin/wait-for-vzdump` (nakładka `immich-library-backup.service.d/vzdump-order.conf`) | Przed backupem Immicha czeka na koniec zadania `vzdump`, maks. 10 min |
 | Pliki powyżej (bez env, klucza i `vzdump-check`) | W repo: [`deploy/nightly-backup`](https://github.com/pawellinkshell/homelab/tree/main/deploy/nightly-backup); `ssh pve-op deploy-diff nightly-backup` |
 | `/usr/local/sbin/vzdump-check`, `/etc/systemd/system/vzdump-check.timer` | Wynik ostatniego zadania `vzdump` w dzienniku, o 06:00 i po backupie Immicha (nakładka `immich-library-backup.service.d/vzdump-check.conf`); niczego nie zmienia (HOM-21) |
+| `/usr/local/sbin/straznik-lacza`, `/etc/systemd/system/straznik-lacza.timer` | Co minutę ping routera przez `vmbr0`; po ok. 3 min bez odpowiedzi diagnostyka karty USB w dzienniku i naprawa krokami (`ip link`, sterownik `r8152`, ponowne wykrycie USB), z przerwami i limitem 6 akcji na dobę; nigdy restart hosta ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475), [`deploy/straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza)) |
 | `/usr/local/sbin/update-report`, `/etc/systemd/system/update-report.timer` | Raport oczekujących aktualizacji (host, LXC, AdGuard, HA OS) do Homepage, co godzinę; niczego nie instaluje (HOM-42) |
 | CT 101–104: `unattended-upgrades` | Poprawki bezpieczeństwa Debiana codziennie ok. 05:30, tylko repozytorium security, bez restartu (HOM-43) |
 

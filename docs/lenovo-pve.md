@@ -20,6 +20,8 @@ Konfiguracja `vmbr0` korzysta z fizycznego interfejsu USB Ethernet `enx6c1ff7d34
 
 Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
 
+Karta USB potrafi zawisnąć po cichu: nie zgłasza utraty nośnej, a ruch nie przechodzi ([incydent 22.11](#incydent-utraty-lacza-2026-11-22)). Pilnuje jej [`straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza) (timer co minutę): ping routera przez `vmbr0`, po ok. 3 min bez odpowiedzi diagnostyka w dzienniku i naprawa krokami (`ip link` down/up, ponowne podpięcie sterownika `r8152`, ponowne wykrycie USB), bez restartu hosta. Gdy łącze nie wróci w ok. 10 min, Gatus wysyła alert „Lenovo bez łącza do routera” ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). Wbudowana karta Intel `nic1` nie ma kabla; zapasowe łącze przez nią to [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
+
 ## Dostęp i bezpieczeństwo hosta
 
 | Element | Ustawienie |
@@ -266,6 +268,16 @@ journalctl -k -b -1 --since "2026-11-06 13:20" --until "2026-11-06 13:40" --no-p
 
 Jeśli poprzedni boot nie jest dostępny, przyczyna pozostaje nieustalona. Zobacz [pełny opis i dalsze kroki](automation-inventory.md#incydent-lenovo-pbs-2026-11-06).
 
+<a id="incydent-utraty-lacza-2026-11-22"></a>
+
+## Incydent utraty łącza 2026-11-22
+
+Od ok. 11:05 do restartu o 14:34 Lenovo nie widziało routera (`no route to host` do `192.168.51.1`), a wszystko na hoście działało: Homepage, CT, AdGuard dla nazw lokalnych. Z telefonu i laptopa nic nie było widać. Karta USB `enx6c1ff7d340ad` (RTL8156B, `r8152`) zawisła po cichu: jądro nie zapisało utraty nośnej ani resetu USB. Wcześniej ta karta gubiła nośną 17.11 (00:11–00:22, 3 razy) i 18.11 (16:01). Incydent z 06.11 (wyżej) miał te same objawy.
+
+Decyzja właściciela (wariant B): karta USB zostaje, dochodzi strażnik łącza i alert Gatusa ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475), [opis strażnika](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza)). Drugi kabel do wbudowanej karty Intel jako łącze zapasowe: [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
+
+Przy następnej przerwie: `journalctl -u straznik-lacza` pokazuje stan karty przed naprawą i wykonane kroki (ostatni zwykle pomógł) (`łącze wróciło po … ; kroki: …`).
+
 ## Automatyczne zasilanie hosta kopii
 
 Lenovo wysyła WoL do ASUS-a (MAC `10:c3:7b:1b:fa:6a`, broadcast `192.168.51.255`, UDP `9`) i czeka na usługę PBS pod `192.168.51.14:8007`. Timer uruchamia się codziennie o `01:55` (potwierdzone 2026-11-06). Po backupie Immicha `pbs-poweroff` czeka na koniec zadań `vzdump`, a następnie używa ograniczonego klucza SSH do wyłączenia ASUS-a. Robi to także wtedy, gdy backup Immicha się nie udał albo w ogóle nie wystartował ([HOM-92](https://linear.app/pawel-linkshell-homelab/issue/HOM-92)).
@@ -284,6 +296,7 @@ Skrypty i jednostki są w repo: [`deploy/nightly-backup`](https://github.com/paw
 | `/usr/local/sbin/pbs-poweroff` | Czeka na koniec `vzdump` (maks. 2 h) i wyłącza ASUS-a, niezależnie od wyniku backupu Immicha |
 | `/etc/proxmox-backup/immich-backup.env` | Dane repozytorium i uwierzytelnianie — plik poufny |
 | Nakładka `immich-library-backup.service.d/vzdump-order.conf` → `/usr/local/sbin/wait-for-vzdump` | Przed backupem Immicha czeka na koniec zadania `vzdump` (maks. 10 min; po limicie backup Immicha jest pomijany, ASUS i tak się wyłącza) |
+| `/usr/local/sbin/straznik-lacza`, `straznik-lacza.timer` (co minutę) | Strażnik łącza do routera: ping przez `vmbr0`, diagnostyka i naprawa karty USB, nigdy restart hosta ([`deploy/straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza), HOM-475) |
 | `/usr/local/sbin/vzdump-check`, `vzdump-check.timer`, nakładka `immich-library-backup.service.d/vzdump-check.conf` | Wynik ostatniego zadania `vzdump` w dzienniku: po backupie Immicha i o 06:00 (HOM-21); także zrzuty baz z tej nocy (HOM-250) i stan kopii poza domem (HOM-251) |
 
 Raport aktualizacji dla Homepage: `/usr/local/sbin/update-report` z `update-report.timer` (co godzinę, root). Zbiera pakiety hosta i kontenerów LXC oraz wersje AdGuarda i HA OS. Opis: [`deploy/update-report`](https://github.com/pawellinkshell/homelab/tree/main/deploy/update-report).
