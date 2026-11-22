@@ -27,7 +27,7 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Webmail | `https://lab.home:8110` | `http://192.168.51.12:8110` | |
 | Spliit | `https://lab.home:8120` | `http://192.168.51.12:8120` | Jedno logowanie (grupy `admin`, `rodzina`, [HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) |
 | Zdrowie (Grafana) | `https://lab.home:8150` | `http://192.168.51.12:8150` | |
-| Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.12:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
+| Logowanie (Pocket ID) | `https://lab.home:1411` | — | Passkeye działają tylko pod tym adresem (RP ID `lab.home`); `192.168.51.26:1411` tylko dla Caddy ([HOM-231](https://linear.app/pawel-linkshell-homelab/issue/HOM-231)) |
 | Jedno logowanie (forward auth) | `https://lab.home:4180` | — | Strona testowa „Zalogowano: …” i powrót z Pocket ID ([HOM-232](https://linear.app/pawel-linkshell-homelab/issue/HOM-232), [opis](../pocket-id/README.md#jedno-logowanie-forward-auth)) |
 | Wizjer (odtwarzacz go2rtc) | `https://lab.home:1984` | `http://192.168.51.12:1984` | Jedno logowanie (grupy `admin`, `rodzina`) i hasło odtwarzacza bez zmian ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) |
 | Wiedza agentów | `https://lab.home:8175` | `http://192.168.51.12:8175` | Karty OKF jako graf; jedno logowanie (grupa `admin`) ([HOM-453](https://linear.app/pawel-linkshell-homelab/issue/HOM-453)) |

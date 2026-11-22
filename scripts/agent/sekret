@@ -17,7 +17,7 @@ The script is a small Bitwarden client in pure Python (no `bw`, no third-party m
 the agent account's API key, derives the master key from `haslo` (PBKDF2-SHA256 only), decrypts the
 organization key and then only the items it needs. Key files and the SSH tunnel are the same as for
 scripts/sejf/sejf-dostep (~/.config/homelab/sejf-agent, tunnel via `--tunel`, default $SEJF_TUNEL or
-`docker`; CT 104 uses `--tunel sejf-tunel`).
+`krytyczne` (CT 109 since HOM-370); CT 104 uses `--tunel sejf-tunel`).
 
 Exit: 0 done, 1 item missing, ambiguous or refused by the vault, 2 usage, 3 network or login,
 4 key files, 5 target file (exists, not writable), 6 decryption or unsupported KDF.
@@ -506,8 +506,8 @@ def open_vault(url):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tunel", default=os.environ.get("SEJF_TUNEL", "docker"),
-                    help="SSH host for the tunnel to the vault (default $SEJF_TUNEL or docker)")
+    ap.add_argument("--tunel", default=os.environ.get("SEJF_TUNEL", "krytyczne"),
+                    help="SSH host for the tunnel to the vault (default $SEJF_TUNEL or krytyczne = CT 109, HOM-370)")
     ap.add_argument("--url", help="vault URL when a tunnel is already open (CT 103 only)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("lista", help="item names only")

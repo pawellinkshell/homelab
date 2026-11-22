@@ -32,7 +32,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [sso](sso.md) - Pocket ID passkeys, OIDC clients, oauth2-proxy forward auth, groups admin/rodzina
 * [tailscale](tailscale.md) - *.ts.net names for apps: sidecars, `tailnet` stack (immich, ha, pliki, status, kontenery), subnet route
 * [secrets](secrets.md) - secret files, tokens, docs/sekrety.md registry, vault, check_secrets.py
-* [vaultwarden](vaultwarden.md) - vault in CT 101: nightly DB copy, restore, /admin, emergency access
+* [vaultwarden](vaultwarden.md) - vault in CT 109: nightly DB copy, restore, /admin, emergency access
 
 ## Ciągłość danych (`data-continuity`)
 

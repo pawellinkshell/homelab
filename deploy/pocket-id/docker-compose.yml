@@ -1,9 +1,9 @@
 # Pocket ID: logowanie passkeyami i dostawca OIDC dla usług domu (HOM-231, projekt
-# „Jedno logowanie i podgląd dla agentów”, docs/logowanie.md). CT 101: /opt/pocket-id.
+# „Jedno logowanie i podgląd dla agentów”, docs/logowanie.md). CT 109 `krytyczne` (HOM-370): /opt/pocket-id.
 # Jedyny adres do używania: https://lab.home:1411 (Caddy w CT 107 z własnym CA, deploy/lab).
 # Port 1411 w LAN jest tylko dla Caddy i testu zdrowia: przez http:// passkeye nie działają
 # (przeglądarka wymaga HTTPS), a APP_URL i tak kieruje na https://lab.home:1411.
-# Baza SQLite i wgrane pliki w ./data (dysk CT 101, nocny vzdump). Sekret tylko w ./.env
+# Baza SQLite i wgrane pliki w ./data (dysk CT 109, nocny vzdump). Sekret tylko w ./.env
 # (wzór .env.example): bez ENCRYPTION_KEY baza jest nieczytelna, więc .env i data/ idą razem.
 name: pocket-id
 services:
@@ -16,7 +16,7 @@ services:
     cap_drop:
       - ALL
     ports:
-      - "192.168.51.12:1411:1411"
+      - "192.168.51.26:1411:1411"
     volumes:
       - ./data:/app/data
     environment:
@@ -59,7 +59,7 @@ services:
     cap_drop:
       - ALL
     ports:
-      - "192.168.51.12:4180:4180"
+      - "192.168.51.26:4180:4180"
     volumes:
       # Root of the homelab CA (public; http://lab.home/homelab-ca.crt): OIDC discovery and the
       # token call go to https://lab.home:1411, which only this CA signs.

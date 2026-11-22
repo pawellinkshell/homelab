@@ -147,6 +147,9 @@ class VaultwardenCopy(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("BŁĄD", r.stderr)
 
+    def test_runs_in_ct_109(self):   # HOM-370: vault moved to CT 109 krytyczne
+        self.assertIn('\nCT="109"', read("vaultwarden-db-backup"))
+
     def test_unexpected_cli_output_is_an_error(self):
         r, _, _ = self.run_copy(cli_line="Something else")
         self.assertEqual(r.returncode, 1)
@@ -164,7 +167,7 @@ def load_dumps():
 
 
 class Dumps(unittest.TestCase):
-    """zrzuty-baz with ct()/pull() faked over a temp dir that stands for the CT 101 disk."""
+    """zrzuty-baz with ct()/pull() faked over a temp dir that stands for the CT 101 and 109 disks."""
 
     def setUp(self):
         import sqlite3
@@ -176,7 +179,7 @@ class Dumps(unittest.TestCase):
         self.zb.STATE = os.path.join(self.tmp, "crucial", "zrzuty-stan", "stan.json")
         self.zb.KEEP = 2
         self.zb.log = lambda msg, err=False: self.logs.append(msg)
-        self.logs, self.calls = [], []
+        self.logs, self.calls, self.where = [], [], []
         self.vw_age, self.tables, self.magic, self.pull_corrupt = 60, "12", b"PGDMP", False
         kopie = self.ct_path(self.zb.VW + "/kopie")
         os.makedirs(kopie)
@@ -196,10 +199,11 @@ class Dumps(unittest.TestCase):
         with open(self.ct_path(target), "wb") as f:
             f.write(data)
 
-    def fake_ct(self, script, timeout=600):
+    def fake_ct(self, script, timeout=600, ctid="101"):
         import hashlib
         import time as t
         self.calls.append(script)
+        self.where.append((ctid, script))
         if script.startswith("rm -rf") and "mkdir" in script:
             os.makedirs(self.ct_path(self.zb.STAGE), exist_ok=True)
             return ""
@@ -219,8 +223,9 @@ class Dumps(unittest.TestCase):
             return ""
         return ""
 
-    def fake_pull(self, src, dest):
+    def fake_pull(self, src, dest, ctid="101"):
         import shutil
+        self.where.append((ctid, "pull " + src))
         shutil.copy(self.ct_path(src), dest)
         if self.pull_corrupt:
             with open(dest, "ab") as f:
@@ -284,11 +289,33 @@ class Dumps(unittest.TestCase):
                           if n.startswith(".")], [])
 
     def test_ct_down(self):
-        def down(script, timeout=600):
-            raise self.zb.Fail("CT 101 is not running")
+        def down(script, timeout=600, ctid="101"):
+            raise self.zb.Fail(f"CT {ctid} is not running")
         self.zb.ct = down
         self.assertEqual(self.zb.main(), 1)
         self.assertTrue(all("niedostępny" in v["blad"] for v in self.state()["pozycje"].values()))
+
+    def test_vault_in_ct_109_databases_in_ct_101(self):   # HOM-370
+        self.assertEqual(self.zb.main(), 0, self.logs)
+        vw = {c for c, x in self.where if "vaultwarden" in x or self.zb.VW in x}
+        pg = {c for c, x in self.where if "firefly" in x or "spliit" in x}
+        self.assertEqual(vw, {"109"})
+        self.assertEqual(pg, {"101"})
+        self.assertEqual({c for c, x in self.where if x.startswith("rm -rf")}, {"101", "109"})
+
+    def test_one_ct_down_fails_only_its_items(self):   # HOM-370
+        real = self.zb.ct
+
+        def ct(script, timeout=600, ctid="101"):
+            if ctid == "109":
+                raise self.zb.Fail("CT 109 is not running")
+            return real(script, timeout, ctid=ctid)
+        self.zb.ct = ct
+        self.assertEqual(self.zb.main(), 1)
+        p = self.state()["pozycje"]
+        self.assertEqual(list(p), ["vaultwarden", "firefly", "spliit"])
+        self.assertIn("CT 109 niedostępny", p["vaultwarden"]["blad"])
+        self.assertTrue(p["firefly"]["ok"] and p["spliit"]["ok"])
 
 
 class Wiring(unittest.TestCase):

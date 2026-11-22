@@ -599,12 +599,14 @@ WUD_INTERVAL = 10 * 60            # s między odczytami WUD
 GITHUB_INTERVAL = 6 * 3600        # s między odczytami wydań z GitHuba
 GITHUB_REPOS = {"adguard": "AdGuardTeam/AdGuardHome", "haos": "home-assistant/operating-system"}
 
-# Kafelek -> kontenery Docker w CT 101 (nazwy jak w `docker ps`).
+# Kafelek -> kontenery Docker (nazwy jak w `docker ps`); CT 101, a z CONTAINER_TILES_109 w CT 109.
 CONTAINER_TILES = {
     "immich": ["immich_server", "immich_machine_learning", "immich_postgres", "immich_redis"],
     "immich-power-tools": ["immich_power_tools"],
     "vaultwarden": ["vaultwarden-vaultwarden-1", "vaultwarden-tailscale-1"],
 }
+# Kafelki, których kontenery są w CT 109 (sejf od HOM-370): wersje z WUD w CT 109.
+CONTAINER_TILES_109 = {"vaultwarden"}
 # Stos homepage działa w CT 109 (HOM-367): WUD widzi tylko CT 101, obrazy panelu aktualizuje Renovate.
 LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct105": "105", "ct106": "106",
              "ct107": "107", "ct108": "108", "ct109": "109", "ct201": "201"}
@@ -817,6 +819,8 @@ def container_line(c):
 def render_container_updates(tile):
     with LOCK:
         wud, ts, err = UPD["wud"], UPD["wud_ts"], UPD["wud_error"]
+        if tile in CONTAINER_TILES_109:   # kontenery w CT 109: drugi WUD (HOM-368, HOM-370)
+            wud, ts, err = UPD["wud109"], UPD["wud109_ts"], UPD["wud109_error"]
     if wud is None:
         return {"stan": f"⚠️ brak danych z What's Up Docker ({err or 'pierwszy odczyt'})"}
     out, pending = {}, 0

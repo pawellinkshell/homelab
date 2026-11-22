@@ -1,23 +1,23 @@
 ---
 type: Module
-description: Vaultwarden vault in CT 101: stack, nightly DB copy, restore, /admin state, owner emergency access.
+description: Vaultwarden vault in CT 109 krytyczne: stack, nightly DB copy, restore, /admin state, owner emergency access.
 domain: foundations
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
-generated: {by: claude-code/homelab, at: 2026-11-14T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-22T15:39:16Z}
 stale_after: 2027-02-12T00:00:00Z
 ---
 # Vaultwarden: the only vault
 
 ## Facts
-- CT 101 `/opt/vaultwarden`: `vaultwarden/server` + Tailscale sidecar `vault` (https://vault.tail5ef6d5.ts.net, Tailscale only, no LAN port). One user (owner), `SIGNUPS_ALLOWED=false`.
-- Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 101 disk, so in nightly vzdump.
-- Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`.
-- Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 101` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
+- CT 109 `krytyczne` `/opt/vaultwarden` (moved from CT 101 on 2026-11-22, HOM-370; stopped old copy stays in CT 101 until the owner confirms): `vaultwarden/server` + Tailscale sidecar `vault` (https://vault.tail5ef6d5.ts.net, Tailscale only, no LAN port). One user (owner), `SIGNUPS_ALLOWED=false`.
+- Data `/opt/vaultwarden/vw-data` (SQLite `db.sqlite3` + WAL, `attachments/`, `rsa_key.pem`, `icon_cache/`), root-owned; on the CT 109 disk, so in nightly vzdump (nights before 2026-11-22: CT 101 backups).
+- Not an `app-deploy` stack (not in `deploy/pve-op/policy.toml` `[apps]`): compose changes are deployed by hand (lane 2/3, `.bak-pr<n>`), see `docs/aktualizacje.md`. The compose joins the external Docker network `sejf-zdrowie` (created by stack `homepage`, alias `sejf`): Gatus and the tile probe `http://sejf/alive` (HOM-370); deploy homepage first.
+- Nightly DB copy (HOM-227): vzdump hook phase `job-start` (pbs-wd12) runs `pve:/usr/local/sbin/vaultwarden-db-backup` → `pct exec 109` `vaultwarden backup` (built-in CLI, VACUUM INTO) → `vw-data/kopie/db_<UTC>.sqlite3` (700/600 root), `integrity_check` + users ≥ 1, keep 7. A failure never stops vzdump.
 - Offsite input (HOM-250): `zrzuty-baz` right after copies the newest `kopie/` file (< 3 h old, rechecked) + `attachments/`/`sends/` tar to `pve:/mnt/crucial/zrzuty/vaultwarden/` (host root 700/600), card [backup](backup.md).
 - Result line lands in the vzdump task log (PVE API `/nodes/pve/tasks/<UPID>/log`): `Vaultwarden: kopia kopie/db_…: integrity ok, …` or `BŁĄD: …`.
 - `/admin` disabled (no `ADMIN_TOKEN`, no `config.json`), checked 2026-11-14. No SMTP, `INVITATIONS_ALLOWED` default (true): an org invite to a new address is auto-accepted and that address can register despite `SIGNUPS_ALLOWED=false`; the owner then confirms the member.
-- Agent access (HOM-134, `docs/sejf-agenci.md`): sidecar publishes `127.0.0.1:8222` in CT 101 only (no LAN port); CT 103 tunnels via `ssh docker`, CT 104 via a key limited to `permitopen="127.0.0.1:8222"` (`deploy/vaultwarden/tunel-ct104`, run on pve as root).
+- Agent access (HOM-134, `docs/sejf-agenci.md`): sidecar publishes `127.0.0.1:8222` in CT 109 only (no LAN port); CT 103 tunnels via `ssh krytyczne` (`scripts/agent/sekret` default), CT 104 via a key limited to `permitopen="127.0.0.1:8222"` (`deploy/vaultwarden/tunel-ct104`, run on pve as root).
 - Restore test on a copy passed 2026-11-14 (separate container on 127.0.0.1, 1 user, 478 ciphers). Master-password login is owner-only.
 
 ## Do
@@ -30,5 +30,5 @@ stale_after: 2027-02-12T00:00:00Z
 - Never restart the stack in 01:55–05:00.
 
 ## Check
-- `ssh docker 'ls -ld /opt/vaultwarden/vw-data/kopie'` → mtime = last night.
-- `ssh docker 'docker ps --filter name=vaultwarden --format "{{.Names}} {{.Status}}"'` → healthy.
+- `ssh krytyczne 'ls -ld /opt/vaultwarden/vw-data/kopie'` → mtime = last night.
+- `ssh krytyczne 'docker ps --filter name=vaultwarden --format "{{.Names}} {{.Status}}"'` → healthy.

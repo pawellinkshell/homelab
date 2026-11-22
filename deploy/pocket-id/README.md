@@ -5,13 +5,13 @@
 | Pole | Wartość |
 |---|---|
 | Adres | **`https://lab.home:1411`** (Caddy w CT 107, własne CA, [`deploy/lab`](../lab/README.md)) |
-| Host | CT 101 `docker`, katalog `/opt/pocket-id` |
-| Port w LAN | `192.168.51.12:1411`, tylko dla Caddy i testu zdrowia (`/healthz`); przez `http://` passkeye nie działają. `192.168.51.12:4180`: oauth2-proxy (forward auth), tylko dla Caddy, po włączeniu profilu `sso` |
+| Host | CT 109 `krytyczne` (od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370), wcześniej CT 101), katalog `/opt/pocket-id` |
+| Port w LAN | `192.168.51.26:1411`, tylko dla Caddy i testu zdrowia (`/healthz`); przez `http://` passkeye nie działają. `192.168.51.26:4180`: oauth2-proxy (forward auth), tylko dla Caddy, po włączeniu profilu `sso` |
 | Obraz | `ghcr.io/pocket-id/pocket-id` i `quay.io/oauth2-proxy/oauth2-proxy` (wersje przypięte z digestem; Renovate + WUD) |
 | Kontener | uid 1000, `cap_drop: ALL`, `no-new-privileges` |
 | Dane | `/opt/pocket-id/data` (baza SQLite `pocket-id.db`, wgrane pliki) |
 | Sekret | `/opt/pocket-id/.env` (600): `POCKET_ID_ENCRYPTION_KEY`; po włączeniu forward auth też `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_COOKIE_SECRET`; wzór [`.env.example`](.env.example) |
-| Kopia | nocny `vzdump` CT 101 (`all=1`) obejmuje `data/` i `.env` razem |
+| Kopia | nocny `vzdump` CT 109 (`all=1`) obejmuje `data/` i `.env` razem |
 | Aktualizacje | Renovate (PR do zatwierdzenia przez właściciela, bez automatycznego merge'a) i WUD (tagi `vX.Y.Z`) |
 
 ## Czy passkeye działają bez publicznej domeny (badanie 15.11.2026)
@@ -38,7 +38,7 @@ Agent przygotował katalog, `data/` i `.env` w CT 101; po merge'u PR robi `ssh p
 
 - **Nowe urządzenie:** na zaufanym urządzeniu *Administration → Users → ⋯ → Login Code* (albo *My Account → Login Code*), na nowym urządzeniu *Alternative Sign In Methods → Login Code*, potem *Add Passkey*.
 - **Zgubione urządzenie:** *My Account → Passkeys* → usuń passkey tego urządzenia; w *Administration → Users* zakończ sesje. Passkey z iCloud usuwasz też z pęku kluczy Apple.
-- **Brak żadnego passkeya (odzyskanie):** w CT 101 jednorazowy link logowania, ważny 1 godzinę:
+- **Brak żadnego passkeya (odzyskanie):** w CT 109 (`ssh krytyczne`) jednorazowy link logowania, ważny 1 godzinę:
 
   ```bash
   cd /opt/pocket-id
@@ -68,20 +68,24 @@ Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10`
 ### Włączenie
 
 1. Właściciel w Pocket ID: *Administration → OIDC Clients → Add OIDC Client*, nazwa `Jedno logowanie (forward auth)`, *Callback URLs* `https://lab.home:4180/oauth2/callback`, *PKCE* włączone; *Allowed User Groups*: `admin` i `rodzina` (grupy z `docs/logowanie.md`, „Grupy i panele”; kto nie jest w żadnej, nie zaloguje się wcale). Client ID i Client Secret zapisuje w `/opt/pocket-id/.env` (`SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`) przez `read -rs`. Pocket ID nie weryfikuje adresów e-mail (nie wysyła poczty), więc oauth2-proxy ma `OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL`; bez tego każde logowanie kończy się „403 Forbidden” z `email … isn't verified` w logu. O dostępie decyduje grupa, nie adres.
-2. Agent w CT 101 (zrobione 19.11.2026): `SSO_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`) w `.env`, certyfikat główny w `/opt/pocket-id/homelab-ca.crt` (`curl -s http://lab.home/homelab-ca.crt`, odcisk SHA-256 porównany z HOM-230: `6A:3B:BD:53:…:09:05`). Po kroku 1: `COMPOSE_PROFILES=sso`, `ssh pve-op app-deploy pocket-id`, `curl -s http://192.168.51.12:4180/ping` = `OK`.
+2. Agent w CT 101 (zrobione 19.11.2026): `SSO_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`) w `.env`, certyfikat główny w `/opt/pocket-id/homelab-ca.crt` (`curl -s http://lab.home/homelab-ca.crt`, odcisk SHA-256 porównany z HOM-230: `6A:3B:BD:53:…:09:05`). Po kroku 1: `COMPOSE_PROFILES=sso`, `ssh pve-op app-deploy pocket-id`, `curl -s http://192.168.51.26:4180/ping` = `OK`.
 3. Test: `https://lab.home:4180` → Face ID → strona „Zalogowano: <e-mail>”. Potem drugie urządzenie.
 4. Usługi ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317), jeden PR): `import sso admin,rodzina` dla Spliit (`8120`), wizjera (`1984`) i panelu „Dom” (`3001`), `import sso admin` dla Cezara (`4321`); Gatus „Jedno logowanie (oauth2-proxy)”, kafelek i smoke (`/zdrowie/sso` w bramce) na `/ping`. Merge PR dopiero po kroku 3, potem `ssh pve-op deploy lab` i `ssh pve-op deploy bramka`.
 5. Po tygodniu: zamknięcie starych portów (niżej).
 
 **Awaria Pocket ID albo oauth2-proxy:** usługi z `import sso` pod `lab.home` przestają się otwierać (502 albo pętla logowania). Do czasu zamknięcia portów działają stare adresy `http://192.168.51.12:<port>`; potem wyłączenie: usunąć `import sso` z bloku i `ssh pve-op deploy lab`.
 
+## Przeniesienie do CT 109 (HOM-370, 22.11.2026)
+
+Stos działał w CT 101; od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370) jest w CT 109 `krytyczne` (`192.168.51.26`), żeby logowanie przeżyło awarię pamięci CT 101 ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)). Przeniesione razem: `data/`, `.env` i `homelab-ca.crt`. Adres dla ludzi się nie zmienił (`https://lab.home:1411`), więc passkeye działają dalej; zmienił się tylko cel Caddy. Stara kopia w CT 101 `/opt/pocket-id` jest zatrzymana (nie usunięta) do potwierdzenia przez właściciela.
+
 ## Kopia i odtwarzanie
 
-`vzdump` CT 101 zawiera `/opt/pocket-id` (baza w trybie WAL, kopia ze snapshotu jest spójna jak po wyłączeniu prądu). Odtworzenie pojedynczego stosu: zatrzymaj `docker compose down`, podmień `data/` i `.env` z kopii, `docker compose up -d`. `data/` bez pasującego `.env` jest bezużyteczne.
+`vzdump` CT 109 zawiera `/opt/pocket-id` (baza w trybie WAL, kopia ze snapshotu jest spójna jak po wyłączeniu prądu). Odtworzenie pojedynczego stosu: zatrzymaj `docker compose down`, podmień `data/` i `.env` z kopii, `docker compose up -d`. `data/` bez pasującego `.env` jest bezużyteczne.
 
 ## Sprawdzenie
 
 ```bash
-curl -s http://192.168.51.12:1411/healthz
+curl -s http://192.168.51.26:1411/healthz
 curl --cacert <(curl -s http://lab.home/homelab-ca.crt) -sI https://lab.home:1411 | head -1
 ```

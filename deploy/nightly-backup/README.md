@@ -10,7 +10,7 @@ Sprawdzanie wyniku `vzdump` to osobny komponent: [`deploy/vzdump-check`](../vzdu
 01:55  wake-pbs-for-backup.timer --> WoL, czekaj na PBS :8007 (maks. 15 min)
 02:00  zadanie vzdump (jobs.cfg, all=1) --> pbs-wd12
        hook immich-after-vzdump: job-start dla pbs-wd12 (HOM-227, nigdy nie przerywa vzdump)
-         --> vaultwarden-db-backup              pct exec 101: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
+         --> vaultwarden-db-backup              pct exec 109: vaultwarden backup → vw-data/kopie/, integrity_check, 7 ostatnich
          --> zrzuty-baz (HOM-250)               sejf + pg_dump Firefly i Spliit → /mnt/crucial/zrzuty, stan → zrzuty-stan/stan.json
        hook immich-after-vzdump: job-end albo job-abort dla pbs-wd12
          --> systemctl start --no-block immich-library-backup.service
@@ -121,7 +121,7 @@ Bez podanego wyniku skrypt bierze go z systemd (`SERVICE_RESULT`: `success` → 
 
 ## Zrzuty baz przed kopią poza domem (HOM-250)
 
-Bazy sejfu, Firefly i Spliit leżą na dysku CT 101, więc w kopii są tylko jako część obrazu `vzdump`. Kopia poza domem ([Kopia poza domem](../../docs/kopia-poza-domem.md), restic w [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wysyła pliki z Cruciala, dlatego `zrzuty-baz` co noc odkłada je tam jako zwykłe pliki. Działa w hooku `job-start`, zaraz po `vaultwarden-db-backup`; błąd nie zatrzymuje `vzdump` (limit 15 min).
+Baza sejfu leży na dysku CT 109 (od HOM-370), Firefly i Spliit na dysku CT 101, więc w kopii są tylko jako część obrazu `vzdump`. Kopia poza domem ([Kopia poza domem](../../docs/kopia-poza-domem.md), restic w [HOM-251](https://linear.app/pawel-linkshell-homelab/issue/HOM-251)) wysyła pliki z Cruciala, dlatego `zrzuty-baz` co noc odkłada je tam jako zwykłe pliki. Działa w hooku `job-start`, zaraz po `vaultwarden-db-backup`; błąd nie zatrzymuje `vzdump` (limit 15 min).
 
 | Katalog na `pve` | Co | Sprawdzenie |
 |---|---|---|
@@ -129,9 +129,9 @@ Bazy sejfu, Firefly i Spliit leżą na dysku CT 101, więc w kopii są tylko jak
 | `/mnt/crucial/zrzuty/firefly/` | `firefly_<czas>.dump` (`pg_dump -Fc`) i `firefly-pliki_<czas>.tar.gz` (załączniki z wolumenu `upload`) | `pg_restore --list` widzi dane tabel, nagłówek `PGDMP` |
 | `/mnt/crucial/zrzuty/spliit/` | `spliit_<czas>.dump` (`pg_dump -Fc`) | jak Firefly |
 
-- Każdy plik powstaje w CT 101 w `/var/tmp/zrzuty-baz` (700), trafia na host przez `pct pull` i jest porównany sumą sha256; katalog tymczasowy jest potem usuwany.
-- Katalog `/mnt/crucial/zrzuty` ma prawa `700`, pliki `600`, właściciel root hosta. CT 101 jest nieuprzywilejowany, więc nikt w CT 101 (także kontenery z bind mountem Cruciala) nie czyta tych plików.
-- Zostaje 7 ostatnich plików każdego rodzaju (`ZRZUTY_KEEP`). Starsze noce są w `vzdump` CT 101 na PBS.
+- Każdy plik powstaje w swoim CT (sejf w CT 109, Firefly i Spliit w CT 101) w `/var/tmp/zrzuty-baz` (700), trafia na host przez `pct pull` i jest porównany sumą sha256; katalog tymczasowy jest potem usuwany.
+- Katalog `/mnt/crucial/zrzuty` ma prawa `700`, pliki `600`, właściciel root hosta. CT 101 i CT 109 są nieuprzywilejowane, więc nikt w nich (także kontenery z bind mountem Cruciala) nie czyta tych plików.
+- Zostaje 7 ostatnich plików każdego rodzaju (`ZRZUTY_KEEP`). Starsze noce są w `vzdump` CT 101 i CT 109 na PBS.
 - Stan bez sekretów: `/mnt/crucial/zrzuty-stan/stan.json` (`755`/`644`): `ts`, `wynik` (`ok`/`blad`), `pozycje` (plik, rozmiar, opis albo błąd). Czyta go kafelek Homepage **Kopie zapasowe → Zrzuty baz** (`hoststats` `/api/zrzuty`) i `vzdump-check` o 06:00 (brak zrzutów z tej nocy = błąd, [`deploy/vzdump-check`](../vzdump-check/README.md)).
 - Wynik w logu zadania `vzdump` (linie `Zrzut firefly: …`, `Zrzuty baz OK: …` albo `BŁĄD: zrzut …`) i w dzienniku z tagiem `zrzuty-baz`.
 

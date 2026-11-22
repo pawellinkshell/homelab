@@ -294,11 +294,11 @@
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
-        description: "Hasła · CT 101 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
+        description: "Hasła · CT 109 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
         lan: brak
         tailscale: vault.tail5ef6d5.ts.net
-        # Tylko tailnet, którego CT 109 nie widzi: stan kontenerów z metryk CT 101 (HOM-426).
-        siteMonitor: http://192.168.51.12:8180/zdrowie/vaultwarden?uslugi=vaultwarden,tailscale
+        # Bez portu w LAN: sieć Dockera sejf-zdrowie w CT 109 (HOM-370), alias sidecara Tailscale.
+        siteMonitor: http://sejf/alive
 
 - Dane zdrowotne:
     - Grafana — zdrowie:
@@ -445,13 +445,13 @@
     - Logowanie (Pocket ID):
         icon: pocket-id.png
         href: https://lab.home:1411
-        description: "Passkeye i logowanie OIDC · CT 101 · tylko przez lab.home · login: pawel (passkey)"
-        siteMonitor: http://192.168.51.12:1411/healthz
+        description: "Passkeye i logowanie OIDC · CT 109 · tylko przez lab.home · login: pawel (passkey)"
+        siteMonitor: http://192.168.51.26:1411/healthz
     - Jedno logowanie (forward auth):
         icon: mdi-shield-key
         href: https://lab.home:4180
-        description: "oauth2-proxy przed Spliit, wizjerem, panelem Dom i Cezarem pod lab.home · stos pocket-id (HOM-317) · login: Pocket ID"
-        siteMonitor: http://192.168.51.12:4180/ping
+        description: "oauth2-proxy przed Spliit, wizjerem, panelem Dom i Cezarem pod lab.home · stos pocket-id w CT 109 (HOM-317) · login: Pocket ID"
+        siteMonitor: http://192.168.51.26:4180/ping
     - Panel Dom:
         icon: mdi-home-heart
         href: https://lab.home:3001

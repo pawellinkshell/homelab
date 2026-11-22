@@ -10,6 +10,8 @@ services:
     mem_limit: 384m
     ports:
       - "192.168.51.26:3000:3000"
+    # Vaultwarden tile probe http://sejf/alive (HOM-370): vault in the same CT, no LAN port.
+    networks: [default, sejf-zdrowie]
     environment:
       HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3000"
     env_file:
@@ -119,6 +121,7 @@ services:
     mem_limit: 128m
     ports:
       - "192.168.51.26:8170:8080"
+    networks: [default, sejf-zdrowie]
     environment:
       GATUS_CONFIG_PATH: /config/config.yaml
       TZ: Europe/Warsaw
@@ -128,3 +131,9 @@ services:
     volumes:
       - ./gatus/config.yaml:/config/config.yaml:ro
       - ./gatus-data:/data
+
+networks:
+  # HOM-370: the Vaultwarden stack (/opt/vaultwarden, same CT) joins this network as `sejf`, so Gatus
+  # and Homepage can probe GET /alive without a LAN port. Created here; vaultwarden marks it external.
+  sejf-zdrowie:
+    name: sejf-zdrowie

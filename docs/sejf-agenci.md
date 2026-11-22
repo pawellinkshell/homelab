@@ -12,10 +12,10 @@ Agent dostaje sekrety usług (tokeny API, klucze) z sejfu, a nie z poleceń `rea
 | Organizacja i kolekcje | Organizacja `Homelab`, rola **Użytkownik**. Kolekcja `Agenci` z uprawnieniem **Zobacz elementy** (bez edycji, hasła widoczne): stąd agent pobiera to, co dodałeś. Kolekcja `Agenci — wygenerowane` z uprawnieniem **Edytuj elementy** (bez zarządzania): tu agent zapisuje hasła i klucze, które sam wygenerował ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)) |
 | Czego agent nie widzi | Twojego prywatnego sejfu i pozostałych kolekcji `Homelab` (Infrastruktura, Usługi — konta, Tokeny i klucze API) |
 | Klucz agenta | W kontenerze agenta katalog `~/.config/homelab/sejf-agent/` (prawa `700`): `client_id`, `client_secret` (klucz API konta) i `haslo` (hasło główne konta agenta, potrzebne do odszyfrowania). Pliki `600` |
-| Droga do sejfu | Sejf nadal nie ma portu w LAN. W CT 101 słucha tylko na `127.0.0.1:8222`; agent dochodzi tam tunelem SSH: z CT 103 przez `ssh docker`, z CT 104 osobnym kluczem, który pozwala wyłącznie na ten jeden tunel (`deploy/vaultwarden/tunel-ct104`) |
+| Droga do sejfu | Sejf nadal nie ma portu w LAN. W CT 109 `krytyczne` (od HOM-370, wcześniej CT 101) słucha tylko na `127.0.0.1:8222`; agent dochodzi tam tunelem SSH: z CT 103 przez `ssh krytyczne`, z CT 104 osobnym kluczem, który pozwala wyłącznie na ten jeden tunel (`deploy/vaultwarden/tunel-ct104`) |
 | Bramki | Twarde reguły bramki CT 104 i pasa 2 zatrzymują `bw`, katalog `sejf-agent`, dane `Bitwarden CLI`, zmienne `BW_SESSION`/`BW_CLIENTSECRET` i dane sejfu (`vw-data`). W CT 103 ustawienia zarządzane Claude Code zabraniają `bw` i odczytu klucza narzędziem Read (to dodatkowe utrudnienie, nie bramka: `cat` z powłoki nie jest tam blokowany, obowiązują zasady z `CLAUDE.md`). Agent używa sejfu tylko przez `scripts/agent/sekret` ([HOM-228](https://linear.app/pawel-linkshell-homelab/issue/HOM-228)), który zapisuje wartość do pliku i nigdy jej nie wypisuje. Bramka CT 104 zatrzymuje też ten skrypt z celem `-`, `/dev/…`, `/proc/…` i kod wczytujący go jako moduł (`python3 -c`, `python3 -`) |
 | Skrypt | `scripts/agent/sekret`: własny, mały klient Bitwardena w Pythonie (bez `bw`). Loguje się kluczem API, hasłem głównym odszyfrowuje tylko potrzebne wpisy i zapisuje wartość do pliku z prawami `600` (lokalnie albo przez SSH, np. w CT 101). Obsługuje tylko KDF **PBKDF2-SHA256** (domyślny przy rejestracji): nie zmieniaj kont agentów na Argon2id |
-| Sprawdzenie | `scripts/sejf/sejf-dostep --tunel docker` (CT 103) albo `--tunel sejf-tunel` (CT 104; postać `--url` działa tylko w CT 103, bo bramka CT 104 zatrzymuje adres sejfu w poleceniu): loguje się kluczem API i liczy, co konto widzi. Nie wypisuje żadnej wartości |
+| Sprawdzenie | `scripts/sejf/sejf-dostep --tunel krytyczne` (CT 103) albo `--tunel sejf-tunel` (CT 104; postać `--url` działa tylko w CT 103, bo bramka CT 104 zatrzymuje adres sejfu w poleceniu): loguje się kluczem API i liczy, co konto widzi. Nie wypisuje żadnej wartości |
 | Kafelek i kopia | Bez zmian: Vaultwarden ma już kafelek, a konta agentów są w tej samej bazie, więc w nocnej kopii ([sejf: kopia i dostęp awaryjny](sejf-awaryjnie.md)) |
 
 Klucz API omija dwuetapowe logowanie, dlatego konto agenta ma tylko prawo podglądu jednej kolekcji. Hasło główne konta agenta nie otwiera Twojego sejfu: odszyfrowuje tylko to, co jest w `Agenci`.
@@ -91,7 +91,7 @@ Każde polecenie pyta o jedną wartość; wpisany tekst nie pojawia się na ekra
 CT 103 (jako `claude`):
 
 ```bash
-python3 ~/homelab/scripts/sejf/sejf-dostep --tunel docker
+python3 ~/homelab/scripts/sejf/sejf-dostep --tunel krytyczne
 ```
 
 CT 104 (jako `dev`; wcześniej musi działać tunel z kroku 3 poniżej w „Pierwsze uruchomienie”):
@@ -108,7 +108,7 @@ Tu agent zapisuje hasła i klucze, które sam wygenerował (np. hasło nowej us�
 
 1. **Admin Console** → `Homelab` → **Kolekcje** → **+ Dodaj** → **Kolekcja**. Nazwa: `Agenci — wygenerowane` (z długim myślnikiem, jak w nazwach wpisów). Zapisz.
 2. **Admin Console** → `Homelab` → **Użytkownicy** → `agent-ct103@sejf.home.arpa` → zakładka **Kolekcje** → dodaj `Agenci — wygenerowane` z uprawnieniem **Edytuj elementy** (nie „Zarządzaj kolekcją”). Zapisz. To samo dla `agent-ct104@sejf.home.arpa`.
-3. Sprawdzenie (agent, CT 103): `scripts/sejf/sejf-dostep --tunel docker` → „OK: dostęp agenta zgodny z projektem”; skrypt dopuszcza dokładnie jedną kolekcję z edycją.
+3. Sprawdzenie (agent, CT 103): `scripts/sejf/sejf-dostep --tunel krytyczne` → „OK: dostęp agenta zgodny z projektem”; skrypt dopuszcza dokładnie jedną kolekcję z edycją.
 
 ## Jak agent używa sejfu (`scripts/agent/sekret`)
 
@@ -152,7 +152,7 @@ Od najszybszego:
 2. **Wymień sekrety z `Agenci`**, których agent mógł użyć: odebranie dostępu nie cofa tego, co agent już odczytał.
 3. **Unieważnij klucz API konta agenta**: zaloguj się jako agent (okno prywatne) → **Ustawienia → Bezpieczeństwo → Klucze → Zmień klucz API**. Stary klucz przestaje działać.
 4. **Usuń pliki klucza** na hoście agenta: `rm -r ~/.config/homelab/sejf-agent` (CT 103: konto `claude`, CT 104: konto `dev`).
-5. **CT 104: zamknij tunel**: w CT 101 usuń z `/home/claude/.ssh/authorized_keys` linię kończącą się na `dev@ct104-sejf`.
+5. **CT 104: zamknij tunel**: w CT 109 usuń z `/home/claude/.ssh/authorized_keys` linię kończącą się na `dev@ct104-sejf`.
 6. Na stałe: **Członkowie** → konto agenta → **Usuń**.
 
 ## Pierwsze uruchomienie
@@ -161,5 +161,5 @@ Kolejność (wykonuje agent, kroki właściciela są w prośbie „Dla właścic
 
 1. Po merge'u PR właściciela: w CT 101 `docker-compose.yml` sejfu dostaje port `127.0.0.1:8222` (ręczne wdrożenie z kopią `.bak-pr<n>`, jak każda zmiana sejfu, [aktualizacje](aktualizacje.md)); ustawienia zarządzane CT 103 i bramki według ich instrukcji.
 2. Właściciel: kolekcje, zaproszenie kont agentów, rejestracja, potwierdzenie członków, klucze API do plików ([Założenie kont agentów](#założenie-kont-agentów-jednorazowo)).
-3. CT 104: `deploy/vaultwarden/tunel-ct104` na `pve` jako root (klucz tunelu, wpis z ograniczeniem w CT 101, test `/alive`).
-4. Sprawdzenie: `scripts/sejf/sejf-dostep --tunel docker` w CT 103 kończy się „OK: dostęp agenta zgodny z projektem”.
+3. CT 104: `deploy/vaultwarden/tunel-ct104` na `pve` jako root (klucz tunelu, wpis z ograniczeniem w CT 109, test `/alive`).
+4. Sprawdzenie: `scripts/sejf/sejf-dostep --tunel krytyczne` w CT 103 kończy się „OK: dostęp agenta zgodny z projektem”.
