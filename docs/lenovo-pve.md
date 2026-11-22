@@ -276,7 +276,7 @@ Od ok. 11:05 do restartu o 14:34 Lenovo nie widziało routera (`no route to host
 
 Decyzja właściciela (wariant B): karta USB zostaje, dochodzi strażnik łącza i alert Gatusa ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475), [opis strażnika](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza)). Drugi kabel do wbudowanej karty Intel jako łącze zapasowe: [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
 
-Przy następnej przerwie: `journalctl -u straznik-lacza` pokazuje stan karty przed naprawą i krok, który pomógł (`łącze wróciło po … ; kroki: …`).
+Przy następnej przerwie: `journalctl -u straznik-lacza` pokazuje stan karty przed naprawą i wykonane kroki (ostatni zwykle pomógł) (`łącze wróciło po … ; kroki: …`).
 
 ## Automatyczne zasilanie hosta kopii
 

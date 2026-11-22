@@ -15,7 +15,7 @@ Co robi:
        usb       ponowna enumeracja całego urządzenia USB (authorized 0/1);
      między krokami PRZERWA_S, po ostatnim kroku drabina rusza od nowa dopiero po
      PRZERWA_DRABINY_S; najwyżej LIMIT_DZIENNY akcji na dobę. Nigdy nie restartuje hosta.
-  3. po powrocie łącza: wpis z czasem przerwy i krokami (który krok pomógł).
+  3. po powrocie łącza: wpis z czasem przerwy i krokami (ostatni krok zwykle pomógł).
 
 Port karty bierze z `bridge-ports` mostka vmbr0 w /etc/network/interfaces, nie z nazwy
 wpisanej w kodzie. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok `link`.

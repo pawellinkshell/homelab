@@ -16,7 +16,7 @@ Skrypt na Lenovo (`pve`) pilnuje łącza do routera ([HOM-475](https://linear.ap
 | `usb` | ponowne wykrycie całego urządzenia USB (`authorized` 0, potem 1), potem dołączenie do `vmbr0` | 3 min po kroku `sterownik` |
 
 3. Po ostatnim kroku czeka godzinę i zaczyna od nowa. Na dobę wykona najwyżej **6** akcji. **Nigdy nie restartuje hosta.**
-4. Po powrocie łącza zapisuje w dzienniku czas przerwy i wykonane kroki (`łącze wróciło po 7 min …; kroki: link, sterownik`). Ostatni krok na liście to ten, który pomógł.
+4. Po powrocie łącza zapisuje w dzienniku czas przerwy i wykonane kroki (`łącze wróciło po 7 min …; kroki: link, sterownik`). Ostatni krok na liście to zwykle ten, który pomógł; gdy łącze wróciło samo albo krok się nie skończył (`nie wrócił`), to tylko przypuszczenie.
 
 Port karty bierze z `bridge-ports` mostka `vmbr0` w `/etc/network/interfaces`. Nazwa nie jest wpisana w kod. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok `link`. Gdy karta całkiem zniknie z systemu, kroki `sterownik` i `usb` używają adresu USB zapamiętanego przy ostatnim dobrym przebiegu.
 
