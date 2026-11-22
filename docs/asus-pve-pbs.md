@@ -140,12 +140,34 @@ N550JK z BIOS-em `N550JK.210` nie udostępnił w sprawdzonych interfejsach `/sys
 !!! warning "Konflikt z WoL"
     Sprawdzono, że ASUS **bez podłączonego zasilacza nie wybudza się z WoL**. Jeśli gniazdko Aqara odetnie zasilacz przed oknem kopii, nocny backup się nie uruchomi. Gniazdko musi włączać zasilacz przed timerem WoL (01:55) i wyłączać go dopiero po zakończeniu backupu i wyłączeniu hosta — albo w ogóle nie ingerować w zasilanie w nocy. Uwaga też na WD12 na tej samej listwie: odcięcie listwy w trakcie pracy PBS grozi uszkodzeniem datastore.
 
+## Test odtworzenia (HOM-18)
+
+2026-11-22 odtworzono na ASUS-ie najnowsze nocne kopie VM 100, CT 101 i CT 102 (z 22.11, 02:00) z datastore `wd12`. Każdy gość dostał nowy numer (9100–9102), działał bez sieci, a po sprawdzeniu został usunięty. Wszystkie trzy kopie dało się odtworzyć i uruchomić.
+
+| Gość | Rozmiar kopii | Odtworzenie | Start | Co sprawdzono |
+|---|---|---|---|---|
+| CT 102 `adguard` | 1,35 GiB | 22 s | 6 s | systemd `running`, brak nieudanych usług, `AdGuardHome` aktywny, konfiguracja na miejscu |
+| VM 100 `homeassistant` | dysk 32 GiB | 60 s | 14 s | agent QEMU odpowiada, Home Assistant OS 18.4, partycja danych zamontowana (6,2 GB) |
+| CT 101 `docker` | 60,3 GiB | 13 min 30 s | 20 s | systemd `running`, Docker aktywny, 69 obrazów, 50 z 76 kontenerów działa |
+
+W CT 101 bez sieci, bez `/mnt/crucial` i bez GPU nie wstały kontenery, które ich potrzebują (np. Jellyfin, Paperless webserver, Pocket ID, WUD). To spodziewane: dane z `/mnt/crucial` mają osobne kopie (tabela wyżej), a karta sieciowa była celowo usunięta. Czas odtworzenia wyznacza CT 101 (ok. 77 MiB/s z WD12 na USB); pełne odtworzenie trzech gości to ok. 15 minut.
+
+Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
+
+1. PVE na ASUS-ie nie ma storage PBS, więc dodaj tymczasowy: token tylko do odczytu (`proxmox-backup-manager user generate-token root@pam <nazwa>`, rola `DatastoreReader` na `/datastore/wd12`), potem `pvesm add pbs <storage> --server 127.0.0.1 --datastore wd12 ...` z odciskiem certyfikatu (`proxmox-backup-manager cert info`).
+2. `qmrestore <storage>:backup/vm/100/<czas> 9100 --storage local-lvm --unique 1`, potem `qm set 9100 --net0 virtio,bridge=vmbr0,link_down=1 --onboot 0`.
+3. `pct restore 910x <storage>:backup/ct/10x/<czas> --storage local-lvm --unique 1 --onboot 0`, potem `pct set 910x --delete net0` (dla CT 101 także `mp0,dev0` i mniej pamięci).
+4. Uruchom, sprawdź, zatrzymaj i usuń (`qm|pct destroy <id> --purge 1`). Na koniec usuń storage, uprawnienie i token.
+
+!!! warning "Bez sieci"
+    Odtworzony CT 101 ma te same kontenery Tailscale co oryginał. Z działającą siecią zalogowałyby się jako te same węzły tailnetu i zabrały adresy żywym usługom. Odtworzonego gościa uruchamiaj bez karty sieciowej, dopóki oryginał działa.
+
 ## Przed wyłączeniem lub serwisem
 
 1. Sprawdź aktywne zadania PBS i PVE.
 2. Potwierdź, że `wd12` jest zamontowany pod `/mnt/datastore/wd12` i jest dostępny.
 3. Sprawdź, czy Lenovo nie wykonuje backupu lub prune.
 4. Nie odcinaj zasilania listwy, jeśli oczekujesz późniejszego wybudzenia WoL.
-5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania.
+5. Testowo odtwórz kopię; sama obecność snapshotu nie potwierdza poprawnego odzyskiwania (procedura i wyniki: [Test odtworzenia](#test-odtworzenia-hom-18)).
 
 Pełny indeks automatyzacji znajduje się w [automation-inventory.md](automation-inventory.md). Gotowe notatki GUI: [Centrum danych ASUS](notatki-proxmox/asus-centrum-danych.md) i [węzeł ASUS `pbs`](notatki-proxmox/asus-wezel-pbs.md).
