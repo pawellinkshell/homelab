@@ -26,6 +26,10 @@ emits:
     status: proposed
     carrier: none; today zdarzenia-hostow (CT 103) writes only the bad side, INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow
     consumers: [agent-ledger]
+  - name: backup.restore.tested
+    status: proposed
+    carrier: none; HOM-18 restore test 2026-11-22 recorded only in docs/asus-pve-pbs.md and Linear (event storming HOM-438 hotspot 1)
+    consumers: [agent-ledger, homepage]
 consumes:
   - name: paperless.export.done
     carrier: folder /mnt/crucial/dokumenty/eksport (document_exporter run by immich-pbs-backup before the documents copy)
