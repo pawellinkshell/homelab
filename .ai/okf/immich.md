@@ -12,7 +12,7 @@ sources:
   - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L45", x-homelab-sha: "f9c7c228eda8"}
   - {id: c-mem-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L33", x-homelab-sha: "dd4a336f61d3"}
   - {id: c-mem-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L51", x-homelab-sha: "5a4b9f0be8e3"}
-  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "9f49ceb438e2"}
+  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "bb6ebc004e5d"}
 ---
 # Immich
 
