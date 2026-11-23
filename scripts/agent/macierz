@@ -672,6 +672,8 @@ def cmd_replay(argv):
         events, _ = load("zdarzenie_mod", ZDARZENIE).read(a.zdarzenia)
         history = read_history(a.historia)
         new = load("macierz_nowa", a.wersja) if a.wersja else SimpleNamespace(evaluate=evaluate, key=key)
+        if a.wersja and not os.path.exists(getattr(new, "POJEMNOSC", "")):
+            new.POJEMNOSC = POJEMNOSC        # a version file outside scripts/agent: this pojemnosc
         with tempfile.TemporaryDirectory() as tmp:
             base = load_ref(a.bazowa, tmp) if a.bazowa else None
             res = replay(events, history, new, base, a.od, until, a.sesja_h)

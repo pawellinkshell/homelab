@@ -384,6 +384,13 @@ class ReplayTest(unittest.TestCase):
         self.assertIn("wersje (bazowa HEAD)", r.stdout)
         r = subprocess.run(cmd + ["--json"], capture_output=True, text=True, env=env)
         self.assertEqual(json.loads(r.stdout)["roznice"][0]["issue"], "HOM-2")
+        other = os.path.join(d, "macierz-nowa")                    # --wersja outside scripts/agent
+        with open(SCRIPT) as src, open(other, "w") as dst:
+            dst.write(src.read())
+        env_w = {k: v for k, v in env.items() if k != "MACIERZ_POJEMNOSC"}
+        r = subprocess.run(cmd + ["--wersja", other], capture_output=True, text=True, env=env_w)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starty: 2, zgodne z nową wersją: 1", r.stdout)
         r = subprocess.run(cmd + ["--bazowa", "no-such-ref-384"], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 3)
         r = subprocess.run([sys.executable, SCRIPT, "replay", "--od", "wczoraj"], capture_output=True,
