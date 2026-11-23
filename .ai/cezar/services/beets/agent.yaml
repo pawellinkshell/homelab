@@ -1,0 +1,21 @@
+# beets domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: beets
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/beets/card.md
+  - .ai/cezar/services/beets/generated.md
+  - .ai/okf/media.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - logs              # ssh docker 'docker logs --tail 50 beets'
+  host: []
+write_paths: [deploy/beets/**, .ai/okf/media.md, .ai/cezar/services/beets/card.md, .ai/cezar/services/beets/generated.md]
+never:
+  - delete music (worse copies go to /mnt/crucial/cache/muzyka-odlozone)
+  - run a bulk library change without a copy in cache/muzyka-przed-hom<N>
+  - download audio from Spotify

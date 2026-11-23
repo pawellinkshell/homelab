@@ -1,0 +1,21 @@
+# Health domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: zdrowie
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/zdrowie/card.md
+  - .ai/cezar/services/zdrowie/generated.md
+  - .ai/okf/backup.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - stan              # ssh docker 'cd /opt/zdrowie && docker compose run --rm zbieracz stan'
+  host: []
+write_paths: [deploy/zdrowie/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/card.md, .ai/cezar/services/zdrowie/generated.md]
+never:
+  - write health values to Linear, the repo, logs or the state file
+  - delete or rewrite files in /mnt/crucial/zdrowie/surowe
+  - add an upload or sync to another vendor without an owner decision

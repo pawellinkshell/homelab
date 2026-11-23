@@ -1,0 +1,22 @@
+# EZVIZ doorbell proxy domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: ezviz-proxy
+domain: home
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/ezviz-proxy/card.md
+  - .ai/cezar/services/ezviz-proxy/generated.md
+  - .ai/okf/smart-home.md
+  - .ai/cezar/domains/home.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - containers        # ssh docker 'cd /opt/ezviz-proxy && docker compose ps'
+  host:
+    - ssh pve-op app-diff ezviz-proxy
+    - ssh pve-op app-deploy ezviz-proxy
+write_paths: [deploy/ezviz-proxy/**, .ai/cezar/services/ezviz-proxy/card.md, .ai/cezar/services/ezviz-proxy/generated.md]
+never:
+  - publish the stream without a password
+  - change the doorbell settings in the EZVIZ app

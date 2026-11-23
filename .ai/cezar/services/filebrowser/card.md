@@ -1,0 +1,34 @@
+---
+type: Module
+description: FileBrowser Quantum in CT 101 (deploy/filebrowser): uploads of films, music and documents; Pocket ID login.
+service: filebrowser
+domain: personal-data
+code_refs: [deploy/filebrowser/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
+docs: [docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+stale_after: 2027-02-18T00:00:00Z
+---
+# FileBrowser Quantum (service card)
+
+Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090` (LAN address only, invariant `lan-only-on-ct101`; no Tailscale node); HTTPS through `https://lab.home:8090`.
+- Mounts: `/mnt/crucial/media` (`/srv`), `dokumenty/consume` (`/do-importu`), `dokumenty/do-konwersji`, `dokumenty/do-druku`; cache `/mnt/crucial/cache/filebrowser` (no backup).
+- It is the upload door for three events: `media.film.uploaded` ([jellyfin](../jellyfin/card.md)), `media.track.uploaded` ([beets](../beets/card.md)) and `scan.uploaded` ([paperless](../paperless/card.md)).
+- OIDC (HOM-231): Pocket ID login only via `https://lab.home:8090`; client in `/opt/filebrowser/.env`, CA via `SSL_CERT_DIR`; password `admin` stays as fallback; group `filebrowser_admin` = admin.
+- No `manifest.json`, not in pve-op `[apps]`; Renovate PRs only stable tags (owner merges), copied over `ssh docker`.
+- Backup: `/opt/filebrowser` in vzdump CT 101; media and documents by the nightly-backup PBS jobs (`generated.md`).
+
+## Do
+1. Change: PR, then copy `docker-compose.yml` to `/opt/filebrowser` and `docker compose up -d`.
+
+## Don't
+- Never mount more than the media and document folders; never drop the password login.
+- Never expose this instance through Funnel (that is [wymiana](../wymiana/card.md)).
+
+## Check
+- `curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:8090/` (200).
+
+## Glossary
+- **Source**: a mounted root shown in the UI (`media`, `do-importu`, `do-konwersji`, `do-druku`).

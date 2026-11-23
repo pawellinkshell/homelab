@@ -51,14 +51,25 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 ## Dane osobiste (`personal-data`)
 
-* [immich](immich.md) - Immich library in CT 101: storage, agent read access, duplicates (HOM-9)
+* [immich](../cezar/services/immich/card.md) - service folder: Immich library in CT 101, storage, OIDC, agent read access, duplicates (HOM-9)
+* [immich-power-tools](../cezar/services/immich-power-tools/card.md) - service folder: Power Tools :8001, owner-only
 * [media](media.md) - Jellyfin, Navidrome, beets, music import, Spotify recordings (Resona)
-* [zdrowie](zdrowie.md) - health data: Garmin, Withings, Tanita raw archive, Grafana :8150, HOM-278
+* [jellyfin](../cezar/services/jellyfin/card.md) - service folder: films, QSV, Tailscale `movies`
+* [navidrome](../cezar/services/navidrome/card.md) - service folder: music, hourly scan, Tailscale `music`
+* [beets](../cezar/services/beets/card.md) - service folder: music import inbox, nothing deleted
+* [filebrowser](../cezar/services/filebrowser/card.md) - service folder: uploads of films, music and documents
+* [wymiana](../cezar/services/wymiana/card.md) - service folder: file exchange with friends via Funnel
+* [zdrowie](../cezar/services/zdrowie/card.md) - service folder: health data, Garmin, Withings, Tanita raw archive, Grafana :8150, HOM-278
+* [immich (moved)](immich.md) - moved: now the service folder immich
+* [zdrowie (moved)](zdrowie.md) - moved: now the service folder zdrowie
 
 ## Dom (`home`)
 
 * [smart-home](smart-home.md) - hubs on the LAN (Aqara M3, Hue, DIRIGERA, Tuya, HomePod), Matter paths into HA, automation split
 * [glos](../cezar/services/glos/card.md) - service folder: voice takeovers, weekly dictionary PR events
+* [pytania](../cezar/services/pytania/card.md) - service folder: Claude questions for HA, Whisper, daily limit
+* [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - service folder: EZVIZ doorbell stream via go2rtc
+* [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - service folder: proposed HA package for the ASUS charger plug (HOM-20)
 
 ## Agent memory
 

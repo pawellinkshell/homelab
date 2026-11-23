@@ -396,13 +396,14 @@ def week_log(lg, fw, decision, issue, model):
         pass
 
 
-def zdarzenie(etype, issue=None, session=None, **data):
+def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
     """HOM-379: one event in the factory ledger (scripts/agent/zdarzenie). A failure only
     warns on stderr; it never changes this script's result."""
     cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "handoff",
            "--data", json.dumps(data, ensure_ascii=False)]
     cmd += ["--issue", issue] if issue else []
     cmd += ["--session", session] if session else []
+    cmd += ["--przyczyna", przyczyna] if przyczyna else []  # HOM-404: id or selector
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         err = r.stderr.strip() if r.returncode else ""
@@ -553,6 +554,11 @@ def main(argv=None):
     seq = next_seq(a.issue)
     name = f"{a.issue} · {a.domain} · #{seq}"
     parent = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    # HOM-404: the cause of RUN_STARTED. A caller that knows it (pr-powiadomienia: the red CI)
+    # passes ZDARZENIE_PRZYCZYNA (event id or selector); popped so the new session does not
+    # inherit it. Otherwise the parent session's own RUN_STARTED, when it has one.
+    cause = os.environ.pop("ZDARZENIE_PRZYCZYNA", "") or (
+        f"RUN_STARTED session={parent}" if parent else None)
 
     # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
     cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
@@ -583,7 +589,7 @@ def main(argv=None):
                     if x.get("id") == sid and x.get("sessionId")), sid)
     url = find_rc_url(sid)
     log({**entry, "result": "started", "id": sid, "session": session, "url": url})
-    zdarzenie("RUN_STARTED", a.issue, sid, domain=a.domain, seq=seq, model=a.model,
+    zdarzenie("RUN_STARTED", a.issue, sid, przyczyna=cause, domain=a.domain, seq=seq, model=a.model,
               parent=parent, session_uuid=session, name=name)
     print(json.dumps({"id": sid, "name": name, "url": url}, ensure_ascii=False))
     return 0
