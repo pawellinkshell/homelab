@@ -1,6 +1,7 @@
 # WUD CT 109 domain agent (HOM-385). Permissions and safety: owner merge only (class C).
 # Not wired into Cezar yet; context injection is a separate issue.
 service: wud-krytyczne
+kind: service
 domain: platform
 model: sonnet          # pinned (skill model-routing)
 effort: medium

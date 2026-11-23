@@ -1,6 +1,7 @@
 # Pocket ID domain agent (HOM-385). Permissions and safety: owner merge only (class C).
 # Not wired into Cezar yet; context injection is a separate issue.
 service: pocket-id
+kind: service
 domain: foundations
 model: sonnet          # pinned (skill model-routing)
 effort: medium

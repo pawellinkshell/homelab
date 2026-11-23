@@ -1,6 +1,7 @@
 # Paperless domain agent (HOM-380). Permissions and safety: owner merge only (class C).
 # Injected into handoff and Cezar homelab-pr by scripts/agent/kontekst (HOM-381).
 service: paperless
+kind: service
 domain: documents
 model: sonnet          # pinned (skill model-routing); opus for design work
 effort: medium

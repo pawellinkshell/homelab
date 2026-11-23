@@ -181,7 +181,7 @@ class ServiceFolders(unittest.TestCase):
         base = ".ai/cezar/services/foo/"
         files = {base + "card.md": SERVICE_CARD, base + "generated.md": "x\n",
                  base + "invariants.yaml": "service: foo\ninvariants: []\n",
-                 base + "events.yaml": "service: foo\nemits: []\n", base + "agent.yaml": "service: foo\n",
+                 base + "events.yaml": "service: foo\nemits: []\n", base + "agent.yaml": "service: foo\nkind: service\n",
                  ".ai/cezar/domains/things.yaml": "domain: things\nservices: [foo]\n", ".ai/okf/x.md": CARD}
         files.update({base + k.replace("_", "."): v for k, v in over.items()})
         return {k: v for k, v in files.items() if v is not None}
@@ -195,6 +195,13 @@ class ServiceFolders(unittest.TestCase):
         errs = c.validate_services(self.make(self.folder(agent_yaml=None, events_yaml="service: bar\n")))
         self.assertTrue(any("agent.yaml missing" in e for e in errs), errs)
         self.assertTrue(any("events.yaml: needs top-level 'service: foo'" in e for e in errs), errs)
+
+    def test_agent_kind(self):
+        for bad in ("service: foo\n", "service: foo\nkind: domain\n"):
+            errs = c.validate_services(self.make(self.folder(agent_yaml=bad)))
+            self.assertTrue(any("agent.yaml: needs top-level 'kind:'" in e for e in errs), errs)
+        for kind in c.AGENT_KINDS:
+            self.assertEqual(c.validate_services(self.make(self.folder(agent_yaml=f"service: foo\nkind: {kind}\n"))), [])
 
     def test_domain_must_list_service(self):
         files = self.folder()
