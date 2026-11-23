@@ -23,6 +23,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | Sprawdzenie stanu (usługa, przebieg, plik) | bez agenta: `ssh pve-op status/logs`, `cezar-api runs/show`, `pve-diag` | brak | 0 tokenów |
 | Sprawdzenie, które wymaga agenta (tylko odczyt) | podagent z modelem Haiku | Haiku | odczyt, bez decyzji |
 | `homelab-pr`: implementacja i recenzja | Cezar | Opus | kod i recenzja kodu |
+| `homelab-pr`: tytuł i opis PR | Cezar, `model: sonnet` w węźle | Sonnet | sam tekst po polsku z `Closes HOM-xx`, bez kodu |
 | `pr-review`: PR tylko z `docs/` | Cezar, model przebiegu ustawia `scripts/agent/pr-review` | Sonnet | recenzja samej dokumentacji |
 | `pr-review`: pozostałe PR | Cezar | Opus | `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` |
 | `pve-diagnoza`: diagnoza i recenzja | Cezar, `model: sonnet` w kroku | Sonnet | odpowiedź tylko z `pve-diag` |
