@@ -45,6 +45,7 @@ stale_after: "2027-02-11"
 - **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 - Narrow agent sessions (HOM-514) skip `MEMORY.md`: handoff passes `--settings {"autoMemoryEnabled": false}` and the Bounded Context carries `memory/agents/base.md` + `<agent>.md` (≤ 1500 B each) instead of ~16 KB; see [handoff](handoff.md).
+- Read guard (HOM-515): a role session reading a repo file outside its context gets a warning naming the owning agent (hook `straznik-odczytu.py`), so it hands the question over instead of loading foreign files; see [verifiability](verifiability.md).
 - Memory index `MEMORY.md` is loaded by every other session: keep it ≤ 9000 chars, one line ≤ 120 chars per entry. When an issue is Done in Linear (`scripts/agent/linear get`), delete its entry and file in the same checkpoint; merge duplicates; no state logs there (Linear holds them).
 
 ## Don't
