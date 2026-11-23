@@ -103,18 +103,42 @@ class MiniYaml(unittest.TestCase):
         d = miniyaml.loads("a: [x, 'y, z']\nb: {k: v}\nc:\n- n: 1\n  m: [2]\n- |\n  line\n")
         self.assertEqual(d, {"a": ["x", "y, z"], "b": {"k": "v"}, "c": [{"n": 1, "m": [2]}, "line\n"]})
 
+    def test_anchors_aliases_merge(self):
+        text = ("x-common: &common\n  restart: unless-stopped\n  environment:\n    A: \"1\"\n"
+                "services:\n  one:\n    <<: *common\n    restart: always\n  two:\n    image: i\n    <<: *common\n"
+                "list:\n  - &item {k: v}\n  - *item\nscalar: &s hello\nagain: *s\nmany:\n  <<: [*common, {extra: 1}]\n")
+        d = miniyaml.loads(text)
+        self.assertEqual(d["services"]["one"], {"restart": "always", "environment": {"A": "1"}})
+        self.assertEqual(d["services"]["two"], {"image": "i", "restart": "unless-stopped", "environment": {"A": "1"}})
+        self.assertEqual(d["list"], [{"k": "v"}, {"k": "v"}])
+        self.assertEqual(d["again"], "hello")
+        self.assertEqual(d["many"], {"restart": "unless-stopped", "environment": {"A": "1"}, "extra": 1})
+        d["services"]["one"]["environment"]["A"] = "changed"
+        self.assertEqual(d["services"]["two"]["environment"]["A"], "1")  # aliases are copies
+
+    def test_multi_line_flow(self):
+        d = miniyaml.loads('cmd: ["--a", "${X:-1}",  # note\n      "--b"]\nnext:\n  - [1,\n     2]\n  - {k: v,\n     l: w}\n')
+        self.assertEqual(d, {"cmd": ["--a", "${X:-1}", "--b"], "next": [[1, 2], {"k": "v", "l": "w"}]})
+
     def test_unsupported_raises(self):
-        with self.assertRaises(ValueError):
-            miniyaml.loads("a: &anchor x\n")
+        for text in ("a: !tag x\n", "a: *missing\n", "a: [1,\n", "a:\n  <<: plain\n"):
+            with self.assertRaises(ValueError, msg=text):
+                miniyaml.loads(text)
 
     def test_matches_pyyaml_on_repo_files(self):
         try:
             import yaml
         except ImportError:
             self.skipTest("no PyYAML (CI has it)")
-        for rel in ("deploy/paperless/docker-compose.yml", sf.HOMEPAGE_SERVICES,
-                    ".ai/cezar/services/paperless/invariants.yaml", ".ai/cezar/services/paperless/agent.yaml",
-                    ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/domains/documents.yaml"):
+        rels = [sf.HOMEPAGE_SERVICES]
+        for top in ("deploy", ".ai/cezar"):  # every compose file and service-folder YAML (HOM-385)
+            for base, _dirs, names in os.walk(os.path.join(ROOT, top)):
+                for name in names:
+                    if name in ("docker-compose.yml", "docker-compose.yaml") or (
+                            top == ".ai/cezar" and name.endswith(".yaml")):
+                        rels.append(os.path.relpath(os.path.join(base, name), ROOT))
+        self.assertIn("deploy/tailnet/docker-compose.yml", rels)
+        for rel in sorted(rels):
             with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
                 text = f.read()
             self.assertEqual(miniyaml.loads(text), yaml.safe_load(text), rel)
