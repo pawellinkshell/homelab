@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/kontekst (HOM-381): Bounded Context of a task."""
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+PATH = Path(__file__).resolve().with_name("kontekst")
+
+
+def load():
+    loader = SourceFileLoader("kontekst", str(PATH))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+K = load()
+
+
+class KontekstTest(unittest.TestCase):
+    def test_mapping_points_at_existing_folders(self):
+        # the one mapping file must name only real service folders and domain files
+        m = K.mapping()
+        self.assertIn("paperless", m)
+        for label, entry in m.items():
+            self.assertEqual(label, label.lower(), label)
+            if entry.get("service"):
+                self.assertTrue((K.REPO / f".ai/cezar/services/{entry['service']}/agent.yaml").is_file(), label)
+            else:
+                self.assertTrue((K.REPO / f".ai/cezar/domains/{entry['domain']}.yaml").is_file(), label)
+
+    def test_every_agent_lists_mcp_and_existing_context(self):
+        for d in sorted((K.REPO / ".ai/cezar/services").iterdir()):
+            a = K.agent(d.name)
+            self.assertIsInstance(a.get("mcp"), list, d.name)
+            for f in a.get("context") or []:
+                self.assertTrue((K.REPO / f).is_file(), f"{d.name}: {f}")
+
+    def test_targets_from_labels_and_field(self):
+        self.assertEqual(K.targets(["Obszar/paperless"]), [("paperless", "service", "paperless")])
+        self.assertEqual(K.targets([], "x\n**Obszar:** backup\n"),
+                         [("backup", "service", "nightly-backup")])
+        self.assertEqual(K.targets(["Smart-Home"], "Obszar: smart-home"),
+                         [("smart-home", "domain", "home")])  # dedup, case-insensitive
+        self.assertEqual(K.targets(["immich", "Bug"], "obszar w tekście: paperless"), [])
+
+    def test_labels_of_takes_only_obszar_group(self):
+        i = {"labels": {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},
+                                  {"name": "Bug", "parent": None},
+                                  {"name": "x", "parent": {"name": "Typ"}}]}}
+        self.assertEqual(K.labels_of(i), ["paperless"])
+        self.assertEqual(K.labels_of({}), [])
+
+    def test_service_block(self):
+        b = K.build(K.targets(["paperless"]))
+        self.assertTrue(b.startswith("Bounded Context (HOM-381): Obszar/paperless → service `paperless`."))
+        self.assertIn("do not read the OKF index", b)
+        self.assertIn("- Write only: deploy/paperless/**", b)
+        self.assertIn("- MCP servers: claude_ai_Linear, okf, paperless.", b)
+        self.assertIn("  - barcode-dpi: ", b)
+        for f in ("services/paperless/card.md", "services/paperless/generated.md", "domains/documents.yaml"):
+            self.assertIn(f"--- .ai/cezar/{f} ---", b)
+        self.assertTrue(b.endswith("--- end of Bounded Context (HOM-381) ---\n"))
+        self.assertLess(len(b), K.MAX_CHARS)
+        self.assertEqual(K.build([]), "")
+
+    def test_size_limit_lists_the_rest(self):
+        b = K.build(K.targets(["paperless"]), max_chars=4000)
+        self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)
+        self.assertIn("Not included (size limit): .ai/cezar/services/paperless/card.md", b)
+
+    def test_domain_block(self):
+        b = K.build(K.targets(["smart-home"]))
+        self.assertIn("Domain `home`: service folders .ai/cezar/services/glos/", b)
+        self.assertIn(".ai/okf/smart-home.md", b)
+        self.assertIn("--- .ai/cezar/domains/home.yaml ---", b)
+
+    def test_deny_mcp(self):
+        home = Path(tempfile.mkdtemp())
+        (home / ".claude.json").write_text(json.dumps({
+            "mcpServers": {"przegladarka": {}, "github": {}},
+            "projects": {"/x": {"mcpServers": {"paperless": {}}}}}))
+        self.assertEqual(K.deny_mcp(K.targets(["paperless"]), home),
+                         ["mcp__github", "mcp__przegladarka"])
+        self.assertEqual(K.deny_mcp(K.targets(["firefly"]), home),
+                         ["mcp__github", "mcp__paperless", "mcp__przegladarka"])
+        self.assertEqual(K.deny_mcp([], home), [])  # no context: no restriction
+        self.assertNotIn("mcp__okf", K.deny_mcp(K.targets(["firefly"]), home))
+
+    def test_cezar_step_writes_file_and_never_fails(self):
+        d = Path(tempfile.mkdtemp())
+        subprocess.run(["git", "init", "-q", str(d)], check=True)
+        cwd = os.getcwd()
+        old = K.LINEAR
+        K.LINEAR = str(d / "no-linear")  # Linear unreachable: description field only
+        try:
+            os.chdir(d)
+            self.assertEqual(K.cezar("HOM-1: zmiana\n\nObszar: paperless\n"), 0)
+            f = d / ".git/cezar-kontekst.md"
+            self.assertIn("service `paperless`", f.read_text())
+            self.assertEqual(K.cezar("HOM-2: bez obszaru"), 0)
+            self.assertFalse(f.exists())  # a stale block from an earlier task is removed
+            os.environ.pop("CEZ_RUN_ID", None)
+            self.assertEqual(K.cezar(), 0)
+        finally:
+            os.chdir(cwd)
+            K.LINEAR = old
+
+    def test_cli(self):
+        r = subprocess.run([str(PATH), "--labels", "paperless", "--deny-mcp"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("mcp__paperless", r.stdout)
+        r = subprocess.run([str(PATH), "--labels", "nic"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
