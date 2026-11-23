@@ -4423,6 +4423,21 @@
    "name": "Właściciel: start sesji do próśb",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-metryki.timer": {
+   "name": "Metryki fabryki: tydzień do P-HOM-16",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-macierz-stan.timer": {
+   "name": "Historia stanu zadań (replay macierzy)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-higiena.timer": {
+   "name": "Higiena repo (przegląd co tydzień)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [

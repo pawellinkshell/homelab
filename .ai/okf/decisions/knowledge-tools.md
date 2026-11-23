@@ -22,3 +22,4 @@ Use okf-agent-memory's `okf` binary in CT 103 for search and the MCP server. Do 
 
 ## Consequences
 - `okf` reads OKF v0.2; its warnings about v0.3 dates are noise ([agent-workflow](../agent-workflow.md)).
+- Cards carry code evidence for changing facts: [claims-with-evidence](claims-with-evidence.md).

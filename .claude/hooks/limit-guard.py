@@ -24,6 +24,8 @@ scripts/agent/handoff reads the same forecast through week_status(): while it is
 
 Progress mode (agents call it at each stage; the format is in the OKF card token-economy):
     python3 .claude/hooks/limit-guard.py progress <stage> [--criteria 3/5] [--issue HOM-xx]
+With an issue, each call also writes execution.stage.reached (stage, HEAD sha, branch) to the
+event ledger (HOM-396): a replay point for `handoff --od`.
 
 The hook never blocks and never fails the tool call: any error means "no decision".
 """
@@ -446,6 +448,34 @@ def merge_week(out, week, background, event):
     return out
 
 
+ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts/agent/zdarzenie"))
+
+
+def stage_event(stage, issue, sid):
+    """HOM-396: the stage as execution.stage.reached in the ledger, with HEAD and the branch of
+    the current directory: a replay point (`handoff --od 'execution.stage.reached stage=plan'`).
+    Best effort: a missing git or ledger error never fails `progress`."""
+    import subprocess
+
+    def git(*a):
+        try:
+            r = subprocess.run(["git", *a], capture_output=True, text=True, timeout=10)
+            return r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    kv = ["stage=" + stage]
+    sha, branch = git("rev-parse", "HEAD"), git("rev-parse", "--abbrev-ref", "HEAD")
+    kv += ["sha=" + sha] if sha else []
+    kv += ["branch=" + branch] if branch and branch != "HEAD" else []
+    try:
+        subprocess.run([sys.executable, ZDARZENIE, "dodaj", "execution.stage.reached", "--issue", issue,
+                        "--session", sid, "--source", "limit-guard", *kv],
+                       capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def progress_cli(argv, now):
     """`progress <stage> [--criteria d/t] [--issue HOM-xx]`: write the session progress file."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -476,6 +506,8 @@ def progress_cli(argv, now):
                 val = [int(m.group(1)), int(m.group(2))]
             rec[key] = val
     write_json(path, rec)
+    if re.fullmatch(r"HOM-\d{1,5}", str(rec.get("issue") or "")):
+        stage_event(argv[0], rec["issue"], sid)
     print("progress %s: %d%%" % (argv[0], progress_pct(rec)))
     return 0
 
