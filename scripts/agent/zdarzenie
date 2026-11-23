@@ -4,8 +4,15 @@
 One JSONL file in CT 103 (ZDARZENIA_PLIK, default ~/.local/state/homelab/zdarzenia.jsonl).
 One line = one event:
 
-    {"v": 1, "ts": "2026-11-19T18:50:00+01:00", "type": "RUN_STARTED", "issue": "HOM-379",
-     "session": "a1b2c3d4", "source": "handoff", "data": {...}}
+    {"v": 1, "id": "5f0c…", "ts": "2026-11-19T18:50:00+01:00", "type": "RUN_STARTED",
+     "issue": "HOM-379", "session": "a1b2c3d4", "source": "handoff", "przyczyna": "9a1e…",
+     "klucz": "RUN_STARTED:session=a1b2c3d4", "data": {...}}
+
+HOM-404 (safe replay): `id` is a UUID of the event; `przyczyna` the id of the event that caused
+it (null when unknown); `issue` is the correlation id. `klucz` is the idempotency key of an event
+with an effect outside the ledger (KEY_FIELDS); `dodaj` with a key that is already in the ledger
+writes nothing and prints the id of the event that has it. Lines written before HOM-404 have no
+`id`/`przyczyna`/`klucz` and are read as before.
 
 `session` is the session the event is about: for RUN_STARTED and SESSION_STOPPED the
 background job id (`claude agents`); pr-review and automerge pass the caller's
@@ -13,7 +20,9 @@ CLAUDE_CODE_SESSION_ID; null when there is none (nadzorca decisions). No implici
 The file is only ever appended to, under an exclusive flock, one write() per line. Readers
 (`stan`, `lista`, HOM-382 matrix `scripts/agent/macierz`, HOM-384 replay) skip lines they cannot parse.
 
-    zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON] [k=v ...]
+    zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON]
+                   [--przyczyna ID|SELECTOR] [--klucz KEY] [k=v ...]   # prints the event id
+    zdarzenie klucz KEY [--json]        # was this idempotency key recorded? exit 0 yes, 4 no
     zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
     zdarzenie lista [--issue HOM-xx] [-n 20]
     zdarzenie historia [STOS] [-n 30] [--json]   # deploy history of a stack (HOM-386)
@@ -35,12 +44,14 @@ import os
 import re
 import sys
 import time
+import uuid
 
 PATH = os.environ.get("ZDARZENIA_PLIK",
                       os.path.expanduser("~/.local/state/homelab/zdarzenia.jsonl"))
 LOCK_WAIT = 5.0  # s
 VERSION = 1
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 # The only place event types are defined. type -> (state it moves the issue to or None, meaning)
 TYPES = {
@@ -133,6 +144,94 @@ def new_name(etype):
     return NEW_NAMES.get(etype, etype)
 
 
+# HOM-404: types whose event stands for an effect outside the ledger (PR comment and commit
+# status, merge, a started session, a Linear comment, a deploy) -> the fields that make the
+# effect unique. `session` is the event's session, every other name a key of `data`. The
+# idempotency key is "TYPE:f1=v1:f2=v2"; no key when a field is missing. `--klucz` overrides.
+KEY_FIELDS = {
+    "RUN_STARTED": ("session",),                  # handoff started a background session
+    "REVIEW_PASS": ("run",),                      # pr-review: PR comment + commit status
+    "REVIEW_FAIL": ("run",),
+    "PR_MERGED": ("pr", "sha"),                   # automerge: gh pr merge
+    "AUTOFIX_STARTED": ("pr", "sha", "attempt"),  # pr-powiadomienia: a fix session
+    "AUTOFIX_GAVE_UP": ("pr", "sha"),             # pr-powiadomienia: Linear ask to the owner
+    "OWNER_ASKED": ("session", "ask"),            # nadzorca: „Dla właściciela” comment (ask hash)
+    "DEPLOY_STARTED": ("id",),                    # zdarzenia-hostow: one pve-op log entry
+    "DEPLOYED": ("id",),
+    "DEPLOY_FAILED": ("id",),
+    "ROLLED_BACK": ("id",),
+}
+
+
+def key_of(etype, session=None, data=None):
+    """The idempotency key of an event, or None (HOM-404). Pure."""
+    fields = KEY_FIELDS.get(etype)
+    if not fields:
+        return None
+    vals = []
+    for f in fields:
+        v = session if f == "session" else (data or {}).get(f)
+        if v is None or v == "":
+            return None
+        vals.append("%s=%s" % (f, v))
+    return ":".join([etype] + vals)
+
+
+def parse_selector(text):
+    """'TYPE[|TYPE...] [k=v ...]' -> (types, {k: v}). ValueError on a bad selector."""
+    parts = text.split()
+    if not parts:
+        raise ValueError("empty cause selector")
+    types = parts[0].split("|")
+    for t in types:
+        if t not in TYPES:
+            raise ValueError("unknown event type %r in cause selector" % t)
+    where = {}
+    for p in parts[1:]:
+        k, sep, v = p.partition("=")
+        if not sep or not k:
+            raise ValueError("cause selector filters are key=value, got %r" % p)
+        where[k] = v
+    return types, where
+
+
+def find_cause(events, types, where=None, issue=None):
+    """Id of the latest event with a type in `types`, the same `issue` (when given) and every
+    `where` field equal (as text): `session` matches the event's session or data.session_uuid,
+    other names are keys of data. Events without an id (before HOM-404) never match. Pure."""
+    for e in reversed(events):
+        if e.get("type") not in types or not e.get("id"):
+            continue
+        if issue and e.get("issue") != issue:
+            continue
+        d = e.get("data") or {}
+        ok = True
+        for k, v in (where or {}).items():
+            if k == "session":
+                ok = v in (str(e.get("session")), str(d.get("session_uuid")))
+            else:
+                ok = k in d and str(d[k]) == v
+            if not ok:
+                break
+        if ok:
+            return e["id"]
+    return None
+
+
+def resolve_cause(text, issue=None, events=None):
+    """--przyczyna: an event id as is, else a selector resolved against the ledger (None when
+    nothing matches: an unknown cause is not an error)."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    if UUID_RE.fullmatch(text):
+        return text
+    types, where = parse_selector(text)
+    if events is None:
+        events, _ = read()
+    return find_cause(events, types, where, issue)
+
+
 DEPLOY_TYPES = ("DEPLOY_STARTED", "DEPLOYED", "DEPLOY_FAILED", "ROLLED_BACK")
 BACKUP_TYPES = ("BACKUP_STEP_STARTED", "BACKUP_STEP_DONE", "BACKUP_STEP_FAILED")
 # Steps every night must have (HOM-386). None = a start is enough (the offsite copy runs
@@ -149,19 +248,35 @@ def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def make(etype, issue=None, session=None, source=None, data=None, ts=None):
+def make(etype, issue=None, session=None, source=None, data=None, ts=None, przyczyna=None,
+         klucz=None):
     if etype not in TYPES:
         raise ValueError("unknown event type %r (zdarzenie typy)" % etype)
     if issue is not None and not ISSUE_RE.fullmatch(issue):
         raise ValueError("issue must look like HOM-123, got %r" % issue)
     if data is not None and not isinstance(data, dict):
         raise ValueError("data must be a JSON object")
-    return {"v": VERSION, "ts": ts or now(), "type": etype, "issue": issue,
-            "session": session or None, "source": source or None, "data": data or {}}
+    if przyczyna is not None and not UUID_RE.fullmatch(przyczyna):
+        raise ValueError("przyczyna must be an event id (UUID), got %r" % przyczyna)
+    e = {"v": VERSION, "id": str(uuid.uuid4()), "ts": ts or now(), "type": etype,
+         "issue": issue, "session": session or None, "source": source or None,
+         "przyczyna": przyczyna, "data": data or {}}
+    k = klucz or key_of(etype, e["session"], e["data"])
+    if k:
+        e["klucz"] = k
+    return e
+
+
+def find_key(events, klucz):
+    """The first event carrying idempotency key `klucz`, or None (HOM-404). Pure."""
+    return next((e for e in events if e.get("klucz") == klucz), None)
 
 
 def append(event, path=None):
-    """Append one event line under an exclusive lock. Never truncates or rewrites."""
+    """Append one event line under an exclusive lock. Never truncates or rewrites.
+
+    An event whose `klucz` is already in the ledger is not written again (checked under the
+    lock, HOM-404); the earlier event is returned instead."""
     path = path or PATH
     line = (json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n").encode()
     try:
@@ -179,6 +294,10 @@ def append(event, path=None):
                 if e.errno not in (errno.EAGAIN, errno.EACCES) or time.monotonic() > end:
                     raise LedgerError("lock %s: %s" % (path, e))
                 time.sleep(0.05)
+        if event.get("klucz"):
+            seen = find_key(read(path)[0], event["klucz"])
+            if seen:
+                return seen
         # a torn last line (crash mid-write elsewhere) must not swallow this event
         size = os.fstat(fd).st_size
         if size:
@@ -353,9 +472,25 @@ def cmd_dodaj(a):
         if not isinstance(data, dict):
             raise ValueError("--data must be a JSON object")
     data.update(parse_kv(a.kv))
-    e = make(a.type, a.issue, a.session, a.source, data)
-    append(e)
+    cause = resolve_cause(a.przyczyna, a.issue)
+    e = make(a.type, a.issue, a.session, a.source, data, przyczyna=cause, klucz=a.klucz)
+    got = append(e)
+    if got is not e:
+        print("zdarzenie: key %s already recorded, nothing written" % e["klucz"], file=sys.stderr)
+    print(got.get("id") or "")
     return 0
+
+
+def cmd_klucz(a):
+    events, _ = read()
+    e = find_key(events, a.klucz)
+    if a.json:
+        print(json.dumps(e, ensure_ascii=False))
+    elif e:
+        print("%s  %s" % (e.get("id"), fmt(e)))
+    else:
+        print("klucz %s: brak w dzienniku" % a.klucz)
+    return 0 if e else 4
 
 
 def fmt(e):
@@ -485,7 +620,14 @@ def main(argv=None):
     p.add_argument("--session")
     p.add_argument("--source")
     p.add_argument("--data", help="data as a JSON object (key=value pairs are merged in)")
+    p.add_argument("--przyczyna", help="id of the causing event, or a selector "
+                   "'TYPE[|TYPE] [k=v ...]': the latest matching event of the same issue")
+    p.add_argument("--klucz", help="idempotency key (default from KEY_FIELDS)")
     p.set_defaults(fn=cmd_dodaj)
+    p = sub.add_parser("klucz", help="is an idempotency key already in the ledger (HOM-404)")
+    p.add_argument("klucz")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_klucz)
     p = sub.add_parser("stan", help="current state of an issue from its events")
     p.add_argument("issue", type=issue_arg)
     p.add_argument("--json", action="store_true")

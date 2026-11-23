@@ -446,6 +446,17 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual((z["type"], z["issue"], z["data"]["pr"], z["data"]["cls"]),
                          ("PR_MERGED", "HOM-86", 87, "A"))
 
+    def test_merge_cause_is_the_pass_review(self):  # HOM-404
+        rev = {"v": 1, "id": "11111111-2222-4333-8444-555555555555", "ts": "2026-11-23T01:00:00+01:00",
+               "type": "REVIEW_PASS", "issue": "HOM-86", "session": None, "source": "pr-review",
+               "przyczyna": None, "data": {"pr": 87, "sha": SHA, "run": "r1"}}
+        (self.tmp / "zdarzenia.jsonl").write_text(json.dumps(rev) + "\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        z = ledger(self.tmp / "zdarzenia.jsonl")[-1]
+        self.assertEqual((z["type"], z["przyczyna"]), ("PR_MERGED", rev["id"]))
+        self.assertEqual(z["klucz"], "PR_MERGED:pr=87:sha=" + SHA)
+
     def test_ledger_failure_does_not_break_merge(self):
         r = self.run_am(ZDARZENIA_PLIK="/proc/nope/z.jsonl")
         self.assertEqual(r.returncode, 0, r.stderr)

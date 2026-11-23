@@ -1,0 +1,19 @@
+# Immich Power Tools domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: immich-power-tools
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/immich-power-tools/card.md
+  - .ai/cezar/services/immich-power-tools/generated.md
+  - .ai/cezar/services/immich/card.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read: []
+  host: []
+write_paths: [deploy/immich-power-tools/**, .ai/cezar/services/immich-power-tools/card.md, .ai/cezar/services/immich-power-tools/generated.md]
+never:
+  - use Power Tools as an agent API (it needs the user's browser session)
+  - change anything in the Immich library through it

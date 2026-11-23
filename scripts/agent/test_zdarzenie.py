@@ -294,5 +294,93 @@ class TestOwnerWaits(Base):
         self.assertIn(zd.ANSWERED, self.cli("typy").stdout)
 
 
+class TestIdsCauseKeys(Base):
+    """HOM-404: event id, cause (przyczyna) and idempotency key (klucz)."""
+
+    def test_every_new_event_has_a_unique_id(self):
+        a, b = zd.make("TASK_READY", "HOM-1"), zd.make("TASK_READY", "HOM-1")
+        self.assertRegex(a["id"], zd.UUID_RE)
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertIsNone(a["przyczyna"])
+        self.assertNotIn("klucz", a)  # no outside effect, no key
+
+    def test_dodaj_prints_id_and_sets_cause(self):
+        r = self.cli("dodaj", "CI_FAILED", "--issue", "HOM-5", "pr=12", "sha=abc")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        red = r.stdout.strip()
+        self.assertEqual(self.lines()[0]["id"], red)
+        # a selector finds the latest matching event of the same issue
+        r = self.cli("dodaj", "AUTOFIX_STARTED", "--issue", "HOM-5", "--przyczyna",
+                     "CI_FAILED pr=12 sha=abc", "pr=12", "sha=abc", "attempt=1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.lines()[-1]["przyczyna"], red)
+        # an id is taken as is; a selector with no match leaves the cause empty
+        cid = "11111111-2222-4333-8444-555555555555"
+        self.cli("dodaj", "TASK_READY", "--issue", "HOM-5", "--przyczyna", cid)
+        self.assertEqual(self.lines()[-1]["przyczyna"], cid)
+        self.cli("dodaj", "TASK_READY", "--issue", "HOM-6", "--przyczyna", "CI_FAILED pr=12")
+        self.assertIsNone(self.lines()[-1]["przyczyna"])  # other issue
+        r = self.cli("dodaj", "TASK_READY", "--przyczyna", "NOPE x=1")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown event type", r.stderr)
+
+    def test_find_cause(self):
+        old = {"type": "RUN_STARTED", "issue": "HOM-1", "session": "s"}  # before HOM-404: no id
+        run = zd.make("RUN_STARTED", "HOM-1", "job1", data={"session_uuid": "uuid-1"})
+        rev = zd.make("REVIEW_PASS", "HOM-1", data={"pr": 7, "sha": "a", "run": "r"})
+        ev = [old, run, rev]
+        self.assertEqual(zd.find_cause(ev, ["RUN_STARTED"], {"session": "uuid-1"}, "HOM-1"), run["id"])
+        self.assertEqual(zd.find_cause(ev, ["RUN_STARTED"], {"session": "job1"}), run["id"])
+        self.assertIsNone(zd.find_cause([old], ["RUN_STARTED"], {"session": "s"}))
+        self.assertEqual(zd.find_cause(ev, ["REVIEW_PASS", "REVIEW_FAIL"], {"pr": "7", "sha": "a"}),
+                         rev["id"])
+        self.assertIsNone(zd.find_cause(ev, ["REVIEW_PASS"], {"pr": "8"}))
+        with self.assertRaises(ValueError):
+            zd.parse_selector("REVIEW_PASS pr")
+
+    def test_keys_for_outside_effects(self):
+        self.assertEqual(zd.make("PR_MERGED", "HOM-1", data={"pr": 7, "sha": "a"})["klucz"],
+                         "PR_MERGED:pr=7:sha=a")
+        self.assertEqual(zd.make("RUN_STARTED", "HOM-1", "job1")["klucz"], "RUN_STARTED:session=job1")
+        self.assertNotIn("klucz", zd.make("PR_MERGED", "HOM-1", data={"pr": 7}))  # field missing
+        self.assertEqual(zd.make("TASK_READY", klucz="own")["klucz"], "own")
+        self.assertEqual(zd.make("OWNER_ASKED", "HOM-1", "s1", data={"ask": "ab12"})["klucz"],
+                         "OWNER_ASKED:session=s1:ask=ab12")
+        for t in zd.KEY_FIELDS:
+            self.assertIn(t, zd.TYPES)
+
+    def test_same_key_is_written_once(self):
+        first = zd.append(zd.make("PR_MERGED", "HOM-1", data={"pr": 7, "sha": "a"}), self.path)
+        again = zd.make("PR_MERGED", "HOM-1", data={"pr": 7, "sha": "a"})
+        self.assertEqual(zd.append(again, self.path)["id"], first["id"])
+        self.assertEqual(len(self.lines()), 1)
+        r = self.cli("dodaj", "PR_MERGED", "--issue", "HOM-1", "pr=7", "sha=a")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, first["id"]))
+        self.assertIn("already recorded", r.stderr)
+        self.assertEqual(len(self.lines()), 1)
+
+    def test_klucz_command(self):
+        self.assertEqual(self.cli("klucz", "PR_MERGED:pr=7:sha=a").returncode, 4)
+        self.cli("dodaj", "PR_MERGED", "--issue", "HOM-1", "pr=7", "sha=a")
+        r = self.cli("klucz", "PR_MERGED:pr=7:sha=a")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(self.lines()[0]["id"], r.stdout)
+        r = self.cli("klucz", "PR_MERGED:pr=7:sha=a", "--json")
+        self.assertEqual(json.loads(r.stdout)["type"], "PR_MERGED")
+
+    def test_lines_without_id_still_read(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write(json.dumps({"v": 1, "ts": "2026-11-19T10:00:00+01:00", "type": "PR_MERGED",
+                                "issue": "HOM-1", "session": None, "source": "automerge",
+                                "data": {"pr": 7}}) + "\n")
+        zd.append(zd.make("REVIEW_PASS", "HOM-1", data={"pr": 7, "run": "r"}), self.path)
+        events, bad = zd.read(self.path)
+        self.assertEqual((len(events), bad), (2, 0))
+        self.assertEqual(zd.project(events, "HOM-1")["state"], "review-pass")
+        self.assertEqual(self.cli("lista").returncode, 0)
+        self.assertEqual(self.cli("klucz", "x").returncode, 4)
+
+
 if __name__ == "__main__":
     unittest.main()

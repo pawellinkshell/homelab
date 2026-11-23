@@ -158,6 +158,8 @@ class TickTest(unittest.TestCase):
                                ("OWNER_ASKED", "HOM-8", "a1", "nadzorca"),
                                ("SESSION_STOPPED", "HOM-8", "a1", "nadzorca"),
                                ("TASK_SKIPPED", "HOM-9", None, "nadzorca")])
+        ask = ledger_events()[1]  # HOM-404: the Linear comment has an idempotency key
+        self.assertRegex(ask["klucz"], r"^OWNER_ASKED:session=a1:ask=[0-9a-f]{12}$")
 
     def test_ledger_not_written_in_dry_run(self):
         acts = FakeActs(check=7)

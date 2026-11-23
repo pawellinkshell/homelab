@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**, deploy/wymiana/**, deploy/ezviz-proxy/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-22T15:18:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -34,7 +34,7 @@ stale_after: 2027-02-11T00:00:00Z
 - beets' playlist plugin drops `.m3u8` lines of removed items: repoint playlists before `move_out`.
 - Do not mount the library read-write into Navidrome/Jellyfin.
 - Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (owner merges) + manual `docker compose build --pull && up -d`. Navidrome ping after a rebuild is not verified automatically.
-- Also in this domain: `wymiana` (HOM-257, `/opt/wymiana`, second FileBrowser Quantum for sharing files with friends via Tailscale Funnel `wymiana.tail5ef6d5.ts.net`, local :8140; manifest + in pve-op `[apps]`, in `AUTO` of `scripts/smoke/renowacja.py` and in Renovate automerge (HOM-459), so after a Renovate merge renowacja deploys it via `wdroz.py` (no smoke test, containers only, rollback on ❌); README `deploy/wymiana/README.md`) and `ezviz-proxy` (EZVIZ doorbell camera proxy, `deploy/ezviz-proxy`, Renovate group; card smart-home / HOM-114).
+- Service folders (HOM-385): [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md), [wymiana](../cezar/services/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
 
 ## Check
 - `docker logs --tail 50 beets`; `docker exec beets beet stats`.
