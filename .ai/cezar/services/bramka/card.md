@@ -8,7 +8,7 @@ docs: [docs/bramka-podgladu.md, docs/logowanie.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T09:55:00Z}
 stale_after: 2027-02-11T00:00:00Z
 sources:
-  - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L187-L218", x-homelab-sha: "0e89b3990395"}
+  - {id: c-ops, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/bramka/ha_admin.py#L189-L220", x-homelab-sha: "0e89b3990395"}
 ---
 # Agent gate (bramka podglądu)
 
