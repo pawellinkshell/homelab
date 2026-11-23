@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/wud-krytyczne/**, .ai/cezar/services/wud-krytyczne/events.yaml, .ai/cezar/services/wud-krytyczne/invariants.yaml, .ai/cezar/services/wud-krytyczne/agent.yaml]
 docs: [deploy/wud-krytyczne/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # WUD in CT 109 (service card)
 

@@ -6,7 +6,7 @@ domain: personal-data
 code_refs: [deploy/wymiana/**, .ai/cezar/services/wymiana/events.yaml, .ai/cezar/services/wymiana/invariants.yaml, .ai/cezar/services/wymiana/agent.yaml]
 docs: [deploy/wymiana/README.md, docs/udostepnianie-plikow.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Wymiana (service card)
 

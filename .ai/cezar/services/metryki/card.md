@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/metryki/**, .ai/cezar/services/metryki/events.yaml, .ai/cezar/services/metryki/invariants.yaml, .ai/cezar/services/metryki/agent.yaml]
 docs: [deploy/metryki/README.md, docs/monitoring.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Metryki (service card)
 

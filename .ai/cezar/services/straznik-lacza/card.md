@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/straznik-lacza/**, .ai/cezar/services/straznik-lacza/events.yaml, .ai/cezar/services/straznik-lacza/invariants.yaml, .ai/cezar/services/straznik-lacza/agent.yaml]
 docs: [deploy/straznik-lacza/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Link guard (service card)
 

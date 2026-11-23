@@ -6,7 +6,7 @@ domain: personal-data
 code_refs: [scripts/immich/**, deploy/immich/**, .ai/cezar/services/immich/events.yaml, .ai/cezar/services/immich/invariants.yaml, .ai/cezar/services/immich/agent.yaml]
 docs: [docs/immich-duplikaty.md, deploy/immich/README.md, docs/service-addresses.md, docs/lenovo-pve.md, docs/asus-pve-pbs.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 sources:
   - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "f22c0c554e7d"}
   - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L45", x-homelab-sha: "f9c7c228eda8"}

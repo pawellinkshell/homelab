@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T09:40:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
 

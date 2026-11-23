@@ -9,7 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-129, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-129"}
   - {id: HOM-355, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-355"}
-  - {id: pve-op, resource: docs/pve-op.md}
+  - {id: pve-op, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pve-op.md"}
 ---
 # Policy: Host operations without surprises
 

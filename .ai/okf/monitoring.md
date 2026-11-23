@@ -5,7 +5,7 @@ domain: platform
 code_refs: [deploy/metryki/**, docs/monitoring.md]
 docs: [docs/monitoring.md, deploy/metryki/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-22T20:30:00Z}
-stale_after: 2027-02-16T00:00:00Z
+stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101
 

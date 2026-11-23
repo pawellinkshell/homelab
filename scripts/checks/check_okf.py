@@ -6,6 +6,7 @@ The bundle root is .ai/ (root index.md with okf_version "0.3").
 Errors:
 - a card without frontmatter (YAML mapping) or without a required key (type,
   description, code_refs, docs, generated with by and at, stale_after), or over 60 lines,
+- stale_after not in the date form "YYYY-MM-DD" (HOM-508, okf validate warns on a date-time);
 - the v0.2 key `updated` (replaced by generated.at) or `moved_to` (replaced by
   status: deprecated + superseded_by),
 - generated.at not a UTC instant YYYY-MM-DDTHH:MM:SSZ, an actor that is neither
@@ -26,8 +27,9 @@ Errors:
   the service, or a domain file listing a service without a folder.
 - agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
   decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
-  generated or sources (list of {id, resource}; a resource without a URI scheme must be
-  a tracked repo path), or missing from its folder's index.md; code_refs, docs and
+  generated or sources (list of {id, resource}; OKF v0.3 resolution, HOM-508: a path resolves
+  from the card's directory, / from .ai/, and must be a tracked file inside .ai/; a repo file
+  outside .ai/ is this repo's .../blob/main/<path> URL of a tracked file), or missing from its folder's index.md; code_refs, docs and
   stale_after are optional there, but checked like any card when present.
 - claims (HOM-455, scripts/okf/claims.py): a [^c-..] footnote without a sources entry with
   x-homelab-sha or the reverse, a bad resource; a claim not ok (changed, moved, missing) when
@@ -69,6 +71,7 @@ V02_KEYS = {"updated": "generated: {by: <actor>, at: YYYY-MM-DDTHH:MM:SSZ}",
 GENERATED_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 ACTOR = re.compile(r"^([^\s/:]+/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+)$")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")  # stale_after form (HOM-508)
 SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 CROSS_CUTTING = "cross-cutting"
 SECTION = re.compile(r"^## .*\(`([a-z0-9-]+)`\)\s*$|^## (Cross-cutting)\s*$")
@@ -329,6 +332,9 @@ def validate(cards, links, tracked, root=ROOT):
             errors.append(f"{where}: missing frontmatter keys: {', '.join(missing)}")
         if fm.get("stale_after") and not parse_instant(fm["stale_after"]):
             errors.append(f"{where}: stale_after is not an ISO 8601 instant: {fm['stale_after']}")
+        elif fm.get("stale_after") and not DATE_ONLY.match(str(fm["stale_after"])):
+            errors.append(f"{where}: stale_after must be a date \"YYYY-MM-DD\" (start of day UTC, "
+                          f"OKF v0.3 §5; okf validate warns on a date-time): {fm['stale_after']}")
         refs = fm.get("code_refs") or []
         if not isinstance(refs, list):
             errors.append(f"{where}: code_refs must be a list")
@@ -357,9 +363,31 @@ def check_memory(where, mem, fm, tracked, root=ROOT):
             errors.append(f"{where}: sources[{i}] needs id and resource")
             continue
         res = str(src["resource"])
-        if not SCHEME.match(res) and not exists(res.split("#")[0], tracked, root):
-            errors.append(f"{where}: sources[{i}] resource is no tracked file: {res}")
+        errors += check_resource(where, f"sources[{i}]", res, tracked, root)
     return errors
+
+
+def check_resource(where, field, res, tracked, root=ROOT):
+    """A sources resource in OKF v0.3 form (HOM-508, SPEC §6.2): a path resolves from the file's
+    directory (a leading / from the bundle root .ai/) and stays inside the bundle; a repo file
+    outside .ai/ is the https URL of this repo, whose path must be a tracked file."""
+    if SCHEME.match(res):
+        base = claims_mod.repo_url(root)
+        prefix = f"{base}/blob/main/" if base else None
+        if prefix and res.startswith(prefix):
+            path = res[len(prefix):].split("#", 1)[0]
+            if not exists(path, tracked, root):
+                return [f"{where}: {field} resource is no tracked file of this repo: {res}"]
+        return []
+    path = resolve(where, res)
+    v02 = not res.startswith("/") and not exists(path, tracked, root) and exists(res.split("#", 1)[0], tracked, root)
+    if v02 or (path != BUNDLE and not path.startswith(BUNDLE + "/")):
+        return [f"{where}: {field} resource {res} resolves outside the bundle {BUNDLE}/ ({path}); "
+                f"OKF v0.3 resolves a path from the file's directory: use /<path> inside {BUNDLE}/ "
+                f"or the repo URL {claims_mod.repo_url(root) or '<origin>'}/blob/main/<path>"]
+    if not exists(path, tracked, root):
+        return [f"{where}: {field} resource is no tracked file: {res} -> {path}"]
+    return []
 
 
 def body_links(where, text, tracked, root=ROOT):
@@ -594,7 +622,7 @@ def claim_check(cards, changed, root=ROOT, repo=None):
 def scorecard(binary=None):
     """Advisory lines from `okf validate .ai --scorecard` (okf-agent-memory, HOM-452), never
     errors. Empty when the pinned binary is missing (GitHub CI) or OKF_SCORECARD=0. The tool
-    reads OKF v0.2, so its date and `generated.md` complaints are noise; the grade is a trend."""
+    reads OKF v0.3 since v0.9.0 (HOM-508: `okf validate .ai` is clean); the grade is a trend."""
     binary = binary or os.environ.get("OKF_BIN") or os.path.expanduser("~/.local/bin/okf")
     if os.environ.get("OKF_SCORECARD") == "0" or not os.access(binary, os.X_OK):
         return []
@@ -604,7 +632,7 @@ def scorecard(binary=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         return [f"okf scorecard skipped: {e}"]
     lines = [ln.strip() for ln in (r.stdout + r.stderr).splitlines()]
-    keep = [ln for ln in lines if ln.startswith(("OKF v", "Quality Scorecard", "•", "-"))]
+    keep = [ln for ln in lines if ln.startswith(("OKF v", "Quality Scorecard", "•", "-", "warn", "error"))]
     return ["okf scorecard (advisory): " + ln for ln in keep]
 
 

@@ -5,7 +5,7 @@ domain: papers-and-money
 code_refs: [deploy/poczta/**, docs/poczta.md, docs/city-break.md]
 docs: [docs/poczta.md, docs/city-break.md, deploy/poczta/README.md, docs/jev.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Mail: private mailbox archive, webmail, triage
 

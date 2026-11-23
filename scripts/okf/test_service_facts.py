@@ -257,10 +257,22 @@ class HostStack(unittest.TestCase):
 
 
 class Repo(unittest.TestCase):
+    def test_generated_at_is_last_change(self):
+        """HOM-508 (OKF v0.3 §5.2): generated.at keeps the old instant while the facts are the same."""
+        want = sf.FRONTMATTER.format(s="foo", at=sf.AT_PLACEHOLDER) + "\nbody\n"
+        now = sf.dt.datetime(2026, 11, 23, 12, 0, tzinfo=sf.dt.timezone.utc)
+        first = sf.stamp(want, None, now)
+        self.assertIn("generated: {by: service-facts/1, at: 2026-11-23T12:00:00Z}", first)
+        later = now + sf.dt.timedelta(days=1)
+        self.assertEqual(sf.stamp(want, first, later), first)
+        self.assertIn("at: 2026-11-24T12:00:00Z", sf.stamp(want.replace("body", "new"), first, later))
+        self.assertEqual(sf.facts(first), want)
+        self.assertIsNone(sf.generated_at(want.replace(", at: " + sf.AT_PLACEHOLDER, "")))
+
     def test_repo_generated_md_up_to_date(self):
         for s in sf.service_folders():
             with open(os.path.join(ROOT, sf.SERVICES_DIR, s, "generated.md"), encoding="utf-8") as f:
-                self.assertEqual(f.read(), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
+                self.assertEqual(sf.facts(f.read()), sf.generate(s), f"run: python3 scripts/okf/service_facts.py --write {s}")
             self.assertEqual(sf.check_invariants(s), [])
 
 

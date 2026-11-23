@@ -5,7 +5,7 @@ domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/handoff-par, scripts/agent/handoff-cost, scripts/agent/sesje-stan, deploy/claude-usage/task-cost, scripts/agent/pojemnosc]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T05:30:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
 

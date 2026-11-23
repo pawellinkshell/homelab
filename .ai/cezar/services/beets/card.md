@@ -6,7 +6,7 @@ domain: personal-data
 code_refs: [deploy/beets/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
 docs: [deploy/beets/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # beets (service card)
 

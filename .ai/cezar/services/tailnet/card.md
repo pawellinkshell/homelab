@@ -6,7 +6,7 @@ domain: foundations
 code_refs: [deploy/tailnet/**, .ai/cezar/services/tailnet/events.yaml, .ai/cezar/services/tailnet/invariants.yaml, .ai/cezar/services/tailnet/agent.yaml]
 docs: [deploy/tailnet/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Tailnet (service card)
 

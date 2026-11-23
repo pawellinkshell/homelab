@@ -8,7 +8,7 @@ governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-166, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-166"}
-  - {id: audyt-tokenow, resource: docs/audyt-tokenow-2026-11.md}
+  - {id: audyt-tokenow, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/audyt-tokenow-2026-11.md"}
 ---
 # Decision: AI only from the Claude subscription
 

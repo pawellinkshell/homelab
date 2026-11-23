@@ -8,7 +8,7 @@ governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-95, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-95"}
-  - {id: model-routing, resource: docs/model-routing.md}
+  - {id: model-routing, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/model-routing.md"}
 ---
 # Decision: Cheaper models where quality holds
 

@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/glances/**, .ai/cezar/services/glances/events.yaml, .ai/cezar/services/glances/invariants.yaml, .ai/cezar/services/glances/agent.yaml]
 docs: [deploy/glances/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Glances (service card)
 

@@ -9,7 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-84, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-84"}
   - {id: HOM-86, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-86"}
-  - {id: pr-review, resource: docs/pr-review.md}
+  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
 ---
 # Policy: Own the PR until it is green and reviewed
 
