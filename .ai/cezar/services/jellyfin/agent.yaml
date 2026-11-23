@@ -10,6 +10,7 @@ context:
   - .ai/okf/media.md
   - .ai/cezar/domains/personal-data.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - smoke             # python3 scripts/smoke/smoke.py jellyfin

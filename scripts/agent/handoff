@@ -24,6 +24,11 @@ to fetch itself: issue title and status, the description (first session only), t
 last comment that is not an owner ask (trimmed), the memory file of the issue, the
 branch and its local worktree. Linear is read with scripts/agent/linear; when that
 fails, the block says so and the session reads the issue itself.
+
+Bounded Context (HOM-381): when the issue has a label Obszar/<x> or an `Obszar: <x>`
+line mapped in .ai/cezar/obszary.yaml, scripts/agent/kontekst adds the service or
+domain files after the issue state (instead of the OKF index), and every known MCP
+server outside the service's agent.yaml `mcp:` is passed as --disallowedTools.
 How to write the prompt after it: docs/agent-handoff.md.
 
 Usage:
@@ -62,6 +67,7 @@ import re
 import subprocess
 import sys
 import time
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 HOME = Path.home()
@@ -151,6 +157,7 @@ COMMENT_MAX = 1500                  # chars of the last comment in the prompt
 DESCRIPTION_MAX = 2500              # chars of the description (first session only)
 OWNER_ASK = "**Dla właściciela**"
 _STATE_Q = """query($id: String!) { issue(id: $id) { title description state { name }
+  labels { nodes { name parent { name } } }
   comments(first: 50) { nodes { createdAt body user { name } } } } }"""
 
 
@@ -210,7 +217,8 @@ def worktrees(branches):
 
 
 def issue_state(issue, seq, branches, now):
-    """Block appended after the preamble: what the session would otherwise fetch itself."""
+    """Block appended after the preamble: what the session would otherwise fetch itself.
+    Returns (text, Linear issue dict or None); the dict feeds the Bounded Context."""
     lines = [f"Issue state, collected by handoff at {now:%Y-%m-%d %H:%M}. Use it; do not fetch "
              "it again (no Linear get/comments, memory search or worktree lookup for it). "
              "Fetch more only for something this block lacks."]
@@ -246,7 +254,33 @@ def issue_state(issue, seq, branches, now):
         if branches:
             lines.append(f"- Worktree: {', '.join(wt)}." if wt
                          else "- Worktree: none on this host; create one under .claude/worktrees/.")
-    return "\n".join(lines) + "\n\n"
+    return "\n".join(lines) + "\n\n", i
+
+
+# Bounded Context (HOM-381): the service or domain of the issue (label Obszar/<x> or an
+# `Obszar:` line, mapping in .ai/cezar/obszary.yaml) goes into the prompt, and MCP
+# servers outside its agent.yaml `mcp:` are denied for the session.
+def kontekst_mod():
+    path = str(Path(__file__).resolve().parent / "kontekst")
+    loader = SourceFileLoader("kontekst", path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("kontekst", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def bounded_context(i):
+    """(block, --disallowedTools values, names) for a Linear issue dict; never raises."""
+    if not i:
+        return "", [], []
+    try:
+        k = kontekst_mod()
+        tgts = k.targets(k.labels_of(i), i.get("description") or "")
+        if not tgts:
+            return "", [], []
+        return k.build(tgts) + "\n", k.deny_mcp(tgts), [f"{kind}:{n}" for _, kind, n in tgts]
+    except Exception as e:  # noqa: BLE001 - a broken card must not stop the handoff
+        return (f"Bounded Context: unavailable ({str(e)[:120]}); read .ai/okf/index.md.\n\n",
+                [], [])
 
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -573,13 +607,16 @@ def main(argv=None):
     cmd += ["--model", a.model]
     branches = issue_branches(a.issue)
     start = start_line(a.issue, seq, branches)
-    state = issue_state(a.issue, seq, branches, now)
-    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + prompt)
+    state, info = issue_state(a.issue, seq, branches, now)
+    ctx, deny, ctx_names = bounded_context(info)
+    if deny:  # before --model: the option takes several values and must not eat the prompt
+        cmd[-2:-2] = ["--disallowedTools", *deny]
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + ctx + prompt)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,
              "seq": seq, "name": name, "parent": parent, "model": a.model,
-             "prompt": prompt[:300]}
+             "prompt": prompt[:300], "context": ctx_names, "deny": deny}
     if r.returncode or not m:
         log({**entry, "result": "failed", "rc": r.returncode, "out": (r.stdout + r.stderr)[-300:]})
         print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)

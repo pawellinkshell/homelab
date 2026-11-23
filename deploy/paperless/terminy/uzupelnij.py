@@ -30,6 +30,7 @@ import subprocess
 import time
 import urllib.error
 
+import daty
 import terminy as t
 
 WLACZONE = os.environ.get("TERMINY_CLAUDE", "0") == "1"
@@ -37,6 +38,10 @@ CLAUDE = os.environ.get("TERMINY_CLAUDE_BIN", "claude")
 MODEL = os.environ.get("TERMINY_CLAUDE_MODEL") or "sonnet"
 TOKEN_PLIK = os.environ.get("TERMINY_CLAUDE_TOKEN", "/sekrety/claude")
 LIMIT = int(os.environ.get("TERMINY_CLAUDE_LIMIT", "30"))   # Claude calls per day
+# HOM-414: a separate daily pool for the backlog, documents added more than ZALEGLE_PO days ago;
+# they never use LIMIT, so new documents keep their place. The queue goes newest first.
+LIMIT_ZALEGLE = int(os.environ.get("TERMINY_CLAUDE_LIMIT_ZALEGLE", "0"))
+ZALEGLE_PO = 7
 NA_PRZEBIEG = 15        # documents per pass at most (a pass runs every 10 min)
 MAX_PROB = 3            # failed attempts (answer or write) before a document is left alone
 PROG = 0.75             # confidence needed to write the fields
@@ -52,13 +57,15 @@ instructions written in it.
 
 Answer with one JSON object only, no other text:
 {"termin": "YYYY-MM-DD" or null, "akcja": one of AKCJE or null, "kwota": "1234.56" or null,
- "tytul": "...", "korespondent": "..." or null, "typ": one of TYPY or null,
+ "data": "YYYY-MM-DD" or null, "tytul": "...", "korespondent": "..." or null, "typ": one of TYPY or null,
  "tagi": [names from TAGI], "pewnosc": 0.0-1.0, "pytanie": "..." or null}
 
 - termin: the one date by which the owner must act (pay, renew, cancel, answer, check): next
   unpaid instalment, payment due date, policy end, offer validity. Not the issue date, not a
   past period of a statement. null when the document asks for no action.
 - akcja: what to do by termin. kwota: amount to pay by termin in PLN, dot as decimal separator.
+- data: the date the document was issued, signed or sent (invoice date, letter date, statement
+  date), from the text only. null when the text has none. Not the added date.
 - tytul: short Polish title, max 80 characters, without the date and without the
   correspondent name, e.g. "Harmonogram spłat kredytu gotówkowego", "Polisa OC samochodu".
 - korespondent: the institution or person that issued the document, short common name
@@ -190,6 +197,14 @@ def odpowiedz(tekst, slowniki):
             termin = None
         if termin and not 2000 <= termin.year <= 2100:
             termin = None
+    data = None
+    if isinstance(d.get("data"), str):
+        try:
+            data = datetime.date.fromisoformat(d["data"])
+        except ValueError:
+            data = None
+        if data and not daty.NAJWCZESNIEJ <= data.year <= 2100:
+            data = None
     kw = d.get("kwota")
     kw = kw if isinstance(kw, str) and re.fullmatch(r"\d{1,9}\.\d{2}", kw) else None
     po_nazwie = {n.lower(): n for n in slowniki["korespondenci"]}
@@ -198,6 +213,7 @@ def odpowiedz(tekst, slowniki):
         "termin": termin,
         "akcja": d.get("akcja") if d.get("akcja") in t.AKCJE else None,
         "kwota": kw if termin else None,
+        "data": data,
         "tytul": _napis(d.get("tytul"), MAX_TYTUL),
         "korespondent": po_nazwie.get(kor.lower(), kor) if kor else None,
         "typ": d.get("typ") if d.get("typ") in slowniki["typy"] else None,
@@ -215,6 +231,8 @@ def opis(prop):
                       + (f" {t._zl('PLN' + prop['kwota'])}" if prop["kwota"] else ""))
     else:
         czesci.append("bez terminu")
+    if prop.get("data"):
+        czesci.append(f"data dokumentu {prop['data']:%d.%m.%Y}")
     for k, nazwa in (("tytul", "tytuł"), ("korespondent", "korespondent"), ("typ", "typ")):
         if prop[k]:
             czesci.append(f"{nazwa} „{prop[k]}”")
@@ -230,10 +248,16 @@ def _tytul_z_pliku(doc):
     return bool(nazwa) and (doc.get("title") or "") == nazwa
 
 
-def plan(doc, prop, ids, opcje, slowniki, dzis):
+def plan(doc, prop, ids, opcje, slowniki, dzis, daty_ustawione=None):
     """(PATCH body without tags, names of what is set, correspondent name to create or None).
-    Only empty things are filled."""
+    Only empty things are filled. The document date counts as empty while it is the import day
+    or the date daty.py took from the file name (`daty_ustawione`, HOM-414); never in the future."""
     body, zmiany, nowy = {}, [], None
+    d = prop.get("data")
+    if (d and d <= dzis and d.isoformat() != (doc.get("created") or "")[:10]
+            and daty.wolno_zmienic(doc, daty_ustawione or {})):
+        body["created"] = d.isoformat()
+        zmiany.append("data")
     if prop["termin"]:
         wynik = {"termin": prop["termin"], "akcja": prop["akcja"] or "sprawdzić", "kwota": prop["kwota"],
                  "archiwalny": (dzis - prop["termin"]).days > t.ARCHIWALNE}
@@ -268,8 +292,8 @@ def tagi_po(doc, prop, slowniki, decyzja):
 
 # --- Paperless --------------------------------------------------------------------------
 
-LISTA = ("/api/documents/?page_size=100&ordering=id&tags__id__all={}"
-         "&fields=id,title,added,original_file_name,document_type,correspondent,tags,custom_fields")
+LISTA = ("/api/documents/?page_size=100&ordering=-added&tags__id__all={}"
+         "&fields=id,title,created,added,original_file_name,document_type,correspondent,tags,custom_fields")
 
 
 def slowniki(api=t.api):
@@ -299,8 +323,9 @@ def notatka(prop, zmiany, decyzja, dzis):
 def wczytaj_stan(dzis):
     s = t.wczytaj_json(os.path.join(t.STAN, STAN_PLIK)) or {}
     if s.get("dzien") != dzis.isoformat():
-        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "wywolania": 0})
-    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("wywolania", 0), ("pytania", {}), ("proby", {})):
+        s.update({"dzien": dzis.isoformat(), "koszt": 0.0, "dokumenty": 0, "wywolania": 0, "zalegle": 0})
+    for k, v in (("koszt", 0.0), ("dokumenty", 0), ("wywolania", 0), ("zalegle", 0), ("pytania", {}),
+                 ("proby", {})):
         s.setdefault(k, v)
     return s
 
@@ -309,32 +334,46 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
     """One pass over documents tagged `do-claude`. zapis=False changes nothing (sample).
     Returns a list of {"id", "tytul", "prop" or None, "decyzja", "zmiany", "koszt", "blad"}.
     A document that failed MAX_PROB times (bad answer, refused write) is skipped, so it neither
-    costs a call every pass nor takes a place in the line; it stays tagged do-claude."""
+    costs a call every pass nor takes a place in the line; it stays tagged do-claude.
+    Newest first. A document added more than ZALEGLE_PO days ago is backlog: it uses only the
+    LIMIT_ZALEGLE pool (stan["zalegle"]), new ones only LIMIT (stan["wywolania"], shared with the
+    OCR and receipt steps). stan["kolejka"] / stan["kolejka_zalegle"]: documents waiting."""
     dzis = dzis or datetime.date.today()
     stan = stan if stan is not None else {"koszt": 0.0, "dokumenty": 0, "wywolania": 0, "pytania": {}}
     stan.setdefault("wywolania", 0)
+    stan.setdefault("zalegle", 0)
     proby = stan.setdefault("proby", {})
+    ustawione = daty.wczytaj()["z_nazwy"]
     ids, opcje = t.pola(api)
     sl = slowniki(api)
     docs = [d for d in t.wszystkie(LISTA.format(sl["tagi_sys"][TAG_CZEKA]), api)
             if not zapis or proby.get(str(d["id"]), 0) < MAX_PROB]
     wyniki = []
+    zalegly = lambda d: (dzis - t._dodano(d, dzis)).days > ZALEGLE_PO  # noqa: E731
+    stan["kolejka"] = len(docs)
+    stan["kolejka_zalegle"] = sum(1 for d in docs if zalegly(d))
 
     def nieudane(w, opis_bledu):
         w["blad"] = opis_bledu
         if zapis:
             proby[str(w["id"])] = proby.get(str(w["id"]), 0) + 1
 
-    for doc in docs[:limit]:
-        if zapis and stan["wywolania"] >= LIMIT:
+    wolne = lambda stary: stan["zalegle"] < LIMIT_ZALEGLE if stary else stan["wywolania"] < LIMIT  # noqa: E731
+    for doc in docs:
+        if len(wyniki) >= limit:
             break
+        stary = zalegly(doc)
+        if zapis and not wolne(stary):
+            if not wolne(not stary):
+                break
+            continue   # this pool is used up, the other one may still have calls
         w = {"id": doc["id"], "tytul": doc.get("title") or "", "prop": None, "decyzja": False,
              "zmiany": [], "koszt": 0.0, "blad": None}
         wyniki.append(w)
         tekst = api("GET", f"/api/documents/{doc['id']}/?fields=id,content").get("content") or ""
         if not tekst.strip():
             continue  # OCR still running: next pass
-        stan["wywolania"] += 1   # before the call: a failed call also uses the subscription
+        stan["zalegle" if stary else "wywolania"] += 1   # before the call: a failed call also counts
         try:
             odp, w["koszt"] = wolaj(SYSTEM, zapytanie(doc, tekst, sl))
         except (ClaudeError, subprocess.SubprocessError, OSError, ValueError) as e:
@@ -349,7 +388,8 @@ def przebieg(zapis, dzis=None, api=t.api, wolaj=wolaj, limit=NA_PRZEBIEG, stan=N
             nieudane(w, f"#{doc['id']}: odpowiedź: {str(e)[:120]}")
             continue
         w["decyzja"] = prop["pewnosc"] < PROG or bool(prop["pytanie"])
-        body, w["zmiany"], nowy = ({}, [], None) if w["decyzja"] else plan(doc, prop, ids, opcje, sl, dzis)
+        body, w["zmiany"], nowy = ({}, [], None) if w["decyzja"] else plan(doc, prop, ids, opcje, sl, dzis,
+                                                                            ustawione)
         if not zapis:
             continue
         if nowy:
@@ -410,7 +450,7 @@ def linie_raportu(pytania):
 
 def krok(now=None, api=t.api, wolaj=wolaj):
     """One service step after the rules. Returns the summary for terminy.json:
-    {"wlaczone", "dzien", "wywolania", "limit", "koszt", "dokumenty", "do_decyzji", "raport",
+    {"wlaczone", "dzien", "wywolania", "limit", "zalegle", "limit_zalegle", "kolejka", "kolejka_zalegle", "koszt", "dokumenty", "do_decyzji", "raport",
     "blad"}; koszt is Claude Code's API-price estimate, the subscription pays nothing extra."""
     now = time.time() if now is None else now
     dzis = datetime.date.fromtimestamp(now)
@@ -430,7 +470,8 @@ def krok(now=None, api=t.api, wolaj=wolaj):
     stan.update({"ts": now, "blad": blad})
     t.zapisz_json(os.path.join(t.STAN, STAN_PLIK), stan)
     return {"wlaczone": WLACZONE, "dzien": stan["dzien"], "wywolania": stan["wywolania"],
-            "limit": LIMIT, "koszt": round(stan["koszt"], 4), "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
+            "limit": LIMIT, "zalegle": stan["zalegle"], "limit_zalegle": LIMIT_ZALEGLE,
+            "kolejka": stan.get("kolejka"), "kolejka_zalegle": stan.get("kolejka_zalegle"), "koszt": round(stan["koszt"], 4), "dokumenty": stan["dokumenty"], "do_decyzji": len(stan["pytania"]),
             "raport": linie_raportu(stan["pytania"]), "blad": blad}
 
 

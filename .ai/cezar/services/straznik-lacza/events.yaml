@@ -1,0 +1,15 @@
+# Link guard events (HOM-385): what the service emits and consumes, with the carrier that
+# exists today (file, folder, API). Names <context>.<noun>.<past verb>. `status: proposed` =
+# no code writes a carrier yet.
+service: straznik-lacza
+emits:
+  - name: network.link.recovered
+    carrier: journal of straznik-lacza.service (break length and steps)
+    consumers: [owner]
+  - name: network.link.lost
+    carrier: unit straznik-lacza.service failed (exit 1) until the next good run
+    consumers: [owner]
+consumes:
+  - name: integration.pr.merged
+    carrier: origin/main; `ssh pve-op deploy straznik-lacza` installs the manifest files on its targets
+    producer: agent-factory
