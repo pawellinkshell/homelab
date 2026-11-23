@@ -7,14 +7,18 @@ code_refs: [deploy/jellyfin/**, .ai/cezar/services/jellyfin/events.yaml, .ai/cez
 docs: [deploy/jellyfin/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
+sources:
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L22", x-homelab-sha: "706f1971fbc9"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L28", x-homelab-sha: "ba36c37fc9fb"}
 ---
 # Jellyfin (service card)
 
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 101 `/opt/jellyfin`, `http://192.168.51.12:8096` (LAN address only, invariant `lan-only-on-ct101`); off home through the Tailscale sidecar `movies`.
+- CT 101 `/opt/jellyfin`, `http://192.168.51.12:8096`[^c-port] (LAN address only, invariant `lan-only-on-ct101`); off home through the Tailscale sidecar `movies`.
 - Films `/mnt/crucial/media/filmy` mounted read-only; uploads come from [filebrowser](../filebrowser/card.md) (`media.film.uploaded`), then a library scan.
+- Image pin `jellyfin/jellyfin:12.4`[^c-image] (Renovate bumps it; host must match).
 - Intel QSV transcoding via `/dev/dri/renderD128`; cache `/mnt/crucial/cache/jellyfin` (rebuildable, no backup by design).
 - Manifest + pve-op `[apps]`; Renovate merges non-major image bumps and renowacja deploys them (HOM-213).
 - Backup: `/opt/jellyfin` (config, ts-state) in vzdump CT 101; films in PBS `host/media-library-auto`.
