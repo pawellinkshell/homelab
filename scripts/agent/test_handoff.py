@@ -67,6 +67,7 @@ class HandoffTest(unittest.TestCase):
                     "HANDOFF_LINEAR": str(lin),
                     "FAKE_LINEAR": str(self.tmp / "linear.json"),
                     "HANDOFF_MEMORY_DIR": str(self.tmp / "mem"),
+                    "KONTEKST_MEMORY_DIR": str(self.tmp / "agents"),  # HOM-514, created per test
                     "HANDOFF_DISABLED_FILE": str(self.tmp / "disabled"),
                     "HANDOFF_LOG": str(self.tmp / "log.jsonl"),
                     "HANDOFF_DAILY_LIMIT": "2",
@@ -303,6 +304,8 @@ class HandoffTest(unittest.TestCase):
 
     def test_bounded_context_from_label(self):
         # HOM-381: label Obszar/paperless → service folder in the prompt, other MCP denied
+        (self.tmp / "agents").mkdir()
+        (self.tmp / "agents" / "paperless.md").write_text("trap: consume/poczta must exist\n")
         self.linear_answer([])
         d = json.loads((self.tmp / "linear.json").read_text())
         d["issue"]["labels"] = {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},
@@ -319,6 +322,20 @@ class HandoffTest(unittest.TestCase):
         self.assertNotIn("mcp__paperless", args)
         self.assertLess(args.index("--disallowedTools"), args.index("--model opus"))
         self.assertEqual(self.log()[-1]["context"], ["service:paperless"])
+        # HOM-514: a service agent gets its own memory, not the global MEMORY.md
+        self.assertIn("--- agent memory (HOM-514) ---", p)
+        self.assertIn('--settings {"autoMemoryEnabled": false}', args)
+        self.assertLess(args.index("--settings"), args.index("--model opus"))
+        self.assertIn("trap: consume/poczta must exist", p)
+
+    def test_no_memory_dir_keeps_global_memory(self):
+        # HOM-514 review: without the agent memory dir, the block has no memory part and
+        # the session keeps the global MEMORY.md (no --settings)
+        self.linear_answer([], description="Obszar: paperless\n")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertIn("service `paperless`", self.prompt_of())
+        self.assertNotIn("agent memory", self.prompt_of())
+        self.assertNotIn("--settings", (self.tmp / "args").read_text())
 
     def test_bounded_context_from_description_and_none(self):
         self.linear_answer([], description="Opis\nObszar: smart-home\n")
@@ -326,10 +343,19 @@ class HandoffTest(unittest.TestCase):
         p = self.prompt_of()
         self.assertIn("Obszar/smart-home → domain `home`", p)
         self.assertIn("--disallowedTools mcp__paperless mcp__przegladarka", (self.tmp / "args").read_text())
+        self.assertNotIn("--settings", (self.tmp / "args").read_text())  # domain: global memory stays
         self.linear_answer([])
         self.run_h("--issue", "HOM-83", "Implement HOM-83 now")
         self.assertNotIn("Bounded Context", self.prompt_of(2))
         self.assertEqual((self.tmp / "args").read_text().count("--disallowedTools"), 1)
+
+    def test_bounded_context_candidates(self):
+        # HOM-514: several agents fit → the session is told and the log lists them
+        self.linear_answer([], description="Zmiana deploy/paperless/a i deploy/firefly/b\n")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertIn("several agents fit this task (firefly, paperless)", self.prompt_of())
+        self.assertEqual(self.log()[-1]["context"], ["candidates:firefly", "candidates:paperless"])
+        self.assertNotIn("--settings", (self.tmp / "args").read_text())
 
     def test_issue_state_when_linear_fails(self):
         # no answer file: the fake CLI fails; the handoff still starts
