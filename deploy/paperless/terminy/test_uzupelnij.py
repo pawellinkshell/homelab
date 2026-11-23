@@ -131,6 +131,56 @@ class Przebieg(unittest.TestCase):
         u.przebieg(True, DZIS, self.api, claude, stan=stan)
         self.assertEqual(stan["wywolania"], u.LIMIT)   # a failed call counts too
 
+    def test_data_dokumentu_tylko_zamiast_dnia_importu(self):
+        # HOM-414: doc 1 is dated by import day, doc 3 has the owner's date
+        self.api.docs[1]["created"] = "2026-11-11"
+        self.api.docs[3]["created"] = "2025-05-05"
+        u.przebieg(True, DZIS, self.api, Claude(odp(data="2024-07-26"), odp(data="2024-07-26")),
+                   stan={"koszt": 0.0, "dokumenty": 0, "pytania": {}})
+        p = dict(self.api.patches)
+        self.assertEqual(p[1]["created"], "2024-07-26")
+        self.assertNotIn("created", p[3])
+        self.assertIn("data, termin", self.api.notes[0][1])
+        self.assertIn("data dokumentu 26.07.2024", self.api.notes[0][1])
+
+    def test_data_z_nazwy_pliku_mozna_poprawic_nie_przyszla(self):
+        self.api.docs[1]["created"] = "2024-07-20"
+        self.api.docs[3]["created"] = "2026-11-11"
+        with tempfile.TemporaryDirectory() as tmp:
+            stary, t.STAN = t.STAN, tmp
+            try:
+                t.zapisz_json(os.path.join(tmp, "daty.json"), {"z_nazwy": {"1": "2024-07-20"}})
+                u.przebieg(True, DZIS, self.api, Claude(odp(data="2024-07-26"), odp(data="2026-12-01")),
+                           stan={"koszt": 0.0, "dokumenty": 0, "pytania": {}})
+            finally:
+                t.STAN = stary
+        p = dict(self.api.patches)
+        self.assertEqual(p[1]["created"], "2024-07-26")
+        self.assertNotIn("created", p[3])   # a date after today is not a document date
+        self.assertIsNone(u.odpowiedz(odp(data="1985-01-01"), sl())["data"])
+        self.assertIsNone(u.odpowiedz(odp(data="26.07.2024"), sl())["data"])
+
+    def test_zalegle_maja_osobna_pule(self):
+        # doc 1 added a month before DZIS: backlog; doc 3 new
+        self.api.docs[1]["added"] = "2026-10-12T10:00:00+01:00"
+        stan = {"koszt": 0.0, "dokumenty": 0, "wywolania": 0, "zalegle": 0, "pytania": {}}
+        stary = u.LIMIT_ZALEGLE
+        self.addCleanup(setattr, u, "LIMIT_ZALEGLE", stary)
+        u.LIMIT_ZALEGLE = 0
+        claude = Claude(odp())
+        wyniki = u.przebieg(True, DZIS, self.api, claude, stan=stan)
+        self.assertEqual([w["id"] for w in wyniki], [3])   # backlog pool off: only the new one
+        self.assertEqual((stan["wywolania"], stan["zalegle"], stan["kolejka"], stan["kolejka_zalegle"]),
+                         (1, 0, 2, 1))
+        u.LIMIT_ZALEGLE = 5
+        stan["wywolania"] = u.LIMIT   # new pool used up: backlog still runs
+        self.api.docs[3]["tags"] = [50]
+        wyniki = u.przebieg(True, DZIS, self.api, Claude(odp()), stan=stan)
+        self.assertEqual([w["id"] for w in wyniki], [1])
+        self.assertEqual((stan["wywolania"], stan["zalegle"]), (u.LIMIT, 1))
+        stan["zalegle"] = 5
+        self.assertEqual(u.przebieg(True, DZIS, self.api, Claude(), stan=stan), [])
+
     def test_odmowa_zapisu_bez_notatki_i_najwyzej_trzy_proby(self):
         self.api.odmowa = {1}
         stan = {"koszt": 0.0, "dokumenty": 0, "pytania": {}}
