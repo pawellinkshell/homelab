@@ -78,7 +78,7 @@ Jak to działa:
 
 - HA widzi Aqarę przez most Matter M3 (pilot wyżej). Od 16.11 integracja **Matter** w HA ma też urządzenia IKEA DIRIGERA ([HOM-263](https://linear.app/pawel-linkshell-homelab/issue/HOM-263)), a IKEA jest już w Apple Home natywnie. Dlatego szablon bierze z integracji Matter tylko encje urządzeń, których producent (pole „Producent” urządzenia w HA) zawiera „Aqara” albo „Lumi” (dawna nazwa firmy) ([HOM-325](https://linear.app/pawel-linkshell-homelab/issue/HOM-325)). Hue jest w HA przez integrację Hue, więc do filtra nie wpada.
 - HomeKit Bridge nie umie filtrować po integracji ani po urządzeniu, tylko po liście encji. Listę robi szablon niżej: właściciel wkleja go w HA (Narzędzia deweloperskie → Szablon), a wynik (gotowy YAML) dopisuje na końcu `configuration.yaml`. Listy encji nie trzymamy w repo: agent nie ma dostępu do HA, a lista zmienia się z urządzeniami. Lista jest stała: nowe urządzenie Aqara trafi do Apple Home dopiero po ponownym uruchomieniu szablonu i podmianie bloku. Encji innych producentów (IKEA i kolejne huby w Matter) nie trzeba usuwać ręcznie: szablon je pomija i w drugiej linii wyniku podaje, ilu encji jakiego producenta nie wziął. Jeśli w tej linii jest producent urządzenia Aqara (np. scena „Włącz gniazdka” z innym wpisem), dopisać jego nazwę małymi literami do `producenci_aqara` i uruchomić szablon ponownie.
-- Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Jeśli w wyniku trafi się przełącznik ustawień (np. dioda, blokada dziecięca), wystarczy usunąć jego linię przed wklejeniem. Przełącznik sceny Aqara „Włącz gniazdka” (M3 wystawia scenę jako przełącznik) zostaje celowo: Siri może ją uruchomić. Gdy szablon nie znajdzie żadnej encji, zamiast YAML-a wypisze błąd: pustego filtra nie wklejać, bo HomeKit Bridge wystawiłby wtedy wszystkie encje HA. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
+- Szablon bierze światła, przełączniki, rolety, wentylatory, termostaty, zamki, czujniki ruchu, otwarcia i zalania oraz czujniki temperatury, wilgotności, jasności i jakości powietrza. Pomija baterie, moc, napięcie i przyciski (Apple Home ich nie pokazuje albo by zaśmiecały). Pomija też przełączniki ustawień z listy `pomijane` (np. `reverse_motor_direction` rolet E1: kliknięcie w Dom odwróciłoby kierunek silnika). Jeśli w wyniku trafi się inny przełącznik ustawień (np. dioda, blokada dziecięca), dopisać fragment jego nazwy do `pomijane`. Przełącznik sceny Aqara „Włącz gniazdka” (M3 wystawia scenę jako przełącznik) zostaje celowo: Siri może ją uruchomić. Gdy szablon nie znajdzie żadnej encji, zamiast YAML-a wypisze błąd: pustego filtra nie wklejać, bo HomeKit Bridge wystawiłby wtedy wszystkie encje HA. Pierwsza linia wyniku podaje liczbę encji: jeden most HomeKit mieści **150** akcesoriów.
 - Most nazywa się „HA Aqara”, działa w HA (VM 100, `192.168.51.11`) na porcie **21063** i ogłasza się przez mDNS w tej samej sieci co HomePod; HA OS nie ma zapory, więc nic nie trzeba otwierać. `advertise_ip` wymusza adres LAN (HA ma też wewnętrzne sieci Dockera).
 - **Nazwy** akcesoriów w Apple Home to nazwy encji z HA (z mostu M3, czyli jak w aplikacji Aqara). **Pomieszczeń** HomeKit Bridge nie przenosi: przy parowaniu Dom pyta o pokój dla każdego akcesorium (można przypisać od razu albo później). Siri działa po nazwie także bez pokoju.
 - Kod parowania pokazuje HA w powiadomieniu (kod QR). **Nie zapisujemy go nigdzie** (repo, Linear, czat).
@@ -91,14 +91,17 @@ Szablon (HA → Narzędzia deweloperskie → Szablon; wynik po prawej):
 {%- set klasy_sensor = ['temperature', 'humidity', 'illuminance', 'carbon_dioxide', 'pm25', 'pm10'] -%}
 {%- set klasy_binary = ['motion', 'occupancy', 'presence', 'door', 'window', 'opening', 'garage_door', 'moisture', 'smoke', 'gas', 'carbon_monoxide'] -%}
 {%- set producenci_aqara = ['aqara', 'lumi'] -%}
-{%- set ns = namespace(encje=[], pominieci=[], aqara=false) -%}
+{%- set pomijane = ['reverse_motor_direction'] -%}
+{%- set ns = namespace(encje=[], pominieci=[], aqara=false, ustawienie=false) -%}
 {%- for e in integration_entities('matter') | sort -%}
   {%- set d = e.split('.')[0] -%}
   {%- set k = state_attr(e, 'device_class') -%}
   {%- set p = (device_attr(e, 'manufacturer') or '-') | string -%}
   {%- set ns.aqara = false -%}
   {%- for a in producenci_aqara if a in p | lower -%}{%- set ns.aqara = true -%}{%- endfor -%}
-  {%- if d in domeny and (d != 'sensor' or k in klasy_sensor) and (d != 'binary_sensor' or k in klasy_binary) -%}
+  {%- set ns.ustawienie = false -%}
+  {%- for x in pomijane if x in e -%}{%- set ns.ustawienie = true -%}{%- endfor -%}
+  {%- if d in domeny and not ns.ustawienie and (d != 'sensor' or k in klasy_sensor) and (d != 'binary_sensor' or k in klasy_binary) -%}
     {%- if ns.aqara -%}
       {%- set ns.encje = ns.encje + [e] -%}
     {%- else -%}
@@ -124,6 +127,8 @@ homekit:
 ```
 
 Sprawdzenie (agent, z CT 103): w mDNS pojawia się usługa `_hap._tcp` z adresu `192.168.51.11`, port 21063, po sparowaniu z flagą `sf=0`.
+
+**Wynik 23.11.2026 (HOM-325):** szablon dał 103 encje; pominięte „IKEA of Sweden 14”. Właściciel wkleił blok bez 9 przełączników `…_reverse_motor_direction*` (94 encje; od tej wersji szablon pomija je sam), zrestartował HA, sparował most „HA Aqara” w aplikacji Dom i usunął stary mostek „Hall Hub M3”. Urządzenia Aqara odpowiadają, IKEA nie jest zdublowana. mDNS z CT 103: `_hap._tcp` „HA Aqara DD00D3” z `192.168.51.11`, port 21063, `sf=0` (sparowany).
 
 Cofnięcie: usunąć blok `homekit:` z `configuration.yaml`, zrestartować HA, w aplikacji Dom usunąć mostek „HA Aqara”.
 
