@@ -53,8 +53,11 @@ word) is in the document text. One such transaction -> link; several -> the clos
 manual list; none, but the largest amount alone fits a transaction within 3 days -> manual list
 with that candidate (never linked on the amount alone). Documents of one day with fewer amounts
 go first (the invoice before its itemised breakdown). No amount, a document from before the
-first Firefly withdrawal, or no candidate for a document that does not look like a payment ->
-statuses off the manual list (`bez-kwoty`, `przed-firefly`, `bez-transakcji`).
+first Firefly withdrawal, a document older than a year (mail archive) or one that does not look
+like a payment with no candidate -> statuses off the manual list (`bez-kwoty`, `przed-firefly`,
+`bez-transakcji`). A document date equal to its import day (`added`) and more than 3 days after
+the mail it came in (odsiew's file name) is Paperless's fallback, not the document's date ->
+`data-niepewna`, looked at again when the date in Paperless changes.
 Key in the state: `zal-<document id>`.
 
 Standard library only. Tokens come from files and are never logged.
@@ -132,6 +135,10 @@ ATTACH_WINDOW = (-5, 45)      # booked days after the document date: card paymen
 ATTACH_AMOUNT_ONLY = 3        # amount-only candidate within this many days -> manual list, never linked
 ATTACH_TEXT = 20000           # characters of the OCR text read per document
 ATTACH_PAGE = 100             # documents per Paperless request
+ATTACH_LIST_DAYS = 365        # older unmatched documents stay off the manual list (mail archive)
+ATTACH_LATE = 3               # document date = import day, days after its mail: not the real date
+# odsiew's file name of a mail PDF: poczta-<domain>-<mail date YYYYMMDD>-<sha prefix>.pdf (HOM-108)
+ATTACH_FILE = re.compile(r"poczta-[a-z0-9.-]*-(\d{8})-[0-9a-f]{10}\.pdf")
 # Words of a counterparty that say nothing about who it is (bank wording, legal forms, cities).
 ATTACH_STOP = frozenset("""
 polska poland spolka spzoo akcyjna oddzial sklep store shop online internet przelew platnosc
@@ -596,17 +603,37 @@ def attachment_docs(recs, today, token, opener=urllib.request.urlopen):
         return [], {}, None
     listed = paperless_list("documents", {"tags__id__all": tag, "fields": "id,created", "ordering": "id"},
                             token, opener)
-    todo = [x["id"] for x in listed
-            if due({"data": str(x.get("created") or "")[:10]}, recs.get(f"zal-{x['id']}", {}), today)]
+    def todo_doc(x):
+        rec, day = recs.get(f"zal-{x['id']}", {}), str(x.get("created") or "")[:10]
+        # a changed document date (fixed by hand or by HOM-414) is a new look at the document
+        return due({"data": day}, rec, today) or (rec.get("data") not in (None, day)
+                                                  and rec.get("status") != "polaczono")
+
+    todo = [x["id"] for x in listed if todo_doc(x)]
     if not todo:
         return [], {}, None
     docs = []
     for i in range(0, len(todo), ATTACH_PAGE):
         docs += paperless_list("documents", {"id__in": ",".join(map(str, todo[i:i + ATTACH_PAGE])),
-                                             "fields": "id,created,document_type,custom_fields,content"},
+                                             "fields": "id,created,added,document_type,custom_fields,content,original_file_name"},
                                token, opener)
-    types = {t["id"]: t["name"] for t in paperless_list("document_types", {"fields": "id,name"}, token, opener)}
+    try:   # `dopasowanie` has no view_documenttype (least privilege): then the text words decide
+        types = {t["id"]: t["name"] for t in paperless_list("document_types", {"fields": "id,name"}, token, opener)}
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+        types = {}
     return docs, types, first_id("custom_fields", "Kwota")
+
+
+def mail_day(doc):
+    """The date of the mail a PDF came in (odsiew's file name), else None. Used only to tell
+    that the document date is wrong (Paperless falls back to the import day), never as a date."""
+    m = ATTACH_FILE.fullmatch(str(doc.get("original_file_name") or ""))
+    try:
+        return datetime.datetime.strptime(m.group(1), "%Y%m%d").date() if m else None
+    except ValueError:
+        return None
 
 
 def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawals,
@@ -643,13 +670,18 @@ def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawa
         if not kwoty:
             rec.update(status="bez-kwoty", powod="brak kwoty w dokumencie", kandydaci=[])
             continue
+        sent = mail_day(doc)
+        if sent and (day - sent).days > ATTACH_LATE and str(doc.get("added") or "")[:10] == str(day):
+            rec.update(status="data-niepewna", powod="data dokumentu późniejsza niż mail", kandydaci=[])
+            continue
         if first is None or str(day + datetime.timedelta(days=ATTACH_WINDOW[1])) < first:
             rec.update(status="przed-firefly", powod="dokument sprzed transakcji w Firefly", kandydaci=[])
             continue
         tx, reason, cands = match_attachment(day, kwoty, text, txs)
         if tx is None:
+            recent = (today - day).days <= ATTACH_LIST_DAYS
             status = ("inny-dokument" if reason == "kandydat ma już inny odnośnik"
-                      else "do-decyzji" if reason != "brak transakcji" or looks_like_payment(doc, types)
+                      else "do-decyzji" if recent and (reason != "brak transakcji" or looks_like_payment(doc, types))
                       else "bez-transakcji")
             rec.update(status=status, powod=reason, kandydaci=cands)
             continue

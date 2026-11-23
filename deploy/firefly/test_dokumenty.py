@@ -609,9 +609,10 @@ class Sync(unittest.TestCase):
             d.fetch_tx("8", "tok", opener=broken)
 
 
-def zal(id_, created="2026-11-05", content="", typ=None, kwota=None):
+def zal(id_, created="2026-11-05", content="", typ=None, kwota=None, plik=None):
     fields = [{"field": 3, "value": kwota}] if kwota else []
-    return {"id": id_, "created": created, "document_type": typ, "custom_fields": fields, "content": content}
+    return {"id": id_, "created": created, "document_type": typ, "custom_fields": fields, "content": content,
+            "original_file_name": plik or f"poczta-orange.pl-{created.replace('-', '')}-0123456789.pdf"}
 
 
 def ztx(id_, date, amount, dest, url="", split=False):
@@ -697,6 +698,20 @@ class Attachments(unittest.TestCase):
                          {"zal-10": "bez-kwoty", "zal-11": "przed-firefly", "zal-12": "bez-transakcji"})
         self.assertEqual(d.decisions({"wpisy": recs}), [])
 
+    def test_import_day_date_and_old_archive(self):
+        late = zal(10, created="2026-11-19", content="Faktura empik razem 20,00",
+                   plik="poczta-empik.com-20190321-29cac6208a.pdf")
+        late["added"] = "2026-11-19T22:10:01+01:00"
+        due_date = zal(12, created="2026-11-19", content="Faktura empik razem 20,00", typ=1,
+                       plik="poczta-empik.com-20261101-29cac6208a.pdf")   # OCR took a later date: kept
+        old = zal(11, created="2024-03-01", content="Faktura empik razem 20,00", typ=1)
+        recs, _, written = self.go([late, old, due_date], [ztx(1, "2024-01-02", 5.0, "Sklep")])
+        self.assertEqual(written, [])
+        self.assertEqual((recs["zal-10"]["status"], recs["zal-11"]["status"], recs["zal-12"]["status"]),
+                         ("data-niepewna", "bez-transakcji", "do-decyzji"))
+        self.assertEqual(d.mail_day({"original_file_name": "poczta-x.pl-20191399-0123456789.pdf"}), None)
+        self.assertEqual(d.mail_day({"original_file_name": "skan.pdf"}), None)
+
     def test_invoice_before_its_breakdown_and_one_doc_per_transaction(self):
         invoice = zal(10, content="Orange faktura do zapłaty 79,99")
         breakdown = zal(9, content="Orange szczegóły 0,25 1,10 79,99 3,00")
@@ -726,7 +741,7 @@ class Attachments(unittest.TestCase):
             def __exit__(self, *a):
                 return False
 
-        seen = []
+        seen, forbid, wanted = [], False, {"1,3"}
 
         def opener(req, timeout):
             url = urllib.parse.urlparse(req.full_url)
@@ -738,6 +753,8 @@ class Attachments(unittest.TestCase):
             elif url.path == "/api/custom_fields/":
                 body = {"results": [{"id": 3, "name": "Kwota"}]}
             elif url.path == "/api/document_types/":
+                if forbid:
+                    raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
                 body = {"results": [{"id": 1, "name": "Faktura"}]}
             elif "tags__id__all" in q:
                 self.assertEqual(q["tags__id__all"], "48")
@@ -745,13 +762,21 @@ class Attachments(unittest.TestCase):
                          "next": "x"} if q["page"] == "1" else
                         {"results": [{"id": 3, "created": "2026-11-11"}], "next": None})
             else:
-                self.assertEqual(q["id__in"], "1,3")
+                self.assertIn(q["id__in"], wanted)
                 body = {"results": [zal(1), zal(3)]}
             return Resp(json.dumps(body).encode())
 
-        recs = {"zal-2": {"status": "przed-firefly"}, "zal-3": {"status": "do-decyzji"}}
+        recs = {"zal-2": {"status": "przed-firefly", "data": "2012-01-01"}, "zal-3": {"status": "do-decyzji"}}
         docs, types, kwota = REAL_ATTACHMENT_DOCS(recs, TODAY, "ptok", opener=opener)
         self.assertEqual(([x["id"] for x in docs], types, kwota), ([1, 3], {1: "Faktura"}, 3))
+        # the date of an old document changed in Paperless (HOM-414): looked at again
+        recs["zal-2"]["data"] = "2026-11-19"
+        wanted = {"1,2,3"}
+        self.assertEqual(len(REAL_ATTACHMENT_DOCS(recs, TODAY, "ptok", opener=opener)[0]), 2)
+        wanted = {"1,3"}
+        recs["zal-2"]["data"] = "2012-01-01"
+        forbid = True   # no view_documenttype: the text words decide
+        self.assertEqual(REAL_ATTACHMENT_DOCS(recs, TODAY, "ptok", opener=opener)[1], {})
 
         def no_tag(req, timeout):
             return Resp(json.dumps({"results": []}).encode())

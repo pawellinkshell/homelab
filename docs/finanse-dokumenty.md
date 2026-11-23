@@ -94,11 +94,12 @@ Poza listą do decyzji zostają:
 | Stan | Kiedy |
 |---|---|
 | `bez-kwoty` | w dokumencie nie ma żadnej kwoty (uchwała, zaświadczenie, e-recepta, bilet bez ceny) |
-| `przed-firefly` | dokument jest starszy niż najstarszy wydatek w Firefly (archiwum poczty sprzed 2025) |
-| `bez-transakcji` | brak wydatku, a dokument nie wygląda na płatność (nie jest typu „Faktura” ani „Rachunek/paragon” i nie ma słów „faktura”, „rachunek”, „do zapłaty”, „zapłacono”, „potwierdzenie zapłaty”) |
+| `przed-firefly` | dokument jest starszy niż najstarszy wydatek w Firefly |
+| `bez-transakcji` | brak wydatku, a dokument nie wygląda na płatność (nie jest typu „Faktura” ani „Rachunek/paragon” i nie ma słów „faktura”, „rachunek”, „do zapłaty”, „zapłacono”, „potwierdzenie zapłaty”) albo jest starszy niż rok (archiwum poczty) |
+| `data-niepewna` | Paperless nie odczytał daty i wpisał dzień importu, a mail jest starszy; dokument wraca do sprawdzenia, gdy data w Paperlessie się zmieni (ręcznie albo po [HOM-414](https://linear.app/pawel-linkshell-homelab/issue/HOM-414)) |
 | `inny-dokument` | pasujący wydatek ma już inny dokument |
 
-Faktura lub rachunek bez pasującego wydatku idzie na listę do decyzji („brak transakcji”). Nowe dokumenty są sprawdzane przy każdym przebiegu przez 60 dni od daty dokumentu, bo wydatek przychodzi z banku następnego dnia albo później.
+Faktura lub rachunek z ostatniego roku bez pasującego wydatku idzie na listę do decyzji („brak transakcji”). Nowe dokumenty są sprawdzane przy każdym przebiegu przez 60 dni od daty dokumentu, bo wydatek przychodzi z banku następnego dnia albo później.
 
 ### Bezpieczeństwo
 
@@ -155,6 +156,22 @@ Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do
 | Ikano | 19 | 19 | 15 | — | 4 zestawienia bez wpłat |
 
 Żadna transakcja nie dostała dwóch dokumentów. W opisie zadania kwota ZEC miała być tylko w PDF, ale w mailach od 2025 jest w treści (PDF-u ZEC nie wysyła). Spliit nie wysyła maili z paragonami (w archiwum nie ma ani jednego), więc nie ma tu czego łączyć.
+
+### Pomiar PDF-ów od firm (HOM-413, 2026-11-23, próba bez zapisu)
+
+81 dokumentów z tagiem `zalaczniki` (głównie archiwum poczty 2011–2019 z pierwszych porcji HOM-108):
+
+| Wynik | Liczba |
+|---|---|
+| połączone | 7 (4 faktury Orange, 2 faktury morele.net, potwierdzenie zapłaty czynszu) |
+| na liście do decyzji | 0 |
+| bez kwoty | 25 |
+| data niepewna (dzień importu) | 18 |
+| bez transakcji (stare albo nie płatność) | 16 |
+| sprzed Firefly | 13 |
+| drugi dokument tego samego wydatku | 2 (szczegóły bilingu Orange, druga strona potwierdzenia) |
+
+Firefly ma wydatki od 2017 roku, więc część archiwum da się połączyć. Nowe PDF-y z bieżącej poczty idą tą samą drogą co 30 min.
 
 ## Wdrożenie
 
