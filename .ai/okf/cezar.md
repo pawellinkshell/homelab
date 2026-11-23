@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
