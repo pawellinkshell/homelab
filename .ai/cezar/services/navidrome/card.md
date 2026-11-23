@@ -6,7 +6,7 @@ domain: personal-data
 code_refs: [deploy/navidrome/**, .ai/cezar/services/navidrome/events.yaml, .ai/cezar/services/navidrome/invariants.yaml, .ai/cezar/services/navidrome/agent.yaml]
 docs: [deploy/navidrome/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 sources:
   - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L21", x-homelab-sha: "47348d510c87"}
   - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L24", x-homelab-sha: "34c33fc3a1f5"}

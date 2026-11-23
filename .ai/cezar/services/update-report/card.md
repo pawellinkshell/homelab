@@ -6,7 +6,7 @@ domain: platform
 code_refs: [deploy/update-report/**, .ai/cezar/services/update-report/events.yaml, .ai/cezar/services/update-report/invariants.yaml, .ai/cezar/services/update-report/agent.yaml]
 docs: [deploy/update-report/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # update-report (service card)
 

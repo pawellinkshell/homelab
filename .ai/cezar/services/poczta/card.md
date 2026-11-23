@@ -6,7 +6,7 @@ domain: papers-and-money
 code_refs: [.ai/cezar/services/poczta/events.yaml, .ai/cezar/services/poczta/invariants.yaml, .ai/cezar/services/poczta/agent.yaml]
 docs: [docs/poczta.md, deploy/poczta/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Poczta (service card)
 

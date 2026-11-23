@@ -5,7 +5,7 @@ domain: foundations
 code_refs: [docs/service-addresses.md, deploy/straznik-lacza/**]
 docs: [docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:40:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Network and IP addresses: 192.168.51.0/24
 

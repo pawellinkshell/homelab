@@ -5,7 +5,7 @@ domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
 

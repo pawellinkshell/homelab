@@ -6,7 +6,7 @@ domain: home
 code_refs: [.ai/cezar/services/glos/events.yaml, .ai/cezar/services/glos/invariants.yaml, .ai/cezar/services/glos/agent.yaml]
 docs: [docs/asystent-glosowy.md, deploy/glos/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Głos (service card)
 

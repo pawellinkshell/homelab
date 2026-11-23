@@ -6,7 +6,7 @@ domain: foundations
 code_refs: [deploy/pocket-id/**, deploy/filebrowser/docker-compose.yml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T04:53:49Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # SSO: Pocket ID and forward auth
 

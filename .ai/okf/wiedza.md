@@ -5,7 +5,7 @@ domain: agent-factory
 code_refs: [scripts/wiedza/**, deploy/wiedza/**, deploy/claude-usage/wiedza-budowa*]
 docs: [deploy/wiedza/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # Wiedza: OKF card viewer (HOM-453)
 

@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_okf as c  # noqa: E402
@@ -16,7 +17,7 @@ description: Test card.
 code_refs: [deploy/foo/**, docs/foo.md]
 docs: [docs/foo.md]
 generated: {by: claude-code/homelab, at: 2026-11-13T00:00:00Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Foo
 """
@@ -56,6 +57,12 @@ class Validate(unittest.TestCase):
     def test_v02_updated_fails(self):
         errs = c.validate(cards(CARD.replace("generated:", "updated: 2026-11-13\ngenerated:")), ["foo"], self.tracked)
         self.assertTrue(any("'updated' is OKF v0.2" in e for e in errs), errs)
+
+    def test_stale_after_date_form(self):
+        """HOM-508: stale_after is a date (OKF v0.3 §5; okf validate warns on a date-time)."""
+        errs = c.validate(cards(CARD.replace('"2027-02-11"', "2027-02-11T00:00:00Z")), ["foo"], self.tracked)
+        self.assertTrue(any('stale_after must be a date "YYYY-MM-DD"' in e for e in errs), errs)
+        self.assertEqual(c.validate(cards(CARD.replace('"2027-02-11"', "2027-02-11")), ["foo"], self.tracked), [])
 
     def test_generated_needs_instant_and_actor(self):
         bad = CARD.replace("claude-code/homelab, at: 2026-11-13T00:00:00Z", "claude, at: 2026-11-13")
@@ -241,7 +248,8 @@ type: Decision
 description: Test decision.
 generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
 sources:
-  - {id: es, resource: docs/foo.md}
+  - {id: es, resource: "https://github.com/o/homelab/blob/main/docs/foo.md"}
+  - {id: fmt, resource: /okf-format.md}
   - {id: HOM-1, resource: "https://linear.app/x/issue/HOM-1"}
 ---
 # Decision
@@ -250,7 +258,13 @@ sources:
 
 class Memory(ServiceFolders):
     """Agent memory sub-bundles decisions/ and policies/ (HOM-452)."""
-    tracked = ["docs/foo.md"]
+    tracked = ["docs/foo.md", ".ai/okf-format.md"]
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(os.environ, {"OKF_REPO_URL": "https://github.com/o/homelab"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_ids_and_paths(self):
         self.assertEqual(c.card_id(".ai/okf/decisions/foo.md"), "decisions/foo")
@@ -265,13 +279,28 @@ class Memory(ServiceFolders):
         errs = c.validate(cards(DECISION, "policies/foo"), ["policies/foo"], self.tracked)
         self.assertTrue(any("has type: Policy" in e for e in errs), errs)
         errs = c.validate(cards(DECISION, "decisions/foo"), ["decisions/foo"], [])
-        self.assertTrue(any("resource is no tracked file: docs/foo.md" in e for e in errs), errs)
-        bad = DECISION.replace("  - {id: es, resource: docs/foo.md}\n", "  - {id: es}\n")
+        self.assertTrue(any("no tracked file of this repo: https://github.com/o/homelab/blob/main/docs/foo.md"
+                            in e for e in errs), errs)
+        bad = DECISION.replace('  - {id: es, resource: "https://github.com/o/homelab/blob/main/docs/foo.md"}\n',
+                               "  - {id: es}\n")
         errs = c.validate(cards(bad, "decisions/foo"), ["decisions/foo"], self.tracked)
         self.assertTrue(any("sources[0] needs id and resource" in e for e in errs), errs)
         no_src = DECISION.split("sources:")[0] + "---\n# D\n"
         errs = c.validate(cards(no_src, "decisions/foo"), ["decisions/foo"], self.tracked)
         self.assertTrue(any("missing frontmatter keys: sources" in e for e in errs), errs)
+
+    def test_sources_resolve_as_okf_v03(self):
+        """HOM-508: a v0.2 path from the repo root resolves from the card's directory in v0.3."""
+        v02 = DECISION.replace('"https://github.com/o/homelab/blob/main/docs/foo.md"', "docs/foo.md")
+        errs = c.validate(cards(v02, "decisions/foo"), ["decisions/foo"], self.tracked)
+        self.assertTrue(any("resource docs/foo.md resolves outside the bundle .ai/" in e for e in errs), errs)
+        gone = DECISION.replace("/okf-format.md}", "/gone-hom-508.md}")
+        errs = c.validate(cards(gone, "decisions/foo"), ["decisions/foo"], self.tracked)
+        self.assertTrue(any("no tracked file: /gone-hom-508.md -> .ai/gone-hom-508.md" in e for e in errs), errs)
+        rel = DECISION.replace("/okf-format.md}", "../../okf-format.md}")
+        self.assertEqual(c.validate(cards(rel, "decisions/foo"), ["decisions/foo"], self.tracked), [])
+        other = DECISION.replace("github.com/o/homelab/blob/main/docs/foo.md", "example.com/docs/gone.md")
+        self.assertEqual(c.validate(cards(other, "decisions/foo"), ["decisions/foo"], self.tracked), [])
 
     def test_listed_in_folder_index(self):
         errs = c.validate(cards(DECISION, "decisions/foo"), [], self.tracked)
@@ -305,10 +334,11 @@ class Scorecard(unittest.TestCase):
         return path
 
     def test_summary_lines(self):
-        out = self.fake("echo 'warn  x.md: orphan'\necho 'OKF v0.2 check: 3 concept(s)'\n"
+        out = self.fake("echo 'warn  x.md: orphan'\necho 'OKF v0.3 check: 3 concept(s)'\n"
                         "echo 'Quality Scorecard: Grade C (Score: 70/100)'\necho '  - 1 broken link(s)'\nexit 1\n")
         lines = c.scorecard(out)
-        self.assertEqual(len(lines), 3, lines)
+        self.assertEqual(len(lines), 4, lines)  # HOM-508: validator warn lines are shown too
+        self.assertIn("warn  x.md: orphan", lines[0])
         self.assertTrue(all(ln.startswith("okf scorecard (advisory): ") for ln in lines))
 
     def test_missing_or_off(self):

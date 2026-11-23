@@ -5,7 +5,7 @@ domain: foundations
 code_refs: [deploy/tailnet/**]
 docs: [deploy/tailnet/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T02:30:00Z}
-stale_after: 2027-02-13T00:00:00Z
+stale_after: "2027-02-13"
 ---
 # Tailscale: app names in the tailnet
 

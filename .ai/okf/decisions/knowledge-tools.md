@@ -5,7 +5,7 @@ description: okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compil
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
 sources:
   - {id: HOM-449, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-449"}
   - {id: HOM-452, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-452"}
@@ -21,5 +21,5 @@ Several OKF tools exist: knowledge-compiler (Obsidian/wiki-centric), openwiki (n
 Use okf-agent-memory's `okf` binary in CT 103 for search and the MCP server. Do not deploy knowledge-compiler or openwiki; borrow ideas only (lint rules, graph view, distill-session as a card proposal in a PR).
 
 ## Consequences
-- `okf` reads OKF v0.2; its warnings about v0.3 dates are noise ([agent-workflow](../agent-workflow.md)).
+- `okf` v0.9.0+ reads OKF v0.3; `okf validate .ai` must stay at 0 warnings ([agent-memory](../agent-memory.md)).
 - Cards carry code evidence for changing facts: [claims-with-evidence](claims-with-evidence.md).

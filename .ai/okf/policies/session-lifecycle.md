@@ -8,7 +8,7 @@ governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-218, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-218"}
-  - {id: agent-handoff, resource: docs/agent-handoff.md}
+  - {id: agent-handoff, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/agent-handoff.md"}
 ---
 # Policy: Session lifecycle
 

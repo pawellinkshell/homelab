@@ -6,7 +6,7 @@ domain: home
 code_refs: [deploy/ezviz-proxy/**, .ai/cezar/services/ezviz-proxy/events.yaml, .ai/cezar/services/ezviz-proxy/invariants.yaml, .ai/cezar/services/ezviz-proxy/agent.yaml]
 docs: [deploy/ezviz-proxy/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
-stale_after: 2027-02-18T00:00:00Z
+stale_after: "2027-02-18"
 ---
 # EZVIZ doorbell proxy (service card)
 

@@ -5,7 +5,7 @@ domain: data-continuity
 code_refs: [deploy/nas/**]
 docs: [deploy/nas/README.md, docs/szybki-dysk-sieciowy.md, docs/lenovo-pve.md]
 generated: {by: claude-code/homelab, at: 2026-11-21T13:40:04Z}
-stale_after: 2027-02-13T00:00:00Z
+stale_after: "2027-02-13"
 ---
 # NAS: CT 106 Samba on /mnt/szybki
 

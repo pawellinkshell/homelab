@@ -5,7 +5,7 @@ domain: agent-factory
 code_refs: [deploy/claude-usage/nadzorca, deploy/claude-usage/pr-powiadomienia, scripts/agent/owner-inbox, .claude/hooks/pr-watch.py, deploy/claude-usage/ct103-owner-inbox.timer, scripts/agent/test_owner_inbox.py]
 docs: [docs/agent-handoff.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
-stale_after: 2027-02-21T00:00:00Z
+stale_after: "2027-02-21"
 ---
 # Owner loop: supervisor, inbox, PR watch and timer
 

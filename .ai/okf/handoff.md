@@ -5,7 +5,7 @@ domain: agent-factory
 code_refs: [scripts/agent/handoff, scripts/agent/kontekst, .ai/cezar/obszary.yaml, scripts/agent/test_handoff.py, scripts/agent/test_kontekst.py]
 docs: [docs/agent-handoff.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
-stale_after: 2027-02-21T00:00:00Z
+stale_after: "2027-02-21"
 ---
 # Handoff: the next session
 

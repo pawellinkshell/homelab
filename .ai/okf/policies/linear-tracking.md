@@ -7,7 +7,7 @@ status: stable
 governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
-  - {id: CLAUDE.md, resource: CLAUDE.md}
+  - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
 ---
 # Policy: Everything is tracked in Linear
 

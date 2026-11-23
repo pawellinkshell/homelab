@@ -7,7 +7,7 @@ code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 sources:
   - {id: c-ocr-ai, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L159", x-homelab-sha: "b60eb09e9788"}
   - {id: c-claude-limit, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L152", x-homelab-sha: "835f5ecb28aa"}

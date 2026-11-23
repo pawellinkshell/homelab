@@ -6,7 +6,7 @@ domain: foundations
 code_refs: [deploy/vaultwarden/**, deploy/nightly-backup/vaultwarden-db-backup, .ai/cezar/services/vaultwarden/events.yaml, .ai/cezar/services/vaultwarden/invariants.yaml, .ai/cezar/services/vaultwarden/agent.yaml]
 docs: [docs/sejf-awaryjnie.md, docs/sekrety.md, docs/sejf-agenci.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T09:40:00Z}
-stale_after: 2027-02-12T00:00:00Z
+stale_after: "2027-02-12"
 ---
 # Vaultwarden: the only vault
 

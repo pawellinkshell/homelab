@@ -9,7 +9,7 @@ generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
 sources:
   - {id: HOM-186, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-186"}
   - {id: HOM-180, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-180"}
-  - {id: pr-review, resource: docs/pr-review.md}
+  - {id: pr-review, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/pr-review.md"}
 ---
 # Decision: At most 5 review runs per PR
 

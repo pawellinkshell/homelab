@@ -6,7 +6,7 @@ code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.jso
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T08:00:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
   - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L71-L76", x-homelab-sha: "8e7bef25f2b2"}

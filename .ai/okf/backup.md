@@ -5,7 +5,7 @@ domain: data-continuity
 code_refs: [deploy/nightly-backup/**, deploy/vzdump-check/**, deploy/iphone-kopia/**, deploy/nas/**]
 docs: [deploy/nightly-backup/README.md, deploy/vzdump-check/README.md, docs/asus-pve-pbs.md]
 generated: {by: claude-code/homelab, at: 2026-11-22T15:39:16Z}
-stale_after: 2027-02-11T00:00:00Z
+stale_after: "2027-02-11"
 ---
 # Backup: nightly vzdump + Crucial copies to PBS
 

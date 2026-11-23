@@ -8,7 +8,7 @@ generated: {by: claude-code/homelab, at: 2026-11-23T07:30:00Z}
 sources:
   - {id: HOM-473, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-473"}
   - {id: HOM-457, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-457"}
-  - {id: okf-format, resource: .ai/okf-format.md}
+  - {id: okf-format, resource: /okf-format.md}
 ---
 # Decision: Changing facts in cards carry code evidence
 
