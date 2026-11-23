@@ -11,6 +11,7 @@ context:
   - .ai/okf/secrets.md
   - .ai/cezar/domains/foundations.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - sekret            # scripts/agent/sekret (tunnel ssh krytyczne)

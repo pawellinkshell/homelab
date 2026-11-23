@@ -11,6 +11,7 @@ context:
   - .ai/cezar/services/homepage/card.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - curl -s http://192.168.51.12:8180/zdrowie
