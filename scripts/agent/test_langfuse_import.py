@@ -40,6 +40,15 @@ def build(handoff=None):
 
 
 class TestBuilder(unittest.TestCase):
+    def test_trace_start_only_from_first_line(self):
+        b = li.Builder({}, lambda model, u: None)
+        b.line(LINES[0], start=False)
+        tr = b.batch()[0]
+        self.assertEqual(tr["type"], "trace-create")
+        self.assertNotIn("timestamp", tr["body"])
+        self.assertEqual(tr["timestamp"], LINES[0]["timestamp"])
+        self.assertEqual(build()[0]["body"]["timestamp"], LINES[0]["timestamp"])
+
     def test_trace_tags_and_name(self):
         ev = build({SID: {"issue": "HOM-519", "domain": "impl", "name": "HOM-519 · impl · #1"}})
         tr = [e for e in ev if e["type"] == "trace-create"]
