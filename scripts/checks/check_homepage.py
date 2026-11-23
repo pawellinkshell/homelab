@@ -267,7 +267,7 @@ def main():
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy, adresy Tailscale mają zakładki.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy, adresy Tailscale mają zakładki, kafelki z adresem mają sondę stanu.")
 
 
 if __name__ == "__main__":
