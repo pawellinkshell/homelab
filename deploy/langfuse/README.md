@@ -28,6 +28,10 @@ Tylko port `192.168.51.27:3000` jest wystawiony (WWW i API). Bazy i MinIO są do
 5. **Agent:** `ssh pve-op deploy claude-usage` (timer `ct103-langfuse`), potem `scripts/agent/langfuse-import` i sprawdzenie śladu w UI.
 6. **Właściciel, logowanie:** e-mail `wlasciciel@homelab.local`, hasło odczytaj na pve: `pct exec 110 -- grep LANGFUSE_INIT_USER_PASSWORD /opt/langfuse/langfuse.env`. Przenieś je do Vaultwardena i zmień w UI.
 
+## Pamięć
+
+`langfuse-web` ma limit 1 GiB i stertę Node.js 768 MB (`NODE_OPTIONS`). Przy limicie 768 MB sterta kończyła się już przy starcie i kontener restartował się w pętli.
+
 ## Kopia i odtworzenie
 
 Wszystko (wolumeny Dockera i `langfuse.env`) jest na dysku CT 110, więc obejmuje go nocny `vzdump` (`all=1`). Odtworzenie to przywrócenie CT 110 z PBS. Utrata danych oznacza tylko utratę historii śladów, bo transkrypcje źródłowe zostają w CT 103.
