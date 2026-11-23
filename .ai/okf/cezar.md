@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T01:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -14,7 +14,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Runner: Claude only (Ollama removed). Config `.ai/cezar/config.json` (base `main`).
 - Workflows `.ai/cezar/workflows/`: `homelab-pr`, `pve-diagnoza`, `pr-review`, `host-op`, `agent-eval` are v1 files (linear `steps`, `onFail` jumps back); `graf-proba` is a `version: 2` graph (HOM-388). A `graph:` key inside a v1 file is silently dropped; a graph needs a file with top-level `version: 2` + `nodes` + `edges`.
 - Graph workflows (HOM-388, probe 2026-11-19 on 0.20.0, runs `1ff9124f` pass, `33b39922` fail, 0.012 USD): validate a draft without writing via `cezar-api POST /workflows/parse '{"yaml": "..."}'`. A run keeps the walk in `GET /runs/<id>` → `graphState.taken` (`node.port->next`), `outputs` (agent `summary`/`verdict`/`costUsd`, check `exitCode`/`output`, `if` `result`/`value`) and `loops`. `loop.max: N` = N repeats. The run's `steps` list only agent/check/`if` nodes and their status says nothing about the branch (the `if` step is `done` on both ports): judge a graph run by `status` and `graphState`, never by a step being `done`. `POST /runs` with inline `steps` takes v1 only.
-- Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`; not injected into runs yet.
+- Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`. `homelab-pr` step `context` (HOM-381) runs `scripts/agent/kontekst --cezar`: task of `$CEZ_RUN_ID` → `Obszar` (Linear labels when `scripts/agent/linear` works in CT 104, else the description line) → `<git dir>/cezar-kontekst.md`, read by `implement`; never fails the run. Gap: step `allowedTools` is static per workflow and only pre-approves, so Cezar cannot narrow tools per service (needs a per-service workflow).
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`.
 - `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see [agent-workflow](agent-workflow.md)). The header may also carry `V: <type> | <row>` lines (Verifiability Matrix, HOM-394) that the reviewer grades as rows V1..Vn.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).

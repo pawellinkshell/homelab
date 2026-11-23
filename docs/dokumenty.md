@@ -152,8 +152,13 @@ Gdy reguły nie znajdą terminu albo dokument bez terminu nie ma korespondenta l
 
 - Każdy taki dokument ma notatkę (zakładka **Notatki**) „Uzupełnione przez Claude …” z tym, co zostało zmienione, i tag **uzupełnione-claude**.
 - Gdy Claude nie jest pewny albo pyta o coś, co wiesz tylko Ty (np. „Czy kredyt jest już spłacony?”), nic nie zapisuje. Dokument dostaje tag **do-decyzji**, notatkę z propozycją i pytaniem, a pytanie trafia do porannego raportu na iPhonie („❓ Dokumenty do decyzji”). Po decyzji uzupełnij pola i **zdejmij tag do-decyzji**: pytanie zniknie z raportu.
-- Claude działa z Twojej subskrypcji Claude, bez płacenia za każde użycie. Ma limit 30 dokumentów na dobę, żeby nie zjadać limitów agentów.
+- Claude działa z Twojej subskrypcji Claude, bez płacenia za każde użycie. Ma limit 30 dokumentów na dobę, żeby nie zjadać limitów agentów. Najnowsze dokumenty idą pierwsze; starsze niż tydzień (zaległości, 594 dokumenty 23.11.2026) mają osobną pulę 40 na dobę ([HOM-414](https://linear.app/pawel-linkshell-homelab/issue/HOM-414)).
+- Claude podaje też datę dokumentu z treści, ale zapisuje ją tylko tam, gdzie data jest nadal dniem importu albo datą z nazwy pliku. Datę wpisaną przez Ciebie zostawia.
 - Do Claude'a trafia tekst dokumentu (przez Claude Code, bez narzędzi). Kopie i oryginały zostają w domu.
+
+### Data dokumentu
+
+Lista dokumentów i widok **Dokumenty wg daty** (na pulpicie i w menu bocznym) sortują po dacie dokumentu, nie po dacie dodania ([HOM-414](https://linear.app/pawel-linkshell-homelab/issue/HOM-414)). Gdy Paperless nie znajdzie daty w treści, bierze dzień importu. Wtedy data dokumentu przychodzi z nazwy pliku (np. `poczta-…-20191210-…` z poczty, `2024-03-25 pkobp.pl …`, `Scan 2026-11-15 …`), z notatką „Data dokumentu … z nazwy pliku”. Datę zmienioną przez Ciebie nic już nie nadpisze.
 
 ### Pismo ręczne i zdjęcia notatek
 
