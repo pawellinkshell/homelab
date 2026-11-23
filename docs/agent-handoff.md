@@ -267,6 +267,21 @@ Odpowiedź właściciela ([HOM-441](https://linear.app/pawel-linkshell-homelab/i
 
 Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów (HOM-382) i odtwarzanie (HOM-384).
 
+Metryki fabryki ([HOM-406](https://linear.app/pawel-linkshell-homelab/issue/HOM-406)): `zdarzenie metryki` liczy z dziennika, czy fabryka działa coraz lepiej, bez czytania logów:
+
+- **First-Pass Yield:** odsetek PR, które dostały PASS i zielone CI za pierwszym razem (bez żadnego `REVIEW_FAIL` ani `CI_FAILED`), spośród PR z pierwszą recenzją w okresie.
+- **Poprawki na zmergowany PR:** średnia liczba `REVIEW_FAIL` + `CI_FAILED` przed scaleniem.
+- **Zadania z prośbą do właściciela:** odsetek zadań z sesją (`RUN_STARTED`) w okresie, przy których była prośba, z podziałem na powód: merge klasy C (także usunięcia poza `docs/`), merge plików runtime (compose, Dockerfile, `.env`), czerwone CI (`AUTOFIX_GAVE_UP`), prośba nadzorcy (`OWNER_ASKED`), prośba w Linear (`factory.owner_ask.answered`). Odmowa scalenia z powodu niezakończonego CI albo braku recenzji to nie prośba.
+- **Koszt na zmergowany PR:** koszt recenzji Cezara z dziennika, a gdy zadanie jest w `tasks.json` z `task-cost`, także koszt całego zadania (szacunek po cenach API).
+
+Zmergowane PR to tylko te ze zdarzeniem `PR_MERGED`, czyli scalone przez `automerge`; scalenia właściciela (klasa C) nie trafiają do dziennika. Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
+
+```bash
+~/homelab/scripts/agent/zdarzenie metryki                     # cały dziennik
+~/homelab/scripts/agent/zdarzenie metryki --tydzien           # ostatni pełny tydzień i trend
+~/homelab/scripts/agent/zdarzenie metryki --tydzien 2026-W47 --json
+```
+
 #### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
 
 Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (z `deploy/claude-usage`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta trzy źródła:
@@ -368,6 +383,26 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 ```
 
 Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
+
+### Odtwarzanie decyzji ([HOM-384](https://linear.app/pawel-linkshell-homelab/issue/HOM-384))
+
+Zanim nowa wersja macierzy zacznie decydować, `macierz replay` sprawdza ją na historii. Działa bez sieci, bez modelu i bez hostów. Czyta dziennik zdarzeń i historię stanu zadań `~/.local/state/homelab/macierz-stan.jsonl`. Historię dopisuje co 30 min timer `ct103-macierz-stan.timer` (`macierz zapisz-stan`: zadania, etykiety, relacje, otwarte PR-y, sesje, ścieżki). Wpis równy poprzedniemu nie jest zapisywany.
+
+Punkty odtwarzania to starty sesji (`RUN_STARTED`) i zapisane decyzje (`TASK_READY`, `TASK_BLOCKED`). W każdym punkcie skrypt odtwarza wejścia z tamtej chwili: zdarzenia sprzed niej i ostatni wpis historii. Gdy wpisu nie ma, zadanie dostaje pusty wiersz (liczony jako „bez stanu”), a sesje pochodzą z `RUN_STARTED` z ostatnich 4 h. Nowa wersja decyduje, a wynik pokazuje różnice:
+
+| Rodzaj | Znaczenie |
+|---|---|
+| `start` | sesja ruszyła, a nowa wersja mówi „nie gotowe” |
+| `decyzja` | zapisana wtedy decyzja różni się od decyzji nowej wersji |
+| `wersje` | z `--bazowa REF`: wersja z gita i nowa wersja decydują inaczej (każdy punkt i każdy wpis historii) |
+
+```bash
+~/homelab/scripts/agent/macierz replay --od 2026-11-16                       # tekst
+~/homelab/scripts/agent/macierz replay --od 2026-11-16 --bazowa origin/main --json
+~/homelab/scripts/agent/macierz replay --od 2026-11-16 --wersja /tmp/macierz-nowa
+```
+
+Gdy zmienia się `scripts/agent/macierz` albo `pojemnosc`, `run_checks.py` uruchamia `scripts/checks/check_macierz_replay.py`: odtwarzanie z ostatnich 14 dni z porównaniem do wersji z bazy PR. Różnice nie są błędem; opis PR je wyjaśnia. Błąd daje tylko awaria odtwarzania. Bez dziennika (CI GitHub, CT 104) sprawdzenie jest pomijane. Odtwarzanie wdrożeń i backupów jest poza zakresem.
 
 ### Budżet zadania ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392))
 

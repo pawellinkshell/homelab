@@ -353,12 +353,22 @@ def text_verdict(text, sha):
     return "pass" if ok else "fail"
 
 
+def verdict_port(run):
+    """HOM-398: the walk decides, not a step's status (in a graph an `if` step is `done` on
+    both ports). True when the run's last graph transition left `verdict` by `pass`, False
+    when it left elsewhere, None when the run has no graph walk (older API)."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    return taken[-1].startswith("verdict.pass->") if taken else None
+
+
 def verdict_of(run, text=None):
-    """pass when the run finished and the verdict check step passed; for a run resumed after
-    a limit stop (HOM-153), when the last step's review text passes the same check."""
+    """pass when the run finished and its walk ended through the verdict check's `pass` port
+    (no walk: the verdict step passed); for a run resumed after a limit stop (HOM-153), when
+    the last step's review text passes the same check."""
     if run.get("workflow") != WORKFLOW or run.get("status") != "done":
         return "fail"
-    if steps_of(run).get("verdict", {}).get("status") == "done":
+    port = verdict_port(run)
+    if port or (port is None and steps_of(run).get("verdict", {}).get("status") == "done"):
         return "pass"
     if resumed(run) and last_step(run).get("status") == "done":
         return text_verdict(review_text(run["id"]) if text is None else text, head_of(run)[0])
