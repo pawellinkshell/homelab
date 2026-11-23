@@ -242,6 +242,21 @@ Odpowiedź właściciela ([HOM-441](https://linear.app/pawel-linkshell-homelab/i
 
 Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów (HOM-382) i odtwarzanie (HOM-384).
 
+Metryki fabryki ([HOM-406](https://linear.app/pawel-linkshell-homelab/issue/HOM-406)): `zdarzenie metryki` liczy z dziennika, czy fabryka działa coraz lepiej, bez czytania logów:
+
+- **First-Pass Yield:** odsetek PR, które dostały PASS i zielone CI za pierwszym razem (bez żadnego `REVIEW_FAIL` ani `CI_FAILED`), spośród PR z pierwszą recenzją w okresie.
+- **Poprawki na zmergowany PR:** średnia liczba `REVIEW_FAIL` + `CI_FAILED` przed scaleniem.
+- **Zadania z prośbą do właściciela:** odsetek zadań z sesją (`RUN_STARTED`) w okresie, przy których była prośba, z podziałem na powód: merge klasy C, merge plików runtime (compose, Dockerfile), czerwone CI (`AUTOFIX_GAVE_UP`), prośba nadzorcy (`OWNER_ASKED`), prośba w Linear (`factory.owner_ask.answered`). Odmowa scalenia z powodu niezakończonego CI albo braku recenzji to nie prośba.
+- **Koszt na zmergowany PR:** koszt recenzji Cezara z dziennika, a gdy zadanie jest w `tasks.json` z `task-cost`, także koszt całego zadania (szacunek po cenach API).
+
+Zmergowane PR to tylko te ze zdarzeniem `PR_MERGED`, czyli scalone przez `automerge`; scalenia właściciela (klasa C) nie trafiają do dziennika. Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
+
+```bash
+~/homelab/scripts/agent/zdarzenie metryki                     # cały dziennik
+~/homelab/scripts/agent/zdarzenie metryki --tydzien           # ostatni pełny tydzień i trend
+~/homelab/scripts/agent/zdarzenie metryki --tydzien 2026-W47 --json
+```
+
 #### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
 
 Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (z `deploy/claude-usage`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
