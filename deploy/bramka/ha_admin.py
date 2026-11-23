@@ -15,6 +15,8 @@ Room lights (HOM-357): Hue bulbs sit behind Aqara relays. `bramka/swiatlo_pomies
 template light helper (HA config flow over REST) from a name and entity lists only; the gate
 writes every template and action itself, so the agent never sends free-form actions or Jinja.
 On = relays on, wait for the Hue lamps, lamps on; off = relays off (the wall key keeps working).
+Brightness (HOM-477): level = mean of the lamps that are on; set_level = power as on, then the
+lamps at that brightness. Same name again = options flow update of that entry (ids stay).
 Deleting is limited to template entries whose title starts with ROOM_PREFIX.
 
 Areas and the „Dom” dashboard (HOM-265): new area by name, device area and name_by_user, and one
@@ -385,6 +387,23 @@ def ha_rest(token, method, path, body=None, host=None, port=None):
         return r.status, None
 
 
+def _power_then(przekazniki, lampy, lamp_data=None):
+    """Relays on, wait for the Hue lamps to join, then the lamps on (with lamp_data, e.g. brightness)."""
+    p, l = json.dumps(przekazniki), json.dumps(lampy)
+    last = {"action": "light.turn_on", "target": {"entity_id": lampy}, "continue_on_error": True}
+    if lamp_data:
+        last["data"] = lamp_data
+    return [
+        {"variables": {"bylo_wlaczone": f"{{{{ {p} | reject('is_state', 'on') | list | count == 0 }}}}"}},
+        {"action": "light.turn_on", "target": {"entity_id": przekazniki}},
+        {"if": [{"condition": "template", "value_template": "{{ not bylo_wlaczone }}"}],
+         "then": [{"delay": {"seconds": 2}}]},
+        {"wait_template": f"{{{{ {l} | select('is_state', 'unavailable') | list | count == 0 }}}}",
+         "timeout": "00:00:30", "continue_on_timeout": True},
+        last,
+    ]
+
+
 def room_light_options(nazwa, przekazniki, lampy):
     """Template light options. Entity ids are regex-checked, so json.dumps gives safe Jinja lists."""
     p, l = json.dumps(przekazniki), json.dumps(lampy)
@@ -393,15 +412,12 @@ def room_light_options(nazwa, przekazniki, lampy):
         # On while a relay is on and some lamp is not reported off (unavailable = still joining).
         "state": (f"{ROOM_MARK}{{{{ {p} | select('is_state', 'on') | list | count > 0 and "
                   f"{l} | reject('is_state', 'off') | list | count > 0 }}}}"),
-        "turn_on": [
-            {"variables": {"bylo_wlaczone": f"{{{{ {p} | reject('is_state', 'on') | list | count == 0 }}}}"}},
-            {"action": "light.turn_on", "target": {"entity_id": przekazniki}},
-            {"if": [{"condition": "template", "value_template": "{{ not bylo_wlaczone }}"}],
-             "then": [{"delay": {"seconds": 2}}]},
-            {"wait_template": f"{{{{ {l} | select('is_state', 'unavailable') | list | count == 0 }}}}",
-             "timeout": "00:00:30", "continue_on_timeout": True},
-            {"action": "light.turn_on", "target": {"entity_id": lampy}, "continue_on_error": True},
-        ],
+        "turn_on": _power_then(przekazniki, lampy),
+        # HOM-477: without level/set_level the light is on/off only and HA drops the brightness of
+        # „przyciemnij”. Level = mean brightness of the lamps that are on (0 when none).
+        "level": (f"{{% set b = {l} | select('is_state', 'on') | map('state_attr', 'brightness') "
+                  f"| select('number') | list %}}{{{{ ((b | sum) / (b | count)) | round | int if b else 0 }}}}"),
+        "set_level": _power_then(przekazniki, lampy, {"brightness": "{{ brightness }}"}),
         # Relays only: Hue keeps its own on state, so the wall key lights the lamps again.
         "turn_off": [{"action": "light.turn_off", "target": {"entity_id": przekazniki}}],
     }
@@ -415,9 +431,11 @@ def template_entries(token):
 
 
 def room_light_create(token, fields):
-    """Config flow template → light. Returns an HA-like result message."""
-    if any(e.get("title") == fields["nazwa"] for e in template_entries(token)):
-        return {"success": False, "error": {"code": "exists", "message": f"{fields['nazwa']} już istnieje"}}
+    """Config flow template → light; an existing „Światło …” entry of that title gets new options
+    (options flow, HOM-477), so entity id, area, aliases and Assist exposure stay. HA-like result."""
+    own = [e for e in template_entries(token) if e.get("title") == fields["nazwa"]]
+    if own:
+        return room_light_update(token, own[0].get("entry_id"), fields)
     base = "/api/config/config_entries/flow"
     st, flow = ha_rest(token, "POST", base, {"handler": "template", "show_advanced_options": False})
     if st != 200 or not isinstance(flow, dict) or flow.get("type") != "menu":
@@ -438,6 +456,29 @@ def room_light_create(token, fields):
         return {"success": False, "error": {"code": "flow", "message": str(e)}}
     entry = done.get("result") or {}
     return {"success": True, "result": {"entry_id": entry.get("entry_id"), "title": entry.get("title")}}
+
+
+def room_light_update(token, eid, fields):
+    """Options flow of an own template light: same options as create, without the name."""
+    if not ENTRY_ID.match(str(eid)):
+        return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany entry_id"}}
+    base = "/api/config/config_entries/options/flow"
+    st, form = ha_rest(token, "POST", base, {"handler": eid, "show_advanced_options": False})
+    if st != 200 or not isinstance(form, dict) or form.get("step_id") != "light":
+        return {"success": False, "error": {"code": "flow", "message": f"opcje: HTTP {st} {str(form)[:200]}"}}
+    fid = form.get("flow_id")
+    if not ENTRY_ID.match(str(fid)):
+        return {"success": False, "error": {"code": "flow", "message": "nieoczekiwany flow_id"}}
+    try:
+        opts = room_light_options(fields["nazwa"], fields["przekazniki"], fields["lampy"])
+        opts.pop("name")
+        st, done = ha_rest(token, "POST", f"{base}/{fid}", opts)
+        if st != 200 or not isinstance(done, dict) or done.get("type") != "create_entry":
+            raise WsError(f"opcje light: HTTP {st} {str(done)[:300]}")
+    except (WsError, OSError) as e:
+        ha_rest(token, "DELETE", f"{base}/{fid}")
+        return {"success": False, "error": {"code": "flow", "message": str(e)}}
+    return {"success": True, "result": {"entry_id": eid, "title": fields["nazwa"], "zmienione": True}}
 
 
 def room_light_delete(token, fields):

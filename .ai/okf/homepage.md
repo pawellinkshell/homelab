@@ -4,7 +4,7 @@ description: Moved: the Homepage card is now the service folder .ai/cezar/servic
 domain: platform
 status: deprecated
 superseded_by: ../cezar/services/homepage/card.md
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T00:26:00Z}
 ---
 # Homepage: moved
 
