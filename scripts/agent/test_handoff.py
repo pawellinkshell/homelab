@@ -219,6 +219,36 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("- Branch: hom-82-deploy.", p)
         self.assertIn("- Worktree: /r/.claude/worktrees/hom-82 (hom-82-deploy).", p)
 
+    def test_bounded_context_from_label(self):
+        # HOM-381: label Obszar/paperless → service folder in the prompt, other MCP denied
+        self.linear_answer([])
+        d = json.loads((self.tmp / "linear.json").read_text())
+        d["issue"]["labels"] = {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},
+                                          {"name": "Bug", "parent": None}]}
+        (self.tmp / "linear.json").write_text(json.dumps(d))
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("Bounded Context (HOM-381): Obszar/paperless → service `paperless`", p)
+        self.assertIn("--- .ai/cezar/services/paperless/card.md ---", p)
+        self.assertIn("- Never: read or print .env", p)
+        self.assertTrue(p.endswith("--- end of Bounded Context (HOM-381) ---\n\nImplement HOM-82 now"))
+        args = (self.tmp / "args").read_text()
+        self.assertIn("--disallowedTools mcp__przegladarka", args)
+        self.assertNotIn("mcp__paperless", args)
+        self.assertLess(args.index("--disallowedTools"), args.index("--model opus"))
+        self.assertEqual(self.log()[-1]["context"], ["service:paperless"])
+
+    def test_bounded_context_from_description_and_none(self):
+        self.linear_answer([], description="Opis\nObszar: smart-home\n")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        p = self.prompt_of()
+        self.assertIn("Obszar/smart-home → domain `home`", p)
+        self.assertIn("--disallowedTools mcp__paperless mcp__przegladarka", (self.tmp / "args").read_text())
+        self.linear_answer([])
+        self.run_h("--issue", "HOM-83", "Implement HOM-83 now")
+        self.assertNotIn("Bounded Context", self.prompt_of(2))
+        self.assertEqual((self.tmp / "args").read_text().count("--disallowedTools"), 1)
+
     def test_issue_state_when_linear_fails(self):
         # no answer file: the fake CLI fails; the handoff still starts
         r = self.run_h("--issue", "HOM-82", "Implement HOM-82 now")

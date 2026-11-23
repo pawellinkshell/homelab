@@ -81,6 +81,15 @@ Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze s
 
 Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta tylko wtedy, gdy jej potrzebuje. Gdy Linear nie odpowiada, blok o tym mówi, a sesja czyta zadanie sama. Przekazanie nie jest wtedy blokowane.
 
+**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/cezar/obszary.yaml`](../.ai/cezar/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
+
+- pliki z listy `context` w `agent.yaml` usługi (`card.md`, `generated.md`, słownik domeny), niezmienniki z uzasadnieniem, dozwolone ścieżki zapisu, zakazy i narzędzia;
+- dla domeny: plik domeny ze słownikiem i ścieżki kart jej usług.
+
+Agent czyta ten blok zamiast indeksu OKF. Blok ma do 45 tys. znaków (karta Paperless to ok. 20 tys.); pliki ponad limit są tylko wymienione. Serwery MCP spoza listy `mcp:` w `agent.yaml` (poza `okf` i Linearem) dostają `--disallowedTools mcp__<nazwa>`, np. sesja Paperless nie widzi przeglądarki. Polecenia powłoki (`ssh pve`, `ssh asus`) nie są zawężane: reguły prefiksów Claude Code nie odróżniają pewnie `ssh pve` od `ssh pve-op`, a ścieżki hosta i tak pilnuje claude-gate. To zapisana luka. Zadanie bez etykiety z mapowania działa jak dotąd.
+
+Pomiar: `scripts/agent/handoff-cost --since <dzień> --sessions --issues HOM-a,HOM-b` pokazuje dla każdej sesji tokeny do pierwszej zmiany (Edit/Write) i kolumnę `bounded`. Punkt odniesienia bez kontekstu (sesje `impl` zadań Paperless): HOM-361 0,84 mln, HOM-358 7,85 mln, HOM-108 1,16 mln tokenów.
+
 **2. Treść od sesji przekazującej.** Agent pisze ją po angielsku i trzyma się zasad:
 
 1. **Jedna jednostka pracy.** Jedna sesja to jeden PR albo jeden krok (rozpoznanie, wdrożenie). Większą pracę dzieli na kolejne sesje i od razu pisze, co jest w tej, a co w następnej.
