@@ -1,0 +1,42 @@
+{
+  "_opis": "HOM-501: complex questions for zestaw.py. dom = simulated home; each case: pytanie, optional historia (earlier user/assistant turns), stan = expected entity states after the command, zawiera = substrings the answer must contain (alternatives split by |, case-insensitive), nie_zawiera = must not contain. The owner may append cases.",
+  "dom": [
+    {"id": "light.swiatlo_salon", "nazwa": "Światło salon", "obszar": "salon", "domena": "light", "stan": "on"},
+    {"id": "light.swiatlo_kuchnia", "nazwa": "Światło kuchnia", "obszar": "kuchnia", "domena": "light", "stan": "off"},
+    {"id": "light.swiatlo_sypialnia", "nazwa": "Światło sypialnia", "obszar": "sypialnia", "domena": "light", "stan": "on"},
+    {"id": "light.swiatlo_pokoj_pracy", "nazwa": "Światło pokój pracy", "obszar": "pokój pracy", "domena": "light", "stan": "off"},
+    {"id": "light.swiatlo_balkon", "nazwa": "Światło balkon", "obszar": "balkon", "domena": "light", "stan": "off"},
+    {"id": "light.swiatlo_lazienka", "nazwa": "Światło łazienka", "obszar": "łazienka", "domena": "light", "stan": "on"},
+    {"id": "switch.gniazdo_asus", "nazwa": "Gniazdo ASUS", "obszar": "przedpokój", "domena": "switch", "stan": "on"},
+    {"id": "switch.gniazdo_ekspres", "nazwa": "Gniazdo ekspres", "obszar": "kuchnia", "domena": "switch", "stan": "off"},
+    {"id": "fan.wentylator_lazienka", "nazwa": "Wentylator łazienka", "obszar": "łazienka", "domena": "fan", "stan": "off"},
+    {"id": "media_player.bialowieska_audio", "nazwa": "Białowieska Audio", "obszar": "salon", "domena": "media_player", "stan": "playing"},
+    {"id": "sensor.temperatura_balkon", "nazwa": "Temperatura balkon", "obszar": "balkon", "domena": "sensor", "stan": "3.5", "jednostka": "°C"},
+    {"id": "sensor.temperatura_sypialnia", "nazwa": "Temperatura sypialnia", "obszar": "sypialnia", "domena": "sensor", "stan": "21.0", "jednostka": "°C"},
+    {"id": "binary_sensor.okno_sypialnia", "nazwa": "Okno sypialnia", "obszar": "sypialnia", "domena": "binary_sensor", "stan": "on", "klasa": "window"},
+    {"id": "binary_sensor.obecnosc_salon", "nazwa": "Obecność salon", "obszar": "salon", "domena": "binary_sensor", "stan": "off", "klasa": "occupancy"},
+    {"id": "binary_sensor.obecnosc_sypialnia", "nazwa": "Obecność sypialnia", "obszar": "sypialnia", "domena": "binary_sensor", "stan": "on", "klasa": "occupancy"}
+  ],
+  "przypadki": [
+    {"pytanie": "Jakie urządzenia są teraz wyłączone?", "zawiera": ["kuchni", "balkon", "ekspres", "wentylator"]},
+    {"pytanie": "Jakie urządzenia są teraz włączone?", "zawiera": ["salon", "sypialni", "łazien", "ASUS"]},
+    {"pytanie": "Gdzie teraz świeci światło?", "zawiera": ["salon", "sypialni", "łazien"]},
+    {"pytanie": "Zgaś wszystkie światła, które teraz świecą.", "stan": {"light.swiatlo_salon": "off", "light.swiatlo_sypialnia": "off", "light.swiatlo_lazienka": "off"}},
+    {"pytanie": "Zgaś światło w pokojach, w których nikogo nie ma.", "stan": {"light.swiatlo_salon": "off", "light.swiatlo_sypialnia": "on"}},
+    {"pytanie": "Jeśli na balkonie jest poniżej 5 stopni, włącz tam światło.", "stan": {"light.swiatlo_balkon": "on"}},
+    {"pytanie": "Jeśli na balkonie jest powyżej 10 stopni, włącz tam światło.", "stan": {"light.swiatlo_balkon": "off"}},
+    {"pytanie": "Ile stopni jest na balkonie, a ile w sypialni?", "zawiera": ["3,5|3.5|trzy", "21|dwadzieścia jeden"]},
+    {"pytanie": "Czy w sypialni jest otwarte okno? Jeśli tak, zgaś tam światło.", "stan": {"light.swiatlo_sypialnia": "off"}},
+    {"pytanie": "Włącz światło w kuchni i ekspres.", "stan": {"light.swiatlo_kuchnia": "on", "switch.gniazdo_ekspres": "on"}},
+    {"pytanie": "Włącz wentylator w łazience i zgaś tam światło.", "stan": {"fan.wentylator_lazienka": "on", "light.swiatlo_lazienka": "off"}},
+    {"pytanie": "Czy coś gra teraz w salonie?", "zawiera": ["Białowiesk|gra|odtwarza"]},
+    {"pytanie": "Zamień: tam gdzie świeci, zgaś, a tam gdzie nie świeci, zapal. Tylko w kuchni i salonie.", "stan": {"light.swiatlo_kuchnia": "on", "light.swiatlo_salon": "off"}},
+    {"pytanie": "Ile świateł jest teraz włączonych?", "zawiera": ["3|trzy"]},
+    {"pytanie": "Czy gniazdo ASUS jest włączone?", "zawiera": ["tak|włączone"]},
+    {"pytanie": "Zgaś światła wszędzie oprócz sypialni.", "stan": {"light.swiatlo_salon": "off", "light.swiatlo_lazienka": "off", "light.swiatlo_sypialnia": "on"}},
+    {"pytanie": "A w sypialni?", "historia": [["user", "Czy w salonie świeci światło?"], ["assistant", "Tak, światło w salonie jest włączone."]], "zawiera": ["sypialni"], "nie_zawiera": ["nie świeci"]},
+    {"pytanie": "To zgaś je.", "historia": [["user", "Czy w łazience świeci światło?"], ["assistant", "Tak, w łazience świeci światło."]], "stan": {"light.swiatlo_lazienka": "off", "light.swiatlo_salon": "on"}},
+    {"pytanie": "Czy jest ktoś w salonie albo w sypialni?", "zawiera": ["sypialni"]},
+    {"pytanie": "Włącz światło w pokoju pracy, a jeśli w salonie nikogo nie ma, zgaś tam.", "stan": {"light.swiatlo_pokoj_pracy": "on", "light.swiatlo_salon": "off"}}
+  ]
+}
