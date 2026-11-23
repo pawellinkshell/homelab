@@ -61,15 +61,21 @@ STATE_DIR = os.environ.get("STATE_DIRECTORY",
 BOT = "renovate[bot]"
 # Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
 # bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
-AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "glos", "pytania", "metryki", "wiedza", "wymiana"}
-# In pve-op `[apps]` but deployed by hand on purpose (HOM-420): both migrate their database on
-# start and app-rollback puts back only the compose files, so an automatic rollback would start
-# the old image on a migrated database. homelab-drift reports them until someone deploys them.
+AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "glos", "pytania", "metryki", "wiedza", "wymiana", "firefly", "spliit", "filebrowser", "immich-power-tools"}
+# In pve-op `[apps]` but deployed by hand on purpose. Immich and Pocket ID (HOM-420) migrate their
+# database on start and app-rollback puts back only the compose files, so an automatic rollback
+# would start the old image on a migrated database. zdrowie and beets (HOM-492): see the reasons.
+# homelab-drift reports them until someone deploys them.
 RECZNE = {
     "immich": "Immich migruje bazę Postgres przy starcie, przed aktualizacją potrzebny jest zrzut "
               "`pg_dump`, a app-rollback nie cofa bazy",
     "pocket-id": "Pocket ID migruje bazę SQLite przy starcie, app-rollback nie cofa bazy, "
                  "a awaria blokuje logowanie do wszystkich usług",
+    # HOM-492
+    "zdrowie": "garmin-fetch-data restartuje się w pętli przy każdej awarii łącza (HOM-480), "
+               "a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję",
+    "beets": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; "
+             "po aktualizacji trzeba obejrzeć pętlę importu",
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
