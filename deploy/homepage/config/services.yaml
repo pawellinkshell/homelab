@@ -897,7 +897,6 @@
         icon: mdi-chart-timeline-variant
         href: http://192.168.51.27:3000
         description: Ślady pracy agentów LLM krok po kroku · tokeny i koszt w czasie · filtr po HOM-xx · tylko LAN · CT 110 · 192.168.51.27
-        lan: 192.168.51.27:3000
         proxmoxNode: pve
         proxmoxVMID: 110
         proxmoxType: lxc
