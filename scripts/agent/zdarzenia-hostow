@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""zdarzenia-hostow: deploys and the nightly backup chain into the event ledger (HOM-386).
+"""zdarzenia-hostow: deploys, the nightly backup chain and Cezar runs into the event ledger (HOM-386).
 
-Two sources, both read-only and already allowed to the agent (no new host access):
+Three sources, all read-only and already allowed to the agent (no new host access):
   - `ssh pve-op recent 999`: pve-op's own log (JSON lines, not counted, not logged itself).
     Executed deploy / app-deploy / app-rollback / self-update entries become DEPLOY_STARTED +
     DEPLOYED | DEPLOY_FAILED (+ ROLLED_BACK when pve-op restored the previous files) or
@@ -9,6 +9,10 @@ Two sources, both read-only and already allowed to the agent (no new host access
     commit, from the local git), zmiany, rc, msg. "nothing to do", shadow and denied are no deploy.
   - `ssh docker cat /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: step lines written on pve by
     kopia-zdarzenie (deploy/nightly-backup) → BACKUP_STEP_STARTED | DONE | FAILED (noc, krok, wynik).
+  - `cezar-api GET /runs` (HOM-389): Cezar runs in CT 104 → execution.cezar_run.started, then
+    .finished | .failed | .cancelled at the end, and execution.cezar_pr.linked once per PR tied to
+    the run. Polling instead of Cezar webhooks (CEZ_WEBHOOKS stays off): no host change, no
+    receiver to open, and the run list also gives the start and the PR, which webhooks lack.
 Every imported event carries data.id; an id already in the ledger is skipped, so the import
 can run any number of times.
 
@@ -20,8 +24,9 @@ Nights before the first backup event in the ledger are not judged (recording not
 
     zdarzenia-hostow wdrozenia [--dry-run]     # import pve-op deploys
     zdarzenia-hostow kopie [--dry-run]         # import backup steps
+    zdarzenia-hostow cezar [--dry-run]         # import Cezar runs (HOM-389)
     zdarzenia-hostow noc [YYYY-MM-DD] [--dry-run]   # judge a night (default: today)
-    zdarzenia-hostow cykl                      # both imports, yesterday's night, after 07:30 today's
+    zdarzenia-hostow cykl                      # all imports, yesterday's night, after 07:30 today's
     # schedule: timer ct103-zdarzenia-hostow, every 15 min (deploy/claude-usage, HOM-418)
 
 Exit codes: 0 ok, 1 invariant violated (noc), 2 usage, 3 source or ledger error.
@@ -47,6 +52,8 @@ _loader.exec_module(zd)
 SOURCE = "zdarzenia-hostow"
 PLIK_KOPII = "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl"
 SSH_TIMEOUT = 60
+CEZAR = os.environ.get("ZDARZENIA_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
+ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
 DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback")
 CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:00
 STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
@@ -194,6 +201,99 @@ def cmd_kopie(a, events):
     return 0
 
 
+# --- Cezar runs (HOM-389) ------------------------------------------------------------------
+RUN_END = {"done": "execution.cezar_run.finished", "failed": "execution.cezar_run.failed",
+           "cancelled": "execution.cezar_run.cancelled", "canceled": "execution.cezar_run.cancelled"}
+
+
+def cezar_runs():
+    try:
+        r = subprocess.run([CEZAR, "GET", "/runs"], capture_output=True, text=True,
+                           timeout=SSH_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        raise Fail("cezar-api: %s" % e)
+    if r.returncode != 0:
+        raise Fail("cezar-api: exit %d: %s" % (r.returncode, (r.stderr or "").strip()[:200]))
+    try:
+        runs = json.loads(r.stdout)
+    except ValueError as e:
+        raise Fail("cezar-api: not JSON: %s" % e)
+    if not isinstance(runs, list):
+        raise Fail("cezar-api: /runs is not a list")
+    return [x for x in runs if isinstance(x, dict) and x.get("id")]
+
+
+def run_issue(run):
+    """HOM-xx from the run title only: a task body quotes other issues (rules, history)."""
+    m = ISSUE_RE.search(run.get("title") or "")
+    return m.group(0) if m else None
+
+
+def local_ts(ts):
+    """Cezar's UTC `...Z` time as a local ISO time like the other ledger events."""
+    try:
+        t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return ts
+    if t.tzinfo is None:
+        return ts
+    return t.astimezone().isoformat(timespec="seconds")
+
+
+def minutes(a, b):
+    try:
+        t0 = dt.datetime.fromisoformat(a.replace("Z", "+00:00"))
+        t1 = dt.datetime.fromisoformat(b.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    return round((t1 - t0).total_seconds() / 60, 1)
+
+
+def run_events(run):
+    """One Cezar run → ledger events (start, end when settled, one per linked PR). Pure."""
+    rid = run["id"]
+    issue = run_issue(run)
+    base = {"run": rid[:8], "workflow": run.get("workflow"), "model": run.get("model")}
+
+    def ev(t, ts, suffix, **extra):
+        data = {k: v for k, v in {**base, **extra}.items() if v is not None}
+        data["id"] = "cezar:%s:%s" % (rid, suffix)
+        return zd.make(t, issue=issue, source=SOURCE, ts=local_ts(ts), data=data)
+
+    start = run.get("startedAt") or run.get("createdAt")
+    out = []
+    if start:
+        out.append(ev("execution.cezar_run.started", start, "started"))
+    prs = {}
+    for ref in run.get("prRefs") or []:
+        if isinstance(ref, dict) and isinstance(ref.get("number"), int):
+            prs.setdefault(ref["number"], ref)
+    if isinstance(run.get("prNumber"), int):
+        prs.setdefault(run["prNumber"], {"number": run["prNumber"]})
+    for n, ref in sorted(prs.items()):
+        out.append(ev("execution.cezar_pr.linked", ref.get("at") or start or run.get("finishedAt"),
+                      "pr:%d" % n, pr=n, skad=ref.get("origin")))
+    t = RUN_END.get(run.get("status"))
+    end = run.get("finishedAt")
+    if t and end:
+        cost = run.get("costUsd")
+        failed = [s.get("id") for s in run.get("steps") or []
+                  if isinstance(s, dict) and s.get("status") == "failed"]
+        # finishedAt in the id: a run resumed with Continue ends again with a new end event
+        out.append(ev(t, end, "end:" + end, status=run.get("status"), powod=run.get("completionReason"),
+                      koszt_usd=round(cost, 4) if isinstance(cost, (int, float)) else None,
+                      min=minutes(start, end), pr=run.get("prNumber"),
+                      krok=failed[0] if failed else None))
+    return out
+
+
+def cmd_cezar(a, events):
+    runs = sorted(cezar_runs(), key=lambda r: r.get("createdAt") or "")
+    new = [e for r in runs for e in run_events(r)]
+    print("cezar: %d nowych zdarzeń" % importuj(new, events, a.dry_run))
+    return 0
+
+
 # --- invariant -----------------------------------------------------------------------------
 def judge(events, noc):
     """INVARIANT_VIOLATED events (not yet in the ledger) for night `noc`; None = not judged."""
@@ -279,7 +379,7 @@ def cmd_noc(a, events):
 
 def cmd_cykl(a, events):
     rc = 0
-    for fn in (cmd_wdrozenia, cmd_kopie):
+    for fn in (cmd_wdrozenia, cmd_kopie, cmd_cezar):
         try:
             fn(a, events)
         except Fail as e:
@@ -312,7 +412,8 @@ def night_arg(s):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cykl", cmd_cykl)):
+    for name, fn in (("wdrozenia", cmd_wdrozenia), ("kopie", cmd_kopie), ("cezar", cmd_cezar),
+                     ("cykl", cmd_cykl)):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
         p.set_defaults(fn=fn)

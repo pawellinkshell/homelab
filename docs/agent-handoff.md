@@ -253,10 +253,11 @@ Dziennik nie zastępuje Lineara ani gita. Czytają go później macierz startów
 
 #### Wdrożenia i nocna kopia w dzienniku ([HOM-386](https://linear.app/pawel-linkshell-homelab/issue/HOM-386))
 
-Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (z `deploy/claude-usage`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta dwa źródła:
+Dziennik obejmuje też to, co sami wdrażamy i uruchamiamy. Zbiera to `scripts/agent/zdarzenia-hostow` co 15 minut przez timer `ct103-zdarzenia-hostow` w CT 103 (z `deploy/claude-usage`, HOM-418). Nie potrzebuje nowego dostępu do hostów, czyta trzy źródła:
 
 - **Wdrożenia:** `ssh pve-op recent 999`, czyli własny log pve-op (odczyt, bez licznika). Każde wykonane `deploy`, `app-deploy`, `self-update` daje `DEPLOY_STARTED` i `DEPLOYED` albo `DEPLOY_FAILED`; `app-rollback` i przywrócenie plików przez pve-op dają `ROLLED_BACK`. W danych: stos lub komponent, SHA, wersja (krótki SHA), dla stosów aplikacji także obrazy z `docker-compose.yml` tego commita. „Nothing to do”, tryb shadow i odmowy to nie wdrożenia. Liczą się więc wdrożenia agentów, Renovate (`homelab-renowacja`) i właściciela.
 - **Nocna kopia:** na `pve` mały skrypt `kopia-zdarzenie` (z `deploy/nightly-backup`) dopisuje krok do `/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: wybudzenie ASUS-a, vzdump, kopia do PBS, sprawdzenie (`vzdump-check` o 06:00), kopia poza domem (start). Zbieracz czyta plik przez `ssh docker` i dopisuje `BACKUP_STEP_STARTED`, `BACKUP_STEP_DONE`, `BACKUP_STEP_FAILED`.
+- **Przebiegi Cezara** ([HOM-389](https://linear.app/pawel-linkshell-homelab/issue/HOM-389)): `cezar-api GET /runs` (CT 104, konto `claude-ct103`). Każdy przebieg daje `execution.cezar_run.started`, po zakończeniu `execution.cezar_run.finished`, `.failed` albo `.cancelled` (koszt, czas w minutach, krok, który padł), a każdy PR powiązany z przebiegiem `execution.cezar_pr.linked`. Zadanie HOM bierzemy tylko z tytułu przebiegu; przebiegi `pr-review` mają w tytule numer PR, więc zadania nie mają. Decyzja: odpytywanie zamiast webhooków Cezara (`CEZ_WEBHOOKS` zostaje wyłączone). Nie trzeba zmieniać `cezar.service` ani otwierać odbiornika w CT 103, a lista przebiegów daje też start i PR, których webhooki nie wysyłają. Opóźnienie do 15 minut nie przeszkadza.
 
 Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy przebieg ocenia wczorajszą noc, a po 07:30 także dzisiejszą (przerwa w działaniu CT 103 nie gubi nocy): brak kroku to `INVARIANT_VIOLATED` z regułą `noc-kompletna`, krok z błędem to `noc-bez-bledow`, każda raz na noc. Wtedy powstaje zadanie dla agentów (etykiety Bug, agent, Obszar/backup); dopóki jest otwarte, kolejne złe noce trafiają do niego jako komentarze. Noce sprzed pierwszego zdarzenia kopii nie są oceniane.
 
@@ -266,6 +267,8 @@ Każde zdarzenie ma `id`, więc powtórny import niczego nie dubluje. Każdy prz
 ~/homelab/scripts/agent/zdarzenie noc 2026-11-20        # kroki jednej nocy i czego brakuje
 ~/homelab/scripts/agent/zdarzenia-hostow cykl           # import teraz (log: ~/.local/state/homelab/zdarzenia-hostow.log)
 ~/homelab/scripts/agent/zdarzenia-hostow noc 2026-11-20 --dry-run
+~/homelab/scripts/agent/zdarzenia-hostow cezar --dry-run   # co doszłoby z przebiegów Cezara
+~/homelab/scripts/agent/zdarzenie lista --issue HOM-389     # zdarzenia zadania, także z Cezara
 ```
 
 ## Wyłącznik i log (CT 103, konto `claude`)
@@ -370,6 +373,35 @@ Punkty odtwarzania to starty sesji (`RUN_STARTED`) i zapisane decyzje (`TASK_REA
 
 Gdy zmienia się `scripts/agent/macierz` albo `pojemnosc`, `run_checks.py` uruchamia `scripts/checks/check_macierz_replay.py`: odtwarzanie z ostatnich 14 dni z porównaniem do wersji z bazy PR. Różnice nie są błędem; opis PR je wyjaśnia. Błąd daje tylko awaria odtwarzania. Bez dziennika (CI GitHub, CT 104) sprawdzenie jest pomijane. Odtwarzanie wdrożeń i backupów jest poza zakresem.
 
+## Macierz akcji: agent edytuje tylko swój Bounded Context ([HOM-395](https://linear.app/pawel-linkshell-homelab/issue/HOM-395))
+
+Druga warstwa macierzy: nie „czy zadanie może ruszyć”, tylko „czy ta sesja może wykonać tę akcję na tym pliku”. Pilnuje tego hook `PreToolUse` [`.claude/hooks/macierz-akcji.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/macierz-akcji.py): w CT 103 z `.claude/settings.json`, w CT 104 z ustawień zarządzanych (`/usr/local/lib/jev-gate/macierz-akcji.py`, instaluje `cezar-repo-sync` z `origin/main`).
+
+**Rola sesji.** Sesja bez roli działa jak dotąd (hook niczego nie blokuje). Rolę daje pierwsze z:
+
+1. zmienna `HOMELAB_ROLA` (i opcjonalnie `HOMELAB_ZADANIE`), np. w CT 104,
+2. plik `rola` w katalogu zadania `~/.claude/jobs/<id>/` (pisze go `handoff --rola <rola>` zaraz po starcie),
+3. plik `.claude/rola` w worktree (ignorowany przez git).
+
+Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa (`.ai/cezar/services/<usługa>/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/cezar/domains/<domena>.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`.
+
+| Reguła | Co blokuje (tylko sesje z rolą) |
+|---|---|
+| `role-unknown` | rola bez definicji: każdą edycję w repo |
+| `role-file` | Edit/Write własnego pliku roli `~/.claude/jobs/<id>/rola` |
+| `bounded-context` | Edit/Write/MultiEdit/NotebookEdit pliku repo spoza ścieżek roli (pliki poza repo, np. pamięć, nie są sprawdzane) |
+| `dependencies` | zmianę manifestu zależności (`requirements*.txt`, `pyproject.toml`, `package.json`, `Pipfile`, pliki blokad), `Dockerfile` instalujący nową paczkę i `npm/pip/yarn/pnpm/uv install|add <paczka>`; wolno tylko roli `zaleznosci` albo właścicielowi. `npm ci` i `pip install -r` z istniejącego pliku przechodzą |
+| `pr-after-check` | `gh pr create`, gdy ostatnie sprawdzenie zadania w dzienniku to nie `CHECK_PASSED` (czyli przed zielonym `run_checks.py`); bez pliku dziennika (CT 104) reguła się nie stosuje |
+
+Odmowa wraca do sesji z nazwą reguły i jest zdarzeniem `execution.action.denied` w dzienniku (dane: `rule`, `role`, `tool`, `target`). Bez dziennika (CT 104) ta sama linia trafia do `~/.local/state/homelab/macierz-akcji-odmowy.jsonl`.
+
+```bash
+~/homelab/scripts/agent/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
+~/homelab/scripts/agent/zdarzenie lista -n 20 | grep action.denied                  # odmowy
+```
+
+Hook to barierka dla współpracującego agenta, nie piaskownica: zapisów przez powłokę (`sed -i`, `>`) nie rozbiera; w CT 104 polecenia powłoki ocenia bramka Jev. Rolę `zaleznosci` nadaje tylko właściciel.
+
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci), `python3 .claude/hooks/test_macierz_akcji.py` (macierz akcji, udawane repo i dziennik).

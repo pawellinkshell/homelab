@@ -3210,8 +3210,8 @@
   },
   {
    "kind": "other",
-   "desc": "pve-op drift nie porównuje deploy/claude-gate; pominięta instalacja jest cicha (HOM-412), tylko ręczne przypomnienie.",
-   "severity": "med",
+   "desc": "Zamknięte w HOM-420: pve-op drift porównuje pliki claude-gate na pve (wiersz claude-gate, instaluje właściciel); kopii claude-gate-check na ASUS nie sprawdza.",
+   "severity": "low",
    "area": "dostep-do-hostow",
    "id": "R08",
    "issue": "HOM-420"
@@ -3312,8 +3312,8 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "deploy/unattended-upgrades/manifest.json targets 101-105,109: brak 106 nas, 107 lab, 108 bramka (konfig tylko przy utworz-ct.sh).",
-   "severity": "med",
+   "desc": "Zamknięte w HOM-420: deploy/unattended-upgrades/manifest.json obejmuje CT 101-109 (pve-op: cel 106, MAX_TARGETS 10), drift widzi rozjazd konfiguracji.",
+   "severity": "low",
    "area": "aktualizacje",
    "id": "R23",
    "issue": "HOM-420"
@@ -3407,8 +3407,8 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "immich poza renowacja AUTO: aktualizacje Renovate wdrażane ręcznie.",
-   "severity": "med",
+   "desc": "Decyzja HOM-420: immich i pocket-id celowo poza renowacja AUTO (RECZNE): migracje bazy przy starcie, app-rollback nie cofa bazy; wdrożenie ręczne, drift pokazuje zaległość.",
+   "severity": "low",
    "area": "immich",
    "id": "R40",
    "issue": "HOM-420"
