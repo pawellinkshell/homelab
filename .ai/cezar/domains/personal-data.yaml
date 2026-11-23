@@ -3,7 +3,7 @@
 domain: personal-data
 name_pl: Dane osobiste
 type: generic
-services: []
+services: [immich, immich-power-tools, jellyfin, navidrome, beets, zdrowie, filebrowser, wymiana]
 contexts:
   health: {name_pl: Zdrowie, aggregates: [Surowy pomiar], owns: "Garmin, Withings, Tanita archive"}
   media: {name_pl: Zdjęcia i media, aggregates: [Zdjęcie, Utwór], owns: "Immich, Jellyfin, media stack"}

@@ -1,0 +1,21 @@
+# File exchange domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: wymiana
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/wymiana/card.md
+  - .ai/cezar/services/wymiana/generated.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read: []
+  host:
+    - ssh pve-op app-diff wymiana
+    - ssh pve-op app-deploy wymiana
+write_paths: [deploy/wymiana/**, docs/udostepnianie-plikow.md, .ai/cezar/services/wymiana/card.md, .ai/cezar/services/wymiana/generated.md]
+never:
+  - mount anything besides /mnt/crucial/wymiana
+  - publish a LAN port (Funnel only)
+  - turn on sign-up
