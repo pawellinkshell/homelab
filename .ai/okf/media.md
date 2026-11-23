@@ -33,7 +33,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Single-only steps must skip `data_source:Spotify` / album items (they do via `album_id`/`data_source`); keep it so in new steps.
 - beets' playlist plugin drops `.m3u8` lines of removed items: repoint playlists before `move_out`.
 - Do not mount the library read-write into Navidrome/Jellyfin.
-- Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (owner merges) + `ssh pve-op app-deploy beets` (rebuilds the changed image). Navidrome ping after a rebuild is not verified automatically.
+- Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (owner merges) + `ssh pve-op app-deploy beets` (rebuilds the changed image). Navidrome ping after a rebuild is not verified automatically. essentia base image held to Python 3.14 (wheel only for 3.14, HOM-492).
 - Service folders (HOM-385): [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md), [wymiana](../cezar/services/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
 
 ## Check

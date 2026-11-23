@@ -17,7 +17,7 @@ Context „Media” (`media`) of domain personal-data. Shared media facts (memor
 - In pve-op `[apps]` with `manifest.json` (HOM-417): scripts and plugins restart `beets`; `Dockerfile` builds `beets`, `essentia/*` builds `essentia` (`"build"`, `docker compose build --pull` before `up -d`). By hand: `config/deezer-pass.yaml`, `config/discogs.yaml`, `folder-playlists.py`.
 - `inbox-loop.sh` checks `/mnt/crucial/media/muzyka-do-importu/{albumy,single}` every hour (`media.track.uploaded` from [filebrowser](../filebrowser/card.md)) and moves tidied files into `muzyka/` (`media.track.imported`, read by [navidrome](../navidrome/card.md)).
 - Nothing is deleted: duplicates and unpacked archives go to `/mnt/crucial/cache/muzyka-odlozone` (no backup); safety copies before bulk runs in `cache/muzyka-przed-hom<N>`.
-- Images are not watched by WUD (`wud.watch=false`); Renovate PRs (owner merges) update the base images.
+- Images are not watched by WUD (`wud.watch=false`); Renovate PRs (owner merges) update the base images; renowacja leaves the stack manual (`RECZNE`, HOM-492). essentia stays on Python 3.14 (essentia-tensorflow wheel is 3.14-only; Renovate `allowedVersions` 3.14.x since the 3.15 bump broke the build, HOM-492).
 - Backup: `/opt/beets` (config, `library.db`) in vzdump CT 101; music in PBS `host/media-library-auto`.
 
 ## Do
