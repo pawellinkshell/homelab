@@ -47,5 +47,22 @@ class Missing(unittest.TestCase):
         self.assertEqual(cs.missing(reg, {"~/.config/homelab/linear-token"}), [])
 
 
+class SecretValues(unittest.TestCase):
+    """HOM-524: values found, names and placeholders not. Fakes are concatenated (gitleaks)."""
+
+    def test_value_found(self):
+        tok = "gh" + "o_" + "Ab1" * 13
+        self.assertEqual(cs.secret_values(f"GH_TOKEN={tok}"), [("github-token", tok)])
+        self.assertEqual(cs.secret_values("DB_PASSWORD: 'q8Wn" + "2kLp9Zr4Xt7Y'"), [("assignment", "q8Wn2kLp9Zr4Xt7Y")])
+
+    def test_names_pass(self):
+        for text in ["GH_TOKEN w ~/.config/homelab/gh-token", "DB_PASSWORD=${DB_PASSWORD}",
+                     "X_API_KEY={{HOMEPAGE_VAR_X_API_KEY}}", "TOKEN=$(cat /opt/x/.env)", "PASSWORD=changeme12345678"]:
+            self.assertEqual(cs.secret_values(text), [], text)
+
+    def test_redact(self):
+        self.assertEqual(cs.redact("abcdefghijk"), "abcd…")
+
+
 if __name__ == "__main__":
     unittest.main()
