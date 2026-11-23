@@ -16,7 +16,10 @@
   do sieci domowej albo tailnetu, ma `lan` (IP:port albo „brak”) i `tailscale` (*.tail5ef6d5.ts.net albo
   „trasa”); format i zgodność z `href` sprawdzane na każdym kafelku z tymi polami (HOM-292, HOM-297),
 - każdy adres `tailscale: <nazwa>.tail5ef6d5.ts.net[:port]` z kafelków ma zakładkę https://<ten adres>
-  w grupie „Poza domem (Tailscale)” w bookmarks.yaml (HOM-445).
+  w grupie „Poza domem (Tailscale)” w bookmarks.yaml (HOM-445),
+- kafelek z `lan` (innym niż „brak”) albo `tailscale` ma sondę stanu: `siteMonitor`, `widget`/`widgets`, `ping`
+  albo `proxmoxVMID`; wyjątki (tylko dokumentacja, linki zewnętrzne, CT celowo wyłączony) to PROBE_EXEMPT
+  (zgodne z kartą OKF `homepage`, HOM-465).
 
 Uruchamianie: python3 scripts/checks/check_homepage.py (z katalogu głównego repo; wymaga PyYAML).
 Bez PyYAML poza CI (zmienna CI nie ustawiona) skrypt wypisuje SKIP i kończy się kodem 0 (HOM-88):
@@ -164,6 +167,34 @@ def address_errors(layout, services):
     return errs
 
 
+PROBE_KEYS = ("siteMonitor", "widget", "widgets", "ping", "proxmoxVMID")
+# Kafelki z adresem bez sondy stanu (HOM-465, karta OKF `homepage`): tylko dokumentacja albo link zewnętrzny.
+PROBE_EXEMPT_NAMES = {
+    "Hasła do PDF-ów",   # strona z hasłami, bez usługi do sondowania
+    "Dysk sieciowy",     # CT 106 celowo wyłączony do HOM-281; po HOM-281 przywrócić ping
+}
+PROBE_EXEMPT_GROUPS = {"Audyt homelaba"}  # strony audytu = dokumentacja
+
+
+def probe_errors(services):
+    """Kafelek z adresem (`lan` inny niż „brak” albo `tailscale`) musi mieć sondę stanu (HOM-465)."""
+    errs = []
+    for group in services or []:
+        for gname, entries in group.items():
+            if gname in PROBE_EXEMPT_GROUPS:
+                continue
+            for entry in entries if isinstance(entries, list) else []:
+                for name, body in entry.items():
+                    if not isinstance(body, dict) or name in PROBE_EXEMPT_NAMES:
+                        continue
+                    lan, ts = body.get("lan"), body.get("tailscale")
+                    if (lan and lan != "brak") or ts:
+                        if not any(k in body for k in PROBE_KEYS):
+                            errs.append(f"kafelek „{name}” ma adres (`lan`/`tailscale`), ale nie ma sondy stanu: "
+                                        "dodaj siteMonitor, widget, ping albo proxmoxVMID (albo wyjątek w PROBE_EXEMPT_*)")
+    return errs
+
+
 AWAY_GROUP = "Poza domem (Tailscale)"
 
 
@@ -198,6 +229,7 @@ def check_addresses(errors):
         return  # błąd składni jest zgłaszany osobno
     errors += [f"{BASE}/config/services.yaml: {e}" for e in address_errors(layout, services)]
     errors += [f"{BASE}/config/bookmarks.yaml: {e}" for e in bookmark_errors(services, bookmarks)]
+    errors += [f"{BASE}/config/services.yaml: {e}" for e in probe_errors(services)]
 
 
 def main():
@@ -235,7 +267,7 @@ def main():
         for e in errors:
             print(f"  ✗ {e}")
         sys.exit(1)
-    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy, adresy Tailscale mają zakładki.")
+    print(f"Homepage OK: YAML poprawny, {len(used)} zmiennych HOMEPAGE_VAR_* opisanych w .env.example, aktualizacje w kafelkach zbiorczych, CT w LXC_TILES, nazwy kafelków bez powtórek, każda grupa ma zakładkę, aplikacje mają adresy, adresy Tailscale mają zakładki, kafelki z adresem mają sondę stanu.")
 
 
 if __name__ == "__main__":
