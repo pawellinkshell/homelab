@@ -12,7 +12,7 @@
     "homepage": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
     "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (docs/** or *.md) in the same PR; skipped for Renovate"},
-    "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_*.py"], "what": "service folder scripts (scripts/okf)"},
+    "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_*.py", "scripts/agent/test_kontekst.py"], "what": "service folder scripts (scripts/okf) and the Bounded Context mapping (HOM-381)"},
     "check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_*.py"], "what": "unit tests of the checks themselves"},
     "okf-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_okf.py"], "what": "check_okf.py tests"},
     "homepage-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_homepage.py"], "what": "check_homepage.py tests"},
@@ -86,7 +86,7 @@
     {
       "id": "service-folder",
       "name": "Cezar service folder or domain (HOM-380)",
-      "paths": [".ai/cezar/services/*", ".ai/cezar/domains/*", "scripts/okf/*"],
+      "paths": [".ai/cezar/services/*", ".ai/cezar/domains/*", "scripts/okf/*", ".ai/cezar/obszary.yaml"],
       "static": ["service-facts", "syntax"],
       "behavioral": ["service-folder-tests"],
       "cross": ["pr-review"],
