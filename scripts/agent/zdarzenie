@@ -604,8 +604,11 @@ METRICS_PROJECT = "13bc7ef5-9837-4df3-b653-684743b5846f"   # Linear P-HOM-16 (da
 TASK_COST = os.environ.get("ZDARZENIA_KOSZTY", "/var/lib/claude-usage/tasks.json")
 FIX_TYPES = ("REVIEW_FAIL", "CI_FAILED")
 # Why the owner had to step in. MERGE_REFUSED counts only for reasons only the owner can
-# clear (class C, runtime files); a refusal for pending CI or a missing review is the
-# agent's to fix and no owner ask.
+# clear (class C, removals outside docs/, compose/runtime files); a refusal for pending CI
+# or a missing review is the agent's to fix and no owner ask.
+# Markers of scripts/agent/automerge refusal reasons that only the owner can clear.
+OWNER_CLASS = ("class C", "not class A or B", "outside docs/")
+OWNER_RUNTIME = ("compose", ".env file")
 ASK_REASONS = ("merge klasy C", "merge plików runtime", "czerwone CI", "prośba nadzorcy",
                "prośba w Linear")
 
@@ -629,9 +632,9 @@ def ask_reason(e):
         return "prośba w Linear"
     if t == "MERGE_REFUSED":
         reasons = " ".join(str(r) for r in (e.get("data") or {}).get("reasons") or [])
-        if "class C" in reasons or "not class A or B" in reasons:
+        if any(m in reasons for m in OWNER_CLASS):
             return "merge klasy C"
-        if "compose, Dockerfile" in reasons:
+        if any(m in reasons for m in OWNER_RUNTIME):
             return "merge plików runtime"
     return None
 
@@ -864,6 +867,7 @@ def cmd_metryki(a):
             return 5
         print("%s: %s %s" % (m["tydzien"], "opublikowano" if state == "posted"
                               else "już opublikowane", url or ""), file=sys.stderr)
+        return 0  # an empty week is still a published week (the timer unit must not fail)
     return 0 if m["zdarzen"] else 4
 
 
