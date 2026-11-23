@@ -81,7 +81,7 @@ Polecenie nowej sesji ma dwie części. Pierwszą dokleja skrypt, drugą pisze s
 
 Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta tylko wtedy, gdy jej potrzebuje. Gdy Linear nie odpowiada, blok o tym mówi, a sesja czyta zadanie sama. Przekazanie nie jest wtedy blokowane.
 
-**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/cezar/obszary.yaml`](../.ai/cezar/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
+**Kontekst usługi (Bounded Context)** ([HOM-381](https://linear.app/pawel-linkshell-homelab/issue/HOM-381)). Zadanie wskazuje usługę albo domenę etykietą z grupy „Obszar” (np. `Obszar/paperless`) albo osobną linią w opisie `Obszar: paperless`. Mapowanie etykieta → folder jest w jednym pliku: [`.ai/cezar/obszary.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/obszary.yaml). Wtedy `scripts/agent/kontekst` dokleja za stanem zadania:
 
 - pliki z listy `context` w `agent.yaml` usługi (`card.md`, `generated.md`, słownik domeny), niezmienniki z uzasadnieniem, dozwolone ścieżki zapisu, zakazy i narzędzia;
 - dla domeny: plik domeny ze słownikiem i ścieżki kart jej usług.
