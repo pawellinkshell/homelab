@@ -12,6 +12,9 @@ backlog/unstarted/started) the matrix gives `executable: true/false`, a status a
               a Claude limit window (5 h or weekly) is exhausted: last ledger event
               ai-capacity.window.exhausted and its reset not passed (rule capacity, HOM-443;
               every issue that is not running; events from scripts/agent/pojemnosc)
+              the issue used up its budget since the owner last answered it: more than
+              BUDGET_RUNS Cezar runs, BUDGET_USD of Cezar costUsd or BUDGET_SESSIONS
+              background sessions (rule budget, HOM-392; see budget())
     running   a live background session works on the issue               (rule running)
     queue     its affected paths cross the files of another issue's open PR (rule collision-pr)
               or the affected paths of another live session's issue     (rule collision-session)
@@ -31,6 +34,7 @@ Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --js
     macierz --inputs FILE [--json]          # decide from saved inputs (replay, tests)
     macierz --save-inputs FILE              # also write the gathered inputs
     macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
+    macierz --budzet [HOM-x ...]            # runs, cost and sessions per issue (HOM-392)
 
 --log writes an event only when the row differs from the issue's last ledger event (a
 TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows. The capacity rule is left out of
@@ -64,9 +68,18 @@ DONE_STATES = ("completed", "canceled")
 LIVE_STATES = ("working", "stalled", "uncertain", "limit-or-error", "asking-owner")
 IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
 ISSUE_RE = re.compile(r"HOM-\d{1,5}")
-RULES = ("owner-wait", "blocked-by", "retry-limit", "capacity", "running", "collision-pr",
+RULES = ("owner-wait", "blocked-by", "retry-limit", "budget", "capacity", "running", "collision-pr",
          "collision-session")
-BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "capacity"}
+BLOCKING = {"owner-wait", "blocked-by", "retry-limit", "budget", "capacity"}
+# HOM-392: budget per issue, not per workflow. From task-cost (HOM-75 data, 141 merged tasks,
+# 2026-11-16..22): Cezar runs p99 4, max 6; Cezar USD p99 2.45, max 2.89; CT 103 sessions p99 10,
+# max 10. A limit sits above the max, so a normal task never meets it; only a loop does.
+BUDGET_RUNS = 8                      # Cezar runs (homelab-pr, pr-review, ...) of the issue
+BUDGET_USD = 5.0                     # their costUsd (API pricing, the subscription pays)
+BUDGET_SESSIONS = 12                 # background sessions started by handoff (RUN_STARTED)
+RUN_END = ("execution.cezar_run.finished", "execution.cezar_run.failed",
+           "execution.cezar_run.cancelled")   # HOM-389: zdarzenia-hostow imports GET /runs
+ANSWERED = "factory.owner_ask.answered"     # HOM-441: written by nadzorca; resets the budget
 WINDOW_PL = {"5h": "limit 5 h", "tydzien": "limit tygodniowy"}
 
 
@@ -154,6 +167,121 @@ def project(events, issue):
     return prs
 
 
+def budget(events, issue):
+    """HOM-392: what the issue used since the owner last answered it (fold, no I/O).
+
+    Cezar runs: the issue's own runs (`execution.cezar_run.*` end events, issue from the run
+    title, HOM-389) and the runs on its PRs (pr-review runs carry no issue in the title: their PR
+    is tied to the issue by any ledger event with that issue and `data.pr`, and REVIEW_PASS/FAIL
+    name the issue themselves). One run counts once (id prefix of 8); its cost is the highest
+    value seen (`koszt_usd`, `cost_usd`; a resumed run ends again with a larger total).
+    Sessions: RUN_STARTED of the issue. An owner answer (factory.owner_ask.answered: the label
+    czeka-na-właściciela removed or the issue closed) starts a new budget: the owner looked at it.
+    Returns {runs, usd, sessions, prs, items}; items = [{run, workflow, status, krok, usd, pr,
+    sha, ts}] in ledger order, the report of the quarantine."""
+    start = 0
+    for n, e in enumerate(events):
+        if e.get("issue") == issue and e.get("type") == ANSWERED:
+            start = n + 1
+    tail = events[start:]
+    prs = {str((e.get("data") or {}).get("pr")) for e in events
+           if e.get("issue") == issue and (e.get("data") or {}).get("pr") is not None}
+    runs, sessions = {}, 0
+    for e in tail:
+        t, d = e.get("type"), e.get("data") or {}
+        if t == "RUN_STARTED" and e.get("issue") == issue:
+            sessions += 1
+            continue
+        if t not in RUN_END and t not in ("REVIEW_PASS", "REVIEW_FAIL"):
+            continue
+        mine = e.get("issue") == issue or (e.get("issue") is None and str(d.get("pr")) in prs)
+        rid = str(d.get("run") or "")[:8]
+        if not mine or not rid:
+            continue
+        r = runs.setdefault(rid, {"run": rid, "workflow": None, "status": None, "krok": None,
+                                  "usd": 0.0, "pr": None, "sha": None, "ts": e.get("ts")})
+        cost = d.get("koszt_usd", d.get("cost_usd"))
+        if isinstance(cost, (int, float)):
+            r["usd"] = max(r["usd"], float(cost))
+        if t in RUN_END:
+            r.update({k: d.get(k) or r[k] for k in ("workflow", "status", "krok")})
+        else:
+            r["workflow"] = r["workflow"] or "pr-review"
+            r["status"] = "PASS" if t == "REVIEW_PASS" else "FAIL"
+            r["sha"] = d.get("sha") or r["sha"]
+        r["pr"] = d.get("pr") or r["pr"]
+    items = list(runs.values())
+    return {"runs": len(items), "usd": round(sum(r["usd"] for r in items), 4), "sessions": sessions,
+            "prs": sorted(prs, key=lambda p: (len(p), p)), "items": items}
+
+
+def over_budget(b):
+    """Polish reasons the budget is spent, [] when not (pure)."""
+    out = []
+    if b["runs"] > BUDGET_RUNS:
+        out.append(f'{b["runs"]} przebiegów Cezara > {BUDGET_RUNS}')
+    if b["usd"] > BUDGET_USD:
+        out.append(f'{b["usd"]:.2f} USD Cezara > {BUDGET_USD:.2f}')
+    if b["sessions"] > BUDGET_SESSIONS:
+        out.append(f'{b["sessions"]} sesji > {BUDGET_SESSIONS}')
+    return out
+
+
+REPO_URL = "https://github.com/pawellinkshell/homelab"
+REPORT_RUNS = 10                     # runs listed in the quarantine report (the last ones)
+
+
+def last_diff(items):
+    """(pr, older sha, newer sha) of the last two different reviewed heads of one PR, or None."""
+    by_pr = {}
+    for r in items:
+        if r.get("pr") and r.get("sha") and r["sha"] not in by_pr.get(r["pr"], []):
+            by_pr.setdefault(r["pr"], []).append(r["sha"])
+    for r in reversed(items):
+        shas = by_pr.get(r.get("pr")) or []
+        if len(shas) >= 2:
+            return r["pr"], shas[-2], shas[-1]
+    return None
+
+
+def budget_report(issue, b, over):
+    """HOM-392 quarantine: the owner ask with the report of what looped (Polish, owner-inbox
+    shape). Pure: same budget = same text (the ledger key of OWNER_ASKED hashes it)."""
+    lines = [f"- `{r['run']}` {r['workflow'] or '?'}: {r['status'] or '?'}"
+             + (f", krok `{r['krok']}`" if r.get("krok") else "")
+             + (f", PR #{r['pr']}" if r.get("pr") else "")
+             + (f", commit `{str(r['sha'])[:7]}`" if r.get("sha") else "")
+             + f", {r['usd']:.2f} USD ({str(r.get('ts') or '?')[:16].replace('T', ' ')})"
+             for r in b["items"][-REPORT_RUNS:]]
+    hidden = len(b["items"]) - REPORT_RUNS
+    if hidden > 0:
+        lines.insert(0, f"- … i {hidden} wcześniejszych przebiegów")
+    fails = {}
+    for r in b["items"]:
+        if r["status"] in ("FAIL", "failed"):
+            fails[r.get("krok") or r["workflow"] or "?"] = fails.get(r.get("krok") or r["workflow"] or "?", 0) + 1
+    where = ", ".join(f"{k} ×{v}" for k, v in sorted(fails.items(), key=lambda kv: -kv[1])) or "brak porażek"
+    d = last_diff(b["items"])
+    diff = (f"{REPO_URL}/compare/{d[1]}...{d[2]} (PR #{d[0]})" if d
+            else "brak dwóch różnych commitów po recenzji" + (
+                f"; PR: {', '.join('#' + p for p in b['prs'])}" if b["prs"] else ""))
+    runs = "\n".join("   " + x for x in lines) if lines else "   - brak przebiegów Cezara"
+    return (f"**Dla właściciela**\n\n"
+            f"**Co:** Zadanie {issue} przekroczyło budżet prób ({'; '.join(over)}): zdecyduj, czy dać nowy.\n"
+            f"**Po co:** Nadzorca nie uruchamia zadania, które się zapętliło, dopóki nie zdecydujesz.\n"
+            f"**Kroki:**\n"
+            f"1. Przejrzyj raport. Razem: przebiegi Cezara {b['runs']}, koszt {b['usd']:.2f} USD, "
+            f"sesje {b['sessions']} (limit {BUDGET_RUNS} / {BUDGET_USD:.2f} USD / {BUDGET_SESSIONS}). "
+            f"Gdzie padało: {where}. Ostatnie przebiegi:\n{runs}\n"
+            f"2. Diff ostatnich prób: {diff}\n"
+            f"3. Zdecyduj: nowy budżet = usuń etykietę `czeka-na-właściciela` (możesz najpierw "
+            f"poprawić opis albo „Kryteria akceptacji”); koniec = zamknij zadanie jako Canceled.\n"
+            f"**Jak sprawdzić:** Etykiety `czeka-na-właściciela` nie ma, a w ciągu 20 minut zadanie "
+            f"znów jest w kolejce nadzorcy.\n"
+            f"**Co agent zrobi potem:** Nadzorca liczy budżet {issue} od zera i uruchamia je, "
+            f"gdy macierz na to pozwoli.")
+
+
 def live_sessions(sessions):
     """{issue: [session ids]} of live background issue sessions."""
     out = {}
@@ -206,6 +334,8 @@ def evaluate(inputs):
         for pr, p in sorted(project(events, iid).items(), key=lambda kv: int(kv[0])):
             if not p["merged"] and p["reviews"] >= REVIEW_LIMIT:
                 why("retry-limit", f'PR #{pr}: {p["reviews"]}/{REVIEW_LIMIT} recenzji')
+        for detail in over_budget(budget(events, iid)):
+            why("budget", detail)
         if iid in live:
             why("running", "żywa sesja " + ", ".join(live[iid]))
         else:
@@ -379,6 +509,22 @@ def fmt(r):
     return f'{r["issue"]:<8} {r["status"]:<8} P{r["priority"]} {why or "-"}{notes}'
 
 
+def cmd_budzet(issues, as_json):
+    """Budget of the given issues, or of every issue in the ledger, from the ledger only."""
+    events, _ = load("zdarzenie_mod", ZDARZENIE).read()
+    issues = issues or sorted({e["issue"] for e in events if e.get("issue")}, key=num)
+    out = {i: budget(events, i) for i in issues}
+    if as_json:
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 0
+    print(f"limit: {BUDGET_RUNS} przebiegów, {BUDGET_USD:.2f} USD, {BUDGET_SESSIONS} sesji")
+    for i, b in out.items():
+        over = over_budget(b)
+        print(f'{i:<8} przebiegi {b["runs"]:>2}  USD {b["usd"]:>6.2f}  sesje {b["sessions"]:>2}'
+              + (f'  PONAD: {"; ".join(over)}' if over else ""))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="macierz", description=__doc__.split("\n")[0])
     p.add_argument("issues", nargs="*", help="only these rows (HOM-xx)")
@@ -386,10 +532,13 @@ def main(argv=None):
     p.add_argument("--inputs", help="decide from a saved inputs JSON file")
     p.add_argument("--save-inputs", help="write the gathered inputs to this file")
     p.add_argument("--log", action="store_true", help="ledger events for changed rows")
+    p.add_argument("--budzet", action="store_true", help="runs, cost and sessions per issue (HOM-392)")
     a = p.parse_args(argv)
     for i in a.issues:
         if not ISSUE_RE.fullmatch(i):
             p.error(f"issue must look like HOM-123, got {i}")
+    if a.budzet:
+        return cmd_budzet(a.issues, a.json)
     if a.inputs:
         inputs = json.loads(Path(a.inputs).read_text(encoding="utf-8"))
     else:

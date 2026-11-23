@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T01:43:56Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -42,7 +42,7 @@ Evidence: `cezar-api GET /health|/config|/workflows|/webhooks|/runs` on CT 104, 
 | Webhook / event at run end | **yes, off** | `CEZ_WEBHOOKS=1` + restart enables per-project receivers: `task.attention_required`, `review_ready`, `finished`, `failed`, `cancelled` (signed JSON, outbox with retries). Now `GET /webhooks` → 409, `capabilities.webhooks=false`. No start or PR event. Also graph node `notify.webhook` and SSE `GET /events`. Workaround: poll `GET /runs` into the ledger. HOM-389 |
 | CPU/RAM limit per run | **partial** | RAM only: workspace `resources.memoryLimitMb` (1536 since 2026-11-19, owner agreed, HOM-390) samples the run's process-tree RSS and pauses it: `enforceMemoryLimit` ends the session, the run settles and is resumed with Continue (not killed by a signal from the limit). Not cgroups, no CPU. Peaks per run (`peakRssBytes`, `peakProcCount`); 307 runs 2026-11-19: max 530 MiB (`homelab-pr`), `pr-review` max 434 MiB. Chosen limit 1536 MiB (~3× max; `maxParallel` 2 × 1.5 GiB < `MemoryMax=6G`). CPU: CT 104 has 4 cores and `maxParallel=2`, so per-run CPU limit is not needed; service-level `CPUQuota=300%` is enough, no request to the author. Set via `PUT /api/workspace/config` (host change; partial `{"resources":{...}}` keeps other keys). Test 2026-11-19 at 64 MiB: 3 runs (graf-proba ×2, quick-task; 5–15 s, peak ~260 MiB) finished `completed`, no pause: the guard did not fire on short runs; sampler saw the peak, so the limit was likely not loaded (cache refreshed only at boot/PUT); open in HOM-403: re-test after a Cezar restart. `MemoryMax=6G` stays the real guard |
 | `affected_paths` before start | **no** | No such field in run or workflow schema; `diffStat` appears during the run, `impact` is post-hoc review. Workaround: own deterministic script (issue → paths, CODEOWNERS class) before `POST /runs`. HOM-391 |
-| Budget and retry limit per task | **partial** | Retries: `onFail.max` (default 2) and graph `loop.max`, per workflow, not per issue. Budget: `budgetUsd` only for dispatch/fork children; a top-level run has none; `overBudget` parks at turn end. Workaround: dispatcher counts runs and `costUsd` per issue in the ledger. HOM-392 |
+| Budget and retry limit per task | **partial** | Retries: `onFail.max` (default 2) and graph `loop.max`, per workflow, not per issue. Budget: `budgetUsd` only for dispatch/fork children; a top-level run has none; `overBudget` parks at turn end. Workaround (HOM-392, done): `scripts/agent/macierz` rule `budget` counts runs and `costUsd` per issue from the ledger; nadzorca quarantines the issue with a report. `dispatch` `budgetUsd` is no hard per-issue limit (one child, checked at turn end) |
 
 ## Do
 1. Read results yourself: `cezar-api runs | head`, `cezar-api show <id>`; never ask the owner.

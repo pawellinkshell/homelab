@@ -497,5 +497,51 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(out["2026-11-17"][2], 0.1)
 
 
+class QuarantineTest(unittest.TestCase):
+    """HOM-392: an issue over budget is parked with the report, once."""
+
+    def setUp(self):
+        open(os.environ["ZDARZENIA_PLIK"], "w").close()
+
+    def acts(self, matrix):
+        a = FakeActs(matrix=matrix)
+        a.budget_ask = lambda issue, events: f"**Dla właściciela**\nraport {issue}"
+        return a
+
+    def test_over_budget_parked_and_logged(self):
+        m = {"HOM-5": {**row("HOM-5", executable=False), "reasons": [
+                 {"rule": "budget", "detail": "9 przebiegów Cezara > 8"}]},
+             "HOM-6": {**row("HOM-6", executable=False), "reasons": [
+                 {"rule": "owner-wait", "detail": "etykieta"},
+                 {"rule": "budget", "detail": "13 sesji > 12"}]}}
+        acts = self.acts(m)
+        rec = nz.tick(FULL[:3], FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.parked, [("HOM-5", "**Dla właściciela**\nraport HOM-5")])
+        self.assertEqual(rec["quarantined"], ["HOM-5"])
+        self.assertIn("kwarantanna: 1", rec["summary"])
+        e = [x for x in ledger_events() if x["type"] == "OWNER_ASKED"]
+        self.assertEqual(len(e), 1)
+        self.assertEqual((e[0]["issue"], e[0]["data"]["why"], e[0]["data"]["reasons"]),
+                         ("HOM-5", "budget", ["9 przebiegów Cezara > 8"]))
+
+    def test_dry_run_writes_nothing(self):
+        acts = self.acts({"HOM-5": {**row("HOM-5", executable=False), "reasons": [
+            {"rule": "budget", "detail": "x"}]}})
+        acts.dry = True
+        nz.tick(FULL[:3], FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(ledger_events(), [])
+
+    def test_budget_ask_uses_macierz(self):
+        import types
+        a = nz.Actions(dry=True)
+        self.assertIsNone(a.budget_ask("HOM-1", []))
+        mz = types.SimpleNamespace(budget=lambda ev, i: {"n": len(ev)},
+                                   over_budget=lambda b: ["x"] if b["n"] else [],
+                                   budget_report=lambda i, b, o: f"ask {i} {o}")
+        a._macierz = mz
+        self.assertIsNone(a.budget_ask("HOM-1", []))
+        self.assertEqual(a.budget_ask("HOM-1", [{}]), "ask HOM-1 ['x']")
+
+
 if __name__ == "__main__":
     unittest.main()
