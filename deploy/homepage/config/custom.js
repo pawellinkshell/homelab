@@ -685,3 +685,116 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+// Kafelki banków na stronie Finanse (HOM-537): jeden kafelek na każdy plik banku w bank-sync
+// (Enable Banking), więc nowo podłączony bank pojawia się sam. Dane: hoststats GET /api/finanse/banki.
+// Wstawiane na początek grupy „Import z banków” (kotwica: kafelek „Enable Banking — panel”).
+// Logo: hoststats /logo/<id>.svg (LOGO w hoststats/dziedziny/wspolne.py, bez serwerów zewnętrznych;
+// nieznany id = ogólny bank). window.hlLogo(id, nazwa) zwraca taki <img> dla innych kafelków (HOM-536).
+(function () {
+  const HOSTSTATS = "http://192.168.51.26:8080";
+  const API = HOSTSTATS + "/api/finanse/banki";
+  const ANCHOR = 'li.service[data-name="Enable Banking — panel"]';
+  const HREF = "https://finanse.tail5ef6d5.ts.net:8443";
+  // Te same klasy co kafelek Homepage (Tailwind z paczki Homepage), więc wygląda jak natywny.
+  const CARD = "h-[calc(100%-0.5rem)] shadow-md shadow-theme-900/10 dark:shadow-theme-900/20 transition-all mb-2 p-1 rounded-md font-medium text-theme-700 dark:text-theme-200 dark:hover:text-theme-300 bg-theme-100/20 hover:bg-theme-300/20 dark:bg-white/5 dark:hover:bg-white/10 relative overflow-clip service-card";
+  const ROW = "bg-theme-200/50 dark:bg-theme-900/20 rounded-sm m-1 flex-1 flex flex-row items-center justify-between p-1 text-xs";
+  let banks = null;
+  let key = "";
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function logo(id, name) {
+    const img = el("img", "hl-logo");
+    img.alt = name || id;
+    img.src = HOSTSTATS + "/logo/" + encodeURIComponent(id) + ".svg";
+    return img;
+  }
+  window.hlLogo = logo;
+
+  function link(cls) {
+    const a = el("a", cls);
+    a.href = HREF; a.target = "_blank"; a.rel = "noreferrer";
+    return a;
+  }
+
+  function row(label, value, level) {
+    const r = el("div", ROW);
+    r.appendChild(el("div", "font-thin pl-2", label));
+    const v = el("div", "font-bold mr-2 text-right hl-bank-val", value);
+    if (level) v.dataset.level = String(level);
+    r.appendChild(v);
+    return r;
+  }
+
+  function tile(b) {
+    const li = el("li", "service hl-bank");
+    li.dataset.name = b.nazwa;
+    li.dataset.level = String(b.poziom);
+    const card = el("div", CARD);
+    const title = el("div", "flex select-none z-0 service-title");
+    const icon = link("shrink-0 flex items-center justify-center w-12 service-icon z-10 hl-bank-icon");
+    icon.appendChild(logo(b.id, b.nazwa));
+    const text = link("flex-1 flex items-center justify-between rounded-r-md service-title-text");
+    const name = el("div", "flex-1 px-2 py-2 text-sm text-left z-10 service-name", b.nazwa);
+    const desc = el("p", "text-theme-500 dark:text-theme-300 text-xs font-light service-description",
+      `${b.stan} ${b.poziom === 0 ? "pobieranie działa" : b.powod}`);
+    if (b.blad) desc.title = b.blad;
+    name.appendChild(desc);
+    text.appendChild(name);
+    title.append(icon, text);
+    const rows = el("div", "flex flex-col w-full");
+    rows.appendChild(row("Nowe", b.nowe_txt, b.nowe > 0 ? "nowe" : 0));
+    rows.appendChild(row("Pobrano", b.ostatnio_ok ? `${b.pobrano} · ostatnio OK ${b.ostatnio_ok}` : b.pobrano));
+    rows.appendChild(row("Zgoda banku", b.zgoda || "—", b.zgoda_poziom));
+    const box = el("div", "relative flex flex-row w-full service-container");
+    box.appendChild(rows);
+    card.append(title, box);
+    li.appendChild(card);
+    return li;
+  }
+
+  function paint() {
+    if (!banks) return;
+    const anchor = document.querySelector(ANCHOR);
+    const list = anchor && anchor.parentElement;
+    if (!list) return;
+    const have = list.querySelectorAll(":scope > li.hl-bank");
+    if (list.dataset.hlBanks === key && have.length === banks.length) return;
+    have.forEach((li) => li.remove());
+    const first = list.firstElementChild;
+    banks.forEach((b) => list.insertBefore(tile(b), first));
+    list.dataset.hlBanks = key;
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(API, { cache: "no-store" });
+      banks = (await r.json()).banki || [];
+    } catch (e) {
+      return; // bez hoststats zostają poprzednie kafelki
+    }
+    key = JSON.stringify(banks);
+    paint();
+  }
+
+  let queued = false;
+  function init() {
+    refresh();
+    setInterval(refresh, 300000);
+    // React przerysowuje grupę przy zmianie strony — kafelki wracają, gdy znikną.
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; paint(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

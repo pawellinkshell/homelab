@@ -241,12 +241,12 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    "Import z banków / Import do Firefly III": [
-     "homepage (hoststats)",
+    "Import z banków / Importer danych": [
+     "homepage (hoststats) + firefly (importer, link)",
      "CT 109 krytyczne",
      "8080",
-     "hoststats /api/finanse (pliki stanu z CT 101 :8185 co 60 s)",
-     "serwer: Homepage → hoststats",
+     "link do importera; przed nim custom.js wstawia kafelek każdego banku: hoststats /api/finanse/banki (pliki stanu z CT 101 :8185 co 60 s), logo hoststats /logo/<bank>.svg",
+     "przeglądarka: custom.js → hoststats",
      "—",
      "app-deploy homepage · obraz: Renovate",
      "✅"

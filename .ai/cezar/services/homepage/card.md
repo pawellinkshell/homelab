@@ -5,7 +5,7 @@ service: homepage
 domain: platform
 code_refs: [deploy/homepage/**, scripts/homepage/**, scripts/audyt/**, .claude/skills/frontend-design/**, .ai/cezar/services/homepage/events.yaml, .ai/cezar/services/homepage/invariants.yaml, .ai/cezar/services/homepage/agent.yaml]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T12:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T01:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Homepage: dashboard in CT 109
@@ -37,3 +37,4 @@ Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `ev
 ## Glossary
 - **hoststats**: own Python API (:8080) behind the tiles: summary, updates, charts, state mirror.
 - **panel Dom**: family panel `homepage-dom` (:3001), app shortcuts only.
+- Logos (HOM-536): one shared set served by hoststats `/logo/<id>.svg` (`LOGO` in `hoststats/dziedziny/wspolne.py`), README „Logo banków i firm”; never hotlink logos from external servers or add files under `public/` (manifest is at 40 files).

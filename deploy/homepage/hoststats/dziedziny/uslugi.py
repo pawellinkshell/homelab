@@ -190,6 +190,62 @@ def fin_render(now=None):
     return {"stan": stan, "banki": " · ".join(t for t, _ in lines) or "—", "zgody": zgody}
 
 
+def fin_reason(b):
+    """Short reason for a bank tile; the full error stays in `blad` (tooltip)."""
+    err = str(b.get("blad") or "błąd")
+    low = err.lower()
+    if b.get("zgoda_wygasla"):
+        return "wygasła zgoda banku"
+    if "429" in err or "ogranicza liczbę pobrań" in low:
+        return "limit pobrań banku na dobę"
+    if "secret" in low:
+        return "brak klucza importera"
+    first = err.split(" | ")[0]
+    return first if len(first) <= 60 else first[:57] + "…"
+
+
+def fin_banks(now=None):
+    """Per-bank tiles on page Finanse (HOM-537): one row per bank file in bank-sync, so a newly
+    connected bank shows up by itself. `id` = state key = logo file /logo/<id>.svg."""
+    now = time.time() if now is None else now
+    s = _fin_json()
+    if not s or not s.get("ts"):
+        return {"banki": []}
+    out = []
+    for key, b in sorted((s.get("banki") or {}).items()):
+        ts = b.get("ts") or s["ts"]
+        days = fin_consent_days(b, now)
+        n = int(b.get("nowe") or 0)
+        row = {"id": key, "nazwa": b.get("nazwa") or key, "nowe": n,
+               "nowe_txt": f"{n} {plural(n, 'nowa transakcja', 'nowe transakcje', 'nowych transakcji')}",
+               "pobrano": time.strftime("%d.%m %H:%M", time.localtime(ts)), "zgoda_do": None, "zgoda": "",
+               "zgoda_poziom": 0, "poziom": 0, "stan": "✅", "powod": "", "blad": ""}
+        if days is not None:
+            end = datetime.date.fromisoformat(b["zgoda_do"])
+            row["zgoda_do"] = f"{end:%d.%m.%Y}"
+            if b.get("zgoda_wygasla") or days < 0:
+                row["zgoda"], row["zgoda_poziom"] = f"❌ wygasła {end:%d.%m.%Y}", 2
+            elif days <= FIN_CONSENT_WARN:
+                row["zgoda"], row["zgoda_poziom"] = (
+                    f"⚠️ do {end:%d.%m.%Y} (za {days} {plural(days, 'dzień', 'dni', 'dni')})", 1)
+            else:
+                row["zgoda"] = f"do {end:%d.%m.%Y}"
+        elif b.get("zgoda_wygasla"):
+            row["zgoda"], row["zgoda_poziom"] = "❌ wygasła", 2
+        if row["zgoda_poziom"] == 2:
+            row.update(poziom=2, stan="❌", powod="wygasła zgoda banku — połącz ponownie")
+        elif b.get("wynik") != "ok":
+            last = b.get("ostatni_sukces")
+            row.update(poziom=2, stan="❌", powod=fin_reason(b), blad=str(b.get("blad") or "")[:400],
+                       ostatnio_ok=time.strftime("%d.%m %H:%M", time.localtime(last)) if last else None)
+        elif now - ts > FIN_STALE:
+            row.update(poziom=2, stan="❌", powod="brak dziennego pobrania")
+        elif row["zgoda_poziom"] == 1:
+            row.update(poziom=1, stan="⚠️", powod="zgoda banku do odnowienia")
+        out.append(row)
+    return {"banki": out}
+
+
 # --- zdrowie: ostatnie pobranie z Garmina, Withings i Tanity (HOM-278) -------------------
 # Kontener zbieracz (stos zdrowie, CT 101) zapisuje /mnt/crucial/zdrowie/stan/stan.json: tylko
 # czasy prób, błędy i liczbę nowych plików, nigdy wartości zdrowotnych. Wynik: GET /api/zdrowie.

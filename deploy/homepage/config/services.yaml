@@ -191,28 +191,19 @@
               label: Dziś
 
 - Import z banków:
-    - Import do Firefly III:
+    # Na początku tej grupy custom.js wstawia osobny kafelek każdego banku z bank-sync (HOM-537):
+    # logo z /logo/<id>.svg, stan, nowe transakcje, czas pobrania i zgoda; dane hoststats /api/finanse/banki.
+    # Kotwicą jest kafelek „Enable Banking — panel” — nie zmieniaj jego nazwy bez custom.js.
+    - Importer danych:
         icon: mdi-bank-transfer-in
         href: https://finanse.tail5ef6d5.ts.net:8443
-        description: Banki pobierają się same codziennie o 05:30 · wyciągi CSV ręcznie
+        description: Banki pobierają się same codziennie o 05:30 · tu ręczny import wyciągów CSV i ponowne łączenie banku
         lan: brak
         tailscale: finanse.tail5ef6d5.ts.net:8443
-        widget:
-          type: customapi
-          url: http://hoststats:8080/api/finanse
-          refreshInterval: 300000
-          display: list
-          mappings:
-            - field: stan
-              label: Pobieranie
-            - field: banki
-              label: Banki
-            - field: zgody
-              label: Zgody banków
     - Enable Banking — panel:
         icon: mdi-bank
         href: https://enablebanking.com/cp/applications
-        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku „Import do Firefly III”
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku każdego banku
 
 - Dokumenty i terminy:
     - Paperless-ngx:
