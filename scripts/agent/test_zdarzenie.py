@@ -344,6 +344,8 @@ class TestIdsCauseKeys(Base):
         self.assertEqual(zd.make("RUN_STARTED", "HOM-1", "job1")["klucz"], "RUN_STARTED:session=job1")
         self.assertNotIn("klucz", zd.make("PR_MERGED", "HOM-1", data={"pr": 7}))  # field missing
         self.assertEqual(zd.make("TASK_READY", klucz="own")["klucz"], "own")
+        self.assertEqual(zd.make("OWNER_ASKED", "HOM-1", "s1", data={"ask": "ab12"})["klucz"],
+                         "OWNER_ASKED:session=s1:ask=ab12")
         for t in zd.KEY_FIELDS:
             self.assertIn(t, zd.TYPES)
 

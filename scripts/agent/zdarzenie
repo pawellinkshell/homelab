@@ -147,6 +147,7 @@ KEY_FIELDS = {
     "PR_MERGED": ("pr", "sha"),                   # automerge: gh pr merge
     "AUTOFIX_STARTED": ("pr", "sha", "attempt"),  # pr-powiadomienia: a fix session
     "AUTOFIX_GAVE_UP": ("pr", "sha"),             # pr-powiadomienia: Linear ask to the owner
+    "OWNER_ASKED": ("session", "ask"),            # nadzorca: „Dla właściciela” comment (ask hash)
     "DEPLOY_STARTED": ("id",),                    # zdarzenia-hostow: one pve-op log entry
     "DEPLOYED": ("id",),
     "DEPLOY_FAILED": ("id",),
