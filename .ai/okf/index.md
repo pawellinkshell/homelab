@@ -10,7 +10,13 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 ## Fabryka agentów (`agent-factory`)
 
-* [agent-workflow](agent-workflow.md) - any change: PR, CI, Cezar review (max 5 runs), automerge, handoff
+* [agent-workflow](agent-workflow.md) - any change: PR, CI, review loop (max 5 runs), merge, handoff; core path only
+* [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
+* [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
+* [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
+* [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, host events
+* [owner-loop](owner-loop.md) - nadzorca ticks, owner answers, owner inbox, pr-watch hook, PR timer
+* [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
 * [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache, Cezar cost
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py
@@ -87,7 +93,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 ## Agent memory
 
-Owner decisions and durable agent rules (HOM-452), class C. Search them with `okf search "<words>" .ai` or MCP `okf_search` (card [agent-workflow](agent-workflow.md)).
+Owner decisions and durable agent rules (HOM-452), class C. Search them with `okf search "<words>" .ai` or MCP `okf_search` (card [agent-memory](agent-memory.md)).
 
 * [decisions](decisions/index.md) - owner decisions (`type: Decision`): event storming 2026-11-20, merge settings, AI from the subscription, review limit, language, models
 * [policies](policies/index.md) - durable agent rules (`type: Policy`): owner asks, session lifecycle, PR loop, host safety, new service, Linear
