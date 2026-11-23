@@ -21,5 +21,5 @@ Several OKF tools exist: knowledge-compiler (Obsidian/wiki-centric), openwiki (n
 Use okf-agent-memory's `okf` binary in CT 103 for search and the MCP server. Do not deploy knowledge-compiler or openwiki; borrow ideas only (lint rules, graph view, distill-session as a card proposal in a PR).
 
 ## Consequences
-- `okf` v0.9.0+ reads OKF v0.3; `okf validate .ai` must stay at 0 warnings ([agent-workflow](../agent-workflow.md)).
+- `okf` v0.9.0+ reads OKF v0.3; `okf validate .ai` must stay at 0 warnings ([agent-memory](../agent-memory.md)).
 - Cards carry code evidence for changing facts: [claims-with-evidence](claims-with-evidence.md).

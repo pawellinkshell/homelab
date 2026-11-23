@@ -10,7 +10,7 @@ stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task
 
-Every task: [agent-workflow](agent-workflow.md) (PR, CI, review, automerge, handoff) and [token-economy](token-economy.md) (model, session length).
+Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, handoff; links to [pr-review](pr-review.md), [handoff](handoff.md), [verifiability](verifiability.md)) and [token-economy](token-economy.md) (model, session length).
 
 | Task | Card |
 |---|---|
