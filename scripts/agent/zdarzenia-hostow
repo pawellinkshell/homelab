@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""zdarzenia-hostow: deploys and the nightly backup chain into the event ledger (HOM-386).
+"""zdarzenia-hostow: deploys, the nightly backup chain and Cezar runs into the event ledger (HOM-386).
 
-Two sources, both read-only and already allowed to the agent (no new host access):
+Three sources, all read-only and already allowed to the agent (no new host access):
   - `ssh pve-op recent 999`: pve-op's own log (JSON lines, not counted, not logged itself).
     Executed deploy / app-deploy / app-rollback / self-update entries become DEPLOY_STARTED +
     DEPLOYED | DEPLOY_FAILED (+ ROLLED_BACK when pve-op restored the previous files) or
@@ -203,7 +203,7 @@ def cmd_kopie(a, events):
 
 # --- Cezar runs (HOM-389) ------------------------------------------------------------------
 RUN_END = {"done": "execution.cezar_run.finished", "failed": "execution.cezar_run.failed",
-           "cancelled": "execution.cezar_run.cancelled"}
+           "cancelled": "execution.cezar_run.cancelled", "canceled": "execution.cezar_run.cancelled"}
 
 
 def cezar_runs():
@@ -279,7 +279,8 @@ def run_events(run):
         cost = run.get("costUsd")
         failed = [s.get("id") for s in run.get("steps") or []
                   if isinstance(s, dict) and s.get("status") == "failed"]
-        out.append(ev(t, end, "end", status=run.get("status"), powod=run.get("completionReason"),
+        # finishedAt in the id: a run resumed with Continue ends again with a new end event
+        out.append(ev(t, end, "end:" + end, status=run.get("status"), powod=run.get("completionReason"),
                       koszt_usd=round(cost, 4) if isinstance(cost, (int, float)) else None,
                       min=minutes(start, end), pr=run.get("prNumber"),
                       krok=failed[0] if failed else None))

@@ -230,6 +230,9 @@ class CezarRuns(unittest.TestCase):
         done = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:07:48Z"})
         self.assertEqual(done[-1]["type"], "execution.cezar_run.finished")
         self.assertEqual(done[0]["data"]["id"], evs[0]["data"]["id"])
+        resumed = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:20:00Z"})
+        self.assertNotEqual(resumed[-1]["data"]["id"], done[-1]["data"]["id"],
+                            "a resumed run ends again with a new event")
         cancelled = zh.run_events({**run, "status": "cancelled", "finishedAt": "2026-11-23T01:07:48Z"})
         self.assertEqual(cancelled[-1]["type"], "execution.cezar_run.cancelled")
 
