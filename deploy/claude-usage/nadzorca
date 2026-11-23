@@ -46,6 +46,7 @@ import argparse
 import datetime as dt
 import fcntl
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -571,7 +572,9 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
             continue
         if (s.get("ask") or "").strip() and d.get("issue"):
             note = act.park(d["issue"], s["ask"])
-            ledger("OWNER_ASKED", d["issue"], s["id"], note=note)
+            # HOM-404: `ask` (hash of the ask text) + session = idempotency key of the comment
+            ledger("OWNER_ASKED", d["issue"], s["id"], note=note,
+                   ask=hashlib.sha256(s["ask"].strip().encode()).hexdigest()[:12])
             if note:
                 rec["notes"].append(f"{d['issue']}: {note}")
         if act.stop(s["id"]):

@@ -438,10 +438,12 @@ def autofix(pr, main):
             git(["worktree", "remove", "--force", wt])
 
 
-def zdarzenie(etype, issue, **data):
-    """One event in the factory ledger (HOM-379); a failure never changes the run."""
+def zdarzenie(etype, issue, przyczyna=None, **data):
+    """One event in the factory ledger (HOM-379); a failure never changes the run.
+    `przyczyna`: id or selector of the causing event (HOM-404)."""
     cmd = [sys.executable, ZDARZENIE, "dodaj", etype, "--source", "pr-powiadomienia",
            "--data", json.dumps(data, ensure_ascii=False)] + (["--issue", issue] if issue else [])
+    cmd += ["--przyczyna", przyczyna] if przyczyna else []
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=15).returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -509,24 +511,28 @@ def ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes_path):
                 continue  # the next run takes it: no burst of sessions after a red main
             attempt = rec.get("attempts", 0) + 1
             prompt = fix_prompt(p, issue, run_id, attempt, failed_log(run_id))
+            red = "CI_FAILED pr=%d sha=%s" % (n, sha)  # HOM-404: cause of the fix session
             try:
                 rc = subprocess.run([handoff, "--model", "sonnet", "--issue", issue, "--domain", "ci",
                                      prompt], cwd=REPO, capture_output=True, text=True,
-                                    timeout=120).returncode
+                                    timeout=120, env={**os.environ, "ZDARZENIE_PRZYCZYNA": red}
+                                    ).returncode
             except (OSError, subprocess.SubprocessError):
                 rc = -1
             rec.update(sha=sha, ts=now, ok=rc == 0)
             if rc == 0:
                 rec["attempts"] = attempt
                 started += 1
-                zdarzenie("AUTOFIX_STARTED", issue, pr=n, sha=sha, run=run_id, attempt=attempt)
+                zdarzenie("AUTOFIX_STARTED", issue, przyczyna=red, pr=n, sha=sha, run=run_id,
+                          attempt=attempt)
             did[str(n)] = "handoff:%d" % rc
         else:
             ok = ask_owner(issue, owner_ask(p, rec)) if issue else True
             rec.update(sha=sha, ts=now, ok=False)  # a failed ask is retried after CIFIX_RETRY_MIN
             if ok:
                 rec["gave_up"] = sha
-                zdarzenie("AUTOFIX_GAVE_UP", issue, pr=n, sha=sha, attempts=rec.get("attempts", 0),
+                zdarzenie("AUTOFIX_GAVE_UP", issue, przyczyna="AUTOFIX_STARTED pr=%d" % n, pr=n,
+                          sha=sha, attempts=rec.get("attempts", 0),
                           why="limit" if issue else "no-issue")
             did[str(n)] = "give_up" if ok else "give_up:linear-failed"
     if notes_path:

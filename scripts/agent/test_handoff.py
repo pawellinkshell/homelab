@@ -112,6 +112,25 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual((z["data"]["parent"], z["data"]["model"], z["data"]["seq"]),
                          ("me000000-0000", "opus", 1))
 
+    def test_run_cause_is_parent_run_or_env(self):  # HOM-404
+        pid = "11111111-2222-4333-8444-555555555555"
+        parent = {"v": 1, "id": pid, "ts": "2026-11-23T01:00:00+01:00", "type": "RUN_STARTED",
+                  "issue": "HOM-82", "session": "p1", "source": "handoff", "przyczyna": None,
+                  "data": {"session_uuid": "me000000-0000"}}
+        (self.tmp / "zdarzenia.jsonl").write_text(json.dumps(parent) + "\n")
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        z = ledger(self.tmp / "zdarzenia.jsonl")[-1]
+        self.assertEqual((z["przyczyna"], z["klucz"]), (pid, "RUN_STARTED:session=abc123"))
+        # an explicit cause (pr-powiadomienia: the red CI) wins; the same session is not
+        # recorded twice (idempotency key), so start from an empty ledger
+        (self.tmp / "zdarzenia.jsonl").write_text("")
+        cid = "99999999-2222-4333-8444-555555555555"
+        r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
+                       ZDARZENIE_PRZYCZYNA=cid)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(ledger(self.tmp / "zdarzenia.jsonl")[-1]["przyczyna"], cid)
+
     def test_ledger_failure_does_not_break_start(self):
         r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
                        ZDARZENIA_PLIK="/proc/nope/zdarzenia.jsonl")
