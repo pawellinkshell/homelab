@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "macierz")
@@ -118,6 +119,74 @@ class EvaluateTest(unittest.TestCase):
     def test_rows_sorted_by_number(self):
         self.assertEqual(list(self.r), ["HOM-1", "HOM-2", "HOM-3", "HOM-4", "HOM-5", "HOM-6",
                                         "HOM-7", "HOM-10", "HOM-11"])
+
+
+class BudgetTest(unittest.TestCase):
+    """HOM-392: runs, cost and sessions per issue, from the ledger."""
+
+    def end(self, n, run, usd, pr=None, status="failed", krok="verdict", issue=True):
+        e = ev("execution.cezar_run." + ("finished" if status == "done" else status), n, run=run,
+               workflow="homelab-pr", status=status, koszt_usd=usd, krok=krok, pr=pr)
+        if not issue:
+            e["issue"] = None
+        return e
+
+    def test_counts_own_runs_pr_reviews_and_sessions_once(self):
+        evs = [ev("RUN_STARTED", 1), ev("RUN_STARTED", 1),
+               self.end(1, "aaaaaaaa", 0.5, pr=300),
+               self.end(1, "aaaaaaaa", 0.7, pr=300),               # resumed run: one run, max cost
+               ev("REVIEW_FAIL", 1, pr=300, run="bbbbbbbb-1111", sha="s1", cost_usd=0.4),
+               self.end(1, "bbbbbbbb", 0.4, pr=300, issue=False),   # the same review run imported
+               self.end(1, "cccccccc", 0.3, pr=300, issue=False),   # pr-review run of the PR
+               self.end(1, "dddddddd", 9.0, pr=999, issue=False),   # another issue's PR
+               ev("RUN_STARTED", 2)]
+        b = mz.budget(evs, "HOM-1")
+        self.assertEqual((b["runs"], b["usd"], b["sessions"], b["prs"]), (3, 1.4, 2, ["300"]))
+        self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "bbbbbbbb", "cccccccc"])
+        self.assertEqual(b["items"][1]["status"], "failed")  # the import's status wins over FAIL
+
+    def test_owner_answer_starts_a_new_budget(self):
+        evs = [self.end(1, f"r{n:07d}", 1.0) for n in range(9)]
+        self.assertEqual(mz.over_budget(mz.budget(evs, "HOM-1")),
+                         ["9 przebiegów Cezara > 8", "9.00 USD Cezara > 5.00"])
+        evs.append(ev(mz.ANSWERED, 1, how="label"))
+        evs.append(self.end(1, "zzzzzzzz", 1.0))
+        b = mz.budget(evs, "HOM-1")
+        self.assertEqual((b["runs"], b["usd"], mz.over_budget(b)), (1, 1.0, []))
+
+    def test_budget_rule_blocks_and_is_logged(self):
+        inputs = copy.deepcopy(BASE)
+        inputs["events"] += [self.end(5, f"r{n:07d}", 0.1) for n in range(9)]
+        inputs["events"] += [ev("RUN_STARTED", 6)] * 13
+        r = rows(inputs)
+        self.assertEqual((r["HOM-5"]["status"], rules(r["HOM-5"])[0]), ("blocked", "budget"))
+        self.assertEqual([x["detail"] for x in r["HOM-6"]["reasons"] if x["rule"] == "budget"],
+                         ["13 sesji > 12"])
+        self.assertNotIn("budget", rules(r["HOM-10"]))  # 5 reviews, 0 cost: under the limit
+        logged = dict((i, d) for t, i, d in mz.changes(list(r.values()), []))
+        self.assertIn("budget: 9 przebiegów Cezara > 8", logged["HOM-5"]["key"]["reasons"])
+
+    def test_report_is_a_valid_owner_ask_with_diff(self):
+        evs = [ev("REVIEW_FAIL", 1, pr=300, run="r1aaaaaa", sha="a" * 40, cost_usd=0.5),
+               ev("REVIEW_FAIL", 1, pr=300, run="r2aaaaaa", sha="b" * 40, cost_usd=0.5),
+               self.end(1, "r3aaaaaa", 0.2, krok="tests")]
+        b = mz.budget(evs, "HOM-1")
+        text = mz.budget_report("HOM-1", b, ["x"])
+        self.assertIn(f'compare/{"a" * 40}...{"b" * 40} (PR #300)', text)
+        self.assertIn("Gdzie padało: pr-review ×2, tests ×1", text)
+        self.assertEqual(text, mz.budget_report("HOM-1", b, ["x"]))
+        inbox = os.path.join(HERE, "owner-inbox")
+        r = subprocess.run([sys.executable, inbox, "check", "-"], input=text, capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_report_lists_only_the_last_runs(self):
+        evs = [self.end(1, f"r{n:07d}", 0.1) for n in range(13)]
+        text = mz.budget_report("HOM-1", mz.budget(evs, "HOM-1"), ["x"])
+        self.assertIn("… i 3 wcześniejszych przebiegów", text)
+        self.assertNotIn("r0000002", text)
+        self.assertIn("r0000012", text)
+        self.assertIn("brak dwóch różnych commitów", text)
 
 
 class DeterminismTest(unittest.TestCase):
@@ -245,6 +314,156 @@ class LedgerTest(unittest.TestCase):
         r = subprocess.run([sys.executable, SCRIPT], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 3)
         self.assertIn("Linear", r.stderr)
+
+
+def at(e, ts, **kw):
+    return dict(e, ts=ts, **kw)
+
+
+def snap(ts, issues, sessions=(), prs=(), paths=None):
+    return {"ts": ts, "_t": mz.epoch(ts), "issues": issues, "prs": list(prs),
+            "sessions": list(sessions), "paths": paths or {}}
+
+
+def run(n, ts, sid, parent=None):
+    return at(ev("RUN_STARTED", n, name=f"HOM-{n} · impl · #1", parent=parent), ts, session=sid)
+
+
+T0 = "2026-11-20T10:00:00+01:00"
+
+
+class HistoryTest(unittest.TestCase):
+    def test_snapshot_written_only_when_changed(self):
+        d = tempfile.mkdtemp()
+        h = os.path.join(d, "h.jsonl")
+        inp = copy.deepcopy(BASE)
+        inp["prs"][0]["body"] = "Long text\nCloses HOM-5\nmore"
+        inp["issues"][0]["updatedAt"] = "a"
+        self.assertTrue(mz.save_snapshot(inp, h, ts=T0))
+        inp["issues"][0]["updatedAt"] = "b"                       # not part of the state
+        inp["now"] = 1
+        self.assertFalse(mz.save_snapshot(inp, h, ts="2026-11-20T10:30:00+01:00"))
+        inp["issues"][0]["labels"] = ["czeka-na-właściciela"]
+        self.assertTrue(mz.save_snapshot(inp, h, ts="2026-11-20T11:00:00+01:00"))
+        got = mz.read_history(h)
+        self.assertEqual([s["ts"][11:16] for s in got], ["10:00", "11:00"])
+        self.assertEqual(got[0]["prs"][0]["body"], "Closes HOM-5")
+        self.assertNotIn("updatedAt", got[0]["issues"][0])
+        self.assertNotIn("events", got[0])
+        self.assertEqual(mz.read_history(os.path.join(d, "none.jsonl")), [])
+
+    def test_last_line_long_file(self):
+        d = tempfile.mkdtemp()
+        h = os.path.join(d, "h")
+        with open(h, "w") as f:
+            f.write("x" * 200000 + "\n" + "y" * 70000 + "\n")
+        self.assertEqual(mz.last_line(h), "y" * 70000)
+        self.assertIsNone(mz.last_line(os.path.join(d, "none")))
+
+    def test_ledger_sessions(self):
+        t = lambda s: mz.epoch(s)                                  # noqa: E731
+        evs = [run(1, "2026-11-20T08:00:00+01:00", "aaaa1111"),
+               run(1, "2026-11-20T08:30:00+01:00", "bbbb2222", parent="aaaa1111-0000"),  # handoff
+               run(2, "2026-11-20T09:00:00+01:00", "cccc3333"),
+               at(ev("SESSION_STOPPED", 2), "2026-11-20T09:10:00+01:00", session="cccc3333"),
+               run(3, "2026-11-20T02:00:00+01:00", "dddd4444")]                         # too old
+        timed = [(t(e["ts"]), e) for e in evs]
+        got = mz.ledger_sessions(timed, t(T0))
+        self.assertEqual([s["id"] for s in got], ["bbbb2222"])
+        self.assertEqual(got[0]["name"], "HOM-1 · impl · #1")
+
+
+class ReplayTest(unittest.TestCase):
+    def test_start_against_history_and_ledger_before_t(self):
+        hist = [snap("2026-11-20T09:00:00+01:00", [issue(1), issue(2, labels=["czeka-na-właściciela"])])]
+        evs = [run(1, T0, "s1"), run(2, T0, "s2"), run(3, T0, "s3"),
+               at(ev("REVIEW_FAIL", 1, pr=5, run="x"), T0)]        # same t: not before, not seen
+        res = mz.replay(evs, hist, mz)
+        self.assertEqual((res["starty"], res["starty_zgodne"], res["bez_stanu"]), (3, 2, 1))
+        (d,) = res["roznice"]
+        self.assertEqual((d["rodzaj"], d["issue"], d["bylo"]), ("start", "HOM-2", "start sesji"))
+        self.assertIn("owner-wait", d["nowa"])
+
+    def test_history_after_t_not_used_and_window(self):
+        hist = [snap("2026-11-20T11:00:00+01:00", [issue(2, labels=["czeka-na-właściciela"])])]
+        evs = [run(2, T0, "s2"), run(2, "2026-11-21T10:00:00+01:00", "s9", parent="s2")]
+        res = mz.replay(evs, hist, mz, since=mz.epoch("2026-11-20"), until=mz.epoch("2026-11-21"))
+        self.assertEqual((res["punkty"], res["starty_zgodne"], res["historia"]), (1, 1, 1))
+        res = mz.replay(evs, hist, mz)                             # the later start sees the label
+        self.assertEqual([d["issue"] for d in res["roznice"]], ["HOM-2"])
+
+    def test_handoff_parent_is_not_a_live_session(self):
+        evs = [run(4, "2026-11-20T09:00:00+01:00", "p1"), run(4, T0, "c1", parent="p1-full-uuid")]
+        self.assertEqual(mz.replay(evs, [], mz)["roznice"], [])
+        evs[1]["data"]["parent"] = "other"
+        (d,) = mz.replay(evs, [], mz)["roznice"]
+        self.assertTrue(d["nowa"].startswith("running"))
+
+    def test_logged_decision_compared_by_key(self):
+        hist = [snap("2026-11-20T09:00:00+01:00", [issue(1), issue(2, labels=["czeka-na-właściciela"])])]
+        ok = {"status": "blocked", "reasons": ["owner-wait: etykieta czeka-na-właściciela"]}
+        evs = [at(ev("TASK_BLOCKED", 2, key=ok), T0), at(ev("TASK_READY", 1, key={"status": "ready",
+                                                                                   "reasons": []}), T0),
+               at(ev("TASK_BLOCKED", 1, key=ok), "2026-11-20T10:05:00+01:00"),
+               at(ev("TASK_BLOCKED", 1, key=ok), "2026-11-20T10:10:00+01:00")]
+        res = mz.replay(evs, hist, mz)
+        self.assertEqual((res["decyzje"], res["decyzje_zgodne"]), (4, 2))
+        (d,) = res["roznice"]                                       # equal differences listed once
+        self.assertEqual((d["rodzaj"], d["issue"], d["n"], d["nowa"]), ("decyzja", "HOM-1", 2, "ready"))
+
+    def test_versions_compared_on_history_points(self):
+        hist = [snap("2026-11-20T09:00:00+01:00", [issue(1), issue(2)])]
+
+        def stricter(inp):
+            out = mz.evaluate(inp)
+            for r in out["rows"]:
+                if r["issue"] == "HOM-2":
+                    r.update(status="blocked", executable=False,
+                             reasons=[{"rule": "owner-wait", "detail": "x"}])
+            return out
+        new = SimpleNamespace(evaluate=stricter, key=mz.key)
+        res = mz.replay([], hist, new, base=mz)
+        self.assertEqual((res["punkty"], res["wersje_punkty"]), (1, 1))
+        (d,) = res["roznice"]
+        self.assertEqual((d["rodzaj"], d["issue"], d["bylo"], d["nowa"]),
+                         ("wersje", "HOM-2", "ready", "blocked — owner-wait: x"))
+        self.assertEqual(mz.replay([], hist, mz, base=mz)["roznice"], [])
+
+    def test_capacity_event_without_issue_is_replayed(self):
+        full = {"v": 1, "ts": "2026-11-20T09:00:00+01:00", "type": "ai-capacity.window.exhausted",
+                "issue": None, "data": {"okno": "5h", "pct": 100, "reset": "2026-11-20T12:00:00+01:00"}}
+        (d,) = mz.replay([full, run(1, T0, "s1")], [], mz)["roznice"]
+        self.assertIn("capacity", d["nowa"])
+
+    def test_cli_replay(self):
+        d = tempfile.mkdtemp()
+        led, hist = os.path.join(d, "z.jsonl"), os.path.join(d, "h.jsonl")
+        with open(led, "w") as f:
+            for e in [run(1, T0, "s1"), run(2, T0, "s2")]:
+                f.write(json.dumps(e) + "\n")
+        mz.save_snapshot({"issues": [issue(1), issue(2, labels=["czeka-na-właściciela"])]}, hist,
+                         ts="2026-11-20T09:00:00+01:00")
+        env = {**os.environ, "ZDARZENIA_PLIK": led, "MACIERZ_HISTORIA": hist,
+               "MACIERZ_LINEAR": "/nonexistent", "MACIERZ_GH": "/nonexistent"}
+        cmd = [sys.executable, SCRIPT, "replay", "--od", "2026-11-19", "--do", "2026-11-21"]
+        r = subprocess.run(cmd + ["--bazowa", "HEAD"], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starty: 2, zgodne z nową wersją: 1", r.stdout)
+        self.assertIn("wersje (bazowa HEAD)", r.stdout)
+        r = subprocess.run(cmd + ["--json"], capture_output=True, text=True, env=env)
+        self.assertEqual(json.loads(r.stdout)["roznice"][0]["issue"], "HOM-2")
+        other = os.path.join(d, "macierz-nowa")                    # --wersja outside scripts/agent
+        with open(SCRIPT) as src, open(other, "w") as dst:
+            dst.write(src.read())
+        env_w = {k: v for k, v in env.items() if k != "MACIERZ_POJEMNOSC"}
+        r = subprocess.run(cmd + ["--wersja", other], capture_output=True, text=True, env=env_w)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("starty: 2, zgodne z nową wersją: 1", r.stdout)
+        r = subprocess.run(cmd + ["--bazowa", "no-such-ref-384"], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 3)
+        r = subprocess.run([sys.executable, SCRIPT, "replay", "--od", "wczoraj"], capture_output=True,
+                           text=True, env=env)
+        self.assertEqual(r.returncode, 2)
 
 
 class GatherTest(unittest.TestCase):

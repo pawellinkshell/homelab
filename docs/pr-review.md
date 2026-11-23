@@ -108,7 +108,7 @@ Listy są w kodzie `automerge`, który leży w `scripts/agent/` (klasa C). Agent
 - wyłącznik nie jest włączony,
 - PR jest otwarty, nie jest draftem i ma w opisie `Closes HOM-xx`,
 - GitHub Actions dla head SHA jest zielony: każdy krok ocenia najnowszy przebieg, w którym ten krok się wykonał ([HOM-236](https://linear.app/pawel-linkshell-homelab/issue/HOM-236)). Nowszy zielony przebieg zastępuje więc starszy czerwony, np. po poprawie opisu PR. Przebieg po edycji opisu sprawdza tylko opis, więc nie zakryje czerwonego kroku kodu z wcześniejszego pełnego przebiegu. Każdy niezakończony przebieg tego SHA wstrzymuje merge,
-- najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się, a krok `verdict` przeszedł (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
+- najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się (`status` `done`), a jego ścieżka w grafie (`graphState.taken`) kończy się wyjściem `pass` kroku `verdict`; sam stan kroku „done” nie wystarcza, bo w grafie krok `if` jest „done” na obu wyjściach (HOM-398). Przebieg bez ścieżki ocenia się po stanie kroku `verdict` (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
 - każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B.
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.

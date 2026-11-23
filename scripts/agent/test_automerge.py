@@ -373,6 +373,20 @@ class UnitTest(unittest.TestCase):
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
 
 
+    def test_review_graph_walk_decides(self):
+        """HOM-398: a run with a graph walk is judged by its last transition, not a `done` step."""
+        def walked(last, verdict="done", status="done"):
+            r = review_run(verdict=verdict, status=status)
+            r["graphState"] = {"taken": ["start.next->review", "review.done->verdict", last]}
+            return r
+        self.assertEqual(am.review_reasons([walked("verdict.pass->end")], 87, SHA)[0], [])
+        # the verdict step reads `done` but the walk left elsewhere (an `if` is `done` on both ports)
+        for last in ("verdict.fail->retry", "retry.exhausted->failed", "review.done->verdict"):
+            self.assertTrue(am.review_reasons([walked(last)], 87, SHA)[0], last)
+        # a pass walk does not outvote a failed run status
+        self.assertTrue(am.review_reasons([walked("verdict.pass->end", status="failed")], 87, SHA)[0])
+
+
     def test_review_resumed_after_limit(self):
         """HOM-153: the review step hit the usage limit, Cezar resumed it as continue-1."""
         def resumed(last="done"):

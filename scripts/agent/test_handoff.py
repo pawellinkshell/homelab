@@ -254,6 +254,53 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("- Branch: hom-82-deploy.", p)
         self.assertIn("- Worktree: /r/.claude/worktrees/hom-82 (hom-82-deploy).", p)
 
+    def write_ledger(self, *events):
+        (self.tmp / "zdarzenia.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+
+    def ev(self, n, etype, ts, **data):
+        return {"v": 1, "id": "%08d-2222-4333-8444-555555555555" % n, "ts": ts, "type": etype,
+                "issue": "HOM-82", "session": None, "source": "t", "przyczyna": None, "data": data}
+
+    def test_issue_state_names_last_good_state(self):  # HOM-396
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertIn("- Last good state: none in the ledger yet.", self.prompt_of())
+        self.write_ledger(self.ev(1, "REVIEW_PASS", "2026-11-23T10:00:00+01:00", pr=9, run="r",
+                                  sha="abcdef1234567890"),
+                          self.ev(2, "REVIEW_FAIL", "2026-11-23T11:00:00+01:00", pr=9, run="r2",
+                                  sha="fff"))
+        self.run_h("--issue", "HOM-82", "--domain", "ci", "Fix CI of the HOM-82 PR")
+        p = self.prompt_of(2)
+        self.assertIn("- Last good state (ledger): REVIEW_PASS 2026-11-23 10:00 sha abcdef123456 PR #9 "
+                      "(event 00000001-", p)
+        self.assertIn("git log --oneline abcdef123456..HEAD", p)
+        self.assertNotIn("Replay from", p)
+
+    def test_replay_from_chosen_event(self):  # HOM-396 --od
+        plan = self.ev(3, "execution.stage.reached", "2026-11-23T09:00:00+01:00", stage="plan",
+                       sha="1234567abcdef", branch="hom-82-x")
+        good = self.ev(4, "PR_MERGED", "2026-11-23T10:00:00+01:00", pr=9, sha="9999999aaaa")
+        self.write_ledger(plan, good)
+        r = self.run_h("--issue", "HOM-82", "--od", "execution.stage.reached stage=plan",
+                       "Redo the plan of HOM-82 without the DB change")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = self.prompt_of()
+        self.assertIn("Replay from ledger event execution.stage.reached 2026-11-23 09:00 stage plan "
+                      "sha 1234567abcde branch hom-82-x", p)
+        self.assertIn("git restore --source=1234567abcdef --staged --worktree :/", p)
+        self.assertIn("no force-push", p)
+        self.assertTrue(p.endswith("Redo the plan of HOM-82 without the DB change"))
+        z = ledger(self.tmp / "zdarzenia.jsonl")[-1]
+        self.assertEqual((z["type"], z["przyczyna"], z["data"]["od"], z["data"]["od_sha"]),
+                         ("RUN_STARTED", plan["id"], plan["id"], "1234567abcdef"))
+        self.assertEqual(self.log()[-1]["od"], plan["id"])
+        # unknown point or bad selector: usage error, nothing started
+        n = len(self.log())
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--od", "execution.stage.reached stage=pr",
+                                    "Redo HOM-82 from the PR stage").returncode, 2)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--od", "NOPE",
+                                    "Redo HOM-82 from the PR stage").returncode, 2)
+        self.assertEqual(len(self.log()), n)
+
     def test_bounded_context_from_label(self):
         # HOM-381: label Obszar/paperless → service folder in the prompt, other MCP denied
         self.linear_answer([])
