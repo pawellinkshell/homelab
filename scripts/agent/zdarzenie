@@ -65,6 +65,10 @@ TYPES = {
     "factory.okf_card.verified": (None, "every claim of an OKF card matched its code; the card got "
                                   "a verified event (data: card, claims, sha); written by "
                                   "scripts/okf/claims.py verify"),
+    # HOM-395: the action matrix hook (.claude/hooks/macierz-akcji.py) denied a tool call of a
+    # session with a role (data: rule, role, tool, target).
+    "execution.action.denied": (None, "the action matrix denied a tool call of a role session "
+                                "(data: rule, role, tool, target); written by macierz-akcji"),
     # HOM-443, context ai-capacity: Claude limit windows, no issue; written by scripts/agent/pojemnosc
     # (data: okno 5h|tydzien, pct, reset). The matrix blocks every issue while one is exhausted.
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),

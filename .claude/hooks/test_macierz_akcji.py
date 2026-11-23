@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Tests for macierz-akcji.py (HOM-395). Run: python3 .claude/hooks/test_macierz_akcji.py
+
+A fake repo in a temp dir (services, domain, OKF card), a fake ledger and a fake `zdarzenie`
+that records its arguments. No network, nothing outside the temp dir is written.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+D = Path(__file__).resolve().parent
+HOOK = D / "macierz-akcji.py"
+_l = SourceFileLoader("macierz_akcji", str(HOOK))
+ma = module_from_spec(spec_from_loader("macierz_akcji", _l))
+_l.exec_module(ma)
+
+FILES = {
+    ".ai/cezar/services/poczta/agent.yaml":
+        "service: poczta\ndomain: papers-and-money\n"
+        "write_paths: [deploy/poczta/**, docs/poczta.md, .ai/okf/mail.md]  # comment\n",
+    ".ai/cezar/services/poczta/card.md": "---\ndomain: papers-and-money\ncode_refs: [x/y.md]\n---\n",
+    ".ai/cezar/services/firefly/agent.yaml": "service: firefly\nwrite_paths: [deploy/firefly/**, docs/finanse*.md]\n",
+    ".ai/cezar/services/bezsciezek/agent.yaml": "service: bezsciezek\n",
+    ".ai/cezar/services/bezsciezek/card.md": "---\ncode_refs: [deploy/bez/**]\n---\n",
+    ".ai/cezar/domains/papers-and-money.yaml": "domain: papers-and-money\nservices: [poczta, firefly]\n",
+    ".ai/okf/finance.md": "---\ntype: Module\ndomain: papers-and-money\ncode_refs: [scripts/finanse/**]\n---\n",
+    ".ai/okf/backup.md": "---\ndomain: data-continuity\ncode_refs: [deploy/nightly-backup/**]\n---\n",
+    "deploy/poczta/Dockerfile": "FROM python:3.12\nRUN pip install requests \\\n    imapclient\n",
+    "deploy/poczta/app.py": "print(1)\n",
+}
+FAKE_ZD = """#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["FAKE_ZD_OUT"], "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+"""
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.repo = t / "repo"
+        for rel, text in FILES.items():
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text(text)
+        (self.repo / ".git").write_text("gitdir: /nowhere\n")   # a worktree marker
+        self.zd = t / "zdarzenie"
+        self.zd.write_text(FAKE_ZD)
+        self.zd_out = t / "zd.jsonl"
+        self.ledger = t / "ledger.jsonl"
+        self.ledger.write_text("")
+        self.fallback = t / "odmowy.jsonl"
+        self.job = t / "job"
+        self.job.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def env(self, role=None, **kw):
+        e = {k: v for k, v in os.environ.items()
+             if k not in ("HOMELAB_ROLA", "HOMELAB_ZADANIE", "CLAUDE_JOB_DIR")}
+        e.update(ZDARZENIE_BIN=str(self.zd), FAKE_ZD_OUT=str(self.zd_out),
+                 ZDARZENIA_PLIK=str(self.ledger), CLAUDE_JOB_DIR=str(self.job),
+                 MACIERZ_ODMOWY=str(self.fallback))
+        if role is not None:
+            e["HOMELAB_ROLA"] = role
+        e.update(kw)
+        return e
+
+    def hook(self, payload, env):
+        payload = {"cwd": str(self.repo), "session_id": "s1", **payload}
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload),
+                           capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if not r.stdout.strip():
+            return None
+        out = json.loads(r.stdout)["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        return out["permissionDecisionReason"]
+
+    def edit(self, rel, env, tool="Edit", **inp):
+        inp = {"file_path": str(self.repo / rel), "old_string": "a", "new_string": "b", **inp}
+        return self.hook({"tool_name": tool, "tool_input": inp}, env)
+
+    def bash(self, cmd, env):
+        return self.hook({"tool_name": "Bash", "tool_input": {"command": cmd}}, env)
+
+    def events(self):
+        if not self.zd_out.exists():
+            return []
+        return [json.loads(x) for x in self.zd_out.read_text().splitlines()]
+
+
+class NoRole(Base):
+    def test_everything_allowed(self):
+        e = self.env()
+        self.assertIsNone(self.edit("deploy/firefly/x.py", e))
+        self.assertIsNone(self.edit("requirements.txt", e, tool="Write", content="x\n"))
+        self.assertIsNone(self.bash("pip install requests", e))
+        self.assertIsNone(self.bash("gh pr create --fill", e))
+        self.assertEqual(self.events(), [])
+
+    def test_bad_input_passes(self):
+        for s in ["", "not json", "{}", json.dumps({"tool_name": "Edit", "tool_input": {}})]:
+            r = subprocess.run([sys.executable, str(HOOK)], input=s, capture_output=True,
+                               text=True, env=self.env("poczta"))
+            self.assertEqual((r.returncode, r.stdout), (0, ""), s)
+
+
+class BoundedContext(Base):
+    def test_service_inside_allowed(self):
+        e = self.env("poczta")
+        for rel in ("deploy/poczta/app.py", "deploy/poczta/sub/dir/x.sh", "docs/poczta.md",
+                    ".ai/okf/mail.md"):
+            self.assertIsNone(self.edit(rel, e), rel)
+        self.assertEqual(self.events(), [])
+
+    def test_service_outside_denied_and_logged(self):
+        e = self.env("poczta", HOMELAB_ZADANIE="HOM-9")
+        why = self.edit("deploy/firefly/app.py", e)
+        self.assertIn("reguła bounded-context", why)
+        self.assertIn("deploy/firefly/app.py", why)
+        self.assertIn("„poczta”", why)
+        for rel in ("docs/poczta.md.bak", "deploy/pocztax/a", ".claude/rola",
+                    ".claude/hooks/macierz-akcji.py", ".ai/cezar/services/poczta/agent.yaml"):
+            self.assertIsNotNone(self.edit(rel, e), rel)
+        ev = self.events()
+        self.assertEqual(len(ev), 6)
+        a = ev[0]
+        self.assertEqual(a[:2], ["dodaj", "execution.action.denied"])
+        data = json.loads(a[a.index("--data") + 1])
+        self.assertEqual(data, {"rule": "bounded-context", "role": "poczta", "tool": "Edit",
+                                "target": "deploy/firefly/app.py"})
+        self.assertEqual(a[a.index("--issue") + 1], "HOM-9")
+        self.assertEqual(a[a.index("--session") + 1], "s1")
+
+    def test_no_ledger_writes_fallback(self):
+        # CT 104: no ledger file; the denial goes to MACIERZ_ODMOWY, zdarzenie is not run
+        self.ledger.unlink()
+        self.assertIsNotNone(self.edit("deploy/firefly/a", self.env("poczta", HOMELAB_ZADANIE="HOM-3")))
+        self.assertEqual(self.events(), [])
+        [ev] = [json.loads(x) for x in self.fallback.read_text().splitlines()]
+        self.assertEqual((ev["type"], ev["issue"], ev["session"], ev["data"]["rule"]),
+                         ("execution.action.denied", "HOM-3", "s1", "bounded-context"))
+        self.assertFalse(self.ledger.exists())
+
+    def test_all_edit_tools(self):
+        e = self.env("poczta")
+        p = str(self.repo / "deploy/firefly/x")
+        for tool, inp in (("Write", {"file_path": p, "content": "x"}),
+                          ("MultiEdit", {"file_path": p, "edits": []}),
+                          ("NotebookEdit", {"notebook_path": p + ".ipynb", "new_source": "x"})):
+            self.assertIsNotNone(self.hook({"tool_name": tool, "tool_input": inp}, e), tool)
+
+    def test_relative_and_dotdot_paths(self):
+        e = self.env("poczta")
+        self.assertIsNone(self.edit("deploy/poczta/app.py", e, file_path="deploy/poczta/app.py"))
+        self.assertIsNotNone(self.edit("x", e, file_path=str(self.repo / "deploy/poczta/../firefly/a")))
+
+    def test_outside_repo_not_checked(self):
+        e = self.env("poczta")
+        out = Path(self.tmp.name) / "notes.md"
+        self.assertIsNone(self.hook({"tool_name": "Write",
+                                     "tool_input": {"file_path": str(out), "content": "x"}}, e))
+
+    def test_glob_with_star(self):
+        e = self.env("firefly")
+        self.assertIsNone(self.edit("docs/finanse.md", e))
+        self.assertIsNone(self.edit("docs/finanse-bank.md", e))
+        self.assertIsNotNone(self.edit("docs/sub/finanse.md", e))
+
+    def test_card_code_refs_when_no_write_paths(self):
+        e = self.env("bezsciezek")
+        self.assertIsNone(self.edit("deploy/bez/a.py", e))
+        self.assertIsNone(self.edit(".ai/cezar/services/bezsciezek/card.md", e))
+        self.assertIsNotNone(self.edit("deploy/poczta/app.py", e))
+
+    def test_domain_role(self):
+        e = self.env("papers-and-money")
+        for rel in ("deploy/poczta/app.py", "deploy/firefly/a.py", "scripts/finanse/x.py",
+                    ".ai/okf/finance.md"):
+            self.assertIsNone(self.edit(rel, e), rel)
+        for rel in ("deploy/nightly-backup/a", ".ai/okf/backup.md", "CLAUDE.md"):
+            self.assertIsNotNone(self.edit(rel, e), rel)
+
+    def test_unknown_role_denies_repo_edits(self):
+        for role in ("nieznana", "../poczta", "Poczta"):
+            why = self.edit("deploy/poczta/app.py", self.env(role))
+            self.assertIn("reguła role-unknown", why, role)
+
+    def test_role_file_in_job_dir_and_worktree(self):
+        (self.job / "rola").write_text(json.dumps({"rola": "poczta", "zadanie": "HOM-5"}))
+        e = self.env()
+        self.assertIsNotNone(self.edit("deploy/firefly/a", e))
+        self.assertIsNone(self.edit("deploy/poczta/a", e))
+        ev = self.events()
+        self.assertEqual(ev[0][ev[0].index("--issue") + 1], "HOM-5")
+        (self.job / "rola").unlink()
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude/rola").write_text("firefly\n")
+        self.assertIsNotNone(self.edit("deploy/poczta/a", e))
+        self.assertIsNone(self.edit("deploy/firefly/a", e))
+
+    def test_env_wins_over_file(self):
+        (self.job / "rola").write_text("firefly")
+        self.assertIsNone(self.edit("deploy/poczta/a", self.env("poczta")))
+
+    def test_real_repo_roles_resolve(self):
+        root = D.parent.parent
+        for svc in sorted(p.name for p in (root / ".ai/cezar/services").iterdir() if p.is_dir()):
+            paths = ma.role_paths(root, svc)
+            self.assertTrue(paths, svc)
+            self.assertTrue(ma.allowed(f".ai/cezar/services/{svc}/card.md", paths)
+                            or ma.allowed(f"deploy/{svc}/x", paths), svc)
+        for dom in (root / ".ai/cezar/domains").glob("*.yaml"):
+            self.assertIsNotNone(ma.role_paths(root, dom.stem), dom.stem)
+
+
+class Dependencies(Base):
+    def test_manifest_denied_even_inside_context(self):
+        e = self.env("poczta")
+        for rel in ("deploy/poczta/requirements.txt", "deploy/poczta/requirements-dev.txt",
+                    "deploy/poczta/package.json", "deploy/poczta/pyproject.toml"):
+            self.assertIn("reguła dependencies", self.edit(rel, e, tool="Write", content="x"), rel)
+
+    def test_dockerfile_new_package_only(self):
+        e = self.env("poczta")
+        df = "deploy/poczta/Dockerfile"
+        self.assertIsNone(self.edit(df, e, old_string="python:3.12", new_string="python:3.13"))
+        self.assertIsNone(self.edit(df, e, old_string="imapclient", new_string="imapclient \\\n    requests"))
+        why = self.edit(df, e, old_string="imapclient", new_string="imapclient reqeusts")
+        self.assertIn("reqeusts", why)
+        why = self.edit(df, e, tool="Write", content="FROM node:22\nRUN npm install -g left-pad\n")
+        self.assertIn("left-pad", why)
+        why = self.edit(df, e, tool="MultiEdit",
+                        edits=[{"old_string": "FROM python:3.12", "new_string": "FROM python:3.12\nRUN apt-get install -y curl"}])
+        self.assertIn("curl", why)
+
+    def test_dependency_role(self):
+        e = self.env("zaleznosci")
+        self.assertIsNone(self.edit("deploy/poczta/requirements.txt", e, tool="Write", content="x"))
+        self.assertIsNone(self.edit("package.json", e, tool="Write", content="{}"))
+        self.assertIsNone(self.edit("deploy/poczta/Dockerfile", e, tool="Write",
+                                    content="RUN pip install newpkg\n"))
+        self.assertIn("bounded-context", self.edit("deploy/poczta/app.py", e))
+        self.assertIsNone(self.bash("pip install newpkg", e))
+
+    def test_install_commands(self):
+        e = self.env("poczta")
+        for c in ("pip install requests", "pip3 install --user foo==1.2", "python3 -m pip install foo",
+                  "cd x && npm install left-pad", "npm i -D foo", "yarn add foo", "pnpm add foo",
+                  "uv add foo", "uv pip install foo", "npm install -g @scope/pkg", "ls; pip install x | tail"):
+            self.assertIn("reguła dependencies", self.bash(c, e) or "", c)
+        for c in ("npm ci", "npm install", "pip install -r requirements.txt", "pip install -e .",
+                  "pip install .", "pip list", "echo npm", "git commit -m x",
+                  "gh issue comment 1 --body \"$(cat <<'EOF'\nuse pip install foo\nEOF\n)\""):
+            self.assertIsNone(self.bash(c, e), c)
+
+
+class PrAfterCheck(Base):
+    def write_ledger(self, *types, issue="HOM-7"):
+        with open(self.ledger, "a") as f:
+            for t in types:
+                f.write(json.dumps({"type": t, "issue": issue}) + "\n")
+
+    def test_needs_check_passed(self):
+        e = self.env("poczta", HOMELAB_ZADANIE="HOM-7")
+        self.write_ledger("RUN_STARTED")
+        why = self.bash("gh pr create --fill", e)
+        self.assertIn("reguła pr-after-check", why)
+        self.assertIn("brak", why)
+        self.write_ledger("CHECK_PASSED", "CHECK_FAILED")
+        self.assertIn("CHECK_FAILED", self.bash("git push && gh pr create --draft", e))
+        self.write_ledger("CHECK_PASSED", "CHECK_PASSED")
+        self.assertIsNone(self.bash("gh pr create --fill", e))
+        self.write_ledger("CHECK_FAILED", issue="HOM-8")
+        self.assertIsNone(self.bash("gh pr create --fill", e))
+        self.write_ledger("verification.check.failed")
+        self.assertIsNotNone(self.bash("gh pr create --fill", e))
+        self.assertIsNone(self.bash("gh pr view 1", e))
+        ev = [x for x in self.events()]
+        self.assertTrue(all(json.loads(x[x.index("--data") + 1])["rule"] == "pr-after-check" for x in ev))
+
+    def test_no_ledger_skips(self):
+        self.ledger.unlink()
+        self.assertIsNone(self.bash("gh pr create --fill", self.env("poczta", HOMELAB_ZADANIE="HOM-7")))
+
+    def test_issue_unknown(self):
+        self.write_ledger("CHECK_PASSED")
+        self.assertIn("nie znam zadania", self.bash("gh pr create", self.env("poczta")))
+
+    def test_no_role_no_check(self):
+        self.write_ledger("CHECK_FAILED")
+        self.assertIsNone(self.bash("gh pr create", self.env(HOMELAB_ZADANIE="HOM-7")))
+
+
+class Pure(unittest.TestCase):
+    def test_glob(self):
+        self.assertTrue(ma.allowed("deploy/a/b/c", ["deploy/a/**"]))
+        self.assertTrue(ma.allowed("deploy/a", ["deploy/a/"]))
+        self.assertFalse(ma.allowed("deploy/ab", ["deploy/a"]))
+        self.assertTrue(ma.allowed("x/Dockerfile", ["**/Dockerfile*"]))
+        self.assertTrue(ma.allowed("Dockerfile", ["**/Dockerfile*"]))
+        self.assertFalse(ma.allowed("docs/a/b.md", ["docs/*.md"]))
+
+    def test_installs(self):
+        self.assertEqual(ma.installs("RUN apt-get install -y --no-install-recommends curl git"),
+                         {"curl", "git"})
+        self.assertEqual(ma.installs("pip install -r r.txt -c c.txt"), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

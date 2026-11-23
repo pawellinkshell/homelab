@@ -30,6 +30,11 @@ Usage:
     scripts/agent/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
     scripts/agent/handoff --check        # guards only, starts nothing
     scripts/agent/handoff --tree [HOM-82]  # session chains from the log
+    scripts/agent/handoff --issue HOM-82 --rola poczta "..."   # role session (HOM-395)
+
+Role (HOM-395): --rola <service|domain|zaleznosci> writes ~/.claude/jobs/<id>/rola
+(JSON rola, zadanie) right after the start; the PreToolUse hook .claude/hooks/macierz-akcji.py
+then denies edits outside the role's Bounded Context. An unknown role is exit 2.
 
 Guards (exit codes):
     2  bad usage (empty or too short prompt, bad --issue)
@@ -504,6 +509,30 @@ def tree(issue="", days=7):
     return 0
 
 
+JOBS_DIR = Path(os.environ.get("HANDOFF_JOBS_DIR", HOME / ".claude/jobs"))
+ROLE_HOOK = REPO / ".claude/hooks/macierz-akcji.py"
+
+
+def role_paths(role):
+    """Paths of a role from the action matrix hook (HOM-395); None = unknown role."""
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_loader
+    loader = SourceFileLoader("macierz_akcji", str(ROLE_HOOK))
+    mod = module_from_spec(spec_from_loader("macierz_akcji", loader))
+    loader.exec_module(mod)
+    return mod.role_paths(REPO, role)
+
+
+def write_role(sid, role, issue):
+    """The role file the hook reads through CLAUDE_JOB_DIR. A failure only warns."""
+    try:
+        d = JOBS_DIR / sid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "rola").write_text(json.dumps({"rola": role, "zadanie": issue}) + "\n")
+    except OSError as e:
+        print(f"handoff: warning: role file not written ({e})", file=sys.stderr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Continue the work in a fresh session (HOM-85).")
     ap.add_argument("prompt", nargs="?", default="")
@@ -522,8 +551,15 @@ def main(argv=None):
     ap.add_argument("--model", default="opus", choices=["opus", "sonnet", "haiku"],
                     help="model of the new session (HOM-95: .claude/skills/model-routing); default opus. "
                          "HOM-178: always pinned, never the CLI default (it moved to a pricier model)")
+    ap.add_argument("--rola", default="",
+                    help="role of the session (HOM-395): a service or domain from .ai/cezar/, or "
+                         "zaleznosci; edits outside its Bounded Context are denied")
     a = ap.parse_args(argv)
     now = dt.datetime.now()
+    if a.rola and role_paths(a.rola) is None:
+        print(f"handoff: --rola {a.rola}: no .ai/cezar/services/{a.rola}/agent.yaml or "
+              f".ai/cezar/domains/{a.rola}.yaml (HOM-395)", file=sys.stderr)
+        return 2
 
     if a.tree is not None:
         if a.tree and not re.fullmatch(ISSUE_RE, a.tree):
@@ -568,7 +604,11 @@ def main(argv=None):
     branches = issue_branches(a.issue)
     start = start_line(a.issue, seq, branches)
     state = issue_state(a.issue, seq, branches, now)
-    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + prompt)
+    role_line = (f"\n\nRole: {a.rola} (HOM-395). Edits outside its Bounded Context, dependency "
+                 "manifests and `gh pr create` before CHECK_PASSED are denied by the action matrix "
+                 "hook; a denial is a ledger event, not a reason to work around it.\n") if a.rola else ""
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + prompt
+               + role_line)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,
@@ -579,6 +619,8 @@ def main(argv=None):
         print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)
         return 5
     sid = m.group(1)
+    if a.rola:
+        write_role(sid, a.rola, a.issue)
     session = next((str(x.get("sessionId")) for x in agents()
                     if x.get("id") == sid and x.get("sessionId")), sid)
     url = find_rc_url(sid)

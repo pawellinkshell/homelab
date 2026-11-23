@@ -17,7 +17,8 @@ Panel zadań dla agentów programistycznych ([open-mercato/cezar](https://github
 | `cezar-repo-sync` | `/usr/local/sbin/cezar-repo-sync` (755) — `git pull` `main` w klonie `dev`, restart `cezar` po zmianie `.ai/cezar/` (HOM-80) |
 | `cezar-mcp-przegladarka` | `/usr/local/sbin/cezar-mcp-przegladarka` (755) — wpisuje serwer MCP `przegladarka` (przeglądarka agentów za bramką, HOM-234) do `~dev/.claude.json`; token czytany z `~dev/.config/homelab/bramka-token`; wołany przez `cezar-repo-sync` co 5 min, bez pliku tokenu nic nie robi (HOM-256) |
 | `cezar-repo-sync.service`, `.timer` | `/etc/systemd/system/` — co 5 min, opis niżej |
-| `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hook `PreToolUse` z bramką Jev (HOM-74); instaluje `cezar-repo-sync` |
+| `claude-managed-settings.json` | `/etc/claude-code/managed-settings.json` (644, root) — hooki `PreToolUse`: bramka Jev (HOM-74) i macierz akcji (HOM-395); instaluje `cezar-repo-sync` |
+| `../../.claude/hooks/macierz-akcji.py` | `/usr/local/lib/jev-gate/macierz-akcji.py` (644, root) — macierz akcji: sesja z rolą edytuje tylko swój Bounded Context (HOM-395, [opis](../../docs/agent-handoff.md)); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/gate.py`, `jev.py` | `/usr/local/lib/jev-gate/` (644, root) — bramka poleceń agenta (HOM-74); instaluje `cezar-repo-sync` |
 | `../../.ai/cezar/host-op/hostop.py` | `/usr/local/lib/host-op/hostop.py` (644, root) — sprawdzenie planu i wykonanie w workflow `host-op` (HOM-82); instaluje `cezar-repo-sync` |
 | `../../scripts/jev/triage.py` | `/usr/local/lib/jev-gate/triage.py` (644, root) — triage Jev, pierwszy krok `homelab-pr` i `pve-diagnoza`, tryb cienia (HOM-73, [opis](../../docs/jev.md#triage-na-starcie-przebiegu-hom-73)); instaluje `cezar-repo-sync` |

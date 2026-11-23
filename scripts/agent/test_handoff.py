@@ -112,6 +112,22 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual((z["data"]["parent"], z["data"]["model"], z["data"]["seq"]),
                          ("me000000-0000", "opus", 1))
 
+    def test_role_file_and_prompt_line(self):
+        # HOM-395: --rola writes the job role file the action matrix hook reads
+        r = self.run_h("--issue", "HOM-82", "--rola", "poczta", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        role = json.loads((self.tmp / "jobs/abc123/rola").read_text())
+        self.assertEqual(role, {"rola": "poczta", "zadanie": "HOM-82"})
+        self.assertIn("Role: poczta (HOM-395)", self.prompt_of())
+
+    def test_unknown_role_refused(self):
+        r = self.run_h("--issue", "HOM-82", "--rola", "nieznana", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("HOM-395", r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+
     def test_ledger_failure_does_not_break_start(self):
         r = self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests",
                        ZDARZENIA_PLIK="/proc/nope/zdarzenia.jsonl")
