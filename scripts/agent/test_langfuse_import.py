@@ -111,7 +111,10 @@ class TestBuilder(unittest.TestCase):
         self.assertEqual((tool["name"], tool["startTimeUnixNano"]), ("Bash", li.ns(LINES[2]["timestamp"])))
         b3 = li.Builder({}, lambda m, u: None, b.pending)
         b3.flush_stale("2026-11-24T00:00:00")
-        self.assertEqual(attrs(by_type(b3.batch(), "tool")[0])["langfuse.observation.level"], "WARNING")
+        flushed = attrs(by_type(b3.batch(), "tool")[0])
+        self.assertEqual(flushed["langfuse.observation.level"], "WARNING")
+        self.assertNotIn("langfuse.trace.tags", flushed)   # no session data in this run
+        self.assertNotIn("langfuse.trace.name", flushed)
         self.assertEqual(b3.pending, {})
 
     def test_stable_ids_and_parents_first(self):

@@ -216,8 +216,11 @@ class Builder:
 
     def span(self, o):
         t = self.traces.get(o["sid"]) or {"tags": set(), "metadata": {}}
-        a = [attr("langfuse.session.id", o["sid"]), attr("langfuse.trace.tags", sorted(t["tags"])),
-             attr("langfuse.observation.type", o["type"])]
+        # A pending tool call flushed in a run without lines of its session has no trace data here:
+        # leave tags out rather than send an empty list that could clear the trace's tags.
+        a = [attr("langfuse.session.id", o["sid"]), attr("langfuse.observation.type", o["type"])]
+        if t["tags"]:
+            a.append(attr("langfuse.trace.tags", sorted(t["tags"])))
         if t.get("name"):
             a.append(attr("langfuse.trace.name", t["name"]))
         for k, v in sorted(t["metadata"].items()):
