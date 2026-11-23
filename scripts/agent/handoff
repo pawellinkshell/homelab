@@ -735,8 +735,8 @@ def main(argv=None):
     ctx, deny, ctx_names = bounded_context(info)
     if deny:  # before --model: the option takes several values and must not eat the prompt
         cmd[-2:-2] = ["--disallowedTools", *deny]
-    if any(n.startswith("service:") for n in ctx_names):
-        # HOM-514: a service agent gets its own memory in the block, not the global MEMORY.md
+    if "--- agent memory (HOM-514) ---" in ctx:
+        # HOM-514: only when the block really carries the agent memory (dir present)
         cmd[-2:-2] = ["--settings", json.dumps({"autoMemoryEnabled": False})]
     if replay:
         ctx += replay_block(replay, branches)
