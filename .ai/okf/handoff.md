@@ -1,0 +1,18 @@
+---
+type: Workflow
+description: Starting the next session: handoff flags and exit codes, preamble, issue state, bounded context, prompt body.
+domain: agent-factory
+code_refs: [scripts/agent/handoff, scripts/agent/kontekst, .ai/cezar/obszary.yaml, scripts/agent/test_handoff.py, scripts/agent/test_kontekst.py]
+docs: [docs/agent-handoff.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
+stale_after: 2027-02-21T00:00:00Z
+---
+# Handoff: the next session
+
+Part of [agent-workflow](agent-workflow.md) (the path of every change). Cost and limits: [token-economy](token-economy.md).
+
+## Facts
+- `scripts/agent/handoff [--model opus|sonnet] [--urgent|--on-demand] --issue HOM-xx [--domain research|impl|ci|review|conflict|deploy|docs|ops] "<prompt>"`: fresh background session titled `HOM-xx · domain · #n` (`--name`; HOM-218), log has `parent`/`session`, `--tree [HOM-xx]` prints chains; `--issue` required; exit 3 kill switch, 4 daily limit, 6 another bg session busy, 7 5-hour limit ≥ 85%, 8 another live handoff session has the same issue (message gives its title, state and next move: working → SendMessage it the step; idle + done → `claude stop`, retry once; blocked/asking owner → Linear `czeka-na-właściciela`; never start it anyway); 9 weekly-limit forecast ≥ 100% before its reset (HOM-340, card token-economy): only `--urgent` (broken deploy, red `main`, rollback; runs on Sonnet) or `--on-demand` (owner asked, HOM-458; keeps `--model`) starts; otherwise park the next step in Linear and archive; pr-watch's conflict handoffs wait for the reset too).
+- Handoff preamble (HOM-222): scope = the issue, other issues only comments the prompt asks for; start = "First session…" (#1, no remote branch matching `(^|/)hom-n(-|$)`: issue + new worktree) or "Resume…" (names the branch; #2+ without branch: new worktree; git error: both ways); owner text Polish, asks as „Dla właściciela”; next handoff with `--model`; limit-guard stages (STAGES = limit-guard, tested).
+- Handoff issue state (HOM-343): after the preamble, `issue_state()` appends title + status (via `scripts/agent/linear gql`), description (#1 only, ≤ 2500 chars), the last comment that is not a `**Dla właściciela**` ask (≤ 1500 chars; a newer ask is flagged), the memory file (`hom-n-*.md` by name, else by content; memory dir of the main checkout, also from a worktree), branch and its local worktree. The new session uses it and does not re-fetch; Linear failure → the block says so, the handoff still starts. Bounded Context (HOM-381): an issue label `Obszar/<x>` or an `Obszar: <x>` line mapped in `.ai/cezar/obszary.yaml` (the only mapping) makes `scripts/agent/kontekst` append the service's agent.yaml `context` files, invariants, write paths and never-rules (or a domain file + its card paths) instead of the OKF index, ≤ 45k chars, and pass every known MCP server outside agent.yaml `mcp:` (+ `okf`, `claude_ai_Linear`) as `--disallowedTools mcp__<name>`; log keys `context`, `deny`. `kontekst` flags `--issue` (exit 1 Linear unavailable), `--labels`, `--text-file`, `--deny-mcp`, `--cezar` (always exit 0); exit 3 = no Obszar. Gap: claude.ai connectors other than Linear are not discovered locally, so they are not denied.
+- Handoff prompt body (parent writes, English): one unit per session (say what goes to #n+1); point to Linear instead of copying; list allowed comments on other issues; say up front if the PR is class C and split off what is not; take design decisions or give the default; only feasible mechanisms (SendMessage, push, Monitor work inside a session only, never from a script or timer); Linear links yes, `docs/` refs to the owner no; name follow-ups out of scope.
