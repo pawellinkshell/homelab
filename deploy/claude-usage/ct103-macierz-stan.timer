@@ -1,0 +1,10 @@
+[Unit]
+Description=Stan zadan dla replay macierzy co 30 min (HOM-384)
+
+[Timer]
+OnCalendar=*:07/30
+Persistent=false
+Unit=ct103-zadanie@macierz-stan.service
+
+[Install]
+WantedBy=timers.target

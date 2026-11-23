@@ -1,0 +1,10 @@
+[Unit]
+Description=Higiena repo: przeglad co tydzien albo co 10 PR, sprawdzane codziennie 07:10 (HOM-405)
+
+[Timer]
+OnCalendar=*-*-* 07:10:00
+Persistent=true
+Unit=ct103-zadanie@higiena.service
+
+[Install]
+WantedBy=timers.target

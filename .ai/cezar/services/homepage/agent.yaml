@@ -11,6 +11,7 @@ context:
   - .ai/okf/updates.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - screenshots       # python3 scripts/homepage/zrzuty.py --zrodlo galaz --linear HOM-xx

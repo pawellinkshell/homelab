@@ -199,6 +199,21 @@ class PrReviewTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Recenzja Cezara: FAIL", (self.tmp / "comment").read_text())
 
+    def test_graph_walk_decides_not_step_status(self):
+        """HOM-398: the verdict step is `done` but the walk left by another port: FAIL."""
+        rec = run_rec()
+        rec[0]["graphState"] = {"taken": ["start.next->review", "review.done->verdict",
+                                          "verdict.fail->retry"]}
+        (self.tmp / "runs.json").write_text(json.dumps(rec))
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Recenzja Cezara: FAIL", (self.tmp / "comment").read_text())
+        rec[0]["graphState"]["taken"][-1] = "verdict.pass->end"
+        (self.tmp / "runs.json").write_text(json.dumps(rec))
+        r = self.run_pr("--result", "run1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     # HOM-153: a run stopped by the usage limit and resumed by Cezar.
     LIMIT = "You've hit your 5-hour limit \u00b7 resets 2:10am (Europe/Warsaw)"
 
