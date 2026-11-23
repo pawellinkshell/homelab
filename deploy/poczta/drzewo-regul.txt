@@ -108,6 +108,9 @@ mailing.lot.com
   temat bilet|odpraw|check.?in|zmian[ay] (lotu|rezerwacji)|rezerwacj -> podroze
 info.lot.com
   temat bilet|odpraw|check.?in|zmian[ay] (lotu|rezerwacji)|rezerwacj -> podroze
+milesandmore.lot.com
+  temat bilet|odpraw|check.?in|zmian[ay] (lotu|rezerwacji)|rezerwacj -> podroze
+  temat wygas|expir -> jev
 email.campaign@sg.booking.com
 # Programy, usługi, aplikacje
 adobe.com
@@ -135,6 +138,7 @@ co_nowego@wp.pl
 newsletter.wp.pl
 # Banki (marketing; wyciągi i powiadomienia w [rachunki])
 mailing@pkobp.pl
+mailing.bnpparibas.pl
 # Newslettery, zdrowie, zbiórki
 im4.pl
 eyeshield.com
