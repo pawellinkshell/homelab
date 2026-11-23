@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jak przechodzi zmiana | Audyt homelaba</title>
+<!-- Szablon scripts/audyt/strony/zmiana.html, dane scripts/audyt/strony/zmiana.json (HOM-502).
+     Nie edytuj pliku w deploy/: python3 scripts/audyt/buduj.py -->
+<style>
+:root {
+  --papier: #e8edf0;
+  --arkusz: #f7f9fa;
+  --tusz: #1d2b33;
+  --szary: #566872;
+  --linia: #c3ced4;
+  --system: #2f5d73;
+  --auto: #2f7d6d;
+  --auto-tlo: #d9eee8;
+  --hybrid: #b07c12;
+  --hybrid-tlo: #f7e7c1;
+  --manual: #b23a5b;
+  --manual-tlo: #f5d5de;
+  --naglowek: "Bahnschrift", "DIN Alternate", "DIN Next", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --tekst: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --kod: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--papier); color: var(--tusz); font: 16px/1.55 var(--tekst); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+a { color: var(--system); text-underline-offset: 0.18em; }
+:focus-visible { outline: 3px solid var(--hybrid); outline-offset: 2px; }
+
+.pasek { background: var(--tusz); color: #eef3f5; }
+.pasek-w { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem; display: flex; align-items: center; gap: 1.25rem; }
+.marka { font: 600 1.05rem/1 var(--naglowek); padding: 0.95rem 0; color: #eef3f5; text-decoration: none; white-space: nowrap; }
+.pasek nav { overflow-x: auto; scrollbar-width: none; flex: 1; }
+.pasek nav::-webkit-scrollbar { display: none; }
+.pasek ul { list-style: none; display: flex; gap: 0.15rem; margin: 0; padding: 0; }
+.pasek li a { display: block; padding: 0.95rem 0.7rem 0.8rem; color: #c9d5db; text-decoration: none; white-space: nowrap;
+  font: 500 0.95rem/1 var(--naglowek); border-bottom: 3px solid transparent; }
+.pasek li a:hover { color: #fff; }
+.pasek li a[aria-current] { color: #fff; border-bottom-color: #8fd0c2; }
+.pasek .mapa { color: #9fb0b9; }
+
+main { max-width: 1240px; margin: 0 auto; padding: 2.25rem 1.25rem 3rem; }
+h1 { font: 600 clamp(2.1rem, 5vw, 3.4rem)/1 var(--naglowek); letter-spacing: -0.01em; margin: 0 0 0.9rem; }
+h2 { font: 600 1.45rem/1.15 var(--naglowek); margin: 0 0 0.6rem; }
+.opis { max-width: 68ch; margin: 0 0 1.6rem; font-size: 1.06rem; color: #2c3d46; }
+
+/* wybór rodzaju zmiany: grupa radiowa jak przełącznik na pulpicie */
+.rodzaje { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.6rem; padding: 0; border: 0; }
+.rodzaje legend { font: 600 1.05rem var(--naglowek); margin-bottom: 0.5rem; padding: 0; }
+.rodzaj { position: relative; }
+.rodzaj input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.rodzaj span { display: block; padding: 0.55rem 0.9rem 0.5rem; border: 1.5px solid var(--linia); background: var(--arkusz);
+  border-radius: 3px; font: 500 1rem/1.1 var(--naglowek); cursor: pointer; }
+.rodzaj small { display: block; font: 400 0.8rem/1.2 var(--tekst); color: var(--szary); margin-top: 0.15rem; }
+.rodzaj input:checked + span { background: var(--tusz); border-color: var(--tusz); color: #fff; }
+.rodzaj input:checked + span small { color: #b9c7ce; }
+.rodzaj input:focus-visible + span { outline: 3px solid var(--hybrid); outline-offset: 2px; }
+.trasa-opis { margin: 0 0 1.5rem; color: var(--szary); min-height: 1.6em; }
+
+/* karta obiegowa: pionowa szyna, na niej pieczątki stacji */
+.uklad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem; align-items: start; }
+.karta { background: var(--arkusz); border: 1px solid var(--linia); padding: 1.1rem 1.1rem 1.1rem 0.6rem; }
+.karta-g { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0 0 0.7rem 0.9rem;
+  border-bottom: 1px dashed var(--linia); margin-bottom: 0.5rem; font: 500 0.95rem var(--naglowek); color: var(--szary); }
+.karta ol { list-style: none; margin: 0; padding: 0; position: relative; }
+.karta ol::before { content: ""; position: absolute; left: 2.05rem; top: 1.3rem; bottom: 1.3rem; width: 2px; background: var(--linia); }
+.stacja { position: relative; }
+.stacja button { display: grid; grid-template-columns: 3.3rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; width: 100%;
+  background: none; border: 0; padding: 0.45rem 0.5rem 0.45rem 0.4rem; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 3px; }
+.stacja button:hover { background: rgba(47, 93, 115, 0.06); }
+.stacja button[aria-pressed="true"] { background: #fff; box-shadow: inset 3px 0 0 var(--tusz); }
+.pieczatka { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
+  border: 2px solid currentColor; background: var(--arkusz); font: 600 1rem/1 var(--naglowek); transform: rotate(-8deg); }
+.pieczatka::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 1px solid currentColor; opacity: 0.45; }
+.k-auto { color: var(--auto); } .k-hybrid { color: var(--hybrid); } .k-manual { color: var(--manual); }
+.k-auto .pieczatka { background: var(--auto-tlo); } .k-hybrid .pieczatka { background: var(--hybrid-tlo); } .k-manual .pieczatka { background: var(--manual-tlo); }
+.stacja-n { font: 600 1.08rem/1.2 var(--naglowek); color: var(--tusz); }
+.stacja-k { display: block; font: 400 0.85rem/1.3 var(--tekst); color: var(--szary); }
+.znak { font-size: 0.8rem; color: var(--szary); white-space: nowrap; }
+.stacja.powrot .stacja-n::after { content: " (ponownie)"; font: 400 0.85rem var(--tekst); color: var(--szary); }
+.stempel { animation: stempel 260ms cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes stempel { from { transform: rotate(-8deg) scale(1.7); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .stempel { animation: none; } }
+
+/* szczegóły stacji */
+.szczegol { background: #fff; border: 1px solid var(--linia); border-top: 4px solid var(--tusz); padding: 1.3rem 1.4rem 1.4rem; position: sticky; top: 1rem; }
+.szczegol.k-auto { border-top-color: var(--auto); } .szczegol.k-hybrid { border-top-color: var(--hybrid); } .szczegol.k-manual { border-top-color: var(--manual); }
+.kto { display: inline-block; font: 500 0.9rem/1 var(--naglowek); padding: 0.3rem 0.55rem; border-radius: 2px; margin-bottom: 0.8rem; }
+.k-auto .kto { background: var(--auto-tlo); } .k-hybrid .kto { background: var(--hybrid-tlo); } .k-manual .kto { background: var(--manual-tlo); }
+.szczegol p { margin: 0 0 1rem; max-width: 62ch; color: var(--tusz); }
+.wariant { border-left: 3px solid var(--hybrid); background: #fff8e6; padding: 0.6rem 0.8rem; }
+.szczegol h3 { font: 600 1rem/1.2 var(--naglowek); margin: 1.1rem 0 0.4rem; color: var(--szary); }
+.szczegol ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.jak li { font: 0.88rem/1.4 var(--kod); background: var(--arkusz); padding: 0.3rem 0.5rem; overflow-wrap: anywhere; }
+.zdarzenia { display: flex !important; flex-wrap: wrap; gap: 0.35rem !important; }
+.zdarzenia li { font: 0.82rem/1 var(--kod); border: 1px solid var(--system); color: var(--system); padding: 0.32rem 0.45rem; border-radius: 2px; }
+.brak { color: var(--szary); font-size: 0.9rem; }
+.zadania { font: 0.9rem var(--kod); color: var(--szary); }
+.uwaga label { display: block; font: 600 1rem var(--naglowek); color: var(--szary); margin: 1.2rem 0 0.4rem; }
+textarea { width: 100%; min-height: 4.5rem; font: inherit; padding: 0.5rem 0.6rem; border: 1.5px solid var(--linia); border-radius: 3px; background: var(--arkusz); resize: vertical; }
+.ma-uwage .znak::before { content: "✎ "; color: var(--hybrid); }
+
+/* polecenie dla agenta */
+.polecenie { margin-top: 2.2rem; background: var(--tusz); color: #e6eef1; padding: 1.2rem 1.3rem 1.3rem; }
+.polecenie h2 { color: #fff; }
+.polecenie p { margin: 0 0 0.8rem; color: #b9c7ce; max-width: 70ch; }
+.polecenie pre { white-space: pre-wrap; font: 0.9rem/1.5 var(--kod); background: rgba(255,255,255,0.06); padding: 0.8rem 0.9rem; margin: 0 0 0.8rem; min-height: 3rem; }
+.przyciski { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+.przyciski button { font: 500 1rem/1 var(--naglowek); padding: 0.6rem 1rem 0.55rem; border-radius: 3px; cursor: pointer; border: 1.5px solid #8fd0c2; background: #8fd0c2; color: var(--tusz); }
+.przyciski button.drugi { background: transparent; color: #e6eef1; border-color: #6d8591; }
+.stan { color: #8fd0c2; font-size: 0.9rem; }
+
+/* pełna mapa (Mermaid) */
+details.mapa-d { margin-top: 2rem; background: var(--arkusz); border: 1px solid var(--linia); padding: 0.8rem 1rem; }
+details.mapa-d summary { font: 600 1.1rem var(--naglowek); cursor: pointer; }
+.plansza { overflow-x: auto; margin-top: 0.8rem; }
+.plansza svg { max-width: 100%; height: auto; }
+.blad { color: var(--manual); }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(--szary); font-size: 0.9rem; }
+
+@media (max-width: 860px) {
+  .uklad { grid-template-columns: 1fr; }
+  .szczegol { position: static; }
+  .znak { display: none; }
+}
+@media print { .pasek, .polecenie, .uwaga { display: none; } html { background: #fff; } }
+</style>
+</head>
+<body>
+<header class="pasek"><div class="pasek-w">
+  <a class="marka" href="/">Panel</a>
+  <nav aria-label="Strony audytu"><ul id="menu"></ul></nav>
+</div></header>
+<main id="tresc"><noscript>Ta strona działa w przeglądarce i potrzebuje JavaScriptu.</noscript></main>
+<footer id="stopka"></footer>
+<script id="dane" type="application/json">{"tytul":"Jak przechodzi zmiana","kolejnosc":35,"opis":"Wybierz rodzaj zmiany i przejdź jej trasę przez fabrykę, stacja po stacji: co się dzieje, kto działa, jakim skryptem i jaki ślad zostaje w dzienniku. Do każdej stacji możesz dopisać uwagę, a strona złoży z nich polecenie dla agenta. Stan na 2026-11-23 (HOM-502).","diagramy":[{"tytul":"Wszystkie stacje","opis":"Pełna trasa z pętlami powrotu; kolor mówi, kto działa.","mermaid":"flowchart LR\n  zadanie[\"Zadanie\"]:::hybrid --> macierz{\"Macierz\"}:::auto\n  macierz -->|\"blocked\"| macierz\n  macierz -->|\"ready\"| sesja[\"Sesja\"]:::auto --> zmiana[\"Zmiana\"]:::auto --> ci{\"CI\"}:::auto\n  ci -->|\"czerwone\"| zmiana\n  ci --> review{\"Przegląd\"}:::auto\n  review -->|\"FAIL\"| zmiana\n  review -->|\"klasa C\"| prosba[\"Prośba do Ciebie\"]:::manual --> scalenie\n  review -->|\"A/B\"| scalenie[\"Scalenie\"]:::auto --> wdrozenie[\"Wdrożenie\"]:::auto --> smoke{\"Smoke\"}:::auto\n  renowacja[\"Renowacja\"]:::auto --> smoke\n  smoke -->|\"błąd: rollback\"| zmiana\n  smoke --> dziennik[\"Dziennik\"]:::auto --> koniec([\"Przekazanie\"]):::auto"}],"stacje":{"zadanie":{"nazwa":"Zadanie w Linear","kto":"hybrid","co":"Opisujesz potrzebę albo agent sam zakłada zadanie w zespole HOM. Zadanie ma „Kryteria akceptacji”, a bez niego nie ma PR.","jak":["scripts/agent/linear create","szablon: deploy/cezar/README.md"],"zdarzenia":[],"zadania":["HOM-210"]},"macierz":{"nazwa":"Macierz wykonywalności","kto":"auto","co":"Zanim ruszy jakakolwiek sesja, skrypt bez modelu sprawdza zadanie: czy nie czeka na Ciebie, czy nie blokuje go inne zadanie, czy nie przekroczyło budżetu i czy jest wolne miejsce. Wynik: ready, running albo blocked z powodem.","jak":["scripts/agent/macierz --json","budżet: 8 przebiegów Cezara, 5 USD, 12 startów","nadzorca: tik co 20 min"],"zdarzenia":["TASK_READY","TASK_BLOCKED","TASK_SKIPPED"],"zadania":["HOM-382","HOM-392"]},"sesja":{"nazwa":"Sesja agenta","kto":"auto","co":"handoff uruchamia sesję w tle w CT 103 z przypiętym modelem. Do polecenia dokłada stan zadania z Linear i kontekst domeny (słownik, granice), więc agent nie czyta całego repo. Liczba startów zależy od tego, ile zostało w oknie limitu.","jak":["scripts/agent/handoff --model opus --issue HOM-xx","scripts/agent/kontekst","limit-guard: etapy plan → done"],"zdarzenia":["RUN_STARTED","execution.stage.reached"],"zadania":["HOM-381","HOM-383","HOM-396"]},"zmiana":{"nazwa":"Zmiana i kontrole lokalne","kto":"auto","co":"Agent pracuje we własnym worktree. run_checks.py dobiera wyrocznie z macierzy weryfikowalności do rodzaju zmiany, a karta OKF zmienia się w tym samym PR. Agent Cezara może edytować tylko pliki swojej domeny.","jak":["python3 scripts/checks/run_checks.py",".ai/verifiability-matrix.json","macierz akcji (hook w CT 104)"],"zdarzenia":["CHECK_PASSED","CHECK_FAILED","execution.action.denied"],"zadania":["HOM-394","HOM-395"]},"ci":{"nazwa":"CI na runnerze CT 105","kto":"auto","co":"Jedno zadanie „Sprawdzenia PR” na własnym runnerze, bez minut GitHuba. Czerwone CI wraca do sesji agenta jako uwaga z przyciętym logiem; konflikt z main timer scala sam, bez sesji.","jak":[".github/workflows/pr-checks.yml","pr-powiadomienia.timer co 5 min",".claude/hooks/pr-watch.py"],"zdarzenia":["CI_FAILED","AUTOFIX_STARTED","AUTOFIX_GAVE_UP"],"zadania":["HOM-211","HOM-351","HOM-397"]},"review":{"nazwa":"Przegląd pr-review","kto":"auto","co":"Po zielonym CI Cezar ocenia head SHA i zostawia jeden komentarz na PR: PASS albo FAIL z listą poprawek. Najwyżej 5 przebiegów na PR; po piątym FAIL decydujesz Ty.","jak":["scripts/agent/pr-review <PR> --issue-file f","Cezar w CT 104, workflow homelab-pr"],"zdarzenia":["REVIEW_PASS","REVIEW_FAIL","execution.cezar_run.finished"],"zadania":["HOM-180","HOM-398"]},"scalenie":{"nazwa":"Scalenie","kto":"auto","co":"automerge scala squash przypięty do SHA, gdy CI jest zielone i przegląd dał PASS. Klasa A (dokumentacja, skrypty, karty) i B (stosy aplikacji bez compose) przechodzą same; klasa C czeka na Ciebie.","jak":["scripts/agent/automerge <PR>","klasy: .github/CODEOWNERS"],"zdarzenia":["PR_MERGED","MERGE_REFUSED"],"zadania":["HOM-132","HOM-494"]},"prosba":{"nazwa":"Prośba do Ciebie","kto":"manual","co":"Agent pisze w Linear komentarz „Dla właściciela”: co, po co, kroki, jak sprawdzić. Etykieta czeka-na-właściciela zatrzymuje zadanie w macierzy, a nadzorca liczy, ile czekało, aż ją zdejmiesz.","jak":["scripts/agent/owner-inbox check -","etykieta czeka-na-właściciela","sesja „Właściciel · do zrobienia”"],"zdarzenia":["OWNER_ASKED","factory.owner_ask.answered"],"zadania":["HOM-220","HOM-441"]},"wdrozenie":{"nazwa":"Wdrożenie","kto":"auto","co":"Agent wdraża stos z origin/main przez pve-op: najpierw różnica, potem app-deploy w CT 101 albo 109. Sekrety i dane nigdy nie jadą z repo; limit 40 zmian na dobę.","jak":["ssh pve-op app-diff <stos>","ssh pve-op app-deploy <stos>"],"zdarzenia":["DEPLOY_STARTED","DEPLOYED","DEPLOY_FAILED"],"zadania":["HOM-417"]},"renowacja":{"nazwa":"Renowacja obrazów","kto":"auto","co":"Renovate scala aktualizacje obrazów nie-major w stosach [apps]. homelab-renowacja wdraża je, robi smoke i cofa przy błędzie. Wersje major zostają u Ciebie.","jak":["renovate.json","homelab-renowacja.timer"],"zdarzenia":["DEPLOYED","ROLLED_BACK"],"zadania":["HOM-213","HOM-459","HOM-492"]},"smoke":{"nazwa":"Smoke i weryfikacja","kto":"auto","co":"Po wdrożeniu stan kontenerów i homelab-smoke co 30 min. Błąd kończy się app-rollback i nową poprawką. Gdy wynik widać tylko na Twoim telefonie albo w głosie, agent prosi o test.","jak":["ssh pve-op app-rollback <stos>","homelab-smoke co 30 min"],"zdarzenia":["ROLLED_BACK","INVARIANT_VIOLATED"],"zadania":["HOM-213"]},"dziennik":{"nazwa":"Dziennik i metryki","kto":"auto","co":"Każdy etap powyżej zostawia wpis w dzienniku zdarzeń w CT 103, który tylko dopisuje. Z niego co tydzień liczą się metryki fabryki, a macierz da się odtworzyć na historii, gdy zmieniają się reguły.","jak":["~/.local/state/homelab/zdarzenia.jsonl","zdarzenia-hostow co 15 min","metryki: poniedziałek 07:10"],"zdarzenia":["factory.metrics.published","factory.hygiene.reported"],"zadania":["HOM-379","HOM-384","HOM-406","HOM-405"]},"koniec":{"nazwa":"Checkpoint i przekazanie","kto":"auto","co":"Na końcu jednostki pracy: komentarz w Linear, pamięć, push, potem handoff do następnej sesji albo archiwum. Sesja nigdy nie czeka bezczynnie na Ciebie.","jak":["scripts/agent/handoff …","claude stop <id>"],"zdarzenia":["SESSION_STOPPED"],"zadania":["HOM-85","HOM-218"]}},"rodzaje":[{"id":"dokumentacja","nazwa":"Dokumentacja lub skrypt","klasa":"A","opis":"Najkrótsza droga: agent scala sam po PASS, nic się nie wdraża.","trasa":["zadanie","macierz","sesja","zmiana","ci","review","scalenie","dziennik","koniec"],"uwagi":{}},{"id":"stos","nazwa":"Stos aplikacji","klasa":"B","opis":"Zmiana w deploy/<stos> bez plików compose: scalenie, wdrożenie i smoke robi agent.","trasa":["zadanie","macierz","sesja","zmiana","ci","review","scalenie","wdrozenie","smoke","dziennik","koniec"],"uwagi":{}},{"id":"klasa-c","nazwa":"Plik właściciela","klasa":"C","opis":"CLAUDE.md, .ai/, workflowy, pliki compose: wszystko do PASS robi agent, scalasz Ty.","trasa":["zadanie","macierz","sesja","zmiana","ci","review","prosba","scalenie","wdrozenie","smoke","dziennik","koniec"],"uwagi":{"scalenie":{"kto":"manual","tekst":"Klasa C: automerge odmawia (MERGE_REFUSED), scalasz Ty. Scalenie i tak trafia do dziennika jako PR_MERGED."},"macierz":{"tekst":"Dopóki etykieta czeka-na-właściciela wisi na zadaniu, macierz zwraca blocked i nie startuje kolejnej sesji."}}},{"id":"renovate","nazwa":"Aktualizacja obrazu","klasa":"Renovate","opis":"Bez zadania i bez sesji: Renovate, CI, renowacja i smoke działają same.","trasa":["ci","scalenie","renowacja","smoke","dziennik"],"uwagi":{"scalenie":{"tekst":"Renovate scala sam aktualizacje nie-major po zielonym CI; major zostaje Tobie."},"ci":{"tekst":"Te same „Sprawdzenia PR” co dla agenta; okno scalania Renovate to sobota."}}},{"id":"czerwone-ci","nazwa":"Czerwone CI","klasa":"A lub B","opis":"Pętla naprawy: CI wraca do sesji, aż przejdzie albo skończy się budżet.","trasa":["zadanie","macierz","sesja","zmiana","ci","zmiana","ci","review","scalenie","dziennik","koniec"],"uwagi":{"ci":{"tekst":"Pierwszy przebieg czerwony: sesja dostaje uwagę z logiem (CI_FAILED), poprawia i pushuje. Po trzech nieudanych próbach timer się poddaje (AUTOFIX_GAVE_UP) i pisze do Ciebie."}}}],"plik":"zmiana.html","nav":[{"tytul":"Kontekst","plik":"kontekst.html"},{"tytul":"Kontenery","plik":"kontenery.html"},{"tytul":"Ciemna fabryka","plik":"fabryka.html"},{"tytul":"Jak przechodzi zmiana","plik":"zmiana.html"},{"tytul":"Przypadki użycia","plik":"przypadki.html"},{"tytul":"Harmonogram","plik":"harmonogram.html"},{"tytul":"Luki i rozbieżności","plik":"luki.html"},{"tytul":"Panel Homepage","plik":"homepage.html"}],"meta":{"date":"2026-11-23","mermaid":"12.3.0"}}</script>
+<script src="./lib/mermaid-1.js"></script>
+<script src="./lib/mermaid-2.js"></script>
+<script src="./lib/mermaid-3.js"></script>
+<script src="./lib/mermaid-4.js"></script>
+<script src="./lib/mermaid-5.js"></script>
+<script src="./lib/mermaid-6.js"></script>
+<script src="./lib/mermaid-7.js"></script>
+<script>
+(function () {
+  "use strict";
+  const D = JSON.parse(document.getElementById("dane").textContent);
+  const KTO = { auto: "Automat", hybrid: "Agent i Ty", manual: "Ty" };
+  const KTO_OPIS = { auto: "działa samo, bez człowieka", hybrid: "agent robi, Ty dajesz zgodę lub treść", manual: "robisz Ty" };
+  const PAMIEC = "audyt-zmiana-uwagi";
+  const el = (tag, attrs, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k !== null && k !== undefined) n.append(k.nodeType ? k : String(k));
+    return n;
+  };
+
+  const menu = document.getElementById("menu");
+  for (const p of D.nav) menu.append(el("li", {}, el("a", { href: p.plik, "aria-current": p.plik === D.plik ? "page" : null }, p.tytul)));
+  menu.append(el("li", {}, el("a", { href: "index.html", class: "mapa" }, "Pełna mapa")));
+
+  // stan: jeden obiekt, każda kontrolka go zmienia, render czyta tylko z niego
+  let uwagi = {};
+  try { uwagi = JSON.parse(localStorage.getItem(PAMIEC) || "{}"); } catch (e) { uwagi = {}; }
+  const startowy = decodeURIComponent(location.hash.slice(1));
+  const state = {
+    rodzaj: D.rodzaje.some((r) => r.id === startowy) ? startowy : D.rodzaje[0].id,
+    krok: 0,
+    uwagi,
+    stempluj: false,
+  };
+  const rodzaj = () => D.rodzaje.find((r) => r.id === state.rodzaj);
+  const stacja = (id) => {
+    const s = D.stacje[id];
+    const u = (rodzaj().uwagi || {})[id] || {};
+    return Object.assign({ id }, s, { kto: u.kto || s.kto, wariant: u.tekst || null });
+  };
+
+  const main = document.getElementById("tresc");
+  main.textContent = "";
+  main.append(el("h1", {}, D.tytul), el("p", { class: "opis" }, D.opis));
+
+  const pole = el("fieldset", { class: "rodzaje" }, el("legend", {}, "Rodzaj zmiany"));
+  for (const r of D.rodzaje) {
+    pole.append(el("label", { class: "rodzaj" },
+      el("input", { type: "radio", name: "rodzaj", value: r.id, checked: r.id === state.rodzaj ? "" : null,
+        onchange: () => { state.rodzaj = r.id; state.krok = 0; state.stempluj = true; history.replaceState(null, "", "#" + r.id); render(); } }),
+      el("span", {}, r.nazwa, el("small", {}, "klasa " + r.klasa))));
+  }
+  const trasaOpis = el("p", { class: "trasa-opis", "aria-live": "polite" });
+  const lista = el("ol", {});
+  const karta = el("section", { class: "karta", "aria-label": "Karta obiegowa: stacje tej zmiany" },
+    el("div", { class: "karta-g" }, el("span", { id: "karta-tytul" }), el("span", { id: "karta-licznik" })), lista);
+  const szczegol = el("section", { class: "szczegol", "aria-live": "polite" });
+  main.append(pole, trasaOpis, el("div", { class: "uklad" }, karta, szczegol));
+
+  const pre = el("pre", { id: "polecenie" });
+  const stan = el("span", { class: "stan", role: "status" });
+  main.append(el("section", { class: "polecenie" },
+    el("h2", {}, "Polecenie dla agenta"),
+    el("p", {}, "Składa się z uwag dopisanych do stacji. Skopiuj je i wklej w sesji albo w zadaniu w Linear."),
+    pre,
+    el("div", { class: "przyciski" },
+      el("button", { type: "button", onclick: kopiuj }, "Kopiuj polecenie"),
+      el("button", { type: "button", class: "drugi", onclick: () => { state.uwagi = {}; zapisz(); render(); } }, "Wyczyść uwagi"),
+      stan)));
+
+  function zapisz() { try { localStorage.setItem(PAMIEC, JSON.stringify(state.uwagi)); } catch (e) { /* tryb prywatny */ } }
+
+  function render() {
+    const r = rodzaj();
+    trasaOpis.textContent = r.opis;
+    document.getElementById("karta-tytul").textContent = r.nazwa + " · klasa " + r.klasa;
+    const ludzie = r.trasa.filter((id) => stacja(id).kto !== "auto").length;
+    document.getElementById("karta-licznik").textContent = r.trasa.length + " stacji, " + (ludzie ? ludzie + " z Twoim udziałem" : "bez Ciebie");
+    lista.textContent = "";
+    const widziane = new Set();
+    r.trasa.forEach((id, i) => {
+      const s = stacja(id);
+      const li = el("li", { class: "stacja k-" + s.kto + (widziane.has(id) ? " powrot" : "") + (state.uwagi[id] ? " ma-uwage" : "") });
+      widziane.add(id);
+      const stamp = el("span", { class: "pieczatka" + (state.stempluj ? " stempel" : ""), "aria-hidden": "true" }, String(i + 1));
+      if (state.stempluj) stamp.style.animationDelay = i * 45 + "ms";
+      li.append(el("button", { type: "button", "aria-pressed": i === state.krok ? "true" : "false",
+          onclick: () => { state.krok = i; state.stempluj = false; render(); if (innerWidth <= 860) szczegol.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+        stamp,
+        el("span", {}, el("span", { class: "stacja-n" }, s.nazwa), el("span", { class: "stacja-k" }, KTO[s.kto])),
+        el("span", { class: "znak" }, s.zdarzenia.length ? s.zdarzenia.length + " zdarz." : "")));
+      lista.append(li);
+    });
+    pokaz(stacja(r.trasa[state.krok]), state.krok);
+    polecenie();
+    state.stempluj = false;
+  }
+
+  function pokaz(s, i) {
+    szczegol.className = "szczegol k-" + s.kto;
+    szczegol.textContent = "";
+    szczegol.append(el("h2", {}, (i + 1) + ". " + s.nazwa), el("span", { class: "kto" }, KTO[s.kto] + ": " + KTO_OPIS[s.kto]),
+      el("p", {}, s.co));
+    if (s.wariant) szczegol.append(el("p", { class: "wariant" }, s.wariant));
+    szczegol.append(el("h3", {}, "Jak"), el("ul", { class: "jak" }, s.jak.map((j) => el("li", {}, j))));
+    szczegol.append(el("h3", {}, "Ślad w dzienniku"),
+      s.zdarzenia.length ? el("ul", { class: "zdarzenia" }, s.zdarzenia.map((z) => el("li", {}, z)))
+                         : el("p", { class: "brak" }, "Ta stacja nie pisze do dziennika; ślad zostaje w Linear."));
+    if (s.zadania.length) szczegol.append(el("h3", {}, "Skąd to jest"), el("p", { class: "zadania" },
+      s.zadania.join(", ")));
+    const ta = el("textarea", { id: "uwaga-" + s.id, placeholder: "Np. ten krok powinien też powiadomić mnie na telefonie." });
+    ta.value = state.uwagi[s.id] || "";
+    ta.addEventListener("input", () => {
+      const v = ta.value.trim();
+      if (v) state.uwagi[s.id] = ta.value; else delete state.uwagi[s.id];
+      zapisz(); polecenie();
+      const li = lista.children[i]; if (li) li.classList.toggle("ma-uwage", !!v);
+    });
+    szczegol.append(el("div", { class: "uwaga" }, el("label", { for: ta.id }, "Twoja uwaga do tej stacji"), ta));
+  }
+
+  function polecenie() {
+    const ids = Object.keys(state.uwagi).filter((id) => D.stacje[id] && state.uwagi[id].trim());
+    if (!ids.length) {
+      pre.textContent = "Dopisz uwagę do dowolnej stacji, a tu pojawi się gotowe polecenie.";
+      return;
+    }
+    const r = rodzaj();
+    const linie = ["Fabryka agentów homelaba: zmiany w drodze zmiany przez fabrykę (strona audytu „" + D.tytul + "”, rodzaj: " +
+      r.nazwa.toLowerCase() + ", klasa " + r.klasa + ")."];
+    linie.push("Załóż zadanie w Linear (zespół HOM, projekt „Dark factory: agenci domenowi”) z kryteriami akceptacji dla każdej uwagi:");
+    for (const id of ids) {
+      const s = D.stacje[id];
+      linie.push("- Stacja „" + s.nazwa + "” (" + KTO[s.kto].toLowerCase() + "; " + s.jak[0] + "): " + state.uwagi[id].trim().replace(/\s+/g, " "));
+    }
+    linie.push("Zaktualizuj kartę OKF agent-workflow i stronę audytu (scripts/audyt/strony/zmiana.json) w tym samym PR.");
+    pre.textContent = linie.join("\n");
+  }
+
+  function kopiuj() {
+    const t = pre.textContent;
+    const ok = () => { stan.textContent = "Skopiowano"; setTimeout(() => { stan.textContent = ""; }, 1800); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, zaznacz);
+    else zaznacz();
+    function zaznacz() {
+      // panel działa po http w sieci domowej: bez Clipboard API zaznaczamy tekst do Ctrl+C
+      const sel = getSelection(); const range = document.createRange(); range.selectNodeContents(pre);
+      sel.removeAllRanges(); sel.addRange(range);
+      let udane = false; try { udane = document.execCommand("copy"); } catch (e) { udane = false; }
+      stan.textContent = udane ? "Skopiowano" : "Zaznaczone: naciśnij Ctrl+C";
+    }
+  }
+
+  state.stempluj = true;
+  render();
+
+  // pełna mapa: Mermaid z kopii w repo (te same części lib/mermaid-N.js co inne strony audytu)
+  const plansze = [];
+  for (const [i, d] of (D.diagramy || []).entries()) {
+    const plansza = el("div", { class: "plansza" });
+    const det = el("details", { class: "mapa-d" }, el("summary", {}, d.tytul), el("p", {}, d.opis), plansza);
+    det.addEventListener("toggle", () => { if (det.open) rysuj(plansza, d.mermaid, i); }, { once: true });
+    main.append(det);
+    plansze.push(plansza);
+  }
+  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Dane: scripts/audyt/strony/zmiana.json. Uwagi zostają tylko w tej przeglądarce."));
+
+  const CLASSES = [
+    "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",
+    "classDef hybrid fill:#f7e7c1,stroke:#b07c12,stroke-width:1.5px,color:#3d2c06",
+    "classDef manual fill:#f5d5de,stroke:#b23a5b,stroke-width:2px,color:#45121f",
+  ];
+  let gotowy = null;
+  function zaladuj() {
+    if (gotowy) return gotowy;
+    gotowy = new Promise((resolve) => {
+      if (window.mermaid) return resolve(true);
+      const parts = window.__mermaidCzesci;
+      if (!parts || !parts.length) return resolve(false);
+      const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+      const s = document.createElement("script");
+      s.src = url;
+      s.onload = () => { URL.revokeObjectURL(url); resolve(!!window.mermaid); };
+      s.onerror = () => resolve(false);
+      document.head.append(s);
+    }).then((ok) => {
+      if (ok) window.mermaid.initialize({ startOnLoad: false, securityLevel: "antiscript", theme: "base",
+        themeVariables: { fontFamily: "system-ui, sans-serif", lineColor: "#566872", primaryTextColor: "#1d2b33", edgeLabelBackground: "#f7f9fa" },
+        flowchart: { htmlLabels: true, curve: "basis" } });
+      return ok;
+    });
+    return gotowy;
+  }
+  async function rysuj(plansza, src, i) {
+    if (!(await zaladuj())) { plansza.append(el("p", { class: "blad" }, "Brak biblioteki Mermaid (lib/mermaid-*.js).")); return; }
+    try {
+      const { svg } = await window.mermaid.render("mapa-" + i, src + "\n" + CLASSES.join("\n"));
+      plansza.innerHTML = svg;
+    } catch (e) {
+      plansza.append(el("p", { class: "blad" }, "Diagram nie dał się narysować: " + (e && e.message ? e.message : e)));
+    }
+  }
+})();
+</script>
+</body>
+</html>

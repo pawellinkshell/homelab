@@ -913,6 +913,12 @@
         description: "Droga zmiany: Linear → sesja → PR → CI → przegląd → merge → wdrożenie, z bramkami i prośbami do Ciebie"
         lan: 192.168.51.26:3000
         tailscale: trasa
+    - Jak przechodzi zmiana:
+        icon: mdi-stamper
+        href: http://192.168.51.26:3000/audyt/zmiana.html
+        description: "Wybierz rodzaj zmiany i przejdź stacje fabryki: kto działa, jakim skryptem, jaki ślad w dzienniku"
+        lan: 192.168.51.26:3000
+        tailscale: trasa
     - Przypadki użycia:
         icon: mdi-transit-connection-variant
         href: http://192.168.51.26:3000/audyt/przypadki.html
