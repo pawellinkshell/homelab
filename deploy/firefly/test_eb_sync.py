@@ -53,7 +53,8 @@ class Sandbox(unittest.TestCase):
         for d in self.dirs.values():
             os.mkdir(d)
         patch = mock.patch.multiple(e, BASE_DIR=self.dirs["base"], RUN_DIR=self.dirs["run"], JOBS_DIR=self.dirs["jobs"],
-                                    STATE_FILE=os.path.join(self.dirs["stan"], "eb-sync.json"))
+                                    STATE_FILE=os.path.join(self.dirs["stan"], "eb-sync.json"),
+                                    LEDGER_FILE=os.path.join(self.dirs["stan"], "eb-przelewy.json"))
         patch.start()
         self.addCleanup(patch.stop)
         out = contextlib.redirect_stdout(io.StringIO())
@@ -324,6 +325,7 @@ class Run(Sandbox):
 
     def run_with(self, sync, env=None, **kw):
         with mock.patch.dict(os.environ, env if env is not None else {"AUTO_IMPORT_SECRET": SECRET}, clear=False):
+            kw.setdefault("merge", lambda *a: {"polaczone": 0, "powtorzone": 0, "niepewne": [], "odjete": {}})
             return e.run(now=self.NOW, sync=sync, **kw)
 
     def test_state_file_and_last_success(self):
@@ -390,6 +392,237 @@ class Run(Sandbox):
         self.assertEqual(state["banki"]["b"]["ts"], 1)
         self.assertEqual(state["banki"]["a"]["ts"], self.NOW)
         self.assertEqual(state["ts"], 1)  # the tile's "pobrane" time is the last run of all banks
+
+
+# --- own transfers (HOM-545) -------------------------------------------------------
+
+ACC_BANK = {"28": "revolut", "721": "pko", "715": "pko", "15": "erste"}
+FIRST = {"28": datetime.date(2026, 11, 11), "721": datetime.date(2026, 11, 16), "715": datetime.date(2026, 11, 16),
+         "15": datetime.date(2026, 11, 12)}
+HINTS = {"28": {"revolut"}, "721": {"pko", "1692"}, "715": {"pko", "4455"}, "15": {"erste"}}
+SINCE = datetime.datetime(2026, 11, 24, 5, 30).timestamp()
+
+
+def split(jid, kind, day, amount, src, dst, text="", ext=None, url=None):
+    return {"transaction_journal_id": str(jid), "type": kind, "date": f"{day}T00:00:00+01:00", "amount": amount,
+            "currency_code": "PLN", "source_id": str(src), "destination_id": str(dst), "description": text,
+            "source_name": "", "destination_name": "", "external_id": ext if ext is not None else f"x{jid}",
+            "external_url": url}
+
+
+def group(gid, *splits, created="2026-11-23T05:30:00+01:00"):
+    return {"id": str(gid), "attributes": {"created_at": created, "transactions": list(splits)}}
+
+
+def leg(gid, kind, day, amount, src, dst, text="", **kw):
+    s = split(gid, kind, day, amount, src, dst, text, **kw)
+    return e.to_leg(group(gid, s), s)
+
+
+def topups():
+    """The real case: Revolut top-ups with the PKO card *1692, the card books them a day later."""
+    return [leg(9309, "deposit", "2026-11-16", "500", 900, 28, "Top-Up by *1692"),
+            leg(9315, "deposit", "2026-11-20", "500", 900, 28, "Top-Up by *1692"),
+            leg(9328, "deposit", "2026-11-22", "500", 900, 28, "Top-Up by *1692"),
+            leg(9457, "withdrawal", "2026-11-17", "-500", 721, 901, "Revolut**4083*   Dublin  IR"),
+            leg(9456, "withdrawal", "2026-11-21", "-500", 721, 901, "Revolut**4083*   Dublin  IR"),
+            leg(9455, "withdrawal", "2026-11-23", "-500", 721, 901, "Revolut**4083*   Dublin  IR")]
+
+
+def plan(legs, survivors=frozenset()):
+    return e.plan_pairs(legs, ACC_BANK, FIRST, HINTS, survivors)
+
+
+def pairs(merges):
+    return [(m["rodzaj"], m["zostaje"]["gid"], m["usun"]["gid"]) for m in merges]
+
+
+class OwnTransfers(unittest.TestCase):
+    def test_hints(self):
+        self.assertEqual(e.account_hints("PKO Bank Polski", {"name": "PKO BP – karta kredytowa *1692"}), {"pko", "1692"})
+        self.assertEqual(e.account_hints("Revolut", {"name": "Revolut – PLN", "iban": "LT12 3456 7890 1234 5678"}),
+                         {"revolut", "5678"})
+        self.assertEqual(e.words("Revolut**4083* Dublin"), {"revolut", "4083", "dublin"})
+
+    def test_repeated_topups_pair_in_date_order(self):
+        merges, uncertain = plan(topups())
+        self.assertEqual(pairs(merges), [("wd", "9457", "9309"), ("wd", "9456", "9315"), ("wd", "9455", "9328")])
+        self.assertEqual(uncertain, [])
+        self.assertTrue(all(m["do"] == "28" for m in merges))
+
+    def test_missing_leg_makes_the_group_uncertain(self):
+        merges, uncertain = plan(topups()[:5])  # card booking of the last top-up not downloaded yet
+        self.assertEqual(merges, [])
+        self.assertEqual(uncertain[0][0], "kilka kandydatów")
+
+    def test_one_open_topup_waits(self):
+        self.assertEqual(plan([leg(1, "deposit", "2026-11-22", "500", 900, 28, "Top-Up by *1692")]), ([], []))
+
+    def test_no_hint_is_only_reported(self):
+        legs = [leg(1, "withdrawal", "2026-11-20", "-80", 721, 901, "Sklep"),
+                leg(2, "deposit", "2026-11-21", "80", 900, 28, "Od kolegi")]
+        merges, uncertain = plan(legs)
+        self.assertEqual(merges, [])
+        self.assertEqual(sorted(x["gid"] for _, g in uncertain for x in g), ["1", "2"])
+
+    def test_amount_date_and_first_day(self):
+        far = [leg(1, "withdrawal", "2026-11-17", "-500", 721, 901, "Revolut"),
+               leg(2, "deposit", "2026-11-21", "500", 900, 28, "Top-Up")]
+        self.assertEqual(plan(far), ([], []))
+        other = [leg(1, "withdrawal", "2026-11-17", "-500", 721, 901, "Revolut"),
+                 leg(2, "deposit", "2026-11-17", "500.01", 900, 28, "Top-Up")]
+        self.assertEqual(plan(other), ([], []))
+        before = [leg(1, "withdrawal", "2026-11-15", "-500", 721, 901, "Revolut"),  # statement era of the card
+                  leg(2, "deposit", "2026-11-14", "500", 900, 28, "Top-Up *1692")]
+        self.assertEqual(plan(before), ([], []))
+
+    def test_bank_name_counts_only_across_banks(self):
+        same_bank = [leg(1, "withdrawal", "2026-11-20", "-300", 715, 901, "PKO przelew"),
+                     leg(2, "deposit", "2026-11-20", "300", 900, 721, "Wpłata")]
+        self.assertEqual(plan(same_bank)[0], [])
+        by_number = [leg(1, "withdrawal", "2026-11-20", "-300", 715, 901, "Spłata karty 1692"),
+                     leg(2, "deposit", "2026-11-21", "300", 900, 721, "Wpłata")]
+        self.assertEqual(pairs(plan(by_number)[0]), [("wd", "1", "2")])
+
+    def test_importer_transfer_absorbs_the_other_banks_deposit(self):
+        legs = [leg(9336, "transfer", "2026-11-17", "3500.46", 15, 721, "Przelew EXPRESS ELIXIR"),
+                leg(9460, "deposit", "2026-11-18", "3500.46", 900, 721, "SPŁATA NALEŻNOŚCI - DZIĘKUJEMY")]
+        self.assertEqual(pairs(plan(legs)[0]), [("td", "9336", "9460")])
+
+    def test_withdrawal_next_to_a_transfer_needs_a_hint(self):
+        legs = [leg(9336, "transfer", "2026-11-17", "3500.46", 15, 721, "Przelew"),
+                leg(5, "withdrawal", "2026-11-18", "-3500.46", 15, 901, "Notariusz")]
+        self.assertEqual(plan(legs)[0], [])
+        legs[1] = leg(5, "withdrawal", "2026-11-18", "-3500.46", 15, 901, "Spłata karty PKO")
+        self.assertEqual(pairs(plan(legs)[0]), [("tw", "9336", "5")])
+
+    def test_merged_transfer_does_not_swallow_the_next_topup(self):
+        legs = [leg(9456, "transfer", "2026-11-21", "500", 721, 28, "Revolut**4083*"),
+                leg(9455, "withdrawal", "2026-11-23", "-500", 721, 901, "Revolut**4083*"),
+                leg(9328, "deposit", "2026-11-22", "500", 900, 28, "Top-Up by *1692")]
+        self.assertEqual(pairs(plan(legs, survivors={"9456"})[0]), [("wd", "9455", "9328")])
+
+    def test_document_link_or_missing_bank_id_blocks_the_merge(self):
+        legs = [leg(1, "withdrawal", "2026-11-20", "-50", 721, 901, "Revolut"),
+                leg(2, "deposit", "2026-11-20", "50", 900, 28, "Top-Up", url="http://paperless/1")]
+        merges, uncertain = plan(legs)
+        self.assertEqual(merges, [])
+        self.assertIn("link do dokumentu", uncertain[0][0])
+        legs[1] = leg(2, "deposit", "2026-11-20", "50", 900, 28, "Top-Up", ext="")
+        self.assertEqual(plan(legs)[0], [])
+
+    def test_split_groups_are_left_alone(self):
+        g = group(7, split(7, "withdrawal", "2026-11-20", "-50", 721, 901, "Revolut"),
+                  split(8, "withdrawal", "2026-11-20", "-10", 721, 901, "Revolut"))
+        legs = [e.to_leg(g, s) for s in g["attributes"]["transactions"]]
+        legs.append(leg(2, "deposit", "2026-11-20", "50", 900, 28, "Top-Up"))
+        self.assertEqual(plan(legs), ([], []))
+
+
+class FakeFirefly:
+    """Firefly API in memory: a deleted group vanishes from every query."""
+
+    def __init__(self, groups, accounts):
+        self.groups = {g["id"]: g for g in groups}
+        self.accounts = accounts
+        self.calls = []
+
+    def __call__(self, method, path, token, body=None, **query):
+        self.calls.append((method, path, body))
+        parts = path.strip("/").split("/")
+        if method == "GET" and parts[0] == "accounts" and len(parts) == 2:
+            return {"data": {"attributes": self.accounts[parts[1]]}}
+        if method == "GET" and parts[0] == "accounts":
+            data = [g for g in self.groups.values()
+                    if any(parts[1] in (s["source_id"], s["destination_id"])
+                           and query["start"] <= s["date"][:10] <= query["end"] for s in g["attributes"]["transactions"])]
+            return {"data": data, "meta": {"pagination": {"total_pages": 1}}}
+        if method == "GET" and parts[0] == "search":
+            ext = query["query"].split('"')[1]
+            return {"data": [g for g in self.groups.values()
+                             if any(s["external_id"] == ext for s in g["attributes"]["transactions"])]}
+        if method == "PUT":
+            new = body["transactions"][0]
+            self.groups[parts[1]]["attributes"]["transactions"][0].update(
+                type=new["type"], source_id=new["source_id"], destination_id=new["destination_id"])
+            return {}
+        if method == "DELETE":
+            del self.groups[parts[1]]
+            return None
+        raise AssertionError((method, path))
+
+
+def ff_groups():
+    return [group(9309, split(9310, "deposit", "2026-11-16", "500", 900, 28, "Top-Up by *1692", ext="rev-a")),
+            group(9457, split(9458, "withdrawal", "2026-11-17", "-500", 721, 901, "Revolut**4083*", ext="E;55:1"),
+                  created="2026-11-24T05:31:00+01:00")]
+
+
+class Reconcile(Sandbox):
+    BANKS = {"revolut": bank(first="2026-11-11", accounts={"uid": 28}),
+             "pko": dict(bank(first="2026-11-16", accounts={"k": 721}), nazwa="PKO Bank Polski")}
+    ACCOUNTS = {"28": {"name": "Revolut – PLN"}, "721": {"name": "PKO BP – karta kredytowa *1692"}}
+    TODAY = datetime.date(2026, 11, 24)
+
+    def test_merge_then_the_copy_comes_back_and_is_deleted(self):
+        ff = FakeFirefly(ff_groups(), self.ACCOUNTS)
+        out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual((out["polaczone"], out["niepewne"]), (1, []))
+        self.assertEqual(out["odjete"], {})  # the deleted deposit came from an earlier run
+        put = [c for c in ff.calls if c[0] == "PUT"][0]
+        self.assertEqual(put[1], "/transactions/9457")
+        self.assertEqual(put[2]["transactions"][0], {"transaction_journal_id": "9458", "type": "transfer",
+                                                      "source_id": "721", "destination_id": "28"})
+        self.assertFalse(put[2]["apply_rules"])
+        self.assertEqual(sorted(ff.groups), ["9457"])
+        self.assertEqual(e.load_ledger(), {"rev-a": {"konto": "28", "data": "2026-11-16", "grupa": "9457",
+                                                     "dodano": "2026-11-24"}})
+        # Next day the importer downloads the Revolut deposit again.
+        ff.groups["9999"] = group(9999, split(10000, "deposit", "2026-11-16", "500", 900, 28, "Top-Up by *1692",
+                                              ext="rev-a"), created="2026-11-25T05:30:10+01:00")
+        out = e.reconcile(self.BANKS, self.TODAY + datetime.timedelta(days=1), TOKEN, SINCE + 86400, ff=ff)
+        self.assertEqual(sorted(ff.groups), ["9457"])
+        self.assertEqual((out["polaczone"], out["powtorzone"], out["odjete"]), (0, 1, {"revolut": 1}))
+
+    def test_merge_of_legs_from_this_run_is_subtracted(self):
+        groups = ff_groups()
+        groups[0]["attributes"]["created_at"] = "2026-11-24T05:30:30+01:00"
+        out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=FakeFirefly(groups, self.ACCOUNTS))
+        self.assertEqual(out["odjete"], {"revolut": 1})
+
+    def test_dry_run_changes_nothing(self):
+        ff = FakeFirefly(ff_groups(), self.ACCOUNTS)
+        out = e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff, dry=True)
+        self.assertEqual(out["polaczone"], 0)
+        self.assertEqual([c for c in ff.calls if c[0] != "GET"], [])
+        self.assertFalse(os.path.exists(e.LEDGER_FILE))
+
+    def test_old_ledger_entries_are_dropped(self):
+        e.save_ledger({"old": {"konto": "28", "data": "2026-09-01", "grupa": "1", "dodano": "2026-09-02"}})
+        ff = FakeFirefly([], self.ACCOUNTS)
+        e.reconcile(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual(e.load_ledger(), {})
+        self.assertFalse(any(c[1].startswith("/search") for c in ff.calls))
+
+    def test_run_subtracts_merged_legs_from_the_tile(self):
+        self.put_bank("revolut", bank())
+        self.put_bank("pko", bank())
+        merge = lambda *a: {"polaczone": 1, "powtorzone": 2, "niepewne": ["5"], "odjete": {"revolut": 3, "pko": 1}}
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}):
+            state = e.run(now=SINCE, sync=lambda b, *a: {"nazwa": b, "wynik": "ok", "nowe": 2}, merge=merge)
+        self.assertEqual((state["banki"]["revolut"]["nowe"], state["banki"]["pko"]["nowe"]), (0, 1))
+        self.assertEqual(state["przelewy"], {"polaczone": 1, "powtorzone": 2, "niepewne": ["5"]})
+
+    def test_run_survives_a_merge_error(self):
+        self.put_bank("revolut", bank())
+
+        def boom(*a):
+            raise RuntimeError(f"HTTP 500 {TOKEN}")
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}):
+            state = e.run(now=SINCE, sync=lambda b, *a: {"nazwa": b, "wynik": "ok", "nowe": 2}, merge=boom)
+        self.assertEqual(state["banki"]["revolut"]["nowe"], 2)
+        self.assertNotIn(TOKEN, state["przelewy"]["blad"])
+        self.assertTrue(os.path.exists(e.STATE_FILE))
 
 
 class Schedule(unittest.TestCase):
