@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,6 +41,43 @@ def build(handoff=None):
 
 
 class TestBuilder(unittest.TestCase):
+    def test_trace_start_only_from_first_line(self):
+        b = li.Builder({}, lambda model, u: None)
+        b.line(LINES[0], start=False)
+        tr = b.batch()[0]
+        self.assertEqual(tr["type"], "trace-create")
+        self.assertNotIn("timestamp", tr["body"])
+        self.assertEqual(tr["timestamp"], LINES[0]["timestamp"])
+        self.assertEqual(build()[0]["body"]["timestamp"], LINES[0]["timestamp"])
+
+    def test_main_rereads_truncated_file_and_skips_subagent_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            main_f = Path(d, "p", "s-1.jsonl")
+            sub_f = Path(d, "p", "s-1", "subagents", "a.jsonl")
+            sub_f.parent.mkdir(parents=True)
+            main_f.write_text(json.dumps(LINES[0]) + "\n")
+            sub_f.write_text(json.dumps(dict(LINES[1], timestamp="2026-11-23T09:00:00Z")) + "\n")
+            state = Path(d, "state.json")
+            state.write_text(json.dumps({str(main_f): 10 ** 6}))
+            sent = []
+            saved = {k: getattr(li, k) for k in ("PROJECTS", "STATE", "handoff_sessions", "_task_cost",
+                                                  "send", "load_keys")}
+            try:
+                li.PROJECTS, li.STATE = d, state
+                li.handoff_sessions = lambda: {}
+                li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None)})
+                li.send = lambda events, keys: sent.extend(events) or 0
+                li.load_keys = lambda: {}
+                with unittest.mock.patch("sys.stdout", io.StringIO()):
+                    self.assertEqual(li.main([]), 0)
+            finally:
+                for k, v in saved.items():
+                    setattr(li, k, v)
+            traces = [e for e in sent if e["type"] == "trace-create"]
+            self.assertEqual(len(traces), 1)
+            self.assertEqual(traces[0]["body"]["timestamp"], LINES[0]["timestamp"])
+            self.assertEqual(json.loads(state.read_text())[str(main_f)], main_f.stat().st_size)
+
     def test_trace_tags_and_name(self):
         ev = build({SID: {"issue": "HOM-519", "domain": "impl", "name": "HOM-519 · impl · #1"}})
         tr = [e for e in ev if e["type"] == "trace-create"]
