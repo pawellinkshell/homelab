@@ -13,8 +13,8 @@ sources:
   - {id: c-pip, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L41", x-homelab-sha: "c30fdd148565"}
   - {id: c-pip-disable, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L141", x-homelab-sha: "b005bb9620e6"}
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "bb6ebc004e5d"}
-  - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml#L27-L28", x-homelab-sha: "fab6cfd3a7f5"}
-  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge#L110-L112", x-homelab-sha: "553309781512"}
+  - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml#L29-L31", x-homelab-sha: "49f7d694140d"}
+  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge#L110-L112", x-homelab-sha: "402b84fdee7b"}
 ---
 # Updates: every layer updated automatically or reported
 
