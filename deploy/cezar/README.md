@@ -64,7 +64,7 @@ Sekrety wpisuje właściciel, nie agent. Z konsoli CT 104 (`pct enter 104` na `p
 
 ```bash
 # GitHub: fine-grained PAT tylko dla pawellinkshell/homelab
-# (Contents RW, Pull requests RW, Metadata R; bez Workflows)
+# (Contents RW, Pull requests RW, Metadata R, Actions R, Commit statuses R; bez Workflows)
 read -rs GH_PAT && echo "$GH_PAT" | gh auth login --with-token && unset GH_PAT
 gh auth setup-git
 git clone https://github.com/pawellinkshell/homelab.git ~/homelab
