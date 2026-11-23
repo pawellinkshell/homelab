@@ -4,7 +4,7 @@ description: Media stack in CT 101 on `/mnt/crucial/media`.
 domain: personal-data
 code_refs: [deploy/jellyfin/**, deploy/navidrome/**, deploy/beets/**, deploy/filebrowser/**, deploy/wymiana/**, deploy/ezviz-proxy/**]
 docs: [deploy/jellyfin/README.md, deploy/navidrome/README.md, deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Media: Jellyfin (films), Navidrome (music), beets (tagging)
@@ -25,7 +25,7 @@ stale_after: 2027-02-11T00:00:00Z
 ## Do
 1. Music: upload albums as a folder to `albumy/`, loose tracks/packs to `single/`; archives are unpacked by beets.
 2. Beets script change (`inbox-loop.sh`, `libnorm.py`, `enrich.py`, `recordings.py`, …): copy to `/opt/beets`, then `docker compose restart beets` (single files are bind-mounted).
-3. Jellyfin/Navidrome: `ssh pve-op app-diff <stack>` then `app-deploy <stack>` (they have manifests). beets and FileBrowser have none: `ssh docker`, `docker compose build --pull && docker compose up -d`.
+3. Jellyfin/Navidrome/beets/FileBrowser: `ssh pve-op app-diff <stack>` then `app-deploy <stack>` (manifests; beets and FileBrowser since HOM-417; beets images rebuild via `"build"`; FileBrowser `data/config.yaml` stays by hand).
 4. Before a bulk library change copy music and `library.db` to a new `cache/muzyka-przed-hom<N>`.
 
 ## Don't
@@ -33,7 +33,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Single-only steps must skip `data_source:Spotify` / album items (they do via `album_id`/`data_source`); keep it so in new steps.
 - beets' playlist plugin drops `.m3u8` lines of removed items: repoint playlists before `move_out`.
 - Do not mount the library read-write into Navidrome/Jellyfin.
-- Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (owner merges) + manual `docker compose build --pull && up -d`. Navidrome ping after a rebuild is not verified automatically.
+- Images built locally are not watched by WUD (`wud.watch=false`); Renovate covers the base image. This applies to both beets images (`beets`, `essentia`): updates = Renovate PRs (owner merges) + `ssh pve-op app-deploy beets` (rebuilds the changed image). Navidrome ping after a rebuild is not verified automatically.
 - Service folders (HOM-385): [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md), [wymiana](../cezar/services/wymiana/card.md) (Funnel file exchange, HOM-257) and [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) (doorbell, domain home); per-service facts, rules and events live there, shared media facts stay here.
 
 ## Check

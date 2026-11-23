@@ -1,0 +1,7 @@
+{
+  "description": "Immich Power Tools in CT 101 (pve-op app-deploy, HOM-417). Not here: power-tools.env (secret), /opt/immich/.env.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Spliit stack in CT 101 (pve-op app-deploy, HOM-417): Spliit, Postgres, nakladka (nginx), Tailscale sidecar. Not here: .env, pgdata/, paragony/ (receipt photos), ts-state/.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "nakladka/nginx.conf", "mode": "0644", "restart": ["nakladka"]},
+    {"src": "nakladka/proxy.inc", "mode": "0644", "restart": ["nakladka"]},
+    {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}
+  ]
+}

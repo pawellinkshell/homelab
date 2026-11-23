@@ -182,7 +182,8 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 
 ```bash
 cd /opt/paperless
-# obraz z Claude Code (po zmianie Dockerfile; app-deploy nie buduje obrazów)
+# obraz z Claude Code: po zmianie Dockerfile buduje go `ssh pve-op app-deploy paperless` (HOM-417);
+# ręcznie tylko przy pierwszym uruchomieniu albo poza wdrożeniem:
 docker compose build --pull terminy && docker compose up -d terminy
 # token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, potem tu
 # (wartość nie trafia na ekran ani do historii)
@@ -359,7 +360,7 @@ ssh pve-op app-diff paperless      # co się zmieni
 ssh pve-op app-deploy paperless    # kopiuje pliki z manifestu i restartuje wskazane kontenery
 ```
 
-`app-deploy` nie buduje obrazów: po zmianie `terminy/Dockerfile` trzeba w `/opt/paperless` uruchomić `docker compose build --pull terminy && docker compose up -d terminy`. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
+Po zmianie `terminy/Dockerfile` `app-deploy` sam buduje obraz `terminy` (`docker compose build --pull terminy` przed `up -d`; klucz `build` w manifeście, HOM-417), a `app-rollback` buduje go z poprzedniego pliku. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
 
 Pierwsze uruchomienie (`ssh docker`; pliki z manifestu najpierw wdrożyć `app-deploy`):
 

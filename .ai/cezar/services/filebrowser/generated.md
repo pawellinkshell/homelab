@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # filebrowser: generated facts
 
 ## Stack
-- Host: no `deploy/filebrowser/manifest.json`; deployed by hand (host: see the card)
+- Host: CT 101, `/opt/filebrowser` (manifest `deploy/filebrowser/manifest.json`, `ssh pve-op app-deploy filebrowser`)
 - Containers (1): `filebrowser`
 
 ## Containers
@@ -30,7 +30,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- none in manifest
+- `docker-compose.yml`
 
 ## Homepage tiles
 
@@ -38,7 +38,7 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- host unknown here: check its vzdump by hand
+- CT 101 disk (`./data`, databases under `/opt/filebrowser`): nightly vzdump (`all=1`)
 - `/mnt/crucial/dokumenty` in the offsite copy (`deploy/nightly-backup/kopia-poza-domem` SOURCES)
 - `/mnt/crucial/dokumenty` → PBS `host/documents-auto` (archive `documents.pxar`, `deploy/nightly-backup/immich-pbs-backup`)
 - `/mnt/crucial/media` → PBS `host/media-library-auto` (archive `library.pxar`, `deploy/nightly-backup/immich-pbs-backup`)

@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # firefly: generated facts
 
 ## Stack
-- Host: no `deploy/firefly/manifest.json`; deployed by hand (host: see the card)
+- Host: CT 101, `/opt/firefly` (manifest `deploy/firefly/manifest.json`, `ssh pve-op app-deploy firefly`)
 - Containers (9): `db`, `app`, `importer`, `bank-sync`, `dokumenty`, `paragony`, `nakladka`, `cron`, `tailscale`
 
 ## Containers
@@ -53,7 +53,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- none in manifest
+- `docker-compose.yml`, `cron.py` (restart cron), `eb_sync.py` (restart bank-sync), `dokumenty.py` (restart dokumenty), `paragony.py` (restart paragony), `paragony.js` (restart paragony), `nakladka/nginx.conf` (restart nakladka), `nakladka/dokumenty.js`, `ts-config/serve.json` (restart tailscale)
 
 ## Homepage tiles
 
@@ -63,4 +63,4 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- host unknown here: check its vzdump by hand
+- CT 101 disk (`./data`, databases under `/opt/firefly`): nightly vzdump (`all=1`)
