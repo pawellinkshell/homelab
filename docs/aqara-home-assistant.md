@@ -152,6 +152,7 @@ Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, 
 | Światło przedpokój | `aqara_single_switch_module_t1_6` (T1 „Aurelle”) | Hue Aurelle duża i mała |
 
 - Przekaźniki bez lamp Hue (zasilają coś innego): H2 `_3` (łazienka), H2 `_8` (salon), T1 `_2` („TV Living Room”), T1 `_8` („Entry Door Hall”). T1 `_1`, `_3` (stoły w pokoju do pracy) i `_7` (lustro w łazience) były włączone i nie zostały przełączone.
+- Jasność (HOM-477): „Światło <pokój>” ma suwak jasności i reaguje na „przyciemnij”/„rozjaśnij” (Assist i Claude ustawiają jasność wszystkim lampom pomieszczenia naraz).
 - Lampy bez przekaźnika z mapy (zostają widoczne dla Assist): Hue Color 1 i Tento Color lewa/prawa w salonie, IKEA Tradfri w pokoju do pracy.
 - Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka), „Point Living Room” (wentylatory sufitowe w salonie).
 - Włączenie: przekaźnik od razu, lampy świecą ~1 s później (ustawienie Hue po włączeniu zasilania: ostatni stan, włączone); HA widzi lampy po ~15 s.

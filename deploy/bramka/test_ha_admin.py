@@ -333,6 +333,12 @@ class FakeRest:
                     return self.answer(401, {"message": "unauthorized"})
                 if self.command == "DELETE":
                     return self.answer(200, {"require_restart": False})
+                if self.path == "/api/config/config_entries/options/flow":
+                    return self.answer(200, {"type": "form", "flow_id": "opt456", "step_id": "light"})
+                if self.path.startswith("/api/config/config_entries/options/flow/"):
+                    if outer.final == "create_entry":
+                        return self.answer(200, {"type": "create_entry", "result": True})
+                    return self.answer(400, {"message": "bad"})
                 if self.path.endswith("/flow"):
                     return self.answer(200, {"type": "menu", "flow_id": "abc123", "step_id": "user"})
                 if body == {"next_step_id": "light"}:
@@ -441,7 +447,13 @@ class RoomLight(Base):
                                     {"handler": "template", "show_advanced_options": False}))
         self.assertEqual(steps[1], ("POST", "/api/config/config_entries/flow/abc123", {"next_step_id": "light"}))
         opts = steps[2][2]
-        self.assertEqual(set(opts), {"name", "state", "turn_on", "turn_off"})
+        self.assertEqual(set(opts), {"name", "state", "turn_on", "turn_off", "level", "set_level"})
+        self.assertEqual(opts["set_level"][-1], {"action": "light.turn_on",
+                                                 "target": {"entity_id": ["light.hue_a", "light.hue_b"]},
+                                                 "continue_on_error": True,
+                                                 "data": {"brightness": "{{ brightness }}"}})
+        self.assertEqual(opts["set_level"][1]["target"]["entity_id"], ["light.aqara_1"])
+        self.assertNotIn("data", opts["turn_on"][-1])
         self.assertTrue(opts["state"].startswith(ha_admin.ROOM_MARK))
         self.assertIn('["light.aqara_1"]', opts["state"])
         self.assertEqual(opts["turn_off"], [{"action": "light.turn_off",
@@ -453,15 +465,29 @@ class RoomLight(Base):
         self.assertEqual((line["op"], line["nazwa"], line["status"]),
                          ("bramka/swiatlo_pomieszczenia", "Światło salon", 200))
 
-    def test_room_light_exists_and_flow_error(self):
-        self.ha.result = [{"entry_id": "X", "title": "Światło salon"}]
+    def test_room_light_existing_title_updates_options(self):
+        """HOM-477: same name again = options flow of that entry (entity id, area, aliases stay)."""
+        self.ha.result = [{"entry_id": "X1", "title": "Światło salon"}]
         cmd = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
                "przekazniki": ["light.aqara_1"], "lampy": ["light.hue_a"]}
         status, body = self.post(cmd)
-        self.assertEqual(status, 422)
-        self.assertEqual(json.loads(body)["error"]["code"], "exists")
-        self.assertEqual(self.rest.calls, [])
-        self.ha.result = []
+        self.assertEqual(status, 200, body)
+        self.assertEqual(json.loads(body)["result"], {"entry_id": "X1", "title": "Światło salon",
+                                                      "zmienione": True})
+        steps = [(m, path, b) for m, path, b, _ in self.rest.calls]
+        self.assertEqual(steps[0], ("POST", "/api/config/config_entries/options/flow",
+                                    {"handler": "X1", "show_advanced_options": False}))
+        self.assertEqual(steps[1][1], "/api/config/config_entries/options/flow/opt456")
+        self.assertEqual(set(steps[1][2]), {"state", "turn_on", "turn_off", "level", "set_level"})
+        self.assertEqual(len(steps), 2)
+        self.rest.final = "error"
+        self.assertEqual(self.post(cmd)[0], 422)
+        self.assertEqual(self.rest.calls[-1][0:2], ("DELETE", "/api/config/config_entries/options/flow/opt456"))
+
+    def test_room_light_flow_error(self):
+        self.ha.result = [{"entry_id": "X", "title": "Światło kuchnia"}]
+        cmd = {"type": "bramka/swiatlo_pomieszczenia", "nazwa": "Światło salon",
+               "przekazniki": ["light.aqara_1"], "lampy": ["light.hue_a"]}
         self.rest.final = "error"
         self.assertEqual(self.post(cmd)[0], 422)
         self.assertEqual(self.rest.calls[-1][0:2], ("DELETE", "/api/config/config_entries/flow/abc123"))
@@ -497,6 +523,8 @@ class RoomLight(Base):
         wait = next(a for a in o["turn_on"] if "wait_template" in a)
         self.assertTrue(wait["continue_on_timeout"])
         self.assertEqual(o["state"].count("{{"), 1)
+        self.assertIn('["light.h1"]', o["level"])
+        self.assertTrue(o["level"].endswith("if b else 0 }}"))
 
 
 class Gate(Base):

@@ -28,7 +28,7 @@ Service folder (events, rules, agent profile): [pve-op](../cezar/services/pve-op
 - No workarounds when access is off: no `docker run -v /:/host` in CT 101, no `curl -k` to the PVE API (pin the key).
 - Never touch the router, Tailscale admin, or root-owned managed settings (`/etc/claude-code/managed-settings.json`): owner only.
 
-- After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `ssh pve-op self-update`, then `ssh pve-op help | tail -3`. Changes to `deploy/claude-gate/**` still go to the owner (install + restart); `pve-op drift` does not compare claude-gate, so a skipped install stays silent (HOM-412: Homepage tile broke after HOM-362). Right after such a merge, post the owner ask with the install commands, then verify from CT 103 (e.g. `curl -D- -H 'Origin: <panel>' http://192.168.51.10:8765/api/state`).
+- After an owner merge touching `deploy/pve-op/**`: `ssh pve-op self-update-diff`, then `ssh pve-op self-update`, then `ssh pve-op help | tail -3`. Changes to `deploy/claude-gate/**` still go to the owner (install + restart); `pve-op drift` compares the claude-gate files on pve since HOM-420 (row `claude-gate`, kind `owner`; the ASUS copy of `claude-gate-check` is not checked), so a skipped install shows up within a day (HOM-412: Homepage tile broke after HOM-362). Right after such a merge, post the owner ask with the install commands, then verify from CT 103 (e.g. `curl -D- -H 'Origin: <panel>' http://192.168.51.10:8765/api/state`).
 
 ## Check
 - `ssh pve-op status <target>`, `ssh pve-op logs <unit>`.

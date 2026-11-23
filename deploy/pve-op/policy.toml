@@ -109,6 +109,11 @@ restart_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service"]
 apt_upgrade = true
 snapshot = true
 
+[targets.106]
+kind = "ct"          # nas: Samba on /mnt/szybki (HOM-281); bind mount, so no snapshot (HOM-420)
+read_units = ["smbd.service", "nftables.service", "unattended-upgrades.service"]
+apt_upgrade = true
+
 [targets.107]
 kind = "ct"          # lab: Caddy reverse proxy + homelab CA, lab.home (HOM-230)
 read_units = ["caddy.service", "unattended-upgrades.service"]

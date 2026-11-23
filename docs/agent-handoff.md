@@ -353,6 +353,35 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 
 Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
 
+## Macierz akcji: agent edytuje tylko swój Bounded Context ([HOM-395](https://linear.app/pawel-linkshell-homelab/issue/HOM-395))
+
+Druga warstwa macierzy: nie „czy zadanie może ruszyć”, tylko „czy ta sesja może wykonać tę akcję na tym pliku”. Pilnuje tego hook `PreToolUse` [`.claude/hooks/macierz-akcji.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/macierz-akcji.py): w CT 103 z `.claude/settings.json`, w CT 104 z ustawień zarządzanych (`/usr/local/lib/jev-gate/macierz-akcji.py`, instaluje `cezar-repo-sync` z `origin/main`).
+
+**Rola sesji.** Sesja bez roli działa jak dotąd (hook niczego nie blokuje). Rolę daje pierwsze z:
+
+1. zmienna `HOMELAB_ROLA` (i opcjonalnie `HOMELAB_ZADANIE`), np. w CT 104,
+2. plik `rola` w katalogu zadania `~/.claude/jobs/<id>/` (pisze go `handoff --rola <rola>` zaraz po starcie),
+3. plik `.claude/rola` w worktree (ignorowany przez git).
+
+Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Rola to usługa (`.ai/cezar/services/<usługa>/agent.yaml`, ścieżki z `write_paths`, a bez nich `code_refs` karty usługi), domena (`.ai/cezar/domains/<domena>.yaml`: ścieżki jej usług oraz każda karta z `domain: <domena>` i jej `code_refs`) albo wbudowana rola `zaleznosci`.
+
+| Reguła | Co blokuje (tylko sesje z rolą) |
+|---|---|
+| `role-unknown` | rola bez definicji: każdą edycję w repo |
+| `role-file` | Edit/Write własnego pliku roli `~/.claude/jobs/<id>/rola` |
+| `bounded-context` | Edit/Write/MultiEdit/NotebookEdit pliku repo spoza ścieżek roli (pliki poza repo, np. pamięć, nie są sprawdzane) |
+| `dependencies` | zmianę manifestu zależności (`requirements*.txt`, `pyproject.toml`, `package.json`, `Pipfile`, pliki blokad), `Dockerfile` instalujący nową paczkę i `npm/pip/yarn/pnpm/uv install|add <paczka>`; wolno tylko roli `zaleznosci` albo właścicielowi. `npm ci` i `pip install -r` z istniejącego pliku przechodzą |
+| `pr-after-check` | `gh pr create`, gdy ostatnie sprawdzenie zadania w dzienniku to nie `CHECK_PASSED` (czyli przed zielonym `run_checks.py`); bez pliku dziennika (CT 104) reguła się nie stosuje |
+
+Odmowa wraca do sesji z nazwą reguły i jest zdarzeniem `execution.action.denied` w dzienniku (dane: `rule`, `role`, `tool`, `target`). Bez dziennika (CT 104) ta sama linia trafia do `~/.local/state/homelab/macierz-akcji-odmowy.jsonl`.
+
+```bash
+~/homelab/scripts/agent/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
+~/homelab/scripts/agent/zdarzenie lista -n 20 | grep action.denied                  # odmowy
+```
+
+Hook to barierka dla współpracującego agenta, nie piaskownica: zapisów przez powłokę (`sed -i`, `>`) nie rozbiera; w CT 104 polecenia powłoki ocenia bramka Jev. Rolę `zaleznosci` nadaje tylko właściciel.
+
 ## Testy
 
-`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci).
+`python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci), `python3 .claude/hooks/test_macierz_akcji.py` (macierz akcji, udawane repo i dziennik).

@@ -61,6 +61,16 @@ class Report(unittest.TestCase):
         self.assertEqual(drift.report(self.old, self.st, False, issue, opened), "HOM-999")
         self.assertEqual(issue.call_count, 2)
 
+    def test_owner_row_says_the_owner_installs(self):
+        """HOM-420: claude-gate (kind owner) cannot be deployed by the agent."""
+        issue = mock.Mock(return_value=("HOM-999", "https://x"))
+        gate = {**row("claude-gate", "differs", "2026-11-14T08:00:00", ["pve:/x"]), "kind": "owner"}
+        drift.report([gate] + self.old, self.st, False, issue, mock.Mock())
+        desc = issue.call_args[0][1]
+        self.assertIn("`claude-gate`: 1 plik(ów), najstarsza niewdrożona zmiana 14.11 08:00 "
+                      "(instaluje właściciel", desc)
+        self.assertNotIn("glances`: 1 plik(ów), najstarsza niewdrożona zmiana 14.11 08:00 (", desc)
+
     def test_nothing_old_or_dry_makes_no_issue(self):
         issue = mock.Mock()
         self.assertIsNone(drift.report([], self.st, False, issue, mock.Mock()))
