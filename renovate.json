@@ -149,7 +149,7 @@
       "description": "Essentia (HOM-117): essentia-tensorflow 2.1b6.dev1438 ma koło tylko dla Pythona 3.14; aktualizacja do 3.15 (#192) psuła budowanie obrazu (HOM-492). Zdjąć, gdy wyjdzie koło dla nowszego Pythona.",
       "matchPackageNames": ["python"],
       "matchFileNames": ["deploy/beets/essentia/**"],
-      "allowedVersions": "/^3\\.14\\./"
+      "allowedVersions": "<3.15"
     },
     {
       "matchPackageNames": ["python"],
