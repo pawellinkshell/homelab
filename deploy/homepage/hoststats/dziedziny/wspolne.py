@@ -106,7 +106,7 @@ def names_txt(names, total=None, limit=4):
 STAN_URL = os.environ.get("HOSTSTATS_STAN_URL", "")
 STAN_KOPIA = os.environ.get("HOSTSTATS_STAN_KOPIA", "/data/stan")
 STAN_INTERVAL = 60  # s
-STAN_KATALOGI = {"poczta", "finanse", "dokumenty", "zrzuty", "zdrowie"}
+STAN_KATALOGI = {"poczta", "finanse", "spliit", "dokumenty", "zrzuty", "zdrowie"}
 STAN_PLIK = re.compile(r"^[a-z0-9-]+\.json$")
 STAN = {"ts": None, "error": None}
 

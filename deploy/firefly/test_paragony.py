@@ -389,5 +389,86 @@ class Kontrakt(Baza):
         self.assertIn("nie istnieje", p.stan_kontraktu())
 
 
+class Grupy(unittest.TestCase):
+    """HOM-541: group summary for the Homepage tile, without ids."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        sek = os.path.join(self.dir.name, "spliit")
+        with open(sek, "w") as f:
+            f.write("grupa=TAJNAGRUPA1\ntest=TESTOWA\ngrupy=TESTOWA, TAJNAGRUPA1 ,BRAK\n")
+        for nazwa, wartosc in (("SEKRET_SPLIIT", sek), ("STAN", self.dir.name), ("NA_STRONE", 2)):
+            self.addCleanup(setattr, p, nazwa, getattr(p, nazwa))
+            setattr(p, nazwa, wartosc)
+        jan, wika = {"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}
+        self.wydatki = [
+            {"amount": 13180, "splitMode": "BY_AMOUNT", "paidBy": jan, "expenseDate": "2026-11-16T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 9928}, {"participant": wika, "shares": 3252}]},
+            {"amount": 1001, "splitMode": "EVENLY", "paidBy": wika, "expenseDate": "2026-11-18T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 1}, {"participant": wika, "shares": 1}]},
+            {"amount": 10000, "splitMode": "BY_PERCENTAGE", "paidBy": jan, "expenseDate": "2026-11-01T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 7000}, {"participant": wika, "shares": 3000}]},
+            {"amount": 900, "splitMode": "BY_SHARES", "paidBy": jan, "expenseDate": "2026-11-02T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 200}, {"participant": wika, "shares": 100}]},
+            {"amount": 5000, "splitMode": "EVENLY", "paidBy": wika, "isReimbursement": True,
+             "expenseDate": "2026-11-20T00:00:00.000Z", "paidFor": [{"participant": jan, "shares": 1}]},
+        ]
+        self.grupy = {"TAJNAGRUPA1": {"id": "TAJNAGRUPA1", "name": "Mieszkanie", "currency": "zł",
+                                      "participants": [jan, wika]}}
+        self.wywolania = []
+
+    def opener(self, req, timeout=None):
+        u = urllib.parse.urlsplit(req.full_url)
+        proc = u.path.rsplit("/", 1)[1]
+        wej = json.loads(urllib.parse.parse_qs(u.query)["input"][0])["json"]
+        self.wywolania.append((proc, wej.get("cursor")))
+        if proc == "groups.get":
+            wynik = {"group": self.grupy.get(wej["groupId"])}
+        elif proc == "groups.expenses.list":
+            k, n = wej["cursor"], wej["limit"]
+            wynik = {"expenses": self.wydatki[k:k + n], "hasMore": k + n < len(self.wydatki), "nextCursor": k + n}
+        elif proc == "groups.balances.list":
+            wynik = {"balances": {"pj": {"paid": 0, "paidFor": 0, "total": 3912},
+                                  "pw": {"paid": 0, "paidFor": 0, "total": -3912}},
+                     "reimbursements": [{"from": "pw", "to": "pj", "amount": 3912}]}
+        else:
+            raise AssertionError(proc)
+        return Odpowiedz(json.dumps({"result": {"data": {"json": wynik}}}).encode())
+
+    def test_ids_without_test_group(self):
+        self.assertEqual(p.id_grup(p.konfiguracja()), ["TAJNAGRUPA1", "BRAK"])
+
+    def test_summary_pages_splits_and_no_ids(self):
+        w = p.grupy_do_stanu(self.opener)
+        self.assertTrue(w["ok"])
+        g, brak = w["grupy"]
+        self.assertEqual(g["nazwa"], "Mieszkanie")
+        self.assertEqual(g["wydatki"], 4)                      # reimbursement not counted
+        self.assertEqual(g["suma"], 13180 + 1001 + 10000 + 900)
+        self.assertEqual(g["ja"]["udzial"] + g["partnerka"]["udzial"], g["suma"])
+        self.assertEqual(g["partnerka"]["udzial"], round(3252 + 500.5 + 3000 + 300))
+        self.assertEqual(g["ja"]["zaplacil"], 13180 + 10000 + 900)
+        self.assertEqual(g["partnerka"]["zaplacil"], 1001)
+        self.assertEqual(g["partnerka"]["saldo"], -3912)
+        self.assertEqual(g["splaty"], [{"od": "Wiktoria", "do": "Jan", "kwota": 3912}])
+        self.assertEqual(g["ostatni"], "2026-11-18")
+        self.assertIsNone(brak["nazwa"])
+        self.assertIn("nie istnieje", brak["blad"])
+        lista = [c for proc, c in self.wywolania if proc == "groups.expenses.list"]
+        self.assertEqual(lista, [0, 2, 4])                    # all pages read
+        with open(os.path.join(self.dir.name, "spliit.json"), encoding="utf-8") as f:
+            tekst = f.read()
+        for tajne in ("TAJNAGRUPA1", "TESTOWA", "BRAK", '"pj"', '"pw"'):
+            self.assertNotIn(tajne, tekst)
+
+    def test_spliit_down_is_an_error_on_the_tile(self):
+        def zepsuty(req, timeout=None):
+            raise urllib.error.URLError("refused")
+        w = p.grupy_do_stanu(zepsuty)
+        self.assertTrue(w["ok"])
+        self.assertTrue(all(g["blad"].startswith("Spliit nie odpowiada") for g in w["grupy"]))
+
+
 if __name__ == "__main__":
     unittest.main()

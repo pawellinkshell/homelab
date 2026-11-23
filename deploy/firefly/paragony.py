@@ -33,7 +33,7 @@ the test photo through /_next/image. The result is /stan/kontrakt.json; /zdrowie
 only while the last test passed (Gatus → Homepage), so a Spliit update that changes the
 contract shows up red.
 
-Usage: paragony.py [serwer] | kontrakt | grupa-testowa | wyslij DOKUMENT
+Usage: paragony.py [serwer] | kontrakt | grupy | grupa-testowa | wyslij DOKUMENT
 """
 import datetime
 import hashlib
@@ -76,6 +76,9 @@ WYBORY = ("w", "j", "k")          # wspólne, tylko ja, tylko partnerka
 DOMYSLNY = "w"
 CO_ILE_FIREFLY = 600              # s between checks for Firefly links of sent receipts
 CO_ILE_TEST = 3600                # s between contract tests
+CO_ILE_GRUPY = 300                # s between group summaries for the Homepage tile (HOM-541)
+NA_STRONE = 100                   # expenses per groups.expenses.list page
+MAX_STRON = 50                    # pages per group (5000 expenses)
 TEST_WAZNY = 3 * 3600             # s: an older passed test makes /zdrowie red as well
 TEST_ZDJECIE = "test-paragony-0000000000000000.png"
 NOTATKA_MAX = 5000
@@ -607,6 +610,117 @@ def kontrakt_do_stanu(opener=urllib.request.urlopen):
     return wynik
 
 
+# --- groups for the Homepage tile (HOM-541) --------------------------------------------------
+# Every CO_ILE_GRUPY s: per real group (`grupa=`, optional `grupy=a,b`; never `test=`) the total of
+# expenses, each person's share, what each paid and the balance, into /stan/spliit.json
+# (= /opt/firefly/stan/paragony/spliit.json → metryki-stan → hoststats). Names and amounts only:
+# group and participant ids never leave this container (the group id is the group's password).
+
+def id_grup(konf):
+    """Group ids of the real groups, in secret order, without the test group."""
+    ids = [konf.get("grupa", "")] + konf.get("grupy", "").split(",")
+    wynik = []
+    for g in (i.strip() for i in ids):
+        if g and g != konf.get("test") and g not in wynik:
+            wynik.append(g)
+    return wynik
+
+
+def wszystkie_wydatki(gid, opener=urllib.request.urlopen):
+    """All expenses of a group: groups.expenses.list pages (cursor = offset)."""
+    wydatki, kursor = [], 0
+    for _ in range(MAX_STRON):
+        d = trpc("groups.expenses.list", {"groupId": gid, "cursor": kursor, "limit": NA_STRONE},
+                 opener=opener)
+        wydatki += d.get("expenses") or []
+        if not d.get("hasMore"):
+            return wydatki
+        kursor = d.get("nextCursor") or len(wydatki)
+    raise Blad(f"Grupa Spliit ma ponad {MAX_STRON * NA_STRONE} wydatków.")
+
+
+def udzialy(wydatek):
+    """{participant id: share in grosze (float)} of one expense, as Spliit splits it."""
+    kwota = wydatek["amount"]
+    osoby = wydatek.get("paidFor") or []
+    tryb = wydatek.get("splitMode") or "EVENLY"
+    suma_udzialow = sum(p.get("shares") or 0 for p in osoby)
+    wynik = {}
+    for p in osoby:
+        pid = p["participant"]["id"]
+        if tryb == "BY_AMOUNT":
+            wynik[pid] = float(p.get("shares") or 0)
+        elif tryb == "BY_PERCENTAGE":
+            wynik[pid] = kwota * (p.get("shares") or 0) / 10000
+        elif tryb == "BY_SHARES" and suma_udzialow:
+            wynik[pid] = kwota * (p.get("shares") or 0) / suma_udzialow
+        else:
+            wynik[pid] = kwota / len(osoby)
+    return wynik
+
+
+def podsumuj_grupe(g, wydatki, saldo, ja, ona):
+    """Tile data of one group (no ids): total, per person share/paid/balance, reimbursements."""
+    imiona = {p["id"]: p["name"] for p in g.get("participants") or []}
+    udzial = {pid: 0.0 for pid in imiona}
+    zaplacil = {pid: 0 for pid in imiona}
+    suma, liczba, ostatni = 0, 0, ""
+    for w in wydatki:
+        if w.get("isReimbursement"):
+            continue
+        suma += w["amount"]
+        liczba += 1
+        ostatni = max(ostatni, str(w.get("expenseDate") or "")[:10])
+        pid = (w.get("paidBy") or {}).get("id")
+        zaplacil[pid] = zaplacil.get(pid, 0) + w["amount"]
+        for pid, u in udzialy(w).items():
+            udzial[pid] = udzial.get(pid, 0.0) + u
+    bilans = (saldo or {}).get("balances") or {}
+    # Rounded shares add up to the total: the rounding remainder stays with the owner.
+    zaokr = {pid: round(u) for pid, u in udzial.items() if pid != ja["id"]}
+    zaokr[ja["id"]] = suma - sum(zaokr.values())
+
+    def osoba(p):
+        pid = p["id"]
+        return {"imie": p["name"], "udzial": zaokr.get(pid, 0), "zaplacil": zaplacil.get(pid, 0),
+                "saldo": int((bilans.get(pid) or {}).get("total") or 0)}
+
+    splaty = [{"od": imiona.get(r.get("from"), "?"), "do": imiona.get(r.get("to"), "?"),
+               "kwota": int(r.get("amount") or 0)} for r in (saldo or {}).get("reimbursements") or []]
+    return {"nazwa": g.get("name") or "?", "waluta": g.get("currency") or "zł", "wydatki": liczba,
+            "suma": suma, "ostatni": ostatni or None, "ja": osoba(ja), "partnerka": osoba(ona),
+            "splaty": splaty}
+
+
+def grupy(opener=urllib.request.urlopen):
+    konf = konfiguracja()
+    wynik = []
+    for gid in id_grup(konf):
+        try:
+            g = grupa(gid, opener)
+            ja, ona = uczestnicy(g, konf)
+            wydatki = wszystkie_wydatki(gid, opener)
+            saldo = trpc("groups.balances.list", {"groupId": gid}, opener=opener)
+            wynik.append(podsumuj_grupe(g, wydatki, saldo, ja, ona))
+        except Blad as e:
+            # Blad texts are ours and tRPC errors name only the procedure: no id in them.
+            wynik.append({"nazwa": None, "blad": str(e)[:200]})
+    return wynik
+
+
+def grupy_do_stanu(opener=urllib.request.urlopen):
+    try:
+        wynik = {"ok": True, "grupy": grupy(opener)}
+    except Exception as e:   # noqa: BLE001 — any failure is shown on the tile
+        wynik = {"ok": False, "blad": f"{type(e).__name__}: {str(e)[:200]}", "grupy": []}
+    wynik["ts"] = time.time()
+    path = os.path.join(STAN, "spliit.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(wynik, f, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+    return wynik
+
+
 def zdrowie(now=None):
     """(status, text) for /zdrowie: 200 while the last contract test passed and is recent."""
     now = time.time() if now is None else now
@@ -637,12 +751,16 @@ def stan_kontraktu():
 
 
 def tlo():
-    """Background: contract test hourly, Firefly tags every CO_ILE_FIREFLY s."""
-    nastepny_test = 0
+    """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags every
+    CO_ILE_FIREFLY s."""
+    nastepny_test = nastepne_grupy = 0
     while True:
         if time.time() >= nastepny_test:
             kontrakt_do_stanu()
             nastepny_test = time.time() + CO_ILE_TEST
+        if time.time() >= nastepne_grupy:
+            grupy_do_stanu()
+            nastepne_grupy = time.time() + CO_ILE_GRUPY
         try:
             db, dbp = baza(), baza_paragonow()
             try:
@@ -960,6 +1078,10 @@ def main(argv):
     if co == "kontrakt":
         w = kontrakt_do_stanu()
         print(("OK " if w["ok"] else "BŁĄD ") + w["opis"])
+        return 0 if w["ok"] else 1
+    if co == "grupy":
+        w = grupy_do_stanu()
+        print(json.dumps(w, ensure_ascii=False, indent=1))
         return 0 if w["ok"] else 1
     if co == "grupa-testowa":
         print(grupa_testowa())
