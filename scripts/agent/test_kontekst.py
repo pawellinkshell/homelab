@@ -49,6 +49,29 @@ class KontekstTest(unittest.TestCase):
                          [("smart-home", "domain", "home")])  # dedup, case-insensitive
         self.assertEqual(K.targets(["immich", "Bug"], "obszar w tekście: paperless"), [])
 
+    def test_targets_from_paths(self):
+        # HOM-513: no label or Obszar line → one agent whose write_paths cover the named paths
+        self.assertEqual(K.targets([], "Fix `deploy/paperless/compose.yaml` timeouts"),
+                         [("paths", "service", "paperless")])
+        self.assertEqual(K.targets([], "see deploy/paperless/ and docs/dokumenty.md."),
+                         [("paths", "service", "paperless")])
+        # several agents → no guess, path_agents lists them
+        text = "deploy/paperless/x and deploy/firefly/y"
+        self.assertEqual(K.targets([], text), [])
+        self.assertEqual(K.path_agents(text), ["firefly", "paperless"])
+        # a label wins over paths; an unknown label disables the fallback
+        self.assertEqual(K.targets(["Obszar/backup"], "deploy/paperless/x"),
+                         [("backup", "service", "nightly-backup")])
+        self.assertEqual(K.targets(["immich"], "deploy/paperless/x"), [])
+        self.assertEqual(K.targets([], "no paths here"), [])
+        self.assertIn("paths in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
+
+    def test_covers(self):
+        self.assertTrue(K._covers("deploy/x/**", "deploy/x"))
+        self.assertTrue(K._covers("deploy/x/**", "deploy/x/a/b.py"))
+        self.assertFalse(K._covers("deploy/x/**", "deploy/xy/a"))
+        self.assertTrue(K._covers("docs/finanse*.md", "docs/finanse-raport.md"))
+
     def test_labels_of_takes_only_obszar_group(self):
         i = {"labels": {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},
                                   {"name": "Bug", "parent": None},
