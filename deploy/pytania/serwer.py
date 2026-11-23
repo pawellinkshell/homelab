@@ -43,6 +43,7 @@ HISTORIA = 6            # earlier messages (user + assistant) sent along with th
 MAKS_ZNAKOW = 2000      # per message; HA sends short spoken or typed text
 MAKS_CIALO = 1 << 20    # request body limit (HA's system prompt can be long; we ignore it)
 MAKS_ODPOWIEDZ = 600    # characters read aloud by Piper
+MAKS_NARZEDZIE = 60000  # one tool result sent to Claude (HOM-500: GetLiveContext lists every exposed entity)
 
 LIMIT_TEKST = "Dzienny limit pytań wyczerpany. Spróbuj jutro."
 BLAD_TEKST = "Nie mogę teraz odpowiedzieć, spróbuj za chwilę."
@@ -61,6 +62,7 @@ bez markdown i bez tekstu poza nim, w jednej z dwóch postaci:
 albo sprawdzić stan urządzenia (użyj dokładnie nazw i argumentów z listy; kilka wywołań naraz jest dozwolone);
 {"odpowiedz": "<tekst>"}  gdy to zwykłe pytanie, polecenia nie da się wykonać albo trzeba potwierdzić wynik.
 Tekst odpowiedzi: po polsku, jedno do trzech krótkich zdań do czytania na głos, bez markdown, list i emoji.
+Używaj tylko argumentów opisanych w schemacie narzędzia; narzędzie bez parametrów wywołuj z pustym {}.
 Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie wywołuj ich ponownie: w {"odpowiedz": ...}
 potwierdź krótko, co zrobiono, albo powiedz, że się nie udało."""
 
@@ -267,6 +269,29 @@ def _tekst_dowolny(m):
     return c.strip() if isinstance(c, str) else ""
 
 
+_OBSZARY = re.compile(r"^(\s*areas: )([^,\n]+)(?:, [^\n]*)?$", re.M)
+
+
+def wynik_narzedzia(m):
+    """A tool result as text for Claude (HOM-500): HA's JSON wrapper {"data": {"result": "..."}}
+    unwrapped, area aliases cut to the first name (HA repeats every alias for every entity),
+    then at most MAKS_NARZEDZIE characters, with a note when something was cut."""
+    t = _tekst_dowolny(m)
+    try:
+        obj = json.loads(t)
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        r = (obj.get("data") or {}).get("result") if isinstance(obj.get("data"), dict) else None
+        if isinstance(r, str):
+            t = r
+    t = _OBSZARY.sub(r"\1\2", t)
+    if len(t) > MAKS_NARZEDZIE:
+        log(f"wynik narzędzia {len(t)} znaków, obcięty do {MAKS_NARZEDZIE}")
+        t = t[:MAKS_NARZEDZIE] + "\n[…wynik obcięty]"
+    return t
+
+
 def ostatnie_polecenie(wiadomosci):
     """Index of the last user message, or None."""
     for i in range(len(wiadomosci) - 1, -1, -1):
@@ -298,7 +323,7 @@ def zapytanie_narzedzia(wiadomosci, spec):
             for n, a in _wywolania(m):
                 czesci.append(f"Asystent wywołał: {json.dumps({'name': n, 'arguments': a}, ensure_ascii=False)}")
         elif m.get("role") == "tool":
-            czesci.append(f"Narzędzie: {_tekst_dowolny(m)[:MAKS_ZNAKOW]}")
+            czesci.append(f"Narzędzie: {wynik_narzedzia(m)}")
     return "\n\n".join(c for c in czesci if c)
 
 
