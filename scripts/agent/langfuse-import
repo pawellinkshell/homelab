@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """langfuse-import (HOM-519): Claude Code sessions of CT 103 as Langfuse traces.
-
 Reads the transcripts ~/.claude/projects/**/*.jsonl from the byte offset stored for each file
-and sends new lines to the Langfuse ingestion API (POST /api/public/ingestion):
-  - one trace per session (id = sessionId): name from the handoff log ("HOM-xx · domain · #n")
-    or the first prompt, tags HOM-xx (branch, worktree or handoff log), domain and "ct103";
-  - one generation per model reply (id = message.id): model, tokens, estimated USD (prices of
-    task-cost), text and tool calls (shortened);
-  - one span per tool call (id = tool_use id): name, input, result, ERROR level when it failed.
-Ids are fixed, so a repeated line only upserts. The offset moves only after the request
-succeeded; events Langfuse rejects one by one are counted and logged, not resent. Usage:
-  langfuse-import [--dni N] [--proba]     --proba: build events, send nothing, print counts
+and sends new lines as OpenTelemetry spans (OTLP JSON, POST /api/public/otel/v1/traces).
+Langfuse 4 in `events_only` mode accepts only scores on /api/public/ingestion.
+  - one trace per session (trace id from sessionId): name from the handoff log
+    ("HOM-xx · domain · #n") or the first prompt, tags HOM-xx (branch, worktree or handoff log),
+    domain and "ct103"; trace attributes go on every span;
+  - one generation per model reply (span id from message.id): model, tokens, estimated USD
+    (prices of task-cost), text and tool calls (shortened);
+  - one tool span per tool call (span id from tool_use id), sent when its result arrives; calls
+    still waiting are kept in the state (`_pending`) and sent without a result after 2 days;
+  - one span per owner prompt with the prompt text.
+Ids are fixed, so a repeated line produces the same span id. The offset moves only after the
+request succeeded; spans Langfuse rejects are counted and logged, not resent. Usage:
+  langfuse-import [--dni N] [--proba]     --proba: build spans, send nothing, print counts
 Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
 LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
 """
@@ -18,6 +21,7 @@ import argparse
 import base64
 import datetime as dt
 import glob
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -26,7 +30,6 @@ import re
 import sys
 import urllib.error
 import urllib.request
-import uuid
 from pathlib import Path
 
 HOME = Path.home()
@@ -37,10 +40,10 @@ STATE = Path(os.environ.get("LANGFUSE_STATE", HOME / ".local/state/homelab/langf
 HANDOFF_LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
 HOST = "http://192.168.51.27:3000"
 MAX_TEXT = 4000          # characters kept of one text, tool input or tool result
-BATCH = 200              # events per request
+BATCH = 200              # spans per request
+PENDING_DAYS = 2         # a tool call without a result is sent without it after this
 ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
 WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
-NS = uuid.UUID("5f1b7c1e-2d0a-4b7e-9a51-519000000519")
 
 
 def _task_cost():
@@ -91,28 +94,43 @@ def text_of(content):
     return ""
 
 
-def ev(kind, body, ts):
-    return {"id": str(uuid.uuid5(NS, f"{kind}:{body['id']}:{ts}")), "type": kind,
-            "timestamp": ts, "body": body}
+def ns(ts):
+    """ISO time of a transcript line -> Unix nanoseconds (OTLP string form)."""
+    t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    return str(int(t.timestamp() * 1_000_000) * 1000)
+
+
+def trace_id(sid):
+    h = sid.replace("-", "").lower()
+    return h if re.fullmatch(r"[0-9a-f]{32}", h) else hashlib.sha256(sid.encode()).hexdigest()[:32]
+
+
+def span_id(oid):
+    return hashlib.sha256(str(oid).encode()).hexdigest()[:16]
+
+
+def attr(k, v):
+    if isinstance(v, (list, tuple)):
+        return {"key": k, "value": {"arrayValue": {"values": [{"stringValue": str(x)} for x in v]}}}
+    if not isinstance(v, str):
+        v = json.dumps(v, ensure_ascii=False)
+    return {"key": k, "value": {"stringValue": v}}
 
 
 class Builder:
-    """Turns transcript lines into ingestion events; keeps per-session trace data."""
+    """Turns transcript lines into observations; keeps per-session trace data and pending tools."""
 
-    def __init__(self, handoff, usd):
+    def __init__(self, handoff, usd, pending=None):
         self.handoff = handoff
         self.usd = usd
-        self.events = []
+        self.pending = dict(pending or {})   # tool_use id -> tool observation without a result
+        self.obs = []                        # prompts and finished tool calls, in order
         self.traces = {}
         self.gens = {}
 
-    def trace(self, e, start=True):
+    def trace(self, e):
         sid = e.get("sessionId")
-        # The trace start time goes out only with the session's first line (start): a later run
-        # upserts the trace and would move it to that run's first line.
-        t = self.traces.setdefault(sid, {"id": sid, "sessionId": sid, "tags": set(), "metadata": {},
-                                         "timestamp": e.get("timestamp") if start else None,
-                                         "_ts": e.get("timestamp")})
+        t = self.traces.setdefault(sid, {"tags": set(), "metadata": {}})
         h = self.handoff.get(sid) or {}
         for tag in (h.get("issue"), h.get("domain"), issue_of(e), "ct103"):
             if tag:
@@ -125,11 +143,12 @@ class Builder:
         return t
 
     def line(self, e, start=True):
-        """start: the transcript is read from its beginning (offset 0)."""
+        """start: the main transcript is read from its beginning (offset 0); only then the first
+        prompt names the trace and becomes its input (a later run would rename it)."""
         kind, sid, ts = e.get("type"), e.get("sessionId"), e.get("timestamp")
         if kind not in ("user", "assistant") or not sid or not ts:
             return
-        t = self.trace(e, start)
+        t = self.trace(e)
         msg = e.get("message") or {}
         content = msg.get("content")
         side = bool(e.get("isSidechain"))
@@ -138,15 +157,21 @@ class Builder:
             results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
             for b in results:
                 out = b.get("content")
-                self.events.append(ev("span-update", {
-                    "id": b.get("tool_use_id"), "traceId": sid, "endTime": ts,
-                    "output": short(text_of(out) if isinstance(out, list) else out),
-                    "level": "ERROR" if b.get("is_error") else "DEFAULT"}, ts))
+                tid = b.get("tool_use_id")
+                o = self.pending.pop(tid, None) or {"id": tid, "sid": sid, "type": "tool",
+                                                     "name": "narzędzie", "start": ts}
+                o.update(end=ts, output=short(text_of(out) if isinstance(out, list) else out))
+                if b.get("is_error"):
+                    o["level"] = "ERROR"
+                self.obs.append(o)
             prompt = text_of(content)
             if not results and prompt.strip() and not side:
-                t.setdefault("input", short(prompt))
-                t.setdefault("name", short(prompt.strip().splitlines()[0], 80))
-                t["output"] = None
+                uid = e.get("uuid") or f"{sid}:{ts}"
+                self.obs.append({"id": uid, "sid": sid, "type": "span", "name": "polecenie",
+                                 "start": ts, "end": ts, "input": short(prompt)})
+                if start and "input" not in t:
+                    t["input"] = short(prompt)
+                    t.setdefault("name", short(prompt.strip().splitlines()[0], 80))
             return
         mid = msg.get("id") or e.get("uuid")
         model = msg.get("model") or "?"
@@ -155,9 +180,10 @@ class Builder:
         blocks = content if isinstance(content, list) else []
         # Claude Code writes one line per content block of a reply (same message.id, same
         # usage): merge them into one generation.
-        g = self.gens.setdefault(mid, {"id": mid, "traceId": sid, "name": "odpowiedź modelu",
-                                       "startTime": ts, "model": model, "_text": [], "_tools": []})
-        g["endTime"] = ts
+        g = self.gens.setdefault(mid, {"id": mid, "sid": sid, "type": "generation",
+                                       "name": "odpowiedź modelu", "start": ts, "model": model,
+                                       "_text": [], "_tools": []})
+        g["end"] = ts
         if side:
             g["metadata"] = {"sidechain": True}
         if text_of(blocks).strip():
@@ -165,38 +191,80 @@ class Builder:
         g["_tools"] += [b.get("name") for b in blocks if b.get("type") == "tool_use"]
         u = msg.get("usage")
         if isinstance(u, dict):
-            g["usageDetails"] = {
+            g["usage"] = {
                 "input": int(u.get("input_tokens") or 0),
                 "output": int(u.get("output_tokens") or 0),
                 "cache_read_input_tokens": int(u.get("cache_read_input_tokens") or 0),
                 "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0)}
             usd = self.usd(model, u)
             if usd is not None:
-                g["costDetails"] = {"total": round(usd, 6)}
+                g["cost"] = {"total": round(usd, 6)}
         for b in blocks:
             if b.get("type") == "tool_use" and b.get("id"):
-                self.events.append(ev("span-create", {
-                    "id": b["id"], "traceId": sid, "parentObservationId": mid,
-                    "name": b.get("name") or "narzędzie", "startTime": ts,
-                    "input": short(b.get("input"))}, ts))
+                self.pending[b["id"]] = {"id": b["id"], "sid": sid, "type": "tool", "parent": mid,
+                                         "name": b.get("name") or "narzędzie", "start": ts,
+                                         "input": short(b.get("input"))}
         if text_of(blocks).strip() and not side:
             t["output"] = short(text_of(blocks))
 
+    def flush_stale(self, cutoff_iso):
+        """Tool calls waiting longer than the cutoff go out without a result."""
+        for k in [k for k, o in self.pending.items() if o["start"] < cutoff_iso]:
+            o = self.pending.pop(k)
+            o.update(end=o["start"], level="WARNING", status="brak wyniku narzędzia")
+            self.obs.append(o)
+
+    def span(self, o):
+        t = self.traces.get(o["sid"]) or {"tags": set(), "metadata": {}}
+        # A pending tool call flushed in a run without lines of its session has no trace data here:
+        # leave tags out rather than send an empty list that could clear the trace's tags.
+        a = [attr("langfuse.session.id", o["sid"]), attr("langfuse.observation.type", o["type"])]
+        if t["tags"]:
+            a.append(attr("langfuse.trace.tags", sorted(t["tags"])))
+        if t.get("name"):
+            a.append(attr("langfuse.trace.name", t["name"]))
+        for k, v in sorted(t["metadata"].items()):
+            a.append(attr(f"langfuse.trace.metadata.{k}", v))
+        for key, name in (("input", "input"), ("output", "output"), ("level", "level"),
+                          ("status", "status_message"), ("usage", "usage_details"),
+                          ("cost", "cost_details")):
+            if o.get(key) not in (None, "", {}):
+                a.append(attr(f"langfuse.observation.{name}", o[key]))
+        if o.get("model"):
+            a += [attr("langfuse.observation.model.name", o["model"]), attr("gen_ai.request.model", o["model"])]
+        for k, v in sorted((o.get("metadata") or {}).items()):
+            a.append(attr(f"langfuse.observation.metadata.{k}", v))
+        sp = {"traceId": trace_id(o["sid"]), "spanId": span_id(o["id"]), "name": o["name"], "kind": 1,
+              "startTimeUnixNano": ns(o["start"]), "endTimeUnixNano": ns(o.get("end") or o["start"]),
+              "attributes": a}
+        if o.get("parent"):
+            sp["parentSpanId"] = span_id(o["parent"])
+        if o.get("level") == "ERROR":
+            sp["status"] = {"code": 2}
+        return sp
+
     def batch(self):
-        tr = []
-        for t in self.traces.values():
-            body = {k: v for k, v in t.items() if not k.startswith("_") and v not in (None, {}, set())}
-            body["tags"] = sorted(t["tags"])
-            tr.append(ev("trace-create", body, t["_ts"]))
+        """Spans in order: generations (parents) first, then prompts and tool calls. Trace input
+        and output ride on the first prompt and on the last generation with text of this run."""
         gens = []
         for g in self.gens.values():
-            body = {k: v for k, v in g.items() if not k.startswith("_")}
+            o = {k: v for k, v in g.items() if not k.startswith("_")}
             out = {"text": short("\n".join(g["_text"])), "tools": g["_tools"]}
-            body["output"] = {k: v for k, v in out.items() if v}
-            gens.append(ev("generation-create", body, g["startTime"]))
-        # Traces first so observations attach to a named trace; generations before the tool
-        # spans that name them as parent.
-        return tr + gens + self.events
+            o["output"] = {k: v for k, v in out.items() if v} or None
+            gens.append(o)
+        spans = [self.span(o) for o in gens + self.obs]
+        done = set()
+        for o, sp in zip(gens + self.obs, spans):
+            t = self.traces.get(o["sid"]) or {}
+            if o["type"] == "span" and t.get("input") and ("in", o["sid"]) not in done:
+                sp["attributes"].append(attr("langfuse.trace.input", t["input"]))
+                done.add(("in", o["sid"]))
+        for o, sp in reversed(list(zip(gens + self.obs, spans))):
+            t = self.traces.get(o["sid"]) or {}
+            if o["type"] == "generation" and t.get("output") and ("out", o["sid"]) not in done:
+                sp["attributes"].append(attr("langfuse.trace.output", t["output"]))
+                done.add(("out", o["sid"]))
+        return spans
 
 
 def load_keys(path=KEYS):
@@ -208,23 +276,26 @@ def load_keys(path=KEYS):
     return keys
 
 
-def send(events, keys, opener=urllib.request.urlopen):
+def send(spans, keys, opener=urllib.request.urlopen):
     host = keys.get("LANGFUSE_HOST") or HOST
     auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()
-    errors = 0
-    for i in range(0, len(events), BATCH):
+    rejected = 0
+    for i in range(0, len(spans), BATCH):
+        body = {"resourceSpans": [{
+            "resource": {"attributes": [attr("service.name", "ct103-claude-code")]},
+            "scopeSpans": [{"scope": {"name": "langfuse-import"}, "spans": spans[i:i + BATCH]}]}]}
         req = urllib.request.Request(
-            host.rstrip("/") + "/api/public/ingestion", method="POST",
-            data=json.dumps({"batch": events[i:i + BATCH]}).encode(),
+            host.rstrip("/") + "/api/public/otel/v1/traces", method="POST",
+            data=json.dumps(body).encode(),
             headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"})
         with opener(req, timeout=60) as r:
             res = json.loads(r.read() or b"{}")
-        errs = res.get("errors") or []
-        errors += len(errs)
-        for err in errs[:3]:
-            print(f"langfuse-import: rejected {err.get('id')}: {err.get('status')} {short(err.get('message'), 200)}",
-                  file=sys.stderr)
-    return errors
+        part = res.get("partialSuccess") or {}
+        n = int(part.get("rejectedSpans") or 0)
+        rejected += n
+        if n:
+            print(f"langfuse-import: rejected {n} spans: {short(part.get('errorMessage'), 200)}", file=sys.stderr)
+    return rejected
 
 
 def read_new(path, offset):
@@ -236,14 +307,21 @@ def read_new(path, offset):
     return data[:end].decode(errors="replace").splitlines(), offset + end
 
 
+def save_state(new_state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(new_state))
+    tmp.replace(STATE)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dni", type=int, default=7, help="first run: only files changed in N days")
-    ap.add_argument("--proba", action="store_true", help="build events, send nothing")
+    ap.add_argument("--proba", action="store_true", help="build spans, send nothing")
     a = ap.parse_args(argv)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     cutoff = dt.datetime.now().timestamp() - a.dni * 86400
-    b = Builder(handoff_sessions(), _task_cost().line_usd)
+    b = Builder(handoff_sessions(), _task_cost().line_usd, state.get("_pending"))
     new_state = dict(state)
     files = 0
     for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
@@ -263,19 +341,22 @@ def main(argv=None):
                 continue
         new_state[path] = new_off
         files += 1
-    events = b.batch()
-    print(f"langfuse-import: {files} files, {len(b.traces)} sessions, {len(events)} events")
-    if a.proba or not events:
+    b.flush_stale((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=PENDING_DAYS))
+                  .strftime("%Y-%m-%dT%H:%M:%S"))
+    spans = b.batch()
+    new_state["_pending"] = b.pending
+    print(f"langfuse-import: {files} files, {len(b.traces)} sessions, {len(spans)} spans, "
+          f"{len(b.pending)} tool calls waiting")
+    if a.proba or not spans:
+        if not a.proba and new_state != state:
+            save_state(new_state)
         return 0
     try:
-        errors = send(events, load_keys())
+        errors = send(spans, load_keys())
     except (OSError, urllib.error.URLError, KeyError) as exc:
         print(f"langfuse-import: send failed, offsets kept: {exc}", file=sys.stderr)
         return 1
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(new_state))
-    tmp.replace(STATE)
+    save_state(new_state)
     print(f"langfuse-import: sent, {errors} rejected")
     return 0
 
