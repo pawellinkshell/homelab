@@ -484,5 +484,49 @@ class TestMetrics(Base):
         self.assertIn("Poprawki na zmergowany PR: 1,00", r.stdout)
 
 
+class TestRestartPoint(Base):
+    """HOM-396: last known good state and replay points."""
+
+    def ev(self, etype, issue="HOM-9", **data):
+        return zd.append(zd.make(etype, issue, data=data), self.path)
+
+    def test_good_state_is_latest_verified_event_with_sha(self):
+        self.assertIsNone(zd.good_state([], "HOM-9"))
+        self.ev("CHECK_PASSED", oracle="o1", sha="aaa", branch="hom-9")
+        plan = self.ev("execution.stage.reached", stage="plan", sha="aaa", branch="hom-9")
+        self.ev("REVIEW_PASS", pr=5, run="r1")                  # no sha: not a restart point
+        rev = self.ev("REVIEW_PASS", pr=5, run="r2", sha="bbb")
+        self.ev("CHECK_PASSED", "HOM-8", oracle="o1", sha="zzz")  # other issue
+        self.ev("REVIEW_FAIL", pr=5, run="r3", sha="ccc")        # not good
+        events, _ = zd.read(self.path)
+        self.assertEqual(zd.good_state(events, "HOM-9")["id"], rev["id"])
+        self.assertEqual(zd.project(events, "HOM-9")["good"]["sha"], "bbb")
+        # a red run of the same SHA does not count as good
+        self.ev("CHECK_PASSED", oracle="o1", sha="ddd")
+        self.ev("CHECK_FAILED", oracle="o2", sha="ddd")
+        events, _ = zd.read(self.path)
+        self.assertEqual(zd.good_state(events, "HOM-9")["data"]["sha"], "bbb")
+        # replay points: an id, a selector, the default
+        self.assertEqual(zd.point(events, "HOM-9", plan["id"])["id"], plan["id"])
+        self.assertEqual(zd.point(events, "HOM-9", "execution.stage.reached stage=plan")["id"], plan["id"])
+        self.assertIsNone(zd.point(events, "HOM-9", "execution.stage.reached stage=pr"))
+        self.assertEqual(zd.point(events, "HOM-9")["data"]["sha"], "bbb")
+        with self.assertRaises(ValueError):
+            zd.point(events, "HOM-9", "NOPE")
+
+    def test_cli_punkt_and_stan(self):
+        self.assertEqual(self.cli("punkt", "HOM-9").returncode, 4)
+        e = self.ev("PR_MERGED", pr=5, sha="abc1234def")
+        r = self.cli("punkt", "HOM-9", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"id": e["id"], "type": "PR_MERGED", "ts": e["ts"],
+                                                "sha": "abc1234def", "branch": None, "pr": 5,
+                                                "stage": None})
+        r = self.cli("stan", "HOM-9")
+        self.assertIn("last good: PR_MERGED", r.stdout)
+        self.assertIn("sha abc1234def PR #5", r.stdout)
+        self.assertEqual(self.cli("punkt", "HOM-9", "BAD_TYPE").returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
