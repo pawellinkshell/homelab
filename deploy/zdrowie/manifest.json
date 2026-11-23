@@ -4,6 +4,7 @@
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "Dockerfile", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "Dockerfile.dockerignore", "mode": "0644", "build": ["zbieracz"]},
     {"src": "requirements.txt", "mode": "0644", "build": ["zbieracz"]},
     {"src": "zbieracz/zbieracz.py", "mode": "0644", "build": ["zbieracz"]},
     {"src": "zbieracz/archiwum.py", "mode": "0644", "build": ["zbieracz"]},

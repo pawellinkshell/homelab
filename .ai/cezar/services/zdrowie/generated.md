@@ -47,7 +47,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- `docker-compose.yml`, `Dockerfile`, `requirements.txt`, `zbieracz/zbieracz.py`, `zbieracz/archiwum.py`, `zbieracz/wykresy.py`, `grafana/provisioning/datasources/influxdb.yaml` (restart grafana), `grafana/provisioning/dashboards/pulpity.yaml` (restart grafana), `grafana/dashboards/zdrowie.json`, `ts-config/serve.json` (restart tailscale)
+- `docker-compose.yml`, `Dockerfile`, `Dockerfile.dockerignore`, `requirements.txt`, `zbieracz/zbieracz.py`, `zbieracz/archiwum.py`, `zbieracz/wykresy.py`, `grafana/provisioning/datasources/influxdb.yaml` (restart grafana), `grafana/provisioning/dashboards/pulpity.yaml` (restart grafana), `grafana/dashboards/zdrowie.json`, `ts-config/serve.json` (restart tailscale)
 
 ## Homepage tiles
 

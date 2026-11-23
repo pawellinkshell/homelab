@@ -5,7 +5,7 @@ service: filebrowser
 domain: personal-data
 code_refs: [deploy/filebrowser/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # FileBrowser Quantum (service card)

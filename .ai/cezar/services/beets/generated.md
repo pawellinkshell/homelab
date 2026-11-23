@@ -31,7 +31,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- `docker-compose.yml`, `Dockerfile`, `config/config.yaml` (restart beets), `inbox-loop.sh` (restart beets), `preclean.py` (restart beets), `libnorm.py` (restart beets), `enrich.py` (restart beets), `extras.py` (restart beets), `analysis.py` (restart beets), `discogsfill.py` (restart beets), `identify.py` (restart beets), `recordings.py` (restart beets), `spotifylib.py` (restart beets), `essentia/Dockerfile`, `essentia/requirements.txt`, `essentia/requirements-shazam.txt`, `essentia/analyze.py`, `essentia/shazam.py`
+- `docker-compose.yml`, `Dockerfile`, `Dockerfile.dockerignore`, `config/config.yaml` (restart beets), `inbox-loop.sh` (restart beets), `preclean.py` (restart beets), `libnorm.py` (restart beets), `enrich.py` (restart beets), `extras.py` (restart beets), `analysis.py` (restart beets), `discogsfill.py` (restart beets), `identify.py` (restart beets), `recordings.py` (restart beets), `spotifylib.py` (restart beets), `essentia/Dockerfile`, `essentia/requirements.txt`, `essentia/requirements-shazam.txt`, `essentia/analyze.py`, `essentia/shazam.py`
 
 ## Homepage tiles
 

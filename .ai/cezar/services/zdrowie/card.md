@@ -5,7 +5,7 @@ service: zdrowie
 domain: personal-data
 code_refs: [deploy/zdrowie/**, docs/zdrowie.md, .ai/cezar/services/zdrowie/events.yaml, .ai/cezar/services/zdrowie/invariants.yaml, .ai/cezar/services/zdrowie/agent.yaml]
 docs: [docs/zdrowie.md, deploy/zdrowie/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Zdrowie (service card)
