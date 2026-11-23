@@ -18,6 +18,7 @@ stale_after: 2027-02-11T00:00:00Z
 - Archive rules (`archiwum.py`): write via temp + `os.link`, mode 0444, never overwrite/delete; changed content for a day = `.v<UTCSTAMP>` sibling; readers take the newest version.
 - State `/mnt/crucial/zdrowie/stan/stan.json` (times, errors, file counts; never health values) → hoststats `/api/zdrowie` → tile „Pobieranie danych zdrowotnych” (page Zdrowie, group „Dane zdrowotne”, HOM-292). `czeka na konfigurację` = owner step missing, not an error.
 - Secrets: `/opt/zdrowie/.env`, `/opt/zdrowie/sekrety/` (Withings client id/secret/refresh, Garmin tokens), `/opt/zdrowie/garminconnect-tokens`, `/opt/zdrowie/tanita-konfig/scaleconnect.yaml`. Own Withings app (`user.metrics`, callback `http://localhost:8766/withings-zdrowie`), separate from HOM-267's inventory app (refresh tokens rotate; sharing one app risks mutual invalidation).
+- garmin-fetch-data exits when its Garmin login fails (no DNS/internet) and Docker restarts it with a ~50 s backoff, so an outage shows on `pve` as kernel churn on `br-5bd9710f1535` (`zdrowie_default`; one veth recreated every ~50 s, 7 lines each; HOM-480: 235 restarts during the 2026-11-22 link loss, HOM-475). Expected, heals itself once the network returns; count restarts by the startup banner (`docker logs --since <boot> zdrowie-garmin-fetch-data-1 | grep -c "Please consider"`), because `RestartCount` resets when the CT reboots.
 - Backup: PBS `host/zdrowie-auto` (surowe only, KEEP_LONG), offsite restic `OPTIONAL_SOURCES` (only when non-empty), rest in vzdump CT 101.
 
 ## Do
