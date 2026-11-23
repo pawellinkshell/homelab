@@ -89,5 +89,32 @@ class BookmarkRule(unittest.TestCase):
         self.assertEqual(len(ch.bookmark_errors(self.SERVICES, marks)), 2)
 
 
+
+@unittest.skipIf(yaml is None, "no PyYAML")
+class ProbeRule(unittest.TestCase):
+    def errs(self, body, group="Dom", name="App"):
+        return ch.probe_errors([{group: [{name: body}]}])
+
+    def test_address_without_probe_fails(self):
+        self.assertEqual(len(self.errs({"lan": "192.168.51.1:80", "tailscale": "trasa"})), 1)
+        self.assertEqual(len(self.errs({"tailscale": "x.tail5ef6d5.ts.net"})), 1)
+
+    def test_any_probe_passes(self):
+        for k, v in (("siteMonitor", "http://x"), ("widget", {}), ("widgets", []), ("ping", "x"), ("proxmoxVMID", 1)):
+            self.assertEqual(self.errs({"lan": "192.168.51.1:80", k: v}), [])
+
+    def test_brak_without_tailscale_needs_no_probe(self):
+        self.assertEqual(self.errs({"lan": "brak"}), [])
+        self.assertEqual(self.errs({"href": "https://x"}), [])
+
+    def test_exceptions(self):
+        self.assertEqual(self.errs({"lan": "192.168.51.1:80"}, name="Hasła do PDF-ów"), [])
+        self.assertEqual(self.errs({"lan": "192.168.51.1:80"}, group="Audyt homelaba"), [])
+
+    def test_repo_services_pass(self):
+        svc = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "..", "..", ch.BASE, "config", "services.yaml"), encoding="utf-8"))
+        self.assertEqual(ch.probe_errors(svc), [])
+
+
 if __name__ == "__main__":
     unittest.main()
