@@ -273,6 +273,38 @@ class Narzedzia(unittest.TestCase):
         self.assertIn(serwer.SYSTEM, serwer.polecenie())
 
 
+class WynikNarzedzia(unittest.TestCase):
+    # HOM-500: a long GetLiveContext result reaches Claude whole, area aliases trimmed
+    def kontekst(self, n):
+        return "Live Context: An overview of the areas and the devices in this smart home:\n" + "".join(
+            f"- names: Urządzenie {i}\n  domain: switch\n  state: 'off'\n"
+            f"  areas: Hall, Korytarz, Przedpokój, korytarzu, przedpokoju\n" for i in range(n))
+
+    def test_long_live_context_kept_whole(self):
+        m = {"role": "tool", "content": json.dumps({"data": {"result": self.kontekst(150)}})}
+        t = serwer.wynik_narzedzia(m)
+        self.assertIn("Urządzenie 149\n", t)
+        self.assertNotIn("Korytarz", t)
+        self.assertIn("  areas: Hall\n", t)
+        self.assertNotIn("obcięty", t)
+
+    def test_other_json_result_kept_as_is(self):
+        c = json.dumps({"data": {"response_type": "action_done", "success": []}})
+        self.assertEqual(serwer.wynik_narzedzia({"role": "tool", "content": c}), c)
+
+    def test_oversized_result_cut_with_note(self):
+        with mock.patch.object(serwer, "MAKS_NARZEDZIE", 100), mock.patch.object(serwer, "log"):
+            t = serwer.wynik_narzedzia({"role": "tool", "content": "x" * 500})
+        self.assertTrue(t.endswith("[…wynik obcięty]"))
+
+    def test_prompt_carries_whole_tool_result(self):
+        spec = {"homeassistant__GetLiveContext": {"name": "homeassistant__GetLiveContext"}}
+        w = [{"role": "user", "content": "Jakie urządzenia są wyłączone?"},
+             {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "homeassistant__GetLiveContext", "arguments": {}}}]},
+             {"role": "tool", "content": json.dumps({"data": {"result": self.kontekst(150)}})}]
+        self.assertIn("Urządzenie 149", serwer.zapytanie_narzedzia(w, spec))
+
+
 class Atrapa(unittest.TestCase):
     """Real HTTP + real subprocess: a fake `claude` script stands in for Claude Code."""
 
