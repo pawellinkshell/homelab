@@ -7,7 +7,7 @@ set -u
 WT="${CT103_WORKTREE:-$HOME/homelab/.claude/worktrees/main-ro}"
 MAIN="$HOME/homelab"
 
-usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|lista}" >&2; exit 2; }
+usage() { echo "usage: ct103-zadanie {node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki|lista}" >&2; exit 2; }
 [ $# -eq 1 ] || usage
 
 # Bring the worktree to origin/main; one updater at a time. A failed update keeps the
@@ -24,7 +24,7 @@ odswiez() {
 
 case "$1" in
   lista) sed -n 's/^  \([a-z-]*\)) *cd .*/\1/p' "$0"; exit 0 ;;
-  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan) ;;
+  node-update|glos-przejecia|zdarzenia-hostow|cezar-archiwizuj|pojemnosc|owner-inbox|higiena|macierz-stan|metryki) ;;
   *) usage ;;
 esac
 mkdir -p "$HOME/.cache" "$HOME/.local/state/homelab"
@@ -40,4 +40,5 @@ case "$1" in
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
   higiena)          cd "$WT" && exec scripts/higiena/higiena cykl ;;
+  metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
 esac

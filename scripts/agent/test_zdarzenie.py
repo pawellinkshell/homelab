@@ -382,6 +382,108 @@ class TestIdsCauseKeys(Base):
         self.assertEqual(self.cli("klucz", "x").returncode, 4)
 
 
+class TestMetrics(Base):
+    """HOM-406: zdarzenie metryki (FPY, fixes, owner asks, cost) and the weekly publication."""
+
+    def ev(self, etype, issue, ts, **data):
+        return zd.make(etype, issue, None, "t", data, ts="2026-11-%sT10:00:00+01:00" % ts)
+
+    def sample(self):
+        return [
+            self.ev("RUN_STARTED", "HOM-1", "17"), self.ev("RUN_STARTED", "HOM-2", "17"),
+            self.ev("RUN_STARTED", "HOM-3", "18"), self.ev("RUN_STARTED", "HOM-4", "18"),
+            # PR 1: PASS the first time, merged
+            self.ev("REVIEW_PASS", "HOM-1", "17", pr=1, run="a", cost_usd=0.5),
+            self.ev("PR_MERGED", "HOM-1", "17", pr=1, sha="x"),
+            # PR 2: red CI, FAIL, then PASS, merged; a later FAIL does not count as a fix
+            self.ev("CI_FAILED", "HOM-2", "18", pr=2, sha="y"),
+            self.ev("REVIEW_FAIL", "HOM-2", "18", pr=2, run="b", cost_usd=1.0),
+            self.ev("REVIEW_PASS", "HOM-2", "19", pr=2, run="c", cost_usd=1.0),
+            self.ev("PR_MERGED", "HOM-2", "19", pr=2, sha="z"),
+            # PR 3: class C, the owner merges; PR 4 refused only for pending CI
+            self.ev("REVIEW_PASS", "HOM-3", "19", pr=3, run="d"),
+            self.ev("MERGE_REFUSED", "HOM-3", "19", pr=3, reasons=["class C (owner only): x"]),
+            self.ev("MERGE_REFUSED", "HOM-4", "19", pr=4, reasons=["CI Sprawdzenia PR"]),
+            self.ev("AUTOFIX_GAVE_UP", "HOM-4", "20", pr=4, sha="q"),
+            self.ev("OWNER_ASKED", "HOM-9", "20"),  # no RUN_STARTED in the window
+            # previous week: one PR with a fail
+            self.ev("REVIEW_FAIL", "HOM-8", "10", pr=8, run="e"),
+        ]
+
+    def test_metrics_week(self):
+        _, start, end = zd.week_bounds("2026-W47")
+        m = zd.metrics(self.sample(), start, end, {"HOM-1": 3.0})
+        self.assertEqual(m["fpy"], {"prs": 3, "pierwszy_raz": 2, "pct": 66.7})
+        self.assertEqual(m["poprawki"], {"zmergowane": 2, "suma": 2, "na_pr": 1.0})
+        self.assertEqual(m["wlasciciel"], {"zadania": 4, "z_prosba": 2, "pct": 50.0,
+                                           "powody": {"merge klasy C": 1, "czerwone CI": 1}})
+        self.assertEqual(m["koszt"], {"przeglad_usd_na_pr": 1.25, "zadanie_usd_na_pr": 3.0,
+                                      "zadania_z_kosztem": 1})
+        prev = zd.metrics(self.sample(), start - zd.dt.timedelta(days=7), start)
+        self.assertEqual(prev["fpy"], {"prs": 1, "pierwszy_raz": 0, "pct": 0.0})
+        self.assertIsNone(prev["poprawki"]["na_pr"])
+        text = zd.render(m, prev, "T")
+        self.assertIn("First-Pass Yield: 67% (2 z 3 PR", text)
+        self.assertIn("↑ +66,7 pp, lepiej", text)
+        self.assertIn("merge klasy C: 1, czerwone CI: 1", text)
+        self.assertIn("całe zadanie 3,00 USD", text)
+
+    def test_ask_reason(self):
+        r = lambda t, **d: zd.ask_reason({"type": t, "data": d})
+        self.assertEqual(r("MERGE_REFUSED", reasons=["not class A or B"]), "merge klasy C")
+        self.assertEqual(r("MERGE_REFUSED", reasons=["compose, Dockerfile, .env.example"]),
+                         "merge plików runtime")
+        self.assertIsNone(r("MERGE_REFUSED", reasons=["no Cezar pr-review run"]))
+        self.assertEqual(r("MERGE_REFUSED", reasons=["YAML/JSON that could be a compose file"]),
+                         "merge plików runtime")
+        self.assertEqual(r("MERGE_REFUSED", reasons=["removal outside docs/: x"]), "merge klasy C")
+        self.assertIsNone(r("MERGE_REFUSED", reasons=["CI Sprawdzenia PR"]))
+        self.assertEqual(r(zd.ANSWERED), "prośba w Linear")
+        self.assertIsNone(r("REVIEW_FAIL"))
+
+    def test_week_bounds(self):
+        import datetime as dt
+        label, start, end = zd.week_bounds(today=dt.date(2026, 11, 23))
+        self.assertEqual(label, "2026-W47")
+        self.assertEqual((start.isoformat(), end.isoformat()),
+                         ("2026-11-16T00:00:00+01:00", "2026-11-23T00:00:00+01:00"))
+        self.assertEqual(zd.week_bounds(today=dt.date(2026, 11, 29))[0], "2026-W47")
+        with self.assertRaises(ValueError):
+            zd.week_bounds("2026-47")
+
+    def test_publish_once_per_week(self):
+        posted = []
+        old = zd.PATH
+        zd.PATH = self.path
+        try:
+            st = zd.publish("2026-W47", "body", [], post=lambda b: posted.append(b) or "u1")
+            self.assertEqual(st, ("posted", "u1"))
+            events, _ = zd.read(self.path)
+            st = zd.publish("2026-W47", "body", events, post=lambda b: posted.append(b))
+            self.assertEqual(st, ("seen", "u1"))
+        finally:
+            zd.PATH = old
+        self.assertEqual(posted, ["body"])
+        [e] = self.lines()
+        self.assertEqual((e["type"], e["klucz"]),
+                         (zd.PUBLISHED, "factory.metrics.published:tydzien=2026-W47"))
+
+    def test_cli(self):
+        self.assertEqual(self.cli("metryki", "--koszty", "/nonexistent").returncode, 4)
+        self.assertEqual(self.cli("metryki", "--opublikuj").returncode, 2)
+        self.assertEqual(self.cli("metryki", "--tydzien", "x").returncode, 2)
+        os.makedirs(os.path.dirname(self.path))
+        for e in self.sample():
+            zd.append(e, self.path)
+        r = self.cli("metryki", "--tydzien", "2026-W47", "--json", "--koszty", "/nonexistent")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["teraz"]["tydzien"], d["teraz"]["fpy"]["pct"],
+                          d["poprzednio"]["fpy"]["prs"]), ("2026-W47", 66.7, 1))
+        r = self.cli("metryki", "--koszty", "/nonexistent")
+        self.assertIn("Poprawki na zmergowany PR: 1,00", r.stdout)
+
+
 class TestRestartPoint(Base):
     """HOM-396: last known good state and replay points."""
 
