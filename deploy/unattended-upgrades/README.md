@@ -1,6 +1,6 @@
 # unattended-upgrades — poprawki bezpieczeństwa w kontenerach LXC
 
-Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`cezar`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) CT 105 (`gh-runner`, od [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)) i CT 106 (`nas`, od [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281); instalacja przy tworzeniu CT przez `deploy/nas/utworz-ct.sh`, do `manifest.json` i polityki pve-op trafi po utworzeniu CT) oraz CT 109 (`krytyczne`, od [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359); instalacja przy tworzeniu CT przez `deploy/krytyczne/utworz-ct.sh`, plus `53krytyczne-docker` dla Dockera z download.docker.com).
+Faza 3 projektu [Aktualizacje](../../docs/aktualizacje.md) ([HOM-43](https://linear.app/pawel-linkshell-homelab/issue/HOM-43)). Dotyczy CT 101 (`docker`), CT 102 (`adguard`), CT 103 (`claude`) CT 104 (`cezar`, od [HOM-52](https://linear.app/pawel-linkshell-homelab/issue/HOM-52)) CT 105 (`gh-runner`, od [HOM-212](https://linear.app/pawel-linkshell-homelab/issue/HOM-212)) CT 106 (`nas`, od [HOM-281](https://linear.app/pawel-linkshell-homelab/issue/HOM-281); instalacja przy tworzeniu CT przez `deploy/nas/utworz-ct.sh`), CT 107 (`lab`, od [HOM-230](https://linear.app/pawel-linkshell-homelab/issue/HOM-230), `deploy/lab/utworz-ct.sh`, plus `53lab-caddy` dla Caddy), CT 108 (`bramka`, od [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309), `deploy/bramka/utworz-ct.sh`, plus `53bramka-docker`) oraz CT 109 (`krytyczne`, od [HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359); instalacja przy tworzeniu CT przez `deploy/krytyczne/utworz-ct.sh`, plus `53krytyczne-docker` dla Dockera z download.docker.com).
 
 ## Zasady
 
@@ -23,7 +23,7 @@ Debianowego `50unattended-upgrades` nie zmieniamy. Nasz plik ma wyższy numer, w
 
 ## Instalacja / aktualizacja
 
-Zmiana plików konfiguracji w CT, gdy pakiet jest już zainstalowany: `ssh pve-op deploy unattended-upgrades` **w nocy** (23:00–06:00 poza oknem backupu, bo cele obejmują CT 101 i 102), według [`manifest.json`](manifest.json). Nowy CT albo pierwsza instalacja pakietu: `install.sh` jak niżej.
+Zmiana plików konfiguracji w CT, gdy pakiet jest już zainstalowany: `ssh pve-op deploy unattended-upgrades` **w nocy** (23:00–06:00 poza oknem backupu, bo cele obejmują CT 101 i 102), według [`manifest.json`](manifest.json). Manifest obejmuje wszystkie CT 101–109 ([HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)), więc kontrola rozjazdu (`ssh pve-op drift`) pokaże CT, w którym konfiguracja odstaje od `main`. Nowy CT albo pierwsza instalacja pakietu: `install.sh` jak niżej, a numer CT dopisz do `manifest.json` w tym samym PR.
 
 Z CT 103, przy włączonym dostępie do `pve` w claude-gate:
 

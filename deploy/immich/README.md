@@ -46,4 +46,4 @@ python3 scripts/smoke/wdroz.py immich   # app-deploy + smoke, app-rollback przy 
 
 Przed zmianą wersji Immicha najpierw zrzut bazy (`pg_dumpall` do `/opt/immich/pre-pr<N>.sql.gz`, [`docs/aktualizacje.md`](../../docs/aktualizacje.md)): `app-rollback` przywraca pliki, nie bazę po migracji.
 
-Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `scripts/smoke/renowacja.py`): po scaleniu PR Renovate agent robi `app-deploy immich` ręcznie, po przeczytaniu informacji o wydaniu.
+Aktualizacje obrazów z Renovate nie wdrażają się same (Immich nie jest w `AUTO` w `scripts/smoke/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Immich przy starcie migruje bazę Postgres, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie. Po scaleniu PR Renovate agent czyta informacje o wydaniu, robi zrzut bazy (`docs/aktualizacje.md`, „Procedura wdrożenia (agent)”) i `python3 scripts/smoke/wdroz.py immich`. Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”.

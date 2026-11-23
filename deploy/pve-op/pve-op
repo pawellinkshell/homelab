@@ -26,7 +26,8 @@ only logs changes):
   app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
   drift [json]                          (read) every `deploy` component and `app-deploy` stack against
                                         origin/main in one call: which ones differ and the date of
-                                        the oldest change not deployed yet (HOM-313)
+                                        the oldest change not deployed yet (HOM-313); also the
+                                        owner-installed claude-gate files on pve (HOM-420)
   app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
                                         in the stack's CT (manifest "ct": 101 or 109, owner 1000),
                                         then compose up -d and a state check
@@ -179,12 +180,23 @@ DROPIN = re.compile(r"/etc/systemd/system/([^/]+)\.d/[A-Za-z0-9_][A-Za-z0-9._-]*
 MANIFEST_KEYS = {"description", "targets", "files"}
 FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
 MAX_FILES = 40
-MAX_TARGETS = 8
+MAX_TARGETS = 10    # unattended-upgrades: CT 101-109 (HOM-420)
 MAX_BLOB = 1 << 20
 
 # --- self-update (tier 2, HOM-286) ----------------------------------------------------------
 # pve-op updates only itself and its policy, only from origin/main, only these files (code, not
 # policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
+# claude-gate (the lane-2 guard) is owner-installed (deploy/claude-gate/README.md), so `deploy`
+# refuses it; `drift` only compares these files on pve against origin/main (HOM-420), so a
+# skipped install is not silent. The ASUS copy of claude-gate-check is not checked (ASUS is off
+# outside the backup window).
+GATE_FILES = (("deploy/claude-gate/claude-gate.py", "/usr/local/sbin/claude-gate", "0755"),
+              ("deploy/claude-gate/claude-gate-check", "/usr/local/sbin/claude-gate-check", "0755"),
+              ("deploy/claude-gate/claude-gate.service", "/etc/systemd/system/claude-gate.service",
+               "0644"),
+              ("scripts/jev/pve_gate.py", "/usr/local/lib/claude-gate/pve_gate.py", "0644"),
+              ("scripts/jev/gate.py", "/usr/local/lib/claude-gate/gate.py", "0644"),
+              ("scripts/jev/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
 SELF_FILES = (("deploy/pve-op/pve-op", "/usr/local/sbin/pve-op", "0755"),
               ("deploy/pve-op/policy.toml", "/etc/pve-op/policy.toml", "0644"))
 SELF_TESTS = "deploy/pve-op/test_pve_op.py"  # run from a temp copy before the swap
@@ -1177,29 +1189,33 @@ def oldest_undeployed(commit, path, have):
 
 
 def drift(p, pol, entry):
-    """Read-only: every deploy component and app stack against origin/main (HOM-313)."""
+    """Read-only: every deploy component and app stack against origin/main (HOM-313), plus the
+    owner-installed claude-gate files on pve (kind "owner", HOM-420)."""
     commit = fetch_main()
     entry["commit"] = commit
     items = [(c, None) for c in pol.get("deploy", {}).get("components", [])]
     items += [(s, "stack") for s in pol.get("apps", {}).get("stacks", [])]
+    items.append(("claude-gate", "owner"))
     result = {"commit": commit, "at": NOW.strftime("%Y-%m-%dT%H:%M:%S"), "components": []}
     for name, kind in items:
         row = {"name": name, "kind": kind or "component", "state": "ok",
                "files": [], "oldest": None}
         try:
-            m = load_manifest(commit, name)
-            if kind:
-                stack_ct, files = validate_app_manifest(m, name, pol)
+            if kind == "owner":
+                targets = ["pve"]
+                files = [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES]
+            elif kind:
+                stack_ct, files = validate_app_manifest(load_manifest(commit, name), name, pol)
                 targets = [stack_ct]
             else:
-                targets, files = validate_manifest(m, name, pol)
+                targets, files = validate_manifest(load_manifest(commit, name), name, pol)
             for t in targets:
                 for f in files:
-                    src = f"deploy/{name}/{f['src']}"
+                    src = f.get("path") or f"deploy/{name}/{f['src']}"
                     new = blob(commit, src)
                     old, old_mode, owner = read_owned(t, f["dest"])
                     differs = old is None or old != new or old_mode != f["mode"] or \
-                        (bool(kind) and owner != APP_UID)
+                        (kind == "stack" and owner != APP_UID)
                     if not differs:
                         continue
                     when = oldest_undeployed(commit, src, old)
