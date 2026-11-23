@@ -20,19 +20,33 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [host-access](host-access.md) - anything on `pve`, ASUS, CT 101/103/104: pve-op, toggle, limits
 * [pve-op](../cezar/services/pve-op/card.md) - service folder: deploy and host-operation events, rules
-* [homepage](homepage.md) - dashboard tiles, tabs, hoststats, app-deploy homepage
+* [homepage](../cezar/services/homepage/card.md) - service folder: dashboard tiles, tabs, hoststats, Gatus, Beszel, audit pages, app-deploy homepage
+* [metryki](../cezar/services/metryki/card.md) - service folder: CT 101 exporter :8180, state mirror :8185, WUD :8190, beszel-agent
+* [glances](../cezar/services/glances/card.md) - service folder: Glances REST API on pve and pbs for host tiles and live charts
+* [homepage (moved)](homepage.md) - moved: now the service folder homepage
+* [agent-gate (moved)](agent-gate.md) - moved: now the service folder bramka
+* [krytyczne](../cezar/services/krytyczne/card.md) - service folder: CT 109 Docker host for panel, login, vault, WUD
+* [straznik-lacza](../cezar/services/straznik-lacza/card.md) - service folder: router ping guard and USB NIC recovery on pve
 * [updates](updates.md) - unattended-upgrades, Renovate, WUD, deploy of image updates
-* [agent-gate](agent-gate.md) - read-only gate for agents (Immich, Paperless, PVE API, HA), ports 8200–8204
+* [smoke](../cezar/services/smoke/card.md) - service folder: smoke every 30 min, renowacja deploys and rollback, drift, cleanup
+* [update-report](../cezar/services/update-report/card.md) - service folder: pending packages and agent lane counters for the update tiles
+* [unattended-upgrades](../cezar/services/unattended-upgrades/card.md) - service folder: security-only CT upgrades 05:30, no reboot
+* [wud-krytyczne](../cezar/services/wud-krytyczne/card.md) - service folder: WUD for CT 109 images, read token
+* [bramka](../cezar/services/bramka/card.md) - service folder: read-only gate for agents (Immich, Paperless, PVE API, HA), ports 8200–8206
 * [monitoring](monitoring.md) - per-stack/per-container metrics of CT 101 (stack `metryki` :8180), Beszel/Gatus pointers, store in CT 109
 
 ## Fundamenty (`foundations`)
 
 * [network-ip](network-ip.md) - new static IP, DNS `*.home`, address map, ports
-* [lab-https](lab-https.md) - HTTPS via Caddy + own CA in CT 107 `lab.home`, ports per service, root cert on devices
+* [lab](../cezar/services/lab/card.md) - service folder: HTTPS via Caddy + own CA in CT 107 `lab.home`, ports per service, SSO snippet
 * [sso](sso.md) - Pocket ID passkeys, OIDC clients, oauth2-proxy forward auth, groups admin/rodzina
+* [lab-https (moved)](lab-https.md) - moved: now the service folder lab
+* [vaultwarden (moved)](vaultwarden.md) - moved: now the service folder vaultwarden
+* [pocket-id](../cezar/services/pocket-id/card.md) - service folder: Pocket ID + oauth2-proxy stack in CT 109
 * [tailscale](tailscale.md) - *.ts.net names for apps: sidecars, `tailnet` stack (immich, ha, pliki, status, kontenery), subnet route
+* [tailnet](../cezar/services/tailnet/card.md) - service folder: shared Tailscale Serve nodes in CT 101
 * [secrets](secrets.md) - secret files, tokens, docs/sekrety.md registry, vault, check_secrets.py
-* [vaultwarden](vaultwarden.md) - vault in CT 109: nightly DB copy, restore, /admin, emergency access
+* [vaultwarden](../cezar/services/vaultwarden/card.md) - service folder: vault in CT 109, nightly DB copy, restore, /admin, emergency access
 
 ## Ciągłość danych (`data-continuity`)
 

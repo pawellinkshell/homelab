@@ -18,7 +18,7 @@ sources:
 Generated facts (containers, images, ports, mounts, env names, tiles, backup): `generated.md` next to this file. Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`, HTTPS `https://lab.home:8000` via CT 107 (card [lab-https](../../../okf/lab-https.md); `lab.home` is in `PAPERLESS_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`; `192.168.51.25` = agent gate in CT 108, which passes the agent's Host on, HOM-312). OCR `pol+eng`.
+- CT 101 `/opt/paperless`; LAN :8000, Tailscale sidecar `docs`, HTTPS `https://lab.home:8000` via CT 107 (card [lab](../lab/card.md); `lab.home` is in `PAPERLESS_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`; `192.168.51.25` = agent gate in CT 108, which passes the agent's Host on, HOM-312). OCR `pol+eng`.
 - Files in `/mnt/crucial/dokumenty/`: `media` (originals + archive), `consume` (import; subfolders become tags), `eksport` (nightly export), `do-konwersji` + `oryginaly` (converter for ZIP/pptx/Pages → PDF), `do-druku` (ASN sticker PDFs).
 - Barcodes read on all pages: `ASN00042` sets ASN (duplicate = import error), `PATCHT` splits, `TAG:<name>` adds a tag. Scans must be PDF: photos/JPG get no barcode/ASN detection (test 16.11: doc 589, ASN=1).
 - Fallback if Swift Paperless fails (API version error 16.11: app sends version=3, server 3.4.2 accepts 9–10): iPhone Files → Scan Documents → PDF → upload in Safari via 'Prześlij'.
