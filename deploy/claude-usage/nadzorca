@@ -7,7 +7,11 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
   2. acts without a model where the rule is clear: `finished` → `claude stop`; `asking-owner`
      whose issue already has the label czeka-na-właściciela and a „Dla właściciela” comment →
      `claude stop`; `working`, `limit-or-error` → leave;
-  3. if fewer than PAR (4) sessions are live and `handoff-par --check` is ok, runs the
+  3. pace (HOM-383): the number of slots is `scripts/agent/pojemnosc` tempo(): the spare
+     capacity of the 5 h and weekly windows and the time to their reset, at most PAR
+     (NADZORCA_PAR, 4); no fresh reading or an error → PAR. A changed decision goes to the
+     ledger as ai-capacity.pace.decided; when it says `tanie` the model is told to prefer Sonnet.
+     If fewer sessions than the slots are live and `handoff-par --check` is ok, runs the
      executability matrix (HOM-382, `scripts/agent/macierz`: blocked_by, owner label, review
      limit, file collisions with open PRs and live sessions) and collects candidate issues only
      from its `executable: true` rows: the queue file first, then Linear, not skipped since their
@@ -62,6 +66,7 @@ LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/lin
 OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
 MACIERZ = os.environ.get("NADZORCA_MACIERZ", os.path.join(REPO, "scripts/agent/macierz"))
+POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", os.path.join(REPO, "scripts/agent/pojemnosc"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
 STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))
@@ -173,7 +178,7 @@ def load_zdarzenie():
 
 class State:
     """state.json: skip {issue: {upd, until}}, snooze {session id: until}, kolejka [{issue, prompt}],
-    czeka {issue: since} (open owner asks, HOM-441)."""
+    czeka {issue: since} (open owner asks, HOM-441), tempo [sloty, tanie, okno] (last logged pace, HOM-383)."""
 
     def __init__(self, path=None):
         self.path = path or os.path.join(STATE_DIR, "state.json")
@@ -408,9 +413,13 @@ def pick_model(decide):
     return "opus" if any(d["state"] in ("stalled", "uncertain") for d in decide) else "sonnet"
 
 
-def build_prompt(decide, cands, free, live):
-    parts = [f"Free slots: {free} of {PAR}. Live sessions: " +
+def build_prompt(decide, cands, free, live, pace=None):
+    slots = pace["sloty"] if pace else PAR
+    parts = [f"Free slots: {free} of {slots} (maximum {PAR}). Live sessions: " +
              (", ".join(f"{s.get('name')} ({s['state']})" for s in live) or "none") + "."]
+    if pace and pace.get("tanie"):
+        parts.append(f"Limit capacity is low ({pace.get('powod', '')}): prefer model sonnet and "
+                     "narrow, short tasks; opus only where code or design needs it.")
     if decide:
         parts.append("\n## Sessions to decide")
         for d in decide:
@@ -507,9 +516,42 @@ class Actions:
             return 0
         return self._macierz.log_changes(list(rows.values()), events, source="nadzorca")
 
+    def tempo(self):
+        """HOM-383: pace decision from scripts/agent/pojemnosc. Raises on error."""
+        mod = SourceFileLoader("pojemnosc_mod", POJEMNOSC)
+        m = module_from_spec(spec_from_loader("pojemnosc_mod", mod))
+        mod.exec_module(m)
+        t = dt.datetime.now().timestamp()
+        return m.tempo(m.pace_readings(t), t, PAR)
+
     def log_tail(self, sid):
         code, out, _ = self.runner([CLAUDE, "logs", sid])
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
+
+
+PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in scripts/agent/zdarzenie
+
+
+def pace_of(act, state, ledger, rec):
+    """HOM-383: the pace decision (dict) or None (no tempo / error → PAR, as before).
+    Kept in rec["tempo"]; a decision that differs from the last one goes to the ledger."""
+    fn = getattr(act, "tempo", None)
+    if fn is None:
+        return None
+    try:
+        pace = fn()
+    except Exception as e:  # noqa: BLE001 - no pace = the fixed maximum, the handoff brakes stay
+        rec["notes"].append(f"tempo: {cap(str(e), 200)}")
+        return None
+    okna = pace.get("okna") or {}
+    rec["tempo"] = {"sloty": pace["sloty"], "max": pace["max"], "okno": pace["okno"],
+                    "tanie": pace["tanie"], **{f"pct_{o}": w["pct"] for o, w in okna.items()}}
+    key = [pace["sloty"], pace["tanie"], pace["okno"]]
+    if state.d.get("tempo") != key:
+        ledger(PACE, None, None, powod=pace["powod"], **rec["tempo"])
+        if not getattr(act, "dry", False):
+            state.d["tempo"] = key
+    return pace
 
 
 def tick(sessions, linear, state, act, t=None, model_call=ask_model):
@@ -526,7 +568,8 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     track_waits(linear, state, ledger, t, rec)
     live = [s for s in sessions if s["id"] in busy]
     live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
-    free = PAR - len(busy)
+    pace = pace_of(act, state, ledger, rec)
+    free = (pace["sloty"] if pace else PAR) - len(busy)
     cands = []
     if free > 0:
         code, msg = act.check()
@@ -557,7 +600,8 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     model = pick_model(decide)
     rec["model"] = model
     try:
-        reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live), model)
+        reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live, pace),
+                                            model)
     except (RuntimeError, ValueError) as e:
         rec["notes"].append(f"model: {cap(str(e), 200)}")
         rec["summary"] = "błąd decyzji modelu"
@@ -646,6 +690,9 @@ def line(rec):
     bits = [rec["ts"][:16], rec.get("model") or "-",
             f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
             rec.get("summary", "")]
+    if rec.get("tempo"):
+        bits.append("tempo: %s/%s%s" % (rec["tempo"]["sloty"], rec["tempo"]["max"],
+                                        " tanie" if rec["tempo"]["tanie"] else ""))
     for k in ("stopped", "started", "skipped", "answered", "notes"):
         if rec.get(k):
             bits.append(f"{k}: " + "; ".join(rec[k]))

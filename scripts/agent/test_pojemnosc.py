@@ -80,6 +80,63 @@ class TransitionsTest(unittest.TestCase):
         self.assertEqual(st, {})
 
 
+CEL = {"5h": 90, "tydzien": 98}
+STAWKA = {"5h": 3.0, "tydzien": 0.3}
+
+
+def tempo(rd, now=NOW, mx=4):
+    return pj.tempo(rd, now, mx, CEL, STAWKA)
+
+
+class TempoTest(unittest.TestCase):
+    """HOM-383: slots from the spare capacity of both windows and the time to their reset."""
+
+    def test_plenty_of_both_gives_the_maximum(self):
+        d = tempo({"5h": (10, NOW + 3 * 3600), "tydzien": (20, NOW + 24 * 3600)})
+        self.assertEqual((d["sloty"], d["tanie"]), (4, False))   # 5h: 80/9 = 8, week 78/7.2 = 10
+
+    def test_tight_week_decides_and_is_cheap(self):
+        d = tempo({"5h": (0, None), "tydzien": (34, NOW + 81.4 * 3600)})
+        self.assertEqual((d["sloty"], d["okno"], d["tanie"]), (2, "tydzien", True))
+        self.assertEqual(d["okna"]["5h"]["h"], 5.0)              # not started: a full 5 h
+
+    def test_close_to_reset_with_spare_gives_more(self):
+        far = tempo({"5h": (60, NOW + 4 * 3600)})["sloty"]       # 30 / 12 = 2
+        near = tempo({"5h": (60, NOW + 1800)})["sloty"]          # 30 / 1.5 = 20 → 4
+        self.assertEqual((far, near), (2, 4))
+
+    def test_at_or_over_target_gives_none(self):
+        self.assertEqual(tempo({"5h": (90, NOW + 3600)})["sloty"], 0)
+        self.assertEqual(tempo({"5h": (95, NOW + 3600)})["sloty"], 0)
+        self.assertEqual(tempo({"tydzien": (99, NOW + 3600)})["sloty"], 0)
+
+    def test_past_reset_counts_min_hours(self):
+        d = tempo({"5h": (89, NOW - 60)})                         # 1 / (3 * 0.25) = 1
+        self.assertEqual(d["sloty"], 1)
+
+    def test_no_reading_keeps_the_maximum(self):
+        d = tempo({})
+        self.assertEqual((d["sloty"], d["okno"], d["tanie"]), (4, None, False))
+        self.assertEqual(tempo({"tydzien": (50, None)})["okno"], None)  # week needs a reset
+
+    def test_maximum_is_configurable(self):
+        d = tempo({"5h": (10, NOW + 3 * 3600)}, mx=6)
+        self.assertEqual((d["sloty"], d["max"]), (6, 6))
+        self.assertEqual(tempo({"5h": (10, NOW + 3 * 3600)}, mx=2)["sloty"], 2)
+
+    def test_pace_readings_takes_bare_percent_of_5h(self):
+        with tempfile.TemporaryDirectory() as d:
+            usage = os.path.join(d, "usage.json")
+            with open(usage, "w") as f:
+                json.dump({"limit_5h": "0%", "limit_tydzien": "34% · odnowienie czw 26.11 15:00"}, f)
+            now = time.time()
+            rd = pj.pace_readings(now, usage)
+            self.assertEqual(rd["5h"], (0, None))
+            self.assertEqual(rd["tydzien"][0], 34)
+            os.utime(usage, (now - 3600, now - 3600))
+            self.assertEqual(pj.pace_readings(now, usage), {})
+
+
 class CliTest(unittest.TestCase):
     def test_zapisz_from_usage_json(self):
         with tempfile.TemporaryDirectory() as d:
@@ -105,6 +162,9 @@ class CliTest(unittest.TestCase):
             # stale usage.json: no reading, no event
             os.utime(usage, (time.time() - 3600, time.time() - 3600))
             self.assertEqual(run("zapisz", "--dry-run").stdout, "")
+            out = run("tempo", "--json", "--max", "3")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(json.loads(out.stdout)["sloty"], 3)   # stale: the maximum
 
 
 if __name__ == "__main__":

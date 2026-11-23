@@ -81,6 +81,10 @@ TYPES = {
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
     "ai-capacity.window.exhausted": (None, "a limit window reached 100%; the matrix starts nothing"),
     "ai-capacity.window.renewed": (None, "an exhausted limit window was renewed (reset passed)"),
+    # HOM-383: the supervisor's pace (how many parallel sessions the windows can feed); written by
+    # nadzorca when the decision changes (data: sloty, max, okno, tanie, powod, pct_5h, pct_tydzien).
+    "ai-capacity.pace.decided": (None, "the supervisor set how many sessions may run from the "
+                                 "spare capacity of the limit windows"),
     "PR_MERGED": ("merged", "the PR was merged"),
     "DEPLOYED": ("deployed", "the change was deployed"),
     "SESSION_STOPPED": (None, "a background session was stopped"),

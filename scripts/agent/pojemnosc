@@ -17,14 +17,29 @@ not part of this change). The executability matrix
 
     pojemnosc zapisz [--dry-run]   # compare the reading with the ledger, append changes
     pojemnosc stan [--json]        # current state of both windows, from the ledger
+    pojemnosc tempo [--max N] [--json]   # how many sessions the windows can feed now (HOM-383)
 
-`state(events)` and `transitions(state, readings, now)` are pure (tested).
+Pace (HOM-383): an unused window is lost work, so the number of parallel agent sessions follows
+the spare capacity of both windows and the time to their reset, not a fixed 4. Per window:
+    slots = floor((target - pct) / (rate * hours to reset))
+target: 5h CEL_5H (90; the 85 % start guard of handoff, exit 7, stays: running sessions fill
+the last 5 %), week CEL_TYDZIEN (98); rate = % of the window one session uses per hour
+(STAWKA_5H 3.0, STAWKA_TYDZIEN 0.3, measured 2026-11-23 with 4 Opus sessions); hours at least
+0.25; a 5 h window not started yet (no reset in the reading) counts 5 h. The tighter window
+decides, capped by the maximum (nadzorca NADZORCA_PAR, 4). At most half the maximum (and less
+than the maximum) → `tanie`: prefer Sonnet. No fresh reading → the maximum (the old behaviour;
+the handoff brakes, exit 7 and 9, still apply). nadzorca logs a changed decision as the ledger
+event ai-capacity.pace.decided.
+
+`state(events)`, `transitions(state, readings, now)` and `tempo(readings, now, max_slots)` are
+pure (tested).
 Exit codes: 0 ok, 3 ledger read/write error.
 """
 import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -43,6 +58,14 @@ EXHAUSTED = "ai-capacity.window.exhausted"
 RENEWED = "ai-capacity.window.renewed"
 TYPES = (OPENED, EXHAUSTED, RENEWED)
 FULL = 100
+PACE = "ai-capacity.pace.decided"   # written by nadzorca (HOM-383)
+CEL = {"5h": float(os.environ.get("POJEMNOSC_CEL_5H", "90")),
+       "tydzien": float(os.environ.get("POJEMNOSC_CEL_TYDZIEN", "98"))}
+STAWKA = {"5h": float(os.environ.get("POJEMNOSC_STAWKA_5H", "3.0")),
+          "tydzien": float(os.environ.get("POJEMNOSC_STAWKA_TYDZIEN", "0.3"))}
+FIVE_H = 5.0     # h of a 5-hour window that has not started yet
+MIN_H = 0.25     # h; closer to the reset counts as this
+MAX_SLOTS = int(os.environ.get("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4")))
 
 
 def load(name, path):
@@ -130,6 +153,70 @@ def readings(now, usage=None):
     return out
 
 
+def pace_readings(now, usage=None):
+    """readings() plus a 5 h window with a percent but no reset ('0%': not started) as (pct, None)."""
+    usage = usage or USAGE
+    out = readings(now, usage)
+    if "5h" not in out:
+        try:
+            if now - os.path.getmtime(usage) <= MAX_AGE:
+                with open(usage) as f:
+                    m = re.match(r"\s*(\d+)\s*%\s*$", json.load(f).get(WINDOWS["5h"], ""))
+                if m:
+                    out["5h"] = (int(m.group(1)), None)
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    return out
+
+
+def tempo(rd, now, max_slots=MAX_SLOTS, cel=None, stawka=None):
+    """Pace decision from readings {okno: (pct, reset_ts or None)}:
+    {sloty, max, okno (the window that decides, None = no reading), tanie, powod, okna}."""
+    cel, stawka = cel or CEL, stawka or STAWKA
+    okna = {}
+    for okno in sorted(WINDOWS):
+        r = rd.get(okno)
+        if r is None or (r[1] is None and okno != "5h"):
+            continue
+        pct, reset = r
+        h = FIVE_H if reset is None else max((reset - now) / 3600, MIN_H)
+        zapas = max(cel[okno] - pct, 0)
+        okna[okno] = {"pct": pct, "reset": None if reset is None else
+                      dt.datetime.fromtimestamp(reset).astimezone().isoformat(timespec="minutes"),
+                      "h": round(h, 1), "zapas": zapas,
+                      "sloty": int(zapas // (stawka[okno] * h)) if stawka[okno] > 0 else max_slots}
+    if not okna:
+        return {"sloty": max_slots, "max": max_slots, "okno": None, "tanie": False,
+                "powod": "brak świeżego odczytu: maksimum", "okna": okna}
+    okno = min(okna, key=lambda o: (okna[o]["sloty"], o))
+    w = okna[okno]
+    sloty = min(max_slots, w["sloty"])
+    return {"sloty": sloty, "max": max_slots, "okno": okno,
+            "tanie": sloty < max_slots and sloty <= max_slots // 2,
+            "powod": "%s: %s%% z celu %g%%, zapas %g%% na %.1f h" % (
+                okno, w["pct"], cel[okno], w["zapas"], w["h"]),
+            "okna": okna}
+
+
+def pace_key(d):
+    """What makes a pace decision new (for the ledger): slots, cheap, deciding window."""
+    return [d.get("sloty"), d.get("tanie"), d.get("okno")]
+
+
+def cmd_tempo(a, z):
+    now = dt.datetime.now().timestamp()
+    d = tempo(pace_readings(now), now, a.max)
+    if a.json:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+        return 0
+    print("sloty %d z %d%s — %s" % (d["sloty"], d["max"], " (tanie: Sonnet)" if d["tanie"] else "",
+                                    d["powod"]))
+    for okno, w in sorted(d["okna"].items()):
+        print("  %-7s %s%% odnowienie %s (%.1f h) → %d" % (okno, w["pct"], w["reset"] or "-",
+                                                         w["h"], w["sloty"]))
+    return 0
+
+
 def cmd_zapisz(a, z):
     now = dt.datetime.now().timestamp()
     events, _ = z.read()
@@ -167,10 +254,13 @@ def main(argv=None):
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("stan", help="state of both windows")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("tempo", help="parallel sessions the windows can feed now (HOM-383)")
+    s.add_argument("--max", type=int, default=MAX_SLOTS)
+    s.add_argument("--json", action="store_true")
     a = p.parse_args(argv)
     z = load("zdarzenie_mod", ZDARZENIE)
     try:
-        return {"zapisz": cmd_zapisz, "stan": cmd_stan}[a.cmd](a, z)
+        return {"zapisz": cmd_zapisz, "stan": cmd_stan, "tempo": cmd_tempo}[a.cmd](a, z)
     except z.LedgerError as e:
         print("pojemnosc: %s" % e, file=sys.stderr)
         return 3
