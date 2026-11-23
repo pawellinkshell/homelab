@@ -1788,7 +1788,7 @@
    "id": "glos",
    "name": "Głos: asystent, pytania do Claude, słownik",
    "card": ".ai/okf/smart-home.md",
-   "summary": "Stosy glos (Piper, Speech-to-Phrase) i pytania (atrapa Ollamy, Claude haiku, faster-whisper) w CT 101. Słownik z jednego źródła, tygodniowy cron przejęć w CT 103.",
+   "summary": "Stosy glos (Piper, Speech-to-Phrase) i pytania (atrapa Ollamy, Claude haiku, Parakeet v3 jako mowa na tekst) w CT 101. Słownik z jednego źródła, tygodniowy cron przejęć w CT 103.",
    "workflows": [
     {
      "id": "glos-zdanie",
@@ -1859,7 +1859,7 @@
      "source": "deploy/pytania/serwer.py, docker-compose.yml",
      "steps": [
       {
-       "name": "whisper medium-int8 :10301 -> serwer.py :11434 -> claude -p haiku -> Piper",
+       "name": "Parakeet v3 int8 (usługa whisper) :10301 -> serwer.py :11434 -> claude -p haiku -> Piper",
        "kind": "auto",
        "when": "limit PYTANIA_LIMIT=30 na dzień Europe/Warsaw, potem stały tekst"
       },

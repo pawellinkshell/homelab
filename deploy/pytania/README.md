@@ -9,7 +9,7 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | Usługa | Adres | Co robi |
 | --- | --- | --- |
 | `claude` (kontener `pytania`) | `192.168.51.12:11434` | Udaje API Ollamy z jednym modelem `claude:latest`, więc HA używa wbudowanej integracji **Ollama** jako agenta rozmowy. Każde pytanie → `claude -p` bez narzędzi, model `haiku`, odpowiedź po polsku w 1–3 zdaniach, bez markdown (do czytania na głos). Gdy HA dołączy swoje narzędzia („Kontroluj Home Assistant”), Claude odpowiada JSON-em: wywołanie narzędzia (`message.tool_calls`) albo zwykły tekst |
-| `whisper` | `192.168.51.12:10301` | faster-whisper, model `medium-int8`, polski. Rozpoznaje dowolną mowę: Speech-to-Phrase z pilota rozumie tylko zdania z szablonów, więc swobodnego pytania nie zapisze |
+| `whisper` | `192.168.51.12:10301` | Mowa na tekst: NVIDIA Parakeet TDT 0.6B v3 int8 (sherpa-onnx) w obrazie `rhasspy/wyoming-whisper`, polski. Rozpoznaje dowolną mowę w ok. 0,5–1 s ([HOM-505](https://linear.app/pawel-linkshell-homelab/issue/HOM-505): Whisper `medium-int8` potrzebował ok. 8 s). Speech-to-Phrase z pilota rozumie tylko zdania z szablonów, więc swobodnego pytania nie zapisze |
 
 - **Polecenia (HOM-376):** HA wysyła do Ollamy opis domu i listę narzędzi; Claude zwraca `tool_calls`, HA je wykonuje i odsyła wynik (rola `tool`), a Claude potwierdza jednym zdaniem. Dwa wywołania Claude'a, ale **jedna pozycja w liczniku** (potwierdzenie nie liczy się drugi raz, ale tylko gdy serwer sam wydał to wywołanie w ciągu ostatnich 5 minut; sfałszowane żądanie liczy się jak nowe polecenie). Claude nie wywołuje narzędzi spoza listy od HA. **Wieloetapowe polecenia (HOM-501):** po wyniku narzędzia Claude może wywołać następne, łącznie do 4 rund na polecenie. Tak działa np. „jeśli na balkonie jest zimno, zapal tam światło”: najpierw odczyt stanu, potem akcja. W ostatniej rundzie musi już odpowiedzieć. Całe polecenie liczy się w limicie raz, a do dziennika przejęć trafia jeden wiersz ze wszystkimi wywołaniami. Gdy narzędzie nie znajdzie urządzenia, Claude odczytuje prawdziwe nazwy i próbuje jeszcze raz. Wynik narzędzia trafia do Claude'a w całości, do 60 000 znaków (HOM-500). Wcześniej limit wynosił 2000 znaków, więc przy pytaniu „jakie urządzenia są wyłączone” Claude widział tylko kilka pierwszych urządzeń. Serwer usuwa z wyniku aliasy obszarów i zostawia tylko pierwszą nazwę.
 - **Dziennik przejęć:** po wyniku narzędzia serwer dopisuje wiersz do `stan/przejecia.jsonl`: czas, tekst polecenia, narzędzia z argumentami i skrócony wynik. Zwykłe pytania (bez wywołania narzędzia) nie trafiają do dziennika. Z dziennika co tydzień korzysta uzupełnianie słownika ([HOM-378](https://linear.app/pawel-linkshell-homelab/issue/HOM-378), `deploy/glos/przejecia.py`, opis w [README głosu](../glos/README.md)).
@@ -28,13 +28,13 @@ Zadanie: [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315). As
 | `stan/przejecia.jsonl` | serwer | dziennik przejęć poleceń (HOM-376): polecenie, narzędzia, argumenty, wynik |
 | `stan/claude-koszty.jsonl` | serwer | linia na wywołanie: czas, model, tokeny, `total_cost_usd` (kafelek „Claude: limity”, HOM-348) |
 | `whisper-data/` | Whisper | model pobiera się sam przy pierwszym starcie |
-| `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `medium-int8`), `WHISPER_WATKI` (4), `WHISPER_BEAM` (1; więcej = dokładniej, wolniej) |
+| `.env` (opcjonalnie) | ręcznie | `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL` (domyślnie `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`; tylko modele sherpa), `WHISPER_WATKI` (4) |
 
 Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekrety /opt/pytania/stan /opt/pytania/whisper-data`, `chmod 700 /opt/pytania/sekrety`, potem `ssh pve-op app-deploy pytania` i w CT 101 `cd /opt/pytania && docker compose build --pull && docker compose up -d`.
 
 ## Ustawienia w Home Assistancie
 
-1. *Ustawienia → Urządzenia i usługi → Dodaj integrację → Wyoming Protocol*: host `192.168.51.12`, port `10301` (faster-whisper).
+1. *Ustawienia → Urządzenia i usługi → Dodaj integrację → Wyoming Protocol*: host `192.168.51.12`, port `10301` (w HA nazywa się „faster-whisper”, choć działa na nim Parakeet).
 2. *Dodaj integrację → Ollama*: adres `http://192.168.51.12:11434`, model `claude:latest`. W opcjach agenta: „Kontroluj Home Assistant” = **Assist** (HOM-376: Claude steruje przez narzędzia HA).
 3. *Ustawienia → Asystenci głosowi → Dodaj asystenta* „Polski (Claude)”: język polski, agent rozmowy = Ollama `claude`, włączone „Preferuj obsługę poleceń lokalnie”, zamiana mowy na tekst = **faster-whisper** (rozpozna dowolne zdanie; Speech-to-Phrase nie zapisze nieznanego), zamiana tekstu na mowę = Piper (polski głos). Potok „Polski (lokalnie)” z pilota zostaje bez zmian.
 4. W aplikacji HA na iPhonie wybierz w Assist asystenta „Polski (Claude)”.
@@ -47,7 +47,7 @@ Pierwsze uruchomienie (agent, przez `ssh docker`): `mkdir -p /opt/pytania/sekret
 
 ## Kopia i aktualizacje
 
-- **Kopia:** CT 101 jest w nocnym `vzdump` (`all=1`), razem z `/opt/pytania`. Token jest też w sejfie; model Whispera i licznik odtwarzają się same.
+- **Kopia:** CT 101 jest w nocnym `vzdump` (`all=1`), razem z `/opt/pytania`. Token jest też w sejfie; model mowy na tekst i licznik odtwarzają się same.
 - **Obraz `homelab/pytania:local`:** obraz bazowy Pythona (tylko 3.13.x) i wersję Claude Code (`ARG CLAUDE_CODE_VERSION`) podbija Renovate. Po merge'u: `ssh pve-op app-deploy pytania`, potem w CT 101 `cd /opt/pytania && docker compose build --pull claude && docker compose up -d`. Claude Code w kontenerze sam się nie aktualizuje (`DISABLE_AUTOUPDATER`).
 - **Whisper:** obraz w `docker-compose.yml` podbija Renovate (poprawki i wersje pomocnicze łączy sam, renowacja wdraża i sprawdza smoke), WUD pokazuje nowe wersje.
 - **System CT 101:** `unattended-upgrades`.

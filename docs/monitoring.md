@@ -74,7 +74,7 @@ Kontenery, które używają sieci innego kontenera (aplikacja za sidecarem Tails
 | `immich_server` | 1,26 GB | 2 GiB |
 | `immich_machine_learning` | 329 MB (modele CLIP i twarzy ok. 1 GB) | 1,25 GiB |
 | `jellyfin` | 295 MB (transkodowanie na iGPU) | 1,25 GiB |
-| `pytania-whisper` (HOM-355), `pytania` | 1,2 GB, 0,1 GB | 1,5 GiB, 512 MiB (już były) |
+| `pytania-whisper` (HOM-355; od HOM-506 Parakeet), `pytania` | 1,3 GB, 0,1 GB | 2 GiB, 512 MiB |
 | `essentia` (beets) | 1,23 GB | 3 GiB (już był) |
 
 Bez limitu zostały małe kontenery (bazy, Redis, Tailscale, Homepage, Grafana, poczta). Każdy nowy ciężki kontener dostaje `mem_limit` od razu. Kontenery testowe uruchamiamy zawsze z `--memory`.
