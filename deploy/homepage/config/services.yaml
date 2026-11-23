@@ -51,7 +51,7 @@
     - Immich:
         icon: immich.png
         href: http://192.168.51.12:2283
-        description: "Zdjęcia i filmy · biblioteka na Crucial X9 Pro · login: do potwierdzenia"
+        description: "Zdjęcia i filmy · biblioteka na Crucial X9 Pro · login: pawel.linkshell@gmail.com"
         lan: 192.168.51.12:2283
         tailscale: immich.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:2283
@@ -115,7 +115,7 @@
     - Home Assistant:
         icon: home-assistant.png
         href: http://192.168.51.11
-        description: "Dom, wizjer i automatyzacje · VM 100 · login: do potwierdzenia"
+        description: "Dom, wizjer i automatyzacje · VM 100 · login: pawel.linkshell"
         lan: 192.168.51.11:80
         tailscale: ha.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.11/
@@ -260,7 +260,7 @@
     - Poczta (webmail):
         icon: roundcube.png
         href: http://192.168.51.12:8110
-        description: "Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · login: do potwierdzenia"
+        description: "Całe archiwum WP, Gmail, Outlook, Hotmail · wyszukiwanie w treści · tylko odczyt · login: poczta"
         lan: 192.168.51.12:8110
         tailscale: poczta.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8110
@@ -294,7 +294,7 @@
     - Vaultwarden:
         icon: vaultwarden.png
         href: https://vault.tail5ef6d5.ts.net
-        description: "Hasła · CT 109 · tylko przez Tailscale · login: e-mail właściciela (do potwierdzenia)"
+        description: "Hasła · CT 109 · tylko przez Tailscale · login: pawel.linkshell@gmail.com"
         lan: brak
         tailscale: vault.tail5ef6d5.ts.net
         # Bez portu w LAN: sieć Dockera sejf-zdrowie w CT 109 (HOM-370), alias sidecara Tailscale.
