@@ -1,6 +1,7 @@
 # beets domain agent (HOM-385). Permissions and safety: owner merge only (class C).
 # Not wired into Cezar yet; context injection is a separate issue.
 service: beets
+kind: service
 domain: personal-data
 model: sonnet          # pinned (skill model-routing)
 effort: medium

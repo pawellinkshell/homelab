@@ -23,7 +23,7 @@ Errors:
 - a card past stale_after that the change touches (the card or its code_refs).
 - a service folder without its five files (card.md, generated.md, invariants.yaml,
   events.yaml, agent.yaml), a YAML file that does not parse or whose `service:` is not
-  the folder name, a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
+  the folder name, an agent.yaml without `kind:` service, host or gate (HOM-512), a card whose `domain` has no .ai/cezar/domains/<domain>.yaml listing
   the service, or a domain file listing a service without a folder.
 - agent memory (HOM-452): a card in .ai/okf/decisions/ or .ai/okf/policies/ (id
   decisions/<x>, policies/<x>) whose type is not Decision/Policy, without description,
@@ -59,6 +59,9 @@ CARDS_DIR = ".ai/okf"
 SERVICES_DIR = ".ai/cezar/services"
 DOMAINS_DIR = ".ai/cezar/domains"
 SERVICE_FILES = ("card.md", "generated.md", "invariants.yaml", "events.yaml", "agent.yaml")
+# HOM-512: one folder schema for every narrow agent, told apart by kind
+# (decisions/agent-per-responsibility).
+AGENT_KINDS = ("service", "host", "gate")
 SERVICE_PREFIX = "services/"
 BUNDLE = ".ai"
 OKF_VERSION = "0.3"
@@ -234,6 +237,8 @@ def validate_services(root=ROOT):
                     continue
                 if not isinstance(data, dict) or data.get("service") != s:
                     errors.append(f"{base}/{fname}: needs top-level 'service: {s}'")
+                elif fname == "agent.yaml" and data.get("kind") not in AGENT_KINDS:
+                    errors.append(f"{base}/agent.yaml: needs top-level 'kind:' one of {', '.join(AGENT_KINDS)}")
         cpath = os.path.join(root, base, "card.md")
         if os.path.exists(cpath):
             fm = _read_card(cpath)[0] or {}
