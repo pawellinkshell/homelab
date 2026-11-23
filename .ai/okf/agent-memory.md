@@ -2,7 +2,7 @@
 type: Module
 description: Where agent knowledge lives: owner decisions and policies as cards, the okf CLI and MCP server, distill-session.
 domain: agent-factory
-code_refs: [.mcp.json]
+code_refs: [.mcp.json, scripts/agent/node-update, scripts/agent/test_node_update.py]
 docs: [docs/agent-handoff.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
 stale_after: 2027-02-21T00:00:00Z

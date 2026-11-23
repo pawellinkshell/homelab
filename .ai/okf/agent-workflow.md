@@ -2,7 +2,7 @@
 type: Workflow
 description: The path every change takes (issue → PR → CI → review → merge → handoff) and its limits; details in linked cards.
 domain: agent-factory
-code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_okf.py, .gitattributes]
+code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
 stale_after: 2027-02-11T00:00:00Z

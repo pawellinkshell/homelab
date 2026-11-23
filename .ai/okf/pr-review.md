@@ -2,7 +2,7 @@
 type: Workflow
 description: Cezar PR review runs, their limit and resume, PR labels, and automerge classes A/B/C.
 domain: agent-factory
-code_refs: [scripts/agent/pr-review, scripts/agent/pr-etykiety, scripts/agent/automerge, .claude/hooks/pr-etykiety.py]
+code_refs: [scripts/agent/pr-review, scripts/agent/pr-etykiety, scripts/agent/automerge, .claude/hooks/pr-etykiety.py, scripts/agent/test_pr_review.py, scripts/agent/test_pr_etykiety.py, scripts/agent/test_automerge.py]
 docs: [docs/pr-review.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
 stale_after: 2027-02-21T00:00:00Z

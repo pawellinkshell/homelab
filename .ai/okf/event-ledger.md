@@ -2,7 +2,7 @@
 type: Module
 description: The JSONL event ledger (zdarzenie): event names, writers, readers, host events from journals.
 domain: agent-factory
-code_refs: [scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, deploy/claude-usage/ct103-zdarzenia-hostow.timer, deploy/claude-usage/ct103-zadanie-zdarzenia-hostow.conf]
+code_refs: [scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, deploy/claude-usage/ct103-zdarzenia-hostow.timer, deploy/claude-usage/ct103-zadanie-zdarzenia-hostow.conf, scripts/agent/test_zdarzenie.py, scripts/agent/test_zdarzenia_hostow.py]
 docs: [docs/event-storming.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
 stale_after: 2027-02-21T00:00:00Z

@@ -2,7 +2,7 @@
 type: Module
 description: Which checks a change type needs (verifiability matrix), which paths an issue touches, and whether an issue can run now (executability matrix).
 domain: agent-factory
-code_refs: [.ai/verifiability-matrix.json, scripts/checks/matrix.py, scripts/agent/affected-paths, scripts/agent/macierz, deploy/claude-usage/ct103-macierz-stan.timer]
+code_refs: [.ai/verifiability-matrix.json, scripts/checks/matrix.py, scripts/agent/affected-paths, scripts/agent/macierz, deploy/claude-usage/ct103-macierz-stan.timer, scripts/agent/test_macierz.py, scripts/agent/test_affected_paths.py]
 docs: [docs/event-storming.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
 stale_after: 2027-02-21T00:00:00Z
