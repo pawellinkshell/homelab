@@ -20,7 +20,8 @@ Fixed rules outside the matrix:
 Ledger (HOM-379): each oracle's result is one CHECK_PASSED/CHECK_FAILED event with
 data.oracle (passes first, then failures), via scripts/agent/zdarzenie, issue from the branch
 name (hom-n) or the newest HOM-xx in base..HEAD commit messages. Not written in GitHub CI
-(CI set), with --no-events, or without an issue; a ledger error only warns.
+(CI set), with --no-events, or without an issue; a ledger error only warns. HOM-396: data.sha
+and data.branch of HEAD (sha only for a clean tree) make a passing run a restart point.
 
 Usage: python3 scripts/checks/run_checks.py [--base main] [--require-changes] [--all] [--no-events]
 Run from the repo root. Exit code 0 = all selected checks passed.
@@ -99,6 +100,19 @@ def issue_of(base):
     return hit.group(0) if hit else None
 
 
+def head_commit():
+    """(sha, branch) of HEAD when the tree is clean, else (None, branch): a SHA is a restart point
+    (HOM-396) only when the checks ran on exactly that commit."""
+    try:
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        branch = None if branch == "HEAD" else branch
+        if git("status", "--porcelain").strip():
+            return None, branch
+        return git("rev-parse", "HEAD").strip(), branch
+    except (subprocess.CalledProcessError, OSError):
+        return None, None
+
+
 def record(results, base, issue):
     """One CHECK_PASSED/CHECK_FAILED per oracle (passes first, so the last event of a red run is
     a failure). Never fails the caller."""
@@ -114,8 +128,10 @@ def record(results, base, issue):
                 r["ok"] = False
                 r["failed"].append(script)
         session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+        sha, branch = head_commit()
         for r in sorted(per.values(), key=lambda r: not r["ok"]):
             data = {"oracle": r["oracle"], "kind": r["kind"], "base": base}
+            data.update({k: v for k, v in (("sha", sha), ("branch", branch)) if v})
             if r["failed"]:
                 data["failed"] = r["failed"]
             zd.append(zd.make("CHECK_PASSED" if r["ok"] else "CHECK_FAILED", issue, session,

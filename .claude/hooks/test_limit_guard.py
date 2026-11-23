@@ -333,6 +333,17 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.progress("bogus").returncode, 2)
         self.assertEqual(self.progress("implement", "--criteria", "x").returncode, 2)
 
+    def test_progress_writes_stage_event(self):
+        # HOM-396: a stage with an issue is a replay point in the ledger
+        ledger = os.path.join(self.tmp, "zdarzenia.jsonl")
+        self.env["ZDARZENIA_PLIK"] = ledger
+        self.assertEqual(self.progress("plan", "--issue", "HOM-396").returncode, 0)
+        with open(ledger) as f:
+            ev = [json.loads(l) for l in f]
+        self.assertEqual([(e["type"], e["issue"], e["session"], e["data"]["stage"]) for e in ev],
+                         [("execution.stage.reached", "HOM-396", "sess-1234", "plan")])
+        self.assertEqual(ev[0]["source"], "limit-guard")
+
 
 if __name__ == "__main__":
     unittest.main()

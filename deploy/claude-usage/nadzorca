@@ -12,9 +12,13 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      limit, file collisions with open PRs and live sessions) and collects candidate issues only
      from its `executable: true` rows: the queue file first, then Linear, not skipped since their
      last update. Matrix error → no starts this tick (fail closed);
-  4. only when something needs a decision (asking-owner without a parked ask, stalled or
-     uncertain session, new candidates for a free slot) runs one short `claude -p` without
-     tools, settings or MCP: Sonnet, Opus only when a stalled/uncertain session's log has to
+  4. a `stalled` session of an issue is not judged by a model (HOM-396): the tick stops it and
+     starts a clean one with `handoff-par --od dobry` (restart from the last good state in the
+     event ledger; no good state yet → a plain handoff), same domain as the stalled title;
+     at most MAX_RESTARTS per issue in 24 h (state.json `restarts`), then the model judges it;
+  5. only when something needs a decision (asking-owner without a parked ask, uncertain
+     session, new candidates for a free slot) runs one short `claude -p` without
+     tools, settings or MCP: Sonnet, Opus only when an uncertain session's log has to
      be judged. The model answers in JSON; the script stops sessions, parks asks in Linear
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
      The script orders the starts: queue position, then Linear priority; the model's order only
@@ -71,6 +75,7 @@ IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
 WAIT_LABEL = "czeka-na-właściciela"
 ASK_MARK = "Dla właściciela"
 SNOOZE_MIN = 60          # a stalled/uncertain session the model chose to leave: ask again after
+MAX_RESTARTS = 2         # stalled restarts of one issue per 24 h before the model judges (HOM-396)
 SKIP_H = 12              # a skipped issue comes back after this, or at once when it is updated
 MAX_CANDIDATES = 6       # issues shown to the model per tick
 TEXT_CAP = 1500          # chars of description / last comment / log tail per item
@@ -182,7 +187,7 @@ class State:
                 self.d = json.load(f)
         except (OSError, ValueError):
             self.d = {}
-        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", []), ("czeka", {})):
+        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", []), ("czeka", {}), ("restarts", {})):
             self.d.setdefault(k, v)
 
     def save(self):
@@ -308,10 +313,22 @@ def wait_report(events, czeka, t, days=30, zd=None):
     return head
 
 
+def domain_of(name):
+    """Domain from a handoff title `HOM-5 · impl · #1` (impl when unknown)."""
+    parts = [p.strip() for p in (name or "").split("·")]
+    return parts[1] if len(parts) > 2 and parts[1] in DOMAINS else "impl"
+
+
+def restart_model(domain):
+    """Model of a restarted session, by the routing rule of the decision step."""
+    return "sonnet" if domain in ("docs", "research", "ops", "deploy") else "opus"
+
+
 def plan_sessions(sessions, linear, state, t):
     """Split live sessions into mechanical stops and items for the model.
-    Returns (stops, decide, busy): stops = [(id, issue, why)], decide = [item], busy = ids."""
-    stops, decide, busy = [], [], []
+    Returns (stops, decide, busy, restarts): stops = [(id, issue, why)], decide = [item],
+    busy = ids, restarts = [session] (stalled sessions of an issue, HOM-396)."""
+    stops, decide, busy, restarts = [], [], [], []
     snooze = state.d["snooze"]
     for s in sessions:
         if ignored(s.get("name")):
@@ -328,12 +345,19 @@ def plan_sessions(sessions, linear, state, t):
                 decide.append({**s, "issue": issue, "need": "asking-owner without a parked ask"})
             continue
         busy.append(sid)
+        if st == "stalled" and issue:
+            recent = [x for x in state.d["restarts"].get(issue, [])
+                      if parse_iso(x) > t - dt.timedelta(hours=24)]
+            state.d["restarts"][issue] = recent
+            if len(recent) < MAX_RESTARTS:
+                restarts.append({**s, "issue": issue})  # HOM-396: ledger, not a model
+                continue
         if st in ("stalled", "uncertain"):
             until = snooze.get(sid)
             if until and parse_iso(until) > t:
                 continue
             decide.append({**s, "issue": issue, "need": f"{st}: judge the log tail"})
-    return stops, decide, busy
+    return stops, decide, busy, restarts
 
 
 def candidates(linear, state, live_issues, matrix, limit=MAX_CANDIDATES, t=None):
@@ -507,6 +531,21 @@ class Actions:
             return 0
         return self._macierz.log_changes(list(rows.values()), events, source="nadzorca")
 
+    def restart(self, r):
+        """HOM-396: a clean session for a stalled one, from the last good state of the ledger;
+        handoff exit 2 (no restart point yet) → a plain handoff."""
+        if self.dry:
+            return 0, "dry-run"
+        domain = domain_of(r.get("name"))
+        prompt = (f"The previous session {r['id']} on {r['issue']} stalled ({cap(r.get('reason', ''), 120)}) "
+                  "and the supervisor stopped it. Continue from the last good state in the issue "
+                  "state block; do not repeat what the stalled session tried. " + TAIL)
+        base = [HANDOFF, "--model", restart_model(domain), "--issue", r["issue"], "--domain", domain]
+        code, out, err = self.runner(base + ["--od", "dobry", prompt])
+        if code == 2:
+            code, out, err = self.runner(base + [prompt])
+        return code, (out or err).strip()
+
     def log_tail(self, sid):
         code, out, _ = self.runner([CLAUDE, "logs", sid])
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
@@ -517,12 +556,25 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     t = t or now()
     rec = {"ts": iso(t), "stopped": [], "started": [], "skipped": [], "notes": [], "model": None,
            "cost_usd": None}
-    stops, decide, busy = plan_sessions(sessions, linear, state, t)
+    stops, decide, busy, restarts = plan_sessions(sessions, linear, state, t)
     ledger = (lambda *a, **k: None) if getattr(act, "dry", False) else zdarzenie
     for sid, issue, why in stops:
         if act.stop(sid):
             rec["stopped"].append(f"{sid} {issue or '?'} ({why})")
             ledger("SESSION_STOPPED", issue, sid, why=why)
+    for r in restarts:  # HOM-396: stalled → stop, restart from the last good state
+        if not act.stop(r["id"]):
+            rec["notes"].append(f"{r['issue']}: stop {r['id']} failed, no restart")
+            continue
+        rec["stopped"].append(f"{r['id']} {r['issue']} (stalled)")
+        ledger("SESSION_STOPPED", r["issue"], r["id"], why="stalled: restart from last good state")
+        code, msg = act.restart(r)
+        state.d["restarts"].setdefault(r["issue"], []).append(iso(t))
+        if code == 0:
+            rec.setdefault("restarted", []).append(f"{r['issue']} {domain_of(r.get('name'))}")
+        else:
+            busy.remove(r["id"])
+            rec["notes"].append(f"{r['issue']}: restart exit {code}: {cap(msg, 160)}")
     track_waits(linear, state, ledger, t, rec)
     live = [s for s in sessions if s["id"] in busy]
     live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
@@ -544,7 +596,8 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
         else:
             rec["notes"].append(f"handoff --check exit {code}: {cap(msg, 160)}")
     if not decide and not cands:
-        rec["summary"] = "bez zmian" if not rec["stopped"] else f"zatrzymane: {len(rec['stopped'])}"
+        rec["summary"] = ("bez zmian" if not rec["stopped"] else f"zatrzymane: {len(rec['stopped'])}"
+                          + (f", wznowione: {len(rec['restarted'])}" if rec.get("restarted") else ""))
         return rec
     for d in decide:
         if d["state"] in ("stalled", "uncertain"):
