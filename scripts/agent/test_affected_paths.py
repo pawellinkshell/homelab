@@ -170,7 +170,7 @@ class Cli(Base):
     def call(self, argv, env=None):
         out, err = io.StringIO(), io.StringIO()
         # compute(repo=REPO) binds the real repo at import, so patch its default too: a real service
-        # folder (e.g. jellyfin, class C agent.yaml) must not change the fake repo's answer (HOM-488).
+        # folder (e.g. jellyfin, class C agent.yaml) must not change the fake repo's answer (HOM-489).
         with mock.patch.object(AP, "REPO", self.repo), mock.patch.dict(os.environ, env or {}), \
                 mock.patch.object(AP.compute, "__defaults__", (self.repo, None)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
