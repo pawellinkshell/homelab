@@ -47,7 +47,38 @@ class KontekstTest(unittest.TestCase):
                          [("backup", "service", "nightly-backup")])
         self.assertEqual(K.targets(["Smart-Home"], "Obszar: smart-home"),
                          [("smart-home", "domain", "home")])  # dedup, case-insensitive
-        self.assertEqual(K.targets(["immich", "Bug"], "obszar w tekście: paperless"), [])
+        self.assertEqual(K.targets(["immich", "Bug"], "obszar w tekście: backup"), [])
+
+    def test_targets_from_paths(self):
+        # HOM-513: no label or Obszar line → one agent whose write_paths cover the named paths
+        self.assertEqual(K.targets([], "Fix `deploy/paperless/compose.yaml` timeouts"),
+                         [("paths", "service", "paperless")])
+        self.assertEqual(K.targets([], "see deploy/paperless/ and docs/dokumenty.md."),
+                         [("paths", "service", "paperless")])
+        # several agents → no guess, path_agents lists them
+        text = "deploy/paperless/x and deploy/firefly/y"
+        self.assertEqual(K.targets([], text), [])
+        self.assertEqual(K.path_agents(text), ["firefly", "paperless"])
+        # a mapped label wins over paths; an unmapped one leaves the fallback on
+        self.assertEqual(K.targets(["Obszar/backup"], "deploy/paperless/x"),
+                         [("backup", "service", "nightly-backup")])
+        self.assertEqual(K.targets(["Obszar/dokumenty"], "deploy/paperless/x"),
+                         [("paths", "service", "paperless")])
+        self.assertEqual(K.name_agents("usługi krytyczne i poczta"), [])
+        self.assertEqual(K.targets([], "no paths here"), [])
+        # no path → agent name as a whole word; paths win over names
+        self.assertEqual(K.targets([], "Daty Paperless są złe"), [("paths", "service", "paperless")])
+        self.assertEqual(K.targets([], "Paperless i Firefly"), [])
+        self.assertEqual(K.targets([], "Paperless: deploy/firefly/x"), [("paths", "service", "firefly")])
+        self.assertEqual(K.name_agents("paperless-ngx homelab.home"), [])
+        self.assertEqual(K.task_text({"title": "T", "description": None}), "T\n")
+        self.assertIn("paths or names in the task → service `paperless`", K.build(K.targets([], "deploy/paperless/a")))
+
+    def test_covers(self):
+        self.assertTrue(K._covers("deploy/x/**", "deploy/x"))
+        self.assertTrue(K._covers("deploy/x/**", "deploy/x/a/b.py"))
+        self.assertFalse(K._covers("deploy/x/**", "deploy/xy/a"))
+        self.assertTrue(K._covers("docs/finanse*.md", "docs/finanse-raport.md"))
 
     def test_labels_of_takes_only_obszar_group(self):
         i = {"labels": {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},

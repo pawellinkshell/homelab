@@ -347,7 +347,7 @@ def bounded_context(i):
         return "", [], []
     try:
         k = kontekst_mod()
-        tgts = k.targets(k.labels_of(i), i.get("description") or "")
+        tgts = k.targets(k.labels_of(i), k.task_text(i))
         if not tgts:
             return "", [], []
         return k.build(tgts) + "\n", k.deny_mcp(tgts), [f"{kind}:{n}" for _, kind, n in tgts]

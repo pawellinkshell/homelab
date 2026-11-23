@@ -3,7 +3,12 @@
 
 A task names its service or domain with a Linear label in the group „Obszar”
 (Obszar/<label>) or with a line `Obszar: <label>` in its description. The mapping
-label → folder lives only in .ai/cezar/obszary.yaml. For a service the block holds
+label → folder lives only in .ai/cezar/obszary.yaml. Without either (HOM-513), repo
+paths named in the title or description (deploy/…, scripts/…, docs/…, .ai/…) pick the
+agent whose agent.yaml `write_paths` cover them; with no path, an agent folder name of
+4+ characters as a whole word (e.g. „Paperless”; COMMON_WORDS such as „krytyczne”
+never). A label outside the mapping does not stop this fallback. Only when exactly one agent matches;
+several give no block and `path_agents()` lists them (never guessed). For a service the block holds
 the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
 ...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
 for a domain the domain file and the paths of its service folders. The block tells
@@ -23,6 +28,7 @@ Usage:
                                                         # <git dir>/cezar-kontekst.md, exit 0
 """
 import argparse
+import fnmatch
 import importlib.util
 import json
 import os
@@ -80,7 +86,47 @@ def targets(labels=(), text=""):
         kind = "service" if entry.get("service") else "domain" if entry.get("domain") else None
         if kind:
             out.append((key, kind, entry[kind]))
+    if not out:
+        found = path_agents(text)
+        if len(found) == 1:
+            out.append(("paths", "service", found[0]))
     return out
+
+
+PATH_RE = re.compile(r"(?<![\w/.-])((?:deploy|scripts|docs|\.ai)/[\w./*-]+)")
+
+
+def _covers(pattern, path):
+    """True when a write_paths pattern covers a repo path (dir/** = the dir and below)."""
+    path = path.rstrip("/").rstrip(".")
+    if pattern.endswith("/**"):
+        base = pattern[:-3]
+        return path == base or path.startswith(base + "/")
+    return fnmatch.fnmatchcase(path, pattern)
+
+
+def path_agents(text=""):
+    """Sorted agent folders whose write_paths cover a repo path named in the text."""
+    paths = PATH_RE.findall(text or "")
+    out = set()
+    if not paths:
+        return name_agents(text)
+    for d in sorted((REPO / ".ai/cezar/services").iterdir()):
+        wp = agent(d.name).get("write_paths") or []
+        if any(_covers(str(w), p) for w in wp for p in paths):
+            out.add(d.name)
+    return sorted(out)
+
+
+# Folder names that are ordinary Polish words in task text: never matched by name.
+COMMON_WORDS = {"bramka", "krytyczne", "metryki", "poczta", "pytania", "smoke", "wymiana", "zdrowie"}
+
+
+def name_agents(text=""):
+    """Sorted agent folders (name of 4+ chars, not a common word) named as a whole word."""
+    low = (text or "").lower()
+    return sorted(d.name for d in (REPO / ".ai/cezar/services").iterdir()
+                  if len(d.name) >= 4 and d.name not in COMMON_WORDS and re.search(rf"(?<![\w/-]){re.escape(d.name)}(?![\w/-])", low))
 
 
 def agent(service):
@@ -184,7 +230,8 @@ def build(tgts, max_chars=None):
     if not tgts:
         return ""
     max_chars = MAX_CHARS if max_chars is None else max_chars
-    head = [f"{MARK}: " + "; ".join(f"Obszar/{l} → {k} `{n}`" for l, k, n in tgts) + ".",
+    head = [f"{MARK}: " + "; ".join(f"{'paths or names in the task' if l == 'paths' else 'Obszar/' + l} → {k} `{n}`"
+                                  for l, k, n in tgts) + ".",
             "This block replaces .ai/okf/index.md for this task: do not read the OKF index or "
             "other cards unless the task leaves this context; read docs/ and code by range only "
             "for what the files below lack. Speak the domain's language (glossary below)."]
@@ -220,7 +267,7 @@ def build(tgts, max_chars=None):
     return out + f"--- end of {MARK} ---\n"
 
 
-_LINEAR_Q = """query($id: String!) { issue(id: $id) { description labels { nodes { name parent { name } } } } }"""
+_LINEAR_Q = """query($id: String!) { issue(id: $id) { title description labels { nodes { name parent { name } } } } }"""
 
 
 def linear_issue(issue):
@@ -233,7 +280,12 @@ def linear_issue(issue):
         i = None
     if not i:
         return None, None
-    return labels_of(i), i.get("description") or ""
+    return labels_of(i), task_text(i)
+
+
+def task_text(i):
+    """Title and description of a Linear issue dict: the text routing looks at."""
+    return f"{i.get('title') or ''}\n{i.get('description') or ''}"
 
 
 def labels_of(issue):
@@ -280,7 +332,9 @@ def cezar(task=None):
     if not tgts:
         if path and path.exists():
             path.unlink()
-        print("kontekst: the task names no Obszar from .ai/cezar/obszary.yaml; agent reads the OKF index")
+        many = path_agents(task)
+        extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
+        print(f"kontekst: the task names no Obszar from .ai/cezar/obszary.yaml{extra}; agent reads the OKF index")
         return 0
     text = build(tgts)
     if path:
@@ -314,7 +368,9 @@ def main(argv=None):
         print("\n".join(deny_mcp(tgts)))
         return 0
     if not tgts:
-        print("kontekst: no Obszar from .ai/cezar/obszary.yaml", file=sys.stderr)
+        many = path_agents(text)
+        extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
+        print(f"kontekst: no Obszar from .ai/cezar/obszary.yaml{extra}", file=sys.stderr)
         return 3
     print(build(tgts), end="")
     return 0
