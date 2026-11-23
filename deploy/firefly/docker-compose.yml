@@ -102,7 +102,7 @@ services:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     environment:
       AUTO_IMPORT_SECRET: ${FIREFLY_AUTOIMPORT_SECRET:-}
-      # Only for the currency fix of foreign payments (PayPal).
+      # Currency fix of foreign payments (PayPal) and merging own transfers (HOM-545: PUT, DELETE).
       FIREFLY_TOKEN: ${FIREFLY_IMPORTER_TOKEN:-}
     volumes:
       - ./eb_sync.py:/app/eb_sync.py:ro
