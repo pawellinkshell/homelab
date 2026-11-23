@@ -203,6 +203,13 @@ class ServiceFolders(unittest.TestCase):
         for kind in c.AGENT_KINDS:
             self.assertEqual(c.validate_services(self.make(self.folder(agent_yaml=f"service: foo\nkind: {kind}\n"))), [])
 
+    def test_agent_byte_budget(self):
+        # HOM-517: card.md + generated.md together; at the limit passes, one byte over fails
+        room = c.AGENT_MAX_BYTES - len(SERVICE_CARD.encode())
+        self.assertEqual(c.validate_services(self.make(self.folder(generated_md="x" * room))), [])
+        errs = c.validate_services(self.make(self.folder(generated_md="x" * (room + 1))))
+        self.assertTrue(any("card.md + generated.md" in e and "limit" in e for e in errs), errs)
+
     def test_domain_must_list_service(self):
         files = self.folder()
         files[".ai/cezar/domains/things.yaml"] = "domain: things\nservices: [bar]\n"
