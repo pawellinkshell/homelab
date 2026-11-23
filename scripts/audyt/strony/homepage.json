@@ -811,6 +811,16 @@
      "scripts/audyt/buduj.py + app-deploy homepage",
      "—"
     ],
+    "Audyt homelaba / Jak przechodzi zmiana": [
+     "homepage (audyt)",
+     "CT 109 krytyczne",
+     "3000",
+     "tylko link (strona statyczna /audyt)",
+     "—",
+     "—",
+     "scripts/audyt/buduj.py + app-deploy homepage",
+     "—"
+    ],
     "Audyt homelaba / Przypadki użycia": [
      "homepage (audyt)",
      "CT 109 krytyczne",

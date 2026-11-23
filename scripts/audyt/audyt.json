@@ -1,8 +1,8 @@
 {
  "meta": {
-  "date": "2026-11-20",
+  "date": "2026-11-23",
   "commit": "1cf3be7",
-  "issue": "HOM-415"
+  "issue": "HOM-502"
  },
  "layers": [
   {
@@ -3171,30 +3171,6 @@
    "id": "R02"
   },
   {
-   "kind": "okf-vs-code",
-   "desc": "Karta: owner-inbox ensure w crontabie co 10 min, ale crontab -l konta claude go nie zawiera (jest node-update, glos-przejecia, zdarzenia-hostow, archiwizuj). Do potwierdzenia.",
-   "severity": "high",
-   "area": "sesje-agentow",
-   "id": "R03",
-   "issue": "HOM-418"
-  },
-  {
-   "kind": "okf-vs-code",
-   "desc": "handoff-par jest w ~/.local/bin (881 B), ale nie w repo; nadzorca i docs od niego zależą, brak źródła pod kontrolą wersji.",
-   "severity": "med",
-   "area": "sesje-agentow",
-   "id": "R04",
-   "issue": "HOM-418"
-  },
-  {
-   "kind": "no-schedule",
-   "desc": "User crontab (node-update, zdarzenia-hostow, archiwizuj, glos-przejecia) nie ma manifestu w repo, tylko komentarze HOM.",
-   "severity": "low",
-   "area": "sesje-agentow",
-   "id": "R05",
-   "issue": "HOM-418"
-  },
-  {
    "kind": "other",
    "desc": "Pełna lista kontroli w pr-checks.yml nie zweryfikowana (czytano tylko początek); lista w kroku run_checks z karty.",
    "severity": "low",
@@ -3222,14 +3198,6 @@
    "severity": "med",
    "area": "dostep-do-hostow",
    "id": "R09"
-  },
-  {
-   "kind": "no-schedule",
-   "desc": "Cron archiwizacji 04:20 jest tylko w crontab CT 103, brak pliku w repo (deploy); nie odtworzysz go z repo.",
-   "severity": "med",
-   "area": "cezar",
-   "id": "R10",
-   "issue": "HOM-418"
   },
   {
    "kind": "okf-vs-code",
@@ -3287,14 +3255,6 @@
    "severity": "low",
    "area": "kopie",
    "id": "R18"
-  },
-  {
-   "kind": "no-schedule",
-   "desc": "Harmonogram vzdump (02:00, retencja) jest tylko w /etc/pve/jobs.cfg, poza repo; brak testu zgodności z kartą.",
-   "severity": "med",
-   "area": "kopie",
-   "id": "R19",
-   "issue": "HOM-418"
   },
   {
    "kind": "other",
@@ -3440,14 +3400,6 @@
    "id": "R56"
   },
   {
-   "kind": "other",
-   "desc": "Cron pon 06:40 instalowany ręcznie (przejecia.py --zainstaluj-cron), nie w repo/manifeście; obecność wpisu w CT 103 niezweryfikowana",
-   "severity": "med",
-   "area": "glos",
-   "id": "R58",
-   "issue": "HOM-418"
-  },
-  {
    "kind": "manual-to-automate",
    "desc": "Wgrywanie ha-zdania/ do VM 100 ręczne; deploy/glos/manifest.json wdraża tylko docker-compose.yml i zdania/pl/homelab.yaml",
    "severity": "med",
@@ -3476,14 +3428,6 @@
    "severity": "low",
    "area": "glos",
    "id": "R62"
-  },
-  {
-   "area": "sesje-agentow",
-   "kind": "no-schedule",
-   "severity": "med",
-   "desc": "Crontab CT 103 (node-update 05:25, przejęcia pon 06:40, zdarzenia-hostow co 15 min, archiwizuj 04:20) nie ma pliku w repo: po odtworzeniu CT 103 harmonogramy trzeba odtworzyć z pamięci.",
-   "id": "R65",
-   "issue": "HOM-418"
   }
  ],
  "presets": [
@@ -3563,27 +3507,39 @@
   {
    "name": "Sesja agenta",
    "kind": "auto",
-   "short": "handoff uruchamia sesję w CT 103 z modelem i limitem",
-   "source": "scripts/agent/handoff, docs/agent-handoff.md, .claude/hooks/limit-guard.py",
-   "desc": "Jedna sesja = jedno zadanie. handoff sprawdza limity (5 h, tydzień, dzienny), czy inna sesja nie ma tego zadania (exit 8) i uruchamia sesję w tle z przypiętym modelem. Nadzorca co 20 min pilnuje kolejki.",
+   "short": "macierz wykonywalności, potem handoff uruchamia sesję w CT 103",
+   "source": "scripts/agent/macierz, scripts/agent/handoff, scripts/agent/kontekst, docs/agent-handoff.md",
+   "desc": "Jedna sesja = jedno zadanie. Przed startem macierz wykonywalności (bez modelu) sprawdza, czy zadanie nie czeka na Ciebie, nie jest zablokowane, nie przekroczyło budżetu i czy jest wolne miejsce. handoff dokłada kontekst domeny i stan zadania z Linear, a tempo startów zależy od zapasu okna limitu.",
    "points": [
     {
-     "name": "handoff: limity, model, tytuł HOM-xx · domena · #n",
+     "name": "Macierz wykonywalności: blocked / running / ready",
      "kind": "auto",
-     "when": "koniec jednostki pracy lub ~150k tokenów kontekstu"
+     "when": "przed każdym startem (HOM-382)"
     },
     {
-     "name": "limit-guard zapisuje etapy (plan → done)",
+     "name": "Budżet zadania: 8 przebiegów Cezara, 5 USD, 12 startów",
      "kind": "auto",
-     "when": "każda sesja z handoff"
+     "when": "liczone od ostatniej Twojej odpowiedzi (HOM-392)"
     },
     {
-     "name": "Nadzorca uruchamia następne zadania (do 4 równolegle)",
+     "name": "Tempo startów z zapasu okna limitu",
      "kind": "auto",
-     "when": "co 20 min, gdy włączony przez właściciela"
+     "when": "nadzorca i handoff (HOM-383)"
+    },
+    {
+     "name": "Kontekst domeny i stan zadania w poleceniu sesji",
+     "kind": "auto",
+     "when": "etykieta Obszar/… lub linia „Obszar:” (HOM-381, HOM-343)"
+    },
+    {
+     "name": "Wznowienie od ostatniego dobrego stanu z dziennika",
+     "kind": "auto",
+     "when": "sesja #2 i dalsze (HOM-396)"
     }
    ],
    "gates": [
+    "macierz wykonywalności",
+    "budżet zadania",
     "limity handoff (exit 3/4/6/7/8/9)",
     "model zawsze podany"
    ]
@@ -3601,6 +3557,11 @@
      "when": "przed każdym PR"
     },
     {
+     "name": "Agent Cezara edytuje tylko swój Bounded Context",
+     "kind": "auto",
+     "when": "macierz akcji w CT 104 (HOM-395)"
+    },
+    {
      "name": "Karta OKF aktualizowana w tym samym PR",
      "kind": "auto",
      "when": "zmiana zachowania w zakresie karty"
@@ -3613,7 +3574,8 @@
    ],
    "gates": [
     "run_checks",
-    "deploy-docs (deploy/ bez docs = błąd)"
+    "deploy-docs (deploy/ bez docs = błąd)",
+    "macierz akcji"
    ]
   },
   {
@@ -3621,7 +3583,7 @@
    "kind": "auto",
    "short": "GitHub Actions na runnerze CT 105",
    "source": ".github/workflows/pr-checks.yml, deploy/gh-runner",
-   "desc": "Jeden self-hosted runner w CT 105: zadanie Linear w PR, gitleaks, mapa IP, Homepage, docker compose config, mkdocs --strict, oracles z macierzy. Agent sam pilnuje wyniku i naprawia czerwone CI.",
+   "desc": "Jeden self-hosted runner w CT 105: zadanie Linear w PR, gitleaks, mapa IP, Homepage, docker compose config, mkdocs --strict. Czerwone CI wraca do sesji agenta z przyciętym logiem, a konflikt z main timer co 5 min scala sam.",
    "points": [
     {
      "name": "Kontrole PR (gitleaks, IP, Homepage, compose, mkdocs)",
@@ -3629,9 +3591,14 @@
      "when": "każdy push do PR"
     },
     {
-     "name": "Agent czyta wynik przez gh run list --branch",
+     "name": "Czerwone CI: uwaga z logiem w sesji agenta",
      "kind": "auto",
-     "when": "po każdym pushu; gh pr checks nie działa z tokenem agenta"
+     "when": "raz na head SHA (HOM-397)"
+    },
+    {
+     "name": "Konflikt z main: merge main i kontrole bez sesji",
+     "kind": "auto",
+     "when": "pr-powiadomienia co 5 min (HOM-351)"
     },
     {
      "name": "Brak minut Actions = 2 s porażka bez kroków",
@@ -3686,7 +3653,7 @@
     {
      "name": "Klasa C lub compose: prośba „Dla właściciela”",
      "kind": "hybrid",
-     "when": "pliki właściciela; etykieta czeka-na-właściciela"
+     "when": "pliki właściciela; etykieta czeka-na-właściciela, czas czekania w dzienniku (HOM-441)"
     },
     {
      "name": "Renovate: obrazy nie-major w stosach [apps]",
@@ -3720,7 +3687,7 @@
     {
      "name": "Wdrożenie ręczne",
      "kind": "manual",
-     "when": "stosy spoza listy (np. firefly, spliit, zdrowie, vaultwarden) i claude-gate"
+     "when": "komponenty właściciela (claude-gate) i stosy spoza [apps]"
     }
    ],
    "gates": [
@@ -3733,7 +3700,7 @@
    "kind": "auto",
    "short": "stan kontenerów, homelab-smoke co 30 min",
    "source": "deploy/smoke, scripts/smoke",
-   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi, homelab-renowacja wdraża obrazy Renovate i cofa przy błędzie.",
+   "desc": "app-deploy sprawdza stan kontenerów po compose up. homelab-smoke co 30 min sprawdza usługi. homelab-renowacja wdraża obrazy Renovate, robi smoke i cofa przy błędzie (także firefly, spliit, filebrowser, Power Tools).",
    "points": [
     {
      "name": "Sprawdzenie stanu po app-deploy",
@@ -3753,6 +3720,38 @@
    ],
    "gates": [
     "smoke"
+   ]
+  },
+  {
+   "name": "Dziennik i metryki",
+   "kind": "auto",
+   "short": "każdy krok zostawia zdarzenie; co tydzień metryki i higiena",
+   "source": "scripts/agent/zdarzenie, scripts/agent/zdarzenia-hostow, scripts/higiena, .ai/okf/agent-workflow.md",
+   "desc": "Dziennik zdarzeń w CT 103 dostaje wpis z każdego etapu: start, kontrole, CI, przegląd, scalenie, wdrożenie, kopie. Z niego liczą się metryki fabryki, czas czekania na Ciebie i odtworzenie decyzji macierzy.",
+   "points": [
+    {
+     "name": "Zdarzenia hostów (wdrożenia, kopie) co 15 min",
+     "kind": "auto",
+     "when": "timer ct103-zdarzenia-hostow (HOM-386)"
+    },
+    {
+     "name": "Metryki: First-Pass Yield, poprawki, prośby, koszt",
+     "kind": "auto",
+     "when": "poniedziałek 07:10 (HOM-406)"
+    },
+    {
+     "name": "Przegląd higieny repo przez Cezara",
+     "kind": "auto",
+     "when": "co tydzień (HOM-405)"
+    },
+    {
+     "name": "Replay decyzji macierzy na historii",
+     "kind": "auto",
+     "when": "na żądanie, przy zmianie reguł (HOM-384)"
+    }
+   ],
+   "gates": [
+    "dziennik tylko dopisuje"
    ]
   },
   {
@@ -4699,7 +4698,7 @@
   },
   "fabryka": {
    "tytul": "Ciemna fabryka",
-   "opis": "Droga jednej zmiany od pomysłu w Linear do działającej usługi. Większość etapów agenci robią sami; sześciokąty to bramki, które zatrzymują zmianę, a czerwone pola to miejsca, gdzie potrzebny jesteś Ty."
+   "opis": "Droga jednej zmiany od pomysłu w Linear do działającej usługi. Większość etapów agenci robią sami, a każdy krok zostawia zdarzenie w dzienniku. Sześciokąty to bramki, które zatrzymują zmianę, a czerwone pola to miejsca, gdzie potrzebny jesteś Ty."
   },
   "przypadki": {
    "tytul": "Przypadki użycia",
@@ -5009,6 +5008,17 @@
     "etap": "Pomysł i zadanie"
    },
    {
+    "id": "macierz",
+    "tekst": "Macierz wykonywalności:<br/>wolno startować?",
+    "rodzaj": "auto",
+    "ksztalt": "romb"
+   },
+   {
+    "id": "czeka",
+    "tekst": "Czeka: na Ciebie, inne zadanie,<br/>budżet albo wolne miejsce",
+    "rodzaj": "hybrid"
+   },
+   {
     "id": "sesja",
     "etap": "Sesja agenta"
    },
@@ -5028,7 +5038,7 @@
    },
    {
     "id": "naprawa",
-    "tekst": "Naprawa CI<br/>pr-powiadomienia, do 3 prób",
+    "tekst": "Naprawa CI<br/>log wraca do sesji, konflikt scala timer",
     "rodzaj": "hybrid"
    },
    {
@@ -5087,6 +5097,10 @@
     "rodzaj": "auto"
    },
    {
+    "id": "dziennik",
+    "etap": "Dziennik i metryki"
+   },
+   {
     "id": "przekazanie",
     "tekst": "handoff albo archiwum sesji",
     "rodzaj": "auto",
@@ -5096,8 +5110,23 @@
   "krawedzie": [
    [
     "pomysl",
-    "sesja",
+    "macierz",
     ""
+   ],
+   [
+    "macierz",
+    "sesja",
+    "tak"
+   ],
+   [
+    "macierz",
+    "czeka",
+    "nie"
+   ],
+   [
+    "czeka",
+    "macierz",
+    "następny tik"
    ],
    [
     "sesja",
@@ -5196,6 +5225,11 @@
    ],
    [
     "checkpoint",
+    "dziennik",
+    ""
+   ],
+   [
+    "dziennik",
     "przekazanie",
     ""
    ]

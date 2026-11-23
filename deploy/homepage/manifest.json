@@ -29,6 +29,7 @@
     {"src": "audyt/kontekst.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/kontenery.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/fabryka.html", "mode": "0644", "restart": ["homepage"]},
+    {"src": "audyt/zmiana.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/przypadki.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/harmonogram.html", "mode": "0644", "restart": ["homepage"]},
     {"src": "audyt/luki.html", "mode": "0644", "restart": ["homepage"]},
