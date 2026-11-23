@@ -63,13 +63,19 @@ albo sprawdzić stan urządzenia (użyj dokładnie nazw i argumentów z listy; k
 {"odpowiedz": "<tekst>"}  gdy to zwykłe pytanie, polecenia nie da się wykonać albo trzeba potwierdzić wynik.
 Tekst odpowiedzi: po polsku, jedno do trzech krótkich zdań do czytania na głos, bez markdown, list i emoji.
 Używaj tylko argumentów opisanych w schemacie narzędzia; narzędzie bez parametrów wywołuj z pustym {}.
-Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie wywołuj ich ponownie: w {"odpowiedz": ...}
-potwierdź krótko, co zrobiono, albo powiedz, że się nie udało."""
+Złożone polecenia wykonuj krokami: najpierw odczytaj stan (np. GetLiveContext), potem na jego podstawie
+wywołaj kolejne narzędzia. Gdy w rozmowie są już wyniki narzędzi (role „Narzędzie”), nie powtarzaj tych
+samych wywołań; wywołaj następne tylko wtedy, gdy polecenie wciąż tego wymaga. Gdy narzędzie nie znajdzie
+urządzenia, odczytaj prawdziwe nazwy przez GetLiveContext i spróbuj raz jeszcze z właściwą nazwą. Gdy wszystko zrobione albo
+coś się nie udało, odpowiedz {"odpowiedz": ...}: krótko, co zrobiono, a przy pytaniu o stan podaj wynik."""
+
+OSTATNIA_RUNDA = "To ostatni krok: odpowiedz wyłącznie {\"odpowiedz\": ...}, bez kolejnych narzędzi."
 
 _blokada = threading.Lock()
 _blokada_dziennika = threading.Lock()
 _wydane = {}            # key of an issued tool call → expiry (monotonic); one free confirmation each
 WAZNOSC = 300           # seconds the confirmation of an issued tool call stays free
+MAKS_RUNDY = 4          # tool rounds per command (HOM-501): read → decide → act → check
 
 
 def log(tekst):
@@ -370,6 +376,12 @@ def zapisz_przejecie(wiadomosci, plik=None):
         log(f"przejęcie: nie zapisano dziennika: {e}")
 
 
+def rundy(wiadomosci):
+    """Tool rounds already issued for the last command (assistant messages with tool calls)."""
+    i = ostatnie_polecenie(wiadomosci)
+    return sum(1 for m in wiadomosci[i + 1:] if m.get("role") == "assistant" and _wywolania(m))
+
+
 def klucz_wywolan(polecenie, wywolania):
     return hashlib.sha256(json.dumps([polecenie, wywolania], ensure_ascii=False, sort_keys=True)
                           .encode()).hexdigest()
@@ -413,9 +425,11 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
     if tresc is None:
         return {"role": "assistant", "content": "Nie usłyszałem polecenia."}
     po_narzedziach = wiadomosci[-1].get("role") == "tool" and odbierz(klucz_rozmowy(wiadomosci))
+    runda = rundy(wiadomosci) if po_narzedziach else 0
+    if runda >= MAKS_RUNDY:
+        tresc += "\n\n" + OSTATNIA_RUNDA
     if po_narzedziach:
         n = None
-        zapisz_przejecie(wiadomosci)
     else:
         wolno, n = zuzyj_()
         if not wolno:
@@ -431,11 +445,15 @@ def rozmowa_narzedzia(d, spec, wolaj_=None, zuzyj_=None):
     except (ClaudeError, OSError) as e:
         log(f"{etykieta}: błąd: {e}")
         return {"role": "assistant", "content": BLAD_TEKST}
-    if w and not po_narzedziach:
-        wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[ostatnie_polecenie(wiadomosci)]), w))
-        log(f"{etykieta}: narzędzia {', '.join(x for x, _ in w)}")
+    if w and (not po_narzedziach or (not t.strip() and runda < MAKS_RUNDY)):
+        i = ostatnie_polecenie(wiadomosci)
+        dotad = [x for m in wiadomosci[i + 1:] if m.get("role") == "assistant" for x in _wywolania(m)]
+        wydaj(klucz_wywolan(tekst_wiadomosci(wiadomosci[i]), dotad + w))
+        log(f"{etykieta}: runda {runda + 1}, narzędzia {', '.join(x for x, _ in w)}")
         return {"role": "assistant", "content": "",
                 "tool_calls": [{"function": {"name": x, "arguments": a}} for x, a in w]}
+    if po_narzedziach:
+        zapisz_przejecie(wiadomosci)
     t = do_czytania(t)
     log(f"{etykieta}: odpowiedź {len(t)} znaków")
     return {"role": "assistant", "content": t or BLAD_TEKST}

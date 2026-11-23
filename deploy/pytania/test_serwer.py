@@ -217,6 +217,38 @@ class Narzedzia(unittest.TestCase):
         zuzyj.assert_called_once()
         self.assertFalse(os.path.exists(self.log))
 
+    def test_multi_round_command_counts_once_and_logs_all_calls(self):
+        # HOM-501: read state, then act, then answer; one counter unit, one log line
+        zuzyj = mock.Mock(return_value=(True, 3))
+        r1 = [{"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "HassLightSet", "arguments": {"name": "odczyt"}}}]},
+            {"role": "tool", "content": "stan: salon on"}]
+        serwer.rozmowa_narzedzia({"messages": self.CMD}, self.SPEC, zuzyj_=zuzyj, wolaj_=self.odpowiedz_claude(
+            '{"tool_calls": [{"name": "HassLightSet", "arguments": {"name": "odczyt"}}]}'))
+        m = serwer.rozmowa_narzedzia({"messages": self.CMD + r1}, self.SPEC, zuzyj_=zuzyj, wolaj_=self.odpowiedz_claude(
+            '{"tool_calls": [{"name": "HassLightSet", "arguments": {"name": "salon", "brightness": 0}}]}'))
+        self.assertEqual(m["tool_calls"][0]["function"]["arguments"]["name"], "salon")
+        self.assertFalse(os.path.exists(self.log))
+        r2 = [{"role": "assistant", "content": "", "tool_calls": [m["tool_calls"][0]]}, {"role": "tool", "content": "ok"}]
+        m = serwer.rozmowa_narzedzia({"messages": self.CMD + r1 + r2}, self.SPEC, zuzyj_=zuzyj,
+                                     wolaj_=self.odpowiedz_claude('{"odpowiedz": "Zgaszone w salonie."}'))
+        self.assertEqual(m["content"], "Zgaszone w salonie.")
+        zuzyj.assert_called_once()
+        with open(self.log, encoding="utf-8") as f:
+            e = json.loads(f.read())
+        self.assertEqual([x["arguments"]["name"] for x in e["narzedzia"]], ["odczyt", "salon"])
+
+    def test_last_round_forces_text_answer(self):
+        msgs = list(self.CMD)
+        for k in range(serwer.MAKS_RUNDY):
+            msgs += [{"role": "assistant", "content": "", "tool_calls": [
+                {"function": {"name": "HassLightSet", "arguments": {"name": str(k)}}}]}, {"role": "tool", "content": "ok"}]
+        serwer.wydaj(serwer.klucz_rozmowy(msgs))
+        m = serwer.rozmowa_narzedzia({"messages": msgs}, self.SPEC, zuzyj_=mock.Mock(),
+                                     wolaj_=self.odpowiedz_claude('{"tool_calls": [{"name": "HassLightSet", "arguments": {}}]}'))
+        self.assertNotIn("tool_calls", m)
+        self.assertIn(serwer.OSTATNIA_RUNDA, self.prompty[0][0])
+
     def test_confirmation_is_free_once_and_expires(self):
         k = serwer.klucz_wywolan("cmd", [("HassLightSet", {"a": 1})])
         serwer.wydaj(k, teraz_=100)
@@ -303,6 +335,30 @@ class WynikNarzedzia(unittest.TestCase):
              {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "homeassistant__GetLiveContext", "arguments": {}}}]},
              {"role": "tool", "content": json.dumps({"data": {"result": self.kontekst(150)}})}]
         self.assertIn("Urządzenie 149", serwer.zapytanie_narzedzia(w, spec))
+
+
+class Zestaw(unittest.TestCase):
+    # HOM-501: the replay harness drives the tool loop against the simulated home, no Claude
+    def test_scripted_two_round_case_passes(self):
+        import zestaw
+        with open(zestaw.PLIK, encoding="utf-8") as f:
+            z = json.load(f)
+        odp = iter(['{"tool_calls": [{"name": "GetLiveContext", "arguments": {}}]}',
+                    '{"tool_calls": [{"name": "HassTurnOn", "arguments": {"area": "balkon", "domain": ["light"]}}]}',
+                    '{"odpowiedz": "Włączyłem światło na balkonie."}'])
+        p = {"pytanie": "Jeśli zimno na balkonie, zapal tam.", "stan": {"light.swiatlo_balkon": "on"}, "zawiera": ["balkon"]}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(serwer, "PRZEJECIA", os.path.join(d, "p")), \
+                mock.patch.object(serwer, "log"):
+            w = zestaw.przypadek(p, z["dom"], lambda tresc, system=None: next(odp))
+        self.assertTrue(w["ok"], w["bledy"])
+        self.assertEqual(w["rundy"], 2)
+
+    def test_unknown_name_is_a_match_error(self):
+        import zestaw
+        d = zestaw.Dom([{"id": "switch.a", "nazwa": "Gniazdo A", "obszar": "x", "domena": "switch", "stan": "off"}])
+        self.assertIn("error", d.wykonaj("HassTurnOn", {"name": "ekspres"}))
+        d.wykonaj("HassTurnOn", {"name": "gniazdo a"})
+        self.assertEqual(d.stan("switch.a"), "on")
 
 
 class Atrapa(unittest.TestCase):
