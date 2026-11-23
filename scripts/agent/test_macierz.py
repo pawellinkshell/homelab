@@ -121,6 +121,74 @@ class EvaluateTest(unittest.TestCase):
                                         "HOM-7", "HOM-10", "HOM-11"])
 
 
+class BudgetTest(unittest.TestCase):
+    """HOM-392: runs, cost and sessions per issue, from the ledger."""
+
+    def end(self, n, run, usd, pr=None, status="failed", krok="verdict", issue=True):
+        e = ev("execution.cezar_run." + ("finished" if status == "done" else status), n, run=run,
+               workflow="homelab-pr", status=status, koszt_usd=usd, krok=krok, pr=pr)
+        if not issue:
+            e["issue"] = None
+        return e
+
+    def test_counts_own_runs_pr_reviews_and_sessions_once(self):
+        evs = [ev("RUN_STARTED", 1), ev("RUN_STARTED", 1),
+               self.end(1, "aaaaaaaa", 0.5, pr=300),
+               self.end(1, "aaaaaaaa", 0.7, pr=300),               # resumed run: one run, max cost
+               ev("REVIEW_FAIL", 1, pr=300, run="bbbbbbbb-1111", sha="s1", cost_usd=0.4),
+               self.end(1, "bbbbbbbb", 0.4, pr=300, issue=False),   # the same review run imported
+               self.end(1, "cccccccc", 0.3, pr=300, issue=False),   # pr-review run of the PR
+               self.end(1, "dddddddd", 9.0, pr=999, issue=False),   # another issue's PR
+               ev("RUN_STARTED", 2)]
+        b = mz.budget(evs, "HOM-1")
+        self.assertEqual((b["runs"], b["usd"], b["sessions"], b["prs"]), (3, 1.4, 2, ["300"]))
+        self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "bbbbbbbb", "cccccccc"])
+        self.assertEqual(b["items"][1]["status"], "failed")  # the import's status wins over FAIL
+
+    def test_owner_answer_starts_a_new_budget(self):
+        evs = [self.end(1, f"r{n:07d}", 1.0) for n in range(9)]
+        self.assertEqual(mz.over_budget(mz.budget(evs, "HOM-1")),
+                         ["9 przebiegów Cezara > 8", "9.00 USD Cezara > 5.00"])
+        evs.append(ev(mz.ANSWERED, 1, how="label"))
+        evs.append(self.end(1, "zzzzzzzz", 1.0))
+        b = mz.budget(evs, "HOM-1")
+        self.assertEqual((b["runs"], b["usd"], mz.over_budget(b)), (1, 1.0, []))
+
+    def test_budget_rule_blocks_and_is_logged(self):
+        inputs = copy.deepcopy(BASE)
+        inputs["events"] += [self.end(5, f"r{n:07d}", 0.1) for n in range(9)]
+        inputs["events"] += [ev("RUN_STARTED", 6)] * 13
+        r = rows(inputs)
+        self.assertEqual((r["HOM-5"]["status"], rules(r["HOM-5"])[0]), ("blocked", "budget"))
+        self.assertEqual([x["detail"] for x in r["HOM-6"]["reasons"] if x["rule"] == "budget"],
+                         ["13 sesji > 12"])
+        self.assertNotIn("budget", rules(r["HOM-10"]))  # 5 reviews, 0 cost: under the limit
+        logged = dict((i, d) for t, i, d in mz.changes(list(r.values()), []))
+        self.assertIn("budget: 9 przebiegów Cezara > 8", logged["HOM-5"]["key"]["reasons"])
+
+    def test_report_is_a_valid_owner_ask_with_diff(self):
+        evs = [ev("REVIEW_FAIL", 1, pr=300, run="r1aaaaaa", sha="a" * 40, cost_usd=0.5),
+               ev("REVIEW_FAIL", 1, pr=300, run="r2aaaaaa", sha="b" * 40, cost_usd=0.5),
+               self.end(1, "r3aaaaaa", 0.2, krok="tests")]
+        b = mz.budget(evs, "HOM-1")
+        text = mz.budget_report("HOM-1", b, ["x"])
+        self.assertIn(f'compare/{"a" * 40}...{"b" * 40} (PR #300)', text)
+        self.assertIn("Gdzie padało: pr-review ×2, tests ×1", text)
+        self.assertEqual(text, mz.budget_report("HOM-1", b, ["x"]))
+        inbox = os.path.join(HERE, "owner-inbox")
+        r = subprocess.run([sys.executable, inbox, "check", "-"], input=text, capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_report_lists_only_the_last_runs(self):
+        evs = [self.end(1, f"r{n:07d}", 0.1) for n in range(13)]
+        text = mz.budget_report("HOM-1", mz.budget(evs, "HOM-1"), ["x"])
+        self.assertIn("… i 3 wcześniejszych przebiegów", text)
+        self.assertNotIn("r0000002", text)
+        self.assertIn("r0000012", text)
+        self.assertIn("brak dwóch różnych commitów", text)
+
+
 class DeterminismTest(unittest.TestCase):
     def test_same_inputs_same_output(self):
         a = mz.evaluate(copy.deepcopy(BASE))
