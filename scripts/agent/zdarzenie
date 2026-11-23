@@ -30,16 +30,21 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
     zdarzenie noc YYYY-MM-DD [--json]   # backup steps of one night and what is missing
     zdarzenie czekanie [--days 30] [--json]   # owner answer times: median, longest (HOM-441)
     zdarzenie typy [--json]             # the event types, their meaning and new name (HOM-442)
+    zdarzenie metryki [--tydzien [YYYY-Www]] [--json] [--koszty PATH] [--opublikuj]
+                                        # factory metrics: FPY, fixes, owner asks, cost (HOM-406)
 
 Callers (handoff, nadzorca, pr-review, automerge, pr-powiadomienia) run `dodaj` through a wrapper that never
 fails them: a ledger error is a warning on stderr, the caller goes on.
 
-Exit codes: 0 ok, 2 bad usage or unknown type, 3 ledger write/read error, 4 no events.
+Exit codes: 0 ok, 2 bad usage or unknown type, 3 ledger write/read error, 4 no events,
+5 Linear error while publishing the weekly metrics.
 """
 import argparse
 import datetime as dt
 import errno
 import fcntl
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -77,6 +82,9 @@ TYPES = {
     "factory.okf_card.verified": (None, "every claim of an OKF card matched its code; the card got "
                                   "a verified event (data: card, claims, sha); written by "
                                   "scripts/okf/claims.py verify"),
+    # HOM-406: the weekly factory metrics (zdarzenie metryki --tydzien --opublikuj).
+    "factory.metrics.published": (None, "the weekly factory metrics were posted as a status "
+                                  "update of Linear project P-HOM-16 (data: tydzien, url)"),
     # HOM-405: the weekly hygiene review (the issue's HYGIENE_REPORT, named per HOM-442); no issue
     # of its own, `issue` = the created report issue or null when nothing was confirmed.
     "factory.hygiene.reported": (None, "the repo hygiene review finished (data: skan, sha, kandydaci, "
@@ -115,6 +123,7 @@ TYPES = {
     "BACKUP_STEP_FAILED": (None, "a backup step ended with an error (data: noc, krok, opis)"),
 }
 ANSWERED = "factory.owner_ask.answered"
+PUBLISHED = "factory.metrics.published"
 
 # HOM-442: names of the old (UPPER_CASE) types in the convention <context>.<noun>.<past verb>
 # (decision .ai/okf/decisions/event-names.md). A reading aid only: old types stay what is
@@ -172,6 +181,7 @@ KEY_FIELDS = {
     "DEPLOYED": ("id",),
     "DEPLOY_FAILED": ("id",),
     "ROLLED_BACK": ("id",),
+    PUBLISHED: ("tydzien",),                      # zdarzenie metryki: Linear project update
     "factory.hygiene.reported": ("skan",),       # higiena: one Linear report issue per scan
 }
 
@@ -683,6 +693,279 @@ def cmd_typy(a):
     return 0
 
 
+# ---------- factory metrics (HOM-406) ----------
+
+METRICS_PROJECT = "13bc7ef5-9837-4df3-b653-684743b5846f"   # Linear P-HOM-16 (dark factory)
+TASK_COST = os.environ.get("ZDARZENIA_KOSZTY", "/var/lib/claude-usage/tasks.json")
+FIX_TYPES = ("REVIEW_FAIL", "CI_FAILED")
+# Why the owner had to step in. MERGE_REFUSED counts only for reasons only the owner can
+# clear (class C, removals outside docs/, compose/runtime files); a refusal for pending CI
+# or a missing review is the agent's to fix and no owner ask.
+# Markers of scripts/agent/automerge refusal reasons that only the owner can clear.
+OWNER_CLASS = ("class C", "not class A or B", "outside docs/")
+OWNER_RUNTIME = ("compose", ".env file")
+ASK_REASONS = ("merge klasy C", "merge plików runtime", "czerwone CI", "prośba nadzorcy",
+               "prośba w Linear")
+
+
+def _ts(e):
+    try:
+        t = dt.datetime.fromisoformat((e.get("ts") or "").replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+    return t if t.tzinfo else None
+
+
+def ask_reason(e):
+    """Owner-ask reason of one event (one of ASK_REASONS), or None when it is no ask. Pure."""
+    t = e.get("type")
+    if t == "AUTOFIX_GAVE_UP":
+        return "czerwone CI"
+    if t == "OWNER_ASKED":
+        return "prośba nadzorcy"
+    if t == ANSWERED:
+        return "prośba w Linear"
+    if t == "MERGE_REFUSED":
+        reasons = " ".join(str(r) for r in (e.get("data") or {}).get("reasons") or [])
+        if any(m in reasons for m in OWNER_CLASS):
+            return "merge klasy C"
+        if any(m in reasons for m in OWNER_RUNTIME):
+            return "merge plików runtime"
+    return None
+
+
+def _pr(e):
+    p = (e.get("data") or {}).get("pr")
+    if isinstance(p, bool):
+        return None
+    try:
+        return int(p)
+    except (TypeError, ValueError):
+        return None
+
+
+def metrics(events, start=None, end=None, costs=None):
+    """Factory metrics of events with start <= ts < end (aware datetimes, None = open). Pure.
+
+    - fpy: of the PRs whose first review verdict is in the window, the share with no
+      REVIEW_FAIL and no CI_FAILED up to `end` (PASS and green CI the first time).
+    - poprawki: REVIEW_FAIL + CI_FAILED of a PR up to its merge, averaged over the PR_MERGED
+      events in the window (only automerge writes PR_MERGED; owner merges are not in the ledger).
+    - wlasciciel: of the issues with a RUN_STARTED in the window, the share with an owner ask
+      (ask_reason) in the window, and the issues per reason.
+    - koszt: per merged PR, the pr-review cost_usd of the PR from the ledger; plus, for the
+      issues `costs` ({issue: usd}, task-cost tasks.json) knows, the whole task cost."""
+    def inside(e):
+        t = _ts(e)
+        return t is not None and (start is None or t >= start) and (end is None or t < end)
+
+    upto = [e for e in events if _ts(e) is not None and (end is None or _ts(e) < end)]
+    first_verdict, fixes_of, review_usd, merged = {}, {}, {}, {}
+    for e in upto:
+        pr = _pr(e)
+        if pr is None:
+            continue
+        if e["type"] in ("REVIEW_PASS", "REVIEW_FAIL"):
+            first_verdict.setdefault(pr, e)
+            c = (e.get("data") or {}).get("cost_usd")
+            if isinstance(c, (int, float)) and not isinstance(c, bool):
+                review_usd.setdefault(pr, []).append((_ts(e), c))
+        if e["type"] in FIX_TYPES:
+            fixes_of.setdefault(pr, []).append(_ts(e))
+        if e["type"] == "PR_MERGED" and inside(e):
+            merged.setdefault(pr, e)
+    cohort = sorted(pr for pr, e in first_verdict.items() if inside(e))
+    first_pass = [pr for pr in cohort if not fixes_of.get(pr)]
+
+    fixes, rev_cost, task_cost = [], [], []
+    for pr, e in sorted(merged.items()):
+        at = _ts(e)
+        fixes.append(sum(1 for t in fixes_of.get(pr, []) if t <= at))
+        rev_cost.append(sum(c for t, c in review_usd.get(pr, []) if t <= at))
+        if costs and e.get("issue") in costs:
+            task_cost.append(costs[e["issue"]])
+
+    tasks = {e.get("issue") for e in events
+             if e.get("type") == "RUN_STARTED" and e.get("issue") and inside(e)}
+    by_reason = {r: set() for r in ASK_REASONS}
+    for e in events:
+        r = ask_reason(e)
+        if r and e.get("issue") in tasks and inside(e):
+            by_reason[r].add(e["issue"])
+    asked = set().union(*by_reason.values())
+
+    def avg(xs):
+        return round(sum(xs) / len(xs), 2) if xs else None
+
+    def share(a, b):
+        return round(100.0 * a / b, 1) if b else None
+
+    return {
+        "od": start.isoformat() if start else None, "do": end.isoformat() if end else None,
+        "fpy": {"prs": len(cohort), "pierwszy_raz": len(first_pass),
+                "pct": share(len(first_pass), len(cohort))},
+        "poprawki": {"zmergowane": len(merged), "suma": sum(fixes), "na_pr": avg(fixes)},
+        "wlasciciel": {"zadania": len(tasks), "z_prosba": len(asked),
+                       "pct": share(len(asked), len(tasks)),
+                       "powody": {r: len(v) for r, v in by_reason.items() if v}},
+        "koszt": {"przeglad_usd_na_pr": avg(rev_cost), "zadanie_usd_na_pr": avg(task_cost),
+                  "zadania_z_kosztem": len(task_cost)},
+        "zdarzen": sum(1 for e in events if inside(e)),
+    }
+
+
+def load_costs(path):
+    """{issue: usd} from task-cost tasks.json (HOM-175); {} when missing or unreadable."""
+    try:
+        with open(os.path.expanduser(path)) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for t in (d.get("tasks") or []) if isinstance(d, dict) else []:
+        if isinstance(t, dict) and t.get("issue") and isinstance(t.get("usd"), (int, float)):
+            out[t["issue"]] = t["usd"]
+    return out
+
+
+def _tz():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Europe/Warsaw")
+    except Exception:  # no tz database: the local offset
+        return dt.datetime.now().astimezone().tzinfo
+
+
+def week_bounds(label=None, today=None):
+    """(label, start, end) of ISO week `YYYY-Www` in Europe/Warsaw; no label = the last
+    complete week before `today` (a date). ValueError on a bad label."""
+    if label:
+        m = re.fullmatch(r"(\d{4})-W(\d{2})", label)
+        if not m:
+            raise ValueError("week must look like 2026-W47, got %r" % label)
+        monday = dt.date.fromisocalendar(int(m.group(1)), int(m.group(2)), 1)
+    else:
+        today = today or dt.datetime.now(_tz()).date()
+        monday = today - dt.timedelta(days=today.weekday() + 7)
+    y, w, _ = monday.isocalendar()
+    start = dt.datetime.combine(monday, dt.time(), _tz())
+    end = dt.datetime.combine(monday + dt.timedelta(days=7), dt.time(), _tz())
+    return "%d-W%02d" % (y, w), start, end
+
+
+def _pct(v):
+    return "-" if v is None else "%.0f%%" % v
+
+
+def _num(v, unit=""):
+    return "-" if v is None else ("%.2f" % v).replace(".", ",") + unit
+
+
+def _trend(cur, prev, unit, better_up=True):
+    """' (↑ +12 pp, lepiej)' against the previous period; '' when one side has no value."""
+    if cur is None or prev is None:
+        return ""
+    d = cur - prev
+    if abs(d) < 0.005:
+        return " (bez zmian)"
+    num = ("%+.2f" % d).rstrip("0").rstrip(".").replace(".", ",")
+    return " (%s %s%s, %s)" % ("↑" if d > 0 else "↓", num, unit,
+                               "lepiej" if (d > 0) == better_up else "gorzej")
+
+
+def render(m, prev=None, title=None):
+    """Polish Markdown summary of metrics(); with `prev` the trend to the previous period."""
+    def was(sect, key):
+        return ((prev or {}).get(sect) or {}).get(key)
+
+    f, pop, w, k = m["fpy"], m["poprawki"], m["wlasciciel"], m["koszt"]
+    out = ["**%s**" % title, ""] if title else []
+    out.append("* First-Pass Yield: %s (%d z %d PR z PASS i zielonym CI za pierwszym razem)%s"
+               % (_pct(f["pct"]), f["pierwszy_raz"], f["prs"],
+                  _trend(f["pct"], was("fpy", "pct"), " pp")))
+    out.append("* Poprawki na zmergowany PR: %s (poprawki: %d w %d PR, REVIEW_FAIL + CI_FAILED)%s"
+               % (_num(pop["na_pr"]), pop["suma"], pop["zmergowane"],
+                  _trend(pop["na_pr"], was("poprawki", "na_pr"), "", better_up=False)))
+    reasons = ", ".join("%s: %d" % (r, n) for r, n in w["powody"].items()) or "brak"
+    out.append("* Zadania z prośbą do właściciela: %s (%d z %d; %s)%s"
+               % (_pct(w["pct"]), w["z_prosba"], w["zadania"], reasons,
+                  _trend(w["pct"], was("wlasciciel", "pct"), " pp", better_up=False)))
+    cost = "przegląd %s" % _num(k["przeglad_usd_na_pr"], " USD")
+    cost += _trend(k["przeglad_usd_na_pr"], was("koszt", "przeglad_usd_na_pr"), " USD",
+                   better_up=False)
+    if k["zadanie_usd_na_pr"] is not None:
+        cost += "; całe zadanie %s (%d PR z task-cost)" % (
+            _num(k["zadanie_usd_na_pr"], " USD"), k["zadania_z_kosztem"])
+    out.append("* Koszt na zmergowany PR: %s" % cost)
+    out += ["", "Zmergowane PR = tylko automerge (zdarzenie PR_MERGED); merge właściciela nie "
+            "trafia do dziennika. Koszt to szacunek po cenach API (abonament go pokrywa)."]
+    return "\n".join(out)
+
+
+class PublishError(Exception):
+    pass
+
+
+_PROJECT_UPDATE = """mutation($i: ProjectUpdateCreateInput!) {
+  projectUpdateCreate(input: $i) { success projectUpdate { id url } } }"""
+
+
+def _linear_post(body):
+    """Post `body` as a status update of P-HOM-16 with scripts/agent/linear; returns its url."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linear")
+    loader = importlib.machinery.SourceFileLoader("linear_api", path)
+    spec = importlib.util.spec_from_loader("linear_api", loader)
+    lin = importlib.util.module_from_spec(spec)
+    loader.exec_module(lin)
+    try:
+        r = lin.gql(_PROJECT_UPDATE, {"i": {"projectId": METRICS_PROJECT, "body": body}})
+    except lin.Fail as e:
+        raise PublishError(str(e))
+    return ((r.get("projectUpdateCreate") or {}).get("projectUpdate") or {}).get("url")
+
+
+def publish(label, body, events, post=None):
+    """Post the summary of week `label` once (ledger key `factory.metrics.published:
+    tydzien=…`), then record PUBLISHED. Returns ('posted'|'seen', url)."""
+    seen = find_key(events, key_of(PUBLISHED, data={"tydzien": label}))
+    if seen:
+        return "seen", (seen.get("data") or {}).get("url")
+    url = (post or _linear_post)(body)
+    append(make(PUBLISHED, source="zdarzenie", data={"tydzien": label, "url": url}))
+    return "posted", url
+
+
+def cmd_metryki(a):
+    if a.opublikuj and a.tydzien is None:
+        raise ValueError("--opublikuj needs --tydzien")
+    events, _ = read()
+    costs = load_costs(a.koszty)
+    prev = title = None
+    if a.tydzien is None:
+        m = metrics(events, costs=costs)
+    else:
+        label, start, end = week_bounds(None if a.tydzien == "ostatni" else a.tydzien)
+        m = metrics(events, start, end, costs)
+        prev = metrics(events, start - dt.timedelta(days=7), start, costs)
+        m["tydzien"] = label
+        title = "Metryki fabryki, tydzień %s (%s – %s), trend do poprzedniego tygodnia" % (
+            label, start.date().isoformat(), (end - dt.timedelta(days=1)).date().isoformat())
+    if a.json:
+        print(json.dumps({"teraz": m, "poprzednio": prev}, ensure_ascii=False))
+    else:
+        print(render(m, prev, title))
+    if a.opublikuj:
+        try:
+            state, url = publish(m["tydzien"], render(m, prev, title), events)
+        except PublishError as e:
+            print("zdarzenie: Linear: %s" % e, file=sys.stderr)
+            return 5
+        print("%s: %s %s" % (m["tydzien"], "opublikowano" if state == "posted"
+                              else "już opublikowane", url or ""), file=sys.stderr)
+        return 0  # an empty week is still a published week (the timer unit must not fail)
+    return 0 if m["zdarzen"] else 4
+
+
 def issue_arg(s):
     if not ISSUE_RE.fullmatch(s):
         raise argparse.ArgumentTypeError("issue must look like HOM-123")
@@ -745,6 +1028,15 @@ def main(argv=None):
     p = sub.add_parser("typy", help="event types with their <context>.<noun>.<past verb> name")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_typy)
+    p = sub.add_parser("metryki", help="factory metrics: FPY, fixes, owner asks, cost (HOM-406)")
+    p.add_argument("--tydzien", nargs="?", const="ostatni", metavar="YYYY-Www",
+                   help="one ISO week (default the last complete one) and the trend to the week "
+                        "before; without it the whole ledger")
+    p.add_argument("--koszty", default=TASK_COST, help="task-cost tasks.json (missing = ledger only)")
+    p.add_argument("--opublikuj", action="store_true",
+                   help="post the week once as a status update of Linear project P-HOM-16")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_metryki)
     a = ap.parse_args(argv)
     try:
         return a.fn(a)

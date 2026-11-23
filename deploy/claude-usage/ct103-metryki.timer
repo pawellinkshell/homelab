@@ -1,0 +1,10 @@
+[Unit]
+Description=Metryki fabryki: tydzien do projektu P-HOM-16, poniedzialek 07:10 (HOM-406)
+
+[Timer]
+OnCalendar=Mon *-*-* 07:10:00
+Persistent=true
+Unit=ct103-zadanie@metryki.service
+
+[Install]
+WantedBy=timers.target
