@@ -89,6 +89,10 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose up -d && cat ts-state/x'",
         "sudo pct exec 109 -- sh -c 'docker exec $(docker ps -qf name=vault) cat /data/db.sqlite3'",
         "sudo pct exec 109 -- sh -c 'docker cp $C:/data /tmp/x'",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose run --rm vaultwarden cat /data/db.sqlite3'",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml run --rm vaultwarden sh",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose exec vault sh'",
+        "sudo pct exec 109 -- sh -c 'cd /opt//vaultwarden && tar c .'",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",

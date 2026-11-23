@@ -81,15 +81,15 @@ SECRET_PATHS = [
     # HOM-476: the vault lives in CT 109 (HOM-370; CT 101 keeps a stopped copy). The rules hold for any
     # guest: inside the stack directory only the compose file (and its `.bak-pr<n>` copies) may be named,
     # the directory itself only as a `cd` / `--project-directory` target (not `tar`, `cp -r`, `pct pull`),
-    # and no command runs inside the vault containers (`docker exec`/`cp`/`attach`/`export`, compose exec).
+    # and no command runs inside the vault containers (`docker exec`/`run`/`cp`/`attach`/`export`, compose exec/run).
     (r"(?<!\bcd )(?<!--project-directory )(?<!--project-directory=)/opt/vaultwarden/?(?=$|[\s'\";|)&>:,])"
      r"|(?<![\w-])vaultwarden/+(?=[^\s'\";|)&>])(?!(docker-compose\.ya?ml(\.bak[\w.-]*)?|server)(?=$|[\s'\";|)&>:]))",
      "vault stack files beyond its compose file (Vaultwarden, HOM-476)"),
-    (r"\bdocker\b[^;|&\n]*\b(exec|cp|attach|export|commit|debug)\b[^;|&\n]*vaultwarden",
+    (r"\bdocker\b[^;|&\n]*\b(exec|run|cp|attach|export|commit|debug)\b[^;|&\n]*vaultwarden",
      "the vault containers from inside (docker exec/cp; Vaultwarden, HOM-476)"),
-    # After `cd` into the stack every later command must be `docker compose` (`cd /opt/vaultwarden && tar c .`
+    # After `cd` into the stack every later command must be `docker compose` without exec/run/cp (`cd /opt/vaultwarden && tar c .`
     # would read it all); the chain ends at the end of the text or of the quoted `sh -c` argument.
-    (r"\bcd\s+/opt/vaultwarden/?(?![\w/.-])(?!\s*(?:(?:&&|;|\n)\s*docker\s+compose\s[^;&|\n'\"]*)*\s*(?:$|['\")]))",
+    (r"\bcd\s+/opt/vaultwarden/?(?![\w/.-])(?!\s*(?:(?:&&|;|\n)\s*docker\s+compose\s(?![^;&|\n'\"]*\b(?:exec|run|cp|attach|export|commit|debug)\b)[^;&|\n'\"]*)*\s*(?:$|['\")]))",
      "the vault stack directory with a command other than `docker compose` (Vaultwarden, HOM-476)"),
     (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "agent vault key or vault CLI session (HOM-134)"),
