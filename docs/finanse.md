@@ -292,6 +292,10 @@ Zasady:
 - Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
 
+### Kafelek Spliit na panelu
+
+Kafelek „Rozliczenia (Spliit)” (strona Finanse panelu Homepage) pokazuje każdą grupę Spliit z pliku `/opt/firefly/sekrety/spliit` (`grupa=`, kolejne grupy w `grupy=` po przecinku; grupy testowej `test=` nie): sumę wydatków, udział i zapłaconą kwotę Twoją i Wiki oraz saldo (kto komu ile oddaje, tak jak w Spliit). Spłaty między wami nie wchodzą do sumy. Dane odświeża co 5 minut kontener `paragony` ([HOM-541](https://linear.app/pawel-linkshell-homelab/issue/HOM-541)); identyfikatory grup zostają w CT 101, panel dostaje tylko nazwy i kwoty.
+
 ### Podsumowanie miesiąca (etap 3)
 
 Na liście paragonów kliknij **Podsumowanie miesiąca →** (w domu [http://192.168.51.12:8100/homelab/paragony/miesiac](http://192.168.51.12:8100/homelab/paragony/miesiac)). Strona pokazuje bieżący miesiąc (albo ostatni z paragonami), a u góry są odnośniki do poprzednich miesięcy. Dla wybranego miesiąca widzisz:

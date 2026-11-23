@@ -131,5 +131,52 @@ class Logos(unittest.TestCase):
             self.assertIn(key, self.h.LOGO)
 
 
+class SpliitTile(unittest.TestCase):
+    """GET /api/spliit (HOM-541): rows per Spliit group from the paragony state file."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.h = laduj.hoststats({"HOSTSTATS_SPLIIT": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
+
+    def render(self, stan=None, now=NOW):
+        if stan is not None:
+            with open(os.path.join(self.tmp.name, "spliit.json"), "w") as f:
+                json.dump(stan, f)
+        return [(r["nazwa"], r["stan"]) for r in self.h.spliit_render(now)["pozycje"]]
+
+    def grupa(self, **kw):
+        g = {"nazwa": "Mieszkanie", "waluta": "zł", "wydatki": 3, "suma": 188448,
+             "ja": {"imie": "Jan", "udzial": 185196, "zaplacil": 188448, "saldo": 3252},
+             "partnerka": {"imie": "Wika", "udzial": 3252, "zaplacil": 0, "saldo": -3252},
+             "splaty": [{"od": "Wika", "do": "Jan", "kwota": 3252}]}
+        g.update(kw)
+        return g
+
+    def test_no_file(self):
+        self.assertTrue(self.render()[0][1].startswith("⚪"))
+
+    def test_group_rows(self):
+        rows = self.render({"ok": True, "ts": NOW - 60, "grupy": [self.grupa()]})
+        self.assertEqual(rows, [
+            ("Mieszkanie", "1 884,48 zł · 3 wydatki"),
+            ("Jan", "udział 1 851,96 zł · zapłacone 1 884,48 zł"),
+            ("Wika", "udział 32,52 zł · zapłacone 0,00 zł"),
+            ("Saldo", "Wika → Jan 32,52 zł"),
+        ])
+
+    def test_settled_error_and_stale(self):
+        rows = self.render({"ok": True, "ts": NOW - 3600, "grupy": [
+            self.grupa(splaty=[], wydatki=1), {"nazwa": None, "blad": "Grupa Spliit z pliku sekretu nie istnieje."}]})
+        self.assertTrue(rows[0][1].startswith("⚠️ dane z"))
+        self.assertIn("1 wydatek", rows[1][1])
+        self.assertEqual(rows[4], ("Saldo", "✅ rozliczone"))
+        self.assertTrue(rows[5][1].startswith("❌ Grupa Spliit"))
+
+    def test_reader_error(self):
+        rows = self.render({"ok": False, "ts": NOW, "blad": "Blad: Brak pliku", "grupy": []})
+        self.assertEqual(rows, [("Spliit", "❌ Blad: Brak pliku")])
+
+
 if __name__ == "__main__":
     unittest.main()

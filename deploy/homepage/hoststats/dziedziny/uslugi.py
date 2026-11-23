@@ -10,6 +10,8 @@ Panel „Dom” (HOM-245): jedna linia stanu aplikacji rodziny z sond Gatusa; GE
 
 Dokumenty (HOM-163, HOM-242, HOM-331): terminy z Paperless i automat paragonów;
 GET /api/terminy, /api/terminy/wiersze, /api/terminy/ha, /api/paragony.
+
+Spliit (HOM-541): grupy, udziały i saldo z pliku stanu kontenera paragony; GET /api/spliit.
 """
 import datetime
 import json
@@ -488,3 +490,60 @@ def receipts_render(now=None):
     liczby = f"{n} {plural(n, 'paragon', 'paragony', 'paragonów')} · {ff} z transakcją w Firefly III"
     dzis = int(p.get("odczytane") or 0)
     return {"stan": stan, "liczby": liczby, "dzis": f"{dzis} {plural(dzis, 'odczyt', 'odczyty', 'odczytów')}"}
+
+
+# --- Spliit: groups, shares and balance (HOM-541) ------------------------------------------
+# The paragony container (Firefly stack, CT 101) reads every real Spliit group every 5 min and
+# writes /opt/firefly/stan/paragony/spliit.json (names and amounts in grosze, never group ids);
+# metryki-stan mirrors it here. GET /api/spliit → rows for a dynamic-list tile.
+
+SPLIIT_DIR = os.environ.get("HOSTSTATS_SPLIIT", "/data/stan/spliit")
+SPLIIT_STALE = 30 * 60       # s — refreshed every 5 min; older data means the reader stopped
+
+
+def _spliit_json():
+    try:
+        with open(os.path.join(SPLIIT_DIR, "spliit.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def kwota(gr, waluta="zł"):
+    """Grosze → „1 234,50 zł” (non-breaking space between thousands, as Polish banks print it)."""
+    gr = int(gr or 0)
+    zl, r = divmod(abs(gr), 100)
+    return f"{'−' if gr < 0 else ''}{zl:,}".replace(",", " ") + f",{r:02d} {waluta}"
+
+
+def spliit_group_rows(g):
+    if g.get("blad") or not g.get("nazwa"):
+        return [{"nazwa": g.get("nazwa") or "Grupa", "stan": f"❌ {str(g.get('blad') or 'brak danych')[:120]}"}]
+    w = g.get("waluta") or "zł"
+    n = int(g.get("wydatki") or 0)
+    rows = [{"nazwa": g["nazwa"], "stan": f"{kwota(g.get('suma'), w)} · {n} {plural(n, 'wydatek', 'wydatki', 'wydatków')}"}]
+    for kto in ("ja", "partnerka"):
+        o = g.get(kto) or {}
+        rows.append({"nazwa": o.get("imie") or "?",
+                     "stan": f"udział {kwota(o.get('udzial'), w)} · zapłacone {kwota(o.get('zaplacil'), w)}"})
+    splaty = [s for s in g.get("splaty") or [] if int(s.get("kwota") or 0) > 0]
+    saldo = " · ".join(f"{s.get('od')} → {s.get('do')} {kwota(s['kwota'], w)}" for s in splaty)
+    rows.append({"nazwa": "Saldo", "stan": saldo or "✅ rozliczone"})
+    return rows
+
+
+def spliit_render(now=None):
+    now = time.time() if now is None else now
+    s = _spliit_json()
+    if not s or not s.get("ts"):
+        return {"pozycje": [{"nazwa": "Spliit", "stan": "⚪ brak danych z grup (docs/finanse.md)"}]}
+    rows = []
+    if now - s["ts"] > SPLIIT_STALE:
+        rows.append({"nazwa": "Spliit", "stan": f"⚠️ dane z {when(s['ts'])}"})
+    if not s.get("ok"):
+        rows.append({"nazwa": "Spliit", "stan": f"❌ {str(s.get('blad') or 'błąd')[:120]}"})
+    for g in s.get("grupy") or []:
+        rows += spliit_group_rows(g)
+    if not rows:
+        rows.append({"nazwa": "Spliit", "stan": "⚪ brak grup w sekrecie"})
+    return {"pozycje": rows}
