@@ -79,6 +79,10 @@ Wyjątek dla API maszynowego w bloku usługi: `@maszyna remote_ip 192.168.51.10`
 
 Stos działał w CT 101; od [HOM-370](https://linear.app/pawel-linkshell-homelab/issue/HOM-370) jest w CT 109 `krytyczne` (`192.168.51.26`), żeby logowanie przeżyło awarię pamięci CT 101 ([HOM-359](https://linear.app/pawel-linkshell-homelab/issue/HOM-359)). Przeniesione razem: `data/`, `.env` i `homelab-ca.crt`. Adres dla ludzi się nie zmienił (`https://lab.home:1411`), więc passkeye działają dalej; zmienił się tylko cel Caddy. Stara kopia w CT 101 `/opt/pocket-id` jest zatrzymana (nie usunięta) do potwierdzenia przez właściciela.
 
+## Aktualizacje
+
+Obrazy (`pocket-id`, `oauth2-proxy`) śledzą Renovate i WUD, ale aktualizacja **nie wdraża się sama** (stos nie jest w `AUTO` w `scripts/smoke/renowacja.py`, powód w `RECZNE`, [HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)): Pocket ID przy starcie migruje bazę SQLite, a `app-rollback` przywraca tylko pliki compose, więc automatyczne wycofanie uruchomiłoby stary obraz na nowej bazie; awaria blokuje logowanie do wszystkich usług za `import sso`. PR Renovate scala właściciel. Potem agent w nocy (CT 109, 23:00–06:00 poza oknem backupu): `python3 scripts/smoke/wdroz.py pocket-id`, potem logowanie passkeyem. Gdy migracja bazy się nie uda, bazę przywraca się z nocnej kopii CT 109 (sekcja niżej). Do czasu wdrożenia stos jest na liście kafelka „Zgodność wdrożeń”. System CT 109: unattended-upgrades (`deploy/unattended-upgrades`).
+
 ## Kopia i odtwarzanie
 
 `vzdump` CT 109 zawiera `/opt/pocket-id` (baza w trybie WAL, kopia ze snapshotu jest spójna jak po wyłączeniu prądu). Odtworzenie pojedynczego stosu: zatrzymaj `docker compose down`, podmień `data/` i `.env` z kopii, `docker compose up -d`. `data/` bez pasującego `.env` jest bezużyteczne.
