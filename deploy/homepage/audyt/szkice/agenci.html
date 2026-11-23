@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Wąskie agenty — homelab</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--txt:#d8dde6;--mut:#8b93a3;--acc:#7aa2f7;--ok:#9ece6a;--warn:#e0af68;--bad:#f7768e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;grid-template-columns:300px 1fr;grid-template-rows:1fr auto;height:100vh}
+aside{grid-row:1/3;background:var(--panel);border-right:1px solid var(--line);padding:14px;overflow:auto}
+main{overflow:auto;position:relative}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:10px 14px;display:grid;grid-template-columns:1fr auto;gap:10px;max-height:34vh}
+h1{font-size:15px;margin:0 0 4px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:16px 0 6px}
+.sub{color:var(--mut);font-size:12px}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+button{background:#222734;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit}
+button.on{background:var(--acc);color:#0f1115;border-color:var(--acc);font-weight:600}
+label{display:flex;gap:7px;align-items:flex-start;margin:5px 0;cursor:pointer}
+.seg{display:flex;gap:0;margin:4px 0 8px}.seg button{border-radius:0;flex:1;padding:4px 6px;font-size:12px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+input[type=range]{width:100%}
+.meter{background:#10131a;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:6px}
+.bar{display:flex;height:16px;border-radius:4px;overflow:hidden;margin:6px 0}
+.bar div{height:100%}
+.legend span{display:inline-flex;align-items:center;gap:4px;margin-right:8px;font-size:11px;color:var(--mut)}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.big{font-size:22px;font-weight:700}
+.cmp{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+#prompt{font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;margin:0;color:#c0caf5}
+#copy{align-self:start}
+.cl{font-size:12px;margin:4px 0;padding:6px;background:#10131a;border-radius:6px;border:1px solid var(--line)}
+.cl b{color:var(--acc)}.cl button{float:right;padding:0 6px;font-size:11px}
+svg text{font-family:system-ui,sans-serif}
+.node{cursor:pointer}
+.node:hover rect{stroke:#fff}
+#detail{position:absolute;right:12px;top:12px;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:none;box-shadow:0 6px 24px #0008}
+#detail textarea{width:100%;height:60px;background:#10131a;color:var(--txt);border:1px solid var(--line);border-radius:6px;font:inherit;padding:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px}.kv span:nth-child(odd){color:var(--mut)}
+.tag{display:inline-block;font-size:10px;padding:1px 5px;border-radius:3px;margin-left:4px}
+.hw{padding:8px 20px 30px}.hw table{border-collapse:collapse;width:100%;font-size:12px}.hw th,.hw td{border:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top}.hw th{background:var(--panel);color:var(--mut)}.hw td.dev{background:#1b2030;font-weight:600}.hw .ok{color:var(--ok)}.hw .add{color:#bb9af7}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Wąskie agenty w homelabie</h1>
+  <div class="sub">Agent na usługę, host i bramkę, z własną pamięcią OKF. Kliknij węzeł, żeby zobaczyć jego kontekst i dodać uwagę.</div>
+
+  <h2>Widok</h2>
+  <div class="presets" id="presets"></div>
+
+  <h2>Granulacja agentów</h2>
+  <div class="seg" id="seg-gran"></div>
+
+  <h2>Dobór agenta do zadania</h2>
+  <div class="seg" id="seg-route"></div>
+
+  <h2>Co agent może czytać</h2>
+  <div class="seg" id="seg-read"></div>
+
+  <h2>Pamięć</h2>
+  <div class="seg" id="seg-mem"></div>
+
+  <h2>Format kart i pamięci</h2>
+  <div class="seg" id="seg-fmt"></div>
+  <label style="display:block">Limit karty usługi: <b id="budv"></b> KB
+    <input type="range" id="budget" min="2" max="30" step="1"></label>
+
+  <h2>Pokaż</h2>
+  <label><input type="checkbox" id="showMissing"> brakujące agenty (hosty, sieć, bezpieczeństwo)</label>
+  <label><input type="checkbox" id="showBaggage"> wspólny bagaż każdej sesji</label>
+
+  <h2>Start sesji — wybrany agent</h2>
+  <div class="meter">
+    <div class="sub" id="mname"></div>
+    <div class="big" id="mtok"></div>
+    <div class="bar" id="mbar"></div>
+    <div class="legend" id="mleg"></div>
+    <div class="cmp"><span>Dziś: <b id="mnow"></b></span><span>Oszczędność: <b id="msave"></b></span></div>
+  </div>
+  <div class="sub" style="margin-top:6px">Tokeny ≈ bajty / 3,7 (przybliżenie). Rozmiary z repo, stan na 23.11. Narzędzia i harness (~30–40 tys.) pominięte, bo są wspólne.</div>
+
+  <h2>Uwagi (<span id="ccount">0</span>)</h2>
+  <div id="comments"></div>
+</aside>
+
+<main>
+  <svg id="svg" width="1320" height="760"></svg>
+  <div id="detail"></div>
+<section class="hw"><h2>Przepływ fizyczny: urządzenie → host → usługi → agent</h2><table><tr><th>Urządzenie fizyczne</th><th>Host / gość</th><th>IP</th><th>Usługi</th><th>Domena</th><th>Agent (✅ jest · ➕ brak)</th></tr>
+<tr><td class="dev" rowspan="11">Lenovo ThinkPad L480<br><span class="sub">SSD 512 GB + Crucial X9 Pro 2 TB (USB, /mnt/crucial) + HDD 750 GB (/mnt/szybki)</span></td><td>Proxmox VE <code>pve</code></td><td>192.168.51.10</td><td>nightly-backup, straznik-lacza, unattended-upgrades, claude-gate, pve-op</td><td>platform / data-continuity</td><td><span class="add">➕</span> host pve; <span class="ok">✅</span> nightly-backup, straznik-lacza, unattended-upgrades, pve-op; <span class="add">➕</span> claude-gate</td></tr>
+<tr><td>VM 100 homeassistant</td><td>.11</td><td>Home Assistant, glos, pytania, ha-asus-ladowanie, ezviz-proxy</td><td>home</td><td><span class="ok">✅</span> 4 agenty usług; <span class="add">➕</span> HA jako całość</td></tr>
+<tr><td>CT 101 docker</td><td>.12</td><td>immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, poczta, metryki, tailnet</td><td>personal-data, documents, papers-and-money, platform</td><td><span class="ok">✅</span> agenty usług; <span class="add">➕</span> host CT 101</td></tr>
+<tr><td>CT 102 adguard</td><td>.13</td><td>AdGuard (DNS)</td><td>platform</td><td><span class="add">➕</span> DNS / sieć</td></tr>
+<tr><td>CT 103 claude</td><td>.15</td><td>sesje agentów, handoff, nadzorca, kontekst</td><td>agent-factory</td><td>karty fabryki; <span class="add">➕</span> host CT 103</td></tr>
+<tr><td>CT 104 cezar</td><td>—</td><td>Cezar (workflowy, pr-review)</td><td>agent-factory</td><td>karta cezar; <span class="add">➕</span> host CT 104</td></tr>
+<tr><td>CT 105 gh-runner</td><td>—</td><td>GitHub Actions runner</td><td>agent-factory</td><td><span class="add">➕</span></td></tr>
+<tr><td>CT 106 nas</td><td>.23</td><td>NAS (HDD 750 GB)</td><td>data-continuity</td><td><span class="add">➕</span></td></tr>
+<tr><td>CT 107 lab</td><td>—</td><td>Caddy + własne CA (HTTPS *.lab.home)</td><td>foundations</td><td><span class="ok">✅</span> lab</td></tr>
+<tr><td>CT 108 bramka</td><td>.25</td><td>bramka (sejf, forward auth)</td><td>platform</td><td><span class="ok">✅</span> bramka</td></tr>
+<tr><td>CT 109 krytyczne</td><td>.26</td><td>homepage, pocket-id, vaultwarden, Gatus, Beszel, WUD</td><td>platform / foundations</td><td><span class="ok">✅</span> homepage, krytyczne, pocket-id, vaultwarden</td></tr>
+<tr><td class="dev" rowspan="2">ASUS N550JK<br><span class="sub">SSD Plextor 256 GB + WD 12 TB USB (datastore wd12); działa ~01:55–04:47 (WoL)</span></td><td>Proxmox VE <code>pbs</code> + Proxmox Backup Server</td><td>192.168.51.14</td><td>PBS, kopie nocne, poza-domem</td><td>data-continuity</td><td><span class="add">➕</span> host ASUS / PBS</td></tr>
+<tr><td>CT 201 iphone-kopia</td><td>—</td><td>kopia iPhone</td><td>data-continuity</td><td><span class="add">➕</span></td></tr>
+<tr><td class="dev" rowspan="1">Router ASUS RT-AX89X</td><td>router</td><td>192.168.51.1</td><td>DHCP, rezerwacje, NAT</td><td>platform</td><td><span class="add">➕</span> sieć / router (tylko odczyt; zmiany robi właściciel)</td></tr>
+<tr><td class="dev" rowspan="1">Aqara M3 · iPhone</td><td>urządzenia końcowe</td><td>DHCP</td><td>Aqara → HA (chmura); iPhone → CT 201</td><td>home / data-continuity</td><td>w agentach HA i kopii</td></tr>
+</table></section>
+</main>
+
+<footer>
+  <pre id="prompt"></pre>
+  <button id="copy">Kopiuj prompt</button>
+</footer>
+
+<script>
+// ---------- data (from repo, 2026-11-23) ----------
+const DOMAINS = [
+  {id:'agent-factory', name:'Fabryka agentów'},
+  {id:'platform', name:'Platforma'},
+  {id:'foundations', name:'Fundamenty'},
+  {id:'data-continuity', name:'Ciągłość danych'},
+  {id:'documents', name:'Dokumenty'},
+  {id:'papers-and-money', name:'Papiery i pieniądze'},
+  {id:'personal-data', name:'Dane osobiste'},
+  {id:'home', name:'Dom'},
+];
+// size = card.md + generated.md bytes
+const SERVICES = {
+  platform:[['bramka',12651],['glances',2658],['homepage',28168],['krytyczne',2619],['metryki',5558],['pve-op',3233],['smoke',4961],['straznik-lacza',2842],['unattended-upgrades',3267],['update-report',2933],['wud-krytyczne',3664]],
+  foundations:[['lab',6551],['pocket-id',4729],['tailnet',4710],['vaultwarden',5413]],
+  'data-continuity':[['nightly-backup',5115]],
+  documents:[['paperless',19572]],
+  'papers-and-money':[['firefly',6390],['poczta',6865]],
+  'personal-data':[['beets',5066],['filebrowser',4836],['immich',7835],['immich-power-tools',3380],['jellyfin',4064],['navidrome',4346],['wymiana',3871],['zdrowie',10882]],
+  home:[['ezviz-proxy',4065],['glos',3796],['ha-asus-ladowanie',2967],['pytania',4581]],
+  'agent-factory':[],
+};
+// cross-cutting OKF cards that today act as "agents" of the factory
+const FACTORY = [['agent-workflow',6697],['pr-review',4662],['handoff',3650],['verifiability',6474],['event-ledger',8487],['owner-loop',8782],['cezar',16388],['token-economy',14722]];
+const MISSING = {
+  platform:[['host pve',0],['host ASUS / PBS',0],['CT 101 docker',0],['CT 103 agenci',0],['CT 104 Cezar',0],['sieć / router',0]],
+  foundations:[['bezpieczeństwo',0],['claude-gate',0]],
+  'data-continuity':[['asus-pbs',0]],
+  'agent-factory':[],
+};
+const SHARED = {claude:7910, memory:15792, index:7576};
+const NARROW_USE = {narrow:3, total:75};
+
+// ---------- options ----------
+const OPT = {
+  gran:[['domain','Na domenę'],['service','Na usługę + host + bramkę']],
+  route:[['label','Tylko etykieta Obszar'],['auto','Auto z affected-paths']],
+  read:[['all','Całe repo'],['sparse','Tylko swoje ścieżki']],
+  mem:[['global','Wspólny MEMORY.md'],['agent','memory.md w folderze']],
+  fmt:[['prose','Proza (dziś)'],['kv','Klucz: wartość'],['code','Własne skróty']],
+};
+const DEFAULTS = {view:'dzis', gran:'domain', route:'label', read:'all', mem:'global', fmt:'prose', budget:30, showMissing:false, showBaggage:true, sel:'paperless'};
+const PRESETS = {
+  dzis:{label:'Dziś', gran:'domain', route:'label', read:'all', mem:'global', fmt:'prose', budget:30, showMissing:false, showBaggage:true},
+  propozycja:{label:'Propozycja', gran:'service', route:'auto', read:'sparse', mem:'agent', fmt:'kv', budget:4, showMissing:true, showBaggage:true},
+  pilot:{label:'Pilot: Paperless', gran:'service', route:'auto', read:'sparse', mem:'agent', fmt:'kv', budget:4, showMissing:false, showBaggage:true, sel:'paperless'},
+  ostroznie:{label:'Ostrożnie (bez sparse)', gran:'service', route:'auto', read:'all', mem:'agent', fmt:'kv', budget:6, showMissing:true, showBaggage:true},
+  skroty:{label:'Pułapka: własne skróty', gran:'service', route:'auto', read:'sparse', mem:'agent', fmt:'code', budget:4, showMissing:true, showBaggage:true},
+};
+const state = {...DEFAULTS, ...PRESETS.dzis, view:'dzis'};
+const comments = {}; // nodeId -> text
+
+// ---------- token model ----------
+const T = b => Math.round(b/3.7);
+function sizeOf(id){
+  for (const d in SERVICES) for (const [n,s] of SERVICES[d]) if (n===id) return s;
+  for (const [n,s] of FACTORY) if (n===id) return s;
+  return 3000;
+}
+function fmtFactor(){ return state.fmt==='kv'?0.7 : state.fmt==='code'?0.85 : 1; } // custom codes save less: rare tokens split
+function sessionParts(id, s){
+  const parts=[];
+  parts.push(['CLAUDE.md', SHARED.claude, '#565f89']);
+  if (s.mem==='global') parts.push(['MEMORY.md (wszystko)', SHARED.memory, '#f7768e']);
+  else parts.push(['MEMORY.md (indeks)', 2500, '#f7768e'], ['memory.md agenta', 1500*(s.fmt==='prose'?1:fmtFactor()), '#bb9af7']);
+  const useNarrow = s.route==='auto';
+  if (!useNarrow) parts.push(['indeks OKF + karty szukane', SHARED.index + 9000, '#e0af68']);
+  const card = Math.min(sizeOf(id), s.budget*1024) * (s.fmt==='prose'?1:fmtFactor());
+  parts.push(['karta + generated', card, '#7aa2f7']);
+  if (s.gran==='domain' && useNarrow) parts.push(['plik domeny + sąsiednie usługi', 6000, '#9ece6a']);
+  if (s.read==='all') parts.push(['czytanie poza zakresem (śr.)', 8000, '#414868']);
+  return parts;
+}
+function total(parts){return parts.reduce((a,p)=>a+p[1],0)}
+
+// ---------- layout ----------
+const COLW=160, X0=20, Y_ORCH=40, Y_DOM=150, Y_SVC=210, ROWH=30;
+function buildNodes(){
+  const nodes=[], links=[];
+  // orchestration row
+  const orch = state.view==='dzis' && state.gran==='domain' && state.route==='label'
+    ? [['sesja','Sesja ogólna (72/75)'],['handoff','handoff'],['cezar','Cezar'],['nadzorca','nadzorca']]
+    : [['router','Router zadań'],['handoff','handoff'],['cezar','Cezar'],['nadzorca','nadzorca']];
+  orch.forEach(([id,l],i)=>nodes.push({id,label:l,x:X0+i*200+300,y:Y_ORCH,w:170,h:34,kind:'orch'}));
+  DOMAINS.forEach((d,i)=>{
+    const x=X0+i*COLW;
+    nodes.push({id:'d:'+d.id,label:d.name,sub:d.id,x,y:Y_DOM,w:COLW-12,h:34,kind:'domain'});
+    let row=0;
+    const list = d.id==='agent-factory' ? FACTORY : SERVICES[d.id];
+    list.forEach(([n,s])=>{nodes.push({id:n,label:n,size:s,x,y:Y_SVC+row*ROWH,w:COLW-12,h:24,kind:d.id==='agent-factory'?'card':'svc',dom:d.id});row++;});
+    if (state.showMissing) (MISSING[d.id]||[]).forEach(([n])=>{nodes.push({id:'m:'+n,label:n,x,y:Y_SVC+row*ROWH,w:COLW-12,h:24,kind:'missing',dom:d.id});row++;});
+  });
+  // links
+  const top = nodes.find(n=>n.id==='sesja'||n.id==='router');
+  DOMAINS.forEach(d=>links.push({from:top.id,to:'d:'+d.id,type: top.id==='sesja'?'broad':'route'}));
+  if (state.gran==='service') nodes.filter(n=>n.kind==='svc'||n.kind==='missing').forEach(n=>links.push({from:'d:'+n.dom,to:n.id,type:'own'}));
+  return {nodes,links};
+}
+
+// ---------- render ----------
+const svg=document.getElementById('svg');
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e}
+function render(){
+  svg.innerHTML='';
+  const {nodes,links}=buildNodes();
+  const byId=Object.fromEntries(nodes.map(n=>[n.id,n]));
+  const maxY=Math.max(...nodes.map(n=>n.y+n.h))+ (state.showBaggage?120:30);
+  svg.setAttribute('height',maxY);
+  const defs=el('defs',{});
+  ['broad','route','own'].forEach(t=>{const m=el('marker',{id:'a'+t,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},defs);el('path',{d:'M0,0L10,5L0,10z',fill:t==='broad'?'#f7768e':t==='route'?'#7aa2f7':'#9ece6a'},m)});
+  // title
+  const ttl = state.view==='dzis'?'DZIŚ: jedna szeroka sesja, foldery usług prawie nieużywane (3 z 75 handoffów wąsko)':'PROPOZYCJA: router → domena → wąski agent z własną pamięcią';
+  el('text',{x:20,y:20,fill:'#8b93a3','font-size':12}).textContent=ttl;
+  links.forEach(l=>{
+    const a=byId[l.from],b=byId[l.to]; if(!a||!b)return;
+    if (l.type==='own'){
+      const x1=b.x+6,y1=a.y+a.h,y2=b.y+b.h/2;
+      el('path',{d:`M${x1},${y1} V${y2} H${b.x}`,stroke:'#9ece6a55',fill:'none','stroke-width':1});
+      return;
+    }
+    const x1=a.x+a.w/2,y1=a.y+a.h,x2=b.x+b.w/2,y2=b.y;
+    const c={broad:'#f7768e',route:'#7aa2f7'}[l.type];
+    el('path',{d:`M${x1},${y1} C${x1},${y1+40} ${x2},${y2-40} ${x2},${y2}`,stroke:c,fill:'none','stroke-width':l.type==='broad'?2:1.5,'stroke-dasharray':l.type==='route'?'6,3':'', 'marker-end':`url(#a${l.type})`,opacity:.8});
+  });
+  nodes.forEach(n=>{
+    const g=el('g',{class:'node'});
+    let fill='#1e2230',stroke='#2a2f3a',tc='#d8dde6';
+    if(n.kind==='orch'){fill=n.id==='sesja'?'#3b1f2a':'#1f2b44';stroke=n.id==='sesja'?'#f7768e':'#7aa2f7'}
+    if(n.kind==='domain'){fill='#24283b';stroke='#565f89'}
+    if(n.kind==='svc'){
+      const used = state.view!=='dzis' || state.gran==='service';
+      fill=used?'#1d2b22':'#1a1d25'; tc=used?'#d8dde6':'#6b7280';
+      const over = n.size > state.budget*1024;
+      stroke = over?'#e0af68':(used?'#9ece6a':'#2a2f3a');
+    }
+    if(n.kind==='card'){fill='#1f2333';stroke='#414868'}
+    if(n.kind==='missing'){fill='#1a1d25';stroke='#bb9af7';}
+    if(state.sel===n.id){stroke='#ffffff'}
+    const r=el('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:6,fill,stroke,'stroke-width':state.sel===n.id?2:1,'stroke-dasharray':n.kind==='missing'?'4,3':''},g);
+    el('text',{x:n.x+8,y:n.y+(n.h>30?15:16),fill:tc,'font-size':n.kind==='domain'||n.kind==='orch'?12:11,'font-weight':n.kind==='domain'||n.kind==='orch'?600:400},g).textContent=n.label;
+    if(n.sub) el('text',{x:n.x+8,y:n.y+28,fill:'#8b93a3','font-size':10,'font-family':'ui-monospace,monospace'},g).textContent=n.sub;
+    if(n.size){
+      const kb=(n.size/1024).toFixed(1);
+      el('text',{x:n.x+n.w-6,y:n.y+16,fill:n.size>state.budget*1024?'#e0af68':'#8b93a3','font-size':10,'text-anchor':'end','font-family':'ui-monospace,monospace'},g).textContent=kb+'K';
+    }
+    if((n.kind==='svc'||n.kind==='missing') && state.mem==='agent' && state.gran==='service'){
+      el('circle',{cx:n.x+n.w-44,cy:n.y+12,r:4,fill:'#bb9af7'},g);
+    }
+    if(comments[n.id]) el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:5,fill:'#e0af68'},g);
+    g.addEventListener('click',()=>{state.sel=n.id;openDetail(n);updateAll()});
+  });
+  if(state.showBaggage){
+    const y=maxY-100;
+    el('text',{x:20,y:y-8,fill:'#8b93a3','font-size':11}).textContent='Ładowane w KAŻDEJ sesji, niezależnie od agenta:';
+    const items=[['CLAUDE.md',SHARED.claude],[state.mem==='global'?'MEMORY.md (~150 zadań)':'MEMORY.md → krótki indeks',state.mem==='global'?SHARED.memory:2500],['harness + narzędzia','~35k tok.']];
+    items.forEach(([l,s],i)=>{
+      const x=20+i*260;
+      el('rect',{x,y,width:240,height:40,rx:6,fill:'#2a1d24',stroke:'#f7768e55'});
+      el('text',{x:x+10,y:y+17,fill:'#d8dde6','font-size':12}).textContent=l;
+      el('text',{x:x+10,y:y+32,fill:'#8b93a3','font-size':11,'font-family':'ui-monospace,monospace'}).textContent=typeof s==='number'?`${(s/1024).toFixed(1)} KB ≈ ${T(s)} tok.`:s;
+    });
+    // legend
+    const lx=820;
+    [['#f7768e','sesja szeroka'],['#7aa2f7','dobór (router)'],['#9ece6a','agent usługi'],['#bb9af7','brakuje / własna pamięć'],['#e0af68','karta ponad limit']].forEach(([c,t],i)=>{
+      el('rect',{x:lx,y:y+i*16-2,width:10,height:10,fill:c,rx:2});
+      el('text',{x:lx+16,y:y+i*16+7,fill:'#8b93a3','font-size':11}).textContent=t;
+    });
+  }
+}
+
+function openDetail(n){
+  const d=document.getElementById('detail');
+  const kind={svc:'agent usługi',card:'karta fabryki',missing:'agent do utworzenia',domain:'domena',orch:'orkiestracja'}[n.kind];
+  const sz=n.size?`${(n.size/1024).toFixed(1)} KB ≈ ${T(n.size)} tok.`:'—';
+  const over=n.size&&n.size>state.budget*1024?`<span class="tag" style="background:#e0af6833;color:#e0af68">ponad limit ${state.budget} KB</span>`:'';
+  d.innerHTML=`<b>${n.label}</b><span class="tag" style="background:#7aa2f733;color:#7aa2f7">${kind}</span>${over}
+  <div class="kv" style="margin:8px 0">
+   <span>Karta</span><span>${sz}</span>
+   ${n.dom?`<span>Domena</span><span>${n.dom}</span>`:''}
+   ${n.kind==='svc'?`<span>Folder</span><span style="font-family:monospace;font-size:11px">.ai/cezar/services/${n.id}/</span><span>agent.yaml</span><span>${state.view==='dzis'?'jest, niepodłączony do Cezara':'podłączony: model, narzędzia, write_paths, never'}</span>`:''}
+   ${n.kind==='missing'?`<span>Do zrobienia</span><span>folder, agent.yaml, karta, memory.md</span>`:''}
+  </div>
+  <textarea id="ctext" placeholder="Uwaga do tego węzła…">${comments[n.id]||''}</textarea>
+  <div style="margin-top:6px;display:flex;gap:6px"><button id="csave">Zapisz uwagę</button><button id="cclose">Zamknij</button></div>`;
+  d.style.display='block';
+  document.getElementById('csave').onclick=()=>{const t=document.getElementById('ctext').value.trim();if(t)comments[n.id]=t;else delete comments[n.id];updateAll()};
+  document.getElementById('cclose').onclick=()=>{d.style.display='none'};
+}
+
+function renderMeter(){
+  const id=state.sel;
+  const label = id.startsWith('m:')?id.slice(2):id;
+  const now = sessionParts(id,{...PRESETS.dzis});
+  const cur = sessionParts(id,state);
+  const tn=total(now), tc=total(cur);
+  document.getElementById('mname').textContent='Agent: '+label;
+  document.getElementById('mtok').textContent='≈ '+T(tc).toLocaleString('pl')+' tokenów';
+  document.getElementById('mnow').textContent='≈ '+T(tn).toLocaleString('pl');
+  const sv = tn? Math.round((1-tc/tn)*100):0;
+  document.getElementById('msave').textContent = sv+'%';
+  const bar=document.getElementById('mbar'), leg=document.getElementById('mleg');
+  bar.innerHTML='';leg.innerHTML='';
+  cur.forEach(([l,b,c])=>{const dv=document.createElement('div');dv.style.width=(b/tn*100)+'%';dv.style.background=c;dv.title=`${l}: ≈${T(b)} tok.`;bar.appendChild(dv);
+    const s=document.createElement('span');s.innerHTML=`<i style="background:${c}"></i>${l} ${T(b)}`;leg.appendChild(s);});
+}
+
+function renderComments(){
+  const box=document.getElementById('comments');box.innerHTML='';
+  const ks=Object.keys(comments);document.getElementById('ccount').textContent=ks.length;
+  ks.forEach(k=>{const d=document.createElement('div');d.className='cl';d.innerHTML=`<button>×</button><b>${k.replace(/^m:|^d:/,'')}</b>: ${comments[k].replace(/</g,'&lt;')}`;d.querySelector('button').onclick=()=>{delete comments[k];updateAll()};box.appendChild(d)});
+}
+
+function updatePrompt(){
+  const L=[];
+  const isDef = k=>state[k]===PRESETS.dzis[k];
+  L.push('Zmieniamy architekturę agentów w homelabie (projekt OKF / Dark factory). Dziś tylko 3 z 75 handoffów od 20.11 dostały wąski kontekst, a każda sesja czyta CLAUDE.md (7,9 KB) i cały MEMORY.md (15,8 KB).');
+  const ch=[];
+  if(!isDef('gran')) ch.push('jeden agent na usługę, host i bramkę (domena tylko koordynuje) — to zmiana decyzji `decisions/agent-per-domain`, klasa C');
+  if(!isDef('route')) ch.push('handoff i Cezar dobierają agenta automatycznie z `affected-paths`; bez etykiety Obszar sesja dostaje plik domeny, nigdy całe repo');
+  if(!isDef('read')) ch.push('wąska sesja dostaje worktree z git sparse-checkout tylko ze swoimi ścieżkami (context, write_paths, code_refs), a hook `macierz-akcji` blokuje odczyt poza nimi');
+  if(!isDef('mem')) ch.push('każdy agent ma `memory.md` w swoim folderze usługi (zmieniany przez PR), a globalny MEMORY.md zostaje krótkim indeksem');
+  if(state.fmt==='kv') ch.push('karty i pamięć w formacie „jeden fakt w linii, klucz: wartość”, zwięzły angielski, bez prozy i historii zadań');
+  if(state.fmt==='code') ch.push('karty i pamięć we własnym skróconym kodzie (UWAGA: rzadkie skróty dzielą się na więcej tokenów i gorzej się je rozumie — najpierw zmierzyć)');
+  if(state.budget!==PRESETS.dzis.budget){
+    const over=Object.values(SERVICES).flat().filter(([,s])=>s>state.budget*1024).map(([n])=>n);
+    ch.push(`limit karty usługi ${state.budget} KB w check_okf${over.length?` (dziś ponad limit: ${over.join(', ')})`:''}`);
+  }
+  if(state.showMissing) ch.push('dodać brakujących agentów: host pve, ASUS/PBS, CT 101, CT 103, CT 104, sieć/router, bezpieczeństwo, claude-gate');
+  if(ch.length){L.push('\nUstalenia:');ch.forEach((c,i)=>L.push(`${i+1}. ${c}.`));}
+  else L.push('\nZostawiamy obecny układ (agent na domenę, dobór tylko etykietą).');
+  if(state.view==='pilot'||state.sel==='paperless'&&ch.length) L.push(`\nPilot na usłudze „${state.sel.replace(/^m:/,'')}”: zmierz tokeny na start sesji i jakość na 3–4 typowych zadaniach przed i po; rozszerzamy tylko, gdy jakość się nie pogorszy.`);
+  const now=total(sessionParts(state.sel,PRESETS.dzis)), cur=total(sessionParts(state.sel,state));
+  if(ch.length) L.push(`Szacunek dla agenta ${state.sel.replace(/^m:/,'')}: ≈${T(now)} → ≈${T(cur)} tokenów kontekstu własnego na start sesji.`);
+  const ks=Object.keys(comments);
+  if(ks.length){L.push('\nUwagi do węzłów:');ks.forEach(k=>L.push(`- ${k.replace(/^m:|^d:/,'')}: ${comments[k]}`));}
+  if(ch.length) L.push('\nZałóż projekt w Linear z zadaniami w tej kolejności i zaplanuj pilot po resecie limitu.');
+  document.getElementById('prompt').textContent=L.join('\n');
+}
+
+// ---------- controls ----------
+function seg(key){
+  const box=document.getElementById('seg-'+key);box.innerHTML='';
+  OPT[key].forEach(([v,l])=>{const b=document.createElement('button');b.textContent=l;if(state[key]===v)b.className='on';b.onclick=()=>{state[key]=v;state.view='custom';updateAll()};box.appendChild(b)});
+}
+function presets(){
+  const box=document.getElementById('presets');box.innerHTML='';
+  Object.entries(PRESETS).forEach(([k,p])=>{const b=document.createElement('button');b.textContent=p.label;if(state.view===k)b.className='on';
+    b.onclick=()=>{Object.assign(state,p);state.view=k;if(p.sel)state.sel=p.sel;updateAll()};box.appendChild(b)});
+}
+const budget=document.getElementById('budget');
+budget.oninput=()=>{state.budget=+budget.value;state.view='custom';updateAll()};
+document.getElementById('showMissing').onchange=e=>{state.showMissing=e.target.checked;updateAll()};
+document.getElementById('showBaggage').onchange=e=>{state.showBaggage=e.target.checked;updateAll()};
+document.getElementById('copy').onclick=()=>{navigator.clipboard.writeText(document.getElementById('prompt').textContent);const b=document.getElementById('copy');b.textContent='Skopiowano!';setTimeout(()=>b.textContent='Kopiuj prompt',1200)};
+
+function updateAll(){
+  presets();Object.keys(OPT).forEach(seg);
+  budget.value=state.budget;document.getElementById('budv').textContent=state.budget;
+  document.getElementById('showMissing').checked=state.showMissing;
+  document.getElementById('showBaggage').checked=state.showBaggage;
+  render();renderMeter();renderComments();updatePrompt();
+}
+updateAll();
+</script>
+</body>
+</html>
