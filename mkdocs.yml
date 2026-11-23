@@ -94,6 +94,7 @@ nav:
       - "Bramka podglądu dla agentów": bramka-podgladu.md
       - "Przekazanie pracy agenta": agent-handoff.md
       - "Recenzja PR i auto-merge": pr-review.md
+      - "Clean AI Workflow: standard procesu": clean-ai-workflow.md
       - "Testy regresji agentów": agent-eval.md
       - "Modele agentów i oszczędzanie tokenów": model-routing.md
       - "Audyt tokenów (listopad 2026)": audyt-tokenow-2026-11.md
