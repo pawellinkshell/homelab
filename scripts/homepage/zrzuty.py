@@ -155,6 +155,10 @@ def start_preview(config_dir, hoststats_dir, tag):
         for f in sorted(os.listdir(hoststats_dir)):  # hoststats.py and its modules, not the tests
             if f.endswith(".py") and not f.startswith("test_"):
                 tar.add(os.path.join(hoststats_dir, f), arcname=f"hs/app/{f}")
+        mods = os.path.join(hoststats_dir, "dziedziny")  # domain modules (HOM-448)
+        for f in sorted(os.listdir(mods)) if os.path.isdir(mods) else []:
+            if f.endswith(".py"):
+                tar.add(os.path.join(mods, f), arcname=f"hs/app/dziedziny/{f}")
     run = lambda cmd, **kw: ssh(cmd, host=SSH_PANEL, **kw)  # noqa: E731
     tmp = run("d=$(mktemp -d /tmp/hl-podglad.XXXXXX) && tar -x -C \"$d\" && mkdir -p \"$d/logs\" && echo \"$d\"",
               data=buf.getvalue()).decode().strip()

@@ -100,7 +100,7 @@ Glances zwraca listy, a kafelki biorą pozycje `sensors.0`, `fs.0`, `fs.1`. Kole
 
 ## Zbieracz `hoststats`
 
-Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py), sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.26` (CT 109), żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
+Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, plik [`hoststats/hoststats.py`](hoststats/hoststats.py) z serwerem HTTP i moduły dziedzinowe w [`hoststats/dziedziny/`](hoststats/dziedziny/) — `hosty`, `kopie` (ASUS, PBS, vzdump, zrzuty, poza domem), `aktualizacje`, `uslugi` (poczta, finanse, zdrowie, „Dom”, dokumenty), `podsumowanie` (też „Do zrobienia dla mnie”) i `wspolne`; najwyżej kilka plików, bo `pve-op` wdraża do 40 plików na stos, [HOM-448](https://linear.app/pawel-linkshell-homelab/issue/HOM-448); sama biblioteka standardowa Pythona). Co minutę pyta Glances i API PVE obu hostów, zapisuje temperaturę i baterię w SQLite (`/opt/homepage/hoststats-data/`, historia 8 dni) i oddaje gotowe opisy pod `http://hoststats:8080/api/lenovo|asus`. Port `8080` jest opublikowany na `192.168.51.26` (CT 109), żeby hosty mogły wysłać raport aktualizacji (zob. niżej), a przeglądarka mogła odczytać liczniki menu (zob. „Podsumowanie”).
 
 | Oznaczenie | Znaczenie |
 |---|---|
@@ -113,7 +113,7 @@ Kafelki hostów czytają dane z kontenera `hoststats` (ten sam stos compose, pli
 | 🟢 / 🟡 / 🔴 dysk | < 80 % · 80–89 % · ≥ 90 % zajętości |
 | 🌙 uśpiony | ASUS poza oknem nocnego backupu — normalny stan |
 
-Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats.py`.
+Wykresy i min/maks liczone są z odczytów co minutę, więc krótkie skoki poniżej minuty mogą umknąć. Progi i hosty są na górze `hoststats/dziedziny/hosty.py`; kafelki kontenerów (`LXC_TILES`) w `hoststats.py`.
 
 ### Wykresy historii
 
@@ -261,11 +261,12 @@ Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
 ```bash
 scp docker-compose.yml .env.example krytyczne:/opt/homepage/
 scp config/*.yaml config/custom.css config/custom.js krytyczne:/opt/homepage/config/
-scp hoststats/hoststats.py krytyczne:/opt/homepage/hoststats/
+scp hoststats/hoststats.py hoststats/wykresy.py krytyczne:/opt/homepage/hoststats/
+scp hoststats/dziedziny/*.py krytyczne:/opt/homepage/hoststats/dziedziny/
 ssh krytyczne 'cd /opt/homepage && docker compose config -q && docker compose up -d'
 ```
 
-Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poza układem stron w `settings.yaml` (zob. „Uwagi”); zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` — `docker compose restart hoststats`.
+Pliki w `config/` (także `custom.css`) Homepage przeładowuje bez restartu, poza układem stron w `settings.yaml` (zob. „Uwagi”); zmiana `docker-compose.yml` lub `.env` wymaga `docker compose up -d`, a zmiana `hoststats.py` albo pliku w `hoststats/dziedziny/` — `docker compose restart hoststats`. Nowy moduł to też wpis w `manifest.json`.
 
 ## Uwagi
 
