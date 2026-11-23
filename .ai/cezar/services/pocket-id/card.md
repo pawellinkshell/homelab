@@ -5,7 +5,7 @@ service: pocket-id
 domain: foundations
 code_refs: [deploy/pocket-id/**, .ai/cezar/services/pocket-id/events.yaml, .ai/cezar/services/pocket-id/invariants.yaml, .ai/cezar/services/pocket-id/agent.yaml]
 docs: [deploy/pocket-id/README.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T09:30:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # Pocket ID (service card)
@@ -16,6 +16,7 @@ Context „Tożsamość i sekrety” (`identity`) of domain foundations. Groups,
 - CT 109 `/opt/pocket-id` (`ssh pve-op app-deploy pocket-id`): `pocket-id` `192.168.51.26:1411` and `oauth2-proxy` `:4180` (compose profile `sso`, `COMPOSE_PROFILES=sso` in `.env`); ports only on `.26` (invariant `ports-on-host-ip`).
 - Users reach it only at `https://lab.home:1411` (RP ID `lab.home`); the LAN port is for Caddy and `/healthz` (204).
 - `.env` holds `POCKET_ID_ENCRYPTION_KEY` and `SSO_*`; `data/` (SQLite) is useless without it; both outside the manifest; CT 109 nightly vzdump.
+- Updates: Renovate + WUD track both images, but the stack is not in renowacja `AUTO` (`RECZNE`, HOM-420): Pocket ID migrates SQLite on start and app-rollback restores only compose files. Owner merges the Renovate PR, agent deploys at night (`wdroz.py pocket-id`).
 - oauth2-proxy is stateless (cookie `_lab_sso` on `lab.home`); `/ping` = `OK` for Gatus, tile and smoke `/zdrowie/sso`.
 
 ## Do
