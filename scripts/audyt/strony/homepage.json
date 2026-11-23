@@ -781,6 +781,16 @@
      "ręcznie · runner aktualizuje się sam",
      "✅"
     ],
+    "Cezar i CI / Langfuse": [
+     "langfuse",
+     "CT 110 langfuse",
+     "3000",
+     "siteMonitor + status PVE",
+     "serwer: Homepage",
+     "HOMEPAGE_VAR_PVE_TOKEN_*",
+     "pve-op app-deploy",
+     "✅"
+    ],
     "Audyt homelaba / Kontekst": [
      "homepage (audyt)",
      "CT 109 krytyczne",

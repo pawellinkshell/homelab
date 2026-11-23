@@ -11,6 +11,7 @@ stale_after: "2027-02-11"
 
 ## Facts
 - Default now (owner 2026-11-12): Opus 5.5, effort medium, everywhere. CT 103 `~/.claude/settings.json`: `model: opus`, `effortLevel: medium`, `autoCompactWindow: 200000`. Cezar: `CLAUDE_CODE_EFFORT_LEVEL=medium` in `cezar.service`, model pinned per run/step (HOM-178).
+- Per-session tokens, cost and tool steps of CT 103 sessions: Langfuse traces (card [langfuse](langfuse.md), HOM-519).
 - An unpinned model drifts: on 2026-11-10 the default became Fable 5.2 (2.5× Opus price). Always pass a model.
 - Each request re-reads the whole context. Cache read is cheap (0.1×), cache write is not (1.25–2×). Cache TTL is 1 hour, per model.
 - Cost drivers found: contexts of 150–860k tokens (85% of cost above 100k); resuming after > 1 h idle rewrites the whole context (63×, 142 USD in a week); 12 reviews on one PR (76 USD).

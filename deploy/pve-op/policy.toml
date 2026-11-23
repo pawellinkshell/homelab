@@ -18,17 +18,18 @@ components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdum
 
 [apps]
 # Docker Compose stacks that `app-deploy` may install from origin/main into /opt/<stack> in
-# the CT named by deploy/<stack>/manifest.json ("ct": "101" or "109"). The code allows only
-# CT 101 and CT 109 (HOM-359: CT 109 `krytyczne` for panel, login and vault); `cts` can only
+# the CT named by deploy/<stack>/manifest.json ("ct": "101", "109" or "110"). The code allows only
+# CT 101, CT 109 (HOM-359: CT 109 `krytyczne` for panel, login and vault) and CT 110 (HOM-519:
+# `langfuse`, LLM agent traces); `cts` can only
 # narrow that. `.env`, secrets and data directories are refused in code even if a manifest
 # lists them.
-cts = ["101", "109"]
+cts = ["101", "109", "110"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
 # HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
 # stays manual (owner decision in card vaultwarden: the password vault is deployed by hand).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
           "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
-          "beets", "filebrowser", "immich-power-tools"]
+          "beets", "filebrowser", "immich-power-tools", "langfuse"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
@@ -133,6 +134,12 @@ snapshot = true
 
 [targets.109]
 kind = "ct"          # krytyczne (HOM-359): Homepage, Gatus, Beszel, Pocket ID, Vaultwarden; night only (code)
+read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
+apt_upgrade = true
+snapshot = true
+
+[targets.110]
+kind = "ct"          # langfuse (HOM-519): Langfuse traces of LLM agents, docker compose stack
 read_units = ["docker.service", "containerd.service", "unattended-upgrades.service"]
 apt_upgrade = true
 snapshot = true

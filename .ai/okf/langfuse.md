@@ -1,0 +1,25 @@
+---
+type: Module
+description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103 sessions every 10 min, tags HOM-xx and domain.
+domain: agent-factory
+code_refs: [deploy/langfuse/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, deploy/claude-usage/ct103-langfuse.timer]
+docs: [docs/langfuse.md, deploy/langfuse/README.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T17:00:00Z}
+stale_after: "2027-02-21"
+---
+# Langfuse: LLM agent traces
+
+Part of [event-ledger](event-ledger.md) (observability of agent work); costs also in [token-economy](token-economy.md).
+
+## Facts
+- CT 110 `langfuse` (HOM-519), `192.168.51.27`, MAC `BC:24:11:6C:10:27`, 4 GiB + 1 GiB swap, 32 GB. Created by `deploy/langfuse/utworz-ct.sh` (root on pve; reuses `deploy/krytyczne/ct/setup.sh`). Stack `/opt/langfuse` via `ssh pve-op app-deploy langfuse` (pve-op `APP_CTS` has `110`).
+- Stack: Langfuse v4 web + worker, ClickHouse, Postgres, Redis, MinIO; only `192.168.51.27:3000` published. `TELEMETRY_ENABLED=false`, `AUTH_DISABLE_SIGNUP=true`. Secrets only in `/opt/langfuse/langfuse.env` (600, random, made by the script; names in `langfuse.env.example`).
+- Project „Agenci”, org „Homelab” come from `LANGFUSE_INIT_*`. CT 103 key: `~/.config/homelab/langfuse-ct103` (`LANGFUSE_PUBLIC_KEY=`, `LANGFUSE_SECRET_KEY=`, optional `LANGFUSE_HOST=`). One key per source.
+- `scripts/agent/langfuse-import` (timer `ct103-langfuse.timer` every 10 min → `ct103-zadanie@langfuse`, from main-ro): reads new transcript lines from stored byte offsets (`~/.local/state/homelab/langfuse-import.json`), POSTs `/api/public/ingestion` in batches of 200. Trace id = sessionId; generation id = message.id (content blocks merged); span id = tool_use id (+ span-update with the result, ERROR when `is_error`). Offsets advance only after the send succeeded. `--proba` builds without sending; first run takes files changed in `--dni 7`.
+- Tags: `HOM-xx` from branch, worktree path or handoff log; domain from the handoff log; `ct103`. Name: handoff session name, else first prompt line. USD = `line_usd` of `deploy/claude-usage/task-cost` (API price estimate).
+- Backup: CT disk in nightly vzdump. Updates: unattended-upgrades (CT 110 in its manifest), Renovate on the compose file.
+- Not yet connected: Cezar runs (CT 104), `claude -p` services in CT 101 (next HOM-519 steps).
+
+## Invariants
+- LAN only; no Langfuse Cloud, no export outside the house.
+- Never print `langfuse.env` or the CT 103 key file.

@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""langfuse-import (HOM-519): Claude Code sessions of CT 103 as Langfuse traces.
+
+Reads the transcripts ~/.claude/projects/**/*.jsonl from the byte offset stored for each file
+and sends new lines to the Langfuse ingestion API (POST /api/public/ingestion):
+  - one trace per session (id = sessionId): name from the handoff log ("HOM-xx · domain · #n")
+    or the first prompt, tags HOM-xx (branch, worktree or handoff log), domain and "ct103";
+  - one generation per model reply (id = message.id): model, tokens, estimated USD (prices of
+    task-cost), text and tool calls (shortened);
+  - one span per tool call (id = tool_use id): name, input, result, ERROR level when it failed.
+Ids are fixed, so a repeated line only upserts. The offset moves only after Langfuse accepted
+the batch. Usage:
+  langfuse-import [--dni N] [--proba]     --proba: build events, send nothing, print counts
+Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
+LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
+"""
+import argparse
+import base64
+import datetime as dt
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+HOME = Path.home()
+ROOT = Path(__file__).resolve().parents[2]
+PROJECTS = os.environ.get("CLAUDE_PROJECTS", str(HOME / ".claude/projects"))
+KEYS = Path(os.environ.get("LANGFUSE_KEYS", HOME / ".config/homelab/langfuse-ct103"))
+STATE = Path(os.environ.get("LANGFUSE_STATE", HOME / ".local/state/homelab/langfuse-import.json"))
+HANDOFF_LOG = Path(os.environ.get("HANDOFF_LOG", HOME / ".local/state/claude-handoff/log.jsonl"))
+HOST = "http://192.168.51.27:3000"
+MAX_TEXT = 4000          # characters kept of one text, tool input or tool result
+BATCH = 200              # events per request
+ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
+WORKTREE_RE = re.compile(r"/worktrees/(?:cf-)?hom-(\d+)", re.I)
+NS = uuid.UUID("5f1b7c1e-2d0a-4b7e-9a51-519000000519")
+
+
+def _task_cost():
+    """Prices and line_usd from deploy/claude-usage/task-cost (one source of USD estimates)."""
+    path = ROOT / "deploy/claude-usage/task-cost"
+    loader = importlib.machinery.SourceFileLoader("task_cost", str(path))
+    spec = importlib.util.spec_from_loader("task_cost", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def short(x, n=MAX_TEXT):
+    if x is None:
+        return None
+    s = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
+    return s if len(s) <= n else s[:n] + f"… [+{len(s) - n} znaków]"
+
+
+def handoff_sessions(path=HANDOFF_LOG):
+    """sessionId -> {issue, domain, name} from the handoff log (started sessions only)."""
+    out = {}
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if r.get("session") and r.get("result") == "started":
+            out[r["session"]] = {k: r.get(k) for k in ("issue", "domain", "name")}
+    return out
+
+
+def issue_of(e):
+    m = ISSUE_RE.search(e.get("gitBranch") or "") or WORKTREE_RE.search(e.get("cwd") or "")
+    return f"HOM-{m.group(1)}" if m else None
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def ev(kind, body, ts):
+    return {"id": str(uuid.uuid5(NS, f"{kind}:{body['id']}:{ts}")), "type": kind,
+            "timestamp": ts, "body": body}
+
+
+class Builder:
+    """Turns transcript lines into ingestion events; keeps per-session trace data."""
+
+    def __init__(self, handoff, usd):
+        self.handoff = handoff
+        self.usd = usd
+        self.events = []
+        self.traces = {}
+        self.gens = {}
+
+    def trace(self, e):
+        sid = e.get("sessionId")
+        t = self.traces.setdefault(sid, {"id": sid, "sessionId": sid, "tags": set(),
+                                         "metadata": {}, "timestamp": e.get("timestamp")})
+        h = self.handoff.get(sid) or {}
+        for tag in (h.get("issue"), h.get("domain"), issue_of(e), "ct103"):
+            if tag:
+                t["tags"].add(tag)
+        if h.get("name"):
+            t["name"] = h["name"]
+        for k in ("cwd", "gitBranch"):
+            if e.get(k):
+                t["metadata"][k] = e[k]
+        return t
+
+    def line(self, e):
+        kind, sid, ts = e.get("type"), e.get("sessionId"), e.get("timestamp")
+        if kind not in ("user", "assistant") or not sid or not ts:
+            return
+        t = self.trace(e)
+        msg = e.get("message") or {}
+        content = msg.get("content")
+        side = bool(e.get("isSidechain"))
+        if kind == "user":
+            blocks = content if isinstance(content, list) else []
+            results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
+            for b in results:
+                out = b.get("content")
+                self.events.append(ev("span-update", {
+                    "id": b.get("tool_use_id"), "traceId": sid, "endTime": ts,
+                    "output": short(text_of(out) if isinstance(out, list) else out),
+                    "level": "ERROR" if b.get("is_error") else "DEFAULT"}, ts))
+            prompt = text_of(content)
+            if not results and prompt.strip() and not side:
+                t.setdefault("input", short(prompt))
+                t.setdefault("name", short(prompt.strip().splitlines()[0], 80))
+                t["output"] = None
+            return
+        mid = msg.get("id") or e.get("uuid")
+        model = msg.get("model") or "?"
+        if model == "<synthetic>":
+            return
+        blocks = content if isinstance(content, list) else []
+        # Claude Code writes one line per content block of a reply (same message.id, same
+        # usage): merge them into one generation.
+        g = self.gens.setdefault(mid, {"id": mid, "traceId": sid, "name": "odpowiedź modelu",
+                                       "startTime": ts, "model": model, "_text": [], "_tools": []})
+        g["endTime"] = ts
+        if side:
+            g["metadata"] = {"sidechain": True}
+        if text_of(blocks).strip():
+            g["_text"].append(text_of(blocks))
+        g["_tools"] += [b.get("name") for b in blocks if b.get("type") == "tool_use"]
+        u = msg.get("usage")
+        if isinstance(u, dict):
+            g["usageDetails"] = {
+                "input": int(u.get("input_tokens") or 0),
+                "output": int(u.get("output_tokens") or 0),
+                "cache_read_input_tokens": int(u.get("cache_read_input_tokens") or 0),
+                "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens") or 0)}
+            usd = self.usd(model, u)
+            if usd is not None:
+                g["costDetails"] = {"total": round(usd, 6)}
+        for b in blocks:
+            if b.get("type") == "tool_use" and b.get("id"):
+                self.events.append(ev("span-create", {
+                    "id": b["id"], "traceId": sid, "parentObservationId": mid,
+                    "name": b.get("name") or "narzędzie", "startTime": ts,
+                    "input": short(b.get("input"))}, ts))
+        if text_of(blocks).strip() and not side:
+            t["output"] = short(text_of(blocks))
+
+    def batch(self):
+        tr = []
+        for t in self.traces.values():
+            body = {k: v for k, v in t.items() if v not in (None, {}, set())}
+            body["tags"] = sorted(t["tags"])
+            tr.append(ev("trace-create", body, t["timestamp"]))
+        gens = []
+        for g in self.gens.values():
+            body = {k: v for k, v in g.items() if not k.startswith("_")}
+            out = {"text": short("\n".join(g["_text"])), "tools": g["_tools"]}
+            body["output"] = {k: v for k, v in out.items() if v}
+            gens.append(ev("generation-create", body, g["startTime"]))
+        # Traces first so observations attach to a named trace; generations before the tool
+        # spans that name them as parent.
+        return tr + gens + self.events
+
+
+def load_keys(path=KEYS):
+    keys = {}
+    for line in path.read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            keys[k.strip()] = v.strip()
+    return keys
+
+
+def send(events, keys, opener=urllib.request.urlopen):
+    host = keys.get("LANGFUSE_HOST") or HOST
+    auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()
+    errors = 0
+    for i in range(0, len(events), BATCH):
+        req = urllib.request.Request(
+            host.rstrip("/") + "/api/public/ingestion", method="POST",
+            data=json.dumps({"batch": events[i:i + BATCH]}).encode(),
+            headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"})
+        with opener(req, timeout=60) as r:
+            res = json.loads(r.read() or b"{}")
+        errs = res.get("errors") or []
+        errors += len(errs)
+        for err in errs[:3]:
+            print(f"langfuse-import: rejected {err.get('id')}: {err.get('status')} {short(err.get('message'), 200)}",
+                  file=sys.stderr)
+    return errors
+
+
+def read_new(path, offset):
+    """Complete new lines after offset; returns (lines, new offset)."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        data = f.read()
+    end = data.rfind(b"\n") + 1
+    return data[:end].decode(errors="replace").splitlines(), offset + end
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dni", type=int, default=7, help="first run: only files changed in N days")
+    ap.add_argument("--proba", action="store_true", help="build events, send nothing")
+    a = ap.parse_args(argv)
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    cutoff = dt.datetime.now().timestamp() - a.dni * 86400
+    b = Builder(handoff_sessions(), _task_cost().line_usd)
+    new_state = dict(state)
+    files = 0
+    for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
+        size = os.path.getsize(path)
+        off = state.get(path, 0)
+        if off >= size or (path not in state and os.path.getmtime(path) < cutoff):
+            continue
+        lines, new_off = read_new(path, off if off <= size else 0)
+        for raw in lines:
+            try:
+                b.line(json.loads(raw))
+            except (ValueError, AttributeError, TypeError):
+                continue
+        new_state[path] = new_off
+        files += 1
+    events = b.batch()
+    print(f"langfuse-import: {files} files, {len(b.traces)} sessions, {len(events)} events")
+    if a.proba or not events:
+        return 0
+    try:
+        errors = send(events, load_keys())
+    except (OSError, urllib.error.URLError, KeyError) as exc:
+        print(f"langfuse-import: send failed, offsets kept: {exc}", file=sys.stderr)
+        return 1
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(new_state))
+    tmp.replace(STATE)
+    print(f"langfuse-import: sent, {errors} rejected")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
