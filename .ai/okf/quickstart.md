@@ -15,13 +15,13 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review, automerge, hand
 | Task | Card |
 |---|---|
 | Run a command on `pve`, ASUS or a CT; deploy a stack | [host-access](host-access.md), service folder [pve-op](../cezar/services/pve-op/card.md) |
-| New app or CT: tile, backup, updates | [homepage](homepage.md), [backup](backup.md), [updates](updates.md) |
+| New app or CT: tile, backup, updates | [homepage](../cezar/services/homepage/card.md), [backup](backup.md), [updates](updates.md) |
 | Static IP, DNS name, port | [network-ip](network-ip.md) |
-| HTTPS address `lab.home:<port>` | [lab-https](lab-https.md) |
+| HTTPS address `lab.home:<port>` | [lab-https](../cezar/services/lab/card.md) |
 | Login, passkeys, OIDC, `import sso` | [sso](sso.md) |
 | Remote access `*.ts.net` | [tailscale](tailscale.md) |
-| Token, password, secret file | [secrets](secrets.md), [vaultwarden](vaultwarden.md) |
-| Agent reads a service API or page | [agent-gate](agent-gate.md), [agent-browser](agent-browser.md) |
+| Token, password, secret file | [secrets](secrets.md), [vaultwarden](../cezar/services/vaultwarden/card.md) |
+| Agent reads a service API or page | [agent-gate](../cezar/services/bramka/card.md), [agent-browser](agent-browser.md) |
 | Cezar workflow, pr-review run | [cezar](cezar.md) |
 | See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |

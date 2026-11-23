@@ -57,6 +57,27 @@ class HandoffCostTest(unittest.TestCase):
         self.assertAlmostEqual(rep["all"]["first_share"], 10 / 12, places=3)
         self.assertEqual(rep["state_block=True"]["sessions"], 1)
 
+    def test_tokens_to_first_change(self):
+        # HOM-381: tokens of the calls up to the first Edit/Write; the edit block can sit on a
+        # later line of the same message (one line per content block, usage repeated)
+        lines = [user("d", "Session HOM-7 · impl · #1: x\n\nBounded Context (HOM-381): Obszar/paperless")]
+        for i in range(4):
+            c = call("d", i, f"2026-11-20T10:0{i}:00Z", 100)
+            c["message"]["usage"]["cache_read_input_tokens"] = 1000
+            lines.append(c)
+        edit = call("d", 2, "2026-11-20T10:02:00Z", 100)
+        edit["message"]["content"] = [{"type": "tool_use", "name": "Edit", "input": {}}]
+        lines.append(edit)
+        lines += [user("e", "Session HOM-7 · impl · #2: x"), call("e", 0, "2026-11-20T11:00:00Z", 50)]
+        (self.dir / "p" / "d.jsonl").write_text("\n".join(json.dumps(l) for l in lines) + "\n")
+        rows = {r["session"]: r for r in self.rows("2026-11-20", "2026-11-21")}
+        self.assertEqual((rows["d"]["change_tokens"], rows["d"]["change_calls"]), (3 * 1100, 3))
+        self.assertTrue(rows["d"]["bounded"])
+        self.assertIsNone(rows["e"]["change_tokens"])  # no edit
+        self.assertFalse(rows["e"]["bounded"])
+        rep = hc.report(list(rows.values()), 10)
+        self.assertEqual(rep["bounded=True"]["change_tokens_mean"], 3300)
+
     def test_list_content_prompt(self):
         rows = self.rows("2026-11-01", "2026-11-11")
         self.assertEqual([(r["issue"], r["domain"], r["model"]) for r in rows],
