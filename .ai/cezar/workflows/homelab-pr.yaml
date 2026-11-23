@@ -19,7 +19,8 @@ steps:
     # HOM-381: the task's service or domain (Linear label Obszar/<x> or an `Obszar: <x>` line,
     # mapping .ai/cezar/obszary.yaml) → cezar-kontekst.md in the worktree's git dir, read by
     # `implement` instead of the OKF index. Never fails the run; no file = no Bounded Context.
-    command: python3 scripts/agent/kontekst --cezar || echo "kontekst: failed; the run continues without a Bounded Context."
+    command: |
+      python3 scripts/agent/kontekst --cezar || echo "kontekst: failed; the run continues without a Bounded Context."
   - id: implement
     name: Change
     # HOM-178: pinned; never rely on the Cezar/CLI default model (it drifted to a pricier one).

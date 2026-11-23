@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, deploy/claude-usage/nadzorca, .claude/hooks/**, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff, scripts/agent/handoff-par, scripts/agent/handoff-cost, scripts/agent/sesje-stan, deploy/claude-usage/task-cost]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-11-21T14:50:33Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T01:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Models, effort, context and cache
