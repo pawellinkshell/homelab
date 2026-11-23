@@ -54,6 +54,10 @@ invariants:
     aggregate: PullRequest
     rule: The merge class (A, B, C) comes from the changed paths; class C is merged only by the owner.
     enforced_by: scripts/agent/automerge classify(), .github/CODEOWNERS
+  - id: bounded-context-edits
+    aggregate: Sesja
+    rule: A session with a role edits only its Bounded Context; dependency manifests only with role zaleznosci; a PR only after CHECK_PASSED.
+    enforced_by: .claude/hooks/macierz-akcji.py (PreToolUse, HOM-395; ledger execution.action.denied)
   - id: review-limit
     aggregate: PullRequest
     rule: At most 5 pr-review runs per PR, never twice on the same SHA.
