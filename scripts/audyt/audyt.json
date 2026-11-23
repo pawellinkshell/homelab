@@ -1288,7 +1288,7 @@
   {
    "id": "immich",
    "name": "Immich (zdjęcia)",
-   "card": ".ai/okf/immich.md",
+   "card": ".ai/cezar/services/immich/card.md",
    "summary": "Biblioteka zdjęć w CT 101 z logowaniem Pocket ID i kopią PBS. Stos z manifestem i w app-deploy, ale poza renowacja AUTO. Power Tools ręcznie.",
    "workflows": [
     {
@@ -1297,7 +1297,7 @@
      "trigger": "event",
      "schedule": "w tle po stronie aplikacji",
      "host": "CT 101",
-     "source": ".ai/okf/immich.md",
+     "source": ".ai/cezar/services/immich/card.md",
      "steps": [
       {
        "name": "Aplikacja Immich wysyła zdjęcia (Tailscale On Demand poza domem)",
@@ -1530,7 +1530,7 @@
   {
    "id": "zdrowie",
    "name": "Zdrowie (zbieracz, InfluxDB, Grafana)",
-   "card": ".ai/okf/zdrowie.md",
+   "card": ".ai/cezar/services/zdrowie/card.md",
    "summary": "Dzienny zbieracz Garmin/Withings/Tanita/Apple do archiwum surowego i wykresów InfluxDB 1.x. Stos ręczny w CT 101.",
    "workflows": [
     {

@@ -1,0 +1,23 @@
+# Immich domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: immich
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/immich/card.md
+  - .ai/cezar/services/immich/generated.md
+  - .ai/okf/backup.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - duplikaty         # python3 scripts/immich/duplikaty.py (GET only)
+  host:
+    - ssh pve-op app-diff immich
+    - ssh pve-op app-deploy immich
+write_paths: [deploy/immich/**, scripts/immich/**, docs/immich-duplikaty.md, .ai/cezar/services/immich/card.md, .ai/cezar/services/immich/generated.md]
+never:
+  - delete, trash or resolve duplicates without the owner's decision in HOM-9
+  - read the Immich database directly to get around a missing API key
+  - turn on OIDC auto register

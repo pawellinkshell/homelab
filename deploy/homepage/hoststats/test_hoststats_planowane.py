@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Tests for planned (intentionally stopped) CTs in the „Systemy” rows (HOM-425).
 Run: python3 deploy/homepage/hoststats/test_hoststats_planowane.py"""
-import importlib.util
 import os
 import tempfile
 import time
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -15,12 +16,9 @@ class Planned(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
         self.report = {"ts": time.time(), "lxc": {"101": {"count": 0, "os": "Debian 13"}}}
-        self.h.load_report = lambda host: self.report
+        self.h.aktualizacje.load_report = lambda host: self.report
 
     def test_planned_ct_is_not_a_failure(self):
         r = self.h.render_lxc_updates("106")

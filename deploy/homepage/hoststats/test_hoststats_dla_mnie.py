@@ -2,12 +2,13 @@
 """Tests for the tile „Do zrobienia dla mnie” in hoststats (GET /api/dla-mnie, HOM-244).
 Run: python3 deploy/homepage/hoststats/test_hoststats_dla_mnie.py"""
 import datetime
-import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime.datetime(2026, 11, 14, 12, 0).timestamp()
@@ -40,10 +41,7 @@ class DlaMnie(unittest.TestCase):
         d = self.tmp.name
         self.env = {"HOSTSTATS_DOKUMENTY": d, "HOSTSTATS_FINANSE": d, "HOSTSTATS_REPORTS": d,
                     "HOSTSTATS_DB": os.path.join(d, "x.db")}
-        with mock.patch.dict(os.environ, self.env):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats(self.env)
 
     def write(self, name, data):
         with open(os.path.join(self.tmp.name, name), "w") as f:
@@ -120,7 +118,7 @@ class DlaMnie(unittest.TestCase):
         self.write("eb-sync.json", {"ts": NOW - 60, "banki": {
             "a": {"nazwa": "ING", "zgoda_do": "2026-11-20"}, "b": {"nazwa": "mBank", "zgoda_do": "2027-02-01"},
             "c": {"nazwa": "PKO", "zgoda_wygasla": True}}})
-        with mock.patch.object(self.h, "render_updates",
+        with mock.patch.object(self.h.podsumowanie, "render_updates",
                                side_effect=lambda s: {"stan": "🟠 dostępna 16.3", "dostepna": "16.3"}
                                if s == "homeassistant" else {"stan": "✅ aktualny"}):
             rows = self.rows()
@@ -141,7 +139,7 @@ class DlaMnie(unittest.TestCase):
         self.assertEqual((n, lvl), (5, 1))
 
     def test_broken_source_does_not_hide_others(self):
-        with mock.patch.object(self.h, "render_updates", side_effect=KeyError("x")):
+        with mock.patch.object(self.h.podsumowanie, "render_updates", side_effect=KeyError("x")):
             rows = self.rows()
         self.assertTrue(self.head(rows, "Aktualizacje do kliknięcia")["stan"].startswith("⚠️ błąd"))
         self.assertIn("Zgody banków", [r["nazwa"] for r in rows])

@@ -13,6 +13,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = 1_800_000_000.0
 LIMITS = {"temp": (70, 85), "batt": 20, "lat": 80, "disk": (80, 90)}
@@ -153,7 +155,7 @@ class VmAgent(unittest.TestCase):
     """VM disk usage comes from the QEMU guest agent; read-only images and missing agents are skipped."""
 
     def test_read_vm_disks(self):
-        h = load("hoststats")
+        h = laduj.hoststats()
         fsinfo = {"data": {"result": [
             {"mountpoint": "/", "type": "erofs", "used-bytes": 200, "total-bytes": 200, "disk": [{"dev": "/dev/sda5"}]},
             {"mountpoint": "/mnt/data", "type": "ext4", "used-bytes": 30, "total-bytes": 100, "disk": [{"dev": "/dev/sda8"}]},
@@ -167,7 +169,7 @@ class VmAgent(unittest.TestCase):
                 return fsinfo
             raise urllib.error.HTTPError(url, 500, "No QEMU guest agent configured", None, None)
 
-        with mock.patch.object(h, "_get", side_effect=fake) as get:
+        with mock.patch.object(h.hosty, "_get", side_effect=fake) as get:
             h.read_vm_disks(h.HOSTS["lenovo"], guests)
         self.assertEqual((guests[0]["disk"], guests[0]["maxdisk"]), (30, 100))
         self.assertEqual(guests[1]["disk"], 0)                 # bez agenta: brak odczytu
@@ -181,8 +183,7 @@ class Route(unittest.TestCase):
     def test_route(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_DB": os.path.join(tmp.name, "x.db")}):
-            h = load("hoststats")
+        h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(tmp.name, "x.db")})
         h.db().close()
         srv = ThreadingHTTPServer(("127.0.0.1", 0), h.Handler)
         self.addCleanup(srv.server_close)

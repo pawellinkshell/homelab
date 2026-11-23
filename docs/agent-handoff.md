@@ -233,7 +233,10 @@ Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_ST
 ~/homelab/scripts/agent/zdarzenie lista -n 30           # ostatnie zdarzenia
 ~/homelab/scripts/agent/zdarzenie czekanie --days 30   # mediana i najdłuższe czekanie na właściciela
 ~/homelab/scripts/agent/zdarzenie typy
+~/homelab/scripts/agent/zdarzenie klucz "PR_MERGED:pr=512:sha=<sha>"   # czy ten skutek już był
 ```
+
+Identyfikatory i przyczyny ([HOM-404](https://linear.app/pawel-linkshell-homelab/issue/HOM-404)): każde nowe zdarzenie ma `id` (UUID) i `przyczyna`, czyli `id` zdarzenia, które je wywołało (puste, gdy nie wiadomo). Zadanie HOM łączy zdarzenia jednej sprawy. Przyczyny ustawiają: `handoff` (start sesji ← start sesji-rodzica albo czerwone CI), `pr-review` (recenzja ← start sesji, która o nią prosiła), `automerge` (scalenie lub odmowa ← recenzja tego commita), `pr-powiadomienia` (próba naprawy i jej sesja ← czerwone CI, rezygnacja ← ostatnia próba). Zdarzenia ze skutkiem na zewnątrz (start sesji, recenzja z komentarzem w PR, scalenie, próba naprawy, prośba do właściciela, wdrożenie) mają `klucz`; drugi zapis z tym samym kluczem nic nie dopisuje. Dzięki temu późniejsze odtwarzanie (HOM-384, HOM-396) może sprawdzić, czy skutek już wystąpił. Stare wpisy bez `id` czyta się jak dotąd.
 
 Odpowiedź właściciela ([HOM-441](https://linear.app/pawel-linkshell-homelab/issue/HOM-441)): nadzorca co tick zapamiętuje otwarte zadania z etykietą `czeka-na-właściciela`. Gdy etykieta zniknie albo zadanie zostanie zamknięte, zapisuje `factory.owner_ask.answered` z czasem czekania od ostatniego komentarza „Dla właściciela”. Sam komentarz właściciela nie wystarcza: agenci i właściciel piszą w Linearze z tego samego konta. To pierwszy typ w nowej konwencji nazw `<kontekst>.<rzecz>.<czasownik w przeszłym>`; stare typy działają dalej.
 

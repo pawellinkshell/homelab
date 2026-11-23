@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # firefly: generated facts
 
 ## Stack
-- Host: no `ct` in `deploy/firefly/manifest.json`
+- Host: no `deploy/firefly/manifest.json`; deployed by hand (host: see the card)
 - Containers (9): `db`, `app`, `importer`, `bank-sync`, `dokumenty`, `paragony`, `nakladka`, `cron`, `tailscale`
 
 ## Containers
@@ -63,4 +63,4 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- no CT: check vzdump by hand
+- host unknown here: check its vzdump by hand

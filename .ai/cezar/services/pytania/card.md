@@ -1,0 +1,35 @@
+---
+type: Module
+description: Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Whisper STT, daily limit.
+service: pytania
+domain: home
+code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
+docs: [deploy/pytania/README.md, docs/asystent-glosowy.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+stale_after: 2027-02-18T00:00:00Z
+---
+# Pytania (service card)
+
+Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home facts (HA side, hubs, pipelines) stay in card [smart-home](../../../okf/smart-home.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- CT 101 `/opt/pytania`; containers `claude` (`serwer.py`, fake Ollama API `192.168.51.12:11434`) and `whisper` (faster-whisper pl, Wyoming `:10301`), LAN address only (invariant `lan-only-on-ct101`).
+- Each question → `claude -p --tools "" --model haiku`; at most `PYTANIA_LIMIT` (30) Claude calls a day (`stan/licznik.json`), over it a fixed answer.
+- HOM-376: with HA tools Claude returns `tool_calls`, HA executes them; each takeover with tools is a line in `stan/przejecia.jsonl` (`voice.takeover.recorded`, read weekly by [glos](../glos/card.md)).
+- Cost lines in `stan/claude-koszty.jsonl` (`voice.question.answered`, counts only).
+- Token `sekrety/claude` (own `claude setup-token`); Claude never gets an HA token.
+- Manifest + pve-op `[apps]`; image built locally (`docker compose build --pull claude` after a Dockerfile/CLI bump).
+
+## Do
+1. Change: run `deploy/pytania/test_serwer.py`, PR, `ssh pve-op app-deploy pytania`, then smoke.
+
+## Don't
+- Never raise the daily limit without the owner; never log question or command texts.
+- Never call `/api/chat` in a check (it spends the quota).
+
+## Check
+- `python3 scripts/smoke/smoke.py pytania`; `ssh docker 'cat /opt/pytania/stan/licznik.json'`.
+
+## Glossary
+- **Takeover** („przejęcie”): a command Assist did not know that Claude executed through HA tools.
+- **Limit**: daily count of Claude calls, Europe/Warsaw day.

@@ -1,0 +1,36 @@
+---
+type: Module
+description: beets music tagger in CT 101 (deploy/beets): import inbox, plugins, essentia analysis, nothing deleted.
+service: beets
+domain: personal-data
+code_refs: [deploy/beets/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
+docs: [deploy/beets/README.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+stale_after: 2027-02-18T00:00:00Z
+---
+# beets (service card)
+
+Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- CT 101 `/opt/beets`; containers `beets` (`homelab/beets:local`) and `essentia` (`homelab/essentia:local`, internal HTTP only); both built locally, run as 1000:1000.
+- No `manifest.json` and not in pve-op `[apps]`: files copied over `ssh docker`, single scripts are bind-mounted (restart is enough).
+- `inbox-loop.sh` checks `/mnt/crucial/media/muzyka-do-importu/{albumy,single}` every hour (`media.track.uploaded` from [filebrowser](../filebrowser/card.md)) and moves tidied files into `muzyka/` (`media.track.imported`, read by [navidrome](../navidrome/card.md)).
+- Nothing is deleted: duplicates and unpacked archives go to `/mnt/crucial/cache/muzyka-odlozone` (no backup); safety copies before bulk runs in `cache/muzyka-przed-hom<N>`.
+- Images are not watched by WUD (`wud.watch=false`); Renovate PRs (owner merges) update the base images.
+- Backup: `/opt/beets` (config, `library.db`) in vzdump CT 101; music in PBS `host/media-library-auto`.
+
+## Do
+1. Script change: copy to `/opt/beets`, `docker compose restart beets`; image change: `docker compose build --pull && docker compose up -d`.
+2. Before a bulk library change copy music and `library.db` to a new `cache/muzyka-przed-hom<N>`.
+
+## Don't
+- Never delete music; never download audio from Spotify.
+
+## Check
+- `ssh docker 'docker logs --tail 50 beets'`; `ssh docker 'docker exec beets beet stats'`.
+
+## Glossary
+- **Inbox**: `muzyka-do-importu/` (`albumy/` for albums, `single/` for loose tracks).
+- **odlozone**: `cache/muzyka-odlozone`, where worse copies go instead of being deleted.
+- **essentia**: mood and style analysis container; results in `library.db` and tags.
