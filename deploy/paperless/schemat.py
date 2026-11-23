@@ -5,7 +5,8 @@
 # Matching: regex on the OCR text (case-insensitive) where a phrase is typical for the kind of
 # document; "auto" (Paperless learns from the owner's corrections) where no phrase is reliable;
 # none for state tags the owner sets by hand.
-from documents.models import DocumentType, MatchingModel, Tag
+from django.contrib.auth.models import User
+from documents.models import DocumentType, MatchingModel, SavedView, Tag, UiSettings
 
 REGEX = MatchingModel.MATCH_REGEX
 AUTO = MatchingModel.MATCH_AUTO
@@ -64,3 +65,23 @@ for name, algorithm, match in TYPES:
 for name, algorithm, match in TAGS:
     ensure(Tag, name, algorithm, match, **({"is_inbox_tag": True} if name == INBOX else {}))
 print("types", DocumentType.objects.count(), "tags", Tag.objects.count(), "inbox", list(Tag.objects.filter(is_inbox_tag=True).values_list("name", flat=True)))
+
+# HOM-414: the owner's list by document date (newest first) on the dashboard and in the sidebar.
+# Created once; afterwards the owner may change or hide it in the UI and the script leaves it.
+VIEW = "Dokumenty wg daty"
+admin = User.objects.filter(is_superuser=True).order_by("id").first()
+if SavedView.objects.filter(name=VIEW).exists():
+    print(f"exists  view {VIEW}")
+elif admin:
+    view = SavedView.objects.create(owner=admin, name=VIEW, sort_field="created", sort_reverse=True,
+                                    display_fields=["title", "created", "correspondent", "documenttype", "tag"])
+    # Paperless 3.x keeps dashboard/sidebar visibility in the user's UI settings
+    ui, _ = UiSettings.objects.get_or_create(user=admin, defaults={"settings": {}})
+    ustawienia = dict(ui.settings if isinstance(ui.settings, dict) else {})
+    widoki = dict(ustawienia.get("saved_views") or {})
+    for klucz in ("dashboard_views_visible_ids", "sidebar_views_visible_ids"):
+        widoki[klucz] = sorted({int(i) for i in widoki.get(klucz) or [] if str(i).isdigit()} | {view.id})
+    ustawienia["saved_views"] = widoki
+    ui.settings = ustawienia
+    ui.save(update_fields=["settings"])
+    print(f"created view {VIEW} (dashboard + sidebar of {admin.username})")

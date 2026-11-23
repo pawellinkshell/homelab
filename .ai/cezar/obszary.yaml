@@ -1,0 +1,15 @@
+# Bounded Context of a task (HOM-381): Linear label in the group „Obszar” (shown as
+# Obszar/<label>) → service folder .ai/cezar/services/<service>/ or domain file
+# .ai/cezar/domains/<domain>.yaml. A task without the label can name it in its
+# description on its own line: `Obszar: <label>`. The only place for this mapping;
+# read by scripts/agent/kontekst (handoff, Cezar workflow homelab-pr).
+# Labels without a folder yet (bezpieczeństwo, dokumentacja, immich, sieć, asus-pbs,
+# lenovo-pve) are left out: such a task gets no context block and reads the OKF index.
+obszary:
+  paperless: {service: paperless}
+  firefly: {service: firefly}
+  glos: {service: glos}
+  poczta: {service: poczta}
+  pve-op: {service: pve-op}
+  backup: {service: nightly-backup}
+  smart-home: {domain: home}

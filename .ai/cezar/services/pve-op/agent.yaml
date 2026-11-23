@@ -10,6 +10,7 @@ context:
   - .ai/okf/host-access.md
   - .ai/cezar/domains/platform.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - ledger            # scripts/agent/zdarzenie historia [stack]

@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""kontekst: the Bounded Context of a task, put into the agent's prompt (HOM-381).
+
+A task names its service or domain with a Linear label in the group „Obszar”
+(Obszar/<label>) or with a line `Obszar: <label>` in its description. The mapping
+label → folder lives only in .ai/cezar/obszary.yaml. For a service the block holds
+the files from `context` in its agent.yaml (card.md, generated.md, domain glossary,
+...), the invariant ids with their reasons, `write_paths`, `never` and the tools;
+for a domain the domain file and the paths of its service folders. The block tells
+the agent to use it instead of reading .ai/okf/index.md.
+
+Tools (HOM-381): agent.yaml `mcp:` lists the MCP servers the session may use besides
+BASE_MCP; handoff passes every other known server as `--disallowedTools mcp__<name>`.
+
+Used by scripts/agent/handoff (import) and by the Cezar workflow homelab-pr (step
+`context`, `--cezar`). Read-only, stdlib only (CT 104 has no PyYAML).
+
+Usage:
+    scripts/agent/kontekst --issue HOM-381             # labels + description from Linear
+    scripts/agent/kontekst --labels paperless           # block for these labels
+    scripts/agent/kontekst --labels paperless --deny-mcp  # --disallowedTools values
+    scripts/agent/kontekst --cezar                      # Cezar step: task of $CEZ_RUN_ID →
+                                                        # <git dir>/cezar-kontekst.md, exit 0
+"""
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+REPO = Path(os.environ.get("KONTEKST_REPO") or Path(__file__).resolve().parents[2])
+MAPPING = ".ai/cezar/obszary.yaml"
+MAX_CHARS = int(os.environ.get("KONTEKST_MAX_CHARS", "45000"))  # ~12k tokens
+BASE_MCP = ("okf", "claude_ai_Linear")          # every session keeps these
+KNOWN_MCP = ("okf", "przegladarka", "paperless")  # servers installed in CT 103/104 (docs)
+FIELD_RE = re.compile(r"^\s*\**Obszar\**\s*[:/]\s*\**\s*([\w./-]+)", re.I | re.M)
+ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
+CEZAR_API = os.environ.get("CEZ_TRIAGE_API", "http://127.0.0.1:4321/api/v1")
+LINEAR = os.environ.get("KONTEKST_LINEAR", str(REPO / "scripts/agent/linear"))
+MARK = "Bounded Context (HOM-381)"
+
+
+_MY = []
+
+
+def _miniyaml():
+    if not _MY:
+        loader = SourceFileLoader("miniyaml", str(REPO / "scripts/okf/miniyaml.py"))
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("miniyaml", loader))
+        loader.exec_module(mod)
+        _MY.append(mod)
+    return _MY[0]
+
+
+def load_yaml(rel):
+    return _miniyaml().loads((REPO / rel).read_text(encoding="utf-8"))
+
+
+def mapping():
+    return (load_yaml(MAPPING) or {}).get("obszary") or {}
+
+
+def targets(labels=(), text=""):
+    """[(label, kind, name)] for the task, labels first, then `Obszar:` lines; unknown ones
+    are skipped. kind is "service" or "domain"."""
+    m, out, seen = mapping(), [], set()
+    names = [l.split("/", 1)[1] if l.lower().startswith("obszar/") else l for l in labels or ()]
+    names += FIELD_RE.findall(text or "")
+    for n in names:
+        key = n.strip().lower()
+        entry = m.get(key)
+        if not isinstance(entry, dict) or key in seen:
+            continue
+        seen.add(key)
+        kind = "service" if entry.get("service") else "domain" if entry.get("domain") else None
+        if kind:
+            out.append((key, kind, entry[kind]))
+    return out
+
+
+def agent(service):
+    return load_yaml(f".ai/cezar/services/{service}/agent.yaml") or {}
+
+
+def domain_services(domain):
+    return (load_yaml(f".ai/cezar/domains/{domain}.yaml") or {}).get("services") or []
+
+
+def domain_cards(domain):
+    """OKF cards in .ai/okf/ whose frontmatter says `domain: <domain>`."""
+    out = []
+    for p in sorted((REPO / ".ai/okf").glob("*.md")):
+        head = p.read_text(encoding="utf-8").split("\n---", 1)[0]
+        if re.search(rf"^domain:\s*{re.escape(domain)}\s*$", head, re.M):
+            out.append(f".ai/okf/{p.name}")
+    return out
+
+
+def services_of(tgts):
+    out = []
+    for _, kind, name in tgts:
+        for s in ([name] if kind == "service" else domain_services(name)):
+            if s not in out:
+                out.append(s)
+    return out
+
+
+def allowed_mcp(tgts):
+    """MCP servers the task may use, or None when it has no Bounded Context."""
+    if not tgts:
+        return None
+    allowed = set(BASE_MCP)
+    for s in services_of(tgts):
+        allowed.update(agent(s).get("mcp") or [])
+    return allowed
+
+
+def known_mcp(home=None):
+    """MCP server names configured for this account and repo, plus KNOWN_MCP."""
+    names = set(KNOWN_MCP)
+    try:
+        d = json.loads((Path(home or Path.home()) / ".claude.json").read_text())
+        names.update((d.get("mcpServers") or {}).keys())
+        for p in (d.get("projects") or {}).values():
+            names.update((p.get("mcpServers") or {}).keys())
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        names.update((json.loads((REPO / ".mcp.json").read_text()).get("mcpServers") or {}).keys())
+    except (OSError, ValueError, AttributeError):
+        pass
+    return names
+
+
+def deny_mcp(tgts, home=None):
+    """`--disallowedTools` values: every known MCP server the context does not allow."""
+    allowed = allowed_mcp(tgts)
+    if allowed is None:
+        return []
+    return [f"mcp__{n}" for n in sorted(known_mcp(home) - allowed)]
+
+
+def _invariants(service):
+    try:
+        inv = load_yaml(f".ai/cezar/services/{service}/invariants.yaml") or {}
+    except (OSError, ValueError):
+        return []
+    rows = [f"- {i.get('id')}: {i.get('why')} (checked by run_checks.py)"
+            for i in inv.get("invariants") or []]
+    rows += [f"- {i.get('id')}: {i.get('rule')} (enforced by {i.get('enforced_by')})"
+             for i in inv.get("documented") or []]
+    return rows
+
+
+def _flat(v):
+    return ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+
+
+def _service_rules(service, a):
+    tools = a.get("tools") or {}
+    lines = [f"Service `{service}` (domain `{a.get('domain', '?')}`)."]
+    if a.get("write_paths"):
+        lines.append(f"- Write only: {_flat(a['write_paths'])}.")
+    for k in ("read", "host"):
+        if tools.get(k):
+            lines.append(f"- Tools ({k}): {_flat(tools[k])}.")
+    lines.append(f"- MCP servers: {_flat(sorted(set(BASE_MCP) | set(a.get('mcp') or [])))}.")
+    for n in a.get("never") or []:
+        lines.append(f"- Never: {n}")
+    inv = _invariants(service)
+    if inv:
+        lines.append("- Invariants:")
+        lines += ["  " + r for r in inv]
+    return lines
+
+
+def build(tgts, max_chars=None):
+    """The context block (str), or "" when the task has no Bounded Context."""
+    if not tgts:
+        return ""
+    max_chars = MAX_CHARS if max_chars is None else max_chars
+    head = [f"{MARK}: " + "; ".join(f"Obszar/{l} → {k} `{n}`" for l, k, n in tgts) + ".",
+            "This block replaces .ai/okf/index.md for this task: do not read the OKF index or "
+            "other cards unless the task leaves this context; read docs/ and code by range only "
+            "for what the files below lack. Speak the domain's language (glossary below)."]
+    files, rules = [], []
+    for _, kind, name in tgts:
+        if kind == "service":
+            a = agent(name)
+            rules += _service_rules(name, a)
+            files += [f for f in a.get("context") or [] if f not in files]
+        else:
+            f = f".ai/cezar/domains/{name}.yaml"
+            if f not in files:
+                files.append(f)
+            svc = domain_services(name)
+            cards = domain_cards(name)
+            rules.append(f"Domain `{name}`: service folders "
+                         + (", ".join(f".ai/cezar/services/{s}/" for s in svc) or "none yet")
+                         + (f"; OKF cards {', '.join(cards)}" if cards else "")
+                         + " (read only the one the task touches).")
+    out = "\n".join(head + rules) + "\n"
+    later = []
+    for f in files:
+        p = REPO / f
+        if not p.is_file():
+            continue
+        part = f"\n--- {f} ---\n{p.read_text(encoding='utf-8').strip()}\n"
+        if len(out) + len(part) > max_chars:
+            later.append(f)
+            continue
+        out += part
+    if later:
+        out += f"\nNot included (size limit): {', '.join(later)}; read them when needed.\n"
+    return out + f"--- end of {MARK} ---\n"
+
+
+_LINEAR_Q = """query($id: String!) { issue(id: $id) { description labels { nodes { name parent { name } } } } }"""
+
+
+def linear_issue(issue):
+    """(labels, description) of a Linear issue, or (None, None) when Linear is unreachable."""
+    try:
+        r = subprocess.run([LINEAR, "gql", _LINEAR_Q, "--vars", json.dumps({"id": issue})],
+                           capture_output=True, text=True, timeout=30)
+        i = json.loads(r.stdout)["issue"] if not r.returncode else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        i = None
+    if not i:
+        return None, None
+    return labels_of(i), i.get("description") or ""
+
+
+def labels_of(issue):
+    """Label names of the group „Obszar” from a Linear issue dict (labels.nodes)."""
+    nodes = ((issue or {}).get("labels") or {}).get("nodes") or []
+    return [n["name"] for n in nodes
+            if ((n.get("parent") or {}).get("name") or "").lower() == "obszar"]
+
+
+def cezar_task():
+    run_id = os.environ.get("CEZ_RUN_ID")
+    if not run_id:
+        return None
+    with urllib.request.urlopen(CEZAR_API + "/runs", timeout=10) as r:
+        runs = json.load(r)
+    run = next((x for x in runs if x.get("id") == run_id), None)
+    return (run.get("task") or run.get("title") or "") if run else None
+
+
+def git_dir():
+    r = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True,
+                       text=True, timeout=10)
+    return r.stdout.strip() if not r.returncode else None
+
+
+def cezar(task=None):
+    """Cezar step: write the block for the run's task; never fails the run."""
+    try:
+        task = cezar_task() if task is None else task
+    except Exception as e:  # noqa: BLE001 - the step must not stop the run
+        print(f"kontekst: cannot read the task ({str(e)[:160]}); no Bounded Context, run continues")
+        return 0
+    if task is None:
+        print("kontekst: no task (no CEZ_RUN_ID or run not found); run continues")
+        return 0
+    labels = []
+    m = ISSUE_RE.search(task)
+    if m:
+        labels, _ = linear_issue(m.group(0))
+        labels = labels or []
+    tgts = targets(labels, task)
+    gd = git_dir()
+    path = Path(gd) / "cezar-kontekst.md" if gd else None
+    if not tgts:
+        if path and path.exists():
+            path.unlink()
+        print("kontekst: the task names no Obszar from .ai/cezar/obszary.yaml; agent reads the OKF index")
+        return 0
+    text = build(tgts)
+    if path:
+        path.write_text(text, encoding="utf-8")
+    print(f"kontekst: {', '.join(f'{k} {n}' for _, k, n in tgts)} → {path} ({len(text)} chars)")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Bounded Context block of a task (HOM-381).")
+    ap.add_argument("--issue", help="read labels and description from Linear")
+    ap.add_argument("--labels", default="", help="comma-separated Obszar labels")
+    ap.add_argument("--text-file", help="task text (description) from a file, - = stdin")
+    ap.add_argument("--deny-mcp", action="store_true", help="print --disallowedTools values")
+    ap.add_argument("--cezar", action="store_true", help="Cezar step (see module doc)")
+    a = ap.parse_args(argv)
+    if a.cezar:
+        return cezar()
+    labels = [l.strip() for l in a.labels.split(",") if l.strip()]
+    text = ""
+    if a.text_file:
+        text = sys.stdin.read() if a.text_file == "-" else Path(a.text_file).read_text()
+    if a.issue:
+        ls, desc = linear_issue(a.issue)
+        if ls is None:
+            print(f"kontekst: Linear unavailable for {a.issue}", file=sys.stderr)
+            return 1
+        labels, text = labels + ls, text + "\n" + desc
+    tgts = targets(labels, text)
+    if a.deny_mcp:
+        print("\n".join(deny_mcp(tgts)))
+        return 0
+    if not tgts:
+        print("kontekst: no Obszar from .ai/cezar/obszary.yaml", file=sys.stderr)
+        return 3
+    print(build(tgts), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

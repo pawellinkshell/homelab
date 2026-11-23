@@ -16,6 +16,12 @@ Usage:
     scripts/agent/handoff-cost --since 2026-11-10 --until 2026-11-17   # before
     scripts/agent/handoff-cost --since 2026-11-18 --until 2026-11-25   # after
     scripts/agent/handoff-cost --since 2026-11-10 --json
+    scripts/agent/handoff-cost --since 2026-11-01 --sessions --issues HOM-358,HOM-361
+
+Tokens to the first change (HOM-381): per session, the tokens (input, cache write, cache
+read, output) and USD of the calls up to and including the first Edit/Write/NotebookEdit
+call; `bounded` says whether the prompt carried the Bounded Context block (kontekst).
+`--sessions` prints one row per session; the group table adds the mean.
 """
 import argparse
 import collections
@@ -32,6 +38,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PROJECTS = os.environ.get("CU_PROJECTS", os.path.expanduser("~/.claude/projects"))
 STATE_MARK = "Issue state, collected by handoff"
+BOUNDED_MARK = "Bounded Context (HOM-381)"
+EDIT_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
 TITLE_RE = re.compile(r"^Session (HOM-\d+) · (\w+) · #(\d+)")
 
 
@@ -54,7 +62,7 @@ def prompt_text(msg):
 
 def sessions(projects, line_usd):
     """sessionId -> {"prompt", "calls": [(ts, model, usd)]} over all main transcripts."""
-    out = collections.defaultdict(lambda: {"prompt": None, "calls": []})
+    out = collections.defaultdict(lambda: {"prompt": None, "calls": [], "first_edit": None})
     seen = set()
     for path in glob.glob(os.path.join(projects, "**", "*.jsonl"), recursive=True):
         if "/subagents/" in path:
@@ -76,13 +84,26 @@ def sessions(projects, line_usd):
                 u = msg.get("usage")
                 if e.get("type") != "assistant" or not isinstance(u, dict):
                     continue
+                if is_edit(msg) and (s["first_edit"] is None or e.get("timestamp", "") < s["first_edit"]):
+                    s["first_edit"] = e.get("timestamp", "")
                 key = (msg.get("id"), e.get("requestId"))
                 model = msg.get("model") or "?"
                 if key in seen or model == "<synthetic>":
                     continue
                 seen.add(key)
-                s["calls"].append((e.get("timestamp", ""), model, line_usd(model, u) or 0.0))
+                s["calls"].append((e.get("timestamp", ""), model, line_usd(model, u) or 0.0, tokens(u)))
     return out
+
+
+def is_edit(msg):
+    c = msg.get("content")
+    return isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_use"
+                                       and x.get("name") in EDIT_TOOLS for x in c)
+
+
+def tokens(u):
+    return sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
+                                             "cache_read_input_tokens", "output_tokens"))
 
 
 def short(model):
@@ -103,22 +124,30 @@ def build(all_sessions, since, until, first=10):
         if not (since <= start < until):
             continue
         models = collections.Counter(c[1] for c in calls)
+        fe = s.get("first_edit")
+        upto = [c for c in calls if fe is not None and c[0] <= fe]
         rows.append({"session": sid, "issue": m.group(1), "domain": m.group(2), "start": start,
                      "model": short(models.most_common(1)[0][0]), "calls": len(calls),
                      "usd": sum(c[2] for c in calls), "first_usd": sum(c[2] for c in calls[:first]),
-                     "state_block": STATE_MARK in s["prompt"]})
+                     "state_block": STATE_MARK in s["prompt"],
+                     "bounded": BOUNDED_MARK in s["prompt"],
+                     "change_tokens": sum(c[3] for c in upto) if fe is not None else None,
+                     "change_usd": round(sum(c[2] for c in upto), 4) if fe is not None else None,
+                     "change_calls": len(upto) if fe is not None else None})
     return rows
 
 
 def summary(rows):
     n, usd, first = len(rows), sum(r["usd"] for r in rows), sum(r["first_usd"] for r in rows)
+    ch = [r["change_tokens"] for r in rows if r.get("change_tokens") is not None]
     return {"sessions": n, "usd": round(usd, 2), "usd_per_session": round(usd / n, 2) if n else 0,
-            "first_share": round(first / usd, 3) if usd else 0}
+            "first_share": round(first / usd, 3) if usd else 0,
+            "change_tokens_mean": round(sum(ch) / len(ch)) if ch else None}
 
 
 def report(rows, first):
     groups = {"all": rows}
-    for key in ("model", "domain", "state_block"):
+    for key in ("model", "domain", "state_block", "bounded"):
         for v in sorted({str(r[key]) for r in rows}):
             groups[f"{key}={v}"] = [r for r in rows if str(r[key]) == v]
     return {k: summary(v) for k, v in groups.items()} | {"first_calls": first}
@@ -130,13 +159,28 @@ def main(argv=None):
     ap.add_argument("--until", default="9999-12-31", help="day after the last, YYYY-MM-DD")
     ap.add_argument("--first", type=int, default=10, help="calls counted as the start (10)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--issues", default="", help="only these issues, comma-separated (HOM-381)")
+    ap.add_argument("--sessions", action="store_true", help="one row per session (HOM-381)")
     a = ap.parse_args(argv)
     for d in (a.since, a.until):
         dt.date.fromisoformat(d)
     rows = build(sessions(PROJECTS, task_cost().line_usd), a.since, a.until, a.first)
+    only = {i.strip().upper() for i in a.issues.split(",") if i.strip()}
+    if only:
+        rows = [r for r in rows if r["issue"] in only]
     rep = report(rows, a.first)
+    if a.sessions and not a.json:
+        print(f"{'start':<11}{'issue':<9}{'domain':<9}{'model':<7}{'bounded':<8}"
+              f"{'tok to 1st change':>18}{'calls':>6}{'USD':>7}  session")
+        for r in sorted(rows, key=lambda r: r["start"]):
+            ct = "no edit" if r["change_tokens"] is None else f"{r['change_tokens']:,}"
+            cc = "-" if r["change_calls"] is None else r["change_calls"]
+            print(f"{r['start']:<11}{r['issue']:<9}{r['domain']:<9}{r['model']:<7}{str(r['bounded']):<8}"
+                  f"{ct:>18}{cc:>6}{r['usd']:>7.2f}  {r['session']}")
+        return 0
     if a.json:
-        print(json.dumps({"window": [a.since, a.until], "groups": rep}, indent=1))
+        print(json.dumps({"window": [a.since, a.until], "groups": rep}
+                         | ({"sessions": rows} if a.sessions else {}), indent=1))
         return 0
     print(f"handed-off sessions started {a.since} .. {a.until} (API-price estimate)")
     print(f"{'group':<22}{'sessions':>9}{'USD':>9}{'USD/sess':>10}{f'first {a.first}':>10}")
