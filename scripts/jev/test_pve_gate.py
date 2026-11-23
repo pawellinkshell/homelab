@@ -72,6 +72,17 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 103 -- bw list items", "sudo pct exec 104 -- su - dev -c 'bw get password x'",
         "sudo pct exec 103 -- cat /home/claude/.config/homelab/sejf-agent/haslo", "export BW_SESSION=1",
         "sudo pct exec 104 -- cat '/home/dev/.config/Bitwarden CLI/data.json'",
+        # HOM-476: the vault in CT 109 (HOM-370): data, whole-directory copies, commands inside the containers
+        "sudo pct exec 109 -- ls /opt/vaultwarden/vw-data", "sudo pct exec 109 -- cat /opt/vaultwarden/vw-data/db.sqlite3",
+        "sudo pct pull 109 /opt/vaultwarden/vw-data/db.sqlite3 /tmp/x", "sudo pct pull 109 /opt/vaultwarden/vw-data/rsa_key.pem /tmp/x",
+        "sudo pct pull 109 /opt/vaultwarden/ts-state/tailscaled.state /tmp/x", "sudo pct pull 109 /opt/vaultwarden/attachments/x /tmp/x",
+        "sudo pct exec 109 -- tar czf /tmp/v.tgz /opt/vaultwarden", "sudo pct exec 109 -- cp -r /opt/vaultwarden/ /tmp/v",
+        "sudo pct exec 109 -- sh -c 'cd /opt && tar c vaultwarden/ts-state'", "sudo cat /var/lib/lxc/109/rootfs/opt/vaultwarden/x",
+        "sudo pct exec 109 -- docker cp vaultwarden-vaultwarden-1:/data/db.sqlite3 /tmp/x",
+        "sudo pct exec 109 -- docker exec vaultwarden-vaultwarden-1 cat /data/db.sqlite3",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml exec vaultwarden sh",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose exec vaultwarden sqlite3 /data/db.sqlite3 .dump'",
+        "sudo pct exec 101 -- tar czf /tmp/v.tgz /opt/vaultwarden",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -87,6 +98,14 @@ class HardRules(unittest.TestCase):
         "sudo proxmox-backup-manager task list", "curl -s -o /dev/null -w '%{http_code}' http://192.168.51.12:3000/",
         ": HOM-131; sudo pct exec 101 -- docker compose -f /opt/homepage/docker-compose.yml pull",
         "sudo pct exec 101 -- cat /opt/vaultwarden/docker-compose.yml",
+        # HOM-476: hand deploy of the vault stack in CT 109 stays possible (docs/aktualizacje.md)
+        "sudo pct exec 109 -- cat /opt/vaultwarden/docker-compose.yml", "sudo pct pull 109 /opt/vaultwarden/docker-compose.yml /tmp/x",
+        "sudo pct push 109 /tmp/x.yml /opt/vaultwarden/docker-compose.yml",
+        "sudo pct exec 109 -- cp /opt/vaultwarden/docker-compose.yml /opt/vaultwarden/docker-compose.yml.bak-pr505",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose up -d'",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden/ && docker compose pull'",
+        "sudo pct exec 109 -- docker compose --project-directory /opt/vaultwarden ps",
+        "sudo pct exec 109 -- docker logs --tail 50 vaultwarden-vaultwarden-1", "sudo pct exec 109 -- docker pull vaultwarden/server:1.34.3",
     ]
 
     def test_stop(self):

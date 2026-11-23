@@ -51,7 +51,8 @@ RISK_LEVELS = [
 ]
 CONTEXT = {
     "pve": "Host pve = Proxmox hypervisor. CT 101 docker apps, CT 102 DNS for the whole network, "
-           "CT 103 and CT 104 agents, VM 100 Home Assistant.",
+           "CT 103 and CT 104 agents, CT 109 login (Pocket ID) and the password vault (Vaultwarden), "
+           "VM 100 Home Assistant.",
     "asus": "Host asus = Proxmox Backup Server with all backups of the home lab; powered on only at night.",
 }
 
@@ -77,6 +78,15 @@ SECRET_PATHS = [
     (r"(^|/)sek(rety)?(/|\b)", "application secrets"),
     # HOM-134: vault data is /opt/vaultwarden/vw-data (the old pattern named a path that does not exist).
     (r"vw-data|/opt/vaultwarden/data|rsa_key\.pem|vaultwarden\S*:/", "vault data (Vaultwarden)"),
+    # HOM-476: the vault lives in CT 109 (HOM-370; CT 101 keeps a stopped copy). The rules hold for any
+    # guest: inside the stack directory only the compose file (and its `.bak-pr<n>` copies) may be named,
+    # the directory itself only as a `cd` / `--project-directory` target (not `tar`, `cp -r`, `pct pull`),
+    # and no command runs inside the vault containers (`docker exec`/`cp`/`attach`/`export`, compose exec).
+    (r"(?<!\bcd )(?<!--project-directory )(?<!--project-directory=)/opt/vaultwarden/?(?=$|[\s'\";|)&>])"
+     r"|(?<![\w-])vaultwarden/+(?=[^\s'\";|)&>])(?!(docker-compose\.ya?ml(\.bak[\w.-]*)?|server)(?=$|[\s'\";|)&>:]))",
+     "vault stack directory beyond its compose file (Vaultwarden, HOM-476)"),
+    (r"\bdocker\b[^;|&\n]*\b(exec|cp|attach|export|commit|debug)\b[^;|&\n]*vaultwarden",
+     "a command inside the vault containers (Vaultwarden, HOM-476)"),
     (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "agent vault key or vault CLI session (HOM-134)"),
     (r"/root(/|\b)", "root's home"),
