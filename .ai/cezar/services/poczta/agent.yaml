@@ -1,5 +1,5 @@
 # Mail domain agent (HOM-440). Permissions and safety: owner merge only (class C).
-# Not wired into Cezar yet; context injection is a separate issue.
+# Injected into handoff and Cezar homelab-pr by scripts/agent/kontekst (HOM-381).
 service: poczta
 domain: papers-and-money
 model: sonnet          # pinned (skill model-routing); opus for design work
@@ -10,6 +10,7 @@ context:
   - .ai/okf/mail.md
   - .ai/cezar/domains/papers-and-money.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - smoke             # python3 scripts/smoke/smoke.py poczta
