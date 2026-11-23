@@ -93,6 +93,14 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml run --rm vaultwarden sh",
         "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose exec vault sh'",
         "sudo pct exec 109 -- sh -c 'cd /opt//vaultwarden && tar c .'",
+        # HOM-491: the stack directory named from /opt, and compose exec/run into a sidecar without „vaultwarden”
+        "sudo pct exec 109 -- tar c -C /opt vaultwarden", "sudo pct exec 109 -- tar c -C/opt vaultwarden/",
+        "sudo pct exec 109 -- tar --directory=/opt -c vaultwarden", "sudo pct exec 109 -- sh -c 'cd /opt && tar c ./vaultwarden'",
+        "sudo pct exec 109 -- sh -c 'cd / && tar c opt/vaultwarden'",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml exec sidecar sh",
+        "sudo pct exec 109 -- docker compose -p vaultwarden exec sidecar cat /var/lib/x",
+        "sudo pct exec 109 -- sh -c 'COMPOSE_FILE=/opt/vaultwarden/docker-compose.yml docker compose run --rm sidecar sh'",
+        "sudo pct exec 109 -- docker compose --project-directory /opt/vaultwarden cp sidecar:/x /tmp/x",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -118,6 +126,13 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- docker logs --tail 50 vaultwarden-vaultwarden-1", "sudo pct exec 109 -- docker pull vaultwarden/server:1.34.3",
         "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden/ && docker compose pull && docker compose up -d'",
         "sudo pct exec 101 -- sh -c 'docker exec -u 1000 homepage ls'",
+        # HOM-491: compose with -f on the vault stack (hand deploy) and /opt next to other names
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml ps",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml pull",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml up -d",
+        "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml logs --tail 50 vaultwarden",
+        "sudo pct exec 109 -- sh -c 'ls /opt && docker compose -f /opt/vaultwarden/docker-compose.yml ps'",
+        "sudo pct exec 109 -- ls /opt", "sudo pct exec 101 -- tar c -C /opt homepage",
     ]
 
     def test_stop(self):
