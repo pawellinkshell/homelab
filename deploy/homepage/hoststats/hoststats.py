@@ -58,7 +58,8 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_render, health_render, mail_render, receipts_render, term_ha, term_render, term_rows)
+    dom_render, fin_render, health_render, mail_render, receipts_render, spliit_render, term_ha, term_render,
+    term_rows)
 from dziedziny.wspolne import PANEL_ORIGIN, STAN_URL, db, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
@@ -111,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, term_render())
         if parts == ["api", "terminy", "wiersze"]:
             return self._send(200, term_rows())
+        if parts == ["api", "spliit"]:
+            return self._send(200, spliit_render())
         if parts == ["api", "paragony"]:
             return self._send(200, receipts_render())
         if parts == ["api", "asus", "wiersze"]:

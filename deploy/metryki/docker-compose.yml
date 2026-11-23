@@ -104,6 +104,7 @@ services:
       - ./stan.py:/app/stan.py:ro
       - /opt/poczta/stan:/stan/poczta:ro
       - /opt/firefly/stan:/stan/finanse:ro
+      - /opt/firefly/stan/paragony:/stan/spliit:ro
       - /opt/paperless/stan:/stan/dokumenty:ro
       - /mnt/crucial/zrzuty-stan:/stan/zrzuty:ro
       - /mnt/crucial/zdrowie/stan:/stan/zdrowie:ro

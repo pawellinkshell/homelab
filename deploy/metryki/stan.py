@@ -27,6 +27,7 @@ PLIKI = {
     "poczta": ("wp.json", "gmail.json", "gmail2.json", "gmail3.json", "outlook.json", "hotmail.json",
                "zyje.json", "odsiew.json"),
     "finanse": ("eb-sync.json",),
+    "spliit": ("spliit.json",),            # Spliit groups for the tile (paragony, HOM-541)
     "dokumenty": ("terminy.json",),
     "zrzuty": ("stan.json", "poza-domem.json", "poza-domem-narzedzia.json"),
     "zdrowie": ("stan.json",),

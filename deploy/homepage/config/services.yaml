@@ -170,6 +170,15 @@
         lan: 192.168.51.12:8120
         tailscale: rozliczenia.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8120/api/health
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/spliit
+          refreshInterval: 300000
+          display: dynamic-list
+          mappings:
+            items: pozycje
+            name: nazwa
+            label: stan
     - Paragony:
         icon: mdi-receipt-text-outline
         href: http://192.168.51.12:8100/homelab/paragony/
