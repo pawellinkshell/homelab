@@ -2,12 +2,13 @@
 """Tests for the agent activity tile in hoststats (GET /api/agenci, HOM-133).
 Run: python3 deploy/homepage/hoststats/test_hoststats_agenci.py"""
 import datetime
-import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime.datetime(2026, 11, 13, 12, 0).timestamp()
@@ -27,11 +28,7 @@ class AgentsTile(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_REPORTS": self.tmp.name,
-                                          "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats({"HOSTSTATS_REPORTS": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
 
     def report(self, agents, received=NOW - 600):
         with open(os.path.join(self.tmp.name, "pve.json"), "w") as f:

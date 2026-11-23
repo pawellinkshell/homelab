@@ -30,9 +30,9 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review, automerge, hand
 | Mail archive, triage, mail reports | [mail](mail.md), service folder [poczta](../cezar/services/poczta/card.md) |
 | Documents, scans, Paperless | service folder [paperless](../cezar/services/paperless/card.md) |
 | Money, bank sync, receipts, Spliit | [finance](finance.md), service folder [firefly](../cezar/services/firefly/card.md) |
-| Photos | [immich](immich.md) |
-| Films, music | [media](media.md) |
-| Health data | [zdrowie](zdrowie.md) |
+| Photos | service folder [immich](../cezar/services/immich/card.md) |
+| Films, music | [media](media.md), service folders [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md) |
+| Health data | service folder [zdrowie](../cezar/services/zdrowie/card.md) |
 | Home Assistant, hubs, voice | [smart-home](smart-home.md), service folder [glos](../cezar/services/glos/card.md) |
 
 Domains and their cards: [index](index.md). Card format: [okf-format](../okf-format.md).

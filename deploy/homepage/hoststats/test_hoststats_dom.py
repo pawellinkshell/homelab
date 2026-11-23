@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Tests for the family panel status line in hoststats (GET /api/dom, HOM-245).
 Run: python3 deploy/homepage/hoststats/test_hoststats_dom.py"""
-import importlib.util
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -18,10 +19,7 @@ class DomLine(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
 
     def test_all_ok(self):
         out = self.h.dom_render([ep("Immich", False, True), ep("Jellyfin", True)])
@@ -43,7 +41,7 @@ class DomLine(unittest.TestCase):
         self.assertTrue(self.h.dom_render({"error": "x"})["stan"].startswith("⚪"))
 
     def test_gatus_unreachable(self):
-        with mock.patch.object(self.h, "_get", side_effect=OSError("refused")):
+        with mock.patch.object(self.h.uslugi, "_get", side_effect=OSError("refused")):
             self.assertTrue(self.h.dom_render()["stan"].startswith("⚪"))
 
     def test_names_match_gatus_config(self):

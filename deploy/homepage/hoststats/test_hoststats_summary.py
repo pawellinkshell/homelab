@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Tests for the homelab summary in hoststats (GET /api/summary, HOM-138).
 Run: python3 deploy/homepage/hoststats/test_hoststats_summary.py"""
-import importlib.util
 import json
 import os
 import tempfile
 import time
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -28,10 +29,7 @@ class Summary(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         env = {"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_REPORTS": self.tmp.name,
                "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
-        with mock.patch.dict(os.environ, env):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats(env)
         self.now = time.time()
         self.h.VZDUMP.update(task={"status": "OK", "starttime": self.now - 7200, "endtime": self.now - 3600},
                              ts=self.now, error=None)
@@ -40,13 +38,13 @@ class Summary(unittest.TestCase):
         hosts = hosts or {"lenovo": HOST_OK, "asus": HOST_ASLEEP}
         disk = disk or {"procent": 76.0, "wolne_gb": 14.2}
         updates = updates or {}
-        with mock.patch.object(self.h, "render", side_effect=lambda host: hosts[host]), \
-             mock.patch.object(self.h, "router_render", return_value=router or ROUTER_OK), \
-             mock.patch.object(self.h, "update_rows",
+        with mock.patch.object(self.h.podsumowanie, "render", side_effect=lambda host: hosts[host]), \
+             mock.patch.object(self.h.podsumowanie, "router_render", return_value=router or ROUTER_OK), \
+             mock.patch.object(self.h.podsumowanie, "update_rows",
                                return_value=[(n, updates.get(n, "✅ aktualne")) for n in ROWS]), \
-             mock.patch.object(self.h, "mail_render", return_value=mail or MAIL_OK), \
-             mock.patch.object(self.h, "ct101_disk", return_value=disk), \
-             mock.patch.object(self.h, "ct101_mem", return_value=mem):
+             mock.patch.object(self.h.podsumowanie, "mail_render", return_value=mail or MAIL_OK), \
+             mock.patch.object(self.h.podsumowanie, "ct101_disk", return_value=disk), \
+             mock.patch.object(self.h.podsumowanie, "ct101_mem", return_value=mem):
             return self.h.summary_render(self.now)
 
     def test_level_and_plain(self):
@@ -70,15 +68,15 @@ class Summary(unittest.TestCase):
 
     def test_finance_and_health_badges(self):
         # HOM-292: Finanse i Zdrowie mają własne strony, więc i własne liczniki w menu
-        with mock.patch.object(self.h, "fin_render", return_value={"stan": "⚠️ pobrane 05:31 · zgoda banku do odnowienia"}), \
-             mock.patch.object(self.h, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
+        with mock.patch.object(self.h.podsumowanie, "fin_render", return_value={"stan": "⚠️ pobrane 05:31 · zgoda banku do odnowienia"}), \
+             mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "❌ 1 źródło z błędem"}):
             out = self.render()
         self.assertEqual(out["menu"]["Finanse"], {"n": 1, "poziom": 1})
         self.assertEqual(out["menu"]["Zdrowie"], {"n": 1, "poziom": 2})
         self.assertEqual(out["stan"], "🟢 wszystko działa")  # kafelek „Stan homelabu” bez zmian
 
     def test_health_waiting_for_setup_is_not_a_badge(self):
-        with mock.patch.object(self.h, "health_render", return_value={"stan": "⚪ 1 źródło czeka na konfigurację"}):
+        with mock.patch.object(self.h.podsumowanie, "health_render", return_value={"stan": "⚪ 1 źródło czeka na konfigurację"}):
             out = self.render()
         self.assertEqual(out["menu"]["Zdrowie"], {"n": 0, "poziom": 0})
 
@@ -183,9 +181,9 @@ class Summary(unittest.TestCase):
             self.h.stan_save({"blad": "x"}, root)
 
     def test_stan_age(self):
-        with mock.patch.object(self.h, "STAN_URL", ""):
+        with mock.patch.object(self.h.wspolne, "STAN_URL", ""):
             self.assertIsNone(self.h.stan_age(self.now))
-        with mock.patch.object(self.h, "STAN_URL", "http://x/stan.json"), \
+        with mock.patch.object(self.h.wspolne, "STAN_URL", "http://x/stan.json"), \
              mock.patch.dict(self.h.STAN, {"ts": self.now - 90, "error": None}):
             self.assertEqual(self.h.stan_age(self.now), {"wiek_s": 90, "blad": None})
 
@@ -198,10 +196,7 @@ class UpdateRows(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         env = {"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_REPORTS": self.tmp.name,
                "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
-        with mock.patch.dict(os.environ, env):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats(env)
         now = time.time()
         self.h.save_report("pve", json.dumps({
             "host": "pve", "ts": now,

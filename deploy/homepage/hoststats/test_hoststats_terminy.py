@@ -2,12 +2,13 @@
 """Tests for the document deadlines tile in hoststats (GET /api/terminy, HOM-163).
 Run: python3 deploy/homepage/hoststats/test_hoststats_terminy.py"""
 import datetime
-import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime.datetime(2026, 11, 12, 12, 0).timestamp()
@@ -22,11 +23,7 @@ class DeadlinesTile(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_DOKUMENTY": self.tmp.name,
-                                          "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats({"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
 
     def render(self, soon=(), late=(), ts=RUN, now=NOW, **extra):
         with open(os.path.join(self.tmp.name, "terminy.json"), "w") as f:
@@ -115,11 +112,11 @@ class DeadlinesTile(unittest.TestCase):
 
     def test_summary_line(self):
         self.render([], [item(2, "2026-11-01")])
-        with mock.patch.object(self.h, "summary_hosts", return_value=(0, 0, "ok")), \
-                mock.patch.object(self.h, "summary_network", return_value=(0, 0, "ok")), \
-                mock.patch.object(self.h, "summary_backup", return_value=(0, "ok")), \
-                mock.patch.object(self.h, "summary_updates", return_value=(0, 0, "ok")), \
-                mock.patch.object(self.h, "mail_render", return_value={"stan": "✅ ok"}):
+        with mock.patch.object(self.h.podsumowanie, "summary_hosts", return_value=(0, 0, "ok")), \
+                mock.patch.object(self.h.podsumowanie, "summary_network", return_value=(0, 0, "ok")), \
+                mock.patch.object(self.h.podsumowanie, "summary_backup", return_value=(0, "ok")), \
+                mock.patch.object(self.h.podsumowanie, "summary_updates", return_value=(0, 0, "ok")), \
+                mock.patch.object(self.h.podsumowanie, "mail_render", return_value={"stan": "✅ ok"}):
             out = self.h.summary_render(NOW)
         self.assertEqual(out["stan"], "🟡 do sprawdzenia: terminy")
         self.assertEqual(out["terminy"], "🟡 1 po terminie · 0 terminów w 30 dni")

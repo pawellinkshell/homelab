@@ -1,0 +1,19 @@
+# FileBrowser Quantum domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: filebrowser
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/filebrowser/card.md
+  - .ai/cezar/services/filebrowser/generated.md
+  - .ai/okf/media.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read: []
+  host: []
+write_paths: [deploy/filebrowser/**, .ai/okf/media.md, .ai/cezar/services/filebrowser/card.md, .ai/cezar/services/filebrowser/generated.md]
+never:
+  - mount more than the media and document folders
+  - drop the password login (fallback when Pocket ID is down)

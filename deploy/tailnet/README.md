@@ -43,15 +43,7 @@ Węzły logują się jednym tagowanym kluczem (`tag:usluga`). Tagowane węzły n
    cd /opt/tailnet && docker compose up -d && sleep 20 && for n in immich ha pliki status kontenery; do docker compose exec $n tailscale status --self --peers=false; done
    ```
 
-4. Home Assistant: w `configuration.yaml` (dodatek File editor) w sekcji `http:` dopisz `192.168.51.12` do `trusted_proxies` (obok `192.168.51.24` z [lab](../lab/README.md)), potem Narzędzia deweloperskie → Sprawdź konfigurację → Uruchom ponownie:
-
-   ```yaml
-   http:
-     use_x_forwarded_for: true
-     trusted_proxies:
-       - 192.168.51.24
-       - 192.168.51.12
-   ```
+4. Home Assistant (od HA 2026.11 sekcja `http:` w `configuration.yaml` jest pomijana, ustawienie jest tylko w interfejsie): Ustawienia → System → Sieć → Serwer HTTP → **Odwrotne proxy**. Włącz **X-Forwarded-For** i dodaj zaufane proxy `192.168.51.12` (obok `192.168.51.24` z [lab](../lab/README.md), jeśli już jest), zapisz i uruchom HA ponownie, jeśli interfejs o to poprosi.
 
    Bez tego `https://ha.tail5ef6d5.ts.net` odpowiada błędem 400; `http://ha.home` działa w obu przypadkach.
 

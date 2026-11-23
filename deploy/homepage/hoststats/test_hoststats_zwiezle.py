@@ -2,12 +2,13 @@
 """Tests for the compact status tiles in hoststats (HOM-242): ASUS by day, PBS cache, deadline rows.
 Run: python3 deploy/homepage/hoststats/test_hoststats_zwiezle.py"""
 import datetime
-import importlib.util
 import json
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = datetime.datetime(2026, 11, 12, 12, 0).timestamp()
@@ -26,11 +27,8 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
-        with mock.patch.dict(os.environ, env):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
-        self.h.DB_PATH = os.path.join(self.tmp.name, "x.db")
+        self.h = laduj.hoststats(env)
+        self.h.wspolne.DB_PATH = os.path.join(self.tmp.name, "x.db")
         self.h.db().close()
 
     def fake_get(self, url, headers):
@@ -56,7 +54,7 @@ class AsusRows(Base):
     def test_awake_all_rows(self):
         self.h.STATE["asus"]["ok"] = {"x": 1}
         fake = {k: f"v {k}" for k, _ in self.h.HOST_ROWS}
-        with mock.patch.object(self.h, "render", return_value=fake):
+        with mock.patch.object(self.h.kopie, "render", return_value=fake):
             rows = self.h.host_rows("asus")["pozycje"]
         self.assertEqual(len(rows), len(self.h.HOST_ROWS))
         self.assertEqual(rows[0], {"nazwa": "Stan", "stan": "v stan"})
@@ -74,16 +72,16 @@ class PbsCache(Base):
             self.assertEqual(self.h.pbs_group("iphone-auto")["stan"], "⚪ brak klucza PBS")
 
     def test_poll_only_when_asus_up(self):
-        with mock.patch.dict(os.environ, TOKEN), mock.patch.object(self.h, "_get") as get:
+        with mock.patch.dict(os.environ, TOKEN), mock.patch.object(self.h.kopie, "_get") as get:
             self.h.pbs_poll(NOW)
             get.assert_not_called()                     # ASUS asleep: no request, no timeout
             self.assertTrue(self.h.pbs_render()["pozycje"][0]["stan"].startswith("⏳"))
 
     def test_poll_cache_and_day_view(self):
         self.h.STATE["asus"]["ok"] = {"x": 1}
-        with mock.patch.dict(os.environ, TOKEN), mock.patch.object(self.h, "_get", side_effect=self.fake_get):
+        with mock.patch.dict(os.environ, TOKEN), mock.patch.object(self.h.kopie, "_get", side_effect=self.fake_get):
             self.h.pbs_poll(NOW)
-            with mock.patch.object(self.h, "_get", side_effect=AssertionError("too early")):
+            with mock.patch.object(self.h.kopie, "_get", side_effect=AssertionError("too early")):
                 self.h.pbs_poll(NOW + 60)               # interval not reached
             self.h.STATE["asus"]["ok"] = None           # ASUS went to sleep: cached data stays
             rows = {r["nazwa"]: r["stan"] for r in self.h.pbs_render()["pozycje"]}
@@ -99,9 +97,9 @@ class PbsCache(Base):
     def test_poll_error_keeps_old_data(self):
         self.h.STATE["asus"]["ok"] = {"x": 1}
         with mock.patch.dict(os.environ, TOKEN):
-            with mock.patch.object(self.h, "_get", side_effect=self.fake_get):
+            with mock.patch.object(self.h.kopie, "_get", side_effect=self.fake_get):
                 self.h.pbs_poll(NOW)
-            with mock.patch.object(self.h, "_get", side_effect=OSError("timeout")):
+            with mock.patch.object(self.h.kopie, "_get", side_effect=OSError("timeout")):
                 self.h.pbs_poll(NOW + 600)
             rows = self.h.pbs_render()["pozycje"]
             self.assertIn("ostatni odczyt nieudany", rows[0]["stan"])
