@@ -59,13 +59,23 @@ RENEWED = "ai-capacity.window.renewed"
 TYPES = (OPENED, EXHAUSTED, RENEWED)
 FULL = 100
 PACE = "ai-capacity.pace.decided"   # written by nadzorca (HOM-383)
-CEL = {"5h": float(os.environ.get("POJEMNOSC_CEL_5H", "90")),
-       "tydzien": float(os.environ.get("POJEMNOSC_CEL_TYDZIEN", "98"))}
-STAWKA = {"5h": float(os.environ.get("POJEMNOSC_STAWKA_5H", "3.0")),
-          "tydzien": float(os.environ.get("POJEMNOSC_STAWKA_TYDZIEN", "0.3"))}
+
+
+def env_num(name, default, kind=float):
+    """A number from the environment; a bad value warns and keeps the default (zapisz must run)."""
+    try:
+        return kind(os.environ.get(name, default))
+    except ValueError:
+        print("pojemnosc: bad %s, using %s" % (name, default), file=sys.stderr)
+        return kind(default)
+
+
+CEL = {"5h": env_num("POJEMNOSC_CEL_5H", "90"), "tydzien": env_num("POJEMNOSC_CEL_TYDZIEN", "98")}
+STAWKA = {"5h": env_num("POJEMNOSC_STAWKA_5H", "3.0"),
+          "tydzien": env_num("POJEMNOSC_STAWKA_TYDZIEN", "0.3")}
 FIVE_H = 5.0     # h of a 5-hour window that has not started yet
 MIN_H = 0.25     # h; closer to the reset counts as this
-MAX_SLOTS = int(os.environ.get("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4")))
+MAX_SLOTS = env_num("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4"), int)
 
 
 def load(name, path):

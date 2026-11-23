@@ -124,6 +124,13 @@ class TempoTest(unittest.TestCase):
         self.assertEqual((d["sloty"], d["max"]), (6, 6))
         self.assertEqual(tempo({"5h": (10, NOW + 3 * 3600)}, mx=2)["sloty"], 2)
 
+    def test_bad_env_value_keeps_default(self):
+        os.environ["POJEMNOSC_TEST_X"] = "abc"
+        try:
+            self.assertEqual(pj.env_num("POJEMNOSC_TEST_X", "3.0"), 3.0)
+        finally:
+            del os.environ["POJEMNOSC_TEST_X"]
+
     def test_pace_readings_takes_bare_percent_of_5h(self):
         with tempfile.TemporaryDirectory() as d:
             usage = os.path.join(d, "usage.json")
