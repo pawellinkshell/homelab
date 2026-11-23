@@ -21,7 +21,7 @@ Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/fire
 | Alior (PLN, EUR) | wyciąg CSV | wyciąg CSV | historia od 2017 wczytana; Enable Banking do podłączenia |
 | PKO BP, konto | wyciąg CSV | wyciąg CSV | historia od 2022 wczytana; Enable Banking do podłączenia |
 | PKO BP, karta kredytowa | wyciąg PDF z poczty, co miesiąc | wyciągi PDF z archiwum poczty | 52 wyciągi wczytane |
-| Erste (dawniej Santander), konto główne | wyciąg CSV | wyciąg CSV | historia od 2021 wczytana; Enable Banking na końcu, decyzją właściciela |
+| Erste (dawniej Santander), konto główne | Enable Banking, codziennie, od 12.11.2026 | wyciąg CSV (do 11.11.2026) | podłączone 23.11.2026; historia od 2021 wczytana |
 | Kredyt hipoteczny i raty 0% (Ikano, Alior, Santander Consumer, BNP Paribas) | zobowiązania w Firefly III; raty widać na kontach | — | opis: [Finanse: kredyty i raty](finanse-zobowiazania.md) |
 | Curve | nie importujemy | — | konto zamknięte, bez eksportu; obciążenia widać na kartach PKO |
 
@@ -60,7 +60,9 @@ Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️,
 3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
 4. Daj znać agentowi. Agent zapisuje nową zgodę dla dziennego pobierania poleceniem `--adopt` ([`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”).
 
-Czekają na podłączenie: Alior i PKO BP. Erste na końcu, gdy uznasz, że ufasz układowi.
+Czekają na podłączenie: Alior i PKO BP.
+
+W importerze ustaw pierwszy dzień pobierania na dzień po końcu historii z wyciągu. Inaczej import zdubluje transakcje, które już są w Firefly III. Tak było w Erste: import od 28.08 nałożył się na historię z CSV (do 11.11), więc 79 duplikatów usunięto, a zostawiono wpisy z wyciągu.
 
 ### Dostęp do importera
 

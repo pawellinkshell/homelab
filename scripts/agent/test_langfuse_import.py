@@ -33,22 +33,99 @@ LINES = [
 ]
 
 
-def build(handoff=None):
+def build(handoff=None, start=True):
     b = li.Builder(handoff or {}, lambda model, u: 0.5)
     for e in LINES:
-        b.line(e)
-    return b.batch()
+        b.line(e, start=start)
+    return b, b.batch()
+
+
+def attrs(sp):
+    out = {}
+    for a in sp["attributes"]:
+        v = a["value"]
+        out[a["key"]] = [x["stringValue"] for x in v["arrayValue"]["values"]] if "arrayValue" in v else v["stringValue"]
+    return out
+
+
+def by_type(spans, kind):
+    return [sp for sp in spans if attrs(sp)["langfuse.observation.type"] == kind]
 
 
 class TestBuilder(unittest.TestCase):
-    def test_trace_start_only_from_first_line(self):
-        b = li.Builder({}, lambda model, u: None)
-        b.line(LINES[0], start=False)
-        tr = b.batch()[0]
-        self.assertEqual(tr["type"], "trace-create")
-        self.assertNotIn("timestamp", tr["body"])
-        self.assertEqual(tr["timestamp"], LINES[0]["timestamp"])
-        self.assertEqual(build()[0]["body"]["timestamp"], LINES[0]["timestamp"])
+    def test_trace_attrs_on_every_span(self):
+        _, spans = build({SID: {"issue": "HOM-519", "domain": "impl", "name": "HOM-519 · impl · #1"}})
+        self.assertTrue(spans)
+        for sp in spans:
+            a = attrs(sp)
+            self.assertEqual(a["langfuse.trace.tags"], ["HOM-519", "ct103", "impl"])
+            self.assertEqual(a["langfuse.trace.name"], "HOM-519 · impl · #1")
+            self.assertEqual(a["langfuse.session.id"], SID)
+            self.assertEqual(sp["traceId"], li.trace_id(SID))
+            self.assertEqual(len(sp["traceId"]), 32)
+            self.assertEqual(len(sp["spanId"]), 16)
+
+    def test_trace_id_from_uuid_session(self):
+        self.assertEqual(li.trace_id("A3F0C2D1-0000-4000-8000-0000000000AB"), "a3f0c2d1000040008000" + "0000000000ab")
+
+    def test_name_and_input_from_first_prompt_only_at_start(self):
+        _, spans = build()
+        a = attrs(by_type(spans, "span")[0])
+        self.assertEqual(a["langfuse.trace.name"], "Zbuduj Langfuse")
+        self.assertEqual(a["langfuse.trace.input"], "Zbuduj Langfuse\nszczegóły")
+        self.assertIn("HOM-519", a["langfuse.trace.tags"])
+        _, later = build(start=False)
+        for sp in later:
+            self.assertNotIn("langfuse.trace.name", attrs(sp))
+            self.assertNotIn("langfuse.trace.input", attrs(sp))
+
+    def test_blocks_merge_into_one_generation(self):
+        _, spans = build()
+        gens = by_type(spans, "generation")
+        self.assertEqual(len(gens), 1)  # m1 merged, synthetic m2 skipped
+        a = attrs(gens[0])
+        self.assertEqual(json.loads(a["langfuse.observation.output"]), {"text": "Sprawdzam.", "tools": ["Bash"]})
+        self.assertEqual(json.loads(a["langfuse.observation.usage_details"])["input"], 10)
+        self.assertEqual(json.loads(a["langfuse.observation.cost_details"]), {"total": 0.5})
+        self.assertEqual(a["langfuse.observation.model.name"], "claude-opus-4-1")
+        self.assertEqual(a["langfuse.trace.output"], "Sprawdzam.")
+        self.assertEqual(gens[0]["startTimeUnixNano"], str(1795428005 * 10 ** 9))
+
+    def test_tool_span_with_result_and_error(self):
+        b, spans = build()
+        tool = by_type(spans, "tool")[0]
+        a = attrs(tool)
+        self.assertEqual((tool["name"], tool["parentSpanId"]), ("Bash", li.span_id("m1")))
+        self.assertEqual((a["langfuse.observation.level"], a["langfuse.observation.output"]), ("ERROR", "boom"))
+        self.assertEqual(tool["status"], {"code": 2})
+        self.assertEqual(b.pending, {})
+
+    def test_tool_without_result_waits_then_flushes(self):
+        b = li.Builder({}, lambda m, u: None)
+        b.line(LINES[2])
+        self.assertEqual(by_type(b.batch(), "tool"), [])
+        self.assertIn("t1", b.pending)
+        b2 = li.Builder({}, lambda m, u: None, b.pending)   # next run, from the state
+        b2.line(LINES[3])
+        tool = by_type(b2.batch(), "tool")[0]
+        self.assertEqual((tool["name"], tool["startTimeUnixNano"]), ("Bash", li.ns(LINES[2]["timestamp"])))
+        b3 = li.Builder({}, lambda m, u: None, b.pending)
+        b3.flush_stale("2026-11-24T00:00:00")
+        flushed = attrs(by_type(b3.batch(), "tool")[0])
+        self.assertEqual(flushed["langfuse.observation.level"], "WARNING")
+        self.assertNotIn("langfuse.trace.tags", flushed)   # no session data in this run
+        self.assertNotIn("langfuse.trace.name", flushed)
+        self.assertEqual(b3.pending, {})
+
+    def test_stable_ids_and_parents_first(self):
+        _, a = build()
+        _, b = build()
+        self.assertEqual([sp["spanId"] for sp in a], [sp["spanId"] for sp in b])
+        kinds = [attrs(sp)["langfuse.observation.type"] for sp in a]
+        self.assertLess(kinds.index("generation"), kinds.index("tool"))
+
+    def test_short(self):
+        self.assertTrue(li.short("a" * 10, 4).startswith("aaaa…"))
 
     def test_main_rereads_truncated_file_and_skips_subagent_start(self):
         with tempfile.TemporaryDirectory() as d:
@@ -56,7 +133,8 @@ class TestBuilder(unittest.TestCase):
             sub_f = Path(d, "p", "s-1", "subagents", "a.jsonl")
             sub_f.parent.mkdir(parents=True)
             main_f.write_text(json.dumps(LINES[0]) + "\n")
-            sub_f.write_text(json.dumps(dict(LINES[1], timestamp="2026-11-23T09:00:00Z")) + "\n")
+            sub_f.write_text(json.dumps(dict(LINES[0], uuid="u-sub", isSidechain=False,
+                                             message={"content": "podagent"})) + "\n")
             state = Path(d, "state.json")
             state.write_text(json.dumps({str(main_f): 10 ** 6}))
             sent = []
@@ -66,54 +144,18 @@ class TestBuilder(unittest.TestCase):
                 li.PROJECTS, li.STATE = d, state
                 li.handoff_sessions = lambda: {}
                 li._task_cost = lambda: type("C", (), {"line_usd": staticmethod(lambda m, u: None)})
-                li.send = lambda events, keys: sent.extend(events) or 0
+                li.send = lambda spans, keys: sent.extend(spans) or 0
                 li.load_keys = lambda: {}
                 with unittest.mock.patch("sys.stdout", io.StringIO()):
                     self.assertEqual(li.main([]), 0)
             finally:
                 for k, v in saved.items():
                     setattr(li, k, v)
-            traces = [e for e in sent if e["type"] == "trace-create"]
-            self.assertEqual(len(traces), 1)
-            self.assertEqual(traces[0]["body"]["timestamp"], LINES[0]["timestamp"])
-            self.assertEqual(json.loads(state.read_text())[str(main_f)], main_f.stat().st_size)
-
-    def test_trace_tags_and_name(self):
-        ev = build({SID: {"issue": "HOM-519", "domain": "impl", "name": "HOM-519 · impl · #1"}})
-        tr = [e for e in ev if e["type"] == "trace-create"]
-        self.assertEqual(len(tr), 1)
-        self.assertEqual(tr[0]["body"]["tags"], ["HOM-519", "ct103", "impl"])
-        self.assertEqual(tr[0]["body"]["name"], "HOM-519 · impl · #1")
-        self.assertEqual(tr[0]["body"]["sessionId"], SID)
-
-    def test_name_from_first_prompt_and_branch_tag(self):
-        tr = [e for e in build() if e["type"] == "trace-create"][0]["body"]
-        self.assertEqual(tr["name"], "Zbuduj Langfuse")
-        self.assertIn("HOM-519", tr["tags"])
-
-    def test_blocks_merge_into_one_generation(self):
-        gens = [e["body"] for e in build() if e["type"] == "generation-create"]
-        self.assertEqual(len(gens), 1)  # m1 merged, synthetic m2 skipped
-        g = gens[0]
-        self.assertEqual(g["output"], {"text": "Sprawdzam.", "tools": ["Bash"]})
-        self.assertEqual(g["usageDetails"]["input"], 10)
-        self.assertEqual(g["costDetails"], {"total": 0.5})
-
-    def test_tool_span_and_error(self):
-        ev = build()
-        span = [e["body"] for e in ev if e["type"] == "span-create"][0]
-        self.assertEqual((span["id"], span["parentObservationId"], span["name"]), ("t1", "m1", "Bash"))
-        upd = [e["body"] for e in ev if e["type"] == "span-update"][0]
-        self.assertEqual((upd["level"], upd["output"]), ("ERROR", "boom"))
-
-    def test_order_and_stable_ids(self):
-        a, b = build(), build()
-        self.assertEqual([e["id"] for e in a], [e["id"] for e in b])
-        kinds = [e["type"] for e in a]
-        self.assertLess(kinds.index("generation-create"), kinds.index("span-create"))
-
-    def test_short(self):
-        self.assertTrue(li.short("a" * 10, 4).startswith("aaaa…"))
+            names = {attrs(sp).get("langfuse.trace.name") for sp in sent}
+            self.assertEqual(names, {"Zbuduj Langfuse"})   # not "podagent"
+            st = json.loads(state.read_text())
+            self.assertEqual(st[str(main_f)], main_f.stat().st_size)
+            self.assertEqual(st["_pending"], {})
 
 
 class TestFiles(unittest.TestCase):
@@ -124,18 +166,21 @@ class TestFiles(unittest.TestCase):
         os.unlink(f.name)
         self.assertEqual((lines, off), (['{"a":1}'], 8))
 
-    def test_send_counts_rejected(self):
+    def test_send_otlp_batches_and_counts_rejected(self):
         class R(io.BytesIO):
             def __enter__(self): return self
             def __exit__(self, *a): return False
         sent = []
 
         def opener(req, timeout):
-            sent.append(json.loads(req.data))
-            return R(json.dumps({"successes": [], "errors": [{"id": "x", "status": 400}]}).encode())
-        n = li.send([{"id": str(i)} for i in range(250)],
-                    {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}, opener=opener)
-        self.assertEqual((len(sent), n), (2, 2))
+            sent.append((req.full_url, json.loads(req.data)))
+            return R(json.dumps({"partialSuccess": {"rejectedSpans": 2, "errorMessage": "x"}}).encode())
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            n = li.send([{"spanId": str(i)} for i in range(250)],
+                        {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}, opener=opener)
+        self.assertEqual((len(sent), n), (2, 4))
+        self.assertTrue(sent[0][0].endswith("/api/public/otel/v1/traces"))
+        self.assertEqual(len(sent[0][1]["resourceSpans"][0]["scopeSpans"][0]["spans"]), 200)
 
     def test_handoff_sessions(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
