@@ -48,9 +48,11 @@ services:
     image: langfuse/langfuse:4.84.0@sha256:98dda704ccb87c5704a29eeac4a9de313fcfe9f3d1f01e1df9b8adba31f92d3b
     container_name: langfuse-web
     restart: unless-stopped
-    mem_limit: 768m
+    mem_limit: 1g  # HOM-519: przy 768m sterta Node kończyła się już przy starcie (pętla restartów)
     depends_on: *zalezne
-    environment: *langfuse-env
+    environment:
+      <<: *langfuse-env
+      NODE_OPTIONS: --max-old-space-size=768
     env_file: *sekrety
     ports:
       - "192.168.51.27:3000:3000"  # interfejs WWW i API ingestion, tylko LAN
