@@ -89,7 +89,7 @@ class FakeActs:
         self.stopped, self.parked, self.started = [], [], []
         self._check, self._start = check, start_codes or {}
         self._matrix = AllReady(matrix or {})
-        self.matrix_logged = []
+        self.matrix_logged, self.restarted, self._restart = [], [], 0
 
     def matrix(self, sessions):
         if isinstance(self._matrix.get("boom"), Exception):
@@ -113,6 +113,10 @@ class FakeActs:
     def start(self, s):
         self.started.append(s["issue"])
         return self._start.get(s["issue"], 0), "msg"
+
+    def restart(self, r):
+        self.restarted.append((r["id"], r["issue"]))
+        return self._restart, "msg"
 
     def log_tail(self, sid):
         return "log of " + sid
@@ -209,8 +213,39 @@ class TickTest(unittest.TestCase):
         self.assertEqual(acts.stopped, ["a1"])
         self.assertEqual(rec["cost_usd"], 0.05)
 
-    def test_stalled_uses_opus_with_log_and_leave_snoozes(self):
-        ss = FULL[:3] + [sess("s1", "stalled", "HOM-5 · impl · #1")]
+    def test_stalled_restarts_from_last_good_state_without_model(self):  # HOM-396
+        ss = FULL[:3] + [sess("s1", "stalled", "HOM-5 · ci · #2")]
+        acts = FakeActs(check=7)
+        rec = nz.tick(ss, FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.stopped, ["s1"])
+        self.assertEqual(acts.restarted, [("s1", "HOM-5")])
+        self.assertEqual(rec["restarted"], ["HOM-5 ci"])
+        self.assertIn("wznowione: 1", rec["summary"])
+        # a failed restart frees the slot and is noted
+        acts = FakeActs(check=7)
+        acts._restart = 7
+        rec = nz.tick(ss, FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertIn("HOM-5: restart exit 7: msg", rec["notes"])
+
+    def test_restart_uses_od_dobry_then_plain_handoff(self):  # HOM-396
+        calls = []
+
+        def runner(cmd, stdin=None, timeout=120):
+            calls.append(cmd)
+            return (2 if "--od" in cmd else 0), "ok", ""
+        act = nz.Actions(runner=runner)
+        code, _ = act.restart({"id": "s1", "issue": "HOM-5", "name": "HOM-5 · docs · #3",
+                               "reason": "quiet 40 min"})
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0][1:9], ["--model", "sonnet", "--issue", "HOM-5", "--domain", "docs",
+                                         "--od", "dobry"])
+        self.assertNotIn("--od", calls[1])
+        self.assertIn("stalled (quiet 40 min)", calls[1][-1])
+        self.assertEqual(nz.domain_of("odd name"), "impl")
+        self.assertEqual(nz.restart_model("impl"), "opus")
+
+    def test_uncertain_uses_opus_with_log_and_leave_snoozes(self):
+        ss = FULL[:3] + [sess("s1", "uncertain", "HOM-5 · impl · #1")]
         st = state()
         m = Model({"sessions": [{"id": "s1", "action": "leave"}]})
         nz.tick(ss, FakeLinear(), st, FakeActs(check=7), NOW, m)
