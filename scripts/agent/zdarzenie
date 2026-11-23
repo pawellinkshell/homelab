@@ -24,6 +24,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
                    [--przyczyna ID|SELECTOR] [--klucz KEY] [k=v ...]   # prints the event id
     zdarzenie klucz KEY [--json]        # was this idempotency key recorded? exit 0 yes, 4 no
     zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
+    zdarzenie punkt HOM-xx [OD] [--json]  # restart point: last good state or OD (HOM-396)
     zdarzenie lista [--issue HOM-xx] [-n 20]
     zdarzenie historia [STOS] [-n 30] [--json]   # deploy history of a stack (HOM-386)
     zdarzenie noc YYYY-MM-DD [--json]   # backup steps of one night and what is missing
@@ -89,6 +90,9 @@ TYPES = {
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
     "ai-capacity.window.exhausted": (None, "a limit window reached 100%; the matrix starts nothing"),
     "ai-capacity.window.renewed": (None, "an exhausted limit window was renewed (reset passed)"),
+    # HOM-396: a session reached a stage of its unit (limit-guard progress); a replay point.
+    "execution.stage.reached": (None, "a session recorded a stage (data: stage, sha, branch); "
+                                "written by .claude/hooks/limit-guard.py progress"),
     # HOM-389, context execution: Cezar runs in CT 104, imported by zdarzenia-hostow from
     # `cezar-api GET /runs` (polling, webhooks stay off). issue = HOM-xx from the run
     # title or null; data: id, run, workflow, model, pr, koszt_usd, min, powod.
@@ -276,6 +280,63 @@ def make(etype, issue=None, session=None, source=None, data=None, ts=None, przyc
     return e
 
 
+# HOM-396: the last known good state of an issue is its latest verified event that names a
+# commit: CHECK_PASSED (run_checks, with no CHECK_FAILED of the same issue and SHA), REVIEW_PASS,
+# PR_MERGED, DEPLOYED (with the issue). A fresh session restarts from there (handoff --od).
+GOOD_TYPES = ("CHECK_PASSED", "REVIEW_PASS", "PR_MERGED", "DEPLOYED")
+GOOD = "dobry"   # `--od dobry` = the last good state
+
+
+def good_state(events, issue):
+    """The latest good event of `issue` with data.sha, or None. Pure."""
+    failed = {(e.get("data") or {}).get("sha") for e in events
+              if e.get("issue") == issue and e.get("type") == "CHECK_FAILED"}
+    for e in reversed(events):
+        d = e.get("data") or {}
+        if e.get("issue") != issue or e.get("type") not in GOOD_TYPES or not d.get("sha"):
+            continue
+        if e["type"] == "CHECK_PASSED" and d["sha"] in failed:
+            continue
+        return e
+    return None
+
+
+def point(events, issue, od=None):
+    """Restart point of `issue` (HOM-396): od None/"dobry" -> good_state; an event id -> that
+    event (any issue); a selector 'TYPE[|TYPE] [k=v ...]' -> the latest matching event of the
+    issue, e.g. 'execution.stage.reached stage=plan'. None when nothing matches. ValueError on a
+    bad selector. Pure."""
+    od = (od or GOOD).strip()
+    if od == GOOD:
+        return good_state(events, issue)
+    if UUID_RE.fullmatch(od):
+        return next((e for e in events if e.get("id") == od), None)
+    types, where = parse_selector(od)
+    eid = find_cause(events, types, where, issue)
+    return next((e for e in events if e.get("id") == eid), None) if eid else None
+
+
+def point_summary(e):
+    """{id, type, ts, sha, branch, pr, stage} of a restart point (missing fields None)."""
+    d = e.get("data") or {}
+    return {"id": e.get("id"), "type": e.get("type"), "ts": e.get("ts"), "sha": d.get("sha"),
+            "branch": d.get("branch"), "pr": d.get("pr"), "stage": d.get("stage")}
+
+
+def fmt_point(p):
+    """One line: 'REVIEW_PASS 2026-11-23 10:00 sha 1a2b3c4 PR #5 (id …)'."""
+    bits = [p["type"], (p.get("ts") or "")[:16].replace("T", " ")]
+    if p.get("stage"):
+        bits.append("stage " + str(p["stage"]))
+    if p.get("sha"):
+        bits.append("sha " + str(p["sha"])[:12])
+    if p.get("branch"):
+        bits.append("branch " + str(p["branch"]))
+    if p.get("pr") is not None:
+        bits.append("PR #%s" % p["pr"])
+    return " ".join(b for b in bits if b) + " (id %s)" % (p.get("id") or "-")
+
+
 def find_key(events, klucz):
     """The first event carrying idempotency key `klucz`, or None (HOM-404). Pure."""
     return next((e for e in events if e.get("klucz") == klucz), None)
@@ -395,6 +456,8 @@ def project(events, issue):
             elif t == "PR_MERGED":
                 p["merged"] = True
     st["live_sessions"] = live
+    g = good_state(events, issue)
+    st["good"] = point_summary(g) if g else None
     return st
 
 
@@ -530,11 +593,26 @@ def cmd_stan(a):
                 bad_o = sorted(o for o, r in st["checks"].items() if r == "fail")
                 print("  oracles: %d pass, %d fail%s" % (len(st["checks"]) - len(bad_o), len(bad_o),
                                                        (" (" + ", ".join(bad_o) + ")") if bad_o else ""))
+            if st["good"]:
+                print("  last good: " + fmt_point(st["good"]))
             for v in st["violations"]:
                 print("  violation %s: %s %s" % ((v["ts"] or "")[:16], v["rule"], v["detail"] or ""))
     if bad:
         print("(skipped %d unreadable lines)" % bad, file=sys.stderr)
     return 0 if st["events"] else 4
+
+
+def cmd_punkt(a):
+    events, _ = read()
+    e = point(events, a.issue, a.od)
+    p = point_summary(e) if e else None
+    if a.json:
+        print(json.dumps(p, ensure_ascii=False))
+    elif p:
+        print(fmt_point(p))
+    else:
+        print("%s: no restart point %s in the ledger" % (a.issue, a.od or GOOD))
+    return 0 if p else 4
 
 
 def cmd_lista(a):
@@ -641,6 +719,12 @@ def main(argv=None):
     p.add_argument("issue", type=issue_arg)
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_stan)
+    p = sub.add_parser("punkt", help="restart point of an issue: last good state or OD (HOM-396)")
+    p.add_argument("issue", type=issue_arg)
+    p.add_argument("od", nargs="?", help="'dobry' (default), an event id, or a selector "
+                   "'TYPE[|TYPE] [k=v ...]' (latest match of the issue)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_punkt)
     p = sub.add_parser("lista", help="last events")
     p.add_argument("--issue", type=issue_arg)
     p.add_argument("-n", type=int, default=20)
