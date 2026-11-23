@@ -11,3 +11,6 @@ __pycache__/
 
 # Zrzuty panelu (scripts/homepage/zrzuty.py, HOM-239): pokazują saldo i nazwy dokumentów
 zrzuty-homepage/
+
+# HOM-395: rola sesji dla haka macierzy akcji (plik lokalny, nie do repo)
+.claude/rola

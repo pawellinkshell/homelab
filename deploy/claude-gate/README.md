@@ -106,6 +106,8 @@ Włączenie pasa 2 (`enforce`) po co najmniej 30 ocenionych poleceniach: [Bramka
 
 Testy: `python3 deploy/claude-gate/test_claude_gate.py` (pasy, tryby, log) i `python3 scripts/jev/test_pve_gate.py` (reguły i zbiór testowy).
 
+**Kontrola rozjazdu ([HOM-420](https://linear.app/pawel-linkshell-homelab/issue/HOM-420)).** `ssh pve-op drift` porównuje z `origin/main` pliki z instrukcji wyżej na `pve` (`/usr/local/sbin/claude-gate`, `/usr/local/sbin/claude-gate-check`, `/etc/systemd/system/claude-gate.service`, `/usr/local/lib/claude-gate/{pve_gate,gate,jev}.py`, z trybem). Pominięta instalacja po scaleniu PR pojawia się w kafelku „Zgodność wdrożeń” jako `claude-gate`, a po 24 h zadanie z prośbą do właściciela. pve-op niczego tu nie instaluje. Kopii `claude-gate-check` na ASUS kontrola nie sprawdza.
+
 ## Awaryjnie
 
 - **Wyłączyć pas 2, zostawić kliknięcia:** `echo shadow > /etc/claude-gate/lane2-mode` na `pve`.

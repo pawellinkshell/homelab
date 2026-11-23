@@ -28,6 +28,9 @@ install_from_main() {  # <path in repo> <target> <mode>
 }
 install_from_main scripts/jev/jev.py /usr/local/lib/jev-gate/jev.py 644
 install_from_main scripts/jev/gate.py /usr/local/lib/jev-gate/gate.py 644
+# HOM-395: action matrix hook (role sessions edit only their Bounded Context), before the settings
+# that name it.
+install_from_main .claude/hooks/macierz-akcji.py /usr/local/lib/jev-gate/macierz-akcji.py 644
 install_from_main deploy/cezar/claude-managed-settings.json /etc/claude-code/managed-settings.json 644
 # HOM-82: plan check and executor of the Cezar workflow host-op, root-owned like the gate.
 install_from_main .ai/cezar/host-op/hostop.py /usr/local/lib/host-op/hostop.py 644

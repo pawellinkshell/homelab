@@ -63,7 +63,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 | `config/area_registry/update` | `area_id`, `aliases` | aliasy obszaru (nazwy dla asystenta głosowego, np. „salon”) |
 | `config/entity_registry/update` | `entity_id`, `aliases`, `area_id` i/lub `name` | aliasy i nazwa encji, przypisanie encji do obszaru |
 | `call_service` | `domain` = `light`, `service` = `turn_on`/`turn_off`, `target` = `{"entity_id": [light.…]}` | włączenie lub wyłączenie świateł i przekaźników (bez jasności, koloru i innych danych; [HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)) |
-| `bramka/swiatlo_pomieszczenia` | `nazwa` („Światło …”), `przekazniki`, `lampy` (encje `light.…`) | światło pomieszczenia: pomocnik szablonu światła, który bramka buduje sama (niżej) |
+| `bramka/swiatlo_pomieszczenia` | `nazwa` („Światło …”), `przekazniki`, `lampy` (encje `light.…`) | światło pomieszczenia: pomocnik szablonu światła, który bramka buduje sama (niżej); ta sama nazwa drugi raz = nowe ustawienia istniejącego pomocnika (encja, obszar, aliasy i udostępnienie zostają; [HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)) |
 | `bramka/swiatlo_pomieszczenia/usun` | `entry_id` | usunięcie pomocnika, tylko z tytułem „Światło …” |
 | `homeassistant/expose_entity` | `assistants` = `["conversation"]`, `entity_ids`, `should_expose` | udostępnienie encji dla Assist (tylko lokalny asystent, nigdy Alexa ani Google) |
 | `config/area_registry/create` | `name` | nowy obszar (np. „Outdoor”; [HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265)) |
@@ -75,7 +75,8 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
 - **Światło pomieszczenia** ([HOM-357](https://linear.app/pawel-linkshell-homelab/issue/HOM-357)): lampy Hue są zasilane przez przekaźniki Aqara. Agent podaje tylko nazwę i encje; bramka sama tworzy przez kreator HA (Ustawienia → Pomocnicy → Szablon → Światło) światło, które:
   - **włącza**: przekaźniki → (gdy były wyłączone) 2 s → czeka do 30 s, aż lampy Hue wrócą do sieci → włącza lampy;
   - **wyłącza**: tylko przekaźniki (lampy zachowują stan „włączone”, więc klawisz ścienny dalej je zapala);
-  - **jest włączone**, gdy działa któryś przekaźnik i nie wszystkie lampy są wyłączone.
+  - **jest włączone**, gdy działa któryś przekaźnik i nie wszystkie lampy są wyłączone;
+  - **ściemnia** ([HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)): jasność to średnia z włączonych lamp; zmiana jasności zasila przekaźniki jak przy włączaniu i ustawia tę jasność na lampach. Bez tego HA traktował światło jako tylko wł./wył. i pomijał jasność.
   Agent nie wysyła własnych akcji ani szablonów, więc przez ten port nie uruchomi niczego poza światłami.
 - **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
 - **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.

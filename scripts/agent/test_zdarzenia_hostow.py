@@ -195,6 +195,66 @@ class Import(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], ["issue", "comment", "issue"])
 
 
+class CezarRuns(unittest.TestCase):
+    """HOM-389: Cezar runs from `cezar-api GET /runs` into the ledger."""
+    RUN = {"id": "99b89ac2-2696-4588-86d3-fecf5f436d13", "title": "HOM-389: webhooki",
+           "task": "Fix HOM-180 rules", "workflow": "homelab-pr", "model": "opus",
+           "status": "failed", "createdAt": "2026-11-23T01:06:32.241Z",
+           "startedAt": "2026-11-23T01:06:32.400Z", "finishedAt": "2026-11-23T01:16:32.400Z",
+           "costUsd": 0.50667, "prNumber": 512, "completionReason": None,
+           "prRefs": [{"number": 512, "origin": "marker", "at": "2026-11-23T01:08:00.000Z"},
+                      {"number": 512, "origin": "url"}],
+           "steps": [{"id": "impl", "status": "done"}, {"id": "verdict", "status": "failed"}]}
+
+    def test_failed_run(self):
+        evs = zh.run_events(self.RUN)
+        self.assertEqual([e["type"] for e in evs], ["execution.cezar_run.started",
+                                                    "execution.cezar_pr.linked",
+                                                    "execution.cezar_run.failed"])
+        self.assertTrue(all(e["issue"] == "HOM-389" for e in evs), "issue from the title only")
+        end = evs[-1]["data"]
+        self.assertEqual((end["run"], end["koszt_usd"], end["min"], end["krok"], end["pr"]),
+                         ("99b89ac2", 0.5067, 10.0, "verdict", 512))
+        self.assertNotIn("powod", end)
+        self.assertEqual(evs[1]["data"]["skad"], "marker")
+        self.assertEqual(len({e["data"]["id"] for e in evs}), 3)
+        t = dt.datetime.fromisoformat(evs[0]["ts"])
+        self.assertEqual(t, dt.datetime(2026, 11, 23, 1, 6, 32, tzinfo=dt.timezone.utc))
+
+    def test_running_run_then_end(self):
+        run = {**self.RUN, "status": "running", "finishedAt": None, "prRefs": [], "prNumber": None,
+               "title": "512: PR: #512"}
+        evs = zh.run_events(run)
+        self.assertEqual([e["type"] for e in evs], ["execution.cezar_run.started"])
+        self.assertIsNone(evs[0]["issue"], "HOM-180 in the task body is not the issue")
+        done = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:07:48Z"})
+        self.assertEqual(done[-1]["type"], "execution.cezar_run.finished")
+        self.assertEqual(done[0]["data"]["id"], evs[0]["data"]["id"])
+        resumed = zh.run_events({**run, "status": "done", "finishedAt": "2026-11-23T01:20:00Z"})
+        self.assertNotEqual(resumed[-1]["data"]["id"], done[-1]["data"]["id"],
+                            "a resumed run ends again with a new event")
+        cancelled = zh.run_events({**run, "status": "cancelled", "finishedAt": "2026-11-23T01:07:48Z"})
+        self.assertEqual(cancelled[-1]["type"], "execution.cezar_run.cancelled")
+
+    def test_cmd_cezar_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zd.PATH = os.path.join(tmp, "z.jsonl")
+            fake = Path(tmp) / "cezar-api"
+            fake.write_text("#!/bin/sh\ncat %s\n" % (Path(tmp) / "runs.json"))
+            fake.chmod(0o755)
+            (Path(tmp) / "runs.json").write_text(json.dumps([self.RUN, {"bad": 1}]))
+            zh.CEZAR = str(fake)
+            a = type("A", (), {"dry_run": False})()
+            events = []
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(zh.cmd_cezar(a, events), 0)
+                self.assertEqual(zh.cmd_cezar(a, zd.read()[0]), 0)
+            self.assertEqual(len(zd.read()[0]), 3)
+            (Path(tmp) / "runs.json").write_text("{}")
+            with self.assertRaises(zh.Fail):
+                zh.cmd_cezar(a, [])
+
+
 class KopiaZdarzenie(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
