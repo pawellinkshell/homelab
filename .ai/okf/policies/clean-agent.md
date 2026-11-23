@@ -29,7 +29,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
 - M3: gitleaks in CI, `check_secrets.py`; outgoing text: gap HOM-524.
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
-- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: gap HOM-525.
+- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: PostToolUseFailure hook `.claude/hooks/powtorka-bledu.py` (HOM-525, CT 103 `.claude/settings.json`) warns on the 3rd identical failed Bash call (command + normalized output tail) with an unchanged git tree, the 4th for a transient error; warning only. Tests `.claude/hooks/test_powtorka_bledu.py`.
 - M6: text only; checked by the owner and the review.
 
 ## Check

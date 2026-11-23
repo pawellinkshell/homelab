@@ -105,12 +105,14 @@ Analiza projektowa, nie wykonane testy.
 | WF-05 | `owner-inbox`, etykieta `czeka-na-właściciela` | lista statusów z „kto ma ruch”: [HOM-533](https://linear.app/pawel-linkshell-homelab/issue/HOM-533) |
 | WF-06 | — | przegląd decyzji z progami: [HOM-532](https://linear.app/pawel-linkshell-homelab/issue/HOM-532) |
 | WF-07 | gałąź = klucz zadania (drugi PR dla tej samej gałęzi jest odrzucany), `handoff` odmawia drugiej sesji dla zadania | `host-op` bez zapisu intencji: [HOM-530](https://linear.app/pawel-linkshell-homelab/issue/HOM-530); przegląd zapisów zewnętrznych: [HOM-531](https://linear.app/pawel-linkshell-homelab/issue/HOM-531); komentarz Linear: [HOM-523](https://linear.app/pawel-linkshell-homelab/issue/HOM-523) |
-| WF-08 | limit 5 recenzji na PR, zakaz recenzji tego samego SHA, `onFail.max` w workflow Cezara | ten sam błąd bez zmiany wejścia: [HOM-525](https://linear.app/pawel-linkshell-homelab/issue/HOM-525) |
+| WF-08 | limit 5 recenzji na PR, zakaz recenzji tego samego SHA, `onFail.max` w workflow Cezara, hook `powtorka-bledu.py` (ten sam błąd bez zmiany wejścia, [HOM-525](https://linear.app/pawel-linkshell-homelab/issue/HOM-525)) | brak |
 | WF-09 | [przekazanie pracy](agent-handoff.md): checkpoint w Linear, pamięć, wypchnięta gałąź | brak |
 | WF-10 | gitleaks w CI, `check_secrets.py` | treść wychodząca: [HOM-524](https://linear.app/pawel-linkshell-homelab/issue/HOM-524) |
 | Ocena zmian workflow | [eval Cezara](agent-eval.md) | uruchamianie przy zmianie modelu lub promptu: [HOM-527](https://linear.app/pawel-linkshell-homelab/issue/HOM-527) |
 
 Polityka dla agentów (karta OKF) i wskazanie w `CLAUDE.md`: [HOM-534](https://linear.app/pawel-linkshell-homelab/issue/HOM-534), klasa C.
+
+**Powtórzony błąd (HOM-525).** Hook `PostToolUseFailure` [`.claude/hooks/powtorka-bledu.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/powtorka-bledu.py) liczy nieudane polecenia Bash w sesji. Sygnatura to polecenie i ostatnie 15 linii wyjścia, bez czasu, identyfikatorów i ścieżek w `/tmp`. Obok zapisuje stan drzewa: `HEAD`, `git diff HEAD` i nowe pliki. Trzeci taki sam błąd przy niezmienionym drzewie daje agentowi ostrzeżenie: zapisz nową hipotezę albo zatrzymaj się ze statusem `zablokowane`. Zmiana pliku zeruje licznik. Błąd przejściowy (sieć, DNS, TLS, limit zapytań, HTTP 5xx) ma jedno darmowe ponowienie, więc ostrzeżenie przychodzi przy czwartym. Hook niczego nie blokuje. Stan: `~/.cache/claude-powtorka/<sesja>.json`, pliki starsze niż 7 dni są usuwane. Działa w CT 103 (`.claude/settings.json`).
 
 ## Otwarte pytanie
 
