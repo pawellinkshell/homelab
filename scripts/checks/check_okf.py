@@ -5,7 +5,7 @@ The bundle root is .ai/ (root index.md with okf_version "0.3").
 
 Errors:
 - a card without frontmatter (YAML mapping) or without a required key (type,
-  description, code_refs, docs, generated with by and at, stale_after), or over 60 lines,
+  description, code_refs, docs, generated with by and at, stale_after), or over 60 lines (a service folder: card.md + generated.md over 14 KiB),
 - stale_after not in the date form "YYYY-MM-DD" (HOM-508, okf validate warns on a date-time);
 - the v0.2 key `updated` (replaced by generated.at) or `moved_to` (replaced by
   status: deprecated + superseded_by),
@@ -79,6 +79,11 @@ SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 CROSS_CUTTING = "cross-cutting"
 SECTION = re.compile(r"^## .*\(`([a-z0-9-]+)`\)\s*$|^## (Cross-cutting)\s*$")
 MAX_LINES = 60
+# Byte budget of one agent (HOM-517, decision agent-per-responsibility): card.md + generated.md of a
+# service folder. Over it the agent owns too much: split it or move a narrow part to its own OKF card.
+# 14 KiB = above the largest agents after the split (bramka ~12.8 KB), below the old outliers.
+AGENT_MAX_BYTES = 14 * 1024
+AGENT_BUDGET_FILES = ("card.md", "generated.md")
 WARN_DAYS = 14
 WAIVER = re.compile(r"^OKF-unchanged:\s*(.+)$", re.M)
 # Agent memory (HOM-452): owner decisions and durable agent rules, one sub-bundle each.
@@ -249,6 +254,11 @@ def validate_services(root=ROOT):
                 errors.append(f"{base}/card.md: frontmatter needs 'domain: <name>' ({DOMAINS_DIR}/<name>.yaml)")
             elif s not in domains.get(dom, []):
                 errors.append(f"{base}/card.md: domain {dom} has no {DOMAINS_DIR}/{dom}.yaml listing {s}")
+        size = sum(os.path.getsize(os.path.join(root, base, f)) for f in AGENT_BUDGET_FILES
+                   if os.path.exists(os.path.join(root, base, f)))
+        if size > AGENT_MAX_BYTES:
+            errors.append(f"{base}: card.md + generated.md = {size} bytes, limit {AGENT_MAX_BYTES}: "
+                          "the agent owns too much, split it or move a narrow part to its own OKF card")
     return errors
 
 

@@ -27,7 +27,10 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [host-access](host-access.md) - anything on `pve`, ASUS, CT 101/103/104: pve-op, toggle, limits
 * [pve-op](../cezar/services/pve-op/card.md) - service folder: deploy and host-operation events, rules
-* [homepage](../cezar/services/homepage/card.md) - service folder: dashboard tiles, tabs, hoststats, Gatus, Beszel, audit pages, app-deploy homepage
+* [homepage](../cezar/services/homepage/card.md) - service folder: dashboard stack, tile rules, secrets, app-deploy homepage
+* [homepage-layout](homepage-layout.md) - panel pages (tabs), mobile bar, tile addresses, panel Dom, audit pages, look
+* [homepage-hoststats](homepage-hoststats.md) - hoststats API behind tiles: updates, ASUS, PBS, dumps, to-do, deadlines, CT 101 disk/memory
+* [homepage-monitoring](homepage-monitoring.md) - smoke/drift tiles, Glances and 24 h/7 d charts, Beszel, Gatus, tailnet probes
 * [metryki](../cezar/services/metryki/card.md) - service folder: CT 101 exporter :8180, state mirror :8185, WUD :8190, beszel-agent
 * [glances](../cezar/services/glances/card.md) - service folder: Glances REST API on pve and pbs for host tiles and live charts
 * [homepage (moved)](homepage.md) - moved: now the service folder homepage
@@ -63,7 +66,8 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 ## Papiery i pieniądze (`papers-and-money`)
 
-* [paperless](../cezar/services/paperless/card.md) - service folder: Paperless-ngx, consume folders, ASN, terminy/Claude/receipt steps, MCP, document backup
+* [paperless](../cezar/services/paperless/card.md) - service folder: Paperless-ngx, consume folders, ASN, accounts, MCP, document backup
+* [paperless-terminy](paperless-terminy.md) - sidecar terminy: deadlines, Claude, OCR, receipt and date steps, mail documents
 * [mail](mail.md) - mailbox archive, webmail, odsiew triage, daily report
 * [poczta](../cezar/services/poczta/card.md) - service folder: events (fetched, labelled, attachment saved, document queue, report), agent profile
 * [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse
