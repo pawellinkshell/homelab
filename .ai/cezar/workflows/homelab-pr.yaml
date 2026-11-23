@@ -1,6 +1,6 @@
 version: 2
 name: homelab-pr
-description: HOM task from Linear → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR with Polish text → wait for CI (red → fix, up to 2 rounds).
+description: HOM task from Linear → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR (Closes HOM-xx from the handoff log) → wait for CI (red → fix, up to 2 rounds).
 # HOM-398: a `version: 2` graph (HOM-388 decision: homelab-pr is the first graph; reference
 # shape graf-proba.yaml). Rules that follow from the engine (Cezar 0.20.0, dist/workflows/graph.js):
 # - Every cycle passes through a `loop` node; a loop's counter never resets within a run, so
@@ -167,39 +167,31 @@ nodes:
     type: gate.human
     message: "Zmiana dotyka plików klasy C (tylko właściciel). Otworzyć szkic PR? Odrzucenie albo brak odpowiedzi przez 3 dni kończy przebieg bez PR; gałąź zostaje."
     timeoutMs: 259200000
-  - id: pr
-    name: Draft PR
-    type: github.draft-pr
-  - id: pr-text
-    name: PR title and description
+  - id: pr-note
+    name: Closes line for the PR
     type: agent
+    # HOM-398 probe 85b1e856: a Cezar agent cannot edit a PR (the HOM-74 gate blocks `gh pr edit`
+    # and API writes), so the PR text is fixed before `pr` opens it. `pr` builds the description
+    # from the handoff file: "## Goal" (= the task text) plus the 10 newest Progress-log lines, and
+    # the title from the run title (start runs with a Polish title ending "(HOM-xx)"). This step
+    # puts `Closes HOM-xx` on top of the log, so the first CI run already passes the PR checks.
     # Text only; Sonnet is enough (skill model-routing). Pinned, never the Cezar/CLI default.
     model: sonnet
     prompt: |
-      This task's draft pull request is open. Cezar gave it an English title and the raw task text
-      as its description. Fix only the title and the description; do not change repo files or commit.
+      A draft pull request will be opened from this task next. Its description is built from the
+      handoff file: the task text plus the newest Progress-log lines. The PR checks fail unless it
+      contains `Closes HOM-xx`. Do not change repo files, do not commit, do not touch GitHub.
 
       Task:
       {{task}}
 
-      Read the PR (`gh pr view --json number,title,body`) and the change (`git log --oneline "${CEZ_BASE:-main}"..HEAD`,
-      `git diff --stat "${CEZ_BASE:-main}"...HEAD`). Then `gh pr edit` it so that:
-      - the title is Polish, short, says what changed, and ends with the task ID, e.g. `Karta Cezara: strażnik pamięci po restarcie (HOM-403)`;
-      - the description is Polish: 2–5 bullet points on what changed and how it was checked, then a line
-        `Closes HOM-xx` with the task's ID (the PR checks fail without it), then a last line
-        `🤖 Utworzone przez Cezara (homelab-pr)`.
-      Use the task ID from the task text. Pass the description with `--body-file` from a heredoc.
-      If the title and description already meet these rules, change nothing.
-  - id: fresh-ci
-    name: Fresh commit for CI
-    # GitHub's commit rollup stays FAILURE once any run on that commit failed, even after a later
-    # green run: the run started when `pr` opened the PR saw Cezar's description without
-    # `Closes HOM-xx`. An empty commit gives `ci` a new head whose full run sees the final text.
-    type: check
-    command: |
-      id="$(git log --format=%s "${CEZ_BASE:-main}"..HEAD | grep -o 'HOM-[0-9]*' | head -n 1)"
-      git commit --allow-empty -q -m "Run PR checks with the final PR text${id:+ ($id)}"
-      git log -1 --oneline
+      Find the task ID (`HOM-` and a number) in the task text; if it is not there, in
+      `git log --format=%s "${CEZ_BASE:-main}"..HEAD`. Then run exactly one command:
+      node "$CEZ_BIN" handoff log "Closes HOM-xx: <one Polish sentence on what changed>"
+      with the real ID. If you find no ID, do not log anything; say so and stop.
+  - id: pr
+    name: Draft PR
+    type: github.draft-pr
   - id: push
     name: Push
     # A PR this run already opened is only reported by `pr`, not pushed again: push every round.
@@ -283,25 +275,21 @@ edges:
   - from: c-agent-scripts.false
     to: c-classes
   - from: c-classes.pass
-    to: pr
+    to: pr-note
   - from: c-classes.fail
     to: owner
   - from: owner.approve
-    to: pr
+    to: pr-note
   - from: owner.reject
     to: no-pr
   - from: owner.timeout
     to: no-pr
+  - from: pr-note.done
+    to: pr
+  - from: pr-note.failed
+    to: failed
   - from: pr.created
-    to: pr-text
-  - from: pr-text.done
-    to: fresh-ci
-  - from: pr-text.failed
-    to: failed
-  - from: fresh-ci.pass
     to: push
-  - from: fresh-ci.fail
-    to: failed
   - from: pr.failed
     to: failed
   - from: push.done
