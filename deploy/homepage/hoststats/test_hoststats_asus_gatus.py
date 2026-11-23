@@ -2,11 +2,12 @@
 """Tests for the ASUS availability probe that Gatus reads (HOM-308).
 Run: python3 deploy/homepage/hoststats/test_hoststats_asus_gatus.py"""
 import datetime
-import importlib.util
 import os
 import tempfile
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -20,13 +21,10 @@ class AsusGatus(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
-        with mock.patch.dict(os.environ, env):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats(env)
 
     def probe(self, service, up, ts):
-        with mock.patch.object(self.h, "port_open", return_value=up) as po:
+        with mock.patch.object(self.h.kopie, "port_open", return_value=up) as po:
             code, body = self.h.asus_availability(service, ts)
         po.assert_called_once_with("192.168.51.14", self.h.ASUS_PORTS[service])
         return code, body
