@@ -14,4 +14,4 @@
 
 ## Backup
 
-- Host files: the source is `deploy/pve-op/` in git (the host itself is not in vzdump)
+- Host files: the source is `deploy/pve-op/` in git (the host's own backup: see the card)

@@ -183,8 +183,8 @@ def generate_host(service, root=ROOT):
         out.append(f"- Host stack (no `docker-compose.yml`): targets {targets} (manifest `{deploy}/manifest.json`, "
                    f"`ssh pve-op deploy {service}`)")
     else:
-        out.append(f"- Host stack (no `docker-compose.yml`, no `manifest.json`): installed by its own procedure "
-                   f"(`{deploy}/README.md`)")
+        how = f"`{deploy}/README.md`" if os.path.exists(os.path.join(root, deploy, "README.md")) else "see the card"
+        out.append(f"- Host stack (no `docker-compose.yml`, no `manifest.json`): installed by its own procedure ({how})")
     out += ["", "## Deployed files", ""]
     if files:
         out += ["| file | destination | mode | enables |", "|---|---|---|---|"]
@@ -205,7 +205,7 @@ def generate_host(service, root=ROOT):
             when = on_calendar([read(root, f"{deploy}/{f['src']}")] + dropins)
             timers.append(f"- `{unit}`: " + (", ".join(f"`{w}`" for w in when) or "no OnCalendar"))
     out += timers or ["- none"]
-    out += ["", "## Backup", "", f"- Host files: the source is `{deploy}/` in git (the host itself is not in vzdump)"]
+    out += ["", "## Backup", "", f"- Host files: the source is `{deploy}/` in git (the host's own backup: see the card)"]
     return "\n".join(out) + "\n"
 
 

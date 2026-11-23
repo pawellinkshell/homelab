@@ -69,6 +69,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [glos](../cezar/services/glos/card.md) - service folder: voice takeovers, weekly dictionary PR events
 * [pytania](../cezar/services/pytania/card.md) - service folder: Claude questions for HA, Whisper, daily limit
 * [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - service folder: EZVIZ doorbell stream via go2rtc
+* [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - service folder: proposed HA package for the ASUS charger plug (HOM-20)
 
 ## Agent memory
 
