@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Tests for straznik-odczytu.py (HOM-515). Run: python3 .claude/hooks/test_straznik_odczytu.py
+
+A fake repo in a temp dir with two service agents. Nothing outside the temp dir is written.
+"""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+D = Path(__file__).resolve().parent
+_l = SourceFileLoader("straznik_odczytu", str(D / "straznik-odczytu.py"))
+so = module_from_spec(spec_from_loader("straznik_odczytu", _l))
+_l.exec_module(so)
+
+FILES = {
+    ".ai/cezar/services/paperless/agent.yaml":
+        "service: paperless\nkind: service\ncontext:\n  - .ai/cezar/domains/documents.yaml  # dom\n"
+        "  - docs/wspolne.md\nwrite_paths: [deploy/paperless/**, docs/dokumenty.md]\n",
+    ".ai/cezar/services/paperless/card.md": "---\n---\n",
+    ".ai/cezar/services/firefly/agent.yaml":
+        "service: firefly\nkind: service\nwrite_paths: [deploy/firefly/**, docs/finanse.md]\n",
+    ".ai/cezar/domains/documents.yaml": "domain: documents\nservices: [paperless]\n",
+    ".ai/okf/backup.md": "x\n",
+    "CLAUDE.md": "x\n",
+    "deploy/paperless/compose.yaml": "x\n",
+    "deploy/firefly/compose.yaml": "x\n",
+    "docs/dokumenty.md": "x\n",
+    "docs/wspolne.md": "x\n",
+    "docs/inne.md": "x\n",
+}
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / ".git").mkdir()
+        for rel, text in FILES.items():
+            p = self.root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_hook(self, tool, target, env=None):
+        key = so.READ_TOOLS[tool]
+        data = {"tool_name": tool, "tool_input": {key: str(self.root / target)}, "cwd": str(self.root)}
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            so.main(io.StringIO(json.dumps(data)), env if env is not None else {"HOMELAB_ROLA": "paperless"})
+        out = buf.getvalue().strip()
+        return json.loads(out)["hookSpecificOutput"] if out else None
+
+    def test_in_scope_reads_pass(self):
+        for rel in ("deploy/paperless/compose.yaml", "docs/dokumenty.md", "docs/wspolne.md",
+                    ".ai/cezar/domains/documents.yaml", ".ai/cezar/services/paperless/card.md",
+                    "CLAUDE.md", ".ai/okf/backup.md"):
+            self.assertIsNone(self.run_hook("Read", rel), rel)
+
+    def test_out_of_scope_names_owner(self):
+        got = self.run_hook("Read", "deploy/firefly/compose.yaml")
+        self.assertIn("firefly", got["additionalContext"])
+        self.assertIn("poza kontekstem agenta paperless", got["additionalContext"])
+        self.assertNotIn("permissionDecision", got)
+
+    def test_out_of_scope_without_owner(self):
+        got = self.run_hook("Read", "docs/inne.md")
+        self.assertIn("żaden wąski agent", got["additionalContext"])
+
+    def test_directories(self):
+        self.assertIsNone(self.run_hook("Grep", "."))
+        self.assertIsNone(self.run_hook("Glob", "deploy"))
+        self.assertIsNone(self.run_hook("Grep", ".ai/okf"))
+        self.assertIn("firefly", self.run_hook("Grep", "deploy/firefly")["additionalContext"])
+
+    def test_block_mode(self):
+        got = self.run_hook("Read", "deploy/firefly/compose.yaml",
+                            {"HOMELAB_ROLA": "paperless", "HOMELAB_STRAZNIK": "blokuj"})
+        self.assertEqual(got["permissionDecision"], "deny")
+
+    def test_no_role_or_outside_repo(self):
+        self.assertIsNone(self.run_hook("Read", "deploy/firefly/compose.yaml", {}))
+        data = {"tool_name": "Read", "tool_input": {"file_path": "/etc/hostname"}, "cwd": "/"}
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            so.main(io.StringIO(json.dumps(data)), {"HOMELAB_ROLA": "paperless"})
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_unknown_role_and_other_tools(self):
+        self.assertIsNone(self.run_hook("Read", "docs/inne.md", {"HOMELAB_ROLA": "nieznana"}))
+        data = {"tool_name": "Bash", "tool_input": {"command": "cat docs/inne.md"}, "cwd": str(self.root)}
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            so.main(io.StringIO(json.dumps(data)), {"HOMELAB_ROLA": "paperless"})
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_block_list(self):
+        text = "context:\n  - a.md  # x\n  - 'b.md'\nnext: 1\n"
+        self.assertEqual(so.block_list(text, "context"), ["a.md", "b.md"])
+        self.assertEqual(so.block_list("context: [a, b]\n", "context"), ["a", "b"])
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

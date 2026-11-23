@@ -452,6 +452,8 @@ Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Ro
 
 Odmowa wraca do sesji z nazwą reguły i jest zdarzeniem `execution.action.denied` w dzienniku (dane: `rule`, `role`, `tool`, `target`). Bez dziennika (CT 104) ta sama linia trafia do `~/.local/state/homelab/macierz-akcji-odmowy.jsonl`.
 
+**Strażnik odczytu (HOM-515).** Drugi hook `PreToolUse`, [`.claude/hooks/straznik-odczytu.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/straznik-odczytu.py), pilnuje odczytu w sesji z tą samą rolą. Zakres odczytu roli to jej ścieżki zapisu, lista `context:` z `agent.yaml`, własny folder `.ai/cezar/services/<rola>/` oraz zawsze `CLAUDE.md` i karty OKF fabryki (`.ai/okf/**`, `.ai/okf-format.md`). Read, Grep i Glob pliku repo spoza zakresu nie są blokowane. Sesja dostaje ostrzeżenie z nazwą agenta, do którego ta ścieżka należy („przekaż mu pytanie”). Katalog jest w zakresie, gdy zawiera dozwoloną ścieżkę, więc wyszukiwanie od korzenia repo przechodzi. Ze zmienną `HOMELAB_STRAZNIK=blokuj` odczyt jest odrzucany. Odczyty przez Bash (`cat`, `grep`) nie są sprawdzane. Działa w CT 103 (`.claude/settings.json`); w CT 104 jeszcze nie jest podpięty.
+
 ```bash
 ~/homelab/scripts/agent/handoff --issue HOM-12 --rola poczta --model sonnet "..."   # sesja z rolą
 ~/homelab/scripts/agent/zdarzenie lista -n 20 | grep action.denied                  # odmowy
