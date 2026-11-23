@@ -31,6 +31,28 @@ Linear (`scripts/agent/linear` gql), `gh pr list --json files`, `sesje-stan --js
     macierz --inputs FILE [--json]          # decide from saved inputs (replay, tests)
     macierz --save-inputs FILE              # also write the gathered inputs
     macierz --log                           # ledger TASK_READY / TASK_BLOCKED for changed rows
+    macierz zapisz-stan                     # append the gathered issue state to the history
+    macierz replay --od DATA [--do DATA] [--wersja FILE] [--bazowa REF] [--json]
+
+Replay (HOM-384), offline: no Linear, gh, model or host. Inputs are the ledger and the
+history of issue state (MACIERZ_HISTORIA, default ~/.local/state/homelab/macierz-stan.jsonl;
+one line per `zapisz-stan`: issues, open PRs, sessions, paths; a line equal to the previous
+one is not written; timer ct103-zadanie@macierz-stan every 30 min). Decision points are the
+ledger events RUN_STARTED, TASK_READY, TASK_BLOCKED (and with --bazowa also every history
+line) from --od to --do. At each point t the inputs are rebuilt as they were: ledger events
+before t, the last history line at or before t (an issue missing from it gets an empty row,
+note `bez-stanu`), live sessions from the history line, or without one from RUN_STARTED events
+of the last SESJA_H hours not ended by SESSION_STOPPED or a handoff to a child, and now = t.
+The new version (this file, or --wersja FILE) decides, and the replay lists the differences:
+
+    start      a session was started on the issue (RUN_STARTED) but the new version says
+               not ready (status and reasons)
+    decyzja    the TASK_READY/TASK_BLOCKED key logged then differs from the new key
+    wersje     --bazowa REF: the version of macierz at git REF (with its pojemnosc) and the
+               new one give different keys for an issue (every point, all issues)
+
+Equal differences are listed once (first, last, n). Exit 0 also with differences
+(they are information for the PR review); 2 bad usage, 3 the history, ledger or REF could not be read.
 
 --log writes an event only when the row differs from the issue's last ledger event (a
 TASK_READY/TASK_BLOCKED with the same key), and never for `running` rows. The capacity rule is left out of
@@ -39,6 +61,8 @@ TASK_BLOCKED for every open issue.
 Exit codes: 0 ok, 2 bad usage, 3 an input could not be read (nothing decided).
 """
 import argparse
+import bisect
+import datetime as dt
 import fnmatch
 import json
 import os
@@ -46,10 +70,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 LINEAR = os.environ.get("MACIERZ_LINEAR", str(HERE / "linear"))
@@ -58,6 +84,10 @@ AFFECTED = os.environ.get("MACIERZ_AFFECTED", str(HERE / "affected-paths"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(HERE / "zdarzenie"))
 POJEMNOSC = os.environ.get("MACIERZ_POJEMNOSC", str(HERE / "pojemnosc"))
 GH = os.environ.get("MACIERZ_GH") or shutil.which("gh") or os.path.expanduser("~/.local/bin/gh")
+HISTORIA = os.environ.get("MACIERZ_HISTORIA",
+                          os.path.expanduser("~/.local/state/homelab/macierz-stan.jsonl"))
+SESJA_H = 4                          # h a ledger-only session counts as live (no SESSION_STOPPED)
+POINT_TYPES = ("RUN_STARTED", "TASK_READY", "TASK_BLOCKED")
 WAIT_LABEL = "czeka-na-właściciela"
 REVIEW_LIMIT = 5                     # CLAUDE.md: at most 5 pr-review runs per PR
 DONE_STATES = ("completed", "canceled")
@@ -371,6 +401,307 @@ def log_changes(rows, events, source="macierz"):
     return n
 
 
+# ---------- history of issue state and replay (HOM-384) ----------
+
+SNAP_KEYS = ("issues", "prs", "sessions", "paths")
+CLOSES_RE = re.compile(r"(?i)\b(?:closes|fixes|resolves)\s+HOM-\d+")
+# Ledger events evaluate() never reads and that make up most of the ledger; left out of replay.
+NOISE = ("CHECK_PASSED", "CHECK_FAILED")
+
+
+def epoch(iso):
+    """ISO time (with offset; without one: local) → epoch s, or None."""
+    try:
+        t = dt.datetime.fromisoformat(str(iso))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.astimezone()).timestamp()
+
+
+def iso(t):
+    return dt.datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
+
+
+def snapshot(inputs, ts):
+    """One history line from gathered inputs: no events, no clock; a PR body keeps only its
+    `Closes HOM-x` lines and an issue drops updatedAt (both change without changing a decision)."""
+    issues = [{k: v for k, v in i.items() if k not in ("updatedAt", "description")}
+              for i in inputs.get("issues") or []]
+    prs = [dict(p, body="\n".join(m.group(0) for m in CLOSES_RE.finditer(p.get("body") or "")))
+           for p in inputs.get("prs") or []]
+    return {"ts": ts, "issues": issues, "prs": prs, "sessions": list(inputs.get("sessions") or []),
+            "paths": dict(inputs.get("paths") or {})}
+
+
+def _same(a, b):
+    strip = lambda s: json.dumps({k: s.get(k) for k in SNAP_KEYS}, sort_keys=True, ensure_ascii=False)  # noqa: E731
+    return strip(a) == strip(b)
+
+
+def last_line(path):
+    """The last non-empty line of a file (read from the end), or None without the file."""
+    try:
+        f = open(path, "rb")
+    except FileNotFoundError:
+        return None
+    with f:
+        f.seek(0, 2)
+        pos, buf = f.tell(), b""
+        while pos > 0:
+            step = min(65536, pos)
+            pos -= step
+            f.seek(pos)
+            buf = f.read(step) + buf
+            lines = buf.rstrip(b"\n").split(b"\n")
+            if len(lines) > 1 or pos == 0:
+                return lines[-1].decode("utf-8", "replace")
+    return None
+
+
+def save_snapshot(inputs, path=None, ts=None):
+    """Append the issue state to the history unless it equals the last line. True = written."""
+    path = path or HISTORIA
+    snap = snapshot(inputs, ts or iso(time.time()))
+    last = last_line(path)
+    try:
+        prev = json.loads(last) if last else None
+    except ValueError:
+        prev = None
+    if isinstance(prev, dict) and _same(prev, snap):
+        return False
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(snap, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return True
+
+
+def read_history(path=None):
+    """History lines with `_t` (epoch), sorted by time; unparseable lines are skipped."""
+    out = []
+    try:
+        with open(path or HISTORIA, encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                try:
+                    s = json.loads(raw)
+                except ValueError:
+                    continue
+                t = epoch(s.get("ts")) if isinstance(s, dict) else None
+                if t is not None:
+                    s["_t"] = t
+                    out.append(s)
+    except FileNotFoundError:
+        return []
+    return sorted(out, key=lambda s: s["_t"])
+
+
+def _sid_match(a, b):
+    return bool(a) and bool(b) and (a.startswith(b) or b.startswith(a))
+
+
+def ledger_sessions(timed, t, hours=SESJA_H):
+    """Live sessions at t from (epoch, event) pairs before t: a RUN_STARTED lives until
+    SESSION_STOPPED, a RUN_STARTED with it as parent (handoff), or `hours` (pure)."""
+    live = {}
+    for et, e in timed:
+        d = e.get("data") or {}
+        if e.get("type") == "RUN_STARTED":
+            parent = str(d.get("parent") or "")
+            for k in [k for k in live if _sid_match(k, parent)]:
+                live.pop(k)
+            sid = str(e.get("session") or d.get("session_uuid") or "")
+            if sid:
+                live[sid] = (et, {"id": sid, "name": d.get("name") or f'{e.get("issue")} · ?',
+                                  "state": "working"})
+        elif e.get("type") == "SESSION_STOPPED":
+            for k in [k for k in live if _sid_match(k, str(e.get("session") or ""))]:
+                live.pop(k)
+    return [s for et, s in live.values() if t - et <= hours * 3600]
+
+
+def inputs_at(t, timed, snap, issues=(), drop="", hours=SESJA_H):
+    """evaluate() inputs as they were at t (pure). timed: (epoch, event) sorted; snap: the last
+    history line at or before t, or None; issues: rows that must exist (empty row when the
+    history lacks them); drop: a session id that ends at t (the parent of a handoff).
+    Returns (inputs, issues without state)."""
+    before = [(et, e) for et, e in timed if et < t]
+    since = snap["_t"] if snap else float("-inf")
+    sessions = [dict(s) for s in (snap or {}).get("sessions") or []]
+    for s in ledger_sessions([(et, e) for et, e in before if et >= since], t, hours):
+        if not any(_sid_match(str(x.get("id") or ""), s["id"]) for x in sessions):
+            sessions.append(s)
+    sessions = [s for s in sessions if not _sid_match(str(s.get("id") or ""), drop)]
+    rows = json.loads(json.dumps((snap or {}).get("issues") or []))
+    have = {i["issue"] for i in rows}
+    missing = sorted({i for i in issues if i not in have}, key=num)
+    rows += [{"issue": i, "title": "", "state": "?", "labels": [], "priority": 0, "blocked_by": []}
+             for i in missing]
+    return ({"issues": rows, "prs": json.loads(json.dumps((snap or {}).get("prs") or [])),
+             "sessions": sessions, "events": [e for _, e in before],
+             "paths": dict((snap or {}).get("paths") or {}), "now": t}, missing)
+
+
+def key_text(k):
+    reasons = k.get("reasons") or []
+    return k.get("status", "?") + (" — " + "; ".join(reasons) if reasons else "")
+
+
+def row_text(r):
+    return key_text({"status": r["status"],
+                     "reasons": [f'{x["rule"]}: {x["detail"]}' for x in r["reasons"]]})
+
+
+def _key(mod, row):
+    return mod.key(row) if hasattr(mod, "key") else {"status": row["status"], "reasons": []}
+
+
+def replay(events, history, new, base=None, since=float("-inf"), until=float("inf"),
+           hours=SESJA_H):
+    """Decisions of version `new` (a macierz module) at every point in [since, until) against
+    what happened, and against version `base` when given. Pure; see the module doc."""
+    timed = sorted(((epoch(e.get("ts")), e) for e in events
+                    if e.get("type") not in NOISE and (e.get("issue") or "." in str(e.get("type")))),
+                   key=lambda x: x[0] if x[0] is not None else float("-inf"))
+    timed = [(t, e) for t, e in timed if t is not None]
+    pts = [(t, e) for t, e in timed
+           if e.get("type") in POINT_TYPES and e.get("issue") and since <= t < until]
+    if base:
+        pts += [(s["_t"], None) for s in history if since <= s["_t"] < until]
+    pts.sort(key=lambda p: (p[0], p[1] is None))
+    times = [s["_t"] for s in history]
+    out = {"punkty": len(pts), "historia": sum(1 for t in times if since <= t < until),
+           "bez_stanu": 0, "starty": 0, "starty_zgodne": 0, "decyzje": 0, "decyzje_zgodne": 0,
+           "wersje_punkty": 0, "roznice": []}
+    diffs = {}
+
+    def diff(kind, issue, t, bylo, nowa):
+        k = (kind, issue, bylo, nowa)
+        d = diffs.setdefault(k, {"rodzaj": kind, "issue": issue, "od": iso(t), "do": iso(t), "n": 0,
+                                 "bylo": bylo, "nowa": nowa})
+        d["do"], d["n"] = iso(t), d["n"] + 1
+
+    for t, e in pts:
+        i = bisect.bisect_right(times, t) - 1
+        snap = history[i] if i >= 0 else None
+        issue = e.get("issue") if e else None
+        drop = str(((e or {}).get("data") or {}).get("parent") or "") if e else ""
+        inp, missing = inputs_at(t, timed, snap, [issue] if issue else [], drop, hours)
+        out["bez_stanu"] += bool(missing)
+        rows = {r["issue"]: r for r in new.evaluate(inp)["rows"]}
+        if e and e["type"] == "RUN_STARTED":
+            out["starty"] += 1
+            r = rows.get(issue)
+            if r and r["status"] == "ready":
+                out["starty_zgodne"] += 1
+            else:
+                diff("start", issue, t, "start sesji", row_text(r) if r else "brak wiersza")
+        elif e:
+            out["decyzje"] += 1
+            then = (e.get("data") or {}).get("key") or {}
+            now_k = _key(new, rows[issue]) if issue in rows else {"status": "brak wiersza"}
+            if then == now_k:
+                out["decyzje_zgodne"] += 1
+            else:
+                diff("decyzja", issue, t, key_text(then), key_text(now_k))
+        if base:
+            out["wersje_punkty"] += 1
+            brows = {r["issue"]: r for r in base.evaluate(json.loads(json.dumps(inp)))["rows"]}
+            for iid in sorted(set(rows) | set(brows), key=num):
+                bk = _key(base, brows[iid]) if iid in brows else {"status": "brak wiersza"}
+                nk = _key(new, rows[iid]) if iid in rows else {"status": "brak wiersza"}
+                if bk != nk:
+                    diff("wersje", iid, t, key_text(bk), key_text(nk))
+    out["roznice"] = sorted(diffs.values(), key=lambda d: (d["od"], d["rodzaj"], num(d["issue"])))
+    return out
+
+
+def date_arg(s):
+    """YYYY-MM-DD (local midnight) or an ISO time → epoch s."""
+    t = epoch(s)
+    if t is None:
+        raise argparse.ArgumentTypeError(f"date must be YYYY-MM-DD or ISO time, got {s}")
+    return t
+
+
+def load_ref(ref, tmp):
+    """The macierz of git REF (with that REF's pojemnosc, else the current one) as a module."""
+    root = HERE.parent.parent
+    for name in ("macierz", "pojemnosc"):
+        r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:scripts/agent/{name}"],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            if name == "macierz":
+                raise RuntimeError(f"git show {ref}: " + (r.stderr or r.stdout).strip()[:200])
+            shutil.copy(POJEMNOSC, os.path.join(tmp, name))
+            continue
+        Path(tmp, name).write_text(r.stdout, encoding="utf-8")
+    mod = load("macierz_bazowa", os.path.join(tmp, "macierz"))
+    mod.POJEMNOSC = os.path.join(tmp, "pojemnosc")
+    return mod
+
+
+def fmt_replay(res, od, do, ref):
+    lines = [f'replay {od} .. {do}: {res["punkty"]} punktów, historia stanu: {res["historia"]} wpisów, '
+             f'punkty bez stanu zadania: {res["bez_stanu"]}',
+             f'starty: {res["starty"]}, zgodne z nową wersją: {res["starty_zgodne"]}',
+             f'decyzje macierzy: {res["decyzje"]}, zgodne: {res["decyzje_zgodne"]}']
+    if ref:
+        lines.append(f'wersje (bazowa {ref}): {res["wersje_punkty"]} punktów, '
+                     f'{sum(1 for d in res["roznice"] if d["rodzaj"] == "wersje")} różnic')
+    lines.append(f'różnice: {len(res["roznice"])}')
+    for d in res["roznice"]:
+        span = d["od"][:16].replace("T", " ") + (f' .. {d["do"][11:16]}' if d["n"] > 1 else "")
+        lines.append(f'  {d["rodzaj"]:<8} {d["issue"]:<8} {span} ×{d["n"]}\n'
+                     f'           było: {d["bylo"]}\n           nowa: {d["nowa"]}')
+    return "\n".join(lines)
+
+
+def cmd_replay(argv):
+    p = argparse.ArgumentParser(prog="macierz replay",
+                                description="replay matrix decisions on the ledger history (HOM-384)")
+    p.add_argument("--od", required=True, type=date_arg, help="from YYYY-MM-DD or ISO time")
+    p.add_argument("--do", type=date_arg, help="to (exclusive), default: now")
+    p.add_argument("--wersja", help="the new macierz file (default: this one)")
+    p.add_argument("--bazowa", help="git ref of the version to compare with (e.g. origin/main)")
+    p.add_argument("--zdarzenia", help="ledger file (default: ZDARZENIA_PLIK of zdarzenie)")
+    p.add_argument("--historia", help=f"issue state history (default {HISTORIA})")
+    p.add_argument("--sesja-h", type=float, default=SESJA_H, help="h a ledger-only session is live")
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args(argv)
+    until = a.do if a.do is not None else time.time()
+    try:
+        events, _ = load("zdarzenie_mod", ZDARZENIE).read(a.zdarzenia)
+        history = read_history(a.historia)
+        new = load("macierz_nowa", a.wersja) if a.wersja else SimpleNamespace(evaluate=evaluate, key=key)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = load_ref(a.bazowa, tmp) if a.bazowa else None
+            res = replay(events, history, new, base, a.od, until, a.sesja_h)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        print(f"macierz replay: {e}", file=sys.stderr)
+        return 3
+    except Exception as e:  # noqa: BLE001 - zdarzenie.LedgerError and errors of a loaded version
+        print(f"macierz replay: {type(e).__name__}: {e}", file=sys.stderr)
+        return 3
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    else:
+        print(fmt_replay(res, iso(a.od), iso(until), a.bazowa))
+    return 0
+
+
+def cmd_zapisz_stan(argv):
+    argparse.ArgumentParser(prog="macierz zapisz-stan",
+                            description="append the gathered issue state to the history").parse_args(argv)
+    try:
+        inputs = gather()
+        wrote = save_snapshot(inputs)
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"macierz: zapisz-stan: {e}", file=sys.stderr)
+        return 3
+    print(f'macierz: stan {"zapisany" if wrote else "bez zmian"}: {len(inputs["issues"])} zadań, '
+          f'{len(inputs["prs"])} PR, {len(inputs["sessions"])} sesji')
+    return 0
+
+
 # ---------- CLI ----------
 
 def fmt(r):
@@ -380,6 +711,11 @@ def fmt(r):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "replay":
+        return cmd_replay(argv[1:])
+    if argv and argv[0] == "zapisz-stan":
+        return cmd_zapisz_stan(argv[1:])
     p = argparse.ArgumentParser(prog="macierz", description=__doc__.split("\n")[0])
     p.add_argument("issues", nargs="*", help="only these rows (HOM-xx)")
     p.add_argument("--json", action="store_true")

@@ -341,6 +341,26 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 
 Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
 
+### Odtwarzanie decyzji ([HOM-384](https://linear.app/pawel-linkshell-homelab/issue/HOM-384))
+
+Zanim nowa wersja macierzy zacznie decydować, `macierz replay` sprawdza ją na historii. Działa bez sieci, bez modelu i bez hostów. Czyta dziennik zdarzeń i historię stanu zadań `~/.local/state/homelab/macierz-stan.jsonl`. Historię dopisuje co 30 min timer `ct103-macierz-stan.timer` (`macierz zapisz-stan`: zadania, etykiety, relacje, otwarte PR-y, sesje, ścieżki). Wpis równy poprzedniemu nie jest zapisywany.
+
+Punkty odtwarzania to starty sesji (`RUN_STARTED`) i zapisane decyzje (`TASK_READY`, `TASK_BLOCKED`). W każdym punkcie skrypt odtwarza wejścia z tamtej chwili: zdarzenia sprzed niej i ostatni wpis historii. Gdy wpisu nie ma, zadanie dostaje pusty wiersz (liczony jako „bez stanu”), a sesje pochodzą z `RUN_STARTED` z ostatnich 4 h. Nowa wersja decyduje, a wynik pokazuje różnice:
+
+| Rodzaj | Znaczenie |
+|---|---|
+| `start` | sesja ruszyła, a nowa wersja mówi „nie gotowe” |
+| `decyzja` | zapisana wtedy decyzja różni się od decyzji nowej wersji |
+| `wersje` | z `--bazowa REF`: wersja z gita i nowa wersja decydują inaczej (każdy punkt i każdy wpis historii) |
+
+```bash
+~/homelab/scripts/agent/macierz replay --od 2026-11-16                       # tekst
+~/homelab/scripts/agent/macierz replay --od 2026-11-16 --bazowa origin/main --json
+~/homelab/scripts/agent/macierz replay --od 2026-11-16 --wersja /tmp/macierz-nowa
+```
+
+Gdy zmienia się `scripts/agent/macierz` albo `pojemnosc`, `run_checks.py` uruchamia `scripts/checks/check_macierz_replay.py`: odtwarzanie z ostatnich 14 dni z porównaniem do wersji z bazy PR. Różnice nie są błędem; opis PR je wyjaśnia. Błąd daje tylko awaria odtwarzania. Bez dziennika (CI GitHub, CT 104) sprawdzenie jest pomijane. Odtwarzanie wdrożeń i backupów jest poza zakresem.
+
 ## Testy
 
 `python3 scripts/agent/test_handoff.py` (udawany `claude`, nie startuje sesji), `python3 scripts/agent/test_linear.py` (udawane API Linear, bez sieci), `python3 scripts/agent/test_owner_inbox.py` (skrzynka, udawane API i `claude`), `python3 scripts/agent/test_sesje_stan.py` (stan sesji, udawane katalogi zadań i `claude`), `python3 scripts/agent/test_affected_paths.py` (ścieżki zadania, udawane repo), `python3 scripts/agent/test_macierz.py` (macierz wykonywalności, bez sieci).

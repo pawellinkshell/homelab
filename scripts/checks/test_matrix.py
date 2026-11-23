@@ -84,6 +84,18 @@ class TestSelection(unittest.TestCase):
         self.assertIn("poczta-tests", oracles(["scripts/jev/jev.py"]))
         self.assertIn("poczta-tests", oracles(["deploy/homepage/hoststats/hoststats.py"]))
 
+    def test_macierz_change_runs_replay(self):  # HOM-384
+        self.assertIn("macierz-replay", oracles(["scripts/agent/macierz"]))
+        self.assertIn("macierz-replay", oracles(["scripts/agent/pojemnosc"]))
+        self.assertNotIn("macierz-replay", oracles(["scripts/agent/handoff"]))
+
+    def test_replay_check_skips_without_ledger(self):
+        env = {**os.environ, "ZDARZENIA_PLIK": os.path.join(tempfile.mkdtemp(), "none.jsonl")}
+        r = subprocess.run([sys.executable, os.path.join(HERE, "check_macierz_replay.py")],
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SKIP no ledger", r.stdout)
+
     def test_checks_change_runs_everything(self):
         every = {o for o, d in M["oracles"].items() if d["stage"] == "checks"}
         self.assertEqual(oracles(["scripts/checks/check_links.py"]), every)

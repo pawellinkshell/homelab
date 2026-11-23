@@ -20,6 +20,7 @@
     "claude-gate-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/claude-gate/test_claude_gate.py"], "what": "claude-gate lanes"},
     "hoststats-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/homepage/hoststats/test_*.py"], "what": "Homepage hoststats"},
     "agent-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_*.py"], "what": "agent scripts (handoff, pr-review, automerge, zdarzenie, ...)"},
+    "macierz-replay": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/check_macierz_replay.py"], "what": "executability matrix replay (HOM-384): the new macierz decides the last 14 days of ledger and issue state history; differences against what happened and the base version are printed, a crash fails; skipped without the ledger (CI, CT 104)"},
     "homepage-scripts-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/homepage/test_*.py"], "what": "Homepage screenshot scripts"},
     "host-op-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/host-op/test_hostop.py"], "what": "Cezar host-op checker"},
     "jev-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/jev/test_*.py"], "what": "Jev"},
@@ -109,6 +110,15 @@
       "behavioral": ["agent-tests"],
       "cross": ["pr-review"],
       "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result"]
+    },
+    {
+      "id": "macierz",
+      "name": "executability matrix (scripts/agent/macierz, HOM-382)",
+      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc"],
+      "static": ["syntax"],
+      "behavioral": ["agent-tests", "macierz-replay"],
+      "cross": ["pr-review"],
+      "review": ["The PR description quotes the macierz-replay summary from CT 103 and explains every `start`, `decyzja` and `wersje` difference as intended"]
     },
     {
       "id": "script",
