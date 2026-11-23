@@ -189,8 +189,8 @@ class UnitTest(unittest.TestCase):
             self.assertFalse(("deploy/%s/" % stack).startswith(am.OWNER_ONLY_PREFIXES), stack)
         policy = (REPO / "deploy/pve-op/policy.toml").read_text()
         apps = re.search(r"^\[apps\].*?^stacks = \[(.*?)\]", policy, re.M | re.S).group(1)
-        for stack in re.findall(r'"([^"]+)"', apps):  # what the agent may deploy, it may merge
-            self.assertIn(stack, am.APP_STACKS)
+        # what the agent may deploy, it may merge, and the other way round (HOM-417)
+        self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
 
     def test_codeowners_lists_class_c(self):
         lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()

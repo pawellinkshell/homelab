@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # zdrowie: generated facts
 
 ## Stack
-- Host: no `deploy/zdrowie/manifest.json`; deployed by hand (host: see the card)
+- Host: CT 101, `/opt/zdrowie` (manifest `deploy/zdrowie/manifest.json`, `ssh pve-op app-deploy zdrowie`)
 - Containers (6): `influxdb`, `grafana`, `zbieracz`, `smartscaleconnect`, `garmin-fetch-data`, `tailscale`
 
 ## Containers
@@ -47,7 +47,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- none in manifest
+- `docker-compose.yml`, `Dockerfile`, `requirements.txt`, `zbieracz/zbieracz.py`, `zbieracz/archiwum.py`, `zbieracz/wykresy.py`, `grafana/provisioning/datasources/influxdb.yaml` (restart grafana), `grafana/provisioning/dashboards/pulpity.yaml` (restart grafana), `grafana/dashboards/zdrowie.json`, `ts-config/serve.json` (restart tailscale)
 
 ## Homepage tiles
 
@@ -56,7 +56,7 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- host unknown here: check its vzdump by hand
+- CT 101 disk (`./data`, databases under `/opt/zdrowie`): nightly vzdump (`all=1`)
 - `/mnt/crucial/zdrowie/surowe` in the offsite copy (`deploy/nightly-backup/kopia-poza-domem` OPTIONAL_SOURCES)
 - `/mnt/crucial/zdrowie/surowe` → PBS `host/zdrowie-auto` (archive `health.pxar`, `deploy/nightly-backup/immich-pbs-backup`)
 - No nightly copy found for: `/mnt/crucial/zdrowie/do-importu`, `/mnt/crucial/zdrowie/stan`

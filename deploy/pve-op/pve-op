@@ -29,9 +29,11 @@ only logs changes):
                                         the oldest change not deployed yet (HOM-313)
   app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
                                         in the stack's CT (manifest "ct": 101 or 109, owner 1000),
-                                        then compose up -d and a state check
+                                        then compose build of the services the changed files
+                                        name in "build", up -d and a state check
   app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
-                                        files unchanged since), then compose up -d and a state check
+                                        files unchanged since), then build as the deploy did,
+                                        compose up -d and a state check
   mkdir-app <ct> <name>                 new empty /opt/<name> for the app account (uid 1000)
   asus-poweroff                         power the ASUS off, only when no backup or PBS task runs
   self-update-diff                      (read) what `self-update` would change, from origin/main
@@ -127,7 +129,7 @@ APP_TARGET = "apps"                      # plan-time target of app ops: the CT i
 APP_ROOT = "/opt/"
 APP_UID = "1000"                         # the app account (claude) that owns /opt/<stack>
 APP_MANIFEST_KEYS = {"description", "ct", "files"}
-APP_FILE_KEYS = {"src", "mode", "restart"}
+APP_FILE_KEYS = {"src", "mode", "restart", "build"}
 SERVICE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")   # compose service name
 # never written by app-deploy (code; neither policy nor manifest can change it):
 # any path part that looks like a secret, and any directory that holds app data
@@ -139,6 +141,7 @@ APP_DATA_DIR = re.compile(r"(?i)(.*data|.*[-_]state|.*[-_]store|.*cache|db|postg
                           r"thumbs|profile|encoded-video)")
 ROLLBACK_MAX_AGE = dt.timedelta(hours=24)  # app-rollback: only the last deploy, only this recent
 COMPOSE_TIMEOUT = 600                    # up -d may pull a new image
+BUILD_TIMEOUT = 900                      # compose build of a local image (HOM-417)
 STATE_TRIES, STATE_WAIT = 12, 5          # state check: up to 60 s for every container to run
 SLEEP = time.sleep
 
@@ -577,7 +580,9 @@ def validate_manifest(m, comp, pol, now=None):
 
 def validate_app_manifest(m, stack, pol):
     """Check an app (Docker Compose stack) manifest; pure. Returns (ct, files) with
-    files = [dict(src, dest, mode, restart)], dest = /opt/<stack>/<src>."""
+    files = [dict(src, dest, mode, restart, build)], dest = /opt/<stack>/<src>.
+    build (HOM-417): compose services with a local image (`build:`) to rebuild when the file
+    changes (Dockerfile, requirements, code copied into the image)."""
     app_stack(pol, stack)
     if not isinstance(m, dict) or set(m) - APP_MANIFEST_KEYS or not {"ct", "files"} <= set(m):
         raise Deny("app manifest: keys must be ct, files (and optional description)")
@@ -590,8 +595,9 @@ def validate_app_manifest(m, stack, pol):
     out, srcs = [], set()
     for f in files:
         if not isinstance(f, dict) or set(f) - APP_FILE_KEYS or not {"src", "mode"} <= set(f):
-            raise Deny("app manifest file entry: src, mode (and optional restart)")
+            raise Deny("app manifest file entry: src, mode (and optional restart, build)")
         src, mode, restart = f["src"], f["mode"], f.get("restart", [])
+        build = f.get("build", [])
         if not isinstance(src, str) or not SRC.fullmatch(src) or ".." in src:
             raise Deny(f"src not allowed: {str(src)[:80]!r}")
         parts = src.split("/")
@@ -609,8 +615,11 @@ def validate_app_manifest(m, stack, pol):
         if not isinstance(restart, list) or len(restart) > 4 or \
                 not all(isinstance(x, str) and SERVICE.fullmatch(x) for x in restart):
             raise Deny(f"{src}: restart must be a list of at most 4 compose service names")
+        if not isinstance(build, list) or len(build) > 4 or \
+                not all(isinstance(x, str) and SERVICE.fullmatch(x) for x in build):
+            raise Deny(f"{src}: build must be a list of at most 4 compose service names")
         out.append({"src": src, "dest": APP_ROOT + stack + "/" + src, "mode": mode,
-                    "restart": restart})
+                    "restart": restart, "build": build})
     return m["ct"], out
 
 
@@ -1092,15 +1101,17 @@ def app_deploy(p, pol, now, entry, mode):
         print(f"  {state:8} {f['dest']} ({f['mode']})")
         if state != "same":
             changes.append((f, new, old, old_mode))
-    restarts = []
+    restarts, builds = [], []
     for f, *_ in changes:
         restarts += [x for x in f["restart"] if x not in restarts]
+        builds += [x for x in f["build"] if x not in builds]
     entry["changed"] = [f["dest"] for f, *_ in changes]
-    entry["units"] = [f"restart {x}" for x in restarts]
+    entry["units"] = [f"build {x}" for x in builds] + [f"restart {x}" for x in restarts]
     if not changes:
         print("nothing to do: %s matches origin/main" % root)
         return finish(entry, 0, "no changes")
-    print("  then: docker compose config -q, up -d" +
+    print("  then: docker compose config -q" +
+          "".join(f", build {x}" for x in builds) + ", up -d" +
           "".join(f", restart {x}" for x in restarts) + ", state check")
     if not apply:
         return finish(entry, 0, f"{len(changes)} file(s) differ")
@@ -1114,7 +1125,8 @@ def app_deploy(p, pol, now, entry, mode):
         if old is not None:
             save_backup(comp, stamp, ct, f["dest"], old, old_mode)
     backup = entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
-    save_record(backup, {"commit": commit, "ct": ct, "restart": restarts, "files": [
+    save_record(backup, {"commit": commit, "ct": ct, "restart": restarts, "build": builds,
+                         "files": [
         {"dest": f["dest"], "new": old is None, "mode": old_mode,
          "sha256": hashlib.sha256(new).hexdigest()} for f, new, old, old_mode in changes]})
 
@@ -1142,10 +1154,10 @@ def app_deploy(p, pol, now, entry, mode):
         print((r.stderr or "").strip()[-300:], file=sys.stderr)
         return restore("docker compose config failed")
     r = run(app_compose(ct, root, "config", "--services"), 120, capture=True)
-    missing = [x for x in restarts if x not in r.stdout.split()]
+    missing = [x for x in restarts + builds if x not in r.stdout.split()]
     if r.returncode != 0 or missing:
-        return restore(f"restart of unknown compose service(s): {', '.join(missing)}")
-    failed = compose_up(ct, root, restarts, entry)
+        return restore(f"restart or build of unknown compose service(s): {', '.join(missing)}")
+    failed = compose_up(ct, root, restarts, entry, builds)
     if failed:
         rc, why = failed
         return finish(entry, rc, f"files installed, then {why}; previous files in {backup} "
@@ -1225,12 +1237,14 @@ def drift(p, pol, entry):
     return finish(entry, 0, f"{len(bad)} not matching", quiet=True)
 
 
-def compose_up(ct, root, restarts, entry):
-    """compose up -d, restarts, then wait until every service runs. None or (rc, why)."""
-    steps = [app_compose(ct, root, "up", "-d")] + \
-        [app_compose(ct, root, "restart", x) for x in restarts]
-    for c in steps:
-        rc = run(c, COMPOSE_TIMEOUT).returncode
+def compose_up(ct, root, restarts, entry, builds=()):
+    """compose build (local images whose files changed, HOM-417), up -d (recreates what got a
+    new image), restarts, then wait until every service runs. None or (rc, why)."""
+    steps = ([(app_compose(ct, root, "build", "--pull", *builds), BUILD_TIMEOUT)]
+             if builds else []) + [(app_compose(ct, root, "up", "-d"), COMPOSE_TIMEOUT)] + \
+        [(app_compose(ct, root, "restart", x), COMPOSE_TIMEOUT) for x in restarts]
+    for c, timeout in steps:
+        rc = run(c, timeout).returncode
         if rc != 0:
             return rc, f"failed: docker compose {' '.join(c[9:])} (exit {rc})"
     states = []
@@ -1287,6 +1301,8 @@ def app_rollback(p, pol, now, entry, mode):
         files = record["files"]
         ct = record.get("ct", "101")         # records before HOM-359 have no ct: CT 101
         restarts = [x for x in record.get("restart", []) if SERVICE.fullmatch(x)]
+        # records before HOM-417 have no build; the old Dockerfile needs the old image back
+        builds = [x for x in record.get("build", []) if SERVICE.fullmatch(x)]
     except (OSError, ValueError, KeyError, TypeError):
         raise Deny(f"the app-deploy {stamp} has no rollback record (files.json)")
     if not isinstance(ct, str):
@@ -1322,7 +1338,7 @@ def app_rollback(p, pol, now, entry, mode):
     if r.returncode != 0:
         print((r.stderr or "").strip()[-300:], file=sys.stderr)
         return finish(entry, 1, "previous files restored, but docker compose config failed")
-    failed = compose_up(ct, root, restarts, entry)
+    failed = compose_up(ct, root, restarts, entry, builds)
     if failed:
         return finish(entry, failed[0], f"previous files restored, then {failed[1]}",
                       decision="executed")

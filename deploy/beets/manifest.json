@@ -1,0 +1,24 @@
+{
+  "description": "beets stack in CT 101 (pve-op app-deploy, HOM-417): beets (inbox loop, plugins mounted read-only) and essentia. Both are local images: a change in a Dockerfile, essentia/ or requirements rebuilds them (\"build\"). Not here: config/library.db and logs (data), config/discogs.yaml (token), config/deezer-pass.yaml (one-off pass by hand; its name hits the secret deny list), folder-playlists.py (one-off).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "Dockerfile", "mode": "0644", "build": ["beets"]},
+    {"src": "config/config.yaml", "mode": "0644", "restart": ["beets"]},
+    {"src": "inbox-loop.sh", "mode": "0755", "restart": ["beets"]},
+    {"src": "preclean.py", "mode": "0755", "restart": ["beets"]},
+    {"src": "libnorm.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "enrich.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "extras.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "analysis.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "discogsfill.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "identify.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "recordings.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "spotifylib.py", "mode": "0644", "restart": ["beets"]},
+    {"src": "essentia/Dockerfile", "mode": "0644", "build": ["essentia"]},
+    {"src": "essentia/requirements.txt", "mode": "0644", "build": ["essentia"]},
+    {"src": "essentia/requirements-shazam.txt", "mode": "0644", "build": ["essentia"]},
+    {"src": "essentia/analyze.py", "mode": "0644", "build": ["essentia"]},
+    {"src": "essentia/shazam.py", "mode": "0644", "build": ["essentia"]}
+  ]
+}

@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # immich-power-tools: generated facts
 
 ## Stack
-- Host: no `deploy/immich-power-tools/manifest.json`; deployed by hand (host: see the card)
+- Host: CT 101, `/opt/immich-power-tools` (manifest `deploy/immich-power-tools/manifest.json`, `ssh pve-op app-deploy immich-power-tools`)
 - Containers (1): `power-tools`
 
 ## Containers
@@ -28,7 +28,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- none in manifest
+- `docker-compose.yml`
 
 ## Homepage tiles
 
@@ -36,4 +36,4 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- host unknown here: check its vzdump by hand
+- CT 101 disk (`./data`, databases under `/opt/immich-power-tools`): nightly vzdump (`all=1`)

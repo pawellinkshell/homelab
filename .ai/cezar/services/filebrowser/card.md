@@ -17,7 +17,7 @@ Context „Media” (`media`) of domain personal-data. Shared media facts (memor
 - Mounts: `/mnt/crucial/media` (`/srv`), `dokumenty/consume` (`/do-importu`), `dokumenty/do-konwersji`, `dokumenty/do-druku`; cache `/mnt/crucial/cache/filebrowser` (no backup).
 - It is the upload door for three events: `media.film.uploaded` ([jellyfin](../jellyfin/card.md)), `media.track.uploaded` ([beets](../beets/card.md)) and `scan.uploaded` ([paperless](../paperless/card.md)).
 - OIDC (HOM-231): Pocket ID login only via `https://lab.home:8090`; client in `/opt/filebrowser/.env`, CA via `SSL_CERT_DIR`; password `admin` stays as fallback; group `filebrowser_admin` = admin.
-- No `manifest.json`, not in pve-op `[apps]`; Renovate PRs only stable tags (owner merges), copied over `ssh docker`.
+- In pve-op `[apps]` with `manifest.json` (HOM-417, compose only): `ssh pve-op app-deploy filebrowser`. `data/config.yaml` stays by hand (pve-op never writes app data dirs, like `wymiana`); `homelab-ca.crt` must exist in `/opt/filebrowser` before `up`. Renovate PRs only stable tags (owner merges).
 - Backup: `/opt/filebrowser` in vzdump CT 101; media and documents by the nightly-backup PBS jobs (`generated.md`).
 
 ## Do

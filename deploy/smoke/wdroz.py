@@ -48,7 +48,14 @@ NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawd
             "metryki": "brak testu smoke (HOM-360; zbieracz bez strony, stan widzi magazyn w CT 109); "
                        "sprawdź healthcheck kontenera `metryki` i http://192.168.51.12:8180/zdrowie",
             "wud-krytyczne": "brak testu smoke (HOM-368; API za tokenem, stos w CT 109); "
-                             "sprawdź `docker compose ps` w CT 109 i wiersz „WUD (CT 109)” w kafelku „Aplikacje”"}
+                             "sprawdź `docker compose ps` w CT 109 i wiersz „WUD (CT 109)” w kafelku „Aplikacje”",
+            # HOM-417: stacks without a gate health path yet (HOM-492)
+            "zdrowie": "brak testu smoke (HOM-492; bez ścieżki w bramce); sprawdź `docker compose ps` "
+                       "i Grafanę http://192.168.51.12:8150/api/health",
+            "beets": "brak testu smoke (bez strony WWW, tylko pętla importu); sprawdź `docker compose ps` "
+                     "i `docker logs --tail 20 beets`",
+            "immich-power-tools": "brak testu smoke (HOM-492; bez ścieżki w bramce); sprawdź "
+                                  "`docker compose ps` i http://192.168.51.12:8001/"}
 
 
 def pve_op(op, stack):

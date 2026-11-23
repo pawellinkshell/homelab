@@ -216,7 +216,7 @@ python3 scripts/smoke/wdroz.py homepage
 
 `app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) ma tylko test kontenerów: dzwonek sprawdza się w Home Assistant.
 
-Stosy wdrażane ręcznie (Immich, Vaultwarden, Firefly, beets, FileBrowser) wycofuje się jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
+Firefly, Spliit, zdrowie, beets, FileBrowser i Immich Power Tools są w `[apps]` od [HOM-417](https://linear.app/pawel-linkshell-homelab/issue/HOM-417): wdraża je i wycofuje `wdroz.py`, a obrazy budowane lokalnie (`zbieracz`, `beets`, `essentia`, `terminy`) buduje `app-deploy` po zmianie ich plików. Vaultwarden zostaje wdrażany ręcznie przez właściciela i wycofuje się go jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 
 **Kafelek „Testy działania”** (Homepage → Infrastruktura → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 

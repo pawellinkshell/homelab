@@ -134,8 +134,8 @@ services:
   # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
   # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
-    # Local image (terminy/Dockerfile: Python + Claude Code); app-deploy does not build, so after
-    # a Dockerfile change: docker compose build --pull terminy && docker compose up -d terminy
+    # Local image (terminy/Dockerfile: Python + Claude Code). `pve-op app-deploy paperless` builds
+    # it when terminy/Dockerfile changes ("build" in manifest.json, HOM-417).
     build: ./terminy
     image: homelab/paperless-terminy:local
     depends_on:

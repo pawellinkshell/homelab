@@ -82,3 +82,4 @@ Bez `.env` FileBrowser też wstaje (OIDC z pustym klientem), ale logowanie przez
 
 - Kopia: `/opt/filebrowser` (konfiguracja, baza, hasło) w `vzdump` CT 101; same pliki w nocnym backupie mediów na PBS (HOM-96). Cache nie wymaga kopii.
 - Aktualizacje: Renovate (`deploy/*/docker-compose.yml`) proponuje tylko tagi z tym samym sufiksem `-stable`. WUD w CT 101 ma etykietę `wud.tag.include` z kanałem stable. Wdrożenie nowej wersji: [Aktualizacje, „Faza 4”](../../docs/aktualizacje.md).
+- Wdrożenie zmian z repo: `ssh pve-op app-diff filebrowser`, potem `ssh pve-op app-deploy filebrowser` ([`manifest.json`](manifest.json), HOM-417) instaluje `docker-compose.yml`. `data/config.yaml` zostaje ręcznie (`cp` jak wyżej i `docker compose restart filebrowser`), bo pve-op nie pisze do katalogu danych aplikacji; tak samo jak w stosie `wymiana`. `homelab-ca.crt` musi leżeć w `/opt/filebrowser` przed `up` (inaczej Docker założy katalog).
