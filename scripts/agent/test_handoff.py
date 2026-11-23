@@ -319,6 +319,10 @@ class HandoffTest(unittest.TestCase):
         self.assertNotIn("mcp__paperless", args)
         self.assertLess(args.index("--disallowedTools"), args.index("--model opus"))
         self.assertEqual(self.log()[-1]["context"], ["service:paperless"])
+        # HOM-514: a service agent gets its own memory, not the global MEMORY.md
+        self.assertIn("--- agent memory (HOM-514) ---", p)
+        self.assertIn('--settings {"autoMemoryEnabled": false}', args)
+        self.assertLess(args.index("--settings"), args.index("--model opus"))
 
     def test_bounded_context_from_description_and_none(self):
         self.linear_answer([], description="Opis\nObszar: smart-home\n")
@@ -326,10 +330,19 @@ class HandoffTest(unittest.TestCase):
         p = self.prompt_of()
         self.assertIn("Obszar/smart-home → domain `home`", p)
         self.assertIn("--disallowedTools mcp__paperless mcp__przegladarka", (self.tmp / "args").read_text())
+        self.assertNotIn("--settings", (self.tmp / "args").read_text())  # domain: global memory stays
         self.linear_answer([])
         self.run_h("--issue", "HOM-83", "Implement HOM-83 now")
         self.assertNotIn("Bounded Context", self.prompt_of(2))
         self.assertEqual((self.tmp / "args").read_text().count("--disallowedTools"), 1)
+
+    def test_bounded_context_candidates(self):
+        # HOM-514: several agents fit → the session is told and the log lists them
+        self.linear_answer([], description="Zmiana deploy/paperless/a i deploy/firefly/b\n")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertIn("several agents fit this task (firefly, paperless)", self.prompt_of())
+        self.assertEqual(self.log()[-1]["context"], ["candidates:firefly", "candidates:paperless"])
+        self.assertNotIn("--settings", (self.tmp / "args").read_text())
 
     def test_issue_state_when_linear_fails(self):
         # no answer file: the fake CLI fails; the handoff still starts

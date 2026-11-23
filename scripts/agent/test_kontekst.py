@@ -100,6 +100,24 @@ class KontekstTest(unittest.TestCase):
         self.assertLess(len(b), K.MAX_CHARS)
         self.assertEqual(K.build([]), "")
 
+    def test_agent_memory(self):
+        # HOM-514: base.md + <agent>.md, each capped; none for a domain target
+        with tempfile.TemporaryDirectory() as d:
+            old = K.AGENT_MEMORY_DIR
+            K.AGENT_MEMORY_DIR = Path(d)
+            try:
+                (Path(d) / "base.md").write_text("gh: ~/.local/bin/gh\n")
+                (Path(d) / "paperless.md").write_text("x: " + "y" * 2000)
+                m = K.memory_part(K.targets(["paperless"]))
+                self.assertIn("gh: ~/.local/bin/gh", m)
+                self.assertIn("[cut at 1500 bytes: shorten paperless.md]", m)
+                self.assertIn(f"`{Path(d) / 'paperless.md'}`", m)
+                self.assertIn("[firefly.md: none yet]", K.memory_part(K.targets(["firefly"])))
+                self.assertEqual(K.memory_part(K.targets(["smart-home"])), "")
+                self.assertIn("--- agent memory (HOM-514) ---", K.build(K.targets(["paperless"])))
+            finally:
+                K.AGENT_MEMORY_DIR = old
+
     def test_size_limit_lists_the_rest(self):
         b = K.build(K.targets(["paperless"]), max_chars=4000)
         self.assertNotIn("--- .ai/cezar/services/paperless/card.md ---", b)

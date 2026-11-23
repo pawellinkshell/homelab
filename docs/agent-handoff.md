@@ -85,6 +85,9 @@ Sesja nie pobiera tego ponownie; resztę (starsze komentarze, dokumenty) czyta t
 
 - pliki z listy `context` w `agent.yaml` usługi (`card.md`, `generated.md`, słownik domeny), niezmienniki z uzasadnieniem, dozwolone ścieżki zapisu, zakazy i narzędzia;
 - dla domeny: plik domeny ze słownikiem i ścieżki kart jej usług.
+- dla usługi także **pamięć agenta** ([HOM-514](https://linear.app/pawel-linkshell-homelab/issue/HOM-514)): `memory/agents/base.md` (wspólne fakty: dostęp, narzędzia) i `memory/agents/<usługa>.md`, każdy do 1500 bajtów w formacie `klucz: wartość`. Taka sesja startuje z `--settings {"autoMemoryEnabled": false}`, więc nie ładuje całego `MEMORY.md`; przy punkcie kontrolnym agent aktualizuje swój plik.
+
+Bez etykiety i bez linii `Obszar:` ([HOM-513](https://linear.app/pawel-linkshell-homelab/issue/HOM-513)) agenta wybierają ścieżki repo w tytule lub opisie (`deploy/…`, `scripts/…`, `docs/…`, `.ai/…`), które pokrywa `write_paths` dokładnie jednego agenta, a bez ścieżek nazwa usługi jako całe słowo (np. „Paperless”; potoczne słowa jak „krytyczne” czy „poczta” się nie liczą). Gdy pasuje kilku agentów, sesja dostaje ich listę i prośbę o etykietę, a log handoffu zapisuje `candidates:<agent>`.
 
 Agent czyta ten blok zamiast indeksu OKF. Blok ma do 45 tys. znaków (karta Paperless to ok. 20 tys.); pliki ponad limit są tylko wymienione. Serwery MCP spoza listy `mcp:` w `agent.yaml` (poza `okf` i Linearem) dostają `--disallowedTools mcp__<nazwa>`, np. sesja Paperless nie widzi przeglądarki. Polecenia powłoki (`ssh pve`, `ssh asus`) nie są zawężane: reguły prefiksów Claude Code nie odróżniają pewnie `ssh pve` od `ssh pve-op`, a ścieżki hosta i tak pilnuje claude-gate. Konektory claude.ai poza Linearem (np. Gmail) nie są widoczne w lokalnej konfiguracji, więc też nie są blokowane. To zapisane luki. Zadanie bez etykiety z mapowania działa jak dotąd.
 

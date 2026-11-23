@@ -347,9 +347,13 @@ def bounded_context(i):
         return "", [], []
     try:
         k = kontekst_mod()
-        tgts = k.targets(k.labels_of(i), k.task_text(i))
+        text = k.task_text(i)
+        tgts = k.targets(k.labels_of(i), text)
         if not tgts:
-            return "", [], []
+            many = k.path_agents(text)  # HOM-514: show the candidates, never guess
+            return ((f"Bounded Context: several agents fit this task ({', '.join(many)}); "
+                     "none was picked. Label the issue Obszar/<x> to choose one.\n\n")
+                    if len(many) > 1 else ""), [], [f"candidates:{m}" for m in many] if len(many) > 1 else []
         return k.build(tgts) + "\n", k.deny_mcp(tgts), [f"{kind}:{n}" for _, kind, n in tgts]
     except Exception as e:  # noqa: BLE001 - a broken card must not stop the handoff
         return (f"Bounded Context: unavailable ({str(e)[:120]}); read .ai/okf/index.md.\n\n",
@@ -731,6 +735,9 @@ def main(argv=None):
     ctx, deny, ctx_names = bounded_context(info)
     if deny:  # before --model: the option takes several values and must not eat the prompt
         cmd[-2:-2] = ["--disallowedTools", *deny]
+    if any(n.startswith("service:") for n in ctx_names):
+        # HOM-514: a service agent gets its own memory in the block, not the global MEMORY.md
+        cmd[-2:-2] = ["--settings", json.dumps({"autoMemoryEnabled": False})]
     if replay:
         ctx += replay_block(replay, branches)
     role_line = (f"\n\nRole: {a.rola} (HOM-395). Edits outside its Bounded Context, dependency "

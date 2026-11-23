@@ -49,6 +49,11 @@ ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
 CEZAR_API = os.environ.get("CEZ_TRIAGE_API", "http://127.0.0.1:4321/api/v1")
 LINEAR = os.environ.get("KONTEKST_LINEAR", str(REPO / "scripts/agent/linear"))
 MARK = "Bounded Context (HOM-381)"
+# HOM-514: each agent's own memory, outside git like the global memory (CT 103 only;
+# absent in CT 104 → no memory part). base.md = facts every agent needs.
+AGENT_MEMORY_DIR = Path(os.environ.get(
+    "KONTEKST_MEMORY_DIR", Path.home() / ".claude/projects/-home-claude-homelab/memory/agents"))
+MEMORY_MAX = 1500  # bytes per memory file, key: value lines
 
 
 _MY = []
@@ -225,6 +230,36 @@ def _service_rules(service, a):
     return lines
 
 
+def services_in(tgts):
+    """Service agents of the targets (not domains), in order."""
+    return [n for _, k, n in tgts if k == "service"]
+
+
+def memory_part(tgts):
+    """HOM-514: base.md + <agent>.md from AGENT_MEMORY_DIR (each ≤ MEMORY_MAX bytes, longer
+    ones are cut and flagged), plus the rule for updating it. "" without a service target."""
+    svcs = services_in(tgts)
+    if not svcs:
+        return ""
+    out = ["\n--- agent memory (HOM-514) ---",
+           "The global MEMORY.md is not loaded for this agent. Your memory is below. At the "
+           "checkpoint update " + ", ".join(f"`{AGENT_MEMORY_DIR / (s + '.md')}`" for s in svcs)
+           + f": English `key: value` lines, ≤ {MEMORY_MAX} bytes, only what this agent needs "
+           "next time (state, traps, due checks); drop stale lines. Issue progress stays in "
+           "the issue's memory file and Linear."]
+    for name in ["base"] + svcs:
+        p = AGENT_MEMORY_DIR / f"{name}.md"
+        if not p.is_file():
+            out.append(f"[{name}.md: none yet]")
+            continue
+        raw = p.read_bytes()
+        text = raw[:MEMORY_MAX].decode("utf-8", "ignore").strip()
+        if len(raw) > MEMORY_MAX:
+            text += f"\n[cut at {MEMORY_MAX} bytes: shorten {p.name}]"
+        out.append(text)
+    return "\n".join(out) + "\n"
+
+
 def build(tgts, max_chars=None):
     """The context block (str), or "" when the task has no Bounded Context."""
     if not tgts:
@@ -264,7 +299,7 @@ def build(tgts, max_chars=None):
         out += part
     if later:
         out += f"\nNot included (size limit): {', '.join(later)}; read them when needed.\n"
-    return out + f"--- end of {MARK} ---\n"
+    return out + memory_part(tgts) + f"--- end of {MARK} ---\n"
 
 
 _LINEAR_Q = """query($id: String!) { issue(id: $id) { title description labels { nodes { name parent { name } } } } }"""
