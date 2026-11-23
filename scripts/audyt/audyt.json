@@ -4423,6 +4423,11 @@
    "name": "Właściciel: start sesji do próśb",
    "area": "sesje-agentow",
    "host": "CT 103"
+  },
+  "ct103-higiena.timer": {
+   "name": "Higiena repo (przegląd co tydzień)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
   }
  },
  "timeline_extra": [

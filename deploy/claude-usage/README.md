@@ -153,6 +153,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -169,3 +170,23 @@ Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i w
 ```bash
 ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
 ```
+
+## Przegląd higieny repo (HOM-405)
+
+Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `scripts/higiena/higiena cykl` szuka w repo kandydatów do sprzątania, tylko do odczytu:
+
+- zduplikowana logika w `scripts/` i `deploy/` (6+ takich samych linii kodu w dwóch plikach; identyczne kopie, np. `deploy/smoke` ← `scripts/smoke`, są pomijane),
+- pliki w `scripts/` i `deploy/`, których nazwy nie wymienia żaden inny plik,
+- karty OKF po `stale_after`,
+- sprzeczne nazwy w słownikach folderów usług i domen (ten sam termin z różnym znaczeniem albo dwie nazwy jednego pojęcia).
+
+Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Cezara `higiena` (Sonnet, `.ai/cezar/workflows/higiena.yaml`). Potwierdzeni trafiają do jednego zadania HOM w projekcie „Dark factory”; poprawki to osobne zadania. Brak znalezisk = brak zadania. Każdy przegląd zapisuje w dzienniku zdarzenie `factory.hygiene.reported` (to „HYGIENE_REPORT” z HOM-405, nazwa według konwencji HOM-442), z kluczem `skan`, więc powtórka nie zakłada drugiego zadania.
+
+```bash
+scripts/higiena/higiena skanuj            # sami kandydaci, nic nie uruchamia
+scripts/higiena/higiena cykl --proba      # treść zadania dla Cezara, nic nie uruchamia
+journalctl -u ct103-zadanie@higiena -n 30
+scripts/agent/zdarzenie lista -n 50 | grep hygiene
+```
+
+Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.

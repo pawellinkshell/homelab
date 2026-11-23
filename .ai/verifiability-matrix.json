@@ -37,6 +37,7 @@
     "audyt-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/audyt/test_*.py"], "what": "audit pages: generator, tile map from services.yaml, built pages up to date (buduj.py --sprawdz, HOM-447, HOM-466)"},
     "bramka-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/bramka/test_*.py"], "what": "agent gate, HA admin allow-list"},
     "smoke-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/smoke/test_*.py", "deploy/smoke/test_*.py"], "what": "smoke, wdroz, renowacja and the deploy/smoke copy"},
+    "higiena-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/higiena/test_*.py"], "what": "repo hygiene review (HOM-405): detectors, cycle, workflow contract"},
     "eval-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_grade.py"], "what": "agent eval grader"},
     "gates-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_gates.py"], "what": "dangerous commands stay stopped by both gates (HOM-192)"},
     "hook-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/hooks/test_*.py"], "what": "Claude Code hooks"},
@@ -124,6 +125,7 @@
     {"id": "finanse", "name": "finance scripts", "paths": ["scripts/finanse/*"], "static": ["syntax"], "behavioral": ["finanse-tests"], "cross": ["pr-review"], "review": []},
     {"id": "smart-home", "name": "smart home scripts", "paths": ["scripts/smart-home/*"], "static": ["syntax"], "behavioral": ["smart-home-tests"], "cross": ["pr-review"], "review": []},
     {"id": "smoke", "name": "smoke and deploy scripts", "paths": ["scripts/smoke/*", "deploy/smoke/*"], "static": ["syntax"], "behavioral": ["smoke-tests"], "cross": ["pr-review"], "review": ["scripts/smoke and deploy/smoke stay equal (test_smoke_copy.py)"]},
+    {"id": "higiena", "name": "repo hygiene review", "paths": ["scripts/higiena/*", ".ai/cezar/workflows/higiena.yaml"], "static": ["syntax"], "behavioral": ["higiena-tests"], "cross": ["pr-review"], "review": ["the review stays read-only: no repo change, one Linear issue per scan, no issue without findings"]},
     {
       "id": "app-stack",
       "name": "deployed stack or host config (deploy/**)",

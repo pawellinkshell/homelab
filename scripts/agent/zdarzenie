@@ -76,6 +76,10 @@ TYPES = {
     "factory.okf_card.verified": (None, "every claim of an OKF card matched its code; the card got "
                                   "a verified event (data: card, claims, sha); written by "
                                   "scripts/okf/claims.py verify"),
+    # HOM-405: the weekly hygiene review (the issue's HYGIENE_REPORT, named per HOM-442); no issue
+    # of its own, `issue` = the created report issue or null when nothing was confirmed.
+    "factory.hygiene.reported": (None, "the repo hygiene review finished (data: skan, sha, kandydaci, "
+                                 "potwierdzone, rodzaje, run); written by scripts/higiena/higiena"),
     # HOM-443, context ai-capacity: Claude limit windows, no issue; written by scripts/agent/pojemnosc
     # (data: okno 5h|tydzien, pct, reset). The matrix blocks every issue while one is exhausted.
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
@@ -152,6 +156,7 @@ KEY_FIELDS = {
     "DEPLOYED": ("id",),
     "DEPLOY_FAILED": ("id",),
     "ROLLED_BACK": ("id",),
+    "factory.hygiene.reported": ("skan",),       # higiena: one Linear report issue per scan
 }
 
 
