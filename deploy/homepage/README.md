@@ -259,6 +259,7 @@ ssh pve-op app-deploy homepage
 Ręcznie (np. przed instalacją nowego `pve-op` albo dla `.env.example`):
 
 ```bash
+ssh krytyczne 'mkdir -p /opt/homepage/hoststats/dziedziny'
 scp docker-compose.yml .env.example krytyczne:/opt/homepage/
 scp config/*.yaml config/custom.css config/custom.js krytyczne:/opt/homepage/config/
 scp hoststats/hoststats.py hoststats/wykresy.py krytyczne:/opt/homepage/hoststats/

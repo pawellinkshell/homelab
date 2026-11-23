@@ -80,8 +80,9 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ./hoststats/hoststats.py:/app/hoststats.py:ro
-      - ./hoststats/wykresy.py:/app/wykresy.py:ro  # wykresy historii dla widżetów iframe (HOM-243)
+      # Cały katalog (HOM-482): hoststats.py, wykresy.py (HOM-243) i moduły obok; nowy moduł
+      # nie wymaga zmiany compose, tylko wpisu w manifest.json.
+      - ./hoststats:/app:ro
       - ./hoststats-data:/data
       - /etc/localtime:/etc/localtime:ro
     healthcheck:

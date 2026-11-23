@@ -89,6 +89,8 @@ Etap 3 ([HOM-135](https://linear.app/pawel-linkshell-homelab/issue/HOM-135)). Us
 
     LinkedIn ([HOM-169](https://linear.app/pawel-linkshell-homelab/issue/HOM-169)): powiadomienia, newslettery, grupy i reklamy Premium to `szum`; alerty o ofertach (`jobalerts-noreply`, `jobs-listings`, `jobs-noreply`) to `praca`; wiadomości od rekruterów (`inmail-hit-reply`, `messaging-digest-noreply`) to `wazne`; zaproszenie trafia do `wazne`, gdy w treści jest rekruter (recruiter, talent acquisition, headhunter, hiring), inaczej do szumu; „Chcę się połączyć” z wiadomością i alerty bezpieczeństwa (`security-noreply`) ocenia Jev. Pomiar zaproszeń z 2 lat: 96 ze 133 od rekruterów.
 
+    Z cotygodniowego przeglądu ([HOM-203](https://linear.app/pawel-linkshell-homelab/issue/HOM-203)) przyjęte do drzewa: W48 ([HOM-484](https://linear.app/pawel-linkshell-homelab/issue/HOM-484)): `mailing.bnpparibas.pl` (marketing banku) i `milesandmore.lot.com` (program lojalnościowy LOT; bilety i odprawy do `podroze`, wygasające mile do Jev) w `szum`.
+
     Celowo poza drzewem: Orange, Revolut, konta Google, Citi Handlowy (ta sama skrzynka wysyła reklamy i ważne komunikaty).
 
     **Jak dodać regułę:** dopisz nadawcę pod właściwą sekcją (`domena.pl` albo `adres@domena.pl`), w razie potrzeby wcięty wyjątek `temat <regex> -> <etykieta|jev>` albo `tresc <regex> -> <etykieta|jev>`, uruchom `python3 deploy/poczta/test_odsiew.py` i zrób PR. Po wdrożeniu (`ssh pve-op app-deploy poczta`) `odsiew.py ponow 24` stosuje nowe drzewo do poczty z ostatniej doby. Szybka zmiana bez PR: lista w `reguly.json` (warstwa 1).
