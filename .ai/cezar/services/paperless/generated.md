@@ -32,7 +32,7 @@ generated: {by: service-facts/1}
 - `db`: `./pgdata`
 - `webserver`: `./data`, `/mnt/crucial/dokumenty/media`, `/mnt/crucial/dokumenty/consume`, `/mnt/crucial/dokumenty/eksport`, `./asn/naklejki_asn.py` (ro), `./pre-consume/zmniejsz.py` (ro), `/mnt/crucial/dokumenty/do-druku`
 - `konwerter`: `./konwerter/konwerter.py` (ro), `/etc/localtime` (ro), `/mnt/crucial/dokumenty/do-konwersji`, `/mnt/crucial/dokumenty/consume`, `/mnt/crucial/dokumenty/oryginaly`
-- `terminy`: `./terminy/terminy.py` (ro), `./terminy/uzupelnij.py` (ro), `./terminy/ocr_ai.py` (ro), `./terminy/paragony_krok.py` (ro), `./terminy/paragon_odczyt.py` (ro), `./sekrety/terminy` (ro), `./stan`, `/opt/firefly/stan` (ro), `/etc/localtime` (ro)
+- `terminy`: `./terminy/terminy.py` (ro), `./terminy/uzupelnij.py` (ro), `./terminy/daty.py` (ro), `./terminy/ocr_ai.py` (ro), `./terminy/paragony_krok.py` (ro), `./terminy/paragon_odczyt.py` (ro), `./sekrety/terminy` (ro), `./stan`, `/opt/firefly/stan` (ro), `/etc/localtime` (ro)
 - `mcp`: `./sekrety/mcp/tokens.toml` (ro)
 - `tailscale`: `./ts-state`, `./ts-config`
 
@@ -45,13 +45,13 @@ generated: {by: service-facts/1}
 - Environment names per container:
   - `db`: POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER
   - `webserver`: PAPERLESS_ALLOWED_HOSTS, PAPERLESS_CONSUMER_BARCODE_DPI, PAPERLESS_CONSUMER_ENABLE_ASN_BARCODE, PAPERLESS_CONSUMER_ENABLE_BARCODES, PAPERLESS_CONSUMER_ENABLE_TAG_BARCODE, PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_CONSUMER_STABILITY_DELAY, PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS, PAPERLESS_CSRF_TRUSTED_ORIGINS, PAPERLESS_DBENGINE, PAPERLESS_DBHOST, PAPERLESS_DBPASS, PAPERLESS_FILENAME_FORMAT, PAPERLESS_OCR_LANGUAGE, PAPERLESS_OCR_LANGUAGES, PAPERLESS_OCR_MAX_IMAGE_PIXELS, PAPERLESS_PRE_CONSUME_SCRIPT, PAPERLESS_REDIS, PAPERLESS_SECRET_KEY, PAPERLESS_TASK_WORKERS, PAPERLESS_THREADS_PER_WORKER, PAPERLESS_TIKA_ENABLED, PAPERLESS_TIKA_ENDPOINT, PAPERLESS_TIKA_GOTENBERG_ENDPOINT, PAPERLESS_TIME_ZONE, USERMAP_GID, USERMAP_UID
-  - `terminy`: HOME, TERMINY_CLAUDE, TERMINY_CLAUDE_LIMIT, TERMINY_OCR_AI, TERMINY_PARAGONY
+  - `terminy`: HOME, TERMINY_CLAUDE, TERMINY_CLAUDE_LIMIT, TERMINY_CLAUDE_LIMIT_ZALEGLE, TERMINY_OCR_AI, TERMINY_PARAGONY
   - `mcp`: PAPERLESS_MCP_BEARER_TOKENS_FILE, PAPERLESS_MCP_HEALTH_DETAIL, PAPERLESS_MCP_INSTANCE_DESCRIPTION, PAPERLESS_MCP_KV_STORE_URL, PAPERLESS_MCP_PAPERLESS_PUBLIC_URL, PAPERLESS_MCP_PAPERLESS_URL, PAPERLESS_MCP_SERVER_NAME, PAPERLESS_MCP_TOOLS_ALLOW
   - `tailscale`: TS_AUTHKEY, TS_AUTH_ONCE, TS_SERVE_CONFIG, TS_STATE_DIR, TS_USERSPACE
 
 ## Deployed files
 
-- `docker-compose.yml`, `konwerter/konwerter.py` (restart konwerter), `schemat.py`, `asn/naklejki_asn.py` (restart webserver), `pre-consume/zmniejsz.py` (restart webserver), `terminy-schemat.py`, `ha-schemat.py`, `mcp-schemat.py`, `dopasowanie-schemat.py`, `terminy/terminy.py` (restart terminy), `terminy/uzupelnij.py` (restart terminy), `terminy/ocr_ai.py` (restart terminy), `terminy/paragony_krok.py` (restart terminy), `terminy/paragon_odczyt.py` (restart terminy), `terminy/Dockerfile`, `ts-config/serve.json` (restart tailscale)
+- `docker-compose.yml`, `konwerter/konwerter.py` (restart konwerter), `schemat.py`, `asn/naklejki_asn.py` (restart webserver), `pre-consume/zmniejsz.py` (restart webserver), `terminy-schemat.py`, `ha-schemat.py`, `mcp-schemat.py`, `dopasowanie-schemat.py`, `terminy/terminy.py` (restart terminy), `terminy/uzupelnij.py` (restart terminy), `terminy/daty.py` (restart terminy), `terminy/ocr_ai.py` (restart terminy), `terminy/paragony_krok.py` (restart terminy), `terminy/paragon_odczyt.py` (restart terminy), `terminy/Dockerfile`, `ts-config/serve.json` (restart tailscale)
 
 ## Homepage tiles
 
