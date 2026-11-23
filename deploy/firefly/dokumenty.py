@@ -674,7 +674,8 @@ def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawa
         if sent and (day - sent).days > ATTACH_LATE and str(doc.get("added") or "")[:10] == str(day):
             rec.update(status="data-niepewna", powod="data dokumentu późniejsza niż mail", kandydaci=[])
             continue
-        if first is None or str(day + datetime.timedelta(days=ATTACH_WINDOW[1])) < first:
+        # no withdrawal in the fetched range says nothing about Firefly's start: match as usual
+        if first is not None and str(day + datetime.timedelta(days=ATTACH_WINDOW[1])) < first:
             rec.update(status="przed-firefly", powod="dokument sprzed transakcji w Firefly", kandydaci=[])
             continue
         tx, reason, cands = match_attachment(day, kwoty, text, txs)

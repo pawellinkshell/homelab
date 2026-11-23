@@ -698,6 +698,11 @@ class Attachments(unittest.TestCase):
                          {"zal-10": "bez-kwoty", "zal-11": "przed-firefly", "zal-12": "bez-transakcji"})
         self.assertEqual(d.decisions({"wpisy": recs}), [])
 
+    def test_no_withdrawals_in_range_is_not_before_firefly(self):
+        recs, _, written = self.go([zal(10, content="Faktura empik razem 20,00", typ=1)], [])
+        self.assertEqual(written, [])
+        self.assertEqual(recs["zal-10"]["status"], "do-decyzji")
+
     def test_import_day_date_and_old_archive(self):
         late = zal(10, created="2026-11-19", content="Faktura empik razem 20,00",
                    plik="poczta-empik.com-20190321-29cac6208a.pdf")
