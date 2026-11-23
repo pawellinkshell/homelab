@@ -2,6 +2,7 @@
 """Tests for miniyaml.py and service_facts.py (HOM-380)."""
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -130,14 +131,12 @@ class MiniYaml(unittest.TestCase):
             import yaml
         except ImportError:
             self.skipTest("no PyYAML (CI has it)")
-        rels = [sf.HOMEPAGE_SERVICES]
-        for top in ("deploy", ".ai/cezar"):  # every compose file and service-folder YAML (HOM-385)
-            for base, _dirs, names in os.walk(os.path.join(ROOT, top)):
-                for name in names:
-                    if name in ("docker-compose.yml", "docker-compose.yaml") or (
-                            top == ".ai/cezar" and name.endswith(".yaml")):
-                        rels.append(os.path.relpath(os.path.join(base, name), ROOT))
+        # Tracked files only: the main checkout keeps gitignored worktree copies under .ai/cezar (HOM-486).
+        out = subprocess.run(["git", "ls-files", "--", "deploy/*docker-compose.y*ml", ".ai/cezar/*.yaml"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        rels = [sf.HOMEPAGE_SERVICES] + out.split()
         self.assertIn("deploy/tailnet/docker-compose.yml", rels)
+        self.assertIn("deploy/pytania/docker-compose.yml", rels)
         for rel in sorted(rels):
             with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
                 text = f.read()

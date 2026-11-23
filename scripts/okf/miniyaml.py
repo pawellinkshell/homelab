@@ -7,9 +7,10 @@ single- and double-quoted scalars, flow lists [a, b] of plain scalars, folded
 (>, >-) and literal (|, |-) block scalars, flow mappings {a: b}, flow
 collections spread over several lines (HOM-385), anchors (&x), aliases (*x) and
 merge keys (<<: *x, <<: [*x, *y]; keys written in the mapping win), comments.
-Not supported: tags, multi-documents, multi-line quoted scalars. Plain scalars resolve as YAML 1.1 (PyYAML safe_load) does for the
-common cases: null/~, true/false/yes/no/on/off, integers (0755 octal), floats;
-dates stay strings. Unsupported input raises ValueError.
+Not supported: tags, multi-documents, multi-line quoted scalars, aliases inside
+flow mappings ({a: *x}; flow lists resolve them). Plain scalars resolve as YAML
+1.1 (PyYAML safe_load) does for the common cases: null/~, true/false/yes/no/on/off,
+integers (0755 octal), floats; dates stay strings. Unsupported input raises ValueError.
 """
 import copy
 import re
