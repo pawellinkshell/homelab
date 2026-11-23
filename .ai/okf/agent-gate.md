@@ -4,7 +4,7 @@ description: Moved: the Agent gate card is now the service folder .ai/cezar/serv
 domain: platform
 status: deprecated
 superseded_by: ../cezar/services/bramka/card.md
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T08:00:00Z}
 ---
 # Agent gate: moved
 

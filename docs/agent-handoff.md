@@ -183,7 +183,7 @@ Kolumny: id, stan, wiek ostatniego wpisu w transkrypcie, nazwa, powód.
 | `asking-owner` | skończyła i czeka na Ciebie (merge, decyzja, sekret) | sprawdza prośbę w Linearze, `claude stop <id>` |
 | `working` | pracuje, transkrypt zmienił się niedawno | zostawia |
 | `limit-or-error` | limit 5 h, limit miesięczny albo błąd API | zostawia, sesja wróci po resecie |
-| `stalled` | harness mówi „pracuje”, ale transkrypt stoi dłużej niż 20 min (zwykle prośba o zgodę) | czyta log |
+| `stalled` | harness mówi „pracuje”, ale transkrypt stoi dłużej niż 20 min (zwykle prośba o zgodę) | zatrzymuje i wznawia od ostatniego dobrego stanu (HOM-396) |
 | `uncertain` | reguły nie rozstrzygają | czyta log |
 
 Skąd skrypt bierze dane:
@@ -228,7 +228,7 @@ Skrypt zastępuje `claude agents --json`, więc nie dodaje wywołania. Działa o
 
 ### Nadzorca jako skrypt ([HOM-341](https://linear.app/pawel-linkshell-homelab/issue/HOM-341))
 
-Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `stalled` lub `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Kandydatów do startu wybiera kod, nie model: tylko zadania wykonywalne według macierzy (niżej). Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
+Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nadzorca.timer` w CT 103. Tick robi skrypt `nadzorca` (`deploy/claude-usage/`): zatrzymuje zakończone sesje i te, które mają już prośbę w Linearze. Sesję `stalled` zatrzymuje bez modelu i startuje czystą od ostatniego dobrego stanu z dziennika (`handoff-par --od dobry`, HOM-396; niżej). Model woła tylko przy decyzji: sesja pyta właściciela bez prośby w Linearze, sesja `uncertain`, wolne miejsce i kandydaci. Wtedy jedno krótkie `claude -p` (Sonnet, Opus tylko do oceny logu), a skrypt wykonuje odpowiedź przez `handoff-par` i `scripts/agent/linear`. Kandydatów do startu wybiera kod, nie model: tylko zadania wykonywalne według macierzy (niżej). Reguły bez zmian: 4 sesje naraz, lista pomijanych sesji, `czeka-na-właściciela`, kody 7 i 8 z `handoff-par`. Szczegóły, włącznik i polecenia: [deploy/claude-usage/README.md](https://github.com/pawellinkshell/homelab/blob/main/deploy/claude-usage/README.md) („Nadzorca sesji w tle”).
 
 ### Dziennik zdarzeń fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379))
 
@@ -246,6 +246,22 @@ Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_ST
 ```
 
 Identyfikatory i przyczyny ([HOM-404](https://linear.app/pawel-linkshell-homelab/issue/HOM-404)): każde nowe zdarzenie ma `id` (UUID) i `przyczyna`, czyli `id` zdarzenia, które je wywołało (puste, gdy nie wiadomo). Zadanie HOM łączy zdarzenia jednej sprawy. Przyczyny ustawiają: `handoff` (start sesji ← start sesji-rodzica albo czerwone CI), `pr-review` (recenzja ← start sesji, która o nią prosiła), `automerge` (scalenie lub odmowa ← recenzja tego commita), `pr-powiadomienia` (próba naprawy i jej sesja ← czerwone CI, rezygnacja ← ostatnia próba). Zdarzenia ze skutkiem na zewnątrz (start sesji, recenzja z komentarzem w PR, scalenie, próba naprawy, prośba do właściciela, wdrożenie) mają `klucz`; drugi zapis z tym samym kluczem nic nie dopisuje. Dzięki temu późniejsze odtwarzanie (HOM-384, HOM-396) może sprawdzić, czy skutek już wystąpił. Stare wpisy bez `id` czyta się jak dotąd.
+
+### Wznowienie od ostatniego dobrego stanu
+
+Sesji, która utknęła albo poszła złą drogą, nie naprawiamy ([HOM-396](https://linear.app/pawel-linkshell-homelab/issue/HOM-396)). Zamykamy ją i startujemy czystą od stanu z dziennika.
+
+- **Ostatni dobry stan** to najnowsze zdarzenie zadania z commitem (SHA), które coś potwierdziło: `CHECK_PASSED` (bez `CHECK_FAILED` tego samego SHA), `REVIEW_PASS`, `PR_MERGED` albo `DEPLOYED`. `run_checks.py` zapisuje SHA tylko przy czystym drzewie.
+- **Punkty powtórki:** `limit-guard.py progress <etap> --issue HOM-xx` zapisuje `execution.stage.reached` (etap, SHA, gałąź). Można więc wrócić np. do planu.
+- `handoff` dopisuje ostatni dobry stan do bloku stanu zadania i każe zacząć od tego SHA.
+- `handoff --od <punkt> "poprawiona instrukcja"` powtarza zadanie od wybranego zdarzenia. Nowa sesja przywraca pliki gałęzi do SHA punktu jednym nowym commitem (`git restore --source=<sha>`), bez `reset` i bez force-push, więc PR zostaje otwarty. `RUN_STARTED` ma wtedy przyczynę = ten punkt i `data.od`.
+- Nadzorca przy sesji `stalled` robi to sam: zatrzymuje ją i woła `handoff-par --od dobry` (ta sama domena, model według domeny). Gdy dobrego stanu jeszcze nie ma, robi zwykły handoff. Najwyżej 2 wznowienia jednego zadania na dobę, potem sesję ocenia model.
+
+```bash
+~/homelab/scripts/agent/zdarzenie punkt HOM-396                     # ostatni dobry stan
+~/homelab/scripts/agent/zdarzenie punkt HOM-396 "execution.stage.reached stage=plan"
+scripts/agent/handoff --model opus --issue HOM-396 --domain impl --od "execution.stage.reached stage=plan" "Zrób plan od nowa bez ..."
+```
 
 Odpowiedź właściciela ([HOM-441](https://linear.app/pawel-linkshell-homelab/issue/HOM-441)): nadzorca co tick zapamiętuje otwarte zadania z etykietą `czeka-na-właściciela`. Gdy etykieta zniknie albo zadanie zostanie zamknięte, zapisuje `factory.owner_ask.answered` z czasem czekania od ostatniego komentarza „Dla właściciela”. Sam komentarz właściciela nie wystarcza: agenci i właściciel piszą w Linearze z tego samego konta. To pierwszy typ w nowej konwencji nazw `<kontekst>.<rzecz>.<czasownik w przeszłym>`; stare typy działają dalej.
 
@@ -337,7 +353,7 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 
 | Status | Kiedy |
 |---|---|
-| `blocked` | etykieta `czeka-na-właściciela`; zadanie „blocked by” nie jest Done ani Canceled i w dzienniku nie ma jego zmergowanego PR; niezmergowany PR zadania miał już 5 recenzji |
+| `blocked` | etykieta `czeka-na-właściciela`; zadanie „blocked by” nie jest Done ani Canceled i w dzienniku nie ma jego zmergowanego PR; niezmergowany PR zadania miał już 5 recenzji; zadanie zużyło budżet (niżej) |
 | `running` | zadanie ma żywą sesję |
 | `queue` | ścieżki zadania przecinają się z plikami otwartego PR innego zadania albo ze ścieżkami zadania żywej sesji |
 | `ready` | nic z powyższych |
@@ -352,6 +368,29 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 ```
 
 Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
+
+### Budżet zadania ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392))
+
+Cezar ogranicza próby tylko w jednym przebiegu (`onFail.max`, `loop.max`), a `budgetUsd` ma tylko dla dzieci `dispatch`/`fork`. Limit na całe zadanie liczy więc macierz z dziennika zdarzeń, bez zmian w Cezarze:
+
+| Licznik | Skąd | Limit |
+|---|---|---|
+| przebiegi Cezara | zdarzenia `execution.cezar_run.*` z `cezar-api GET /runs` (HOM-389: zadanie z tytułu przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
+| koszt Cezara | `costUsd` tych przebiegów (wycena API) | więcej niż 5 USD |
+| sesje w tle | `RUN_STARTED` zadania (handoff) | więcej niż 12 |
+
+Limity są tuż ponad maksimum z danych HOM-75 (`task-cost`, 141 scalonych zadań z 16–22.11): przebiegi p99 4, max 6; koszt Cezara p99 2,45 USD, max 2,89 USD; sesje p99 10, max 10. Zwykłe zadanie ich nie dotyka, tylko pętla.
+
+Zadanie ponad limitem dostaje regułę `budget` (`blocked`) i trafia do kwarantanny: nadzorca w tym samym ticku dodaje etykietę `czeka-na-właściciela` i komentarz „Dla właściciela” z raportem: ostatnie przebiegi (workflow, wynik, krok, który padł, PR, commit, koszt), gdzie padało najczęściej, link do diffu dwóch ostatnich recenzowanych commitów. W dzienniku: `TASK_BLOCKED` z powodem i `OWNER_ASKED` z `why: budget`. Właściciel usuwa etykietę (nowy budżet) albo zamyka zadanie. Odpowiedź właściciela (`factory.owner_ask.answered`) zeruje liczniki: liczy się tylko to, co po niej.
+
+```bash
+~/homelab/scripts/agent/macierz --budzet            # liczniki wszystkich zadań z dziennika
+~/homelab/scripts/agent/macierz --budzet HOM-392 --json
+```
+
+Przebiegi `homelab-pr` i innych workflow trafiają do dziennika dopiero z HOM-389 (`zdarzenia-hostow cezar`); do tego czasu licznik widzi przebiegi `pr-review` (zdarzenia recenzji) i sesje.
+
+`budgetUsd` w workflow `dispatch` (według przeglądu pakietu Cezara 0.20.0 w HOM-387: `dist/contract/index.js`, `dist/workflows/graph.js`) nie daje twardego limitu na zadanie: dotyczy tylko jednego dziecka `dispatch`/`fork`, a `overBudget` zatrzymuje je dopiero na końcu tury. Przebieg najwyższego poziomu nie ma budżetu.
 
 ## Macierz akcji: agent edytuje tylko swój Bounded Context ([HOM-395](https://linear.app/pawel-linkshell-homelab/issue/HOM-395))
 
