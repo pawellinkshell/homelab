@@ -427,6 +427,80 @@ class WaitTest(unittest.TestCase):
                          "czekanie na właściciela (30 dni): brak odpowiedzi")
 
 
+class PaceActs(FakeActs):
+    def __init__(self, pace, **kw):
+        super().__init__(**kw)
+        self._pace = pace
+
+    def tempo(self):
+        if isinstance(self._pace, Exception):
+            raise self._pace
+        return self._pace
+
+
+def pace(n, tanie=False, okno="tydzien"):
+    return {"sloty": n, "max": nz.PAR, "okno": okno, "tanie": tanie, "powod": f"{okno}: test",
+            "okna": {okno: {"pct": 50, "reset": None, "h": 10.0, "zapas": 40, "sloty": n}}}
+
+
+class PaceTest(unittest.TestCase):
+    """HOM-383: free slots follow the limit windows; a changed decision goes to the ledger."""
+
+    def setUp(self):
+        try:
+            os.remove(os.environ["ZDARZENIA_PLIK"])
+        except FileNotFoundError:
+            pass
+
+    def starts(self):
+        return Model({"start": [{"issue": f"HOM-{n}", "model": "sonnet", "domain": "ops",
+                                 "prompt": "x"} for n in (20, 21, 22)]})
+
+    def lin(self):
+        return FakeLinear(open_=[iss(20), iss(21), iss(22)])
+
+    def test_slots_from_pace(self):
+        acts = PaceActs(pace(3))
+        rec = nz.tick(FULL[:1], self.lin(), state(), acts, NOW, self.starts())
+        self.assertEqual(acts.started, ["HOM-20", "HOM-21"])          # 3 slots, 1 live
+        self.assertEqual(rec["tempo"]["sloty"], 3)
+        self.assertIn("tempo: 3/", nz.line(rec))
+
+    def test_no_slots_no_check_no_model(self):
+        acts = PaceActs(pace(1))
+        rec = nz.tick(FULL[:2], self.lin(), state(), acts, NOW, NoModel())
+        self.assertEqual((acts.started, rec["summary"]), ([], "bez zmian"))
+
+    def test_low_capacity_tells_the_model_to_prefer_sonnet(self):
+        m = self.starts()
+        nz.tick([], self.lin(), state(), PaceActs(pace(1, tanie=True)), NOW, m)
+        self.assertIn("prefer model sonnet", m.calls[0][0])
+        m2 = self.starts()
+        nz.tick([], self.lin(), state(), PaceActs(pace(4)), NOW, m2)
+        self.assertNotIn("prefer model sonnet", m2.calls[0][0])
+
+    def test_error_falls_back_to_par(self):
+        acts = PaceActs(RuntimeError("no usage"))
+        rec = nz.tick([], self.lin(), state(), acts, NOW, self.starts())
+        self.assertEqual(len(acts.started), min(3, nz.PAR))
+        self.assertTrue(any(n.startswith("tempo:") for n in rec["notes"]))
+
+    def test_ledger_only_on_change_and_not_in_dry_run(self):
+        st = state()
+        for p in (pace(2), pace(2), pace(3), pace(3, okno="5h")):
+            nz.tick(FULL[:4], self.lin(), st, PaceActs(p), NOW, NoModel())
+        got = [e for e in ledger_events() if e["type"] == nz.PACE]
+        self.assertEqual([(e["data"]["sloty"], e["data"]["okno"]) for e in got],
+                         [(2, "tydzien"), (3, "tydzien"), (3, "5h")])
+        self.assertEqual(got[0]["data"]["pct_tydzien"], 50)
+        dry = PaceActs(pace(1))
+        dry.dry = True
+        st2 = state()
+        nz.tick(FULL[:4], self.lin(), st2, dry, NOW, NoModel())
+        self.assertEqual(len([e for e in ledger_events() if e["type"] == nz.PACE]), 3)
+        self.assertNotIn("tempo", st2.d)
+
+
 class MatrixTest(unittest.TestCase):
     """HOM-382: candidates only from executable rows; the script orders the starts."""
 
