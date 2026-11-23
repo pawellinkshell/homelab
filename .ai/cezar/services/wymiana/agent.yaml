@@ -9,6 +9,7 @@ context:
   - .ai/cezar/services/wymiana/generated.md
   - .ai/cezar/domains/personal-data.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read: []
   host:

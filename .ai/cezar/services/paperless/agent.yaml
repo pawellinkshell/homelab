@@ -1,5 +1,5 @@
 # Paperless domain agent (HOM-380). Permissions and safety: owner merge only (class C).
-# Not wired into Cezar yet; context injection is a separate issue.
+# Injected into handoff and Cezar homelab-pr by scripts/agent/kontekst (HOM-381).
 service: paperless
 domain: documents
 model: sonnet          # pinned (skill model-routing); opus for design work
@@ -9,6 +9,7 @@ context:
   - .ai/cezar/services/paperless/generated.md
   - .ai/cezar/domains/documents.yaml
 workflows: [homelab-pr, pr-review]
+mcp: [paperless]       # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - paperless-mcp     # http://192.168.51.12:8130/mcp, client token ct103/ct104, read tools only

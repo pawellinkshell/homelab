@@ -20,6 +20,8 @@ A field that already has a value is never changed: what the owner set in the UI 
                       read receipt document ID again (HOM-331, paragony_krok.py): store, Paperless
                       note; --bez-zapisu prints the note only and changes nothing
 
+Documents still dated by their import day get the date from the file name (daty.py, HOM-414).
+
 A document the rules leave without a deadline although it usually has one, or a document with
 no correspondent or no type, gets the tag `do-claude`; uzupelnij.py (HOM-166) reads those.
 
@@ -335,7 +337,7 @@ def nowe_pola(doc, wynik, ids, opcje):
 # --- pass, status, report --------------------------------------------------------------
 
 LISTA = ("/api/documents/?page_size=100&ordering=id"
-         "&fields=id,title,added,document_type,correspondent,tags,custom_fields")
+         "&fields=id,title,created,added,original_file_name,document_type,correspondent,tags,custom_fields")
 TAGI_CLAUDE = ("do-claude", "uzupełnione-claude", "do-decyzji")   # HOM-166, terminy-schemat.py
 
 
@@ -534,6 +536,11 @@ def krok(now=None, api=api):
         s.update({"ts": now, "co_ile": CO_ILE,
                   "blad": f"{bledy[0]} (błędów zapisu: {len(bledy)})" if bledy else None,
                   "nowe": sum(1 for w in wyniki if w["zapisano"])})
+        # Document date from the file name (HOM-414), on the same list; no Claude call
+        try:
+            s["daty"] = daty(docs, now, api)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, RuntimeError) as e:
+            s["daty"] = {"blad": f"{type(e).__name__}: {str(e)[:160]}"}
         # Receipts (HOM-331) first: a scan should be read within one pass; same call counter
         try:
             s["paragony"] = paragony(now, api)
@@ -558,6 +565,11 @@ def krok(now=None, api=api):
         s.update({"blad": f"{type(e).__name__}: {str(e)[:160]}", "blad_ts": now, "co_ile": CO_ILE})
     zapisz_json(path, s)
     return s
+
+
+def daty(docs, now, api):
+    import daty as d   # next to this file in the container (HOM-414)
+    return d.krok(docs, now, api)
 
 
 def claude(now, api):

@@ -95,7 +95,7 @@ Konfiguracja Cezara dla repo leży w [`.ai/cezar/`](../../.ai/cezar/):
 | Plik | Cel |
 |---|---|
 | `config.json` | gałąź bazowa `main`, domyślny runner `claude` (Claude Code) |
-| `workflows/homelab-pr.yaml` | triage Jev (tryb cienia, tylko zapis, HOM-73) → zmiana zgodna z `CLAUDE.md` → `run_checks.py` (przy błędzie do 2 poprawek) → recenzja wobec kryteriów akceptacji (przy FAIL do 2 poprawek) → draft PR z widoku zadania |
+| `workflows/homelab-pr.yaml` | triage Jev (tryb cienia, tylko zapis, HOM-73) → kontekst usługi z etykiety `Obszar/…` (`scripts/agent/kontekst --cezar`, plik `cezar-kontekst.md` w katalogu git przebiegu, HOM-381; bez etykiet z Lineara w CT 104 liczy się linia `Obszar:` w opisie) → zmiana zgodna z `CLAUDE.md` → `run_checks.py` (przy błędzie do 2 poprawek) → recenzja wobec kryteriów akceptacji (przy FAIL do 2 poprawek) → draft PR z widoku zadania |
 | `workflows/pve-diagnoza.yaml` | triage Jev (tryb cienia, HOM-73) → pytanie o stan Proxmoxa → odpowiedź z `pve-diag` → recenzja dowodów (przy FAIL do 2 poprawek), bez zmian w repo (HOM-54) |
 | `workflows/pr-review.yaml` | recenzja otwartego PR na jego head SHA → macierz PASS/FAIL (kryteria, `CLAUDE.md`, poprawność, bezpieczeństwo, testy), bez zmian w repo; uruchamia `scripts/agent/pr-review` z CT 103, wynik czyta `scripts/agent/automerge` (HOM-86, [opis](../../docs/pr-review.md)) |
 | `workflows/host-op.yaml` | operacja root na `pve`: plan JSON → sprawdzenie planu (`hostop.py`, Jev w trybie cienia) → recenzja przypięta do skrótu planu → wykonanie przez `ssh pve-op` (krok-polecenie) → weryfikacja `pve-diag` i raport (HOM-82, [opis](../../docs/pve-op.md#workflow-cezara-host-op)) |
