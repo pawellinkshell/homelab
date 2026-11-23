@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T07:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit

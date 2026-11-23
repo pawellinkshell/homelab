@@ -4,7 +4,7 @@ description: hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, of
 domain: platform
 code_refs: [deploy/homepage/hoststats/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T21:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:30:00Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: hoststats tiles and API

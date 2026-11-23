@@ -672,7 +672,8 @@ def podsumuj_grupe(g, wydatki, saldo, ja, ona):
         liczba += 1
         ostatni = max(ostatni, str(w.get("expenseDate") or "")[:10])
         pid = (w.get("paidBy") or {}).get("id")
-        zaplacil[pid] = zaplacil.get(pid, 0) + w["amount"]
+        if pid:
+            zaplacil[pid] = zaplacil.get(pid, 0) + w["amount"]
         for pid, u in udzialy(w).items():
             udzial[pid] = udzial.get(pid, 0.0) + u
     bilans = (saldo or {}).get("balances") or {}
