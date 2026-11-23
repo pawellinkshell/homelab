@@ -3,7 +3,7 @@
 domain: foundations
 name_pl: Fundamenty
 type: generic
-services: []
+services: [lab, pocket-id, tailnet, vaultwarden]
 contexts:
   identity: {name_pl: Tożsamość i sekrety, aggregates: [Sekret, Konto], owns: "Pocket ID, forward auth, Vaultwarden, lab CA"}
   network: {name_pl: Sieć i nazwy, aggregates: [Adres IP], owns: "AdGuard, router reservations, Tailscale"}
