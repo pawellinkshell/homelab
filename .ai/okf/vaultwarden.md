@@ -4,7 +4,7 @@ description: Moved: the Vaultwarden card is now the service folder .ai/cezar/ser
 domain: foundations
 status: deprecated
 superseded_by: ../cezar/services/vaultwarden/card.md
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 ---
 # Vaultwarden: moved
 

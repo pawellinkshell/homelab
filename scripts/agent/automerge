@@ -107,9 +107,10 @@ FREE = re.compile(r"scripts/(agent|checks)/test_[A-Za-z0-9_]+\.py|\.ai/okf-forma
 FREE_EXCEPT = {"scripts/agent/test_automerge.py"}
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
+# Same set as pve-op `[apps]` (HOM-417, test_automerge.py): what the agent may deploy, it may merge.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
               "immich-power-tools", "jellyfin", "metryki", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
-              "tailnet", "wiedza", "wud-krytyczne", "wymiana")
+              "spliit", "tailnet", "wiedza", "wud-krytyczne", "wymiana", "zdrowie")
 GREEN = {"success", "skipped", "neutral"}
 
 

@@ -30,7 +30,7 @@ Service folder (events, rules, agent profile): [firefly](../cezar/services/firef
 
 ## Do
 1. Run `python3 scripts/finanse/test_finanse.py` (and the other `test_*.py`, `deploy/firefly/test_*.py`) after script changes.
-2. Deploy: firefly and spliit have no `manifest.json`; use `ssh docker` (copy compose files, `docker compose up -d`).
+2. Deploy: `ssh pve-op app-diff firefly|spliit`, then `ssh pve-op app-deploy firefly|spliit` (`manifest.json`, `[apps]` since HOM-417; restarts only containers of changed files). `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` stay by hand.
 3. New bank: connect via Enable Banking in the importer; owner renews consent.
 
 ## Don't

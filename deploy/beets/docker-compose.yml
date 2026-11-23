@@ -2,7 +2,7 @@
 # nastrój i style z analizy dźwięku (essentia, HOM-117), rok, styl, wytwórnia i okładka z Discogs (HOM-118),
 # rozpoznawanie utworów bez wykonawcy (HOM-127: katalogi + Shazam w kontenerze essentia). CT 101: /opt/beets.
 # Działa jako uid 1000 (właściciel /mnt/crucial/media). Bez WWW: tylko pętla importu z inbox-loop.sh.
-# Obraz budowany lokalnie (Dockerfile): `docker compose build --pull && docker compose up -d`.
+# Obrazy budowane lokalnie (Dockerfile, essentia/): po ich zmianie buduje je `ssh pve-op app-deploy beets` (HOM-417).
 services:
   beets:
     build: .

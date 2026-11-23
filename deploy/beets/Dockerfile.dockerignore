@@ -1,0 +1,3 @@
+# Build context = /opt/beets, which also holds config/library.db and logs.
+# The Dockerfile copies nothing, so send nothing (BuildKit reads <Dockerfile>.dockerignore, HOM-417).
+*

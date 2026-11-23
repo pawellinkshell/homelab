@@ -1,0 +1,7 @@
+{
+  "description": "FileBrowser Quantum stack in CT 101 (pve-op app-deploy, HOM-417). Only docker-compose.yml: data/config.yaml sits in the app data directory, which app-deploy refuses, so it is copied by hand (README). Not here: .env, data/, homelab-ca.crt.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"}
+  ]
+}

@@ -91,6 +91,18 @@ SECRET_PATHS = [
     # would read it all); the chain ends at the end of the text or of the quoted `sh -c` argument.
     (r"\bcd\s+/opt/vaultwarden/?(?![\w/.-])(?!\s*(?:(?:&&|;|\n)\s*docker\s+compose\s(?![^;&|\n'\"]*\b(?:exec|run|cp|attach|export|commit|debug)\b)[^;&|\n'\"]*)*\s*(?:$|['\")]))",
      "the vault stack directory with a command other than `docker compose` (Vaultwarden, HOM-476)"),
+    # HOM-491: the stack directory named from its parent (`tar c -C /opt vaultwarden`, `cd /opt && tar c ./vaultwarden`,
+    # `cd / && tar c opt/vaultwarden`): a bare `vaultwarden` word in a command that also names `/opt` itself.
+    (r"(?<![\w/.-])(?:\./)?opt/vaultwarden(?![\w.-])"
+     r"|\A(?=[\s\S]*(?:(?<![\w/.-])|(?<=-C))/opt/?(?=$|[\s'\";|)&>:,]))"
+     r"(?=[\s\S]*(?<![\w/.:-])(?:\./)?vaultwarden/?(?=$|[\s'\";|)&>,]))",
+     "the vault stack directory named from /opt (Vaultwarden, HOM-491)"),
+    # HOM-491: compose pointed at the vault stack (`-f /opt/vaultwarden/…`, `--project-directory`, `-p vaultwarden`,
+    # COMPOSE_FILE=…) gets the same ban as the `cd` chain: no exec/run/cp into any of its services (also a sidecar
+    # whose name lacks „vaultwarden”). `ps`, `pull`, `up -d`, `logs` stay open.
+    (r"(?:^|(?<=[;|&\n(]))(?=[^;|&\n]*vaultwarden)"
+     r"(?=[^;|&\n]*\bdocker\b[^;|&\n]*(?<![\w/.=-])(?:exec|run|cp|attach|export|commit|debug)(?![\w/.=-]))",
+     "a command inside a vault stack service (docker compose exec/run; Vaultwarden, HOM-491)"),
     (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "agent vault key or vault CLI session (HOM-134)"),
     (r"/root(/|\b)", "root's home"),

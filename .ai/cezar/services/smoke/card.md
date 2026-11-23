@@ -5,7 +5,7 @@ service: smoke
 domain: platform
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T09:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T09:40:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # Smoke and deployments (service card)
@@ -22,7 +22,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev 
 
 ## Do
 1. Change: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`, PR, `ssh pve-op deploy smoke`.
-2. Deploy any `[apps]` stack: `python3 scripts/smoke/wdroz.py <stack>`.
+2. Deploy any `[apps]` stack: `python3 scripts/smoke/wdroz.py <stack>`. Stacks without a smoke test (`NO_SMOKE` in `wdroz.py`, e.g. zdrowie, beets, immich-power-tools since HOM-417/HOM-492) get container health only plus a manual hint.
 
 ## Don't
 - Never point a check at an app port; never deploy a stack held by an open renowacja issue.

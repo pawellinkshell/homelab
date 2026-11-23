@@ -1,0 +1,17 @@
+{
+  "description": "Health stack in CT 101 (pve-op app-deploy, HOM-417): InfluxDB, Grafana, zbieracz, SmartScaleConnect, garmin-fetch-data, Tailscale sidecar. zbieracz is a local image with its code copied in, so its files rebuild it (\"build\"). Not here: .env, sekrety/, garminconnect-tokens/, tanita-konfig/, tanita/, influxdb/, grafana-dane/, ts-state/.",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "Dockerfile", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "Dockerfile.dockerignore", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "requirements.txt", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "zbieracz/zbieracz.py", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "zbieracz/archiwum.py", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "zbieracz/wykresy.py", "mode": "0644", "build": ["zbieracz"]},
+    {"src": "grafana/provisioning/datasources/influxdb.yaml", "mode": "0644", "restart": ["grafana"]},
+    {"src": "grafana/provisioning/dashboards/pulpity.yaml", "mode": "0644", "restart": ["grafana"]},
+    {"src": "grafana/dashboards/zdrowie.json", "mode": "0644"},
+    {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}
+  ]
+}
