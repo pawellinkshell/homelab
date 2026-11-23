@@ -186,6 +186,39 @@ class LinearTest(unittest.TestCase):
         code, _, err = self.run_cli("comment", "HOM-1", "  ")
         self.assertEqual(code, 2)
 
+    def test_comment_key_writes_once(self):
+        """HOM-523: a retry with the same --key finds the marker and does not write again."""
+        posted = []
+        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+
+        def fake_post(query, variables, _orig=self.m._post):
+            if "comments(first: 250)" in query:
+                self.calls.append((query, variables))
+                return {"data": {"issue": {"comments": {"nodes": [
+                    {"url": f"cu{i}", "body": b} for i, b in enumerate(posted)]}}}}
+            if "commentCreate" in query:
+                self.calls.append((query, variables))
+                posted.append(variables["i"]["body"])
+                return {"data": {"commentCreate": {"success": True, "comment": {"url": "new"}}}}
+            return _orig(query, variables)
+
+        self.m._post = fake_post
+        code, out, _ = self.run_cli("comment", "HOM-1", "Checkpoint", "--key", "hom-1.done")
+        self.assertEqual((code, out.strip()), (0, "new"))
+        self.assertEqual(posted, ["Checkpoint\n\n`agent-key: hom-1.done`"])
+        code, out, err = self.run_cli("comment", "HOM-1", "Checkpoint", "--key", "hom-1.done")
+        self.assertEqual((code, out.strip()), (0, "cu0"))
+        self.assertIn("already exists", err)
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(self.run_cli("comment", "HOM-1", "x", "--key", "bad key")[0], 2)
+
+    def test_comment_key_unreadable_does_not_write(self):
+        self.respond("comments(first: 250)", {"errors": [{"message": "timeout"}]})
+        code, _, err = self.run_cli("comment", "HOM-1", "Checkpoint", "--key", "k1")
+        self.assertEqual(code, 5)
+        self.assertIn("result unknown", err)
+        self.assertFalse([q for q, _ in self.calls if "commentCreate" in q])
+
     def test_api_error_exit_3(self):
         self.respond("description relations", {"errors": [{"message": "Entity not found: Issue"}]})
         code, _, err = self.run_cli("get", "HOM-404")

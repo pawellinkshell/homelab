@@ -17,6 +17,7 @@ Usage:
                               [--updated=-P1D] [--limit 50]
     scripts/agent/linear comments HOM-174
     scripts/agent/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
+    scripts/agent/linear comment HOM-174 -f F --key K   # idempotent: one comment per key (HOM-523)
     scripts/agent/linear create --title T (--description TEXT | -f FILE) [--label L ...]
                                 [--project P] [--state S] [--assignee me]
     scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
@@ -37,6 +38,7 @@ Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key 
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -251,12 +253,47 @@ def _issue_uuid(ident):
     return gql("query($id: String!) { issue(id: $id) { id } }", {"id": ident})["issue"]["id"]
 
 
+def _key_marker(key):
+    return f"`agent-key: {key}`"
+
+
+def _existing_comment(ident, marker):
+    """URL of the issue comment carrying `marker`, or None. A failed read raises Fail 5."""
+    q = """query($id: String!) { issue(id: $id) { comments(first: 250) { nodes { url body } } } }"""
+    try:
+        nodes = gql(q, {"id": ident})["issue"]["comments"]["nodes"]
+    except Fail as e:
+        raise Fail(5, f"cannot read comments ({e}); result unknown, not writing; rerun with the same --key")
+    for c in nodes:
+        if marker in (c.get("body") or ""):
+            return c.get("url") or "?"
+    return None
+
+
 def cmd_comment(a):
+    """Post a comment. With --key (Clean Agent M4, HOM-523) the body ends with a key marker and
+    the comment is written only if no comment of the issue has that marker yet, so a retry after
+    a timeout or a restart never duplicates it. Exit 5: comments unreadable, nothing written."""
     body = _text(a.text, a.file)
     if not body or not body.strip():
         raise Fail(2, "empty comment")
+    if a.key:
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", a.key):
+            raise Fail(2, "--key: letters, digits and ._:- only, at most 80")
+        marker = _key_marker(a.key)
+        url = _existing_comment(a.id, marker)
+        if url:
+            print(f"linear: comment with key {a.key} already exists, not writing", file=sys.stderr)
+            print(url)
+            return
+        body = body.rstrip("\n") + "\n\n" + marker
     q = "mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success comment { url } } }"
-    r = gql(q, {"i": {"issueId": _issue_uuid(a.id), "body": body}})["commentCreate"]
+    try:
+        r = gql(q, {"i": {"issueId": _issue_uuid(a.id), "body": body}})["commentCreate"]
+    except Fail as e:
+        if a.key and e.code == 3:
+            raise Fail(3, f"{e}; result unknown: rerun with the same --key, it writes only if missing")
+        raise
     print(r["comment"]["url"])
 
 
@@ -403,6 +440,7 @@ def parser():
     s.add_argument("id")
     s.add_argument("text", nargs="?")
     s.add_argument("-f", "--file")
+    s.add_argument("--key", help="idempotency key: write only if no comment has it (HOM-523)")
     s.set_defaults(fn=cmd_comment)
 
     s = sub.add_parser("create")
