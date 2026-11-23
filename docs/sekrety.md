@@ -107,7 +107,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Router ASUS | [http://192.168.51.1](http://192.168.51.1) | Ty · panel routera → Administracja → System | tak | `Router ASUS — admin` |
 | Tailscale (konto w chmurze) | [https://login.tailscale.com](https://login.tailscale.com) | Ty · konto Google/GitHub, przez które się logujesz | tak | `Tailscale — konto` |
 | Vaultwarden — hasło główne | sejf | Ty · Ustawienia konta → Bezpieczeństwo → Hasło główne | **— (tylko w głowie i na papierze)** | — |
-| Home Assistant | [http://ha.home](http://ha.home) | Ty · Profil → Bezpieczeństwo | tak | `Home Assistant — <użytkownik>` |
+| Home Assistant | [http://ha.home](http://ha.home) | Ty · Profil → Bezpieczeństwo | tak | `Home Assistant — pawel.linkshell` |
 | AdGuard Home | [http://adguard.home](http://adguard.home) | Ty · `AdGuardHome.yaml` (hash bcrypt) i restart | tak | `AdGuard — admin` |
 | Immich (admin) | [http://immich.home:2283](http://immich.home:2283) | Ty · Konto → Zmień hasło | tak | `Immich — admin` |
 | Paperless-ngx | [http://192.168.51.12:8000](http://192.168.51.12:8000); hasło startowe w CT 101 `/opt/paperless/admin-password` | wdrożenie (hasło startowe) · Profil → Zmień hasło | tak | `Paperless — admin` |
@@ -116,7 +116,7 @@ Wartości tajne dodatkowe (drugi klucz, sekret klienta OAuth) — pole typu **Uk
 | Navidrome | [http://192.168.51.12:4533](http://192.168.51.12:4533); `/opt/navidrome/admin-password` | wdrożenie · Ustawienia → Użytkownicy | tak | `Navidrome — admin` |
 | File Browser | [http://192.168.51.12:8090](http://192.168.51.12:8090); `/opt/filebrowser/admin-password` | wdrożenie · Ustawienia → Profil | tak | `File Browser — admin` |
 | Wymiana plików (FileBrowser „wymiana”, publiczny przez Funnel) | `https://wymiana.tail5ef6d5.ts.net`; `/opt/wymiana/admin-password` | wdrożenie · Ustawienia → Profil; panel jest publiczny, więc hasło min. 16 znaków, nigdzie indziej nieużywane | tak | `Wymiana plików — admin` |
-| Webmail (archiwum poczty) | [http://192.168.51.12:8110](http://192.168.51.12:8110); skrót w `/opt/poczta/webmail/sekrety/webmail.passwd`, ustawia `/opt/poczta/webmail-haslo` | Ty · ponownie `/opt/poczta/webmail-haslo` | tak | `Webmail — <login>` |
+| Webmail (archiwum poczty) | [http://192.168.51.12:8110](http://192.168.51.12:8110); skrót w `/opt/poczta/webmail/sekrety/webmail.passwd`, ustawia `/opt/poczta/webmail-haslo` | Ty · ponownie `/opt/poczta/webmail-haslo` | tak | `Webmail — poczta` |
 | WUD (panel aktualizacji) | CT 101 `/opt/metryki/wud.env` (`WUD_AUTH_ADMIN_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart WUD | tak | `WUD — admin` |
 | Beszel (monitoring kontenerów, HOM-249) | [http://192.168.51.26:8160](http://192.168.51.26:8160), konto `admin@homelab.home`; hasło startowe w CT 109 `/opt/homepage/beszel.env` (`USER_PASSWORD`) | wdrożenie (hasło startowe, wygenerowane w CT 101, od HOM-367 plik w CT 109) · Beszel → ustawienia konta | tak | `Beszel — admin` |
 | Glances | `/opt/homepage/.env` (`HOMEPAGE_VAR_GLANCES_PASSWORD`) | wdrożenie · nowa wartość w pliku, restart Glances i Homepage | nie | — |
