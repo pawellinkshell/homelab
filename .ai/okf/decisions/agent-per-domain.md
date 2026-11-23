@@ -3,13 +3,16 @@ type: Decision
 title: One agent per domain first
 description: Start with one agent per domain; a context gets its own agent only when its card outgrows the budget or tasks collide.
 domain: agent-factory
-status: stable
+status: deprecated
+superseded_by: agent-per-responsibility.md
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T17:00:00Z}
 sources:
   - {id: event-storming, resource: "https://github.com/pawellinkshell/homelab/blob/main/docs/event-storming.md"}
 ---
 # Decision: One agent per domain first
+
+Superseded 2026-11-23 by [agent-per-responsibility](agent-per-responsibility.md).
 
 Decided 2026-11-20 by the owner (event storming).
 

@@ -6,7 +6,8 @@ Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `s
 * [event-names](event-names.md) - New event types are named <context>.<noun>.<past verb> in English; old types get a mapping.
 * [core-domains](core-domains.md) - Agent factory and Papers-and-money are the core domains; they get invariants and events first.
 * [ai-capacity-context](ai-capacity-context.md) - A small context Pojemność AI tracks subscription limit windows for the matrix, deadlines and voice takeovers.
-* [agent-per-domain](agent-per-domain.md) - Start with one agent per domain; a context gets its own agent only when its card outgrows the budget or tasks collide.
+* [agent-per-responsibility](agent-per-responsibility.md) - Every service, host and gate gets its own narrow agent with its own memory; a domain only groups agents.
+* [agent-per-domain](agent-per-domain.md) - Deprecated: superseded by agent-per-responsibility.
 * [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
 * [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; no branch protection.
 * [claims-with-evidence](claims-with-evidence.md) - Changing facts (versions, flags, schedules, ports, lists) in cards get a claim with a hashed line range, about 5 per card.
