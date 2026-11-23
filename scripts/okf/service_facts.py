@@ -131,8 +131,14 @@ def homepage_tiles(root, endpoints, ts_names):
     return hits
 
 
+def covers(folder, mount):
+    """A copy of /mnt/crucial/<folder> covers the mount /mnt/crucial/<mount> (same or parent path)."""
+    return mount == folder or mount.startswith(folder + "/")
+
+
 def backup_facts(root, crucial_dirs, stack):
-    """Lines of deploy/nightly-backup/ that copy the stack's /mnt/crucial folders."""
+    """Lines of deploy/nightly-backup/ that copy the stack's /mnt/crucial folders (paths below
+    /mnt/crucial, e.g. `immich` or `zdrowie/surowe`; HOM-385: subfolders too)."""
     facts = []
     d = os.path.join(root, BACKUP_DIR)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
@@ -141,18 +147,17 @@ def backup_facts(root, crucial_dirs, stack):
         text = read(root, f"{BACKUP_DIR}/{name}")
         if text is None or name.startswith("test_") or name.endswith((".md", ".json")):
             continue
-        var = {m.group(1): m.group(2) for m in re.finditer(r'^\s*(\w+)="\$CRUCIAL/([\w.-]+)"', text, re.M)}
-        for m in re.finditer(r'(\w+)\.pxar:"\$(?:(\w+)|\{?CRUCIAL\}?/([\w.-]+))"(.*?)--backup-id\s+(\S+)',
+        var = {m.group(1): m.group(2) for m in re.finditer(r'^\s*(\w+)="\$CRUCIAL/([\w./-]+)"', text, re.M)}
+        for m in re.finditer(r'(\w+)\.pxar:"\$(?:(\w+)|\{?CRUCIAL\}?/([\w./-]+))"(.*?)--backup-id\s+(\S+)',
                              text, re.S):
             folder = var.get(m.group(2)) if m.group(2) else m.group(3)
-            if folder in crucial_dirs:
+            if folder and any(covers(folder, c) for c in crucial_dirs):
                 facts.append(f"`/mnt/crucial/{folder}` → PBS `host/{m.group(5)}` "
                              f"(archive `{m.group(1)}.pxar`, `{BACKUP_DIR}/{name}`)")
-        src = re.search(r"^SOURCES\s*=\s*\[(.*?)\]", text, re.M)
-        if src:
-            for folder in re.findall(r'"([\w.-]+)"', src.group(1)):
-                if folder in crucial_dirs:
-                    facts.append(f"`/mnt/crucial/{folder}` in the offsite copy (`{BACKUP_DIR}/{name}` SOURCES)")
+        for src in re.finditer(r"^((?:OPTIONAL_)?SOURCES)\s*=\s*\[(.*?)\]", text, re.M):
+            for folder in re.findall(r'"([\w./-]+)"', src.group(2)):
+                if any(covers(folder, c) for c in crucial_dirs):
+                    facts.append(f"`/mnt/crucial/{folder}` in the offsite copy (`{BACKUP_DIR}/{name}` {src.group(1)})")
         for m in re.finditer(rf"/opt/{re.escape(stack)}/docker-compose\.yml[\s\\]*exec -T (\w+) (\w+)", text):
             facts.append(f"before the copy: `{m.group(2)}` in container `{m.group(1)}` (`{BACKUP_DIR}/{name}`)")
     return sorted(set(facts))
@@ -220,7 +225,8 @@ def generate(service, root=ROOT):
     out.append("## Stack")
     ct = manifest.get("ct")
     out.append(f"- Host: CT {ct}, `/opt/{service}` (manifest `{deploy}/manifest.json`, `ssh pve-op app-deploy {service}`)"
-               if ct else f"- Host: no `ct` in `{deploy}/manifest.json`")
+               if ct else f"- Host: no `ct` in `{deploy}/manifest.json`" if manifest
+               else f"- Host: no `{deploy}/manifest.json`; deployed by hand (host: see the card)")
     out.append(f"- Containers ({len(services)}): " + ", ".join(f"`{n}`" for n in services))
     out += ["", "## Containers", "", "| container | image (version: compose) | ports (host → container) | mem_limit | read_only |",
             "|---|---|---|---|---|"]
@@ -239,9 +245,9 @@ def generate(service, root=ROOT):
         out.append(f"| `{name}` | {image} | {pcell} | {svc.get('mem_limit', '-')} | "
                    f"{'yes' if svc.get('read_only') else '-'} |")
         for src, _, _ in host_mounts(svc.get("volumes")):
-            m = re.match(r"^/mnt/crucial/([\w.-]+)", src)
+            m = re.match(r"^/mnt/crucial/([\w./-]+)", src)
             if m:
-                crucial.add(m.group(1))
+                crucial.add(m.group(1).rstrip("/"))
     if ts_names:
         out += ["", "- Tailnet names: " + ", ".join(f"`{n}`" for n in ts_names)]
 
@@ -283,10 +289,11 @@ def generate(service, root=ROOT):
 
     out += ["", "## Backup", ""]
     out.append(f"- CT {ct} disk (`./data`, databases under `/opt/{service}`): nightly vzdump (`all=1`)"
-               if ct else "- no CT: check vzdump by hand")
+               if ct else "- host unknown here: check its vzdump by hand")
     copies = backup_facts(root, crucial, service)
     out += [f"- {f}" for f in copies]
-    uncovered = sorted(c for c in crucial if not any(f"/mnt/crucial/{c}`" in f for f in copies))
+    copied = {m.group(1) for f in copies for m in [re.match(r"`/mnt/crucial/([^`]+)` →", f)] if m}
+    uncovered = sorted(c for c in crucial if not any(covers(f, c) for f in copied))
     if uncovered:
         out.append("- No nightly copy found for: " + ", ".join(f"`/mnt/crucial/{c}`" for c in uncovered))
     return "\n".join(out) + "\n"

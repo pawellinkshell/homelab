@@ -1,0 +1,12 @@
+# EZVIZ doorbell proxy events (HOM-385): what the service emits and consumes, with the carrier that
+# exists today (file, folder, API). Names <context>.<noun>.<past verb>. `status: proposed` =
+# no code writes a carrier yet.
+service: ezviz-proxy
+emits:
+  - name: automation.doorbell.streamed
+    carrier: RTSP stream rtsp://192.168.51.12:8554/drzwi (go2rtc), read by the HA Generic camera
+    consumers: [owner]
+consumes:
+  - name: integration.pr.merged
+    carrier: origin/main; `ssh pve-op app-deploy ezviz-proxy` copies the manifest files to /opt/ezviz-proxy
+    producer: agent-factory

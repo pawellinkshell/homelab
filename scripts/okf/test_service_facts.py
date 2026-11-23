@@ -196,7 +196,20 @@ class Generate(unittest.TestCase):
 
     def test_uncovered_crucial_folder(self):
         write(self.root, "deploy/nightly-backup/backup", "")
-        self.assertIn("No nightly copy found for: `/mnt/crucial/foo`", sf.generate("foo", self.root))
+        self.assertIn("No nightly copy found for: `/mnt/crucial/foo/media`", sf.generate("foo", self.root))
+
+    def test_subfolder_copies(self):
+        # HOM-385: a copy of a subfolder covers only that subfolder; offsite OPTIONAL_SOURCES count.
+        write(self.root, "deploy/nightly-backup/backup", 'M="$CRUCIAL/foo/media"\n"$PBC" backup m.pxar:"$M" --backup-id m-auto\n'
+              'X="$CRUCIAL/foo/other"\n"$PBC" backup x.pxar:"$X" --backup-id x-auto\n')
+        write(self.root, "deploy/nightly-backup/offsite", 'SOURCES = ["bar"]\nOPTIONAL_SOURCES = ["foo/media"]\n')
+        out = sf.generate("foo", self.root)
+        self.assertIn("`/mnt/crucial/foo/media` → PBS `host/m-auto`", out)
+        self.assertIn("`/mnt/crucial/foo/media` in the offsite copy (`deploy/nightly-backup/offsite` OPTIONAL_SOURCES)", out)
+        self.assertNotIn("x-auto", out)
+        self.assertNotIn("No nightly copy", out)
+        self.assertTrue(sf.covers("foo", "foo/media") and not sf.covers("foo/media", "foo")
+                        and not sf.covers("fo", "foo/media"))
 
     def test_invariants_hold(self):
         self.assertEqual(sf.check_invariants("foo", self.root), [])

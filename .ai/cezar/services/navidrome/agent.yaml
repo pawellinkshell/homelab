@@ -1,0 +1,22 @@
+# Navidrome domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: navidrome
+domain: personal-data
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/navidrome/card.md
+  - .ai/cezar/services/navidrome/generated.md
+  - .ai/okf/media.md
+  - .ai/cezar/domains/personal-data.yaml
+workflows: [homelab-pr, pr-review]
+tools:
+  read:
+    - smoke             # python3 scripts/smoke/smoke.py navidrome
+  host:
+    - ssh pve-op app-diff navidrome
+    - ssh pve-op app-deploy navidrome
+write_paths: [deploy/navidrome/**, .ai/okf/media.md, .ai/cezar/services/navidrome/card.md, .ai/cezar/services/navidrome/generated.md]
+never:
+  - mount the music library read-write
+  - write music straight into muzyka/ (beets tidies it)
