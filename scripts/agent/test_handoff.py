@@ -112,6 +112,22 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual((z["data"]["parent"], z["data"]["model"], z["data"]["seq"]),
                          ("me000000-0000", "opus", 1))
 
+    def test_role_file_and_prompt_line(self):
+        # HOM-395: --rola writes the job role file the action matrix hook reads
+        r = self.run_h("--issue", "HOM-82", "--rola", "poczta", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        role = json.loads((self.tmp / "jobs/abc123/rola").read_text())
+        self.assertEqual(role, {"rola": "poczta", "zadanie": "HOM-82"})
+        self.assertIn("Role: poczta (HOM-395)", self.prompt_of())
+
+    def test_unknown_role_refused(self):
+        r = self.run_h("--issue", "HOM-82", "--rola", "nieznana", "Continue HOM-82: PR 2 deploy manifests",
+                       HANDOFF_JOBS_DIR=str(self.tmp / "jobs"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("HOM-395", r.stderr)
+        self.assertFalse((self.tmp / "args").exists())
+
     def test_run_cause_is_parent_run_or_env(self):  # HOM-404
         pid = "11111111-2222-4333-8444-555555555555"
         parent = {"v": 1, "id": pid, "ts": "2026-11-23T01:00:00+01:00", "type": "RUN_STARTED",
@@ -237,6 +253,83 @@ class HandoffTest(unittest.TestCase):
         self.assertIn("- Memory file: " + str(self.tmp / "mem" / "notes.md"), p)
         self.assertIn("- Branch: hom-82-deploy.", p)
         self.assertIn("- Worktree: /r/.claude/worktrees/hom-82 (hom-82-deploy).", p)
+
+    def write_ledger(self, *events):
+        (self.tmp / "zdarzenia.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+
+    def ev(self, n, etype, ts, **data):
+        return {"v": 1, "id": "%08d-2222-4333-8444-555555555555" % n, "ts": ts, "type": etype,
+                "issue": "HOM-82", "session": None, "source": "t", "przyczyna": None, "data": data}
+
+    def test_issue_state_names_last_good_state(self):  # HOM-396
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        self.assertIn("- Last good state: none in the ledger yet.", self.prompt_of())
+        self.write_ledger(self.ev(1, "REVIEW_PASS", "2026-11-23T10:00:00+01:00", pr=9, run="r",
+                                  sha="abcdef1234567890"),
+                          self.ev(2, "REVIEW_FAIL", "2026-11-23T11:00:00+01:00", pr=9, run="r2",
+                                  sha="fff"))
+        self.run_h("--issue", "HOM-82", "--domain", "ci", "Fix CI of the HOM-82 PR")
+        p = self.prompt_of(2)
+        self.assertIn("- Last good state (ledger): REVIEW_PASS 2026-11-23 10:00 sha abcdef123456 PR #9 "
+                      "(event 00000001-", p)
+        self.assertIn("git log --oneline abcdef123456..HEAD", p)
+        self.assertNotIn("Replay from", p)
+
+    def test_replay_from_chosen_event(self):  # HOM-396 --od
+        plan = self.ev(3, "execution.stage.reached", "2026-11-23T09:00:00+01:00", stage="plan",
+                       sha="1234567abcdef", branch="hom-82-x")
+        good = self.ev(4, "PR_MERGED", "2026-11-23T10:00:00+01:00", pr=9, sha="9999999aaaa")
+        self.write_ledger(plan, good)
+        r = self.run_h("--issue", "HOM-82", "--od", "execution.stage.reached stage=plan",
+                       "Redo the plan of HOM-82 without the DB change")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = self.prompt_of()
+        self.assertIn("Replay from ledger event execution.stage.reached 2026-11-23 09:00 stage plan "
+                      "sha 1234567abcde branch hom-82-x", p)
+        self.assertIn("git restore --source=1234567abcdef --staged --worktree :/", p)
+        self.assertIn("no force-push", p)
+        self.assertTrue(p.endswith("Redo the plan of HOM-82 without the DB change"))
+        z = ledger(self.tmp / "zdarzenia.jsonl")[-1]
+        self.assertEqual((z["type"], z["przyczyna"], z["data"]["od"], z["data"]["od_sha"]),
+                         ("RUN_STARTED", plan["id"], plan["id"], "1234567abcdef"))
+        self.assertEqual(self.log()[-1]["od"], plan["id"])
+        # unknown point or bad selector: usage error, nothing started
+        n = len(self.log())
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--od", "execution.stage.reached stage=pr",
+                                    "Redo HOM-82 from the PR stage").returncode, 2)
+        self.assertEqual(self.run_h("--issue", "HOM-82", "--od", "NOPE",
+                                    "Redo HOM-82 from the PR stage").returncode, 2)
+        self.assertEqual(len(self.log()), n)
+
+    def test_bounded_context_from_label(self):
+        # HOM-381: label Obszar/paperless → service folder in the prompt, other MCP denied
+        self.linear_answer([])
+        d = json.loads((self.tmp / "linear.json").read_text())
+        d["issue"]["labels"] = {"nodes": [{"name": "paperless", "parent": {"name": "Obszar"}},
+                                          {"name": "Bug", "parent": None}]}
+        (self.tmp / "linear.json").write_text(json.dumps(d))
+        self.assertEqual(self.run_h("--issue", "HOM-82", "Implement HOM-82 now").returncode, 0)
+        p = self.prompt_of()
+        self.assertIn("Bounded Context (HOM-381): Obszar/paperless → service `paperless`", p)
+        self.assertIn("--- .ai/cezar/services/paperless/card.md ---", p)
+        self.assertIn("- Never: read or print .env", p)
+        self.assertTrue(p.endswith("--- end of Bounded Context (HOM-381) ---\n\nImplement HOM-82 now"))
+        args = (self.tmp / "args").read_text()
+        self.assertIn("--disallowedTools mcp__przegladarka", args)
+        self.assertNotIn("mcp__paperless", args)
+        self.assertLess(args.index("--disallowedTools"), args.index("--model opus"))
+        self.assertEqual(self.log()[-1]["context"], ["service:paperless"])
+
+    def test_bounded_context_from_description_and_none(self):
+        self.linear_answer([], description="Opis\nObszar: smart-home\n")
+        self.run_h("--issue", "HOM-82", "Implement HOM-82 now")
+        p = self.prompt_of()
+        self.assertIn("Obszar/smart-home → domain `home`", p)
+        self.assertIn("--disallowedTools mcp__paperless mcp__przegladarka", (self.tmp / "args").read_text())
+        self.linear_answer([])
+        self.run_h("--issue", "HOM-83", "Implement HOM-83 now")
+        self.assertNotIn("Bounded Context", self.prompt_of(2))
+        self.assertEqual((self.tmp / "args").read_text().count("--disallowedTools"), 1)
 
     def test_issue_state_when_linear_fails(self):
         # no answer file: the fake CLI fails; the handoff still starts

@@ -134,8 +134,8 @@ services:
   # ./stan/terminy.json for Homepage (hoststats) and the daily phone report (poczta-odsiew).
   # Then Claude reads documents the rules could not describe (HOM-166, uzupelnij.py).
   terminy:
-    # Local image (terminy/Dockerfile: Python + Claude Code); app-deploy does not build, so after
-    # a Dockerfile change: docker compose build --pull terminy && docker compose up -d terminy
+    # Local image (terminy/Dockerfile: Python + Claude Code). `pve-op app-deploy paperless` builds
+    # it when terminy/Dockerfile changes ("build" in manifest.json, HOM-417).
     build: ./terminy
     image: homelab/paperless-terminy:local
     depends_on:
@@ -150,6 +150,9 @@ services:
       # On since 2026-11-16 after the 20-document sample (terminy.py claude-probka, HOM-215).
       TERMINY_CLAUDE: "1"
       TERMINY_CLAUDE_LIMIT: "30"   # Claude calls per day, shared with ocr-ai: the subscription is shared with the agents
+      # HOM-414: own daily pool for the backlog (do-claude documents added > 7 days ago; 594 on
+      # 2026-11-23, ~15 days at 40/day). New documents keep the 30 above; queue newest first.
+      TERMINY_CLAUDE_LIMIT_ZALEGLE: "40"
       # OCR of handwriting and note photos (HOM-167, ocr_ai.py): documents tagged ocr-ai, page
       # images to the same `claude -p`. Turned on by a PR after the 10-document comparison
       # (terminy.py ocr-porownanie 10), once the token works (HOM-215).
@@ -168,6 +171,7 @@ services:
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
       - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
+      - ./terminy/daty.py:/app/daty.py:ro
       - ./terminy/ocr_ai.py:/app/ocr_ai.py:ro
       - ./terminy/paragony_krok.py:/app/paragony_krok.py:ro
       - ./terminy/paragon_odczyt.py:/app/paragon_odczyt.py:ro

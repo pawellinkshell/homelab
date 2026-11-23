@@ -89,7 +89,7 @@ class FakeActs:
         self.stopped, self.parked, self.started = [], [], []
         self._check, self._start = check, start_codes or {}
         self._matrix = AllReady(matrix or {})
-        self.matrix_logged = []
+        self.matrix_logged, self.restarted, self._restart = [], [], 0
 
     def matrix(self, sessions):
         if isinstance(self._matrix.get("boom"), Exception):
@@ -113,6 +113,10 @@ class FakeActs:
     def start(self, s):
         self.started.append(s["issue"])
         return self._start.get(s["issue"], 0), "msg"
+
+    def restart(self, r):
+        self.restarted.append((r["id"], r["issue"]))
+        return self._restart, "msg"
 
     def log_tail(self, sid):
         return "log of " + sid
@@ -209,8 +213,51 @@ class TickTest(unittest.TestCase):
         self.assertEqual(acts.stopped, ["a1"])
         self.assertEqual(rec["cost_usd"], 0.05)
 
-    def test_stalled_uses_opus_with_log_and_leave_snoozes(self):
-        ss = FULL[:3] + [sess("s1", "stalled", "HOM-5 · impl · #1")]
+    def test_stalled_restarts_from_last_good_state_without_model(self):  # HOM-396
+        ss = FULL[:3] + [sess("s1", "stalled", "HOM-5 · ci · #2")]
+        acts = FakeActs(check=7)
+        rec = nz.tick(ss, FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.stopped, ["s1"])
+        self.assertEqual(acts.restarted, [("s1", "HOM-5")])
+        self.assertEqual(rec["restarted"], ["HOM-5 ci"])
+        self.assertIn("wznowione: 1", rec["summary"])
+        # a failed restart frees the slot and is noted
+        acts = FakeActs(check=7)
+        acts._restart = 7
+        st = state()
+        rec = nz.tick(ss, FakeLinear(), st, acts, NOW, NoModel())
+        self.assertIn("HOM-5: restart exit 7: msg", rec["notes"])
+        # a second restart is allowed, the third in 24 h goes to the model
+        nz.tick(ss, FakeLinear(), st, FakeActs(check=7), NOW + dt.timedelta(minutes=20), NoModel())
+        self.assertEqual(len(st.d["restarts"]["HOM-5"]), 2)
+        m = Model({"sessions": [{"id": "s1", "action": "leave"}]})
+        acts = FakeActs(check=7)
+        nz.tick(ss, FakeLinear(), st, acts, NOW + dt.timedelta(minutes=40), m)
+        self.assertEqual((acts.restarted, m.calls[0][1]), ([], "opus"))
+        # after 24 h the issue may be restarted again
+        acts = FakeActs(check=7)
+        nz.tick(ss, FakeLinear(), st, acts, NOW + dt.timedelta(hours=25), NoModel())
+        self.assertEqual(acts.restarted, [("s1", "HOM-5")])
+
+    def test_restart_uses_od_dobry_then_plain_handoff(self):  # HOM-396
+        calls = []
+
+        def runner(cmd, stdin=None, timeout=120):
+            calls.append(cmd)
+            return (2 if "--od" in cmd else 0), "ok", ""
+        act = nz.Actions(runner=runner)
+        code, _ = act.restart({"id": "s1", "issue": "HOM-5", "name": "HOM-5 · docs · #3",
+                               "reason": "quiet 40 min"})
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[0][1:9], ["--model", "sonnet", "--issue", "HOM-5", "--domain", "docs",
+                                         "--od", "dobry"])
+        self.assertNotIn("--od", calls[1])
+        self.assertIn("stalled (quiet 40 min)", calls[1][-1])
+        self.assertEqual(nz.domain_of("odd name"), "impl")
+        self.assertEqual(nz.restart_model("impl"), "opus")
+
+    def test_uncertain_uses_opus_with_log_and_leave_snoozes(self):
+        ss = FULL[:3] + [sess("s1", "uncertain", "HOM-5 · impl · #1")]
         st = state()
         m = Model({"sessions": [{"id": "s1", "action": "leave"}]})
         nz.tick(ss, FakeLinear(), st, FakeActs(check=7), NOW, m)
@@ -380,6 +427,80 @@ class WaitTest(unittest.TestCase):
                          "czekanie na właściciela (30 dni): brak odpowiedzi")
 
 
+class PaceActs(FakeActs):
+    def __init__(self, pace, **kw):
+        super().__init__(**kw)
+        self._pace = pace
+
+    def tempo(self):
+        if isinstance(self._pace, Exception):
+            raise self._pace
+        return self._pace
+
+
+def pace(n, tanie=False, okno="tydzien"):
+    return {"sloty": n, "max": nz.PAR, "okno": okno, "tanie": tanie, "powod": f"{okno}: test",
+            "okna": {okno: {"pct": 50, "reset": None, "h": 10.0, "zapas": 40, "sloty": n}}}
+
+
+class PaceTest(unittest.TestCase):
+    """HOM-383: free slots follow the limit windows; a changed decision goes to the ledger."""
+
+    def setUp(self):
+        try:
+            os.remove(os.environ["ZDARZENIA_PLIK"])
+        except FileNotFoundError:
+            pass
+
+    def starts(self):
+        return Model({"start": [{"issue": f"HOM-{n}", "model": "sonnet", "domain": "ops",
+                                 "prompt": "x"} for n in (20, 21, 22)]})
+
+    def lin(self):
+        return FakeLinear(open_=[iss(20), iss(21), iss(22)])
+
+    def test_slots_from_pace(self):
+        acts = PaceActs(pace(3))
+        rec = nz.tick(FULL[:1], self.lin(), state(), acts, NOW, self.starts())
+        self.assertEqual(acts.started, ["HOM-20", "HOM-21"])          # 3 slots, 1 live
+        self.assertEqual(rec["tempo"]["sloty"], 3)
+        self.assertIn("tempo: 3/", nz.line(rec))
+
+    def test_no_slots_no_check_no_model(self):
+        acts = PaceActs(pace(1))
+        rec = nz.tick(FULL[:2], self.lin(), state(), acts, NOW, NoModel())
+        self.assertEqual((acts.started, rec["summary"]), ([], "bez zmian"))
+
+    def test_low_capacity_tells_the_model_to_prefer_sonnet(self):
+        m = self.starts()
+        nz.tick([], self.lin(), state(), PaceActs(pace(1, tanie=True)), NOW, m)
+        self.assertIn("prefer model sonnet", m.calls[0][0])
+        m2 = self.starts()
+        nz.tick([], self.lin(), state(), PaceActs(pace(4)), NOW, m2)
+        self.assertNotIn("prefer model sonnet", m2.calls[0][0])
+
+    def test_error_falls_back_to_par(self):
+        acts = PaceActs(RuntimeError("no usage"))
+        rec = nz.tick([], self.lin(), state(), acts, NOW, self.starts())
+        self.assertEqual(len(acts.started), min(3, nz.PAR))
+        self.assertTrue(any(n.startswith("tempo:") for n in rec["notes"]))
+
+    def test_ledger_only_on_change_and_not_in_dry_run(self):
+        st = state()
+        for p in (pace(2), pace(2), pace(3), pace(3, okno="5h")):
+            nz.tick(FULL[:4], self.lin(), st, PaceActs(p), NOW, NoModel())
+        got = [e for e in ledger_events() if e["type"] == nz.PACE]
+        self.assertEqual([(e["data"]["sloty"], e["data"]["okno"]) for e in got],
+                         [(2, "tydzien"), (3, "tydzien"), (3, "5h")])
+        self.assertEqual(got[0]["data"]["pct_tydzien"], 50)
+        dry = PaceActs(pace(1))
+        dry.dry = True
+        st2 = state()
+        nz.tick(FULL[:4], self.lin(), st2, dry, NOW, NoModel())
+        self.assertEqual(len([e for e in ledger_events() if e["type"] == nz.PACE]), 3)
+        self.assertNotIn("tempo", st2.d)
+
+
 class MatrixTest(unittest.TestCase):
     """HOM-382: candidates only from executable rows; the script orders the starts."""
 
@@ -495,6 +616,52 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(list(out), ["2026-11-17"])
         self.assertEqual(out["2026-11-17"][:2], [2, 1])
         self.assertAlmostEqual(out["2026-11-17"][2], 0.1)
+
+
+class QuarantineTest(unittest.TestCase):
+    """HOM-392: an issue over budget is parked with the report, once."""
+
+    def setUp(self):
+        open(os.environ["ZDARZENIA_PLIK"], "w").close()
+
+    def acts(self, matrix):
+        a = FakeActs(matrix=matrix)
+        a.budget_ask = lambda issue, events: f"**Dla właściciela**\nraport {issue}"
+        return a
+
+    def test_over_budget_parked_and_logged(self):
+        m = {"HOM-5": {**row("HOM-5", executable=False), "reasons": [
+                 {"rule": "budget", "detail": "9 przebiegów Cezara > 8"}]},
+             "HOM-6": {**row("HOM-6", executable=False), "reasons": [
+                 {"rule": "owner-wait", "detail": "etykieta"},
+                 {"rule": "budget", "detail": "13 sesji > 12"}]}}
+        acts = self.acts(m)
+        rec = nz.tick(FULL[:3], FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(acts.parked, [("HOM-5", "**Dla właściciela**\nraport HOM-5")])
+        self.assertEqual(rec["quarantined"], ["HOM-5"])
+        self.assertIn("kwarantanna: 1", rec["summary"])
+        e = [x for x in ledger_events() if x["type"] == "OWNER_ASKED"]
+        self.assertEqual(len(e), 1)
+        self.assertEqual((e[0]["issue"], e[0]["data"]["why"], e[0]["data"]["reasons"]),
+                         ("HOM-5", "budget", ["9 przebiegów Cezara > 8"]))
+
+    def test_dry_run_writes_nothing(self):
+        acts = self.acts({"HOM-5": {**row("HOM-5", executable=False), "reasons": [
+            {"rule": "budget", "detail": "x"}]}})
+        acts.dry = True
+        nz.tick(FULL[:3], FakeLinear(), state(), acts, NOW, NoModel())
+        self.assertEqual(ledger_events(), [])
+
+    def test_budget_ask_uses_macierz(self):
+        import types
+        a = nz.Actions(dry=True)
+        self.assertIsNone(a.budget_ask("HOM-1", []))
+        mz = types.SimpleNamespace(budget=lambda ev, i: {"n": len(ev)},
+                                   over_budget=lambda b: ["x"] if b["n"] else [],
+                                   budget_report=lambda i, b, o: f"ask {i} {o}")
+        a._macierz = mz
+        self.assertIsNone(a.budget_ask("HOM-1", []))
+        self.assertEqual(a.budget_ask("HOM-1", [{}]), "ask HOM-1 ['x']")
 
 
 if __name__ == "__main__":

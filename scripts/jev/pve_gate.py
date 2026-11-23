@@ -51,7 +51,8 @@ RISK_LEVELS = [
 ]
 CONTEXT = {
     "pve": "Host pve = Proxmox hypervisor. CT 101 docker apps, CT 102 DNS for the whole network, "
-           "CT 103 and CT 104 agents, VM 100 Home Assistant.",
+           "CT 103 and CT 104 agents, CT 109 login (Pocket ID) and the password vault (Vaultwarden), "
+           "VM 100 Home Assistant.",
     "asus": "Host asus = Proxmox Backup Server with all backups of the home lab; powered on only at night.",
 }
 
@@ -77,6 +78,31 @@ SECRET_PATHS = [
     (r"(^|/)sek(rety)?(/|\b)", "application secrets"),
     # HOM-134: vault data is /opt/vaultwarden/vw-data (the old pattern named a path that does not exist).
     (r"vw-data|/opt/vaultwarden/data|rsa_key\.pem|vaultwarden\S*:/", "vault data (Vaultwarden)"),
+    # HOM-476: the vault lives in CT 109 (HOM-370; CT 101 keeps a stopped copy). The rules hold for any
+    # guest: inside the stack directory only the compose file (and its `.bak-pr<n>` copies) may be named,
+    # the directory itself only as a `cd` / `--project-directory` target (not `tar`, `cp -r`, `pct pull`),
+    # and no command runs inside the vault containers (`docker exec`/`run`/`cp`/`attach`/`export`, compose exec/run).
+    (r"(?<!\bcd )(?<!--project-directory )(?<!--project-directory=)/opt/vaultwarden/?(?=$|[\s'\";|)&>:,])"
+     r"|(?<![\w-])vaultwarden/+(?=[^\s'\";|)&>])(?!(docker-compose\.ya?ml(\.bak[\w.-]*)?|server)(?=$|[\s'\";|)&>:]))",
+     "vault stack files beyond its compose file (Vaultwarden, HOM-476)"),
+    (r"\bdocker\b[^;|&\n]*\b(exec|run|cp|attach|export|commit|debug)\b[^;|&\n]*vaultwarden",
+     "the vault containers from inside (docker exec/cp; Vaultwarden, HOM-476)"),
+    # After `cd` into the stack every later command must be `docker compose` without exec/run/cp (`cd /opt/vaultwarden && tar c .`
+    # would read it all); the chain ends at the end of the text or of the quoted `sh -c` argument.
+    (r"\bcd\s+/opt/vaultwarden/?(?![\w/.-])(?!\s*(?:(?:&&|;|\n)\s*docker\s+compose\s(?![^;&|\n'\"]*\b(?:exec|run|cp|attach|export|commit|debug)\b)[^;&|\n'\"]*)*\s*(?:$|['\")]))",
+     "the vault stack directory with a command other than `docker compose` (Vaultwarden, HOM-476)"),
+    # HOM-491: the stack directory named from its parent (`tar c -C /opt vaultwarden`, `cd /opt && tar c ./vaultwarden`,
+    # `cd / && tar c opt/vaultwarden`): a bare `vaultwarden` word in a command that also names `/opt` itself.
+    (r"(?<![\w/.-])(?:\./)?opt/vaultwarden(?![\w.-])"
+     r"|\A(?=[\s\S]*(?:(?<![\w/.-])|(?<=-C))/opt/?(?=$|[\s'\";|)&>:,]))"
+     r"(?=[\s\S]*(?<![\w/.:-])(?:\./)?vaultwarden/?(?=$|[\s'\";|)&>,]))",
+     "the vault stack directory named from /opt (Vaultwarden, HOM-491)"),
+    # HOM-491: compose pointed at the vault stack (`-f /opt/vaultwarden/…`, `--project-directory`, `-p vaultwarden`,
+    # COMPOSE_FILE=…) gets the same ban as the `cd` chain: no exec/run/cp into any of its services (also a sidecar
+    # whose name lacks „vaultwarden”). `ps`, `pull`, `up -d`, `logs` stay open.
+    (r"(?:^|(?<=[;|&\n(]))(?=[^;|&\n]*vaultwarden)"
+     r"(?=[^;|&\n]*\bdocker\b[^;|&\n]*(?<![\w/.=-])(?:exec|run|cp|attach|export|commit|debug)(?![\w/.=-]))",
+     "a command inside a vault stack service (docker compose exec/run; Vaultwarden, HOM-491)"),
     (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "agent vault key or vault CLI session (HOM-134)"),
     (r"/root(/|\b)", "root's home"),
@@ -291,6 +317,8 @@ def _docker_rule(w):
     if sub in ("volume", "system", "image", "container", "network", "builder") and \
             any(a in ("rm", "remove") for a in pos[1:2]):
         return f"docker {sub} rm"
+    if sub in ("exec", "cp", "attach", "export", "commit") and any(SUBST in a or "$" in a for a in pos[1:3]):
+        return f"docker {sub} on a container named by a variable or substitution (HOM-476)"
     if sub == "inspect" and not any(a in ("-f", "--format") or a.startswith("--format=") for a in args):
         return "docker inspect prints the environment (secrets)"
     if sub in ("run", "create"):

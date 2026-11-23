@@ -1,0 +1,23 @@
+# unattended-upgrades domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: unattended-upgrades
+domain: platform
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/unattended-upgrades/card.md
+  - .ai/cezar/services/unattended-upgrades/generated.md
+  - .ai/okf/updates.md
+  - .ai/cezar/domains/platform.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host:
+    - ssh pve-op deploy-diff unattended-upgrades
+    - ssh pve-op deploy unattended-upgrades
+write_paths: [deploy/unattended-upgrades/**, .ai/okf/updates.md, .ai/cezar/services/unattended-upgrades/card.md, .ai/cezar/services/unattended-upgrades/generated.md]
+never:
+  - allow sources other than ${distro_codename}-security
+  - turn on Automatic-Reboot or package removal
+  - deploy in daytime (targets include CT 101 and 102) or in 01:55-05:00

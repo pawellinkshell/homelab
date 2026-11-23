@@ -73,11 +73,31 @@ Ceny Opus, Fable i Sonnet zgadzają się z `costUsd` Cezara dla tych samych toke
 
 1. `scripts/agent/sesje-stan --json` podaje sesje w tle. Pomija „Kontynuuj zadania”, „homelab-ea” i „Właściciel · do zrobienia”.
 2. Bez modelu: `finished` → `claude stop`. `asking-owner`, gdy zadanie ma już etykietę `czeka-na-właściciela` i komentarz „Dla właściciela” → `claude stop`. `working`, `limit-or-error` → zostają.
-3. Gdy żyje mniej niż 4 sesje i `handoff-par --check` zwraca 0: macierz wykonywalności (`scripts/agent/macierz`, [HOM-382](https://linear.app/pawel-linkshell-homelab/issue/HOM-382)). Kandydaci tylko z wierszy `executable: true`: najpierw kolejka (`nadzorca kolejka`), potem otwarte zadania z Lineara bez świeżego pominięcia. Błąd macierzy = w tym ticku żadnych startów.
-4. Model tylko wtedy, gdy jest coś do rozstrzygnięcia: `asking-owner` bez prośby w Linearze, `stalled` albo `uncertain`, kandydaci na wolne miejsce. Jedno krótkie `claude -p` bez narzędzi, ustawień i MCP: **Sonnet**, a **Opus** tylko wtedy, gdy trzeba ocenić końcówkę logu sesji `stalled`/`uncertain`. Model odpowiada JSON-em, a skrypt wykonuje: zatrzymuje sesje, dodaje prośbę i etykietę w Linearze, startuje zadania przez `handoff-par` (z tym samym stałym zakończeniem polecenia co dotąd). Kolejność startów ustala skrypt: miejsce w kolejce, potem priorytet z Lineara; kolejność modelu liczy się tylko przy remisie. Zadanie, którego ścieżki przecinają się z zadaniem uruchomionym w tym samym ticku, czeka na następny.
-5. Kod 7 z `handoff-par` (limit 5 h) → koniec startów w tym ticku. Kod 8 (zadanie ma żywą sesję) → zadanie pominięte.
+3. Tempo ([HOM-383](https://linear.app/pawel-linkshell-homelab/issue/HOM-383)): liczba miejsc nie jest stała. `scripts/agent/pojemnosc` liczy ją z zapasu okna 5 h i tygodniowego oraz czasu do ich odnowienia (opis niżej), najwyżej `NADZORCA_PAR` (4). Bez świeżego odczytu albo przy błędzie: 4, jak dotąd.
+   Gdy żyje mniej sesji niż miejsc i `handoff-par --check` zwraca 0: macierz wykonywalności (`scripts/agent/macierz`, [HOM-382](https://linear.app/pawel-linkshell-homelab/issue/HOM-382)). Kandydaci tylko z wierszy `executable: true`: najpierw kolejka (`nadzorca kolejka`), potem otwarte zadania z Lineara bez świeżego pominięcia. Błąd macierzy = w tym ticku żadnych startów.
+4. Sesja `stalled` (HOM-396): skrypt ją zatrzymuje i startuje czystą przez `handoff-par --od dobry` (od ostatniego dobrego stanu z dziennika zdarzeń; gdy go nie ma, zwykły handoff), bez modelu. Najwyżej 2 takie wznowienia jednego zadania na dobę; potem sesję ocenia model.
+5. Model tylko wtedy, gdy jest coś do rozstrzygnięcia: `asking-owner` bez prośby w Linearze, `uncertain`, kandydaci na wolne miejsce. Jedno krótkie `claude -p` bez narzędzi, ustawień i MCP: **Sonnet**, a **Opus** tylko wtedy, gdy trzeba ocenić końcówkę logu sesji `uncertain`. Model odpowiada JSON-em, a skrypt wykonuje: zatrzymuje sesje, dodaje prośbę i etykietę w Linearze, startuje zadania przez `handoff-par` (z tym samym stałym zakończeniem polecenia co dotąd). Kolejność startów ustala skrypt: miejsce w kolejce, potem priorytet z Lineara; kolejność modelu liczy się tylko przy remisie. Zadanie, którego ścieżki przecinają się z zadaniem uruchomionym w tym samym ticku, czeka na następny.
+6. Kod 7 z `handoff-par` (limit 5 h) → koniec startów w tym ticku. Kod 8 (zadanie ma żywą sesję) → zadanie pominięte.
+7. Kwarantanna ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392)): zadanie, które macierz blokuje regułą `budget` (ponad 8 przebiegów Cezara, 5 USD kosztu Cezara albo 12 sesji od ostatniej odpowiedzi właściciela), a nie ma jeszcze etykiety `czeka-na-właściciela`, dostaje etykietę i komentarz „Dla właściciela” z raportem: ostatnie przebiegi, gdzie padały, diff ostatnich prób. W dzienniku zdarzeń `OWNER_ASKED` z `why: budget`. Usunięcie etykiety daje zadaniu nowy budżet. Szczegóły: `docs/agent-handoff.md`, „Budżet zadania”.
 
-Pominięte zadanie wraca po 12 h albo od razu, gdy zmieni się w Linearze. Sesja `stalled` zostawiona przez model wraca do oceny po 60 min. Tick bez zmian nie woła modelu.
+### Tempo: liczba sesji z zapasu okna limitu (HOM-383)
+
+Niewykorzystane okno limitu to stracona praca, a przekroczone zatrzymuje wszystko. Dla każdego okna:
+
+```
+miejsca = floor((cel − zużycie %) / (stawka × godziny do odnowienia))
+```
+
+| Okno | Cel | Stawka: % okna na sesję na godzinę | Zmienne |
+|---|---|---|---|
+| 5 h | 90% (hamulec 85% w `handoff`, kod 7, zostaje; trwające sesje dobijają ostatnie 5%) | 3,0 | `POJEMNOSC_CEL_5H`, `POJEMNOSC_STAWKA_5H` |
+| tydzień | 98% | 0,3 | `POJEMNOSC_CEL_TYDZIEN`, `POJEMNOSC_STAWKA_TYDZIEN` |
+
+Stawki zmierzone 23.11 w nocy przy 4 sesjach Opus. Godziny liczą się co najmniej jako 0,25. Okno 5 h, które jeszcze się nie zaczęło (`0%` bez godziny odnowienia), liczy się jako pełne 5 h. Decyduje ciaśniejsze okno, a górna granica to `NADZORCA_PAR`. Dużo zapasu tuż przed odnowieniem daje więcej miejsc, mało zapasu daje mniej. Gdy miejsc jest najwyżej połowa maksimum, model dostaje wskazówkę „tanio”: Sonnet i wąskie zadania. Hamulce `handoff` (kod 7 przy 85% okna 5 h, kod 9 przy prognozie tygodnia ponad 100%) działają dalej.
+
+Zmiana decyzji trafia do dziennika zdarzeń jako `ai-capacity.pace.decided` (miejsca, maksimum, okno, tanio, powód, zużycie obu okien). Każdy tick zapisuje tempo w `dziennik.jsonl`, a `nadzorca stan` pokazuje je jako `tempo: 2/4 tanie`. Ręcznie: `scripts/agent/pojemnosc tempo [--max N] [--json]`.
+
+Pominięte zadanie wraca po 12 h albo od razu, gdy zmieni się w Linearze. Sesja `uncertain` zostawiona przez model wraca do oceny po 60 min. Tick bez zmian nie woła modelu.
 
 Stan i dziennik: `~/.local/state/nadzorca/` (`state.json`, `dziennik.jsonl`). Decyzje trafiają też do dziennika zdarzeń fabryki (HOM-379, `~/homelab/scripts/agent/zdarzenie`): zatrzymana sesja, prośba do właściciela, pominięte zadanie, zmiana decyzji macierzy (`TASK_READY`, `TASK_BLOCKED`), odpowiedź właściciela (`factory.owner_ask.answered`: zniknęła etykieta `czeka-na-właściciela` albo zadanie zamknięte, HOM-441); nie przy `--dry-run`. Włącznik: plik `~/.local/state/nadzorca/wlaczony`. Bez niego timer nic nie robi, a usunięcie pliku zatrzymuje nadzorcę.
 
@@ -119,6 +139,7 @@ Uruchamia je też `scripts/checks/run_checks.py`, gdy zmienia się `deploy/claud
    - bez żywej sesji: `handoff --model sonnet --domain ci` z logiem i poleceniem naprawy, raz na commit, najwyżej jedna nowa sesja na przebieg timera; odmowa jest ponawiana po 15 min, a sesja, która po 3 h zostawiła ten sam czerwony commit, liczy się jako nieudana próba;
    - po 3 nieudanych próbach na tym samym PR (zielone CI zeruje licznik; albo gdy w tytule nie ma HOM-xx): etykieta `czeka-na-właściciela` i komentarz „Dla właściciela” w zadaniu, powiadomienie na telefon, bez kolejnych prób.
    W dzienniku zdarzeń (`zdarzenie lista`): `CI_FAILED` (raz na commit), `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`.
+   Scalenie PR z `Closes HOM-xx`, którego nie zapisał `automerge` (scalenie właściciela w GitHubie, HOM-494): `PR_MERGED` (pr, sha commita PR, kto scalił), raz na PR (klucz `pr`+`sha`), dla scaleń sprzed 10 min–6 h; `--proba` pokazuje je jako `ledger:<nr>`.
 4. **Powiadomienie na iPhone'a** przez webhook Home Assistanta: ✅ scalony PR (raz na PR, bez Renovate), 🛠️ PR naprawiony automatycznie, 🔧 konflikt z `main` (raz na stan `main`), 🛑 agent poddał się na czerwonym CI (raz na PR), 🟢 PR gotowy do scalenia (CI zielone, bez konfliktu, recenzja PASS tego commita w dzienniku zdarzeń od co najmniej 10 min, czyli automerge go nie wziął; raz na commit). Samo czerwone CI nie wysyła powiadomienia. Więcej niż 3 naraz idą jednym podsumowaniem. Nieudana wysyłka jest ponawiana przy następnym przebiegu.
 
 Adres webhooka: tylko w pliku `/home/claude/.config/homelab/ha-pr.webhook` (prawa `600`). Bez pliku powiadomienia czekają, a samonaprawa i sesje naprawy działają dalej. Treść żądania: JSON `{"title", "message", "url"}`; automatyzacja HA jak w raporcie poczty, z osobnym `webhook_id`.
@@ -149,10 +170,13 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | --- | --- | --- |
 | `ct103-node-update.timer` | codziennie 05:25 | `scripts/agent/node-update` (HOM-374) |
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `deploy/glos/przejecia.py --cron` (HOM-378) |
-| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
+| `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386; od HOM-389 także przebiegi Cezara z `cezar-api GET /runs`); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
+| `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
+| `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
+| `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
 
@@ -169,3 +193,23 @@ Nowe zadanie: dopisać je do `ct103-zadanie`, dodać `ct103-<zadanie>.timer` i w
 ```bash
 ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
 ```
+
+## Przegląd higieny repo (HOM-405)
+
+Raz w tygodniu (albo gdy od ostatniego przeglądu scalono 10 PR) `scripts/higiena/higiena cykl` szuka w repo kandydatów do sprzątania, tylko do odczytu:
+
+- zduplikowana logika w `scripts/` i `deploy/` (6+ takich samych linii kodu w dwóch plikach; identyczne kopie, np. `deploy/smoke` ← `scripts/smoke`, są pomijane),
+- pliki w `scripts/` i `deploy/`, których nazwy nie wymienia żaden inny plik,
+- karty OKF po `stale_after`,
+- sprzeczne nazwy w słownikach folderów usług i domen (ten sam termin z różnym znaczeniem albo dwie nazwy jednego pojęcia).
+
+Reguły są stałe (bez modelu); kandydatów sprawdza w kodzie przebieg Cezara `higiena` (Sonnet, `.ai/cezar/workflows/higiena.yaml`). Potwierdzeni trafiają do jednego zadania HOM w projekcie „Dark factory”; poprawki to osobne zadania. Brak znalezisk = brak zadania. Każdy przegląd zapisuje w dzienniku zdarzenie `factory.hygiene.reported` (to „HYGIENE_REPORT” z HOM-405, nazwa według konwencji HOM-442), z kluczem `skan`, więc powtórka nie zakłada drugiego zadania.
+
+```bash
+scripts/higiena/higiena skanuj            # sami kandydaci, nic nie uruchamia
+scripts/higiena/higiena cykl --proba      # treść zadania dla Cezara, nic nie uruchamia
+journalctl -u ct103-zadanie@higiena -n 30
+scripts/agent/zdarzenie lista -n 50 | grep hygiene
+```
+
+Stan: `~/.local/state/homelab/higiena.json` (ostatni przegląd, trwający przebieg). Przebieg nieudany albo bez poprawnej listy: kod 1, stan wyczyszczony, następny cykl skanuje od nowa.

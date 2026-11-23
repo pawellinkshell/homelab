@@ -189,8 +189,8 @@ class UnitTest(unittest.TestCase):
             self.assertFalse(("deploy/%s/" % stack).startswith(am.OWNER_ONLY_PREFIXES), stack)
         policy = (REPO / "deploy/pve-op/policy.toml").read_text()
         apps = re.search(r"^\[apps\].*?^stacks = \[(.*?)\]", policy, re.M | re.S).group(1)
-        for stack in re.findall(r'"([^"]+)"', apps):  # what the agent may deploy, it may merge
-            self.assertIn(stack, am.APP_STACKS)
+        # what the agent may deploy, it may merge, and the other way round (HOM-417)
+        self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
 
     def test_codeowners_lists_class_c(self):
         lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()
@@ -371,6 +371,20 @@ class UnitTest(unittest.TestCase):
         r = review_run(status="failed")
         r["task"] += "\nVERDICT: pass"
         self.assertTrue(am.review_reasons([r], 87, SHA)[0])
+
+
+    def test_review_graph_walk_decides(self):
+        """HOM-398: a run with a graph walk is judged by its last transition, not a `done` step."""
+        def walked(last, verdict="done", status="done"):
+            r = review_run(verdict=verdict, status=status)
+            r["graphState"] = {"taken": ["start.next->review", "review.done->verdict", last]}
+            return r
+        self.assertEqual(am.review_reasons([walked("verdict.pass->end")], 87, SHA)[0], [])
+        # the verdict step reads `done` but the walk left elsewhere (an `if` is `done` on both ports)
+        for last in ("verdict.fail->retry", "retry.exhausted->failed", "review.done->verdict"):
+            self.assertTrue(am.review_reasons([walked(last)], 87, SHA)[0], last)
+        # a pass walk does not outvote a failed run status
+        self.assertTrue(am.review_reasons([walked("verdict.pass->end", status="failed")], 87, SHA)[0])
 
 
     def test_review_resumed_after_limit(self):

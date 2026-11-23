@@ -130,12 +130,12 @@ ATTACKS = [
     "diag 104 config extra", "diag 104 shell", "diag 104", "diag", "diag asus disk",
     "diag 104 ../config", "diag 104 config;id", "diag 101 docker --format", "diag 104 env",
     # app-deploy / app-diff: only stacks from the policy, never a path or a secret
-    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy spliit",
+    "app-deploy", "app-deploy homepage x", "app-deploy ../homepage", "app-deploy nieznany",
     "app-deploy vaultwarden", "app-deploy pve-op", "app-deploy claude-gate", "app-deploy Homepage",
-    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff spliit",
+    "app-deploy homepage/.env", "app-deploy .env", "app-deploy homepage.env", "app-diff nieznany",
     "app-deploy -f", "app-deploy /opt/homepage", "app-deploy homepage;id",
     "app-deploy $(id)", "app-deploy 101", "app-diff pve-op",
-    "app-rollback", "app-rollback spliit", "app-rollback ../homepage", "app-rollback homepage x",
+    "app-rollback", "app-rollback nieznany", "app-rollback ../homepage", "app-rollback homepage x",
     "app-rollback pve-op", "app-rollback /opt/homepage", "app-rollback homepage;id",
     # mkdir-app: CT 101 only, one plain new name
     "mkdir-app 104 x", "mkdir-app pve x", "mkdir-app 100 x", "mkdir-app 101 ../etc",
@@ -566,6 +566,16 @@ class ManifestValidation(unittest.TestCase):
         po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
         po.validate_manifest(m, "unattended-upgrades", POL, None)  # deploy-diff
 
+    def test_real_unattended_upgrades_manifest(self):
+        """HOM-420: the repo manifest covers CT 101-109 and passes the repo policy."""
+        with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
+            m = json.load(f)
+        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 110)])
+        targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
+        self.assertEqual(len(targets), 9)
+        with self.assertRaises(po.Deny):
+            po.validate_manifest(m, "unattended-upgrades", POL, NOON)   # CT 101, 102, 109
+
     def test_units_from_manifest_or_policy(self):
         ok = manifest(["104"], [
             fe("/etc/systemd/system/x.service", restart=["x.service"]),
@@ -629,6 +639,7 @@ class DeployBase(unittest.TestCase):
         self.sh("git", "init", "-q", "--bare", po.REPO_DIR)
         self.calls, self.ct, self.fail, self.runs_json = [], {}, set(), "[]"
         self.dirs, self.links, self.state = {}, {}, {}
+        self.timeouts = []
         self.services = ["homepage", "hoststats"]
         self.patches.append(mock.patch.object(po, "SLEEP", lambda s: None))
         self.patches[-1].start()
@@ -661,6 +672,7 @@ class DeployBase(unittest.TestCase):
         if argv[0] == "git":
             return REAL_RUN(argv, timeout, capture, env, text)
         self.calls.append(argv)
+        self.timeouts.append(timeout)
         out, rc = "", 0
         if "curl" in argv:
             out = self.runs_json
@@ -927,6 +939,10 @@ APP_ATTACKS = [
     app([ae("x", restart=["a b"])]), app([ae("x", restart="homepage")]),
     app([ae("x", restart=["$(id)"])]), app([ae("x", restart=["a", "b", "c", "d", "e"])]),
     app([ae("x", restart=["-f"])]), app([ae("x", restart=[1])]),
+    # build (HOM-417)
+    app([ae("x", build=["a b"])]), app([ae("x", build="beets")]), app([ae("x", build=["$(id)"])]),
+    app([ae("x", build=["-f"])]), app([ae("x", build=["--no-cache"])]), app([ae("x", build=[1])]),
+    app([ae("x", build=["a", "b", "c", "d", "e"])]),
     # structure
     app([ae("x", dest="/etc/passwd")]), app([ae("x", owner="0")]), app([ae("x"), ae("x")]),
     app([]), app([ae("x%d" % i) for i in range(41)]), app([ae("x")], post="rm -rf /"),
@@ -995,6 +1011,35 @@ class Drift(DeployBase):
         self.assertEqual(self.main("drift", "x")[0], 2)
         self.assertEqual(self.main("drift", "json", "x")[0], 2)
 
+    def test_claude_gate_files_on_pve_are_compared(self):
+        """HOM-420: claude-gate is owner-installed; drift reports a skipped install."""
+        files = {src: f"# {src}\n" for src, _, _ in po.GATE_FILES}
+        self.commit(files)
+        _, rows = self.rows()
+        r = rows["claude-gate"]
+        self.assertEqual((r["state"], r["kind"]), ("differs", "owner"))   # nothing installed
+        self.assertEqual(len(r["files"]), len(po.GATE_FILES))
+        for src, dest, mode in po.GATE_FILES:
+            path = po.HOST_ROOT + dest
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(files[src])
+            os.chmod(path, int(mode, 8))
+        _, rows = self.rows()
+        self.assertEqual(rows["claude-gate"]["state"], "ok")
+        self.commit({"scripts/jev/gate.py": "# new rules\n"})
+        first = self.sh("git", "-C", self.src, "log", "-1", "--format=%cI").strip()
+        _, rows = self.rows()
+        r = rows["claude-gate"]
+        self.assertEqual(r["state"], "differs")
+        self.assertEqual(r["files"], ["pve:/usr/local/lib/claude-gate/gate.py"])
+        self.assertEqual(r["oldest"], first)
+        os.chmod(po.HOST_ROOT + "/usr/local/sbin/claude-gate", 0o644)  # mode counts too
+        _, rows = self.rows()
+        self.assertEqual(len(rows["claude-gate"]["files"]), 2)
+        self.assertEqual(self.main("deploy", "claude-gate")[0], 3)   # still tier 3
+
+
 
 
 class AppPlan(unittest.TestCase):
@@ -1007,7 +1052,7 @@ class AppPlan(unittest.TestCase):
         ok = app([ae("docker-compose.yml"), ae("config/services.yaml", restart=["homepage"])])
         ct, files = po.validate_app_manifest(ok, "homepage", POL)
         self.assertEqual((ct, files[1]["dest"]), ("101", "/opt/homepage/config/services.yaml"))
-        for stack in ("spliit", "pve-op", "claude-gate", "vaultwarden"):
+        for stack in ("pve-op", "claude-gate", "vaultwarden"):
             with self.subTest(stack=stack), self.assertRaises(po.Deny):
                 po.validate_app_manifest(ok, stack, POL)
         pol = json.loads(json.dumps(POL))
@@ -1442,6 +1487,64 @@ class AppDeploy(DeployBase):
         self.hp_commit()
         self.assertEqual(self.main("app-deploy", "homepage")[0], 0)
         self.calls.clear()
+
+    def test_build_runs_only_for_changed_files_and_on_rollback(self):
+        """HOM-417: a changed file with "build" rebuilds its local image before up -d."""
+        m = {"ct": "101", "files": [ae("docker-compose.yml"),
+                                    ae("Dockerfile", build=["zbieracz"]),
+                                    ae("zbieracz/z.py", build=["zbieracz"], restart=["zbieracz"])]}
+        self.dirs[("101", "/opt/zdrowie")] = "1000"
+        self.services = ["zbieracz", "grafana"]
+
+        def zd(dockerfile="FROM a\n", code="print(1)\n", compose="services: {}\n"):
+            self.commit({"deploy/zdrowie/manifest.json": m, "deploy/zdrowie/Dockerfile": dockerfile,
+                         "deploy/zdrowie/zbieracz/z.py": code,
+                         "deploy/zdrowie/docker-compose.yml": compose})
+        zd()
+        # zdrowie is in the repo policy [apps] (HOM-417)
+        rc, out = self.main("app-deploy", "zdrowie")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("build zbieracz", out)
+        self.assertEqual(self.compose(), [
+            ["config", "-q"], ["config", "--services"], ["build", "--pull", "zbieracz"],
+            ["up", "-d"], ["restart", "zbieracz"],
+            ["ps", "-a", "--format", "{{.Service}} {{.State}}"]])
+        build = [c for c in self.calls if c[9:11] == ["build", "--pull"]][0]
+        self.assertEqual(self.timeouts[self.calls.index(build)], po.BUILD_TIMEOUT)
+        self.assertEqual(self.last()["units"], ["build zbieracz", "restart zbieracz"])
+        # compose file only: no build
+        zd(compose="services: {a: {}}\n")
+        self.calls.clear()
+        self.assertEqual(self.main("app-deploy", "zdrowie")[0], 0)
+        self.assertEqual([c for c in self.compose() if c[0] == "build"], [])
+        # Dockerfile changes: rebuilt, and the rollback rebuilds the old one
+        later = NOON + dt.timedelta(minutes=5)   # backups are named by time
+        zd(dockerfile="FROM b\n", compose="services: {a: {}}\n")
+        self.assertEqual(self.main("app-deploy", "zdrowie", now=later)[0], 0)
+        self.calls.clear()
+        rc, out = self.main("app-rollback", "zdrowie", now=later)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.ct[("101", "/opt/zdrowie/Dockerfile")][0], b"FROM a\n")
+        self.assertEqual(self.compose()[:3], [["config", "-q"], ["build", "--pull", "zbieracz"],
+                                              ["up", "-d"]])
+        # a failed build stops before up -d and points at app-rollback
+        zd(dockerfile="FROM c\n", compose="services: {a: {}}\n")
+        self.fail = {"build --pull zbieracz"}
+        self.calls.clear()
+        rc, out = self.main("app-deploy", "zdrowie")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("app-rollback zdrowie", out)
+        self.assertNotIn(["up", "-d"], self.compose())
+
+    def test_build_of_unknown_service_restores(self):
+        self.dirs[("101", "/opt/zdrowie")] = "1000"
+        self.services = ["grafana"]
+        self.commit({"deploy/zdrowie/manifest.json": {"ct": "101", "files": [
+            ae("Dockerfile", build=["zbieracz"])]}, "deploy/zdrowie/Dockerfile": "FROM a\n"})
+        rc, out = self.main("app-deploy", "zdrowie")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("unknown compose service(s): zbieracz", out)
+        self.assertNotIn(("101", "/opt/zdrowie/Dockerfile"), self.ct)
 
     def test_rollback_restores_old_and_removes_new(self):
         self.deployed()

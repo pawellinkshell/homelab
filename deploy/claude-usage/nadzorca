@@ -7,18 +7,31 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
   2. acts without a model where the rule is clear: `finished` → `claude stop`; `asking-owner`
      whose issue already has the label czeka-na-właściciela and a „Dla właściciela” comment →
      `claude stop`; `working`, `limit-or-error` → leave;
-  3. if fewer than PAR (4) sessions are live and `handoff-par --check` is ok, runs the
+  3. pace (HOM-383): the number of slots is `scripts/agent/pojemnosc` tempo(): the spare
+     capacity of the 5 h and weekly windows and the time to their reset, at most PAR
+     (NADZORCA_PAR, 4); no fresh reading or an error → PAR. A changed decision goes to the
+     ledger as ai-capacity.pace.decided; when it says `tanie` the model is told to prefer Sonnet.
+     If fewer sessions than the slots are live and `handoff-par --check` is ok, runs the
      executability matrix (HOM-382, `scripts/agent/macierz`: blocked_by, owner label, review
      limit, file collisions with open PRs and live sessions) and collects candidate issues only
      from its `executable: true` rows: the queue file first, then Linear, not skipped since their
      last update. Matrix error → no starts this tick (fail closed);
-  4. only when something needs a decision (asking-owner without a parked ask, stalled or
-     uncertain session, new candidates for a free slot) runs one short `claude -p` without
-     tools, settings or MCP: Sonnet, Opus only when a stalled/uncertain session's log has to
+  4. a `stalled` session of an issue is not judged by a model (HOM-396): the tick stops it and
+     starts a clean one with `handoff-par --od dobry` (restart from the last good state in the
+     event ledger; no good state yet → a plain handoff), same domain as the stalled title;
+     at most MAX_RESTARTS per issue in 24 h (state.json `restarts`), then the model judges it;
+  5. only when something needs a decision (asking-owner without a parked ask, uncertain
+     session, new candidates for a free slot) runs one short `claude -p` without
+     tools, settings or MCP: Sonnet, Opus only when an uncertain session's log has to
      be judged. The model answers in JSON; the script stops sessions, parks asks in Linear
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
      The script orders the starts: queue position, then Linear priority; the model's order only
      breaks a tie. A start whose paths cross an issue started earlier in the same tick waits.
+  5. quarantine (HOM-392): a matrix row blocked by the rule `budget` (too many Cezar runs, too
+     much Cezar cost or too many sessions since the owner last answered) and not yet waiting on
+     the owner gets the label czeka-na-właściciela and a „Dla właściciela” comment with the
+     report (runs, where they failed, diff of the last attempts; macierz.budget_report). The
+     owner removing the label starts a new budget (factory.owner_ask.answered).
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
 Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
@@ -62,6 +75,7 @@ LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/lin
 OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
 MACIERZ = os.environ.get("NADZORCA_MACIERZ", os.path.join(REPO, "scripts/agent/macierz"))
+POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", os.path.join(REPO, "scripts/agent/pojemnosc"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
 HANDOFF = os.environ.get("NADZORCA_HANDOFF", os.path.join(HOME, ".local/bin/handoff-par"))
 STATE_DIR = os.environ.get("NADZORCA_STATE", os.path.join(HOME, ".local/state/nadzorca"))
@@ -71,6 +85,7 @@ IGNORE = ("Kontynuuj zadania", "homelab-ea", "Właściciel · do zrobienia")
 WAIT_LABEL = "czeka-na-właściciela"
 ASK_MARK = "Dla właściciela"
 SNOOZE_MIN = 60          # a stalled/uncertain session the model chose to leave: ask again after
+MAX_RESTARTS = 2         # stalled restarts of one issue per 24 h before the model judges (HOM-396)
 SKIP_H = 12              # a skipped issue comes back after this, or at once when it is updated
 MAX_CANDIDATES = 6       # issues shown to the model per tick
 TEXT_CAP = 1500          # chars of description / last comment / log tail per item
@@ -173,7 +188,7 @@ def load_zdarzenie():
 
 class State:
     """state.json: skip {issue: {upd, until}}, snooze {session id: until}, kolejka [{issue, prompt}],
-    czeka {issue: since} (open owner asks, HOM-441)."""
+    czeka {issue: since} (open owner asks, HOM-441), tempo [sloty, tanie, okno] (last logged pace, HOM-383)."""
 
     def __init__(self, path=None):
         self.path = path or os.path.join(STATE_DIR, "state.json")
@@ -182,7 +197,7 @@ class State:
                 self.d = json.load(f)
         except (OSError, ValueError):
             self.d = {}
-        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", []), ("czeka", {})):
+        for k, v in (("skip", {}), ("snooze", {}), ("kolejka", []), ("czeka", {}), ("restarts", {})):
             self.d.setdefault(k, v)
 
     def save(self):
@@ -308,10 +323,22 @@ def wait_report(events, czeka, t, days=30, zd=None):
     return head
 
 
+def domain_of(name):
+    """Domain from a handoff title `HOM-5 · impl · #1` (impl when unknown)."""
+    parts = [p.strip() for p in (name or "").split("·")]
+    return parts[1] if len(parts) > 2 and parts[1] in DOMAINS else "impl"
+
+
+def restart_model(domain):
+    """Model of a restarted session, by the routing rule of the decision step."""
+    return "sonnet" if domain in ("docs", "research", "ops", "deploy") else "opus"
+
+
 def plan_sessions(sessions, linear, state, t):
     """Split live sessions into mechanical stops and items for the model.
-    Returns (stops, decide, busy): stops = [(id, issue, why)], decide = [item], busy = ids."""
-    stops, decide, busy = [], [], []
+    Returns (stops, decide, busy, restarts): stops = [(id, issue, why)], decide = [item],
+    busy = ids, restarts = [session] (stalled sessions of an issue, HOM-396)."""
+    stops, decide, busy, restarts = [], [], [], []
     snooze = state.d["snooze"]
     for s in sessions:
         if ignored(s.get("name")):
@@ -328,12 +355,19 @@ def plan_sessions(sessions, linear, state, t):
                 decide.append({**s, "issue": issue, "need": "asking-owner without a parked ask"})
             continue
         busy.append(sid)
+        if st == "stalled" and issue:
+            recent = [x for x in state.d["restarts"].get(issue, [])
+                      if parse_iso(x) > t - dt.timedelta(hours=24)]
+            state.d["restarts"][issue] = recent
+            if len(recent) < MAX_RESTARTS:
+                restarts.append({**s, "issue": issue})  # HOM-396: ledger, not a model
+                continue
         if st in ("stalled", "uncertain"):
             until = snooze.get(sid)
             if until and parse_iso(until) > t:
                 continue
             decide.append({**s, "issue": issue, "need": f"{st}: judge the log tail"})
-    return stops, decide, busy
+    return stops, decide, busy, restarts
 
 
 def candidates(linear, state, live_issues, matrix, limit=MAX_CANDIDATES, t=None):
@@ -408,9 +442,13 @@ def pick_model(decide):
     return "opus" if any(d["state"] in ("stalled", "uncertain") for d in decide) else "sonnet"
 
 
-def build_prompt(decide, cands, free, live):
-    parts = [f"Free slots: {free} of {PAR}. Live sessions: " +
+def build_prompt(decide, cands, free, live, pace=None):
+    slots = pace["sloty"] if pace else PAR
+    parts = [f"Free slots: {free} of {slots} (maximum {PAR}). Live sessions: " +
              (", ".join(f"{s.get('name')} ({s['state']})" for s in live) or "none") + "."]
+    if pace and pace.get("tanie"):
+        parts.append(f"Limit capacity is low ({pace.get('powod', '')}): prefer model sonnet and "
+                     "narrow, short tasks; opus only where code or design needs it.")
     if decide:
         parts.append("\n## Sessions to decide")
         for d in decide:
@@ -507,9 +545,85 @@ class Actions:
             return 0
         return self._macierz.log_changes(list(rows.values()), events, source="nadzorca")
 
+    def tempo(self):
+        """HOM-383: pace decision from scripts/agent/pojemnosc. Raises on error."""
+        mod = SourceFileLoader("pojemnosc_mod", POJEMNOSC)
+        m = module_from_spec(spec_from_loader("pojemnosc_mod", mod))
+        mod.exec_module(m)
+        t = dt.datetime.now().timestamp()
+        return m.tempo(m.pace_readings(t), t, PAR)
+
+    def restart(self, r):
+        """HOM-396: a clean session for a stalled one, from the last good state of the ledger;
+        handoff exit 2 (no restart point yet) → a plain handoff."""
+        if self.dry:
+            return 0, "dry-run"
+        domain = domain_of(r.get("name"))
+        prompt = (f"The previous session {r['id']} on {r['issue']} stalled ({cap(r.get('reason', ''), 120)}) "
+                  "and the supervisor stopped it. Continue from the last good state in the issue "
+                  "state block; do not repeat what the stalled session tried. " + TAIL)
+        base = [HANDOFF, "--model", restart_model(domain), "--issue", r["issue"], "--domain", domain]
+        code, out, err = self.runner(base + ["--od", "dobry", prompt])
+        if code == 2:
+            code, out, err = self.runner(base + [prompt])
+        return code, (out or err).strip()
+
+    def budget_ask(self, issue, events):
+        """HOM-392: the quarantine ask for an issue over budget, or None (macierz decides)."""
+        m = getattr(self, "_macierz", None)
+        if not m:
+            return None
+        b = m.budget(events, issue)
+        over = m.over_budget(b)
+        return m.budget_report(issue, b, over) if over else None
+
     def log_tail(self, sid):
         code, out, _ = self.runner([CLAUDE, "logs", sid])
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
+
+
+PACE = "ai-capacity.pace.decided"   # HOM-383, type defined in scripts/agent/zdarzenie
+
+
+def pace_of(act, state, ledger, rec):
+    """HOM-383: the pace decision (dict) or None (no tempo / error → PAR, as before).
+    Kept in rec["tempo"]; a decision that differs from the last one goes to the ledger."""
+    fn = getattr(act, "tempo", None)
+    if fn is None:
+        return None
+    try:
+        pace = fn()
+    except Exception as e:  # noqa: BLE001 - no pace = the fixed maximum, the handoff brakes stay
+        rec["notes"].append(f"tempo: {cap(str(e), 200)}")
+        return None
+    okna = pace.get("okna") or {}
+    rec["tempo"] = {"sloty": pace["sloty"], "max": pace["max"], "okno": pace["okno"],
+                    "tanie": pace["tanie"], **{f"pct_{o}": w["pct"] for o, w in okna.items()}}
+    key = [pace["sloty"], pace["tanie"], pace["okno"]]
+    if state.d.get("tempo") != key:
+        ledger(PACE, None, None, powod=pace["powod"], **rec["tempo"])
+        if not getattr(act, "dry", False):
+            state.d["tempo"] = key
+    return pace
+
+
+def quarantine(matrix, events, act, ledger, rec):
+    """HOM-392: park every issue the matrix blocks on its budget and the owner does not know of
+    yet (no rule owner-wait). The label then holds it (owner-wait) until the owner removes it."""
+    for issue in sorted(matrix, key=lambda i: int(i.split("-")[1])):
+        rules = {x["rule"] for x in matrix[issue].get("reasons") or []}
+        if "budget" not in rules or "owner-wait" in rules:
+            continue
+        ask = act.budget_ask(issue, events)
+        if not ask:
+            continue
+        note = act.park(issue, ask)
+        ledger("OWNER_ASKED", issue, None, why="budget", note=note,
+               reasons=[x["detail"] for x in matrix[issue]["reasons"] if x["rule"] == "budget"],
+               ask=hashlib.sha256(ask.strip().encode()).hexdigest()[:12])
+        rec.setdefault("quarantined", []).append(issue)
+        if note:
+            rec["notes"].append(f"{issue}: {note}")
 
 
 def tick(sessions, linear, state, act, t=None, model_call=ask_model):
@@ -517,16 +631,30 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     t = t or now()
     rec = {"ts": iso(t), "stopped": [], "started": [], "skipped": [], "notes": [], "model": None,
            "cost_usd": None}
-    stops, decide, busy = plan_sessions(sessions, linear, state, t)
+    stops, decide, busy, restarts = plan_sessions(sessions, linear, state, t)
     ledger = (lambda *a, **k: None) if getattr(act, "dry", False) else zdarzenie
     for sid, issue, why in stops:
         if act.stop(sid):
             rec["stopped"].append(f"{sid} {issue or '?'} ({why})")
             ledger("SESSION_STOPPED", issue, sid, why=why)
+    for r in restarts:  # HOM-396: stalled → stop, restart from the last good state
+        if not act.stop(r["id"]):
+            rec["notes"].append(f"{r['issue']}: stop {r['id']} failed, no restart")
+            continue
+        rec["stopped"].append(f"{r['id']} {r['issue']} (stalled)")
+        ledger("SESSION_STOPPED", r["issue"], r["id"], why="stalled: restart from last good state")
+        code, msg = act.restart(r)
+        state.d["restarts"].setdefault(r["issue"], []).append(iso(t))
+        if code == 0:
+            rec.setdefault("restarted", []).append(f"{r['issue']} {domain_of(r.get('name'))}")
+        else:
+            busy.remove(r["id"])
+            rec["notes"].append(f"{r['issue']}: restart exit {code}: {cap(msg, 160)}")
     track_waits(linear, state, ledger, t, rec)
     live = [s for s in sessions if s["id"] in busy]
     live_issues = {issue_of(s.get("name")) for s in sessions if not ignored(s.get("name"))} - {None}
-    free = PAR - len(busy)
+    pace = pace_of(act, state, ledger, rec)
+    free = (pace["sloty"] if pace else PAR) - len(busy)
     cands = []
     if free > 0:
         code, msg = act.check()
@@ -538,13 +666,18 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
                 rec["notes"].append(f"macierz: {cap(str(e), 200)}")
             if matrix is not None:
                 act.log_matrix(matrix, events)
+                quarantine(matrix, events, act, ledger, rec)
                 rec["matrix"] = {st: sum(1 for r in matrix.values() if r["status"] == st)
                                  for st in ("ready", "queue", "blocked", "running")}
                 cands = candidates(linear, state, live_issues, matrix, t=t)
         else:
             rec["notes"].append(f"handoff --check exit {code}: {cap(msg, 160)}")
     if not decide and not cands:
-        rec["summary"] = "bez zmian" if not rec["stopped"] else f"zatrzymane: {len(rec['stopped'])}"
+        done = [f"{w}: {len(rec.get(k) or [])}" for k, w in (("stopped", "zatrzymane"),
+                                                              ("quarantined", "kwarantanna"),
+                                                              ("restarted", "wznowione"))
+                if rec.get(k)]
+        rec["summary"] = ", ".join(done) or "bez zmian"
         return rec
     for d in decide:
         if d["state"] in ("stalled", "uncertain"):
@@ -557,7 +690,8 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
     model = pick_model(decide)
     rec["model"] = model
     try:
-        reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live), model)
+        reply, rec["cost_usd"] = model_call(build_prompt(decide, cands, max(free, 0), live, pace),
+                                            model)
     except (RuntimeError, ValueError) as e:
         rec["notes"].append(f"model: {cap(str(e), 200)}")
         rec["summary"] = "błąd decyzji modelu"
@@ -646,7 +780,10 @@ def line(rec):
     bits = [rec["ts"][:16], rec.get("model") or "-",
             f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
             rec.get("summary", "")]
-    for k in ("stopped", "started", "skipped", "answered", "notes"):
+    if rec.get("tempo"):
+        bits.append("tempo: %s/%s%s" % (rec["tempo"]["sloty"], rec["tempo"]["max"],
+                                        " tanie" if rec["tempo"]["tanie"] else ""))
+    for k in ("stopped", "started", "skipped", "quarantined", "answered", "notes"):
         if rec.get(k):
             bits.append(f"{k}: " + "; ".join(rec[k]))
     return " | ".join(b for b in bits if b)

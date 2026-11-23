@@ -1,0 +1,15 @@
+{
+  "description": "Firefly III stack in CT 101 (pve-op app-deploy, HOM-417): Firefly, data importer, bank-sync, dokumenty, paragony, nakladka, cron, Tailscale sidecar. Not here: .env, eb-private.pem, sekrety/, importer/, stan/, pgdata/, ts-state/ (secrets and app data).",
+  "ct": "101",
+  "files": [
+    {"src": "docker-compose.yml", "mode": "0644"},
+    {"src": "cron.py", "mode": "0644", "restart": ["cron"]},
+    {"src": "eb_sync.py", "mode": "0644", "restart": ["bank-sync"]},
+    {"src": "dokumenty.py", "mode": "0644", "restart": ["dokumenty"]},
+    {"src": "paragony.py", "mode": "0644", "restart": ["paragony"]},
+    {"src": "paragony.js", "mode": "0644", "restart": ["paragony"]},
+    {"src": "nakladka/nginx.conf", "mode": "0644", "restart": ["nakladka"]},
+    {"src": "nakladka/dokumenty.js", "mode": "0644"},
+    {"src": "ts-config/serve.json", "mode": "0644", "restart": ["tailscale"]}
+  ]
+}

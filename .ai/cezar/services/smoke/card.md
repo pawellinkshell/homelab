@@ -1,0 +1,36 @@
+---
+type: Module
+description: deploy/smoke in CT 103: smoke every 30 min, renowacja (Renovate deploys + rollback), drift check, image cleanup.
+service: smoke
+domain: platform
+code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
+docs: [deploy/smoke/README.md, docs/aktualizacje.md]
+generated: {by: claude-code/homelab, at: 2026-11-23T09:40:00Z}
+stale_after: 2027-02-18T00:00:00Z
+---
+# Smoke and deployments (service card)
+
+Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev scoring and the known-object list stay in card [updates](../../../okf/updates.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+
+## Facts
+- Host stack in CT 103 (`/usr/local/lib/homelab-smoke`, `ssh pve-op deploy smoke`); `deploy/smoke/*.py` are copies of `scripts/smoke/*` kept identical by `test_smoke_copy.py`.
+- `homelab-smoke.timer` (`*:7/30`): `smoke.py` all stacks → `/var/lib/claude-usage/smoke.json` (served on `192.168.51.15:8770`) → tile „Testy działania”.
+- `homelab-renowacja.timer` (`*:20/30`, skips 01:30–05:00): new renovate[bot] commits → `wdroz.py <stack>` (app-deploy + smoke, rollback on ❌, PR comment; ❌ = Linear issue + revert PR + stack held). Immich and Pocket ID are `RECZNE` (HOM-420): they migrate the DB on start, so never auto-deployed or rolled back.
+- `homelab-drift.timer` (09:40): one `ssh pve-op drift json` → `drift.json` → tile „Zgodność wdrożeń”.
+- `homelab-sprzatanie.timer` (Sun 07:10): removes images unused ≥7 days over `ssh docker`.
+- App checks go through the gate [bramka](../bramka/card.md); `test_smoke.py` fails on a direct app port.
+
+## Do
+1. Change: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`, PR, `ssh pve-op deploy smoke`.
+2. Deploy any `[apps]` stack: `python3 scripts/smoke/wdroz.py <stack>`. Stacks without a smoke test (`NO_SMOKE` in `wdroz.py`, e.g. zdrowie, beets, immich-power-tools since HOM-417/HOM-492) get container health only plus a manual hint.
+
+## Don't
+- Never point a check at an app port; never deploy a stack held by an open renowacja issue.
+
+## Check
+- `python3 scripts/smoke/smoke.py <stack>`; `curl -s http://192.168.51.15:8770/smoke.json`.
+
+## Glossary
+- **renowacja**: the Renovate deploy loop (HOM-213).
+- **wdroż**: one deploy with smoke and rollback (`wdroz.py`).
+- **dryf**: a component on a host older than `main` (drift).

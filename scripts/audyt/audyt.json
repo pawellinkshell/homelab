@@ -3210,8 +3210,8 @@
   },
   {
    "kind": "other",
-   "desc": "pve-op drift nie porównuje deploy/claude-gate; pominięta instalacja jest cicha (HOM-412), tylko ręczne przypomnienie.",
-   "severity": "med",
+   "desc": "Zamknięte w HOM-420: pve-op drift porównuje pliki claude-gate na pve (wiersz claude-gate, instaluje właściciel); kopii claude-gate-check na ASUS nie sprawdza.",
+   "severity": "low",
    "area": "dostep-do-hostow",
    "id": "R08",
    "issue": "HOM-420"
@@ -3312,19 +3312,19 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "deploy/unattended-upgrades/manifest.json targets 101-105,109: brak 106 nas, 107 lab, 108 bramka (konfig tylko przy utworz-ct.sh).",
-   "severity": "med",
+   "desc": "Zamknięte w HOM-420: deploy/unattended-upgrades/manifest.json obejmuje CT 101-109 (pve-op: cel 106, MAX_TARGETS 10), drift widzi rozjazd konfiguracji.",
+   "severity": "low",
    "area": "aktualizacje",
    "id": "R23",
    "issue": "HOM-420"
   },
   {
    "kind": "manual-to-automate",
-   "desc": "Poza auto-merge: immich, firefly, spliit, zdrowie, vaultwarden, filebrowser, pocket-id, beets, tailnet, wymiana: owner merge i ręczne wdroz.py.",
+   "desc": "Poza auto-merge Renovate i renowacja AUTO: immich, firefly, spliit, zdrowie, vaultwarden, filebrowser, pocket-id, beets, tailnet, immich-power-tools; owner merge i ręczne wdroz.py.",
    "severity": "med",
    "area": "aktualizacje",
    "id": "R24",
-   "issue": "HOM-417"
+   "issue": "HOM-492"
   },
   {
    "kind": "other",
@@ -3353,14 +3353,6 @@
    "severity": "low",
    "area": "monitoring",
    "id": "R28"
-  },
-  {
-   "kind": "manual-to-automate",
-   "desc": "Obraz terminy buduje się ręcznie (build --pull); app-deploy go nie przebudowuje po zmianie Dockerfile.",
-   "severity": "low",
-   "area": "paperless",
-   "id": "R31",
-   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3392,11 +3384,11 @@
   },
   {
    "kind": "other",
-   "desc": "firefly, spliit bez manifest.json i poza [apps] pve-op: wdrożenie ręczne przez ssh docker; nie w renowacja AUTO.",
+   "desc": "firefly, spliit: w [apps] pve-op (HOM-417), ale nie w renowacja AUTO ani w auto-merge Renovate.",
    "severity": "med",
    "area": "finanse",
    "id": "R36",
-   "issue": "HOM-417"
+   "issue": "HOM-492"
   },
   {
    "kind": "manual-to-automate",
@@ -3407,19 +3399,11 @@
   },
   {
    "kind": "manual-to-automate",
-   "desc": "immich poza renowacja AUTO: aktualizacje Renovate wdrażane ręcznie.",
-   "severity": "med",
+   "desc": "Decyzja HOM-420: immich i pocket-id celowo poza renowacja AUTO (RECZNE): migracje bazy przy starcie, app-rollback nie cofa bazy; wdrożenie ręczne, drift pokazuje zaległość.",
+   "severity": "low",
    "area": "immich",
    "id": "R40",
    "issue": "HOM-420"
-  },
-  {
-   "kind": "other",
-   "desc": "immich-power-tools bez manifest.json, poza pve-op [apps]; wdrożenie ręczne.",
-   "severity": "low",
-   "area": "immich",
-   "id": "R41",
-   "issue": "HOM-417"
   },
   {
    "kind": "other",
@@ -3430,34 +3414,10 @@
   },
   {
    "kind": "other",
-   "desc": "beets i filebrowser bez manifest.json i poza [apps] pve-op: wdrożenie ręczne (ssh docker). Mają tylko README/compose.",
-   "severity": "med",
-   "area": "media",
-   "id": "R43",
-   "issue": "HOM-417"
-  },
-  {
-   "kind": "other",
-   "desc": "vaultwarden: brak manifest.json i brak w pve-op [apps]; wdrożenie ręczne. HOM-359 planuje przeniesienie do CT 109.",
-   "severity": "med",
-   "area": "vaultwarden",
-   "id": "R46",
-   "issue": "HOM-417"
-  },
-  {
-   "kind": "other",
    "desc": "INVITATIONS_ALLOWED domyślnie true: zaproszenie do organizacji pozwala założyć konto mimo SIGNUPS_ALLOWED=false (karta).",
    "severity": "low",
    "area": "vaultwarden",
    "id": "R47"
-  },
-  {
-   "kind": "other",
-   "desc": "zdrowie bez manifest.json i poza pve-op [apps]: wdrożenie ręczne (karta to potwierdza).",
-   "severity": "med",
-   "area": "zdrowie",
-   "id": "R48",
-   "issue": "HOM-417"
   },
   {
    "kind": "manual-to-automate",
@@ -3532,22 +3492,6 @@
    "severity": "low",
    "area": "glos",
    "id": "R62"
-  },
-  {
-   "area": "cykl-zmian",
-   "kind": "okf-vs-code",
-   "severity": "med",
-   "desc": "Klasa B w scripts/agent/automerge (APP_STACKS) obejmuje beets, filebrowser, firefly, immich-power-tools, a pve-op [apps] stacks ich nie ma: agent może scalić PR, ale nie może go wdrożyć (ręczne wdrożenie).",
-   "id": "R63",
-   "issue": "HOM-417"
-  },
-  {
-   "area": "aktualizacje",
-   "kind": "manual-to-automate",
-   "severity": "med",
-   "desc": "Stosy bez manifest.json (firefly, spliit, zdrowie, vaultwarden, beets, filebrowser, immich-power-tools) wdraża się ręcznie (wdroz.py lub właściciel); brak drift i app-rollback.",
-   "id": "R64",
-   "issue": "HOM-417"
   },
   {
    "area": "sesje-agentow",
@@ -4421,6 +4365,21 @@
   },
   "ct103-owner-inbox.timer": {
    "name": "Właściciel: start sesji do próśb",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-metryki.timer": {
+   "name": "Metryki fabryki: tydzień do P-HOM-16",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-macierz-stan.timer": {
+   "name": "Historia stanu zadań (replay macierzy)",
+   "area": "sesje-agentow",
+   "host": "CT 103"
+  },
+  "ct103-higiena.timer": {
+   "name": "Higiena repo (przegląd co tydzień)",
    "area": "sesje-agentow",
    "host": "CT 103"
   }

@@ -18,6 +18,9 @@
    - a green PR ready to merge (HOM-397): MERGEABLE, CI green on the head, a REVIEW_PASS of that
      head in the event ledger at least READY_AFTER_MIN old (automerge had its chance); once per SHA.
    No phone notice for red CI itself: it goes back to an agent (3.).
+   A merged PR with `Closes HOM-xx` that is not in the event ledger (an owner merge in GitHub,
+   HOM-494) gets PR_MERGED there, source pr-powiadomienia, once per PR (key pr+sha = head SHA,
+   the one automerge records); merges 10 min–6 h old, so automerge's own event comes first.
 3. Red CI back to an agent (HOM-397), non-draft non-Renovate PRs whose head's newest finished
    run is red (CI_FAILED in the ledger once per head SHA):
    - a live session on the branch (heartbeat < 30 min) gets a context note with the trimmed
@@ -70,6 +73,8 @@ AUTOFIX_MAX = 3                # CI fix sessions per PR before the owner is aske
 CIFIX_RETRY_MIN = 15           # a refused CI fix handoff is retried after this
 CIFIX_STALE_H = 3              # a fix session that left the same red head this long has failed
 READY_AFTER_MIN = 10           # a REVIEW_PASS this old on an open PR: automerge did not take it
+MERGE_GRACE_MIN = 10           # a merge younger than this may still get automerge's PR_MERGED (HOM-494)
+MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long outage): ts would lie
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer
 LOG_CHARS = 3000
@@ -348,6 +353,60 @@ def review_passes(path=None):
     return out
 
 
+def ledger_merges(path=None):
+    """{(pr, head sha)} of the PR_MERGED events in the ledger (HOM-494)."""
+    out = set()
+    try:
+        with open(path or LEDGER, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    if e.get("type") == "PR_MERGED":
+                        d = e.get("data") or {}
+                        out.add((int(d["pr"]), str(d["sha"])))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def merges_to_record(merged, known, now):
+    """Merged PRs with `Closes HOM-xx` that are not in the ledger yet (HOM-494): owner merges in
+    GitHub, which automerge never saw. [(pr, issue)]. Pure.
+
+    `known`: ledger_merges(). A merge younger than MERGE_GRACE_MIN waits for the next run (automerge
+    writes its PR_MERGED right after `gh pr merge`); one older than MERGE_MAX_AGE_H is skipped, so
+    the first run and a long outage do not put old merges into this week's metrics."""
+    out = []
+    for p in sorted(merged, key=lambda p: p["number"]):
+        m = re.search(r"\bCloses (HOM-\d+)\b", p.get("body") or "")
+        sha = p.get("headRefOid")
+        if not m or not sha or (p["number"], sha) in known:
+            continue
+        try:
+            at = dt.datetime.fromisoformat(p["mergedAt"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, AttributeError, ValueError):
+            continue
+        if now - MERGE_MAX_AGE_H * 3600 <= at <= now - MERGE_GRACE_MIN * 60:
+            out.append((p, m.group(1)))
+    return out
+
+
+def record_merges(merged, now, known=None, write=None):
+    """PR_MERGED (source pr-powiadomienia) for each merges_to_record() PR; the ledger key
+    pr+sha keeps it once per PR, also against automerge. Returns the PR numbers written."""
+    known = ledger_merges() if known is None else known
+    write = write or zdarzenie
+    done = []
+    for p, issue in merges_to_record(merged, known, now):
+        by = (p.get("mergedBy") or {}).get("login")
+        if write("PR_MERGED", issue, przyczyna="REVIEW_PASS pr=%d sha=%s" % (p["number"], p["headRefOid"]),
+                 pr=p["number"], sha=p["headRefOid"], merged_by=by, merged_at=p["mergedAt"]):
+            done.append(p["number"])
+    return done
+
+
 # --- OKF merge driver ---
 
 def okf_merge_text(base, ours, theirs):
@@ -584,7 +643,7 @@ def main(argv):
         r = git(["ls-remote", "origin", "refs/heads/main"], timeout=60)
         main_sha = (r.stdout.split() or [None])[0]
         merged = gh_json(["pr", "list", "--state", "merged", "--limit", str(MERGED_LIMIT),
-                          "--json", "number,title,author,url"])
+                          "--json", "number,title,author,url,body,headRefOid,mergedAt,mergedBy"])
         open_prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
                             "number,title,headRefName,headRefOid,mergeable,author,isDraft,url"])
         runs = gh_json(["run", "list", "--limit", "100", "--json",
@@ -632,6 +691,16 @@ def main(argv):
         if cifix:
             entry["cifix"] = cifix
         write_json(state_path, state)
+    if proba:
+        for p, issue in merges_to_record(merged, ledger_merges(), now):
+            print("ledger:%d | PR_MERGED %s %s" % (p["number"], issue, p["headRefOid"][:7]))
+    else:
+        try:
+            written = record_merges(merged, now)
+        except Exception as e:  # noqa: BLE001 — the ledger never stops notifications
+            written = {"error": type(e).__name__}
+        if written:
+            entry["ledger"] = written
     if "merged" not in state:  # first run: what is merged already is not news
         state["merged"] = sorted(p["number"] for p in merged)
     items = pending(state, merged, open_prs, runs, main_sha, watch_state, heartbeats, now, fixed,
@@ -656,7 +725,7 @@ def main(argv):
     write_json(state_path, record(state, done, open_numbers))
     entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
                  sent=[i["key"] for i in done])
-    if items or entry.get("scan_error") or entry.get("autofix") or entry.get("cifix"):
+    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "ledger")):
         log(entry)
     return 0
 

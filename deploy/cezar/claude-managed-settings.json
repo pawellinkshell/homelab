@@ -10,6 +10,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /usr/local/lib/jev-gate/macierz-akcji.py",
+            "timeout": 15
+          }
+        ]
       }
     ]
   }

@@ -1,0 +1,5 @@
+# Build context = /opt/zdrowie, which also holds data (influxdb/, grafana-dane/, sekrety/).
+# Send only what the Dockerfile copies (BuildKit reads <Dockerfile>.dockerignore, HOM-417).
+*
+!requirements.txt
+!zbieracz/*.py

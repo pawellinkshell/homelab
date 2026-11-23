@@ -5,19 +5,23 @@ service: filebrowser
 domain: personal-data
 code_refs: [deploy/filebrowser/**, .ai/cezar/services/filebrowser/events.yaml, .ai/cezar/services/filebrowser/invariants.yaml, .ai/cezar/services/filebrowser/agent.yaml]
 docs: [docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 stale_after: 2027-02-18T00:00:00Z
+sources:
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L7", x-homelab-sha: "68392054c65a"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/filebrowser/docker-compose.yml#L19", x-homelab-sha: "33436c4ca97e"}
 ---
 # FileBrowser Quantum (service card)
 
 Context „Media” (`media`) of domain personal-data. Shared media facts (memory, uploads, Spotify, beets pipeline) stay in card [media](../../../okf/media.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090` (LAN address only, invariant `lan-only-on-ct101`; no Tailscale node); HTTPS through `https://lab.home:8090`.
+- CT 101 `/opt/filebrowser`, `http://192.168.51.12:8090`[^c-port] (LAN address only, invariant `lan-only-on-ct101`; no Tailscale node); HTTPS through `https://lab.home:8090`.
+- Image pin `gtstef/filebrowser:2.0.2-stable`[^c-image].
 - Mounts: `/mnt/crucial/media` (`/srv`), `dokumenty/consume` (`/do-importu`), `dokumenty/do-konwersji`, `dokumenty/do-druku`; cache `/mnt/crucial/cache/filebrowser` (no backup).
 - It is the upload door for three events: `media.film.uploaded` ([jellyfin](../jellyfin/card.md)), `media.track.uploaded` ([beets](../beets/card.md)) and `scan.uploaded` ([paperless](../paperless/card.md)).
 - OIDC (HOM-231): Pocket ID login only via `https://lab.home:8090`; client in `/opt/filebrowser/.env`, CA via `SSL_CERT_DIR`; password `admin` stays as fallback; group `filebrowser_admin` = admin.
-- No `manifest.json`, not in pve-op `[apps]`; Renovate PRs only stable tags (owner merges), copied over `ssh docker`.
+- In pve-op `[apps]` with `manifest.json` (HOM-417, compose only): `ssh pve-op app-deploy filebrowser`. `data/config.yaml` stays by hand (pve-op never writes app data dirs, like `wymiana`); `homelab-ca.crt` must exist in `/opt/filebrowser` before `up`. Renovate PRs only stable tags (owner merges).
 - Backup: `/opt/filebrowser` in vzdump CT 101; media and documents by the nightly-backup PBS jobs (`generated.md`).
 
 ## Do

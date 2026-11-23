@@ -7,7 +7,7 @@ generated: {by: service-facts/1}
 # beets: generated facts
 
 ## Stack
-- Host: no `deploy/beets/manifest.json`; deployed by hand (host: see the card)
+- Host: CT 101, `/opt/beets` (manifest `deploy/beets/manifest.json`, `ssh pve-op app-deploy beets`)
 - Containers (2): `beets`, `essentia`
 
 ## Containers
@@ -31,7 +31,7 @@ generated: {by: service-facts/1}
 
 ## Deployed files
 
-- none in manifest
+- `docker-compose.yml`, `Dockerfile`, `Dockerfile.dockerignore`, `config/config.yaml` (restart beets), `inbox-loop.sh` (restart beets), `preclean.py` (restart beets), `libnorm.py` (restart beets), `enrich.py` (restart beets), `extras.py` (restart beets), `analysis.py` (restart beets), `discogsfill.py` (restart beets), `identify.py` (restart beets), `recordings.py` (restart beets), `spotifylib.py` (restart beets), `essentia/Dockerfile`, `essentia/requirements.txt`, `essentia/requirements-shazam.txt`, `essentia/analyze.py`, `essentia/shazam.py`
 
 ## Homepage tiles
 
@@ -39,6 +39,6 @@ generated: {by: service-facts/1}
 
 ## Backup
 
-- host unknown here: check its vzdump by hand
+- CT 101 disk (`./data`, databases under `/opt/beets`): nightly vzdump (`all=1`)
 - `/mnt/crucial/media` → PBS `host/media-library-auto` (archive `library.pxar`, `deploy/nightly-backup/immich-pbs-backup`)
 - No nightly copy found for: `/mnt/crucial/cache/muzyka-odlozone`

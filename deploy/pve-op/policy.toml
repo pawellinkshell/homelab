@@ -24,8 +24,11 @@ components = ["update-report", "glances", "cezar", "unattended-upgrades", "vzdum
 # lists them.
 cts = ["101", "109"]
 # bramka left for CT 108 (HOM-309): root `deploy bramka`, so agents cannot read its credentials.
+# HOM-417: firefly, spliit, zdrowie, beets, filebrowser, immich-power-tools joined; vaultwarden
+# stays manual (owner decision in card vaultwarden: the password vault is deployed by hand).
 stacks = ["homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "wymiana", "glos", "pytania",
-          "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza"]
+          "tailnet", "pocket-id", "immich", "metryki", "wud-krytyczne", "wiedza", "firefly", "spliit", "zdrowie",
+          "beets", "filebrowser", "immich-power-tools"]
 
 [asus]
 # asus-poweroff: the key and forced command of deploy/nightly-backup/pbs-poweroff; runs only
@@ -108,6 +111,11 @@ read_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service", "nftabl
 restart_units = ["actions.runner.pawellinkshell-homelab.gh-runner.service"]
 apt_upgrade = true
 snapshot = true
+
+[targets.106]
+kind = "ct"          # nas: Samba on /mnt/szybki (HOM-281); bind mount, so no snapshot (HOM-420)
+read_units = ["smbd.service", "nftables.service", "unattended-upgrades.service"]
+apt_upgrade = true
 
 [targets.107]
 kind = "ct"          # lab: Caddy reverse proxy + homelab CA, lab.home (HOM-230)

@@ -12,7 +12,7 @@
     "homepage": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
     "deploy-docs": {"kind": "static", "stage": "checks", "builtin": true, "what": "a deploy/ change ships docs (docs/** or *.md) in the same PR; skipped for Renovate"},
-    "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_*.py"], "what": "service folder scripts (scripts/okf)"},
+    "service-folder-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/okf/test_*.py", "scripts/agent/test_kontekst.py"], "what": "service folder scripts (scripts/okf) and the Bounded Context mapping (HOM-381)"},
     "check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_*.py"], "what": "unit tests of the checks themselves"},
     "okf-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_okf.py"], "what": "check_okf.py tests"},
     "homepage-check-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/test_check_homepage.py"], "what": "check_homepage.py tests"},
@@ -20,6 +20,7 @@
     "claude-gate-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/claude-gate/test_claude_gate.py"], "what": "claude-gate lanes"},
     "hoststats-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/homepage/hoststats/test_*.py"], "what": "Homepage hoststats"},
     "agent-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_*.py"], "what": "agent scripts (handoff, pr-review, automerge, zdarzenie, ...)"},
+    "macierz-replay": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/check_macierz_replay.py"], "what": "executability matrix replay (HOM-384): the new macierz decides the last 14 days of ledger and issue state history; differences against what happened and the base version are printed, a crash fails; skipped without the ledger (CI, CT 104)"},
     "homepage-scripts-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/homepage/test_*.py"], "what": "Homepage screenshot scripts"},
     "host-op-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/host-op/test_hostop.py"], "what": "Cezar host-op checker"},
     "jev-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/jev/test_*.py"], "what": "Jev"},
@@ -37,6 +38,7 @@
     "audyt-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/audyt/test_*.py"], "what": "audit pages: generator, tile map from services.yaml, built pages up to date (buduj.py --sprawdz, HOM-447, HOM-466)"},
     "bramka-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/bramka/test_*.py"], "what": "agent gate, HA admin allow-list"},
     "smoke-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/smoke/test_*.py", "deploy/smoke/test_*.py"], "what": "smoke, wdroz, renowacja and the deploy/smoke copy"},
+    "higiena-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/higiena/test_*.py"], "what": "repo hygiene review (HOM-405): detectors, cycle, workflow contract"},
     "eval-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_grade.py"], "what": "agent eval grader"},
     "gates-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/eval/test_gates.py"], "what": "dangerous commands stay stopped by both gates (HOM-192)"},
     "hook-tests": {"kind": "behavioral", "stage": "checks", "run": [".claude/hooks/test_*.py"], "what": "Claude Code hooks"},
@@ -85,7 +87,7 @@
     {
       "id": "service-folder",
       "name": "Cezar service folder or domain (HOM-380)",
-      "paths": [".ai/cezar/services/*", ".ai/cezar/domains/*", "scripts/okf/*"],
+      "paths": [".ai/cezar/services/*", ".ai/cezar/domains/*", "scripts/okf/*", ".ai/cezar/obszary.yaml"],
       "static": ["service-facts", "syntax"],
       "behavioral": ["service-folder-tests"],
       "cross": ["pr-review"],
@@ -111,6 +113,15 @@
       "review": ["New exit codes, ledger events and flags are in the agent-workflow card; a ledger or notification failure never changes the script's result"]
     },
     {
+      "id": "macierz",
+      "name": "executability matrix (scripts/agent/macierz, HOM-382)",
+      "paths": ["scripts/agent/macierz", "scripts/agent/pojemnosc"],
+      "static": ["syntax"],
+      "behavioral": ["agent-tests", "macierz-replay"],
+      "cross": ["pr-review"],
+      "review": ["The PR description quotes the macierz-replay summary from CT 103 and explains every `start`, `decyzja` and `wersje` difference as intended"]
+    },
+    {
       "id": "script",
       "name": "other script (scripts/**)",
       "paths": ["scripts/*"],
@@ -124,6 +135,7 @@
     {"id": "finanse", "name": "finance scripts", "paths": ["scripts/finanse/*"], "static": ["syntax"], "behavioral": ["finanse-tests"], "cross": ["pr-review"], "review": []},
     {"id": "smart-home", "name": "smart home scripts", "paths": ["scripts/smart-home/*"], "static": ["syntax"], "behavioral": ["smart-home-tests"], "cross": ["pr-review"], "review": []},
     {"id": "smoke", "name": "smoke and deploy scripts", "paths": ["scripts/smoke/*", "deploy/smoke/*"], "static": ["syntax"], "behavioral": ["smoke-tests"], "cross": ["pr-review"], "review": ["scripts/smoke and deploy/smoke stay equal (test_smoke_copy.py)"]},
+    {"id": "higiena", "name": "repo hygiene review", "paths": ["scripts/higiena/*", ".ai/cezar/workflows/higiena.yaml"], "static": ["syntax"], "behavioral": ["higiena-tests"], "cross": ["pr-review"], "review": ["the review stays read-only: no repo change, one Linear issue per scan, no issue without findings"]},
     {
       "id": "app-stack",
       "name": "deployed stack or host config (deploy/**)",

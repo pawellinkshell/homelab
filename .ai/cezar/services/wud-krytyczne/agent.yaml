@@ -1,0 +1,22 @@
+# WUD CT 109 domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: wud-krytyczne
+domain: platform
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/wud-krytyczne/card.md
+  - .ai/cezar/services/wud-krytyczne/generated.md
+  - .ai/okf/updates.md
+  - .ai/cezar/domains/platform.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host:
+    - ssh pve-op app-diff wud-krytyczne
+    - ssh pve-op app-deploy wud-krytyczne
+write_paths: [deploy/wud-krytyczne/**, .ai/cezar/services/wud-krytyczne/card.md, .ai/cezar/services/wud-krytyczne/generated.md]
+never:
+  - give WUD a trigger that updates containers
+  - publish the docker-socket-proxy port

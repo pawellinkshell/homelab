@@ -1,0 +1,23 @@
+# CT 109 krytyczne domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Not wired into Cezar yet; context injection is a separate issue.
+service: krytyczne
+domain: platform
+model: sonnet          # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/krytyczne/card.md
+  - .ai/cezar/services/krytyczne/generated.md
+  - .ai/okf/host-access.md
+  - .ai/okf/backup.md
+  - .ai/cezar/domains/platform.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read: []
+  host:
+    - ssh krytyczne
+    - ssh pve-op status 109
+write_paths: [deploy/krytyczne/**, .ai/cezar/services/krytyczne/card.md, .ai/cezar/services/krytyczne/generated.md]
+never:
+  - run utworz-ct.sh again on an existing CT 109
+  - put CT 101 data-heavy apps into CT 109

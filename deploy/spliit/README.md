@@ -61,7 +61,7 @@ Całość (baza, `paragony`, stan Tailscale) leży na dysku CT 101, więc trafia
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, nginx, Tailscale), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/spliit`, `docker compose up -d`; Spliit sam migruje bazę przy starcie (`prisma migrate deploy`).
+Renovate otwiera PR z nową wersją obrazów (Spliit z `ghcr.io`, Postgres, nginx, Tailscale), WUD pokazuje je na Homepage. Wdrożenie: `ssh pve-op app-diff spliit`, potem `ssh pve-op app-deploy spliit` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, nakładka nginx, `ts-config/serve.json`; poza nim `.env`, `pgdata/`, `paragony/`, `ts-state/`); Spliit sam migruje bazę przy starcie (`prisma migrate deploy`).
 
 ## Wdrożenie od zera
 

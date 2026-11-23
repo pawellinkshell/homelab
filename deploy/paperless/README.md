@@ -171,6 +171,8 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 | Wywołanie | Claude Code w obrazie `terminy` (`terminy/Dockerfile`): `claude -p --output-format json --model sonnet --tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`, tekst dokumentu na wejściu standardowym, nigdy w argumentach. Bez narzędzi, ustawień i serwerów MCP |
 | Subskrypcja | z subskrypcji Claude właściciela, bez klucza API płatnego za użycie (decyzja właściciela 2026-11-13, [HOM-215](https://linear.app/pawel-linkshell-homelab/issue/HOM-215)). Token z `claude setup-token` w `/opt/paperless/sekrety/terminy/claude` (600, uid 1000), przekazywany tylko do procesu `claude` jako `CLAUDE_CODE_OAUTH_TOKEN`. Bez pliku krok zgłasza błąd w stanie, reguły działają dalej |
 | Limit | `TERMINY_CLAUDE_LIMIT` (domyślnie 30 wywołań na dobę, także nieudanych), bo z tej samej subskrypcji korzystają agenci; najwyżej 15 dokumentów na przebieg, do 12 000 znaków tekstu na dokument. `koszt` w stanie to szacunek Claude Code według cennika API, a nie wydatek |
+| Kolejność i zaległości | najnowsze dokumenty najpierw ([HOM-414](https://linear.app/pawel-linkshell-homelab/issue/HOM-414)). Dokument dodany ponad 7 dni temu to zaległość: korzysta tylko z osobnej puli `TERMINY_CLAUDE_LIMIT_ZALEGLE` (40 na dobę, domyślnie 0), nowe tylko z `TERMINY_CLAUDE_LIMIT`, więc zaległości nie zabierają miejsca nowym. Liczby w `terminy.json`: `claude.kolejka`, `claude.kolejka_zalegle`, `claude.zalegle` (wywołania z puli dziś). Pomiar 23.11.2026: 594 dokumenty w kolejce, wszystkie z listopada |
+| Data dokumentu | Claude podaje też datę wystawienia z treści; zapis tylko wtedy, gdy data dokumentu jest nadal dniem importu albo datą wziętą z nazwy pliku (`stan/daty.json`, niżej) i nie jest w przyszłości. Data ustawiona przez właściciela się nie zmienia |
 | Zapis | tylko puste rzeczy: pola własne jak w regułach, typ, korespondent (brakujący jest tworzony, dopasowanie „automatyczne”, więc Paperless uczy się go sam); tytuł tylko wtedy, gdy nadal jest nazwą pliku; tagi tylko dodawane i tylko istniejące. Notatka w dokumencie: „Uzupełnione przez Claude (model, data, pewność): co zmieniono. Propozycja: …”. Tag `do-claude` → `uzupełnione-claude` |
 | Pewność < 0,75 albo pytanie | nic nie trafia do pól; tag `do-decyzji`, notatka z propozycją i pytaniem, wiersz „❓ Dokumenty do decyzji” w raporcie dziennym (przez `terminy.json`). Po decyzji właściciel uzupełnia pola i zdejmuje tag |
 | Bezpieczeństwo | tekst dokumentu idzie jako dane w `<document>`; odpowiedź jest przyjmowana tylko jako wartości z list (akcje, typy, tagi) i formatów (data, kwota, krótki napis). Jev nie dostaje treści dokumentów |
@@ -180,7 +182,8 @@ Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w kt�
 
 ```bash
 cd /opt/paperless
-# obraz z Claude Code (po zmianie Dockerfile; app-deploy nie buduje obrazów)
+# obraz z Claude Code: po zmianie Dockerfile buduje go `ssh pve-op app-deploy paperless` (HOM-417);
+# ręcznie tylko przy pierwszym uruchomieniu albo poza wdrożeniem:
 docker compose build --pull terminy && docker compose up -d terminy
 # token subskrypcji (właściciel): `claude setup-token` na komputerze z przeglądarką, potem tu
 # (wartość nie trafia na ekran ani do historii)
@@ -190,6 +193,17 @@ chmod 600 sekrety/terminy/claude && chown 1000:1000 sekrety/terminy/claude   # k
 docker compose exec -T terminy python /app/terminy.py claude-probka 20
 python3 deploy/paperless/terminy/test_uzupelnij.py                # testy w repo, Claude udawany
 ```
+
+### Data dokumentu z nazwy pliku (HOM-414)
+
+Gdy Paperless nie znajdzie daty w treści, bierze dzień importu. Pomiar 23.11.2026: 215 z 935 dokumentów miało datę dokumentu równą dacie dodania, 213 z nich ma datę w nazwie pliku (`poczta-<nadawca>-20191210-<skrót>.pdf` z historii poczty, `Scan 2026-11-15 …`, `2024-03-25 pkobp.pl …`). `terminy/daty.py` przy każdym przebiegu reguł, bez Claude'a:
+
+- bierze tylko dokumenty z datą dokumentu = dzień dodania; inna data (z treści albo od właściciela) zostaje;
+- pierwsza poprawna data `RRRRMMDD` albo `RRRR-MM-DD` (`_` `.`) w nazwie, nie wcześniej niż 1990 i wcześniej niż dzień dodania;
+- zapisuje datę dokumentu i notatkę „Data dokumentu … z nazwy pliku …”; id i datę w `stan/daty.json` (krok Claude może ją potem zamienić na datę z treści);
+- skrót w `terminy.json` pod kluczem `daty`: `ustawione` (ten przebieg), `razem`, `z_importu` (nadal z datą importu, bez daty w nazwie).
+
+Lista i widok **„Dokumenty wg daty”** (z `schemat.py`, na pulpicie i w pasku bocznym administratora) sortują po dacie dokumentu, najnowsze na górze. Testy: `python3 deploy/paperless/terminy/test_daty.py`.
 
 ### Krok ocr-ai: pismo ręczne i zdjęcia notatek (HOM-167)
 
@@ -346,7 +360,7 @@ ssh pve-op app-diff paperless      # co się zmieni
 ssh pve-op app-deploy paperless    # kopiuje pliki z manifestu i restartuje wskazane kontenery
 ```
 
-`app-deploy` nie buduje obrazów: po zmianie `terminy/Dockerfile` trzeba w `/opt/paperless` uruchomić `docker compose build --pull terminy && docker compose up -d terminy`. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
+Po zmianie `terminy/Dockerfile` `app-deploy` sam buduje obraz `terminy` (`docker compose build --pull terminy` przed `up -d`; klucz `build` w manifeście, HOM-417), a `app-rollback` buduje go z poprzedniego pliku. Poza manifestem zostają `.env`, `sekrety/`, `stan/` i katalogi danych.
 
 Pierwsze uruchomienie (`ssh docker`; pliki z manifestu najpierw wdrożyć `app-deploy`):
 

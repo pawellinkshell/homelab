@@ -5,8 +5,10 @@ Every condition must hold, otherwise the script refuses and prints each reason:
   - kill switch ~/.config/homelab/automerge-disabled does not exist
   - PR is open, not a draft, its body has `Closes HOM-xx`
   - GitHub Actions runs for the head SHA exist and all finished green
-  - a Cezar `pr-review` run for this PR and this head SHA finished with the
-    verdict step passed (checked in the Cezar API, not in PR comments); for a run
+  - a Cezar `pr-review` run for this PR and this head SHA finished (`status` done) and its
+    walk (`graphState.taken`) ended through the verdict check's `pass` port, never just a
+    step marked `done` (HOM-398); with no walk, the verdict step passed (checked in the
+    Cezar API, not in PR comments); for a run
     Cezar resumed after a usage-limit stop, the last `continue-N` step's review text
     passes the same check (head SHA named, last line `VERDICT: pass`; HOM-153)
   - every changed file is class A or class B (below) and no class B refusal hits
@@ -105,9 +107,10 @@ FREE = re.compile(r"scripts/(agent|checks)/test_[A-Za-z0-9_]+\.py|\.ai/okf-forma
 FREE_EXCEPT = {"scripts/agent/test_automerge.py"}
 # Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
 # bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
+# Same set as pve-op `[apps]` (HOM-417, test_automerge.py): what the agent may deploy, it may merge.
 APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
               "immich-power-tools", "jellyfin", "metryki", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
-              "tailnet", "wiedza", "wud-krytyczne", "wymiana")
+              "spliit", "tailnet", "wiedza", "wud-krytyczne", "wymiana", "zdrowie")
 GREEN = {"success", "skipped", "neutral"}
 
 
@@ -336,6 +339,14 @@ def resumed_pass(run, sha, text_of):
     return ("Head: " + sha) in lines and lines[-1] == "VERDICT: pass"
 
 
+def verdict_port(run):
+    """HOM-398: the walk decides, not a step's status (in a graph an `if` step is `done` on
+    both ports). True when the run's last graph transition left `verdict` by `pass`, False
+    when it left elsewhere, None when the run has no graph walk (older API)."""
+    taken = (run.get("graphState") or {}).get("taken") or []
+    return taken[-1].startswith("verdict.pass->") if taken else None
+
+
 def review_reasons(runs, number, sha, text_of=review_text):
     """Newest pr-review run for this PR and SHA decides; it must have passed."""
     mine = [r for r in runs if r.get("workflow") == "pr-review"
@@ -344,9 +355,11 @@ def review_reasons(runs, number, sha, text_of=review_text):
         return ["no Cezar pr-review run for PR #%d at %s" % (number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
     verdict = steps_of(run).get("verdict", {}).get("status")
-    if run.get("status") == "done" and verdict != "done" and resumed_pass(run, sha, text_of):
+    port = verdict_port(run)
+    passed = port if port is not None else verdict == "done"
+    if run.get("status") == "done" and not passed and resumed_pass(run, sha, text_of):
         return [], run["id"]
-    if run.get("status") != "done" or verdict != "done":
+    if run.get("status") != "done" or not passed:
         return ["Cezar review %s did not pass (run %s, verdict step %s)"
                 % (run["id"][:8], run.get("status"), verdict)], run["id"]
     return [], run["id"]

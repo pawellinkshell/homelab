@@ -92,6 +92,8 @@ Testy: `python3 deploy/firefly/test_eb_sync.py`.
 
 Kontener `dokumenty` ([`dokumenty.py`](dokumenty.py)) co 30 min czyta kolejkę odsiewu poczty (`/opt/poczta/stan/dokumenty/dokumenty.json`, tylko do odczytu), szuka pliku w Paperlessie po nazwie (`original_filename__iexact`) i wpisuje odnośnik `http://192.168.51.12:8000/documents/<id>/details` w polu `external_url` jedynej pasującej transakcji. Zapisuje tylko transakcje bez odnośnika i bez podziału, z `apply_rules: false` i `fire_webhooks: false`. Stan i lista do decyzji: `/opt/firefly/stan/dokumenty.json` (pole `do_decyzji` z odnośnikami czyta tylko do odczytu odsiew poczty do raportu dziennego, HOM-217). Raty Enei (HOM-217) bez przelewu z kwotą raty dostają ostatnią zaliczkę „Opłata za prąd” w ciągu 31 dni przed terminem; zmiana reguł podnosi `RULES_VERSION`, więc pozycje do decyzji są sprawdzane raz jeszcze. Próba bez zapisu: `docker compose run --rm --no-deps dokumenty python /app/dokumenty.py proba`. Opis dla właściciela, reguły i pomiar: [Finanse: paragony z poczty](../../docs/finanse-dokumenty.md).
 
+PDF-y od dowolnych firm (HOM-413): każdy przebieg listuje też dokumenty Paperlessa z tagiem `zalaczniki` (HOM-108; bez kolejki odsiewu), pobiera tylko te do sprawdzenia (nowe albo do 60 dni od daty dokumentu) z treścią i polem „Kwota”, i łączy wydatek o jednej z kwot dokumentu (pole „Kwota”, inaczej kwoty z OCR), od 5 dni przed do 45 dni po dacie dokumentu, z wyrazem nazwy odbiorcy (`destination_name`, ≥4 litery, bez słów ogólnych i miast) w tekście dokumentu. Klucz w stanie: `zal-<id dokumentu>`; stany poza listą: `bez-kwoty`, `przed-firefly`, `bez-transakcji` (także dokument starszy niż rok), `inny-dokument`, `data-niepewna` (data = dzień importu, mail starszy; wraca po zmianie daty). Konto `dopasowanie` musi widzieć te dokumenty (uprawnienie z przepływu przy imporcie); typów dokumentów nie widzi (403), więc o „płatności” decydują słowa w treści.
+
 | Polecenie (`docker compose exec dokumenty python /app/dokumenty.py …`) | Co robi |
 |---|---|
 | `proba` | jeden przebieg bez zapisu: wypisuje plan |
@@ -156,7 +158,7 @@ Całość leży na dysku CT 101, więc trafia do nocnego `vzdump` (`all=1`), tak
 
 ## Aktualizacje
 
-Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie: nowy `docker-compose.yml` do `/opt/firefly`, `docker compose up -d`; Firefly III sam migruje bazę przy starcie.
+Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y.Z`; nginx `nakladka`: `X.Y.Z-alpine`), WUD pokazuje je na Homepage. Wdrożenie: `ssh pve-op app-diff firefly`, potem `ssh pve-op app-deploy firefly` ([`manifest.json`](manifest.json), HOM-417: `docker-compose.yml`, skrypty i nakładka; restartuje tylko kontenery zmienionych plików); Firefly III sam migruje bazę przy starcie. Poza manifestem: `.env`, `eb-private.pem`, `sekrety/`, `importer/`, `stan/` i dane.
 
 ## Wdrożenie od zera
 
