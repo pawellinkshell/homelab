@@ -183,10 +183,8 @@ MAX_FILES = 40
 MAX_TARGETS = 10    # unattended-upgrades: CT 101-109 (HOM-420)
 MAX_BLOB = 1 << 20
 
-# --- self-update (tier 2, HOM-286) ----------------------------------------------------------
-# pve-op updates only itself and its policy, only from origin/main, only these files (code, not
-# policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
-# claude-gate (the lane-2 guard) is owner-installed (deploy/claude-gate/README.md), so `deploy`
+# --- claude-gate drift (read only, HOM-420) -------------------------------------------------
+# claude-gate (the lane-2 guard) stays owner-installed (deploy/claude-gate/README.md), so `deploy`
 # refuses it; `drift` only compares these files on pve against origin/main (HOM-420), so a
 # skipped install is not silent. The ASUS copy of claude-gate-check is not checked (ASUS is off
 # outside the backup window).
@@ -197,6 +195,10 @@ GATE_FILES = (("deploy/claude-gate/claude-gate.py", "/usr/local/sbin/claude-gate
               ("scripts/jev/pve_gate.py", "/usr/local/lib/claude-gate/pve_gate.py", "0644"),
               ("scripts/jev/gate.py", "/usr/local/lib/claude-gate/gate.py", "0644"),
               ("scripts/jev/jev.py", "/usr/local/lib/claude-gate/jev.py", "0644"))
+
+# --- self-update (tier 2, HOM-286) ----------------------------------------------------------
+# pve-op updates only itself and its policy, only from origin/main, only these files (code, not
+# policy or manifest). claude-gate (the lane-2 guard) stays owner-installed.
 SELF_FILES = (("deploy/pve-op/pve-op", "/usr/local/sbin/pve-op", "0755"),
               ("deploy/pve-op/policy.toml", "/etc/pve-op/policy.toml", "0644"))
 SELF_TESTS = "deploy/pve-op/test_pve_op.py"  # run from a temp copy before the swap

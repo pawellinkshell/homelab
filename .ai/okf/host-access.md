@@ -4,7 +4,7 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-22T20:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T04:53:49Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Host access: pve-op first, toggle last
