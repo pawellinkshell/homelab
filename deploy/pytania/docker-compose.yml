@@ -41,17 +41,17 @@ services:
     restart: unless-stopped
 
   whisper:
-    # faster-whisper: dowolna mowa na tekst (Speech-to-Phrase rozumie tylko zdania z szablonów).
-    # Model medium-int8 (~0,9 GB RAM; small-int8 mylił słowa) pobiera się sam do ./whisper-data przy pierwszym
-    # starcie. Szybkość (HOM-355): 4 wątki i beam 1 (domyślnie 5) zamiast ~8 s na 5 s nagrania.
+    # Mowa na tekst dla potoku „Polski (Claude)”: NVIDIA Parakeet TDT 0.6B v3 int8 przez sherpa-onnx (HOM-506).
+    # Pomiar HOM-505 na tym CPU: ok. 0,5 s na krótkie polecenie, ok. 0,8 s na długie pytanie (Whisper medium-int8: ok. 8 s).
+    # Tryb sherpa, bo zgłasza HA język pl (onnx-asr w tym obrazie zgłasza tylko ru). Model pobiera się sam do ./whisper-data.
     image: rhasspy/wyoming-whisper:3.9.0@sha256:3cc01f646c8b149fe47b2a5e8bfaf31866e1bc18faffadb26c9b8be58cbe5703
-    command: ["--model", "${WHISPER_MODEL:-medium-int8}", "--language", "pl", "--stt-library", "faster-whisper",
-              "--cpu-threads", "${WHISPER_WATKI:-4}", "--beam-size", "${WHISPER_BEAM:-1}", "--vad-filter"]
+    command: ["--stt-library", "sherpa", "--model", "${WHISPER_MODEL:-sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8}",
+              "--language", "pl", "--cpu-threads", "${WHISPER_WATKI:-4}"]
     ports:
       - "192.168.51.12:10301:10300"
     volumes:
       - ./whisper-data:/data
-    mem_limit: 1536m
+    mem_limit: 2g  # HOM-505: ok. 1,3 GB po załadowaniu modelu
     restart: unless-stopped
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+$$'

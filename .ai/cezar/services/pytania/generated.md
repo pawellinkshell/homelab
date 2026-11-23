@@ -15,7 +15,7 @@ generated: {by: service-facts/1}
 | container | image (version: compose) | ports (host → container) | mem_limit | read_only |
 |---|---|---|---|---|
 | `claude` | `homelab/pytania` (built from `.`) | 192.168.51.12:11434 → 11434 | 512m | yes |
-| `whisper` | `rhasspy/wyoming-whisper` | 192.168.51.12:10301 → 10300 | 1536m | - |
+| `whisper` | `rhasspy/wyoming-whisper` | 192.168.51.12:10301 → 10300 | 2g | - |
 
 ## Host paths (bind mounts)
 
@@ -25,8 +25,8 @@ generated: {by: service-facts/1}
 ## Settings and secrets (names only)
 
 - `.env` names (from `.env.example`): none
-- Read from `.env` by compose: `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_BEAM`, `WHISPER_MODEL`, `WHISPER_WATKI`
-- Not in `.env.example`: `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_BEAM`, `WHISPER_MODEL`, `WHISPER_WATKI`
+- Read from `.env` by compose: `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL`, `WHISPER_WATKI`
+- Not in `.env.example`: `PYTANIA_LIMIT`, `PYTANIA_MODEL`, `WHISPER_MODEL`, `WHISPER_WATKI`
 - `claude` secret files: `./sekrety`
 - Environment names per container:
   - `claude`: HOME, PYTANIA_LIMIT, PYTANIA_MODEL, TZ

@@ -1,5 +1,5 @@
 {
-  "description": "Claude answers free questions for the voice assistant: Ollama-compatible endpoint + faster-whisper in CT 101 (pve-op app-deploy, HOM-315). Not here: sekrety/, stan/, whisper-data/. After a Dockerfile change: docker compose build in /opt/pytania.",
+  "description": "Claude answers free questions for the voice assistant: Ollama-compatible endpoint + Parakeet v3 speech-to-text (wyoming-whisper image) in CT 101 (pve-op app-deploy, HOM-315). Not here: sekrety/, stan/, whisper-data/. After a Dockerfile change: docker compose build in /opt/pytania.",
   "ct": "101",
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},

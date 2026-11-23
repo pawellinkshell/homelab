@@ -39,9 +39,22 @@ Usługi STT i TTS mogą działać jako dodatki w VM 100 albo jako kontenery Dock
 | **Speech-to-Phrase** | lokalnie | rozpoznaje tylko gotowe zdania („włącz …”, „jaka temperatura …”) i nazwy z HA. Polski jest w wersji 1.4 (model Coqui STT `pl_PL-coqui`). Nowa wersja na razie go nie obsługuje. Wbudowanych polskich zdań jest mało, więc stos ma własne (`deploy/glos/zdania`) | poniżej 1 s | ok. 0,3 GB | nagranie nie wychodzi z domu |
 | **faster-whisper `small` (int8)** | lokalnie | rozumie dowolne zdania, ale myli odmiany i nazwy | 2–4 s | ok. 1 GB | nie wychodzi z domu |
 | faster-whisper `large-v3-turbo` (int8) | lokalnie | najlepszy lokalnie, dobrze radzi sobie z polskim | 6–12 s | ok. 2,5 GB | nie wychodzi z domu |
+| **Parakeet TDT 0.6B v3** (NVIDIA, int8, sherpa-onnx) | lokalnie | dowolne zdania, 25 języków europejskich, w tym polski; drobne literówki | 0,5–1 s | ok. 1,3 GB | nie wychodzi z domu |
 | **Home Assistant Cloud** (Nabu Casa, Microsoft Azure) | chmura | bardzo dobry polski | 1–2 s | 0 | nagranie idzie do Azure przez Nabu Casa (bez zapisu według Nabu Casa) |
 
 Whisper zajmuje 2–4 rdzenie na czas rozpoznawania. To samo CPU obsługuje Immicha, beets i essentię. Model `large-v3-turbo` jest dla tego procesora za wolny: 10 s czekania na zapalenie światła zniechęca.
+
+**Pomiar 23.11.2026 ([HOM-505](https://linear.app/pawel-linkshell-homelab/issue/HOM-505)):** CT 101, i7-8550U bez GPU, 22 zdania po polsku (głos Piper), przez Wyoming tak jak z HA. Czas od końca mowy do tekstu:
+
+| Model | Krótkie polecenie | Długie pytanie | Błędne słowa (krótkie / długie) |
+|---|---|---|---|
+| Parakeet v3 int8 (sherpa) | 0,5 s | 0,8 s | 5,8% / 4,7% |
+| Parakeet v3 pełny (onnx-asr) | 1,3 s | 1,6 s | 5,8% / 0,8% |
+| Whisper `medium-int8` | 7,8 s | 8,5 s | 9,6% / 1,6% |
+| Whisper `small-int8` | 2,7 s | 2,9 s | 26,9% / 2,4% |
+| Whisper `large-v3-turbo` int8 | ok. 13–14 s | ok. 13–14 s | nie dokończony (brak pamięci) |
+
+Whisper zawsze liczy okno 30 s, więc krótkie polecenie trwa prawie tyle co długie. Od [HOM-506](https://linear.app/pawel-linkshell-homelab/issue/HOM-506) potok „Polski (Claude)” używa Parakeeta v3 int8. Pełna wersja jest dokładniejsza, ale obraz `wyoming-whisper` zgłasza dla niej HA tylko język rosyjski, więc nie da się jej wybrać w polskim potoku.
 
 ### 3. Agent rozmowy
 

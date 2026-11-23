@@ -1,6 +1,6 @@
 ---
 type: Module
-description: Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Whisper STT, daily limit.
+description: Voice questions stack in CT 101 (deploy/pytania): fake Ollama API for HA backed by Claude, Parakeet v3 STT (service `whisper`), daily limit.
 service: pytania
 domain: home
 code_refs: [deploy/pytania/**, .ai/cezar/services/pytania/events.yaml, .ai/cezar/services/pytania/invariants.yaml, .ai/cezar/services/pytania/agent.yaml]
@@ -13,7 +13,7 @@ stale_after: 2027-02-18T00:00:00Z
 Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home facts (HA side, hubs, pipelines) stay in card [smart-home](../../../okf/smart-home.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- CT 101 `/opt/pytania`; containers `claude` (`serwer.py`, fake Ollama API `192.168.51.12:11434`) and `whisper` (faster-whisper pl, Wyoming `:10301`), LAN address only (invariant `lan-only-on-ct101`).
+- CT 101 `/opt/pytania`; containers `claude` (`serwer.py`, fake Ollama API `192.168.51.12:11434`) and `whisper` (image `rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, pl, Wyoming `:10301`; HOM-506: ~0.5 s vs ~8 s for Whisper medium; onnx-asr mode advertises only `ru` to HA, so not usable), LAN address only (invariant `lan-only-on-ct101`).
 - Each question → `claude -p --tools "" --model haiku`; at most `PYTANIA_LIMIT` (30) Claude calls a day (`stan/licznik.json`), over it a fixed answer.
 - HOM-376: with HA tools Claude returns `tool_calls`, HA executes them; each takeover with tools is a line in `stan/przejecia.jsonl` (`voice.takeover.recorded`, read weekly by [glos](../glos/card.md)). Tool results reach Claude whole up to `MAKS_NARZEDZIE` 60,000 chars, unwrapped and with area aliases cut (HOM-500); never cap them with the 2,000-char user-text limit. HOM-501: up to `MAKS_RUNDY` 4 tool rounds per command (each round keyed via `wydaj`/`odbierz`, whole command counted once, one takeover line at the end; last round forces text); replay set `zestaw.json` + `zestaw.py` (simulated home, real local Claude, no HA, no counter): run it after any prompt or loop change.
 - Cost lines in `stan/claude-koszty.jsonl` (`voice.question.answered`, counts only).
