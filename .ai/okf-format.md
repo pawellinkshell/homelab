@@ -1,7 +1,7 @@
 ---
 type: Guide
 description: Format of the homelab OKF knowledge cards (OKF v0.3) and of the Cezar service folders.
-generated: {by: claude-code/homelab, at: 2026-11-20T22:43:04Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
 ---
 # OKF cards: format (HOM-179, HOM-185, HOM-450, HOM-451, HOM-455)
 

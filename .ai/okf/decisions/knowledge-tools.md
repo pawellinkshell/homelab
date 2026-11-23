@@ -5,7 +5,7 @@ description: okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compil
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T15:05:44Z}
 sources:
   - {id: HOM-449, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-449"}
   - {id: HOM-452, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-452"}
