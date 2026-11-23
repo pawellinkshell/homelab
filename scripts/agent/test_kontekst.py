@@ -115,6 +115,9 @@ class KontekstTest(unittest.TestCase):
                 self.assertIn("[firefly.md: none yet]", K.memory_part(K.targets(["firefly"])))
                 self.assertEqual(K.memory_part(K.targets(["smart-home"])), "")
                 self.assertIn("--- agent memory (HOM-514) ---", K.build(K.targets(["paperless"])))
+                self.assertNotIn("agent memory", K.build(K.targets(["paperless"]), memory=False))
+                K.AGENT_MEMORY_DIR = Path(d) / "nonexistent"  # CT 104: no memory dir → no part
+                self.assertEqual(K.memory_part(K.targets(["paperless"])), "")
             finally:
                 K.AGENT_MEMORY_DIR = old
 
@@ -152,6 +155,7 @@ class KontekstTest(unittest.TestCase):
             self.assertEqual(K.cezar("HOM-1: zmiana\n\nObszar: paperless\n"), 0)
             f = d / ".git/cezar-kontekst.md"
             self.assertIn("service `paperless`", f.read_text())
+            self.assertNotIn("agent memory", f.read_text())  # HOM-514: Cezar keeps global rules
             self.assertEqual(K.cezar("HOM-2: bez obszaru"), 0)
             self.assertFalse(f.exists())  # a stale block from an earlier task is removed
             os.environ.pop("CEZ_RUN_ID", None)

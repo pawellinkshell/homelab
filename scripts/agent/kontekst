@@ -52,7 +52,9 @@ MARK = "Bounded Context (HOM-381)"
 # HOM-514: each agent's own memory, outside git like the global memory (CT 103 only;
 # absent in CT 104 → no memory part). base.md = facts every agent needs.
 AGENT_MEMORY_DIR = Path(os.environ.get(
-    "KONTEKST_MEMORY_DIR", Path.home() / ".claude/projects/-home-claude-homelab/memory/agents"))
+    "KONTEKST_MEMORY_DIR",
+    Path.home() / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", re.sub(
+        r"/\.claude/worktrees/[^/]+$", "", str(REPO))) / "memory/agents"))  # as handoff MEMORY_DIR
 MEMORY_MAX = 1500  # bytes per memory file, key: value lines
 
 
@@ -239,7 +241,7 @@ def memory_part(tgts):
     """HOM-514: base.md + <agent>.md from AGENT_MEMORY_DIR (each ≤ MEMORY_MAX bytes, longer
     ones are cut and flagged), plus the rule for updating it. "" without a service target."""
     svcs = services_in(tgts)
-    if not svcs:
+    if not svcs or not AGENT_MEMORY_DIR.is_dir():
         return ""
     out = ["\n--- agent memory (HOM-514) ---",
            "The global MEMORY.md is not loaded for this agent. Your memory is below. At the "
@@ -260,7 +262,7 @@ def memory_part(tgts):
     return "\n".join(out) + "\n"
 
 
-def build(tgts, max_chars=None):
+def build(tgts, max_chars=None, memory=True):
     """The context block (str), or "" when the task has no Bounded Context."""
     if not tgts:
         return ""
@@ -299,7 +301,7 @@ def build(tgts, max_chars=None):
         out += part
     if later:
         out += f"\nNot included (size limit): {', '.join(later)}; read them when needed.\n"
-    return out + memory_part(tgts) + f"--- end of {MARK} ---\n"
+    return out + (memory_part(tgts) if memory else "") + f"--- end of {MARK} ---\n"
 
 
 _LINEAR_Q = """query($id: String!) { issue(id: $id) { title description labels { nodes { name parent { name } } } } }"""
@@ -371,7 +373,7 @@ def cezar(task=None):
         extra = f" (paths fit several agents: {', '.join(many)})" if len(many) > 1 else ""
         print(f"kontekst: the task names no Obszar from .ai/cezar/obszary.yaml{extra}; agent reads the OKF index")
         return 0
-    text = build(tgts)
+    text = build(tgts, memory=False)  # HOM-514: Cezar keeps its own memory rules
     if path:
         path.write_text(text, encoding="utf-8")
     print(f"kontekst: {', '.join(f'{k} {n}' for _, k, n in tgts)} → {path} ({len(text)} chars)")
