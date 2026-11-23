@@ -254,9 +254,11 @@ def main(argv=None):
         if off == size or (path not in state and os.path.getmtime(path) < cutoff):
             continue
         lines, new_off = read_new(path, off)
+        # Subagent files carry the parent sessionId: only the main transcript sets the trace start.
+        start = off == 0 and "/subagents/" not in path
         for raw in lines:
             try:
-                b.line(json.loads(raw), start=off == 0)
+                b.line(json.loads(raw), start=start)
             except (ValueError, AttributeError, TypeError):
                 continue
         new_state[path] = new_off

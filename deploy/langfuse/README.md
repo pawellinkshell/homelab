@@ -15,11 +15,11 @@ Tylko port `192.168.51.27:3000` jest wystawiony (WWW i API). Bazy i MinIO są do
 1. **Właściciel, rezerwacja w routerze:** `langfuse` → `BC:24:11:6C:10:27` → `192.168.51.27`.
 2. **Agent przez `ssh pve-ask`, za zgodą właściciela** (pliki z `origin/main`, jak CT 109):
    ```bash
-   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/langfuse deploy/krytyczne deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom519; mkdir /tmp/hom519; tar -C /tmp/hom519 -xf -; sudo bash /tmp/hom519/deploy/langfuse/utworz-ct.sh; rm -rf /tmp/hom519 # HOM-519'
+   cd ~/homelab && git fetch -q origin && git archive origin/main deploy/langfuse deploy/krytyczne deploy/unattended-upgrades | ssh pve-ask 'set -e; rm -rf /tmp/hom519; mkdir /tmp/hom519; tar -C /tmp/hom519 -xf -; sudo bash /tmp/hom519/deploy/langfuse/utworz-ct.sh; rm -rf /tmp/hom519; sudo pct exec 110 -- grep -E "^LANGFUSE_INIT_PROJECT_(PUBLIC|SECRET)_KEY=" /opt/langfuse/langfuse.env | sed "s/^LANGFUSE_INIT_PROJECT_/LANGFUSE_/" | sudo pct exec 103 -- su claude -c "umask 077; mkdir -p ~/.config/homelab; cat > ~/.config/homelab/langfuse-ct103"; sudo pct exec 103 -- test -s /home/claude/.config/homelab/langfuse-ct103 && echo klucz-ct103-ok # HOM-519'
    ```
-   Skrypt jest idempotentny. Na końcu wypisuje stan CT i klucz hosta (sekretów nie wypisuje).
+   Skrypt jest idempotentny. Na końcu wypisuje stan CT i klucz hosta (sekretów nie wypisuje). Ostatnia część wywołania przepisuje klucze projektu z `langfuse.env` do CT 103 bez pokazywania ich na ekranie.
 3. **Agent:** `ssh pve-op self-update` (CT 110 w pve-op), potem `ssh pve-op app-deploy langfuse` i sprawdzenie `curl -s http://192.168.51.27:3000/api/public/health`.
-4. **Klucz CT 103** (agent przez `ssh pve-ask` w tym samym wywołaniu co krok 3 albo właściciel jako root na pve): klucze projektu leżą w `langfuse.env`. Przepisz je do CT 103 bez pokazywania na ekranie:
+4. **Klucz CT 103 bez agenta** (właściciel jako root na pve, gdy krok 2 robił sam): ta sama część co na końcu kroku 2, bez `sudo`:
    ```bash
    pct exec 110 -- grep -E '^LANGFUSE_INIT_PROJECT_(PUBLIC|SECRET)_KEY=' /opt/langfuse/langfuse.env \
      | sed 's/^LANGFUSE_INIT_PROJECT_/LANGFUSE_/' \
