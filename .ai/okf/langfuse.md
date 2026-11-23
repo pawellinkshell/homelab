@@ -18,7 +18,8 @@ Part of [event-ledger](event-ledger.md) (observability of agent work); costs als
 - `scripts/agent/langfuse-import` (timer `ct103-langfuse.timer` every 10 min → `ct103-zadanie@langfuse`, from main-ro): reads new transcript lines from stored byte offsets (`~/.local/state/homelab/langfuse-import.json`), POSTs `/api/public/ingestion` in batches of 200. Trace id = sessionId; generation id = message.id (content blocks merged); span id = tool_use id (+ span-update with the result, ERROR when `is_error`). Offsets advance only after the send succeeded. `--proba` builds without sending; first run takes files changed in `--dni 7`.
 - Tags: `HOM-xx` from branch, worktree path or handoff log; domain from the handoff log; `ct103`. Name: handoff session name, else first prompt line. USD = `line_usd` of `deploy/claude-usage/task-cost` (API price estimate).
 - Backup: CT disk in nightly vzdump. Updates: unattended-upgrades (CT 110 in its manifest), Renovate on the compose file.
-- Not yet connected: Cezar runs (CT 104), `claude -p` services in CT 101 (next HOM-519 steps).
+- Why transcript import, not OpenTelemetry: Claude Code OTel exports metrics and log events, no traces; Langfuse OTLP takes traces only.
+- Not yet connected: Cezar runs (CT 104), `claude -p` services in CT 101 (HOM-520).
 
 ## Invariants
 - LAN only; no Langfuse Cloud, no export outside the house.
