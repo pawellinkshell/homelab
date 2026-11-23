@@ -31,10 +31,24 @@ domain files after the issue state (instead of the OKF index), and every known M
 server outside the service's agent.yaml `mcp:` is passed as --disallowedTools.
 How to write the prompt after it: docs/agent-handoff.md.
 
+Restart point (HOM-396): the block also names the last good state of the issue from the event
+ledger (`zdarzenie punkt`: latest CHECK_PASSED, REVIEW_PASS, PR_MERGED or DEPLOYED with a SHA)
+and tells the session to start from that SHA. `--od POINT` replays the issue from a chosen
+event ('dobry' = the last good state, an event id, or a selector such as
+'execution.stage.reached stage=plan'): the session puts the branch back to that event's SHA with
+one new commit (no force-push, the PR stays open) and follows the corrected prompt. The
+supervisor (nadzorca, HOM-341) restarts stalled sessions with `--od dobry`.
+
 Usage:
     scripts/agent/handoff --issue HOM-82 [--domain ci] "Continue HOM-82: PR 2 ..."
+    scripts/agent/handoff --issue HOM-82 --od dobry "Corrected instruction ..."   # replay
     scripts/agent/handoff --check        # guards only, starts nothing
     scripts/agent/handoff --tree [HOM-82]  # session chains from the log
+    scripts/agent/handoff --issue HOM-82 --rola poczta "..."   # role session (HOM-395)
+
+Role (HOM-395): --rola <service|domain|zaleznosci> writes ~/.claude/jobs/<id>/rola
+(JSON rola, zadanie) right after the start; the PreToolUse hook .claude/hooks/macierz-akcji.py
+then denies edits outside the role's Bounded Context. An unknown role is exit 2.
 
 Guards (exit codes):
     2  bad usage (empty or too short prompt, bad --issue)
@@ -60,6 +74,7 @@ Log: ~/.local/state/claude-handoff/log.jsonl (one JSON line per attempt).
 """
 import argparse
 import datetime as dt
+import importlib.machinery
 import importlib.util
 import json
 import os
@@ -216,7 +231,64 @@ def worktrees(branches):
     return out
 
 
-def issue_state(issue, seq, branches, now):
+def load_zdarzenie():
+    loader = importlib.machinery.SourceFileLoader("zdarzenie_mod", ZDARZENIE)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("zdarzenie_mod", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def ledger_point(issue, od=None):
+    """(point summary or None, error or None) from the event ledger (HOM-396).
+    A bad selector raises ValueError (the caller's usage error)."""
+    try:
+        zd = load_zdarzenie()
+        events, _ = zd.read()
+    except Exception as e:  # noqa: BLE001 - the ledger never blocks a handoff
+        return None, str(e)[:160]
+    e = zd.point(events, issue, od)
+    return (zd.point_summary(e) if e else None), None
+
+
+def fmt_point(p):
+    bits = [p["type"], (p.get("ts") or "")[:16].replace("T", " ")]
+    bits += [f"stage {p['stage']}"] if p.get("stage") else []
+    bits += [f"sha {p['sha'][:12]}"] if p.get("sha") else []
+    bits += [f"branch {p['branch']}"] if p.get("branch") else []
+    bits += [f"PR #{p['pr']}"] if p.get("pr") is not None else []
+    return " ".join(b for b in bits if b) + f" (event {p.get('id') or '-'})"
+
+
+def good_line(good, err):
+    """The issue-state line with the last good state (HOM-396)."""
+    if err:
+        return f"- Last good state: ledger unreadable ({err})."
+    if not good:
+        return "- Last good state: none in the ledger yet."
+    return (f"- Last good state (ledger): {fmt_point(good)}. Start from this SHA: commits after it "
+            f"on the branch are unverified, so check `git log --oneline {good['sha'][:12]}..HEAD` "
+            "and run the checks before building on them.")
+
+
+def replay_block(p, branches):
+    """What a replayed session does first (HOM-396 `--od`)."""
+    head = (f"Replay from ledger event {fmt_point(p)}. The earlier session's work after this "
+            "point is dropped; the prompt below replaces its instruction. ")
+    sha, branch = p.get("sha"), p.get("branch") or (branches[0] if branches else None)
+    if sha and branch:
+        how = (f"In the worktree of branch {branch}, put the files back to {sha[:12]} with one new "
+               f"commit: `git restore --source={sha} --staged --worktree :/` then commit "
+               f"\"Powrót do {sha[:7]} (replay)\" (no reset, no force-push; the PR stays open). ")
+    elif sha:
+        how = (f"No pushed branch: start a new worktree from {sha[:12]} if it is still reachable "
+               "(`git fetch origin`), else from origin/main. ")
+    else:
+        how = ("The event names no commit: keep the branch as it is and read its diff against "
+               "origin/main before acting. ")
+    return head + how + "\n\n"
+
+
+def issue_state(issue, seq, branches, now, good=None, good_err=None):
     """Block appended after the preamble: what the session would otherwise fetch itself.
     Returns (text, Linear issue dict or None); the dict feeds the Bounded Context."""
     lines = [f"Issue state, collected by handoff at {now:%Y-%m-%d %H:%M}. Use it; do not fetch "
@@ -254,6 +326,7 @@ def issue_state(issue, seq, branches, now):
         if branches:
             lines.append(f"- Worktree: {', '.join(wt)}." if wt
                          else "- Worktree: none on this host; create one under .claude/worktrees/.")
+    lines.append(good_line(good, good_err))
     return "\n".join(lines) + "\n\n", i
 
 
@@ -539,6 +612,30 @@ def tree(issue="", days=7):
     return 0
 
 
+JOBS_DIR = Path(os.environ.get("HANDOFF_JOBS_DIR", HOME / ".claude/jobs"))
+ROLE_HOOK = REPO / ".claude/hooks/macierz-akcji.py"
+
+
+def role_paths(role):
+    """Paths of a role from the action matrix hook (HOM-395); None = unknown role."""
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_loader
+    loader = SourceFileLoader("macierz_akcji", str(ROLE_HOOK))
+    mod = module_from_spec(spec_from_loader("macierz_akcji", loader))
+    loader.exec_module(mod)
+    return mod.role_paths(REPO, role)
+
+
+def write_role(sid, role, issue):
+    """The role file the hook reads through CLAUDE_JOB_DIR. A failure only warns."""
+    try:
+        d = JOBS_DIR / sid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "rola").write_text(json.dumps({"rola": role, "zadanie": issue}) + "\n")
+    except OSError as e:
+        print(f"handoff: warning: role file not written ({e})", file=sys.stderr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Continue the work in a fresh session (HOM-85).")
     ap.add_argument("prompt", nargs="?", default="")
@@ -554,11 +651,22 @@ def main(argv=None):
                          "asked for it (HOM-458); keeps --model, logged as on-demand")
     ap.add_argument("--tree", nargs="?", const="", default=None, metavar="HOM-xx",
                     help="print the session chains from the log (optionally for one issue)")
+    ap.add_argument("--od", metavar="POINT",
+                    help="replay from a ledger event (HOM-396): 'dobry' (last good state), an "
+                         "event id, or a selector 'TYPE[|TYPE] [k=v ...]'; the prompt is the "
+                         "corrected instruction")
     ap.add_argument("--model", default="opus", choices=["opus", "sonnet", "haiku"],
                     help="model of the new session (HOM-95: .claude/skills/model-routing); default opus. "
                          "HOM-178: always pinned, never the CLI default (it moved to a pricier model)")
+    ap.add_argument("--rola", default="",
+                    help="role of the session (HOM-395): a service or domain from .ai/cezar/, or "
+                         "zaleznosci; edits outside its Bounded Context are denied")
     a = ap.parse_args(argv)
     now = dt.datetime.now()
+    if a.rola and role_paths(a.rola) is None:
+        print(f"handoff: --rola {a.rola}: no .ai/cezar/services/{a.rola}/agent.yaml or "
+              f".ai/cezar/domains/{a.rola}.yaml (HOM-395)", file=sys.stderr)
+        return 2
 
     if a.tree is not None:
         if a.tree and not re.fullmatch(ISSUE_RE, a.tree):
@@ -585,6 +693,16 @@ def main(argv=None):
         print("handoff: --issue HOM-xx is required (session title and duplicate guard)",
               file=sys.stderr)
         return 2
+    try:
+        good, good_err = ledger_point(a.issue)
+        replay, replay_err = ledger_point(a.issue, a.od) if a.od else (None, None)
+    except ValueError as e:
+        print(f"handoff: --od: {e}", file=sys.stderr)
+        return 2
+    if a.od and not replay:
+        print(f"handoff: --od {a.od}: no such point for {a.issue} in the ledger"
+              + (f" ({replay_err})" if replay_err else ""), file=sys.stderr)
+        return 2
     seq = next_seq(a.issue)
     name = f"{a.issue} · {a.domain} · #{seq}"
     parent = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
@@ -593,6 +711,8 @@ def main(argv=None):
     # inherit it. Otherwise the parent session's own RUN_STARTED, when it has one.
     cause = os.environ.pop("ZDARZENIE_PRZYCZYNA", "") or (
         f"RUN_STARTED session={parent}" if parent else None)
+    if replay:  # HOM-396: a replay is caused by the point it restarts from
+        cause = replay["id"] or cause
 
     # --name sets the title on claude.ai; --remote-control alone does not (HOM-218).
     cmd = [CLAUDE, "--bg", "--remote-control", name, "--name", name, "--permission-mode", "auto"]
@@ -607,27 +727,37 @@ def main(argv=None):
     cmd += ["--model", a.model]
     branches = issue_branches(a.issue)
     start = start_line(a.issue, seq, branches)
-    state, info = issue_state(a.issue, seq, branches, now)
+    state, info = issue_state(a.issue, seq, branches, now, good, good_err)
     ctx, deny, ctx_names = bounded_context(info)
     if deny:  # before --model: the option takes several values and must not eat the prompt
         cmd[-2:-2] = ["--disallowedTools", *deny]
-    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + ctx + prompt)
+    if replay:
+        ctx += replay_block(replay, branches)
+    role_line = (f"\n\nRole: {a.rola} (HOM-395). Edits outside its Bounded Context, dependency "
+                 "manifests and `gh pr create` before CHECK_PASSED are denied by the action matrix "
+                 "hook; a denial is a ledger event, not a reason to work around it.\n") if a.rola else ""
+    cmd.append(preamble(name, a.issue, a.domain, parent_label(parent), start) + state + ctx + prompt
+               + role_line)
     r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
     m = re.search(r"backgrounded\s*·\s*(\w+)", ANSI.sub("", r.stdout + r.stderr))
     entry = {"ts": now.isoformat(timespec="seconds"), "issue": a.issue, "domain": a.domain,
              "seq": seq, "name": name, "parent": parent, "model": a.model,
-             "prompt": prompt[:300], "context": ctx_names, "deny": deny}
+             "prompt": prompt[:300], "context": ctx_names, "deny": deny,
+             **({"od": replay["id"]} if replay else {})}
     if r.returncode or not m:
         log({**entry, "result": "failed", "rc": r.returncode, "out": (r.stdout + r.stderr)[-300:]})
         print(f"handoff: claude --bg failed (rc {r.returncode})\n{r.stdout}{r.stderr}", file=sys.stderr)
         return 5
     sid = m.group(1)
+    if a.rola:
+        write_role(sid, a.rola, a.issue)
     session = next((str(x.get("sessionId")) for x in agents()
                     if x.get("id") == sid and x.get("sessionId")), sid)
     url = find_rc_url(sid)
     log({**entry, "result": "started", "id": sid, "session": session, "url": url})
     zdarzenie("RUN_STARTED", a.issue, sid, przyczyna=cause, domain=a.domain, seq=seq, model=a.model,
-              parent=parent, session_uuid=session, name=name)
+              parent=parent, session_uuid=session, name=name,
+              **({"od": replay["id"], "od_sha": replay.get("sha")} if replay else {}))
     print(json.dumps({"id": sid, "name": name, "url": url}, ensure_ascii=False))
     return 0
 

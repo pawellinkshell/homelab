@@ -566,6 +566,16 @@ class ManifestValidation(unittest.TestCase):
         po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
         po.validate_manifest(m, "unattended-upgrades", POL, None)  # deploy-diff
 
+    def test_real_unattended_upgrades_manifest(self):
+        """HOM-420: the repo manifest covers CT 101-109 and passes the repo policy."""
+        with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
+            m = json.load(f)
+        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 110)])
+        targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
+        self.assertEqual(len(targets), 9)
+        with self.assertRaises(po.Deny):
+            po.validate_manifest(m, "unattended-upgrades", POL, NOON)   # CT 101, 102, 109
+
     def test_units_from_manifest_or_policy(self):
         ok = manifest(["104"], [
             fe("/etc/systemd/system/x.service", restart=["x.service"]),
@@ -994,6 +1004,35 @@ class Drift(DeployBase):
         self.assertEqual(rows["homepage"]["state"], "differs")
         self.assertEqual(self.main("drift", "x")[0], 2)
         self.assertEqual(self.main("drift", "json", "x")[0], 2)
+
+    def test_claude_gate_files_on_pve_are_compared(self):
+        """HOM-420: claude-gate is owner-installed; drift reports a skipped install."""
+        files = {src: f"# {src}\n" for src, _, _ in po.GATE_FILES}
+        self.commit(files)
+        _, rows = self.rows()
+        r = rows["claude-gate"]
+        self.assertEqual((r["state"], r["kind"]), ("differs", "owner"))   # nothing installed
+        self.assertEqual(len(r["files"]), len(po.GATE_FILES))
+        for src, dest, mode in po.GATE_FILES:
+            path = po.HOST_ROOT + dest
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(files[src])
+            os.chmod(path, int(mode, 8))
+        _, rows = self.rows()
+        self.assertEqual(rows["claude-gate"]["state"], "ok")
+        self.commit({"scripts/jev/gate.py": "# new rules\n"})
+        first = self.sh("git", "-C", self.src, "log", "-1", "--format=%cI").strip()
+        _, rows = self.rows()
+        r = rows["claude-gate"]
+        self.assertEqual(r["state"], "differs")
+        self.assertEqual(r["files"], ["pve:/usr/local/lib/claude-gate/gate.py"])
+        self.assertEqual(r["oldest"], first)
+        os.chmod(po.HOST_ROOT + "/usr/local/sbin/claude-gate", 0o644)  # mode counts too
+        _, rows = self.rows()
+        self.assertEqual(len(rows["claude-gate"]["files"]), 2)
+        self.assertEqual(self.main("deploy", "claude-gate")[0], 3)   # still tier 3
+
 
 
 

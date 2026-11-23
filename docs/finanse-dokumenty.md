@@ -80,6 +80,27 @@ Zdjęcia paragonów (skany z aplikacji Paperlessa) nie przychodzą z poczty: czy
 
 Po dodaniu źródeł odsiew raz przegląda archiwum od 1.01.2025 jeszcze raz (`DOK_WERSJA`); dokumenty, które już są, pomija.
 
+### PDF-y od dowolnych firm (folder `zalaczniki`)
+
+Od [HOM-108](https://linear.app/pawel-linkshell-homelab/issue/HOM-108) odsiew zapisuje też PDF-y od pozostałych firm (faktury, rachunki, potwierdzenia, np. Orange, Empik, sklepy internetowe) do `consume/poczta/zalaczniki`; Paperless daje im tag `zalaczniki`. Te pliki nie mają wpisu w kolejce odsiewu. Od [HOM-413](https://linear.app/pawel-linkshell-homelab/issue/HOM-413) dopasowanie samo przegląda w Paperlessie dokumenty z tagiem `zalaczniki`:
+
+- **Kwota i data pochodzą z dokumentu, nie z maila.** Kwota: pole „Kwota” w Paperlessie (wypełnia je automat terminów), a gdy jest puste, wszystkie kwoty z tekstu dokumentu (OCR). Data: data dokumentu w Paperlessie.
+- **Połączenie** wymaga dwóch rzeczy naraz: wydatek ma jedną z kwot dokumentu i jest zaksięgowany od 5 dni przed datą dokumentu do 45 dni po niej, **oraz** słowo z nazwy odbiorcy wydatku (np. „orange”, „empik”) jest w tekście dokumentu. Słowa ogólne („sklep”, „polska”, „płatność”, „payu”) i nazwy miast się nie liczą. Przy kilku takich wydatkach wygrywa najbliższa data; gdy to nie rozstrzyga, pozycja idzie do decyzji.
+- **Sama kwota nigdy nie łączy.** Gdy największa kwota dokumentu (zwykle „do zapłaty”/„razem”) pasuje do wydatku w ciągu 3 dni, ale nazwy brak (np. faktura sprzedawcy z Allegro, a w banku „PayU”), pozycja trafia na listę do decyzji z tym kandydatem (powód „zgadza się tylko kwota”).
+- Szczegółowe zestawienie (np. biling Orange z wieloma kwotami) przegrywa z fakturą tego samego dnia: najpierw idą dokumenty z mniejszą liczbą kwot.
+
+Poza listą do decyzji zostają:
+
+| Stan | Kiedy |
+|---|---|
+| `bez-kwoty` | w dokumencie nie ma żadnej kwoty (uchwała, zaświadczenie, e-recepta, bilet bez ceny) |
+| `przed-firefly` | dokument jest starszy niż najstarszy wydatek w Firefly |
+| `bez-transakcji` | brak wydatku, a dokument nie wygląda na płatność (nie jest typu „Faktura” ani „Rachunek/paragon” i nie ma słów „faktura”, „rachunek”, „do zapłaty”, „zapłacono”, „potwierdzenie zapłaty”) albo jest starszy niż rok (archiwum poczty) |
+| `data-niepewna` | Paperless nie odczytał daty i wpisał dzień importu, a mail jest starszy; dokument wraca do sprawdzenia, gdy data w Paperlessie się zmieni (ręcznie albo po [HOM-414](https://linear.app/pawel-linkshell-homelab/issue/HOM-414)) |
+| `inny-dokument` | pasujący wydatek ma już inny dokument |
+
+Faktura lub rachunek z ostatniego roku bez pasującego wydatku idzie na listę do decyzji („brak transakcji”). Nowe dokumenty są sprawdzane przy każdym przebiegu przez 60 dni od daty dokumentu, bo wydatek przychodzi z banku następnego dnia albo później.
+
 ### Bezpieczeństwo
 
 - Mail to niezaufane dane: nadawcę można podrobić. Dlatego dopasowanie **tylko dopisuje odnośnik**, i to wyłącznie do transakcji, która nie ma innego, oraz tag `paperless` do transakcji z odnośnikiem. Nie zmienia kwot, kategorii ani opisów i nie uruchamia reguł ani webhooków. W Paperlessie wpisuje tylko puste pole „Firefly”, dodaje tag `firefly` i dopisuje odnośniki w polu „Ta sama transakcja” (nigdy ich nie usuwa).
@@ -104,6 +125,7 @@ Każdy wiersz to data, źródło, kwota i powód, a po nim odnośnik do dokument
 |---|---|
 | brak transakcji | brak wydatku z tą kwotą w oknie dat, np. zapłacone kartą banku, który jeszcze nie jest podłączony |
 | kilka transakcji | kilka wydatków pasuje równie dobrze |
+| zgadza się tylko kwota | PDF od firmy (`zalacznik`): kwota „razem” pasuje do wydatku w ciągu 3 dni, ale w dokumencie nie ma nazwy odbiorcy; sprawdź kandydata |
 | kandydat ma już inny odnośnik | jedyny pasujący wydatek ma już inny dokument |
 | transakcja z podziałem | pasuje transakcja z kilkoma częściami |
 | brak w Paperless | Paperless nie wczytał pliku w ciągu 2 dni, np. odrzucił go jako duplikat pliku dodanego wcześniej ręcznie (sprawdź **Pliki → Zadania** w Paperlessie) |
@@ -134,6 +156,22 @@ Po regule rat (HOM-217, próba na tych samych danych): **100 dopasowanych, 19 do
 | Ikano | 19 | 19 | 15 | — | 4 zestawienia bez wpłat |
 
 Żadna transakcja nie dostała dwóch dokumentów. W opisie zadania kwota ZEC miała być tylko w PDF, ale w mailach od 2025 jest w treści (PDF-u ZEC nie wysyła). Spliit nie wysyła maili z paragonami (w archiwum nie ma ani jednego), więc nie ma tu czego łączyć.
+
+### Pomiar PDF-ów od firm (HOM-413, 2026-11-23, próba bez zapisu)
+
+81 dokumentów z tagiem `zalaczniki` (głównie archiwum poczty 2011–2019 z pierwszych porcji HOM-108):
+
+| Wynik | Liczba |
+|---|---|
+| połączone | 7 (4 faktury Orange, 2 faktury morele.net, potwierdzenie zapłaty czynszu) |
+| na liście do decyzji | 0 |
+| bez kwoty | 25 |
+| data niepewna (dzień importu) | 18 |
+| bez transakcji (stare albo nie płatność) | 16 |
+| sprzed Firefly | 13 |
+| drugi dokument tego samego wydatku | 2 (szczegóły bilingu Orange, druga strona potwierdzenia) |
+
+Firefly ma wydatki od 2017 roku, więc część archiwum da się połączyć. Nowe PDF-y z bieżącej poczty idą tą samą drogą co 30 min.
 
 ## Wdrożenie
 

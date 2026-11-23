@@ -117,7 +117,8 @@ Projekt dla [HOM-315](https://linear.app/pawel-linkshell-homelab/issue/HOM-315).
 3. **Kolejność:** w potoku „Polski (lokalnie)” agentem jest Claude z opcją „Preferuj obsługę poleceń lokalnie”. Polecenia domowe obsługuje HA, do Claude'a trafia tylko to, czego intencje nie zrozumiały.
 4. **Limit:** licznik w usłudze, domyślnie 30 pytań na dobę. Potem odpowiedź „Dzienny limit pytań wyczerpany” bez wywołania Claude'a.
 5. **Odpowiedź:** po polsku, 1–3 zdania, bez formatowania, bo czyta ją Piper.
-6. **Ograniczenie:** Speech-to-Phrase rozpoznaje tylko zdania z szablonów, więc swobodnego pytania głosem nie zrozumie. Pytania do Claude'a działają od razu po wpisaniu w Assist; głosem dopiero z drugim potokiem na faster-whisper `small` (wariant B). Decyzja po wynikach pilota.
+6. **Przyciemnianie** ([HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)): 22.11 „przyciemnij trochę światło w salonie” przez Claude'a (`HassLightSet`, obszar salon, jasność 60%) ściemniło tylko lampy Tento, a 5 Centris nie. Przyczyna: „Światło salon” (i pozostałe „Światło <pokój>”, HOM-357) były pomocnikami bez akcji jasności, więc HA uznawał je za światła tylko wł./wył. i odrzucał jasność. Od HOM-477 bramka buduje je z jasnością (opis w [bramka-podgladu.md](bramka-podgladu.md)); lampy ukryte przed Assist dostają jasność przez światło pomieszczenia.
+7. **Ograniczenie:** Speech-to-Phrase rozpoznaje tylko zdania z szablonów, więc swobodnego pytania głosem nie zrozumie. Pytania do Claude'a działają od razu po wpisaniu w Assist; głosem dopiero z drugim potokiem na faster-whisper `small` (wariant B). Decyzja po wynikach pilota.
 
 ## Źródła
 

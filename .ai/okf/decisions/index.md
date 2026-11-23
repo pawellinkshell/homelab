@@ -9,6 +9,7 @@ Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `s
 * [agent-per-domain](agent-per-domain.md) - Start with one agent per domain; a context gets its own agent only when its card outgrows the budget or tasks collide.
 * [no-github-pages](no-github-pages.md) - The MkDocs site is not published on GitHub Pages; doc links point to GitHub.
 * [merge-settings](merge-settings.md) - The repo squash-merges only and deletes head branches; branches start from fresh main; no branch protection.
+* [claims-with-evidence](claims-with-evidence.md) - Changing facts (versions, flags, schedules, ports, lists) in cards get a claim with a hashed line range, about 5 per card.
 * [lan-scope](lan-scope.md) - Devices on the LAN that are not part of the homelab are not asked about or documented.
 * [ai-subscription-only](ai-subscription-only.md) - AI work runs on the Claude subscription (claude -p); no pay-as-you-go keys, except Jev on OpenRouter.
 * [review-limit](review-limit.md) - pr-review runs at most 5 times per PR; after the fifth FAIL the owner decides.

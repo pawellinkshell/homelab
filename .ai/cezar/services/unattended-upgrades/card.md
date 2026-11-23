@@ -1,11 +1,11 @@
 ---
 type: Module
-description: Security-only unattended-upgrades config for CT 101-105 and 109: lists 05:15, install 05:30, no reboot, no removal.
+description: Security-only unattended-upgrades config for CT 101-109: lists 05:15, install 05:30, no reboot, no removal.
 service: unattended-upgrades
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, .ai/cezar/services/unattended-upgrades/events.yaml, .ai/cezar/services/unattended-upgrades/invariants.yaml, .ai/cezar/services/unattended-upgrades/agent.yaml]
 docs: [deploy/unattended-upgrades/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T09:30:00Z}
 stale_after: 2027-02-18T00:00:00Z
 ---
 # unattended-upgrades (service card)
@@ -13,7 +13,7 @@ stale_after: 2027-02-18T00:00:00Z
 Context „Aktualizacje” (`updates`) of domain platform. Shared update facts stay in card [updates](../../../okf/updates.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Host stack: `ssh pve-op deploy unattended-upgrades` pushes 4 files into CT 101, 102, 103, 104, 105, 109 (`generated.md`); `install.sh` (on pve) installs the package in a new CT.
+- Host stack: `ssh pve-op deploy unattended-upgrades` pushes 4 files into all nine CTs 101–109 (`generated.md`; HOM-420, night-only for CT 101/102/109); `install.sh` (on pve) installs the package in a new CT.
 - `52homelab-unattended-upgrades` clears the origins of `50unattended-upgrades` (`#clear`) and keeps only `${distro_codename}-security`; `Automatic-Reboot "false"`, removal options off.
 - Timer drop-ins: lists 05:15 (+10 min), install 05:30 (+15 min), `Persistent=false` (never catches up into the backup window).
 - Other CTs get it from their own setup: CT 106 nas, CT 107 lab (`53lab-caddy`), CT 108 bramka, CT 109 Docker origin (`53krytyczne-docker`), CT 201 from `iphone-kopia-noc`.
