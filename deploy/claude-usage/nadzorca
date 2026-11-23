@@ -23,6 +23,11 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
      The script orders the starts: queue position, then Linear priority; the model's order only
      breaks a tie. A start whose paths cross an issue started earlier in the same tick waits.
+  5. quarantine (HOM-392): a matrix row blocked by the rule `budget` (too many Cezar runs, too
+     much Cezar cost or too many sessions since the owner last answered) and not yet waiting on
+     the owner gets the label czeka-na-właściciela and a „Dla właściciela” comment with the
+     report (runs, where they failed, diff of the last attempts; macierz.budget_report). The
+     owner removing the label starts a new budget (factory.owner_ask.answered).
 
 Nothing changed → no model call. Every tick appends one line to dziennik.jsonl (state dir).
 Decisions also go to the factory ledger (HOM-379, `scripts/agent/zdarzenie`): SESSION_STOPPED,
@@ -546,9 +551,37 @@ class Actions:
             code, out, err = self.runner(base + [prompt])
         return code, (out or err).strip()
 
+    def budget_ask(self, issue, events):
+        """HOM-392: the quarantine ask for an issue over budget, or None (macierz decides)."""
+        m = getattr(self, "_macierz", None)
+        if not m:
+            return None
+        b = m.budget(events, issue)
+        over = m.over_budget(b)
+        return m.budget_report(issue, b, over) if over else None
+
     def log_tail(self, sid):
         code, out, _ = self.runner([CLAUDE, "logs", sid])
         return cap("\n".join(out.splitlines()[-40:]), 3000) if code == 0 else ""
+
+
+def quarantine(matrix, events, act, ledger, rec):
+    """HOM-392: park every issue the matrix blocks on its budget and the owner does not know of
+    yet (no rule owner-wait). The label then holds it (owner-wait) until the owner removes it."""
+    for issue in sorted(matrix, key=lambda i: int(i.split("-")[1])):
+        rules = {x["rule"] for x in matrix[issue].get("reasons") or []}
+        if "budget" not in rules or "owner-wait" in rules:
+            continue
+        ask = act.budget_ask(issue, events)
+        if not ask:
+            continue
+        note = act.park(issue, ask)
+        ledger("OWNER_ASKED", issue, None, why="budget", note=note,
+               reasons=[x["detail"] for x in matrix[issue]["reasons"] if x["rule"] == "budget"],
+               ask=hashlib.sha256(ask.strip().encode()).hexdigest()[:12])
+        rec.setdefault("quarantined", []).append(issue)
+        if note:
+            rec["notes"].append(f"{issue}: {note}")
 
 
 def tick(sessions, linear, state, act, t=None, model_call=ask_model):
@@ -590,14 +623,18 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
                 rec["notes"].append(f"macierz: {cap(str(e), 200)}")
             if matrix is not None:
                 act.log_matrix(matrix, events)
+                quarantine(matrix, events, act, ledger, rec)
                 rec["matrix"] = {st: sum(1 for r in matrix.values() if r["status"] == st)
                                  for st in ("ready", "queue", "blocked", "running")}
                 cands = candidates(linear, state, live_issues, matrix, t=t)
         else:
             rec["notes"].append(f"handoff --check exit {code}: {cap(msg, 160)}")
     if not decide and not cands:
-        rec["summary"] = ("bez zmian" if not rec["stopped"] else f"zatrzymane: {len(rec['stopped'])}"
-                          + (f", wznowione: {len(rec['restarted'])}" if rec.get("restarted") else ""))
+        done = [f"{w}: {len(rec.get(k) or [])}" for k, w in (("stopped", "zatrzymane"),
+                                                              ("quarantined", "kwarantanna"),
+                                                              ("restarted", "wznowione"))
+                if rec.get(k)]
+        rec["summary"] = ", ".join(done) or "bez zmian"
         return rec
     for d in decide:
         if d["state"] in ("stalled", "uncertain"):
@@ -699,7 +736,7 @@ def line(rec):
     bits = [rec["ts"][:16], rec.get("model") or "-",
             f"{rec['cost_usd']:.3f} USD" if rec.get("cost_usd") is not None else "",
             rec.get("summary", "")]
-    for k in ("stopped", "started", "skipped", "answered", "notes"):
+    for k in ("stopped", "started", "skipped", "quarantined", "answered", "notes"):
         if rec.get(k):
             bits.append(f"{k}: " + "; ".join(rec[k]))
     return " | ".join(b for b in bits if b)

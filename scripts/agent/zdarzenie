@@ -77,6 +77,10 @@ TYPES = {
     "factory.okf_card.verified": (None, "every claim of an OKF card matched its code; the card got "
                                   "a verified event (data: card, claims, sha); written by "
                                   "scripts/okf/claims.py verify"),
+    # HOM-405: the weekly hygiene review (the issue's HYGIENE_REPORT, named per HOM-442); no issue
+    # of its own, `issue` = the created report issue or null when nothing was confirmed.
+    "factory.hygiene.reported": (None, "the repo hygiene review finished (data: skan, sha, kandydaci, "
+                                 "potwierdzone, rodzaje, run); written by scripts/higiena/higiena"),
     # HOM-395: the action matrix hook (.claude/hooks/macierz-akcji.py) denied a tool call of a
     # session with a role (data: rule, role, tool, target).
     "execution.action.denied": (None, "the action matrix denied a tool call of a role session "
@@ -168,6 +172,7 @@ KEY_FIELDS = {
     "DEPLOYED": ("id",),
     "DEPLOY_FAILED": ("id",),
     "ROLLED_BACK": ("id",),
+    "factory.hygiene.reported": ("skan",),       # higiena: one Linear report issue per scan
 }
 
 

@@ -353,7 +353,7 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 
 | Status | Kiedy |
 |---|---|
-| `blocked` | etykieta `czeka-na-właściciela`; zadanie „blocked by” nie jest Done ani Canceled i w dzienniku nie ma jego zmergowanego PR; niezmergowany PR zadania miał już 5 recenzji |
+| `blocked` | etykieta `czeka-na-właściciela`; zadanie „blocked by” nie jest Done ani Canceled i w dzienniku nie ma jego zmergowanego PR; niezmergowany PR zadania miał już 5 recenzji; zadanie zużyło budżet (niżej) |
 | `running` | zadanie ma żywą sesję |
 | `queue` | ścieżki zadania przecinają się z plikami otwartego PR innego zadania albo ze ścieżkami zadania żywej sesji |
 | `ready` | nic z powyższych |
@@ -368,6 +368,29 @@ Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWN
 ```
 
 Nadzorca bierze kandydatów tylko z `executable: true` i zapisuje w dzienniku zmienione decyzje (`TASK_READY`, `TASK_BLOCKED`).
+
+### Budżet zadania ([HOM-392](https://linear.app/pawel-linkshell-homelab/issue/HOM-392))
+
+Cezar ogranicza próby tylko w jednym przebiegu (`onFail.max`, `loop.max`), a `budgetUsd` ma tylko dla dzieci `dispatch`/`fork`. Limit na całe zadanie liczy więc macierz z dziennika zdarzeń, bez zmian w Cezarze:
+
+| Licznik | Skąd | Limit |
+|---|---|---|
+| przebiegi Cezara | zdarzenia `execution.cezar_run.*` z `cezar-api GET /runs` (HOM-389: zadanie z tytułu przebiegu) oraz przebiegi na PR-ach zadania (`pr-review`, także `REVIEW_PASS`/`REVIEW_FAIL`); jeden przebieg liczy się raz | więcej niż 8 |
+| koszt Cezara | `costUsd` tych przebiegów (wycena API) | więcej niż 5 USD |
+| sesje w tle | `RUN_STARTED` zadania (handoff) | więcej niż 12 |
+
+Limity są tuż ponad maksimum z danych HOM-75 (`task-cost`, 141 scalonych zadań z 16–22.11): przebiegi p99 4, max 6; koszt Cezara p99 2,45 USD, max 2,89 USD; sesje p99 10, max 10. Zwykłe zadanie ich nie dotyka, tylko pętla.
+
+Zadanie ponad limitem dostaje regułę `budget` (`blocked`) i trafia do kwarantanny: nadzorca w tym samym ticku dodaje etykietę `czeka-na-właściciela` i komentarz „Dla właściciela” z raportem: ostatnie przebiegi (workflow, wynik, krok, który padł, PR, commit, koszt), gdzie padało najczęściej, link do diffu dwóch ostatnich recenzowanych commitów. W dzienniku: `TASK_BLOCKED` z powodem i `OWNER_ASKED` z `why: budget`. Właściciel usuwa etykietę (nowy budżet) albo zamyka zadanie. Odpowiedź właściciela (`factory.owner_ask.answered`) zeruje liczniki: liczy się tylko to, co po niej.
+
+```bash
+~/homelab/scripts/agent/macierz --budzet            # liczniki wszystkich zadań z dziennika
+~/homelab/scripts/agent/macierz --budzet HOM-392 --json
+```
+
+Przebiegi `homelab-pr` i innych workflow trafiają do dziennika dopiero z HOM-389 (`zdarzenia-hostow cezar`); do tego czasu licznik widzi przebiegi `pr-review` (zdarzenia recenzji) i sesje.
+
+`budgetUsd` w workflow `dispatch` (według przeglądu pakietu Cezara 0.20.0 w HOM-387: `dist/contract/index.js`, `dist/workflows/graph.js`) nie daje twardego limitu na zadanie: dotyczy tylko jednego dziecka `dispatch`/`fork`, a `overBudget` zatrzymuje je dopiero na końcu tury. Przebieg najwyższego poziomu nie ma budżetu.
 
 ## Macierz akcji: agent edytuje tylko swój Bounded Context ([HOM-395](https://linear.app/pawel-linkshell-homelab/issue/HOM-395))
 
