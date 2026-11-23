@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Tests for the mail archive tile in hoststats (GET /api/poczta, HOM-123).
 Run: python3 deploy/homepage/hoststats/test_hoststats_poczta.py"""
-import importlib.util
 import json
 import os
 import tempfile
 import time
 import unittest
 from unittest import mock
+
+import laduj  # świeże moduły hoststats w każdym teście (HOM-448)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -16,11 +17,7 @@ class MailTile(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        with mock.patch.dict(os.environ, {"HOSTSTATS_POCZTA": self.tmp.name,
-                                          "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}):
-            spec = importlib.util.spec_from_file_location("hoststats", os.path.join(HERE, "hoststats.py"))
-            self.h = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.h)
+        self.h = laduj.hoststats({"HOSTSTATS_POCZTA": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")})
         self.now = time.time()
 
     def put(self, name, data):
