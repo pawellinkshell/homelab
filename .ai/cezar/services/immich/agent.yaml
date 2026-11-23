@@ -10,6 +10,7 @@ context:
   - .ai/okf/backup.md
   - .ai/cezar/domains/personal-data.yaml
 workflows: [homelab-pr, pr-review]
+mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
 tools:
   read:
     - duplikaty         # python3 scripts/immich/duplikaty.py (GET only)
