@@ -155,6 +155,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
 | `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
+| `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |
 | `ct103-higiena.timer` | codziennie 07:10 (przegląd co 7 dni albo po 10 scalonych PR) | `scripts/higiena/higiena cykl` (HOM-405, opis niżej) |
 
 Każdy timer uruchamia `ct103-zadanie@<zadanie>.service` (oneshot, użytkownik `claude`). Skrypt `/usr/local/bin/ct103-zadanie` najpierw przestawia worktree `~/homelab/.claude/worktrees/main-ro` na `origin/main` (pod blokadą; gdy się nie uda, pracuje na poprzednim stanie i to zapisuje), potem uruchamia zadanie. `KillMode=process`, bo `owner-inbox ensure` startuje sesję w tle, która ma przeżyć usługę.
