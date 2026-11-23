@@ -84,6 +84,22 @@ docker compose exec bank-sync python /app/eb_sync.py --adopt alior "Alior" 2026-
 
 Pierwszy dzień ustaw na dzień po końcu historii wczytanej z wyciągu: wpisy z wyciągów nie mają identyfikatorów banku, więc nakładający się zakres dałby duplikaty. Walutę podaj tylko wtedy, gdy bank ma jeden rachunek i może oddać płatność w innej walucie (PayPal): `bank-sync` przelicza ją wtedy po kursie NBP i oznacza tagiem `kurs-szacowany`.
 
+### Przelewy między własnymi kontami (HOM-545)
+
+Przelew między dwoma kontami z Enable Banking przychodzi dwa razy: wydatek z banku A i wpływ z banku B. Po każdym przebiegu `bank-sync` łączy takie pary (API Firefly, token `FIREFLY_TOKEN`):
+
+- para = wydatek na koncie A i wpływ na koncie B (oba w definicjach banków), ta sama kwota i waluta, daty najwyżej 3 dni od siebie, obie nie wcześniej niż `od` swojego banku, jedna pozycja w transakcji; do tego wskazówka w opisie albo nazwie kontrahenta: pierwsze słowo nazwy drugiego banku (tylko między różnymi bankami) albo cyfry konta (grupa 4+ cyfr z nazwy konta w Firefly, np. `*1692`, końcówka IBAN);
+- powtarzające się doładowania tej samej kwoty łączy po kolei według dat, gdy liczba wydatków i wpływów się zgadza; inaczej wpis „NIEPEWNE” w logu i nic się nie zmienia;
+- wydatek zostaje i staje się przelewem A → B (`apply_rules` wyłączone, opis i kategoria bez zmian), wpływ jest usuwany; wpływ z linkiem do dokumentu albo bez id banku nie jest usuwany (niepewne);
+- przelew zapisany już przez importer jednego banku (rozpoznał konto drugiego) i wpływ z drugiego banku: wpływ jest usuwany; wydatek obok takiego przelewu tylko ze wskazówką w opisie;
+- importer szuka duplikatów tylko wśród istniejących transakcji, więc usunięta noga wraca przy kolejnym pobraniu tych samych dni. Jej id banku trafia do `/opt/firefly/stan/eb-przelewy.json` (id → konto, data, grupa, która została; 37 dni) i każdy przebieg kasuje ją znowu;
+- kafelek: noga usunięta, a utworzona w tym przebiegu, nie liczy się do „nowych”; `eb-sync.json` ma `przelewy` (`polaczone`, `powtorzone`, `niepewne` = numery grup), bez kwot.
+
+```sh
+docker compose exec bank-sync python /app/eb_sync.py --przelewy --proba             # lista par od podłączenia banków, bez zmian
+docker compose exec bank-sync python /app/eb_sync.py --przelewy 2026-11-11          # połącz od tego dnia (przed: pg_dump)
+```
+
 Importer nie ma własnego logowania i ma wpisany token właściciela, dlatego jego port nie jest wystawiony w LAN. Dostęp: sidecar Tailscale (`:8443`) i sieć stosu (`bank-sync`).
 
 Testy: `python3 deploy/firefly/test_eb_sync.py`.

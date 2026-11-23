@@ -35,6 +35,7 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 - Każdy bank ma swój pierwszy dzień pobierania. Wcześniejsza historia pochodzi z wyciągów: Revolut, PayPal i VeloBank od 11.11.2026, ING od 12.11.2026.
 - Płatność PayPal w obcej walucie bank oddaje tylko w tej walucie. Po pobraniu wpis dostaje kwotę w PLN po średnim kursie NBP z dnia płatności, kwotę w walucie obcej i tag `kurs-szacowany`. Dokładną kwotę z przewalutowania PayPal wpisuje dopiero import raportu aktywności CSV.
 - Transakcje oczekujące (jeszcze nie zaksięgowane w banku) nie są pobierane.
+- Przelew między dwoma własnymi kontami przychodzi z obu banków: wydatek w jednym, wpływ w drugim (np. doładowanie Revoluta kartą PKO). Po każdym pobraniu takie pary stają się jednym przelewem ([HOM-545](https://linear.app/pawel-linkshell-homelab/issue/HOM-545)). Para to ta sama kwota, najwyżej 3 dni różnicy i nazwa drugiego banku albo cyfry jego konta w opisie (np. „Revolut” na karcie, „\*1692” w Revolucie). Wydatek staje się przelewem, a wpływ jest usuwany. Gdy bank pobierze go ponownie, znów znika i nie liczy się jako nowa transakcja. Kilka pasujących kandydatów bez jednoznacznej kolejności nie jest łączonych, tylko wypisanych w logu `bank-sync` jako „NIEPEWNE”.
 - Bank pozwala pobrać dane bez Twojego udziału tylko kilka razy na dobę (zwykle 4). Dlatego pobieranie jest raz dziennie, a nie co godzinę.
 
 ### Gdzie widać stan
