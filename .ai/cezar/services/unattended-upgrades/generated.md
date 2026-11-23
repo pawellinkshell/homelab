@@ -2,7 +2,7 @@
 # unattended-upgrades: generated facts
 
 ## Stack
-- Host stack (no `docker-compose.yml`): targets `101`, `102`, `103`, `104`, `105`, `109` (manifest `deploy/unattended-upgrades/manifest.json`, `ssh pve-op deploy unattended-upgrades`)
+- Host stack (no `docker-compose.yml`): targets `101`, `102`, `103`, `104`, `105`, `106`, `107`, `108`, `109` (manifest `deploy/unattended-upgrades/manifest.json`, `ssh pve-op deploy unattended-upgrades`)
 
 ## Deployed files
 

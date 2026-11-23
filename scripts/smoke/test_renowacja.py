@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -107,8 +108,23 @@ class Pass(unittest.TestCase):
         rc, calls, fake, st = self.go(hist, files)
         self.assertEqual(calls, [])
         bodies = dict(fake.comments())
-        self.assertIn("poza `[apps]`", bodies["20"])
+        self.assertIn("app-rollback nie cofa bazy", bodies["20"])     # HOM-420: the reason
         self.assertIn("deploy/poczta/Dockerfile", bodies["21"])
+
+    def test_stack_outside_apps_says_so(self):
+        self.state()
+        hist = [commit("c1", "x (#22)"), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/vaultwarden/docker-compose.yml"]})
+        self.assertEqual(calls, [])
+        self.assertIn("poza `[apps]`", dict(fake.comments())["22"])
+
+    def test_manual_stacks_are_in_pve_op_apps_but_not_auto(self):
+        """HOM-420: Immich and Pocket ID stay manual on purpose, not by omission."""
+        self.assertFalse(set(r.RECZNE) & r.AUTO)
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                               "deploy", "pve-op", "policy.toml"), "rb") as f:
+            stacks = set(tomllib.load(f)["apps"]["stacks"])
+        self.assertLessEqual(set(r.RECZNE) | r.AUTO, stacks)
 
     def test_busy_pve_op_keeps_stack_pending(self):
         self.state()
