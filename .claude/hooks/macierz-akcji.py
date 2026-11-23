@@ -19,6 +19,7 @@ edited file lives in.
 
 Rules (id in the deny message):
     role-unknown        a role is set but has no definition: every repo edit is denied
+    role-file           Edit/Write of the session's own $CLAUDE_JOB_DIR/rola
     bounded-context     Edit/Write/MultiEdit/NotebookEdit of a repo path outside the role paths
     dependencies        a dependency manifest (requirements*.txt, pyproject.toml, package.json,
                         Pipfile, a Dockerfile that installs a new package), or
@@ -186,7 +187,7 @@ def glob_re(pattern):
 
 def allowed(rel, paths):
     for p in paths:
-        p = p.strip().lstrip("./") if p.startswith("./") else p.strip()
+        p = p.strip().removeprefix("./")
         if any(c in p for c in "*?["):
             if glob_re(p).match(rel):
                 return p
@@ -227,15 +228,18 @@ def packages(cmd_tail):
     return out
 
 
+MESSAGE_ARG = re.compile(r"""(\s(?:-m|--message|--body|--title|-b|-t)[\s=]+)(?:'[^']*'|"(?:[^"\\]|\\.)*")""",
+                         re.S)
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 
 
 def installs(text, shell=False):
     """Set of packages installed by commands in a text (shell command or Dockerfile).
-    shell=True drops heredoc bodies first (file contents, PR bodies), not commands."""
+    shell=True first drops heredoc bodies and quoted -m/--body/--title texts (file contents,
+    commit and PR messages), not commands."""
     got = set()
     if shell:
-        text = HEREDOC.sub("", text)
+        text = MESSAGE_ARG.sub(r"\1MSG", HEREDOC.sub("", text))
     for seg in re.split(r"&&|\|\||;|\n|\|", text.replace("\\\n", " ")):
         m = INSTALL_RE.search(seg)
         if m:
@@ -397,6 +401,12 @@ def main(stdin=sys.stdin, env=os.environ):
         return 0
     name = role["rola"]
     issue = role.get("zadanie") or env.get("HOMELAB_ZADANIE") or branch_issue(cwd)
+    job_role = Path(env["CLAUDE_JOB_DIR"]) / "rola" if env.get("CLAUDE_JOB_DIR") else None
+    if tool in EDIT_TOOLS and job_role and os.path.realpath(path) == os.path.realpath(job_role):
+        got = ("role-file", "sesja nie zmienia własnej roli")
+        log_denial(root, issue, data.get("session_id"), got[0], name, tool, str(path))
+        deny(*got)
+        return 0
     if tool in EDIT_TOOLS:
         if root is None:
             return 0                                   # outside any repo: not a Bounded Context

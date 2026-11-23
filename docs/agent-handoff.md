@@ -353,6 +353,7 @@ Plik zawiera nazwę roli albo JSON `{"rola": "poczta", "zadanie": "HOM-12"}`. Ro
 | Reguła | Co blokuje (tylko sesje z rolą) |
 |---|---|
 | `role-unknown` | rola bez definicji: każdą edycję w repo |
+| `role-file` | Edit/Write własnego pliku roli `~/.claude/jobs/<id>/rola` |
 | `bounded-context` | Edit/Write/MultiEdit/NotebookEdit pliku repo spoza ścieżek roli (pliki poza repo, np. pamięć, nie są sprawdzane) |
 | `dependencies` | zmianę manifestu zależności (`requirements*.txt`, `pyproject.toml`, `package.json`, `Pipfile`, pliki blokad), `Dockerfile` instalujący nową paczkę i `npm/pip/yarn/pnpm/uv install|add <paczka>`; wolno tylko roli `zaleznosci` albo właścicielowi. `npm ci` i `pip install -r` z istniejącego pliku przechodzą |
 | `pr-after-check` | `gh pr create`, gdy ostatnie sprawdzenie zadania w dzienniku to nie `CHECK_PASSED` (czyli przed zielonym `run_checks.py`); bez pliku dziennika (CT 104) reguła się nie stosuje |

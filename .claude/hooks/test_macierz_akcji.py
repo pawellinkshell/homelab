@@ -207,6 +207,13 @@ class BoundedContext(Base):
         self.assertIsNotNone(self.edit("deploy/poczta/a", e))
         self.assertIsNone(self.edit("deploy/firefly/a", e))
 
+    def test_own_role_file_protected(self):
+        (self.job / "rola").write_text("poczta")
+        why = self.hook({"tool_name": "Write", "tool_input": {"file_path": str(self.job / "rola"),
+                                                              "content": "zaleznosci"}}, self.env())
+        self.assertIn("reguła role-file", why)
+        self.assertEqual((self.job / "rola").read_text(), "poczta")
+
     def test_env_wins_over_file(self):
         (self.job / "rola").write_text("firefly")
         self.assertIsNone(self.edit("deploy/poczta/a", self.env("poczta")))
@@ -259,7 +266,8 @@ class Dependencies(Base):
             self.assertIn("reguła dependencies", self.bash(c, e) or "", c)
         for c in ("npm ci", "npm install", "pip install -r requirements.txt", "pip install -e .",
                   "pip install .", "pip list", "echo npm", "git commit -m x",
-                  "gh issue comment 1 --body \"$(cat <<'EOF'\nuse pip install foo\nEOF\n)\""):
+                  "gh issue comment 1 --body \"$(cat <<'EOF'\nuse pip install foo\nEOF\n)\"",
+                  "git commit -m \"Pin: npm install foo\"", "gh pr edit 1 --body 'run pip install x'"):
             self.assertIsNone(self.bash(c, e), c)
 
 
@@ -303,6 +311,8 @@ class PrAfterCheck(Base):
 class Pure(unittest.TestCase):
     def test_glob(self):
         self.assertTrue(ma.allowed("deploy/a/b/c", ["deploy/a/**"]))
+        self.assertTrue(ma.allowed(".ai/x.md", ["./.ai/x.md"]))
+        self.assertFalse(ma.allowed("ai/x.md", ["./.ai/x.md"]))
         self.assertTrue(ma.allowed("deploy/a", ["deploy/a/"]))
         self.assertFalse(ma.allowed("deploy/ab", ["deploy/a"]))
         self.assertTrue(ma.allowed("x/Dockerfile", ["**/Dockerfile*"]))
