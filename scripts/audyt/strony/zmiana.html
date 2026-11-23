@@ -144,7 +144,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
   "use strict";
   const D = JSON.parse(document.getElementById("dane").textContent);
   const KTO = { auto: "Automat", hybrid: "Agent i Ty", manual: "Ty" };
-  const KTO_OPIS = { auto: "działa samo, bez człowieka", hybrid: "agent robi, Ty dajesz zgodę lub treść", manual: "robisz Ty" };
+  const KTO_OPIS = { auto: "Działa samo, bez człowieka", hybrid: "Agent robi, Ty dajesz zgodę lub treść", manual: "Ten krok robisz Ty" };
   const PAMIEC = "audyt-zmiana-uwagi";
   const el = (tag, attrs, ...kids) => {
     const n = document.createElement(tag);
@@ -211,7 +211,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
   function render() {
     const r = rodzaj();
     trasaOpis.textContent = r.opis;
-    document.getElementById("karta-tytul").textContent = r.nazwa + " · klasa " + r.klasa;
+    document.getElementById("karta-tytul").textContent = r.nazwa + ", klasa " + r.klasa;
     const ludzie = r.trasa.filter((id) => stacja(id).kto !== "auto").length;
     document.getElementById("karta-licznik").textContent = r.trasa.length + " stacji, " + (ludzie ? ludzie + " z Twoim udziałem" : "bez Ciebie");
     lista.textContent = "";
@@ -237,7 +237,7 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
   function pokaz(s, i) {
     szczegol.className = "szczegol k-" + s.kto;
     szczegol.textContent = "";
-    szczegol.append(el("h2", {}, (i + 1) + ". " + s.nazwa), el("span", { class: "kto" }, KTO[s.kto] + ": " + KTO_OPIS[s.kto]),
+    szczegol.append(el("h2", {}, (i + 1) + ". " + s.nazwa), el("span", { class: "kto" }, KTO_OPIS[s.kto]),
       el("p", {}, s.co));
     if (s.wariant) szczegol.append(el("p", { class: "wariant" }, s.wariant));
     szczegol.append(el("h3", {}, "Jak"), el("ul", { class: "jak" }, s.jak.map((j) => el("li", {}, j))));
@@ -264,12 +264,12 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
       return;
     }
     const r = rodzaj();
-    const linie = ["Fabryka agentów homelaba: zmiany w drodze zmiany przez fabrykę (strona audytu „" + D.tytul + "”, rodzaj: " +
+    const linie = ["Moje uwagi do drogi zmiany przez fabrykę agentów (strona audytu „" + D.tytul + "”, rodzaj zmiany: " +
       r.nazwa.toLowerCase() + ", klasa " + r.klasa + ")."];
     linie.push("Załóż zadanie w Linear (zespół HOM, projekt „Dark factory: agenci domenowi”) z kryteriami akceptacji dla każdej uwagi:");
     for (const id of ids) {
       const s = D.stacje[id];
-      linie.push("- Stacja „" + s.nazwa + "” (" + KTO[s.kto].toLowerCase() + "; " + s.jak[0] + "): " + state.uwagi[id].trim().replace(/\s+/g, " "));
+      linie.push("- Stacja „" + s.nazwa + "” (działa: " + KTO[s.kto] + "; mechanizm: " + s.jak[0] + "): " + state.uwagi[id].trim().replace(/\s+/g, " "));
     }
     linie.push("Zaktualizuj kartę OKF agent-workflow i stronę audytu (scripts/audyt/strony/zmiana.json) w tym samym PR.");
     pre.textContent = linie.join("\n");
