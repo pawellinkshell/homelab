@@ -3319,14 +3319,6 @@
    "issue": "HOM-420"
   },
   {
-   "kind": "manual-to-automate",
-   "desc": "Poza auto-merge Renovate i renowacja AUTO: immich, firefly, spliit, zdrowie, vaultwarden, filebrowser, pocket-id, beets, tailnet, immich-power-tools; owner merge i ręczne wdroz.py.",
-   "severity": "med",
-   "area": "aktualizacje",
-   "id": "R24",
-   "issue": "HOM-492"
-  },
-  {
    "kind": "other",
    "desc": "PVE/PBS apt tylko raport + okno sobota 10:00 ręcznie; ASUS bez unattended-upgrades (CT 201 tylko przy nocnej kopii iPhone).",
    "severity": "low",
@@ -3381,14 +3373,6 @@
    "severity": "low",
    "area": "poczta",
    "id": "R35"
-  },
-  {
-   "kind": "other",
-   "desc": "firefly, spliit: w [apps] pve-op (HOM-417), ale nie w renowacja AUTO ani w auto-merge Renovate.",
-   "severity": "med",
-   "area": "finanse",
-   "id": "R36",
-   "issue": "HOM-492"
   },
   {
    "kind": "manual-to-automate",

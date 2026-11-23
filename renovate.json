@@ -62,7 +62,11 @@
         "deploy/pytania/docker-compose.yml",
         "deploy/metryki/docker-compose.yml",
         "deploy/wiedza/docker-compose.yml",
-        "deploy/wymiana/docker-compose.yml"
+        "deploy/wymiana/docker-compose.yml",
+        "deploy/firefly/docker-compose.yml",
+        "deploy/spliit/docker-compose.yml",
+        "deploy/filebrowser/docker-compose.yml",
+        "deploy/immich-power-tools/docker-compose.yml"
       ],
       "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
       "automerge": true,
