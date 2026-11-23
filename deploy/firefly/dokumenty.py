@@ -43,6 +43,19 @@ as name, cash or not). Rules of "paragon"; cash with no transaction → "bez-tra
 candidate that already has a document → "inny-dokument" (the receipt step then joins the group
 through the Paperless field). The terminy container writes the Paperless side itself: account
 `dopasowanie` may not change documents the owner uploaded.
+Mail attachments of any company (HOM-413): odsiew drops document PDFs into consume/poczta/zalaczniki
+(Paperless tag `zalaczniki`, HOM-108) without a queue entry. Every run lists those documents in
+Paperless; amounts and date come from the document only: the Paperless field `Kwota` (terminy) when
+set, else every money amount in the OCR text; the date is the document date (`created`). A
+withdrawal matches when it is booked 5 days before to 45 days after that date, has one of those
+amounts AND a word of its counterparty (`destination_name`, 4+ letters, not a generic or city
+word) is in the document text. One such transaction -> link; several -> the closest date, else
+manual list; none, but the largest amount alone fits a transaction within 3 days -> manual list
+with that candidate (never linked on the amount alone). Documents of one day with fewer amounts
+go first (the invoice before its itemised breakdown). No amount, a document from before the
+first Firefly withdrawal, or no candidate for a document that does not look like a payment ->
+statuses off the manual list (`bez-kwoty`, `przed-firefly`, `bez-transakcji`).
+Key in the state: `zal-<document id>`.
 
 Standard library only. Tokens come from files and are never logged.
 Usage: dokumenty.py            loop every DOKUMENTY_CO_ILE seconds
@@ -113,6 +126,23 @@ MAX_LISTED = 200         # entries of the manual list kept in the state for the 
 RECHECK_DAYS = 60        # an unmatched entry younger than this is checked again on every run
 PAPERLESS_WAIT_DAYS = 2  # days after the drop before "not in Paperless" goes to the manual list
 EPS = 0.005
+ATTACH_TAG = "zalaczniki"     # Paperless tag of mail PDFs from any company (HOM-108)
+ATTACH = "zalacznik"          # source of those entries in the state (HOM-413)
+ATTACH_WINDOW = (-5, 45)      # booked days after the document date: card payment first, or due later
+ATTACH_AMOUNT_ONLY = 3        # amount-only candidate within this many days -> manual list, never linked
+ATTACH_TEXT = 20000           # characters of the OCR text read per document
+ATTACH_PAGE = 100             # documents per Paperless request
+# Words of a counterparty that say nothing about who it is (bank wording, legal forms, cities).
+ATTACH_STOP = frozenset("""
+polska poland spolka spzoo akcyjna oddzial sklep store shop online internet przelew platnosc
+platnosci karta karty kartowa zakup transakcja oplata blik payu paypal przelewy24 tpay dotpay
+http https ltd gmbh corp group grupa centrum service services serwis
+warszawa krakow lodz wroclaw poznan gdansk gdynia sopot szczecin bydgoszcz lublin katowice
+bialystok rzeszow torun kielce olsztyn opole gliwice zabrze radom czestochowa sosnowiec
+""".split())
+PAYMENT_WORDS = re.compile(r"faktur|rachun|paragon|potwierdzenie (?:zap[lł]aty|przelewu|p[lł]atno[sś]ci|wp[lł]aty)"
+                           r"|do zap[lł]aty|zap[lł]acono|invoice|receipt", re.I)
+PAYMENT_TYPES = ("faktura", "rachunek/paragon")
 
 
 def log(text):
@@ -212,6 +242,7 @@ def flatten(groups):
                      "text": " ".join(str(t.get(k) or "") for k in
                                       ("description", "destination_name", "notes")).lower(),
                      "opis": (t.get("description") or "")[:60], "url": t.get("external_url") or "",
+                     "dest": str(t.get("destination_name") or "").lower(),
                      "tags": [str(x) for x in t.get("tags") or []], "split": len(splits) > 1})
     return rows
 
@@ -473,6 +504,164 @@ def match(entry, txs):
     return pool[0], "", [pool[0]["id"]]
 
 
+# --- mail attachments of any company (HOM-413) ---------------------------------------
+
+AMOUNT_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:[ \u00a0.]\d{3})+|\d{1,6})[,.](\d{2})(?![.,]?\d)")
+
+
+def amounts(text):
+    """Every money amount (2 decimals) of a document text, as floats in (0, 1e6)."""
+    out = set()
+    for whole, cents in AMOUNT_RE.findall(text or ""):
+        v = float(re.sub(r"[ \u00a0.]", "", whole) + "." + cents)
+        if 0 < v < 1e6:
+            out.add(round(v, 2))
+    return out
+
+
+def field_amount(doc, field_id):
+    """The Paperless monetary field (`PLN49.90`, `49.90`) as a float, else None."""
+    raw = field_value(doc, field_id) if field_id is not None else None
+    m = re.fullmatch(r"(?:[A-Z]{3})?(\d{1,7}(?:\.\d{1,2})?)", str(raw or ""))
+    v = float(m.group(1)) if m else 0
+    return round(v, 2) if 0 < v < 1e6 else None
+
+
+def name_words(tx):
+    """Counterparty words of a transaction that can identify the company in a document."""
+    return {w for w in re.findall(r"[a-z]{4,}", fold(tx.get("dest") or "")) if w not in ATTACH_STOP}
+
+
+def looks_like_payment(doc, types):
+    """A document that should have a transaction: type Faktura / Rachunek/paragon, or the
+    wording of an invoice, bill or payment confirmation in its text."""
+    if (types.get(doc.get("document_type")) or "").lower() in PAYMENT_TYPES:
+        return True
+    return bool(PAYMENT_WORDS.search((doc.get("content") or "")[:ATTACH_TEXT]))
+
+
+def match_attachment(day, kwoty, text, txs):
+    """(transaction or None, reason, candidate ids) for one attachment: amount AND counterparty
+    word in the document text; the amount alone only proposes (never links)."""
+    lo, hi = ATTACH_WINDOW
+    words = set(re.findall(r"[a-z]{4,}", fold(text)))
+
+    def days(t):
+        return (datetime.date.fromisoformat(t["date"]) - day).days
+
+    same = [t for t in txs if lo <= days(t) <= hi and any(abs(t["amount"] - k) < EPS for k in kwoty)]
+    named = [t for t in same if name_words(t) & words]
+    taken = [t for t in named if t["url"]]
+    pool = [t for t in named if not t["url"]]
+    if not pool:
+        if taken:
+            return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
+        top = max(kwoty)   # the total is the largest amount of an invoice; the rest only with a name
+        near = [t for t in same if not t["url"] and abs(days(t)) <= ATTACH_AMOUNT_ONLY
+                and abs(t["amount"] - top) < EPS]
+        if near:
+            return None, "zgadza się tylko kwota", [t["id"] for t in near]
+        return None, "brak transakcji", []
+    if len(pool) > 1:
+        closest = min(abs(days(t)) for t in pool)
+        pool = [t for t in pool if abs(days(t)) == closest]
+    if len(pool) > 1:
+        return None, "kilka transakcji", [t["id"] for t in pool]
+    if pool[0]["split"]:
+        return None, "transakcja z podziałem", [pool[0]["id"]]
+    return pool[0], "", [pool[0]["id"]]
+
+
+def paperless_list(path, query, token, opener=urllib.request.urlopen):
+    """All results of a paginated Paperless list."""
+    out, page = [], 1
+    while True:
+        q = urllib.parse.urlencode(dict(query, page=page, page_size=ATTACH_PAGE))
+        d = call(f"{PAPERLESS}/api/{path}/?{q}", {"Authorization": "Token " + token}, opener=opener) or {}
+        out += d.get("results", [])
+        if not d.get("next"):
+            return out
+        page += 1
+
+
+def attachment_docs(recs, today, token, opener=urllib.request.urlopen):
+    """(documents tagged ATTACH_TAG that are due in this run, with content and custom fields,
+    {document type id: name}, `Kwota` field id). No documents when the tag is missing."""
+    def first_id(path, name):
+        res = paperless_list(path, {"name__iexact": name, "fields": "id,name"}, token, opener)
+        return res[0]["id"] if res else None
+
+    tag = first_id("tags", ATTACH_TAG)
+    if tag is None:
+        return [], {}, None
+    listed = paperless_list("documents", {"tags__id__all": tag, "fields": "id,created", "ordering": "id"},
+                            token, opener)
+    todo = [x["id"] for x in listed
+            if due({"data": str(x.get("created") or "")[:10]}, recs.get(f"zal-{x['id']}", {}), today)]
+    if not todo:
+        return [], {}, None
+    docs = []
+    for i in range(0, len(todo), ATTACH_PAGE):
+        docs += paperless_list("documents", {"id__in": ",".join(map(str, todo[i:i + ATTACH_PAGE])),
+                                             "fields": "id,created,document_type,custom_fields,content"},
+                               token, opener)
+    types = {t["id"]: t["name"] for t in paperless_list("document_types", {"fields": "id,name"}, token, opener)}
+    return docs, types, first_id("custom_fields", "Kwota")
+
+
+def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawals,
+                    list_docs=attachment_docs, write=write_link):
+    """Match the attachment documents of any company (HOM-413). Returns the plan."""
+    recs = state.setdefault("wpisy", {})
+    docs, types, kwota_id = list_docs(recs, today, pl_token)
+    entries = []
+    for doc in docs:
+        try:
+            day = datetime.date.fromisoformat(str(doc.get("created") or "")[:10])
+        except ValueError:
+            continue
+        text = (doc.get("content") or "")[:ATTACH_TEXT]
+        field = field_amount(doc, kwota_id)
+        entries.append((day, doc, text, [field] if field else sorted(amounts(text))))
+    plan = []
+    if not entries:
+        return plan
+    start = min(e[0] for e in entries) + datetime.timedelta(days=ATTACH_WINDOW[0] - 1)
+    end = max(e[0] for e in entries) + datetime.timedelta(days=ATTACH_WINDOW[1] + 1)
+    txs = fetch(start, end, ff_token)
+    first = min((t["date"] for t in txs), default=None)
+    # fewer amounts first: the invoice takes the transaction before its itemised breakdown
+    for day, doc, text, kwoty in sorted(entries, key=lambda e: (e[0], len(e[3]), e[1]["id"])):
+        rec = recs.setdefault(f"zal-{doc['id']}", {})
+        rec.update(zrodlo=ATTACH, data=str(day), rodzaj=ATTACH, dokument=doc["id"],
+                   kwota=kwoty[0] if len(kwoty) == 1 else None)
+        url = doc_url(doc["id"])
+        mine = [t for t in txs if t["url"] == url]
+        if mine:
+            rec.update(status="polaczono", tx=mine[0]["id"], powod="", kandydaci=[])
+            continue
+        if not kwoty:
+            rec.update(status="bez-kwoty", powod="brak kwoty w dokumencie", kandydaci=[])
+            continue
+        if first is None or str(day + datetime.timedelta(days=ATTACH_WINDOW[1])) < first:
+            rec.update(status="przed-firefly", powod="dokument sprzed transakcji w Firefly", kandydaci=[])
+            continue
+        tx, reason, cands = match_attachment(day, kwoty, text, txs)
+        if tx is None:
+            status = ("inny-dokument" if reason == "kandydat ma już inny odnośnik"
+                      else "do-decyzji" if reason != "brak transakcji" or looks_like_payment(doc, types)
+                      else "bez-transakcji")
+            rec.update(status=status, powod=reason, kandydaci=cands)
+            continue
+        rec["kwota"] = tx["amount"]
+        plan.append(({"data": str(day), "zrodlo": ATTACH, "kwota": tx["amount"]}, tx, url))
+        if not dry:
+            write(tx, url, ff_token)
+        tx["url"] = url   # this run must not give the transaction to a second document
+        rec.update(status="polaczono", tx=tx["id"], powod="", kandydaci=[], polaczono=str(today))
+    return plan
+
+
 # --- one run -------------------------------------------------------------------------
 
 def due(entry, rec, today, new_rules=False):
@@ -487,7 +676,7 @@ def due(entry, rec, today, new_rules=False):
 
 
 def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=None,
-        fetch=fetch_withdrawals, find=paperless_id, write=write_link):
+        fetch=fetch_withdrawals, find=paperless_id, write=write_link, list_docs=None):
     today = today or datetime.date.today()
     queue = read_queue() + read_queue(SCAN_FILE) if queue is None else queue
     state = load_json(STATE_FILE, {}) if state is None else state
@@ -538,6 +727,10 @@ def run(today=None, dry=False, queue=None, state=None, ff_token=None, pl_token=N
             rec.update(status="polaczono", tx=tx["id"], powod="", kandydaci=[], polaczono=str(today))
             if reason:
                 rec["sposob"] = reason
+    ff_token = ff_token or read_token(FIREFLY_TOKEN_FILE)
+    pl_token = pl_token or read_token(PAPERLESS_TOKEN_FILE)
+    plan += run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch,
+                            list_docs=list_docs or attachment_docs, write=write)
     state.update(ts=time.time(), blad=None, wersja_regul=RULES_VERSION)
     summary(state)
     return state, plan

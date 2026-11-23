@@ -16,6 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("dokumenty", os.path.join(HERE, "dokumenty.py"))
 d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
+# HOM-413: the attachment phase lists Paperless in every run; tests of the queue see no attachments.
+REAL_ATTACHMENT_DOCS = d.attachment_docs
+d.attachment_docs = lambda recs, today, token: ([], {}, None)
 
 TODAY = datetime.date(2026, 11, 20)
 
@@ -331,7 +334,7 @@ class Api(unittest.TestCase):
                                        "description": "b"}]}}]
         rows = d.flatten(groups)
         self.assertEqual(rows[0], {"id": "5", "journal": "50", "date": "2026-11-11", "amount": 12.49,
-                                   "text": "crv*bolt bolt ", "opis": "CRV*BOLT", "url": "", "tags": [],
+                                   "text": "crv*bolt bolt ", "opis": "CRV*BOLT", "url": "", "dest": "bolt", "tags": [],
                                    "split": False})
         self.assertTrue(rows[1]["split"])
 
@@ -604,6 +607,155 @@ class Sync(unittest.TestCase):
         self.assertIsNone(d.fetch_tx("8", "tok", opener=missing))
         with self.assertRaises(urllib.error.HTTPError):
             d.fetch_tx("8", "tok", opener=broken)
+
+
+def zal(id_, created="2026-11-05", content="", typ=None, kwota=None):
+    fields = [{"field": 3, "value": kwota}] if kwota else []
+    return {"id": id_, "created": created, "document_type": typ, "custom_fields": fields, "content": content}
+
+
+def ztx(id_, date, amount, dest, url="", split=False):
+    t = tx(id_, date, amount, dest, url=url, split=split)
+    t["dest"] = dest.lower()
+    return t
+
+
+class Attachments(unittest.TestCase):
+    """HOM-413: mail PDFs of any company (Paperless tag `zalaczniki`)."""
+    TYPES = {1: "Faktura", 2: "Rachunek/paragon", 14: "Inne"}
+
+    def go(self, docs, txs, state=None, dry=False, today=TODAY):
+        written = []
+        state = {} if state is None else state
+        plan = d.run_attachments(state, today, dry, "f", "p", fetch=lambda a, b, tok: txs,
+                                 list_docs=lambda recs, day, tok: (docs, self.TYPES, 3),
+                                 write=lambda t, url, tok: written.append((t["id"], url)))
+        return state["wpisy"], plan, written
+
+    def test_amounts_from_text(self):
+        text = "Data 12.05.2019 nr 1234/2019\nRazem 1 234,56 zł brutto, VAT 23,00; do zapłaty 79.99 PLN; 5"
+        self.assertEqual(d.amounts(text), {1234.56, 23.0, 79.99})
+        self.assertEqual(d.amounts("12.05.2019 tel. 600 123 456"), set())
+        self.assertEqual(d.amounts(None), set())
+
+    def test_field_amount(self):
+        self.assertEqual(d.field_amount(zal(1, kwota="PLN49.90"), 3), 49.9)
+        self.assertIsNone(d.field_amount(zal(1, kwota="PLN0.00"), 3))
+        self.assertIsNone(d.field_amount(zal(1), 3))
+        self.assertIsNone(d.field_amount(zal(1, kwota="PLN49.90"), None))
+
+    def test_amount_and_company_name_link(self):
+        doc = zal(10, content="Orange Polska S.A. Faktura VAT\nDo zapłaty: 79,99 zł\nVAT 14,96")
+        txs = [ztx(1, "2026-11-20", 79.99, "ORANGE POLSKA S.A."), ztx(2, "2026-11-06", 79.99, "Sklep Kowalski"),
+               ztx(3, "2026-11-06", 14.96, "Warszawa Polska")]
+        recs, plan, written = self.go([doc], txs)
+        self.assertEqual(written, [("1", d.doc_url(10))])
+        self.assertEqual(recs["zal-10"]["status"], "polaczono")
+        self.assertEqual(recs["zal-10"]["kwota"], 79.99)
+        self.assertEqual(plan[0][0]["zrodlo"], "zalacznik")
+
+    def test_generic_or_city_word_is_not_a_name(self):
+        doc = zal(10, content="Faktura, Warszawa, sklep internetowy. Razem 50,00")
+        recs, _, written = self.go([doc], [ztx(1, "2026-11-20", 50.0, "SKLEP WARSZAWA")])
+        self.assertEqual(written, [])
+        self.assertEqual((recs["zal-10"]["status"], recs["zal-10"]["powod"]), ("do-decyzji", "brak transakcji"))
+
+    def test_amount_alone_only_proposes_the_total(self):
+        doc = zal(10, content="Faktura nr 5. Netto 40,65 VAT 9,35 Brutto 50,00", typ=1)
+        txs = [ztx(1, "2026-11-06", 50.0, "PAYU*ALLEGRO"), ztx(2, "2026-11-05", 9.35, "Zabka")]
+        recs, _, written = self.go([doc], txs)
+        self.assertEqual(written, [])
+        self.assertEqual(recs["zal-10"]["status"], "do-decyzji")
+        self.assertEqual((recs["zal-10"]["powod"], recs["zal-10"]["kandydaci"]), ("zgadza się tylko kwota", ["1"]))
+
+    def test_window_split_taken_and_ties(self):
+        doc = zal(10, content="empik faktura razem 129,99")
+        early = [ztx(1, "2026-10-30", 129.99, "EMPIK")]       # 6 days before: outside
+        self.assertEqual(self.go([doc], early)[0]["zal-10"]["status"], "do-decyzji")
+        split = [ztx(1, "2026-11-05", 129.99, "EMPIK", split=True)]
+        self.assertEqual(self.go([doc], split)[0]["zal-10"]["powod"], "transakcja z podziałem")
+        taken = [ztx(1, "2026-11-05", 129.99, "EMPIK", url="http://x/1")]
+        self.assertEqual(self.go([doc], taken)[0]["zal-10"]["status"], "inny-dokument")
+        two = [ztx(1, "2026-11-04", 129.99, "EMPIK"), ztx(2, "2026-11-06", 129.99, "EMPIK")]
+        self.assertEqual(self.go([doc], two)[0]["zal-10"]["kandydaci"], ["1", "2"])
+        closer = [ztx(1, "2026-11-04", 129.99, "EMPIK"), ztx(2, "2026-11-25", 129.99, "EMPIK")]
+        self.assertEqual(self.go([doc], closer)[2], [("1", d.doc_url(10))])
+
+    def test_field_amount_wins_over_text(self):
+        doc = zal(10, content="enea rachunek 10,00 20,00", kwota="PLN20.00")
+        txs = [ztx(1, "2026-11-06", 10.0, "ENEA"), ztx(2, "2026-11-20", 20.0, "ENEA")]
+        self.assertEqual(self.go([doc], txs)[2], [("2", d.doc_url(10))])
+
+    def test_statuses_off_the_manual_list(self):
+        docs = [zal(10, content="Uchwała nr 5/2026 wspólnoty"),
+                zal(11, created="2012-05-28", content="Faktura empik razem 20,00"),
+                zal(12, content="Zaświadczenie, opłata skarbowa 17,00"),
+                zal(13, created="bad")]
+        recs, _, written = self.go(docs, [ztx(1, "2025-01-02", 5.0, "Sklep")])
+        self.assertEqual(written, [])
+        self.assertEqual({k: v["status"] for k, v in recs.items()},
+                         {"zal-10": "bez-kwoty", "zal-11": "przed-firefly", "zal-12": "bez-transakcji"})
+        self.assertEqual(d.decisions({"wpisy": recs}), [])
+
+    def test_invoice_before_its_breakdown_and_one_doc_per_transaction(self):
+        invoice = zal(10, content="Orange faktura do zapłaty 79,99")
+        breakdown = zal(9, content="Orange szczegóły 0,25 1,10 79,99 3,00")
+        recs, _, written = self.go([breakdown, invoice], [ztx(1, "2026-11-20", 79.99, "ORANGE")])
+        self.assertEqual(written, [("1", d.doc_url(10))])
+        self.assertEqual(recs["zal-9"]["status"], "inny-dokument")
+
+    def test_dry_run_and_own_earlier_link(self):
+        doc = zal(10, content="Orange faktura 79,99")
+        recs, plan, written = self.go([doc], [ztx(1, "2026-11-20", 79.99, "ORANGE")], dry=True)
+        self.assertEqual((len(plan), written), (1, []))
+        linked = [ztx(1, "2026-11-20", 79.99, "ORANGE", url=d.doc_url(10))]
+        recs, plan, written = self.go([doc], linked)
+        self.assertEqual((recs["zal-10"]["status"], plan, written), ("polaczono", [], []))
+
+    def test_run_includes_attachments(self):
+        doc = zal(10, content="Orange faktura 79,99")
+        state, plan = d.run(today=TODAY, queue=[], state={}, ff_token="f", pl_token="p",
+                            fetch=lambda a, b, tok: [ztx(1, "2026-11-20", 79.99, "ORANGE")],
+                            write=lambda t, url, tok: None,
+                            list_docs=lambda recs, day, tok: ([doc], {}, None))
+        self.assertEqual(len(plan), 1)
+        self.assertEqual(state["liczby"], {"polaczono": 1})
+
+    def test_attachment_docs_lists_only_due_documents(self):
+        class Resp(io.BytesIO):
+            def __exit__(self, *a):
+                return False
+
+        seen = []
+
+        def opener(req, timeout):
+            url = urllib.parse.urlparse(req.full_url)
+            q = dict(urllib.parse.parse_qsl(url.query))
+            seen.append((url.path, q))
+            self.assertEqual(req.get_header("Authorization"), "Token ptok")
+            if url.path == "/api/tags/":
+                body = {"results": [{"id": 48, "name": "zalaczniki"}]}
+            elif url.path == "/api/custom_fields/":
+                body = {"results": [{"id": 3, "name": "Kwota"}]}
+            elif url.path == "/api/document_types/":
+                body = {"results": [{"id": 1, "name": "Faktura"}]}
+            elif "tags__id__all" in q:
+                self.assertEqual(q["tags__id__all"], "48")
+                body = ({"results": [{"id": 1, "created": "2026-11-10"}, {"id": 2, "created": "2012-01-01"}],
+                         "next": "x"} if q["page"] == "1" else
+                        {"results": [{"id": 3, "created": "2026-11-11"}], "next": None})
+            else:
+                self.assertEqual(q["id__in"], "1,3")
+                body = {"results": [zal(1), zal(3)]}
+            return Resp(json.dumps(body).encode())
+
+        recs = {"zal-2": {"status": "przed-firefly"}, "zal-3": {"status": "do-decyzji"}}
+        docs, types, kwota = REAL_ATTACHMENT_DOCS(recs, TODAY, "ptok", opener=opener)
+        self.assertEqual(([x["id"] for x in docs], types, kwota), ([1, 3], {1: "Faktura"}, 3))
+
+        def no_tag(req, timeout):
+            return Resp(json.dumps({"results": []}).encode())
+        self.assertEqual(REAL_ATTACHMENT_DOCS({}, TODAY, "ptok", opener=no_tag), ([], {}, None))
 
 
 if __name__ == "__main__":
