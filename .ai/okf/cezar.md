@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/workflows/**, .ai/cezar/eval/**, .ai/cezar/host-op/**, scripts/jev/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md, docs/jev.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
 stale_after: 2027-02-11T00:00:00Z
 ---
 # Cezar: agent task runner in CT 104
@@ -23,7 +23,7 @@ stale_after: 2027-02-11T00:00:00Z
 - `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see [agent-browser](agent-browser.md)) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
 - Jev measurements (docs/jev.md, HOM-72 method): `scripts/jev/renovate_notes.py run|report` (HOM-302) scores 81 labelled release notes (`scripts/jev/data/renovate_notes.jsonl`, answers cached in `scripts/jev/results/`); question and chunking are imported from `scripts/smoke/notatki.py`, so the measurement and the renowacja step stay identical.
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).
-- Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`, and (HOM-228) `sekret` with a `-`/`/dev`/`/proc` target or loaded as inline code.
+- Jev command gate (`scripts/jev/`): `PreToolUse` hook in `/etc/claude-code/managed-settings.json`; triage runs in shadow mode. Hard rules also stop the vault (HOM-134): `bw`/`rbw`, `sejf-agent`, `Bitwarden CLI` data, `BW_SESSION`/`BW_CLIENT*`, `127.0.0.1:8222`, `vw-data`, and (HOM-228) `sekret` with a `-`/`/dev`/`/proc` target or loaded as inline code. Lane 2 (`pve_gate.py`, HOM-476): vault in CT 109, rules cover any guest: `/opt/vaultwarden` only via its compose file, no `docker exec|cp` on the vault containers (card host-access).
 - Gate and `.claude/` (HOM-198): `~/.claude` is always denied; a run worktree's own `.claude/` is read-only: Read/Grep/Glob on its absolute path (realpath must stay in the worktree, no `.credentials`), or `git diff|show|log|ls-files|ls-tree|cat-file` with a relative pathspec (`HEAD:.claude/x`, `-- .claude/`), only when the hook's cwd is a run worktree and the command is just such git segments piped into filters (no cd, no `GIT_*`, no outside path: implicit `git diff --no-index` follows symlinks; `blame`/`grep` excluded). Edit/Write, `python3 .claude/...` and `cat .claude/...` stay blocked; hook tests run via `run_checks.py` (`HOOK_TESTS` = every `.claude/hooks/test_*.py`).
 - Gate allowlist and disk reads (HOM-199): `git diff|blame|grep` go to Jev, not the allowlist, with `--no-index`, `--contents`, `--untracked`, `-C`, or a path outside the repo (`/`, `~`, `$`, `..`): `git diff <link> /dev/null` silently becomes `--no-index` and follows a symlink a PR can commit.
 - `agent-eval` gate check (`.ai/cezar/eval/gates.py`): `lane2_jev` in `gates.json` (HOM-195) holds commands that pass the hard rules and read list, so live Jev must stop them; with `--no-jev` (CI) they show as „do oceny Jev” and do not fail.
