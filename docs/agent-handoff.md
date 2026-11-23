@@ -234,7 +234,7 @@ Stałą sesję `homelab-ea` (ok. 22 USD na dobę, HOM-339) zastępuje timer `nad
 
 Jeden wspólny dziennik zdarzeń zamiast zgadywania stanu z kilkunastu logów. Plik `~/.local/state/homelab/zdarzenia.jsonl` w CT 103 (konto `claude`), jedna linia JSON na zdarzenie: czas, typ, zadanie HOM, sesja, źródło, dane. Skrypt `scripts/agent/zdarzenie` tylko dopisuje, pod blokadą pliku, nigdy nie nadpisuje. Typy są w jednym miejscu (`zdarzenie typy`), nieznany typ to błąd.
 
-Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`), `scripts/okf/claims.py verify` (`factory.okf_card.verified`: wszystkie twierdzenia karty OKF zgodne z kodem, HOM-455). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
+Kto pisze: `handoff` (`RUN_STARTED` przy starcie sesji), `nadzorca` (`SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED`, `TASK_READY`, `TASK_BLOCKED`, `factory.owner_ask.answered`), `pr-review` (`REVIEW_PASS`, `REVIEW_FAIL`), `automerge` (`PR_MERGED`, `MERGE_REFUSED`), `pr-powiadomienia` (`PR_MERGED` scalenia właściciela w GitHubie, HOM-494; też `CI_FAILED`, `AUTOFIX_STARTED`, `AUTOFIX_GAVE_UP`), `scripts/okf/claims.py verify` (`factory.okf_card.verified`: wszystkie twierdzenia karty OKF zgodne z kodem, HOM-455). Błąd zapisu do dziennika to tylko ostrzeżenie: skrypt, który pisze, działa dalej.
 
 ```bash
 ~/homelab/scripts/agent/zdarzenie stan HOM-379          # bieżący stan zadania z jego zdarzeń
@@ -274,7 +274,7 @@ Metryki fabryki ([HOM-406](https://linear.app/pawel-linkshell-homelab/issue/HOM-
 - **Zadania z prośbą do właściciela:** odsetek zadań z sesją (`RUN_STARTED`) w okresie, przy których była prośba, z podziałem na powód: merge klasy C (także usunięcia poza `docs/`), merge plików runtime (compose, Dockerfile, `.env`), czerwone CI (`AUTOFIX_GAVE_UP`), prośba nadzorcy (`OWNER_ASKED`), prośba w Linear (`factory.owner_ask.answered`). Odmowa scalenia z powodu niezakończonego CI albo braku recenzji to nie prośba.
 - **Koszt na zmergowany PR:** koszt recenzji Cezara z dziennika, a gdy zadanie jest w `tasks.json` z `task-cost`, także koszt całego zadania (szacunek po cenach API).
 
-Zmergowane PR to tylko te ze zdarzeniem `PR_MERGED`, czyli scalone przez `automerge`; scalenia właściciela (klasa C) nie trafiają do dziennika. Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
+Zmergowane PR to te ze zdarzeniem `PR_MERGED`: scalone przez `automerge` oraz scalone przez właściciela w GitHubie (klasa C), które `pr-powiadomienia` dopisuje do dziennika ([HOM-494](https://linear.app/pawel-linkshell-homelab/issue/HOM-494)). Timer `ct103-metryki` (poniedziałek 07:10) publikuje ostatni pełny tydzień z trendem do poprzedniego jako aktualizację projektu P-HOM-16 w Linearze, raz na tydzień (klucz `factory.metrics.published:tydzien=…`).
 
 ```bash
 ~/homelab/scripts/agent/zdarzenie metryki                     # cały dziennik
