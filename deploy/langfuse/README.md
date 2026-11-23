@@ -1,0 +1,34 @@
+# Langfuse (CT 110)
+
+Ślady pracy agentów LLM ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)). Jak korzystać: [docs/langfuse.md](../../docs/langfuse.md).
+
+| Plik | Rola |
+|---|---|
+| `docker-compose.yml` | Langfuse v4 (web, worker), ClickHouse, Postgres, Redis, MinIO; wdraża `ssh pve-op app-deploy langfuse` |
+| `utworz-ct.sh` | tworzy CT 110 na pve (root): Docker, konto `claude`, `unattended-upgrades`, `/opt/langfuse/langfuse.env` |
+| `langfuse.env.example` | lista zmiennych `langfuse.env`, bez wartości |
+
+Tylko port `192.168.51.27:3000` jest wystawiony (WWW i API). Bazy i MinIO są dostępne wyłącznie w sieci stosu. Telemetria Langfuse jest wyłączona, a rejestracja kont zablokowana (`AUTH_DISABLE_SIGNUP`).
+
+## Instalacja
+
+1. **Właściciel, rezerwacja w routerze:** `langfuse` → `BC:24:11:6C:10:27` → `192.168.51.27`.
+2. **Właściciel, root na pve** (kopia repo z `origin/main`):
+   ```bash
+   cd /root && rm -rf homelab-hom519 && git clone -q --depth 1 https://github.com/pawellinkshell/homelab homelab-hom519
+   bash homelab-hom519/deploy/langfuse/utworz-ct.sh  # HOM-519
+   ```
+   Na końcu skrypt wypisuje klucz hosta dla `known_hosts` w CT 103.
+3. **Agent:** `ssh pve-op self-update` (CT 110 w pve-op), potem `ssh pve-op app-deploy langfuse` i sprawdzenie `curl -s http://192.168.51.27:3000/api/public/health`.
+4. **Właściciel, klucz CT 103:** klucze projektu leżą w `langfuse.env`. Przepisz je do CT 103 bez pokazywania na ekranie:
+   ```bash
+   pct exec 110 -- grep -E '^LANGFUSE_INIT_PROJECT_(PUBLIC|SECRET)_KEY=' /opt/langfuse/langfuse.env \
+     | sed 's/^LANGFUSE_INIT_PROJECT_/LANGFUSE_/' \
+     | pct exec 103 -- su claude -c 'umask 077; mkdir -p ~/.config/homelab; cat > ~/.config/homelab/langfuse-ct103'
+   ```
+5. **Agent:** `ssh pve-op deploy claude-usage` (timer `ct103-langfuse`), potem `scripts/agent/langfuse-import` i sprawdzenie śladu w UI.
+6. **Właściciel, logowanie:** e-mail `wlasciciel@homelab.local`, hasło odczytaj na pve: `pct exec 110 -- grep LANGFUSE_INIT_USER_PASSWORD /opt/langfuse/langfuse.env`. Przenieś je do Vaultwardena i zmień w UI.
+
+## Kopia i odtworzenie
+
+Wszystko (wolumeny Dockera i `langfuse.env`) jest na dysku CT 110, więc obejmuje go nocny `vzdump` (`all=1`). Odtworzenie to przywrócenie CT 110 z PBS. Utrata danych oznacza tylko utratę historii śladów, bo transkrypcje źródłowe zostają w CT 103.

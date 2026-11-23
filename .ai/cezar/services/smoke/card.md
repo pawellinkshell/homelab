@@ -19,6 +19,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev 
 - `homelab-drift.timer` (09:40): one `ssh pve-op drift json` → `drift.json` → tile „Zgodność wdrożeń”.
 - `homelab-sprzatanie.timer` (Sun 07:10): removes images unused ≥7 days over `ssh docker`.
 - App checks go through the gate [bramka](../bramka/card.md); `test_smoke.py` fails on a direct app port.
+- `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"`; CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 
 ## Do
 1. Change: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`, PR, `ssh pve-op deploy smoke`.

@@ -507,6 +507,8 @@ STACKS = {
     # HOM-453: build stamp ("ok <sha> ...") and the page itself, both through the gate.
     "wiedza": [("budowa", simple(f"{ZDROWIE}/wiedza", b"ok ")),
                ("strona", simple(f"{ZDROWIE}/wiedza-strona", b"Wiedza"))],
+    # HOM-519: direct to CT 110 like langfuse-import (LAN only, no gate route); "OK" = web up and DB reachable.
+    "langfuse": [("health", simple("http://192.168.51.27:3000/api/public/health", b'"OK"'))],
     "homeassistant": [("manifest", simple(f"{ZDROWIE}/homeassistant", b"Home"))],
     "glos": [("Piper", wyoming(10200, b"pl_PL")), ("Speech-to-Phrase", wyoming(10300, b'"pl'))],
     # HOM-315: only the free model list via the gate; /api/chat would spend a question of the daily quota.

@@ -29,7 +29,7 @@ only logs changes):
                                         the oldest change not deployed yet (HOM-313); also the
                                         owner-installed claude-gate files on pve (HOM-420)
   app-deploy <stack>                    Docker Compose stack files from origin/main to /opt/<stack>
-                                        in the stack's CT (manifest "ct": 101 or 109, owner 1000),
+                                        in the stack's CT (manifest "ct": 101, 109 or 110, owner 1000),
                                         then compose build of the services the changed files
                                         name in "build", up -d and a state check
   app-rollback <stack>                  put back the files of the last app-deploy (max 24 h old,
@@ -125,7 +125,7 @@ CONFIG_HIDE = re.compile(r"(?i)(#|description:|args:|lxc\.environment[^:]*:|"
 # --- apps in CT 101 and CT 109 (Docker Compose stacks under /opt, HOM-130, HOM-359) --------
 # The only CTs with Docker stacks (code; policy [apps] cts may only narrow it). Each stack's
 # manifest names its CT; the policy lists the stacks. CT 109 `krytyczne`: panel, login, vault.
-APP_CTS = ("101", "109")
+APP_CTS = ("101", "109", "110")  # HOM-519: CT 110 `langfuse`, LLM traces
 APP_TARGET = "apps"                      # plan-time target of app ops: the CT is in the manifest
 APP_ROOT = "/opt/"
 APP_UID = "1000"                         # the app account (claude) that owns /opt/<stack>
@@ -183,7 +183,7 @@ DROPIN = re.compile(r"/etc/systemd/system/([^/]+)\.d/[A-Za-z0-9_][A-Za-z0-9._-]*
 MANIFEST_KEYS = {"description", "targets", "files"}
 FILE_KEYS = {"src", "dest", "mode", "restart", "enable"}
 MAX_FILES = 40
-MAX_TARGETS = 10    # unattended-upgrades: CT 101-109 (HOM-420)
+MAX_TARGETS = 10    # unattended-upgrades: CT 101-110 (HOM-420, HOM-519)
 MAX_BLOB = 1 << 20
 
 # --- claude-gate drift (read only, HOM-420) -------------------------------------------------

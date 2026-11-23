@@ -1,6 +1,6 @@
 {
   "description": "Security-only unattended-upgrades config in CTs (HOM-43). install.sh installs the package itself. CT 101/102/109 make this a night-only deploy. CT 106-108 since HOM-420.",
-  "targets": ["101", "102", "103", "104", "105", "106", "107", "108", "109"],
+  "targets": ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110"],
   "files": [
     {"src": "20auto-upgrades", "dest": "/etc/apt/apt.conf.d/20auto-upgrades", "mode": "0644"},
     {"src": "52homelab-unattended-upgrades", "dest": "/etc/apt/apt.conf.d/52homelab-unattended-upgrades",

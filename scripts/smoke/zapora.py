@@ -39,7 +39,8 @@ EXPECT = {
                              (APPS, 22, "ssh docker"), (APPS, 8100, "Firefly (skrypty finansowe)"),
                              (APPS, 10200, "Piper (smoke glos)"), (APPS, 10300, "Speech-to-Phrase (smoke glos)"),
                              (APPS, 10301, "Whisper (smoke pytania)"),
-                             (CEZAR, 80, "cezar-api")],
+                             (CEZAR, 80, "cezar-api"),
+                             ("192.168.51.27", 3000, "Langfuse (langfuse-import, HOM-519)")],
         "closed": CLOSED_BOTH,
     },
     "192.168.51.16": {  # CT 104
@@ -47,7 +48,8 @@ EXPECT = {
         "closed": CLOSED_BOTH + [(BRAMKA, 8206, "bramka :8206 zmiany HA (tylko CT 103)"),
                                  (APPS, 22, "ssh docker"), (APPS, 8100, "Firefly"),
                                  (APPS, 10200, "Piper"), (APPS, 10300, "Speech-to-Phrase"),
-                                 (APPS, 10301, "Whisper")],
+                                 (APPS, 10301, "Whisper"),
+                                 ("192.168.51.27", 3000, "Langfuse (tylko CT 103)")],
     },
 }
 

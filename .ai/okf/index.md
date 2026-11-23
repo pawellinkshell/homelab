@@ -18,6 +18,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [owner-loop](owner-loop.md) - nadzorca ticks, owner answers, owner inbox, pr-watch hook, PR timer
 * [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
 * [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache, Cezar cost
+* [langfuse](langfuse.md) - Langfuse CT 110: LLM agent traces, langfuse-import of CT 103 sessions, tags HOM-xx
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py
 * [wiedza](wiedza.md) - the OKF cards as a graph and reader on lab.home:8175: generator, CT 103 build, stack `wiedza`

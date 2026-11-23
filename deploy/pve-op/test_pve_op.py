@@ -567,12 +567,12 @@ class ManifestValidation(unittest.TestCase):
         po.validate_manifest(m, "unattended-upgrades", POL, None)  # deploy-diff
 
     def test_real_unattended_upgrades_manifest(self):
-        """HOM-420: the repo manifest covers CT 101-109 and passes the repo policy."""
+        """HOM-420: the repo manifest covers CT 101-110 and passes the repo policy."""
         with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
             m = json.load(f)
-        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 110)])
+        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 111)])
         targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
-        self.assertEqual(len(targets), 9)
+        self.assertEqual(len(targets), 10)
         with self.assertRaises(po.Deny):
             po.validate_manifest(m, "unattended-upgrades", POL, NOON)   # CT 101, 102, 109
 
