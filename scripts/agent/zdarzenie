@@ -153,7 +153,7 @@ KEY_FIELDS = {
     "RUN_STARTED": ("session",),                  # handoff started a background session
     "REVIEW_PASS": ("run",),                      # pr-review: PR comment + commit status
     "REVIEW_FAIL": ("run",),
-    "PR_MERGED": ("pr", "sha"),                   # automerge: gh pr merge
+    "PR_MERGED": ("pr", "sha"),                   # automerge: gh pr merge; pr-powiadomienia: owner merge
     "AUTOFIX_STARTED": ("pr", "sha", "attempt"),  # pr-powiadomienia: a fix session
     "AUTOFIX_GAVE_UP": ("pr", "sha"),             # pr-powiadomienia: Linear ask to the owner
     "OWNER_ASKED": ("session", "ask"),            # nadzorca: „Dla właściciela” comment (ask hash)
@@ -655,7 +655,7 @@ def metrics(events, start=None, end=None, costs=None):
     - fpy: of the PRs whose first review verdict is in the window, the share with no
       REVIEW_FAIL and no CI_FAILED up to `end` (PASS and green CI the first time).
     - poprawki: REVIEW_FAIL + CI_FAILED of a PR up to its merge, averaged over the PR_MERGED
-      events in the window (only automerge writes PR_MERGED; owner merges are not in the ledger).
+      events in the window (automerge, and pr-powiadomienia for owner merges in GitHub, HOM-494).
     - wlasciciel: of the issues with a RUN_STARTED in the window, the share with an owner ask
       (ask_reason) in the window, and the issues per reason.
     - koszt: per merged PR, the pr-review cost_usd of the PR from the ledger; plus, for the
@@ -802,8 +802,8 @@ def render(m, prev=None, title=None):
         cost += "; całe zadanie %s (%d PR z task-cost)" % (
             _num(k["zadanie_usd_na_pr"], " USD"), k["zadania_z_kosztem"])
     out.append("* Koszt na zmergowany PR: %s" % cost)
-    out += ["", "Zmergowane PR = tylko automerge (zdarzenie PR_MERGED); merge właściciela nie "
-            "trafia do dziennika. Koszt to szacunek po cenach API (abonament go pokrywa)."]
+    out += ["", "Zmergowane PR = zdarzenia PR_MERGED: automerge i scalenia właściciela w GitHubie "
+            "(PR z Closes HOM-xx). Koszt to szacunek po cenach API (abonament go pokrywa)."]
     return "\n".join(out)
 
 

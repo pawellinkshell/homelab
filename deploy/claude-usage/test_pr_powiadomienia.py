@@ -198,6 +198,72 @@ class CiPlan(unittest.TestCase):
         self.assertEqual(passes[(7, "s")], dt.datetime(2026, 11, 19, 9, tzinfo=dt.timezone.utc).timestamp())
 
 
+def merged_pr(n, minutes_ago, body="Opis.\n\nCloses HOM-%d", sha=None):
+    at = dt.datetime.fromtimestamp(NOW - minutes_ago * 60, dt.timezone.utc)
+    return {"number": n, "title": "T", "author": ME, "url": "",
+            "body": body % n if "%d" in body else body,
+            "headRefOid": sha or ("%d" % n) * 3, "mergedAt": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "mergedBy": ME}
+
+
+class OwnerMerges(unittest.TestCase):
+    """HOM-494: owner merges in GitHub become PR_MERGED in the ledger."""
+
+    def test_window_known_and_closes(self):
+        merged = [merged_pr(1, 30), merged_pr(2, 5), merged_pr(3, 7 * 60), merged_pr(4, 30, body="bez"),
+                  merged_pr(5, 30)]
+        got = pp.merges_to_record(merged, {(5, "555")}, NOW)
+        self.assertEqual([(p["number"], i) for p, i in got], [(1, "HOM-1")])
+
+    def test_record_writes_pr_sha_and_who(self):
+        calls = []
+        done = pp.record_merges([merged_pr(9, 20)], NOW, known=set(),
+                                write=lambda *a, **k: calls.append((a, k)) or True)
+        self.assertEqual(done, [9])
+        (a, k), = calls
+        self.assertEqual(a, ("PR_MERGED", "HOM-9"))
+        self.assertEqual((k["pr"], k["sha"], k["merged_by"]), (9, "999", "pawellinkshell"))
+        self.assertEqual(k["przyczyna"], "REVIEW_PASS pr=9 sha=999")
+
+    def test_ledger_merges(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write('{"type": "PR_MERGED", "data": {"pr": 7, "sha": "s"}}\n')
+            f.write('{"type": "PR_MERGED", "data": {"pr": 8}}\n')
+            f.write('{"type": "REVIEW_PASS", "data": {"pr": 9, "sha": "t"}}\nnope\n')
+        try:
+            self.assertEqual(pp.ledger_merges(f.name), {(7, "s")})
+        finally:
+            os.remove(f.name)
+
+    def test_real_ledger_once_per_pr(self):
+        """Through scripts/agent/zdarzenie: an automerge event blocks a second one; two runs write once."""
+        zd = os.path.normpath(os.path.join(HERE, "..", "..", "scripts", "agent", "zdarzenie"))
+        d = tempfile.mkdtemp()
+        led = os.path.join(d, "z.jsonl")
+        env = dict(os.environ, ZDARZENIA_PLIK=led)
+        old = (pp.ZDARZENIE, pp.LEDGER, os.environ.get("ZDARZENIA_PLIK"))
+        try:
+            subprocess.run([sys.executable, zd, "dodaj", "PR_MERGED", "--issue", "HOM-1", "--source",
+                            "automerge", "pr=1", "sha=111"], env=env, check=True, capture_output=True)
+            pp.ZDARZENIE, pp.LEDGER = zd, led
+            os.environ["ZDARZENIA_PLIK"] = led
+            merged = [merged_pr(1, 20), merged_pr(2, 20)]
+            self.assertEqual(pp.record_merges(merged, NOW), [2])
+            self.assertEqual(pp.record_merges(merged, NOW), [])
+            with open(led, encoding="utf-8") as f:
+                events = [json.loads(x) for x in f]
+            self.assertEqual([(e["source"], e["data"]["pr"], e["klucz"]) for e in events],
+                             [("automerge", 1, "PR_MERGED:pr=1:sha=111"),
+                              ("pr-powiadomienia", 2, "PR_MERGED:pr=2:sha=222")])
+        finally:
+            pp.ZDARZENIE, pp.LEDGER = old[0], old[1]
+            if old[2] is None:
+                os.environ.pop("ZDARZENIA_PLIK", None)
+            else:
+                os.environ["ZDARZENIA_PLIK"] = old[2]
+            shutil.rmtree(d)
+
+
 class CiFix(unittest.TestCase):
     """ci_fix with fake handoff, linear and zdarzenie scripts."""
 

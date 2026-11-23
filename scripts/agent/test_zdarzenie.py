@@ -428,6 +428,16 @@ class TestMetrics(Base):
         self.assertIn("merge klasy C: 1, czerwone CI: 1", text)
         self.assertIn("całe zadanie 3,00 USD", text)
 
+    def test_owner_merge_counted(self):
+        """HOM-494: PR_MERGED from pr-powiadomienia (owner merge) counts like automerge's."""
+        _, start, end = zd.week_bounds("2026-W47")
+        ev = self.sample() + [zd.make("PR_MERGED", "HOM-3", None, "pr-powiadomienia",
+                                      {"pr": 3, "sha": "w", "merged_by": "o"},
+                                      ts="2026-11-20T10:00:00+01:00")]
+        m = zd.metrics(ev, start, end)
+        self.assertEqual(m["poprawki"], {"zmergowane": 3, "suma": 2, "na_pr": 0.67})
+        self.assertIn("scalenia właściciela w GitHubie", zd.render(m, None, "T"))
+
     def test_ask_reason(self):
         r = lambda t, **d: zd.ask_reason({"type": t, "data": d})
         self.assertEqual(r("MERGE_REFUSED", reasons=["not class A or B"]), "merge klasy C")
