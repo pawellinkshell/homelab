@@ -3,7 +3,7 @@ type: Decision
 title: Clean Agent standard (RFC 0.1)
 description: Agents are judged by outcome properties (mandate, resolvable effects, evidence bound to a version, honest status), not by their internal architecture.
 domain: agent-factory
-status: draft
+status: stable
 governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-23T16:00:00Z}
 sources:
@@ -12,7 +12,7 @@ sources:
 ---
 # Decision: Clean Agent standard (RFC 0.1)
 
-Proposed 2026-11-23 with the owner (RFC 0.1 conversation); status `draft` until the owner merges.
+Proposed 2026-11-23 with the owner (RFC 0.1 conversation); merged by the owner 2026-11-23 (#561, #562).
 
 ## Context
 The factory already enforces much of it (automerge classes, claude-gate, action matrix, ledger, Langfuse, review per SHA), but as separate rules. The RFC asked which properties every agent system must have and how to check them.

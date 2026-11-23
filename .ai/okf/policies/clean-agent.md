@@ -3,7 +3,7 @@ type: Policy
 title: Clean Agent rules for every task
 description: Mandate, data vs instructions, no secret values out, resolve unknown write results by reading, claims carry SHA, three-part report with a closed status list, retry only with new information.
 domain: agent-factory
-status: draft
+status: stable
 governance: constraint
 generated: {by: claude-code/homelab, at: 2026-11-23T16:00:00Z}
 sources:
@@ -28,7 +28,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 ## Enforced by
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
 - M3: gitleaks in CI, `check_secrets.py`; outgoing text: gap HOM-524.
-- M4: GitHub refuses a second PR per head branch; Linear comment: gap HOM-523.
+- M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
 - M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: gap HOM-525.
 - M6: text only; checked by the owner and the review.
 
