@@ -8,8 +8,8 @@ and sends new lines to the Langfuse ingestion API (POST /api/public/ingestion):
   - one generation per model reply (id = message.id): model, tokens, estimated USD (prices of
     task-cost), text and tool calls (shortened);
   - one span per tool call (id = tool_use id): name, input, result, ERROR level when it failed.
-Ids are fixed, so a repeated line only upserts. The offset moves only after Langfuse accepted
-the batch. Usage:
+Ids are fixed, so a repeated line only upserts. The offset moves only after the request
+succeeded; events Langfuse rejects one by one are counted and logged, not resent. Usage:
   langfuse-import [--dni N] [--proba]     --proba: build events, send nothing, print counts
 Keys: ~/.config/homelab/langfuse-ct103 (LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional
 LANGFUSE_HOST=). State: ~/.local/state/homelab/langfuse-import.json.
@@ -106,10 +106,13 @@ class Builder:
         self.traces = {}
         self.gens = {}
 
-    def trace(self, e):
+    def trace(self, e, start=True):
         sid = e.get("sessionId")
-        t = self.traces.setdefault(sid, {"id": sid, "sessionId": sid, "tags": set(),
-                                         "metadata": {}, "timestamp": e.get("timestamp")})
+        # The trace start time goes out only with the session's first line (start): a later run
+        # upserts the trace and would move it to that run's first line.
+        t = self.traces.setdefault(sid, {"id": sid, "sessionId": sid, "tags": set(), "metadata": {},
+                                         "timestamp": e.get("timestamp") if start else None,
+                                         "_ts": e.get("timestamp")})
         h = self.handoff.get(sid) or {}
         for tag in (h.get("issue"), h.get("domain"), issue_of(e), "ct103"):
             if tag:
@@ -121,11 +124,12 @@ class Builder:
                 t["metadata"][k] = e[k]
         return t
 
-    def line(self, e):
+    def line(self, e, start=True):
+        """start: the transcript is read from its beginning (offset 0)."""
         kind, sid, ts = e.get("type"), e.get("sessionId"), e.get("timestamp")
         if kind not in ("user", "assistant") or not sid or not ts:
             return
-        t = self.trace(e)
+        t = self.trace(e, start)
         msg = e.get("message") or {}
         content = msg.get("content")
         side = bool(e.get("isSidechain"))
@@ -181,9 +185,9 @@ class Builder:
     def batch(self):
         tr = []
         for t in self.traces.values():
-            body = {k: v for k, v in t.items() if v not in (None, {}, set())}
+            body = {k: v for k, v in t.items() if not k.startswith("_") and v not in (None, {}, set())}
             body["tags"] = sorted(t["tags"])
-            tr.append(ev("trace-create", body, t["timestamp"]))
+            tr.append(ev("trace-create", body, t["_ts"]))
         gens = []
         for g in self.gens.values():
             body = {k: v for k, v in g.items() if not k.startswith("_")}
@@ -245,12 +249,14 @@ def main(argv=None):
     for path in glob.glob(os.path.join(PROJECTS, "**", "*.jsonl"), recursive=True):
         size = os.path.getsize(path)
         off = state.get(path, 0)
-        if off >= size or (path not in state and os.path.getmtime(path) < cutoff):
+        if off > size:          # file replaced or truncated: read it again from the start
+            off = 0
+        if off == size or (path not in state and os.path.getmtime(path) < cutoff):
             continue
-        lines, new_off = read_new(path, off if off <= size else 0)
+        lines, new_off = read_new(path, off)
         for raw in lines:
             try:
-                b.line(json.loads(raw))
+                b.line(json.loads(raw), start=off == 0)
             except (ValueError, AttributeError, TypeError):
                 continue
         new_state[path] = new_off
