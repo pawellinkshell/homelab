@@ -83,6 +83,12 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml exec vaultwarden sh",
         "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose exec vaultwarden sqlite3 /data/db.sqlite3 .dump'",
         "sudo pct exec 101 -- tar czf /tmp/v.tgz /opt/vaultwarden",
+        "sudo pct exec 109 -- docker run --rm -v /opt/vaultwarden:/x alpine tar c /x",
+        "sudo pct exec 109 -- docker run --rm --mount type=bind,src=/opt/vaultwarden,dst=/x alpine tar c /x",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && tar c .'", "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden; cat ts-state/x'",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden && docker compose up -d && cat ts-state/x'",
+        "sudo pct exec 109 -- sh -c 'docker exec $(docker ps -qf name=vault) cat /data/db.sqlite3'",
+        "sudo pct exec 109 -- sh -c 'docker cp $C:/data /tmp/x'",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -106,6 +112,8 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden/ && docker compose pull'",
         "sudo pct exec 109 -- docker compose --project-directory /opt/vaultwarden ps",
         "sudo pct exec 109 -- docker logs --tail 50 vaultwarden-vaultwarden-1", "sudo pct exec 109 -- docker pull vaultwarden/server:1.34.3",
+        "sudo pct exec 109 -- sh -c 'cd /opt/vaultwarden/ && docker compose pull && docker compose up -d'",
+        "sudo pct exec 101 -- sh -c 'docker exec -u 1000 homepage ls'",
     ]
 
     def test_stop(self):

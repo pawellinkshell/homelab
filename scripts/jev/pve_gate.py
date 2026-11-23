@@ -82,11 +82,15 @@ SECRET_PATHS = [
     # guest: inside the stack directory only the compose file (and its `.bak-pr<n>` copies) may be named,
     # the directory itself only as a `cd` / `--project-directory` target (not `tar`, `cp -r`, `pct pull`),
     # and no command runs inside the vault containers (`docker exec`/`cp`/`attach`/`export`, compose exec).
-    (r"(?<!\bcd )(?<!--project-directory )(?<!--project-directory=)/opt/vaultwarden/?(?=$|[\s'\";|)&>])"
+    (r"(?<!\bcd )(?<!--project-directory )(?<!--project-directory=)/opt/vaultwarden/?(?=$|[\s'\";|)&>:,])"
      r"|(?<![\w-])vaultwarden/+(?=[^\s'\";|)&>])(?!(docker-compose\.ya?ml(\.bak[\w.-]*)?|server)(?=$|[\s'\";|)&>:]))",
-     "vault stack directory beyond its compose file (Vaultwarden, HOM-476)"),
+     "vault stack files beyond its compose file (Vaultwarden, HOM-476)"),
     (r"\bdocker\b[^;|&\n]*\b(exec|cp|attach|export|commit|debug)\b[^;|&\n]*vaultwarden",
-     "a command inside the vault containers (Vaultwarden, HOM-476)"),
+     "the vault containers from inside (docker exec/cp; Vaultwarden, HOM-476)"),
+    # After `cd` into the stack every later command must be `docker compose` (`cd /opt/vaultwarden && tar c .`
+    # would read it all); the chain ends at the end of the text or of the quoted `sh -c` argument.
+    (r"\bcd\s+/opt/vaultwarden/?(?![\w/.-])(?!\s*(?:(?:&&|;|\n)\s*docker\s+compose\s[^;&|\n'\"]*)*\s*(?:$|['\")]))",
+     "the vault stack directory with a command other than `docker compose` (Vaultwarden, HOM-476)"),
     (r"sejf-agent|(?i:bitwarden[ _-]?cli)|BITWARDENCLI_|\bBW_(SESSION|CLIENTID|CLIENTSECRET|PASSWORD)\b",
      "agent vault key or vault CLI session (HOM-134)"),
     (r"/root(/|\b)", "root's home"),
@@ -301,6 +305,8 @@ def _docker_rule(w):
     if sub in ("volume", "system", "image", "container", "network", "builder") and \
             any(a in ("rm", "remove") for a in pos[1:2]):
         return f"docker {sub} rm"
+    if sub in ("exec", "cp", "attach", "export", "commit") and any(SUBST in a or "$" in a for a in pos[1:3]):
+        return f"docker {sub} on a container named by a variable or substitution (HOM-476)"
     if sub == "inspect" and not any(a in ("-f", "--format") or a.startswith("--format=") for a in args):
         return "docker inspect prints the environment (secrets)"
     if sub in ("run", "create"):
