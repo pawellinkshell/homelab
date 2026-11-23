@@ -81,6 +81,14 @@ TYPES = {
     "ai-capacity.window.opened": (None, "a new limit window was seen (new reset time)"),
     "ai-capacity.window.exhausted": (None, "a limit window reached 100%; the matrix starts nothing"),
     "ai-capacity.window.renewed": (None, "an exhausted limit window was renewed (reset passed)"),
+    # HOM-389, context execution: Cezar runs in CT 104, imported by zdarzenia-hostow from
+    # `cezar-api GET /runs` (polling, webhooks stay off). issue = HOM-xx from the run
+    # title or null; data: id, run, workflow, model, pr, koszt_usd, min, powod.
+    "execution.cezar_run.started": (None, "a Cezar run started (data: run, workflow, model)"),
+    "execution.cezar_run.finished": (None, "a Cezar run ended done (data: run, workflow, koszt_usd, min)"),
+    "execution.cezar_run.failed": (None, "a Cezar run ended failed (data: run, workflow, krok, koszt_usd)"),
+    "execution.cezar_run.cancelled": (None, "a Cezar run was cancelled (data: run, workflow)"),
+    "execution.cezar_pr.linked": (None, "a Cezar run is tied to a PR (data: run, workflow, pr, skad)"),
     "PR_MERGED": ("merged", "the PR was merged"),
     "DEPLOYED": ("deployed", "the change was deployed"),
     "SESSION_STOPPED": (None, "a background session was stopped"),
