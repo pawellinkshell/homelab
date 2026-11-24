@@ -50,6 +50,7 @@ Service folder (events, rules, agent profile): [glos](../cezar/services/glos/car
 - Never suggest HomeKit Controller for a hub already paired with Apple Home (one HomeKit controller only).
 - Never automate in HA a device that an Aqara scene already drives.
 - Hue scenes (HOM-503, 2026-11-24): all 226 scenes (225 Hue + Tuya „włącz światło Pro”) hidden from Assist (were ~57% of GetLiveContext, never used, dead while the room relay is off: a Hue scene does not power the Aqara relay). Assist exposure 383 → 156. Moods by voice = one owner-pasted script `script.nastroj` (fields pomieszczenie, nastroj: relaks/czytanie/lampka nocna): turns on `light.swiatlo_<room>`, waits ≤30 s for a Hue lamp, then `scene.<hue room>_<mood>`; YAML in `docs/aqara-home-assistant.md`. Never re-expose Hue scenes.
+- Sockets (HOM-503, 2026-11-24): every Aqara outlet exists twice, Matter (named, with area) and Tuya `switch.aqara_wall_outlet_h2_eu_socket[_N]` ("Socket", no area); the 36 Tuya ones are hidden from Assist. Also hidden: fridge `aqara_wall_outlet_h2_eu_8`, Lenovo `aqara_power_plug_h2_eu`, ASUS `aqara_power_plug_h2_eu_2` (never expose: voice could cut power). The other 24 got Polish entity names („Gniazdko zmywarki”, „Czajnik”…). Exposure 157 → 118, switches 76 → 37.
 - Never document DHCP-pool devices in the address map (only `.62`, which sits outside the pool).
 
 ## Check

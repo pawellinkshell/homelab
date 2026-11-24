@@ -210,6 +210,14 @@ sequence:
       entity_id: "{{ scena }}"
 ```
 
+## Gniazdka w Assist ([HOM-503](https://linear.app/pawel-linkshell-homelab/issue/HOM-503))
+
+Każde gniazdko Aqara było w HA dwa razy: przez most Matter (z nazwą i pomieszczeniem) i przez Tuya (`switch.aqara_wall_outlet_h2_eu_socket_N`, nazwa „Socket”, bez pomieszczenia). Od 24.11.2026 Assist widzi tylko wersję z Matter. 36 encji Tuya jest ukrytych przed Assist, ale nadal działa w HA.
+
+Ukryte są też gniazdka, których nie wolno wyłączyć przypadkiem głosem: lodówka (`switch.aqara_wall_outlet_h2_eu_8`), Lenovo (`switch.aqara_power_plug_h2_eu`) i ASUS (`switch.aqara_power_plug_h2_eu_2`). Lenovo i ASUS dalej sterują skrypty przez API HA, a ukrycie przed Assist w tym nie przeszkadza.
+
+Pozostałe 24 gniazdka mają polskie nazwy encji (`ha-admin nazwa-encji`), np. „Gniazdko zmywarki”, „Czajnik”, „Gniazdko kawa lewe”, „Gniazdko wyspa narożne prawe”. Pomieszczenie pochodzi z urządzenia. Assist widział 157 encji, a teraz widzi 118. Przełączników było 76, a jest 37.
+
 ## Cofnięcie
 
 - **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
