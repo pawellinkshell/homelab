@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""raport: shape check of an agent's final report or checkpoint before posting it (HOM-533, WF-05).
+
+The status list lives in one place: rule M6 of the OKF policy `.ai/okf/policies/clean-agent.md`
+(backticked values after „Status from:”). This script reads it from there, so there is no
+second copy to drift.
+
+Report shape (Polish labels, Markdown):
+
+    **Zmiany**
+    - what changed
+    **Weryfikacja**
+    - what, how, on which SHA/host
+    **Otwarte**            (optional)
+    - dependencies, owner asks
+    **Status:** częściowo
+    **Ruch:** właściciel (merge #590)       required when Status is not `gotowe`
+    **Wznawia:** merge #590                 required when Status is not `gotowe`
+
+Rules: exactly one Status line with a value from the list (`zablokowane: <by what>` needs the
+reason); `gotowe` needs a commit SHA (7–40 hex) in Weryfikacja; any other status needs
+non-empty Ruch and Wznawia.
+
+Usage:
+    raport check FILE|-     check a draft; prints one line per problem
+    raport statusy          print the status list read from the policy
+
+Exit codes: 0 ok, 1 problems found, 2 usage or policy unreadable.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+POLICY = REPO / ".ai/okf/policies/clean-agent.md"
+SECTION_RE = re.compile(
+    r"^\s*(?:#{1,6}\s*)?\*{0,2}(Zmiany|Weryfikacja|Otwarte|Status|Ruch|Wznawia)\*{0,2}\s*:?\s*\*{0,2}\s*(.*)$")
+SHA_RE = re.compile(r"(?<![0-9a-zA-Z-])[0-9a-f]{7,40}(?![0-9a-zA-Z])")
+
+
+def statuses(policy_text):
+    """Status list from rule M6: backticked values between „Status from:” and the sentence end."""
+    for line in policy_text.splitlines():
+        if line.startswith("- **M6"):
+            i = line.find("Status from:")
+            if i < 0:
+                break
+            seg = line[i:]
+            end = seg.find(". ")
+            seg = seg if end < 0 else seg[:end]
+            vals = re.findall(r"`([^`]+)`", seg)
+            if vals:
+                return vals
+    raise ValueError("no „Status from:” list in rule M6 of %s" % POLICY)
+
+
+def parse(body):
+    """Section name -> text (inline value plus following lines up to the next section)."""
+    out, cur, dup = {}, None, []
+    for line in body.splitlines():
+        m = SECTION_RE.match(line)
+        if m:
+            cur = m.group(1)
+            if cur in out:
+                dup.append(cur)
+            out[cur] = m.group(2).strip()
+        elif cur:
+            out[cur] = (out[cur] + "\n" + line).strip()
+    return out, dup
+
+
+def match_status(value, allowed):
+    """The list entry the value matches, or None. `x: <...>` entries need text after `x:`."""
+    v = value.strip().strip("`").strip()
+    for s in allowed:
+        if "<" in s:
+            prefix = s.split("<", 1)[0].rstrip()
+            if v.startswith(prefix) and v[len(prefix):].strip(" `"):
+                return s
+        elif re.match(re.escape(s) + r"(?:\s+[(—–-].*)?$", v):
+            return s
+    return None
+
+
+def check(body, allowed):
+    sec, dup = parse(body)
+    problems = ["sekcja %s występuje więcej niż raz" % name for name in dup]
+    for name in ("Zmiany", "Weryfikacja"):
+        if not sec.get(name):
+            problems.append("brak sekcji **%s** albo jest pusta" % name)
+    status = sec.get("Status", "").split("\n", 1)[0]
+    if not status:
+        problems.append("brak linii **Status:** (lista: %s)" % ", ".join(allowed))
+        return problems
+    got = match_status(status, allowed)
+    if not got:
+        problems.append("status „%s” spoza listy: %s" % (status, ", ".join(allowed)))
+        return problems
+    if got == allowed[0]:
+        if not SHA_RE.search(sec.get("Weryfikacja", "")):
+            problems.append("status %s bez SHA w **Weryfikacja** (M5)" % got)
+    else:
+        for name in ("Ruch", "Wznawia"):
+            if not sec.get(name):
+                problems.append("status %s bez **%s:**" % (got.split(":")[0], name))
+    return problems
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="raport", description=__doc__.split("\n", 1)[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("file")
+    sub.add_parser("statusy")
+    a = ap.parse_args(argv)
+    try:
+        allowed = statuses(POLICY.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print("raport: %s" % e, file=sys.stderr)
+        return 2
+    if a.cmd == "statusy":
+        print("\n".join(allowed))
+        return 0
+    try:
+        body = sys.stdin.read() if a.file == "-" else Path(a.file).read_text(encoding="utf-8")
+    except OSError as e:
+        print("raport: %s" % e, file=sys.stderr)
+        return 2
+    problems = check(body, allowed)
+    for p in problems:
+        print("raport: " + p)
+    if not problems:
+        print("raport: OK")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
