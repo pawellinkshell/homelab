@@ -438,6 +438,30 @@ class TestMetrics(Base):
         self.assertEqual(m["poprawki"], {"zmergowane": 3, "suma": 2, "na_pr": 0.67})
         self.assertIn("scalenia właściciela w GitHubie", zd.render(m, None, "T"))
 
+    def test_ct103_load(self):
+        """HOM-544: weekly CT 103 load line from the zasoby history."""
+        _, start, end = zd.week_bounds("2026-W47")
+        t0 = start.timestamp()
+        hist = os.path.join(self.tmp.name, "zasoby.jsonl")
+        with open(hist, "w") as f:
+            for r in ({"ts": t0 - 60, "cpu300": 99.0, "swap": 100},          # week before
+                      {"ts": t0 + 60, "cpu300": 10.0, "swap": 50, "hamulec": 0},
+                      {"ts": t0 + 3600, "cpu300": 50.0, "swap": 95, "hamulec": 1}):
+                f.write(json.dumps(r) + "\n")
+            f.write("bad\n")
+        c = zd.ct103_load(hist, start, end)
+        self.assertEqual(c, {"probki": 2, "psi_cpu_sr": 30.0, "psi_cpu_max": 50.0,
+                             "swap_max": 95, "hamulec_pct": 50.0})
+        self.assertIsNone(zd.ct103_load(os.path.join(self.tmp.name, "brak"), start, end))
+        self.assertIsNone(zd.ct103_load(hist, end, end + zd.dt.timedelta(days=7)))
+        m = zd.metrics(self.sample(), start, end)
+        m["ct103"] = c
+        prev = dict(m, ct103=dict(c, psi_cpu_sr=40.0))
+        text = zd.render(m, prev, "T")
+        self.assertIn("CT 103 (sesje agentów): ciśnienie CPU średnio 30%, szczyt 50%", text)
+        self.assertIn("↓ -10 pp, lepiej", text)
+        self.assertNotIn("CT 103", zd.render(dict(m, ct103=None), None, "T"))
+
     def test_ask_reason(self):
         r = lambda t, **d: zd.ask_reason({"type": t, "data": d})
         self.assertEqual(r("MERGE_REFUSED", reasons=["not class A or B"]), "merge klasy C")
