@@ -89,7 +89,10 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [paperless](../cezar/services/paperless/card.md) - service folder: Paperless-ngx, consume folders, ASN, accounts, MCP, document backup
 * [paperless-terminy](paperless-terminy.md) - sidecar terminy: deadlines, Claude, OCR, receipt and date steps, mail documents
-* [mail](mail.md) - mailbox archive, webmail, odsiew triage, daily report
+* [mail](mail.md) - mailbox archive, mbsync, accounts, webmail, deploy
+* [mail-odsiew](mail-odsiew.md) - odsiew triage, reports, summaries, subscriptions, rule review, documents and PDFs
+* [mail-travel](mail-travel.md) - city break: fares, hotels, mail signals
+* [mail-cleanup](mail-cleanup.md) - manual source cleanup (sprzatanie) to the provider Trash
 * [poczta](../cezar/services/poczta/card.md) - service folder: events (fetched, labelled, attachment saved, document queue, report), agent profile
 * [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse
 * [firefly](../cezar/services/firefly/card.md) - service folder: events (bank import, matching, Spliit), agent profile
