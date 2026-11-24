@@ -33,7 +33,7 @@ EXIT = re.compile(r"^Exit code (\d+)\s*\n?")
 TRANSIENT = re.compile(
     r"could not resolve host|temporary failure in name resolution|name or service not known"
     r"|connection (?:reset|refused|timed out|closed)|network is unreachable|no route to host"
-    r"|operation timed out|connect(?:ion)? timeout|read timed out|ssl(?:error|_error|: | error)"
+    r"|operation timed out|connect(?:ion)? timeout|read timed out|\bssl(?:error|_error|: | error)"
     r"|tls handshake|eof occurred|broken pipe|remote end closed"
     r"|rate.?limit|too many requests|(?:http|status|error)[ /:]*(?:429|50[234])\b"
     r"|bad gateway|service unavailable|gateway time-?out"
