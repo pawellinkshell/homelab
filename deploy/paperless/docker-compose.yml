@@ -8,6 +8,7 @@ services:
     image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
     volumes:
       - ./redisdata:/data
+    mem_limit: 128m  # HOM-542: 7 MB in use 24.11
     restart: unless-stopped
     labels:
       # WUD: same tag variant as the repo (x.y.z-alpine), not x.y.z-alpine3.NN (HOM-248).
@@ -21,6 +22,8 @@ services:
     volumes:
       # Postgres 18 keeps its data in a version subfolder (/var/lib/postgresql/18/docker).
       - ./pgdata:/var/lib/postgresql
+    mem_limit: 512m  # HOM-542: 54 MB in use 24.11
+    mem_reservation: 64m
     restart: unless-stopped
   webserver:
     image: ghcr.io/paperless-ngx/paperless-ngx:3.4.2@sha256:d704e84f88300eb6ab001ab15720a2330ff99169cf9f94d6b8fcc44b63a84c84
@@ -89,9 +92,18 @@ services:
       # Share CT 101 (4 cores) with Immich and Jellyfin.
       PAPERLESS_TASK_WORKERS: 1
       PAPERLESS_THREADS_PER_WORKER: 2
+      # Batch tasks outside the nightly backup (01:30-05:00) and Immich nightly jobs (00:00), HOM-542.
+      # Defaults: train hourly, index 00:00, sanity Sun 00:30, empty trash 01:00.
+      PAPERLESS_TRAIN_TASK_CRON: "5 0,5-23 * * *"
+      PAPERLESS_INDEX_TASK_CRON: "30 23 * * *"
+      PAPERLESS_SANITY_TASK_CRON: "30 5 * * sun"
+      PAPERLESS_EMPTY_TRASH_TASK_CRON: "45 5 * * *"
     # Memory limit (HOM-358): 18.11 a 1-page scan with a 116 Mpx page (barcode pass at 300 dpi, ~1.6 GB)
     # on top of ~1 GB idle froze all of CT 101. Above the limit the kernel kills only this container.
-    mem_limit: 3g
+    # HOM-542: 3g -> 2g; since BARCODE_DPI 150 and zmniejsz.py the same scan peaks at ~0.9 GiB.
+    # The reservation keeps the idle working set when batch jobs press CT 101.
+    mem_limit: 2g
+    mem_reservation: 512m
     restart: unless-stopped
   gotenberg:
     image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
@@ -128,6 +140,7 @@ services:
       - /mnt/crucial/dokumenty/do-konwersji:/do-konwersji
       - /mnt/crucial/dokumenty/consume:/consume
       - /mnt/crucial/dokumenty/oryginaly:/oryginaly
+    mem_limit: 256m  # HOM-542: 13 MB in use 24.11
     restart: unless-stopped
   # Deadlines from documents (HOM-163): static rules fill the custom fields Termin, Akcja, Kwota,
   # Załatwione through the API (account `terminy`, token in ./sekrety/terminy/token) and write
@@ -222,6 +235,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./sekrety/mcp/tokens.toml:/sekrety/tokens.toml:ro
+    mem_limit: 256m  # HOM-542: 43 MB in use 24.11
     restart: unless-stopped
   tika:
     image: apache/tika:3.3.3.0@sha256:326b238b37904c94ff61fed87afe0af72e6a29fa715933b10af97b7d56f1d4cb
@@ -240,4 +254,5 @@ services:
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
+    mem_limit: 128m  # HOM-542: 16 MB in use 24.11
     restart: unless-stopped

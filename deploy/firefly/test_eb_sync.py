@@ -438,6 +438,15 @@ def pairs(merges):
 
 
 class OwnTransfers(unittest.TestCase):
+    def test_pair_boundaries(self):
+        # WF-06 (HOM-532): same grosze, same currency, PAIR_DAYS apart is still a pair
+        d0 = datetime.date(2026, 11, 16)
+        a = {"gr": 50000, "waluta": "PLN", "data": d0}
+        self.assertTrue(e.near(a, dict(a, data=d0 + datetime.timedelta(days=e.PAIR_DAYS))))
+        self.assertFalse(e.near(a, dict(a, data=d0 + datetime.timedelta(days=e.PAIR_DAYS + 1))))
+        self.assertFalse(e.near(a, dict(a, waluta="EUR")))
+        self.assertFalse(e.near(a, dict(a, gr=50001)))
+
     def test_hints(self):
         self.assertEqual(e.account_hints("PKO Bank Polski", {"name": "PKO BP – karta kredytowa *1692"}), {"pko", "1692"})
         self.assertEqual(e.account_hints("Revolut", {"name": "Revolut – PLN", "iban": "LT12 3456 7890 1234 5678"}),
@@ -623,6 +632,53 @@ class Reconcile(Sandbox):
         self.assertEqual(state["banki"]["revolut"]["nowe"], 2)
         self.assertNotIn(TOKEN, state["przelewy"]["blad"])
         self.assertTrue(os.path.exists(e.STATE_FILE))
+
+
+class AccountSummary(Sandbox):
+    """List of linked accounts for the Homepage tile (HOM-538): names and last 4 digits only."""
+    BANKS = {"ing": bank(accounts={"u1": 28, "u2": 5}), "pko": bank(accounts={"k": 721})}
+    ACCOUNTS = {"28": {"name": "ING Konto Direct 12 1050 0000 1111 2222 3333 4444", "iban": "PL12105000001111222233334444"},
+                "5": {"name": "ING oszczędności", "account_number": "98 7654"},
+                "721": {"name": "PKO BP – karta kredytowa *1692"}}
+
+    def test_names_and_last_digits_only(self):
+        out = e.account_summary(self.BANKS, TOKEN, ff=FakeFirefly([], self.ACCOUNTS))
+        self.assertEqual(out["ing"], [{"konto": "ING oszczędności", "koncowka": "7654"},
+                                      {"konto": "ING Konto Direct …4444", "koncowka": "4444"}])
+        self.assertEqual(out["pko"], [{"konto": "PKO BP – karta kredytowa *1692", "koncowka": ""}])
+        self.assertNotIn("1111", json.dumps(out))
+
+    def test_without_token_or_api_the_firefly_id_is_shown(self):
+        self.assertEqual(e.account_summary({"pko": self.BANKS["pko"]}, ""),
+                         {"pko": [{"konto": "konto Firefly #721", "koncowka": ""}]})
+
+        def down(*a, **k):
+            raise OSError("connection refused")
+        self.assertEqual(e.account_summary({"pko": self.BANKS["pko"]}, TOKEN, ff=down)["pko"][0]["konto"],
+                         "konto Firefly #721")
+
+    def test_run_writes_the_list_and_keeps_the_old_one_on_error(self):
+        self.put_bank("ing", self.BANKS["ing"])
+        sync = lambda b, *a: {"nazwa": b, "wynik": "ok", "nowe": 0}
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET}):
+            state = e.run(now=SINCE, sync=sync, merge=lambda *a: {}, accounts=lambda banks, t: {"ing": [{"konto": "A", "koncowka": ""}],
+                                                                                    "stary": []})
+            self.assertEqual(state["konta"], {"ing": [{"konto": "A", "koncowka": ""}]})
+
+            def boom(*a):
+                raise RuntimeError(f"x {SECRET}")
+            state = e.run(now=SINCE, sync=sync, merge=lambda *a: {}, accounts=boom)
+        self.assertEqual(e.load_state()["konta"], {"ing": [{"konto": "A", "koncowka": ""}]})
+        self.assertNotIn(SECRET, json.dumps(state))
+
+    def test_bank_file_never_reaches_the_state(self):
+        self.put_bank("ing", self.BANKS["ing"])
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET}):
+            e.run(now=SINCE, sync=lambda b, *a: {"nazwa": b, "wynik": "ok", "nowe": 0}, merge=lambda *a: {})
+        with open(e.STATE_FILE) as f:
+            text = f.read()
+        self.assertNotIn("sess", text)
+        self.assertNotIn("u1", text)
 
 
 class Schedule(unittest.TestCase):

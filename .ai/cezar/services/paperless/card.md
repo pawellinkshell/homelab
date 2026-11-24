@@ -5,11 +5,11 @@ service: paperless
 domain: documents
 code_refs: [deploy/paperless/**, docs/dokumenty.md]
 docs: [deploy/paperless/README.md, docs/dokumenty.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T04:45:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
-  - {id: c-barcode-dpi, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L78", x-homelab-sha: "c66349505d39"}
+  - {id: c-barcode-dpi, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L81", x-homelab-sha: "c66349505d39"}
 ---
 # Paperless-ngx (service card)
 
@@ -25,7 +25,7 @@ Generated facts (containers, images, ports, mounts, env names, tiles, backup): `
 - Home Assistant (HOM-164): integration `paperless_ngx` with account `ha` (`ha-schemat.py`: 4 view perms, no staff, so `/api/status` 403 and HA diagnostic sensors unavailable by design), token `sekrety/ha/token`. Deadline sensors poll hoststats `GET 192.168.51.26:8080/api/terminy/ha` (CT 109 since HOM-367; `stan/terminy.json` reaches it via `metryki-stan`, card homepage) (REST in HA `configuration.yaml`, owner-managed; no agent access to HA).
 - MCP server (HOM-165): container `mcp` (`pvliesdonk/paperless-mcp` v3.0.0), `http://192.168.51.12:8130/mcp`, read only by three locks: Paperless account `mcp` with view perms only (`mcp-schemat.py` resets them), `PAPERLESS_MCP_TOOLS_ALLOW` (20 read tools), per-client bearer tokens in `sekrety/mcp/tokens.toml` (`ct103`, `ct104`). Stateless. Clients: CT 103 `claude` and CT 104 `dev` via `claude mcp add --scope user`. Jev cannot use MCP (decision model, no tools).
 - Sidecar `terminy` (deadlines, Claude, OCR, receipt and date steps, mail documents): card [paperless-terminy](../../../okf/paperless-terminy.md). Read it only for work on `deploy/paperless/terminy/**` or the `consume/poczta` flow.
-- Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): webserver 3g, terminy/gotenberg/tika 768m. 18.11 a 1-page upload with a 116 Mpx page (72 dpi image, barcode pass renders at 300 dpi: ~1.6 GB) on top of ~1 GB idle froze CT 101. OCR of the same page: 0.33 GB. Fix: `PAPERLESS_CONSUMER_BARCODE_DPI: 150`[^c-barcode-dpi] (29 Mpx for that page; ASN of doc 589 reads at 150/200/300) and `PAPERLESS_OCR_MAX_IMAGE_PIXELS: 150000000`. iPhone Files scans store pages as 72 dpi images (huge page size); fixed for new documents by HOM-361 (next fact).
+- Memory limits (HOM-358, table + incident in `docs/monitoring.md` „Pamięć CT 101”): webserver 2g + `mem_reservation` 512m since HOM-542 (was 3g), terminy/gotenberg/tika 768m; every other service has a small limit. Batch crons (HOM-542) skip 01:30–05:00: `PAPERLESS_TRAIN_TASK_CRON` `5 0,5-23`, index 23:30, sanity Sun 05:30, empty trash 05:45. 18.11 a 1-page upload with a 116 Mpx page (72 dpi image, barcode pass renders at 300 dpi: ~1.6 GB) on top of ~1 GB idle froze CT 101. OCR of the same page: 0.33 GB. Fix: `PAPERLESS_CONSUMER_BARCODE_DPI: 150`[^c-barcode-dpi] (29 Mpx for that page; ASN of doc 589 reads at 150/200/300) and `PAPERLESS_OCR_MAX_IMAGE_PIXELS: 150000000`. iPhone Files scans store pages as 72 dpi images (huge page size); fixed for new documents by HOM-361 (next fact).
 - Pre-consume (HOM-361): `pre-consume/zmniejsz.py` as `PAPERLESS_PRE_CONSUME_SCRIPT` in `webserver`, every import path. Images > 9 Mpx → 9 Mpx JPEG q80 only if smaller; page whose largest image matches the page size (±3 %) at < 150 ppi (iPhone 1 px = 1 pt) → MediaBox + content scaled to 300 ppi, pixels kept; JPEG photos > 9 Mpx downscaled with EXIF. Skips encrypted (141 originals) and signed PDFs, pages with `/Annots`; fail-open (exit 0, file untouched). Paperless 3.4 stores the post-script working copy as the original and checksums it, so a re-upload of a shrunk scan is not flagged as a duplicate. Runs after the barcode pass, so `PAPERLESS_CONSUMER_BARCODE_DPI: 150` stays. Existing documents not reprocessed (gain ~25 MB, research comment in HOM-361).
 - Backup: DB/index in vzdump CT 101; `/mnt/crucial/dokumenty` nightly to PBS `host/documents-auto` (daily 14, monthly 12) after a fresh `document_exporter`.
 

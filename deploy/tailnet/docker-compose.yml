@@ -27,6 +27,7 @@ services:
     volumes:
       - ./ts-state/immich:/var/lib/tailscale
       - ./ts-config/immich:/config:ro
+    mem_limit: 128m  # HOM-542: 16 MB in use 24.11
   # Home Assistant (VM 100) -> http://192.168.51.11:80. HA must trust 192.168.51.12 as a
   # proxy (Settings → System → Network → HTTP server → Reverse proxy), otherwise it answers 400.
   ha:
@@ -36,6 +37,7 @@ services:
     volumes:
       - ./ts-state/ha:/var/lib/tailscale
       - ./ts-config/ha:/config:ro
+    mem_limit: 128m  # HOM-542: 16 MB in use 24.11
   # FileBrowser Quantum (filebrowser stack) -> http://192.168.51.12:8090
   pliki:
     <<: *tailscale
@@ -44,6 +46,7 @@ services:
     volumes:
       - ./ts-state/pliki:/var/lib/tailscale
       - ./ts-config/pliki:/config:ro
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
   # Gatus (homepage stack, CT 109) -> http://192.168.51.26:8170; no login, so tailnet only.
   status:
     <<: *tailscale
@@ -52,6 +55,7 @@ services:
     volumes:
       - ./ts-state/status:/var/lib/tailscale
       - ./ts-config/status:/config:ro
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
   # Beszel (homepage stack, CT 109) -> http://192.168.51.26:8160
   kontenery:
     <<: *tailscale
@@ -60,3 +64,4 @@ services:
     volumes:
       - ./ts-state/kontenery:/var/lib/tailscale
       - ./ts-config/kontenery:/config:ro
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11

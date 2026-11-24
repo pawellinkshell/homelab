@@ -9,6 +9,7 @@ services:
       - data:/app/data
     ports:
       - "8001:3000"
+    mem_limit: 512m  # HOM-542: 95 MB in use 24.11
     restart: always
     networks:
       - immich

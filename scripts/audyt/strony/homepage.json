@@ -215,8 +215,8 @@
      "firefly",
      "CT 101 docker",
      "8100",
-     "widżet firefly",
-     "serwer: Homepage",
+     "customapi hoststats /api/finanse/salda + lista z custom.js (HOM-539)",
+     "serwer: hoststats; przeglądarka: hoststats (CORS)",
      "HOMEPAGE_VAR_FIREFLY_TOKEN",
      "firefly: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
@@ -241,12 +241,12 @@
      "app-deploy homepage · obraz: Renovate",
      "✅"
     ],
-    "Import z banków / Import do Firefly III": [
-     "homepage (hoststats)",
+    "Import z banków / Importer danych": [
+     "homepage (hoststats) + firefly (importer, link)",
      "CT 109 krytyczne",
      "8080",
-     "hoststats /api/finanse (pliki stanu z CT 101 :8185 co 60 s)",
-     "serwer: Homepage → hoststats",
+     "link do importera; przed nim custom.js wstawia kafelek każdego banku: hoststats /api/finanse/banki (pliki stanu z CT 101 :8185 co 60 s), logo hoststats /logo/<bank>.svg",
+     "przeglądarka: custom.js → hoststats",
      "—",
      "app-deploy homepage · obraz: Renovate",
      "✅"
@@ -1257,8 +1257,8 @@
     ],
     [
      "HOMEPAGE_VAR_FIREFLY_TOKEN",
-     "token Firefly III",
-     "widżet firefly"
+     "token Firefly III (odczyt)",
+     "hoststats → salda kont (HOM-539)"
     ],
     [
      "HOSTSTATS_PBS_TOKEN_ID / _SECRET",

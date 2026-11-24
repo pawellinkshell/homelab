@@ -507,3 +507,23 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
 iframe[src*=":8080/wykres/"] { height: 10rem !important; }
 iframe[src*=":8080/wykres/internet"] { height: 8.5rem !important; }
 iframe[src*=":8080/wykres/dyski"] { height: 14rem !important; }
+
+/* ---------- Logo (HOM-536/537): hoststats /logo/<id>.svg, kwadrat w kolorze marki ---------- */
+img.hl-logo { width: 34px; height: 34px; border-radius: 8px; display: block; }
+/* Kafelki banków (custom.js): pierścień wokół logo = stan pobierania, zielona liczba = są nowe transakcje. */
+li.hl-bank .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.85); }
+li.hl-bank[data-level="1"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(245 158 11 / 0.95); }
+li.hl-bank[data-level="2"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(239 68 68 / 0.95); }
+li.hl-bank .hl-bank-val[data-level="nowe"] { color: rgb(52 211 153); }
+li.hl-bank .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
+li.hl-bank .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
+/* Kafelek „Enable Banking — panel” (HOM-538): lista banków ze zgodą i ich kont. */
+img.hl-logo.hl-logo-sm { width: 20px; height: 20px; border-radius: 5px; }
+.hl-eb .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
+.hl-eb .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
+.hl-eb .hl-eb-konto { padding-top: 1px; padding-bottom: 1px; opacity: 0.85; }
+/* Kafelek „Firefly III” (HOM-539): salda per bank i konto; kwoty cyframi równej szerokości. */
+.hl-salda .hl-salda-kwota { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-salda .hl-salda-konto { padding-top: 2px; padding-bottom: 2px; }
+.hl-salda .hl-salda-nazwa { opacity: 0.85; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-salda .hl-salda-kwota[data-level="1"] { color: rgb(251 191 36); }

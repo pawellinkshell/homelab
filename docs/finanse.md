@@ -40,13 +40,19 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 
 ### Gdzie widać stan
 
-Kafelek **Import do Firefly III** na Homepage (Finanse → Import z banków):
+Na Homepage (Finanse → Import z banków) każdy bank ma osobny kafelek z logo ([HOM-537](https://linear.app/pawel-linkshell-homelab/issue/HOM-537)). Nowo podłączony bank pojawia się sam po pierwszym pobraniu. Kafelek „Enable Banking — panel” zbiera wszystkie banki ze zgodą: logo, konta w Firefly przypisane do rachunków (najwyżej 4 ostatnie cyfry numeru) i datę końca zgody, ⚠️ na 14 dni przed końcem ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)).
 
-| Pole | Co oznacza |
+Kafelek „Firefly III” (Finanse → Budżet i rozliczenia) pokazuje środki na kontach zamiast wartości netto: sumę w PLN, zadłużenie kart kredytowych, a pod spodem każdy bank z logo i sumą oraz jego konta z saldem ([HOM-539](https://linear.app/pawel-linkshell-homelab/issue/HOM-539)). Konta w walutach obcych są przeliczone średnim kursem NBP. Konta zamknięte (nieaktywne w Firefly III) nie są pokazywane. Karta kredytowa liczy się jako zadłużenie, nie jako środki. Konto trafiło do złego banku lub do „Inne konta”: dopisz je w `HOSTSTATS_FIREFLY_BANKI` w `/opt/homepage/.env` (np. `Konto wspólne=alior`).
+
+| Na kafelku | Co oznacza |
 |---|---|
-| Pobieranie | ✅ pobrane, z godziną · ❌ bank z błędem albo usługa nie działa od ponad doby |
-| Banki | każdy bank: liczba nowych transakcji albo treść błędu |
-| Zgody banków | data, kiedy wygasa najbliższa zgoda |
+| Pod nazwą | ✅ pobieranie działa · ⚠️ zgoda do odnowienia · ❌ krótki powód (limit pobrań banku, wygasła zgoda, brak dziennego pobrania, treść błędu; pełna treść po najechaniu) |
+| Pierścień wokół logo | zielony, żółty albo czerwony: ten sam stan co wyżej |
+| Nowe | ile nowych transakcji przyszło przy ostatnim pobraniu (zielone, gdy są) |
+| Pobrano | data i godzina ostatniego pobrania; przy błędzie też ostatnie udane |
+| Zgoda banku | data końca zgody Enable Banking |
+
+Logo banku jest w repo w słowniku `LOGO` w `deploy/homepage/hoststats/dziedziny/wspolne.py` (klucz jak plik banku w bank-sync, np. `pko`). Bank bez wpisu dostaje ogólną ikonę banku.
 
 Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
 
