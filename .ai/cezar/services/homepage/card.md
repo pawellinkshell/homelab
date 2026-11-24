@@ -37,4 +37,4 @@ Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `ev
 ## Glossary
 - **hoststats**: own Python API (:8080) behind the tiles: summary, updates, charts, state mirror.
 - **panel Dom**: family panel `homepage-dom` (:3001), app shortcuts only.
-- Logos (HOM-536): one shared set served by hoststats `/logo/<id>.svg` (`LOGO` in `hoststats/dziedziny/wspolne.py`), README „Logo banków i firm”; never hotlink logos from external servers or add files under `public/` (manifest is at 40 files).
+- Logos (HOM-536): one shared set served by hoststats `/logo/<id>.svg` (`LOGO` in `hoststats/dziedziny/wspolne.py`), README „Logo banków i firm”; never hotlink logos from external servers or add files under `public/` (manifest is at 40 files). Users: bank tiles (HOM-537) and the bank/account/consent list on tile „Enable Banking — panel” (HOM-538), both from `/api/finanse/banki`; details in [homepage-layout](../../../okf/homepage-layout.md).

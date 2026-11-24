@@ -206,13 +206,18 @@ def fin_reason(b):
     return first if len(first) <= 60 else first[:57] + "…"
 
 
+def _mask_run(text):
+    """8+ digits (spaces allowed) → "…" + last 4, as bank-sync `mask_digits`; shorter stays."""
+    digits = re.sub(r"\D", "", text)
+    return "…" + digits[-4:] if len(digits) >= 8 else text
+
+
 def fin_accounts(rows):
     """Linked accounts of one bank for tile „Enable Banking” (HOM-538): Firefly account name and
     at most the last 4 digits; bank-sync writes only these, this is a second guard."""
     out = []
     for r in rows or []:
-        name = re.sub(r"\d[\d ]{6,}\d", lambda m: "…" + re.sub(r"\D", "", m.group(0))[-4:],
-                      str(r.get("konto") or "?"))[:80]
+        name = re.sub(r"\d[\d ]{6,}\d", lambda m: _mask_run(m.group(0)), str(r.get("konto") or "?"))[:80]
         tail = re.sub(r"\D", "", str(r.get("koncowka") or ""))[-4:]
         out.append(f"{name} · …{tail}" if tail and not name.endswith("…" + tail) else name)
     return out

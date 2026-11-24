@@ -114,9 +114,10 @@ class BankTiles(FinanceTile):
             json.dump({"ts": RUN, "banki": {"ing": entry(), "pko": entry("PKO BP")},
                        "konta": {"ing": [{"konto": "ING Direct", "koncowka": "4444"},
                                          {"konto": "Stare 1234 5678 9012", "koncowka": ""},
-                                         {"konto": "Konto …4444", "koncowka": "4444"}]}}, f)
+                                         {"konto": "Konto …4444", "koncowka": "4444"},
+                                         {"konto": "Karta 12 34 56", "koncowka": ""}]}}, f)
         out = {b["id"]: b for b in self.h.fin_banks(NOW)["banki"]}
-        self.assertEqual(out["ing"]["konta"], ["ING Direct · …4444", "Stare …9012", "Konto …4444"])
+        self.assertEqual(out["ing"]["konta"], ["ING Direct · …4444", "Stare …9012", "Konto …4444", "Karta 12 34 56"])
         self.assertEqual(out["pko"]["konta"], [])
 
 
