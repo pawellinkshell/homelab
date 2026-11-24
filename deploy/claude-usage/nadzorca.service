@@ -9,6 +9,8 @@ User=claude
 Group=claude
 Environment=PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=GH_NO_UPDATE_NOTIFIER=1
+# gh and git in scripts/agent/macierz need the repo as working directory (HOM-555).
+WorkingDirectory=/home/claude/homelab
 # Off until /home/claude/.local/state/nadzorca/wlaczony exists (kill switch: remove it).
 ExecStart=/usr/local/bin/nadzorca tick
 # handoff-par starts background Claude sessions; they must outlive this oneshot.
