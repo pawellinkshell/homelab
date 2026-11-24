@@ -15,6 +15,10 @@ so UNKNOWN is polled again on the next scan). A CONFLICTING PR whose branch has 
 heartbeat in the last LIVE_MIN minutes is handed off (`scripts/agent/handoff --model sonnet`)
 once per state of main; a refused handoff is retried after RETRY_MIN. Renovate PRs are skipped.
 
+Review on the CI-green event (HOM-604): after a Bash `git push`, `gh pr create` or `gh pr ready`
+on a branch other than main, the hook starts `pr-powiadomienia po-ci <branch>` detached; it waits
+for the CI of the pushed head and starts the Cezar review the moment it is green.
+
 Red CI (HOM-397): `pr-powiadomienia` writes CI_NOTES {branch: {pr, sha, run, log}} for a red PR
 whose branch has a live session; the hook adds that note (trimmed failed log) once per head SHA.
 """
@@ -36,6 +40,9 @@ GH = os.environ.get("PR_WATCH_GH", os.path.join(HOME, ".local/bin/gh"))
 HANDOFF = os.environ.get("PR_WATCH_HANDOFF", os.path.join(REPO, "scripts/agent/handoff"))
 CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
+PR_POW = os.environ.get("PR_WATCH_PR_POW", "/usr/local/bin/pr-powiadomienia")
+PUSH_CMD = re.compile(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\s+pr\s+(create|ready)\b")
+PUSH_REF = re.compile(r"\bpush\s+(?:-\S+\s+)*[\w.-]+\s+(?:\S*:)?(?:refs/heads/)?([\w./-]+)")
 SCAN_EVERY = 90      # s between scans (any session may start one)
 FULL_EVERY = 600     # s: list PRs at least this often even when main did not move
 LIVE_MIN = 30        # a heartbeat younger than this means a session watches the branch
@@ -135,9 +142,30 @@ def maybe_start_scan(now):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def maybe_start_po_ci(data, branch):
+    """HOM-604: a push to a PR branch → wait for its CI and review on green. True when started."""
+    cmd = (data.get("tool_input") or {}).get("command") or ""
+    if data.get("tool_name") != "Bash" or not PUSH_CMD.search(cmd):
+        return False
+    m = PUSH_REF.search(cmd)  # `git push -u origin X` names the branch even from another cwd
+    if m and m.group(1) != "HEAD":
+        branch = m.group(1)
+    if not branch or branch == "main":
+        return False
+    if not os.path.exists(PR_POW):
+        return False
+    subprocess.Popen([sys.executable, PR_POW, "po-ci", branch], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
+
+
 def hook(data, now):
     sid = data.get("session_id") or "x"
     branch = branch_of(data.get("cwd") or os.getcwd())
+    try:
+        maybe_start_po_ci(data, branch)
+    except OSError:
+        pass
     if branch and branch != "main":
         hb_path = os.path.join(STATE_DIR, "heartbeats.json")
         hb = read_json(hb_path, {})

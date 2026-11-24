@@ -238,8 +238,9 @@ def check_limits(number, head, owner_approved):
                same[-1]["id"]))
     if same and not owner_approved:
         die(6, "PR #%d head %s was already reviewed (run %s, %s). Push the fixes first; "
-               "a FAIL is never replaced by re-running the same commit."
-            % (number, head[:7], same[-1]["id"][:8], same[-1].get("status")))
+               "a FAIL is never replaced by re-running the same commit. Verdict of that run "
+               "(also one started on the CI-green event, HOM-604): scripts/agent/pr-review --result %s"
+            % (number, head[:7], same[-1]["id"][:8], same[-1].get("status"), same[-1]["id"]))
     if len(runs) >= MAX_RUNS:
         if not owner_approved:
             die(5, "PR #%d already has %d review runs (limit %d). Ask the owner: record the open "

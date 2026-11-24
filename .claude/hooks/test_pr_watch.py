@@ -206,5 +206,34 @@ class ProcessTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
 
+class PoCiTest(unittest.TestCase):
+    """HOM-604: a push on a PR branch starts the CI-green review waiter."""
+    def started(self, cmd, branch="hom-1", tool="Bash", exists=True):
+        calls = []
+        old_popen, old_exists = pw.subprocess.Popen, pw.os.path.exists
+        pw.subprocess.Popen = lambda args, **kw: calls.append(args)
+        pw.os.path.exists = lambda p: exists if p == pw.PR_POW else old_exists(p)
+        try:
+            pw.maybe_start_po_ci({"tool_name": tool, "tool_input": {"command": cmd}}, branch)
+        finally:
+            pw.subprocess.Popen, pw.os.path.exists = old_popen, old_exists
+        return [a[-1] for a in calls]
+
+    def test_push_create_ready(self):
+        self.assertEqual(self.started("git push -u origin hom-1"), ["hom-1"])
+        self.assertEqual(self.started("gh pr create --title x"), ["hom-1"])
+        self.assertEqual(self.started("gh pr ready 5"), ["hom-1"])
+        self.assertEqual(self.started("cd ../wt && git push -u origin hom-604-x", branch="main"),
+                         ["hom-604-x"])
+        self.assertEqual(self.started("git push origin HEAD:refs/heads/hom-9", branch=None), ["hom-9"])
+
+    def test_not_started(self):
+        self.assertEqual(self.started("git status"), [])
+        self.assertEqual(self.started("git push", branch="main"), [])
+        self.assertEqual(self.started("git push origin main", branch="hom-1"), [])
+        self.assertEqual(self.started("git push", tool="Edit"), [])
+        self.assertEqual(self.started("git push", exists=False), [])
+
+
 if __name__ == "__main__":
     unittest.main()
