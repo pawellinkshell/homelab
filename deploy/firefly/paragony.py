@@ -439,6 +439,8 @@ def kwota_z_firefly(tx_id, rec, kwota, opener=urllib.request.urlopen):
         dzien = data_paragonu(rec)
         szac = kwota * kurs_nbp(waluta_, dzien, opener)
         if abs(gr - szac) > szac * GRANICA_NBP:
+            if len(poza_granica) > 1000:          # bounded memory; at worst one line logged again
+                poza_granica.clear()
             if (rec.get("dokument"), gr) not in poza_granica:   # once per process, not every 10 min
                 poza_granica.add((rec.get("dokument"), gr))
                 log(f"#{rec.get('dokument')}: płatność {zl(gr)} poza ±{GRANICA_NBP:.0%} od kursu NBP"
