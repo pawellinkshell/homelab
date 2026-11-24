@@ -46,6 +46,14 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(cc.claims(text), [], text)
 
+    def test_quoted_mention_not_claim(self):  # PR #578 body quotes the rule
+        for text in ("Akapit twierdzi np. „CI zielone”, „all checks passed”.",
+                     'A paragraph says "CI green" without a SHA.',
+                     "Trafienia („wszystkie sprawdzenia zielone” w #516)."):
+            with self.subTest(text=text):
+                self.assertEqual(cc.claims(text), [], text)
+        self.assertTrue(cc.claims("CI „Sprawdzenia PR” success"))  # PR #561: label quoted, claim not
+
     def test_sha_must_be_in_same_paragraph(self):
         body = "Commit d9b6f5d dodaje skrypt.\n\nCI zielone."
         self.assertEqual(len(cc.check(body, HEAD)), 1)

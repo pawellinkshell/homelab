@@ -4,8 +4,8 @@
 A claim like „CI zielone”, "CI green" or "all checks passed" in a PR description is true only
 for one commit. After a new push it is false, so every paragraph with such a claim must name
 the PR head SHA (7+ hex characters, a prefix of the head). A paragraph that names only an older
-commit, or no commit, fails. Text in code blocks and `code spans` is not a claim (a description
-may quote the rule); a negated claim ("CI not green yet", „CI jeszcze nie przeszło”) is not one
+commit, or no commit, fails. Text in code blocks, `code spans` and quotes („…”, "…") is not a claim (a
+description may quote the rule); a negated claim ("CI not green yet", „CI jeszcze nie przeszło”) is not one
 either. Better still: do not copy CI status into the description, point to the checks.
 
 Usage:
@@ -23,6 +23,7 @@ import sys
 
 FENCE = re.compile(r"^\s*(```|~~~).*?^\s*\1[^\n]*$", re.M | re.S)
 CODE = re.compile(r"`[^`\n]*`")
+QUOTED = re.compile(r"„[^”\n]*”|\"[^\"\n]*\"|“[^”\n]*”")
 HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
 # Claim patterns, case-insensitive, matched outside code. Gaps up to a few words, one line.
 OK_WORD = r"(?:zielon\w*|green|pass(?:ed|es)?|przesz\w*|ok|sukces\w*|success\w*)"
@@ -38,8 +39,8 @@ NEGATION = re.compile(r"\b(?:nie|not|no|never|jeszcze|yet|bez|without|czeka\w*|w
 
 
 def strip_code(text):
-    """Text without fenced blocks and inline code (neither is a claim)."""
-    return CODE.sub(" ", FENCE.sub(" ", text or ""))
+    """Text without fenced blocks, inline code and quotes (a quoted claim is a mention)."""
+    return QUOTED.sub(" ", CODE.sub(" ", FENCE.sub(" ", text or "")))
 
 
 def claims(paragraph):
