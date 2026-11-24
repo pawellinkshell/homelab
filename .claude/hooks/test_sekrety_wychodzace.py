@@ -84,6 +84,29 @@ class Denied(unittest.TestCase):
                 with self.subTest(cmd=cmd):
                     self.assertDenied(bash(cmd, cwd=t), LIN)
 
+    def test_token_in_file_read_after_cd_or_by_other_readers(self):
+        # HOM-601: relative path after `cd dir &&`, and sed, jq, awk, envsubst, xargs.
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "katalog", "pod"))
+            with open(os.path.join(t, "katalog", "plik.md"), "w") as fh:
+                fh.write(f"Opis\n\n{LIN}\n")
+            with open(os.path.join(t, "katalog", "dane.json"), "w") as fh:
+                fh.write(json.dumps({"body": f"klucz {GH}"}))
+            for cmd, value in [("cd katalog && cat plik.md | gh pr comment 1 -F -", LIN),
+                               ('cd katalog; gh pr comment 1 --body "$(cat plik.md)"', LIN),
+                               (f"cd {t} && cd katalog/pod && gh pr comment 1 -F - < ../plik.md", LIN),
+                               ('cd "katalog" && scripts/agent/linear comment HOM-1 - <plik.md', LIN),
+                               ('gh pr comment 1 --body "$(sed -n p katalog/plik.md)"', LIN),
+                               ("sed -n '1,$p' katalog/plik.md | gh pr comment 1 -F -", LIN),
+                               ('gh pr comment 1 --body "$(jq -r . katalog/dane.json)"', GH),
+                               ("jq -r '.body | ascii_downcase' katalog/dane.json | gh pr comment 1 -F -", GH),
+                               ('gh pr comment 1 --body "$(awk 1 katalog/plik.md)"', LIN),
+                               ("envsubst < katalog/plik.md | gh pr comment 1 -F -", LIN),
+                               ("echo katalog/plik.md | xargs cat | gh pr comment 1 -F -", LIN),
+                               ("xargs -a katalog/plik.md -0 gh pr comment 1 --body", LIN)]:
+                with self.subTest(cmd=cmd):
+                    self.assertDenied(bash(cmd, cwd=t), value)
+
     def test_mcp_linear(self):
         for tool in ["mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Linear__save_issue"]:
             out = run({"tool_name": tool, "tool_input": {"issueId": "HOM-1", "body": f"klucz: {LIN}"}})
@@ -114,6 +137,22 @@ class Passes(unittest.TestCase):
                         "gh pr comment 1 --body \"$(cat nie-ma.md)\"",
                         "gh pr comment 1 -F - <<'EOF'\ntekst\nEOF",
                         'gh pr comment 1 --body "$(cat "$PLIK")"']:
+                with self.subTest(cmd=cmd):
+                    self.assertIsNone(bash(cmd, cwd=t))
+
+    def test_names_in_file_read_after_cd_or_by_other_readers(self):
+        # HOM-601: a variable name in such a file passes; a path from a variable stays out of scope.
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "katalog"))
+            with open(os.path.join(t, "katalog", "plik.md"), "w") as fh:
+                fh.write("Token LINEAR_API_KEY w ~/.config/homelab/linear-token, GITHUB_TOKEN=${GITHUB_TOKEN}\n")
+            with open(os.path.join(t, "katalog", "dane.json"), "w") as fh:
+                fh.write(json.dumps({"body": "zmienna GITHUB_TOKEN"}))
+            for cmd in ["cd katalog && cat plik.md | gh pr comment 1 -F -",
+                        'gh pr comment 1 --body "$(sed -n p katalog/plik.md)"',
+                        'gh pr comment 1 --body "$(jq -r . katalog/dane.json)"',
+                        "echo katalog/plik.md | xargs cat | gh pr comment 1 -F -",
+                        'cd "$KATALOG" && gh pr comment 1 --body "$(cat nie-ma.md)"']:
                 with self.subTest(cmd=cmd):
                     self.assertIsNone(bash(cmd, cwd=t))
 
