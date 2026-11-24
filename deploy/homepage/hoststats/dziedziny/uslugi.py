@@ -216,6 +216,14 @@ def _mask_run(text):
     return "…" + digits[-4:] if len(digits) >= 8 else text
 
 
+LONG_NUMBER = re.compile(r"\d[\d ]{6,}\d")
+
+
+def _mask_numbers(text):
+    """Every run of 8+ digits in free text (statement subject, Firefly note) → „…1234” (HOM-565)."""
+    return LONG_NUMBER.sub(lambda m: _mask_run(m.group(0)), text)
+
+
 def fin_accounts(rows):
     """Linked accounts of one bank for tile „Enable Banking” (HOM-538): Firefly account name and
     at most the last 4 digits; bank-sync writes only these, this is a second guard."""
@@ -315,7 +323,144 @@ def loan_row(r):
             "umowa_txt": (f"✅ {len(docs)} {plural(len(docs), 'dokument', 'dokumenty', 'dokumentów')} w Paperless"
                           if docs else "⚠️ brak umowy w Paperless"),
             "dokumenty": [{"tytul": str(x.get("tytul") or f"dokument {x.get('id')}")[:120], "link": x["link"]} for x in docs],
-            "link": str(r.get("link") or ""), "subskrypcja": r.get("subskrypcja")}
+            "link": str(r.get("link") or ""), "subskrypcja": r.get("subskrypcja"), **loan_extra(r)}
+
+
+# --- HOM-565: harmonogram rat, ostatni wyciąg, szczegóły umowy -------------------------------
+# Najważniejsze dane z umów (HOM-565), klucz = id zobowiązania w Firefly III: pozycje [etykieta, wartość, link].
+# W kodzie, nie w osobnym pliku: manifest pve-op homepage jest pełny (40 plików).
+LOAN_CONTRACTS = {
+    "2290": {
+        "nazwa": "Alior – raty iPhone (BLP0079181919)",
+        "zrodlo": [31, 136],
+        "pozycje": [
+            ["Umowa", "kredyt ratalny BLP0079181919 z 23.04.2026", "http://192.168.51.12:8000/documents/31/details"],
+            ["Sprzedawca", "TERG S.A. (iPhone z akcesoriami), bez wpłaty własnej"],
+            ["Kwota kredytu", "6394,88 zł"],
+            ["Oprocentowanie", "0% stałe · RRSO 0%"],
+            ["Koszt kredytu", "0,00 zł (prowizja 0 zł) · do zapłaty 6394,88 zł"],
+            ["Raty", "50: 49 × 127,90 zł i ostatnia 127,78 zł · 24.08.2026 – 23.09.2030"],
+            ["Termin z umowy", "23. dnia miesiąca (w dzień wolny następny roboczy); liczy się wpływ na rachunek kredytu"],
+            ["Harmonogram banku", "z 24.04.2026", "http://192.168.51.12:8000/documents/136/details"],
+            ["Rachunek do spłaty", "…6355 (pełny w umowie i w Alior Mobile)"],
+            ["Wcześniejsza spłata", "w całości lub części, bez opłat; nadpłata skraca okres, rata bez zmian"],
+            ["Po spłacie", "rozliczenie w 14 dni; niedopłata do 10 zł = kredyt spłacony"],
+        ],
+    },
+    "2293": {
+        "nazwa": "Ikano – raty IKEA (umowa 51753416)",
+        "zrodlo": [417],
+        "pozycje": [
+            ["Umowa", "51753416, otwarta 15.09.2025 (zakupy IKEA)"],
+            ["Kwota kredytu", "2454,49 zł"],
+            ["Oprocentowanie", "0% · odsetki i opłaty 0 zł"],
+            ["Raty", "20: 19 × 122,73 zł i ostatnia 122,62 zł · 05.11.2025 – 05.06.2027"],
+            ["Termin z umowy", "5. dnia miesiąca; zlecenie z Erste płaci 1. dnia"],
+            ["Harmonogram banku", "z 15.09.2025", "http://192.168.51.12:8000/documents/417/details"],
+            ["Rachunek do spłaty", "…3416 (indywidualny, w harmonogramie)"],
+            ["Ostatnia rata", "122,62 zł 01.06.2027 osobnym zleceniem z konta Alior"],
+            ["Wcześniejsza spłata", "możliwa w każdej chwili; saldo do spłaty: formularz ikanobank.pl/saldo_kredytu", "https://ikanobank.pl/saldo_kredytu"],
+        ],
+    },
+    "2296": {
+        "nazwa": "Ikano – raty IKEA (umowa 52490042)",
+        "zrodlo": [],
+        "pozycje": [
+            ["Umowa", "52490042 (zakupy IKEA); PDF umowy zaszyfrowany kodem z SMS-a, nie ma go w Paperlessie"],
+            ["Kwota kredytu", "9595,94 zł"],
+            ["Oprocentowanie", "0% · RRSO 0%"],
+            ["Raty", "20: 19 × 479,80 zł i ostatnia 479,74 zł · 04.2026 – 11.2027"],
+            ["Termin", "zlecenie z Erste płaci 1. dnia miesiąca"],
+            ["Ostatnia rata", "479,74 zł 01.11.2027 (święto: Alior zapłaci 29.10.2027) osobnym zleceniem z konta Alior"],
+            ["Wcześniejsza spłata", "możliwa w każdej chwili; saldo do spłaty: formularz ikanobank.pl/saldo_kredytu", "https://ikanobank.pl/saldo_kredytu"],
+        ],
+    },
+    "2317": {
+        "nazwa": "PKO BP – kredyt hipoteczny",
+        "zrodlo": [169, 175],
+        "pozycje": [
+            ["Umowa", "podpisana w oddziale (czerwiec 2022); nie ma jej w poczcie ani w Paperlessie"],
+            ["Rachunek kredytu", "…4330"],
+            ["Oprocentowanie", "7,45%: stała stopa bazowa 6,40% + marża 1,05%, od 01.11.2024 na 5 lat"],
+            ["Koniec stałej stopy", "10.2029: wtedy bank proponuje nową stałą stopę albo zmienną (wskaźnik referencyjny + marża 1,05%)"],
+            ["Rata", "3509,77 zł (kapitał + odsetki), 15. dnia, z konta PKO; w dzień wolny następny roboczy"],
+            ["Zasilenie", "zlecenie 3850 zł z konta Alior na PKO 7. dnia"],
+            ["Ubezpieczenie spłaty", "ok. 135 zł 6. dnia z karty kredytowej PKO (składka maleje z zadłużeniem)"],
+            ["Ubezpieczenie domu", "PKO Dom, odnawiane w czerwcu", "http://192.168.51.12:8000/documents/175/details"],
+            ["Wakacje kredytowe", "2022–2024: część rat bez kapitału albo zawieszona"],
+            ["Szacowany koniec", "ok. 2053 przy obecnej racie i stopie (brak daty w dokumentach)"],
+            ["Nowy harmonogram", "PKO przysyła zawiadomienie w styczniu i lipcu oraz przy zmianie stopy"],
+        ],
+    },
+}
+LOAN_STATUS = {"oplacona": "✅ opłacona", "nastepna": "⏳ następna", "zalegla": "❌ zaległa", "planowana": "· planowana"}
+
+
+def _contracts():
+    return LOAN_CONTRACTS
+
+
+def _day(iso):
+    """'2026-12-01' → '01.12.2026'."""
+    s = str(iso or "")
+    return f"{s[8:10]}.{s[5:7]}.{s[:4]}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s[:10]) else "—"
+
+
+def _http(url):
+    return str(url) if re.match(r"https?://", str(url or "")) else ""
+
+
+def loan_extra(r):
+    """Tile extras of one loan: next instalment, paid share, statement, schedule, contract facts."""
+    plan = [x for x in r.get("harmonogram") or [] if isinstance(x, dict)]
+    rows = []
+    for x in plan:
+        opis = ""
+        if x.get("kapital") is not None:
+            opis = f"kapitał {zl(x.get('kapital'))} · odsetki {zl(x.get('odsetki'))}"
+        rows.append({"nr": x.get("nr"), "termin": _day(x.get("termin")), "kwota": zl(x.get("kwota")),
+                     "status": str(x.get("status") or ""), "status_txt": LOAN_STATUS.get(x.get("status"), "?"),
+                     "opis": opis, "linki": [u for u in (_http(t) for t in x.get("tx") or []) if u][:4]})
+    paid = sum(1 for x in plan if x.get("status") == "oplacona")
+    late = sum(1 for x in plan if x.get("status") == "zalegla")
+    nxt = next((x for x in rows if x["status"] in ("zalegla", "nastepna")), None)
+    nastepna = f"{nxt['kwota']} · {nxt['termin']}" if nxt else "—"
+    if late:
+        nastepna = f"❌ {late} {plural(late, 'zaległa', 'zaległe', 'zaległych')} · " + nastepna
+    total, left = r.get("kwota"), r.get("zostalo")
+    splacono = "—"
+    if total and left is not None and float(total) > 0:
+        done = max(0.0, float(total) - float(left))
+        splacono = f"{zl(done)} z {zl(total)} ({round(100 * done / float(total))}%)"
+    if r.get("raty") and plan:
+        splacono += f" · {paid} z {len(plan)} rat"
+    w = r.get("wyciag") if isinstance(r.get("wyciag"), dict) else None
+    wyciag = None
+    if w and _http(w.get("link")):
+        saldo = ""
+        if w.get("saldo") is not None:
+            saldo = f"bank: {zl(w['saldo'])} do spłaty" + (f" na {_day(w.get('saldo_na'))}" if w.get("saldo_na") else "")
+        wyciag = {"tytul": _mask_numbers(str(w.get("tytul") or "dokument"))[:120], "data": _day(w.get("data")),
+                  "link": w["link"], "saldo": saldo}
+    facts = []
+    if r.get("kwota"):
+        facts.append(["Kwota w Firefly", f"{zl(r['kwota'])} (saldo początkowe {_day(r.get('kwota_od'))})", _http(r.get("link"))])
+    if r.get("oprocentowanie") is not None:
+        facts.append(["Oprocentowanie w Firefly", f"{str(r['oprocentowanie']).replace('.', ',')}% rocznie", ""])
+    if r.get("z_konta"):
+        facts.append(["Płacone z", str(r["z_konta"])[:80], ""])
+    if _http(r.get("subskrypcja")):
+        facts.append(["Subskrypcja", "terminy i reguła w Firefly", r["subskrypcja"]])
+    entry = _contracts().get(str(r.get("id") or "")) or {}
+    for item in entry.get("pozycje") or []:
+        if isinstance(item, list) and len(item) >= 2:
+            facts.append([str(item[0])[:40], str(item[1])[:240], _http(item[2]) if len(item) > 2 else ""])
+    if not entry and r.get("notatka"):
+        facts.append(["Notatka w Firefly", _mask_numbers(str(r["notatka"]))[:400], ""])
+    return {"nastepna_txt": nastepna, "zalegle": late, "splacono_txt": splacono, "wyciag": wyciag,
+            "wyciag_txt": (f"📄 {wyciag['data']} · {wyciag['tytul']}" if wyciag else "brak w Paperless"),
+            "harmonogram": rows, "szczegoly": [{"etykieta": a, "wartosc": b, "link": c} for a, b, c in facts],
+            "umowa_opis": bool(entry)}
 
 
 def fin_loans(now=None):

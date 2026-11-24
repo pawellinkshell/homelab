@@ -26,10 +26,15 @@ def bill(id_, amax, amin=None, date="2025-11-01", end="2027-06-10"):
                                            "date": date, "end_date": end}}
 
 
-def group(id_, date, bill_id=None, url="", amount="1.00"):
+def group(id_, date, bill_id=None, url="", amount="1.00", type_="withdrawal", source="Erste"):
     return {"id": str(id_), "attributes": {"transactions": [
         {"transaction_journal_id": str(id_ * 10), "date": date + "T00:00:00+01:00", "amount": amount,
-         "bill_id": bill_id, "external_url": url, "description": "x", "tags": []}]}}
+         "bill_id": bill_id, "external_url": url, "description": "x", "tags": [], "type": type_,
+         "source_name": source}]}}
+
+
+def paid(gid, date, amount):
+    return {"transaction_group_id": str(gid), "date": date + "T12:00:00+01:00", "amount": str(amount)}
 
 
 class Pure(unittest.TestCase):
@@ -83,11 +88,11 @@ class Collect(unittest.TestCase):
                                   acc(2308, "Alior – raty (2)", 0.02, active=False),
                                   acc(2317, "PKO BP – kredyt hipoteczny", 486866.36, kind="mortgage")],
                          "meta": {"pagination": {"total_pages": 1}}},
-            "accounts/2293/transactions?type=withdrawal": {"data": [group(9, "2026-11-01", 1), group(8, "2026-10-01", 1)]},
-            "accounts/2293/transactions?type=opening_balance": {"data": [group(5, "2025-10-05")]},
-            "accounts/2317/transactions?type=withdrawal": {"data": [group(19, "2026-11-15", 15)]},
-            "accounts/2317/transactions?type=opening_balance": {"data": []},
-            "bills/1": {"data": bill(1, 122.73, 122.62)},
+            "accounts/2293/transactions": {"data": [group(9, "2026-11-01", 1), group(8, "2026-10-01", 1),
+                                                    group(5, "2025-10-05", type_="opening balance")]},
+            "accounts/2317/transactions": {"data": [group(19, "2026-11-15", 15, source="PKO BP – konto")]},
+            "bills/1": {"data": dict(bill(1, 122.73, 122.62), attributes=dict(
+                bill(1, 122.73, 122.62)["attributes"], paid_dates=[paid(8, "2026-10-01", 122.73), paid(9, "2026-11-01", 122.73)]))},
             "bills/15": {"data": bill(15, 3600, 3400, date="2022-12-15", end=None)},
         }
 
@@ -96,7 +101,7 @@ class Collect(unittest.TestCase):
             path = urllib.parse.urlsplit(req.full_url)
             rel = path.path.split("/api/v1/", 1)[1]
             q = urllib.parse.parse_qs(path.query)
-            key = rel + (f"?type={q['type'][0]}" if "type" in q and rel != "accounts" else "")
+            key = rel
             body = json.dumps(data[key]).encode()
 
             class R:
@@ -119,6 +124,14 @@ class Collect(unittest.TestCase):
         self.assertEqual(rows[0]["link"], "http://192.168.51.12:8100/transactions/show/5")
         self.assertEqual(rows[1]["link"], "http://192.168.51.12:8100/accounts/show/2317")
         self.assertEqual(set(calls), {"GET"})
+        # HOM-565: the opening balance is the transaction of that type, not the newest instalment
+        self.assertEqual(rows[0]["otwarcie"], "5")
+        h = rows[0]["harmonogram"]
+        self.assertEqual(len(h), 2 + 7)
+        self.assertEqual([x["status"] for x in h[:3]], ["oplacona", "oplacona", "nastepna"])
+        self.assertEqual(h[1]["tx"], ["http://192.168.51.12:8100/transactions/show/9"])
+        self.assertEqual(rows[0]["z_konta"], "Erste")
+        self.assertIsNone(rows[0]["wyciag"])   # no Paperless token: no statement
 
     def test_write_keeps_rows_on_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,6 +146,97 @@ class Collect(unittest.TestCase):
             bad = k.write("t", opener=broken)
             self.assertEqual(len(bad["kredyty"]), 2)
             self.assertIn("down", bad["blad"])
+
+
+TODAY = __import__("datetime").date(2026, 11, 24)
+
+
+class Schedule(unittest.TestCase):   # HOM-565
+    def test_instalment_loan_paid_then_left(self):
+        b = bill(1, 122.73, 122.62)
+        h = k.schedule(b, [paid(9, "2026-11-01", 122.73), paid(8, "2026-10-01", 122.73)], 859.0, 122.73, TODAY, link_base=LINK)
+        self.assertEqual([x["nr"] for x in h], list(range(1, 10)))
+        self.assertEqual((h[0]["termin"], h[0]["tx"]), ("2026-10-01", [f"{LINK}/transactions/show/8"]))
+        self.assertEqual((h[2]["termin"], h[2]["status"], h[2]["kwota"]), ("2026-12-01", "nastepna", 122.73))
+        self.assertEqual((h[-1]["termin"], h[-1]["kwota"], h[-1]["status"]), ("2027-06-01", 122.62, "planowana"))
+
+    def test_overdue_after_grace(self):
+        h = k.schedule(bill(1, 100), [paid(1, "2026-09-01", 100)], 300.0, 100.0, TODAY, link_base=LINK)
+        self.assertEqual([x["status"] for x in h], ["oplacona", "zalegla", "zalegla", "nastepna"])
+        h = k.schedule(bill(1, 100), [paid(1, "2026-10-01", 100)], 200.0, 100.0,
+                       __import__("datetime").date(2026, 11, 3), link_base=LINK)
+        self.assertEqual(h[1]["status"], "nastepna")   # 01.11 + 3 days of import lag
+
+    def test_no_payment_yet_starts_at_bill_date(self):
+        h = k.schedule(bill(3, 127.9, date="2026-12-03", end="2030-09-06"), [], 255.8, 127.9, TODAY, link_base=LINK)
+        self.assertEqual([x["termin"] for x in h], ["2026-12-03", "2027-01-03"])
+
+    def test_mortgage_sums_capital_and_interest_and_uses_notice(self):
+        b = bill(15, 3600, 3400, date="2022-12-15", end=None)
+        p = [paid(7638, "2026-10-15", 525.33), paid(7639, "2026-10-15", 2984.44), paid(9421, "2026-11-16", 429.17),
+             paid(9422, "2026-11-16", 3080.60)]
+        plan = k.parse_plan(NOTICE)
+        self.assertEqual(plan[0], {"termin": "2026-10-15", "kwota": 3509.77, "kapital": 525.33, "odsetki": 2984.44, "po": 486866.36})
+        h = k.schedule(b, p, 486437.19, 3600.0, TODAY, plan=plan, link_base=LINK)
+        self.assertEqual((h[0]["kwota"], len(h[0]["tx"])), (3509.77, 2))
+        self.assertEqual([x["termin"] for x in h[2:]], ["2026-12-15", "2027-01-15"])
+        self.assertEqual((h[2]["kapital"], h[2]["status"]), (531.18, "nastepna"))
+        h = k.schedule(b, p, 486437.19, 3600.0, TODAY, link_base=LINK)   # no notice: 12 at the last amount
+        self.assertEqual((len(h), h[-1]["kwota"], h[-1]["termin"]), (14, 3509.77, "2027-11-15"))
+
+
+NOTICE = """Dzień spłaty Kapitał Odsetki Rata
+2026/10/06 0,00 0,00 0,00 487 391,69 135,15 PLN
+2026/10/15 525,33 2 984,44 3 509,77 486 866,36 0,00
+2026/11/15 429,17 3 080,60 3 509,77 486 437,19 0,00
+2026/12/06 0,00 0,00 0,00 486 437,19 134,89 PLN
+2026/12/15 531,18 2 978,59 3 509,77 485 906,01 0,00
+2027/01/15 435,25 3 074,52 3 509,77 485 470,76 0,00
+"""
+
+
+class Statement(unittest.TestCase):   # HOM-565
+    def test_terms(self):
+        self.assertEqual(k.search_terms({"numer": "BLP0079181919"}, {"attributes": {}}), ["BLP0079181919"])
+        self.assertEqual(k.search_terms({"numer": "umowa 51753416"}, {"attributes": {}}), ["51753416"])
+        self.assertEqual(k.search_terms({"numer": ""}, {"attributes": {"account_number": "92102049000000819631514330"}}),
+                         ["8196 3151 4330"])
+        self.assertEqual(k.search_terms({"numer": ""}, {"attributes": {}}), [])
+
+    def test_pick_newest_non_contract(self):
+        docs = [{"id": 1, "title": "2026-06-14_PKO_Dom_Wniosko-polisa", "created": "2026-08-01"},
+                {"id": 2, "title": "2026-07-16_PKO_rata_DOK_92104330", "created": "2026-07-16"},
+                {"id": 3, "title": "2026-04-23_Alior_Dokumenty kredytowe X", "created": "2026-09-01"},
+                {"id": 4, "title": "poczta-ikano-1", "created": "2026-10-02"}]
+        self.assertEqual(k.pick_statement(docs, {4})["id"], 2)
+        self.assertIsNone(k.pick_statement(docs[:1], set()))
+
+    def test_find_reads_label_and_bank_balance(self):
+        content = ("Subject: Zestawienie operacji za 01.09 - 30.09.2026\n\nHTML content: kredytu nr 52490042 , aktualne "
+                   "na dzień 30/09/2026 r. ... Całkowita kwota pozostała do spłaty kredytu, na ostatni dzień "
+                   "poprzedniego miesiąca wynosi 6717,14 zł Pamiętaj")
+        seen = []
+
+        def opener(req, timeout=None):
+            seen.append((req.get_method(), urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)))
+            body = json.dumps({"results": [{"id": 624, "title": "poczta-ikano-x", "created": "2026-10-02",
+                                            "content": content}]}).encode()
+
+            class R:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+                def read(self):
+                    return body
+            return R()
+        w = k.find_statement({"numer": "umowa 52490042", "umowa": []}, {"attributes": {}}, "p", opener)
+        self.assertEqual((w["id"], w["data"], w["saldo"], w["saldo_na"]), (624, "2026-10-02", 6717.14, "2026-09-30"))
+        self.assertEqual(w["tytul"], "Zestawienie operacji za 01.09 - 30.09.2026")
+        self.assertEqual(seen[0][0], "GET")
+        self.assertEqual(seen[0][1]["title_content"], ["52490042"])
 
 
 class Contracts(unittest.TestCase):   # HOM-557
