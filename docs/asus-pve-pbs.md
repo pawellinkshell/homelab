@@ -65,7 +65,7 @@ Identyfikator webhooka (`asus-listwa-wlacz-hom602-lenovo-wol`) jest wpisany w sk
 
 ```yaml
 alias: ASUS – włącz listwę przed wybudzeniem (HOM-602)
-description: Webhook z Lenovo (wake-pbs-for-backup) i zapas o 01:45. Nigdy nie wyłącza.
+description: Zapisane przez bramkę agenta. Listwa z ASUS-em i WD12 w gniazdku Aqara.
 mode: single
 triggers:
   - trigger: webhook
@@ -74,6 +74,7 @@ triggers:
     local_only: true
   - trigger: time
     at: "01:45:00"
+conditions: []
 actions:
   - action: switch.turn_on
     target:

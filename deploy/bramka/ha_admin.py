@@ -629,7 +629,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = json.dumps(fields["config"], sort_keys=True).encode()
             fields_log = {"url_path": fields["url_path"], "sha256": hashlib.sha256(raw).hexdigest()[:16],
                           "bajty": len(raw)}
-        elif op == "bramka/listwa_asus":   # the webhook id is a secret: log its hash only
+        elif op == "bramka/listwa_asus":   # log only a hash of the webhook id (not a secret; keeps logs short)
             fields_log = {"webhook_sha256": hashlib.sha256(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK).encode()).hexdigest()[:12]}
         else:
             fields_log = fields

@@ -5,7 +5,7 @@ service: ha-asus-ladowanie
 domain: home
 code_refs: [deploy/ha-asus-ladowanie/**, .ai/cezar/services/ha-asus-ladowanie/events.yaml, .ai/cezar/services/ha-asus-ladowanie/invariants.yaml, .ai/cezar/services/ha-asus-ladowanie/agent.yaml]
 docs: [docs/asus-ladowanie-gniazdko.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:00:00Z}
 stale_after: "2027-02-18"
 ---
 # ASUS charging (service card)
