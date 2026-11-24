@@ -145,6 +145,13 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual([r["run"] for r in b["items"]], ["aaaaaaaa", "bbbbbbbb", "cccccccc"])
         self.assertEqual(b["items"][1]["status"], "failed")  # the import's status wins over FAIL
 
+    def test_budget_at_the_limit_is_not_over(self):
+        # WF-06 (HOM-532): equal to the limit stays inside; USD is Cezar's costUsd, runs and sessions are counts
+        at = {"runs": mz.BUDGET_RUNS, "usd": mz.BUDGET_USD, "sessions": mz.BUDGET_SESSIONS}
+        self.assertEqual(mz.over_budget(at), [])
+        self.assertEqual(len(mz.over_budget({"runs": mz.BUDGET_RUNS + 1, "usd": mz.BUDGET_USD + 0.01,
+                                             "sessions": mz.BUDGET_SESSIONS + 1})), 3)
+
     def test_owner_answer_starts_a_new_budget(self):
         evs = [self.end(1, f"r{n:07d}", 1.0) for n in range(9)]
         self.assertEqual(mz.over_budget(mz.budget(evs, "HOM-1")),

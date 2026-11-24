@@ -246,6 +246,10 @@ def flatten(groups):
         t = splits[0]
         rows.append({"id": str(g["id"]), "journal": str(t.get("transaction_journal_id")),
                      "date": t["date"][:10], "amount": round(abs(float(t["amount"])), 2),
+                     "cur": str(t.get("currency_code") or "PLN").upper(),
+                     "famount": round(abs(float(t["foreign_amount"])), 2)
+                     if t.get("foreign_amount") not in (None, "", "0") else None,
+                     "fcur": str(t.get("foreign_currency_code") or "").upper() or None,
                      "text": " ".join(str(t.get(k) or "") for k in
                                       ("description", "destination_name", "notes")).lower(),
                      "opis": (t.get("description") or "")[:60], "url": t.get("external_url") or "",
@@ -479,7 +483,7 @@ def match(entry, txs):
     if kind == "rozliczenie":
         pool = [t for t in pool if src["nazwa"] in t["text"] and re.search(src["zaliczka"], t["text"])]
     else:
-        pool = [t for t in pool if abs(t["amount"] - entry["kwota"]) < EPS]
+        pool = [t for t in pool if same_amount(t, entry["kwota"], PLN_ONLY)]   # queue amounts are PLN
         if kind in ("naleznosc", "rata"):
             pool = [t for t in pool if hint(entry, src) in t["text"]]
     taken = [t for t in pool if t["url"]]
@@ -526,6 +530,42 @@ def amounts(text):
     return out
 
 
+# WF-06 (HOM-532): a document amount is compared only with a transaction amount in the same
+# currency: the booked amount when the account currency matches, else the foreign amount.
+PLN_ONLY = frozenset({"PLN"})
+CURRENCY_RE = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK|SEK|NOK|DKK)(?![A-Za-z])|(zł)|(€)|(£)")
+
+
+def tx_amounts(t, currencies):
+    """The amounts of transaction t in any of the currencies (booked and/or foreign)."""
+    out = []
+    if t.get("cur", "PLN") in currencies:
+        out.append(t["amount"])
+    if t.get("famount") is not None and t.get("fcur") in currencies:
+        out.append(t["famount"])
+    return out
+
+
+def same_amount(t, k, currencies):
+    return any(abs(a - k) < EPS for a in tx_amounts(t, currencies))
+
+
+def text_currencies(text):
+    """Currencies named in a document text; none named = PLN (Polish documents)."""
+    out = set()
+    for code, zl, euro, pound in CURRENCY_RE.findall(text or ""):
+        out.add(code or ("PLN" if zl else "EUR" if euro else "GBP"))
+    return frozenset(out) or PLN_ONLY
+
+
+def field_currency(doc, field_id):
+    """Currency of the Paperless monetary field (`EUR12.00` -> EUR); bare number = PLN, the
+    field's default_currency (deploy/paperless/terminy-schemat.py)."""
+    raw = str(field_value(doc, field_id) or "") if field_id is not None else ""
+    m = re.match(r"[A-Z]{3}", raw)
+    return m.group(0) if m else "PLN"
+
+
 def field_amount(doc, field_id):
     """The Paperless monetary field (`PLN49.90`, `49.90`) as a float, else None."""
     raw = field_value(doc, field_id) if field_id is not None else None
@@ -547,16 +587,18 @@ def looks_like_payment(doc, types):
     return bool(PAYMENT_WORDS.search((doc.get("content") or "")[:ATTACH_TEXT]))
 
 
-def match_attachment(day, kwoty, text, txs):
+def match_attachment(day, kwoty, text, txs, currencies=None):
     """(transaction or None, reason, candidate ids) for one attachment: amount AND counterparty
-    word in the document text; the amount alone only proposes (never links)."""
+    word in the document text; the amount alone only proposes (never links). Amounts compare
+    only in `currencies` (default: those named in the text)."""
     lo, hi = ATTACH_WINDOW
+    cur = currencies or text_currencies(text)
     words = set(re.findall(r"[a-z]{4,}", fold(text)))
 
     def days(t):
         return (datetime.date.fromisoformat(t["date"]) - day).days
 
-    same = [t for t in txs if lo <= days(t) <= hi and any(abs(t["amount"] - k) < EPS for k in kwoty)]
+    same = [t for t in txs if lo <= days(t) <= hi and any(same_amount(t, k, cur) for k in kwoty)]
     named = [t for t in same if name_words(t) & words]
     taken = [t for t in named if t["url"]]
     pool = [t for t in named if not t["url"]]
@@ -565,7 +607,7 @@ def match_attachment(day, kwoty, text, txs):
             return None, "kandydat ma już inny odnośnik", [t["id"] for t in taken]
         top = max(kwoty)   # the total is the largest amount of an invoice; the rest only with a name
         near = [t for t in same if not t["url"] and abs(days(t)) <= ATTACH_AMOUNT_ONLY
-                and abs(t["amount"] - top) < EPS]
+                and same_amount(t, top, cur)]
         if near:
             return None, "zgadza się tylko kwota", [t["id"] for t in near]
         return None, "brak transakcji", []
@@ -649,7 +691,8 @@ def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawa
             continue
         text = (doc.get("content") or "")[:ATTACH_TEXT]
         field = field_amount(doc, kwota_id)
-        entries.append((day, doc, text, [field] if field else sorted(amounts(text))))
+        cur = frozenset({field_currency(doc, kwota_id)}) if field else text_currencies(text)
+        entries.append((day, doc, text, [field] if field else sorted(amounts(text)), cur))
     plan = []
     if not entries:
         return plan
@@ -658,7 +701,7 @@ def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawa
     txs = fetch(start, end, ff_token)
     first = min((t["date"] for t in txs), default=None)
     # fewer amounts first: the invoice takes the transaction before its itemised breakdown
-    for day, doc, text, kwoty in sorted(entries, key=lambda e: (e[0], len(e[3]), e[1]["id"])):
+    for day, doc, text, kwoty, cur in sorted(entries, key=lambda e: (e[0], len(e[3]), e[1]["id"])):
         rec = recs.setdefault(f"zal-{doc['id']}", {})
         rec.update(zrodlo=ATTACH, data=str(day), rodzaj=ATTACH, dokument=doc["id"],
                    kwota=kwoty[0] if len(kwoty) == 1 else None)
@@ -678,7 +721,7 @@ def run_attachments(state, today, dry, ff_token, pl_token, fetch=fetch_withdrawa
         if first is not None and str(day + datetime.timedelta(days=ATTACH_WINDOW[1])) < first:
             rec.update(status="przed-firefly", powod="dokument sprzed transakcji w Firefly", kandydaci=[])
             continue
-        tx, reason, cands = match_attachment(day, kwoty, text, txs)
+        tx, reason, cands = match_attachment(day, kwoty, text, txs, cur)
         if tx is None:
             recent = (today - day).days <= ATTACH_LIST_DAYS
             status = ("inny-dokument" if reason == "kandydat ma już inny odnośnik"

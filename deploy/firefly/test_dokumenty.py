@@ -225,6 +225,15 @@ class Run(unittest.TestCase):
                      find=lambda name, token: self.docs.get(name),
                      write=lambda t, url, token: self.writes.append((t["id"], url)))
 
+    def test_queue_amount_is_pln_only(self):
+        # WF-06 (HOM-532): a queue amount (PLN) never takes a EUR-account payment with the same number
+        eur = tx(1, "2026-11-11", 12.49, "Bolt")
+        eur["cur"] = "EUR"
+        self.go([entry()], [eur])
+        self.assertEqual(self.writes, [])
+        self.go([entry()], [tx(2, "2026-11-11", 12.49, "Bolt")])
+        self.assertEqual([w[0] for w in self.writes], ["2"])
+
     def test_links_once_and_never_twice(self):
         txs = [tx(1, "2026-11-11", 12.49, "Bolt")]
         q = [entry(), entry(plik="poczta-bolt-20261110-bbbbbbbbbb.eml")]
@@ -334,9 +343,17 @@ class Api(unittest.TestCase):
                                        "description": "b"}]}}]
         rows = d.flatten(groups)
         self.assertEqual(rows[0], {"id": "5", "journal": "50", "date": "2026-11-11", "amount": 12.49,
+                                   "cur": "PLN", "famount": None, "fcur": None,
                                    "text": "crv*bolt bolt ", "opis": "CRV*BOLT", "url": "", "dest": "bolt", "tags": [],
                                    "split": False})
         self.assertTrue(rows[1]["split"])
+
+    def test_flatten_keeps_currencies(self):
+        groups = [{"id": "7", "attributes": {"transactions": [
+            {"transaction_journal_id": 70, "date": "2026-11-11", "amount": "212.34", "currency_code": "PLN",
+             "foreign_amount": "-49.90", "foreign_currency_code": "EUR", "description": "x"}]}}]
+        row = d.flatten(groups)[0]
+        self.assertEqual((row["amount"], row["cur"], row["famount"], row["fcur"]), (212.34, "PLN", 49.9, "EUR"))
 
     def test_requests(self):
         seen = []
@@ -681,6 +698,31 @@ class Attachments(unittest.TestCase):
         self.assertEqual(self.go([doc], two)[0]["zal-10"]["kandydaci"], ["1", "2"])
         closer = [ztx(1, "2026-11-04", 129.99, "EMPIK"), ztx(2, "2026-11-25", 129.99, "EMPIK")]
         self.assertEqual(self.go([doc], closer)[2], [("1", d.doc_url(10))])
+
+    def test_currency_of_the_document_decides(self):
+        # WF-06 (HOM-532): 49,90 EUR is not 49,90 zł; it matches the foreign amount of a card payment
+        doc = zal(10, content="Hetzner Online GmbH Invoice. Total 49,90 EUR")
+        pln_same_number = [ztx(1, "2026-11-06", 49.9, "HETZNER ONLINE")]
+        recs, _, written = self.go([doc], pln_same_number)
+        self.assertEqual((written, recs["zal-10"]["powod"]), ([], "brak transakcji"))
+        paid_by_card = ztx(2, "2026-11-06", 212.34, "HETZNER ONLINE")
+        paid_by_card.update(famount=49.9, fcur="EUR")
+        self.assertEqual(self.go([doc], [paid_by_card])[2], [("2", d.doc_url(10))])
+        eur_account = ztx(3, "2026-11-06", 49.9, "HETZNER ONLINE")
+        eur_account["cur"] = "EUR"
+        self.assertEqual(self.go([doc], [eur_account])[2], [("3", d.doc_url(10))])
+        # a PLN invoice does not take the EUR-account payment with the same number
+        pln_doc = zal(11, content="Hetzner faktura do zapłaty 49,90 zł")
+        self.assertEqual(self.go([pln_doc], [eur_account])[2], [])
+
+    def test_field_currency(self):
+        doc = zal(10, content="hetzner invoice 49,90 12,00", kwota="EUR49.90")
+        self.assertEqual(d.field_currency(doc, 3), "EUR")
+        self.assertEqual(d.field_currency(zal(1, kwota="49.90"), 3), "PLN")
+        pln = ztx(1, "2026-11-06", 49.9, "HETZNER")
+        self.assertEqual(self.go([doc], [pln])[2], [])
+        self.assertEqual(d.text_currencies("razem 10,00"), {"PLN"})
+        self.assertEqual(d.text_currencies("10,00 € (42,50 zł)"), {"EUR", "PLN"})
 
     def test_field_amount_wins_over_text(self):
         doc = zal(10, content="enea rachunek 10,00 20,00", kwota="PLN20.00")

@@ -174,6 +174,18 @@ class Reguly(unittest.TestCase):
         self.assertIsNone(t.kwota_do_zaplaty("Do zapłaty: 2026-11-25"))
         self.assertEqual(t.kwota_do_zaplaty("Do zapłaty: 1 234,56 zł"), "1234.56")
 
+    def test_kwota_w_obcej_walucie(self):
+        # WF-06 (HOM-532): 49,90 EUR is not PLN49.90 in the field
+        self.assertEqual(t.kwota_do_zaplaty("Do zapłaty: 49,90 EUR"), "EUR49.90")
+        self.assertEqual(t.kwota_do_zaplaty("Do zapłaty: € 49,90"), "EUR49.90")
+        self.assertEqual(t.kwota_do_zaplaty("Do zapłaty 49,90 PLN"), "49.90")
+        self.assertEqual(t.kwota_do_zaplaty("Do zapłaty 49,90"), "49.90")       # no currency = PLN
+        self.assertEqual((t.waluta("51,89 CHF 0,00 CHF"), t.waluta("12 zł"), t.waluta("12,00")), ("CHF", "PLN", None))
+        self.assertEqual((t.pole_kwoty("49.90"), t.pole_kwoty("EUR49.90")), ("PLN49.90", "EUR49.90"))
+        self.assertEqual(t._zl(t.pole_kwoty("EUR1234.50")), "1 234,50 EUR")
+        w = ocen("Termin płatności: 25.11.2026\nDo zapłaty: 49,90 EUR")
+        self.assertEqual(w["kwota"], "EUR49.90")
+
     def test_kwota_nie_z_dlugiej_umowy(self):
         s = "Termin płatności: 2026-11-30\nCałkowita kwota do zapłaty wynosi 12.999,00 zł.\n" + "x" * 9000
         self.assertIsNone(ocen(s)["kwota"])

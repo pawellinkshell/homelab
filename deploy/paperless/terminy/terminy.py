@@ -144,12 +144,41 @@ DO_ZAPLATY = (r"(?:do\s+zapłaty|kwot[aęy]\s+(?:zadłużenia|zaległości|nale�
               r"[^\d\n]{0,40}?(" + KWOTA + r")(?!\s*%)")
 
 
+# WF-06 (HOM-532): the Paperless field „Kwota” carries its currency. An amount with no currency
+# next to it is PLN (Polish documents); another currency goes into the field as its ISO code.
+WALUTA = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK)(?![A-Za-z])|(zł)|(€)|(\$)|(£)")
+SYMBOLE = ("PLN", "EUR", "USD", "GBP")
+
+
+def waluta(tekst):
+    """The first currency in the text as an ISO code, or None."""
+    m = WALUTA.search(tekst or "")
+    if not m:
+        return None
+    return m.group(1).upper() if m.group(1) else SYMBOLE[[g is not None for g in m.groups()[1:]].index(True)]
+
+
+def z_waluta(kw, kod):
+    """„49.90” + EUR -> „EUR49.90”; PLN or no currency keeps the bare amount."""
+    return kw if not kw or kod in (None, "PLN") else kod + kw
+
+
+def pole_kwoty(kw):
+    """Value of the monetary field: „EUR49.90” as is, a bare amount as PLN."""
+    return kw if kw[:1].isalpha() else "PLN" + kw
+
+
 def kwota_do_zaplaty(tekst, umowa=True):
-    """The amount next to „do zapłaty”. umowa=True: skip long texts (contracts)."""
+    """The amount next to „do zapłaty” (with a currency prefix when not PLN, see z_waluta).
+    umowa=True: skip long texts (contracts)."""
     if umowa and len(tekst) > MAX_TEKST_KWOTY:
         return None
     m = re.search(DO_ZAPLATY, tekst, re.I)
-    return kwota(m.group(1)) if m else None
+    if not m:
+        return None
+    po = tekst[m.end(1):m.end(1) + 6]
+    przed = tekst[max(m.start(0), m.start(1) - 6):m.start(1)]
+    return z_waluta(kwota(m.group(1)), waluta(po) or waluta(przed))
 
 
 def r_oferta(tekst, ctx):
@@ -200,7 +229,8 @@ def r_harmonogram(tekst, ctx):
     for m in re.finditer(HARMONOGRAM, tekst):
         d = data(m.group(1))
         if d:
-            raty.setdefault(d, rata_z_wiersza([kwota(k) for k in re.findall(KWOTA, m.group(2))]))
+            raty.setdefault(d, z_waluta(rata_z_wiersza([kwota(k) for k in re.findall(KWOTA, m.group(2))]),
+                                        waluta(m.group(2))))
     if len(raty) < 2:
         return None
     d = najblizsza(list(raty), ctx["dzis"])
@@ -325,7 +355,7 @@ def nowe_pola(doc, wynik, ids, opcje):
     if ma["Termin"] is not None:
         return None
     chce = {"Termin": wynik["termin"].isoformat(), "Akcja": opcje.get(wynik["akcja"]),
-            "Kwota": "PLN" + wynik["kwota"] if wynik["kwota"] else None,
+            "Kwota": pole_kwoty(wynik["kwota"]) if wynik["kwota"] else None,
             "Załatwione": bool(wynik["archiwalny"])}
     out = {c["field"]: c.get("value") for c in doc.get("custom_fields") or []}
     for nazwa, v in chce.items():
@@ -503,7 +533,7 @@ def raport(wyniki, docs):
     lines += ["", "Znalezione terminy:"]
     for w in sorted(trafione, key=lambda w: w["wynik"]["termin"], reverse=True):
         r = w["wynik"]
-        lines.append(f"  #{w['id']} {r['termin']} {r['akcja']}" + (f" {r['kwota']} zł" if r["kwota"] else "")
+        lines.append(f"  #{w['id']} {r['termin']} {r['akcja']}" + (f" {_zl(pole_kwoty(r['kwota']))}" if r["kwota"] else "")
                      + f" [{r['regula']}{', archiwalny' if r['archiwalny'] else ''}] {w['tytul'][:70]}")
     reszta = [w for w in wyniki if w["kategorie"] and not w["wynik"]]
     lines += ["", f"Dostaną tag do-claude (HOM-166): {sum(1 for w in wyniki if w['do_claude'])}"]
