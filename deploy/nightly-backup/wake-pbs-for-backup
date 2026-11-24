@@ -7,26 +7,25 @@
 # plug switch.aqara_power_plug_h2_eu_2. Without power WoL does nothing, so every wake first
 # switches the plug on through a Home Assistant webhook (it can do only that one thing; pve
 # holds no HA token), waits LISTWA_CZEKAJ_S, and repeats the switch-on with every WoL resend.
-# No webhook file or HA down = warning only; WoL goes out anyway (the plug is usually on).
+# The webhook id is not a secret: HA accepts it only from the LAN and it can only switch the
+# strip ON, the safe state (HA itself does that at 01:45 every night). The agent gate writes
+# the HA automation with the same id (bramka/listwa_asus). An optional file overrides it.
+# HA down = warning only; WoL goes out anyway (the plug is usually on).
 set -euo pipefail
 
-LISTWA_WEBHOOK="${ASUS_LISTWA_WEBHOOK:-/etc/asus-listwa/webhook}"   # root 600, owner writes it
+LISTWA_ID_DOMYSLNY="asus-listwa-wlacz-hom602-lenovo-wol"
+LISTWA_WEBHOOK="${ASUS_LISTWA_WEBHOOK:-/etc/asus-listwa/webhook}"   # optional override of the id
 LISTWA_HA="${ASUS_LISTWA_HA:-http://192.168.51.11}"
 LISTWA_CZEKAJ_S="${ASUS_LISTWA_CZEKAJ_S:-20}"
 
 # Switch the strip on. Return 0 = HA accepted the webhook, 1 = not sent or refused.
 # HA answers 200 to any webhook id, so 0 means "HA got it", not "the plug is on".
 wlacz_listwe() {
-  if [[ ! -r "$LISTWA_WEBHOOK" ]]; then
-    echo "OSTRZEŻENIE: brak $LISTWA_WEBHOOK, nie włączam listwy ASUS (HOM-602); wysyłam samo WoL." >&2
-    return 1
+  local id=""
+  if [[ -r "$LISTWA_WEBHOOK" ]]; then
+    id=$(tr -dc 'A-Za-z0-9_-' < "$LISTWA_WEBHOOK")
   fi
-  local id
-  id=$(tr -dc 'A-Za-z0-9_-' < "$LISTWA_WEBHOOK")
-  if [[ -z "$id" ]]; then
-    echo "OSTRZEŻENIE: pusty $LISTWA_WEBHOOK, nie włączam listwy ASUS (HOM-602)." >&2
-    return 1
-  fi
+  id="${id:-$LISTWA_ID_DOMYSLNY}"
   # The id travels in the environment, never in argv (argv is world-readable in /proc).
   if LISTWA_URL="$LISTWA_HA/api/webhook/$id" /usr/bin/python3 - <<'PY'
 import os, sys, urllib.request

@@ -2,6 +2,7 @@
 """Tests for deploy/nightly-backup (HOM-92). Run: python3 deploy/nightly-backup/test_nightly_backup.py"""
 import os
 import re
+import sys
 import subprocess
 import time
 import unittest
@@ -569,12 +570,18 @@ class Listwa(unittest.TestCase):
         rc, _, seen = self.call("ab/../c d?x=1")
         self.assertEqual(seen[0][0], "/api/webhook/abcdx1")
 
-    def test_missing_or_empty_file_only_warns(self):
+    def test_missing_or_empty_file_uses_built_in_id(self):
         for text in (None, "  \n"):
             rc, out, seen = self.call(text)
-            self.assertEqual(rc, 1)
-            self.assertIn("OSTRZEŻENIE", out)
-            self.assertEqual(seen, [])
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(seen, [("/api/webhook/asus-listwa-wlacz-hom602-lenovo-wol", b"{}")])
+
+    def test_built_in_id_matches_gate(self):
+        import re
+        sys.path.insert(0, os.path.join(os.path.dirname(path("wake-pbs-for-backup")), "..", "bramka"))
+        import ha_admin
+        built_in = re.search(r'LISTWA_ID_DOMYSLNY="([^"]+)"', read("wake-pbs-for-backup")).group(1)
+        self.assertEqual(built_in, ha_admin.ASUS_LISTWA_WEBHOOK)
 
     def test_ha_error_only_warns(self):
         rc, out, _ = self.call("abc", status=500)

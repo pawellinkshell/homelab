@@ -61,7 +61,7 @@ Dlatego każde wybudzenie (nocne 01:55 i przycisk **Włącz**) idzie w tej kolej
 
 Druga warstwa: ta sama automatyka w HA włącza gniazdko o 01:45 sama z siebie, nawet gdy Lenovo milczy. Brak pliku webhooka albo błąd HA nie blokuje kopii: skrypt zapisuje ostrzeżenie i wysyła WoL (gniazdko zwykle i tak jest włączone).
 
-Identyfikator webhooka jest sekretem: tylko w HA i w pliku `/etc/asus-listwa/webhook` na Lenovo (root, 600). Automatykę zapisuje agent przez bramkę HA (operacja `bramka/listwa_asus`, `deploy/bramka/ha_admin.py`): wysyła tylko identyfikator, a bramka sama buduje resztę (stały identyfikator automatyki `hom602_asus_listwa`, tylko to gniazdko, tylko włączenie) i w logu zostawia tylko skrót sha256. Bez klikania w HA. Wynik w HA:
+Identyfikator webhooka (`asus-listwa-wlacz-hom602-lenovo-wol`) jest wpisany w skrypt i w bramkę i nie jest sekretem: HA przyjmuje go tylko z sieci domowej, a jedyny skutek to włączenie listwy, czyli stan bezpieczny (HA i tak robi to o 01:45). Opcjonalny plik `/etc/asus-listwa/webhook` na Lenovo podmienia identyfikator. Automatykę zapisuje agent przez bramkę HA (operacja `bramka/listwa_asus`, `deploy/bramka/ha_admin.py`); bramka sama buduje całość (stały identyfikator automatyki `hom602_asus_listwa`, tylko to gniazdko, tylko włączenie). Bez klikania w HA. Wynik w HA:
 
 ```yaml
 alias: ASUS – włącz listwę przed wybudzeniem (HOM-602)
@@ -69,7 +69,7 @@ description: Webhook z Lenovo (wake-pbs-for-backup) i zapas o 01:45. Nigdy nie w
 mode: single
 triggers:
   - trigger: webhook
-    webhook_id: WEBHOOK_ID
+    webhook_id: asus-listwa-wlacz-hom602-lenovo-wol
     allowed_methods: [POST]
     local_only: true
   - trigger: time

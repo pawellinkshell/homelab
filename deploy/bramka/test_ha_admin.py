@@ -589,14 +589,17 @@ class AsusStrip(RoomLight):
         self.assertIn("webhook_sha256", text)
 
     def test_only_webhook_id_accepted(self):
-        for cmd, code in [({"type": "bramka/listwa_asus"}, 400),
-                          ({"type": "bramka/listwa_asus", "webhook_id": "short"}, 400),
+        for cmd, code in [({"type": "bramka/listwa_asus", "webhook_id": "short"}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": self.WID + "/../x"}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": 5}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": self.WID,
                             "entity_id": "lock.drzwi"}, 403)]:
             self.assertEqual(self.post(cmd)[0], code, cmd)
         self.assertEqual(self.rest.calls, [])
+
+    def test_default_id(self):
+        self.assertEqual(self.post({"type": "bramka/listwa_asus"})[0], 200)
+        self.assertEqual(self.rest.calls[-1][2]["triggers"][0]["webhook_id"], ha_admin.ASUS_LISTWA_WEBHOOK)
 
     def test_ha_refusal_is_422(self):
         self.rest.final = "bad"

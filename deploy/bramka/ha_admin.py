@@ -25,9 +25,10 @@ card types without iframe/webpage, no service calls, URLs, confirmations or Jinj
 only more-info/toggle/navigate/none. The log keeps only the sha256 and size of a saved config.
 
 ASUS strip (HOM-602): `bramka/listwa_asus` writes one fixed automation (id ASUS_LISTWA_ID): a
-local-only POST webhook plus 01:45 switch the Aqara plug ASUS_LISTWA_PLUG on. The agent sends only
-the webhook id (the secret pve's wake script posts to); the gate builds the rest and logs only the
-id's sha256 prefix. The agent cannot pick the entity, the action or the trigger.
+local-only POST webhook plus 01:45 switch the Aqara plug ASUS_LISTWA_PLUG on. The webhook id is
+ASUS_LISTWA_WEBHOOK unless the agent sends another (rotation); it is not a secret, since it only
+switches the strip on from the LAN. The gate builds the rest and logs only the id's sha256 prefix.
+The agent cannot pick the entity, the action or the trigger.
 
 Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
 422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
@@ -191,6 +192,7 @@ def dashboard_icon(v):
 
 
 ASUS_LISTWA_ID = "hom602_asus_listwa"
+ASUS_LISTWA_WEBHOOK = "asus-listwa-wlacz-hom602-lenovo-wol"   # = LISTWA_ID_DOMYSLNY in wake-pbs-for-backup
 ASUS_LISTWA_PLUG = "switch.aqara_power_plug_h2_eu_2"   # „ASUS Backup Power Plug RGB”: ASUS + WD12 strip
 WEBHOOK_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 
@@ -216,7 +218,7 @@ OPERACJE = {
     "bramka/swiatlo_pomieszczenia": ({"nazwa": room_name, "przekazniki": light_ids(1, 4),
                                       "lampy": light_ids(1, 30)}, ("nazwa", "przekazniki", "lampy"), True),
     "bramka/swiatlo_pomieszczenia/usun": ({"entry_id": is_entry_id}, ("entry_id",), True),
-    "bramka/listwa_asus": ({"webhook_id": is_webhook_id}, ("webhook_id",), True),   # HOM-602
+    "bramka/listwa_asus": ({"webhook_id": is_webhook_id}, (), True),   # HOM-602
     # HOM-265: areas named like Aqara rooms, every device in its room, the „Dom” dashboard.
     "config/area_registry/create": ({"name": area_name}, ("name",), True),
     "config/device_registry/update": ({"device_id": is_device_id, "area_id": area_or_none,
@@ -533,7 +535,7 @@ def asus_strip_config(webhook_id):
 
 def asus_strip_save(token, fields):
     st, res = ha_rest(token, "POST", f"/api/config/automation/config/{ASUS_LISTWA_ID}",
-                      asus_strip_config(fields["webhook_id"]))
+                      asus_strip_config(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK)))
     if st != 200:
         return {"success": False, "error": {"code": "automation", "message": f"HTTP {st} {str(res)[:200]}"}}
     return {"success": True, "result": {"automation": ASUS_LISTWA_ID, "encja": ASUS_LISTWA_PLUG}}
@@ -628,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
             fields_log = {"url_path": fields["url_path"], "sha256": hashlib.sha256(raw).hexdigest()[:16],
                           "bajty": len(raw)}
         elif op == "bramka/listwa_asus":   # the webhook id is a secret: log its hash only
-            fields_log = {"webhook_sha256": hashlib.sha256(fields["webhook_id"].encode()).hexdigest()[:12]}
+            fields_log = {"webhook_sha256": hashlib.sha256(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK).encode()).hexdigest()[:12]}
         else:
             fields_log = fields
         token = os.environ.get("HA_ADMIN_TOKEN", "")
