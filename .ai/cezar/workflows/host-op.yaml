@@ -103,6 +103,8 @@ steps:
     name: Execute via pve-op
     # Re-checks the plan and the review pin (an agent step could have edited the plan
     # after the check), then runs `ssh pve-op <op> <args>` per op; stops at the first failure.
+    # HOM-530: intent/result journal host-op-journal.jsonl; a rerun skips done ops and exits 3
+    # („skutek nieznany”, no ssh) when an op has an intent without a result.
     command: python3 -I /usr/local/lib/host-op/hostop.py execute "$(git rev-parse --git-dir)"
   - id: verify
     name: Verify and report
@@ -116,7 +118,10 @@ steps:
       {{task}}
 
       Results of each `pve-op` call: `"$(git rev-parse --git-dir)/host-op-result.json"`
-      (rc and output). pve-op may be in shadow mode: then the output says
+      (rc and output; `status` per op: done, done-earlier = skipped because an earlier run of
+      this plan finished it, failed, unknown, not-run). Plan `status` „skutek nieznany” means an
+      earlier run died during an op: nothing ran now, and the owner must check that op on the
+      host; say so first in the report. pve-op may be in shadow mode: then the output says
       `shadow: would run: …` and nothing changed on the host; that is the expected outcome,
       not a failure, and the report must say so plainly.
       Check the effect with `pve-diag` where it can show it (guest state, tasks, snapshots).

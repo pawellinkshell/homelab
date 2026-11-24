@@ -17,9 +17,11 @@ GOOD = {"task": "HOM-82: restart caddy in CT 104",
         "ops": [{"op": "snapshot", "args": ["104", "before-caddy"], "why": "rollback point"},
                 {"op": "restart", "args": ["104", "caddy.service"], "why": "reload config"}]}
 
-# Fake ssh: records argv, fails when the op is "restart" and FAKE_FAIL_RESTART is set.
+# Fake ssh: records argv, fails when the op is "restart" and FAKE_FAIL_RESTART is set;
+# FAKE_CRASH_ON=<op> kills hostop (its parent) with SIGKILL during that op (HOM-530).
 FAKE_SSH = r"""#!/bin/sh
 echo "$@" >> "$FAKE_LOG"
+[ -n "$FAKE_CRASH_ON" ] && [ "$2" = "$FAKE_CRASH_ON" ] && { kill -9 $PPID; exit 0; }
 [ "$2" = restart ] && [ -n "$FAKE_FAIL_RESTART" ] && { echo "denied: daytime"; exit 3; }
 echo "shadow: would run: $*"
 """
@@ -170,6 +172,116 @@ class CliTest(unittest.TestCase):
         self.review(hostop.plan_sha(bad))
         self.assertEqual(self.run_h("execute").returncode, 1)
         self.assertEqual(self.ssh_calls(), [])
+
+    # HOM-530 (WF-07): intent before, result after every op.
+    def journal(self):
+        p = self.d / "host-op-journal.jsonl"
+        return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+
+    def test_journal_records_intent_then_result(self):
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.assertEqual(self.run_h("execute").returncode, 0)
+        j = self.journal()
+        self.assertEqual([(e["event"], e["i"]) for e in j],
+                         [("intent", 0), ("result", 0), ("intent", 1), ("result", 1)])
+        self.assertTrue(all(e["plan_sha256"] == hostop.plan_sha(GOOD) for e in j))
+        self.assertEqual((j[2]["op"], j[2]["args"]), ("restart", ["104", "caddy.service"]))
+        self.assertEqual(j[3]["rc"], 0)
+        res = json.loads((self.d / "host-op-result.json").read_text())
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual([x["status"] for x in res["results"]], ["done", "done"])
+
+    def test_crash_after_intent_gives_unknown_and_no_ssh(self):
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        r = self.run_h("execute", FAKE_CRASH_ON="restart")
+        self.assertEqual(r.returncode, -9)                  # killed during the restart op
+        self.assertEqual(self.journal()[-1]["event"], "intent")
+        calls = self.ssh_calls()
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, hostop.RC_UNKNOWN, r.stdout)
+        self.assertIn("skutek nieznany", r.stdout)
+        self.assertEqual(self.ssh_calls(), calls)           # no ssh in the second run
+        res = json.loads((self.d / "host-op-result.json").read_text())
+        self.assertEqual(res["status"], "skutek nieznany")
+        self.assertEqual([x["status"] for x in res["results"]], ["done-earlier", "unknown"])
+        self.assertEqual(self.journal()[-1]["event"], "refused")
+        # Still refused on a third run: only the owner clears it.
+        self.assertEqual(self.run_h("execute").returncode, hostop.RC_UNKNOWN)
+        self.assertEqual(self.ssh_calls(), calls)
+
+    def test_torn_result_line_stays_unknown(self):
+        self.write_plan(GOOD)
+        sha = hostop.plan_sha(GOOD)
+        self.review(sha)
+        hostop.journal_append(str(self.d), {"event": "intent", "plan_sha256": sha, "i": 0,
+                                            "op": "snapshot", "args": ["104", "before-caddy"]})
+        with open(self.d / "host-op-journal.jsonl", "a") as f:
+            f.write('{"event": "result", "plan_sha2')     # crash while writing the result
+        self.assertEqual(self.run_h("execute").returncode, hostop.RC_UNKNOWN)
+        self.assertEqual(self.ssh_calls(), [])
+
+    def test_half_done_plan_runs_only_the_rest(self):
+        # Run 1: snapshot ok, restart fails (a known result). Run 2 repeats only the restart.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.assertEqual(self.run_h("execute", FAKE_FAIL_RESTART="1").returncode, 1)
+        self.assertEqual(len(self.ssh_calls()), 2)
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.ssh_calls()[2:], ["pve-op restart 104 caddy.service"])
+        res = json.loads((self.d / "host-op-result.json").read_text())
+        self.assertEqual([x["status"] for x in res["results"]], ["done-earlier", "done"])
+        # Run 3: everything done; no ssh at all.
+        self.assertEqual(self.run_h("execute").returncode, 0)
+        self.assertEqual(len(self.ssh_calls()), 3)
+
+    def test_crash_between_ops_runs_only_the_rest(self):
+        # Killed after op 0's result, before op 1's intent.
+        self.write_plan(GOOD)
+        sha = hostop.plan_sha(GOOD)
+        self.review(sha)
+        o = GOOD["ops"][0]
+        for ev in ({"event": "intent"}, {"event": "result", "rc": 0}):
+            hostop.journal_append(str(self.d), {**ev, "plan_sha256": sha, "i": 0, "op": o["op"], "args": o["args"]})
+        self.assertEqual(self.run_h("execute").returncode, 0)
+        self.assertEqual(self.ssh_calls(), ["pve-op restart 104 caddy.service"])
+
+    def test_finished_ops_of_another_plan_are_not_skipped(self):
+        other = plan_with(task="HOM-82: other")
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        o = GOOD["ops"][0]
+        for ev in ({"event": "intent"}, {"event": "result", "rc": 0}):
+            hostop.journal_append(str(self.d), {**ev, "plan_sha256": hostop.plan_sha(other), "i": 0,
+                                                "op": o["op"], "args": o["args"]})
+        self.assertEqual(self.run_h("execute").returncode, 0)
+        self.assertEqual(len(self.ssh_calls()), 2)
+
+    def test_unknown_of_a_rewritten_plan_still_blocks(self):
+        # Review note on f387bc6: replanning changes `why`, so the hash; the unknown must still block.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.run_h("execute", FAKE_CRASH_ON="restart")
+        calls = self.ssh_calls()
+        rewritten = json.loads(json.dumps(GOOD))
+        rewritten["ops"][1]["why"] = "reload config, second try"
+        self.write_plan(rewritten)
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.review(hostop.plan_sha(rewritten))
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, hostop.RC_UNKNOWN, r.stdout)
+        self.assertIn("pve-op restart 104 caddy.service", r.stdout)
+        self.assertEqual(self.ssh_calls(), calls)
+
+    def test_validate_keeps_journal(self):
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.run_h("execute", FAKE_CRASH_ON="restart")
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.review(hostop.plan_sha(GOOD))
+        self.assertEqual(self.run_h("execute").returncode, hostop.RC_UNKNOWN)
 
     def test_jev_shadow_without_client_does_not_block(self):
         self.write_plan(GOOD)
