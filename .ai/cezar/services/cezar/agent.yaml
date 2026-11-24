@@ -1,0 +1,28 @@
+# CT 104 `cezar` (Cezar task panel) host agent (HOM-516). Permissions and safety: owner merge only (class C).
+# Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
+service: cezar
+kind: host
+domain: agent-factory
+model: opus            # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/cezar/card.md
+  - .ai/cezar/services/cezar/generated.md
+  - .ai/okf/cezar.md
+  - .ai/okf/pr-review.md
+  - .ai/cezar/domains/agent-factory.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - cezar-api  # ~/.local/bin/cezar-api
+  host:
+    - ssh pve-op deploy-diff cezar
+    - ssh pve-op deploy cezar
+    - ssh pve-op status 104 cezar.service
+    - ssh pve-op restart 104 cezar.service
+    - ssh pve-op run-unit 104 cezar-repo-sync.service
+write_paths: [deploy/cezar/**, .ai/okf/cezar.md, .ai/cezar/services/cezar/card.md, .ai/cezar/services/cezar/generated.md]
+never:
+  - change Caddy basic auth or Cezar logins (owner)
+  - deploy deploy/cezar before an owner merge

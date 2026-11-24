@@ -1,0 +1,25 @@
+# VM 100 `homeassistant` (Home Assistant OS) host agent (HOM-516). Permissions and safety: owner merge only (class C).
+# Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
+service: homeassistant
+kind: host
+domain: home
+model: sonnet            # pinned (skill model-routing)
+effort: medium
+context:
+  - .ai/cezar/services/homeassistant/card.md
+  - .ai/cezar/services/homeassistant/generated.md
+  - .ai/okf/smart-home.md
+  - .ai/cezar/domains/home.yaml
+  - .ai/cezar/domains/home.yaml
+workflows: [homelab-pr, pr-review]
+mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
+tools:
+  read:
+    - bramka  # 192.168.51.25, HA read only
+  host:
+    - ssh pve-op snapshot 100 <name>
+write_paths: [docs/smart-home-plan.md, docs/asystent-glosowy.md, .ai/cezar/services/homeassistant/card.md, .ai/cezar/services/homeassistant/generated.md]
+never:
+  - switch real devices to test
+  - use or store an HA admin token
+  - delete Aqara or Apple Home scenes

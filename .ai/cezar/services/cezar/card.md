@@ -1,0 +1,33 @@
+---
+type: Module
+description: CT 104 `cezar` (192.168.51.16): Cezar agent task panel behind Caddy basic auth; workflows homelab-pr, pr-review, host-op.
+service: cezar
+domain: agent-factory
+code_refs: [deploy/cezar/**, .ai/cezar/services/cezar/events.yaml, .ai/cezar/services/cezar/invariants.yaml, .ai/cezar/services/cezar/agent.yaml]
+docs: [deploy/cezar/README.md, docs/lenovo-pve.md]
+generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+stale_after: "2027-02-22"
+---
+# CT 104 `cezar` (Cezar task panel) (host agent card)
+
+Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
+
+## Facts
+- Host stack: `deploy/cezar/manifest.json`, installed with `ssh pve-op deploy cezar` (class C files).
+- `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front.
+- Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`.
+- CT 103 reaches it with `cezar-api` (API-only login, HOM-69).
+- Workflow and process detail: card [cezar](../../../okf/cezar.md).
+
+## Do
+1. After an owner merge of `deploy/cezar/**`: `ssh pve-op deploy-diff cezar`, `ssh pve-op deploy cezar`, then `ssh pve-op status 104 cezar.service`.
+
+## Don't
+- Never change the Caddy auth or add Cezar logins: owner (`cezar-set-password`, `cezar-add-agent`).
+
+## Check
+- `ssh pve-op status 104 cezar.service`; `cezar-api GET /runs | head`.
+
+## Glossary
+- Cezar: agent task panel (open-mercato/cezar).
+- workflow: a Cezar process file in `.ai/cezar/workflows/`.

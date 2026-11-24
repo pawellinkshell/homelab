@@ -4,12 +4,13 @@ description: How the agent changes hosts without root shells.
 domain: platform
 code_refs: [deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**]
 docs: [docs/pve-op.md, docs/claude-gate.md, deploy/claude-gate/README.md, deploy/claude-code/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T04:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Host access: pve-op first, toggle last
 
 Service folder (events, rules, agent profile): [pve-op](../cezar/services/pve-op/card.md).
+Host and gate agents (HOM-516): [pve](../cezar/services/pve/card.md), [pbs](../cezar/services/pbs/card.md), [router](../cezar/services/router/card.md), [homeassistant](../cezar/services/homeassistant/card.md), [docker](../cezar/services/docker/card.md), [adguard](../cezar/services/adguard/card.md), [claude-code](../cezar/services/claude-code/card.md), [cezar](../cezar/services/cezar/card.md), [gh-runner](../cezar/services/gh-runner/card.md), [nas](../cezar/services/nas/card.md), [iphone-kopia](../cezar/services/iphone-kopia/card.md), [claude-gate](../cezar/services/claude-gate/card.md).
 
 ## Facts
 - Hosts: Lenovo `pve` (192.168.51.10), ASUS `pbs` + PBS (192.168.51.14, on only ~01:55–04:47 for backup), CT 101 apps (Docker), CT 109 `krytyczne` (192.168.51.26, created by `deploy/krytyczne/utworz-ct.sh`, HOM-359: Docker; panel (HOM-367), Pocket ID and vault (HOM-370); night-only deploys like CT 101; agent `ssh krytyczne` = account `claude` in group docker, like `ssh docker`), CT 103 agent (192.168.51.15), CT 104 Cezar, CT 105 `gh-runner` (GitHub Actions runner; pve-op: status, restart the runner unit, apt-upgrade, snapshot), CT 107 `lab` (Caddy + homelab CA, card [lab-https](../cezar/services/lab/card.md); pve-op: `deploy lab`, restart `caddy.service`, apt-upgrade, snapshot), CT 108 `bramka` (agent gate, 192.168.51.25, HOM-309; no agent account or ssh; pve-op: `deploy bramka`, status/logs/restart `bramka.service`, apt-upgrade, snapshot), CT 110 `langfuse` (192.168.51.27, HOM-519, card [langfuse](langfuse.md); created by `deploy/langfuse/utworz-ct.sh`; pve-op: `app-deploy langfuse`, apt-upgrade, snapshot).

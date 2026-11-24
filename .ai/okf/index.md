@@ -22,6 +22,9 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py
 * [wiedza](wiedza.md) - the OKF cards as a graph and reader on lab.home:8175: generator, CT 103 build, stack `wiedza`
+* [claude-code](../cezar/services/claude-code/card.md) - host folder: CT 103 agent host, managed settings, usage timer (HOM-516)
+* [cezar](../cezar/services/cezar/card.md) - host folder: CT 104 Cezar panel, deploy cezar, timers
+* [gh-runner](../cezar/services/gh-runner/card.md) - host folder: CT 105 Actions runner, firewall, restart unit
 
 ## Platforma (`platform`)
 
@@ -43,6 +46,11 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [unattended-upgrades](../cezar/services/unattended-upgrades/card.md) - service folder: security-only CT upgrades 05:30, no reboot
 * [wud-krytyczne](../cezar/services/wud-krytyczne/card.md) - service folder: WUD for CT 109 images, read token
 * [bramka](../cezar/services/bramka/card.md) - service folder: read-only gate for agents (Immich, Paperless, PVE API, HA), ports 8200–8206
+* [pve](../cezar/services/pve/card.md) - host folder: Lenovo Proxmox host, guests, disks, network (HOM-516)
+* [docker](../cezar/services/docker/card.md) - host folder: CT 101 app host, /opt stacks, app-deploy only
+* [adguard](../cezar/services/adguard/card.md) - host folder: CT 102 AdGuard DNS .13, router fallback
+* [router](../cezar/services/router/card.md) - host folder: router .1, DHCP reservations, read only (owner changes)
+* [claude-gate](../cezar/services/claude-gate/card.md) - gate folder: lane 2 toggle and judge on pve and ASUS, owner installs
 * [monitoring](monitoring.md) - per-stack/per-container metrics of CT 101 (stack `metryki` :8180), Beszel/Gatus pointers, store in CT 109
 
 ## Fundamenty (`foundations`)
@@ -62,6 +70,9 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [backup](backup.md) - nightly vzdump, ASUS wake, pxar copies, vzdump-check
 * [nightly-backup](../cezar/services/nightly-backup/card.md) - service folder: step events, night rules, timers
+* [pbs](../cezar/services/pbs/card.md) - host folder: ASUS PVE + PBS, datastore wd12, nightly window only
+* [nas](../cezar/services/nas/card.md) - host folder: CT 106 Samba on /mnt/szybki
+* [iphone-kopia](../cezar/services/iphone-kopia/card.md) - host folder: CT 201 nightly encrypted iPhone backup on ASUS
 * [nas](nas.md) - network disk: CT 106 Samba, /mnt/szybki HDD, nas-dysk, SMART/usage check, HOM-281
 
 ## Papiery i pieniądze (`papers-and-money`)
@@ -92,6 +103,7 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 
 * [smart-home](smart-home.md) - hubs on the LAN (Aqara M3, Hue, DIRIGERA, Tuya, HomePod), Matter paths into HA, automation split
 * [glos](../cezar/services/glos/card.md) - service folder: voice takeovers, weekly dictionary PR events
+* [homeassistant](../cezar/services/homeassistant/card.md) - host folder: VM 100 Home Assistant as a whole, read via bramka
 * [pytania](../cezar/services/pytania/card.md) - service folder: Claude questions for HA, Whisper, daily limit
 * [ezviz-proxy](../cezar/services/ezviz-proxy/card.md) - service folder: EZVIZ doorbell stream via go2rtc
 * [ha-asus-ladowanie](../cezar/services/ha-asus-ladowanie/card.md) - service folder: proposed HA package for the ASUS charger plug (HOM-20)

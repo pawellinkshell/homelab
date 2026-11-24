@@ -1,0 +1,7 @@
+# cezar events (HOM-516): what the host emits and consumes, with today's carrier.
+service: cezar
+emits: []
+consumes:
+  - name: integration.pr.merged
+    carrier: origin/main
+    producer: agent-factory
