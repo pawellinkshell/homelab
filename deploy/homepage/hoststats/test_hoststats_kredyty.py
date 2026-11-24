@@ -76,6 +76,38 @@ class Loans(unittest.TestCase):
         self.assertEqual(s["miesiecznie"].replace("\xa0", " "), "ok. 250,63 zł")
         self.assertEqual(s["umowy"], "⚠️ brak 1 z 2")
 
+    def test_schedule_statement_details(self):   # HOM-565
+        tx = "http://192.168.51.12:8100/transactions/show/"
+        self.put([loan(otwarcie="9283", kwota=2454.49, kwota_od="2025-09-15", z_konta="Erste",
+                       wyciag={"id": 624, "data": "2026-10-02", "tytul": "Zestawienie operacji", "saldo": 981.73,
+                               "saldo_na": "2026-09-30", "link": "http://192.168.51.12:8000/documents/624/details"},
+                       harmonogram=[{"nr": 1, "termin": "2026-10-01", "kwota": 122.73, "status": "oplacona",
+                                     "tx": [tx + "8"]},
+                                    {"nr": 2, "termin": "2026-11-01", "kwota": 122.73, "status": "zalegla", "tx": []},
+                                    {"nr": 3, "termin": "2026-12-01", "kwota": 122.73, "status": "nastepna", "tx": [],
+                                     "kapital": 100.0, "odsetki": 22.73},
+                                    {"nr": 4, "termin": "javascript:x", "kwota": 122.62, "status": "planowana",
+                                     "tx": ["javascript:alert(1)"]}])])
+        r = self.h.fin_loans(NOW)["kredyty"][0]
+        h = r["harmonogram"]
+        self.assertEqual([x["status"] for x in h], ["oplacona", "zalegla", "nastepna", "planowana"])
+        self.assertEqual(h[0]["linki"], [tx + "8"])
+        self.assertEqual(h[0]["termin"], "01.10.2026")
+        self.assertEqual(h[3]["linki"], [])             # only http(s) links reach the page
+        self.assertIn("kapitał", h[2]["opis"])
+        self.assertTrue(r["zalegle"])
+        self.assertIn("02.10.2026", r["wyciag_txt"])
+        self.assertEqual(r["wyciag"]["link"], "http://192.168.51.12:8000/documents/624/details")
+        labels = [x["etykieta"] for x in r["szczegoly"]]
+        self.assertIn("Płacone z", labels)
+        self.assertTrue(any("Ikano" in x["wartosc"] or "51753416" in x["wartosc"] for x in r["szczegoly"]))
+
+    def test_old_row_without_new_fields(self):
+        self.put([loan()])
+        r = self.h.fin_loans(NOW)["kredyty"][0]
+        self.assertEqual(r["harmonogram"], [])
+        self.assertFalse(r["zalegle"])
+
     def test_logos(self):
         for key, title in (("ikano", "Ikano Bank"), ("santander", "Santander"), ("bnp", "BNP Paribas")):
             self.assertIn(f"<title>{title}</title>", self.h.logo_svg(key))

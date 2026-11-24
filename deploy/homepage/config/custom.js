@@ -756,6 +756,10 @@
     box.appendChild(rows);
     card.append(title, box);
     li.appendChild(card);
+    li.querySelectorAll("details.hl-loan-fold").forEach((d, i) => {
+      d.dataset.key = k.id + ":" + i;
+      if (open[d.dataset.key]) d.open = true;
+    });
     return li;
   }
 
@@ -928,6 +932,7 @@
   const ROW = "bg-theme-200/50 dark:bg-theme-900/20 rounded-sm m-1 flex-1 flex flex-row items-center justify-between p-1 text-xs";
   let loans = null;
   let key = "";
+  const open = {};   // rozwinięte listy (id kredytu + nazwa) przeżywają odświeżenie co 5 min
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -960,6 +965,70 @@
     return r;
   }
 
+  function fold(title) {
+    const d = el("details", "hl-loan-fold");
+    d.appendChild(el("summary", "", title));
+    // Kliknięcie w rozwijaną listę nie może otwierać Firefly ani przerysowywać kafelka.
+    d.addEventListener("toggle", () => { open[d.dataset.key] = d.open; });
+    return d;
+  }
+
+  function facts(list) {
+    const d = fold("Szczegóły umowy");
+    const dl = el("dl", "hl-loan-facts");
+    list.forEach((f) => {
+      dl.appendChild(el("dt", "", f.etykieta));
+      const dd = el("dd", "");
+      if (f.link) {
+        const a = link("", f.link);
+        a.textContent = f.wartosc;
+        dd.appendChild(a);
+      } else dd.textContent = f.wartosc;
+      dl.appendChild(dd);
+    });
+    d.appendChild(dl);
+    return d;
+  }
+
+  function plan(list) {
+    const paid = list.filter((x) => x.status === "oplacona").length;
+    const d = fold("Harmonogram rat · " + paid + " z " + list.length + " opłacone");
+    const box = el("div", "hl-loan-plan");
+    const t = el("table", "");
+    const head = el("tr", "");
+    ["Nr", "Termin", "Kwota", "Status"].forEach((h) => head.appendChild(el("th", "", h)));
+    t.appendChild(head);
+    let current = null;
+    list.forEach((x) => {
+      const tr = el("tr", "");
+      tr.dataset.status = x.status;
+      tr.appendChild(el("td", "", String(x.nr)));
+      tr.appendChild(el("td", "", x.termin));
+      const amount = el("td", "", x.kwota);
+      if (x.opis) amount.title = x.opis;
+      tr.appendChild(amount);
+      const st = el("td", "");
+      if (x.linki && x.linki.length) {
+        x.linki.forEach((u, i) => {
+          const a = link("", u);
+          a.textContent = i ? " +" + (i + 1) : x.status_txt;
+          a.title = "Transakcja w Firefly";
+          st.appendChild(a);
+        });
+      } else st.textContent = x.status_txt + (x.opis ? " · " + x.opis : "");
+      tr.appendChild(st);
+      t.appendChild(tr);
+      if (!current && x.status !== "oplacona") current = tr;
+    });
+    box.appendChild(t);
+    d.appendChild(box);
+    // Po rozwinięciu lista zaczyna się przy następnej racie (hipoteka ma ~50 wierszy).
+    d.addEventListener("toggle", () => {
+      if (d.open && current) box.scrollTop = Math.max(0, current.offsetTop - 3 * current.offsetHeight);
+    });
+    return d;
+  }
+
   function tile(k) {
     const li = el("li", "service hl-loan");
     const full = (k.bank_nazwa ? k.bank_nazwa + " — " : "") + k.nazwa;
@@ -980,16 +1049,33 @@
     rows.appendChild(row("Do spłaty", k.zostalo, "hl-loan-left"));
     rows.appendChild(row("Pozostało", k.raty_txt));
     rows.appendChild(row("Rata", k.rata_txt));
+    if (k.nastepna_txt) rows.appendChild(row("Następna rata", k.nastepna_txt, "", k.zalegle ? 2 : 0));
+    if (k.splacono_txt) rows.appendChild(row("Spłacono", k.splacono_txt));
     rows.appendChild(row("Umowa", k.umowa_txt, "", k.umowa ? 0 : 1));
     (k.dokumenty || []).forEach((d) => {
       const a = link("hl-loan-doc", d.link);
       a.textContent = "📄 " + d.tytul;
       rows.appendChild(a);
     });
+    // HOM-565: ostatni wyciąg z Paperlessa, harmonogram rat i szczegóły umowy (rozwijane).
+    if (k.wyciag_txt !== undefined) {
+      rows.appendChild(row("Ostatni wyciąg", k.wyciag ? k.wyciag.data : "brak w Paperless", "", k.wyciag ? 0 : 1));
+      if (k.wyciag) {
+        const a = link("hl-loan-doc", k.wyciag.link);
+        a.textContent = "📄 " + k.wyciag.tytul + (k.wyciag.saldo ? " · " + k.wyciag.saldo : "");
+        rows.appendChild(a);
+      }
+    }
+    if ((k.szczegoly || []).length) rows.appendChild(facts(k.szczegoly));
+    if ((k.harmonogram || []).length) rows.appendChild(plan(k.harmonogram));
     const box = el("div", "relative flex flex-row w-full service-container");
     box.appendChild(rows);
     card.append(title, box);
     li.appendChild(card);
+    li.querySelectorAll("details.hl-loan-fold").forEach((d, i) => {
+      d.dataset.key = k.id + ":" + i;
+      if (open[d.dataset.key]) d.open = true;
+    });
     return li;
   }
 

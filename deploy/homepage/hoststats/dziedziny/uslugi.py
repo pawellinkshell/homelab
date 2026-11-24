@@ -315,7 +315,83 @@ def loan_row(r):
             "umowa_txt": (f"✅ {len(docs)} {plural(len(docs), 'dokument', 'dokumenty', 'dokumentów')} w Paperless"
                           if docs else "⚠️ brak umowy w Paperless"),
             "dokumenty": [{"tytul": str(x.get("tytul") or f"dokument {x.get('id')}")[:120], "link": x["link"]} for x in docs],
-            "link": str(r.get("link") or ""), "subskrypcja": r.get("subskrypcja")}
+            "link": str(r.get("link") or ""), "subskrypcja": r.get("subskrypcja"), **loan_extra(r)}
+
+
+# --- HOM-565: harmonogram rat, ostatni wyciąg, szczegóły umowy -------------------------------
+CONTRACTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kredyty_umowy.json")
+LOAN_STATUS = {"oplacona": "✅ opłacona", "nastepna": "⏳ następna", "zalegla": "❌ zaległa", "planowana": "· planowana"}
+
+
+def _contracts():
+    try:
+        with open(CONTRACTS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _day(iso):
+    """'2026-12-01' → '01.12.2026'."""
+    s = str(iso or "")
+    return f"{s[8:10]}.{s[5:7]}.{s[:4]}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s[:10]) else "—"
+
+
+def _http(url):
+    return str(url) if re.match(r"https?://", str(url or "")) else ""
+
+
+def loan_extra(r):
+    """Tile extras of one loan: next instalment, paid share, statement, schedule, contract facts."""
+    plan = [x for x in r.get("harmonogram") or [] if isinstance(x, dict)]
+    rows = []
+    for x in plan:
+        opis = ""
+        if x.get("kapital") is not None:
+            opis = f"kapitał {zl(x.get('kapital'))} · odsetki {zl(x.get('odsetki'))}"
+        rows.append({"nr": x.get("nr"), "termin": _day(x.get("termin")), "kwota": zl(x.get("kwota")),
+                     "status": str(x.get("status") or ""), "status_txt": LOAN_STATUS.get(x.get("status"), "?"),
+                     "opis": opis, "linki": [u for u in (_http(t) for t in x.get("tx") or []) if u][:4]})
+    paid = sum(1 for x in plan if x.get("status") == "oplacona")
+    late = sum(1 for x in plan if x.get("status") == "zalegla")
+    nxt = next((x for x in rows if x["status"] in ("zalegla", "nastepna")), None)
+    nastepna = f"{nxt['kwota']} · {nxt['termin']}" if nxt else "—"
+    if late:
+        nastepna = f"❌ {late} {plural(late, 'zaległa', 'zaległe', 'zaległych')} · " + nastepna
+    total, left = r.get("kwota"), r.get("zostalo")
+    splacono = "—"
+    if total and left is not None and float(total) > 0:
+        done = max(0.0, float(total) - float(left))
+        splacono = f"{zl(done)} z {zl(total)} ({round(100 * done / float(total))}%)"
+    if r.get("raty") and plan:
+        splacono += f" · {paid} z {len(plan)} rat"
+    w = r.get("wyciag") if isinstance(r.get("wyciag"), dict) else None
+    wyciag = None
+    if w and _http(w.get("link")):
+        saldo = ""
+        if w.get("saldo") is not None:
+            saldo = f"bank: {zl(w['saldo'])} do spłaty" + (f" na {_day(w.get('saldo_na'))}" if w.get("saldo_na") else "")
+        wyciag = {"tytul": str(w.get("tytul") or "dokument")[:120], "data": _day(w.get("data")),
+                  "link": w["link"], "saldo": saldo}
+    facts = []
+    if r.get("kwota"):
+        facts.append(["Kwota w Firefly", f"{zl(r['kwota'])} (saldo początkowe {_day(r.get('kwota_od'))})", _http(r.get("link"))])
+    if r.get("oprocentowanie") is not None:
+        facts.append(["Oprocentowanie w Firefly", f"{str(r['oprocentowanie']).replace('.', ',')}% rocznie", ""])
+    if r.get("z_konta"):
+        facts.append(["Płacone z", str(r["z_konta"])[:80], ""])
+    if _http(r.get("subskrypcja")):
+        facts.append(["Subskrypcja", "terminy i reguła w Firefly", r["subskrypcja"]])
+    entry = _contracts().get(str(r.get("id") or "")) or {}
+    for item in entry.get("pozycje") or []:
+        if isinstance(item, list) and len(item) >= 2:
+            facts.append([str(item[0])[:40], str(item[1])[:240], _http(item[2]) if len(item) > 2 else ""])
+    if not entry and r.get("notatka"):
+        facts.append(["Notatka w Firefly", str(r["notatka"])[:400], ""])
+    return {"nastepna_txt": nastepna, "zalegle": late, "splacono_txt": splacono, "wyciag": wyciag,
+            "wyciag_txt": (f"📄 {wyciag['data']} · {wyciag['tytul']}" if wyciag else "brak w Paperless"),
+            "harmonogram": rows, "szczegoly": [{"etykieta": a, "wartosc": b, "link": c} for a, b, c in facts],
+            "umowa_opis": bool(entry)}
 
 
 def fin_loans(now=None):
