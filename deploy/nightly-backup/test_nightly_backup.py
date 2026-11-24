@@ -2,6 +2,7 @@
 """Tests for deploy/nightly-backup (HOM-92). Run: python3 deploy/nightly-backup/test_nightly_backup.py"""
 import os
 import re
+import sys
 import subprocess
 import time
 import unittest
@@ -524,6 +525,77 @@ class Wiring(unittest.TestCase):
                      "wait-for-vzdump", "wake-pbs-for-backup", "vaultwarden-db-backup"):
             r = subprocess.run(["bash", "-n", path(name)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, name + r.stderr)
+
+
+class Listwa(unittest.TestCase):
+    """HOM-602: wake-pbs-for-backup switches the ASUS power strip on via an HA webhook."""
+
+    def call(self, webhook_text=None, status=200):
+        import http.server
+        import tempfile
+        import threading
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(status)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "webhook")
+            if webhook_text is not None:
+                with open(f, "w") as fh:
+                    fh.write(webhook_text)
+            env = dict(os.environ, ASUS_LISTWA_WEBHOOK=f,
+                       ASUS_LISTWA_HA=f"http://127.0.0.1:{srv.server_port}")
+            r = subprocess.run(["bash", "-c", 'source "$1"; wlacz_listwe', "_",
+                                path("wake-pbs-for-backup")],
+                               capture_output=True, text=True, env=env, timeout=30)
+        srv.shutdown()
+        return r.returncode, r.stdout + r.stderr, seen
+
+    def test_switches_on_through_webhook(self):
+        rc, out, seen = self.call("asus-listwa_Ab1\n")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(seen, [("/api/webhook/asus-listwa_Ab1", b"{}")])
+        self.assertIn("HA przyjął", out)
+
+    def test_id_is_sanitised(self):
+        rc, _, seen = self.call("ab/../c d?x=1")
+        self.assertEqual(seen[0][0], "/api/webhook/abcdx1")
+
+    def test_missing_or_empty_file_uses_built_in_id(self):
+        for text in (None, "  \n"):
+            rc, out, seen = self.call(text)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(seen, [("/api/webhook/asus-listwa-wlacz-hom602-lenovo-wol", b"{}")])
+
+    def test_built_in_id_matches_gate(self):
+        import re
+        sys.path.insert(0, os.path.join(os.path.dirname(path("wake-pbs-for-backup")), "..", "bramka"))
+        import ha_admin
+        built_in = re.search(r'LISTWA_ID_DOMYSLNY="([^"]+)"', read("wake-pbs-for-backup")).group(1)
+        self.assertEqual(built_in, ha_admin.ASUS_LISTWA_WEBHOOK)
+
+    def test_ha_error_only_warns(self):
+        rc, out, _ = self.call("abc", status=500)
+        self.assertEqual(rc, 1)
+        self.assertIn("WoL mimo to", out)
+
+    def test_wiring(self):
+        s = read("wake-pbs-for-backup")
+        main = s[s.index("main() {"):]
+        # switch-on before the first WoL, repeated on resends, never fatal
+        self.assertLess(main.index("wlacz_listwe"), main.index("send_wol"))
+        self.assertIn("wlacz_listwe || true", main)
+        # id goes through the environment; python reads the script from stdin, no URL in argv
+        self.assertRegex(s, r'LISTWA_URL="[^"]*\$id" /usr/bin/python3 - <<')
 
 
 def load_offsite():

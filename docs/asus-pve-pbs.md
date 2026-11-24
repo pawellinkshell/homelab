@@ -49,6 +49,40 @@ Na `wd12` trafiają backupy vzdump z Lenovo i osobny backup plików Immicha. UUI
 
 WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. ASUS i WD12 są podłączone do tej samej listwy. Listwa musi pozostawiać zasilanie czuwania; po jej odcięciu WoL nie zadziała.
 
+### Listwa i gniazdko Aqara (HOM-602)
+
+Od 24.11.2026 zasilacz ASUS-a i dysk WD12 są na listwie przeciwprzepięciowej Brennenstuhl, a listwa jest wpięta w gniazdko Aqara Power Plug H2 **„ASUS Backup Power Plug RGB”** (przedpokój, encja `switch.aqara_power_plug_h2_eu_2`). Wyłączone gniazdko = brak prądu dla ASUS-a i WD12, więc WoL nic nie da.
+
+Dlatego każde wybudzenie (nocne 01:55 i przycisk **Włącz**) idzie w tej kolejności:
+
+1. `wake-pbs-for-backup` wywołuje webhook Home Assistanta, który umie tylko jedno: włączyć to gniazdko. Lenovo nie ma tokenu HA.
+2. Czeka 20 s, aż zasilacz i karta sieciowa ASUS-a dostaną prąd.
+3. Wysyła WoL; przy każdym ponowieniu WoL (co 30 s) znów włącza gniazdko.
+
+Druga warstwa: ta sama automatyka w HA włącza gniazdko o 01:45 sama z siebie, nawet gdy Lenovo milczy. Brak pliku webhooka albo błąd HA nie blokuje kopii: skrypt zapisuje ostrzeżenie i wysyła WoL (gniazdko zwykle i tak jest włączone).
+
+Identyfikator webhooka (`asus-listwa-wlacz-hom602-lenovo-wol`) jest wpisany w skrypt i w bramkę i nie jest sekretem: HA przyjmuje go tylko z sieci domowej, a jedyny skutek to włączenie listwy, czyli stan bezpieczny (HA i tak robi to o 01:45). Opcjonalny plik `/etc/asus-listwa/webhook` na Lenovo podmienia identyfikator. Automatykę zapisuje agent przez bramkę HA (operacja `bramka/listwa_asus`, `deploy/bramka/ha_admin.py`); bramka sama buduje całość (stały identyfikator automatyki `hom602_asus_listwa`, tylko to gniazdko, tylko włączenie). Bez klikania w HA. Wynik w HA:
+
+```yaml
+alias: ASUS – włącz listwę przed wybudzeniem (HOM-602)
+description: Zapisane przez bramkę agenta. Listwa z ASUS-em i WD12 w gniazdku Aqara.
+mode: single
+triggers:
+  - trigger: webhook
+    webhook_id: asus-listwa-wlacz-hom602-lenovo-wol
+    allowed_methods: [POST]
+    local_only: true
+  - trigger: time
+    at: "01:45:00"
+conditions: []
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.aqara_power_plug_h2_eu_2
+```
+
+Nie wyłączaj gniazdka, gdy ASUS działa (WD12 na tej samej listwie, ryzyko uszkodzenia datastore). Automatyczne wyłączanie to osobny temat ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
+
 Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service`, wyłączenie czeka na jej koniec, najwyżej 90 minut.
 
 ### Ręcznie: przyciski na Homepage
@@ -66,6 +100,7 @@ Droga polecenia: przeglądarka → `claude-gate` na Lenovo (`POST /api/asus`, ha
 
 ```mermaid
 flowchart TD
+    L[Lenovo włącza gniazdko listwy przez webhook HA] --> A
     A[Lenovo wysyła WoL] --> B[ASUS startuje, wol-nic0 ustawia Wake-on g]
     B --> C[WD12 montuje datastore wd12]
     C --> D[Lenovo łączy się z PBS na porcie 8007]

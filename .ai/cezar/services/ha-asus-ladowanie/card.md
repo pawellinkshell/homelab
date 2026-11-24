@@ -5,7 +5,7 @@ service: ha-asus-ladowanie
 domain: home
 code_refs: [deploy/ha-asus-ladowanie/**, .ai/cezar/services/ha-asus-ladowanie/events.yaml, .ai/cezar/services/ha-asus-ladowanie/invariants.yaml, .ai/cezar/services/ha-asus-ladowanie/agent.yaml]
 docs: [docs/asus-ladowanie-gniazdko.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:00:00Z}
 stale_after: "2027-02-18"
 ---
 # ASUS charging (service card)
@@ -17,6 +17,7 @@ Context „Automatyka” (`automation`) of domain home (HOM-20). Generated facts
 - One file `asus_ladowanie.yaml`: an HA package (top-level `input_boolean` + `automation`), meant for `/config/packages/`, not `automations.yaml`.
 - Logic by time and host state, not battery %: plug on at 01:20 (35 min before WoL 01:55), after an HA restart and after a manual or power-loss off; off only after `binary_sensor.asus_ping` has been off for 15 min.
 - Manual brake `input_boolean.asus_zasilacz_wstrzymaj`: ON blocks only switching off; switching on always works.
+- HOM-602 (2026-11-24): the real plug is `switch.aqara_power_plug_h2_eu_2` and it feeds the whole strip incl. WD12, so the doc's precondition fails: no auto-off without a new owner decision.
 - Placeholders to replace: `switch.asus_zasilacz` (plug with only the ASUS charger), `binary_sensor.asus_ping` (Ping 192.168.51.14), optional `binary_sensor.pbs_8007`.
 - Backup: the source is this repo folder; once installed it would live in the HA VM, covered by nightly vzdump (card [backup](../../../okf/backup.md)).
 
