@@ -4,7 +4,7 @@ description: hoststats API behind the panel tiles: updates, ASUS, PBS, dumps, of
 domain: platform
 code_refs: [deploy/homepage/hoststats/**]
 docs: [deploy/homepage/README.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T02:00:00Z}
 stale_after: "2027-02-21"
 ---
 # Homepage: hoststats tiles and API
@@ -23,3 +23,4 @@ Split out of the service card [homepage](../cezar/services/homepage/card.md) (HO
 - hoststats `:8080` is also an API for other hosts: `GET /api/terminy/ha` (numbers for HA REST sensors, HOM-164) next to the tile view `/api/terminy`; keep its fields stable, HA `configuration.yaml` depends on them.
 - `/api/summary` → `dysk_ct101` (`{procent, wolne_gb}`, PVE guest list `disk`/`maxdisk` of CT 101 since HOM-367): ≥85 % yellow, ≥95 % red on the „hosty” line; smoke check `homepage: dysk CT 101` fails at ≥85 %. `/api/summary` → `pamiec_ct101` (HOM-358: `{procent, uzyte_gib, limit_gib, swap_procent}` from PVE `lxc` list `mem`/`maxmem` of CT 101 in the Lenovo read, null when the read is >10 min old): ≥85 % yellow, ≥95 % red on „hosty”; smoke `homepage: pamięć CT 101` fails at ≥85 %. This is the CT 101 memory alarm (no push notifications exist).
 - Bank tiles (HOM-537): `GET /api/finanse/banki` (CORS `PANEL_ORIGIN`) = one row per bank key in `eb-sync.json` (`fin_banks`: stan ✅/⚠️/❌ + short `powod`, `nowe`, `pobrano`, `zgoda` ⚠️ ≤14 d, ❌ after). `GET /logo/<id>.svg` = shared logo set `LOGO` in `dziedziny/wspolne.py` (64×64, rx 14, brand colour; unknown id → generic bank); logos live here because the homepage manifest is at the 40-file `pve-op` limit. `/api/finanse` stays for menu badge and „Do zrobienia”. Each row also has `konta` (HOM-538): strings „Firefly name · …1234” from `eb-sync.json` key `konta` (bank-sync writes names + last 4 digits only; `fin_accounts` masks 8+ digit runs again); never mount `/import/eb/base` here.
+- Loan tiles (HOM-540): `GET /api/finanse/kredyty` (CORS `PANEL_ORIGIN`) = `fin_loans` over `kredyty.json` (written by firefly `kredyty.py`, mirrored via metryki-stan like `eb-sync.json`): per loan `zostalo`, `raty_txt`, `rata_txt`, `umowa` + `dokumenty`, `link`, sanitised `bank` logo id; `stan` ⚪ no file, ❌ older than 3 h (`LOANS_STALE`), ⚠️ `blad`, else ✅. `GET /api/finanse/kredyty/razem` = `fin_loans_summary` for the anchor tile's `customapi` (razem, aktywne, miesiecznie, umowy). Logos `ikano`, `santander`, `bnp` added to `LOGO`. Test `test_hoststats_kredyty.py`.
