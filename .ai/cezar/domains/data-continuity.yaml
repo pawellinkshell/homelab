@@ -3,7 +3,7 @@
 domain: data-continuity
 name_pl: Ciągłość danych
 type: supporting
-services: [nightly-backup]
+services: [nightly-backup, pbs, nas, iphone-kopia]
 contexts:
   backup: {name_pl: Kopie zapasowe, aggregates: [Noc kopii], owns: "vzdump, pxar jobs, nightly-backup, offsite, zdarzenia-hostow"}
 pivotal_events: [backup.night.checked]  # proposed: no positive verdict yet; a bad night writes INVARIANT_VIOLATED

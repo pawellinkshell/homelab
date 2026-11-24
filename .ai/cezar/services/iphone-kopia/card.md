@@ -1,0 +1,33 @@
+---
+type: Module
+description: CT 201 on ASUS: nightly encrypted iPhone backup over Wi-Fi (idevicebackup2) in the backup window; HA alerts after 3 days without one.
+service: iphone-kopia
+domain: data-continuity
+code_refs: [deploy/iphone-kopia/**, .ai/cezar/services/iphone-kopia/events.yaml, .ai/cezar/services/iphone-kopia/invariants.yaml, .ai/cezar/services/iphone-kopia/agent.yaml]
+docs: [deploy/iphone-kopia/README.md]
+generated: {by: claude-code/homelab, at: 2026-11-24T14:00:00Z}
+stale_after: "2027-02-22"
+---
+# CT 201 `iphone-kopia` (iPhone backup on ASUS) (host agent card)
+
+Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`. Services on this host keep their own folders.
+
+## Facts
+- CT 201 on the ASUS `pbs` node, `onboot`; starts when Lenovo wakes the ASUS at 01:55.
+- `iphone-kopia-noc.timer` on the ASUS at 02:05: the CT finds the phone (cable, then Wi-Fi via netmuxd) and runs `idevicebackup2` (encrypted).
+- Unofficial tools (libimobiledevice, netmuxd): a major iOS update can break Wi-Fi backup; HA notifies after 3 days without a backup.
+- Files: `deploy/iphone-kopia/{asus,ct,ha}`; installed by the owner over lane 3 (no pve-op on ASUS).
+
+## Do
+1. Check last backup state via the HA sensor or the ASUS inside the window (lane 3).
+
+## Don't
+- Never read or copy backup contents; never handle the backup password.
+- Never pair or unpair the phone (owner).
+
+## Check
+- `python3 deploy/iphone-kopia/test_iphone_kopia.py`.
+
+## Glossary
+- kopia iPhone: idevicebackup2 full encrypted backup.
+- parowanie: trust between iPhone and the CT.

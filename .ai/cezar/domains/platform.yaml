@@ -3,7 +3,7 @@
 domain: platform
 name_pl: Platforma
 type: supporting
-services: [pve-op, homepage, metryki, glances, smoke, update-report, unattended-upgrades, wud-krytyczne, krytyczne, straznik-lacza, bramka]
+services: [pve-op, homepage, metryki, glances, smoke, update-report, unattended-upgrades, wud-krytyczne, krytyczne, straznik-lacza, bramka, pve, docker, adguard, router, claude-gate]
 contexts:
   deployments: {name_pl: Wdrożenia, aggregates: [Wdrożenie], owns: "pve-op deploy/app-deploy, deploy/smoke/wdroz.py"}
   updates: {name_pl: Aktualizacje, aggregates: [Aktualizacja], owns: "Renovate, WUD, unattended-upgrades, homelab-renowacja"}

@@ -1,0 +1,7 @@
+# pbs events (HOM-516): what the host emits and consumes, with today's carrier.
+service: pbs
+emits: []
+consumes:
+  - name: backup.night.finished
+    carrier: nightly-backup log on pve; hoststats ASUS tile
+    producer: nightly-backup

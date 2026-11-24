@@ -215,11 +215,26 @@ def generate_host(service, root=ROOT):
     return "\n".join(out) + "\n"
 
 
+def agent_kind(service, root=ROOT):
+    """`kind:` of the folder's agent.yaml (HOM-512), or None."""
+    return (miniyaml.loads(read(root, f"{SERVICES_DIR}/{service}/agent.yaml") or "") or {}).get("kind")
+
+
+def generate_bare(service, root=ROOT):
+    """generated.md of a host or gate agent with no deploy/<service>/ (HOM-516: pve, pbs, router...)."""
+    out = [FRONTMATTER.format(s=service, at=AT_PLACEHOLDER), HEADER.format(s=service),
+           f"# {service}: generated facts", "", CARD_LINK.format(s=service), "", "## Stack",
+           f"- No `deploy/{service}/` in the repo: the host is set up by hand or by other stacks (see the card)"]
+    return "\n".join(out) + "\n"
+
+
 def generate(service, root=ROOT):
     deploy = f"deploy/{service}"
     compose_text = read(root, f"{deploy}/docker-compose.yml")
     if compose_text is None:
         if not os.path.isdir(os.path.join(root, deploy)):
+            if agent_kind(service, root) in ("host", "gate"):
+                return generate_bare(service, root)
             raise SystemExit(f"FAIL {deploy}/ missing: a service folder needs its deploy stack")
         return generate_host(service, root)
     compose = miniyaml.loads(compose_text) or {}

@@ -250,6 +250,14 @@ class HostStack(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sf.generate("nic", self.root)
 
+    def test_bare_host_agent(self):
+        """HOM-516: a host or gate agent without deploy/<x>/ gets a stub; a service still fails."""
+        write(self.root, ".ai/cezar/services/router/agent.yaml", "service: router\nkind: host\n")
+        self.assertIn("No `deploy/router/` in the repo", sf.generate("router", self.root))
+        write(self.root, ".ai/cezar/services/nic/agent.yaml", "service: nic\nkind: service\n")
+        with self.assertRaises(SystemExit):
+            sf.generate("nic", self.root)
+
     def test_invariants_need_compose(self):
         self.assertEqual(sf.check_invariants("bar", self.root), [])
         write(self.root, ".ai/cezar/services/bar/invariants.yaml", INVARIANTS.replace("foo", "bar"))

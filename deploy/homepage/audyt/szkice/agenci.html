@@ -86,20 +86,20 @@ svg text{font-family:system-ui,sans-serif}
   <svg id="svg" width="1320" height="760"></svg>
   <div id="detail"></div>
 <section class="hw"><h2>Przepływ fizyczny: urządzenie → host → usługi → agent</h2><table><tr><th>Urządzenie fizyczne</th><th>Host / gość</th><th>IP</th><th>Usługi</th><th>Domena</th><th>Agent (✅ jest · ➕ brak)</th></tr>
-<tr><td class="dev" rowspan="11">Lenovo ThinkPad L480<br><span class="sub">SSD 512 GB + Crucial X9 Pro 2 TB (USB, /mnt/crucial) + HDD 750 GB (/mnt/szybki)</span></td><td>Proxmox VE <code>pve</code></td><td>192.168.51.10</td><td>nightly-backup, straznik-lacza, unattended-upgrades, claude-gate, pve-op</td><td>platform / data-continuity</td><td><span class="add">➕</span> host pve; <span class="ok">✅</span> nightly-backup, straznik-lacza, unattended-upgrades, pve-op; <span class="add">➕</span> claude-gate</td></tr>
-<tr><td>VM 100 homeassistant</td><td>.11</td><td>Home Assistant, glos, pytania, ha-asus-ladowanie, ezviz-proxy</td><td>home</td><td><span class="ok">✅</span> 4 agenty usług; <span class="add">➕</span> HA jako całość</td></tr>
-<tr><td>CT 101 docker</td><td>.12</td><td>immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, poczta, metryki, tailnet</td><td>personal-data, documents, papers-and-money, platform</td><td><span class="ok">✅</span> agenty usług; <span class="add">➕</span> host CT 101</td></tr>
-<tr><td>CT 102 adguard</td><td>.13</td><td>AdGuard (DNS)</td><td>platform</td><td><span class="add">➕</span> DNS / sieć</td></tr>
-<tr><td>CT 103 claude</td><td>.15</td><td>sesje agentów, handoff, nadzorca, kontekst</td><td>agent-factory</td><td>karty fabryki; <span class="add">➕</span> host CT 103</td></tr>
-<tr><td>CT 104 cezar</td><td>—</td><td>Cezar (workflowy, pr-review)</td><td>agent-factory</td><td>karta cezar; <span class="add">➕</span> host CT 104</td></tr>
-<tr><td>CT 105 gh-runner</td><td>—</td><td>GitHub Actions runner</td><td>agent-factory</td><td><span class="add">➕</span></td></tr>
-<tr><td>CT 106 nas</td><td>.23</td><td>NAS (HDD 750 GB)</td><td>data-continuity</td><td><span class="add">➕</span></td></tr>
+<tr><td class="dev" rowspan="11">Lenovo ThinkPad L480<br><span class="sub">SSD 512 GB + Crucial X9 Pro 2 TB (USB, /mnt/crucial) + HDD 750 GB (/mnt/szybki)</span></td><td>Proxmox VE <code>pve</code></td><td>192.168.51.10</td><td>nightly-backup, straznik-lacza, unattended-upgrades, claude-gate, pve-op</td><td>platform / data-continuity</td><td><span class="ok">✅</span> host pve; <span class="ok">✅</span> nightly-backup, straznik-lacza, unattended-upgrades, pve-op; <span class="ok">✅</span> claude-gate</td></tr>
+<tr><td>VM 100 homeassistant</td><td>.11</td><td>Home Assistant, glos, pytania, ha-asus-ladowanie, ezviz-proxy</td><td>home</td><td><span class="ok">✅</span> 4 agenty usług; <span class="ok">✅</span> HA jako całość (homeassistant)</td></tr>
+<tr><td>CT 101 docker</td><td>.12</td><td>immich, immich-power-tools, filebrowser, navidrome, jellyfin, beets, wymiana, zdrowie, paperless, firefly, poczta, metryki, tailnet</td><td>personal-data, documents, papers-and-money, platform</td><td><span class="ok">✅</span> agenty usług; <span class="ok">✅</span> host CT 101 (docker)</td></tr>
+<tr><td>CT 102 adguard</td><td>.13</td><td>AdGuard (DNS)</td><td>platform</td><td><span class="ok">✅</span> adguard</td></tr>
+<tr><td>CT 103 claude</td><td>.15</td><td>sesje agentów, handoff, nadzorca, kontekst</td><td>agent-factory</td><td>karty fabryki; <span class="ok">✅</span> host CT 103 (claude-code)</td></tr>
+<tr><td>CT 104 cezar</td><td>—</td><td>Cezar (workflowy, pr-review)</td><td>agent-factory</td><td>karta cezar; <span class="ok">✅</span> host CT 104 (cezar)</td></tr>
+<tr><td>CT 105 gh-runner</td><td>—</td><td>GitHub Actions runner</td><td>agent-factory</td><td><span class="ok">✅</span> gh-runner</td></tr>
+<tr><td>CT 106 nas</td><td>.23</td><td>NAS (HDD 750 GB)</td><td>data-continuity</td><td><span class="ok">✅</span> nas</td></tr>
 <tr><td>CT 107 lab</td><td>—</td><td>Caddy + własne CA (HTTPS *.lab.home)</td><td>foundations</td><td><span class="ok">✅</span> lab</td></tr>
 <tr><td>CT 108 bramka</td><td>.25</td><td>bramka (sejf, forward auth)</td><td>platform</td><td><span class="ok">✅</span> bramka</td></tr>
 <tr><td>CT 109 krytyczne</td><td>.26</td><td>homepage, pocket-id, vaultwarden, Gatus, Beszel, WUD</td><td>platform / foundations</td><td><span class="ok">✅</span> homepage, krytyczne, pocket-id, vaultwarden</td></tr>
-<tr><td class="dev" rowspan="2">ASUS N550JK<br><span class="sub">SSD Plextor 256 GB + WD 12 TB USB (datastore wd12); działa ~01:55–04:47 (WoL)</span></td><td>Proxmox VE <code>pbs</code> + Proxmox Backup Server</td><td>192.168.51.14</td><td>PBS, kopie nocne, poza-domem</td><td>data-continuity</td><td><span class="add">➕</span> host ASUS / PBS</td></tr>
-<tr><td>CT 201 iphone-kopia</td><td>—</td><td>kopia iPhone</td><td>data-continuity</td><td><span class="add">➕</span></td></tr>
-<tr><td class="dev" rowspan="1">Router ASUS RT-AX89X</td><td>router</td><td>192.168.51.1</td><td>DHCP, rezerwacje, NAT</td><td>platform</td><td><span class="add">➕</span> sieć / router (tylko odczyt; zmiany robi właściciel)</td></tr>
+<tr><td class="dev" rowspan="2">ASUS N550JK<br><span class="sub">SSD Plextor 256 GB + WD 12 TB USB (datastore wd12); działa ~01:55–04:47 (WoL)</span></td><td>Proxmox VE <code>pbs</code> + Proxmox Backup Server</td><td>192.168.51.14</td><td>PBS, kopie nocne, poza-domem</td><td>data-continuity</td><td><span class="ok">✅</span> host ASUS / PBS (pbs)</td></tr>
+<tr><td>CT 201 iphone-kopia</td><td>—</td><td>kopia iPhone</td><td>data-continuity</td><td><span class="ok">✅</span> iphone-kopia</td></tr>
+<tr><td class="dev" rowspan="1">Router ASUS RT-AX89X</td><td>router</td><td>192.168.51.1</td><td>DHCP, rezerwacje, NAT</td><td>platform</td><td><span class="ok">✅</span> router (tylko odczyt; zmiany robi właściciel)</td></tr>
 <tr><td class="dev" rowspan="1">Aqara M3 · iPhone</td><td>urządzenia końcowe</td><td>DHCP</td><td>Aqara → HA (chmura); iPhone → CT 201</td><td>home / data-continuity</td><td>w agentach HA i kopii</td></tr>
 </table></section>
 </main>
@@ -123,22 +123,19 @@ const DOMAINS = [
 ];
 // size = card.md + generated.md bytes
 const SERVICES = {
-  platform:[['bramka',12651],['glances',2658],['homepage',28168],['krytyczne',2619],['metryki',5558],['pve-op',3233],['smoke',4961],['straznik-lacza',2842],['unattended-upgrades',3267],['update-report',2933],['wud-krytyczne',3664]],
+  platform:[['adguard',2027],['bramka',12651],['claude-gate',2697],['docker',2414],['glances',2658],['homepage',28168],['krytyczne',2619],['metryki',5558],['pve',2683],['pve-op',3233],['router',2161],['smoke',4961],['straznik-lacza',2842],['unattended-upgrades',3267],['update-report',2933],['wud-krytyczne',3664]],
   foundations:[['lab',6551],['pocket-id',4729],['tailnet',4710],['vaultwarden',5413]],
-  'data-continuity':[['nightly-backup',5115]],
+  'data-continuity':[['iphone-kopia',2382],['nas',2242],['nightly-backup',5115],['pbs',2536]],
   documents:[['paperless',19572]],
   'papers-and-money':[['firefly',6390],['poczta',6865]],
   'personal-data':[['beets',5066],['filebrowser',4836],['immich',7835],['immich-power-tools',3380],['jellyfin',4064],['navidrome',4346],['wymiana',3871],['zdrowie',10882]],
-  home:[['ezviz-proxy',4065],['glos',3796],['ha-asus-ladowanie',2967],['pytania',4581]],
-  'agent-factory':[],
+  home:[['ezviz-proxy',4065],['glos',3796],['ha-asus-ladowanie',2967],['homeassistant',2401],['pytania',4581]],
+  'agent-factory':[['cezar',3576],['claude-code',2815],['gh-runner',2380]],
 };
 // cross-cutting OKF cards that today act as "agents" of the factory
 const FACTORY = [['agent-workflow',6697],['pr-review',4662],['handoff',3650],['verifiability',6474],['event-ledger',8487],['owner-loop',8782],['cezar',16388],['token-economy',14722]];
 const MISSING = {
-  platform:[['host pve',0],['host ASUS / PBS',0],['CT 101 docker',0],['CT 103 agenci',0],['CT 104 Cezar',0],['sieć / router',0]],
-  foundations:[['bezpieczeństwo',0],['claude-gate',0]],
-  'data-continuity':[['asus-pbs',0]],
-  'agent-factory':[],
+  foundations:[['bezpieczeństwo',0]],
 };
 const SHARED = {claude:7910, memory:15792, index:7576};
 const NARROW_USE = {narrow:3, total:75};
@@ -338,7 +335,7 @@ function updatePrompt(){
     const over=Object.values(SERVICES).flat().filter(([,s])=>s>state.budget*1024).map(([n])=>n);
     ch.push(`limit karty usługi ${state.budget} KB w check_okf${over.length?` (dziś ponad limit: ${over.join(', ')})`:''}`);
   }
-  if(state.showMissing) ch.push('dodać brakujących agentów: host pve, ASUS/PBS, CT 101, CT 103, CT 104, sieć/router, bezpieczeństwo, claude-gate');
+  if(state.showMissing) ch.push('dodać brakującego agenta: bezpieczeństwo');
   if(ch.length){L.push('\nUstalenia:');ch.forEach((c,i)=>L.push(`${i+1}. ${c}.`));}
   else L.push('\nZostawiamy obecny układ (agent na domenę, dobór tylko etykietą).');
   if(state.view==='pilot'||state.sel==='paperless'&&ch.length) L.push(`\nPilot na usłudze „${state.sel.replace(/^m:/,'')}”: zmierz tokeny na start sesji i jakość na 3–4 typowych zadaniach przed i po; rozszerzamy tylko, gdy jakość się nie pogorszy.`);
