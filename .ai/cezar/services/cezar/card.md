@@ -17,7 +17,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 - `cezar.service` (hosted mode, `CEZ_REMOTE=1`, effort medium) on 127.0.0.1:4321; Caddy `:80` with basic auth in front.
 - Timers: `cezar-repo-sync`, `cezar-npm-update`; pve-op can run them and restart `caddy.service`, `cezar.service`.
 - CT 103 reaches it with `cezar-api` (API-only login, HOM-69).
-- Workflow and process detail: card [cezar](../../../okf/cezar.md).
+- Workflow and process detail: cards [cezar](../../../okf/cezar.md), [cezar-workflows](../../../okf/cezar-workflows.md).
 
 ## Do
 1. After an owner merge of `deploy/cezar/**`: `ssh pve-op deploy-diff cezar`, `ssh pve-op deploy cezar`, then `ssh pve-op status 104 cezar.service`.
