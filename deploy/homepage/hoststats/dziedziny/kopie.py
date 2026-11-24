@@ -11,6 +11,8 @@ import os
 import socket
 import sqlite3
 import time
+import urllib.parse
+import urllib.request
 
 from .hosty import DISK_CRIT, DISK_WARN, HOSTS, STATE, render
 from .wspolne import LOCK, _get, db, gib, names_txt, num, plural, when
@@ -297,6 +299,67 @@ def asus_availability(service, now=None):
         return 503, {"stan": f"nie odpowiada w oknie backupu ({ASUS_IP}:{port})", "port": port}
     return 200, {"stan": f"uśpiony · następny backup ok. {BACKUP_WAKE}", "port": port}
 
+
+
+# HOM-608: wyniki ASUS-a wpychane do Gatusa (external-endpoints w gatus/config.yaml), żeby uśpiony
+# ASUS nie świecił w dzień na zielono. Wynik tylko gdy port odpowiada (sukces) albo w oknie backupu
+# (porażka); poza oknem uśpiony ASUS = brak wyniku. Brak wyników > 25 h Gatus sam liczy jako błąd.
+GATUS_PUSH_URL = os.environ.get("HOSTSTATS_GATUS_URL", "http://gatus:8080")
+GATUS_ASUS_GROUP = "ASUS"
+GATUS_ASUS_NAMES = {"pve": "ASUS PVE", "pbs": "Proxmox Backup Server"}
+GATUS_PUSH_EVERY = 120
+
+
+def gatus_key(group, name):
+    """Klucz sondy jak w Gatusie: małe litery, znaki ' /_,.#+&' → '-', grupa_nazwa."""
+    def clean(x):
+        x = x.lower()
+        for ch in " /_,.#+&":
+            x = x.replace(ch, "-")
+        return x
+    return f"{clean(group)}_{clean(name)}"
+
+
+def gatus_token():
+    tok = os.environ.get("GATUS_ASUS_TOKEN", "").strip()
+    return "" if tok in ("", "nieustawiony") else tok
+
+
+def asus_push_results(now=None):
+    """[(usługa, success, error, duration_ms)] do wysłania teraz; pusta lista = nic nie wysyłać."""
+    now = time.time() if now is None else now
+    out = []
+    for service, port in ASUS_PORTS.items():
+        t0 = time.monotonic()
+        up = port_open(ASUS_IP, port)
+        ms = int((time.monotonic() - t0) * 1000)
+        if up:
+            out.append((service, True, "", ms))
+        elif asus_in_window(now):
+            out.append((service, False, f"nie odpowiada w oknie backupu ({ASUS_IP}:{port})", ms))
+    return out
+
+
+def gatus_push(service, success, error, ms, token):
+    key = gatus_key(GATUS_ASUS_GROUP, GATUS_ASUS_NAMES[service])
+    query = urllib.parse.urlencode({"success": str(success).lower(), "error": error, "duration": f"{ms}ms"})
+    req = urllib.request.Request(
+        f"{GATUS_PUSH_URL}/api/v1/endpoints/{urllib.parse.quote(key)}/external?{query}",
+        method="POST", headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.status
+
+
+def asus_gatus_pusher():
+    while True:
+        token = gatus_token()
+        if token:
+            for service, success, error, ms in asus_push_results():
+                try:
+                    gatus_push(service, success, error, ms, token)
+                except Exception as e:  # Gatus chwilowo niedostępny: następna próba za 2 min
+                    print(f"gatus push {service}: {e}", flush=True)
+        time.sleep(GATUS_PUSH_EVERY)
 
 def pbs_render():
     data = pbs_load()

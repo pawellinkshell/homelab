@@ -57,5 +57,66 @@ class AsusGatus(unittest.TestCase):
             self.assertFalse(self.h.port_open("192.168.51.14", 8006))
 
 
+class AsusGatusPush(unittest.TestCase):
+    """HOM-608: wyniki wpychane do Gatusa tylko gdy ASUS działa albo w oknie backupu."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = {"HOSTSTATS_DOKUMENTY": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db")}
+        self.h = laduj.hoststats(env)
+        self.k = self.h.kopie
+
+    def results(self, up, ts):
+        with mock.patch.object(self.k, "port_open", return_value=up):
+            return [(s, ok, bool(err)) for s, ok, err, _ in self.k.asus_push_results(ts)]
+
+    def test_asleep_outside_window_sends_nothing(self):
+        self.assertEqual(self.results(False, at(18, 37)), [])
+        self.assertEqual(self.results(False, at(1, 50)), [])
+
+    def test_up_sends_success_any_time(self):
+        for ts in (at(3, 0), at(18, 39)):
+            self.assertEqual(self.results(True, ts), [("pve", True, False), ("pbs", True, False)])
+
+    def test_down_in_window_sends_failure(self):
+        self.assertEqual(self.results(False, at(3, 0)), [("pve", False, True), ("pbs", False, True)])
+
+    def test_key_matches_gatus(self):
+        self.assertEqual(self.k.gatus_key("ASUS", "Proxmox Backup Server"),
+                         "asus_proxmox-backup-server")
+
+    def test_token_placeholder_disables_push(self):
+        for val in ("", "nieustawiony"):
+            with mock.patch.dict(os.environ, {"GATUS_ASUS_TOKEN": val}):
+                self.assertEqual(self.k.gatus_token(), "")
+        with mock.patch.dict(os.environ, {"GATUS_ASUS_TOKEN": "abc"}):
+            self.assertEqual(self.k.gatus_token(), "abc")
+
+    def test_push_request(self):
+        seen = {}
+
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake(req, timeout):
+            seen["url"], seen["auth"], seen["method"] = req.full_url, req.get_header("Authorization"), req.method
+            return Resp()
+
+        with mock.patch.object(self.k.urllib.request, "urlopen", fake):
+            self.assertEqual(self.k.gatus_push("pbs", False, "x y", 2001, "tok"), 200)
+        self.assertEqual(seen["method"], "POST")
+        self.assertEqual(seen["auth"], "Bearer tok")
+        self.assertIn("/api/v1/endpoints/asus_proxmox-backup-server/external?", seen["url"])
+        self.assertIn("success=false", seen["url"])
+        self.assertIn("duration=2001ms", seen["url"])
+
+
 if __name__ == "__main__":
     unittest.main()
