@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""listwa-asus-wylacz: switch the ASUS power strip OFF once the ASUS is really off (HOM-20).
+
+The ASUS charger and the WD12 disk hang on a strip in the Aqara plug
+switch.aqara_power_plug_h2_eu_2 (HOM-602). With the strip on all day the laptop battery sits at
+100 %; cutting it after the night saves the battery. The strip comes back on at 01:45 (HA) and
+before every wake (wake-pbs-for-backup), so the off state is safe as long as WoL works after an
+AC cut. That is still to be proven by one owner test with the Homepage buttons; until then the
+night path stays off (docs/asus-pve-pbs.md, section on switching the strip off, HOM-20).
+
+Started with `systemctl start --no-block listwa-asus-wylacz.service` by pbs-poweroff (night,
+only when LISTWA_WYLACZ_PO_NOCY=1 there) and by asus-zasilanie (owner's „Wyłącz” button).
+It never cuts power while the ASUS may run or the disk may still spin:
+
+1. waits until the ASUS has been silent (no ping, no PBS 8007, no ssh 22) for CISZA_S;
+2. waits MARGINES_S more for the WD12 to park;
+3. waits until outside the night window 01:40-05:00 (HA refuses the webhook there too);
+4. aborts when a wake runs (wake-pbs-for-backup.service, asus-zasilanie „wlacz w toku”);
+5. checks silence once more, then POSTs the HA webhook (it can only switch that plug OFF).
+
+If the ASUS answers again at any point, the count starts over; after MAX_S it gives up and
+leaves the strip on. Exit 0 = strip off sent or nothing to do, 1 = HA refused (journal "<3>").
+Stdlib only.
+"""
+import datetime
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+HOST = os.environ.get("ASUS_HOST", "192.168.51.14")
+HA = os.environ.get("ASUS_LISTWA_HA", "http://192.168.51.11")
+WEBHOOK_ID_DOMYSLNY = "asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu"   # = ASUS_LISTWA_WYLACZ_WEBHOOK in bramka
+WEBHOOK_PLIK = os.environ.get("ASUS_LISTWA_WYLACZ_WEBHOOK", "/etc/asus-listwa/webhook-wylacz")
+CISZA_S = int(os.environ.get("ASUS_LISTWA_CISZA_S", "90"))
+MARGINES_S = int(os.environ.get("ASUS_LISTWA_MARGINES_S", "120"))
+MAX_S = int(os.environ.get("ASUS_LISTWA_MAX_S", str(6 * 3600)))
+KROK_S = int(os.environ.get("ASUS_LISTWA_KROK_S", "30"))
+OKNO = (datetime.time(1, 40), datetime.time(5, 0))   # night window: never switch off inside it
+WAKE_UNIT = "wake-pbs-for-backup.service"
+ZASILANIE_WYNIK = os.environ.get("ASUS_ZASILANIE_WYNIK", "/run/asus-zasilanie/wynik.json")
+
+
+def answers(host=HOST):
+    """True when the ASUS shows any sign of life (ping, PBS 8007 or ssh 22)."""
+    for port in (8007, 22):
+        try:
+            with socket.create_connection((host, port), timeout=2):
+                return True
+        except OSError:
+            pass
+    r = subprocess.run(["ping", "-c", "1", "-W", "2", host], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    return r.returncode == 0
+
+
+def in_window(now):
+    return OKNO[0] <= now.time() < OKNO[1]
+
+
+def seconds_to_window_end(now):
+    end = datetime.datetime.combine(now.date(), OKNO[1], tzinfo=now.tzinfo)
+    return max(0, int((end - now).total_seconds()))
+
+
+def wake_running():
+    """A wake in progress: the night unit, or the owner's „Włącz” (asus-zasilanie)."""
+    r = subprocess.run(["systemctl", "is-active", "-q", WAKE_UNIT])
+    if r.returncode == 0:
+        return True
+    try:
+        with open(ZASILANIE_WYNIK) as f:
+            st = json.load(f)
+        return st.get("akcja") == "wlacz" and st.get("stan") == "w toku"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def webhook_id():
+    try:
+        with open(WEBHOOK_PLIK) as f:
+            wid = "".join(c for c in f.read() if c.isalnum() or c in "_-")
+        if wid:
+            return wid
+    except OSError:
+        pass
+    return WEBHOOK_ID_DOMYSLNY
+
+
+def post_off():
+    """POST the off webhook. HA answers 200 to any id, so True means "HA got it"."""
+    req = urllib.request.Request(f"{HA}/api/webhook/{webhook_id()}", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return 200 <= r.status < 300
+    except Exception as e:
+        print(f"HA: {type(e).__name__}", flush=True)
+        return False
+
+
+def run(answers=answers, now=lambda: datetime.datetime.now().astimezone(), sleep=time.sleep,
+        wake_running=wake_running, post_off=post_off, clock=time.monotonic):
+    start = clock()
+    silent, parked = 0, False
+    while clock() - start < MAX_S:
+        if answers():
+            if silent:
+                print("ASUS znowu odpowiada; liczę ciszę od nowa.", flush=True)
+            silent, parked = 0, False
+            sleep(KROK_S)
+            continue
+        if silent < CISZA_S:
+            silent += KROK_S
+            sleep(KROK_S)
+            continue
+        if not parked:
+            print(f"ASUS milczy od {silent} s; czekam {MARGINES_S} s, aż dysk WD12 się zatrzyma.",
+                  flush=True)
+            sleep(MARGINES_S)
+            parked = True
+            continue
+        t = now()
+        if in_window(t):
+            wait = min(seconds_to_window_end(t) + 5, 900)
+            print(f"Okno nocne 01:40-05:00: listwy nie wyłączam, czekam {wait} s.", flush=True)
+            sleep(wait)
+            continue
+        if wake_running():
+            print("Trwa budzenie ASUS-a: listwy nie wyłączam.", flush=True)
+            return 0
+        if answers():   # last look right before the cut
+            silent, parked = 0, False
+            continue
+        if post_off():
+            print("Listwa ASUS: HA przyjął wyłączenie gniazdka (webhook).", flush=True)
+            return 0
+        print("<3>BŁĄD: HA nie przyjął wyłączenia listwy ASUS; listwa zostaje włączona.", flush=True)
+        return 1
+    print(f"<4>UWAGA: ASUS nie zamilkł w ciągu {MAX_S // 60} min; listwa zostaje włączona.",
+          flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

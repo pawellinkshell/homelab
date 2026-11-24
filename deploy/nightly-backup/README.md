@@ -65,6 +65,8 @@ Gdy WoL się nie uda, `vzdump` do `pbs-wd12` kończy się błędem, hook urucham
 | `kopia-poza-domem.service`, `kopia-poza-domem.timer` | `/etc/systemd/system/` (codziennie 05:00) | `0644` |
 | `kopia-poza-domem-narzedzia.service`, `kopia-poza-domem-narzedzia.timer` | `/etc/systemd/system/` (sobota 10:30 i 10 min po włączeniu) | `0644` |
 | `asus-zasilanie` | `/usr/local/sbin/asus-zasilanie` (przyciski „Włącz”/„Wyłącz” ASUS-a na Homepage, [HOM-272](https://linear.app/pawel-linkshell-homelab/issue/HOM-272), opis w [ASUS: WoL i wyłączanie](../../docs/asus-pve-pbs.md#ręcznie-przyciski-na-homepage)) | `0700` |
+| `listwa-asus-wylacz` | `/usr/local/sbin/listwa-asus-wylacz` (wyłącza listwę ASUS-a, gdy ASUS milczy; [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20), opis w [ASUS: wyłączanie listwy](../../docs/asus-pve-pbs.md#wyłączanie-listwy-po-wyłączeniu-asus-a-hom-20)) | `0700` |
+| `listwa-asus-wylacz.service` | `/etc/systemd/system/` (bez timera; uruchamiają go `asus-zasilanie` i `pbs-poweroff` przy `LISTWA_WYLACZ_PO_NOCY=1`) | `0644` |
 | `kopia-zdarzenie` | `/usr/local/sbin/kopia-zdarzenie` (zdarzenia kroków dla dziennika agentów, opis niżej) | `0755` |
 | `asus-zasilanie.service` | `/etc/systemd/system/` (działa stale, co 2 s sprawdza zlecenie od `claude-gate`) | `0644` |
 
