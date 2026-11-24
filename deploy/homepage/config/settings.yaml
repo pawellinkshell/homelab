@@ -68,7 +68,7 @@ layout:
     tab: Finanse
     icon: mdi-bank-transfer-in
     style: row
-    columns: 2
+    columns: 3
 
   # --- Dokumenty: Paperless, terminy, poczta i hasła ---
   Dokumenty i terminy:
