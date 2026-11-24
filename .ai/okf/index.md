@@ -17,7 +17,11 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, host events
 * [owner-loop](owner-loop.md) - nadzorca ticks, owner answers, owner inbox, pr-watch hook, PR timer
 * [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
-* [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache, Cezar cost
+* [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache; core rules only
+* [limit-guard](limit-guard.md) - cache guard, 5-hour limit guard, weekly limit forecast (exit 9), progress file
+* [ai-capacity](ai-capacity.md) - nadzorca supervisor, pace (pojemnosc tempo), resource brake, budget per issue, handoff-par
+* [task-cost](task-cost.md) - cost per task (task-cost tasks.json, top 5), handoff-cost, where numbers come from
+* [agent-hooks](agent-hooks.md) - session hooks (claude ps guard, PATH, work cursor), plugins and skills, OKF MCP
 * [langfuse](langfuse.md) - Langfuse CT 110: LLM agent traces, langfuse-import of CT 103 sessions, tags HOM-xx
 * [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py

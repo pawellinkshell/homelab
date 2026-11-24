@@ -21,4 +21,4 @@ Agents, Paperless deadlines, receipts and voice takeovers all draw from one Clau
 Add a small context `ai-capacity` in `agent-factory`: limit-window events in the ledger, read by the executability matrix, deadlines and takeovers.
 
 ## Consequences
-- Implementation: HOM-443. Until then the limit guard and weekly limit are the only signals ([token-economy](../token-economy.md)).
+- Implementation: HOM-443. Until then the limit guard and weekly limit are the only signals ([limit-guard](../limit-guard.md)).
