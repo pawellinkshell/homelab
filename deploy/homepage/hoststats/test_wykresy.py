@@ -142,6 +142,21 @@ class Charts(unittest.TestCase):
         self.assertIn(">55,0 %<", body)
         self.assertIn('href="goscie?zakres=24h"', body)
 
+    def test_memory_view(self):
+        def g(vmid, name, mem, maxmem=100):
+            return {"kind": "ct", "vmid": vmid, "name": name, "disk": 1, "maxdisk": 100, "mem": mem, "maxmem": maxmem}
+        self.w._LAST_DISK.clear()
+        self.w.record_disks(self.con, "lenovo", {"fs_root": None, "fs_data": None,
+                                                 "guests": [g(101, "docker", 90), g(103, "agenci", 40)]}, now=NOW - 600)
+        self.con.commit()
+        _, body, _ = self.get("/wykres/pamiec")
+        self.assertIn(f'color:{self.w.YELLOW}">90,0 %', body)     # CT 101 ≥ 85 %
+        self.assertIn(">CT 103 agenci<", body)
+        self.assertIn('class=on>Pamięć CT', body)
+        _, body, _ = self.get("/wykres/goscie")                  # wiersze pamięci nie trafiają do CT i VM
+        self.assertNotIn("mem101", body)
+        self.assertEqual(body.count(">CT 101 docker<"), 1)
+
     def test_guests_empty(self):
         _, body, _ = self.get("/wykres/goscie")
         self.assertIn("brak danych o CT i VM", body)
