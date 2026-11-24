@@ -413,7 +413,7 @@ def main(argv):
         stan.pop("zapasowa", None)
     kod = przebieg(stan, time.time(), porty, ok, proba, zapasowe)
     if proba:
-        log(6, f"--proba: łącze {'OK' if kod == 0 else 'BRAK'}; porty {porty}; "
+        log(6, f"--proba: łącze {'OK' if kod == 0 else 'ZAPASOWE' if kod == 3 else 'BRAK'}; porty {porty}; "
                f"USB {[usb_karty(p) for p in porty]}")
     else:
         zapisz(stan)

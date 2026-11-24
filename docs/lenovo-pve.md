@@ -60,6 +60,8 @@ iface vmbr0 inet static
 	bridge-fd 0
 ```
 
+Przed zastosowaniem próba bez zmian: `ifreload -a -s` (sama składnia) i po zastosowaniu `ifquery --check -a` (stan zgodny z plikiem).
+
 Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, obie karty `MII Status: up`).
 
 ## Dostęp i bezpieczeństwo hosta
