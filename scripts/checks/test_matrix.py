@@ -112,6 +112,20 @@ class TestSelection(unittest.TestCase):
         self.assertNotIn("class-c", ids)
         self.assertIn("class-c", [t["id"] for t in matrix.types_for(M, [".ai/cezar/workflows/x.yaml"])])
 
+    def test_workflow_type_rows(self):  # HOM-535: process changes get the WF review rows
+        for path in (".ai/cezar/workflows/homelab-pr.yaml", "scripts/agent/automerge",
+                     "scripts/agent/handoff", "scripts/smoke/renowacja.py", "scripts/agent/macierz",
+                     ".ai/verifiability-matrix.json", ".claude/hooks/macierz-akcji.py"):
+            with self.subTest(path):
+                self.assertIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
+        for path in ("scripts/agent/zdarzenie", "docs/clean-ai-workflow.md", ".ai/okf/verifiability.md"):
+            with self.subTest(path):
+                self.assertNotIn("workflow", [t["id"] for t in matrix.types_for(M, [path])])
+        rows = [r for tid, r in matrix.review_rows(matrix.types_for(M, ["scripts/agent/automerge"]))
+                if tid == "workflow"]
+        for want in ("WF-03", "WF-04", "WF-07", "WF-08", "HOM-527"):
+            self.assertEqual(sum(want in r for r in rows), 1, want)
+
     def test_review_rows_deduplicated(self):
         types = matrix.types_for(M, ["docs/a.md", "README.md"])
         rows = matrix.review_rows(types)
