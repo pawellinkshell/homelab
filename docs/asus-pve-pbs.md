@@ -60,7 +60,7 @@ Kafelek **ASUS PVE** (strona Infrastruktura) ma przyciski **Włącz** i **Wyłą
 - Pod przyciskami widać wynik ostatniego polecenia: co, o której i czy się udało.
 - ASUS włączony ręcznie w dzień nie wyłączy się sam — kliknij **Wyłącz**, albo wyłączy go nocna kopia po zakończeniu.
 
-Droga polecenia: przeglądarka → `claude-gate` na Lenovo (`POST /api/asus`, hasło) → plik zlecenia → usługa `asus-zasilanie` (root na Lenovo, `deploy/nightly-backup`) → WoL albo `pve-op asus-poweroff`. Zlecenie starsze niż 2 minuty jest odrzucane. Każde wyłączenie liczy się do dziennego limitu pve-op (40). Dziennik: `journalctl -u asus-zasilanie`.
+Droga polecenia: przeglądarka → `claude-gate` na Lenovo (`POST /api/asus`, hasło) → plik zlecenia → usługa `asus-zasilanie` (root na Lenovo, `deploy/nightly-backup`) → WoL albo `pve-op asus-poweroff`. Zlecenie starsze niż 2 minuty jest odrzucane. Każde wyłączenie liczy się do dziennego limitu pve-op (100). Dziennik: `journalctl -u asus-zasilanie`.
 
 ### Przepływ pracy ASUS-a
 

@@ -185,7 +185,7 @@ python3 scripts/smoke/smoke.py immich     # jeden stos
 python3 scripts/smoke/smoke.py --list     # stosy i testy
 ```
 
-Każdy test kończy się wynikiem ✅, ❌ albo ⏭️. ⏭️ oznacza, że brakuje tokenu tylko do odczytu albo znanego obiektu. Kod wyjścia 0 oznacza brak ❌, a 1 co najmniej jeden ❌. Skrypt niczego nie zapisuje w usługach.
+Każdy test kończy się wynikiem ✅, ❌, ⏭️ albo ⚠️. ⏭️ oznacza, że brakuje tokenu tylko do odczytu albo znanego obiektu. ⚠️ to stan całego hosta, a nie testowanego stosu (pamięć i dysk CT 101 ≥ 85 %): widać go w wyniku i na kafelku, ale nie jest ❌, więc niczego nie wycofuje ([HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551)). Kod wyjścia 0 oznacza brak ❌, a 1 co najmniej jeden ❌. Skrypt niczego nie zapisuje w usługach.
 
 | Stos | Co sprawdza |
 |---|---|
@@ -221,7 +221,7 @@ Komponent hosta (np. `python3 scripts/smoke/wdroz.py bramka`) przechodzi ten sam
 
 Firefly, Spliit, zdrowie, beets, FileBrowser i Immich Power Tools są w `[apps]` od [HOM-417](https://linear.app/pawel-linkshell-homelab/issue/HOM-417): wdraża je i wycofuje `wdroz.py`, a obrazy budowane lokalnie (`zbieracz`, `beets`, `essentia`, `terminy`) buduje `app-deploy` po zmianie ich plików. Vaultwarden zostaje wdrażany ręcznie przez właściciela i wycofuje się go jak dotąd: plik `.bak-pr<pr>` i `docker compose up -d`.
 
-**Kafelek „Testy działania”** (Homepage → Infrastruktura → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / błędy), liczby ✅ ❌ ⏭️, nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
+**Kafelek „Testy działania”** (Homepage → Infrastruktura → Kontrola). `homelab-smoke.timer` w CT 103 co 30 min uruchamia smoke wszystkich stosów i zapisuje podsumowanie `/var/lib/claude-usage/smoke.json` ([`deploy/smoke`](https://github.com/pawellinkshell/homelab/tree/main/deploy/smoke)). Plik wystawia ten sam serwer co kafelek limitów Claude: [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Kafelek pokazuje stan (OK / ostrzeżenie: … / błędy), liczby ✅ ❌ ⏭️ (i ⚠️, gdy są), nazwy nieudanych testów, pominięte stosy i godzinę. Pełna lista testów jest w polu `testy` tego pliku. Wdrożenie i aktualizacja komponentu: `ssh pve-op deploy smoke`.
 
 
 ### Kontrola rozjazdu wdrożeń z main ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313))

@@ -10,7 +10,7 @@ stale_after: "2027-02-18"
 ---
 # Pytania (service card)
 
-Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home facts (HA side, hubs, pipelines) stay in card [smart-home](../../../okf/smart-home.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Context „Asystent głosowy” (`voice`) of domain home (HOM-315). Smart-home facts (HA side, hubs, pipelines) stay in cards [smart-home](../../../okf/smart-home.md) and [smart-home-questions](../../../okf/smart-home-questions.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
 - CT 101 `/opt/pytania`; containers `claude` (`serwer.py`, fake Ollama API `192.168.51.12:11434`) and `whisper` (image `rhasspy/wyoming-whisper`, `--stt-library sherpa`, model Parakeet TDT 0.6B v3 int8, pl, Wyoming `:10301`; HOM-506: ~0.5 s vs ~8 s for Whisper medium; onnx-asr mode advertises only `ru` to HA, so not usable), LAN address only (invariant `lan-only-on-ct101`).

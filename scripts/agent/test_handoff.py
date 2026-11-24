@@ -467,6 +467,14 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(r.returncode, 4)
         self.assertEqual(self.run_h("--check").returncode, 4)
 
+    def test_daily_limit_boundary(self):
+        """HOM-551: `n >= HANDOFF_DAILY_LIMIT` → 4; one under passes, equal and one over stop."""
+        for _ in range(2):
+            self.assertEqual(self.run_h("--issue", "HOM-82", "Continue HOM-82: PR 2 deploy manifests").returncode, 0)
+        for limit, code in (("3", 0), ("2", 4), ("1", 4)):
+            with self.subTest(limit=limit):
+                self.assertEqual(self.run_h("--check", HANDOFF_DAILY_LIMIT=limit).returncode, code)
+
     def test_bad_input(self):
         self.assertEqual(self.run_h("too short").returncode, 2)
         self.assertEqual(self.run_h("--issue", "rm -rf /", "Continue HOM-82: PR 2 deploy").returncode, 2)
@@ -507,6 +515,16 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.run_h("--check").returncode, 0)
         (self.tmp / "usage.json").write_text(json.dumps({"limit_5h": 91}))
         self.assertEqual(self.run_h("--check").returncode, 0)
+
+    def test_five_hour_limit_boundary(self):
+        """HOM-551: `pct >= HANDOFF_MAX_5H` (default 85) → 7; 84 % passes, 85 % and 86 % stop."""
+        u = self.tmp / "usage.json"
+        env = {k: v for k, v in self.env.items() if k != "HANDOFF_MAX_5H"}
+        for pct, code in ((84, 0), (85, 7), (86, 7)):
+            with self.subTest(pct=pct):
+                u.write_text(json.dumps({"limit_5h": f"{pct}% · odnowienie 21:10"}))
+                r = subprocess.run([str(HANDOFF), "--check"], capture_output=True, text=True, env=env)
+                self.assertEqual(r.returncode, code, r.stderr)
 
     def test_five_hour_limit(self):
         u = self.tmp / "usage.json"

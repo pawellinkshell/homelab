@@ -33,6 +33,6 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Photos | service folder [immich](../cezar/services/immich/card.md) |
 | Films, music | [media](media.md), service folders [jellyfin](../cezar/services/jellyfin/card.md), [navidrome](../cezar/services/navidrome/card.md), [beets](../cezar/services/beets/card.md), [filebrowser](../cezar/services/filebrowser/card.md) |
 | Health data | service folder [zdrowie](../cezar/services/zdrowie/card.md) |
-| Home Assistant, hubs, voice | [smart-home](smart-home.md), service folder [glos](../cezar/services/glos/card.md) |
+| Home Assistant, hubs, voice | [smart-home](smart-home.md) (narrow cards: [matter](smart-home-matter.md), [lights](smart-home-lights.md), [appliances](smart-home-appliances.md), [inventory](smart-home-inventory.md), [voice](smart-home-voice.md), [questions](smart-home-questions.md)), service folder [glos](../cezar/services/glos/card.md) |
 
 Domains and their cards: `.ai/okf/index.md` (navigation, not a card). Card format: [okf-format](../okf-format.md).
