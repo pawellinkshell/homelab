@@ -19,7 +19,9 @@ Usage: eb_sync.py            daily loop (05:30 local time)
                              after the owner's first import of a new bank in the importer:
                              save its newest job (sessions, account map) as <bank>.json
 """
+import contextlib
 import datetime
+import fcntl
 import html
 import json
 import os
@@ -699,11 +701,33 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_sum
     return state
 
 
+class Busy(Exception):
+    """Another run (loop, --once or --przelewy) holds the lock."""
+
+
+@contextlib.contextmanager
+def run_lock(path=None):
+    """Non-blocking exclusive file lock in the state directory (HOM-549): two runs would import
+    the same days at once (duplicate check sees only saved transactions) and write the same
+    eb-przelewy.json. The kernel drops the lock when the process ends."""
+    path = path or os.environ.get("EB_LOCK_FILE") or os.path.join(os.path.dirname(STATE_FILE), "eb-sync.lock")
+    with open(path, "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Busy(path) from None
+        yield
+
+
 def safe_run(run_fn=None):
     """One run of the daily loop. Never raises: the loop must reach the next sleep."""
     try:
-        (run_fn or run)()
+        with run_lock():
+            (run_fn or run)()
         return True
+    except Busy:
+        log("pominięto przebieg: inny bieg eb_sync trwa (blokada pliku), następny o zwykłej porze")
+        return False
     except Exception as exc:
         secrets = [os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")]
         log(scrub(f"BŁĄD przebiegu: {type(exc).__name__}: {exc}", secrets))
@@ -718,6 +742,17 @@ def seconds_until_next_run(now):
 
 
 def main(argv):
+    if argv and argv[0] in ("--once", "--przelewy"):
+        try:
+            with run_lock():
+                return main_locked(argv)
+        except Busy:
+            print("inny bieg eb_sync trwa (blokada pliku); nic nie zapisano", file=sys.stderr)
+            return 3
+    return main_locked(argv)
+
+
+def main_locked(argv):
     if argv and argv[0] == "--once":
         unknown = sorted(set(argv[1:]) - set(load_banks()[0]))
         if unknown:

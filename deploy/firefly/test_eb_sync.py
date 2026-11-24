@@ -681,6 +681,44 @@ class AccountSummary(Sandbox):
         self.assertNotIn("u1", text)
 
 
+class Lock(unittest.TestCase):
+    """HOM-549: a second run while the lock is held does nothing."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.lock = os.path.join(self.dir.name, "eb-sync.lock")
+        patcher = mock.patch.dict(os.environ, {"EB_LOCK_FILE": self.lock})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_second_lock_refused_and_released(self):
+        with e.run_lock():
+            with self.assertRaises(e.Busy):
+                with e.run_lock():
+                    pass
+        with e.run_lock():  # free again after the first run
+            pass
+
+    def test_once_and_przelewy_do_nothing_when_locked(self):
+        with e.run_lock(), mock.patch.object(e, "run") as run, mock.patch.object(e, "reconcile") as rec, \
+                mock.patch.object(e, "load_banks", return_value=({}, {})), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(e.main(["--once"]), 3)
+            self.assertEqual(e.main(["--przelewy", "--proba"]), 3)
+        run.assert_not_called()
+        rec.assert_not_called()
+        self.assertIn("blokada", err.getvalue())
+
+    def test_loop_skips_run_when_locked(self):
+        calls = []
+        with e.run_lock(), mock.patch.object(e, "log"):
+            self.assertFalse(e.safe_run(lambda: calls.append(1)))
+        self.assertEqual(calls, [])
+        self.assertTrue(e.safe_run(lambda: calls.append(1)))
+        self.assertEqual(calls, [1])
+
+
 class Schedule(unittest.TestCase):
     def test_next_run(self):
         self.assertEqual(e.seconds_until_next_run(datetime.datetime(2026, 11, 20, 5, 0)), 1800)
