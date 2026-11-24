@@ -14,7 +14,9 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
 * [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
 * [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
-* [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, host events
+* [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, ids, restart point
+* [event-names](event-names.md) - ledger type names: old UPPER_CASE → `<context>.<noun>.<past verb>`
+* [event-hosts](event-hosts.md) - host events: deploys, backup nights, Cezar runs, restore tests
 * [owner-loop](owner-loop.md) - nadzorca ticks, owner answers, owner inbox, pr-watch hook, PR timer
 * [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
 * [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache; core rules only
