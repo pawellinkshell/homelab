@@ -102,6 +102,12 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 ## Dom (`home`)
 
 * [smart-home](smart-home.md) - hubs on the LAN (Aqara M3, Hue, DIRIGERA, Tuya, HomePod), Matter paths into HA, automation split
+* [smart-home-matter](smart-home-matter.md) - Matter fabrics, Thread/Zigbee radio plan, Aqara/DIRIGERA/Tuya in HA, HomeKit Bridge to Apple Home
+* [smart-home-lights](smart-home-lights.md) - power-gated room lights, areas, Dom dashboard, Hue scenes and sockets hidden from Assist
+* [smart-home-appliances](smart-home-appliances.md) - washer, dryer, dishwasher, oven: entities and end-of-cycle automations
+* [smart-home-inventory](smart-home-inventory.md) - device inventory, Aqara API limits, raw mDNS discovery
+* [smart-home-voice](smart-home-voice.md) - stack glos: Piper, Speech-to-Phrase, Polish dictionary
+* [smart-home-questions](smart-home-questions.md) - stack pytania: Claude for HA, daily limit, Parakeet STT, takeovers
 * [glos](../cezar/services/glos/card.md) - service folder: voice takeovers, weekly dictionary PR events
 * [homeassistant](../cezar/services/homeassistant/card.md) - host folder: VM 100 Home Assistant as a whole, read via bramka
 * [pytania](../cezar/services/pytania/card.md) - service folder: Claude questions for HA, Whisper, daily limit
