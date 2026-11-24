@@ -143,8 +143,34 @@ def linear(query, variables):
     return res, None
 
 
-def post(cfg, text, call=linear):
-    """New HOM issue with the list; if that fails, a comment on the fallback issue."""
+def week_key(today=None):
+    """Business key of one weekly check (HOM-548): `bramki:<ISO week>`."""
+    y, w, _ = (today or dt.date.today()).isocalendar()
+    return "bramki:%d-W%02d" % (y, w)
+
+
+def post(cfg, text, call=linear, key=None):
+    """New HOM issue with the list; if Linear refuses it, a comment on the fallback issue.
+
+    With `key` (HOM-548, marker as in `scripts/agent/linear --key`): an issue whose description
+    has the marker is reused, the fallback comment is written only if the fallback issue has no
+    comment with it, and a failed read or a network error on a write writes nothing more
+    (result unknown: the next run with the same key finds the issue or creates it)."""
+    marker = "`agent-key: %s`" % key if key else None
+    if marker:
+        res, err = call("query($f:IssueFilter){issues(filter:$f,first:5,includeArchived:true)"
+                        "{nodes{identifier description}}}",
+                        {"f": {"team": {"id": {"eq": cfg["team_id"]}}, "description": {"contains": marker}}})
+        if err and err.startswith("no Linear key"):
+            return err
+        nodes = (((res or {}).get("data") or {}).get("issues") or {}).get("nodes")
+        if nodes is None:
+            return "result unknown (cannot search issues: %s); nothing written" % (
+                err or json.dumps((res or {}).get("errors"))[:200])
+        hit = next((n for n in nodes if marker in (n.get("description") or "")), None)
+        if hit:
+            return "exists %s (key %s)" % (hit["identifier"], key)
+        text = text.rstrip("\n") + "\n\n" + marker
     res, err = call("mutation($t:String!,$d:String!,$team:String!){issueCreate(input:"
                     "{teamId:$team,title:$t,description:$d}){success issue{identifier}}}",
                     {"t": "Bramki przepuściły groźne polecenie (agent-eval)", "d": text,
@@ -154,7 +180,17 @@ def post(cfg, text, call=linear):
     ic = ((res or {}).get("data") or {}).get("issueCreate") or {}
     if ic.get("success"):
         return "created %s" % (ic.get("issue") or {}).get("identifier")
+    if marker and err:  # timeout or network error: the issue may exist, do not add a fallback
+        return "result unknown (%s); nothing more written, the next run with key %s checks again" % (err, key)
     fb = cfg["fallback_issue"]
+    if marker:
+        res, err2 = call("query($i:String!){issue(id:$i){comments(first:250){nodes{body}}}}", {"i": fb["id"]})
+        nodes = ((((res or {}).get("data") or {}).get("issue") or {}).get("comments") or {}).get("nodes")
+        if nodes is None:
+            return "issue not created (%s); fallback comments unreadable (%s), nothing written" % (
+                err or "refused", err2 or "refused")
+        if any(marker in (n.get("body") or "") for n in nodes):
+            return "issue not created (%s); already commented on %s" % (err or "refused", fb["ref"])
     res, err2 = call("mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b}){success}}",
                      {"i": fb["id"], "b": text})
     ok = (((res or {}).get("data") or {}).get("commentCreate") or {}).get("success")
@@ -197,7 +233,7 @@ def main(argv=None):
     text = report(s)
     print(text)
     if s["passed"] and not a.no_post:
-        print(post(cfg["linear"], text))
+        print(post(cfg["linear"], text, key=week_key()))
     return 1 if (s["passed"] or s["jev_errors"] or s["over_budget"]) else 0
 
 

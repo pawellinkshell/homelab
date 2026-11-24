@@ -317,6 +317,7 @@ class CiFix(unittest.TestCase):
         self.assertEqual(st["cifix"]["9"]["gave_up"], "d")
         self.assertEqual(len(self.lines("linear")), 2)
         self.assertIn("--add-label czeka-na-właściciela", self.lines("linear")[1])
+        self.assertIn("--key autofix:9:d", self.lines("linear")[0])  # HOM-548: retry = no 2nd ask
         self.assertEqual(self.fix(st, [pr(9, sha="e")], [red("e")]), {})  # no more tries
         z = self.lines("zdarzenie")
         self.assertEqual(sum("dodaj CI_FAILED" in x for x in z), 5)

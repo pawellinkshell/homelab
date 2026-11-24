@@ -427,10 +427,12 @@ def reported(skan):
     return r.returncode == 0
 
 
-def create_issue(title, body):
+def create_issue(title, body, key):
+    """`linear create --key` (HOM-548): the ledger key is written after this call, so a crash
+    or timeout in between must not give a second issue on the next cycle."""
     r = subprocess.run([sys.executable, LINEAR, "create", "--title", title, "-f", "-",
-                        "--project", PROJECT], input=body, capture_output=True, text=True,
-                       timeout=60)
+                        "--project", PROJECT, "--key", key], input=body, capture_output=True,
+                       text=True, timeout=60)
     if r.returncode:
         raise RuntimeError("linear create: %s" % r.stderr.strip()[:300])
     m = re.search(r"HOM-\d+", r.stdout)
@@ -459,7 +461,8 @@ def finish(state, run, now):
     issue = None
     if confirmed and not reported(skan):
         title = "Higiena repo %s: %d kandydatów do sprzątania" % (skan[:10], len(confirmed))
-        issue = create_issue(title, issue_text(skan, run_id, confirmed, state.get("kandydaci", 0)))
+        issue = create_issue(title, issue_text(skan, run_id, confirmed, state.get("kandydaci", 0)),
+                             "higiena:%s" % re.sub(r"[^A-Za-z0-9._:-]", "-", skan))
     if not reported(skan):
         ledger(skan, issue=issue, run=run_id, sha=state.get("sha"),
                kandydaci=state.get("kandydaci", 0), potwierdzone=len(confirmed),

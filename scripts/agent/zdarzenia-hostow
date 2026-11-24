@@ -325,7 +325,10 @@ def describe(noc, violations, v):
 
 
 def notify(noc, violations, v, dry, issue_fn=None, open_fn=None, comment_fn=None):
-    """One open Linear issue at a time: new one, or a comment on the one still open."""
+    """One open Linear issue at a time: new one, or a comment on the one still open.
+    Both carry the key `kopia:<noc>` (HOM-548): a rerun of the same night after a timeout or a
+    crash before the state write finds the issue or comment and writes nothing new."""
+    key = "kopia:%s" % noc
     body = describe(noc, violations, v)
     if dry:
         print("[powiadomienie]\n" + body)
@@ -335,19 +338,22 @@ def notify(noc, violations, v, dry, issue_fn=None, open_fn=None, comment_fn=None
         import renowacja
         issue_fn, open_fn = renowacja.linear_issue, renowacja.linear_open
 
-        def comment_fn(ident, text):
+        def comment_fn(ident, text, key):
             iid = renowacja.linear("query($id: String!) { issue(id: $id) { id } }",
                                    {"id": ident})["issue"]["id"]
+            marker = renowacja.key_marker(key)
+            if renowacja.linear_has_comment(iid, marker):
+                return
             renowacja.linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) "
-                             "{ success } }", {"i": {"issueId": iid, "body": text}})
+                             "{ success } }", {"i": {"issueId": iid, "body": text + "\n\n" + marker}})
     try:
         st = json.loads(STAN.read_text())
     except (OSError, ValueError):
         st = {}
     if st.get("zadanie") and open_fn(st["zadanie"]):
-        comment_fn(st["zadanie"], body)
+        comment_fn(st["zadanie"], body, key)
         return st["zadanie"]
-    ident, url = issue_fn("Nocna kopia %s: niezmiennik złamany" % noc, body, labels=LABELS)
+    ident, url = issue_fn("Nocna kopia %s: niezmiennik złamany" % noc, body, labels=LABELS, key=key)
     STAN.parent.mkdir(parents=True, exist_ok=True)
     STAN.write_text(json.dumps({"zadanie": ident, "url": url, "noc": noc}) + "\n")
     return ident

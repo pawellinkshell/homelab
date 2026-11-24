@@ -188,8 +188,8 @@ class Import(unittest.TestCase):
     def test_notify_new_issue_then_comment_while_open(self):
         calls = []
         zh.STAN = Path(self.tmp.name) / "stan.json"
-        args = dict(issue_fn=lambda t, d, labels: calls.append(("issue", t)) or ("HOM-9", "u"),
-                    open_fn=lambda i: True, comment_fn=lambda i, b: calls.append(("comment", i)))
+        args = dict(issue_fn=lambda t, d, labels, key: calls.append(("issue", key)) or ("HOM-9", "u"),
+                    open_fn=lambda i: True, comment_fn=lambda i, b, key: calls.append(("comment", key)))
         v = zd.night([], "2026-11-21")
         out = [zd.make("INVARIANT_VIOLATED", data={"rule": "noc-kompletna", "noc": "2026-11-21",
                                                    "detail": "kopia"})]
@@ -199,6 +199,7 @@ class Import(unittest.TestCase):
         args["open_fn"] = lambda i: False
         zh.notify("2026-11-23", out, v, False, **args)
         self.assertEqual([c[0] for c in calls], ["issue", "comment", "issue"])
+        self.assertEqual([c[1] for c in calls], ["kopia:2026-11-21", "kopia:2026-11-22", "kopia:2026-11-23"])
 
 
 class CezarRuns(unittest.TestCase):

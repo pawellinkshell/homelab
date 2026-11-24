@@ -589,21 +589,40 @@ def save_history(path, rec):
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
-def post_linear(issue_id, body):
+def _linear_call(token, query, variables):
+    req = urllib.request.Request(LINEAR_URL, data=json.dumps({"query": query, "variables": variables}).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": token})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode())
+
+
+def post_linear(issue_id, body, key=None, call=_linear_call):
+    """Comment on the report issue. With `key` (HOM-548) the comment carries the marker of
+    `scripts/agent/linear comment --key` and is written only if the issue has none with it yet;
+    an unreadable comment list writes nothing (result unknown)."""
     try:
         with open(LINEAR_KEY, encoding="utf-8") as f:
             token = f.read().strip()
     except OSError:
         return "no Linear key at %s: report only in this run" % LINEAR_KEY
-    q = {"query": "mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b}){success}}",
-         "variables": {"i": issue_id, "b": body}}
-    req = urllib.request.Request(LINEAR_URL, data=json.dumps(q).encode(),
-                                 headers={"Content-Type": "application/json", "Authorization": token})
+    if key:
+        marker = "`agent-key: %s`" % key
+        try:
+            res = call(token, "query($i:String!){issue(id:$i){comments(first:250){nodes{body}}}}", {"i": issue_id})
+            if res.get("errors"):  # e.g. a key without Read: the run output says so
+                raise ValueError(json.dumps(res["errors"])[:300])
+            nodes = res["data"]["issue"]["comments"]["nodes"]
+        except Exception as e:  # noqa: BLE001
+            return "Linear error: cannot read comments (%s); result unknown, nothing written" % e
+        if any(marker in (n.get("body") or "") for n in nodes):
+            return "posted to Linear (already, key %s)" % key
+        body = body.rstrip("\n") + "\n\n" + marker
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            res = json.loads(r.read().decode())
+        res = call(token, "mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b}){success}}",
+                   {"i": issue_id, "b": body})
     except Exception as e:  # noqa: BLE001
-        return "Linear error: %s" % e
+        return "Linear error: %s" % e + ("; result unknown, the next run with key %s writes only if missing"
+                                         % key if key else "")
     ok = ((res.get("data") or {}).get("commentCreate") or {}).get("success")
     return "posted to Linear" if ok else "Linear refused: %s" % json.dumps(res.get("errors"))[:300]
 
@@ -665,7 +684,8 @@ def main(argv=None):
     if not a.no_save:
         save_history(a.history, cur)
     if not a.no_post and (regs or prev is None):
-        print("\n" + post_linear(key["report_issue"]["id"], text))
+        print("\n" + post_linear(key["report_issue"]["id"], text,
+                                  key="eval:%s:%s" % (a.suite, run.get("id") or cur.get("run") or "bez-id")))
     failed = regs or any(c["verdict"] == "FAIL" for c in cur["cases"].values())
     if a.suite != "base":  # the task-cost comment belongs to the weekly base suite only
         return 1 if failed else 0
@@ -678,9 +698,10 @@ def main(argv=None):
     print("\n" + cost_text)
     stamp = os.path.join(os.path.dirname(a.history), "cost-posted")
     if not a.no_post and cost_due(stamp):  # HOM-175: weekly, whatever the grading verdict
-        res = post_linear(key["report_issue"]["id"], cost_text)
+        week = "%d-W%02d" % datetime.date.today().isocalendar()[:2]
+        res = post_linear(key["report_issue"]["id"], cost_text, key="eval-koszt:%s" % week)
         print("\n" + res)
-        if res == "posted to Linear":
+        if res.startswith("posted to Linear"):
             cost_posted(stamp)
     return 1 if failed else 0
 

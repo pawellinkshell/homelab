@@ -392,5 +392,50 @@ class JevNotes(unittest.TestCase):
             self.assertEqual(r.load()["ostatni"], "h")
 
 
+class LinearKey(unittest.TestCase):
+    """HOM-548: same key twice = one issue and one ask; a timeout after the write does not repeat."""
+
+    def fake_linear(self, timeout_once=False):
+        issues, comments, state = [], [], {"timeout": timeout_once}
+
+        def linear(query, variables=None):
+            if "issues(filter: $f" in query:
+                m = variables["f"]["description"]["contains"]
+                return {"issues": {"nodes": [i for i in issues if m in i["description"]]}}
+            if "team(id:" in query:
+                return {"team": {"id": "t", "labels": {"nodes": []}}}
+            if "issueCreate" in query:
+                n = len(issues) + 1
+                issues.append({"id": f"id{n}", "identifier": f"HOM-{n}", "url": f"u{n}",
+                               "description": variables["i"]["description"]})
+                return {"issueCreate": {"issue": issues[-1]}}
+            if "comments(first" in query:
+                return {"issue": {"comments": {"nodes": [{"body": b} for i, b in comments
+                                                         if i == variables["id"]]}}}
+            if "commentCreate" in query:
+                comments.append((variables["i"]["issueId"], variables["i"]["body"]))
+                if state.pop("timeout", False):
+                    raise TimeoutError("timed out")
+                return {"commentCreate": {"success": True}}
+            raise AssertionError(query)
+        return linear, issues, comments
+
+    def test_same_key_one_issue_one_ask(self):
+        linear, issues, comments = self.fake_linear(timeout_once=True)
+        with mock.patch.object(r, "linear", linear):
+            with self.assertRaises(TimeoutError):
+                r.linear_issue("T", "D", "ask", key="renowacja:x:abc")
+            self.assertEqual(r.linear_issue("T", "D", "ask", key="renowacja:x:abc"), ("HOM-1", "u1"))
+            self.assertEqual(r.linear_issue("T", "D", "ask", key="renowacja:x:abc"), ("HOM-1", "u1"))
+            r.linear_issue("T", "D", key="renowacja:x:def")
+        self.assertEqual(len(issues), 2)
+        self.assertEqual(len(comments), 1)
+        self.assertTrue(issues[0]["description"].endswith("`agent-key: renowacja:x:abc`"))
+
+    def test_stack_key_uses_newest_commit(self):
+        self.assertEqual(r.stack_key("renowacja", "jellyfin", {"commits": ["a" * 40, "b" * 40]}),
+                         "renowacja:jellyfin:" + "b" * 12)
+
+
 if __name__ == "__main__":
     unittest.main()

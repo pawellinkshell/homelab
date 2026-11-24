@@ -169,8 +169,9 @@ class Cykl(unittest.TestCase):
         self.calls.append(("cezar", method, path, body))
         return json.dumps({"id": "run-1"})
 
-    def fake_issue(self, title, body):
+    def fake_issue(self, title, body, key):
         self.calls.append(("issue", title))
+        self.keys = getattr(self, "keys", []) + [key]
         return "HOM-999"
 
     def fake_ledger(self, skan, **data):
@@ -207,6 +208,7 @@ class Cykl(unittest.TestCase):
         self.assertEqual(h.cykl(), 0)
         kinds = [c[0] for c in self.calls]
         self.assertEqual(kinds, ["cezar", "issue", "ledger"])
+        self.assertTrue(self.keys[0].startswith("higiena:"))
         ev = self.calls[-1][2]
         self.assertEqual((ev["issue"], ev["potwierdzone"], ev["run"]), ("HOM-999", 1, "run-1"))
         self.assertNotIn("run", self.state())
