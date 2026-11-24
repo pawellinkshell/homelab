@@ -15,6 +15,11 @@ Usage: eb_sync.py            daily loop (05:30 local time)
        eb_sync.py --once [bank ...]
        eb_sync.py --przelewy [--proba] [first day]
                              merge own transfers (HOM-545) since that day; --proba lists only
+       eb_sync.py --duplikaty [--proba]
+                             delete copies of statement history (HOM-603); --proba lists only
+       eb_sync.py --zgody [--proba]
+                             save consents given in the importer as bank files (HOM-603);
+                             every run does both on its own
        eb_sync.py --adopt <bank> "<bank name in the importer>" <first day> [currency]
                              after the owner's first import of a new bank in the importer:
                              save its newest job (sessions, account map) as <bank>.json
@@ -138,7 +143,11 @@ def adopt(bank, importer_name, first_day, currency=None, jobs_dir=None, base_dir
                                           datetime.date.fromtimestamp(best[0]).isoformat())
     definition = {"nazwa": best[1]["enable_banking_bank"], "od": first_day, "waluta": currency,
                   "zgoda_do": (created + datetime.timedelta(days=CONSENT_DAYS)).isoformat(), "config": best[1]}
-    path = os.path.join(base_dir, bank + ".json")
+    return write_definition(bank, definition, base_dir)
+
+
+def write_definition(bank, definition, base_dir=None):
+    path = os.path.join(base_dir or BASE_DIR, bank + ".json")
     fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # holds bank session ids
     with os.fdopen(fd, "w") as f:
         json.dump(definition, f, ensure_ascii=False, indent=1)
@@ -339,6 +348,7 @@ def to_leg(group, split):
         "ext": split.get("external_id") or "", "url": split.get("external_url") or "",
         "utworzono": str(group["attributes"].get("created_at") or ""),
         "splity": len(group["attributes"]["transactions"]), "opis": str(split.get("description") or "")[:60],
+        "ref": str(split.get("internal_reference") or ""),  # the importer puts the Enable Banking account uid here
     }
 
 
@@ -557,6 +567,197 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             "niepewne": sorted({x["gid"] for _, g in uncertain for x in g}, key=int)}
 
 
+# --- copies of statement history (HOM-603) -----------------------------------------
+# History before a bank's "od" came from statements (CSV, no bank ids). An import in the
+# importer by hand (first link of a bank, renewed consent) downloads up to 90 days back, so
+# every older payment arrives a second time. Such a copy: from the bank feed (internal reference
+# = Enable Banking uid of the account), dated before "od", one split, and a statement entry on
+# the same account, same side, same amount within PAIR_DAYS. Every run checks again (no state).
+
+COPY_LOOKBACK = 120   # days before "od" that a hand import can reach (the importer asks for 90)
+
+
+def feed_accounts(banks):
+    """{EB uid: (Firefly account, bank, first day)} for every linked account."""
+    out = {}
+    for bank, d in banks.items():
+        for uid, acc in d["config"]["accounts"].items():
+            out[str(uid)] = (str(acc), bank, datetime.date.fromisoformat(d["od"]))
+    return out
+
+
+def spots(leg):
+    """(account, side) pairs a leg books on: "-" money out, "+" money in."""
+    if leg["typ"] == "transfer":
+        return [(leg["z"], "-"), (leg["do"], "+")]
+    return [(leg["konto"], "-" if leg["typ"] == "withdrawal" else "+")]
+
+
+def plan_copies(legs, feeds):
+    """(copies to delete, uncertain groups). A group of same account, side, amount and currency
+    whose dates chain within PAIR_DAYS is deleted only when copies and statement entries pair
+    one to one in date order; any other mix is uncertain and stays for a person."""
+    accounts = {acc for acc, _, _ in feeds.values()}
+    copies, originals = {}, {}
+    for leg in legs:
+        feed = feeds.get(leg["ref"])
+        for acc, side in spots(leg):
+            if acc not in accounts:
+                continue
+            key = (acc, side, leg["gr"], leg["waluta"])
+            if feed and feed[0] == acc:
+                if (leg["typ"] in ("withdrawal", "deposit") and leg["splity"] == 1 and not leg["url"]
+                        and leg["data"] < feed[2]):
+                    copies.setdefault(key, []).append(leg)
+            else:
+                originals.setdefault(key, []).append(leg)
+    drop, uncertain = [], []
+    for key, mine in copies.items():
+        tagged = by_date([dict(x, _copy=True) for x in mine] + list(originals.get(key, [])))
+        chains, last = [], None
+        for x in tagged:
+            if last is None or (x["data"] - last).days > PAIR_DAYS:
+                chains.append([])
+            chains[-1].append(x)
+            last = x["data"]
+        for chain in chains:
+            c = [x for x in chain if x.get("_copy")]
+            o = [x for x in chain if not x.get("_copy")]
+            if not c or not o:
+                continue  # no statement entry: a payment the statements missed, keep it
+            if len(c) == len(o) and all(near(a, b) for a, b in zip(c, o)):
+                drop.extend(c)
+            else:
+                uncertain.append(chain)
+    clean = lambda x: {k: v for k, v in x.items() if k != "_copy"}
+    return [clean(x) for x in by_date(drop)], [[clean(x) for x in g] for g in uncertain]
+
+
+def drop_copies(banks, today, token, since, ff=ff_call, dry=False):
+    """Delete copies of statement history. "odjete" = per bank, deleted copies created since
+    `since` (not new on the tile). Details go to the log only."""
+    feeds = feed_accounts(banks)
+    if not feeds:
+        return {"usuniete": 0, "odjete": {}, "niepewne": []}
+    acc_bank = {acc: bank for acc, bank, _ in feeds.values()}
+    start = min(f for _, _, f in feeds.values()) - datetime.timedelta(days=COPY_LOOKBACK)
+    end = max(f for _, _, f in feeds.values()) + datetime.timedelta(days=PAIR_DAYS + 1)
+    legs = fetch_legs(acc_bank, start, min(end, today + datetime.timedelta(days=1)), token, ff)
+    drop, uncertain = plan_copies(legs, feeds)
+    names, fresh = {}, {}
+    for leg in drop:
+        log(f"duplikaty: {'[próba] ' if dry else ''}usuwam kopię historii {describe(leg, names)}")
+        if not dry:
+            ff("DELETE", f"/transactions/{leg['gid']}", token)
+            if created_since(leg, since):
+                count(leg["konto"], acc_bank, fresh)
+    for group in uncertain:
+        log("duplikaty: NIEPEWNE: " + " · ".join(describe(x, names) for x in group))
+    return {"usuniete": 0 if dry else len(drop), "odjete": fresh,
+            "niepewne": sorted({x["gid"] for g in uncertain for x in g if x["ref"] in feeds}, key=int)}
+
+
+# --- consents given in the importer (HOM-603) ---------------------------------------
+# The owner links a bank or renews a consent in the importer; its job (sessions, account map)
+# lands in JOBS_DIR. Each run saves such a job as the bank definition: a renewal (it maps an
+# account a definition already has) keeps "od" and the name, a new bank gets "od" = the day
+# after its last statement entry, so the hand import's older copies are dropped above.
+
+def job_created(cfg, mtime):
+    text = str(cfg.get("created_at") or "")
+    try:
+        return datetime.datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        return mtime
+
+
+def consent_start(d):
+    """When the definition's consent was given (seconds); legacy files only know the day."""
+    if d.get("zgoda_od"):
+        return float(d["zgoda_od"])
+    try:
+        day = datetime.date.fromisoformat(d.get("zgoda_do") or "") - datetime.timedelta(days=CONSENT_DAYS)
+    except ValueError:
+        return 0.0
+    return datetime.datetime.combine(day, datetime.time.max).timestamp()
+
+
+def bank_key(name, taken):
+    import unicodedata
+    word = (name.split() or ["bank"])[0]
+    key = re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode().lower()) or "bank"
+    out, n = key, 2
+    while out in taken:
+        out, n = f"{key}-{n}", n + 1
+    return out
+
+
+def first_day_for(accounts, uids, created, token, ff=ff_call):
+    """Day after the last entry on these accounts that did not come from this consent's feed."""
+    day = datetime.date.fromtimestamp(created)
+    legs = fetch_legs(accounts, day - datetime.timedelta(days=COPY_LOOKBACK), day + datetime.timedelta(days=1), token, ff)
+    other = [x["data"] for x in legs if x["ref"] not in uids]
+    return (max(other) + datetime.timedelta(days=1)) if other else day - datetime.timedelta(days=CONSENT_DAYS + 1)
+
+
+def adopt_new(banks, token, ff=ff_call, jobs_dir=None, base_dir=None, dry=False):
+    """Save consents the owner gave in the importer. Returns [(bank, "nowy"|"odnowiony"|problem)]."""
+    jobs_dir = jobs_dir or JOBS_DIR
+    known = {json.dumps(s, sort_keys=True) for d in banks.values() for s in d["config"]["enable_banking_sessions"]}
+    newest = {}
+    for name in job_files(jobs_dir):
+        path = os.path.join(jobs_dir, name)
+        try:
+            with open(path) as f:
+                cfg = json.load(f).get("configuration") or {}
+            mtime = os.path.getmtime(path)
+        except (OSError, ValueError, AttributeError):
+            continue
+        sessions = cfg.get("enable_banking_sessions") or []
+        accounts = cfg.get("accounts") or {}
+        if (cfg.get("flow") != "eb" or not sessions or not isinstance(accounts, dict) or not accounts
+                or not all(str(v).isdigit() and int(v) > 0 for v in accounts.values())
+                or all(json.dumps(s, sort_keys=True) in known for s in sessions)):
+            continue
+        accs = frozenset(str(v) for v in accounts.values())
+        created = job_created(cfg, mtime)
+        if accs not in newest or created > newest[accs][0]:
+            newest[accs] = (created, cfg)
+    out = []
+    taken = set(banks)
+    try:
+        taken |= {n[:-5] for n in os.listdir(base_dir or BASE_DIR) if n.endswith(".json")}
+    except OSError:
+        pass
+    for accs, (created, cfg) in sorted(newest.items(), key=lambda kv: kv[1][0]):
+        owners = [b for b, d in banks.items() if accs & {str(v) for v in d["config"]["accounts"].values()}]
+        until = (datetime.date.fromtimestamp(created) + datetime.timedelta(days=CONSENT_DAYS)).isoformat()
+        if len(owners) > 1:
+            out.append((owners[0], "zgoda obejmuje konta kilku banków: " + ", ".join(owners)))
+            continue
+        if owners:
+            bank, old = owners[0], banks[owners[0]]
+            if created <= consent_start(old):
+                continue  # an older job than the consent in use
+            definition = dict(old, config=cfg, zgoda_do=until, zgoda_od=created)
+            kind = "odnowiony"
+        else:
+            if not token:
+                continue
+            bank = bank_key(str(cfg.get("enable_banking_bank") or "bank"), taken)
+            first = first_day_for(accs, {str(u) for u in cfg["accounts"]}, created, token, ff)
+            definition = {"nazwa": cfg.get("enable_banking_bank") or bank, "od": first.isoformat(), "waluta": None,
+                          "zgoda_do": until, "zgoda_od": created, "config": cfg}
+            kind = "nowy"
+            taken.add(bank)
+        log(f"zgody: {'[próba] ' if dry else ''}{bank} {kind}, od {definition['od']}, zgoda do {until}")
+        if not dry:
+            write_definition(bank, definition, base_dir)
+            banks[bank] = definition
+        out.append((bank, kind))
+    return out
+
+
 # --- account list for the Homepage tile "Enable Banking" (HOM-538) ------------------
 # Only names: the Firefly account name and the last 4 digits of its number. Bank definitions
 # hold session ids; they stay here and are never mounted into hoststats.
@@ -641,13 +842,19 @@ def save_state(state, path=None):
     os.replace(tmp, path)
 
 
-def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_summary):
+def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_summary, copies=drop_copies,
+        consents=adopt_new):
     now = time.time() if now is None else now
     today = datetime.date.fromtimestamp(now)
     secret, token = os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")
     state = load_state()
     old = state.get("banki") or {}
     banks, problems = load_banks()
+    zgody = []
+    try:
+        zgody = consents(banks, token)
+    except Exception as exc:  # the banks already linked still download
+        log("BŁĄD zapisu zgód: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
     result = {}
     for bank, text in problems.items():
         result[bank] = {"nazwa": bank, "wynik": "blad", "blad": text, "ts": now,
@@ -681,7 +888,18 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_sum
         log("BŁĄD listy kont: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
     state = {"ts": state.get("ts") if only else now, "banki": result,
              "konta": {b: v for b, v in konta.items() if b in banks}}
+    if zgody:
+        state["zgody"] = [{"bank": b, "co": k, "ts": now} for b, k in zgody]
     if token and banks:
+        try:
+            dup = copies(banks, today, token, now)
+            for bank, n in dup.pop("odjete", {}).items():
+                if bank in result and bank in banks and (not only or bank in only):
+                    result[bank]["nowe"] = max(0, result[bank].get("nowe", 0) - n)
+            state["duplikaty"] = dup
+        except Exception as exc:  # retried by the next run
+            state["duplikaty"] = {"blad": scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200]}
+            log("BŁĄD duplikatów: " + state["duplikaty"]["blad"])
         try:
             own = merge(banks, today, token, now)
             # A merged or deleted copy is not a new transaction on the tile.
@@ -742,7 +960,7 @@ def seconds_until_next_run(now):
 
 
 def main(argv):
-    if argv and argv[0] in ("--once", "--przelewy"):
+    if argv and argv[0] in ("--once", "--przelewy", "--duplikaty", "--zgody"):
         try:
             with run_lock():
                 return main_locked(argv)
@@ -771,6 +989,18 @@ def main_locked(argv):
         out = reconcile(banks, datetime.date.today(), os.environ.get("FIREFLY_TOKEN", ""), time.time(),
                         start=start, dry=dry)
         out.pop("odjete", None)
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
+    if argv and argv[0] == "--duplikaty":
+        # --duplikaty [--proba]: delete copies of statement history now; --proba lists only
+        out = drop_copies(load_banks()[0], datetime.date.today(), os.environ.get("FIREFLY_TOKEN", ""), time.time(),
+                          dry="--proba" in argv)
+        out.pop("odjete", None)
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
+    if argv and argv[0] == "--zgody":
+        # --zgody [--proba]: save consents given in the importer now; --proba lists only
+        out = adopt_new(load_banks()[0], os.environ.get("FIREFLY_TOKEN", ""), dry="--proba" in argv)
         print(json.dumps(out, ensure_ascii=False))
         return 0
     if argv and argv[0] == "--adopt":

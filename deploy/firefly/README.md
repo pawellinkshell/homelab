@@ -64,7 +64,7 @@ Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Py
 | Wynik importu | zadania importera w wolumenie `firefly_importer_jobs` (kasowane po 14 dniach) |
 | Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` i `GET /api/finanse/banki`. Pole `konta` = lista kont każdego banku dla kafelka „Enable Banking — panel” ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)): nazwa konta w Firefly i najwyżej 4 ostatnie cyfry numeru; bez sesji, identyfikatorów rachunków Enable Banking i pełnych numerów (pliki banków z `base` nie trafiają do hoststats) |
 
-Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie. Blokada pliku ([HOM-549](https://linear.app/pawel-linkshell-homelab/issue/HOM-549)): bieg dzienny, `--once` i `--przelewy` biorą wspólną, nieblokującą blokadę `fcntl.flock` na `stan/eb-sync.lock`; drugi bieg w tym samym czasie kończy się komunikatem „inny bieg eb_sync trwa” i kodem 3, nic nie pobiera ani nie zapisuje (bieg dzienny pomija wtedy przebieg do następnej pory). Blokadę zwalnia system, gdy proces się kończy.
+Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie. Blokada pliku ([HOM-549](https://linear.app/pawel-linkshell-homelab/issue/HOM-549)): bieg dzienny, `--once`, `--przelewy`, `--duplikaty` i `--zgody` biorą wspólną, nieblokującą blokadę `fcntl.flock` na `stan/eb-sync.lock`; drugi bieg w tym samym czasie kończy się komunikatem „inny bieg eb_sync trwa” i kodem 3, nic nie pobiera ani nie zapisuje (bieg dzienny pomija wtedy przebieg do następnej pory). Blokadę zwalnia system, gdy proces się kończy.
 
 ```sh
 cd /opt/firefly
@@ -75,14 +75,20 @@ docker compose exec bank-sync python /app/eb_sync.py --once ing    # tylko jeden
 
 Banki ograniczają liczbę pobrań bez udziału właściciela, zwykle do 4 na dobę na rachunek (PSD2). Jedno pobranie dziennie mieści się w limicie, ale kilka ręcznych `--once` tego samego dnia kończy się błędem `429 Too Many Requests` (test 2026-11-12, ING po czwartym pobraniu). Kafelek pokazuje wtedy „bank ogranicza liczbę pobrań na dobę”; następne dzienne pobranie nadrabia zaległość, bo obejmuje 7 dni.
 
-Nowy bank albo odnowiona zgoda: właściciel robi pierwszy import w importerze (wybór banku, zgoda, przypisanie rachunków). Potem agent zapisuje definicję z ostatniego zadania importera:
+Nowy bank albo odnowiona zgoda: właściciel robi import w importerze (wybór banku, zgoda, przypisanie rachunków). Resztę robi `bank-sync` sam przy każdym przebiegu ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)):
+
+- **zgody**: zadanie importera z sesją Enable Banking, której nie ma w żadnej definicji, i z przypisanymi kontami zapisuje się jako definicja banku (`importer/eb/base/<bank>.json`, prawa 600). Jeśli mapuje konto, które ma już jakaś definicja, to odnowienie: zostają `od`, nazwa i waluta, zmieniają się sesje, konta i `zgoda_do` (data zadania + 89 dni), a `zgoda_od` zapamiętuje chwilę zgody, więc starsze zadania nie cofną odnowienia. Inaczej to nowy bank: nazwa pliku z pierwszego słowa nazwy banku (`mBank S.A.` → `mbank`), `od` = dzień po ostatnim wpisie na tych kontach, który nie przyszedł z tej zgody (czyli po końcu historii z wyciągu), a bez takich wpisów 90 dni przed zgodą. Zadanie mapujące konta kilku banków nie zapisuje nic (błąd w logu). Nowy bank pobiera się już w tym samym przebiegu; `eb-sync.json` ma wtedy `zgody` (bank, „nowy”/„odnowiony”);
+- **duplikaty**: import ręczny sięga 90 dni wstecz, więc płatności sprzed `od` przychodzą drugi raz, obok historii z wyciągu (wyciąg nie ma id banku, importer ich nie rozpozna). Kopia = wpis z banku (pole `internal_reference` = uid rachunku w Enable Banking z definicji), data przed `od`, jedna pozycja, bez linku do dokumentu. Usuwana, gdy na tym samym koncie, po tej samej stronie (wydatek albo wpływ, także strona przelewu), z tą samą kwotą i walutą jest wpis z wyciągu najwyżej 3 dni dalej, a w grupie takich wpisów kopie i wpisy z wyciągu łączą się po kolei według dat jeden do jednego. Kopia bez wpisu z wyciągu zostaje (płatność, której wyciąg nie miał); inna liczba kopii i wpisów to „NIEPEWNE” w logu i nic się nie zmienia. Przebieg sprawdza 120 dni przed `od` każdego banku, bez pliku stanu. `eb-sync.json` ma `duplikaty` (`usuniete`, `niepewne` = numery grup), bez kwot; usunięte kopie z tego przebiegu nie liczą się do „nowych”.
 
 ```sh
-# <bank> = nazwa pliku; "<nazwa>" = fragment nazwy banku z importera; data = pierwszy dzień pobierania
+docker compose exec bank-sync python /app/eb_sync.py --zgody --proba        # lista zgód do zapisania, bez zmian
+docker compose exec bank-sync python /app/eb_sync.py --duplikaty --proba    # lista kopii do usunięcia, bez zmian
+docker compose exec bank-sync python /app/eb_sync.py --duplikaty            # usuń teraz (przed: pg_dump)
+# ręcznie, gdy zapis automatyczny nie pasuje: <bank> = nazwa pliku; "<nazwa>" = fragment nazwy z importera
 docker compose exec bank-sync python /app/eb_sync.py --adopt alior "Alior" 2026-11-20 PLN
 ```
 
-Pierwszy dzień ustaw na dzień po końcu historii wczytanej z wyciągu: wpisy z wyciągów nie mają identyfikatorów banku, więc nakładający się zakres dałby duplikaty. Walutę podaj tylko wtedy, gdy bank ma jeden rachunek i może oddać płatność w innej walucie (PayPal): `bank-sync` przelicza ją wtedy po kursie NBP i oznacza tagiem `kurs-szacowany`.
+Walutę w definicji (`waluta`) wpisz tylko wtedy, gdy bank ma jeden rachunek i może oddać płatność w innej walucie (PayPal): `bank-sync` przelicza ją wtedy po kursie NBP i oznacza tagiem `kurs-szacowany`. Zapis automatyczny jej nie ustawia.
 
 ### Przelewy między własnymi kontami (HOM-545)
 
@@ -182,6 +188,6 @@ Renovate otwiera PR z nową wersją obrazów (`renovate.json`: tagi `version-X.Y
 2. Skopiuj `docker-compose.yml`, `cron.py`, `eb_sync.py`, `dokumenty.py`, `paragony.py`, `paragony.js`, `nakladka/`, `ts-config/serve.json`. Załóż katalogi jako użytkownik 1000, zanim ruszy `docker compose up`: `mkdir -p pgdata importer/eb/run ts-state stan/nakladka stan/paragony` (755) i `mkdir -m 700 -p importer/eb/base`. Gdy brakuje pliku `eb_sync.py` albo katalogu `stan`, Docker tworzy je sam jako katalogi `root` i `bank-sync` nie działa (ten sam błąd co przy `eb-private.pem`).
 3. `.env` (600) według `.env.example`, w tym `FIREFLY_AUTOIMPORT_SECRET`; `docker compose up -d`.
 4. Zarejestruj pierwsze konto, ustaw PLN jako walutę główną, wystaw tokeny i wpisz je do obu plików `.env`.
-5. Banki: właściciel podłącza każdy bank w importerze, agent zapisuje definicję (`--adopt`, sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
+5. Banki: właściciel podłącza każdy bank w importerze, `bank-sync` zapisuje definicję sam przy następnym przebiegu (sekcja „Dzienne pobieranie z banków”). Bez definicji `bank-sync` działa i nic nie pobiera.
 
 Test 2026-11-11: `/health` Firefly III zwraca 200 (importer nie ma już portu w LAN, jego stan pokazuje `docker compose ps`), API `/api/v1/about` odpowiada z tokenem, widżet Homepage pokazuje salda, waluta główna PLN.

@@ -403,11 +403,11 @@ HINTS = {"28": {"revolut"}, "721": {"pko", "1692"}, "715": {"pko", "4455"}, "15"
 SINCE = datetime.datetime(2026, 11, 24, 5, 30).timestamp()
 
 
-def split(jid, kind, day, amount, src, dst, text="", ext=None, url=None):
+def split(jid, kind, day, amount, src, dst, text="", ext=None, url=None, ref=None):
     return {"transaction_journal_id": str(jid), "type": kind, "date": f"{day}T00:00:00+01:00", "amount": amount,
             "currency_code": "PLN", "source_id": str(src), "destination_id": str(dst), "description": text,
             "source_name": "", "destination_name": "", "external_id": ext if ext is not None else f"x{jid}",
-            "external_url": url}
+            "external_url": url, "internal_reference": ref}
 
 
 def group(gid, *splits, created="2026-11-23T05:30:00+01:00"):
@@ -679,6 +679,124 @@ class AccountSummary(Sandbox):
             text = f.read()
         self.assertNotIn("sess", text)
         self.assertNotIn("u1", text)
+
+
+class Copies(Sandbox):
+    """HOM-603: a hand import in the importer downloads 90 days back; copies of statement
+    history are deleted, payments the statements missed stay."""
+    BANKS = {"alior": dict(bank(first="2026-11-07", accounts={"a1": 16}), nazwa="Alior Bank"),
+             "erste": dict(bank(first="2026-11-12", accounts={"e1": 15}), nazwa="Erste")}
+    TODAY = datetime.date(2026, 11, 24)
+
+    def history(self):
+        return [  # statements (no internal reference)
+            group(1, split(1, "withdrawal", "2026-10-02", "-45.10", 16, 900, "Biedronka")),
+            group(2, split(2, "transfer", "2026-10-10", "6000", 16, 15, "Przelew własny")),
+            group(3, split(3, "withdrawal", "2026-10-20", "-12", 16, 901, "Kawa")),
+            group(4, split(4, "withdrawal", "2026-10-21", "-12", 16, 901, "Kawa")),
+            group(5, split(5, "deposit", "2026-10-30", "100", 902, 16, "Zwrot")),
+            # hand import (Alior feed)
+            group(11, split(11, "withdrawal", "2026-10-03", "-45.10", 16, 903, "BIEDRONKA 123", ref="a1"),
+                  created="2026-11-24T20:20:00+01:00"),
+            group(12, split(12, "withdrawal", "2026-10-10", "-6000", 16, 904, "Przelew", ref="a1"),
+                  created="2026-11-24T20:20:00+01:00"),
+            group(13, split(13, "withdrawal", "2026-10-20", "-12", 16, 903, "KAWA", ref="a1")),
+            group(14, split(14, "withdrawal", "2026-10-25", "-77", 16, 903, "Brak w wyciągu", ref="a1")),
+            group(15, split(15, "deposit", "2026-10-30", "100", 902, 16, "Zwrot", ref="a1")),
+            group(16, split(16, "deposit", "2026-10-31", "100", 902, 16, "Zwrot 2", ref="a1")),
+            group(17, split(17, "withdrawal", "2026-11-10", "-45.10", 16, 903, "Po dniu od", ref="a1")),
+            group(18, split(18, "withdrawal", "2026-11-08", "-45.10", 16, 900, "Ręcznie, po od")),
+        ]
+
+    def test_plan(self):
+        ff = FakeFirefly(self.history(), {})
+        legs = e.fetch_legs(["15", "16"], datetime.date(2026, 7, 1), self.TODAY, TOKEN, ff)
+        drop, uncertain = e.plan_copies(legs, e.feed_accounts(self.BANKS))
+        # 11 and 12 match statements (12 matches the transfer's Alior side); 14 is not in the
+        # statements; 13 vs two coffees and 15+16 vs one refund are uncertain; 17 is after "od".
+        self.assertEqual([x["gid"] for x in drop], ["11", "12"])
+        self.assertEqual(sorted(sorted(x["gid"] for x in g) for g in uncertain), [["13", "3", "4"], ["15", "16", "5"]])
+
+    def test_delete_dry_and_tile_count(self):
+        ff = FakeFirefly(self.history(), {})
+        out = e.drop_copies(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff, dry=True)
+        self.assertEqual((out["usuniete"], [c for c in ff.calls if c[0] != "GET"]), (0, []))
+        out = e.drop_copies(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual([c[1] for c in ff.calls if c[0] == "DELETE"], ["/transactions/11", "/transactions/12"])
+        self.assertEqual((out["usuniete"], out["odjete"], out["niepewne"]), (2, {"alior": 2}, ["13", "15", "16"]))
+        again = e.drop_copies(self.BANKS, self.TODAY, TOKEN, SINCE, ff=ff)
+        self.assertEqual(again["usuniete"], 0)
+
+    def test_run_subtracts_deleted_copies(self):
+        self.put_bank("alior", self.BANKS["alior"])
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}):
+            state = e.run(now=SINCE, sync=lambda b, *a: {"nazwa": b, "wynik": "ok", "nowe": 21},
+                          merge=lambda *a: {}, accounts=lambda *a: {}, consents=lambda *a: [],
+                          copies=lambda *a: {"usuniete": 19, "odjete": {"alior": 19}, "niepewne": []})
+        self.assertEqual(state["banki"]["alior"]["nowe"], 2)
+        self.assertEqual(state["duplikaty"], {"usuniete": 19, "niepewne": []})
+
+
+class Consents(Sandbox):
+    """HOM-603: a bank linked or a consent renewed in the importer is saved by the next run."""
+
+    def job(self, name, created, bank_name="Alior Bank", sessions=("s2",), accounts=None):
+        cfg = {"flow": "eb", "enable_banking_bank": bank_name, "enable_banking_sessions": list(sessions),
+               "accounts": accounts or {"a2": 16}, "created_at": created}
+        with open(os.path.join(self.dirs["jobs"], name), "w") as f:
+            json.dump({"configuration": cfg}, f)
+
+    def test_renewal_keeps_first_day_and_name(self):
+        self.put_bank("alior", dict(bank(first="2026-11-07", accounts={"a1": 16}, enable_banking_sessions=["s1"]),
+                                    nazwa="Alior", zgoda_do="2027-02-21"))
+        self.job("daily.json", "2027-02-10T05:30:00+01:00", sessions=["s1"])    # daily run, known session
+        self.job("old.json", "2026-11-24T20:19:00+01:00", sessions=["s0"])       # older than the consent in use
+        banks = e.load_banks()[0]
+        self.assertEqual(e.adopt_new(banks, TOKEN), [])
+        self.job("renew.json", "2027-02-15T19:00:00+01:00")
+        self.assertEqual(e.adopt_new(banks, TOKEN, dry=True), [("alior", "odnowiony")])
+        self.assertEqual(e.load_banks()[0]["alior"]["config"]["enable_banking_sessions"], ["s1"])
+        self.assertEqual(e.adopt_new(banks, TOKEN), [("alior", "odnowiony")])
+        d = e.load_banks()[0]["alior"]
+        self.assertEqual((d["nazwa"], d["od"], d["zgoda_do"]), ("Alior", "2026-11-07", "2027-05-15"))
+        self.assertEqual(d["config"]["enable_banking_sessions"], ["s2"])
+        self.assertEqual(os.stat(os.path.join(self.dirs["base"], "alior.json")).st_mode & 0o777, 0o600)
+        self.assertEqual(e.adopt_new(e.load_banks()[0], TOKEN), [])  # saved: nothing new next run
+
+    def test_new_bank_starts_after_its_statements(self):
+        self.put_bank("pko", dict(bank(accounts={"k": 721}), nazwa="PKO"))
+        self.job("mbank.json", "2026-12-01T21:00:00+01:00", bank_name="mBank Spółka Akcyjna", accounts={"m1": 40})
+        ff = FakeFirefly([group(1, split(1, "withdrawal", "2026-11-28", "-5", 40, 900, "wyciąg")),
+                          group(2, split(2, "withdrawal", "2026-11-30", "-6", 40, 900, "z importu", ref="m1"))], {})
+        self.assertEqual(e.adopt_new(e.load_banks()[0], TOKEN, ff=ff), [("mbank", "nowy")])
+        d = e.load_banks()[0]["mbank"]
+        self.assertEqual((d["nazwa"], d["od"], d["zgoda_do"]), ("mBank Spółka Akcyjna", "2026-11-29", "2027-02-28"))
+
+    def test_new_bank_without_statements_keeps_everything(self):
+        self.job("x.json", "2026-12-01T21:00:00+01:00", bank_name="Santander", accounts={"s": 41})
+        self.assertEqual(e.adopt_new({}, TOKEN, ff=FakeFirefly([], {})), [("santander", "nowy")])
+        self.assertEqual(e.load_banks()[0]["santander"]["od"], "2026-09-02")
+
+    def test_unmapped_or_mixed_jobs_are_skipped(self):
+        self.put_bank("ing", bank(accounts={"i": 1}))
+        self.put_bank("pko", bank(accounts={"k": 721}))
+        self.job("unmapped.json", "2026-12-01T21:00:00+01:00", accounts={"x": 0})
+        self.job("mixed.json", "2026-12-01T21:00:00+01:00", accounts={"x": 1, "y": 721})
+        out = e.adopt_new(e.load_banks()[0], TOKEN, ff=FakeFirefly([], {}))
+        self.assertEqual(len(out), 1)
+        self.assertIn("kilku banków", out[0][1])
+        self.assertEqual(sorted(e.load_banks()[0]), ["ing", "pko"])
+
+    def test_run_downloads_a_new_bank_the_same_day(self):
+        self.job("x.json", "2026-11-24T05:00:00+01:00", bank_name="Santander", accounts={"s": 41})
+        seen = []
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}), \
+                mock.patch.object(e, "ff_call", FakeFirefly([], {})):
+            state = e.run(now=SINCE, sync=lambda b, *a: seen.append(b) or {"nazwa": b, "wynik": "ok", "nowe": 0},
+                          merge=lambda *a: {}, accounts=lambda *a: {}, copies=lambda *a: {},
+                          consents=lambda banks, t: e.adopt_new(banks, t, ff=FakeFirefly([], {})))
+        self.assertEqual(seen, ["santander"])
+        self.assertEqual(state["zgody"], [{"bank": "santander", "co": "nowy", "ts": SINCE}])
 
 
 class Lock(unittest.TestCase):

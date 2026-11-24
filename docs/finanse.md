@@ -18,8 +18,8 @@ Logujesz się swoim adresem e-mail. Hasło startowe i jego zmiana: [`deploy/fire
 | Revolut (PLN, waluty, kieszeń) | Enable Banking, codziennie, od 11.11.2026 | wyciągi CSV, po jednym na walutę | podłączone; historia od 2018 wczytana |
 | PayPal | Enable Banking, codziennie | raport aktywności CSV | podłączone; płatność w walucie przeliczana po kursie NBP (tag `kurs-szacowany`) |
 | VeloBank (dawniej Citi), karta kredytowa | Enable Banking, codziennie | wyciąg PDF, wpisy ręczne | podłączone; bank oddaje tylko spłaty, bez zakupów kartą |
-| Alior (PLN, EUR) | wyciąg CSV | wyciąg CSV | historia od 2017 wczytana; Enable Banking do podłączenia |
-| PKO BP, konto | wyciąg CSV | wyciąg CSV | historia od 2022 wczytana; Enable Banking do podłączenia |
+| Alior (PLN, EUR) | Enable Banking, codziennie, od 7.11.2026 | wyciąg CSV (do 6.11.2026) | podłączone 24.11.2026; historia od 2017 wczytana |
+| PKO BP, konto | Enable Banking, codziennie, od 16.11.2026 | wyciąg CSV | podłączone 23.11.2026; historia od 2022 wczytana |
 | PKO BP, karta kredytowa | wyciąg PDF z poczty, co miesiąc | wyciągi PDF z archiwum poczty | 52 wyciągi wczytane |
 | Erste (dawniej Santander), konto główne | Enable Banking, codziennie, od 12.11.2026 | wyciąg CSV (do 11.11.2026) | podłączone 23.11.2026; historia od 2021 wczytana |
 | Kredyt hipoteczny i raty 0% (Ikano, Alior, Santander Consumer, BNP Paribas) | zobowiązania w Firefly III; raty widać na kontach | — | opis: [Finanse: kredyty i raty](finanse-zobowiazania.md) |
@@ -61,11 +61,9 @@ Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️,
 1. Włącz Tailscale i otwórz [Import](https://finanse.tail5ef6d5.ts.net:8443). Bank odsyła przeglądarkę na adres HTTPS, dlatego nie da się tego zrobić spoza Tailscale.
 2. Wybierz **Enable Banking**, bank, zaloguj się w banku i potwierdź dostęp.
 3. Przypisz rachunki banku do kont w Firefly III i dokończ import.
-4. Daj znać agentowi. Agent zapisuje nową zgodę dla dziennego pobierania poleceniem `--adopt` ([`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”).
+4. Nic więcej. Najbliższe dzienne pobieranie (5:30) samo zapisuje zgodę: przy odnowieniu zostaje dotychczasowy pierwszy dzień, nowy bank zaczyna dzień po końcu historii z wyciągu. Kafelek pokazuje nową datę ważności zgody po tym przebiegu.
 
-Czekają na podłączenie: Alior i PKO BP.
-
-W importerze ustaw pierwszy dzień pobierania na dzień po końcu historii z wyciągu. Inaczej import zdubluje transakcje, które już są w Firefly III. Tak było w Erste: import od 28.08 nałożył się na historię z CSV (do 11.11), więc 79 duplikatów usunięto, a zostawiono wpisy z wyciągu.
+Import w importerze sięga 90 dni wstecz, więc płatności sprzed pierwszego dnia przychodzą drugi raz, obok historii z wyciągu. Dzienne pobieranie samo usuwa takie kopie, gdy na tym samym koncie jest wpis z wyciągu z tą samą kwotą najwyżej 3 dni dalej ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)). Płatność, której wyciąg nie miał, zostaje. Przypadki niejednoznaczne (np. dwie kawy po 12 zł, a kopia jedna) zostają bez zmian i trafiają do logu. Szczegóły: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”. Wcześniej trzeba było to robić ręcznie: w Erste 79 duplikatów, w Alior 19.
 
 ### Dostęp do importera
 
