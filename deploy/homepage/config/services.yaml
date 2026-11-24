@@ -209,6 +209,7 @@
         description: Banki pobierają się same codziennie o 05:30 · tu ręczny import wyciągów CSV i ponowne łączenie banku
         lan: brak
         tailscale: finanse.tail5ef6d5.ts.net:8443
+        siteMonitor: http://192.168.51.12:8180/zdrowie/firefly?uslugi=importer,bank-sync,tailscale
     - Enable Banking — panel:
         icon: mdi-bank
         href: https://enablebanking.com/cp/applications
