@@ -4,7 +4,7 @@ description: Smart home hubs on the LAN, how each reaches Home Assistant, and th
 domain: home
 code_refs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, scripts/smart-home/inwentarz.py, scripts/smart-home/dom.py, deploy/glos/docker-compose.yml, deploy/glos/slownik/pl.yaml, deploy/glos/generuj.py, deploy/glos/test_slownik.py, deploy/glos/przejecia.py, deploy/glos/zdania/pl/homelab.yaml, deploy/glos/ha-zdania/pl/homelab.yaml, deploy/pytania/serwer.py, deploy/pytania/docker-compose.yml]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/asystent-glosowy.md, docs/smart-home-inwentarz.md, deploy/glos/README.md, deploy/pytania/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Smart home (hubs → Home Assistant)
