@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T02:30:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -29,7 +29,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
 - M3: gitleaks in CI, `check_secrets.py`; outgoing text: gap HOM-524.
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
-- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: gap HOM-525.
+- M5: `pr-review` per SHA; PR text: `scripts/checks/check_pr_ci_claim.py` (a paragraph with „CI zielone” / „all checks passed” names the head SHA; step in „Etykiety PR” from main once the owner applies the workflow diff, HOM-526). M7: review limit; repeated error: gap HOM-525.
 - M6: text only; checked by the owner and the review.
 
 ## Check
