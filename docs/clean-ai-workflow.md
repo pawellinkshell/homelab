@@ -108,7 +108,7 @@ Analiza projektowa, nie wykonane testy.
 | WF-08 | limit 5 recenzji na PR, zakaz recenzji tego samego SHA, `onFail.max` w workflow Cezara, hook `powtorka-bledu.py` (ten sam błąd bez zmiany wejścia, [HOM-525](https://linear.app/pawel-linkshell-homelab/issue/HOM-525)) | brak |
 | WF-09 | [przekazanie pracy](agent-handoff.md): checkpoint w Linear, pamięć, wypchnięta gałąź | brak |
 | WF-10 | gitleaks w CI, `check_secrets.py`, hook `sekrety-wychodzace.py` dla treści wychodzącej (PR, komentarze, [HOM-524](https://linear.app/pawel-linkshell-homelab/issue/HOM-524)) | brak |
-| Ocena zmian workflow | [eval Cezara](agent-eval.md) | uruchamianie przy zmianie modelu lub promptu: [HOM-527](https://linear.app/pawel-linkshell-homelab/issue/HOM-527) |
+| Ocena zmian workflow | [eval Cezara](agent-eval.md) | workflow `agent-eval-rfc` po zmianie modelu lub promptu (typ `model-prompt` macierzy weryfikowalności, [HOM-527](https://linear.app/pawel-linkshell-homelab/issue/HOM-527)) |
 
 Polityka dla agentów (karta OKF) i wskazanie w `CLAUDE.md`: [HOM-534](https://linear.app/pawel-linkshell-homelab/issue/HOM-534), klasa C.
 
