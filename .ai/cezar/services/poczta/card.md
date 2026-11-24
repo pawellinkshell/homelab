@@ -13,12 +13,12 @@ stale_after: "2027-02-18"
 Context „Poczta” (`mail`) of domain papers-and-money. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Stack facts (mbsync, odsiew, Jev, reports, documents for Paperless and Firefly) live in card [mail](../../../okf/mail.md); this card does not copy them.
+- Stack facts live in OKF cards; this card does not copy them: archive, mbsync, accounts, webmail in [mail](../../../okf/mail.md); odsiew, Jev, reports, documents for Paperless and Firefly in [mail-odsiew](../../../okf/mail-odsiew.md); city break in [mail-travel](../../../okf/mail-travel.md); source cleanup in [mail-cleanup](../../../okf/mail-cleanup.md).
 - Events: mail fetched into the Maildir, labelled by odsiew, PDFs saved to `consume/poczta/*` for Paperless, the document queue for Firefly `dokumenty`, the daily report via the HA webhook. Names `mail.<noun>.<past verb>`.
-- Read only by design: the archive never sends, moves or deletes mail (except manual `sprzatanie` to the provider Trash, card [mail](../../../okf/mail.md)).
+- Read only by design: the archive never sends, moves or deletes mail (except manual `sprzatanie` to the provider Trash, card [mail-cleanup](../../../okf/mail-cleanup.md)).
 
 ## Do
-1. Read card [mail](../../../okf/mail.md) before a change in `deploy/poczta/`; update facts there, not here.
+1. Read card [mail](../../../okf/mail.md) and the narrower card that owns the changed file (`code_refs`: [mail-odsiew](../../../okf/mail-odsiew.md), [mail-travel](../../../okf/mail-travel.md), [mail-cleanup](../../../okf/mail-cleanup.md)) before a change in `deploy/poczta/`; update facts there, not here.
 2. A new carrier (file, folder, webhook) between odsiew and another service: add it to `events.yaml` here and to the consumer's folder.
 
 ## Don't
