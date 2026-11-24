@@ -76,6 +76,8 @@ TAG = "wspólne z partnerką"
 # eb_sync.py tags its own NBP estimate this way: that amount is not what the bank charged.
 KURS_SZACOWANY = "kurs-szacowany"
 NBP = "https://api.nbp.pl/api/exchangerates/rates/a/{kod}/{od}/{do}/?format=json"
+GRANICA_NBP = decimal.Decimal("0.10")   # a PLN payment without foreign fields: at most ±10% off NBP
+KOREKTA_DNI = 45                  # days after the receipt date that korekty_walut keeps looking
 RABATY = "rabaty i kupony"        # category of receipt-wide discounts (paragon_odczyt.DISCOUNTS)
 WYBORY = ("w", "j", "k")          # wspólne, tylko ja, tylko partnerka
 DOMYSLNY = "w"
@@ -112,7 +114,8 @@ CREATE TABLE IF NOT EXISTS wyslane (
   wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT);
 """
 # Columns added later; baza() adds the missing ones to an existing store.
-KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}   # HOM-532: NULL (same currency) | firefly | nbp
+# HOM-532: NULL (same currency) | firefly | nbp | nbp-final (no payment within KOREKTA_DNI)
+KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
 blokada = threading.Lock()
 
 
@@ -415,7 +418,9 @@ def kurs_nbp(kod, dzien, opener=urllib.request.urlopen):
 
 def kwota_z_firefly(tx_id, rec, kwota, opener=urllib.request.urlopen):
     """What the bank charged in PLN (grosze) for the linked card payment, or None: no single PLN
-    split, an NBP estimate of eb_sync, or a foreign amount that is not this receipt."""
+    split, an NBP estimate of eb_sync, or a foreign amount that is not this receipt. A PLN payment
+    without foreign fields counts only within GRANICA_NBP of the NBP estimate for the receipt day:
+    a wrong link must not set the amount (HOM-532 review)."""
     g = firefly(f"transactions/{int(tx_id)}", opener=opener).get("data") or {}
     splity = (g.get("attributes") or {}).get("transactions") or []
     if len(splity) != 1:
@@ -423,11 +428,19 @@ def kwota_z_firefly(tx_id, rec, kwota, opener=urllib.request.urlopen):
     t = splity[0]
     if str(t.get("currency_code") or "").upper() != "PLN" or KURS_SZACOWANY in (t.get("tags") or []):
         return None
+    waluta_ = str(rec.get("waluta")).upper()
     obca = str(t.get("foreign_currency_code") or "").upper()
-    if obca and (obca != str(rec.get("waluta")).upper()
+    if obca and (obca != waluta_
                  or abs(round(abs(decimal.Decimal(str(t.get("foreign_amount") or 0))) * 100) - kwota) > 1):
         return None
     gr = int(round(abs(decimal.Decimal(str(t["amount"]))) * 100))
+    if gr and not obca:
+        dzien = data_paragonu(rec)
+        szac = kwota * kurs_nbp(waluta_, dzien, opener)
+        if abs(gr - szac) > szac * GRANICA_NBP:
+            log(f"#{rec.get('dokument')}: płatność {zl(gr)} poza ±{GRANICA_NBP:.0%} od kursu NBP"
+                f" z {dzien:%d.%m.%Y} ({zl(int(szac.to_integral_value(decimal.ROUND_HALF_UP)))}), zostaje kurs NBP")
+            return None
     return gr or None
 
 
@@ -440,7 +453,7 @@ def przelicz(rec, podz, waluta_, opener=urllib.request.urlopen):
     if rec.get("firefly_tx"):
         try:
             pln = kwota_z_firefly(rec["firefly_tx"], rec, kwota, opener)
-        except (urllib.error.URLError, OSError, ValueError, KeyError, decimal.InvalidOperation) as e:
+        except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError, decimal.InvalidOperation) as e:
             log(f"Firefly #{rec.get('dokument')}: {type(e).__name__}: {str(e)[:120]}")
     if pln:
         zrodlo, kurs = "firefly", decimal.Decimal(pln) / kwota
@@ -621,12 +634,20 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
                 "ja": ja["name"], "partnerka": ona["name"], "waluta": waluta}
 
 
-def korekty_walut(db, dbp, opener=urllib.request.urlopen):
+def korekty_walut(db, dbp, opener=urllib.request.urlopen, dzis=None):
     """HOM-532: a receipt sent at the NBP rate is sent once more when its card payment is in
-    Firefly, so Spliit gets the amount the bank charged (kurs_zrodlo becomes firefly)."""
+    Firefly, so Spliit gets the amount the bank charged (kurs_zrodlo becomes firefly). Checked
+    up to KOREKTA_DNI days after the receipt date (that day included); later it becomes
+    nbp-final and is no longer polled."""
+    dzis = dzis or datetime.date.today()
     for r in db.execute("SELECT dokument, kwota_gr FROM wyslane WHERE stan = 'wyslano' AND kurs_zrodlo = 'nbp'").fetchall():
         try:
             rec, poz = paragon(dbp, r["dokument"])
+            if (dzis - data_paragonu(rec)).days > KOREKTA_DNI:
+                with db:
+                    db.execute("UPDATE wyslane SET kurs_zrodlo = 'nbp-final' WHERE dokument = ?", (r["dokument"],))
+                log(f"#{r['dokument']}: brak płatności we Firefly przez {KOREKTA_DNI} dni, zostaje kurs NBP")
+                continue
             if not rec.get("firefly_tx"):
                 continue
             kwota = podzial(rec, poz, wybory(db, r["dokument"], poz))["kwota"]
@@ -634,7 +655,7 @@ def korekty_walut(db, dbp, opener=urllib.request.urlopen):
                 continue
             w = wyslij(r["dokument"], db, dbp, opener)
             log(f"#{r['dokument']}: kurs z Firefly, {zl(r['kwota_gr'] or 0)} → {zl(w['podzial']['kwota'])}")
-        except (Blad, urllib.error.URLError, OSError, ValueError, KeyError, decimal.InvalidOperation) as e:
+        except (Blad, urllib.error.URLError, OSError, ValueError, KeyError, IndexError, decimal.InvalidOperation) as e:
             log(f"korekta waluty #{r['dokument']}: {type(e).__name__}: {str(e)[:120]}")
 
 

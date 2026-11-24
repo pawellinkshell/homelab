@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for paragony.py (HOM-332): python3 deploy/firefly/test_paragony.py"""
 import importlib.util
+import datetime
 import io
 import json
 import os
@@ -424,16 +425,47 @@ class Waluta(Baza):
 
     def test_correction_once_after_statement(self):
         w = p.wyslij(599, self.db, self.dbp, self.spliit)
-        p.korekty_walut(self.db, self.dbp, self.spliit)          # no payment linked yet: nothing
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))   # no payment linked yet
         self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
         self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
-        p.korekty_walut(self.db, self.dbp, self.spliit)
-        p.korekty_walut(self.db, self.dbp, self.spliit)          # already firefly: not again
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))   # already firefly
         self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 1)
         self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 6010)
         self.assertEqual(len(self.spliit.wydatki), 1)
         r = self.db.execute("SELECT kurs_zrodlo, kwota_gr FROM wyslane WHERE dokument = 599").fetchone()
         self.assertEqual(tuple(r), ("firefly", 6010))
+
+    def test_pln_payment_without_foreign_fields_only_near_nbp(self):
+        # NBP estimate 59.5168 zł; ±10% = 53.57..65.47 zł
+        for kwota, oczekiwana in (("-65.46", 6546), ("-53.57", 5357), ("-65.48", 5952), ("-53.56", 5952),
+                                  ("-120.00", 5952)):
+            self.linkuj({"currency_code": "PLN", "amount": kwota, "tags": [], "transaction_journal_id": "9"})
+            w = p.wyslij(599, self.db, self.dbp, self.spliit)
+            self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], oczekiwana, kwota)
+            r = self.db.execute("SELECT kurs_zrodlo FROM wyslane WHERE dokument = 599").fetchone()[0]
+            self.assertEqual(r, "firefly" if oczekiwana != 5952 else "nbp", kwota)
+
+    def test_correction_skips_payment_far_from_nbp(self):
+        p.wyslij(599, self.db, self.dbp, self.spliit)
+        self.linkuj({"currency_code": "PLN", "amount": "-120.00", "tags": [], "transaction_journal_id": "9"})
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
+        r = self.db.execute("SELECT kurs_zrodlo FROM wyslane WHERE dokument = 599").fetchone()[0]
+        self.assertEqual(r, "nbp")
+
+    def test_correction_stops_after_limit_days(self):
+        p.wyslij(599, self.db, self.dbp, self.spliit)            # receipt day 14.11.2026
+        ostatni = datetime.date(2026, 11, 14) + datetime.timedelta(days=p.KOREKTA_DNI)
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni)   # last day: still polled
+        zrodlo = lambda: self.db.execute("SELECT kurs_zrodlo FROM wyslane WHERE dokument = 599").fetchone()[0]
+        self.assertEqual(zrodlo(), "nbp")
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni + datetime.timedelta(days=1))
+        self.assertEqual(zrodlo(), "nbp-final")
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=ostatni + datetime.timedelta(days=2))
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
+        self.assertEqual(zrodlo(), "nbp-final")
 
     def test_no_nbp_rate_refuses(self):
         self.spliit.kurs = {}
