@@ -54,6 +54,7 @@
 [id="Media i pliki-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/image-multiple-outline.svg"); }
 [id="Smart home-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/home-automation.svg"); --hl-tint: 245 158 11; }
 #Finanse-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/cash-multiple.svg"); --hl-tint: 16 185 129; }
+[id="Kredyty i pożyczki-tab"] { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/hand-coin-outline.svg"); --hl-tint: 16 185 129; }
 #Dokumenty-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/file-document-multiple-outline.svg"); --hl-tint: 56 189 248; }
 #Zdrowie-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/heart-pulse.svg"); --hl-tint: 251 113 133; }
 #Infrastruktura-tab { --hl-icon: url("https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/server.svg"); }
@@ -67,6 +68,7 @@
 #myTab button[role="tab"] { --hl-mark: var(--hl-tint, var(--color-300)); }
 #myTab button[role="tab"][id="Smart home-tab"]::before,
 #myTab button[role="tab"][id="Finanse-tab"]::before,
+#myTab button[role="tab"][id="Kredyty i pożyczki-tab"]::before,
 #myTab button[role="tab"][id="Dokumenty-tab"]::before,
 #myTab button[role="tab"][id="Zdrowie-tab"]::before {
   background: rgb(var(--hl-tint));
@@ -76,10 +78,12 @@
 }
 html[data-hl-tab="Smart home"] { --hl-accent: 245 158 11; }
 html[data-hl-tab="Finanse"] { --hl-accent: 16 185 129; }
+html[data-hl-tab="Kredyty i pożyczki"] { --hl-accent: 16 185 129; }
 html[data-hl-tab="Dokumenty"] { --hl-accent: 56 189 248; }
 html[data-hl-tab="Zdrowie"] { --hl-accent: 251 113 133; }
 html[data-hl-tab="Smart home"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Finanse"] .services-group:not(.subgroup) .service-group-name,
+html[data-hl-tab="Kredyty i pożyczki"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Dokumenty"] .services-group:not(.subgroup) .service-group-name,
 html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
   color: rgb(var(--hl-accent));
@@ -281,7 +285,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
   display: none;
 }
 @media (max-width: 1023.98px) {
-  /* Dolny pasek: Start, Media, Dom, Finanse + „Więcej” (Dokumenty, Zdrowie, Infrastruktura,
+  /* Dolny pasek: Start, Media, Dom, Finanse + „Więcej” (Kredyty i pożyczki, Dokumenty, Zdrowie, Infrastruktura,
      Kopie i aktualizacje, Agenci, Audyt, Linki, szukanie) */
   html.hl-more #tabs {
     display: flex;
@@ -291,7 +295,7 @@ html[data-hl-tab="Zdrowie"] .services-group:not(.subgroup) .service-group-name {
     flex: 4 1 0;
     min-width: 0;
   }
-  html.hl-more #myTab li:has(#Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Audyt-tab, #Linki-tab) {
+  html.hl-more #myTab li:has([id="Kredyty i pożyczki-tab"], #Dokumenty-tab, #Zdrowie-tab, #Infrastruktura-tab, [id="Kopie i aktualizacje-tab"], #Agenci-tab, #Audyt-tab, #Linki-tab) {
     display: none;
   }
   html.hl-more #myTab button[role="tab"],
@@ -527,3 +531,12 @@ img.hl-logo.hl-logo-sm { width: 20px; height: 20px; border-radius: 5px; }
 .hl-salda .hl-salda-konto { padding-top: 2px; padding-bottom: 2px; }
 .hl-salda .hl-salda-nazwa { opacity: 0.85; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-salda .hl-salda-kwota[data-level="1"] { color: rgb(251 191 36); }
+
+/* Kafelki kredytów i pożyczek (HOM-540, custom.js): logo banku z obwódką — zielona = umowa
+   w Paperless, bursztynowa = brak umowy; kwota do spłaty wyróżniona. */
+li.hl-loan .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.85); }
+li.hl-loan[data-umowa="0"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb(245 158 11 / 0.95); }
+li.hl-loan .hl-loan-left { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+li.hl-loan .hl-bank-val { font-variant-numeric: tabular-nums; }
+li.hl-loan .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
+li.hl-loan .hl-loan-doc { display: block; padding: 0.1rem 0.5rem 0.1rem 2.5rem; font-size: 0.7rem; text-decoration: underline; text-underline-offset: 2px; opacity: 0.85; }

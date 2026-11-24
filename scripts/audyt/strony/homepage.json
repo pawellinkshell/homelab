@@ -261,6 +261,16 @@
      "—",
      "—"
     ],
+    "Kredyty i pożyczki / Zobowiązania w Firefly": [
+     "homepage (hoststats) + firefly (dokumenty → kredyty.py)",
+     "CT 109 krytyczne",
+     "8080",
+     "hoststats /api/finanse/kredyty/razem; za nim custom.js wstawia kafelek każdego kredytu: hoststats /api/finanse/kredyty (stan/kredyty.json z CT 101 :8185 co 60 s), logo hoststats /logo/<bank>.svg",
+     "serwer: Homepage → hoststats; przeglądarka: custom.js → hoststats",
+     "—",
+     "app-deploy homepage + firefly · obraz: Renovate",
+     "✅"
+    ],
     "Dokumenty i terminy / Paperless-ngx": [
      "paperless",
      "CT 101 docker",

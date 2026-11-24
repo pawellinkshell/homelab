@@ -222,6 +222,35 @@
         description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni
         # custom.js dopisuje tu listę banków ze zgodą: konta w Firefly i koniec zgody (HOM-538).
 
+- Kredyty i pożyczki:
+    # custom.js wstawia tu kafelek każdego aktywnego kredytu i pożyczki (HOM-540): logo banku,
+    # kwota do spłaty, liczba rat, umowa w Paperless; dane hoststats /api/finanse/kredyty
+    # (kontener dokumenty w /opt/firefly, stan/kredyty.json). Kotwicą jest kafelek „Zobowiązania
+    # w Firefly” — nie zmieniaj jego nazwy bez custom.js.
+    - Zobowiązania w Firefly:
+        icon: mdi-hand-coin-outline
+        href: http://192.168.51.12:8100/accounts/liabilities
+        description: "Lista zobowiązań · kwoty i raty liczone z Firefly co 30 min · kafelek kredytu otwiera transakcję z umową"
+        lan: 192.168.51.12:8100
+        tailscale: finanse.tail5ef6d5.ts.net
+        siteMonitor: http://192.168.51.12:8100/health
+        widget:
+          type: customapi
+          url: http://hoststats:8080/api/finanse/kredyty/razem
+          refreshInterval: 300000
+          display: list
+          mappings:
+            - field: razem
+              label: Do spłaty razem
+            - field: miesiecznie
+              label: Raty miesięcznie
+            - field: aktywne
+              label: Aktywne
+            - field: umowy
+              label: Umowy w Paperless
+            - field: stan
+              label: Stan
+
 - Dokumenty i terminy:
     - Paperless-ngx:
         icon: paperless-ngx.png

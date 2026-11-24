@@ -134,6 +134,8 @@ services:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     volumes:
       - ./dokumenty.py:/app/dokumenty.py:ro
+      # Loans for the Homepage tab „Kredyty i pożyczki” (HOM-540), state stan/kredyty.json.
+      - ./kredyty.py:/app/kredyty.py:ro
       # Firefly PAT `dokumenty-dopasowanie` and the Paperless token of `dopasowanie` (600, uid 1000).
       - ./sekrety/dokumenty-dopasowanie:/sekrety/firefly:ro
       - ./sekrety/paperless-dopasowanie:/sekrety/paperless:ro

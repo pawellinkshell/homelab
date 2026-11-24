@@ -1,0 +1,166 @@
+"""Loans and instalments for the Homepage tab „Kredyty i pożyczki” (HOM-540).
+
+Reads Firefly III only (PAT `dokumenty-dopasowanie`, GET requests) and writes STATE_FILE
+(`/opt/firefly/stan/kredyty.json`), which metryki-stan mirrors to hoststats in CT 109.
+Called by `dokumenty.py` after every run (every 30 min); `python kredyty.py` prints a dry run.
+
+Per active liability (active and something left to pay):
+- `zostalo`: the Firefly debt of the liability (account `current_debt`, else |current_balance|),
+- the bill (subscription) of its newest instalment: `rata` = bill `amount_max`; with an end date
+  (only instalment loans have one, HOM-147) `raty` = ceil(debt / rata) and the month of the
+  last instalment; without one (mortgage) no count,
+- the contract: documents on the opening-balance transaction (its `external_url` or the
+  `nakladka` map, HOM-225/237); `link` = that transaction in Firefly, else the liability account.
+No secrets and no account numbers beyond what the account name already shows.
+"""
+
+import datetime
+import json
+import math
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+import dokumenty as d
+
+STATE_FILE = os.environ.get("KREDYTY_STAN", "/stan/kredyty.json")
+# First word of the liability name -> logo id in hoststats (LOGO in hoststats/dziedziny/wspolne.py).
+BANKS = {"ikano": "ikano", "alior": "alior", "pko": "pko", "santander": "santander", "bnp": "bnp",
+         "ing": "ing", "velobank": "velobank", "erste": "erste", "revolut": "revolut", "paypal": "paypal"}
+EPS = 0.005
+
+
+def bank_id(name):
+    word = re.split(r"[\s–-]+", (name or "").strip().lower(), maxsplit=1)[0]
+    return BANKS.get(word, "bank")
+
+
+def split_name(name):
+    """'Ikano – raty IKEA (umowa 51753416)' -> ('Ikano', 'raty IKEA', 'umowa 51753416')."""
+    m = re.match(r"\s*(.+?)\s+[–-]\s+(.+?)\s*(?:\(([^)]*)\))?\s*$", name or "")
+    if not m:
+        return (name or "?").strip(), "", ""
+    return m.group(1), m.group(2), (m.group(3) or "").strip()
+
+
+def add_months(day, n, dom):
+    y, m = divmod(day.month - 1 + n, 12)
+    y, m = day.year + y, m + 1
+    last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+    return datetime.date(y, m, min(dom, last))
+
+
+def instalments(debt, rata):
+    """Instalments left: ceil(debt / rata); the last one may be a few grosze smaller."""
+    if not rata or rata < EPS:
+        return None
+    return max(1, math.ceil(round(debt / rata, 2)))
+
+
+def summarize(acc, bill, last_paid, opening, docs_map, link_base=None):
+    """One tile row from Firefly data (pure; tests feed dicts)."""
+    link_base = link_base or d.FIREFLY_LINK
+    a = acc.get("attributes", {})
+    raw = a.get("current_debt")
+    debt = abs(float(raw if raw not in (None, "") else a.get("current_balance") or 0))
+    bank, title, number = split_name(a.get("name"))
+    row = {"id": str(acc["id"]), "bank": bank_id(a.get("name")), "bank_nazwa": bank, "nazwa": title or bank,
+           "numer": number, "zostalo": round(debt, 2), "rodzaj": a.get("liability_type") or "loan",
+           "rata": None, "rata_od": None, "raty": None, "koniec": None, "subskrypcja": None,
+           "umowa": [], "link": f"{link_base}/accounts/show/{int(acc['id'])}"}
+    if bill:
+        b = bill.get("attributes", {})
+        rata = round(float(b.get("amount_max") or 0), 2)
+        row["rata"] = rata or None
+        row["rata_od"] = round(float(b.get("amount_min") or 0), 2) or None
+        row["subskrypcja"] = f"{link_base}/bills/show/{int(bill['id'])}"
+        if b.get("end_date") and row["rata"]:
+            n = instalments(debt, rata)
+            row["raty"] = n
+            try:
+                dom = datetime.date.fromisoformat(str(b.get("date"))[:10]).day
+                base = datetime.date.fromisoformat(last_paid) if last_paid else datetime.date.today()
+                row["koniec"] = add_months(base.replace(day=1), n, dom).strftime("%m.%Y")
+            except ValueError:
+                row["koniec"] = None
+    if opening:
+        gid = str(opening["id"])
+        row["link"] = f"{link_base}/transactions/show/{int(gid)}"
+        docs = [x for x in docs_map.get(gid, []) if isinstance(x, dict) and x.get("id")]
+        did = d.doc_id_from_url(opening.get("url"))
+        if did and not any(x["id"] == did for x in docs):
+            docs.insert(0, {"id": did})
+        row["umowa"] = [{"id": int(x["id"]), "tytul": (x.get("tytul") or "")[:120], "link": d.doc_url(x["id"])}
+                        for x in docs]
+    return row
+
+
+def _get(path, token, opener):
+    return d.call(f"{d.FIREFLY}/api/v1/{path}", {"Authorization": "Bearer " + token}, opener=opener)
+
+
+def _groups(path, token, opener):
+    data = (_get(path, token, opener) or {}).get("data") or []
+    return [g for g in data if (g.get("attributes") or {}).get("transactions")]
+
+
+def collect(token, docs_map=None, opener=urllib.request.urlopen):
+    """All active loans, biggest debt last (mortgage at the end)."""
+    docs_map = d.load_json(d.MAP_FILE, {}) if docs_map is None else docs_map
+    accounts, page = [], 1
+    while True:
+        q = urllib.parse.urlencode({"type": "liabilities", "limit": 100, "page": page})
+        res = _get(f"accounts?{q}", token, opener) or {}
+        accounts += res.get("data") or []
+        if page >= res.get("meta", {}).get("pagination", {}).get("total_pages", 1):
+            break
+        page += 1
+    rows, bills = [], {}
+    for acc in accounts:
+        a = acc.get("attributes", {})
+        raw = a.get("current_debt")
+        debt = abs(float(raw if raw not in (None, "") else a.get("current_balance") or 0))
+        if not a.get("active") or debt < EPS:
+            continue
+        aid = int(acc["id"])
+        paid = _groups(f"accounts/{aid}/transactions?type=withdrawal&limit=20", token, opener)
+        bill_id, last_paid = None, None
+        for g in paid:
+            t = g["attributes"]["transactions"][0]
+            last_paid = max(last_paid or "", str(t.get("date"))[:10])
+            if t.get("bill_id") and bill_id is None:
+                bill_id = str(t["bill_id"])
+        if bill_id and bill_id not in bills:
+            bills[bill_id] = (_get(f"bills/{int(bill_id)}", token, opener) or {}).get("data")
+        opening = d.flatten(_groups(f"accounts/{aid}/transactions?type=opening_balance&limit=5", token, opener))
+        rows.append(summarize(acc, bills.get(bill_id), last_paid, opening[0] if opening else None, docs_map))
+    rows.sort(key=lambda r: (r["rodzaj"] == "mortgage", r["bank_nazwa"], r["nazwa"], r["numer"]))
+    return rows
+
+
+def state(rows, now=None):
+    now = datetime.datetime.now() if now is None else now
+    return {"ts": int(now.timestamp()), "kredyty": rows, "blad": None}
+
+
+def write(token, opener=urllib.request.urlopen):
+    """Collect and save; on error keep the old rows and record the error. Never raises."""
+    old = d.load_json(STATE_FILE, {})
+    try:
+        new = state(collect(token, opener=opener))
+    except d.ERRORS as exc:
+        new = dict(old, blad=f"{type(exc).__name__}: {str(exc)[:150]}", blad_ts=int(datetime.datetime.now().timestamp()))
+        d.log(f"kredyty: {new['blad']}")
+    try:
+        d.save_json(STATE_FILE, new)
+    except OSError as exc:
+        d.log(f"kredyty zapis: {exc}")
+    return new
+
+
+if __name__ == "__main__":
+    rows = collect(d.read_token(d.FIREFLY_TOKEN_FILE))
+    print(json.dumps(rows, ensure_ascii=False, indent=1))
+    sys.exit(0)
