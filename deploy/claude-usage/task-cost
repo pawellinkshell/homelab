@@ -40,6 +40,9 @@ OUT = os.environ.get("CU_TASKS_OUT", "/var/lib/claude-usage/tasks.json")
 # Usage of finished Cezar runs, so a daily run reads each run's events once (not served:
 # the HTTP server lists the directory, but this file holds only run ids and numbers).
 RUN_CACHE = os.environ.get("CU_RUN_CACHE", "/var/lib/claude-usage/cezar-run-usage.json")
+LEDGER = os.environ.get("CU_LEDGER", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
+USAGE_JSON = os.environ.get("CU_USAGE_JSON", "/var/lib/claude-usage/usage.json")
+CI_TYPES = ("CI_FAILED", "verification.ci.failed")  # old and new ledger name (HOM-379)
 FINISHED = ("done", "failed", "cancelled")
 SCAN_DAYS = 45  # transcripts older than this are not read (a task rarely spans more)
 
@@ -153,6 +156,53 @@ def transcripts(now, since):
                 if e.get("sessionId"):
                     per[issue]["sessions"].add(e["sessionId"])
     return per
+
+
+def ledger_ci(path):
+    """{issue: red CI count} from the event ledger (one CI_FAILED per PR head SHA); {} if unreadable."""
+    out = collections.Counter()
+    try:
+        with open(path, errors="replace") as f:
+            for raw in f:
+                if "ci" not in raw.lower():
+                    continue
+                try:
+                    e = json.loads(raw)
+                except ValueError:
+                    continue
+                if e.get("type") in CI_TYPES and e.get("issue"):
+                    out[e["issue"]] += 1
+    except OSError:
+        pass
+    return dict(out)
+
+
+def week_used_pct(path):
+    """Weekly limit used so far, from usage.json `limit_tydzien` ("63% · odnowienie ..."), else None."""
+    try:
+        with open(path) as f:
+            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*%", str(json.load(f).get("limit_tydzien") or ""))
+    except (OSError, ValueError, AttributeError):
+        return None
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def why(t, median_usd):
+    """Short Polish reasons a task cost much: the biggest visible drivers."""
+    out = []
+    if t["review_rounds"] >= 3:
+        out.append("%d rund pr-review" % t["review_rounds"])
+    if t["ci_reruns"] >= 2:
+        out.append("%d czerwone CI" % t["ci_reruns"])
+    if t["sessions"] >= 4:
+        out.append("%d sesji" % t["sessions"])
+    if t["retries"] >= 3:
+        out.append("%d ponowień Cezara" % t["retries"])
+    if t.get("model") and "fable" in t["model"]:
+        out.append("model Fable")
+    if not out and t["usd"] > 2 * median_usd:
+        out.append("duże zadanie bez wyraźnej przyczyny (%s)" % t["type"])
+    return out
 
 
 def cezar(*args, timeout=60):
@@ -301,12 +351,13 @@ def save_cache(path, cache):
         print("run cache: %s" % type(e).__name__, file=sys.stderr)
 
 
-def build(now, days, fetch_events=run_events, cache_path=None):
+def build(now, days, fetch_events=run_events, cache_path=None, ledger=None, usage_json=None):
     since = now - dt.timedelta(days=days)
     cache = load_cache(cache_path) if cache_path else {}
     tasks = tasks_of(merged_prs(since, now))
     pr_issue = {p["number"]: issue for issue, ps in tasks.items() for p in ps}
     per_issue = transcripts(now, since)
+    ci = ledger_ci(LEDGER if ledger is None else ledger)
     runs = json.loads(cezar("GET", "/runs"))
     out = []
     cezar_free = {"runs": 0, "usd": 0.0}
@@ -358,6 +409,7 @@ def build(now, days, fetch_events=run_events, cache_path=None):
             "runs": r["runs"],
             "review_rounds": r["review_rounds"],
             "retries": r["retries"],
+            "ci_reruns": ci.get(issue, 0),
             "tokens": {k: sum(m[k] for m in both.values()) for k in KINDS},
             "usd_ct103": round(usd_ct103, 4),
             "usd_cezar": round(usd_cezar, 4),
@@ -368,6 +420,15 @@ def build(now, days, fetch_events=run_events, cache_path=None):
         })
     free = per_issue.get(None)
     free_models = free["models"] if free else {}
+    total = (sum(t["usd"] for t in out) + sum(m["usd"] for m in free_models.values())
+             + cezar_free["usd"])
+    used = week_used_pct(USAGE_JSON if usage_json is None else usage_json)
+    median = statistics.median([t["usd"] for t in out]) if out else 0
+    for t in out:
+        t["share_pct"] = round(100 * t["usd"] / total, 1) if total else 0.0
+        # Approximation: share of this window's usage times the weekly limit used so far.
+        t["limit_week_pct"] = round(t["share_pct"] * used / 100, 1) if used is not None else None
+        t["why"] = why(t, median)
     return {
         "generated": now.isoformat(timespec="seconds"),
         "days": days,
@@ -407,7 +468,10 @@ def summarize(tasks):
         "tokens_median": int(statistics.median(sum(t["tokens"].values()) for t in tasks)),
         "review_rounds_median": statistics.median(t["review_rounds"] for t in tasks),
         "top": [{"issue": t["issue"], "usd": round(t["usd"], 2), "type": t["type"],
-                 "model": t["model"], "review_rounds": t["review_rounds"]} for t in top],
+                 "model": t["model"], "review_rounds": t["review_rounds"],
+                 "ci_reruns": t.get("ci_reruns", 0), "sessions": t.get("sessions", 0),
+                 "share_pct": t.get("share_pct"), "limit_week_pct": t.get("limit_week_pct"),
+                 "why": t.get("why", [])} for t in top],
         "by_type": {k: {"tasks": len(v), "usd": round(sum(v), 2),
                         "usd_median": round(statistics.median(v), 2)}
                     for k, v in sorted(by_type.items())},

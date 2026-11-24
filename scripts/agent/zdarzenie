@@ -863,6 +863,17 @@ def load_costs(path):
     return out
 
 
+def load_top(path):
+    """summary.top of task-cost tasks.json (HOM-574): the 5 most expensive tasks; [] if missing."""
+    try:
+        with open(os.path.expanduser(path)) as f:
+            d = json.load(f)
+        top = (d.get("summary") or {}).get("top") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [t for t in top if isinstance(t, dict) and t.get("issue")][:5]
+
+
 def _tz():
     try:
         from zoneinfo import ZoneInfo
@@ -978,6 +989,17 @@ def render(m, prev=None, title=None):
                       _pct(c["swap_max"]),
                       _pct(c["hamulec_pct"]), c["probki"],
                       _trend(c["psi_cpu_sr"], was("ct103", "psi_cpu_sr"), " pp", better_up=False)))
+    top = m.get("najdrozsze")
+    if top:
+        out += ["", "**5 najdroższych zadań i dlaczego** (szacunek po cenach API; „limit” = przybliżony "
+                "udział w limicie tygodniowym)"]
+        for t in top:
+            lim = t.get("limit_week_pct")
+            out.append("* %s: %s USD, %s%% okna%s; %d sesji, %d rund pr-review, %d czerwonych CI; %s"
+                       % (t["issue"], _num(t.get("usd")), _num(t.get("share_pct")),
+                          "" if lim is None else ", ok. %s%% limitu" % _num(lim),
+                          t.get("sessions", 0), t.get("review_rounds", 0), t.get("ci_reruns", 0),
+                          "; ".join(t.get("why") or []) or "bez wyraźnej przyczyny"))
     out += ["", "Zmergowane PR = zdarzenia PR_MERGED: automerge i scalenia właściciela w GitHubie "
             "(PR z Closes HOM-xx). Koszt to szacunek po cenach API (abonament go pokrywa)."]
     return "\n".join(out)
@@ -1031,6 +1053,7 @@ def cmd_metryki(a):
         m["ct103"] = ct103_load(ZASOBY_HIST, start, end)
         prev["ct103"] = ct103_load(ZASOBY_HIST, start - dt.timedelta(days=7), start)
         m["tydzien"] = label
+        m["najdrozsze"] = load_top(a.koszty)
         title = "Metryki fabryki, tydzień %s (%s – %s), trend do poprzedniego tygodnia" % (
             label, start.date().isoformat(), (end - dt.timedelta(days=1)).date().isoformat())
     if a.json:

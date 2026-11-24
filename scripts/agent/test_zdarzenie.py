@@ -457,6 +457,22 @@ class TestMetrics(Base):
         self.assertIn("merge klasy C: 1, czerwone CI: 1", text)
         self.assertIn("całe zadanie 3,00 USD", text)
 
+    def test_top5_section(self):
+        _, start, end = zd.week_bounds("2026-W47")
+        m = zd.metrics(self.sample(), start, end)
+        self.assertNotIn("najdroższych", zd.render(m, None, "T"))
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            json.dump({"summary": {"top": [{"issue": "HOM-9", "usd": 12.5, "share_pct": 8.0,
+                       "limit_week_pct": 5.0, "sessions": 6, "review_rounds": 4, "ci_reruns": 2,
+                       "why": ["4 rund pr-review", "2 czerwone CI"]}]}}, f)
+            f.flush()
+            m["najdrozsze"] = zd.load_top(f.name)
+        text = zd.render(m, None, "T")
+        self.assertIn("5 najdroższych zadań i dlaczego", text)
+        self.assertIn("HOM-9: 12,50 USD, 8,00% okna, ok. 5,00% limitu; 6 sesji, 4 rund pr-review, "
+                      "2 czerwonych CI; 4 rund pr-review; 2 czerwone CI", text)
+        self.assertEqual(zd.load_top("/nonexistent"), [])
+
     def test_owner_merge_counted(self):
         """HOM-494: PR_MERGED from pr-powiadomienia (owner merge) counts like automerge's."""
         _, start, end = zd.week_bounds("2026-W47")

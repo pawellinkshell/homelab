@@ -22,9 +22,10 @@ Repo: homelab docs (MkDocs, `docs/`) and host config (`deploy/`). Plans and task
 - **At most 5 `pr-review` runs per PR** (owner, 2026-11-13). After the fifth FAIL, record the open findings in Linear and ask the owner. Never re-review the same SHA or replace a FAIL without code changes. Merge only via `scripts/agent/automerge` (class A docs/scripts/OKF cards `.ai/okf/*.md`/Cezar service cards `.ai/cezar/services/*/{card,generated}.md`, and (HOM-460) tests `scripts/agent|checks/test_*.py` except `test_automerge.py`, `.ai/okf-format.md`, `.ai/cezar/domains/*.yaml`, `.ai/cezar/services/*/events.yaml`, class B app stacks in CT 101 → then `ssh pve-op app-deploy <stack>` and verify; class C is owner only, `.github/CODEOWNERS`: `CLAUDE.md`, `.claude/**`, `.ai/**` except OKF and service cards and the HOM-460 files, `.github/**`, `scripts/agent|checks|jev/**`, `deploy/pve-op|claude-gate|claude-code|cezar/**`) or the owner; never edit the class lists outside an owner-merged PR.
 - Agent tasks have „Kryteria akceptacji” (and „Poza zakresem” when useful); template in `deploy/cezar/README.md`.
 
-## Clean Agent (HOM-521)
+## Clean Agent and Clean AI Workflow (HOM-521, HOM-528)
 
 Policy card `clean-agent` (`.ai/okf/policies/clean-agent.md`) binds every task: act freely inside the mandate, read state before retrying an external write, claims carry the SHA, final report = Zmiany / Weryfikacja / Otwarte with one status (`gotowe`, `częściowo`, `zablokowane: X`, `nieznane`, `nieudane`), retry only with new information.
+Policy card `clean-workflow` (`.ai/okf/policies/clean-workflow.md`, HOM-528) binds anyone who adds or changes a process (Cezar workflow, timer, `automerge`, importer): P2 gates outside the prompt, at most one effect, bounded retries.
 
 ## Secrets
 
