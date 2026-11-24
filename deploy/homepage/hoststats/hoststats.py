@@ -41,6 +41,7 @@ dziedziny/*.py (hosty, kopie, aktualizacje, uslugi, podsumowanie; narzędzia w w
 """
 import json
 import os
+import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,9 +59,9 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_render, health_render, mail_render, receipts_render, spliit_render, term_ha, term_render,
-    term_rows)
-from dziedziny.wspolne import PANEL_ORIGIN, STAN_URL, db, stan_collector  # noqa: E402
+    dom_render, fin_banks, fin_render, health_render, mail_render, receipts_render, spliit_render, term_ha,
+    term_render, term_rows)
+from dziedziny.wspolne import PANEL_ORIGIN, STAN_URL, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
 # Nowy CT = wpis tutaj (scripts/checks/check_homepage.py czyta LXC_TILES z tego pliku) i kafelek w
@@ -90,6 +91,11 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         if parts == ["health"]:
             return self._send(200, {"ok": True})
+        if len(parts) == 2 and parts[0] == "logo" and re.fullmatch(r"[a-z0-9-]{1,40}\.svg", parts[1]):
+            # logo banków i firm dla kafelków (HOM-536/537); doba w pamięci przeglądarki
+            return self._send_raw(200, logo_svg(parts[1][:-4]).encode(), {
+                "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "max-age=86400",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
         if parts[0] == "wykres":
             return self._send_raw(*chart_page(self.path))
         if parts == ["api", "router"]:
@@ -98,6 +104,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, mail_render())
         if parts == ["api", "finanse"]:
             return self._send(200, fin_render())
+        if parts == ["api", "finanse", "banki"]:
+            # kafelki banków wstawia custom.js z przeglądarki (HOM-537), więc CORS jak przy /api/summary
+            return self._send(200, fin_banks(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
         if parts == ["api", "zrzuty"]:
             return self._send(200, dumps_render())
         if parts == ["api", "zdrowie"]:

@@ -67,6 +67,70 @@ class FinanceTile(unittest.TestCase):
         self.assertEqual(self.render({"ing": entry(zgoda_do=None)})["zgody"], "—")
 
 
+class BankTiles(FinanceTile):
+    """GET /api/finanse/banki: one tile per bank file (HOM-537)."""
+
+    def banks(self, banks=None, ts=RUN, now=NOW):
+        self.render(banks, ts, now)
+        return {b["id"]: b for b in self.h.fin_banks(now)["banki"]}
+
+    def test_not_deployed_is_empty(self):
+        self.assertEqual(self.h.fin_banks(NOW), {"banki": []})
+
+    def test_new_bank_appears_by_itself(self):
+        out = self.banks({"ing": entry(nowe=3), "pko": entry("PKO BP", nowe=1)})
+        self.assertEqual(list(out), ["ing", "pko"])
+        self.assertEqual(out["ing"]["nowe_txt"], "3 nowe transakcje")
+        self.assertEqual(out["pko"]["nowe_txt"], "1 nowa transakcja")
+        self.assertEqual((out["ing"]["stan"], out["ing"]["pobrano"]), ("✅", "20.11 05:30"))
+        self.assertEqual(out["ing"]["zgoda"], "do 08.02.2027")
+
+    def test_rate_limit_reason(self):
+        out = self.banks({"ing": entry(wynik="blad", blad="bank ogranicza liczbę pobrań na dobę (429 Too Many Requests)")})
+        self.assertEqual((out["ing"]["stan"], out["ing"]["powod"]), ("❌", "limit pobrań banku na dobę"))
+        self.assertEqual(out["ing"]["ostatnio_ok"], "20.11 05:30")
+
+    def test_long_error_is_shortened(self):
+        out = self.banks({"ing": entry(wynik="blad", blad="x" * 100 + " | drugi")})
+        self.assertEqual(len(out["ing"]["powod"]), 58)
+        self.assertIn("drugi", out["ing"]["blad"])
+
+    def test_consent_warning_and_expiry(self):
+        out = self.banks({"ing": entry(zgoda_do="2026-11-30"), "pko": entry(zgoda_do="2026-11-19"),
+                          "rev": entry(zgoda_wygasla=True)})
+        self.assertEqual((out["ing"]["stan"], out["ing"]["zgoda_poziom"]), ("⚠️", 1))
+        self.assertIn("za 10 dni", out["ing"]["zgoda"])
+        self.assertEqual((out["pko"]["stan"], out["pko"]["zgoda_poziom"]), ("❌", 2))
+        self.assertTrue(out["pko"]["zgoda"].startswith("❌ wygasła 19.11.2026"))
+        self.assertEqual(out["rev"]["powod"], "wygasła zgoda banku — połącz ponownie")
+
+    def test_stale_bank(self):
+        out = self.banks({"ing": entry()}, now=NOW + 2 * 86400)
+        self.assertEqual((out["ing"]["stan"], out["ing"]["powod"]), ("❌", "brak dziennego pobrania"))
+
+
+class Logos(unittest.TestCase):
+    """GET /logo/<id>.svg (HOM-536/537): local logos, one pattern, fallback for unknown banks."""
+
+    def setUp(self):
+        self.h = laduj.hoststats({})
+
+    def test_every_logo_is_valid_svg_in_the_pattern(self):
+        import xml.etree.ElementTree as ET
+        for key in self.h.LOGO:
+            svg = self.h.logo_svg(key)
+            root = ET.fromstring(svg)
+            self.assertEqual(root.get("viewBox"), "0 0 64 64", key)
+            rect = root.find("{http://www.w3.org/2000/svg}rect")
+            self.assertEqual((rect.get("width"), rect.get("rx")), ("64", "14"), key)
+            self.assertNotIn("http", svg.replace("http://www.w3.org/2000/svg", ""), key)
+
+    def test_unknown_bank_gets_generic_logo(self):
+        self.assertEqual(self.h.logo_svg("mbank"), self.h.logo_svg("bank"))
+        for key in ("ing", "paypal", "revolut", "velobank", "erste"):
+            self.assertIn(key, self.h.LOGO)
+
+
 class SpliitTile(unittest.TestCase):
     """GET /api/spliit (HOM-541): rows per Spliit group from the paragony state file."""
 
