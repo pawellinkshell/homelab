@@ -166,6 +166,9 @@ services:
       TZ: Europe/Warsaw
       # HOM-475: adres webhooka HA dla alertu „Lenovo bez łącza do routera” (z /opt/homepage/.env).
       GATUS_HA_WEBHOOK: ${GATUS_HA_WEBHOOK:-}
+      # HOM-608: token wyników ASUS-a wpychanych przez hoststats (ten sam w .env czyta hoststats).
+      # Pusty = „nieustawiony”: Gatus startuje, hoststats nic nie wpycha, po 25 h sondy ASUS czerwone.
+      GATUS_ASUS_TOKEN: ${GATUS_ASUS_TOKEN:-nieustawiony}
     read_only: true
     security_opt:
       - no-new-privileges:true

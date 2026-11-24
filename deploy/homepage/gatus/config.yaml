@@ -12,6 +12,10 @@
 #   swap ≥ 90 %.
 # Adres webhooka: GATUS_HA_WEBHOOK w /opt/homepage/.env (docker-compose.yml). Pusty = Gatus
 # pomija dostawcę „custom” i alert (ostrzeżenie w dzienniku), sondy działają dalej.
+# Grupy (HOM-608): host i gość, w którym działa usługa: „Lenovo · CT 101 docker”, „Lenovo · VM 100
+# Home Assistant”, „ASUS” (host pbs, działa tylko nocą); router i internet w „Sieć i internet”. Nowa sonda
+# trafia do grupy gościa z jej adresu (mapa: docs/service-addresses.md). Zmiana grupy = nowy klucz
+# sondy w Gatusie, więc jej historia zaczyna się od nowa.
 # Aplikacje sprawdzamy pod adresem w LAN (CT 101: 192.168.51.12, panel w CT 109: 192.168.51.26),
 # tak jak siteMonitor.
 storage:
@@ -34,199 +38,186 @@ alerting:
 ui:
   title: Dostępność usług · homelab
   header: Dostępność usług
+  default-sort-by: group
 
 endpoints:
   - name: Homepage
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:3000"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Panel Dom
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:3001"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: hoststats
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:8080/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Immich
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:2283"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Immich Power Tools
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8001"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Jellyfin
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8096"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Navidrome
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:4533"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: FileBrowser Quantum
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8090"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Wiedza agentów
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8175/zdrowie"
     interval: 5m
     conditions: ["[STATUS] == 200", "[BODY] == pat(ok *)", "[RESPONSE_TIME] < 5000"]
   - name: Zdrowie (Grafana)
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8150/api/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Firefly III
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8100/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Rozliczenia (Spliit)
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8120/api/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Paragony → Spliit
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8100/homelab/paragony/zdrowie"
     interval: 5m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Logowanie (Pocket ID)
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:1411/healthz"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Jedno logowanie (oauth2-proxy)
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:4180/ping"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]
   - name: Paperless-ngx
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8000"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Poczta (webmail)
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8110"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Paperless dla Claude (MCP)
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8130/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Beszel
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:8160/api/health"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   # Pliki stanu CT 101 dla hoststats w CT 109 (stos metryki, HOM-367); WUD tamże.
   - name: Pliki stanu CT 101
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8185/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: WUD
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8190"
     interval: 5m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   # HOM-426: usługi z kafelkiem, które nie miały sondy. Login (401) = działa, stąd < 500.
   # Stosy bez HTTP w LAN (Wyoming, tylko tailnet) pytamy o kontenery w metrykach CT 101.
   - name: Wizjer EZVIZ
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:1984/"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   - name: Asystent głosowy
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8180/zdrowie/glos?uslugi=piper,speech-to-phrase"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: Vaultwarden
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     # CT 109 (HOM-370): no LAN port; Docker network sejf-zdrowie, alias of the Tailscale sidecar.
     url: "http://sejf/alive"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: Pytania do Claude'a
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:11434/api/tags"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Metryki stosów CT 101
-    group: Aplikacje
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.12:8180/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
   - name: WUD (CT 109)
-    group: Aplikacje
+    group: "Lenovo · CT 109 krytyczne"
     url: "http://192.168.51.26:8190"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Cezar
-    group: Agenci
+    group: "Lenovo · CT 104 Cezar"
     url: "http://192.168.51.16/"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   - name: HTTPS w domu (lab.home)
-    group: Sieć
+    group: "Lenovo · CT 107 lab (HTTPS)"
     url: "http://192.168.51.24/homelab-ca.crt"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Bramka podglądu
-    group: Agenci
+    group: "Lenovo · CT 108 bramka"
     url: "http://192.168.51.25:8200/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
   - name: Przeglądarka agentów
-    group: Agenci
+    group: "Lenovo · CT 108 bramka"
     url: "http://192.168.51.25:8205/zdrowie"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
 
   - name: Lenovo PVE
-    group: Hosty
+    group: "Lenovo · host pve"
     url: "https://192.168.51.10:8006"
     interval: 2m
     client:
       insecure: true  # samopodpisany certyfikat PVE; sprawdzamy tylko, czy panel odpowiada
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   - name: Home Assistant
-    group: Hosty
+    group: "Lenovo · VM 100 Home Assistant"
     url: "http://192.168.51.11"  # HA słucha na 80, 8123 zamknięty
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
-  # ASUS pracuje tylko w oknie backupu (ok. 01:55–04:47). Przerwa techniczna Gatusa wycisza tylko
-  # powiadomienia, a wynik i tak trafia do historii (HOM-308), więc o stan pytamy hoststats:
-  # 200 = działa albo śpi poza oknem, 503 = nie odpowiada w oknie (02:05–04:40).
-  - name: ASUS PVE
-    group: Hosty
-    url: "http://192.168.51.26:8080/api/asus/dostepnosc/pve"
-    interval: 2m
-    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
-  - name: Proxmox Backup Server
-    group: Hosty
-    url: "http://192.168.51.26:8080/api/asus/dostepnosc/pbs"
-    interval: 2m
-    conditions: ["[CONNECTED] == true", "[STATUS] == 200"]
-
   # HOM-544: CT 103 (sesje agentów). Plik zasoby.json pisze `pojemnosc zasoby --zapisz` co 5 min
   # (ct103-pojemnosc.timer). PSI CPU some avg300 = odsetek czasu, gdy procesy czekały na
   # procesor (średnia 5 min); 3 błędy co 5 min ≈ 15 min. Hamulec sesji działa wcześniej (40 %).
   - name: CT 103 obciążenie
-    group: Hosty
+    group: "Lenovo · CT 103 agent Claude"
     url: "http://192.168.51.15:8770/zasoby.json"
     interval: 5m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[BODY].n_psi_cpu_300 < 50",
@@ -243,7 +234,7 @@ endpoints:
   # 6 błędów co 5 min ≈ 30 min ciągłego ≥ 85 % = ciągły ucisk, a nie skok skanu. Brak odczytu
   # (starszy niż 10 min) też liczy się jako błąd. Historia: /wykres/pamiec.
   - name: CT 101 pamięć
-    group: Hosty
+    group: "Lenovo · CT 101 docker"
     url: "http://192.168.51.26:8080/api/summary"
     interval: 5m
     conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[BODY].pamiec_ct101.procent < 85"]
@@ -255,7 +246,7 @@ endpoints:
         description: "CT 101 używa ≥ 85 % limitu pamięci od ok. 30 min (historia: wykres „Pamięć CT”)"
 
   - name: Router
-    group: Sieć
+    group: "Sieć i internet"
     url: "http://192.168.51.1"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
@@ -268,12 +259,12 @@ endpoints:
         send-on-resolved: true
         description: "Lenovo bez łącza do routera"
   - name: AdGuard (panel)
-    group: Sieć
+    group: "Lenovo · CT 102 AdGuard"
     url: "http://192.168.51.13"
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 500"]
   - name: AdGuard (DNS w domu)
-    group: Sieć
+    group: "Lenovo · CT 102 AdGuard"
     url: "192.168.51.13"
     interval: 2m
     dns:
@@ -281,10 +272,30 @@ endpoints:
       query-type: "A"
     conditions: ["[DNS_RCODE] == NOERROR", "[BODY] == 192.168.51.10"]
   - name: Internet (DNS przez AdGuard)
-    group: Sieć
+    group: "Sieć i internet"
     url: "192.168.51.13"
     interval: 5m
     dns:
       query-name: "github.com"
       query-type: "A"
     conditions: ["[DNS_RCODE] == NOERROR"]
+
+# HOM-608: ASUS pracuje tylko w oknie backupu (ok. 01:55–04:47). Sonda odpytywana co 2 min dawała
+# wynik także w dzień („uśpiony” = 200 po 2 s czekania), więc ASUS świecił na zielono, choć był
+# wyłączony. Teraz wyniki wpycha hoststats (POST /api/v1/endpoints/<klucz>/external, Bearer token):
+# co 2 min, gdy port ASUS-a odpowiada (zielony), albo w oknie 02:05–04:40, gdy nie odpowiada
+# (czerwony). Poza oknem uśpiony ASUS nie daje wyników: brak nowych pasków, Gatus pokazuje czas
+# ostatniego wyniku z nocy. Brak jakiegokolwiek wyniku przez 25 h = czerwony (ASUS nie wstał albo
+# hoststats nie wpycha). Token: GATUS_ASUS_TOKEN w /opt/homepage/.env (gatus i hoststats);
+# domyślne „nieustawiony” = hoststats nic nie wpycha, po 25 h sondy są czerwone.
+external-endpoints:
+  - name: ASUS PVE
+    group: "ASUS"
+    token: "${GATUS_ASUS_TOKEN}"
+    heartbeat:
+      interval: 25h
+  - name: Proxmox Backup Server
+    group: "ASUS"
+    token: "${GATUS_ASUS_TOKEN}"
+    heartbeat:
+      interval: 25h
