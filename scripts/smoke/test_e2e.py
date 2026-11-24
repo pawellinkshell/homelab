@@ -132,7 +132,7 @@ class Run(unittest.TestCase):
         labels = [label for label, _ in e2e.STACKS["przegladarka"]]
         self.assertEqual(len(labels), len(e2e.STRONY) + len(e2e.ZAKAZANE))
         for url, _ in e2e.STRONY.values():
-            self.assertRegex(url, r"^http://192\.168\.51\.25:820[0-4]/")
+            self.assertRegex(url, r"^http://192\.168\.51\.25:820[0-47]/")
 
 
 

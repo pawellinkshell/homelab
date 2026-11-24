@@ -4,7 +4,7 @@ description: Headless Chromium (Playwright MCP) for agents that sees only the re
 domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-11-20T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T10:30:00Z}
 stale_after: "2027-02-12"
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -12,22 +12,24 @@ stale_after: "2027-02-12"
 ## Facts
 - Container `przegladarka` in the gate stack `bramka` (CT 108 `bramka`, 192.168.51.25, HOM-309), image `mcr.microsoft.com/playwright/mcp` pinned by digest (updated by owner-merged Renovate PRs + `ssh pve-op deploy bramka`; WUD in CT 101 does not see CT 108). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
 - Drive it: MCP over HTTP `http://192.168.51.25:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
-- What it can open: only `http://192.168.51.25:8200`–`8204` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”), including the HA admin door :8206 (HOM-354; e2e probe „zmiany HA (:8206)”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
+- What it can open: only `http://192.168.51.25:8200`–`8204` and `8207` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the token and refuses the rest („przeglądarka agentów sięga tylko bramki”), including the HA admin door :8206 (HOM-354; e2e probe „zmiany HA (:8206)”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
 - Static pages it can view whole through the gate: `http://192.168.51.25:8200/zdrowie/wiedza-strona` (the OKF card graph, card [wiedza](wiedza.md), HOM-453); a click on a card only changes `#karta=<id>`, so it works without other URLs.
+- Homepage panel (HOM-554): `http://192.168.51.25:8207/` = CT 109 `192.168.51.26:3000`, no credential (no LAN login), GET/HEAD, Host rewritten for `HOMEPAGE_ALLOWED_HOSTS`. Rows `custom.js` fetches by absolute URL (hoststats `:8080` summary/finance, claude-gate `:8765`) stay empty: :8299 refuses them. CT 103/104 firewall (`deploy/zapora-agentow`) needs no change: the browser reaches 8207 inside CT 108.
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
 - Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see [agent-gate](../cezar/services/bramka/card.md)). Immich UI ignores `x-api-key`: the SvelteKit app checks its own auth cookie client-side and redirects to `/auth/login` (HOM-310), so the agent sees the Immich login page; read photos via `/api/...`.
 - `browser_navigate` writes its snapshot to a file inside the container (`/tmp/wyniki`); call `browser_snapshot` (no `filename`) to get it inline.
 - E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. `smoke.py` loads it as stack `przegladarka` (30-min `smoke.json` tile, `deploy/smoke` installs `e2e.py`). Known parked failures go under `oczekiwane` in `scripts/smoke/smoke.json` (FAIL shown as SKIP; empty since HOM-310). Client-side apps render after load: `navigate()` re-snapshots up to `RENDER_WAIT` (10 s) while the tree is empty; MCP users do the same (wait, then `browser_snapshot`). Cezar (CT 104) gets the MCP server from `deploy/cezar/cezar-mcp-przegladarka` (run by `cezar-repo-sync`, needs `~dev/.config/homelab/bramka-token`) (HOM-256).
 
 ## Do
+0. Visual acceptance is the agent's job (owner 2026-11-24, HOM-554): screenshots at 1440 and 390 px (`browser_resize` 1440×900 / 390×844, `browser_take_screenshot` with `fullPage`), attached to the issue (Linear `prepare_file_upload`). Never park a „make a screenshot” ask on the owner; if the page is out of reach, open an issue to bring it behind the gate.
 1. Look at a page: `browser_navigate` → `browser_snapshot` (accessibility tree: roles, names, text, refs). Narrow with `target` (a ref or selector) or `depth` when the page is big.
 2. Interact by `ref` from the snapshot (`browser_click`, `browser_type`); read again with `browser_snapshot`.
 3. Close with `browser_close` when done (frees the context).
 4. Without MCP (scripts, Cezar): `python3 scripts/smoke/e2e.py --pokaz <url>` prints the snapshot.
-5. New gate service: add its start page and expected pattern to `STRONY` in `e2e.py`; the `:8299` proxy regex `820[0-4]` and `e2e.py` test need the new port.
+5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`; the `:8299` proxy regex `820[0-4]` and `e2e.py` test need the new port.
 
 ## Don't
-- No screenshots by default: a snapshot costs ~1–5k tokens as text, a screenshot ~1.5k tokens per image and tells less. Take `browser_take_screenshot` only when the look itself is the question (layout, colours), at most one per page, and say why.
+- No screenshots by default (layout tickets excepted, see Do 0): a snapshot costs ~1–5k tokens as text, a screenshot ~1.5k tokens per image and tells less. Take `browser_take_screenshot` only when the look itself is the question (layout, colours), at most one per page, and say why.
 - Never `browser_snapshot` in a loop or after every small step; one per page state.
 - Never enable `--caps` vision/devtools/pdf or publish `:8299`; never add the browser to the default network (it would get LAN and internet).
 - Never try to reach a service around the gate from the browser; the refusal is the intended result.

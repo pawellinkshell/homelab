@@ -14,7 +14,7 @@
 #
 # The agent browser (HOM-234, container `przegladarka`, Playwright MCP) sits on an internal network
 # with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
-# only. Agents drive the browser through :8205 (same source and token rules).
+# and 8207 only. Agents drive the browser through :8205 (same source and token rules).
 #
 # Exception: :8206 writes to Home Assistant through an allow-list (HOM-354, block above :8299).
 #
@@ -235,8 +235,28 @@
 	}
 }
 
+# Homepage panel (HOM-554): the owner's dashboard in CT 109, so agents check a layout change
+# themselves (screenshots at 1440 and 390 px) instead of asking the owner. Homepage has no login on
+# the LAN, so the gate adds no credential; GET/HEAD only (the panel's own writes, the claude-gate
+# toggle and ASUS buttons, go from custom.js straight to 192.168.51.10:8765, which :8299 refuses).
+# Host is rewritten to the address in HOMEPAGE_ALLOWED_HOSTS.
+:8207 {
+	import wejscie
+	@zapis not method GET HEAD
+	route {
+		import odmowy
+		reverse_proxy 192.168.51.26:3000 {
+			header_up Host 192.168.51.26:3000
+			header_up -Authorization
+			header_up -Cookie
+			header_up -X-Forwarded-*
+			header_down -Set-Cookie
+		}
+	}
+}
+
 # Home Assistant configuration changes (HOM-354): the one write door of the gate. Only CT 103
-# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204 only) with
+# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207) with
 # the agent token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
 # each websocket command against its allow-list (area/entity aliases, entity area, Assist
 # exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.
@@ -268,14 +288,14 @@
 
 # HTTP proxy of the agent browser (HOM-234). Reachable only from the internal network (the port is
 # not published). The browser sends every request here (`--proxy-server`); only plain HTTP to the
-# gate's own data ports passes, re-sent to 127.0.0.1:<port> with the agent token, so it meets
+# gate's own data ports (8200–8204, 8207) passes, re-sent to 127.0.0.1:<port> with the agent token, so it meets
 # exactly the rules of that port. Internet, LAN, HTTPS (CONNECT) and :8205 itself are refused.
 :8299 {
 	@obcy not remote_ip 10.205.0.3
 	@bramka {
 		method GET HEAD POST
 		# Host of the requested URL (proxy request: GET http://192.168.51.25:8202/...).
-		header_regexp Host ^192\.168\.51\.25:820[0-4]$
+		header_regexp Host ^192\.168\.51\.25:820[0-47]$
 	}
 	log {
 		output file /logi/dostep.log {
@@ -289,6 +309,6 @@
 		reverse_proxy @bramka 127.0.0.1:{http.request.port} {
 			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
 		}
-		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204)" 403
+		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204, 8207)" 403
 	}
 }

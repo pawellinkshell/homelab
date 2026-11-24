@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import socket
 import struct
 import sys
@@ -576,7 +577,12 @@ class Files(unittest.TestCase):
         block = caddy.split(":8206 {", 1)[1].split("\n}\n", 1)[0]
         self.assertIn("@obcy not remote_ip 192.168.51.15\n", block)
         self.assertIn("reverse_proxy ha-admin:8080", block)
-        self.assertIn(r"^192\.168\.51\.25:820[0-4]$", caddy)
+        # The browser proxy :8299 reaches 8200–8204 and the panel 8207 (HOM-554), never 8205/8206.
+        rx = re.search(r"header_regexp Host (\S+)", caddy.split(":8299 {", 1)[1]).group(1)
+        for port in (8200, 8201, 8202, 8203, 8204, 8207):
+            self.assertRegex(f"192.168.51.25:{port}", rx)
+        for port in (8205, 8206, 8208, 8299):
+            self.assertNotRegex(f"192.168.51.25:{port}", rx)
 
     def test_shipped_everywhere(self):
         self.assertIn('"src": "ha_admin.py"', self.read("manifest.json"))
