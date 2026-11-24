@@ -62,6 +62,10 @@ def record_disks(con, host, data, now=None):
             mount = f"{g['kind']}{g['vmid']}"
             rows.append((host, now, mount, round(g["disk"] / g["maxdisk"] * 100, 2)))
             con.execute("INSERT OR REPLACE INTO guests VALUES (?,?,?)", (host, mount, g.get("name") or ""))
+        if g.get("kind") == "ct" and g.get("maxmem") and g.get("mem"):  # pamięć CT (HOM-542): mount memNNN
+            mount = f"mem{g['vmid']}"
+            rows.append((host, now, mount, round(g["mem"] / g["maxmem"] * 100, 2)))
+            con.execute("INSERT OR REPLACE INTO guests VALUES (?,?,?)", (host, mount, g.get("name") or ""))
     con.executemany("INSERT INTO disks VALUES (?,?,?,?)", rows)
     con.execute("DELETE FROM disks WHERE ts < ?", (now - RETENTION,))
     _LAST_DISK[host] = now
@@ -292,9 +296,39 @@ def page_guests(con, now, start, step, nb, limits, hosts):
     return out
 
 
+def page_memory(con, now, start, step, nb, limits, hosts):
+    """Pamięć CT (HOM-542): jeden wiersz na CT, `mem/maxmem` z PVE (bez cache), próg jak CT 101 (85/95 %)."""
+    ensure(con)
+    lvl = lambda p: 2 if p >= 95 else 1 if p >= 85 else 0
+    out = []
+    for host, hname, _ in hosts:
+        mounts = [r[0] for r in con.execute(
+            "SELECT DISTINCT mount FROM disks WHERE host = ? AND ts >= ? AND mount LIKE 'mem%'", (host, start))]
+        if not mounts:
+            continue
+        last_host = con.execute("SELECT MAX(ts) FROM disks WHERE host = ? AND mount LIKE 'mem%'", (host,)).fetchone()[0]
+        out.append(f'<div class="g">{html.escape(hname)}</div>')
+        for mount in sorted(mounts, key=lambda m: int(m[3:]) if m[3:].isdigit() else 0):
+            args = (host, mount)
+            pts = bucketed(con, "disks", "MAX(percent)", "AND host = ? AND mount = ?", args, start, step)
+            ts, cur = con.execute("SELECT ts, percent FROM disks WHERE host = ? AND mount = ? ORDER BY ts DESC LIMIT 1",
+                                  args).fetchone()
+            nm = con.execute("SELECT name FROM guests WHERE host = ? AND mount = ?", args).fetchone()
+            label = f"CT {mount[3:]}" + (f" {nm[0]}" if nm and nm[0] else "")
+            val = ('<b class="none">wyłączony</b>' if ts < last_host - DISK_EVERY / 2
+                   else value(cur, " %", COLORS[lvl(cur)], digits=1))
+            svg = line_svg(pts, nb, 0, 100, lambda p: lvl(p[1]), ((85, 1), (95, 2)), f"Pamięć {label}",
+                           gap=DISK_EVERY // step + 1)
+            out.append(f'<div class="r"><span class="n">{html.escape(label)}</span>{svg}<span class="v">{val}</span></div>')
+    if not out:
+        out.append('<div class="c"><b class="none">brak danych o pamięci CT</b></div>')
+    return out
+
+
 PAGES = {"temperatura": page_temperature, "bateria": page_battery, "internet": page_internet, "dyski": page_disks,
-         "goscie": page_guests}
-VIEWS = {"dyski": (("dyski", "Hosty"), ("goscie", "CT i VM")), "goscie": (("dyski", "Hosty"), ("goscie", "CT i VM"))}
+         "goscie": page_guests, "pamiec": page_memory}
+_V = (("dyski", "Hosty"), ("goscie", "CT i VM"), ("pamiec", "Pamięć CT"))
+VIEWS = {"dyski": _V, "goscie": _V, "pamiec": _V}
 
 CSS = """
 html,body{margin:0;background:transparent;overflow:hidden}

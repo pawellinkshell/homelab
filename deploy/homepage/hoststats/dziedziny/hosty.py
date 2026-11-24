@@ -98,7 +98,7 @@ def read_host(cfg):
         # zajętość dysku działających gości dla wykresu „Zajętość dysków” (HOM-293); VM bez `disk`
         # dostaje odczyt z agenta QEMU w read_vm_disks, tylko gdy wykres i tak zapisuje próbkę
         "guests": [{"kind": kind, "vmid": g["vmid"], "name": g.get("name") or "", "disk": g.get("disk") or 0,
-                    "maxdisk": g.get("maxdisk") or 0}
+                    "maxdisk": g.get("maxdisk") or 0, "mem": g.get("mem") or 0, "maxmem": g.get("maxmem") or 0}
                    for kind, lst in (("ct", cts), ("vm", vms)) for g in lst if g.get("status") == "running"],
         "fs_root": fs.get("/"),
         "fs_data": fs.get(cfg["data_mount"]),

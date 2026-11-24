@@ -238,6 +238,22 @@ endpoints:
         send-on-resolved: true
         description: "CT 103 przeciążony: ciśnienie CPU ≥ 50 % albo swap ≥ 90 % (hamulec ogranicza sesje agentów)"
 
+  # HOM-542: CT 101 pamięć. PVE API nie podaje PSI kontenera (a pve-op nie ma exec), więc
+  # alarm opiera się na pamięci i swapie z `pamiec_ct101` (odczyt Lenovo co minutę, bez cache);
+  # 6 błędów co 5 min ≈ 30 min ciągłego ≥ 85 % = ciągły ucisk, a nie skok skanu. Brak odczytu
+  # (starszy niż 10 min) też liczy się jako błąd. Historia: /wykres/pamiec.
+  - name: CT 101 pamięć
+    group: Hosty
+    url: "http://192.168.51.26:8080/api/summary"
+    interval: 5m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[BODY].pamiec_ct101.procent < 85"]
+    alerts:
+      - type: custom
+        failure-threshold: 6
+        success-threshold: 2
+        send-on-resolved: true
+        description: "CT 101 używa ≥ 85 % limitu pamięci od ok. 30 min (historia: wykres „Pamięć CT”)"
+
   - name: Router
     group: Sieć
     url: "http://192.168.51.1"
