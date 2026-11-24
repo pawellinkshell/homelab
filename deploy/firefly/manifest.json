@@ -6,6 +6,7 @@
     {"src": "cron.py", "mode": "0644", "restart": ["cron"]},
     {"src": "eb_sync.py", "mode": "0644", "restart": ["bank-sync"]},
     {"src": "dokumenty.py", "mode": "0644", "restart": ["dokumenty"]},
+    {"src": "kredyty.py", "mode": "0644", "restart": ["dokumenty"]},
     {"src": "paragony.py", "mode": "0644", "restart": ["paragony"]},
     {"src": "paragony.js", "mode": "0644", "restart": ["paragony"]},
     {"src": "nakladka/nginx.conf", "mode": "0644", "restart": ["nakladka"]},

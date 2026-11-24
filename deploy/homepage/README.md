@@ -62,7 +62,7 @@ Jak to jest zrobione:
 
 ### Logo banków i firm (HOM-536) { #logo }
 
-- Logo podaje `hoststats` pod `http://192.168.51.26:8080/logo/<id>.svg` (słownik `LOGO` w `hoststats/dziedziny/wspolne.py`, bez serwerów zewnętrznych, doba w pamięci przeglądarki). `<id>` = klucz banku w bank-sync (`ing`, `paypal`, `revolut`, `velobank`, `erste`, `pko`, `alior`); nieznany `<id>` dostaje ogólną ikonę banku (`bank`).
+- Logo podaje `hoststats` pod `http://192.168.51.26:8080/logo/<id>.svg` (słownik `LOGO` w `hoststats/dziedziny/wspolne.py`, bez serwerów zewnętrznych, doba w pamięci przeglądarki). `<id>` = klucz banku w bank-sync (`ing`, `paypal`, `revolut`, `velobank`, `erste`, `pko`, `alior`) albo pierwsze słowo nazwy zobowiązania w Firefly (`ikano`, `santander`, `bnp`; HOM-540); nieznany `<id>` dostaje ogólną ikonę banku (`bank`).
 - Wzór: SVG 64×64, kwadrat z zaokrągleniem `rx="14"` w kolorze marki, biały znak albo napis w środku, `<title>` z nazwą. Nowe logo = jeden wpis w `LOGO`: nazwa, kolor tła, treść SVG (`_word` napis, `_glyph` znak 24×24 np. z Simple Icons, `_bar` pasek pod napisem).
 - Kafelek z `services.yaml`: `icon: http://192.168.51.26:8080/logo/<id>.svg`. Kafelek wstawiany przez `custom.js`: `window.hlLogo(id, nazwa)` zwraca gotowy `<img class="hl-logo">` (34 px, zaokrąglenie 8 px, `custom.css`).
 - Pliki logo nie leżą w `public` Homepage: manifest stosu ma już limit 40 plików `pve-op`.
