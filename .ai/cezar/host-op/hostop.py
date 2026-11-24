@@ -20,7 +20,14 @@ Usage (DIR = the run worktree's git dir):
     hostop.py execute DIR     re-check the plan, require a passing review pinned to
                               the plan hash, run each op via `ssh pve-op`, write
                               DIR/host-op-result.json; stops at the first failure
-Exit codes: 0 ok, 1 check or op failed, 2 bad usage.
+Journal (HOM-530, WF-07): before each op `execute` appends an `intent` line to
+DIR/host-op-journal.jsonl (op, args, plan hash) and flushes it to disk; after the op a
+`result` line (rc). A second `execute` of the same plan skips ops with a result rc 0,
+and refuses with exit 3 („skutek nieznany”) without any ssh call when an op has an intent
+but no result (the process died during it, so its effect on the host is unknown). Only
+the owner can clear that: check the host, then delete the journal or fix the plan.
+`validate` keeps the journal; entries are keyed by the plan hash.
+Exit codes: 0 ok, 1 check or op failed, 2 bad usage, 3 effect of an earlier op unknown.
 """
 import hashlib
 import json
@@ -28,11 +35,14 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 PLAN = "host-op-plan.json"
 REVIEW = "cezar-review.md"
 RESULT = "host-op-result.json"
 SHA_FILE = "host-op-plan.sha256"
+JOURNAL = "host-op-journal.jsonl"
+RC_UNKNOWN = 3
 MAX_OPS = 5
 TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,63}$")
 FLAG_VALUE = re.compile(r"^[0-9]{1,4}[mhd]?$")
@@ -187,6 +197,44 @@ def cmd_jev(d):
     return 1 if (blocked and enforce) else 0
 
 
+def journal_append(d, entry):
+    """Append one JSON line and force it to disk before the caller goes on."""
+    entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **entry}
+    with open(os.path.join(d, JOURNAL), "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def journal_state(d, sha, ops):
+    """Per op index of this plan: None (never started), "ok", "failed" or "unknown"."""
+    state = [None] * len(ops)
+    try:
+        lines = open(os.path.join(d, JOURNAL), encoding="utf-8").read().splitlines()
+    except FileNotFoundError:
+        return state
+    for line in lines:
+        try:
+            e = json.loads(line)
+            i = e["i"]
+        except (ValueError, KeyError, TypeError):
+            continue  # a torn intent line means ssh never started; a torn result keeps "unknown"
+        if e.get("plan_sha256") != sha or not isinstance(i, int) or not 0 <= i < len(ops):
+            continue
+        if [e.get("op"), e.get("args")] != [ops[i]["op"], ops[i]["args"]]:
+            continue
+        if e.get("event") == "intent":
+            state[i] = "unknown"
+        elif e.get("event") == "result" and state[i] == "unknown":
+            state[i] = "ok" if e.get("rc") == 0 else "failed"
+    return state
+
+
+def write_result(d, sha, results, ok, status):
+    with open(os.path.join(d, RESULT), "w", encoding="utf-8") as f:
+        json.dump({"plan_sha256": sha, "status": status, "results": results, "ok": ok}, f, indent=1)
+
+
 def cmd_execute(d):
     plan = load(d)
     if plan is None:
@@ -200,21 +248,42 @@ def cmd_execute(d):
     if why:
         print("Not executing: " + why)
         return 1
+    ops = plan["ops"]
+    state = journal_state(d, sha, ops)
+    if "unknown" in state:
+        results = []
+        for o, st in zip(ops, state):
+            results.append({"op": o["op"], "args": o["args"],
+                            "status": {"ok": "done-earlier", "unknown": "unknown"}.get(st, "not-run")})
+        bad = ["pve-op %s %s" % (o["op"], " ".join(o["args"])) for o, st in zip(ops, state) if st == "unknown"]
+        print("Not executing: skutek nieznany (effect unknown) of %s: an earlier run recorded the "
+              "intent but no result. The owner checks the host, then deletes %s." % (", ".join(bad), JOURNAL))
+        journal_append(d, {"event": "refused", "plan_sha256": sha, "reason": "skutek nieznany"})
+        write_result(d, sha, results, False, "skutek nieznany")
+        return RC_UNKNOWN
     results, rc_all = [], 0
-    for o in plan["ops"]:
+    for i, (o, st) in enumerate(zip(ops, state)):
+        line = "pve-op %s %s" % (o["op"], " ".join(o["args"]))
+        if st == "ok":
+            results.append({"op": o["op"], "args": o["args"], "status": "done-earlier"})
+            print("$ %s  -> skipped, done in an earlier run of this plan" % line)
+            continue
+        journal_append(d, {"event": "intent", "plan_sha256": sha, "i": i, "op": o["op"], "args": o["args"]})
         argv = [SSH, "pve-op", o["op"], *o["args"]]
         try:
             r = subprocess.run(argv, capture_output=True, text=True, timeout=OP_TIMEOUT)
             rc, out = r.returncode, (r.stdout + r.stderr)
         except subprocess.TimeoutExpired:
             rc, out = 124, "timeout after %ds" % OP_TIMEOUT
-        results.append({"op": o["op"], "args": o["args"], "rc": rc, "output": out[-4000:]})
-        print("$ pve-op %s %s  -> rc %d\n%s" % (o["op"], " ".join(o["args"]), rc, out[-2000:].rstrip()))
+        journal_append(d, {"event": "result", "plan_sha256": sha, "i": i, "op": o["op"], "args": o["args"],
+                           "rc": rc})
+        results.append({"op": o["op"], "args": o["args"], "status": "done" if rc == 0 else "failed",
+                        "rc": rc, "output": out[-4000:]})
+        print("$ %s  -> rc %d\n%s" % (line, rc, out[-2000:].rstrip()))
         if rc != 0:
             rc_all = 1
             break
-    with open(os.path.join(d, RESULT), "w", encoding="utf-8") as f:
-        json.dump({"plan_sha256": sha, "results": results, "ok": rc_all == 0}, f, indent=1)
+    write_result(d, sha, results, rc_all == 0, "ok" if rc_all == 0 else "failed")
     return rc_all
 
 
