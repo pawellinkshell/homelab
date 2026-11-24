@@ -114,7 +114,49 @@ services:
         ipv4_address: 10.205.0.3
     restart: unless-stopped
 
+  # Agent Beszela dla Dockera tego CT (HOM-562): CPU, RAM i sieć każdego kontenera widzi hub w CT 109.
+  # Docker tylko przez docker-socket-proxy (odczyt, sieć wewnętrzna, bez portu), jak w stosie metryki.
+  beszel-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    container_name: beszel-proxy
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      INFO: "1"
+      POST: "0"
+    networks: [obrazy]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  beszel-agent:
+    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+    container_name: beszel-agent
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on: [beszel-proxy]
+    environment:
+      LISTEN: "45876"
+      DOCKER_HOST: tcp://beszel-proxy:2375
+    env_file:
+      - path: beszel-agent.env
+        required: false
+    ports:
+      - "192.168.51.25:45876:45876"  # tylko hub Beszela z CT 109 (klucz w beszel-agent.env)
+    networks: [obrazy, lan]
+    volumes:
+      - beszel-agent-data:/var/lib/beszel-agent
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
 networks:
+  obrazy:
+    internal: true
+  lan: {}
   # Bez wyjścia: brak trasy do LAN i internetu, a mostek nie ma adresu (gateway_mode isolated),
   # więc z kontenera nie widać też usług CT 101 nasłuchujących na wszystkich adresach.
   wewnetrzna:
@@ -124,3 +166,6 @@ networks:
     ipam:
       config:
         - subnet: 10.205.0.0/29
+
+volumes:
+  beszel-agent-data:
