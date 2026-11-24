@@ -995,6 +995,14 @@ def safe_run(matching=True):
         except ERRORS as exc:
             state["blad"] = f"{type(exc).__name__}: {str(exc)[:150]}"
             log(f"błąd: {state['blad']}")
+    # A loan without a contract gets its Paperless documents by the number (HOM-557),
+    # before the sync, which then adds the link, tags and groups in the same run.
+    try:
+        import kredyty
+        for line in kredyty.link_contracts(read_token(FIREFLY_TOKEN_FILE), read_token(PAPERLESS_TOKEN_FILE)):
+            log(line)
+    except (ImportError, *ERRORS) as exc:
+        log(f"umowy kredytów: {type(exc).__name__}: {str(exc)[:150]}")
     # The sync runs even when matching failed: it also covers links pasted by hand.
     try:
         counts, plan, from_field = sync(read_token(FIREFLY_TOKEN_FILE), read_token(PAPERLESS_TOKEN_FILE))

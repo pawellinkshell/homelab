@@ -135,5 +135,59 @@ class Collect(unittest.TestCase):
             self.assertIn("down", bad["blad"])
 
 
+class Contracts(unittest.TestCase):   # HOM-557
+    def test_links_numbered_loan_without_contract(self):
+        rows = [{"numer": "umowa 51753416", "umowa": [], "otwarcie": "5"},
+                {"numer": "umowa 99999999", "umowa": [{"id": 1}], "otwarcie": "6"},   # has one
+                {"numer": "2", "umowa": [], "otwarcie": "7"},                          # no number
+                {"numer": "umowa 12345678", "umowa": [], "otwarcie": None}]            # no opening
+        docs = [{"id": 40, "title": "Umowa kredytu IKEA", "user_can_change": True, "custom_fields": []},
+                {"id": 41, "title": "Harmonogram spłaty kredytu", "user_can_change": True},
+                {"id": 42, "title": "Wyciąg 10.2026", "user_can_change": True},
+                {"id": 43, "title": "Umowa kredytu (stara)", "user_can_change": True,
+                 "custom_fields": [{"field": 5, "value": "http://x/transactions/show/1"}]},
+                {"id": 44, "title": "Umowa", "user_can_change": False}]
+        calls = []
+
+        def opener(req, timeout=None):
+            url = urllib.parse.urlsplit(req.full_url)
+            q = urllib.parse.parse_qs(url.query)
+            calls.append((req.get_method(), url.path, q.get("title_content", [""])[0],
+                          json.loads(req.data) if req.data else None))
+            if url.path.endswith("/custom_fields/"):
+                body = {"results": [{"id": 5}]}
+            elif url.path.endswith("/tags/"):
+                body = {"results": []}
+            elif url.path.endswith("/bulk_edit/"):
+                body = None
+            else:
+                body = {"results": docs}
+
+            class R:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+                def read(self):
+                    return json.dumps(body).encode() if body is not None else b""
+            return R()
+
+        plan = k.link_contracts("f", "p", dry=True, rows=rows, opener=opener)
+        self.assertEqual(len(plan), 1)
+        self.assertIn("paperless [40, 41]", plan[0])
+        self.assertIn("/transactions/show/5", plan[0])
+        self.assertEqual([c[2] for c in calls if c[1].endswith("/documents/")], ["51753416"])
+        self.assertFalse([c for c in calls if c[0] == "POST"])
+        calls.clear()
+        k.link_contracts("f", "p", rows=rows, opener=opener)
+        posts = [c[3] for c in calls if c[0] == "POST"]
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["documents"], [40, 41])
+        self.assertEqual(posts[0]["method"], "modify_custom_fields")
+        self.assertEqual(list(posts[0]["parameters"]["add_custom_fields"]), ["5"])
+
+
 if __name__ == "__main__":
     unittest.main()

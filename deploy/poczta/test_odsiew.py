@@ -1586,7 +1586,8 @@ class Attachments(Base):
             msg["Message-ID"] = msgid
         msg.set_content(tresc)
         for nazwa, dane in zalaczniki:
-            msg.add_attachment(dane, maintype="application", subtype="pdf", filename=nazwa)
+            msg.add_attachment(dane, maintype="application",
+                               subtype="zip" if nazwa.endswith(".zip") else "pdf", filename=nazwa)
         self.n += 1
         d = os.path.join(self.tmp, "poczta", konto, "INBOX", "cur")
         os.makedirs(d, exist_ok=True)
@@ -1690,6 +1691,48 @@ class Attachments(Base):
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"sklep.pl": 1, "ubezp.pl": 1})
         self.assertEqual(len(self.pliki()), 2)
         self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {})
+
+    @staticmethod
+    def zip_z(pliki, haslo=False):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for nazwa, dane in pliki:
+                z.writestr(nazwa, dane)
+        out = buf.getvalue()
+        if haslo:   # mark every member encrypted, like a password-protected archive
+            out = out.replace(b"PK\x03\x04\x14\x00\x00\x00", b"PK\x03\x04\x14\x00\x01\x00")
+            out = out.replace(b"PK\x01\x02\x14\x03\x14\x00\x00\x00", b"PK\x01\x02\x14\x03\x14\x00\x01\x00")
+        return out
+
+    def test_zip_members_judged_by_name(self):   # HOM-557
+        z = self.zip_z([("2_Formularz informacyjny kredytu.pdf", b"%PDF-1.4 FI"),
+                        ("1_Umowa kredytu IKEA.pdf", b"%PDF-1.4 U"),
+                        ("3_Wzór oświadczenia o odstąpieniu od kredytu.pdf", b"%PDF-1.4 W"),
+                        ("../4_Harmonogram spłaty kredytu.pdf", b"%PDF-1.4 H"),
+                        ("umowa.txt", b"%PDF-1.4 T"), ("5_Umowa falszywa.pdf", b"nie pdf"),
+                        ("6_Umowa na kod SMS.pdf", b"%PDF-1.4 /Encrypt 5 0 R")])
+        self.pdf_mail("Ikano <obsluga.klienta@ikano.pl>", [("dokumenty.zip", z)], wiek=30 * 86400)
+        self.pdf_mail("Sklep <faktury@sklep.pl>", [("Faktura.pdf", b"%PDF-1.4 F")], wiek=30 * 86400)
+        od = NOW - 60 * 86400
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, tylko_zip=True), {"ikano.pl": 2})
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True), {"ikano.pl": 2, "sklep.pl": 1})
+        tresci = set()
+        for plik in self.pliki():
+            with open(os.path.join(self.consume, "zalaczniki", plik), "rb") as f:
+                tresci.add(f.read())
+        self.assertEqual(tresci, {b"%PDF-1.4 U", b"%PDF-1.4 H", b"%PDF-1.4 F"})
+        self.assertEqual(self.o.skanuj_zalaczniki(self.db, od, zapisz=True, tylko_zip=True), {})
+
+    def test_zip_limits(self):
+        self.assertEqual(self.o.pdfy_z_zipa(b"PK\x03\x04 broken"), [])
+        self.assertEqual(self.o.pdfy_z_zipa(self.zip_z([("umowa.pdf", b"%PDF-1.4 U")], haslo=True)), [])
+        z = self.zip_z([(f"umowa{i}.pdf", b"%PDF-1.4 " + bytes([65 + i])) for i in range(5)])
+        with mock.patch.object(self.o, "ZIP_MAX_PLIKOW", 3):
+            self.assertEqual(len(self.o.pdfy_z_zipa(z)), 3)
+        with mock.patch.object(self.o, "DOK_MAX", 5):
+            self.assertEqual(self.o.pdfy_z_zipa(z), [])
 
     def test_already_in_paperless_skipped(self):
         import hashlib

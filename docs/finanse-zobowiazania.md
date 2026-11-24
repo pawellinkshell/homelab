@@ -56,8 +56,8 @@ Bank przysyła nowe zawiadomienie co pół roku (styczeń, lipiec) i przy zmiani
 
 | Zobowiązanie | Umowa | Kwota | Raty | Dokumenty |
 |---|---|---|---|---|
-| Ikano – raty IKEA | 51753416 | 2454,49 zł | 20: 19 × 122,73 zł i 122,62 zł; 05.11.2025–06.2027 | tylko e-maile banku (archiwum poczty) |
-| Ikano – raty IKEA | 52490042 | 9595,94 zł | 20: 19 × 479,80 zł i 479,74 zł; 05.04.2026–01.11.2027 | tylko e-maile banku; dokumenty na kod SMS |
+| Ikano – raty IKEA | 51753416 | 2454,49 zł | 20: 19 × 122,73 zł i 122,62 zł; 05.11.2025–06.2027 | tylko e-maile banku; umowa w zipie, PDF na kod z SMS-a |
+| Ikano – raty IKEA | 52490042 | 9595,94 zł | 20: 19 × 479,80 zł i 479,74 zł; 05.04.2026–01.11.2027 | tylko e-maile banku; umowa i harmonogram w zipie, PDF na kod z SMS-a |
 | Alior – raty iPhone | BLP0079181919 z 23.04.2026 | 6394,88 zł | 50: 49 × 127,90 zł i 127,78 zł; 24.08.2026–23.09.2030 | [umowa](http://192.168.51.12:8000/documents/31/details), [harmonogram](http://192.168.51.12:8000/documents/136/details) |
 
 ## Spłacone
@@ -101,6 +101,7 @@ Strona [„Kredyty i pożyczki”](http://192.168.51.26:3000/#kredyty-i-pożyczk
 - **Rata** = kwota z subskrypcji ostatniej spłaconej raty (dla hipoteki przedział kwot z subskrypcji).
 - **Pozostało** = kwota do spłaty podzielona przez ratę, w górę (ostatnia rata bywa o kilka groszy mniejsza), i miesiąc ostatniej raty. Tylko przy subskrypcji z datą końca; hipoteka jej nie ma, więc liczby rat nie ma.
 - **Umowa** = dokumenty z Paperlessa na transakcji salda początkowego zobowiązania. Kliknięcie kafelka otwiera tę transakcję w Firefly III; ramka „Dokumenty” pokazuje tam umowę. Bez umowy kafelek ma bursztynową obwódkę logo i „⚠️ brak umowy w Paperless”.
-- **Jak dołączyć umowę:** w Paperlessie w dokumencie umowy ustaw pole `Firefly` na link transakcji salda początkowego (ten, który otwiera kafelek). W ciągu 30 minut Firefly III dostaje link do dokumentu, a kafelek pokazuje umowę.
+- **Umowa dołącza się sama** ([HOM-557](https://linear.app/pawel-linkshell-homelab/issue/HOM-557)), gdy nazwa zobowiązania ma numer umowy (np. „Ikano – raty IKEA (umowa 51753416)”): co 30 minut kontener szuka tego numeru w Paperlessie (tytuł i tekst dokumentu). Dokument o tytule z „umowa”, „harmonogram” albo „aneks”, który nie ma jeszcze pola `Firefly`, dostaje link transakcji salda początkowego. Ręcznie ustawionego pola nie zmienia.
+- **Jak dołączyć umowę ręcznie:** w Paperlessie w dokumencie umowy ustaw pole `Firefly` na link transakcji salda początkowego (ten, który otwiera kafelek). W ciągu 30 minut Firefly III dostaje link do dokumentu, a kafelek pokazuje umowę.
 - Spłacone zobowiązanie (nieaktywne albo z saldem 0) znika ze strony samo.
 - Kafelek „Zobowiązania w Firefly” sumuje wszystko: kwotę do spłaty, raty miesięcznie (górne kwoty subskrypcji) i liczbę umów do dołączenia.
