@@ -1,0 +1,15 @@
+---
+type: Workflow
+description: Weekly factory metrics: zdarzenie metryki (FPY, fixes, owner asks, cost), P-HOM-16 status update, ct103-metryki timer.
+domain: agent-factory
+code_refs: [deploy/claude-usage/ct103-metryki.timer]
+docs: [docs/agent-handoff.md]
+generated: {by: claude-code/homelab, at: 2026-11-24T23:50:00Z}
+stale_after: "2027-02-21"
+---
+# Factory metrics
+
+Part of [owner-loop](owner-loop.md) (what runs around the owner without a session). Events come from the ledger: [event-ledger](event-ledger.md).
+
+## Facts
+- Factory metrics (HOM-406): `zdarzenie metryki [--tydzien [YYYY-Www]] [--json] [--koszty PATH] [--opublikuj]`; pure `metrics(events, start, end, costs)`. FPY = PRs whose first REVIEW_* is in the window with no REVIEW_FAIL and no CI_FAILED up to the window end; fixes = REVIEW_FAIL + CI_FAILED of a PR up to its PR_MERGED, averaged over PR_MERGED in the window (automerge only; owner merges are not in the ledger); owner asks = issues with RUN_STARTED in the window with an ask in the window, reasons from `ask_reason` (MERGE_REFUSED `OWNER_CLASS` markers (class C, not class A or B, outside docs/) → `merge klasy C`, `OWNER_RUNTIME` (compose, .env file) → `merge plików runtime`, other refusals none; AUTOFIX_GAVE_UP, OWNER_ASKED, `factory.owner_ask.answered`); cost = review `cost_usd` per merged PR plus task-cost `tasks.json` `usd` per issue when present (`ZDARZENIA_KOSZTY`). `--tydzien` = ISO week in Europe/Warsaw (default last complete), trend to the week before. `--opublikuj` posts once per week a status update of Linear project P-HOM-16 (`METRICS_PROJECT`) via `scripts/agent/linear` and writes `factory.metrics.published` (key `tydzien`); Linear error exit 5; an empty week with `--opublikuj` still posts and exits 0. Timer `ct103-metryki` Mon 07:10 (`ct103-zadanie metryki`).
