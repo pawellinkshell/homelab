@@ -88,7 +88,11 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [paperless-terminy](paperless-terminy.md) - sidecar terminy: deadlines, Claude, OCR, receipt and date steps, mail documents
 * [mail](mail.md) - mailbox archive, webmail, odsiew triage, daily report
 * [poczta](../cezar/services/poczta/card.md) - service folder: events (fetched, labelled, attachment saved, document queue, report), agent profile
-* [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse
+* [finance](finance.md) - Firefly III stack, bank pull, tokens, bills, scripts/finanse, deploy and Don't rules
+* [finance-bank-sync](finance-bank-sync.md) - bank-sync balance check, consents and history copies, own transfers, run lock
+* [finance-loans](finance-loans.md) - loans tab kredyty.py, instalment schedule, contract linking
+* [finance-documents](finance-documents.md) - dokumenty matching: mail documents, attachments, receipt scans, Paperless backlinks, nakladka
+* [finance-receipts](finance-receipts.md) - Spliit, receipts page paragony, month view, Spliit tile, currency at gates
 * [firefly](../cezar/services/firefly/card.md) - service folder: events (bank import, matching, Spliit), agent profile
 * [documents](documents.md) - moved: Paperless is now the service folder above
 
