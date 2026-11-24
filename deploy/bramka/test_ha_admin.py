@@ -574,7 +574,7 @@ class AsusStrip(RoomLight):
     def test_writes_fixed_automation_and_hides_id_in_log(self):
         status, body = self.post({"type": "bramka/listwa_asus", "webhook_id": self.WID})
         self.assertEqual(status, 200, body)
-        method, path, sent, auth = self.rest.calls[-1]
+        method, path, sent, auth = self.rest.calls[-2]
         self.assertEqual((method, path), ("POST", "/api/config/automation/config/hom602_asus_listwa"))
         self.assertEqual(sent["actions"], [{"action": "switch.turn_on",
                                             "target": {"entity_id": "switch.aqara_power_plug_h2_eu_2"}}])
@@ -592,6 +592,7 @@ class AsusStrip(RoomLight):
         for cmd, code in [({"type": "bramka/listwa_asus", "webhook_id": "short"}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": self.WID + "/../x"}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": 5}, 400),
+                          ({"type": "bramka/listwa_asus", "webhook_wylacz_id": "x/../y"}, 400),
                           ({"type": "bramka/listwa_asus", "webhook_id": self.WID,
                             "entity_id": "lock.drzwi"}, 403)]:
             self.assertEqual(self.post(cmd)[0], code, cmd)
@@ -599,7 +600,31 @@ class AsusStrip(RoomLight):
 
     def test_default_id(self):
         self.assertEqual(self.post({"type": "bramka/listwa_asus"})[0], 200)
-        self.assertEqual(self.rest.calls[-1][2]["triggers"][0]["webhook_id"], ha_admin.ASUS_LISTWA_WEBHOOK)
+        self.assertEqual(self.rest.calls[-2][2]["triggers"][0]["webhook_id"], ha_admin.ASUS_LISTWA_WEBHOOK)
+        self.assertEqual(self.rest.calls[-1][2]["triggers"][0]["webhook_id"], ha_admin.ASUS_LISTWA_WYLACZ_WEBHOOK)
+
+    def test_off_automation_fixed_and_refused_in_night_window(self):   # HOM-20
+        wid_off = self.WID[::-1]
+        status, body = self.post({"type": "bramka/listwa_asus", "webhook_id": self.WID,
+                                  "webhook_wylacz_id": wid_off})
+        self.assertEqual(status, 200, body)
+        method, path, sent, _ = self.rest.calls[-1]
+        self.assertEqual((method, path), ("POST", "/api/config/automation/config/hom020_asus_listwa_wylacz"))
+        self.assertEqual(sent["actions"], [{"action": "switch.turn_off",
+                                            "target": {"entity_id": "switch.aqara_power_plug_h2_eu_2"}}])
+        self.assertEqual(sent["triggers"], [{"trigger": "webhook", "webhook_id": wid_off,
+                                             "allowed_methods": ["POST"], "local_only": True}])
+        # HA time condition with after > before wraps midnight: allowed 05:00 -> 01:40 only
+        self.assertEqual(sent["conditions"], [{"condition": "time", "after": "05:00:00", "before": "01:40:00"}])
+        with open(self.logfile) as f:
+            text = f.read()
+        self.assertNotIn(wid_off, text)
+        self.assertIn("webhook_wylacz_sha256", text)
+
+    def test_same_id_for_on_and_off_refused(self):
+        status, _ = self.post({"type": "bramka/listwa_asus", "webhook_id": self.WID, "webhook_wylacz_id": self.WID})
+        self.assertEqual(status, 422)
+        self.assertEqual(self.rest.calls, [])
 
     def test_ha_refusal_is_422(self):
         self.rest.final = "bad"

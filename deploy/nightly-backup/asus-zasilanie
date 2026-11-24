@@ -6,7 +6,8 @@ writes a request file into its state directory; this loop picks it up every 2 s:
 
   wlacz   -> /usr/local/sbin/wake-pbs-for-backup (WoL from pve, waits up to 15 min for PBS)
   wylacz  -> /usr/local/sbin/pve-op asus-poweroff (same checks: backup window, nightly units,
-             vzdump, PBS tasks; logged by pve-op)
+             vzdump, PBS tasks; logged by pve-op), then starts listwa-asus-wylacz.service
+             (HOM-20: power strip off once the ASUS is silent; never 01:40-05:00)
 
 The result goes to /run/asus-zasilanie/wynik.json (0644, no secrets), which claude-gate
 serves at GET /api/asus. A request older than MAX_AGE seconds is dropped, so a request left
@@ -27,6 +28,8 @@ HOST = os.environ.get("ASUS_HOST", "192.168.51.14")
 PORT = int(os.environ.get("ASUS_PORT", "8007"))
 POLL = float(os.environ.get("ASUS_POLL", "2"))
 OFF_WAIT = int(os.environ.get("ASUS_OFF_WAIT", "180"))   # seconds to see PBS stop answering
+SYSTEMCTL = [os.environ.get("ASUS_SYSTEMCTL", "/usr/bin/systemctl")]
+STRIP_UNIT = "listwa-asus-wylacz.service"   # HOM-20: strip off after a power-off
 MAX_AGE = 120
 ACTIONS = {"wlacz": "Włącz", "wylacz": "Wyłącz"}
 
@@ -110,9 +113,22 @@ def wake():
     return "blad", "ASUS nie odpowiedział w ciągu 15 minut. Sprawdź zasilacz i kabel sieciowy."
 
 
+def strip_off():
+    """HOM-20: the unit switches the strip off once the ASUS is silent (+2 min, never 01:40-05:00)."""
+    try:
+        r = subprocess.run(SYSTEMCTL + ["start", "--no-block", STRIP_UNIT], capture_output=True,
+                           text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"start {STRIP_UNIT} failed: {e}", flush=True)
+        return False
+    print(f"start {STRIP_UNIT} rc={r.returncode}", flush=True)
+    return r.returncode == 0
+
+
 def poweroff():
     if not answers():
-        return "ok", "ASUS już jest wyłączony."
+        strip_off()
+        return "ok", "ASUS już jest wyłączony; listwa wyłączy się za kilka minut."
     write(state("wylacz", "w toku", "Sprawdzam, czy nic nie korzysta z ASUS-a, i wyłączam."))
     try:
         r = subprocess.run([PVE_OP, "asus-poweroff"], capture_output=True, text=True, timeout=300)
@@ -125,10 +141,11 @@ def poweroff():
         return "odmowa", "Nie wyłączam: " + polish(reason) + "."
     if r.returncode != 0:
         return "blad", f"Wyłączenie nie powiodło się (pve-op kod {r.returncode})."
+    strip_off()   # the unit waits for silence itself
     deadline = time.time() + OFF_WAIT
     while time.time() < deadline:
         if not answers():
-            return "ok", "ASUS wyłączony."
+            return "ok", "ASUS wyłączony; listwa wyłączy się za kilka minut."
         time.sleep(POLL)
     return "blad", "Polecenie wysłane, ale PBS nadal odpowiada po 3 minutach."
 

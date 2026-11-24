@@ -27,6 +27,7 @@ class Helper(unittest.TestCase):
         az.PVE_OP = self.script("pve-op", 'echo "$@" > "%s/pve-op.args"\n'
                                 'if [ -n "$MSG" ]; then echo "pve-op: $MSG" >&2; fi\n'
                                 'exit ${PVE_OP_RC:-0}' % d)
+        az.SYSTEMCTL = [self.script("systemctl", 'echo "$@" >> "%s/systemctl.args"' % d)]
         az.POLL = 0.05
         az.OFF_WAIT = 1
         az.HOST = "127.0.0.1"
@@ -77,6 +78,10 @@ class Helper(unittest.TestCase):
         with open(az.REQUEST, "w") as f:
             json.dump({"akcja": action, "ts": time.time() - age}, f)
 
+    def systemctl_calls(self):
+        p = os.path.join(self.tmp.name, "systemctl.args")
+        return open(p).read().splitlines() if os.path.exists(p) else []
+
     def result(self):
         with open(az.RESULT) as f:
             return json.load(f)
@@ -111,6 +116,7 @@ class Helper(unittest.TestCase):
     def test_wake_runs_script(self):
         az.handle("wlacz")
         self.assertEqual(self.result()["stan"], "ok")
+        self.assertEqual(self.systemctl_calls(), [])
 
     def test_wake_failure(self):
         os.environ["WAKE_RC"] = "1"
@@ -123,6 +129,8 @@ class Helper(unittest.TestCase):
         az.handle("wylacz")
         self.assertEqual(self.result()["stan"], "ok")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "pve-op.args")))
+        # HOM-20: the strip still goes off (the unit checks silence itself)
+        self.assertEqual(self.systemctl_calls(), ["start --no-block listwa-asus-wylacz.service"])
 
     def test_poweroff_uses_pve_op(self):
         self.start_pbs()
@@ -133,6 +141,7 @@ class Helper(unittest.TestCase):
         r = self.result()
         self.assertEqual(r["stan"], "ok")
         self.assertIn("wyłączony", r["komunikat"])
+        self.assertEqual(self.systemctl_calls(), ["start --no-block listwa-asus-wylacz.service"])
 
     def test_poweroff_refused_in_polish(self):
         self.start_pbs()
@@ -140,6 +149,7 @@ class Helper(unittest.TestCase):
         az.handle("wylacz")
         r = self.result()
         self.assertEqual(r["stan"], "odmowa")
+        self.assertEqual(self.systemctl_calls(), [])
         self.assertIn("PBS ma uruchomione zadanie", r["komunikat"])
 
     def test_poweroff_refused_backup_window(self):
@@ -147,6 +157,7 @@ class Helper(unittest.TestCase):
         os.environ.update(PVE_OP_RC="3", MSG="denied: backup window 01:55-04:47: no operations")
         az.handle("wylacz")
         self.assertIn("okno nocnej kopii", self.result()["komunikat"])
+        self.assertEqual(self.systemctl_calls(), [])   # refused: the strip stays on
 
     def test_poweroff_still_answering(self):
         self.start_pbs()

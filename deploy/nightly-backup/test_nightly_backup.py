@@ -598,6 +598,111 @@ class Listwa(unittest.TestCase):
         self.assertRegex(s, r'LISTWA_URL="[^"]*\$id" /usr/bin/python3 - <<')
 
 
+def load_strip_off():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("listwa_asus_wylacz", path("listwa-asus-wylacz"))
+    spec = importlib.util.spec_from_loader("listwa_asus_wylacz", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+class ListwaWylacz(unittest.TestCase):
+    """HOM-20: the strip goes off only after silence + margin, never 01:40-05:00, never during a wake."""
+
+    def setUp(self):
+        import datetime
+        self.dt = datetime
+        self.m = load_strip_off()
+
+    def sim(self, alive, start="10:00", wake=False, post_ok=True):
+        """alive(t) -> bool for simulated seconds t; returns (rc, posted at t or None, log)."""
+        clock = [0.0]
+        posted = []
+        base = self.dt.datetime(2026, 11, 25, *map(int, start.split(":")))
+
+        def sleep(s):
+            clock[0] += s
+
+        def post():
+            posted.append(clock[0])
+            return post_ok
+
+        rc = self.m.run(answers=lambda: alive(clock[0]),
+                        now=lambda: base + self.dt.timedelta(seconds=clock[0]),
+                        sleep=sleep, wake_running=lambda: wake, post_off=post, clock=lambda: clock[0])
+        return rc, (posted[0] if posted else None), clock[0]
+
+    def test_off_after_silence_and_margin(self):
+        rc, at, _ = self.sim(lambda t: t < 300)   # ASUS answers for 5 min, then goes quiet
+        self.assertEqual(rc, 0)
+        self.assertGreaterEqual(at, 300 + self.m.CISZA_S + self.m.MARGINES_S)
+        self.assertLess(at, 300 + self.m.CISZA_S + self.m.MARGINES_S + 3 * self.m.KROK_S)
+
+    def test_blip_restarts_count(self):
+        rc, at, _ = self.sim(lambda t: t < 60 or 150 <= t < 160)
+        self.assertGreaterEqual(at, 180 + self.m.CISZA_S + self.m.MARGINES_S)
+
+    def test_never_in_night_window(self):
+        rc, at, _ = self.sim(lambda t: t < 60, start="04:47")
+        self.assertEqual(rc, 0)
+        self.assertGreaterEqual(at, 13 * 60)   # not before 05:00
+
+    def test_wake_running_aborts(self):
+        rc, at, _ = self.sim(lambda t: False, wake=True)
+        self.assertEqual((rc, at), (0, None))
+
+    def test_asus_never_quiet_gives_up(self):
+        rc, at, t = self.sim(lambda t: True)
+        self.assertEqual((rc, at), (0, None))
+        self.assertGreaterEqual(t, self.m.MAX_S)
+
+    def test_ha_refusal_is_error(self):
+        rc, at, _ = self.sim(lambda t: False, post_ok=False)
+        self.assertEqual(rc, 1)
+
+    def test_window_bounds(self):
+        d = self.dt.datetime
+        self.assertTrue(self.m.in_window(d(2026, 11, 25, 1, 40)))
+        self.assertTrue(self.m.in_window(d(2026, 11, 25, 4, 59)))
+        self.assertFalse(self.m.in_window(d(2026, 11, 25, 5, 0)))
+        self.assertFalse(self.m.in_window(d(2026, 11, 25, 1, 39)))
+
+    def test_ids_and_window_match_gate(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "bramka"))
+        import ha_admin
+        self.assertEqual(self.m.WEBHOOK_ID_DOMYSLNY, ha_admin.ASUS_LISTWA_WYLACZ_WEBHOOK)
+        self.assertEqual(tuple(t.strftime("%H:%M:%S") for t in self.m.OKNO), ha_admin.ASUS_LISTWA_OKNO)
+        self.assertTrue(ha_admin.WEBHOOK_ID.match(self.m.WEBHOOK_ID_DOMYSLNY))
+
+    def test_webhook_override_sanitised(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("abc/../def\n")
+        self.m.WEBHOOK_PLIK = f.name
+        try:
+            self.assertEqual(self.m.webhook_id(), "abcdef")
+        finally:
+            os.unlink(f.name)
+        self.m.WEBHOOK_PLIK = "/nonexistent/x"
+        self.assertEqual(self.m.webhook_id(), self.m.WEBHOOK_ID_DOMYSLNY)
+
+    def test_wiring(self):
+        po = read("pbs-poweroff")
+        self.assertIn("LISTWA_WYLACZ_PO_NOCY=0", po)   # night path off until the AC-cut WoL test passed
+        tail = po[po.index('if [[ "$LISTWA_WYLACZ_PO_NOCY" == 1 ]]'):]
+        self.assertIn("systemctl start --no-block listwa-asus-wylacz.service", tail)
+        self.assertLess(po.index("pbs-poweroff-auto"), po.index('if [[ "$LISTWA_WYLACZ_PO_NOCY"'))
+        unit = read("listwa-asus-wylacz.service")
+        self.assertIn("ExecStart=/usr/local/sbin/listwa-asus-wylacz", unit)
+        self.assertNotIn("[Install]", unit)
+        import json
+        srcs = [f["src"] for f in json.loads(read("manifest.json"))["files"]]
+        self.assertIn("listwa-asus-wylacz", srcs)
+        self.assertIn("listwa-asus-wylacz.service", srcs)
+
+
 def load_offsite():
     import importlib.machinery
     import importlib.util

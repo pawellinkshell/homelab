@@ -29,6 +29,10 @@ local-only POST webhook plus 01:45 switch the Aqara plug ASUS_LISTWA_PLUG on. Th
 ASUS_LISTWA_WEBHOOK unless the agent sends another (rotation); it is not a secret, since it only
 switches the strip on from the LAN. The gate builds the rest and logs only the id's sha256 prefix.
 The agent cannot pick the entity, the action or the trigger.
+HOM-20: the same op also writes ASUS_LISTWA_OFF_ID: a local-only POST webhook (id
+ASUS_LISTWA_WYLACZ_WEBHOOK or `webhook_wylacz_id`) that switches the same plug OFF, with a fixed
+time condition that refuses it inside the night window 01:40-05:00 (backup and wake). pve calls
+it only after the ASUS has been silent for minutes (deploy/nightly-backup/listwa-asus-wylacz).
 
 Answers: 200 {"result": …}; 400 bad JSON or value; 401 no agent token; 403 not on the list;
 422 HA refused the command ({"error": {"code", "message"}}); 502 HA unreachable or token
@@ -193,6 +197,9 @@ def dashboard_icon(v):
 
 ASUS_LISTWA_ID = "hom602_asus_listwa"
 ASUS_LISTWA_WEBHOOK = "asus-listwa-wlacz-hom602-lenovo-wol"   # = LISTWA_ID_DOMYSLNY in wake-pbs-for-backup
+ASUS_LISTWA_OFF_ID = "hom020_asus_listwa_wylacz"
+ASUS_LISTWA_WYLACZ_WEBHOOK = "asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu"   # = listwa-asus-wylacz
+ASUS_LISTWA_OKNO = ("01:40:00", "05:00:00")   # never off here: the night backup and its wake
 ASUS_LISTWA_PLUG = "switch.aqara_power_plug_h2_eu_2"   # „ASUS Backup Power Plug RGB”: ASUS + WD12 strip
 WEBHOOK_ID = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 
@@ -218,7 +225,8 @@ OPERACJE = {
     "bramka/swiatlo_pomieszczenia": ({"nazwa": room_name, "przekazniki": light_ids(1, 4),
                                       "lampy": light_ids(1, 30)}, ("nazwa", "przekazniki", "lampy"), True),
     "bramka/swiatlo_pomieszczenia/usun": ({"entry_id": is_entry_id}, ("entry_id",), True),
-    "bramka/listwa_asus": ({"webhook_id": is_webhook_id}, (), True),   # HOM-602
+    "bramka/listwa_asus": ({"webhook_id": is_webhook_id, "webhook_wylacz_id": is_webhook_id},
+                           (), True),   # HOM-602, HOM-20
     # HOM-265: areas named like Aqara rooms, every device in its room, the „Dom” dashboard.
     "config/area_registry/create": ({"name": area_name}, ("name",), True),
     "config/device_registry/update": ({"device_id": is_device_id, "area_id": area_or_none,
@@ -533,12 +541,35 @@ def asus_strip_config(webhook_id):
     }
 
 
+def asus_strip_off_config(webhook_id):
+    """HOM-20: strip OFF by webhook, refused by HA inside the night window (time wraps midnight)."""
+    return {
+        "id": ASUS_LISTWA_OFF_ID,
+        "alias": "ASUS – wyłącz listwę po wyłączeniu ASUS-a (HOM-20)",
+        "description": "Zapisane przez bramkę agenta. Lenovo woła je, gdy ASUS milczy od kilku minut; "
+                       "nigdy w oknie nocnej kopii 01:40–05:00.",
+        "mode": "single",
+        "triggers": [
+            {"trigger": "webhook", "webhook_id": webhook_id, "allowed_methods": ["POST"], "local_only": True},
+        ],
+        "conditions": [{"condition": "time", "after": ASUS_LISTWA_OKNO[1], "before": ASUS_LISTWA_OKNO[0]}],
+        "actions": [{"action": "switch.turn_off", "target": {"entity_id": ASUS_LISTWA_PLUG}}],
+    }
+
+
 def asus_strip_save(token, fields):
-    st, res = ha_rest(token, "POST", f"/api/config/automation/config/{ASUS_LISTWA_ID}",
-                      asus_strip_config(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK)))
-    if st != 200:
-        return {"success": False, "error": {"code": "automation", "message": f"HTTP {st} {str(res)[:200]}"}}
-    return {"success": True, "result": {"automation": ASUS_LISTWA_ID, "encja": ASUS_LISTWA_PLUG}}
+    wid_on = fields.get("webhook_id", ASUS_LISTWA_WEBHOOK)
+    wid_off = fields.get("webhook_wylacz_id", ASUS_LISTWA_WYLACZ_WEBHOOK)
+    if wid_on == wid_off:
+        return {"success": False, "error": {"code": "webhook", "message": "on and off webhook ids must differ"}}
+    for aid, config in ((ASUS_LISTWA_ID, asus_strip_config(wid_on)),
+                        (ASUS_LISTWA_OFF_ID, asus_strip_off_config(wid_off))):
+        st, res = ha_rest(token, "POST", f"/api/config/automation/config/{aid}", config)
+        if st != 200:
+            return {"success": False, "error": {"code": "automation",
+                                                "message": f"{aid}: HTTP {st} {str(res)[:200]}"}}
+    return {"success": True, "result": {"automation": [ASUS_LISTWA_ID, ASUS_LISTWA_OFF_ID],
+                                        "encja": ASUS_LISTWA_PLUG}}
 
 
 CUSTOM = {"bramka/swiatlo_pomieszczenia": room_light_create,
@@ -630,7 +661,8 @@ class Handler(BaseHTTPRequestHandler):
             fields_log = {"url_path": fields["url_path"], "sha256": hashlib.sha256(raw).hexdigest()[:16],
                           "bajty": len(raw)}
         elif op == "bramka/listwa_asus":   # log only a hash of the webhook id (not a secret; keeps logs short)
-            fields_log = {"webhook_sha256": hashlib.sha256(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK).encode()).hexdigest()[:12]}
+            fields_log = {"webhook_sha256": hashlib.sha256(fields.get("webhook_id", ASUS_LISTWA_WEBHOOK).encode()).hexdigest()[:12],
+                          "webhook_wylacz_sha256": hashlib.sha256(fields.get("webhook_wylacz_id", ASUS_LISTWA_WYLACZ_WEBHOOK).encode()).hexdigest()[:12]}
         else:
             fields_log = fields
         token = os.environ.get("HA_ADMIN_TOKEN", "")
