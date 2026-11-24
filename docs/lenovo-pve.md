@@ -20,7 +20,49 @@ Konfiguracja `vmbr0` korzysta z fizycznego interfejsu USB Ethernet `enx6c1ff7d34
 
 Przy diagnozie transferu sprawdź wynegocjowaną prędkość interfejsu USB (2,5 Gb/s) i to, czy kabel jest w porcie 10G, a nie w porcie 1G routera.
 
-Karta USB potrafi zawisnąć po cichu: nie zgłasza utraty nośnej, a ruch nie przechodzi ([incydent 22.11](#incydent-utraty-lacza-2026-11-22)). Pilnuje jej [`straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza) (timer co minutę): ping routera przez `vmbr0`, po ok. 3 min bez odpowiedzi diagnostyka w dzienniku i naprawa krokami (`ip link` down/up, ponowne podpięcie sterownika `r8152`, ponowne wykrycie USB), bez restartu hosta. Gdy łącze nie wróci w ok. 10 min, Gatus wysyła alert „Lenovo bez łącza do routera” ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). Wbudowana karta Intel `nic1` nie ma kabla; zapasowe łącze przez nią to [HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478).
+Karta USB potrafi zawisnąć po cichu: nie zgłasza utraty nośnej, a ruch nie przechodzi ([incydent 22.11](#incydent-utraty-lacza-2026-11-22)). Pilnuje jej [`straznik-lacza`](https://github.com/pawellinkshell/homelab/tree/main/deploy/straznik-lacza) (timer co minutę): ping routera przez `vmbr0`, po ok. 3 min bez odpowiedzi diagnostyka w dzienniku i naprawa krokami (`ip link` down/up, ponowne podpięcie sterownika `r8152`, ponowne wykrycie USB), bez restartu hosta. Gdy łącze nie wróci w ok. 10 min, Gatus wysyła alert „Lenovo bez łącza do routera” ([HOM-475](https://linear.app/pawel-linkshell-homelab/issue/HOM-475)). Od 24.11.2026 wbudowana karta Intel `nic1` (`e1000e`, 1 Gb/s) też ma kabel do routera: to łącze zapasowe ([HOM-478](https://linear.app/pawel-linkshell-homelab/issue/HOM-478)), opis niżej.
+
+### Łącze zapasowe: bond karty USB i `nic1` (HOM-478)
+
+Obie karty tworzą `bond0` w trybie **active-backup**; `vmbr0` stoi na `bond0`, adres `192.168.51.10` i MAC mostka się nie zmieniają.
+
+- Ruch idzie kartą USB 2,5 Gb/s (`bond-primary`). Karta Intel 1 Gb/s czeka.
+- Bond co sekundę wysyła zapytanie ARP do routera (`bond-arp-ip-target 192.168.51.1`, `arp_validate all`). Gdy karta USB przestaje przepuszczać ruch, także przy cichym zawieszeniu bez utraty nośnej, bond po ok. 2–3 s przełącza ruch na `nic1`.
+- Gdy karta USB wróci, bond sam wraca na nią.
+- `straznik-lacza` widzi, że aktywna jest karta zapasowa (kod wyjścia 3), i po ok. 3 min naprawia kartę USB tymi samymi krokami co wcześniej; ruch w tym czasie idzie przez `nic1`.
+
+Docelowy fragment `/etc/network/interfaces` (zmienia tylko właściciel, z konsoli lub z zabezpieczeniem przez automatyczny powrót; kroki w HOM-478):
+
+```
+auto nic1
+iface nic1 inet manual
+
+iface enx6c1ff7d340ad inet manual
+
+auto bond0
+iface bond0 inet manual
+	bond-slaves enx6c1ff7d340ad nic1
+	bond-mode active-backup
+	bond-primary enx6c1ff7d340ad
+	bond-primary-reselect always
+	bond-arp-interval 1000
+	bond-arp-ip-target 192.168.51.1
+	bond-arp-validate all
+	bond-arp-all-targets any
+
+auto vmbr0
+iface vmbr0 inet static
+	address 192.168.51.10/24
+	gateway 192.168.51.1
+	hwaddress 6c:1f:f7:d3:40:ad
+	bridge-ports bond0
+	bridge-stp off
+	bridge-fd 0
+```
+
+Przed zastosowaniem próba bez zmian: `ifreload -a -s` (sama składnia) i po zastosowaniu `ifquery --check -a` (stan zgodny z plikiem).
+
+Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, obie karty `MII Status: up`).
 
 ## Dostęp i bezpieczeństwo hosta
 
