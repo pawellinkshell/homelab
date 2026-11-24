@@ -27,13 +27,16 @@ KEEP_DAYS = 7
 MAX_ENTRIES = 200
 MAX_UNTRACKED = 200
 MAX_FILE = 1_000_000
+MAX_UNTRACKED_BYTES = 20_000_000  # keep the hook well inside its 15 s timeout
 
 EXIT = re.compile(r"^Exit code (\d+)\s*\n?")
 TRANSIENT = re.compile(
     r"could not resolve host|temporary failure in name resolution|name or service not known"
     r"|connection (?:reset|refused|timed out|closed)|network is unreachable|no route to host"
-    r"|timed? ?out|timeout|ssl|tls handshake|eof occurred|broken pipe|remote end closed"
-    r"|rate.?limit|too many requests|\b429\b|\b50[234]\b|bad gateway|service unavailable"
+    r"|operation timed out|connect(?:ion)? timeout|read timed out|ssl(?:error|_error|: | error)"
+    r"|tls handshake|eof occurred|broken pipe|remote end closed"
+    r"|rate.?limit|too many requests|(?:http|status|error)[ /:]*(?:429|50[234])\b"
+    r"|bad gateway|service unavailable|gateway time-?out"
     r"|secondary rate|try again later|temporarily unavailable", re.I)
 # Volatile parts of an output line: they differ between two runs of the same failure.
 VOLATILE = [
@@ -93,12 +96,14 @@ def tree_state(cwd):
     h.update(git(cwd, "diff", "HEAD", "--binary"))
     top = git(cwd, "rev-parse", "--show-toplevel").decode().strip() or cwd
     names = git(cwd, "ls-files", "--others", "--exclude-standard", "-z", "--full-name").split(b"\0")
+    budget = MAX_UNTRACKED_BYTES
     for name in [n for n in names if n][:MAX_UNTRACKED]:
         h.update(name)
         path = os.path.join(top, name.decode(errors="replace"))
         try:
             st = os.stat(path)
-            if st.st_size <= MAX_FILE:
+            if st.st_size <= min(MAX_FILE, budget):
+                budget -= st.st_size
                 with open(path, "rb") as fh:
                     h.update(fh.read())
             else:

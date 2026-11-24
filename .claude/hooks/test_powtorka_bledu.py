@@ -74,6 +74,20 @@ class Hook(unittest.TestCase):
         self.assertFalse(self.run_hook(error="Exit code 2\nother failure"))
         self.assertFalse(self.run_hook(cmd="pytest -q tests/b.py"))
 
+    def test_plain_error_with_openssl_or_line_503_not_transient(self):
+        err = "Exit code 1\nopenssl: build.py line 503: syntax error"
+        self.run_hook(error=err)
+        self.run_hook(error=err)
+        note = self.run_hook(error=err)
+        self.assertIn("3 times", note)
+        self.assertNotIn("transient", note)
+
+    def test_http_503_is_transient(self):
+        err = "Exit code 22\ncurl: (22) The requested URL returned error: 503"
+        for _ in range(3):
+            self.assertFalse(self.run_hook(cmd="curl -f x", error=err))
+        self.assertIn("transient", self.run_hook(cmd="curl -f x", error=err))
+
     def test_transient_error_one_retry_free(self):
         err = "Exit code 1\nfatal: unable to access: Could not resolve host: github.com"
         self.assertFalse(self.run_hook(cmd="git push", error=err))
