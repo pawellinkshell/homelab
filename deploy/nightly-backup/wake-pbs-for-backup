@@ -1,7 +1,51 @@
 #!/bin/bash
 # Wake the ASUS (PBS 192.168.51.14) with WoL before the 02:00 vzdump job (HOM-92).
-# Runs from wake-pbs-for-backup.timer at 01:55; waits up to 15 min for PBS port 8007.
+# Runs from wake-pbs-for-backup.timer at 01:55 and from asus-zasilanie `wlacz` (HOM-272);
+# waits up to 15 min for PBS port 8007.
+#
+# HOM-602: the ASUS charger and the WD12 disk hang on a power strip plugged into the Aqara
+# plug switch.aqara_power_plug_h2_eu_2. Without power WoL does nothing, so every wake first
+# switches the plug on through a Home Assistant webhook (it can do only that one thing; pve
+# holds no HA token), waits LISTWA_CZEKAJ_S, and repeats the switch-on with every WoL resend.
+# No webhook file or HA down = warning only; WoL goes out anyway (the plug is usually on).
 set -euo pipefail
+
+LISTWA_WEBHOOK="${ASUS_LISTWA_WEBHOOK:-/etc/asus-listwa/webhook}"   # root 600, owner writes it
+LISTWA_HA="${ASUS_LISTWA_HA:-http://192.168.51.11}"
+LISTWA_CZEKAJ_S="${ASUS_LISTWA_CZEKAJ_S:-20}"
+
+# Switch the strip on. Return 0 = HA accepted the webhook, 1 = not sent or refused.
+# HA answers 200 to any webhook id, so 0 means "HA got it", not "the plug is on".
+wlacz_listwe() {
+  if [[ ! -r "$LISTWA_WEBHOOK" ]]; then
+    echo "OSTRZEŻENIE: brak $LISTWA_WEBHOOK, nie włączam listwy ASUS (HOM-602); wysyłam samo WoL." >&2
+    return 1
+  fi
+  local id
+  id=$(tr -dc 'A-Za-z0-9_-' < "$LISTWA_WEBHOOK")
+  if [[ -z "$id" ]]; then
+    echo "OSTRZEŻENIE: pusty $LISTWA_WEBHOOK, nie włączam listwy ASUS (HOM-602)." >&2
+    return 1
+  fi
+  # The id travels in the environment, never in argv (argv is world-readable in /proc).
+  if LISTWA_URL="$LISTWA_HA/api/webhook/$id" /usr/bin/python3 - <<'PY'
+import os, sys, urllib.request
+req = urllib.request.Request(os.environ["LISTWA_URL"], data=b"{}", method="POST",
+                             headers={"Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=10) as r:
+        sys.exit(0 if 200 <= r.status < 300 else 1)
+except Exception as e:
+    print(f"HA: {type(e).__name__}", file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    echo "Listwa ASUS: HA przyjął włączenie gniazdka (webhook)."
+    return 0
+  fi
+  echo "OSTRZEŻENIE: HA nie przyjął włączenia listwy ASUS; wysyłam WoL mimo to." >&2
+  return 1
+}
 
 send_wol() {
   /usr/bin/python3 - <<'PY'
@@ -17,19 +61,38 @@ sock.close()
 PY
 }
 
-for ((attempt=1; attempt<=180; attempt++)); do
-  if (( attempt == 1 || (attempt - 1) % 6 == 0 )); then
-    echo "WoL do ASUS PVE 192.168.51.14 (próba $attempt)"
-    send_wol
-  fi
-
+main() {
   if timeout 2 bash -c 'echo > /dev/tcp/192.168.51.14/8007' 2>/dev/null; then
-    echo "PBS 192.168.51.14:8007 odpowiada."
+    echo "PBS 192.168.51.14:8007 już odpowiada."
     exit 0
   fi
 
-  sleep 5
-done
+  if wlacz_listwe; then
+    echo "Czekam ${LISTWA_CZEKAJ_S} s, aż zasilacz i karta sieciowa ASUS-a dostaną prąd."
+    sleep "$LISTWA_CZEKAJ_S"
+  fi
 
-echo "BŁĄD: PBS 192.168.51.14:8007 nie odpowiedział w ciągu 15 minut." >&2
-exit 1
+  for ((attempt=1; attempt<=180; attempt++)); do
+    if (( attempt == 1 || (attempt - 1) % 6 == 0 )); then
+      if (( attempt > 1 )); then
+        wlacz_listwe || true
+      fi
+      echo "WoL do ASUS PVE 192.168.51.14 (próba $attempt)"
+      send_wol
+    fi
+
+    if timeout 2 bash -c 'echo > /dev/tcp/192.168.51.14/8007' 2>/dev/null; then
+      echo "PBS 192.168.51.14:8007 odpowiada."
+      exit 0
+    fi
+
+    sleep 5
+  done
+
+  echo "BŁĄD: PBS 192.168.51.14:8007 nie odpowiedział w ciągu 15 minut." >&2
+  exit 1
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

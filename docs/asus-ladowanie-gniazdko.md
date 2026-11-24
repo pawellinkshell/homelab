@@ -21,6 +21,8 @@ ASUS jest wyłączony ok. 21 godzin na dobę, więc **procent baterii jest wtedy
 
 ## Warunek sprzętowy (do sprawdzenia przez właściciela)
 
+> **Stan od 24.11.2026 ([HOM-602](https://linear.app/pawel-linkshell-homelab/issue/HOM-602)):** gniazdko `switch.aqara_power_plug_h2_eu_2` zasila całą listwę, razem z WD12. Warunek poniżej nie jest spełniony, więc automatycznego wyłączania nie wdrażamy bez nowej decyzji. Włączanie przed WoL działa już w `wake-pbs-for-backup` ([ASUS — listwa](asus-pve-pbs.md#listwa-i-gniazdko-aqara-hom-602)).
+
 Gniazdko Aqara zasila **wyłącznie zasilacz ASUS-a**. WD12 i reszta urządzeń zostają w gniazdach listwy, które gniazdko nie przełącza. Jeśli gniazdko ma być wpięte do listwy, a WD12 do jej innych gniazd: OK. Jeśli WD12 miałby iść przez gniazdko Aqara: **nie realizować** tego projektu.
 
 ## Automatyka (zarys)
