@@ -35,17 +35,24 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 - Każdy bank ma swój pierwszy dzień pobierania. Wcześniejsza historia pochodzi z wyciągów: Revolut, PayPal i VeloBank od 11.11.2026, ING od 12.11.2026.
 - Płatność PayPal w obcej walucie bank oddaje tylko w tej walucie. Po pobraniu wpis dostaje kwotę w PLN po średnim kursie NBP z dnia płatności, kwotę w walucie obcej i tag `kurs-szacowany`. Dokładną kwotę z przewalutowania PayPal wpisuje dopiero import raportu aktywności CSV.
 - Transakcje oczekujące (jeszcze nie zaksięgowane w banku) nie są pobierane.
+- Przelew między dwoma własnymi kontami przychodzi z obu banków: wydatek w jednym, wpływ w drugim (np. doładowanie Revoluta kartą PKO). Po każdym pobraniu takie pary stają się jednym przelewem ([HOM-545](https://linear.app/pawel-linkshell-homelab/issue/HOM-545)). Para to ta sama kwota, najwyżej 3 dni różnicy i nazwa drugiego banku albo cyfry jego konta w opisie (np. „Revolut” na karcie, „\*1692” w Revolucie). Wydatek staje się przelewem, a wpływ jest usuwany. Gdy bank pobierze go ponownie, znów znika i nie liczy się jako nowa transakcja. Kilka pasujących kandydatów bez jednoznacznej kolejności nie jest łączonych, tylko wypisanych w logu `bank-sync` jako „NIEPEWNE”.
 - Bank pozwala pobrać dane bez Twojego udziału tylko kilka razy na dobę (zwykle 4). Dlatego pobieranie jest raz dziennie, a nie co godzinę.
 
 ### Gdzie widać stan
 
-Kafelek **Import do Firefly III** na Homepage (Finanse → Import z banków):
+Na Homepage (Finanse → Import z banków) każdy bank ma osobny kafelek z logo ([HOM-537](https://linear.app/pawel-linkshell-homelab/issue/HOM-537)). Nowo podłączony bank pojawia się sam po pierwszym pobraniu. Kafelek „Enable Banking — panel” zbiera wszystkie banki ze zgodą: logo, konta w Firefly przypisane do rachunków (najwyżej 4 ostatnie cyfry numeru) i datę końca zgody, ⚠️ na 14 dni przed końcem ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)).
 
-| Pole | Co oznacza |
+Kafelek „Firefly III” (Finanse → Budżet i rozliczenia) pokazuje środki na kontach zamiast wartości netto: sumę w PLN, zadłużenie kart kredytowych, a pod spodem każdy bank z logo i sumą oraz jego konta z saldem ([HOM-539](https://linear.app/pawel-linkshell-homelab/issue/HOM-539)). Konta w walutach obcych są przeliczone średnim kursem NBP. Konta zamknięte (nieaktywne w Firefly III) nie są pokazywane. Karta kredytowa liczy się jako zadłużenie, nie jako środki. Konto trafiło do złego banku lub do „Inne konta”: dopisz je w `HOSTSTATS_FIREFLY_BANKI` w `/opt/homepage/.env` (np. `Konto wspólne=alior`).
+
+| Na kafelku | Co oznacza |
 |---|---|
-| Pobieranie | ✅ pobrane, z godziną · ❌ bank z błędem albo usługa nie działa od ponad doby |
-| Banki | każdy bank: liczba nowych transakcji albo treść błędu |
-| Zgody banków | data, kiedy wygasa najbliższa zgoda |
+| Pod nazwą | ✅ pobieranie działa · ⚠️ zgoda do odnowienia · ❌ krótki powód (limit pobrań banku, wygasła zgoda, brak dziennego pobrania, treść błędu; pełna treść po najechaniu) |
+| Pierścień wokół logo | zielony, żółty albo czerwony: ten sam stan co wyżej |
+| Nowe | ile nowych transakcji przyszło przy ostatnim pobraniu (zielone, gdy są) |
+| Pobrano | data i godzina ostatniego pobrania; przy błędzie też ostatnie udane |
+| Zgoda banku | data końca zgody Enable Banking |
+
+Logo banku jest w repo w słowniku `LOGO` w `deploy/homepage/hoststats/dziedziny/wspolne.py` (klucz jak plik banku w bank-sync, np. `pko`). Bank bez wpisu dostaje ogólną ikonę banku.
 
 Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️, po terminie ❌.
 
@@ -287,6 +294,10 @@ Zasady:
 - Paragon z udziałem Wiki dostaje w Firefly III tag `wspólne z partnerką` na połączonej transakcji (od razu albo do 10 minut po połączeniu paragonu z transakcją). Z tego tagu korzysta raport „Wspólne wydatki według kategorii”.
 - Wika widzi wydatek i zdjęcie paragonu w Spliit ([https://rozliczenia.tail5ef6d5.ts.net](https://rozliczenia.tail5ef6d5.ts.net), przez Tailscale). Strony Paragony nie widzi.
 - Co godzinę strona sprawdza w osobnej grupie testowej, czy Spliit dalej przyjmuje wydatki tak samo (po aktualizacji Spliit). Wynik widać w Gatusie („Paragony → Spliit”) i na kafelku. Czerwony = wysyłka do Spliit może nie działać.
+
+### Kafelek Spliit na panelu
+
+Kafelek „Rozliczenia (Spliit)” (strona Finanse panelu Homepage) pokazuje każdą grupę Spliit z pliku `/opt/firefly/sekrety/spliit` (`grupa=`, kolejne grupy w `grupy=` po przecinku; grupy testowej `test=` nie): sumę wydatków, udział i zapłaconą kwotę Twoją i Wiki oraz saldo (kto komu ile oddaje, tak jak w Spliit). Spłaty między wami nie wchodzą do sumy. Dane odświeża co 5 minut kontener `paragony` ([HOM-541](https://linear.app/pawel-linkshell-homelab/issue/HOM-541)); identyfikatory grup zostają w CT 101, panel dostaje tylko nazwy i kwoty.
 
 ### Podsumowanie miesiąca (etap 3)
 

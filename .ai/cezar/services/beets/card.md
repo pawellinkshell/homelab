@@ -5,7 +5,7 @@ service: beets
 domain: personal-data
 code_refs: [deploy/beets/**, .ai/cezar/services/beets/events.yaml, .ai/cezar/services/beets/invariants.yaml, .ai/cezar/services/beets/agent.yaml]
 docs: [deploy/beets/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T06:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T04:45:00Z}
 stale_after: "2027-02-18"
 ---
 # beets (service card)
@@ -15,7 +15,7 @@ Context „Media” (`media`) of domain personal-data. Shared media facts (memor
 ## Facts
 - CT 101 `/opt/beets`; containers `beets` (`homelab/beets:local`) and `essentia` (`homelab/essentia:local`, internal HTTP only); both built locally, run as 1000:1000.
 - In pve-op `[apps]` with `manifest.json` (HOM-417): scripts and plugins restart `beets`; `Dockerfile` builds `beets`, `essentia/*` builds `essentia` (`"build"`, `docker compose build --pull` before `up -d`). By hand: `config/deezer-pass.yaml`, `config/discogs.yaml`, `folder-playlists.py`.
-- `inbox-loop.sh` checks `/mnt/crucial/media/muzyka-do-importu/{albumy,single}` every hour (`media.track.uploaded` from [filebrowser](../filebrowser/card.md)) and moves tidied files into `muzyka/` (`media.track.imported`, read by [navidrome](../navidrome/card.md)).
+- `inbox-loop.sh` checks `/mnt/crucial/media/muzyka-do-importu/{albumy,single}` every hour except quiet hours 01:30–05:00 local (`BEETS_CISZA_OD/DO`, `/etc/localtime` mounted; HOM-542) (`media.track.uploaded` from [filebrowser](../filebrowser/card.md)) and moves tidied files into `muzyka/` (`media.track.imported`, read by [navidrome](../navidrome/card.md)).
 - Nothing is deleted: duplicates and unpacked archives go to `/mnt/crucial/cache/muzyka-odlozone` (no backup); safety copies before bulk runs in `cache/muzyka-przed-hom<N>`.
 - Images are not watched by WUD (`wud.watch=false`); Renovate PRs (owner merges) update the base images; renowacja leaves the stack manual (`RECZNE`, HOM-492). essentia stays on Python 3.14 (essentia-tensorflow wheel is 3.14-only; Renovate `allowedVersions` `<3.15` since the 3.15 bump broke the build, HOM-492).
 - Backup: `/opt/beets` (config, `library.db`) in vzdump CT 101; music in PBS `host/media-library-auto`.

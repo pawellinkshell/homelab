@@ -49,6 +49,7 @@ class FakeSpliit:
         self.grupy = {"G": [{"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}]}
         self.wydatki = {}
         self.wywolania = []
+        self.waluta = "PLN"
 
     def blad(self, url, kod, code):
         body = json.dumps({"error": {"json": {"message": code, "data": {"code": code}}}}).encode()
@@ -66,7 +67,7 @@ class FakeSpliit:
         self.wywolania.append(proc)
         if proc == "groups.get":
             osoby = self.grupy.get(wej["groupId"])
-            return Odpowiedz(json.dumps({"result": {"data": {"json": {"group": osoby and {"participants": osoby}}}}}).encode())
+            return Odpowiedz(json.dumps({"result": {"data": {"json": {"group": osoby and {"participants": osoby, "currencyCode": self.waluta}}}}}).encode())
         e = self.wydatki.get(wej.get("expenseId"))
         if proc == "groups.expenses.get":
             if not e:
@@ -170,11 +171,12 @@ class Baza(unittest.TestCase):
         w = sqlite3.connect(sciezka)
         w.executescript("""
             CREATE TABLE paragony (dokument INTEGER PRIMARY KEY, czy_paragon INTEGER, sklep TEXT, data TEXT,
-              suma_gr INTEGER, do_sprawdzenia INTEGER, powody TEXT, odczytano TEXT, firefly_tx TEXT);
+              suma_gr INTEGER, do_sprawdzenia INTEGER, powody TEXT, odczytano TEXT, firefly_tx TEXT,
+              waluta TEXT DEFAULT 'PLN');
             CREATE TABLE pozycje (dokument INTEGER, nr INTEGER, nazwa TEXT, klucz TEXT, ilosc REAL,
               kwota_gr INTEGER, kategoria TEXT);
-            INSERT INTO paragony VALUES (590, 1, 'Sklep A', '2026-11-16', 1400, 0, '[]', '2026-11-16T10:00:00', NULL);
-            INSERT INTO paragony VALUES (589, 0, NULL, NULL, NULL, 0, '[]', '2026-11-16T10:00:00', NULL);
+            INSERT INTO paragony VALUES (590, 1, 'Sklep A', '2026-11-16', 1400, 0, '[]', '2026-11-16T10:00:00', NULL, 'PLN');
+            INSERT INTO paragony VALUES (589, 0, NULL, NULL, NULL, 0, '[]', '2026-11-16T10:00:00', NULL, NULL);
             INSERT INTO pozycje VALUES (590, 1, 'Mleko', 'mleko', 1, 1001, 'nabiał i jaja');
             INSERT INTO pozycje VALUES (590, 2, 'Szampon', 'szampon', 1, 500, 'kosmetyki i higiena');
             INSERT INTO pozycje VALUES (590, 3, 'Rabat', 'rabat', 1, -101, 'rabaty i kupony');
@@ -218,8 +220,8 @@ class Miesiac(Baza):
         super().setUp()
         w = sqlite3.connect(os.path.join(self.dir.name, "paragony.sqlite"))
         w.executescript("""
-            INSERT INTO paragony VALUES (591, 1, 'Sklep  A', '2026-11-02', 600, 0, '[]', '2026-11-02T10:00:00', NULL);
-            INSERT INTO paragony VALUES (592, 1, 'Sklep B', '', 300, 0, '[]', '2026-10-30T10:00:00', NULL);
+            INSERT INTO paragony VALUES (591, 1, 'Sklep  A', '2026-11-02', 600, 0, '[]', '2026-11-02T10:00:00', NULL, 'PLN');
+            INSERT INTO paragony VALUES (592, 1, 'Sklep B', '', 300, 0, '[]', '2026-10-30T10:00:00', NULL, 'PLN');
             INSERT INTO pozycje VALUES (591, 1, 'MLEKO', 'mleko', 1, 600, 'nabiał i jaja');
             INSERT INTO pozycje VALUES (592, 1, 'Chleb', 'chleb', 1, 300, 'pieczywo');
         """)
@@ -258,6 +260,28 @@ class Miesiac(Baza):
 
 
 class Wyslij(Baza):
+    def test_currency_must_match_group(self):
+        # WF-06 (HOM-532): 14.00 EUR must not become 14.00 zł in a PLN group
+        plik = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        with sqlite3.connect(plik) as w:
+            w.execute("INSERT INTO paragony VALUES (599, 1, 'Sklep B', '2026-11-16', 1400, 0, '[]',"
+                      " '2026-11-16T10:00:00', NULL, 'EUR')")
+            w.execute("INSERT INTO pozycje VALUES (599, 1, 'Ser', 'ser', 1, 1400, 'nabiał i jaja')")
+        with self.assertRaisesRegex(p.Blad, "EUR.*PLN"):
+            p.wyslij(599, self.db, self.dbp, self.spliit)
+        self.spliit.waluta = "EUR"
+        with self.assertRaisesRegex(p.Blad, "PLN.*EUR"):
+            p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertEqual(self.spliit.wydatki, {})
+
+    def test_group_currency_from_code_or_symbol(self):
+        self.assertEqual(p.waluta_grupy({"currencyCode": "pln"}), "PLN")
+        self.assertEqual(p.waluta_grupy({"currency": "zł"}), "PLN")
+        self.assertIsNone(p.waluta_grupy({"currency": "€"}))
+        with self.assertRaisesRegex(p.Blad, "nieznanej"):
+            p.sprawdz_walute({"waluta": "PLN"}, {"currency": "€"})
+        p.sprawdz_walute({"waluta": None}, {"currencyCode": "PLN"})   # no currency read = PLN
+
     def test_create_then_update_same_expense_and_document(self):
         _, pozycje = p.paragon(self.dbp, 590)
         p.zapisz_wybory(self.db, 590, pozycje, {"2": "k"})
@@ -387,6 +411,87 @@ class Kontrakt(Baza):
         self.assertEqual(status, 503)
         self.assertNotIn("Grupa", tekst)          # no details without login
         self.assertIn("nie istnieje", p.stan_kontraktu())
+
+
+class Grupy(unittest.TestCase):
+    """HOM-541: group summary for the Homepage tile, without ids."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        sek = os.path.join(self.dir.name, "spliit")
+        with open(sek, "w") as f:
+            f.write("grupa=TAJNAGRUPA1\ntest=TESTOWA\ngrupy=TESTOWA, TAJNAGRUPA1 ,BRAK\n")
+        for nazwa, wartosc in (("SEKRET_SPLIIT", sek), ("STAN", self.dir.name), ("NA_STRONE", 2)):
+            self.addCleanup(setattr, p, nazwa, getattr(p, nazwa))
+            setattr(p, nazwa, wartosc)
+        jan, wika = {"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}
+        self.wydatki = [
+            {"amount": 13180, "splitMode": "BY_AMOUNT", "paidBy": jan, "expenseDate": "2026-11-16T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 9928}, {"participant": wika, "shares": 3252}]},
+            {"amount": 1001, "splitMode": "EVENLY", "paidBy": wika, "expenseDate": "2026-11-18T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 1}, {"participant": wika, "shares": 1}]},
+            {"amount": 10000, "splitMode": "BY_PERCENTAGE", "paidBy": jan, "expenseDate": "2026-11-01T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 7000}, {"participant": wika, "shares": 3000}]},
+            {"amount": 900, "splitMode": "BY_SHARES", "paidBy": jan, "expenseDate": "2026-11-02T00:00:00.000Z",
+             "paidFor": [{"participant": jan, "shares": 200}, {"participant": wika, "shares": 100}]},
+            {"amount": 5000, "splitMode": "EVENLY", "paidBy": wika, "isReimbursement": True,
+             "expenseDate": "2026-11-20T00:00:00.000Z", "paidFor": [{"participant": jan, "shares": 1}]},
+        ]
+        self.grupy = {"TAJNAGRUPA1": {"id": "TAJNAGRUPA1", "name": "Mieszkanie", "currency": "zł",
+                                      "participants": [jan, wika]}}
+        self.wywolania = []
+
+    def opener(self, req, timeout=None):
+        u = urllib.parse.urlsplit(req.full_url)
+        proc = u.path.rsplit("/", 1)[1]
+        wej = json.loads(urllib.parse.parse_qs(u.query)["input"][0])["json"]
+        self.wywolania.append((proc, wej.get("cursor")))
+        if proc == "groups.get":
+            wynik = {"group": self.grupy.get(wej["groupId"])}
+        elif proc == "groups.expenses.list":
+            k, n = wej["cursor"], wej["limit"]
+            wynik = {"expenses": self.wydatki[k:k + n], "hasMore": k + n < len(self.wydatki), "nextCursor": k + n}
+        elif proc == "groups.balances.list":
+            wynik = {"balances": {"pj": {"paid": 0, "paidFor": 0, "total": 3912},
+                                  "pw": {"paid": 0, "paidFor": 0, "total": -3912}},
+                     "reimbursements": [{"from": "pw", "to": "pj", "amount": 3912}]}
+        else:
+            raise AssertionError(proc)
+        return Odpowiedz(json.dumps({"result": {"data": {"json": wynik}}}).encode())
+
+    def test_ids_without_test_group(self):
+        self.assertEqual(p.id_grup(p.konfiguracja()), ["TAJNAGRUPA1", "BRAK"])
+
+    def test_summary_pages_splits_and_no_ids(self):
+        w = p.grupy_do_stanu(self.opener)
+        self.assertTrue(w["ok"])
+        g, brak = w["grupy"]
+        self.assertEqual(g["nazwa"], "Mieszkanie")
+        self.assertEqual(g["wydatki"], 4)                      # reimbursement not counted
+        self.assertEqual(g["suma"], 13180 + 1001 + 10000 + 900)
+        self.assertEqual(g["ja"]["udzial"] + g["partnerka"]["udzial"], g["suma"])
+        self.assertEqual(g["partnerka"]["udzial"], round(3252 + 500.5 + 3000 + 300))
+        self.assertEqual(g["ja"]["zaplacil"], 13180 + 10000 + 900)
+        self.assertEqual(g["partnerka"]["zaplacil"], 1001)
+        self.assertEqual(g["partnerka"]["saldo"], -3912)
+        self.assertEqual(g["splaty"], [{"od": "Wiktoria", "do": "Jan", "kwota": 3912}])
+        self.assertEqual(g["ostatni"], "2026-11-18")
+        self.assertIsNone(brak["nazwa"])
+        self.assertIn("nie istnieje", brak["blad"])
+        lista = [c for proc, c in self.wywolania if proc == "groups.expenses.list"]
+        self.assertEqual(lista, [0, 2, 4])                    # all pages read
+        with open(os.path.join(self.dir.name, "spliit.json"), encoding="utf-8") as f:
+            tekst = f.read()
+        for tajne in ("TAJNAGRUPA1", "TESTOWA", "BRAK", '"pj"', '"pw"'):
+            self.assertNotIn(tajne, tekst)
+
+    def test_spliit_down_is_an_error_on_the_tile(self):
+        def zepsuty(req, timeout=None):
+            raise urllib.error.URLError("refused")
+        w = p.grupy_do_stanu(zepsuty)
+        self.assertTrue(w["ok"])
+        self.assertTrue(all(g["blad"].startswith("Spliit nie odpowiada") for g in w["grupy"]))
 
 
 if __name__ == "__main__":

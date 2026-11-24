@@ -5,7 +5,7 @@ service: metryki
 domain: platform
 code_refs: [deploy/metryki/**, .ai/cezar/services/metryki/events.yaml, .ai/cezar/services/metryki/invariants.yaml, .ai/cezar/services/metryki/agent.yaml]
 docs: [deploy/metryki/README.md, docs/monitoring.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:30:00Z}
 stale_after: "2027-02-18"
 ---
 # Metryki (service card)
@@ -15,7 +15,7 @@ Monitoring facts (metric names, disk kinds, store plan) stay in card [monitoring
 ## Facts
 - CT 101 `/opt/metryki`, every port on `192.168.51.12` only (invariant `ports-on-host-ip`), every container with `mem_limit` (invariant `mem-limit-everywhere`).
 - `metryki` (`eksporter.py`) `:8180`: `/metrics`, `/zdrowie`, `/zdrowie/<stack>?uslugi=` (Gatus and tiles probe non-HTTP or tailnet-only stacks through it).
-- `metryki-stan` (`stan.py`) `:8185`: `GET /stan.json` only for `192.168.51.26`, files from the whitelist `PLIKI`; hoststats in [homepage](../homepage/card.md) mirrors it every 60 s.
+- `metryki-stan` (`stan.py`) `:8185`: `GET /stan.json` only for `192.168.51.26`, files from the whitelist `PLIKI`; hoststats in [homepage](../homepage/card.md) mirrors it every 60 s. Dir `spliit` = `/opt/firefly/stan/paragony` (only `spliit.json`, Spliit tile, HOM-541).
 - `wud` `:8190` (read token) watches CT 101 images for the „Aplikacje” tile; it never updates (Renovate does). CT 109 has its own [wud-krytyczne](../wud-krytyczne/card.md).
 - `beszel-agent` `:45876` for the Beszel hub in CT 109; Docker only through `docker-socket-proxy` (no port).
 - Not in the manifest: `wud.env`, `beszel-agent.env` (secrets), `rozmiary/`, `wud-store`, `beszel-agent-data`.

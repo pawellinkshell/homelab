@@ -13,6 +13,8 @@ Bank file (written once, when the owner links a bank; never in the repo):
 Standard library only. Secrets come from the environment and are never logged.
 Usage: eb_sync.py            daily loop (05:30 local time)
        eb_sync.py --once [bank ...]
+       eb_sync.py --przelewy [--proba] [first day]
+                             merge own transfers (HOM-545) since that day; --proba lists only
        eb_sync.py --adopt <bank> "<bank name in the importer>" <first day> [currency]
                              after the owner's first import of a new bank in the importer:
                              save its newest job (sessions, account map) as <bank>.json
@@ -21,6 +23,7 @@ import datetime
 import html
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -283,6 +286,311 @@ def fix_foreign(rows, currency, token, ff=ff_call, rate_of=nbp_rate):
     return fixed, problems
 
 
+# --- own transfers between two connected banks (HOM-545) ---------------------------
+# A transfer between own accounts in two connected banks arrives twice: a withdrawal from the
+# sending bank and a deposit from the receiving one (e.g. a Revolut top-up with the PKO card).
+# After every run such a pair becomes one transfer: the outgoing leg is turned into a transfer
+# A → B and the incoming leg is deleted. The importer looks for duplicates only among live
+# transactions (external_id_is), so a deleted leg comes back with the next download of the same
+# days: its bank id stays in LEDGER_FILE and every run deletes it again, without counting it.
+# A pair needs the same amount and currency, dates at most PAIR_DAYS apart, two own accounts
+# and a hint in the text (the other bank's name or its account digits).
+# Candidates that cannot be put in date order one to one are only reported, never merged.
+
+LEDGER_FILE = os.environ.get("EB_LEDGER_FILE", "/stan/eb-przelewy.json")
+PAIR_DAYS = 3
+PAIR_LOOKBACK = DAYS_BACK + PAIR_DAYS + 4   # days checked by the daily run
+LEDGER_KEEP_DAYS = DAYS_BACK + 30           # older legs are never downloaded again
+
+
+def words(text):
+    """Lower-case words and digit groups ("Revolut**4083*" → revolut, 4083)."""
+    return set(re.findall(r"[^\W\d_]+|\d+", str(text or "").lower()))
+
+
+def account_hints(bank_name, account):
+    """Words that point at this account in another bank's text: the bank's first name word,
+    digit groups of 4+ in the account name (card *1692), last 4 digits of IBAN/number."""
+    out = {w for w in words(str(bank_name or "").split(" ")[0]) if not w.isdigit()}
+    out |= {w for w in words(account.get("name")) if w.isdigit() and len(w) >= 4}
+    for field in ("iban", "account_number"):
+        digits = "".join(ch for ch in str(account.get(field) or "") if ch.isdigit())
+        if len(digits) >= 4:
+            out.add(digits[-4:])
+    return out
+
+
+def to_leg(group, split):
+    """Plain view of one Firefly split, or None for other types."""
+    kind = split.get("type")
+    if kind not in ("withdrawal", "deposit", "transfer"):
+        return None
+    acc = {"withdrawal": split.get("source_id"), "deposit": split.get("destination_id")}.get(kind)
+    other = "source" if kind == "deposit" else "destination"
+    return {
+        "gid": str(group["id"]), "jid": str(split["transaction_journal_id"]), "typ": kind,
+        "data": datetime.date.fromisoformat(str(split["date"])[:10]),
+        "gr": int(round(abs(float(split["amount"])) * 100)), "waluta": split.get("currency_code"),
+        "konto": str(acc) if acc is not None else None,
+        "z": str(split.get("source_id")), "do": str(split.get("destination_id")),
+        "tekst": words(" ".join(str(split.get(k) or "") for k in ("description", other + "_name", other + "_iban"))),
+        "ext": split.get("external_id") or "", "url": split.get("external_url") or "",
+        "utworzono": str(group["attributes"].get("created_at") or ""),
+        "splity": len(group["attributes"]["transactions"]), "opis": str(split.get("description") or "")[:60],
+    }
+
+
+def fetch_legs(accounts, start, end, token, ff=ff_call):
+    """Every transaction of the given accounts between start and end, one entry per journal."""
+    legs = {}
+    for acc in sorted(accounts, key=int):
+        page = 1
+        while True:
+            body = ff("GET", f"/accounts/{acc}/transactions", token, start=start.isoformat(), end=end.isoformat(),
+                      limit=200, page=page) or {}
+            for group in body.get("data") or []:
+                for split in group["attributes"]["transactions"]:
+                    leg = to_leg(group, split)
+                    if leg:
+                        legs[leg["jid"]] = leg
+            pages = ((body.get("meta") or {}).get("pagination") or {}).get("total_pages") or 1
+            if page >= pages:
+                break
+            page += 1
+    return list(legs.values())
+
+
+def near(a, b):
+    return a["gr"] == b["gr"] and a["waluta"] == b["waluta"] and abs((a["data"] - b["data"]).days) <= PAIR_DAYS
+
+
+def by_date(legs):
+    return sorted(legs, key=lambda x: (x["data"], int(x["jid"])))
+
+
+def plan_pairs(legs, acc_bank, first_day, hints, survivors=frozenset()):
+    """(merges, uncertain). merge = {"rodzaj": wd|td|tw, "zostaje": leg, "usun": leg, "do": account}.
+    acc_bank {account: bank}, first_day {account: date the bank was connected}, hints {account: words},
+    survivors: group ids of transfers made by earlier merges (their copies are the ledger's job)."""
+    def ok(leg):
+        return leg["splity"] == 1 and leg["konto"] in acc_bank and leg["data"] >= first_day[leg["konto"]]
+
+    def names(leg, acc):
+        """Does the text of `leg` point at account `acc`? A bank name counts only across banks."""
+        words_ = hints.get(acc, set())
+        if acc_bank.get(acc) == acc_bank.get(leg["konto"]):
+            words_ = {w for w in words_ if w.isdigit()}
+        return bool(words_ & leg["tekst"])
+    outs = [x for x in legs if x["typ"] == "withdrawal" and ok(x)]
+    ins = [x for x in legs if x["typ"] == "deposit" and ok(x)]
+    transfers = [x for x in legs if x["typ"] == "transfer" and x["splity"] == 1 and x["gid"] not in survivors]
+    merges, uncertain, used = [], [], set()
+
+    # 1. A leg next to a transfer that the importer (or a statement) already booked between its
+    #    account and another own account: the leg is the copy. A withdrawal must also name the
+    #    other account (a card repayment deposit usually does not, a withdrawal to a shop of the
+    #    same amount would be a real payment).
+    for side, end, far, kind in ((ins, "do", "z", "td"), (outs, "z", "do", "tw")):
+        for leg in side:
+            cands = [t for t in transfers if t[end] == leg["konto"] and near(t, leg)
+                     and t["data"] >= first_day[leg["konto"]]
+                     and (kind == "td" or names(leg, t[far]))]
+            if not cands:
+                continue
+            rivals = [x for x in side if x["konto"] == leg["konto"] and near(cands[0], x)]
+            if len(cands) == 1 and len(rivals) == 1:
+                merges.append({"rodzaj": kind, "zostaje": cands[0], "usun": leg, "do": cands[0]["do"]})
+            else:
+                uncertain.append(("kilka przelewów pasuje", [leg] + cands))
+            used.add(leg["jid"])
+    outs = [x for x in outs if x["jid"] not in used]
+    ins = [x for x in ins if x["jid"] not in used]
+
+    # 2. Withdrawal on A + deposit on B (two own accounts) with a hint in either text.
+    edges, loose = set(), set()
+    for o in outs:
+        for i in ins:
+            if not near(o, i) or o["konto"] == i["konto"]:
+                continue
+            if names(o, i["konto"]) or names(i, o["konto"]):
+                edges.add((o["jid"], i["jid"]))
+            else:
+                loose.update((o["jid"], i["jid"]))
+    parent = {}
+
+    def root(x):
+        while parent.setdefault(x, x) != x:
+            x = parent[x]
+        return x
+    for a, b in edges:
+        parent[root(a)] = root(b)
+    groups = {}
+    for a, b in edges:
+        groups.setdefault(root(a), set()).update((a, b))
+    by_id = {x["jid"]: x for x in outs + ins}
+    # Repeated top-ups of one amount form one group: merged in date order when that pairs
+    # every leg, between the same two accounts, along hinted edges.
+    for members in groups.values():
+        o = by_date(by_id[j] for j in members if by_id[j]["typ"] == "withdrawal")
+        i = by_date(by_id[j] for j in members if by_id[j]["typ"] == "deposit")
+        pairs = list(zip(o, i))
+        if (len(o) == len(i) and len({(x["konto"], y["konto"]) for x, y in pairs}) == 1
+                and all((x["jid"], y["jid"]) in edges for x, y in pairs)):
+            merges += [{"rodzaj": "wd", "zostaje": x, "usun": y, "do": y["konto"]} for x, y in pairs]
+        else:
+            uncertain.append(("kilka kandydatów", o + i))
+    grouped = set().union(*groups.values()) if groups else set()
+    for jid in sorted(loose - grouped, key=int):
+        uncertain.append(("ta sama kwota w innym banku, bez nazwy banku w opisie", [by_id[jid]]))
+    # A leg with a document link or without a bank id is not deleted.
+    keep = []
+    for m in merges:
+        if m["usun"]["url"] or not m["usun"]["ext"]:
+            uncertain.append(("druga noga ma link do dokumentu albo nie ma id banku", [m["zostaje"], m["usun"]]))
+        else:
+            keep.append(m)
+    return keep, uncertain
+
+
+def load_ledger(path=None):
+    try:
+        with open(path or LEDGER_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_ledger(ledger, path=None):
+    path = path or LEDGER_FILE
+    with open(path + ".tmp", "w") as f:
+        json.dump(ledger, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def created_since(leg, since):
+    try:
+        return datetime.datetime.fromisoformat(leg["utworzono"]).timestamp() >= since
+    except ValueError:
+        return False
+
+
+def count(acc, acc_bank, into):
+    bank = acc_bank.get(acc, "?")
+    into[bank] = into.get(bank, 0) + 1
+
+
+def sweep_ledger(ledger, today, since, token, acc_bank, ff=ff_call):
+    """Delete legs the importer brought back. Returns ({bank: removed legs created since `since`}, all removed)."""
+    fresh, removed = {}, 0
+    for ext in sorted(ledger):
+        entry = ledger[ext]
+        if datetime.date.fromisoformat(entry["data"]) < today - datetime.timedelta(days=LEDGER_KEEP_DAYS):
+            del ledger[ext]
+            continue
+        found = ff("GET", "/search/transactions", token, query=f'external_id_is:"{ext}"') or {}
+        for group in found.get("data") or []:
+            for split in group["attributes"]["transactions"]:
+                leg = to_leg(group, split)
+                if (leg and leg["typ"] in ("withdrawal", "deposit") and leg["konto"] == entry["konto"]
+                        and leg["ext"] == ext and leg["gid"] != str(entry["grupa"]) and leg["splity"] == 1):
+                    ff("DELETE", f"/transactions/{leg['gid']}", token)
+                    removed += 1
+                    if created_since(leg, since):
+                        count(leg["konto"], acc_bank, fresh)
+    return fresh, removed
+
+
+def apply_merge(m, ledger, today, token, ff=ff_call, ledger_path=None):
+    keep, drop = m["zostaje"], m["usun"]
+    # Ledger first: if the run stops halfway, the next run still removes the copy.
+    ledger[drop["ext"]] = {"konto": drop["konto"], "data": drop["data"].isoformat(), "grupa": keep["gid"],
+                           "dodano": today.isoformat()}
+    save_ledger(ledger, ledger_path)
+    if m["rodzaj"] == "wd":
+        ff("PUT", f"/transactions/{keep['gid']}", token, body={
+            "apply_rules": False, "fire_webhooks": False, "transactions": [{
+                "transaction_journal_id": keep["jid"], "type": "transfer",
+                "source_id": keep["konto"], "destination_id": m["do"]}]})
+    ff("DELETE", f"/transactions/{drop['gid']}", token)
+
+
+def describe(leg, names):
+    acc = leg["konto"] or f"{names.get(leg['z'], leg['z'])} → {names.get(leg['do'], leg['do'])}"
+    return f"{leg['gid']} {leg['data']} {leg['typ']} {names.get(acc, acc)} {leg['gr'] / 100:.2f} „{leg['opis']}”"
+
+
+def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, ledger_path=None):
+    """Merge own transfers after a run. "odjete" = per bank, removed legs created since `since`
+    (the tile must not count them as new). Details go to the log only (amounts stay in CT 101)."""
+    acc_bank, first_day = {}, {}
+    for bank, d in banks.items():
+        for acc in d["config"]["accounts"].values():
+            acc_bank[str(acc)] = bank
+            first_day[str(acc)] = datetime.date.fromisoformat(d["od"])
+    hints, names = {}, {}
+    for acc, bank in acc_bank.items():
+        account = ((ff("GET", f"/accounts/{acc}", token) or {}).get("data") or {}).get("attributes") or {}
+        names[acc] = account.get("name") or acc
+        hints[acc] = account_hints(banks[bank].get("nazwa", bank), account)
+    ledger = load_ledger(ledger_path)
+    fresh, back = ({}, 0) if dry else sweep_ledger(ledger, today, since, token, acc_bank, ff)
+    start = start or today - datetime.timedelta(days=PAIR_LOOKBACK)
+    legs = fetch_legs(acc_bank, start, today + datetime.timedelta(days=1), token, ff)
+    survivors = {str(v["grupa"]) for v in ledger.values()}
+    merges, uncertain = plan_pairs(legs, acc_bank, first_day, hints, survivors)
+    for m in merges:
+        log(f"przelewy: {'[próba] ' if dry else ''}{m['rodzaj']}: zostaje {describe(m['zostaje'], names)}"
+            f" | usuwam {describe(m['usun'], names)}")
+        if not dry:
+            apply_merge(m, ledger, today, token, ff, ledger_path)
+            if created_since(m["usun"], since):
+                count(m["usun"]["konto"], acc_bank, fresh)
+    for why, group in uncertain:
+        log(f"przelewy: NIEPEWNE ({why}): " + " · ".join(describe(x, names) for x in group))
+    if back:
+        log(f"przelewy: usunięto {back} ponownie pobranych nóg połączonych przelewów")
+    if not dry:
+        save_ledger(ledger, ledger_path)
+    return {"polaczone": 0 if dry else len(merges), "powtorzone": back, "odjete": fresh,
+            "niepewne": sorted({x["gid"] for _, g in uncertain for x in g}, key=int)}
+
+
+# --- account list for the Homepage tile "Enable Banking" (HOM-538) ------------------
+# Only names: the Firefly account name and the last 4 digits of its number. Bank definitions
+# hold session ids; they stay here and are never mounted into hoststats.
+
+def mask_digits(text):
+    """Long digit runs (8+, spaces allowed) in a name become "…" + last 4 digits."""
+    def cut(m):
+        digits = re.sub(r"\D", "", m.group(0))
+        return "…" + digits[-4:]
+    return re.sub(r"\d[\d ]{6,}\d", lambda m: cut(m) if len(re.sub(r"\D", "", m.group(0))) >= 8 else m.group(0),
+                  str(text or ""))
+
+
+def account_summary(banks, token, ff=ff_call):
+    """{bank: [{"konto": Firefly name, "koncowka": last 4 digits or ""}]} from the account map."""
+    out = {}
+    for bank, d in sorted(banks.items()):
+        rows = []
+        for acc in sorted({str(a) for a in d["config"]["accounts"].values() if a}, key=lambda a: (len(a), a)):
+            account = {}
+            if token:
+                try:
+                    account = ((ff("GET", f"/accounts/{acc}", token) or {}).get("data") or {}).get("attributes") or {}
+                except (OSError, ValueError):
+                    account = {}
+            tail = ""
+            for field in ("iban", "account_number"):
+                digits = "".join(ch for ch in str(account.get(field) or "") if ch.isdigit())
+                if len(digits) >= 4:
+                    tail = digits[-4:]
+                    break
+            rows.append({"konto": mask_digits(account.get("name")) or f"konto Firefly #{acc}", "koncowka": tail})
+        out[bank] = rows
+    return out
+
+
 # --- one run ---------------------------------------------------------------------
 
 def sync_bank(bank, bank_def, today, secret, token, importer=call_importer, fix=fix_foreign):
@@ -331,7 +639,7 @@ def save_state(state, path=None):
     os.replace(tmp, path)
 
 
-def run(only=(), now=None, sync=sync_bank):
+def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_summary):
     now = time.time() if now is None else now
     today = datetime.date.fromtimestamp(now)
     secret, token = os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")
@@ -364,7 +672,24 @@ def run(only=(), now=None, sync=sync_bank):
     if removed:
         log(f"usunięto {removed} starych zadań importera")
     # "ts" = last run of all banks; a run of selected banks must not make the rest look fresh.
-    state = {"ts": state.get("ts") if only else now, "banki": result}
+    konta = state.get("konta") or {}
+    try:
+        konta = accounts(banks, token)
+    except Exception as exc:  # the tile keeps the last list
+        log("BŁĄD listy kont: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
+    state = {"ts": state.get("ts") if only else now, "banki": result,
+             "konta": {b: v for b, v in konta.items() if b in banks}}
+    if token and banks:
+        try:
+            own = merge(banks, today, token, now)
+            # A merged or deleted copy is not a new transaction on the tile.
+            for bank, n in own.pop("odjete", {}).items():
+                if bank in result and bank in banks and (not only or bank in only):
+                    result[bank]["nowe"] = max(0, result[bank].get("nowe", 0) - n)
+            state["przelewy"] = own
+        except Exception as exc:  # the downloads are done; merging is retried by the next run
+            state["przelewy"] = {"blad": scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200]}
+            log("BŁĄD przelewów własnych: " + state["przelewy"]["blad"])
     try:
         save_state(state)
     except OSError as exc:
@@ -400,6 +725,19 @@ def main(argv):
             return 2
         state = run(only=tuple(argv[1:]))
         return 0 if all(b["wynik"] == "ok" for b in state["banki"].values()) else 1
+    if argv and argv[0] == "--przelewy":
+        # --przelewy [--proba] [first day]: merge own transfers since that day (default: the
+        # first day of any bank); --proba only lists them.
+        dry = "--proba" in argv
+        days = [a for a in argv[1:] if a != "--proba"]
+        banks = load_banks()[0]
+        start = datetime.date.fromisoformat(days[0]) if days else min(
+            datetime.date.fromisoformat(d["od"]) for d in banks.values())
+        out = reconcile(banks, datetime.date.today(), os.environ.get("FIREFLY_TOKEN", ""), time.time(),
+                        start=start, dry=dry)
+        out.pop("odjete", None)
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     if argv and argv[0] == "--adopt":
         if len(argv) not in (4, 5):
             raise SystemExit(__doc__)

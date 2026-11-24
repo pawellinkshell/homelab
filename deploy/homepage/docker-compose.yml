@@ -64,12 +64,13 @@ services:
       WUD_URL: http://192.168.51.12:8190
       # Drugi WUD, w CT 109 (stos wud-krytyczne, HOM-368); token HOSTSTATS_WUD_KRYTYCZNE_TOKEN w .env.
       WUD_KRYTYCZNE_URL: http://192.168.51.26:8190
-      # Pliki stanu aplikacji CT 101 (poczta, bank, terminy, zrzuty, zdrowie) z metryki-stan;
+      # Pliki stanu aplikacji CT 101 (poczta, bank, Spliit, terminy, zrzuty, zdrowie) z metryki-stan;
       # kopia w ./hoststats-data/stan, czytniki wskazują jej katalogi (HOM-367).
       HOSTSTATS_STAN_URL: http://192.168.51.12:8185/stan.json
       HOSTSTATS_STAN_KOPIA: /data/stan
       HOSTSTATS_POCZTA: /data/stan/poczta
       HOSTSTATS_FINANSE: /data/stan/finanse
+      HOSTSTATS_SPLIIT: /data/stan/spliit
       HOSTSTATS_DOKUMENTY: /data/stan/dokumenty
       HOSTSTATS_ZRZUTY: /data/stan/zrzuty
       HOSTSTATS_ZDROWIE: /data/stan/zdrowie

@@ -27,6 +27,8 @@ services:
       - ./influxdb:/var/lib/influxdb
     labels:
       wud.tag.include: '^1\.\d+\.\d+$$'
+    mem_limit: 1g  # HOM-542: 260 MB in use 24.11
+    mem_reservation: 256m
     restart: unless-stopped
 
   grafana:
@@ -57,6 +59,7 @@ services:
       - ./grafana/dashboards:/var/lib/grafana-pulpity:ro
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+$$'
+    mem_limit: 512m  # HOM-542: 270 MB in use 24.11
     restart: unless-stopped
 
   # Layer 1 + charts DB `Zdrowie`: direct pulls into the raw archive, daily at 06:30.
@@ -83,6 +86,7 @@ services:
       # rw: the Withings refresh token rotates on every use.
       - ./sekrety:/sekrety
       - ./tanita:/tanita:ro
+    mem_limit: 128m  # HOM-542: 16 MB in use 24.11
     restart: unless-stopped
 
   # Tanita RD-545: My TANITA → local CSV only (no upload anywhere). Config with the My TANITA
@@ -100,6 +104,7 @@ services:
       - ./tanita:/wyjscie
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+$$'
+    mem_limit: 128m  # HOM-542: 6 MB in use 24.11
     restart: unless-stopped
 
   # Garmin charts layer (upstream dashboards, database GarminStats). Its data can always be
@@ -130,6 +135,7 @@ services:
     labels:
       wud.tag.include: '^latest$$'
       wud.watch.digest: "true"
+    mem_limit: 384m  # HOM-542: 76 MB in use 24.11
     restart: unless-stopped
 
   tailscale:
@@ -147,4 +153,5 @@ services:
       - ./ts-config:/config:ro
     labels:
       wud.tag.include: '^v\d+\.\d+\.\d+$$'
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
