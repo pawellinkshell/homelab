@@ -1,4 +1,5 @@
 """Tests for scripts/audyt/buduj.py (HOM-415)."""
+import json
 import subprocess
 import sys
 import unittest
@@ -157,6 +158,14 @@ class FreshnessTest(unittest.TestCase):
         r = subprocess.run([sys.executable, str(Path(buduj.__file__)), "--sprawdz"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class WdrozeniaTest(unittest.TestCase):
+    def test_example_paths_exist(self):
+        """Every example path shown on the page exists (HOM-580 review: the page names them as files)."""
+        data = json.loads((ROOT / "scripts/audyt/wdrozenia.json").read_text(encoding="utf-8"))
+        missing = [s["przyklad"] for s in data["sciezki"] if not (ROOT / s["przyklad"]).exists()]
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

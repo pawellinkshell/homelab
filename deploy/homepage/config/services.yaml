@@ -978,10 +978,10 @@
         description: C4 poziom 2 · hosty, kontenery, adresy IP, Tailscale i kto z kim się łączy
         lan: 192.168.51.26:3000
         tailscale: trasa
-    - Ciemna fabryka:
-        icon: mdi-factory
+    - Wdrożenia i klasa C:
+        icon: mdi-traffic-light-outline
         href: http://192.168.51.26:3000/audyt/fabryka.html
-        description: "Droga zmiany: Linear → sesja → PR → CI → przegląd → merge → wdrożenie, z bramkami i prośbami do Ciebie"
+        description: "Plan HOM-579 i tablica: który stos ma smoke, wycofanie i wdrożenie po scaleniu, kto scala które pliki"
         lan: 192.168.51.26:3000
         tailscale: trasa
     - Jak przechodzi zmiana:

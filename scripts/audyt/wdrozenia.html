@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wdrożenia i klasa C | Audyt homelaba</title>
+<!-- Szablon scripts/audyt/wdrozenia.html, dane scripts/audyt/wdrozenia.json + wdrozenia.py (HOM-580).
+     Nie edytuj pliku w deploy/: python3 scripts/audyt/buduj.py -->
+<style>
+:root {
+  --papier: #e8edf0;
+  --arkusz: #f7f9fa;
+  --tusz: #1d2b33;
+  --szary: #566872;
+  --linia: #c3ced4;
+  --system: #2f5d73;
+  --auto: #2f7d6d;
+  --hybrid: #b07c12;
+  --manual: #b23a5b;
+  /* nastawnia: ciemny pulpit, lampki świecą */
+  --pulpit: #1d2b33;
+  --pulpit-2: #243640;
+  --pulpit-linia: #34494f;
+  --pulpit-tekst: #d3dee3;
+  --pulpit-szary: #8fa3ad;
+  --l-ok: #5fd3b0;
+  --l-czesc: #f0b545;
+  --l-ty: #f27c9a;
+  --l-brak: #5d707a;
+  --naglowek: "Bahnschrift", "DIN Alternate", "DIN Next", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --tekst: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--papier); color: var(--tusz); font: 16px/1.55 var(--tekst); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+a { color: var(--system); text-underline-offset: 0.18em; }
+:focus-visible { outline: 3px solid var(--hybrid); outline-offset: 2px; }
+
+.pasek { background: var(--tusz); color: #eef3f5; }
+.pasek-w { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem; display: flex; align-items: center; gap: 1.25rem; }
+.marka { font: 600 1.05rem/1 var(--naglowek); padding: 0.95rem 0; color: #eef3f5; text-decoration: none; white-space: nowrap; }
+.pasek nav { overflow-x: auto; scrollbar-width: none; flex: 1; }
+.pasek nav::-webkit-scrollbar { display: none; }
+.pasek ul { list-style: none; display: flex; gap: 0.15rem; margin: 0; padding: 0; }
+.pasek li a { display: block; padding: 0.95rem 0.7rem 0.8rem; color: #c9d5db; text-decoration: none; white-space: nowrap;
+  font: 500 0.95rem/1 var(--naglowek); border-bottom: 3px solid transparent; }
+.pasek li a:hover { color: #fff; }
+.pasek li a[aria-current] { color: #fff; border-bottom-color: #8fd0c2; }
+.pasek .mapa { color: #9fb0b9; }
+
+main { max-width: 1240px; margin: 0 auto; padding: 2.25rem 1.25rem 3rem; }
+h1 { font: 600 clamp(2.1rem, 5vw, 3.4rem)/1 var(--naglowek); letter-spacing: -0.01em; margin: 0 0 0.9rem; }
+h2 { font: 600 1.45rem/1.15 var(--naglowek); margin: 0 0 0.4rem; }
+.opis { max-width: 68ch; margin: 0 0 2rem; font-size: 1.06rem; color: #2c3d46; }
+.pod { max-width: 68ch; color: var(--szary); margin: 0 0 1rem; }
+section + section { margin-top: 3rem; }
+
+/* tor: sześć stacji w dwóch odcinkach, jedna szyna */
+.tor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
+.odcinek h2 { font-size: 1.1rem; color: var(--szary); margin-bottom: 0.9rem; }
+.odcinek ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+  position: relative; }
+.odcinek ol::before { content: ""; position: absolute; left: 0; right: 0; top: 1.05rem; height: 3px; background: var(--linia); }
+.st { position: relative; }
+.st-nr { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+  background: var(--arkusz); border: 3px solid var(--linia); font: 600 1.05rem/1 var(--naglowek); color: var(--szary); }
+.st.w-toku .st-nr { border-color: var(--hybrid); color: var(--tusz); }
+.st.gotowe .st-nr { background: var(--auto); border-color: var(--auto); color: #fff; }
+.st h3 { font: 600 1.08rem/1.2 var(--naglowek); margin: 0.7rem 0 0.25rem; }
+.st p { margin: 0 0 0.4rem; font-size: 0.92rem; color: #33454f; }
+.st-stan { font-size: 0.85rem; color: var(--szary); }
+.st-stan a { font-weight: 600; }
+
+.bilans { margin: 2.2rem 0 0; max-width: 68ch; font-size: 1.06rem; }
+.bilans strong { font-variant-numeric: tabular-nums; }
+
+/* nastawnia */
+.nastawnia { background: var(--pulpit); color: var(--pulpit-tekst); border-radius: 6px; padding: 1.4rem 1.4rem 1.2rem; }
+.nastawnia h2 { color: #fff; }
+.nastawnia .pod { color: var(--pulpit-szary); }
+.sterowanie { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin: 0.2rem 0 1.1rem; }
+.legenda { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.legenda li { display: flex; align-items: center; gap: 0.45rem; }
+.przelacznik { font: 500 0.95rem/1 var(--naglowek); color: var(--pulpit-tekst); background: transparent;
+  border: 1.5px solid var(--pulpit-linia); border-radius: 3px; padding: 0.55rem 0.85rem 0.5rem; cursor: pointer; }
+.przelacznik[aria-pressed="true"] { background: var(--pulpit-tekst); color: var(--pulpit); border-color: var(--pulpit-tekst); }
+.przelacznik:focus-visible { outline-color: var(--l-czesc); }
+
+.lampa { display: inline-block; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; vertical-align: -0.05rem; }
+.l-ok { background: var(--l-ok); box-shadow: 0 0 0 3px rgba(95, 211, 176, 0.16), 0 0 10px rgba(95, 211, 176, 0.55); }
+.l-czesc { background: var(--l-czesc); box-shadow: 0 0 0 3px rgba(240, 181, 69, 0.15), 0 0 10px rgba(240, 181, 69, 0.45); }
+.l-ty { background: var(--l-ty); box-shadow: 0 0 0 3px rgba(242, 124, 154, 0.16), 0 0 10px rgba(242, 124, 154, 0.5); }
+.l-brak { border: 1.5px solid var(--l-brak); }
+
+.tablica { overflow-x: auto; margin: 0 -0.4rem; }
+.tablica table { border-collapse: collapse; width: 100%; min-width: 900px; font-size: 0.88rem; }
+.tablica th, .tablica td { text-align: left; padding: 0.42rem 0.6rem; vertical-align: middle; }
+.tablica thead th { font: 500 0.88rem/1.15 var(--naglowek); color: var(--pulpit-szary); border-bottom: 1px solid var(--pulpit-linia);
+  padding-bottom: 0.6rem; }
+.tablica tbody th { font-weight: 600; color: #fff; white-space: nowrap; }
+.tablica tbody th small { display: block; font-weight: 400; color: var(--pulpit-szary); font-size: 0.78rem; }
+.tablica tbody tr { border-bottom: 1px solid var(--pulpit-2); }
+.tablica tbody tr.grupa th { font: 600 0.95rem var(--naglowek); color: var(--pulpit-szary); padding-top: 1.1rem; border-bottom: 1px solid var(--pulpit-linia); }
+.tablica td .k { display: flex; align-items: center; gap: 0.5rem; }
+.tablica .cel { border-left: 2px solid var(--pulpit-linia); padding-left: 0.9rem; }
+.tablica tr.ukryty { display: none; }
+.ukryte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* kto scala które pliki */
+.pliki { overflow-x: auto; }
+.pliki table { border-collapse: collapse; width: 100%; min-width: 720px; background: var(--arkusz); border: 1px solid var(--linia); }
+.pliki th, .pliki td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid #dde4e8; vertical-align: top; font-size: 0.93rem; }
+.pliki thead th { font: 600 0.95rem var(--naglowek); background: #eef2f4; }
+.pliki code { font-size: 0.85rem; }
+.pliki tr.zmiana td:first-child { box-shadow: inset 4px 0 0 var(--auto); }
+.kto { white-space: nowrap; font-weight: 600; }
+.kto.ty { color: var(--manual); }
+.kto.agent { color: var(--auto); }
+.kto small { font-weight: 400; color: var(--szary); }
+
+details.mapa-d { margin-top: 3rem; background: var(--arkusz); border: 1px solid var(--linia); padding: 0.8rem 1rem; }
+details.mapa-d summary { font: 600 1.1rem var(--naglowek); cursor: pointer; }
+.plansza { overflow-x: auto; margin-top: 0.8rem; }
+.plansza svg { max-width: 100%; height: auto; }
+.blad { color: var(--manual); }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(--szary); font-size: 0.9rem; }
+
+@media (max-width: 860px) {
+  .tor { grid-template-columns: 1fr; gap: 1.8rem; }
+  .nastawnia { padding: 1.1rem 0.9rem; border-radius: 4px; }
+}
+@media (max-width: 560px) {
+  .odcinek ol { grid-template-columns: 1fr; gap: 1.1rem; }
+  .odcinek ol::before { left: 1.05rem; right: auto; top: 0.5rem; bottom: 0.5rem; width: 3px; height: auto; }
+  .st { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: 0.9rem; }
+  .st-nr { grid-row: span 3; }
+  .st h3 { margin-top: 0.2rem; }
+}
+@media print { .pasek, .przelacznik { display: none; } html { background: #fff; } }
+</style>
+</head>
+<body>
+<header class="pasek"><div class="pasek-w">
+  <a class="marka" href="/">Panel</a>
+  <nav aria-label="Strony audytu"><ul id="menu"></ul></nav>
+</div></header>
+<main id="tresc"><noscript>Ta strona działa w przeglądarce i potrzebuje JavaScriptu.</noscript></main>
+<footer id="stopka"></footer>
+<script id="dane" type="application/json">/*__DANE__*/</script>
+<!--__MERMAID__-->
+<script>
+(function () {
+  "use strict";
+  const D = JSON.parse(document.getElementById("dane").textContent);
+  const LINEAR = "https://linear.app/pawel-linkshell-homelab/issue/";
+  const STAN = { plan: "w planie", "w-toku": "w toku", gotowe: "gotowe" };
+  const LAMPY = [["ok", "działa bez Ciebie"], ["czesc", "częściowo"], ["ty", "wymaga Ciebie"], ["brak", "brak"]];
+  const GRUPY = { stos: "Stosy aplikacji (app-deploy)", komponent: "Komponenty hosta (pve-op deploy)", "ręczny": "Wdrażane ręcznie" };
+  const el = (tag, attrs, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k !== null && k !== undefined) n.append(k.nodeType ? k : String(k));
+    return n;
+  };
+  const lampa = (stan, opis) => el("span", { class: "lampa l-" + stan, role: "img", "aria-label": opis || "" });
+  const odmiana = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? b : c;
+
+  const menu = document.getElementById("menu");
+  for (const p of D.nav) menu.append(el("li", {}, el("a", { href: p.plik, "aria-current": p.plik === D.plik ? "page" : null }, p.tytul)));
+  menu.append(el("li", {}, el("a", { href: "index.html", class: "mapa" }, "Pełna mapa")));
+
+  const main = document.getElementById("tresc");
+  main.textContent = "";
+  main.append(el("h1", {}, D.tytul), el("p", { class: "opis" }, D.opis));
+
+  // tor
+  const odcinki = new Map();
+  for (const e of D.etapy) {
+    if (!odcinki.has(e.odcinek)) odcinki.set(e.odcinek, []);
+    odcinki.get(e.odcinek).push(e);
+  }
+  const tor = el("section", { class: "tor", "aria-label": "Plan " + D.issue });
+  for (const [nazwa, etapy] of odcinki) {
+    tor.append(el("div", { class: "odcinek" }, el("h2", {}, nazwa), el("ol", {}, etapy.map((e) =>
+      el("li", { class: "st " + e.stan },
+        el("span", { class: "st-nr", "aria-hidden": "true" }, e.nr),
+        el("h3", {}, e.tytul),
+        el("p", {}, e.opis),
+        el("span", { class: "st-stan" }, el("a", { href: LINEAR + e.issue }, e.issue), ", " + STAN[e.stan]))))));
+  }
+  main.append(tor);
+
+  const W = D.wiersze;
+  const pelne = W.filter((w) => w.gotowe).length;
+  const ty = W.filter((w) => w.ty_dzis).length;
+  const tyCel = W.filter((w) => w.uprawnienia).length;
+  main.append(el("p", { class: "bilans" },
+    "Pełną siatkę (wdrożenie, smoke, wycofanie i start po scaleniu) ma dziś ",
+    el("strong", {}, pelne + " z " + W.length), " " + odmiana(W.length, "folderu", "folderów", "folderów") + " w deploy/. ",
+    "Twojego scalenia wymaga dziś ", el("strong", {}, String(ty)), ", docelowo ",
+    el("strong", {}, String(tyCel)), ": tylko dostęp agenta do hostów."));
+
+  // nastawnia
+  const nast = el("section", { class: "nastawnia", "aria-labelledby": "n-h" });
+  nast.append(el("h2", { id: "n-h" }, "Tablica wdrożeń"),
+    el("p", { class: "pod" }, "Jeden rząd to jeden folder w deploy/. Lampki idą w kolejności potoku, ostatnia kolumna mówi, kto będzie scalał po planie."));
+  let tylkoBraki = false;
+  const przel = el("button", { type: "button", class: "przelacznik", "aria-pressed": "false",
+    onclick: () => { tylkoBraki = !tylkoBraki; przel.setAttribute("aria-pressed", String(tylkoBraki)); filtruj(); } },
+    "Pokaż tylko te z brakami");
+  nast.append(el("div", { class: "sterowanie" },
+    el("ul", { class: "legenda" }, LAMPY.map(([s, t]) => el("li", {}, lampa(s), t))), przel));
+  const tbody = [];
+  const table = el("table", {},
+    el("caption", { class: "ukryte" }, "Stan wdrożeń każdego folderu w deploy/"),
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Folder"),
+      D.kolumny.map((k) => el("th", { scope: "col" }, k)), el("th", { scope: "col", class: "cel" }, "Kto scala po planie"))));
+  let grupa = null;
+  let body = null;
+  for (const w of W) {
+    if (w.rodzaj !== grupa) {
+      grupa = w.rodzaj;
+      body = el("tbody", {}, el("tr", { class: "grupa" }, el("th", { colspan: String(D.kolumny.length + 2), scope: "colgroup" }, GRUPY[grupa])));
+      table.append(body);
+    }
+    const tr = el("tr", { "data-gotowe": String(w.gotowe) },
+      el("th", { scope: "row" }, w.nazwa, el("small", {}, w.gdzie)),
+      w.lampy.map((l) => el("td", {}, el("span", { class: "k" }, lampa(l.stan), l.tekst))),
+      el("td", { class: "cel" }, el("span", { class: "k" }, lampa(w.cel.stan), w.cel.tekst)));
+    body.append(tr);
+    tbody.push(tr);
+  }
+  function filtruj() { for (const tr of tbody) tr.classList.toggle("ukryty", tylkoBraki && tr.dataset.gotowe === "true"); }
+  nast.append(el("div", { class: "tablica" }, table));
+  main.append(nast);
+
+  // kto scala które pliki
+  const pl = el("section", { "aria-labelledby": "p-h" });
+  pl.append(el("h2", { id: "p-h" }, "Kto scala które pliki"),
+    el("p", { class: "pod" }, "Dziś liczone regułami automerge z tego samego przykładu. Zielony pasek: zmiana przestaje czekać na Ciebie."));
+  const kto = (k, cls) => el("span", { class: "kto " + (k === "Ty" ? "ty" : "agent") }, k, " ", el("small", {}, "(" + cls + ")"));
+  pl.append(el("div", { class: "pliki" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Pliki", "Przykład", "Dziś", "Po planie", "Dlaczego"].map((h) => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, D.sciezki.map((s) => el("tr", { class: s.kto_dzis !== s.kto_cel ? "zmiana" : null },
+      el("td", {}, s.wzor), el("td", {}, el("code", {}, s.przyklad)),
+      el("td", {}, kto(s.kto_dzis, s.dzis)), el("td", {}, kto(s.kto_cel, s.docelowo)), el("td", {}, s.powod)))))));
+  main.append(pl);
+
+  // docelowy potok (Mermaid)
+  for (const [i, d] of (D.diagramy || []).entries()) {
+    const plansza = el("div", { class: "plansza" });
+    const det = el("details", { class: "mapa-d" }, el("summary", {}, d.tytul), el("p", {}, d.opis), plansza);
+    det.addEventListener("toggle", () => { if (det.open) rysuj(plansza, d.mermaid, i); }, { once: true });
+    main.append(det);
+  }
+  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Etapy: scripts/audyt/wdrozenia.json; tablica liczona z deploy/, pve-op policy.toml, smoke.py i reguł automerge."));
+
+  const CLASSES = [
+    "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",
+    "classDef hybrid fill:#f7e7c1,stroke:#b07c12,stroke-width:1.5px,color:#3d2c06",
+    "classDef manual fill:#f5d5de,stroke:#b23a5b,stroke-width:2px,color:#45121f",
+  ];
+  let gotowy = null;
+  function zaladuj() {
+    if (gotowy) return gotowy;
+    gotowy = new Promise((resolve) => {
+      if (window.mermaid) return resolve(true);
+      const parts = window.__mermaidCzesci;
+      if (!parts || !parts.length) return resolve(false);
+      const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+      const s = document.createElement("script");
+      s.src = url;
+      s.onload = () => { URL.revokeObjectURL(url); resolve(!!window.mermaid); };
+      s.onerror = () => resolve(false);
+      document.head.append(s);
+    }).then((ok) => {
+      if (ok) window.mermaid.initialize({ startOnLoad: false, securityLevel: "antiscript", theme: "base",
+        themeVariables: { fontFamily: "system-ui, sans-serif", lineColor: "#566872", primaryTextColor: "#1d2b33", edgeLabelBackground: "#f7f9fa" },
+        flowchart: { htmlLabels: true, curve: "basis" } });
+      return ok;
+    });
+    return gotowy;
+  }
+  async function rysuj(plansza, src, i) {
+    if (!(await zaladuj())) { plansza.append(el("p", { class: "blad" }, "Brak biblioteki Mermaid (lib/mermaid-*.js).")); return; }
+    try {
+      const { svg } = await window.mermaid.render("potok-" + i, src + "\n" + CLASSES.join("\n"));
+      plansza.innerHTML = svg;
+    } catch (e) {
+      plansza.append(el("p", { class: "blad" }, "Diagram nie dał się narysować: " + (e && e.message ? e.message : e)));
+    }
+  }
+})();
+</script>
+</body>
+</html>

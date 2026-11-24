@@ -4,25 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Audyt homelaba</title>
-<!-- Strona z scripts/audyt/strona.html, dane z scripts/audyt/audyt.json (HOM-422).
-     Nie edytuj ręcznie: python3 scripts/audyt/buduj.py -->
+<title>Wdrożenia i klasa C | Audyt homelaba</title>
+<!-- Szablon scripts/audyt/wdrozenia.html, dane scripts/audyt/wdrozenia.json + wdrozenia.py (HOM-580).
+     Nie edytuj pliku w deploy/: python3 scripts/audyt/buduj.py -->
 <style>
 :root {
-  color-scheme: light;
   --papier: #e8edf0;
   --arkusz: #f7f9fa;
   --tusz: #1d2b33;
   --szary: #566872;
   --linia: #c3ced4;
-  --siatka: rgba(47, 93, 115, 0.07);
   --system: #2f5d73;
   --auto: #2f7d6d;
-  --auto-tlo: #d9eee8;
   --hybrid: #b07c12;
-  --hybrid-tlo: #f7e7c1;
   --manual: #b23a5b;
-  --manual-tlo: #f5d5de;
+  /* nastawnia: ciemny pulpit, lampki świecą */
+  --pulpit: #1d2b33;
+  --pulpit-2: #243640;
+  --pulpit-linia: #34494f;
+  --pulpit-tekst: #d3dee3;
+  --pulpit-szary: #8fa3ad;
+  --l-ok: #5fd3b0;
+  --l-czesc: #f0b545;
+  --l-ty: #f27c9a;
+  --l-brak: #5d707a;
   --naglowek: "Bahnschrift", "DIN Alternate", "DIN Next", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
   --tekst: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
@@ -30,14 +35,11 @@
 html { background: var(--papier); color: var(--tusz); font: 16px/1.55 var(--tekst); -webkit-text-size-adjust: 100%; }
 body { margin: 0; }
 a { color: var(--system); text-underline-offset: 0.18em; }
-a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 3px solid var(--hybrid); outline-offset: 2px;
-}
+:focus-visible { outline: 3px solid var(--hybrid); outline-offset: 2px; }
 
-/* górny pasek: przejścia między stronami audytu */
 .pasek { background: var(--tusz); color: #eef3f5; }
 .pasek-w { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem; display: flex; align-items: center; gap: 1.25rem; }
-.marka { font: 600 1.05rem/1 var(--naglowek); letter-spacing: 0.02em; white-space: nowrap; padding: 0.95rem 0; color: #eef3f5; text-decoration: none; }
+.marka { font: 600 1.05rem/1 var(--naglowek); padding: 0.95rem 0; color: #eef3f5; text-decoration: none; white-space: nowrap; }
 .pasek nav { overflow-x: auto; scrollbar-width: none; flex: 1; }
 .pasek nav::-webkit-scrollbar { display: none; }
 .pasek ul { list-style: none; display: flex; gap: 0.15rem; margin: 0; padding: 0; }
@@ -48,85 +50,94 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .pasek .mapa { color: #9fb0b9; }
 
 main { max-width: 1240px; margin: 0 auto; padding: 2.25rem 1.25rem 3rem; }
-
-/* nagłówek strony: tytuł, opis, legenda z udziałem kroków */
-.glowa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1.5rem 3rem; align-items: end; margin-bottom: 1.75rem; }
-.okruchy { margin: 0 0 0.35rem; font: 500 0.95rem var(--naglowek); }
 h1 { font: 600 clamp(2.1rem, 5vw, 3.4rem)/1 var(--naglowek); letter-spacing: -0.01em; margin: 0 0 0.9rem; }
-.opis { max-width: 68ch; margin: 0; font-size: 1.06rem; color: #2c3d46; }
-.legenda { margin: 0; }
-.udzial { display: flex; height: 0.7rem; border-radius: 1px; overflow: hidden; background: var(--linia); margin-bottom: 0.75rem; }
-.udzial span { display: block; }
-.legenda ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-.legenda li { display: grid; grid-template-columns: 1.05rem 1fr auto; gap: 0.6rem; align-items: baseline; font-size: 0.92rem; }
-.legenda b { font-weight: 600; }
-.legenda small { display: block; color: var(--szary); font-size: 0.84rem; line-height: 1.3; }
-.legenda .ile { font: 600 1rem var(--naglowek); color: var(--szary); font-variant-numeric: tabular-nums; }
-.probka { width: 1.05rem; height: 0.8rem; border: 2px solid; transform: translateY(0.1rem); }
-.k-auto { background: var(--auto-tlo); border-color: var(--auto); }
-.k-hybrid { background: var(--hybrid-tlo); border-color: var(--hybrid); }
-.k-manual { background: var(--manual-tlo); border-color: var(--manual); }
-.u-auto { background: var(--auto); } .u-hybrid { background: var(--hybrid); } .u-manual { background: var(--manual); }
+h2 { font: 600 1.45rem/1.15 var(--naglowek); margin: 0 0 0.4rem; }
+.opis { max-width: 68ch; margin: 0 0 2rem; font-size: 1.06rem; color: #2c3d46; }
+.pod { max-width: 68ch; color: var(--szary); margin: 0 0 1rem; }
+section + section { margin-top: 3rem; }
 
-/* plansza z diagramem: arkusz kreślarski z siatką */
-section { margin-top: 2.25rem; }
-h2 { font: 600 1.45rem/1.15 var(--naglowek); margin: 0 0 0.3rem; }
-.pod { color: var(--szary); margin: 0 0 0.8rem; max-width: 72ch; }
-.plansza { position: relative; background: var(--arkusz); border: 1px solid var(--linia); border-left: 6px solid var(--system);
-  background-image: linear-gradient(var(--siatka) 1px, transparent 1px), linear-gradient(90deg, var(--siatka) 1px, transparent 1px);
-  background-size: 24px 24px; padding: 1.25rem; overflow-x: auto; }
-.plansza svg { display: block; margin: 0 auto; height: auto; }
-.plansza.pelna svg { max-width: none !important; }
-.rozmiar { position: absolute; top: 0.5rem; right: 0.5rem; font: 500 0.85rem var(--naglowek); background: var(--arkusz);
-  color: var(--tusz); border: 1px solid var(--linia); padding: 0.3rem 0.6rem; cursor: pointer; }
-.rozmiar:hover { border-color: var(--tusz); }
+/* tor: sześć stacji w dwóch odcinkach, jedna szyna */
+.tor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
+.odcinek h2 { font-size: 1.1rem; color: var(--szary); margin-bottom: 0.9rem; }
+.odcinek ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+  position: relative; }
+.odcinek ol::before { content: ""; position: absolute; left: 0; right: 0; top: 1.05rem; height: 3px; background: var(--linia); }
+.st { position: relative; }
+.st-nr { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+  background: var(--arkusz); border: 3px solid var(--linia); font: 600 1.05rem/1 var(--naglowek); color: var(--szary); }
+.st.w-toku .st-nr { border-color: var(--hybrid); color: var(--tusz); }
+.st.gotowe .st-nr { background: var(--auto); border-color: var(--auto); color: #fff; }
+.st h3 { font: 600 1.08rem/1.2 var(--naglowek); margin: 0.7rem 0 0.25rem; }
+.st p { margin: 0 0 0.4rem; font-size: 0.92rem; color: #33454f; }
+.st-stan { font-size: 0.85rem; color: var(--szary); }
+.st-stan a { font-weight: 600; }
+
+.bilans { margin: 2.2rem 0 0; max-width: 68ch; font-size: 1.06rem; }
+.bilans strong { font-variant-numeric: tabular-nums; }
+
+/* nastawnia */
+.nastawnia { background: var(--pulpit); color: var(--pulpit-tekst); border-radius: 6px; padding: 1.4rem 1.4rem 1.2rem; }
+.nastawnia h2 { color: #fff; }
+.nastawnia .pod { color: var(--pulpit-szary); }
+.sterowanie { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin: 0.2rem 0 1.1rem; }
+.legenda { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.legenda li { display: flex; align-items: center; gap: 0.45rem; }
+.przelacznik { font: 500 0.95rem/1 var(--naglowek); color: var(--pulpit-tekst); background: transparent;
+  border: 1.5px solid var(--pulpit-linia); border-radius: 3px; padding: 0.55rem 0.85rem 0.5rem; cursor: pointer; }
+.przelacznik[aria-pressed="true"] { background: var(--pulpit-tekst); color: var(--pulpit); border-color: var(--pulpit-tekst); }
+.przelacznik:focus-visible { outline-color: var(--l-czesc); }
+
+.lampa { display: inline-block; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; vertical-align: -0.05rem; }
+.l-ok { background: var(--l-ok); box-shadow: 0 0 0 3px rgba(95, 211, 176, 0.16), 0 0 10px rgba(95, 211, 176, 0.55); }
+.l-czesc { background: var(--l-czesc); box-shadow: 0 0 0 3px rgba(240, 181, 69, 0.15), 0 0 10px rgba(240, 181, 69, 0.45); }
+.l-ty { background: var(--l-ty); box-shadow: 0 0 0 3px rgba(242, 124, 154, 0.16), 0 0 10px rgba(242, 124, 154, 0.5); }
+.l-brak { border: 1.5px solid var(--l-brak); }
+
+.tablica { overflow-x: auto; margin: 0 -0.4rem; }
+.tablica table { border-collapse: collapse; width: 100%; min-width: 900px; font-size: 0.88rem; }
+.tablica th, .tablica td { text-align: left; padding: 0.42rem 0.6rem; vertical-align: middle; }
+.tablica thead th { font: 500 0.88rem/1.15 var(--naglowek); color: var(--pulpit-szary); border-bottom: 1px solid var(--pulpit-linia);
+  padding-bottom: 0.6rem; }
+.tablica tbody th { font-weight: 600; color: #fff; white-space: nowrap; }
+.tablica tbody th small { display: block; font-weight: 400; color: var(--pulpit-szary); font-size: 0.78rem; }
+.tablica tbody tr { border-bottom: 1px solid var(--pulpit-2); }
+.tablica tbody tr.grupa th { font: 600 0.95rem var(--naglowek); color: var(--pulpit-szary); padding-top: 1.1rem; border-bottom: 1px solid var(--pulpit-linia); }
+.tablica td .k { display: flex; align-items: center; gap: 0.5rem; }
+.tablica .cel { border-left: 2px solid var(--pulpit-linia); padding-left: 0.9rem; }
+.tablica tr.ukryty { display: none; }
+.ukryte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* kto scala które pliki */
+.pliki { overflow-x: auto; }
+.pliki table { border-collapse: collapse; width: 100%; min-width: 720px; background: var(--arkusz); border: 1px solid var(--linia); }
+.pliki th, .pliki td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid #dde4e8; vertical-align: top; font-size: 0.93rem; }
+.pliki thead th { font: 600 0.95rem var(--naglowek); background: #eef2f4; }
+.pliki code { font-size: 0.85rem; }
+.pliki tr.zmiana td:first-child { box-shadow: inset 4px 0 0 var(--auto); }
+.kto { white-space: nowrap; font-weight: 600; }
+.kto.ty { color: var(--manual); }
+.kto.agent { color: var(--auto); }
+.kto small { font-weight: 400; color: var(--szary); }
+
+details.mapa-d { margin-top: 3rem; background: var(--arkusz); border: 1px solid var(--linia); padding: 0.8rem 1rem; }
+details.mapa-d summary { font: 600 1.1rem var(--naglowek); cursor: pointer; }
+.plansza { overflow-x: auto; margin-top: 0.8rem; }
+.plansza svg { max-width: 100%; height: auto; }
 .blad { color: var(--manual); }
-/* słupki: prosta lista z paskami, czytelna także przy długich nazwach */
-.slupki { list-style: none; margin: 0; padding: 0.9rem 1.1rem; background: var(--arkusz); border: 1px solid var(--linia);
-  border-left: 6px solid var(--system); display: grid; grid-template-columns: minmax(10rem, 22rem) 1fr; gap: 0.35rem 1rem; }
-.slupki li { display: contents; }
-.slupki .n { font-size: 0.92rem; }
-.slupki .s { display: flex; align-items: center; gap: 0.5rem; }
-.slupki .s i { display: block; height: 0.9rem; background: var(--system); }
-.slupki .s b { font: 600 0.92rem var(--naglowek); font-variant-numeric: tabular-nums; color: var(--szary); }
-.blad pre { white-space: pre-wrap; font-size: 0.8rem; color: var(--tusz); }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(--szary); font-size: 0.9rem; }
 
-/* lista podstron (przypadki użycia) */
-.podstrony { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1px; background: var(--linia); border: 1px solid var(--linia); }
-.podstrony li { background: var(--arkusz); }
-.podstrony a { display: block; padding: 1rem 1.1rem 1.1rem; text-decoration: none; color: var(--tusz); height: 100%; }
-.podstrony a:hover, .podstrony a[aria-current] { background: #fff; box-shadow: inset 4px 0 0 var(--system); }
-.podstrony b { display: block; font: 600 1.12rem/1.2 var(--naglowek); margin-bottom: 0.3rem; color: var(--system); }
-.podstrony span { font-size: 0.9rem; color: var(--szary); }
-
-/* tabele */
-.filtry { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: end; margin-bottom: 0.7rem; }
-.filtry label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--szary); }
-.filtry input, .filtry select { font: inherit; font-size: 0.95rem; color: var(--tusz); background: #fff; border: 1px solid var(--linia); padding: 0.4rem 0.55rem; min-width: 10rem; }
-.filtry input { min-width: 16rem; }
-.licznik { font-size: 0.85rem; color: var(--szary); margin-left: auto; }
-.tabela { overflow-x: auto; border: 1px solid var(--linia); background: var(--arkusz); }
-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
-th { text-align: left; font: 600 0.95rem var(--naglowek); background: #dfe6ea; padding: 0.55rem 0.75rem; white-space: nowrap; }
-td { padding: 0.5rem 0.75rem; border-top: 1px solid var(--linia); vertical-align: top; }
-tr[hidden] { display: none; }
-.pusto { color: var(--szary); font-style: italic; }
-
-footer { max-width: 1240px; margin: 0 auto; padding: 1.25rem 1.25rem 2.5rem; color: var(--szary); font-size: 0.88rem; border-top: 1px solid var(--linia); }
-footer p { margin: 0.2rem 0; max-width: 80ch; }
-code { font-size: 0.9em; background: #dfe6ea; padding: 0.05em 0.3em; }
-
-@media (max-width: 820px) {
-  .glowa { grid-template-columns: 1fr; }
-  main { padding-top: 1.5rem; }
-  .marka { display: none; }
-  .plansza { padding: 0.75rem; }
-  .filtry input { min-width: 100%; }
-  .slupki { grid-template-columns: 1fr; }
-  .slupki .s { margin-bottom: 0.4rem; }
+@media (max-width: 860px) {
+  .tor { grid-template-columns: 1fr; gap: 1.8rem; }
+  .nastawnia { padding: 1.1rem 0.9rem; border-radius: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
-@media print { .pasek, .rozmiar, .filtry { display: none; } html { background: #fff; } }
+@media (max-width: 560px) {
+  .odcinek ol { grid-template-columns: 1fr; gap: 1.1rem; }
+  .odcinek ol::before { left: 1.05rem; right: auto; top: 0.5rem; bottom: 0.5rem; width: 3px; height: auto; }
+  .st { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: 0.9rem; }
+  .st-nr { grid-row: span 3; }
+  .st h3 { margin-top: 0.2rem; }
+}
+@media print { .pasek, .przelacznik { display: none; } html { background: #fff; } }
 </style>
 </head>
 <body>
@@ -134,9 +145,9 @@ code { font-size: 0.9em; background: #dfe6ea; padding: 0.05em 0.3em; }
   <a class="marka" href="/">Panel</a>
   <nav aria-label="Strony audytu"><ul id="menu"></ul></nav>
 </div></header>
-<main id="tresc"><noscript>Ta strona rysuje diagramy w przeglądarce i potrzebuje JavaScriptu.</noscript></main>
+<main id="tresc"><noscript>Ta strona działa w przeglądarce i potrzebuje JavaScriptu.</noscript></main>
 <footer id="stopka"></footer>
-<script id="dane" type="application/json">{"plik":"fabryka.html","tytul":"Ciemna fabryka","kolejnosc":30,"opis":"Droga jednej zmiany od pomysłu w Linear do działającej usługi. Większość etapów agenci robią sami, a każdy krok zostawia zdarzenie w dzienniku. Sześciokąty to bramki, które zatrzymują zmianę, a czerwone pola to miejsca, gdzie potrzebny jesteś Ty.","udzial":{"auto":16,"hybrid":3,"manual":2},"diagramy":[{"tytul":"Jedna zmiana od zadania do przekazania sesji","opis":"Romby to decyzje, które podejmuje automat; strzałka FAIL wraca do poprawek, piąty FAIL zatrzymuje zmianę u Ciebie.","mermaid":"flowchart TB\n  pomysl[\"<b>Pomysł i zadanie<\/b><br/>Linear HOM-xx z kryteriami akceptacji\"]:::hybrid\n  macierz{\"Macierz wykonywalności:<br/>wolno startować?\"}:::auto\n  czeka[\"Czeka: na Ciebie, inne zadanie,<br/>budżet albo wolne miejsce\"]:::hybrid\n  sesja[\"<b>Sesja agenta<\/b><br/>macierz wykonywalności, potem handoff uruchamia sesję w CT 103\"]:::auto\n  zmiana[\"<b>Zmiana i PR<\/b><br/>worktree, commit, PR po polsku z Closes HOM-xx\"]:::auto\n  ci[\"<b>CI<\/b><br/>GitHub Actions na runnerze CT 105\"]:::auto\n  ci_ok{\"CI zielone?\"}:::auto\n  naprawa[\"Naprawa CI<br/>log wraca do sesji, konflikt scala timer\"]:::hybrid\n  review[\"<b>Przegląd pr-review<\/b><br/>Cezar, maks. 5 przebiegów na PR\"]:::auto\n  pass{\"PASS dla SHA?\"}:::auto\n  piaty[\"Piąty FAIL<br/>decyzja właściciela\"]:::manual\n  klasa{\"Klasa PR?\"}:::auto\n  automerge[\"automerge<br/>squash przypięty do SHA\"]:::auto\n  prosba[\"Prośba „Dla właściciela”<br/>merge klasy C lub compose\"]:::manual\n  wdrozenie[\"<b>Wdrożenie<\/b><br/>ssh pve-op app-deploy / deploy z origin/main\"]:::auto\n  smoke[\"<b>Smoke i weryfikacja<\/b><br/>stan kontenerów, homelab-smoke co 30 min\"]:::auto\n  dziala{\"Działa?\"}:::auto\n  rollback[\"app-rollback<br/>i nowa poprawka\"]:::auto\n  checkpoint[\"Checkpoint<br/>komentarz w Linear, pamięć, push\"]:::auto\n  dziennik[\"<b>Dziennik i metryki<\/b><br/>każdy krok zostawia zdarzenie; co tydzień metryki i higiena\"]:::auto\n  przekazanie([\"handoff albo archiwum sesji\"]):::auto\n  pomysl --> macierz\n  macierz -->|\"tak\"| sesja\n  macierz -->|\"nie\"| czeka\n  czeka -->|\"następny tik\"| macierz\n  sesja --> zmiana\n  zmiana --> ci\n  ci --> ci_ok\n  ci_ok -->|\"nie\"| naprawa\n  naprawa --> ci\n  ci_ok -->|\"tak\"| review\n  review --> pass\n  pass -->|\"FAIL, poprawki\"| zmiana\n  pass -->|\"5 × FAIL\"| piaty\n  pass -->|\"PASS\"| klasa\n  klasa -->|\"A lub B\"| automerge\n  klasa -->|\"C\"| prosba\n  automerge --> wdrozenie\n  prosba -->|\"po merge\"| wdrozenie\n  wdrozenie --> smoke\n  smoke --> dziala\n  dziala -->|\"nie\"| rollback\n  rollback --> zmiana\n  dziala -->|\"tak\"| checkpoint\n  checkpoint --> dziennik\n  dziennik --> przekazanie\n  g_pomysl{{\"Closes HOM-xx w PR\"}}:::brama\n  g_pomysl -.- pomysl\n  g_sesja{{\"macierz wykonywalności<br/>budżet zadania<br/>limity handoff (exit 3/4/6/7/8/9)<br/>model zawsze podany\"}}:::brama\n  g_sesja -.- sesja\n  g_zmiana{{\"run_checks<br/>deploy-docs (deploy/ bez docs = błąd)<br/>macierz akcji\"}}:::brama\n  g_zmiana -.- zmiana\n  g_ci{{\"CI zielone dla head SHA\"}}:::brama\n  g_ci -.- ci\n  g_review{{\"limit 5 przebiegów<br/>werdykt dla SHA\"}}:::brama\n  g_review -.- review\n  g_wdrozenie{{\"pve-op pasy 0/1/2<br/>limit 40/dobę\"}}:::brama\n  g_wdrozenie -.- wdrozenie\n  g_smoke{{\"smoke\"}}:::brama\n  g_smoke -.- smoke\n  g_dziennik{{\"dziennik tylko dopisuje\"}}:::brama\n  g_dziennik -.- dziennik"}],"tabele":[{"tytul":"Etapy i bramki","naglowki":["Etap","Kto","Co się dzieje","Bramki"],"wiersze":[["Pomysł i zadanie","hybrydowe","Linear HOM-xx z kryteriami akceptacji","Closes HOM-xx w PR"],["Sesja agenta","automatyczne","macierz wykonywalności, potem handoff uruchamia sesję w CT 103","macierz wykonywalności, budżet zadania, limity handoff (exit 3/4/6/7/8/9), model zawsze podany"],["Zmiana i PR","automatyczne","worktree, commit, PR po polsku z Closes HOM-xx","run_checks, deploy-docs (deploy/ bez docs = błąd), macierz akcji"],["CI","automatyczne","GitHub Actions na runnerze CT 105","CI zielone dla head SHA"],["Przegląd pr-review","automatyczne","Cezar, maks. 5 przebiegów na PR","limit 5 przebiegów, werdykt dla SHA"],["Scalenie","hybrydowe","automerge dla klas A/B, właściciel dla C","klasy A/B/C, automerge, CODEOWNERS (dokumentuje, nie wymusza)"],["Wdrożenie","automatyczne","ssh pve-op app-deploy / deploy z origin/main","pve-op pasy 0/1/2, limit 40/dobę"],["Smoke i weryfikacja","automatyczne","stan kontenerów, homelab-smoke co 30 min","smoke"],["Dziennik i metryki","automatyczne","każdy krok zostawia zdarzenie; co tydzień metryki i higiena","dziennik tylko dopisuje"],["Kopie","automatyczne","vzdump nocny do PBS na ASUS, kopia poza domem","—"],["Aktualizacje","automatyczne","unattended-upgrades, Renovate, WUD, timery npm/pip","Renovate automerge tylko nie-major"],["Monitoring","automatyczne","Homepage, hoststats, Gatus, Beszel, metryki","—"],["Codzienne użytkowanie","ręczne","Ty: aplikacje, głos, dokumenty, finanse","prośba do właściciela (HOM-220)"]]}],"nav":[{"tytul":"Kontekst","plik":"kontekst.html"},{"tytul":"Kontenery","plik":"kontenery.html"},{"tytul":"Ciemna fabryka","plik":"fabryka.html"},{"tytul":"Jak przechodzi zmiana","plik":"zmiana.html"},{"tytul":"Przypadki użycia","plik":"przypadki.html"},{"tytul":"Harmonogram","plik":"harmonogram.html"},{"tytul":"Luki i rozbieżności","plik":"luki.html"},{"tytul":"Panel Homepage","plik":"homepage.html"}],"meta":{"date":"2026-11-23","mermaid":"12.3.0"}}</script>
+<script id="dane" type="application/json">{"tytul":"Wdrożenia i klasa C","kolejnosc":30,"opis":"Dziś Twoje scalenie zastępuje siatkę bezpieczeństwa, której brakuje po wdrożeniu: wiele stosów nie ma smoke ani automatycznego wycofania. Plan HOM-579 najpierw daje każdemu wdrożeniu smoke, wycofanie i automatyczny start po scaleniu, a dopiero potem zmniejsza klasę C do plików z uprawnieniami agenta. Tablica niżej pokazuje, czego brakuje każdemu stosowi.","issue":"HOM-579","etapy":[{"nr":1,"odcinek":"Najpierw wdrożenia","issue":"HOM-581","stan":"plan","tytul":"Jeden potok wdrożenia","opis":"diff, wdrożenie, smoke, wycofanie i zdarzenie w dzienniku, także dla komponentów hosta"},{"nr":2,"odcinek":"Najpierw wdrożenia","issue":"HOM-582","stan":"plan","tytul":"Samo po scaleniu","opis":"każde scalenie wdraża się samo, nie tylko obrazy od Renovate"},{"nr":3,"odcinek":"Najpierw wdrożenia","issue":"HOM-583","stan":"plan","tytul":"Smoke wszędzie","opis":"każdy stos i komponent ma kontrolę; bez niej zostaje w klasie C"},{"nr":4,"odcinek":"Potem przegląd","issue":"HOM-584","stan":"plan","tytul":"Klasy według ryzyka","opis":"C tylko dla uprawnień agenta, B dla wszystkiego z wycofaniem"},{"nr":5,"odcinek":"Potem przegląd","issue":"HOM-585","stan":"plan","tytul":"Dzielenie PR-ów","opis":"jeden plik C nie zatrzymuje całej zmiany"},{"nr":6,"odcinek":"Potem przegląd","issue":"HOM-586","stan":"plan","tytul":"Druga recenzja dla B","opis":"niezależny głos i kontrole deterministyczne przed automatycznym scaleniem"}],"plik":"fabryka.html","wiersze":[{"nazwa":"beets","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"ezviz-proxy","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"filebrowser","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"1 kontrola"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"firefly","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"glos","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"homepage","rodzaj":"stos","gdzie":"CT 109","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"7 kontroli"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"immich","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"immich-power-tools","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"jellyfin","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"1 kontrola"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"langfuse","rodzaj":"stos","gdzie":"CT 110","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"1 kontrola"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"metryki","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"navidrome","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"1 kontrola"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"paperless","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"4 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"pocket-id","rodzaj":"stos","gdzie":"CT 109","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"poczta","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"pytania","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"spliit","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"1 kontrola"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"tailnet","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"wiedza","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"ok","tekst":"2 kontrole"},{"stan":"ok","tekst":"wdroz.py cofa po ❌ w smoke"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"wud-krytyczne","rodzaj":"stos","gdzie":"CT 109","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"wymiana","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"zdrowie","rodzaj":"stos","gdzie":"CT 101","lampy":[{"stan":"ok","tekst":"app-deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy kontener nie wstanie"},{"stan":"czesc","tekst":"tylko obrazy od Renovate"},{"stan":"czesc","tekst":"agent; compose i Dockerfile: Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":false,"uprawnienia":false},{"nazwa":"bramka","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"ok","tekst":"13 kontroli"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"ok","tekst":"agent"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"cezar","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"claude-usage","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"glances","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"lab","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"nightly-backup","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"smoke","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"straznik-lacza","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"unattended-upgrades","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"update-report","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"vzdump-check","rodzaj":"komponent","gdzie":"pve-op deploy","lampy":[{"stan":"ok","tekst":"pve-op deploy"},{"stan":"brak","tekst":"brak"},{"stan":"czesc","tekst":"gdy instalacja padnie"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"claude-code","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"ty","tekst":"Ty: uprawnienia agenta"},"gotowe":false,"ty_dzis":true,"uprawnienia":true},{"nazwa":"claude-gate","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"ty","tekst":"Ty: uprawnienia agenta"},"gotowe":false,"ty_dzis":true,"uprawnienia":true},{"nazwa":"gh-runner","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"ha-asus-ladowanie","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"iphone-kopia","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"krytyczne","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"nas","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"pve-op","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"ty","tekst":"Ty: uprawnienia agenta"},"gotowe":false,"ty_dzis":true,"uprawnienia":true},{"nazwa":"vaultwarden","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"czesc","tekst":"agent, gdy dostanie smoke i potok"},"gotowe":false,"ty_dzis":true,"uprawnienia":false},{"nazwa":"zapora-agentow","rodzaj":"ręczny","gdzie":"ręcznie","lampy":[{"stan":"ty","tekst":"ręcznie"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"brak"},{"stan":"brak","tekst":"nie"},{"stan":"ty","tekst":"Ty"}],"cel":{"stan":"ty","tekst":"Ty: uprawnienia agenta"},"gotowe":false,"ty_dzis":true,"uprawnienia":true}],"sciezki":[{"wzor":"CLAUDE.md, .claude/**","przyklad":"CLAUDE.md","docelowo":"C","powod":"zasady i uprawnienia agenta","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":".github/**","przyklad":".github/workflows/pr-checks.yml","docelowo":"C","powod":"CI i CODEOWNERS pilnują reszty","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":"scripts/agent/automerge","przyklad":"scripts/agent/automerge","docelowo":"C","powod":"decyduje, co scala się samo","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":"scripts/checks/**","przyklad":"scripts/checks/run_checks.py","docelowo":"C","powod":"kontrole, które musi przejść każdy PR","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":"deploy/pve-op, claude-gate, claude-code","przyklad":"deploy/pve-op/policy.toml","docelowo":"C","powod":"dostęp agenta do hostów","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":"scripts/agent/** (poza automerge)","przyklad":"scripts/agent/handoff","docelowo":"B","powod":"narzędzia fabryki; błąd widać w następnym przebiegu","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":"scripts/jev/**","przyklad":"scripts/jev/triage.py","docelowo":"B","powod":"Jev działa po wdrożeniu z kontrolą","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":".ai/cezar/workflows/**","przyklad":".ai/cezar/workflows/homelab-pr.yaml","docelowo":"B","powod":"przebiegi Cezara; wdrożenie ze smoke","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":".ai/cezar/services/*/agent.yaml","przyklad":".ai/cezar/services/paperless/agent.yaml","docelowo":"A","powod":"opis agenta; uprawnienia nadaje bramka, nie ten plik","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":".ai/cezar/services/*/invariants.yaml","przyklad":".ai/cezar/services/paperless/invariants.yaml","docelowo":"A","powod":"reguły domeny, nic nie uruchamia","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":".ai/okf/decisions, policies","przyklad":".ai/okf/decisions/review-limit.md","docelowo":"C","powod":"Twoje decyzje i reguły pracy","dzis":"C","kto_dzis":"Ty","kto_cel":"Ty"},{"wzor":"deploy/<komponent hosta>/**","przyklad":"deploy/nightly-backup/wait-for-vzdump","docelowo":"B","powod":"po zadaniach 1 i 3: smoke i wycofanie","dzis":"C","kto_dzis":"Ty","kto_cel":"agent"},{"wzor":"deploy/<stos>/docker-compose.yml","przyklad":"deploy/paperless/docker-compose.yml","docelowo":"B","powod":"po zadaniach 1 i 3: smoke i wycofanie","dzis":"B","kto_dzis":"agent","kto_cel":"agent"},{"wzor":"deploy/<stos>/** (reszta)","przyklad":"deploy/paperless/pre-consume","docelowo":"B","powod":"bez zmian","dzis":"B","kto_dzis":"agent","kto_cel":"agent"},{"wzor":"docs/**, karty OKF","przyklad":"docs/dokumenty.md","docelowo":"A","powod":"bez zmian","dzis":"A","kto_dzis":"agent","kto_cel":"agent"}],"kolumny":["Wdrożenie","Smoke","Wycofanie","Samo po scaleniu","Kto scala dziś"],"diagramy":[{"tytul":"Docelowy potok po scaleniu","opis":"Tak ma wyglądać każde wdrożenie po zadaniach 1–3. Twoja ręka pojawia się tylko wtedy, gdy nie działa nawet wycofanie.","mermaid":"flowchart LR\n  scal([\"Scalenie PR\"]):::auto --> wdr[\"Wdrożenie<br/>app-deploy albo deploy\"]:::auto\n  wdr --> smoke{\"Smoke\"}:::auto\n  smoke -->|\"zielone\"| ok([\"Zdarzenie: wdrożone\"]):::auto\n  smoke -->|\"❌\"| wyc[\"Wycofanie<br/>do poprzedniej kopii\"]:::auto\n  wyc --> smoke2{\"Smoke po wycofaniu\"}:::auto\n  smoke2 -->|\"zielone\"| zad[\"Zdarzenie: wycofane<br/>i zadanie w Linear\"]:::hybrid\n  smoke2 -->|\"❌\"| ty[\"Prośba do Ciebie\"]:::manual"}],"nav":[{"tytul":"Kontekst","plik":"kontekst.html"},{"tytul":"Kontenery","plik":"kontenery.html"},{"tytul":"Wdrożenia i klasa C","plik":"fabryka.html"},{"tytul":"Jak przechodzi zmiana","plik":"zmiana.html"},{"tytul":"Przypadki użycia","plik":"przypadki.html"},{"tytul":"Harmonogram","plik":"harmonogram.html"},{"tytul":"Luki i rozbieżności","plik":"luki.html"},{"tytul":"Panel Homepage","plik":"homepage.html"}],"meta":{"date":"2026-11-23","mermaid":"12.3.0"}}</script>
 <script src="./lib/mermaid-1.js"></script>
 <script src="./lib/mermaid-2.js"></script>
 <script src="./lib/mermaid-3.js"></script>
@@ -147,237 +158,147 @@ code { font-size: 0.9em; background: #dfe6ea; padding: 0.05em 0.3em; }
 <script>
 (function () {
   "use strict";
-  let D = JSON.parse(document.getElementById("dane").textContent);
-  // widok #id tego samego pliku (przypadki użycia: jeden plik, bo pve-op wdraża najwyżej 40 plików)
-  const wariant = D.warianty && D.warianty[decodeURIComponent(location.hash.slice(1))];
-  if (wariant) {
-    D = Object.assign({}, D, wariant, { rodzic: D.plik, rodzenstwo: D.podstrony, podstrony: null,
-      plik: D.plik + location.hash, tabele: null });
-  }
-  if (D.warianty) window.addEventListener("hashchange", () => location.reload());
-  const KINDS = [
-    ["auto", "Automatyczne", "działa samo, bez człowieka"],
-    ["hybrid", "Hybrydowe", "agent robi, Ty dajesz zgodę lub przełącznik"],
-    ["manual", "Ręczne", "robisz Ty"],
-  ];
-  // klasy dla flowchartów; aliasy hybryda/reczne dla stron z innych zadań (HOM-423)
-  const CLASSES = [
-    "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",
-    "classDef hybrid fill:#f7e7c1,stroke:#b07c12,stroke-width:1.5px,color:#3d2c06",
-    "classDef hybryda fill:#f7e7c1,stroke:#b07c12,stroke-width:1.5px,color:#3d2c06",
-    "classDef manual fill:#f5d5de,stroke:#b23a5b,stroke-width:2px,color:#45121f",
-    "classDef reczne fill:#f5d5de,stroke:#b23a5b,stroke-width:2px,color:#45121f",
-    "classDef osoba fill:#1d2b33,stroke:#1d2b33,color:#f4f7f8",
-    "classDef system fill:#2f5d73,stroke:#1d3d4d,color:#ffffff",
-    "classDef zewn fill:#e4e9ec,stroke:#8a99a3,color:#1d2b33",
-    "classDef kontener fill:#ffffff,stroke:#2f5d73,stroke-width:1.5px,color:#1d2b33",
-    "classDef brama fill:#ffffff,stroke:#1d2b33,stroke-dasharray:4 3,color:#1d2b33",
-  ];
+  const D = JSON.parse(document.getElementById("dane").textContent);
+  const LINEAR = "https://linear.app/pawel-linkshell-homelab/issue/";
+  const STAN = { plan: "w planie", "w-toku": "w toku", gotowe: "gotowe" };
+  const LAMPY = [["ok", "działa bez Ciebie"], ["czesc", "częściowo"], ["ty", "wymaga Ciebie"], ["brak", "brak"]];
+  const GRUPY = { stos: "Stosy aplikacji (app-deploy)", komponent: "Komponenty hosta (pve-op deploy)", "ręczny": "Wdrażane ręcznie" };
   const el = (tag, attrs, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v === null || v === undefined || v === false) continue;
-      if (k === "class") n.className = v; else n.setAttribute(k, v);
+      if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
     }
     for (const k of kids.flat()) if (k !== null && k !== undefined) n.append(k.nodeType ? k : String(k));
     return n;
   };
+  const lampa = (stan, opis) => el("span", { class: "lampa l-" + stan, role: "img", "aria-label": opis || "" });
+  const odmiana = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? b : c;
 
-  document.title = D.tytul + " | Audyt homelaba";
-  const here = D.rodzic || D.plik;
   const menu = document.getElementById("menu");
-  for (const p of D.nav) {
-    menu.append(el("li", {}, el("a", { href: p.plik, "aria-current": p.plik === here ? "page" : null }, p.tytul)));
-  }
+  for (const p of D.nav) menu.append(el("li", {}, el("a", { href: p.plik, "aria-current": p.plik === D.plik ? "page" : null }, p.tytul)));
   menu.append(el("li", {}, el("a", { href: "index.html", class: "mapa" }, "Pełna mapa")));
 
   const main = document.getElementById("tresc");
   main.textContent = "";
+  main.append(el("h1", {}, D.tytul), el("p", { class: "opis" }, D.opis));
 
-  // nagłówek
-  const left = el("div", {});
-  if (D.rodzic) {
-    const parent = D.nav.find((p) => p.plik === D.rodzic);
-    left.append(el("p", { class: "okruchy" }, el("a", { href: D.rodzic }, parent ? parent.tytul : "Wstecz")));
+  // tor
+  const odcinki = new Map();
+  for (const e of D.etapy) {
+    if (!odcinki.has(e.odcinek)) odcinki.set(e.odcinek, []);
+    odcinki.get(e.odcinek).push(e);
   }
-  left.append(el("h1", {}, D.tytul), el("p", { class: "opis" }, D.opis));
-  const leg = el("figure", { class: "legenda", "aria-label": "Legenda" });
-  const u = D.udzial;
-  const total = u ? KINDS.reduce((s, [k]) => s + (u[k] || 0), 0) : 0;
-  if (total) {
-    const bar = el("div", { class: "udzial", role: "img",
-      "aria-label": KINDS.map(([k, n]) => n + ": " + (u[k] || 0)).join(", ") });
-    for (const [k] of KINDS) if (u[k]) bar.append(el("span", { class: "u-" + k, style: "width:" + (100 * u[k] / total) + "%" }));
-    leg.append(bar);
+  const tor = el("section", { class: "tor", "aria-label": "Plan " + D.issue });
+  for (const [nazwa, etapy] of odcinki) {
+    tor.append(el("div", { class: "odcinek" }, el("h2", {}, nazwa), el("ol", {}, etapy.map((e) =>
+      el("li", { class: "st " + e.stan },
+        el("span", { class: "st-nr", "aria-hidden": "true" }, e.nr),
+        el("h3", {}, e.tytul),
+        el("p", {}, e.opis),
+        el("span", { class: "st-stan" }, el("a", { href: LINEAR + e.issue }, e.issue), ", " + STAN[e.stan]))))));
   }
-  const ul = el("ul", {});
-  for (const [k, name, what] of KINDS) {
-    ul.append(el("li", {}, el("span", { class: "probka k-" + k, "aria-hidden": "true" }),
-      el("span", {}, el("b", {}, name), el("small", {}, what)), el("span", { class: "ile" }, total ? (u[k] || 0) : "")));
-  }
-  leg.append(ul);
-  main.append(el("div", { class: "glowa" }, left, leg));
+  main.append(tor);
 
-  // podstrony (przypadki użycia) albo rodzeństwo podstrony
-  const subs = D.podstrony || D.rodzenstwo;
-  if (subs && subs.length) {
-    const list = el("ul", { class: "podstrony" });
-    for (const s of subs) {
-      list.append(el("li", {}, el("a", { href: s.plik, "aria-current": s.plik === D.plik ? "page" : null },
-        el("b", {}, s.tytul), el("span", {}, s.opis))));
+  const W = D.wiersze;
+  const pelne = W.filter((w) => w.gotowe).length;
+  const ty = W.filter((w) => w.ty_dzis).length;
+  const tyCel = W.filter((w) => w.uprawnienia).length;
+  main.append(el("p", { class: "bilans" },
+    "Pełną siatkę (wdrożenie, smoke, wycofanie i start po scaleniu) ma dziś ",
+    el("strong", {}, pelne + " z " + W.length), " " + odmiana(W.length, "folderu", "folderów", "folderów") + " w deploy/. ",
+    "Twojego scalenia wymaga dziś ", el("strong", {}, String(ty)), ", docelowo ",
+    el("strong", {}, String(tyCel)), ": tylko dostęp agenta do hostów."));
+
+  // nastawnia
+  const nast = el("section", { class: "nastawnia", "aria-labelledby": "n-h" });
+  nast.append(el("h2", { id: "n-h" }, "Tablica wdrożeń"),
+    el("p", { class: "pod" }, "Jeden rząd to jeden folder w deploy/. Lampki idą w kolejności potoku, ostatnia kolumna mówi, kto będzie scalał po planie."));
+  let tylkoBraki = false;
+  const przel = el("button", { type: "button", class: "przelacznik", "aria-pressed": "false",
+    onclick: () => { tylkoBraki = !tylkoBraki; przel.setAttribute("aria-pressed", String(tylkoBraki)); filtruj(); } },
+    "Pokaż tylko te z brakami");
+  nast.append(el("div", { class: "sterowanie" },
+    el("ul", { class: "legenda" }, LAMPY.map(([s, t]) => el("li", {}, lampa(s), t))), przel));
+  const tbody = [];
+  const table = el("table", {},
+    el("caption", { class: "ukryte" }, "Stan wdrożeń każdego folderu w deploy/"),
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Folder"),
+      D.kolumny.map((k) => el("th", { scope: "col" }, k)), el("th", { scope: "col", class: "cel" }, "Kto scala po planie"))));
+  let grupa = null;
+  let body = null;
+  for (const w of W) {
+    if (w.rodzaj !== grupa) {
+      grupa = w.rodzaj;
+      body = el("tbody", {}, el("tr", { class: "grupa" }, el("th", { colspan: String(D.kolumny.length + 2), scope: "colgroup" }, GRUPY[grupa])));
+      table.append(body);
     }
-    main.append(el("section", { "aria-label": "Przypadki" }, list));
+    const tr = el("tr", { "data-gotowe": String(w.gotowe) },
+      el("th", { scope: "row" }, w.nazwa, el("small", {}, w.gdzie)),
+      w.lampy.map((l) => el("td", {}, el("span", { class: "k" }, lampa(l.stan), l.tekst))),
+      el("td", { class: "cel" }, el("span", { class: "k" }, lampa(w.cel.stan), w.cel.tekst)));
+    body.append(tr);
+    tbody.push(tr);
   }
+  function filtruj() { for (const tr of tbody) tr.classList.toggle("ukryty", tylkoBraki && tr.dataset.gotowe === "true"); }
+  nast.append(el("div", { class: "tablica" }, table));
+  main.append(nast);
 
-  // diagramy
-  const boards = [];
-  (D.diagramy || []).forEach((d, i) => {
-    const board = el("div", { class: "plansza", role: "img", "aria-label": d.tytul });
-    const btn = el("button", { class: "rozmiar", type: "button", "aria-pressed": "false" }, "Pełny rozmiar");
-    const setFull = (on) => {
-      board.classList.toggle("pelna", on);
-      // Mermaid sets width="100%"; at natural size the SVG takes its viewBox width and the board scrolls
-      const svg = board.querySelector("svg");
-      if (svg && svg.viewBox.baseVal && svg.viewBox.baseVal.width) svg.style.width = on ? svg.viewBox.baseVal.width + "px" : "";
-      btn.setAttribute("aria-pressed", String(on));
-      btn.textContent = on ? "Dopasuj do okna" : "Pełny rozmiar";
-    };
-    btn.addEventListener("click", () => setFull(!board.classList.contains("pelna")));
-    board.append(btn);
-    main.append(el("section", {}, el("h2", {}, d.tytul), d.opis ? el("p", { class: "pod" }, d.opis) : null, board));
-    boards.push([board, d.mermaid, i, setFull]);
-  });
+  // kto scala które pliki
+  const pl = el("section", { "aria-labelledby": "p-h" });
+  pl.append(el("h2", { id: "p-h" }, "Kto scala które pliki"),
+    el("p", { class: "pod" }, "Dziś liczone regułami automerge z tego samego przykładu. Zielony pasek: zmiana przestaje czekać na Ciebie."));
+  const kto = (k, cls) => el("span", { class: "kto " + (k === "Ty" ? "ty" : "agent") }, k, " ", el("small", {}, "(" + cls + ")"));
+  pl.append(el("div", { class: "pliki" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Pliki", "Przykład", "Dziś", "Po planie", "Dlaczego"].map((h) => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, D.sciezki.map((s) => el("tr", { class: s.kto_dzis !== s.kto_cel ? "zmiana" : null },
+      el("td", {}, s.wzor), el("td", {}, el("code", {}, s.przyklad)),
+      el("td", {}, kto(s.kto_dzis, s.dzis)), el("td", {}, kto(s.kto_cel, s.docelowo)), el("td", {}, s.powod)))))));
+  main.append(pl);
 
-  // słupki (np. luki w obszarach)
-  for (const b of D.slupki || []) {
-    const max = Math.max(1, ...b.pozycje.map((p) => p[1]));
-    const list = el("ul", { class: "slupki" });
-    for (const [name, n] of b.pozycje) {
-      list.append(el("li", {}, el("span", { class: "n" }, name),
-        el("span", { class: "s" }, el("i", { style: "width:" + (100 * n / max) + "%" }), el("b", {}, n))));
-    }
-    main.append(el("section", {}, el("h2", {}, b.tytul), b.opis ? el("p", { class: "pod" }, b.opis) : null, list));
+  // docelowy potok (Mermaid)
+  for (const [i, d] of (D.diagramy || []).entries()) {
+    const plansza = el("div", { class: "plansza" });
+    const det = el("details", { class: "mapa-d" }, el("summary", {}, d.tytul), el("p", {}, d.opis), plansza);
+    det.addEventListener("toggle", () => { if (det.open) rysuj(plansza, d.mermaid, i); }, { once: true });
+    main.append(det);
   }
+  document.getElementById("stopka").append(el("p", {}, "Stan na " + D.meta.date + ". Etapy: scripts/audyt/wdrozenia.json; tablica liczona z deploy/, pve-op policy.toml, smoke.py i reguł automerge."));
 
-  // tabele z opcjonalnym filtrem
-  for (const t of D.tabele || []) {
-    const sec = el("section", {}, el("h2", {}, t.tytul));
-    if (!t.wiersze.length) { sec.append(el("p", { class: "pusto" }, "Brak pozycji.")); main.append(sec); continue; }
-    const rows = t.wiersze.map((r) => el("tr", {}, r.map((c) => el("td", {}, c === true ? "tak" : c === false ? "nie" : c))));
-    const table = el("table", {}, el("thead", {}, el("tr", {}, t.naglowki.map((h) => el("th", { scope: "col" }, h)))),
-      el("tbody", {}, rows));
-    if (t.filtr || (t.filtr_kolumny || []).length) {
-      const bar = el("div", { class: "filtry" });
-      const count = el("span", { class: "licznik", "aria-live": "polite" });
-      const controls = [];
-      if (t.filtr) {
-        const inp = el("input", { type: "search", placeholder: "np. kopia, CT 101, Renovate" });
-        bar.append(el("label", {}, "Szukaj", inp));
-        controls.push(["*", inp]);
-      }
-      for (const ci of t.filtr_kolumny || []) {
-        const values = [...new Set(t.wiersze.map((r) => String(r[ci])))].sort((a, b) => a.localeCompare(b, "pl"));
-        const sel = el("select", {}, el("option", { value: "" }, "wszystkie"), values.map((v) => el("option", { value: v }, v)));
-        bar.append(el("label", {}, t.naglowki[ci], sel));
-        controls.push([ci, sel]);
-      }
-      bar.append(count);
-      const apply = () => {
-        let shown = 0;
-        t.wiersze.forEach((r, i) => {
-          const ok = controls.every(([ci, c]) => {
-            const v = c.value.trim();
-            if (!v) return true;
-            if (ci === "*") return r.join(" ").toLocaleLowerCase("pl").includes(v.toLocaleLowerCase("pl"));
-            return String(r[ci]) === v;
-          });
-          rows[i].hidden = !ok;
-          if (ok) shown++;
-        });
-        count.textContent = "Widać " + shown + " z " + t.wiersze.length;
-      };
-      for (const [, c] of controls) c.addEventListener("input", apply);
-      apply();
-      sec.append(bar);
-    }
-    sec.append(el("div", { class: "tabela" }, table));
-    main.append(sec);
+  const CLASSES = [
+    "classDef auto fill:#d9eee8,stroke:#2f7d6d,stroke-width:1.5px,color:#13322c",
+    "classDef hybrid fill:#f7e7c1,stroke:#b07c12,stroke-width:1.5px,color:#3d2c06",
+    "classDef manual fill:#f5d5de,stroke:#b23a5b,stroke-width:2px,color:#45121f",
+  ];
+  let gotowy = null;
+  function zaladuj() {
+    if (gotowy) return gotowy;
+    gotowy = new Promise((resolve) => {
+      if (window.mermaid) return resolve(true);
+      const parts = window.__mermaidCzesci;
+      if (!parts || !parts.length) return resolve(false);
+      const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+      const s = document.createElement("script");
+      s.src = url;
+      s.onload = () => { URL.revokeObjectURL(url); resolve(!!window.mermaid); };
+      s.onerror = () => resolve(false);
+      document.head.append(s);
+    }).then((ok) => {
+      if (ok) window.mermaid.initialize({ startOnLoad: false, securityLevel: "antiscript", theme: "base",
+        themeVariables: { fontFamily: "system-ui, sans-serif", lineColor: "#566872", primaryTextColor: "#1d2b33", edgeLabelBackground: "#f7f9fa" },
+        flowchart: { htmlLabels: true, curve: "basis" } });
+      return ok;
+    });
+    return gotowy;
   }
-
-  const foot = document.getElementById("stopka");
-  foot.append(
-    el("p", {}, "Dane: ", el("code", {}, "scripts/audyt/audyt.json"), ", timery z ", el("code", {}, "deploy/"),
-      ", stan z " + D.meta.date + ". Przebudowa wszystkich stron: ", el("code", {}, "python3 scripts/audyt/buduj.py"), "."),
-    el("p", {}, "Diagramy rysuje Mermaid " + D.meta.mermaid + " z kopii w repo, bez połączeń poza panel."));
-
-  // Mermaid leży w częściach lib/mermaid-N.js (pve-op wdraża pliki do 1 MiB); składamy je w jeden skrypt
-  const loadMermaid = () => new Promise((resolve) => {
-    if (window.mermaid) return resolve(true);
-    const parts = window.__mermaidCzesci;
-    if (!parts || !parts.length) return resolve(false);
-    const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
-    const s = document.createElement("script");
-    s.src = url;
-    s.onload = () => { URL.revokeObjectURL(url); resolve(!!window.mermaid); };
-    s.onerror = () => resolve(false);
-    document.head.append(s);
-  });
-  loadMermaid().then((ok) => {
-    if (!ok) {
-      for (const [board] of boards) board.append(el("p", { class: "blad" }, "Brak biblioteki Mermaid (lib/mermaid-*.js)."));
-      return;
+  async function rysuj(plansza, src, i) {
+    if (!(await zaladuj())) { plansza.append(el("p", { class: "blad" }, "Brak biblioteki Mermaid (lib/mermaid-*.js).")); return; }
+    try {
+      const { svg } = await window.mermaid.render("potok-" + i, src + "\n" + CLASSES.join("\n"));
+      plansza.innerHTML = svg;
+    } catch (e) {
+      plansza.append(el("p", { class: "blad" }, "Diagram nie dał się narysować: " + (e && e.message ? e.message : e)));
     }
-    draw();
-  });
-
-  function draw() {
-  const font = getComputedStyle(document.documentElement).getPropertyValue("--tekst");
-  window.mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: "antiscript",
-    theme: "base",
-    fontFamily: font,
-    themeVariables: {
-      fontFamily: font, fontSize: "15px",
-      primaryColor: "#ffffff", primaryTextColor: "#1d2b33", primaryBorderColor: "#2f5d73",
-      lineColor: "#566872", textColor: "#1d2b33", clusterBkg: "rgba(255,255,255,0.55)", clusterBorder: "#8a99a3",
-      edgeLabelBackground: "#f7f9fa",
-      actorBkg: "#ffffff", actorBorder: "#2f5d73", actorTextColor: "#1d2b33", actorLineColor: "#8a99a3",
-      signalColor: "#1d2b33", signalTextColor: "#1d2b33", labelBoxBkgColor: "#ffffff", labelBoxBorderColor: "#566872",
-      loopTextColor: "#1d2b33", noteBkgColor: "#fff7e0", noteBorderColor: "#b07c12", sequenceNumberColor: "#ffffff",
-      taskBkgColor: "#d9eee8", taskBorderColor: "#2f7d6d", taskTextColor: "#13322c", taskTextDarkColor: "#13322c",
-      taskTextOutsideColor: "#1d2b33", activeTaskBkgColor: "#f7e7c1", activeTaskBorderColor: "#b07c12",
-      critBkgColor: "#f5d5de", critBorderColor: "#b23a5b", sectionBkgColor: "rgba(47,93,115,0.06)",
-      sectionBkgColor2: "rgba(255,255,255,0)", altSectionBkgColor: "rgba(255,255,255,0)", gridColor: "#c3ced4",
-      pie1: "#b23a5b", pie2: "#b07c12", pie3: "#2f5d73", pie4: "#8a99a3", pieStrokeColor: "#f7f9fa",
-      pieSectionTextColor: "#ffffff", pieTitleTextColor: "#1d2b33", pieLegendTextColor: "#1d2b33",
-      xyChart: { plotColorPalette: "#2f5d73", backgroundColor: "#f7f9fa", titleColor: "#1d2b33" },
-    },
-    flowchart: { htmlLabels: true, curve: "basis", nodeSpacing: 34, rankSpacing: 48, padding: 12 },
-    sequence: { useMaxWidth: true, mirrorActors: false, showSequenceNumbers: true, wrap: true, width: 170, messageMargin: 34 },
-    gantt: { useMaxWidth: true, barHeight: 22, barGap: 5, topPadding: 40, leftPadding: 150, fontSize: 13, sectionFontSize: 13 },
-  });
-  const withClasses = (src) => {
-    const first = src.split("\n", 1)[0].trim();
-    return /^(flowchart|graph)\b/.test(first) ? src + "\n" + CLASSES.join("\n") : src;
-  };
-  (async () => {
-    for (const [board, src, i, setFull] of boards) {
-      try {
-        const { svg, bindFunctions } = await window.mermaid.render("diagram-" + i, withClasses(src));
-        const holder = el("div", {});
-        holder.innerHTML = svg;
-        board.append(holder);
-        if (bindFunctions) bindFunctions(holder);
-        // a diagram scaled below ~60 % has unreadable text: start at natural size with a scroll bar
-        const vb = holder.querySelector("svg") && holder.querySelector("svg").viewBox.baseVal;
-        if (vb && board.clientWidth >= 700 && vb.width > 1.6 * board.clientWidth) setFull(true);
-      } catch (e) {
-        board.append(el("div", { class: "blad" }, el("p", {}, "Diagram nie dał się narysować: " + (e && e.message ? e.message : e)),
-          el("details", {}, el("summary", {}, "Źródło diagramu"), el("pre", {}, src))));
-      }
-    }
-  })();
   }
 })();
 </script>
