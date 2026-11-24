@@ -100,6 +100,7 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         sl.SYS = os.path.join(self.tmp.name, "sys")
+        sl.MISTRZ = {}
         os.makedirs(sl.SYS)
         self.cmds = []
         self.logs = []
@@ -269,6 +270,87 @@ class Main(Base):
         self.assertEqual(sl.main([]), 0)
         with open(sl.STAN) as f:
             self.assertIn("ostatni_ok", json.load(f))
+
+
+BOND = """auto lo
+iface lo inet loopback
+
+auto nic1
+iface nic1 inet manual
+
+iface enx6c1ff7d340ad inet manual
+
+auto bond0
+iface bond0 inet manual
+\tbond-slaves enx6c1ff7d340ad nic1
+\tbond-mode active-backup
+\tbond-primary enx6c1ff7d340ad
+\tbond-arp-interval 1000
+\tbond-arp-ip-target 192.168.51.1
+
+auto vmbr0
+iface vmbr0 inet static
+\taddress 192.168.51.10/24
+\tbridge-ports bond0
+"""
+
+
+class Bond(Base):
+    """HOM-478: vmbr0 on bond0 (USB primary + nic1 backup)."""
+
+    def setUp(self):
+        super().setUp()
+        self.fs = FakeSys(sl.SYS, in_bridge=False)
+        j = lambda *p: os.path.join(sl.SYS, *p)
+        os.makedirs(j("class", "net", "bond0", "bonding"))
+        os.makedirs(j("class", "net", "nic1"))
+        self.active(PORT)
+        sl.INTERFACES = os.path.join(self.tmp.name, "interfaces")
+        sl.STAN = os.path.join(self.tmp.name, "stan.json")
+        with open(sl.INTERFACES, "w") as f:
+            f.write(BOND)
+        sl.lacze_ok = lambda cele=None: True
+
+    def active(self, name):
+        with open(os.path.join(sl.SYS, "class", "net", "bond0", "bonding", "active_slave"), "w") as f:
+            f.write(name + "\n")
+
+    def test_layout(self):
+        karty, mistrz, bond, primary = sl.uklad(BOND)
+        self.assertEqual(karty, [PORT, "nic1"])
+        self.assertEqual(mistrz, {PORT: "bond0", "nic1": "bond0"})
+        self.assertEqual((bond, primary), ("bond0", PORT))
+        self.assertEqual(sl.uklad(INTERFACES)[1:], ({PORT: "vmbr0"}, None, None))
+
+    def test_primary_active_is_ok(self):
+        self.assertEqual(sl.main([]), 0)
+        self.assertEqual(self.cmds, [])
+
+    def test_backup_active_repairs_only_primary(self):
+        self.active("nic1")
+        codes = []
+        for _ in range(4):
+            codes.append(sl.main([]))
+        self.assertEqual(codes, [3, 3, 3, 3])
+        self.assertIn("ruch idzie kartą zapasową", self.text())
+        # first step `link` on the USB primary only; it rejoins bond0 (down, master, up)
+        self.assertIn(["ip", "link", "set", "dev", PORT, "master", "bond0"], self.cmds)
+        self.assertFalse(any("nic1" in c for c in self.cmds if c[0] == "ip" and "set" in c))
+        self.active(PORT)
+        self.assertEqual(sl.main([]), 0)
+        self.assertIn("łącze wróciło", self.text())
+
+    def test_router_down_repairs_all_cards(self):
+        sl.lacze_ok = lambda cele=None: False
+        for _ in range(3):
+            self.assertEqual(sl.main([]), 1)
+        self.assertIn("link nic1", self.text())
+        self.assertIn(f"link {PORT}", self.text())
+
+    def test_bond_diagnostics(self):
+        sl.MISTRZ = {PORT: "bond0"}
+        sl.diagnostyka([PORT])
+        self.assertIn(["cat", "/proc/net/bonding/bond0"], self.cmds)
 
 
 if __name__ == "__main__":

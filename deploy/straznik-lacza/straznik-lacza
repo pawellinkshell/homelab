@@ -20,8 +20,15 @@ Co robi:
 Port karty bierze z `bridge-ports` mostka vmbr0 w /etc/network/interfaces, nie z nazwy
 wpisanej w kodzie. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok `link`.
 
+Bond (HOM-478): gdy portem mostka jest bond (`bond-slaves`, `bond-primary`), kartami są jego
+porty. Bond active-backup z monitorem ARP sam przełącza ruch na kartę zapasową, więc router
+dalej odpowiada; strażnik traktuje wtedy „aktywna karta ≠ bond-primary” jak awarię karty
+podstawowej: po PROG przebiegach naprawia tylko ją (tą samą drabiną), ruch idzie zapasową.
+Po naprawie bond sam wraca na kartę podstawową (primary_reselect always).
+
 Kod wyjścia: 0 = łącze OK, 1 = brak odpowiedzi routera, 2 = błąd konfiguracji (brak mostka
-albo portów). Stan: /var/lib/straznik-lacza/stan.json.
+albo portów), 3 = router odpowiada, ale przez kartę zapasową bonda.
+Stan: /var/lib/straznik-lacza/stan.json.
   straznik-lacza            jeden przebieg (timer)
   straznik-lacza --proba    sprawdzenie bez naprawy i bez zapisu stanu
   straznik-lacza --stan     wypisz stan
@@ -84,6 +91,44 @@ def porty_mostu(tekst, most=MOST):
     return porty
 
 
+def opcja(tekst, iface, klucze):
+    """Wartości opcji (np. bond-slaves) z sekcji `iface <iface>`."""
+    wynik, w_sekcji = [], False
+    for raw in tekst.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        slowa = line.split()
+        if slowa[0].startswith(STANZA):
+            w_sekcji = slowa[0] == "iface" and len(slowa) > 1 and slowa[1] == iface
+            continue
+        if w_sekcji and slowa[0] in klucze:
+            wynik += [p for p in slowa[1:] if p != "none"]
+    return wynik
+
+
+def uklad(tekst, most=MOST):
+    """(karty, mistrz, bond, primary): karty do naprawy, mistrz karty (most albo bond),
+    nazwa bonda i jego karta podstawowa (None bez bonda)."""
+    karty, mistrz, bond, primary = [], {}, None, None
+    for p in porty_mostu(tekst, most):
+        slaves = opcja(tekst, p, ("bond-slaves", "bond_slaves", "slaves"))
+        if slaves:
+            bond = p
+            prim = opcja(tekst, p, ("bond-primary", "bond_primary"))
+            primary = prim[0] if prim else None
+            for k in slaves:
+                karty.append(k)
+                mistrz[k] = p
+        else:
+            karty.append(p)
+            mistrz[p] = most
+    return karty, mistrz, bond, primary
+
+
+MISTRZ = {}   # karta → most albo bond, ustawia main()
+
+
 # --- sysfs ------------------------------------------------------------------------------
 
 def sciezka(*czesci):
@@ -95,7 +140,19 @@ def istnieje(port):
 
 
 def w_moscie(port, most=MOST):
+    if os.path.exists(sciezka("class", "net", most, "bonding")):
+        return os.path.exists(sciezka("class", "net", port, "master")) and \
+            os.path.basename(os.path.realpath(sciezka("class", "net", port, "master"))) == most
     return os.path.exists(sciezka("class", "net", most, "brif", port))
+
+
+def aktywna_karta(bond):
+    """Aktywna karta bonda active-backup (pusta, gdy żadna) albo None, gdy brak bonda."""
+    try:
+        with open(sciezka("class", "net", bond, "bonding", "active_slave")) as f:
+            return f.read().strip()
+    except OSError:
+        return None
 
 
 def nosna(port):
@@ -145,7 +202,9 @@ def diagnostyka(porty):
     cmds = []
     for p in porty:
         cmds += [["ip", "-s", "-d", "link", "show", "dev", p], ["ethtool", p]]
-    cmds += [["ip", "neigh", "show", "dev", MOST], ["lsusb", "-t"], ["journalctl", "-k", "-n", "30", "--no-pager", "-o", "short-iso"]]
+    cmds += [["ip", "neigh", "show", "dev", MOST], ["lsusb", "-t"]]
+    cmds += [["cat", f"/proc/net/bonding/{b}"] for b in sorted(set(MISTRZ.values()) - {MOST})]
+    cmds += [ ["journalctl", "-k", "-n", "30", "--no-pager", "-o", "short-iso"]]
     for c in cmds:
         rc, out = run(c)
         log(6, f"diag $ {' '.join(c)} (rc {rc})")
@@ -155,9 +214,12 @@ def diagnostyka(porty):
 
 # --- naprawa ------------------------------------------------------------------------------
 
-def dolacz(port, most=MOST):
-    """Port z powrotem w moście i włączony."""
+def dolacz(port, most=None):
+    """Port z powrotem w moście (albo bondzie) i włączony. Do bonda karta wchodzi wyłączona."""
+    most = most or MISTRZ.get(port, MOST)
     if istnieje(port) and not w_moscie(port, most):
+        if most != MOST:
+            run(["ip", "link", "set", "dev", port, "down"])
         run(["ip", "link", "set", "dev", port, "master", most])
     run(["ip", "link", "set", "dev", port, "up"])
 
@@ -261,8 +323,12 @@ def nastepny_krok(stan, teraz):
     return krok if teraz - ost >= PRZERWA_S else None
 
 
-def przebieg(stan, teraz, porty, ok, proba=False):
-    """Jeden przebieg na stanie (mutuje `stan`). Zwraca kod wyjścia."""
+def przebieg(stan, teraz, porty, ok, proba=False, zapasowe=False):
+    """Jeden przebieg na stanie (mutuje `stan`). Zwraca kod wyjścia.
+    zapasowe=True: router odpowiada przez kartę zapasową bonda, `porty` = karta podstawowa."""
+    blad = 3 if zapasowe else 1
+    opis_bledu = (f"ruch idzie kartą zapasową, {', '.join(porty)} nie działa" if zapasowe
+                  else "router nie odpowiada")
     if ok:
         if stan.get("bledy", 0) >= PROG or stan.get("kroki"):
             od = stan.get("od", teraz)
@@ -286,20 +352,20 @@ def przebieg(stan, teraz, porty, ok, proba=False):
     stan["bledy"] = stan.get("bledy", 0) + 1
     stan.setdefault("od", teraz)
     if stan["bledy"] < PROG:
-        log(4, f"router nie odpowiada ({stan['bledy']}/{PROG})")
-        return 1
+        log(4, f"{opis_bledu} ({stan['bledy']}/{PROG})")
+        return blad
     krok = nastepny_krok(stan, teraz)
     if krok is None:
         if stan["bledy"] % 30 == 0:
-            log(3, f"brak łącza od {czas(stan['od'])}; czekam (akcji dziś: "
+            log(3, f"{opis_bledu} od {czas(stan['od'])}; czekam (akcji dziś: "
                    f"{stan.get('akcje_dzis', 0)}/{LIMIT_DZIENNY})")
-        return 1
+        return blad
     nazwa = KROKI[krok]
-    log(3, f"brak łącza do routera od {czas(stan['od'])} ({stan['bledy']} sprawdzeń); "
+    log(3, f"{opis_bledu} od {czas(stan['od'])} ({stan['bledy']} sprawdzeń); "
            f"nośna: {', '.join(f'{p}={nosna(p)}' for p in porty)}; krok {krok + 1}/{len(KROKI)}: {nazwa}")
     if proba:
         log(6, "--proba: bez naprawy")
-        return 1
+        return blad
     diagnostyka(porty)
     wyniki = []
     for p in porty:
@@ -315,7 +381,7 @@ def przebieg(stan, teraz, porty, ok, proba=False):
     if any(wyniki):
         stan["akcje_dzis"] = stan.get("akcje_dzis", 0) + 1
         stan.setdefault("kroki", []).append({"krok": nazwa, "czas": czas(teraz)})
-    return 1
+    return blad
 
 
 def main(argv):
@@ -323,9 +389,10 @@ def main(argv):
         print(json.dumps(wczytaj(), ensure_ascii=False, indent=1))
         return 0
     proba = "--proba" in argv
+    global MISTRZ
     try:
         with open(INTERFACES) as f:
-            porty = porty_mostu(f.read())
+            porty, MISTRZ, bond, primary = uklad(f.read())
     except OSError as e:
         log(3, f"straznik-lacza: nie da się odczytać {INTERFACES}: {e}")
         return 2
@@ -333,7 +400,18 @@ def main(argv):
         log(3, f"straznik-lacza: {MOST} nie ma bridge-ports w {INTERFACES}")
         return 2
     stan = wczytaj()
-    kod = przebieg(stan, time.time(), porty, lacze_ok(), proba)
+    ok = lacze_ok()
+    zapasowe = False
+    if ok and bond and primary:
+        aktywna = aktywna_karta(bond)
+        if aktywna is not None and aktywna != primary:
+            zapasowe, ok, porty = True, False, [primary]
+            if stan.get("zapasowa") != aktywna:
+                log(4, f"{bond}: aktywna karta {aktywna or 'brak'}, podstawowa {primary} nie działa")
+            stan["zapasowa"] = aktywna
+    if ok:
+        stan.pop("zapasowa", None)
+    kod = przebieg(stan, time.time(), porty, ok, proba, zapasowe)
     if proba:
         log(6, f"--proba: łącze {'OK' if kod == 0 else 'BRAK'}; porty {porty}; "
                f"USB {[usb_karty(p) for p in porty]}")

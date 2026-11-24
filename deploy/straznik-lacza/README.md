@@ -22,6 +22,10 @@ Port karty bierze z `bridge-ports` mostka `vmbr0` w `/etc/network/interfaces`. N
 
 Kod wyjścia: `0` łącze OK, `1` router nie odpowiada (jednostka w stanie `failed` do następnego dobrego przebiegu), `2` brak mostka albo portów w konfiguracji.
 
+## Bond z kartą zapasową (HOM-478)
+
+Gdy portem `vmbr0` jest bond (`bond-slaves`, `bond-primary` w `/etc/network/interfaces`), strażnik bierze karty z bonda. Bond active-backup z monitorem ARP sam przełącza ruch na `nic1`, więc router dalej odpowiada. Strażnik sprawdza wtedy też `/sys/class/net/bond0/bonding/active_slave`: gdy aktywna jest karta zapasowa, kończy z kodem **3** i po 3 przebiegach naprawia tylko kartę podstawową (USB) tą samą drabiną. Karta po ponownym podpięciu sterownika wraca do bonda (`ip link set … down`, `master bond0`, `up`). Gdy router nie odpowiada w ogóle (obie karty), drabina idzie po obu kartach, jak wcześniej (kod 1).
+
 ## Alert dla właściciela
 
 Gatus (CT 109) sprawdza „Router” co 2 min. Po 5 kolejnych błędach (ok. 10 min) wysyła alert „Lenovo bez łącza do routera” przez webhook Home Assistanta (konfiguracja w [`deploy/homepage/gatus/config.yaml`](../homepage/gatus/config.yaml)). Strażnik zaczyna naprawę po ok. 3 min, więc alert oznacza, że naprawa nie pomogła.

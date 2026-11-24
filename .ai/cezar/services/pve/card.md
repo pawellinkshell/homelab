@@ -14,7 +14,7 @@ Narrow host agent (HOM-516). Rules: `invariants.yaml`; events: `events.yaml`; ag
 
 ## Facts
 - Lenovo ThinkPad L480, i7-8550U, 32 GB RAM, SSD 512 GB; Crucial X9 Pro 2 TB USB at `/mnt/crucial` (app data), HDD 750 GB at `/mnt/szybki` (CT 106).
-- Network: USB 2.5 GbE adapter `enx6c1ff7d340ad` on `vmbr0`, in the router's 10G port; a silent hang is repaired by [straznik-lacza](../straznik-lacza/card.md).
+- Network: USB 2.5 GbE adapter `enx6c1ff7d340ad` on `vmbr0`, in the router's 10G port; a silent hang is repaired by [straznik-lacza](../straznik-lacza/card.md). Since 2026-11-24 the built-in `nic1` (e1000e, 1 G) is cabled to the router too; HOM-478 target: `bond0` active-backup (primary USB, ARP monitor to the router) under `vmbr0`, applied by the owner (`docs/lenovo-pve.md` „Łącze zapasowe”).
 - Guests: VM 100 `homeassistant`, CT 101 `docker`, 102 `adguard`, 103 `claude`, 104 `cezar`, 105 `gh-runner`, 106 `nas`, 107 `lab`, 108 `bramka`, 109 `krytyczne`, 110 `langfuse`.
 - Host stacks on pve: nightly-backup, straznik-lacza, unattended-upgrades, update-report, glances, vzdump-check, pve-op, claude-gate (each has its own folder).
 - Tailscale on the host: subnet router for 192.168.51.0/24 (`--ssh`, `--accept-dns=false`); route approval is owner-only.
