@@ -306,7 +306,8 @@ def make(etype, issue=None, session=None, source=None, data=None, ts=None, przyc
     if data is not None and not isinstance(data, dict):
         raise ValueError("data must be a JSON object")
     if ts is not None:
-        dt.datetime.fromisoformat(ts)  # ValueError on a bad time
+        if dt.datetime.fromisoformat(ts).tzinfo is None:  # ValueError on a bad time
+            raise ValueError("ts needs an offset, e.g. 2026-11-22T12:00:00+01:00")
     if etype == RESTORE_TESTED:
         check_restore(data or {})
     if przyczyna is not None and not UUID_RE.fullmatch(przyczyna):

@@ -27,7 +27,7 @@ emits:
     carrier: none; today zdarzenia-hostow (CT 103) writes only the bad side, INVARIANT_VIOLATED noc-kompletna / noc-bez-bledow
     consumers: [agent-ledger]
   - name: backup.restore.tested
-    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest; data gosc, kopia, odtworzenie_s, start_s, wynik); written by hand after a restore test (HOM-18 procedure, docs/asus-pve-pbs.md); backfilled for 2026-11-22 (VM 100, CT 101, CT 102)
+    carrier: ledger event backup.restore.tested (scripts/agent/zdarzenie, one per guest; data gosc, kopia, odtworzenie_s, start_s, wynik); written by hand after a restore test (HOM-18 procedure, docs/asus-pve-pbs.md); backfill for 2026-11-22 (VM 100, CT 101, CT 102) is written after merge
     ledger: backup.restore.tested
     consumers: [agent-ledger]
 consumes:
