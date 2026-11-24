@@ -190,6 +190,9 @@ LOGO = {
     "erste": ("Erste Bank", "#2870ED", '<circle cx="32" cy="25" r="9" fill="#E30613"/>' + _word("erste", 15, "#fff", 51)),
     "pko": ("PKO Bank Polski", "#003574", _word("PKO", 20, "#fff", 36) + _bar("#D4A01E")),
     "alior": ("Alior Bank", "#B4001E", _word("alior", 17, "#fff", 39)),
+    "ikano": ("Ikano Bank", "#1F2A44", _word("ikano", 17, "#fff", 39)),
+    "santander": ("Santander", "#EC0000", '<path fill="#fff" d="M32 14c3 4 5 7 5 10s-2 5-5 9c-3-4-5-6-5-9s2-6 5-10zm-9 15c-3 2-5 5-5 8 0 5 6 9 14 9s14-4 14-9c0-3-2-6-5-8 1 2 1 3 1 4 0 4-4 7-10 7s-10-3-10-7c0-1 0-2 1-4z"/>'),
+    "bnp": ("BNP Paribas", "#00915A", _word("BNP", 19, "#fff", 34) + _word("PARIBAS", 9, "#fff", 47, 1)),
     "bank": ("Bank", "#475569", '<path fill="#fff" d="M32 13 13 23v4h38v-4zM17 30v14h5V30zm9 0v14h5V30zm9 0v14h5V30zm9 0v14h5V30zM13 47v4h38v-4z"/>'),
 }
 

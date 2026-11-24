@@ -128,7 +128,7 @@
 (function () {
   const ROOT = document.documentElement;
   // Strony schowane w „Więcej” poniżej 1024 px; w pasku zostają Start, Media, Dom i Finanse.
-  const MORE = ["Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Audyt", "Linki"];
+  const MORE = ["Kredyty i pożyczki", "Dokumenty", "Zdrowie", "Infrastruktura", "Kopie i aktualizacje", "Agenci", "Audyt", "Linki"];
   const FOLD_FROM = 5; // lista z tyloma wierszami lub więcej pokazuje 3 (custom.css)
   const NO_FOLD = ["Stan homelabu"]; // podsumowanie na Start zawsze w całości
   const SEARCH_BTN = "button.fixed.rounded-full.z-40"; // lupa szybkiego wyszukiwania Homepage
@@ -808,6 +808,123 @@
       return; // bez hoststats zostają poprzednie kafelki
     }
     key = JSON.stringify(banks);
+    paint();
+  }
+
+  let queued = false;
+  function init() {
+    refresh();
+    setInterval(refresh, 300000);
+    // React przerysowuje grupę przy zmianie strony — kafelki wracają, gdy znikną.
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; paint(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+// Kafelki kredytów i pożyczek na stronie „Kredyty i pożyczki” (HOM-540): jeden kafelek na każde
+// aktywne zobowiązanie w Firefly (kontener dokumenty liczy kwotę do spłaty, ratę i liczbę rat).
+// Dane: hoststats GET /api/finanse/kredyty. Wstawiane za kafelkiem „Zobowiązania w Firefly”
+// (kotwica). Kafelek otwiera transakcję salda początkowego w Firefly (tam ramka z umową
+// z Paperless); obwódka logo: zielona = umowa jest, bursztynowa = brak umowy.
+(function () {
+  const HOSTSTATS = "http://192.168.51.26:8080";
+  const API = HOSTSTATS + "/api/finanse/kredyty";
+  const ANCHOR = 'li.service[data-name="Zobowiązania w Firefly"]';
+  const CARD = "h-[calc(100%-0.5rem)] shadow-md shadow-theme-900/10 dark:shadow-theme-900/20 transition-all mb-2 p-1 rounded-md font-medium text-theme-700 dark:text-theme-200 dark:hover:text-theme-300 bg-theme-100/20 hover:bg-theme-300/20 dark:bg-white/5 dark:hover:bg-white/10 relative overflow-clip service-card";
+  const ROW = "bg-theme-200/50 dark:bg-theme-900/20 rounded-sm m-1 flex-1 flex flex-row items-center justify-between p-1 text-xs";
+  let loans = null;
+  let key = "";
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function logo(id, name) {
+    if (window.hlLogo) return window.hlLogo(id, name);
+    const img = el("img", "hl-logo");
+    img.alt = name || id;
+    img.src = HOSTSTATS + "/logo/" + encodeURIComponent(id) + ".svg";
+    return img;
+  }
+
+  function link(cls, href) {
+    const a = el("a", cls);
+    if (/^https?:\/\//.test(href || "")) a.href = href;
+    a.target = "_blank"; a.rel = "noreferrer";
+    return a;
+  }
+
+  function row(label, value, cls, level) {
+    const r = el("div", ROW);
+    r.appendChild(el("div", "font-thin pl-2", label));
+    const v = el("div", "font-bold mr-2 text-right hl-bank-val" + (cls ? " " + cls : ""), value);
+    if (level) v.dataset.level = String(level);
+    r.appendChild(v);
+    return r;
+  }
+
+  function tile(k) {
+    const li = el("li", "service hl-loan");
+    const full = (k.bank_nazwa ? k.bank_nazwa + " — " : "") + k.nazwa;
+    li.dataset.name = full;
+    li.dataset.umowa = k.umowa ? "1" : "0";
+    const card = el("div", CARD);
+    const title = el("div", "flex select-none z-0 service-title");
+    const icon = link("shrink-0 flex items-center justify-center w-12 service-icon z-10 hl-bank-icon", k.link);
+    icon.appendChild(logo(k.bank, k.bank_nazwa || k.bank));
+    const text = link("flex-1 flex items-center justify-between rounded-r-md service-title-text", k.link);
+    text.title = "Otwórz w Firefly transakcję z umową";
+    const name = el("div", "flex-1 px-2 py-2 text-sm text-left z-10 service-name", full);
+    name.appendChild(el("p", "text-theme-500 dark:text-theme-300 text-xs font-light service-description",
+      k.numer || "zobowiązanie w Firefly"));
+    text.appendChild(name);
+    title.append(icon, text);
+    const rows = el("div", "flex flex-col w-full");
+    rows.appendChild(row("Do spłaty", k.zostalo, "hl-loan-left"));
+    rows.appendChild(row("Pozostało", k.raty_txt));
+    rows.appendChild(row("Rata", k.rata_txt));
+    rows.appendChild(row("Umowa", k.umowa_txt, "", k.umowa ? 0 : 1));
+    (k.dokumenty || []).forEach((d) => {
+      const a = link("hl-loan-doc", d.link);
+      a.textContent = "📄 " + d.tytul;
+      rows.appendChild(a);
+    });
+    const box = el("div", "relative flex flex-row w-full service-container");
+    box.appendChild(rows);
+    card.append(title, box);
+    li.appendChild(card);
+    return li;
+  }
+
+  function paint() {
+    if (!loans) return;
+    const anchor = document.querySelector(ANCHOR);
+    const list = anchor && anchor.parentElement;
+    if (!list) return;
+    const have = list.querySelectorAll(":scope > li.hl-loan");
+    if (list.dataset.hlLoans === key && have.length === loans.length) return;
+    have.forEach((li) => li.remove());
+    loans.forEach((k) => list.appendChild(tile(k)));
+    list.dataset.hlLoans = key;
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(API, { cache: "no-store" });
+      loans = (await r.json()).kredyty || [];
+    } catch (e) {
+      return; // bez hoststats zostają poprzednie kafelki
+    }
+    key = JSON.stringify(loans);
     paint();
   }
 

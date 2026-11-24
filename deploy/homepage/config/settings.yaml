@@ -70,6 +70,13 @@ layout:
     style: row
     columns: 3
 
+  # --- Kredyty i pożyczki (HOM-540): kafelek każdego aktywnego zobowiązania z Firefly ---
+  Kredyty i pożyczki:
+    tab: Kredyty i pożyczki
+    icon: mdi-hand-coin-outline
+    style: row
+    columns: 3
+
   # --- Dokumenty: Paperless, terminy, poczta i hasła ---
   Dokumenty i terminy:
     tab: Dokumenty

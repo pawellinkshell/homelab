@@ -12,6 +12,9 @@ Dokumenty (HOM-163, HOM-242, HOM-331): terminy z Paperless i automat paragonów;
 GET /api/terminy, /api/terminy/wiersze, /api/terminy/ha, /api/paragony.
 
 Spliit (HOM-541): grupy, udziały i saldo z pliku stanu kontenera paragony; GET /api/spliit.
+
+Kredyty i pożyczki (HOM-540): zobowiązania z Firefly (kontener dokumenty, stan/kredyty.json);
+GET /api/finanse/kredyty (kafelki z custom.js), /api/finanse/kredyty/razem (kafelek „Zobowiązania”).
 """
 import datetime
 import json
@@ -265,6 +268,84 @@ def fin_banks(now=None):
             row.update(poziom=1, stan="⚠️", powod="zgoda banku do odnowienia")
         out.append(row)
     return {"banki": out}
+
+
+# --- finanse: kredyty i pożyczki (HOM-540) --------------------------------------------
+# Kontener dokumenty (/opt/firefly) co 30 min zapisuje stan/kredyty.json: aktywne zobowiązania
+# z Firefly (kwota do spłaty, rata i koniec z subskrypcji, dokumenty umowy na transakcji salda
+# początkowego). Kafelki wstawia custom.js na stronie „Kredyty i pożyczki”.
+
+LOANS_STALE = 3 * 3600       # s — zapis co 30 min; starszy stan: kontener dokumenty nie działa
+
+
+def _loans_json():
+    try:
+        with open(os.path.join(FIN_DIR, "kredyty.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def zl(value):
+    """Złote (float) → „1 234,50 zł”."""
+    try:
+        return kwota(round(float(value) * 100))
+    except (TypeError, ValueError):
+        return "—"
+
+
+def loan_row(r):
+    n = r.get("raty")
+    rata, od = r.get("rata"), r.get("rata_od")
+    rata_txt = "—"
+    if rata:
+        rata_txt = f"{zl(od)}–{zl(rata)}" if od and abs(rata - od) >= 1 else zl(rata)
+    if n:
+        raty_txt = f"{n} {plural(n, 'rata', 'raty', 'rat')}" + (f" · ostatnia {r['koniec']}" if r.get("koniec") else "")
+    elif rata:
+        raty_txt = "bez daty końca w Firefly"
+    else:
+        raty_txt = "brak subskrypcji w Firefly"
+    docs = [x for x in r.get("umowa") or [] if isinstance(x, dict) and x.get("link")]
+    return {"id": str(r.get("id") or ""), "bank": re.sub(r"[^a-z0-9-]", "", str(r.get("bank") or "bank"))[:40] or "bank",
+            "bank_nazwa": str(r.get("bank_nazwa") or "")[:40], "nazwa": str(r.get("nazwa") or "?")[:80],
+            "numer": str(r.get("numer") or "")[:60], "zostalo": zl(r.get("zostalo")), "raty": n,
+            "raty_txt": raty_txt, "rata_txt": rata_txt, "umowa": bool(docs),
+            "umowa_txt": (f"✅ {len(docs)} {plural(len(docs), 'dokument', 'dokumenty', 'dokumentów')} w Paperless"
+                          if docs else "⚠️ brak umowy w Paperless"),
+            "dokumenty": [{"tytul": str(x.get("tytul") or f"dokument {x.get('id')}")[:120], "link": x["link"]} for x in docs],
+            "link": str(r.get("link") or ""), "subskrypcja": r.get("subskrypcja")}
+
+
+def fin_loans(now=None):
+    """Tiles of page „Kredyty i pożyczki” (HOM-540): one per active liability in Firefly."""
+    now = time.time() if now is None else now
+    s = _loans_json()
+    if not s or not s.get("ts"):
+        return {"kredyty": [], "stan": "⚪ brak danych (kontener dokumenty, docs/finanse-zobowiazania.md)"}
+    rows = [loan_row(r) for r in s.get("kredyty") or [] if isinstance(r, dict)]
+    if now - s["ts"] > LOANS_STALE:
+        stan = f"❌ dane z {when(s['ts'])}"
+    elif s.get("blad"):
+        stan = f"⚠️ {str(s['blad'])[:120]}"
+    else:
+        stan = f"✅ z Firefly {when(s['ts'])}"
+    return {"kredyty": rows, "stan": stan}
+
+
+def fin_loans_summary(now=None):
+    """Anchor tile „Zobowiązania w Firefly”: totals of the active loans."""
+    out = fin_loans(now)
+    s = _loans_json() or {}
+    rows = [r for r in s.get("kredyty") or [] if isinstance(r, dict)]
+    total = sum(float(r.get("zostalo") or 0) for r in rows)
+    monthly = sum(float(r.get("rata") or 0) for r in rows)
+    missing = sum(1 for r in out["kredyty"] if not r["umowa"])
+    n = len(rows)
+    return {"stan": out["stan"], "razem": zl(total) if rows else "—",
+            "aktywne": f"{n} {plural(n, 'zobowiązanie', 'zobowiązania', 'zobowiązań')}",
+            "miesiecznie": f"ok. {zl(monthly)}" if monthly else "—",
+            "umowy": f"⚠️ brak {missing} z {n}" if missing else ("✅ wszystkie" if n else "—")}
 
 
 # --- zdrowie: ostatnie pobranie z Garmina, Withings i Tanity (HOM-278) -------------------

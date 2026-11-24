@@ -92,3 +92,15 @@ Stałe opłaty (raty, prąd, woda, internet, czynsz, ogrzewanie, podatki, ubezpi
 - Nowe raty trafiają na zobowiązanie same: reguła subskrypcji rozpoznaje numer umowy w opisie przelewu.
 - Nowy kredyt: załóż zobowiązanie (kwota, data, numer umowy w notatce), dodaj subskrypcję (data = pierwsza rata, data końca, notatka „Od … do …”) i regułę z numerem umowy, dopisz wiersz na tej stronie.
 - Po ostatniej racie: ustaw zobowiązanie i jego subskrypcję jako nieaktywne, dopisz datę spłaty w notatce i przenieś wiersz do „Spłacone”.
+
+## Strona „Kredyty i pożyczki” na Homepage
+
+Strona [„Kredyty i pożyczki”](http://192.168.51.26:3000/#kredyty-i-pożyczki) pokazuje kafelek każdego **aktywnego** zobowiązania z Firefly III ([HOM-540](https://linear.app/pawel-linkshell-homelab/issue/HOM-540)). Nic nie jest wpisane na sztywno: kontener `dokumenty` (w `/opt/firefly`) co 30 minut czyta Firefly III (tylko odczyt) i zapisuje `stan/kredyty.json`.
+
+- **Do spłaty** = saldo zobowiązania w Firefly III.
+- **Rata** = kwota z subskrypcji ostatniej spłaconej raty (dla hipoteki przedział kwot z subskrypcji).
+- **Pozostało** = kwota do spłaty podzielona przez ratę, w górę (ostatnia rata bywa o kilka groszy mniejsza), i miesiąc ostatniej raty. Tylko przy subskrypcji z datą końca; hipoteka jej nie ma, więc liczby rat nie ma.
+- **Umowa** = dokumenty z Paperlessa na transakcji salda początkowego zobowiązania. Kliknięcie kafelka otwiera tę transakcję w Firefly III; ramka „Dokumenty” pokazuje tam umowę. Bez umowy kafelek ma bursztynową obwódkę logo i „⚠️ brak umowy w Paperless”.
+- **Jak dołączyć umowę:** w Paperlessie w dokumencie umowy ustaw pole `Firefly` na link transakcji salda początkowego (ten, który otwiera kafelek). W ciągu 30 minut Firefly III dostaje link do dokumentu, a kafelek pokazuje umowę.
+- Spłacone zobowiązanie (nieaktywne albo z saldem 0) znika ze strony samo.
+- Kafelek „Zobowiązania w Firefly” sumuje wszystko: kwotę do spłaty, raty miesięcznie (górne kwoty subskrypcji) i liczbę umów do dołączenia.

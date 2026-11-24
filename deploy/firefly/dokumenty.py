@@ -969,6 +969,12 @@ def safe_run(matching=True):
         save_json(STATE_FILE, state)
     except OSError as exc:
         log(f"zapis stanu: {exc}")
+    # Loans for the Homepage tab „Kredyty i pożyczki” (HOM-540): read-only, own state file.
+    try:
+        import kredyty
+        kredyty.write(read_token(FIREFLY_TOKEN_FILE))
+    except (ImportError, *ERRORS) as exc:
+        log(f"kredyty: {type(exc).__name__}: {str(exc)[:150]}")
 
 
 def main(argv):
