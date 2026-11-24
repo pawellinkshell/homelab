@@ -4,7 +4,7 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
 
 ## Przepływ
 
-1. Agent otwiera PR i czeka na zielone CI (zasada HOM-84 w `CLAUDE.md`).
+1. Agent otwiera PR (nigdy jako szkic, HOM-564) i czeka na zielone CI (zasada HOM-84 w `CLAUDE.md`).
 2. Agent uruchamia [`scripts/agent/pr-review`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/pr-review) z numerem PR i treścią zadania z Lineara. Skrypt startuje w Cezarze workflow `pr-review` ([`.ai/cezar/workflows/pr-review.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/workflows/pr-review.yaml)) dla commita na czubku PR (head SHA).
 3. Recenzent (osobny agent Claude w CT 104, bez prawa zmian) przechodzi na ten commit i buduje macierz PASS/FAIL:
    - wiersze A: „Kryteria akceptacji” z zadania,
@@ -19,6 +19,8 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
    - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
 
    Podział na klasy: [niżej](#klasy-pr).
+
+**Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego).
 
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 

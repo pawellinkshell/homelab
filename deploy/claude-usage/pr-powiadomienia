@@ -31,6 +31,15 @@
    - after AUTOFIX_MAX attempts on the PR (a green head resets the count; or no HOM-xx in the title): AUTOFIX_GAVE_UP, label
      `czeka-na-właściciela` + a „Dla właściciela” comment on the issue, a phone notice; no more
      tries on that PR.
+4. Review for every PR (HOM-564): an open non-Renovate PR, draft or not, any branch name
+   (`worktree-*` too), whose head CI has been green for REVIEW_AFTER_MIN and which has no
+   REVIEW_PASS/FAIL of any head in the event ledger gets the Cezar review from this timer: a draft
+   is marked ready first (`gh pr ready`), then `pr-review <n> --issue-file <Linear text> --no-wait`,
+   and a detached `pr-review --result <run>` waits, comments and writes the verdict to the ledger.
+   Once per head SHA, at most REVIEWS_PER_RUN starts per run; exit 6 (the SHA already has a run,
+   e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
+   REVIEW_RETRY_MIN; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
+   stay with the session (a merge-only fix needs no new review).
    A notification counts as sent only after the webhook answered; failures are retried on the
    next run. More than MAX_SINGLE pending notifications go out as one summary.
 
@@ -75,6 +84,9 @@ CIFIX_STALE_H = 3              # a fix session that left the same red head this 
 READY_AFTER_MIN = 10           # a REVIEW_PASS this old on an open PR: automerge did not take it
 MERGE_GRACE_MIN = 10           # a merge younger than this may still get automerge's PR_MERGED (HOM-494)
 MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long outage): ts would lie
+REVIEW_AFTER_MIN = 20          # green head, PR never reviewed, this long → the timer starts one (HOM-564)
+REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
+REVIEWS_PER_RUN = 2            # review starts per timer run
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
 LOG_LINES = 60                 # tail of the failed log handed to the fixer
 LOG_CHARS = 3000
@@ -82,6 +94,7 @@ OWNER_LABEL = "czeka-na-właściciela"
 LINEAR = os.environ.get("PR_POW_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
 LEDGER = os.environ.get("ZDARZENIA_PLIK", os.path.join(HOME, ".local/state/homelab/zdarzenia.jsonl"))
+PR_REVIEW = os.environ.get("PR_POW_PR_REVIEW", os.path.join(REPO, "scripts/agent/pr-review"))
 HOM = re.compile(r"HOM-\d+")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -351,6 +364,104 @@ def review_passes(path=None):
     except OSError:
         pass
     return out
+
+
+def reviewed_prs(path=None):
+    """PR numbers with any REVIEW_PASS or REVIEW_FAIL in the event ledger (HOM-564)."""
+    out = set()
+    try:
+        with open(path or LEDGER, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    if e.get("type") in ("REVIEW_PASS", "REVIEW_FAIL"):
+                        out.add(int((e.get("data") or {})["pr"]))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def review_plan(state, open_prs, runs, reviewed, now):
+    """[(pr, issue)] whose Cezar review this timer starts now (HOM-564, pure but for state).
+
+    Draft state and branch name never matter. state["review"][pr] keeps the head SHA, when it was
+    first seen green and unreviewed, the last start attempt and whether it was handled. issue is
+    None when neither title nor body names a HOM-xx."""
+    rev = state.setdefault("review", {})
+    out = []
+    for p in sorted(open_prs, key=lambda p: p["number"]):
+        n, sha = p["number"], p.get("headRefOid") or ""
+        if not sha or author(p) in SKIP_AUTHORS or n in reviewed:
+            continue
+        if ci_state(runs, sha) != "green":
+            continue
+        rec = rev.setdefault(str(n), {})
+        if rec.get("sha") != sha:
+            rec.clear()
+            rec.update(sha=sha, green=now)
+        if rec.get("done") or now - rec.get("green", now) < REVIEW_AFTER_MIN * 60:
+            continue
+        if rec.get("tried") and now - rec["tried"] < REVIEW_RETRY_MIN * 60:
+            continue
+        m = HOM.search(p.get("title", "")) or HOM.search(p.get("body") or "")
+        out.append((p, m and m.group(0)))
+    open_numbers = {str(p["number"]) for p in open_prs}
+    state["review"] = {k: v for k, v in rev.items() if k in open_numbers}
+    return out
+
+
+def start_review(p, issue):
+    """Draft → ready, then pr-review --no-wait and a detached --result. Returns (handled, why)."""
+    n = p["number"]
+    if not issue:
+        return True, "no HOM-xx"
+    if p.get("isDraft"):
+        r = subprocess.run([GH, "pr", "ready", str(n)], cwd=REPO, capture_output=True, text=True,
+                           timeout=60)
+        if r.returncode:
+            return False, "ready: " + (r.stderr.strip() or "error")[:120]
+    r = subprocess.run([LINEAR, "get", issue], cwd=REPO, capture_output=True, text=True, timeout=60)
+    if r.returncode or len(r.stdout.strip()) < 20:
+        return False, "linear get failed"
+    os.makedirs(STATE_DIR, exist_ok=True)
+    issue_file = os.path.join(STATE_DIR, "issue-%s.md" % issue)
+    with open(issue_file, "w", encoding="utf-8") as f:
+        f.write(r.stdout)
+    r = subprocess.run([sys.executable, PR_REVIEW, str(n), "--issue-file", issue_file, "--no-wait"],
+                       cwd=REPO, capture_output=True, text=True, timeout=180)
+    if r.returncode == 6:
+        return True, "already reviewed"
+    if r.returncode == 5:
+        return True, "run limit"
+    m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
+    if r.returncode or not m:
+        return False, "pr-review exit %d" % r.returncode
+    with open(os.path.join(STATE_DIR, "review-%d.log" % n), "a", encoding="utf-8") as out:
+        subprocess.Popen([sys.executable, PR_REVIEW, "--result", m.group(1)], cwd=REPO,
+                         stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                         start_new_session=True)
+    return True, "started " + m.group(1)[:8]
+
+
+def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
+    """Start the missing reviews (HOM-564). Returns {pr: what happened} for the log."""
+    start = start or start_review
+    did, started = {}, 0
+    plan = review_plan(state, open_prs, runs, reviewed_prs() if reviewed is None else reviewed, now)
+    for p, issue in plan:
+        if started >= REVIEWS_PER_RUN:
+            break
+        rec = state["review"][str(p["number"])]
+        try:
+            ok, why = start(p, issue)
+        except (OSError, subprocess.SubprocessError) as e:
+            ok, why = False, type(e).__name__
+        rec.update(tried=now, done=ok)
+        did[str(p["number"])] = why
+        started += why.startswith("started")
+    return did
 
 
 def ledger_merges(path=None):
@@ -645,7 +756,7 @@ def main(argv):
         merged = gh_json(["pr", "list", "--state", "merged", "--limit", str(MERGED_LIMIT),
                           "--json", "number,title,author,url,body,headRefOid,mergedAt,mergedBy"])
         open_prs = gh_json(["pr", "list", "--state", "open", "--limit", "50", "--json",
-                            "number,title,headRefName,headRefOid,mergeable,author,isDraft,url"])
+                            "number,title,body,headRefName,headRefOid,mergeable,author,isDraft,url"])
         runs = gh_json(["run", "list", "--limit", "100", "--json",
                         "databaseId,headSha,status,conclusion,createdAt"])
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
@@ -681,6 +792,9 @@ def main(argv):
     if proba:
         for p, action in ci_plan(state, open_prs, runs, heartbeats, now):
             print("cifix:%d | %s" % (p["number"], action))
+        for p, issue in review_plan(json.loads(json.dumps(state)), open_prs, runs, reviewed_prs(), now):
+            print("review:%d | %s%s" % (p["number"], issue or "no HOM-xx",
+                                        " (draft → ready)" if p.get("isDraft") else ""))
     else:
         try:
             handoff = pw.HANDOFF if pw else os.path.join(REPO, "scripts/agent/handoff")
@@ -690,6 +804,12 @@ def main(argv):
             cifix = {"error": type(e).__name__}
         if cifix:
             entry["cifix"] = cifix
+        try:
+            review = review_sweep(state, open_prs, runs, now)
+        except Exception as e:  # noqa: BLE001 — notifications go on without the review sweep
+            review = {"error": type(e).__name__}
+        if review:
+            entry["review"] = review
         write_json(state_path, state)
     if proba:
         for p, issue in merges_to_record(merged, ledger_merges(), now):
@@ -725,7 +845,7 @@ def main(argv):
     write_json(state_path, record(state, done, open_numbers))
     entry.update(main=(main_sha or "")[:7], pending=[i["key"] for i in items],
                  sent=[i["key"] for i in done])
-    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "ledger")):
+    if items or any(entry.get(k) for k in ("scan_error", "autofix", "cifix", "review", "ledger")):
         log(entry)
     return 0
 

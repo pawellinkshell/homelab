@@ -4,7 +4,7 @@ description: Cezar PR review runs, their limit and resume, PR labels, and autome
 domain: agent-factory
 code_refs: [scripts/agent/pr-review, scripts/agent/pr-etykiety, scripts/agent/automerge, .claude/hooks/pr-etykiety.py, scripts/agent/test_pr_review.py, scripts/agent/test_pr_etykiety.py, scripts/agent/test_automerge.py]
 docs: [docs/pr-review.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T14:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T15:30:00Z}
 stale_after: "2027-02-21"
 ---
 # PR review, labels and automerge
@@ -12,6 +12,7 @@ stale_after: "2027-02-21"
 Part of [agent-workflow](agent-workflow.md) (the path of every change). Cezar side: [cezar](cezar.md).
 
 ## Facts
+- Every PR is reviewed (HOM-564): the authoring session runs `pr-review` after green CI; a PR that is still without any REVIEW_PASS/FAIL 20 min after its head turned green (draft, `worktree-*` branch, forgotten) gets it from the PR timer (`pr-powiadomienia`, [owner-loop](owner-loop.md)), drafts marked ready first. Agents never open drafts. Merge asks to the owner only after PASS + green CI (`owner-inbox check`).
 - `scripts/agent/pr-review <PR> --issue-file <f>`: Cezar review of the head SHA, comment on PR, exit 0 PASS / 1 FAIL. One comment per SHA (HOM-373): a repeated call finds the `cezar-pr-review ... sha=` comment and leaves it unedited (same run) or updates it (other run); if comments cannot be listed it posts nothing. PR labels (HOM-462): `scripts/agent/pr-etykiety <PR>... [--dry-run] [--wdrozone] [--bez-linear] [--drift <file|->]` (exit 0 done, 1 a PR failed, 2 usage; `--drift -` runs `pve-op drift json`, all `ok` → `wdrożone`) sets `klasa:A|B|C` (`classify()` from `automerge`; C = owner merges, also unclassified, stack runtime files, removals), `obszar:<card>` (most specific `code_refs`/`docs` pattern of an OKF or service card; OKF tooling → `obszar:okf`), `rodzaj:*` and `czeka-na-właściciela` (Linear issue), `recenzja:pass|fail` (pr-review marker for the head SHA), `do-wdrożenia` → `wdrożone` (merged PR touching `deploy/<x>/` with `manifest.json`). Groups whose source is unreachable stay as they are. Called by the PostToolUse hook after `gh pr create`, by `pr-review` after the verdict and by `automerge` after the merge (best effort, never changes their exit code); the hook skips Cezar sessions (`CEZ_*` set), so their PRs get labels at review. Filters for the owner: `is:open label:klasa:C label:recenzja:pass` (merge queue), `is:merged label:do-wdrożenia`, `label:recenzja:fail`.
 - `pr-review` enforces the run limit (HOM-180): counts the PR's `pr-review` runs in the Cezar API (by the task's `PR: #n` line; the API `prNumber` is derived from any PR the task names, so only a fallback; cancelled runs excluded); exit 5 = limit of 5 reached (ask the owner; `--owner-approved` allows one more run per call), exit 6 = head SHA already reviewed (push fixes first).
 - Usage-limit stop (HOM-153): `pr-review` exits 7, no PR comment, not a round; Cezar resumes the run itself (`continue-N` step). Later `pr-review --result <run>` takes the verdict from that step's text; `automerge` accepts it the same way. Otherwise both pass a review run only on `status` done plus its walk (`graphState.taken`) ending `verdict.pass->`, never on a step being `done` (HOM-398); the `verdict` step decides only for a run without a walk.
