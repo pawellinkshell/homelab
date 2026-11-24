@@ -28,7 +28,7 @@ Skrypt kończy się listą kluczy z `bramka.env` (tylko „set”/„empty”, b
 ## Zmiany i aktualizacje
 
 - Zmiana plików w repo (klasa C, łączy właściciel): `ssh pve-op deploy-diff bramka`, potem `ssh pve-op deploy bramka`.
-- Agent Beszela ([HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)): `beszel-agent` na `192.168.51.25:45876` (tylko klucz huba z CT 109) i `beszel-proxy` (Docker tylko do odczytu, sieć wewnętrzna). Klucz: `/usr/local/lib/bramka/beszel-agent.env` (`KEY=`, 600, wzór `beszel-agent.env.example`, tworzy właściciel). Bez pliku agent nie przyjmie huba, reszta bramki działa.
+- Agent Beszela ([HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)): `beszel-agent` na `192.168.51.25:45876` (tylko klucz huba z CT 109) i `beszel-proxy` (Docker tylko do odczytu, sieć wewnętrzna). Klucz: `/usr/local/lib/bramka/beszel-agent.env` (`KEY=`, 600, wzór `beszel-agent.env.example`, tworzy właściciel). Plik musi być w CT 108 **przed** `deploy bramka`: bez `KEY` agent kończy się błędem i restartuje w pętli, więc `up --wait` w `bramka.service` się nie udaje (wdrożenie i każdy restart bramki).
 - Obrazy: PR-y Renovate (przypięte digesty), łączy właściciel. WUD nie widzi Dockera w CT 108.
 - System i Docker: `unattended-upgrades`.
 - Kopia: nocny `vzdump` (`all=1`).
