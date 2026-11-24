@@ -555,6 +555,42 @@ def reconcile(banks, today, token, since, ff=ff_call, start=None, dry=False, led
             "niepewne": sorted({x["gid"] for _, g in uncertain for x in g}, key=int)}
 
 
+# --- account list for the Homepage tile "Enable Banking" (HOM-538) ------------------
+# Only names: the Firefly account name and the last 4 digits of its number. Bank definitions
+# hold session ids; they stay here and are never mounted into hoststats.
+
+def mask_digits(text):
+    """Long digit runs (8+, spaces allowed) in a name become "…" + last 4 digits."""
+    def cut(m):
+        digits = re.sub(r"\D", "", m.group(0))
+        return "…" + digits[-4:]
+    return re.sub(r"\d[\d ]{6,}\d", lambda m: cut(m) if len(re.sub(r"\D", "", m.group(0))) >= 8 else m.group(0),
+                  str(text or ""))
+
+
+def account_summary(banks, token, ff=ff_call):
+    """{bank: [{"konto": Firefly name, "koncowka": last 4 digits or ""}]} from the account map."""
+    out = {}
+    for bank, d in sorted(banks.items()):
+        rows = []
+        for acc in sorted({str(a) for a in d["config"]["accounts"].values() if a}, key=lambda a: (len(a), a)):
+            account = {}
+            if token:
+                try:
+                    account = ((ff("GET", f"/accounts/{acc}", token) or {}).get("data") or {}).get("attributes") or {}
+                except (OSError, ValueError):
+                    account = {}
+            tail = ""
+            for field in ("iban", "account_number"):
+                digits = "".join(ch for ch in str(account.get(field) or "") if ch.isdigit())
+                if len(digits) >= 4:
+                    tail = digits[-4:]
+                    break
+            rows.append({"konto": mask_digits(account.get("name")) or f"konto Firefly #{acc}", "koncowka": tail})
+        out[bank] = rows
+    return out
+
+
 # --- one run ---------------------------------------------------------------------
 
 def sync_bank(bank, bank_def, today, secret, token, importer=call_importer, fix=fix_foreign):
@@ -603,7 +639,7 @@ def save_state(state, path=None):
     os.replace(tmp, path)
 
 
-def run(only=(), now=None, sync=sync_bank, merge=reconcile):
+def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_summary):
     now = time.time() if now is None else now
     today = datetime.date.fromtimestamp(now)
     secret, token = os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")
@@ -636,7 +672,13 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile):
     if removed:
         log(f"usunięto {removed} starych zadań importera")
     # "ts" = last run of all banks; a run of selected banks must not make the rest look fresh.
-    state = {"ts": state.get("ts") if only else now, "banki": result}
+    konta = state.get("konta") or {}
+    try:
+        konta = accounts(banks, token)
+    except Exception as exc:  # the tile keeps the last list
+        log("BŁĄD listy kont: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
+    state = {"ts": state.get("ts") if only else now, "banki": result,
+             "konta": {b: v for b, v in konta.items() if b in banks}}
     if token and banks:
         try:
             own = merge(banks, today, token, now)

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Tests for sekrety-wychodzace.py (HOM-524). Run: python3 .claude/hooks/test_sekrety_wychodzace.py
+
+Fake values are built by concatenation so gitleaks does not flag this file."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+D = os.path.dirname(os.path.abspath(__file__))
+HOOK = os.path.join(D, "sekrety-wychodzace.py")
+
+GH = "gh" + "p_" + "a1B2c3D4" * 5
+LIN = "lin_" + "api_" + "Zx9Yw8" * 7
+ANT = "sk-" + "ant-" + "api03-" + "Qq1Ww2Ee3" * 4
+PVE_UUID = "1234abcd-12ab-34cd-56ef-1234567890ab"
+PVE = "PVEAPI" + "Token=claude@pve!audyt=" + PVE_UUID
+KEY = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+PW = "Xk29fjQm" + "28dLwP0z"
+
+
+def run(data):
+    r = subprocess.run([sys.executable, HOOK], input=json.dumps(data), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    if not r.stdout:
+        return None
+    return json.loads(r.stdout)["hookSpecificOutput"]
+
+
+def bash(cmd, cwd=None):
+    d = {"tool_name": "Bash", "tool_input": {"command": cmd}}
+    if cwd:
+        d["cwd"] = cwd
+    return run(d)
+
+
+class Denied(unittest.TestCase):
+    def assertDenied(self, out, value):
+        self.assertIsNotNone(out)
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("HOM-524", out["permissionDecisionReason"])
+        self.assertNotIn(value, out["permissionDecisionReason"])  # never echo the value
+
+    def test_token_in_command(self):
+        cases = [(f'gh pr comment 12 --body "token {GH}"', GH),
+                 (f"gh pr create --title x --body 'klucz {LIN}'", LIN),
+                 (f'cd /x && gh pr edit 3 --body "{ANT}"', ANT),
+                 (f'gh issue comment 4 -b "curl -H Authorization: {PVE}"', PVE_UUID),
+                 (f"scripts/agent/linear comment HOM-1 'LINEAR_API_KEY={LIN}'", LIN),
+                 (f"scripts/agent/linear comment HOM-1 - <<'EOF'\n{KEY}\nEOF", "x" * 50),
+                 (f"gh api repos/o/r/issues/1/comments -f body='{GH}'", GH),
+                 (f"gh pr comment 1 --body 'GRAFANA_PASSWORD={PW}'", PW),
+                 (f"gh pr comment 1 --body 'https://admin:{PW}@nas.home/'", PW)]
+        for cmd, value in cases:
+            with self.subTest(cmd=cmd[:40]):
+                self.assertDenied(bash(cmd), value)
+
+    def test_token_in_body_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            with open(os.path.join(t, "body.md"), "w") as fh:
+                fh.write(f"Opis\n\n{GH}\n")
+            for cmd in ["gh pr create --title x --body-file body.md", "gh pr comment 1 -F body.md",
+                        "gh pr edit 1 --body-file=body.md", "scripts/agent/linear comment HOM-1 -f body.md",
+                        "gh api repos/o/r/issues/1/comments -F body=@body.md"]:
+                with self.subTest(cmd=cmd):
+                    self.assertDenied(bash(cmd, cwd=t), GH)
+
+    def test_mcp_linear(self):
+        for tool in ["mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Linear__save_issue"]:
+            out = run({"tool_name": tool, "tool_input": {"issueId": "HOM-1", "body": f"klucz: {LIN}"}})
+            self.assertDenied(out, LIN)
+
+
+class Passes(unittest.TestCase):
+    def test_names_and_paths(self):
+        for cmd in ['gh pr comment 1 --body "Token LINEAR_API_KEY w ~/.config/homelab/linear-token"',
+                    "gh pr create --body 'GITHUB_TOKEN=$(cat ~/.config/homelab/gh-token)'",
+                    "gh pr edit 1 --body 'HOMEPAGE_VAR_GRAFANA_PASSWORD={{HOMEPAGE_VAR_GRAFANA_PASSWORD}}'",
+                    "gh pr comment 1 --body 'PAPERLESS_SECRET_KEY=${PAPERLESS_SECRET_KEY} w /opt/paperless/.env'",
+                    "gh pr comment 1 --body 'read -rs TOKEN; printf %s \"$TOKEN\" > ~/.config/homelab/x'",
+                    "gh pr comment 1 --body 'commit 2df929aa2937451702f68577acdc0d45dde2a814'",
+                    "gh pr comment 1 --body 'https://user:${PASS}@host/ i PASSWORD=<hasło>'",
+                    "scripts/agent/linear comment HOM-1 'API_KEY=xxxxxxxxxxxxxxxxxxxx'"]:
+            with self.subTest(cmd=cmd[:50]):
+                self.assertIsNone(bash(cmd))
+
+    def test_not_outgoing(self):
+        # Local commands are not outgoing text; gitleaks and check_secrets cover the repo.
+        self.assertIsNone(bash(f"echo {GH} > /dev/null"))
+        self.assertIsNone(bash(f"git log --grep {GH}"))
+        self.assertIsNone(run({"tool_name": "Write", "tool_input": {"content": GH}}))
+        self.assertIsNone(run({"tool_name": "mcp__claude_ai_Linear__get_issue", "tool_input": {"id": GH}}))
+
+    def test_mcp_names_pass(self):
+        out = run({"tool_name": "mcp__claude_ai_Linear__save_comment",
+                   "tool_input": {"issueId": "HOM-1", "body": "Zmienna LINEAR_API_KEY, plik ~/.config/homelab/linear-token"}})
+        self.assertIsNone(out)
+
+    def test_bad_input_never_blocks(self):
+        r = subprocess.run([sys.executable, HOOK], input="nie json", capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertIsNone(bash("gh pr comment 1 --body-file /nie/ma/pliku.md"))
+
+
+if __name__ == "__main__":
+    unittest.main()

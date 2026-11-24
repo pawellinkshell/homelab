@@ -158,3 +158,44 @@ def stan_age(now=None):
     with LOCK:
         ts, err = STAN["ts"], STAN["error"]
     return {"wiek_s": int(now - ts) if ts else None, "blad": err}
+
+
+# --- logo banków i firm (HOM-536/537) ------------------------------------------------
+# GET /logo/<id>.svg: lokalne logo (bez serwerów zewnętrznych), dla kafelków z services.yaml
+# (`icon: http://192.168.51.26:8080/logo/<id>.svg`) i dla kafelków z custom.js (window.hlLogo).
+# Wzór: kwadrat 64×64, rx 14, tło w kolorze marki, biały znak albo napis. <id> = klucz banku
+# w bank-sync. Nowe logo = jeden wpis w LOGO (tło, treść SVG); nieznany <id> dostaje ogólny bank.
+# Znaki PayPal i Revolut: Simple Icons 15.22 (CC0).
+_FONT = 'font-family="Helvetica Neue,Arial,DejaVu Sans,sans-serif" font-weight="700" text-anchor="middle"'
+
+
+def _word(text, size, fill, y, spacing=0.0):
+    return f'<text x="32" y="{y}" {_FONT} font-size="{size}" letter-spacing="{spacing}" fill="{fill}">{text}</text>'
+
+
+def _glyph(path, fill="#fff"):
+    """24×24 glyph (Simple Icons) centred at 1.5× scale."""
+    return f'<g transform="translate(14 14) scale(1.5)"><path fill="{fill}" d="{path}"/></g>'
+
+
+def _bar(fill):
+    return f'<rect x="16" y="43" width="32" height="3" rx="1.5" fill="{fill}"/>'
+
+
+LOGO = {
+    "ing": ("ING", "#FF6200", _word("ING", 22, "#fff", 40, 0.5)),
+    "paypal": ("PayPal", "#003087", _glyph("M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z")),
+    "revolut": ("Revolut", "#191C1F", _glyph("M20.9133 6.9566C20.9133 3.1208 17.7898 0 13.9503 0H2.424v3.8605h10.9782c1.7376 0 3.177 1.3651 3.2087 3.043.016.84-.2994 1.633-.8878 2.2324-.5886.5998-1.375.9303-2.2144.9303H9.2322a.2756.2756 0 0 0-.2755.2752v3.431c0 .0585.018.1142.052.1612L16.2646 24h5.3114l-7.2727-10.094c3.6625-.1838 6.61-3.2612 6.61-6.9494zM6.8943 5.9229H2.424V24h4.4704z")),
+    "velobank": ("VeloBank", "#101010", _word("velo", 21, "#C6F432", 37) + _bar("#C6F432")),
+    "erste": ("Erste Bank", "#2870ED", '<circle cx="32" cy="25" r="9" fill="#E30613"/>' + _word("erste", 15, "#fff", 51)),
+    "pko": ("PKO Bank Polski", "#003574", _word("PKO", 20, "#fff", 36) + _bar("#D4A01E")),
+    "alior": ("Alior Bank", "#B4001E", _word("alior", 17, "#fff", 39)),
+    "bank": ("Bank", "#475569", '<path fill="#fff" d="M32 13 13 23v4h38v-4zM17 30v14h5V30zm9 0v14h5V30zm9 0v14h5V30zm9 0v14h5V30zM13 47v4h38v-4z"/>'),
+}
+
+
+def logo_svg(key):
+    """SVG of logo <key>; unknown key = generic bank."""
+    title, bg, body = LOGO.get(key) or LOGO["bank"]
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">'
+            f'<title>{title}</title><rect width="64" height="64" rx="14" fill="{bg}"/>{body}</svg>')
