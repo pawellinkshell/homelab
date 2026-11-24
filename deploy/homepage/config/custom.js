@@ -756,10 +756,6 @@
     box.appendChild(rows);
     card.append(title, box);
     li.appendChild(card);
-    li.querySelectorAll("details.hl-loan-fold").forEach((d, i) => {
-      d.dataset.key = k.id + ":" + i;
-      if (open[d.dataset.key]) d.open = true;
-    });
     return li;
   }
 

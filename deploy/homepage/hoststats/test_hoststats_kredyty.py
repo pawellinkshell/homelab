@@ -102,6 +102,15 @@ class Loans(unittest.TestCase):
         self.assertIn("Płacone z", labels)
         self.assertTrue(any("Ikano" in x["wartosc"] or "51753416" in x["wartosc"] for x in r["szczegoly"]))
 
+    def test_long_numbers_masked(self):
+        self.put([loan(id="9999", notatka="rachunek 92 1020 4900 0000 8196 3151 4330, rata 122,73",
+                       wyciag={"id": 1, "data": "2026-10-02", "tytul": "Wyciąg 92102049000000819631514330",
+                               "link": "http://x/documents/1/details"})])
+        r = self.h.fin_loans(NOW)["kredyty"][0]
+        self.assertEqual(r["wyciag"]["tytul"], "Wyciąg …4330")
+        note = [x["wartosc"] for x in r["szczegoly"] if x["etykieta"] == "Notatka w Firefly"][0]
+        self.assertEqual(note, "rachunek …4330, rata 122,73")
+
     def test_old_row_without_new_fields(self):
         self.put([loan()])
         r = self.h.fin_loans(NOW)["kredyty"][0]
