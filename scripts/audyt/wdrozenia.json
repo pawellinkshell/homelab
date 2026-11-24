@@ -20,7 +20,7 @@
  "uprawnienia": ["pve-op", "claude-gate", "claude-code", "zapora-agentow"],
  "sciezki": [
   {"wzor": "CLAUDE.md, .claude/**", "przyklad": "CLAUDE.md", "docelowo": "C", "powod": "zasady i uprawnienia agenta"},
-  {"wzor": ".github/**", "przyklad": ".github/workflows/ci.yml", "docelowo": "C", "powod": "CI i CODEOWNERS pilnują reszty"},
+  {"wzor": ".github/**", "przyklad": ".github/workflows/pr-checks.yml", "docelowo": "C", "powod": "CI i CODEOWNERS pilnują reszty"},
   {"wzor": "scripts/agent/automerge", "przyklad": "scripts/agent/automerge", "docelowo": "C", "powod": "decyduje, co scala się samo"},
   {"wzor": "scripts/checks/**", "przyklad": "scripts/checks/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
   {"wzor": "deploy/pve-op, claude-gate, claude-code", "przyklad": "deploy/pve-op/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
