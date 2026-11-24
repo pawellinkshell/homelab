@@ -70,7 +70,7 @@ LXC_TILES = {"ct101": "101", "ct102": "102", "ct103": "103", "ct104": "104", "ct
 # CT na ASUS-ie (węzeł pbs): dane z raportu „pbs”, który przychodzi tylko nocą (HOM-120).
 LXC_ON_ASUS = {"201"}
 # CT celowo wyłączone do czasu zadania (HOM-425): wiersz „Systemy” mówi „w przygotowaniu”, nie „nie działa”.
-# Usuń wpis, gdy CT ruszy (CT 106 NAS: HOM-281; CT 110 Langfuse: HOM-519).
+# Usuń wpis, gdy CT ruszy (CT 106 NAS: HOM-281).
 LXC_PLANNED = {"106": "HOM-281"}
 aktualizacje.ustaw_kontenery(LXC_TILES, LXC_ON_ASUS, LXC_PLANNED)
 
