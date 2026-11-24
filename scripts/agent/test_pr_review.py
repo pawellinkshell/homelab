@@ -93,7 +93,7 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_GH": str(self.tmp / "gh"),
                     "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
-                    "PR_REVIEW_MATRIX": "none"}
+                    "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none"}
 
     def run_pr(self, *args):
         return subprocess.run([str(PR_REVIEW), *args], capture_output=True, text=True, env=self.env)
@@ -388,6 +388,34 @@ class PrReviewTest(unittest.TestCase):
         header = task.split("\n\n", 1)[0]
         self.assertEqual(header, "PR: #87\nHead: %s\nBase: origin/main\n"
                                  "V: any | checks pass\nV: docs | docs match code" % SHA)
+
+    def test_evidence_rows_in_header(self):
+        # HOM-611: kryteria-dowody findings are E lines of the trusted header, after V lines.
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["files"].append({"path": ".ai/okf/cezar.md"})
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        lines = header.splitlines()[3:]
+        self.assertEqual(len(lines), 2, header)
+        self.assertTrue(lines[0].startswith("E: A1 has no evidence"))
+        self.assertTrue(lines[1].startswith("E: card delta missing"))
+
+    def test_evidence_rows_none_when_evidenced(self):
+        self.env["PR_REVIEW_DOWODY"] = str(PR_REVIEW.with_name("kryteria-dowody"))
+        pr = json.loads((self.tmp / "pr.json").read_text())
+        pr["body"] += "\n\n## Weryfikacja\n\n* A1: `python3 t.py` OK\n"
+        (self.tmp / "pr.json").write_text(json.dumps(pr))
+        self.start()
+        header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+        self.assertNotIn("E:", header)
+
+    def test_evidence_script_missing_only_warns(self):
+        self.env["PR_REVIEW_DOWODY"] = str(self.tmp / "nope")
+        r = self.start()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("no E rows", r.stderr)
 
     def test_real_matrix_rows(self):
         self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")

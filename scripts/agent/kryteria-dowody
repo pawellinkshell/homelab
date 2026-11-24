@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""kryteria-dowody: acceptance criteria without evidence, open questions, card delta (HOM-611).
+
+The deterministic half of three spec-kit/OpenSpec patterns, outside the review prompt
+(policy clean-workflow): the reviewer only judges what this script cannot.
+
+1. Open questions gate ("clarify"): `[NIEJASNE: …]` markers in the issue's section
+   „Pytania otwarte”. Implementation starts only when the section is empty, says „brak”
+   or is missing (old template, backward compatible).
+2. Criteria ↔ evidence ("analyze"): every bullet of „Kryteria akceptacji” is criterion
+   A<n> (n = bullet order, the same numbering as the review rows A1..An). Each needs an
+   evidence line `A<n>: …` (or `A1, A3: …`) in a section „Weryfikacja” of the PR body or
+   the session report, holding a `command`/result in backticks, a commit SHA, or
+   `N/A: <reason>` (a criterion that needs a host or a live run).
+3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
+   or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
+   each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. Whether
+   the delta matches the card diff is the reviewer's call.
+
+Usage:
+    scripts/agent/kryteria-dowody --issue-file F --pytania           # gate before implement
+    scripts/agent/kryteria-dowody --issue-file F --body-file PR.md [--body-file REPORT.md]
+                                  [--changed-files FILES|-]          # before the PR / review
+    scripts/agent/kryteria-dowody --issue-file F --pr 87             # body and files via gh
+
+Prints one finding per line (`E: …`), nothing when all is well.
+Exit codes: 0 no findings, 1 findings, 2 bad usage or unreadable input.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+GH = os.environ.get("GH", os.path.expanduser("~/.local/bin/gh"))
+CRITERIA = "kryteria akceptacji"
+QUESTIONS = "pytania otwarte"
+EVIDENCE = "weryfikacja"
+DELTA = "delta karty"
+DELTA_WORDS = ("dodane", "zmienione", "usunięte")
+KNOWN = (CRITERIA, QUESTIONS, EVIDENCE, DELTA, "poza zakresem", "zmiany", "otwarte")
+BULLET = re.compile(r"^( ?)(?:[*+-]|\d+[.)])\s+(.*)$")
+MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
+EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*\**\s*[:.)–—-]\s*(.*)$")
+SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
+CODE = re.compile(r"`[^`\s][^`]*`")
+NA = re.compile(r"\bN/?A\b\s*[:(,–—-]?\s*\S.{2,}", re.I)
+
+
+def heading(line):
+    """The section name a line opens (lowercase), or None. A heading is `#…`, `**…**`, a
+    `+++` fold or a bare known section name, optionally with a trailing colon."""
+    s = line.strip()
+    if s.startswith("+++"):
+        return "+++"
+    if s.startswith("#"):
+        return s.lstrip("#").strip().strip("*").rstrip(":").strip().lower()
+    if BULLET.match(s):
+        return None
+    bare = s.strip("*").strip().rstrip(":").strip("*").strip().strip("„”\"").lower()
+    if bare in KNOWN:
+        return bare
+    return None
+
+
+def sections(text, name):
+    """Lines of every section called `name` (a document may repeat it)."""
+    out, inside = [], False
+    for line in (text or "").splitlines():
+        h = heading(line)
+        if h is not None:
+            inside = h == name or h.startswith(name + " ")
+            continue
+        if inside:
+            out.append(line)
+    return out
+
+
+def criteria(issue):
+    """Top-level bullets of „Kryteria akceptacji”, continuation lines joined."""
+    items = []
+    for line in sections(issue, CRITERIA):
+        m = BULLET.match(line)
+        if m:
+            items.append(m.group(2).strip())
+        elif items and line.strip():
+            items[-1] += " " + line.strip()
+    return items
+
+
+def open_questions(issue):
+    """`[NIEJASNE…]` markers in „Pytania otwarte”. Missing, empty or „brak” → none."""
+    return [m.group(0) for line in sections(issue, QUESTIONS) for m in MARKER.finditer(line)]
+
+
+def has_evidence(text):
+    return bool(CODE.search(text) or SHA.search(text) or NA.search(text))
+
+
+def evidenced(texts):
+    """Criterion numbers with an evidence line in some „Weryfikacja” section."""
+    done = set()
+    for text in texts:
+        for line in sections(text, EVIDENCE):
+            m = EVID_LINE.match(line)
+            if m and has_evidence(m.group(2)):
+                done.update(int(n) for n in re.findall(r"A(\d+)", m.group(1)))
+    return done
+
+
+def changed_cards(files):
+    cards = []
+    for f in files:
+        f = f.strip()
+        if (f.startswith(".ai/okf/") and f.endswith(".md") and f != ".ai/okf/index.md") or \
+                re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f):
+            cards.append(f)
+    return cards
+
+
+def card_id(path):
+    if path.startswith(".ai/cezar/services/"):
+        return path.split("/")[3]
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def delta_findings(texts, files):
+    cards = changed_cards(files)
+    if not cards:
+        return []
+    delta = "\n".join(line for t in texts for line in sections(t, DELTA))
+    if not delta.strip():
+        return ["E: card delta missing: PR changes %s but has no section „Delta karty” "
+                "(Dodane / Zmienione / Usunięte)" % ", ".join(cards)]
+    out = []
+    low = delta.lower()
+    if not any(w in low for w in DELTA_WORDS):
+        out.append("E: card delta has none of „Dodane”, „Zmienione”, „Usunięte”")
+    for c in cards:
+        if c not in delta and not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(card_id(c)), delta):
+            out.append("E: card delta does not name the changed card %s" % c)
+    return out
+
+
+def findings(issue, texts=None, files=None, questions_only=False):
+    """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths."""
+    out = ["E: open question in „Pytania otwarte”: %s" % q for q in open_questions(issue)]
+    if questions_only:
+        return out
+    texts = [t for t in (texts or []) if t]
+    have = evidenced(texts)
+    for n, c in enumerate(criteria(issue), 1):
+        if n not in have:
+            short = c if len(c) <= 120 else c[:117] + "..."
+            out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; N/A only "
+                       "with a reason): %s" % (n, short))
+    return out + delta_findings(texts, files or [])
+
+
+def read(path):
+    if path == "-":
+        return sys.stdin.read()
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--issue-file", required=True)
+    ap.add_argument("--body-file", action="append", default=[], help="PR body or session report")
+    ap.add_argument("--changed-files", help="file with one changed path per line, or -")
+    ap.add_argument("--pr", type=int, help="read the body and changed files with gh")
+    ap.add_argument("--pytania", action="store_true", help="only the open questions gate")
+    a = ap.parse_args(argv)
+    try:
+        issue = read(a.issue_file)
+        texts = [read(p) for p in a.body_file]
+        files = read(a.changed_files).split() if a.changed_files else []
+        if a.pr:
+            r = subprocess.run([GH, "pr", "view", str(a.pr), "--json", "body,files"],
+                               capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                raise OSError("gh pr view: " + r.stderr.strip())
+            pr = json.loads(r.stdout)
+            texts.append(pr.get("body") or "")
+            files += [f.get("path", "") for f in pr.get("files") or []]
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print("kryteria-dowody: %s" % e, file=sys.stderr)
+        return 2
+    out = findings(issue, texts, files, a.pytania)
+    for line in out:
+        print(line)
+    return 1 if out else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
