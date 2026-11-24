@@ -35,7 +35,7 @@ Panel działa jak aplikacja ([HOM-137](https://linear.app/pawel-linkshell-homela
 | Infrastruktura | `/#infrastruktura` | Hosty, Sieć, Kontrola, Monitoring, Na żywo — Lenovo, Wykresy — 24 h i 7 dni | stan hostów (Lenovo, ASUS, CT 101, CT 103, CT 109) i sieci, testy działania, monitoring (Gatus, Beszel, metryki stosów), wykresy na żywo i historia 24 h / 7 dni |
 | Kopie i aktualizacje | `/#kopie-i-aktualizacje` | Kopie zapasowe, Aktualizacje | PBS, nocny `vzdump`, dwa kafelki zbiorcze aktualizacji i Renovate |
 | Agenci | `/#agenci` | Claude Code, Dostęp do hostów, Cezar i CI | agenci, przełączniki dostępu, limity |
-| Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, ciemna fabryka, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |
+| Audyt | `/#audyt` | Audyt homelaba | małe strony z diagramami: kontekst, kontenery, wdrożenia i klasa C, przypadki użycia, harmonogram, luki ([HOM-422](https://linear.app/pawel-linkshell-homelab/issue/HOM-422)) |
 | Linki | `/#linki` | Usługi zewnętrzne, Poza domem (Tailscale), Dokumentacja | GitHub, Linear, Tailscale, adresy spoza domu, dokumentacja |
 
 Zasady układu:
@@ -220,7 +220,7 @@ Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden
 |---|---|---|
 | Kontekst | `audyt/kontekst.html` | C4 poziom 1: rodzina, właściciel, homelab i usługi spoza domu |
 | Kontenery i adresy | `audyt/kontenery.html` | C4 poziom 2: maszyny, CT i VM z adresami, Tailscale, kto z kim się łączy, tabela adresów |
-| Wdrożenia i klasa C | `audyt/fabryka.html` | plan [HOM-579](https://linear.app/pawel-linkshell-homelab/issue/HOM-579) (etapy 1–6), tablica: każdy folder `deploy/` z lampkami wdrożenie, smoke, wycofanie, start po scaleniu, kto scala dziś i po planie; tabela „Kto scala które pliki” (reguły `automerge`). Dawny diagram „Ciemna fabryka” jest teraz w `przypadki.html#fabryka` (manifest ma limit 40 plików) |
+| Wdrożenia i klasa C | `audyt/fabryka.html` | plan [HOM-579](https://linear.app/pawel-linkshell-homelab/issue/HOM-579) (etapy 1–6), tablica: każdy folder `deploy/` z lampkami wdrożenie, smoke, wycofanie, start po scaleniu, kto scala dziś i po planie; tabela „Kto scala które pliki” (reguły `automerge`). Dawny diagram „Ciemna fabryka” jest teraz w `przypadki.html#fabryka` (manifest ma limit 40 plików). Na telefonie (< 640 px) wiersze obu tabel są kartami |
 | Przypadki użycia | `audyt/przypadki.html` (każdy przypadek pod `#id`, np. `przypadki.html#nocna-kopia`; droga zmiany pod `#fabryka`) | po jednym diagramie sekwencji: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba do właściciela |
 | Harmonogram | `audyt/harmonogram.html` | doba (wykres Gantta według hostów) i tydzień, zadania co kilka minut |
 | Luki i rozbieżności | `audyt/luki.html` | rodzaje luk, obszary z ich liczbą, lista z filtrem |
