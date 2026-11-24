@@ -68,6 +68,10 @@ class ClaimTests(unittest.TestCase):
     def test_digits_only_run_id_is_not_sha(self):
         self.assertEqual(len(cc.check("CI zielone (run 19234567890).", HEAD)), 1)
 
+    def test_fence_with_blank_line(self):  # review dbe5d343 note
+        self.assertEqual(cc.check("Diff:\n\n```\nline\n\nCI green\n```\n", HEAD), [])
+        self.assertEqual(len(cc.check("```\na\n\nb\n```\n\nCI green", HEAD)), 1)
+
     def test_crlf_and_empty(self):
         self.assertEqual(cc.check("", HEAD), [])
         self.assertEqual(cc.check(None, HEAD), [])

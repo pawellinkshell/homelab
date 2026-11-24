@@ -55,8 +55,10 @@ def claims(paragraph):
 
 
 def paragraphs(body):
-    """Blank-line separated blocks; a fenced block never splits a paragraph decision."""
-    return [p for p in re.split(r"\n\s*\n", (body or "").replace("\r\n", "\n")) if p.strip()]
+    """Blank-line separated blocks, fenced blocks removed first (a blank line inside a fence
+    must not split it into halves the FENCE pattern no longer matches)."""
+    text = FENCE.sub(" ", (body or "").replace("\r\n", "\n"))
+    return [p for p in re.split(r"\n\s*\n", text) if p.strip()]
 
 
 def check(body, head):
