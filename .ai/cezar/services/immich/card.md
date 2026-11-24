@@ -9,9 +9,9 @@ generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: "2027-02-11"
 sources:
   - {id: c-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L16", x-homelab-sha: "f22c0c554e7d"}
-  - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L45", x-homelab-sha: "f9c7c228eda8"}
+  - {id: c-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L46", x-homelab-sha: "f9c7c228eda8"}
   - {id: c-mem-server, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L33", x-homelab-sha: "dd4a336f61d3"}
-  - {id: c-mem-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L51", x-homelab-sha: "5a4b9f0be8e3"}
+  - {id: c-mem-ml, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/immich/docker-compose.yml#L52", x-homelab-sha: "5a4b9f0be8e3"}
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "5f6aab2715c0"}
 ---
 # Immich (service card)

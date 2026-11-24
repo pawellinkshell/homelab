@@ -29,6 +29,7 @@ services:
       - /tmp
     labels:
       wud.watch: "false"  # obraz lokalny; bazowy obraz aktualizuje Renovate (Dockerfile)
+    mem_limit: 256m  # HOM-542: 37 MB in use 24.11
     restart: unless-stopped
 
   # Odsiew (HOM-135): etykiety dla nowej poczty (listy właściciela + Jev) i raport dzienny.
@@ -83,6 +84,7 @@ services:
       - /tmp
     labels:
       wud.watch: "false"
+    mem_limit: 1g  # HOM-542: 88 MB in use 24.11
     restart: unless-stopped
 
   # Sprzątanie skrzynek źródłowych (HOM-173): uruchamiane ręcznie, nigdy przez `up -d`:
@@ -122,6 +124,7 @@ services:
       - /tmp
     labels:
       wud.watch: "false"
+    mem_limit: 64m  # HOM-542: 0 MB in use 24.11
 
   # Webmail (HOM-136): całe archiwum w przeglądarce, z wyszukiwaniem w treści.
   # Dovecot (IMAP) czyta Maildir TYLKO DO ODCZYTU; indeksy, listy UID i indeks pełnotekstowy
@@ -148,6 +151,7 @@ services:
       - /tmp
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+$$'
+    mem_limit: 256m  # HOM-542: 8 MB in use 24.11
     restart: unless-stopped
 
   webmail:
@@ -172,6 +176,7 @@ services:
       - ./stan/raport:/raport:ro
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+-fpm-alpine$$'
+    mem_limit: 256m  # HOM-542: 21 MB in use 24.11
     restart: unless-stopped
 
   webmail-www:
@@ -189,6 +194,7 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+-alpine$$'
+    mem_limit: 64m  # HOM-542: 5 MB in use 24.11
     restart: unless-stopped
 
   webmail-tailscale:
@@ -207,6 +213,7 @@ services:
     volumes:
       - ./webmail/ts-state:/var/lib/tailscale
       - ./ts-config:/config:ro
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
 
 networks:
