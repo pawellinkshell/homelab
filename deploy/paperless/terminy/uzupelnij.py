@@ -63,7 +63,8 @@ Answer with one JSON object only, no other text:
 - termin: the one date by which the owner must act (pay, renew, cancel, answer, check): next
   unpaid instalment, payment due date, policy end, offer validity. Not the issue date, not a
   past period of a statement. null when the document asks for no action.
-- akcja: what to do by termin. kwota: amount to pay by termin in PLN, dot as decimal separator.
+- akcja: what to do by termin. kwota: amount to pay by termin in PLN, dot as decimal separator;
+  null when the document states it in another currency (never convert).
 - data: the date the document was issued, signed or sent (invoice date, letter date, statement
   date), from the text only. null when the text has none. Not the added date.
 - tytul: short Polish title, max 80 characters, without the date and without the

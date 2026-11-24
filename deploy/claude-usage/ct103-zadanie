@@ -41,5 +41,5 @@ case "$1" in
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
   higiena)          cd "$WT" && exec scripts/higiena/higiena cykl ;;
   metryki)          cd "$WT" && exec scripts/agent/zdarzenie metryki --tydzien --opublikuj ;;
-  langfuse)         cd "$WT" && exec scripts/agent/langfuse-import ;;
+  langfuse)         cd "$WT" && { scripts/agent/langfuse-import; a=$?; scripts/agent/langfuse-zrodla wszystko; b=$?; exit $(( a > b ? a : b )); } ;;
 esac

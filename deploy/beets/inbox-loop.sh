@@ -39,8 +39,17 @@ unpack() {
     fi
   done
 }
+# Cisza nocna (HOM-542): bez importu i analizy (essentia, do 2 GB) w oknie kopii nocnej 01:30–05:00
+# czasu lokalnego (/etc/localtime z CT 101). Pliki czekają w /inbox do następnego obiegu.
+CISZA_OD=${BEETS_CISZA_OD:-0130}
+CISZA_DO=${BEETS_CISZA_DO:-0500}
+cisza() { t=$(date +%H%M); [ "$t" -ge "$CISZA_OD" ] && [ "$t" -lt "$CISZA_DO" ]; }
 mkdir -p /inbox/albumy /inbox/single
 while :; do
+  if cisza; then
+    sleep 600
+    continue
+  fi
   if has_audio /inbox || has_archive; then
     # Upload w toku (FileBrowser): czekaj, aż przez 2 minuty nic się nie zmieni.
     while [ -n "$(find /inbox -type f -mmin -2 -print -quit 2>/dev/null)" ]; do sleep 60; done

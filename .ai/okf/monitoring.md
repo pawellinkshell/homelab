@@ -4,7 +4,7 @@ description: Per-container and per-stack metrics of CT 101 (stack `metryki`), wh
 domain: platform
 code_refs: [deploy/metryki/**, docs/monitoring.md]
 docs: [docs/monitoring.md, deploy/metryki/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T02:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T04:40:00Z}
 stale_after: "2027-02-16"
 ---
 # Monitoring: metrics per stack and container in CT 101
@@ -18,6 +18,7 @@ stale_after: "2027-02-16"
 - Metrics (prefix `ct101_`, labels `kontener`, `stos` = `com.docker.compose.project`, `bez-stosu` if none): `kontener_dziala`, `kontener_pamiec_bajty` (usage − inactive_file = `docker stats`), `kontener_pamiec_rss_bajty`, `kontener_limit_pamieci_bajty` (only if below CT RAM), `kontener_cpu_sekundy_total`, `kontener_procesy`, `kontener_dysk_{odczyt,zapis}_bajty_total`, `kontener_siec_{odebrane,wyslane}_bajty_total` (absent for containers sharing another's netns, e.g. behind a Tailscale sidecar: traffic shows on the sidecar), `stos_dysk_bajty{rodzaj}`, `katalog_danych_bajty{sciezka,stosy,liczony}`, `zbieracz_ostatni_odczyt_sekundy{zrodlo}`, `zbieracz_bledy_total`.
 - `stos_dysk_bajty` kinds: `opt` (/opt/<stack>), `dane` (bind dirs outside /opt used by that stack only), `dane_wspolne` (dirs shared by stacks, counted in each), `wolumeny`, `obrazy` (an image used by two stacks counts in both), `warstwy` (SizeRw). A bind source that is an ancestor of another stack's source (immich mounts all of `/mnt/crucial`, filebrowser `/mnt/crucial/media`) is never counted in a stack.
 - Gatus has two alerts: „CT 103 przeciążony” (HOM-544, PSI CPU/swap of CT 103 from `zasoby.json`, card [homepage-monitoring](homepage-monitoring.md)) and „Lenovo bez łącza do routera” (HOM-475, card [homepage](../cezar/services/homepage/card.md)); the guard behind it is [straznik-lacza](../cezar/services/straznik-lacza/card.md) on `pve` (card [network-ip](network-ip.md)).
+- Memory policy (HOM-542, `docs/monitoring.md` „Pamięć CT 101”): every CT 101 compose service has `mem_limit` (blast radius, sum may exceed CT RAM); everyday services also have `mem_reservation` (= cgroup v2 `memory.low`, total ~3.1 GiB). Sizing rule for the CT: steady use + biggest single burst (~2 GiB) + 1 GiB headroom. Batch jobs avoid 01:30–05:00: beets `inbox-loop.sh` quiet hours (`BEETS_CISZA_OD/DO`, needs `/etc/localtime` mount), Paperless `PAPERLESS_*_TASK_CRON`; Immich nightly 00:00 is an Immich UI setting.
 - No peak in the exporter: peak = `max_over_time` in the store.
 - Host temperatures and disks come from [glances](../cezar/services/glances/card.md). Storage + Grafana dashboard: CT 109 [krytyczne](../cezar/services/krytyczne/card.md) (HOM-359), not built yet; plan VictoriaMetrics scraping `:8180` every 30 s, retention 1 year, `up == 0` = collector down.
 

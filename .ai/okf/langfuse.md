@@ -1,8 +1,8 @@
 ---
 type: Module
-description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103 sessions every 10 min, tags HOM-xx and domain.
+description: Langfuse in CT 110 for LLM agent traces; langfuse-import sends CT 103 sessions, langfuse-zrodla Cezar runs and CT 101 claude -p calls, every 10 min, tags HOM-xx.
 domain: agent-factory
-code_refs: [deploy/langfuse/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, deploy/claude-usage/ct103-langfuse.timer]
+code_refs: [deploy/langfuse/**, scripts/agent/langfuse-import, scripts/agent/test_langfuse_import.py, scripts/agent/langfuse-zrodla, scripts/agent/test_langfuse_zrodla.py, deploy/claude-usage/ct103-langfuse.timer, deploy/claude-usage/ct103-zadanie]
 docs: [docs/langfuse.md, deploy/langfuse/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-24T02:30:00Z}
 stale_after: "2027-02-21"
@@ -20,8 +20,11 @@ Part of [event-ledger](event-ledger.md) (observability of agent work); costs als
 - Tags: `HOM-xx` from branch, worktree path or handoff log; domain from the handoff log; `ct103`. Name: handoff session name, else first prompt line. USD = `line_usd` of `deploy/claude-usage/task-cost` (API price estimate).
 - Backup: CT disk in nightly vzdump. Updates: unattended-upgrades (CT 110 in its manifest), Renovate on the compose file.
 - Why transcript import, not OpenTelemetry: Claude Code OTel exports metrics and log events, no traces; Langfuse OTLP takes traces only, so the importer builds the spans itself.
-- Not yet connected: Cezar runs (CT 104), `claude -p` services in CT 101 (HOM-520).
+- `scripts/agent/langfuse-zrodla` (HOM-520), run by the same job after `langfuse-import` (`ct103-zadanie langfuse` exits with the worse code): pulls in CT 103, so CT 104 and CT 101 send nothing and `104.fw` needs no Langfuse rule. Reuses the importer's `attr`/`short`/`ns`/`trace_id`/`span_id` and `send(..., service=, scope=)`. State `~/.local/state/homelab/langfuse-zrodla.json`; a source without its key file is skipped (exit 0); a failed send keeps the state.
+  - `cezar`: `cezar-api GET /runs`, settled runs (done/failed/cancelled) whose `finishedAt` was not sent yet (a run seen first counts only within `--dni 7`). Trace id = run id, name `<workflow> · <title>`, tags HOM-xx (title, branch, else the PR's title/branch via one `gh pr list`, cached in state), workflow, `cezar`, `ct104`; session `cezar:pr-<n>` or `cezar:<run id>`. Root span input = task, level ERROR/WARNING for failed/cancelled; one child per step that started: `agent` = generation (run model, input/output tokens, step `costUsd`), `check` = span; output from `graphState.outputs[step]` (`summary`/`output`/`result`). Key `~/.config/homelab/langfuse-cezar`.
+  - `uslugi`: `claude-koszty.jsonl` of paperless/poczta/pytania read with `ssh docker` (whole files, marker per file), lines after the stored line count (shorter file = rotated, restart). One trace per call: generation with model, `usage.total` = tokens, cost = `total_cost_usd`; name and tag = service, tags `ct101`, `claude-p`, session `ct101:<service>:<local date>`. No prompt or answer: the log has none; adding them means changing the three services. Key `~/.config/homelab/langfuse-ct101`.
+- Reading back in v4: `/api/public/traces` is not available; use `GET /api/public/v2/observations` (`traceId=`, or `filter=` with column `tags`, operator `any of`).
 
 ## Invariants
 - LAN only; no Langfuse Cloud, no export outside the house.
-- Never print `langfuse.env` or the CT 103 key file.
+- Never print `langfuse.env` or any `~/.config/homelab/langfuse-*` key file.

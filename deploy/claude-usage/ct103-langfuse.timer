@@ -1,5 +1,5 @@
 [Unit]
-Description=Sesje CT 103 jako slady w Langfuse (CT 110), co 10 min (HOM-519)
+Description=Sesje CT 103, przebiegi Cezara i claude -p z CT 101 jako slady w Langfuse (CT 110), co 10 min (HOM-519, HOM-520)
 
 [Timer]
 OnCalendar=*:03/10

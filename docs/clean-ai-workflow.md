@@ -103,14 +103,16 @@ Analiza projektowa, nie wykonane testy.
 | WF-03 | `automerge`: squash przypięty do sprawdzonego SHA (`--match-head-commit`); renowacja: smoke i rollback; `host-op`: plan, kontrola i recenzja przed wykonaniem | reguła dla projektanta workflow: [HOM-535](https://linear.app/pawel-linkshell-homelab/issue/HOM-535) |
 | WF-04 | REVIEW_PASS dla SHA, twierdzenia z dowodem w kartach OKF | opis PR bez SHA: [HOM-526](https://linear.app/pawel-linkshell-homelab/issue/HOM-526); dowód „umie zawieść”: [HOM-535](https://linear.app/pawel-linkshell-homelab/issue/HOM-535) |
 | WF-05 | `owner-inbox`, etykieta `czeka-na-właściciela` | lista statusów z „kto ma ruch”: [HOM-533](https://linear.app/pawel-linkshell-homelab/issue/HOM-533) |
-| WF-06 | — | przegląd decyzji z progami: [HOM-532](https://linear.app/pawel-linkshell-homelab/issue/HOM-532) |
+| WF-06 | waluta przy kwotach w finansach, testy na granicy ([Progi i jednostki](#progi-i-jednostki)) | testy granicy i smoke CT 101 w klasie C: [HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551); przeliczanie paragonów w obcej walucie: decyzja właściciela w [HOM-532](https://linear.app/pawel-linkshell-homelab/issue/HOM-532) |
 | WF-07 | gałąź = klucz zadania (drugi PR dla tej samej gałęzi jest odrzucany), `handoff` odmawia drugiej sesji dla zadania | `host-op` bez zapisu intencji: [HOM-530](https://linear.app/pawel-linkshell-homelab/issue/HOM-530); zapisy automatów do Linear: [HOM-548](https://linear.app/pawel-linkshell-homelab/issue/HOM-548); równoległe biegi `eb_sync`: [HOM-549](https://linear.app/pawel-linkshell-homelab/issue/HOM-549) (przegląd: „Zapisy zewnętrzne”); komentarz Linear: [HOM-523](https://linear.app/pawel-linkshell-homelab/issue/HOM-523) |
-| WF-08 | limit 5 recenzji na PR, zakaz recenzji tego samego SHA, `onFail.max` w workflow Cezara | ten sam błąd bez zmiany wejścia: [HOM-525](https://linear.app/pawel-linkshell-homelab/issue/HOM-525) |
+| WF-08 | limit 5 recenzji na PR, zakaz recenzji tego samego SHA, `onFail.max` w workflow Cezara, hook `powtorka-bledu.py` (ten sam błąd bez zmiany wejścia, [HOM-525](https://linear.app/pawel-linkshell-homelab/issue/HOM-525)) | brak |
 | WF-09 | [przekazanie pracy](agent-handoff.md): checkpoint w Linear, pamięć, wypchnięta gałąź | brak |
-| WF-10 | gitleaks w CI, `check_secrets.py` | treść wychodząca: [HOM-524](https://linear.app/pawel-linkshell-homelab/issue/HOM-524) |
+| WF-10 | gitleaks w CI, `check_secrets.py`, hook `sekrety-wychodzace.py` dla treści wychodzącej (PR, komentarze, [HOM-524](https://linear.app/pawel-linkshell-homelab/issue/HOM-524)) | brak |
 | Ocena zmian workflow | [eval Cezara](agent-eval.md) | uruchamianie przy zmianie modelu lub promptu: [HOM-527](https://linear.app/pawel-linkshell-homelab/issue/HOM-527) |
 
 Polityka dla agentów (karta OKF) i wskazanie w `CLAUDE.md`: [HOM-534](https://linear.app/pawel-linkshell-homelab/issue/HOM-534), klasa C.
+
+**Powtórzony błąd (HOM-525).** Hook `PostToolUseFailure` [`.claude/hooks/powtorka-bledu.py`](https://github.com/pawellinkshell/homelab/blob/main/.claude/hooks/powtorka-bledu.py) liczy nieudane polecenia Bash w sesji. Sygnatura to polecenie, kod wyjścia i ostatnie 15 linii wyjścia, bez czasu, identyfikatorów i ścieżek w `/tmp`. Obok zapisuje stan drzewa: `HEAD`, `git diff HEAD` i nowe pliki. Trzeci taki sam błąd przy niezmienionym drzewie daje agentowi ostrzeżenie: zapisz nową hipotezę albo zatrzymaj się ze statusem `zablokowane`. Zmiana pliku zeruje licznik. Błąd przejściowy (sieć, DNS, TLS, limit zapytań, HTTP 5xx) ma jedno darmowe ponowienie, więc ostrzeżenie przychodzi przy czwartym. Hook niczego nie blokuje. Stan: `~/.cache/claude-powtorka/<sesja>.json`, pliki starsze niż 7 dni są usuwane. Działa w CT 103 (`.claude/settings.json`).
 
 ## Zapisy zewnętrzne
 
@@ -149,6 +151,33 @@ Mechanizmy:
 | **Proxmox:** `pve-op` | operacje wdrożenia kopiują pliki i uruchamiają `compose up`, więc powtórzenie daje ten sam stan; nie ma zapisu intencji | blokada `/run/pve-op.lock`, druga operacja dostaje odmowę | zapis ustawiający + blokada | `deploy/pve-op/pve-op:45-47`, `:1556-1559` | zapis intencji: [HOM-530](https://linear.app/pawel-linkshell-homelab/issue/HOM-530) |
 
 Archiwum poczty (`mbsync`) i zrzuty kafelków tylko czytają z systemów zewnętrznych, więc ich tu nie ma.
+
+## Progi i jednostki
+
+Przegląd WF-06 ([HOM-532](https://linear.app/pawel-linkshell-homelab/issue/HOM-532)): każda automatyczna decyzja, która porównuje liczbę z progiem albo z inną liczbą. Dla każdej: czy jednostka lub waluta jest jawna, czy normalizacja jest przed porównaniem, co się dzieje przy wartości równej progowi i czy jest na to test. Stan kodu: `main` 16b0f00 (24.11.2026) plus poprawki z tego zadania.
+
+| Decyzja | Jednostka | Normalizacja | Równe progowi | Ocena | Dowód |
+|---|---|---|---|---|---|
+| **Firefly:** dokument z poczty lub skan paragonu → transakcja (`dokumenty.py`, kolejka) | PLN: `odsiew` bierze tylko kwoty z „zł”/„PLN”, skany tylko z `waluta = 'PLN'` | kwota transakcji w PLN: kwota księgowa konta w PLN albo kwota obca w PLN | różnica < 0,005 zł = ta sama kwota | **luka, poprawione:** wpis w PLN brał transakcję z konta w EUR o tej samej liczbie; teraz tylko kwota w PLN, test | `deploy/firefly/dokumenty.py` `same_amount`, `PLN_ONLY`; `test_queue_amount_is_pln_only` |
+| **Firefly:** załącznik PDF dowolnej firmy → transakcja (`dokumenty.py`, HOM-413) | waluta z pola „Kwota” (`EUR49.90`), inaczej waluty nazwane w tekście, bez żadnej = PLN | dokument w EUR porównywany z kwotą obcą transakcji (płatność kartą) albo z kontem w EUR | jak wyżej | **luka, poprawione:** faktura „49,90 EUR” łączyła się z transakcją 49,90 zł tej samej firmy, a nie z płatnością 212,34 zł (49,90 EUR); teraz odwrotnie, testy | `dokumenty.py` `text_currencies`, `field_currency`, `tx_amounts`; `test_currency_of_the_document_decides`, `test_field_currency` |
+| **Paperless:** pole „Kwota” z terminu płatności (`terminy.py`, `uzupelnij.py`) | ISO w polu (`PLN`, `EUR`…); kwota bez waluty w tekście = PLN | brak przeliczania; obca waluta zostaje w polu | — | **luka, poprawione:** „Do zapłaty: 49,90 EUR” trafiało do pola jako `PLN49.90`; teraz `EUR49.90`. Claude (`uzupelnij`) dostaje polecenie: kwota w innej walucie = `null`, bez przeliczania | `deploy/paperless/terminy/terminy.py` `waluta`, `pole_kwoty`; `test_kwota_w_obcej_walucie` |
+| **Spliit:** „Do Spliit” z paragonu (`paragony.py`) | grosze (`_gr`), waluta paragonu z odczytu | brak przeliczania | — | **luka, poprawione:** paragon w EUR szedł jako złote do grupy w PLN; teraz waluta paragonu musi być walutą grupy, inaczej odmowa z komunikatem. Czy przeliczać i po jakim kursie: decyzja właściciela (HOM-532, „Dla właściciela”) | `deploy/firefly/paragony.py` `sprawdz_walute`; `test_currency_must_match_group` |
+| **Firefly:** PayPal w obcej walucie (`eb_sync`) | waluta konta z `banki.json`, waluta wpisu z banku | kurs średni NBP z dnia płatności (ostatni opublikowany przed nim), tag `kurs-szacowany` | poprawka tylko, gdy kwota zaksięgowana = kwota obca (±0,005) | OK: kurs wybrał właściciel ([finanse.md](finanse.md)) | `deploy/firefly/eb_sync.py:251-285` (`needs_fx`, `fx_update`); testy `fx_update` |
+| **Firefly:** łączenie przelewów między własnymi bankami (`eb_sync --przelewy`) | grosze (liczba całkowita) i waluta | brak: para musi mieć tę samą walutę | `PAIR_DAYS` dni różnicy to jeszcze para | OK, dodany test granicy | `eb_sync.py:301`, `:363` (`near`); `test_pair_boundaries` |
+| **Firefly:** dopasowanie paragonu do transakcji (`scripts/finanse/paragony.py`) | para (waluta, kwota) | brak | okno dat domknięte z obu stron | OK | `scripts/finanse/paragony.py:185` |
+| **Homepage:** salda kont i suma w PLN (HOM-539) | waluta konta | kurs NBP, inaczej przeliczenie Firefly; bez kursu konto ma „brak kursu” i 0 w sumie | — | OK: tylko wyświetlanie, nie bramka | `deploy/homepage/hoststats/dziedziny/uslugi.py` `fin_account_row` |
+| **Limit tygodniowy** (`limit-guard`, `handoff` → Sonnet) | % limitu, godziny | trend %/h z 24 h albo średnia tygodnia | prognoza ≥ 100 % = „over” | OK, test na 100 % | `.claude/hooks/limit-guard.py` `week_forecast`; `test_limit_guard.py` |
+| **Limit 5 h i dzienny** (`handoff`, kod 7 i 4) | % limitu; liczba sesji | brak | ≥ 85 % i ≥ 10 = odmowa | **luka testu** (klasa C): [HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551) | `scripts/agent/handoff:94-96`, `:538` |
+| **Tempo** (`pojemnosc tempo`, nadzorca) | % okna, %/h na sesję, godziny do resetu | zapas = cel − użycie, najmniej 0,25 h | użycie = cel → 0 sesji | OK, test na celu | `scripts/agent/pojemnosc` `tempo`; `test_at_or_over_target_gives_none` |
+| **Budżet zadania** (`macierz --budzet`) | USD (`costUsd` Cezara, cennik API), liczba przebiegów, liczba sesji | suma przebiegów zadania od ostatniej odpowiedzi właściciela | równe limitowi = w budżecie | OK, dodany test granicy | `scripts/agent/macierz` `over_budget`; `test_budget_at_the_limit_is_not_over` |
+| **Recenzje PR** (`macierz`, `pr-review`) | liczba recenzji | brak | 5. recenzja to ostatnia | OK | `scripts/agent/macierz:96`, `:365` |
+| **Dysk sieciowy** (`vzdump-check`) | % zajętości; wolne w GB (10⁹ B) | z `statvfs` z blokami dla roota | 85 % to jeszcze OK (`> 85`) | **luka testu** (klasa C): [HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551) | `deploy/vzdump-check/vzdump-check:37`, `:258` |
+| **Smoke `homepage`** w `renowacja` (pamięć i dysk CT 101) | % | brak | ≥ 85 % = ❌ | **luka** (klasa C): ❌ cofa aktualizację `homepage`, choć pamięć zajmują inne stosy — wejście bramki nie dotyczy obiektu zmiany; [HOM-551](https://linear.app/pawel-linkshell-homelab/issue/HOM-551) | `deploy/smoke/smoke.py:229-242`, `:490` |
+| **Kafelki dysków i pamięci** (hoststats) | % | brak | ≥ próg = kolor ostrzeżenia | OK: tylko wyświetlanie | `deploy/homepage/hoststats/dziedziny/hosty.py:324`, `podsumowanie.py:405-428` |
+| **Gatus** | ms (`[RESPONSE_TIME]`), kod HTTP | — | `< 5000` ms, `< 400`/`< 500` | OK: jednostki z dokumentacji Gatusa | `deploy/homepage/gatus/config.yaml` |
+| **Strażnik łącza** | liczba nieudanych przebiegów, akcji na dobę | — | `≥ PROG`, `≥ LIMIT_DZIENNY` | OK, test limitu | `deploy/straznik-lacza/straznik-lacza:250-289` |
+
+Założenie bez decyzji właściciela: kwota w polskim dokumencie bez waluty to PLN.
 
 ## Otwarte pytanie
 

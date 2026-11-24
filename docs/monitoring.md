@@ -75,9 +75,34 @@ Kontenery, które używają sieci innego kontenera (aplikacja za sidecarem Tails
 | `immich_machine_learning` | 329 MB (modele CLIP i twarzy ok. 1 GB) | 1,25 GiB |
 | `jellyfin` | 295 MB (transkodowanie na iGPU) | 1,25 GiB |
 | `pytania-whisper` (HOM-355; od HOM-506 Parakeet), `pytania` | 1,3 GB, 0,1 GB | 2 GiB, 512 MiB |
-| `essentia` (beets) | 1,23 GB | 3 GiB (już był) |
+| `essentia` (beets) | 1,23 GB | 3 GiB (już był), od HOM-542 2 GiB |
 
-Bez limitu zostały małe kontenery (bazy, Redis, Tailscale, Homepage, Grafana, poczta). Każdy nowy ciężki kontener dostaje `mem_limit` od razu. Kontenery testowe uruchamiamy zawsze z `--memory`.
+Od [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542) (24.11) `paperless-webserver` ma 2 GiB: po zmianach z HOM-358 i HOM-361 ten sam duży skan zajmuje najwyżej ok. 0,9 GiB. Kontenery testowe uruchamiamy zawsze z `--memory`.
+
+### Każdy kontener z limitem i rezerwacje (HOM-542)
+
+**Co się działo.** Tydzień 17–23.11 (historia z Proxmoxa co 30 min, a 23.11 co minutę): procesy w CT 101 czekały na pamięć przez 82–88 % czasu w środę 18.11 01:00–02:00 i 12:30–13:00 oraz w poniedziałek 23.11 13:54–13:59. Za każdym razem pamięć CT była zajęta w ok. 9,2 z 10 GiB. Bez swapu jądro wyrzucało z pamięci pliki programów i wczytywało je od nowa, więc cały CT stał, a load hosta rósł do ok. 590. 23.11 skończyło się po 5 minutach, gdy zwolniło się 1,7 GB.
+
+**Co jest teraz.**
+
+* **Limit (`mem_limit`) ma każdy kontener w CT 101.** Wartość to kilkukrotność zużycia z 24.11 (`ct101_kontener_pamiec_bajty`), co najmniej 64 MiB; Tailscale 128 MiB, bazy 256–512 MiB, Postgres Immicha 2 GiB, `poczta-odsiew` 1 GiB (uruchamia `claude -p`). Limit nie jest rezerwacją: suma limitów jest większa niż pamięć CT i tak ma być. Limit ogranicza szkodę: gdy jeden kontener zacznie rosnąć, jądro zabija proces w nim, zanim zabraknie pamięci reszcie.
+* **Rezerwacje (`mem_reservation`) mają usługi używane na co dzień**, łącznie ok. 3,1 GiB: `immich_server` 768 MiB, `immich_postgres` 640 MiB, `paperless-webserver` 512 MiB, `glos-piper` i `glos-speech-to-phrase` po 256 MiB, `zdrowie-influxdb` 256 MiB, `jellyfin` 192 MiB, `immich_redis` 128 MiB, bazy Paperlessa i Firefly po 64 MiB. W cgroup v2 to `memory.low`: gdy w CT brakuje pamięci, jądro najpierw zabiera ją kontenerom bez rezerwacji (zadania wsadowe), a te usługi zachowują swój zestaw roboczy.
+* **Reguła rozmiaru CT:** zwykłe zużycie wszystkich kontenerów (ok. 6,4 GiB 24.11) + największy pojedynczy skok (Parakeet lub essentia, do 2 GiB) + 1 GiB zapasu musi się mieścić w pamięci CT. Przy 10 GiB nie ma zapasu, stąd prośba do właściciela o więcej pamięci dla CT 101 (krok 1 HOM-542).
+
+**Zadania wsadowe poza oknem kopii (01:30–05:00) i nie razem.**
+
+| Zadanie | Kiedy | Uwagi |
+|---|---|---|
+| Immich: zadania nocne (miniatury, rozpoznawanie, czyszczenie) | 00:00 | ustawienie w Immichu (Administracja → Ustawienia → Zadania nocne), bez zmian |
+| Paperless: indeks wyszukiwania | 23:30 | wcześniej 00:00, razem z Immichem |
+| Paperless: uczenie klasyfikatora | co godzinę o :05, bez 01:05–04:05 | `PAPERLESS_TRAIN_TASK_CRON` |
+| Paperless: kontrola spójności | niedziela 05:30 | wcześniej 00:30 |
+| Paperless: opróżnianie kosza | 05:45 | wcześniej 01:00 |
+| beets: import i analiza essentia | co godzinę, bez 01:30–05:00 | `inbox-loop.sh`, cisza nocna |
+| metryki: rozmiary katalogów | co 6 h, bez 01:00–05:30 | bez zmian |
+| Firefly: cron | 03:00 | jedno zapytanie HTTP, bez znaczenia dla pamięci |
+
+Historia pamięci każdego kontenera i alarm przy dławieniu się pamięcią: krok 4 HOM-542 (magazyn metryk w CT 109).
 
 **Jak sprawdzić, czy kontener zabił limit:** `docker inspect -f '{{.State.OOMKilled}}' <kontener>`; zużycie teraz: `docker stats --no-stream`; historia: Beszel (strona kontenera, wykres pamięci).
 
