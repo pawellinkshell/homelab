@@ -157,6 +157,59 @@ Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, 
 - Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka), „Point Living Room” (wentylatory sufitowe w salonie).
 - Włączenie: przekaźnik od razu, lampy świecą ~1 s później (ustawienie Hue po włączeniu zasilania: ostatni stan, włączone); HA widzi lampy po ~15 s.
 
+## Sceny Hue i nastroje w Assist ([HOM-503](https://linear.app/pawel-linkshell-homelab/issue/HOM-503))
+
+Audyt z 24.11.2026: Assist widział 226 scen (225 Hue, 1 Tuya). To było ok. 57% tekstu, który asystent czyta przy każdym pytaniu o stan domu, i żadne polecenie ich nie użyło. Scena Hue nie włącza przekaźnika Aqara, więc przy zgaszonym świetle lampy są bez zasilania i scena nic nie robi. **Wszystkie sceny są ukryte przed Assist** (`ha-admin udostepnij --nie`). W aplikacji Hue i w Apple Home zostają bez zmian.
+
+Nastroje głosem obsługuje jeden skrypt „Nastrój”. Najpierw włącza „Światło <pokój>” (przekaźnik). Potem czeka, aż lampa Hue wróci do sieci (najwyżej 30 s), i dopiero wtedy uruchamia scenę Hue. Assist widzi tylko ten skrypt. HA podaje go asystentowi jako narzędzie z dwoma polami: pomieszczenie i nastrój. Skryptów nie ma na bramce, więc wkleja je właściciel: Ustawienia → Automatyzacje i sceny → Skrypty → Utwórz skrypt → ⋮ → Edytuj w YAML. Po zapisaniu agent udostępnia `script.nastroj` dla Assist. Nowy nastrój to nowa opcja w `nastroj`. Scena Hue o tej nazwie musi istnieć w każdym pomieszczeniu: nazwa encji to `scene.<pokój Hue>_<nastrój>`, np. `scene.living_room_living_room_relaks`.
+
+```yaml
+alias: Nastrój
+description: >-
+  Ustawia nastrój światła (scenę Hue) w pomieszczeniu. Sam włącza światło pomieszczenia,
+  więc nie trzeba go włączać wcześniej. Trwa do ok. 20 sekund.
+icon: mdi:palette
+mode: parallel
+fields:
+  pomieszczenie:
+    name: Pomieszczenie
+    description: Pomieszczenie, w którym ustawić nastrój
+    required: true
+    selector:
+      select:
+        options: [salon, jadalnia, kuchnia, przedpokój, łazienka, sypialnia, pracownia, balkon]
+  nastroj:
+    name: Nastrój
+    description: relaks, czytanie albo lampka nocna
+    required: true
+    selector:
+      select:
+        options: [relaks, czytanie, lampka nocna]
+sequence:
+  - variables:
+      pokoje:
+        salon: [light.swiatlo_salon, living_room_living_room, light.living_room_hue_centris_center_living_room]
+        jadalnia: [light.swiatlo_jadalnia, dining_room_dining_room, light.dining_room_hue_ensis_top_dining_room]
+        kuchnia: [light.swiatlo_kuchnia, kitchen_kitchen, light.kitchen_hue_color_spot_1_kitchen]
+        przedpokój: [light.swiatlo_przedpokoj, hall_hall, light.hall_hue_aurelle_big_hall]
+        łazienka: [light.swiatlo_lazienka, bathroom_bathroom, light.bathroom_hue_struana_bathroom]
+        sypialnia: [light.swiatlo_sypialnia, bedroom_bedroom, light.bedroom_hue_tento_color_bedroom]
+        pracownia: [light.swiatlo_pokoj_pracy, working_room_working_room, light.working_room_hue_tento_color_working_room]
+        balkon: [light.swiatlo_balkon, balcony_balcony, light.balcony_hue_pillar_spot_balcony]
+      p: "{{ pokoje[pomieszczenie | lower | trim] }}"
+      scena: "scene.{{ p[1] }}_{{ nastroj | lower | trim | replace(' ', '_') }}"
+  - action: light.turn_on
+    target:
+      entity_id: "{{ p[0] }}"
+  - wait_template: "{{ states(p[2]) not in ['unavailable', 'unknown'] }}"
+    timeout: "00:00:30"
+    continue_on_timeout: true
+  - delay: 2
+  - action: scene.turn_on
+    target:
+      entity_id: "{{ scena }}"
+```
+
 ## Cofnięcie
 
 - **Ścieżka A:** w HA usunąć urządzenie mostu (Ustawienia → Urządzenia → most Aqara → Usuń) albo w Aqara Home: Hub M3 → Ekosystemy Matter innych firm → usunąć Home Assistant z listy. Hub i sceny Aqara nie zmieniają się w żadnym kroku; Apple Home zostaje, jak było.
