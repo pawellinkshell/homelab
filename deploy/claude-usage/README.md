@@ -19,9 +19,10 @@ Tokeny CT 103 to wejście + zapis do cache + wyjście. Odczyty z cache są pomin
 ## Jak działa
 
 - `claude-usage.timer` co 5 min uruchamia `claude-usage.service` (oneshot, użytkownik `claude`). Skrypt zapisuje `/var/lib/claude-usage/usage.json`: same napisy, bez tokenów i bez treści rozmów.
-- `claude-usage-http.service` wystawia tylko katalog `/var/lib/claude-usage` na [http://192.168.51.15:8770/usage.json](http://192.168.51.15:8770/usage.json) (LAN, użytkownik dynamiczny bez uprawnień).
+- `claude-usage-http.service` wystawia tylko katalog `/var/lib/claude-usage` na [http://192.168.51.15:8770/usage.json](http://192.168.51.15:8770/usage.json) (LAN, użytkownik dynamiczny bez uprawnień). Serwer to skrypt `claude-usage-http` (jak `python3 -m http.server`, tylko GET i HEAD) z jedną dodatkową ścieżką: `/wiek/<plik>.json` zwraca wiek pliku w sekundach (`wiek_s`) z jego pola `ts`, a bez niego z daty modyfikacji ([HOM-547](https://linear.app/pawel-linkshell-homelab/issue/HOM-547)).
 - Homepage czyta plik widgetem `customapi` co minutę.
 - Ten sam serwer wystawia `zasoby.json` (HOM-544): obciążenie, PSI procesora i pamięci, pamięć, swap, szczyt z 24 h i stan hamulca sesji. Kafelek „CT 103 — obciążenie” (grupa Claude Code) i sonda Gatusa „CT 103 obciążenie” (alert po ok. 15 min z PSI CPU ≥ 50% albo swapem ≥ 90%) czytają ten plik.
+- Gdy timer `ct103-pojemnosc` stanie, `zasoby.json` się nie zmienia, a sonda obciążenia dalej jest zielona ze starymi liczbami. Dlatego osobna sonda Gatusa „CT 103 pomiar” co 5 min czyta [/wiek/zasoby.json](http://192.168.51.15:8770/wiek/zasoby.json) i wymaga `wiek_s` poniżej 900 s. Po 2 błędach z rzędu (ok. 20 min od ostatniego pomiaru) przychodzi osobny alert „CT 103 bez pomiaru”, inny niż „CT 103 przeciążony” ([HOM-547](https://linear.app/pawel-linkshell-homelab/issue/HOM-547)).
 - Pomiar 24.11 ([HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)): `claude-usage` zajmował ok. 7 s procesora co 5 min, z czego 2/3 to 4 mln wywołań `fnmatch` przy liczeniu kliknięć „zezwól”; teraz wzorce są jednym wyrażeniem regularnym, czas spadł mniej więcej o połowę (wynik ten sam). Timery `pr-powiadomienia` i `ct103-langfuse` mają losowe opóźnienie (60 s i 120 s), żeby nie startowały w tej samej sekundzie co `claude-usage` i `pojemnosc`.
 
 ## Token logowania
@@ -36,6 +37,7 @@ Konto `claude` w CT 103 nie ma `sudo`. Pierwsza instalacja: właściciel albo ag
 
 ```bash
 install -m 0755 claude-usage /usr/local/bin/claude-usage
+install -m 0755 claude-usage-http /usr/local/bin/claude-usage-http
 install -m 0644 claude-usage.service claude-usage.timer claude-usage-http.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now claude-usage.timer claude-usage-http.service

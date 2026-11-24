@@ -254,6 +254,21 @@ endpoints:
         success-threshold: 2
         send-on-resolved: true
         description: "CT 103 przeciążony: ciśnienie CPU ≥ 50 % albo swap ≥ 90 % (hamulec ogranicza sesje agentów)"
+  # HOM-547: „CT 103 obciążenie” czyta liczby z pliku, więc stanięty timer ct103-pojemnosc
+  # zostawiłby zieloną sondę ze starymi liczbami. /wiek/ (claude-usage-http) podaje wiek pliku
+  # z jego pola `ts`; plik powstaje co 5 min, więc > 15 min = co najmniej 2 pominięte pomiary.
+  # 2 błędy co 5 min: alarm ok. 20 min po ostatnim pomiarze, bez alarmu przy restarcie serwera.
+  - name: CT 103 pomiar
+    group: "Lenovo · CT 103 agent Claude"
+    url: "http://192.168.51.15:8770/wiek/zasoby.json"
+    interval: 5m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[BODY].wiek_s < 900"]
+    alerts:
+      - type: custom
+        failure-threshold: 2
+        success-threshold: 1
+        send-on-resolved: true
+        description: "CT 103 bez pomiaru: zasoby.json starszy niż 15 min (timer ct103-pojemnosc stoi, sonda obciążenia pokazuje stare liczby)"
 
   # HOM-542: CT 101 pamięć. PVE API nie podaje PSI kontenera (a pve-op nie ma exec), więc
   # alarm opiera się na zajętości pamięci z `pamiec_ct101` (odczyt Lenovo co minutę, bez cache);
