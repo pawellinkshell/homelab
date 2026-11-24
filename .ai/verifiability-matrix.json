@@ -8,6 +8,7 @@
     "commits": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_commits.py"], "what": "English commit messages with HOM-xx (HOM-342)"},
     "syntax": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_syntax.py"], "what": "changed Python compiles, shell passes bash -n, JSON parses, YAML parses (tab lint without PyYAML)"},
     "service-facts": {"kind": "static", "stage": "checks", "run": ["scripts/okf/service_facts.py"], "what": "service folders (HOM-380): generated.md equals the facts from deploy/<service>/, Homepage and backup scripts; invariants.yaml holds"},
+    "stopka": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_stopka.py"], "what": "no Claude Code PR footer, attribution.pr empty (HOM-613)"},
     "links": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_links.py"], "what": "relative Markdown links resolve"},
     "homepage": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_homepage.py"], "what": "Homepage config: tiles, tabs, LXC_TILES"},
     "manifests": {"kind": "static", "stage": "checks", "run": ["scripts/checks/check_manifests.py"], "what": "pve-op deploy manifests list existing files"},
@@ -54,7 +55,7 @@
       "id": "any",
       "name": "every change",
       "paths": ["*"],
-      "static": ["ip-map", "okf", "secrets", "commits", "syntax", "service-facts"],
+      "static": ["ip-map", "okf", "secrets", "commits", "syntax", "service-facts", "stopka"],
       "behavioral": {"none": "repo-wide rules have no runtime; the behavioral oracles come from the specific types below"},
       "cross": ["pr-review"],
       "review": ["run_checks.py on the head passes: every static and behavioral oracle of the matrix for the PR's change types (run it, quote the summary)"]
