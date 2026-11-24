@@ -334,6 +334,8 @@ class FakeRest:
                     return self.answer(401, {"message": "unauthorized"})
                 if self.command == "DELETE":
                     return self.answer(200, {"require_restart": False})
+                if self.path.startswith("/api/config/automation/config/"):   # HOM-602
+                    return self.answer(200 if outer.final == "create_entry" else 400, {"result": "ok"})
                 if self.path == "/api/config/config_entries/options/flow":
                     return self.answer(200, {"type": "form", "flow_id": "opt456", "step_id": "light"})
                 if self.path.startswith("/api/config/config_entries/options/flow/"):
@@ -563,6 +565,42 @@ class Gate(Base):
         c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
         c.request("GET", "/zdrowie")
         self.assertEqual(c.getresponse().read(), b"ok")
+
+
+class AsusStrip(RoomLight):
+    """HOM-602: one fixed automation that switches the ASUS strip plug on."""
+    WID = "a1B2c3D4e5F6a1B2c3D4e5F6a1B2c3D4e5F6a1B2c3D4e5F6"
+
+    def test_writes_fixed_automation_and_hides_id_in_log(self):
+        status, body = self.post({"type": "bramka/listwa_asus", "webhook_id": self.WID})
+        self.assertEqual(status, 200, body)
+        method, path, sent, auth = self.rest.calls[-1]
+        self.assertEqual((method, path), ("POST", "/api/config/automation/config/hom602_asus_listwa"))
+        self.assertEqual(sent["actions"], [{"action": "switch.turn_on",
+                                            "target": {"entity_id": "switch.aqara_power_plug_h2_eu_2"}}])
+        hook = sent["triggers"][0]
+        self.assertEqual((hook["webhook_id"], hook["local_only"], hook["allowed_methods"]),
+                         (self.WID, True, ["POST"]))
+        self.assertEqual(sent["triggers"][1], {"trigger": "time", "at": "01:45:00"})
+        self.assertEqual(self.ha.commands, [])
+        with open(self.logfile) as f:
+            text = f.read()
+        self.assertNotIn(self.WID, text)
+        self.assertIn("webhook_sha256", text)
+
+    def test_only_webhook_id_accepted(self):
+        for cmd, code in [({"type": "bramka/listwa_asus"}, 400),
+                          ({"type": "bramka/listwa_asus", "webhook_id": "short"}, 400),
+                          ({"type": "bramka/listwa_asus", "webhook_id": self.WID + "/../x"}, 400),
+                          ({"type": "bramka/listwa_asus", "webhook_id": 5}, 400),
+                          ({"type": "bramka/listwa_asus", "webhook_id": self.WID,
+                            "entity_id": "lock.drzwi"}, 403)]:
+            self.assertEqual(self.post(cmd)[0], code, cmd)
+        self.assertEqual(self.rest.calls, [])
+
+    def test_ha_refusal_is_422(self):
+        self.rest.final = "bad"
+        self.assertEqual(self.post({"type": "bramka/listwa_asus", "webhook_id": self.WID})[0], 422)
 
 
 class Files(unittest.TestCase):
