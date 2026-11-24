@@ -17,7 +17,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev 
 - `homelab-smoke.timer` (`*:7/30`): `smoke.py` all stacks → `/var/lib/claude-usage/smoke.json` (served on `192.168.51.15:8770`) → tile „Testy działania”.
 - `homelab-renowacja.timer` (`*:20/30`, skips 01:30–05:00): new renovate[bot] commits → `wdroz.py <stack>` (app-deploy + smoke, rollback on ❌ only, never on ⚠️ WARN = CT 101 memory/disk, HOM-551; PR comment; ❌ = Linear issue + revert PR + stack held; Linear writes keyed `renowacja[-proby]:<stack>:<sha>`, HOM-548: no duplicate after a timeout). Immich and Pocket ID are `RECZNE` (HOM-420): they migrate the DB on start, so never auto-deployed or rolled back. zdrowie and beets are `RECZNE` too (HOM-492: HOM-480 restart loop; local images only, no smoke); firefly, spliit, filebrowser, immich-power-tools joined `AUTO` (HOM-492).
 - `homelab-drift.timer` (09:40): one `ssh pve-op drift json` → `drift.json` → tile „Zgodność wdrożeń”.
-- `homelab-sprzatanie.timer` (Sun 07:10): removes images unused ≥7 days over `ssh docker`.
+- `homelab-sprzatanie.timer` (Sun 07:10): removes images unused ≥7 days over `ssh docker`; the rollback image per repository also goes after 7 days unused (HOM-599).
 - App checks go through the gate [bramka](../bramka/card.md); `test_smoke.py` fails on a direct app port.
 - `langfuse` (HOM-519) is the one direct check outside the gate: `GET 192.168.51.27:3000/api/public/health` wants `"OK"`; CT 103 has its own `103.fw` rule for it (the importer sends traces there too).
 

@@ -44,6 +44,19 @@ class Plan(unittest.TestCase):
         remove, _ = s.plan(self.images, self.used, state, NOW)
         self.assertEqual(self.ids(remove), ["older"])  # tool: 2 days; rolledback: never seen
 
+    def test_rollback_image_goes_after_seven_days_unused(self):
+        # HOM-599: prev unused since 11-15 (7 days) goes; hp-prev seen 11-20 stays.
+        state = {"sha256:prev": "2026-11-15T07:10:00", "sha256:hp-prev": "2026-11-20T07:10:00"}
+        remove, keep = s.plan(self.images, self.used, state, NOW)
+        self.assertEqual(self.ids(keep), ["hp-prev"])
+        self.assertEqual(self.ids(remove), ["prev"])
+
+    def test_next_weekly_run_counts_as_seven_days(self):
+        # first seen at 07:10:18, the next Sunday's run starts at 07:10:00
+        state = {"sha256:older": "2026-11-15T07:10:18", "sha256:prev": "2026-11-15T07:10:18"}
+        remove, keep = s.plan(self.images, self.used, state, NOW)
+        self.assertEqual(self.ids(remove), ["older", "prev"])
+
     def test_state_remembers_first_seen_and_forgets_used_or_gone(self):
         old = {"sha256:older": "2026-11-01T00:00:00", "sha256:used": "2026-11-01T00:00:00",
                "sha256:gone": "2026-11-01T00:00:00"}

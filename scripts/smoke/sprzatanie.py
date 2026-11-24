@@ -3,7 +3,9 @@
 
 Removes images no container uses for at least 7 days, except the rollback image: per
 repository that has a container, the newest unused image created before the newest image
-in use (the version `app-rollback` / renowacja would go back to). Then prunes the build
+in use (the version `app-rollback` / renowacja would go back to). The rollback image also
+goes once it has been unused for 7 days (HOM-599): automatic rollback works only within
+24 h of a deploy, and an older version can still be pulled from its registry. Then prunes the build
 cache unused for 7 days. Docker has no "last used" time, so the first time an image is
 seen unused is kept in a state file.
 
@@ -19,6 +21,10 @@ import sys
 
 STATE = "/var/lib/homelab-sprzatanie/stan.json"
 WAIT_DAYS = 7
+ROLLBACK_DAYS = 7  # HOM-599: rollback image kept this long after it was first seen unused
+# The weekly timer fires a few seconds either side of 07:10: one hour of slack so "7 days"
+# means the run a week after the image was first seen, not two weeks.
+SLACK = dt.timedelta(hours=1)
 BACKUP_WINDOW = (dt.time(1, 30), dt.time(5, 0))  # same window renowacja skips
 
 
@@ -38,11 +44,12 @@ def repo_of(img):
     return None
 
 
-def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS):
+def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS, rollback_days=ROLLBACK_DAYS):
     """Return (remove, keep_rollback): lists of image dicts.
 
     images: `docker image inspect` dicts; used_ids: image ids of all containers (any state);
-    first_unused: id -> ISO time the image was first seen unused (None = ignore the wait).
+    first_unused: id -> ISO time the image was first seen unused (None = ignore the wait,
+    keep every rollback image). A rollback image unused for `rollback_days` is removed too.
     """
     newest_used = {}
     for img in images:
@@ -58,6 +65,10 @@ def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS):
         if img["Created"] < newest_used[r] and (r not in rollback
                                                 or img["Created"] > rollback[r]["Created"]):
             rollback[r] = img
+    if first_unused is not None:
+        rollback = {r: i for r, i in rollback.items()
+                    if not first_unused.get(i["Id"])
+                    or now - dt.datetime.fromisoformat(first_unused[i["Id"]]) < dt.timedelta(days=rollback_days) - SLACK}
     keep = {i["Id"] for i in rollback.values()}
     remove = []
     for img in images:
@@ -65,7 +76,7 @@ def plan(images, used_ids, first_unused, now, wait_days=WAIT_DAYS):
             continue
         if first_unused is not None:
             seen = first_unused.get(img["Id"])
-            if not seen or now - dt.datetime.fromisoformat(seen) < dt.timedelta(days=wait_days):
+            if not seen or now - dt.datetime.fromisoformat(seen) < dt.timedelta(days=wait_days) - SLACK:
                 continue
         remove.append(img)
     return remove, list(rollback.values())
