@@ -11,7 +11,8 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    A<n> (n = bullet order, the same numbering as the review rows A1..An). Each needs an
    evidence line `A<n>: …` (or `A1, A3: …`) in a section „Weryfikacja” of the PR body or
    the session report, holding a `command`/result in backticks, a commit SHA, or
-   `N/A: <reason>` (a criterion that needs a host or a live run).
+   `N/A: <reason>` (a criterion that needs a host or a live run; `N/A` is
+   case-sensitive, so the Polish word „na” is no evidence).
 3. Card delta (OpenSpec): a PR that changes an OKF card (`.ai/okf/**.md`, not `index.md`)
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
    each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. Whether
@@ -45,7 +46,7 @@ MARKER = re.compile(r"\[NIEJASNE\b[^\]]*\]?", re.I)
 EVID_LINE = re.compile(r"^\s*(?:[*+-]|\d+[.)])?\s*\**\s*(A\d+(?:\s*(?:,|i)\s*A\d+)*)\s*\**\s*[:.)–—-]\s*(.*)$")
 SHA = re.compile(r"\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
 CODE = re.compile(r"`[^`\s][^`]*`")
-NA = re.compile(r"\bN/?A\b\s*[:(,–—-]?\s*\S.{2,}", re.I)
+NA = re.compile(r"(?<![\w/])N/A(?![\w/])\s*[:(–—-]\s*\S.{2,}")  # case-sensitive: „na” is Polish
 
 
 def heading(line):
@@ -94,6 +95,9 @@ def open_questions(issue):
     return [m.group(0) for line in sections(issue, QUESTIONS) for m in MARKER.finditer(line)]
 
 
+SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
+
+
 def has_evidence(text):
     return bool(CODE.search(text) or SHA.search(text) or NA.search(text))
 
@@ -113,6 +117,8 @@ def changed_cards(files):
     cards = []
     for f in files:
         f = f.strip()
+        if not SAFE_PATH.fullmatch(f):  # findings go into a trusted header: no author prose
+            continue
         if (f.startswith(".ai/okf/") and f.endswith(".md") and f != ".ai/okf/index.md") or \
                 re.fullmatch(r"\.ai/cezar/services/[^/]+/card\.md", f):
             cards.append(f)
@@ -145,16 +151,18 @@ def delta_findings(texts, files):
 
 def findings(issue, texts=None, files=None, questions_only=False):
     """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths."""
-    out = ["E: open question in „Pytania otwarte”: %s" % q for q in open_questions(issue)]
+    # Findings carry only this script's text, never issue or PR prose: pr-review puts them
+    # into the trusted task header (HOM-611 review). The reviewer reads the text in the issue.
+    out = ["E: open question %d in „Pytania otwarte” (`[NIEJASNE` marker)" % n
+           for n, _ in enumerate(open_questions(issue), 1)]
     if questions_only:
         return out
     texts = [t for t in (texts or []) if t]
     have = evidenced(texts)
-    for n, c in enumerate(criteria(issue), 1):
+    for n, _ in enumerate(criteria(issue), 1):
         if n not in have:
-            short = c if len(c) <= 120 else c[:117] + "..."
-            out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; N/A only "
-                       "with a reason): %s" % (n, short))
+            out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
+                       "`N/A: <reason>` only for a host criterion)" % n)
     return out + delta_findings(texts, files or [])
 
 
