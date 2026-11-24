@@ -438,6 +438,15 @@ def pairs(merges):
 
 
 class OwnTransfers(unittest.TestCase):
+    def test_pair_boundaries(self):
+        # WF-06 (HOM-532): same grosze, same currency, PAIR_DAYS apart is still a pair
+        d0 = datetime.date(2026, 11, 16)
+        a = {"gr": 50000, "waluta": "PLN", "data": d0}
+        self.assertTrue(e.near(a, dict(a, data=d0 + datetime.timedelta(days=e.PAIR_DAYS))))
+        self.assertFalse(e.near(a, dict(a, data=d0 + datetime.timedelta(days=e.PAIR_DAYS + 1))))
+        self.assertFalse(e.near(a, dict(a, waluta="EUR")))
+        self.assertFalse(e.near(a, dict(a, gr=50001)))
+
     def test_hints(self):
         self.assertEqual(e.account_hints("PKO Bank Polski", {"name": "PKO BP – karta kredytowa *1692"}), {"pko", "1692"})
         self.assertEqual(e.account_hints("Revolut", {"name": "Revolut – PLN", "iban": "LT12 3456 7890 1234 5678"}),

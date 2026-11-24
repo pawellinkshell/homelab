@@ -15,6 +15,8 @@ services:
     volumes:
       - ./piper-data:/data
     # Healthcheck jest w obrazie (wyoming_piper.health_check).
+    mem_limit: 512m  # HOM-542: 234 MB in use 24.11
+    mem_reservation: 256m
     restart: unless-stopped
     labels:
       wud.tag.include: '^\d+\.\d+\.\d+$$'
@@ -47,6 +49,8 @@ services:
       timeout: 10s
       start_period: 15m
       retries: 3
+    mem_limit: 768m  # HOM-542: 197 MB in use 24.11
+    mem_reservation: 256m
     restart: unless-stopped
     labels:
       wud.tag.include: '^1\.4\.\d+$$'

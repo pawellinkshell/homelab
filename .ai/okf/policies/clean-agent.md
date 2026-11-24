@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T02:30:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -27,9 +27,9 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 
 ## Enforced by
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
-- M3: gitleaks in CI, `check_secrets.py`; outgoing text: gap HOM-524.
+- M3: gitleaks in CI, `check_secrets.py`; outgoing text: PreToolUse hook `.claude/hooks/sekrety-wychodzace.py` (HOM-524, CT 103 `.claude/settings.json`) denies `gh pr|issue create|edit|comment|review`, `gh api`, `scripts/agent/linear comment|create|update` and MCP Linear `save_comment`/`save_issue` when the text or a `--body-file`/`-F`/`-f` file has a value matching `VALUE_RULES` in `check_secrets.py`; names, paths, `$X`, `{{HOMEPAGE_VAR_X}}` pass. Tests `.claude/hooks/test_sekrety_wychodzace.py`.
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
-- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: gap HOM-525.
+- M5: `pr-review` per SHA; PR text: `scripts/checks/check_pr_ci_claim.py` (a paragraph with „CI zielone” / „all checks passed” names the head SHA; step in „Etykiety PR” from main once the owner applies the workflow diff, HOM-526). M7: review limit; repeated error: PostToolUseFailure hook `.claude/hooks/powtorka-bledu.py` (HOM-525, CT 103 `.claude/settings.json`) warns on the 3rd identical failed Bash call (command + normalized output tail) with an unchanged git tree, the 4th for a transient error; warning only. Tests `.claude/hooks/test_powtorka_bledu.py`.
 - M6: text only; checked by the owner and the review.
 
 ## Check
