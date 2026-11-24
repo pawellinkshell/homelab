@@ -517,3 +517,8 @@ li.hl-bank[data-level="2"] .hl-bank-icon img.hl-logo { box-shadow: 0 0 0 2px rgb
 li.hl-bank .hl-bank-val[data-level="nowe"] { color: rgb(52 211 153); }
 li.hl-bank .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
 li.hl-bank .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
+/* Kafelek „Enable Banking — panel” (HOM-538): lista banków ze zgodą i ich kont. */
+img.hl-logo.hl-logo-sm { width: 20px; height: 20px; border-radius: 5px; }
+.hl-eb .hl-bank-val[data-level="1"] { color: rgb(251 191 36); }
+.hl-eb .hl-bank-val[data-level="2"] { color: rgb(248 113 113); }
+.hl-eb .hl-eb-konto { padding-top: 1px; padding-bottom: 1px; opacity: 0.85; }

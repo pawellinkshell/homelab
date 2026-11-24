@@ -108,6 +108,17 @@ class BankTiles(FinanceTile):
         out = self.banks({"ing": entry()}, now=NOW + 2 * 86400)
         self.assertEqual((out["ing"]["stan"], out["ing"]["powod"]), ("❌", "brak dziennego pobrania"))
 
+    def test_accounts_for_the_enable_banking_tile(self):
+        """HOM-538: Firefly account names, at most the last 4 digits."""
+        with open(os.path.join(self.tmp.name, "eb-sync.json"), "w") as f:
+            json.dump({"ts": RUN, "banki": {"ing": entry(), "pko": entry("PKO BP")},
+                       "konta": {"ing": [{"konto": "ING Direct", "koncowka": "4444"},
+                                         {"konto": "Stare 1234 5678 9012", "koncowka": ""},
+                                         {"konto": "Konto …4444", "koncowka": "4444"}]}}, f)
+        out = {b["id"]: b for b in self.h.fin_banks(NOW)["banki"]}
+        self.assertEqual(out["ing"]["konta"], ["ING Direct · …4444", "Stare …9012", "Konto …4444"])
+        self.assertEqual(out["pko"]["konta"], [])
+
 
 class Logos(unittest.TestCase):
     """GET /logo/<id>.svg (HOM-536/537): local logos, one pattern, fallback for unknown banks."""

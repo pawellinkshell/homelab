@@ -206,6 +206,18 @@ def fin_reason(b):
     return first if len(first) <= 60 else first[:57] + "…"
 
 
+def fin_accounts(rows):
+    """Linked accounts of one bank for tile „Enable Banking” (HOM-538): Firefly account name and
+    at most the last 4 digits; bank-sync writes only these, this is a second guard."""
+    out = []
+    for r in rows or []:
+        name = re.sub(r"\d[\d ]{6,}\d", lambda m: "…" + re.sub(r"\D", "", m.group(0))[-4:],
+                      str(r.get("konto") or "?"))[:80]
+        tail = re.sub(r"\D", "", str(r.get("koncowka") or ""))[-4:]
+        out.append(f"{name} · …{tail}" if tail and not name.endswith("…" + tail) else name)
+    return out
+
+
 def fin_banks(now=None):
     """Per-bank tiles on page Finanse (HOM-537): one row per bank file in bank-sync, so a newly
     connected bank shows up by itself. `id` = state key = logo file /logo/<id>.svg."""
@@ -214,6 +226,7 @@ def fin_banks(now=None):
     if not s or not s.get("ts"):
         return {"banki": []}
     out = []
+    accounts = s.get("konta") or {}
     for key, b in sorted((s.get("banki") or {}).items()):
         ts = b.get("ts") or s["ts"]
         days = fin_consent_days(b, now)
@@ -221,7 +234,8 @@ def fin_banks(now=None):
         row = {"id": key, "nazwa": b.get("nazwa") or key, "nowe": n,
                "nowe_txt": f"{n} {plural(n, 'nowa transakcja', 'nowe transakcje', 'nowych transakcji')}",
                "pobrano": time.strftime("%d.%m %H:%M", time.localtime(ts)), "zgoda_do": None, "zgoda": "",
-               "zgoda_poziom": 0, "poziom": 0, "stan": "✅", "powod": "", "blad": ""}
+               "zgoda_poziom": 0, "poziom": 0, "stan": "✅", "powod": "", "blad": "",
+               "konta": fin_accounts(accounts.get(key))}
         if days is not None:
             end = datetime.date.fromisoformat(b["zgoda_do"])
             row["zgoda_do"] = f"{end:%d.%m.%Y}"

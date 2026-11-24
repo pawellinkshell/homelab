@@ -759,11 +759,39 @@
     return li;
   }
 
+  // Kafelek „Enable Banking — panel” (HOM-538): wszystkie banki ze zgodą, pod każdym konta
+  // w Firefly (nazwa, najwyżej 4 ostatnie cyfry) i data końca zgody (⚠️ 14 dni przed końcem).
+  function consents(anchor) {
+    const card = anchor.querySelector(".service-card");
+    if (!card) return;
+    const old = card.querySelector(":scope > .hl-eb");
+    if (old && old.dataset.key === key) return;
+    if (old) old.remove();
+    const box = el("div", "flex flex-col w-full hl-eb");
+    box.dataset.key = key;
+    if (!banks.length) box.appendChild(row("Banki", "brak podłączonych"));
+    banks.forEach((b) => {
+      const head = el("div", ROW + " hl-eb-bank");
+      const who = el("div", "flex items-center gap-2 pl-1");
+      const img = logo(b.id, b.nazwa);
+      img.classList.add("hl-logo-sm");
+      who.append(img, el("span", "font-bold", b.nazwa));
+      const v = el("div", "mr-2 text-right hl-bank-val", b.zgoda ? "zgoda " + b.zgoda : "zgoda —");
+      if (b.zgoda_poziom) v.dataset.level = String(b.zgoda_poziom);
+      head.append(who, v);
+      box.appendChild(head);
+      (b.konta && b.konta.length ? b.konta : ["brak przypisanych kont"]).forEach((k) =>
+        box.appendChild(el("div", "font-thin text-xs pl-10 pr-2 hl-eb-konto", k)));
+    });
+    card.appendChild(box);
+  }
+
   function paint() {
     if (!banks) return;
     const anchor = document.querySelector(ANCHOR);
     const list = anchor && anchor.parentElement;
     if (!list) return;
+    consents(anchor);
     const have = list.querySelectorAll(":scope > li.hl-bank");
     if (list.dataset.hlBanks === key && have.length === banks.length) return;
     have.forEach((li) => li.remove());

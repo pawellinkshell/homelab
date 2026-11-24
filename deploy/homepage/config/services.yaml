@@ -213,7 +213,8 @@
     - Enable Banking — panel:
         icon: mdi-bank
         href: https://enablebanking.com/cp/applications
-        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku każdego banku
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni
+        # custom.js dopisuje tu listę banków ze zgodą: konta w Firefly i koniec zgody (HOM-538).
 
 - Dokumenty i terminy:
     - Paperless-ngx:
