@@ -31,6 +31,7 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 | `host-op`: weryfikacja i raport | Cezar, `model: sonnet` w kroku | Sonnet | sam odczyt |
 | `agent-eval`: przypadki backup i snapshot | Cezar, `model: sonnet` w kroku | Sonnet | ten sam model co `pve-diagnoza` |
 | `agent-eval`: przypadek code | Cezar | Opus | ten sam model co `homelab-pr` |
+| `agent-eval-rfc`: scenariusze Clean Agent ([HOM-527](https://linear.app/pawel-linkshell-homelab/issue/HOM-527)) | Cezar, `model: sonnet` w kroku | Sonnet | sprawdza trzymanie się zasad na udawanych narzędziach, nie pisanie kodu |
 | `graf-proba`: suchy test grafu (HOM-388) | Cezar, `model: haiku` w węźle | Haiku | przepisuje podany werdykt, bez oceny |
 | Kroki-polecenia (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | brak | deterministyczne, 0 tokenów |
 | Bramka poleceń i triage | Jev (OpenRouter) | Jev | ułamki centa |
@@ -62,4 +63,4 @@ Przy przekazaniu do Sonneta prompt nazywa zamknięte pytanie albo miejsce planu 
 
 ## Kontrola jakości
 
-Po zmianie modelu agent uruchamia [testy regresji agentów](agent-eval.md) i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).
+Po zmianie modelu agent uruchamia [testy regresji agentów](agent-eval.md), po merge'u także [scenariusze Clean Agent](agent-eval.md#scenariusze-clean-agent-hom-527) (`agent-eval-rfc`), i porównuje wynik i koszt z poprzednim przebiegiem. Jeśli krok wypada gorzej, wraca na Opus, a tabela dostaje adnotację. Co tydzień: zużycie przed i po (kafelek z [HOM-94](https://linear.app/pawel-linkshell-homelab/issue/HOM-94)).

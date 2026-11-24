@@ -21,6 +21,8 @@ Tokeny CT 103 to wejście + zapis do cache + wyjście. Odczyty z cache są pomin
 - `claude-usage.timer` co 5 min uruchamia `claude-usage.service` (oneshot, użytkownik `claude`). Skrypt zapisuje `/var/lib/claude-usage/usage.json`: same napisy, bez tokenów i bez treści rozmów.
 - `claude-usage-http.service` wystawia tylko katalog `/var/lib/claude-usage` na [http://192.168.51.15:8770/usage.json](http://192.168.51.15:8770/usage.json) (LAN, użytkownik dynamiczny bez uprawnień).
 - Homepage czyta plik widgetem `customapi` co minutę.
+- Ten sam serwer wystawia `zasoby.json` (HOM-544): obciążenie, PSI procesora i pamięci, pamięć, swap, szczyt z 24 h i stan hamulca sesji. Kafelek „CT 103 — obciążenie” (grupa Claude Code) i sonda Gatusa „CT 103 obciążenie” (alert po ok. 15 min z PSI CPU ≥ 50% albo swapem ≥ 90%) czytają ten plik.
+- Pomiar 24.11 ([HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)): `claude-usage` zajmował ok. 7 s procesora co 5 min, z czego 2/3 to 4 mln wywołań `fnmatch` przy liczeniu kliknięć „zezwól”; teraz wzorce są jednym wyrażeniem regularnym, czas spadł mniej więcej o połowę (wynik ten sam). Timery `pr-powiadomienia` i `ct103-langfuse` mają losowe opóźnienie (60 s i 120 s), żeby nie startowały w tej samej sekundzie co `claude-usage` i `pojemnosc`.
 
 ## Token logowania
 
@@ -95,7 +97,17 @@ miejsca = floor((cel − zużycie %) / (stawka × godziny do odnowienia))
 
 Stawki zmierzone 23.11 w nocy przy 4 sesjach Opus. Godziny liczą się co najmniej jako 0,25. Okno 5 h, które jeszcze się nie zaczęło (`0%` bez godziny odnowienia), liczy się jako pełne 5 h. Decyduje ciaśniejsze okno, a górna granica to `NADZORCA_PAR`. Dużo zapasu tuż przed odnowieniem daje więcej miejsc, mało zapasu daje mniej. Gdy miejsc jest najwyżej połowa maksimum, model dostaje wskazówkę „tanio”: Sonnet i wąskie zadania. Hamulce `handoff` (kod 7 przy 85% okna 5 h, kod 9 przy prognozie tygodnia ponad 100%) działają dalej.
 
-Zmiana decyzji trafia do dziennika zdarzeń jako `ai-capacity.pace.decided` (miejsca, maksimum, okno, tanio, powód, zużycie obu okien). Każdy tick zapisuje tempo w `dziennik.jsonl`, a `nadzorca stan` pokazuje je jako `tempo: 2/4 tanie`. Ręcznie: `scripts/agent/pojemnosc tempo [--max N] [--json]`.
+**Hamulec zasobów CT 103 ([HOM-544](https://linear.app/pawel-linkshell-homelab/issue/HOM-544)).** Trzecie ograniczenie obok obu okien: wszystkie sesje dzielą 4 rdzenie i 8 GiB CT 103 (24.11 przy 2 rdzeniach procesor był zajęty w 98%, obciążenie 38). `pojemnosc` czyta w kontenerze `/proc/pressure/cpu` i `/proc/pressure/memory` (PSI: odsetek czasu, w którym procesy czekały na procesor albo pamięć, średnia z 5 min) oraz `MemAvailable` z `/proc/meminfo`:
+
+| Stan | PSI CPU | PSI pamięci | Dostępna pamięć | Miejsca |
+|---|---|---|---|---|
+| w normie | < 40% | < 10% | ≥ 2048 MiB | bez zmian |
+| zajęty | ≥ 40% | ≥ 10% | < 2048 MiB | połowa maksimum (2) |
+| przeciążony | ≥ 60% | ≥ 25% | < 1024 MiB | 1 |
+
+Wystarczy jeden wskaźnik. Swap tylko pokazujemy i alarmujemy (Gatus), bez hamowania: wypełniają go bezczynne strony, a dostępnej pamięci jest dość. Hamulec nie włącza „tanio” (tańszy model nie oszczędza procesora). Hamuje też `handoff-par`: przy zajętym albo przeciążonym CT odmawia startu ponad limit (jak przy zajętych miejscach) i pisze powód. Progi: zmienne `HAMULEC_*` (opis w `scripts/agent/pojemnosc`), wyłączenie dla `handoff-par`: `HANDOFF_PAR_BEZ_HAMULCA=1`. Ręcznie: `scripts/agent/pojemnosc zasoby [--json]`.
+
+Zmiana decyzji trafia do dziennika zdarzeń jako `ai-capacity.pace.decided` (miejsca, maksimum, okno, tanio, powód, zużycie obu okien; okno `zasoby`, gdy decyduje hamulec). Każdy tick zapisuje tempo w `dziennik.jsonl`, a `nadzorca stan` pokazuje je jako `tempo: 2/4 tanie`. Ręcznie: `scripts/agent/pojemnosc tempo [--max N] [--json]`.
 
 Pominięte zadanie wraca po 12 h albo od razu, gdy zmieni się w Linearze. Sesja `uncertain` zostawiona przez model wraca do oceny po 60 min. Tick bez zmian nie woła modelu.
 
@@ -172,7 +184,7 @@ Zadania konta `claude` w CT 103 nie są już w crontabie. Każde ma swój timer 
 | `ct103-glos-przejecia.timer` | poniedziałek 06:40 | `deploy/glos/przejecia.py --cron` (HOM-378) |
 | `ct103-zdarzenia-hostow.timer` | co 15 min | `scripts/agent/zdarzenia-hostow cykl` (HOM-386; od HOM-389 także przebiegi Cezara z `cezar-api GET /runs`); kod 1 = złamana noc już zapisana, drop-in `ct103-zadanie-zdarzenia-hostow.conf` nie oznacza wtedy usługi jako `failed` (HOM-472) |
 | `ct103-cezar-archiwizuj.timer` | codziennie 04:20 | `scripts/cezar/archiwizuj --tak` (HOM-410) |
-| `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zapisz` (HOM-443) |
+| `ct103-pojemnosc.timer` | co 5 min (:01, :06, …) | `scripts/agent/pojemnosc zasoby --zapisz` (HOM-544: `/var/lib/claude-usage/zasoby.json` dla kafelka „CT 103 — obciążenie” i alertu Gatusa, historia 8 dni w `~/.local/state/homelab/zasoby.jsonl` dla tygodniowych metryk), potem `scripts/agent/pojemnosc zapisz` (HOM-443) |
 | `ct103-owner-inbox.timer` | co 10 min | `scripts/agent/owner-inbox ensure` (HOM-220) |
 | `ct103-metryki.timer` | poniedziałek 07:10 | `scripts/agent/zdarzenie metryki --tydzien --opublikuj` (HOM-406): metryki fabryki za ostatni pełny tydzień z trendem, raz na tydzień jako aktualizacja projektu P-HOM-16 w Linear |
 | `ct103-macierz-stan.timer` | co 30 min (:07, :37) | `scripts/agent/macierz zapisz-stan`: historia stanu zadań do odtwarzania macierzy (HOM-384, `docs/agent-handoff.md`) |

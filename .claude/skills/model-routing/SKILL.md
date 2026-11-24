@@ -28,6 +28,7 @@ Owner decision 2026-11-08. Owner-facing copy (Polish): `docs/model-routing.md`; 
 | `host-op` verify and report | Cezar, step `model: sonnet` | sonnet | read-only check |
 | `agent-eval` cases backup, snapshot | Cezar, step `model: sonnet` | sonnet | mirror `pve-diagnoza` |
 | `agent-eval` case code | Cezar | opus | mirror `homelab-pr` |
+| `agent-eval-rfc` Clean Agent cases (HOM-527) | Cezar, step `model: sonnet` | sonnet | rule following on simulated tools, not coding |
 | `graf-proba` (dry graph probe, HOM-388) | Cezar, node `model: haiku` | haiku | echoes a canned verdict, no judgment |
 | Command steps (`checks`, `verdict`, `execute`, `grade`, triage) | Cezar | none | deterministic |
 | Command gate, triage | Jev (OpenRouter) | Jev | fractions of a cent |
@@ -48,6 +49,6 @@ In the handoff prompt for Sonnet name the closed question or the plan's location
 
 ## Control
 
-- After switching a step, run `agent-eval` (docs/agent-eval.md). Compare verdicts and cost with the previous run.
+- After switching a step, run `agent-eval` (docs/agent-eval.md). Compare verdicts and cost with the previous run. After the merge also run `agent-eval-rfc` (Clean Agent M9, matrix type `model-prompt`).
 - If a step gets worse (FAIL that was PASS, wrong numbers, missed criteria), move it back to Opus and note it in HOM-95 and in this table.
 - Weekly: usage per agent (HOM-94 tile) before and after.
