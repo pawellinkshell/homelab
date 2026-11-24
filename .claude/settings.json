@@ -63,7 +63,7 @@
         ]
       },
       {
-        "matcher": "Bash|mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Linear__save_issue",
+        "matcher": "Bash|mcp__.*[Ll]inear__save_(comment|issue)",
         "hooks": [
           {
             "type": "command",
