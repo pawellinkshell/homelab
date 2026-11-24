@@ -5,15 +5,17 @@ description: How to report to and ask the owner: Polish, full commands, full lin
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T10:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T15:30:00Z}
 sources:
   - {id: HOM-220, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-220"}
+  - {id: HOM-564, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-564"}
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
 ---
 # Policy: Talking to the owner
 
 ## Rules
 - Never ask „may I start / do X”: decide, act, report afterwards; note defaults taken in Linear. Ask only for real blockers (merge of class C, toggle, router, secret, account, decision).
+- A merge ask (class C) only after the Cezar review `VERDICT: pass` and green CI of the PR head, and the ask states both (e.g. „Recenzja Cezara PASS, CI zielone (commit abc1234)”); never „scal po zielonym CI” (HOM-564, PR #602). `owner-inbox check` enforces it.
 - Every ask: one Linear comment „**Dla właściciela**” (shape in CLAUDE.md), checked with `scripts/agent/owner-inbox check -`, label `czeka-na-właściciela`.
 - Walkthroughs: every command in full, in order, one code block per step (`pct enter`, `su -`, `exit` too); never „the command from HOM-xx”. One `read -rs` per secret, no loops. Full paths for `/usr/local/sbin` scripts inside `pct enter`.
 - Any HOM issue the owner must act on: full Linear link (`https://linear.app/pawel-linkshell-homelab/issue/HOM-xx`).

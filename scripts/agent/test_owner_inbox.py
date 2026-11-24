@@ -14,7 +14,7 @@ from unittest import mock
 SCRIPT = Path(__file__).with_name("owner-inbox")
 
 GOOD = """**Dla właściciela**
-**Co:** scal PR #5.
+**Co:** scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).
 **Po co:** bez scalenia skrzynka nie działa.
 **Kroki:**
 1. Otwórz https://github.com/x/y/pull/5 i kliknij „Merge pull request”.
@@ -79,6 +79,15 @@ class OwnerInboxTest(unittest.TestCase):
         body = GOOD.replace("PR ma status Merged.", "PR ma status Merged, docs/ nie potrzebne.")
         self.assertTrue(self.m.lint_body(body))           # a bare docs/ path is flagged
         self.assertEqual(self.m.lint_body(GOOD.replace("x/y", "docs-site/y")), [])
+
+    def test_merge_ask_needs_review_pass_and_green_ci(self):  # HOM-564
+        bare = GOOD.replace(" Recenzja Cezara PASS, CI zielone (commit abc1234).", " Scal po zielonym CI.")
+        self.assertTrue(any("review PASS" in e for e in self.m.lint_body(bare)))
+        no_ci = GOOD.replace("CI zielone", "testy ok")
+        self.assertTrue(any("review PASS" in e for e in self.m.lint_body(no_ci)))
+        other = GOOD.replace("scal PR #5. Recenzja Cezara PASS, CI zielone (commit abc1234).", "włącz przełącznik.")
+        other = other.replace("kliknij „Merge pull request”", "kliknij przełącznik")
+        self.assertEqual(self.m.lint_body(other), [])           # „bez scalenia” in Po co is no ask
 
     def test_no_ask(self):
         self.assertEqual(self.m.lint_body(None), ["no comment starting with **Dla właściciela**"])

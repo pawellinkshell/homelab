@@ -427,5 +427,71 @@ class OkfMerge(unittest.TestCase):
             self.assertIn("line 2 main", text)
 
 
+class ReviewSweep(unittest.TestCase):
+    """HOM-564: every PR gets a Cezar review, drafts and worktree-* branches too (PR #602)."""
+    GREEN = [run("h" * 40, "success")]
+    LATER = NOW + pp.REVIEW_AFTER_MIN * 60
+
+    def plan(self, state, prs, reviewed=(), now=None):
+        return [(p["number"], i) for p, i in
+                pp.review_plan(state, prs, self.GREEN, set(reviewed), now or self.LATER)]
+
+    def test_draft_worktree_branch_reviewed_after_grace(self):
+        prs, state = [pr(602, draft=True, branch="worktree-hom-562")], {}
+        self.assertEqual(self.plan(state, prs, now=NOW), [])          # first sight: grace starts
+        self.assertEqual(self.plan(state, prs), [(602, "HOM-602")])
+
+    def test_skips_reviewed_red_renovate(self):
+        state = {}
+        prs = [pr(1), pr(2, who=BOT), pr(3, sha="r" * 40)]
+        self.plan(state, prs, reviewed={1}, now=NOW)
+        self.assertEqual(self.plan(state, prs, reviewed={1}), [])
+
+    def test_issue_from_body_or_none(self):
+        p = pr(5)
+        p["title"], p["body"] = "Bez numeru", "Closes HOM-77"
+        q = pr(6)
+        q["title"] = "Bez numeru"
+        state = {}
+        self.plan(state, [p, q], now=NOW)
+        self.assertEqual(self.plan(state, [p, q]), [(5, "HOM-77"), (6, None)])
+
+    def test_sweep_marks_once_and_retries_failures(self):
+        calls = []
+
+        def start(p, issue):
+            calls.append((p["number"], bool(p.get("isDraft"))))
+            return (p["number"] != 8), ("started abcd1234" if p["number"] != 8 else "pr-review exit 3")
+        prs, state = [pr(7, draft=True, branch="worktree-hom-7"), pr(8)], {}
+        pp.review_sweep(state, prs, self.GREEN, NOW, reviewed=set(), start=start)
+        did = pp.review_sweep(state, prs, self.GREEN, self.LATER, reviewed=set(), start=start)
+        self.assertEqual(did, {"7": "started abcd1234", "8": "pr-review exit 3"})
+        self.assertEqual(calls, [(7, True), (8, False)])
+        pp.review_sweep(state, prs, self.GREEN, self.LATER + 60, reviewed=set(), start=start)
+        self.assertEqual(len(calls), 2)                               # 7 done, 8 waits for retry
+        later = self.LATER + pp.REVIEW_RETRY_MIN * 60
+        pp.review_sweep(state, prs, self.GREEN, later, reviewed=set(), start=start)
+        self.assertEqual(calls[-1], (8, False))
+
+    def test_new_head_resets_and_closed_pr_forgotten(self):
+        state = {"review": {"9": {"sha": "old", "green": 0, "done": True}, "99": {"sha": "x"}}}
+        self.plan(state, [pr(9)], now=NOW)
+        self.assertEqual(state["review"], {"9": {"sha": "h" * 40, "green": NOW}})
+
+    def test_ledger_reviewed_prs(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            for t, d in (("REVIEW_FAIL", {"pr": 3}), ("REVIEW_PASS", {"pr": "4"}),
+                         ("CI_FAILED", {"pr": 5}), ("REVIEW_PASS", {})):
+                f.write(json.dumps({"type": t, "data": d}) + "\n")
+            f.write("broken\n")
+        try:
+            self.assertEqual(pp.reviewed_prs(f.name), {3, 4})
+        finally:
+            os.remove(f.name)
+
+    def test_start_review_no_issue_is_handled(self):
+        self.assertEqual(pp.start_review(pr(1), None), (True, "no HOM-xx"))
+
+
 if __name__ == "__main__":
     unittest.main()

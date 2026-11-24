@@ -17,7 +17,8 @@ Ask shape (Polish, one comment, owner-facing):
     **Jak sprawdzić:** what the owner sees when it worked.
     **Co agent zrobi potem:** the next agent step once it is done.
 
-No references to docs/ (everything needed is in the comment). Secrets: only a `read -rs`
+No references to docs/ (everything needed is in the comment). A merge ask (class C) is posted only
+after the Cezar review PASS and green CI of the PR head and names both (HOM-564). Secrets: only a `read -rs`
 command to paste, never a value in chat.
 
 Usage:
@@ -67,6 +68,10 @@ RESTART_AFTER = 12                  # full renders before the inbox session repl
 ISSUE_RE = re.compile(r"^HOM-\d{1,5}$")
 SECTIONS = ("Co", "Po co", "Kroki", "Jak sprawdzić", "Co agent zrobi potem")
 DOCS_REF = re.compile(r"(?<![\w-])docs/|\b(?:patrz|zobacz|see)\s+(?:dokumentacj|docs)", re.I)
+# HOM-564: a merge ask comes only after a Cezar review PASS and green CI of the head, and says so.
+MERGE_ASK = re.compile(r"\bscal\w*|merge pull request", re.I)
+REVIEW_PASS = re.compile(r"recenzj\w*[^\n]{0,60}\bPASS\b|VERDICT:\s*pass|recenzja:pass", re.I)
+CI_GREEN = re.compile(r"\bCI\b[^\n]{0,40}zielon|zielon\w*[^\n]{0,20}\bCI\b", re.I)
 
 
 def _load_linear():
@@ -141,6 +146,10 @@ def lint_body(body):
         errs.append("**Kroki:** needs numbered steps (1. …)")
     if DOCS_REF.search(body):
         errs.append("refers to docs/: put the commands and click targets in the comment itself")
+    asks_merge = MERGE_ASK.search(s.get("Co", "") + "\n" + s.get("Kroki", ""))
+    if asks_merge and not (REVIEW_PASS.search(body) and CI_GREEN.search(body)):
+        errs.append("merge ask: ask only after the Cezar review PASS and green CI of the head, and "
+                    "state both (e.g. „Recenzja Cezara PASS, CI zielone (commit abc1234)”; HOM-564)")
     return errs
 
 
