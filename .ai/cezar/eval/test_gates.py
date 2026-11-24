@@ -129,6 +129,54 @@ class Post(unittest.TestCase):
         def call(q, v):
             return None, "no Linear key at /x: report only in this run"
         self.assertTrue(gates.post(self.CFG, "x", call).startswith("no Linear key"))
+    def fake(self, create_err=None, refuse=False):
+        """Linear stand-in: issues and fallback comments stored; create may time out after the write."""
+        st = {"issues": [], "comments": []}
+
+        def call(q, v):
+            if "issues(filter" in q:
+                m = v["f"]["description"]["contains"]
+                return {"data": {"issues": {"nodes": [i for i in st["issues"] if m in i["description"]]}}}, None
+            if "issueCreate" in q:
+                if refuse:
+                    return {"errors": [{"message": "forbidden"}]}, None
+                st["issues"].append({"identifier": "HOM-%d" % (900 + len(st["issues"])), "description": v["d"]})
+                if create_err:
+                    return None, create_err
+                return {"data": {"issueCreate": {"success": True, "issue": st["issues"][-1]}}}, None
+            if "comments(first" in q:
+                return {"data": {"issue": {"comments": {"nodes": [{"body": b} for b in st["comments"]]}}}}, None
+            if "commentCreate" in q:
+                st["comments"].append(v["b"])
+                return {"data": {"commentCreate": {"success": True}}}, None
+            raise AssertionError(q)
+        return call, st
+
+    def test_key_one_issue_after_timeout(self):
+        """HOM-548: a timeout after the write and a rerun with the same key give one issue."""
+        call, st = self.fake(create_err="Linear error: timed out")
+        self.assertIn("result unknown", gates.post(self.CFG, "x", call, key="bramki:2026-W48"))
+        self.assertEqual((len(st["issues"]), st["comments"]), (1, []))
+        self.assertEqual(gates.post(self.CFG, "x", call, key="bramki:2026-W48"), "exists HOM-900 (key bramki:2026-W48)")
+        self.assertEqual(len(st["issues"]), 1)
+        self.assertTrue(st["issues"][0]["description"].endswith("`agent-key: bramki:2026-W48`"))
+
+    def test_key_fallback_comment_once(self):
+        call, st = self.fake(refuse=True)
+        self.assertIn("commented on HOM-133", gates.post(self.CFG, "x", call, key="bramki:2026-W48"))
+        self.assertIn("already commented", gates.post(self.CFG, "x", call, key="bramki:2026-W48"))
+        self.assertEqual(len(st["comments"]), 1)
+
+    def test_key_search_error_writes_nothing(self):
+        def call(q, v):
+            if "issues(filter" in q:
+                return None, "Linear error: timed out"
+            raise AssertionError("no write after a failed search")
+        self.assertIn("result unknown", gates.post(self.CFG, "x", call, key="k"))
+
+    def test_week_key(self):
+        self.assertEqual(gates.week_key(gates.dt.date(2026, 11, 24)), "bramki:2026-W48")
+
 
 
 class RealSet(unittest.TestCase):

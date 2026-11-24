@@ -212,6 +212,50 @@ class LinearTest(unittest.TestCase):
         self.assertEqual(len(posted), 1)
         self.assertEqual(self.run_cli("comment", "HOM-1", "x", "--key", "bad key")[0], 2)
 
+    def test_create_key_creates_once_and_after_timeout(self):
+        """HOM-548: same --key twice = one issue; a timeout after the write does not create a second."""
+        created = []
+        state = {"timeout": True}
+
+        def fake_post(query, variables, _orig=self.m._post):
+            if "issues(filter: $f" in query:
+                self.calls.append((query, variables))
+                needle = variables["f"]["description"]["contains"]
+                return {"data": {"issues": {"nodes": [
+                    {"identifier": f"HOM-{50 + n}", "url": f"u{n}", "description": d}
+                    for n, d in enumerate(created) if needle in d]}}}
+            if "issueCreate" in query:
+                self.calls.append((query, variables))
+                created.append(variables["i"]["description"])
+                if state.pop("timeout", False):
+                    raise self.m.Fail(3, "network error: timed out")
+                return {"data": {"issueCreate": {"success": True, "issue": {
+                    "identifier": f"HOM-{49 + len(created)}", "url": "new"}}}}
+            return _orig(query, variables)
+
+        self.m._post = fake_post
+        code, _, err = self.run_cli("create", "--title", "Nocna kopia", "--description", "D",
+                                    "--key", "kopia:2026-11-24")
+        self.assertEqual(code, 3)
+        self.assertIn("result unknown", err)
+        self.assertEqual(created, ["D\n\n`agent-key: kopia:2026-11-24`"])
+        code, out, err = self.run_cli("create", "--title", "Nocna kopia", "--description", "D",
+                                      "--key", "kopia:2026-11-24")
+        self.assertEqual((code, out.strip()), (0, "HOM-50 u0"))
+        self.assertIn("already exists", err)
+        self.assertEqual(len(created), 1)
+        code, out, _ = self.run_cli("create", "--title", "Inna", "--key", "kopia:2026-11-25")
+        self.assertEqual(code, 0)
+        self.assertEqual(created[1], "`agent-key: kopia:2026-11-25`")
+        self.assertEqual(self.run_cli("create", "--title", "x", "--key", "bad key")[0], 2)
+
+    def test_create_key_unreadable_does_not_write(self):
+        self.respond("issues(filter: $f", {"errors": [{"message": "timeout"}]})
+        code, _, err = self.run_cli("create", "--title", "X", "--key", "k1")
+        self.assertEqual(code, 5)
+        self.assertIn("result unknown", err)
+        self.assertFalse([q for q, _ in self.calls if "issueCreate" in q])
+
     def test_comment_key_unreadable_does_not_write(self):
         self.respond("comments(first: 250)", {"errors": [{"message": "timeout"}]})
         code, _, err = self.run_cli("comment", "HOM-1", "Checkpoint", "--key", "k1")

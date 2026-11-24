@@ -20,7 +20,8 @@ Usage:
     scripts/agent/linear comment HOM-174 -f F --key K   # idempotent: one comment per key (HOM-523)
     scripts/agent/linear comment HOM-174 -f F --raport  # final report: refuse unless `raport check` passes (HOM-550)
     scripts/agent/linear create --title T (--description TEXT | -f FILE) [--label L ...]
-                                [--project P] [--state S] [--assignee me]
+                                [--project P] [--state S] [--assignee me] [--key K]
+                                # --key: idempotent, one issue per key (HOM-548)
     scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
                                 [--title T] [-f FILE] [--assignee me]
     (create and update also take: --parent HOM-x --priority 0-4 --due YYYY-MM-DD
@@ -34,7 +35,9 @@ Usage:
 (backlog, unstarted, started, completed, canceled). A label is its name or
 "Group/name" (Obszar/backup). --project matches a project name part or its slug id.
 
-Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key file.
+Exit codes: 0 ok, 2 bad usage or unknown name, 3 API or network error, 4 no key file,
+5 --key given but existing comments/issues unreadable (nothing written, result unknown),
+6 --raport report rejected.
 """
 import argparse
 import json
@@ -258,6 +261,28 @@ def _key_marker(key):
     return f"`agent-key: {key}`"
 
 
+def _check_key(key):
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", key):
+        raise Fail(2, "--key: letters, digits and ._:- only, at most 80")
+    return _key_marker(key)
+
+
+def _existing_issue(marker):
+    """`IDENT URL` of a team issue (any state, archived too) whose description carries `marker`,
+    or None. A failed read raises Fail 5 (HOM-548)."""
+    q = """query($f: IssueFilter) { issues(filter: $f, first: 5, includeArchived: true) {
+      nodes { identifier url description } } }"""
+    f = {"team": {"key": {"eq": TEAM}}, "description": {"contains": marker}}
+    try:
+        nodes = gql(q, {"f": f})["issues"]["nodes"]
+    except (Fail, KeyError, TypeError) as e:
+        raise Fail(5, f"cannot search issues ({e}); result unknown, not writing; rerun with the same --key")
+    for i in nodes:
+        if marker in (i.get("description") or ""):
+            return f'{i["identifier"]} {i.get("url") or "?"}'
+    return None
+
+
 def _existing_comment(ident, marker):
     """URL of the issue comment carrying `marker`, or None. A failed read raises Fail 5."""
     q = """query($id: String!) { issue(id: $id) { comments(first: 250) { nodes { url body } } } }"""
@@ -297,9 +322,7 @@ def cmd_comment(a):
             raise Fail(6, "report rejected, nothing written (scripts/raport/raport check):\n  "
                        + "\n  ".join(problems))
     if a.key:
-        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", a.key):
-            raise Fail(2, "--key: letters, digits and ._:- only, at most 80")
-        marker = _key_marker(a.key)
+        marker = _check_key(a.key)
         url = _existing_comment(a.id, marker)
         if url:
             print(f"linear: comment with key {a.key} already exists, not writing", file=sys.stderr)
@@ -372,8 +395,19 @@ def cmd_label_create(a):
 
 
 def cmd_create(a):
+    """Create an issue. With --key (Clean AI Workflow WF-07, HOM-548) the description ends with a
+    key marker and the issue is created only if no team issue carries that marker yet; a hit
+    prints the existing `IDENT URL` (exit 0). Exit 5: search failed, nothing written."""
     inp = {"teamId": team()["id"], "title": a.title}
     desc = _text(a.description, a.file)
+    if a.key:
+        marker = _check_key(a.key)
+        found = _existing_issue(marker)
+        if found:
+            print(f"linear: issue with key {a.key} already exists, not writing", file=sys.stderr)
+            print(found)
+            return
+        desc = ((desc or "").rstrip("\n") + "\n\n" + marker).lstrip("\n")
     if desc:
         inp["description"] = desc
     if a.label:
@@ -386,7 +420,12 @@ def cmd_create(a):
         inp["assigneeId"] = viewer_id() if a.assignee == "me" else a.assignee
     _common(a, inp)
     q = "mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { identifier url } } }"
-    i = gql(q, {"i": inp})["issueCreate"]["issue"]
+    try:
+        i = gql(q, {"i": inp})["issueCreate"]["issue"]
+    except Fail as e:
+        if a.key and e.code == 3:
+            raise Fail(3, f"{e}; result unknown: rerun with the same --key, it creates only if missing")
+        raise
     _relations(a, i["identifier"])
     _links(a, i["identifier"])
     print(f'{i["identifier"]} {i["url"]}')
@@ -472,6 +511,7 @@ def parser():
     s.add_argument("--project")
     s.add_argument("--state")
     s.add_argument("--assignee", help="'me' or a user id")
+    s.add_argument("--key", help="idempotency key: create only if no issue has it (HOM-548)")
     _extras(s)
     s.set_defaults(fn=cmd_create)
 

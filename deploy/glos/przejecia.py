@@ -414,7 +414,7 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
         out = _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "create",
                             "--title", f"Głos: słownik z dziennika przejęć, tydzień {tyg}", "-f", f.name,
                             "--label", "Obszar/smart-home", "--label", "Improvement", "--state", "Todo",
-                            "--related", "HOM-378"]), "linear create")
+                            "--related", "HOM-378", "--key", f"przejecia:{tyg}"]), "linear create")
     finally:
         os.unlink(f.name)
     m = re.search(r"HOM-\d+", out)
@@ -423,11 +423,13 @@ def utworz_zadanie(tyg, n_dop, n_reszta):
     return m.group(0)
 
 
-def skomentuj(issue, tekst):
+def skomentuj(issue, tekst, klucz):
+    """`linear comment --key` (HOM-523): a rerun of the same week does not repeat the comment."""
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(tekst)
     try:
-        _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "comment", issue, "-f", f.name]), "linear comment")
+        _sprawdz(run([os.path.join(REPO, "scripts/agent/linear"), "comment", issue, "-f", f.name,
+                      "--key", klucz]), "linear comment")
     finally:
         os.unlink(f.name)
 
@@ -517,16 +519,16 @@ def uruchom(dziennik_tekst, proba, teraz=None):
         log("brak nowych pozycji: nic do zrobienia")
         return 0
     tyg = tydzien(teraz)
-    issue = utworz_zadanie(tyg, len(dopisane), len(reszta))
+    issue = utworz_zadanie(tyg, len(dopisane), len(reszta))  # --key przejecia:<tyg> (HOM-548)
     pr_url, ha_zmiana = "", False
     if dopisane:
         try:
             pr_url, ha_zmiana = otworz_pr(issue, s_nowy, dopisane, tyg)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             skomentuj(issue, f"PR nie powstał: {e}. Lista poniżej, wpisy do dopisania ręcznie.\n\n"
-                      + komentarz(dopisane, reszta, "(brak)", pojedyncze))
+                      + komentarz(dopisane, reszta, "(brak)", pojedyncze), f"przejecia:{tyg}:bez-pr")
             raise
-    skomentuj(issue, komentarz(dopisane, reszta, pr_url, pojedyncze))
+    skomentuj(issue, komentarz(dopisane, reszta, pr_url, pojedyncze), f"przejecia:{tyg}:lista")
     dzis = teraz.date().isoformat()
     stan.setdefault("zgloszone", {}).update({t: dzis for t, _, _ in dopisane + reszta})
     zapisz_stan(stan, teraz)

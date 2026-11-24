@@ -589,5 +589,43 @@ class EndToEnd(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class PostKey(unittest.TestCase):
+    """HOM-548: the eval comment with a key is written once, also after a timeout after the write."""
+
+    def setUp(self):
+        fd, self.tok = tempfile.mkstemp()
+        os.write(fd, b"t")
+        os.close(fd)
+        self.orig, grade.LINEAR_KEY = grade.LINEAR_KEY, self.tok
+
+    def tearDown(self):
+        grade.LINEAR_KEY = self.orig
+        os.unlink(self.tok)
+
+    def test_same_key_one_comment(self):
+        bodies, st = [], {"timeout": True}
+
+        def call(token, q, v):
+            if "comments(first" in q:
+                return {"data": {"issue": {"comments": {"nodes": [{"body": b} for b in bodies]}}}}
+            bodies.append(v["b"])
+            if st.pop("timeout", False):
+                raise TimeoutError("timed out")
+            return {"data": {"commentCreate": {"success": True}}}
+        self.assertIn("result unknown", grade.post_linear("i", "r", key="eval:base:1", call=call))
+        self.assertEqual(grade.post_linear("i", "r", key="eval:base:1", call=call),
+                         "posted to Linear (already, key eval:base:1)")
+        self.assertEqual(bodies, ["r\n\n`agent-key: eval:base:1`"])
+        self.assertEqual(grade.post_linear("i", "r", key="eval:base:2", call=call), "posted to Linear")
+        self.assertEqual(len(bodies), 2)
+
+    def test_unreadable_comments_write_nothing(self):
+        def call(token, q, v):
+            if "comments(first" in q:
+                raise TimeoutError("timed out")
+            raise AssertionError("no write after a failed read")
+        self.assertIn("nothing written", grade.post_linear("i", "r", key="k", call=call))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

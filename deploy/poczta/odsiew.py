@@ -2149,8 +2149,19 @@ def komentarz_przegladu(tydzien, szum, nowi, wazne, etykiety, model=PRZEGLAD_MOD
     return "\n".join(lines)
 
 
-def do_linear(tekst, zadanie=None, post=None):
-    """Comment on the standing issue. None on success, else the reason."""
+def _linear_zapytanie(token, query, variables, post=None):
+    req = urllib.request.Request(LINEAR_URL, data=json.dumps({"query": query, "variables": variables}).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": token})
+    with (post or urllib.request.urlopen)(req, timeout=30) as r:
+        return json.loads(r.read().decode() or "{}")
+
+
+def do_linear(tekst, zadanie=None, post=None, klucz=None):
+    """Comment on the standing issue. None on success, else the reason.
+
+    With `klucz` (HOM-548, the marker of `scripts/agent/linear comment --key`) the comment is
+    written only if the issue has none with that marker yet: a retry after a network error (up
+    to PRZEGLAD_PROBY a week) does not post a second comment. Unreadable comments = no write."""
     try:
         with open(LINEAR_PLIK, encoding="utf-8") as f:
             token = f.read().strip()
@@ -2158,13 +2169,21 @@ def do_linear(tekst, zadanie=None, post=None):
         token = ""
     if not token:
         return "brak-klucza-linear"
-    q = {"query": "mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b}){success}}",
-         "variables": {"i": zadanie or PRZEGLAD_ZADANIE, "b": tekst}}
-    req = urllib.request.Request(LINEAR_URL, data=json.dumps(q).encode(),
-                                 headers={"Content-Type": "application/json", "Authorization": token})
+    zadanie = zadanie or PRZEGLAD_ZADANIE
+    if klucz:
+        znacznik = f"`agent-key: {klucz}`"
+        try:
+            res = _linear_zapytanie(token, "query($i:String!){issue(id:$i){comments(first:250){nodes{body}}}}",
+                                    {"i": zadanie}, post)
+            wezly = res["data"]["issue"]["comments"]["nodes"]
+        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
+            return f"linear: odczyt {type(e).__name__}, wynik nieznany"
+        if any(znacznik in (w.get("body") or "") for w in wezly):
+            return None
+        tekst = tekst.rstrip("\n") + "\n\n" + znacznik
     try:
-        with (post or urllib.request.urlopen)(req, timeout=30) as r:
-            res = json.loads(r.read().decode() or "{}")
+        res = _linear_zapytanie(token, "mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b})"
+                                "{success}}", {"i": zadanie, "b": tekst}, post)
     except (urllib.error.URLError, OSError, ValueError) as e:
         return f"linear: {type(e).__name__}"
     if (((res.get("data") or {}).get("commentCreate")) or {}).get("success"):
@@ -2181,7 +2200,8 @@ def przeglad_regul(db, now, ask=None, post=None, wyslij=True):
         tekst, usage = (ask or zapytaj_claude)(PRZEGLAD_SYSTEM, dane_przegladu(szum, nowi))
         wazne, etykiety = odpowiedz_przegladu(tekst, len(szum), len(nowi))
     kom = komentarz_przegladu(tydzien, szum, nowi, wazne, etykiety)
-    blad = (post or do_linear)(kom) if wyslij else "bez-wysylki"
+    blad = ((post(kom) if post else do_linear(kom, klucz=f"odsiew:{tydzien}"))
+            if wyslij else "bez-wysylki")
     wynik = {"tydzien": tydzien, "ts": now, "szum": len(szum), "nowi": len(nowi),
              "propozycje": len({szum[i - 1]["domena"] for i in wazne}) + len(etykiety),
              "linear": blad, "zadanie": PRZEGLAD_ZADANIE_REF, "koszt": usage.get("cost"),
@@ -2325,7 +2345,7 @@ def dojazdy_kwartalne(db, now, ask=None, post=None):
     kw = wyjazdy.kwartal(now)
     try:
         zmiany, kom, usage = wyjazdy.przeglad_dojazdow(now, ask or _claude_w_sieci, NOCLEGI_MODEL)
-        blad = (post or (lambda t: do_linear(t, DOJAZDY_ZADANIE)))(kom)
+        blad = (post or (lambda t: do_linear(t, DOJAZDY_ZADANIE, klucz=f"dojazdy:{kw}")))(kom)
         wynik = {"kwartal": kw, "ts": now, "zmiany": zmiany, "linear": blad,
                  "zadanie": DOJAZDY_ZADANIE_REF, "koszt": usage.get("cost"), "komentarz": kom}
         zapisz_json(os.path.join(STAN, "dojazdy-przeglad.json"), wynik)

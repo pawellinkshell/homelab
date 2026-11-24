@@ -8,7 +8,7 @@ Type=oneshot
 User=claude
 Group=claude
 # Konto claude: klucz `ssh docker` (CT 101, grupa docker). Zostaje obraz do wycofania każdego
-# repozytorium; usuwa obrazy nieużywane od 7 dni (stan pierwszego zauważenia w StateDirectory).
+# repozytorium, najwyżej 7 dni od zastąpienia (HOM-599); usuwa obrazy nieużywane od 7 dni (stan pierwszego zauważenia w StateDirectory).
 Environment=HOME=/home/claude
 ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/sprzatanie.py
 StateDirectory=homelab-sprzatanie
