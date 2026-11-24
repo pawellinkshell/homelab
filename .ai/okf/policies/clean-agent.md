@@ -5,7 +5,7 @@ description: Mandate, data vs instructions, no secret values out, resolve unknow
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-24T15:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T18:00:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}
@@ -14,6 +14,8 @@ sources:
 # Policy: Clean Agent rules for every task
 
 Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothing extra: branch `hom-xx-*`, commit, PR (never a draft, HOM-564), two-line report.
+
+Process-level rules (gates, at most one effect, retries in workflows and timers): [clean-workflow](clean-workflow.md).
 
 ## Rules
 - **M1 Mandate.** Take goal and done-criterion from the issue („Kryteria akceptacji”). Inside the mandate act without asking: edit, test, branch, push own branch, open a PR, comment the issue, class A/B merge via `automerge`, class B deploy via `pve-op`. Stop before anything irreversible or outside it (class C merge, root-owned files, router, data of others): one owner ask ([owner-asks](owner-asks.md)). Ask once per effect class per task.
