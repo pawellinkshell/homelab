@@ -18,7 +18,8 @@ Report shape (Polish labels, Markdown):
     **Wznawia:** merge #590                 required when Status is not `gotowe`
 
 Rules: exactly one Status line with a value from the list (`zablokowane: <by what>` needs the
-reason); `gotowe` needs a commit SHA (7–40 hex) in Weryfikacja; any other status needs
+reason); `gotowe` needs a commit SHA in Weryfikacja (7–40 hex with a letter, or labelled
+„SHA …”/„commit …”; a decimal run id is not a SHA); any other status needs
 non-empty Ruch and Wznawia.
 
 Usage:
@@ -34,9 +35,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 POLICY = REPO / ".ai/okf/policies/clean-agent.md"
+_NAMES = r"(Zmiany|Weryfikacja|Otwarte|Status|Ruch|Wznawia)"
+# A section starts only with markup: `## Name`, `**Name**`, `**Name:**`, `**Name**:` or `Name:`.
+# A plain line that begins with the word („Statusy w Linearze…”) stays body text.
 SECTION_RE = re.compile(
-    r"^\s*(?:#{1,6}\s*)?\*{0,2}(Zmiany|Weryfikacja|Otwarte|Status|Ruch|Wznawia)\*{0,2}\s*:?\s*\*{0,2}\s*(.*)$")
-SHA_RE = re.compile(r"(?<![0-9a-zA-Z-])[0-9a-f]{7,40}(?![0-9a-zA-Z])")
+    r"^\s*(?:#{1,6}\s*%s(?![\w])\s*:?|\*\*%s\s*:?\s*\*\*\s*:?|%s\s*:)\s*(.*)$" % (_NAMES, _NAMES, _NAMES))
+# A SHA has a hex letter (decimal run ids do not count) or a label: „SHA 1234567”, „commit 1234567”.
+SHA_RE = re.compile(
+    r"(?<![0-9a-zA-Z-])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9a-zA-Z])"
+    r"|\b(?:SHA|sha|commit)\s*[:=]?\s*`?[0-9a-f]{7,40}(?![0-9a-zA-Z])")
 
 
 def statuses(policy_text):
@@ -61,10 +68,10 @@ def parse(body):
     for line in body.splitlines():
         m = SECTION_RE.match(line)
         if m:
-            cur = m.group(1)
+            cur = m.group(1) or m.group(2) or m.group(3)
             if cur in out:
                 dup.append(cur)
-            out[cur] = m.group(2).strip()
+            out[cur] = m.group(4).strip()
         elif cur:
             out[cur] = (out[cur] + "\n" + line).strip()
     return out, dup

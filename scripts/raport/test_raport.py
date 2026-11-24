@@ -43,6 +43,20 @@ class Check(unittest.TestCase):
         base = "**Zmiany**\n- x\n**Weryfikacja**\n- HOM-1234567 przeszło\n"
         self.assertTrue(problems("**Status:** gotowe\n", base))
 
+    def test_decimal_run_id_is_not_a_sha(self):
+        base = "**Zmiany**\n- x\n**Weryfikacja**\n- CI run 12345678901 zielony\n"
+        self.assertEqual(problems("**Status:** gotowe\n", base), ["status gotowe bez SHA w **Weryfikacja** (M5)"])
+        base = "**Zmiany**\n- x\n**Weryfikacja**\n- CI zielone, commit 1234567\n"
+        self.assertEqual(problems("**Status:** gotowe\n", base), [])
+
+    def test_body_line_starting_with_section_word_is_text(self):
+        base = "**Zmiany**\n- x\nStatusy w Linearze bez zmian\nWeryfikacja ręczna później\n**Weryfikacja**\n- abcdef1\n"
+        self.assertEqual(problems("**Status:** gotowe\n", base), [])
+        self.assertEqual(r.check("## Statusy\n" + BASE + "**Status:** gotowe\n", ALLOWED), [])
+
+    def test_plain_colon_form(self):
+        self.assertEqual(problems("Status: częściowo\nRuch: właściciel\nWznawia: merge #1\n"), [])
+
     def test_missing_status_fails(self):
         self.assertTrue(any("**Status:**" in p for p in problems("")))
 
