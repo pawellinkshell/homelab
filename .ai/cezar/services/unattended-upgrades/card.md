@@ -13,7 +13,7 @@ stale_after: "2027-02-18"
 Context „Aktualizacje” (`updates`) of domain platform. Shared update facts stay in card [updates](../../../okf/updates.md); this card does not copy them. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Host stack: `ssh pve-op deploy unattended-upgrades` pushes 4 files into all ten CTs 101–110 (CT 110 langfuse since HOM-519) (`generated.md`; HOM-420, night-only for CT 101/102/109); `install.sh` (on pve) installs the package in a new CT.
+- Host stack: `ssh pve-op deploy unattended-upgrades` pushes 4 files into CTs 101–105 and 107–110 (CT 110 langfuse since HOM-519; CT 106 left out until it exists, the deploy fails on a missing CT, HOM-560) (`generated.md`; HOM-420, night-only for CT 101/102/109); `install.sh` (on pve) installs the package in a new CT.
 - `52homelab-unattended-upgrades` clears the origins of `50unattended-upgrades` (`#clear`) and keeps only `${distro_codename}-security`; `Automatic-Reboot "false"`, removal options off.
 - Timer drop-ins: lists 05:15 (+10 min), install 05:30 (+15 min), `Persistent=false` (never catches up into the backup window).
 - Other CTs get it from their own setup: CT 106 nas, CT 107 lab (`53lab-caddy`), CT 108 bramka, CT 109 Docker origin (`53krytyczne-docker`), CT 201 from `iphone-kopia-noc`.
