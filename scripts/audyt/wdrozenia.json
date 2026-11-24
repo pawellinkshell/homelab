@@ -1,0 +1,39 @@
+{
+ "tytul": "Wdrożenia i klasa C",
+ "kolejnosc": 30,
+ "opis": "Dziś Twoje scalenie zastępuje siatkę bezpieczeństwa, której brakuje po wdrożeniu: wiele stosów nie ma smoke ani automatycznego wycofania. Plan HOM-579 najpierw daje każdemu wdrożeniu smoke, wycofanie i automatyczny start po scaleniu, a dopiero potem zmniejsza klasę C do plików z uprawnieniami agenta. Tablica niżej pokazuje, czego brakuje każdemu stosowi.",
+ "issue": "HOM-579",
+ "etapy": [
+  {"nr": 1, "odcinek": "Najpierw wdrożenia", "issue": "HOM-581", "stan": "plan",
+   "tytul": "Jeden potok wdrożenia", "opis": "diff, wdrożenie, smoke, wycofanie i zdarzenie w dzienniku, także dla komponentów hosta"},
+  {"nr": 2, "odcinek": "Najpierw wdrożenia", "issue": "HOM-582", "stan": "plan",
+   "tytul": "Samo po scaleniu", "opis": "każde scalenie wdraża się samo, nie tylko obrazy od Renovate"},
+  {"nr": 3, "odcinek": "Najpierw wdrożenia", "issue": "HOM-583", "stan": "plan",
+   "tytul": "Smoke wszędzie", "opis": "każdy stos i komponent ma kontrolę; bez niej zostaje w klasie C"},
+  {"nr": 4, "odcinek": "Potem przegląd", "issue": "HOM-584", "stan": "plan",
+   "tytul": "Klasy według ryzyka", "opis": "C tylko dla uprawnień agenta, B dla wszystkiego z wycofaniem"},
+  {"nr": 5, "odcinek": "Potem przegląd", "issue": "HOM-585", "stan": "plan",
+   "tytul": "Dzielenie PR-ów", "opis": "jeden plik C nie zatrzymuje całej zmiany"},
+  {"nr": 6, "odcinek": "Potem przegląd", "issue": "HOM-586", "stan": "plan",
+   "tytul": "Druga recenzja dla B", "opis": "niezależny głos i kontrole deterministyczne przed automatycznym scaleniem"}
+ ],
+ "uprawnienia": ["pve-op", "claude-gate", "claude-code", "zapora-agentow"],
+ "sciezki": [
+  {"wzor": "CLAUDE.md, .claude/**", "przyklad": "CLAUDE.md", "docelowo": "C", "powod": "zasady i uprawnienia agenta"},
+  {"wzor": ".github/**", "przyklad": ".github/workflows/ci.yml", "docelowo": "C", "powod": "CI i CODEOWNERS pilnują reszty"},
+  {"wzor": "scripts/agent/automerge", "przyklad": "scripts/agent/automerge", "docelowo": "C", "powod": "decyduje, co scala się samo"},
+  {"wzor": "scripts/checks/**", "przyklad": "scripts/checks/run_checks.py", "docelowo": "C", "powod": "kontrole, które musi przejść każdy PR"},
+  {"wzor": "deploy/pve-op, claude-gate, claude-code", "przyklad": "deploy/pve-op/policy.toml", "docelowo": "C", "powod": "dostęp agenta do hostów"},
+  {"wzor": "scripts/agent/** (poza automerge)", "przyklad": "scripts/agent/handoff", "docelowo": "B", "powod": "narzędzia fabryki; błąd widać w następnym przebiegu"},
+  {"wzor": "scripts/jev/**", "przyklad": "scripts/jev/triage.py", "docelowo": "B", "powod": "Jev działa po wdrożeniu z kontrolą"},
+  {"wzor": ".ai/cezar/workflows/**", "przyklad": ".ai/cezar/workflows/homelab-pr.yaml", "docelowo": "B", "powod": "przebiegi Cezara; wdrożenie ze smoke"},
+  {"wzor": ".ai/cezar/services/*/agent.yaml", "przyklad": ".ai/cezar/services/paperless/agent.yaml", "docelowo": "A", "powod": "opis agenta; uprawnienia nadaje bramka, nie ten plik"},
+  {"wzor": ".ai/cezar/services/*/invariants.yaml", "przyklad": ".ai/cezar/services/paperless/invariants.yaml", "docelowo": "A", "powod": "reguły domeny, nic nie uruchamia"},
+  {"wzor": ".ai/okf/decisions, policies", "przyklad": ".ai/okf/decisions/review-limit.md", "docelowo": "C", "powod": "Twoje decyzje i reguły pracy"},
+  {"wzor": "deploy/<komponent hosta>/**", "przyklad": "deploy/nightly-backup/nightly-backup.sh", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
+  {"wzor": "deploy/<stos>/docker-compose.yml", "przyklad": "deploy/paperless/docker-compose.yml", "docelowo": "B", "powod": "po zadaniach 1 i 3: smoke i wycofanie"},
+  {"wzor": "deploy/<stos>/** (reszta)", "przyklad": "deploy/paperless/consume.py", "docelowo": "B", "powod": "bez zmian"},
+  {"wzor": "docs/**, karty OKF", "przyklad": "docs/dokumenty.md", "docelowo": "A", "powod": "bez zmian"}
+ ],
+ "diagram": "flowchart LR\n  scal([\"Scalenie PR\"]):::auto --> wdr[\"Wdrożenie<br/>app-deploy albo deploy\"]:::auto\n  wdr --> smoke{\"Smoke\"}:::auto\n  smoke -->|\"zielone\"| ok([\"Zdarzenie: wdrożone\"]):::auto\n  smoke -->|\"❌\"| wyc[\"Wycofanie<br/>do poprzedniej kopii\"]:::auto\n  wyc --> smoke2{\"Smoke po wycofaniu\"}:::auto\n  smoke2 -->|\"zielone\"| zad[\"Zdarzenie: wycofane<br/>i zadanie w Linear\"]:::hybrid\n  smoke2 -->|\"❌\"| ty[\"Prośba do Ciebie\"]:::manual"
+}

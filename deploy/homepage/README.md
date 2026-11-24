@@ -220,8 +220,8 @@ Zakładka „Audyt” ma kafelki z małymi stronami. Każda strona opisuje jeden
 |---|---|---|
 | Kontekst | `audyt/kontekst.html` | C4 poziom 1: rodzina, właściciel, homelab i usługi spoza domu |
 | Kontenery i adresy | `audyt/kontenery.html` | C4 poziom 2: maszyny, CT i VM z adresami, Tailscale, kto z kim się łączy, tabela adresów |
-| Ciemna fabryka | `audyt/fabryka.html` | Linear → sesja → PR → CI → przegląd Cezara → merge A/B/C → `pve-op` → sprawdzenie → przekazanie sesji, z bramkami i prośbami do właściciela |
-| Przypadki użycia | `audyt/przypadki.html` (każdy przypadek pod `#id`, np. `przypadki.html#nocna-kopia`) | po jednym diagramie sekwencji: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba do właściciela |
+| Wdrożenia i klasa C | `audyt/fabryka.html` | plan [HOM-579](https://linear.app/pawel-linkshell-homelab/issue/HOM-579) (etapy 1–6), tablica: każdy folder `deploy/` z lampkami wdrożenie, smoke, wycofanie, start po scaleniu, kto scala dziś i po planie; tabela „Kto scala które pliki” (reguły `automerge`). Dawny diagram „Ciemna fabryka” jest teraz w `przypadki.html#fabryka` (manifest ma limit 40 plików) |
+| Przypadki użycia | `audyt/przypadki.html` (każdy przypadek pod `#id`, np. `przypadki.html#nocna-kopia`; droga zmiany pod `#fabryka`) | po jednym diagramie sekwencji: nowa usługa, Renovate, nocna kopia, dokument z maila, polecenie na hoście, prośba do właściciela |
 | Harmonogram | `audyt/harmonogram.html` | doba (wykres Gantta według hostów) i tydzień, zadania co kilka minut |
 | Luki i rozbieżności | `audyt/luki.html` | rodzaje luk, obszary z ich liczbą, lista z filtrem |
 | Pełna mapa | `audyt/index.html` | dawna jedna strona ([HOM-415](https://linear.app/pawel-linkshell-homelab/issue/HOM-415)): wszystko naraz |

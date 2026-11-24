@@ -18,6 +18,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 
 import kafelki
+import wdrozenia
 
 HERE = Path(__file__).resolve().parent
 EXTRA = HERE / "strony"
@@ -212,8 +213,10 @@ def page_fabryka(data):
     page = data["strony"]["fabryka"]
     rows = [[s["name"], {"auto": "automatyczne", "hybrid": "hybrydowe", "manual": "ręczne"}[s["kind"]],
              s["short"], ", ".join(s.get("gates", [])) or "—"] for s in data["lifecycle"]]
+    # HOM-580: a variant of przypadki.html; fabryka.html is now the page „Wdrożenia i klasa C” (wdrozenia.py)
     return {
-        "plik": "fabryka.html", "tytul": page["tytul"], "kolejnosc": 30, "opis": page["opis"], "udzial": share(kinds),
+        "id": "fabryka", "plik": "przypadki.html#fabryka", "tytul": page["tytul"], "opis": page["opis"],
+        "udzial": share(kinds),
         "diagramy": [{"tytul": "Jedna zmiana od zadania do przekazania sesji",
                       "opis": "Romby to decyzje, które podejmuje automat; strzałka FAIL wraca do poprawek, "
                               "piąty FAIL zatrzymuje zmianę u Ciebie.",
@@ -282,7 +285,8 @@ def page_przypadek(case):
     }
 
 
-def page_przypadki(data, cases):
+def page_przypadki(data, cases, extra=()):
+    """extra: variants that are not use cases (the factory path, HOM-580), listed after them."""
     lines = ["flowchart LR"]
     triggers = OrderedDict()
     for c in data["przypadki"]:
@@ -305,8 +309,8 @@ def page_przypadki(data, cases):
         "diagramy": [{"tytul": "Co uruchamia który przypadek",
                       "opis": "Kolor przypadku to najbardziej ręczny krok w środku. Kliknij przypadek, żeby zobaczyć jego diagram.",
                       "mermaid": "\n".join(lines)}],
-        "podstrony": [{"tytul": p["tytul"], "plik": p["plik"], "opis": p["opis"]} for p in cases],
-        "warianty": {p["id"]: {k: p[k] for k in ("tytul", "opis", "udzial", "diagramy")} for p in cases},
+        "podstrony": [{"tytul": p["tytul"], "plik": p["plik"], "opis": p["opis"]} for p in [*cases, *extra]],
+        "warianty": {p["id"]: {k: p[k] for k in ("tytul", "opis", "udzial", "diagramy")} for p in [*cases, *extra]},
     }
 
 
@@ -400,7 +404,7 @@ def sentences(text):
 
 def all_pages(data, timeline):
     cases = [page_przypadek(c) for c in data["przypadki"]]
-    pages = [page_kontekst(data), page_kontenery(data), page_fabryka(data), page_przypadki(data, cases),
+    pages = [page_kontekst(data), page_kontenery(data), wdrozenia.page(), page_przypadki(data, cases, [page_fabryka(data)]),
              page_harmonogram(data, timeline), page_luki(data)] + extra_pages()
     files = [p["plik"] for p in pages]
     if len(files) != len(set(files)) or "index.html" in files:
