@@ -145,7 +145,7 @@ Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, 
 | Światło jadalnia | `aqara_light_switch_h2_eu` (H2 „Kitchen”) | Hue Ensis górna i dolna |
 | Światło kuchnia | `aqara_light_switch_h2_eu_2` (H2 „Kitchen”), `aqara_light_switch_h2_eu_10` (H2 „Cabinets Kitchen”) | 5 Hue (Color Spot 1 i prawy, Pillar Spot 2, 3 i lewy) + 8 IKEA pod szafkami |
 | Światło łazienka | `aqara_light_switch_h2_eu_4` (H2 „Bathroom”) | Hue Struana |
-| Światło salon | `aqara_light_switch_h2_eu_7` i `_8` (H2 „Main Living Room”, oba klawisze) | 5 Hue Centris (środek + 4 spoty) na `_7`, Hue Color 1 na `_8` |
+| Światło salon | `aqara_light_switch_h2_eu_7` i `_8` (H2 „Main Living Room”), `_5` i `_6` (H2 „Point Living Room”) | 5 Hue Centris (środek + 4 spoty) na `_7`, Hue Color 1 na `_8`, Hue Tento Color lewa na `_5`, prawa na `_6` |
 | Światło balkon | `aqara_light_switch_h2_eu_9` (H2 „Balcony”) | Hue Pillar Spot |
 | Światło pracownia | `aqara_wall_switch_eu`, `aqara_wall_switch_eu_2` | Hue Tento Color, Hue Color 2 |
 | Światło sypialnia | `aqara_wall_switch_eu_3`, `aqara_wall_switch_eu_4` | Hue Tento Color, Hue Color 3 |
@@ -153,8 +153,8 @@ Mapa (18.11.2026, sprawdzona włączaniem po jednym przekaźniku i obserwacją, 
 
 - Przekaźniki bez lamp Hue (zasilają coś innego): H2 `_3` (łazienka), T1 `_2` („TV Living Room”), T1 `_8` („Entry Door Hall”). T1 `_1`, `_3` (stoły w pokoju do pracy) i `_7` (lustro w łazience) były włączone i nie zostały przełączone.
 - Jasność (HOM-477): „Światło <pokój>” ma suwak jasności i reaguje na „przyciemnij”/„rozjaśnij” (Assist i Claude ustawiają jasność wszystkim lampom pomieszczenia naraz).
-- Lampy bez przekaźnika z mapy (zostają widoczne dla Assist): Tento Color lewa/prawa w salonie (żaden przekaźnik Aqara ich nie zasila: przy włączonych H2 `_8` i T1 `_2` dalej `unavailable`, HOM-477), IKEA Tradfri w pokoju do pracy.
-- Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka), „Point Living Room” (wentylatory sufitowe w salonie).
+- Lampy bez przekaźnika z mapy (zostają widoczne dla Assist): IKEA Tradfri w pokoju do pracy.
+- Agent nigdy nie przełącza przekaźników, które nie zasilają świateł: Roomba, suszarka do butów, odkurzacz (przedpokój), wentylator i grzałka lustra (łazienka). „Point Living Room” (`_5`/`_6`) zasila też lewy i prawy wentylator sufitowy w salonie, na tej samej linii co Tento. Wentylatory nie włączają się same po podaniu zasilania: włącza się je pilotem albo pilotem IR w Tuya (HOM-477, właściciel 24.11.2026).
 - Włączenie: przekaźnik od razu, lampy świecą ~1 s później (ustawienie Hue po włączeniu zasilania: ostatni stan, włączone); HA widzi lampy po ~15 s.
 
 ## Sceny Hue i nastroje w Assist ([HOM-503](https://linear.app/pawel-linkshell-homelab/issue/HOM-503))
