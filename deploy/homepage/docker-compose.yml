@@ -77,6 +77,9 @@ services:
     env_file:
       - path: .env
         required: false
+    # HOM-609: ping CT 201 (kopia iPhone'a na ASUS-ie) dla Gatusa = gniazdo ICMP bez roota (jak gatus).
+    sysctls:
+      net.ipv4.ping_group_range: "1000 1000"
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -169,6 +172,10 @@ services:
       # HOM-608: token wyników ASUS-a wpychanych przez hoststats (ten sam w .env czyta hoststats).
       # Pusty = „nieustawiony”: Gatus startuje, hoststats nic nie wpycha, po 25 h sondy ASUS czerwone.
       GATUS_ASUS_TOKEN: ${GATUS_ASUS_TOKEN:-nieustawiony}
+    # HOM-609: sonda icmp:// (CT 105) jako uid 1000 = gniazdo ICMP bez roota; w CT 109 domyślne
+    # „65534 65534” to blokuje. Zakres tylko z gid 1000 (szerszy, np. „0 2147483647”, LXC odrzuca).
+    sysctls:
+      net.ipv4.ping_group_range: "1000 1000"
     read_only: true
     security_opt:
       - no-new-privileges:true

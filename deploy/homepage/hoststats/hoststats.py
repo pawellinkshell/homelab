@@ -23,7 +23,8 @@ Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
 Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>; od HOM-608 Gatus
-dostaje wyniki wpychane (asus_gatus_pusher), tylko gdy ASUS działa albo jest okno backupu.
+dostaje wyniki wpychane (asus_gatus_pusher), tylko gdy ASUS działa albo jest okno backupu;
+od HOM-609 także ping CT 201 (kopia iPhone'a na ASUS-ie).
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
 HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
 Paragony (HOM-331): GET /api/paragony — liczby automatu paragonów z terminy.json.
