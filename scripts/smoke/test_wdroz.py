@@ -44,6 +44,14 @@ class Wdroz(unittest.TestCase):
     def test_deploy_ok_smoke_ok(self):
         self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-deploy"]))
 
+    def test_ct101_memory_warning_never_rolls_back(self):
+        """HOM-551: a full CT 101 (other stacks) is ⚠️, not a reason to roll homepage back."""
+        warn = [{"stack": "homepage", "check": "pamięć CT 101", "result": "WARN",
+                 "detail": "pamięć CT 101 zajęta w 90 %"}]
+        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [warn]), (0, ["app-deploy"]))
+        self.assertEqual(self.events[-1]["wynik"], "ok")
+        self.assertFalse(self.events[-1]["wycofano"])
+
     def test_smoke_retries_before_rollback(self):
         rc, called = self.go({"app-deploy": (0, INSTALLED)}, [FAIL, FAIL, PASS])
         self.assertEqual((rc, called), (0, ["app-deploy"]))
