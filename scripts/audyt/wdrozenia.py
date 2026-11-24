@@ -57,7 +57,7 @@ def wiersz(name, policy, smoke, am, permissions):
     if name in apps:
         rodzaj, gdzie = "stos", f"CT {ct}" if ct else "?"
         wdr = lampa("ok", "app-deploy")
-        wyc = lampa("ok", "po ❌ w smoke") if checks else lampa("czesc", "gdy kontener nie wstanie")
+        wyc = lampa("ok", "wdroz.py cofa po ❌ w smoke") if checks else lampa("czesc", "gdy kontener nie wstanie")
         samo = lampa("czesc", "tylko obrazy od Renovate")
     elif name in comps:
         rodzaj, gdzie = "komponent", "pve-op deploy"
