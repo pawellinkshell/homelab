@@ -368,6 +368,7 @@ class Waluta(Baza):
 
     def setUp(self):
         super().setUp()
+        p.poza_granica.clear()             # log-once memory is per process: tests start clean
         self.spliit = FakeSwiat()
         sek = os.path.join(self.dir.name, "firefly")
         with open(sek, "w") as f:
@@ -448,7 +449,7 @@ class Waluta(Baza):
 
     def test_correction_skips_payment_far_from_nbp(self):
         p.wyslij(599, self.db, self.dbp, self.spliit)
-        self.linkuj({"currency_code": "PLN", "amount": "-120.01", "tags": [], "transaction_journal_id": "9"})
+        self.linkuj({"currency_code": "PLN", "amount": "-120.00", "tags": [], "transaction_journal_id": "9"})
         wpisy = []
         old = p.log
         p.log = wpisy.append
