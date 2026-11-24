@@ -1,11 +1,11 @@
 [Unit]
-Description=Serwer HTTP podsumowania Claude dla Homepage, tylko /var/lib/claude-usage (HOM-94)
+Description=Serwer HTTP podsumowania Claude dla Homepage, tylko /var/lib/claude-usage, z /wiek/ dla Gatusa (HOM-94, HOM-547)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 DynamicUser=yes
-ExecStart=/usr/bin/python3 -m http.server 8770 --bind 192.168.51.15 --directory /var/lib/claude-usage
+ExecStart=/usr/local/bin/claude-usage-http --bind 192.168.51.15 --port 8770 --directory /var/lib/claude-usage
 Restart=on-failure
 RestartSec=10
 
