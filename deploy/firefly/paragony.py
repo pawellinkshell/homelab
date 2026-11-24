@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS wyslane (
 # HOM-532: NULL (same currency) | firefly | nbp | nbp-final (no payment within KOREKTA_DNI)
 KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}
 blokada = threading.Lock()
+poza_granica = set()              # (receipt, grosze) already logged as off the NBP bound
 
 
 class Blad(Exception):
@@ -438,8 +439,10 @@ def kwota_z_firefly(tx_id, rec, kwota, opener=urllib.request.urlopen):
         dzien = data_paragonu(rec)
         szac = kwota * kurs_nbp(waluta_, dzien, opener)
         if abs(gr - szac) > szac * GRANICA_NBP:
-            log(f"#{rec.get('dokument')}: płatność {zl(gr)} poza ±{GRANICA_NBP:.0%} od kursu NBP"
-                f" z {dzien:%d.%m.%Y} ({zl(int(szac.to_integral_value(decimal.ROUND_HALF_UP)))}), zostaje kurs NBP")
+            if (rec.get("dokument"), gr) not in poza_granica:   # once per process, not every 10 min
+                poza_granica.add((rec.get("dokument"), gr))
+                log(f"#{rec.get('dokument')}: płatność {zl(gr)} poza ±{GRANICA_NBP:.0%} od kursu NBP"
+                    f" z {dzien:%d.%m.%Y} ({zl(int(szac.to_integral_value(decimal.ROUND_HALF_UP)))}), zostaje kurs NBP")
             return None
     return gr or None
 

@@ -448,8 +448,14 @@ class Waluta(Baza):
 
     def test_correction_skips_payment_far_from_nbp(self):
         p.wyslij(599, self.db, self.dbp, self.spliit)
-        self.linkuj({"currency_code": "PLN", "amount": "-120.00", "tags": [], "transaction_journal_id": "9"})
+        self.linkuj({"currency_code": "PLN", "amount": "-120.01", "tags": [], "transaction_journal_id": "9"})
+        wpisy = []
+        old = p.log
+        p.log = wpisy.append
+        self.addCleanup(setattr, p, "log", old)
         p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))
+        p.korekty_walut(self.db, self.dbp, self.spliit, dzis=datetime.date(2026, 11, 20))
+        self.assertEqual(len([x for x in wpisy if "poza ±10%" in x]), 1)   # logged once, not every run
         self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
         r = self.db.execute("SELECT kurs_zrodlo FROM wyslane WHERE dokument = 599").fetchone()[0]
         self.assertEqual(r, "nbp")
