@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -547,6 +548,19 @@ class PoCi(unittest.TestCase):
         out, _, started, slept = self.go([pr(5)], [[]])
         self.assertEqual(out["wynik"], "stop:timeout")
         self.assertEqual(sum(slept), pp.PO_CI_MAX_MIN * 60)
+
+
+class RunningReview(unittest.TestCase):
+    def test_started_review_counts_for_newer_heads(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = pp.STATE_DIR
+            pp.STATE_DIR = d
+            try:
+                open(os.path.join(d, "review-started-7"), "w").close()
+                self.assertEqual(pp.running_reviews(), {7})
+                self.assertEqual(pp.running_reviews(time.time() + pp.REVIEW_RUNNING_H * 3600 + 1), set())
+            finally:
+                pp.STATE_DIR = old
 
 
 if __name__ == "__main__":

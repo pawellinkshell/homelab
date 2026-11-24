@@ -93,6 +93,7 @@ MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long 
 REVIEW_AFTER_MIN = 20          # safety net only: green head, PR never reviewed, this long → start (HOM-564)
 PO_CI_MAX_MIN = 45             # a push-triggered waiter gives up after this (HOM-604)
 PO_CI_POLL_S = 20              # s between CI looks of the waiter
+REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
 REVIEWS_PER_RUN = 2            # review starts per timer run
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
@@ -446,6 +447,8 @@ def start_review(p, issue):
     m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
     if r.returncode or not m:
         return False, "pr-review exit %d" % r.returncode
+    with open(os.path.join(STATE_DIR, "review-started-%d" % n), "w", encoding="utf-8") as f:
+        f.write(m.group(1))  # HOM-604: a running review blocks waiters for newer heads
     with open(os.path.join(STATE_DIR, "review-%d.log" % n), "a", encoding="utf-8") as out:
         subprocess.Popen([sys.executable, PR_REVIEW, "--result", m.group(1)], cwd=REPO,
                          stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -474,6 +477,20 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
 
 # --- review on the CI-green event (HOM-604) ---
 
+def running_reviews(now=None):
+    """PR numbers whose review this script started < REVIEW_RUNNING_H ago (verdict may be pending)."""
+    now, out = now or time.time(), set()
+    try:
+        for name in os.listdir(STATE_DIR):
+            if name.startswith("review-started-"):
+                path = os.path.join(STATE_DIR, name)
+                if now - os.path.getmtime(path) < REVIEW_RUNNING_H * 3600:
+                    out.add(int(name.rsplit("-", 1)[1]))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def po_ci_decision(pr, sha, runs, reviewed):
     """What a push-triggered waiter does now: 'review', 'wait' or 'stop:<why>' (pure)."""
     if pr.get("state") not in (None, "OPEN"):
@@ -497,7 +514,7 @@ def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, re
                                      "number,state,headRefOid,headRefName,author,title,body,isDraft"]))
     runs_of = runs_of or (lambda sha: gh_json(["run", "list", "--commit", sha, "--limit", "20", "--json",
                                                "headSha,status,conclusion,createdAt,databaseId"]))
-    reviewed = reviewed or reviewed_prs
+    reviewed = reviewed or (lambda: reviewed_prs() | running_reviews())
     start = start or start_review
     pr = view()
     sha = pr.get("headRefOid") or ""
