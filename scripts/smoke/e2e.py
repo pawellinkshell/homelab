@@ -46,6 +46,8 @@ STRONY = {
     "paperless": (f"{GATE}:8202/", r"Paperless"),
     "pve": (f"{GATE}:8203/", r"Proxmox"),
     "homeassistant": (f"{GATE}:8204/", r"Home Assistant"),
+    # HOM-554: the owner's panel (CT 109), so agents check layout changes themselves.
+    "panel": (f"{GATE}:8207/", r"Infrastruktura"),
 }
 
 # Addresses the browser must NOT reach: the gate proxy refuses them (or HTTPS fails to tunnel).

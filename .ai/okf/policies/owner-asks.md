@@ -5,7 +5,7 @@ description: How to report to and ask the owner: Polish, full commands, full lin
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-20T18:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T10:30:00Z}
 sources:
   - {id: HOM-220, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-220"}
   - {id: CLAUDE.md, resource: "https://github.com/pawellinkshell/homelab/blob/main/CLAUDE.md"}
@@ -17,6 +17,7 @@ sources:
 - Every ask: one Linear comment „**Dla właściciela**” (shape in CLAUDE.md), checked with `scripts/agent/owner-inbox check -`, label `czeka-na-właściciela`.
 - Walkthroughs: every command in full, in order, one code block per step (`pct enter`, `su -`, `exit` too); never „the command from HOM-xx”. One `read -rs` per secret, no loops. Full paths for `/usr/local/sbin` scripts inside `pct enter`.
 - Any HOM issue the owner must act on: full Linear link (`https://linear.app/pawel-linkshell-homelab/issue/HOM-xx`).
+- Visual checks (screenshots, layout, 1440/390 px) are the agent's: agent browser via the gate ([agent-browser](../agent-browser.md)); never ask the owner (owner 2026-11-24, HOM-554). Out of the browser's reach → issue to add the page to the gate, not an owner ask.
 - Fetch Cezar results yourself (`cezar-api runs`, `cezar-api show <id>`); never ask the owner to paste them.
 - An instruction that failed in practice is fixed in docs, scripts and the Linear comment in the same PR, not promised.
 - Linear comments from a file: `scripts/agent/linear comment HOM-xx -f <file>` (without `-f` the path itself is posted); a unique temp file per comment.
