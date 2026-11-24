@@ -2,7 +2,7 @@
 type: Module
 description: Loans tab: kredyty.py state file, instalment schedule, contract linking in Paperless.
 domain: papers-and-money
-code_refs: [deploy/firefly/kredyty.py, deploy/firefly/test_kredyty.py]
+code_refs: [deploy/firefly/kredyty.py, deploy/firefly/test_kredyty.py, docs/finanse-zobowiazania.md]
 docs: [docs/finanse-zobowiazania.md]
 generated: {by: claude-code/homelab, at: 2026-11-25T00:30:00Z}
 stale_after: "2027-02-23"
