@@ -17,6 +17,8 @@ Langfuse pokazuje pracę agentów krok po kroku: każda sesja Claude Code z CT 1
 | Nieudane polecenia | w śladzie kroki z poziomem **ERROR** |
 | Koszt i tokeny w czasie | Dashboard; koszt to szacunek po cenniku API (jak w `task-cost`), nie wydatek |
 
+Z API (klucz CT 103): `GET /api/public/v2/observations?fields=core&filter=` z filtrem `[{"type":"arrayOptions","column":"tags","operator":"any of","value":["HOM-xx"]}]`. Parametr `traceTags` jest w Langfuse 4 pomijany, a `/api/public/traces` i `/api/public/sessions` nie działają w trybie `events_only`.
+
 Nazwa śladu to tytuł sesji `handoff` („HOM-xx · domena · #n”), a bez niego pierwszy wiersz polecenia. Ślad Cezara nazywa się „workflow · tytuł przebiegu”, a ślad usługi nazwą usługi.
 
 ## Skąd są dane
