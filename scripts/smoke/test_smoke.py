@@ -299,6 +299,47 @@ class PocztaImap(unittest.TestCase):
             self.run_imap(1, "")
 
 
+class Ct101Thresholds(unittest.TestCase):
+    """HOM-551: CT 101 disk and memory are host state, so ⚠️ (no rollback), tested at the threshold."""
+
+    def hoststats(self, **fields):
+        return mock.patch.object(smoke, "get_json", return_value=fields)
+
+    def test_memory_boundary(self):
+        mem = {"uzyte_gib": 1, "limit_gib": 2}
+        with self.hoststats(pamiec_ct101={**mem, "procent": smoke.CT101_MEM_WARN - 1}):
+            self.assertIn("84 % zajęte", smoke.homepage_pamiec())
+        for pct in (smoke.CT101_MEM_WARN, smoke.CT101_MEM_WARN + 1):
+            with self.subTest(pct=pct), self.hoststats(pamiec_ct101={**mem, "procent": pct}), \
+                    self.assertRaises(smoke.Warn):
+                smoke.homepage_pamiec()
+
+    def test_disk_boundary(self):
+        with self.hoststats(dysk_ct101={"wolne_gb": 9, "procent": smoke.CT101_DISK_WARN - 1}):
+            self.assertIn("84 % zajęte", smoke.homepage_dysk())
+        for pct in (smoke.CT101_DISK_WARN, smoke.CT101_DISK_WARN + 1):
+            with self.subTest(pct=pct), self.hoststats(dysk_ct101={"wolne_gb": 9, "procent": pct}), \
+                    self.assertRaises(smoke.Warn):
+                smoke.homepage_dysk()
+
+    def test_thresholds_unchanged(self):
+        self.assertEqual((smoke.CT101_MEM_WARN, smoke.CT101_DISK_WARN), (85, 85))
+
+    def test_warn_is_not_a_failure(self):
+        def full():
+            raise smoke.Warn("pamięć CT 101 zajęta w 90 %")
+        with mock.patch.dict(smoke.STACKS, {"homepage": [("pamięć CT 101", full)]}, clear=True), \
+                mock.patch.object(smoke, "load_e2e"):
+            res = smoke.run(["homepage"])
+            self.assertEqual([r["result"] for r in res], ["WARN"])
+            self.assertIn("⚠️ homepage: pamięć CT 101", smoke.report(res))
+            self.assertIn("0 ❌ · 0 ⏭️ · 1 ⚠️", smoke.report(res))
+            s = smoke.summary(res)
+            self.assertEqual((s["stan"], s["bledy"]), ("ostrzeżenie: homepage: pamięć CT 101", "brak"))
+            with mock.patch("sys.stdout"):
+                self.assertEqual(smoke.main(["homepage"]), 0)
+
+
 class Summary(unittest.TestCase):
     RES = [{"stack": "a", "check": "x", "result": "PASS", "detail": ""},
            {"stack": "b", "check": "y", "result": "FAIL", "detail": "HTTP 502"},

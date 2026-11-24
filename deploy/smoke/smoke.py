@@ -13,7 +13,9 @@ port 8200 `/zdrowie/<app>` (no credentials), data reads via the per-service gate
 agent token. CT 103/104 may reach apps only that way once the egress firewall is on
 (deploy/zapora-agentow). Direct exceptions: DNS (AdGuard, router) and Paperless MCP :8130.
 
-Each check is PASS, FAIL or SKIP. SKIP = the check needs the gate token or a known
+Each check is PASS, FAIL, SKIP or WARN. WARN = a state of the whole host (CT 101 disk or
+memory over its threshold), not of the stack under test: shown, but never a FAIL, so it
+never rolls a stack back (HOM-551). SKIP = the check needs the gate token or a known
 object that is not set up yet (token file under ~/.config/homelab/, see TOKENS; known
 objects in scripts/smoke/smoke.json; a stack listed under "wylaczone" there, e.g. one not
 deployed yet, skips all its checks; a FAIL of a check listed under "oczekiwane" (stack ->
@@ -53,6 +55,10 @@ class Fail(Exception):
 
 class Skip(Exception):
     pass
+
+
+class Warn(Exception):
+    """A state of the whole host, not of the stack under test: shown, never a FAIL (HOM-551)."""
 
 
 # --- helpers -------------------------------------------------------------------------------
@@ -221,7 +227,7 @@ def homepage_dysk():
     if not d:
         raise Skip("hoststats bez pola dysk_ct101 (stara wersja?)")
     if d["procent"] >= CT101_DISK_WARN:
-        raise Fail(f"dysk CT 101 zajęty w {d['procent']} % (wolne {d['wolne_gb']} GB), "
+        raise Warn(f"dysk CT 101 zajęty w {d['procent']} % (wolne {d['wolne_gb']} GB), "
                    f"próg {CT101_DISK_WARN} %: docs/monitoring.md")
     return f"{d['procent']} % zajęte, wolne {d['wolne_gb']} GB"
 
@@ -237,7 +243,7 @@ def homepage_pamiec():
     if not m:
         raise Skip("hoststats: brak świeżego odczytu pamięci CT 101 z PVE")
     if m["procent"] >= CT101_MEM_WARN:
-        raise Fail(f"pamięć CT 101 zajęta w {m['procent']} % ({m['uzyte_gib']} z {m['limit_gib']} GiB), "
+        raise Warn(f"pamięć CT 101 zajęta w {m['procent']} % ({m['uzyte_gib']} z {m['limit_gib']} GiB), "
                    f"próg {CT101_MEM_WARN} %: docs/monitoring.md")
     return f"{m['procent']} % zajęte ({m['uzyte_gib']} z {m['limit_gib']} GiB)"
 
@@ -575,30 +581,37 @@ def _run(names):
                 results.append({"stack": name, "check": label, "result": "FAIL", "detail": str(e)})
             except Skip as e:
                 results.append({"stack": name, "check": label, "result": "SKIP", "detail": str(e)})
+            except Warn as e:  # never rolls a stack back: wdroz.py and renowacja act on FAIL only
+                results.append({"stack": name, "check": label, "result": "WARN", "detail": str(e)})
             except Exception as e:  # noqa: BLE001 - a broken check is a failure, never a pass
                 results.append({"stack": name, "check": label, "result": "FAIL",
                                 "detail": f"błąd testu: {type(e).__name__}: {str(e)[:100]}"})
     return results
 
 
-MARK = {"PASS": "✅", "FAIL": "❌", "SKIP": "⏭️"}
+MARK = {"PASS": "✅", "FAIL": "❌", "SKIP": "⏭️", "WARN": "⚠️"}
 
 
 def report(results):
     lines = [f"{MARK[r['result']]} {r['stack']}: {r['check']} — {r['detail']}" for r in results]
     n = {k: sum(r["result"] == k for r in results) for k in MARK}
-    lines.append(f"Wynik: {n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️")
+    lines.append(f"Wynik: {n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️" + warned(n))
     return "\n".join(lines)
+
+
+def warned(n):
+    return f" · {n['WARN']} ⚠️" if n["WARN"] else ""
 
 
 def summary(results, now=None):
     """Flat fields for the Homepage tile „Testy działania” (customapi, display: list)."""
     n = {k: sum(r["result"] == k for r in results) for k in MARK}
     fails = [f"{r['stack']}: {r['check']}" for r in results if r["result"] == "FAIL"]
+    warns = [f"{r['stack']}: {r['check']}" for r in results if r["result"] == "WARN"]
     skips = sorted({r["stack"] for r in results if r["result"] == "SKIP"})
     return {
-        "stan": "błędy" if fails else "OK",
-        "wynik": f"{n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️",
+        "stan": "błędy" if fails else ("ostrzeżenie: " + ", ".join(warns[:2])) if warns else "OK",
+        "wynik": f"{n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️" + warned(n),
         "bledy": ", ".join(fails[:4]) + (f" i {len(fails) - 4} więcej" if len(fails) > 4 else "")
                  if fails else "brak",
         "pominiete": ", ".join(skips) if skips else "brak",

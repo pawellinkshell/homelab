@@ -117,7 +117,7 @@ Historia pamięci każdego kontenera i alarm przy dławieniu się pamięcią: kr
 
 **Jak sprawdzić, czy kontener zabił limit:** `docker inspect -f '{{.State.OOMKilled}}' <kontener>`; zużycie teraz: `docker stats --no-stream`; historia: Beszel (strona kontenera, wykres pamięci).
 
-**Alarm.** Gdy pamięć CT 101 (wartość z PVE, bez pamięci podręcznej, czyli to samo co w panelu Proxmoxa) przekroczy **85 %**, linia „hosty” na kafelku „Stan homelabu” żółknie (≥ 95 % czerwona), a „Testy działania” pokazują błąd `homepage: pamięć CT 101`. Źródło: `hoststats` (`/api/summary` → `pamiec_ct101`, odczyt z PVE co minutę) + smoke co 30 min.
+**Alarm.** Gdy pamięć CT 101 (wartość z PVE, bez pamięci podręcznej, czyli to samo co w panelu Proxmoxa) przekroczy **85 %**, linia „hosty” na kafelku „Stan homelabu” żółknie (≥ 95 % czerwona), a „Testy działania” pokazują ostrzeżenie ⚠️ `homepage: pamięć CT 101` (nie ❌: to stan całego CT 101, więc nie cofa wdrożenia `homepage`, HOM-551). Źródło: `hoststats` (`/api/summary` → `pamiec_ct101`, odczyt z PVE co minutę) + smoke co 30 min.
 
 ## Dysk CT 101: polityka miejsca
 
@@ -129,7 +129,7 @@ Stan 15.11.2026: dysk systemowy CT 101 ma 59 GB i był zajęty w 90 %. Prawie ca
 | Sprzątanie co tydzień | niedziela 07:10 (po sobotnim oknie Renovate, poza oknem backupu): usuwa obrazy, których żaden kontener nie używa **od 7 dni**, i pamięć budowania starszą niż 7 dni | `homelab-sprzatanie.timer` w CT 103 (`deploy/smoke`), przez `ssh docker` |
 | Obraz do wycofania | dla każdego obrazu, którego używa kontener, zostaje **jedna poprzednia wersja** (najnowsza starsza od używanej), żeby `app-rollback` i `renowacja` miały do czego wrócić | ta sama reguła w `sprzatanie.py` |
 | Logi kontenerów | Docker pisze logi do `journald` (`/etc/docker/daemon.json`); journald sam ogranicza dziennik (domyślnie 10 % dysku, maks. 4 GB). 15.11: 0,9 GB. Osobna rotacja `json-file` niepotrzebna | CT 101 |
-| Alarm | zajętość **≥ 85 %**: linia „hosty” na kafelku „Stan homelabu” żółknie (≥ 95 % czerwona), a „Testy działania” pokazują błąd `homepage: dysk CT 101` | `hoststats` (`/api/summary` → `dysk_ct101`) + smoke |
+| Alarm | zajętość **≥ 85 %**: linia „hosty” na kafelku „Stan homelabu” żółknie (≥ 95 % czerwona), a „Testy działania” pokazują ostrzeżenie ⚠️ `homepage: dysk CT 101` (bez wycofania wdrożenia, HOM-551) | `hoststats` (`/api/summary` → `dysk_ct101`) + smoke |
 | Zapas | powiększenie dysku z 59 do 100 GB (`local-lvm` ma 261 GB wolnego), bez restartu | właściciel, prośba w HOM-249 |
 
 Ręczne sprawdzenie planu bez usuwania (z CT 103):

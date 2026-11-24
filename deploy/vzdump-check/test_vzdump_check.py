@@ -274,6 +274,18 @@ class Nas(unittest.TestCase):   # HOM-281
         self.assertTrue(lines[0].startswith("<4>OSTRZEŻENIE"), lines)
         self.assertEqual(len(lines), 1)
 
+    def test_nas_full_boundary(self):
+        """HOM-551: `used > NAS_FULL`, so exactly 85 % is still OK; anything above warns."""
+        self.assertEqual(vc.NAS_FULL, 85)
+        code, lines = vc.nas_check(True, True, (85.0, 90.0), self.GOOD)
+        self.assertEqual(code, 0)
+        self.assertIn("dysk sieciowy OK", lines[0])
+        for used in (85.1, 86.0):
+            with self.subTest(used=used):
+                code, lines = vc.nas_check(True, True, (used, 90.0), self.GOOD)
+                self.assertEqual(code, 1)
+                self.assertTrue(lines[0].startswith("<4>OSTRZEŻENIE"), lines)
+
     def test_reallocated_sectors(self):
         smart = dict(self.GOOD, ata_smart_attributes={"table": [{"id": 5, "raw": {"value": 8}}]})
         code, lines = vc.nas_check(True, True, (10.0, 600.0), smart)
