@@ -36,7 +36,7 @@ case "$1" in
   glos-przejecia)   cd "$WT" && exec python3 deploy/glos/przejecia.py --cron ;;
   zdarzenia-hostow) cd "$WT" && exec scripts/agent/zdarzenia-hostow cykl ;;
   cezar-archiwizuj) cd "$WT" && exec python3 scripts/cezar/archiwizuj --tak ;;
-  pojemnosc)        cd "$WT" && exec scripts/agent/pojemnosc zapisz ;;
+  pojemnosc)        cd "$WT" && { scripts/agent/pojemnosc zasoby --zapisz || echo "ct103-zadanie: zasoby failed" >&2; exec scripts/agent/pojemnosc zapisz; } ;;
   owner-inbox)      cd "$WT" && exec scripts/agent/owner-inbox ensure ;;
   macierz-stan)     cd "$WT" && exec scripts/agent/macierz zapisz-stan ;;
   higiena)          cd "$WT" && exec scripts/higiena/higiena cykl ;;

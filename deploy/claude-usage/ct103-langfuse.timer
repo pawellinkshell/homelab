@@ -3,6 +3,7 @@ Description=Sesje CT 103 jako slady w Langfuse (CT 110), co 10 min (HOM-519)
 
 [Timer]
 OnCalendar=*:03/10
+RandomizedDelaySec=120
 Persistent=true
 Unit=ct103-zadanie@langfuse.service
 
