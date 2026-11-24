@@ -187,6 +187,10 @@ class Contracts(unittest.TestCase):   # HOM-557
         self.assertEqual(posts[0]["documents"], [40, 41])
         self.assertEqual(posts[0]["method"], "modify_custom_fields")
         self.assertEqual(list(posts[0]["parameters"]["add_custom_fields"]), ["5"])
+        calls.clear()
+        docs.append({"id": 45, "title": "Umowa 51753416", "user_can_change": True})
+        plan = k.link_contracts("f", "p", dry=True, rows=rows, opener=opener)
+        self.assertIn("paperless [45]", plan[0])   # number in the title wins over a text hit
 
 
 if __name__ == "__main__":

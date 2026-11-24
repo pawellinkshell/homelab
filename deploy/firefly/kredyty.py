@@ -175,7 +175,10 @@ def link_contracts(ff_token, pl_token, dry=False, rows=None, opener=urllib.reque
             q = urllib.parse.urlencode({"title_content": number, "page_size": 25, "fields": d.DOC_FIELDS})
             res = d.call(f"{d.PAPERLESS}/api/documents/?{q}", {"Authorization": "Token " + pl_token},
                          opener=opener) or {}
-            ids = contract_docs({doc["id"]: doc for doc in res.get("results", [])}, field)
+            docs = {doc["id"]: doc for doc in res.get("results", [])}
+            ids = contract_docs(docs, field)
+            # A number only in the text may be another loan's; a title hit is the safer link.
+            ids = [i for i in ids if number in (docs[i].get("title") or "")] or ids
             if not ids:
                 continue
             url = d.tx_url(row["otwarcie"])
