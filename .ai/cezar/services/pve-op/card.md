@@ -5,7 +5,7 @@ service: pve-op
 domain: platform
 code_refs: [.ai/cezar/services/pve-op/events.yaml, .ai/cezar/services/pve-op/invariants.yaml, .ai/cezar/services/pve-op/agent.yaml]
 docs: [deploy/pve-op/README.md, docs/claude-gate.md]
-generated: {by: claude-code/homelab, at: 2026-11-21T02:40:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T18:00:00Z}
 stale_after: "2027-02-18"
 ---
 # pve-op (service card)
