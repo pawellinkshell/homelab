@@ -158,5 +158,6 @@
         "repo": "anthropics/claude-plugins-official"
       }
     }
-  }
+  },
+  "attribution": {"pr": ""}
 }
