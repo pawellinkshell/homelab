@@ -2,9 +2,9 @@
 type: Policy
 description: Where secrets live, the registry in docs/sekrety.md, the vault, and what agents may do with them.
 domain: foundations
-code_refs: [docs/sekrety.md, docs/sejf-agenci.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
-docs: [docs/sekrety.md, docs/service-addresses.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T01:00:00Z}
+code_refs: [docs/sekrety.md, docs/sejf-agenci.md, docs/tozsamosc-agentow.md, scripts/sejf/**, scripts/agent/sekret, scripts/agent/test_sekret.py, scripts/checks/check_secrets.py, scripts/checks/test_check_secrets.py]
+docs: [docs/sekrety.md, docs/tozsamosc-agentow.md, docs/service-addresses.md]
+generated: {by: claude-code/homelab, at: 2026-11-24T17:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Secrets: registry, vault, agent rules
@@ -20,6 +20,7 @@ stale_after: "2027-02-11"
 - Offsite copy (HOM-251): restic password `pve:/etc/kopia-poza-domem/haslo` must also exist printed outside the home (the vault is inside the backup); never in `Agenci`. Google Drive token `rclone.conf` next to it. Not matched by `check_secrets.py` (its `/etc` list is fixed), registered by hand.
 - Internal app keys are generated in place at install (`openssl rand` inside the app CT, value never leaves the host; moving a stack moves `.env` with its data, HOM-370), e.g. `/opt/pocket-id/.env` `POCKET_ID_ENCRYPTION_KEY` (HOM-231): never rotate it (the DB becomes unreadable); vzdump keeps `.env` and `data/` together.
 - OIDC client secrets (HOM-231): the owner creates the client in Pocket ID (agent has no admin API key) and writes ID + secret with `read -rs` into the stack `.env` (Pocket ID: CT 109); never in `Agenci`, one registry row per client.
+- Agent identities (audit, `docs/tozsamosc-agentow.md`): table agent → account/token → rights → usage log. Finding: all CT 103 roles run as OS user `claude` and all Cezar runs as `dev` in CT 104, so tokens are shared per host, not per role; remediation issues are linked in the table. A new agent role or agent token: add its row there with the registry row.
 - Never in `Agenci`: claude-gate password, SSH keys, PVE/PBS tokens, the agent's own vault key, GitHub/Claude/Tailscale credentials, owner logins.
 - `bw` is never run directly (gates CT 104 + lane 2 hard rules, CT 103 managed settings) and is not installed.
 - `scripts/agent/sekret` (HOM-228): pure-Python Bitwarden client (PBKDF2 only, no `bw`, no pip modules). `lista` (names), `pobierz <wpis> <plik> [--host docker] [--zmienna NAME] [--pole …]` (file 600 / one `.env` line, value over SSH stdin), `utworz <wpis> <plik>` (generates, stores in collection `Agenci — wygenerowane`, then writes). Never prints a value; refuses `-`, `/dev`, `/proc`; never overwrites without `--nadpisz`. CT 104 gate stops it with such targets and stops inline code loading it (`python3 -c`/`-`). Vaultwarden ≥1.35 rejects a new item (HTTP 422, HTML body) without `encryptedFor` = own user id (`/api/sync` `profile.id`); the agents need „Edytuj elementy” on `Agenci — wygenerowane`.
