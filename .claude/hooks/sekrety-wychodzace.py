@@ -5,7 +5,7 @@ Outgoing = a Bash command that publishes text (`gh pr|issue create|edit|comment|
 `gh api` with a body, `scripts/agent/linear comment|create|update`), or an MCP Linear write
 (`save_comment`, `save_issue`). The command text, the files it names with --body-file/-F/-f,
 the files it reads at run time (HOM-546: `$(cat f)`, `` `cat f` ``, `$(<f)`, `cat f | ...`, `< f`,
-also head/tail), and every string of the MCP input are checked with VALUE_RULES from scripts/checks/check_secrets.py.
+also head/tail; HOM-601: sed, jq, awk, envsubst, xargs, and relative paths after `cd dir &&`), and every string of the MCP input are checked with VALUE_RULES from scripts/checks/check_secrets.py.
 A variable name, a path or a placeholder (`$X`, `{{HOMEPAGE_VAR_X}}`) passes; a value is denied and
 the reason shows only its first 4 characters. Own errors never block (exit 0, no output).
 """
@@ -27,9 +27,15 @@ OUTGOING = re.compile(
 FILE_FLAGS = {"--body-file", "-F", "-f", "--file", "--input"}
 MCP_TOOLS = re.compile(r"^mcp__.*[Ll]inear__save_(?:comment|issue)$")
 MAX_FILE = 1_000_000
-# HOM-546: text read at run time. `cat|head|tail <args>` up to the next shell operator, and `<file`
-# / `$(<file)` redirections (not `<<` heredocs, `<<<` strings or `<(` process substitution).
-READERS = re.compile(r"(?:^|[\s;&|(`])(?:\S*/)?(?:cat|head|tail)\b([^|;&)`<>\n]*)")
+# HOM-546: text read at run time. `<reader> <args>` up to the next shell operator outside quotes, and
+# `<file` / `$(<file)` redirections (not `<<` heredocs, `<<<` strings or `<(` process substitution).
+# HOM-601: every bare word of a reader is a candidate file (the sed script or jq filter is too; a word
+# that is not an existing file reads as ""), so options and their values need no per-tool parsing.
+READERS = re.compile(r"(?:^|[\s;&|(`])(?:\S*/)?(?:cat|head|tail|sed|jq|awk|envsubst|xargs)\b"
+                     r"((?:'[^']*'|\"[^\"]*\"|[^|;&)`<>\n'\"])*)")
+# `echo f | xargs cat`: the file names come from the echo/printf words before the pipe.
+XARGS_FEED = re.compile(r"(?:^|[\s;&(`])(?:echo|printf)\b((?:'[^']*'|\"[^\"]*\"|[^|;&)`<>\n'\"])*)\|\s*xargs\b")
+CD = re.compile(r"(?:^|[\s;&|(`])(?:cd|pushd)\s+('[^']+'|\"[^\"]+\"|[^\s|;&)`<>]+)")
 REDIRECT = re.compile(r"(?<![<\d])<(?![<(&])\s*('[^']+'|\"[^\"]+\"|[^\s|;&)`<>]+)")
 
 
@@ -59,28 +65,38 @@ def files_named(cmd):
 def files_read(cmd):
     """Files whose content the command reads while it runs (HOM-546)."""
     files = []
-    for m in READERS.finditer(cmd):
+    for m in list(READERS.finditer(cmd)) + list(XARGS_FEED.finditer(cmd)):
         try:
             words = shlex.split(m.group(1), comments=False)
         except ValueError:
             words = m.group(1).split()
-        skip = False
-        for w in words:
-            if skip:  # value of -n/-c in head/tail
-                skip = False
-            elif w in ("-n", "-c"):
-                skip = True
-            elif not w.startswith("-"):
-                files.append(w)
+        files += [w for w in words if not w.startswith("-")]
     for m in REDIRECT.finditer(cmd):
         files.append(m.group(1).strip("'\""))
     return [f for f in files if "$" not in f and f != "-"]
 
 
-def read_file(path, cwd):
+def dirs(cmd, cwd):
+    """Session cwd plus every `cd`/`pushd` target, each relative to the one before (HOM-601)."""
+    out, d = [cwd], cwd
+    for m in CD.finditer(cmd):
+        t = m.group(1).strip("'\"")
+        if "$" in t or t == "-":
+            continue
+        d = os.path.join(d, os.path.expanduser(t))
+        out.append(os.path.normpath(d))
+    return out
+
+
+def read_file(path, cwds):
+    """Content of the file; a relative path is tried from every directory the command may be in."""
     path = os.path.expanduser(path)
-    if not os.path.isabs(path):
-        path = os.path.join(cwd, path)
+    if os.path.isabs(path):
+        return read_one(path)
+    return "\n".join(read_one(os.path.join(d, path)) for d in dict.fromkeys(cwds))
+
+
+def read_one(path):
     try:
         if os.path.isfile(path) and os.path.getsize(path) <= MAX_FILE:
             with open(path, encoding="utf-8", errors="replace") as fh:
@@ -109,8 +125,8 @@ def texts(data):
         cmd = ti.get("command") or ""
         if not OUTGOING.search(cmd):
             return []
-        cwd = data.get("cwd") or os.getcwd()
-        return [cmd] + [read_file(f, cwd) for f in files_named(cmd) + files_read(cmd)]
+        cwds = dirs(cmd, data.get("cwd") or os.getcwd())
+        return [cmd] + [read_file(f, cwds) for f in files_named(cmd) + files_read(cmd)]
     if MCP_TOOLS.match(tool):
         return list(strings(ti))
     return []
