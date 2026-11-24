@@ -73,7 +73,8 @@ services:
       - ./importer:/import
       # Import jobs with their outcome; bank-sync reads them.
       - importer_jobs:/var/www/html/storage/import-jobs
-      # Enable Banking private key (HOM-125): owner 33 (www-data), mode 400, never in the repo.
+      # Enable Banking private key (HOM-125): owner 33 (www-data), mode 440 (bank-sync reads it, HOM-605),
+      # never in the repo.
       - ./eb-private.pem:/run/secrets/eb-private.pem:ro
     environment:
       FIREFLY_III_URL: http://app:8080
@@ -106,10 +107,14 @@ services:
       wud.tag.include: '^3\.13\.\d+-alpine3\.\d+$$'
     environment:
       AUTO_IMPORT_SECRET: ${FIREFLY_AUTOIMPORT_SECRET:-}
-      # Only for the currency fix of foreign payments (PayPal).
+      # Currency fix of foreign payments (PayPal), copies, own transfers, balances.
       FIREFLY_TOKEN: ${FIREFLY_IMPORTER_TOKEN:-}
+      # Balance check (HOM-605): the bank balance from the Enable Banking API, signed with the key.
+      ENABLE_BANKING_APP_ID: ${ENABLE_BANKING_APP_ID:-}
     volumes:
       - ./eb_sync.py:/app/eb_sync.py:ro
+      # Enable Banking key, read-only; mode 440 www-data, so group 33 of this container reads it.
+      - ./eb-private.pem:/run/secrets/eb-private.pem:ro
       # base/<bank>.json (sessions, account map; 600) and run/<bank>/config.json (dated copy).
       - ./importer/eb:/import/eb
       - importer_jobs:/jobs

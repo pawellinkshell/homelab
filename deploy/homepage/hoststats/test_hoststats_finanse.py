@@ -108,6 +108,45 @@ class BankTiles(FinanceTile):
         out = self.banks({"ing": entry()}, now=NOW + 2 * 86400)
         self.assertEqual((out["ing"]["stan"], out["ing"]["powod"]), ("❌", "brak dziennego pobrania"))
 
+    def state(self, **extra):
+        with open(os.path.join(self.tmp.name, "eb-sync.json"), "w") as f:
+            json.dump(dict({"ts": RUN, "banki": {"ing": entry(), "pko": entry("PKO BP"), "rev": entry("Revolut")}},
+                           **extra), f)
+
+    def test_balance_check(self):
+        """HOM-605: Firefly balance vs the bank on the bank tile, the summary and „Do zrobienia”."""
+        self.state(salda={"ing": {"zgodne": 2, "rozne": [], "pominiete": 0},
+                          "pko": {"zgodne": 0, "pominiete": 0, "rozne": [
+                              {"konto": "PKO 1234 5678 9012", "koncowka": "4444", "roznica": -12.5, "waluta": "PLN"}]},
+                          "rev": {"blad": "bank ogranicza liczbę pobrań na dobę (429 Too Many Requests)"}},
+                   zgody=[{"bank": "ing", "co": "odnowiony", "ts": RUN}])
+        out = {b["id"]: b for b in self.h.fin_banks(NOW)["banki"]}
+        self.assertEqual((out["ing"]["saldo"], out["ing"]["stan"]), ("✅ zgodne z bankiem", "✅"))
+        self.assertEqual(out["ing"]["zgoda"], "do 08.02.2027 · zapisana sama 20.11")
+        self.assertEqual(out["pko"]["saldo"], "⚠️ …4444: w Firefly o 12,50\xa0zł mniej niż w banku")
+        self.assertEqual((out["pko"]["stan"], out["pko"]["powod"]), ("⚠️", "saldo różni się od banku"))
+        self.assertEqual((out["rev"]["saldo"], out["rev"]["poziom"]), ("❔ limit zapytań banku, jutro ponownie", 0))
+        tile = self.h.fin_render(NOW)
+        self.assertTrue(tile["stan"].startswith("⚠️ pobrane"))
+        self.assertIn("dane do sprawdzenia", tile["stan"])
+        self.assertIn("PKO BP: ⚠️ saldo różni się od banku", tile["banki"])
+        _, rows, lvl = self.h.dla_consents(NOW)
+        self.assertEqual((rows[0]["nazwa"], lvl), ("PKO BP", 1))
+        self.assertIn("saldo …4444", rows[0]["stan"])
+
+    def test_balance_not_checked_and_unsure_copies(self):
+        self.state()
+        self.assertEqual({b["id"]: b["saldo"] for b in self.h.fin_banks(NOW)["banki"]}["ing"], "—")
+        self.assertTrue(self.h.fin_render(NOW)["stan"].startswith("✅"))
+        self.state(salda={"blad": "brak dostępu do klucza Enable Banking (Permission denied)"},
+                   duplikaty={"usuniete": 0, "niepewne": [11, 12]})
+        out = {b["id"]: b for b in self.h.fin_banks(NOW)["banki"]}
+        self.assertTrue(out["ing"]["saldo"].startswith("❔ nie sprawdzono: brak dostępu"))
+        tile = self.h.fin_render(NOW)
+        self.assertIn("⚠️ salda nie sprawdzono", tile["banki"])
+        self.assertIn("⚠️ 2 kopie historii do sprawdzenia", tile["banki"])
+        self.assertEqual(self.h.dla_consents(NOW)[1], [])   # a setup error is the agent's, not the owner's
+
     def test_accounts_for_the_enable_banking_tile(self):
         """HOM-538: Firefly account names, at most the last 4 digits."""
         with open(os.path.join(self.tmp.name, "eb-sync.json"), "w") as f:

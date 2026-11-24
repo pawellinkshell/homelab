@@ -54,7 +54,8 @@ class Sandbox(unittest.TestCase):
             os.mkdir(d)
         patch = mock.patch.multiple(e, BASE_DIR=self.dirs["base"], RUN_DIR=self.dirs["run"], JOBS_DIR=self.dirs["jobs"],
                                     STATE_FILE=os.path.join(self.dirs["stan"], "eb-sync.json"),
-                                    LEDGER_FILE=os.path.join(self.dirs["stan"], "eb-przelewy.json"))
+                                    LEDGER_FILE=os.path.join(self.dirs["stan"], "eb-przelewy.json"),
+                                    EB_KEY_FILE=os.path.join(self.tmp.name, "brak.pem"))
         patch.start()
         self.addCleanup(patch.stop)
         out = contextlib.redirect_stdout(io.StringIO())
@@ -797,6 +798,157 @@ class Consents(Sandbox):
                           consents=lambda banks, t: e.adopt_new(banks, t, ff=FakeFirefly([], {})))
         self.assertEqual(seen, ["santander"])
         self.assertEqual(state["zgody"], [{"bank": "santander", "co": "nowy", "ts": SINCE}])
+
+
+def is_prime(n):
+    if n < 2:
+        return False
+    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        if n % p == 0:
+            return n == p
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d, r = d // 2, r + 1
+    for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(r - 1):
+            x = pow(x, 2, n)
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def next_prime(n):
+    n |= 1
+    while not is_prime(n):
+        n += 2
+    return n
+
+
+def der(tag, body):
+    n = len(body)
+    head = bytes([n]) if n < 0x80 else bytes([0x80 | ((n.bit_length() + 7) // 8)]) + n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([tag]) + head + body
+
+
+def der_int(v):
+    return der(0x02, v.to_bytes(v.bit_length() // 8 + 1, "big"))
+
+
+def test_key(pkcs8):
+    """Test-only 768-bit RSA key as PEM, built from fixed primes (no secret, no crypto library)."""
+    import base64
+    p, q = next_prime(3 ** 242), next_prime(5 ** 165)
+    n, e_, phi = p * q, 65537, (p - 1) * (q - 1)
+    d = pow(e_, -1, phi)
+    body = der(0x30, b"".join(der_int(v) for v in (0, n, e_, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p))))
+    if pkcs8:
+        alg = der(0x30, der(0x06, bytes.fromhex("2a864886f70d010101")) + b"\x05\x00")
+        body = der(0x30, der_int(0) + alg + der(0x04, body))
+    kind = "PRIVATE KEY" if pkcs8 else "RSA " + "PRIVATE KEY"
+    text = base64.b64encode(body).decode()
+    lines = [text[i:i + 64] for i in range(0, len(text), 64)]
+    return "\n".join(["-----BEGIN " + kind + "-----"] + lines + ["-----END " + kind + "-----"]), n, e_
+
+
+class Balances(Sandbox):
+    """HOM-605: Firefly balance compared with the balance the bank reports."""
+
+    def test_signature_verifies_with_the_public_key(self):
+        import base64
+        import hashlib
+        for pkcs8 in (True, False):
+            pem, n, e_ = test_key(pkcs8)
+            key = e.rsa_key(pem)
+            self.assertEqual(key[0], n)
+            sig = e.rs256(b"hello", key)
+            block = pow(int.from_bytes(sig, "big"), e_, n).to_bytes(len(sig), "big")
+            self.assertTrue(block.startswith(b"\x00\x01\xff"))
+            self.assertTrue(block.endswith(e.SHA256_PREFIX + hashlib.sha256(b"hello").digest()))
+            head, body, _ = e.eb_jwt("app-1", key, 1000).split(".")
+            claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            self.assertEqual((claims["aud"], claims["exp"]), ("api.enablebanking.com", 4600))
+            self.assertEqual(json.loads(base64.urlsafe_b64decode(head + "=" * (-len(head) % 4)))["kid"], "app-1")
+
+    def test_compare(self):
+        reported = [("ITAV", 1500.0, "PLN"), ("CLBD", 1200.0, "PLN")]
+        self.assertEqual(e.compare_balance(1500.0, "PLN", reported), (True, 0.0))      # any type matches
+        self.assertEqual(e.compare_balance(1210.5, "PLN", reported), (False, 10.5))    # vs booked first
+        self.assertIsNone(e.compare_balance(10.0, "EUR", reported))                  # other currency
+
+    def fakes(self, balances, current, fail=None):
+        calls = []
+
+        def ff(method, path, token, **q):
+            acc = path.rsplit("/", 1)[1]
+            return {"data": {"attributes": {"name": f"Konto {acc} 1234 5678 9012", "current_balance": current[acc],
+                                            "currency_code": "PLN", "iban": "PL00 1111 2222 3333"}}}
+
+        def eb(path, jwt):
+            calls.append(path)
+            if fail:
+                raise fail
+            uid = path.split("/")[2]
+            return {"balances": [{"balance_type": t, "balance_amount": {"amount": a, "currency": "PLN"}}
+                                 for t, a in balances[uid]]}
+        return ff, eb, calls
+
+    def key_file(self):
+        path = os.path.join(self.tmp.name, "k.pem")
+        with open(path, "w") as f:
+            f.write(test_key(True)[0])
+        return path
+
+    def test_check_balances(self):
+        banks = {"alior": bank(accounts={"a1": 16, "a2": 2285}), "rev": bank(accounts={"r1": 28, "r2": 28, "r3": None})}
+        ff, eb, calls = self.fakes({"a1": [("CLBD", "100.00")], "a2": [("ITBD", "50.00"), ("ITAV", "80.00")],
+                                    "r1": [("ITBD", "10.00")], "r2": [("ITBD", "5.50")]},
+                                   {"16": "100.00", "2285": "40.00", "28": "15.50"})
+        out = e.check_balances(banks, TOKEN, 1000, app_id="app", key_file=self.key_file(), ff=ff, eb=eb)
+        self.assertEqual(out["rev"], {"zgodne": 1, "rozne": [], "pominiete": 0})   # two bank accounts summed
+        self.assertEqual(out["alior"]["zgodne"], 1)
+        self.assertEqual(out["alior"]["rozne"], [{"konto": "Konto …9012", "koncowka": "3333",
+                                                  "roznica": -10.0, "waluta": "PLN"}])
+        self.assertEqual(len(calls), 4)   # one call per bank account, none for an unmapped one
+        only = e.check_balances(banks, TOKEN, 1000, only=("rev",), app_id="app", key_file=self.key_file(), ff=ff, eb=eb)
+        self.assertEqual(list(only), ["rev"])
+
+    def test_errors(self):
+        banks = {"pko": bank(accounts={"k": 721})}
+        self.assertIn("brak dostępu", e.check_balances(banks, TOKEN, 1000, app_id="app")["blad"])
+        ff, eb, _ = self.fakes({}, {"721": "1"}, fail=urllib.error.HTTPError("u", 429, "Too Many", {}, None))
+        out = e.check_balances(banks, TOKEN, 1000, app_id="app", key_file=self.key_file(), ff=ff, eb=eb)
+        self.assertEqual(out, {"pko": {"blad": e.RATE_LIMIT}})
+        self.assertIn("ENABLE_BANKING_APP_ID", e.check_balances(banks, TOKEN, 1000, app_id="",
+                                                               key_file=self.key_file())["blad"])
+
+    def test_run_checks_only_banks_downloaded_now(self):
+        self.put_bank("alior", bank(accounts={"a1": 16}))
+        self.put_bank("pko", bank(accounts={"k": 721}))
+        with open(e.STATE_FILE, "w") as f:
+            json.dump({"ts": 1, "salda": {"pko": {"zgodne": 1, "rozne": [], "pominiete": 0}, "blad": "stary"}}, f)
+        asked = []
+
+        def balances(banks, token, now, only=()):
+            asked.append(only)
+            return {b: {"zgodne": 0, "rozne": [{"konto": "x", "koncowka": "", "roznica": 1.0, "waluta": "PLN"}],
+                        "pominiete": 0} for b in only}
+        sync = lambda b, *a: {"nazwa": b, "wynik": "ok" if b == "alior" else "blad", "blad": "x", "nowe": 0}
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}):
+            state = e.run(now=time.time(), sync=sync, merge=lambda *a: {}, accounts=lambda *a: {},
+                          consents=lambda *a: [], copies=lambda *a: {"usuniete": 0, "niepewne": []}, balances=balances)
+        self.assertEqual(asked, [("alior",)])
+        self.assertEqual(sorted(state["salda"]), ["alior", "pko"])   # pko keeps its last check, old error gone
+        self.assertEqual(state["salda"]["alior"]["rozne"][0]["roznica"], 1.0)
+        with mock.patch.dict(os.environ, {"AUTO_IMPORT_SECRET": SECRET, "FIREFLY_TOKEN": TOKEN}):
+            state = e.run(now=time.time(), sync=sync, merge=lambda *a: {}, accounts=lambda *a: {},
+                          consents=lambda *a: [], copies=lambda *a: {"usuniete": 0, "niepewne": []},
+                          balances=lambda *a, **k: {"blad": "brak klucza"})
+        self.assertEqual(state["salda"]["blad"], "brak klucza")
 
 
 class Lock(unittest.TestCase):

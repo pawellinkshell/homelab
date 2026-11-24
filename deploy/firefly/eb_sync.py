@@ -20,6 +20,8 @@ Usage: eb_sync.py            daily loop (05:30 local time)
        eb_sync.py --zgody [--proba]
                              save consents given in the importer as bank files (HOM-603);
                              every run does both on its own
+       eb_sync.py --salda [bank ...]
+                             compare Firefly balances with the bank now (HOM-605), print only
        eb_sync.py --adopt <bank> "<bank name in the importer>" <first day> [currency]
                              after the owner's first import of a new bank in the importer:
                              save its newest job (sessions, account map) as <bank>.json
@@ -794,6 +796,171 @@ def account_summary(banks, token, ff=ff_call):
     return out
 
 
+# --- balance check (HOM-605) -----------------------------------------------------
+# Once a day, after the download, the balance of every linked Firefly account is compared with
+# the balance the bank reports through Enable Banking. Equal = the data is complete and has no
+# duplicates, whatever the cause. The API needs a JWT signed RS256 with the application key;
+# the image has no crypto library, so the key is parsed and the signature made here (PKCS#1 v1.5).
+
+EB_API = os.environ.get("EB_API_URL", "https://api.enablebanking.com")
+EB_KEY_FILE = os.environ.get("EB_KEY_FILE", "/run/secrets/eb-private.pem")
+# Balance types in order of preference for the difference shown; a match with any type is OK
+# (booked balances first: Firefly holds booked transactions).
+BALANCE_TYPES = ("ITBD", "CLBD", "XPCD", "OPBD", "ITAV", "CLAV", "OPAV", "FWAV", "PRCD", "INFO", "OTHR")
+SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
+
+
+def der_read(data, pos):
+    """One DER element at pos: (tag, content bytes, next position)."""
+    tag, length = data[pos], data[pos + 1]
+    pos += 2
+    if length & 0x80:
+        n = length & 0x7F
+        length = int.from_bytes(data[pos:pos + n], "big")
+        pos += n
+    return tag, data[pos:pos + length], pos + length
+
+
+def der_items(data):
+    pos, out = 0, []
+    while pos < len(data):
+        tag, body, pos = der_read(data, pos)
+        out.append((tag, body))
+    return out
+
+
+def rsa_key(pem):
+    """(n, d) from a PEM RSA private key, PKCS#8 ("PRIVATE KEY") or PKCS#1 ("RSA PRIVATE KEY")."""
+    import base64
+    lines = [l.strip() for l in pem.strip().splitlines() if l.strip() and not l.startswith("-----")]
+    data = base64.b64decode("".join(lines))
+    tag, body, _ = der_read(data, 0)
+    items = der_items(body)
+    if len(items) == 3 and items[2][0] == 0x04:   # PKCS#8: version, algorithm, OCTET STRING
+        tag, body, _ = der_read(items[2][1], 0)
+        items = der_items(body)
+    ints = [int.from_bytes(b, "big") for t, b in items if t == 0x02]
+    if len(ints) < 4:
+        raise ValueError("nie rozpoznano klucza RSA")
+    return ints[1], ints[3]
+
+
+def rs256(message, key):
+    n, d = key
+    size = (n.bit_length() + 7) // 8
+    import hashlib
+    digest = SHA256_PREFIX + hashlib.sha256(message).digest()
+    block = b"\x00\x01" + b"\xff" * (size - len(digest) - 3) + b"\x00" + digest
+    return pow(int.from_bytes(block, "big"), d, n).to_bytes(size, "big")
+
+
+def b64url(data):
+    import base64
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def eb_jwt(app_id, key, now):
+    head = b64url(json.dumps({"typ": "JWT", "alg": "RS256", "kid": app_id}).encode())
+    body = b64url(json.dumps({"iss": "enablebanking.com", "aud": "api.enablebanking.com",
+                              "iat": int(now), "exp": int(now) + 3600}).encode())
+    signing = head + b"." + body
+    return (signing + b"." + b64url(rs256(signing, key))).decode()
+
+
+def eb_call(path, jwt, opener=urllib.request.urlopen):
+    req = urllib.request.Request(EB_API + path, headers={"Authorization": "Bearer " + jwt,
+                                                         "Accept": "application/json"})
+    with opener(req, timeout=60) as resp:
+        return json.loads(resp.read())
+
+
+def bank_balances(uid, jwt, eb=eb_call):
+    """[(type, amount, currency)] reported by the bank for one Enable Banking account."""
+    out = []
+    for b in (eb(f"/accounts/{urllib.parse.quote(uid)}/balances", jwt) or {}).get("balances") or []:
+        amount = (b.get("balance_amount") or {})
+        try:
+            out.append((str(b.get("balance_type") or "OTHR"), float(amount.get("amount")),
+                        str(amount.get("currency") or "")))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def compare_balance(ff_amount, currency, reported):
+    """None when the bank reports nothing usable in this currency; else (equal, difference),
+    difference = Firefly minus the preferred bank balance."""
+    same = [(t, a) for t, a, c in reported if not c or not currency or c == currency]
+    if not same:
+        return None
+    if any(abs(ff_amount - a) < 0.005 for _, a in same):
+        return True, 0.0
+    rank = {t: i for i, t in enumerate(BALANCE_TYPES)}
+    _, best = min(same, key=lambda x: rank.get(x[0], len(rank)))
+    return False, round(ff_amount - best, 2)
+
+
+def check_balances(banks, token, now, only=(), app_id=None, key_file=None, ff=ff_call, eb=eb_call):
+    """{bank: {"zgodne": n, "rozne": [{"konto", "koncowka", "roznica", "waluta"}], "pominiete": n}}
+    or {"blad": text} when the check cannot run at all. One call per account and day."""
+    app_id = os.environ.get("ENABLE_BANKING_APP_ID", "") if app_id is None else app_id
+    try:
+        with open(key_file or EB_KEY_FILE) as f:
+            key = rsa_key(f.read())
+    except OSError as exc:
+        return {"blad": f"brak dostępu do klucza Enable Banking ({exc.strerror})"}
+    except (ValueError, IndexError):
+        return {"blad": "nie rozpoznano klucza Enable Banking"}
+    if not app_id or not token:
+        return {"blad": "brak ENABLE_BANKING_APP_ID albo FIREFLY_TOKEN"}
+    jwt = eb_jwt(app_id, key, now)
+    out = {}
+    for bank, d in sorted(banks.items()):
+        if only and bank not in only:
+            continue
+        by_acc = {}
+        for uid, acc in (d["config"].get("accounts") or {}).items():
+            if acc:
+                by_acc.setdefault(str(acc), []).append(uid)
+        res = {"zgodne": 0, "rozne": [], "pominiete": 0}
+        try:
+            for acc, uids in sorted(by_acc.items(), key=lambda x: (len(x[0]), x[0])):
+                attrs = ((ff("GET", f"/accounts/{acc}", token, date=datetime.date.fromtimestamp(now).isoformat())
+                          or {}).get("data") or {}).get("attributes") or {}
+                currency = str(attrs.get("currency_code") or "")
+                reported = []
+                for uid in uids:
+                    reported.append(bank_balances(uid, jwt, eb))
+                if len(uids) > 1:  # several bank accounts on one Firefly account: sum per type
+                    sums = {}
+                    for rows in reported:
+                        for t, a, c in rows:
+                            sums.setdefault((t, c), []).append(a)
+                    reported = [(t, sum(v), c) for (t, c), v in sums.items() if len(v) == len(uids)]
+                else:
+                    reported = reported[0]
+                got = compare_balance(float(attrs.get("current_balance") or 0), currency, reported)
+                if got is None:
+                    res["pominiete"] += 1
+                elif got[0]:
+                    res["zgodne"] += 1
+                else:
+                    tail = ""
+                    for field in ("iban", "account_number"):
+                        digits = "".join(ch for ch in str(attrs.get(field) or "") if ch.isdigit())
+                        if len(digits) >= 4:
+                            tail = digits[-4:]
+                            break
+                    res["rozne"].append({"konto": mask_digits(attrs.get("name")) or f"konto Firefly #{acc}",
+                                         "koncowka": tail, "roznica": got[1], "waluta": currency})
+        except urllib.error.HTTPError as exc:
+            res = {"blad": RATE_LIMIT if exc.code == 429 else f"HTTP {exc.code} przy saldzie"}
+        except (OSError, ValueError) as exc:
+            res = {"blad": f"{type(exc).__name__} przy saldzie"}
+        out[bank] = res
+    return out
+
+
 # --- one run ---------------------------------------------------------------------
 
 def sync_bank(bank, bank_def, today, secret, token, importer=call_importer, fix=fix_foreign):
@@ -843,7 +1010,7 @@ def save_state(state, path=None):
 
 
 def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_summary, copies=drop_copies,
-        consents=adopt_new):
+        consents=adopt_new, balances=check_balances):
     now = time.time() if now is None else now
     today = datetime.date.fromtimestamp(now)
     secret, token = os.environ.get("AUTO_IMPORT_SECRET", ""), os.environ.get("FIREFLY_TOKEN", "")
@@ -855,6 +1022,8 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_sum
         zgody = consents(banks, token)
     except Exception as exc:  # the banks already linked still download
         log("BŁĄD zapisu zgód: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
+    for bank, what in zgody:  # "nowy", "odnowiony" or a problem (e.g. accounts of several banks)
+        log(f"zgoda {bank}: {what}")
     result = {}
     for bank, text in problems.items():
         result[bank] = {"nazwa": bank, "wynik": "blad", "blad": text, "ts": now,
@@ -886,6 +1055,7 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_sum
         konta = accounts(banks, token)
     except Exception as exc:  # the tile keeps the last list
         log("BŁĄD listy kont: " + scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200])
+    old_salda = state.get("salda") if isinstance(state.get("salda"), dict) else {}
     state = {"ts": state.get("ts") if only else now, "banki": result,
              "konta": {b: v for b, v in konta.items() if b in banks}}
     if zgody:
@@ -910,6 +1080,23 @@ def run(only=(), now=None, sync=sync_bank, merge=reconcile, accounts=account_sum
         except Exception as exc:  # the downloads are done; merging is retried by the next run
             state["przelewy"] = {"blad": scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200]}
             log("BŁĄD przelewów własnych: " + state["przelewy"]["blad"])
+        # Last: copies and own transfers change the Firefly balance. Only banks downloaded now;
+        # a failed download would show a difference that is only the missing day.
+        fresh = tuple(b for b in banks if (result.get(b) or {}).get("wynik") == "ok" and (not only or b in only))
+        salda = {b: v for b, v in old_salda.items() if b in banks and b not in fresh and b != "blad"}
+        if fresh:
+            try:
+                got = balances(banks, token, now, only=fresh)
+            except Exception as exc:  # retried by the next run
+                got = {"blad": scrub(f"{type(exc).__name__}: {exc}", [secret, token])[:200]}
+            if "blad" in got:
+                salda["blad"] = got["blad"]
+                log("BŁĄD sald: " + got["blad"])
+            else:
+                salda.update(got)
+                bad = sorted(b for b, v in got.items() if v.get("rozne") or v.get("blad"))
+                log("salda: " + (("różne od banku: " + ", ".join(bad)) if bad else "zgodne z bankiem"))
+        state["salda"] = salda
     try:
         save_state(state)
     except OSError as exc:
@@ -960,7 +1147,7 @@ def seconds_until_next_run(now):
 
 
 def main(argv):
-    if argv and argv[0] in ("--once", "--przelewy", "--duplikaty", "--zgody"):
+    if argv and argv[0] in ("--once", "--przelewy", "--duplikaty", "--zgody", "--salda"):
         try:
             with run_lock():
                 return main_locked(argv)
@@ -1003,6 +1190,11 @@ def main_locked(argv):
         out = adopt_new(load_banks()[0], os.environ.get("FIREFLY_TOKEN", ""), dry="--proba" in argv)
         print(json.dumps(out, ensure_ascii=False))
         return 0
+    if argv and argv[0] == "--salda":
+        # --salda [bank ...]: compare balances now; prints, writes nothing (one bank call per account)
+        out = check_balances(load_banks()[0], os.environ.get("FIREFLY_TOKEN", ""), time.time(), only=tuple(argv[1:]))
+        print(json.dumps(out, ensure_ascii=False))
+        return 0 if "blad" not in out else 1
     if argv and argv[0] == "--adopt":
         if len(argv) not in (4, 5):
             raise SystemExit(__doc__)

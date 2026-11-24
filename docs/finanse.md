@@ -65,6 +65,8 @@ Zgoda banku jest ważna 89 dni. Na 14 dni przed końcem kafelek pokazuje ⚠️,
 
 Import w importerze sięga 90 dni wstecz, więc płatności sprzed pierwszego dnia przychodzą drugi raz, obok historii z wyciągu. Dzienne pobieranie samo usuwa takie kopie, gdy na tym samym koncie jest wpis z wyciągu z tą samą kwotą najwyżej 3 dni dalej ([HOM-603](https://linear.app/pawel-linkshell-homelab/issue/HOM-603)). Płatność, której wyciąg nie miał, zostaje. Przypadki niejednoznaczne (np. dwie kawy po 12 zł, a kopia jedna) zostają bez zmian i trafiają do logu. Szczegóły: [`deploy/firefly/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/firefly/README.md), sekcja „Dzienne pobieranie z banków”. Wcześniej trzeba było to robić ręcznie: w Erste 79 duplikatów, w Alior 19.
 
+Każdego dnia po pobraniu saldo każdego konta w Firefly III jest porównywane z saldem, które podaje bank ([HOM-605](https://linear.app/pawel-linkshell-homelab/issue/HOM-605)). Kafelek banku na stronie Finanse ma wiersz „Saldo”: ✅ zgodne z bankiem albo ⚠️ z różnicą na koncie (np. „w Firefly o 12,50 zł mniej niż w banku”); różnica trafia też do „Do zrobienia dla mnie”. Zgodne saldo oznacza, że w Firefly nie brakuje transakcji i nie ma duplikatów, bez względu na przyczynę.
+
 ### Dostęp do importera
 
 Data Importer nie ma własnego logowania i działa z Twoim tokenem Firefly III. Dlatego nie ma portu w sieci domowej: otwiera się tylko przez Tailscale (`https://finanse.tail5ef6d5.ts.net:8443`), czyli z urządzeń zalogowanych do Twojej sieci Tailscale. Firefly III dalej działa w domu pod `http://192.168.51.12:8100`.

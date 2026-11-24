@@ -169,13 +169,51 @@ def fin_bank_line(s, now):
     return txt, 0
 
 
+def fin_balance(salda, key):
+    """Balance check of one bank by bank-sync (HOM-605): (text, level). Difference = Firefly minus bank."""
+    salda = salda if isinstance(salda, dict) else {}
+    if salda.get("blad"):
+        return f"❔ nie sprawdzono: {str(salda['blad'])[:80]}", 1
+    b = salda.get(key)
+    if not isinstance(b, dict):
+        return "—", 0
+    if b.get("blad"):
+        return "❔ " + ("limit zapytań banku, jutro ponownie" if "429" in str(b["blad"]) else str(b["blad"])[:60]), 0
+    diffs = []
+    for r in b.get("rozne") or []:
+        try:
+            gr = round(float(r.get("roznica")) * 100)
+        except (TypeError, ValueError):
+            continue
+        cur = str(r.get("waluta") or "PLN")
+        name = re.sub(r"\D", "", str(r.get("koncowka") or ""))[-4:]
+        who = f"…{name}" if name else _mask_numbers(str(r.get("konto") or "konto"))[:40]
+        more = "więcej" if gr > 0 else "mniej"
+        diffs.append(f"{who}: w Firefly o {kwota(abs(gr), 'zł' if cur == 'PLN' else cur)} {more} niż w banku")
+    if diffs:
+        return "⚠️ " + " · ".join(diffs), 1
+    if b.get("zgodne"):
+        return "✅ zgodne z bankiem", 0
+    return "— bank nie podaje salda", 0
+
+
 def fin_render(now=None):
     now = time.time() if now is None else now
     s = _fin_json()
     if not s or not s.get("ts"):
         return {"stan": "⚪ pobieranie z banków nie wdrożone (docs/finanse.md)", "banki": "—", "zgody": "—"}
     banks = s.get("banki") or {}
-    lines = [fin_bank_line(b, now) for _, b in sorted(banks.items())]
+    lines = []
+    for key, b in sorted(banks.items()):
+        text, lvl = fin_bank_line(b, now)
+        if lvl == 0 and fin_balance(s.get("salda"), key)[1]:
+            text, lvl = f"{b.get('nazwa', key)}: ⚠️ saldo różni się od banku", 1
+        lines.append((text, lvl))
+    if isinstance(s.get("salda"), dict) and s["salda"].get("blad"):
+        lines.append((fin_balance(s["salda"], "")[0].replace("❔", "⚠️ salda", 1), 1))
+    unsure = len((s.get("duplikaty") or {}).get("niepewne") or [])
+    if unsure:
+        lines.append((f"⚠️ {unsure} {plural(unsure, 'kopia', 'kopie', 'kopii')} historii do sprawdzenia", 1))
     worst = max((lvl for _, lvl in lines), default=0)
     bad = sum(1 for _, lvl in lines if lvl == 2)
     if now - s["ts"] > FIN_STALE:
@@ -185,7 +223,8 @@ def fin_render(now=None):
     elif worst == 2:
         stan = f"❌ {bad} {plural(bad, 'bank', 'banki', 'banków')} z błędem · {when(s['ts'])}"
     elif worst == 1:
-        stan = f"⚠️ pobrane {when(s['ts'])} · zgoda banku do odnowienia"
+        stan = f"⚠️ pobrane {when(s['ts'])} · " + ("zgoda banku do odnowienia" if any(
+            "zgoda" in t for t, lvl in lines if lvl == 1) else "dane do sprawdzenia")
     else:
         stan = f"✅ pobrane {when(s['ts'])}"
     ends = sorted(b["zgoda_do"] for b in banks.values() if fin_consent_days(b, now) is not None)
@@ -253,6 +292,7 @@ def fin_banks(now=None):
                "pobrano": time.strftime("%d.%m %H:%M", time.localtime(ts)), "zgoda_do": None, "zgoda": "",
                "zgoda_poziom": 0, "poziom": 0, "stan": "✅", "powod": "", "blad": "",
                "konta": fin_accounts(accounts.get(key))}
+        row["saldo"], row["saldo_poziom"] = fin_balance(s.get("salda"), key)
         if days is not None:
             end = datetime.date.fromisoformat(b["zgoda_do"])
             row["zgoda_do"] = f"{end:%d.%m.%Y}"
@@ -275,6 +315,11 @@ def fin_banks(now=None):
             row.update(poziom=2, stan="❌", powod="brak dziennego pobrania")
         elif row["zgoda_poziom"] == 1:
             row.update(poziom=1, stan="⚠️", powod="zgoda banku do odnowienia")
+        elif row["saldo_poziom"] == 1:
+            row.update(poziom=1, stan="⚠️", powod="saldo różni się od banku")
+        saved = [z for z in s.get("zgody") or [] if z.get("bank") == key and z.get("co") in ("nowy", "odnowiony")]
+        if saved and row["zgoda"]:
+            row["zgoda"] += f" · zapisana sama {time.strftime('%d.%m', time.localtime(saved[-1].get('ts') or ts))}"
         out.append(row)
     return {"banki": out}
 
