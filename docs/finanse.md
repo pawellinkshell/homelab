@@ -40,7 +40,7 @@ Banki podłączone przez Enable Banking pobierają się same, codziennie o 05:30
 
 ### Gdzie widać stan
 
-Na Homepage (Finanse → Import z banków) każdy bank ma osobny kafelek z logo ([HOM-537](https://linear.app/pawel-linkshell-homelab/issue/HOM-537)). Nowo podłączony bank pojawia się sam po pierwszym pobraniu.
+Na Homepage (Finanse → Import z banków) każdy bank ma osobny kafelek z logo ([HOM-537](https://linear.app/pawel-linkshell-homelab/issue/HOM-537)). Nowo podłączony bank pojawia się sam po pierwszym pobraniu. Kafelek „Enable Banking — panel” zbiera wszystkie banki ze zgodą: logo, konta w Firefly przypisane do rachunków (najwyżej 4 ostatnie cyfry numeru) i datę końca zgody, ⚠️ na 14 dni przed końcem ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)).
 
 | Na kafelku | Co oznacza |
 |---|---|
