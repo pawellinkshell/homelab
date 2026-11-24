@@ -42,7 +42,8 @@ Commands:
                               counts per sender domain; with a date (or --zapisz, default
                               2025-01-01) reads the archive since then: a dry run, --zapisz drops
                               the PDFs into consume/poczta/zalaczniki; DATE --dziennie N: the loop
-                              drops about N a day, oldest first, until done (0 stops)
+                              drops about N a day, oldest first, until done (0 stops);
+                              --zip: only PDFs from zip attachments (HOM-557 one-off pass)
     odsiew.py przeglad [--wyslij]   weekly rule review by Claude (HOM-201): print the proposals;
                               --wyslij also comments on the Linear issue and writes the state file
     odsiew.py noclegi [--dojazdy]   city break hotels now (HOM-283): Claude with web search for the
@@ -65,6 +66,7 @@ import email.policy
 import email.utils
 import hashlib
 import html
+import io
 import json
 import os
 import random
@@ -75,6 +77,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # jev.py next to this file is a copy of scripts/jev/jev.py (a test keeps the two equal), so
@@ -1756,9 +1759,44 @@ def zalacznik_pasuje(domena, nazwa, osoba=False):
     return bool(ZAL_TAK.search(nazwa))
 
 
-def zalaczniki_maila(mail, msg):
-    """[(file name, bytes)] of the document PDFs of one mail, else []. Own addresses are
-    skipped by the callers."""
+# Zip attachments (HOM-557). Only unencrypted archives, only *.pdf members, each judged by its
+# own file name; the limits guard against zip bombs. Member names are never used as paths (the
+# file is named by its hash). A PDF with /Encrypt is skipped: Paperless cannot read it (Ikano's
+# contracts in "dokumenty.zip" open only with an SMS code, so they stay in mail).
+ZIP_MAX_PLIKOW = 30
+ZIP_MAX_RAZEM = 2 * DOK_MAX
+
+
+def pdfy_z_zipa(dane):
+    """[(member file name, bytes)] of the PDFs inside one zip, else []. Encrypted members or
+    PDFs, other file types and members over the limits are skipped; a broken zip gives []."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(dane))
+        czlony = z.infolist()
+    except (zipfile.BadZipFile, ValueError, OSError):
+        return []
+    out, razem = [], 0
+    for i in czlony[:ZIP_MAX_PLIKOW]:
+        nazwa = i.filename.replace("\\", "/").rpartition("/")[2]
+        if i.is_dir() or i.flag_bits & 1 or not nazwa.lower().endswith(".pdf"):
+            continue
+        if i.file_size > DOK_MAX or razem + i.file_size > ZIP_MAX_RAZEM:
+            continue
+        try:
+            with z.open(i) as f:
+                tresc = f.read(DOK_MAX + 1)
+        except (zipfile.BadZipFile, RuntimeError, ValueError, OSError, NotImplementedError, EOFError):
+            continue
+        razem += len(tresc)
+        if len(tresc) <= DOK_MAX and tresc.startswith(b"%PDF") and b"/Encrypt" not in tresc:
+            out.append((nazwa, tresc))
+    return out
+
+
+def zalaczniki_maila(mail, msg, tylko_zip=False):
+    """[(file name, bytes)] of the document PDFs of one mail, else []. PDFs inside zip
+    attachments count too (HOM-557). tylko_zip: only those (the one-off archive pass).
+    Own addresses are skipped by the callers."""
     domena = (mail["adres"] or "").rpartition("@")[2].lower()
     if not domena:
         return []
@@ -1766,7 +1804,13 @@ def zalaczniki_maila(mail, msg):
     out = []
     for part in msg.iter_attachments():
         nazwa = part.get_filename() or ""
-        if part.get_content_type() != "application/pdf" and not nazwa.lower().endswith(".pdf"):
+        typ = part.get_content_type()
+        if typ in ("application/zip", "application/x-zip-compressed") or nazwa.lower().endswith(".zip"):
+            dane = part.get_payload(decode=True) or b""
+            if isinstance(dane, bytes) and len(dane) <= DOK_MAX:
+                out += [(n, d) for n, d in pdfy_z_zipa(dane) if zalacznik_pasuje(domena, n, osoba)]
+            continue
+        if tylko_zip or (typ != "application/pdf" and not nazwa.lower().endswith(".pdf")):
             continue
         if not zalacznik_pasuje(domena, nazwa, osoba):
             continue
@@ -1801,21 +1845,22 @@ def zalaczniki_znane():
     return _znane_cache["md5"]
 
 
-def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None):
+def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None, tylko_zip=False):
     """Drop the document PDFs of one mail into consume/poczta/zalaczniki. Returns
     [(domain, file name)] of new files. zapisz=False: a dry run that writes nothing and
-    remembers the hashes in the set `proba` instead."""
+    remembers the hashes in the set `proba` instead. tylko_zip: see zalaczniki_maila."""
     if dokument(mail):
         return []   # a known finance source (HOM-171) has its own folder and queue
     with open(path, "rb") as f:
         raw = f.read(DOK_MAX + 1)
-    if len(raw) > DOK_MAX or (b"pdf" not in raw.lower()):
+    low = raw.lower()
+    if len(raw) > DOK_MAX or (b"zip" not in low and (tylko_zip or b"pdf" not in low)):
         return []
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     domena = mail["adres"].rpartition("@")[2].lower()
     nowe = []
     znane = zalaczniki_znane()
-    for _nazwa, dane in zalaczniki_maila(mail, msg):
+    for _nazwa, dane in zalaczniki_maila(mail, msg, tylko_zip):
         sha = hashlib.sha256(dane).hexdigest()
         if (proba is not None and sha in proba) or \
                 db.execute("SELECT 1 FROM zalaczniki WHERE sha = ?", (sha,)).fetchone():
@@ -1843,12 +1888,12 @@ def zapisz_zalaczniki(db, ts, mail, path, katalog=None, zapisz=True, proba=None)
     return nowe
 
 
-def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None, bledy=None):
+def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None, bledy=None, tylko_zip=False):
     """Read the archive since od_ts, oldest mail first: {domain: new PDFs}. Without zapisz a
     dry run. With limit: stop at the first mail that reaches that many new PDFs (the daily
     backfill batch; one mail's PDFs stay together). bledy: a Counter that gets the mails that
     failed (unreadable, write error). Tree noise and the owner's noise list are
-    skipped like in the pass."""
+    skipped like in the pass. tylko_zip: only PDFs from zip attachments (HOM-557 one-off)."""
     licz = collections.Counter()
     wlasne, drzewo = wlasne_adresy(), drzewo_z_pliku()[0]
     reguly = wczytaj_json(os.path.join(STAN, "reguly.json")) or {}
@@ -1869,7 +1914,8 @@ def skanuj_zalaczniki(db, od_ts, zapisz=False, puls=None, limit=None, bledy=None
         if (regula(mail["adres"], reguly) or wg_drzewa(mail, drzewo)) == "szum":
             continue
         try:
-            nowe = zapisz_zalaczniki(db, ts, mail, path, zapisz=zapisz, proba=proba)
+            nowe = zapisz_zalaczniki(db, ts, mail, path, zapisz=zapisz, proba=proba,
+                                     tylko_zip=tylko_zip)
         except Exception as e:  # noqa: BLE001 - a malformed mail must not end the scan
             if bledy is not None:
                 bledy[type(e).__name__] += 1
@@ -2547,7 +2593,7 @@ def main(argv):
             return 0
         if od or zapisz:
             od_ts = datetime.datetime.fromisoformat(od or "2025-01-01").timestamp()
-            licz = skanuj_zalaczniki(db, od_ts, zapisz=zapisz)
+            licz = skanuj_zalaczniki(db, od_ts, zapisz=zapisz, tylko_zip="--zip" in argv)
             for domena, n in licz.most_common():
                 print(f"{n:5}  {domena}")
             print(f"{'zapisano' if zapisz else 'próba, nic nie zapisano'}: {sum(licz.values())} PDF",

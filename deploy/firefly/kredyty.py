@@ -12,6 +12,12 @@ Per active liability (active and something left to pay):
 - the contract: documents on the opening-balance transaction (its `external_url` or the
   `nakladka` map, HOM-225/237); `link` = that transaction in Firefly, else the liability account.
 No secrets and no account numbers beyond what the account name already shows.
+
+`link_contracts` (HOM-557) fills a missing contract: the number in the account name
+("umowa 51753416") is searched in Paperless (title or OCR text); documents titled like a
+contract or a repayment schedule that have no `Firefly` field yet get the opening-balance
+transaction there, and the next `dokumenty.py sync` adds the link, tags and groups. It writes
+only that empty Paperless field, never Firefly.
 """
 
 import datetime
@@ -69,7 +75,7 @@ def summarize(acc, bill, last_paid, opening, docs_map, link_base=None):
     row = {"id": str(acc["id"]), "bank": bank_id(a.get("name")), "bank_nazwa": bank, "nazwa": title or bank,
            "numer": number, "zostalo": round(debt, 2), "rodzaj": a.get("liability_type") or "loan",
            "rata": None, "rata_od": None, "raty": None, "koniec": None, "subskrypcja": None,
-           "umowa": [], "link": f"{link_base}/accounts/show/{int(acc['id'])}"}
+           "umowa": [], "otwarcie": None, "link": f"{link_base}/accounts/show/{int(acc['id'])}"}
     if bill:
         b = bill.get("attributes", {})
         rata = round(float(b.get("amount_max") or 0), 2)
@@ -87,6 +93,7 @@ def summarize(acc, bill, last_paid, opening, docs_map, link_base=None):
                 row["koniec"] = None
     if opening:
         gid = str(opening["id"])
+        row["otwarcie"] = gid
         row["link"] = f"{link_base}/transactions/show/{int(gid)}"
         docs = [x for x in docs_map.get(gid, []) if isinstance(x, dict) and x.get("id")]
         did = d.doc_id_from_url(opening.get("url"))
@@ -140,6 +147,50 @@ def collect(token, docs_map=None, opener=urllib.request.urlopen):
     return rows
 
 
+CONTRACT_TITLE = re.compile(r"umow|harmonogram|aneks", re.I)
+NUMBER = re.compile(r"(?<!\d)\d{6,}(?!\d)")
+
+
+def contract_docs(docs, field):
+    """Ids of the documents that are this loan's contract: the title looks like one and the
+    `Firefly` field is still empty (a set field is the owner's or another link: never moved)."""
+    return sorted(did for did, doc in docs.items()
+                  if CONTRACT_TITLE.search(doc.get("title") or "") and doc.get("user_can_change")
+                  and not d.field_value(doc, field))
+
+
+def link_contracts(ff_token, pl_token, dry=False, rows=None, opener=urllib.request.urlopen):
+    """Plan lines; writes the Paperless field unless dry. Loans that already show a contract,
+    or have no opening-balance transaction or number, are left alone."""
+    field = d.paperless_names(pl_token, opener=opener)[0]
+    if field is None:
+        return []
+    rows = collect(ff_token, opener=opener) if rows is None else rows
+    plan = []
+    for row in rows:
+        numbers = NUMBER.findall(row.get("numer") or "")
+        if row.get("umowa") or not row.get("otwarcie") or not numbers:
+            continue
+        for number in numbers:
+            q = urllib.parse.urlencode({"title_content": number, "page_size": 25, "fields": d.DOC_FIELDS})
+            res = d.call(f"{d.PAPERLESS}/api/documents/?{q}", {"Authorization": "Token " + pl_token},
+                         opener=opener) or {}
+            docs = {doc["id"]: doc for doc in res.get("results", [])}
+            ids = contract_docs(docs, field)
+            # A number only in the text may be another loan's; a title hit is the safer link.
+            ids = [i for i in ids if number in (docs[i].get("title") or "")] or ids
+            if not ids:
+                continue
+            url = d.tx_url(row["otwarcie"])
+            plan.append(f"paperless {ids}: {d.PAPERLESS_FIELD} = {url} (umowa {number})")
+            if not dry:
+                d.paperless_edit(ids, "modify_custom_fields",
+                                 {"add_custom_fields": {str(field): url}, "remove_custom_fields": []},
+                                 pl_token, opener=opener)
+            break
+    return plan
+
+
 def state(rows, now=None):
     now = datetime.datetime.now() if now is None else now
     return {"ts": int(now.timestamp()), "kredyty": rows, "blad": None}
@@ -163,4 +214,7 @@ def write(token, opener=urllib.request.urlopen):
 if __name__ == "__main__":
     rows = collect(d.read_token(d.FIREFLY_TOKEN_FILE))
     print(json.dumps(rows, ensure_ascii=False, indent=1))
+    if "--umowy" in sys.argv:   # dry run of link_contracts; the loop writes
+        for line in link_contracts(None, d.read_token(d.PAPERLESS_TOKEN_FILE), dry=True, rows=rows):
+            print(line)
     sys.exit(0)
