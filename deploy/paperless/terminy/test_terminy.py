@@ -182,6 +182,7 @@ class Reguly(unittest.TestCase):
         self.assertEqual(t.kwota_do_zaplaty("Do zapłaty 49,90"), "49.90")       # no currency = PLN
         self.assertEqual((t.waluta("51,89 CHF 0,00 CHF"), t.waluta("12 zł"), t.waluta("12,00")), ("CHF", "PLN", None))
         self.assertEqual((t.pole_kwoty("49.90"), t.pole_kwoty("EUR49.90")), ("PLN49.90", "EUR49.90"))
+        self.assertEqual((t.waluta("120 SEK"), t.waluta("$12")), ("SEK", "USD"))
         self.assertEqual(t._zl(t.pole_kwoty("EUR1234.50")), "1 234,50 EUR")
         w = ocen("Termin płatności: 25.11.2026\nDo zapłaty: 49,90 EUR")
         self.assertEqual(w["kwota"], "EUR49.90")

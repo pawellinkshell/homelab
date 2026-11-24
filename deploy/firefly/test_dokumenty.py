@@ -723,6 +723,7 @@ class Attachments(unittest.TestCase):
         self.assertEqual(self.go([doc], [pln])[2], [])
         self.assertEqual(d.text_currencies("razem 10,00"), {"PLN"})
         self.assertEqual(d.text_currencies("10,00 € (42,50 zł)"), {"EUR", "PLN"})
+        self.assertEqual(d.text_currencies("Total $12.00"), {"USD"})
 
     def test_field_amount_wins_over_text(self):
         doc = zal(10, content="enea rachunek 10,00 20,00", kwota="PLN20.00")

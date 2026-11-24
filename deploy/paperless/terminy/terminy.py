@@ -146,7 +146,7 @@ DO_ZAPLATY = (r"(?:do\s+zapłaty|kwot[aęy]\s+(?:zadłużenia|zaległości|nale�
 
 # WF-06 (HOM-532): the Paperless field „Kwota” carries its currency. An amount with no currency
 # next to it is PLN (Polish documents); another currency goes into the field as its ISO code.
-WALUTA = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK)(?![A-Za-z])|(zł)|(€)|(\$)|(£)")
+WALUTA = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK|SEK|NOK|DKK)(?![A-Za-z])|(zł)|(€)|(\$)|(£)")
 SYMBOLE = ("PLN", "EUR", "USD", "GBP")
 
 

@@ -533,7 +533,7 @@ def amounts(text):
 # WF-06 (HOM-532): a document amount is compared only with a transaction amount in the same
 # currency: the booked amount when the account currency matches, else the foreign amount.
 PLN_ONLY = frozenset({"PLN"})
-CURRENCY_RE = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK|SEK|NOK|DKK)(?![A-Za-z])|(zł)|(€)|(£)")
+CURRENCY_RE = re.compile(r"(?<![A-Za-z])(PLN|EUR|USD|GBP|CHF|CZK|SEK|NOK|DKK)(?![A-Za-z])|(zł)|(€)|(£)|(\$)")
 
 
 def tx_amounts(t, currencies):
@@ -553,8 +553,8 @@ def same_amount(t, k, currencies):
 def text_currencies(text):
     """Currencies named in a document text; none named = PLN (Polish documents)."""
     out = set()
-    for code, zl, euro, pound in CURRENCY_RE.findall(text or ""):
-        out.add(code or ("PLN" if zl else "EUR" if euro else "GBP"))
+    for code, zl, euro, pound, _dollar in CURRENCY_RE.findall(text or ""):
+        out.add(code or ("PLN" if zl else "EUR" if euro else "GBP" if pound else "USD"))
     return frozenset(out) or PLN_ONLY
 
 
