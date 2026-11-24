@@ -57,7 +57,7 @@ Eksport „Dane konta” nie ma ISRC; gdy plik ma pole `spotify_track_id` albo I
 
 ## Co robi import
 
-Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę:
+Pętla [`inbox-loop.sh`](inbox-loop.sh), co godzinę, poza ciszą nocną 01:30–05:00 (okno kopii nocnej, [HOM-542](https://linear.app/pawel-linkshell-homelab/issue/HOM-542); nowa muzyka czeka wtedy w folderze do importu):
 
 1. [`preclean.py`](preclean.py) czyści tagi: dopiski serwisów z mp3 (`www.4clubbers.pl`, `[by_turok]`, `(Official Video)`), zakodowane spacje (`%20`), polskie krzaki (`bêdê` → `będę`), krzaki z UTF-8 (`MejaÅ¡i` → `Mejaši`), dopiski z wideo (`(Oficjalny teledysk)`, `[Full HD]`, `.avi`), zastępcze nazwy („Nieznany album”, „Unknown”). Brakującego wykonawcę i tytuł bierze z nazwy pliku `Wykonawca - Tytuł` (także `WYKONAWCA-TYTUŁ`, `#01.`, `( 0)`). Cyfrę-ocenę przyklejoną do nazwy (`2Akcent - Gwiazda`) usuwa tylko w folderze, gdzie ma ją co najmniej 5 plików i 20% wszystkich, więc `3OH!3` zostaje.
 2. beets szuka utworu w [MusicBrainz](https://musicbrainz.org), również po odcisku dźwięku (AcoustID). Stosuje tylko pewne dopasowanie. Bez dopasowania plik trafia do biblioteki z oczyszczonymi tagami.
