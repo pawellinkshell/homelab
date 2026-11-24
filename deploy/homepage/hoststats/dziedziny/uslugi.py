@@ -3,6 +3,7 @@
 Poczta (HOM-123, HOM-135): stan synchronizacji kont i odsiewu; GET /api/poczta.
 
 Finanse (HOM-150): pobieranie z banków i zgody banków; GET /api/finanse.
+Salda kont z Firefly III per bank i konto (HOM-539): GET /api/finanse/salda.
 
 Zdrowie (HOM-278): ostatnie pobranie z Garmina, Withings i Tanity; GET /api/zdrowie.
 
@@ -19,7 +20,7 @@ import os
 import re
 import time
 
-from .wspolne import _get, _short, plural, when
+from .wspolne import LOGO, _get, _short, plural, when
 
 
 # --- poczta (HOM-123) ------------------------------------------------------------
@@ -265,6 +266,191 @@ def fin_banks(now=None):
             row.update(poziom=1, stan="⚠️", powod="zgoda banku do odnowienia")
         out.append(row)
     return {"banki": out}
+
+
+# --- salda kont z Firefly III (HOM-539) ---------------------------------------------------
+# Kafelek „Firefly III”: zamiast wartości netto środki na kontach aktywów, per bank (logo) i per konto.
+# GET {FIREFLY_URL}/api/v1/accounts?type=asset tokenem HOMEPAGE_VAR_FIREFLY_TOKEN (z .env Homepage,
+# tylko odczyt). Konta nieaktywne (zamknięte) pominięte. Karta kredytowa (rola ccAsset) = zadłużenie,
+# nie środki. Waluty obce: kurs średni NBP (tabela A), gdy NBP nie odpowiada — przeliczenie Firefly.
+# Bank konta: HOSTSTATS_FIREFLY_BANKI („nazwa konta=klucz;…”), potem lista kont banku z bank-sync
+# (HOM-538), słowo w nazwie, kod banku w IBAN; reszta = „Inne konta”. Klucz = logo /logo/<klucz>.svg.
+FIREFLY_URL = os.environ.get("HOSTSTATS_FIREFLY_URL", "http://192.168.51.12:8100").rstrip("/")
+FIREFLY_TOKEN = os.environ.get("HOMEPAGE_VAR_FIREFLY_TOKEN", "")
+FIREFLY_BANKI = os.environ.get("HOSTSTATS_FIREFLY_BANKI", "")
+SALDA_TTL = 300              # s — Firefly pytany najwyżej co 5 min
+NBP_TTL = 12 * 3600          # s — kurs NBP zmienia się raz dziennie
+NBP_URL = "https://api.nbp.pl/api/exchangerates/rates/a/{code}/?format=json"
+BANK_WORDS = (("ing", "ing"), ("revolut", "revolut"), ("paypal", "paypal"), ("velo", "velobank"),
+              ("velobank", "velobank"), ("citi", "velobank"), ("erste", "erste"), ("santander", "erste"),
+              ("pko", "pko"), ("alior", "alior"))
+# Kod banku = cyfry 3–5 numeru NRB (po „PL” i dwóch cyfrach kontrolnych).
+BANK_CODES = {"105": "ing", "102": "pko", "109": "erste", "249": "alior", "156": "velobank", "103": "velobank"}
+_SALDA = {"ts": 0.0, "wynik": None}
+_NBP = {}
+
+
+def _ff_assets(get=None):
+    """All asset accounts from Firefly (every page, at most 20)."""
+    get = get or _get
+    out, page = [], 1
+    head = {"Authorization": f"Bearer {FIREFLY_TOKEN}", "Accept": "application/vnd.api+json"}
+    while True:
+        d = get(f"{FIREFLY_URL}/api/v1/accounts?type=asset&limit=100&page={page}", head)
+        out += d.get("data") or []
+        pages = int((((d.get("meta") or {}).get("pagination") or {}).get("total_pages")) or 1)
+        if page >= min(pages, 20):
+            return out
+        page += 1
+
+
+def nbp_mid(code, now=None, get=None):
+    """NBP table A mid rate of `code` (cached 12 h); None when NBP never answered."""
+    now = time.time() if now is None else now
+    hit = _NBP.get(code)
+    if hit and now - hit[0] < NBP_TTL:
+        return hit[1]
+    try:
+        rate = float((get or _get)(NBP_URL.format(code=code.lower()), {"Accept": "application/json"})["rates"][-1]["mid"])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return hit[1] if hit else None
+    _NBP[code] = (now, rate)
+    return rate
+
+
+def _grosze(value):
+    try:
+        return int(round(float(value) * 100))
+    except (TypeError, ValueError):
+        return None
+
+
+def _mask_name(text):
+    return re.sub(r"\d[\d ]{6,}\d", lambda m: _mask_run(m.group(0)), str(text or "?"))
+
+
+def _bank_map(text):
+    out = {}
+    for part in (text or "").split(";"):
+        name, _, key = part.partition("=")
+        if name.strip() and key.strip():
+            out[name.strip().lower()] = key.strip().lower()
+    return out
+
+
+def fin_bank_of(attrs, eb_names, override):
+    """Bank key of one Firefly account (order in the comment above)."""
+    name = str(attrs.get("name") or "")
+    low = name.lower()
+    if low in override:
+        return override[low]
+    masked = _mask_name(name)
+    for key, names in sorted(eb_names.items()):
+        if masked in names:
+            return key
+    for word, key in BANK_WORDS:
+        if re.search(rf"(?<![a-ząćęłńóśźż]){word}(?![a-ząćęłńóśźż])", low):
+            return key
+    number = re.sub(r"\s", "", str(attrs.get("iban") or attrs.get("account_number") or "")).upper()
+    digits = number[2:] if number.startswith("PL") else number
+    if len(digits) == 26 and digits.isdigit():
+        return BANK_CODES.get(digits[2:5], "bank")
+    return "bank"
+
+
+def fin_account_row(attrs, now=None, rate_of=None):
+    """One account: Firefly name with at most the last 4 digits, balance in grosze PLN, card flag."""
+    rate_of = rate_of or nbp_mid
+    name = _mask_name(attrs.get("name"))[:80]
+    tail = ""
+    for field in ("iban", "account_number"):
+        digits = re.sub(r"\D", "", str(attrs.get(field) or ""))
+        if len(digits) >= 4:
+            tail = digits[-4:]
+            break
+    if tail and not name.endswith("…" + tail):
+        name = f"{name} · …{tail}"
+    cur = str(attrs.get("currency_code") or "PLN").upper()
+    own = _grosze(attrs.get("current_balance")) or 0
+    pln, waluta, bez_kursu = own, "", False
+    if cur != "PLN":
+        waluta = kwota(own, cur)
+        rate = rate_of(cur, now)
+        primary = str(attrs.get("primary_currency_code") or attrs.get("native_currency_code") or "").upper()
+        conv = _grosze(attrs.get("pc_current_balance", attrs.get("native_current_balance")))
+        if rate:
+            pln = int(round(own * rate))
+        elif primary == "PLN" and conv is not None:
+            pln = conv
+        else:
+            pln, bez_kursu = 0, True
+    return {"nazwa": name, "gr": pln, "waluta": waluta, "bez_kursu": bez_kursu,
+            "karta": attrs.get("account_role") == "ccAsset"}
+
+
+def _card_txt(gr):
+    return f"zadłużenie {kwota(-gr)}" if gr < 0 else ("spłacona" if gr == 0 else f"nadpłata {kwota(gr)}")
+
+
+def fin_balances_build(accounts, now=None, rate_of=None):
+    """Tile data from Firefly asset accounts (API `data` items): totals, banks, accounts."""
+    now = time.time() if now is None else now
+    s = _fin_json() or {}
+    eb_names = {key: {r.get("konto") for r in rows or []} for key, rows in (s.get("konta") or {}).items()}
+    eb_titles = {key: b.get("nazwa") for key, b in (s.get("banki") or {}).items() if b.get("nazwa")}
+    override = _bank_map(FIREFLY_BANKI)
+    groups = {}
+    for a in accounts:
+        attrs = a.get("attributes") or {}
+        if attrs.get("active") is False:
+            continue
+        groups.setdefault(fin_bank_of(attrs, eb_names, override), []).append(fin_account_row(attrs, now, rate_of))
+    banks, total, debt, n = [], 0, 0, 0
+    for key, rows in groups.items():
+        rows.sort(key=lambda r: (r["karta"], -r["gr"]))
+        money = sum(r["gr"] for r in rows if not r["karta"])
+        cards = sum(min(r["gr"], 0) for r in rows if r["karta"])
+        total, debt, n = total + money, debt + cards, n + len(rows)
+        title = "Inne konta" if key == "bank" else (eb_titles.get(key) or (LOGO.get(key) or (key,))[0])
+        konta = []
+        for r in rows:
+            saldo = _card_txt(r["gr"]) if r["karta"] else kwota(r["gr"])
+            if r["waluta"]:
+                saldo = f"{r['waluta']} · brak kursu" if r["bez_kursu"] else f"{r['waluta']} ≈ {saldo}"
+            konta.append({"nazwa": r["nazwa"], "saldo": saldo, "karta": r["karta"],
+                          "poziom": 1 if r["karta"] and r["gr"] < 0 else 0})
+        parts = [kwota(money)] if any(not r["karta"] for r in rows) else []
+        if cards:
+            parts.append(f"karta −{kwota(-cards)}")
+        banks.append({"id": key, "nazwa": title, "gr": money, "suma": " · ".join(parts) or "—", "konta": konta})
+    banks.sort(key=lambda b: (b["id"] == "bank", -b["gr"], b["nazwa"]))
+    nb = len([b for b in banks if b["id"] != "bank"])
+    return {"stan": f"✅ {n} {plural(n, 'konto', 'konta', 'kont')} · {nb} {plural(nb, 'bank', 'banki', 'banków')}",
+            "srodki": kwota(total), "karty": f"−{kwota(-debt)}" if debt else "brak",
+            "pobrano": time.strftime("%H:%M", time.localtime(now)), "banki": banks, "blad": ""}
+
+
+def fin_balances(now=None, fetch=None):
+    """GET /api/finanse/salda, cached 5 min; on a Firefly error the last good data stays, marked ❌."""
+    now = time.time() if now is None else now
+    if _SALDA["wynik"] is not None and now - _SALDA["ts"] < SALDA_TTL:
+        return _SALDA["wynik"]
+    if not FIREFLY_TOKEN:
+        return {"stan": "⚪ brak tokenu Firefly (HOMEPAGE_VAR_FIREFLY_TOKEN)", "srodki": "—", "karty": "—",
+                "banki": [], "blad": "brak tokenu"}
+    try:
+        out = fin_balances_build((fetch or _ff_assets)(), now)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        err = _short(str(e) or type(e).__name__)
+        old = _SALDA["wynik"]
+        if old and not old.get("blad"):
+            out = dict(old, stan=f"❌ Firefly nie odpowiada · dane z {old.get('pobrano')}", blad=err)
+        else:
+            out = {"stan": f"❌ Firefly: {err}", "srodki": "—", "karty": "—", "banki": [], "blad": err}
+        _SALDA.update(ts=now - SALDA_TTL + 60, wynik=out)  # następna próba za minutę
+        return out
+    _SALDA.update(ts=now, wynik=out)
+    return out
 
 
 # --- zdrowie: ostatnie pobranie z Garmina, Withings i Tanity (HOM-278) -------------------
