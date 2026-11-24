@@ -4,7 +4,7 @@ description: Claude Code session hooks (claude ps guard, PATH, work cursor, pr-w
 domain: agent-factory
 code_refs: [.claude/hooks/claude-ps-guard.py, .claude/hooks/claude-path.py, .claude/hooks/kursor.py, .claude/hooks/macierz-akcji.py, .claude/hooks/powtorka-bledu.py, .claude/hooks/sekrety-wychodzace.py, .claude/hooks/straznik-odczytu.py, .claude/hooks/test_claude_ps_guard.py, .claude/hooks/test_kursor.py, .claude/hooks/test_macierz_akcji.py, .claude/hooks/test_powtorka_bledu.py, .claude/hooks/test_sekrety_wychodzace.py, .claude/hooks/test_straznik_odczytu.py, .claude/hooks/test_pr_watch.py, .claude/hooks/test_pr_etykiety_hook.py]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T00:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T22:51:04Z}
 stale_after: "2027-02-11"
 ---
 # Session hooks, plugins, OKF search

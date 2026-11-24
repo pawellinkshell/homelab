@@ -23,7 +23,10 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [task-cost](task-cost.md) - cost per task (task-cost tasks.json, top 5), handoff-cost, where numbers come from
 * [agent-hooks](agent-hooks.md) - session hooks (claude ps guard, PATH, work cursor), plugins and skills, OKF MCP
 * [langfuse](langfuse.md) - Langfuse CT 110: LLM agent traces, langfuse-import of CT 103 sessions, tags HOM-xx
-* [cezar](cezar.md) - CT 104, workflows, cezar-api, Jev gate, pr-review runs
+* [cezar](cezar.md) - CT 104, cezar-api, archive, repo sync, context node, CT 104 tokens
+* [cezar-workflows](cezar-workflows.md) - workflow files, v1 vs version 2 graphs, homelab-pr path, engine 0.20.0 capabilities
+* [jev-gate](jev-gate.md) - Jev command gate in Cezar runs, .claude/ and git disk reads, Jev measurements
+* [agent-eval](agent-eval.md) - agent-eval and agent-eval-rfc runs, gates.json check, task-cost comment
 * [agent-browser](agent-browser.md) - look at a service page as an agent: Playwright MCP behind the gate, snapshot not screenshots, e2e.py
 * [wiedza](wiedza.md) - the OKF cards as a graph and reader on lab.home:8175: generator, CT 103 build, stack `wiedza`
 * [claude-code](../cezar/services/claude-code/card.md) - host folder: CT 103 agent host, managed settings, usage timer (HOM-516)
