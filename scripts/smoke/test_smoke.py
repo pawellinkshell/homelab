@@ -357,6 +357,10 @@ class Summary(unittest.TestCase):
         ok = smoke.summary(self.RES[:1])
         self.assertEqual((ok["stan"], ok["bledy"], ok["pominiete"]), ("OK", "brak", "brak"))
 
+    def test_many_warnings_are_shortened(self):
+        res = [{"stack": "s", "check": str(i), "result": "WARN", "detail": ""} for i in range(3)]
+        self.assertEqual(smoke.summary(res)["stan"], "ostrzeżenie: s: 0, s: 1 i 1 więcej")
+
     def test_many_failures_are_shortened(self):
         res = [{"stack": "s", "check": str(i), "result": "FAIL", "detail": ""} for i in range(6)]
         self.assertTrue(smoke.summary(res)["bledy"].endswith("i 2 więcej"))

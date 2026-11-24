@@ -610,7 +610,9 @@ def summary(results, now=None):
     warns = [f"{r['stack']}: {r['check']}" for r in results if r["result"] == "WARN"]
     skips = sorted({r["stack"] for r in results if r["result"] == "SKIP"})
     return {
-        "stan": "błędy" if fails else ("ostrzeżenie: " + ", ".join(warns[:2])) if warns else "OK",
+        "stan": "błędy" if fails else ("ostrzeżenie: " + ", ".join(warns[:2])
+                                                  + (f" i {len(warns) - 2} więcej" if len(warns) > 2 else ""))
+                                                 if warns else "OK",
         "wynik": f"{n['PASS']} ✅ · {n['FAIL']} ❌ · {n['SKIP']} ⏭️" + warned(n),
         "bledy": ", ".join(fails[:4]) + (f" i {len(fails) - 4} więcej" if len(fails) > 4 else "")
                  if fails else "brak",
