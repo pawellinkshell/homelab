@@ -56,6 +56,8 @@ read_units = [
     "kopia-poza-domem-narzedzia.timer",
     "straznik-lacza.service",
     "straznik-lacza.timer",
+    "asus-zasilanie.service",       # HOM-272 owner's ASUS buttons (read only, HOM-20)
+    "listwa-asus-wylacz.service",   # HOM-20 power strip off after the ASUS shuts down
 ]
 # kopia-poza-domem-narzedzia: install/update restic and rclone (HOM-251); the backup itself
 # runs only from its timer.

@@ -47,7 +47,7 @@ Na `wd12` trafiają backupy vzdump z Lenovo i osobny backup plików Immicha. UUI
 | Nadajnik | Lenovo PVE `pve`, `192.168.51.10` |
 | Adres broadcast | `192.168.51.255`, UDP `9` |
 
-WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. ASUS i WD12 są podłączone do tej samej listwy. Listwa musi pozostawiać zasilanie czuwania; po jej odcięciu WoL nie zadziała.
+WoL został przetestowany i uruchomił laptop także przy zamkniętej klapie. ASUS i WD12 są podłączone do tej samej listwy. Gdy listwa jest wyłączona, WoL nie zadziała; przed WoL listwa musi być włączona (niżej). Czy WoL działa po przywróceniu prądu (bez włączania ASUS-a przyciskiem), sprawdza test z HOM-20 (niżej).
 
 ### Listwa i gniazdko Aqara (HOM-602)
 
@@ -81,7 +81,25 @@ actions:
       entity_id: switch.aqara_power_plug_h2_eu_2
 ```
 
-Nie wyłączaj gniazdka, gdy ASUS działa (WD12 na tej samej listwie, ryzyko uszkodzenia datastore). Automatyczne wyłączanie to osobny temat ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20)).
+Nie wyłączaj gniazdka, gdy ASUS działa (WD12 na tej samej listwie, ryzyko uszkodzenia datastore).
+
+### Wyłączanie listwy po wyłączeniu ASUS-a ([HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20))
+
+Cel: zasilacz ASUS-a nie wisi pod prądem ok. 19 h na dobę (bateria stoi wtedy na 100%). Gniazdko wyłącza Lenovo, a nie HA:
+
+1. Po poleceniu wyłączenia Lenovo uruchamia `listwa-asus-wylacz.service` (`deploy/nightly-backup/listwa-asus-wylacz`).
+2. Skrypt czeka, aż ASUS milczy (brak pingu, brak portów 8007 i 22) przez 90 s, potem jeszcze 2 min, aż dysk WD12 się zatrzyma. Gdy ASUS znów odpowie, liczy od nowa; po 6 h się poddaje i listwa zostaje włączona.
+3. Nigdy nie wyłącza w oknie 01:40–05:00 (czeka do 05:00) ani w trakcie budzenia (`wake-pbs-for-backup.service` lub przycisk **Włącz** w toku).
+4. Tuż przed wyłączeniem sprawdza ciszę jeszcze raz i wywołuje drugi webhook HA, który umie tylko wyłączyć to gniazdko.
+
+Automatykę wyłączającą zapisuje ta sama operacja bramki `bramka/listwa_asus` (identyfikator `hom020_asus_listwa_wylacz`, webhook `asus-listwa-wylacz-hom20-lenovo-po-wylaczeniu`, tylko z sieci domowej). HA sam odrzuca ją w oknie 01:40–05:00 (warunek czasu), więc nawet przypadkowe wywołanie nie przerwie nocnej kopii. Opcjonalny plik `/etc/asus-listwa/webhook-wylacz` na Lenovo podmienia identyfikator. Następnej nocy listwę włącza automatyka o 01:45 i skrypt budzenia (wyżej).
+
+Kiedy działa:
+
+- **Przycisk Wyłącz** na Homepage: od wdrożenia. Tym przyciskiem właściciel robi jednorazowy test: ASUS wyłączony → listwa wyłączona → **Włącz** → PBS odpowiada. Sprawdza on, czy WoL działa po odcięciu prądu (wcześniej sprawdzono tylko WoL z prądem czuwania).
+- **Noc**: dopiero po udanym teście. Przełącznik `LISTWA_WYLACZ_PO_NOCY` w `pbs-poweroff` zmienia się z `0` na `1` osobnym PR. Gdyby WoL po odcięciu prądu nie działał, zostaje `0` i noc działa jak dotąd.
+
+Ślad w dzienniku: `ssh pve-op logs pve listwa-asus-wylacz.service` (oraz `asus-zasilanie.service` dla przycisków; obie usługi są na liście odczytu pve-op od HOM-20).
 
 Lenovo używa ograniczonego klucza SSH, który wykonuje wyłącznie `systemctl poweroff --no-block`. Jest uruchamiany po udanym backupie Immicha i kontroli, że nie działa `vzdump`. **Nie łącz się tym kluczem do diagnostyki** — wymuszone polecenie wyłącza host. Po wdrożeniu kopii iPhone'a ([HOM-120](https://linear.app/pawel-linkshell-homelab/issue/HOM-120)) wymuszonym poleceniem jest `/usr/local/sbin/asus-poweroff-po-iphone`: gdy trwa `iphone-kopia-noc.service`, wyłączenie czeka na jej koniec, najwyżej 90 minut.
 

@@ -8,6 +8,10 @@
 # ASUS does the power-off.
 set -eu
 
+# HOM-20: after the power-off, switch the ASUS power strip off (listwa-asus-wylacz.service
+# waits for silence + 2 min and for 05:00). 0 until the owner's AC-cut WoL test passed.
+LISTWA_WYLACZ_PO_NOCY=0
+
 echo "Wynik backupu Immicha: ${SERVICE_RESULT:-?} (${EXIT_CODE:-?} ${EXIT_STATUS:-?})."
 echo "Czekam na koniec zadań vzdump Lenovo przed wyłączeniem ASUS-a."
 if ! /usr/local/sbin/wait-for-vzdump 7200; then
@@ -25,4 +29,10 @@ if ! /usr/bin/ssh \
   root@192.168.51.14 </dev/null; then
   echo "<3>BŁĄD: nie udało się wyłączyć ASUS-a przez SSH (host niedostępny?)." >&2
   exit 1
+fi
+
+if [[ "$LISTWA_WYLACZ_PO_NOCY" == 1 ]]; then
+  echo "Listwa ASUS: wyłączę ją, gdy ASUS zamilknie (listwa-asus-wylacz.service, nie przed 05:00)."
+  /usr/bin/systemctl start --no-block listwa-asus-wylacz.service \
+    || echo "<4>UWAGA: nie mogę uruchomić listwa-asus-wylacz.service; listwa zostaje włączona." >&2
 fi
