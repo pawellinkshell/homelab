@@ -18,7 +18,8 @@ import urllib.request
 from .aktualizacje import load_report, render_updates, update_rows
 from .hosty import HOSTS, STATE, render, router_render
 from .kopie import VZDUMP, VZDUMP_READ_STALE, VZDUMP_STALE
-from .uslugi import (FIN_CONSENT_WARN, PAPERLESS_URL, _fin_json, _term_json, fin_consent_days, fin_render,
+from .uslugi import (FIN_CONSENT_WARN, FIREFLY_URL, PAPERLESS_URL, _fin_json, _term_json, fin_balance,
+                     fin_consent_days, fin_render,
                      health_render, mail_render, term_render)
 from .wspolne import DOT, LOCK, TIMEOUT, _short, level, num, plain, plural, stan_age, when
 
@@ -231,6 +232,22 @@ def dla_consents(now):
         elif days is not None and days <= FIN_CONSENT_WARN:
             rows.append({"nazwa": b.get("nazwa", "?"), "link": IMPORTER_URL,
                          "stan": f"zgoda wygasa za {days} {plural(days, 'dzień', 'dni', 'dni')} — odnów"})
+    for key, b in sorted((s.get("banki") or {}).items()):  # HOM-605: Firefly balance vs the bank
+        text, bad = fin_balance(s.get("salda"), key)
+        if bad and not (s.get("salda") or {}).get("blad"):
+            rows.append({"nazwa": b.get("nazwa", "?"), "stan": text.replace("⚠️ ", "⚠️ saldo ", 1), "link": FIREFLY_URL})
+            lvl = 1
+    unsure = len((s.get("duplikaty") or {}).get("niepewne") or [])
+    if unsure:  # HOM-603: copies the run did not delete on its own
+        rows.append({"nazwa": "Firefly", "link": FIREFLY_URL,
+                     "stan": f"⚠️ {unsure} {plural(unsure, 'kopia', 'kopie', 'kopii')} historii do sprawdzenia"})
+        lvl = 1
+    names = s.get("banki") or {}
+    for z in s.get("zgody") or []:  # a consent saved by the run itself: information, no warning
+        if z.get("co") in ("nowy", "odnowiony") and now - float(z.get("ts") or 0) < 7 * 86400:
+            what = "nowy bank zapisany sam" if z["co"] == "nowy" else "zgoda odnowiona, zapisana sama"
+            rows.append({"nazwa": (names.get(z.get("bank")) or {}).get("nazwa") or str(z.get("bank")),
+                         "stan": what, "link": IMPORTER_URL})
     return None, rows, lvl
 
 

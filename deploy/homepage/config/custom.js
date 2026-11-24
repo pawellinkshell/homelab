@@ -752,6 +752,7 @@
     rows.appendChild(row("Nowe", b.nowe_txt, b.nowe > 0 ? "nowe" : 0));
     rows.appendChild(row("Pobrano", b.ostatnio_ok ? `${b.pobrano} · ostatnio OK ${b.ostatnio_ok}` : b.pobrano));
     rows.appendChild(row("Zgoda banku", b.zgoda || "—", b.zgoda_poziom));
+    rows.appendChild(row("Saldo", b.saldo || "—", b.saldo_poziom));
     const box = el("div", "relative flex flex-row w-full service-container");
     box.appendChild(rows);
     card.append(title, box);
