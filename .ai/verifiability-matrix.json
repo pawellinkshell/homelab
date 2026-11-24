@@ -19,6 +19,7 @@
     "pve-op-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/pve-op/test_pve_op.py"], "what": "pve-op operations and policy"},
     "claude-gate-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/claude-gate/test_claude_gate.py"], "what": "claude-gate lanes"},
     "hoststats-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/homepage/hoststats/test_*.py"], "what": "Homepage hoststats"},
+    "raport-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/raport/test_*.py"], "what": "report checker (status list from Clean Agent M6, HOM-533/HOM-550)"},
     "agent-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/agent/test_*.py"], "what": "agent scripts (handoff, pr-review, automerge, zdarzenie, ...)"},
     "macierz-replay": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/check_macierz_replay.py"], "what": "executability matrix replay (HOM-384): the new macierz decides the last 14 days of ledger and issue state history; differences against what happened and the base version are printed, a crash fails; skipped without the ledger (CI, CT 104)"},
     "homepage-scripts-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/homepage/test_*.py"], "what": "Homepage screenshot scripts"},
@@ -103,6 +104,15 @@
       "behavioral": ["check-tests"],
       "cross": ["pr-review"],
       "review": ["No oracle was weakened or dropped from the matrix unless the issue asks for it; `run_checks.py --all` passes"]
+    },
+    {
+      "id": "raport",
+      "name": "report checker (scripts/raport, HOM-550)",
+      "paths": ["scripts/raport/*"],
+      "static": ["syntax"],
+      "behavioral": ["raport-tests", "agent-tests"],
+      "cross": ["pr-review"],
+      "review": ["The status list is still read from rule M6 of the clean-agent policy, not copied into the script"]
     },
     {
       "id": "agent-script",

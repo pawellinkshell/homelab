@@ -219,6 +219,22 @@ class LinearTest(unittest.TestCase):
         self.assertIn("result unknown", err)
         self.assertFalse([q for q, _ in self.calls if "commentCreate" in q])
 
+    def test_comment_raport_rejects_bad_report(self):
+        """HOM-550: --raport writes nothing when `raport check` fails, exit 6."""
+        code, _, err = self.run_cli("comment", "HOM-1", "**Status:** prawie gotowe", "--raport")
+        self.assertEqual(code, 6)
+        self.assertIn("nothing written", err)
+        self.assertIn("Zmiany", err)
+        self.assertFalse([q for q, _ in self.calls if "commentCreate" in q])
+
+    def test_comment_raport_passes_good_report(self):
+        self.respond("issue(id: $id) { id }", {"data": {"issue": {"id": "uuid-1"}}})
+        self.respond("commentCreate", {"data": {"commentCreate": {"success": True, "comment": {"url": "cu"}}}})
+        body = "**Zmiany**\n- x\n\n**Weryfikacja**\n- CI na abc1234\n\n**Status:** gotowe\n"
+        code, out, _ = self.run_cli("comment", "HOM-1", body, "--raport")
+        self.assertEqual((code, out.strip()), (0, "cu"))
+        self.assertEqual(self.last_vars("commentCreate")["i"]["body"], body)
+
     def test_api_error_exit_3(self):
         self.respond("description relations", {"errors": [{"message": "Entity not found: Issue"}]})
         code, _, err = self.run_cli("get", "HOM-404")

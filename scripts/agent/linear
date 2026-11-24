@@ -18,6 +18,7 @@ Usage:
     scripts/agent/linear comments HOM-174
     scripts/agent/linear comment HOM-174 "text"         # or -f FILE, or "-" for stdin
     scripts/agent/linear comment HOM-174 -f F --key K   # idempotent: one comment per key (HOM-523)
+    scripts/agent/linear comment HOM-174 -f F --raport  # final report: refuse unless `raport check` passes (HOM-550)
     scripts/agent/linear create --title T (--description TEXT | -f FILE) [--label L ...]
                                 [--project P] [--state S] [--assignee me]
     scripts/agent/linear update HOM-174 [--state S] [--add-label L ...] [--remove-label L ...]
@@ -270,6 +271,19 @@ def _existing_comment(ident, marker):
     return None
 
 
+def _raport_problems(body):
+    """Problems `scripts/raport/raport check` finds in a final report (Clean Agent M6, HOM-550)."""
+    import importlib.machinery
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "raport", "raport")
+    loader = importlib.machinery.SourceFileLoader("raport_cli", path)
+    spec = importlib.util.spec_from_loader("raport_cli", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    allowed = mod.statuses(mod.POLICY.read_text(encoding="utf-8"))
+    return mod.check(body, allowed)
+
+
 def cmd_comment(a):
     """Post a comment. With --key (Clean Agent M4, HOM-523) the body ends with a key marker and
     the comment is written only if no comment of the issue has that marker yet, so a retry after
@@ -277,6 +291,11 @@ def cmd_comment(a):
     body = _text(a.text, a.file)
     if not body or not body.strip():
         raise Fail(2, "empty comment")
+    if a.raport:
+        problems = _raport_problems(body)
+        if problems:
+            raise Fail(6, "report rejected, nothing written (scripts/raport/raport check):\n  "
+                       + "\n  ".join(problems))
     if a.key:
         if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", a.key):
             raise Fail(2, "--key: letters, digits and ._:- only, at most 80")
@@ -441,6 +460,8 @@ def parser():
     s.add_argument("text", nargs="?")
     s.add_argument("-f", "--file")
     s.add_argument("--key", help="idempotency key: write only if no comment has it (HOM-523)")
+    s.add_argument("--raport", action="store_true",
+                   help="final report: exit 6 and write nothing unless `raport check` passes (HOM-550)")
     s.set_defaults(fn=cmd_comment)
 
     s = sub.add_parser("create")
