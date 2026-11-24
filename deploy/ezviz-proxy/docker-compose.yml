@@ -19,6 +19,7 @@ services:
     volumes:
       - ./data:/data
     # No ports: the proxy has no auth, only go2rtc reaches it.
+    mem_limit: 128m  # HOM-542: 18 MB in use 24.11
     restart: unless-stopped
 
   go2rtc:
@@ -38,4 +39,5 @@ services:
     read_only: true
     security_opt:
       - no-new-privileges:true
+    mem_limit: 256m  # HOM-542: 6 MB in use 24.11
     restart: unless-stopped

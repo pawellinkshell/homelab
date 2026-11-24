@@ -9,6 +9,10 @@ directories, admin-password files, ~/.config/homelab/<name>, a few /etc files).
 The registry must contain the same path text; `~/` and `/home/claude/` are the same.
 Test files (test_*.py) and the registry itself are not scanned.
 
+Secret values (HOM-524): VALUE_RULES and secret_values() find token-shaped values in text. The
+PreToolUse hook .claude/hooks/sekrety-wychodzace.py uses them to stop outgoing text (PR bodies,
+Linear comments) that carries a value; a variable name or a path passes.
+
 Usage: python3 scripts/checks/check_secrets.py   (from the repo root; exit 1 = missing rows)
 """
 import re
@@ -37,6 +41,56 @@ IGNORED = {
 }
 # Paths in text that are not files: scratch copies and traversal examples in tests or docs.
 IGNORED_SUFFIXES = (".tmp", ".example")
+
+
+# Secret values (HOM-524): (rule name, regex). Group 1, when present, is the value itself.
+VALUE_RULES = [
+    ("github-token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{36,})")),
+    ("github-pat", re.compile(r"\b(github_pat_[A-Za-z0-9_]{50,})")),
+    ("linear-key", re.compile(r"\b(lin_(?:api|oauth)_[A-Za-z0-9]{32,})")),
+    ("anthropic-key", re.compile(r"\b(sk-ant-[A-Za-z0-9_-]{20,})")),
+    ("openai-key", re.compile(r"\b(sk-(?:proj-)?[A-Za-z0-9_-]{32,})")),
+    ("aws-key-id", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b")),
+    ("slack-token", re.compile(r"\b(xox[abposr]-[A-Za-z0-9-]{10,})")),
+    ("telegram-bot", re.compile(r"\b(\d{8,10}:AA[A-Za-z0-9_-]{33})\b")),
+    ("google-api-key", re.compile(r"\b(AIza[0-9A-Za-z_-]{35})")),
+    ("private-key", re.compile(r"(-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----)")),
+    ("jwt", re.compile(r"\b(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")),
+    ("pve-token", re.compile(r"PVEAPIToken=[^\s=!]+![^\s=]+=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")),
+    ("url-password", re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@]+:([^/\s@]{6,})@")),
+    # NAME=value / NAME: value where NAME ends in TOKEN, SECRET, PASSWORD, KEY...
+    ("assignment", re.compile(
+        r"(?i)\b[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY)\b[\"']?\s*[:=]\s*[\"']?"
+        r"([^\s\"'`,;)]{16,})")),
+]
+
+# A value that is a reference, not a secret: shell or template variables, placeholders, paths.
+PLACEHOLDER_RE = re.compile(r"^(?:\$|\{\{|<|\*|%|@|/|~|\.|x{3,}|X{3,}|\.\.\.|changeme|example|placeholder|redacted)",
+                            re.I)
+
+
+def _generic_ok(value):
+    """Assignment and URL rules: skip references and values without both letters and digits."""
+    if PLACEHOLDER_RE.match(value) or "/" in value:
+        return False
+    return bool(re.search(r"[A-Za-z]", value)) and bool(re.search(r"\d", value))
+
+
+def secret_values(text):
+    """[(rule, value)] of secret values found in text; names, paths and placeholders do not count."""
+    found, seen = [], set()
+    for name, rx in VALUE_RULES:
+        for m in rx.finditer(text):
+            value = m.group(1) if rx.groups else m.group(0)
+            if value in seen or name in ("assignment", "url-password") and not _generic_ok(value):
+                continue
+            seen.add(value)
+            found.append((name, value))
+    return found
+
+
+def redact(value):
+    return value[:4] + "…" if len(value) > 8 else "…"
 
 
 def normalize(path):
