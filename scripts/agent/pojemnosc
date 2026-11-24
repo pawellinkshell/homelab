@@ -31,8 +31,24 @@ than the maximum) → `tanie`: prefer Sonnet. No fresh reading → the maximum (
 the handoff brakes, exit 7 and 9, still apply). nadzorca logs a changed decision as the ledger
 event ai-capacity.pace.decided.
 
-`state(events)`, `transitions(state, readings, now)` and `tempo(readings, now, max_slots)` are
-pure (tested).
+Resource brake (HOM-544): CT 103 runs every session on a few cores, so the pace has a third
+limit next to the two windows. `zasoby()` reads /proc/pressure/{cpu,memory}, /proc/meminfo and
+/proc/loadavg (inside the CT they are the CT's own); `hamulec(z, max)` caps the slots:
+    PSI CPU some avg300 >= 40 %  or memory PSI some avg300 >= 10 %
+        or MemAvailable < 2048 MiB                    → half the maximum (at least 1)
+    PSI CPU some avg300 >= 60 %  or memory PSI some avg300 >= 25 %
+        or MemAvailable < 1024 MiB                    → 1
+(env HAMULEC_*). Swap is shown and alerted on, never braked on: idle pages fill it while
+MemAvailable stays high. The brake never makes the pace `tanie` (a cheaper model does not save
+CPU). tempo() with `zasoby=` applies it; the deciding window is then `zasoby`. Thresholds and
+the reason for them: OKF card token-economy.
+
+    pojemnosc zasoby [--json] [--zapisz]   # CT 103 load, PSI, memory, swap and the brake now;
+                                           # --zapisz: zasoby.json for the panel tile and Gatus
+                                           # plus one history line (8 days) for the weekly metrics
+
+`state(events)`, `transitions(state, readings, now)`, `tempo(readings, now, max_slots)`,
+`parse_zasoby(...)`, `hamulec(z, max_slots)` and `zasoby_json(z, h, hist, now)` are pure (tested).
 Exit codes: 0 ok, 3 ledger read/write error.
 """
 import argparse
@@ -76,6 +92,18 @@ STAWKA = {"5h": env_num("POJEMNOSC_STAWKA_5H", "3.0"),
 FIVE_H = 5.0     # h of a 5-hour window that has not started yet
 MIN_H = 0.25     # h; closer to the reset counts as this
 MAX_SLOTS = env_num("NADZORCA_PAR", os.environ.get("HANDOFF_PARALLEL", "4"), int)
+
+# Resource brake (HOM-544); thresholds documented in the OKF card token-economy.
+PROC = os.environ.get("POJEMNOSC_PROC", "/proc")
+PROGI = {"cpu_pol": env_num("HAMULEC_CPU_POL", "40"), "cpu_jeden": env_num("HAMULEC_CPU_JEDEN", "60"),
+         "mem_psi_pol": env_num("HAMULEC_MEM_PSI_POL", "10"),
+         "mem_psi_jeden": env_num("HAMULEC_MEM_PSI_JEDEN", "25"),
+         "mem_mib_pol": env_num("HAMULEC_MEM_MIB_POL", "2048"),
+         "mem_mib_jeden": env_num("HAMULEC_MEM_MIB_JEDEN", "1024")}
+ZASOBY_OUT = os.environ.get("POJEMNOSC_ZASOBY", "/var/lib/claude-usage/zasoby.json")
+ZASOBY_HIST = os.environ.get("POJEMNOSC_ZASOBY_HIST",
+                             os.path.expanduser("~/.local/state/homelab/zasoby.jsonl"))
+HIST_DAYS = 8
 
 
 def load(name, path):
@@ -179,9 +207,108 @@ def pace_readings(now, usage=None):
     return out
 
 
-def tempo(rd, now, max_slots=MAX_SLOTS, cel=None, stawka=None):
+def parse_psi(text):
+    """/proc/pressure/* text → {"some": {"avg10", "avg60", "avg300"}, "full": {...}}."""
+    out = {}
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if not parts or parts[0] not in ("some", "full"):
+            continue
+        vals = dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+        try:
+            out[parts[0]] = {k: float(vals[k]) for k in ("avg10", "avg60", "avg300")}
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def parse_zasoby(loadavg, psi_cpu, psi_mem, meminfo, rdzenie):
+    """Pure: the /proc texts → {load1, load5, load15, rdzenie, cpu, mem, mem_*_mib, swap_*}.
+    A part that cannot be parsed is left out (no key), never guessed."""
+    z = {"rdzenie": rdzenie}
+    try:
+        z["load1"], z["load5"], z["load15"] = (float(x) for x in loadavg.split()[:3])
+    except (AttributeError, ValueError):
+        pass
+    for key, text in (("cpu", psi_cpu), ("mem", psi_mem)):
+        some = parse_psi(text).get("some")
+        if some:
+            z[key] = some
+    kb = {}
+    for line in (meminfo or "").splitlines():
+        m = re.match(r"(\w+):\s+(\d+)", line)
+        if m:
+            kb[m.group(1)] = int(m.group(2))
+    if "MemTotal" in kb and "MemAvailable" in kb:
+        z["mem_total_mib"] = kb["MemTotal"] // 1024
+        z["mem_avail_mib"] = kb["MemAvailable"] // 1024
+    if "SwapTotal" in kb and "SwapFree" in kb:
+        z["swap_total_mib"] = kb["SwapTotal"] // 1024
+        z["swap_used_mib"] = (kb["SwapTotal"] - kb["SwapFree"]) // 1024
+        z["swap_pct"] = (round(100 * z["swap_used_mib"] / z["swap_total_mib"])
+                         if z["swap_total_mib"] else 0)
+    return z
+
+
+def zasoby(proc=None):
+    """The CT's resources now (parse_zasoby of /proc); unreadable parts are left out."""
+    proc = proc or PROC
+
+    def rd(name):
+        try:
+            with open(os.path.join(proc, name)) as f:
+                return f.read()
+        except OSError:
+            return ""
+    try:
+        rdzenie = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        rdzenie = os.cpu_count()
+    return parse_zasoby(rd("loadavg"), rd("pressure/cpu"), rd("pressure/memory"), rd("meminfo"),
+                        rdzenie)
+
+
+def hamulec(z, max_slots=MAX_SLOTS, progi=None):
+    """Pure: the slot cap from resources z (zasoby()):
+    {sloty, poziom (0 none, 1 half, 2 one), powod}. Missing readings never brake."""
+    p = progi or PROGI
+    why = {1: [], 2: []}
+    checks = (((z.get("cpu") or {}).get("avg300"), "cpu_pol", "cpu_jeden", "PSI CPU %g%%", False),
+              ((z.get("mem") or {}).get("avg300"), "mem_psi_pol", "mem_psi_jeden",
+               "PSI pamięci %g%%", False),
+              (z.get("mem_avail_mib"), "mem_mib_pol", "mem_mib_jeden",
+               "dostępna pamięć %d MiB", True))
+    for val, pol, jeden, fmt, below in checks:
+        if val is None:
+            continue
+        if below:
+            lvl = 2 if val < p[jeden] else 1 if val < p[pol] else 0
+        else:
+            lvl = 2 if val >= p[jeden] else 1 if val >= p[pol] else 0
+        if lvl:
+            why[lvl].append(fmt % val)
+    poziom = 2 if why[2] else 1 if why[1] else 0
+    sloty = min(max_slots, {0: max_slots, 1: max(1, max_slots // 2), 2: 1}[poziom])
+    powod = "zasoby: " + (", ".join(why[2] or why[1]) if poziom else "w normie")
+    return {"sloty": sloty, "poziom": poziom, "powod": powod}
+
+
+def tempo(rd, now, max_slots=MAX_SLOTS, cel=None, stawka=None, zasoby=None, progi=None):
     """Pace decision from readings {okno: (pct, reset_ts or None)}:
-    {sloty, max, okno (the window that decides, None = no reading), tanie, powod, okna}."""
+    {sloty, max, okno (the window that decides, None = no reading), tanie, powod, okna[, hamulec]}.
+    With `zasoby` (zasoby()) the resource brake (HOM-544) caps the slots; okno is then `zasoby`
+    and `tanie` stays what the windows decided."""
+    d = _tempo_okna(rd, now, max_slots, cel, stawka)
+    if zasoby is None:
+        return d
+    h = hamulec(zasoby, max_slots, progi)
+    d["hamulec"] = h
+    if h["sloty"] < d["sloty"]:
+        d.update(sloty=h["sloty"], okno="zasoby", powod=h["powod"])
+    return d
+
+
+def _tempo_okna(rd, now, max_slots, cel, stawka):
     cel, stawka = cel or CEL, stawka or STAWKA
     okna = {}
     for okno in sorted(WINDOWS):
@@ -215,7 +342,7 @@ def pace_key(d):
 
 def cmd_tempo(a, z):
     now = dt.datetime.now().timestamp()
-    d = tempo(pace_readings(now), now, a.max)
+    d = tempo(pace_readings(now), now, a.max, zasoby=zasoby())
     if a.json:
         print(json.dumps(d, ensure_ascii=False, indent=1))
         return 0
@@ -224,6 +351,92 @@ def cmd_tempo(a, z):
     for okno, w in sorted(d["okna"].items()):
         print("  %-7s %s%% odnowienie %s (%.1f h) → %d" % (okno, w["pct"], w["reset"] or "-",
                                                          w["h"], w["sloty"]))
+    if d.get("hamulec"):
+        print("  %-7s %s → %d" % ("zasoby", d["hamulec"]["powod"][8:], d["hamulec"]["sloty"]))
+    return 0
+
+
+def _f(x, unit="%"):
+    return "-" if x is None else "%g%s" % (round(x, 1), unit)
+
+
+def zasoby_json(z, h, hist, now):
+    """Pure: the file for the panel tile (strings) and Gatus (numbers `n_*`).
+    hist = history lines [{ts, cpu300, swap, ...}] (any order); peaks over the last 24 h."""
+    cpu, mem = z.get("cpu") or {}, z.get("mem") or {}
+    day = [r for r in hist if now - r.get("ts", 0) <= 86400]
+
+    def peak(key):
+        vals = [r[key] for r in day if r.get(key) is not None]
+        return max(vals) if vals else None
+    swap = z.get("swap_pct")
+    load = z.get("load5")
+    return {
+        "obciazenie": "-" if load is None else "%.1f na %s rdzenie" % (load, z.get("rdzenie")),
+        "psi_cpu": "%s (5 min), %s (1 min)" % (_f(cpu.get("avg300")), _f(cpu.get("avg60"))),
+        "psi_pamieci": _f(mem.get("avg300")),
+        "pamiec": "-" if z.get("mem_avail_mib") is None else "%d MiB wolne z %d MiB" % (
+            z["mem_avail_mib"], z["mem_total_mib"]),
+        "swap": "-" if swap is None else "%d%% (%d z %d MiB)" % (
+            swap, z["swap_used_mib"], z["swap_total_mib"]),
+        "szczyt_24h": "PSI CPU %s, swap %s" % (_f(peak("cpu300")), _f(peak("swap"))),
+        "hamulec": "brak" if not h["poziom"] else "do %d sesji: %s" % (h["sloty"], h["powod"][8:]),
+        "aktualizacja": dt.datetime.fromtimestamp(now).astimezone().strftime("%H:%M"),
+        "n_psi_cpu_300": cpu.get("avg300", 0.0),
+        "n_psi_pamieci_300": mem.get("avg300", 0.0),
+        "n_swap_pct": swap if swap is not None else 0,
+        "n_pamiec_wolna_mib": z.get("mem_avail_mib", 0),
+        "n_hamulec": h["poziom"],
+        "ts": int(now),
+    }
+
+
+def history_line(z, h, now):
+    return {"ts": int(now), "cpu300": (z.get("cpu") or {}).get("avg300"),
+            "mem300": (z.get("mem") or {}).get("avg300"), "avail": z.get("mem_avail_mib"),
+            "swap": z.get("swap_pct"), "load5": z.get("load5"), "hamulec": h["poziom"]}
+
+
+def read_history(path, now, days=HIST_DAYS):
+    """History lines not older than `days` (bad lines skipped, missing file = [])."""
+    out = []
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and now - r.get("ts", 0) <= days * 86400:
+                    out.append(r)
+    except OSError:
+        pass
+    return out
+
+
+def _write_atomic(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def cmd_zasoby(a):
+    now = dt.datetime.now().timestamp()
+    z = zasoby()
+    h = hamulec(z, a.max)
+    hist = read_history(ZASOBY_HIST, now)
+    if a.zapisz:
+        hist.append(history_line(z, h, now))
+        _write_atomic(ZASOBY_HIST, "".join(json.dumps(r) + "\n" for r in hist))
+        _write_atomic(ZASOBY_OUT, json.dumps(zasoby_json(z, h, hist, now), ensure_ascii=False))
+    if a.json:
+        print(json.dumps({"zasoby": z, "hamulec": h}, ensure_ascii=False, indent=1))
+    elif not a.zapisz:
+        for k, v in zasoby_json(z, h, hist, now).items():
+            if not k.startswith("n_") and k != "ts":
+                print("%-12s %s" % (k, v))
     return 0
 
 
@@ -267,7 +480,13 @@ def main(argv=None):
     s = sub.add_parser("tempo", help="parallel sessions the windows can feed now (HOM-383)")
     s.add_argument("--max", type=int, default=MAX_SLOTS)
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("zasoby", help="CT 103 load, PSI, memory and the resource brake (HOM-544)")
+    s.add_argument("--max", type=int, default=MAX_SLOTS)
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--zapisz", action="store_true", help="write zasoby.json and one history line")
     a = p.parse_args(argv)
+    if a.cmd == "zasoby":
+        return cmd_zasoby(a)
     z = load("zdarzenie_mod", ZDARZENIE)
     try:
         return {"zapisz": cmd_zapisz, "stan": cmd_stan, "tempo": cmd_tempo}[a.cmd](a, z)

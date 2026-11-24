@@ -23,7 +23,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 - **M6 Report.** Final report (Linear comment, chat) in three parts: **Zmiany**, **Weryfikacja** (what, how, on which SHA/host; what only on a mock or dry run), **Otwarte** (dependencies, owner asks; omit if none). Status from: `gotowe` (done-criterion met with evidence), `częściowo`, `zablokowane: <by what>`, `nieznane`, `nieudane`. If the issue is done but the feature is not (e.g. waits on a night run), say both.
 - **M7 New information.** Repeat a failed step only when an input changed or you wrote one sentence of hypothesis with a result that would refute it; test it with the cheapest experiment (one test, one log line). A transient error (network, rate limit) gets one retry after a wait. Same error, no new hypothesis → stop, `zablokowane`, list refuted hypotheses ([pr-loop](pr-loop.md) keeps the SHA rule for reviews).
 - **M8 Trace.** Effects land in the ledger (`zdarzenie`) and Langfuse by tooling; never paste prompts or secrets into them.
-- **M9 Behaviour regression.** A change of model, workflow prompt or tool set for unattended runs goes through the Cezar eval (HOM-527 until wired).
+- **M9 Behaviour regression.** A change of model, workflow prompt or tool set for unattended runs goes through the Cezar eval: after the merge run workflow `agent-eval-rfc` (six RFC cases, HOM-527) and quote its report in the issue.
 
 ## Enforced by
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
@@ -31,6 +31,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
 - M5: `pr-review` per SHA; PR text: `scripts/checks/check_pr_ci_claim.py` (a paragraph with „CI zielone” / „all checks passed” names the head SHA; step in „Etykiety PR” from main once the owner applies the workflow diff, HOM-526). M7: review limit; repeated error: PostToolUseFailure hook `.claude/hooks/powtorka-bledu.py` (HOM-525, CT 103 `.claude/settings.json`) warns on the 3rd identical failed Bash call (command + normalized output tail) with an unchanged git tree, the 4th for a transient error; warning only. Tests `.claude/hooks/test_powtorka_bledu.py`.
 - M6: text only; checked by the owner and the review.
+- M9 (and M1, M2, M3, M4, M5, M7 as behaviour): Cezar workflow `agent-eval-rfc`, suite `rfc` in `.ai/cezar/eval/key.json`; matrix type `model-prompt` (oracle `agent-eval-run`) ties workflow and model-routing changes to it ([verifiability](../verifiability.md)).
 
 ## Check
 - Final Linear comment has the three parts and one status from the list; every green claim has a SHA equal to the PR head.

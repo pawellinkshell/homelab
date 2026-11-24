@@ -19,6 +19,7 @@ The endpoint is not a documented API: any change in it also gives "brak danych".
 """
 import datetime as dt
 import fnmatch
+import functools
 import glob
 import json
 import os
@@ -141,12 +142,20 @@ def ask_patterns():
     return out
 
 
+@functools.lru_cache(maxsize=4)
+def _ask_re(patterns):
+    """All globs as one regex: same result as fnmatchcase per glob, one match call per part
+    (HOM-544: 4 M fnmatch calls were ~2/3 of the run's CPU)."""
+    return re.compile("|".join("(?:%s)" % fnmatch.translate(p) for p in patterns))
+
+
 def asks(cmd, patterns):
     """Would Claude Code ask the owner for this command? Each part of a compound command is
     checked on its own, as Claude Code does; this is a count for the tile, not a gate."""
+    rx = _ask_re(tuple(patterns))
     for part in re.split(r"&&|\|\||[;|\n]", cmd):
         part = part.strip()
-        if part and any(fnmatch.fnmatchcase(part, p) for p in patterns):
+        if part and rx.match(part):
             return True
     return False
 

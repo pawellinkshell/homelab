@@ -820,6 +820,32 @@
               label: Kliknięcia „zezwól”
             - field: aktualizacja
               label: Stan z
+    - CT 103 — obciążenie:
+        icon: mdi-speedometer
+        href: http://192.168.51.26:8170
+        description: Procesor, pamięć i hamulec sesji agentów · CT 103 co 5 min (HOM-544)
+        widget:
+          type: customapi
+          url: http://192.168.51.15:8770/zasoby.json
+          refreshInterval: 60000
+          display: list
+          mappings:
+            - field: obciazenie
+              label: Obciążenie
+            - field: psi_cpu
+              label: Czekanie na CPU (PSI)
+            - field: psi_pamieci
+              label: Czekanie na pamięć (PSI)
+            - field: pamiec
+              label: Pamięć
+            - field: swap
+              label: Swap
+            - field: szczyt_24h
+              label: Szczyt 24 h
+            - field: hamulec
+              label: Hamulec sesji
+            - field: aktualizacja
+              label: Stan z
 
 - Dostęp do hostów:
     - Czynności agentów:
