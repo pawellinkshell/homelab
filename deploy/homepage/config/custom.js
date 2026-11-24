@@ -827,6 +827,94 @@
   else init();
 })();
 
+// Kafelek „Firefly III” (HOM-539): pod sumami (customapi „Na kontach”, „Karty kredytowe”) lista banków
+// z logo i sumą, pod każdym bankiem konta z saldem w PLN (waluta obca: kwota w walucie ≈ PLN).
+// Karta kredytowa = zadłużenie (żółte), nie środki. Dane: hoststats GET /api/finanse/salda.
+(function () {
+  const HOSTSTATS = "http://192.168.51.26:8080";
+  const API = HOSTSTATS + "/api/finanse/salda";
+  const ANCHOR = 'li.service[data-name="Firefly III"]';
+  const ROW = "bg-theme-200/50 dark:bg-theme-900/20 rounded-sm m-1 flex-1 flex flex-row items-center justify-between p-1 text-xs";
+  let data = null;
+  let key = "";
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function logo(id, name) {
+    if (window.hlLogo) return window.hlLogo(id, name);
+    const img = el("img", "hl-logo");
+    img.alt = name || id;
+    img.src = HOSTSTATS + "/logo/" + encodeURIComponent(id) + ".svg";
+    return img;
+  }
+
+  function paint() {
+    if (!data) return;
+    const card = document.querySelector(ANCHOR + " .service-card");
+    if (!card) return;
+    const old = card.querySelector(":scope > .hl-salda");
+    if (old && old.dataset.key === key) return;
+    if (old) old.remove();
+    const box = el("div", "flex flex-col w-full hl-salda");
+    box.dataset.key = key;
+    if (data.blad) {
+      const r = el("div", ROW + " hl-salda-stan");
+      r.appendChild(el("div", "font-thin pl-2", data.stan));
+      r.title = data.blad;
+      box.appendChild(r);
+    }
+    (data.banki || []).forEach((b) => {
+      const head = el("div", ROW + " hl-salda-bank");
+      const who = el("div", "flex items-center gap-2 pl-1");
+      const img = logo(b.id, b.nazwa);
+      img.classList.add("hl-logo-sm");
+      who.append(img, el("span", "font-bold", b.nazwa));
+      head.append(who, el("div", "font-bold mr-2 text-right hl-salda-kwota", b.suma));
+      box.appendChild(head);
+      (b.konta || []).forEach((k) => {
+        const r = el("div", "flex flex-row items-baseline justify-between gap-2 text-xs pl-10 pr-3 hl-salda-konto");
+        r.appendChild(el("div", "font-thin hl-salda-nazwa", k.nazwa));
+        const v = el("div", "text-right hl-salda-kwota", k.saldo);
+        if (k.poziom) v.dataset.level = String(k.poziom);
+        r.appendChild(v);
+        box.appendChild(r);
+      });
+    });
+    card.appendChild(box);
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(API, { cache: "no-store" });
+      data = await r.json();
+    } catch (e) {
+      return; // bez hoststats zostaje poprzednia lista
+    }
+    key = JSON.stringify(data.banki || []) + (data.blad || "");
+    paint();
+  }
+
+  let queued = false;
+  function init() {
+    refresh();
+    setInterval(refresh, 300000);
+    // React przerysowuje kafelek przy zmianie strony — lista wraca, gdy zniknie.
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; paint(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
 // Kafelki kredytów i pożyczek na stronie „Kredyty i pożyczki” (HOM-540): jeden kafelek na każde
 // aktywne zobowiązanie w Firefly (kontener dokumenty liczy kwotę do spłaty, ratę i liczbę rat).
 // Dane: hoststats GET /api/finanse/kredyty. Wstawiane za kafelkiem „Zobowiązania w Firefly”

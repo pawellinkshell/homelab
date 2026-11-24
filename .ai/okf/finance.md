@@ -4,7 +4,7 @@ description: Household ledger fed by banks, plus partner settlements.
 domain: papers-and-money
 code_refs: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md]
 docs: [docs/finanse.md, docs/finanse-zobowiazania.md, docs/finanse-dokumenty.md, deploy/firefly/README.md, deploy/spliit/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T01:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T02:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Finance: Firefly III, Data Importer, Spliit
@@ -17,6 +17,7 @@ Service folder (events, rules, agent profile): [firefly](../cezar/services/firef
 - Own transfers (HOM-545): after every run `eb_sync.reconcile` turns withdrawal on A + deposit on B (both EB accounts, same amount/currency, ±3 days, both ≥ bank `od`, single split, hint = other bank's first name word across banks or 4+ digits of the other account name/IBAN in description/counterparty) into one transfer: withdrawal PUT to `type: transfer` (no rules), deposit deleted. Repeated same-amount top-ups pair in date order only when counts match, else log „NIEPEWNE”, nothing changed. Importer-made transfer + other bank's deposit → deposit deleted. Deleted legs come back on re-download (importer dedupe sees live journals only): their external_id is in `stan/eb-przelewy.json` (37 days) and every run deletes them again; tile subtracts legs created and removed in the same run; state key `przelewy` (counts, group ids, no amounts). CLI `--przelewy [--proba] [day]`. Measured 11-24: only 3 pairs (Revolut top-ups by PKO card *1692, 16–23.11).
 - Loans tab (HOM-540): `kredyty.py` (imported by `dokumenty.py`, runs after every loop, GET only) writes `stan/kredyty.json`: per active liability with debt > 0: debt (`current_debt`, else |current_balance|), bill of the newest instalment (`rata` = amount_max, `rata_od` = amount_min), with bill end_date `raty` = ceil(debt/rata) and last month; contract = docs on the opening-balance group (`external_url` + `nakladka` map), link = that group. Mirror: metryki-stan `finanse/kredyty.json` → hoststats `/api/finanse/kredyty`(`/razem`). Dry run: `docker exec -w /app firefly-dokumenty-1 python kredyty.py`. Contract is attached by setting Paperless field `Firefly` to the opening-balance link.
 - PayPal foreign-currency entries get PLN at the NBP mid rate and tag `kurs-szacowany`.
+- Homepage tile „Firefly III” (HOM-539): balances per bank and account from the `homepage` token via hoststats `/api/finanse/salda` (card [homepage-hoststats](homepage-hoststats.md)); credit cards as debt; loans/liabilities not shown there.
 - Tokens: `data-importer` (`/opt/firefly/.env`, `FIREFLY_IMPORTER_TOKEN`), `homepage` (`/opt/homepage/.env`, `HOMEPAGE_VAR_FIREFLY_TOKEN`).
 - Scripts in `scripts/finanse/`: `kategorie.py` (categories/tags), `przeplywy.py` (monthly cash-flow), `paragony.py` (manual receipt reader via `claude -p`, core shared with the automatic step `deploy/paperless/terminy/paragon_odczyt.py`; Paperless via the agent gate `192.168.51.25:8202` with `bramka-token`, PAPERLESS_TOKEN switches to direct, HOM-247), importers per bank. Tests `test_*.py` there.
 - Partner rules: tag `wspólne z partnerką` (set by owner), category „Rozliczenia z partnerką”; local rules file `~/.config/homelab/finanse.json` (not in repo).

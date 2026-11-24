@@ -59,8 +59,8 @@ from dziedziny.kopie import (  # noqa: E402
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
-    dom_render, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render, receipts_render, spliit_render, term_ha,
-    term_render, term_rows)
+    dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render,
+    receipts_render, spliit_render, term_ha, term_render, term_rows)
 from dziedziny.wspolne import PANEL_ORIGIN, STAN_URL, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
@@ -107,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "finanse", "banki"]:
             # kafelki banków wstawia custom.js z przeglądarki (HOM-537), więc CORS jak przy /api/summary
             return self._send(200, fin_banks(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
+        if parts == ["api", "finanse", "salda"]:
+            # salda kont z Firefly per bank i konto (HOM-539): kafelek Firefly (customapi) i lista z custom.js
+            return self._send(200, fin_balances(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
         if parts == ["api", "finanse", "kredyty"]:
             # kafelki kredytów wstawia custom.js (HOM-540), więc CORS jak przy /api/finanse/banki
             return self._send(200, fin_loans(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})

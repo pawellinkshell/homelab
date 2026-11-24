@@ -215,8 +215,8 @@
      "firefly",
      "CT 101 docker",
      "8100",
-     "widżet firefly",
-     "serwer: Homepage",
+     "customapi hoststats /api/finanse/salda + lista z custom.js (HOM-539)",
+     "serwer: hoststats; przeglądarka: hoststats (CORS)",
      "HOMEPAGE_VAR_FIREFLY_TOKEN",
      "firefly: ręcznie (bez manifestu, HOM-417) · Renovate",
      "✅"
@@ -1267,8 +1267,8 @@
     ],
     [
      "HOMEPAGE_VAR_FIREFLY_TOKEN",
-     "token Firefly III",
-     "widżet firefly"
+     "token Firefly III (odczyt)",
+     "hoststats → salda kont (HOM-539)"
     ],
     [
      "HOSTSTATS_PBS_TOKEN_ID / _SECRET",

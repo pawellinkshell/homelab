@@ -59,7 +59,7 @@ Service card: [firefly](card.md).
 
 ## Homepage tiles
 
-- „Budżet i rozliczenia” → „Firefly III” (widget `firefly`): http://192.168.51.12:8100
+- „Budżet i rozliczenia” → „Firefly III” (widget `customapi`): http://192.168.51.12:8100
 - „Budżet i rozliczenia” → „Paragony” (widget `customapi`): http://192.168.51.12:8100/homelab/paragony/
 - „Import z banków” → „Importer danych”: https://finanse.tail5ef6d5.ts.net:8443
 - „Kredyty i pożyczki” → „Zobowiązania w Firefly” (widget `customapi`): http://192.168.51.12:8100/accounts/liabilities
