@@ -4357,7 +4357,7 @@
    "host": "CT 103"
   },
   "ct103-langfuse.timer": {
-   "name": "Langfuse: import sesji agentów co 10 min",
+   "name": "Langfuse: sesje agentów, Cezar i claude -p co 10 min",
    "area": "sesje-agentow",
    "host": "CT 103"
   },
