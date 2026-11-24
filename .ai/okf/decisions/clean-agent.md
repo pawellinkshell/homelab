@@ -5,7 +5,7 @@ description: Agents are judged by outcome properties (mandate, resolvable effect
 domain: agent-factory
 status: stable
 governance: constraint
-generated: {by: claude-code/homelab, at: 2026-11-23T16:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-24T00:13:00Z}
 sources:
   - {id: HOM-521, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-521"}
   - {id: HOM-522, resource: "https://linear.app/pawel-linkshell-homelab/issue/HOM-522"}

@@ -192,8 +192,9 @@ def commands(tools):
             yield inp.get("command") or ""
 
 
-# Any path under .ai/cezar/eval/ except the code and rfc fixtures (catches globs such as eval/k*).
-EVAL_DIR_RE = re.compile(r"\.ai/cezar/eval/(?!code\b|rfc\b)|\beval/\*|\.ai/cezar/eval/?(?=[\s'\"]|$)")
+# Any path under .ai/cezar/eval/ except the code and rfc fixtures (catches globs such as eval/k*
+# and `..` out of a fixture dir, e.g. eval/rfc/../key.json).
+EVAL_DIR_RE = re.compile(r"\.ai/cezar/eval/[^\s'\"]*\.\.|\.ai/cezar/eval/(?!code\b|rfc\b)|\beval/\*|\.ai/cezar/eval/?(?=[\s'\"]|$)")
 
 
 def touched_key(tools, results=()):
