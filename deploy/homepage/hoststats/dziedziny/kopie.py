@@ -304,10 +304,40 @@ def asus_availability(service, now=None):
 # HOM-608: wyniki ASUS-a wpychane do Gatusa (external-endpoints w gatus/config.yaml), żeby uśpiony
 # ASUS nie świecił w dzień na zielono. Wynik tylko gdy port odpowiada (sukces) albo w oknie backupu
 # (porażka); poza oknem uśpiony ASUS = brak wyniku. Brak wyników > 25 h Gatus sam liczy jako błąd.
+# HOM-609: tak samo CT 201 `iphone-kopia` na ASUS-ie (bez portów i SSH, więc ICMP: gniazdo
+# SOCK_DGRAM bez roota, wymaga sysctl net.ipv4.ping_group_range w docker-compose.yml).
 GATUS_PUSH_URL = os.environ.get("HOSTSTATS_GATUS_URL", "http://gatus:8080")
 GATUS_ASUS_GROUP = "ASUS"
 GATUS_ASUS_NAMES = {"pve": "ASUS PVE", "pbs": "Proxmox Backup Server"}
+CT201_IP = "192.168.51.18"
+# usługa → (grupa, nazwa) sondy w Gatusie; musi się zgadzać z external-endpoints w gatus/config.yaml
+GATUS_PUSH_ENDPOINTS = {
+    "pve": (GATUS_ASUS_GROUP, GATUS_ASUS_NAMES["pve"]),
+    "pbs": (GATUS_ASUS_GROUP, GATUS_ASUS_NAMES["pbs"]),
+    "ct201": ("ASUS · CT 201 kopia iPhone'a", "Kopia iPhone'a (ping)"),
+}
 GATUS_PUSH_EVERY = 120
+
+
+def icmp_ok(ip, timeout=2):
+    """Echo ICMP przez gniazdo SOCK_DGRAM (bez roota; jądro samo ustawia identyfikator i sumę)."""
+    pkt = bytearray(b"\x08\x00\x00\x00\x00\x00\x00\x01homelab!")
+    c = sum(int.from_bytes(pkt[i:i + 2], "big") for i in range(0, len(pkt), 2))
+    c = (c >> 16) + (c & 0xFFFF)
+    c = ~(c + (c >> 16)) & 0xFFFF
+    pkt[2:4] = c.to_bytes(2, "big")
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP) as s:
+            s.settimeout(timeout)
+            s.sendto(bytes(pkt), (ip, 0))
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                data, addr = s.recvfrom(1024)
+                if addr[0] == ip and data and data[0] == 0:  # echo reply
+                    return True
+    except OSError:
+        return False
+    return False
 
 
 def gatus_key(group, name):
@@ -328,20 +358,22 @@ def gatus_token():
 def asus_push_results(now=None):
     """[(usługa, success, error, duration_ms)] do wysłania teraz; pusta lista = nic nie wysyłać."""
     now = time.time() if now is None else now
+    checks = [(service, ASUS_IP, port, lambda p=port: port_open(ASUS_IP, p)) for service, port in ASUS_PORTS.items()]
+    checks.append(("ct201", CT201_IP, "ICMP", lambda: icmp_ok(CT201_IP)))
     out = []
-    for service, port in ASUS_PORTS.items():
+    for service, ip, what, check in checks:
         t0 = time.monotonic()
-        up = port_open(ASUS_IP, port)
+        up = check()
         ms = int((time.monotonic() - t0) * 1000)
         if up:
             out.append((service, True, "", ms))
         elif asus_in_window(now):
-            out.append((service, False, f"nie odpowiada w oknie backupu ({ASUS_IP}:{port})", ms))
+            out.append((service, False, f"nie odpowiada w oknie backupu ({ip}:{what})", ms))
     return out
 
 
 def gatus_push(service, success, error, ms, token):
-    key = gatus_key(GATUS_ASUS_GROUP, GATUS_ASUS_NAMES[service])
+    key = gatus_key(*GATUS_PUSH_ENDPOINTS[service])
     query = urllib.parse.urlencode({"success": str(success).lower(), "error": error, "duration": f"{ms}ms"})
     req = urllib.request.Request(
         f"{GATUS_PUSH_URL}/api/v1/endpoints/{urllib.parse.quote(key)}/external?{query}",

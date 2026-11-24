@@ -13,7 +13,7 @@
 # Adres webhooka: GATUS_HA_WEBHOOK w /opt/homepage/.env (docker-compose.yml). Pusty = Gatus
 # pomija dostawcę „custom” i alert (ostrzeżenie w dzienniku), sondy działają dalej.
 # Grupy (HOM-608): host i gość, w którym działa usługa: „Lenovo · CT 101 docker”, „Lenovo · VM 100
-# Home Assistant”, „ASUS” (host pbs, działa tylko nocą); router i internet w „Sieć i internet”. Nowa sonda
+# Home Assistant”, „ASUS” (host pbs, działa tylko nocą), „ASUS · CT 201 kopia iPhone'a” (HOM-609); router i internet w „Sieć i internet”. Nowa sonda
 # trafia do grupy gościa z jej adresu (mapa: docs/service-addresses.md). Zmiana grupy = nowy klucz
 # sondy w Gatusie, więc jej historia zaczyna się od nowa.
 # Aplikacje sprawdzamy pod adresem w LAN (CT 101: 192.168.51.12, panel w CT 109: 192.168.51.26),
@@ -201,6 +201,32 @@ endpoints:
     interval: 2m
     conditions: ["[CONNECTED] == true", "[STATUS] < 400", "[RESPONSE_TIME] < 5000"]
 
+  # HOM-609: goście bez własnych usług WWW.
+  # CT 105 runner CI nie ma portów przychodzących; zapora (deploy/gh-runner/nftables.conf) przepuszcza
+  # tylko ICMP, więc sprawdzamy, czy żyje, pingiem. Gatus (uid 1000) pinguje gniazdem bez roota:
+  # potrzebny sysctl net.ipv4.ping_group_range w docker-compose.yml.
+  - name: Runner CI (ping)
+    group: "Lenovo · CT 105 runner CI"
+    url: "icmp://192.168.51.17"
+    interval: 2m
+    conditions: ["[CONNECTED] == true"]
+  # CT 106 nie odpowiada na ping; Samba na 445 wystarczy (tylko połączenie TCP, bez logowania).
+  - name: Dysk sieciowy (SMB)
+    group: "Lenovo · CT 106 NAS"
+    url: "tcp://192.168.51.23:445"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[RESPONSE_TIME] < 5000"]
+  - name: Langfuse
+    group: "Lenovo · CT 110 Langfuse"
+    url: "http://192.168.51.27:3000/api/public/health"
+    interval: 2m
+    conditions: ["[CONNECTED] == true", "[STATUS] == 200", "[RESPONSE_TIME] < 5000"]
+  - name: Agent Beszela
+    group: "Lenovo · CT 110 Langfuse"
+    url: "tcp://192.168.51.27:45876"
+    interval: 5m
+    conditions: ["[CONNECTED] == true"]
+
   - name: Lenovo PVE
     group: "Lenovo · host pve"
     url: "https://192.168.51.10:8006"
@@ -288,6 +314,8 @@ endpoints:
 # ostatniego wyniku z nocy. Brak jakiegokolwiek wyniku przez 25 h = czerwony (ASUS nie wstał albo
 # hoststats nie wpycha). Token: GATUS_ASUS_TOKEN w /opt/homepage/.env (gatus i hoststats);
 # domyślne „nieustawiony” = hoststats nic nie wpycha, po 25 h sondy są czerwone.
+# HOM-609: CT 201 `iphone-kopia` (na ASUS-ie, startuje z nim) tak samo; hoststats pinguje 192.168.51.18
+# (CT bez portów i SSH). Grupa i nazwa muszą się zgadzać z GATUS_PUSH_ENDPOINTS w dziedziny/kopie.py.
 external-endpoints:
   - name: ASUS PVE
     group: "ASUS"
@@ -296,6 +324,11 @@ external-endpoints:
       interval: 25h
   - name: Proxmox Backup Server
     group: "ASUS"
+    token: "${GATUS_ASUS_TOKEN}"
+    heartbeat:
+      interval: 25h
+  - name: Kopia iPhone'a (ping)
+    group: "ASUS · CT 201 kopia iPhone'a"
     token: "${GATUS_ASUS_TOKEN}"
     heartbeat:
       interval: 25h

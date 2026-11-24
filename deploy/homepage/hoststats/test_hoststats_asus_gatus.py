@@ -67,9 +67,13 @@ class AsusGatusPush(unittest.TestCase):
         self.h = laduj.hoststats(env)
         self.k = self.h.kopie
 
-    def results(self, up, ts):
-        with mock.patch.object(self.k, "port_open", return_value=up):
-            return [(s, ok, bool(err)) for s, ok, err, _ in self.k.asus_push_results(ts)]
+    def results(self, up, ts, ct201=None):
+        ct201 = up if ct201 is None else ct201
+        with mock.patch.object(self.k, "port_open", return_value=up), \
+                mock.patch.object(self.k, "icmp_ok", return_value=ct201) as ping:
+            out = [(s, ok, bool(err)) for s, ok, err, _ in self.k.asus_push_results(ts)]
+        ping.assert_called_once_with("192.168.51.18")
+        return out
 
     def test_asleep_outside_window_sends_nothing(self):
         self.assertEqual(self.results(False, at(18, 37)), [])
@@ -77,10 +81,31 @@ class AsusGatusPush(unittest.TestCase):
 
     def test_up_sends_success_any_time(self):
         for ts in (at(3, 0), at(18, 39)):
-            self.assertEqual(self.results(True, ts), [("pve", True, False), ("pbs", True, False)])
+            self.assertEqual(self.results(True, ts),
+                             [("pve", True, False), ("pbs", True, False), ("ct201", True, False)])
 
-    def test_down_in_window_sends_failure(self):
-        self.assertEqual(self.results(False, at(3, 0)), [("pve", False, True), ("pbs", False, True)])
+    def test_down_inside_window_sends_failure(self):
+        self.assertEqual(self.results(False, at(3, 0)),
+                         [("pve", False, True), ("pbs", False, True), ("ct201", False, True)])
+
+    def test_ct201_down_while_asus_up(self):
+        # HOM-609: ASUS działa w dzień (ręczne okno), CT 201 nie: brak wyniku dla CT 201 poza oknem
+        self.assertEqual(self.results(True, at(18, 0), ct201=False), [("pve", True, False), ("pbs", True, False)])
+        self.assertEqual(self.results(True, at(3, 0), ct201=False)[-1], ("ct201", False, True))
+
+    def test_push_names_match_gatus_config(self):
+        cfg = open(os.path.join(HERE, "..", "gatus", "config.yaml"), encoding="utf-8").read()
+        ext = cfg[cfg.index("external-endpoints:"):]
+        for group, name in self.k.GATUS_PUSH_ENDPOINTS.values():
+            self.assertIn(f'- name: {name}\n    group: "{group}"', ext)
+
+    def test_ct201_key(self):
+        self.assertEqual(self.k.gatus_key(*self.k.GATUS_PUSH_ENDPOINTS["ct201"]),
+                         "asus-·-ct-201-kopia-iphone'a_kopia-iphone'a-(ping)")
+
+    def test_icmp_ok_without_permission(self):
+        with mock.patch.object(self.k.socket, "socket", side_effect=PermissionError(13, "denied")):
+            self.assertFalse(self.k.icmp_ok("192.168.51.18"))
 
     def test_key_matches_gatus(self):
         self.assertEqual(self.k.gatus_key("ASUS", "Proxmox Backup Server"),
