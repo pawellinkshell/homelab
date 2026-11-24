@@ -24,9 +24,10 @@ Journal (HOM-530, WF-07): before each op `execute` appends an `intent` line to
 DIR/host-op-journal.jsonl (op, args, plan hash) and flushes it to disk; after the op a
 `result` line (rc). A second `execute` of the same plan skips ops with a result rc 0,
 and refuses with exit 3 („skutek nieznany”) without any ssh call when an op has an intent
-but no result (the process died during it, so its effect on the host is unknown). Only
-the owner can clear that: check the host, then delete the journal or fix the plan.
-`validate` keeps the journal; entries are keyed by the plan hash.
+but no result (the process died during it, so its effect on the host is unknown). That
+refusal covers every plan of the run (a rewritten plan has another hash); only the owner
+clears it: check the host, then delete the journal. `validate` keeps the journal; skip and
+retry are keyed by the plan hash.
 Exit codes: 0 ok, 1 check or op failed, 2 bad usage, 3 effect of an earlier op unknown.
 """
 import hashlib
@@ -208,7 +209,7 @@ def journal_append(d, entry):
 
 def journal_state(d, sha, ops):
     """Per op index of this plan: None (never started), "ok", "failed" or "unknown"."""
-    state = [None] * len(ops)
+    state: list = [None] * len(ops)
     try:
         lines = open(os.path.join(d, JOURNAL), encoding="utf-8").read().splitlines()
     except FileNotFoundError:
@@ -228,6 +229,27 @@ def journal_state(d, sha, ops):
         elif e.get("event") == "result" and state[i] == "unknown":
             state[i] = "ok" if e.get("rc") == 0 else "failed"
     return state
+
+
+def journal_unknown(d):
+    """Ops of ANY plan in this run with an intent but no result. A rewritten plan has another
+    hash, so matching only this plan would let a replanned run repeat an op of unknown effect."""
+    open_ops = {}
+    try:
+        lines = open(os.path.join(d, JOURNAL), encoding="utf-8").read().splitlines()
+    except FileNotFoundError:
+        return []
+    for line in lines:
+        try:
+            e = json.loads(line)
+            key = (str(e["plan_sha256"]), int(e["i"]))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if e.get("event") == "intent":
+            open_ops[key] = "pve-op %s %s" % (e.get("op"), " ".join(map(str, e.get("args") or [])))
+        elif e.get("event") == "result":
+            open_ops.pop(key, None)
+    return ["%s (plan %s)" % (v, k[0][:12]) for k, v in open_ops.items()]
 
 
 def write_result(d, sha, results, ok, status):
@@ -250,12 +272,12 @@ def cmd_execute(d):
         return 1
     ops = plan["ops"]
     state = journal_state(d, sha, ops)
-    if "unknown" in state:
+    bad = journal_unknown(d)
+    if bad:
         results = []
         for o, st in zip(ops, state):
             results.append({"op": o["op"], "args": o["args"],
                             "status": {"ok": "done-earlier", "unknown": "unknown"}.get(st, "not-run")})
-        bad = ["pve-op %s %s" % (o["op"], " ".join(o["args"])) for o, st in zip(ops, state) if st == "unknown"]
         print("Not executing: skutek nieznany (effect unknown) of %s: an earlier run recorded the "
               "intent but no result. The owner checks the host, then deletes %s." % (", ".join(bad), JOURNAL))
         journal_append(d, {"event": "refused", "plan_sha256": sha, "reason": "skutek nieznany"})

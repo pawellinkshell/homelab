@@ -248,15 +248,32 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_h("execute").returncode, 0)
         self.assertEqual(self.ssh_calls(), ["pve-op restart 104 caddy.service"])
 
-    def test_journal_of_another_plan_is_ignored(self):
+    def test_finished_ops_of_another_plan_are_not_skipped(self):
         other = plan_with(task="HOM-82: other")
         self.write_plan(GOOD)
         self.review(hostop.plan_sha(GOOD))
         o = GOOD["ops"][0]
-        hostop.journal_append(str(self.d), {"event": "intent", "plan_sha256": hostop.plan_sha(other), "i": 0,
-                                            "op": o["op"], "args": o["args"]})
+        for ev in ({"event": "intent"}, {"event": "result", "rc": 0}):
+            hostop.journal_append(str(self.d), {**ev, "plan_sha256": hostop.plan_sha(other), "i": 0,
+                                                "op": o["op"], "args": o["args"]})
         self.assertEqual(self.run_h("execute").returncode, 0)
         self.assertEqual(len(self.ssh_calls()), 2)
+
+    def test_unknown_of_a_rewritten_plan_still_blocks(self):
+        # Review note on f387bc6: replanning changes `why`, so the hash; the unknown must still block.
+        self.write_plan(GOOD)
+        self.review(hostop.plan_sha(GOOD))
+        self.run_h("execute", FAKE_CRASH_ON="restart")
+        calls = self.ssh_calls()
+        rewritten = json.loads(json.dumps(GOOD))
+        rewritten["ops"][1]["why"] = "reload config, second try"
+        self.write_plan(rewritten)
+        self.assertEqual(self.run_h("validate").returncode, 0)
+        self.review(hostop.plan_sha(rewritten))
+        r = self.run_h("execute")
+        self.assertEqual(r.returncode, hostop.RC_UNKNOWN, r.stdout)
+        self.assertIn("pve-op restart 104 caddy.service", r.stdout)
+        self.assertEqual(self.ssh_calls(), calls)
 
     def test_validate_keeps_journal(self):
         self.write_plan(GOOD)
