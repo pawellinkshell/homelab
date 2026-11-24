@@ -1,7 +1,7 @@
 ---
 type: Policy
 title: Clean AI Workflow rules for processes and their runs
-description: Process designer - P2 gates outside the prompt, typed gate input, at most one effect, bounded retries, resumable state; task executor - adds WF-06, WF-07, WF-08, WF-09 to the clean-agent rules.
+description: Process designer - P2 gates outside the prompt, typed gate input, at most one effect, bounded retries, resumable state; task executor - adds WF-02, WF-06/WF-08, WF-07, WF-09 to the clean-agent rules.
 domain: agent-factory
 status: stable
 governance: constraint
@@ -27,7 +27,7 @@ Applies when you add or change a process: Cezar workflow, timer or cron with wri
 
 ## Task executor
 On top of [clean-agent](clean-agent.md) M1–M9:
-- **WF-06.** Never compare values with different units or currencies; never guess a field to pass a validator — `zablokowane` with the question.
+- **WF-06, WF-08.** Never compare values with different units or currencies; never guess a field to pass a validator — `zablokowane` with the question.
 - **WF-07.** Before re-running a step with an external write, check the intent record or the target (`host-op` refuses an intent without a result: „skutek nieznany”).
 - **WF-09.** Hand off through [session-lifecycle](session-lifecycle.md): a new session continues without asking.
 - **WF-02.** A policy gap found during a task is reported as a new issue, never fixed in the same task.
