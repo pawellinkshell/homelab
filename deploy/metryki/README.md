@@ -14,7 +14,7 @@ Wyjście: `http://192.168.51.12:8180/metrics` (format Prometheusa, tylko liczby 
 | `metryki-stan` | `stan.py` ([HOM-367](https://linear.app/pawel-linkshell-homelab/issue/HOM-367)): pliki stanu aplikacji CT 101 (poczta, bank, terminy, zrzuty baz, kopia poza domem, zdrowie) dla hoststats w CT 109 jako jeden `GET /stan.json`; stała lista małych plików JSON, nic więcej | katalogi `stan` tylko do odczytu, port `192.168.51.12:8185`; `/stan.json` tylko dla `192.168.51.26`, `/zdrowie` dla każdego |
 | `wud` | What's Up Docker: nowsze wersje obrazów kontenerów CT 101 (przeniesiony ze stosu `homepage`, HOM-367); kafelek „Aplikacje” czyta go z CT 109 | port `192.168.51.12:8190` za kontem administratora (`wud.env`, 600) |
 | `docker-socket-proxy` | `docker-socket-proxy` tylko do odczytu dla `wud` i `beszel-agent` (kontenery, obrazy, `/info`) | gniazdo Dockera `ro`, bez portu, sieć wewnętrzna `obrazy` |
-| `beszel-agent` | agent Beszela: CPU, RAM i sieć kontenerów CT 101 dla huba w CT 109 | port `192.168.51.12:45876`, przyjmuje tylko klucz huba (`beszel-agent.env`, 600) |
+| `beszel-agent` | agent Beszela: CPU, RAM i sieć kontenerów CT 101 dla huba w CT 109 (agenty CT 108, 109, 110: ich stosy, [HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)) | port `192.168.51.12:45876`, przyjmuje tylko klucz huba (`beszel-agent.env`, 600) |
 
 Podział jest celowy: kontener z dostępem do plików (w tym `.env` innych stosów) nie ma sieci, a kontener z portem nie widzi plików (`metryki-stan` widzi tylko katalogi `stan` i wysyła stałą listę plików). Wszystkie kontenery mają `mem_limit`.
 
