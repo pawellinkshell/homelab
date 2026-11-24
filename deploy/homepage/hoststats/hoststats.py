@@ -22,7 +22,8 @@ GET /api/poza-domem. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczy
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
-Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>.
+Dostępność ASUS-a dla Gatusa (HOM-308): GET /api/asus/dostepnosc/<pve|pbs>; od HOM-608 Gatus
+dostaje wyniki wpychane (asus_gatus_pusher), tylko gdy ASUS działa albo jest okno backupu.
 Zwięzłe kafelki (HOM-242): GET /api/asus/wiersze, /api/pbs (dane PBS zapamiętane nocą, własny token
 HOSTSTATS_PBS_TOKEN_*), /api/pbs/grupa/<id>, /api/terminy/wiersze i strony /szczegoly/<pozycja>.
 Paragony (HOM-331): GET /api/paragony — liczby automatu paragonów z terminy.json.
@@ -55,7 +56,7 @@ from dziedziny.aktualizacje import (  # noqa: E402
 from dziedziny.hosty import (  # noqa: E402
     BATT_LOW, DISK_CRIT, DISK_WARN, HOSTS, LATENCY_WARN, TEMP_HOT, TEMP_WARM, collector, render, router_render)
 from dziedziny.kopie import (  # noqa: E402
-    ASUS_PORTS, asus_availability, dumps_render, host_rows, offsite_render, pbs_collector, pbs_group, pbs_render)
+    ASUS_PORTS, asus_availability, asus_gatus_pusher, dumps_render, host_rows, offsite_render, pbs_collector, pbs_group, pbs_render)
 from dziedziny.podsumowanie import (  # noqa: E402
     HOST_NAMES, agents_render, dla_collector, dla_render, summary_render, vzdump_render)
 from dziedziny.uslugi import (  # noqa: E402
@@ -223,4 +224,5 @@ if __name__ == "__main__":
     threading.Thread(target=updates_collector, daemon=True).start()
     threading.Thread(target=dla_collector, daemon=True).start()
     threading.Thread(target=pbs_collector, daemon=True).start()
+    threading.Thread(target=asus_gatus_pusher, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
