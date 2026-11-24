@@ -203,7 +203,7 @@ Znane obiekty (identyfikator zdjęcia, fraza do wyszukania) agent wpisuje w `scr
 
 ### Wycofanie po nieudanym smoke
 
-Stosy z listy `[apps]` agent wdraża skryptem, a nie gołym `app-deploy`:
+Stosy z listy `[apps]` i komponenty hosta z listy `[deploy]` agent wdraża jednym skryptem, a nie gołym `app-deploy` czy `deploy` ([HOM-581](https://linear.app/pawel-linkshell-homelab/issue/HOM-581)):
 
 ```bash
 python3 scripts/smoke/wdroz.py homepage
@@ -213,6 +213,9 @@ python3 scripts/smoke/wdroz.py homepage
 2. Gdy pliki się zmieniły: smoke tego stosu, do 3 prób co 30 s (kontenery potrzebują chwili po `up -d`). Każda próba sprawdza też kontenery stosu przez `ssh docker` (❌ przy `unhealthy`, wciąż `health: starting` albo zatrzymanym kontenerze). Paperless dodatkowo konwertuje w Gotenbergu stronę HTML i plik tekstowy klientem samego Paperlessa (`scripts/smoke/sonda_paperless_gotenberg.py`, [HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213)). To lekcja z [HOM-214](https://linear.app/pawel-linkshell-homelab/issue/HOM-214): Gotenberg 9 działał, ale Paperless nie umiał z nim rozmawiać, a zwykły smoke tego nie widział. Bez dostępu `ssh docker` te testy dają ⏭️.
 3. ❌ w smoke albo komunikat `files installed, then …` z `app-deploy` (kontener nie wstał): `ssh pve-op app-rollback <stos>`, potem smoke jeszcze raz. Kod wyjścia 1, agent opisuje błąd w zgłoszeniu.
 4. Nic nie wdrożono, a smoke ma ❌: stos był zepsuty już wcześniej. Skrypt niczego nie wycofuje.
+5. Każde uruchomienie (poza trybem cienia) zapisuje w dzienniku zdarzeń jedno zdarzenie `deployments.smoke.finished`: stos, rodzaj, commit, czy wdrożono, wynik, nieudane testy, czy wycofano i wynik smoke po wycofaniu. Podgląd: `scripts/agent/zdarzenie historia <stos>`.
+
+Komponent hosta (np. `python3 scripts/smoke/wdroz.py bramka`) przechodzi ten sam potok: `ssh pve-op deploy-diff` (nic do zrobienia → bez wdrożenia), `ssh pve-op deploy`, smoke komponentu, gdy ma testy w `smoke.py` (dziś bramka; reszta polega na sprawdzeniu `is-active` jednostek przez `deploy`), a przy ❌ `ssh pve-op deploy-rollback <komponent>` ([szczegóły](pve-op.md#wycofanie-deploy-rollback)) i smoke jeszcze raz. Komponent nie ma testu kontenerów.
 
 `app-rollback` przywraca pliki ostatniego `app-deploy` tego stosu ([szczegóły](pve-op.md#wycofanie-app-rollback)). Działa do 24 h po wdrożeniu i tylko wtedy, gdy nikt w tym czasie nie zmienił wdrożonych plików. Obraz Dockera wraca razem z `docker-compose.yml`, bo poprzedni obraz zostaje lokalnie. Stos bez testu smoke (`ezviz-proxy`) ma tylko test kontenerów: dzwonek sprawdza się w Home Assistant.
 

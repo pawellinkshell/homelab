@@ -6,6 +6,7 @@ with their target class, target pipeline diagram). Computed on every build, from
 - deploy/pve-op/policy.toml       [apps] stacks (app-deploy) and [deploy] components (pve-op deploy)
 - scripts/smoke/smoke.py STACKS   which rows have smoke checks
 - scripts/agent/automerge         classify(): who merges a change today (A/B agent, C/none owner)
+- deploy/pve-op/pve-op            `deploy-rollback` in its help: components roll back (HOM-581)
 Template: scripts/audyt/wdrozenia.html, written to deploy/homepage/audyt/fabryka.html (the Homepage
 manifest is at the pve-op limit of 40 files, so this page took the file of „Ciemna fabryka”, whose
 diagram now lives in przypadki.html#fabryka).
@@ -40,6 +41,11 @@ def _smoke_stacks():
     return {name: len(checks) for name, checks in smoke.STACKS.items()}
 
 
+def _deploy_rollback():
+    """True once pve-op has `deploy-rollback` (HOM-581, class C): components get rolled back."""
+    return "deploy-rollback <component>" in (ROOT / "deploy/pve-op/pve-op").read_text(encoding="utf-8")
+
+
 def _who(cls):
     return "agent" if cls in ("A", "B") else "Ty"
 
@@ -61,8 +67,13 @@ def wiersz(name, policy, smoke, am, permissions):
         samo = lampa("czesc", "tylko obrazy od Renovate")
     elif name in comps:
         rodzaj, gdzie = "komponent", "pve-op deploy"
-        wdr = lampa("ok", "pve-op deploy")
-        wyc = lampa("czesc", "gdy instalacja padnie")
+        wdr = lampa("ok", "wdroz.py → pve-op deploy")
+        if not _deploy_rollback():
+            wyc = lampa("czesc", "gdy instalacja padnie")
+        elif checks:
+            wyc = lampa("ok", "wdroz.py cofa, gdy smoke padnie")
+        else:
+            wyc = lampa("czesc", "gdy jednostka nie wstanie")
         samo = lampa("brak", "nie")
     else:
         rodzaj, gdzie = "ręczny", "ręcznie"

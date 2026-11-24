@@ -32,6 +32,7 @@ ssh pve-op app-diff homepage        # co różni /opt/homepage w CT stosu (manif
 ssh pve-op drift                    # wszystkie komponenty i stosy naraz, z datą najstarszej niewdrożonej zmiany (HOM-313), plus pliki claude-gate na pve (HOM-420)
 ssh pve-op app-deploy homepage      # pliki stosu + docker compose up -d + stan kontenerów
 ssh pve-op app-rollback homepage    # wycofanie ostatniego app-deploy (do 24 h, HOM-174)
+ssh pve-op deploy-rollback bramka   # wycofanie ostatniego deploy komponentu (do 24 h, HOM-581; zwykle przez wdroz.py)
 ssh pve-op mkdir-app 101 firefly    # nowy pusty /opt/firefly (UID 1000); także CT 109 (HOM-359)
 ssh pve-op asus-poweroff            # tylko gdy nie ma backupu ani zadania PBS
 ssh pve-op self-update-diff         # czy pve-op i policy.toml różnią się od origin/main

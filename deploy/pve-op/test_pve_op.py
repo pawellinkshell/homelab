@@ -570,9 +570,10 @@ class ManifestValidation(unittest.TestCase):
         """HOM-420: the repo manifest covers CT 101-110 and passes the repo policy."""
         with open(os.path.join(HERE, "..", "unattended-upgrades", "manifest.json")) as f:
             m = json.load(f)
-        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 111)])
+        # CT 106 stays out until it exists (HOM-560); the HOM-281 PR adds it back
+        self.assertEqual(sorted(m["targets"]), [str(x) for x in range(101, 111) if x != 106])
         targets, _ = po.validate_manifest(m, "unattended-upgrades", POL, NIGHT)
-        self.assertEqual(len(targets), 10)
+        self.assertEqual(len(targets), 9)
         with self.assertRaises(po.Deny):
             po.validate_manifest(m, "unattended-upgrades", POL, NOON)   # CT 101, 102, 109
 
@@ -742,6 +743,107 @@ class DeployBase(unittest.TestCase):
                      "deploy/update-report/update-report": script,
                      "deploy/update-report/update-report.timer": "[Timer]\n"})
 
+
+
+class DeployRollback(DeployBase):
+    """HOM-581: deploy-rollback undoes the last deploy of a component."""
+    SCRIPT = "/usr/local/sbin/update-report"
+    TIMER = "/etc/systemd/system/update-report.timer"
+
+    def read(self, dest):
+        with open(self.host(dest)) as f:
+            return f.read()
+
+    def test_first_deploy_rolled_back_removes_files_and_disables_new_unit(self):
+        self.ur_commit()
+        self.assertEqual(self.main("deploy", "update-report")[0], 0)
+        self.calls = []
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.exists(self.host(self.SCRIPT)))
+        self.assertFalse(os.path.exists(self.host(self.TIMER)))
+        self.assertEqual(self.calls, [["systemctl", "disable", "--now", "--", "update-report.timer"],
+                                      ["systemctl", "daemon-reload"]])
+        self.assertEqual((self.last()["op"], self.last()["decision"]),
+                         ("deploy-rollback", "executed"))
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("already rolled back", out)
+
+    def test_changed_file_restored_with_its_old_mode(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        self.ur_commit("#!/bin/sh\necho v2\n")
+        self.main("deploy", "update-report", now=NOON + dt.timedelta(minutes=1))
+        self.assertIn("v2", self.read(self.SCRIPT))
+        self.calls = []
+        rc, out = self.main("deploy-rollback", "update-report", now=NOON + dt.timedelta(minutes=2))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("restore  pve:/usr/local/sbin/update-report", out)
+        self.assertIn("v1", self.read(self.SCRIPT))
+        self.assertEqual(os.stat(self.host(self.SCRIPT)).st_mode & 0o7777, 0o755)
+        self.assertEqual(self.calls, [])  # script only: no reload, no unit actions
+        self.assertEqual(self.read(self.TIMER), "[Timer]\n")  # untouched by the second deploy
+
+    def test_refusals(self):
+        self.assertEqual(self.main("deploy-rollback", "update-report")[0], 3)  # never deployed
+        self.assertEqual(self.main("deploy-rollback", "nie-ma")[0], 3)         # not in policy
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        with open(self.host(self.SCRIPT), "w") as f:
+            f.write("hand\n")
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("changed after the deploy", out)
+        self.assertEqual(self.read(self.SCRIPT), "hand\n")
+        rc, out = self.main("deploy-rollback", "update-report", now=NOON + dt.timedelta(hours=25))
+        self.assertEqual(rc, 3, out)
+        self.assertIn("older than 24 h", out)
+
+    def test_deploy_without_record_is_refused(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        backup = self.last()["backup"]
+        os.unlink(os.path.join(backup, "files.json"))
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("no rollback record", out)
+
+    def test_tampered_record_is_refused(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        rec = os.path.join(self.last()["backup"], "files.json")
+        with open(rec) as f:
+            data = json.load(f)
+        data["files"][0]["dest"] = "/etc/shadow"
+        with open(rec, "w") as f:
+            json.dump(data, f)
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 3, out)
+        self.assertTrue(os.path.exists(self.host(self.SCRIPT)))
+
+    def test_shadow_changes_nothing(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        with open(po.MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        self.calls = []
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("remove   pve:/usr/local/sbin/update-report", out)
+        self.assertTrue(os.path.exists(self.host(self.SCRIPT)))
+        self.assertEqual(self.calls, [])
+
+    def test_two_deploys_in_one_second_keep_both_records(self):
+        self.ur_commit()
+        self.main("deploy", "update-report")
+        os.chmod(self.host(self.SCRIPT), 0o700)
+        rc, out = self.main("deploy", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(self.last()["backup"].endswith("-2"))
+        rc, out = self.main("deploy-rollback", "update-report")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(os.stat(self.host(self.SCRIPT)).st_mode & 0o7777, 0o700)
 
 
 class Deploy(DeployBase):

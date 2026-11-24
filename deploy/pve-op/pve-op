@@ -23,6 +23,9 @@ only logs changes):
   apt-upgrade <ct>                      apt-get update + upgrade in a CT (no dist-upgrade)
   deploy-diff <component>               (read) what `deploy` would change, from origin/main
   deploy <component>                    install files from origin/main per deploy/<x>/manifest.json
+  deploy-rollback <component>           put back the files of the last `deploy` (max 24 h old,
+                                        files unchanged since; new files removed, new units
+                                        disabled), daemon-reload, restart the same units (HOM-581)
   app-diff <stack>                      (read) what `app-deploy` would change in /opt/<stack>
   drift [json]                          (read) every `deploy` component and `app-deploy` stack against
                                         origin/main in one call: which ones differ and the date of
@@ -111,7 +114,7 @@ SELF_OPS = {"self-update", "self-update-diff"}
 LANES = {"help": 0, "recent": 0, "status": 0, "logs": 0, "diag": 0, "deploy-diff": 0,
          "app-diff": 0, "drift": 0, "run-unit": 1, "restart": 1, "snapshot": 1, "apt-upgrade": 1,
          "mkdir-app": 1, "app-deploy": 1, "app-rollback": 1, "asus-poweroff": 1, "deploy": 2,
-         "self-update-diff": 0, "self-update": 2}
+         "deploy-rollback": 2, "self-update-diff": 0, "self-update": 2}
 TIMEOUTS = {"status": 30, "logs": 30, "run-unit": 900, "restart": 180, "snapshot": 900,
             "apt-upgrade": 1800, "diag": 60, "mkdir-app": 30, "asus-poweroff": 60}
 
@@ -361,7 +364,7 @@ def plan(toks, pol, now):
             raise Usage("drift [json]")
         p["git"] = True
         p["json"] = bool(args)
-    elif op in DEPLOY_OPS:
+    elif op in DEPLOY_OPS or op == "deploy-rollback":
         nargs(1)
         comp = args[0]
         if not COMPONENT.fullmatch(comp):
@@ -371,7 +374,7 @@ def plan(toks, pol, now):
         if comp not in pol.get("deploy", {}).get("components", []):
             raise Deny(f"component {comp} is not in the policy deploy list")
         p["component"] = comp
-        p["git"] = True
+        p["git"] = op != "deploy-rollback"   # rollback reads its record, not origin/main
     elif op == "diag":
         nargs(2)
         tname, what = args
@@ -435,7 +438,7 @@ def plan(toks, pol, now):
         p["target"] = APP_TARGET             # app_deploy/app_rollback log the real CT
     elif op in ("asus-poweroff", *SELF_OPS):
         p["target"] = "pve"                  # the command runs on pve
-    elif args and op not in ("recent", "drift", *DEPLOY_OPS):
+    elif args and op not in ("recent", "drift", "deploy-rollback", *DEPLOY_OPS):
         p["target"] = args[0]
     deny_list(p, now)
     return p
@@ -472,8 +475,8 @@ def deny_list(p, now):
         return
     if in_window(now, BACKUP_WINDOW):
         raise Deny("backup window %s-%s: no operations" % BACKUP_WINDOW)
-    if p["op"] in DEPLOY_OPS or p["op"] == "drift":
-        return  # targets come from the manifests; validate_manifest() checks them
+    if p["op"] in DEPLOY_OPS or p["op"] in ("drift", "deploy-rollback"):
+        return  # targets come from the manifests (rollback: its record); validated there
     tname = p["target"]
     if tname is None:
         raise Deny("no target")
@@ -906,11 +909,22 @@ def deploy(p, pol, now, entry, mode):
         print("shadow: nothing installed")
         return finish(entry, 0, "shadow", decision="shadow")
 
-    stamp = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    stamp = base = now.strftime("%Y%m%d-%H%M%S") + "-" + commit[:7]
+    n = 1
+    while os.path.exists(os.path.join(BACKUP_DIR, comp, stamp)):  # two deploys in one second
+        n += 1
+        stamp = f"{base}-{n}"
     for t, f, new, old, old_mode in changes:
         if old is not None:
             save_backup(comp, stamp, t, f["dest"], old, old_mode)
     entry["backup"] = os.path.join(BACKUP_DIR, comp, stamp)
+    # what deploy-rollback undoes (HOM-581), written before any file on a target
+    save_record(entry["backup"], {
+        "commit": commit, "reload": sorted(reload_), "actions": [list(a) for a in actions],
+        "files": [{"target": t, "dest": f["dest"], "new": old is None,
+                   "mode": f["mode"] if old is None else old_mode,
+                   "sha256": hashlib.sha256(new).hexdigest()}
+                  for t, f, new, old, old_mode in changes]})
     for t, f, new, *_ in changes:
         write_file(t, f["dest"], new, f["mode"])
     prune_backups(comp)
@@ -928,6 +942,111 @@ def deploy(p, pol, now, entry, mode):
                           f"previous files in {entry['backup']}", decision="executed")
     print(f"installed {len(changes)} file(s); previous versions in {entry['backup']}")
     return finish(entry, 0, "ok")
+
+
+def deploy_rollback(p, pol, now, entry, mode):
+    """Undo the last `deploy` of a component (HOM-581): new units disabled, old files back, new
+    files removed, daemon-reload, the deploy's restarts again, is-active check. Only the newest
+    deploy, at most ROLLBACK_MAX_AGE old, with a files.json record (deploys before HOM-581 have
+    none), and every file still exactly what the deploy wrote; anything else is a manual job."""
+    comp = p["component"]
+    d = os.path.join(BACKUP_DIR, comp)
+    stamps = sorted(os.listdir(d)) if os.path.isdir(d) else []
+    if not stamps:
+        raise Deny(f"no deploy of {comp} to roll back")
+    stamp = stamps[-1]
+    backup = entry["backup"] = os.path.join(d, stamp)
+    if os.path.exists(os.path.join(backup, "rolled-back")):
+        raise Deny(f"the last deploy of {comp} ({stamp}) is already rolled back")
+    try:
+        when = dt.datetime.strptime(stamp[:15], "%Y%m%d-%H%M%S")
+    except ValueError:
+        raise Deny(f"unexpected backup name {stamp}")
+    if now - when > ROLLBACK_MAX_AGE:
+        raise Deny(f"the last deploy of {comp} ({stamp}) is older than 24 h")
+    try:
+        with open(os.path.join(backup, "files.json")) as fh:
+            record = json.load(fh)
+        files, reload_ = record["files"], record.get("reload", [])
+        actions = [tuple(a) for a in record.get("actions", [])]
+        if not isinstance(files, list) or not files or not isinstance(reload_, list) \
+                or not all(isinstance(f, dict) and isinstance(f.get("target"), str)
+                           for f in files):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Deny(f"the deploy {stamp} has no rollback record (files.json; deploys before "
+                   f"HOM-581): put back the files from {backup} by hand")
+    targets = {f["target"] for f in files} | set(map(str, reload_))
+    for t in sorted(targets):
+        if target(pol, t).get("kind") not in ("host", "ct"):
+            raise Deny(f"rollback record: {t} is not a host or CT")
+        if t in NIGHT_ONLY_TARGETS and not in_window(now, NIGHT):
+            raise Deny("%s changes only at night %s-%s" % ((t,) + NIGHT))
+    for a in actions:
+        if len(a) != 3 or a[0] not in targets or a[1] not in ("enable", "restart") \
+                or not isinstance(a[2], str) or not UNIT.fullmatch(a[2]) \
+                or PROTECTED_UNIT.fullmatch(a[2]):
+            raise Deny(f"rollback record: bad unit action {a!r}")
+    entry["commit"] = record.get("commit")
+    print(f"{comp}: rolling back deploy {stamp}")
+    for f in files:
+        t, dest = f["target"], f.get("dest")
+        check_dest(dest)
+        if not f.get("new") and not MODE.fullmatch(str(f.get("mode"))):
+            raise Deny(f"rollback record: bad mode for {dest}")
+        cur = read_current(t, dest)[0]
+        if cur is None or hashlib.sha256(cur).hexdigest() != f.get("sha256"):
+            raise Deny(f"{t}:{dest} changed after the deploy: roll back by hand")
+        print(f"  {'remove' if f.get('new') else 'restore':8} {t}:{dest}")
+    # units whose own unit file this deploy created: disabled before the file goes
+    gone = {(f["target"], unit_of_dest(f["dest"])) for f in files
+            if f.get("new") and not DROPIN.fullmatch(f["dest"]) and unit_of_dest(f["dest"])}
+    disable = [(t, u) for t, verb, u in actions if verb == "enable" and (t, u) in gone]
+    restart = [(t, u) for t, verb, u in actions if verb == "restart" and (t, u) not in gone]
+    for t, u in disable:
+        print(f"  disable  {t}:{u}")
+    for t in sorted(reload_):
+        print(f"  reload   {t}: systemctl daemon-reload")
+    for t, u in restart:
+        print(f"  restart  {t}:{u}")
+    entry["changed"] = [f"{f['target']}:{f['dest']}" for f in files]
+    entry["units"] = [f"disable {t}:{u}" for t, u in disable] + \
+        [f"restart {t}:{u}" for t, u in restart]
+    for t, u in restart:
+        cond = pol["preconditions"].get(f"{t}:{u}")
+        if cond and (why := check_precondition(cond)):
+            return finish(entry, 4, f"precondition {cond}: {why}")
+    if mode == "shadow":
+        print("shadow: nothing changed")
+        return finish(entry, 0, "shadow", decision="shadow")
+    for t, u in disable:
+        rc = run(in_guest(t, ["systemctl", "disable", "--now", "--", u]),
+                 TIMEOUTS["restart"]).returncode
+        if rc != 0:
+            return finish(entry, rc, f"systemctl disable --now {u} on {t} failed (exit {rc}); "
+                          f"no file restored yet", decision="executed")
+    for f in files:
+        t, dest = f["target"], f["dest"]
+        if f.get("new"):
+            if t == "pve":
+                os.unlink(host_path(dest))
+            elif run(in_guest(t, ["rm", "-f", "--", dest]), 60).returncode != 0:
+                raise DeployError(f"cannot remove {dest} on {t}")
+        else:
+            with open(os.path.join(backup, t, dest.lstrip("/")), "rb") as fh:
+                write_file(t, dest, fh.read(), f["mode"])
+    with open(os.path.join(backup, "rolled-back"), "w") as fh:
+        fh.write(now.isoformat(timespec="seconds") + "\n")
+    steps = [in_guest(t, ["systemctl", "daemon-reload"]) for t in sorted(reload_)]
+    steps += [in_guest(t, ["systemctl", "restart", "--", u]) for t, u in restart]
+    steps += [in_guest(t, ["systemctl", "is-active", "--quiet", "--", u]) for t, u in restart]
+    for c in steps:
+        rc = run(c, TIMEOUTS["restart"]).returncode
+        if rc != 0:
+            return finish(entry, rc, f"previous files restored, then failed: {' '.join(c)} "
+                          f"(exit {rc})", decision="executed")
+    print(f"rolled back {len(files)} file(s) of {stamp}")
+    return finish(entry, 0, "rolled back")
 
 
 def self_check(src, path):
@@ -1574,6 +1693,8 @@ def main(argv=None, now=None):
             return guarded(entry, self_update, p, now, entry, mode)
         if p["op"] == "app-rollback":
             return guarded(entry, app_rollback, p, pol, now, entry, mode)
+        if p["op"] == "deploy-rollback":
+            return guarded(entry, deploy_rollback, p, pol, now, entry, mode)
         if p["op"] == "diag":
             return guarded(entry, lambda: finish(entry, diag_sums(p["target"], pol), "ok"))
         if p["precondition"]:
@@ -1596,7 +1717,7 @@ def can_i(toks, pol, now, entry):
         raise Usage("can-i <op> <args...>")
     try:
         p = plan(toks, pol, now)
-        if p.get("component") or (p.get("stack") and p.get("git")):
+        if (p.get("component") or p.get("stack")) and p.get("git"):
             with open(LOCK_FILE, "w") as lock:  # the mirror fetch: same lock as a real call
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

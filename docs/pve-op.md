@@ -34,7 +34,8 @@ Kod, polityka i instalacja: [`deploy/pve-op`](https://github.com/pawellinkshell/
 | `restart <cel> <usługa>` | 1 | Przerwa w usłudze na kilka sekund; usługa może nie wstać (zły plik konfiguracji) | Tak, kolejny restart albo poziom 3. Diagnoza: `status`, `logs` | Tylko `restart_units`; `cezar` tylko bez aktywnego przebiegu; AdGuard tylko w nocy; limit dzienny |
 | `snapshot <gość> <nazwa>` | 1 | Zajęcie miejsca na `local-lvm`; snapshot CT z punktem montowania poza magazynem PVE się nie uda (błąd, bez zmian) | Tak, usunięcie snapshotu (poziom 3, właściciel). `pve-op` nie usuwa i nie przywraca snapshotów | Nazwa dostaje prefiks `pveop-`; limit dzienny |
 | `deploy-diff <komponent>` | 0 | Pobranie `main` z GitHuba do lustra na `pve`; agent widzi, które pliki różnią się od repo (bez treści) | — | Komponent z listy `[deploy]`; poza oknem backupu; nie liczy się do limitu |
-| `deploy <komponent>` | 2 | Plik z repo (po merge'u) psuje usługę; plik usługi systemd albo skrypt działa jako root, więc **zatwierdzeniem jest merge PR**. Restart usług z manifestu = krótka przerwa | Tak: poprzednie wersje plików w `/var/lib/pve-op/backup/<komponent>/` (przywrócenie: PR z cofnięciem i ponowny `deploy`, albo właściciel ręcznie) | Pliki tylko z `origin/main` (obiekt git), tylko do katalogów z listy w kodzie, lista zakazanych w kodzie, CT 101 i 102 tylko w nocy, warunki wstępne restartu (`cezar-idle`), limit dzienny |
+| `deploy <komponent>` | 2 | Plik z repo (po merge'u) psuje usługę; plik usługi systemd albo skrypt działa jako root, więc **zatwierdzeniem jest merge PR**. Restart usług z manifestu = krótka przerwa | Tak: poprzednie wersje plików w `/var/lib/pve-op/backup/<komponent>/`; `deploy-rollback` cofa ostatnie wdrożenie ([HOM-581](https://linear.app/pawel-linkshell-homelab/issue/HOM-581)) | Pliki tylko z `origin/main` (obiekt git), tylko do katalogów z listy w kodzie, lista zakazanych w kodzie, CT 101 i 102 tylko w nocy, warunki wstępne restartu (`cezar-idle`), limit dzienny |
+| `deploy-rollback <komponent>` | 2 | Przywraca pliki sprzed ostatniego `deploy` komponentu, usuwa dodane (ich nowe jednostki najpierw `disable --now`), `daemon-reload`, te same restarty co wdrożenie, `is-active`. Krótka przerwa jak przy `deploy` | Tak: `deploy` tych samych plików | Tylko najnowsze wdrożenie z rekordem `files.json` (od HOM-581), do 24 h, pliki niezmienione od wdrożenia (sha256), raz na wdrożenie; cele z rekordu sprawdzone jak w `deploy` (CT 101, 102, 109 tylko w nocy) ([szczegóły](#wycofanie-deploy-rollback)) |
 | `app-diff <stos>` | 0 | Pobranie `main`; agent widzi, które pliki stosu różnią się od repo (bez treści) | — | Stos z listy `[apps]`; poza oknem backupu |
 | `drift [json]` | 0 | Pobranie `main`; jedno wywołanie porównuje wszystkie komponenty `[deploy]` i stosy `[apps]` z hostami: które się różnią i data najstarszej niewdrożonej zmiany (bez treści plików); `json` daje wynik dla kontroli dobowej ([HOM-313](https://linear.app/pawel-linkshell-homelab/issue/HOM-313)) | — | Poza oknem backupu; nie liczy się do limitu; błąd jednego komponentu nie przerywa reszty |
 | `app-deploy <stos>` | 1 | Plik z repo psuje stos (zły `docker-compose.yml`, zła konfiguracja). Przerwa tylko w tym stosie: `up -d` odtwarza zmienione kontenery, `restart` usług z manifestu | Tak: przy błędzie `docker compose config` kod sam przywraca poprzednie pliki; poprzednie wersje w `/var/lib/pve-op/backup/app-<stos>/` | Pliki tylko z `origin/main` według manifestu, nigdy `.env`, sekrety ani katalogi danych (lista w kodzie), właściciel 1000, także w dzień, limit dzienny ([szczegóły](#stosy-dockera-w-ct-101-app-deploy)) |
@@ -115,6 +116,18 @@ Poza `deploy`: `pve-op` i `claude-gate` (lista zakazanych w kodzie), stosy Docke
 - `restart` tylko dla usług z `restart_units` w polityce albo takich, których plik instaluje ten manifest; `enable` tylko dla tych drugich.
 
 **Przebieg:** pobranie `main` → walidacja manifestu → porównanie treści i uprawnień z celem → warunki wstępne → (cień: tylko wypis) → kopia starych plików → zapis (plik tymczasowy i podmiana) → `daemon-reload` przy zmianie plików systemd → `enable --now` → `restart` → `is-active`. Niezmienione pliki nie powodują restartu.
+
+### Wycofanie (`deploy-rollback`)
+
+[HOM-581](https://linear.app/pawel-linkshell-homelab/issue/HOM-581). Od tej zmiany `deploy` zapisuje obok kopii plików `files.json`: commit, cele z `daemon-reload`, akcje jednostek (`enable`, `restart`) i dla każdego zmienionego pliku cel, ścieżkę, poprzednie uprawnienia, czy był nowy i sha256 nowej treści. Dwa wdrożenia w tej samej sekundzie dostają osobne katalogi (`…-2`). `deploy-rollback <komponent>`:
+
+- bierze tylko najnowszy katalog kopii komponentu; odmawia, gdy jest starszy niż 24 h, gdy nie ma `files.json` (wdrożenia sprzed HOM-581: przywrócenie ręczne z katalogu kopii) albo gdy był już wycofany (znacznik `rolled-back`);
+- sprawdza cele, ścieżki, uprawnienia i jednostki z rekordu tymi samymi regułami co `deploy`; zmieniony rekord nie wyprowadzi zapisu poza dozwolone katalogi;
+- odmawia, gdy którykolwiek plik ma inną treść niż wdrożona;
+- jednostki, których plik wdrożenie dodało i włączyło, wyłącza (`disable --now`), potem usuwa dodane pliki, przywraca poprzednie z ich uprawnieniami, zapisuje znacznik, `daemon-reload`, restartuje te same usługi co wdrożenie i sprawdza `is-active`;
+- w trybie cienia tylko wypisuje plan.
+
+Agent nie woła go sam: robi to `scripts/smoke/wdroz.py <komponent>` po ❌ smoke albo po `files installed, then …` z `deploy`.
 
 ### Jednorazowa konfiguracja (właściciel, poziom 3)
 
