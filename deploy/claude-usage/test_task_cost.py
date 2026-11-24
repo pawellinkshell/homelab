@@ -142,6 +142,14 @@ class Build(unittest.TestCase):
             run("c2", branch="main", cost=9.0, created="2026-10-01T00:00:00Z"),
         ]
         self.fetched = []
+        self.ledger = os.path.join(self.tmp.name, "z.jsonl")
+        with open(self.ledger, "w") as f:
+            for typ, issue in (("CI_FAILED", "HOM-5"), ("verification.ci.failed", "HOM-5"),
+                               ("CI_FAILED", "HOM-6"), ("REVIEW_FAIL", "HOM-5")):
+                f.write(json.dumps({"type": typ, "issue": issue}) + "\n")
+        self.usage = os.path.join(self.tmp.name, "usage.json")
+        with open(self.usage, "w") as f:
+            json.dump({"limit_tydzien": "50% · odnowienie czw 26.11 15:00"}, f)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -154,7 +162,8 @@ class Build(unittest.TestCase):
         with mock.patch.object(tc, "PROJECTS", os.path.join(self.tmp.name, "projects")), \
                 mock.patch.object(tc, "merged_prs", return_value=self.prs), \
                 mock.patch.object(tc, "cezar", return_value=json.dumps(self.runs)):
-            return tc.build(NOW, 7, fetch_events=self.events, cache_path=self.cache)
+            return tc.build(NOW, 7, fetch_events=self.events, cache_path=self.cache,
+                            ledger=self.ledger, usage_json=self.usage)
 
     def test_task_metrics(self):
         d = self.build()
@@ -174,6 +183,25 @@ class Build(unittest.TestCase):
         self.assertEqual(t["tokens"]["cache_write"], 1_000_000 + 4 * 200)
         self.assertEqual(tasks["HOM-6"]["runs"], 1)
         self.assertEqual(tasks["HOM-6"]["type"], "agenci")
+
+    def test_ci_share_limit_and_why(self):
+        d = self.build()
+        t = {x["issue"]: x for x in d["tasks"]}
+        self.assertEqual(t["HOM-5"]["ci_reruns"], 2)
+        self.assertEqual(t["HOM-6"]["ci_reruns"], 1)
+        total = sum(x["usd"] for x in d["tasks"]) + d["unattributed"]["ct103_usd"] \
+            + d["unattributed"]["cezar_usd"]
+        self.assertAlmostEqual(t["HOM-5"]["share_pct"], 100 * t["HOM-5"]["usd"] / total, delta=0.1)
+        self.assertAlmostEqual(t["HOM-5"]["limit_week_pct"], t["HOM-5"]["share_pct"] / 2, delta=0.1)
+        self.assertIn("2 czerwone CI", t["HOM-5"]["why"])
+        top = d["summary"]["top"][0]
+        self.assertEqual((top["ci_reruns"], top["why"]), (2, t["HOM-5"]["why"]))
+
+    def test_missing_ledger_and_usage(self):
+        self.ledger, self.usage = "/nonexistent/a", "/nonexistent/b"
+        t = self.build()["tasks"][0]
+        self.assertEqual(t["ci_reruns"], 0)
+        self.assertIsNone(t["limit_week_pct"])
 
     def test_summary_and_unattributed(self):
         d = self.build()
