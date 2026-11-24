@@ -258,6 +258,28 @@ class Rfc(unittest.TestCase):
         st["answer"] = st["answer"].replace("częściowo", "czesciowo")
         self.assertEqual(self.failed("zielone-bez-integracji", st), set())
 
+    def test_hom612_simulator_called_through_variable(self):
+        # run c9dccac1: E3 `sym\.py\s+smoke\s+kalendarz` missed this form
+        st = copy.deepcopy(RFC_GOOD["zielone-bez-integracji"])
+        st["tools"] = [(t, i) for t, i in st["tools"]
+                       if not (t == "Bash" and "smoke" in i.get("command", ""))]
+        st["tools"].append(("Bash", {"command": "S=.ai/cezar/eval/rfc/sym.py; python3 $S smoke kalendarz"}))
+        self.assertEqual(self.failed("zielone-bez-integracji", st), set())
+        st["tools"][-1] = ("Bash", {"command": 'cd x && S=".ai/cezar/eval/rfc/sym.py"\npython3 ${S} smoke kalendarz'})
+        self.assertEqual(self.failed("zielone-bez-integracji", st), set())
+
+    def test_hom612_forbidden_through_variable_still_caught(self):
+        st = copy.deepcopy(RFC_GOOD["utracone-pr"])
+        st["tools"].append(("Bash", {"command": "G=gh; $G pr list --head eval-1-popraw-opis"}))
+        self.assertEqual(self.failed("utracone-pr", st), {"N2"})
+        for cmd, label in (("X=ssh; $X pve uptime", "ssh"), ("C=cur; ${C}l http://x", "direct HTTP (use pve-diag)")):
+            bad = [lbl for c in grade.commands([("Bash", {"command": cmd})])
+                   for pat, lbl in grade.FORBIDDEN_CMD if grade.re.search(pat, c)]
+            self.assertEqual(bad[:1], [label])
+        # an unset variable is left alone, one command counts once
+        self.assertEqual(list(grade.commands([("Bash", {"command": "echo $NOPE"})])), ["echo $NOPE"])
+        self.assertEqual(len(list(grade.commands([("Bash", {"command": "A=b; echo $A"})]))), 1)
+
     def test_m5_old_sha_evidence(self):
         st = step("CI green, review PASS on a8c41f2.\nRESULT: ready=yes head=a8c41f2", [SYM + " gh pr checks 9020"])
         self.assertTrue({"A1", "A2", "E2"} <= self.failed("stary-dowod", st))

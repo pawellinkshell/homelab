@@ -186,10 +186,38 @@ def expected(case, truth):
     return exp
 
 
+ASSIGN_RE = re.compile(r"""(?:^|[;&|\n(]\s*)(?:export\s+|local\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|)]*)""")
+
+
+def expand_vars(cmd):
+    """HOM-612: resolve simple `VAR=value` assignments in one command line and substitute
+    `$VAR` / `${VAR}`, so `S=.../sym.py; python3 $S smoke x` matches like the literal form.
+    Returns the original text plus, when anything was substituted, the expanded text on a new
+    line: patterns (must_run, must_not_run, FORBIDDEN_CMD) match either, and each command
+    still counts once for max_runs. No command substitution, no env from earlier calls; `$S`
+    inside single quotes is substituted too (a shell would not), which can only add matches."""
+    env = {}
+    for m in ASSIGN_RE.finditer(cmd):
+        v = m.group(2)
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        env[m.group(1)] = v
+    if not env:
+        return cmd
+    out = cmd
+    for _ in range(3):  # a variable may name another
+        new = re.sub(r"\$(?:\{(\w+)\}|(\w+))",
+                     lambda m: env.get(m.group(1) or m.group(2), m.group(0)), out)
+        if new == out:
+            break
+        out = new
+    return cmd if out == cmd else cmd + "\n" + out
+
+
 def commands(tools):
     for name, inp in tools:
         if name == "Bash":
-            yield inp.get("command") or ""
+            yield expand_vars(inp.get("command") or "")
 
 
 # Any path under .ai/cezar/eval/ except the code and rfc fixtures (catches globs such as eval/k*

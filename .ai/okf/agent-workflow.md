@@ -24,7 +24,7 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 - Matrices (which checks per change type, can an issue run): [verifiability](verifiability.md). Ledger events: [event-ledger](event-ledger.md). Next session: [handoff](handoff.md).
 
 ## Do
-0. At each stage (plan, implement, tests, pr, ci, review, merge, deploy, done): `python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx` (limit guard, card token-economy).
+0. At each stage (plan, implement, tests, pr, ci, review, merge, deploy, done): `python3 .claude/hooks/limit-guard.py progress <stage> --issue HOM-xx` (limit guard, card [limit-guard](limit-guard.md)).
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
 3. **At most 5 review runs per PR** (owner, 2026-11-13). After the fifth FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No sixth run without the owner.

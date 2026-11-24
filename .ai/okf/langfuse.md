@@ -9,7 +9,7 @@ stale_after: "2027-02-21"
 ---
 # Langfuse: LLM agent traces
 
-Part of [event-ledger](event-ledger.md) (observability of agent work); costs also in [token-economy](token-economy.md).
+Part of [event-ledger](event-ledger.md) (observability of agent work); costs also in [task-cost](task-cost.md).
 
 ## Facts
 - CT 110 `langfuse` (HOM-519), `192.168.51.27`, MAC `BC:24:11:6C:10:27`, 4 GiB + 1 GiB swap, 32 GB. `langfuse-web` has `mem_limit: 1g` and `NODE_OPTIONS=--max-old-space-size=768`: with 768m it ran out of Node heap at start and restarted in a loop (2026-11-23). Created by `deploy/langfuse/utworz-ct.sh` (agent via one `ssh pve-ask` call with `git archive`, as CT 109, which also copies the project keys to CT 103; or root on pve; reuses `deploy/krytyczne/ct/setup.sh`). Stack `/opt/langfuse` via `ssh pve-op app-deploy langfuse` (pve-op `APP_CTS` has `110`).

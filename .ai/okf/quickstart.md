@@ -10,7 +10,7 @@ stale_after: "2027-02-18"
 ---
 # Quickstart: which card for which task
 
-Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, handoff; links to [pr-review](pr-review.md), [handoff](handoff.md), [verifiability](verifiability.md)) and [token-economy](token-economy.md) (model, session length).
+Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, handoff; links to [pr-review](pr-review.md), [handoff](handoff.md), [verifiability](verifiability.md)) and [token-economy](token-economy.md) (model, session length; links to [limit-guard](limit-guard.md), [ai-capacity](ai-capacity.md), [task-cost](task-cost.md), [agent-hooks](agent-hooks.md)).
 
 | Task | Card |
 |---|---|
@@ -22,7 +22,8 @@ Every task: [agent-workflow](agent-workflow.md) (PR, CI, review loop, merge, han
 | Remote access `*.ts.net` | [tailscale](tailscale.md) |
 | Token, password, secret file | [secrets](secrets.md), [vaultwarden](../cezar/services/vaultwarden/card.md) |
 | Agent reads a service API or page | [agent-gate](../cezar/services/bramka/card.md), [agent-browser](agent-browser.md) |
-| Cezar workflow, pr-review run | [cezar](cezar.md) |
+| Cezar workflow, pr-review run | [cezar](cezar.md), [cezar-workflows](cezar-workflows.md) |
+| Jev command gate, agent-eval | [jev-gate](jev-gate.md), [agent-eval](agent-eval.md) |
 | See all cards as a graph, the „Wiedza” page | [wiedza](wiedza.md) |
 | Metrics, health checks, Gatus | [monitoring](monitoring.md) |
 | Nightly backup, restore, offsite | [backup](backup.md), [nas](nas.md), service folder [nightly-backup](../cezar/services/nightly-backup/card.md) |

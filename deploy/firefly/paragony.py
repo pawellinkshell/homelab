@@ -36,6 +36,7 @@ contract shows up red.
 Usage: paragony.py [serwer] | kontrakt | grupy | grupa-testowa | wyslij DOKUMENT
 """
 import datetime
+import decimal
 import hashlib
 import html
 import json
@@ -71,6 +72,10 @@ PARTNERKA = os.environ.get("PARAGONY_PARTNERKA", "Wika")      # label on the pag
 PREFIX = "/homelab/paragony"
 PORT = int(os.environ.get("PARAGONY_PORT", "8080"))
 TAG = "wspólne z partnerką"
+# HOM-532: a receipt in another currency goes to Spliit in PLN with the original amount and rate.
+# eb_sync.py tags its own NBP estimate this way: that amount is not what the bank charged.
+KURS_SZACOWANY = "kurs-szacowany"
+NBP = "https://api.nbp.pl/api/exchangerates/rates/a/{kod}/{od}/{do}/?format=json"
 RABATY = "rabaty i kupony"        # category of receipt-wide discounts (paragon_odczyt.DISCOUNTS)
 WYBORY = ("w", "j", "k")          # wspólne, tylko ja, tylko partnerka
 DOMYSLNY = "w"
@@ -106,6 +111,8 @@ CREATE TABLE IF NOT EXISTS wyslane (
   kwota_gr INTEGER, ja_gr INTEGER, partnerka_gr INTEGER,
   wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT);
 """
+# Columns added later; baza() adds the missing ones to an existing store.
+KOLUMNY = {"wyslane": {"kurs_zrodlo": "TEXT"}}   # HOM-532: NULL (same currency) | firefly | nbp
 blokada = threading.Lock()
 
 
@@ -123,9 +130,9 @@ def log(tekst):
     print(f"{datetime.datetime.now():%F %T} paragony: {tekst}", flush=True)
 
 
-def zl(gr):
+def zl(gr, waluta="PLN"):
     znak = "-" if gr < 0 else ""
-    return f"{znak}{abs(gr) // 100},{abs(gr) % 100:02d} zł"
+    return f"{znak}{abs(gr) // 100},{abs(gr) % 100:02d} {'zł' if waluta == 'PLN' else waluta}"
 
 
 def teraz():
@@ -153,6 +160,12 @@ def baza(path=None):
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMAT)
+    for tabela, kolumny in KOLUMNY.items():
+        jest = {r["name"] for r in db.execute(f"PRAGMA table_info({tabela})")}
+        for nazwa, typ in kolumny.items():
+            if nazwa not in jest:
+                db.execute(f"ALTER TABLE {tabela} ADD COLUMN {nazwa} {typ}")
+    db.commit()
     return db
 
 
@@ -248,16 +261,23 @@ def tytul(rec):
     return f"{sklep} {data_paragonu(rec):%d.%m.%Y}"
 
 
-def notatka(rec, pozycje, wyb, podz, ja, partnerka, url):
-    """Notes of the Spliit expense: the split and the items by choice, then the photo link."""
+def notatka(rec, pozycje, wyb, podz, ja, partnerka, url, waluta=None):
+    """Notes of the Spliit expense: the split and the items by choice, then the photo link.
+    With `waluta` (HOM-532) podz is in PLN and the items stay in the receipt currency."""
+    wal = waluta["originalCurrency"] if waluta else "PLN"
     linie = [f"Paragon: {rec.get('sklep') or '?'}, {data_paragonu(rec):%d.%m.%Y}, {zl(podz['kwota'])}, płaci {ja}.",
              f"Podział: {ja} {zl(podz['ja'])}, {partnerka} {zl(podz['partnerka'])}."]
+    if waluta:
+        skad = ("kwota ściągnięta z konta (płatność we Firefly)" if waluta["zrodlo"] == "firefly"
+                else f"kurs średni NBP z {waluta['dzien']}, do poprawki po wyciągu")
+        linie.insert(1, f"Waluta: {zl(waluta['originalAmount'], wal)} po kursie "
+                        f"{waluta['conversionRate']:.4f} = {zl(podz['kwota'])} ({skad}).")
     for kod, naglowek in (("w", "Wspólne (po połowie)"), ("k", f"Tylko {partnerka}"), ("j", f"Tylko {ja}")):
         lista = [p for p in pozycje if p["kategoria"] != RABATY and wyb.get(p["nr"], DOMYSLNY) == kod]
         if lista:
-            linie += ["", naglowek + ":"] + [f"- {p['nazwa']} {zl(p['kwota_gr'] or 0)}" for p in lista]
+            linie += ["", naglowek + ":"] + [f"- {p['nazwa']} {zl(p['kwota_gr'] or 0, wal)}" for p in lista]
     if podz["rabat"]:
-        linie += ["", f"Rabaty na cały paragon i różnice: {zl(podz['rabat'])} (podzielone proporcjonalnie)."]
+        linie += ["", f"Rabaty na cały paragon i różnice: {zl(podz['rabat'], wal)} (podzielone proporcjonalnie)."]
     stopka = ["", f"Zdjęcie paragonu: {url}"]
     tekst = "\n".join(linie)
     zapas = NOTATKA_MAX - len("\n".join(stopka)) - 2
@@ -374,13 +394,67 @@ def waluta_grupy(g):
 
 
 def sprawdz_walute(rec, g):
-    """WF-06 (HOM-532): Spliit takes the amount in the group currency and paragony.py does not
-    convert, so a receipt in another currency (or a group of unknown currency) is refused."""
+    """WF-06: the receipt currency, or Blad when Spliit cannot take it. A receipt in the group
+    currency goes as it is; another currency only into a PLN group (NBP rates are against PLN)."""
     paragon_ = str(rec.get("waluta") or "PLN").upper()   # paragon_odczyt writes PLN by default
     grupa_ = waluta_grupy(g)
-    if grupa_ != paragon_:
+    if grupa_ != paragon_ and grupa_ != "PLN":
         raise Blad(f"Paragon jest w {paragon_}, a grupa Spliit w {grupa_ or 'nieznanej walucie'}: "
-                   "nie wysyłam, bo nie przeliczam walut. Dodaj wydatek w Spliit ręcznie.")
+                   "przeliczam tylko na PLN. Dodaj wydatek w Spliit ręcznie.")
+    return paragon_
+
+
+def kurs_nbp(kod, dzien, opener=urllib.request.urlopen):
+    """NBP table A mid rate for the day, or the last one published before it (weekends)."""
+    od = (dzien - datetime.timedelta(days=7)).isoformat()
+    req = urllib.request.Request(NBP.format(kod=kod.lower(), od=od, do=dzien.isoformat()),
+                                 headers={"Accept": "application/json"})
+    with opener(req, timeout=TIMEOUT) as r:
+        return decimal.Decimal(str(json.loads(r.read())["rates"][-1]["mid"]))
+
+
+def kwota_z_firefly(tx_id, rec, kwota, opener=urllib.request.urlopen):
+    """What the bank charged in PLN (grosze) for the linked card payment, or None: no single PLN
+    split, an NBP estimate of eb_sync, or a foreign amount that is not this receipt."""
+    g = firefly(f"transactions/{int(tx_id)}", opener=opener).get("data") or {}
+    splity = (g.get("attributes") or {}).get("transactions") or []
+    if len(splity) != 1:
+        return None
+    t = splity[0]
+    if str(t.get("currency_code") or "").upper() != "PLN" or KURS_SZACOWANY in (t.get("tags") or []):
+        return None
+    obca = str(t.get("foreign_currency_code") or "").upper()
+    if obca and (obca != str(rec.get("waluta")).upper()
+                 or abs(round(abs(decimal.Decimal(str(t.get("foreign_amount") or 0))) * 100) - kwota) > 1):
+        return None
+    gr = int(round(abs(decimal.Decimal(str(t["amount"]))) * 100))
+    return gr or None
+
+
+def przelicz(rec, podz, waluta_, opener=urllib.request.urlopen):
+    """(podz in PLN, the Spliit currency fields) for a receipt in another currency (HOM-532).
+    PLN = the amount charged when the card payment is in Firefly, else NBP of the receipt day.
+    The partner's share is rounded down, as in podzial(); the payer keeps the rest."""
+    kwota, dzien = podz["kwota"], data_paragonu(rec)
+    pln = None
+    if rec.get("firefly_tx"):
+        try:
+            pln = kwota_z_firefly(rec["firefly_tx"], rec, kwota, opener)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, decimal.InvalidOperation) as e:
+            log(f"Firefly #{rec.get('dokument')}: {type(e).__name__}: {str(e)[:120]}")
+    if pln:
+        zrodlo, kurs = "firefly", decimal.Decimal(pln) / kwota
+    else:
+        try:
+            kurs = kurs_nbp(waluta_, dzien, opener)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError) as e:
+            raise Blad(f"Paragon jest w {waluta_}, a nie mam kursu NBP z {dzien:%d.%m.%Y} "
+                       f"({type(e).__name__}). Spróbuj później albo dodaj wydatek w Spliit ręcznie.")
+        zrodlo, pln = "nbp", int((kwota * kurs).to_integral_value(decimal.ROUND_HALF_UP))
+    partnerka = podz["partnerka"] * pln // kwota
+    return (dict(podz, kwota=pln, ja=pln - partnerka, partnerka=partnerka),
+            {"originalAmount": kwota, "originalCurrency": waluta_,
+             "conversionRate": float(round(kurs, 6)), "zrodlo": zrodlo, "dzien": f"{dzien:%d.%m.%Y}"})
 
 
 def uczestnicy(g, konf):
@@ -399,8 +473,9 @@ def uczestnicy(g, konf):
     return ja, ona
 
 
-def wydatek(rec, pozycje, wyb, podz, ja, ona, dokument):
-    """expenseFormValues of Spliit 1.30 (src/lib/schemas.ts)."""
+def wydatek(rec, pozycje, wyb, podz, ja, ona, dokument, waluta=None):
+    """expenseFormValues of Spliit 1.30 (src/lib/schemas.ts). With `waluta` from przelicz() the
+    amount is in PLN and Spliit keeps the original amount (minor units), currency and rate."""
     placi = [{"participant": ja["id"], "shares": podz["ja"]}] if podz["ja"] > 0 else []
     if podz["partnerka"] > 0:
         placi.append({"participant": ona["id"], "shares": podz["partnerka"]})
@@ -408,7 +483,8 @@ def wydatek(rec, pozycje, wyb, podz, ja, ona, dokument):
             "category": kategoria_spliit(pozycje), "amount": podz["kwota"], "paidBy": ja["id"],
             "paidFor": placi, "splitMode": "BY_AMOUNT", "saveDefaultSplittingOptions": False,
             "isReimbursement": False, "documents": [dokument], "recurrenceRule": "NONE",
-            "notes": notatka(rec, pozycje, wyb, podz, ja["name"], ona["name"], dokument["url"])}
+            "notes": notatka(rec, pozycje, wyb, podz, ja["name"], ona["name"], dokument["url"], waluta),
+            **({k: waluta[k] for k in ("originalAmount", "originalCurrency", "conversionRate")} if waluta else {})}
 
 
 def pobierz_wydatek(gid, eid, opener=urllib.request.urlopen):
@@ -513,7 +589,10 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
         wyb = wybory(db, doc_id, poz)
         podz = podzial(rec, poz, wyb)
         g = grupa(konf["grupa"], opener)
-        sprawdz_walute(rec, g)
+        waluta_ = sprawdz_walute(rec, g)
+        waluta = None
+        if waluta_ != waluta_grupy(g):
+            podz, waluta = przelicz(rec, podz, waluta_, opener)
         ja, ona = uczestnicy(g, konf)
         w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
         if not w:
@@ -523,11 +602,11 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
             w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
         url, szer, wys = skopiuj_zdjecie(doc_id, w["zdjecie"])
         dokument = {"id": nowe_id(), "url": url, "width": szer, "height": wys}
-        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wydatek(rec, poz, wyb, podz, ja, ona, dokument), opener)
+        wynik = zapisz_wydatek(konf["grupa"], w["expense_id"], wydatek(rec, poz, wyb, podz, ja, ona, dokument, waluta), opener)
         with db:
             db.execute("UPDATE wyslane SET stan = 'wyslano', kwota_gr = ?, ja_gr = ?, partnerka_gr = ?, wyslano = ?,"
-                       " blad = NULL WHERE dokument = ?",
-                       (podz["kwota"], podz["ja"], podz["partnerka"], teraz(), doc_id))
+                       " blad = NULL, kurs_zrodlo = ? WHERE dokument = ?",
+                       (podz["kwota"], podz["ja"], podz["partnerka"], teraz(), waluta and waluta["zrodlo"], doc_id))
         tag = None
         if podz["partnerka"] > 0 and rec.get("firefly_tx"):
             try:
@@ -539,7 +618,24 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
                 log(f"Firefly #{doc_id}: {type(e).__name__}: {str(e)[:120]}")
         log(f"#{doc_id}: Spliit {wynik}")
         return {"wynik": wynik, "podzial": podz, "firefly_tag": tag, "expense_id": w["expense_id"],
-                "ja": ja["name"], "partnerka": ona["name"]}
+                "ja": ja["name"], "partnerka": ona["name"], "waluta": waluta}
+
+
+def korekty_walut(db, dbp, opener=urllib.request.urlopen):
+    """HOM-532: a receipt sent at the NBP rate is sent once more when its card payment is in
+    Firefly, so Spliit gets the amount the bank charged (kurs_zrodlo becomes firefly)."""
+    for r in db.execute("SELECT dokument, kwota_gr FROM wyslane WHERE stan = 'wyslano' AND kurs_zrodlo = 'nbp'").fetchall():
+        try:
+            rec, poz = paragon(dbp, r["dokument"])
+            if not rec.get("firefly_tx"):
+                continue
+            kwota = podzial(rec, poz, wybory(db, r["dokument"], poz))["kwota"]
+            if not kwota_z_firefly(rec["firefly_tx"], rec, kwota, opener):
+                continue
+            w = wyslij(r["dokument"], db, dbp, opener)
+            log(f"#{r['dokument']}: kurs z Firefly, {zl(r['kwota_gr'] or 0)} → {zl(w['podzial']['kwota'])}")
+        except (Blad, urllib.error.URLError, OSError, ValueError, KeyError, decimal.InvalidOperation) as e:
+            log(f"korekta waluty #{r['dokument']}: {type(e).__name__}: {str(e)[:120]}")
 
 
 # --- contract test --------------------------------------------------------------------------
@@ -771,8 +867,8 @@ def stan_kontraktu():
 
 
 def tlo():
-    """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags every
-    CO_ILE_FIREFLY s."""
+    """Background: contract test hourly, group summary every CO_ILE_GRUPY s, Firefly tags and
+    currency corrections (HOM-532) every CO_ILE_FIREFLY s."""
     nastepny_test = nastepne_grupy = 0
     while True:
         if time.time() >= nastepny_test:
@@ -785,6 +881,7 @@ def tlo():
             db, dbp = baza(), baza_paragonow()
             try:
                 tagi_firefly(db, dbp)
+                korekty_walut(db, dbp)
             finally:
                 db.close()
                 dbp.close()
