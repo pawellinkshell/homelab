@@ -29,7 +29,7 @@ Why: [clean-agent decision](../decisions/clean-agent.md). A typo fix costs nothi
 - M1: automerge classes, CODEOWNERS, claude-gate lanes, action matrix hook ([agent-gate](../agent-gate.md), [verifiability](../verifiability.md)).
 - M3: gitleaks in CI, `check_secrets.py`; outgoing text: PreToolUse hook `.claude/hooks/sekrety-wychodzace.py` (HOM-524, CT 103 `.claude/settings.json`) denies `gh pr|issue create|edit|comment|review`, `gh api`, `scripts/agent/linear comment|create|update` and MCP Linear `save_comment`/`save_issue` when the text or a `--body-file`/`-F`/`-f` file has a value matching `VALUE_RULES` in `check_secrets.py`; names, paths, `$X`, `{{HOMEPAGE_VAR_X}}` pass. Tests `.claude/hooks/test_sekrety_wychodzace.py`.
 - M4: GitHub refuses a second PR per head branch; `scripts/agent/linear comment --key K` (HOM-523).
-- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: gap HOM-525.
+- M5: `pr-review` per SHA; PR text: gap HOM-526. M7: review limit; repeated error: PostToolUseFailure hook `.claude/hooks/powtorka-bledu.py` (HOM-525, CT 103 `.claude/settings.json`) warns on the 3rd identical failed Bash call (command + normalized output tail) with an unchanged git tree, the 4th for a transient error; warning only. Tests `.claude/hooks/test_powtorka_bledu.py`.
 - M6: text only; checked by the owner and the review.
 
 ## Check
