@@ -133,6 +133,9 @@ class BankTiles(FinanceTile):
         _, rows, lvl = self.h.dla_consents(NOW)
         self.assertEqual((rows[0]["nazwa"], lvl), ("PKO BP", 1))
         self.assertIn("saldo …4444", rows[0]["stan"])
+        self.assertEqual(rows[1], {"nazwa": "ING", "stan": "zgoda odnowiona, zapisana sama",
+                                   "link": rows[1]["link"]})
+        self.assertEqual(len(rows), 2)
 
     def test_balance_not_checked_and_unsure_copies(self):
         self.state()
@@ -145,7 +148,11 @@ class BankTiles(FinanceTile):
         tile = self.h.fin_render(NOW)
         self.assertIn("⚠️ salda nie sprawdzono", tile["banki"])
         self.assertIn("⚠️ 2 kopie historii do sprawdzenia", tile["banki"])
-        self.assertEqual(self.h.dla_consents(NOW)[1], [])   # a setup error is the agent's, not the owner's
+        for b in out.values():   # a setup error is no verdict: never „różni się”
+            self.assertEqual((b["saldo_poziom"], b["stan"]), (0, "✅"))
+        self.assertNotIn("różni się", tile["banki"])
+        _, rows, lvl = self.h.dla_consents(NOW)
+        self.assertEqual(([r["stan"] for r in rows], lvl), (["⚠️ 2 kopie historii do sprawdzenia"], 1))
 
     def test_accounts_for_the_enable_banking_tile(self):
         """HOM-538: Firefly account names, at most the last 4 digits."""

@@ -237,6 +237,17 @@ def dla_consents(now):
         if bad and not (s.get("salda") or {}).get("blad"):
             rows.append({"nazwa": b.get("nazwa", "?"), "stan": text.replace("⚠️ ", "⚠️ saldo ", 1), "link": FIREFLY_URL})
             lvl = 1
+    unsure = len((s.get("duplikaty") or {}).get("niepewne") or [])
+    if unsure:  # HOM-603: copies the run did not delete on its own
+        rows.append({"nazwa": "Firefly", "link": FIREFLY_URL,
+                     "stan": f"⚠️ {unsure} {plural(unsure, 'kopia', 'kopie', 'kopii')} historii do sprawdzenia"})
+        lvl = 1
+    names = s.get("banki") or {}
+    for z in s.get("zgody") or []:  # a consent saved by the run itself: information, no warning
+        if z.get("co") in ("nowy", "odnowiony") and now - float(z.get("ts") or 0) < 7 * 86400:
+            what = "nowy bank zapisany sam" if z["co"] == "nowy" else "zgoda odnowiona, zapisana sama"
+            rows.append({"nazwa": (names.get(z.get("bank")) or {}).get("nazwa") or str(z.get("bank")),
+                         "stan": what, "link": IMPORTER_URL})
     return None, rows, lvl
 
 

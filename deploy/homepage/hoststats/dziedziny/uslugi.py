@@ -172,8 +172,8 @@ def fin_bank_line(s, now):
 def fin_balance(salda, key):
     """Balance check of one bank by bank-sync (HOM-605): (text, level). Difference = Firefly minus bank."""
     salda = salda if isinstance(salda, dict) else {}
-    if salda.get("blad"):
-        return f"❔ nie sprawdzono: {str(salda['blad'])[:80]}", 1
+    if salda.get("blad"):  # setup error: no verdict on the balance; fin_render shows one ⚠️ line for it
+        return f"❔ nie sprawdzono: {str(salda['blad'])[:80]}", 0
     b = salda.get(key)
     if not isinstance(b, dict):
         return "—", 0
