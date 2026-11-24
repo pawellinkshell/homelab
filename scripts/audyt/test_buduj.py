@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -166,6 +167,17 @@ class WdrozeniaTest(unittest.TestCase):
         data = json.loads((ROOT / "scripts/audyt/wdrozenia.json").read_text(encoding="utf-8"))
         missing = [s["przyklad"] for s in data["sciezki"] if not (ROOT / s["przyklad"]).exists()]
         self.assertEqual(missing, [])
+
+    def test_component_rollback_follows_pve_op(self):
+        """HOM-581: the Wycofanie lamp of a component turns ok only once pve-op has deploy-rollback."""
+        import wdrozenia
+        policy = {"apps": {"stacks": []}, "deploy": {"components": ["bramka", "glances"]}}
+        am = type("Am", (), {"classify": staticmethod(lambda p: "C")})
+        for has, want in ((False, ("czesc", "czesc")), (True, ("ok", "czesc"))):
+            with mock.patch.object(wdrozenia, "_deploy_rollback", return_value=has):
+                rows = [wdrozenia.wiersz(n, policy, {"bramka": 5}, am, set())
+                        for n in ("bramka", "glances")]
+            self.assertEqual(tuple(r["lampy"][2]["stan"] for r in rows), want)
 
 
 if __name__ == "__main__":

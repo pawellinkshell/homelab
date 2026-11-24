@@ -3,9 +3,9 @@
 
 Three sources, all read-only and already allowed to the agent (no new host access):
   - `ssh pve-op recent 999`: pve-op's own log (JSON lines, not counted, not logged itself).
-    Executed deploy / app-deploy / app-rollback / self-update entries become DEPLOY_STARTED +
+    Executed deploy / app-deploy / app-rollback / deploy-rollback (HOM-581) / self-update entries become DEPLOY_STARTED +
     DEPLOYED | DEPLOY_FAILED (+ ROLLED_BACK when pve-op restored the previous files) or
-    ROLLED_BACK, data: stos, op, sha, wersja (short sha), obrazy (images of the stack at that
+    ROLLED_BACK (the two rollbacks), data: stos, op, sha, wersja (short sha), obrazy (images of the stack at that
     commit, from the local git), zmiany, rc, msg. "nothing to do", shadow and denied are no deploy.
   - `ssh docker cat /mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl`: step lines written on pve by
     kopia-zdarzenie (deploy/nightly-backup) → BACKUP_STEP_STARTED | DONE | FAILED (noc, krok, wynik).
@@ -54,7 +54,8 @@ PLIK_KOPII = "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl"
 SSH_TIMEOUT = 60
 CEZAR = os.environ.get("ZDARZENIA_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
 ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
-DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback")
+DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback", "deploy-rollback")
+ROLLBACK_OPS = ("app-rollback", "deploy-rollback")
 CHECK_AT = dt.time(7, 30)  # after vzdump-check 06:00 and the offsite start 05:00
 STAN = Path(os.environ.get("ZDARZENIA_HOSTOW_STAN",
                            os.path.expanduser("~/.local/state/homelab/zdarzenia-hostow.json")))
@@ -128,7 +129,7 @@ def deploy_events(entry, image_fn=images):
         return []
     rc, msg = entry.get("rc"), entry.get("msg") or ""
     changed = entry.get("changed") or []
-    if rc == 0 and not changed and op != "app-rollback":
+    if rc == 0 and not changed and op not in ROLLBACK_OPS:
         return []  # nothing to do
     stos = entry.get("stack") or entry.get("component") or entry.get("target") or "pve-op"
     if op == "self-update":
@@ -145,7 +146,7 @@ def deploy_events(entry, image_fn=images):
     def ev(t, ts, suffix):
         return zd.make(t, source=SOURCE, ts=ts, data={**data, "id": base + ":" + suffix})
 
-    if op == "app-rollback":
+    if op in ROLLBACK_OPS:
         return [ev("ROLLED_BACK", entry.get("ts"), "rolled")] if rc == 0 else [
             ev("DEPLOY_FAILED", entry.get("ts"), "failed")]
     out = [ev("DEPLOY_STARTED", started_ts(entry), "started")]

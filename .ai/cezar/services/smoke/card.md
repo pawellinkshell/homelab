@@ -23,7 +23,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev 
 
 ## Do
 1. Change: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`, PR, `ssh pve-op deploy smoke`.
-2. Deploy any `[apps]` stack: `python3 scripts/smoke/wdroz.py <stack>`. Stacks without a smoke test (`NO_SMOKE` in `wdroz.py`, e.g. zdrowie, beets, immich-power-tools since HOM-417/HOM-492) get container health only plus a manual hint.
+2. Deploy any `[apps]` stack or `[deploy]` component: `python3 scripts/smoke/wdroz.py <name>` (HOM-581: components get deploy-diff → deploy → smoke when `smoke.STACKS` has them → `deploy-rollback` on ❌; no container check; every run but shadow writes one ledger `deployments.smoke.finished`). Stacks without a smoke test (`NO_SMOKE` in `wdroz.py`, e.g. zdrowie, beets, immich-power-tools since HOM-417/HOM-492) get container health only plus a manual hint.
 
 ## Don't
 - Never point a check at an app port; never deploy a stack held by an open renowacja issue.

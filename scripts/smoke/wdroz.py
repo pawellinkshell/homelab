@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Deploy an app stack, smoke-test it, roll it back on failure (HOM-174).
+"""Deploy an app stack or a host component, smoke-test it, roll it back on failure (HOM-174, HOM-581).
 
-    python3 scripts/smoke/wdroz.py <stack>      # e.g. homepage, paperless
+    python3 scripts/smoke/wdroz.py <stack|component>      # e.g. homepage, paperless, bramka
+
+One entry for both (HOM-581): a name in pve-op `[deploy] components` (deploy/pve-op/policy.toml)
+is a host component: `ssh pve-op deploy-diff` (nothing to do → no deploy), `ssh pve-op deploy`,
+the component's smoke checks when smoke.STACKS has them (else pve-op's own `systemctl is-active`
+after the restart is the check), and on ❌ or "files installed, then ..." `ssh pve-op
+deploy-rollback <component>` (HOM-581, class C) and smoke again. Everything below about stacks
+holds for components too, except the container check (a component has no compose project).
+Every run but shadow ends with one `deployments.smoke.finished` event in the agent ledger
+(`scripts/agent/zdarzenie`, data: stos, rodzaj, sha, wdrozono, wynik, bledy, wycofano,
+po_wycofaniu, powod, rc); a ledger error is only a warning.
 
 Steps: `ssh pve-op app-deploy <stack>`; when files were installed, the stack's smoke checks
 (scripts/smoke/smoke.py) run up to ATTEMPTS times, WAIT s apart, because containers need a
@@ -24,6 +34,7 @@ these checks are ⏭️.
 """
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -139,6 +150,8 @@ def probe(stack):
 
 def run_checks(stack):
     results = smoke.run([stack]) if stack in smoke.STACKS else []
+    if kind(stack) == "komponent":  # a host component has no compose project; its units were
+        return results              # checked by pve-op deploy (systemctl is-active)
     results.append(health(stack))
     if stack in PROBES:
         results.append(probe(stack))
@@ -171,16 +184,119 @@ def only_starting(results):
                              and "unhealthy" not in r["detail"] for r in bad)
 
 
-def rollback(stack, why):
+def rollback(stack, why, ev):
+    op = "deploy-rollback" if kind(stack) == "komponent" else "app-rollback"
     print(f"wdroz: {why} → wycofuję", file=sys.stderr, flush=True)
-    rc, _ = pve_op("app-rollback", stack)
+    ev["powod"] = why
+    if ev["wynik"] == "brak":  # deploy failed before smoke: the failure is the result
+        ev.update(wynik="fail", bledy=[why])
+    rc, out = pve_op(op, stack)
     if rc != 0:
-        print(f"wdroz: app-rollback nie zadziałał (kod {rc}): popraw ręcznie, "
-              f"kopie poprzednich plików podaje app-deploy", file=sys.stderr)
+        ev["wycofano"] = False
+        hint = ("pve-op nie zna jeszcze deploy-rollback (HOM-581, klasa C): poprzednie pliki "
+                "podaje `deploy`" if op == "deploy-rollback" and "unknown operation" in out
+                else "kopie poprzednich plików podaje " + ("deploy" if op == "deploy-rollback"
+                                                           else "app-deploy"))
+        print(f"wdroz: {op} nie zadziałał (kod {rc}): popraw ręcznie, {hint}", file=sys.stderr)
         return 1
-    if failed(check(stack)):
+    ev["wycofano"] = True
+    after = check(stack)
+    ev["po_wycofaniu"] = "fail" if failed(after) else "ok"
+    if failed(after):
         print("wdroz: po wycofaniu smoke nadal ma ❌: problem nie leży w tym wdrożeniu",
               file=sys.stderr)
+    return 1
+
+
+def policy():
+    """deploy/pve-op/policy.toml of this checkout or of ~/homelab (installed copy); {} if none."""
+    import tomllib
+    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+        try:
+            with open(os.path.join(root, "deploy", "pve-op", "policy.toml"), "rb") as f:
+                return tomllib.load(f)
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
+def kind(name):
+    """"komponent" for a pve-op `deploy` component, else "stos" (an `[apps]` stack; unknown
+    names go to app-deploy, which refuses them)."""
+    comps = policy().get("deploy", {}).get("components", [])
+    return "komponent" if name in comps else "stos"
+
+
+def ledger(ev):
+    """One deployments.smoke.finished event per run in the agent ledger (HOM-581); never fails the deploy."""
+    for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
+        tool = os.path.join(root, "scripts", "agent", "zdarzenie")
+        if os.path.isfile(tool):
+            break
+    else:
+        print("wdroz: brak scripts/agent/zdarzenie: wynik nie trafił do dziennika", file=sys.stderr)
+        return
+    try:
+        r = subprocess.run([sys.executable, "-I", tool, "dodaj", "deployments.smoke.finished",
+                            "--source", "wdroz", "--data", json.dumps(ev, ensure_ascii=False)],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"wdroz: dziennik niedostępny ({e}): wynik nie trafił do dziennika", file=sys.stderr)
+        return
+    if r.returncode != 0:
+        print(f"wdroz: dziennik odmówił (kod {r.returncode}): {(r.stderr or '').strip()[-200:]}",
+              file=sys.stderr)
+
+
+def summary(results):
+    bad = [f"{r['stack']}/{r['check']}" for r in results if r["result"] == "FAIL"]
+    return {"wynik": "fail" if bad else "ok" if results else "brak", "bledy": bad[:10],
+            "kontrole": len(results)}
+
+
+def sha_of(out):
+    m = re.search(r"origin/main ([0-9a-f]{7,40})", out)
+    return m.group(1)[:12] if m else None
+
+
+def deploy(stack, ev):
+    """diff (components), deploy, smoke, rollback on ❌. Fills ev; returns the exit code."""
+    comp = ev["rodzaj"] == "komponent"
+    op = "deploy" if comp else "app-deploy"
+    if comp:
+        rc, out = pve_op("deploy-diff", stack)
+        if rc != 0:
+            ev["etap"] = "diff"
+            return DEPLOY_FAILED if rc == 1 else rc
+        ev["sha"] = sha_of(out)
+        installed = "nothing to do" not in out
+    if not comp or installed:
+        rc, out = pve_op(op, stack)
+        ev["sha"] = sha_of(out) or ev.get("sha")
+        if rc != 0:
+            if "files installed, then" in out:
+                ev["wdrozono"] = True
+                return rollback(stack, f"{op} zainstalował pliki, ale "
+                                       f"{'jednostka' if comp else 'stos'} nie działa", ev)
+            ev["etap"] = op
+            return DEPLOY_FAILED if rc == 1 else rc
+        if "shadow: nothing installed" in out:
+            ev["etap"] = "shadow"
+            print("wdroz: pve-op w trybie shadow: nic nie wdrożono, smoke pominięty")
+            return 0
+        installed = "nothing to do" not in out
+    ev["wdrozono"] = installed
+    if stack not in smoke.STACKS:
+        how = "jednostki sprawdził pve-op deploy" if comp else "sprawdzam tylko kontenery"
+        print(f"wdroz: {stack}: {NO_SMOKE.get(stack, 'brak testu smoke')}; {how}", file=sys.stderr)
+    results = check(stack)
+    ev.update(summary(results))
+    if not failed(results):
+        return 0
+    if installed:
+        return rollback(stack, "smoke ma ❌ po wdrożeniu", ev)
+    print(f"wdroz: nic nie wdrożono, a smoke ma ❌: "
+          f"{'komponent' if comp else 'stos'} był zepsuty już wcześniej", file=sys.stderr)
     return 1
 
 
@@ -190,26 +306,13 @@ def main(argv=None):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
     stack = argv[0]
-    rc, out = pve_op("app-deploy", stack)
-    if rc != 0:
-        if "files installed, then" in out:
-            return rollback(stack, "app-deploy zainstalował pliki, ale stos nie działa")
-        return DEPLOY_FAILED if rc == 1 else rc
-    if "shadow: nothing installed" in out:
-        print("wdroz: pve-op w trybie shadow: nic nie wdrożono, smoke pominięty")
-        return 0
-    installed = "nothing to do" not in out
-    if stack not in smoke.STACKS:
-        print(f"wdroz: {stack}: {NO_SMOKE.get(stack, 'brak testu smoke')}; "
-              f"sprawdzam tylko kontenery", file=sys.stderr)
-    results = check(stack)
-    if not failed(results):
-        return 0
-    if installed:
-        return rollback(stack, "smoke ma ❌ po wdrożeniu")
-    print("wdroz: nic nie wdrożono, a smoke ma ❌: stos był zepsuty już wcześniej",
-          file=sys.stderr)
-    return 1
+    ev = {"stos": stack, "rodzaj": kind(stack), "sha": None, "wdrozono": False,
+          "wynik": "brak", "wycofano": None}
+    rc = deploy(stack, ev)
+    ev["rc"] = rc
+    if ev.get("etap") != "shadow":
+        ledger(ev)
+    return rc
 
 
 if __name__ == "__main__":

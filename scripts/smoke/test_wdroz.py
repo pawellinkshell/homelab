@@ -19,6 +19,14 @@ INSTALLED = "installed 1 file(s); previous versions in /var/lib/pve-op/backup/ap
 
 
 class Wdroz(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.object(wdroz, "ledger", side_effect=self.events.append)
+        self.events.clear()
+        p.start()
+        self.addCleanup(p.stop)
+
+    events = []
+
     def go(self, ops, smokes, stack="homepage"):
         """ops: {op: (rc, out)}; smokes: successive smoke.run results. Returns (rc, ops called)."""
         called = []
@@ -109,6 +117,102 @@ class Wdroz(unittest.TestCase):
         self.assertIn("homepage", stacks)
         for s in stacks:
             self.assertTrue(s in wdroz.smoke.STACKS or s in wdroz.NO_SMOKE, s)
+
+
+class Component(unittest.TestCase):
+    """HOM-581: host components go through the same pipeline (deploy-diff, deploy, rollback)."""
+    DIFF = "bramka: origin/main 0123456789abcdef\n  changed  108:/usr/local/lib/bramka/Caddyfile\n"
+    DONE = "bramka: origin/main 0123456789abcdef\ninstalled 1 file(s); previous versions in x\n"
+    BPASS = [{"stack": "bramka", "check": "zdrowie", "result": "PASS", "detail": ""}]
+    BFAIL = [{"stack": "bramka", "check": "zdrowie", "result": "FAIL", "detail": "HTTP 502"}]
+
+    def go(self, ops, smokes, name="bramka"):
+        called, events = [], []
+
+        def pve_op(op, s):
+            called.append(op)
+            return ops[op]
+        with mock.patch.object(wdroz, "pve_op", side_effect=pve_op), \
+                mock.patch.object(wdroz, "docker") as d, \
+                mock.patch.object(wdroz, "ledger", side_effect=events.append), \
+                mock.patch.object(wdroz.smoke, "run", side_effect=list(smokes)), \
+                mock.patch.object(wdroz.time, "sleep"), \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            rc = wdroz.main([name])
+        d.assert_not_called()  # no compose project, no container check
+        return rc, called, events, err.getvalue()
+
+    def test_kind_from_policy(self):
+        self.assertEqual(wdroz.kind("bramka"), "komponent")
+        self.assertEqual(wdroz.kind("homepage"), "stos")
+
+    def test_deploy_smoke_ok_writes_event(self):
+        rc, called, ev, _ = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE)},
+                                    [self.BPASS])
+        self.assertEqual((rc, called), (0, ["deploy-diff", "deploy"]))
+        self.assertEqual(len(ev), 1)
+        self.assertEqual({k: ev[0][k] for k in ("stos", "rodzaj", "sha", "wdrozono", "wynik",
+                                                "wycofano", "rc")},
+                         {"stos": "bramka", "rodzaj": "komponent", "sha": "0123456789ab",
+                          "wdrozono": True, "wynik": "ok", "wycofano": None, "rc": 0})
+
+    def test_nothing_to_do_skips_deploy(self):
+        rc, called, ev, _ = self.go({"deploy-diff": (0, "nothing to do: targets match")},
+                                    [self.BPASS])
+        self.assertEqual((rc, called, ev[0]["wdrozono"]), (0, ["deploy-diff"], False))
+
+    def test_smoke_fail_rolls_back_component(self):
+        rc, called, ev, _ = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE),
+                                     "deploy-rollback": (0, "rolled back")},
+                                    [self.BFAIL] * 3 + [self.BPASS])
+        self.assertEqual((rc, called), (1, ["deploy-diff", "deploy", "deploy-rollback"]))
+        self.assertEqual((ev[0]["wynik"], ev[0]["bledy"], ev[0]["wycofano"], ev[0]["po_wycofaniu"]),
+                         ("fail", ["bramka/zdrowie"], True, "ok"))
+
+    def test_unit_not_active_rolls_back(self):
+        out = "files installed, then failed: pct exec 108 -- systemctl is-active (exit 3)"
+        rc, called, ev, _ = self.go({"deploy-diff": (0, self.DIFF), "deploy": (1, out),
+                                     "deploy-rollback": (0, "")}, [self.BPASS])
+        self.assertEqual((rc, called, ev[0]["wynik"]), (1, ["deploy-diff", "deploy",
+                                                            "deploy-rollback"], "fail"))
+
+    def test_pve_op_without_deploy_rollback_is_reported(self):
+        rc, _, ev, err = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE),
+                                  "deploy-rollback": (3, "pve-op: denied: unknown operation "
+                                                         "'deploy-rollback'")},
+                                 [self.BFAIL] * 3)
+        self.assertEqual((rc, ev[0]["wycofano"]), (1, False))
+        self.assertIn("deploy-rollback nie zadziałał", err)
+        self.assertIn("HOM-581", err)
+
+    def test_component_without_smoke_relies_on_deploy(self):
+        rc, called, ev, err = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE)},
+                                      [], name="glances")
+        self.assertEqual((rc, ev[0]["wynik"]), (0, "brak"))
+        self.assertIn("pve-op deploy", err)
+
+    def test_denied_diff_is_not_a_smoke_result(self):
+        rc, called, ev, _ = self.go({"deploy-diff": (3, "denied")}, [])
+        self.assertEqual((rc, called, ev[0]["etap"]), (3, ["deploy-diff"], "diff"))
+
+
+class Ledger(unittest.TestCase):
+    def test_event_reaches_zdarzenie(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.dict(os.environ, {"ZDARZENIA_PLIK": os.path.join(d, "z.jsonl")}):
+            r = subprocess.run([sys.executable, "-I", os.path.join(wdroz.HERE, "..", "agent",
+                                                                   "zdarzenie"), "typy"],
+                               capture_output=True, text=True)
+            known = "deployments.smoke.finished" in r.stdout
+            with redirect_stderr(io.StringIO()) as err:
+                wdroz.ledger({"stos": "x", "wynik": "ok"})
+            if known:
+                with open(os.path.join(d, "z.jsonl"), encoding="utf-8") as f:
+                    line = f.read()
+                self.assertIn('"deployments.smoke.finished"', line)
+                self.assertEqual(err.getvalue(), "")
+            else:  # before the class C half of HOM-581: a warning, never an exception
+                self.assertIn("dziennik odmówił", err.getvalue())
 
 
 class Checks(unittest.TestCase):

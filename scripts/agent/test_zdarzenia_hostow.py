@@ -100,6 +100,12 @@ class Deploys(unittest.TestCase):
         comp = {**DEPLOY, "op": "deploy", "target": "claude-usage", "request": "deploy claude-usage"}
         comp.pop("stack")
         self.assertEqual(zh.deploy_events(comp, no_images)[1]["data"]["stos"], "claude-usage")
+        rb = {**comp, "op": "deploy-rollback", "request": "deploy-rollback claude-usage"}
+        ev = zh.deploy_events(rb, no_images)  # HOM-581
+        self.assertEqual([(e["type"], e["data"]["stos"]) for e in ev],
+                         [("ROLLED_BACK", "claude-usage")])
+        self.assertEqual([e["type"] for e in zh.deploy_events({**rb, "rc": 3}, no_images)],
+                         ["DEPLOY_FAILED"])
         su = {**comp, "op": "self-update", "target": None}
         self.assertEqual(zh.deploy_events(su, no_images)[1]["data"]["stos"], "pve-op")
 
