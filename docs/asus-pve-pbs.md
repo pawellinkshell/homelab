@@ -158,6 +158,7 @@ Jak powtórzyć (ASUS włączony, wszystko jako root na ASUS-ie):
 2. `qmrestore <storage>:backup/vm/100/<czas> 9100 --storage local-lvm --unique 1`, potem `qm set 9100 --net0 virtio,bridge=vmbr0,link_down=1 --onboot 0`.
 3. `pct restore 910x <storage>:backup/ct/10x/<czas> --storage local-lvm --unique 1 --onboot 0`, potem `pct set 910x --delete net0` (dla CT 101 także `mp0,dev0` i mniej pamięci).
 4. Uruchom, sprawdź, zatrzymaj i usuń (`qm|pct destroy <id> --purge 1`). Na koniec usuń storage, uprawnienie i token.
+5. Zapisz wynik w dzienniku zdarzeń, po jednym zdarzeniu `backup.restore.tested` na gościa (HOM-479): `scripts/agent/zdarzenie dodaj backup.restore.tested --issue HOM-xx "gosc=CT 102 adguard" "kopia=ct/102/<czas>" odtworzenie_s=22 start_s=6 wynik=ok`. Test z 22.11 jest wpisany wstecz.
 
 !!! warning "Bez sieci"
     Odtworzony CT 101 ma te same kontenery Tailscale co oryginał. Z działającą siecią zalogowałyby się jako te same węzły tailnetu i zabrały adresy żywym usługom. Odtworzonego gościa uruchamiaj bez karty sieciowej, dopóki oryginał działa.
