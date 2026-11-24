@@ -286,7 +286,7 @@ BANK_WORDS = (("ing", "ing"), ("revolut", "revolut"), ("paypal", "paypal"), ("ve
               ("pko", "pko"), ("alior", "alior"))
 # Kod banku = cyfry 3–5 numeru NRB (po „PL” i dwóch cyfrach kontrolnych).
 BANK_CODES = {"105": "ing", "102": "pko", "109": "erste", "249": "alior", "156": "velobank", "103": "velobank"}
-_SALDA = {"ts": 0.0, "wynik": None}
+_SALDA = {"ts": 0.0, "wynik": None, "dobre": None}   # dobre = ostatni wynik bez błędu
 _NBP = {}
 
 
@@ -442,14 +442,14 @@ def fin_balances(now=None, fetch=None):
         out = fin_balances_build((fetch or _ff_assets)(), now)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         err = _short(str(e) or type(e).__name__)
-        old = _SALDA["wynik"]
-        if old and not old.get("blad"):
-            out = dict(old, stan=f"❌ Firefly nie odpowiada · dane z {old.get('pobrano')}", blad=err)
+        good = _SALDA["dobre"]
+        if good:
+            out = dict(good, stan=f"❌ Firefly nie odpowiada · dane z {good.get('pobrano')}", blad=err)
         else:
             out = {"stan": f"❌ Firefly: {err}", "srodki": "—", "karty": "—", "banki": [], "blad": err}
         _SALDA.update(ts=now - SALDA_TTL + 60, wynik=out)  # następna próba za minutę
         return out
-    _SALDA.update(ts=now, wynik=out)
+    _SALDA.update(ts=now, wynik=out, dobre=out)
     return out
 
 

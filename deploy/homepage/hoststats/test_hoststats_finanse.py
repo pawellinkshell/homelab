@@ -203,6 +203,10 @@ class Balances(unittest.TestCase):
         late = plain(self.h.fin_balances(NOW + 400, fetch))
         self.assertTrue(late["stan"].startswith("❌ Firefly nie odpowiada"))
         self.assertEqual(late["srodki"], "5,00 zł")
+        again = plain(self.h.fin_balances(NOW + 470, fetch))  # drugi błąd z rzędu: dane zostają
+        self.assertEqual(len(calls), 3)
+        self.assertEqual((again["srodki"], len(again["banki"])), ("5,00 zł", 1))
+        self.assertTrue(again["stan"].endswith(first["pobrano"]))
 
     def test_no_token(self):
         self.h = laduj.hoststats(dict(self.env, HOMEPAGE_VAR_FIREFLY_TOKEN=""))
