@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""langfuse-zrodla (HOM-520): Cezar runs (CT 104) and claude -p calls of CT 101 services as
+Langfuse traces. Runs in CT 103 next to langfuse-import and reuses its span helpers and send();
+CT 104 and CT 101 send nothing themselves.
+  cezar   `cezar-api GET /runs`: one trace per settled run (status done|failed|cancelled). Name
+          "<workflow> · <title>", tags HOM-xx (title, branch or the PR's title/branch), workflow,
+          "cezar", "ct104"; session "cezar:pr-<n>" (all reviews of one PR) or the run id. One root
+          span with the task as input, one child per step: agent steps as generations (model,
+          tokens, USD from Cezar), check steps as spans with their output; failed steps ERROR.
+          A run resumed with Continue (new finishedAt) is sent again with the same ids.
+  uslugi  claude-koszty.jsonl of Paperless, poczta and pytania in CT 101, read with
+          `ssh docker cat`: one trace per call with one generation (model, tokens, USD). The log
+          has no prompt or answer, so the trace has none (adding them = changing the services).
+Usage:
+  langfuse-zrodla {cezar|uslugi|wszystko} [--dni N] [--proba]
+    --dni: first run only items of the last N days; --proba: build spans, send nothing
+Keys (one per source, LANGFUSE_PUBLIC_KEY=, LANGFUSE_SECRET_KEY=, optional LANGFUSE_HOST=):
+  ~/.config/homelab/langfuse-cezar, ~/.config/homelab/langfuse-ct101. A missing key file skips
+  that source (exit 0) so the timer stays green until the owner creates the key.
+State: ~/.local/state/homelab/langfuse-zrodla.json.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+from pathlib import Path
+
+HOME = Path.home()
+HERE = Path(__file__).resolve().parent
+CONFIG = HOME / ".config/homelab"
+KEYS = {"cezar": Path(os.environ.get("LANGFUSE_KEYS_CEZAR", CONFIG / "langfuse-cezar")),
+        "uslugi": Path(os.environ.get("LANGFUSE_KEYS_CT101", CONFIG / "langfuse-ct101"))}
+STATE = Path(os.environ.get("LANGFUSE_ZRODLA_STATE", HOME / ".local/state/homelab/langfuse-zrodla.json"))
+CEZAR_API = os.environ.get("LANGFUSE_CEZAR_API", str(HOME / ".local/bin/cezar-api"))
+SSH_HOST = os.environ.get("LANGFUSE_SSH_HOST", "docker")
+SERVICE_LOGS = os.environ.get("LANGFUSE_SERVICE_LOGS", " ".join(
+    "/opt/%s/stan/claude-koszty.jsonl" % d for d in ("paperless", "poczta", "pytania"))).split()
+SETTLED = {"done": None, "failed": "ERROR", "cancelled": "WARNING", "canceled": "WARNING"}
+ISSUE_RE = re.compile(r"\bhom-(\d+)", re.I)
+MARK = "### langfuse-zrodla "
+
+
+def _importer():
+    loader = importlib.machinery.SourceFileLoader("langfuse_import", str(HERE / "langfuse-import"))
+    spec = importlib.util.spec_from_loader("langfuse_import", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+li = _importer()
+attr, short = li.attr, li.short
+
+
+def issue_in(*texts):
+    for t in texts:
+        m = ISSUE_RE.search(t or "")
+        if m:
+            return f"HOM-{m.group(1)}"
+    return None
+
+
+def ts_of(s):
+    """ISO time (Z, offset or naive UTC) -> aware datetime, None when unreadable."""
+    try:
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def obs_attrs(o):
+    """Observation attributes in the importer's naming."""
+    a = [attr("langfuse.observation.type", o["type"])]
+    for key, name in (("input", "input"), ("output", "output"), ("level", "level"),
+                      ("status", "status_message"), ("usage", "usage_details"),
+                      ("cost", "cost_details")):
+        if o.get(key) not in (None, "", {}):
+            a.append(attr(f"langfuse.observation.{name}", o[key]))
+    if o.get("model"):
+        a += [attr("langfuse.observation.model.name", o["model"]), attr("gen_ai.request.model", o["model"])]
+    for k, v in sorted((o.get("metadata") or {}).items()):
+        if v not in (None, ""):
+            a.append(attr(f"langfuse.observation.metadata.{k}", v))
+    return a
+
+
+def trace_attrs(t):
+    a = [attr("langfuse.session.id", t["session"]), attr("langfuse.trace.name", t["name"]),
+         attr("langfuse.trace.tags", sorted(x for x in t["tags"] if x))]
+    for k, v in sorted((t.get("metadata") or {}).items()):
+        if v not in (None, ""):
+            a.append(attr(f"langfuse.trace.metadata.{k}", v))
+    return a
+
+
+def span(tid, oid, o, t, start, end, parent=None, root=False):
+    a = obs_attrs(o) + trace_attrs(t)
+    if root:
+        for k in ("input", "output"):
+            if t.get(k) not in (None, ""):
+                a.append(attr(f"langfuse.trace.{k}", t[k]))
+    sp = {"traceId": tid, "spanId": li.span_id(oid), "name": o["name"], "kind": 1,
+          "startTimeUnixNano": li.ns(start), "endTimeUnixNano": li.ns(end or start), "attributes": a}
+    if parent:
+        sp["parentSpanId"] = li.span_id(parent)
+    if o.get("level") == "ERROR":
+        sp["status"] = {"code": 2}
+    return sp
+
+
+# --- Cezar runs ------------------------------------------------------------------------------
+def step_output(out):
+    if not isinstance(out, dict):
+        return short(out) if out not in (None, "") else None
+    for k in ("summary", "output", "result"):
+        if out.get(k) not in (None, ""):
+            return short(out[k])
+    return short(out) if out else None
+
+
+def run_spans(run, pr_issue=None):
+    """One settled Cezar run -> spans (root first). Pure; pr_issue: HOM-xx of the run's PR."""
+    rid = run["id"]
+    wf = run.get("workflow") or "?"
+    pr = run.get("prNumber") if isinstance(run.get("prNumber"), int) else None
+    issue = issue_in(run.get("title"), run.get("branch")) or pr_issue
+    start = run.get("startedAt") or run.get("createdAt")
+    end = run.get("finishedAt") or start
+    level = SETTLED.get(run.get("status"))
+    t = {"session": f"cezar:pr-{pr}" if pr else f"cezar:{rid}",
+         "name": short(f"{wf} · {run.get('title') or rid[:8]}", 120),
+         "tags": {issue, wf, "cezar", "ct104"},
+         "metadata": {"run": rid, "status": run.get("status"), "model": run.get("model"),
+                      "pr": pr, "branch": run.get("branch"), "powod": run.get("completionReason")},
+         "input": short(run.get("task")),
+         "output": short(run.get("error") or run.get("completionReason") or run.get("status"))}
+    tid = li.trace_id(rid)
+    cost = run.get("costUsd")
+    root = {"type": "span", "name": f"przebieg {wf}", "input": t["input"], "output": t["output"],
+            "level": level, "status": short(run.get("error"), 500),
+            "metadata": {"tokensUsed": run.get("tokensUsed"),
+                         "costUsd": round(cost, 6) if isinstance(cost, (int, float)) else None}}
+    spans = [span(tid, rid, root, t, start, end, root=True)]
+    outputs = (run.get("graphState") or {}).get("outputs") or {}
+    for s in run.get("steps") or []:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        s_start = s.get("startedAt")
+        if not s_start:          # step never ran (branch not taken)
+            continue
+        o = {"type": "span", "name": s.get("name") or s["id"], "output": step_output(outputs.get(s["id"])),
+             "metadata": {"step": s["id"], "kind": s.get("kind"), "status": s.get("status"),
+                          "iterations": s.get("iterations"), "tokensUsed": s.get("tokensUsed")}}
+        if s.get("kind") == "agent":
+            o["type"] = "generation"
+            o["model"] = run.get("model") or s.get("modelIdentity")
+            o["usage"] = {k: int(s.get(f) or 0) for k, f in (("input", "inputTokens"), ("output", "outputTokens"))
+                          if s.get(f) is not None}
+            if isinstance(s.get("costUsd"), (int, float)):
+                o["cost"] = {"total": round(float(s["costUsd"]), 6)}
+        if s.get("status") == "failed":
+            o["level"] = "ERROR"
+            o["status"] = short(s.get("error"), 500)
+        spans.append(span(tid, f"{rid}:{s['id']}", o, t, s_start, s.get("finishedAt") or s_start, parent=rid))
+    return spans
+
+
+def cezar_runs():
+    r = subprocess.run([CEZAR_API, "GET", "/runs"], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("cezar-api exit %d: %s" % (r.returncode, (r.stderr or "").strip()[:200]))
+    runs = json.loads(r.stdout)
+    if not isinstance(runs, list):
+        raise RuntimeError("cezar-api: /runs is not a list")
+    return [x for x in runs if isinstance(x, dict) and x.get("id")]
+
+
+def pr_issues(numbers, known):
+    """PR number -> HOM-xx from its title or branch (gh, one call); known: cached map."""
+    want = {n for n in numbers if str(n) not in known}
+    if not want:
+        return known
+    r = subprocess.run(["gh", "pr", "list", "--state", "all", "--limit", "400",
+                        "--json", "number,title,headRefName"], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        print("langfuse-zrodla: gh pr list failed, PR runs without HOM tag", file=sys.stderr)
+        return known
+    out = dict(known)
+    for p in json.loads(r.stdout or "[]"):
+        if p.get("number") in want:
+            out[str(p["number"])] = issue_in(p.get("title"), p.get("headRefName"))
+    return out
+
+
+def select_runs(runs, sent, cutoff):
+    """Settled runs not sent with this finishedAt; a run never seen counts only after cutoff."""
+    out = []
+    for run in runs:
+        if run.get("status") not in SETTLED or not run.get("finishedAt"):
+            continue
+        if sent.get(run["id"]) == run["finishedAt"]:
+            continue
+        if run["id"] not in sent:
+            c = ts_of(run.get("createdAt") or run["finishedAt"])
+            if c is None or c < cutoff:
+                continue
+        out.append(run)
+    return out
+
+
+def src_cezar(state, cutoff):
+    st = state.setdefault("cezar", {"sent": {}, "pr": {}})
+    runs = select_runs(cezar_runs(), st["sent"], cutoff)
+    prs = [r["prNumber"] for r in runs if isinstance(r.get("prNumber"), int)
+           and not issue_in(r.get("title"), r.get("branch"))]
+    st["pr"] = pr_issues(prs, st.get("pr") or {})
+    spans = []
+    for r in runs:
+        pr = r.get("prNumber")
+        spans += run_spans(r, st["pr"].get(str(pr)) if isinstance(pr, int) else None)
+    done = {r["id"]: r["finishedAt"] for r in runs}
+    print(f"langfuse-zrodla cezar: {len(runs)} runs, {len(spans)} spans")
+    return spans, lambda: st["sent"].update(done)
+
+
+# --- claude -p services of CT 101 -------------------------------------------------------------
+def call_spans(path, line):
+    """One claude-koszty.jsonl line -> one trace with one generation; None if unreadable."""
+    try:
+        e = json.loads(line)
+        t0 = ts_of(e["ts"])
+        svc = str(e.get("service") or "?")
+        tokens = int(e.get("tokens") or 0)
+        cost = float(e.get("total_cost_usd") or 0)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if t0 is None:
+        return None
+    oid = hashlib.sha256(f"{path}\n{line}".encode()).hexdigest()
+    day = t0.astimezone().date().isoformat()
+    t = {"session": f"ct101:{svc}:{day}", "name": svc, "tags": {svc, "ct101", "claude-p"},
+         "metadata": {"plik": path}}
+    o = {"type": "generation", "name": "wywołanie claude -p", "model": e.get("model") or None,
+         "usage": {"total": tokens}, "cost": {"total": round(cost, 6)},
+         "metadata": {"tresc": "brak: dziennik kosztów nie zapisuje promptu ani odpowiedzi"}}
+    ts = t0.isoformat()
+    return span(li.trace_id(oid), oid, o, t, ts, ts, root=True)
+
+
+def service_logs():
+    """{path: [lines]} of the cost logs in CT 101; a missing file is skipped."""
+    cmd = "for f in %s; do [ -r \"$f\" ] && { echo \"%s$f\"; cat \"$f\"; }; done; true" % (
+        " ".join(SERVICE_LOGS), MARK)
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, cmd], capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        raise RuntimeError("ssh exit %d" % r.returncode)
+    out, cur = {}, None
+    for line in r.stdout.splitlines():
+        if line.startswith(MARK):
+            cur = line[len(MARK):]
+            out[cur] = []
+        elif cur is not None:
+            out[cur].append(line)
+    return out
+
+
+def select_lines(logs, done, cutoff):
+    """(path, line) after the stored line count of each file; a shorter file (rotated) restarts.
+    Lines of a file seen for the first time count only after cutoff."""
+    out, counts = [], {}
+    for path, lines in logs.items():
+        n = done.get(path, 0)
+        if n > len(lines):
+            n = 0
+        for line in lines[n:]:
+            if path not in done:
+                try:
+                    t = ts_of(json.loads(line)["ts"])
+                except (ValueError, KeyError, TypeError):
+                    t = None
+                if t is None or t < cutoff:
+                    continue
+            out.append((path, line))
+        counts[path] = len(lines)
+    return out, counts
+
+
+def src_uslugi(state, cutoff):
+    st = state.setdefault("uslugi", {})
+    new, counts = select_lines(service_logs(), st, cutoff)
+    spans = [s for s in (call_spans(p, x) for p, x in new) if s]
+    print(f"langfuse-zrodla uslugi: {len(counts)} files, {len(spans)} calls")
+    return spans, lambda: st.update(counts)
+
+
+SOURCES = {"cezar": (src_cezar, "ct104-cezar"), "uslugi": (src_uslugi, "ct101-claude-p")}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("zrodlo", choices=["cezar", "uslugi", "wszystko"])
+    ap.add_argument("--dni", type=int, default=7, help="first run: only items of the last N days")
+    ap.add_argument("--proba", action="store_true", help="build spans, send nothing")
+    a = ap.parse_args(argv)
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=a.dni)
+    rc = 0
+    for name in (["cezar", "uslugi"] if a.zrodlo == "wszystko" else [a.zrodlo]):
+        fn, service = SOURCES[name]
+        if not a.proba and not KEYS[name].exists():
+            print(f"langfuse-zrodla {name}: no key {KEYS[name]}, skipped")
+            continue
+        try:
+            spans, commit = fn(state, cutoff)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"langfuse-zrodla {name}: read failed: {exc}", file=sys.stderr)
+            rc = 1
+            continue
+        if a.proba:
+            continue
+        if spans:
+            try:
+                rejected = li.send(spans, li.load_keys(KEYS[name]), service=service, scope="langfuse-zrodla")
+            except (OSError, urllib.error.URLError, KeyError) as exc:
+                print(f"langfuse-zrodla {name}: send failed, state kept: {exc}", file=sys.stderr)
+                rc = 1
+                continue
+            print(f"langfuse-zrodla {name}: sent, {rejected} rejected")
+        commit()
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state))
+        tmp.replace(STATE)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
