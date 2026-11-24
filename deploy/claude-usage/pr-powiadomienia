@@ -40,6 +40,12 @@
    e.g. the session's own) and exit 5 (run limit) count as handled; a failed start is retried after
    REVIEW_RETRY_MIN; no HOM-xx → logged only. Never asks the owner. Later heads of a reviewed PR
    stay with the session (a merge-only fix needs no new review).
+   Event first (HOM-604): this sweep is only the safety net. A push to a PR branch (session hook
+   after `git push` / `gh pr create` / `gh pr ready`, or this timer's own auto-fix push) starts
+   `pr-powiadomienia po-ci <pr|branch>` detached: it waits for the CI of that head SHA and, the
+   moment it is green on a PR with no review yet, starts the same review (no REVIEW_AFTER_MIN).
+   A newer head, red CI, a reviewed PR or PO_CI_MAX_MIN without a result end the wait; one waiter
+   per PR+SHA (lock file). The sweep then finds the run and gets exit 6 (handled).
    A notification counts as sent only after the webhook answered; failures are retried on the
    next run. More than MAX_SINGLE pending notifications go out as one summary.
 
@@ -84,7 +90,10 @@ CIFIX_STALE_H = 3              # a fix session that left the same red head this 
 READY_AFTER_MIN = 10           # a REVIEW_PASS this old on an open PR: automerge did not take it
 MERGE_GRACE_MIN = 10           # a merge younger than this may still get automerge's PR_MERGED (HOM-494)
 MERGE_MAX_AGE_H = 6            # older merges are not recorded (first run, long outage): ts would lie
-REVIEW_AFTER_MIN = 20          # green head, PR never reviewed, this long → the timer starts one (HOM-564)
+REVIEW_AFTER_MIN = 20          # safety net only: green head, PR never reviewed, this long → start (HOM-564)
+PO_CI_MAX_MIN = 45             # a push-triggered waiter gives up after this (HOM-604)
+PO_CI_POLL_S = 20              # s between CI looks of the waiter
+REVIEW_RUNNING_H = 3           # a review started here this recently counts as reviewed (no verdict yet)
 REVIEW_RETRY_MIN = 30          # a failed review start is retried after this
 REVIEWS_PER_RUN = 2            # review starts per timer run
 HANDOFFS_PER_RUN = 1           # CI fix sessions started per timer run
@@ -438,6 +447,8 @@ def start_review(p, issue):
     m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
     if r.returncode or not m:
         return False, "pr-review exit %d" % r.returncode
+    with open(os.path.join(STATE_DIR, "review-started-%d" % n), "w", encoding="utf-8") as f:
+        f.write(m.group(1))  # HOM-604: a running review blocks waiters for newer heads
     with open(os.path.join(STATE_DIR, "review-%d.log" % n), "a", encoding="utf-8") as out:
         subprocess.Popen([sys.executable, PR_REVIEW, "--result", m.group(1)], cwd=REPO,
                          stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -462,6 +473,100 @@ def review_sweep(state, open_prs, runs, now, reviewed=None, start=None):
         did[str(p["number"])] = why
         started += why.startswith("started")
     return did
+
+
+# --- review on the CI-green event (HOM-604) ---
+
+def running_reviews(now=None):
+    """PR numbers whose review this script started < REVIEW_RUNNING_H ago (verdict may be pending)."""
+    now, out = now or time.time(), set()
+    try:
+        for name in os.listdir(STATE_DIR):
+            if name.startswith("review-started-"):
+                path = os.path.join(STATE_DIR, name)
+                if now - os.path.getmtime(path) < REVIEW_RUNNING_H * 3600:
+                    out.add(int(name.rsplit("-", 1)[1]))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def po_ci_decision(pr, sha, runs, reviewed):
+    """What a push-triggered waiter does now: 'review', 'wait' or 'stop:<why>' (pure)."""
+    if pr.get("state") not in (None, "OPEN"):
+        return "stop:not open"
+    if author(pr) in SKIP_AUTHORS:
+        return "stop:renovate"
+    if pr.get("headRefOid") != sha:
+        return "stop:newer head"
+    if pr["number"] in reviewed:
+        return "stop:reviewed"
+    st = ci_state(runs, sha)
+    if st is None:
+        return "wait"
+    return "stop:red" if st == "red" else "review"
+
+
+def po_ci(target, sleep=time.sleep, clock=time.time, view=None, runs_of=None, reviewed=None,
+          start=None):
+    """Wait for the CI of the PR's current head and start its review when green (HOM-604)."""
+    view = view or (lambda: gh_json(["pr", "view", str(target), "--json",
+                                     "number,state,headRefOid,headRefName,author,title,body,isDraft"]))
+    runs_of = runs_of or (lambda sha: gh_json(["run", "list", "--commit", sha, "--limit", "20", "--json",
+                                               "headSha,status,conclusion,createdAt,databaseId"]))
+    reviewed = reviewed or (lambda: reviewed_prs() | running_reviews())
+    start = start or start_review
+    pr = view()
+    sha = pr.get("headRefOid") or ""
+    entry = {"po_ci": pr.get("number"), "sha": sha[:7]}
+    os.makedirs(STATE_DIR, exist_ok=True)
+    for old in os.listdir(STATE_DIR):  # locks of finished waits, older than a day
+        old = os.path.join(STATE_DIR, old)
+        if old.endswith(".lock") and "po-ci-" in old and time.time() - os.path.getmtime(old) > 86400:
+            os.remove(old)
+    lock = os.path.join(STATE_DIR, "po-ci-%s-%s.lock" % (pr.get("number"), sha[:12]))
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        entry["wynik"] = "stop:already waiting"
+        log(entry)
+        return entry
+    try:
+        deadline = clock() + PO_CI_MAX_MIN * 60
+        while True:
+            what = po_ci_decision(pr, sha, runs_of(sha), reviewed())
+            if what == "review":
+                m = HOM.search(pr.get("title", "")) or HOM.search(pr.get("body") or "")
+                try:
+                    ok, why = start(pr, m and m.group(0))
+                except (OSError, subprocess.SubprocessError) as e:
+                    ok, why = False, type(e).__name__
+                what = "review:" + why
+                break
+            if what != "wait":
+                break
+            if clock() >= deadline:
+                what = "stop:timeout"
+                break
+            sleep(PO_CI_POLL_S)
+            pr = view()
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+        what = "stop:" + type(e).__name__
+    entry["wynik"] = what
+    log(entry)
+    return entry
+
+
+def spawn_po_ci(target):
+    """Start `pr-powiadomienia po-ci <target>` detached (HOM-604). Never raises."""
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.path.join(STATE_DIR, "po-ci.log"), "a", encoding="utf-8") as out:
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "po-ci", str(target)],
+                             cwd=REPO, stdout=out, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
 
 
 def ledger_merges(path=None):
@@ -600,6 +705,7 @@ def autofix(pr, main):
             return False, "checks"
         if git(["push", "-q", "origin", "HEAD:refs/heads/" + branch], cwd=wt).returncode:
             return False, "push"
+        spawn_po_ci(pr["number"])  # HOM-604: the new head gets its review on green CI
         return True, "ok"
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, type(e).__name__
@@ -739,6 +845,9 @@ def send(url, payload, post=None):
 def main(argv):
     if argv[1:2] == ["okf-merge"] and len(argv) == 5:
         return okf_merge(*argv[2:5])
+    if argv[1:2] == ["po-ci"] and len(argv) == 3:
+        po_ci(argv[2])
+        return 0
     proba = "--proba" in argv
     now = time.time()
     entry = {"ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}

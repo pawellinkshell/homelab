@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -492,6 +493,74 @@ class ReviewSweep(unittest.TestCase):
 
     def test_start_review_no_issue_is_handled(self):
         self.assertEqual(pp.start_review(pr(1), None), (True, "no HOM-xx"))
+
+
+class PoCi(unittest.TestCase):
+    """HOM-604: a push starts a waiter that reviews on the CI-green event."""
+    S = "h" * 40
+
+    def test_decision(self):
+        d = pp.po_ci_decision
+        self.assertEqual(d(pr(5), self.S, [], set()), "wait")
+        self.assertEqual(d(pr(5), self.S, [run(self.S, "", status="in_progress")], set()), "wait")
+        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")], set()), "review")
+        self.assertEqual(d(pr(5), self.S, [run(self.S, "failure")], set()), "stop:red")
+        self.assertEqual(d(pr(5), self.S, [run(self.S, "success")], {5}), "stop:reviewed")
+        self.assertEqual(d(pr(5, sha="n" * 40), self.S, [], set()), "stop:newer head")
+        self.assertEqual(d(pr(5, who=BOT), self.S, [], set()), "stop:renovate")
+        self.assertEqual(d(dict(pr(5), state="MERGED"), self.S, [], set()), "stop:not open")
+
+    def go(self, views, runs, clock=None):
+        views, started, slept = list(views), [], []
+        t = [NOW]
+        def tick(s):
+            slept.append(s)
+            t[0] += s
+        with tempfile.TemporaryDirectory() as d:
+            old = pp.STATE_DIR
+            pp.STATE_DIR = d
+            try:
+                out = pp.po_ci(5, sleep=tick, clock=clock or (lambda: t[0]),
+                               view=lambda: views.pop(0) if len(views) > 1 else views[0],
+                               runs_of=lambda sha: runs.pop(0) if len(runs) > 1 else runs[0],
+                               reviewed=lambda: set(),
+                               start=lambda p, i: (started.append((p["number"], i)) or (True, "started ab")))
+                again = pp.po_ci(5, sleep=tick, clock=lambda: t[0], view=lambda: pr(5),
+                                 runs_of=lambda sha: [], reviewed=set, start=None)
+            finally:
+                pp.STATE_DIR = old
+        return out, again, started, slept
+
+    def test_waits_then_reviews_at_once_on_green(self):
+        out, again, started, slept = self.go([pr(5)], [[], [run(self.S, "", status="in_progress")],
+                                                       [run(self.S, "success")]])
+        self.assertEqual(out["wynik"], "review:started ab")
+        self.assertEqual(started, [(5, "HOM-5")])
+        self.assertEqual(len(slept), 2)  # reviewed on the first green look, no 20 min grace
+        self.assertEqual(again["wynik"], "stop:already waiting")  # one waiter per PR+SHA
+
+    def test_newer_push_ends_the_wait(self):
+        out, _, started, _ = self.go([pr(5), pr(5, sha="n" * 40)], [[]])
+        self.assertEqual(out["wynik"], "stop:newer head")
+        self.assertEqual(started, [])
+
+    def test_timeout(self):
+        out, _, started, slept = self.go([pr(5)], [[]])
+        self.assertEqual(out["wynik"], "stop:timeout")
+        self.assertEqual(sum(slept), pp.PO_CI_MAX_MIN * 60)
+
+
+class RunningReview(unittest.TestCase):
+    def test_started_review_counts_for_newer_heads(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = pp.STATE_DIR
+            pp.STATE_DIR = d
+            try:
+                open(os.path.join(d, "review-started-7"), "w").close()
+                self.assertEqual(pp.running_reviews(), {7})
+                self.assertEqual(pp.running_reviews(time.time() + pp.REVIEW_RUNNING_H * 3600 + 1), set())
+            finally:
+                pp.STATE_DIR = old
 
 
 if __name__ == "__main__":
