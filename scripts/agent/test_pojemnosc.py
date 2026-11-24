@@ -152,7 +152,8 @@ class CliTest(unittest.TestCase):
             with open(usage, "w") as f:
                 json.dump({"limit_5h": "100% · odnowienie 23:59",
                            "limit_tydzien": "16% · odnowienie czw 26.11 14:59"}, f)
-            env = dict(os.environ, POJEMNOSC_USAGE=usage, ZDARZENIA_PLIK=ledger)
+            env = dict(os.environ, POJEMNOSC_USAGE=usage, ZDARZENIA_PLIK=ledger,
+                       POJEMNOSC_PROC=os.path.join(d, "brak-proc"))   # no brake from the CI host
 
             def run(*a):
                 return subprocess.run([sys.executable, SCRIPT, *a], env=env, capture_output=True,
@@ -172,6 +173,114 @@ class CliTest(unittest.TestCase):
             out = run("tempo", "--json", "--max", "3")
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(json.loads(out.stdout)["sloty"], 3)   # stale: the maximum
+
+
+PSI = """some avg10=%s avg60=%s avg300=%s total=1
+full avg10=0.00 avg60=0.00 avg300=0.00 total=1
+"""
+MEMINFO = """MemTotal:        8388608 kB
+MemFree:         2000000 kB
+MemAvailable:    %d kB
+SwapTotal:       2097152 kB
+SwapFree:         %d kB
+"""
+
+
+def zas(cpu=1.0, mem=0.0, avail_mib=4500, swap_free_kb=1048576):
+    return pj.parse_zasoby("2.5 1.8 1.9 3/400 12", PSI % (cpu, cpu, cpu), PSI % (mem, mem, mem),
+                           MEMINFO % (avail_mib * 1024, swap_free_kb), 4)
+
+
+class ZasobyTest(unittest.TestCase):
+    """HOM-544: resource brake."""
+
+    def test_parse(self):
+        z = zas(cpu=12.5, avail_mib=3000)
+        self.assertEqual(z["load5"], 1.8)
+        self.assertEqual(z["cpu"]["avg300"], 12.5)
+        self.assertEqual(z["mem_avail_mib"], 3000)
+        self.assertEqual((z["swap_used_mib"], z["swap_pct"]), (1024, 50))
+
+    def test_parse_garbage_leaves_parts_out(self):
+        z = pj.parse_zasoby("", "nonsense", "", "", 4)
+        self.assertEqual(z, {"rdzenie": 4})
+        self.assertEqual(pj.hamulec(z, 4)["sloty"], 4)          # no reading never brakes
+
+    def test_levels(self):
+        self.assertEqual(pj.hamulec(zas(), 4)["poziom"], 0)
+        h = pj.hamulec(zas(cpu=45), 4)
+        self.assertEqual((h["poziom"], h["sloty"]), (1, 2))
+        self.assertIn("PSI CPU 45%", h["powod"])
+        self.assertEqual(pj.hamulec(zas(cpu=80), 4)["sloty"], 1)
+        self.assertEqual(pj.hamulec(zas(mem=12), 4)["sloty"], 2)
+        self.assertEqual(pj.hamulec(zas(mem=30), 4)["sloty"], 1)
+        self.assertEqual(pj.hamulec(zas(avail_mib=1500), 4)["sloty"], 2)
+        h = pj.hamulec(zas(cpu=45, avail_mib=900), 4)              # the worse level names the reason
+        self.assertEqual(h["sloty"], 1)
+        self.assertIn("900 MiB", h["powod"])
+        self.assertNotIn("PSI CPU", h["powod"])
+        self.assertEqual(pj.hamulec(zas(cpu=45), 1)["sloty"], 1)   # never 0
+        self.assertEqual(pj.hamulec(zas(swap_free_kb=0), 4)["poziom"], 0)   # swap alone: no brake
+
+    def test_tempo_brake_caps_and_keeps_tanie(self):
+        rd = {"5h": (10, NOW + 3 * 3600), "tydzien": (20, NOW + 24 * 3600)}
+        free = tempo(rd)
+        self.assertNotIn("hamulec", free)
+        d = pj.tempo(rd, NOW, 4, CEL, STAWKA, zasoby=zas(cpu=70))
+        self.assertEqual((d["sloty"], d["okno"], d["tanie"]), (1, "zasoby", False))
+        self.assertIn("PSI CPU", d["powod"])
+        d = pj.tempo(rd, NOW, 4, CEL, STAWKA, zasoby=zas())
+        self.assertEqual((d["sloty"], d["okno"]), (free["sloty"], free["okno"]))
+        self.assertEqual(d["hamulec"]["poziom"], 0)
+        tight = pj.tempo({"5h": (89, NOW - 60)}, NOW, 4, CEL, STAWKA, zasoby=zas(cpu=45))
+        self.assertEqual(tight["okno"], "5h")                      # tighter window still decides
+        none = pj.tempo({}, NOW, 4, CEL, STAWKA, zasoby=zas(cpu=45))
+        self.assertEqual((none["sloty"], none["okno"]), (2, "zasoby"))
+
+    def test_json_and_history(self):
+        z = zas(cpu=55.5, swap_free_kb=104857)
+        h = pj.hamulec(z, 4)
+        hist = [{"ts": NOW - 90000, "cpu300": 99.0, "swap": 100},   # older than 24 h: no peak
+                {"ts": NOW - 3600, "cpu300": 70.0, "swap": 40},
+                pj.history_line(z, h, NOW)]
+        out = pj.zasoby_json(z, h, hist, NOW)
+        self.assertEqual(out["n_psi_cpu_300"], 55.5)
+        self.assertEqual(out["n_swap_pct"], 95)
+        self.assertEqual(out["n_hamulec"], 1)
+        self.assertEqual(out["szczyt_24h"], "PSI CPU 70%, swap 95%")
+        self.assertTrue(out["hamulec"].startswith("do 2 sesji: PSI CPU"))
+        self.assertTrue(all(isinstance(v, str) for k, v in out.items()
+                            if not k.startswith("n_") and k != "ts"))
+
+    def test_cli_zapisz(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = os.path.join(d, "proc")
+            os.makedirs(os.path.join(proc, "pressure"))
+            for name, text in (("loadavg", "5.0 4.0 3.0 1/2 3"), ("pressure/cpu", PSI % (90, 90, 65)),
+                               ("pressure/memory", PSI % (0, 0, 0)),
+                               ("meminfo", MEMINFO % (4000 * 1024, 1048576))):
+                with open(os.path.join(proc, name), "w") as f:
+                    f.write(text)
+            hist = os.path.join(d, "stan", "zasoby.jsonl")
+            out = os.path.join(d, "zasoby.json")
+            os.makedirs(os.path.dirname(hist))
+            with open(hist, "w") as f:
+                f.write('{"ts": 1, "cpu300": 5}\nnot json\n')        # too old + garbage: dropped
+            env = dict(os.environ, POJEMNOSC_PROC=proc, POJEMNOSC_ZASOBY=out,
+                       POJEMNOSC_ZASOBY_HIST=hist)
+            r = subprocess.run([sys.executable, SCRIPT, "zasoby", "--zapisz"], env=env,
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out) as f:
+                self.assertEqual(json.load(f)["n_hamulec"], 2)
+            with open(hist) as f:
+                lines = f.readlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(json.loads(lines[0])["cpu300"], 65.0)
+            r = subprocess.run([sys.executable, SCRIPT, "tempo", "--json"], env=dict(
+                env, POJEMNOSC_USAGE=os.path.join(d, "brak.json")), capture_output=True, text=True,
+                timeout=30)
+            self.assertEqual(json.loads(r.stdout)["sloty"], 1)
 
 
 if __name__ == "__main__":

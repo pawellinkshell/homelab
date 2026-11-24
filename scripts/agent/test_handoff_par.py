@@ -58,5 +58,41 @@ class Override(unittest.TestCase):
         self.assertTrue(par.handoff_path().endswith("homelab/scripts/agent/handoff"))
 
 
+    def fake_brake(self, sloty, poziom):
+        (Path(self.d.name) / "pojemnosc").write_text(
+            "def zasoby():\n    return {}\n"
+            "def hamulec(z, par):\n    return {'sloty': min(%d, par), 'poziom': %d, "
+            "'powod': 'zasoby: PSI CPU 70%%'}\n" % (sloty, poziom))
+
+    def test_brake_lowers_the_limit(self):
+        """HOM-544: an overloaded CT allows only one handoff session."""
+        self.fake_brake(1, 2)
+        m = load_par(4).load(str(self.fake))
+        m.BUSY[:] = ["a"]
+        self.assertEqual(m.active_handoffs(), ["a"])
+        m.BUSY[:] = []
+        self.assertEqual(m.active_handoffs(), [])
+
+    def test_brake_at_rest_keeps_the_limit(self):
+        self.fake_brake(4, 0)
+        m = load_par(4).load(str(self.fake))
+        m.BUSY[:] = ["a", "b", "c"]
+        self.assertEqual(m.active_handoffs(), [])
+
+    def test_brake_off_or_broken_keeps_the_limit(self):
+        self.fake_brake(1, 2)
+        os.environ["HANDOFF_PAR_BEZ_HAMULCA"] = "1"
+        try:
+            m = load_par(4).load(str(self.fake))
+            m.BUSY[:] = ["a", "b"]
+            self.assertEqual(m.active_handoffs(), [])
+        finally:
+            os.environ.pop("HANDOFF_PAR_BEZ_HAMULCA")
+        (Path(self.d.name) / "pojemnosc").write_text("raise RuntimeError('broken')\n")
+        m = load_par(4).load(str(self.fake))
+        m.BUSY[:] = ["a", "b"]
+        self.assertEqual(m.active_handoffs(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
