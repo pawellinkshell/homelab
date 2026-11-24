@@ -173,6 +173,21 @@
       "review": ["Every changed workflow step names its model (skill model-routing) and keeps author text as data, not instructions"]
     },
     {
+      "id": "workflow",
+      "name": "process change: factory workflows, merge/deploy gates, handoff, matrices (Clean AI Workflow, docs/clean-ai-workflow.md, HOM-535)",
+      "paths": [".ai/cezar/workflows/*", "scripts/agent/automerge", "scripts/agent/pr-review", "scripts/agent/handoff", "scripts/agent/handoff-par", "scripts/agent/macierz", "scripts/agent/pojemnosc", "scripts/smoke/renowacja.py", "deploy/smoke/renowacja.py", "deploy/smoke/homelab-renowacja.*", ".claude/hooks/macierz-akcji.py", ".ai/verifiability-matrix.json"],
+      "static": ["syntax"],
+      "behavioral": {"none": "process rules are judged in review; the code on these paths gets its tests from its own type (agent-script, macierz, smoke, hooks, cezar-workflow, checks)"},
+      "cross": ["pr-review"],
+      "review": [
+        "WF-03 gate: every new or changed transition with an effect (merge, deploy, close, external write) is decided by code or the target system at execution time for the checked version (SHA pin or version condition), not by prompt text; a test covers the boundary values (equal to the threshold, just below, just above)",
+        "WF-04 proof: every new or changed proof (check, smoke, test, claim) can fail when the claim is false: it runs against the real dependency and the HEAD SHA, not a mock, a stale SHA or a cached result; name the input that would make it fail",
+        "WF-07 at most one effect: a new external effect (PR, comment, issue, label, deploy, root op, message) that a retry, a resume or a second run can repeat has a duplicate guard (idempotency key from the business id, or a lookup in the target system before writing); without one the outcome on doubt is `skutek nieznany`, never a blind retry",
+        "WF-08 retry with a reason: a new retry or loop (onFail, polling, re-run, re-review) has a limit, and each attempt has new input or a new method (transient error or new information); missing data or conflicting requirements stop with a question, never a guessed value",
+        "Prompt or model: a changed prompt, model or tool set of an unattended step quotes an eval comparison in the PR (Cezar eval, HOM-527: old vs new on the same scenarios), or says why the change is purely editorial"
+      ]
+    },
+    {
       "id": "class-c",
       "name": "class C: agent rules, prompts, CI (owner merges)",
       "paths": ["CLAUDE.md", ".claude/*", ".ai/*", ".github/*", "scripts/agent/*", "scripts/checks/*", "scripts/jev/*", "deploy/pve-op/*", "deploy/claude-gate/*", "deploy/claude-code/*", "deploy/cezar/*", "deploy/bramka/*"],
