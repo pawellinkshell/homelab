@@ -21,7 +21,7 @@ The file is only ever appended to, under an exclusive flock, one write() per lin
 (`stan`, `lista`, HOM-382 matrix `scripts/agent/macierz`, HOM-384 replay) skip lines they cannot parse.
 
     zdarzenie dodaj TYPE [--issue HOM-xx] [--session ID] [--source NAME] [--data JSON]
-                   [--przyczyna ID|SELECTOR] [--klucz KEY] [k=v ...]   # prints the event id
+                   [--przyczyna ID|SELECTOR] [--klucz KEY] [--ts ISO] [k=v ...]   # prints the event id
     zdarzenie klucz KEY [--json]        # was this idempotency key recorded? exit 0 yes, 4 no
     zdarzenie stan HOM-xx [--json]      # current state of an issue, projected from its events
     zdarzenie punkt HOM-xx [OD] [--json]  # restart point: last good state or OD (HOM-396)
@@ -89,6 +89,11 @@ TYPES = {
     # of its own, `issue` = the created report issue or null when nothing was confirmed.
     "factory.hygiene.reported": (None, "the repo hygiene review finished (data: skan, sha, kandydaci, "
                                  "potwierdzone, rodzaje, run); written by scripts/higiena/higiena"),
+    # HOM-479, context backup: a restore test of one guest from PBS (HOM-18). One event per
+    # guest; data: gosc ("VM 100"), kopia (backup id/time), odtworzenie_s, start_s, wynik
+    # (ok|blad), optional opis. Written by hand (`zdarzenie dodaj`); key = gosc + kopia.
+    "backup.restore.tested": (None, "a guest was restored from a PBS copy and started on a test "
+                              "host (data: gosc, kopia, odtworzenie_s, start_s, wynik ok|blad)"),
     # HOM-395: the action matrix hook (.claude/hooks/macierz-akcji.py) denied a tool call of a
     # session with a role (data: rule, role, tool, target).
     "execution.action.denied": (None, "the action matrix denied a tool call of a role session "
@@ -186,6 +191,7 @@ KEY_FIELDS = {
     "DEPLOY_FAILED": ("id",),
     "ROLLED_BACK": ("id",),
     PUBLISHED: ("tydzien",),                      # zdarzenie metryki: Linear project update
+    "backup.restore.tested": ("gosc", "kopia"),  # one restore test of one guest from one copy
     "factory.hygiene.reported": ("skan",),       # higiena: one Linear report issue per scan
 }
 
@@ -271,6 +277,22 @@ class LedgerError(Exception):
     pass
 
 
+RESTORE_TESTED = "backup.restore.tested"
+
+
+def check_restore(d):
+    """HOM-479: a restore test event carries guest, copy, both times (s) and a result."""
+    for f in ("gosc", "kopia"):
+        if not isinstance(d.get(f), str) or not d[f].strip():
+            raise ValueError("%s needs data.%s (text)" % (RESTORE_TESTED, f))
+    for f in ("odtworzenie_s", "start_s"):
+        v = d.get(f)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise ValueError("%s needs data.%s (seconds, number >= 0)" % (RESTORE_TESTED, f))
+    if d.get("wynik") not in ("ok", "blad"):
+        raise ValueError("%s data.wynik must be ok or blad" % RESTORE_TESTED)
+
+
 def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -283,6 +305,11 @@ def make(etype, issue=None, session=None, source=None, data=None, ts=None, przyc
         raise ValueError("issue must look like HOM-123, got %r" % issue)
     if data is not None and not isinstance(data, dict):
         raise ValueError("data must be a JSON object")
+    if ts is not None:
+        if dt.datetime.fromisoformat(ts).tzinfo is None:  # ValueError on a bad time
+            raise ValueError("ts needs an offset, e.g. 2026-11-22T12:00:00+01:00")
+    if etype == RESTORE_TESTED:
+        check_restore(data or {})
     if przyczyna is not None and not UUID_RE.fullmatch(przyczyna):
         raise ValueError("przyczyna must be an event id (UUID), got %r" % przyczyna)
     e = {"v": VERSION, "id": str(uuid.uuid4()), "ts": ts or now(), "type": etype,
@@ -559,7 +586,8 @@ def cmd_dodaj(a):
             raise ValueError("--data must be a JSON object")
     data.update(parse_kv(a.kv))
     cause = resolve_cause(a.przyczyna, a.issue)
-    e = make(a.type, a.issue, a.session, a.source, data, przyczyna=cause, klucz=a.klucz)
+    e = make(a.type, a.issue, a.session, a.source, data, przyczyna=cause, klucz=a.klucz,
+             ts=a.ts)
     got = append(e)
     if got is not e:
         print("zdarzenie: key %s already recorded, nothing written" % e["klucz"], file=sys.stderr)
@@ -1045,6 +1073,7 @@ def main(argv=None):
     p.add_argument("--przyczyna", help="id of the causing event, or a selector "
                    "'TYPE[|TYPE] [k=v ...]': the latest matching event of the same issue")
     p.add_argument("--klucz", help="idempotency key (default from KEY_FIELDS)")
+    p.add_argument("--ts", help="ISO time of the event with an offset (backfill, HOM-479)")
     p.set_defaults(fn=cmd_dodaj)
     p = sub.add_parser("klucz", help="is an idempotency key already in the ledger (HOM-404)")
     p.add_argument("klucz")

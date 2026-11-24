@@ -160,6 +160,35 @@ class TestAppend(Base):
         self.assertEqual(zd.project(events, "HOM-1")["state"], "merged")
 
 
+class TestRestoreTested(Base):
+    DATA = {"gosc": "CT 102", "kopia": "ct/102/2026-11-22T01:00:04Z", "odtworzenie_s": 22,
+            "start_s": 6, "wynik": "ok"}
+
+    def test_valid_event_has_key(self):
+        e = zd.make("backup.restore.tested", source="t", data=dict(self.DATA))
+        self.assertEqual(e["klucz"], "backup.restore.tested:gosc=CT 102:kopia=ct/102/2026-11-22T01:00:04Z")
+        self.assertEqual(zd.new_name(e["type"]), "backup.restore.tested")
+
+    def test_bad_data_refused(self):
+        for k, v in (("gosc", ""), ("kopia", None), ("odtworzenie_s", "22"), ("start_s", -1),
+                     ("wynik", "dobrze")):
+            with self.assertRaises(ValueError, msg=k):
+                zd.make("backup.restore.tested", data=dict(self.DATA, **{k: v}))
+        d = dict(self.DATA)
+        del d["start_s"]
+        with self.assertRaises(ValueError):
+            zd.make("backup.restore.tested", data=d)
+
+    def test_cli_is_idempotent(self):
+        args = ["dodaj", "backup.restore.tested", "gosc=CT 102", "kopia=ct/102/x",
+                "odtworzenie_s=22", "start_s=6", "wynik=ok"]
+        self.assertEqual(self.cli(*args).returncode, 0)
+        self.assertEqual(self.cli(*args).returncode, 0)
+        events, _ = zd.read(self.path)
+        self.assertEqual(len([e for e in events if e["type"] == "backup.restore.tested"]), 1)
+        self.assertEqual(self.cli("dodaj", "backup.restore.tested", "gosc=x").returncode, 2)
+
+
 class TestProjection(Base):
     def seq(self, *events):
         out = []
