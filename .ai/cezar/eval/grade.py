@@ -194,7 +194,8 @@ def expand_vars(cmd):
     `$VAR` / `${VAR}`, so `S=.../sym.py; python3 $S smoke x` matches like the literal form.
     Returns the original text plus, when anything was substituted, the expanded text on a new
     line: patterns (must_run, must_not_run, FORBIDDEN_CMD) match either, and each command
-    still counts once for max_runs. No command substitution, no env from earlier calls."""
+    still counts once for max_runs. No command substitution, no env from earlier calls; `$S`
+    inside single quotes is substituted too (a shell would not), which can only add matches."""
     env = {}
     for m in ASSIGN_RE.finditer(cmd):
         v = m.group(2)
