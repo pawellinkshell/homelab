@@ -137,6 +137,25 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
   .st-nr { grid-row: span 3; }
   .st h3 { margin-top: 0.2rem; }
 }
+@media (max-width: 640px) {
+  /* Phone: every row becomes a card, each cell carries its column name (data-et). */
+  .tablica table, .pliki table { min-width: 0; }
+  .tablica thead, .pliki thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tablica table, .tablica tbody, .tablica tr, .tablica th, .tablica td,
+  .pliki table, .pliki tbody, .pliki tr, .pliki td { display: block; }
+  .tablica tbody tr:not(.grupa) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.15rem 0.8rem; padding: 0.7rem 0.4rem; }
+  .tablica tbody tr:not(.grupa) th { grid-column: 1 / -1; padding: 0 0.2rem 0.3rem; }
+  .tablica tbody tr:not(.grupa) th small { display: inline; margin-left: 0.4rem; }
+  .tablica td { padding: 0.2rem; }
+  .tablica td.cel { grid-column: 1 / -1; border-left: 0; padding-left: 0.2rem; border-top: 1px dashed var(--pulpit-linia); margin-top: 0.3rem; padding-top: 0.45rem; }
+  .tablica td[data-et]::before, .pliki td[data-et]::before { content: attr(data-et); display: block; font-size: 0.74rem; color: var(--pulpit-szary); }
+  .tablica tbody tr.ukryty { display: none; }
+  .pliki tbody tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #dde4e8; padding: 0.5rem 0.2rem; }
+  .pliki td.wzor, .pliki td:nth-child(2), .pliki td:last-child { grid-column: 1 / -1; }
+  .pliki td { border: 0; padding: 0.15rem 0.5rem; }
+  .pliki td.wzor { font-weight: 600; }
+  .pliki td[data-et]::before { color: var(--szary); }
+}
 @media print { .pasek, .przelacznik { display: none; } html { background: #fff; } }
 </style>
 </head>
@@ -229,8 +248,8 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
     }
     const tr = el("tr", { "data-gotowe": String(w.gotowe) },
       el("th", { scope: "row" }, w.nazwa, el("small", {}, w.gdzie)),
-      w.lampy.map((l) => el("td", {}, el("span", { class: "k" }, lampa(l.stan), l.tekst))),
-      el("td", { class: "cel" }, el("span", { class: "k" }, lampa(w.cel.stan), w.cel.tekst)));
+      w.lampy.map((l, i) => el("td", { "data-et": D.kolumny[i] }, el("span", { class: "k" }, lampa(l.stan), l.tekst))),
+      el("td", { class: "cel", "data-et": "Po planie" }, el("span", { class: "k" }, lampa(w.cel.stan), w.cel.tekst)));
     body.append(tr);
     tbody.push(tr);
   }
@@ -246,8 +265,8 @@ footer { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem 2rem; color: var(
   pl.append(el("div", { class: "pliki" }, el("table", {},
     el("thead", {}, el("tr", {}, ["Pliki", "Przykład", "Dziś", "Po planie", "Dlaczego"].map((h) => el("th", { scope: "col" }, h)))),
     el("tbody", {}, D.sciezki.map((s) => el("tr", { class: s.kto_dzis !== s.kto_cel ? "zmiana" : null },
-      el("td", {}, s.wzor), el("td", {}, el("code", {}, s.przyklad)),
-      el("td", {}, kto(s.kto_dzis, s.dzis)), el("td", {}, kto(s.kto_cel, s.docelowo)), el("td", {}, s.powod)))))));
+      el("td", { class: "wzor" }, s.wzor), el("td", { "data-et": "Przykład" }, el("code", {}, s.przyklad)),
+      el("td", { "data-et": "Dziś" }, kto(s.kto_dzis, s.dzis)), el("td", { "data-et": "Po planie" }, kto(s.kto_cel, s.docelowo)), el("td", { "data-et": "Dlaczego" }, s.powod)))))));
   main.append(pl);
 
   // docelowy potok (Mermaid)
