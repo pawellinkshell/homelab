@@ -16,6 +16,7 @@ services:
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
   navidrome:
     image: deluan/navidrome:0.64.2@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
@@ -40,4 +41,5 @@ services:
       - ./data:/data
       - ./navidrome.toml:/config/navidrome.toml:ro
       - /mnt/crucial/media/muzyka:/music:ro
+    mem_limit: 512m  # HOM-542: 39 MB in use 24.11
     restart: unless-stopped

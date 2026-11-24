@@ -8,8 +8,8 @@ docs: [deploy/jellyfin/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: "2027-02-18"
 sources:
-  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L22", x-homelab-sha: "706f1971fbc9"}
-  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L28", x-homelab-sha: "ba36c37fc9fb"}
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L23", x-homelab-sha: "706f1971fbc9"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/jellyfin/docker-compose.yml#L29", x-homelab-sha: "ba36c37fc9fb"}
 ---
 # Jellyfin (service card)
 

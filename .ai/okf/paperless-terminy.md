@@ -7,8 +7,8 @@ docs: [docs/dokumenty.md, deploy/paperless/README.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T21:30:00Z}
 stale_after: "2027-02-21"
 sources:
-  - {id: c-ocr-ai, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L159", x-homelab-sha: "b60eb09e9788"}
-  - {id: c-claude-limit, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L152", x-homelab-sha: "835f5ecb28aa"}
+  - {id: c-ocr-ai, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L172", x-homelab-sha: "b60eb09e9788"}
+  - {id: c-claude-limit, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/paperless/docker-compose.yml#L165", x-homelab-sha: "835f5ecb28aa"}
 ---
 # Paperless: sidecar terminy and its steps
 

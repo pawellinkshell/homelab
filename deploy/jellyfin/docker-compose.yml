@@ -17,6 +17,7 @@ services:
     volumes:
       - ./ts-state:/var/lib/tailscale
       - ./ts-config:/config
+    mem_limit: 128m  # HOM-542: 15 MB in use 24.11
     restart: unless-stopped
   jellyfin:
     image: jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
@@ -40,4 +41,5 @@ services:
       - /mnt/crucial/media/filmy:/media/filmy:ro
     # HOM-358: peak 295 MB; transcoding runs on the iGPU (QSV), ffmpeg counts towards the limit.
     mem_limit: 1280m
+    mem_reservation: 192m
     restart: unless-stopped

@@ -8,9 +8,9 @@ docs: [deploy/navidrome/README.md, docs/service-addresses.md]
 generated: {by: claude-code/homelab, at: 2026-11-23T00:00:00Z}
 stale_after: "2027-02-18"
 sources:
-  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L21", x-homelab-sha: "47348d510c87"}
-  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L24", x-homelab-sha: "34c33fc3a1f5"}
-  - {id: c-scan, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L27", x-homelab-sha: "34f1596b3c7c"}
+  - {id: c-image, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L22", x-homelab-sha: "47348d510c87"}
+  - {id: c-port, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L25", x-homelab-sha: "34c33fc3a1f5"}
+  - {id: c-scan, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/navidrome/docker-compose.yml#L28", x-homelab-sha: "34f1596b3c7c"}
 ---
 # Navidrome (service card)
 
