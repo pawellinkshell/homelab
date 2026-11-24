@@ -35,7 +35,8 @@ READERS = re.compile(r"(?:^|[\s;&|(`])(?:\S*/)?(?:cat|head|tail|sed|jq|awk|envsu
                      r"((?:'[^']*'|\"[^\"]*\"|[^|;&)`<>\n'\"])*)")
 # `echo f | xargs cat`: the file names come from the echo/printf words before the pipe.
 XARGS_FEED = re.compile(r"(?:^|[\s;&(`])(?:echo|printf)\b((?:'[^']*'|\"[^\"]*\"|[^|;&)`<>\n'\"])*)\|\s*xargs\b")
-CD = re.compile(r"(?:^|[\s;&|(`])(?:cd|pushd)\s+('[^']+'|\"[^\"]+\"|[^\s|;&)`<>]+)")
+# HOM-607: options (`-P`, `-L`, `--`) before the target are skipped; a bare `cd -` stays `-` (skipped later).
+CD = re.compile(r"(?:^|[\s;&|(`])(?:cd|pushd)(?:\s+-[^\s|;&)`<>]*)*\s+('[^']+'|\"[^\"]+\"|[^\s|;&)`<>]+)")
 REDIRECT = re.compile(r"(?<![<\d])<(?![<(&])\s*('[^']+'|\"[^\"]+\"|[^\s|;&)`<>]+)")
 
 
