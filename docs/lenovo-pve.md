@@ -31,7 +31,7 @@ Obie karty tworzą `bond0` w trybie **active-backup**; `vmbr0` stoi na `bond0`, 
 - Gdy karta USB wróci, bond sam wraca na nią.
 - `straznik-lacza` widzi, że aktywna jest karta zapasowa (kod wyjścia 3), i po ok. 3 min naprawia kartę USB tymi samymi krokami co wcześniej; ruch w tym czasie idzie przez `nic1`.
 
-Docelowy fragment `/etc/network/interfaces` (zmienia tylko właściciel, z konsoli lub z zabezpieczeniem przez automatyczny powrót; kroki w HOM-478):
+Fragment `/etc/network/interfaces`, działa od 24.11.2026 (zmienia tylko właściciel, z konsoli lub z zabezpieczeniem przez automatyczny powrót; kroki w HOM-478). ifupdown2 3.3 w Proxmoksie po cichu pomija opcje `bond-arp-*` w trybie active-backup (zapisuje to tylko na poziomie info), dlatego monitor ARP ustawiają wiersze `post-up` bezpośrednio w jądrze:
 
 ```
 auto nic1
@@ -45,10 +45,10 @@ iface bond0 inet manual
 	bond-mode active-backup
 	bond-primary enx6c1ff7d340ad
 	bond-primary-reselect always
-	bond-arp-interval 1000
-	bond-arp-ip-target 192.168.51.1
-	bond-arp-validate all
-	bond-arp-all-targets any
+	# ifupdown2 pomija bond-arp-* w active-backup, więc ustawiamy je w jądrze (HOM-478)
+	post-up echo +192.168.51.1 > /sys/class/net/bond0/bonding/arp_ip_target || true
+	post-up echo all > /sys/class/net/bond0/bonding/arp_validate
+	post-up echo 1000 > /sys/class/net/bond0/bonding/arp_interval
 
 auto vmbr0
 iface vmbr0 inet static
@@ -60,9 +60,9 @@ iface vmbr0 inet static
 	bridge-fd 0
 ```
 
-Przed zastosowaniem próba bez zmian: `ifreload -a -s` (sama składnia) i po zastosowaniu `ifquery --check -a` (stan zgodny z plikiem).
+Przed zastosowaniem próba bez zmian: `ifquery -a -i <nowy plik>` (sama składnia). Próba nie wykryje pominiętych opcji bonda, więc po zastosowaniu zawsze sprawdź `/proc/net/bonding/bond0`.
 
-Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, obie karty `MII Status: up`).
+Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, `ARP Polling Interval (ms): 1000`, `ARP IP target/s (n.n.n.n form): 192.168.51.1`, obie karty `MII Status: up`). `ARP Polling Interval (ms): 0` oznacza, że bond nie sprawdza łącza i nie przełączy ruchu.
 
 ## Dostęp i bezpieczeństwo hosta
 
