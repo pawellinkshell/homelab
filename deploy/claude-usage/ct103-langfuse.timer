@@ -3,6 +3,7 @@ Description=Sesje CT 103, przebiegi Cezara i claude -p z CT 101 jako slady w Lan
 
 [Timer]
 OnCalendar=*:03/10
+RandomizedDelaySec=120
 Persistent=true
 Unit=ct103-zadanie@langfuse.service
 

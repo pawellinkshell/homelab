@@ -7,6 +7,9 @@ In the repo since HOM-467 (was only in ~/.local/bin). Install in CT 103 once:
     ln -sf ~/homelab/.claude/worktrees/main-ro/scripts/agent/handoff-par ~/.local/bin/handoff-par
 2026-11-21: the shared main checkout can sit on an old branch; handoff is loaded from the
 detached worktree main-ro, moved to origin/main first (HOM-458: --on-demand was missing).
+HOM-544: the CT 103 resource brake of scripts/agent/pojemnosc (PSI CPU/memory, free memory,
+`hamulec`) lowers the limit: half when the CT is busy, 1 when it is overloaded or short of
+memory. A brake that cannot be read keeps HANDOFF_PARALLEL. HANDOFF_PAR_BEZ_HAMULCA=1 skips it.
 """
 import importlib.util
 import os
@@ -27,6 +30,23 @@ def handoff_path():
     return os.path.expanduser("~/homelab/scripts/agent/handoff")
 
 
+def brake(agent_dir, par=None):
+    """(limit, reason) from the resource brake in <agent_dir>/pojemnosc; (par, None) on error."""
+    par = PAR if par is None else par
+    if os.environ.get("HANDOFF_PAR_BEZ_HAMULCA") == "1":
+        return par, None
+    try:
+        loader = SourceFileLoader("pojemnosc_par", os.path.join(agent_dir, "pojemnosc"))
+        spec = importlib.util.spec_from_loader("pojemnosc_par", loader)
+        pj = importlib.util.module_from_spec(spec)
+        loader.exec_module(pj)
+        h = pj.hamulec(pj.zasoby(), par)
+    except Exception as e:  # noqa: BLE001 - no brake reading = the fixed limit, as before
+        print("handoff-par: no resource brake (%s), limit %d" % (e, par), file=sys.stderr)
+        return par, None
+    return h["sloty"], (h["powod"] if h["poziom"] else None)
+
+
 def load(path):
     loader = SourceFileLoader("handoff_mod", path)
     spec = importlib.util.spec_from_loader("handoff_mod", loader)
@@ -36,7 +56,13 @@ def load(path):
 
     def active(live=None):
         busy = orig(live)
-        return busy if len(busy) >= PAR else []
+        limit, why = brake(os.path.dirname(path))
+        if len(busy) >= limit:
+            if why and len(busy) < PAR:
+                print("handoff-par: resource brake, limit %d of %d (%s); try after the load "
+                      "drops (pojemnosc zasoby)" % (limit, PAR, why), file=sys.stderr)
+            return busy
+        return []
     m.active_handoffs = active
     return m
 

@@ -9,7 +9,8 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      `claude stop`; `working`, `limit-or-error` → leave;
   3. pace (HOM-383): the number of slots is `scripts/agent/pojemnosc` tempo(): the spare
      capacity of the 5 h and weekly windows and the time to their reset, at most PAR
-     (NADZORCA_PAR, 4); no fresh reading or an error → PAR. A changed decision goes to the
+     (NADZORCA_PAR, 4); no fresh reading or an error → PAR; the CT 103 resource brake
+     (HOM-544: PSI CPU/memory, free memory) caps it further. A changed decision goes to the
      ledger as ai-capacity.pace.decided; when it says `tanie` the model is told to prefer Sonnet.
      If fewer sessions than the slots are live and `handoff-par --check` is ok, runs the
      executability matrix (HOM-382, `scripts/agent/macierz`: blocked_by, owner label, review
@@ -551,6 +552,8 @@ class Actions:
         m = module_from_spec(spec_from_loader("pojemnosc_mod", mod))
         mod.exec_module(m)
         t = dt.datetime.now().timestamp()
+        if hasattr(m, "zasoby"):   # HOM-544: resource brake of CT 103 (PSI CPU/memory)
+            return m.tempo(m.pace_readings(t), t, PAR, zasoby=m.zasoby())
         return m.tempo(m.pace_readings(t), t, PAR)
 
     def restart(self, r):

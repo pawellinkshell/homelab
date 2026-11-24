@@ -877,6 +877,42 @@ def _trend(cur, prev, unit, better_up=True):
                                "lepiej" if (d > 0) == better_up else "gorzej")
 
 
+ZASOBY_HIST = os.environ.get("POJEMNOSC_ZASOBY_HIST",
+                             os.path.expanduser("~/.local/state/homelab/zasoby.jsonl"))
+
+
+def ct103_load(path, start=None, end=None):
+    """HOM-544: CT 103 load in [start, end) from the history of `pojemnosc zasoby --zapisz`
+    (one line per 5 min): {probki, psi_cpu_sr, psi_cpu_max, psi_pam_max, load5_max, swap_max,
+    hamulec_pct} or None."""
+    rows = []
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    t = dt.datetime.fromtimestamp(r["ts"]).astimezone()
+                except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                    continue
+                if (start is None or t >= start) and (end is None or t < end):
+                    rows.append(r)
+    except OSError:
+        return None
+    cpu = [r["cpu300"] for r in rows if isinstance(r.get("cpu300"), (int, float))]
+    swap = [r["swap"] for r in rows if isinstance(r.get("swap"), (int, float))]
+    mem = [r["mem300"] for r in rows if isinstance(r.get("mem300"), (int, float))]
+    load = [r["load5"] for r in rows if isinstance(r.get("load5"), (int, float))]
+    if not rows:
+        return None
+    return {"probki": len(rows),
+            "psi_cpu_sr": round(sum(cpu) / len(cpu), 1) if cpu else None,
+            "psi_cpu_max": max(cpu) if cpu else None,
+            "psi_pam_max": max(mem) if mem else None,
+            "load5_max": max(load) if load else None,
+            "swap_max": max(swap) if swap else None,
+            "hamulec_pct": round(100 * sum(1 for r in rows if r.get("hamulec")) / len(rows), 1)}
+
+
 def render(m, prev=None, title=None):
     """Polish Markdown summary of metrics(); with `prev` the trend to the previous period."""
     def was(sect, key):
@@ -901,6 +937,16 @@ def render(m, prev=None, title=None):
         cost += "; całe zadanie %s (%d PR z task-cost)" % (
             _num(k["zadanie_usd_na_pr"], " USD"), k["zadania_z_kosztem"])
     out.append("* Koszt na zmergowany PR: %s" % cost)
+    c = m.get("ct103")
+    if c:
+        out.append("* CT 103 (sesje agentów): ciśnienie CPU średnio %s, szczyt %s; ciśnienie pamięci "
+                   "szczyt %s; obciążenie (5 min) szczyt %s; swap szczyt %s; "
+                   "hamulec sesji przez %s czasu (%d pomiarów)%s"
+                   % (_pct(c["psi_cpu_sr"]), _pct(c["psi_cpu_max"]), _pct(c.get("psi_pam_max")),
+                      "-" if c.get("load5_max") is None else "%g" % c["load5_max"],
+                      _pct(c["swap_max"]),
+                      _pct(c["hamulec_pct"]), c["probki"],
+                      _trend(c["psi_cpu_sr"], was("ct103", "psi_cpu_sr"), " pp", better_up=False)))
     out += ["", "Zmergowane PR = zdarzenia PR_MERGED: automerge i scalenia właściciela w GitHubie "
             "(PR z Closes HOM-xx). Koszt to szacunek po cenach API (abonament go pokrywa)."]
     return "\n".join(out)
@@ -951,6 +997,8 @@ def cmd_metryki(a):
         label, start, end = week_bounds(None if a.tydzien == "ostatni" else a.tydzien)
         m = metrics(events, start, end, costs)
         prev = metrics(events, start - dt.timedelta(days=7), start, costs)
+        m["ct103"] = ct103_load(ZASOBY_HIST, start, end)
+        prev["ct103"] = ct103_load(ZASOBY_HIST, start - dt.timedelta(days=7), start)
         m["tydzien"] = label
         title = "Metryki fabryki, tydzień %s (%s – %s), trend do poprzedniego tygodnia" % (
             label, start.date().isoformat(), (end - dt.timedelta(days=1)).date().isoformat())
