@@ -7,8 +7,9 @@
 | `docker-compose.yml` | Langfuse v4 (web, worker), ClickHouse, Postgres, Redis, MinIO; wdraża `ssh pve-op app-deploy langfuse` |
 | `utworz-ct.sh` | tworzy CT 110 na pve (root): Docker, konto `claude`, `unattended-upgrades`, `/opt/langfuse/langfuse.env` |
 | `langfuse.env.example` | lista zmiennych `langfuse.env`, bez wartości |
+| `beszel-agent.env.example` | `KEY=` klucz publiczny huba Beszela; plik `/opt/langfuse/beszel-agent.env` (600) tworzy właściciel **przed** `app-deploy langfuse` (bez `KEY` agent restartuje w pętli i wdrożenie się cofa; [HOM-562](https://linear.app/pawel-linkshell-homelab/issue/HOM-562)) |
 
-Tylko port `192.168.51.27:3000` jest wystawiony (WWW i API). Bazy i MinIO są dostępne wyłącznie w sieci stosu. Telemetria Langfuse jest wyłączona, a rejestracja kont zablokowana (`AUTH_DISABLE_SIGNUP`).
+Wystawione są tylko port `192.168.51.27:3000` (WWW i API) i `192.168.51.27:45876` (agent Beszela `beszel-agent`, przyjmuje wyłącznie klucz huba; Docker przez `beszel-proxy`, tylko odczyt). Bazy i MinIO są dostępne wyłącznie w sieci stosu. Telemetria Langfuse jest wyłączona, a rejestracja kont zablokowana (`AUTH_DISABLE_SIGNUP`).
 
 ## Instalacja
 

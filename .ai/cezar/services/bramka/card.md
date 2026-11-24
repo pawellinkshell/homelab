@@ -48,6 +48,8 @@ Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`
 - `python3 scripts/smoke/smoke.py bramka`: read ✅ per service, write blocked ✅ (403 with the gate mark), `ha-admin odczyt` (⏭️ while HA_ADMIN_TOKEN empty) and `ha-admin poza listą` 403.
 - `ssh pve-op status 108 bramka.service`, `ssh pve-op logs 108 bramka.service`; `curl -s http://192.168.51.25:8200/zdrowie`.
 
+- Beszel agent (HOM-562): `beszel-agent` `192.168.51.25:45876` (hub key only; `KEY=` in `/usr/local/lib/bramka/beszel-agent.env`, owner-made, outside the repo) + `beszel-proxy` (read-only Docker, internal network `obrazy`). The agent browser sees none of it. The key file must exist before deploy: without `KEY` the agent crash-loops and the deploy fails.
+
 ## Glossary
 - **bramka podglądu**: the read-only gate in CT 108; refusals start with „Bramka podglądu:”.
 - **OPERACJE**: allow-list of HA websocket commands in `ha_admin.py` (:8206).
