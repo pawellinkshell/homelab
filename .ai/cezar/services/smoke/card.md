@@ -10,7 +10,7 @@ stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
 
-Context „Wdrożenia” (`deployments`) of domain platform. Timer details, Jev scoring and the known-object list stay in card [updates](../../../okf/updates.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
+Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev scoring stay in card [updates-deploy](../../../okf/updates-deploy.md); smoke, cleanup and drift timers and the known-object list in [updates-checks](../../../okf/updates-checks.md). Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
 - Host stack in CT 103 (`/usr/local/lib/homelab-smoke`, `ssh pve-op deploy smoke`); `deploy/smoke/*.py` are copies of `scripts/smoke/*` kept identical by `test_smoke_copy.py`.

@@ -47,7 +47,10 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [agent-gate (moved)](agent-gate.md) - moved: now the service folder bramka
 * [krytyczne](../cezar/services/krytyczne/card.md) - service folder: CT 109 Docker host for panel, login, vault, WUD
 * [straznik-lacza](../cezar/services/straznik-lacza/card.md) - service folder: router ping guard and USB NIC recovery on pve
-* [updates](updates.md) - unattended-upgrades, Renovate, WUD, deploy of image updates
+* [updates](updates.md) - unattended-upgrades, Renovate, WUD, who updates what, Renovate PR rules
+* [updates-deploy](updates-deploy.md) - deploy of image updates: wdroz.py, renowacja, Jev before automerge
+* [updates-checks](updates-checks.md) - smoke every 30 min, E2E, image cleanup, drift check
+* [updates-tools](updates-tools.md) - restic/rclone, Node tools in CT 103, CT 201, Mermaid, pinned pip
 * [smoke](../cezar/services/smoke/card.md) - service folder: smoke every 30 min, renowacja deploys and rollback, drift, cleanup
 * [update-report](../cezar/services/update-report/card.md) - service folder: pending packages and agent lane counters for the update tiles
 * [unattended-upgrades](../cezar/services/unattended-upgrades/card.md) - service folder: security-only CT upgrades 05:30, no reboot
