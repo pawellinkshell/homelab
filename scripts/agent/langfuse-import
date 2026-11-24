@@ -276,14 +276,16 @@ def load_keys(path=KEYS):
     return keys
 
 
-def send(spans, keys, opener=urllib.request.urlopen):
+def send(spans, keys, opener=urllib.request.urlopen, service="ct103-claude-code", scope="langfuse-import"):
+    """POST spans in batches; returns the number Langfuse rejected. service/scope name the source
+    (langfuse-zrodla reuses this for Cezar runs and CT 101 services, HOM-520)."""
     host = keys.get("LANGFUSE_HOST") or HOST
     auth = base64.b64encode(f"{keys['LANGFUSE_PUBLIC_KEY']}:{keys['LANGFUSE_SECRET_KEY']}".encode()).decode()
     rejected = 0
     for i in range(0, len(spans), BATCH):
         body = {"resourceSpans": [{
-            "resource": {"attributes": [attr("service.name", "ct103-claude-code")]},
-            "scopeSpans": [{"scope": {"name": "langfuse-import"}, "spans": spans[i:i + BATCH]}]}]}
+            "resource": {"attributes": [attr("service.name", service)]},
+            "scopeSpans": [{"scope": {"name": scope}, "spans": spans[i:i + BATCH]}]}]}
         req = urllib.request.Request(
             host.rstrip("/") + "/api/public/otel/v1/traces", method="POST",
             data=json.dumps(body).encode(),
