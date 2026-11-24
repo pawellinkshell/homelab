@@ -62,7 +62,7 @@ Kontener `bank-sync` ([`eb_sync.py`](eb_sync.py), sama biblioteka standardowa Py
 | Konfiguracja przebiegu | `/opt/firefly/importer/eb/run/<bank>/config.json` (640, grupa 33 = importer): kopia z zakresem dat (ostatnie 7 dni, nie wcześniej niż `od`), pisana przed każdym pobraniem |
 | Uruchomienie importu | `POST http://importer:8080/autoimport` w sieci stosu, z sekretem `FIREFLY_AUTOIMPORT_SECRET` z `.env` |
 | Wynik importu | zadania importera w wolumenie `firefly_importer_jobs` (kasowane po 14 dniach) |
-| Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` |
+| Stan dla Homepage | `/opt/firefly/stan/eb-sync.json`; hoststats czyta go tylko do odczytu i wystawia `GET /api/finanse` i `GET /api/finanse/banki`. Pole `konta` = lista kont każdego banku dla kafelka „Enable Banking — panel” ([HOM-538](https://linear.app/pawel-linkshell-homelab/issue/HOM-538)): nazwa konta w Firefly i najwyżej 4 ostatnie cyfry numeru; bez sesji, identyfikatorów rachunków Enable Banking i pełnych numerów (pliki banków z `base` nie trafiają do hoststats) |
 
 Każdy bank to osobne wywołanie importera, więc błąd jednego nie zatrzymuje pozostałych. Błąd zapisu stanu ani błąd całego przebiegu nie zatrzymują kontenera (trafiają do logu), żeby restart nie powtarzał pobierania. Brak nowych transakcji i transakcje już znane (`[a115]`) to wynik poprawny. Po dobie bez przebiegu (np. po przerwie w pracy CT 101) kontener nadrabia zaraz po starcie.
 

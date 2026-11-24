@@ -108,6 +108,124 @@ class BankTiles(FinanceTile):
         out = self.banks({"ing": entry()}, now=NOW + 2 * 86400)
         self.assertEqual((out["ing"]["stan"], out["ing"]["powod"]), ("❌", "brak dziennego pobrania"))
 
+    def test_accounts_for_the_enable_banking_tile(self):
+        """HOM-538: Firefly account names, at most the last 4 digits."""
+        with open(os.path.join(self.tmp.name, "eb-sync.json"), "w") as f:
+            json.dump({"ts": RUN, "banki": {"ing": entry(), "pko": entry("PKO BP")},
+                       "konta": {"ing": [{"konto": "ING Direct", "koncowka": "4444"},
+                                         {"konto": "Stare 1234 5678 9012", "koncowka": ""},
+                                         {"konto": "Konto …4444", "koncowka": "4444"},
+                                         {"konto": "Karta 12 34 56", "koncowka": ""}]}}, f)
+        out = {b["id"]: b for b in self.h.fin_banks(NOW)["banki"]}
+        self.assertEqual(out["ing"]["konta"], ["ING Direct · …4444", "Stare …9012", "Konto …4444", "Karta 12 34 56"])
+        self.assertEqual(out["pko"]["konta"], [])
+
+
+def plain(obj):
+    """Non-breaking spaces of kwota() → plain spaces, so expected strings stay readable."""
+    return json.loads(json.dumps(obj, ensure_ascii=False).replace("\u00a0", " "))
+
+
+def acc(name, balance, cur="PLN", role="defaultAsset", active=True, iban=None, **kw):
+    a = {"name": name, "current_balance": balance, "currency_code": cur, "account_role": role, "active": active,
+         "iban": iban}
+    a.update(kw)
+    return {"type": "accounts", "id": "1", "attributes": a}
+
+
+class Balances(unittest.TestCase):
+    """GET /api/finanse/salda (HOM-539): Firefly asset accounts per bank and account, card = debt."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = {"HOSTSTATS_FINANSE": self.tmp.name, "HOSTSTATS_DB": os.path.join(self.tmp.name, "x.db"),
+                    "HOMEPAGE_VAR_FIREFLY_TOKEN": "t"}
+        self.h = laduj.hoststats(self.env)
+
+    def build(self, accounts, rate=4.25):
+        return plain(self.h.fin_balances_build(accounts, NOW, rate_of=lambda code, now: rate))
+
+    def test_grouped_by_bank_with_totals(self):
+        with open(os.path.join(self.tmp.name, "eb-sync.json"), "w") as f:
+            json.dump({"ts": RUN, "banki": {"erste": entry("Erste Bank")},
+                       "konta": {"erste": [{"konto": "Konto główne", "koncowka": "1234"}]}}, f)
+        out = self.build([
+            acc("ING Direct", "1000.50", iban="PL61 1050 0000 0000 0000 0000 4444"),
+            acc("Oszczędności", "200", iban="PL61105000000000000000005555", role="savingAsset"),
+            acc("Konto główne", "300.10", iban="PL27109000000000000000001234"),
+            acc("PKO karta kredytowa", "-150.25", role="ccAsset", account_number="1234 5678 9012 0721"),
+            acc("PKO konto", "50"),
+            acc("Stare konto", "999", active=False),
+            acc("Gotówka", "20", role="cashWalletAsset"),
+        ])
+        banks = {b["id"]: b for b in out["banki"]}
+        self.assertEqual([b["id"] for b in out["banki"]], ["ing", "erste", "pko", "bank"])
+        self.assertEqual(banks["ing"]["suma"], "1 200,50 zł")
+        self.assertEqual([k["nazwa"] for k in banks["ing"]["konta"]], ["ING Direct · …4444", "Oszczędności · …5555"])
+        self.assertEqual(banks["erste"]["nazwa"], "Erste Bank")
+        self.assertEqual(banks["pko"]["suma"], "50,00 zł · karta −150,25 zł")
+        self.assertEqual(banks["pko"]["konta"][-1],
+                         {"nazwa": "PKO karta kredytowa · …0721", "saldo": "zadłużenie 150,25 zł", "karta": True, "poziom": 1})
+        self.assertEqual(banks["bank"]["nazwa"], "Inne konta")
+        self.assertEqual(out["srodki"], "1 570,60 zł")  # karta i konto nieaktywne poza sumą
+        self.assertEqual(out["karty"], "−150,25 zł")
+        self.assertTrue(out["stan"].startswith("✅ 6 kont · 3 banki"))
+
+    def test_foreign_currency_in_pln(self):
+        out = self.build([acc("Revolut EUR", "100", cur="EUR")])
+        self.assertEqual(out["banki"][0]["konta"][0]["saldo"], "100,00 EUR ≈ 425,00 zł")
+        self.assertEqual(out["srodki"], "425,00 zł")
+        firefly = acc("PayPal USD", "10", cur="USD", primary_currency_code="PLN", pc_current_balance="39.90")
+        self.assertEqual(self.build([firefly], rate=None)["srodki"], "39,90 zł")
+        self.assertEqual(self.build([acc("PayPal GBP", "10", cur="GBP")], rate=None)["banki"][0]["konta"][0]["saldo"],
+                         "10,00 GBP · brak kursu")
+
+    def test_override_map_and_masking(self):
+        self.h = laduj.hoststats(dict(self.env, HOSTSTATS_FIREFLY_BANKI="Wspólne=alior; Zły wpis"))
+        out = self.build([acc("Wspólne", "1"), acc("Konto 1234 5678 9012 3456", "2", iban="PL00102000000000000000003456")])
+        banks = {b["id"]: b for b in out["banki"]}
+        self.assertEqual(banks["alior"]["nazwa"], "Alior Bank")
+        self.assertEqual(banks["pko"]["konta"][0]["nazwa"], "Konto …3456")
+        self.assertEqual(self.h.fin_bank_of({"name": "Saving konto"}, {}, {}), "bank")  # „ing” tylko jako słowo
+
+    def test_cache_and_error_keeps_last_data(self):
+        calls = []
+
+        def fetch():
+            calls.append(1)
+            if len(calls) > 1:
+                raise OSError("timed out")
+            return [acc("ING", "5")]
+        first = self.h.fin_balances(NOW, fetch)
+        self.assertEqual(self.h.fin_balances(NOW + 60, fetch), first)
+        self.assertEqual(len(calls), 1)
+        late = plain(self.h.fin_balances(NOW + 400, fetch))
+        self.assertTrue(late["stan"].startswith("❌ Firefly nie odpowiada"))
+        self.assertEqual(late["srodki"], "5,00 zł")
+        again = plain(self.h.fin_balances(NOW + 470, fetch))  # drugi błąd z rzędu: dane zostają
+        self.assertEqual(len(calls), 3)
+        self.assertEqual((again["srodki"], len(again["banki"])), ("5,00 zł", 1))
+        self.assertTrue(again["stan"].endswith(first["pobrano"]))
+
+    def test_no_token(self):
+        self.h = laduj.hoststats(dict(self.env, HOMEPAGE_VAR_FIREFLY_TOKEN=""))
+        self.assertTrue(self.h.fin_balances(NOW)["stan"].startswith("⚪"))
+
+    def test_pages_and_nbp(self):
+        seen = []
+
+        def get(url, headers):
+            seen.append(url)
+            if "nbp" in url:
+                return {"rates": [{"mid": 4.2}]}
+            page = int(url.rsplit("=", 1)[1])
+            return {"data": [acc(f"K{page}", "1")], "meta": {"pagination": {"total_pages": 2}}}
+        self.assertEqual(len(self.h.uslugi._ff_assets(get)), 2)
+        self.assertIn("type=asset", seen[0])
+        self.assertEqual(self.h.nbp_mid("EUR", NOW, get), 4.2)
+        self.assertEqual(self.h.nbp_mid("EUR", NOW + 60, lambda u, h: 1 / 0), 4.2)  # z pamięci
+
 
 class Logos(unittest.TestCase):
     """GET /logo/<id>.svg (HOM-536/537): local logos, one pattern, fallback for unknown banks."""

@@ -158,11 +158,17 @@
         lan: 192.168.51.12:8100
         tailscale: finanse.tail5ef6d5.ts.net
         siteMonitor: http://192.168.51.12:8100/health
+        # Salda kont zamiast wartości netto (HOM-539): hoststats czyta konta aktywów z Firefly tokenem
+        # HOMEPAGE_VAR_FIREFLY_TOKEN; custom.js dopisuje pod spodem banki (logo, suma) i ich konta z saldem.
         widget:
-          type: firefly
-          url: http://192.168.51.12:8100
-          key: "{{HOMEPAGE_VAR_FIREFLY_TOKEN}}"
-          fields: ["networth"]
+          type: customapi
+          url: http://hoststats:8080/api/finanse/salda
+          refreshInterval: 300000
+          mappings:
+            - field: srodki
+              label: Na kontach
+            - field: karty
+              label: Karty kredytowe
     - Rozliczenia (Spliit):
         icon: mdi-account-cash
         href: http://192.168.51.12:8120
@@ -213,7 +219,8 @@
     - Enable Banking — panel:
         icon: mdi-bank
         href: https://enablebanking.com/cp/applications
-        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni, termin na kafelku każdego banku
+        description: Dostęp Firefly III do banków (tylko odczyt) · aplikacja „Firefly III homelab” · zgody w bankach ważne 89 dni
+        # custom.js dopisuje tu listę banków ze zgodą: konta w Firefly i koniec zgody (HOM-538).
 
 - Dokumenty i terminy:
     - Paperless-ngx:
