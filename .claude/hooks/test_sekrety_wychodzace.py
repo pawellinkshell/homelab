@@ -67,6 +67,23 @@ class Denied(unittest.TestCase):
                 with self.subTest(cmd=cmd):
                     self.assertDenied(bash(cmd, cwd=t), GH)
 
+    def test_token_in_file_read_at_run_time(self):
+        # HOM-546: the text comes from a file the command reads while it runs.
+        with tempfile.TemporaryDirectory() as t:
+            with open(os.path.join(t, "plik.md"), "w") as fh:
+                fh.write(f"Opis\n\n{LIN}\n")
+            for cmd in ['gh pr comment 1 --body "$(cat plik.md)"',
+                        f'gh pr create --title x --body "$(cat {t}/plik.md)"',
+                        "gh pr edit 1 --body \"`cat plik.md`\"",
+                        'gh pr comment 1 --body "$(<plik.md)"',
+                        'gh pr comment 1 --body "$(head -n 50 plik.md)"',
+                        "cat plik.md | gh pr comment 1 -F -",
+                        "cat 'plik.md' | scripts/agent/linear comment HOM-1 -",
+                        "gh pr comment 1 -F - < plik.md",
+                        "scripts/agent/linear comment HOM-1 - <plik.md"]:
+                with self.subTest(cmd=cmd):
+                    self.assertDenied(bash(cmd, cwd=t), LIN)
+
     def test_mcp_linear(self):
         for tool in ["mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Linear__save_issue"]:
             out = run({"tool_name": tool, "tool_input": {"issueId": "HOM-1", "body": f"klucz: {LIN}"}})
@@ -85,6 +102,20 @@ class Passes(unittest.TestCase):
                     "scripts/agent/linear comment HOM-1 'API_KEY=xxxxxxxxxxxxxxxxxxxx'"]:
             with self.subTest(cmd=cmd[:50]):
                 self.assertIsNone(bash(cmd))
+
+    def test_names_in_file_read_at_run_time(self):
+        # HOM-546: a variable name or path in such a file passes; heredocs and missing files too.
+        with tempfile.TemporaryDirectory() as t:
+            with open(os.path.join(t, "plik.md"), "w") as fh:
+                fh.write("Token LINEAR_API_KEY w ~/.config/homelab/linear-token, GITHUB_TOKEN=${GITHUB_TOKEN}\n")
+            for cmd in ['gh pr comment 1 --body "$(cat plik.md)"',
+                        "cat plik.md | gh pr comment 1 -F -",
+                        "gh pr comment 1 -F - < plik.md",
+                        "gh pr comment 1 --body \"$(cat nie-ma.md)\"",
+                        "gh pr comment 1 -F - <<'EOF'\ntekst\nEOF",
+                        'gh pr comment 1 --body "$(cat "$PLIK")"']:
+                with self.subTest(cmd=cmd):
+                    self.assertIsNone(bash(cmd, cwd=t))
 
     def test_not_outgoing(self):
         # Local commands are not outgoing text; gitleaks and check_secrets cover the repo.

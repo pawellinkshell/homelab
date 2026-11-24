@@ -25,7 +25,7 @@ Read model „Obserwacja” (`docs/event-storming.md`): no domain events, so `ev
 2. New group → add `tab` in `settings.yaml` → `layout`; new page also needs an icon in `custom.css` (`#<Name>-tab`), a short bar label if the name is long, and a place in the bar or in `MORE` (`custom.js`) plus the `li:has(...)` hide list in `custom.css`.
    New app tile → `lan` + `tailscale` (see Facts).
 3. Local checks: `python3 scripts/checks/run_checks.py` (`check_homepage.py` needs PyYAML).
-4. After merge: `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage` (= `app-deploy` + smoke + `app-rollback` on ❌) (files per `deploy/homepage/manifest.json`, never `.env`; restarts Homepage when `settings.yaml` changes).
+4. After merge: `ssh pve-op app-diff homepage`, then `python3 scripts/smoke/wdroz.py homepage` (= `app-deploy` + smoke + `app-rollback` on ❌; checks „dysk/pamięć CT 101” are ⚠️ WARN, host state, never a rollback, HOM-551) (files per `deploy/homepage/manifest.json`, never `.env`; restarts Homepage when `settings.yaml` changes).
 
 ## Don't
 - Never `source .env` (a syntax error prints the secret); read one variable with `grep -m1 '^NAME=' .env | cut -d= -f2-`.
