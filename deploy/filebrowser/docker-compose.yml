@@ -32,4 +32,5 @@ services:
     labels:
       # WUD: tylko kanał stable (są też tagi -beta i stable bez numeru).
       wud.tag.include: '^\d+\.\d+\.\d+-stable$$'
+    mem_limit: 256m  # HOM-542: 34 MB in use 24.11
     restart: unless-stopped

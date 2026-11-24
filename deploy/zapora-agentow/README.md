@@ -33,7 +33,7 @@ Wszystko, czego nie ma w tabeli, kończy się odmową (`REJECT`: od razu „poł
 | **Wyjątek:** Whisper `192.168.51.12:10301` | ✅ | ❌ | test `smoke pytania` pyta Whisper o opis (Wyoming `describe`); jak Piper: tylko mowa na tekst, bez drogi do HA. Port pytań do Claude'a `:11434` zostaje zamknięty: smoke czyta listę modeli przez bramkę (`/zdrowie/pytania`), więc agent nie zużyje dziennego limitu ([stos](../pytania/README.md)) |
 | ASUS `192.168.51.14:22` | ✅ | ❌ | pasy 2 i 3 na ASUS-ie (`ssh asus`, `asus-ask`) |
 | Cezar `192.168.51.16:80` | ✅ | — | `cezar-api` z CT 103 |
-| Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519)); przebiegi Cezara dojdą osobną regułą |
+| Langfuse `192.168.51.27:3000` | ✅ | ❌ | `langfuse-import` wysyła ślady sesji, `langfuse-zrodla` przebiegi Cezara (z `cezar-api`) i wywołania `claude -p` z CT 101 (przez `ssh docker`), test `smoke langfuse` ([HOM-519](https://linear.app/pawel-linkshell-homelab/issue/HOM-519), [HOM-520](https://linear.app/pawel-linkshell-homelab/issue/HOM-520)); CT 104 nic nie wysyła, więc bez reguły w `104.fw` |
 | CT 103 `192.168.51.15:8770` | — | ✅ | koszty zadań dla cotygodniowej oceny agentów (`agent-eval`, `grade.py`) |
 
 Zablokowane między innymi: wszystkie inne porty CT 101 (Immich, Paperless, Homepage i `hoststats` — Homepage ma zapisane dane logowania widżetów, Jellyfin, Navidrome, Spliit, File Browser, poczta), `pve:8006` (API i panel PVE), Home Assistant, panele AdGuarda i routera. IPv6 w LAN też jest zablokowany (dziś CT i tak go nie używają).
