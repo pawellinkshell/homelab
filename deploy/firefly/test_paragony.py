@@ -94,7 +94,33 @@ class FakeSpliit:
     def zapis(v, docs):
         return {"amount": v["amount"], "splitMode": v["splitMode"], "notes": v["notes"], "title": v["title"],
                 "paidFor": [{"participantId": x["participant"], "shares": x["shares"]} for x in v["paidFor"]],
-                "documents": docs, "category": v["category"]}
+                "documents": docs, "category": v["category"],
+                **{k: v[k] for k in ("originalAmount", "originalCurrency", "conversionRate") if k in v}}
+
+
+class FakeSwiat(FakeSpliit):
+    """Spliit plus Firefly transactions (GET/PUT) and the NBP rate table (HOM-532)."""
+
+    def __init__(self):
+        super().__init__()
+        self.tx = {}          # id -> split dict
+        self.kurs = {"EUR": [("2026-11-13", 4.2512)]}
+        self.nbp = []
+
+    def __call__(self, req, timeout=None):
+        u = urllib.parse.urlsplit(req.full_url)
+        if u.netloc == "api.nbp.pl":
+            kod = u.path.split("/")[5].upper()
+            self.nbp.append(u.path)
+            if kod not in self.kurs:
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+            return Odpowiedz(json.dumps({"rates": [{"effectiveDate": d, "mid": m} for d, m in self.kurs[kod]]}).encode())
+        if "/api/v1/transactions/" in u.path:
+            tid = u.path.rsplit("/", 1)[1]
+            if req.get_method() == "PUT":
+                return Odpowiedz(b"{}")
+            return Odpowiedz(json.dumps({"data": {"attributes": {"transactions": [self.tx[tid]]}}}).encode())
+        return super().__call__(req, timeout)
 
 
 class Podzial(unittest.TestCase):
@@ -260,21 +286,15 @@ class Miesiac(Baza):
 
 
 class Wyslij(Baza):
-    def test_currency_must_match_group(self):
-        # WF-06 (HOM-532): 14.00 EUR must not become 14.00 zł in a PLN group
-        plik = self.dbp.execute("PRAGMA database_list").fetchone()[2]
-        with sqlite3.connect(plik) as w:
-            w.execute("INSERT INTO paragony VALUES (599, 1, 'Sklep B', '2026-11-16', 1400, 0, '[]',"
-                      " '2026-11-16T10:00:00', NULL, 'EUR')")
-            w.execute("INSERT INTO pozycje VALUES (599, 1, 'Ser', 'ser', 1, 1400, 'nabiał i jaja')")
-        with self.assertRaisesRegex(p.Blad, "EUR.*PLN"):
-            p.wyslij(599, self.db, self.dbp, self.spliit)
+    def test_foreign_group_refused(self):
+        # WF-06: only a PLN group converts; 14.00 PLN must not become 14.00 EUR
         self.spliit.waluta = "EUR"
         with self.assertRaisesRegex(p.Blad, "PLN.*EUR"):
             p.wyslij(590, self.db, self.dbp, self.spliit)
         self.assertEqual(self.spliit.wydatki, {})
 
     def test_group_currency_from_code_or_symbol(self):
+        self.assertEqual(p.sprawdz_walute({"waluta": "eur"}, {"currencyCode": "PLN"}), "EUR")
         self.assertEqual(p.waluta_grupy({"currencyCode": "pln"}), "PLN")
         self.assertEqual(p.waluta_grupy({"currency": "zł"}), "PLN")
         self.assertIsNone(p.waluta_grupy({"currency": "€"}))
@@ -340,6 +360,98 @@ class Wyslij(Baza):
             p.uczestnicy(g, {})
         ja, ona = p.uczestnicy(g, {"ja": "Ewa", "partnerka": "Ola"})
         self.assertEqual((ja["id"], ona["id"]), ("b", "a"))
+
+
+class Waluta(Baza):
+    """HOM-532: a receipt in EUR goes to a PLN group with the original amount and the rate."""
+
+    def setUp(self):
+        super().setUp()
+        self.spliit = FakeSwiat()
+        sek = os.path.join(self.dir.name, "firefly")
+        with open(sek, "w") as f:
+            f.write("token\n")
+        old = p.SEKRET_FIREFLY
+        p.SEKRET_FIREFLY = sek
+        self.addCleanup(setattr, p, "SEKRET_FIREFLY", old)
+        self.plik = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        with sqlite3.connect(self.plik) as w:   # Saturday: NBP has no table, the last one is Friday's
+            w.execute("INSERT INTO paragony VALUES (599, 1, 'Sklep B', '2026-11-14', 1400, 0, '[]',"
+                      " '2026-11-14T10:00:00', NULL, 'EUR')")
+            w.execute("INSERT INTO pozycje VALUES (599, 1, 'Ser', 'ser', 1, 1000, 'nabiał i jaja')")
+            w.execute("INSERT INTO pozycje VALUES (599, 2, 'Krem', 'krem', 1, 400, 'kosmetyki i higiena')")
+        with open(os.path.join(p.ZDJECIA, "599.jpg"), "wb") as f:
+            f.write(jpeg(800, 1200))
+        _, poz = p.paragon(self.dbp, 599)
+        p.zapisz_wybory(self.db, 599, poz, {"2": "k"})   # partner: 5.00 + 4.00 = 9.00 EUR of 14.00
+
+    def linkuj(self, tx):
+        with sqlite3.connect(self.plik) as w:
+            w.execute("UPDATE paragony SET firefly_tx = '77' WHERE dokument = 599")
+        self.spliit.tx["77"] = tx
+
+    def test_nbp_rate_of_last_table_before_the_day(self):
+        w = p.wyslij(599, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        # 14.00 EUR × 4.2512 = 59.5168 → 59.52 zł; partner 900 × 5952 // 1400 = 3826
+        self.assertEqual(e["amount"], 5952)
+        self.assertEqual((e["originalAmount"], e["originalCurrency"], e["conversionRate"]), (1400, "EUR", 4.2512))
+        self.assertEqual({x["participantId"]: x["shares"] for x in e["paidFor"]}, {"pj": 2126, "pw": 3826})
+        self.assertIn("/2026-11-07/2026-11-14/", self.spliit.nbp[0])
+        self.assertIn("Waluta: 14,00 EUR po kursie 4.2512 = 59,52 zł (kurs średni NBP z 14.11.2026", e["notes"])
+        self.assertIn("- Ser 10,00 EUR", e["notes"])
+        r = self.db.execute("SELECT kurs_zrodlo, kwota_gr, partnerka_gr FROM wyslane WHERE dokument = 599").fetchone()
+        self.assertEqual(tuple(r), ("nbp", 5952, 3826))
+
+    def test_charged_amount_from_firefly(self):
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "foreign_currency_code": "EUR",
+                     "foreign_amount": "14.00", "tags": [], "transaction_journal_id": "9"})
+        w = p.wyslij(599, self.db, self.dbp, self.spliit)
+        e = self.spliit.wydatki[w["expense_id"]]
+        self.assertEqual((e["amount"], e["originalAmount"]), (6010, 1400))
+        self.assertAlmostEqual(e["conversionRate"], 4.292857)
+        self.assertEqual(sum(x["shares"] for x in e["paidFor"]), 6010)
+        self.assertEqual(self.spliit.nbp, [])
+        self.assertIn("kwota ściągnięta z konta", e["notes"])
+
+    def test_estimate_or_other_payment_in_firefly_falls_back_to_nbp(self):
+        for tx in ({"currency_code": "PLN", "amount": "59.40", "tags": ["kurs-szacowany"]},
+                   {"currency_code": "PLN", "amount": "80.00", "foreign_currency_code": "EUR", "foreign_amount": "19.00"},
+                   {"currency_code": "EUR", "amount": "14.00"}):
+            self.linkuj(dict(tx, transaction_journal_id="9"))
+            w = p.wyslij(599, self.db, self.dbp, self.spliit)
+            self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 5952, tx)
+
+    def test_correction_once_after_statement(self):
+        w = p.wyslij(599, self.db, self.dbp, self.spliit)
+        p.korekty_walut(self.db, self.dbp, self.spliit)          # no payment linked yet: nothing
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 0)
+        self.linkuj({"currency_code": "PLN", "amount": "-60.10", "tags": [], "transaction_journal_id": "9"})
+        p.korekty_walut(self.db, self.dbp, self.spliit)
+        p.korekty_walut(self.db, self.dbp, self.spliit)          # already firefly: not again
+        self.assertEqual(self.spliit.wywolania.count("groups.expenses.update"), 1)
+        self.assertEqual(self.spliit.wydatki[w["expense_id"]]["amount"], 6010)
+        self.assertEqual(len(self.spliit.wydatki), 1)
+        r = self.db.execute("SELECT kurs_zrodlo, kwota_gr FROM wyslane WHERE dokument = 599").fetchone()
+        self.assertEqual(tuple(r), ("firefly", 6010))
+
+    def test_no_nbp_rate_refuses(self):
+        self.spliit.kurs = {}
+        with self.assertRaisesRegex(p.Blad, "kursu NBP z 14.11.2026"):
+            p.wyslij(599, self.db, self.dbp, self.spliit)
+        self.assertEqual(self.spliit.wydatki, {})
+
+    def test_same_currency_has_no_original_fields_and_old_store_gets_column(self):
+        w = p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertNotIn("originalAmount", self.spliit.wydatki[w["expense_id"]])
+        stara = os.path.join(self.dir.name, "stara.sqlite")
+        with sqlite3.connect(stara) as c:
+            c.execute("CREATE TABLE wyslane (dokument INTEGER PRIMARY KEY, expense_id TEXT NOT NULL,"
+                      " zdjecie TEXT NOT NULL, stan TEXT NOT NULL, kwota_gr INTEGER, ja_gr INTEGER,"
+                      " partnerka_gr INTEGER, wyslano TEXT, firefly_tag INTEGER NOT NULL DEFAULT 0, blad TEXT)")
+        db = p.baza(stara)
+        self.addCleanup(db.close)
+        self.assertIn("kurs_zrodlo", [r["name"] for r in db.execute("PRAGMA table_info(wyslane)")])
 
 
 class Firefly(Baza):
