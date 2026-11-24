@@ -49,6 +49,7 @@ class FakeSpliit:
         self.grupy = {"G": [{"id": "pj", "name": "Jan"}, {"id": "pw", "name": "Wiktoria"}]}
         self.wydatki = {}
         self.wywolania = []
+        self.waluta = "PLN"
 
     def blad(self, url, kod, code):
         body = json.dumps({"error": {"json": {"message": code, "data": {"code": code}}}}).encode()
@@ -66,7 +67,7 @@ class FakeSpliit:
         self.wywolania.append(proc)
         if proc == "groups.get":
             osoby = self.grupy.get(wej["groupId"])
-            return Odpowiedz(json.dumps({"result": {"data": {"json": {"group": osoby and {"participants": osoby}}}}}).encode())
+            return Odpowiedz(json.dumps({"result": {"data": {"json": {"group": osoby and {"participants": osoby, "currencyCode": self.waluta}}}}}).encode())
         e = self.wydatki.get(wej.get("expenseId"))
         if proc == "groups.expenses.get":
             if not e:
@@ -170,11 +171,12 @@ class Baza(unittest.TestCase):
         w = sqlite3.connect(sciezka)
         w.executescript("""
             CREATE TABLE paragony (dokument INTEGER PRIMARY KEY, czy_paragon INTEGER, sklep TEXT, data TEXT,
-              suma_gr INTEGER, do_sprawdzenia INTEGER, powody TEXT, odczytano TEXT, firefly_tx TEXT);
+              suma_gr INTEGER, do_sprawdzenia INTEGER, powody TEXT, odczytano TEXT, firefly_tx TEXT,
+              waluta TEXT DEFAULT 'PLN');
             CREATE TABLE pozycje (dokument INTEGER, nr INTEGER, nazwa TEXT, klucz TEXT, ilosc REAL,
               kwota_gr INTEGER, kategoria TEXT);
-            INSERT INTO paragony VALUES (590, 1, 'Sklep A', '2026-11-16', 1400, 0, '[]', '2026-11-16T10:00:00', NULL);
-            INSERT INTO paragony VALUES (589, 0, NULL, NULL, NULL, 0, '[]', '2026-11-16T10:00:00', NULL);
+            INSERT INTO paragony VALUES (590, 1, 'Sklep A', '2026-11-16', 1400, 0, '[]', '2026-11-16T10:00:00', NULL, 'PLN');
+            INSERT INTO paragony VALUES (589, 0, NULL, NULL, NULL, 0, '[]', '2026-11-16T10:00:00', NULL, NULL);
             INSERT INTO pozycje VALUES (590, 1, 'Mleko', 'mleko', 1, 1001, 'nabiał i jaja');
             INSERT INTO pozycje VALUES (590, 2, 'Szampon', 'szampon', 1, 500, 'kosmetyki i higiena');
             INSERT INTO pozycje VALUES (590, 3, 'Rabat', 'rabat', 1, -101, 'rabaty i kupony');
@@ -218,8 +220,8 @@ class Miesiac(Baza):
         super().setUp()
         w = sqlite3.connect(os.path.join(self.dir.name, "paragony.sqlite"))
         w.executescript("""
-            INSERT INTO paragony VALUES (591, 1, 'Sklep  A', '2026-11-02', 600, 0, '[]', '2026-11-02T10:00:00', NULL);
-            INSERT INTO paragony VALUES (592, 1, 'Sklep B', '', 300, 0, '[]', '2026-10-30T10:00:00', NULL);
+            INSERT INTO paragony VALUES (591, 1, 'Sklep  A', '2026-11-02', 600, 0, '[]', '2026-11-02T10:00:00', NULL, 'PLN');
+            INSERT INTO paragony VALUES (592, 1, 'Sklep B', '', 300, 0, '[]', '2026-10-30T10:00:00', NULL, 'PLN');
             INSERT INTO pozycje VALUES (591, 1, 'MLEKO', 'mleko', 1, 600, 'nabiał i jaja');
             INSERT INTO pozycje VALUES (592, 1, 'Chleb', 'chleb', 1, 300, 'pieczywo');
         """)
@@ -258,6 +260,28 @@ class Miesiac(Baza):
 
 
 class Wyslij(Baza):
+    def test_currency_must_match_group(self):
+        # WF-06 (HOM-532): 14.00 EUR must not become 14.00 zł in a PLN group
+        plik = self.dbp.execute("PRAGMA database_list").fetchone()[2]
+        with sqlite3.connect(plik) as w:
+            w.execute("INSERT INTO paragony VALUES (599, 1, 'Sklep B', '2026-11-16', 1400, 0, '[]',"
+                      " '2026-11-16T10:00:00', NULL, 'EUR')")
+            w.execute("INSERT INTO pozycje VALUES (599, 1, 'Ser', 'ser', 1, 1400, 'nabiał i jaja')")
+        with self.assertRaisesRegex(p.Blad, "EUR.*PLN"):
+            p.wyslij(599, self.db, self.dbp, self.spliit)
+        self.spliit.waluta = "EUR"
+        with self.assertRaisesRegex(p.Blad, "PLN.*EUR"):
+            p.wyslij(590, self.db, self.dbp, self.spliit)
+        self.assertEqual(self.spliit.wydatki, {})
+
+    def test_group_currency_from_code_or_symbol(self):
+        self.assertEqual(p.waluta_grupy({"currencyCode": "pln"}), "PLN")
+        self.assertEqual(p.waluta_grupy({"currency": "zł"}), "PLN")
+        self.assertIsNone(p.waluta_grupy({"currency": "€"}))
+        with self.assertRaisesRegex(p.Blad, "nieznanej"):
+            p.sprawdz_walute({"waluta": "PLN"}, {"currency": "€"})
+        p.sprawdz_walute({"waluta": None}, {"currencyCode": "PLN"})   # no currency read = PLN
+
     def test_create_then_update_same_expense_and_document(self):
         _, pozycje = p.paragon(self.dbp, 590)
         p.zapisz_wybory(self.db, 590, pozycje, {"2": "k"})

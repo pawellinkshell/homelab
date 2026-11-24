@@ -365,6 +365,24 @@ def grupa(gid, opener=urllib.request.urlopen):
     return g
 
 
+def waluta_grupy(g):
+    """ISO code of a Spliit group: currencyCode, else the symbol (zł = PLN), else None."""
+    kod = str(g.get("currencyCode") or "").upper()
+    if kod:
+        return kod
+    return "PLN" if str(g.get("currency") or "").strip().lower() in ("zł", "pln") else None
+
+
+def sprawdz_walute(rec, g):
+    """WF-06 (HOM-532): Spliit takes the amount in the group currency and paragony.py does not
+    convert, so a receipt in another currency (or a group of unknown currency) is refused."""
+    paragon_ = str(rec.get("waluta") or "PLN").upper()   # paragon_odczyt writes PLN by default
+    grupa_ = waluta_grupy(g)
+    if grupa_ != paragon_:
+        raise Blad(f"Paragon jest w {paragon_}, a grupa Spliit w {grupa_ or 'nieznanej walucie'}: "
+                   "nie wysyłam, bo nie przeliczam walut. Dodaj wydatek w Spliit ręcznie.")
+
+
 def uczestnicy(g, konf):
     """(owner participant, partner participant) of the group: names from the secret (`ja=`,
     `partnerka=`), else the partner is the one whose name starts like PARTNERKA."""
@@ -495,6 +513,7 @@ def wyslij(doc_id, db, dbp, opener=urllib.request.urlopen):
         wyb = wybory(db, doc_id, poz)
         podz = podzial(rec, poz, wyb)
         g = grupa(konf["grupa"], opener)
+        sprawdz_walute(rec, g)
         ja, ona = uczestnicy(g, konf)
         w = db.execute("SELECT * FROM wyslane WHERE dokument = ?", (doc_id,)).fetchone()
         if not w:
