@@ -63,6 +63,13 @@ class TestPrzejecia(unittest.TestCase):
         cls.grupy = przejecia.grupuj(przejecia.wczytaj_dziennik(DZIENNIK), TERAZ)
         cls.dop, cls.reszta, cls.s_nowy = przejecia.plan(cls.grupy, cls.s, {}, cls.spr)
 
+    def test_opis_pr_bez_stopki_claude_code(self):
+        # HOM-613: opis PR bez stopki „Generated with Claude Code”.
+        wpis = {"przyklad": {"intencja": "HassTurnOn"}}
+        opis = przejecia.opis_pr("HOM-1", [("włącz lampę", 2, wpis)], False)
+        self.assertIn("Closes HOM-1", opis)
+        self.assertNotIn("Generated with", opis)
+
     def test_grupowanie_okno_i_normalizacja(self):
         self.assertEqual(self.grupy["przyciemnij światło w sypialni"]["licz"], 2)
         self.assertEqual(self.grupy["zgaś lampkę w kuchni"]["licz"], 2)
