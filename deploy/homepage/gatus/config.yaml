@@ -239,7 +239,7 @@ endpoints:
         description: "CT 103 przeciążony: ciśnienie CPU ≥ 50 % albo swap ≥ 90 % (hamulec ogranicza sesje agentów)"
 
   # HOM-542: CT 101 pamięć. PVE API nie podaje PSI kontenera (a pve-op nie ma exec), więc
-  # alarm opiera się na pamięci i swapie z `pamiec_ct101` (odczyt Lenovo co minutę, bez cache);
+  # alarm opiera się na zajętości pamięci z `pamiec_ct101` (odczyt Lenovo co minutę, bez cache);
   # 6 błędów co 5 min ≈ 30 min ciągłego ≥ 85 % = ciągły ucisk, a nie skok skanu. Brak odczytu
   # (starszy niż 10 min) też liczy się jako błąd. Historia: /wykres/pamiec.
   - name: CT 101 pamięć
