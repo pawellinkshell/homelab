@@ -34,8 +34,8 @@ On top of [clean-agent](clean-agent.md) M1–M9:
 
 ## Enforced by
 - Review rows of matrix type `workflow` (WF-03, WF-04, WF-07, WF-08, eval for prompt/model) on process paths, HOM-535 ([verifiability](../verifiability.md)).
-- WF-03: `automerge --match-head-commit`, renowacja smoke + rollback, `host-op` plan/check/review. WF-07: branch per task, `handoff` exit 8, `host-op` intent log (HOM-530), `linear comment --key` (HOM-523). WF-08: review limit, `onFail.max`, hook `powtorka-bledu.py` (HOM-525).
-- Gaps: Linear writes by automations without a key (HOM-548), report checker not wired into `linear comment`/`handoff` (HOM-550).
+- WF-03: `automerge --match-head-commit`, renowacja smoke + rollback, `host-op` plan/check/review. WF-07: branch per task, `handoff` exit 8, `host-op` intent log (HOM-530), `linear comment --key` (HOM-523), `linear create --key` and keys from business ids in every automation write to Linear (HOM-548). WF-08: review limit, `onFail.max`, hook `powtorka-bledu.py` (HOM-525).
+- Gaps: report checker not wired into `linear comment`/`handoff` (HOM-550).
 
 ## Check
 - A PR touching a process path gets `V: workflow` rows in its review and answers each with the gate, key or limit it uses.

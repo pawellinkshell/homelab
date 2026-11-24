@@ -202,8 +202,41 @@ def linear(query, variables=None):
     return res["data"]
 
 
-def linear_issue(title, description, ask=None, labels=None):
-    """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url)."""
+def key_marker(key):
+    """Idempotency marker (same format as `scripts/agent/linear --key`, HOM-523/HOM-548)."""
+    return f"`agent-key: {key}`"
+
+
+def linear_find_issue(marker):
+    """{id, identifier, url} of the HOM issue whose description carries `marker`, or None.
+    A failed read raises (caller writes nothing: result unknown)."""
+    nodes = linear("""query($f: IssueFilter) { issues(filter: $f, first: 5, includeArchived: true) {
+        nodes { id identifier url description } } }""", {"f": {
+        "team": {"key": {"eq": "HOM"}}, "description": {"contains": marker}}})["issues"]["nodes"]
+    return next((n for n in nodes if marker in (n.get("description") or "")), None)
+
+
+def linear_has_comment(issue_id, marker):
+    c = linear("""query($id: String!) { issue(id: $id) { comments(first: 250) { nodes { body } } } }""",
+               {"id": issue_id})["issue"]["comments"]["nodes"]
+    return any(marker in (x.get("body") or "") for x in c)
+
+
+def linear_issue(title, description, ask=None, labels=None, key=None):
+    """New HOM issue (default: owner label + „Dla właściciela” comment); (identifier, url).
+    With `key` (HOM-548) the description and the comment carry its marker and an existing issue
+    with that marker is reused (no second issue or comment after a timeout or a crash)."""
+    if key:
+        marker = key_marker(key)
+        old = linear_find_issue(marker)
+        if old:
+            if ask and not linear_has_comment(old["id"], marker):
+                linear("mutation($i: CommentCreateInput!) { commentCreate(input: $i) { success } }",
+                       {"i": {"issueId": old["id"], "body": ask + "\n\n" + marker}})
+            return old["identifier"], old["url"]
+        description += "\n\n" + marker
+        if ask:
+            ask += "\n\n" + marker
     t = linear("""query { team(id: "HOM") { id labels(first: 100) {
         nodes { id name isGroup parent { name } } } } }""")["team"]
     names = {(f"{x['parent']['name']}/" if x.get("parent") else "") + x["name"]: x["id"]
@@ -366,6 +399,12 @@ def rollback_state(out):
     return "ok" if ROLLED in out else None
 
 
+def stack_key(prefix, stack, entry):
+    """Business key of one update of `stack`: its newest Renovate commit (HOM-548)."""
+    sha = (entry.get("commits") or ["bez-commita"])[-1][:12]
+    return f"{prefix}:{stack}:{sha}"
+
+
 def fail_report(stack, entry, out, head, dry):
     prs = ", ".join(f"#{n}" for n in entry["prs"]) or "(bez numeru PR)"
     state = rollback_state(out)
@@ -411,7 +450,7 @@ def fail_report(stack, entry, out, head, dry):
         print(f"[Linear] {title}\n{ask}")
         return "HOM-?", "(sucho)", revert
     try:
-        ident, url = linear_issue(title, desc, ask)
+        ident, url = linear_issue(title, desc, ask, key=stack_key("renowacja", stack, entry))
     except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
         print(f"renowacja: zadanie w Linear nie powstało ({e}); {stack} wstrzymany jako "
               f"{NO_ISSUE}", file=sys.stderr)
@@ -507,7 +546,7 @@ def one_pass(now, dry=False):
                     f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
                     f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
                     f"przez `wdroz.py`.\n\n+++ Agent notes\n\n```\n{out[-OUT_LIMIT:]}\n```\n\n+++",
-                    labels=AGENT_LABELS)
+                    labels=AGENT_LABELS, key=stack_key("renowacja-proby", stack, entry))
             except (Fail, OSError, urllib.error.URLError, KeyError, ValueError) as e:
                 print(f"renowacja: {stack}: zadanie w Linear nie powstało ({e}); stos zostaje "
                       f"w kolejce, następny przebieg spróbuje znowu", file=sys.stderr)

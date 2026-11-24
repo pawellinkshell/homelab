@@ -631,14 +631,16 @@ def failed_log(run_id):
     return trim_log(r.stdout) if r.returncode == 0 else ""
 
 
-def ask_owner(issue, body):
-    """„Dla właściciela” comment + label on the Linear issue. True when both went through."""
+def ask_owner(issue, body, key):
+    """„Dla właściciela” comment + label on the Linear issue. True when both went through.
+    `linear comment --key` (HOM-548): the retry after CIFIX_RETRY_MIN (e.g. the label failed,
+    or a timeout after the comment) does not post the ask a second time."""
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
         with tempfile.NamedTemporaryFile("w", suffix=".md", dir=STATE_DIR, delete=False) as f:
             f.write(body)
         try:
-            ok = subprocess.run([LINEAR, "comment", issue, "-f", f.name], cwd=REPO,
+            ok = subprocess.run([LINEAR, "comment", issue, "-f", f.name, "--key", key], cwd=REPO,
                                 capture_output=True, timeout=60).returncode == 0
             ok = ok and subprocess.run([LINEAR, "update", issue, "--add-label", OWNER_LABEL],
                                        cwd=REPO, capture_output=True, timeout=60).returncode == 0
@@ -697,7 +699,7 @@ def ci_fix(state, open_prs, runs, heartbeats, now, handoff, notes_path):
                           attempt=attempt)
             did[str(n)] = "handoff:%d" % rc
         else:
-            ok = ask_owner(issue, owner_ask(p, rec)) if issue else True
+            ok = ask_owner(issue, owner_ask(p, rec), "autofix:%d:%s" % (n, sha[:12])) if issue else True
             rec.update(sha=sha, ts=now, ok=False)  # a failed ask is retried after CIFIX_RETRY_MIN
             if ok:
                 rec["gave_up"] = sha

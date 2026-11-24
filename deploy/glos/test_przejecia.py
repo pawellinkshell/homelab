@@ -148,6 +148,7 @@ class TestPrzejecia(unittest.TestCase):
             tekst = kom.call_args[0][1]
             self.assertIn("https://x/pull/1", tekst)
             self.assertIn("„co dziś w kalendarzu” ×2", tekst)
+            self.assertEqual(kom.call_args[0][2], "przejecia:2026-W48:lista")  # HOM-548
             # Logs carry counts only, never command texts.
             for c in log.call_args_list:
                 self.assertNotIn("sypialni", c[0][0])

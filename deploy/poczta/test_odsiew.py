@@ -838,6 +838,30 @@ class RuleReview(WeeklySummary):
             blad = mock.Mock(side_effect=urllib.error.URLError("down"))
             self.assertEqual(self.o.do_linear("x", post=blad), "linear: URLError")
 
+    def test_linear_klucz_jeden_komentarz(self):
+        """HOM-548: a retry after a timeout after the write does not post a second comment."""
+        plik = os.path.join(self.tmp, "linear")
+        pisz(plik, "lin_api_test\n")
+        komentarze, stan = [], {"timeout": True}
+
+        def post(req, timeout):
+            q = json.loads(req.data)
+            if "comments(first" in q["query"]:
+                return io.BytesIO(json.dumps({"data": {"issue": {"comments": {"nodes": [
+                    {"body": b} for b in komentarze]}}}}).encode())
+            komentarze.append(q["variables"]["b"])
+            if stan.pop("timeout", False):
+                raise TimeoutError("timed out")
+            return io.BytesIO(json.dumps({"data": {"commentCreate": {"success": True}}}).encode())
+        with mock.patch.object(self.o, "LINEAR_PLIK", plik):
+            self.assertEqual(self.o.do_linear("T", post=post, klucz="odsiew:2026-W48"), "linear: TimeoutError")
+            self.assertIsNone(self.o.do_linear("T2", post=post, klucz="odsiew:2026-W48"))
+            self.assertEqual(komentarze, ["T\n\n`agent-key: odsiew:2026-W48`"])
+            self.assertIsNone(self.o.do_linear("T", post=post, klucz="odsiew:2026-W49"))
+            self.assertEqual(len(komentarze), 2)
+            blad = mock.Mock(side_effect=urllib.error.URLError("down"))
+            self.assertIn("wynik nieznany", self.o.do_linear("T", post=blad, klucz="k"))
+
     def test_review_writes_state_and_summary_line(self):
         self.tydzien_przegladu()
         pytania = []
