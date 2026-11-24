@@ -17,6 +17,9 @@ The deterministic half of three spec-kit/OpenSpec patterns, outside the review p
    or a service card (`.ai/cezar/services/*/card.md`) has a section „Delta karty” that names
    each changed card and uses at least one of „Dodane”, „Zmienione”, „Usunięte”. Whether
    the delta matches the card diff is the reviewer's call.
+4. No Claude Code footer (HOM-613): a PR body or report with „Generated with [Claude Code]”
+   and its link is a finding. CI cannot check it (the agent token cannot edit workflows),
+   so every PR meets it in pr-review.
 
 Usage:
     scripts/agent/kryteria-dowody --issue-file F --pytania           # gate before implement
@@ -149,6 +152,14 @@ def delta_findings(texts, files):
     return out
 
 
+FOOTER = re.compile(r"Generated with \[Claude Code\]\(https")
+
+
+def footer_findings(texts):
+    return ["E: Claude Code footer in the PR body or report; remove it (HOM-613)"] \
+        if any(FOOTER.search(t) for t in texts) else []
+
+
 def findings(issue, texts=None, files=None, questions_only=False):
     """All findings as `E: …` lines. texts: PR body and/or session report; files: changed paths."""
     # Findings carry only this script's text, never issue or PR prose: pr-review puts them
@@ -163,7 +174,7 @@ def findings(issue, texts=None, files=None, questions_only=False):
         if n not in have:
             out.append("E: A%d has no evidence in „Weryfikacja” (command, result or SHA; "
                        "`N/A: <reason>` only for a host criterion)" % n)
-    return out + delta_findings(texts, files or [])
+    return out + delta_findings(texts, files or []) + footer_findings(texts)
 
 
 def read(path):
