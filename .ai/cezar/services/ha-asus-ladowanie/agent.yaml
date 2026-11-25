@@ -9,6 +9,7 @@ context:
   - .ai/cezar/services/ha-asus-ladowanie/card.md
   - .ai/cezar/services/ha-asus-ladowanie/generated.md
   - .ai/okf/smart-home.md
+  - .ai/okf/smart-home-lights.md     # ASUS plug hidden from Assist (HOM-503)
   - .ai/cezar/domains/home.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []               # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)

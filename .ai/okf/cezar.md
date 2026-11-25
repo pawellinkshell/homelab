@@ -4,7 +4,7 @@ description: Runs Claude Code agents on Linear tasks and PR reviews in an isolat
 domain: agent-factory
 code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**]
 docs: [deploy/cezar/README.md, docs/pr-review.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T00:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
 stale_after: "2027-02-11"
 ---
 # Cezar: agent task runner in CT 104
@@ -17,6 +17,7 @@ Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-
 - Service folders `.ai/cezar/services/<service>/` and domains `.ai/cezar/domains/` (HOM-380, pilot `paperless`): knowledge per domain agent, format in `.ai/okf-format.md`. Contract first (HOM-611): a new Cezar service gets its `events.yaml` (emits/consumes, `status: proposed` for events no code writes yet) in the first PR, before any code that emits or consumes them; code PRs then follow that contract. `homelab-pr` node `context` (HOM-381, check between triage and `implement`, both ports → `implement`) runs `scripts/agent/kontekst --cezar`: task of `$CEZ_RUN_ID` → `Obszar` (Linear labels when `scripts/agent/linear` works in CT 104, else the description line) → `<git dir>/cezar-kontekst.md`, read by `implement`; never fails the run. Gap: step `allowedTools` is static per workflow and only pre-approves, so Cezar cannot narrow tools per service (needs a per-service workflow).
 - Review step grades against „Kryteria akceptacji” (A rows) and CLAUDE.md rules (R rows); verdict step fails unless `pass`. `pr-review` also grades `E: …` header lines (HOM-611, rows E1..En, always FAIL) from `scripts/agent/kryteria-dowody` and checks a PR's „Delta karty” against the card diff (card [pr-review](pr-review.md)).
 - `pr-review` runs after the first are incremental only via the script-written `Previous-Run`/`Previous-Head` task header; the reviewer verifies it (ancestor SHA, the run's PR comment via read-only `gh`) and falls back to a full review (HOM-190, see [pr-review](pr-review.md)). The header may also carry `V: <type> | <row>` lines (Verifiability Matrix, HOM-394) that the reviewer grades as rows V1..Vn.
+- Linear start without clicks (HOM-71): owner-made tracker automation (issue created, required label `agent`, `homelab-pr`, Autonomous, 5 min, grants comment + transition; `deploy/cezar/README.md` „Start bez klikania”). Only such runs write to Linear: comment with result, PR, cost, matrix; In Review after green CI. Hand-started runs write nothing.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - Archive (HOM-410): Cezar never archives runs itself. `scripts/cezar/archiwizuj [--godziny 24] [--tak]` (dry run by default) archives done/failed/cancelled runs finished ≥ 24 h ago via `POST /runs/<id>/archive`; timer `ct103-cezar-archiwizuj` in CT 103 daily 04:20 (HOM-418), journal `ct103-zadanie@cezar-archiwizuj`. Archived runs stay in `GET /runs` (`archived: true`), so `pr-review` run counting is unchanged; undo with body `{"archived": false}`. Most `failed` runs are pr-review verdict FAIL, not crashes.
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.

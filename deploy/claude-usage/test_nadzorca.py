@@ -110,6 +110,12 @@ class FakeActs:
     def check(self):
         return self._check, "ok"
 
+    def affected(self, issue):
+        self.affected_calls = getattr(self, "affected_calls", []) + [issue]
+        if issue == "HOM-21":
+            raise RuntimeError("exit 3: Linear read failed")
+        return {"class": "C", "paths": ["scripts/agent/zdarzenie"]}
+
     def start(self, s):
         self.started.append(s["issue"])
         return self._start.get(s["issue"], 0), "msg"
@@ -595,6 +601,33 @@ class ParseTest(unittest.TestCase):
             self.assertIn(flag, seen["cmd"])
         self.assertEqual(seen["cmd"][seen["cmd"].index("--model") + 1], "sonnet")
         self.assertEqual((reply["summary"], cost), ("bez zmian", 0.01))
+
+    def test_affected_paths_before_start(self):  # HOM-393
+        lin = FakeLinear(open_=[iss(20), iss(21)])
+        m = Model({"start": [{"issue": f"HOM-{n}", "model": "sonnet", "domain": "impl", "prompt": "x"}
+                             for n in (20, 21)]})
+        acts = FakeActs()
+        rec = nz.tick(FULL[:1], lin, state(), acts, NOW, m)
+        self.assertEqual(acts.affected_calls, ["HOM-20", "HOM-21"])
+        self.assertEqual(acts.started, ["HOM-20", "HOM-21"])   # an error does not stop the start
+        self.assertEqual(rec["classes"], {"HOM-20": "C"})
+        self.assertTrue(any("HOM-21: affected-paths: exit 3" in n for n in rec["notes"]))
+
+    def test_affected_runs_script_with_log(self):  # HOM-393
+        seen = []
+        out = json.dumps({"issue": "HOM-1", "class": "B", "paths": [
+            {"path": "deploy/x/**", "class": "B", "new": False, "source": ["text"]}]})
+
+        def runner(cmd, stdin=None, timeout=0):
+            seen.append(cmd)
+            return 0, out, ""
+        self.assertEqual(nz.Actions(runner=runner).affected("HOM-1"),
+                         {"class": "B", "paths": ["deploy/x/**"]})
+        self.assertEqual(seen[0][1:], [nz.AFFECTED, "HOM-1", "--json", "--log"])
+        nz.Actions(runner=runner, dry=True).affected("HOM-1")
+        self.assertNotIn("--log", seen[1])
+        with self.assertRaises(RuntimeError):
+            nz.Actions(runner=lambda c, stdin=None, timeout=0: (3, "", "boom")).affected("HOM-1")
 
     def test_start_appends_tail(self):
         seen = {}
