@@ -86,7 +86,8 @@ class Tokens(unittest.TestCase):
         def fake(url, headers=None, limit=65536, method="GET", data=None):
             urls.append(url)
             raise smoke.Fail("stop")
-        with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"):
+        with mock.patch.object(smoke, "http", fake), mock.patch.object(smoke, "known", return_value="x"), \
+                mock.patch.object(smoke.subprocess, "run", side_effect=OSError("no ssh in tests")):
             smoke.run([n for n in smoke.STACKS if n != "adguard"])
         allowed = tuple(f"http://{smoke.BRAMKA_HOST}:{p}/" for p in (8200, 8201, 8202, 8203, 8204, 8206))
         allowed += (f"http://{smoke.APPS}:8130/", "http://192.168.51.27:3000/")  # HOM-519: own 103.fw rule
@@ -279,6 +280,109 @@ class Runner(unittest.TestCase):
             with open(os.path.join(d, "smoke.json"), "w") as f:
                 f.write("[1, 2]")
             self.assertEqual(smoke.config(), {})
+
+
+POLICY = os.path.join(smoke.HERE, "..", "..", "deploy", "pve-op", "policy.toml")
+
+
+def policy():
+    import tomllib
+    with open(POLICY, "rb") as f:
+        return tomllib.load(f)
+
+
+class Coverage(unittest.TestCase):
+    """HOM-583: every [apps] stack and [deploy] component has smoke checks, so a failed deploy
+    has something to roll back on. A new stack or component without an entry in STACKS fails here."""
+
+    def test_every_stack_and_component_has_checks(self):
+        p = policy()
+        names = p["apps"]["stacks"] + p["deploy"]["components"]
+        self.assertIn("homepage", names)
+        self.assertIn("smoke", names)
+        self.assertEqual([n for n in names if not smoke.STACKS.get(n)], [])
+
+    def run_checks(self, name, out, rc=0):
+        calls = []
+
+        def fake(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=rc, stdout=out, stderr="")
+        with mock.patch.object(smoke.subprocess, "run", fake), \
+                mock.patch.object(smoke, "config", return_value={}), \
+                mock.patch.object(smoke, "in_backup_window", return_value=False):
+            return calls, smoke.run([name])
+
+    def test_unit_checks_use_read_units_of_the_policy(self):
+        """`pve-op status` refuses a unit outside read_units: every unit check must be allowed."""
+        p = policy()
+        for name in p["deploy"]["components"]:
+            calls, _ = self.run_checks(name, "   Active: active (running) since x")
+            for args in calls:
+                if args[1] != "pve-op":
+                    continue
+                op, target, unit = args[2].split()
+                self.assertEqual(op, "status")
+                self.assertIn(unit, p["targets"][target].get("read_units", []), f"{name}: {target} {unit}")
+
+    def test_unit_state(self):
+        _, res = self.run_checks("lab", "   Active: active (running) since x")
+        self.assertEqual(res[0]["result"], "PASS")
+        _, res = self.run_checks("lab", "   Active: failed (Result: exit-code)", rc=3)
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("lab", "   Active: inactive (dead)", rc=3)
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("lab", "denied: not in read_units", rc=1)
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("lab", "Connection refused", rc=255)
+        self.assertEqual(res[0]["result"], "SKIP")
+        _, res = self.run_checks("lab", "denied: backup window 01:55-04:47: no operations", rc=3)
+        self.assertEqual(res[0]["result"], "SKIP")
+
+    def test_backup_window_skips_without_calling_pve_op(self):
+        """pve-op refuses everything 01:55–04:47: no false ❌ and no refused calls at night."""
+        import datetime as dt
+        self.assertTrue(smoke.in_backup_window(dt.datetime(2026, 11, 25, 1, 55)))
+        self.assertTrue(smoke.in_backup_window(dt.datetime(2026, 11, 25, 4, 46)))
+        self.assertFalse(smoke.in_backup_window(dt.datetime(2026, 11, 25, 4, 47)))
+        self.assertFalse(smoke.in_backup_window(dt.datetime(2026, 11, 25, 1, 54)))
+        with mock.patch.object(smoke.subprocess, "run") as run, \
+                mock.patch.object(smoke, "config", return_value={}), \
+                mock.patch.object(smoke, "in_backup_window", return_value=True):
+            res = smoke.run(["cezar"])
+        run.assert_not_called()
+        self.assertEqual({r["result"] for r in res}, {"SKIP"})
+
+    def test_uu_targets_follow_the_manifest(self):
+        with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:
+            self.assertEqual(smoke.UU_CTS, json.load(f)["targets"])
+
+    def test_container_checks_use_the_stack_ct(self):
+        """The ssh alias of a container check matches the stack's manifest "ct" (101 docker, 109 krytyczne)."""
+        hosts = {"101": "docker", "109": "krytyczne"}
+        for name in policy()["apps"]["stacks"]:
+            calls, _ = self.run_checks(name, "")
+            for args in calls:
+                if "com.docker.compose.project" not in args[-1]:
+                    continue
+                with open(os.path.join(smoke.HERE, "..", "..", "deploy", name, "manifest.json")) as f:
+                    ct = json.load(f).get("ct", "101")
+                self.assertEqual(args[1], hosts[ct], name)
+                self.assertIn(f"com.docker.compose.project={name}", args[-1])
+
+    def test_container_state(self):
+        _, res = self.run_checks("beets", "beets\tUp 2 hours\nbeets-x\tUp 1 hour (healthy)\n")
+        self.assertEqual(res[0]["result"], "PASS")
+        _, res = self.run_checks("beets", "beets\tUp 2 hours (unhealthy)\n")
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("beets", "beets\tUp 5 seconds (health: starting)\n")
+        self.assertIn("health: starting", res[0]["detail"])
+        _, res = self.run_checks("beets", "beets\tExited (1) 3 minutes ago\n")
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("beets", "")
+        self.assertEqual(res[0]["result"], "FAIL")
+        _, res = self.run_checks("beets", "", rc=255)
+        self.assertEqual(res[0]["result"], "SKIP")
 
 
 class PocztaImap(unittest.TestCase):
