@@ -179,8 +179,9 @@ def main(argv=None):
     if a.edytuj:
         cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-"]
     else:
-        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--title", a.tytul,
-               "--body-file", "-"]
+        head = run(["git", "rev-parse", "--abbrev-ref", "@{u}"]).stdout.strip().split("/", 1)[-1]
+        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--head", head,
+               "--title", a.tytul, "--body-file", "-"]
     r = run(cmd, input=body)
     if r.returncode:
         print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)
