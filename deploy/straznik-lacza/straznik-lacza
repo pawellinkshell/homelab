@@ -505,8 +505,8 @@ def wylacz_podstawowa(stan, teraz, primary, bond, karty, powod):
     for k in ("bledy", "od", "krok", "kroki", "ostatnia_akcja", "zapasowa"):
         stan.pop(k, None)
     tresc = (f"Karta {primary}: {powod}. {'Wyjęta z' if wyjeta else 'Poza'} {bond}, ruch idzie "
-             f"przez {', '.join(zapas)}. Powrót tylko ręcznie, na hoście: systemctl start "
-             f"straznik-lacza-usb-wroc.service (HOM-649).")
+             f"przez {', '.join(zapas)}. Powrót tylko ręcznie: ssh pve-op run-unit "
+             f"pve straznik-lacza-usb-wroc.service (HOM-649).")
     log(3, f"USB wyłączona: {tresc}")
     stan["usb_wylaczona"]["alert"] = alert("Lenovo: karta USB wyłączona", tresc)
     return True

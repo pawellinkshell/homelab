@@ -64,7 +64,7 @@ class NicTile(unittest.TestCase):
         bond = {m["etykieta"]: m for m in r["bond_metryki"]}
         self.assertEqual(bond["Karta wyłączona"]["poziom"], 2)
         self.assertIn("straznik-lacza-usb-wroc.service", bond["Powrót ręczny"]["wartosc"])
-        self.assertIn("systemctl start", bond["Powrót ręczny"]["wartosc"])
+        self.assertIn("pve-op run-unit", bond["Powrót ręczny"]["wartosc"])
         usb = {m["etykieta"]: m for m in r["karty"][0]["metryki"]}
         self.assertEqual(usb["Karta istnieje"]["wartosc"], "nie")
 

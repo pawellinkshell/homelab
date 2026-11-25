@@ -567,7 +567,7 @@ def nic_render(now=None):
         ("Odczyt", f"{d.get('czas') or hhmm(d.get('ts') or 0)} ({duration(age)} temu)", 1 if age > NIC_STALE else 0),
     ]
     if off:
-        bond.append(("Powrót ręczny", "na hoście pve: systemctl start straznik-lacza-usb-wroc.service", 0))
+        bond.append(("Powrót ręczny", "ssh pve-op run-unit pve straznik-lacza-usb-wroc.service", 0))
     return {"ok": age <= NIC_STALE, "bond": d.get("bond"), "karty": cards,
             "bond_metryki": [{"etykieta": a, "wartosc": b, "poziom": c} for a, b, c in bond]}
 
