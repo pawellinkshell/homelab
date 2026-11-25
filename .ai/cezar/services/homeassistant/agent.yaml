@@ -12,6 +12,7 @@ context:
   - .ai/okf/smart-home-matter.md     # how hubs reach HA, HomeKit Bridge
   - .ai/okf/smart-home-lights.md     # HA areas, Dom dashboard, Assist exposure
   - .ai/okf/smart-home-appliances.md # code_refs docs/smart-home-plan.md
+  - .ai/okf/smart-home-voice.md      # docs/asystent-glosowy.md, which this agent writes
   - .ai/cezar/domains/home.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
