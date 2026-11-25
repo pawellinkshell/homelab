@@ -1137,3 +1137,80 @@ window.HL_GATE = window.HL_HTTPS ? "https://lab.home:8765" : "http://192.168.51.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+// Karty sieciowe Lenovo (HOM-649): pod kafelkiem „Lenovo PVE” rozwijana lista metryk każdej karty
+// bond0 (USB 2,5 GbE i nic1) oraz bonda. Dane: hoststats GET /api/lacze (plik lacze.json strażnika
+// łącza). Pola karta_1/karta_2 kafelka (customapi) pokazują stan; tutaj szczegóły do śledzenia.
+(function () {
+  const API = window.HL_HOSTSTATS + "/api/lacze";
+  const TILE = 'li.service[data-name="Lenovo PVE"]';
+  let data = null;
+  let key = "";
+  const open = {};   // rozwinięte listy przeżywają odświeżenie i przerysowanie kafelka
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function fold(id, title, rows) {
+    const d = el("details", "hl-nic-fold");
+    d.dataset.key = id;
+    if (open[id]) d.open = true;
+    d.appendChild(el("summary", "", title));
+    const dl = el("dl", "hl-nic-facts");
+    rows.forEach((m) => {
+      dl.appendChild(el("dt", "", m.etykieta));
+      const dd = el("dd", "", m.wartosc);
+      if (m.poziom) dd.dataset.level = String(m.poziom);
+      dl.appendChild(dd);
+    });
+    d.appendChild(dl);
+    // Kliknięcie w listę nie otwiera Proxmoxa (link kafelka).
+    d.addEventListener("click", (e) => e.stopPropagation());
+    d.addEventListener("toggle", () => { open[id] = d.open; });
+    return d;
+  }
+
+  function paint() {
+    if (!data) return;
+    const li = document.querySelector(TILE);
+    const card = li && li.querySelector(".service-card");
+    if (!card) return;
+    const have = card.querySelector(":scope > .hl-nic");
+    if (have && have.dataset.key === key) return;
+    if (have) have.remove();
+    const box = el("div", "hl-nic");
+    box.dataset.key = key;
+    (data.karty || []).forEach((k) => box.appendChild(fold(k.karta, "Metryki · " + k.tytul, k.metryki || [])));
+    if ((data.bond_metryki || []).length) box.appendChild(fold("bond", "Metryki · " + (data.bond || "bond") + " i strażnik łącza", data.bond_metryki));
+    if (box.children.length) card.appendChild(box);
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch(API, { cache: "no-store" });
+      data = await r.json();
+    } catch (e) {
+      return; // bez hoststats zostaje poprzednia lista
+    }
+    key = JSON.stringify(data);
+    paint();
+  }
+
+  let queued = false;
+  function init() {
+    refresh();
+    setInterval(refresh, 60000);
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; paint(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
