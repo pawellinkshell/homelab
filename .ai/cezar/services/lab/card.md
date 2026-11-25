@@ -5,7 +5,7 @@ service: lab
 domain: foundations
 code_refs: [deploy/lab/**, .ai/cezar/services/lab/events.yaml, .ai/cezar/services/lab/invariants.yaml, .ai/cezar/services/lab/agent.yaml]
 docs: [deploy/lab/README.md, docs/service-addresses.md, docs/logowanie.md]
-generated: {by: claude-code/homelab, at: 2026-11-23T09:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T03:55:00Z}
 stale_after: "2027-02-13"
 ---
 # lab.home: Caddy reverse proxy + own CA
