@@ -117,6 +117,9 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- bash -c 'pushd /opt; pushd /tmp; pushd; tar c .'", "sudo pct exec 109 -- bash -c 'cd /opt; cd /tmp; cd ~-; tar c .'",
         "sudo pct exec 109 -- sh -c 'find /opt -print0 | xargs -0 tar c'", "sudo pct exec 109 -- flock /tmp/l tar c /opt",
         "sudo pct exec 109 -- strace tar c /opt", "sudo pct exec 109 -- chroot / tar c /opt", "sudo pct exec 109 -- busybox tar c /opt",
+        "sudo pct exec 109 -- bash -c 'cd ~/..; tar c opt'", "sudo pct exec 109 -- bash -c 'cd; cd ..; tar c opt'",
+        "sudo pct exec 109 -- bash -c 'cd /tmp; cd $HOME/..; tar c opt'", "sudo pct exec 109 -- tar c opt",
+        "sudo pct exec 109 -- cp -r . /tmp/x", "sudo pct exec 109 -- env -C ~ tar c ../opt",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",

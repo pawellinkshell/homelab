@@ -364,12 +364,16 @@ TREE_COPIERS = {"tar", "bsdtar", "rsync", "zip", "7z", "7za", "7zr", "rclone", "
 
 
 def _resolve(path, dirs):
-    """Absolute normalised paths a word may name: itself when absolute, else joined to every directory in `dirs`."""
+    """Absolute normalised paths a word may name: itself when absolute, else joined to every directory in `dirs`.
+
+    No directory known yet = the start directory, which may be `/` (`pct exec` starts there). A word the gate
+    cannot follow (`~…`, `$…`) may be anything, so it counts as `/` (fail-safe).
+    """
+    if path.startswith(("~", "$")) or "$" in path:
+        return {"/"}
     if path.startswith("/"):
         return {os.path.normpath(re.sub(r"/+", "/", path))}
-    if path.startswith("~"):
-        return set()
-    return {os.path.normpath(re.sub(r"/+", "/", d + "/" + path)) for d in dirs}
+    return {os.path.normpath(re.sub(r"/+", "/", d + "/" + path)) for d in (dirs or {"/"})}
 
 
 def _wrapper_dirs(words, stripped):
@@ -390,15 +394,18 @@ def _enter(path, guests):
 
 
 def _chdir(stripped, guests):
-    """`cd`/`pushd` add their target to the directories seen. Nothing is ever dropped: `popd`, `cd -`, `~-`,
-    `$OLDPWD` or a failed `cd` can only go back to a directory already in the set, so a relative copy is checked
-    against every directory the text entered (fail-safe; may over-block `cd /opt && cd x && tar c .`)."""
+    """`cd`/`pushd` add their target to the directories seen. Nothing is ever dropped: `popd`, `cd -` or a failed
+    `cd` can only go back to a directory already in the set, so a relative copy is checked against every directory
+    the text entered (fail-safe; may over-block `cd /opt && cd x && tar c .`). An unknown target (bare `cd`, `~…`,
+    `$…`, `pushd +N`) counts as `/`."""
     if stripped and stripped[0] in ("cd", "pushd"):
         rest = stripped[1:]
         while rest and rest[0].startswith("-") and rest[0] != "-":
             if rest.pop(0) == "--":
                 break
-        if rest and rest[0] != "-":
+        if not rest or rest[0].startswith("+"):  # bare `cd` (home), `pushd` swap/rotate: unknown target
+            guests.dirs.add("/")
+        elif rest[0] != "-":
             _enter(rest[0], guests)
 
 
