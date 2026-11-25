@@ -341,5 +341,24 @@ class KopiaZdarzenie(unittest.TestCase):
 
 
 
+
+class OpMode(unittest.TestCase):
+    """HOM-625: ZDARZENIA_SSH_HOST=docker-op reads the backup log with `czytaj <path>`."""
+
+    def test_kopie(self):
+        from unittest import mock
+        seen = []
+
+        def ssh(*args):
+            seen.append(args)
+            return ""
+        a = mock.Mock(dry_run=True)
+        with mock.patch.object(zh, "SSH_HOST", "docker-op"), mock.patch.object(zh, "ssh", ssh), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(zh.cmd_kopie(a, []), 0)
+        self.assertEqual(seen, [("docker-op", "czytaj " + zh.PLIK_KOPII)])
+        self.assertIn("0 nowych", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

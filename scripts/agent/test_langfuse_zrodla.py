@@ -156,5 +156,21 @@ class Main(unittest.TestCase):
             self.assertFalse(st.exists())
 
 
+
+class OpMode(unittest.TestCase):
+    """HOM-625: LANGFUSE_SSH_HOST=docker-op reads each cost log with `czytaj <path>`; empty = skipped."""
+
+    def test_service_logs(self):
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            return unittest.mock.Mock(returncode=0, stdout="" if len(sent) > 1 else "x\ny\n", stderr="")
+        with unittest.mock.patch.object(lz, "SSH_HOST", "docker-op"), \
+                unittest.mock.patch.object(lz.subprocess, "run", run):
+            self.assertEqual(lz.service_logs(), {lz.SERVICE_LOGS[0]: ["x", "y"]})
+        self.assertEqual([c[3:] for c in sent], [["docker-op", "czytaj " + p] for p in lz.SERVICE_LOGS])
+
+
 if __name__ == "__main__":
     unittest.main()

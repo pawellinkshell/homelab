@@ -73,11 +73,14 @@ class Builds(unittest.TestCase):
     def test_inspect_drops_env(self):
         data = [{"Name": "/x", "Image": "sha256:1", "Config": {"Env": ["TOKEN=s"], "Image": "a:1",
                                                               "Labels": {"com.docker.compose.project": "p", "o": "v"}},
-                 "State": {"Status": "running"}, "Mounts": [{"Source": "/opt"}]}]
+                 "State": {"Status": "running", "Health": {"Status": "healthy", "Log": [{"Output": "pw=s"}]}},
+                 "Mounts": [{"Source": "/opt"}]}]
         rc, out, _, _, _ = call("inspect x", {"docker inspect --type": json.dumps(data)})
         self.assertEqual(rc, 0)
         self.assertNotIn("TOKEN", out)
         self.assertNotIn("Mounts", out)
+        self.assertNotIn("pw=s", out)
+        self.assertEqual(json.loads(out)[0]["State"]["Health"], {"Status": "healthy"})
         self.assertEqual(json.loads(out)[0]["Labels"], {"com.docker.compose.project": "p"})
 
     def test_usun_obraz_never_force(self):

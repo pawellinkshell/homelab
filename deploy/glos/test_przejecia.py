@@ -186,3 +186,17 @@ class TestPrzejecia(unittest.TestCase):
         self.assertIn("Closes HOM-999", t)
         self.assertIn("ha-zdania/", t)
 
+
+class OpMode(unittest.TestCase):
+    """HOM-625: PRZEJECIA_SSH_HOST=docker-op reads the log with `czytaj <path>`; empty = ''."""
+
+    def test_pobierz_dziennik(self):
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(przejecia, "SSH_HOST", "docker-op"), mock.patch.object(przejecia, "run", run):
+            self.assertEqual(przejecia.pobierz_dziennik(), "")
+        self.assertEqual(sent, [["ssh", "docker-op", "czytaj " + przejecia.DZIENNIK]])
+

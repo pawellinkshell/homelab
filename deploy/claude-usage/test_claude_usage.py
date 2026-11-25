@@ -208,5 +208,20 @@ class OutputTest(Base):
         self.assertEqual(seen["auth"], "Bearer " + SECRET)
 
 
+
+class OpMode(unittest.TestCase):
+    """HOM-625: CU_SSH_HOST=docker-op reads each cost log with `czytaj <path>`, no shell."""
+
+    def test_service_lines(self):
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            return mock.Mock(returncode=0, stdout="" if len(sent) > 1 else '{"a": 1}\n', stderr="")
+        with mock.patch.object(cu, "SSH_HOST", "docker-op"), mock.patch.object(cu.subprocess, "run", run):
+            self.assertEqual(cu.service_lines(), ['{"a": 1}'])
+        self.assertEqual([c[3:] for c in sent], [["docker-op", "czytaj " + p] for p in cu.SERVICE_LOGS])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,8 @@ Operations:
   help                          this list
   czytaj <plik>                 a log from the READ list below; empty output when it does not exist
   ps <stos>                     containers of compose project <stos>: "name<TAB>status" per line
-  inspect <kontener>            name, image, state, compose labels as JSON (never Env or mounts)
+  inspect <kontener>            name, image, state, compose labels as JSON (never Env, mounts or
+                                the healthcheck log)
   logs <kontener> [<minuty>]    last 200 lines, or the last <minuty> minutes (1..1440)
   sonda <stos>                  the fixed working-test of a stack (paperless: Gotenberg conversion,
                                 poczta: Dovecot sees INBOX); the probe code lives here, not in the call
@@ -98,6 +99,14 @@ def op_ps(args):
                 "--format", "{{.Names}}\t{{.Status}}"])
 
 
+def state(s):
+    """State without Health.Log: healthcheck output can carry any text (HOM-625 review)."""
+    s = dict(s or {})
+    if isinstance(s.get("Health"), dict):
+        s["Health"] = {k: v for k, v in s["Health"].items() if k != "Log"}
+    return s
+
+
 def op_inspect(args):
     if len(args) != 1:
         raise Deny("inspect <kontener>")
@@ -107,7 +116,7 @@ def op_inspect(args):
         labels = (c.get("Config") or {}).get("Labels") or {}
         keep.append({"Name": c.get("Name"), "Image": c.get("Image"),
                      "ConfigImage": (c.get("Config") or {}).get("Image"),
-                     "Created": c.get("Created"), "State": c.get("State"),
+                     "Created": c.get("Created"), "State": state(c.get("State")),
                      "RestartCount": c.get("RestartCount"),
                      "Labels": {k: v for k, v in labels.items() if k.startswith("com.docker.compose.")}})
     print(json.dumps(keep, indent=1))
