@@ -482,6 +482,25 @@ class Summary(unittest.TestCase):
                 self.assertEqual(json.load(f)["stan"], "OK")
 
 
+class OpMode(unittest.TestCase):
+    """HOM-625: with SMOKE_SSH_HOST=docker-op CT 101 checks send ct101-op words."""
+
+    def test_kontenery_and_poczta(self):
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            out = "INBOX\nSent\n" if cmd[2] == "sonda poczta" else "a\tUp 1 hour"
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        with mock.patch.object(smoke, "CT101", "docker-op"), mock.patch.object(smoke.subprocess, "run", run):
+            smoke.kontenery("beets")()
+            smoke.kontenery("wud-krytyczne", "krytyczne")()
+            smoke.poczta_imap()
+        self.assertEqual([c[1:] for c in sent], [["docker-op", "ps beets"],
+                                                 ["krytyczne", sent[1][2]], ["docker-op", "sonda poczta"]])
+        self.assertTrue(sent[1][2].startswith("docker ps -a"))
+
+
 class E2eCoverage(unittest.TestCase):
     """HOM-561: every stack and component wdroz.py deploys has browser checks after the deploy
     (e2e.STOSY) or a reason why not (e2e.BEZ_E2E). A new web stack must pick one."""

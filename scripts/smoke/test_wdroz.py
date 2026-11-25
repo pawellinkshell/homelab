@@ -320,5 +320,17 @@ class Isolated(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)  # usage: no stack given
 
 
+class OpMode(unittest.TestCase):
+    """HOM-625: with WDROZ_SSH_HOST=docker-op CT 101 checks use ct101-op words, no shell."""
+
+    def test_health_and_probe(self):
+        with mock.patch.object(wdroz, "ssh_host", return_value="docker-op"), \
+                mock.patch.object(wdroz, "docker", return_value=(0, "paperless-webserver-1\tUp 2 hours")) as d:
+            self.assertEqual(wdroz.health("paperless")["result"], "PASS")
+            self.assertEqual(wdroz.probe("paperless")["result"], "PASS")
+        self.assertEqual([c.args[0] for c in d.call_args_list], [["ps", "paperless"], ["sonda", "paperless"]])
+        self.assertIsNone(d.call_args_list[1].kwargs.get("stdin"))
+
+
 if __name__ == "__main__":
     unittest.main()

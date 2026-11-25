@@ -132,7 +132,8 @@ class Pass(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                                "deploy", "pve-op", "policy.toml"), "rb") as f:
             stacks = set(tomllib.load(f)["apps"]["stacks"])
-        self.assertLessEqual(set(r.RECZNE) | r.AUTO, stacks)
+        # HOM-625: a host component may be manual too (ct101-op: CT 101 changes only at night)
+        self.assertLessEqual((set(r.RECZNE) - r.KOMPONENTY) | r.AUTO, stacks)
 
     # --- HOM-582: every merge, not only Renovate's ------------------------------------------
     def labels(self, fake):

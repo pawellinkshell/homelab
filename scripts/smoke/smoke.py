@@ -446,10 +446,12 @@ def poczta_imap():
     webmail.passwd and the hash is never read."""
     cmd = ("U=$(cut -d: -f1 /opt/poczta/webmail/sekrety/webmail.passwd | head -1); "
            "test -n \"$U\" && docker exec poczta-dovecot doveadm mailbox list -u \"$U\"")
+    if CT101.endswith("-op"):  # HOM-625: the same check from ct101-op's closed list
+        cmd = "sonda poczta"
     try:
-        r = subprocess.run(["ssh", "docker", cmd], capture_output=True, text=True, timeout=TIMEOUT * 3)
+        r = subprocess.run(["ssh", CT101, cmd], capture_output=True, text=True, timeout=TIMEOUT * 3)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise Fail(f"ssh docker: {type(e).__name__}")
+        raise Fail(f"ssh {CT101}: {type(e).__name__}")
     if r.returncode != 0:
         raise Fail(f"Dovecot: doveadm mailbox list zakończone kodem {r.returncode}: {r.stderr.strip()[:120]}")
     folders = [x for x in r.stdout.splitlines() if x.strip()]
@@ -500,26 +502,44 @@ def ssh(host, args):
     return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
 
 
-def kontenery(stack, host="docker"):
+# HOM-625: CT 101 alias; "docker-op" = the closed-list key (ct101-op), "docker" = the full key.
+CT101 = os.environ.get("SMOKE_SSH_HOST", "docker")
+
+
+def kontenery(stack, host=None):
     """HOM-583: containers of compose project <stack> in its CT (`ssh docker` = CT 101,
     `ssh krytyczne` = CT 109): all "Up", none "(unhealthy)" or "(health: starting)". The same rule
     as wdroz.py health(); for stacks with no page of their own (or no gate path) this is their smoke."""
     def check():
-        rc, out = ssh(host, ["docker", "ps", "-a", "--filter", f"label=com.docker.compose.project={stack}",
-                             "--format", "{{.Names}}\t{{.Status}}"])
+        h = host or CT101
+        if h.endswith("-op"):
+            rc, out = ssh(h, ["ps", stack])
+        else:
+            rc, out = ssh(h, ["docker", "ps", "-a", "--filter", f"label=com.docker.compose.project={stack}",
+                              "--format", "{{.Names}}\t{{.Status}}"])
         if rc == 255:
-            raise Skip(f"brak `ssh {host}`: {out[:100]}")
+            raise Skip(f"brak `ssh {h}`: {out[:100]}")
         if rc != 0:
-            raise Fail(f"docker ps w `ssh {host}` (kod {rc}): {out[:150]}")
+            raise Fail(f"docker ps w `ssh {h}` (kod {rc}): {out[:150]}")
         rows = [x.split("\t", 1) for x in out.splitlines() if "\t" in x]
         bad = [f"{n} {st}" for n, st in rows
                if "unhealthy" in st or "health: starting" in st or not st.startswith("Up")]
         if bad:
             raise Fail("; ".join(bad)[:200])
         if not rows:
-            raise Fail(f"brak kontenerów projektu {stack} w `ssh {host}`")
+            raise Fail(f"brak kontenerów projektu {stack} w `ssh {h}`")
         return f"{len(rows)} działa, żaden nie jest unhealthy"
     return check
+
+
+def ct101_op():
+    """HOM-625: the timer key reaches ct101-op in CT 101 and gets its closed list, not a shell."""
+    rc, out = ssh(os.environ.get("CT101_OP_HOST", "docker-op"), ["help"])
+    if rc == 255:
+        raise Skip(f"brak `ssh docker-op`: {out[:100]}")
+    if rc != 0 or "usun-obraz" not in out:
+        raise Fail(f"ct101-op help (kod {rc}): {out[:150]}")
+    return "zamknięta lista odpowiada"
 
 
 def jednostka(target, unit):
@@ -621,6 +641,7 @@ STACKS = {
     "smoke": jednostki("103", ["homelab-renowacja.timer"]),
     "lab": jednostki("107", ["caddy.service"]),
     "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
+    "ct101-op": [("ct101-op", ct101_op)],
 }
 
 

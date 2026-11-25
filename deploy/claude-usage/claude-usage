@@ -213,6 +213,15 @@ def cezar_runs(now):
 def service_lines():
     """JSONL lines of the services' cost logs in CT 101; a missing file (service not deployed or
     not called yet) is just skipped."""
+    if SSH_HOST.endswith("-op"):  # HOM-625: ct101-op reads one listed file per call
+        lines = []
+        for path in SERVICE_LOGS:
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, "czytaj " + path],
+                               capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                raise RuntimeError("ssh exit %d" % r.returncode)
+            lines += r.stdout.splitlines()[-5000:]
+        return lines
     cmd = "for f in %s; do [ -r \"$f\" ] && tail -n 5000 \"$f\"; done; true" % " ".join(SERVICE_LOGS)
     r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, cmd],
                        capture_output=True, text=True, timeout=60)

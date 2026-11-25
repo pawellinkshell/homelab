@@ -59,7 +59,7 @@ Tak, ale nie w całości:
 |---|---|---|---|---|
 | `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
 | `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
-| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="sudo -n /usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
+| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
 
 Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `sshd` własny odcisk (`Accepted publickey for claude ... ED25519 SHA256:...`).
@@ -79,7 +79,9 @@ Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), os
 
 Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `ct101-op` dla timerów (PR z komponentem `deploy/` i jego testami, wdrożenie przez `pve-op deploy`):
 
-1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, wpis w `sudoers` tylko dla tego pliku, log każdego wywołania.
+> **Stan 25.11:** komponent [`deploy/ct101-op`](https://github.com/pawellinkshell/homelab/tree/main/deploy/ct101-op) gotowy w PR (klasa C: dopisanie do listy `pve-op` i klas). Klucz `id_ed25519_ct101_op` (odcisk `…YKg`) jest już w CT 101 z wymuszonym poleceniem, alias `docker-op` w CT 103; do wdrożenia logowanie kończy się błędem „brak pliku”, więc klucz nic nie daje. **Bez `sudo`:** `ct101-op` działa jako `claude` (grupa `docker`, jak dziś `ssh docker`); przed poszerzeniem chroni go to, że plik należy do roota. Dzięki temu nie ma pliku `sudoers`, którego `pve-op deploy` i tak nie instaluje. Każdy timer ma własną zmienną hosta: `WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, `ZDARZENIA_SSH_HOST`, `PRZEJECIA_SSH_HOST`, `CU_SSH_HOST`, `LANGFUSE_SSH_HOST`; wartość kończąca się na `-op` przełącza go na słowa `ct101-op`, domyślne `docker` nic nie zmienia.
+
+1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, log każdego wywołania (`journalctl -t ct101-op` w CT 101). Wpis w `sudoers` okazał się zbędny (stan wyżej).
 2. Nowy klucz `id_ed25519_ct101_op`, wpis z wymuszonym poleceniem w CT 101, alias `docker-op`.
 3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).

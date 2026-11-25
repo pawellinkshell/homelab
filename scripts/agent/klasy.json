@@ -65,6 +65,6 @@
   "stosy": ["beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
             "immich-power-tools", "jellyfin", "langfuse", "metryki", "navidrome", "paperless", "poczta",
             "pocket-id", "pytania", "spliit", "tailnet", "wiedza", "wud-krytyczne", "wymiana", "zdrowie"],
-  "komponenty": ["claude-usage", "glances", "lab", "nightly-backup", "smoke", "straznik-lacza",
+  "komponenty": ["claude-usage", "ct101-op", "glances", "lab", "nightly-backup", "smoke", "straznik-lacza",
                  "unattended-upgrades", "update-report", "vzdump-check"]
 }

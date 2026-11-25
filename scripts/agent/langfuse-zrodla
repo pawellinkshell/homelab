@@ -257,6 +257,16 @@ def call_spans(path, line):
 
 def service_logs():
     """{path: [lines]} of the cost logs in CT 101; a missing file is skipped."""
+    if SSH_HOST.endswith("-op"):  # HOM-625: ct101-op reads one listed file per call
+        out = {}
+        for path in SERVICE_LOGS:
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, "czytaj " + path],
+                               capture_output=True, text=True, timeout=120)
+            if r.returncode:
+                raise RuntimeError("ssh exit %d" % r.returncode)
+            if r.stdout:
+                out[path] = r.stdout.splitlines()
+        return out
     cmd = "for f in %s; do [ -r \"$f\" ] && { echo \"%s$f\"; cat \"$f\"; }; done; true" % (
         " ".join(SERVICE_LOGS), MARK)
     r = subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST, cmd], capture_output=True, text=True, timeout=120)

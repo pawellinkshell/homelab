@@ -348,6 +348,7 @@ BEZ_E2E = {
     "ezviz-proxy": "proxy kamery bez własnej strony",
     "wymiana": "API wymiany plików na Funnelu, bez strony za bramką",
     "glos": "usługi Wyoming (Piper, Speech-to-Phrase), bez WWW",
+    "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
     "pytania": "API dla asystenta głosowego, bez strony",
     "tailnet": "kontenery Tailscale, bez własnej strony",
     "metryki": "zbieracz metryk bez strony",
