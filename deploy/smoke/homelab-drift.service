@@ -14,9 +14,10 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/drift.py --zapisz /va
 StateDirectory=claude-usage homelab-drift
 StateDirectoryMode=0755
 NoNewPrivileges=yes
-# HOM-587: rola smoke/renowacja widzi tylko swoje sekrety (bramka-token, linear-token,
-# openrouter-jev, gh, ssh); klucze smart home, sejfu, PVE, Cezara i reszta są ukryte.
-InaccessiblePaths=-/home/claude/.config/homelab/smart-home -/home/claude/.config/homelab/sejf-agent -/home/claude/.config/homelab/pve-token -/home/claude/.config/homelab/cezar-api -/home/claude/.config/homelab/finanse.json -/home/claude/.config/homelab/immich-duplikaty -/home/claude/.config/homelab/langfuse-ct103 -/home/claude/.config/homelab/ha-pr.webhook
+# HOM-587: rola smoke/renowacja widzi w ~/.config/homelab/ tylko swoje pliki (lista dozwolonych);
+# reszta (klucze smart home, sejfu, PVE, Cezara, nowe pliki) jest niewidoczna. gh i ~/.ssh bez zmian.
+TemporaryFileSystem=/home/claude/.config/homelab:ro
+BindReadOnlyPaths=-/home/claude/.config/homelab/bramka-token -/home/claude/.config/homelab/linear-token -/home/claude/.config/homelab/openrouter-jev
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
