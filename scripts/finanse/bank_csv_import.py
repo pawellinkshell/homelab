@@ -27,10 +27,12 @@ A matched booking on the other account is deleted only after the transfer that r
 Token: env FIREFLY_TOKEN. Rows already imported (same external_id) are skipped, so overlapping
 exports can be imported again.
 """
-import collections, csv, datetime, hashlib, io, json, os, re, sys, urllib.request, urllib.error
+import collections, csv, datetime, hashlib, io, json, os, re, sys
 from decimal import Decimal
 
-API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from firefly_api import call  # noqa: E402  (HOM-632)
+
 WINDOW = datetime.timedelta(days=4)
 
 def read(p, enc, errors="strict"):
@@ -119,18 +121,6 @@ def load(paths, fmt):
     uniq = {}
     for r in rows: uniq.setdefault(r["id"], r)   # overlapping files repeat rows
     return sorted(uniq.values(), key=lambda r: r["date"])
-
-def call(method, path, token, body=None):
-    req = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, method=method,
-        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
-    for attempt in range(4):
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                raw = resp.read(); return resp.status, (json.loads(raw) if raw else {})
-        except urllib.error.HTTPError as e:
-            if e.code < 500 or attempt == 3: return e.code, {"error": e.read().decode()[:300]}
-        except Exception as e:
-            if attempt == 3: return 0, {"error": str(e)}
 
 def account_txs(a, token):
     page = 1
