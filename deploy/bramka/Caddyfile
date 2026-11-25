@@ -33,6 +33,8 @@
 # (:8299 re-sends with it from 127.0.0.1) and for ha-admin behind :8206. Until the owner sets
 # BRAMKA_TOKEN_CT103/CT104, that host still gets in with BRAMKA_TOKEN (agent `ct10x-wspolny`).
 # The expression guards keep an empty token from matching a bare "Bearer ".
+# Import it at site level, never inside `route`: @bez_tokenu needs the `vars` lines to run before
+# `respond`, which the directive order guarantees only outside a route block.
 (agenci) {
 	@agent_ct103 {
 		remote_ip 192.168.51.15
