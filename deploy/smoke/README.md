@@ -18,6 +18,10 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 
 `smoke.py`, `smoke.json`, `e2e.py`, `wdroz.py`, `renowacja.py` i `sonda_paperless_gotenberg.py` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj pliki tutaj. Usługi uruchamiają skrypty przez `python3 -I`, który nie dodaje katalogu skryptu do ścieżki importu, więc każdy skrypt importujący `smoke` dopisuje swój katalog do `sys.path` sam (HOM-304).
 
+## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
+
+Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token` i `openrouter-jev`: `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te trzy pliki. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.
+
 ## Wdrożenie
 
 ```bash
