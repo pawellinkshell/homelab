@@ -29,7 +29,8 @@ PLIKI = {
     "finanse": ("eb-sync.json", "kredyty.json"),  # kredyty: tab „Kredyty i pożyczki” (HOM-540)
     "spliit": ("spliit.json",),            # Spliit groups for the tile (paragony, HOM-541)
     "dokumenty": ("terminy.json",),
-    "zrzuty": ("stan.json", "poza-domem.json", "poza-domem-narzedzia.json"),
+    "zrzuty": ("stan.json", "poza-domem.json", "poza-domem-narzedzia.json",
+               "lacze.json"),  # lacze: network cards of the Lenovo tile (straznik-lacza, HOM-649)
     "zdrowie": ("stan.json",),
 }
 

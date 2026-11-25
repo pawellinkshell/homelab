@@ -394,7 +394,11 @@
             - field: dysk_danych
               label: Dysk Crucial X9 Pro (USB) — dane
             - field: lacze
-              label: Sieć (karta · ruch teraz)
+              label: Sieć USB 2,5 GbE (ruch teraz, Glances)
+            - field: karta_1
+              label: Karta podstawowa
+            - field: karta_2
+              label: Karta zapasowa
     - ASUS PVE:
         icon: proxmox.png
         href: https://192.168.51.14:8006
