@@ -29,7 +29,7 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 |---|---|---|
 | T1 | CT 103: sesje, nadzorca, renowacja, `pr-powiadomienia` i `automerge` to jedno konto `claude`; każda rola czyta cały `~/.config/homelab/`, w tym klucze smart home i sejfu | [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587) |
 | T2 | Jeden token GitHub dla wszystkich ról CT 103: odczyt, zapis i scalanie mają te same prawa | [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588) |
-| T3 | Klucz Linear to klucz osobisty właściciela, wspólny dla ról; działania agentów wyglądają jak działania właściciela | [HOM-589](https://linear.app/pawel-linkshell-homelab/issue/HOM-589) |
+| T3 | Klucz Linear to klucz osobisty właściciela, wspólny dla ról; działania agentów wyglądają jak działania właściciela. Decyzja: aplikacja Linear dla agentów, opis w sekcji [„Linear: decyzja (T3)”](#linear-decyzja-t3); wdrożenie w [HOM-623](https://linear.app/pawel-linkshell-homelab/issue/HOM-623) | [HOM-589](https://linear.app/pawel-linkshell-homelab/issue/HOM-589) |
 | T4 | Jeden klucz SSH CT 103 dla `ssh docker` (grupa `docker` = wszystkie `.env` stosów), `pve-op` i pasów 2–3 | [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) |
 | T5 | Ten sam token `claude setup-token` w Paperlessie i odsiewie | [HOM-591](https://linear.app/pawel-linkshell-homelab/issue/HOM-591) |
 | T6 | Sesje CT 103 i CT 104 używają tego samego konta subskrypcji | [HOM-591](https://linear.app/pawel-linkshell-homelab/issue/HOM-591) (część 2, decyzja właściciela) |
@@ -37,6 +37,20 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 | T8 | Tokeny HA z prawami administratora: Speech-to-Phrase (widoczny w `docker inspect`) i `HA_ADMIN_TOKEN` bramki. Poprawione: `HA_ADMIN_TOKEN` ma wiersz w rejestrze; Speech-to-Phrase bez administratora nie działa (HA wymaga go do listy udostępnionych encji), decyzja o ryzyku w [HOM-619](https://linear.app/pawel-linkshell-homelab/issue/HOM-619) | [HOM-593](https://linear.app/pawel-linkshell-homelab/issue/HOM-593) |
 | T9 | Klucze OpenRouter Jev: rejestr wymieniał trzy miejsca, `docs/jev.md` dwa klucze; plik CT 104 nieopisany. Poprawione: oba opisy wymieniają cztery klucze z plikiem CT 104 | [HOM-594](https://linear.app/pawel-linkshell-homelab/issue/HOM-594) |
 | T10 | Agenci domenowi i wszystkie przebiegi Cezara dzielą konto `dev` i jego tokeny; profil nie ogranicza tokenów | [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595) |
+
+### Linear: decyzja (T3)
+
+Sprawdzone 25 listopada 2026 r. (zapytanie `viewer` kluczem z CT 103, bez czytania wartości): klucz `~/.config/homelab/linear-token` zwraca konto właściciela (`app: false`). W Linearze każdy klucz API jest kluczem osobistym, więc dotyczy to też kluczy `odsiew` (CT 101) i `linear-eval` (CT 104): są osobne, ale też działają jako właściciel.
+
+**Decyzja: jedna aplikacja OAuth Lineara „Agenci homelab” z autoryzacją `actor=app`, nie osobne konto i nie kolejne klucze osobiste.**
+
+- Rozróżnialny autor: komentarze i zgłoszenia mają autora „Agenci homelab”, nie właściciela. Aplikacja nie zajmuje miejsca użytkownika w planie.
+- Rola w podpisie: przy zapisie `scripts/agent/linear` będzie podawać `createAsUser` (np. „Sesja CT 103”, „Nadzorca”, „Renowacja”, „pr-powiadomienia”). Osobny klucz na rolę w CT 103 nic by nie dał, bo wszystkie role działają jako jedno konto OS `claude` i czytają ten sam katalog (T1, [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)); gdy role dostaną osobne konta OS, dostaną też osobne tokeny tej samej aplikacji.
+- Zakres: `read,write` (bez `admin`), tylko zespół HOM.
+- CT 101 (`odsiew`) i CT 104 (`linear-eval`) przechodzą na tę samą aplikację w drugim kroku, każdy z własnym tokenem; do tego czasu zostają przy swoich kluczach.
+- Osobne konto użytkownika odrzucone: zajmuje miejsce w planie, wymaga drugiego adresu e-mail i hasła, a jego klucz nadal byłby jednym kluczem dla wszystkich ról.
+
+**Konektor claude.ai Linear w sesjach:** działa przez OAuth konta właściciela, więc zapis przez niego też wygląda jak działanie właściciela. Klucz pokrywa wszystko, czego sesje potrzebują (`scripts/agent/linear`, także `gql`); konektor jest potrzebny tylko do odczytu obrazów i załączników (`extract_images`, `get_attachment`). Ocena: zostaje tylko do odczytu, a jego narzędzia zapisu (`save_*`, `delete_*`, `create_*`) trafiają na listę zabronionych w ustawieniach sesji CT 103 po wdrożeniu aplikacji (zmiana `.claude/**`, scala właściciel).
 
 ### Luki w rejestrze
 
