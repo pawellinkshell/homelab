@@ -101,6 +101,13 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- docker compose -p vaultwarden exec sidecar cat /var/lib/x",
         "sudo pct exec 109 -- sh -c 'COMPOSE_FILE=/opt/vaultwarden/docker-compose.yml docker compose run --rm sidecar sh'",
         "sudo pct exec 109 -- docker compose --project-directory /opt/vaultwarden cp sidecar:/x /tmp/x",
+        # HOM-495: a copy of the whole /opt (or /) tree, which holds the vault stack
+        "sudo pct exec 109 -- tar c /opt", "sudo pct exec 109 -- sh -c 'cd /opt && tar c .'",
+        "sudo pct exec 109 -- cp -r /opt /tmp", "sudo pct exec 101 -- cp -a /opt/ /tmp/o",
+        "sudo pct exec 109 -- tar -cf /tmp/x.tar -C /opt .", "sudo pct exec 109 -- tar c -C / opt",
+        "sudo pct exec 109 -- rsync -a //opt/. /tmp/o", "sudo pct exec 109 -- zip -r /tmp/o.zip /opt",
+        "sudo pct exec 109 -- find /opt -type f -exec cat {} +", "sudo pct exec 109 -- sh -c 'cd / && cp -R opt /tmp'",
+        "sudo pct exec 101 -- tar czf /tmp/all.tgz /", "sudo tar c /", "sudo pct exec 109 tar c /opt",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -133,6 +140,11 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- docker compose -f /opt/vaultwarden/docker-compose.yml logs --tail 50 vaultwarden",
         "sudo pct exec 109 -- sh -c 'ls /opt && docker compose -f /opt/vaultwarden/docker-compose.yml ps'",
         "sudo pct exec 109 -- ls /opt", "sudo pct exec 101 -- tar c -C /opt homepage",
+        # HOM-495: /opt itself may be listed and measured, a single stack copied or deployed by hand
+        "sudo pct exec 101 -- du -sh /opt/homepage", "sudo pct exec 101 -- du -sh /opt",
+        "sudo pct exec 101 -- sh -c 'cd /opt/homepage && docker compose up -d'",
+        "sudo pct exec 101 -- cp -r /opt/homepage /tmp/homepage", "sudo pct exec 101 -- find /opt -maxdepth 1",
+        "sudo pct exec 101 -- sh -c 'cd /opt && ls'", "sudo pct exec 101 -- cp /opt/homepage/docker-compose.yml /tmp",
     ]
 
     def test_stop(self):

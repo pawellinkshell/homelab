@@ -356,6 +356,49 @@ IP_OBJECTS = {"a", "addr", "address", "l", "link", "r", "route", "n", "neigh", "
               "maddr", "maddress", "tunnel", "vrf"}
 
 
+# HOM-495: a copy of a whole tree that holds the vault (`tar c /opt`, `cp -r /opt /tmp`, `cd /opt && tar c .`).
+# The vault stack sits in /opt/vaultwarden of CT 109 (and a stopped copy in CT 101); `/` holds /etc/pve/priv
+# on the host. Rule holds on any host or guest: only the bare roots count, `/opt/<stack>` stays open.
+TREE_ROOTS = {"/", "/opt"}
+TREE_COPIERS = {"tar", "bsdtar", "rsync", "zip", "7z", "7za", "7zr", "rclone", "restic", "borg", "kopia"}
+
+
+def _resolve(path, cwd):
+    """Absolute normalised path, or None when a relative path has no known base directory."""
+    if not path.startswith("/"):
+        if cwd is None or path.startswith("~"):
+            return None
+        path = cwd + "/" + path
+    return os.path.normpath(re.sub(r"/+", "/", path))
+
+
+def _tree_copy_rule(name, args, cwd):
+    if name == "cp":
+        if not any(a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args):
+            return None
+    elif name == "find":
+        if not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
+            return None
+    elif name not in TREE_COPIERS:
+        return None
+    base = cwd
+    rest = list(args)
+    while rest:
+        a = rest.pop(0)
+        if name in ("tar", "bsdtar") and a in ("-C", "--directory") and rest:
+            base = _resolve(rest.pop(0), base)
+            continue
+        m = re.match(r"^(?:-C|--directory=)(.+)$", a) if name in ("tar", "bsdtar") else None
+        if m:
+            base = _resolve(m.group(1), base)
+            continue
+        if a.startswith("-"):
+            continue
+        if _resolve(a, base) in TREE_ROOTS:
+            return f"copy of the whole {_resolve(a, base)} tree (holds the vault or host keys; name the stack directory, HOM-495)"
+    return None
+
+
 def _ip_read(args):
     """iproute2 accepts verb prefixes (`ip l s` = set), so only exact read verbs pass."""
     if any(a.startswith("-") and not IP_OPT.match(a) for a in args):
@@ -490,6 +533,10 @@ def head_rule(w, piped, guests, strict=True):
     why = recursive_read(name, args)
     if why:
         return why
+    if strict:
+        why = _tree_copy_rule(name, args, guests.cwd)
+        if why:
+            return why
     if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
                              for a in args if a.startswith("-")):
         return "sed script from a file (content not visible to the gate)"
@@ -616,6 +663,7 @@ class Ctx(set):
     def __init__(self):
         super().__init__()
         self.loops = {}
+        self.cwd = None  # directory of the last absolute `cd` seen in the text (HOM-495)
 
 
 SUBST = "__SUBST__"
@@ -668,6 +716,8 @@ def _text_rule(cmd, guests, depth=0):
             if why:
                 return why
             w, _ = strip_wrappers(words)
+            if w and w[0] == "cd":
+                guests.cwd = _resolve(w[1], guests.cwd) if len(w) > 1 and w[1] != "-" else None
             name = os.path.basename(w[0]) if w else ""
             if name in SHELLS and re.search(r"\$\((curl|wget)\b|`\s*(curl|wget)\b", cmd):
                 return "shell running downloaded code"
