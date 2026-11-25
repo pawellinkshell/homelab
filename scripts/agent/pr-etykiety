@@ -4,7 +4,7 @@
 Groups (each group is computed from one source; a group whose source is unreachable is left
 as it is):
   klasa:A|B|C           merge class from classify() in scripts/agent/automerge; klasa:C means
-                        the owner merges (class C files, files in no class, stack runtime files,
+                        the owner merges (class C files, files in no class, stack Tailscale config,
                         removals outside docs/)
   obszar:<card>         OKF card (.ai/okf/*.md or .ai/cezar/services/*/card.md) whose code_refs
                         or docs cover a changed file, the most specific pattern wins; OKF tooling
@@ -55,7 +55,7 @@ COLORS = {"klasa:A": "0e8a16", "klasa:B": "fbca04", "klasa:C": "d93f0b",
           CZEKA: "d876e3", DO_WDROZENIA: "f9d0c4", WDROZONE: "5319e7"}
 DESCRIPTIONS = {
     "klasa:A": "Agent scala sam (docs, skrypty, karty OKF)",
-    "klasa:B": "Agent scala sam i wdraża stos w CT 101",
+    "klasa:B": "Agent scala sam, wdraża i sprawdza (smoke, wycofanie)",
     "klasa:C": "Scala tylko właściciel",
     "recenzja:pass": "Recenzja Cezara PASS dla bieżącego commita",
     "recenzja:fail": "Recenzja Cezara FAIL dla bieżącego commita",

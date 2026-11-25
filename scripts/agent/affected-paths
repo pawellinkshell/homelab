@@ -67,7 +67,7 @@ def load(name, path):
 
 def classify_fn():
     """automerge's rule for one path: classify(), then class B files the owner merges anyway
-    (compose, Dockerfile, *.env.example, ts-config/: runtime_file())."""
+    (Tailscale config, ts-config/: runtime_file(), HOM-584)."""
     am = load("automerge_mod", HERE / "automerge")
 
     def classify(path):
@@ -166,7 +166,7 @@ def words(text):
 def class_of(path, classify):
     # A whole-stack glob (deploy/<stack>/**) is graded by its directory, so B for an app
     # stack, although the stack also holds owner-only files: the issue named the stack,
-    # not a compose file. A named compose/.env.example/Dockerfile path is "owner".
+    # not its Tailscale config. A named ts-config/ path is "owner".
     probe = path.split("*")[0]
     probe = probe + "x" if probe.endswith("/") or not probe else probe
     return classify(probe) or "owner"

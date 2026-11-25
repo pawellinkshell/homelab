@@ -1,55 +1,31 @@
-# Class C: paths that only the owner merges (HOM-132, docs/pr-review.md).
-# The same list is in scripts/agent/automerge (OWNER_ONLY_*); a test in
-# scripts/agent/test_automerge.py fails when the two differ.
+# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).
+# GENERATED from scripts/agent/klasy.json by `scripts/agent/automerge --codeowners`;
+# do not edit by hand (test_automerge.py fails when the two differ).
 # GitHub Free does not enforce code owners in a private repo: this file documents
 # the rule and starts to bind when branch protection becomes available.
 
-# Agent rules, settings, workflows and prompts (CLAUDE.md and .claude/ in any directory)
 CLAUDE.md @pawellinkshell
 CLAUDE.local.md @pawellinkshell
 .claude/ @pawellinkshell
-/.ai/ @pawellinkshell
 /.github/ @pawellinkshell
-# OKF cards are class A (HOM-285): no owner. Only direct .md files; the rest of .ai/ stays above.
-/.ai/okf/*.md
-# Cezar service cards are class A too (HOM-400): only card.md and generated.md; agent.yaml, invariants.yaml, events.yaml stay owned.
-/.ai/cezar/services/*/card.md
-/.ai/cezar/services/*/generated.md
-# HOM-460: the OKF format guide, domain glossaries and service event catalogues are class A.
-/.ai/okf-format.md
-/.ai/cezar/domains/*.yaml
-/.ai/cezar/services/*/events.yaml
-
-# Merge, review and check scripts; Jev gate
-/scripts/agent/ @pawellinkshell
-/scripts/checks/ @pawellinkshell
-/scripts/jev/ @pawellinkshell
-# HOM-460: tests of those scripts are class A, except the test that guards these lists.
-/scripts/agent/test_*.py
-/scripts/checks/test_*.py
+/scripts/agent/automerge @pawellinkshell
 /scripts/agent/test_automerge.py @pawellinkshell
-
-# Agent permissions on hosts
+/scripts/agent/klasy.json @pawellinkshell
+/scripts/checks/ @pawellinkshell
 /deploy/pve-op/ @pawellinkshell
 /deploy/claude-gate/ @pawellinkshell
 /deploy/claude-code/ @pawellinkshell
-/deploy/cezar/ @pawellinkshell
-
-# Components installed as root by `pve-op deploy`
-/deploy/nightly-backup/ @pawellinkshell
-/deploy/glances/ @pawellinkshell
-/deploy/update-report/ @pawellinkshell
-/deploy/vzdump-check/ @pawellinkshell
-/deploy/unattended-upgrades/ @pawellinkshell
-/deploy/claude-usage/ @pawellinkshell
-/deploy/smoke/ @pawellinkshell
-/deploy/lab/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
-/deploy/straznik-lacza/ @pawellinkshell
-
-# Renovate config and submodules
+/deploy/zapora-agentow/ @pawellinkshell
+/.ai/cezar/host-op/ @pawellinkshell
+/.ai/verifiability-matrix.json @pawellinkshell
+/.ai/okf/decisions/ @pawellinkshell
+/.ai/okf/policies/ @pawellinkshell
 /renovate.json @pawellinkshell
 /renovate.json5 @pawellinkshell
 /.renovaterc @pawellinkshell
 /.renovaterc.json @pawellinkshell
 /.gitmodules @pawellinkshell
+
+# Inside a class C pattern but not class C
+/scripts/checks/test_*.py
