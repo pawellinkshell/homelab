@@ -242,6 +242,11 @@ class Zapis(unittest.TestCase):
     def test_gate_health_page_has_no_probe(self):
         self.assertNotIn("bramka", e2e.ZAPIS)
         self.assertEqual(set(e2e.ZAPIS), set(e2e.STRONY) - {"bramka"})
+        url = e2e.STRONY["bramka"][0]
+        fake = FakeClient({url: ("- text: ok", False)}, evaluate="### Result\n\"nic\"")
+        with mock.patch.object(e2e, "client", return_value=fake):
+            self.assertNotIn("zapis", e2e.strona("bramka")())
+        self.assertNotIn("browser_evaluate", fake.calls)
 
 
 class Blocked(unittest.TestCase):
