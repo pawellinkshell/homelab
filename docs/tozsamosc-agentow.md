@@ -69,7 +69,7 @@ Sprawdzone 25 listopada 2026 r. (zapytanie `viewer` kluczem z CT 103, bez czytan
 
 ### Luki w rejestrze
 
-W [rejestrze sekretów](sekrety.md#rejestr-sekretow) brakuje wierszy dla: GitHub PAT CT 104 (`~dev/.config/gh/hosts.yml`), tokenu `pve-diag` w CT 104 i klucza OpenRouter `jev-gate` w CT 104 (`HA_ADMIN_TOKEN` bramki dopisany w HOM-593). Niepotwierdzone jest też, czy `~/.config/homelab/smart-home/withings-*` to ta sama aplikacja Withings co `homelab-zdrowie`. Zadanie: [HOM-596](https://linear.app/pawel-linkshell-homelab/issue/HOM-596).
+Uzupełnione w [HOM-596](https://linear.app/pawel-linkshell-homelab/issue/HOM-596): [rejestr sekretów](sekrety.md#rejestr-sekretow) ma wiersze dla GitHub PAT `ct104-cezar` i tokenu `pve-diag` w CT 104; klucz OpenRouter w CT 104 (`~dev/.config/homelab/openrouter-jev`, w audycie „plik `jev-gate`”, nazwa `jev-ct104-agenci`) opisał HOM-594, a `HA_ADMIN_TOKEN` bramki HOM-593. Klucze `~/.config/homelab/smart-home/withings-*` w CT 103 to osobna aplikacja Withings (`homelab-inwentarz`), nie `homelab-zdrowie`; dziś tych plików nie ma.
 
 ### Sprawdzone, bez zadania
 

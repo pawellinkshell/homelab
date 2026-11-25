@@ -555,5 +555,40 @@ class CategoriesTest(unittest.TestCase):
         self.assertEqual(len(ids), len(kat.TAGS) + len(kat.CATEGORIES))
 
 
+class ApiCallTest(unittest.TestCase):
+    """One shared call() for the importers (HOM-632): 5xx and network errors retry, 4xx does not."""
+
+    def run_call(self, answers):
+        import urllib.error
+        api, seen = load("firefly_api"), []
+
+        class Resp(io.BytesIO):
+            status = 200
+
+        def urlopen(req, timeout):
+            seen.append(req.get_method())
+            a = answers[len(seen) - 1]
+            if isinstance(a, int):
+                raise urllib.error.HTTPError(req.full_url, a, "x", None, io.BytesIO(b"err"))
+            if isinstance(a, Exception):
+                raise a
+            return Resp(a)
+
+        with mock.patch.object(api.urllib.request, "urlopen", side_effect=urlopen):
+            return api.call("POST", "/transactions", "t" * 8, {"a": 1}), len(seen)
+
+    def test_shared(self):
+        api = load("firefly_api")
+        for mod in (paypal, revolut, bank):
+            self.assertEqual(mod.call.__code__.co_filename, api.call.__code__.co_filename)
+
+    def test_retry(self):
+        self.assertEqual(self.run_call([502, OSError("x"), b'{"ok": 1}']), ((200, {"ok": 1}), 3))
+        self.assertEqual(self.run_call([b""]), ((200, {}), 1))
+        self.assertEqual(self.run_call([422]), ((422, {"error": "err"}), 1))
+        self.assertEqual(self.run_call([500] * 4), ((500, {"error": "err"}), 4))
+        self.assertEqual(self.run_call([OSError("down")] * 4), ((0, {"error": "down"}), 4))
+
+
 if __name__ == "__main__":
     unittest.main()
