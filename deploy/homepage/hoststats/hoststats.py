@@ -46,7 +46,14 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# HOM-627: CT 109 runs in UTC and its /etc/localtime is mounted here, so every „HH:MM” on the tiles
+# (e.g. bank „pobrano” 04:30 instead of 05:30) was UTC. A POSIX rule for Polish time needs no zoneinfo
+# files (alpine image); an explicit TZ from compose still wins.
+os.environ.setdefault("TZ", "CET-1CEST,M3.5.0,M10.5.0/3")
+time.tzset()
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # moduły obok, także przy imporcie z testów
 import wykresy  # noqa: E402 — wykresy historii 24 h / 7 dni (HOM-243)
