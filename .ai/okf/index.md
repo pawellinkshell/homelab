@@ -14,8 +14,15 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [pr-review](pr-review.md) - pr-review runs, limit, resume, PR labels, automerge classes A/B/C
 * [handoff](handoff.md) - handoff flags and exit codes, preamble, issue state, bounded context, prompt body
 * [verifiability](verifiability.md) - verifiability matrix (checks per change type), affected-paths, executability matrix (macierz)
-* [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, host events
-* [owner-loop](owner-loop.md) - nadzorca ticks, owner answers, owner inbox, pr-watch hook, PR timer
+* [event-ledger](event-ledger.md) - ledger `zdarzenie`: events, writers, readers, ids, restart point
+* [event-names](event-names.md) - ledger type names: old UPPER_CASE → `<context>.<noun>.<past verb>`
+* [event-hosts](event-hosts.md) - host events: deploys, backup nights, Cezar runs, restore tests
+* [owner-loop](owner-loop.md) - nadzorca pace brake and owner answers; hub for the owner-side cards below
+* [owner-inbox](owner-inbox.md) - owner to-do session „Właściciel · do zrobienia”, owner-inbox commands, ct103-owner-inbox timer
+* [pr-watch](pr-watch.md) - session hook: heartbeat, merge/conflict/red-CI notes, handoff of abandoned conflicting PRs
+* [pr-timer](pr-timer.md) - pr-powiadomienia: conflict auto-merge, iPhone notices, red CI loop, review on CI-green, review sweep, owner merges
+* [factory-metrics](factory-metrics.md) - weekly factory metrics (zdarzenie metryki), P-HOM-16 status update
+* [hygiene-review](hygiene-review.md) - periodic hygiene scan (higiena: daily timer, due after 7 days or 10 merged PRs), one Linear issue from confirmed candidates
 * [agent-memory](agent-memory.md) - decisions and policies as cards, okf CLI and MCP, distill-session
 * [token-economy](token-economy.md) - model/effort choice, long sessions, breaks, cache; core rules only
 * [limit-guard](limit-guard.md) - cache guard, 5-hour limit guard, weekly limit forecast (exit 9), progress file
@@ -94,7 +101,11 @@ Sections follow the 7 domains of the event storming (`.ai/cezar/domains/`, HOM-4
 * [mail-travel](mail-travel.md) - city break: fares, hotels, mail signals
 * [mail-cleanup](mail-cleanup.md) - manual source cleanup (sprzatanie) to the provider Trash
 * [poczta](../cezar/services/poczta/card.md) - service folder: events (fetched, labelled, attachment saved, document queue, report), agent profile
-* [finance](finance.md) - Firefly III, bank sync, Spliit, scripts/finanse
+* [finance](finance.md) - Firefly III stack, bank pull, tokens, bills, scripts/finanse, deploy and Don't rules
+* [finance-bank-sync](finance-bank-sync.md) - bank-sync balance check, consents and history copies, own transfers, run lock
+* [finance-loans](finance-loans.md) - loans tab kredyty.py, instalment schedule, contract linking
+* [finance-documents](finance-documents.md) - dokumenty matching: mail documents, attachments, receipt scans, Paperless backlinks, nakladka
+* [finance-receipts](finance-receipts.md) - Spliit, receipts page paragony, month view, Spliit tile, currency at gates
 * [firefly](../cezar/services/firefly/card.md) - service folder: events (bank import, matching, Spliit), agent profile
 * [documents](documents.md) - moved: Paperless is now the service folder above
 

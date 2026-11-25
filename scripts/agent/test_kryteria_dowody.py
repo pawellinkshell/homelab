@@ -166,5 +166,15 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
 
 
+class Footer(unittest.TestCase):
+    # HOM-613: the Claude Code footer with its link is a finding; prose about it is not.
+    def test_footer(self):
+        line = "🤖 Generated with [Claude Code](" + "https://claude.com/claude-code)"
+        self.assertTrue(kd.footer_findings(["opis\n\n" + line]))
+        self.assertEqual(kd.footer_findings(["bez stopki „Generated with Claude Code”"]), [])
+        self.assertIn("E: Claude Code footer in the PR body or report; remove it (HOM-613)",
+                      kd.findings("", ["x\n" + line], []))
+
+
 if __name__ == "__main__":
     unittest.main()

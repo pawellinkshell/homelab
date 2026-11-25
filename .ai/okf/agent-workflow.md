@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
 
-Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [handoff](handoff.md) (next session), [verifiability](verifiability.md) (which checks, can the issue run), [event-ledger](event-ledger.md), [owner-loop](owner-loop.md) (nadzorca, inbox, pr-watch, PR timer), [agent-memory](agent-memory.md) (decisions, policies, okf), [cezar](cezar.md), [token-economy](token-economy.md) (model, session length, handoff cost).
+Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [handoff](handoff.md) (next session), [verifiability](verifiability.md) (which checks, can the issue run), [event-ledger](event-ledger.md), [owner-loop](owner-loop.md) (nadzorca, owner answers; links to [owner-inbox](owner-inbox.md), [pr-watch](pr-watch.md), [pr-timer](pr-timer.md)), [agent-memory](agent-memory.md) (decisions, policies, okf), [cezar](cezar.md), [token-economy](token-economy.md) (model, session length, handoff cost).
 
 ## Facts
 - Linear team HOM; every change has an issue with „Kryteria akceptacji”. PR description: Polish, `Closes HOM-xx`.

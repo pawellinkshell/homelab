@@ -13,7 +13,7 @@ stale_after: "2027-02-18"
 Context „Finanse domowe” (`finance`) of domain papers-and-money. Generated facts: `generated.md`; rules: `invariants.yaml`; events: `events.yaml`; agent: `agent.yaml`.
 
 ## Facts
-- Stack facts (bank-sync, dokumenty, paragony, nakladka, Spliit) live in card [finance](../../../okf/finance.md); this card does not copy them.
+- Stack facts (bank-sync, dokumenty, paragony, nakladka, Spliit) live in card [finance](../../../okf/finance.md); this card does not copy them. Narrower parts (HOM-569): [finance-bank-sync](../../../okf/finance-bank-sync.md), [finance-loans](../../../okf/finance-loans.md), [finance-documents](../../../okf/finance-documents.md), [finance-receipts](../../../okf/finance-receipts.md).
 - Pivotal event „Transakcje pobrane z banku” = `finance.transactions.imported`: bank-sync at 05:30 writes `/opt/firefly/stan/eb-sync.json` after each pull (Homepage tile). Its consumers read the state file or poll the Firefly API; nothing is pushed.
 - Matching (`finance.transaction.matched`): `dokumenty` every 30 min reads the mail queue and the receipt queue, writes `external_url`, the Paperless field `Firefly` and `stan/dokumenty.json`.
 - No `manifest.json`: deploy by `ssh docker` (card [finance](../../../okf/finance.md)), so no pve-op deploy event is recorded for this stack.

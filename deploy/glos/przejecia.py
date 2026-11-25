@@ -382,7 +382,7 @@ def opis_pr(issue, dopisane, ha_zmiana):
         w.append(f"- „{tekst}” ×{licz} → `{wpis['przyklad']['intencja']}`")
     w += ["", "Po scaleniu: `app-deploy glos`"
           + (" i wgranie `ha-zdania/` do HA (krok właściciela, HOM-375)." if ha_zmiana else "."),
-          "", f"Closes {issue}", "", "🤖 Generated with [Claude Code](https://claude.com/claude-code)"]
+          "", f"Closes {issue}"]
     return "\n".join(w) + "\n"
 
 
