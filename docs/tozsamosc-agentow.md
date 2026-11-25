@@ -36,7 +36,7 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 | T7 | Ten sam `BRAMKA_TOKEN` w CT 103 i CT 104; bramka nie rozróżnia agentów | [HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592) |
 | T8 | Tokeny HA z prawami administratora: Speech-to-Phrase (widoczny w `docker inspect`) i `HA_ADMIN_TOKEN` bramki. Poprawione: `HA_ADMIN_TOKEN` ma wiersz w rejestrze; Speech-to-Phrase bez administratora nie działa (HA wymaga go do listy udostępnionych encji), decyzja o ryzyku w [HOM-619](https://linear.app/pawel-linkshell-homelab/issue/HOM-619) | [HOM-593](https://linear.app/pawel-linkshell-homelab/issue/HOM-593) |
 | T9 | Klucze OpenRouter Jev: rejestr wymieniał trzy miejsca, `docs/jev.md` dwa klucze; plik CT 104 nieopisany. Poprawione: oba opisy wymieniają cztery klucze z plikiem CT 104 | [HOM-594](https://linear.app/pawel-linkshell-homelab/issue/HOM-594) |
-| T10 | Agenci domenowi i wszystkie przebiegi Cezara dzielą konto `dev` i jego tokeny; profil nie ogranicza tokenów. Propozycja i log profilu: sekcja [Propozycja: tokeny zadań Cezara](#propozycja-tokeny-zadan-cezara-t10) | [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595) |
+| T10 | Agenci domenowi i wszystkie przebiegi Cezara dzielą konto `dev` i jego tokeny; profil nie ogranicza tokenów. Propozycja i log profilu: sekcja [Propozycja: tokeny zadań Cezara](#propozycja-tokeny-zadań-cezara-t10) | [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595) |
 
 ### Luki w rejestrze
 

@@ -257,6 +257,8 @@ class CezarRuns(unittest.TestCase):
         self.assertEqual(zh.run_events({**self.RUN, "task": "no area"}, cfg)[0]["data"]["profil"], "zmiana")
         self.assertEqual(zh.run_events({**self.RUN, "workflow": "nowy"}, cfg)[0]["data"]["profil"], "inny")
         self.assertEqual(zh.run_events(self.RUN, {})[0]["data"]["konto"], "nieznane")
+        qt = zh.run_events({**self.RUN, "workflow": "quick-task", "task": "Obszar: paperless"}, cfg)
+        self.assertEqual(qt[0]["data"]["profil"], "zmiana", "only homelab-pr resolves a domain agent")
 
     def test_profiles_consistent(self):
         """Every workflow file has a profile; every profile token and add-on is a known name."""
