@@ -57,6 +57,8 @@ ssh pve-op logs pve straznik-lacza-usb-wroc.service
 
 Na hoście to samo: `systemctl start straznik-lacza-usb-wroc.service` (albo `straznik-lacza --usb-wroc`). Komenda czyści stan, wpina kartę do bonda, ustawia ją jako aktywną i przez 5 min co 10 s sprawdza: brak `Tx status -71`, brak wzrostu `Link Failure Count`, karta nadal aktywna. Przy błędzie wyjmuje kartę znowu, wraca stan „USB wyłączona” i alert (kod 1). Przez ten czas przebiegi timera są pomijane (blokada pliku).
 
+**Metryki dla kafelka.** Co przebieg strażnik nadpisuje `/mnt/crucial/zrzuty-stan/lacze.json` (`644`, bez sekretów): dla każdej karty rola, nośna, prędkość, czy w bondzie i aktywna, `Link Failure Count`, liczba `Tx status -71` z 2 min, liczniki `rx/tx_bytes`, `rx/tx_errors`, `rx/tx_dropped`, `carrier_changes`; do tego `primary_reselect`, aktywna karta i stan „USB wyłączona”. Czyta go kafelek Homepage przez `metryki-stan` (CT 101). Brak katalogu (dysk Crucial odłączony) daje jeden wpis w dzienniku na dobę.
+
 **Alert.** Plik `/etc/straznik-lacza/webhook` (root, 0600) z adresem webhooka HA, tym samym co `GATUS_HA_WEBHOOK` w CT 109 (automatyzacja „Lenovo - łącze do routera” niżej przyjmuje `title` i `message`). Bez pliku alert zostaje tylko w dzienniku (`USB wyłączona: …`, priorytet `err`).
 
 ## Alert dla właściciela

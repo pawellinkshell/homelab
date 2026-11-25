@@ -101,6 +101,7 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         sl.SYS = os.path.join(self.tmp.name, "sys")
         sl.MISTRZ = {}
+        sl.METRYKI = os.path.join(self.tmp.name, "zrzuty-stan", "lacze.json")
         os.makedirs(sl.SYS)
         self.cmds = []
         self.logs = []
@@ -490,6 +491,29 @@ class Bond(Base):
             self.assertEqual(sl.main([]), 1)
         self.assertIn("link nic1", self.text())
         self.assertIn(f"link {PORT}", self.text())
+
+    def test_metrics_file_for_tile(self):
+        self.carrier("nic1")
+        self.enslave(PORT)
+        self.lfc(7)
+        os.makedirs(os.path.join(sl.SYS, "class", "net", PORT, "statistics"))
+        with open(os.path.join(sl.SYS, "class", "net", PORT, "statistics", "tx_errors"), "w") as f:
+            f.write("639198\n")
+        self.assertEqual(sl.main([]), 0)
+        with open(sl.METRYKI) as f:
+            m = json.load(f)
+        self.assertEqual(m["bond"], "bond0")
+        self.assertEqual([k["karta"] for k in m["karty"]], [PORT, "nic1"])
+        usb, nic1 = m["karty"]
+        self.assertEqual((usb["rola"], usb["aktywna"], usb["tx_errors"], usb["link_failure_count"], usb["tx71_2min"]),
+                         ("podstawowa", True, 639198, 7, 0))
+        self.assertEqual((nic1["rola"], nic1["usb"], nic1["tx71_2min"]), ("zapasowa", False, None))
+
+    def test_metrics_dir_missing_logs_once(self):
+        sl.METRYKI = "/proc/nie-ma/lacze.json"
+        sl.main([])
+        sl.main([])
+        self.assertEqual(self.text().count("metryki:"), 1)
 
     def test_bond_diagnostics(self):
         sl.MISTRZ = {PORT: "bond0"}

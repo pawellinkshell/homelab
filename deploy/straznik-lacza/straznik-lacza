@@ -64,6 +64,7 @@ INTERFACES = os.environ.get("STRAZNIK_INTERFACES", "/etc/network/interfaces")
 SYS = os.environ.get("STRAZNIK_SYS", "/sys")
 STAN = os.environ.get("STRAZNIK_STAN", "/var/lib/straznik-lacza/stan.json")
 PROC = os.environ.get("STRAZNIK_PROC", "/proc")
+METRYKI = os.environ.get("STRAZNIK_METRYKI", "/mnt/crucial/zrzuty-stan/lacze.json")  # kafelek Homepage
 WEBHOOK = os.environ.get("STRAZNIK_WEBHOOK", "/etc/straznik-lacza/webhook")   # adres webhooka HA (właściciel)
 CELE = ["192.168.51.1"]        # router; adresy na tym samym hoście (AdGuard .13) nic nie mówią o karcie
 PROG = 3                       # kolejne nieudane przebiegi (co minutę) przed pierwszą naprawą
@@ -528,6 +529,64 @@ def problem_podstawowej(stan, teraz, primary, bond, zapasowe):
     return "; ".join(powody) or None
 
 
+def odczyt(*czesci):
+    try:
+        with open(sciezka(*czesci)) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def liczba(*czesci):
+    v = odczyt(*czesci)
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+STATYSTYKI = ("rx_bytes", "tx_bytes", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "carrier_changes")
+
+
+def zapisz_metryki(stan, teraz, karty, bond, primary, kod):
+    """Stan kart dla kafelka Homepage (HOM-649): bez sekretów, nadpisywany co przebieg.
+    Brak katalogu (np. dysk Crucial odłączony) = tylko wpis w dzienniku raz na dobę."""
+    lfc = liczniki_awarii(bond) if bond else {}
+    aktywna = aktywna_karta(bond) if bond else None
+    wyl = (stan.get("usb_wylaczona") or {}).get("karta")
+    wynik = []
+    for k in karty:
+        usb = usb_karty(k) or stan.get("usb", {}).get(k)
+        wpis = {"karta": k, "rola": ("podstawowa" if k == primary else "zapasowa") if bond else "port mostka",
+                "usb": bool(usb), "istnieje": istnieje(k), "nosna": nosna(k),
+                "predkosc_mbps": liczba("class", "net", k, "speed"),
+                "w_bondzie": w_moscie(k, bond) if bond else None, "aktywna": aktywna == k if bond else None,
+                "wylaczona": k == wyl, "link_failure_count": lfc.get(k),
+                "tx71_2min": tx71(k, teraz - OKNO_TX71_S) if usb and istnieje(k) else None}
+        for st in STATYSTYKI:
+            wpis[st] = liczba("class", "net", k, "statistics", st) if st != "carrier_changes" \
+                else liczba("class", "net", k, "carrier_changes")
+        wynik.append(wpis)
+    dane = {"ts": int(teraz), "czas": czas(teraz), "kod": kod, "bond": bond,
+            "primary_reselect": (odczyt("class", "net", bond, "bonding", "primary_reselect") or "").split(" ")[0] or None
+            if bond else None,
+            "aktywna": aktywna, "usb_wylaczona": stan.get("usb_wylaczona"), "ostatni_ok": stan.get("ostatni_ok"),
+            "karty": wynik}
+    try:
+        os.makedirs(os.path.dirname(METRYKI), exist_ok=True)
+        tmp = METRYKI + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(dane, f, ensure_ascii=False, indent=1)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, METRYKI)
+        stan.pop("metryki_blad", None)
+    except OSError as e:
+        dzien = dt.date.fromtimestamp(teraz).isoformat()
+        if stan.get("metryki_blad") != dzien:
+            log(4, f"metryki: nie da się zapisać {METRYKI}: {e}")
+            stan["metryki_blad"] = dzien
+
+
 def zablokuj(czekaj=False):
     """Wyłączność strażnika i ręcznego powrotu. None = zajęte."""
     os.makedirs(os.path.dirname(STAN), exist_ok=True)
@@ -643,6 +702,7 @@ def main(argv):
         log(6, f"--proba: łącze {'OK' if kod == 0 else 'ZAPASOWE' if kod == 3 else 'BRAK'}; porty {porty}; "
                f"USB {[usb_karty(p) for p in porty]}; wyłączona {stan.get('usb_wylaczona')}")
     else:
+        zapisz_metryki(stan, teraz, list(MISTRZ), bond, primary, kod)
         zapisz(stan)
     return kod
 
