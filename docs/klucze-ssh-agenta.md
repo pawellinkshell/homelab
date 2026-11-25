@@ -56,7 +56,7 @@ Tak, ale nie w całości:
 | Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
 |---|---|---|---|---|
 | `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless-konto.py`, `sekret --host docker`, `wiedza-budowa` |
-| `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, tunel sejfu |
+| `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
 | `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="sudo -n /usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
 
@@ -64,7 +64,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 ## Plan wymiany bez przerwy w nocnych wdrożeniach
 
-Renowacja działa co 30 minut (`:07`, `:37`), testy działania o `:20` i `:50`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+Renowacja i `wiedza-budowa` działają co 30 minut (`:07`, `:37`), testy działania o `:20` i `:50`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
 Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta):
 
@@ -79,7 +79,7 @@ Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `c
 
 1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, wpis w `sudoers` tylko dla tego pliku, log każdego wywołania.
 2. Nowy klucz `id_ed25519_ct101_op`, wpis z wymuszonym poleceniem w CT 101, alias `docker-op`.
-3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg z `--proba` i jeden prawdziwy, potem następny.
+3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg próbny (`przejecia.py --proba`, `sprzatanie.py --sucho`, `zdarzenia-hostow --dry-run`; `wdroz.py` i `smoke.py` nie mają trybu próbnego, więc ręczne wywołanie dla jednego stosu i odczyt wyniku) i jeden prawdziwy, potem następny.
 4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
 
 ## Poza zakresem
