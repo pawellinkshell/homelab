@@ -6,3 +6,6 @@ documented:
   - id: never-reboot
     rule: Recovery is link, driver, usb steps only; at most 6 actions a day.
     enforced_by: test_straznik_lacza.py
+  - id: primary-stays-out
+    rule: A failing bond primary (USB) is removed from bond0 once with one alert and is never re-enslaved automatically; return only via straznik-lacza-usb-wroc.service (HOM-649).
+    enforced_by: test_straznik_lacza.py
