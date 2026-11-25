@@ -84,7 +84,7 @@ Sidecary Tailscale (`docs`, `finanse`, `poczta`, …) zostają do czasu przełą
 
 ## Gdzie jaki login { #gdzie-jaki-login }
 
-> **Stan:** 23 listopada 2026 r. ([HOM-407](https://linear.app/pawel-linkshell-homelab/issue/HOM-407)). Tylko loginy, **nigdy hasła**. Źródło prawdy dla dopisków „· login: …” na kafelkach panelu admina Homepage (`http://192.168.51.26:3000`); panel „Dom” (rodzina) loginów właściciela nie pokazuje. Loginy sprawdzone w repo i konfiguracji (kolumna „Źródło”); gdzie się nie dało, potwierdził właściciel (HOM-407). Nazwy wpisów w sejfie: [rejestr sekretów](sekrety.md#rejestr-sekretow).
+> **Stan:** 23 listopada 2026 r. ([HOM-407](https://linear.app/pawel-linkshell-homelab/issue/HOM-407)). Tylko loginy, **nigdy hasła**. Źródło prawdy dla dopisków „· login: …” na kafelkach panelu admina Homepage (`https://lab.home:3000`); panel „Dom” (rodzina) loginów właściciela nie pokazuje. Loginy sprawdzone w repo i konfiguracji (kolumna „Źródło”); gdzie się nie dało, potwierdził właściciel (HOM-407). Nazwy wpisów w sejfie: [rejestr sekretów](sekrety.md#rejestr-sekretow).
 
 | Usługa | Adres | Login właściciela | Wpis w Vaultwardenie | Za Pocket ID? | Źródło |
 |---|---|---|---|---|---|
@@ -212,7 +212,7 @@ Każda usługa zachowuje **lokalne konto awaryjne** (hasło w sejfie). Logowanie
 
 Homepage nie ma własnych kont, więc „konta” w panelu to dwa osobne panele i grupy w Pocket ID ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Grupę sprawdza oauth2-proxy przy jednym logowaniu: blok usługi w [`deploy/lab/Caddyfile`](https://github.com/pawellinkshell/homelab/blob/main/deploy/lab/Caddyfile) ma `import sso admin` albo `import sso admin,rodzina`. Kto jest zalogowany, ale nie ma grupy, dostaje „Brak dostępu”.
 
-| Grupa w Pocket ID | Kto | Panel admina `http://192.168.51.26:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
+| Grupa w Pocket ID | Kto | Panel admina `https://lab.home:3000` | Panel „Dom” `https://lab.home:3001` | Usługi bez logowania (Spliit, wizjer) | Cezar |
 |---|---|---|---|---|---|
 | `admin` | właściciel | tak | tak | tak | tak |
 | `rodzina` | Wiktoria | nie | tak | tak | nie |
@@ -222,7 +222,7 @@ Co jest na panelu „Dom”: skróty do aplikacji dla rodziny (Immich, Jellyfin,
 Stan 17.11.2026:
 
 - Panel „Dom” pod `https://lab.home:3001` wymaga jednego logowania z grupą `admin` albo `rodzina` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)); stary adres `http://192.168.51.26:3001` działa bez logowania (pokazuje tylko skróty, bez danych).
-- Panel admina zostaje tylko w domowej sieci po `http://`, jak dotąd. Logowanie grupą `admin` wymaga przeniesienia go na HTTPS (liczniki, przyciski Claude'a i wykresy wołają dziś adresy `http://`) i zamknięcia portu `3000` w LAN: [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337).
+- Panel admina pod `https://lab.home:3000` wymaga jednego logowania z grupą `admin`; konto z grupy `rodzina` dostaje „Brak dostępu” ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Liczniki menu, przyciski Claude'a i ASUS-a oraz wykresy idą wtedy przez `https://lab.home:8080` (hoststats) i `https://lab.home:8765` (claude-gate). Stary `http://192.168.51.26:3000` działa bez logowania, dopóki port `3000` w LAN nie zostanie zamknięty (po tygodniu działania).
 - Grupy i konto `wiktoria` w Pocket ID zakłada właściciel (*Administration → User Groups* i *Users*); passkey Wiktorii zapisuje się na jej iPhonie pod `https://lab.home:1411`.
 
 ## Bramka podglądu dla agentów

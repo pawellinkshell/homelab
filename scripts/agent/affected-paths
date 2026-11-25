@@ -22,7 +22,7 @@ strictest one: C/owner > B > A; "unknown" when no path was found.
     affected-paths HOM-391 [--json] [--log]     # issue text via scripts/agent/linear
     affected-paths [HOM-x] --text FILE          # issue text from a file ('-' = stdin)
 
---log writes one AFFECTED_PATHS event to the factory ledger (HOM-379,
+--log writes one planning.task.paths_computed event to the factory ledger (HOM-379,
 scripts/agent/zdarzenie or AFFECTED_PATHS_LOG_CMD). The ledger is optional: when the
 command is missing or fails, a warning goes to stderr and the result stands.
 
@@ -238,7 +238,7 @@ def log_event(issue, result):
     else:
         print("affected-paths: no ledger (HOM-379 zdarzenie missing); not logged", file=sys.stderr)
         return False
-    cmd += ["dodaj", "AFFECTED_PATHS", "--source", "affected-paths", "--data", data]
+    cmd += ["dodaj", "planning.task.paths_computed", "--source", "affected-paths", "--data", data]
     cmd += ["--issue", issue] if issue else []
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
@@ -255,7 +255,7 @@ def main(argv=None):
     p.add_argument("issue", nargs="?", help="HOM-xx (text read from Linear unless --text)")
     p.add_argument("--text", help="issue text from a file ('-' = stdin)")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--log", action="store_true", help="write an AFFECTED_PATHS ledger event")
+    p.add_argument("--log", action="store_true", help="write a planning.task.paths_computed ledger event")
     a = p.parse_args(argv)
     if a.issue and not ISSUE_RE.fullmatch(a.issue):
         p.error("issue must look like HOM-123")

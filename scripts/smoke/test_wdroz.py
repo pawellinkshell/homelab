@@ -98,8 +98,18 @@ class Wdroz(unittest.TestCase):
                          (0, ["app-deploy"]))
 
     def test_stack_without_smoke_warns(self):
-        self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [], stack="ezviz-proxy"),
-                         (0, ["app-deploy"]))
+        with mock.patch.dict(wdroz.smoke.STACKS):  # HOM-583: every stack has checks; drop one
+            del wdroz.smoke.STACKS["ezviz-proxy"]
+            self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [], stack="ezviz-proxy"),
+                             (0, ["app-deploy"]))
+
+    def test_smoke_container_check_is_not_repeated(self):
+        """HOM-583: when smoke already checked the containers, wdroz does not add its own row."""
+        rows = [{"stack": "beets", "check": "kontenery", "result": "PASS", "detail": "1 działa"}]
+        with mock.patch.object(wdroz.smoke, "run", return_value=rows), \
+                mock.patch.object(wdroz, "docker") as d:
+            self.assertEqual(wdroz.run_checks("beets"), rows)
+        d.assert_not_called()
 
     def test_ssh_timeout_does_not_roll_back_blindly(self):
         self.assertEqual(self.go({"app-deploy": (124, "")}, []), (124, ["app-deploy"]))
@@ -117,14 +127,15 @@ class Wdroz(unittest.TestCase):
             self.assertEqual(wdroz.main([]), 2)
             self.assertEqual(wdroz.main(["--help"]), 2)
 
-    def test_every_app_stack_has_smoke_or_reason(self):
+    def test_every_app_stack_has_smoke(self):
+        """HOM-583: no way out through NO_SMOKE any more (the full check is in test_smoke.py)."""
         import tomllib
         path = os.path.join(wdroz.smoke.HERE, "..", "..", "deploy", "pve-op", "policy.toml")
         with open(path, "rb") as f:
             stacks = tomllib.load(f)["apps"]["stacks"]
         self.assertIn("homepage", stacks)
-        for s in stacks:
-            self.assertTrue(s in wdroz.smoke.STACKS or s in wdroz.NO_SMOKE, s)
+        self.assertEqual([s for s in stacks if s not in wdroz.smoke.STACKS], [])
+        self.assertEqual(wdroz.NO_SMOKE, {})
 
 
 class Component(unittest.TestCase):
@@ -194,8 +205,10 @@ class Component(unittest.TestCase):
         self.assertIn("HOM-581", err)
 
     def test_component_without_smoke_relies_on_deploy(self):
-        rc, called, ev, err = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE)},
-                                      [], name="glances")
+        with mock.patch.dict(wdroz.smoke.STACKS):  # HOM-583: every component has checks; drop one
+            del wdroz.smoke.STACKS["glances"]
+            rc, called, ev, err = self.go({"deploy-diff": (0, self.DIFF), "deploy": (0, self.DONE)},
+                                          [], name="glances")
         self.assertEqual((rc, ev[0]["wynik"]), (0, "brak"))
         self.assertIn("pve-op deploy", err)
 

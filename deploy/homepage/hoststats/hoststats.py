@@ -46,7 +46,14 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# HOM-627: CT 109 runs in UTC and its /etc/localtime is mounted here, so every „HH:MM” on the tiles
+# (e.g. bank „pobrano” 04:30 instead of 05:30) was UTC. A POSIX rule for Polish time needs no zoneinfo
+# files (alpine image); an explicit TZ from compose still wins.
+os.environ.setdefault("TZ", "CET-1CEST,M3.5.0,M10.5.0/3")
+time.tzset()
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # moduły obok, także przy imporcie z testów
 import wykresy  # noqa: E402 — wykresy historii 24 h / 7 dni (HOM-243)
@@ -63,7 +70,7 @@ from dziedziny.podsumowanie import (  # noqa: E402
 from dziedziny.uslugi import (  # noqa: E402
     dom_render, fin_balances, fin_banks, fin_loans, fin_loans_summary, fin_render, health_render, mail_render,
     receipts_render, spliit_render, term_ha, term_render, term_rows)
-from dziedziny.wspolne import PANEL_ORIGIN, STAN_URL, db, logo_svg, stan_collector  # noqa: E402
+from dziedziny.wspolne import PANEL_ORIGINS, STAN_URL, cors, db, logo_svg, stan_collector  # noqa: E402
 
 # --- kafelki kontenerów LXC ------------------------------------------------------------
 # Nowy CT = wpis tutaj (scripts/checks/check_homepage.py czyta LXC_TILES z tego pliku) i kafelek w
@@ -85,7 +92,7 @@ def chart_page(path):
     """Strona z wykresami historii dla widżetu iframe panelu (HOM-243)."""
     limits = {"temp": (TEMP_WARM, TEMP_HOT), "batt": BATT_LOW, "lat": LATENCY_WARN, "disk": (DISK_WARN, DISK_CRIT)}
     hosts = [(h, HOST_NAMES.get(h, h), cfg["sleeps"]) for h, cfg in HOSTS.items()]
-    return wykresy.page(path, db, limits, hosts, PANEL_ORIGIN)
+    return wykresy.page(path, db, limits, hosts, " ".join(PANEL_ORIGINS))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -108,13 +115,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, fin_render())
         if parts == ["api", "finanse", "banki"]:
             # kafelki banków wstawia custom.js z przeglądarki (HOM-537), więc CORS jak przy /api/summary
-            return self._send(200, fin_banks(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
+            return self._send(200, fin_banks(), cors(self.headers.get("Origin")))
         if parts == ["api", "finanse", "salda"]:
             # salda kont z Firefly per bank i konto (HOM-539): kafelek Firefly (customapi) i lista z custom.js
-            return self._send(200, fin_balances(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
+            return self._send(200, fin_balances(), cors(self.headers.get("Origin")))
         if parts == ["api", "finanse", "kredyty"]:
             # kafelki kredytów wstawia custom.js (HOM-540), więc CORS jak przy /api/finanse/banki
-            return self._send(200, fin_loans(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
+            return self._send(200, fin_loans(), cors(self.headers.get("Origin")))
         if parts == ["api", "finanse", "kredyty", "razem"]:
             return self._send(200, fin_loans_summary())
         if parts == ["api", "zrzuty"]:
@@ -156,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, agents_render())
         if parts == ["api", "summary"]:
             # custom.js panelu czyta to z przeglądarki (inny port niż Homepage), stąd CORS tylko tutaj
-            return self._send(200, summary_render(), {"Access-Control-Allow-Origin": PANEL_ORIGIN, "Vary": "Origin"})
+            return self._send(200, summary_render(), cors(self.headers.get("Origin")))
         if len(parts) == 2 and parts[0] == "api" and parts[1] in HOSTS:
             return self._send(200, render(parts[1]))
         if parts == ["api", "updates", "systemy"]:

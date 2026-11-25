@@ -73,7 +73,17 @@ DLA_TITLE = 40               # znaków tytułu w wierszu
 def _short(text):
     text = " ".join(str(text or "?").split())
     return text if len(text) <= DLA_TITLE else text[:DLA_TITLE - 1] + "…"
-PANEL_ORIGIN = os.environ.get("HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.26:3000")
+# Panel admina działa pod dwoma adresami (HOM-337): http://192.168.51.26:3000 w LAN i
+# https://lab.home:3000 (Caddy w CT 107, grupa admin). HOSTSTATS_PANEL_ORIGIN = adresy po przecinku;
+# pierwszy to link „← panel”, wszystkie dostają CORS i mogą osadzać wykresy.
+PANEL_ORIGINS = tuple(o.strip() for o in os.environ.get(
+    "HOSTSTATS_PANEL_ORIGIN", "http://192.168.51.26:3000,https://lab.home:3000").split(",") if o.strip())
+PANEL_ORIGIN = PANEL_ORIGINS[0]
+
+
+def cors(origin):
+    """Nagłówki CORS dla custom.js panelu: Origin z listy wraca jako dozwolony, inny dostaje pierwszy adres."""
+    return {"Access-Control-Allow-Origin": origin if origin in PANEL_ORIGINS else PANEL_ORIGIN, "Vary": "Origin"}
 DOT = ("🟢", "🟡", "🔴")
 
 
