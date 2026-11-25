@@ -2,8 +2,8 @@
 type: Module
 description: Runs Claude Code agents on Linear tasks and PR reviews in an isolated container.
 domain: agent-factory
-code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**]
-docs: [deploy/cezar/README.md, docs/pr-review.md]
+code_refs: [deploy/cezar/**, scripts/cezar/**, .ai/cezar/config.json, .ai/cezar/host-op/**, .ai/cezar/tozsamosci.yaml]
+docs: [deploy/cezar/README.md, docs/pr-review.md, docs/tozsamosc-agentow.md]
 generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
 stale_after: "2027-02-11"
 ---
@@ -20,6 +20,7 @@ Related: [cezar-workflows](cezar-workflows.md) (workflow files, graphs, homelab-
 - Linear start without clicks (HOM-71): owner-made tracker automation (issue created, required label `agent`, `homelab-pr`, Autonomous, 5 min, grants comment + transition; `deploy/cezar/README.md` „Start bez klikania”). Only such runs write to Linear: comment with result, PR, cost, matrix; In Review after green CI. Hand-started runs write nothing.
 - Agent in CT 103 uses `cezar-api runs | show <id> | GET /runs/<id>` (login `claude-ct103`, `/api/v1/*` only; password in `~/.config/homelab/cezar-api`).
 - Archive (HOM-410): Cezar never archives runs itself. `scripts/cezar/archiwizuj [--godziny 24] [--tak]` (dry run by default) archives done/failed/cancelled runs finished ≥ 24 h ago via `POST /runs/<id>/archive`; timer `ct103-cezar-archiwizuj` in CT 103 daily 04:20 (HOM-418), journal `ct103-zadanie@cezar-archiwizuj`. Archived runs stay in `GET /runs` (`archived: true`), so `pr-review` run counting is unchanged; undo with body `{"archived": false}`. Most `failed` runs are pr-review verdict FAIL, not crashes.
+- Identity (HOM-595, audit T10): every run is OS account `dev` with every CT 104 token; target tokens per profile (`recenzent` read-only GitHub, `diagnoza` only `pve-diag`, `zmiana` + own domain add-ons) live only in `.ai/cezar/tozsamosci.yaml`, plan in `docs/tozsamosc-agentow.md`. Ledger Cezar events carry `konto`/`profil`/`tokeny_rozdzielone`; a new workflow needs a profile there (test `test_profiles_consistent`).
 - `cezar-repo-sync` timer (5 min) pulls `main` and restarts Cezar on `.ai/cezar/` change; also installs Jev gate files and `hostop.py`.
 - `cezar-repo-sync` also runs `cezar-mcp-przegladarka`: registers MCP `przegladarka` (agent browser, see [agent-browser](agent-browser.md)) in `~dev/.claude.json` when `~dev/.config/homelab/bramka-token` exists (HOM-256).
 - `ssh pve-op deploy cezar` installs files per `deploy/cezar/manifest.json` (not `cezar-api`, not Jev gate files).

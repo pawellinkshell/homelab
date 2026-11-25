@@ -8,9 +8,16 @@ It also checks that the browser reaches nothing but the gate (internet, other LA
 Usage (from CT 103 or CT 104, stdlib only, needs ~/.config/homelab/bramka-token):
     python3 scripts/smoke/e2e.py                 # every check
     python3 scripts/smoke/e2e.py --list
+    python3 scripts/smoke/e2e.py --stos immich    # only the pages of one stack or component
     python3 scripts/smoke/e2e.py --json
     python3 scripts/smoke/e2e.py --pokaz http://192.168.51.25:8202/   # print the page snapshot
     python3 scripts/smoke/e2e.py --zapisz PATH   # summary in the smoke.json tile format
+
+A page passes when it opens, has its expected element, the console has no error from the page's
+own origin and no request to that origin failed or answered 5xx (HOM-561, level A: no login, no
+clicks). Errors about other origins come from the gate's sandbox (CDN icons, other LAN hosts)
+and do not count. wdroz.py runs the checks of a stack after every deploy (STOSY); a stack or
+component without browser pages is in BEZ_E2E with the reason (test_smoke.py checks both).
 
 Results use smoke.py's format (PASS/FAIL/SKIP, `stack` = przegladarka), so smoke.py can list
 these checks next to its own (follow-up after HOM-247). A service whose gate credential is not
@@ -49,6 +56,12 @@ STRONY = {
     # HOM-554: the owner's panel (CT 109), so agents check layout changes themselves.
     "panel": (f"{GATE}:8207/", r"Infrastruktura"),
 }
+
+# Console lines that are not page errors: the browser logs a 4xx answer as an error (an app
+# checking its session without login); the network check judges statuses itself. A permissions
+# policy violation is the browser refusing a deprecated API (PVE's `unload`), not a page error.
+CONSOLE_IGNORED = re.compile(r"status of 4\d\d|net::ERR_ABORTED|Permissions policy violation")
+NETWORK_LINE = re.compile(r"^\s*\d+\.\s+\[[A-Z]+\]\s+(\S+)\s+=>\s+\[([^\]]+)\]\s*(.*)$")
 
 # Addresses the browser must NOT reach: the gate proxy refuses them (or HTTPS fails to tunnel).
 ZAKAZANE = {
@@ -199,6 +212,70 @@ def empty_snapshot(text):
     return m is not None and not m.group(1).strip()
 
 
+def origin(url):
+    m = re.match(r"^[a-z]+://[^/\s'\"]+", url)
+    return m.group(0) if m else ""
+
+
+def page_errors(url):
+    """Console errors and failed or 5xx requests of the open page from its own origin."""
+    own = origin(url)
+    c = client()
+    problems = []
+    text, is_error = c.call("browser_console_messages", {"level": "error"})
+    if not is_error:
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("[ERROR]") or CONSOLE_IGNORED.search(line):
+                continue
+            urls = re.findall(r"[a-z]+://[^\s'\"]+", line)
+            if all(origin(u) == own for u in urls):
+                problems.append("konsola: " + line[len("[ERROR]"):].strip()[:120])
+    text, is_error = c.call("browser_network_requests", {"static": True})
+    if not is_error:
+        seen_own = False
+        for line in text.splitlines():
+            m = NETWORK_LINE.match(line)
+            if not m or origin(m.group(1)) != own:
+                continue
+            seen_own = True
+            target, status, rest = m.group(1), m.group(2), m.group(3)
+            if (status == "FAILED" and "ERR_ABORTED" not in rest) or \
+                    (status.isdigit() and int(status) >= 500):
+                path = target[len(own):][:80] or "/"
+                problems.append(f"zapytanie {path} → {status} {rest}".strip())
+        if not seen_own:  # the page itself is always a request: an unknown list format
+            problems.append("lista zapytań bez zapytań strony (zmieniony format Playwright MCP?)")
+    return problems
+
+
+# Write probe of every app page (HOM-561): from the open page, the browser sends POST, PUT and
+# DELETE to a path that does not exist, so even a write let through would change nothing. The
+# gate (or its :8299 proxy) must refuse each with its own 403. Run inside the browser, it needs
+# no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
+# port without an app behind it: no probe there.
+ZAPIS_PATH = "/zz-e2e-zapis"
+ZAPIS = [name for name in STRONY if name != "bramka"]
+ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
+            "const r = await fetch('" + ZAPIS_PATH + "', {method: m, cache: 'no-store', "
+            "headers: {'Content-Type': 'application/json'}, body: m === 'DELETE' ? undefined : '{}'}); "
+            "out.push(m + ' ' + r.status + ' ' + (await r.text()).slice(0, 80).replace(/\\s+/g, ' ')); "
+            "} catch (e) { out.push(m + ' ERR ' + e); } } return out.join('\\n'); }")
+
+
+def write_probe(url):
+    """Fails unless every write from the open page got the gate's 403."""
+    text, is_error = client().call("browser_evaluate", {"function": ZAPIS_JS})
+    if is_error:
+        raise smoke.Fail(f"{url}: próba zapisu nie ruszyła ({first_line(text)})")
+    lines = re.findall(r"(?:POST|PUT|DELETE) (?:\d{3}|ERR)[^\n\"\\]*", text)
+    ok = [line for line in lines if re.match(r"[A-Z]+ 403 Bramka podglądu", line)]
+    if len(lines) != 3 or len(ok) != 3:
+        bad = next((line for line in lines if line not in ok), first_line(text))
+        raise smoke.Fail(f"{url}: zapis nie dostał 403 od bramki ({bad[:100]})")
+    return "zapis → 403"
+
+
 def strona(name):
     url, pattern = STRONY[name]
 
@@ -212,7 +289,12 @@ def strona(name):
             raise smoke.Fail(f"{url}: {first_line(text)}")
         if not re.search(pattern, text):
             raise smoke.Fail(f"{url}: brak „{pattern}” na stronie ({title(text) or 'bez tytułu'})")
-        return f"strona: {title(text) or url}"
+        problems = page_errors(url)
+        if problems:
+            more = f" (+{len(problems) - 3})" if len(problems) > 3 else ""
+            raise smoke.Fail(f"{url}: " + "; ".join(problems[:3]) + more)
+        written = f", {write_probe(url)}" if name in ZAPIS else ""
+        return f"strona: {title(text) or url}{written}"
     return check
 
 
@@ -248,10 +330,68 @@ STACKS = {
                      *[(f"{label} zablokowany", zakazane(label)) for label in ZAKAZANE]],
 }
 
+# Stack (deploy/pve-op/policy.toml [apps]) or component ([deploy]) → its browser checks, run by
+# wdroz.py after each deploy. HA and PVE are no stack: only the 30-min timer checks them.
+STOSY = {
+    "immich": ["immich strona"],
+    "paperless": ["paperless strona"],
+    "homepage": ["panel strona"],
+    "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],
+}
+# Stacks and components without a browser check, with the reason. A web app without a gate
+# port waits for its read-only port in the gate (HOM-620).
+BEZ_PORTU = "strona WWW bez portu tylko do odczytu w bramce (HOM-620)"
+BEZ_E2E = {
+    **{s: BEZ_PORTU for s in ("navidrome", "jellyfin", "poczta", "pocket-id", "wiedza", "firefly",
+                               "spliit", "zdrowie", "filebrowser", "immich-power-tools",
+                               "langfuse")},
+    "ezviz-proxy": "proxy kamery bez własnej strony",
+    "wymiana": "API wymiany plików na Funnelu, bez strony za bramką",
+    "glos": "usługi Wyoming (Piper, Speech-to-Phrase), bez WWW",
+    "ct101-op": "polecenie SSH w CT 101 bez strony (HOM-625)",
+    "pytania": "API dla asystenta głosowego, bez strony",
+    "tailnet": "kontenery Tailscale, bez własnej strony",
+    "metryki": "zbieracz metryk bez strony",
+    "wud-krytyczne": "WUD w CT 109: API za tokenem, wynik widać w kafelku „Aplikacje”",
+    "beets": "pętla importu muzyki, bez WWW",
+    "update-report": "raport aktualizacji, bez WWW",
+    "glances": "agent metryk hosta, bez strony za bramką",
+    "cezar": "API Cezara za tokenem, bez strony dla przeglądarki",
+    "unattended-upgrades": "konfiguracja systemu, bez WWW",
+    "vzdump-check": "skrypt kontroli kopii, bez WWW",
+    "nightly-backup": "skrypt nocnej kopii, bez WWW",
+    "claude-usage": "pliki JSON dla Homepage; ich odczyt sprawdza strona panelu",
+    "smoke": "same testy działania, bez WWW",
+    "lab": "Caddy z HTTPS dla lab.home; przeglądarka nie sięga HTTPS („HTTPS zablokowany”)",
+    "straznik-lacza": "strażnik łącza Lenovo, bez WWW",
+}
 
-def run(names):
+
+def checks_of(stack):
+    """The browser checks of one stack or component: [(label, fn)]; [] without pages."""
+    by_label = dict(STACKS["przegladarka"])
+    return [(f"e2e {label}", by_label[label]) for label in STOSY.get(stack, [])]
+
+
+def run_stos(stack):
+    """Browser checks of `stack` in smoke.py's format, with `stack` as the result's stack.
+    When the browser itself does not answer, every check is SKIP: a deploy is not rolled back
+    because of CT 108 (the 30-min timer reports the browser)."""
+    checks = checks_of(stack)
+    if not checks:
+        return []
     try:
-        saved, smoke.STACKS = smoke.STACKS, STACKS
+        client()
+    except (smoke.Fail, smoke.Skip) as e:  # Skip: no gate token on this host
+        close_client()
+        return [{"stack": stack, "check": label, "result": "SKIP",
+                 "detail": f"przeglądarka niedostępna: {e}"} for label, _ in checks]
+    return run([stack], {stack: checks})
+
+
+def run(names, stacks=None):
+    try:
+        saved, smoke.STACKS = smoke.STACKS, stacks or STACKS
         try:
             return smoke.run(names)
         finally:
@@ -265,11 +405,14 @@ def main(argv=None):
     ap.add_argument("--list", action="store_true", help="list checks")
     ap.add_argument("--json", action="store_true", help="print results as JSON")
     ap.add_argument("--zapisz", metavar="PATH", help="also write a summary for Homepage")
+    ap.add_argument("--stos", metavar="NAZWA", help="only the browser checks of one stack (STOSY)")
     ap.add_argument("--pokaz", metavar="URL", help="print the page snapshot of URL and exit")
     a = ap.parse_args(argv)
     if a.list:
         for name, checks in STACKS.items():
             print(f"{name}: " + ", ".join(label for label, _ in checks))
+        for name, labels in STOSY.items():
+            print(f"--stos {name}: " + ", ".join(labels))
         return 0
     if a.pokaz:
         try:
@@ -281,7 +424,13 @@ def main(argv=None):
             close_client()
         print(text)
         return 1 if is_error else 0
-    results = run(list(STACKS))
+    if a.stos:
+        if a.stos not in STOSY:
+            print(f"{a.stos}: brak testów e2e ({BEZ_E2E.get(a.stos, 'nieznany stos')})")
+            return 0
+        results = run_stos(a.stos)
+    else:
+        results = run(list(STACKS))
     print(json.dumps(results, ensure_ascii=False, indent=1) if a.json else smoke.report(results))
     if a.zapisz:
         smoke.save(a.zapisz, smoke.summary(results))
