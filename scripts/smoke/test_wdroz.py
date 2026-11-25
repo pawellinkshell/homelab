@@ -18,7 +18,32 @@ UP = "homepage\tUp 2 minutes (healthy)\nhoststats\tUp 2 minutes"
 INSTALLED = "installed 1 file(s); previous versions in /var/lib/pve-op/backup/app-homepage/x\n"
 
 
+def setUpModule():
+    """No test opens the agent browser: the stack's e2e checks are [] unless a test sets them."""
+    p = mock.patch.object(wdroz.e2e, "run_stos", return_value=[])
+    p.start()
+    unittest.addModuleCleanup(p.stop)
+
+
 class Wdroz(unittest.TestCase):
+    def test_e2e_fail_rolls_back_like_smoke(self):
+        """HOM-561: a ❌ of the stack's browser check after deploy is a rollback."""
+        bad = [{"stack": "homepage", "check": "e2e panel strona", "result": "FAIL",
+                "detail": "konsola: TypeError"}]
+        with mock.patch.object(wdroz.e2e, "run_stos", side_effect=[bad] * 3 + [[]]) as r:
+            rc, called = self.go({"app-deploy": (0, INSTALLED), "app-rollback": (0, "rolled back")},
+                                 [PASS] * 4)
+        self.assertEqual((rc, called), (1, ["app-deploy", "app-rollback"]))
+        self.assertEqual(r.call_args.args, ("homepage",))
+        self.assertEqual(self.events[-1]["bledy"], ["homepage/e2e panel strona"])
+        self.assertEqual(self.events[-1]["po_wycofaniu"], "ok")
+
+    def test_e2e_skip_never_rolls_back(self):
+        skip = [{"stack": "homepage", "check": "e2e panel strona", "result": "SKIP",
+                 "detail": "przeglądarka niedostępna"}]
+        with mock.patch.object(wdroz.e2e, "run_stos", return_value=skip):
+            self.assertEqual(self.go({"app-deploy": (0, INSTALLED)}, [PASS]), (0, ["app-deploy"]))
+
     def setUp(self):
         p = mock.patch.object(wdroz, "ledger", side_effect=self.events.append)
         self.events.clear()

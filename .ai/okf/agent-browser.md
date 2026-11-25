@@ -4,7 +4,7 @@ description: Headless Chromium (Playwright MCP) for agents that sees only the re
 domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T10:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
 stale_after: "2027-02-12"
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -18,7 +18,7 @@ stale_after: "2027-02-12"
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
 - Pages: Paperless, PVE and HA UIs log in with their own form + session cookie, and the gate drops cookies, so the browser sees their login page; read their data via the API (see [agent-gate](../cezar/services/bramka/card.md)). Immich UI ignores `x-api-key`: the SvelteKit app checks its own auth cookie client-side and redirects to `/auth/login` (HOM-310), so the agent sees the Immich login page; read photos via `/api/...`.
 - `browser_navigate` writes its snapshot to a file inside the container (`/tmp/wyniki`); call `browser_snapshot` (no `filename`) to get it inline.
-- E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. `smoke.py` loads it as stack `przegladarka` (30-min `smoke.json` tile, `deploy/smoke` installs `e2e.py`). Known parked failures go under `oczekiwane` in `scripts/smoke/smoke.json` (FAIL shown as SKIP; empty since HOM-310). Client-side apps render after load: `navigate()` re-snapshots up to `RENDER_WAIT` (10 s) while the tree is empty; MCP users do the same (wait, then `browser_snapshot`). Cezar (CT 104) gets the MCP server from `deploy/cezar/cezar-mcp-przegladarka` (run by `cezar-repo-sync`, needs `~dev/.config/homelab/bramka-token`) (HOM-256).
+- E2E smoke: `scripts/smoke/e2e.py` (stack `przegladarka`, smoke.py result format): start page of each gate service shows an expected element (503 „brak danych logowania” = SKIP) and three escape attempts are refused. `smoke.py` loads it as stack `przegladarka` (30-min `smoke.json` tile, `deploy/smoke` installs `e2e.py`). HOM-561 level A: a page also fails on a console error or a failed/5xx request from its own origin (`page_errors`; other origins = sandbox, 4xx, `ERR_ABORTED` and permissions-policy lines ignored); no clicks, no login. `STOSY` maps stack/component → checks, `e2e.py --stos <x>` runs one, `wdroz.py` runs it every attempt after deploy (❌ = rollback, browser down = SKIP); `BEZ_E2E` gives the reason for every other `[apps]` stack and `[deploy]` component (`test_smoke.py` E2eCoverage). Known parked failures go under `oczekiwane` in `scripts/smoke/smoke.json` (FAIL shown as SKIP; empty since HOM-310). Client-side apps render after load: `navigate()` re-snapshots up to `RENDER_WAIT` (10 s) while the tree is empty; MCP users do the same (wait, then `browser_snapshot`). Cezar (CT 104) gets the MCP server from `deploy/cezar/cezar-mcp-przegladarka` (run by `cezar-repo-sync`, needs `~dev/.config/homelab/bramka-token`) (HOM-256).
 
 ## Do
 0. Visual acceptance is the agent's job (owner 2026-11-24, HOM-554): screenshots at 1440 and 390 px (`browser_resize` 1440×900 / 390×844, `browser_take_screenshot` with `fullPage`), attached to the issue (Linear `prepare_file_upload`). Never park a „make a screenshot” ask on the owner; if the page is out of reach, open an issue to bring it behind the gate.
@@ -26,7 +26,7 @@ stale_after: "2027-02-12"
 2. Interact by `ref` from the snapshot (`browser_click`, `browser_type`); read again with `browser_snapshot`.
 3. Close with `browser_close` when done (frees the context).
 4. Without MCP (scripts, Cezar): `python3 scripts/smoke/e2e.py --pokaz <url>` prints the snapshot.
-5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`; the `:8299` proxy regex `820[0-4]` and `e2e.py` test need the new port.
+5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`, map its stack in `STOSY` (and drop it from `BEZ_E2E`); the `:8299` proxy regex `820[0-4]` and `e2e.py` test need the new port.
 
 ## Don't
 - No screenshots by default (layout tickets excepted, see Do 0): a snapshot costs ~1–5k tokens as text, a screenshot ~1.5k tokens per image and tells less. Take `browser_take_screenshot` only when the look itself is the question (layout, colours), at most one per page, and say why.
