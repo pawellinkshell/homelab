@@ -47,12 +47,13 @@ only logs changes):
 
 Layers: 1) every token matches a strict character set, no shell is ever used (argv lists);
 2) allow list from /etc/pve-op/policy.toml; 3) deny list in this file (checked after the
-allow list, cannot be overridden by policy); 4) mode, daily limit, lock, preconditions.
+allow list, cannot be overridden by policy); 4) mode, daily limit, lock (a busy lock is
+waited for up to LOCK_WAIT_S, HOM-641), preconditions.
 
 Files: /etc/pve-op/policy.toml, /etc/pve-op/mode ("shadow" | "enforce", missing = shadow),
 /etc/pve-op/disabled (exists = refuse everything), /var/log/pve-op.jsonl,
 /var/lib/pve-op/state.json (daily counter), /var/lib/pve-op-status/summary.json (Homepage tile,
-no command output), /run/pve-op.lock. Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
+no command output), /run/pve-op.lock (holds the holder's request, pid, since). Deploy: /var/lib/pve-op/repo.git (bare mirror, fetched
 from GitHub with the read-only deploy key /etc/pve-op/deploy_key), /var/lib/pve-op/backup/
 (previous file versions; self-update: backup/pve-op/).
 Exit codes: 0 ok (or shadow), 2 usage, 3 denied, 4 precondition failed, other = command rc.
@@ -75,6 +76,10 @@ LOG_FILE = "/var/log/pve-op.jsonl"
 STATE_FILE = "/var/lib/pve-op/state.json"
 SUMMARY_FILE = "/var/lib/pve-op-status/summary.json"  # public (0644, dir 0755) view for the Homepage tile; /var/lib/pve-op stays 0700 (HOM-176)
 LOCK_FILE = "/run/pve-op.lock"
+# HOM-641: a busy lock is waited for (changing ops and git reads), then denied as before.
+# 90 s, not more: agent shells kill a call after 120 s by default.
+LOCK_WAIT_S = 90
+LOCK_POLL_S = 0.5
 
 # Callers allowed over SSH (CT 103 claude, CT 104 cezar). authorized_keys from= is the main check.
 SSH_CALLERS = {"192.168.51.15", "192.168.51.16"}
@@ -1747,11 +1752,10 @@ def main(argv=None, now=None):
     if not p["mutating"] and not p.get("git"):
         return execute(p, entry)
 
-    lock = open(LOCK_FILE, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return finish(entry, 3, "denied: another pve-op operation is running")
+    lock, holder = take_lock(entry)
+    if lock is None:
+        return finish(entry, 3, f"denied: another pve-op operation is running: {holder}; "
+                                f"waited {LOCK_WAIT_S} s")
     try:
         if p["mutating"]:
             try:
@@ -1782,6 +1786,56 @@ def main(argv=None, now=None):
             return finish(entry, 0, "shadow", decision="shadow", commands=p["commands"])
         return execute(p, entry)
     finally:
+        release_lock(lock)
+
+
+def take_lock(entry):
+    """Exclusive pve-op lock, waiting up to LOCK_WAIT_S (HOM-641).
+
+    Returns (file, None) when taken; the holder (request, pid, since) is written into the
+    file so a waiting call can name it. Returns (None, holder text) after the limit.
+    The file is opened without truncation: "w" would wipe the holder's record."""
+    lock = os.fdopen(os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    deadline = time.monotonic() + LOCK_WAIT_S
+    told = False
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                holder = lock_holder(lock)
+                lock.close()
+                return None, holder
+            if not told:
+                print(f"pve-op: waiting up to {LOCK_WAIT_S} s for the lock, held by "
+                      f"{lock_holder(lock)}", file=sys.stderr, flush=True)
+                told = True
+            time.sleep(LOCK_POLL_S)
+    lock.seek(0)
+    lock.truncate()
+    lock.write(json.dumps({"request": entry.get("request", ""), "pid": os.getpid(),
+                           "since": dt.datetime.now().astimezone().isoformat(timespec="seconds")}))
+    lock.flush()
+    return lock, None
+
+
+def lock_holder(lock):
+    """Who holds the lock, from its record: 'deploy bramka (pid 12, since <iso time>)'."""
+    try:
+        lock.seek(0)
+        rec = json.loads(lock.read() or "{}")
+        return f"{rec['request'] or '?'} (pid {rec['pid']}, since {rec['since']})"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "an unknown operation"
+
+
+def release_lock(lock):
+    """Clear the holder record, then release (closing drops the flock)."""
+    try:
+        lock.seek(0)
+        lock.truncate()
+    finally:
         lock.close()
 
 
@@ -1793,18 +1847,19 @@ def can_i(toks, pol, now, entry):
     try:
         p = plan(toks, pol, now)
         if (p.get("component") or p.get("stack")) and p.get("git"):
-            with open(LOCK_FILE, "w") as lock:  # the mirror fetch: same lock as a real call
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except OSError:
-                    return finish(entry, 1, "another pve-op operation is running; try again",
-                                  summary=False)
+            lock, holder = take_lock(entry)  # the mirror fetch: same lock as a real call
+            if lock is None:
+                return finish(entry, 1, f"another pve-op operation is running: {holder}; "
+                                        f"waited {LOCK_WAIT_S} s, try again", summary=False)
+            try:
                 commit = fetch_main()
                 if p.get("component"):
                     validate_manifest(load_manifest(commit, p["component"]), p["component"],
                                       pol, now if p["op"] == "deploy" else None)
                 else:
                     validate_app_manifest(load_manifest(commit, p["stack"]), p["stack"], pol)
+            finally:
+                release_lock(lock)
     except Usage as e:
         return finish(entry, 2, f"usage: {e}", summary=False)
     except Deny as e:
