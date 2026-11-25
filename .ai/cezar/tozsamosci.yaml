@@ -22,7 +22,7 @@ tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
 # or `domena/<domain>`; nothing resolved → profile `zmiana`. Unknown workflow → `inny`.
 profile:
   recenzent:
-    workflows: [pr-review]
+    workflows: [pr-review, pr-review-b]
     tokeny: [gh-odczyt-ct104, openrouter-jev-ct104, claude-subskrypcja]
     tokeny_rozdzielone: false
   ocena:
