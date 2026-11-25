@@ -437,7 +437,7 @@ def _tree_copy_rule(name, args, guests):
     if name == "ln":  # `ln -s /opt /tmp/o; tar ch /tmp/o`: a link to the whole tree hides it from this rule
         root = next((r for a in _positional(args) for r in _resolve(a, _here(guests)) if r in TREE_ROOTS), None)
         return f"link to the whole {root} tree (HOM-495)" if root else None
-    if name in ("docker", "podman") and _positional(args)[:1] == ["cp"]:  # `docker cp` copies directories
+    if name in ("docker", "podman") and "cp" in args:  # `docker [-H x] cp` copies directories (fail-safe: any `cp`)
         name, args = "cp", ["-r"] + args[args.index("cp") + 1:]
     copier = name in TREE_COPIERS or name in ("cpio", "pax") or name == "cp" and any(
         a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args)
@@ -695,7 +695,16 @@ def _segment_rule(words, piped, guests, depth):
             return "xargs builds the command from its input"
     if name not in RUNNERS:
         return None
-    guests.start_known = False  # `pct exec`, `chroot`, `docker exec` … start in their own directory (HOM-495)
+    # `pct exec`, `chroot`, `docker exec` … start in their own directory: for the inner command only the
+    # start directory `/` is possible again; the caller's `cd … &&` chain still holds afterwards (HOM-495).
+    known, guests.start_known = guests.start_known, False
+    try:
+        return _runner_rule(name, w, piped, guests, depth)
+    finally:
+        guests.start_known = known
+
+
+def _runner_rule(name, w, piped, guests, depth):
     if name == "find" and not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in w):
         return None
     inner = None  # where the inner command starts, when the runner's syntax makes it certain
@@ -806,6 +815,8 @@ def _text_rule_one(cmd, guests, depth=0):
             w, _ = strip_wrappers(words)
             if _chdir(w, guests) and joined and not subshell:
                 guests.start_known = True
+            elif not joined:  # `cd /bad && a; b` or `… || b`: b may run in the start directory
+                guests.start_known = False
             name = os.path.basename(w[0]) if w else ""
             if name in SHELLS and re.search(r"\$\((curl|wget)\b|`\s*(curl|wget)\b", cmd):
                 return "shell running downloaded code"

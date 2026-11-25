@@ -126,6 +126,8 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- bash -c 'sh -c \"cd /tmp && true\"; tar c opt'", "sudo sh -c 'cd /tmp && pct exec 109 -- tar c opt'",
         "sudo pct exec 109 -- bash -c 'cd /tmp && cd -; tar c opt'", "sudo pct exec 109 -- bash -c 'pushd /tmp && popd; tar c opt'",
         "sudo pct exec 109 -- sh -c 'ln -s /opt /tmp/o && tar ch /tmp/o'", "sudo pct exec 109 -- docker cp /opt homepage:/tmp/o",
+        "sudo pct exec 109 -- bash -c 'cd /nonexistent && true; tar c opt'", "sudo pct exec 109 -- bash -c 'cd /nonexistent && true || tar c opt'",
+        "sudo pct exec 109 -- docker -H unix:///run/docker.sock cp /opt homepage:/tmp/o",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -168,6 +170,7 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 101 -- sh -c 'cd /opt/homepage && tar czf /tmp/h.tgz .'",
         "sudo pct exec 101 -- sh -c 'cd /opt/homepage && cp -r . /tmp/h 2>&1'",
         "sudo pct exec 101 -- ln -s /opt/homepage/docker-compose.yml /tmp/h.yml",
+        "sudo pct exec 101 -- sh -c 'cd /opt/homepage && docker compose pull && tar czf /tmp/h.tgz .'",
     ]
 
     def test_stop(self):
