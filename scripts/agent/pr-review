@@ -51,6 +51,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import cezar_przebieg  # noqa: E402  HOM-631: shared reader of the run's events
+
 GH = os.environ.get("PR_REVIEW_GH", os.path.expanduser("~/.local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pr-etykiety"))
 CEZAR = os.environ.get("PR_REVIEW_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
@@ -388,18 +391,7 @@ def wait(run_id):
 def review_text(run_id):
     """Last agent message that carries a verdict, from the run's SSE event history."""
     raw = cezar("GET", "/runs/%s/events" % run_id, allow_timeout=True)
-    texts = []
-    for blk in raw.split("\n\n"):
-        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
-        try:
-            e = json.loads(data)
-        except ValueError:
-            continue
-        item = e.get("item") or {}
-        if e.get("type") == "item.completed" and item.get("kind") == "message":
-            texts.append(item.get("text") or "")
-    hits = [t for t in texts if "VERDICT:" in t]
-    return hits[-1] if hits else "(no review text in the run events)"
+    return cezar_przebieg.last_marked(raw, "VERDICT:", "(no review text in the run events)")
 
 
 def text_verdict(text, sha):
