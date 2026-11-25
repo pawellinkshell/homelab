@@ -83,9 +83,7 @@ def wiersz(name, policy, smoke, am, permissions):
     smk = lampa("ok", f"{checks} " + ("kontrola" if checks == 1 else "kontrole" if checks < 5 else "kontroli")) \
         if checks else lampa("brak", "brak")
     cls = am.classify(f"deploy/{name}/plik")
-    if cls == "B":
-        dzis = lampa("czesc", "agent; compose i Dockerfile: Ty")
-    elif cls == "A":
+    if cls in ("A", "B"):
         dzis = lampa("ok", "agent")
     else:
         dzis = lampa("ty", "Ty")

@@ -25,11 +25,6 @@ def mod(name, status="modified", **kw):
     return {"filename": name, "status": status, **kw}
 
 
-def fetch_from(base, head):
-    """A fetch() for file_reasons: dicts path -> text; a missing path cannot be read."""
-    return lambda path, side: {"base": base, "head": head}[side].get(path)
-
-
 # Fake gh: answers from $FAKE_DIR/*.json, records merge calls.
 FAKE_GH = r"""#!/usr/bin/env python3
 import os, sys
@@ -72,44 +67,56 @@ def ledger(path):
 
 class UnitTest(unittest.TestCase):
     def test_class_a(self):
+        # nothing live (HOM-584)
         for p in ("docs/index.md", "docs/notatki-proxmox/x.md", "README.md", "mkdocs.yml",
-                  "scripts/finanse/paragony.py", "scripts/README.md", "scripts/agent2/x"):
+                  "scripts/finanse/paragony.py", "scripts/README.md", "scripts/agent2/x",
+                  "scripts/checks/test_check_okf.py", "x/README.md",
+                  ".ai/okf/agent-workflow.md", ".ai/okf/index.md", ".ai/okf-format.md",
+                  ".ai/index.md", ".ai/cezar/domains/agent-factory.yaml",
+                  ".ai/cezar/services/paperless/card.md", ".ai/cezar/services/paperless/generated.md",
+                  ".ai/cezar/services/paperless/events.yaml", ".ai/cezar/services/paperless/agent.yaml",
+                  ".ai/cezar/services/paperless/invariants.yaml"):
             self.assertEqual(am.classify(p), "A", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [], p)
         self.assertEqual(am.file_reasons([mod("docs/a.md"), mod("scripts/x.py", "added")]), [])
         self.assertEqual(am.pr_class([mod("docs/a.md"), mod("scripts/x.py")]), "A")
 
     def test_class_b(self):
+        # live with a deploy pipeline, smoke and rollback (HOM-581/583/584)
         for p in ("deploy/homepage/config/services.yaml", "deploy/homepage/hoststats/hoststats.py",
                   "deploy/homepage/manifest.json", "deploy/navidrome/README.md",
                   "deploy/poczta/Dockerfile", "deploy/immich/docker-compose.yml",
-                  "deploy/firefly/.env.example"):
+                  "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
+                  "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
+                  "deploy/glances/manifest.json", "scripts/jev/triage.py",
+                  "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
+                  "scripts/agent/README.md", ".ai/cezar/workflows/homelab-pr.yaml"):
             self.assertEqual(am.classify(p), "B", p)
+            self.assertEqual(am.file_reasons([mod(p)]), [], p)
         files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
-                 mod("deploy/paperless/new.conf", "added")]
-        tiles = {"deploy/homepage/config/services.yaml": "- Media:\n    - Jellyfin:\n        href: http://x\n"}
-        self.assertEqual(am.file_reasons(files, fetch_from(tiles, tiles)), [])
+                 mod("deploy/paperless/docker-compose.yml", "added")]
+        self.assertEqual(am.file_reasons(files), [])
         self.assertEqual(am.pr_class(files), "B")
 
     def test_class_c(self):
+        # what the agent may do (HOM-584)
         for p in ("CLAUDE.md", ".claude/skills/model-routing/SKILL.md", ".claude/settings.json",
-                  ".ai/cezar/workflows/pr-review.yaml", ".github/workflows/a.yml", ".github/CODEOWNERS",
-                  "scripts/agent/automerge", "scripts/agent/test_automerge.py", "scripts/agent/zdarzenie",
-                  "scripts/checks/check_okf.py", "scripts/agent/sub/test_x.py", "scripts/agent/test_x.sh",
-                  ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md", ".ai/cezar/services/s/agent.yaml",
-                  ".ai/cezar/services/s/invariants.yaml", ".ai/verifiability-matrix.json",
-                  ".ai/cezar/domains/sub/x.yaml", ".ai/cezar/domains/../workflows/x.yaml",
-                  "scripts/checks/run_checks.py", "scripts/jev/jev.py", "scripts/jev/README.md",
+                  ".github/workflows/a.yml", ".github/CODEOWNERS",
+                  "scripts/agent/automerge", "scripts/agent/test_automerge.py", "scripts/agent/klasy.json",
+                  "scripts/checks/check_okf.py", "scripts/checks/run_checks.py", "scripts/checks/sub/test_x.py",
+                  "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
+                  ".ai/cezar/host-op/hostop.py", ".ai/verifiability-matrix.json",
+                  # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
+                  "deploy/cezar/claude-managed-settings.json", "deploy/cezar/cezar-repo-sync",
+                  "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
-                  "deploy/claude-code/managed-settings.json", "deploy/cezar/README.md",
-                  "deploy/nightly-backup/wake-pbs-for-backup", "deploy/glances/x",
-                  "deploy/update-report/x", "deploy/vzdump-check/x", "deploy/unattended-upgrades/x",
-                  "deploy/claude-usage/x", "renovate.json", ".gitmodules",
+                  "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
+                  "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",
                   "docs/CLAUDE.md", "deploy/homepage/CLAUDE.md", "scripts/finanse/CLAUDE.local.md",
                   "deploy/poczta/.claude/settings.json", "docs/.claude/skills/x/SKILL.md",
+                  ".ai/cezar/services/paperless/CLAUDE.md",
                   "docs/../deploy/pve-op/x", "deploy/homepage/../pve-op/pve-op", "/etc/passwd",
-                  "deploy//homepage/x", ".ai/okf-format.md.bak", ".ai/cezar/eval/key.json",
-                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/okf/CLAUDE.md", ".ai/okf/../cezar/x.md",
-                  ".ai/okf/.claude/x.md", ".ai/okf/"):
+                  "deploy//homepage/x", "./scripts/agent/automerge", "docs/./x.md", ".ai/okf/"):
             self.assertEqual(am.classify(p), "C", p)
             self.assertEqual(am.file_reasons([mod(p)]), ["class C (owner only): " + p])
         # one class C file sends a class A + B PR to the owner
@@ -117,107 +124,54 @@ class UnitTest(unittest.TestCase):
                                  mod("deploy/pve-op/pve-op")])
         self.assertEqual(mixed, ["class C (owner only): deploy/pve-op/pve-op"])
 
-    def test_okf_cards_are_class_a(self):
-        # HOM-285: an OKF card goes with class A or B code; the rest of .ai/ stays with the owner
-        for p in (".ai/okf/agent-workflow.md", ".ai/okf/index.md"):
-            self.assertEqual(am.classify(p), "A", p)
-        files = [mod("scripts/finanse/x.py"), mod(".ai/okf/finance.md")]
-        self.assertEqual(am.file_reasons(files), [])
-        self.assertEqual(am.pr_class(files), "A")
-        files = [mod("deploy/homepage/config/services.yaml"), mod(".ai/okf/homepage.md")]
-        tiles = {"deploy/homepage/config/services.yaml": "- Media:\n    - Jellyfin:\n        href: http://x\n"}
-        self.assertEqual(am.file_reasons(files, fetch_from(tiles, tiles)), [])
-        self.assertEqual(am.pr_class(files), "B")
-        r = am.file_reasons([mod(".ai/okf/cezar.md"), mod(".ai/cezar/workflows/pr-review.yaml")])
-        self.assertEqual(r, ["class C (owner only): .ai/cezar/workflows/pr-review.yaml"])
-        # a card is removed or renamed away only by the owner (same rule as class A)
-        r = am.file_reasons([mod(".ai/okf/nas.md", "removed")])
-        self.assertEqual(r, ["removal outside docs/: .ai/okf/nas.md"])
-
-    def test_hom460_free_files_are_class_a(self):
-        # HOM-460: tests, the OKF format guide, domain glossaries and event catalogues
-        for p in ("scripts/agent/test_handoff.py", "scripts/checks/test_check_okf.py",
-                  ".ai/okf-format.md", ".ai/cezar/domains/agent-factory.yaml",
-                  ".ai/cezar/services/paperless/events.yaml"):
-            self.assertEqual(am.classify(p), "A", p)
-            self.assertEqual(am.file_reasons([mod(p)]), [])
-        # the guard of the class lists and the scripts under test stay with the owner
-        for p in ("scripts/agent/test_automerge.py", "scripts/agent/handoff", "scripts/checks/run_checks.py",
-                  "scripts/jev/test_jev.py", "scripts/agent/test_x/conftest.py",
-                  "scripts/checks/../agent/test_x.py", ".ai/cezar/services/paperless/events.yaml.bak"):
-            self.assertEqual(am.classify(p), "C", p)
-        self.assertEqual(am.file_reasons([mod("scripts/agent/test_handoff.py"), mod("scripts/agent/handoff")]),
-                         ["class C (owner only): scripts/agent/handoff"])
-
-    def test_cezar_service_cards_are_class_a(self):
-        # HOM-400: card.md and generated.md of a service folder are class A, the rest stays C
-        for p in (".ai/cezar/services/paperless/card.md", ".ai/cezar/services/paperless/generated.md"):
-            self.assertEqual(am.classify(p), "A", p)
-            self.assertEqual(am.file_reasons([mod(p)]), [])
-        for p in (".ai/cezar/services/paperless/agent.yaml", ".ai/cezar/services/paperless/invariants.yaml",
-                  ".ai/cezar/services/paperless/CLAUDE.md",
-                  ".ai/cezar/services/paperless/sub/card.md", ".ai/cezar/services/card.md",
-                  ".ai/cezar/services/paperless/card.md.bak", ".ai/cezar/services/../x/card.md",
-                  ".ai/cezar/workflows/card.md"):
-            self.assertEqual(am.classify(p), "C", p)
-        r = am.file_reasons([mod(".ai/cezar/services/paperless/card.md"),
-                             mod(".ai/cezar/services/paperless/agent.yaml")])
-        self.assertEqual(r, ["class C (owner only): .ai/cezar/services/paperless/agent.yaml"])
-
     def test_no_class(self):
-        # not on any list: the owner merges (a new stack, the password vault, repo root files)
+        # live with no rollback, or not on any list: the owner merges
         for p in ("deploy/vaultwarden/docker-compose.yml", "deploy/newstack/docker-compose.yml",
-                  "deploy/README.md", "deploy/homepage", ".gitignore", "Makefile", "requirements.txt"):
+                  "deploy/README.md", "deploy/homepage", "deploy/vaultwarden/README.md",
+                  "deploy/gh-runner/x", ".ai/cezar/eval/key.json", ".ai/cezar/config.json",
+                  ".ai/okf/sub/x.md", ".ai/okf/x.py", ".ai/cezar/services/s/sub/card.md",
+                  ".gitignore", "Makefile", "requirements.txt"):
             self.assertIsNone(am.classify(p), p)
             self.assertEqual(am.file_reasons([mod(p)]), ["not class A or B: " + p])
 
-    def test_every_root_component_is_class_c(self):
-        # deploy/<x>/manifest.json with "targets" = installed as root by `pve-op deploy`
-        found = 0
-        for m in sorted((REPO / "deploy").glob("*/manifest.json")):
-            rel = m.relative_to(REPO).as_posix()
-            if "targets" in json.loads(m.read_text()):
-                found += 1
-                self.assertEqual(am.classify(rel), "C", rel)
-            else:  # "ct": "101" = app stack for `pve-op app-deploy`
-                self.assertEqual(am.classify(rel), "B", rel)
-        self.assertGreater(found, 3)
+    def test_matches(self):
+        m = am.matches
+        self.assertTrue(m("CLAUDE.md", "a/b/CLAUDE.md"))
+        self.assertFalse(m("CLAUDE.md", "a/CLAUDE.md.bak"))
+        self.assertTrue(m(".claude/", "x/.claude/y/z"))
+        self.assertFalse(m(".claude/", ".claude"))
+        self.assertTrue(m("/docs/", "docs/a/b.md"))
+        self.assertFalse(m("/docs/", "x/docs/a.md"))
+        self.assertTrue(m("/.ai/okf/*.md", ".ai/okf/a.md"))
+        self.assertFalse(m("/.ai/okf/*.md", ".ai/okf/d/a.md"))
+        self.assertFalse(m("/scripts/agent/automerge", "scripts/agent/automerge2"))
 
-    def test_app_stacks_are_compose_stacks(self):
-        for stack in am.APP_STACKS:
-            self.assertTrue((REPO / "deploy" / stack / "docker-compose.yml").is_file(), stack)
-            self.assertFalse(("deploy/%s/" % stack).startswith(am.OWNER_ONLY_PREFIXES), stack)
+    def test_deploy_dirs_follow_pve_op(self):
+        # B = what pve-op deploys with a rollback: [apps] and [deploy] minus the class C ones
         policy = (REPO / "deploy/pve-op/policy.toml").read_text()
         apps = re.search(r"^\[apps\].*?^stacks = \[(.*?)\]", policy, re.M | re.S).group(1)
-        # what the agent may deploy, it may merge, and the other way round (HOM-417)
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', apps)), sorted(am.APP_STACKS))
+        comps = re.search(r"^\[deploy\].*?^components = \[(.*?)\]", policy, re.M | re.S).group(1)
+        comps = set(re.findall(r'"([^"]+)"', comps))
+        owner = {c for c in comps if am.classify("deploy/%s/x" % c) == "C"}
+        self.assertEqual(sorted(comps - owner), sorted(am.COMPONENTS))
+        for stack in am.APP_STACKS:
+            self.assertTrue((REPO / "deploy" / stack / "docker-compose.yml").is_file(), stack)
+        # every deploy/<x>/manifest.json is class B or C
+        for man in sorted((REPO / "deploy").glob("*/manifest.json")):
+            rel = man.relative_to(REPO).as_posix()
+            self.assertIn(am.classify(rel), ("B", "C"), rel)
 
-    def test_codeowners_lists_class_c(self):
-        lines = [l.split() for l in (REPO / ".github/CODEOWNERS").read_text().splitlines()
-                 if l.strip() and not l.startswith("#")]
-        owners = {l[0]: l[1:] for l in lines}
-        # patterns without an owner: OKF cards (HOM-285), after /.ai/ so they win there
-        order = [l[0] for l in lines]
-        for free in ("/.ai/okf/*.md", "/.ai/cezar/services/*/card.md",
-                     "/.ai/cezar/services/*/generated.md",  # service cards: HOM-400
-                     "/.ai/okf-format.md", "/.ai/cezar/domains/*.yaml",
-                     "/.ai/cezar/services/*/events.yaml"):  # HOM-460
-            self.assertEqual(owners.pop(free), [])
-            self.assertGreater(order.index(free), order.index("/.ai/"))
-        for free, owned in (("/scripts/agent/test_*.py", "/scripts/agent/"),
-                            ("/scripts/checks/test_*.py", "/scripts/checks/")):  # HOM-460
-            self.assertEqual(owners.pop(free), [])
-            self.assertGreater(order.index(free), order.index(owned))
-        # the guard of these lists stays with the owner, after the free test pattern
-        self.assertGreater(order.index("/scripts/agent/test_automerge.py"),
-                           order.index("/scripts/agent/test_*.py"))
-        self.assertEqual(owners.pop("/scripts/agent/test_automerge.py"), ["@pawellinkshell"])
-        for pattern, who in owners.items():
-            self.assertEqual(who, ["@pawellinkshell"], pattern)
-        want = ({"/" + p for p in am.OWNER_ONLY_PREFIXES if p != ".claude/"}
-                | {"/" + f for f in am.OWNER_ONLY_FILES}
-                | am.OWNER_ONLY_NAMES | {d + "/" for d in am.OWNER_ONLY_DIRS})  # no slash: any directory
-        self.assertEqual(set(owners), want)
+    def test_codeowners_generated_from_klasy(self):
+        # one data file (HOM-584): CODEOWNERS must be exactly what automerge generates
+        self.assertEqual((REPO / ".github/CODEOWNERS").read_text(), am.codeowners())
+        r = subprocess.run([str(AUTOMERGE), "--codeowners"], capture_output=True, text=True)
+        self.assertEqual(r.stdout, am.codeowners())
+        # every C pattern has the owner; exceptions have none and come after the C lines
+        lines = [l.split() for l in am.codeowners().splitlines() if l.strip() and not l.startswith("#")]
+        for l in lines:
+            self.assertEqual(l[1:], [] if l[0] in am.KLASY["C_poza"] else ["@pawellinkshell"], l)
+        self.assertEqual([l[0] for l in lines[-len(am.KLASY["C_poza"]):]], am.KLASY["C_poza"])
 
     def test_b_refuses_removal_and_rename(self):
         self.assertEqual(am.file_reasons([mod("deploy/homepage/config/bookmarks.yaml", "removed")]),
@@ -227,65 +181,23 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(r, ["rename away from a path outside docs/: deploy/homepage/config/a.yaml"])
         r = am.file_reasons([mod("deploy/homepage/x", "renamed", previous_filename="deploy/pve-op/x")])
         self.assertEqual(r, ["class C (owner only, renamed from): deploy/pve-op/x"])
-        # a removed compose file is refused without reading it
-        r = am.file_reasons([mod("deploy/beets/docker-compose.yml", "removed")], fetch_from({}, {}))
-        self.assertEqual(r, ["removal outside docs/: deploy/beets/docker-compose.yml"])
 
-    def test_b_sends_runtime_files_to_the_owner(self):
-        # what runs and what it can reach: the owner merges, whatever the change (HOM-132)
-        for p in ("deploy/navidrome/docker-compose.yml", "deploy/immich/docker-compose.override.yml",
-                  "deploy/poczta/compose.yaml", "deploy/poczta/Dockerfile",
-                  "deploy/poczta/Dockerfile.dev", "deploy/poczta/Containerfile",
-                  "deploy/beets/app.dockerfile", "deploy/homepage/.env.example",
-                  "deploy/homepage/wud.env.example", "deploy/poczta/ts-config/serve.json",
-                  "deploy/navidrome/ts-config/new.json"):
+    def test_b_ts_config_and_env_go_to_the_owner(self):
+        # exposure beyond the LAN is not undone by a rollback
+        for p in ("deploy/poczta/ts-config/serve.json", "deploy/navidrome/ts-config/new.json"):
             for status in ("modified", "added"):
-                r = am.file_reasons([mod(p, status)], fetch_from({}, {}))
-                self.assertEqual(r, ["compose, Dockerfile, .env.example or Tailscale config "
-                                     "(the owner merges): " + p], (p, status))
+                self.assertEqual(am.file_reasons([mod(p, status)]),
+                                 ["Tailscale config, exposure beyond the LAN (the owner merges): " + p])
         # an .env file itself never belongs in the repo
         self.assertEqual(am.file_reasons([mod("deploy/homepage/.env", "added")]),
                          [".env file in the repo: deploy/homepage/.env"])
 
-    def test_b_yaml_that_could_be_a_compose_file(self):
-        # compose can load any file name (-f, include, extends): a stack YAML/JSON file with a
-        # `services` key, an escape that could spell one, a control character or a BOM refuses
-        name = "deploy/ezviz-proxy/go2rtc.yaml"
-        base = "streams:\n  door: rtsp://x\n"
-        for head in (base + "services:\n  x:\n    image: alpine\n",
-                     base + '"services" : {}\n', base + "? services\n: {}\n",
-                     base + "  Services:\n", '{"services": {}}',
-                     base + '"\\x73ervices": {}\n', base + '"\\u0073ervices": {}\n',
-                     "\ufeff" + base, base + "a:\x0cb\n", base + "a: b\rservices: {}\n"):
-            r = am.file_reasons([mod(name)], fetch_from({name: base}, {name: head}))
-            self.assertTrue(r and "could be a compose file" in r[0], (head, r))
-        # the base counts too: turning a compose file into something else is refused
-        r = am.file_reasons([mod(name)], fetch_from({name: "services: {}\n"}, {name: base}))
-        self.assertTrue(r and "could be a compose file" in r[0], r)
-        # ordinary config passes: Homepage tiles and settings, a CRLF file, the word in a value
-        tiles = "deploy/homepage/config/services.yaml"
-        ok = {tiles: "- Media:\n    - Jellyfin:\n        href: http://x\n",
-              name: base.replace("\n", "\r\n"),
-              "deploy/homepage/config/settings.yaml": "layout:\n  Media:\n    tab: Usługi\n"
-                                                      "title: my services page\n"}
-        for n, head in ok.items():
-            self.assertEqual(am.file_reasons([mod(n)], fetch_from({n: ""}, {n: head})), [], n)
-        # a new file has no base
-        self.assertEqual(am.file_reasons([mod(name, "added")], fetch_from({}, {name: base})), [])
-
-    def test_b_other_files_are_not_read(self):
-        # app code, scripts and plain configs merge after CI and the Cezar review
-        files = [mod("deploy/poczta/odsiew.py"), mod("deploy/poczta/nginx.conf"),
-                 mod("deploy/homepage/hoststats/hoststats.py"), mod("deploy/poczta/manifest.json")]
-        man = {"deploy/poczta/manifest.json": '{"ct": "101", "files": []}'}
-        self.assertEqual(am.file_reasons(files, fetch_from(man, man)), [])
-
-    def test_unreadable_file_refused(self):
-        name = "deploy/homepage/config/settings.yaml"
-        want = ["cannot read %s to check whether it is a compose file" % name]
-        self.assertEqual(am.file_reasons([mod(name)]), want)                          # no fetch at all
-        self.assertEqual(am.file_reasons([mod(name)], fetch_from({}, {name: "a: 1\n"})), want)  # no base
-        self.assertEqual(am.file_reasons([mod(name)], fetch_from({name: "a: 1\n"}, {})), want)  # no head
+    def test_deploy_hint(self):
+        h = am.deploy_hint([mod("deploy/homepage/x"), mod("deploy/smoke/y"), mod("docs/a.md")])
+        self.assertIn("`ssh pve-op app-deploy homepage`", h)
+        self.assertIn("`ssh pve-op deploy smoke`", h)
+        self.assertNotIn("revert", h)
+        self.assertIn("revert", am.deploy_hint([mod("scripts/agent/handoff")]))
 
     def test_removals_and_renames(self):
         ok = [{"filename": "docs/a.md", "status": "removed"},
@@ -483,10 +395,10 @@ class EndToEndTest(unittest.TestCase):
 
     def test_high_risk_refused_with_reasons(self):
         self.fixture(files=[[{"filename": "docs/jev.md", "status": "modified"},
-                             {"filename": "deploy/cezar/README.md", "status": "modified"}]])
+                             {"filename": "deploy/claude-code/README.md", "status": "modified"}]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4)
-        self.assertIn("class C (owner only): deploy/cezar/README.md", r.stdout)
+        self.assertIn("class C (owner only): deploy/claude-code/README.md", r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
         self.assertEqual(self.log()[-1]["result"], "refused")
         [z] = ledger(self.tmp / "zdarzenia.jsonl")
@@ -494,45 +406,26 @@ class EndToEndTest(unittest.TestCase):
         self.run_am("--check")  # a check never writes an event
         self.assertEqual(len(ledger(self.tmp / "zdarzenia.jsonl")), 1)
 
-    def class_b(self, head):
-        name = "deploy/homepage/config/settings.yaml"
-        self.fixture(files=[[mod(name), mod("deploy/homepage/hoststats/hoststats.py"),
-                             mod("docs/service-addresses.md")]])
-        self.content(BASE, name, "title: Homelab\n")
-        self.content(SHA, name, head)
-
     def test_merges_class_b(self):
-        self.class_b("title: Homelab\nlayout:\n  Media:\n    tab: Usługi\n")
+        self.fixture(files=[[mod("deploy/homepage/config/settings.yaml"),
+                             mod("deploy/homepage/docker-compose.yml"), mod("docs/service-addresses.md")]])
         r = self.run_am("--check")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("class B", r.stdout)
         r = self.run_am()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("--match-head-commit " + SHA, (self.tmp / "merged").read_text())
-        self.assertIn("deploy and verify homepage", r.stdout)
+        self.assertIn("app-deploy homepage", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
 
     def test_class_b_refusal_end_to_end(self):
-        name = "deploy/navidrome/docker-compose.yml"
+        name = "deploy/navidrome/ts-config/serve.json"
         self.fixture(files=[[mod(name), mod("deploy/navidrome/README.md")]])
         r = self.run_am()
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("(the owner merges): " + name, r.stdout)
         self.assertFalse((self.tmp / "merged").exists())
-
-    def test_class_b_compose_under_another_name_end_to_end(self):
-        self.class_b("services:\n  x:\n    image: alpine\n")
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("could be a compose file", r.stdout)
-
-    def test_class_b_unreadable_content_refused(self):
-        self.class_b("title: x\n")
-        (self.tmp / "contents" / BASE / "deploy/homepage/config/settings.yaml").unlink()
-        r = self.run_am()
-        self.assertEqual(r.returncode, 4)
-        self.assertIn("cannot read deploy/homepage/config/settings.yaml", r.stdout)
 
     def test_stale_review_refused(self):
         self.fixture(cezar=[review_run(sha=OLD)])

@@ -1,4 +1,4 @@
-# Jellyfin domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# Jellyfin domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Not wired into Cezar yet; context injection is a separate issue.
 service: jellyfin
 kind: service

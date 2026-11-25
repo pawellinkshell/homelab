@@ -30,8 +30,9 @@ class Klasa(unittest.TestCase):
     def test_stack_file_is_b(self):
         self.assertEqual(pe.klasa([f("deploy/homepage/config/services.yaml"), f("docs/x.md")]), "B")
 
-    def test_compose_goes_to_owner(self):
-        self.assertEqual(pe.klasa([f("deploy/immich/docker-compose.yml")]), "C")
+    def test_compose_is_b_tailscale_goes_to_owner(self):  # HOM-584
+        self.assertEqual(pe.klasa([f("deploy/immich/docker-compose.yml")]), "B")
+        self.assertEqual(pe.klasa([f("deploy/immich/ts-config/serve.json")]), "C")
 
     def test_class_c_and_unclassified(self):
         self.assertEqual(pe.klasa([f("CLAUDE.md")]), "C")
