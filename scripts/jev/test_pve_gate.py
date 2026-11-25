@@ -120,6 +120,12 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- bash -c 'cd ~/..; tar c opt'", "sudo pct exec 109 -- bash -c 'cd; cd ..; tar c opt'",
         "sudo pct exec 109 -- bash -c 'cd /tmp; cd $HOME/..; tar c opt'", "sudo pct exec 109 -- tar c opt",
         "sudo pct exec 109 -- cp -r . /tmp/x", "sudo pct exec 109 -- env -C ~ tar c ../opt",
+        "sudo pct exec 109 -- bash -c 'cd $(echo /); tar c opt'", "sudo pct exec 109 -- bash -c 'cd `echo /`; tar c opt'",
+        "sudo pct exec 109 -- bash -c 'cd /nonexistent; tar c opt'", "sudo pct exec 109 -- bash -c 'cd /tmp | true; tar c opt'",
+        "sudo pct exec 109 -- bash -c '(cd /tmp && true); tar c opt'", "sudo pct exec 109 -- bash -c 'cd /tmp && true & tar c opt'",
+        "sudo pct exec 109 -- bash -c 'sh -c \"cd /tmp && true\"; tar c opt'", "sudo sh -c 'cd /tmp && pct exec 109 -- tar c opt'",
+        "sudo pct exec 109 -- bash -c 'cd /tmp && cd -; tar c opt'", "sudo pct exec 109 -- bash -c 'pushd /tmp && popd; tar c opt'",
+        "sudo pct exec 109 -- sh -c 'ln -s /opt /tmp/o && tar ch /tmp/o'", "sudo pct exec 109 -- docker cp /opt homepage:/tmp/o",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -159,6 +165,9 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 101 -- sh -c 'cd /opt && ls'", "sudo pct exec 101 -- cp /opt/homepage/docker-compose.yml /tmp",
         "sudo pct exec 101 -- find /tmp -name opt -exec ls {} +",
         "sudo pct exec 101 -- sh -c 'find /opt/homepage -type f | cpio -o > /tmp/h.cpio'",
+        "sudo pct exec 101 -- sh -c 'cd /opt/homepage && tar czf /tmp/h.tgz .'",
+        "sudo pct exec 101 -- sh -c 'cd /opt/homepage && cp -r . /tmp/h 2>&1'",
+        "sudo pct exec 101 -- ln -s /opt/homepage/docker-compose.yml /tmp/h.yml",
     ]
 
     def test_stop(self):

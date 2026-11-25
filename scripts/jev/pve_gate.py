@@ -366,10 +366,9 @@ TREE_COPIERS = {"tar", "bsdtar", "rsync", "zip", "7z", "7za", "7zr", "rclone", "
 def _resolve(path, dirs):
     """Absolute normalised paths a word may name: itself when absolute, else joined to every directory in `dirs`.
 
-    No directory known yet = the start directory, which may be `/` (`pct exec` starts there). A word the gate
-    cannot follow (`~…`, `$…`) may be anything, so it counts as `/` (fail-safe).
+    A word the gate cannot follow (`~…`, `$…`, `$(…)`, backticks) may be anything, so it counts as `/` (fail-safe).
     """
-    if path.startswith(("~", "$")) or "$" in path:
+    if path.startswith("~") or "$" in path or "__SUBST__" in path:
         return {"/"}
     if path.startswith("/"):
         return {os.path.normpath(re.sub(r"/+", "/", path))}
@@ -389,24 +388,36 @@ def _wrapper_dirs(words, stripped):
     return out
 
 
+def _here(guests):
+    """Directories a relative word may be relative to: every directory entered, plus the start directory
+    (`/` for `pct exec`) until a `cd` is known to have taken effect (see _text_rule)."""
+    return guests.dirs | (set() if guests.start_known else {"/"})
+
+
 def _enter(path, guests):
-    guests.dirs |= _resolve(path, guests.dirs)
+    guests.dirs |= _resolve(path, _here(guests))
 
 
 def _chdir(stripped, guests):
     """`cd`/`pushd` add their target to the directories seen. Nothing is ever dropped: `popd`, `cd -` or a failed
-    `cd` can only go back to a directory already in the set, so a relative copy is checked against every directory
-    the text entered (fail-safe; may over-block `cd /opt && cd x && tar c .`). An unknown target (bare `cd`, `~…`,
-    `$…`, `pushd +N`) counts as `/`."""
+    `cd` can only go back to a directory already in the set (or the start directory, kept until a `cd … &&`),
+    so a relative copy is checked against every directory the text entered (fail-safe; may over-block
+    `cd /opt && cd x && tar c .`). An unknown target (bare `cd`, `~…`, `$…`, `pushd +N`) counts as `/`.
+    Returns True when the target is a plain absolute path."""
+    if stripped and stripped[0] == "popd":
+        guests.start_known = False  # may return to the start directory
     if stripped and stripped[0] in ("cd", "pushd"):
         rest = stripped[1:]
         while rest and rest[0].startswith("-") and rest[0] != "-":
             if rest.pop(0) == "--":
                 break
-        if not rest or rest[0].startswith("+"):  # bare `cd` (home), `pushd` swap/rotate: unknown target
+        if not rest or rest[0].startswith(("+", "-")):  # bare `cd` (home), `cd -`, `pushd` swap/rotate
             guests.dirs.add("/")
-        elif rest[0] != "-":
+            guests.start_known = False  # `cd -` / `pushd` may return to the start directory
+        else:
             _enter(rest[0], guests)
+            return rest[0].startswith("/") and "$" not in rest[0] and "__SUBST__" not in rest[0]
+    return False
 
 
 def _tree_copy_rule(name, args, guests):
@@ -417,12 +428,17 @@ def _tree_copy_rule(name, args, guests):
                 break
             if not a.startswith("-"):
                 starts.append(a)
-        root = next((r for a in starts for r in _resolve(a, guests.dirs) if r in TREE_ROOTS), None)
+        root = next((r for a in starts for r in _resolve(a, _here(guests)) if r in TREE_ROOTS), None)
         if root and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
             return f"copy of the whole {root} tree (find -exec; holds the vault or host keys, HOM-495)"
         if root:  # `find /opt | cpio -o`, `find /opt -print0 | xargs -0 tar c`: the list feeds a later copier
             guests.root_list = True
         return None
+    if name == "ln":  # `ln -s /opt /tmp/o; tar ch /tmp/o`: a link to the whole tree hides it from this rule
+        root = next((r for a in _positional(args) for r in _resolve(a, _here(guests)) if r in TREE_ROOTS), None)
+        return f"link to the whole {root} tree (HOM-495)" if root else None
+    if name in ("docker", "podman") and _positional(args)[:1] == ["cp"]:  # `docker cp` copies directories
+        name, args = "cp", ["-r"] + args[args.index("cp") + 1:]
     copier = name in TREE_COPIERS or name in ("cpio", "pax") or name == "cp" and any(
         a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args)
     if not copier:
@@ -431,7 +447,7 @@ def _tree_copy_rule(name, args, guests):
         return f"copy fed by a file list of the whole tree ({name} after find; HOM-495)"
     if name in ("cpio", "pax"):
         return None
-    bases = set(guests.dirs)
+    bases = _here(guests)
     rest = list(args)
     while rest:
         a = rest.pop(0)
@@ -679,6 +695,7 @@ def _segment_rule(words, piped, guests, depth):
             return "xargs builds the command from its input"
     if name not in RUNNERS:
         return None
+    guests.start_known = False  # `pct exec`, `chroot`, `docker exec` … start in their own directory (HOM-495)
     if name == "find" and not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in w):
         return None
     inner = None  # where the inner command starts, when the runner's syntax makes it certain
@@ -718,6 +735,7 @@ class Ctx(set):
         super().__init__()
         self.loops = {}
         self.dirs = set()  # every directory the text enters by cd/pushd/env -C/sudo -D (HOM-495)
+        self.start_known = False  # True after `cd /abs &&`: the start directory is left for sure (HOM-495)
         self.root_list = False  # a `find` over `/` or `/opt` ran earlier in the text (HOM-495)
 
 
@@ -747,6 +765,15 @@ def extract_substitutions(cmd):
 
 
 def _text_rule(cmd, guests, depth=0):
+    """A nested shell or substitution may `cd` for itself only: the caller's start directory stays possible."""
+    known = guests.start_known
+    try:
+        return _text_rule_one(cmd, guests, depth)
+    finally:
+        guests.start_known = known
+
+
+def _text_rule_one(cmd, guests, depth=0):
     if depth > MAX_DEPTH:
         return "command nested too deep to check"
     outer, inner = extract_substitutions(cmd)
@@ -756,8 +783,14 @@ def _text_rule(cmd, guests, depth=0):
         why = _text_rule(text, guests, depth + 1)
         if why:
             return why
+    # `cd /x && …` leaves the start directory for sure; not with `;`, `||`, `|`, a subshell or a background job.
+    subshell = re.search(r"[()]|(?<![&>])&(?![&>])", _blank(outer))
+    pos = 0
     for seglist in (gate.split_shell(outer)[0],):
         for text, piped in seglist:
+            at = outer.find(text, pos)
+            pos = at + len(text) if at >= 0 else len(outer)
+            joined = at >= 0 and outer[pos:].lstrip().startswith("&&")
             words = gate._words(text)
             if words is None:
                 return "command cannot be parsed (unbalanced quotes)"
@@ -771,7 +804,8 @@ def _text_rule(cmd, guests, depth=0):
             if why:
                 return why
             w, _ = strip_wrappers(words)
-            _chdir(w, guests)
+            if _chdir(w, guests) and joined and not subshell:
+                guests.start_known = True
             name = os.path.basename(w[0]) if w else ""
             if name in SHELLS and re.search(r"\$\((curl|wget)\b|`\s*(curl|wget)\b", cmd):
                 return "shell running downloaded code"
