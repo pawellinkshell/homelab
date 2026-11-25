@@ -243,6 +243,37 @@ class CezarRuns(unittest.TestCase):
         cancelled = zh.run_events({**run, "status": "cancelled", "finishedAt": "2026-11-23T01:07:48Z"})
         self.assertEqual(cancelled[-1]["type"], "execution.cezar_run.cancelled")
 
+    def test_identity(self):
+        """HOM-595: every run event names the account and the profile of the run."""
+        cfg = zh.tozsamosci()
+        self.assertEqual(cfg.get("konto"), "dev")
+        evs = zh.run_events({**self.RUN, "workflow": "pr-review"}, cfg)
+        self.assertTrue(all((e["data"]["konto"], e["data"]["profil"], e["data"]["tokeny_rozdzielone"])
+                            == ("dev", "recenzent", False) for e in evs))
+        pr = zh.run_events({**self.RUN, "task": "Fix it.\nObszar: paperless\n"}, cfg)
+        self.assertEqual(pr[0]["data"]["profil"], "agent/paperless")
+        dom = zh.run_events({**self.RUN, "task": "Obszar: smart-home"}, cfg)
+        self.assertEqual(dom[0]["data"]["profil"], "domena/home")
+        self.assertEqual(zh.run_events({**self.RUN, "task": "no area"}, cfg)[0]["data"]["profil"], "zmiana")
+        self.assertEqual(zh.run_events({**self.RUN, "workflow": "nowy"}, cfg)[0]["data"]["profil"], "inny")
+        self.assertEqual(zh.run_events(self.RUN, {})[0]["data"]["konto"], "nieznane")
+
+    def test_profiles_consistent(self):
+        """Every workflow file has a profile; every profile token and add-on is a known name."""
+        cfg = zh.tozsamosci()
+        prof = cfg["profile"]
+        known = {w for p in prof.values() for w in p.get("workflows") or []}
+        files = {p.stem for p in (zh.REPO / ".ai/cezar/workflows").glob("*.yaml")}
+        self.assertEqual(files - known, set())
+        names = set(cfg["tokeny_ct104"]) | {"gh-odczyt-ct104"}
+        for p in prof.values():
+            self.assertLessEqual(set(p.get("tokeny") or []), names)
+        for k, v in (cfg.get("dodatki") or {}).items():
+            kind, name = k.split("/", 1)
+            folder = "services" if kind == "agent" else "domains"
+            self.assertTrue(list((zh.REPO / ".ai/cezar" / folder).glob(name + "*")), k)
+            self.assertLessEqual(set(v), names)
+
     def test_cmd_cezar_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             zd.PATH = os.path.join(tmp, "z.jsonl")
