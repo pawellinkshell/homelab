@@ -1,6 +1,6 @@
 # Klucze SSH agenta CT 103: osobny klucz na drogę
 
-> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](tozsamosc-agentow.md)). Strona to propozycja i plan; klucze jeszcze się nie zmieniły. Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
+> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](tozsamosc-agentow.md)). Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)) wykonany 25.11: `ssh docker` i `ssh krytyczne` używają osobnych kluczy; stary klucz zostaje na hostach do 26.11 (krok 6). Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
 
 ## Wniosek
 
@@ -10,16 +10,18 @@ Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 10
 - w CT 101 nie ma żadnych ograniczeń (bez `from=`, bez wymuszonego polecenia);
 - używają go i sesje agenta (dowolna diagnoza), i timery (wdrożenia Renovate co 30 min, testy działania, sprzątanie, odczyty dzienników). Log `sshd` w CT 101 pokazuje ten sam odcisk dla każdej z tych ról.
 
-## Stan kluczy (25.11)
+## Stan kluczy (25.11, po kroku 1)
 
 | Plik w CT 103 | Komentarz | Alias w `~/.ssh/config` | Konto docelowe | Ograniczenia na hoście |
 |---|---|---|---|---|
-| `id_ed25519` | `claude@ct103-homelab-agent` | `docker` (CT 101), `krytyczne` (CT 109) | `claude`, grupa `docker` | CT 101: brak. CT 109: `from="192.168.51.15"`, bez przekazywania agenta i X11 |
+| `id_ed25519_ct101` (`…T4`) | `claude@ct103-docker-ct101` | `docker` (CT 101) | `claude`, grupa `docker` | `from="192.168.51.15"`, bez przekazywania agenta, X11 i portów |
+| `id_ed25519_ct109` (`…8Yos`) | `claude@ct103-docker-ct109` | `krytyczne` (CT 109) | `claude`, grupa `docker` | `from="192.168.51.15"`, bez przekazywania agenta i X11, przekierowanie tylko na `127.0.0.1:8222` |
+| `id_ed25519` (`…950A`), wycofywany | `claude@ct103-homelab-agent` | żaden od 25.11 | `claude`, grupa `docker` | CT 101: brak. CT 109: `from="192.168.51.15"`, bez przekazywania agenta i X11. Usunięcie z obu `authorized_keys` 26.11 |
 | `id_ed25519_hosts` | `claude@ct103-hosts` | `pve`, `asus` (pas 2) | `claude`, polecenia przez claude-gate | po stronie właściciela ([claude-gate](claude-gate.md)) |
 | `id_ed25519_hosts_ask` | `claude@ct103-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | wymuszone `claude-gate-check <host> ask` |
 | `id_ed25519_pve_op` | `pve-op@ct103` | `pve-op` | `pve-agent` | `command="sudo -n /usr/local/sbin/pve-op --ssh"`, `from="192.168.51.15,192.168.51.16"`, `restrict` |
 
-Pierwszego wiersza dotyczy ta propozycja. Pozostałe trzy zostają bez zmian; ich pliki po stronie hostów należą do właściciela (`/etc/claude-gate`, `pve-op`, klasa C).
+Pierwsze trzy wiersze to krok 1. Pozostałe zostają bez zmian; ich pliki po stronie hostów należą do właściciela (`/etc/claude-gate`, `pve-op`, klasa C).
 
 Do sprawdzenia przez właściciela przy kroku 1: czy klucz `claude@ct103-homelab-agent` nie jest też wpisany na `pve` albo `asus` (agent nie ma jak tego zobaczyć bez pasa 2):
 
@@ -66,7 +68,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
-Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta):
+Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta). Punkty 1–5 wykonane 25.11; sprawdzone też odmowy: przekierowanie portu kluczem CT 101 i przekierowanie na inny port kluczem CT 109 kończą się `administratively prohibited`:
 
 1. `ssh-keygen -t ed25519 -N '' -C claude@ct103-docker-ct101 -f ~/.ssh/id_ed25519_ct101` i tak samo dla `ct109`.
 2. Dopisać nowy klucz publiczny z ograniczeniami do `authorized_keys` w CT 101 i CT 109 **obok** starego; stary nadal działa.
