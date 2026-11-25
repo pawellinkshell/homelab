@@ -4,7 +4,7 @@
 
 ## Wniosek
 
-Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 103 pokazało, że **`pve-op`, pas 2 i pas 3 mają już osobne klucze** z komentarzem roli. Wspólny jest jeden klucz, `id_ed25519`, i to on jest prawdziwą luką:
+Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 103 pokazało, że **`pve-op`, pas 2 i pas 3 mają już osobne klucze** z komentarzem roli. Wspólny był jeden klucz, `id_ed25519`, i to on był prawdziwą luką (stan przed krokiem 1, do 25.11 10:10):
 
 - otwiera konto `claude` w **CT 101 i CT 109**; w obu kontach grupa `docker` daje praktycznie roota w kontenerze, czyli wszystkie pliki `.env` stosów;
 - w CT 101 nie ma żadnych ograniczeń (bez `from=`, bez wymuszonego polecenia);
