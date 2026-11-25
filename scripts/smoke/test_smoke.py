@@ -309,7 +309,8 @@ class Coverage(unittest.TestCase):
             calls.append(args)
             return mock.Mock(returncode=rc, stdout=out, stderr="")
         with mock.patch.object(smoke.subprocess, "run", fake), \
-                mock.patch.object(smoke, "config", return_value={}):
+                mock.patch.object(smoke, "config", return_value={}), \
+                mock.patch.object(smoke, "in_backup_window", return_value=False):
             return calls, smoke.run([name])
 
     def test_unit_checks_use_read_units_of_the_policy(self):
@@ -335,6 +336,26 @@ class Coverage(unittest.TestCase):
         self.assertEqual(res[0]["result"], "FAIL")
         _, res = self.run_checks("lab", "Connection refused", rc=255)
         self.assertEqual(res[0]["result"], "SKIP")
+        _, res = self.run_checks("lab", "denied: backup window 01:55-04:47: no operations", rc=3)
+        self.assertEqual(res[0]["result"], "SKIP")
+
+    def test_backup_window_skips_without_calling_pve_op(self):
+        """pve-op refuses everything 01:55–04:47: no false ❌ and no refused calls at night."""
+        import datetime as dt
+        self.assertTrue(smoke.in_backup_window(dt.datetime(2026, 11, 25, 1, 55)))
+        self.assertTrue(smoke.in_backup_window(dt.datetime(2026, 11, 25, 4, 46)))
+        self.assertFalse(smoke.in_backup_window(dt.datetime(2026, 11, 25, 4, 47)))
+        self.assertFalse(smoke.in_backup_window(dt.datetime(2026, 11, 25, 1, 54)))
+        with mock.patch.object(smoke.subprocess, "run") as run, \
+                mock.patch.object(smoke, "config", return_value={}), \
+                mock.patch.object(smoke, "in_backup_window", return_value=True):
+            res = smoke.run(["cezar"])
+        run.assert_not_called()
+        self.assertEqual({r["result"] for r in res}, {"SKIP"})
+
+    def test_uu_targets_follow_the_manifest(self):
+        with open(os.path.join(smoke.HERE, "..", "..", "deploy", "unattended-upgrades", "manifest.json")) as f:
+            self.assertEqual(smoke.UU_CTS, json.load(f)["targets"])
 
     def test_container_checks_use_the_stack_ct(self):
         """The ssh alias of a container check matches the stack's manifest "ct" (101 docker, 109 krytyczne)."""

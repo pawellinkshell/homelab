@@ -525,9 +525,14 @@ def kontenery(stack, host="docker"):
 def jednostka(target, unit):
     """HOM-583: a host component's unit through `ssh pve-op status` (lane 0, read; the unit must be
     in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services
-    only: `Active: active` passes, anything else (failed, inactive) is a FAIL."""
+    only: `Active: active` passes, anything else (failed, inactive) is a FAIL. In the nightly backup
+    window pve-op refuses all operations, so the check is SKIP there and does not call it."""
     def check():
+        if in_backup_window():
+            raise Skip(f"okno kopii {BACKUP_WINDOW[0]}–{BACKUP_WINDOW[1]}: pve-op nie odpowiada")
         rc, out = ssh("pve-op", ["status", target, unit])
+        if "backup window" in out:  # clocks differ by a minute or two at the edges
+            raise Skip(f"okno kopii: pve-op odmawia ({out[:80]})")
         if rc == 255:
             raise Skip(f"brak `ssh pve-op`: {out[:100]}")
         line = next((x.strip() for x in out.splitlines() if x.strip().startswith("Active:")), "")
@@ -538,6 +543,14 @@ def jednostka(target, unit):
             raise Fail(f"{target} {unit}: {line[:150]}")
         return " ".join(line.split()[1:3])
     return check
+
+
+BACKUP_WINDOW = ("01:55", "04:47")  # pve-op refuses every operation then (BACKUP_WINDOW in pve-op)
+
+
+def in_backup_window(now=None):
+    hm = (now or dt.datetime.now()).strftime("%H:%M")
+    return BACKUP_WINDOW[0] <= hm < BACKUP_WINDOW[1]
 
 
 def jednostki(target, units):
