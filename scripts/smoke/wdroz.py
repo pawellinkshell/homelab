@@ -58,20 +58,9 @@ DOCKER_TIMEOUT = 180
 # stack: (container, probe file next to this script, check label)
 PROBES = {"paperless": ("paperless-webserver-1", "sonda_paperless_gotenberg.py",
                         "konwersja Gotenberg")}
-NO_SMOKE = {"ezviz-proxy": "brak testu smoke (proxy bez własnej strony); sprawdź dzwonek w HA",
-            "wymiana": "brak testu smoke (HOM-257); sprawdź `docker compose ps` i https://wymiana.tail5ef6d5.ts.net/health",
-            "tailnet": "brak testu smoke (HOM-296); sprawdź `docker compose ps` i adresy *.tail5ef6d5.ts.net z deploy/tailnet/README.md",
-            "metryki": "brak testu smoke (HOM-360; zbieracz bez strony, stan widzi magazyn w CT 109); "
-                       "sprawdź healthcheck kontenera `metryki` i http://192.168.51.12:8180/zdrowie",
-            "wud-krytyczne": "brak testu smoke (HOM-368; API za tokenem, stos w CT 109); "
-                             "sprawdź `docker compose ps` w CT 109 i wiersz „WUD (CT 109)” w kafelku „Aplikacje”",
-            # HOM-417: stacks without a gate health path yet (HOM-492)
-            "zdrowie": "brak testu smoke (HOM-492; bez ścieżki w bramce); sprawdź `docker compose ps` "
-                       "i Grafanę http://192.168.51.12:8150/api/health",
-            "beets": "brak testu smoke (bez strony WWW, tylko pętla importu); sprawdź `docker compose ps` "
-                     "i `docker logs --tail 20 beets`",
-            "immich-power-tools": "brak testu smoke (HOM-492; bez ścieżki w bramce); sprawdź "
-                                  "`docker compose ps` i http://192.168.51.12:8001/"}
+# Hint printed for a stack without smoke checks. Empty since HOM-583: every [apps] stack and
+# [deploy] component has checks in smoke.STACKS (test_smoke.py fails on a new one without them).
+NO_SMOKE = {}
 
 
 def pve_op(op, stack):
@@ -158,7 +147,8 @@ def run_checks(stack):
     results = results + e2e.run_stos(stack)  # HOM-561: the stack's pages in the agent browser
     if kind(stack) == "komponent":  # a host component has no compose project; its units were
         return results              # checked by pve-op deploy (systemctl is-active)
-    results.append(health(stack))
+    if not any(r["check"] == "kontenery" for r in results):  # HOM-583: smoke may check them already
+        results.append(health(stack))
     if stack in PROBES:
         results.append(probe(stack))
     return results

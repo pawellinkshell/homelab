@@ -887,17 +887,22 @@ def bank_balances(uid, jwt, eb=eb_call):
     return out
 
 
-def compare_balance(ff_amount, currency, reported):
+def compare_balance(ff_amount, currency, reported, card=False):
     """None when the bank reports nothing usable in this currency; else (equal, difference),
-    difference = Firefly minus the preferred bank balance."""
+    difference = Firefly minus the preferred bank balance.
+    card (Firefly ccAsset): banks report the booked debt as a positive amount (PKO, 2026-11-25)
+    and the available balance as limit minus debt, while Firefly holds the debt as negative. So
+    only booked types count, either sign matches, and the difference is against minus the debt."""
     same = [(t, a) for t, a, c in reported if not c or not currency or c == currency]
+    if card:
+        same = [(t, a) for t, a in same if not t.endswith("AV")]
     if not same:
         return None
-    if any(abs(ff_amount - a) < 0.005 for _, a in same):
+    if any(abs(ff_amount - a) < 0.005 or (card and abs(ff_amount + a) < 0.005) for _, a in same):
         return True, 0.0
     rank = {t: i for i, t in enumerate(BALANCE_TYPES)}
     _, best = min(same, key=lambda x: rank.get(x[0], len(rank)))
-    return False, round(ff_amount - best, 2)
+    return False, round(ff_amount - (-abs(best) if card else best), 2)
 
 
 def check_balances(banks, token, now, only=(), app_id=None, key_file=None, ff=ff_call, eb=eb_call):
@@ -939,7 +944,8 @@ def check_balances(banks, token, now, only=(), app_id=None, key_file=None, ff=ff
                     reported = [(t, sum(v), c) for (t, c), v in sums.items() if len(v) == len(uids)]
                 else:
                     reported = reported[0]
-                got = compare_balance(float(attrs.get("current_balance") or 0), currency, reported)
+                got = compare_balance(float(attrs.get("current_balance") or 0), currency, reported,
+                                      card=attrs.get("account_role") == "ccAsset")
                 if got is None:
                     res["pominiete"] += 1
                 elif got[0]:
