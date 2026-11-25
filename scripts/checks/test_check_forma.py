@@ -52,6 +52,23 @@ class CommitTests(unittest.TestCase):
         self.assertTrue(cf.commit_findings("Check form before the run", "", OLD))
         self.assertTrue(cf.commit_findings("Check form (HOM-1)", "", "2026-11-26T10:00:00Z"))
 
+    def test_subject_length_boundary(self):
+        base = "fix: (HOM-1) "
+        at = base + "a" * (100 - len(base))
+        self.assertEqual(len(at), 100)
+        self.assertEqual(cf.commit_findings(at, "", NOW), [])
+        self.assertTrue(any("longer" in x for x in cf.commit_findings(at + "a", "", NOW)))
+
+    def test_cc_start_boundary(self):
+        old_form = "Check form before the run (HOM-645)"
+        self.assertEqual(cf.commit_findings(old_form, "", "2026-11-25T23:59:59Z"), [])
+        self.assertTrue(cf.commit_findings(old_form, "", "2026-11-26T00:00:00Z"))
+
+    def test_pr_title_length_boundary(self):
+        r = cf.rules()
+        self.assertFalse(any("title longer" in x for x in cf.pr_findings("a" * 120, "", [], None, r)))
+        self.assertTrue(any("title longer" in x for x in cf.pr_findings("a" * 121, "", [], None, r)))
+
     def test_merge_and_revert_skipped(self):
         self.assertEqual(cf.commit_findings("Merge branch 'main' into x", "", NOW), [])
 
