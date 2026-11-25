@@ -44,9 +44,9 @@ class Podziel(unittest.TestCase):
             f("deploy/immich/docker-compose.yml"), f("deploy/unknown/x.conf"),
             f("scripts/okf/old.py", "removed"), f("docs/a.md", "removed"),
             f("docs/new.md", "renamed", previous_filename="scripts/agent/linear")])
-        self.assertEqual(names(owner), ["deploy/immich/docker-compose.yml", "deploy/unknown/x.conf",
-                                        "scripts/okf/old.py", "docs/new.md"])
-        self.assertEqual(names(agent), ["docs/a.md"])
+        # HOM-584: stack compose files are class B (pipeline + smoke + rollback)
+        self.assertEqual(names(owner), ["deploy/unknown/x.conf", "scripts/okf/old.py", "docs/new.md"])
+        self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml", "docs/a.md"])
 
     def test_content_checks_stay_with_automerge(self):
         # a stack YAML needs its content for the compose check: not a path reason
@@ -54,9 +54,9 @@ class Podziel(unittest.TestCase):
         self.assertEqual(names(agent), ["deploy/homepage/config/services.yaml"])
 
     def test_test_of_class_c_script_goes_with_it(self):
-        owner, agent, notes = pp.podziel([f("scripts/agent/podziel-pr"), f("scripts/agent/test_podziel_pr.py"),
+        owner, agent, notes = pp.podziel([f("scripts/jev/jev.py"), f("scripts/jev/test_jev.py"),
                                           f("scripts/agent/test_linear.py"), f("docs/x.md")])
-        self.assertEqual(names(owner), ["scripts/agent/podziel-pr", "scripts/agent/test_podziel_pr.py"])
+        self.assertEqual(names(owner), ["scripts/jev/jev.py", "scripts/jev/test_jev.py"])
         self.assertEqual(names(agent), ["scripts/agent/test_linear.py", "docs/x.md"])
         self.assertEqual(len(notes), 1)
 

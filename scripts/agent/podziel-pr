@@ -8,7 +8,8 @@ scripts/agent/automerge and, with --wykonaj, builds two branches from the base: 
 unless --push is given and never opens PRs.
 
 Owner side = every file for which automerge gives a path reason: class C, no class,
-compose/Dockerfile/.env.example/ts-config of a stack, removal or rename outside docs/,
+ts-config of a stack (compose, Dockerfile, .env.example are class B since HOM-584),
+removal or rename outside docs/,
 .env files. Checks that need the file content (YAML that could be a compose file) stay
 with automerge on the agent side. A test of a class C script (`test_foo_bar.py` next to
 `foo-bar`) goes to the owner side too: alone it would fail CI.
