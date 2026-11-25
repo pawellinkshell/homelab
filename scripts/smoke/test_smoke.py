@@ -482,5 +482,23 @@ class Summary(unittest.TestCase):
                 self.assertEqual(json.load(f)["stan"], "OK")
 
 
+class E2eCoverage(unittest.TestCase):
+    """HOM-561: every stack and component wdroz.py deploys has browser checks after the deploy
+    (e2e.STOSY) or a reason why not (e2e.BEZ_E2E). A new web stack must pick one."""
+
+    def test_every_deployable_has_e2e_or_a_reason(self):
+        import tomllib
+        import e2e
+        policy = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                              "deploy", "pve-op", "policy.toml")
+        with open(policy, "rb") as f:
+            p = tomllib.load(f)
+        names = set(p["apps"]["stacks"]) | set(p["deploy"]["components"])
+        missing = sorted(n for n in names if n not in e2e.STOSY and not e2e.BEZ_E2E.get(n))
+        self.assertEqual(missing, [], "dodaj stronę do e2e.STOSY albo powód do e2e.BEZ_E2E")
+        self.assertEqual(sorted(set(e2e.BEZ_E2E) - names), [], "BEZ_E2E zna nieistniejący stos")
+        self.assertEqual(sorted(set(e2e.STOSY) - names), [], "STOSY zna nieistniejący stos")
+
+
 if __name__ == "__main__":
     unittest.main()
