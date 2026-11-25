@@ -1,6 +1,6 @@
 # Klucze SSH agenta CT 103: osobny klucz na drogę
 
-> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](tozsamosc-agentow.md)). Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)) wykonany 25.11: `ssh docker` i `ssh krytyczne` używają osobnych kluczy; stary klucz zostaje na hostach do 26.11 (krok 6). Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
+> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](tozsamosc-agentow.md)). Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)) wykonany 25.11: `ssh docker` i `ssh krytyczne` używają osobnych kluczy; stary klucz zostaje na hostach do 26.11 (krok 6, [HOM-635](https://linear.app/pawel-linkshell-homelab/issue/HOM-635)). Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
 
 ## Wniosek
 
