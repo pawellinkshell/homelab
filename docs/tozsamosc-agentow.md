@@ -49,9 +49,9 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 | `ct103-zadanie@` | Wszystko | Nic | Etap 3: ukrycie per zadanie w drop-inach `ct103-zadanie@<zadanie>.service.d/` |
 | Sesje (`claude`, `handoff`, `automerge`) | Wszystko | Nic | Bez zmian; zakres sesji ograniczają tokeny z T2–T4 |
 
-**Kolejność wdrożenia.** (1) Scalenie PR z jednostkami smoke (klasa C, właściciel). (2) `ssh pve-op deploy smoke`. (3) Sprawdzenie: następny przebieg `homelab-smoke` i `homelab-renowacja` kończy się sukcesem; `systemctl show -p InaccessiblePaths homelab-renowacja`. (4) Etapy 2 i 3 jako osobne zadania. Zapora CT 103 bez zmian ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
+**Kolejność wdrożenia.** (1) Scalenie PR z jednostkami smoke (klasa C, właściciel). (2) `ssh pve-op deploy smoke`. (3) Sprawdzenie: następny przebieg `homelab-smoke` i `homelab-renowacja` kończy się sukcesem; `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`. (4) Etapy 2 i 3 jako osobne zadania. Zapora CT 103 bez zmian ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
 
-**Ślad w logu.** Ukrycie plików nie mówi, która rola użyła tokena. Rozróżnienie po stronie GitHub i Linear dają osobne tokeny ról (T2, T3); do tego czasu rolę pokazuje dziennik jednostki (`journalctl -u <jednostka>`).
+**Ślad w logu.** Lista dozwolonych plików nie mówi, która rola użyła tokena. Rozróżnienie po stronie GitHub i Linear dają osobne tokeny ról (T2, T3); do tego czasu rolę pokazuje dziennik jednostki (`journalctl -u <jednostka>`).
 
 ### Linear: decyzja (T3)
 
