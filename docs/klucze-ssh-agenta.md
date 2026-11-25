@@ -36,7 +36,7 @@ Pusty wynik na obu hostach = dobrze.
 | Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` | `cat` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
 | Stan Dockera | `wdroz.py` (renowacja co 30 min, `:20` i `:50`), `smoke.py` (co 30 min, `:07` i `:37`) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
 | Zmiana według stałego przepisu | `sprzatanie.py` (niedziela 07:10), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
-| Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `bramka/paperless-konto.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
+| Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
 | Tunel do sejfu | `sekret --tunel krytyczne` | przekierowanie na `127.0.0.1:8222` w CT 109 |
 | Sesja agenta | dowolna sesja CT 103 | diagnoza, polecenia ręczne |
 
@@ -55,7 +55,7 @@ Tak, ale nie w całości:
 
 | Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
 |---|---|---|---|---|
-| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless-konto.py`, `sekret --host docker`, `wiedza-budowa` |
+| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless/konto-podgladu.py`, `sekret --host docker`, `wiedza-budowa` |
 | `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, `zrzuty.py` (Homepage w CT 109), tunel sejfu |
 | `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="sudo -n /usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
 | bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
