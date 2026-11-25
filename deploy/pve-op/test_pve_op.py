@@ -14,6 +14,8 @@ import os
 import random
 import re
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -331,6 +333,8 @@ class MainBase(unittest.TestCase):
             "POLICY_FILE": "policy.toml", "MODE_FILE": "mode", "DISABLED_FILE": "disabled",
             "LOG_FILE": "log.jsonl", "STATE_FILE": "state/state.json", "LOCK_FILE": "lock",
             "SUMMARY_FILE": "state/summary.json"}.items()]
+        self.patches.append(mock.patch.object(po, "LOCK_WAIT_S", 0.3))  # HOM-641
+        self.patches.append(mock.patch.object(po, "LOCK_POLL_S", 0.02))
         for p in self.patches:
             p.start()
         with open(os.path.join(HERE, "policy.toml")) as src, open(po.POLICY_FILE, "w") as dst:
@@ -435,6 +439,59 @@ class Main(MainBase):
             rc, _, err = self.main("restart", "104", "caddy.service")
         self.assertEqual(rc, 3)
         self.assertIn("another pve-op", err)
+
+    def hold_lock(self, request, release_after=None):
+        """Another call's lock with its holder record; released by a timer when asked."""
+        other = open(po.LOCK_FILE, "w")
+        fcntl.flock(other, fcntl.LOCK_EX)
+        other.write(json.dumps({"request": request, "pid": 4242, "since": "2026-11-25T10:00:00+01:00"}))
+        other.flush()
+        if release_after is not None:
+            t = threading.Timer(release_after, other.close)
+            t.start()
+            self.addCleanup(t.join)
+        else:
+            self.addCleanup(other.close)
+        return other
+
+    def test_lock_wait_then_runs(self):
+        # HOM-641: the holder finishes while we wait, so the call runs instead of a denial
+        self.set_mode("enforce")
+        self.hold_lock("deploy bramka", release_after=0.1)
+        t0 = time.monotonic()
+        rc, _, err = self.main("restart", "104", "caddy.service")
+        self.assertEqual(rc, 0, err)
+        self.assertGreaterEqual(time.monotonic() - t0, 0.08)
+        self.assertIn("waiting up to", err)
+        self.assertIn("deploy bramka (pid 4242", err)
+        self.assertEqual(self.log()[-1]["decision"], "executed")
+        with open(po.LOCK_FILE) as f:
+            self.assertEqual(f.read(), "")  # our record is cleared on release
+
+    def test_lock_wait_limit_names_holder(self):
+        self.set_mode("enforce")
+        self.hold_lock("self-update")
+        t0 = time.monotonic()
+        rc, _, err = self.main("restart", "104", "caddy.service")
+        self.assertEqual(rc, 3)
+        self.assertGreaterEqual(time.monotonic() - t0, 0.3)
+        self.assertIn("another pve-op operation is running: self-update (pid 4242, "
+                      "since 2026-11-25T10:00:00+01:00); waited 0.3 s", err)
+        self.assertEqual(self.calls, [])
+
+    def test_lock_record_while_held(self):
+        self.set_mode("enforce")
+        seen = []
+
+        def look(argv, timeout, capture=False, env=None, text=True):
+            with open(po.LOCK_FILE) as f:
+                seen.append(json.loads(f.read()))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(po, "run", side_effect=look):
+            self.assertEqual(self.main("restart", "104", "caddy.service")[0], 0)
+        self.assertEqual(seen[0]["request"], "restart 104 caddy.service")
+        self.assertEqual(seen[0]["pid"], os.getpid())
+        self.assertIn("since", seen[0])
 
     def test_precondition_blocks_restart_with_active_run(self):
         self.set_mode("enforce")
@@ -627,6 +684,8 @@ class DeployBase(unittest.TestCase):
                  "REPO_URL": "src"}
         self.patches = [mock.patch.object(po, k, os.path.join(d, v)) for k, v in paths.items()]
         self.patches.append(mock.patch.object(po, "GIT_ENV", env))
+        self.patches.append(mock.patch.object(po, "LOCK_WAIT_S", 0.3))  # HOM-641
+        self.patches.append(mock.patch.object(po, "LOCK_POLL_S", 0.02))
         self.patches.append(mock.patch.object(po, "run", side_effect=self.fake_run))
         for p in self.patches:
             p.start()
