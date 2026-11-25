@@ -1,0 +1,14 @@
+[Unit]
+Description=Strażnik łącza: ręczny powrót na kartę USB 2,5G w bond0 z obserwacją (HOM-649)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/straznik-lacza --usb-wroc
+StateDirectory=straznik-lacza
+# wpięcie + 5 min obserwacji; przy błędach karta wraca poza bond
+TimeoutStartSec=600
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

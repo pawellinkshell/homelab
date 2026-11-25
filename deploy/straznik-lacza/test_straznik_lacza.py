@@ -310,6 +310,39 @@ class Bond(Base):
         with open(sl.INTERFACES, "w") as f:
             f.write(BOND)
         sl.lacze_ok = lambda cele=None: True
+        sl.PROC = os.path.join(self.tmp.name, "proc")
+        os.makedirs(os.path.join(sl.PROC, "net", "bonding"))
+        self.journal = ""
+        self.alerts = []
+        sl.alert = lambda t, m: self.alerts.append((t, m)) or True
+
+    def fake_run(self, cmd, timeout=20):
+        self.cmds.append(cmd)
+        return 0, self.journal if cmd[0] == "journalctl" else ""
+
+    def bpath(self, name):
+        return os.path.join(sl.SYS, "class", "net", "bond0", "bonding", name)
+
+    def slaves_path(self):
+        return self.bpath("slaves")
+
+    def slaves(self):
+        with open(self.slaves_path()) as f:
+            return f.read()
+
+    def carrier(self, name):
+        with open(os.path.join(sl.SYS, "class", "net", name, "carrier"), "w") as f:
+            f.write("1")
+
+    def enslave(self, name):
+        link = os.path.join(sl.SYS, "class", "net", name, "master")
+        if not os.path.lexists(link):
+            os.symlink(os.path.join(sl.SYS, "class", "net", "bond0"), link)
+
+    def lfc(self, n):
+        with open(os.path.join(sl.PROC, "net", "bonding", "bond0"), "w") as f:
+            f.write(f"Bonding Mode: fault-tolerance\n\nSlave Interface: {PORT}\nMII Status: up\n"
+                    f"Link Failure Count: {n}\n\nSlave Interface: nic1\nLink Failure Count: 4\n")
 
     def active(self, name):
         with open(os.path.join(sl.SYS, "class", "net", "bond0", "bonding", "active_slave"), "w") as f:
@@ -324,21 +357,132 @@ class Bond(Base):
 
     def test_primary_active_is_ok(self):
         self.assertEqual(sl.main([]), 0)
-        self.assertEqual(self.cmds, [])
+        self.assertEqual([c for c in self.cmds if c[0] != "journalctl"], [])
 
-    def test_backup_active_repairs_only_primary(self):
+    def test_backup_active_disables_primary_once(self):
+        """HOM-649: no ladder on the USB primary; after PROG runs it leaves the bond, one alert."""
         self.active("nic1")
-        codes = []
-        for _ in range(4):
-            codes.append(sl.main([]))
-        self.assertEqual(codes, [3, 3, 3, 3])
-        self.assertIn("ruch idzie kartą zapasową", self.text())
-        # first step `link` on the USB primary only; it rejoins bond0 (down, master, up)
-        self.assertIn(["ip", "link", "set", "dev", PORT, "master", "bond0"], self.cmds)
-        self.assertFalse(any("nic1" in c for c in self.cmds if c[0] == "ip" and "set" in c))
+        self.carrier("nic1")
+        self.enslave(PORT)
+        codes = [sl.main([]) for _ in range(5)]
+        self.assertEqual(codes, [3, 3, 0, 0, 0])
+        self.assertEqual(self.slaves(), f"-{PORT}")
+        self.assertFalse(any(c[:2] == ["ip", "link"] and PORT in c for c in self.cmds))
+        self.assertEqual(len(self.alerts), 1)
+        self.assertIn("straznik-lacza-usb-wroc", self.alerts[0][1])
+        with open(sl.STAN) as f:
+            self.assertEqual(json.load(f)["usb_wylaczona"]["karta"], PORT)
+        # back in the bond after a reboot: out again, quietly, exit 0
         self.active(PORT)
+        self.enslave(PORT)
+        os.remove(self.slaves_path())
         self.assertEqual(sl.main([]), 0)
-        self.assertIn("łącze wróciło", self.text())
+        self.assertEqual(self.slaves(), f"-{PORT}")
+        self.assertEqual(len(self.alerts), 1)
+
+    def test_unplugged_primary_ends_quiet(self):
+        """Adapter pulled out (25.11 evening): one alert, then exit 0 on nic1."""
+        self.fs.unplug()
+        self.active("nic1")
+        self.carrier("nic1")
+        codes = [sl.main([]) for _ in range(6)]
+        self.assertEqual(codes, [3, 3, 0, 0, 0, 0])
+        self.assertEqual(len(self.alerts), 1)
+        self.assertFalse(os.path.exists(self.slaves_path()))
+
+    def test_tx71_burst_disables_at_once(self):
+        self.carrier("nic1")
+        self.enslave(PORT)
+        self.journal = "\n".join(f"r8152 2-4:1.0 {PORT}: Tx status -71" for _ in range(sl.PROG_TX71))
+        self.assertEqual(sl.main([]), 0)
+        self.assertEqual(self.slaves(), f"-{PORT}")
+        self.assertIn("Tx status -71", self.alerts[0][1])
+
+    def test_few_tx71_other_port_ignored(self):
+        self.carrier("nic1")
+        self.enslave(PORT)
+        self.journal = "\n".join(["r8152 x nic9: Tx status -71"] * 50 + [f"{PORT}: Tx status -71"] * 2)
+        self.assertEqual(sl.main([]), 0)
+        self.assertEqual(self.alerts, [])
+
+    def test_link_failure_count_growth(self):
+        self.carrier("nic1")
+        self.enslave(PORT)
+        self.lfc(10)
+        self.assertEqual(sl.main([]), 0)
+        self.lfc(11)
+        self.assertEqual(sl.main([]), 0)
+        self.assertEqual(self.alerts, [])
+        self.lfc(11 + sl.PROG_LFC)
+        self.assertEqual(sl.main([]), 0)
+        self.assertIn("Link Failure Count", self.alerts[0][1])
+
+    def test_no_backup_carrier_keeps_primary(self):
+        self.enslave(PORT)
+        self.journal = "\n".join([f"{PORT}: Tx status -71"] * 50)
+        self.assertEqual(sl.main([]), 0)
+        self.assertEqual(self.alerts, [])
+        self.assertIn("żadna inna karta", self.text())
+
+    def test_disabled_router_down_ladders_only_backup(self):
+        self.carrier("nic1")
+        with open(sl.STAN, "w") as f:
+            json.dump({"usb_wylaczona": {"karta": PORT}}, f)
+        sl.lacze_ok = lambda cele=None: False
+        for _ in range(3):
+            self.assertEqual(sl.main([]), 1)
+        self.assertIn("link nic1", self.text())
+        self.assertNotIn(f"link {PORT}", self.text())
+
+    def test_sets_primary_reselect_failure(self):
+        with open(self.bpath("primary_reselect"), "w") as f:
+            f.write("always 0\n")
+        sl.main([])
+        self.assertEqual(self.fs.read("class", "net", "bond0", "bonding", "primary_reselect"), "failure")
+
+    def test_proba_does_not_disable(self):
+        self.carrier("nic1")
+        self.enslave(PORT)
+        self.journal = "\n".join([f"{PORT}: Tx status -71"] * 50)
+        sl.main(["--proba"])
+        self.assertIn("wyłączyłbym", self.text())
+        self.assertFalse(os.path.exists(self.slaves_path()))
+        self.assertEqual(self.alerts, [])
+
+    def test_manual_return_ok(self):
+        with open(sl.STAN, "w") as f:
+            json.dump({"usb_wylaczona": {"karta": PORT}}, f)
+        self.carrier("nic1")
+        self.active("nic1")
+        orig = sl.zapisz_sys
+        sl.zapisz_sys = lambda plik, w: (orig(plik, w), self.active(w) if plik.endswith("active_slave") else None)
+        self.addCleanup(setattr, sl, "zapisz_sys", orig)
+        self.assertEqual(sl.main(["--usb-wroc"]), 0)
+        self.assertIn(["ip", "link", "set", "dev", PORT, "master", "bond0"], self.cmds)
+        with open(sl.STAN) as f:
+            self.assertNotIn("usb_wylaczona", json.load(f))
+        self.assertEqual(self.alerts, [])
+
+    def test_manual_return_falls_back_on_tx71(self):
+        self.carrier("nic1")
+        self.active(PORT)
+        self.enslave(PORT)
+        self.journal = f"{PORT}: Tx status -71"
+        self.assertEqual(sl.main(["--usb-wroc"]), 1)
+        self.assertEqual(self.slaves(), f"-{PORT}")
+        with open(sl.STAN) as f:
+            self.assertIn("po powrocie", json.load(f)["usb_wylaczona"]["powod"])
+        self.assertEqual(len(self.alerts), 1)
+
+    def test_manual_return_needs_card(self):
+        self.fs.unplug()
+        self.assertEqual(sl.main(["--usb-wroc"]), 2)
+
+    def test_timer_skips_while_manual_return_runs(self):
+        lock = sl.zablokuj()
+        self.addCleanup(lock.close)
+        self.assertEqual(sl.main([]), 0)
+        self.assertIn("pomijam przebieg", self.text())
 
     def test_router_down_repairs_all_cards(self):
         sl.lacze_ok = lambda cele=None: False

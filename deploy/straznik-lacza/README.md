@@ -20,11 +20,44 @@ Skrypt na Lenovo (`pve`) pilnuje łącza do routera ([HOM-475](https://linear.ap
 
 Port karty bierze z `bridge-ports` mostka `vmbr0` w `/etc/network/interfaces`. Nazwa nie jest wpisana w kod. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok `link`. Gdy karta całkiem zniknie z systemu, kroki `sterownik` i `usb` używają adresu USB zapamiętanego przy ostatnim dobrym przebiegu.
 
-Kod wyjścia: `0` łącze OK, `1` router nie odpowiada (jednostka w stanie `failed` do następnego dobrego przebiegu), `2` brak mostka albo portów w konfiguracji.
+Kod wyjścia: `0` łącze OK (także na `nic1` przy wyłączonej karcie USB), `1` router nie odpowiada (jednostka w stanie `failed` do następnego dobrego przebiegu), `2` brak mostka albo portów w konfiguracji, `3` ruch idzie kartą zapasową bonda, zanim strażnik wyłączy kartę USB.
 
 ## Bond z kartą zapasową (HOM-478)
 
-Gdy portem `vmbr0` jest bond (`bond-slaves`, `bond-primary` w `/etc/network/interfaces`), strażnik bierze karty z bonda. Bond active-backup z monitorem ARP sam przełącza ruch na `nic1`, więc router dalej odpowiada. Strażnik sprawdza wtedy też `/sys/class/net/bond0/bonding/active_slave`: gdy aktywna jest karta zapasowa, kończy z kodem **3** i po 3 przebiegach naprawia tylko kartę podstawową (USB) tą samą drabiną. Karta po ponownym podpięciu sterownika wraca do bonda (`ip link set … down`, `master bond0`, `up`). Gdy router nie odpowiada w ogóle (obie karty), drabina idzie po obu kartach, jak wcześniej (kod 1).
+Gdy portem `vmbr0` jest bond (`bond-slaves`, `bond-primary` w `/etc/network/interfaces`), strażnik bierze karty z bonda. Bond active-backup z monitorem ARP sam przełącza ruch na `nic1`, więc router dalej odpowiada. Gdy router nie odpowiada w ogóle, drabina idzie po kartach bonda jak wcześniej (kod 1).
+
+## Wadliwa karta USB: ruch zostaje na `nic1` (HOM-649)
+
+**Dlaczego.** 25.11.2026 od ok. 10:30 przejściówka USB sypała `Tx status -71` (ok. 6650 na godzinę). Bond miał `primary_reselect always`: gdy karta USB na chwilę „ożyła”, wracał na nią, po kilku sekundach Tx padał, a przy przełączaniu wypadały obie karty. Łącze zrywało się co kilka sekund, z LAN-u ginęło 60% pingów. Strażnik (kod 3) dokładał się, naprawiając kartę USB. Właściciel wyjął przejściówkę ok. 19:20.
+
+**Decyzja właściciela (25.11):** po wykryciu problemu z kartą USB ruch zostaje na `nic1` 1 Gb/s. Żadnego automatycznego powrotu. Powrót na 2,5 Gb/s tylko ręcznie.
+
+Problem z kartą podstawową bonda (USB) to jedno z:
+
+| Sygnał | Próg |
+|---|---|
+| `<karta>: Tx status -71` w dzienniku jądra | co najmniej 10 w ostatnich 2 min |
+| `Link Failure Count` karty w `/proc/net/bonding/bond0` | wzrost o 3 od poprzedniego przebiegu |
+| aktywna karta zapasowa (`nic1`) | 3 kolejne przebiegi (do tego czasu kod 3) |
+
+Wtedy strażnik:
+
+1. wyjmuje kartę USB z bonda (`echo -<karta> > /sys/class/net/bond0/bonding/slaves`), tylko gdy inna karta bonda ma nośną;
+2. zapisuje stan „USB wyłączona” (`usb_wylaczona` w `stan.json`: karta, od kiedy, powód);
+3. raz wysyła alert „Lenovo: karta USB wyłączona” (webhook HA, niżej).
+
+Drabiny `link`/`sterownik`/`usb` dla karty USB w bondzie już nie ma. W stanie „USB wyłączona” strażnik kończy się sukcesem (kod 0), gdy router odpowiada przez `nic1`, i nic nie pisze. Gdy karta wróci do bonda (restart hosta, `ifreload`), wyjmuje ją znowu, bez alertu. Przy każdym przebiegu ustawia `primary_reselect failure` (bond nie wraca sam na kartę USB, także przed wykryciem problemu).
+
+**Ręczny powrót na 2,5 Gb/s** (po przepięciu lub wymianie przejściówki):
+
+```bash
+ssh pve-op run-unit pve straznik-lacza-usb-wroc.service   # HOM-649
+ssh pve-op logs pve straznik-lacza-usb-wroc.service
+```
+
+Na hoście to samo: `systemctl start straznik-lacza-usb-wroc.service` (albo `straznik-lacza --usb-wroc`). Komenda czyści stan, wpina kartę do bonda, ustawia ją jako aktywną i przez 5 min co 10 s sprawdza: brak `Tx status -71`, brak wzrostu `Link Failure Count`, karta nadal aktywna. Przy błędzie wyjmuje kartę znowu, wraca stan „USB wyłączona” i alert (kod 1). Przez ten czas przebiegi timera są pomijane (blokada pliku).
+
+**Alert.** Plik `/etc/straznik-lacza/webhook` (root, 0600) z adresem webhooka HA, tym samym co `GATUS_HA_WEBHOOK` w CT 109 (automatyzacja „Lenovo - łącze do routera” niżej przyjmuje `title` i `message`). Bez pliku alert zostaje tylko w dzienniku (`USB wyłączona: …`, priorytet `err`).
 
 ## Alert dla właściciela
 
@@ -71,6 +104,7 @@ Bez zmiennej Gatus pomija alert (ostrzeżenie w dzienniku `gatus`), a sondy dzia
 |---|---|
 | `straznik-lacza` | `/usr/local/sbin/straznik-lacza` (0755, Python 3, tylko biblioteka standardowa) |
 | `straznik-lacza.service` | `/etc/systemd/system/straznik-lacza.service` (oneshot, root) |
+| `straznik-lacza-usb-wroc.service` | `/etc/systemd/system/straznik-lacza-usb-wroc.service` (oneshot, ręczny powrót na kartę USB, HOM-649) |
 | `straznik-lacza.timer` | `/etc/systemd/system/straznik-lacza.timer` (2 min po starcie, potem co minutę) |
 
 Stan: `/var/lib/straznik-lacza/stan.json` (licznik błędów, kroki, akcje w danej dobie, 20 ostatnich przerw). Nie wymaga kopii: po utracie strażnik zaczyna od zera.
