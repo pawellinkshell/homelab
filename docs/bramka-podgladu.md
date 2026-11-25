@@ -80,6 +80,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
   - **ściemnia** ([HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)): jasność to średnia z włączonych lamp; zmiana jasności zasila przekaźniki jak przy włączaniu i ustawia tę jasność na lampach. Bez tego HA traktował światło jako tylko wł./wył. i pomijał jasność.
   Agent nie wysyła własnych akcji ani szablonów, więc przez ten port nie uruchomi niczego poza światłami.
 - **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
+- **Token**: `HA_ADMIN_TOKEN` to token długoterminowy konta administratora HA w CT 108 `/etc/bramka/bramka.env`; czyta go tylko kontener `ha-admin`. Kroki wymiany: [rejestr sekretów](sekrety.md#rejestr-sekretow), wiersz „Token administratora HA dla drzwi zapisu bramki” ([HOM-593](https://linear.app/pawel-linkshell-homelab/issue/HOM-593)).
 - **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.
 
 Narzędzie agenta (CT 103):
