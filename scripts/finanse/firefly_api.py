@@ -2,6 +2,7 @@
 
 call(method, path, token, body=None) -> (status, json): retries network errors and 5xx up to
 4 times; 4xx returns at once. status 0 = no answer. Base URL: env FIREFLY_URL.
+Importers do `from firefly_api import call`, so tests patch `<importer>.call`, not this module.
 """
 import json
 import os
