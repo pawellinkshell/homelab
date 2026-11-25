@@ -13,8 +13,9 @@ as it is):
   czeka-na-właściciela  the Linear issue has that label
   recenzja:pass|fail    the Cezar pr-review comment marker for the current head SHA; a push
                         without a new review removes the label
-  do-wdrożenia|wdrożone a merged PR that changes deploy/<x>/ with a manifest.json; the agent
-                        switches it with --wdrozone after `pve-op` deploy and verification
+  do-wdrożenia|wdrożone|wycofane  a merged PR that changes deploy/<x>/ with a manifest.json;
+                        `renowacja` (HOM-582) or the agent (--wdrozone) switches it to wdrożone
+                        after deploy and drift check, renowacja to wycofane after a rollback
 
 Usage:
     scripts/agent/pr-etykiety 481 482          # compute and set
@@ -49,10 +50,12 @@ _loader.exec_module(am)
 
 CZEKA = "czeka-na-właściciela"
 DO_WDROZENIA, WDROZONE = "do-wdrożenia", "wdrożone"
+WYCOFANE = "wycofane"  # HOM-582: renowacja rolled the merge back after smoke ❌
 PREFIXES = {"klasa": "klasa:", "obszar": "obszar:", "rodzaj": "rodzaj:", "recenzja": "recenzja:"}
 COLORS = {"klasa:A": "0e8a16", "klasa:B": "fbca04", "klasa:C": "d93f0b",
           "recenzja:pass": "0e8a16", "recenzja:fail": "b60205",
-          CZEKA: "d876e3", DO_WDROZENIA: "f9d0c4", WDROZONE: "5319e7"}
+          CZEKA: "d876e3", DO_WDROZENIA: "f9d0c4", WDROZONE: "5319e7",
+          WYCOFANE: "b60205"}
 DESCRIPTIONS = {
     "klasa:A": "Agent scala sam (docs, skrypty, karty OKF)",
     "klasa:B": "Agent scala sam, wdraża i sprawdza (smoke, wycofanie)",
@@ -62,6 +65,7 @@ DESCRIPTIONS = {
     CZEKA: "Zgłoszenie w Linear czeka na właściciela",
     DO_WDROZENIA: "Scalone, wdrożenie jeszcze nie sprawdzone",
     WDROZONE: "Scalone, wdrożone i sprawdzone",
+    WYCOFANE: "Scalone, wdrożenie wycofane po teście działania ❌",
 }
 RODZAJ = [("Bug", "bug"), ("Feature", "feature"), ("Improvement", "improvement"),
           ("dokumentacja", "docs")]
@@ -185,7 +189,8 @@ def desired(pr, files, comments, issue_labels, patterns, wdrozone=False, root=RE
     dirs = deploy_dirs(files, root)
     if pr.get("state") == "MERGED" and dirs:
         done = wdrozone or WDROZONE in current or deployed(dirs, drift)
-        out["wdrozenie"] = {WDROZONE} if done else {DO_WDROZENIA}
+        out["wdrozenie"] = ({WDROZONE} if done else {WYCOFANE} if WYCOFANE in current
+                            else {DO_WDROZENIA})
     elif wdrozone:
         out["wdrozenie"] = {WDROZONE}
     return out
@@ -197,7 +202,7 @@ def in_group(label, group):
     if group == "czeka":
         return label == CZEKA
     if group == "wdrozenie":
-        return label in (DO_WDROZENIA, WDROZONE)
+        return label in (DO_WDROZENIA, WDROZONE, WYCOFANE)
     return False
 
 
