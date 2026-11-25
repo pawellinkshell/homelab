@@ -170,9 +170,9 @@ def git_commits(rng):
 STATUS = {"A": "added", "M": "modified", "D": "removed", "R": "renamed", "C": "copied", "T": "modified"}
 
 
-def git_files(base):
+def git_files(base, head="HEAD"):
     files = []
-    for line in git("diff", "--name-status", "-M", "%s...HEAD" % base).splitlines():
+    for line in git("diff", "--name-status", "-M", "%s...%s" % (base, head)).splitlines():
         parts = line.split("\t")
         st = STATUS.get(parts[0][:1], "modified")
         f = {"filename": parts[-1], "status": st}
@@ -225,6 +225,22 @@ def default_base():
     return base if ok else "main"
 
 
+def default_head():
+    """PR head, not HEAD: on a pull_request event actions/checkout checks out the merge
+    commit with a newer main, whose commits and cards are not the PR's (HOM-645)."""
+    head = os.environ.get("CEZ_HEAD")
+    if not head and os.environ.get("GITHUB_EVENT_PATH"):
+        try:
+            with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+                head = (json.load(f).get("pull_request") or {}).get("head", {}).get("sha")
+        except (OSError, ValueError, AttributeError):
+            head = None
+    if head and subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "-q",
+                                head + "^{commit}"], capture_output=True).returncode == 0:
+        return head
+    return "HEAD"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd")
@@ -237,6 +253,7 @@ def main(argv=None):
     p.add_argument("--body-file")
     p.add_argument("--title", default="")
     p.add_argument("--base")
+    p.add_argument("--head")
     p.add_argument("--issue-file")
     a = ap.parse_args(argv)
     renovate = os.environ.get("PR_AUTHOR") == "renovate[bot]"
@@ -254,14 +271,16 @@ def main(argv=None):
             elif a.body_file:
                 base = a.base or default_base()
                 title, body = a.title, read(a.body_file)
-                files, commits = git_files(base), list(git_commits("%s..HEAD" % base))
+                head = a.head or default_head()
+                files = git_files(base, head)
+                commits = list(git_commits("%s..%s" % (base, head)))
             else:
                 ap.error("pr needs --pr N or --body-file")
             out = [] if renovate else pr_findings(title, body, files, issue, r) + \
                 ["E: " + f for f in commits_findings(commits, r)]
             what = "PR"
         else:
-            rng = getattr(a, "range", None) or "%s..HEAD" % default_base()
+            rng = getattr(a, "range", None) or "%s..%s" % (default_base(), default_head())
             commits = list(git_commits(rng))
             out = [] if renovate else commits_findings(commits, r)
             what = "%d commit(s) in %s" % (len(commits), rng)

@@ -111,5 +111,32 @@ class PrTests(unittest.TestCase):
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
 
 
+class Head(unittest.TestCase):
+    """CI checks out the merge commit: the PR head comes from the event (HOM-645)."""
+
+    def setUp(self):
+        self.env = {k: os.environ.pop(k) for k in ("CEZ_HEAD", "GITHUB_EVENT_PATH")
+                    if k in os.environ}
+
+    def tearDown(self):
+        os.environ.pop("CEZ_HEAD", None)
+        os.environ.pop("GITHUB_EVENT_PATH", None)
+        os.environ.update(self.env)
+
+    def test_no_event_head(self):
+        self.assertEqual(cf.default_head(), "HEAD")
+
+    def test_event_head_sha(self):
+        sha = cf.git("rev-parse", "HEAD").strip()
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write('{"pull_request": {"head": {"sha": "%s"}}}' % sha)
+        os.environ["GITHUB_EVENT_PATH"] = f.name
+        self.assertEqual(cf.default_head(), sha)
+
+    def test_unknown_sha_falls_back(self):
+        os.environ["CEZ_HEAD"] = "0" * 40
+        self.assertEqual(cf.default_head(), "HEAD")
+
+
 if __name__ == "__main__":
     unittest.main()
