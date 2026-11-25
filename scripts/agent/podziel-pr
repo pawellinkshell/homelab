@@ -193,7 +193,8 @@ def main(argv=None):
                 run([GIT, "push", "-q", "-u", "origin", branch])
             print("built %s (%d files)%s" % (branch, len(part), ", pushed" if a.push else ""))
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-        print("podziel-pr: %s" % e, file=sys.stderr)
+        print("podziel-pr: %s (a branch built before the error stays; delete it with "
+              "`git branch -D <branch>` before a rerun)" % e, file=sys.stderr)
         return 1
     print("Next: one PR per branch, both with `Closes HOM-xx` (automerge needs it); say in each "
           "body which part it is and link the other PR. The A/B PR goes through pr-review and "
