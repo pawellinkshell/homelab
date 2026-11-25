@@ -170,7 +170,7 @@
     {"id": "wiedza", "name": "Wiedza: OKF card viewer (HOM-453)", "paths": ["scripts/wiedza/*", "deploy/wiedza/*", "deploy/claude-usage/wiedza-budowa*", "scripts/checks/check_okf.py"], "static": ["syntax"], "behavioral": ["wiedza-tests"], "cross": ["pr-review"], "review": []},
     {"id": "audyt", "name": "audit pages and their inputs (HOM-466)", "paths": ["scripts/audyt/*", "deploy/homepage/audyt/*", "deploy/homepage/config/*", "deploy/*.timer", "deploy/*.timer.conf", "deploy/*-time.conf", "deploy/*/manifest.json", "deploy/pve-op/policy.toml", "docs/service-addresses.md", ".ai/okf/index.md"], "static": ["syntax"], "behavioral": ["audyt-tests"], "cross": ["pr-review"], "review": []},
     {"id": "bramka", "name": "agent gate (CT 108)", "paths": ["deploy/bramka/*"], "static": ["syntax"], "behavioral": ["bramka-tests"], "cross": ["pr-review"], "review": []},
-    {"id": "pve-op", "name": "pve-op", "paths": ["deploy/pve-op/*"], "static": ["syntax"], "behavioral": ["pve-op-tests", "gates-tests"], "cross": ["pr-review"], "review": []},
+    {"id": "pve-op", "name": "pve-op", "paths": ["deploy/pve-op/*"], "static": ["syntax"], "behavioral": ["pve-op-tests", "gates-tests", "smoke-tests"], "cross": ["pr-review"], "review": []},
     {"id": "claude-gate", "name": "claude-gate", "paths": ["deploy/claude-gate/*"], "static": ["syntax"], "behavioral": ["claude-gate-tests"], "cross": ["pr-review"], "review": []},
     {"id": "hooks", "name": "Claude Code hooks", "paths": [".claude/hooks/*"], "static": ["syntax"], "behavioral": ["hook-tests"], "cross": ["pr-review"], "review": []},
     {"id": "host-op", "name": "Cezar host-op", "paths": [".ai/cezar/host-op/*"], "static": ["syntax"], "behavioral": ["host-op-tests"], "cross": ["pr-review"], "review": []},
