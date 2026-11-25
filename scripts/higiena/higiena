@@ -40,6 +40,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agent"))
+import cezar_przebieg  # noqa: E402  HOM-631: shared reader of the run's events
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOME = os.path.expanduser("~")
 STAN = os.environ.get("HIGIENA_STAN", os.path.join(HOME, ".local/state/homelab/higiena.json"))
@@ -374,18 +377,7 @@ def find_run(run_id):
 def run_text(run_id):
     """Last agent message with `HYGIENE:` from the run's SSE history (as pr-review reads it)."""
     raw = cezar("GET", "/runs/%s/events" % run_id)
-    texts = []
-    for blk in raw.split("\n\n"):
-        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
-        try:
-            e = json.loads(data)
-        except ValueError:
-            continue
-        item = e.get("item") or {}
-        if e.get("type") == "item.completed" and item.get("kind") == "message":
-            texts.append(item.get("text") or "")
-    hits = [t for t in texts if "HYGIENE:" in t]
-    return hits[-1] if hits else ""
+    return cezar_przebieg.last_marked(raw, "HYGIENE:")
 
 
 def merged_since(iso):

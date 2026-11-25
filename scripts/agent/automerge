@@ -70,6 +70,9 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cezar_przebieg  # noqa: E402  HOM-631: shared reader of the run's events
+
 HOME = Path.home()
 GH = os.environ.get("AUTOMERGE_GH", str(HOME / ".local/bin/gh"))
 ETYKIETY = os.environ.get("PR_ETYKIETY_BIN", str(Path(__file__).resolve().parent / "pr-etykiety"))
@@ -312,18 +315,7 @@ def steps_of(run):
 def review_text(run_id):
     """Last agent message with a verdict, from the run's SSE event history (as pr-review)."""
     raw = call([CEZAR, "GET", "/runs/%s/events" % run_id]).stdout
-    texts = []
-    for blk in raw.split("\n\n"):
-        data = "\n".join(l[6:] for l in blk.splitlines() if l.startswith("data: "))
-        try:
-            e = json.loads(data)
-        except ValueError:
-            continue
-        item = e.get("item") or {}
-        if e.get("type") == "item.completed" and item.get("kind") == "message":
-            texts.append(item.get("text") or "")
-    hits = [t for t in texts if "VERDICT:" in t]
-    return hits[-1] if hits else ""
+    return cezar_przebieg.last_marked(raw, "VERDICT:")
 
 
 def resumed_pass(run, sha, text_of):
