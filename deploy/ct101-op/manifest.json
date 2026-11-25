@@ -1,0 +1,8 @@
+{
+  "description": "ct101-op in CT 101 (HOM-625, plan HOM-590): forced command of the CT 103 timer key claude@ct103-ct101-op (alias docker-op). Closed list: read fixed logs, ps, inspect, logs, the fixed stack probes, image cleanup. Runs as claude (group docker); root-owned so the agent cannot widen it. The authorized_keys line is written by the agent in /home/claude/.ssh of CT 101 (README).",
+  "targets": ["101"],
+  "files": [
+    {"src": "ct101-op", "dest": "/usr/local/sbin/ct101-op", "mode": "0755"},
+    {"src": "sonda_paperless.py", "dest": "/usr/local/lib/ct101-op/sonda_paperless.py", "mode": "0644"}
+  ]
+}

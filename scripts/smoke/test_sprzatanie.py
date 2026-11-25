@@ -78,5 +78,28 @@ class Plan(unittest.TestCase):
         self.assertEqual(s.rm_args(img("a", "x", tags=["python@sha256:1"])), ["sha256:a"])
 
 
+class OpMode(unittest.TestCase):
+    """HOM-625: with SPRZATANIE_SSH_HOST=docker-op only ct101-op words go over ssh."""
+
+    def test_op_words(self):
+        import json
+        from unittest import mock
+        sent = []
+
+        def run(cmd, **kw):
+            sent.append(cmd)
+            out = {"obrazy": json.dumps({"used": ["sha256:u"], "images": [
+                {"Id": "sha256:u", "RepoTags": ["a:2"], "RepoDigests": [], "Created": "2026-02"}]}),
+                   "df": "Use% Avail\n 40% 10G\n"}.get(cmd[2], "Total: 0B\n")
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        with mock.patch.object(s, "HOST", "docker-op"), mock.patch.object(s.subprocess, "run", run), \
+                mock.patch("sys.stdout"):
+            import tempfile
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(s.main(["--teraz", "--stan", os.path.join(d, "stan.json")]), 0)
+        self.assertEqual({c[1] for c in sent}, {"docker-op"})
+        self.assertEqual([c[2] for c in sent], ["obrazy", "df", "cache-prune wszystko", "df"])
+
+
 if __name__ == "__main__":
     unittest.main()

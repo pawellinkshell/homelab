@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""ct101-op: closed list of CT 101 operations for the CT 103 timers (HOM-625, plan HOM-590).
+
+Forced command of the key `claude@ct103-ct101-op` in /home/claude/.ssh/authorized_keys of CT 101:
+
+    command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed25519 AAAA... claude@ct103-ct101-op
+
+The operation comes from SSH_ORIGINAL_COMMAND (alias `docker-op` in CT 103: `ssh docker-op ps paperless`).
+It runs as `claude` (group docker, as the old `ssh docker` did); no sudo is needed. The file is
+root-owned (installed by `pve-op deploy ct101-op`), so the agent cannot widen the list. Nothing here
+starts a shell, and no argument reaches docker unchecked: names, paths and ids match fixed patterns
+or fixed lists. Every call goes to syslog (`journalctl -t ct101-op`).
+
+Operations:
+  help                          this list
+  czytaj <plik>                 a log from the READ list below; empty output when it does not exist
+  ps <stos>                     containers of compose project <stos>: "name<TAB>status" per line
+  inspect <kontener>            name, image, state, compose labels as JSON (never Env or mounts)
+  logs <kontener> [<minuty>]    last 200 lines, or the last <minuty> minutes (1..1440)
+  sonda <stos>                  the fixed working-test of a stack (paperless: Gotenberg conversion,
+                                poczta: Dovecot sees INBOX); the probe code lives here, not in the call
+  df                            use% and free space of /
+  obrazy                        JSON {"used": [image ids of all containers], "images": [Id, RepoTags,
+                                RepoDigests, Created]} for the weekly cleanup
+  usun-obraz <ref>...           `docker image rm` (never -f) of unused images: sha256 ids or repo:tag
+  cache-prune [wszystko]        `docker builder prune -af`, by default only cache unused for 7 days
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import syslog
+
+HERE = "/usr/local/lib/ct101-op"
+TIMEOUT = 600
+# Fixed logs the timers read (zdarzenia-hostow, glos-przejecia, claude-usage, langfuse-zrodla).
+READ = (
+    "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl",
+    "/opt/pytania/stan/przejecia.jsonl",
+    "/opt/paperless/stan/claude-koszty.jsonl",
+    "/opt/poczta/stan/claude-koszty.jsonl",
+    "/opt/pytania/stan/claude-koszty.jsonl",
+)
+NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+IMAGE_TAG = re.compile(r"[a-z0-9][a-z0-9._/-]{0,199}(:[0-9]{1,5})?[a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
+MAX_REFS = 50
+WEEK_H = 7 * 24
+PROBES = {
+    "paperless": ["docker", "exec", "-i", "paperless-webserver-1", "python3", "-"],
+}
+POCZTA_PASSWD = "/opt/poczta/webmail/sekrety/webmail.passwd"
+
+
+class Deny(Exception):
+    """Not on the list (exit 2)."""
+
+
+def run(cmd, stdin=None):
+    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=TIMEOUT)
+    sys.stdout.write(r.stdout)
+    sys.stderr.write(r.stderr)
+    return r.returncode
+
+
+def out(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
+    if r.returncode:
+        raise RuntimeError(f"{cmd[0]} {cmd[1]}: exit {r.returncode}: {r.stderr.strip()[:200]}")
+    return r.stdout
+
+
+def name(arg, what):
+    if not NAME.fullmatch(arg):
+        raise Deny(f"{what} not allowed: {arg[:64]!r}")
+    return arg
+
+
+def op_czytaj(args):
+    if len(args) != 1 or args[0] not in READ:
+        raise Deny("czytaj: one path from the READ list (ct101-op help)")
+    try:
+        with open(args[0], encoding="utf-8", errors="replace") as f:
+            for line in f:
+                sys.stdout.write(line)
+    except (FileNotFoundError, PermissionError):  # as the old `[ -r ]`: skip
+        pass
+    return 0
+
+
+def op_ps(args):
+    if len(args) != 1:
+        raise Deny("ps <stos>")
+    return run(["docker", "ps", "-a", "--filter",
+                "label=com.docker.compose.project=" + name(args[0], "stack"),
+                "--format", "{{.Names}}\t{{.Status}}"])
+
+
+def op_inspect(args):
+    if len(args) != 1:
+        raise Deny("inspect <kontener>")
+    data = json.loads(out(["docker", "inspect", "--type", "container", "--", name(args[0], "container")]))
+    keep = []
+    for c in data:
+        labels = (c.get("Config") or {}).get("Labels") or {}
+        keep.append({"Name": c.get("Name"), "Image": c.get("Image"),
+                     "ConfigImage": (c.get("Config") or {}).get("Image"),
+                     "Created": c.get("Created"), "State": c.get("State"),
+                     "RestartCount": c.get("RestartCount"),
+                     "Labels": {k: v for k, v in labels.items() if k.startswith("com.docker.compose.")}})
+    print(json.dumps(keep, indent=1))
+    return 0
+
+
+def op_logs(args):
+    if not 1 <= len(args) <= 2:
+        raise Deny("logs <kontener> [<minuty>]")
+    cmd = ["docker", "logs"]
+    if len(args) == 2:
+        if not args[1].isdigit() or not 1 <= int(args[1]) <= 1440:
+            raise Deny("logs: minutes 1..1440")
+        cmd += ["--since", f"{int(args[1])}m"]
+    else:
+        cmd += ["--tail", "200"]
+    return run(cmd + ["--", name(args[0], "container")])
+
+
+def op_sonda(args):
+    if len(args) != 1:
+        raise Deny("sonda <stos>")
+    stack = args[0]
+    if stack in PROBES:
+        with open(os.path.join(HERE, f"sonda_{stack}.py"), encoding="utf-8") as f:
+            return run(PROBES[stack], stdin=f.read())
+    if stack == "poczta":
+        with open(POCZTA_PASSWD, encoding="utf-8") as f:
+            user = (f.readline().split(":", 1)[0]).strip()
+        if not NAME.fullmatch(user.replace("@", ".")):
+            print("brak użytkownika webmaila", file=sys.stderr)
+            return 1
+        return run(["docker", "exec", "poczta-dovecot", "doveadm", "mailbox", "list", "-u", user])
+    raise Deny(f"sonda: no probe for {stack[:40]!r} (has: {', '.join(sorted([*PROBES, 'poczta']))})")
+
+
+def op_df(args):
+    if args:
+        raise Deny("df takes no arguments")
+    return run(["df", "-h", "--output=pcent,avail", "/"])
+
+
+def op_obrazy(args):
+    if args:
+        raise Deny("obrazy takes no arguments")
+    ids = out(["docker", "ps", "-aq", "--no-trunc"]).split()
+    used = sorted(set(out(["docker", "inspect", "-f", "{{.Image}}", *ids]).split())) if ids else []
+    img_ids = sorted(set(out(["docker", "image", "ls", "-q", "--no-trunc"]).split()))
+    images = json.loads(out(["docker", "image", "inspect", *img_ids])) if img_ids else []
+    print(json.dumps({"used": used,
+                      "images": [{k: i.get(k) for k in ("Id", "RepoTags", "RepoDigests", "Created")}
+                                 for i in images]}))
+    return 0
+
+
+def op_usun_obraz(args):
+    if not 1 <= len(args) <= MAX_REFS:
+        raise Deny(f"usun-obraz <ref>... (1..{MAX_REFS})")
+    for a in args:
+        if not (IMAGE_ID.fullmatch(a) or IMAGE_TAG.fullmatch(a)) or a.startswith("-"):
+            raise Deny(f"usun-obraz: not an image id or repo:tag: {a[:80]!r}")
+    return run(["docker", "image", "rm", "--", *args])
+
+
+def op_cache_prune(args):
+    if args == ["wszystko"]:
+        return run(["docker", "builder", "prune", "-af"])
+    if args:
+        raise Deny("cache-prune [wszystko]")
+    return run(["docker", "builder", "prune", "-af", "--filter", f"until={WEEK_H}h"])
+
+
+def op_help(args):
+    print(__doc__.split("Operations:", 1)[1].strip("\n"))
+    return 0
+
+
+OPS = {"help": op_help, "czytaj": op_czytaj, "ps": op_ps, "inspect": op_inspect, "logs": op_logs,
+       "sonda": op_sonda, "df": op_df, "obrazy": op_obrazy, "usun-obraz": op_usun_obraz,
+       "cache-prune": op_cache_prune}
+
+
+def log(msg):
+    try:
+        syslog.openlog("ct101-op", 0, syslog.LOG_AUTH)
+        syslog.syslog(syslog.LOG_INFO, msg)
+    except OSError:
+        pass
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["--ssh"]:
+        raw = os.environ.get("SSH_ORIGINAL_COMMAND", "")
+    else:
+        raw = shlex.join(argv)
+    client = (os.environ.get("SSH_CLIENT") or "local").split(" ")[0]
+    try:
+        if len(raw) > 4096:
+            raise Deny("command too long")
+        words = shlex.split(raw)
+        if not words:
+            words = ["help"]
+        if words[0] not in OPS:
+            raise Deny(f"unknown operation {words[0][:40]!r} (ct101-op help)")
+        rc = OPS[words[0]](words[1:])
+    except Deny as e:
+        log(f"from={client} deny: {raw[:300]!r}: {e}")
+        print(f"ct101-op: {e}", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        log(f"from={client} deny: {raw[:300]!r}: {e}")
+        print(f"ct101-op: {e}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+        log(f"from={client} error: {raw[:300]!r}: {type(e).__name__}")
+        print(f"ct101-op: {e}", file=sys.stderr)
+        return 1
+    log(f"from={client} ok rc={rc}: {raw[:300]!r}")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

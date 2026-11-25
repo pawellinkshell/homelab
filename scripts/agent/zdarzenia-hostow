@@ -52,6 +52,8 @@ _loader.exec_module(zd)
 SOURCE = "zdarzenia-hostow"
 PLIK_KOPII = "/mnt/crucial/zrzuty-stan/kopia-zdarzenia.jsonl"
 SSH_TIMEOUT = 60
+# HOM-625: "docker-op" = the closed-list key (ct101-op in CT 101); "docker" = the full key.
+SSH_HOST = os.environ.get("ZDARZENIA_SSH_HOST", "docker")
 CEZAR = os.environ.get("ZDARZENIA_CEZAR", os.path.expanduser("~/.local/bin/cezar-api"))
 ISSUE_RE = re.compile(r"\bHOM-\d{1,5}\b")
 DEPLOY_OPS = ("deploy", "app-deploy", "self-update", "app-rollback", "deploy-rollback")
@@ -197,7 +199,9 @@ def cmd_wdrozenia(a, events):
 
 def cmd_kopie(a, events):
     # a missing file (nightly-backup not deployed yet) is no error: nothing to import
-    lines = json_lines(ssh("docker", "if [ -f %s ]; then cat %s; fi" % (PLIK_KOPII, PLIK_KOPII)))
+    cmd = ("czytaj " + PLIK_KOPII) if SSH_HOST.endswith("-op") else \
+        "if [ -f %s ]; then cat %s; fi" % (PLIK_KOPII, PLIK_KOPII)
+    lines = json_lines(ssh(SSH_HOST, cmd))
     print("kopie: %d nowych zdarzeń" % importuj([backup_event(x) for x in lines], events, a.dry_run))
     return 0
 

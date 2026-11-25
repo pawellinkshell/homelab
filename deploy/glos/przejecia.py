@@ -34,6 +34,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SLOWNIK = os.path.join(HERE, "slownik", "pl.yaml")
 DZIENNIK = "/opt/pytania/stan/przejecia.jsonl"
+# HOM-625: "docker-op" = the closed-list key (ct101-op in CT 101); "docker" = the full key.
+SSH_HOST = os.environ.get("PRZEJECIA_SSH_HOST", "docker")
 STAN = os.path.expanduser(os.environ.get("GLOS_PRZEJECIA_STAN", "~/.local/state/glos-przejecia/stan.json"))
 GLOWNE = os.path.expanduser("~/homelab")
 OKNO_DNI = 7
@@ -394,9 +396,10 @@ def run(cmd, **kw):
 
 def pobierz_dziennik():
     """Log text via `ssh docker`; '' when the file does not exist yet. Raises on ssh failure."""
-    r = run(["ssh", "docker", f"test -f {DZIENNIK} && cat {DZIENNIK} || true"], timeout=60)
+    cmd = f"czytaj {DZIENNIK}" if SSH_HOST.endswith("-op") else f"test -f {DZIENNIK} && cat {DZIENNIK} || true"
+    r = run(["ssh", SSH_HOST, cmd], timeout=60)
     if r.returncode != 0:
-        raise RuntimeError(f"ssh docker: kod {r.returncode}")
+        raise RuntimeError(f"ssh {SSH_HOST}: kod {r.returncode}")
     return r.stdout
 
 

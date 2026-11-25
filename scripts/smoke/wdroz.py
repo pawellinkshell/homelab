@@ -73,7 +73,9 @@ def pve_op(op, stack):
     return r.returncode, out
 
 
-SSH_HOSTS = {"101": "docker", "109": "krytyczne"}  # manifest "ct" → ssh alias (HOM-367)
+# HOM-625: CT 101 alias; "docker-op" = the closed-list key (ct101-op), "docker" = the full key.
+CT101 = os.environ.get("WDROZ_SSH_HOST", "docker")
+SSH_HOSTS = {"101": CT101, "109": "krytyczne"}  # manifest "ct" → ssh alias (HOM-367)
 
 
 def ssh_host(stack):
@@ -84,10 +86,10 @@ def ssh_host(stack):
     for root in (os.path.join(HERE, "..", ".."), os.path.expanduser("~/homelab")):
         try:
             with open(os.path.join(root, "deploy", stack, "manifest.json"), encoding="utf-8") as f:
-                return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), "docker")
+                return SSH_HOSTS.get(str(json.load(f).get("ct", "101")), CT101)
         except (OSError, ValueError):
             continue
-    return "docker"
+    return CT101
 
 
 def docker(args, stdin=None, host="docker"):
@@ -109,9 +111,12 @@ def result(stack, label, ok, detail):
 def health(stack):
     """Container health of the compose project <stack> (/opt/<stack>)."""
     host = ssh_host(stack)
-    rc, out = docker(["docker", "ps", "-a", "--filter",
-                      f"label=com.docker.compose.project={stack}",
-                      "--format", "{{.Names}}\t{{.Status}}"], host=host)
+    if host.endswith("-op"):  # HOM-625: ct101-op closed list
+        rc, out = docker(["ps", stack], host=host)
+    else:
+        rc, out = docker(["docker", "ps", "-a", "--filter",
+                          f"label=com.docker.compose.project={stack}",
+                          "--format", "{{.Names}}\t{{.Status}}"], host=host)
     if rc == 255:
         return result(stack, "kontenery", "SKIP", f"brak `ssh {host}`: {out[:100]}")
     if rc != 0:
@@ -131,7 +136,10 @@ def probe(stack):
     with open(os.path.join(HERE, name), encoding="utf-8") as f:
         code = f.read()
     host = ssh_host(stack)
-    rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code, host=host)
+    if host.endswith("-op"):  # HOM-625: ct101-op pipes its own installed copy of the probe
+        rc, out = docker(["sonda", stack], host=host)
+    else:
+        rc, out = docker(["docker", "exec", "-i", container, "python3", "-"], stdin=code, host=host)
     if rc == 255:
         return result(stack, label, "SKIP", f"brak `ssh {host}`: {out[:100]}")
     return result(stack, label, "PASS" if rc == 0 else "FAIL", (out or f"kod {rc}")[-200:])

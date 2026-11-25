@@ -1,0 +1,16 @@
+# ct101-op — zamknięta lista operacji w CT 101 dla timerów CT 103
+
+Zadanie: [HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625) (krok 2 planu z [klucze SSH agenta](../../docs/klucze-ssh-agenta.md)).
+
+Timery CT 103 (renowacja, testy działania, sprzątanie, odczyty dzienników) łączą się z CT 101 kluczem `claude@ct103-ct101-op` (alias `ssh docker-op`). Klucz ma w `/home/claude/.ssh/authorized_keys` CT 101 wymuszone polecenie, więc nie daje powłoki:
+
+```
+command="/usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict ssh-ed25519 AAAA… claude@ct103-ct101-op
+```
+
+Operacje (`ssh docker-op help`): `czytaj <plik z listy>`, `ps <stos>`, `inspect <kontener>` (bez zmiennych środowiska i montowań), `logs <kontener> [<minuty>]`, `sonda <stos>` (paperless: konwersja Gotenberg, poczta: Dovecot widzi INBOX), `df`, `obrazy`, `usun-obraz <id|repo:tag>…` (nigdy `-f`), `cache-prune [wszystko]`. Każde wywołanie trafia do `journalctl -t ct101-op`.
+
+- Działa jako `claude` (grupa `docker`), bez `sudo`. Plik należy do roota, więc agent nie może sam poszerzyć listy.
+- Instalacja: `ssh pve-op deploy ct101-op` (CT 101 zmienia się tylko w nocy, 23:00–06:00). `sonda_paperless.py` to kopia `deploy/smoke/sonda_paperless_gotenberg.py` (test pilnuje zgodności).
+- Przełączenie timera: zmienna hosta z wartością `docker-op` (`WDROZ_SSH_HOST`, `SMOKE_SSH_HOST`, `SPRZATANIE_SSH_HOST`, `ZDARZENIA_SSH_HOST`, `PRZEJECIA_SSH_HOST`, `CU_SSH_HOST`, `LANGFUSE_SSH_HOST`).
+- Testy: `python3 deploy/ct101-op/test_ct101_op.py`.

@@ -28,11 +28,35 @@ SLACK = dt.timedelta(hours=1)
 BACKUP_WINDOW = (dt.time(1, 30), dt.time(5, 0))  # same window renowacja skips
 
 
+# HOM-625: CT 101 alias; "docker-op" = the closed-list key (ct101-op), "docker" = the full key.
+HOST = os.environ.get("SPRZATANIE_SSH_HOST", "docker")
+
+
+def op():
+    return HOST.endswith("-op")
+
+
 def ssh(cmd, timeout=600):
-    r = subprocess.run(["ssh", "docker", cmd], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(["ssh", HOST, cmd], capture_output=True, text=True, timeout=timeout)
     if r.returncode:
-        raise RuntimeError(f"ssh docker {cmd!r}: {r.stderr.strip()[:300]}")
+        raise RuntimeError(f"ssh {HOST} {cmd!r}: {r.stderr.strip()[:300]}")
     return r.stdout
+
+
+def used_and_images():
+    """(image ids of all containers, `docker image inspect` dicts) in CT 101."""
+    if op():
+        data = json.loads(ssh("obrazy"))
+        return set(data["used"]), data["images"]
+    used = set(ssh("docker ps -aq --no-trunc | xargs -r docker inspect -f '{{.Image}}'").split())
+    ids = sorted(set(ssh("docker image ls -q --no-trunc").split()))
+    return used, (json.loads(ssh("docker image inspect " + " ".join(ids))) if ids else [])
+
+
+def prune_cache(all_):
+    if op():
+        return ssh("cache-prune wszystko" if all_ else "cache-prune")
+    return ssh("docker builder prune -af" if all_ else f"docker builder prune -af --filter until={WAIT_DAYS * 24}h")
 
 
 def repo_of(img):
@@ -120,6 +144,8 @@ def save(path, data):
 
 
 def disk():
+    if op():
+        return (ssh("df").strip().splitlines() or [""])[-1].split()
     return ssh("df -h --output=pcent,avail / | tail -1").split()
 
 
@@ -133,9 +159,7 @@ def main(argv=None):
     if not a.teraz and BACKUP_WINDOW[0] <= now.time() < BACKUP_WINDOW[1]:
         print("okno backupu, pomijam")
         return 0
-    used = set(ssh("docker ps -aq --no-trunc | xargs -r docker inspect -f '{{.Image}}'").split())
-    ids = sorted(set(ssh("docker image ls -q --no-trunc").split()))
-    images = json.loads(ssh("docker image inspect " + " ".join(ids))) if ids else []
+    used, images = used_and_images()
     state = update_state(load(a.stan), images, used, now)
     remove, keep = plan(images, used, None if a.teraz else state, now)
     print("przed: dysk " + " wolne ".join(disk()))
@@ -148,13 +172,12 @@ def main(argv=None):
     errors = 0
     for img in remove:
         try:
-            ssh("docker image rm " + " ".join(rm_args(img)))
+            ssh(("usun-obraz " if op() else "docker image rm ") + " ".join(rm_args(img)))
             state.pop(img["Id"], None)
         except RuntimeError as e:  # e.g. a container started from it meanwhile
             errors += 1
             print(f"nie usunięto {label(img)}: {e}", file=sys.stderr)
-    cache = "docker builder prune -af" if a.teraz else f"docker builder prune -af --filter until={WAIT_DAYS * 24}h"
-    print((ssh(cache).strip().splitlines() or [""])[-1])
+    print((prune_cache(a.teraz).strip().splitlines() or [""])[-1])
     save(a.stan, state)
     print("po: dysk " + " wolne ".join(disk()))
     return 1 if errors else 0
