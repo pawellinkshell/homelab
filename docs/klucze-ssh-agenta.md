@@ -34,7 +34,7 @@ Pusty wynik na obu hostach = dobrze.
 | Grupa | Wywołujący | Co robi w CT 101 / CT 109 |
 |---|---|---|
 | Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` | `cat` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
-| Stan Dockera | `wdroz.py` (renowacja co 30 min, `:07` i `:37`), `smoke.py` (co 30 min) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
+| Stan Dockera | `wdroz.py` (renowacja co 30 min, `:20` i `:50`), `smoke.py` (co 30 min, `:07` i `:37`) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
 | Zmiana według stałego przepisu | `sprzatanie.py` (niedziela 07:10), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
 | Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `bramka/paperless-konto.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
 | Tunel do sejfu | `sekret --tunel krytyczne` | przekierowanie na `127.0.0.1:8222` w CT 109 |
@@ -64,7 +64,7 @@ Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `ss
 
 ## Plan wymiany bez przerwy w nocnych wdrożeniach
 
-Renowacja i `wiedza-budowa` działają co 30 minut (`:07`, `:37`), testy działania o `:20` i `:50`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+Renowacja działa co 30 minut (`:20`, `:50`), testy działania i `wiedza-budowa` o `:07` i `:37`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
 
 Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta):
 
