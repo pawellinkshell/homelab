@@ -61,9 +61,16 @@ class Pass(unittest.TestCase):
         s.update(kw)
         r.save(s)
 
-    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None):
+    def go(self, history, files, wdroz=(0, "ok"), now=DAY, linear_open=True, clock=None, drift=None):
         fake = FakeGH(history, files)
         calls = []
+        self.drift_calls = []
+
+        def fake_drift():
+            self.drift_calls.append(1)
+            if isinstance(drift, Exception):
+                raise drift
+            return drift if drift is not None else {s: "ok" for s in calls}
 
         def fake_wdroz(stack):
             calls.append(stack)
@@ -73,6 +80,7 @@ class Pass(unittest.TestCase):
                 mock.patch.object(r, "wdroz", side_effect=fake_wdroz), \
                 mock.patch.object(r, "linear_issue", return_value=("HOM-900", "https://l/HOM-900")) as li, \
                 mock.patch.object(r, "linear_open", return_value=linear_open), \
+                mock.patch.object(r, "drift_states", side_effect=fake_drift), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             rc = r.one_pass(now)
         self.linear = li
@@ -125,6 +133,74 @@ class Pass(unittest.TestCase):
                                "deploy", "pve-op", "policy.toml"), "rb") as f:
             stacks = set(tomllib.load(f)["apps"]["stacks"])
         self.assertLessEqual(set(r.RECZNE) | r.AUTO, stacks)
+
+    # --- HOM-582: every merge, not only Renovate's ------------------------------------------
+    def labels(self, fake):
+        return [(m, p.split("/issues/")[1], f) for m, p, f in fake.posts if "/labels" in p]
+
+    def test_other_merge_deploys_any_file_and_labels_after_drift(self):
+        self.state()
+        hist = [commit("c1", "Homepage: kafelek (#50)", bot=False), commit("old", "")]
+        files = {"c1": ["deploy/homepage/config/services.yaml", "docs/x.md"]}
+        rc, calls, fake, st = self.go(hist, files)
+        self.assertEqual((calls, self.drift_calls), (["homepage"], [1]))
+        body = dict(fake.comments())["50"]
+        self.assertTrue(body.startswith("✅"))
+        self.assertIn("zgodny z `main`", body)
+        lb = self.labels(fake)
+        self.assertEqual(lb[0], ("POST", "50/labels", {"labels[]": "wdrożone"}))
+        self.assertIn(("DELETE", "50/labels/do-wdro%C5%BCenia", None), lb)
+        self.assertEqual(st["czeka"], {})
+
+    def test_other_merge_without_pipeline_is_ignored_manual_stack_says_so(self):
+        self.state()
+        hist = [commit("c2", "y (#52)", bot=False), commit("c1", "x (#51)", bot=False),
+                commit("old", "")]
+        files = {"c1": ["deploy/claude-gate/README.md", "deploy/pve-op/pve-op", "docs/a.md"],
+                 "c2": ["deploy/langfuse/docker-compose.yml"]}
+        rc, calls, fake, st = self.go(hist, files)
+        self.assertEqual((calls, self.drift_calls), ([], []))
+        self.assertEqual([n for n, _ in fake.comments()], ["52"])
+        self.assertIn("ClickHouse", dict(fake.comments())["52"])
+
+    def test_components_after_stacks_smoke_last(self):
+        self.state()
+        hist = [commit("c1", "x (#53)", bot=False), commit("old", "")]
+        files = {"c1": ["deploy/smoke/renowacja.py", "deploy/bramka/x.py",
+                        "deploy/tailnet/docker-compose.yml", "deploy/homepage/a.py"]}
+        rc, calls, fake, st = self.go(hist, files)
+        self.assertEqual(calls, ["homepage", "tailnet", "bramka", "smoke"])
+        self.assertEqual(self.drift_calls, [1])  # one drift call per pass
+
+    def test_drift_not_ok_or_down_keeps_label(self):
+        for drift, text in (({"homepage": "differs"}, "stan `differs`"),
+                            (RuntimeError("busy"), "nie odpowiedziała")):
+            self.state()
+            hist = [commit("c1", "x (#54)", bot=False), commit("old", "")]
+            rc, calls, fake, st = self.go(hist, {"c1": ["deploy/homepage/a.py"]}, drift=drift)
+            body = dict(fake.comments())["54"]
+            self.assertTrue(body.startswith("⚠️"))
+            self.assertIn(text, body)
+            self.assertEqual(self.labels(fake), [])
+
+    def test_other_merge_rolled_back_label_no_revert_pr(self):
+        self.state()
+        out = "smoke ❌\nwdroz: smoke ma ❌ po wdrożeniu → wycofuję"
+        hist = [commit("c1", "x (#55)", bot=False), commit("old", "")]
+        rc, calls, fake, st = self.go(hist, {"c1": ["deploy/bramka/x.py"]}, wdroz=(1, out))
+        self.assertEqual(st["wstrzymane"], {"bramka": "HOM-900"})
+        self.assertTrue(self.linear.call_args[0][0].startswith("Wdrożenie: bramka po scaleniu"))
+        self.assertFalse(any(p.endswith("/refs") for _, p, _ in fake.posts))  # no revert branch
+        self.assertIn(("POST", "55/labels", {"labels[]": "wycofane"}), self.labels(fake))
+        self.assertEqual(self.drift_calls, [])
+
+    def test_component_and_stack_sets_match_pve_op(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                               "deploy", "pve-op", "policy.toml"), "rb") as f:
+            pol = tomllib.load(f)
+        self.assertEqual(r.KOMPONENTY, set(pol["deploy"]["components"]) - {"pve-op", "claude-gate"})
+        self.assertLessEqual(r.SCALENIA, set(pol["apps"]["stacks"]))
+        self.assertFalse(set(r.RECZNE) & r.SCALENIA)
 
     def test_busy_pve_op_keeps_stack_pending(self):
         self.state()

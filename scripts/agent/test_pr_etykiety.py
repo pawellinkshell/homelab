@@ -134,6 +134,11 @@ class Plan(unittest.TestCase):
             self.assertEqual(done["wdrozenie"], {"wdrożone"})
             sticky = pe.desired(self.pr("MERGED", ["wdrożone"]), files, [], [], [], root=root)
             self.assertEqual(sticky["wdrozenie"], {"wdrożone"})
+            rolled = pe.desired(self.pr("MERGED", ["wycofane", "do-wdrożenia"]), files, [], [], [], root=root)
+            self.assertEqual(rolled["wdrozenie"], {"wycofane"})  # HOM-582: stays until redeployed
+            self.assertEqual(pe.plan({"wycofane", "do-wdrożenia"}, {"wdrozenie": rolled["wdrozenie"]}), ([], ["do-wdrożenia"]))
+            again = pe.desired(self.pr("MERGED", ["wycofane"]), files, [], [], [], wdrozone=True, root=root)
+            self.assertEqual(pe.plan({"wycofane"}, {"wdrozenie": again["wdrozenie"]}), (["wdrożone"], ["wycofane"]))
             self.assertNotIn("wdrozenie", pe.desired(self.pr(), files, [], [], [], root=root))
             self.assertNotIn("wdrozenie", pe.desired(self.pr("MERGED"), [f("docs/a.md")], [], [], [], root=root))
 
