@@ -1,4 +1,4 @@
-# CT 106 `nas` (Samba network disk) host agent (HOM-516). Permissions and safety: owner merge only (class C).
+# CT 106 `nas` (Samba network disk) host agent (HOM-516). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Context injection: scripts/agent/kontekst via .ai/cezar/obszary.yaml.
 service: nas
 kind: host
