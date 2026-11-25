@@ -6,10 +6,12 @@ Token: env FIREFLY_TOKEN. Payments in another currency are booked with the PLN a
 actually took (its "Ogólne przeliczenie waluty" rows) and the original amount as foreign amount.
 Transactions that already exist with the same external_id (PayPal transaction number) are updated.
 """
-import csv, datetime, json, os, sys, urllib.request, urllib.error, urllib.parse
+import csv, datetime, os, sys, urllib.parse
 from decimal import Decimal
 
-API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from firefly_api import call  # noqa: E402  (HOM-632)
+
 CONV = "Ogólne przeliczenie waluty"
 
 def num(s): return Decimal(s.replace("\xa0", "").replace(" ", "").replace(",", "."))
@@ -38,13 +40,6 @@ def build(rows, home="PLN"):
         else: raise SystemExit(f"no conversion row for {tid} ({cur})")
         out.append(t)
     return out
-
-def call(method, path, token, body=None):
-    req = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, method=method,
-        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp: return resp.status, json.load(resp)
-    except urllib.error.HTTPError as e: return e.code, {"error": e.read().decode()[:300]}
 
 def main():
     account, apply = sys.argv[1], "--apply" in sys.argv

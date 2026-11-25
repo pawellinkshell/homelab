@@ -70,7 +70,8 @@ class Base(unittest.TestCase):
 
 class Explicit(Base):
     def test_existing_file_and_dir(self):
-        paths, cls = self.run_("Zmiana w `scripts/agent/` i deploy/homepage/config/services.yaml.")
+        paths, cls = self.run_("Zmiana w `scripts/agent/`, deploy/homepage/config/services.yaml "
+                               "i scripts/agent/automerge.")
         self.assertIn("scripts/agent", {p.rstrip("/") for p in paths})
         self.assertEqual(paths["deploy/homepage/config/services.yaml"]["class"], "B")
         self.assertEqual(cls, "C")
@@ -78,7 +79,7 @@ class Explicit(Base):
     def test_new_file_in_existing_dir(self):
         paths, _ = self.run_("Nowy skrypt scripts/agent/affected-paths.")
         self.assertTrue(paths["scripts/agent/affected-paths"]["new"])
-        self.assertEqual(paths["scripts/agent/affected-paths"]["class"], "C")
+        self.assertEqual(paths["scripts/agent/affected-paths"]["class"], "B")  # HOM-584
 
     def test_unknown_dir_and_urls_dropped(self):
         paths, cls = self.run_("Zobacz https://linear.app/x/issue/HOM-1/abc i foo/bar/baz.py.")
@@ -142,19 +143,19 @@ class Classes(Base):
     def test_owner_and_root_installed(self):
         paths, cls = self.run_("Stos `vaultwarden` i deploy/nightly-backup/run.sh")
         self.assertEqual(paths["deploy/vaultwarden/**"]["class"], "owner")
-        self.assertEqual(paths["deploy/nightly-backup/run.sh"]["class"], "C")
-        self.assertEqual(cls, "C")
-
-    def test_runtime_files_of_app_stack_are_owner(self):
-        paths, cls = self.run_("Zmiana deploy/jellyfin/docker-compose.yml, deploy/jellyfin/.env.example, "
-                               "deploy/jellyfin/Dockerfile i deploy/jellyfin/README.md")
-        for f in ("docker-compose.yml", ".env.example", "Dockerfile"):
-            self.assertEqual(paths["deploy/jellyfin/" + f]["class"], "owner", f)
-        self.assertEqual(paths["deploy/jellyfin/README.md"]["class"], "B")
+        self.assertEqual(paths["deploy/nightly-backup/run.sh"]["class"], "B")  # HOM-584
         self.assertEqual(cls, "owner")
 
+    def test_runtime_files_of_app_stack(self):
+        # HOM-584: compose, Dockerfile and .env.example are class B; Tailscale config is the owner's
+        paths, cls = self.run_("Zmiana deploy/jellyfin/docker-compose.yml, deploy/jellyfin/.env.example, "
+                               "deploy/jellyfin/Dockerfile i deploy/jellyfin/README.md")
+        for f in ("docker-compose.yml", ".env.example", "Dockerfile", "README.md"):
+            self.assertEqual(paths["deploy/jellyfin/" + f]["class"], "B", f)
+        self.assertEqual(cls, "B")
+
     def test_c_wins_over_owner_regardless_of_order(self):
-        _, cls = self.run_("deploy/jellyfin/.env.example i scripts/agent/linear")
+        _, cls = self.run_("deploy/vaultwarden/x.conf i scripts/agent/automerge")
         self.assertEqual(cls, "C")
 
     def test_docs_only_is_a(self):

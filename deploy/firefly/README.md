@@ -138,14 +138,15 @@ Kontener `nakladka` (nginx, [`nakladka/nginx.conf`](nakladka/nginx.conf)) słuch
 Tokeny (sam token w pliku, 600, właściciel `claude`):
 
 - Firefly: `/opt/firefly/sekrety/dokumenty-dopasowanie`, Personal Access Token ze strony [/profile/oauth](http://192.168.51.12:8100/profile/oauth) (**Personal Access Tokens → Create new token**); wartość trafia do pliku przez `read -rs`, bez wyświetlania. Plik istnieje od 2026-11-13. Konto `claude` w CT 101 to uid 1000, czyli użytkownik kontenera.
-- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
+- Paperless: `/opt/firefly/sekrety/paperless-dopasowanie`, konto `dopasowanie` z prawem podglądu i zmiany dokumentów (zmiana tylko dla pola „Firefly” i tagu `firefly`) ([`deploy/paperless/konto-podgladu.py`](../paperless/konto-podgladu.py) z `KONTO=dopasowanie`, pole i tag: [`dopasowanie-schemat.py`](../paperless/dopasowanie-schemat.py)).
 
 Wdrożenie (agent, `ssh docker`; katalogi przed pierwszym `up`, inaczej Docker założy je jako root):
 
 ```bash
 mkdir -p /mnt/crucial/dokumenty/consume/poczta /opt/poczta/stan/dokumenty && install -d -m 700 /opt/firefly/sekrety
 # Paperless: konto i token (wartość nie pojawia się na ekranie)
-cd /opt/paperless && docker compose exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
+cd /opt/paperless && docker compose exec -T -e KONTO=dopasowanie webserver python3 manage.py shell < konto-podgladu.py
+docker compose exec -T webserver python3 manage.py shell < dopasowanie-schemat.py
 (umask 077; docker compose exec -T webserver python3 manage.py drf_create_token dopasowanie | grep -o '[0-9a-f]\{40\}' > /opt/firefly/sekrety/paperless-dopasowanie)
 # Firefly: dokumenty.py i docker-compose.yml z repo do /opt/firefly
 cd /opt/firefly && docker compose up -d dokumenty && docker compose exec dokumenty python /app/dokumenty.py proba

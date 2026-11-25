@@ -1,4 +1,4 @@
-# CT 109 krytyczne domain agent (HOM-385). Permissions and safety: owner merge only (class C).
+# CT 109 krytyczne domain agent (HOM-385). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Not wired into Cezar yet; context injection is a separate issue.
 service: krytyczne
 kind: host

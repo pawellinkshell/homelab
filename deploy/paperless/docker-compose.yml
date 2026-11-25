@@ -184,6 +184,7 @@ services:
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
       - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
+      - ./terminy/claude_koszty.py:/app/claude_koszty.py:ro  # copy of deploy/pytania/claude_koszty.py (HOM-630)
       - ./terminy/daty.py:/app/daty.py:ro
       - ./terminy/ocr_ai.py:/app/ocr_ai.py:ro
       - ./terminy/paragony_krok.py:/app/paragony_krok.py:ro
@@ -195,7 +196,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
   # MCP server for Claude agents (HOM-165): search and read documents, read only.
-  # Three locks: Paperless account `mcp` has view permissions only (mcp-schemat.py), the server
+  # Three locks: Paperless account `mcp` has view permissions only (konto-podgladu.py, KONTO=mcp), the server
   # exposes only the read tools below, and every client needs its own bearer token (tokens.toml).
   # Secrets in ./sekrety/mcp: `env` (PAPERLESS_MCP_API_TOKEN of account `mcp`), `tokens.toml`
   # (client token -> name: ct103, ct104). Stateless: nothing to back up beyond ./sekrety (vzdump CT 101).

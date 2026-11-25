@@ -1,0 +1,52 @@
+# Identity profiles of Cezar runs (HOM-595, audit row T10 in docs/tozsamosc-agentow.md).
+# Names only, never token values. Read by scripts/agent/zdarzenia-hostow: every
+# execution.cezar_run.* ledger event carries `konto` (OS account the run really used),
+# `profil` (profile below) and `tokeny_rozdzielone` (false until the profile's tokens exist
+# as separate files that only that profile can read; flip per profile when it is deployed).
+#
+# Today every run is the OS account `dev` in CT 104 and reads every token in `tokeny_ct104`.
+# `tokeny` per profile is the target set (proposal, docs/tozsamosc-agentow.md
+# „Propozycja: tokeny zadań Cezara”), not the current state.
+konto: dev
+tokeny_ct104:            # what account `dev` can read now (audit HOM-576)
+  - gh-ct104-cezar       # ~dev/.config/gh/hosts.yml, fine-grained PAT, contents/PR write
+  - linear-eval          # ~dev/.config/homelab/linear-eval
+  - bramka-token         # ~dev/.config/homelab/bramka-token
+  - sejf-agent-ct104     # ~dev/.config/homelab/sejf-agent/
+  - pve-diag             # PVEAuditor token behind the pve-diag command
+  - paperless-mcp-ct104  # /opt/paperless/sekrety/mcp/ct104.token
+  - openrouter-jev-ct104 # ~dev/.config/homelab/openrouter-jev (Jev gate)
+  - claude-subskrypcja   # ~dev/.claude/.credentials.json (shared subscription, T6)
+# Profile of a run: `workflows` first; homelab-pr resolves the domain agent from the task
+# text (`Obszar:` line or repo paths, scripts/agent/kontekst targets) → `agent/<service>`
+# or `domena/<domain>`; nothing resolved → profile `zmiana`. Unknown workflow → `inny`.
+profile:
+  recenzent:
+    workflows: [pr-review]
+    tokeny: [gh-odczyt-ct104, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny_rozdzielone: false
+  ocena:
+    workflows: [agent-eval, agent-eval-rfc, higiena, graf-proba]
+    tokeny: [gh-odczyt-ct104, pve-diag, linear-eval, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny_rozdzielone: false
+  diagnoza:
+    workflows: [pve-diagnoza, host-op]
+    tokeny: [pve-diag, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny_rozdzielone: false
+  zmiana:
+    workflows: [homelab-pr, quick-task]
+    tokeny: [gh-ct104-cezar, openrouter-jev-ct104, claude-subskrypcja]
+    tokeny_rozdzielone: false
+  inny:
+    workflows: []
+    tokeny: []
+    tokeny_rozdzielone: false
+# Extra tokens a domain agent adds to `zmiana` (only its own; never another domain's).
+# A service or domain not listed gets none.
+dodatki:
+  domena/home: [bramka-token]
+  agent/paperless: [paperless-mcp-ct104, bramka-token]
+  agent/pve: [pve-diag]
+  agent/pbs: [pve-diag]
+  agent/nightly-backup: [pve-diag]
+  agent/pve-op: [pve-diag]

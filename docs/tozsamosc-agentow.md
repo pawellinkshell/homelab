@@ -36,7 +36,7 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 | T7 | Ten sam `BRAMKA_TOKEN` w CT 103 i CT 104; bramka nie rozróżnia agentów. Poprawione w repo: token na host, ważny tylko z jego adresu, nazwa w logu (pole `agent`); na rolę nie, bo role CT 103 dzielą konto (T1). Działa po ustawieniu tokenów przez właściciela | [HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592) |
 | T8 | Tokeny HA z prawami administratora: Speech-to-Phrase (widoczny w `docker inspect`) i `HA_ADMIN_TOKEN` bramki. Poprawione: `HA_ADMIN_TOKEN` ma wiersz w rejestrze; Speech-to-Phrase bez administratora nie działa (HA wymaga go do listy udostępnionych encji), decyzja o ryzyku w [HOM-619](https://linear.app/pawel-linkshell-homelab/issue/HOM-619) | [HOM-593](https://linear.app/pawel-linkshell-homelab/issue/HOM-593) |
 | T9 | Klucze OpenRouter Jev: rejestr wymieniał trzy miejsca, `docs/jev.md` dwa klucze; plik CT 104 nieopisany. Poprawione: oba opisy wymieniają cztery klucze z plikiem CT 104 | [HOM-594](https://linear.app/pawel-linkshell-homelab/issue/HOM-594) |
-| T10 | Agenci domenowi i wszystkie przebiegi Cezara dzielą konto `dev` i jego tokeny; profil nie ogranicza tokenów | [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595) |
+| T10 | Agenci domenowi i wszystkie przebiegi Cezara dzielą konto `dev` i jego tokeny; profil nie ogranicza tokenów. Propozycja i log profilu: sekcja [Propozycja: tokeny zadań Cezara](#propozycja-tokeny-zadań-cezara-t10) | [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595) |
 
 ### T1: role w CT 103 (HOM-587)
 
@@ -69,7 +69,7 @@ Sprawdzone 25 listopada 2026 r. (zapytanie `viewer` kluczem z CT 103, bez czytan
 
 ### Luki w rejestrze
 
-W [rejestrze sekretów](sekrety.md#rejestr-sekretow) brakuje wierszy dla: GitHub PAT CT 104 (`~dev/.config/gh/hosts.yml`), tokenu `pve-diag` w CT 104 i klucza OpenRouter `jev-gate` w CT 104 (`HA_ADMIN_TOKEN` bramki dopisany w HOM-593). Niepotwierdzone jest też, czy `~/.config/homelab/smart-home/withings-*` to ta sama aplikacja Withings co `homelab-zdrowie`. Zadanie: [HOM-596](https://linear.app/pawel-linkshell-homelab/issue/HOM-596).
+Uzupełnione w [HOM-596](https://linear.app/pawel-linkshell-homelab/issue/HOM-596): [rejestr sekretów](sekrety.md#rejestr-sekretow) ma wiersze dla GitHub PAT `ct104-cezar` i tokenu `pve-diag` w CT 104; klucz OpenRouter w CT 104 (`~dev/.config/homelab/openrouter-jev`, w audycie „plik `jev-gate`”, nazwa `jev-ct104-agenci`) opisał HOM-594, a `HA_ADMIN_TOKEN` bramki HOM-593. Klucze `~/.config/homelab/smart-home/withings-*` w CT 103 to osobna aplikacja Withings (`homelab-inwentarz`), nie `homelab-zdrowie`; dziś tych plików nie ma.
 
 ### Sprawdzone, bez zadania
 
@@ -77,6 +77,28 @@ W [rejestrze sekretów](sekrety.md#rejestr-sekretow) brakuje wierszy dla: GitHub
 - `TS_AUTHKEY` sidecarów Tailscale: jednorazowe logowanie węzła, bez zastosowania po dołączeniu; `tag:usluga` dzieli pięć węzłów usług, nie agentów.
 - Klucze zdrowia (Withings, Garmin) i poczty: tylko dla usług w CT 101, agent czyta je przez `sekret pobierz` i nie trzyma.
 - Subskrypcja Claude w CT 103 i CT 104: wiersz T6 czeka na decyzję właściciela, bo konto subskrypcji jest jedno.
+
+## Propozycja: tokeny zadań Cezara (T10)
+
+Zadanie [HOM-595](https://linear.app/pawel-linkshell-homelab/issue/HOM-595). Mapa profili jest w pliku [`.ai/cezar/tozsamosci.yaml`](https://github.com/pawellinkshell/homelab/blob/main/.ai/cezar/tozsamosci.yaml); to jedyne miejsce tej listy. Dziś każdy przebieg to konto `dev` ze wszystkimi tokenami, więc kolumna „Tokeny” to stan docelowy.
+
+| Profil | Zadania Cezara | Tokeny (docelowo) | Czego nie dostaje |
+|---|---|---|---|
+| `recenzent` | `pr-review` | nowy GitHub PAT tylko do odczytu (`gh-odczyt-ct104`: Contents, Pull requests, Actions, Commit statuses: Read), klucz Jev, subskrypcja | zapisu GitHub, Linear, bramki, sejfu, `pve-diag`, Paperless |
+| `ocena` | `agent-eval`, `agent-eval-rfc`, `higiena`, `graf-proba` | `gh-odczyt-ct104`, `pve-diag`, `linear-eval`, klucz Jev, subskrypcja | zapisu GitHub, bramki, sejfu, Paperless |
+| `diagnoza` | `pve-diagnoza`, `host-op` | `pve-diag`, klucz Jev, subskrypcja (`host-op` wykonuje operację przez `ssh pve-op`, sprawdzaną na `pve`) | GitHub, Linear, bramki, sejfu, Paperless |
+| `zmiana` | `homelab-pr`, `quick-task` | `gh-ct104-cezar` (zapis gałęzi i PR), klucz Jev, subskrypcja | Linear, bramki, sejfu, `pve-diag`, Paperless, chyba że doda je agent domeny |
+| `agent/<usługa>`, `domena/<domena>` | `homelab-pr` z `Obszar:` albo ścieżkami jednej usługi w treści zadania | `zmiana` + tylko własne dodatki z `dodatki` (np. `agent/paperless`: Paperless MCP i bramka; `domena/home`: bramka; agenci `pve`, `pbs`, `nightly-backup`, `pve-op`: `pve-diag`) | kluczy innych domen |
+| `inny` | zadanie spoza listy (próby, `(planned)`) | nic ponad subskrypcję | wszystkiego innego |
+
+Sejf (`sejf-agent-ct104`) nie trafia do żadnego profilu: żadne zadanie Cezara go nie używa. Do usunięcia z CT 104 po potwierdzeniu w kroku 2.
+
+### Kroki wdrożenia
+
+1. **Log tożsamości (zrobione w HOM-595).** Każde zdarzenie `execution.cezar_run.*` i `execution.cezar_pr.linked` w dzienniku ma pola `konto` (dziś zawsze `dev`), `profil` i `tokeny_rozdzielone` (dziś `false`). Sprawdzenie: `zdarzenie historia` albo `zdarzenia-hostow cezar --dry-run`. Starsze przebiegi, zaimportowane przed zmianą, tych pól nie mają.
+2. **Pliki tokenów per profil.** Tokeny w CT 104 przenieść do `~dev/.config/homelab/profile/<profil>/`; właściciel tworzy `gh-odczyt-ct104`. Bez zmian w Cezarze nic to jeszcze nie ogranicza, ale porządkuje pliki.
+3. **Osobne konta OS.** Konta `cezar-recenzent`, `cezar-diagnoza`, `cezar-zmiana` w CT 104; każde czyta tylko swój katalog. Cezar uruchamia wszystkie kroki jako swoje konto usługi (`cezar.service`, `dev`), więc potrzebny jest opakowujący skrypt kroku (`sudo -u <konto>` z listą w `sudoers`) albo osobna instancja Cezara na profil. Po wdrożeniu profilu `tokeny_rozdzielone: true` w `tozsamosci.yaml` i zdarzenia pokażą to od razu.
+4. **Osobny `BRAMKA_TOKEN` per profil** razem z [HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592), żeby log bramki rozróżniał agentów.
 
 Poza zakresem audytu: tworzenie tokenów (robi właściciel po zadaniach naprawczych) i zapora CT 103/104 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
 

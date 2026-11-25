@@ -31,6 +31,10 @@ STARTING_EXTRA more attempts follow: slow healthchecks and migrations), and stac
 a container (Paperless: a real Gotenberg conversion with Paperless's own client, the lesson of
 HOM-214, where Gotenberg 9 ran fine but Paperless could not talk to it). Without SSH access
 these checks are ⏭️.
+
+Each attempt also runs the stack's browser checks (e2e.py STOSY, HOM-561): the page opens with
+its element, no console error and no failed or 5xx request from its own origin. A ❌ there
+rolls back like a smoke ❌; a browser that does not answer is ⏭️.
 """
 import json
 import os
@@ -42,6 +46,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I skips it (HOM-304)
 import smoke  # noqa: E402
+import e2e  # noqa: E402  (imports the same smoke module)
 
 ATTEMPTS = 3
 STARTING_EXTRA = 6  # more attempts, WAIT s apart, while the only ❌ is "health: starting"
@@ -139,6 +144,7 @@ def probe(stack):
 
 def run_checks(stack):
     results = smoke.run([stack]) if stack in smoke.STACKS else []
+    results = results + e2e.run_stos(stack)  # HOM-561: the stack's pages in the agent browser
     if kind(stack) == "komponent":  # a host component has no compose project; its units were
         return results              # checked by pve-op deploy (systemctl is-active)
     if not any(r["check"] == "kontenery" for r in results):  # HOM-583: smoke may check them already

@@ -163,7 +163,7 @@ Miara z archiwum 2026-11-12 (197 dokumentów, tryb raportu): termin z reguł dos
 
 ### Krok Claude (HOM-166)
 
-Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie.
+Reguły przy każdym przebiegu oznaczają tagiem **`do-claude`** dokument, w którym nie znalazły terminu, choć jego rodzaj zwykle go ma (polisa, rata, płatność, wezwanie), oraz dokument bez korespondenta albo bez typu. `terminy/uzupelnij.py` w tym samym kontenerze wysyła tekst takich dokumentów do Claude'a i dostaje propozycję: termin, akcja, kwota, tytuł, korespondent, typ, tagi, pewność i ewentualne pytanie. Koszt każdego wywołania trafia do `stan/claude-koszty.jsonl` przez `terminy/claude_koszty.py`, kopię `deploy/pytania/claude_koszty.py` (test pilnuje zgodności, HOM-630).
 
 | Element | Opis |
 |---|---|
@@ -270,7 +270,7 @@ Agenci Claude (CT 103 i Cezar w CT 104) szukają i czytają dokumenty przez MCP.
 | | |
 |---|---|
 | Serwer | [`pvliesdonk/paperless-mcp`](https://github.com/pvliesdonk/paperless-mcp) `v3.0.0` (MIT, Python/FastMCP), kontener `mcp`, `http://192.168.51.12:8130/mcp` (Streamable HTTP), zdrowie `/health` bez logowania |
-| Blokada 1: konto | `mcp-schemat.py`: konto `mcp` bez hasła, tylko `view_*` (dokumenty, notatki, tagi, korespondenci, typy, pola własne, ścieżki, widoki). Każde uruchomienie przywraca te uprawnienia. Workflow **„MCP: podgląd dokumentów”** daje podgląd dokumentów dodanych przez inne konto |
+| Blokada 1: konto | [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=mcp`: konto `mcp` bez hasła, tylko `view_*` (dokumenty, notatki, tagi, korespondenci, typy, pola własne, ścieżki, widoki). Każde uruchomienie przywraca te uprawnienia. Workflow **„MCP: podgląd dokumentów”** daje podgląd dokumentów dodanych przez inne konto |
 | Blokada 2: narzędzia | `PAPERLESS_MCP_TOOLS_ALLOW`: 20 narzędzi `list_*`, `get_*`, `search_documents`. Narzędzia zapisu (wgrywanie, zmiana, usuwanie, notatki, linki udostępniania i pobierania, zadania) są ukryte, a ich wywołanie kończy się „Unknown tool” |
 | Blokada 3: klienci | każdy klient ma własny token (`Authorization: Bearer`), bez tokenu `401` |
 | Sekrety | `/opt/paperless/sekrety/mcp/` (700/600): `env` (token Paperlessa konta `mcp`), `tokens.toml` (token klienta → nazwa: `ct103`, `ct104`), `ct103.token`, `ct104.token` |
@@ -289,7 +289,7 @@ Wybrany projekt ma jednego autora. Ryzyko ogranicza konto `mcp`: nawet błąd se
 ```bash
 cd /opt/paperless
 # raz: konto i workflow; token Paperlessa i tokeny klientów do plików (wartości nie trafiają na ekran)
-docker compose exec -T webserver python3 manage.py shell < mcp-schemat.py
+docker compose exec -T -e KONTO=mcp webserver python3 manage.py shell < konto-podgladu.py
 umask 077; mkdir -p sekrety/mcp
 t=$(docker compose exec -T webserver python3 manage.py drf_create_token mcp | grep -o '[0-9a-f]\{40\}')
 printf 'PAPERLESS_MCP_API_TOKEN=%s\n' "$t" > sekrety/mcp/env; unset t
@@ -315,13 +315,13 @@ Integracja `paperless_ngx` w Home Assistancie (VM 100) i czujniki terminów. Opi
 
 | Co | Gdzie |
 |---|---|
-| Konto | `ha` z `ha-schemat.py` (Django shell; tworzy brakujące, uprawnienia zawsze resetuje do listy w skrypcie): `view_document`, `view_tag`, `view_correspondent`, `view_documenttype`, bez hasła i bez `staff` (czujniki stanu `/api/status` → 403, celowo). Workflow **„Home Assistant: podgląd liczników”** daje kontu podgląd każdego nowego dokumentu |
+| Konto | `ha` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=ha` (Django shell; tworzy brakujące, uprawnienia zawsze resetuje do listy w skrypcie): `view_document`, `view_tag`, `view_correspondent`, `view_documenttype`, bez hasła i bez `staff` (czujniki stanu `/api/status` → 403, celowo). Workflow **„Home Assistant: podgląd liczników”** daje kontu podgląd każdego nowego dokumentu |
 | Token | `/opt/paperless/sekrety/ha/token` (700/600); wartość tylko tam i w konfiguracji integracji w HA |
 | Terminy | HA czyta `GET http://192.168.51.26:8080/api/terminy/ha` z hoststats (stos homepage, bez tokenu, tylko liczby i opisy): `n_po_terminie`, `n_30_dni`, `najblizszy_termin`, `najblizszy_opis`, `po_terminie_opis`, `aktualne` (false, gdy usługa `terminy` stoi albo zgłasza błąd). Przed pierwszym przebiegiem `terminy` liczby są `null` |
 
 ```bash
 cd /opt/paperless
-docker compose exec -T webserver python3 manage.py shell < ha-schemat.py
+docker compose exec -T -e KONTO=ha webserver python3 manage.py shell < konto-podgladu.py
 umask 077; mkdir -p sekrety/ha
 docker compose exec -T webserver python3 manage.py drf_create_token ha | grep -o '[0-9a-f]\{40\}' > sekrety/ha/token
 ```
@@ -330,7 +330,7 @@ Stan 2026-11-13: konto i token utworzone; `/api/statistics/` 200 (197 dokumentó
 
 ## Dopasowanie do Firefly III (HOM-171)
 
-Konto `dopasowanie` z [`dopasowanie-schemat.py`](dopasowanie-schemat.py): `view_document`, `change_document`, `view_customfield`, `view_tag`, bez hasła i bez `staff`; workflow **„Dopasowanie: podgląd dokumentów”** daje mu podgląd każdego nowego dokumentu. Kontener `dokumenty` w stosie Firefly szuka nim dokumentu po nazwie pliku (`original_filename__iexact`) i bierze tylko jego numer. Od HOM-225 wpisuje też odnośnik zwrotny: puste pole własne **Firefly** (typ URL, adres transakcji) i tag `firefly`, przez `bulk_edit`, więc inne pola dokumentu zostają. Ten sam skrypt zakłada pole, tag i widok **„Firefly: dokumenty z transakcją”** (dokumenty z polem „Firefly”, kolumna z odnośnikiem). Od HOM-237 zakłada też pole **Ta sama transakcja** (typ odnośnik do dokumentu): dokumenty z tym samym adresem w polu „Firefly” dostają tam odnośniki do siebie nawzajem; Paperless sam utrzymuje odnośnik zwrotny. Token leży w `/opt/firefly/sekrety/paperless-dopasowanie` (600), polecenia w [`deploy/firefly/README.md`](../firefly/README.md), sekcja „Dokumenty z poczty”. Pliki z poczty przychodzą do `consume/poczta/paragon` i `consume/poczta/rachunki` (tagi `poczta` i `paragon` albo `rachunki`) od odsiewu ([Finanse: paragony z poczty](../../docs/finanse-dokumenty.md)).
+Konto `dopasowanie` z [`konto-podgladu.py`](konto-podgladu.py) z `KONTO=dopasowanie`: `view_document`, `change_document`, `view_customfield`, `view_tag`, bez hasła i bez `staff`; workflow **„Dopasowanie: podgląd dokumentów”** daje mu podgląd każdego nowego dokumentu. Kontener `dokumenty` w stosie Firefly szuka nim dokumentu po nazwie pliku (`original_filename__iexact`) i bierze tylko jego numer. Od HOM-225 wpisuje też odnośnik zwrotny: puste pole własne **Firefly** (typ URL, adres transakcji) i tag `firefly`, przez `bulk_edit`, więc inne pola dokumentu zostają. Skrypt [`dopasowanie-schemat.py`](dopasowanie-schemat.py) zakłada pole, tag i widok **„Firefly: dokumenty z transakcją”** (dokumenty z polem „Firefly”, kolumna z odnośnikiem). Od HOM-237 zakłada też pole **Ta sama transakcja** (typ odnośnik do dokumentu): dokumenty z tym samym adresem w polu „Firefly” dostają tam odnośniki do siebie nawzajem; Paperless sam utrzymuje odnośnik zwrotny. Token leży w `/opt/firefly/sekrety/paperless-dopasowanie` (600), polecenia w [`deploy/firefly/README.md`](../firefly/README.md), sekcja „Dokumenty z poczty”. Pliki z poczty przychodzą do `consume/poczta/paragon` i `consume/poczta/rachunki` (tagi `poczta` i `paragon` albo `rachunki`) od odsiewu ([Finanse: paragony z poczty](../../docs/finanse-dokumenty.md)).
 
 ## Tailscale
 
