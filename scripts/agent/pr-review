@@ -286,6 +286,26 @@ def check_limits(number, head, owner_approved):
     return runs
 
 
+def split_hint(number, files):
+    """HOM-585: a PR mixing class C with A/B files waits for the owner as a whole; say how
+    to split it. Best effort, never changes the review."""
+    try:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader(
+            "podziel_pr", os.path.join(ROOT, "scripts", "agent", "podziel-pr"))
+        spec = importlib.util.spec_from_loader("podziel_pr", loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        hint = mod.wskazowka(files or [], "scripts/agent/podziel-pr --pr %d --wykonaj" % number)
+    except Exception as e:  # noqa: BLE001 - a hint must never stop the review
+        print("pr-review: no split hint: %s" % e, file=sys.stderr)
+        return None
+    if hint:
+        print("pr-review: PR #%d %s" % (number, hint), file=sys.stderr)
+    return hint
+
+
 def start(number, issue_file, owner_approved=False):
     pr = gh_json("pr", "view", str(number), "--json",
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
@@ -298,6 +318,7 @@ def start(number, issue_file, owner_approved=False):
         issue_text = f.read()
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
+    split_hint(number, pr.get("files"))
     runs = check_limits(number, pr["headRefOid"], owner_approved)
     header = incremental_header(runs[-1]) if runs else ""
     vrows = matrix_rows(pr.get("files"))
