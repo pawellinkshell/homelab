@@ -36,3 +36,5 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 - **renowacja**: the Renovate deploy loop (HOM-213).
 - **wdroż**: one deploy with smoke and rollback (`wdroz.py`).
 - **dryf**: a component on a host older than `main` (drift).
+
+Secrets: the units see only their own files in `~/.config/homelab/` (HOM-587, details in [updates-checks](../../../okf/updates-checks.md)).
