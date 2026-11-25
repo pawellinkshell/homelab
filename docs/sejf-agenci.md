@@ -141,7 +141,7 @@ Decyzja HOM-134: w `Agenci` są tylko sekrety, które agent ma położyć na ho�
 | Klucze SSH (agenta, `pve-op`, tunel CT 104) | Tylko na hoście, który ich używa | Klucz powstaje na miejscu i nie wychodzi z kontenera; nowy klucz zamiast kopii |
 | Tokeny PVE i PBS (agenta, Homepage, bramki podglądu) | Plik na hoście; tokeny Homepage także w `Tokeny i klucze API` | Agent nie powinien móc wybrać sobie mocniejszego tokenu; nowy token tworzysz Ty |
 | Klucz API i hasło konta agenta | Pliki `sejf-agent` na hoście agenta; kopia w Twoim sejfie, kolekcja `Infrastruktura` | Klucz do sejfu nie może leżeć w sejfie, który otwiera |
-| Token administratora HA bramki (`HA_ADMIN_TOKEN`) | Plik w CT 108; kopia w Twoim sejfie, folder `Tokeny i klucze API` | Agent z tym tokenem ominąłby listę dozwolonych operacji `ha-admin` |
+| Token administratora HA bramki (`HA_ADMIN_TOKEN`) | Tylko plik w CT 108, bez kopii w sejfie: po utracie nowy token w HA ([rejestr](sekrety.md#rejestr-sekretow), HOM-593) | Agent z tym tokenem ominąłby listę dozwolonych operacji `ha-admin` |
 | Token GitHub agenta, logowanie Claude, klucze Tailscale | Host agenta / panel dostawcy | Dają agentowi nowe uprawnienia albo dostęp do sieci |
 | Hasła Twoich kont (Proxmox, router, aplikacje) | Twój sejf | Logowanie człowieka |
 
