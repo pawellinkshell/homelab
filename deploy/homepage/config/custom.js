@@ -1,3 +1,26 @@
+// Adresy API zależne od tego, jak otwarto panel (HOM-337). Pod https://lab.home:3000 (Caddy w CT 107,
+// logowanie grupą admin) przeglądarka nie wczyta http://, więc hoststats i claude-gate idą przez
+// bloki Caddy https://lab.home:8080 i :8765; w LAN po http:// zostają stare adresy. Ramki wykresów
+// z services.yaml (http://192.168.51.26:8080/wykres/…) przepisujemy na https po ich pojawieniu się.
+window.HL_HTTPS = location.protocol === "https:";
+window.HL_HOSTSTATS = window.HL_HTTPS ? "https://lab.home:8080" : "http://192.168.51.26:8080";
+window.HL_GATE = window.HL_HTTPS ? "https://lab.home:8765" : "http://192.168.51.10:8765";
+(function () {
+  if (!window.HL_HTTPS) return;
+  const LAN = "http://192.168.51.26:8080/";
+  function fix() {
+    document.querySelectorAll('iframe[src^="' + LAN + '"]').forEach((f) => {
+      f.src = window.HL_HOSTSTATS + "/" + f.getAttribute("src").slice(LAN.length);
+    });
+  }
+  function start() {
+    fix();
+    new MutationObserver(fix).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start);
+})();
+
 // Świeży wygląd po wdrożeniu (HOM-300). Homepage podaje custom.css i custom.js bez Cache-Control
 // i bez wersji w adresie, więc Safari na iPhonie potrafi trzymać stary custom.css przy nowym
 // custom.js (białe kwadraty w pasku, sklejone adresy). Po załadowaniu strony pobieramy oba pliki
@@ -70,7 +93,7 @@
 // Dokumenty, Zdrowie, Infrastruktura, Kopie i aktualizacje.
 // Dane: hoststats GET /api/summary (pole „menu”). Bez odpowiedzi liczniki znikają, panel działa dalej.
 (function () {
-  const SUMMARY = "http://192.168.51.26:8080/api/summary";
+  const SUMMARY = window.HL_HOSTSTATS + "/api/summary";
   let menu = {};
 
   // Licznik w dowolnym elemencie (też „Więcej” i jego arkusz na telefonie, HOM-241).
@@ -411,7 +434,7 @@
 // Dokleja do kafelka „Claude” (strona Agenci) przełączniki, które wywołują claude-gate na pve.
 // Hasło właściciela trzymane jest tylko w sessionStorage tej karty przeglądarki.
 (function () {
-  const GATE = "http://192.168.51.10:8765";
+  const GATE = window.HL_GATE;
   const TILE = 'li.service[data-name="Claude"]';
   const HOSTS = [
     ["pve", "Lenovo PVE (root)"],
@@ -568,7 +591,7 @@
 // POST /api/asus w claude-gate (hasło właściciela, to samo co przełączniki Claude);
 // zlecenie wykonuje usługa asus-zasilanie na pve: WoL albo pve-op asus-poweroff z jego blokadami.
 (function () {
-  const GATE = "http://192.168.51.10:8765";
+  const GATE = window.HL_GATE;
   const TILE = 'li.service[data-name="ASUS PVE"]';
   const KEY = "claude-gate-pw";
   const NAMES = { wlacz: "Włącz", wylacz: "Wyłącz" };
@@ -692,7 +715,7 @@
 // Logo: hoststats /logo/<id>.svg (LOGO w hoststats/dziedziny/wspolne.py, bez serwerów zewnętrznych;
 // nieznany id = ogólny bank). window.hlLogo(id, nazwa) zwraca taki <img> dla innych kafelków (HOM-536).
 (function () {
-  const HOSTSTATS = "http://192.168.51.26:8080";
+  const HOSTSTATS = window.HL_HOSTSTATS;
   const API = HOSTSTATS + "/api/finanse/banki";
   const ANCHOR = 'li.service[data-name="Enable Banking — panel"]';
   const HREF = "https://finanse.tail5ef6d5.ts.net:8443";
@@ -832,7 +855,7 @@
 // z logo i sumą, pod każdym bankiem konta z saldem w PLN (waluta obca: kwota w walucie ≈ PLN).
 // Karta kredytowa = zadłużenie (żółte), nie środki. Dane: hoststats GET /api/finanse/salda.
 (function () {
-  const HOSTSTATS = "http://192.168.51.26:8080";
+  const HOSTSTATS = window.HL_HOSTSTATS;
   const API = HOSTSTATS + "/api/finanse/salda";
   const ANCHOR = 'li.service[data-name="Firefly III"]';
   const ROW = "bg-theme-200/50 dark:bg-theme-900/20 rounded-sm m-1 flex-1 flex flex-row items-center justify-between p-1 text-xs";
@@ -922,7 +945,7 @@
 // (kotwica). Kafelek otwiera transakcję salda początkowego w Firefly (tam ramka z umową
 // z Paperless); obwódka logo: zielona = umowa jest, bursztynowa = brak umowy.
 (function () {
-  const HOSTSTATS = "http://192.168.51.26:8080";
+  const HOSTSTATS = window.HL_HOSTSTATS;
   const API = HOSTSTATS + "/api/finanse/kredyty";
   const ANCHOR = 'li.service[data-name="Zobowiązania w Firefly"]';
   const CARD = "h-[calc(100%-0.5rem)] shadow-md shadow-theme-900/10 dark:shadow-theme-900/20 transition-all mb-2 p-1 rounded-md font-medium text-theme-700 dark:text-theme-200 dark:hover:text-theme-300 bg-theme-100/20 hover:bg-theme-300/20 dark:bg-white/5 dark:hover:bg-white/10 relative overflow-clip service-card";

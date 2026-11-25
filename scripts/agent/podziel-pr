@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""podziel-pr (HOM-585): split a change into an owner PR (class C) and an agent PR (A/B).
+
+One class C file makes the whole PR wait for the owner. This tool reads the change of a
+branch (or an open PR) against its base, sorts the files with the rules of
+scripts/agent/automerge and, with --wykonaj, builds two branches from the base: `<head>-c`
+(files only the owner merges) and `<head>-ab` (files automerge accepts). It never pushes
+unless --push is given and never opens PRs.
+
+Owner side = every file for which automerge gives a path reason: class C, no class,
+compose/Dockerfile/.env.example/ts-config of a stack, removal or rename outside docs/,
+.env files. Checks that need the file content (YAML that could be a compose file) stay
+with automerge on the agent side. A test of a class C script (`test_foo_bar.py` next to
+`foo-bar`) goes to the owner side too: alone it would fail CI.
+
+Usage:
+  podziel-pr [--base origin/main] [--head HEAD]     plan for a branch
+  podziel-pr --pr N                                 plan for an open PR
+  podziel-pr ... --wykonaj [--push] [--prefix NAME] build the two branches
+Exit: 0 one side only (no split needed), 3 mixed (plan printed or branches built),
+      1 git/gh error, 2 usage.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+GIT = os.environ.get("PODZIEL_GIT", "git")
+GH = os.environ.get("GH_BIN") or (
+    str(Path.home() / ".local/bin/gh") if (Path.home() / ".local/bin/gh").exists() else "gh")
+MIXED = 3
+
+_loader = importlib.machinery.SourceFileLoader("automerge_mod", str(HERE / "automerge"))
+_spec = importlib.util.spec_from_loader("automerge_mod", _loader)
+am = importlib.util.module_from_spec(_spec)
+_loader.exec_module(am)
+
+
+def entry(f):
+    """Accepts GitHub file entries (filename) and `gh pr view --json files` (path)."""
+    return f if "filename" in f else {"filename": f.get("path", ""), **f}
+
+
+def path_reasons(f):
+    """automerge reasons known from the path and status alone."""
+    return [r for r in am.file_reasons([f]) if not r.startswith("cannot read")]
+
+
+def tested_script(path):
+    """scripts/agent/test_foo_bar.py → candidate script names in the same folder."""
+    d, _, name = path.rpartition("/")
+    m = re.fullmatch(r"test_(\w+)\.py", name)
+    if not m:
+        return set()
+    stem = m.group(1)
+    return {f"{d}/{n}" for n in (stem, stem.replace("_", "-"), stem + ".py")}
+
+
+def podziel(files):
+    """(owner, agent, notes): lists of file entries; notes say why a file moved."""
+    files = [entry(f) for f in files]
+    owner = [f for f in files if path_reasons(f)]
+    agent = [f for f in files if not path_reasons(f)]
+    names = {f["filename"] for f in owner}
+    notes = []
+    for f in list(agent):
+        hit = tested_script(f["filename"]) & names
+        if hit:
+            agent.remove(f)
+            owner.append(f)
+            notes.append("%s goes with %s (tests a class C script)" % (f["filename"], sorted(hit)[0]))
+    return owner, agent, notes
+
+
+def mixed(files):
+    owner, agent, _ = podziel(files)
+    return bool(owner) and bool(agent)
+
+
+def wskazowka(files, how):
+    """One line for handoff and pr-review, or None when the change is not mixed."""
+    owner, agent, _ = podziel(files)
+    if not (owner and agent):
+        return None
+    return ("mixes %d owner-only file(s) (class C, e.g. %s) with %d file(s) automerge accepts: "
+            "split it so the A/B part merges without the owner: %s"
+            % (len(owner), owner[0]["filename"], len(agent), how))
+
+
+def run(cmd, cwd=REPO, check=True):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120)
+    if check and r.returncode:
+        raise RuntimeError("%s: %s" % (" ".join(cmd[:3]), (r.stderr or r.stdout).strip()[:300]))
+    return r.stdout
+
+
+def parse_name_status(text):
+    out = []
+    for line in text.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        code = parts[0][:1]
+        if code == "R" and len(parts) == 3:
+            out.append({"filename": parts[2], "status": "renamed", "previous_filename": parts[1]})
+        elif code == "C" and len(parts) == 3:
+            out.append({"filename": parts[2], "status": "added"})
+        else:
+            out.append({"filename": parts[1], "status": {"A": "added", "D": "removed"}.get(code, "modified")})
+    return out
+
+
+def zmiany(base, head, cwd=REPO):
+    return parse_name_status(run([GIT, "diff", "--name-status", "-M", "%s...%s" % (base, head)], cwd))
+
+
+def apply(files, base, head, branch, message, cwd=REPO):
+    """Build `branch` from `base` with the head version of `files` in a temporary worktree."""
+    with tempfile.TemporaryDirectory(prefix="podziel-") as tmp:
+        wt = os.path.join(tmp, "wt")
+        run([GIT, "worktree", "add", "-q", "-b", branch, wt, base], cwd)
+        try:
+            for f in files:
+                if f.get("previous_filename"):
+                    run([GIT, "rm", "-q", "--", f["previous_filename"]], wt)
+                if f.get("status") == "removed":
+                    run([GIT, "rm", "-q", "--", f["filename"]], wt)
+                else:
+                    run([GIT, "checkout", head, "--", f["filename"]], wt)
+            run([GIT, "commit", "-q", "-m", message], wt)
+        finally:
+            run([GIT, "worktree", "remove", "--force", wt], cwd, check=False)
+
+
+def show(owner, agent, notes):
+    print("Owner PR (class C, %d):" % len(owner))
+    for f in owner:
+        print("  " + f["filename"])
+    print("Agent PR (A/B, %d):" % len(agent))
+    for f in agent:
+        print("  " + f["filename"])
+    for n in notes:
+        print("note: " + n)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--base", default="origin/main")
+    p.add_argument("--head", default="HEAD")
+    p.add_argument("--pr", type=int)
+    p.add_argument("--wykonaj", action="store_true", help="build the two branches")
+    p.add_argument("--push", action="store_true", help="push both branches to origin")
+    p.add_argument("--prefix", help="branch name prefix (default: head branch name)")
+    a = p.parse_args(argv)
+    try:
+        base, head, prefix = a.base, a.head, a.prefix
+        if a.pr:
+            pr = json.loads(run([GH, "pr", "view", str(a.pr), "--json", "headRefName,baseRefName"]))
+            run([GIT, "fetch", "-q", "origin", pr["baseRefName"], pr["headRefName"]])
+            base, head = "origin/" + pr["baseRefName"], "origin/" + pr["headRefName"]
+            prefix = prefix or pr["headRefName"]
+        prefix = prefix or run([GIT, "rev-parse", "--abbrev-ref", head]).strip()
+        files = zmiany(base, head)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as e:
+        print("podziel-pr: %s" % e, file=sys.stderr)
+        return 1
+    owner, agent, notes = podziel(files)
+    show(owner, agent, notes)
+    if not (owner and agent):
+        print("No split needed: the change is all %s." % ("owner-only" if owner else "A/B"))
+        return 0
+    if not a.wykonaj:
+        print("Mixed. Build the branches with: scripts/agent/podziel-pr %s--wykonaj"
+              % ("--pr %d " % a.pr if a.pr else "--base %s --head %s " % (base, head)))
+        return MIXED
+    if prefix in ("HEAD", ""):
+        print("podziel-pr: detached HEAD, give --prefix", file=sys.stderr)
+        return 2
+    sha = run([GIT, "rev-parse", head]).strip()
+    branches = (("%s-c" % prefix, owner, "class C"), ("%s-ab" % prefix, agent, "class A/B"))
+    try:
+        for branch, part, label in branches:
+            apply(part, base, sha, branch, "%s: %s part of %s (HOM-585 podziel-pr)" % (prefix, label, sha[:7]))
+            if a.push:
+                run([GIT, "push", "-q", "-u", "origin", branch])
+            print("built %s (%d files)%s" % (branch, len(part), ", pushed" if a.push else ""))
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        print("podziel-pr: %s (a branch built before the error stays; delete it with "
+              "`git branch -D <branch>` before a rerun)" % e, file=sys.stderr)
+        return 1
+    print("Next: one PR per branch, both with `Closes HOM-xx` (automerge needs it); say in each "
+          "body which part it is and link the other PR. The A/B PR goes through pr-review and "
+          "automerge, the C PR waits for the owner. Close the old mixed PR.")
+    return MIXED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

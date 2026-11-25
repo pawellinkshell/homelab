@@ -1,6 +1,6 @@
 version: 2
 name: homelab-pr
-description: HOM task from Linear → Bounded Context of its service (HOM-381) → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR (Closes HOM-xx from the handoff log) → wait for CI (red → fix, up to 2 rounds).
+description: HOM task from Linear → Bounded Context of its service (HOM-381) → change following CLAUDE.md → merge the fresh base → run_checks.py → review vs acceptance criteria (PASS/FAIL matrix) → class C files go to the owner's gate → draft PR (Closes HOM-xx from the handoff log) → wait for CI (red → fix, up to 2 rounds) → report to the Linear issue when a tracker automation started the run (HOM-71; comment, In Review on success).
 # HOM-398: a `version: 2` graph (HOM-388 decision: homelab-pr is the first graph; reference
 # shape graf-proba.yaml). Rules that follow from the engine (Cezar 0.20.0, dist/workflows/graph.js):
 # - Every cycle passes through a `loop` node; a loop's counter never resets within a run, so
@@ -216,10 +216,62 @@ nodes:
     name: CI fix rounds
     type: loop
     max: 2
+  # HOM-71: report to Linear when a tracker automation started the run (issue labelled `agent`).
+  # The text, the In Review transition and the operation ids are fixed by raport.py (from origin/main,
+  # never the branch's copy); the agent step only runs its commands, because Cezar gives the tracker
+  # capability to agent steps only. `*-check` then reads Cezar's own receipts, not the agent's answer.
+  # A run started by hand has no tracker context: `raport-*` fails and the run ends as before.
+  - id: raport-ok
+    name: Linear report - prepare (success)
+    type: check
+    command: |
+      git show origin/main:.ai/cezar/tracker-raport/raport.py | python3 -I - prepare --wynik ok
+  - id: zglos-ok
+    name: Linear report - send (success)
+    type: agent
+    # Runs two fixed commands; Sonnet is enough (skill model-routing). Pinned, never the default.
+    model: sonnet
+    prompt: |
+      Send this run's report to its Linear issue. Do not change repo files, commit or touch GitHub.
+      Read `"$(git rev-parse --git-dir)/cezar-raport.json"`. Run every command in its `polecenia`
+      list exactly as written, in order, one Bash call each, and nothing else: no other tracker
+      command, no edits to the report file, no new --id. If a command prints status `unknown` or
+      fails with a network error, stop: the write may have happened, never retry it. If it prints
+      `rejected`, do not retry either. Answer with each command's printed status.
+  - id: zglos-ok-check
+    name: Linear report - receipts (success)
+    type: check
+    command: |
+      git show origin/main:.ai/cezar/tracker-raport/raport.py | python3 -I - verify
+  - id: raport-blad
+    name: Linear report - prepare (failure)
+    type: check
+    command: |
+      git show origin/main:.ai/cezar/tracker-raport/raport.py | python3 -I - prepare --wynik blad
+  - id: zglos-blad
+    name: Linear report - send (failure)
+    type: agent
+    model: sonnet
+    prompt: |
+      Send this run's report to its Linear issue. Do not change repo files, commit or touch GitHub.
+      Read `"$(git rev-parse --git-dir)/cezar-raport.json"`. Run every command in its `polecenia`
+      list exactly as written, in order, one Bash call each, and nothing else: no other tracker
+      command, no edits to the report file, no new --id. If a command prints status `unknown` or
+      fails with a network error, stop: the write may have happened, never retry it. If it prints
+      `rejected`, do not retry either. Answer with each command's printed status.
+  - id: zglos-blad-check
+    name: Linear report - receipts (failure)
+    type: check
+    command: |
+      git show origin/main:.ai/cezar/tracker-raport/raport.py | python3 -I - verify
   - id: ok
     name: PR ready, CI green
     type: end
     status: success
+  - id: no-report
+    name: PR ready, Linear report failed
+    type: end
+    status: failed
   - id: no-pr
     name: No PR (owner gate)
     type: end
@@ -243,17 +295,17 @@ edges:
   - from: implement.done
     to: sync
   - from: implement.failed
-    to: failed
+    to: raport-blad
   - from: sync.done
     to: checks
   - from: sync.conflict
     to: conflict-rounds
   - from: sync.failed
-    to: failed
+    to: raport-blad
   - from: conflict-rounds.repeat
     to: implement
   - from: conflict-rounds.exhausted
-    to: failed
+    to: raport-blad
   - from: checks.pass
     to: review
   - from: checks.fail
@@ -261,11 +313,11 @@ edges:
   - from: check-rounds.repeat
     to: implement
   - from: check-rounds.exhausted
-    to: failed
+    to: raport-blad
   - from: review.done
     to: verdict
   - from: review.failed
-    to: failed
+    to: raport-blad
   - from: verdict.pass
     to: c-claude-md
   - from: verdict.fail
@@ -273,7 +325,7 @@ edges:
   - from: review-rounds.repeat
     to: implement
   - from: review-rounds.exhausted
-    to: failed
+    to: raport-blad
   - from: c-claude-md.true
     to: owner
   - from: c-claude-md.false
@@ -303,24 +355,49 @@ edges:
   - from: pr-note.done
     to: pr
   - from: pr-note.failed
-    to: failed
+    to: raport-blad
   - from: pr.created
     to: push
   - from: pr.failed
-    to: failed
+    to: raport-blad
   - from: push.done
     to: ci
   - from: push.failed
-    to: failed
+    to: raport-blad
   - from: ci.green
-    to: ok
+    to: raport-ok
   - from: ci.red
     to: ci-rounds
   - from: ci.timeout
-    to: failed
+    to: raport-blad
   - from: ci.failed
-    to: failed
+    to: raport-blad
   - from: ci-rounds.repeat
     to: implement
   - from: ci-rounds.exhausted
+    to: raport-blad
+  # HOM-71: Linear report. No tracker context (run started by hand) = `raport-*` fails = old ends.
+  - from: raport-ok.pass
+    to: zglos-ok
+  - from: raport-ok.fail
+    to: ok
+  - from: zglos-ok.done
+    to: zglos-ok-check
+  - from: zglos-ok.failed
+    to: zglos-ok-check
+  - from: zglos-ok-check.pass
+    to: ok
+  - from: zglos-ok-check.fail
+    to: no-report
+  - from: raport-blad.pass
+    to: zglos-blad
+  - from: raport-blad.fail
+    to: failed
+  - from: zglos-blad.done
+    to: zglos-blad-check
+  - from: zglos-blad.failed
+    to: zglos-blad-check
+  - from: zglos-blad-check.pass
+    to: failed
+  - from: zglos-blad-check.fail
     to: failed

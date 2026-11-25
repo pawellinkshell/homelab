@@ -149,9 +149,32 @@ Wymagania w CT 104: `apt-get install -y python3-yaml` (dla `check_homepage.py`).
 
 Do CT 104 wchodzi się z powłoki węzła `pve` (PVE → pve → Powłoka) poleceniem `pct enter 104`. Konsola kontenera w PVE prosi o login, a root w CT 104 nie ma hasła. Polecenia dla kontenera wklejaj dopiero po wejściu, osobno od `pct enter` — linie wklejone razem z nim przepadają.
 
-Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Z kluczem tylko do odczytu Cezar nie komentuje i nie zmienia statusów zadań — to robi właściciel albo agent w CT 103.
+Linear podłącza właściciel w panelu: osobny **personal API key** z uprawnieniem **Read**, tylko zespół HOM (Linear → Settings → Account → Security & access → Personal API keys). W Cezarze: projekt → **Settings → Issue tracker → Configure Linear credentials**, wklej klucz, **Browse** → zespół HOM → **Connect**. Klucz trafia do zaszyfrowanego sejfu projektu. Agenci go nie dostają, a zmienna `LINEAR_API_KEY` nie jest czytana. Od 2026-11-08 klucz `cezar-ct104` ma też **Create and update issues** i **Create comments** (tylko zespół Homelab, HOM-71), więc Cezar może komentować i zmieniać status zadania, ale tylko w przebiegu z automatyzacji, która ma te uprawnienia.
 
-Zlecenie zadania: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow (`homelab-pr` albo `pve-diagnoza`) i runnera `claude` → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy.
+Zlecenie zadania ręcznie: przeglądarka zadań Lineara w Cezarze → wybór zadania, workflow (`homelab-pr` albo `pve-diagnoza`) i runnera `claude` → **Start**. Agent dostaje identyfikator, tytuł, link i opis zadania, bez komentarzy. Taki przebieg nic nie pisze do Lineara.
+
+### Start bez klikania: etykieta `agent` (HOM-71)
+
+Zadanie HOM utworzone z etykietą `agent` uruchamia `homelab-pr` samo, a wynik wraca do Lineara.
+
+Automatyzację zakłada właściciel w panelu (raz). Uprawnień do komentarzy i zmiany statusu nie da się nadać przez API ani CLI Cezara, tylko w edytorze:
+
+1. Cezar → **Automations → New automation → When Jira / Linear changes**.
+2. Zdarzenie **Issue created**, **Required labels**: `agent` (bez tej etykiety zadanie nie startuje).
+3. Workflow `homelab-pr`, runner `claude`, **Autonomous**, interwał sprawdzania 5 min.
+4. Polecenie: `{{tracker.key}}: {{tracker.title}} ({{tracker.url}}). Opis i kryteria akceptacji są w kontekście zadania z Lineara.`
+5. Uprawnienia: zaznacz **comment** i **status transition**.
+6. Zapisz jako wstrzymaną, **Preview**, potem **Enable**. Automatyzacja startuje od chwili włączenia, starych zadań nie uruchamia.
+
+Co robi przebieg na końcu (kroki `raport-*`, `zglos-*` w `workflows/homelab-pr.yaml`):
+
+- Skrypt [`.ai/cezar/tracker-raport/raport.py`](../../.ai/cezar/tracker-raport/raport.py) (zawsze wersja z `origin/main`, nie z gałęzi przebiegu) układa komentarz: wynik, link do PR, koszt przebiegu z API Cezara i macierz recenzji. Po zielonym CI dokłada zmianę statusu na **In Review**; po porażce tylko komentarz z nazwą kroku, który zawiódł.
+- Krok agenta (Sonnet) wykonuje te polecenia (`node "$CEZ_BIN" tracker comment|transition`). Tylko krok agenta dostaje od Cezara uprawnienie do zadania; krok `check` go nie ma.
+- Krok `zglos-*-check` sprawdza potwierdzenia Cezara (`.ai/cezar/runs/<przebieg>.tracker-operations/`), nie odpowiedź agenta. Brak potwierdzenia albo `unknown` po zielonym CI kończy przebieg jako `no-report` (`failed`): PR jest gotowy, ale raport trzeba sprawdzić w Linearze.
+- Identyfikatory operacji wynikają z przebiegu i zadania, więc powtórzony krok nie dubluje komentarza.
+- Przebieg uruchomiony ręcznie nie ma kontekstu zadania: krok `raport-*` kończy się `fail` i przebieg kończy się jak dawniej.
+
+Zmiany w `.ai/cezar/workflows/` po merge'u wdraża sam timer `cezar-repo-sync` (restart Cezara, gdy nie trwa żaden przebieg); w CT 104 nic nie trzeba robić.
 
 ## API Cezara dla agenta w CT 103 (HOM-69)
 

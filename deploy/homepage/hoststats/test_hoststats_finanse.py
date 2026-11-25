@@ -342,5 +342,26 @@ class SpliitTile(unittest.TestCase):
         self.assertEqual(rows, [("Spliit", "❌ Blad: Brak pliku")])
 
 
+class LocalTime(unittest.TestCase):
+    """HOM-627: CT 109 is UTC; hoststats must still print Polish local time."""
+
+    def run_without_tz(self, code):
+        import subprocess
+        import sys
+        env = {k: v for k, v in os.environ.items() if k != "TZ"}
+        return subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(os.path.abspath(__file__)),
+                              env=env, capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_default_is_polish_time_winter_and_summer(self):
+        out = self.run_without_tz("import time, hoststats; f = lambda t: time.strftime('%d.%m %H:%M %Z', "
+                                  "time.localtime(t)); print(f(1764045000), '|', f(1782000000))")
+        self.assertEqual(out, "25.11 05:30 CET | 21.06 02:00 CEST")
+
+    def test_explicit_tz_wins(self):
+        out = self.run_without_tz("import os; os.environ['TZ'] = 'UTC'; import time, hoststats; "
+                                  "print(time.strftime('%H:%M', time.localtime(1764045000)))")
+        self.assertEqual(out, "04:30")
+
+
 if __name__ == "__main__":
     unittest.main()
