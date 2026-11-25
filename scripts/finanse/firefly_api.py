@@ -25,3 +25,4 @@ def call(method, path, token, body=None):
         except Exception as e:
             if attempt == 3:
                 return 0, {"error": str(e)}
+    return 0, {"error": "no attempt made"}  # unreachable; keeps the return type a tuple
