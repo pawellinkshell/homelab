@@ -15,7 +15,7 @@ sources:
 Owner decision 2026-11-25 (HOM-640).
 
 ## Context
-Claude Code's Grep tool already runs ripgrep. Shell commands and scripts still call `grep` (56 files in `scripts/`, `deploy/`, `.ai/` on 2026-11-25), and `rg` was not installed in CT 103.
+Claude Code's Grep tool already runs ripgrep. Shell commands and scripts still call `grep` (about 60 files in `scripts/`, `deploy/`, `.ai/` on 2026-11-25), and `rg` was not installed in CT 103.
 
 ## Decision
 Always prefer `rg` to `grep` and `git grep`:
