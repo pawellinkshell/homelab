@@ -25,6 +25,7 @@
     "macierz-replay": {"kind": "behavioral", "stage": "checks", "run": ["scripts/checks/check_macierz_replay.py"], "what": "executability matrix replay (HOM-384): the new macierz decides the last 14 days of ledger and issue state history; differences against what happened and the base version are printed, a crash fails; skipped without the ledger (CI, CT 104)"},
     "homepage-scripts-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/homepage/test_*.py"], "what": "Homepage screenshot scripts"},
     "host-op-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/host-op/test_hostop.py"], "what": "Cezar host-op checker"},
+    "tracker-raport-tests": {"kind": "behavioral", "stage": "checks", "run": [".ai/cezar/tracker-raport/test_raport.py"], "what": "Cezar Linear report of homelab-pr (HOM-71)"},
     "jev-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/jev/test_*.py"], "what": "Jev"},
     "poczta-tests": {"kind": "behavioral", "stage": "checks", "run": ["deploy/poczta/test_*.py"], "what": "mail stack"},
     "finanse-tests": {"kind": "behavioral", "stage": "checks", "run": ["scripts/finanse/test_*.py"], "what": "finance importers"},
@@ -174,6 +175,7 @@
     {"id": "claude-gate", "name": "claude-gate", "paths": ["deploy/claude-gate/*"], "static": ["syntax"], "behavioral": ["claude-gate-tests"], "cross": ["pr-review"], "review": []},
     {"id": "hooks", "name": "Claude Code hooks", "paths": [".claude/hooks/*"], "static": ["syntax"], "behavioral": ["hook-tests"], "cross": ["pr-review"], "review": []},
     {"id": "host-op", "name": "Cezar host-op", "paths": [".ai/cezar/host-op/*"], "static": ["syntax"], "behavioral": ["host-op-tests"], "cross": ["pr-review"], "review": []},
+    {"id": "tracker-raport", "name": "Cezar Linear report (HOM-71)", "paths": [".ai/cezar/tracker-raport/*"], "static": ["syntax"], "behavioral": ["tracker-raport-tests"], "cross": ["pr-review"], "review": ["what is written to Linear is decided by raport.py, not by a model; operation ids stay stable per run, issue and action"]},
     {"id": "cezar-eval", "name": "Cezar agent eval", "paths": [".ai/cezar/eval/*", ".ai/cezar/workflows/agent-eval.yaml", ".ai/cezar/workflows/agent-eval-rfc.yaml"], "static": ["syntax"], "behavioral": ["eval-tests", "gates-tests"], "cross": ["pr-review"], "review": []},
     {
       "id": "cezar-workflow",
