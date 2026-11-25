@@ -32,7 +32,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 - Weekly forecast `over` (exit 9): checkpoint, park the next step in Linear, archive; `--urgent` only for a broken deploy, red `main` or a rollback; `--on-demand` when the owner asks for sessions anyway.
 - Before a break longer than ~50 min, or when the 5-hour limit is near: checkpoint and hand off, or `/compact`. Resume a stale session only if its context is small.
 - Do not switch model mid-session (new cache). Pick it at start.
-- Trim output (`tail`, `head`, `grep -n`), read file ranges. Read OKF cards before docs.
+- Trim output (`tail`, `head`, `rg -n`), read file ranges; search with ripgrep, not grep ([ripgrep decision](decisions/ripgrep.md)). Read OKF cards before docs.
 - **Linear via `scripts/agent/linear`, MCP only for what the CLI cannot do** (HOM-344): a Linear MCP schema load ≈ 13k chars (413/week ≈ 30 USD), `save_issue` returns the whole issue; the CLI ≈ 1.5k. No ToolSearch for Linear tools: check `linear --help`, a missing operation → `linear gql`. MCP only for documents, projects, uploads, or when the CLI fails.
 - Probes without agents: `ssh pve-op`, `cezar-api runs/show`, `pve-diag`.
 - Narrow agent sessions (HOM-514) skip `MEMORY.md`: handoff passes `--settings {"autoMemoryEnabled": false}` and the Bounded Context carries `memory/agents/base.md` + `<agent>.md` (≤ 1500 B each) instead of ~16 KB; see [handoff](handoff.md).
