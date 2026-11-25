@@ -8,7 +8,7 @@ effort: medium
 context:
   - .ai/cezar/services/firefly/card.md
   - .ai/cezar/services/firefly/generated.md
-  - .ai/okf/finance.md
+  - .ai/okf/finance.md   # lists finance-{bank-sync,loans,documents,receipts}.md (HOM-569); read the one the task touches
   - .ai/cezar/domains/papers-and-money.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
@@ -17,7 +17,7 @@ tools:
     - smoke             # python3 scripts/smoke/smoke.py firefly
   host:
     - ssh docker        # no manifest.json: copy compose files, docker compose up -d (card finance)
-write_paths: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance.md, .ai/cezar/services/firefly/card.md, .ai/cezar/services/firefly/generated.md]
+write_paths: [deploy/firefly/**, deploy/spliit/**, scripts/finanse/**, docs/finanse*.md, .ai/okf/finance*.md, .ai/cezar/services/firefly/card.md, .ai/cezar/services/firefly/generated.md]
 never:
   - change amounts, categories, descriptions or an existing external_url
   - store a fixed partner share in Firefly (Spliit computes it)
