@@ -111,6 +111,17 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: '"$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="${BASE_SHA}..${HEAD_SHA}" .'
 
+      - name: Forma PR i commitów (check_forma, HOM-645)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/opis.md"
+          python3 scripts/checks/check_forma.py pr --title "$PR_TITLE" --body-file "$RUNNER_TEMP/opis.md" --base "$BASE_SHA"
+
       - name: Mapa adresów IP (192.168.51.x)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: python3 scripts/checks/check_ip_map.py

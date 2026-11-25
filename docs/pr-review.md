@@ -22,6 +22,17 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (nic na żywo) i klasy B (
 
 **Recenzja bez udziału właściciela (HOM-564).** Każdy otwarty PR dostaje recenzję, także szkic i PR z gałęzi `worktree-*`. Jeśli PR nie ma żadnego wyniku recenzji (`REVIEW_PASS`/`REVIEW_FAIL` w dzienniku zdarzeń) 20 minut po tym, jak CI na jego czubku zrobiło się zielone, timer `pr-powiadomienia` w CT 103 sam oznacza szkic jako gotowy, pobiera treść zadania z Lineara i uruchamia `pr-review`. Robi to raz na commit, najwyżej dwa PR-y na przebieg; nieudany start ponawia po 30 minutach. Prośba do właściciela o scalenie (klasa C) pojawia się dopiero po `VERDICT: pass` i zielonym CI i mówi o tym wprost (`scripts/agent/owner-inbox check` odrzuca prośbę bez tego).
 
+## Forma commitów i opisu PR (HOM-645)
+
+Decyzja właściciela z 25.11: reguły formy są sztywne i sprawdzane deterministycznie. Błąd ma wyjść przy tworzeniu commita i PR, a nie dopiero w recenzji (25.11 odrzucono 57% recenzji, głównie za opis PR).
+
+- **Reguły** są w jednym pliku: `scripts/checks/forma.json`.
+- **Commit** od 26.11: Conventional Commits, czyli `typ(zakres): temat (HOM-xx)` po angielsku, np. `feat(pr-review): check form before the run (HOM-645)`. Typy: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`, `revert`. Starsze commity sprawdza tylko dawna reguła (angielski i HOM-xx).
+- **Opis PR**: `Closes HOM-xx`, sekcje „Zmiany” i „Weryfikacja” (dla każdego kryterium A-n linia z dowodem), „Delta karty” przy zmianie karty OKF, linia `Klasa: A|B|C` zgodna z plikami, bez stopki Claude Code.
+- **Walidator**: `python3 scripts/checks/check_forma.py` (`commit`, `commits`, `pr`). Działa jako hook `commit-msg` (włączenie: `git config core.hooksPath scripts/checks/hooks`), w `run_checks.py` i w `pr-review` przed uruchomieniem Cezara.
+- **Tworzenie PR**: `scripts/agent/pr-utworz` składa opis z szablonu, wylicza klasę, sprawdza całość i dopiero wtedy wywołuje `gh pr create` (albo `gh pr edit` z `--edytuj N`). Przy błędzie nic nie wysyła.
+- **Recenzja**: gdy forma się nie zgadza, `pr-review` kończy się kodem 8 bez przebiegu Cezara i bez kosztu. Gdy się zgadza, recenzent bierze wiersz R8 z wyniku walidatora.
+
 ## Limit przebiegów i recenzja przyrostowa (HOM-180)
 
 `pr-review` sam pilnuje limitu, zanim uruchomi przebieg:

@@ -1,0 +1,19 @@
+{
+  "_opis": "HOM-645: one data file with the form rules of commit messages and PR bodies. Read by scripts/checks/check_forma.py (validator), scripts/agent/pr-utworz (creator) and scripts/agent/pr-review (pre-check). Owner-merged (class C).",
+  "commit": {
+    "typy": ["feat", "fix", "docs", "refactor", "test", "chore", "ci", "build", "perf", "revert"],
+    "temat": "^(?P<typ>[a-z]+)(?:\\((?P<zakres>[a-z0-9][a-z0-9._/-]*)\\))?(?P<lamie>!)?: (?P<opis>\\S.*)$",
+    "max_dlugosc": 100,
+    "hom": "\\bHOM-\\d+\\b",
+    "bez_kropki_na_koncu": true,
+    "cc_od": "2026-11-26T00:00:00+00:00",
+    "pomijaj": ["^Merge ", "^Revert \""]
+  },
+  "pr": {
+    "closes": "(?i)\\b(?:closes|fixes|resolves)\\s+HOM-\\d+",
+    "sekcje": ["Zmiany", "Weryfikacja"],
+    "klasa": "^Klasa:\\s*([ABC])\\s*$",
+    "wip": "(?i)(?:^|[^0-9a-z])wip(?:[^0-9a-z]|$)",
+    "max_tytul": 120
+  }
+}

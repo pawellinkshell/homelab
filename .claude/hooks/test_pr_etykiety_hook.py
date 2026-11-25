@@ -39,6 +39,15 @@ class Hook(unittest.TestCase):
         out, called = self.run_hook("gh pr view 482", "https://github.com/o/r/pull/482\n")
         self.assertEqual((out, called), ("", None))
 
+    def test_pr_utworz_labels(self):
+        """HOM-645: pr-utworz creates the PR; --dry-run and --edytuj create none."""
+        url = "https://github.com/o/r/pull/695\n"
+        _, called = self.run_hook('scripts/agent/pr-utworz --issue HOM-1 --tytul "x" --zmiany z', url)
+        self.assertEqual(called, "695")
+        for flag in ("--dry-run", "--edytuj 695"):
+            out, called = self.run_hook('scripts/agent/pr-utworz %s --issue HOM-1 --tytul x' % flag, url)
+            self.assertEqual((out, called), ("", None), flag)
+
     def test_no_url_no_call(self):
         out, called = self.run_hook("gh pr create --fill", "error: no commits\n")
         self.assertEqual((out, called), ("", None))

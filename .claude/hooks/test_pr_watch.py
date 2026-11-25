@@ -227,6 +227,12 @@ class PoCiTest(unittest.TestCase):
                          ["hom-604-x"])
         self.assertEqual(self.started("git push origin HEAD:refs/heads/hom-9", branch=None), ["hom-9"])
 
+    def test_pr_utworz(self):
+        """HOM-645: pr-utworz (also --edytuj, a body edit) starts the waiter; --dry-run does not."""
+        self.assertEqual(self.started("scripts/agent/pr-utworz --issue HOM-1 --tytul x"), ["hom-1"])
+        self.assertEqual(self.started("scripts/agent/pr-utworz --edytuj 5 --issue HOM-1"), ["hom-1"])
+        self.assertEqual(self.started("scripts/agent/pr-utworz --dry-run --issue HOM-1"), [])
+
     def test_not_started(self):
         self.assertEqual(self.started("git status"), [])
         self.assertEqual(self.started("git push", branch="main"), [])

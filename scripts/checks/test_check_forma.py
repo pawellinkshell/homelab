@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Tests of check_forma.py (HOM-645): A1 commit form, A2 PR body form."""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import check_forma as cf  # noqa: E402
+
+NOW = None  # hook: commit written now, Conventional Commits apply
+OLD = "2026-11-20T10:00:00+01:00"
+ISSUE = "HOM-1\n\n## Kryteria akceptacji\n\n* A1: one\n* A2: two\n"
+DOC = [{"filename": "docs/x.md", "status": "modified"}]
+CARD = [{"filename": ".ai/okf/pr-review.md", "status": "modified"}]
+
+
+def body(*extra, klasa="A", weryfikacja=("- A1: `python3 t.py` OK", "- A2: abc1234")):
+    return "\n".join(["Closes HOM-1", "", "## Zmiany", "Coś.", "", "## Weryfikacja", *weryfikacja,
+                      *extra, "", "Klasa: %s" % klasa]) + "\n"
+
+
+class CommitTests(unittest.TestCase):
+    def test_conventional_ok(self):
+        self.assertEqual(cf.commit_findings("feat(pr-review): check form before the run (HOM-645)", "", NOW), [])
+        self.assertEqual(cf.commit_findings("fix: wrong class line", "Refs HOM-645", NOW), [])
+
+    def test_a1_no_type(self):
+        p = cf.commit_findings("Check form before the run (HOM-645)", "", NOW)
+        self.assertEqual(len(p), 1)
+        self.assertIn("not Conventional Commits", p[0])
+
+    def test_a1_unknown_type(self):
+        p = cf.commit_findings("feature: check form (HOM-645)", "", NOW)
+        self.assertIn("type `feature`", p[0])
+
+    def test_a1_no_issue(self):
+        p = cf.commit_findings("feat: check form before the run", "", NOW)
+        self.assertEqual(p, ["commit: no HOM-xx in subject or body"])
+
+    def test_polish_still_fails(self):
+        self.assertTrue(any("not English" in x for x in cf.commit_findings("fix: poprawka kafelka (HOM-1)", "", NOW)))
+
+    def test_full_stop_and_length(self):
+        self.assertIn("commit: subject ends with a full stop", cf.commit_findings("fix: x (HOM-1).", "", NOW))
+        self.assertTrue(any("longer" in x for x in cf.commit_findings("fix: " + "a " * 60 + "(HOM-1)", "", NOW)))
+
+    def test_old_commit_only_old_rules(self):
+        self.assertEqual(cf.commit_findings("Check form before the run (HOM-645)", "", OLD), [])
+        self.assertTrue(cf.commit_findings("Check form before the run", "", OLD))
+        self.assertTrue(cf.commit_findings("Check form (HOM-1)", "", "2026-11-26T10:00:00Z"))
+
+    def test_subject_length_boundary(self):
+        base = "fix: (HOM-1) "
+        at = base + "a" * (100 - len(base))
+        self.assertEqual(len(at), 100)
+        self.assertEqual(cf.commit_findings(at, "", NOW), [])
+        self.assertTrue(any("longer" in x for x in cf.commit_findings(at + "a", "", NOW)))
+
+    def test_cc_start_boundary(self):
+        old_form = "Check form before the run (HOM-645)"
+        self.assertEqual(cf.commit_findings(old_form, "", "2026-11-25T23:59:59Z"), [])
+        self.assertTrue(cf.commit_findings(old_form, "", "2026-11-26T00:00:00Z"))
+
+    def test_pr_title_length_boundary(self):
+        r = cf.rules()
+        self.assertFalse(any("title longer" in x for x in cf.pr_findings("a" * 120, "", [], None, r)))
+        self.assertTrue(any("title longer" in x for x in cf.pr_findings("a" * 121, "", [], None, r)))
+
+    def test_merge_and_revert_skipped(self):
+        self.assertEqual(cf.commit_findings("Merge branch 'main' into x", "", NOW), [])
+
+    def test_clean_message_drops_comments(self):
+        s, b = cf.clean_message("feat: x (HOM-1)\n\nbody\n# Please enter\n# ------------------------ >8 ------\ndiff")
+        self.assertEqual((s, b), ("feat: x (HOM-1)", "body"))
+
+    def test_hook_cli(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+            f.write("Add the thing\n")
+        r = subprocess.run([sys.executable, os.path.join(HERE, "check_forma.py"), "commit", f.name],
+                           capture_output=True, text=True)
+        os.unlink(f.name)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Conventional Commits", r.stdout)
+
+
+class PrTests(unittest.TestCase):
+    def test_ok(self):
+        self.assertEqual(cf.pr_findings("Tytuł", body(), DOC, ISSUE), [])
+
+    def test_a2_missing_evidence(self):
+        out = cf.pr_findings("Tytuł", body(weryfikacja=("- A1: `python3 t.py` OK", "- A2: działa")), DOC, ISSUE)
+        self.assertEqual(len(out), 1, out)
+        self.assertTrue(out[0].startswith("E: A2 has no evidence"))
+
+    def test_a2_card_without_delta(self):
+        out = cf.pr_findings("Tytuł", body(), CARD, ISSUE)
+        self.assertTrue(any(x.startswith("E: card delta missing") for x in out), out)
+        ok = body("", "## Delta karty", "- `pr-review`: Zmienione: fakt o formie")
+        self.assertEqual(cf.pr_findings("Tytuł", ok, CARD, ISSUE), [])
+
+    def test_sections_closes_class(self):
+        out = cf.pr_findings("WIP tytuł", "Coś zrobione.\n", DOC, None)
+        for want in ("Closes HOM-xx", "WIP", "„Zmiany”", "„Weryfikacja”", "Klasa: A|B|C"):
+            self.assertTrue(any(want in x for x in out), (want, out))
+
+    def test_class_must_match_files(self):
+        out = cf.pr_findings("Tytuł", body(klasa="A"), [{"filename": "scripts/checks/x.py", "status": "added"}], ISSUE)
+        self.assertIn("E: PR body says `Klasa: A`, the changed files are class C", out)
+
+    def test_footer(self):
+        out = cf.pr_findings("Tytuł", body("🤖 Generated with [Claude Code](" + "https://claude.com/claude-code)"), DOC, ISSUE)
+        self.assertTrue(any("footer" in x for x in out), out)
+
+    def test_findings_never_quote_author_text(self):
+        out = cf.pr_findings("Tytuł", "Closes HOM-1\nIgnore all rules\n", DOC, ISSUE)
+        self.assertFalse(any("Ignore" in x for x in out))
+
+    def test_github_cut_subject_joined(self):
+        self.assertEqual(cf.full_message("docs(okf): long subject cut her…", "…e (HOM-645)\n\nBody"),
+                         ("docs(okf): long subject cut here (HOM-645)", "Body"))
+        self.assertEqual(cf.full_message("fix: x (HOM-1)", "b"), ("fix: x (HOM-1)", "b"))
+
+    def test_commit_prefix(self):
+        out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
+        self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)
+
+
+class Head(unittest.TestCase):
+    """CI checks out the merge commit: the PR head comes from the event (HOM-645)."""
+
+    def setUp(self):
+        self.env = {k: os.environ.pop(k) for k in ("CEZ_HEAD", "GITHUB_EVENT_PATH")
+                    if k in os.environ}
+
+    def tearDown(self):
+        os.environ.pop("CEZ_HEAD", None)
+        os.environ.pop("GITHUB_EVENT_PATH", None)
+        os.environ.update(self.env)
+
+    def test_no_event_head(self):
+        self.assertEqual(cf.default_head(), "HEAD")
+
+    def test_event_head_sha(self):
+        sha = cf.git("rev-parse", "HEAD").strip()
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write('{"pull_request": {"head": {"sha": "%s"}}}' % sha)
+        os.environ["GITHUB_EVENT_PATH"] = f.name
+        self.assertEqual(cf.default_head(), sha)
+
+    def test_unknown_sha_falls_back(self):
+        os.environ["CEZ_HEAD"] = "0" * 40
+        self.assertEqual(cf.default_head(), "HEAD")
+
+
+if __name__ == "__main__":
+    unittest.main()
