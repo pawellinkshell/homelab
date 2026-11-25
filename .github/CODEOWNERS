@@ -15,9 +15,12 @@ CLAUDE.local.md @pawellinkshell
 /deploy/pve-op/ @pawellinkshell
 /deploy/claude-gate/ @pawellinkshell
 /deploy/claude-code/ @pawellinkshell
+/deploy/cezar/ @pawellinkshell
 /deploy/bramka/ @pawellinkshell
 /deploy/zapora-agentow/ @pawellinkshell
 /.ai/cezar/host-op/ @pawellinkshell
+/scripts/jev/jev.py @pawellinkshell
+/scripts/jev/gate.py @pawellinkshell
 /.ai/verifiability-matrix.json @pawellinkshell
 /.ai/okf/decisions/ @pawellinkshell
 /.ai/okf/policies/ @pawellinkshell

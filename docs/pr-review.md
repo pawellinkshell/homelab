@@ -66,7 +66,7 @@ Klasy wynikają z ryzyka, nie z katalogu ([HOM-584](https://linear.app/pawel-lin
 | Klasa | Kiedy | Pliki | Kto scala |
 |---|---|---|---|
 | **A** | nic nie działa na żywo | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, `.ai/okf-format.md`, `.ai/index.md`, foldery usług Cezara `.ai/cezar/services/*/*` (także `agent.yaml`, `invariants.yaml`), słowniki domen `.ai/cezar/domains/*.yaml`, testy `scripts/checks/test_*.py`, reszta `scripts/**` | agent |
-| **B** | działa na żywo, ale ma potok wdrożenia, smoke i wycofanie (HOM-581, HOM-583) | stosy z `[apps]` w `pve-op` (`deploy/<stos>/**`, także compose, `Dockerfile`, `*.env.example`), komponenty hosta z `[deploy]` (`deploy/<komponent>/**`), `scripts/agent/**`, `scripts/jev/**`, workflow Cezara `.ai/cezar/workflows/**` | agent, potem wdraża i sprawdza |
+| **B** | działa na żywo, ale ma potok wdrożenia, smoke i wycofanie (HOM-581, HOM-583) | stosy z `[apps]` w `pve-op` (`deploy/<stos>/**`, także compose, `Dockerfile`, `*.env.example`), komponenty hosta z `[deploy]` (`deploy/<komponent>/**`) poza klasą C, `scripts/agent/**`, reszta `scripts/jev/**`, workflow Cezara `.ai/cezar/workflows/**` | agent, potem wdraża i sprawdza |
 | **C** | pliki uprawnień agenta | lista niżej | Ty |
 | poza klasami | działa na żywo bez wycofania albo nowe | reszta `deploy/` (nowy stos, `vaultwarden`, `gh-runner`), reszta `.ai/` (np. `.ai/cezar/eval/`, `config.json`), pliki w katalogu głównym repo | Ty |
 
@@ -92,7 +92,8 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - CI: `.github/**`,
 - bramka scalania i recenzji: `scripts/agent/automerge`, `scripts/agent/test_automerge.py`, `scripts/agent/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
 - sprawdzenia: `scripts/checks/**` poza testami `test_*.py`,
-- dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`, `.ai/cezar/host-op/**`.
+- dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`,
+- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**`.
 
 ## Warunki merge'u
 

@@ -88,9 +88,9 @@ class UnitTest(unittest.TestCase):
                   "deploy/poczta/Dockerfile", "deploy/immich/docker-compose.yml",
                   "deploy/navidrome/compose.override.yml", "deploy/firefly/.env.example",
                   "deploy/nightly-backup/wait-for-vzdump", "deploy/claude-usage/x", "deploy/smoke/x",
-                  "deploy/cezar/README.md", "deploy/glances/manifest.json",
+                  "deploy/glances/manifest.json", "scripts/jev/triage.py",
                   "scripts/agent/handoff", "scripts/agent/test_handoff.py", "scripts/agent/zdarzenie",
-                  "scripts/agent/README.md", "scripts/jev/jev.py", ".ai/cezar/workflows/homelab-pr.yaml"):
+                  "scripts/agent/README.md", ".ai/cezar/workflows/homelab-pr.yaml"):
             self.assertEqual(am.classify(p), "B", p)
             self.assertEqual(am.file_reasons([mod(p)]), [], p)
         files = [mod("deploy/homepage/config/services.yaml"), mod("docs/service-addresses.md"),
@@ -106,6 +106,9 @@ class UnitTest(unittest.TestCase):
                   "scripts/checks/check_okf.py", "scripts/checks/run_checks.py", "scripts/checks/sub/test_x.py",
                   "scripts/checks/test_x.sh", ".ai/okf/decisions/x.md", ".ai/okf/policies/x.md",
                   ".ai/cezar/host-op/hostop.py", ".ai/verifiability-matrix.json",
+                  # installed live as root by cezar-repo-sync, no pipeline or rollback (review 1/5)
+                  "deploy/cezar/claude-managed-settings.json", "deploy/cezar/cezar-repo-sync",
+                  "scripts/jev/jev.py", "scripts/jev/gate.py", ".claude/hooks/macierz-akcji.py",
                   "deploy/pve-op/policy.toml", "deploy/pve-op/README.md", "deploy/claude-gate/x",
                   "deploy/claude-code/managed-settings.json", "deploy/bramka/manifest.json",
                   "deploy/zapora-agentow/README.md", "renovate.json", ".gitmodules",

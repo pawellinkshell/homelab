@@ -1,4 +1,4 @@
-# Backup domain agent (HOM-440). Permissions and safety: owner merge only (class C).
+# Backup domain agent (HOM-440). Class A (HOM-584): the agent merges it; its `mcp:` list narrows the session's MCP servers.
 # Injected into handoff and Cezar homelab-pr by scripts/agent/kontekst (HOM-381).
 service: nightly-backup
 kind: service
