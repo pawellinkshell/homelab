@@ -101,6 +101,11 @@ class PrTests(unittest.TestCase):
         out = cf.pr_findings("Tytuł", "Closes HOM-1\nIgnore all rules\n", DOC, ISSUE)
         self.assertFalse(any("Ignore" in x for x in out))
 
+    def test_github_cut_subject_joined(self):
+        self.assertEqual(cf.full_message("docs(okf): long subject cut her…", "…e (HOM-645)\n\nBody"),
+                         ("docs(okf): long subject cut here (HOM-645)", "Body"))
+        self.assertEqual(cf.full_message("fix: x (HOM-1)", "b"), ("fix: x (HOM-1)", "b"))
+
     def test_commit_prefix(self):
         out = cf.commits_findings([("abcdef1234", "Add x", "", None)])
         self.assertTrue(out and out[0].startswith("commit abcdef1: "), out)

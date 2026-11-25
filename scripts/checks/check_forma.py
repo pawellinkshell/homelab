@@ -189,6 +189,14 @@ def gh(*args):
     return r.stdout
 
 
+def full_message(headline, body):
+    """GitHub cuts a long subject: headline `abc…`, body `…def` + blank line + rest. Join it back."""
+    if headline.endswith("…") and body.startswith("…"):
+        rest, _, body = body[1:].partition("\n")
+        return headline[:-1] + rest.rstrip("\r"), body.lstrip("\r\n")
+    return headline, body
+
+
 def gh_pr(number):
     """(title, body, files, commits, author) of an open PR."""
     pr = json.loads(gh("pr", "view", str(number), "--json", "title,body,author,commits"))
@@ -197,8 +205,8 @@ def gh_pr(number):
                    "--jq", ".[] | {filename, status, previous_filename}").splitlines():
         if page.strip():
             files.append({k: v for k, v in json.loads(page).items() if v is not None})
-    commits = [(c.get("oid", ""), c.get("messageHeadline", ""), c.get("messageBody", ""),
-                c.get("authoredDate", "")) for c in pr.get("commits") or []
+    commits = [(c.get("oid", ""),) + full_message(c.get("messageHeadline", ""), c.get("messageBody", ""))
+               + (c.get("authoredDate", ""),) for c in pr.get("commits") or []
                if len(c.get("parents") or []) < 2]
     return pr.get("title", ""), pr.get("body") or "", files, commits, (pr.get("author") or {}).get("login")
 
