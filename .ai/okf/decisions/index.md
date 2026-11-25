@@ -19,3 +19,4 @@ Owner decisions (`type: Decision`, HOM-452): context, decision, consequences; `s
 * [card-classes](card-classes.md) - Agents merge OKF cards and service card.md/generated.md themselves; decisions/ and policies/ stay with the owner.
 * [knowledge-tools](knowledge-tools.md) - okf-agent-memory (pinned okf binary, MCP) is used; knowledge-compiler and openwiki are not deployed.
 * [clean-agent](clean-agent.md) - Agents are judged by outcome properties (mandate, resolvable effects, evidence bound to a version, honest status), not by architecture.
+* [ripgrep](ripgrep.md) - Agents and scripts search with ripgrep (rg) instead of grep; grep only where rg is not installed yet.
