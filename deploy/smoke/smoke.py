@@ -529,7 +529,7 @@ def jednostka(target, unit):
     window pve-op refuses all operations, so the check is SKIP there and does not call it."""
     def check():
         if in_backup_window():
-            raise Skip(f"okno kopii {BACKUP_WINDOW[0]}–{BACKUP_WINDOW[1]}: pve-op nie odpowiada")
+            raise Skip(f"okno kopii {BACKUP_WINDOW[0]}–{BACKUP_WINDOW[1]}: pve-op odmawia wszystkich operacji")
         rc, out = ssh("pve-op", ["status", target, unit])
         if "backup window" in out:  # clocks differ by a minute or two at the edges
             raise Skip(f"okno kopii: pve-op odmawia ({out[:80]})")
