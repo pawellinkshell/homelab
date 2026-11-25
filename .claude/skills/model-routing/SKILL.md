@@ -35,6 +35,38 @@ Owner decision 2026-11-08. Owner-facing copy (Polish): `docs/model-routing.md`; 
 
 Never save tokens by skipping a Cezar review, CI, or a check before a root change.
 
+## Step type → model → effort (HOM-575)
+
+Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12: CT 103 `effortLevel`, Cezar `CLAUDE_CODE_EFFORT_LEVEL`; Cezar 0.18 has no per-step effort), so the column records the target; `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
+
+| Step type | Model | Effort | Where it is set (state 2026-11-25) |
+| -- | -- | -- | -- |
+| CI: run checks, read the failing log | none | – | `run_checks.py`, Cezar `checks`/`ci` |
+| CI fix, mechanical: lint, format, OKF fields, PR body, expected text in a test | sonnet | medium | `handoff --model sonnet --domain ci`, prompt names the failing check |
+| CI fix that changes logic or a design | opus | medium | `handoff --domain ci` (default opus) |
+| Deploy + smoke with written steps | sonnet | medium | `handoff --model sonnet --domain deploy`; Cezar `host-op/verify` `model: sonnet` |
+| Deploy without written steps, root plan | opus | medium | `handoff --model opus`; Cezar `host-op/plan` `model: opus` |
+| Linear: comments, checkpoint, owner ask, status, PR note | sonnet | medium | `scripts/agent/owner-inbox` `MODEL = "sonnet"`; Cezar `homelab-pr/pr-note` `model: sonnet` |
+| OKF lint: `check_okf`, `okf validate` | none | – | command |
+| OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
+| Mail triage (labels) | Jev | – | `deploy/poczta/jev.py` (OpenRouter), rule tree first |
+| Mail review, travel offers | sonnet | default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
+| Document classification, fields, OCR, receipts | sonnet | default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
+| Voice questions (short answer, no tools) | haiku | default | `pytania/serwer.py` `PYTANIA_MODEL` |
+| Fixed-list judgment (hygiene candidates, read-only diagnosis) | sonnet | medium | Cezar `higiena/triage`, `pve-diagnoza/diagnose`, `review` `model: sonnet` |
+| Canned echo, dry graph probe, read-only probe subagent | haiku | medium | Cezar `graf-proba/review`; Agent tool `model: haiku` |
+| Plan, design, research that chooses | opus | medium | main session, `handoff --model opus` |
+| Debugging (red CI with unknown cause, host or service fault) | opus | medium | `handoff --model opus --domain ci` or `ops` |
+| Implementation of code | opus | medium | `handoff` default; Cezar `homelab-pr/implement`, `agent-eval/code` `model: opus` |
+| Review of code, `deploy/`, `.ai/`, root plans | opus | medium | `pr-review` (script), Cezar `homelab-pr/review`, `host-op/review` `model: opus` |
+| Review of a `docs/`-only PR | sonnet | medium | `scripts/agent/pr-review` run model |
+
+Inventory 2026-11-25: every agent step in `.ai/cezar/workflows/*.yaml` already has the model of its row (no change needed); `pr-review/review` takes the run model from the script. A new step picks its row here first.
+
+**Measurement (before/after):** before = week 2026-11-24..12-01 on the HOM-574 data (`:8770/tasks.json` per issue and session domain, Langfuse `cezar` traces per step `costUsd` and level). After = the week following the merge of HOM-575. Per step type: cost and failure share (Cezar step failed/retried, CI rerun, session handed back to opus). Results go to HOM-575.
+
+**Fallback:** a step type where the cheaper model fails more often than before or gives a wrong result goes back to the stronger model; record the decision in the row above (date, HOM-xx, numbers) and in `docs/model-routing.md`. Automatic escalation after a failure is HOM-578 (cascade).
+
 ## How to set the model
 
 **Never rely on a default model (HOM-178).** Cezar config has `defaultModels: {}` and the CLI default moved to Fable 5.2 on 2026-11-10 (2.5x the Opus price). Every agent entry point names its model: handoff passes `--model opus` unless told otherwise, `pr-review` always sends the run model, and every agent step in `.ai/cezar/workflows/*.yaml` has `model:`, except `pr-review/review`, which takes the run model from `scripts/agent/pr-review` (start that workflow only through the script). A new agent step without `model:` is a review FAIL.
