@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B (stosy aplikacji w CT 101) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (nic na żywo) i klasy B (na żywo z potokiem, smoke i wycofaniem) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -15,7 +15,7 @@ Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B 
 5. `pr-review` wkleja wynik jako komentarz do PR. Agent wpisuje go też do zadania w Linearze.
 6. FAIL: agent poprawia, wypycha i uruchamia recenzję od nowa. Najwyżej 5 rund, potem pyta Ciebie.
 7. PASS: agent uruchamia [`scripts/agent/automerge`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge).
-   - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos.
+   - Klasa A albo B: skrypt merguje (squash) i agent pisze komentarz w Linearze. Po klasie B agent wdraża stos albo komponent i sprawdza wynik.
    - Klasa C, plik spoza klas albo odmowa klasy B: skrypt odmawia i podaje powód. Agent zgłasza Ci PR gotowy do merge'u.
 
    Podział na klasy: [niżej](#klasy-pr).
@@ -61,31 +61,28 @@ Wymaga uprawnienia **Commit statuses: Read and write** w tokenie agenta. Bez nie
 
 ## Klasy PR
 
-`automerge` przypisuje każdy zmieniony plik do klasy. O PR decyduje najostrzejsza: jeden plik klasy C albo spoza klas i PR merge'ujesz Ty ([HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Klasy wynikają z ryzyka, nie z katalogu ([HOM-584](https://linear.app/pawel-linkshell-homelab/issue/HOM-584)). `automerge` przypisuje każdy zmieniony plik do klasy. O PR decyduje najostrzejsza: jeden plik klasy C albo spoza klas i PR scalasz Ty.
 
-| Klasa | Pliki | Kto merguje |
-|---|---|---|
-| **A** — niskie ryzyko | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, karty usług Cezara `.ai/cezar/services/*/card.md` i `generated.md` (HOM-400), testy `scripts/agent/test_*.py` i `scripts/checks/test_*.py` poza `test_automerge.py`, `.ai/okf-format.md`, słowniki domen `.ai/cezar/domains/*.yaml` i zdarzenia usług `.ai/cezar/services/*/events.yaml` (HOM-460), `scripts/**` poza klasą C | agent |
-| **B** — stosy aplikacji w CT 101 | `deploy/<stos>/**` dla stosów z listy niżej, razem z plikami klasy A | agent, gdy nie trafi żadna odmowa |
-| **C** — zabezpieczenia | lista niżej | Ty |
-| poza klasami | reszta `deploy/` (nowy stos, `vaultwarden`), pliki w katalogu głównym repo | Ty |
+| Klasa | Kiedy | Pliki | Kto scala |
+|---|---|---|---|
+| **A** | nic nie działa na żywo | `docs/**`, pliki `README.md`, `mkdocs.yml`, karty OKF `.ai/okf/*.md`, `.ai/okf-format.md`, `.ai/index.md`, foldery usług Cezara `.ai/cezar/services/*/*` (także `agent.yaml`, `invariants.yaml`), słowniki domen `.ai/cezar/domains/*.yaml`, testy `scripts/checks/test_*.py`, reszta `scripts/**` | agent |
+| **B** | działa na żywo, ale ma potok wdrożenia, smoke i wycofanie (HOM-581, HOM-583) | stosy z `[apps]` w `pve-op` (`deploy/<stos>/**`, także compose, `Dockerfile`, `*.env.example`), komponenty hosta z `[deploy]` (`deploy/<komponent>/**`) poza klasą C, `scripts/agent/**`, reszta `scripts/jev/**`, workflow Cezara `.ai/cezar/workflows/**` | agent, potem wdraża i sprawdza |
+| **C** | pliki uprawnień agenta | lista niżej | Ty |
+| poza klasami | działa na żywo bez wycofania albo nowe | reszta `deploy/` (nowy stos, `vaultwarden`, `gh-runner`), reszta `.ai/` (np. `.ai/cezar/eval/`, `config.json`), pliki w katalogu głównym repo | Ty |
+
+Jedno źródło: [`scripts/agent/klasy.json`](https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/klasy.json). Czyta go `automerge`, a [`.github/CODEOWNERS`](https://github.com/pawellinkshell/homelab/blob/main/.github/CODEOWNERS) jest z niego generowany (`scripts/agent/automerge --codeowners > .github/CODEOWNERS`); test nie przepuści różnicy. Listy stosów i komponentów test porównuje z `deploy/pve-op/policy.toml`: co agent może wdrożyć i wycofać, to może scalić. Zmiana klas to klasa C, bo `klasy.json` i `automerge` są na liście C. GitHub Free nie egzekwuje `CODEOWNERS` w prywatnym repo, więc plik jest opisem zasady i zacznie działać, gdy repo dostanie ochronę gałęzi.
 
 ### Klasa B
 
-Stosy Docker Compose w CT 101: `beets`, `ezviz-proxy`, `filebrowser`, `firefly`, `homepage` (także konfiguracja panelu i `hoststats`), `immich`, `immich-power-tools`, `jellyfin`, `navidrome`, `paperless`, `poczta`, `tailnet` (węzły Tailscale Serve, HOM-296), `wymiana`. `vaultwarden` (sejf z hasłami) zostaje u Ciebie. Nowy stos trafia na listę dopiero w PR, który merge'ujesz Ty.
+W stosie agent scala także compose i `Dockerfile`. Złą zmianę łapie smoke po wdrożeniu, a `wdroz.py` ją wycofuje (`app-rollback`, `deploy-rollback`, do 24 h). Skrypt nie czyta składni Compose ani Dockera; strażnikiem treści jest recenzja Cezara (druga, niezależna recenzja klasy B: HOM-586).
 
-Pliki, które decydują, co działa i do czego ma dostęp, zawsze merge'ujesz Ty. Skrypt nie czyta więc składni Compose, Dockera ani powłoki. Twoja decyzja z 2026-11-12: siedem rund recenzji HOM-132 znajdowało kolejne zapisy, których czytnik linia po linii nie widział (np. `${A:-..}` w ścieżce montowania).
+Mimo klasy B Ty scalasz, gdy PR:
 
-Klasa B odmawia, gdy PR:
-
-- **zmienia albo dodaje plik compose** (`compose*.yml`, `docker-compose*.yml`), **`Dockerfile`/`Containerfile`** (każda nazwa, która je zawiera), **`*.env.example`** albo cokolwiek w **`deploy/<stos>/ts-config/`** (Tailscale Serve i Funnel);
-- **zmienia plik YAML/JSON stosu, który mógłby być plikiem compose**: ma klucz `services` (w dowolnym zapisie), sekwencję `\x…`/`\u…`, znak sterujący albo BOM. Compose umie wczytać plik o dowolnej nazwie, więc skrypt sprawdza treść z bazy i z czubka PR (API GitHuba); gdy pliku nie da się pobrać, odmawia;
-- **dodaje plik `.env`**;
+- zmienia cokolwiek w **`deploy/<stos>/ts-config/`** (Tailscale Serve i Funnel): wystawienie poza sieć domową nie cofa się wycofaniem;
+- **dodaje plik `.env`** (sekrety nie trafiają do repo);
 - **usuwa albo przenosi plik** (usuwać i przenosić wolno tylko w `docs/`, tak jak w klasie A).
 
-Sam agent merguje resztę stosu: konfigurację Homepage, `hoststats`, kod i skrypty aplikacji, ich pliki konfiguracyjne i `manifest.json` (co instaluje `pve-op app-deploy`, sprawdza sam `pve-op`).
-
-Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara, a dla klasy B także druga, niezależna recenzja (niżej).
+Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji. Tu strażnikiem jest recenzja Cezara, a dla klasy B także druga, niezależna recenzja (niżej).
 
 #### Druga recenzja klasy B (HOM-586)
 
@@ -96,27 +93,24 @@ PR klasy B scala się i wdraża bez człowieka, więc jedna recenzja to za mało
 
 W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
 
-- **K1 pliki właściciela**: żadna zmieniona ścieżka (ani źródło przeniesienia) nie ma właściciela w `.github/CODEOWNERS` (ostatni pasujący wzorzec wygrywa). To niezależne od `automerge` wyliczenie różnicy klas;
+- **K1 pliki właściciela**: żadna zmieniona ścieżka (ani źródło przeniesienia) nie ma właściciela w `.github/CODEOWNERS` (ostatni pasujący wzorzec wygrywa). Od HOM-584 `CODEOWNERS` powstaje z `klasy.json`, więc to druga kontrola tych samych klas, liczona z bazy;
 - **K2 sekrety**: żadna dodana linia nie zawiera wartości o kształcie sekretu (`secret_values()` z `scripts/checks/check_secrets.py`); plik bez diffu (binarny, za duży) też odmawia;
 - **K3 zakres**: każda zmieniona ścieżka w `deploy/` mieści się w `write_paths` któregoś agenta usługi (`.ai/cezar/services/*/agent.yaml`).
 
 Kontrole działają dwa razy: jako krok `kontrole` przebiegu `pr-review-b` (znalezisko kończy przebieg porażką, cokolwiek napisał recenzent) i jeszcze raz w `automerge` na danych z API GitHuba. Ręcznie: `scripts/agent/recenzja-b --base origin/main --head HEAD` (kod 0 brak znalezisk, 1 znaleziska, 2 błąd).
 
-Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a agent wdraża te z manifestem (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
+Scalenie to nie wdrożenie. Po scaleniu klasy B skrypt wypisuje, co wdrożyć: stos przez `ssh pve-op app-deploy <stos>` ([opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)), komponent przez `ssh pve-op deploy <komponent>`; skrypty i workflow Cezara działają z `main`, więc agent sprawdza następny przebieg (wycofanie = revert PR).
 
 ### Klasa C
 
-Zawsze Ty, nawet gdy plik pasuje do klasy A albo B:
+Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 
-- `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, `.ai/**` poza kartami OKF i kartami usług Cezara (`.ai/okf/*.md`, `.ai/cezar/services/*/card.md`, `generated.md`; karty OKF są w klasie A od [HOM-285](https://linear.app/pawel-linkshell-homelab/issue/HOM-285), karty usług od HOM-400) oraz poza `.ai/okf-format.md`, `.ai/cezar/domains/*.yaml` i `.ai/cezar/services/*/events.yaml` (klasa A od HOM-460), `.github/**`,
-- `scripts/agent/**`, `scripts/checks/**` poza testami `test_*.py` w tych katalogach (oprócz `scripts/agent/test_automerge.py`; klasa A od HOM-460), `scripts/jev/**`,
-- `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/cezar/**`,
-- komponenty, które `pve-op deploy` instaluje jako root: `deploy/nightly-backup/**`, `deploy/glances/**`, `deploy/update-report/**`, `deploy/vzdump-check/**`, `deploy/unattended-upgrades/**`, `deploy/claude-usage/**`, `deploy/smoke/**`, `deploy/bramka/**` (bramka podglądu w CT 108, [HOM-309](https://linear.app/pawel-linkshell-homelab/issue/HOM-309)),
-- konfiguracja Renovate, `.gitmodules`.
-
-Tę samą listę ma [`.github/CODEOWNERS`](https://github.com/pawellinkshell/homelab/blob/main/.github/CODEOWNERS); test pilnuje, żeby obie się zgadzały. GitHub Free nie egzekwuje `CODEOWNERS` w prywatnym repo, więc plik jest opisem zasady i zacznie działać, gdy repo dostanie ochronę gałęzi.
-
-Listy są w kodzie `automerge`, który leży w `scripts/agent/` (klasa C). Agent nie poszerzy więc żadnej klasy sam.
+- zasady i ustawienia agenta: `CLAUDE.md` i `CLAUDE.local.md` w dowolnym katalogu, `.claude/**` w dowolnym katalogu, Twoje decyzje i reguły `.ai/okf/decisions/**`, `.ai/okf/policies/**`,
+- CI: `.github/**`,
+- bramka scalania i recenzji: `scripts/agent/automerge`, `scripts/agent/test_automerge.py`, `scripts/agent/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
+- sprawdzenia: `scripts/checks/**` poza testami `test_*.py`,
+- dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`,
+- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**` (`scripts/jev/triage.py` zostaje w B: działa w trybie cienia, niczego nie blokuje).
 
 ## Warunki merge'u
 
@@ -144,7 +138,7 @@ Każdy PR ma etykiety, żeby w GitHubie było widać kolejkę właściciela, sta
 | Rodzaj | `rodzaj:feature`, `rodzaj:bug`, `rodzaj:improvement`, `rodzaj:docs` | etykiety zgłoszenia w Linear |
 | Stan | `recenzja:pass`, `recenzja:fail` | komentarz Cezara dla bieżącego commita; przy następnym uruchomieniu skryptu po nowym pushu bez recenzji etykieta znika |
 | Stan | `czeka-na-właściciela` | etykieta zgłoszenia w Linear |
-| Wdrożenie | `do-wdrożenia` → `wdrożone` | scalony PR ze zmianą w `deploy/<x>/`; agent przełącza `--wdrozone` po wdrożeniu i sprawdzeniu |
+| Wdrożenie | `do-wdrożenia` → `wdrożone` albo `wycofane` | scalony PR ze zmianą w `deploy/<x>/`; `renowacja` (HOM-582) przełącza po wdrożeniu i kontroli dryfu (`wycofane` po teście ❌ i wycofaniu), agent ręcznie `--wdrozone` |
 
 Gotowe filtry:
 
@@ -175,7 +169,7 @@ PR, który zmienia tylko pliki w `docs/`, recenzuje Sonnet: skrypt dodaje `"mode
 
 `python3 scripts/agent/test_pr_review.py` (udawane `gh` i `cezar-api`): komentarz i check na PR, wybór modelu, limit 5 przebiegów i `--owner-approved`, odmowa tego samego commita, treść przebiegu przyrostowego (HOM-180), przebieg przerwany limitem i wznowiony (HOM-153).
 
-`python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, zgodność listy klasy C z `CODEOWNERS` i z manifestami w `deploy/`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.
+`python3 scripts/agent/test_automerge.py` (udawane `gh` i `cezar-api`, nic nie merguje): każda klasa, każda odmowa klasy B, `CODEOWNERS` równy wygenerowanemu z `klasy.json`, listy stosów i komponentów zgodne z `pve-op`. `run_checks.py` uruchamia testy z `scripts/agent/` przy każdej zmianie w tym katalogu.
 
 ## Macierz Sprawdzalności (HOM-394)
 

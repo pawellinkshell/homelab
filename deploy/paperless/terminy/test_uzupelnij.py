@@ -309,6 +309,19 @@ class Wywolanie(unittest.TestCase):
                          ("paperless-terminy", "claude-sonnet-5-5", 115, 0.02))
         self.assertIn("ts", e)
 
+    def test_kopia_claude_koszty(self):
+        # HOM-630: byte-identical copy of the one cost logger, installed and mounted
+        tu = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(tu, "claude_koszty.py"), "rb") as a, \
+                open(os.path.join(tu, "..", "..", "pytania", "claude_koszty.py"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "run: cp deploy/pytania/claude_koszty.py "
+                             "deploy/paperless/terminy/claude_koszty.py")
+        with open(os.path.join(tu, "..", "manifest.json"), encoding="utf-8") as f:
+            pliki = {p["src"]: p for p in json.load(f)["files"]}
+        self.assertEqual(pliki["terminy/claude_koszty.py"].get("restart"), ["terminy"])
+        with open(os.path.join(tu, "..", "docker-compose.yml"), encoding="utf-8") as f:
+            self.assertIn("- ./terminy/claude_koszty.py:/app/claude_koszty.py:ro", f.read())
+
     def test_bez_narzedzi_tekst_tylko_na_stdin(self):
         run, calls = self.run_(json.dumps({"is_error": False, "result": "{}", "total_cost_usd": 0.004}))
         self.assertEqual(u.wolaj("SYS", "<document>TAJNE</document>", run=run), ("{}", 0.004))

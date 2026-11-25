@@ -39,9 +39,9 @@ class CodeownersTest(unittest.TestCase):
 
     def test_owner_paths(self):
         for p in ("CLAUDE.md", "deploy/x/CLAUDE.md", ".claude/hooks/a.py", "a/.claude/b",
-                  ".ai/cezar/workflows/pr-review.yaml", ".github/workflows/x.yml",
-                  "scripts/agent/automerge", "scripts/agent/test_automerge.py",
-                  "scripts/checks/check_okf.py", "deploy/smoke/x.sh", "renovate.json"):
+                  ".github/workflows/x.yml", "scripts/agent/automerge",
+                  "scripts/agent/test_automerge.py", "scripts/agent/klasy.json",
+                  "scripts/checks/check_okf.py", "deploy/bramka/x.py", "renovate.json"):
             self.assertTrue(self.owned(p), p)
 
     def test_free_paths(self):
@@ -50,9 +50,9 @@ class CodeownersTest(unittest.TestCase):
                   "deploy/homepage/config/settings.yaml", "scripts/audyt/x.py"):
             self.assertFalse(self.owned(p), p)
 
-    def test_agent_yaml_is_owned(self):
-        # .ai/ is owned; only cards and events are freed again
-        self.assertTrue(self.owned(".ai/cezar/services/a/agent.yaml"))
+    def test_policies_owned_agent_yaml_free(self):
+        # HOM-584: service folders are class A, owner policies stay owned
+        self.assertFalse(self.owned(".ai/cezar/services/a/agent.yaml"))
         self.assertTrue(self.owned(".ai/okf/policies/x.md"))
 
 
@@ -151,7 +151,6 @@ class GitModeTest(unittest.TestCase):
         r = self.run_cli()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("K1 owner file (CODEOWNERS): .github/CODEOWNERS", r.stdout)
-        self.assertIn("K1 owner file (CODEOWNERS): .ai/cezar/services/homepage/agent.yaml", r.stdout)
         self.assertIn("K2 github-token value in deploy/other/x.yaml", r.stdout)
         self.assertIn("K3 no Cezar agent has deploy/other/x.yaml in write_paths", r.stdout)
 

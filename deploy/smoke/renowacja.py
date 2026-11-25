@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""renowacja.py: deploy image updates that Renovate merged to main, with smoke and rollback (HOM-213).
+"""renowacja.py: deploy every merge to main, with smoke, rollback and drift check (HOM-213, HOM-582).
 
     python3 scripts/smoke/renowacja.py            # one pass (timer homelab-renowacja, every 30 min)
     python3 scripts/smoke/renowacja.py --sucho    # dry run: what would be deployed, changes nothing
@@ -15,23 +15,30 @@ One pass:
    Checked again before each stack: no deploy starts within LEAD of the window or after
    PASS_BUDGET of the pass (the unit's TimeoutStartSec must not cut wdroz.py before rollback);
    the remaining stacks stay pending for the next pass.
-2. New commits on main since the last pass (GitHub API through `gh`), only those by renovate[bot].
-   The first pass only records the current main.
-3. Per stack (deploy/<stack>/...), at most one deploy per pass, however many PRs touched it:
-   - stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed → `wdroz.py <stack>`
-     (app-deploy, smoke + container health + probes, app-rollback on ❌);
-   - other stacks or files (Dockerfile, requirements: app-deploy does not build) → no deploy,
-     a PR comment says so; the agent deploys them by hand (docs/aktualizacje.md).
+2. New commits on main since the last pass (GitHub API through `gh`): Renovate's and, since
+   HOM-582, every other merge (agent automerge, owner merges). The first pass only records main.
+3. Per stack or component (deploy/<name>/...), at most one deploy per pass, however many PRs
+   touched it (host components from pve-op `[deploy]` after the stacks, `smoke` itself last):
+   - Renovate-only changes: stack in AUTO (pve-op `[apps]`) and only docker-compose.yml changed
+     → `wdroz.py <stack>` (app-deploy, smoke + container health + probes, app-rollback on ❌);
+     other stacks or files (Dockerfile, requirements) → no deploy, a PR comment says so; the
+     agent deploys them by hand (docs/aktualizacje.md);
+   - any other merge (HOM-582): stack in SCALENIA or component in KOMPONENTY, whatever files
+     changed → `wdroz.py <name>` (components: deploy-diff → deploy → smoke → deploy-rollback on
+     ❌); RECZNE stacks → PR comment „wdrożenie ręczne”; dirs without a pipeline → nothing;
    - wdroz.py exit other than 0/1 (pve-op busy, denied, silent, fetch failed: not a smoke
      result) → the stack stays pending; after MAX_TRIES such passes a PR comment and a Linear
      issue for the agent (no hold, no owner label), and the stack leaves the queue.
-4. The result goes as a comment under each Renovate PR of the stack.
+4. The result goes as a comment under each PR of the stack. After the deploys of a pass, one
+   `ssh pve-op drift json` (HOM-582) confirms them: state `ok` → PR label `wdrożone` (instead of
+   `do-wdrożenia`); otherwise the label stays and the comment says what drift saw. A smoke ❌
+   that app-rollback undid → label `wycofane`.
 5. On ❌: Linear issue with label `czeka-na-właściciela` and a „Dla właściciela” comment, a PR
-   reverting the update (when the stack had exactly one new Renovate commit and nothing changed
-   its files since), and the stack is held: later Renovate merges for it are not deployed until
-   that Linear issue is Done or Canceled.
-Renovate merges of a held stack get a „Nie wdrażam” comment and leave the queue: after the hold
-ends, the stack is deployed with its next Renovate change (or by hand), not retroactively.
+   reverting the update (when the stack had exactly one new commit, by Renovate, and nothing
+   changed its files since; after other merges the agent prepares the revert), and the stack is
+   held: later merges for it are not deployed until that Linear issue is Done or Canceled.
+Merges of a held stack get a „Nie wdrażam” comment and leave the queue: after the hold ends,
+the stack is deployed with its next change (or by hand), not retroactively.
 Only the 100 newest commits on main are read: a gap longer than that (timer off for days) is
 skipped with a stderr line. A failed `contents` PUT can leave a `renowacja/wycofanie-*` branch.
 If app-rollback itself fails (wdroz.py line „app-rollback nie zadziałał”), CT 101 runs the new
@@ -51,6 +58,7 @@ import os
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,6 +70,13 @@ BOT = "renovate[bot]"
 # Stacks pve-op app-deploy can install (deploy/pve-op/policy.toml `[apps]`); wdroz.py smokes them.
 # bramka is not here: CT 108, root `pve-op deploy bramka` after an owner merge (HOM-309).
 AUTO = {"homepage", "navidrome", "jellyfin", "paperless", "poczta", "ezviz-proxy", "glos", "pytania", "metryki", "wiedza", "wymiana", "firefly", "spliit", "filebrowser", "immich-power-tools"}
+# HOM-582: stacks deployed after any other merge. tailnet and wud-krytyczne are outside AUTO only
+# because the owner merges their Renovate PRs; once merged they deploy like the rest.
+SCALENIA = AUTO | {"tailnet", "wud-krytyczne"}
+# Host components (pve-op `[deploy] components`; pve-op and claude-gate are refused in its code
+# and installed by the owner, so never here). `smoke` replaces this script: deployed last.
+KOMPONENTY = {"update-report", "glances", "cezar", "unattended-upgrades", "vzdump-check",
+              "nightly-backup", "claude-usage", "smoke", "lab", "bramka", "straznik-lacza"}
 # In pve-op `[apps]` but deployed by hand on purpose. Immich and Pocket ID (HOM-420) migrate their
 # database on start and app-rollback puts back only the compose files, so an automatic rollback
 # would start the old image on a migrated database. zdrowie and beets (HOM-492): see the reasons.
@@ -76,6 +91,9 @@ RECZNE = {
                "a stos nie ma testu smoke, więc sprawdzenie kontenerów wycofałoby dobrą wersję",
     "beets": "oba obrazy są budowane lokalnie (Dockerfile, requirements), a stos nie ma testu smoke; "
              "po aktualizacji trzeba obejrzeć pętlę importu",
+    # HOM-582
+    "langfuse": "Langfuse migruje bazy ClickHouse i Postgres przy starcie, a app-rollback nie cofa "
+                "bazy",
 }
 WINDOW = (dt.time(1, 30), dt.time(5, 0))
 WDROZ_TIMEOUT = 3600
@@ -90,12 +108,14 @@ LINEAR_TOKEN = os.path.expanduser(os.environ.get("LINEAR_TOKEN_FILE",
 LINEAR_LABELS = ["czeka-na-właściciela", "Bug", "Obszar/lenovo-pve"]
 AGENT_LABELS = ["Bug", "agent", "Obszar/lenovo-pve"]
 MAX_TRIES = 6
-ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback
-ROLLBACK_FAILED = "app-rollback nie zadziałał"  # ... and it failed: CT 101 runs the new files
+ROLLED = "→ wycofuję"                    # wdroz.py started app-rollback or deploy-rollback
+ROLLBACK_FAILED = "rollback nie zadziałał"  # ... and it failed (app- or deploy-, HOM-582): the
+                                            # host runs the new files
 OUT_LIMIT = 3500
 JEV_CONTEXT = "jev/informacje-o-wydaniu"  # commit status Renovate's automerge waits for
 AUTOMERGE_LABEL = "automerge"             # renovate.json adds it to the automerge rule
 JEV_PROG_FALLBACK = 0.5                   # only for messages when notatki.py cannot load
+DO_WDROZENIA, WDROZONE, WYCOFANE = "do-wdrożenia", "wdrożone", "wycofane"  # PR labels (HOM-582)
 
 
 class Fail(Exception):
@@ -152,9 +172,27 @@ def comment(pr, body, dry):
     gh(f"repos/{REPO}/issues/{pr}/comments", "POST", {"body": body})
 
 
+def set_label(pr, label, dry):
+    """`label` on the PR, the other deploy labels off (HOM-582); errors only go to stderr."""
+    if dry or not pr:
+        print(f"[PR #{pr}] etykieta {label}")
+        return
+    try:
+        gh(f"repos/{REPO}/issues/{pr}/labels", "POST", {"labels[]": label})
+    except Fail as e:
+        print(f"renowacja: PR #{pr}: etykieta {label} nie ustawiona ({e})", file=sys.stderr)
+        return
+    for old in (DO_WDROZENIA, WDROZONE, WYCOFANE):
+        if old != label:
+            try:
+                gh(f"repos/{REPO}/issues/{pr}/labels/{urllib.parse.quote(old)}", "DELETE")
+            except Fail:  # 404: the PR did not have it
+                pass
+
+
 def revert_pr(stack, entry, head, dry):
     """PR restoring the stack's files from before its one Renovate commit; URL or None."""
-    if len(entry["commits"]) != 1:
+    if len(entry["commits"]) != 1 or entry.get("inne"):
         return None
     sha = entry["commits"][0]
     c = gh(f"repos/{REPO}/commits/{sha}")
@@ -364,15 +402,19 @@ def in_window(now):
 
 
 def collect(commits, pending):
-    """Merge new Renovate commits into pending: {stack: {prs, commits, files}}."""
+    """Merge new commits into pending: {stack: {prs, commits, files[, inne]}}. `inne`: at least
+    one commit is not Renovate's (HOM-582); those count only for dirs with a deploy pipeline."""
     for c in commits:
-        if not is_renovate(c):
-            continue
+        bot = is_renovate(c)
         files = [f["filename"] for f in gh(f"repos/{REPO}/commits/{c['sha']}").get("files", [])]
         pr = pr_number(c["commit"]["message"])
         for stack in sorted({f.split("/")[1] for f in files
                              if f.startswith("deploy/") and f.count("/") >= 2}):
+            if not bot and stack not in SCALENIA | KOMPONENTY | set(RECZNE):
+                continue
             e = pending.setdefault(stack, {"prs": [], "commits": [], "files": []})
+            if not bot:
+                e["inne"] = True
             if pr and pr not in e["prs"]:
                 e["prs"].append(pr)
             e["commits"].append(c["sha"])
@@ -393,16 +435,25 @@ def block(out):
 
 
 def rollback_state(out):
-    """'ok' (app-rollback restored the old files), 'failed' (CT 101 runs the new ones), None."""
+    """'ok' (the rollback restored the old files), 'failed' (the host runs the new ones), None."""
     if ROLLBACK_FAILED in out:
         return "failed"
     return "ok" if ROLLED in out else None
 
 
 def stack_key(prefix, stack, entry):
-    """Business key of one update of `stack`: its newest Renovate commit (HOM-548)."""
+    """Business key of one update of `stack`: its newest commit (HOM-548)."""
     sha = (entry.get("commits") or ["bez-commita"])[-1][:12]
     return f"{prefix}:{stack}:{sha}"
+
+
+def rollback_op(stack):
+    """wdroz.py's rollback operation for `stack` (components: deploy-rollback, HOM-581)."""
+    return "deploy-rollback" if stack in KOMPONENTY else "app-rollback"
+
+
+def host_of(stack):
+    return "na hoście komponentu" if stack in KOMPONENTY else "w CT 101"
 
 
 def fail_report(stack, entry, out, head, dry):
@@ -414,17 +465,22 @@ def fail_report(stack, entry, out, head, dry):
     except Fail as e:
         revert, out = None, out + f"\nrenowacja: PR cofający się nie udał: {e}"
     gh_url = f"https://github.com/{REPO}/pull"
-    title = f"Renovate: {stack} po aktualizacji {prs} nie przeszedł testu działania"
-    desc = (f"Automat `renowacja` (HOM-213) wdrożył aktualizacje Renovate {prs} stosu `{stack}`. "
+    src = "Wdrożenie" if entry.get("inne") else "Renovate"
+    title = f"{src}: {stack} po {'scaleniu' if entry.get('inne') else 'aktualizacji'} {prs} " \
+            f"nie przeszedł testu działania"
+    desc = (f"Automat `renowacja` (HOM-213, HOM-582) wdrożył "
+            f"{'scalenia' if entry.get('inne') else 'aktualizacje Renovate'} {prs} `{stack}`. "
             f"Test działania miał ❌. "
-            + ("`app-rollback` przywrócił poprzednie pliki w CT 101. " if rolled else
-               "`app-rollback` się nie udał: CT 101 działa na nowej wersji. "
+            + (f"`{rollback_op(stack)}` przywrócił poprzednie pliki {host_of(stack)}. "
+               if rolled else
+               f"`{rollback_op(stack)}` się nie udał: {host_of(stack)} działa nowa wersja. "
                if state == "failed" else
                "Wycofania nie było (nic nowego nie wdrożono albo stos był zepsuty wcześniej). ")
             + (f"PR cofający wersję w repo: {revert}. " if revert else
-               "PR cofającego nie ma: `main` zgadza się z CT 101. " if state == "failed" else
+               f"PR cofającego nie ma: `main` zgadza się z tym, co działa {host_of(stack)}. "
+               if state == "failed" else
                "PR cofającego nie ma (kilka commitów albo pliki zmieniły się później). ")
-            + f"Kolejne aktualizacje `{stack}` z Renovate czekają, aż to zadanie będzie zamknięte."
+            + f"Kolejne scalenia `{stack}` czekają z wdrożeniem, aż to zadanie będzie zamknięte."
             + "\n\n+++ Agent notes\n\n```\n" + out[-OUT_LIMIT:] + "\n```\n\n+++")
     steps = (f"1. Przejrzyj wynik testu pod PR-em: {gh_url}/{entry['prs'][0]}\n" if entry["prs"]
              else "1. Przejrzyj opis tego zadania.\n")
@@ -437,9 +493,9 @@ def fail_report(stack, entry, out, head, dry):
               "doda regułę w `renovate.json`.\n")
     ask = ("**Dla właściciela**\n\n"
            f"**Co:** aktualizacja `{stack}` ({prs}) nie przeszła testu działania"
-           + (" i została wycofana w CT 101.\n\n" if rolled else
-              "; wycofanie się nie udało, więc stos w CT 101 działa na nowej wersji (może nie "
-              "działać poprawnie).\n\n" if state == "failed" else
+           + (f" i została wycofana {host_of(stack)}.\n\n" if rolled else
+              f"; wycofanie się nie udało, więc {host_of(stack)} działa nowa wersja (może nie "
+              f"działać poprawnie).\n\n" if state == "failed" else
               "; nic nie wycofano (stos mógł być zepsuty już wcześniej).\n\n")
            + f"**Po co:** żeby `main` zgadzał się z tym, co działa, a automat znów wdrażał "
            f"aktualizacje `{stack}`.\n\n**Kroki:**\n\n{steps}\n"
@@ -485,8 +541,11 @@ def one_pass(now, dry=False):
     state["ostatni"] = head
     if not dry:
         save(state)  # commits are now in "czeka": a crash below does not lose them
-    for stack, entry in sorted(pending.items()):
+    done = []  # (stack, prs, wdroz.py output) deployed this pass: drift confirms them below
+    wynik, prs_of = {}, {}  # stack → "wdrozony" | "wycofany" (else no label); stack → its PRs
+    for stack, entry in sorted(pending.items(), key=lambda kv: order(kv[0])):
         prs = entry["prs"]
+        prs_of[stack] = prs
         t = clock()
         if not dry and (in_window(t) or in_window(t + LEAD) or t - now >= PASS_BUDGET):
             print(f"renowacja: {t:%H:%M}, za blisko okna backupu albo przebieg za długi; "
@@ -500,11 +559,8 @@ def one_pass(now, dry=False):
                             f"Nie wdrażam.", dry)
             del pending[stack]
             continue
-        other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
-        if stack not in AUTO or other:
-            why = (RECZNE.get(stack, "stos poza `[apps]` w pve-op") if stack not in AUTO else
-                   f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
-                   f"obraz budowany lokalnie, app-deploy go nie zbuduje")
+        why = skip_reason(stack, entry)
+        if why:
             for pr in prs:
                 comment(pr, f"ℹ️ `renowacja`: `{stack}` bez automatycznego wdrożenia: {why}. "
                             f"Wdrożenie ręczne: docs/aktualizacje.md, „Procedura wdrożenia "
@@ -517,17 +573,19 @@ def one_pass(now, dry=False):
         rc, out = wdroz(stack)
         print(f"== {stack}: wdroz.py kod {rc}\n{out}")
         if rc == 0:
-            for pr in prs:
-                comment(pr, f"✅ `renowacja`: `{stack}` wdrożony w CT 101, test działania "
-                            f"bez ❌ ({clock():%Y-%m-%d %H:%M})." + block(out), dry)
+            done.append((stack, prs, out, clock()))
+            wynik[stack] = "wdrozony"
         elif rc == 1:
             ident, url, revert = fail_report(stack, entry, out, head, dry)
             state["wstrzymane"][stack] = ident
+            if rollback_state(out) == "ok":
+                wynik[stack] = "wycofany"
             for pr in prs:
                 comment(pr, f"❌ `renowacja`: `{stack}` po wdrożeniu nie przeszedł testu "
-                            f"działania" + {"ok": ", wycofany w CT 101",
-                                            "failed": ", wycofanie się nie udało: CT 101 działa "
-                                                      "na nowej wersji"}.get(rollback_state(out), "")
+                            f"działania" + {"ok": f", wycofany {host_of(stack)}",
+                                            "failed": f", wycofanie się nie udało: "
+                                                      f"{host_of(stack)} działa nowa wersja"
+                                            }.get(rollback_state(out), "")
                             + f". Zadanie: {url}" + (f", PR cofający: {revert}" if revert else "")
                             + "." + block(out), dry)
         else:
@@ -541,7 +599,8 @@ def one_pass(now, dry=False):
                 continue
             try:
                 ident, url = ("HOM-?", "(sucho)") if dry else linear_issue(
-                        f"Renovate: nie udało się wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
+                        f"{'Wdrożenie' if entry.get('inne') else 'Renovate'}: nie udało się "
+                        f"wdrożyć {stack} ({', '.join(f'#{n}' for n in prs)})",
                     f"Automat `renowacja` (HOM-213) {MAX_TRIES} razy nie wdrożył `{stack}` "
                     f"(wdroz.py kod {rc}: to nie wynik testu działania). Agent: sprawdzić "
                     f"`ssh pve-op recent 10` i `ssh pve-op app-diff {stack}`, wdrożyć ręcznie "
@@ -558,9 +617,80 @@ def one_pass(now, dry=False):
         del pending[stack]
         save(state)
     state["czeka"] = pending
+    for stack, entry in pending.items():  # still waiting (pve-op busy, window): no wdrożone yet
+        prs_of.setdefault(stack, entry["prs"])
     if not dry:
         save(state)
+    confirm(done, wynik, prs_of, dry)
     return 0
+
+
+def order(stack):
+    """Stacks first, then host components, `smoke` (this script's own component) last."""
+    return (stack == "smoke", stack in KOMPONENTY, stack)
+
+
+def skip_reason(stack, entry):
+    """Why `stack` gets no automatic deploy (PR comment), or None."""
+    if stack in RECZNE:
+        return RECZNE[stack]
+    if entry.get("inne"):  # HOM-582: a merge that is not only Renovate's
+        if stack in SCALENIA or stack in KOMPONENTY:
+            return None
+        return "stos poza `[apps]` w pve-op"
+    if stack not in AUTO:
+        return "stos poza `[apps]` w pve-op albo poza automatem Renovate"
+    other = [f for f in entry["files"] if not f.endswith("/docker-compose.yml")]
+    if other:
+        return (f"zmienione pliki poza docker-compose.yml ({', '.join(other)}): "
+                f"obraz budowany lokalnie, app-deploy go nie zbuduje")
+    return None
+
+
+def drift_states():
+    """{name: state} from one `ssh pve-op drift json` (drift.fetch: retries while pve-op is busy)."""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import drift
+    return {c.get("name"): c.get("state") for c in drift.fetch().get("components", [])}
+
+
+def confirm(done, wynik, prs_of, dry):
+    """HOM-582: drift check after this pass's deploys, a comment per deployed stack, then one
+    deploy label per PR over all its dirs of this pass (pr_label)."""
+    states, err = {}, None
+    if done:
+        try:
+            states, err = ({}, "(sucho)") if dry else (drift_states(), None)
+        except Exception as e:  # noqa: BLE001 — drift unreadable: deploy stands, label stays
+            states, err = {}, f"{type(e).__name__}: {str(e)[:200]}"
+    for stack, prs, out, when in done:
+        st = states.get(stack)
+        if st == "ok":
+            note = "kontrola dryfu: zgodny z `main`"
+        elif err:
+            note = f"kontrola dryfu nie odpowiedziała ({err}), etykieta `{DO_WDROZENIA}` zostaje"
+        else:
+            note = (f"kontrola dryfu: stan `{st or 'brak'}` zamiast `ok`, etykieta "
+                    f"`{DO_WDROZENIA}` zostaje (sprawdzi agent albo dzienna kontrola dryfu)")
+        print(f"renowacja: {stack}: {note}")
+        for pr in prs:
+            comment(pr, f"{'✅' if st == 'ok' else '⚠️'} `renowacja`: `{stack}` wdrożony, test "
+                        f"działania bez ❌ ({when:%Y-%m-%d %H:%M}); {note}." + block(out), dry)
+    for pr in sorted({n for prs in prs_of.values() for n in prs}):
+        label = pr_label([s for s, prs in prs_of.items() if pr in prs], wynik, states)
+        if label:
+            set_label(pr, label, dry)
+
+
+def pr_label(dirs, wynik, states):
+    """`wycofane` when any dir of the PR was rolled back, `wdrożone` when every dir was deployed
+    and drift says `ok`, else None (`do-wdrożenia` stays)."""
+    if any(wynik.get(d) == "wycofany" for d in dirs):
+        return WYCOFANE
+    if dirs and all(wynik.get(d) == "wdrozony" and states.get(d) == "ok" for d in dirs):
+        return WDROZONE
+    return None
 
 
 def main(argv=None):
