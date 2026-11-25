@@ -9,6 +9,7 @@ context:
   - .ai/cezar/services/pytania/card.md
   - .ai/cezar/services/pytania/generated.md
   - .ai/okf/smart-home.md
+  - .ai/okf/smart-home-questions.md
   - .ai/cezar/services/glos/card.md
   - .ai/cezar/domains/home.yaml
 workflows: [homelab-pr, pr-review]
@@ -19,7 +20,7 @@ tools:
   host:
     - ssh pve-op app-diff pytania
     - ssh pve-op app-deploy pytania
-write_paths: [deploy/pytania/**, .ai/okf/smart-home.md, .ai/cezar/services/pytania/card.md, .ai/cezar/services/pytania/generated.md]
+write_paths: [deploy/pytania/**, .ai/okf/smart-home.md, .ai/okf/smart-home-questions.md, .ai/cezar/services/pytania/card.md, .ai/cezar/services/pytania/generated.md]
 never:
   - give Claude a Home Assistant token (HA executes the tools)
   - raise the daily limit without the owner
