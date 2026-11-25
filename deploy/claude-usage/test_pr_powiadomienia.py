@@ -494,6 +494,22 @@ class ReviewSweep(unittest.TestCase):
     def test_start_review_no_issue_is_handled(self):
         self.assertEqual(pp.start_review(pr(1), None), (True, "no HOM-xx"))
 
+    def test_start_review_exit_codes(self):
+        """Exit 5, 6 and 8 (HOM-645 form findings) are handled for the head; others retry."""
+        class R:
+            def __init__(self, rc, out="issue text long enough for the check"):
+                self.returncode, self.stdout, self.stderr = rc, out, ""
+        old = pp.subprocess.run
+        try:
+            for rc, want in ((5, (True, "run limit")), (6, (True, "already reviewed")),
+                             (8, (True, "form findings (HOM-645)")), (3, (False, "pr-review exit 3"))):
+                calls = []
+                pp.subprocess.run = lambda cmd, **kw: calls.append(cmd) or (
+                    R(0) if pp.LINEAR in cmd else R(rc, ""))
+                self.assertEqual(pp.start_review(pr(1), "HOM-1"), want, rc)
+        finally:
+            pp.subprocess.run = old
+
 
 class PoCi(unittest.TestCase):
     """HOM-604: a push starts a waiter that reviews on the CI-green event."""
