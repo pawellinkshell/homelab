@@ -13,6 +13,10 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/smoke.py --zapisz /va
 StateDirectory=claude-usage
 StateDirectoryMode=0755
 NoNewPrivileges=yes
+# HOM-587: rola smoke/renowacja widzi w ~/.config/homelab/ tylko swoje pliki (lista dozwolonych);
+# reszta (klucze smart home, sejfu, PVE, Cezara, nowe pliki) jest niewidoczna. gh i ~/.ssh bez zmian.
+TemporaryFileSystem=/home/claude/.config/homelab:ro
+BindReadOnlyPaths=-/home/claude/.config/homelab/bramka-token -/home/claude/.config/homelab/linear-token -/home/claude/.config/homelab/openrouter-jev
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only

@@ -189,6 +189,39 @@ class TestRestoreTested(Base):
         self.assertEqual(self.cli("dodaj", "backup.restore.tested", "gosc=x").returncode, 2)
 
 
+class TestPathsComputed(Base):
+    """HOM-393: affected-paths --log writes planning.task.paths_computed (no state change)."""
+    T = "planning.task.paths_computed"
+
+    def test_valid_event_keeps_state(self):
+        e = zd.make(self.T, "HOM-7", data={"class": "C", "paths": ["scripts/agent/zdarzenie"]})
+        self.assertEqual(e["data"]["class"], "C")
+        self.assertIsNone(zd.TYPES[self.T][0])
+        self.assertEqual(zd.new_name(self.T), self.T)
+        start = zd.make("RUN_STARTED", "HOM-7", "s1")
+        self.assertEqual(zd.project([start, e], "HOM-7")["state"], "running")
+
+    def test_bad_data_refused(self):
+        for d in ({"paths": []}, {"class": "D", "paths": []}, {"class": "A"},
+                  {"class": "A", "paths": "x"}, {"class": "A", "paths": [""]}):
+            with self.assertRaises(ValueError, msg=str(d)):
+                zd.make(self.T, "HOM-7", data=d)
+
+    def test_affected_paths_log_lands_in_ledger(self):
+        text = os.path.join(self.tmp.name, "issue.txt")
+        with open(text, "w") as f:
+            f.write("Change `scripts/agent/zdarzenie`.")
+        r = subprocess.run([sys.executable, str(HERE / "affected-paths"), "HOM-7", "--text", text,
+                            "--log", "--json"], capture_output=True, text=True,
+                           env={**self.env, "ZDARZENIE_BIN": str(SCRIPT), "AFFECTED_PATHS_LOG_CMD": ""})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("ledger", r.stderr)
+        (e,) = self.lines()
+        self.assertEqual((e["type"], e["issue"], e["source"]), (self.T, "HOM-7", "affected-paths"))
+        self.assertEqual(e["data"]["class"], json.loads(r.stdout)["class"])
+        self.assertIn("scripts/agent/zdarzenie", e["data"]["paths"])
+
+
 class TestProjection(Base):
     def seq(self, *events):
         out = []

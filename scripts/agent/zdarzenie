@@ -64,6 +64,11 @@ TYPES = {
     "TASK_READY": ("ready", "the issue can start (matrix/supervisor saw it free)"),
     "TASK_BLOCKED": ("blocked", "the matrix (HOM-382) found the issue not executable (data: key)"),
     "TASK_SKIPPED": ("skipped", "the supervisor chose not to start the issue now"),
+    # HOM-393: scripts/agent/affected-paths --log, run by nadzorca before handoff-par. Named per
+    # HOM-442 (the issue text said AFFECTED_PATHS, written before that decision).
+    "planning.task.paths_computed": (None, "affected-paths computed the paths and merge class of "
+                                     "an issue before a start (data: class, paths); written by "
+                                     "scripts/agent/affected-paths --log"),
     "RUN_STARTED": ("running", "handoff started a background session for the issue"),
     "CHECK_PASSED": (None, "an oracle of the Verifiability Matrix passed (data: oracle, kind; HOM-394)"),
     "CHECK_FAILED": ("check-failed", "an oracle of the Verifiability Matrix failed (data: oracle, kind, failed)"),
@@ -283,6 +288,19 @@ class LedgerError(Exception):
 RESTORE_TESTED = "backup.restore.tested"
 
 
+PATHS_COMPUTED = "planning.task.paths_computed"
+PATH_CLASSES = ("A", "B", "C", "owner", "unknown")
+
+
+def check_paths(d):
+    """HOM-393: a paths event carries the run's merge class and its list of paths."""
+    if d.get("class") not in PATH_CLASSES:
+        raise ValueError("%s data.class must be one of %s" % (PATHS_COMPUTED, ", ".join(PATH_CLASSES)))
+    p = d.get("paths")
+    if not isinstance(p, list) or not all(isinstance(x, str) and x for x in p):
+        raise ValueError("%s needs data.paths (list of paths)" % PATHS_COMPUTED)
+
+
 def check_restore(d):
     """HOM-479: a restore test event carries guest, copy, both times (s) and a result."""
     for f in ("gosc", "kopia"):
@@ -313,6 +331,8 @@ def make(etype, issue=None, session=None, source=None, data=None, ts=None, przyc
             raise ValueError("ts needs an offset, e.g. 2026-11-22T12:00:00+01:00")
     if etype == RESTORE_TESTED:
         check_restore(data or {})
+    if etype == PATHS_COMPUTED:
+        check_paths(data or {})
     if przyczyna is not None and not UUID_RE.fullmatch(przyczyna):
         raise ValueError("przyczyna must be an event id (UUID), got %r" % przyczyna)
     e = {"v": VERSION, "id": str(uuid.uuid4()), "ts": ts or now(), "type": etype,

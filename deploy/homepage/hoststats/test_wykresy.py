@@ -207,12 +207,24 @@ class Route(unittest.TestCase):
         base = f"http://127.0.0.1:{srv.server_address[1]}"
         with urllib.request.urlopen(f"{base}/wykres/dyski?zakres=7d") as r:
             self.assertTrue(r.headers["Content-Type"].startswith("text/html"))
-            self.assertIn("frame-ancestors", r.headers["Content-Security-Policy"])
+            csp = r.headers["Content-Security-Policy"]
+            # HOM-337: the admin panel embeds charts from LAN http:// and from https://lab.home:3000
+            self.assertIn("frame-ancestors http://192.168.51.26:3000 https://lab.home:3000", csp)
             self.assertIn("WD 12 TB", r.read().decode())
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{base}/wykres/nic")
         with urllib.request.urlopen(f"{base}/health") as r:
             self.assertEqual(json.load(r), {"ok": True})
+
+    def test_cors_both_panel_origins(self):
+        """HOM-337: CORS answers the panel's own origin, LAN http:// or https://lab.home:3000."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        h = laduj.hoststats({"HOSTSTATS_DB": os.path.join(tmp.name, "x.db")})
+        for origin in ("http://192.168.51.26:3000", "https://lab.home:3000"):
+            self.assertEqual(h.cors(origin)["Access-Control-Allow-Origin"], origin)
+        self.assertEqual(h.cors("https://zly.example")["Access-Control-Allow-Origin"], "http://192.168.51.26:3000")
+        self.assertEqual(h.cors(None)["Vary"], "Origin")
 
 
 if __name__ == "__main__":
