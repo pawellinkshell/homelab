@@ -94,7 +94,7 @@ class PrTests(unittest.TestCase):
         self.assertIn("E: PR body says `Klasa: A`, the changed files are class C", out)
 
     def test_footer(self):
-        out = cf.pr_findings("Tytuł", body("🤖 Generated with [Claude Code](https://claude.com/claude-code)"), DOC, ISSUE)
+        out = cf.pr_findings("Tytuł", body("🤖 Generated with [Claude Code](" + "https://claude.com/claude-code)"), DOC, ISSUE)
         self.assertTrue(any("footer" in x for x in out), out)
 
     def test_findings_never_quote_author_text(self):
