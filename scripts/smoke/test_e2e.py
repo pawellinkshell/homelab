@@ -239,6 +239,29 @@ class Zapis(unittest.TestCase):
             with self.subTest(reply=reply), self.assertRaises(smoke.Fail):
                 self.run_strona(reply)
 
+    def test_new_port_write_needs_gate_403(self):
+        # HOM-620: a start page on a new port passes only when POST/PUT/DELETE got the gate's 403.
+        for name in sorted(e2e.NOWE_PORTY):
+            url = e2e.STRONY[name][0]
+            snap = "- Page Title: Navidrome Jellyfin Poczta Pocket ID Wiedza Firefly Spliit Grafana " \
+                   "FileBrowser Power Tools Langfuse"
+            for reply, ok in ((None, True), ('### Result\n"POST 200 {}\\nPUT 200 {}\\nDELETE 200 {}"', False)):
+                fake = FakeClient({url: (snap, False)}, evaluate=reply)
+                with self.subTest(name=name, ok=ok), mock.patch.object(e2e, "client", return_value=fake):
+                    if ok:
+                        self.assertIn("zapis → 403", e2e.strona(name)())
+                    else:
+                        self.assertRaises(smoke.Fail, e2e.strona(name))
+
+    def test_new_port_before_gate_deploy_skips(self):
+        # The :8299 proxy refuses a port the deployed gate does not know yet: SKIP, never a rollback.
+        url = e2e.STRONY["navidrome"][0]
+        snap = "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204, 8207)"
+        with self.assertRaises(smoke.Skip):
+            run_with({url: (snap, False)}, e2e.strona("navidrome"))
+        with self.assertRaises(smoke.Fail):
+            run_with({e2e.STRONY["panel"][0]: (snap, False)}, e2e.strona("panel"))
+
     def test_gate_health_page_has_no_probe(self):
         self.assertNotIn("bramka", e2e.ZAPIS)
         self.assertEqual(set(e2e.ZAPIS), set(e2e.STRONY) - {"bramka"})
@@ -285,7 +308,17 @@ class Run(unittest.TestCase):
         labels = [label for label, _ in e2e.STACKS["przegladarka"]]
         self.assertEqual(len(labels), len(e2e.STRONY) + len(e2e.ZAKAZANE))
         for url, _ in e2e.STRONY.values():
-            self.assertRegex(url, r"^http://192\.168\.51\.25:820[0-47]/")
+            self.assertRegex(url, r"^http://192\.168\.51\.25:82(0[0-47-9]|1[0-8])/")
+
+    def test_new_ports_are_stacks_with_write_probe(self):
+        # HOM-620: each of the 11 start pages is the e2e check of its own stack, with the write probe.
+        self.assertEqual(len(e2e.NOWE_PORTY), 11)
+        for name in e2e.NOWE_PORTY:
+            self.assertEqual(e2e.STOSY[name], [f"{name} strona"])
+            self.assertIn(name, e2e.ZAPIS)
+            self.assertNotIn(name, e2e.BEZ_E2E)
+        ports = [e2e.STRONY[n][0].rsplit(":", 1)[1] for n in e2e.STRONY]
+        self.assertEqual(len(ports), len(set(ports)), "dwie strony na jednym porcie")
 
 
 

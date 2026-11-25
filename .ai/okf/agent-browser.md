@@ -4,7 +4,7 @@ description: Headless Chromium (Playwright MCP) for agents that sees only the re
 domain: agent-factory
 code_refs: [deploy/bramka/docker-compose.yml, deploy/bramka/Caddyfile, scripts/smoke/e2e.py, deploy/cezar/cezar-mcp-przegladarka]
 docs: [docs/bramka-podgladu.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T14:30:00Z}
 stale_after: "2027-02-12"
 ---
 # Agent browser (Playwright MCP behind the gate)
@@ -12,7 +12,7 @@ stale_after: "2027-02-12"
 ## Facts
 - Container `przegladarka` in the gate stack `bramka` (CT 108 `bramka`, 192.168.51.25, HOM-309), image `mcr.microsoft.com/playwright/mcp` pinned by digest (updated by owner-merged Renovate PRs + `ssh pve-op deploy bramka`; WUD in CT 101 does not see CT 108). Headless Chromium, `--isolated` (profile in memory: every MCP session starts clean, nothing to back up), 1.5 GiB RAM, ~300 MiB per session.
 - Drive it: MCP over HTTP `http://192.168.51.25:8205/mcp`, same source (CT 103/104) and `Bearer <bramka-token>` rules as the gate ports. MCP server name in CT 103: `przegladarka` (user scope, `headersHelper` reads `~/.config/homelab/bramka-token`).
-- What it can open: only `http://192.168.51.25:8200`–`8204` and `8207` (the gate), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 to `127.0.0.1` with the internal `BRAMKA_TOKEN` (log `agent` = `przegladarka`, HOM-592) and refuses the rest („przeglądarka agentów sięga tylko bramki”), including the HA admin door :8206 (HOM-354; e2e probe „zmiany HA (:8206)”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
+- What it can open: only `http://192.168.51.25:8200`–`8204` and `8207`–`8218` (the gate; 8208–8218 = app start pages without credential, HOM-620), same URLs as for curl. Internal Docker network `10.205.0.0/29` (gate .2, browser .3), no route, no DNS, bridge without address (`gateway_mode_ipv4: isolated`); every request goes via the gate's unpublished `:8299` proxy, which re-sends plain HTTP for ports 8200–8204 and 8207–8218 to `127.0.0.1` with the internal `BRAMKA_TOKEN` (log `agent` = `przegladarka`, HOM-592) and refuses the rest („przeglądarka agentów sięga tylko bramki”), including the HA admin door :8206 (HOM-354; e2e probe „zmiany HA (:8206)”). HTTPS fails with `ERR_TUNNEL_CONNECTION_FAILED`.
 - Static pages it can view whole through the gate: `http://192.168.51.25:8200/zdrowie/wiedza-strona` (the OKF card graph, card [wiedza](wiedza.md), HOM-453); a click on a card only changes `#karta=<id>`, so it works without other URLs.
 - Homepage panel (HOM-554): `http://192.168.51.25:8207/` = CT 109 `192.168.51.26:3000`, no credential (no LAN login), GET/HEAD, Host rewritten for `HOMEPAGE_ALLOWED_HOSTS`. Rows `custom.js` fetches by absolute URL (hoststats `:8080` summary/finance, claude-gate `:8765`) stay empty: :8299 refuses them. CT 103/104 firewall (`deploy/zapora-agentow`) needs no change: the browser reaches 8207 inside CT 108.
 - Read-only by the gate: a click that sends POST/PUT gets the gate's 403.
@@ -26,7 +26,7 @@ stale_after: "2027-02-12"
 2. Interact by `ref` from the snapshot (`browser_click`, `browser_type`); read again with `browser_snapshot`.
 3. Close with `browser_close` when done (frees the context).
 4. Without MCP (scripts, Cezar): `python3 scripts/smoke/e2e.py --pokaz <url>` prints the snapshot.
-5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`, map its stack in `STOSY` (and drop it from `BEZ_E2E`); the `:8299` proxy regex `820[0-4]` and `e2e.py` test need the new port.
+5. New gate service (or port like 8207): add its start page and expected pattern to `STRONY` in `e2e.py`, map its stack in `STOSY` (and drop it from `BEZ_E2E`); the `:8299` proxy regex `82(0[0-47-9]|1[0-8])`, the compose port list and `e2e.py` test need the new port.
 
 ## Don't
 - No screenshots by default (layout tickets excepted, see Do 0): a snapshot costs ~1–5k tokens as text, a screenshot ~1.5k tokens per image and tells less. Take `browser_take_screenshot` only when the look itself is the question (layout, colours), at most one per page, and say why.

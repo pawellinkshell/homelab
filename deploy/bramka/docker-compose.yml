@@ -3,7 +3,8 @@
 # Caddy przepuszcza z CT 103 i CT 104 tylko odczyt (GET/HEAD i wyszukiwanie) i sam dokłada dane
 # logowania tylko do odczytu. Porty: 8200 zdrowie, 8201 Immich, 8202 Paperless, 8203 PVE Lenovo,
 # 8204 Home Assistant, 8205 przeglądarka agentów (Playwright MCP, HOM-234), 8206 zmiany w HA
-# przez listę dozwolonych operacji (ha-admin, tylko CT 103, HOM-354), 8207 panel Homepage (HOM-554).
+# przez listę dozwolonych operacji (ha-admin, tylko CT 103, HOM-354), 8207 panel Homepage (HOM-554),
+# 8208–8218 strony startowe 11 aplikacji bez danych logowania (HOM-620).
 # Sekrety tylko w /etc/bramka/bramka.env (root, 600; bramka.service podaje go jako --env-file).
 # Log zapytań: /var/log/bramka/dostep.log. Agenci nie mają w CT 108 konta, ssh ani Dockera.
 name: bramka
@@ -37,6 +38,8 @@ services:
       - "192.168.51.25:8205:8205"
       - "192.168.51.25:8206:8206"
       - "192.168.51.25:8207:8207"
+      # HOM-620: start pages of 11 web apps, read-only, no credential (Caddyfile `podglad`).
+      - "192.168.51.25:8208-8218:8208-8218"
     networks:
       default: {}
       wewnetrzna:

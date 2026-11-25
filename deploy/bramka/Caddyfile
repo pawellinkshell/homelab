@@ -15,7 +15,7 @@
 #
 # The agent browser (HOM-234, container `przegladarka`, Playwright MCP) sits on an internal network
 # with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
-# and 8207 only. Agents drive the browser through :8205 (same source and token rules).
+# and 8207–8218 only. Agents drive the browser through :8205 (same source and token rules).
 #
 # Exception: :8206 writes to Home Assistant through an allow-list (HOM-354, block above :8299).
 #
@@ -297,8 +297,61 @@
 	}
 }
 
+# Start pages of web apps without a gate credential (HOM-620): one port per app, because an SPA
+# does not work under a subpath. The gate adds no credential, so a page with a login shows only
+# its login form (level A of the e2e tests); GET/HEAD only, cookies dropped both ways, Host
+# rewritten to the app's own address. Args: upstream host:port.
+(podglad) {
+	import wejscie
+	@zapis not method GET HEAD
+	route {
+		import odmowy
+		reverse_proxy {args[0]} {
+			header_up Host {args[0]}
+			header_up -Authorization
+			header_up -Cookie
+			header_up -X-Forwarded-*
+			header_down -Set-Cookie
+		}
+	}
+}
+
+:8208 {
+	import podglad 192.168.51.12:4533 # Navidrome
+}
+:8209 {
+	import podglad 192.168.51.12:8096 # Jellyfin
+}
+:8210 {
+	import podglad 192.168.51.12:8110 # poczta (webmail)
+}
+:8211 {
+	import podglad 192.168.51.26:1411 # Pocket ID
+}
+:8212 {
+	import podglad 192.168.51.12:8175 # wiedza (karty OKF)
+}
+:8213 {
+	import podglad 192.168.51.12:8100 # Firefly III
+}
+:8214 {
+	import podglad 192.168.51.12:8120 # Spliit
+}
+:8215 {
+	import podglad 192.168.51.12:8150 # zdrowie (Grafana)
+}
+:8216 {
+	import podglad 192.168.51.12:8090 # FileBrowser
+}
+:8217 {
+	import podglad 192.168.51.12:8001 # Immich Power Tools
+}
+:8218 {
+	import podglad 192.168.51.27:3000 # Langfuse
+}
+
 # Home Assistant configuration changes (HOM-354): the one write door of the gate. Only CT 103
-# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207) with
+# (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207–8218) with
 # the CT 103 token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
 # each websocket command against its allow-list (area/entity aliases, entity area, Assist
 # exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.
@@ -332,14 +385,14 @@
 
 # HTTP proxy of the agent browser (HOM-234). Reachable only from the internal network (the port is
 # not published). The browser sends every request here (`--proxy-server`); only plain HTTP to the
-# gate's own data ports (8200–8204, 8207) passes, re-sent to 127.0.0.1:<port> with the agent token, so it meets
+# gate's own data ports (8200–8204, 8207–8218) passes, re-sent to 127.0.0.1:<port> with the agent token, so it meets
 # exactly the rules of that port. Internet, LAN, HTTPS (CONNECT) and :8205 itself are refused.
 :8299 {
 	@obcy not remote_ip 10.205.0.3
 	@bramka {
 		method GET HEAD POST
 		# Host of the requested URL (proxy request: GET http://192.168.51.25:8202/...).
-		header_regexp Host ^192\.168\.51\.25:820[0-47]$
+		header_regexp Host ^192\.168\.51\.25:82(0[0-47-9]|1[0-8])$
 	}
 	log {
 		output file /logi/dostep.log {
@@ -353,6 +406,6 @@
 		reverse_proxy @bramka 127.0.0.1:{http.request.port} {
 			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
 		}
-		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204, 8207)" 403
+		respond "Bramka podglądu: przeglądarka agentów sięga tylko bramki (http://192.168.51.25:8200–8204, 8207–8218)" 403
 	}
 }

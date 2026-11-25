@@ -55,7 +55,23 @@ STRONY = {
     "homeassistant": (f"{GATE}:8204/", r"Home Assistant"),
     # HOM-554: the owner's panel (CT 109), so agents check layout changes themselves.
     "panel": (f"{GATE}:8207/", r"Infrastruktura"),
+    # HOM-620: start pages without a gate credential (Caddyfile `podglad`, one port per app).
+    # Apps with a login show only their login form (level A).
+    "navidrome": (f"{GATE}:8208/", r"Navidrome"),
+    "jellyfin": (f"{GATE}:8209/", r"Jellyfin"),
+    "poczta": (f"{GATE}:8210/", r"Poczta"),
+    "pocket-id": (f"{GATE}:8211/", r"(?i)pocket id|sign in|passkey"),
+    "wiedza": (f"{GATE}:8212/", r"Wiedza"),
+    "firefly": (f"{GATE}:8213/", r"(?i)firefly|login"),
+    "spliit": (f"{GATE}:8214/", r"Spliit"),
+    "zdrowie": (f"{GATE}:8215/", r"Grafana"),
+    "filebrowser": (f"{GATE}:8216/", r"FileBrowser"),
+    "immich-power-tools": (f"{GATE}:8217/", r"(?i)power tools|immich"),
+    "langfuse": (f"{GATE}:8218/", r"(?i)langfuse|sign in"),
 }
+# Ports the :8299 proxy refuses until the gate with them is deployed (HOM-620): SKIP, not ❌,
+# so a smoke deployed before the gate does not roll back an app.
+NOWE_PORTY = {name for name, (url, _) in STRONY.items() if re.search(r":82(0[89]|1\d)/", url)}
 
 # Console lines that are not page errors: the browser logs a 4xx answer as an error (an app
 # checking its session without login); the network check judges statuses itself. A permissions
@@ -281,6 +297,8 @@ def strona(name):
 
     def check():
         text, is_error = navigate(url)
+        if name in NOWE_PORTY and REFUSED in text:
+            raise smoke.Skip("port bramki jeszcze niewdrożony (ssh pve-op deploy bramka, HOM-620)")
         if NO_CREDENTIAL in text:
             raise smoke.Skip("bramka nie ma jeszcze danych logowania do tej usługi (503)")
         if "Bramka podglądu:" in text:
@@ -337,14 +355,10 @@ STOSY = {
     "paperless": ["paperless strona"],
     "homepage": ["panel strona"],
     "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],
+    **{name: [f"{name} strona"] for name in sorted(NOWE_PORTY)},
 }
-# Stacks and components without a browser check, with the reason. A web app without a gate
-# port waits for its read-only port in the gate (HOM-620).
-BEZ_PORTU = "strona WWW bez portu tylko do odczytu w bramce (HOM-620)"
+# Stacks and components without a browser check, with the reason.
 BEZ_E2E = {
-    **{s: BEZ_PORTU for s in ("navidrome", "jellyfin", "poczta", "pocket-id", "wiedza", "firefly",
-                               "spliit", "zdrowie", "filebrowser", "immich-power-tools",
-                               "langfuse")},
     "ezviz-proxy": "proxy kamery bez własnej strony",
     "wymiana": "API wymiany plików na Funnelu, bez strony za bramką",
     "glos": "usługi Wyoming (Piper, Speech-to-Phrase), bez WWW",
