@@ -11,7 +11,7 @@ context:
   - .ai/okf/mail.md
   - .ai/okf/mail-odsiew.md      # odsiew, Jev, reports, documents (HOM-571)
   - .ai/okf/mail-travel.md      # city break
-  - .ai/okf/mail-cleanup.md     # source cleanup (sprzatanie)
+  - .ai/okf/mail-cleanup.md     # source cleanup (sprzatanie.py)
   - .ai/cezar/domains/papers-and-money.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
