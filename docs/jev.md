@@ -14,7 +14,7 @@ Jev (TypeSafe) to model decyzyjny. Nie pisze tekstu, zwraca tylko prawdopodobie�
 | API | OpenRouter Decisions API, `POST https://openrouter.ai/api/alpha/decisions` |
 | Model | przypięta wersja `typesafe/jev-1.14-20261014` (alias `typesafe/jev-1.14` przesuwa się z nowymi wersjami, nazwa `jev-1.14.0` nie istnieje) |
 | Konto | OpenRouter właściciela: trening wyłączony, ZDR dla wszystkich autorów poza Anthropic, Allowed Authors = `typesafe`, `anthropic` (Anthropic od 13.11.2026 dla przeglądu reguł poczty, [HOM-201](https://linear.app/pawel-linkshell-homelab/issue/HOM-201); bez wymogu ZDR) |
-| Klucze | `jev-ct103-pomiary` (CT 103) i `jev-ct104-agenci` (CT 104), limit $2/miesiąc, plik `~/.config/homelab/openrouter-jev` (600). Wymiana klucza CT 104: [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77) |
+| Klucze | Cztery osobne klucze, każdy z limitem $2/miesiąc: `jev-ct103-pomiary` (CT 103, `~/.config/homelab/openrouter-jev`, pomiary i renowacja), `jev-ct104-agenci` (CT 104, `~dev/.config/homelab/openrouter-jev`, bramka `jev-gate`), `jev-ct101-poczta` (CT 101, `/opt/poczta/sekrety/odsiew/openrouter-jev`, [odsiew poczty](poczta.md)), `jev-pve-gate` (`pve`, `/etc/claude-gate/jev-key`, [claude-gate](claude-gate.md)). Pliki z prawami 600 (na `pve` 640, grupa `claude-gate`). Lista jest ta sama co w [rejestrze sekretów](sekrety.md). Wymiana klucza CT 104: [HOM-77](https://linear.app/pawel-linkshell-homelab/issue/HOM-77) |
 | Koszt | $0.042 za 1M tokenów wejścia, wyjście darmowe. Cały pomiar (356 zapytań) kosztował ok. $0.01 |
 | Dane | Hosting w USA. Wysyłamy tylko tytuł i opis zadania albo samo polecenie, po filtrze sekretów (`redact()` w kliencie) |
 
