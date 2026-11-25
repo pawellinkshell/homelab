@@ -16,6 +16,9 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/homelab-smoke/renowacja.py
 StateDirectory=homelab-renowacja
 StateDirectoryMode=0750
 NoNewPrivileges=yes
+# HOM-587: rola smoke/renowacja widzi tylko swoje sekrety (bramka-token, linear-token,
+# openrouter-jev, gh, ssh); klucze smart home, sejfu, PVE, Cezara i reszta są ukryte.
+InaccessiblePaths=-/home/claude/.config/homelab/smart-home -/home/claude/.config/homelab/sejf-agent -/home/claude/.config/homelab/pve-token -/home/claude/.config/homelab/cezar-api -/home/claude/.config/homelab/finanse.json -/home/claude/.config/homelab/immich-duplikaty -/home/claude/.config/homelab/langfuse-ct103 -/home/claude/.config/homelab/ha-pr.webhook
 PrivateTmp=yes
 ProtectSystem=strict
 # gh zapisuje stan i pamięć podręczną; reszta katalogu domowego tylko do odczytu.
