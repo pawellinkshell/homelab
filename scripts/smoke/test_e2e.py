@@ -12,19 +12,30 @@ import e2e  # noqa: E402
 import smoke  # noqa: E402
 
 
+# browser_evaluate result as Playwright MCP prints it: a JSON string, newlines escaped.
+GATE_403 = ('### Result\n"POST 403 Bramka podglądu: tylko odczyt (POST zablokowane)\\n'
+            'PUT 403 Bramka podglądu: przeglądarka agentów sięga tylko bramki\\n'
+            'DELETE 403 Bramka podglądu: przeglądarka agentów sięga tylko bramki"\n')
+
+
 class FakeClient:
     """Answers browser_navigate / browser_snapshot from a dict url -> (snapshot, is_error)."""
 
-    def __init__(self, pages, console="", network=""):
+    def __init__(self, pages, console="", network=None, evaluate=None):
         self.pages, self.url, self.calls = pages, None, []
         self.console, self.network = console, network
+        self.evaluate = GATE_403 if evaluate is None else evaluate
 
     def call(self, tool, args=None):
         self.calls.append(tool)
         if tool == "browser_console_messages":
             return self.console, False
         if tool == "browser_network_requests":
+            if self.network is None:  # the page's own request, as Playwright MCP lists it
+                return f"1. [GET] {self.url} => [200] OK\n", False
             return self.network, False
+        if tool == "browser_evaluate":
+            return self.evaluate, False
         if tool == "browser_navigate":
             self.url = args["url"]
             snap, err = self.pages[self.url]
@@ -106,7 +117,7 @@ PANEL = "http://192.168.51.25:8207/"
 PANEL_SNAP = "- Page Title: Homelab Pawła\n- heading \"Infrastruktura\""
 
 
-def panel_with(console="", network=""):
+def panel_with(console="", network=None):
     fake = FakeClient({PANEL: (PANEL_SNAP, False)}, console, network)
     with mock.patch.object(e2e, "client", return_value=fake):
         return e2e.strona("panel")()
@@ -155,6 +166,11 @@ class PageErrors(unittest.TestCase):
             with self.subTest(line=line), self.assertRaisesRegex(smoke.Fail, "zapytanie /"):
                 panel_with(network=line + "\n")
 
+    def test_unknown_network_format_fails(self):
+        """Without one own-origin line the parser no longer understands the list: never a silent pass."""
+        with self.assertRaisesRegex(smoke.Fail, "zmieniony format"):
+            panel_with(network="1 GET http://192.168.51.25:8207/ 200\n")
+
     def test_many_problems_are_shortened(self):
         network = "".join(f"{i}. [GET] http://192.168.51.25:8207/a{i} => [500] Error\n" for i in range(5))
         with self.assertRaisesRegex(smoke.Fail, r"\(\+2\)$"):
@@ -177,11 +193,18 @@ class Stosy(unittest.TestCase):
         self.assertIs(smoke.STACKS, before)
         self.assertEqual([(r["stack"], r["check"], r["result"]) for r in res],
                          [("homepage", "e2e panel strona", "PASS")])
+        self.assertIn("zapis → 403", res[0]["detail"])
 
     def test_stack_without_pages_runs_nothing(self):
         with mock.patch.object(e2e, "client") as c:
             self.assertEqual(e2e.run_stos("beets"), [])
         c.assert_not_called()
+
+    def test_missing_gate_token_is_skip_not_crash(self):
+        """Review of #672 (C1): smoke.token raises Skip, which must not escape into wdroz.py."""
+        with mock.patch.object(e2e, "client", side_effect=smoke.Skip("brak tokenu")):
+            res = e2e.run_stos("homepage")
+        self.assertEqual([r["result"] for r in res], ["SKIP"])
 
     def test_browser_down_is_skip_not_fail(self):
         with mock.patch.object(e2e, "client", side_effect=smoke.Fail("MCP: brak połączenia")):
@@ -193,6 +216,32 @@ class Stosy(unittest.TestCase):
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(e2e.main(["--stos", "beets"]), 0)
         self.assertIn("brak testów e2e", out.getvalue())
+
+
+class Zapis(unittest.TestCase):
+    def run_strona(self, evaluate):
+        fake = FakeClient({PANEL: (PANEL_SNAP, False)}, evaluate=evaluate)
+        with mock.patch.object(e2e, "client", return_value=fake):
+            return e2e.strona("panel")(), fake
+
+    def test_gate_403_on_every_method_passes(self):
+        res, fake = self.run_strona(None)
+        self.assertIn("zapis → 403", res)
+        self.assertIn("browser_evaluate", fake.calls)
+
+    def test_write_let_through_or_403_from_app_fails(self):
+        bad = ['### Result\n"POST 404 Not found\\nPUT 403 Bramka podglądu: x\\nDELETE 403 Bramka podglądu: x"',
+               '### Result\n"POST 403 Forbidden\\nPUT 403 Forbidden\\nDELETE 403 Forbidden"',
+               '### Result\n"POST 200 {}\\nPUT 200 {}\\nDELETE 200 {}"',
+               '### Result\n"POST ERR TypeError: Failed to fetch"',
+               '### Result\n"nic"']
+        for reply in bad:
+            with self.subTest(reply=reply), self.assertRaises(smoke.Fail):
+                self.run_strona(reply)
+
+    def test_gate_health_page_has_no_probe(self):
+        self.assertNotIn("bramka", e2e.ZAPIS)
+        self.assertEqual(set(e2e.ZAPIS), set(e2e.STRONY) - {"bramka"})
 
 
 class Blocked(unittest.TestCase):

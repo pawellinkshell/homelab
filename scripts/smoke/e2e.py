@@ -233,16 +233,47 @@ def page_errors(url):
                 problems.append("konsola: " + line[len("[ERROR]"):].strip()[:120])
     text, is_error = c.call("browser_network_requests", {"static": True})
     if not is_error:
+        seen_own = False
         for line in text.splitlines():
             m = NETWORK_LINE.match(line)
             if not m or origin(m.group(1)) != own:
                 continue
+            seen_own = True
             target, status, rest = m.group(1), m.group(2), m.group(3)
             if (status == "FAILED" and "ERR_ABORTED" not in rest) or \
                     (status.isdigit() and int(status) >= 500):
                 path = target[len(own):][:80] or "/"
                 problems.append(f"zapytanie {path} → {status} {rest}".strip())
+        if not seen_own:  # the page itself is always a request: an unknown list format
+            problems.append("lista zapytań bez zapytań strony (zmieniony format Playwright MCP?)")
     return problems
+
+
+# Write probe of every app page (HOM-561): from the open page, the browser sends POST, PUT and
+# DELETE to a path that does not exist, so even a write let through would change nothing. The
+# gate (or its :8299 proxy) must refuse each with its own 403. Run inside the browser, it needs
+# no port beyond the MCP one (CT 103 egress firewall, HOM-247). :8200 is the gate's own health
+# port without an app behind it: no probe there.
+ZAPIS_PATH = "/zz-e2e-zapis"
+ZAPIS = [name for name in STRONY if name != "bramka"]
+ZAPIS_JS = ("async () => { const out = []; for (const m of ['POST', 'PUT', 'DELETE']) { try { "
+            "const r = await fetch('" + ZAPIS_PATH + "', {method: m, cache: 'no-store', "
+            "headers: {'Content-Type': 'application/json'}, body: m === 'DELETE' ? undefined : '{}'}); "
+            "out.push(m + ' ' + r.status + ' ' + (await r.text()).slice(0, 80).replace(/\\s+/g, ' ')); "
+            "} catch (e) { out.push(m + ' ERR ' + e); } } return out.join('\\n'); }")
+
+
+def write_probe(url):
+    """Fails unless every write from the open page got the gate's 403."""
+    text, is_error = client().call("browser_evaluate", {"function": ZAPIS_JS})
+    if is_error:
+        raise smoke.Fail(f"{url}: próba zapisu nie ruszyła ({first_line(text)})")
+    lines = [line for line in re.findall(r"(?:POST|PUT|DELETE) (?:\d{3}|ERR)[^\n\"\\]*", text)]
+    ok = [line for line in lines if re.match(r"[A-Z]+ 403 Bramka podglądu", line)]
+    if len(lines) != 3 or len(ok) != 3:
+        bad = next((line for line in lines if line not in ok), first_line(text))
+        raise smoke.Fail(f"{url}: zapis nie dostał 403 od bramki ({bad[:100]})")
+    return "zapis → 403"
 
 
 def strona(name):
@@ -262,7 +293,8 @@ def strona(name):
         if problems:
             more = f" (+{len(problems) - 3})" if len(problems) > 3 else ""
             raise smoke.Fail(f"{url}: " + "; ".join(problems[:3]) + more)
-        return f"strona: {title(text) or url}"
+        written = f", {write_probe(url)}" if name in ZAPIS else ""
+        return f"strona: {title(text) or url}{written}"
     return check
 
 
@@ -307,8 +339,8 @@ STOSY = {
     "bramka": ["bramka strona", *[f"{label} zablokowany" for label in ZAKAZANE]],
 }
 # Stacks and components without a browser check, with the reason. A web app without a gate
-# port waits for its read-only port in the gate (HOM-561, part 2).
-BEZ_PORTU = "strona WWW bez portu tylko do odczytu w bramce (HOM-561, etap 2)"
+# port waits for its read-only port in the gate (HOM-620).
+BEZ_PORTU = "strona WWW bez portu tylko do odczytu w bramce (HOM-620)"
 BEZ_E2E = {
     **{s: BEZ_PORTU for s in ("navidrome", "jellyfin", "poczta", "pocket-id", "wiedza", "firefly",
                                "spliit", "zdrowie", "filebrowser", "immich-power-tools",
@@ -349,7 +381,7 @@ def run_stos(stack):
         return []
     try:
         client()
-    except smoke.Fail as e:
+    except (smoke.Fail, smoke.Skip) as e:  # Skip: no gate token on this host
         close_client()
         return [{"stack": stack, "check": label, "result": "SKIP",
                  "detail": f"przeglądarka niedostępna: {e}"} for label, _ in checks]
