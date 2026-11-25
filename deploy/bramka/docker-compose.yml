@@ -71,6 +71,7 @@ services:
       HA_ADMIN_TOKEN: ${HA_ADMIN_TOKEN:-}
     volumes:
       - ./ha_admin.py:/app/ha_admin.py:ro
+      - ./automatyki:/automatyki:ro
       - /var/log/bramka:/logi
     mem_limit: 128m
     pids_limit: 64

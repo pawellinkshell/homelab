@@ -4,7 +4,7 @@ description: The path every change takes (issue → PR → CI → review → mer
 domain: agent-factory
 code_refs: [scripts/agent/linear, scripts/higiena/**, .github/workflows/**, scripts/checks/run_checks.py, scripts/checks/check_commits.py, scripts/checks/check_okf.py, .gitattributes, scripts/agent/test_linear.py]
 docs: [docs/pr-review.md, docs/agent-handoff.md, docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T08:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T09:00:00Z}
 stale_after: "2027-02-11"
 ---
 # Agent workflow: issue → PR → CI → review → merge → handoff
@@ -28,7 +28,7 @@ Related: [pr-review](pr-review.md) (review runs, labels, automerge classes), [ha
 1. Push, wait for CI: `gh run list --branch <b>`, `gh run watch <id>`, failures `gh run view <id> --log-failed`.
 2. CI green → one `pr-review`. FAIL → fix every finding in one push, local checks, CI green, review again.
 3. **At most 5 review runs per PR** (owner, 2026-11-13). After the fifth FAIL: comment the open findings on the Linear issue and ask the owner (fix / accept / split). No sixth run without the owner.
-4. PASS → `automerge`; class B merged → `ssh pve-op app-deploy <stack>` or `ssh pve-op deploy <component>` (automerge prints which, HOM-584) and verify, then `scripts/agent/pr-etykiety <PR> --wdrozone` (also after any `pve-op deploy` of a merged PR); refused → report the PR as ready, with the review result, and add label `czeka-na-właściciela` to the issue (also for every other owner ask; whoever unblocks removes it). Every owner ask is a `**Dla właściciela**` comment (CLAUDE.md shape, `owner-inbox check -` first), then SendMessage „Właściciel · do zrobienia” „nowa prośba HOM-xx” when that session is live.
+4. PASS → `automerge` (class B also needs `pr-review <PR> --issue-file F --drugi` PASS, HOM-586); class B merged → `ssh pve-op app-deploy <stack>` or `ssh pve-op deploy <component>` (automerge prints which, HOM-584) and verify, then `scripts/agent/pr-etykiety <PR> --wdrozone` (also after any `pve-op deploy` of a merged PR); refused → report the PR as ready, with the review result, and add label `czeka-na-właściciela` to the issue (also for every other owner ask; whoever unblocks removes it). Every owner ask is a `**Dla właściciela**` comment (CLAUDE.md shape, `owner-inbox check -` first), then SendMessage „Właściciel · do zrobienia” „nowa prośba HOM-xx” when that session is live.
 5. Unit done → checkpoint (Linear comment, memory, push) → `handoff` → archive your own session: background `claude stop <own id>`, interactive MCP `archive_session` (own id). Only-waiting-on-owner counts as done.
 
 ## Don't

@@ -468,6 +468,35 @@ class RoomLight(Base):
         self.assertEqual((line["op"], line["nazwa"], line["status"]),
                          ("bramka/swiatlo_pomieszczenia", "Światło salon", 200))
 
+    def test_automation_deploy(self):
+        """HOM-421: only a repo file name; same alias keeps the id, else homelab_<nazwa>."""
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "automatyki")
+        with mock.patch.object(ha_admin, "AUTOMATIONS_DIR", d):
+            self.ha.result = [{"entity_id": "automation.pranie", "state": "on",
+                               "attributes": {"friendly_name": "Pranie skończone", "id": "1700000000001"}}]
+            st, body = self.post({"type": "bramka/automatyka", "nazwa": "pranie"})
+            self.assertEqual(st, 200, body)
+            self.assertEqual(json.loads(body)["result"]["id"], "1700000000001")
+            st, body = self.post({"type": "bramka/automatyka", "nazwa": "zmywanie"})
+            self.assertEqual(json.loads(body)["result"]["id"], "homelab_zmywanie")
+            paths = [(m, path) for m, path, _, _ in self.rest.calls]
+            self.assertEqual(paths, [("POST", "/api/config/automation/config/1700000000001"),
+                                     ("POST", "/api/config/automation/config/homelab_zmywanie")])
+            self.assertEqual(self.rest.calls[0][2]["alias"], "Pranie skończone")
+            st, body = self.post({"type": "bramka/automatyka", "nazwa": "../etc/passwd"})
+            self.assertEqual(st, 400, body)
+            st, body = self.post({"type": "bramka/automatyka", "nazwa": "nie_ma"})
+            self.assertEqual(st, 422, body)
+            st, body = self.post({"type": "bramka/automatyka", "nazwa": "pranie", "config": {}})
+            self.assertEqual(st, 403, body)
+
+    def test_automation_files_valid(self):
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "automatyki")
+        for n in sorted(os.listdir(d)):
+            self.assertRegex(n[:-5], ha_admin.AUTOMATION_NAME)
+            cfg = json.load(open(os.path.join(d, n), encoding="utf-8"))
+            self.assertTrue(cfg["alias"] and cfg["triggers"] and cfg["actions"], n)
+
     def test_room_light_existing_title_updates_options(self):
         """HOM-477: same name again = options flow of that entry (entity id, area, aliases stay)."""
         self.ha.result = [{"entry_id": "X1", "title": "Światło salon"}]

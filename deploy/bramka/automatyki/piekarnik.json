@@ -1,0 +1,42 @@
+{
+  "alias": "Piekarnik",
+  "description": "Nagrzany, koniec czasu pieczenia, sonda (Electrolux Status, HOM-264)",
+  "mode": "queued",
+  "triggers": [
+    {
+      "trigger": "template",
+      "id": "nagrzany",
+      "value_template": "{% set t = states('sensor.electrolux_piekarnik_displaytemperaturec') | float(0) %} {% set cel = states('number.electrolux_piekarnik_targettemperaturec') | float(0) %} {{ states('sensor.electrolux_piekarnik_connectivitystate') == 'Connected'\n   and cel >= 50 and t >= cel - 3 }}"
+    },
+    {
+      "trigger": "state",
+      "id": "koniec",
+      "entity_id": "sensor.electrolux_piekarnik_timetoend"
+    },
+    {
+      "trigger": "template",
+      "id": "sonda",
+      "value_template": "{% set cel = states('number.electrolux_piekarnik_targetfoodprobetemperaturec') | float(0) %} {{ states('sensor.electrolux_piekarnik_foodprobeinsertionstate') not in ['Not Inserted', 'unknown', 'unavailable']\n   and cel > 0\n   and states('sensor.electrolux_piekarnik_displayfoodprobetemperaturec') | float(0) >= cel }}"
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ trigger.id != 'koniec' or\n   (trigger.from_state.state | float(0) > 0 and trigger.to_state.state | float(-1) == 0) }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_iphonejan",
+      "data": {
+        "title": "{{ {'nagrzany': 'Piekarnik nagrzany', 'koniec': 'Pieczenie skończone',\n    'sonda': 'Potrawa gotowa'}[trigger.id] }}",
+        "message": "{% if trigger.id == 'nagrzany' %}Piekarnik ma {{ states('sensor.electrolux_piekarnik_displaytemperaturec') | int }}°C, można wkładać. {% elif trigger.id == 'koniec' %}Czas pieczenia minął. {% else %}Środek potrawy ma {{ states('sensor.electrolux_piekarnik_displayfoodprobetemperaturec') | int }}°C.{% endif %}",
+        "data": {
+          "push": {
+            "interruption-level": "time-sensitive"
+          }
+        }
+      }
+    }
+  ]
+}

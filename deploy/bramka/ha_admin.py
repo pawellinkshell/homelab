@@ -125,6 +125,8 @@ def light_target(v):
 ROOM_PREFIX = "Światło "
 ROOM_MARK = "{# bramka HOM-357: światło pomieszczenia #}"
 ENTRY_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
+AUTOMATION_NAME = re.compile(r"^[a-z0-9_]{1,40}$")
+AUTOMATIONS_DIR = os.environ.get("AUTOMATYKI_DIR", "/automatyki")
 
 
 def room_name(v):
@@ -239,6 +241,9 @@ OPERACJE = {
     "lovelace/config": ({"url_path": only_dashboard}, ("url_path",), False),
     "lovelace/config/save": ({"url_path": only_dashboard, "config": dashboard_config},
                              ("url_path", "config"), True),
+    # HOM-421: automations from the repo (deploy/bramka/automatyki/<nazwa>.json); the agent sends a name only.
+    "bramka/automatyka": ({"nazwa": lambda v: isinstance(v, str) and bool(AUTOMATION_NAME.match(v))},
+                          ("nazwa",), True),
     "homeassistant/expose_entity": ({"assistants": only_conversation, "entity_ids": entity_ids,
                                      "should_expose": is_bool},
                                     ("assistants", "entity_ids", "should_expose"), True),
@@ -518,6 +523,35 @@ def room_light_delete(token, fields):
     return {"success": True, "result": {"entry_id": eid, "title": entry.get("title"), **(res or {})}}
 
 
+def automation_deploy(token, fields):
+    """Save repo automation <nazwa> (JSON in AUTOMATIONS_DIR) through the HA REST config API.
+    An automation with the same alias keeps its id (overwritten), else a new id homelab_<nazwa>."""
+    name = fields["nazwa"]
+    try:
+        with open(os.path.join(AUTOMATIONS_DIR, name + ".json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as e:
+        return {"success": False, "error": {"code": "not_found", "message": f"brak automatyki {name}: {e}"[:200]}}
+    alias = cfg.get("alias") if isinstance(cfg, dict) else None
+    if not alias:
+        return {"success": False, "error": {"code": "invalid", "message": "plik bez alias"}}
+    msg = ha_call(token, {"type": "get_states"})
+    if not msg.get("success"):
+        return msg
+    aid = f"homelab_{name}"
+    for s in msg.get("result") or []:
+        a = s.get("attributes") or {}
+        if str(s.get("entity_id", "")).startswith("automation.") and a.get("friendly_name") == alias and a.get("id"):
+            aid = str(a["id"])
+            break
+    if not re.match(r"^[A-Za-z0-9_]{1,64}$", aid):
+        return {"success": False, "error": {"code": "invalid", "message": "nietypowe id automatyki"}}
+    st, res = ha_rest(token, "POST", f"/api/config/automation/config/{aid}", cfg)
+    if st != 200:
+        return {"success": False, "error": {"code": "save", "message": f"HTTP {st} {str(res)[:200]}"}}
+    return {"success": True, "result": {"nazwa": name, "id": aid, "alias": alias, **(res or {})}}
+
+
 def light_states(states):
     """get_states narrowed to lights: other entities carry camera tokens, GPS and the like."""
     return [{"entity_id": s.get("entity_id"), "state": s.get("state"), "last_changed": s.get("last_changed"),
@@ -574,7 +608,8 @@ def asus_strip_save(token, fields):
 
 CUSTOM = {"bramka/swiatlo_pomieszczenia": room_light_create,
           "bramka/swiatlo_pomieszczenia/usun": room_light_delete,
-          "bramka/listwa_asus": asus_strip_save}
+          "bramka/listwa_asus": asus_strip_save,
+          "bramka/automatyka": automation_deploy}
 
 
 # --- HTTP side ------------------------------------------------------------------------------

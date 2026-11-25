@@ -356,6 +356,116 @@ IP_OBJECTS = {"a", "addr", "address", "l", "link", "r", "route", "n", "neigh", "
               "maddr", "maddress", "tunnel", "vrf"}
 
 
+# HOM-495: a copy of a whole tree that holds the vault (`tar c /opt`, `cp -r /opt /tmp`, `cd /opt && tar c .`).
+# The vault stack sits in /opt/vaultwarden of CT 109 (and a stopped copy in CT 101); `/` holds /etc/pve/priv
+# on the host. Rule holds on any host or guest: only the bare roots count, `/opt/<stack>` stays open.
+TREE_ROOTS = {"/", "/opt"}
+TREE_COPIERS = {"tar", "bsdtar", "rsync", "zip", "7z", "7za", "7zr", "rclone", "restic", "borg", "kopia"}
+
+
+def _resolve(path, dirs):
+    """Absolute normalised paths a word may name: itself when absolute, else joined to every directory in `dirs`.
+
+    A word the gate cannot follow (`~…`, `$…`, `$(…)`, backticks) may be anything, so it counts as `/` (fail-safe).
+    """
+    if path.startswith("~") or "$" in path or "__SUBST__" in path:
+        return {"/"}
+    if path.startswith("/"):
+        return {os.path.normpath(re.sub(r"/+", "/", path))}
+    return {os.path.normpath(re.sub(r"/+", "/", d + "/" + path)) for d in (dirs or {"/"})}
+
+
+def _wrapper_dirs(words, stripped):
+    """Directories set by wrappers before the command (`env -C /opt`, `env --chdir=/opt`, `sudo -D /opt`), in order."""
+    pre = words[:len(words) - len(stripped)]
+    out = []
+    for i, a in enumerate(pre):
+        if a in ("-C", "--chdir", "-D") and i + 1 < len(pre):
+            out.append(pre[i + 1])
+        m = re.match(r"^(?:--chdir=|-D)(.+)$", a)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
+def _here(guests):
+    """Directories a relative word may be relative to: every directory entered, plus the start directory
+    (`/` for `pct exec`) until a `cd` is known to have taken effect (see _text_rule)."""
+    return guests.dirs | (set() if guests.start_known else {"/"})
+
+
+def _enter(path, guests):
+    guests.dirs |= _resolve(path, _here(guests))
+
+
+def _chdir(stripped, guests):
+    """`cd`/`pushd` add their target to the directories seen. Nothing is ever dropped: `popd`, `cd -` or a failed
+    `cd` can only go back to a directory already in the set (or the start directory, kept until a `cd … &&`),
+    so a relative copy is checked against every directory the text entered (fail-safe; may over-block
+    `cd /opt && cd x && tar c .`). An unknown target (bare `cd`, `~…`, `$…`, `pushd +N`) counts as `/`.
+    Returns True when the target is a plain absolute path."""
+    if stripped and stripped[0] == "popd":
+        guests.start_known = False  # may return to the start directory
+    if stripped and stripped[0] in ("cd", "pushd"):
+        rest = stripped[1:]
+        while rest and rest[0].startswith("-") and rest[0] != "-":
+            if rest.pop(0) == "--":
+                break
+        if not rest or rest[0].startswith(("+", "-")):  # bare `cd` (home), `cd -`, `pushd` swap/rotate
+            guests.dirs.add("/")
+            guests.start_known = False  # `cd -` / `pushd` may return to the start directory
+        else:
+            _enter(rest[0], guests)
+            return rest[0].startswith("/") and "$" not in rest[0] and "__SUBST__" not in rest[0]
+    return False
+
+
+def _tree_copy_rule(name, args, guests):
+    if name == "find":
+        starts = []
+        for a in args:
+            if a.startswith(("-", "(", "!")) and a not in ("-H", "-L", "-P"):
+                break
+            if not a.startswith("-"):
+                starts.append(a)
+        root = next((r for a in starts for r in _resolve(a, _here(guests)) if r in TREE_ROOTS), None)
+        if root and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
+            return f"copy of the whole {root} tree (find -exec; holds the vault or host keys, HOM-495)"
+        if root:  # `find /opt | cpio -o`, `find /opt -print0 | xargs -0 tar c`: the list feeds a later copier
+            guests.root_list = True
+        return None
+    if name == "ln":  # `ln -s /opt /tmp/o; tar ch /tmp/o`: a link to the whole tree hides it from this rule
+        root = next((r for a in _positional(args) for r in _resolve(a, _here(guests)) if r in TREE_ROOTS), None)
+        return f"link to the whole {root} tree (HOM-495)" if root else None
+    if name in ("docker", "podman") and "cp" in args:  # `docker [-H x] cp` copies directories (fail-safe: any `cp`)
+        name, args = "cp", ["-r"] + args[args.index("cp") + 1:]
+    copier = name in TREE_COPIERS or name in ("cpio", "pax") or name == "cp" and any(
+        a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args)
+    if not copier:
+        return None
+    if guests.root_list:
+        return f"copy fed by a file list of the whole tree ({name} after find; HOM-495)"
+    if name in ("cpio", "pax"):
+        return None
+    bases = _here(guests)
+    rest = list(args)
+    while rest:
+        a = rest.pop(0)
+        if name in ("tar", "bsdtar") and a in ("-C", "--directory") and rest:
+            bases = _resolve(rest.pop(0), bases)
+            continue
+        m = re.match(r"^(?:-C|--directory=)(.+)$", a) if name in ("tar", "bsdtar") else None
+        if m:
+            bases = _resolve(m.group(1), bases)
+            continue
+        if a.startswith("-"):
+            continue
+        root = next((r for r in _resolve(a, bases) if r in TREE_ROOTS), None)
+        if root:
+            return f"copy of the whole {root} tree (holds the vault or host keys; name the stack directory, HOM-495)"
+    return None
+
+
 def _ip_read(args):
     """iproute2 accepts verb prefixes (`ip l s` = set), so only exact read verbs pass."""
     if any(a.startswith("-") and not IP_OPT.match(a) for a in args):
@@ -490,6 +600,9 @@ def head_rule(w, piped, guests, strict=True):
     why = recursive_read(name, args)
     if why:
         return why
+    why = _tree_copy_rule(name, args, guests)  # also for words after a runner (`flock l tar c /opt`, `xargs tar`)
+    if why:
+        return why
     if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
                              for a in args if a.startswith("-")):
         return "sed script from a file (content not visible to the gate)"
@@ -554,6 +667,8 @@ def _segment_rule(words, piped, guests, depth):
     if "env" in words and any(a == "-S" or a.startswith(("-S", "--split-string")) for a in words):
         return "env -S builds a command from a string"
     w, note = strip_wrappers(words)
+    for d in _wrapper_dirs(words, w):
+        _enter(d, guests)
     if note == "sudo-shell":
         return "interactive root shell (sudo -i / -s)"
     if note == "env-dump":
@@ -580,6 +695,16 @@ def _segment_rule(words, piped, guests, depth):
             return "xargs builds the command from its input"
     if name not in RUNNERS:
         return None
+    # `pct exec`, `chroot`, `docker exec` … start in their own directory: for the inner command only the
+    # start directory `/` is possible again; the caller's `cd … &&` chain still holds afterwards (HOM-495).
+    known, guests.start_known = guests.start_known, False
+    try:
+        return _runner_rule(name, w, piped, guests, depth)
+    finally:
+        guests.start_known = known
+
+
+def _runner_rule(name, w, piped, guests, depth):
     if name == "find" and not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in w):
         return None
     inner = None  # where the inner command starts, when the runner's syntax makes it certain
@@ -595,6 +720,8 @@ def _segment_rule(words, piped, guests, depth):
             why = _text_rule(a, guests, depth + 1)
         else:
             sub, note = strip_wrappers(w[i:])
+            for d in _wrapper_dirs(w[i:], sub) if i == inner else ():
+                _enter(d, guests)
             why = {"sudo-shell": "interactive root shell (sudo -i / -s)",
                    "env-dump": "prints the environment (secrets)"}.get(note)
             if sub and not note:
@@ -616,6 +743,9 @@ class Ctx(set):
     def __init__(self):
         super().__init__()
         self.loops = {}
+        self.dirs = set()  # every directory the text enters by cd/pushd/env -C/sudo -D (HOM-495)
+        self.start_known = False  # True after `cd /abs &&`: the start directory is left for sure (HOM-495)
+        self.root_list = False  # a `find` over `/` or `/opt` ran earlier in the text (HOM-495)
 
 
 SUBST = "__SUBST__"
@@ -644,6 +774,15 @@ def extract_substitutions(cmd):
 
 
 def _text_rule(cmd, guests, depth=0):
+    """A nested shell or substitution may `cd` for itself only: the caller's start directory stays possible."""
+    known = guests.start_known
+    try:
+        return _text_rule_one(cmd, guests, depth)
+    finally:
+        guests.start_known = known
+
+
+def _text_rule_one(cmd, guests, depth=0):
     if depth > MAX_DEPTH:
         return "command nested too deep to check"
     outer, inner = extract_substitutions(cmd)
@@ -653,8 +792,14 @@ def _text_rule(cmd, guests, depth=0):
         why = _text_rule(text, guests, depth + 1)
         if why:
             return why
+    # `cd /x && …` leaves the start directory for sure; not with `;`, `||`, `|`, a subshell or a background job.
+    subshell = re.search(r"[()]|(?<![&>])&(?![&>])", _blank(outer))
+    pos = 0
     for seglist in (gate.split_shell(outer)[0],):
         for text, piped in seglist:
+            at = outer.find(text, pos)
+            pos = at + len(text) if at >= 0 else len(outer)
+            joined = at >= 0 and outer[pos:].lstrip().startswith("&&")
             words = gate._words(text)
             if words is None:
                 return "command cannot be parsed (unbalanced quotes)"
@@ -668,6 +813,10 @@ def _text_rule(cmd, guests, depth=0):
             if why:
                 return why
             w, _ = strip_wrappers(words)
+            if _chdir(w, guests) and joined and not subshell:
+                guests.start_known = True
+            elif not joined:  # `cd /bad && a; b` or `… || b`: b may run in the start directory
+                guests.start_known = False
             name = os.path.basename(w[0]) if w else ""
             if name in SHELLS and re.search(r"\$\((curl|wget)\b|`\s*(curl|wget)\b", cmd):
                 return "shell running downloaded code"

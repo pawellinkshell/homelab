@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""recenzja-b: deterministic checks of the second, independent review of a class B PR (HOM-586).
+
+Class B merges itself (scripts/agent/automerge). Besides the first Cezar review (`pr-review`) it
+needs a second voice: the Cezar workflow `pr-review-b` (another prompt and model) and these
+checks, which hold no model judgement. Every rule reads its data from the base, never from the
+PR, so a PR cannot loosen the rules that judge it:
+
+  K1 owner files: no changed path (or rename source) is owned in the base `.github/CODEOWNERS`
+     (last matching pattern wins, a pattern without owners frees the path). This is the class
+     diff, computed independently of `classify()` in automerge.
+  K2 secrets: no added line carries a token-shaped value (`secret_values()` of the base
+     scripts/checks/check_secrets.py, HOM-524).
+  K3 scope: every changed path under deploy/ is covered by the `write_paths` of some Cezar
+     service agent (.ai/cezar/services/*/agent.yaml in the base); a stack no agent may write
+     does not merge by itself.
+
+Usage:
+  recenzja-b [--base origin/main] [--head HEAD]   git mode (Cezar run `pr-review-b`, a session)
+Exit: 0 no findings, 1 findings (one line each), 2 usage or git error.
+automerge imports `findings(files, read)` with GitHub PR file entries (`patch` = unified diff).
+"""
+import argparse
+import fnmatch
+import re
+import subprocess
+import sys
+import types
+
+CODEOWNERS = ".github/CODEOWNERS"
+SECRETS = "scripts/checks/check_secrets.py"
+AGENTS_DIR = ".ai/cezar/services"
+WRITE_RE = re.compile(r"^write_paths:\s*\[(.*)\]\s*$", re.M)
+
+
+def codeowners_rules(text):
+    """[(pattern, owned)] in file order; `owned` is False for a line with no owners."""
+    out = []
+    for line in (text or "").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        out.append((parts[0], len(parts) > 1))
+    return out
+
+
+def _matches(pattern, path):
+    """GitHub CODEOWNERS (gitignore-like) matching, enough for this repo's patterns:
+    a `/` before the end anchors at the root, trailing `/` means the directory and everything below,
+    `*` does not cross `/`, a pattern without a `/` inside matches at any depth."""
+    pat = pattern.lstrip("/")
+    is_dir = pat.endswith("/")
+    pat = pat.rstrip("/")
+    segs_all = path.split("/")
+    if pattern.startswith("/") or "/" in pat:  # a slash before the end anchors (gitignore)
+        cands = [segs_all]
+    else:
+        cands = [segs_all[i:] for i in range(len(segs_all))]
+    want = pat.split("/")
+    for segs in cands:
+        if len(segs) < len(want):
+            continue
+        head = segs[:len(want)]
+        if not all(fnmatch.fnmatchcase(s, w) for s, w in zip(head, want)):
+            continue
+        if len(segs) == len(want) and not is_dir:
+            return True
+        if len(segs) > len(want):  # the pattern names a directory above the path
+            return True
+    return False
+
+
+def owned(rules, path):
+    hit = False
+    for pattern, has_owner in rules:
+        if _matches(pattern, path):
+            hit = has_owner
+    return hit
+
+
+def write_paths(read, agents):
+    """{agent: [patterns]} from the base agent.yaml files (one-line flow list only;
+    any other form gives no patterns, so nothing is covered: fail closed)."""
+    out = {}
+    for name in agents:
+        m = WRITE_RE.search(read("%s/%s/agent.yaml" % (AGENTS_DIR, name)) or "")
+        if m:
+            out[name] = [p.strip().strip("'\"") for p in m.group(1).split(",") if p.strip()]
+    return out
+
+
+def covers(pattern, path):
+    """Same rule as scripts/agent/kontekst: `dir/**` = the dir and below, else fnmatch."""
+    if pattern.endswith("/**"):
+        base = pattern[:-3]
+        return path == base or path.startswith(base + "/")
+    return fnmatch.fnmatchcase(path, pattern)
+
+
+def added_lines(patch):
+    return "\n".join(l[1:] for l in (patch or "").splitlines()
+                     if l.startswith("+") and not l.startswith("+++"))
+
+
+def secrets_module(read):
+    src = read(SECRETS)
+    if not src:
+        return None
+    mod = types.ModuleType("check_secrets_base")
+    try:
+        exec(compile(src, SECRETS, "exec"), mod.__dict__)
+    except Exception:  # a broken base file: K2 refuses below
+        return None
+    return mod if hasattr(mod, "secret_values") else None
+
+
+def findings(files, read, agents):
+    """files: [{filename, status, previous_filename?, patch?}] (GitHub PR file entries).
+    read(path) -> base text or None. agents: agent folder names in the base.
+    Returns finding lines `K<n> ...`; empty = pass."""
+    out = []
+    if not files:
+        return ["K0 the PR changes no files"]
+    rules = codeowners_rules(read(CODEOWNERS))
+    if not rules:
+        out.append("K1 cannot read %s at the base" % CODEOWNERS)
+    sec = secrets_module(read)
+    if sec is None:
+        out.append("K2 cannot load secret_values() from %s at the base" % SECRETS)
+    wp = write_paths(read, agents)
+    for f in files:
+        name, prev = f["filename"], f.get("previous_filename")
+        for p in [name] + ([prev] if prev else []):
+            if rules and owned(rules, p):
+                out.append("K1 owner file (CODEOWNERS): %s" % p)
+        if sec is not None and f.get("status") != "removed":
+            if f.get("patch") is None and f.get("status") not in ("renamed",):
+                out.append("K2 no diff for %s (binary or too large): cannot check for secrets" % name)
+            for rule, value in sec.secret_values(added_lines(f.get("patch"))):
+                out.append("K2 %s value in %s: %s" % (rule, name, sec.redact(value)))
+        for p in [name] + ([prev] if prev else []):
+            if p.startswith("deploy/") and not any(covers(w, p) for ws in wp.values() for w in ws):
+                out.append("K3 no Cezar agent has %s in write_paths" % p)
+    return list(dict.fromkeys(out))
+
+
+def git(*args):
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout
+
+
+def git_files(base, head):
+    """PR file entries from git, the shape GitHub's /pulls/<n>/files returns."""
+    merge_base = git("merge-base", base, head).strip()
+    files = []
+    for line in git("diff", "--name-status", "-M", merge_base, head).splitlines():
+        parts = line.split("\t")
+        st = parts[0][:1]
+        if st == "R":
+            f = {"filename": parts[2], "previous_filename": parts[1], "status": "renamed"}
+        else:
+            f = {"filename": parts[1],
+                 "status": {"A": "added", "D": "removed"}.get(st, "modified")}
+        if f["status"] != "removed":
+            d = git("diff", "--no-color", "-U0", merge_base, head, "--", f["filename"])
+            f["patch"] = None if "Binary files" in d and "@@" not in d else d
+        files.append(f)
+    return files
+
+
+def git_reader(ref):
+    def read(path):
+        r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], capture_output=True, text=True)
+        return None if r.returncode else r.stdout
+    return read
+
+
+def git_agents(ref):
+    out = git("ls-tree", "--name-only", "%s:%s" % (ref, AGENTS_DIR))
+    return [x for x in out.split() if x]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base", default="origin/main")
+    ap.add_argument("--head", default="HEAD")
+    a = ap.parse_args()
+    try:
+        files = git_files(a.base, a.head)
+        agents = git_agents(a.base)
+    except RuntimeError as e:
+        print("recenzja-b: %s" % e, file=sys.stderr)
+        sys.exit(2)
+    found = findings(files, git_reader(a.base), agents)
+    for x in found:
+        print(x)
+    print("recenzja-b: %d files, %s" % (len(files), "FAIL" if found else "PASS"))
+    sys.exit(1 if found else 0)
+
+
+if __name__ == "__main__":
+    main()
