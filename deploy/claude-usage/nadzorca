@@ -28,6 +28,9 @@ A systemd timer in CT 103 runs `nadzorca tick` every 20 min. The tick:
      and starts issues with `handoff-par` (exit 7 → no more starts this tick, exit 8 → skip).
      The script orders the starts: queue position, then Linear priority; the model's order only
      breaks a tie. A start whose paths cross an issue started earlier in the same tick waits.
+     Right before each handoff-par it runs `affected-paths HOM-xx --json --log` (HOM-393): the
+     merge class and paths go into the candidate and the record (`classes`), the ledger gets
+     planning.task.paths_computed; an affected-paths error is only a note (the start goes on).
   5. quarantine (HOM-392): a matrix row blocked by the rule `budget` (too many Cezar runs, too
      much Cezar cost or too many sessions since the owner last answered) and not yet waiting on
      the owner gets the label czeka-na-właściciela and a „Dla właściciela” comment with the
@@ -75,6 +78,7 @@ SESJE_STAN = os.environ.get("NADZORCA_SESJE_STAN", os.path.join(REPO, "scripts/a
 LINEAR = os.environ.get("NADZORCA_LINEAR", os.path.join(REPO, "scripts/agent/linear"))
 OWNER_INBOX = os.environ.get("NADZORCA_OWNER_INBOX", os.path.join(REPO, "scripts/agent/owner-inbox"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", os.path.join(REPO, "scripts/agent/zdarzenie"))
+AFFECTED = os.environ.get("NADZORCA_AFFECTED", os.path.join(REPO, "scripts/agent/affected-paths"))
 MACIERZ = os.environ.get("NADZORCA_MACIERZ", os.path.join(REPO, "scripts/agent/macierz"))
 POJEMNOSC = os.environ.get("NADZORCA_POJEMNOSC", os.path.join(REPO, "scripts/agent/pojemnosc"))
 CLAUDE = os.environ.get("NADZORCA_CLAUDE", os.path.join(HOME, ".local/bin/claude"))
@@ -525,6 +529,16 @@ class Actions:
         code, out, err = self.runner([HANDOFF, "--check"])
         return code, (out or err).strip()
 
+    def affected(self, issue):
+        """HOM-393: {class, paths} of an issue from scripts/agent/affected-paths; --log writes
+        planning.task.paths_computed to the ledger (not in --dry-run). Raises on error."""
+        cmd = [sys.executable, AFFECTED, issue, "--json"] + ([] if self.dry else ["--log"])
+        code, out, err = self.runner(cmd, timeout=60)
+        if code != 0:
+            raise RuntimeError(f"exit {code}: {cap((err or out).strip(), 160)}")
+        res = json.loads(out)
+        return {"class": res["class"], "paths": [p["path"] for p in res["paths"]]}
+
     def start(self, s):
         if self.dry:
             return 0, "dry-run"
@@ -727,6 +741,14 @@ def tick(sessions, linear, state, act, t=None, model_call=ask_model):
         if hit:
             rec["notes"].append(f"{s['issue']}: kolejka, kolizja z {hit[0]} (start w tym ticku)")
             continue
+        cand = allowed[s["issue"]]
+        if hasattr(act, "affected"):  # HOM-393: paths + class into the candidate and the ledger
+            try:
+                ap = act.affected(s["issue"])
+                cand["class"], cand["affected_paths"] = ap["class"], ap["paths"]
+                rec.setdefault("classes", {})[s["issue"]] = ap["class"]
+            except Exception as e:  # noqa: BLE001 - the matrix already passed it; start anyway
+                rec["notes"].append(f"{s['issue']}: affected-paths: {cap(str(e), 160)}")
         code, msg = act.start(s)
         if code == 0:
             slots -= 1
