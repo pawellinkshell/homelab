@@ -40,7 +40,11 @@ elif a[0] == "api" and "/contents/" in a[-1]:
     path, ref = a[-1].split("/contents/", 1)[1].split("?ref=")
     f = os.path.join(d, "contents", ref, path)
     if not os.path.exists(f): sys.exit(1)
-    sys.stdout.write(open(f).read())
+    if os.path.isdir(f):
+        import json
+        print(json.dumps([{"name": n, "type": "dir" if os.path.isdir(os.path.join(f, n)) else "file"}
+                          for n in sorted(os.listdir(f))]))
+    else: sys.stdout.write(open(f).read())
 elif a[0] == "api": print(open(d + "/files.json").read())
 elif a[:2] == ["run", "list"]: print(open(d + "/ci.json").read())
 elif a[:2] == ["run", "view"]:
@@ -494,12 +498,21 @@ class EndToEndTest(unittest.TestCase):
         self.run_am("--check")  # a check never writes an event
         self.assertEqual(len(ledger(self.tmp / "zdarzenia.jsonl")), 1)
 
-    def class_b(self, head):
+    def class_b(self, head, extra=(), patch="@@ -1 +1,2 @@\n+x = 1\n"):
         name = "deploy/homepage/config/settings.yaml"
-        self.fixture(files=[[mod(name), mod("deploy/homepage/hoststats/hoststats.py"),
-                             mod("docs/service-addresses.md")]])
+        files = [mod(name), mod("deploy/homepage/hoststats/hoststats.py"),
+                 mod("docs/service-addresses.md"), *extra]
+        for f in files:
+            f.setdefault("patch", patch)
+        self.fixture(files=[files])
         self.content(BASE, name, "title: Homelab\n")
         self.content(SHA, name, head)
+        # HOM-586: base rules of the second review and its passed run
+        for path in (".github/CODEOWNERS", "scripts/checks/check_secrets.py"):
+            self.content(BASE, path, (REPO / path).read_text())
+        self.content(BASE, ".ai/cezar/services/homepage/agent.yaml",
+                     "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n")
+        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2")])
 
     def test_merges_class_b(self):
         self.class_b("title: Homelab\nlayout:\n  Media:\n    tab: Usługi\n")
@@ -512,6 +525,45 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("deploy and verify homepage", r.stdout)
         self.assertEqual(self.log()[-1]["result"], "merged")
         self.assertEqual(self.log()[-1]["class"], "B")
+
+    def test_class_b_needs_second_review(self):
+        """HOM-586: one PASS is not enough for class B."""
+        self.class_b("title: Homelab\n")
+        self.fixture(cezar=[review_run()])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("no Cezar pr-review-b run for PR #87", r.stdout)
+        self.assertIn("--drugi", r.stdout)
+        self.assertFalse((self.tmp / "merged").exists())
+
+    def test_class_b_second_review_failed(self):
+        self.class_b("title: Homelab\n")
+        self.fixture(cezar=[review_run(), review_run(workflow="pr-review-b", rid="r2",
+                                                     status="failed", verdict="failed")])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("Cezar pr-review-b r2000000 did not pass", r.stdout)
+
+    def test_class_b_secret_in_added_line(self):
+        self.class_b("title: Homelab\n", patch="@@ -0,0 +1 @@\n+token: ghp_" + "A1b2" * 10 + "\n")
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("second review check K2 github-token", r.stdout)
+        self.assertNotIn("A1b2A1b2", r.stdout)  # redacted
+
+    def test_class_b_outside_write_paths(self):
+        self.class_b("title: Homelab\n", extra=[mod("deploy/jellyfin/config/x.yaml")])
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K3 no Cezar agent has deploy/jellyfin/config/x.yaml", r.stdout)
+        self.assertNotIn("K3 no Cezar agent has deploy/homepage", r.stdout)
+
+    def test_class_b_base_rules_unreadable(self):
+        self.class_b("title: Homelab\n")
+        (self.tmp / "contents" / BASE / ".github" / "CODEOWNERS").unlink()
+        r = self.run_am()
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("K1 cannot read .github/CODEOWNERS", r.stdout)
 
     def test_class_b_refusal_end_to_end(self):
         name = "deploy/navidrome/docker-compose.yml"

@@ -9,7 +9,7 @@ stale_after: "2027-02-11"
 sources:
   - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "5f6aab2715c0"}
   - {id: c-apps, resource: "https://github.com/pawellinkshell/homelab/blob/main/deploy/pve-op/policy.toml#L30-L32", x-homelab-sha: "0949f7802690"}
-  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge#L111-L113", x-homelab-sha: "6a84442612d1"}
+  - {id: c-appstacks, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/agent/automerge#L113-L115", x-homelab-sha: "6a84442612d1"}
 ---
 # Deploying image updates: wdroz.py, renowacja, Jev
 

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Tests for scripts/agent/recenzja-b, the deterministic checks of the second review (HOM-586)."""
+import importlib.machinery
+import importlib.util
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+SCRIPT = HERE / "recenzja-b"
+_loader = importlib.machinery.SourceFileLoader("recenzja_b", str(SCRIPT))
+_spec = importlib.util.spec_from_loader("recenzja_b", _loader)
+rb = importlib.util.module_from_spec(_spec)
+_loader.exec_module(rb)
+
+CODEOWNERS = (REPO / ".github/CODEOWNERS").read_text()
+SECRETS = (REPO / "scripts/checks/check_secrets.py").read_text()
+AGENT = "name: homepage\nwrite_paths: [deploy/homepage/**, docs/homepage.md]\n"
+TOKEN = "ghp_" + "A1b2" * 10
+
+
+def reader(**extra):
+    base = {".github/CODEOWNERS": CODEOWNERS, "scripts/checks/check_secrets.py": SECRETS,
+            ".ai/cezar/services/homepage/agent.yaml": AGENT}
+    base.update(extra)
+    return lambda path: base.get(path)
+
+
+def mod(name, patch="@@ -1 +1 @@\n+ok\n", **kw):
+    return {"filename": name, "status": "modified", "patch": patch, **kw}
+
+
+class CodeownersTest(unittest.TestCase):
+    """The repo's own CODEOWNERS, matched as GitHub does (last match wins)."""
+    def owned(self, path):
+        return rb.owned(rb.codeowners_rules(CODEOWNERS), path)
+
+    def test_owner_paths(self):
+        for p in ("CLAUDE.md", "deploy/x/CLAUDE.md", ".claude/hooks/a.py", "a/.claude/b",
+                  ".ai/cezar/workflows/pr-review.yaml", ".github/workflows/x.yml",
+                  "scripts/agent/automerge", "scripts/agent/test_automerge.py",
+                  "scripts/checks/check_okf.py", "deploy/smoke/x.sh", "renovate.json"):
+            self.assertTrue(self.owned(p), p)
+
+    def test_free_paths(self):
+        for p in ("docs/x.md", "README.md", ".ai/okf/pr-review.md", ".ai/cezar/services/a/card.md",
+                  ".ai/cezar/services/a/events.yaml", "scripts/agent/test_pr_review.py",
+                  "deploy/homepage/config/settings.yaml", "scripts/audyt/x.py"):
+            self.assertFalse(self.owned(p), p)
+
+    def test_agent_yaml_is_owned(self):
+        # .ai/ is owned; only cards and events are freed again
+        self.assertTrue(self.owned(".ai/cezar/services/a/agent.yaml"))
+        self.assertTrue(self.owned(".ai/okf/policies/x.md"))
+
+
+class FindingsTest(unittest.TestCase):
+    def test_clean_class_b_passes(self):
+        files = [mod("deploy/homepage/config/a.yaml"), mod("docs/homepage.md")]
+        self.assertEqual(rb.findings(files, reader(), ["homepage"]), [])
+
+    def test_owner_file_and_rename_source(self):
+        files = [mod(".claude/settings.json"),
+                 mod("docs/a.md", status="renamed", previous_filename="scripts/agent/automerge")]
+        out = rb.findings(files, reader(), ["homepage"])
+        self.assertIn("K1 owner file (CODEOWNERS): .claude/settings.json", out)
+        self.assertIn("K1 owner file (CODEOWNERS): scripts/agent/automerge", out)
+
+    def test_secret_in_added_line_only(self):
+        out = rb.findings([mod("deploy/homepage/a.py", "@@ -1 +1 @@\n-old " + TOKEN + "\n+new\n")],
+                          reader(), ["homepage"])
+        self.assertEqual(out, [])  # a removed token is no new leak
+        out = rb.findings([mod("deploy/homepage/a.py", "@@ -0,0 +1 @@\n+t = '%s'\n" % TOKEN)],
+                          reader(), ["homepage"])
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("K2 github-token value in deploy/homepage/a.py"))
+        self.assertNotIn(TOKEN, out[0])
+
+    def test_missing_patch_fails_closed(self):
+        out = rb.findings([mod("deploy/homepage/logo.png", patch=None)], reader(), ["homepage"])
+        self.assertEqual(out, ["K2 no diff for deploy/homepage/logo.png (binary or too large): "
+                               "cannot check for secrets"])
+
+    def test_scope_write_paths(self):
+        out = rb.findings([mod("deploy/jellyfin/a.yaml"), mod("deploy/homepage/a.yaml")],
+                          reader(), ["homepage"])
+        self.assertEqual(out, ["K3 no Cezar agent has deploy/jellyfin/a.yaml in write_paths"])
+
+    def test_block_list_write_paths_fail_closed(self):
+        r = reader(**{".ai/cezar/services/homepage/agent.yaml":
+                      "write_paths:\n  - deploy/homepage/**\n"})
+        out = rb.findings([mod("deploy/homepage/a.yaml")], r, ["homepage"])
+        self.assertEqual(out, ["K3 no Cezar agent has deploy/homepage/a.yaml in write_paths"])
+
+    def test_unreadable_base_rules(self):
+        r = reader(**{".github/CODEOWNERS": None, "scripts/checks/check_secrets.py": "x = ("})
+        out = rb.findings([mod("docs/a.md")], r, [])
+        self.assertIn("K1 cannot read .github/CODEOWNERS at the base", out)
+        self.assertIn("K2 cannot load secret_values() from scripts/checks/check_secrets.py at the base", out)
+
+    def test_no_files(self):
+        self.assertEqual(rb.findings([], reader(), []), ["K0 the PR changes no files"])
+
+
+class GitModeTest(unittest.TestCase):
+    """The CLI as the `kontrole` step of pr-review-b runs it: rules from the base commit."""
+    def git(self, *a):
+        return subprocess.run(["git", "-C", str(self.d), *a], check=True, capture_output=True, text=True).stdout
+
+    def write(self, path, text):
+        p = self.d / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.write(".github/CODEOWNERS", CODEOWNERS)
+        self.write("scripts/checks/check_secrets.py", SECRETS)
+        self.write(".ai/cezar/services/homepage/agent.yaml", AGENT)
+        self.write("deploy/homepage/a.yaml", "a: 1\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        self.git("checkout", "-qb", "pr")
+
+    def run_cli(self):
+        return subprocess.run(["python3", "-I", str(SCRIPT), "--base", "main", "--head", "HEAD"],
+                              cwd=self.d, capture_output=True, text=True)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "pr")
+
+    def test_clean_pr_passes(self):
+        self.write("deploy/homepage/a.yaml", "a: 2\n")
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("1 files, PASS", r.stdout)
+
+    def test_pr_cannot_loosen_its_own_rules(self):
+        # The PR frees CODEOWNERS and adds itself to write_paths: the base rules still apply.
+        self.write(".github/CODEOWNERS", "")
+        self.write(".ai/cezar/services/homepage/agent.yaml", "write_paths: [deploy/**]\n")
+        self.write("deploy/other/x.yaml", "k: '%s'\n" % TOKEN)
+        self.commit()
+        r = self.run_cli()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("K1 owner file (CODEOWNERS): .github/CODEOWNERS", r.stdout)
+        self.assertIn("K1 owner file (CODEOWNERS): .ai/cezar/services/homepage/agent.yaml", r.stdout)
+        self.assertIn("K2 github-token value in deploy/other/x.yaml", r.stdout)
+        self.assertIn("K3 no Cezar agent has deploy/other/x.yaml in write_paths", r.stdout)
+
+    def test_bad_base_is_usage_error(self):
+        r = subprocess.run(["python3", "-I", str(SCRIPT), "--base", "nope"], cwd=self.d,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

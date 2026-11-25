@@ -10,6 +10,7 @@ Usage:
     scripts/agent/pr-review 87 --issue-file /path/HOM-86.md   # start, wait, comment
     scripts/agent/pr-review 87 --issue-file F --no-wait       # start only, print run id
     scripts/agent/pr-review --result <run-id>                 # wait, comment, print verdict
+    scripts/agent/pr-review 87 --issue-file F --drugi         # second review of a class B PR (HOM-586)
 
 --issue-file holds the Linear issue text (title, description with „Kryteria
 akceptacji”). The reviewer grades the PR against it.
@@ -85,6 +86,19 @@ def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
         err = str(e)
     if err:
         print("pr-review: ledger %s: %s" % (etype, err[:200]), file=sys.stderr)
+
+
+# HOM-586: the second, independent review of a class B PR (`--drugi`): workflow pr-review-b,
+# its own marker, commit status and run count; always a full review on a pinned model.
+SECOND_WORKFLOW = "pr-review-b"
+SECOND_MODEL = "sonnet"  # another model than the first review (opus) for an independent voice
+
+
+def use_second():
+    global WORKFLOW, MARKER, STATUS_CONTEXT
+    WORKFLOW = SECOND_WORKFLOW
+    MARKER = "<!-- cezar-pr-review-b run={run} sha={sha} verdict={verdict} -->"
+    STATUS_CONTEXT = "Cezar review B"
 
 
 def die(code, msg):
@@ -299,16 +313,19 @@ def start(number, issue_file, owner_approved=False):
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
     runs = check_limits(number, pr["headRefOid"], owner_approved)
-    header = incremental_header(runs[-1]) if runs else ""
-    vrows = matrix_rows(pr.get("files"))
-    erows = evidence_rows(pr, issue_text)
+    second = WORKFLOW == SECOND_WORKFLOW
+    header = incremental_header(runs[-1]) if runs and not second else ""
+    vrows = "" if second else matrix_rows(pr.get("files"))
+    erows = "" if second else evidence_rows(pr, issue_text)
     # No previous head SHA → no trusted header → full review; the block would only mislead.
     incremental = incremental_section(runs[-1], pr["headRefOid"]) if header else ""
+    if second:
+        title = title.replace(" review ", " review B ", 1)
     title += " run %d" % (len(runs) + 1)
     # The run worktree starts at main; the reviewer checks out the Head SHA itself.
     body = {"title": title, "task": build_task(pr, issue_text, incremental, header + vrows + erows), "workflow": WORKFLOW,
             "runner": "claude"}
-    model = review_model(pr.get("files"))
+    model = SECOND_MODEL if second else review_model(pr.get("files"))
     body["model"] = model  # HOM-178: always pinned; the run's model applies to steps without one
     run = json.loads(cezar("POST", "/runs", body))
     set_status(pr["headRefOid"], "pending", "Recenzja trwa (przebieg %s)" % run["id"][:8])
@@ -421,7 +438,7 @@ def head_of(run):
 def post_comment(number, sha, body):
     """HOM-373: at most one review comment per SHA. A repeated call (a retried `--result`)
     updates the existing marker comment instead of adding a duplicate. Returns its URL."""
-    prefix = "<!-- cezar-pr-review "
+    prefix = MARKER.split("run=")[0]  # "<!-- cezar-pr-review " or "<!-- cezar-pr-review-b "
     existing = None
     r = subprocess.run([GH, "api", "--paginate", "repos/{owner}/{repo}/issues/%d/comments" % number,
                         "--jq", ".[] | {id, html_url, body} | tojson"],
@@ -469,6 +486,8 @@ def etykiety(number, *extra):
 
 def report(run_id, comment=True):
     run = wait(run_id)
+    if run.get("workflow") == SECOND_WORKFLOW:  # `--result` of a second review (HOM-586)
+        use_second()
     sha, number = head_of(run)
     if interrupted(run):
         err = last_step(run).get("error") or "usage limit"
@@ -482,8 +501,9 @@ def report(run_id, comment=True):
     text = review_text(run["id"])
     verdict = verdict_of(run, text)
     cost = run.get("costUsd") or 0
-    body = ("**Recenzja Cezara: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
-            % ("PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
+    body = ("**%s: %s** (przebieg `%s`, commit `%s`, koszt $%.2f)\n\n%s\n\n%s"
+            % ("Druga recenzja Cezara (klasa B)" if WORKFLOW == SECOND_WORKFLOW else "Recenzja Cezara",
+               "PASS" if verdict == "pass" else "FAIL", run["id"][:8], sha[:7], cost, text,
                MARKER.format(run=run["id"], sha=sha, verdict=verdict)))
     url = None
     if comment and number:
@@ -496,7 +516,7 @@ def report(run_id, comment=True):
     # HOM-404: the review was asked for by the calling session: its RUN_STARTED is the cause
     zdarzenie("REVIEW_PASS" if verdict == "pass" else "REVIEW_FAIL", issue and issue.group(1),
               caller, przyczyna=caller and "RUN_STARTED session=%s" % caller, pr=number, sha=sha, run=run["id"],
-              cost_usd=cost)
+              cost_usd=cost, workflow=WORKFLOW)
     if comment and number:
         etykiety(number)
     print(body)
@@ -513,7 +533,11 @@ def main():
     ap.add_argument("--no-comment", action="store_true")
     ap.add_argument("--owner-approved", action="store_true",
                     help="the owner agreed to one more run past the limit (or on a reviewed SHA)")
+    ap.add_argument("--drugi", action="store_true",
+                    help="second, independent review of a class B PR (workflow pr-review-b, HOM-586)")
     a = ap.parse_args()
+    if a.drugi:
+        use_second()
     if a.result:
         sys.exit(report(a.result, not a.no_comment))
     if not a.pr or not a.issue_file:

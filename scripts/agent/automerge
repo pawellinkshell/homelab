@@ -78,6 +78,8 @@ KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
                                   HOME / ".config/homelab/automerge-disabled"))
 LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
+RECENZJA_B = os.environ.get("AUTOMERGE_RECENZJA_B", str(Path(__file__).resolve().parent / "recenzja-b"))
+SECOND_WORKFLOW = "pr-review-b"  # HOM-586: second, independent review of class B
 
 # Class C: only the owner merges. Keep .github/CODEOWNERS in step (test_automerge.py).
 OWNER_ONLY_PREFIXES = (
@@ -347,12 +349,12 @@ def verdict_port(run):
     return taken[-1].startswith("verdict.pass->") if taken else None
 
 
-def review_reasons(runs, number, sha, text_of=review_text):
-    """Newest pr-review run for this PR and SHA decides; it must have passed."""
-    mine = [r for r in runs if r.get("workflow") == "pr-review"
+def review_reasons(runs, number, sha, text_of=review_text, workflow="pr-review"):
+    """Newest run of `workflow` for this PR and SHA decides; it must have passed."""
+    mine = [r for r in runs if r.get("workflow") == workflow
             and task_ids(r.get("task")) == (sha, number)]
     if not mine:
-        return ["no Cezar pr-review run for PR #%d at %s" % (number, sha[:7])], None
+        return ["no Cezar %s run for PR #%d at %s" % (workflow, number, sha[:7])], None
     run = max(mine, key=lambda r: r.get("createdAt") or "")
     verdict = steps_of(run).get("verdict", {}).get("status")
     port = verdict_port(run)
@@ -360,9 +362,53 @@ def review_reasons(runs, number, sha, text_of=review_text):
     if run.get("status") == "done" and not passed and resumed_pass(run, sha, text_of):
         return [], run["id"]
     if run.get("status") != "done" or not passed:
-        return ["Cezar review %s did not pass (run %s, verdict step %s)"
-                % (run["id"][:8], run.get("status"), verdict)], run["id"]
+        return ["Cezar %s %s did not pass (run %s, verdict step %s)"
+                % ("review" if workflow == "pr-review" else workflow, run["id"][:8],
+                   run.get("status"), verdict)], run["id"]
     return [], run["id"]
+
+
+def recenzja_b():
+    """scripts/agent/recenzja-b as a module (deterministic checks K1–K3, HOM-586)."""
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("recenzja_b", RECENZJA_B)
+    spec = importlib.util.spec_from_loader("recenzja_b", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def base_agents(pr):
+    """Cezar agent folders at the PR base (GitHub contents API), None when unreadable."""
+    r = call([GH, "api", "repos/{owner}/{repo}/contents/.ai/cezar/services?ref=%s"
+              % pr.get("baseRefOid")])
+    if r.returncode or not pr.get("baseRefOid"):
+        return None
+    try:
+        return [e["name"] for e in json.loads(r.stdout) if e.get("type") == "dir"]
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def second_reasons(runs, number, sha, files, fetch, agents, text_of=review_text):
+    """HOM-586: a class B PR also needs the second, independent review: a passed
+    `pr-review-b` run for this head and no finding of the deterministic checks K1–K3, run
+    here again on the base rules (CODEOWNERS, check_secrets, agent write_paths)."""
+    out, run_id = review_reasons(runs, number, sha, text_of, workflow=SECOND_WORKFLOW)
+    if out:
+        out = [out[0] + " (second review: scripts/agent/pr-review %d --issue-file F --drugi)"
+               % number]
+    if agents is None:
+        out.append("cannot list .ai/cezar/services at the base for the write_paths check")
+        return out, run_id
+    try:
+        mod = recenzja_b()
+    except (OSError, SyntaxError) as e:
+        return out + ["cannot load %s: %s" % (RECENZJA_B, e)], run_id
+    out += ["second review check " + x for x in
+            mod.findings(files, lambda path: fetch(path, "base"), agents)]
+    return out, run_id
 
 
 def call(cmd, **kw):
@@ -462,8 +508,13 @@ def main():
 
     sha = pr["headRefOid"]
     rev, run_id = review_reasons(cezar_runs, a.pr, sha)
-    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files, fetcher(pr))
+    fetch = fetcher(pr)
+    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files, fetch)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
+    if pr_class(files) == "B":  # HOM-586: both reviews must pass
+        rev_b, entry["review_b_run"] = second_reasons(cezar_runs, a.pr, sha, files, fetch,
+                                                      base_agents(pr))
+        reasons += rev_b
     if reasons:
         print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
         for x in reasons:

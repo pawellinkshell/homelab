@@ -1,6 +1,6 @@
 # Recenzja PR przez Cezara i auto-merge
 
-Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B (stosy aplikacji w CT 101) agent merguje sam, gdy CI i recenzja przejdą. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
+Każdy PR agenta recenzuje Cezar (CT 104). PR klasy A (niskie ryzyko) i klasy B (stosy aplikacji w CT 101) agent merguje sam, gdy CI i recenzja przejdą; klasa B potrzebuje dwóch niezależnych recenzji. Resztę dalej mergujesz Ty ([HOM-86](https://linear.app/pawel-linkshell-homelab/issue/HOM-86), [HOM-132](https://linear.app/pawel-linkshell-homelab/issue/HOM-132)).
 
 ## Przepływ
 
@@ -85,7 +85,22 @@ Klasa B odmawia, gdy PR:
 
 Sam agent merguje resztę stosu: konfigurację Homepage, `hoststats`, kod i skrypty aplikacji, ich pliki konfiguracyjne i `manifest.json` (co instaluje `pve-op app-deploy`, sprawdza sam `pve-op`).
 
-Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara.
+Czego skrypt nie wykryje: szkodliwej zmiany w kodzie albo konfiguracji aplikacji. Tu strażnikiem jest recenzja Cezara, a dla klasy B także druga, niezależna recenzja (niżej).
+
+#### Druga recenzja klasy B (HOM-586)
+
+PR klasy B scala się i wdraża bez człowieka, więc jedna recenzja to za mało. `automerge` wymaga dla klasy B dwóch PASS na tym samym SHA:
+
+1. zwykłej recenzji `pr-review` (Opus, macierz kryteriów),
+2. drugiej recenzji: `scripts/agent/pr-review <PR> --issue-file F --drugi` uruchamia w Cezarze workflow `pr-review-b` (`.ai/cezar/workflows/pr-review-b.yaml`). Ma inny prompt (szuka tego, co zepsuje albo osłabi działający stos: uruchomienie, dane, ekspozycja, wycofanie, zgodność z opisem PR), inny model (Sonnet), nie czyta pierwszej recenzji i zawsze recenzuje cały PR. Komentarz w PR ma znacznik `cezar-pr-review-b`, status commita „Cezar review B”, osobny limit 5 przebiegów.
+
+W drugiej recenzji są trzy kontrole deterministyczne bez modelu, skrypt `scripts/agent/recenzja-b`. Zasady bierze zawsze z bazy (`origin/main`), nigdy z PR, więc PR nie poluzuje reguł, które go oceniają:
+
+- **K1 pliki właściciela**: żadna zmieniona ścieżka (ani źródło przeniesienia) nie ma właściciela w `.github/CODEOWNERS` (ostatni pasujący wzorzec wygrywa). To niezależne od `automerge` wyliczenie różnicy klas;
+- **K2 sekrety**: żadna dodana linia nie zawiera wartości o kształcie sekretu (`secret_values()` z `scripts/checks/check_secrets.py`); plik bez diffu (binarny, za duży) też odmawia;
+- **K3 zakres**: każda zmieniona ścieżka w `deploy/` mieści się w `write_paths` któregoś agenta usługi (`.ai/cezar/services/*/agent.yaml`).
+
+Kontrole działają dwa razy: jako krok `kontrole` przebiegu `pr-review-b` (znalezisko kończy przebieg porażką, cokolwiek napisał recenzent) i jeszcze raz w `automerge` na danych z API GitHuba. Ręcznie: `scripts/agent/recenzja-b --base origin/main --head HEAD` (kod 0 brak znalezisk, 1 znaleziska, 2 błąd).
 
 Merge to nie wdrożenie. Po merge'u klasy B skrypt wypisuje zmienione stosy, a agent wdraża te z manifestem (`ssh pve-op app-deploy <stos>`, [opis](pve-op.md#stosy-dockera-w-ct-101-app-deploy)) i sprawdza wynik. Stosy bez manifestu (`immich`, `immich-power-tools`, `beets`, `filebrowser`, `firefly`) wdrażasz jak dotąd.
 
@@ -111,7 +126,8 @@ Listy są w kodzie `automerge`, który leży w `scripts/agent/` (klasa C). Agent
 - PR jest otwarty, nie jest draftem i ma w opisie `Closes HOM-xx`,
 - GitHub Actions dla head SHA jest zielony: każdy krok ocenia najnowszy przebieg, w którym ten krok się wykonał ([HOM-236](https://linear.app/pawel-linkshell-homelab/issue/HOM-236)). Nowszy zielony przebieg zastępuje więc starszy czerwony, np. po poprawie opisu PR. Przebieg po edycji opisu sprawdza tylko opis, więc nie zakryje czerwonego kroku kodu z wcześniejszego pełnego przebiegu. Każdy niezakończony przebieg tego SHA wstrzymuje merge,
 - najnowszy przebieg Cezara `pr-review` dla tego PR i tego samego SHA skończył się (`status` `done`), a jego ścieżka w grafie (`graphState.taken`) kończy się wyjściem `pass` kroku `verdict`; sam stan kroku „done” nie wystarcza, bo w grafie krok `if` jest „done” na obu wyjściach (HOM-398). Przebieg bez ścieżki ocenia się po stanie kroku `verdict` (sprawdzane w API Cezara, nie w komentarzach PR); dla przebiegu wznowionego po limicie ta sama reguła na tekście ostatniego kroku ([wyżej](#przebieg-przerwany-limitem-użycia-hom-153)),
-- każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B.
+- każdy plik jest klasy A albo B i nie trafia żadna odmowa klasy B,
+- dla klasy B: najnowszy przebieg `pr-review-b` dla tego SHA przeszedł (ta sama reguła co wyżej) i kontrole K1–K3 nic nie znalazły ([druga recenzja](#druga-recenzja-klasy-b-hom-586)).
 
 Merge jest przypięty do sprawdzonego commita (`gh pr merge --squash --match-head-commit`). Gdy ktoś wypchnie coś po sprawdzeniu, GitHub odrzuci merge.
 
