@@ -880,6 +880,16 @@ class Balances(Sandbox):
         self.assertEqual(e.compare_balance(1210.5, "PLN", reported), (False, 10.5))    # vs booked first
         self.assertIsNone(e.compare_balance(10.0, "EUR", reported))                  # other currency
 
+    def test_compare_card(self):
+        # PKO card 2026-11-25: debt booked as +1516.70, available = limit minus debt
+        reported = [("ITBD", 1516.7, "PLN"), ("ITAV", 8483.3, "PLN")]
+        self.assertEqual(e.compare_balance(-1516.7, "PLN", reported, card=True), (True, 0.0))
+        self.assertEqual(e.compare_balance(-1500.0, "PLN", reported, card=True), (False, 16.7))
+        self.assertEqual(e.compare_balance(-1516.7, "PLN", reported), (False, -3033.4))   # old false positive
+        self.assertEqual(e.compare_balance(-20.0, "PLN", [("ITBD", -20.0, "PLN")], card=True), (True, 0.0))
+        self.assertEqual(e.compare_balance(8483.3, "PLN", reported, card=True), (False, 10000.0))  # never vs limit
+        self.assertIsNone(e.compare_balance(0.0, "PLN", [("ITAV", 100.0, "PLN")], card=True))
+
     def fakes(self, balances, current, fail=None):
         calls = []
 
@@ -914,6 +924,12 @@ class Balances(Sandbox):
         self.assertEqual(out["alior"]["rozne"], [{"konto": "Konto …9012", "koncowka": "3333",
                                                   "roznica": -10.0, "waluta": "PLN"}])
         self.assertEqual(len(calls), 4)   # one call per bank account, none for an unmapped one
+        card = {"pko": bank(accounts={"k": 721})}
+        ff_c, eb_c, _ = self.fakes({"k": [("ITBD", "1516.70"), ("ITAV", "8483.30")]}, {"721": "-1516.70"})
+        ff_card = lambda *a, **q: {"data": {"attributes": dict(ff_c(*a, **q)["data"]["attributes"],
+                                                               account_role="ccAsset")}}
+        out = e.check_balances(card, TOKEN, 1000, app_id="app", key_file=self.key_file(), ff=ff_card, eb=eb_c)
+        self.assertEqual(out["pko"], {"zgodne": 1, "rozne": [], "pominiete": 0})
         only = e.check_balances(banks, TOKEN, 1000, only=("rev",), app_id="app", key_file=self.key_file(), ff=ff, eb=eb)
         self.assertEqual(list(only), ["rev"])
 
