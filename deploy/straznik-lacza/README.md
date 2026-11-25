@@ -51,11 +51,12 @@ Drabiny `link`/`sterownik`/`usb` dla karty USB w bondzie już nie ma. W stanie �
 **Ręczny powrót na 2,5 Gb/s** (po przepięciu lub wymianie przejściówki):
 
 ```bash
-ssh pve-op run-unit pve straznik-lacza-usb-wroc.service   # HOM-649
-ssh pve-op logs pve straznik-lacza-usb-wroc.service
+# na hoście pve (agent: ścieżka 3, ssh pve-ask)
+systemctl start straznik-lacza-usb-wroc.service   # HOM-649
+journalctl -u straznik-lacza-usb-wroc.service -n 30
 ```
 
-Na hoście to samo: `systemctl start straznik-lacza-usb-wroc.service` (albo `straznik-lacza --usb-wroc`). Komenda czyści stan, wpina kartę do bonda, ustawia ją jako aktywną i przez 5 min co 10 s sprawdza: brak `Tx status -71`, brak wzrostu `Link Failure Count`, karta nadal aktywna. Przy błędzie wyjmuje kartę znowu, wraca stan „USB wyłączona” i alert (kod 1). Przez ten czas przebiegi timera są pomijane (blokada pliku).
+Albo bezpośrednio `straznik-lacza --usb-wroc`. Przez `ssh pve-op run-unit pve straznik-lacza-usb-wroc.service` zadziała dopiero po dopisaniu jednostki do `run_units` (i `read_units`) w `deploy/pve-op/policy.toml` (zmiana klasy C, scala właściciel). Komenda czyści stan, wpina kartę do bonda, ustawia ją jako aktywną i przez 5 min co 10 s sprawdza: brak `Tx status -71`, brak wzrostu `Link Failure Count`, karta nadal aktywna. Przy błędzie wyjmuje kartę znowu, wraca stan „USB wyłączona” i alert (kod 1). Przez ten czas przebiegi timera są pomijane (blokada pliku).
 
 **Metryki dla kafelka.** Co przebieg strażnik nadpisuje `/mnt/crucial/zrzuty-stan/lacze.json` (`644`, bez sekretów): dla każdej karty rola, nośna, prędkość, czy w bondzie i aktywna, `Link Failure Count`, liczba `Tx status -71` z 2 min, liczniki `rx/tx_bytes`, `rx/tx_errors`, `rx/tx_dropped`, `carrier_changes`; do tego `primary_reselect`, aktywna karta i stan „USB wyłączona”. Czyta go kafelek Homepage przez `metryki-stan` (CT 101). Brak katalogu (dysk Crucial odłączony) daje jeden wpis w dzienniku na dobę.
 
