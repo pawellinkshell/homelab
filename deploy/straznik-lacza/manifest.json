@@ -1,10 +1,10 @@
 {
-  "description": "straznik-lacza on pve (HOM-475): every minute pings the router through vmbr0; after 3 failed runs logs the NIC state and recovers the vmbr0 bridge port step by step (ip link down/up, USB driver unbind/bind, USB re-authorize), with cooldowns and a daily cap; never reboots the host.",
+  "description": "straznik-lacza on pve (HOM-475, HOM-649): every minute pings the router through vmbr0; a failing bond primary (USB: Tx status -71 burst, Link Failure Count growth, backup active) is taken out of bond0 once with one alert and returns only via straznik-lacza-usb-wroc.service; other ports get the ip link / driver / USB recovery ladder with cooldowns and a daily cap; never reboots the host.",
   "targets": ["pve"],
   "files": [
     {"src": "straznik-lacza", "dest": "/usr/local/sbin/straznik-lacza", "mode": "0755"},
     {"src": "straznik-lacza.service", "dest": "/etc/systemd/system/straznik-lacza.service", "mode": "0644"},
-    {"src": "straznik-lacza.timer", "dest": "/etc/systemd/system/straznik-lacza.timer", "mode": "0644",
-     "enable": ["straznik-lacza.timer"]}
+    {"src": "straznik-lacza-usb-wroc.service", "dest": "/etc/systemd/system/straznik-lacza-usb-wroc.service", "mode": "0644"},
+    {"src": "straznik-lacza.timer", "dest": "/etc/systemd/system/straznik-lacza.timer", "mode": "0644", "enable": ["straznik-lacza.timer"]}
   ]
 }

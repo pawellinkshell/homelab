@@ -22,28 +22,50 @@ wpisanej w kodzie. Port spoza USB (np. wbudowana karta Intel) dostaje tylko krok
 
 Bond (HOM-478): gdy portem mostka jest bond (`bond-slaves`, `bond-primary`), kartami są jego
 porty. Bond active-backup z monitorem ARP sam przełącza ruch na kartę zapasową, więc router
-dalej odpowiada; strażnik traktuje wtedy „aktywna karta ≠ bond-primary” jak awarię karty
-podstawowej: po PROG przebiegach naprawia tylko ją (tą samą drabiną), ruch idzie zapasową.
-Po naprawie bond sam wraca na kartę podstawową (primary_reselect always).
+dalej odpowiada.
 
-Kod wyjścia: 0 = łącze OK, 1 = brak odpowiedzi routera, 2 = błąd konfiguracji (brak mostka
-albo portów), 3 = router odpowiada, ale przez kartę zapasową bonda.
+Wadliwa karta podstawowa (HOM-649, decyzja właściciela 25.11): 25.11.2026 karta USB sypała
+`Tx status -71`, bond (primary_reselect always) co chwilę wracał na nią i przy przełączeniu
+gubił obie karty: łącze zrywało się co kilka sekund. Dlatego karta podstawowa bonda nie dostaje
+już drabiny ani ponownego wpięcia. Problem z nią to:
+  - co najmniej PROG_TX71 wpisów `<karta>: Tx status -71` w dzienniku jądra z OKNO_TX71_S,
+  - wzrost jej `Link Failure Count` (/proc/net/bonding/<bond>) o PROG_LFC od poprzedniego
+    przebiegu,
+  - PROG kolejnych przebiegów z aktywną kartą zapasową (kod 3 do tego czasu).
+Wtedy strażnik wyjmuje ją z bonda (`-<karta>` do bonding/slaves; tylko gdy inna karta bonda ma
+nośną), zapisuje w stanie `usb_wylaczona` i raz wysyła alert (webhook HA z pliku WEBHOOK).
+W tym stanie: router odpowiada = kod 0 i cisza; gdy karta wróci do bonda (restart, ifreload),
+strażnik wyjmuje ją znowu; drabina dotyczy tylko pozostałych kart. Strażnik ustawia też
+primary_reselect=failure, żeby bond nie wracał sam na kartę podstawową.
+Powrót tylko ręcznie: `straznik-lacza --usb-wroc` (jednostka straznik-lacza-usb-wroc.service):
+czyści stan, wpina kartę, ustawia ją aktywną i przez OBSERWACJA_S patrzy na -71, licznik
+awarii i aktywną kartę; przy błędzie wyjmuje ją znowu (kod 1).
+
+Kod wyjścia: 0 = łącze OK (także na karcie zapasowej, gdy podstawowa jest wyłączona), 1 = brak
+odpowiedzi routera, 2 = błąd konfiguracji (brak mostka albo portów), 3 = router odpowiada, ale
+przez kartę zapasową bonda (zanim strażnik wyłączy kartę podstawową).
 Stan: /var/lib/straznik-lacza/stan.json.
   straznik-lacza            jeden przebieg (timer)
   straznik-lacza --proba    sprawdzenie bez naprawy i bez zapisu stanu
   straznik-lacza --stan     wypisz stan
+  straznik-lacza --usb-wroc ręczny powrót na kartę podstawową bonda (HOM-649)
 """
 import datetime as dt
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.request
 
 MOST = os.environ.get("STRAZNIK_MOST", "vmbr0")
 INTERFACES = os.environ.get("STRAZNIK_INTERFACES", "/etc/network/interfaces")
 SYS = os.environ.get("STRAZNIK_SYS", "/sys")
 STAN = os.environ.get("STRAZNIK_STAN", "/var/lib/straznik-lacza/stan.json")
+PROC = os.environ.get("STRAZNIK_PROC", "/proc")
+METRYKI = os.environ.get("STRAZNIK_METRYKI", "/mnt/crucial/zrzuty-stan/lacze.json")  # kafelek Homepage
+WEBHOOK = os.environ.get("STRAZNIK_WEBHOOK", "/etc/straznik-lacza/webhook")   # adres webhooka HA (właściciel)
 CELE = ["192.168.51.1"]        # router; adresy na tym samym hoście (AdGuard .13) nic nie mówią o karcie
 PROG = 3                       # kolejne nieudane przebiegi (co minutę) przed pierwszą naprawą
 KROKI = ["link", "sterownik", "usb"]
@@ -52,6 +74,11 @@ PRZERWA_DRABINY_S = 3600       # po ostatnim kroku: kolejna drabina dopiero po g
 LIMIT_DZIENNY = 6              # akcji naprawczych na dobę (lokalną)
 CZEKAJ_NA_KARTE_S = 30         # po unbind/authorized: ile czekać, aż interfejs wróci
 HISTORIA = 20                  # ile ostatnich przerw trzymać w stanie
+OKNO_TX71_S = 120              # HOM-649: okno dziennika jądra dla `Tx status -71`
+PROG_TX71 = 10                 # tyle -71 w oknie = karta wadliwa (zdrowa: 0 przez 3 dni)
+PROG_LFC = 3                   # wzrost Link Failure Count karty między przebiegami
+OBSERWACJA_S = 300             # --usb-wroc: jak długo patrzeć na kartę po wpięciu
+CO_S = 10                      # --usb-wroc: co ile sprawdzać
 
 sleep = time.sleep
 
@@ -354,6 +381,9 @@ def przebieg(stan, teraz, porty, ok, proba=False, zapasowe=False):
     if stan["bledy"] < PROG:
         log(4, f"{opis_bledu} ({stan['bledy']}/{PROG})")
         return blad
+    if zapasowe:   # HOM-649: karty podstawowej nie naprawiamy; po PROG wyłącza ją main()
+        log(4, f"{opis_bledu} ({stan['bledy']} sprawdzeń)")
+        return blad
     krok = nastepny_krok(stan, teraz)
     if krok is None:
         if stan["bledy"] % 30 == 0:
@@ -384,6 +414,232 @@ def przebieg(stan, teraz, porty, ok, proba=False, zapasowe=False):
     return blad
 
 
+# --- karta podstawowa bonda (HOM-649) ------------------------------------------------------
+
+def tx71(port, od):
+    """Liczba wpisów `<port>: Tx status -71` w dzienniku jądra od czasu `od`."""
+    rc, out = run(["journalctl", "-k", "--no-pager", "-q", "-o", "cat", "--since", f"@{int(od)}"], timeout=30)
+    if rc != 0:
+        return 0
+    return sum(1 for l in out.splitlines() if port in l and "Tx status -71" in l)
+
+
+def liczniki_awarii(bond):
+    """{karta: Link Failure Count} z /proc/net/bonding/<bond>."""
+    wynik, karta = {}, None
+    try:
+        with open(os.path.join(PROC, "net", "bonding", bond)) as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k.strip() == "Slave Interface":
+                    karta = v.strip()
+                elif k.strip() == "Link Failure Count" and karta and v.strip().isdigit():
+                    wynik[karta] = int(v.strip())
+    except OSError:
+        pass
+    return wynik
+
+
+def bond_plik(bond, nazwa):
+    return sciezka("class", "net", bond, "bonding", nazwa)
+
+
+def reselect_failure(bond):
+    """primary_reselect=failure: bond nie wraca sam na kartę podstawową."""
+    try:
+        with open(bond_plik(bond, "primary_reselect")) as f:
+            if f.read().split()[0] == "failure":
+                return
+        zapisz_sys(bond_plik(bond, "primary_reselect"), "failure")
+        log(4, f"{bond}: primary_reselect ustawione na failure (HOM-649)")
+    except (OSError, IndexError) as e:
+        log(4, f"{bond}: nie da się ustawić primary_reselect: {e}")
+
+
+def zapasowa_z_nosna(karty, primary):
+    return [k for k in karty if k != primary and nosna(k)]
+
+
+def wyjmij(port, bond):
+    """Karta poza bondem (bonding/slaves -<karta>); brak karty albo już poza bondem = nic."""
+    if not (istnieje(port) and w_moscie(port, bond)):
+        return False
+    zapisz_sys(bond_plik(bond, "slaves"), f"-{port}")
+    return True
+
+
+def alert(tytul, tresc):
+    """Jeden POST do webhooka HA (ten sam szablon co alert Gatusa). False = nie wysłano."""
+    try:
+        with open(WEBHOOK) as f:
+            url = f.read().strip()
+    except OSError:
+        log(4, f"alert: brak {WEBHOOK}, zostaje wpis w dzienniku")
+        return False
+    if not url.startswith(("http://", "https://")):
+        log(4, f"alert: {WEBHOOK} nie zawiera adresu http(s)")
+        return False
+    dane = json.dumps({"title": tytul, "message": tresc, "url": ""}).encode()
+    req = urllib.request.Request(url, data=dane, method="POST", headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return 200 <= r.status < 300
+    except OSError as e:
+        log(4, f"alert: webhook nie przyjął: {e}")
+        return False
+
+
+def wylacz_podstawowa(stan, teraz, primary, bond, karty, powod):
+    """Wyjmuje kartę podstawową z bonda, zapisuje stan i raz alarmuje. False = brak zapasowej."""
+    zapas = zapasowa_z_nosna(karty, primary)
+    if not zapas:
+        log(3, f"{primary}: {powod}, ale żadna inna karta {bond} nie ma nośnej; zostawiam")
+        return False
+    diagnostyka([primary, *zapas])
+    try:
+        wyjeta = wyjmij(primary, bond)
+    except OSError as e:
+        log(3, f"{primary}: nie da się wyjąć z {bond}: {e}")
+        return False
+    stan["usb_wylaczona"] = {"karta": primary, "od": czas(teraz), "powod": powod}
+    for k in ("bledy", "od", "krok", "kroki", "ostatnia_akcja", "zapasowa"):
+        stan.pop(k, None)
+    tresc = (f"Karta {primary}: {powod}. {'Wyjęta z' if wyjeta else 'Poza'} {bond}, ruch idzie "
+             f"przez {', '.join(zapas)}. Powrót tylko ręcznie, na hoście: systemctl start "
+             f"straznik-lacza-usb-wroc.service (HOM-649).")
+    log(3, f"USB wyłączona: {tresc}")
+    stan["usb_wylaczona"]["alert"] = alert("Lenovo: karta USB wyłączona", tresc)
+    return True
+
+
+def problem_podstawowej(stan, teraz, primary, bond, zapasowe):
+    """Powód wyłączenia karty podstawowej albo None. Aktualizuje licznik awarii w stanie."""
+    powody = []
+    n = tx71(primary, teraz - OKNO_TX71_S)
+    if n >= PROG_TX71:
+        powody.append(f"{n} × Tx status -71 w {minuty(OKNO_TX71_S)}")
+    lfc = liczniki_awarii(bond).get(primary)
+    poprz = stan.get("lfc")
+    if lfc is not None:
+        if poprz is not None and lfc - poprz >= PROG_LFC:
+            powody.append(f"Link Failure Count {poprz} → {lfc}")
+        stan["lfc"] = lfc
+    if zapasowe and stan.get("bledy", 0) >= PROG:
+        powody.append(f"aktywna karta zapasowa od {czas(stan.get('od', teraz))}")
+    return "; ".join(powody) or None
+
+
+def odczyt(*czesci):
+    try:
+        with open(sciezka(*czesci)) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def liczba(*czesci):
+    v = odczyt(*czesci)
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+STATYSTYKI = ("rx_bytes", "tx_bytes", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "carrier_changes")
+
+
+def zapisz_metryki(stan, teraz, karty, bond, primary, kod):
+    """Stan kart dla kafelka Homepage (HOM-649): bez sekretów, nadpisywany co przebieg.
+    Brak katalogu (np. dysk Crucial odłączony) = tylko wpis w dzienniku raz na dobę."""
+    lfc = liczniki_awarii(bond) if bond else {}
+    aktywna = aktywna_karta(bond) if bond else None
+    wyl = (stan.get("usb_wylaczona") or {}).get("karta")
+    wynik = []
+    for k in karty:
+        usb = usb_karty(k) or stan.get("usb", {}).get(k)
+        wpis = {"karta": k, "rola": ("podstawowa" if k == primary else "zapasowa") if bond else "port mostka",
+                "usb": bool(usb), "istnieje": istnieje(k), "nosna": nosna(k),
+                "predkosc_mbps": liczba("class", "net", k, "speed"),
+                "w_bondzie": w_moscie(k, bond) if bond else None, "aktywna": aktywna == k if bond else None,
+                "wylaczona": k == wyl, "link_failure_count": lfc.get(k),
+                "tx71_2min": tx71(k, teraz - OKNO_TX71_S) if usb and istnieje(k) else None}
+        for st in STATYSTYKI:
+            wpis[st] = liczba("class", "net", k, "statistics", st) if st != "carrier_changes" \
+                else liczba("class", "net", k, "carrier_changes")
+        wynik.append(wpis)
+    dane = {"ts": int(teraz), "czas": czas(teraz), "kod": kod, "bond": bond,
+            "primary_reselect": (odczyt("class", "net", bond, "bonding", "primary_reselect") or "").split(" ")[0] or None
+            if bond else None,
+            "aktywna": aktywna, "usb_wylaczona": stan.get("usb_wylaczona"), "ostatni_ok": stan.get("ostatni_ok"),
+            "karty": wynik}
+    try:
+        os.makedirs(os.path.dirname(METRYKI), exist_ok=True)
+        tmp = METRYKI + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(dane, f, ensure_ascii=False, indent=1)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, METRYKI)
+        stan.pop("metryki_blad", None)
+    except OSError as e:
+        dzien = dt.date.fromtimestamp(teraz).isoformat()
+        if stan.get("metryki_blad") != dzien:
+            log(4, f"metryki: nie da się zapisać {METRYKI}: {e}")
+            stan["metryki_blad"] = dzien
+
+
+def zablokuj(czekaj=False):
+    """Wyłączność strażnika i ręcznego powrotu. None = zajęte."""
+    os.makedirs(os.path.dirname(STAN), exist_ok=True)
+    f = open(STAN + ".lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if czekaj else fcntl.LOCK_NB))
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def usb_wroc(bond, primary, karty):
+    """Ręczny powrót na kartę podstawową bonda: wpięcie, aktywna, obserwacja."""
+    if not istnieje(primary):
+        log(3, f"--usb-wroc: {primary} nie istnieje (podłącz kartę)")
+        return 2
+    stan = wczytaj()
+    stan.pop("usb_wylaczona", None)
+    stan.pop("lfc", None)
+    zapisz(stan)
+    start = time.time()
+    dolacz(primary, bond)
+    for _ in range(15):
+        if nosna(primary):
+            break
+        sleep(1)
+    try:
+        zapisz_sys(bond_plik(bond, "active_slave"), primary)
+    except OSError as e:
+        log(4, f"--usb-wroc: nie da się ustawić aktywnej {primary}: {e}")
+    lfc0 = liczniki_awarii(bond).get(primary)
+    log(4, f"--usb-wroc: {primary} w {bond}, aktywna; obserwacja {minuty(OBSERWACJA_S)}")
+    for _ in range(max(1, OBSERWACJA_S // CO_S)):
+        sleep(CO_S)
+        powody = []
+        n = tx71(primary, start)
+        if n:
+            powody.append(f"{n} × Tx status -71 po powrocie")
+        lfc = liczniki_awarii(bond).get(primary)
+        if lfc is not None and lfc0 is not None and lfc - lfc0 >= 1:
+            powody.append(f"Link Failure Count {lfc0} → {lfc}")
+        if aktywna_karta(bond) != primary:
+            powody.append(f"aktywna karta {aktywna_karta(bond) or 'brak'}")
+        if powody:
+            stan = wczytaj()
+            if wylacz_podstawowa(stan, time.time(), primary, bond, karty, "; ".join(powody)):
+                zapisz(stan)
+            return 1
+    log(4, f"--usb-wroc: {primary} działa {minuty(OBSERWACJA_S)} bez błędów; ruch idzie nią")
+    return 0
+
+
 def main(argv):
     if "--stan" in argv:
         print(json.dumps(wczytaj(), ensure_ascii=False, indent=1))
@@ -399,10 +655,32 @@ def main(argv):
     if not porty:
         log(3, f"straznik-lacza: {MOST} nie ma bridge-ports w {INTERFACES}")
         return 2
+    wroc = "--usb-wroc" in argv
+    if wroc and not (bond and primary):
+        log(3, "--usb-wroc: brak bonda z bond-primary")
+        return 2
+    blokada = None if proba else zablokuj(czekaj=wroc)
+    if not proba and blokada is None:
+        log(6, "trwa ręczny powrót karty (--usb-wroc); pomijam przebieg")
+        return 0
+    if wroc:
+        return usb_wroc(bond, primary, porty)
     stan = wczytaj()
+    teraz = time.time()
+    if bond and primary and not proba:
+        reselect_failure(bond)
+    wylaczona = bond and primary and (stan.get("usb_wylaczona") or {}).get("karta") == primary
+    if wylaczona:
+        if not proba and istnieje(primary) and w_moscie(primary, bond):
+            try:
+                wyjmij(primary, bond)
+                log(4, f"{primary} wróciła do {bond} (restart, ifreload?); stan „USB wyłączona”: wyjmuję")
+            except OSError as e:
+                log(3, f"{primary}: nie da się wyjąć z {bond}: {e}")
+        porty = [p for p in porty if p != primary]
     ok = lacze_ok()
     zapasowe = False
-    if ok and bond and primary:
+    if ok and bond and primary and not wylaczona:
         aktywna = aktywna_karta(bond)
         if aktywna is not None and aktywna != primary:
             zapasowe, ok, porty = True, False, [primary]
@@ -411,11 +689,20 @@ def main(argv):
             stan["zapasowa"] = aktywna
     if ok:
         stan.pop("zapasowa", None)
-    kod = przebieg(stan, time.time(), porty, ok, proba, zapasowe)
+    kod = przebieg(stan, teraz, porty, ok, proba, zapasowe)
+    if bond and primary and not wylaczona:
+        powod = problem_podstawowej(stan, teraz, primary, bond, zapasowe)
+        if powod and proba:
+            log(4, f"--proba: wyłączyłbym {primary}: {powod}")
+        elif powod:
+            karty = list(MISTRZ)
+            if wylacz_podstawowa(stan, teraz, primary, bond, karty, powod):
+                kod = 0 if lacze_ok() else 1
     if proba:
         log(6, f"--proba: łącze {'OK' if kod == 0 else 'ZAPASOWE' if kod == 3 else 'BRAK'}; porty {porty}; "
-               f"USB {[usb_karty(p) for p in porty]}")
+               f"USB {[usb_karty(p) for p in porty]}; wyłączona {stan.get('usb_wylaczona')}")
     else:
+        zapisz_metryki(stan, teraz, list(MISTRZ), bond, primary, kod)
         zapisz(stan)
     return kod
 
