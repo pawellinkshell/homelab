@@ -18,7 +18,7 @@ poczty, banku, terminów, zrzutów i zdrowia czytają tę kopię jak dawniej mon
 
 Zdrowie (HOM-278): GET /api/zdrowie — ostatnie udane pobranie z każdego źródła.
 Zrzuty baz przed kopią poza domem (HOM-250): GET /api/zrzuty. Kopia poza domem (HOM-251):
-GET /api/poza-domem. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczyt i progi co linia kopii w /api/summary.
+GET /api/poza-domem. Karty sieciowe Lenovo (HOM-649): GET /api/lacze. Ostatni vzdump (HOM-444): GET /api/vzdump — ten sam odczyt i progi co linia kopii w /api/summary.
 Podsumowanie (HOM-138): GET /api/summary — jedna linia na obszar (hosty, sieć, kopia, aktualizacje,
 poczta) dla kafelka „Stan homelabu” i liczniki dla pozycji menu panelu.
 
@@ -62,7 +62,7 @@ from dziedziny.aktualizacje import (  # noqa: E402
     REPORT_MAX, REPORT_SOURCES, UPDATE_TILES, details_html, render_apps, render_systems, render_updates,
     save_report, updates_collector)
 from dziedziny.hosty import (  # noqa: E402
-    BATT_LOW, DISK_CRIT, DISK_WARN, HOSTS, LATENCY_WARN, TEMP_HOT, TEMP_WARM, collector, render, router_render)
+    BATT_LOW, DISK_CRIT, DISK_WARN, HOSTS, LATENCY_WARN, TEMP_HOT, TEMP_WARM, collector, nic_render, render, router_render)
 from dziedziny.kopie import (  # noqa: E402
     ASUS_PORTS, asus_availability, asus_gatus_pusher, dumps_render, host_rows, offsite_render, pbs_collector, pbs_group, pbs_render)
 from dziedziny.podsumowanie import (  # noqa: E402
@@ -124,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, fin_loans(), cors(self.headers.get("Origin")))
         if parts == ["api", "finanse", "kredyty", "razem"]:
             return self._send(200, fin_loans_summary())
+        if parts == ["api", "lacze"]:
+            # metryki kart sieciowych Lenovo (HOM-649): rozwijane listy wstawia custom.js, więc CORS
+            return self._send(200, nic_render(), cors(self.headers.get("Origin")))
         if parts == ["api", "zrzuty"]:
             return self._send(200, dumps_render())
         if parts == ["api", "zdrowie"]:

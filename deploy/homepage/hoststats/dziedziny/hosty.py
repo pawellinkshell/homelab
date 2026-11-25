@@ -1,5 +1,6 @@
 """Hosty PVE i router (HOM-35): Glances i API PVE co minutę, historia temperatury i baterii; GET /api/<host>, /api/router."""
 import base64
+import json
 import os
 import socket
 import struct
@@ -19,6 +20,8 @@ HOSTS = {
         "token": ("HOMEPAGE_VAR_PVE_TOKEN_ID", "HOMEPAGE_VAR_PVE_TOKEN_SECRET"),
         "data_mount": "/mnt/crucial",
         "uplink": ("enx6c1ff7d340ad", 2500, "USB 2,5 GbE"),  # interfejs, oczekiwane Mb/s, opis
+        # bond0 = USB 2,5 GbE (podstawowa) + nic1 1 GbE (zapasowa); stan obu kart: lacze.json (HOM-649)
+        "nics": True,
         "sleeps": False,
     },
     "asus": {
@@ -438,6 +441,137 @@ def guests_label(vms, cts):
     return " i ".join(parts) + " — " + tail
 
 
+# --- karty sieciowe Lenovo (HOM-649) --------------------------------------------------
+# straznik-lacza na pve zapisuje co minutę /mnt/crucial/zrzuty-stan/lacze.json (stan każdej karty
+# bonda, bez sekretów); metryki-stan w CT 101 udostępnia plik, stan_collector kopiuje go tutaj.
+# Kafelek: pola karta_1/karta_2 (podstawowa pierwsza); lista metryk: GET /api/lacze (custom.js).
+
+NIC_FILE = os.path.join(os.environ.get("HOSTSTATS_ZRZUTY", "/zrzuty-stan"), "lacze.json")
+NIC_STALE = 10 * 60  # s — strażnik pisze co minutę; starszy plik = strażnik nie działa
+NIC_SLOTS = 2
+
+
+def nic_json():
+    try:
+        with open(NIC_FILE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) and isinstance(d.get("karty"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _nic_order(d):
+    return sorted((k for k in d["karty"] if isinstance(k, dict) and k.get("karta")),
+                  key=lambda k: (k.get("rola") != "podstawowa", k["karta"]))
+
+
+def bytes_txt(b):
+    if b is None:
+        return "—"
+    for unit, div in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6)):
+        if b >= div:
+            return f"{num(b / div, 1)} {unit}"
+    return f"{num(b / 1e3, 1)} kB"
+
+
+def _off_since(od):
+    """„ od HH:MM” z usb_wylaczona.od: strażnik pisze napis "%Y-%m-%d %H:%M:%S"."""
+    if isinstance(od, (int, float)):
+        return f" od {hhmm(od)}"
+    if isinstance(od, str) and len(od) >= 16 and od[13:14] == ":":
+        return f" od {od[11:16]}"
+    return ""
+
+
+def nic_line(k, d):
+    """Jedna linia kafelka dla karty: ikona, stan w bondzie, prędkość, nazwa."""
+    name = f"{k['karta']} ({'USB, ' if k.get('usb') else ''}{k.get('rola') or 'karta'})"
+    sp = k.get("predkosc_mbps")
+    sp_txt = f" · {speed_txt(sp)}" if sp and sp > 0 else ""
+    off = d.get("usb_wylaczona") or {}
+    if k.get("wylaczona"):
+        since = _off_since(off.get("od"))
+        return f"🔴 wyłączona po awarii{since} — powrót tylko ręcznie · {name}"
+    if not k.get("istnieje"):
+        return f"🔴 brak karty (odłączona?) · {name}"
+    if not k.get("nosna"):
+        return f"🔴 brak nośnej (kabel?) · {name}"
+    tx71 = k.get("tx71_2min") or 0
+    warn = f" · ⚠ {tx71} × Tx -71 w 2 min" if tx71 else ""
+    if k.get("aktywna"):
+        icon = "🟡" if tx71 or (k.get("rola") == "zapasowa") else "🟢"
+        return f"{icon} aktywna{sp_txt}{warn} · {name}"
+    if k.get("w_bondzie") is False:
+        return f"🟡 poza bondem{sp_txt}{warn} · {name}"
+    return f"{'🟡' if tx71 else '⚪'} czeka w rezerwie{sp_txt}{warn} · {name}"
+
+
+def nic_fields(now=None):
+    """Pola karta_1..karta_N kafelka Lenovo; brak lub stary plik = jedna linia z przyczyną."""
+    now = time.time() if now is None else now
+    d = nic_json()
+    out = {f"karta_{i + 1}": "—" for i in range(NIC_SLOTS)}
+    if not d:
+        out["karta_1"] = "— brak lacze.json (strażnik łącza nie zapisał stanu kart)"
+        return out
+    if now - (d.get("ts") or 0) > NIC_STALE:
+        out["karta_1"] = f"🟡 stan kart sprzed {duration(now - (d.get('ts') or 0))} — strażnik łącza nie działa?"
+        return out
+    for i, k in enumerate(_nic_order(d)[:NIC_SLOTS]):
+        out[f"karta_{i + 1}"] = nic_line(k, d)
+    return out
+
+
+def nic_render(now=None):
+    """GET /api/lacze: rozwijana lista metryk każdej karty (custom.js, HOM-649)."""
+    now = time.time() if now is None else now
+    d = nic_json()
+    if not d:
+        return {"ok": False, "karty": [], "powod": "brak lacze.json"}
+    age = now - (d.get("ts") or 0)
+
+    def yn(v):
+        return "—" if v is None else ("tak" if v else "nie")
+
+    def n(v):
+        return "—" if v is None else num(v)
+
+    cards = []
+    for k in _nic_order(d):
+        tx71, lfc = k.get("tx71_2min"), k.get("link_failure_count")
+        err = (k.get("rx_errors") or 0) + (k.get("tx_errors") or 0)
+        rows = [
+            ("Rola w bondzie", k.get("rola") or "—", 0),
+            ("Karta istnieje", yn(k.get("istnieje")), 0 if k.get("istnieje") else 2),
+            ("Nośna (kabel, link)", yn(k.get("nosna")), 0 if k.get("nosna") else 2),
+            ("Prędkość", speed_txt(k["predkosc_mbps"]) if (k.get("predkosc_mbps") or 0) > 0 else "—", 0),
+            ("W bondzie", yn(k.get("w_bondzie")), 1 if k.get("w_bondzie") is False else 0),
+            ("Aktywna (niesie ruch)", yn(k.get("aktywna")), 0),
+            ("Wyłączona przez strażnika", yn(k.get("wylaczona")), 2 if k.get("wylaczona") else 0),
+            ("Link Failure Count (od startu)", n(lfc), 0),
+            ("Błędy USB Tx -71 (2 min)", n(tx71) if k.get("usb") else "nie dotyczy", 2 if (tx71 or 0) >= 10 else (1 if tx71 else 0)),
+            ("Zmiany nośnej (od startu)", n(k.get("carrier_changes")), 0),
+            ("Odebrane", bytes_txt(k.get("rx_bytes")), 0),
+            ("Wysłane", bytes_txt(k.get("tx_bytes")), 0),
+            ("Błędy odbioru / wysyłania", f"{n(k.get('rx_errors'))} / {n(k.get('tx_errors'))}", 1 if err else 0),
+            ("Odrzucone odbiór / wysyłka", f"{n(k.get('rx_dropped'))} / {n(k.get('tx_dropped'))}", 0),
+        ]
+        cards.append({"karta": k["karta"], "tytul": nic_line(k, d),
+                      "metryki": [{"etykieta": a, "wartosc": b, "poziom": c} for a, b, c in rows]})
+    off = d.get("usb_wylaczona") or {}
+    bond = [
+        ("Aktywna karta", d.get("aktywna") or "—", 0),
+        ("Powrót na podstawową", d.get("primary_reselect") or "—", 0 if d.get("primary_reselect") == "failure" else 1),
+        ("Karta wyłączona", f"{off.get('karta')} · {off.get('powod') or ''}".strip(" ·") if off else "brak", 2 if off else 0),
+        ("Kod strażnika", n(d.get("kod")), 0 if d.get("kod") in (0, None) else 1),
+        ("Odczyt", f"{d.get('czas') or hhmm(d.get('ts') or 0)} ({duration(age)} temu)", 1 if age > NIC_STALE else 0),
+    ]
+    if off:
+        bond.append(("Powrót ręczny", "na hoście pve: systemctl start straznik-lacza-usb-wroc.service", 0))
+    return {"ok": age <= NIC_STALE, "bond": d.get("bond"), "karty": cards,
+            "bond_metryki": [{"etykieta": a, "wartosc": b, "poziom": c} for a, b, c in bond]}
+
+
 def render(host):
     cfg = HOSTS[host]
     with LOCK:
@@ -488,4 +622,6 @@ def render(host):
         out["czas_na_baterii"] = runtime_label(None, False, None) if not rate_row else (
             f"ok. {duration(max(0.0, 100 - BATT_CUTOFF) / rate_row[1] * 3600)} od pełnej · pomiar {when(rate_row[0])}")
         out["stan"] = stan
+    if cfg.get("nics"):  # karty z pliku strażnika — widoczne też, gdy Glances milczy
+        out.update(nic_fields())
     return out
