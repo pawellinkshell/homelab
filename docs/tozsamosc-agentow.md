@@ -45,7 +45,7 @@ Sprawdzone 25 listopada 2026 r. (zapytanie `viewer` kluczem z CT 103, bez czytan
 **Decyzja: jedna aplikacja OAuth Lineara „Agenci homelab” z autoryzacją `actor=app`, nie osobne konto i nie kolejne klucze osobiste.**
 
 - Rozróżnialny autor: komentarze i zgłoszenia mają autora „Agenci homelab”, nie właściciela. Aplikacja nie zajmuje miejsca użytkownika w planie.
-- Rola w podpisie: przy zapisie `scripts/agent/linear` podaje `createAsUser` (np. „Sesja CT 103”, „Nadzorca”, „Renowacja”, „pr-powiadomienia”). Osobny klucz na rolę w CT 103 nic by nie dał, bo wszystkie role działają jako jedno konto OS `claude` i czytają ten sam katalog (T1, [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)); gdy role dostaną osobne konta OS, dostaną też osobne tokeny tej samej aplikacji.
+- Rola w podpisie: przy zapisie `scripts/agent/linear` będzie podawać `createAsUser` (np. „Sesja CT 103”, „Nadzorca”, „Renowacja”, „pr-powiadomienia”). Osobny klucz na rolę w CT 103 nic by nie dał, bo wszystkie role działają jako jedno konto OS `claude` i czytają ten sam katalog (T1, [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)); gdy role dostaną osobne konta OS, dostaną też osobne tokeny tej samej aplikacji.
 - Zakres: `read,write` (bez `admin`), tylko zespół HOM.
 - CT 101 (`odsiew`) i CT 104 (`linear-eval`) przechodzą na tę samą aplikację w drugim kroku, każdy z własnym tokenem; do tego czasu zostają przy swoich kluczach.
 - Osobne konto użytkownika odrzucone: zajmuje miejsce w planie, wymaga drugiego adresu e-mail i hasła, a jego klucz nadal byłby jednym kluczem dla wszystkich ról.
