@@ -75,7 +75,7 @@ Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wie
 |---|---|---|---|
 | `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, macierz (timer i tick nadzorcy) |
 | `Token GitHub — agent CT 103` (obecny, zawężony) | Metadata: Read, Contents: Read and write, Pull requests: Read and write, Commit statuses: Read and write, Actions: Read | `~/.config/gh/hosts.yml` | sesje, `pr-powiadomienia`, `pr-review`, renowacja |
-| `Token GitHub — scalanie CT 103` | Metadata: Read, Contents: Read and write, Pull requests: Read and write | `~/.config/homelab/github-scalanie.env` (`GH_TOKEN=`) | tylko `automerge` |
+| `Token GitHub — automerge CT 103` | Metadata: Read, Contents: Read and write, Pull requests: Read and write | `~/.config/homelab/github-automerge.env` (`GH_TOKEN=`) | tylko `automerge` |
 
 Ograniczenia, które trzeba znać:
 
@@ -90,7 +90,7 @@ Ograniczenia, które trzeba znać:
 3. Tokeny zapisu i scalania to dostęp samego agenta, więc nie trafiają do kolekcji `Agenci` (karta `secrets`); właściciel zapisuje je w CT 103 sam, bez pokazywania wartości:
 
 ```bash
-read -rs T && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-scalanie.env && unset T && chmod 600 /home/claude/.config/homelab/github-scalanie.env
+read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-automerge.env) && unset T
 read -rs T && printf '%s\n' "$T" | gh auth login --with-token && unset T && gh auth status
 ```
 
