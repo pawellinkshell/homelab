@@ -14,10 +14,12 @@ an exchange or pocket row has no counterpart in the given files; --allow-unpaire
 when a deletion fails nothing is imported. Without --purge rows that are already stored (same
 external_id) are skipped, so overlapping exports can be imported again.
 """
-import collections, csv, datetime, hashlib, json, os, sys, urllib.request, urllib.error
+import collections, csv, datetime, hashlib, json, os, sys
 from decimal import Decimal
 
-API = os.environ.get("FIREFLY_URL", "http://192.168.51.12:8100") + "/api/v1"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from firefly_api import call  # noqa: E402  (HOM-632)
+
 DONE = "ZAKOŃCZONO"
 INTERNAL = ("Wymiana",)
 POCKET = "Aby wypłacić {to} z {from}"
@@ -67,18 +69,6 @@ def expected_balances(rows):
     bal = collections.defaultdict(Decimal)
     for r in rows: bal[r["_acct"]] += r["_amt"] - r["_fee"]
     return dict(bal)
-
-def call(method, path, token, body=None):
-    req = urllib.request.Request(API + path, data=json.dumps(body).encode() if body else None, method=method,
-        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
-    for attempt in range(4):
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                raw = resp.read(); return resp.status, (json.loads(raw) if raw else {})
-        except urllib.error.HTTPError as e:
-            if e.code < 500 or attempt == 3: return e.code, {"error": e.read().decode()[:300]}
-        except Exception as e:
-            if attempt == 3: return 0, {"error": str(e)}
 
 def stamp(r): return r["_when"].replace(" ", "T") + "+01:00"
 
