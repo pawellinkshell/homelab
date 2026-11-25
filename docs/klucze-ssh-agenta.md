@@ -1,0 +1,87 @@
+# Klucze SSH agenta CT 103: osobny klucz na drogę
+
+> **Stan:** 25 listopada 2026 r. Zadanie: [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) (wiersz T4 w [audycie tożsamości agentów](tozsamosc-agentow.md)). Strona to propozycja i plan; klucze jeszcze się nie zmieniły. Tylko nazwy plików, komentarze kluczy i końcówki odcisków, **bez kluczy prywatnych**.
+
+## Wniosek
+
+Audyt zakładał jeden klucz dla wszystkich dróg. Sprawdzenie `~/.ssh/` w CT 103 pokazało, że **`pve-op`, pas 2 i pas 3 mają już osobne klucze** z komentarzem roli. Wspólny jest jeden klucz, `id_ed25519`, i to on jest prawdziwą luką:
+
+- otwiera konto `claude` w **CT 101 i CT 109**; w obu kontach grupa `docker` daje praktycznie roota w kontenerze, czyli wszystkie pliki `.env` stosów;
+- w CT 101 nie ma żadnych ograniczeń (bez `from=`, bez wymuszonego polecenia);
+- używają go i sesje agenta (dowolna diagnoza), i timery (wdrożenia Renovate co 30 min, testy działania, sprzątanie, odczyty dzienników). Log `sshd` w CT 101 pokazuje ten sam odcisk dla każdej z tych ról.
+
+## Stan kluczy (25.11)
+
+| Plik w CT 103 | Komentarz | Alias w `~/.ssh/config` | Konto docelowe | Ograniczenia na hoście |
+|---|---|---|---|---|
+| `id_ed25519` | `claude@ct103-homelab-agent` | `docker` (CT 101), `krytyczne` (CT 109) | `claude`, grupa `docker` | CT 101: brak. CT 109: `from="192.168.51.15"`, bez przekazywania agenta i X11 |
+| `id_ed25519_hosts` | `claude@ct103-hosts` | `pve`, `asus` (pas 2) | `claude`, polecenia przez claude-gate | po stronie właściciela ([claude-gate](claude-gate.md)) |
+| `id_ed25519_hosts_ask` | `claude@ct103-hosts-ask` | `pve-ask`, `asus-ask` (pas 3) | `claude` | wymuszone `claude-gate-check <host> ask` |
+| `id_ed25519_pve_op` | `pve-op@ct103` | `pve-op` | `pve-agent` | `command="sudo -n /usr/local/sbin/pve-op --ssh"`, `from="192.168.51.15,192.168.51.16"`, `restrict` |
+
+Pierwszego wiersza dotyczy ta propozycja. Pozostałe trzy zostają bez zmian; ich pliki po stronie hostów należą do właściciela (`/etc/claude-gate`, `pve-op`, klasa C).
+
+Do sprawdzenia przez właściciela przy kroku 1: czy klucz `claude@ct103-homelab-agent` nie jest też wpisany na `pve` albo `asus` (agent nie ma jak tego zobaczyć bez pasa 2):
+
+```
+grep -H ct103-homelab-agent /home/claude/.ssh/authorized_keys /root/.ssh/authorized_keys /home/pve-agent/.ssh/authorized_keys 2>/dev/null
+```
+
+Pusty wynik na obu hostach = dobrze.
+
+## Kto używa `ssh docker` i `ssh krytyczne`
+
+| Grupa | Wywołujący | Co robi w CT 101 / CT 109 |
+|---|---|---|
+| Odczyt stałego pliku | `zdarzenia-hostow`, `claude-usage`, `langfuse-zrodla`, `glos/przejecia.py` | `cat` jednego dziennika (`kopia-zdarzenia.jsonl`, `claude-koszty.jsonl`, dziennik przejęć) |
+| Stan Dockera | `wdroz.py` (renowacja co 30 min, `:07` i `:37`), `smoke.py` (co 30 min) | `docker ps`, `inspect`, `logs`, `compose exec` testu działania, `doveadm` w poczcie |
+| Zmiana według stałego przepisu | `sprzatanie.py` (niedziela 07:10), `wiedza-budowa` | usuwanie nieużywanych obrazów; zapis strony do `/opt/wiedza/strona` |
+| Zmiana z dowolnymi argumentami | `homepage/zrzuty.py`, `bramka/paperless-konto.py`, `sekret --host docker` | `docker run` przeglądarki, `manage.py shell` Paperlessa, zapis pliku sekretu przez stdin |
+| Tunel do sejfu | `sekret --tunel krytyczne` | przekierowanie na `127.0.0.1:8222` w CT 109 |
+| Sesja agenta | dowolna sesja CT 103 | diagnoza, polecenia ręczne |
+
+Wdrożenia stosów (`app-deploy`, `app-rollback`) idą przez `pve-op`, nie przez `ssh docker`.
+
+## Czy `ssh docker` da się ograniczyć
+
+Tak, ale nie w całości:
+
+- **Odczyt stałego pliku, stan Dockera i sprzątanie** mieszczą się w zamkniętej liście operacji bez wolnych argumentów, tak jak `pve-op`. Wymuszone polecenie `ct101-op --ssh` czyta `SSH_ORIGINAL_COMMAND` i przyjmuje tylko np. `czytaj <nazwa z listy>`, `ps`, `inspect <kontener>`, `logs <kontener> [--since]`, `smoke <stos>` (polecenie testu z `smoke.json`), `sprzatanie`. To pokrywa wszystkie timery poza `wiedza-budowa`, czyli ruch, który idzie co 30 minut bez człowieka.
+- **`docker run`, `compose exec ... shell` i dowolna diagnoza** z definicji dają roota w kontenerze; wymuszone polecenie, które je przepuszcza, nic nie ogranicza. Te drogi zostają na osobnym, pełnym kluczu z `from=` i są widoczne w logu jako osobny odcisk.
+- `ct101-op` musi należeć do roota w CT 101 (instalacja przez `pve-op deploy`, jak inne komponenty `deploy/`). Plik należący do `claude` agent mógłby sam poszerzyć.
+- Tunel do sejfu wymaga `permitopen="127.0.0.1:8222"`; klucz CT 109 nie może mieć `restrict` bez tego wyjątku.
+
+## Propozycja: klucze docelowe
+
+| Nowy plik w CT 103 | Komentarz | Alias | Wpis w `authorized_keys` (konto `claude`) | Kto używa |
+|---|---|---|---|---|
+| `id_ed25519_ct101` | `claude@ct103-docker-ct101` | `docker` | CT 101: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,no-port-forwarding` | sesje, `zrzuty.py`, `paperless-konto.py`, `sekret --host docker`, `wiedza-budowa` |
+| `id_ed25519_ct109` | `claude@ct103-docker-ct109` | `krytyczne` | CT 109: `from="192.168.51.15",no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:8222"` | sesje, `wdroz.py` dla stosów CT 109, tunel sejfu |
+| `id_ed25519_ct101_op` | `claude@ct103-ct101-op` | `docker-op` | CT 101: `command="sudo -n /usr/local/sbin/ct101-op --ssh",from="192.168.51.15",restrict` | timery: renowacja i `smoke`, sprzątanie, odczyty dzienników |
+| bez zmian | | `pve`, `asus`, `pve-ask`, `asus-ask`, `pve-op` | bez zmian | jak dziś |
+
+Efekt: przejęcie klucza timerów nie daje powłoki, a każda rola ma w logu `sshd` własny odcisk (`Accepted publickey for claude ... ED25519 SHA256:...`).
+
+## Plan wymiany bez przerwy w nocnych wdrożeniach
+
+Renowacja działa co 30 minut (`:07`, `:37`), testy działania o `:20` i `:50`, nocne kopie 01:55–04:47. Zmiana pliku `~/.ssh/config` działa od następnego wywołania `ssh`, więc wystarczy wykonać przełączenie między przebiegami, np. w oknie `:10`–`:18`, poza nocą i niedzielą 07:10.
+
+Krok 1 ([HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624)), osobne klucze CT 101 i CT 109 (agent, bez właściciela; konto `claude` w obu CT należy do agenta):
+
+1. `ssh-keygen -t ed25519 -N '' -C claude@ct103-docker-ct101 -f ~/.ssh/id_ed25519_ct101` i tak samo dla `ct109`.
+2. Dopisać nowy klucz publiczny z ograniczeniami do `authorized_keys` w CT 101 i CT 109 **obok** starego; stary nadal działa.
+3. Sprawdzić nowy klucz bez zmiany konfiguracji: `ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519_ct101 claude@192.168.51.12 true` (tak samo CT 109 i tunel `sekret --tunel krytyczne`).
+4. W oknie `:10`–`:18` podmienić `IdentityFile` w `Host docker` i `Host krytyczne` (zapis do pliku tymczasowego i `mv`, bez chwili z pustym plikiem); `ssh -G docker | grep identityfile`.
+5. Sprawdzić najbliższy przebieg: `journalctl -u homelab-renowacja -u homelab-smoke --since -40min` bez błędów SSH.
+6. Po dobie: w CT 101 i CT 109 w logu `sshd` brak logowań starym odciskiem → usunąć wiersz `claude@ct103-homelab-agent` z obu `authorized_keys`, plik `~/.ssh/id_ed25519` przenieść do archiwum na 7 dni, potem usunąć. Wycofanie przed tym krokiem: przywrócić stary `IdentityFile`.
+
+Krok 2 ([HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625)), `ct101-op` dla timerów (PR z komponentem `deploy/` i jego testami, wdrożenie przez `pve-op deploy`):
+
+1. Skrypt `ct101-op` z zamkniętą listą z sekcji wyżej, wpis w `sudoers` tylko dla tego pliku, log każdego wywołania.
+2. Nowy klucz `id_ed25519_ct101_op`, wpis z wymuszonym poleceniem w CT 101, alias `docker-op`.
+3. Timery po kolei przechodzą na `docker-op` (zmienne `CU_SSH_HOST`, `LANGFUSE_SSH_HOST` już istnieją; `wdroz.py`, `smoke.py`, `sprzatanie.py`, `zdarzenia-hostow`, `przejecia.py` dostają taką samą zmienną). Każdy po przełączeniu: jeden przebieg z `--proba` i jeden prawdziwy, potem następny.
+4. Gdy wszystkie timery są na `docker-op`, klucz `docker` przestaje być potrzebny bez człowieka; można rozważyć wyłączanie go poza sesją (osobne zadanie).
+
+## Poza zakresem
+
+Pliki `/etc/claude-gate`, `pve-op` i klucze pasów 2–3 (klasa C, właściciel), klucz tunelu CT 104 do sejfu ([sejf dla agentów](sejf-agenci.md)) i zapora CT 103 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)); po jej włączeniu port 22 CT 101 zostaje otwarty dla CT 103, więc zapora nie zastępuje podziału kluczy.
