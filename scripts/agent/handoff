@@ -288,6 +288,35 @@ def replay_block(p, branches):
     return head + how + "\n\n"
 
 
+def podziel_mod():
+    loader = importlib.machinery.SourceFileLoader("podziel_pr", str(REPO / "scripts/agent/podziel-pr"))
+    spec = importlib.util.spec_from_loader("podziel_pr", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def split_lines(branches, diff=None):
+    """HOM-585: a pushed branch that mixes class C with A/B files gets a split hint.
+    diff(branch) returns its file entries against origin/main; best effort, no line on error."""
+    out = []
+    try:
+        mod = podziel_mod()
+        if diff is None:
+            def diff(b):
+                subprocess.run([GIT, "fetch", "-q", "origin", f"+{b}:refs/remotes/origin/{b}"],
+                               cwd=REPO, capture_output=True, timeout=30)
+                return mod.zmiany("origin/main", f"origin/{b}", cwd=REPO)
+        for b in branches or []:
+            hint = mod.wskazowka(diff(b), f"scripts/agent/podziel-pr --head origin/{b} "
+                                          f"--prefix {b} --wykonaj")
+            if hint:
+                out.append(f"- Split: branch {b} {hint}.")
+    except Exception:  # noqa: BLE001 - a hint must never stop the handoff
+        return out
+    return out
+
+
 def issue_state(issue, seq, branches, now, good=None, good_err=None):
     """Block appended after the preamble: what the session would otherwise fetch itself.
     Returns (text, Linear issue dict or None); the dict feeds the Bounded Context."""
@@ -326,6 +355,7 @@ def issue_state(issue, seq, branches, now, good=None, good_err=None):
         if branches:
             lines.append(f"- Worktree: {', '.join(wt)}." if wt
                          else "- Worktree: none on this host; create one under .claude/worktrees/.")
+        lines.extend(split_lines(branches))
     lines.append(good_line(good, good_err))
     return "\n".join(lines) + "\n\n", i
 

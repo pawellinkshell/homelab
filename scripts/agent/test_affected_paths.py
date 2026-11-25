@@ -217,7 +217,7 @@ class Cli(Base):
                                  env={"AFFECTED_PATHS_LOG_CMD": str(cmd)})
         self.assertEqual((code, err), (0, ""))
         args = sink.read_text().split("\n")
-        self.assertEqual(args[:2], ["dodaj", "AFFECTED_PATHS"])
+        self.assertEqual(args[:2], ["dodaj", "planning.task.paths_computed"])
         data = json.loads(args[args.index("--data") + 1])
         self.assertEqual(data["class"], "B")
         self.assertIn("deploy/jellyfin/**", data["paths"])

@@ -33,9 +33,12 @@ Jedno wejście HTTPS do usług homelabu bez kupowania domeny ([HOM-230](https://
 | Wiedza agentów | `https://lab.home:8175` | `http://192.168.51.12:8175` | Karty OKF jako graf; jedno logowanie (grupa `admin`) ([HOM-453](https://linear.app/pawel-linkshell-homelab/issue/HOM-453)) |
 | Cezar | `https://lab.home:4321` | `http://cezar.home` | Jedno logowanie (grupa `admin`), potem hasło Caddy z CT 104; API agentów zostaje na `cezar.home` ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)) |
 | Panel „Dom” (Homepage rodziny) | `https://lab.home:3001` | `http://192.168.51.26:3001` (CT 109) | Same skróty do aplikacji; po HOM-317 logowanie grupą `admin` lub `rodzina` ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)) |
+| Panel admina (Homepage) | `https://lab.home:3000` | `http://192.168.51.26:3000` (CT 109) | Jedno logowanie, tylko grupa `admin`; `custom.js` pod https woła hoststats i claude-gate przez `lab.home:8080` i `lab.home:8765` ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) |
+| hoststats (dla panelu admina) | `https://lab.home:8080` | `http://192.168.51.26:8080` | Bez logowania, jak port w LAN; CORS i osadzanie wykresów tylko dla obu adresów panelu ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) |
+| claude-gate (przyciski Claude'a i ASUS-a) | `https://lab.home:8765` | `http://192.168.51.10:8765` | Tylko ścieżki panelu; CORS dla `https://lab.home:3000` dokłada Caddy; włączanie i wyłączanie dalej z hasłem właściciela ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) |
 | Home Assistant | `https://lab.home:8123` | `http://ha.home` | Caddy nie wysyła nagłówka `X-Forwarded-For` (niżej) |
 
-Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Panel admina Homepage zostaje na `http://192.168.51.26:3000`: jego przełączniki, liczniki i wykresy pobierają dane po `http://`, a strona `https://` tego nie wczyta. Panel rodziny „Dom” (HOM-245) nie ma takich wywołań, więc działa pod `https://lab.home:3001`.
+Bez zmian, z własnym HTTPS albo tylko przez Tailscale: Vaultwarden, Proxmox VE, PBS, Cezar, wymiana plików. Panel admina Homepage działa pod `https://lab.home:3000` (grupa `admin`): `custom.js` wybiera adresy API według protokołu strony, a ramki wykresów przepisuje na `https://lab.home:8080` ([HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)). Stary `http://192.168.51.26:3000` działa do zamknięcia portu po tygodniu.
 
 ## Pliki
 
@@ -113,7 +116,7 @@ Passkeys wymagają HTTPS bez błędów certyfikatu. Strona z certyfikatem od zau
 
 ## Jedno logowanie (HOM-232)
 
-W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`) i Cezar (`4321`) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`deploy/pocket-id`](../pocket-id/README.md#jedno-logowanie-forward-auth).
+W `Caddyfile` jest fragment `(sso)`: Caddy pyta oauth2-proxy (stos `pocket-id`), czy przeglądarka ma sesję; bez sesji odsyła do logowania Pocket ID i z powrotem. Usługę zasłania się, dopisując `import sso <grupy>` w jej bloku przed `reverse_proxy`: `import sso admin` (tylko właściciel) albo `import sso admin,rodzina` (cała rodzina); oauth2-proxy sprawdza grupę z Pocket ID i bez niej odpowiada „Brak dostępu” (403) ([HOM-245](https://linear.app/pawel-linkshell-homelab/issue/HOM-245)). Używają go Spliit (`8120`), wizjer (`1984`), panel „Dom” (`3001`), Cezar (`4321`), Wiedza (`8175`) i panel admina (`3000`, [HOM-337](https://linear.app/pawel-linkshell-homelab/issue/HOM-337)) ([HOM-317](https://linear.app/pawel-linkshell-homelab/issue/HOM-317)). Bez sesji Caddy sam pyta oauth2-proxy o `/oauth2/start` i podaje adres powrotu w nagłówku `X-Auth-Request-Redirect` (cały adres, także z `&`). Opis i kolejność: [`deploy/pocket-id`](../pocket-id/README.md#jedno-logowanie-forward-auth).
 
 ## Kopia i przywracanie
 

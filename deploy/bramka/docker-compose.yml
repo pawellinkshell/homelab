@@ -20,6 +20,9 @@ services:
       XDG_DATA_HOME: /tmp
       # Bez tokenu agenta bramka nie wstaje (każde zapytanie miałoby pusty token).
       BRAMKA_TOKEN: ${BRAMKA_TOKEN:?set in /etc/bramka/bramka.env}
+      # Tokeny hostów (HOM-592). Puste = ten host wchodzi jeszcze wspólnym BRAMKA_TOKEN.
+      BRAMKA_TOKEN_CT103: ${BRAMKA_TOKEN_CT103:-}
+      BRAMKA_TOKEN_CT104: ${BRAMKA_TOKEN_CT104:-}
       # Puste = usługa odpowiada 503 „brak danych logowania”, aż właściciel wpisze wartość.
       IMMICH_KLUCZ: ${IMMICH_KLUCZ:-}
       PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}

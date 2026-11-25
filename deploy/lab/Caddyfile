@@ -71,8 +71,7 @@ http://lab.home, http://192.168.51.24 {
 	}
 }
 
-# Start page: list of the HTTPS addresses. The admin Homepage (:3000) stays on http:// for now: its
-# toggles, counters and charts call http:// APIs, which an https:// page may not load (HOM-245).
+# Start page: list of the HTTPS addresses (admin Homepage :3000 since HOM-337).
 https://lab.home {
 	import lan
 	root * /etc/caddy/lab
@@ -202,4 +201,42 @@ https://lab.home:4321 {
 	import lan
 	import sso admin
 	reverse_proxy 192.168.51.16:80
+}
+
+# Admin Homepage (HOM-337), owner only. HOMEPAGE_ALLOWED_HOSTS in the stack lists lab.home:3000.
+# custom.js picks its API addresses by location.protocol: on this page it calls the two blocks below.
+https://lab.home:3000 {
+	import lan
+	import sso admin
+	reverse_proxy 192.168.51.26:3000
+}
+
+# hoststats for the admin panel on https (HOM-337): menu counters, bank/loan tiles, chart iframes.
+# No login here, same as the LAN port 192.168.51.26:8080; CORS and frame-ancestors come from
+# hoststats (HOSTSTATS_PANEL_ORIGIN lists http://192.168.51.26:3000 and https://lab.home:3000).
+https://lab.home:8080 {
+	import lan
+	reverse_proxy 192.168.51.26:8080
+}
+
+# claude-gate on pve for the panel's Claude and ASUS buttons (HOM-337). Only the panel's API paths;
+# POST /api/check stays LAN-only. claude-gate allows only http:// origins, so Caddy answers CORS
+# itself for https://lab.home:3000 and drops Origin upstream; grant/revoke/asus keep Basic auth.
+https://lab.home:8765 {
+	import lan
+	@panel path /api/state /api/lane2 /api/pve-op /api/grant /api/revoke /api/asus
+	handle @panel {
+		header Access-Control-Allow-Origin https://lab.home:3000
+		header Vary Origin
+		header Access-Control-Allow-Headers "Authorization, Content-Type"
+		header Access-Control-Allow-Methods "GET, POST, OPTIONS"
+		@preflight method OPTIONS
+		respond @preflight 204
+		reverse_proxy 192.168.51.10:8765 {
+			header_up -Origin
+		}
+	}
+	handle {
+		respond 404
+	}
 }
