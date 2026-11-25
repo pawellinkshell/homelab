@@ -363,7 +363,7 @@ Kody wyjścia: 2 zła składnia albo nieznana nazwa (status, etykieta, projekt),
 - mapa usług: nazwa stosu z `deploy/` albo karty OKF jako słowo (zwykłe słowa, np. `nas`, `media`, `lab`, tylko w `kodzie`);
 - karta OKF, do której należy znaleziona ścieżka.
 
-Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `AFFECTED_PATHS` w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nazwa folderu usługi (`.ai/cezar/services/<usługa>/`) dodaje jego kartę i jej `code_refs`.
+Każda ścieżka dostaje klasę scalania z `automerge` (lista z `.github/CODEOWNERS`): A, B, C albo „owner” (też plik compose, `Dockerfile` i `.env.example` stosu z klasy B); całe zadanie dostaje najostrzejszą. Lista celowo bywa za szeroka: nadmiar tylko zaostrza klasę. `--json` dla skryptów, `--log` zapisuje zdarzenie `planning.task.paths_computed` (dane `class`, `paths`) w dzienniku fabryki ([HOM-379](https://linear.app/pawel-linkshell-homelab/issue/HOM-379)); bez dziennika tylko ostrzega. Nadzorca uruchamia `affected-paths HOM-xx --json --log` tuż przed każdym `handoff-par` i zapisuje klasę przy kandydacie ([HOM-393](https://linear.app/pawel-linkshell-homelab/issue/HOM-393)). Nazwa folderu usługi (`.ai/cezar/services/<usługa>/`) dodaje jego kartę i jej `code_refs`.
 
 ## Macierz wykonywalności ([HOM-382](https://linear.app/pawel-linkshell-homelab/issue/HOM-382))
 

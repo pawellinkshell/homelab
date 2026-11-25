@@ -13,7 +13,7 @@ services:
     # Vaultwarden tile probe http://sejf/alive (HOM-370): vault in the same CT, no LAN port.
     networks: [default, sejf-zdrowie]
     environment:
-      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3000"
+      HOMEPAGE_ALLOWED_HOSTS: "192.168.51.26:3000,lab.home:3000"
     env_file:
       - path: .env
         required: false

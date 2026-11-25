@@ -38,6 +38,38 @@ Dlatego najwięcej daje krótka sesja, a dopiero potem tańszy model.
 
 Przy przekazaniu do Sonneta prompt nazywa zamknięte pytanie albo miejsce planu (PR, komentarz-checkpoint). Gdy sesja na Sonnecie trafi na decyzję projektową albo na nieudany krok wdrożenia, którego plan nie obejmuje, zapisuje checkpoint i przekazuje pracę z `--model opus` zamiast improwizować (HOM-343).
 
+## Typ kroku → model → effort (HOM-575)
+
+Model wybiera się według tego, co krok robi, a nie według tego, kto go wykonuje. Effort to dziś wszędzie `medium` (decyzja właściciela z 12.11; Cezar 0.18 nie ma effort per krok), więc kolumna zapisuje cel („domyślny CLI” to `claude -p` w usłudze w CT 101 bez ustawionego effort, nie `medium` Cezara); `low` dopiero wtedy, gdy pomiar pokaże, że wynik się nie pogarsza. `pr-review` i zadania klasy C zostają na Opusie.
+
+| Typ kroku | Model | Effort | Gdzie ustawiony |
+| -- | -- | -- | -- |
+| CI: uruchomienie sprawdzeń, odczyt logu | brak | – | `run_checks.py`, węzły Cezara `checks`/`ci` |
+| Poprawka CI mechaniczna: lint, format, pola OKF, opis PR, oczekiwany tekst w teście | Sonnet | medium | `handoff --model sonnet --domain ci` |
+| Poprawka CI zmieniająca logikę | Opus | medium | `handoff --domain ci` |
+| Wdrożenie + smoke ze spisanymi krokami | Sonnet | medium | `handoff --model sonnet --domain deploy`; `host-op/verify` |
+| Wdrożenie bez spisanych kroków, plan root | Opus | medium | `handoff --model opus`; `host-op/plan` |
+| Linear: komentarze, checkpoint, prośby do właściciela, wpis do PR | Sonnet | medium | `owner-inbox`; `homelab-pr/pr-note` |
+| Lint OKF (`check_okf`) | brak | – | polecenie |
+| Poprawki po lincie OKF | Sonnet | medium | `handoff --model sonnet --domain docs` |
+| Triaż poczty (etykiety) | Jev | – | `deploy/poczta/jev.py` |
+| Przegląd poczty, oferty noclegów | Sonnet | domyślny CLI | `odsiew.py` |
+| Klasyfikacja dokumentów, pola, OCR, paragony | Sonnet | domyślny CLI | `paperless/terminy`, `scripts/finanse/paragony.py` |
+| Pytania głosowe | Haiku | domyślny CLI | `pytania/serwer.py` |
+| Ocena krótkiej stałej listy (higiena, diagnoza tylko do odczytu) | Sonnet | medium | `higiena/triage`, `pve-diagnoza` |
+| Przepisanie gotowego werdyktu, sprawdzenie stanu przez podagenta | Haiku | medium | `graf-proba/review`, podagent |
+| Plan, projekt, research z wyborem rozwiązania | Opus | medium | sesja główna, `handoff --model opus` |
+| Debugowanie (czerwone CI bez znanej przyczyny, awaria hosta lub usługi) | Opus | medium | `handoff --model opus` |
+| Implementacja kodu | Opus | medium | `handoff`; `homelab-pr/implement`, `agent-eval/code` |
+| Recenzja kodu, `deploy/`, `.ai/`, planów root | Opus | medium | `pr-review`, `homelab-pr/review`, `host-op/review` |
+| Recenzja PR tylko z `docs/` | Sonnet | medium | `scripts/agent/pr-review` |
+
+Inwentaryzacja z 25.11: każdy krok agentowy w `.ai/cezar/workflows/` ma już model ze swojego wiersza.
+
+**Pomiar przed/po:** „przed” to okres od 24.11 do scalenia HOM-575 (co najmniej tydzień) z danych [HOM-574](https://linear.app/pawel-linkshell-homelab/issue/HOM-574) (koszt na zadanie i domenę sesji, ślady Cezara w Langfuse), „po” to 7 dni po scaleniu; okresy się nie nakładają. Dla każdego typu kroku: koszt i odsetek porażek (krok Cezara nieudany lub powtórzony, ponowne CI, sesja oddana Opusowi). Wyniki trafiają do [HOM-616](https://linear.app/pawel-linkshell-homelab/issue/HOM-616).
+
+**Powrót na silniejszy model:** typ kroku, w którym tańszy model częściej zawodzi albo daje zły wynik, wraca na silniejszy; decyzja (data, zadanie, liczby) trafia do wiersza tabeli tutaj i w skillu. Automatyczna eskalacja po porażce to [HOM-578](https://linear.app/pawel-linkshell-homelab/issue/HOM-578).
+
 ## Gdzie nie oszczędzamy
 
 - Recenzja zmian w `deploy/`, `.ai/`, `scripts/agent/`, `scripts/checks/`, `CLAUDE.md` i plan operacji root zostają na Opus. Recenzja z [HOM-82](https://linear.app/pawel-linkshell-homelab/issue/HOM-82) znalazła na Opus realną lukę bezpieczeństwa.

@@ -4,7 +4,7 @@ description: Keep the owner's Pro plan 5-hour limit alive. Measured 2026-11-06..
 domain: agent-factory
 code_refs: [.claude/settings.json, .claude/skills/model-routing/**, deploy/cezar/cezar.service, scripts/agent/handoff]
 docs: [docs/model-routing.md, docs/audyt-tokenow-2026-11.md, .claude/skills/model-routing/SKILL.md, docs/agent-eval.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T22:51:04Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T02:12:00Z}
 stale_after: "2027-02-11"
 ---
 # Models, effort, context and cache
@@ -13,6 +13,7 @@ Related: [limit-guard](limit-guard.md) (5-hour and weekly limit guards, cache gu
 
 ## Facts
 - Default now (owner 2026-11-12): Opus 5.5, effort medium, everywhere. CT 103 `~/.claude/settings.json`: `model: opus`, `effortLevel: medium`, `autoCompactWindow: 200000`. Cezar: `CLAUDE_CODE_EFFORT_LEVEL=medium` in `cezar.service`, model pinned per run/step (HOM-178).
+- Step-type routing (HOM-575, 2026-11-25): skill `model-routing` table „step type → model → effort”; mechanical steps (CI lint fixes, deploy with written steps, Linear, OKF fixes, document fields) on Sonnet, plan/debug/implement/review on Opus. Effort stays medium (no per-step effort in Cezar 0.18). Before/after per step type on HOM-574 data in HOM-616; a step type that gets worse goes back up and the row records why.
 - Per-session tokens, cost and tool steps of CT 103 sessions: Langfuse traces (card [langfuse](langfuse.md), HOM-519).
 - An unpinned model drifts: on 2026-11-10 the default became Fable 5.2 (2.5× Opus price). Always pass a model.
 - Each request re-reads the whole context. Cache read is cheap (0.1×), cache write is not (1.25–2×). Cache TTL is 1 hour, per model.

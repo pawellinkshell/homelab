@@ -9,6 +9,7 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 - `claude-usage-http.service` (komponent [`claude-usage`](../claude-usage)) wystawia plik na [http://192.168.51.15:8770/smoke.json](http://192.168.51.15:8770/smoke.json). Homepage czyta go co 5 min.
 - ❌ w testach to wynik dla kafelka, nie awaria usługi systemd (`SuccessExitStatus=1`).
 - Aplikacje skrypt sprawdza przez bramkę podglądu (HOM-247): zdrowie przez `:8200/zdrowie/<usługa>`, dane Immicha i Paperlessa przez `:8201`/`:8202` z tokenem agenta `~/.config/homelab/bramka-token` konta `claude`. Bezpośrednio tylko DNS i Paperless MCP `:8130`. Opis: [docs/aktualizacje.md](../../docs/aktualizacje.md#testy-dzia%C5%82ania-us%C5%82ug-hom-174-hom-194).
+- Każdy stos z `[apps]` i każdy komponent z `[deploy]` (`deploy/pve-op/policy.toml`) ma wpis w `smoke.py` ([HOM-583](https://linear.app/pawel-linkshell-homelab/issue/HOM-583)); `test_smoke.py` nie przechodzi, gdy nowy stos lub komponent go nie ma. Stosy bez własnej strony albo bez ścieżki w bramce (ezviz-proxy, wymiana, tailnet, metryki, wud-krytyczne, zdrowie, beets, immich-power-tools) mają test kontenerów: `docker ps` projektu przez `ssh docker` (CT 101) albo `ssh krytyczne` (CT 109), każdy kontener „Up”, żaden „unhealthy” ani „health: starting”. Komponenty hosta mają test jednostek: `ssh pve-op status <cel> <jednostka>` (odczyt, pas 0) dla ich timerów i usług, wynik „active”; jednostka musi być w `read_units` celu w polityce pve-op.
 
 ## Wdrożenie aktualizacji Renovate ([HOM-213](https://linear.app/pawel-linkshell-homelab/issue/HOM-213))
 
@@ -17,6 +18,10 @@ Testy działania wszystkich stosów co 30 min dla kafelka **Aktualizacje → Tes
 - Stan: `/var/lib/homelab-renowacja/stan.json`. Okno backupu (01:30–05:00) skrypt pomija sam.
 
 `smoke.py`, `smoke.json`, `e2e.py`, `wdroz.py`, `renowacja.py` i `sonda_paperless_gotenberg.py` to kopie plików z [`scripts/smoke`](../../scripts/smoke). Test `test_smoke_copy.py` pilnuje, żeby były identyczne: po zmianie w `scripts/smoke` skopiuj pliki tutaj. Usługi uruchamiają skrypty przez `python3 -I`, który nie dodaje katalogu skryptu do ścieżki importu, więc każdy skrypt importujący `smoke` dopisuje swój katalog do `sys.path` sam (HOM-304).
+
+## Sekrety ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587))
+
+Cztery jednostki (`homelab-renowacja`, `homelab-smoke`, `homelab-drift`, `homelab-sprzatanie`) widzą w `~/.config/homelab/` tylko `bramka-token`, `linear-token` i `openrouter-jev`: `TemporaryFileSystem=` zakrywa katalog, `BindReadOnlyPaths=` wpina te trzy pliki. Nowy sekret dla tych jednostek dopisz do `BindReadOnlyPaths=` we wszystkich czterech (`test_sekrety_jednostek.py` sprawdza zgodność). Sprawdzenie po wdrożeniu: `systemctl show -p TemporaryFileSystem -p BindReadOnlyPaths homelab-renowacja`.
 
 ## Wdrożenie
 
