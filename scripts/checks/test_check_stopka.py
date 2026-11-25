@@ -10,7 +10,9 @@ LINE = "🤖 Generated with [Claude Code](" + "https://claude.com/claude-code)"
 
 class TestStopka(unittest.TestCase):
     def test_settings(self):
-        self.assertEqual(c.settings_errors('{"attribution": {"pr": ""}}'), [])
+        self.assertEqual(c.settings_errors('{"attribution": {"pr": "", "commit": ""}}'), [])
+        self.assertTrue(c.settings_errors('{"attribution": {"pr": ""}}'))
+        self.assertTrue(c.settings_errors('{"attribution": {"pr": "", "commit": "x"}}'))
         self.assertTrue(c.settings_errors('{}'))
         self.assertTrue(c.settings_errors('{"attribution": {"pr": "x"}}'))
         self.assertTrue(c.settings_errors('nie json'))

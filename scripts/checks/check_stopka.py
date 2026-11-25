@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""No Claude Code PR footer (HOM-613).
+"""No Claude Code PR footer (HOM-613) and no commit trailer (HOM-650).
 
 Fails when:
-- `.claude/settings.json` does not keep `"attribution": {"pr": ""}`,
+- `.claude/settings.json` does not keep `"attribution": {"pr": "", "commit": ""}`,
 - a tracked file (except recorded data under scripts/jev/data/) contains the footer
   „🤖 Generated with [Claude Code]” followed by its link, e.g. a script that appends it to a PR body.
 
@@ -20,10 +20,13 @@ SETTINGS = ".claude/settings.json"
 
 def settings_errors(text):
     try:
-        pr = json.loads(text).get("attribution", {}).get("pr")
+        att = json.loads(text).get("attribution", {})
+        pr, commit = att.get("pr"), att.get("commit")
     except (ValueError, AttributeError):
         return ["%s: not valid JSON" % SETTINGS]
-    return [] if pr == "" else ['%s: needs "attribution": {"pr": ""} (HOM-613)' % SETTINGS]
+    if pr == "" and commit == "":
+        return []
+    return ['%s: needs "attribution": {"pr": "", "commit": ""} (HOM-613, HOM-650)' % SETTINGS]
 
 
 def footer_errors(files, read):
