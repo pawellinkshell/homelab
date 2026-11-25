@@ -15,42 +15,24 @@ Every condition must hold, otherwise the script refuses and prints each reason:
 The merge is a squash pinned to the checked SHA (`--match-head-commit`), so a
 push after the check makes GitHub reject it.
 
-CLASS A (low risk): docs/**, README.md files, mkdocs.yml, OKF cards
-(.ai/okf/*.md, HOM-285), Cezar service cards
-(.ai/cezar/services/*/card.md and generated.md, HOM-400), scripts/** except the class C parts,
-and (HOM-460) tests scripts/agent/test_*.py and scripts/checks/test_*.py except
-scripts/agent/test_automerge.py, .ai/okf-format.md, .ai/cezar/domains/*.yaml and
-.ai/cezar/services/*/events.yaml. A file removed
-or renamed away is allowed only under docs/.
-
-CLASS B (app stacks in CT 101): deploy/<stack>/** for the stacks in APP_STACKS
-(Homepage config, app code and scripts, configs, manifest.json), together with
-class A files. The files that define what runs and what it can reach always go
-to the owner, so the script never has to read Compose, Docker or shell syntax
-(HOM-132: seven review rounds found line-reader bypasses; the owner chose this):
-  - compose files: compose*.yml / docker-compose*.yml by name, and any YAML or
-    JSON file of a stack with a `services` key, a hex escape, a control
-    character or a BOM (it could be loaded as a compose file)
-  - Dockerfile / Containerfile (any name containing them)
-  - *.env.example files (new secrets) and `.env` files
-  - <stack>/ts-config/** (Tailscale Serve/Funnel: exposure beyond the LAN)
-  - a removed or renamed file (same rule as class A: only docs/ may lose files)
-When a stack YAML/JSON file cannot be read at the base or head, it refuses.
-Removing hardening (`user:`, `read_only`, `:ro`) is not a script concern: those
-lines are in compose files, which the owner merges.
-
-CLASS C (owner only, wins over A and B): CLAUDE.md and CLAUDE.local.md in any
-directory, .claude/** in any directory, .ai/** except the OKF cards and Cezar service cards,
-.github/**, scripts/agent/**, scripts/checks/**, scripts/jev/**,
-deploy/pve-op/**, deploy/claude-gate/**, deploy/claude-code/**,
-deploy/cezar/**, the components installed as root by `pve-op deploy`
-(deploy/nightly-backup, glances, update-report, vzdump-check,
-unattended-upgrades, claude-usage, smoke, lab, bramka, straznik-lacza),
-Renovate config, .gitmodules. Any other
-path (other deploy/ directories, files in the repo root) is in no class and
-also goes to the owner. .github/CODEOWNERS lists class C; a test keeps the two
-in step. This script lives in scripts/agent/, so a PR that widens a class
-always goes to the owner.
+CLASSES BY RISK (HOM-584): the data is scripts/agent/klasy.json, the one source for this
+script and .github/CODEOWNERS (generated: `automerge --codeowners`; a test keeps them equal).
+  - C (owner only, wins over the rest): files that set what the agent may do: CLAUDE.md,
+    CLAUDE.local.md and .claude/** in any directory, .github/**, this script, its test and
+    klasy.json, scripts/checks/** (not their tests), deploy/pve-op, claude-gate, claude-code,
+    bramka, zapora-agentow, .ai/cezar/host-op, owner decisions and policies, Renovate config.
+  - B (live, with a deploy pipeline, smoke and rollback, HOM-581/583): app stacks
+    (pve-op [apps]: app-deploy/app-rollback) including compose files and Dockerfiles, host
+    components (pve-op [deploy]: deploy/deploy-rollback), scripts/agent/**, scripts/jev/**,
+    .ai/cezar/workflows/** (git revert of main).
+  - A (nothing live): docs/**, mkdocs.yml, README.md files, scripts/** otherwise, OKF cards,
+    Cezar service folders (also agent.yaml, invariants.yaml), domain glossaries.
+  - no class (the owner): every other path, e.g. other deploy/ directories (no pipeline:
+    vaultwarden, a new stack), the rest of .ai/, files in the repo root.
+Class B files that still go to the owner: <stack>/ts-config/** (Tailscale Serve/Funnel:
+exposure beyond the LAN is not undone by a rollback). An `.env` file never belongs in the
+repo. A file removed or renamed away is allowed only under docs/.
+Changing the classes is class C: klasy.json and this script are owner only.
 
 Usage:
     scripts/agent/automerge 87            # check, then merge
@@ -67,7 +49,6 @@ import os
 import re
 import subprocess
 import sys
-import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -82,87 +63,59 @@ KILL_SWITCH = Path(os.environ.get("AUTOMERGE_DISABLED_FILE",
 LOG = Path(os.environ.get("AUTOMERGE_LOG", HOME / ".local/state/claude-automerge/log.jsonl"))
 ZDARZENIE = os.environ.get("ZDARZENIE_BIN", str(Path(__file__).resolve().parent / "zdarzenie"))
 
-# Class C: only the owner merges. Keep .github/CODEOWNERS in step (test_automerge.py).
-OWNER_ONLY_PREFIXES = (
-    ".claude/", ".ai/", ".github/", "scripts/agent/", "scripts/checks/", "scripts/jev/",
-    "deploy/pve-op/", "deploy/claude-gate/", "deploy/claude-code/", "deploy/cezar/",
-    # installed as root by `pve-op deploy` (manifest.json with "targets")
-    "deploy/nightly-backup/", "deploy/glances/", "deploy/update-report/",
-    "deploy/vzdump-check/", "deploy/unattended-upgrades/", "deploy/claude-usage/",
-    "deploy/smoke/", "deploy/lab/", "deploy/bramka/", "deploy/straznik-lacza/",
-)
-OWNER_ONLY_FILES = {"renovate.json", "renovate.json5", ".renovaterc",
-                    ".renovaterc.json", ".gitmodules"}
-# Agent instructions in any directory: Claude Code loads them where it works.
-OWNER_ONLY_NAMES = {"CLAUDE.md", "CLAUDE.local.md"}
-OWNER_ONLY_DIRS = {".claude"}
-# OKF cards leave class C (HOM-285, owner decision A in HOM-221): direct .md files only.
-# The rest of .ai/ (Cezar prompts, workflows, review matrices, eval keys) stays class C.
-OKF_CARD = re.compile(r"\.ai/okf/[^/]+\.md")
-# Cezar service folders (HOM-400, owner decision 2026-11-19 in HOM-380): only card.md and
-# generated.md are class A; agent.yaml, invariants.yaml, events.yaml stay class C.
-SERVICE_CARD = re.compile(r"\.ai/cezar/services/[^/]+/(card|generated)\.md")
-# HOM-460 (owner, 2026-11-21): files that run nothing and grant nothing leave class C too:
-# tests of the agent and check scripts (not test_automerge.py, which guards these lists),
-# the OKF format guide, the domain glossaries and the service event catalogues.
-FREE = re.compile(r"scripts/(agent|checks)/test_[A-Za-z0-9_]+\.py|\.ai/okf-format\.md"
-                  r"|\.ai/cezar/domains/[^/]+\.yaml|\.ai/cezar/services/[^/]+/events\.yaml")
-FREE_EXCEPT = {"scripts/agent/test_automerge.py"}
-# Class B: Docker Compose stacks in CT 101. vaultwarden (password vault) stays with the owner.
-# bramka left for CT 108 (HOM-309): root `pve-op deploy bramka`, class C above.
-# Same set as pve-op `[apps]` (HOM-417, test_automerge.py): what the agent may deploy, it may merge.
-APP_STACKS = ("beets", "ezviz-proxy", "filebrowser", "firefly", "glos", "homepage", "immich",
-              "immich-power-tools", "jellyfin", "langfuse", "metryki", "navidrome", "paperless", "poczta", "pocket-id", "pytania",
-              "spliit", "tailnet", "wiedza", "wud-krytyczne", "wymiana", "zdrowie")
+KLASY_FILE = Path(__file__).resolve().parent / "klasy.json"
+KLASY = json.loads(KLASY_FILE.read_text())
+APP_STACKS = tuple(KLASY["stosy"])
+COMPONENTS = tuple(KLASY["komponenty"])
 GREEN = {"success", "skipped", "neutral"}
 
+
+
+def matches(pattern, path):
+    """CODEOWNERS-style pattern: leading / anchors at the root, trailing / = everything below,
+    no inner / = any directory, * never crosses /."""
+    anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
+    body = pattern.strip("/")
+    rx = "/".join(re.escape(part).replace(r"\*", "[^/]*") for part in body.split("/"))
+    rx = ("" if anchored else "(?:.*/)?") + rx + ("/.+" if pattern.endswith("/") else "")
+    return re.fullmatch(rx, path) is not None
+
+
+def _rule_matches(pattern, path):
+    if pattern in ("stosy", "komponenty"):
+        parts = path.split("/")
+        names = APP_STACKS if pattern == "stosy" else COMPONENTS
+        return len(parts) > 2 and parts[0] == "deploy" and parts[1] in names
+    return matches(pattern, path)
 
 
 def classify(path):
     """'A', 'B', 'C' (owner only) or None (in no class: also the owner)."""
     parts = path.split("/")
-    okf = bool(OKF_CARD.fullmatch(path) or SERVICE_CARD.fullmatch(path)
-               or (FREE.fullmatch(path) and path not in FREE_EXCEPT))
-    if (path in OWNER_ONLY_FILES or (path.startswith(OWNER_ONLY_PREFIXES) and not okf)
-            or parts[-1] in OWNER_ONLY_NAMES or OWNER_ONLY_DIRS & set(parts[:-1])
-            or ".." in parts or "" in parts):
+    if (".." in parts or "" in parts or "." in parts
+            or (any(matches(p, path) for p in KLASY["C"])
+                and not any(matches(p, path) for p in KLASY["C_poza"]))):
         return "C"
-    if path.startswith("docs/") or path == "mkdocs.yml" or okf:
-        return "A"
-    if parts[0] == "deploy":
-        return "B" if len(parts) > 2 and parts[1] in APP_STACKS else None
-    if parts[-1] == "README.md" or parts[0] == "scripts":
-        return "A"
+    for cls, pattern in KLASY["reguly"]:
+        if _rule_matches(pattern, path):
+            return cls
     return None
+
+
+def codeowners():
+    """.github/CODEOWNERS generated from klasy.json: C with the owner, then C_poza without one
+    (in CODEOWNERS the last matching line wins)."""
+    head = ["# Class C: paths that only the owner merges (HOM-584, docs/pr-review.md).",
+            "# GENERATED from scripts/agent/klasy.json by `scripts/agent/automerge --codeowners`;",
+            "# do not edit by hand (test_automerge.py fails when the two differ).",
+            "# GitHub Free does not enforce code owners in a private repo: this file documents",
+            "# the rule and starts to bind when branch protection becomes available.", ""]
+    return "\n".join(head + ["%s %s" % (p, KLASY["wlasciciel"]) for p in KLASY["C"]]
+                     + ["", "# Inside a class C pattern but not class C"] + KLASY["C_poza"]) + "\n"
 
 
 def _base(path):
     return path.rsplit("/", 1)[-1].lower()
-
-
-def is_compose(path, text=""):
-    """A compose file by name, or a stack YAML/JSON file that could be read as one."""
-    if re.fullmatch(r"(docker-)?compose[\w.-]*\.ya?ml", _base(path)):
-        return True
-    return (_base(path).endswith((".yml", ".yaml", ".json"))
-            and (COMPOSE_HINT.search(text) is not None or odd_chars(text) is not None))
-
-
-# `services` written as a key (any indent, quotes, flow or complex-key form), or an escape
-# that could spell it: such a YAML/JSON file goes to the owner like a compose file.
-COMPOSE_HINT = re.compile(r"""services["']?\s*:|\\[xuU][0-9a-fA-F]|\\N""", re.I)
-# Control characters and a BOM: Python and the YAML loaders can disagree on where a line
-# or a key starts.
-ODD_CHARS = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85\u2028\u2029\ufeff]")
-
-
-def odd_chars(text):
-    m = ODD_CHARS.search(text.replace("\r\n", "\n"))
-    return "U+%04X" % ord(m.group(0)) if m else None
-
-
-def is_dockerfile(path):
-    return "dockerfile" in _base(path) or "containerfile" in _base(path)
 
 
 def is_env_example(path):
@@ -175,14 +128,8 @@ def is_env_file(path):
 
 
 def runtime_file(path):
-    """Class B files the owner merges, known from the path alone."""
-    return (is_compose(path) or is_dockerfile(path) or is_env_example(path)
-            or "ts-config" in path.split("/"))
-
-
-def needs_content(path):
-    """Other stack YAML/JSON files can be compose files under any name."""
-    return classify(path) == "B" and _base(path).endswith((".yml", ".yaml", ".json"))
+    """Class B files the owner merges anyway: Tailscale Serve/Funnel config of a stack."""
+    return classify(path) == "B" and "ts-config" in path.split("/")
 
 
 def pr_class(files):
@@ -190,9 +137,8 @@ def pr_class(files):
     return "B" if any(classify(f["filename"]) == "B" for f in files) else "A"
 
 
-def file_reasons(files, fetch=None):
-    """files: GitHub PR file entries (filename, status, previous_filename).
-    fetch(path, 'base'|'head') returns the file text, or None when it cannot be read."""
+def file_reasons(files):
+    """files: GitHub PR file entries (filename, status, previous_filename)."""
     out = []
     if not files:
         out.append("PR changes no files")
@@ -216,23 +162,22 @@ def file_reasons(files, fetch=None):
             continue
         if is_env_file(name):
             out.append(".env file in the repo: %s" % name)
-        if cls == "B" and runtime_file(name):
-            out.append("compose, Dockerfile, .env.example or Tailscale config (the owner "
-                       "merges): %s" % name)
-    if out:
-        return out  # the owner merges anyway; skip the content calls
-    for f in files:
-        name, status = f["filename"], f.get("status")
-        if status == "removed" or not needs_content(name):
-            continue
-        head = fetch(name, "head") if fetch else None
-        base = "" if status == "added" else (fetch(name, "base") if fetch else None)
-        if head is None or base is None:
-            out.append("cannot read %s to check whether it is a compose file" % name)
-        elif is_compose(name, head) or is_compose(name, base):
-            out.append("YAML/JSON that could be a compose file (`services` key, escape, "
-                       "control character or BOM; the owner merges): %s" % name)
+        if runtime_file(name):
+            out.append("Tailscale config, exposure beyond the LAN (the owner merges): %s" % name)
     return out
+
+
+def deploy_hint(files):
+    """What to deploy and verify after a class B merge."""
+    names = {f["filename"].split("/")[1] for f in files
+             if classify(f["filename"]) == "B" and f["filename"].startswith("deploy/")}
+    out = ["deploy and verify each: " + ", ".join(
+        ("`ssh pve-op app-deploy %s`" if n in APP_STACKS else "`ssh pve-op deploy %s`") % n
+        for n in sorted(names))] if names else []
+    if any(classify(f["filename"]) == "B" and not f["filename"].startswith("deploy/") for f in files):
+        out.append("scripts and Cezar workflows act from main: verify the next run "
+                   "(rollback = revert PR)")
+    return "; ".join(out)
 
 
 def pr_reasons(pr):
@@ -385,19 +330,6 @@ def gather(number):
     return pr, files, runs, json.loads(r.stdout)
 
 
-def fetcher(pr):
-    """Text of a repo file at the PR base or head commit; None when it cannot be read."""
-    refs = {"base": pr.get("baseRefOid"), "head": pr.get("headRefOid")}
-
-    def fetch(path, side):
-        if not refs[side]:
-            return None
-        r = call([GH, "api", "-H", "Accept: application/vnd.github.raw",
-                  "repos/{owner}/{repo}/contents/%s?ref=%s" % (urllib.parse.quote(path), refs[side])])
-        return None if r.returncode else r.stdout
-    return fetch
-
-
 def zdarzenie(etype, issue=None, session=None, przyczyna=None, **data):
     """HOM-379: one event in the factory ledger (scripts/agent/zdarzenie). A failure only
     warns on stderr; it never changes this script's result."""
@@ -436,9 +368,16 @@ def log(entry):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("pr", type=int)
+    ap.add_argument("pr", type=int, nargs="?")
     ap.add_argument("--check", action="store_true", help="check only, do not merge")
+    ap.add_argument("--codeowners", action="store_true",
+                    help="print .github/CODEOWNERS generated from klasy.json and exit")
     a = ap.parse_args()
+    if a.codeowners:
+        sys.stdout.write(codeowners())
+        return
+    if a.pr is None:
+        ap.error("PR number required")
     entry = {"pr": a.pr, "check": a.check}
 
     if KILL_SWITCH.exists():
@@ -454,7 +393,7 @@ def main():
 
     sha = pr["headRefOid"]
     rev, run_id = review_reasons(cezar_runs, a.pr, sha)
-    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files, fetcher(pr))
+    reasons = pr_reasons(pr) + ci_reasons(ci, sha) + rev + file_reasons(files)
     entry.update(sha=sha, review_run=run_id, files=[f["filename"] for f in files])
     if reasons:
         print("automerge: refused PR #%d at %s; the owner merges it:" % (a.pr, sha[:7]))
@@ -482,9 +421,7 @@ def main():
     print("automerge: merged class %s PR #%d at %s (review %s). Now comment on %s in Linear."
           % (cls, a.pr, sha[:7], run_id[:8], issue))
     if cls == "B":
-        stacks = sorted({f["filename"].split("/")[1] for f in files if classify(f["filename"]) == "B"})
-        print("automerge: class B: deploy and verify %s (`ssh pve-op app-deploy <stack>`; "
-              "a stack without manifest.json is deployed by the owner)." % ", ".join(stacks))
+        print("automerge: class B: " + deploy_hint(files))
     log({**entry, "result": "merged", "issue": issue})
     etykiety(a.pr)
     # HOM-404: the merge rests on the PASS review of this head

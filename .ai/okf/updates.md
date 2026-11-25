@@ -4,13 +4,13 @@ description: Who updates what, and the safe deploy path.
 domain: platform
 code_refs: [deploy/unattended-upgrades/**, deploy/update-report/**, renovate.json, docs/aktualizacje.md]
 docs: [docs/aktualizacje.md, deploy/unattended-upgrades/README.md, deploy/update-report/README.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T20:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
 verified: [{by: claude-code/homelab, at: 2026-11-21T09:42:20Z}]
 stale_after: "2027-02-11"
 sources:
   - {id: c-schedule, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L10", x-homelab-sha: "109f5fb5d117"}
   - {id: c-automerge, resource: "https://github.com/pawellinkshell/homelab/blob/main/renovate.json#L71-L76", x-homelab-sha: "8e7bef25f2b2"}
-  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L64", x-homelab-sha: "5f6aab2715c0"}
+  - {id: c-auto, resource: "https://github.com/pawellinkshell/homelab/blob/main/scripts/smoke/renowacja.py#L72", x-homelab-sha: "5f6aab2715c0"}
 ---
 # Updates: every layer updated automatically or reported
 
@@ -27,7 +27,7 @@ Related: [updates-deploy](updates-deploy.md) (wdroz.py, renowacja, Jev, deploy s
 - Things apt/Renovate cannot see (npm, pip, binaries) need their own timer or an entry in the update report.
 
 ## Do
-1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys them, read its PR comment. Others: read release notes (Immich: breaking changes), then 2–4.
+1. Renovate PR merged → `[apps]` stacks: `renowacja` deploys them, read its PR comment (since HOM-582 also after every other merge touching a stack or `[deploy]` component; label `wdrożone`/`wycofane`). Others: read release notes (Immich: breaking changes), then 2–4.
 2. CT 101 has no snapshots: back up compose `cp docker-compose.yml docker-compose.yml.bak-pr<N>`; Immich also `pg_dumpall` to `/opt/immich/pre-pr<N>.sql.gz`.
 3. Deploy: card [updates-deploy](updates-deploy.md) („Do”).
 4. Comment the result on the Renovate PR. Clean `.bak-pr<N>` and old images after 7 days.

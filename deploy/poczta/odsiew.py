@@ -86,6 +86,8 @@ sys.path.insert(1, HERE)
 import jev  # noqa: E402
 import wyjazdy  # noqa: E402  (city break proposals in the weekly summary, HOM-172)
 import loty  # noqa: E402  (city break fares from Travelpayouts, HOM-282)
+# claude_koszty.py: copy of deploy/pytania/claude_koszty.py (cost log, HOM-630).
+from claude_koszty import zapisz_uzycie  # noqa: E402
 
 ACCOUNTS = ("wp", "gmail", "gmail2", "gmail3", "outlook", "hotmail")
 POCZTA = os.environ.get("POCZTA_DANE", "/poczta")
@@ -2050,26 +2052,6 @@ def polecenie_claude(system, model=PRZEGLAD_MODEL, narzedzia=()):
     return [PRZEGLAD_CLAUDE, "-p", "--output-format", "json", "--model", model, *narz,
             "--system-prompt", system, "--setting-sources", "", "--strict-mcp-config",
             "--no-session-persistence"]
-
-
-def zapisz_uzycie(katalog, usluga, res, model=None):
-    """HOM-348: append one JSONL line (ts, service, model, tokens, total_cost_usd) of a finished
-    Claude Code call to <katalog>/claude-koszty.jsonl; claude-usage in CT 103 sums them. Never
-    raises: a full disk must not fail the call. tokens = input + cache writes + output."""
-    try:
-        u = res.get("usage") if isinstance(res.get("usage"), dict) else {}
-        mu = res.get("modelUsage")
-        if isinstance(mu, dict) and mu:
-            model = next(iter(mu))
-        linia = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                 "service": usluga, "model": model or "",
-                 "tokens": sum(int(u.get(k) or 0) for k in
-                               ("input_tokens", "cache_creation_input_tokens", "output_tokens")),
-                 "total_cost_usd": float(res.get("total_cost_usd") or 0)}
-        with open(os.path.join(katalog, "claude-koszty.jsonl"), "a", encoding="utf-8") as f:
-            f.write(json.dumps(linia, ensure_ascii=False) + "\n")
-    except Exception:  # noqa: BLE001 - logging only
-        pass
 
 
 def zapytaj_claude(system, tresc_zapytania, model=PRZEGLAD_MODEL, timeout=300, run=subprocess.run,

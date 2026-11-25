@@ -184,6 +184,7 @@ services:
     volumes:
       - ./terminy/terminy.py:/app/terminy.py:ro
       - ./terminy/uzupelnij.py:/app/uzupelnij.py:ro
+      - ./terminy/claude_koszty.py:/app/claude_koszty.py:ro  # copy of deploy/pytania/claude_koszty.py (HOM-630)
       - ./terminy/daty.py:/app/daty.py:ro
       - ./terminy/ocr_ai.py:/app/ocr_ai.py:ro
       - ./terminy/paragony_krok.py:/app/paragony_krok.py:ro
