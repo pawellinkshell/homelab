@@ -474,6 +474,15 @@ def bytes_txt(b):
     return f"{num(b / 1e3, 1)} kB"
 
 
+def _off_since(od):
+    """„ od HH:MM” z usb_wylaczona.od: strażnik pisze napis "%Y-%m-%d %H:%M:%S"."""
+    if isinstance(od, (int, float)):
+        return f" od {hhmm(od)}"
+    if isinstance(od, str) and len(od) >= 16 and od[13:14] == ":":
+        return f" od {od[11:16]}"
+    return ""
+
+
 def nic_line(k, d):
     """Jedna linia kafelka dla karty: ikona, stan w bondzie, prędkość, nazwa."""
     name = f"{k['karta']} ({'USB, ' if k.get('usb') else ''}{k.get('rola') or 'karta'})"
@@ -481,7 +490,7 @@ def nic_line(k, d):
     sp_txt = f" · {speed_txt(sp)}" if sp and sp > 0 else ""
     off = d.get("usb_wylaczona") or {}
     if k.get("wylaczona"):
-        since = f" od {hhmm(off['od'])}" if isinstance(off.get("od"), (int, float)) else ""
+        since = _off_since(off.get("od"))
         return f"🔴 wyłączona po awarii{since} — powrót tylko ręcznie · {name}"
     if not k.get("istnieje"):
         return f"🔴 brak karty (odłączona?) · {name}"
@@ -558,7 +567,7 @@ def nic_render(now=None):
         ("Odczyt", f"{d.get('czas') or hhmm(d.get('ts') or 0)} ({duration(age)} temu)", 1 if age > NIC_STALE else 0),
     ]
     if off:
-        bond.append(("Powrót ręczny", "ssh pve-op run-unit pve straznik-lacza-usb-wroc.service", 0))
+        bond.append(("Powrót ręczny", "na hoście pve: systemctl start straznik-lacza-usb-wroc.service", 0))
     return {"ok": age <= NIC_STALE, "bond": d.get("bond"), "karty": cards,
             "bond_metryki": [{"etykieta": a, "wartosc": b, "poziom": c} for a, b, c in bond]}
 

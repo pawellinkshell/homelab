@@ -52,17 +52,19 @@ class NicTile(unittest.TestCase):
         self.assertTrue(f["karta_2"].startswith("⚪ czeka w rezerwie · 1 Gb/s"), f["karta_2"])
 
     def test_disabled_usb_and_backup_active(self):
-        off = {"karta": USB, "od": NOW - 600, "powod": "nic1 aktywna", "alert": True}
+        off = {"karta": USB, "od": "2026-11-25 09:50:00", "powod": "nic1 aktywna", "alert": True}
         self.write([card("nic1", aktywna=True),
                     card(USB, rola="podstawowa", usb=True, istnieje=False, nosna=None, w_bondzie=False, wylaczona=True)], off=off)
         f = self.h.nic_fields(NOW)
         self.assertIn("🔴 wyłączona po awarii", f["karta_1"])
         self.assertIn("powrót tylko ręcznie", f["karta_1"])
+        self.assertIn("od 09:50", f["karta_1"])
         self.assertTrue(f["karta_2"].startswith("🟡 aktywna · 1 Gb/s"), f["karta_2"])
         r = self.h.nic_render(NOW)
         bond = {m["etykieta"]: m for m in r["bond_metryki"]}
         self.assertEqual(bond["Karta wyłączona"]["poziom"], 2)
         self.assertIn("straznik-lacza-usb-wroc.service", bond["Powrót ręczny"]["wartosc"])
+        self.assertIn("systemctl start", bond["Powrót ręczny"]["wartosc"])
         usb = {m["etykieta"]: m for m in r["karty"][0]["metryki"]}
         self.assertEqual(usb["Karta istnieje"]["wartosc"], "nie")
 
