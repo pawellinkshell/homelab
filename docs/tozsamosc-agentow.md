@@ -51,7 +51,7 @@ W [rejestrze sekretów](sekrety.md#rejestr-sekretow) brakuje wierszy dla: GitHub
 
 Poza zakresem audytu: tworzenie tokenów (robi właściciel po zadaniach naprawczych) i zapora CT 103/104 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
 
-## Podział tokenu GitHub w CT 103
+## Podział tokenu GitHub w CT 103 { #podzial-tokenu-github-w-ct-103 }
 
 Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wiersz T2. Stan 25 listopada 2026 r.
 
@@ -86,12 +86,12 @@ Ograniczenia, które trzeba znać:
 **Tworzenie i przeniesienie:**
 
 1. Właściciel tworzy token w GitHubie: <https://github.com/settings/personal-access-tokens/new>, „Only select repositories” → `homelab`, uprawnienia z tabeli, data wygaśnięcia jak dziś.
-2. Token odczytu idzie do sejfu (kolekcja `Agenci`, jak `Token GitHub — hoststats`), agent przenosi go poleceniem `sekret pobierz "Token GitHub — odczyt CT 103" /home/claude/.config/homelab/github-odczyt.env --zmienna GH_TOKEN`.
-3. Tokeny zapisu i scalania to dostęp samego agenta, więc nie trafiają do kolekcji `Agenci` (karta `secrets`); właściciel zapisuje je w CT 103 sam, bez pokazywania wartości:
+2. Wszystkie trzy tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](sejf-agenci.md), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
 
 ```bash
+read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-odczyt.env) && unset T
 read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-automerge.env) && unset T
 read -rs T && printf '%s\n' "$T" | gh auth login --with-token && unset T && gh auth status
 ```
 
-4. Agent podłącza pliki (`EnvironmentFile=` w jednostkach odczytu, `GH_TOKEN` w `automerge` tylko dla `gh pr merge`, macierz w nadzorcy) i sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
+3. Agent podłącza pliki (`EnvironmentFile=` w jednostkach odczytu, `GH_TOKEN` w `automerge` tylko dla `gh pr merge`, macierz w nadzorcy) i sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
