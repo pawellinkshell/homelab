@@ -502,6 +502,43 @@ class PrReviewTest(unittest.TestCase):
     def test_needs_issue_file(self):
         self.assertEqual(self.run_pr("87").returncode, 2)
 
+    # HOM-586: second, independent review of a class B PR
+    def test_second_review_starts_own_workflow(self):
+        # A first-review run of the same SHA neither blocks nor makes the second incremental.
+        self.set_prior([prior(1, SHA, verdict="done", status="done"),
+                        {**prior(2, OLD), "workflow": "pr-review-b"}])
+        r = self.start("--drugi")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        posted = json.loads((self.tmp / "posted.json").read_text())
+        self.assertEqual((posted["workflow"], posted["model"]), ("pr-review-b", "sonnet"))
+        self.assertNotIn("Previous-Run", posted["task"])
+        self.assertNotIn("Incremental review", posted["task"])
+        self.assertIn("review B", posted["title"])
+        self.assertIn("run 2 of 5", r.stdout)
+
+    def test_second_review_reviewed_sha_refused(self):
+        self.set_prior([{**prior(1, SHA), "workflow": "pr-review-b"}])
+        self.assertEqual(self.start("--drugi").returncode, 6)
+
+    def test_second_review_result_own_marker(self):
+        rec = run_rec()
+        rec[0]["workflow"] = "pr-review-b"
+        (self.tmp / "runs.json").write_text(json.dumps(rec))
+        first = {"id": 5, "html_url": "u",
+                 "body": "x <!-- cezar-pr-review run=old sha=%s verdict=pass -->" % SHA}
+        (self.tmp / "existing.jsonl").write_text(json.dumps(first) + "\n")
+        (self.tmp / "posted.json").write_text("{}")
+        r = self.run_pr("--result", "run1-0000")  # the run's workflow selects the mode
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "patched").exists())  # the first review's comment stays
+        comment = (self.tmp / "comment").read_text()
+        self.assertIn("Druga recenzja Cezara (klasa B): PASS", comment)
+        self.assertIn("<!-- cezar-pr-review-b run=run1-0000 sha=%s verdict=pass -->" % SHA, comment)
+        self.assertNotIn("<!-- cezar-pr-review run=", comment)
+        self.assertIn("context=Cezar review B", (self.tmp / "statuses").read_text())
+        [z] = ledger(self.tmp / "zdarzenia.jsonl")
+        self.assertEqual(z["data"]["workflow"], "pr-review-b")
+
 
 if __name__ == "__main__":
     unittest.main()
