@@ -4,6 +4,7 @@
   "files": [
     {"src": "docker-compose.yml", "mode": "0644"},
     {"src": "Dockerfile", "mode": "0644"},
-    {"src": "serwer.py", "mode": "0644", "restart": ["claude"]}
+    {"src": "serwer.py", "mode": "0644", "restart": ["claude"]},
+    {"src": "claude_koszty.py", "mode": "0644", "restart": ["claude"]}
   ]
 }
