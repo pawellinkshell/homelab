@@ -48,8 +48,8 @@ class Podziel(unittest.TestCase):
         self.assertEqual(names(owner), ["deploy/unknown/x.conf", "scripts/okf/old.py", "docs/new.md"])
         self.assertEqual(names(agent), ["deploy/immich/docker-compose.yml", "docs/a.md"])
 
-    def test_content_checks_stay_with_automerge(self):
-        # a stack YAML needs its content for the compose check: not a path reason
+    def test_stack_yaml_goes_to_agent_side(self):
+        # HOM-584: stack files are class B, automerge has no content check
         _, agent, _ = pp.podziel([f("deploy/homepage/config/services.yaml")])
         self.assertEqual(names(agent), ["deploy/homepage/config/services.yaml"])
 
