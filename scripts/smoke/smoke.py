@@ -28,6 +28,7 @@ import datetime as dt
 import json
 import os
 import random
+import shlex
 import socket
 import struct
 import subprocess
@@ -488,6 +489,65 @@ def wyoming(port, want):
     return check
 
 
+def ssh(host, args):
+    """(rc, output) of one command over `ssh <host>`; rc 255 = no SSH access (HOM-583)."""
+    try:
+        r = subprocess.run(["ssh", host, shlex.join(args)], capture_output=True, text=True, timeout=TIMEOUT * 3)
+    except subprocess.TimeoutExpired:
+        return 124, f"brak odpowiedzi po {TIMEOUT * 3} s"
+    except OSError as e:
+        return 255, str(e)
+    return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
+
+
+def kontenery(stack, host="docker"):
+    """HOM-583: containers of compose project <stack> in its CT (`ssh docker` = CT 101,
+    `ssh krytyczne` = CT 109): all "Up", none "(unhealthy)" or "(health: starting)". The same rule
+    as wdroz.py health(); for stacks with no page of their own (or no gate path) this is their smoke."""
+    def check():
+        rc, out = ssh(host, ["docker", "ps", "-a", "--filter", f"label=com.docker.compose.project={stack}",
+                             "--format", "{{.Names}}\t{{.Status}}"])
+        if rc == 255:
+            raise Skip(f"brak `ssh {host}`: {out[:100]}")
+        if rc != 0:
+            raise Fail(f"docker ps w `ssh {host}` (kod {rc}): {out[:150]}")
+        rows = [x.split("\t", 1) for x in out.splitlines() if "\t" in x]
+        bad = [f"{n} {st}" for n, st in rows
+               if "unhealthy" in st or "health: starting" in st or not st.startswith("Up")]
+        if bad:
+            raise Fail("; ".join(bad)[:200])
+        if not rows:
+            raise Fail(f"brak kontenerów projektu {stack} w `ssh {host}`")
+        return f"{len(rows)} działa, żaden nie jest unhealthy"
+    return check
+
+
+def jednostka(target, unit):
+    """HOM-583: a host component's unit through `ssh pve-op status` (lane 0, read; the unit must be
+    in the target's read_units in deploy/pve-op/policy.toml). Timers and long-running services
+    only: `Active: active` passes, anything else (failed, inactive) is a FAIL."""
+    def check():
+        rc, out = ssh("pve-op", ["status", target, unit])
+        if rc == 255:
+            raise Skip(f"brak `ssh pve-op`: {out[:100]}")
+        line = next((x.strip() for x in out.splitlines() if x.strip().startswith("Active:")), "")
+        if not line:
+            raise Fail(f"pve-op status {target} {unit} (kod {rc}): {out[:150]}")
+        state = line.split()[1] if len(line.split()) > 1 else ""
+        if state != "active":
+            raise Fail(f"{target} {unit}: {line[:150]}")
+        return " ".join(line.split()[1:3])
+    return check
+
+
+def jednostki(target, units):
+    return [(f"{target} {u}", jednostka(target, u)) for u in units]
+
+
+# Targets of deploy/unattended-upgrades/manifest.json (CT 106 left out until it exists, HOM-560).
+UU_CTS = ["101", "102", "103", "104", "105", "107", "108", "109", "110"]
+
+
 STACKS = {
     "adguard": [("nazwa .home", adguard_home_name), ("domena zewnętrzna", adguard_external),
                 ("router zgodny", router_same_answer)],
@@ -527,6 +587,27 @@ STACKS = {
                *[(f"{s} zapis zablokowany", bramka_zapis(s)) for s in BRAMKA],
                ("ha-admin odczyt", ha_admin_odczyt),
                ("ha-admin poza listą", ha_admin_zakazane)],
+    # HOM-583: [apps] stacks with no page of their own or no gate path: container state only.
+    "ezviz-proxy": [("kontenery", kontenery("ezviz-proxy"))],
+    "wymiana": [("kontenery", kontenery("wymiana"))],
+    "tailnet": [("kontenery", kontenery("tailnet"))],
+    "metryki": [("kontenery", kontenery("metryki"))],
+    "wud-krytyczne": [("kontenery", kontenery("wud-krytyczne", "krytyczne"))],
+    "zdrowie": [("kontenery", kontenery("zdrowie"))],
+    "beets": [("kontenery", kontenery("beets"))],
+    "immich-power-tools": [("kontenery", kontenery("immich-power-tools"))],
+    # HOM-583: [deploy] host components: their timers and services through `pve-op status`.
+    "update-report": jednostki("pve", ["update-report.timer"]),
+    "glances": jednostki("pve", ["glances-api@192.168.51.10.service"]),
+    "cezar": jednostki("104", ["cezar.service", "cezar-repo-sync.timer", "cezar-npm-update.timer"]),
+    "unattended-upgrades": [c for ct in UU_CTS for c in jednostki(ct, ["unattended-upgrades.service"])],
+    "vzdump-check": jednostki("pve", ["vzdump-check.timer"]),
+    "nightly-backup": jednostki("pve", ["wake-pbs-for-backup.timer", "kopia-poza-domem.timer",
+                                        "kopia-poza-domem-narzedzia.timer"]),
+    "claude-usage": jednostki("103", ["claude-usage-http.service", "task-cost.timer"]),
+    "smoke": jednostki("103", ["homelab-renowacja.timer"]),
+    "lab": jednostki("107", ["caddy.service"]),
+    "straznik-lacza": jednostki("pve", ["straznik-lacza.timer"]),
 }
 
 
