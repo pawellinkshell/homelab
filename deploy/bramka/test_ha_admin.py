@@ -672,12 +672,27 @@ class Files(unittest.TestCase):
         block = caddy.split(":8206 {", 1)[1].split("\n}\n", 1)[0]
         self.assertIn("@obcy not remote_ip 192.168.51.15\n", block)
         self.assertIn("reverse_proxy ha-admin:8080", block)
-        # The browser proxy :8299 reaches 8200–8204 and the panel 8207 (HOM-554), never 8205/8206.
+        # The browser proxy :8299 reaches 8200–8204, the panel 8207 (HOM-554) and the start pages
+        # 8208–8218 (HOM-620), never 8205/8206.
         rx = re.search(r"header_regexp Host (\S+)", caddy.split(":8299 {", 1)[1]).group(1)
-        for port in (8200, 8201, 8202, 8203, 8204, 8207):
+        for port in (8200, 8201, 8202, 8203, 8204, *range(8207, 8219)):
             self.assertRegex(f"192.168.51.25:{port}", rx)
-        for port in (8205, 8206, 8208, 8299):
+        for port in (8205, 8206, 8219, 8220, 8299, 18208):
             self.assertNotRegex(f"192.168.51.25:{port}", rx)
+
+    def test_start_pages_read_only(self):
+        # HOM-620: 8208–8218 are GET/HEAD only, refuse with the gate's own 403, add no credential.
+        caddy = self.read("Caddyfile")
+        snippet = caddy.split("(podglad) {", 1)[1].split("\n}\n", 1)[0]
+        for line in ("import wejscie", "@zapis not method GET HEAD", "import odmowy",
+                     "header_up -Authorization", "header_up -Cookie", "header_down -Set-Cookie"):
+            self.assertIn(line, snippet)
+        self.assertNotIn("{$", snippet)
+        for port in range(8208, 8219):
+            block = caddy.split(f":{port} {{", 1)[1].split("\n}\n", 1)[0]
+            self.assertRegex(block.strip(), r"^import podglad 192\.168\.51\.\d+:\d+ # .+$")
+        self.assertNotIn(":8219 {", caddy)
+        self.assertIn('"192.168.51.25:8208-8218:8208-8218"', self.read("docker-compose.yml"))
 
     def test_shipped_everywhere(self):
         self.assertIn('"src": "ha_admin.py"', self.read("manifest.json"))
