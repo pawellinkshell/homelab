@@ -372,12 +372,56 @@ def _resolve(path, cwd):
     return os.path.normpath(re.sub(r"/+", "/", path))
 
 
-def _tree_copy_rule(name, args, cwd):
+def _wrapper_dir(words, stripped):
+    """Directory set by a wrapper before the command (`env -C /opt`, `env --chdir=/opt`, `sudo -D /opt`)."""
+    pre = words[:len(words) - len(stripped)]
+    for i, a in enumerate(pre):
+        if a in ("-C", "--chdir", "-D") and i + 1 < len(pre):
+            return pre[i + 1]
+        m = re.match(r"^(?:--chdir=|-D)(/.*)$", a)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _chdir(stripped, guests):
+    """Follow `cd`/`pushd` (options skipped, `cd -` swaps back); a relative target without a known base clears it."""
+    if stripped and stripped[0] in ("cd", "pushd", "popd"):
+        rest = stripped[1:]
+        while rest and rest[0].startswith("-") and rest[0] != "-":
+            if rest.pop(0) == "--":
+                break
+        if stripped[0] == "popd":
+            return  # the stack is not tracked; keep the directory (a failed popd stays where it was)
+        if rest and rest[0] == "-":
+            guests.cwd, guests.prev_cwd = guests.prev_cwd, guests.cwd
+        else:
+            guests.cwd, guests.prev_cwd = (_resolve(rest[0], guests.cwd) if rest else None), guests.cwd
+
+
+def _tree_copy_rule(name, args, guests):
+    cwd = guests.cwd
+    if name == "find":
+        starts = []
+        for a in args:
+            if a.startswith(("-", "(", "!")) and a not in ("-H", "-L", "-P"):
+                break
+            if not a.startswith("-"):
+                starts.append(a)
+        root = next((r for r in (_resolve(a, cwd) for a in starts) if r in TREE_ROOTS), None)
+        if root and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
+            return f"copy of the whole {root} tree (find -exec; holds the vault or host keys, HOM-495)"
+        if root:  # `find /opt | cpio -o`: the list of the whole tree feeds a later archiver
+            guests.root_list = True
+        return None
+    if name in ("cpio", "pax") or name in ("tar", "bsdtar") and any(
+            a in ("-T", "--files-from") or a.startswith(("--files-from=", "-T")) for a in args):
+        if getattr(guests, "root_list", False):
+            return f"archive of a file list of the whole tree ({name}, HOM-495)"
+        if name in ("cpio", "pax"):
+            return None
     if name == "cp":
         if not any(a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args):
-            return None
-    elif name == "find":
-        if not any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
             return None
     elif name not in TREE_COPIERS:
         return None
@@ -534,7 +578,7 @@ def head_rule(w, piped, guests, strict=True):
     if why:
         return why
     if strict:
-        why = _tree_copy_rule(name, args, guests.cwd)
+        why = _tree_copy_rule(name, args, guests)
         if why:
             return why
     if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
@@ -601,6 +645,9 @@ def _segment_rule(words, piped, guests, depth):
     if "env" in words and any(a == "-S" or a.startswith(("-S", "--split-string")) for a in words):
         return "env -S builds a command from a string"
     w, note = strip_wrappers(words)
+    d = _wrapper_dir(words, w)
+    if d is not None:
+        guests.cwd = _resolve(d, guests.cwd)
     if note == "sudo-shell":
         return "interactive root shell (sudo -i / -s)"
     if note == "env-dump":
@@ -642,6 +689,10 @@ def _segment_rule(words, piped, guests, depth):
             why = _text_rule(a, guests, depth + 1)
         else:
             sub, note = strip_wrappers(w[i:])
+            if i == inner:
+                d = _wrapper_dir(w[i:], sub)
+                if d is not None:
+                    guests.cwd = _resolve(d, guests.cwd)
             why = {"sudo-shell": "interactive root shell (sudo -i / -s)",
                    "env-dump": "prints the environment (secrets)"}.get(note)
             if sub and not note:
@@ -664,6 +715,8 @@ class Ctx(set):
         super().__init__()
         self.loops = {}
         self.cwd = None  # directory of the last absolute `cd` seen in the text (HOM-495)
+        self.prev_cwd = None  # for `cd -`
+        self.root_list = False  # a `find` over `/` or `/opt` ran earlier in the text (HOM-495)
 
 
 SUBST = "__SUBST__"
@@ -716,8 +769,7 @@ def _text_rule(cmd, guests, depth=0):
             if why:
                 return why
             w, _ = strip_wrappers(words)
-            if w and w[0] == "cd":
-                guests.cwd = _resolve(w[1], guests.cwd) if len(w) > 1 and w[1] != "-" else None
+            _chdir(w, guests)
             name = os.path.basename(w[0]) if w else ""
             if name in SHELLS and re.search(r"\$\((curl|wget)\b|`\s*(curl|wget)\b", cmd):
                 return "shell running downloaded code"

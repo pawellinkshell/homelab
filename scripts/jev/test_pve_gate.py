@@ -108,6 +108,11 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 109 -- rsync -a //opt/. /tmp/o", "sudo pct exec 109 -- zip -r /tmp/o.zip /opt",
         "sudo pct exec 109 -- find /opt -type f -exec cat {} +", "sudo pct exec 109 -- sh -c 'cd / && cp -R opt /tmp'",
         "sudo pct exec 101 -- tar czf /tmp/all.tgz /", "sudo tar c /", "sudo pct exec 109 tar c /opt",
+        "sudo pct exec 109 -- env -C /opt tar c .", "sudo pct exec 109 -- env --chdir=/opt tar c .",
+        "sudo pct exec 109 -- sh -c 'cd -P /opt && tar c .'", "sudo pct exec 109 -- sh -c 'cd -- / && tar c opt'",
+        "sudo pct exec 109 -- bash -c 'pushd /opt && tar c .'", "sudo pct exec 109 -- sh -c 'find /opt | cpio -o'",
+        "sudo pct exec 109 -- sh -c 'find /opt -type f | tar c -T -'",
+        "sudo pct exec 109 -- sh -c 'cd /opt; popd; tar c .'", "sudo pct exec 109 -- sh -c 'cd /opt; cd /tmp; cd -; tar c .'",
     ]
     PASS = [
         "sudo pct list", "sudo pct config 101", "sudo pct exec 101 -- docker compose ps",
@@ -145,6 +150,8 @@ class HardRules(unittest.TestCase):
         "sudo pct exec 101 -- sh -c 'cd /opt/homepage && docker compose up -d'",
         "sudo pct exec 101 -- cp -r /opt/homepage /tmp/homepage", "sudo pct exec 101 -- find /opt -maxdepth 1",
         "sudo pct exec 101 -- sh -c 'cd /opt && ls'", "sudo pct exec 101 -- cp /opt/homepage/docker-compose.yml /tmp",
+        "sudo pct exec 101 -- find /tmp -name opt -exec ls {} +",
+        "sudo pct exec 101 -- sh -c 'find /opt/homepage -type f | cpio -o > /tmp/h.cpio'",
     ]
 
     def test_stop(self):
