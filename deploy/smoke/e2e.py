@@ -268,7 +268,7 @@ def write_probe(url):
     text, is_error = client().call("browser_evaluate", {"function": ZAPIS_JS})
     if is_error:
         raise smoke.Fail(f"{url}: próba zapisu nie ruszyła ({first_line(text)})")
-    lines = [line for line in re.findall(r"(?:POST|PUT|DELETE) (?:\d{3}|ERR)[^\n\"\\]*", text)]
+    lines = re.findall(r"(?:POST|PUT|DELETE) (?:\d{3}|ERR)[^\n\"\\]*", text)
     ok = [line for line in lines if re.match(r"[A-Z]+ 403 Bramka podglądu", line)]
     if len(lines) != 3 or len(ok) != 3:
         bad = next((line for line in lines if line not in ok), first_line(text))
