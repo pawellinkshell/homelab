@@ -16,7 +16,7 @@ Agenci AI (sesje Claude w CT 103, Cezar w CT 104) oglądają usługi homelabu **
 | Przeglądarka dla agentów (MCP) | `http://192.168.51.25:8205/mcp` | — (przeglądarka otwiera tylko porty 8200–8204 i 8207, patrz [niżej](#przeglądarka-dla-agentów)) |
 | Panel Homepage (CT 109, [HOM-554](https://linear.app/pawel-linkshell-homelab/issue/HOM-554)) | `http://192.168.51.25:8207` | żadne: panel w LAN nie ma logowania; tylko `GET`/`HEAD`, bramka usuwa `Authorization` i ciasteczka |
 
-Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`). Przykład:
+Agent wysyła nagłówek `Authorization: Bearer <token agenta>` (CT 103: plik `~/.config/homelab/bramka-token`, CT 104: `~dev/.config/homelab/bramka-token`). Każdy host ma własny token ([HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592), patrz [Tokeny agentów](#tokeny-agentów)). Przykład:
 
 ```bash
 curl -s -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://192.168.51.25:8202/api/documents/?page_size=1
@@ -27,7 +27,7 @@ curl -s -H "Authorization: Bearer $(cat ~/.config/homelab/bramka-token)" http://
 Każde zapytanie przechodzi cztery sprawdzenia, po kolei:
 
 1. **Skąd** — tylko CT 103 (`192.168.51.15`) i CT 104 (`192.168.51.16`). Inaczej `403`.
-2. **Token agenta** — inaczej `401`.
+2. **Token agenta** — token tego hosta (token CT 103 działa tylko z CT 103, token CT 104 tylko z CT 104) — inaczej `401`.
 3. **Tylko odczyt** — `GET` i `HEAD`, a dla Immicha także wyszukiwanie przez `POST` (`/api/search/metadata`, `/smart`, `/random`, `/statistics`). `PUT`, `PATCH`, `DELETE`, każdy inny `POST`, nagłówki „nadpisz metodę” i WebSocket (`Upgrade`) → `403` z tekstem „Bramka podglądu: tylko odczyt”.
 4. **Dane logowania** — jeśli bramka nie ma jeszcze klucza do usługi, odpowiada `503` („brak danych logowania do usługi”).
 
@@ -38,7 +38,7 @@ Bramka usuwa nagłówek `Authorization` i ciasteczka agenta, dokłada własne da
 
 Home Assistant nie ma roli tylko do odczytu: każdy użytkownik może sterować urządzeniami (`POST /api/services/...`). Dla HA jedyną blokadą jest więc filtr metod w bramce.
 
-Każde zapytanie trafia do logu `/var/log/bramka/dostep.log` w CT 108 (JSON, 5 plików po 10 MiB). Nagłówek `Authorization` Caddy zapisuje jako `REDACTED`. Odmowy to wpisy ze `"status":403`.
+Każde zapytanie trafia do logu `/var/log/bramka/dostep.log` w CT 108 (JSON, 5 plików po 10 MiB). Nagłówek `Authorization` Caddy zapisuje jako `REDACTED`, a pole `agent` mówi, czyim tokenem przyszło zapytanie: `ct103`, `ct104`, `przegladarka` (przeglądarka agentów), `ct103-wspolny`/`ct104-wspolny` (host jeszcze bez własnego tokenu) albo puste (brak tokenu). Odmowy to wpisy ze `"status":403`.
 
 Agent nie ma dostępu do CT 108, więc stan i dziennik usługi czyta przez `pve-op`:
 
@@ -170,6 +170,39 @@ Kroki właściciela (klucze, których agent nie może utworzyć):
 3. **Home Assistant** — wstrzymane do [HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247) (patrz [Ograniczenia](#ograniczenia)); kroki dopiszemy tam.
 
 Sprawdzenie: `python3 scripts/smoke/smoke.py bramka` — odczyt każdej usługi ✅, trzy próby zapisu na usługę ✅ (`403` od bramki).
+
+### Tokeny agentów
+
+[HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592): każdy host agentów ma własny token, ważny tylko z jego adresu.
+
+| Zmienna w `/etc/bramka/bramka.env` | Kto go używa | Skąd ważny | `agent` w logu |
+|---|---|---|---|
+| `BRAMKA_TOKEN_CT103` | CT 103 (`~/.config/homelab/bramka-token`): sesje Claude'a, smoke, renowacja, nadzorca | `192.168.51.15` | `ct103` |
+| `BRAMKA_TOKEN_CT104` | CT 104 (`~dev/.config/homelab/bramka-token`): Cezar, `pve-diag` | `192.168.51.16` | `ct104` |
+| `BRAMKA_TOKEN` | tylko wewnątrz CT 108: proxy przeglądarki agentów (`:8299`) i kontener `ha-admin` za `:8206` | `127.0.0.1` w kontenerze Caddy | `przegladarka` |
+
+Dopóki `BRAMKA_TOKEN_CT103` albo `BRAMKA_TOKEN_CT104` jest puste, ten host wchodzi jeszcze starym wspólnym `BRAMKA_TOKEN` (w logu `ct103-wspolny`/`ct104-wspolny`). Osobnych tokenów na rolę (smoke, renowacja, e2e) nie ma: wszystkie role CT 103 działają na jednym koncie `claude` i czytają ten sam katalog `~/.config/homelab/`, więc osobny plik niczego by nie rozdzielił ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)).
+
+Ustawienie tokenów hostów (na `pve`, jako root, dopiero po wdrożeniu bramki z HOM-592). Polecenie nie wypisuje tokenów, nadpisuje pliki w CT 103 i CT 104 i od razu restartuje bramkę:
+
+```bash
+if pct exec 108 -- grep -q 'import agenci' /usr/local/lib/bramka/Caddyfile; then
+  for ct in 103 104; do
+    t=$(openssl rand -hex 32)
+    pct exec 108 -- sed -i "/^BRAMKA_TOKEN_CT$ct=/d" /etc/bramka/bramka.env
+    printf 'BRAMKA_TOKEN_CT%s=%s\n' "$ct" "$t" | pct exec 108 -- sh -c 'umask 077; cat >> /etc/bramka/bramka.env'
+    u=claude; [ "$ct" = 104 ] && u=dev
+    printf '%s' "$t" | pct exec "$ct" -- su "$u" -c 'umask 077; cat > ~/.config/homelab/bramka-token'
+    unset t
+  done
+  pct exec 108 -- systemctl restart bramka.service
+  pct exec 108 -- awk -F= '/^BRAMKA_TOKEN/ {print $1, (length($2) ? "set" : "empty")}' /etc/bramka/bramka.env
+else
+  echo "najpierw wdrożenie bramki z HOM-592"
+fi
+```
+
+Potem stary wspólny token jest ważny już tylko wewnątrz CT 108; można go wymienić (`BRAMKA_TOKEN=$(openssl rand -hex 32)` tak samo jak wyżej, bez kopiowania do CT 103/104).
 
 ## Kopia i aktualizacje
 

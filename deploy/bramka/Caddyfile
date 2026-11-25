@@ -3,14 +3,15 @@
 #
 # Each port is one service. A request passes only when all of these hold, in order:
 #   1. it comes from CT 103 (192.168.51.15) or CT 104 (192.168.51.16)        → else 403
-#   2. it carries "Authorization: Bearer <BRAMKA_TOKEN>"                       → else 401
+#   2. it carries "Authorization: Bearer <token of that host>" (snippet `agenci`) → else 401
 #   3. it reads: GET/HEAD, or a POST on the service's read list (search),
 #      and is not a protocol upgrade (WebSocket can carry writes)               → else 403
 #   4. the gate has the service's read-only credentials (/etc/bramka/bramka.env) → else 503
 # The gate drops the agent's Authorization and cookies and adds its own read-only credential,
 # so agent tools never get a password or key. The credentials live in CT 108, where agents have
 # no account, no ssh and no Docker (HOM-309); /etc/bramka/bramka.env is root 0600. Every request
-# lands in the access log (/var/log/bramka/dostep.log in CT 108, JSON; Authorization redacted).
+# lands in the access log (/var/log/bramka/dostep.log in CT 108, JSON; Authorization redacted) with
+# the name of the token in field `agent` (HOM-592).
 #
 # The agent browser (HOM-234, container `przegladarka`, Playwright MCP) sits on an internal network
 # with no route out; its only way anywhere is the :8299 proxy, which sends it to ports 8200–8204
@@ -27,10 +28,49 @@
 	persist_config off
 }
 
+# Agent tokens (HOM-592): one per host, each valid only from its own address, so the access log
+# tells who asked (field `agent`). BRAMKA_TOKEN is the gate's internal token for the agent browser
+# (:8299 re-sends with it from 127.0.0.1) and for ha-admin behind :8206. Until the owner sets
+# BRAMKA_TOKEN_CT103/CT104, that host still gets in with BRAMKA_TOKEN (agent `ct10x-wspolny`).
+# The expression guards keep an empty token from matching a bare "Bearer ".
+(agenci) {
+	@agent_ct103 {
+		remote_ip 192.168.51.15
+		header Authorization "Bearer {$BRAMKA_TOKEN_CT103}"
+		expression `"{$BRAMKA_TOKEN_CT103}" != ""`
+	}
+	@agent_ct104 {
+		remote_ip 192.168.51.16
+		header Authorization "Bearer {$BRAMKA_TOKEN_CT104}"
+		expression `"{$BRAMKA_TOKEN_CT104}" != ""`
+	}
+	@wspolny_ct103 {
+		remote_ip 192.168.51.15
+		header Authorization "Bearer {$BRAMKA_TOKEN}"
+		expression `"{$BRAMKA_TOKEN_CT103}" == ""`
+	}
+	@wspolny_ct104 {
+		remote_ip 192.168.51.16
+		header Authorization "Bearer {$BRAMKA_TOKEN}"
+		expression `"{$BRAMKA_TOKEN_CT104}" == ""`
+	}
+	@przegladarka {
+		remote_ip 127.0.0.1
+		header Authorization "Bearer {$BRAMKA_TOKEN}"
+	}
+	vars @agent_ct103 agent ct103
+	vars @agent_ct104 agent ct104
+	vars @wspolny_ct103 agent ct103-wspolny
+	vars @wspolny_ct104 agent ct104-wspolny
+	vars @przegladarka agent przegladarka
+	@bez_tokenu not vars agent ct103 ct104 ct103-wspolny ct104-wspolny przegladarka
+	log_append agent {vars.agent}
+}
+
 (wejscie) {
 	# 127.0.0.1: the agent browser's requests, re-sent by the :8299 proxy below with the token.
 	@obcy not remote_ip 192.168.51.15 192.168.51.16 127.0.0.1
-	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	import agenci
 	# A GET that asks the app to treat it as another method (some frameworks honour these).
 	# WebSocket and other upgrades: a GET that opens a channel for writes (HA services, Immich).
 	@polaczenie header Upgrade *
@@ -196,7 +236,7 @@
 # through :8299 and the read-only rules of each port.
 :8205 {
 	@obcy not remote_ip 192.168.51.15 192.168.51.16
-	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	import agenci
 	@polaczenie header Upgrade *
 	log {
 		output file /logi/dostep.log {
@@ -257,13 +297,13 @@
 
 # Home Assistant configuration changes (HOM-354): the one write door of the gate. Only CT 103
 # (Claude sessions; not Cezar in CT 104, not the agent browser: :8299 reaches 8200–8204, 8207) with
-# the agent token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
+# the CT 103 token. Caddy checks source and token; the `ha-admin` container (ha_admin.py) checks
 # each websocket command against its allow-list (area/entity aliases, entity area, Assist
 # exposure, registry reads; else 403) and runs it with HA_ADMIN_TOKEN, which never leaves CT 108.
 # Writes and refusals: /var/log/bramka/ha-admin.log.
 :8206 {
 	@obcy not remote_ip 192.168.51.15
-	@bez_tokenu not header Authorization "Bearer {$BRAMKA_TOKEN}"
+	import agenci
 	@polaczenie header Upgrade *
 	log {
 		output file /logi/dostep.log {
@@ -280,6 +320,8 @@
 			max_size 64KB
 		}
 		reverse_proxy ha-admin:8080 {
+			# ha-admin checks the gate's internal token, not the host token (HOM-592).
+			header_up Authorization "Bearer {$BRAMKA_TOKEN}"
 			header_up -Cookie
 			header_up -X-Forwarded-*
 		}
