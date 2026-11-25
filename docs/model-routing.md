@@ -40,7 +40,7 @@ Przy przekazaniu do Sonneta prompt nazywa zamknięte pytanie albo miejsce planu 
 
 ## Typ kroku → model → effort (HOM-575)
 
-Model wybiera się według tego, co krok robi, a nie według tego, kto go wykonuje. Effort to dziś wszędzie `medium` (decyzja właściciela z 12.11; Cezar 0.18 nie ma effort per krok), więc kolumna zapisuje cel; `low` dopiero wtedy, gdy pomiar pokaże, że wynik się nie pogarsza. `pr-review` i zadania klasy C zostają na Opusie.
+Model wybiera się według tego, co krok robi, a nie według tego, kto go wykonuje. Effort to dziś wszędzie `medium` (decyzja właściciela z 12.11; Cezar 0.18 nie ma effort per krok), więc kolumna zapisuje cel („domyślny CLI” to `claude -p` w usłudze w CT 101 bez ustawionego effort, nie `medium` Cezara); `low` dopiero wtedy, gdy pomiar pokaże, że wynik się nie pogarsza. `pr-review` i zadania klasy C zostają na Opusie.
 
 | Typ kroku | Model | Effort | Gdzie ustawiony |
 | -- | -- | -- | -- |
@@ -53,9 +53,9 @@ Model wybiera się według tego, co krok robi, a nie według tego, kto go wykonu
 | Lint OKF (`check_okf`) | brak | – | polecenie |
 | Poprawki po lincie OKF | Sonnet | medium | `handoff --model sonnet --domain docs` |
 | Triaż poczty (etykiety) | Jev | – | `deploy/poczta/jev.py` |
-| Przegląd poczty, oferty noclegów | Sonnet | domyślny | `odsiew.py` |
-| Klasyfikacja dokumentów, pola, OCR, paragony | Sonnet | domyślny | `paperless/terminy`, `scripts/finanse/paragony.py` |
-| Pytania głosowe | Haiku | domyślny | `pytania/serwer.py` |
+| Przegląd poczty, oferty noclegów | Sonnet | domyślny CLI | `odsiew.py` |
+| Klasyfikacja dokumentów, pola, OCR, paragony | Sonnet | domyślny CLI | `paperless/terminy`, `scripts/finanse/paragony.py` |
+| Pytania głosowe | Haiku | domyślny CLI | `pytania/serwer.py` |
 | Ocena krótkiej stałej listy (higiena, diagnoza tylko do odczytu) | Sonnet | medium | `higiena/triage`, `pve-diagnoza` |
 | Przepisanie gotowego werdyktu, sprawdzenie stanu przez podagenta | Haiku | medium | `graf-proba/review`, podagent |
 | Plan, projekt, research z wyborem rozwiązania | Opus | medium | sesja główna, `handoff --model opus` |
@@ -66,7 +66,7 @@ Model wybiera się według tego, co krok robi, a nie według tego, kto go wykonu
 
 Inwentaryzacja z 25.11: każdy krok agentowy w `.ai/cezar/workflows/` ma już model ze swojego wiersza.
 
-**Pomiar przed/po:** „przed” to tydzień 24.11–1.12 z danych [HOM-574](https://linear.app/pawel-linkshell-homelab/issue/HOM-574) (koszt na zadanie i domenę sesji, ślady Cezara w Langfuse), „po” to tydzień po scaleniu HOM-575. Dla każdego typu kroku: koszt i odsetek porażek (krok Cezara nieudany lub powtórzony, ponowne CI, sesja oddana Opusowi). Wyniki trafiają do HOM-575.
+**Pomiar przed/po:** „przed” to okres od 24.11 do scalenia HOM-575 (co najmniej tydzień) z danych [HOM-574](https://linear.app/pawel-linkshell-homelab/issue/HOM-574) (koszt na zadanie i domenę sesji, ślady Cezara w Langfuse), „po” to 7 dni po scaleniu; okresy się nie nakładają. Dla każdego typu kroku: koszt i odsetek porażek (krok Cezara nieudany lub powtórzony, ponowne CI, sesja oddana Opusowi). Wyniki trafiają do [HOM-616](https://linear.app/pawel-linkshell-homelab/issue/HOM-616).
 
 **Powrót na silniejszy model:** typ kroku, w którym tańszy model częściej zawodzi albo daje zły wynik, wraca na silniejszy; decyzja (data, zadanie, liczby) trafia do wiersza tabeli tutaj i w skillu. Automatyczna eskalacja po porażce to [HOM-578](https://linear.app/pawel-linkshell-homelab/issue/HOM-578).
 

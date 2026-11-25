@@ -37,7 +37,7 @@ Never save tokens by skipping a Cezar review, CI, or a check before a root chang
 
 ## Step type → model → effort (HOM-575)
 
-Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12: CT 103 `effortLevel`, Cezar `CLAUDE_CODE_EFFORT_LEVEL`; Cezar 0.18 has no per-step effort), so the column records the target; `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
+Pick the row by what the step does, not by who runs it. Effort is `medium` everywhere today (owner 2026-11-12: CT 103 `effortLevel`, Cezar `CLAUDE_CODE_EFFORT_LEVEL`; Cezar 0.18 has no per-step effort), so the column records the target (`CLI default` = `claude -p` in a CT 101 service without an effort setting, not Cezar's `medium`); `low` is not used until the measurement below shows no loss. `pr-review` and class C work stay on Opus (out of HOM-575 scope).
 
 | Step type | Model | Effort | Where it is set (state 2026-11-25) |
 | -- | -- | -- | -- |
@@ -50,9 +50,9 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 | OKF lint: `check_okf`, `okf validate` | none | – | command |
 | OKF fix of lint findings (fields, links, byte limit) | sonnet | medium | `handoff --model sonnet --domain docs` |
 | Mail triage (labels) | Jev | – | `deploy/poczta/jev.py` (OpenRouter), rule tree first |
-| Mail review, travel offers | sonnet | default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
-| Document classification, fields, OCR, receipts | sonnet | default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
-| Voice questions (short answer, no tools) | haiku | default | `pytania/serwer.py` `PYTANIA_MODEL` |
+| Mail review, travel offers | sonnet | CLI default | `odsiew.py` `ODSIEW_PRZEGLAD_MODEL`, `ODSIEW_NOCLEGI_MODEL` |
+| Document classification, fields, OCR, receipts | sonnet | CLI default | `paperless/terminy` `TERMINY_CLAUDE_MODEL`, `TERMINY_OCR_MODEL`, `TERMINY_PARAGONY_MODEL`; `scripts/finanse/paragony.py` |
+| Voice questions (short answer, no tools) | haiku | CLI default | `pytania/serwer.py` `PYTANIA_MODEL` |
 | Fixed-list judgment (hygiene candidates, read-only diagnosis) | sonnet | medium | Cezar `higiena/triage`, `pve-diagnoza/diagnose`, `review` `model: sonnet` |
 | Canned echo, dry graph probe, read-only probe subagent | haiku | medium | Cezar `graf-proba/review`; Agent tool `model: haiku` |
 | Plan, design, research that chooses | opus | medium | main session, `handoff --model opus` |
@@ -63,7 +63,7 @@ Pick the row by what the step does, not by who runs it. Effort is `medium` every
 
 Inventory 2026-11-25: every agent step in `.ai/cezar/workflows/*.yaml` already has the model of its row (no change needed); `pr-review/review` takes the run model from the script. A new step picks its row here first.
 
-**Measurement (before/after):** before = week 2026-11-24..12-01 on the HOM-574 data (`:8770/tasks.json` per issue and session domain, Langfuse `cezar` traces per step `costUsd` and level). After = the week following the merge of HOM-575. Per step type: cost and failure share (Cezar step failed/retried, CI rerun, session handed back to opus). Results go to HOM-575.
+**Measurement (before/after):** before = from 2026-11-24 to the merge of HOM-575 (at least a week) on the HOM-574 data (`:8770/tasks.json` per issue and session domain, Langfuse `cezar` traces per step `costUsd` and level). After = the 7 days following the merge; the two windows never overlap. Per step type: cost and failure share (Cezar step failed/retried, CI rerun, session handed back to opus). Results go to HOM-616 (measurement after HOM-575).
 
 **Fallback:** a step type where the cheaper model fails more often than before or gives a wrong result goes back to the stronger model; record the decision in the row above (date, HOM-xx, numbers) and in `docs/model-routing.md`. Automatic escalation after a failure is HOM-578 (cascade).
 
