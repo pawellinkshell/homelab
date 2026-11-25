@@ -28,8 +28,8 @@ Obie karty tworzą `bond0` w trybie **active-backup**; `vmbr0` stoi na `bond0`, 
 
 - Ruch idzie kartą USB 2,5 Gb/s (`bond-primary`). Karta Intel 1 Gb/s czeka.
 - Bond co sekundę wysyła zapytanie ARP do routera (`bond-arp-ip-target 192.168.51.1`, `arp_validate all`). Gdy karta USB przestaje przepuszczać ruch, także przy cichym zawieszeniu bez utraty nośnej, bond po ok. 2–3 s przełącza ruch na `nic1`.
-- Gdy karta USB wróci, bond sam wraca na nią.
-- `straznik-lacza` widzi, że aktywna jest karta zapasowa (kod wyjścia 3), i po ok. 3 min naprawia kartę USB tymi samymi krokami co wcześniej; ruch w tym czasie idzie przez `nic1`.
+- **Bond nie wraca sam na kartę USB** (`primary_reselect failure`, [HOM-649](https://linear.app/pawel-linkshell-homelab/issue/HOM-649)). 25.11.2026 przejściówka USB sypała `Tx status -71`, a przy `primary_reselect always` bond co chwilę wracał na nią i przy przełączaniu gubił obie karty: łącze zrywało się co kilka sekund, 60% strat pingu z LAN-u.
+- Decyzja właściciela (25.11): po wykryciu problemu z kartą USB ruch zostaje na `nic1` 1 Gb/s. `straznik-lacza` wyjmuje wtedy kartę USB z bonda, zapisuje stan „USB wyłączona” i raz wysyła alert. Szczegóły i ręczny powrót: [`deploy/straznik-lacza/README.md`](https://github.com/pawellinkshell/homelab/blob/main/deploy/straznik-lacza/README.md).
 
 Fragment `/etc/network/interfaces`, działa od 24.11.2026 (zmienia tylko właściciel, z konsoli lub z zabezpieczeniem przez automatyczny powrót; kroki w HOM-478). ifupdown2 3.3 w Proxmoksie po cichu pomija opcje `bond-arp-*` w trybie active-backup (zapisuje to tylko na poziomie info), dlatego monitor ARP ustawiają wiersze `post-up` bezpośrednio w jądrze:
 
@@ -44,7 +44,7 @@ iface bond0 inet manual
 	bond-slaves enx6c1ff7d340ad nic1
 	bond-mode active-backup
 	bond-primary enx6c1ff7d340ad
-	bond-primary-reselect always
+	bond-primary-reselect failure
 	# ifupdown2 pomija bond-arp-* w active-backup, więc ustawiamy je w jądrze (HOM-478)
 	post-up echo +192.168.51.1 > /sys/class/net/bond0/bonding/arp_ip_target || true
 	post-up echo all > /sys/class/net/bond0/bonding/arp_validate
@@ -62,7 +62,7 @@ iface vmbr0 inet static
 
 Przed zastosowaniem próba bez zmian: `ifquery -a -i <nowy plik>` (sama składnia). Próba nie wykryje pominiętych opcji bonda, więc po zastosowaniu zawsze sprawdź `/proc/net/bonding/bond0`.
 
-Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, `ARP Polling Interval (ms): 1000`, `ARP IP target/s (n.n.n.n form): 192.168.51.1`, obie karty `MII Status: up`). `ARP Polling Interval (ms): 0` oznacza, że bond nie sprawdza łącza i nie przełączy ruchu.
+Sprawdzenie: `cat /proc/net/bonding/bond0` (`Currently Active Slave: enx6c1ff7d340ad`, `ARP Polling Interval (ms): 1000`, `ARP IP target/s (n.n.n.n form): 192.168.51.1`, obie karty `MII Status: up`). Po wyłączeniu karty USB przez strażnika (HOM-649) w `/proc/net/bonding/bond0` jest tylko `nic1` i `Currently Active Slave: nic1`; to stan zamierzony. `Primary Reselect Policy: failure`. `ARP Polling Interval (ms): 0` oznacza, że bond nie sprawdza łącza i nie przełączy ruchu.
 
 ## Dostęp i bezpieczeństwo hosta
 
