@@ -5,7 +5,7 @@ service: smoke
 domain: platform
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T05:30:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -24,7 +24,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 
 ## Do
 1. Change: edit `scripts/smoke/` first, copy to `deploy/smoke/`, run `python3 deploy/smoke/test_smoke_copy.py`, PR, `ssh pve-op deploy smoke`.
-2. Deploy any `[apps]` stack or `[deploy]` component: `python3 scripts/smoke/wdroz.py <name>` (HOM-581: components get deploy-diff → deploy → smoke when `smoke.STACKS` has them → `deploy-rollback` on ❌; no container check; every run but shadow writes one ledger `deployments.smoke.finished`). Since HOM-583 every stack and component has smoke checks (container-only stacks: zdrowie, beets, immich-power-tools, ezviz-proxy, wymiana, tailnet, metryki, wud-krytyczne).
+2. Deploy any `[apps]` stack or `[deploy]` component: `python3 scripts/smoke/wdroz.py <name>` (HOM-581: components get deploy-diff → deploy → smoke when `smoke.STACKS` has them → `deploy-rollback` on ❌; no container check; every run but shadow writes one ledger `deployments.smoke.finished`). Since HOM-583 every stack and component has smoke checks (container-only stacks: zdrowie, beets, immich-power-tools, ezviz-proxy, wymiana, tailnet, metryki, wud-krytyczne). Every attempt also runs the stack's browser e2e (`e2e.py` `STOSY`, HOM-561: immich, paperless, homepage, bramka; ❌ = rollback, browser down = SKIP; one stack by hand: `e2e.py --stos <x>`).
 
 ## Don't
 - Never point a check at an app port; never deploy a stack held by an open renowacja issue.
