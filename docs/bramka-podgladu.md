@@ -79,6 +79,7 @@ Właściciel nie chce klikać w HA, więc agent sam zmienia część konfiguracj
   - **jest włączone**, gdy działa któryś przekaźnik i nie wszystkie lampy są wyłączone;
   - **ściemnia** ([HOM-477](https://linear.app/pawel-linkshell-homelab/issue/HOM-477)): jasność to średnia z włączonych lamp; zmiana jasności zasila przekaźniki jak przy włączaniu i ustawia tę jasność na lampach. Bez tego HA traktował światło jako tylko wł./wył. i pomijał jasność.
   Agent nie wysyła własnych akcji ani szablonów, więc przez ten port nie uruchomi niczego poza światłami.
+- **Automatyzacje z repozytorium** ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)): operacja `bramka/automatyka` z samą nazwą (`scripts/agent/ha-admin automatyka pranie`). Brama czyta `deploy/bramka/automatyki/<nazwa>.json` (pranie, suszenie, zmywanie, piekarnik, sciemniacze), zapisuje ją przez REST API HA; automatyzacja o tym samym tytule zachowuje swoje id (bez duplikatu), nowa dostaje id `homelab_<nazwa>`. Agent nie wysyła treści automatyzacji. Nowy plik wymaga `ssh pve-op deploy bramka`.
 - **Log**: każda zmiana i każda odmowa trafia do `/var/log/bramka/ha-admin.log` w CT 108 (JSON: czas, polecenie, cel, pola, wynik; bez tokenów). Właściciel: `pct exec 108 -- tail /var/log/bramka/ha-admin.log`.
 - **Odpowiedzi**: `200` wynik, `400` zły JSON lub wartość, `401` brak tokenu agenta, `403` spoza listy, `422` HA odrzucił polecenie, `502` HA nie odpowiada lub odrzucił token, `503` brak `HA_ADMIN_TOKEN`.
 

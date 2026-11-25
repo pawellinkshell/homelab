@@ -1,6 +1,6 @@
 # ASUS: ograniczenie ładowania baterii gniazdkiem Aqara
 
-Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **propozycja, nic nie wdrożono** (ASUS i gniazdko nie były dotykane). Automatyka w HA (pakiet `packages/asus_ladowanie.yaml`): [`deploy/ha-asus-ladowanie/asus_ladowanie.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/ha-asus-ladowanie/asus_ladowanie.yaml).
+Projekt dla [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20). Status: **archiwalna propozycja, pakietu nie wdrażamy** (decyzja z [HOM-20](https://linear.app/pawel-linkshell-homelab/issue/HOM-20), potwierdzona w [HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421): listwę wyłącza Lenovo, patrz „Stan od 24.11.2026” niżej). Automatyka w HA (pakiet `packages/asus_ladowanie.yaml`): [`deploy/ha-asus-ladowanie/asus_ladowanie.yaml`](https://github.com/pawellinkshell/homelab/blob/main/deploy/ha-asus-ladowanie/asus_ladowanie.yaml).
 
 Poprawka składni ([HOM-402](https://linear.app/pawel-linkshell-homelab/issue/HOM-402)): aliasy z dwukropkiem w pakiecie są w cudzysłowie (bez tego parser YAML odrzucał cały plik). Pakiet nie jest jeszcze wdrożony w HA, więc przed wdrożeniem trzeba uruchomić `python3 scripts/checks/check_syntax.py --all` z PyYAML.
 

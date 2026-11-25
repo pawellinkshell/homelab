@@ -21,6 +21,7 @@ gate log (CT 108 /var/log/bramka/ha-admin.log). Docs: docs/bramka-podgladu.md.
     ha-admin swiatla-pomieszczen                   # gate-made template lights (entry_id, title)
     ha-admin swiatlo-pomieszczenia "Światło salon" --przekaznik light.a [--przekaznik …] --lampa light.h…
     ha-admin usun-swiatlo-pomieszczenia ENTRY_ID   # only titles „Światło …”
+    ha-admin automatyka NAZWA                      # HOM-421: save deploy/bramka/automatyki/NAZWA.json (repo-held)
     ha-admin nowy-obszar NAZWA                     # HOM-265: new area (name only)
     ha-admin obszar-urzadzenia DEVICE_ID AREA|-    # HOM-265: device → area ('-' = none)
     ha-admin nazwa-urzadzenia DEVICE_ID NAZWA|-    # HOM-265: device name_by_user ('-' = integration's own)
@@ -112,6 +113,8 @@ def main(argv=None):
     s.add_argument("--lampa", action="append", required=True)
     s = sub.add_parser("usun-swiatlo-pomieszczenia")
     s.add_argument("entry_id")
+    s = sub.add_parser("automatyka")
+    s.add_argument("nazwa")
     s = sub.add_parser("nowy-obszar")
     s.add_argument("nazwa")
     s = sub.add_parser("obszar-urzadzenia")
@@ -200,6 +203,9 @@ def main(argv=None):
         elif a.cmd == "usun-swiatlo-pomieszczenia":
             res = call({"type": "bramka/swiatlo_pomieszczenia/usun", "entry_id": a.entry_id})
             print(f"usunięto {res.get('title')} ({a.entry_id})")
+        elif a.cmd == "automatyka":
+            res = call({"type": "bramka/automatyka", "nazwa": a.nazwa})
+            print(f"{res.get('alias')}: zapisana jako {res.get('id')}")
         elif a.cmd == "nowy-obszar":
             res = call({"type": "config/area_registry/create", "name": a.nazwa})
             print(f"{res.get('area_id')}: {res.get('name')}")
