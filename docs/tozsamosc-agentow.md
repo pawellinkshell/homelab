@@ -14,7 +14,7 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 |---|---|---|---|
 | Sesje CT 103 (interaktywne i w tle, `handoff`, `automerge`) | Konto OS `claude`. GitHub: `~/.config/gh/hosts.yml`; Linear: `~/.config/homelab/linear-token`; subskrypcja Claude: `~/.claude/.credentials.json`; SSH: `~/.ssh/`; bramka: `~/.config/homelab/bramka-token`; PVE: `~/.config/homelab/pve-token`; Cezar: `~/.config/homelab/cezar-api`; sejf: `~/.config/homelab/sejf-agent/`; Langfuse: `~/.config/homelab/langfuse-ct103`; klucze smart home: `~/.config/homelab/smart-home/` | GitHub: fine-grained PAT, repo `homelab`, bez Workflows. Linear: klucz osobisty właściciela. PVE: `PVEAuditor`. Bramka: tylko odczyt. Sejf: tylko kolekcja `Agenci`. SSH: `ssh docker` (grupa `docker` w CT 101), `pve-op`, pasy 2–3 | Transkrypty `~/.claude/projects/**/*.jsonl`; dziennik zdarzeń `~/.local/state/homelab/zdarzenia.jsonl`; Langfuse (projekt „Agenci”); na `pve` `/var/log/pve-op.jsonl` i `/var/lib/claude-gate/decisions.jsonl`; CT 108 `/var/log/bramka/dostep.log`; po stronie GitHub i Linear |
 | Nadzorca (`nadzorca.service`, HOM-341) | To samo konto `claude` (jednostka `User=claude`): GitHub, Linear, `bramka-token`, SSH; startuje sesje przez `handoff-par` | Jak sesje; sam czyta stan zadań i PR | `journalctl -u nadzorca`; zdarzenia `SESSION_STOPPED`, `OWNER_ASKED`, `TASK_SKIPPED` w dzienniku zdarzeń |
-| Renowacja (`homelab-renowacja.service`, HOM-213) | Konto `claude`: `ssh pve-op`, `ssh docker`, `gh`, `~/.config/homelab/linear-token`, `~/.config/homelab/bramka-token`, `~/.config/homelab/openrouter-jev`; reszta `~/.config/homelab/` niewidoczna dla jednostki (HOM-587, [T1](#t1-role-w-ct-103-hom-587)) | Wdraża i wycofuje stosy `[apps]`, scala niemajorowe PR-y Renovate | `/var/lib/homelab-renowacja`; `/var/log/pve-op.jsonl`; zdarzenia `DEPLOYED`, `ROLLED_BACK` |
+| Renowacja (`homelab-renowacja.service`, HOM-213) | Konto `claude`: `ssh pve-op`, `ssh docker`, `gh`, `~/.config/homelab/linear-token`, `~/.config/homelab/bramka-token`, `~/.config/homelab/openrouter-jev`; reszta `~/.config/homelab/` niewidoczna dla jednostki (HOM-587, [T1](#t1-role-w-ct-103-hom-587)) | Wdraża i wycofuje stosy `[apps]` po scaleniu niemajorowych PR-ów przez Renovate; komentuje PR, ustawia status commita, zamienia PR w szkic, otwiera PR wycofania (gałąź + `contents`). Sama nie scala | `/var/lib/homelab-renowacja`; `/var/log/pve-op.jsonl`; zdarzenia `DEPLOYED`, `ROLLED_BACK` |
 | `pr-powiadomienia`, `pr-review` (CT 103) | Konto `claude`: GitHub PAT, Linear, `~/.config/homelab/ha-pr.webhook` | Odczyt PR, komentarz, etykiety; `automerge` scala | Zdarzenia `REVIEW_PASS`, `REVIEW_FAIL`, `PR_MERGED`, `MERGE_REFUSED` |
 | Cezar CT 104 (przebiegi: `homelab-pr`, `pr-review`, `host-op`, `agent-eval`) | Konto `dev`. GitHub PAT `ct104-cezar` (`~dev/.config/gh/hosts.yml`); Linear `~/.config/homelab/linear-eval`; subskrypcja Claude `~/.claude/.credentials.json`; bramka `~dev/.config/homelab/bramka-token`; sejf `/home/dev/.config/homelab/sejf-agent/`; Paperless MCP `/opt/paperless/sekrety/mcp/ct104.token`; Langfuse `~/.config/homelab/langfuse-cezar` (plik w CT 103); token `pve-diag` | GitHub: Actions Read i Commit statuses Read dodane w HOM-490; Linear: klucz oceny; PVE: `PVEAuditor`; brak SSH do `pve`, ASUS i CT 101; `host-op` woła `ssh pve-op` | `cezar-api GET /runs`; `~dev/.local/state/jev-gate/decisions.jsonl`; zdarzenia `execution.cezar_run.*` importowane do dziennika; Langfuse |
 | Jev (ocena poleceń i triage) | Klucze OpenRouter: CT 101 `/opt/poczta/sekrety/odsiew/openrouter-jev`, `pve:/etc/claude-gate/jev-key`, CT 103 `~/.config/homelab/openrouter-jev`; CT 104 `~dev/.config/homelab/openrouter-jev` (cztery osobne klucze, nazwy w [rejestrze](sekrety.md)) | Tylko wywołania modelu; limit kwoty na klucz (HOM-77) | Panel OpenRouter (zużycie klucza); `decisions.jsonl` na `pve` i w CT 104 |
@@ -28,9 +28,9 @@ Osobną tożsamość mają usługi (Homepage, hoststats, Paperless MCP, Langfuse
 | Nr | Znalezisko | Zadanie |
 |---|---|---|
 | T1 | CT 103: sesje, nadzorca, renowacja, `pr-powiadomienia` i `automerge` to jedno konto `claude`; każda rola czyta cały `~/.config/homelab/`, w tym klucze smart home i sejfu | [HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587) |
-| T2 | Jeden token GitHub dla wszystkich ról CT 103: odczyt, zapis i scalanie mają te same prawa | [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588) |
+| T2 | Jeden token GitHub dla wszystkich ról CT 103: odczyt, zapis i scalanie mają te same prawa. Propozycja podziału: [Podział tokenu GitHub w CT 103](#podzial-tokenu-github-w-ct-103) | [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588) |
 | T3 | Klucz Linear to klucz osobisty właściciela, wspólny dla ról; działania agentów wyglądają jak działania właściciela. Decyzja: aplikacja Linear dla agentów, opis w sekcji [„Linear: decyzja (T3)”](#linear-decyzja-t3); wdrożenie w [HOM-623](https://linear.app/pawel-linkshell-homelab/issue/HOM-623) | [HOM-589](https://linear.app/pawel-linkshell-homelab/issue/HOM-589) |
-| T4 | Jeden klucz SSH CT 103 dla `ssh docker` (grupa `docker` = wszystkie `.env` stosów), `pve-op` i pasów 2–3 | [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590) |
+| T4 | Jeden klucz SSH CT 103 dla `ssh docker` (grupa `docker` = wszystkie `.env` stosów), `pve-op` i pasów 2–3. Sprawdzone: `pve-op` i pasy 2–3 mają osobne klucze; wspólny jest klucz `ssh docker` (CT 101, bez ograniczeń) i `ssh krytyczne` (CT 109). Propozycja i plan wymiany: [klucze SSH agenta](klucze-ssh-agenta.md) | [HOM-590](https://linear.app/pawel-linkshell-homelab/issue/HOM-590), dalej [HOM-624](https://linear.app/pawel-linkshell-homelab/issue/HOM-624), [HOM-625](https://linear.app/pawel-linkshell-homelab/issue/HOM-625) |
 | T5 | Ten sam token `claude setup-token` w Paperlessie i odsiewie | [HOM-591](https://linear.app/pawel-linkshell-homelab/issue/HOM-591) |
 | T6 | Sesje CT 103 i CT 104 używają tego samego konta subskrypcji | [HOM-591](https://linear.app/pawel-linkshell-homelab/issue/HOM-591) (część 2, decyzja właściciela) |
 | T7 | Ten sam `BRAMKA_TOKEN` w CT 103 i CT 104; bramka nie rozróżnia agentów | [HOM-592](https://linear.app/pawel-linkshell-homelab/issue/HOM-592) |
@@ -79,3 +79,48 @@ W [rejestrze sekretów](sekrety.md#rejestr-sekretow) brakuje wierszy dla: GitHub
 - Subskrypcja Claude w CT 103 i CT 104: wiersz T6 czeka na decyzję właściciela, bo konto subskrypcji jest jedno.
 
 Poza zakresem audytu: tworzenie tokenów (robi właściciel po zadaniach naprawczych) i zapora CT 103/104 ([HOM-247](https://linear.app/pawel-linkshell-homelab/issue/HOM-247)).
+
+## Podział tokenu GitHub w CT 103 { #podzial-tokenu-github-w-ct-103 }
+
+Zadanie [HOM-588](https://linear.app/pawel-linkshell-homelab/issue/HOM-588), wiersz T2. Stan 25 listopada 2026 r.
+
+**Dziś:** jeden fine-grained PAT w `~/.config/gh/hosts.yml`, tylko repo `homelab`, wygasa 4 lutego 2027 r. Sprawdzone zapytaniami tylko do odczytu (bez czytania wartości): działa odczyt kodu, PR, Actions i statusów commitów; GitHub odmawia (403) dla Issues, Deployments, sekretów Actions, webhooków i ochrony gałęzi. Brak uprawnienia Workflows jest celowy (`CLAUDE.md`). Uprawnień zapisu nie sprawdzano próbnym zapisem; wynikają z tego, co robią role.
+
+**Kto czego używa** (wywołania `gh` w kodzie):
+
+| Rola | Co robi w GitHubie | Proponowany token |
+|---|---|---|
+| `task-cost` (timer) | `gh pr list --state merged` | odczyt |
+| `macierz zapisz-stan` (timer `ct103-zadanie@macierz-stan`) i macierz w ticku nadzorcy | `gh pr list --json files` | odczyt |
+| Sesje CT 103 (`handoff`, `handoff-par`, w tym sesje startowane przez nadzorcę) | `git push`, `gh pr create/edit/ready/comment`, `gh run list/watch` | zapis |
+| `pr-powiadomienia` | komentarze, `gh pr ready`, scalenie `origin/main` w gałąź PR i push | zapis |
+| `pr-review` | komentarz z werdyktem | zapis |
+| Renowacja | komentarz, status commita, PR w szkic, gałąź i PR wycofania | zapis |
+| `automerge` | `gh pr merge --squash --match-head-commit` | scalanie |
+
+**Propozycja:** trzy fine-grained PAT, każdy tylko na repo `homelab`, bez Workflows, Issues i Administration.
+
+| Token (wpis w sejfie) | Uprawnienia repo | Plik w CT 103 | Kto |
+|---|---|---|---|
+| `Token GitHub — odczyt CT 103` | Metadata: Read, Pull requests: Read | `~/.config/homelab/github-odczyt.env` (`GH_TOKEN=`) | `task-cost`, macierz (timer i tick nadzorcy) |
+| `Token GitHub — agent CT 103` (obecny, zawężony) | Metadata: Read, Contents: Read and write, Pull requests: Read and write, Commit statuses: Read and write, Actions: Read | `~/.config/gh/hosts.yml` | sesje, `pr-powiadomienia`, `pr-review`, renowacja |
+| `Token GitHub — automerge CT 103` | Metadata: Read, Contents: Read and write, Pull requests: Read and write | `~/.config/homelab/github-automerge.env` (`GH_TOKEN=`) | tylko `automerge` |
+
+Ograniczenia, które trzeba znać:
+
+- GitHub nie ma osobnego prawa „scal PR”: scalanie wymaga `Contents: write` i `Pull requests: write`, czyli praw, które ma też token zapisu. Token scalania daje więc osobne odwołanie i osobny ślad w dzienniku GitHuba, nie węższe prawa. Prawdziwa granica (sesja nie może scalić) wymaga osobnego konta systemowego dla `automerge` ([HOM-587](https://linear.app/pawel-linkshell-homelab/issue/HOM-587)) albo reguły gałęzi `main` po stronie GitHuba.
+- Nadzorca startuje sesje, a sesje dziedziczą jego zmienne środowiskowe. Token odczytu w nadzorcy podaje się więc tylko wywołaniu macierzy, nie całej jednostce; inaczej sesje nie zrobią `git push`.
+- `gh` bierze `GH_TOKEN` przed `hosts.yml`, więc proces z `GH_TOKEN` z pliku odczytu nie zapisze nic nawet przez pomyłkę.
+
+**Tworzenie i przeniesienie:**
+
+1. Właściciel tworzy token w GitHubie: <https://github.com/settings/personal-access-tokens/new>, „Only select repositories” → `homelab`, uprawnienia z tabeli, data wygaśnięcia jak dziś.
+2. Wszystkie trzy tokeny to dostęp samego agenta, więc żaden nie trafia do kolekcji `Agenci` ([sejf `Agenci`](sejf-agenci.md), HOM-134; karta `secrets`): skrypt `sekret` ich nie przenosi. Właściciel zapisuje je w CT 103 sam, bez pokazywania wartości (token agenta wymieniać, gdy żadna sesja nie pracuje, bo `gh auth login` nadpisuje `hosts.yml`):
+
+```bash
+read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-odczyt.env) && unset T
+read -rs T && (umask 077 && printf 'GH_TOKEN=%s\n' "$T" > /home/claude/.config/homelab/github-automerge.env) && unset T
+read -rs T && printf '%s\n' "$T" | gh auth login --with-token && unset T && gh auth status
+```
+
+3. Agent podłącza pliki (`EnvironmentFile=` w jednostkach odczytu, `GH_TOKEN` w `automerge` tylko dla `gh pr merge`, macierz w nadzorcy) i sprawdza każdą rolę jednym wywołaniem; potem właściciel usuwa stary token w GitHubie.
