@@ -1,0 +1,50 @@
+{
+  "alias": "Suszenie skończone",
+  "description": "Powiadomienie na iPhone'a, gdy suszarka skończy (LocalThings, HOM-264)",
+  "mode": "single",
+  "max_exceeded": "silent",
+  "triggers": [
+    {
+      "trigger": "state",
+      "entity_id": "sensor.samsung_dryer_da_wm_tp2_20_common_postep",
+      "to": "finish",
+      "not_from": [
+        "unavailable",
+        "unknown"
+      ]
+    },
+    {
+      "trigger": "state",
+      "entity_id": "sensor.samsung_dryer_da_wm_tp2_20_common_stan_urzadzenia",
+      "from": "active",
+      "to": "idle",
+      "for": "00:01:00"
+    },
+    {
+      "trigger": "state",
+      "entity_id": "binary_sensor.samsung_dryer_da_wm_tp2_20_common_bez_zagniecen_aktywne",
+      "from": "off",
+      "to": "on"
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ this.attributes.last_triggered is none or\n   (now() - this.attributes.last_triggered).total_seconds() > 1800 }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_iphonejan",
+      "data": {
+        "title": "Suszenie skończone",
+        "message": "Suszarka skończyła, można wyjąć pranie.",
+        "data": {
+          "push": {
+            "interruption-level": "time-sensitive"
+          }
+        }
+      }
+    }
+  ]
+}

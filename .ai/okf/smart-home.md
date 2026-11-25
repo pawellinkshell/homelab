@@ -4,7 +4,7 @@ description: Smart home hubs on the LAN, how each reaches Home Assistant, and th
 domain: home
 code_refs: [docs/smart-home-plan.md]
 docs: [docs/smart-home-plan.md, docs/aqara-home-assistant.md, docs/smart-home-inwentarz.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T19:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
 stale_after: "2027-02-22"
 ---
 # Smart home (hubs → Home Assistant)
@@ -19,7 +19,7 @@ Narrow cards: [smart-home-matter](smart-home-matter.md) (Matter fabrics, radio p
 - On 2026-11-14 HA was in no Matter fabric. Since 2026-11-15 (HOM-262 stage 1): Hue integration (45 devices) and Matter integration (Matter Server) added by the owner; Thread and SmartThings integrations also present; LG ThinQ moved to HOM-288. EZVIZ doorbell camera via go2rtc (HOM-114).
 - Hubs (mDNS): Aqara M3 `.62` fw 4.5.90 (Zigbee, Thread BR, Matter controller + bridge on :5552, HomeKit unpaired since 2026-11-23, its old "Hall Hub M3" bridge removed from Dom); Hue Bridge Pro BSB003 `.127` (`_hue._tcp`, Matter, Zigbee channel 25); IKEA DIRIGERA `.251` sw 2.975.4 (`_ihsp._tcp` :8443, Matter, Thread BR); "SmartGateway" `.240` (= "Matter ZigBee Hub HALL" in the Smart Life/Tuya app; Zigbee channel 11, Matter + OpenThread BR "TMSthread"; not an Apple Home bridge; its Tuya devices are active: IR remote, 2 ceiling fans (left/right) powered by the Aqara switch "Light Switch Point Living Room" (H2 `_5`/`_6`, same lines as Tento L/R; they start only by remote/Tuya IR, not on power), Sharp purifier pushers; the hub stays); HomePod mini "Kitchen" `.254` (Apple Home hub, Thread BR). LG fridge in the DHCP pool; Electrolux, LG, EZVIZ are cloud-only. Samsung washer `.21` / dryer `.22` are local (LocalThings).
 - HA backup and updates: no separate HA backup, only nightly `vzdump` of VM 100 (restore = restore the VM); HA OS and Core update through HA's own updater (HA makes its own backup first), manual, with a Homepage notice (`docs/aktualizacje.md`). HomeKit Bridge config (`configuration.yaml` block) lives only in HA, not in the repo.
-- `deploy/ha-asus-ladowanie/asus_ladowanie.yaml` (HOM-20, `docs/asus-ladowanie-gniazdko.md`): HA package that charges the ASUS battery through an Aqara plug; proposal only, NOT deployed, no date set.
+- `deploy/ha-asus-ladowanie/asus_ladowanie.yaml` (HOM-20, `docs/asus-ladowanie-gniazdko.md`): HA package that charges the ASUS battery through an Aqara plug; archived proposal, NOT to be deployed (HOM-20/HOM-421: Lenovo drives the strip). Repo-held HA automations (washer, dryer, dishwasher, oven, dimmers) live in `deploy/bramka/automatyki/*.json` and are saved by `ha-admin automatyka <nazwa>` (HOM-421).
 - Hard rule (HOM-11): never re-pair Aqara devices off the M3; ~300 Aqara scenes depend on them.
 - Aqara app shows 89 accessories (API count 118 is inflated by channels and duplicates).
 - Path per system: Hue = core Hue integration (local, done); Tuya devices under SmartGateway = Tuya integration (Matter in Smart Life excludes Zigbee and IR); Aqara, IKEA = Matter multi-admin (both done); LG = core LG ThinQ (PAT); Samsung = HACS LocalThings (local OCF/CoAP-DTLS by IP, no cloud, no paid SmartThings plan; owner 2026-11-16; washer and dryer share one Aqara plug, so power metering cannot tell them apart); Electrolux = HACS "Electrolux Status" (albaintor, cloud, app account login, country `pl`), read only; dishwasher and oven.

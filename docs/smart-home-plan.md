@@ -362,6 +362,8 @@ actions:
 
 Koniec czasu pieczenia i sonda nie były jeszcze testowane na żywo.
 
+> Automatyzacje poniżej (pranie, suszenie, zmywanie, piekarnik, ściemniacze) zapisuje agent z `deploy/bramka/automatyki/*.json` poleceniem `ha-admin automatyka <nazwa>` ([HOM-421](https://linear.app/pawel-linkshell-homelab/issue/HOM-421)); plik JSON w repozytorium jest źródłem, YAML w tym dokumencie to opis.
+
 ## Wynik etapu 4: pomieszczenia, panel „Dom” i pierwsza automatyzacja ([HOM-265](https://linear.app/pawel-linkshell-homelab/issue/HOM-265), 19.11.2026)
 
 Agent zmienia HA przez bramkę `ha-admin` (port 8206, [bramka-podgladu.md](bramka-podgladu.md)). HOM-265 dodaje do niej wąskie operacje: nowy obszar, obszar i nazwa urządzenia oraz zapis jednego panelu `dashboard-dom`. Automatyzacji agent nie zapisuje; YAML wkleja właściciel. Skrypt: `scripts/smart-home/dom.py` (`plan`, `obszary --zapisz`, `panel --zapisz`).

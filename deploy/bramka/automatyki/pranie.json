@@ -1,0 +1,44 @@
+{
+  "alias": "Pranie skończone",
+  "description": "Powiadomienie na iPhone'a, gdy pralka skończy (LocalThings, HOM-264)",
+  "mode": "single",
+  "max_exceeded": "silent",
+  "triggers": [
+    {
+      "trigger": "state",
+      "entity_id": "sensor.hall_samsung_washer_da_wm_tp2_20_common_postep",
+      "to": "finish",
+      "not_from": [
+        "unavailable",
+        "unknown"
+      ]
+    },
+    {
+      "trigger": "state",
+      "entity_id": "sensor.hall_samsung_washer_da_wm_tp2_20_common_stan_urzadzenia",
+      "from": "active",
+      "to": "idle",
+      "for": "00:01:00"
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ this.attributes.last_triggered is none or\n   (now() - this.attributes.last_triggered).total_seconds() > 1800 }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_iphonejan",
+      "data": {
+        "title": "Pranie skończone",
+        "message": "Pralka skończyła, można wyjąć pranie.",
+        "data": {
+          "push": {
+            "interruption-level": "time-sensitive"
+          }
+        }
+      }
+    }
+  ]
+}
