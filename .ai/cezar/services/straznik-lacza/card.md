@@ -27,7 +27,7 @@ Host stack on `pve` (HOM-475). Addressing facts stay in card [network-ip](../../
 - Never add a reboot step; never hard-code the NIC name.
 
 ## Check
-- `ssh pve-op logs straznik-lacza.service` (break length and steps after a recovery).
+- `ssh pve-op logs straznik-lacza.service` (break length and repair steps after a recovery).
 
 ## Glossary
 - **krok naprawy**: one recovery step of the guard (link, sterownik, usb); not the „krok” of the backup night ([nightly-backup](../nightly-backup/card.md)).
