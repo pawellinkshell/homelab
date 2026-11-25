@@ -57,12 +57,15 @@ read_units = [
     "kopia-poza-domem-narzedzia.timer",
     "straznik-lacza.service",
     "straznik-lacza.timer",
+    "straznik-lacza-usb-wroc.service",  # HOM-649 manual return of the USB card to bond0
     "asus-zasilanie.service",       # HOM-272 owner's ASUS buttons (read only, HOM-20)
     "listwa-asus-wylacz.service",   # HOM-20 power strip off after the ASUS shuts down
 ]
 # kopia-poza-domem-narzedzia: install/update restic and rclone (HOM-251); the backup itself
-# runs only from its timer.
-run_units = ["update-report.service", "vzdump-check.service", "kopia-poza-domem-narzedzia.service"]
+# runs only from its timer. straznik-lacza-usb-wroc: the owner's manual return of the
+# disabled USB card to bond0 (HOM-649); the guard never re-enslaves it by itself.
+run_units = ["update-report.service", "vzdump-check.service", "kopia-poza-domem-narzedzia.service",
+             "straznik-lacza-usb-wroc.service"]
 restart_units = ["glances-api@192.168.51.10.service"]
 
 [targets.100]
