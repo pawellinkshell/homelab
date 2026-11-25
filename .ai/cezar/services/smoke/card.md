@@ -1,11 +1,11 @@
 ---
 type: Module
-description: deploy/smoke in CT 103: smoke every 30 min, renowacja (Renovate deploys + rollback), drift check, image cleanup.
+description: deploy/smoke in CT 103: smoke every 30 min, renowacja (deploy after every merge + rollback + drift), drift check, image cleanup.
 service: smoke
 domain: platform
 code_refs: [deploy/smoke/**, scripts/smoke/**, .ai/cezar/services/smoke/events.yaml, .ai/cezar/services/smoke/invariants.yaml, .ai/cezar/services/smoke/agent.yaml]
 docs: [deploy/smoke/README.md, docs/aktualizacje.md]
-generated: {by: claude-code/homelab, at: 2026-11-25T01:30:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T04:00:00Z}
 stale_after: "2027-02-18"
 ---
 # Smoke and deployments (service card)
@@ -15,7 +15,7 @@ Context „Wdrożenia” (`deployments`) of domain platform. Renowacja and Jev s
 ## Facts
 - Host stack in CT 103 (`/usr/local/lib/homelab-smoke`, `ssh pve-op deploy smoke`); `deploy/smoke/*.py` are copies of `scripts/smoke/*` kept identical by `test_smoke_copy.py`.
 - `homelab-smoke.timer` (`*:7/30`): `smoke.py` all stacks → `/var/lib/claude-usage/smoke.json` (served on `192.168.51.15:8770`) → tile „Testy działania”.
-- `homelab-renowacja.timer` (`*:20/30`, skips 01:30–05:00): new renovate[bot] commits → `wdroz.py <stack>` (app-deploy + smoke, rollback on ❌ only, never on ⚠️ WARN = CT 101 memory/disk, HOM-551; PR comment; ❌ = Linear issue + revert PR + stack held; Linear writes keyed `renowacja[-proby]:<stack>:<sha>`, HOM-548: no duplicate after a timeout). Immich and Pocket ID are `RECZNE` (HOM-420): they migrate the DB on start, so never auto-deployed or rolled back. zdrowie and beets are `RECZNE` too (HOM-492: HOM-480 restart loop; local images only, no smoke); firefly, spliit, filebrowser, immich-power-tools joined `AUTO` (HOM-492).
+- `homelab-renowacja.timer` (`*:20/30`, skips 01:30–05:00): new commits on main → `wdroz.py <name>` (renovate[bot]: AUTO stacks, compose-only; HOM-582 any other merge: `SCALENIA` stacks and `KOMPONENTY` = pve-op `[deploy]`, components after stacks, `smoke` last; one `pve-op drift json` after the pass → PR label `wdrożone` on `ok`, `wycofane` after a rolled-back ❌) (app-deploy + smoke, rollback on ❌ only, never on ⚠️ WARN = CT 101 memory/disk, HOM-551; PR comment; ❌ = Linear issue + revert PR + stack held; Linear writes keyed `renowacja[-proby]:<stack>:<sha>`, HOM-548: no duplicate after a timeout). Immich and Pocket ID are `RECZNE` (HOM-420): they migrate the DB on start, so never auto-deployed or rolled back. zdrowie and beets are `RECZNE` too (HOM-492: HOM-480 restart loop; local images only, no smoke); firefly, spliit, filebrowser, immich-power-tools joined `AUTO` (HOM-492).
 - `homelab-drift.timer` (09:40): one `ssh pve-op drift json` → `drift.json` → tile „Zgodność wdrożeń”.
 - `homelab-sprzatanie.timer` (Sun 07:10): removes images unused ≥7 days over `ssh docker`; the rollback image per repository also goes after 7 days unused (HOM-599).
 - Coverage (HOM-583): every `[apps]` stack and `[deploy]` component in `deploy/pve-op/policy.toml` has a `smoke.STACKS` entry; `test_smoke.py` (`Coverage`) fails on a new one without it. Stacks with no page or gate path get `kontenery(stack, host)` (`docker ps` of the compose project over `ssh docker`/`ssh krytyczne`, same rule as wdroz `health()`, which then is not repeated); components get `jednostki(target, units)` (`ssh pve-op status`, `Active: active` passes; units must be in the target's `read_units`, tested). `NO_SMOKE` in wdroz.py is empty.

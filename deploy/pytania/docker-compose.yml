@@ -20,6 +20,7 @@ services:
       - "192.168.51.12:11434:11434"
     volumes:
       - ./serwer.py:/app/serwer.py:ro
+      - ./claude_koszty.py:/app/claude_koszty.py:ro   # dziennik kosztów (HOM-630)
       # Token subskrypcji (`claude setup-token`, sk-ant-oat01-…) w ./sekrety/claude (600, uid 1000).
       # Bez niego serwer działa, a każde pytanie dostaje odpowiedź o błędzie.
       - ./sekrety:/sekrety:ro

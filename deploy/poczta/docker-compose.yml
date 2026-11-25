@@ -40,6 +40,7 @@ services:
   # przez Claude Code w obrazie (HOM-224). Montowany jest tylko ten podkatalog: odsiew czyta obcą pocztę i łączy się z OpenRouter,
   # więc nie widzi haseł ani tokenów skrzynek (HOM-141).
   # jev.py: kopia scripts/jev/jev.py z repo, instalowana z manifestu razem z odsiew.py.
+  # claude_koszty.py: kopia deploy/pytania/claude_koszty.py (dziennik kosztów Claude, HOM-630).
   # drzewo-regul.txt: stałe reguły przed Jev (HOM-168), też z manifestu.
   odsiew:
     image: homelab/poczta:local  # ten sam obraz co `poczta`; buduje go usługa wyżej
@@ -59,6 +60,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./odsiew.py:/app/odsiew.py:ro
+      - ./claude_koszty.py:/app/claude_koszty.py:ro
       - ./jev.py:/app/jev.py:ro
       - ./drzewo-regul.txt:/app/drzewo-regul.txt:ro
       # City break proposals in the weekly summary (HOM-172): scoring and the ground cost table.
@@ -110,6 +112,7 @@ services:
       - ./sprzatanie.py:/app/sprzatanie.py:ro
       - ./poczta.py:/app/poczta.py:ro
       - ./odsiew.py:/app/odsiew.py:ro
+      - ./claude_koszty.py:/app/claude_koszty.py:ro
       - ./wyjazdy.py:/app/wyjazdy.py:ro
       - ./dojazdy.json:/app/dojazdy.json:ro
       - ./loty.py:/app/loty.py:ro
