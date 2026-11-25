@@ -93,7 +93,7 @@ Zawsze Ty, nawet gdy plik pasuje też do klasy A albo B:
 - bramka scalania i recenzji: `scripts/agent/automerge`, `scripts/agent/test_automerge.py`, `scripts/agent/klasy.json`, `.ai/verifiability-matrix.json`, konfiguracja Renovate (co Renovate scala sam), `.gitmodules`,
 - sprawdzenia: `scripts/checks/**` poza testami `test_*.py`,
 - dostęp agenta do hostów i aplikacji: `deploy/pve-op/**`, `deploy/claude-gate/**`, `deploy/claude-code/**`, `deploy/bramka/**`, `deploy/zapora-agentow/**`,
-- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**`.
+- to, co `cezar-repo-sync` instaluje jako root prosto z `main`, bez potoku i wycofania: `deploy/cezar/**` (m.in. ustawienia zarządzane Claude Code), bramka Jev `scripts/jev/jev.py` i `gate.py`, `.ai/cezar/host-op/**` (`scripts/jev/triage.py` zostaje w B: działa w trybie cienia, niczego nie blokuje).
 
 ## Warunki merge'u
 
