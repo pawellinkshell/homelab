@@ -733,10 +733,23 @@ def git(*args, text=True, timeout=60):
     return r.stdout
 
 
+FETCH_TRIES, FETCH_WAIT = 3, 10         # HOM-637: pve's resolver drops github.com now and then
+TRANSIENT = ("Could not resolve hostname", "Temporary failure in name resolution",
+             "Connection timed out", "Connection reset", "Network is unreachable")
+
+
 def fetch_main():
-    """Fetch main from GitHub into the root-owned mirror; return the commit SHA."""
-    git("fetch", "--quiet", "--no-tags", REPO_URL, "+refs/heads/main:refs/remotes/origin/main",
-        timeout=120)
+    """Fetch main from GitHub into the root-owned mirror; return the commit SHA. A transient
+    network error (DNS, timeout) is retried: FETCH_TRIES tries, FETCH_WAIT s apart (HOM-637)."""
+    for i in range(FETCH_TRIES):
+        try:
+            git("fetch", "--quiet", "--no-tags", REPO_URL,
+                "+refs/heads/main:refs/remotes/origin/main", timeout=120)
+            break
+        except DeployError as e:
+            if i == FETCH_TRIES - 1 or not any(x in str(e) for x in TRANSIENT):
+                raise
+            SLEEP(FETCH_WAIT)
     return git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
 
 
@@ -1299,26 +1312,77 @@ def app_deploy(p, pol, now, entry, mode):
     return finish(entry, 0, "ok")
 
 
-def git_oid(data):
-    """Git blob id of data (what `git rev-parse <commit>:<path>` prints)."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-
-
 def oldest_undeployed(commit, path, have):
     """ISO date of the oldest origin/main commit of path newer than the deployed content.
 
-    `have` = deployed bytes (None: never deployed). The history of path is walked newest first
-    up to DRIFT_HISTORY commits; a deployed version not found there (hand edit, older) gives
-    the oldest commit listed. No history at all gives None."""
+    `have` = sha256 hex of the deployed bytes (None: never deployed). The history of path is
+    walked newest first up to DRIFT_HISTORY commits; a deployed version not found there (hand
+    edit, older) gives the oldest commit listed. No history at all gives None."""
     log = git("log", f"-n{DRIFT_HISTORY}", "--format=%H %cI", commit, "--", path).split("\n")
     rows = [x.split(" ", 1) for x in log if x.strip()]
-    want = None if have is None else git_oid(have)
     older = None
     for h, when in rows:
-        if want is not None and git("rev-parse", f"{h}:{path}").strip() == want:
+        if have is not None and hashlib.sha256(
+                git("cat-file", "blob", f"{h}:{path}", text=False)).hexdigest() == have:
             return older
         older = when
     return older
+
+
+def read_many(t, dests):
+    """{dest: (sha256 hex or None, mode or None, owner or None, why or None)} for drift. In a CT
+    three batched calls (realpath, stat, sha256sum) instead of three per file: ~300 files took
+    over 5 minutes and held the pve-op lock (HOM-637). Target-level failure: DeployError."""
+    out = {}
+    if t == "pve":
+        for d in dests:
+            try:
+                data, mode, owner = read_owned(t, d)
+            except Deny as e:
+                out[d] = (None, None, None, str(e))
+                continue
+            out[d] = (None if data is None else hashlib.sha256(data).hexdigest(), mode, owner,
+                      None)
+        return out
+    dests = list(dict.fromkeys(dests))
+    if not dests:
+        return out
+    r = run(in_guest(t, ["realpath", "-m", "--", *dests]), 60, capture=True)
+    real = (r.stdout or "").splitlines()
+    if r.returncode != 0 or len(real) != len(dests):
+        raise DeployError(f"CT {t}: realpath failed (CT not running?)")
+    r = run(in_guest(t, ["stat", "-c", "%a|%u|%F|%n", "--", *dests]), 60, capture=True)
+    st = {}
+    for line in (r.stdout or "").splitlines():
+        parts = line.split("|", 3)
+        if len(parts) == 4:
+            st[parts[3]] = parts[:3]
+    r = run(in_guest(t, ["sha256sum", "--", *dests]), 120, capture=True)
+    sums = {}
+    for line in (r.stdout or "").splitlines():
+        h, _, name = line.partition("  ")
+        sums[name] = h
+    for d, rp in zip(dests, real):
+        if rp != d:
+            out[d] = (None, None, None, f"{d} on {t}: symlink on the path")
+        elif d not in st:
+            out[d] = (None, None, None, None)                    # not installed
+        elif st[d][2] not in ("regular file", "regular empty file"):
+            out[d] = (None, None, None, f"{d} on {t}: not a regular file ({st[d][2]})")
+        else:
+            out[d] = (sums.get(d), "%04o" % int(st[d][0], 8), st[d][1], None)
+    return out
+
+
+def drift_files(commit, name, kind, pol):
+    """[(target, files)] that drift compares for a component, a stack or the gate files."""
+    if kind == "owner":
+        return [("pve", [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES])]
+    if kind:
+        stack_ct, files = validate_app_manifest(load_manifest(commit, name), name, pol)
+        return [(stack_ct, files)]
+    targets, files = validate_manifest(load_manifest(commit, name), name, pol)
+    return [(t, files) for t in targets]
 
 
 def drift(p, pol, entry):
@@ -1330,28 +1394,39 @@ def drift(p, pol, entry):
     items += [(s, "stack") for s in pol.get("apps", {}).get("stacks", [])]
     items.append(("claude-gate", "owner"))
     result = {"commit": commit, "at": NOW.strftime("%Y-%m-%dT%H:%M:%S"), "components": []}
+    wanted = {}  # target -> dests of every manifest: one batched read per target (HOM-637)
+    for name, kind in items:
+        try:
+            for t, files in drift_files(commit, name, kind, pol):
+                wanted.setdefault(t, []).extend(f["dest"] for f in files)
+        except (Deny, DeployError, OSError, ValueError):
+            pass                         # the row below reports it
+    seen = {}
     for name, kind in items:
         row = {"name": name, "kind": kind or "component", "state": "ok",
                "files": [], "oldest": None}
         try:
-            if kind == "owner":
-                targets = ["pve"]
-                files = [{"path": s, "dest": d, "mode": md} for s, d, md in GATE_FILES]
-            elif kind:
-                stack_ct, files = validate_app_manifest(load_manifest(commit, name), name, pol)
-                targets = [stack_ct]
-            else:
-                targets, files = validate_manifest(load_manifest(commit, name), name, pol)
-            for t in targets:
+            for t, files in drift_files(commit, name, kind, pol):
+                if t not in seen:
+                    try:
+                        seen[t] = read_many(t, wanted.get(t, []))
+                    except subprocess.TimeoutExpired:
+                        seen[t] = DeployError(f"CT {t}: timeout while reading files")
+                    except (DeployError, OSError) as e:
+                        seen[t] = e
+                if isinstance(seen[t], Exception):
+                    raise seen[t]
                 for f in files:
                     src = f.get("path") or f"deploy/{name}/{f['src']}"
-                    new = blob(commit, src)
-                    old, old_mode, owner = read_owned(t, f["dest"])
-                    differs = old is None or old != new or old_mode != f["mode"] or \
+                    new = hashlib.sha256(blob(commit, src)).hexdigest()
+                    have, old_mode, owner, why = seen[t][f["dest"]]
+                    if why:
+                        raise Deny(why)
+                    differs = have is None or have != new or old_mode != f["mode"] or \
                         (kind == "stack" and owner != APP_UID)
                     if not differs:
                         continue
-                    when = oldest_undeployed(commit, src, old)
+                    when = oldest_undeployed(commit, src, have)
                     row["files"].append(f"{t}:{f['dest']}")
                     if when and (row["oldest"] is None or when < row["oldest"]):
                         row["oldest"] = when

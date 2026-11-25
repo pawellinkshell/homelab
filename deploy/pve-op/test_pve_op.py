@@ -684,7 +684,19 @@ class DeployBase(unittest.TestCase):
         elif argv[:2] == ["pct", "exec"]:
             ct, cmd = argv[2], argv[4:]
             path = cmd[-1]
-            if cmd[0] == "realpath":
+            many = cmd[cmd.index("--") + 1:] if "--" in cmd else [path]
+            if cmd[0] == "realpath" and len(many) > 1:     # drift batch (HOM-637)
+                out = "".join(self.links.get(x, x) + "\n" for x in many)
+            elif cmd[0] == "stat" and "%n" in cmd[2]:       # drift batch (HOM-637)
+                for x in many:
+                    cur = self.ct.get((ct, x))
+                    if cur is None:
+                        rc = 1
+                        continue
+                    owner = cur[2] if len(cur) > 2 else "0"
+                    out += cmd[2].replace("%a", f"{int(cur[1], 8):o}").replace(
+                        "%u", owner).replace("%F", "regular file").replace("%n", x) + "\n"
+            elif cmd[0] == "realpath":
                 if "-e" in cmd and (ct, path) not in self.dirs:
                     rc = 1
                 else:
@@ -1140,6 +1152,60 @@ class Drift(DeployBase):
         _, rows = self.rows()
         self.assertEqual(len(rows["claude-gate"]["files"]), 2)
         self.assertEqual(self.main("deploy", "claude-gate")[0], 3)   # still tier 3
+
+    def test_ct_files_are_read_in_one_batch_per_ct(self):
+        """HOM-637: three pct exec calls per CT, not three per file; a dead CT is an error row."""
+        self.dirs[("101", "/opt/homepage")] = "1000"
+        names = [f"f{i}.yml" for i in range(6)]
+        for n in names:
+            self.ct[("101", f"/opt/homepage/{n}")] = (b"x\n", "0644", "1000")
+        self.commit({"deploy/homepage/manifest.json": {"ct": "101", "files": [
+            ae(n) for n in names]}, **{f"deploy/homepage/{n}": "x\n" for n in names}})
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["state"], "ok")
+        execs = [c for c in self.calls if c[:3] == ["pct", "exec", "101"]]
+        self.assertEqual(len(execs), 3, execs)
+        self.ct[("101", "/opt/homepage/f3.yml")] = (b"y\n", "0644", "1000")
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["files"], ["101:/opt/homepage/f3.yml"])
+        self.links["/opt/homepage/f1.yml"] = "/etc/passwd"
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["state"], "error")
+        self.assertIn("symlink", rows["homepage"]["error"])
+        self.links.clear()
+        self.fail_rc, self.fail = 1, {"/opt/homepage/f5.yml"}      # every batch call fails
+        _, rows = self.rows()
+        self.assertEqual(rows["homepage"]["state"], "error")
+        self.assertIn("CT 101", rows["homepage"]["error"])
+
+    def test_fetch_retries_a_transient_dns_error(self):
+        """HOM-637: pve's resolver sometimes drops github.com; one bad answer is not a fail."""
+        real, n = po.git, []
+
+        def flaky(*args, **kw):
+            if args[0] == "fetch" and len(n) < 2:
+                n.append(1)
+                raise po.DeployError("git fetch failed: ssh: Could not resolve hostname "
+                                     "github.com: Temporary failure in name resolution")
+            return real(*args, **kw)
+        self.ur_commit()
+        with mock.patch.object(po, "git", side_effect=flaky):
+            data, _ = self.rows()
+        self.assertEqual((len(n), len(data["commit"])), (2, 40))
+        n.clear()
+        with mock.patch.object(po, "git", side_effect=flaky), \
+                mock.patch.object(po, "FETCH_TRIES", 2):
+            rc, out = self.main("drift", "json")
+        self.assertEqual(rc, 1)
+        self.assertIn("Could not resolve", out)
+
+        def denied(*args, **kw):
+            n.append(1)
+            raise po.DeployError("git fetch failed: Permission denied (publickey)")
+        n.clear()
+        with mock.patch.object(po, "git", side_effect=denied):
+            self.assertEqual(self.main("drift", "json")[0], 1)
+        self.assertEqual(len(n), 1)                                 # not retried
 
 
 
