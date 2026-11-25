@@ -11,6 +11,7 @@ context:
   - .ai/okf/smart-home.md
   - .ai/okf/smart-home-matter.md     # how hubs reach HA, HomeKit Bridge
   - .ai/okf/smart-home-lights.md     # HA areas, Dom dashboard, Assist exposure
+  - .ai/okf/smart-home-appliances.md # code_refs docs/smart-home-plan.md
   - .ai/cezar/domains/home.yaml
 workflows: [homelab-pr, pr-review]
 mcp: []                # MCP servers besides okf and claude_ai_Linear; others denied by handoff (HOM-381)
@@ -19,7 +20,7 @@ tools:
     - bramka  # 192.168.51.25, HA read only
   host:
     - ssh pve-op snapshot 100 <name>
-write_paths: [docs/smart-home-plan.md, docs/asystent-glosowy.md, .ai/cezar/services/homeassistant/card.md, .ai/cezar/services/homeassistant/generated.md]
+write_paths: [docs/smart-home-plan.md, docs/asystent-glosowy.md, .ai/okf/smart-home.md, .ai/okf/smart-home-appliances.md, .ai/cezar/services/homeassistant/card.md, .ai/cezar/services/homeassistant/generated.md]
 never:
   - switch real devices to test
   - use or store an HA admin token
