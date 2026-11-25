@@ -4,7 +4,7 @@ description: What runs without a session around the owner: nadzorca pace brake a
 domain: agent-factory
 code_refs: [deploy/claude-usage/nadzorca]
 docs: [docs/agent-handoff.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T23:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T00:32:12Z}
 stale_after: "2027-02-21"
 ---
 # Owner loop: supervisor and owner answers

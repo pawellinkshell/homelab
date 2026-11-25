@@ -4,7 +4,7 @@ description: Which checks a change type needs (verifiability matrix), which path
 domain: agent-factory
 code_refs: [.ai/verifiability-matrix.json, scripts/checks/matrix.py, scripts/agent/affected-paths, scripts/agent/macierz, deploy/claude-usage/ct103-macierz-stan.timer, scripts/agent/test_macierz.py, scripts/agent/test_affected_paths.py]
 docs: [docs/event-storming.md]
-generated: {by: claude-code/homelab, at: 2026-11-24T23:50:00Z}
+generated: {by: claude-code/homelab, at: 2026-11-25T00:32:12Z}
 stale_after: "2027-02-21"
 ---
 # Verifiability and executability matrices
