@@ -1,0 +1,4 @@
+#!/bin/sh
+# commit-msg hook (HOM-645): form rules of scripts/checks/forma.json at commit time.
+# Install once per clone: git config core.hooksPath scripts/checks/hooks
+exec python3 "$(git rev-parse --show-toplevel)/scripts/checks/check_forma.py" commit "$1"

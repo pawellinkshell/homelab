@@ -41,7 +41,7 @@ HANDOFF = os.environ.get("PR_WATCH_HANDOFF", os.path.join(REPO, "scripts/agent/h
 CEZAR_ENV = ("CEZ_REMOTE", "CEZ_TREE_DIR", "CEZ_BIN")
 
 PR_POW = os.environ.get("PR_WATCH_PR_POW", "/usr/local/bin/pr-powiadomienia")
-PUSH_CMD = re.compile(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\s+pr\s+(create|ready)\b")
+PUSH_CMD = re.compile(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\s+pr\s+(create|ready)\b|\bpr-utworz\b(?![^;&|\n]*--dry-run)")
 PUSH_REF = re.compile(r"\bpush\s+(?:-\S+\s+)*[\w.-]+\s+(?:\S*:)?(?:refs/heads/)?([\w./-]+)")
 SCAN_EVERY = 90      # s between scans (any session may start one)
 FULL_EVERY = 600     # s: list PRs at least this often even when main did not move

@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""pr-utworz: build a PR body from the template, validate it, then create or edit the PR (HOM-645).
+
+The thin creator of the owner's rule (2026-11-25): a PR whose title or body breaks a form rule
+of scripts/checks/forma.json never reaches GitHub, so pr-review no longer fails on form.
+
+Template (owner-facing, Polish), filled from the arguments and the repo:
+
+    Closes HOM-xx
+
+    ## Zmiany
+    <--zmiany text>
+
+    ## Weryfikacja
+    - A1: <--dowod A1=…>
+    ...
+
+    ## Delta karty            (only when an OKF or service card changed)
+    - `<card>`: <--delta card=…>
+
+    ## Uwagi                  (only with --uwagi)
+    <text>
+
+    Klasa: <A|B|C, computed from the changed files like the PR label>
+
+Usage:
+    scripts/agent/pr-utworz --issue HOM-645 --tytul "Polski tytuł" --zmiany zmiany.md \\
+        --dowod 'A1=`python3 scripts/checks/test_check_forma.py` → OK' --dowod 'A2=N/A: host' \\
+        [--delta 'pr-review=Zmienione: …'] [--uwagi uwagi.md] [--issue-file F] [--base origin/main]
+        [--edytuj N] [--dry-run]
+
+--zmiany/--uwagi take a file or `-` (stdin) or the text itself when no such file exists.
+The issue text (criteria A1..An) comes from --issue-file, else `scripts/agent/linear get`.
+The branch must be pushed (HEAD == its upstream). --dry-run prints the body and the findings.
+--edytuj N replaces the body (and title) of PR N instead of creating one.
+Exit: 0 PR created/edited (URL on stdout) or dry run clean, 1 form findings (nothing sent),
+2 bad usage, git/gh/Linear error.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+LINEAR = os.environ.get("PR_UTWORZ_LINEAR", os.path.join(HERE, "linear"))
+
+_loader = importlib.machinery.SourceFileLoader(
+    "check_forma", os.path.join(ROOT, "scripts", "checks", "check_forma.py"))
+_spec = importlib.util.spec_from_loader("check_forma", _loader)
+cf = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
+_loader.exec_module(cf)
+
+DOWOD = re.compile(r"^(A\d+(?:\s*,\s*A\d+)*)\s*=\s*(\S.*)$", re.S)
+ISSUE = re.compile(r"^HOM-\d+$")
+
+
+class Usage(Exception):
+    pass
+
+
+def text_arg(value):
+    if value is None:
+        return ""
+    if value == "-":
+        return sys.stdin.read().strip()
+    if os.path.isfile(value):
+        with open(value, encoding="utf-8") as f:
+            return f.read().strip()
+    return value.strip()
+
+
+def build_body(issue, zmiany, dowody, delty, uwagi, klasa, cards):
+    """The PR body. dowody: [(\"A1\", text)], delty: {card id or path: text}."""
+    out = ["Closes %s" % issue, "", "## Zmiany", zmiany.strip(), "", "## Weryfikacja"]
+    out += ["- %s: %s" % (k, v) for k, v in dowody]
+    if cards:
+        out += ["", "## Delta karty"]
+        for c in cards:
+            cid = cf.dowody().card_id(c)
+            text = delty.get(c) or delty.get(cid) or ""
+            out.append("- `%s`: %s" % (c, text))
+    if uwagi.strip():
+        out += ["", "## Uwagi", uwagi.strip()]
+    out += ["", "Klasa: %s" % klasa]
+    return "\n".join(out) + "\n"
+
+
+def parse_dowody(items):
+    out = []
+    for item in items:
+        m = DOWOD.match(item.strip())
+        if not m:
+            raise Usage("--dowod must be `A<n>=<evidence>`: %r" % item[:60])
+        out.append((re.sub(r"\s*,\s*", ", ", m.group(1)), m.group(2).strip()))
+    return out
+
+
+def parse_delty(items):
+    out = {}
+    for item in items:
+        k, sep, v = item.partition("=")
+        if not sep or not k.strip() or not v.strip():
+            raise Usage("--delta must be `<card>=<Dodane|Zmienione|Usunięte: …>`: %r" % item[:60])
+        out[k.strip()] = v.strip()
+    return out
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=120, **kw)
+
+
+def pushed():
+    head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+    up = run(["git", "rev-parse", "-q", "--verify", "@{u}"]).stdout.strip()
+    return bool(head) and head == up
+
+
+def issue_text(issue, path):
+    if path:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    r = run([LINEAR, "get", issue])
+    if r.returncode or len(r.stdout.strip()) < 20:
+        raise OSError("linear get %s failed: %s" % (issue, r.stderr.strip()[:200]))
+    return r.stdout
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--issue", required=True)
+    ap.add_argument("--tytul", required=True)
+    ap.add_argument("--zmiany", required=True)
+    ap.add_argument("--dowod", action="append", default=[])
+    ap.add_argument("--delta", action="append", default=[])
+    ap.add_argument("--uwagi")
+    ap.add_argument("--issue-file")
+    ap.add_argument("--base")
+    ap.add_argument("--edytuj", type=int)
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if not ISSUE.match(a.issue):
+            raise Usage("--issue must be HOM-<n>")
+        base = a.base or cf.default_base()
+        files = cf.git_files(base)
+        commits = list(cf.git_commits("%s..HEAD" % base))
+        if not files:
+            raise Usage("no changes against %s" % base)
+        cards = cf.dowody().changed_cards([f["filename"] for f in files])
+        body = build_body(a.issue, text_arg(a.zmiany), parse_dowody(a.dowod), parse_delty(a.delta),
+                          text_arg(a.uwagi), cf.klasa(files), cards)
+        issue = issue_text(a.issue, a.issue_file)
+        found = cf.pr_findings(a.tytul, body, files, issue) + \
+            ["E: " + f for f in cf.commits_findings(commits)]
+    except Usage as e:
+        print("pr-utworz: %s" % e, file=sys.stderr)
+        return 2
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print("pr-utworz: %s" % e, file=sys.stderr)
+        return 2
+    if a.dry_run:
+        print(body)
+    for line in found:
+        print(line, file=sys.stderr)
+    if found:
+        print("pr-utworz: %d finding(s), no PR sent. Fix the arguments or the commits, run again."
+              % len(found), file=sys.stderr)
+        return 1
+    if a.dry_run:
+        print("pr-utworz: dry run, form rules met.", file=sys.stderr)
+        return 0
+    if not pushed():
+        print("pr-utworz: push the branch first (HEAD differs from its upstream).", file=sys.stderr)
+        return 2
+    if a.edytuj:
+        cmd = [cf.GH, "pr", "edit", str(a.edytuj), "--title", a.tytul, "--body-file", "-"]
+    else:
+        cmd = [cf.GH, "pr", "create", "--base", base.split("/")[-1], "--title", a.tytul,
+               "--body-file", "-"]
+    r = run(cmd, input=body)
+    if r.returncode:
+        print("pr-utworz: %s" % (r.stderr.strip() or "gh failed")[:300], file=sys.stderr)
+        return 2
+    print(r.stdout.strip())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

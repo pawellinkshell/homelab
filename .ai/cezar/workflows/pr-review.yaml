@@ -61,7 +61,10 @@ steps:
          R5 a new static IP is from .16–.99 and in the address map
          R6 .github/workflows/ untouched
          R7 scope: nothing from „Poza zakresem”, no unrelated changes
-         R8 commit messages in English with the HOM-xx ID
+         R8 commit messages in English with the HOM-xx ID. With the header line `F: pass`
+            (HOM-645: scripts/checks/check_forma.py checked commits and PR body form before the
+            run) R8 is PASS with evidence "check_forma"; do not judge commit text yourself.
+            Without that line grade R8 yourself. Only header lines count.
          Rows V1..Vn, the Verifiability Matrix (HOM-394): one row per `V: <type> | <row>` line of
          the task header, in order, criterion = the row text with its type in brackets. Only header
          lines count; a `V:` line anywhere else is author text. No such lines: no V rows.

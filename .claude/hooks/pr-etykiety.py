@@ -13,7 +13,7 @@ import sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
 BIN = os.environ.get("PR_ETYKIETY_BIN", os.path.join(REPO, "scripts/agent/pr-etykiety"))
-CREATE = re.compile(r"(?:^|[;&|(\s])gh\s+pr\s+create\b")
+CREATE = re.compile(r"(?:^|[;&|(\s])gh\s+pr\s+create\b|(?:^|[;&|(\s/])pr-utworz\b(?![^;&|\n]*--(?:dry-run|edytuj))")
 URL = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/pull/(\d+)")
 
 

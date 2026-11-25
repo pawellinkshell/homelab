@@ -39,10 +39,18 @@ and the PR body: open `[NIEJASNE` questions, acceptance criteria without an evid
 header as an `E: …` line; the reviewer grades them as rows E1..En (FAIL).
 PR_REVIEW_DOWODY=<file> runs another script, PR_REVIEW_DOWODY=none sends no E rows.
 
+HOM-645: before any run, scripts/checks/check_forma.py (with scripts/checks and scripts/agent
+taken from origin/main) checks the form of the PR: title, body (`Closes HOM-xx`, „Zmiany”,
+„Weryfikacja” with evidence per A<n>, „Delta karty”, `Klasa:`), commit messages. Findings →
+exit 8, no Cezar run, no cost, not a round: fix with scripts/agent/pr-utworz --edytuj and push.
+A missing validator on main or a validator error only warns. PR_REVIEW_FORMA=none skips it,
+PR_REVIEW_FORMA=<file> runs another validator (tests).
+
 Exit codes: 0 verdict pass, 1 verdict fail, 2 bad usage or PR state,
 3 Cezar API error, 4 timeout, 5 run limit reached (ask the owner),
 6 head SHA already reviewed (push a fix first),
-7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it).
+7 run interrupted by the usage limit (rerun `--result <run>` after Cezar resumes it),
+8 form findings (HOM-645): no run started, fix the PR body or commits first.
 """
 import argparse
 import json
@@ -323,6 +331,59 @@ def split_hint(number, files):
     return hint
 
 
+FORMA_FILE = "scripts/checks/check_forma.py"
+
+
+class _Done(Exception):
+    def __init__(self, result):
+        super().__init__()
+        self.result = result
+
+
+def form_check(number, issue_file):
+    """HOM-645: the form validator from origin/main (a PR cannot weaken its own check).
+    Findings → exit 8 before any run; anything else only warns."""
+    src = os.environ.get("PR_REVIEW_FORMA")
+    if src == "none":
+        return
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(prefix="pr-forma-") as tmp:
+            if src:  # tests: another validator script
+                r = subprocess.run([sys.executable, src, "pr", "--pr", str(number), "--issue-file",
+                                    os.path.abspath(issue_file)], cwd=ROOT, capture_output=True,
+                                   text=True, timeout=300)
+                raise _Done(r)
+            subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", "main"], capture_output=True,
+                           timeout=60)
+            arch = subprocess.run(["git", "-C", ROOT, "archive", "origin/main", "scripts/checks",
+                                   "scripts/agent"], capture_output=True, timeout=60)
+            if arch.returncode:
+                raise RuntimeError("git archive origin/main failed")
+            subprocess.run(["tar", "-x", "-C", tmp], input=arch.stdout, check=True, timeout=60)
+            script = os.path.join(tmp, FORMA_FILE)
+            if not os.path.exists(script):
+                raise RuntimeError("origin/main has no %s" % FORMA_FILE)
+            r = subprocess.run([sys.executable, script, "pr", "--pr", str(number), "--issue-file",
+                                os.path.abspath(issue_file)], cwd=ROOT, capture_output=True,
+                               text=True, timeout=300, env=dict(os.environ, GH=GH))
+    except _Done as d:
+        r = d.result
+    except Exception as e:  # noqa: BLE001 - the review still runs; the reviewer grades the form
+        print("pr-review: no form check: %s" % e, file=sys.stderr)
+        return
+    if r.returncode == 1:
+        sys.stderr.write(r.stdout)
+        die(8, "PR #%d breaks form rules (scripts/checks/forma.json); no review run. Fix with "
+               "scripts/agent/pr-utworz --edytuj %d (or reword commits), push, review again."
+            % (number, number))
+    if r.returncode == 0:
+        return True
+    if r.returncode:
+        print("pr-review: form check exit %d: %s" % (r.returncode, r.stderr.strip()[-300:]),
+              file=sys.stderr)
+
+
 def start(number, issue_file, owner_approved=False):
     pr = gh_json("pr", "view", str(number), "--json",
                  "number,title,body,headRefName,headRefOid,isDraft,state,files")
@@ -336,11 +397,13 @@ def start(number, issue_file, owner_approved=False):
     if len(issue_text.strip()) < 20:
         die(2, "issue file is empty")
     split_hint(number, pr.get("files"))
+    form_ok = WORKFLOW != SECOND_WORKFLOW and form_check(number, issue_file)
     runs = check_limits(number, pr["headRefOid"], owner_approved)
     second = WORKFLOW == SECOND_WORKFLOW
     header = incremental_header(runs[-1]) if runs and not second else ""
     vrows = "" if second else matrix_rows(pr.get("files"))
     erows = "" if second else evidence_rows(pr, issue_text)
+    erows += "F: pass\n" if form_ok else ""  # HOM-645: R8 takes the validator's result
     # No previous head SHA → no trusted header → full review; the block would only mislead.
     incremental = incremental_section(runs[-1], pr["headRefOid"]) if header else ""
     if second:

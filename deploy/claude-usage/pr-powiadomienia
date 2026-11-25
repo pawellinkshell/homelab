@@ -444,6 +444,8 @@ def start_review(p, issue):
         return True, "already reviewed"
     if r.returncode == 5:
         return True, "run limit"
+    if r.returncode == 8:
+        return True, "form findings (HOM-645)"
     m = re.search(r"started run ([0-9a-f-]{8,})", r.stdout)
     if r.returncode or not m:
         return False, "pr-review exit %d" % r.returncode

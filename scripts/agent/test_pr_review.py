@@ -93,7 +93,8 @@ class PrReviewTest(unittest.TestCase):
                     "PR_REVIEW_GH": str(self.tmp / "gh"),
                     "PR_REVIEW_CEZAR": str(self.tmp / "cezar-api"),
                     "ZDARZENIA_PLIK": str(self.tmp / "zdarzenia.jsonl"),
-                    "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none"}
+                    "PR_REVIEW_MATRIX": "none", "PR_REVIEW_DOWODY": "none",
+                    "PR_REVIEW_FORMA": "none"}
 
     def run_pr(self, *args):
         return subprocess.run([str(PR_REVIEW), *args], capture_output=True, text=True, env=self.env)
@@ -416,6 +417,27 @@ class PrReviewTest(unittest.TestCase):
         r = self.start()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("no E rows", r.stderr)
+
+    def forma(self, code, out=""):
+        stub = self.tmp / "forma.py"
+        stub.write_text("import sys\nprint(%r)\nsys.exit(%d)\n" % (out, code))
+        self.env["PR_REVIEW_FORMA"] = str(stub)
+        return self.run_pr("87", "--issue-file", str(self.tmp / "issue.md"), "--no-wait")
+
+    def test_form_findings_stop_before_run(self):
+        """HOM-645: form findings → exit 8, no Cezar run, no status."""
+        r = self.forma(1, "E: PR body has no section „Zmiany”")
+        self.assertEqual(r.returncode, 8, r.stdout + r.stderr)
+        self.assertIn("Zmiany", r.stderr)
+        self.assertFalse((self.tmp / "posted.json").exists())
+
+    def test_form_clean_or_broken_validator_runs_review(self):
+        for code in (0, 2):
+            (self.tmp / "posted.json").unlink(missing_ok=True)
+            r = self.forma(code)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            header = json.loads((self.tmp / "posted.json").read_text())["task"].split("\n\n", 1)[0]
+            self.assertEqual("\nF: pass" in header, code == 0, header)
 
     def test_real_matrix_rows(self):
         self.env["PR_REVIEW_MATRIX"] = str(PR_REVIEW.parents[2] / ".ai" / "verifiability-matrix.json")
