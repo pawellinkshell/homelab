@@ -363,44 +363,46 @@ TREE_ROOTS = {"/", "/opt"}
 TREE_COPIERS = {"tar", "bsdtar", "rsync", "zip", "7z", "7za", "7zr", "rclone", "restic", "borg", "kopia"}
 
 
-def _resolve(path, cwd):
-    """Absolute normalised path, or None when a relative path has no known base directory."""
-    if not path.startswith("/"):
-        if cwd is None or path.startswith("~"):
-            return None
-        path = cwd + "/" + path
-    return os.path.normpath(re.sub(r"/+", "/", path))
+def _resolve(path, dirs):
+    """Absolute normalised paths a word may name: itself when absolute, else joined to every directory in `dirs`."""
+    if path.startswith("/"):
+        return {os.path.normpath(re.sub(r"/+", "/", path))}
+    if path.startswith("~"):
+        return set()
+    return {os.path.normpath(re.sub(r"/+", "/", d + "/" + path)) for d in dirs}
 
 
-def _wrapper_dir(words, stripped):
-    """Directory set by a wrapper before the command (`env -C /opt`, `env --chdir=/opt`, `sudo -D /opt`)."""
+def _wrapper_dirs(words, stripped):
+    """Directories set by wrappers before the command (`env -C /opt`, `env --chdir=/opt`, `sudo -D /opt`), in order."""
     pre = words[:len(words) - len(stripped)]
+    out = []
     for i, a in enumerate(pre):
         if a in ("-C", "--chdir", "-D") and i + 1 < len(pre):
-            return pre[i + 1]
-        m = re.match(r"^(?:--chdir=|-D)(/.*)$", a)
+            out.append(pre[i + 1])
+        m = re.match(r"^(?:--chdir=|-D)(.+)$", a)
         if m:
-            return m.group(1)
-    return None
+            out.append(m.group(1))
+    return out
+
+
+def _enter(path, guests):
+    guests.dirs |= _resolve(path, guests.dirs)
 
 
 def _chdir(stripped, guests):
-    """Follow `cd`/`pushd` (options skipped, `cd -` swaps back); a relative target without a known base clears it."""
-    if stripped and stripped[0] in ("cd", "pushd", "popd"):
+    """`cd`/`pushd` add their target to the directories seen. Nothing is ever dropped: `popd`, `cd -`, `~-`,
+    `$OLDPWD` or a failed `cd` can only go back to a directory already in the set, so a relative copy is checked
+    against every directory the text entered (fail-safe; may over-block `cd /opt && cd x && tar c .`)."""
+    if stripped and stripped[0] in ("cd", "pushd"):
         rest = stripped[1:]
         while rest and rest[0].startswith("-") and rest[0] != "-":
             if rest.pop(0) == "--":
                 break
-        if stripped[0] == "popd":
-            return  # the stack is not tracked; keep the directory (a failed popd stays where it was)
-        if rest and rest[0] == "-":
-            guests.cwd, guests.prev_cwd = guests.prev_cwd, guests.cwd
-        else:
-            guests.cwd, guests.prev_cwd = (_resolve(rest[0], guests.cwd) if rest else None), guests.cwd
+        if rest and rest[0] != "-":
+            _enter(rest[0], guests)
 
 
 def _tree_copy_rule(name, args, guests):
-    cwd = guests.cwd
     if name == "find":
         starts = []
         for a in args:
@@ -408,38 +410,36 @@ def _tree_copy_rule(name, args, guests):
                 break
             if not a.startswith("-"):
                 starts.append(a)
-        root = next((r for r in (_resolve(a, cwd) for a in starts) if r in TREE_ROOTS), None)
+        root = next((r for a in starts for r in _resolve(a, guests.dirs) if r in TREE_ROOTS), None)
         if root and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in args):
             return f"copy of the whole {root} tree (find -exec; holds the vault or host keys, HOM-495)"
-        if root:  # `find /opt | cpio -o`: the list of the whole tree feeds a later archiver
+        if root:  # `find /opt | cpio -o`, `find /opt -print0 | xargs -0 tar c`: the list feeds a later copier
             guests.root_list = True
         return None
-    if name in ("cpio", "pax") or name in ("tar", "bsdtar") and any(
-            a in ("-T", "--files-from") or a.startswith(("--files-from=", "-T")) for a in args):
-        if getattr(guests, "root_list", False):
-            return f"archive of a file list of the whole tree ({name}, HOM-495)"
-        if name in ("cpio", "pax"):
-            return None
-    if name == "cp":
-        if not any(a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args):
-            return None
-    elif name not in TREE_COPIERS:
+    copier = name in TREE_COPIERS or name in ("cpio", "pax") or name == "cp" and any(
+        a in ("--recursive", "--archive") or re.match(r"^-[A-Za-z]*[rRa]", a) for a in args)
+    if not copier:
         return None
-    base = cwd
+    if guests.root_list:
+        return f"copy fed by a file list of the whole tree ({name} after find; HOM-495)"
+    if name in ("cpio", "pax"):
+        return None
+    bases = set(guests.dirs)
     rest = list(args)
     while rest:
         a = rest.pop(0)
         if name in ("tar", "bsdtar") and a in ("-C", "--directory") and rest:
-            base = _resolve(rest.pop(0), base)
+            bases = _resolve(rest.pop(0), bases)
             continue
         m = re.match(r"^(?:-C|--directory=)(.+)$", a) if name in ("tar", "bsdtar") else None
         if m:
-            base = _resolve(m.group(1), base)
+            bases = _resolve(m.group(1), bases)
             continue
         if a.startswith("-"):
             continue
-        if _resolve(a, base) in TREE_ROOTS:
-            return f"copy of the whole {_resolve(a, base)} tree (holds the vault or host keys; name the stack directory, HOM-495)"
+        root = next((r for r in _resolve(a, bases) if r in TREE_ROOTS), None)
+        if root:
+            return f"copy of the whole {root} tree (holds the vault or host keys; name the stack directory, HOM-495)"
     return None
 
 
@@ -577,10 +577,9 @@ def head_rule(w, piped, guests, strict=True):
     why = recursive_read(name, args)
     if why:
         return why
-    if strict:
-        why = _tree_copy_rule(name, args, guests)
-        if why:
-            return why
+    why = _tree_copy_rule(name, args, guests)  # also for words after a runner (`flock l tar c /opt`, `xargs tar`)
+    if why:
+        return why
     if name == "sed" and any(a == "-f" or a.startswith(("--file", "-f")) and not a.startswith("--follow")
                              for a in args if a.startswith("-")):
         return "sed script from a file (content not visible to the gate)"
@@ -645,9 +644,8 @@ def _segment_rule(words, piped, guests, depth):
     if "env" in words and any(a == "-S" or a.startswith(("-S", "--split-string")) for a in words):
         return "env -S builds a command from a string"
     w, note = strip_wrappers(words)
-    d = _wrapper_dir(words, w)
-    if d is not None:
-        guests.cwd = _resolve(d, guests.cwd)
+    for d in _wrapper_dirs(words, w):
+        _enter(d, guests)
     if note == "sudo-shell":
         return "interactive root shell (sudo -i / -s)"
     if note == "env-dump":
@@ -689,10 +687,8 @@ def _segment_rule(words, piped, guests, depth):
             why = _text_rule(a, guests, depth + 1)
         else:
             sub, note = strip_wrappers(w[i:])
-            if i == inner:
-                d = _wrapper_dir(w[i:], sub)
-                if d is not None:
-                    guests.cwd = _resolve(d, guests.cwd)
+            for d in _wrapper_dirs(w[i:], sub) if i == inner else ():
+                _enter(d, guests)
             why = {"sudo-shell": "interactive root shell (sudo -i / -s)",
                    "env-dump": "prints the environment (secrets)"}.get(note)
             if sub and not note:
@@ -714,8 +710,7 @@ class Ctx(set):
     def __init__(self):
         super().__init__()
         self.loops = {}
-        self.cwd = None  # directory of the last absolute `cd` seen in the text (HOM-495)
-        self.prev_cwd = None  # for `cd -`
+        self.dirs = set()  # every directory the text enters by cd/pushd/env -C/sudo -D (HOM-495)
         self.root_list = False  # a `find` over `/` or `/opt` ran earlier in the text (HOM-495)
 
 
